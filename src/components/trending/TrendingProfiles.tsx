@@ -1,19 +1,10 @@
 "use client";
 
-// Trending · Profiles as cards (round 9, slice H1, 2026-10-14 — design/handoff-trending-2026-10-14/CHANGES.md §6,
-// Trending-Profiles.dc.html; §8 "Profiles" for the phone). The agency's followed profiles, mirrored; the round 7 table
-// (and its For column, its Latest thumbs) is gone. Read-only toward the agency: no Follow form, Scrap Stories,
-// Auto-follow or Remove (they are the agency's job).
-// Desktop: 3 columns, flush; each cell padding 16, gap 12, hairlines inset -1px 0 0 / inset 0 -1px 0 --m-edge. A cell:
-// the 52 px avatar (radius 6, 50% 20%), the network glyph 14 + @handle 14/600 + the region code 11/600 --m-mute; the
-// name 12.5 --m-mute; "{n} reels · {n} posts · last check {age}" 12.5 --m-mute tabular (+ " · +{n} new" 600 --m-ink
-// when the agency's numbers say so — they do not today, so it is left out, never invented); our character (a round
-// 20 px avatar + "For Elena/Valentine" 12.5/500) or "No character yet" (--m-faint); "Open library" (30 high, outline).
-// Phone: the same parts 1-up (padding 14px 12px; avatar 48, handle 15/600, name 13, stats 13, For 22 / 13.5,
-// "Open library" 44 high).
-// Data: useProfiles (GET /api/trending/profiles, again on window focus).
-// AT1 (2026-10-16): under the stats, the profile's account types as small tags (TypeTags) — a click opens the Account types
-// scope filtered by that id (?view=types&type=<id>).
+// Trending · Profiles as cards: the agency's followed profiles, mirrored. Read-only toward the agency (follow / remove are
+// the agency's job). A card: avatar, network glyph + @handle + region, name, "{n} reels · {n} posts · last check {age}"
+// (a "+{n} new" only if the agency's numbers say so — never invented), the profile's account types as tags (a click opens
+// the Account types scope, ?view=types&type=<id>), our character or "No character yet", "Open library". Desktop 3
+// columns; phone 1-up. Data: useProfiles (GET /api/trending/profiles, again on window focus).
 
 import { useEffect, useState } from "react";
 import type { TrendingProfile, TrendingProfilesAnswer, TrendingSourceKind } from "@/lib/trending/types";
@@ -58,7 +49,7 @@ function Av({ src, cls }: { src: string | null; cls: string }) {
   return src ? <img className={cls} src={src} alt="" loading="lazy" /> : <i className={cls} />;
 }
 
-/** a profile's account types as small tags (AT1, 2026-10-16): a click = the Account types scope filtered by that id */
+/** a profile's account types as small tags: a click = the Account types scope filtered by that id */
 export function TypeTags({ types, onType }: { types: readonly { id: string; name: string }[]; onType?: (id: string) => void }) {
   if (!types.length) return null;
   return (

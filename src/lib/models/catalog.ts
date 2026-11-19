@@ -1,22 +1,20 @@
-// Models — the catalog: every model the provider offers (the committed snapshot, `npm run models:sync`) and the
-// curated set for our vertical (src/lib/models/curated.json), with each model's inputs read lazily from its
-// published schema (docs/MODELS.md §3 A, 2026-10-06 — Daniel: "full access to every tool that's available … just
-// what we're interested in — AI influencers and content like that"). SERVER ONLY (fetch, fs); the page reads it
-// through GET /api/models and /api/models/info, the MCP tools and the run core import it.
-//   listCatalog({ all?, vertical?, kind?, query? }) — the curated set in curated.json's order by default (an id
-//       the snapshot lacks is skipped: the golden's drift gate catches it); `all` = the whole snapshot (sorted by
-//       id); `kind` video | image | audio | "tools" (the task); `query` = every word found in the id / name /
-//       family / tags, any case. curated.json is overlaid at load, so a curation change needs no sync.
+// Models — the catalog (docs/MODELS.md): every model the provider offers (the committed snapshot, `npm run
+// models:sync`) and the curated set (src/lib/models/curated.json), with each model's inputs read lazily from its
+// published schema. SERVER ONLY (fetch, fs).
+//   listCatalog({ all?, vertical?, kind?, query? }) — the curated set in curated.json's order by default (an id the
+//       snapshot lacks is skipped: the golden's drift gate catches it); `all` = the whole snapshot (sorted by id);
+//       `kind` video | image | audio | "tools" (the task); `query` = every word found in the id / name / family / tags,
+//       any case. curated.json is overlaid at load, so a curation change needs no sync.
 //   getCatalogEntry(id) · snapshotSyncedAt() ("prices as of" — the newest of the snapshot and the daily rows)
-//   refreshPrices() (QP1, 2026-10-21) — the daily task's model_prices rows newer than the snapshot overlay its prices
-//       (10 min in-process; the table absent → the snapshot, never an error); overlayPrice(entry, row, at) is the rule.
-//   getModel(id) — the entry + normalizeSchema(the schema) + the example's inputs: fetched on first use (10 s
-//       each, ATLAS_UA), kept in-process 24 h. When the schema cannot be fetched, the saved fixture
+//   refreshPrices() — the daily task's model_prices rows newer than the snapshot overlay its prices (10 min
+//       in-process; the table absent → the snapshot, never an error); overlayPrice(entry, row, at) is the rule.
+//   getModel(id) — the entry + normalizeSchema(the schema) + the example's inputs: fetched on first use (10 s each,
+//       ATLAS_UA), kept in-process 24 h. When the schema cannot be fetched, the saved fixture
 //       (scripts/fixtures/models/schemas/<slug>.json — local and the goldens; not deployed) stands in, kept 5 min
 //       only; neither → null and one logged line.
 //   getModelReadme(id) — the model's readme, ≤ 2,000 chars, the provider's name scrubbed; null when unreadable.
-// PV1 (2026-10-30): every entry carries `provider: "atlas"` (set here at load — the snapshot file is unchanged); the
-// Playground's one list over every provider is src/lib/models/unified.ts (listUnified), which reads this one.
+// Every entry carries `provider: "atlas"` (set at load); the Playground's list over every provider is
+// src/lib/models/unified.ts (listUnified).
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -31,8 +29,8 @@ type Curated = Record<string, NonNullable<CatalogEntry["curated"]>>;
 const SNAPSHOT = snapshotJson as unknown as Snapshot;
 const CURATED = curatedJson as unknown as Curated;
 
-/** the snapshot's entries with curated.json overlaid (the file is the source of truth for the curation) and — PV1
- *  (2026-10-30) — the provider that serves them first (every media model is Atlas Cloud's; the snapshot stays as synced) */
+/** the snapshot's entries with curated.json overlaid (the file is the source of truth for the curation) and the
+ *  provider that serves them (every media model is Atlas Cloud's) */
 const ENTRIES: CatalogEntry[] = SNAPSHOT.models.map((m) => {
   const { curated: _snap, ...rest } = m;
   void _snap;
@@ -70,14 +68,14 @@ export function listCatalog(opts: ListOptions = {}): CatalogEntry[] {
 }
 
 export const getCatalogEntry = (id: string): CatalogEntry | null => withPrice(BY_ID.get(id) ?? null);
-/** "prices as of": the newest of the snapshot's syncedAt and the daily task's rows that overlay it (QP1) */
+/** "prices as of": the newest of the snapshot's syncedAt and the daily task's rows that overlay it */
 export const snapshotSyncedAt = (): string => (overlay.newest && overlay.newest > SNAPSHOT.syncedAt ? overlay.newest : SNAPSHOT.syncedAt);
 
-// ── QP1 (2026-10-21): the prices kept fresh — the daily task's rows (model_prices, src/trigger/modelPrices.ts) ─────────
+// ── the prices kept fresh — the daily task's rows (model_prices, src/trigger/modelPrices.ts) ──
 // An entry's price = its model_prices row when that row is NEWER than the snapshot's syncedAt, else the snapshot's. The
-// rows are read in ONE select of all of them, kept in-process 10 min (refreshPrices — awaited by getModel, the list
-// route and the MCP's list_models; the sync getters use what was last read). The table missing / empty / unreadable →
-// the snapshot, one logged line, never an error. The curated set, the schemas and the names stay the snapshot's.
+// rows are read in ONE select, kept in-process 10 min (refreshPrices — awaited by getModel, the list route and the
+// MCP's list_models; the sync getters use what was last read). The table missing / empty / unreadable → the snapshot,
+// one logged line, never an error. The curated set, the schemas and the names stay the snapshot's.
 export type PriceOverlayRow = { model_id: string; price: ModelPrice; price_version?: string | null; synced_at: string };
 const PRICES_TTL_MS = 10 * 60 * 1000;
 let overlay: { until: number; rows: Map<string, PriceOverlayRow>; newest: string | null } = { until: 0, rows: new Map(), newest: null };
@@ -143,7 +141,7 @@ export function clearPriceOverlay(): void {
   overlay = { until: 0, rows: new Map(), newest: null };
 }
 
-// ── the lazily read schema / example / readme ────────────────────────────────────────────────────────────────
+// ── the lazily read schema / example / readme ──
 const DAY_MS = 24 * 60 * 60 * 1000;
 const FALLBACK_MS = 5 * 60 * 1000;
 const FETCH_MS = 10_000;
@@ -202,7 +200,7 @@ export async function getModel(id: string): Promise<CatalogModel | null> {
     }
   }
   const n = normalizeSchema(entry, json);
-  // curated.json's own `example` wins over the provider's (2026-10-06 — theirs can name the provider, e.g. ElevenLabs')
+  // curated.json's own `example` wins over the provider's (theirs can name the provider)
   const own = (CURATED[id] as { example?: Record<string, unknown> } | undefined)?.example;
   const exampleJson = own ? { examples: [{ inputs: own }] } : example.ok ? example.json : readFixture("examples", id);
   const model: CatalogModel = {

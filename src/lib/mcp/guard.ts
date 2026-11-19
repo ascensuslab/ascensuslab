@@ -1,45 +1,38 @@
-// The MCP guard (opus5-changes/2026-10-02-mcp/PLAN.md "Build contract"): every act tool calls
-// assertSlot() + assertCanSpend(estimate, what) BEFORE anything is written, and stamps the rows it
-// creates with stamp() (params.via = { token, tokenName, at }).
+// The MCP guard: every act tool calls assertSlot() + assertCanSpend(estimate, what) BEFORE anything is written, and
+// stamps the rows it creates with stamp() (params.via = { token, tokenName, at }). See docs/MCP.md "The atomic guard".
 //
-// Spent today = Σ over this user's generations rows created since 00:00 UTC whose params.via.token is
-// this token, of what the row costs or has committed — the Costs page's rules (src/lib/useSpend.ts,
-// "use client", so re-stated here on src/lib/pricing.ts):
+// Spent today = Σ over this user's generations rows created since 00:00 UTC whose params.via.token is this token, of
+// what the row costs or has committed — the Costs page's rules (src/lib/useSpend.ts, "use client", so re-stated here on
+// src/lib/pricing.ts):
 //   Wan video   params.atlasUsd (the user's Atlas key; 0 once failed — Atlas bills no failed video)
 //               + params.analysisUsd (Gemini, the app's key — spent even when the video failed)
 //   upscale     params.atlasUsd (0 once failed)
 //   swap        gpuUsd(params.gpuSeconds) once the settle captured it (RunPod bills a failed run's GPU
 //               time too), else estSwapUsd(steps, batch) while in flight (0 once failed without one)
 //               + params.promptMeta.usd (the one-click Gemini prompt)
-// In flight = this user's rows (ANY origin: the Studio's count too) with status pending / processing,
-// created in the last 24 h (a ghost row never blocks forever; no Atlas or RunPod job lives that long) —
-// except carousel slides (mode "carousel", 2026-10-05, Fable): every slide row sharing one params.carousel.id
-// is ONE job, so a carousel of 8 slides takes one slot (the Claude connector box's Status count on Settings reads the same helper).
-// ATOMIC since Hairline E3 (2026-10-12, supabase/phase-aw-spend-guard.sql; docs/MCP.md "The atomic guard"): the
-// decision is ONE call of the database function claim_spend(user, token, usd, in-flight delta) — it locks the user +
-// the token row, recounts spent today / in flight with the SAME rules as below (guard_row_usd = rowSpendUsd, ported;
+// In flight = this user's rows (ANY origin) with status pending / processing, created in the last 24 h (a ghost row
+// never blocks forever; no Atlas or RunPod job lives that long) — except carousel slides: every slide row sharing one
+// params.carousel.id is ONE job.
+// ATOMIC: the decision is ONE call of the database function claim_spend(user, token, usd, in-flight delta) — it locks
+// the user + the token row, recounts spent today / in flight with the SAME rules (guard_row_usd = rowSpendUsd, ported;
 // scripts/guard-golden.mts pins the prices) plus the OPEN claims, refuses or records a claim. assertSlot() only marks
 // that the next claim takes a slot (its early read stays, for the words); assertCanSpend() makes the claim. The claim
 // id rides on stamp() (params.via.claim): the row / run the tool writes next COVERS it (the DB stops counting the
 // claim the moment that row exists); releaseClaims(guard) closes the claims of a call that wrote nothing; 6 min after
 // it was made a claim stops counting by itself (a request is ≤ 300 s). Two racing calls: the second waits on the
-// lock and sees the first's claim. Before the migration (the function missing) — or a client without rpc (the
-// goldens' fakes) — the old best-effort check runs, logged once per process.
+// lock and sees the first's claim. Without the function — or a client without rpc (the goldens' fakes) — a
+// best-effort read-then-act check runs, logged once per process.
 // The workflow engine's paid starts claim too (claimForWorkflowStep: src/lib/models/run.ts, runpodStart.ts): a step
 // of a run a token made takes a slot and its estimate when it STARTS; no slot → the node defers (the step waits).
-// write_video_prompt's ≈ $0.01 (no row carries it): until H2 an accepted gap (its claim expired after 6 min, so the cap
-// refilled every 6 min — security audit F6); since H2 (2026-10-24, supabase/phase-bo-app-spend-cap.sql) chargeClaims SETTLES
-// the claim at the call's real cost: a settled claim counts for the rest of the UTC day (guard_spent_today). Before that
-// migration the claim is left to expire as before.
-// Workflows (2026-10-07, docs/WORKFLOWS.md §4 ED): a workflow step's OWN spend counts too — workflow_steps.usd, what an
-// `llm` step's call cost on the app's key (a paid step keeps 0 there: its generations row, stamped like any other,
-// carries the money). readSpendRows adds this user's steps with via_token = this token, created since 00:00 UTC,
-// generation_id null, usd > 0 — read as rows holding only analysisUsd (the app's LLM money, like a Wan row's analysis),
-// so SpendRow, rowSpendUsd and sumSpend are unchanged and the connector box's per-token figure (Settings) includes them. A head count
-// first (most days no such step exists: one cheap read), the rows only when there are some. BEST-EFFORT, unlike the
-// generations read: a failed read there (the table before phase-ao is applied, a hiccup) counts 0 — the cents of an LLM
-// step never switch the agent off — and is logged once per process. countInFlight is unchanged: a workflow run is not a
-// job (a batch parent neither); the generations rows its paid steps make are.
+// A call no row carries (write_video_prompt's ≈ $0.01): chargeClaims SETTLES the claim at the call's real cost, so it
+// counts for the rest of the UTC day (guard_spent_today); otherwise an expiring claim would refill the cap every 6 min.
+// A workflow step's OWN spend counts too — workflow_steps.usd, what an `llm` step's call cost on the app's key (a paid
+// step keeps 0 there: its generations row carries the money). readSpendRows adds this user's steps with via_token =
+// this token, created since 00:00 UTC, generation_id null, usd > 0 — read as rows holding only analysisUsd, so SpendRow,
+// rowSpendUsd and sumSpend are unchanged. A head count first (most days no such step exists), the rows only when there
+// are some. BEST-EFFORT, unlike the generations read: a failed read counts 0 — the cents of an LLM step never switch
+// the agent off — and is logged once per process. countInFlight ignores workflow runs: the rows their paid steps make
+// are the jobs.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { estSwapUsd, fmtUsd, gpuUsd } from "@/lib/pricing";
 import { McpRefusal, type Guard } from "@/lib/mcp/types";
@@ -94,8 +87,8 @@ export function rowSpendUsd(r: SpendRow): number {
     return failed ? 0 : pos(r.atlasUsd);
   }
   // a Wan video (params.wan) — and anything else a token made: the same fields, read the same way. A model run (mode
-  // "model", RB1 2026-10-07: a workflow's raw `model` step) is one: params.atlasUsd on the key (0 once failed) + the
-  // params.analysisUsd its llm step put on the row (usdOnRow — that step's own usd stays 0, so it is counted once here)
+  // "model", a workflow's raw `model` step) is one: params.atlasUsd on the key (0 once failed) + the params.analysisUsd its
+  // llm step put on the row (usdOnRow — that step's own usd stays 0, so it is counted once here)
   return (failed ? 0 : pos(r.atlasUsd)) + pos(r.analysisUsd) + (pos(r.gpuSeconds) > 0 ? gpuUsd(pos(r.gpuSeconds)) : 0);
 }
 
@@ -225,7 +218,7 @@ export async function readWorkflowStepSpend(
   }
 }
 
-/** Spent today per token id (the Claude connector box's figure, Settings — ST1; Costs before). */
+/** Spent today per token id (the Claude connector box's figure, Settings). */
 export async function spendTodayByToken(db: SupabaseClient, userId: string, now = new Date()): Promise<Map<string, number>> {
   const by = new Map<string, number>();
   for (const r of await readSpendRows(db, userId, utcDayStart(now), null)) {
@@ -279,7 +272,7 @@ export type GuardToken = {
   paused: boolean;
 };
 
-// ── the atomic claim (phase-aw) ────────────────────────────────────────────────────────────────────────────────────
+// ── the atomic claim ──
 /** claim_spend's answer (supabase/phase-aw-spend-guard.sql): on ok the figures include the claim, on a refusal not. */
 export type ClaimAnswer = {
   ok: boolean;
@@ -408,9 +401,9 @@ export async function settleSpend(db: SupabaseClient, userId: string, claimId: s
     return false;
   }
 }
-/** F6 (H2): a call no row carries (write_video_prompt) CHARGES the claim its guard made at the call's real cost: the
- *  first open claim is settled at `usd` (any other is released). A claim that cannot be settled (before phase-bo) is left
- *  open — it counts until it expires, as before. */
+/** A call no row carries (write_video_prompt) CHARGES the claim its guard made at the call's real cost: the first
+*  open claim is settled at `usd` (any other is released). A claim that cannot be settled (settle_spend missing) is left
+*  open — it counts until it expires. */
 export async function chargeClaims(guard: Guard, usd: number): Promise<void> {
   await CLAIMS.get(guard)?.charge(usd);
 }
@@ -459,7 +452,7 @@ export function createGuard(db: SupabaseClient, t: GuardToken, now: () => Date =
         }
         return;
       }
-      // the best-effort fallback (no function): the old read-then-act
+      // the best-effort fallback (no function): read-then-act
       if (t.capUsd === null) return;
       const no = spendRefusal({ capUsd: t.capUsd, spentTodayUsd: await spentToday(), paused: false }, estUsd, what);
       if (no) throw new McpRefusal(no);
@@ -506,9 +499,9 @@ export function createGuard(db: SupabaseClient, t: GuardToken, now: () => Date =
 export type StepClaim = { ok: true; claimId: string | null } | { ok: false; defer: boolean; error: string };
 
 /** The claim for one paid step of a workflow run a token made (params.via.token on the step's extraParams, the
- *  workflow stamp beside it): one slot + the step's estimate, decided atomically with the agent's own calls. No token
- *  (a run the app made), a revoked token (the run outlives a rotate — the switch is `paused`), or no function → no
- *  claim, the start goes on (as before). */
+*  workflow stamp beside it): one slot + the step's estimate, decided atomically with the agent's own calls. No token
+*  (a run the app made), a revoked token (the run outlives a rotate — the switch is `paused`), or no function → no
+*  claim, the start goes on. */
 export async function claimForWorkflowStep(
   db: SupabaseClient,
   userId: string,

@@ -1,6 +1,5 @@
-// Wan 3.0 character replacement — the shared types (docs/WAN30_PORT.md "Types"; slice A owns
-// this file, slices B and C import it). Pure and isomorphic, like everything in src/lib/wan/
-// except analyze.ts / media.ts. The job shape is exactly what fill.compose() takes in Python.
+// Wan 3.0 character replacement — the shared types (docs/WAN30_PORT.md "Types"). Pure and isomorphic, like everything
+// in src/lib/wan/ except analyze.ts / media.ts. The job shape is exactly what fill.compose() takes in Python.
 
 export type WanGender = "woman" | "man";
 export type WanPictureRole = "face" | "body" | "expressions" | "outfit";
@@ -26,14 +25,13 @@ export type WanCharacter = {
   figure?: WanFigure;            // Gemini's body sizes — only women with a body picture
 };
 
-/** An extra reference picture ("prop", 2026-09-25d): any picture Wan should keep exactly as
- *  pictured — a car, a handbag, a place — with the user's short label ("the red Porsche"). It
- *  becomes `@ImageN — <label>: …` in the prompt, after the background; Gemini sees it with its
- *  label and token and may cite that token in its notes and changes. */
+/** An extra reference picture ("prop"): any picture Wan should keep exactly as pictured — a car, a handbag, a place —
+ *  with the user's short label ("the red Porsche"). It becomes `@ImageN — <label>: …` in the prompt, after the
+ *  background; Gemini sees it with its label and token and may cite that token in its notes and changes. */
 export type WanProp = { url: string; name?: string; label: string };
 
-/** The whole job = the shape fill.compose() took in Python (golden/cases.json), plus `props`
- *  (2026-09-25d: the repo's own addition — the Python never had it). */
+/** The whole job = the shape fill.compose() took in Python (golden/cases.json), plus `props` (this repo's addition —
+ *  the Python never had it). */
 export type WanJob = {
   clip?: WanPic;                 // @Video1 (a URL in the app; absent in golden cases)
   characters: WanCharacter[];    // 1..3
@@ -62,7 +60,7 @@ export type ComposeResult = { uploads: WanUpload[]; prompt: string };   // promp
 
 export type WanResolution = "480p" | "720p" | "1080p";
 export type WanRatio = "adaptive" | "9:16" | "16:9" | "1:1" | "4:3" | "3:4";
-/** `audio` (2026-09-26): false = a silent video; absent / true = the clip's sound (the default). */
+/** `audio`: false = a silent video; absent / true = the clip's sound (the default). */
 export type WanSettingsInput = { resolution?: WanResolution; duration?: number | "auto"; ratio?: WanRatio; audio?: boolean; seed?: number | null };
 export type WanSettings = { resolution: WanResolution; duration: number; ratio: WanRatio; audio: boolean; enable_thinking: false; seed?: number };
 

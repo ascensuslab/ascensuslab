@@ -1,18 +1,17 @@
 "use client";
 
-// The run view `/history/<run>/<item>` (slice U2, 2026-10-12 — round 7 CHANGES §7 "Run view", Run.dc.html; the Hairline
-// plan Q18 / D10: the Runs pages merge into History, the old run address redirects here). One item per page: the item bar (Back,
+// The run view `/history/<run>/<item>` (the old run address redirects here). One item per page: the item bar (Back,
 // "History" › the id, "5 of 28", prev / next; the status, Copy id, Open workflow), the facts row (the character, the
 // workflow + version, the date · start · length, Spent), the Steps sidebar (the one sidebar) and the main: the step's
 // header and its two columns Went in | Came out (the typed blocks of run/runViewModel.ts). The page never scrolls; the
-// sidebar and each column scroll inside. No retry button (CHANGES §7 "Decisions") — the actions are Copy id and Open
-// workflow. `/history/<run>` alone: a single-output run's one item, or a batch's run-level page (its outputs, each
-// opening its item — not drawn, built plainly). The data is the old run view's (runs/useRunData — the rows under RLS,
-// the API's nudge while it runs, Realtime) + each step's resolved fields (useStepInputs) + the model names.
-// Phone (design/handoff-phone-2026-10-12 CHANGES §4 "Run view", P-Run.dc.html): a pushed screen (usePushedStrip: back to
-// History · the id mono · "5 of 28" · "Failed" red), the facts in three lines, Copy id + Open workflow as two 44 px
-// buttons, then the steps as ONE accordion (one open at a time, the failed one first; tap the open one to close it), its
-// parts stacked — Went in, Came out, and a paid step's Prompt after the error; the text boxes in full (no inner scroll).
+// sidebar and each column scroll inside. No retry button — the actions are Copy id and Open workflow. `/history/<run>`
+// alone: a single-output run's one item, or a batch's run-level page (its outputs, each opening its item). The data is
+// runs/useRunData (the rows under RLS, the API's nudge while it runs, Realtime) + each step's resolved fields
+// (useStepInputs) + the model names.
+// Phone: a pushed screen (usePushedStrip: back to History · the id mono · "5 of 28" · "Failed" red), the facts in three
+// lines, Copy id + Open workflow as two 44 px buttons, then the steps as ONE accordion (one open at a time, the failed one
+// first; tap the open one to close it), its parts stacked — Went in, Came out, and a paid step's Prompt after the error;
+// the text boxes in full (no inner scroll).
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -31,7 +30,7 @@ import { characterAvatar, fetchCharacters } from "@/lib/characters";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { runShortId } from "@/lib/displayIds";
 import { OPEN_COPY, studioTargetOfRun } from "@/components/studio/fromRow";
-/** OS1: the sliders glyph (Do manually's) */
+/** the sliders glyph (Do manually's) */
 const STUDIO_ICON = "M4 7h9 M17 7h3 M4 17h3 M11 17h9 M15 4.5v5 M9 14.5v5";
 import { arCss, ratioWord, shortDate, stillOf, tileFlex } from "@/components/history/historyModel";
 import {
@@ -115,7 +114,7 @@ export default function RunView({ runId, item }: { runId: string; item: string |
   const names = useNames(useMemo(() => (m ? modelIdsOf(m) : []), [m]), d.names);
   const ref = m ? itemOf(m, item) : null;
   const it = ref?.it ?? null;
-  // PG1: the running gpu steps' rows → the worker's live progress (GET /api/swap/status every 3 s while any runs)
+  // the running gpu steps' rows → the worker's live progress (GET /api/swap/status every 3 s while any runs)
   const gpuIds = useMemo(() => (it ? it.steps.filter((s) => s.kind === "gpu" && s.status === "running" && !!s.generationId).map((s) => s.generationId as string) : []), [it]);
   const swap = useSwapProgress(gpuIds);
   const steps = useMemo(() => (m && it ? stepRows(m, it, names, now, swap) : { rows: [], groups: [] }), [m, it, names, now, swap]);
@@ -128,7 +127,7 @@ export default function RunView({ runId, item }: { runId: string; item: string |
   const ch = useCharacter(charId);
   const charName = ch?.name ?? jobCharacterName(job);
 
-  // the step shown: the failed one by default (CHANGES §7 "States": "opens on the failed step")
+  // the step shown: the failed one by default
   const [pick, setPick] = useState<{ seg: string | null; i: number } | null>(null);
   const sel = pick && pick.seg === (ref?.seg ?? null) ? pick.i : defaultStep(steps.rows);
   const g = steps.groups[sel] ?? null;
@@ -237,7 +236,7 @@ export default function RunView({ runId, item }: { runId: string; item: string |
   const facts = factsOf(m, it, now);
   const word = itemWord(it ?? (m.status === "failed" ? { status: "failed" } : null));
   const wfHref = m.ref ? `/workflows/${encodeURIComponent(m.ref)}` : null;
-  // OS1: Open in the Studio — a finished item of the Image / Video / Carousel built-in, by its run (a batch's child: its own)
+  // Open in the Studio — a finished item of the Image / Video / Carousel built-in, by its run (a batch's child: its own)
   const studio = it && it.status === "done" ? studioTargetOfRun({ id: it.runId, slug: m.ref, batch: false }) : null;
   const go = (seg: string | null) => seg && router.push(`/history/${m.id}/${seg}`);
   const lightbox = <Lightbox items={media} openKey={lb} onOpen={setLb} />;

@@ -1,6 +1,6 @@
-// MCP act tools (opus5-changes/2026-10-02-mcp/PLAN.md, slice act): generate_video, generate_image, upscale_video,
-// save_to_wardrobe. They call the SAME server cores as the Studio's routes (startWanJob / startSwapJob /
-// startUpscaleJob — never our own HTTP), as the token's user, with the token's guard.
+// MCP act tools: generate_video, generate_image, upscale_video, save_to_wardrobe. They call the SAME server cores as
+// the Studio's routes (startWanJob / startSwapJob / startUpscaleJob — never our own HTTP), as the token's user, with
+// the token's guard.
 //
 // THE ORDER, every paid tool (rule: no write and no spend before the guard):
 //   1. reads only — the job / source checks (refusals in words, nothing written), the Atlas key (no_atlas_key),
@@ -14,15 +14,15 @@
 // and the previous bucket's ids are read first (a live or finished row → { skipped: true }, nothing sent); a
 // twin racing past that read loses at the generations primary key (the start cores answer 409 → skipped).
 // A failed row frees the claim (that attempt runs under a fresh id). `allow_repeat: true` skips the claim
-// (deliberate variations). Residual gap: generate_video inserts its row only after the analysis (≈ 20–60 s), so
+// (deliberate variations). Known gap: generate_video inserts its row only after the analysis (≈ 20–60 s), so
 // a retry in the NEXT bucket that arrives before the first call's insert is not caught (a claims table would
-// close it — named in NOTES). upscale_video needs none of this: startUpscaleJob has its own per-source claim.
+// close it). upscale_video needs none of this: startUpscaleJob has its own per-source claim.
 //
-// generate_video never takes a prompt (Daniel, 2026-10-02): the agent gives notes; the analysis (Gemini, Prompt
-// enhance) ALWAYS runs here, its answer is merged into the job (mergeAnalysis, as the Studio does) and the
-// prompt is composed server-side from the owner's templates by startWanJob; params.analysisUsd records Gemini.
-// `note` (2026-10-06, docs/MCP.md "Sent + notes"): generate_video and upscale_video take why the job is made — it
-// rides beside the stamp in extraParams (params.note, src/lib/jobNotes.ts noteParams) and History shows it.
+// generate_video never takes a prompt: the agent gives notes; the analysis (Gemini, Prompt enhance) ALWAYS runs here,
+// its answer is merged into the job (mergeAnalysis, as the Studio does) and the prompt is composed server-side from the
+// owner's templates by startWanJob; params.analysisUsd records Gemini.
+// `note`: generate_video and upscale_video take why the job is made — it rides beside the stamp in extraParams
+// (params.note, src/lib/jobNotes.ts noteParams) and History shows it.
 
 import { derivedColumnsOf, withLineOnly } from "@/lib/wardrobeDescribe";
 import { createHash, randomUUID } from "node:crypto";
@@ -68,8 +68,8 @@ import { startWanJob, type StartWanInput, type StartWanResult } from "@/lib/wanS
 
 type Obj = Record<string, unknown>;
 
-// ── the estimates (what the guard is asked for; pure) ───────────────────────────────────────────────
-/** Gemini's analysis per video (the app's LLM key) — the plan's ≈ $0.01 */
+// ── the estimates (what the guard is asked for; pure) ──
+/** Gemini's analysis per video (the app's LLM key) — ≈ $0.01 */
 export const ANALYZE_EST_USD = 0.01;
 /** Gemini writing a swap prompt (the one-click path) — rides on the row as params.promptMeta.usd */
 export const SWAP_PROMPT_EST_USD = 0.01;
@@ -91,12 +91,12 @@ export function estimateUpscaleUsd(seconds: number | null, resolution: UpscaleRe
   return r6(estUpscaleUsd(seconds !== null && seconds > 0 ? seconds : UPSCALE_MAX_SECONDS, resolution));
 }
 
-/** upscale_video without a resolution (E3): the options, from the same list the schema takes. */
+/** upscale_video without a resolution: the options, from the same list the schema takes. */
 export const UPSCALE_RESOLUTION_WORDS =
   `Not sent: upscale_video needs a resolution — ${UPSCALE_RESOLUTIONS.map((r) => `"${r}"`).join(" or ")} (60 fps, $0.003 per second of ` +
   "video either way). There is no default: pass resolution and call again.";
 
-// ── the duplicate claim (pure) ─────────────────────────────────────────────────────────────────────
+// ── the duplicate claim (pure) ──
 export const CLAIM_BUCKET_MS = 120_000;
 /** A UUID (version 8, RFC 9562) from sha256 of the parts and the time bucket: the same call in the same bucket
  *  → the same generations row id, so the primary key refuses the twin. */
@@ -123,7 +123,7 @@ export function claimDecision(
   return rows.some((r) => r.id === ids.current) ? { id: fresh() } : { id: ids.current };
 }
 
-// ── generate_video's trim (pure) ───────────────────────────────────────────────────────────────────
+// ── generate_video's trim (pure) ──
 export type TrimAsk = { start?: number; seconds?: number };
 /** The cut to make before the job is built: an explicit `trim` always (start 0, 14 s by default); no `trim`
  *  and a clip over Wan's 14 s → its first 14 s (the Studio's on-drop cut); else none. */
@@ -132,9 +132,9 @@ export function trimPlan(clipSeconds: number, trim?: TrimAsk | null): { start: n
   return clipIsTooLong(clipSeconds) ? { start: 0, seconds: CLIP_MAX_SECONDS } : null;
 }
 
-// ── the cores, injectable (the golden runs fakes; the server passes nothing) ─────────────────────────
-/** The guard's stamp, merged into params by the start cores (glue: StartWanInput / StartSwapInput /
- *  startUpscaleJob's input gain `extraParams`). */
+// ── the cores, injectable (the golden runs fakes; the server passes nothing) ──
+/** The guard's stamp, merged into params by the start cores (StartWanInput / StartSwapInput / startUpscaleJob's input
+*  take `extraParams`). */
 export type Stamped = { extraParams?: Obj };
 export type PreparedClip = {
   /** the job with its clip — the trimmed copy when one was cut */
@@ -149,19 +149,19 @@ export type ActDeps = {
   startUpscaleJob: (
     admin: SupabaseClient,
     userId: string,
-    /** OF1: `ownerIds` = the account's owner-id set the source is checked against (storageOwners) */
+    /** `ownerIds` = the account's owner-id set the source is checked against (storageOwners) */
     input: { body: UpscaleBody; deadlineMs?: number; ownerIds?: readonly string[] } & Stamped,
   ) => Promise<StartUpscaleResult>;
   /** measure → trim (when trimPlan says so) → the 30 s rule → Gemini's analysis */
   prepareAndAnalyze: (a: {
     userId: string;
-    /** OF1: the account's owner-id set the trim's source is checked against (storageOwners); absent = [userId] */
+    /** the account's owner-id set the trim's source is checked against (storageOwners); absent = [userId] */
     ownerIds?: readonly string[];
     job: WanJob;
     trim?: TrimAsk | null;
     settings: WanSettingsInput;
     deadline: number;
-    /** PK1: the owner's own OpenRouter key (the analysis) */
+    /** the owner's own OpenRouter key (the analysis) */
     llmKey: string;
   }) => Promise<PreparedClip>;
   now: () => number;
@@ -215,14 +215,14 @@ const SUBMIT_RESERVE_MS = 90_000;
 /** ctx.deadlineMs absent: the route's own budget (maxDuration 300 less a margin) */
 const DEFAULT_BUDGET_MS = 280_000;
 
-// ── shared reads ───────────────────────────────────────────────────────────────────────────────────
+// ── shared reads ──
 async function activeKey(ctx: McpCtx) {
   const active = await getActiveAtlasKey(ctx.admin, ctx.userId);
   if (!active) throw new McpRefusal(NO_ATLAS_KEY_WORDS);
   return active;
 }
 
-/** PK1: the owner's own OpenRouter key — the analysis runs on it (no_openrouter_key before anything is spent). */
+/** the owner's own OpenRouter key — the analysis runs on it (no_openrouter_key before anything is spent). */
 async function activeLlmKey(ctx: McpCtx): Promise<string> {
   const k = await getActiveProviderKey(ctx.admin, ctx.userId, "openrouter");
   if (!k) throw new McpRefusal(NO_OPENROUTER_KEY_WORDS);
@@ -257,7 +257,7 @@ async function guard(ctx: McpCtx, estUsd: number, what: string): Promise<void> {
 const refusedWith = (r: { error: string; generationId?: string }, lead = "Not sent"): McpRefusal =>
   new McpRefusal(`${lead}: ${r.error}${r.generationId ? ` (generation ${r.generationId} — see get_job)` : ""}`);
 
-// ── the input schemas ──────────────────────────────────────────────────────────────────────────────
+// ── the input schemas ──
 const WAN_RES = WAN_RESOLUTIONS as unknown as [WanResolution, ...WanResolution[]];
 const WAN_RAT = WAN_RATIOS as unknown as [WanRatio, ...WanRatio[]];
 const UP_RES = UPSCALE_RESOLUTIONS as unknown as [UpscaleResolution, ...UpscaleResolution[]];
@@ -346,8 +346,8 @@ const imageShape = {
 const upscaleShape = {
   source_id: z.string().optional().describe("A finished video of yours to upscale: its generation id (get_job / list_jobs). Send this OR url."),
   url: z.string().optional().describe("Or a video file in your own folders on our storage (≤ 60 s). Send this OR source_id."),
-  // E3 (docs/HAIRLINE_2026-10.md §5.5 (13)): required in WORDS — left out, the tool answers UPSCALE_RESOLUTION_WORDS (the
-  // options listed) instead of a schema error the agent reads as a crash
+  // required in WORDS — left out, the tool answers UPSCALE_RESOLUTION_WORDS (the options listed) instead of a schema
+  // error the agent reads as a crash
   resolution: z
     .enum(UP_RES)
     .optional()
@@ -375,14 +375,14 @@ const wardrobeShape = {
   tags: TAGS_INPUT.optional(),
 };
 
-/** The guard's stamp on the row (glue: the start cores spread `extraParams` into params). */
+/** The guard's stamp on the row (the start cores spread `extraParams` into params). */
 const stampOf = (ctx: McpCtx): Obj => ctx.guard.stamp();
 const deadlineOf = (ctx: McpCtx, now: number): number => ctx.deadlineMs ?? now + DEFAULT_BUDGET_MS;
 
-// ── the tools ──────────────────────────────────────────────────────────────────────────────────────
+// ── the tools ──
 export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDeps> = {}): void {
   const d: ActDeps = { ...DEFAULTS, ...deps };
-  /** answer() + the guard's claims closed when the call ends (phase-aw, Hairline E3 — guard.ts releasing) */
+  /** answer() + the guard's claims closed when the call ends (guard.ts releasing) */
   const paid = releasing(ctx.guard, answer);
 
   server.registerTool(
@@ -407,7 +407,7 @@ export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDep
       paid("generate_video", async () => {
         const started = d.now();
         const deadline = deadlineOf(ctx, started);
-        // ── 1. reads only ── (OF1: the files checked against the account's owner-id set — storageOwners)
+        // ── 1. reads only ── (the files checked against the account's owner-id set — storageOwners)
         const build = await buildWanJob(ctx.admin, ctx.userId, {
           clip_url: args.clip_url,
           character_id: args.character_id,
@@ -482,7 +482,7 @@ export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDep
           key,
           keyInfo,
           deadlineMs: deadline,
-          // E1 (2026-10-12): the pictures the job carries → params.references (get_job shows them)
+          // the pictures the job carries → params.references (get_job shows them)
           extraParams: { ...stampOf(ctx), ...noteParams(args.note), ...(Object.keys(build.references ?? {}).length ? { references: build.references } : {}) },
         });
         if (!startedJob.ok) {
@@ -549,8 +549,8 @@ export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDep
           id = decided.id;
         }
 
-        await activeLlmKey(ctx); // PK1: the prompt writer runs on the owner's own OpenRouter key — refused before the guard
-        // PK1: the swap runs on the owner's own RunPod key + endpoint — refused before the guard
+        await activeLlmKey(ctx); // the prompt writer runs on the owner's own OpenRouter key — refused before the guard
+        // the swap runs on the owner's own RunPod key + endpoint — refused before the guard
         if (!(await getRunpodAuth(ctx.admin, ctx.userId, "qwen21-bfs"))) throw new McpRefusal(NO_RUNPOD_KEY_WORDS);
 
         // ── 2. the guard ──
@@ -602,7 +602,7 @@ export function registerAct(server: McpServer, ctx: McpCtx, deps: Partial<ActDep
     async (args) =>
       paid("upscale_video", async () => {
         const started = d.now();
-        // ── 0. the resolution is the agent's call, never a default (E3) ──
+        // ── 0. the resolution is the agent's call, never a default ──
         if (!args.resolution) throw new McpRefusal(UPSCALE_RESOLUTION_WORDS);
         const resolution = args.resolution;
         // ── 1. reads only ──
@@ -668,13 +668,13 @@ async function knownSeconds(ctx: McpCtx, sourceId: string): Promise<number | nul
   return null;
 }
 
-// ── save_to_wardrobe ───────────────────────────────────────────────────────────────────────────────
+// ── save_to_wardrobe ──
 const PICTURE_RE = /\.(jpe?g|png|webp|avif|gif|heic)$/i;
 const MAX_ITEM_NAME = 200;
 
 /** One wardrobe row for this user pointing at one of their own pictures (the file stays where it is). The
- *  /api/wardrobe POST's insert (sort = last in its folder), but its URL rule is the server's own-file rule
- *  (Daniel, 2026-10-02: a generated picture is kept as is) instead of "under wardrobe/<user>/". */
+*  /api/wardrobe POST's insert (sort = last in its folder), but its URL rule is the server's own-file rule (a generated
+*  picture is kept as is) instead of "under wardrobe/<user>/". */
 export async function saveToWardrobe(
   ctx: Pick<McpCtx, "admin" | "userId" | "ownerIds" | "actorId" | "actorColumns">,
   args: { url: string; kind: WardrobeKind; folder?: string; name?: string; labels?: Record<string, unknown>; tags?: string[] },
@@ -684,11 +684,11 @@ export async function saveToWardrobe(
   if (!PICTURE_RE.test(new URL(url).pathname)) throw new McpRefusal("Not saved: only pictures (jpg, png, webp, avif, gif, heic) go in the wardrobe.");
   const given = args.folder === undefined ? "" : normalizeFolder(args.folder);
   if (given === null) throw new McpRefusal(`Not saved: ${WARDROBE_FOLDER_ERROR}`);
-  // E3 (phase-ap): the kinds are the Library's top folders — "gym" + outfit = "outfits/gym"; a full path stays as given
+  // the kinds are the Library's top folders — "gym" + outfit = "outfits/gym"; a full path stays as given
   const folder = libraryPath(args.kind, given);
   const kind = topKindOf(folder) ?? args.kind;
   const name = (args.name ?? "").trim().slice(0, MAX_ITEM_NAME) || null;
-  // labels (2026-10-03): checked before any read or write; absent → the row's defaults ({} / [])
+  // labels: checked before any read or write; absent → the row's defaults ({} / [])
   const labelling = args.labels !== undefined || args.tags !== undefined;
   const fresh = labelling ? readWardrobeLabels({ labels: {}, tags: [] }, { labels: args.labels, tags: args.tags, mode: "set" }) : null;
   if (fresh && "error" in fresh) throw new McpRefusal(`Not saved: ${fresh.error}`);
@@ -712,11 +712,11 @@ export async function saveToWardrobe(
     return { item: withLineOnly(now ?? item), existed: true, labelled: !!now, use: howToUse(kind) };
   }
 
-  // E3 pre-flight (docs/HAIRLINE_2026-10.md §5.5 (10)): read from the file — JPEG / PNG / WebP, ≥ 240 × 240 px — before
-  // anything is written; never converted or upscaled for the caller
+  // pre-flight: read from the file — JPEG / PNG / WebP, ≥ 240 × 240 px — before anything is written; never converted or
+  // upscaled for the caller
   const pic = await checkLibraryPicture(url);
   if (!pic.ok) throw new McpRefusal(`Not saved: ${pic.error}`);
-  // E3: a folder the agent creates gets its own row (made_by agent — the Library tree's sparkle)
+  // a folder the agent creates gets its own row (made_by agent — the Library tree's sparkle)
   const newFolder = await ensureAgentFolder(ctx.admin, ctx.userId, folder);
 
   const { data: last, error: sortErr } = await ctx.admin
@@ -741,16 +741,16 @@ export async function saveToWardrobe(
       width: pic.width,
       height: pic.height,
       sort,
-      made_by: "agent", // E3 (phase-ap): the agent put it in
-      // WD1 (2026-11-06, Fable glue): uploaded_by = the token's person (team.ts actorOf — nothing before phase-by)
+      made_by: "agent", // the agent put it in
+      // uploaded_by = the token's person (team.ts actorOf)
       ...(actorOf(ctx) ? { uploaded_by: actorOf(ctx) } : {}),
-      // AN1 (2026-10-29): an outfit saved WITH labels gets its derived line in the same insert (free, no model call)
+      // an outfit saved WITH labels gets its derived line in the same insert (free, no model call)
       ...(fresh && !("error" in fresh) ? { labels: fresh.labels, tags: fresh.tags, labelled_at: new Date().toISOString(), ...derivedColumnsOf(kind, fresh.labels, new Date().toISOString()) } : {}),
     })
     .select(WARDROBE_COLS)
     .single();
   if (error) throw wardrobeDbError(error);
-  // AN1 (2026-10-29): nothing is described after the save; the answer's item carries `description` only when its labels
+  // nothing is described after the save; the answer's item carries `description` only when its labels
   // gave a line (withLineOnly)
   return { item: withLineOnly(toWardrobeItem(data)), saved: true, ...(newFolder ? { new_folder: folder } : {}), use: howToUse(kind) };
 }

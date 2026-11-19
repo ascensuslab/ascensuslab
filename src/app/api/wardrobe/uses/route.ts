@@ -4,13 +4,10 @@ import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { listWardrobeUses } from "@/lib/wardrobeUses";
 import { readWardrobeId } from "@/lib/wardrobeServer";
 
-// The Library's "Used in" (LB2, 2026-11-04 — docs/LIBRARY.md "Used in"): the runs one of the account's pictures was used in.
-//   GET ?id=<wardrobe item id> → { uses: [{ runId, at, name, status }] } newest first, ≤ 50 — `name` is the run's name as
-//       History shows it (workflowRunName), `at` the run's created_at; the picture's detail links each to /history/<runId>
-// Recorded by the server when a run is created (createRun → src/lib/wardrobeUses.ts recordRunUses, table wardrobe_uses —
-// supabase/phase-bz-library-uses.sql); the table missing → { uses: [] }. Service role, scoped by the account (user.id).
-// 401 not signed in · 404 {error:"wardrobe item not found"} for an id that is not one of the account's pictures (the words
-// of /api/wardrobe) · 500 with words on a database error.
+// The Library's "Used in" (docs/LIBRARY.md): the runs one of the account's pictures was used in.
+//   GET ?id=<wardrobe item id> → { uses: [{ runId, at, name, status }] } newest first, ≤ 50 (`name` as History shows it)
+// Recorded by the server when a run is created (createRun → src/lib/wardrobeUses.ts recordRunUses); the table missing →
+// { uses: [] }. Service role, scoped by the account. 401 · 404 not one of the account's pictures · 500 on a database error.
 
 const NOT_FOUND = { error: "wardrobe item not found" };
 

@@ -1,14 +1,12 @@
-// Trending (2026-09-30) — the page's glyphs: the network marks on a tile (no words — ig / tt / the
-// telegram paper plane; a network without a glyph draws nothing, its word is in the hover meta), the
-// carousel stack, the speaker for the panel's mute toggle, the search lens (History's). currentColor,
-// stroke 1.8 like the dock's and History's icons.
+// Trending — the page's glyphs: the network marks on a tile (a network without a glyph draws nothing; its word is in the
+// hover meta), the carousel stack, the speaker, the search lens. currentColor, stroke 1.8.
 
 import { KNOWN_NETWORKS } from "@/lib/trending/types";
 
 const svg = { fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" } as const;
 
-/** The Ascensus mark (the agency the feed comes from, Daniel's screenshot 2026-09-30): a heavy "Λ"
- *  chevron with flat cuts — filled, currentColor, so it sits in a tag like BETA or beside a dot. */
+/** The Ascensus mark (the agency the feed comes from): a heavy "Λ" chevron with flat cuts — filled, currentColor, so it
+*  sits in a tag like BETA or beside a dot. */
 export function AscensusGlyph({ size = 10 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden>

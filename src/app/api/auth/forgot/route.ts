@@ -2,19 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { AUTH_ERRORS, type ForgotAnswer } from "@/components/auth/authCopy";
 import { bodyStrings, loginDeps, rateLimited, resolveLogin } from "@/lib/loginLookup";
 
-// "Forgot your password?" by name or email (LG1, 2026-11-05 — docs/TEAM.md "The logins", "Emails (EM1, EM2, EM3)"). PUBLIC (no
-// session — crossSite.isPublicApiPath); a browser write, so the cross-site rule applies.
-//   POST { login }
-//     login empty                    → 400 in words
-//     login → the address            lib/loginLookup.resolveLogin (as the sign-in: an email as typed, a name → its person's
-//                                    address, no such username → <name>@<client domain>); the lookup failing → 503 in words
-//     an anon server client's resetPasswordForEmail(address, { redirectTo: <APP_URL>/auth/callback?next=/reset }) — Supabase
-//       sends the branded recovery email; the templates carry {{ .TokenHash }} → /auth/callback verifies it on the server, so
-//       the link works from any device
-//       Supabase's rate limit        → 429 in words
-//     → 200 { ok: true } ALWAYS otherwise — a name nobody has, an address with no login, a refusal of the service: the same
-//       neutral answer (the page's "If that login has a mailbox, the email is on its way.")
-// Nothing here logs the login or the address.
+// "Forgot your password?" by name or email (docs/TEAM.md "The logins"). PUBLIC (crossSite.isPublicApiPath); a browser
+// write, so the cross-site rule applies.
+//   POST { login } → the address as the sign-in resolves it (lib/loginLookup.resolveLogin; the lookup failing → 503), then
+//     resetPasswordForEmail(address, { redirectTo: <APP_URL>/auth/callback?next=/reset }) — the templates carry
+//     {{ .TokenHash }}, verified on the server, so the link works from any device. Empty → 400; rate limit → 429.
+//   → 200 { ok: true } ALWAYS otherwise — a name nobody has, an address with no login, a refusal of the service: the
+//     same neutral answer (no account oracle). Nothing here logs the login or the address.
 
 export const dynamic = "force-dynamic";
 

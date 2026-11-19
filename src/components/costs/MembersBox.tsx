@@ -1,28 +1,20 @@
 "use client";
 
-// Members (TM1, 2026-11-04 — docs/TEAM.md "The Members page"; opus5-changes/2026-11-04-team-accounts/BRIEF.md §7): a box on
-// Costs (/credits) under Trend Hub, on the same .co-keys frame, for the account's OWNER only (CostsNext mounts it when
-// useTeam().role is owner — TM1c: an owner SEAT too); /credits#members scrolls to it. Daniel's decisions: one login per person;
-// Owner + Member; a per-member daily cap on the team's keys. TM1d (2026-11-04 evening, Daniel: "i still see the add a member thing,
-// that shouldnt be a thing, why is there a password too? adding members shoudl only be possible internally for now"): no Add
-// form, no password anywhere. EM1 (2026-11-05): add by email. EM2 (2026-11-05): the server made a new login and emailed it.
-// EM3 (2026-11-05): "Add to the team" seated a login that already existed only. EM4 (2026-11-09 — Daniel: "even if they dont
-// have an account they should be able to just add email and they will recieve an email invitation to the team"): an
-// address with no login works too — the SERVER makes the login and emails the invitation. No password field here either;
-// the box never sees one (the answer says only which path the add took).
+// Members (docs/TEAM.md "The Members page"): a box on Settings (`/settings#members`), for the account's OWNER only
+// (SettingsPage mounts it when useTeam().role is owner — an owner seat too). One login per person; Owner + Member; a
+// per-member daily cap on the team's keys. No password field anywhere — the box never sees one.
 //   the list        each person: name · username · Owner / Member · today's spend · the cap (members) · added on —
 //                   removed ones last, dimmed
 //   Add to the team "Add someone by email": Email · Name · Role (Owner / Member) · Daily cap (members) → POST
-//                   /api/account/members { email, display_name, role, daily_cap_usd? } → the toast by the answer's `added`:
-//                   "<name> added — the email is on its way" (a login that exists) or "<name> invited — the email is on
-//                   its way" (a login made); refusals in words under the form (a bad field, already on the team, email
-//                   not set up / not sent)
+//                   /api/account/members { email, display_name, role, daily_cap_usd? } — the SERVER makes the login when
+//                   there is none and emails the invitation; the toast by the answer's `added`: "<name> added — the email
+//                   is on its way" (a login that exists) or "<name> invited — the email is on its way" (a login made);
+//                   refusals in words under the form
 //   Set cap         a live MEMBER: an inline amount + Save → PATCH { id, daily_cap_usd }
-//   Remove          EM2: every live seat, owner or member, except the account's self row and your own — a confirm, then
+//   Remove          every live seat, owner or member, except the account's self row and your own — a confirm, then
 //                   DELETE { id } (soft: they fall back to their personal account — the login stays on; what they made in
 //                   the team stays, signed)
-// phase-by not applied → the words with the file's name, nothing to add.
-// ST1 (2026-11-05): the box moved to Settings (`/settings#members` — SettingsPage mounts it, the same owner-in-a-team gate).
+// The team migration missing → the words with the file's name, nothing to add.
 //   useMembersBox()   the state (GET once) + the writes — MembersBoxView is pure on it (the golden renders it)
 import { useCallback, useEffect, useRef, useState, type InputHTMLAttributes } from "react";
 import { apiCall } from "@/lib/apiCall";
@@ -35,13 +27,13 @@ import {
   type MemberView, type MembersAnswer, type TeamRole,
 } from "@/lib/team";
 
-/** /settings#members lands on the box (ST1, 2026-11-05: the box moved from Costs to Settings) */
+/** /settings#members lands on the box */
 export const MEMBERS_ANCHOR = "members";
 
-/** EM1: the Add form's fields as typed */
+/** the Add form's fields as typed */
 export type InviteForm = { email: string; display_name: string; role: TeamRole; daily_cap_usd: string };
 export const EMPTY_INVITE: InviteForm = { email: "", display_name: "", role: "member", daily_cap_usd: String(MEMBER_CAP_DEFAULT_USD) };
-/** POST's answer (EM2: MemberAddedAnswer — which path the add took; EM4: "new" — a login made — or "existing") */
+/** POST's answer (which path the add took: "new" — a login made — or "existing") */
 type InviteAnswer = MembersAnswer & { added?: "new" | "existing" };
 
 /** "4 November 2026" */
@@ -55,7 +47,7 @@ export type MembersBoxState = {
   data: MembersAnswer | null;
   error: string | null;
   busy: boolean;
-  /** EM1: the Add form, open (null = closed) */
+  /** the Add form, open (null = closed) */
   form: InviteForm | null;
   formError: string | null;
   /** the member whose cap is being set + the amount typed */
@@ -135,7 +127,7 @@ export function useMembersBox(): MembersBoxState & MembersBoxActions {
         if (!a) return;
         setFormState(null);
         setFormError(null);
-        // EM4: the words by the path the add took — a login made ("new") or one that exists
+        // the words by the path the add took — a login made ("new") or one that exists
         toast({ kind: "ok", title: a.added === "new" ? TEAM_COPY.invitedNew1(displayName) : TEAM_COPY.invited1(displayName) });
       })();
     },
@@ -197,7 +189,7 @@ export function MembersBoxView({ s, meId, accountId = "" }: { s: MembersBoxState
           <div className="mb-list" role="list">
             {data.members.map((m) => {
               const editing = s.capEdit?.id === m.id;
-              // a live member's cap; EM2: Remove on every live seat, owner or member — not the account's own row, not yours
+              // a live member's cap; Remove on every live seat, owner or member — not the account's own row, not yours
               const canCap = m.role === "member" && !m.removedAt;
               const canRemove = !m.removedAt && m.id !== meId && m.id !== accountId;
               return (
@@ -314,11 +306,11 @@ export function MembersBoxView({ s, meId, accountId = "" }: { s: MembersBoxState
   );
 }
 
-/** Settings' "Members" box (owners only — the page decides: SettingsPage, ST1): the section (id "members"), brought into view
- *  at /settings#members inside the page's own scroller (as the Trend Hub box does). */
+/** Settings' "Members" box (owners only — SettingsPage decides): the section (id "members"), brought into view at
+*  /settings#members inside the page's own scroller (as the Trend Hub box does). */
 export function MembersBox({ meId, className = "co-keys co-members" }: { meId: string; className?: string }) {
   const s = useMembersBox();
-  // EM2: the account's own id — its self row is never removable (the server refuses it too)
+  // the account's own id — its self row is never removable (the server refuses it too)
   const accountId = useTeam().account.id;
   const ref = useRef<HTMLElement | null>(null);
   const ready = s.data !== null;

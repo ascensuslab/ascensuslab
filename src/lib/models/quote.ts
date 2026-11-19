@@ -1,8 +1,6 @@
-// Models — QUOTED PRICES (slice QP1, 2026-10-21 — Daniel: "we need a way to update the prices regularly, because prices
-// change … right now the price for Seedance 2.5 is different than the actual price I'm seeing on the browser"). SERVER
-// ONLY. Every estimate asks the provider what the exact body would cost ON THE USER'S OWN KEY (src/lib/atlas.ts
-// quotePrice — POST /model/calculate: free, no task, the account's own discount applied); the price list (the committed
-// snapshot, or the daily task's row — catalog.ts) stays the fallback and the first paint.
+// Models — QUOTED PRICES. SERVER ONLY. Every estimate asks the provider what the exact body would cost ON THE USER'S OWN
+// KEY (src/lib/atlas.ts quotePrice — POST /model/calculate: free, no task, the account's own discount applied); the
+// price list (the committed snapshot, or the daily task's row — catalog.ts) stays the fallback and the first paint.
 //   quoteEstimate({ key, keyId?, model, body, base?, inputSeconds?, partial?, timeoutMs?, quote? }) → ModelEstimate:
 //       the quote when it answers — usd = its price, estimated = the quote's `estimated || partial`, quoted: true,
 //       discount, listUsd, partial — else `base` (or estimateUsd's tier) with quoted: false. Never throws.

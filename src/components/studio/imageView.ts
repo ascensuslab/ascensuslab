@@ -1,45 +1,24 @@
-// The Studio · Image — the PURE view model (slice ST3, 2026-10-17 — opus5-changes/2026-10-17-studio/st3/BRIEF.md; Daniel:
-// "instead of carousel there should be image, and for image there's Qwen 2.1, so we can manually do Qwen 2.1 swaps. Keep
-// the carousel. Just add Qwen 2.1."). No designer round: Video's skeleton and panes (CHANGES §2–§5, §9) with the Image
-// built-in's inputs (src/lib/workflows/builtins/image.ts). No React, no network: ImageMode / useImage, the prepare route
-// (src/lib/studio/prepare.ts) and scripts/studio-ui-golden.mts (section S) read it. Every string a user sees is here (the
-// design draws none of them; the Video mode's are the model).
-//   - the inputs: the photo (Carousel's StudioPhoto, shared), her pictures per role — Head · Body · Expressions (the
-//     workflow's image roles; `head` is the character's `face` role), the ★ default = pickAsset for the Qwen 2.1 worker
-//     and kind "image" —, Clothing (Pick… · None), Extras (≤ 5, each labelled with the <imageN> the writer and Qwen read
-//     it as), the notes (`task`), How it's made
-//   - the prompt pane: the status block, the price (`{batch} × {steps} steps × $0.064 · Qwen 2.1 · your key` — PK1,
-//     2026-10-30: the swap runs on the user's own RunPod key; it was "billed by the app"), the settings (Steps 20 ∣ 40 ∣ 60 ∣ 80, Batch 1 ∣ 2 ∣ 3, Seed,
-//     Advanced: LUT, Size)
-//   - Prepare: ONE run of builtin:image stopped after `final` (its finished prompt — the writer's answer behind the
-//     template's fixed opening and the two appends), the answer → the prompt in the editor
+// The Studio · Image — the pure view model: Video's skeleton and panes with the Image built-in's inputs
+// (src/lib/workflows/builtins/image.ts). No React, no network: ImageMode / useImage, the prepare route
+// (src/lib/studio/prepare.ts) and scripts/studio-ui-golden.mts read it. Every user-visible string is here.
+//   - the inputs: the photo (Carousel's StudioPhoto, shared), three slots — Face · Body · Expressions — that are
+//     POSITIONS, not kinds: each holds ONE picture, any of hers (her full-sheet extra in the Face slot), picked from a
+//     menu of all her pictures (prepareView.slotChoicesOf), then "No picture" (not on the Face for Qwen 2.1), Library…,
+//     Upload; Clothing (Pick… · None); Extras (her extras as toggles, sent by id before the hand-added ones, ≤ 5
+//     together, each labelled with the <imageN> it is read as); the notes (`task`)
+//   - the numbering follows what goes (imageSlotsOf — swapGraph.swapRefsOf's order), so the tags, the chips and the
+//     writer's "Images, in order" agree; ≤ 10 pictures in all
+//   - a model switch — Qwen 2.1 (the worker, the default) · Nano Banana 2 · Grok Imagine Image 2.0 · GPT Image 2
+//     (src/lib/imageEdit/models.ts, one run of builtin:image-edit on the user's key). Per model: the Face is required only
+//     by Qwen, the pictures' cap is the model's (10 · 14 · 5 · 10), the tags are its own naming (<imageN> · "1st" … ·
+//     <IMAGE_0> …), the settings are its schema's (Steps / Batch / Seed / Advanced only for Qwen), the price is the dry
+//     run's quote on the key
+//   - the price (Qwen): `{batch} × {steps} steps × $0.064 · Qwen 2.1 · your key` — the swap runs on the user's RunPod key
+//   - Prepare: ONE run of builtin:image stopped after `final` (its finished prompt), the answer → the prompt in the editor
 //   - Run: ONE run of builtin:image with `prompt` = the page's prompt (the writer is skipped; the prompt ships as it reads)
-//   - the stage (the photo as "The original", her version(s) beside it), the session strip, the phone's tabs
-//   - AR1 (2026-10-24 — Daniel: "they are engraved in there … multiple choices … maybe for some model it's better to have
-//     just one, just front view"): her references are a CHOICE — Face · Body · Expressions · Solo · Full, every version a
-//     thumb, each role toggleable (the selected thumb clicked again = left out; the dashed tile / the menu's "Leave it
-//     out"), ★ defaults preselected as before (face, body, expressions; the sheets start out); the Face cannot be left out
-//     ("needed by Qwen 2.1"). Prepare and Run send every role explicitly (an id / a URL, or null = not sent); the
-//     numbering follows what goes (imageSlotsOf — swapGraph.swapRefsOf's order), so the tags, the chips and the
-//     writer's "Images, in order" agree; ≤ 10 pictures in all.
-//   - AR2 (2026-10-24 — Daniel: "we should have Nano Banana, we should have Grok image, we should have ChatGPT image"):
-//     a model switch — Qwen 2.1 (the worker, the default) · Nano Banana 2 · Grok Imagine Image 2.0 · GPT Image 2
-//     (src/lib/imageEdit/models.ts — the edit models, on the user's key, one run of builtin:image-edit). The same form for
-//     all four; per model: the Face is required only by Qwen, the pictures' cap is the model's (10 · 14 · 5 · 10), the
-//     tags are its own naming (<imageN> · "1st" … · <IMAGE_0> …), the settings are its schema's (Steps / Batch / Seed /
-//     Advanced only for Qwen), the price is the dry run's quote on the key ("quoted on your key" / "estimated").
-//   - EX1 (2026-10-25 — opus5-changes/2026-10-25-extras/BRIEFS.md; Daniel: "in the character, there should be face, body,
-//     expressions, and like extra … sometimes it can be face, sometimes it can be a full character sheet"): the three
-//     slots are POSITIONS, not kinds — Face · Body · Expressions each hold ONE picture, any of hers (her full-sheet
-//     extra in the Face slot), picked from a menu that lists all of her pictures (the slot's kind ★ first, the other
-//     kinds, her extras by label — prepareView.slotChoicesOf), then "No picture" (not on the Face for Qwen 2.1:
-//     "needed by Qwen 2.1"), Library…, Upload; AR1's toggles per version and the Solo / Full rows are gone. Her extras
-//     are toggles in the Extras row (off by default, the label under each), sent by id (`extraAssets`) before the
-//     hand-added extras, ≤ 5 together; the tags count them (imageSlotsOf — the same logic, her extras first).
-//   - PG1 (2026-10-19): the running card draws the worker's live progress (src/lib/progressView.ts) — the run view's gpu
-//     step names its generations row; useImage reads that row's progress from GET /api/swap/status with the same 3 s
-//     tick that reads the view; the card's bar fills by the worker's percent, its line reads
-//     "Qwen 2.1 · sampling 42 of 80 · stage 2 of 3 · 0:48", "usually 1:50" under it; the session tile's 2 px bar too.
+//   - the stage (the photo as "The original", her version(s) beside it), the session strip, the phone's tabs; the
+//     running card draws the worker's live progress (src/lib/progressView.ts) — useImage reads the gpu step's
+//     generations row from GET /api/swap/status on the same 3 s tick that reads the view
 
 import { EXTRA_ROLE, extraLabelOf, pickAsset, type CharacterAsset, type CharacterRole, type CharacterWithAssets, type JobRole } from "@/lib/characters";
 import { estSwapSeconds, estSwapUsd } from "@/lib/pricing";
@@ -72,7 +51,7 @@ export const IMAGE_MODEL = "Qwen 2.1";
 export const IMAGE_WRITER = "Gemini 3.8 Flash";
 /** the settings' ranges (the definition's inputs: steps 20/40/60/80 · default 80, batch 1–3, LUT 0–1 · 0.3, Size 0.25–2.5) */
 export const STEP_OPTIONS = [20, 40, 60, 80] as const; // the definition's cells (the raw Image workflow)
-/** the Studio's Steps control (Daniel, 2026-10-17: "steps need to be a slider between 40 and 80") */
+/** the Studio's Steps control: a slider between 40 and 80 */
 export const STEP_RANGE = { min: 40, max: 80, step: 1 } as const;
 export const BATCH_OPTIONS = [1, 2, 3] as const;
 export const IMAGE_DEFAULTS = { steps: 80, batch: 1, lut: 0.3, megapixels: 1.4 } as const;
@@ -80,21 +59,21 @@ export const LUT_RANGE = { min: 0, max: 1, step: 0.05 } as const;
 export const SIZE_RANGE = { min: 0.25, max: 2.5, step: 0.05 } as const;
 export const EXTRAS_MAX = 5;
 export const TASK_MAX = 2000;
-/** AR1: every picture of one swap, the photo included (swapGraph SWAP_LIMITS.pictures — the writer's MAX_IMAGES) */
+/** every picture of one swap, the photo included (swapGraph SWAP_LIMITS.pictures — the writer's MAX_IMAGES) */
 export const PICTURES_MAX = 10;
-/** the Image mode's three slots (EX1: positions, not kinds), in <imageN> order after the photo (swapGraph.swapRefsOf) */
+/** the Image mode's three slots (positions, not kinds), in <imageN> order after the photo (swapGraph.swapRefsOf) */
 export const IMAGE_ROLES: readonly JobRole[] = ["face", "body", "expressions"];
-/** EX1: one of her extras toggled on in the Extras row (sent by id, its label with it) */
+/** one of her extras toggled on in the Extras row (sent by id, its label with it) */
 export type HerExtra = { assetId: string; url: string; label: string };
 
-// ── the models (AR2) ─────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the models ───────────────────────────────────────────────────────────────────────────────────────────────────────
 export type ImageModelKey = "qwen" | EditModelKey;
 /** the two system workflows Image runs: Qwen 2.1 → builtin:image; the edit models → builtin:image-edit */
 export type ImageWorkflow = typeof IMAGE_WORKFLOW | typeof IMAGE_EDIT_WORKFLOW;
 export type ImageModelView = {
   key: ImageModelKey;
   label: string;
-  /** the id the favourites hold (AR4: Qwen 2.1 is the app model `worker:qwen21-bfs`) — the seg's order only */
+  /** the id the favourites hold (Qwen 2.1 is the app model `worker:qwen21-bfs`) — the seg's order only */
   favId: string;
   workflow: ImageWorkflow;
   /** the catalog model the edit runs (null = Qwen 2.1, the worker) */
@@ -123,26 +102,26 @@ export const IMAGE_COPY = {
   photoLine: "The person in it is replaced by her. The photo stays as it is.",
   photoLinePhone: "The person in it is replaced by her.",
   roles: { face: "Face", body: "Body", expressions: "Expressions", extra: "Extra" } as Record<CharacterRole, string>,
-  /** AR1: the Face row's chip (Qwen 2.1's head swap is built on it) */
+  /** the Face row's chip (Qwen 2.1's head swap is built on it) */
   faceNeeded: "needed by Qwen 2.1",
   faceNeededTip: "Qwen 2.1 swaps the head from this picture, so the face always goes.",
-  /** AR1 / EX1: a slot with no picture (the dashed tile's tip, the menu's row) */
+  /** a slot with no picture (the dashed tile's tip, the menu's row) */
   leaveOut: "No picture",
   leaveOutMeta: "Nothing goes in; the pictures after it move up one.",
   leftOut: (role: string) => `${role}: no picture goes in · pick one`,
-  /** EX1: a slot is a position — its tile opens the menu of all her pictures */
+  /** a slot is a position — its tile opens the menu of all her pictures */
   slotTip: (name: string, slot: string) => `${name} · in the ${slot} slot · click for all her pictures`,
-  /** EX1: under the slots, Qwen 2.1 only */
+  /** under the slots, Qwen 2.1 only */
   qwenFaceNote: "A tight face picture works best in the first slot (Qwen 2.1 swaps the head).",
-  /** EX1: her pictures in all (the slot menu's count) */
+  /** her pictures in all (the slot menu's count) */
   ofHers: (n: number) => `${n} of hers`,
-  /** EX1: the Extras row's toggles (her extras) */
+  /** the Extras row's toggles (her extras) */
   herExtraOn: (label: string, tag: string) => `${label} · goes in as ${tag} · click to leave it out`,
   herExtraOff: (label: string) => `${label} · click to send it`,
   herExtrasFull: "Five extras in all: leave one out to add another.",
   picturesFull: `${PICTURES_MAX} pictures in all, the photo included: leave one out to add another.`,
   clothing: "Clothing",
-  clothingModes: { pick: "Pick", none: "None" }, // round 11 (RULE-actions): no "…"
+  clothingModes: { pick: "Pick", none: "None" }, // no "…" in labels
   clothingNone: "No outfit picture: she wears what the person in the photo wears.",
   clothingPick: "Pick an outfit from her wardrobe in the Library.",
   clothingPicked: (name: string) => `Picked · ${name}`,
@@ -168,7 +147,7 @@ export const IMAGE_COPY = {
   preparing: `Preparing with ${IMAGE_MODEL}…`,
   prepared: (run: string, cost: string | null) => `Prepared with ${IMAGE_MODEL} · run ${run}${cost ? ` · ${cost}` : ""} · `,
   running: (run: string, cancelled: boolean) => `Sent as it reads · run ${run} · only ${IMAGE_MODEL} is paid, on your key${cancelled ? "; the prepared run is cancelled" : ""}`,
-  /** AR1: the numbers follow what goes (imageSlotsOf) */
+  /** the numbers follow what goes (imageSlotsOf) */
   placeholder: (said: string) => `Describe the swap, or press Prepare. A typed prompt goes to Qwen 2.1 exactly as it reads: ${said}.`,
   placeholderPhone: "Describe the swap, or tap Prepare.",
   placeholderNoPhoto: "The prompt lands here.",
@@ -193,7 +172,7 @@ export const IMAGE_COPY = {
   runningSub: (run: string) => `run ${run} · ${IMAGE_MODEL}`,
   runningCard: `${IMAGE_MODEL} · running`,
   runningTime: (elapsed: string, usual: string) => `${elapsed} · usually ${usual}`,
-  /** PG1: under the worker's own line */
+  /** under the worker's own line */
   usually: (usual: string) => `usually ${usual}`,
   doneSub: (name: string, run: string, n: number, steps: number, cost: string | null) =>
     `${name ? `${name} · ` : ""}run ${run} · ${n === 1 ? "1 image" : `${n} images`} · ${steps} steps${cost ? ` · ${cost}` : ""}`,
@@ -204,9 +183,9 @@ export const IMAGE_COPY = {
   dropLine: "or bring one in. Her version lands next to it after Run.",
   sources: ["Upload", "Library", "History", "Trending"] as const,
   pickerFoot: "The person in the photo is replaced by her. Nothing is spent until you press Run.",
-  // §9 the phone
+  // the phone
   ridesPhone: "The person in it is replaced by her.",
-  // AR2 the model switch
+  // the model switch
   model: "Model",
   modelLine: {
     qwen: "Qwen 2.1 swaps the head in the photo on your GPU · on your key",
@@ -236,7 +215,7 @@ export const IMAGE_COPY = {
   doneSubEdit: (name: string, run: string, n: number, model: string, cost: string | null) =>
     `${name ? `${name} · ` : ""}run ${run} · ${n === 1 ? "1 image" : `${n} images`} · ${model}${cost ? ` · ${cost}` : ""}`,
   auto: "Auto",
-  /** the price line of an edit model (AR2 — QP1's words) */
+  /** the price line of an edit model */
   editQuoted: (tier: string, model: string, total: string) => `${tier ? `${tier} · ` : ""}${model} · quoted on your key ${total}`,
   editListed: (tier: string, model: string, total: string) => `${tier ? `${tier} · ` : ""}${model} · ${total} · estimated`,
   /** Grok's schema: "Each input image is billed at $0.01" — the quote is asked without the pictures (they come from her) */
@@ -244,22 +223,22 @@ export const IMAGE_COPY = {
 } as const;
 export const mpText = (mp: number): string => `${Number(mp.toFixed(2))} MP`;
 
-// ── her pictures (EX1: the Face · Body · Expressions slots are positions; her extras toggles) ─────────────────────────────
+// ── her pictures (the Face · Body · Expressions slots are positions; her extras toggles) ─────────────────────────────────
 export const tagOf = (n: number): string => `<image${n}>`;
 const ORDINAL_TAGS = ["1st", "2nd", "3rd"];
-/** AR2: picture n (1-based) as the model's prompt names it — Qwen <image2>, a plain list "2nd" (the writer says "the
- *  second picture"), Grok <IMAGE_1> (its schema's own, 0-based) */
+/** picture n (1-based) as the model's prompt names it — Qwen <image2>, a plain list "2nd" (the writer says "the second
+ *  picture"), Grok <IMAGE_1> (its schema's own, 0-based) */
 export function tagFor(naming: ImageModelView["naming"], n: number): string {
   if (naming === "grok") return `<IMAGE_${n - 1}>`;
   if (naming === "ordinal") return ORDINAL_TAGS[n - 1] ?? `${n}th`;
   return tagOf(n);
 }
 const ORDINAL_WORDS = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh", "twelfth", "thirteenth", "fourteenth"];
-/** what goes and its number (AR1 — the fixed order swapGraph.swapRefsOf keeps for what is present): the photo
- *  <image1>, then the Face, Body and Expressions slots that hold a picture, the clothing when it goes, the extras (EX1:
- *  hers first, then the hand-added — `extras` counts both) — numbered 1..N with no gaps. `room` = how many more pictures
- *  fit (≤ 10 in all, the photo included). `said` names a slot holding another kind of her picture by what it is
- *  (`her "Full sheet"`) when `c` is given. */
+/** what goes and its number (the fixed order swapGraph.swapRefsOf keeps for what is present): the photo <image1>, then
+ *  the Face, Body and Expressions slots that hold a picture, the clothing when it goes, the extras (hers first, then the
+ *  hand-added — `extras` counts both) — numbered 1..N with no gaps. `room` = how many more pictures fit (≤ 10 in all,
+ *  the photo included). `said` names a slot holding another kind of her picture by what it is (`her "Full sheet"`) when
+ *  `c` is given. */
 export type ImageSlots = {
   tags: Partial<Record<CharacterRole | "photo" | "clothing", string>>;
   extras: string[];
@@ -271,13 +250,13 @@ export type ImageSlots = {
 const SAID: Record<JobRole | "photo" | "clothing", string> = {
   photo: "the photo", face: "her face", body: "her body", expressions: "her expressions", clothing: "the clothing",
 };
-/** EX1: a slot's picture in words when it is another kind of hers (`her "Full sheet"`, `her body picture`), else null */
+/** a slot's picture in words when it is another kind of hers (`her "Full sheet"`, `her body picture`), else null */
 const CROSS_SAID: Record<CharacterRole, string> = { face: "her face picture", body: "her body picture", expressions: "her expression sheet", extra: "" };
 function crossSaid(slot: JobRole, a: CharacterAsset | null): string | null {
   if (!a || a.role === slot) return null;
   return a.role === EXTRA_ROLE ? `her "${extraLabelOf(a)}"` : CROSS_SAID[a.role];
 }
-export function imageSlotsOf(o: { picks: Picks; clothing: boolean; extras: number; /** AR2: the model's naming and cap (Qwen's by default) */ naming?: ImageModelView["naming"]; max?: number; /** EX1: her, for the words of a slot holding another kind */ c?: CharacterWithAssets | null }): ImageSlots {
+export function imageSlotsOf(o: { picks: Picks; clothing: boolean; extras: number; /** the model's naming and cap (Qwen's by default) */ naming?: ImageModelView["naming"]; max?: number; /** her, for the words of a slot holding another kind */ c?: CharacterWithAssets | null }): ImageSlots {
   const naming = o.naming ?? "qwen";
   const max = o.max ?? PICTURES_MAX;
   const tags: ImageSlots["tags"] = {};
@@ -304,12 +283,12 @@ export function imageTokenThumbs(o: {
   picks: Picks;
   clothSent: { url: string; name?: string | null } | null;
   extras: readonly Extra[];
-  /** AR2: the model's naming — a plain list has no tokens in its prompt (no chips) */
+  /** the model's naming — a plain list has no tokens in its prompt (no chips) */
   naming?: ImageModelView["naming"];
   max?: number;
-  /** EX1: her extras toggled on (they come before the hand-added extras) */
+  /** her extras toggled on (they come before the hand-added extras) */
   herExtras?: readonly HerExtra[];
-  /** EX1: her, for a slot holding another kind of hers (the chip says what it is: `her "Full sheet" in the face slot`) */
+  /** her, for a slot holding another kind of hers (the chip says what it is: `her "Full sheet" in the face slot`) */
   c?: CharacterWithAssets | null;
 }): Record<string, { thumb: string | null; title: string }> {
   const out: Record<string, { thumb: string | null; title: string }> = {};
@@ -328,7 +307,7 @@ export function imageTokenThumbs(o: {
   all.forEach((x, i) => { if (t.extras[i]) out[t.extras[i]] = { thumb: x.url, title: `Extra · ${x.name}` }; });
   return out;
 }
-/** EX1: every extra that goes, in order — hers (by label) first, then the hand-added (≤ 5 together) */
+/** every extra that goes, in order — hers (by label) first, then the hand-added (≤ 5 together) */
 export const allExtrasOf = (her: readonly HerExtra[], extras: readonly Extra[]): Extra[] =>
   [...her.map((x) => ({ url: x.url, name: x.label })), ...extras].slice(0, EXTRAS_MAX);
 /** the clothing's tag and the extras' tags, in order (an empty slot is left out — the message script's rule) */
@@ -346,9 +325,9 @@ export function imageDefaultPicks(c: CharacterWithAssets): Picks {
   }
   return out;
 }
-/** AR1: what Prepare and Run send per slot — an asset id of hers, any kind (a URL for a Library / Upload pick), or null =
- *  not sent; the face is never null for Qwen (left out when there is none: the run refuses in Qwen's words) — AR2: for
- *  an edit model (`faceFree`) a face left out is null too */
+/** what Prepare and Run send per slot — an asset id of hers, any kind (a URL for a Library / Upload pick), or null = not
+ *  sent; the face is never null for Qwen (left out when there is none: the run refuses in Qwen's words); for an edit
+ *  model (`faceFree`) a face left out is null too */
 export function refAssetsOf(picks: Picks, o: { faceFree?: boolean } = {}): Partial<Record<JobRole, string | null>> {
   const out: Partial<Record<JobRole, string | null>> = {};
   for (const role of IMAGE_ROLES) {
@@ -359,7 +338,7 @@ export function refAssetsOf(picks: Picks, o: { faceFree?: boolean } = {}): Parti
   return out;
 }
 
-// ── EX1: a slot is a POSITION — its tile (the picture in it) and its menu (all of her pictures) ────────────────────────
+// ── a slot is a POSITION — its tile (the picture in it) and its menu (all of her pictures) ───────────────────────────────
 /** the thumb's width for a picture at 56 high: her kind's (face 40 · body 52 · sheet 84), an extra by its shape (40–84) */
 export function slotThumbWidth(a: Pick<CharacterAsset, "role" | "width" | "height"> | null, slot: JobRole, phone = false): number {
   const base: Record<JobRole, number> = phone ? { face: 46, body: 60, expressions: 96 } : { face: 40, body: 52, expressions: 84 };
@@ -377,9 +356,9 @@ export type ImageSlotRow = {
   /** the Face on Qwen 2.1: its chip, and no "No picture" */
   locked: boolean;
 };
-/** a slot's row (EX1): its label, its tag (only when a picture goes), the picture in it — one of hers of any kind (an
- *  extra shows its label under the tile, another kind its name: "Body"), a Library / Upload pick, or "from the run" —,
- *  else the dashed tile; `+N` = the rest of her pictures, Library…, Upload */
+/** a slot's row: its label, its tag (only when a picture goes), the picture in it — one of hers of any kind (an extra
+ *  shows its label under the tile, another kind its name: "Body"), a Library / Upload pick, or "from the run" —, else the
+ *  dashed tile; `+N` = the rest of her pictures, Library…, Upload */
 export function imageSlotRowOf(c: CharacterWithAssets | null, role: JobRole, cur: RolePick | null | undefined, tag: string, m: Pick<ImageModelView, "edit"> = IMAGE_MODELS[0]): ImageSlotRow {
   const label = IMAGE_COPY.roles[role];
   const a = herAssetOf(c, cur ?? null);
@@ -409,8 +388,8 @@ export type ImageSlotMenu = {
   /** "No picture" (null on the Face for Qwen 2.1 — its head swap is built on it) */
   none: { label: string; meta: string; on: boolean } | null;
 };
-/** a slot's menu (EX1 — the Video mode's SlotMenuBody pattern): ALL her pictures grouped (prepareView.slotChoicesOf: the
- *  slot's kind ★ first, the other kinds, her extras by label), then No picture (not on Qwen 2.1's Face), Library…, Upload */
+/** a slot's menu (the Video mode's SlotMenuBody pattern): ALL her pictures grouped (prepareView.slotChoicesOf: the slot's
+ *  kind ★ first, the other kinds, her extras by label), then No picture (not on Qwen 2.1's Face), Library…, Upload */
 export function imageSlotMenuOf(c: CharacterWithAssets | null, role: JobRole, cur: RolePick | null | undefined, tag: string, m: Pick<ImageModelView, "edit"> = IMAGE_MODELS[0]): ImageSlotMenu {
   const locked = role === "face" && m.edit === null;
   return {
@@ -426,27 +405,26 @@ export function imageSlotMenuOf(c: CharacterWithAssets | null, role: JobRole, cu
 export type OutfitPick = { id: string; url: string; name: string };
 export type Clothing = { mode: "pick" | "none"; byHand: OutfitPick | null };
 export const CLOTHING_MODES: readonly Clothing["mode"][] = ["pick", "none"];
-/** what goes in as the clothing picture: the picked outfit; with None, nothing — unless she has a ★ default outfit (the
- *  workflow's character step sends it when no outfitId reaches it: `absent = the character's default` — a null the run
- *  route drops, so None cannot reach it; told in the row and in a prepared note) */
+/** what goes in as the clothing picture: the picked outfit; with None, nothing — outfitId null, which the run reader
+ *  keeps as an explicit null, so her ★ default outfit is not sent either */
 export function clothingOf(cl: Clothing, def: OutfitPick | null): { sent: OutfitPick | null; outfitId: string | null; fromDefault: boolean } {
   if (cl.mode === "pick" && cl.byHand) return { sent: cl.byHand, outfitId: cl.byHand.id, fromDefault: false };
-  return { sent: null, outfitId: null, fromDefault: false }; // Fable: None = no outfit picture (the run reader keeps the explicit null)
+  return { sent: null, outfitId: null, fromDefault: false };
 }
 export function clothingLineOf(cl: Clothing, def: OutfitPick | null): { head: string | null; line: string; picture: OutfitPick | null } {
   if (cl.mode === "pick") {
     return cl.byHand ? { head: IMAGE_COPY.clothingPicked(cl.byHand.name), line: IMAGE_COPY.clothingPickedLine, picture: cl.byHand } : { head: null, line: IMAGE_COPY.clothingPick, picture: null };
   }
-  return { head: null, line: IMAGE_COPY.clothingNone, picture: null }; // Fable: None sends outfitId null = none (presets.ts keeps the explicit null)
+  return { head: null, line: IMAGE_COPY.clothingNone, picture: null };
 }
 
 // ── the extras ───────────────────────────────────────────────────────────────────────────────────────────────────────
 export type Extra = { url: string; name: string };
 export type ExtraTile = { key: string; url: string; name: string; tag: string };
-/** EX1: one of her extras as a toggle in the Extras row (off by default; its label under it; its tag when it goes) */
+/** one of her extras as a toggle in the Extras row (off by default; its label under it; its tag when it goes) */
 export type HerExtraToggle = { assetId: string; url: string; label: string; on: boolean; tag: string; title: string; width: number };
-/** the Extras row (EX1): her extras as toggles (by label, A–Z — the slot menu's order), then the hand-added extras' tiles
- *  with the tags they are read as (after her pictures that go, the clothing and her extras that go); one more fits while
+/** the Extras row: her extras as toggles (by label, A–Z — the slot menu's order), then the hand-added extras' tiles with
+ *  the tags they are read as (after her pictures that go, the clothing and her extras that go); one more fits while
  *  there are fewer than 5 in all (hers + the others) and the model's picture cap leaves room (`full` = the words when it
  *  does not) */
 export function extraTilesOf(extras: readonly Extra[], clothingGoes: boolean, picks: Picks, m: Pick<ImageModelView, "naming" | "max"> = IMAGE_MODELS[0], her: { c?: CharacterWithAssets | null; on?: readonly HerExtra[] } = {}): {
@@ -473,9 +451,9 @@ export function extraTilesOf(extras: readonly Extra[], clothingGoes: boolean, pi
     full: n >= EXTRAS_MAX ? IMAGE_COPY.extrasFull : m.max === PICTURES_MAX ? IMAGE_COPY.picturesFull : IMAGE_COPY.picturesFullOf(m.max),
   };
 }
-/** one more extra (a sixth is refused — the workflow's `extras` takes 5; EX1: `herCount` of hers already go) */
+/** one more extra (a sixth is refused — the workflow's `extras` takes 5; `herCount` of hers already go) */
 export const withExtra = (extras: readonly Extra[], x: Extra, herCount = 0): Extra[] => (extras.length + herCount >= EXTRAS_MAX || extras.some((e) => e.url === x.url) ? [...extras] : [...extras, x]);
-/** EX1: her extras with one toggled (on → off; off → on at the end, while fewer than 5 extras go in all); the rest kept */
+/** her extras with one toggled (on → off; off → on at the end, while fewer than 5 extras go in all); the rest kept */
 export function toggledHerExtras(on: readonly HerExtra[], a: Pick<CharacterAsset, "id" | "url" | "label" | "name">, othersCount: number): HerExtra[] {
   if (on.some((x) => x.assetId === a.id)) return on.filter((x) => x.assetId !== a.id);
   if (on.length + othersCount >= EXTRAS_MAX) return [...on];
@@ -526,11 +504,11 @@ export function imageRateFromEstimate(est: { steps?: readonly { key?: unknown; k
   return batch > 0 && usd > 0 ? Math.round((usd / batch) * 1e6) / 1e6 : null;
 }
 
-// ── the edit models' settings and price (AR2) ────────────────────────────────────────────────────────────────────────
+// ── the edit models' settings and price ──────────────────────────────────────────────────────────────────────────────
 /** every picture that would go (the photo, her roles that go, the clothing, the extras) — uncapped: an edit model with a
  *  smaller cap than what is picked says how many to leave out (overMaxOf) */
 export const picturesCountOf = (o: { picks: Picks; clothing: boolean; extras: number }): number =>
-  1 + IMAGE_ROLES.filter((r) => !!o.picks[r]).length + (o.clothing ? 1 : 0) + Math.min(o.extras, EXTRAS_MAX); // EX1: `extras` = hers + the others
+  1 + IMAGE_ROLES.filter((r) => !!o.picks[r]).length + (o.clothing ? 1 : 0) + Math.min(o.extras, EXTRAS_MAX); // `extras` = hers + the others
 /** the model takes fewer pictures than are picked → the words (Prepare and Run wait), else null */
 export function overMaxOf(m: ImageModelView, n: number): string | null {
   return n > m.max ? IMAGE_COPY.overMax(m.label, m.max, n) : null;
@@ -553,7 +531,7 @@ export const editChoiceOf = (v: string): string | null => (v === AUTO ? null : v
 export function editTierOf(m: EditModel, chosen: Record<string, string | null> | null | undefined): string {
   return editSettingRows(m, chosen).filter((r) => r.key !== "aspect_ratio" && r.current !== AUTO).map((r) => r.value).join(" · ");
 }
-/** the dry run's model step → its price and whether it was quoted on the key (QP1); null = not known yet */
+/** the dry run's model step → its price and whether it was quoted on the key; null = not known yet */
 export type EditQuote = { usd: number; quoted: boolean; estimated: boolean };
 export function editQuoteFromEstimate(est: { steps?: readonly { key?: unknown; kind?: unknown; usd?: unknown; text?: unknown; quoted?: unknown; partial?: unknown }[] } | null | undefined): EditQuote | null {
   const s = (est?.steps ?? []).find((x) => x.kind === "model");
@@ -568,10 +546,10 @@ const centsUsd = (usd: number): string | null => {
   const c = Math.round((Number.isFinite(usd) ? usd : 0) * 100);
   return c > 0 ? `$${(c / 100).toFixed(2)}` : null;
 };
-/** the edit model's price line and Run's figure (AR2, QP1's words): quoted → `1K · Nano Banana 2 · quoted on your key
- *  $0.028` (Run "$0.03"; token-billed → "≈"); before the dry run answers / not quoted → the price list's default tier
- *  `… · Nano Banana 2 · $0.028 · estimated`. Grok adds its per-picture charge in words (`+ 5 pictures × $0.01`). No
- *  photo → "Pick a photo to see the price."; no prompt → "… · Run needs a prompt" */
+/** the edit model's price line and Run's figure: quoted → `1K · Nano Banana 2 · quoted on your key $0.028` (Run "$0.03";
+ *  token-billed → "≈"); before the dry run answers / not quoted → the price list's default tier `… · Nano Banana 2 ·
+ *  $0.028 · estimated`. Grok adds its per-picture charge in words (`+ 5 pictures × $0.01`). No photo → "Pick a photo to
+ *  see the price."; no prompt → "… · Run needs a prompt" */
 export function editPriceOf(o: { m: EditModel; chosen: Record<string, string | null> | null | undefined; hasPhoto: boolean; hasPrompt: boolean; pictures: number; quote: EditQuote | null }): ImagePrice & { quoted: boolean; tip: string } {
   const m = o.m;
   const per = o.quote ? o.quote.usd : m.listUsd;
@@ -593,7 +571,7 @@ export function editPriceOf(o: { m: EditModel; chosen: Record<string, string | n
  *  (studioView.refusalOf's words) */
 export function editRefusalOf(label: string, o: { hasKey: boolean; balance: { usd: number; text: string } | null; usd: number; missing?: readonly ProviderId[] }): { kind: "nokey" | "balance"; text: string; action: string; href: string } | null {
   if (!o.hasKey) return { kind: "nokey", text: STUDIO_COPY.noKey(label), action: STUDIO_COPY.connect, href: STUDIO_KEYS_HREF };
-  // PK1: the prompt writer's key; round 11 (SR2 follow-up): the model is named, never the provider
+  // the prompt writer's key; the model is named, never the provider
   const other = modelKeyRefusal(label, o.missing);
   if (other) return { kind: other.kind, text: other.text, action: other.action, href: other.href };
   const price = approxUsd(o.usd);
@@ -611,7 +589,7 @@ export const IMAGE_PREP_STEPS: { base: string; model?: string; keys: string[] }[
 export const imagePrepStepsOf = (steps: readonly { key: string; title: string; status: string }[] | null): StepLine[] => stepLinesOf(IMAGE_PREP_STEPS, steps);
 
 export type ImagePrepareBody = {
-  /** AR2: builtin:image (Qwen 2.1) or builtin:image-edit (an edit model) */
+  /** builtin:image (Qwen 2.1) or builtin:image-edit (an edit model) */
   workflow: ImageWorkflow;
   /** builtin:image-edit: the edit model's catalog id and its settings */
   model?: string;
@@ -620,9 +598,9 @@ export type ImagePrepareBody = {
   character_id: string;
   /** a wardrobe outfit's id (Pick…), else null (None) */
   outfit_id: string | null;
-  /** her picture per slot: an asset id of hers (any kind — EX1) or a URL; null = not sent (AR1 — every slot but the face) */
+  /** her picture per slot: an asset id of hers (any kind) or a URL; null = not sent (every slot but the face) */
   pictures: Partial<Record<JobRole, string | null>>;
-  /** EX1: her extras by id (→ `extraAssets`), before `extras` */
+  /** her extras by id (→ `extraAssets`), before `extras` */
   extra_assets?: string[];
   extras: string[];
   /** → `task` (the notes) */
@@ -630,7 +608,7 @@ export type ImagePrepareBody = {
   id?: string;
   dry_run?: boolean;
 };
-export function imagePrepareBodyOf(s: { photo: string; characterId: string; picks: Picks; outfitId: string | null; extras: readonly Extra[]; task: string; id?: string; /** AR2 */ model?: ImageModelKey; edit?: EditChoices; /** EX1 */ herExtras?: readonly HerExtra[] }): ImagePrepareBody {
+export function imagePrepareBodyOf(s: { photo: string; characterId: string; picks: Picks; outfitId: string | null; extras: readonly Extra[]; task: string; id?: string; model?: ImageModelKey; edit?: EditChoices; herExtras?: readonly HerExtra[] }): ImagePrepareBody {
   const m = imageModelOf(s.model ?? "qwen");
   const pictures: ImagePrepareBody["pictures"] = refAssetsOf(s.picks, { faceFree: !faceRequired(m) });
   const task = s.task.trim();
@@ -643,7 +621,7 @@ export function imagePrepareBodyOf(s: { photo: string; characterId: string; pick
   };
 }
 /** the workflow's inputs for a preparation (the run's own keys: photo, characterId, refAssets, outfitId, extras, task;
- *  AR2: + model, settings for builtin:image-edit) */
+ *  + model, settings for builtin:image-edit) */
 export function imageWorkflowInputsOf(b: ImagePrepareBody): Obj {
   return {
     photo: b.photo,
@@ -694,12 +672,11 @@ export type ImagePrepared = {
   /** the pictures it was written from (photo, the three roles, the clothing, the extras) — a change adds the note */
   sig: string;
   cancelled?: boolean;
-  /** AR2: the model it was written for (absent = Qwen 2.1, a draft from before) */
+  /** the model it was written for (absent = Qwen 2.1, an older draft) */
   model?: ImageModelKey;
 };
-/** what the prepared prompt was written from: a change after Prepare adds a one-line note (CLAUDE.md round 10: "an outfit,
- *  model or note change after Prepare gets a one-line note") */
-export function imageSigOf(o: { photo: string | null; picks: Picks; clothing: string | null; extras: readonly Extra[]; /** EX1 */ herExtras?: readonly HerExtra[] }): string {
+/** what the prepared prompt was written from: an outfit, model or note change after Prepare gets a one-line note */
+export function imageSigOf(o: { photo: string | null; picks: Picks; clothing: string | null; extras: readonly Extra[]; herExtras?: readonly HerExtra[] }): string {
   const base: unknown[] = [o.photo, IMAGE_ROLES.map((r) => o.picks[r]?.url ?? null), o.clothing, o.extras.map((x) => x.url)];
   return JSON.stringify(o.herExtras?.length ? [...base, o.herExtras.map((x) => x.url)] : base);
 }
@@ -712,7 +689,7 @@ export type ImageStatus =
   | { kind: "failed"; head: string; words: string; runId: string | null; href: string | null }
   | { kind: "running"; text: string }
   | { kind: "runFailed"; head: string; words: string; href: string }
-  /** OS1: opened from a run (fromRow.openedLineOf) */
+  /** opened from a run (fromRow.openedLineOf) */
   | { kind: "opened"; line: OpenedLine };
 export function imageStatusOf(o: {
   hasPhoto: boolean;
@@ -722,9 +699,9 @@ export function imageStatusOf(o: {
   sig: string;
   running: { runId: string; cancelledPrepared: boolean } | null;
   runFailed: { runId: string; words: string } | null;
-  /** OS1: the opened run's line — after a preparation's, before the "before" words */
+  /** the opened run's line — after a preparation's, before the "before" words */
   opened?: OpenedLine | null;
-  /** AR2: the model on the switch (absent = Qwen 2.1) */
+  /** the model on the switch (absent = Qwen 2.1) */
   model?: ImageModelKey;
 }): ImageStatus {
   const m = imageModelOf(o.model ?? "qwen");
@@ -751,18 +728,18 @@ export function imageStatusOf(o: {
  *  writer and ships as it reads), steps, batch, the seed when typed, LUT / Size when set; the page's run id */
 export function imageRunBodyOf(s: {
   photo: string; characterId: string; picks: Picks; outfitId: string | null; extras: readonly Extra[]; task: string; prompt: string; settings: ImageSettings;
-  /** AR2: the model on the switch (absent = Qwen 2.1) and the edit models' settings */
+  /** the model on the switch (absent = Qwen 2.1) and the edit models' settings */
   model?: ImageModelKey; edit?: EditChoices;
-  /** EX1: her extras toggled on (by id, before the extras) */
+  /** her extras toggled on (by id, before the extras) */
   herExtras?: readonly HerExtra[];
 }, id: string): { ref: ImageWorkflow; body: { inputs: Obj; characterId: string; id: string } } {
   const m = imageModelOf(s.model ?? "qwen");
-  const refAssets = refAssetsOf(s.picks, { faceFree: !faceRequired(m) }); // AR1: every slot explicit — null = not sent
+  const refAssets = refAssetsOf(s.picks, { faceFree: !faceRequired(m) }); // every slot explicit — null = not sent
   const task = s.task.trim();
   const her = (s.herExtras ?? []).slice(0, EXTRAS_MAX).map((x) => x.assetId);
   const hand = s.extras.slice(0, Math.max(0, EXTRAS_MAX - her.length)).map((x) => x.url);
   if (m.edit) {
-    // AR2: ONE run of builtin:image-edit — the same pictures and words, the model and its settings (no steps / batch / seed)
+    // ONE run of builtin:image-edit — the same pictures and words, the model and its settings (no steps / batch / seed)
     const inputs: Obj = {
       photo: s.photo,
       characterId: s.characterId,
@@ -811,9 +788,9 @@ export type ImageRun = {
   /** the run's own cost when it has one, else the estimate */
   usd: number;
   photo: string | null;
-  /** the swap row's live progress while it runs (useImage reads it — PG1); absent / null = nothing heard yet */
+  /** the swap row's live progress while it runs (useImage reads it); absent / null = nothing heard yet */
   progress?: SwapProgress | null;
-  /** AR2: the model it ran on (absent = Qwen 2.1) */
+  /** the model it ran on (absent = Qwen 2.1) */
   model?: ImageModelKey;
 };
 /** a run view's running gpu step → its generations row id (the row the worker's progress lands on), else null */
@@ -826,7 +803,7 @@ export function gpuRowOf(v: Obj): string | null {
 export const progressFromStatus = (row: { progress?: unknown } | null | undefined): SwapProgress | null => readProgress(row?.progress);
 /** a running card's live part: the bar's number (null = no bar yet — the row is not known), the shimmer, the line */
 export type ImageLive = { pct: number | null; sweep: boolean; line: string };
-/** the running card's live part (see the header): no progress yet → the bar at 0 and the line as before Run's row */
+/** the running card's live part: no progress yet → the bar at 0 and the line as before Run's row */
 export function imageLiveOf(r: Pick<ImageRun, "progress" | "startedAt">, now: number): ImageLive | null {
   if (!r.progress) return null;
   const v = progressOf(r.progress, { now, startedAt: r.startedAt });
@@ -837,7 +814,7 @@ export function imageRunFromView(v: Obj): Partial<ImageRun> {
   const status = String(v.status ?? "");
   const outs = isObj(v.outputs) ? v.outputs : {};
   const list = (x: unknown) => (Array.isArray(x) ? x.filter((u): u is string => typeof u === "string" && !!u) : typeof x === "string" && x ? [x] : []);
-  // Qwen 2.1's `graded` (else `raw`); AR2: an edit model's `images` (else `image`)
+  // Qwen 2.1's `graded` (else `raw`); an edit model's `images` (else `image`)
   const images = list(outs.graded).length ? list(outs.graded) : list(outs.raw).length ? list(outs.raw) : list(outs.images).length ? list(outs.images) : list(outs.image);
   const cost = isObj(v.cost) ? (Number(v.cost.paidUsd) || 0) + (Number(v.cost.llmUsd) || 0) : 0;
   const failedStep = Array.isArray(v.steps) ? (v.steps as Obj[]).find((s) => s.status === "failed") : undefined;
@@ -848,16 +825,16 @@ export function imageRunFromView(v: Obj): Partial<ImageRun> {
 export type ImageStage =
   | { kind: "drop" }
   | { kind: "photo"; title: string; sub: string; wait: string }
-  | { kind: "running"; title: string; sub: string; card: string; time: string; n: number; /** PG1: the bar's number (0 until the worker speaks) + the shimmer */ pct: number; sweep: boolean }
+  | { kind: "running"; title: string; sub: string; card: string; time: string; n: number; /** the bar's number (0 until the worker speaks) + the shimmer */ pct: number; sweep: boolean }
   | { kind: "done"; title: string; sub: string; images: string[] }
   | { kind: "failed"; title: string; sub: string; words: string };
-export function imageStageOf(o: { hasPhoto: boolean; run: ImageRun | null; batch: number; now: number; /** AR2: an edit model on the switch (one picture, no batch) */ edit?: boolean }): ImageStage {
+export function imageStageOf(o: { hasPhoto: boolean; run: ImageRun | null; batch: number; now: number; /** an edit model on the switch (one picture, no batch) */ edit?: boolean }): ImageStage {
   const r = o.run;
   if (r) {
     const run = runShortId(r.runId);
     const em = imageModelOf(r.model ?? "qwen");
     if (em.edit) {
-      // AR2: an edit model sends no progress — the time words only (no "usually": nothing measured yet)
+      // an edit model sends no progress — the time words only (no "usually": nothing measured yet)
       if (r.status === "running") return { kind: "running", title: STUDIO_COPY.stage, sub: IMAGE_COPY.runningSubOf(run, em.label), card: IMAGE_COPY.runningCardOf(em.label), time: clock((o.now - r.startedAt) / 1000), n: 1, pct: 0, sweep: false };
       if (r.status === "done") {
         const cost = r.usd > 0 ? rateText(r.usd, false) : null;
@@ -881,7 +858,7 @@ export function imageStageOf(o: { hasPhoto: boolean; run: ImageRun | null; batch
   if (!o.hasPhoto) return { kind: "drop" };
   return { kind: "photo", title: STUDIO_COPY.stage, sub: IMAGE_COPY.stageSub, wait: o.batch > 1 && !o.edit ? IMAGE_COPY.waitLineBatch(o.batch) : IMAGE_COPY.waitLine };
 }
-export type ImageSessionTile = { runId: string; title: string; thumb: string | null; current: boolean; running: boolean; /** PG1: a running tile's bar (0 until the worker speaks); null = not running */ pct: number | null; sweep: boolean };
+export type ImageSessionTile = { runId: string; title: string; thumb: string | null; current: boolean; running: boolean; /** a running tile's bar (0 until the worker speaks); null = not running */ pct: number | null; sweep: boolean };
 /** the session strip: the runs started here this visit, newest first — a swap run = its first image (the photo until then) */
 export function imageSessionOf(runs: readonly ImageRun[], currentId: string | null): { head: string; tiles: ImageSessionTile[] } {
   const sorted = [...runs].sort((a, b) => b.startedAt - a.startedAt);
@@ -898,7 +875,7 @@ export function imageSessionOf(runs: readonly ImageRun[], currentId: string | nu
       running: r.status === "running",
       ...(() => {
         if (r.status !== "running") return { pct: null, sweep: false };
-        if (imageModelOf(r.model ?? "qwen").edit) return { pct: 0, sweep: true }; // AR2: no progress from an edit model
+        if (imageModelOf(r.model ?? "qwen").edit) return { pct: 0, sweep: true }; // no progress from an edit model
         const live = imageLiveOf(r, r.startedAt);
         return { pct: live?.pct ?? 0, sweep: live?.sweep ?? false };
       })(),
@@ -908,12 +885,12 @@ export function imageSessionOf(runs: readonly ImageRun[], currentId: string | nu
 
 // ── Reuse: a run's view → the page ───────────────────────────────────────────────────────────────────────────────────
 export type ImageReuse = {
-  /** AR1: a slot the run left out = null; a slot the run's inputs do not name = absent (her default) */
+  /** a slot the run left out = null; a slot the run's inputs do not name = absent (her default) */
   photo: string | null; characterId: string | null; refs: Partial<Record<JobRole, string | null>>; outfit: OutfitPick | null; extras: Extra[]; task: string; prompt: string;
-  /** EX1: her extras the run sent (their ids, in order) */
+  /** her extras the run sent (their ids, in order) */
   herExtras: string[];
   settings: ImageSettings;
-  /** AR2: the model it ran on and, for an edit model, its settings */
+  /** the model it ran on and, for an edit model, its settings */
   model: ImageModelKey;
   edit: Record<string, string | null> | null;
 };

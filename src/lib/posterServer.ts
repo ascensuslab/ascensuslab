@@ -1,20 +1,16 @@
-// SERVER ONLY — the poster maker (docs/INSTANT.md §3, 2026-10-06 — Daniel: "everything needs to be instant").
-// Every video on OUR storage gets a still next to it, `<video key>.poster.jpg` (the convention is src/lib/poster.ts);
-// this file makes it. ensurePoster(videoUrl): HEAD the sibling key → there: done; missing → ffmpeg reads the video
-// BY URL (range requests — a 100 MB clip is never downloaded whole), takes the frame at 0.5 s, longest edge at most 720 px (the browser's uploadClient capture uses the same rule),
-// JPEG q3 (≈ 30 KB), and puts it next to the video with the immutable Cache-Control. Callers: wanSettle (after the
-// mirror, before the flip), trimServer (after its put — from its own temp file), trending/copy (after a video copy),
-// GET /api/media/poster (the safety net — posterRouteAnswer below), scripts/backfill-posters.mts.
-// It NEVER throws: every failure logs one line and answers null — a missing poster is never a failed job (the
-// grid's VideoStill asks the on-demand route, then falls back to the old first-frame probe).
-// ffmpeg never auto-probes: the demuxer is forced from the extension and only the protocols the input needs are
-// allowed (the trimServer / wan/media.ts rule — a playlist dressed up as a clip cannot make it fetch anything).
-// The key rules, shared with the route and the presign's posterFor: a key we write is [A-Za-z0-9._/-] only, with no
-// empty or dot segment; its OWNER is the second segment under uploads/ characters/ generations/ wardrobe/.
-// OF1 (2026-11-05): the caller's folders = the account's id or one of its OWNER-ID SET (storageOwners.ts — a generation
-// moved into the team keeps its former account's id in its key). These two are WRITE grants for a still NEXT TO the
-// video (<video key>.poster.jpg): a moved video's poster lands under its former id, in the same bucket — accepted.
-// Logs name the key only (public storage paths; never another host's URL — it may be a signed link).
+// SERVER ONLY — the poster maker (docs/INSTANT.md). Every video on OUR storage gets a still next to it,
+// `<video key>.poster.jpg` (the convention is src/lib/poster.ts). ensurePoster(videoUrl): HEAD the sibling key → there:
+// done; missing → ffmpeg reads the video BY URL (range requests — a 100 MB clip is never downloaded whole), takes the
+// frame at 0.5 s, longest edge ≤ 720 px (uploadClient's browser capture uses the same rule), JPEG q3 (≈ 30 KB), and puts
+// it next to the video with the immutable Cache-Control. GET /api/media/poster (posterRouteAnswer) is the safety net.
+// It NEVER throws: every failure logs one line and answers null — a missing poster is never a failed job.
+// ffmpeg never auto-probes: the demuxer is forced from the extension and only the protocols the input needs are allowed
+// (a playlist dressed up as a clip cannot make it fetch anything).
+// Key rules, shared with the route and the presign's posterFor: a key we write is [A-Za-z0-9._/-] only, with no empty
+// or dot segment; its OWNER is the second segment under uploads/ characters/ generations/ wardrobe/. The caller's
+// folders = the account's id or one of its owner-id set (storageOwners.ts — a generation moved into the team keeps its
+// former account's id in its key), so a moved video's poster lands under its former id, in the same bucket — accepted.
+// Logs name the key only (never another host's URL — it may be a signed link).
 
 import { spawn } from "node:child_process";
 import ffmpegPath from "ffmpeg-static";
@@ -22,7 +18,7 @@ import { HeadObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { POSTER_AT_SECONDS, POSTER_MAX_EDGE, posterKeyOf, posterUrlOf, videoOfPoster } from "@/lib/poster";
 import { IMMUTABLE_CACHE, R2_BUCKET, R2_PUBLIC, r2Client } from "@/lib/r2";
 
-/** a poster's Cache-Control: the key never changes content (docs/INSTANT.md rule 3) */
+/** a poster's Cache-Control: the key never changes content */
 export const posterCacheControl = IMMUTABLE_CACHE;
 
 const FFMPEG_TIMEOUT_MS = 20_000;
@@ -63,7 +59,7 @@ export function keyOwner(key: string): string | null {
   return parts.length >= 3 && USER_ROOTS.includes(parts[0]) && parts[1] ? parts[1] : null;
 }
 
-/** the key's owner is the caller's: one id, or one of the account's owner-id set (OF1; an empty set → no) */
+/** the key's owner is the caller's: one id, or one of the account's owner-id set (an empty set → no) */
 const sameUser = (a: string | null, b: string | readonly string[]): boolean =>
   !!a && (typeof b === "string" ? [b] : b).some((x) => typeof x === "string" && !!x && a.toLowerCase() === x.toLowerCase());
 
@@ -188,9 +184,8 @@ export async function ensurePoster(
 export type PosterAnswer = { status: 302; location: string } | { status: 400 | 401 | 403 | 502; error: string };
 
 /** The on-demand route: 401 no user · 400 not a video on our storage · 403 not in the caller's folder · 502 the
- *  still could not be made · else 302 to `<poster>?v=<unix seconds>` (the query misses the edge's cached 404 of
- *  the bare poster URL — see the route's header). `owner` = the account's id or its owner-id set (OF1 — the route
- *  passes user.ownerIds; an empty set refuses: 403). */
+ *  still could not be made · else 302 to `<poster>?v=<unix seconds>` (the query misses the edge's cached 404 of the
+ *  bare poster URL). `owner` = the account's id or its owner-id set (an empty set refuses: 403). */
 export async function posterRouteAnswer(owner: string | readonly string[] | null, src: unknown, now = Date.now()): Promise<PosterAnswer> {
   if (!owner) return { status: 401, error: "not signed in" };
   const key = typeof src === "string" ? ownVideoKey(src.trim()) : null;
@@ -203,8 +198,7 @@ export async function posterRouteAnswer(owner: string | readonly string[] | null
 
 // ── POST /api/upload/presign { posterFor, size } (the browser's own still, after its video upload) ──
 /** → the poster key to sign and its byte count, or the 400's words. The video must be on our storage, in the
- *  caller's folders (OF1: the account's id or its owner-id set — the presign passes user.ownerIds); the still 1 byte –
- *  2 MB. */
+ *  caller's folders (the account's id or its owner-id set); the still 1 byte – 2 MB. */
 export function readPosterFor(
   posterFor: unknown,
   size: unknown,

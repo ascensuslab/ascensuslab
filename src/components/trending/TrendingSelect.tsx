@@ -1,50 +1,18 @@
 "use client";
 
-// Select mode's parts (slice H3, 2026-10-14 — design/handoff-trending-2026-10-14/CHANGES.md §2 "the set bar", §4 "Queued"
-// + the toast, §7 "Select", §8 the phone; Trending.dc.html / P-Trending.dc.html verbatim values). The page owns the mode
-// and the selection (TrendingPage); these draw it.
-// SR3 (2026-10-31): SetBar, PhoneSelBar, QueuedToast, useSetPrice and AR3's Recreate buttons below are GONE — every set bar
-// (the Trending tab, a profile's library, Saved) is ActionSetBar / PhoneActionBar and a set goes through the Studio panel;
-// the notes on them are kept for the record.
-//   SetBar          the right end of header row 1 (no floating bar), gap 12: `{n} selected` (12.5/600, tabular — `3 selected
-//                   · 1 hidden` when a filter hides some, plan call 1) or `Click reels to select them`; `Select all {n}` and
-//                   `Clear` (12.5 --m-mute, underlined, offset 2; Clear at .4 with nothing selected); the black
-//                   `Copy {n} reels… ≈ $x` (30 high, padding 0 10px 0 11px, radius 6, 12.5/600, the dashed-frame glyph 14,
-//                   the estimate 11.5/500 at .65) — `Copy…` at .4, disabled, with nothing selected. It opens the Copy sheet
-//                   and spends nothing. While the sheet is open the bar shows only `{n} selected`.
-//   PhoneSelSummary the phone's summary line in the mode: `3 selected` / `Tap reels to select them` + `Select all 20` (600 ink)
-//   PhoneSelBar     the phone's bottom action bar (80): `Clear` (outline 48) + the black `Copy 3 reels…  ≈ $2.29` (flex 1, 48,
-//                   the glyph 16, the price 13/500 at .65); both at .35 with nothing selected. The tab bar hides (the page).
-//   QueuedToast     after Queue: bottom-centre, 38 high, radius 8, the popup glass — `3 copies queued · follow them in
-//                   History` + `Open History`; the phone above the tab bar (left / right 12, bottom 76, 48 high) —
-//                   `3 copies queued` + `History`.
-//   useSetPrice     the estimate: the copy-run route's dry run (H2's price path — usePrice + priceOf, the sheet's own
-//                   maths: the last used workflow, the sheet's default character) folded over the set's seconds; until it
-//                   answers, CHANGES §4's `seconds × $0.0612 + $0.01` per reel (14 s cap). Never `$0` (no amount → no words).
-//   SV1 (2026-10-19): `extra` — the page's own set verbs beside Copy ids (Trending: `Save to…`; the Saved tab: `Move to…`
-//                   and `Remove`), the same underlined text buttons (desktop) / outline 48 buttons (phone).
-//   AR5 (2026-10-24): the frames — SetBarFrame (`{n} selected` · Select all · Clear + the page's verbs),
-//                   PhoneSelSummaryFrame, PhoneSelBarFrame (Clear + the page's verbs) — the same markup Trending's bars draw,
-//                   for a page whose set is not reels: the Feed (`Move {n} to Trash`) and Saved › Trash (`Restore {n}`).
-//   VT2 (2026-10-25 — Daniel's change A: no Select button anywhere; the hover box and the hold enter the mode): the frames
-//                   gain Done — SetBarFrame's `onDone` (the set bar's right end, Trending's Select look with the word;
-//                   hidden with the rest while a sheet is open) and PhoneSelSummaryFrame's `onDone` (the summary line's
-//                   right end, 13/600 ink — the Select all look).
-//   AR3 (2026-10-24): a profile's library takes reels AND posts — `Recreate {n} with Qwen…` (recreateModel.recreateVerbOf):
-//                   SetBar's `recreate` (the Posts tab: the black primary, Copy … reels drops to an underlined text verb;
-//                   the Reels tab: an underlined text verb before the black Copy) and `copyN` (Copy counts the reels
-//                   only); PhoneSelBar's `all` (Clear counts the whole set) and `primary` (the Posts tab's black Recreate
-//                   in place of Copy). Without them every bar draws as before.
-//   SR3 (Studio round 11, 2026-10-31 — CHANGES §4.1, RULE-actions.md; BRIEF decision 7): Trending's tab and Saved draw
-//                   ActionSetBar — the selection pill (select all · `7 selected` · ×), the tools pill (30 × 26 icon
-//                   buttons, 16 px, stroke 1.8, a tooltip in full words with the count: Trending's ToolsTrending — Save to a
-//                   collection · Download 7 originals · Copy 7 ids; Saved's ToolsSaved — Move to a collection · Download 7
-//                   originals · Copy 7 ids · Remove 7 from this collection), `Do in the Studio` (the only black button, the
-//                   Studio glyph, no price — it opens the panel: trending/panel/StudioPanel) and `Done` (quiet). The phone:
-//                   PhoneActionBar — the tools as 44 × 48 icon buttons + the black Do in the Studio (Clear = Done since
-//                   SP1, so the summary line's Done is the way out). The price is gone from these bars: nothing is paid
-//                   until the Studio. SR3 follow-up (Fable, 2026-10-31): a profile's library takes the same bar (+ the
-//                   Recreate icon — Qwen 2.1 for its posts, RecreateSheet as before) and the Trending tab picks posts too.
+// Select mode's parts. The page owns the mode and the selection (TrendingPage); these draw it.
+//   the frames      SetBarFrame (`{n} selected` · Select all · Clear + the page's verbs), PhoneSelSummaryFrame,
+//                   PhoneSelBarFrame (Clear + the page's verbs) — for a page whose set is not reels: the Feed
+//                   (`Move {n} to Trash`) and Saved › Trash (`Restore {n}`). `onDone` = Done at the bar's / the summary
+//                   line's right end (there is no Select button: the hover box and the hold enter the mode).
+//   ActionSetBar    the set bar on Trending, a profile's library and Saved: the selection pill (select all ·
+//                   `7 selected` · ×), the tools pill (30 × 26 icon buttons, a tooltip in full words with the count:
+//                   ToolsTrending — Save to a collection · Download 7 originals · Copy 7 ids (+ a library's Recreate,
+//                   Qwen 2.1 for its posts); ToolsSaved — Move to a collection · Download 7 originals · Copy 7 ids ·
+//                   Remove 7 from this collection), `Do in the Studio` (the only black button, no price — it opens the
+//                   panel: trending/panel/StudioPanel) and `Done` (quiet). Nothing is paid until the Studio.
+//   PhoneActionBar  the phone: the tools as 44 × 48 icon buttons + the black Do in the Studio (the summary line's Done
+//                   is the way out).
 
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { TR_COPY, type SetBar as SetBarModel } from "@/components/trending/trendingModel";
@@ -54,8 +22,8 @@ import { downloadUrl } from "@/lib/download";
 import { TRASH_COPY } from "@/lib/saved/trashModel";
 import type { TrendingCopiedItemFile } from "@/lib/trending/types";
 
-/** Copy ids (R1 addendum, 2026-10-15): the set's ids to the clipboard, one a line; the label reads "Copied" for 1.4 s
- *  (the lightbox's Copy id pattern) */
+/** Copy ids: the set's ids to the clipboard, one a line; the label reads "Copied" for 1.4 s (the lightbox's Copy id
+*  pattern) */
 function useCopyIds(text: string): [boolean, () => void] {
   const [copied, setCopied] = useState(false);
   const t = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -76,8 +44,8 @@ function useCopyIds(text: string): [boolean, () => void] {
   return [copied, copy];
 }
 
-/** AR5: the set bar's frame — `{n} selected` (`· {h} hidden`) or the hint, then `Select all {n}`, `Clear` and the page's
- *  own verbs (`children`); while a sheet is open, the line alone. Trending's SetBar draws through it. */
+/** the set bar's frame — `{n} selected` (`· {h} hidden`) or the hint, then `Select all {n}`, `Clear` and the page's
+*  own verbs (`children`); while a sheet is open, the line alone. */
 export function SetBarFrame({ n, hidden, allN, none = TR_COPY.selectNone, sheetOpen = false, onSelectAll, onClear, onDone, children }: {
   /** how many are selected */
   n: number;
@@ -89,7 +57,7 @@ export function SetBarFrame({ n, hidden, allN, none = TR_COPY.selectNone, sheetO
   sheetOpen?: boolean;
   onSelectAll: () => void;
   onClear: () => void;
-  /** VT2: Done (leave the mode) at the bar's right end; absent = none (the Feed draws its own at the row's end) */
+  /** Done (leave the mode) at the bar's right end; absent = none (the Feed draws its own at the row's end) */
   onDone?: () => void;
   children?: ReactNode;
 }) {
@@ -118,10 +86,10 @@ export function SetBarFrame({ n, hidden, allN, none = TR_COPY.selectNone, sheetO
   );
 }
 
-/** SO1: a set's other part (the Saved tab's outputs beside its reels) — counted in `{n} selected` / `Select all {n}` */
+/** a set's other part (the Saved tab's outputs beside its reels) — counted in `{n} selected` / `Select all {n}` */
 export type SetMore = { n: number; hidden: number; allN: number };
 
-/** AR5: the phone's summary line in the mode, for any set (`n` selected, `hidden` of them hidden) */
+/** the phone's summary line in the mode, for any set (`n` selected, `hidden` of them hidden) */
 export function PhoneSelSummaryFrame({ n, hidden, allN, none = TR_COPY.selectNonePhone, onSelectAll, onDone }: { n: number; hidden: number; allN: number; none?: string; onSelectAll: () => void; onDone?: () => void }) {
   return (
     <div className="tr-count sel" data-sel-summary>
@@ -144,7 +112,7 @@ export function PhoneSelSummary({ bar, onSelectAll, onDone, more }: { bar: SetBa
   return <PhoneSelSummaryFrame n={bar.rows.length + (more?.n ?? 0)} hidden={bar.hidden + (more?.hidden ?? 0)} allN={bar.allN + (more?.allN ?? 0)} onSelectAll={onSelectAll} onDone={onDone} />;
 }
 
-/** AR5: the phone's bottom action bar for any set: `Clear` (outline 48) + the page's verbs (`children` — its black primary) */
+/** the phone's bottom action bar for any set: `Clear` (outline 48) + the page's verbs (`children` — its black primary) */
 export function PhoneSelBarFrame({ n, onClear, children }: { n: number; onClear: () => void; children?: ReactNode }) {
   return (
     <div className="hl-abar tr-abar" role="toolbar" aria-label={TR_COPY.select} data-sel-bar>
@@ -157,22 +125,22 @@ export function PhoneSelBarFrame({ n, onClear, children }: { n: number; onClear:
   );
 }
 
-// ── SR3: the set bar per the rule (CHANGES §4.1, RULE-actions.md) ──────────────────────────────────────────────────────
-/** one icon set (Trending-Studio.dc.html / Rule-Actions.dc.html): 24-unit paths, stroke 1.8, round caps and joins */
+// ── the set bar ──
+/** one icon set: 24-unit paths, stroke 1.8, round caps and joins */
 const RULE_ICONS = {
   /** select all: two frames and a tick */
   selectAll: "M8 8h12v12H8z M4 16V4h12 M11 14l2 2 4-4",
   clear: "M6 6l12 12 M18 6L6 18",
   /** folder-plus (Save to a collection) */
   save: "M3.5 7.5a2 2 0 0 1 2-2h3.8l2 2h7.2a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z M12 10.5v5 M9.5 13h5",
-  /** (SR3) the same folder with an arrow in (Move to a collection — not drawn) */
+  /** the same folder with an arrow in (Move to a collection — not drawn) */
   move: "M3.5 7.5a2 2 0 0 1 2-2h3.8l2 2h7.2a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z M8.5 13h6.5 M12.5 10.5L15 13l-2.5 2.5",
   download: "M12 4v11 M7 10l5 5 5-5 M5 20h14",
   copy: "M9 9h11v11H9z M5 15H4V4h11v1",
-  /** the trash (Rule-Actions.dc.html's third icon button — Saved's Remove) */
+  /** the trash (Saved's Remove) */
   remove: "M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13",
   tick: "M5 12.5l4.5 4.5L19 7.5",
-  /** AR3's Recreate glyph (a frame, a horizon) — Qwen 2.1 for a library's posts */
+  /** the Recreate glyph (a frame, a horizon) — Qwen 2.1 for a library's posts */
   recreate: "M4 5h16v14H4z M4 16l4.5-4.5 4 4 2.5-2.5L20 18",
 } as const;
 export type RuleIcon = keyof typeof RULE_ICONS;
@@ -222,8 +190,8 @@ export function CopyIdsTool({ ids, n, phone = false }: { ids: string; n: number;
   return <ToolButton icon={copied ? "tick" : "copy"} label={copied ? TR_COPY.copied : PANEL_COPY.copyIds(n)} disabled={n === 0} phone={phone} onClick={copyIds} data="data-copy-ids" />;
 }
 
-/** Trending's tools: Save to a collection · Download n originals · Copy n ids (+ a profile's library: Recreate n posts with
- *  Qwen — AR3's RecreateSheet; on the phone it takes Copy ids' room) */
+/** Trending's tools: Save to a collection · Download n originals · Copy n ids (+ a profile's library: Recreate n posts
+*  with Qwen — RecreateSheet; on the phone it takes Copy ids' room) */
 export function ToolsTrending({ n, ids, onSave, onDownload, busy, recreate, phone = false }: {
   n: number;
   ids: string;
@@ -246,8 +214,8 @@ export function ToolsTrending({ n, ids, onSave, onDownload, busy, recreate, phon
 }
 
 /** Saved's tools: Move to a collection · Download n originals · Copy n ids · Remove n from this collection (All saved:
- *  from Saved). `n` = the whole set (the reels and the outputs); `idsN` = what Copy ids takes (the entries' ids). The
- *  phone leaves Copy ids out (SV1: Move and Remove take its room at 390). */
+*  from Saved). `n` = the whole set (the reels and the outputs); `idsN` = what Copy ids takes (the entries' ids). The
+*  phone leaves Copy ids out (Move and Remove take its room at 390). */
 export function ToolsSaved({ n, ids, idsN, onMove, onDownload, busy, onRemove, removeLabel, phone = false }: {
   n: number;
   ids: string;
@@ -327,7 +295,7 @@ export function PhoneActionBar({ tools, canDo, onDo }: { tools: ReactNode; canDo
   );
 }
 
-// ── SR3: Trending's `Download n originals` ──────────────────────────────────────────────────────────────────────────
+// ── Trending's `Download n originals` ──
 /** the copy route's file → a name for the zip ("lena.moves.mp4"; a post's "lena.moves-2.jpg") */
 const fileNameOf = (f: TrendingCopiedItemFile): string => {
   const ext = /\.([a-z0-9]{2,4})$/i.exec(f.url.split("?")[0] ?? "")?.[1] ?? (f.kind === "video" ? "mp4" : "jpg");
@@ -354,10 +322,10 @@ export function downloadChunksOf(items: readonly DownloadItem[]): DownloadItem[]
   return out;
 }
 /** The set's originals: our copy of each (POST /api/trending/copy { items } — a reel's video, a post's every file; ≤ 8
- *  items / 60 files a call; free, reused when already there, byte for byte), then ONE file directly (the lightbox's
- *  Download original) or a zip made in the browser (zip.ts zipFiles — the highlights' "Download all"; in memory, ~1.2 GB
- *  at most). Saved's set downloads through DL1's server zip (useDownloadSet("saved")); a Trending reel is not saved, so
- *  that route refuses it. Select mode stays on. */
+*  items / 60 files a call; free, reused when already there, byte for byte), then ONE file directly (the lightbox's
+*  Download original) or a zip made in the browser (zip.ts zipFiles; in memory, ~1.2 GB at most). Saved's set
+*  downloads through the server zip (useDownloadSet("saved")); a Trending reel is not saved, so that route refuses it.
+*  Select mode stays on. */
 export function useTrendingDownload(): { download: (items: readonly DownloadItem[]) => Promise<void>; busy: boolean } {
   const [busy, setBusy] = useState(false);
   const live = useRef(false);

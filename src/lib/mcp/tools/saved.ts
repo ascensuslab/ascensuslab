@@ -1,21 +1,17 @@
-// MCP tools · saved (slice SV1, 2026-10-19 — opus5-changes/2026-10-19-saved/BRIEF.md §5; docs/SAVED.md). Daniel: "the
-// MCP agent can do anything with that … so I don't have to download anything locally anymore". The owner's Saved
-// folders — pointers to the trending store's reels (no file is ever copied twice) — through the same store as the tab
-// (src/lib/saved/store.ts): list_saved_folders · list_saved · save_items · unsave_items · move_saved ·
-// create_saved_folder · rename_saved_folder · delete_saved_folder. Facts-only descriptions (R1's rule). The ids are the
-// trending ids as get_trending_item takes them; a folder is its id or its path ("Anna/walking reels", case aside).
-// AR5 (2026-10-24 — the Feed's Trash, docs/SAVED.md "Trash (AR5)"): list_feed (the Feed as the owner sees it: no failed /
-// error / cancelled job, nothing in Trash; include: "trash" adds the Trash, each with trashed_at) · feed_trash (out of
-// the Feed into Saved › Trash — nothing deleted) · feed_restore (back into the Feed). Free primitives, through the same
-// store as the Feed's Select mode (src/lib/saved/trash.ts). Job ids as get_job takes them (uuid, 4+ hex, an output id).
-// SO1 (2026-10-28 — opus5-changes/2026-10-28-save-outputs/BRIEF.md §E): save_items / unsave_items / move_saved take
-// `job_ids` beside `ids` (the owner's own jobs, as get_job takes them — resolved like feed_trash; at least one of the
-// two); list_saved answers `outputs` (jobCompact + the saves) beside the reels' `items`, + output_count; type "output";
-// list_saved_folders counts both (reels / outputs per folder). A job in Trash is left out of every folder.
-// PI1 (2026-10-28 — opus5-changes/2026-10-28-saved-pictures/BRIEF.md §B4): save_items / unsave_items / move_saved `ids`
-// take `<id>#<n>` — picture n of a post, 1-based as the lightbox shows it (its own pointer; the whole post's untouched);
-// list_saved's items carry `picture` (n, 1-based; null = the whole post / a reel) and `pictures` (the post's count);
-// list_saved_folders counts as the tree does (a picture saved alone is one). No new tool.
+// MCP tools · saved (docs/SAVED.md): the owner's Saved folders — pointers to the trending store's reels (no file is ever
+// copied twice) — through the same store as the tab (src/lib/saved/store.ts): list_saved_folders · list_saved ·
+// save_items · unsave_items · move_saved · create_saved_folder · rename_saved_folder · delete_saved_folder. Facts-only
+// descriptions. The ids are the trending ids as get_trending_item takes them; a folder is its id or its path
+// ("Anna/walking reels", case aside).
+// The Feed's Trash (src/lib/saved/trash.ts): list_feed (the Feed as the owner sees it: no failed / error / cancelled
+// job, nothing in Trash; include: "trash" adds the Trash, each with trashed_at) · feed_trash (out of the Feed into
+// Saved › Trash — nothing deleted) · feed_restore (back into the Feed). Job ids as get_job takes them.
+// Outputs: save_items / unsave_items / move_saved take `job_ids` beside `ids` (at least one of the two); list_saved
+// answers `outputs` (jobCompact + the saves) beside the reels' `items`, + output_count; type "output";
+// list_saved_folders counts both. A job in Trash is left out of every folder.
+// Pictures: `ids` take `<id>#<n>` — picture n of a post, 1-based as the lightbox shows it (its own pointer; the whole
+// post's untouched); list_saved's items carry `picture` (n, 1-based; null = the whole post / a reel) and `pictures`
+// (the post's count).
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -47,15 +43,15 @@ import {
 
 type Obj = Record<string, unknown>;
 
-/** what the tools reach the store and the marks through (the golden passes memory ones). TM1 (2026-11-04): `team.by` = the
- *  token's person (team.ts actorOf(ctx) — null before phase-by): a new save / folder carries saved_by / created_by, a mark
- *  marked_by, exactly as the routes write them */
+/** what the tools reach the store and the marks through (the golden passes memory ones). `team.by` = the token's
+*  person (team.ts actorOf(ctx)): a new save / folder carries saved_by / created_by, a mark marked_by, exactly as the
+*  routes write them */
 export type SavedToolDeps = {
   saved: (admin: SupabaseClient, team?: { by?: string | null; columns?: boolean }) => SavedDb;
   marks: (admin: SupabaseClient, team?: { by?: string | null }) => MarksStore;
-  /** AR5: the Trash's store */
+  /** the Trash's store */
   trash: (admin: SupabaseClient) => TrashDb;
-  /** AR5: a job id as given (uuid, 4+ hex, an output id) → its uuid (src/lib/mcp/ids.ts) */
+  /** a job id as given (uuid, 4+ hex, an output id) → its uuid (src/lib/mcp/ids.ts) */
   resolveJob: (admin: SupabaseClient, userId: string, raw: string) => Promise<string>;
 };
 const DEPS: SavedToolDeps = { saved: dbSaved, marks: dbMarks, trash: dbTrash, resolveJob: resolveJobRef };
@@ -74,7 +70,7 @@ export const SAVED_TOOL_NAMES = [
   "feed_restore",
 ] as const;
 
-/** a store refusal / a missing table (phase-bg, phase-bk) → the agent's words */
+/** a store refusal / a missing table → the agent's words */
 async function run(work: () => Promise<Obj>): Promise<Obj> {
   try {
     return await work();
@@ -84,7 +80,7 @@ async function run(work: () => Promise<Obj>): Promise<Obj> {
   }
 }
 
-// ── AR5: the Feed and its Trash ──────────────────────────────────────────────────────────────────────────────────────
+// ── the Feed and its Trash ──
 export type ListFeedArgs = { include?: "trash"; mode?: "video" | "swap" | "upscale" | "carousel" | "model"; character_id?: string; limit?: number; cursor?: string; full?: boolean };
 /** list_feed: the Feed's jobs, compact (get_job's view), + trashed_at for a job in Trash (include: "trash") */
 export async function listFeedTool(db: TrashDb, userId: string, a: ListFeedArgs): Promise<Obj> {
@@ -121,7 +117,7 @@ export async function feedRestoreTool(d: SavedToolDeps, admin: SupabaseClient, u
   return { restored: r.restored, already: r.already, missing: [...unknown, ...r.missing] };
 }
 
-// ── the answers (exported: the golden pins their shapes) ────────────────────────────────────────────────────────────
+// ── the answers (exported: the golden pins their shapes) ──
 export async function listSavedFolders(db: SavedDb, userId: string): Promise<Obj> {
   const t = await tree(db, userId);
   return {
@@ -132,14 +128,14 @@ export async function listSavedFolders(db: SavedDb, userId: string): Promise<Obj
   };
 }
 
-/** SO1: job ids as given → the owner's uuids; one that names none of the owner's jobs → `unknown` (as given) */
+/** job ids as given → the owner's uuids; one that names none of the owner's jobs → `unknown` (as given) */
 async function jobUuids(d: SavedToolDeps, admin: SupabaseClient, userId: string, jobIds: readonly string[] | undefined): Promise<{ uuids: string[]; unknown: string[] }> {
   return jobIds?.length ? resolveAll(d, admin, userId, jobIds) : { uuids: [], unknown: [] };
 }
 const NO_TARGETS = "Give ids (trending reels), job_ids (your jobs), or both.";
 
-/** one entry, compact: id · type · picture · pictures · handle · length · folder · for · note · done_for (PI1: a picture
- *  saved alone — `picture` n, 1-based; its own file's length) */
+/** one entry, compact: id · type · picture · pictures · handle · length · folder · for · note · done_for (a picture
+*  saved alone — `picture` n, 1-based; its own file's length) */
 export function savedEntryView(e: SavedEntry, chars: ReadonlyMap<string, string>, doneFor: readonly string[]): Obj {
   const s = e.saves[0];
   const m = e.slide !== null ? e.item.media[e.slide] : (e.item.media.find((x) => x.kind === "video") ?? e.item.media[0]);
@@ -159,7 +155,7 @@ export function savedEntryView(e: SavedEntry, chars: ReadonlyMap<string, string>
   };
 }
 
-/** SO1: one saved output, compact: get_job's compact view + `saves` (the folders holding it in scope, newest first) */
+/** one saved output, compact: get_job's compact view + `saves` (the folders holding it in scope, newest first) */
 export function savedOutputView(o: SavedOutput): Obj {
   return { ...jobCompact(o.row), saves: o.saves.map((s) => ({ folder: s.folder.replace(/ \/ /g, "/"), note: s.note, saved_at: s.saved_at })) };
 }
@@ -189,14 +185,14 @@ export async function listSavedTool(db: SavedDb, marks: MarksStore, userId: stri
 
 const slashes = (p: string) => p.replace(/ \/ /g, "/");
 
-// ── the shapes ───────────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the shapes ──
 const folderRef = z.string().min(1).max(400);
 const jobRef = z.string().trim().min(4).max(64);
-/** a trending id — PI1: or `<id>#<n>` (picture n of a post, 1-based) */
+/** a trending id, or `<id>#<n>` (picture n of a post, 1-based) */
 const itemId = z.string().regex(TARGET_ID_RE, 'a trending item id, or "<id>#<n>"');
 const IDS_WORDS = 'a trending id as get_trending_item takes it, or "<id>#<n>" for picture n of a post (1-based, as the lightbox shows it)';
 const ids = z.array(itemId).min(1).max(MAX_IDS);
-/** SO1: the owner's jobs, as get_job takes them */
+/** the owner's jobs, as get_job takes them */
 const jobIds = z.array(jobRef).min(1).max(MAX_IDS);
 export const SAVED_SHAPES = {
   list_saved_folders: {},
@@ -255,10 +251,10 @@ export const SAVED_SHAPES = {
   },
 } as const;
 
-// ── registration ─────────────────────────────────────────────────────────────────────────────────────────────────────
+// ── registration ──
 export function registerSaved(server: McpServer, ctx: McpCtx, deps: Partial<SavedToolDeps> = {}): void {
   const d: SavedToolDeps = { ...DEPS, ...deps };
-  // TM1: the token's person stamps what it writes (saved_by / created_by; nothing before phase-by)
+  // the token's person stamps what it writes (saved_by / created_by)
   const by = actorOf(ctx);
   const db = () => d.saved(ctx.admin, { by });
   const u = ctx.userId;

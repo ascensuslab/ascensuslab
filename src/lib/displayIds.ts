@@ -1,10 +1,8 @@
-// The ids people see and hand to the agent (slice U1, 2026-10-12 — Hairline README "Interactions & behaviour":
-// "ids are the hand-off to the agent. Copy id exists everywhere an output or run is shown"):
+// The ids people see and hand to the agent (Copy id exists everywhere an output or run is shown):
 //   - Run id    = the first 4 hex of the run's UUID ("fde5" for "fde5da06-…").
 //   - Output id = "{run}/c-NNN" for a clip, "{run}/p-NNN" for a picture, in a run with more than one output;
 //                 the run id alone for a single-output run; a row that belongs to no run → the row's own first 4 hex.
-// Pure and client-safe; the Feed and its lightbox use it today, History and the Agent later
-// (scripts/display-ids-golden.mts pins every rule).
+// Pure and client-safe (scripts/display-ids-golden.mts pins every rule).
 
 /** The first 4 hex digits of a UUID, lower case ("FDE5DA06-…" → "fde5"); dashes and anything else skipped. */
 export function runShortId(runUuid: string): string {

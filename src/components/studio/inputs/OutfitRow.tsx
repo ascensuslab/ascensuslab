@@ -1,14 +1,10 @@
 "use client";
 
-// The outfit, one row (round 11 — slice SR2, 2026-10-31; handoff studio-round-11 CHANGES §3.4, Studio-Wan.dc.html;
-// BRIEF decision 6). Daniel: "there's too many options here… just put the library in and that's it." Her ★ default (or
-// the one picked in the Library) · `Library` (a quiet button — RULE-actions, no "…") · × (no outfit picture). Round 10's
-// Own clothes and None were one state on the wire (`outfitId: null`); they are one state here: "No outfit picture" (she
-// wears what the woman in the clip wears, or what the note says — the Wan template's null-outfit wording is untouched).
-// Before a character: "Her ★ default outfit · It comes with her when you pick her." A plain props contract: the single
-// Wan screen and the bulk (SR4) both draw it.
-// SR6 (2026-11-05 — BRIEF-SR6-less-text.md): no name and no `★ her default` beside the picture (they are its title); the
-// empty states keep their one word (`No outfit picture`, `Her ★ default outfit`), their explaining line is its title.
+// The outfit, one row: her ★ default (or the one picked in the Library) · `Library` (a quiet button, no "…") · × (no
+// outfit picture). "No outfit picture" is `outfitId: null` on the wire (she wears what the woman in the clip wears, or
+// what the note says). Before a character: "Her ★ default outfit". No name beside the picture (it is its title); the
+// empty states keep their one word, their explaining line is its title. A plain props contract: the single Wan screen
+// and the bulk both draw it.
 
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { CS_COPY } from "@/components/trending/copy/copyModel";
@@ -19,7 +15,7 @@ export type OutfitRowProps = {
   hasCharacter: boolean;
   /** the outfit worn: her ★ default or a Library pick; null = no outfit picture */
   outfit: { url: string; name: string } | null;
-  /** the outfit worn is her ★ default (SR6: "★ her default" in the picture's title, after its name) */
+  /** the outfit worn is her ★ default ("★ her default" in the picture's title, after its name) */
   isDefault: boolean;
   /** its @Image token now (the grid's numbering), shown on the header's right */
   token: string | null;
@@ -29,7 +25,7 @@ export type OutfitRowProps = {
   onNone: () => void;
   /** the designer's contract (`theme="dark"`); every colour is a token, the page's theme rules */
   theme?: "light" | "dark";
-  /** round 11 (SR4 — CHANGES §3.6, §6): a bulk reel's own outfit — `Only this reel` on the header */
+  /** a bulk reel's own outfit — `Only this reel` on the header */
   tag?: string | null;
 };
 

@@ -1,8 +1,8 @@
-// The media types our public storage takes (H1 lockdown, 2026-10-24 — security audit S2). PURE: client and server.
+// The media types our public storage takes. PURE: client and server.
 //
-// storage.realstagram.ai serves every object with the Content-Type it was stored with, on the SAME SITE as the app. A
-// stored SVG / HTML / XML / JS file would run script there (and post to the app's API as any victim who opens it), so
-// every way a file lands in the public bucket takes ONLY these types:
+// The storage host serves every object with the Content-Type it was stored with, on the SAME SITE as the app. A stored
+// SVG / HTML / XML / JS file would run script there (and post to the app's API as any victim who opens it), so every
+// way a file lands in the public bucket takes ONLY these types:
 //   - presign (POST /api/upload/presign, the MCP's presign_upload): the type must be here; the key's extension is the
 //     type's (never the client's filename)
 //   - a model run's `data:` input (models/validate.ts): the same list, an `accept: "any"` slot included
@@ -81,7 +81,7 @@ export const isStorableType = (type: unknown): boolean => {
   return !!MEDIA_TYPES[t] || APP_TYPES.has(t);
 };
 
-// ── the words ────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the words ──
 const TAKES: Record<MediaFamily, string> = { image: "a PNG, JPEG or WebP", video: "an MP4, MOV or WebM", audio: "an MP3, WAV or M4A" };
 const TAKES_NAMED: Record<MediaFamily, string> = {
   image: "a picture (PNG, JPEG or WebP)",

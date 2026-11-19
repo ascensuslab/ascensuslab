@@ -1,10 +1,7 @@
 "use client";
 
-// THE media tile (drop 12 §4/§9) — one class, one renderer, always a <button>.
-// Replaces the .rs-hc triple (History <button> / Imports <button> / Models
-// <div>): every grid gets the same slot set — CardMedia media, .rs-skel
-// loading, TileFail failure, .ov hover meta, .pick/.on selection — inside one
-// box that never reflows.
+// THE media tile — one class, one renderer, always a <button>. Every grid gets the same slot set (CardMedia media,
+// .rs-skel loading, TileFail failure, .ov hover meta, .pick/.on selection) inside one box that never reflows.
 
 import type { KeyboardEvent, ReactNode } from "react";
 import CardMedia, { VIDEO_URL_RE } from "@/components/CardMedia";

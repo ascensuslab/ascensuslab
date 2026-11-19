@@ -1,27 +1,18 @@
 "use client";
 
-// A picture's detail — the Library page's (LB1–LB3) and, since CH1 (2026-11-05 — opus5-changes/2026-11-05-character-library-
-// voices-ch1/BRIEF.md §1), the Character page's Library section's (CharacterFolder.tsx): ONE piece, moved here from
-// LibraryPage.tsx as it was, so the two frames draw the same detail. useLibraryDetail(...) holds the open picture, its menu
-// (Move to · Default for… · Add to…), the rename's draft and the "Used in" read; it hands the body (useLibraryBody) what a
-// tile click and an Esc do (`open`, `onEscape`) and the ★ chip (`chipOf`), and renders the detail's body for one picture with
-// the body's writes (`render(body, it)`): the picture, its name, Name · Folder (the page's words) · the derived line · the
-// labels as rows · the tags · Default for, the agent's note, Used in, then Default for… · Add to… · Open original and
-// Rename · Move to · Remove — in a character's folder "Remove from <name>" in place of Remove (a link is removed, never the
-// picture). DetailPanel is the desktop panel's frame (its 46 px head: the name · ×) — the page's `libp-detail` (fixed, the
-// right 360) and the section's `chl-detail` (in the section's flow). The phone frames it in the shell's tall Sheet.
-// LB5 (2026-11-06 — docs/LIBRARY.md "Flat (LB5)"): the Folder row is the WHERE row ("Pictures"; in her folder where the picture sits
-// in hers — "Anna Lush / Clean / gym girl"); the Tags row starts with the KIND as a chip (Clothing · Backgrounds · Misc — a click
-// opens the three: PATCH folder = the kind's top, the kind follows), then the agent's tags as words; ONE new line "Added by
-// <name> · 5 Nov" (team mode only — useTeam().mode; team.ts saverName + saverRowOf over uploaded_by; none → no line). Add to…
-// lists every character's folders ("Anna Lush · Clean · gym girl" — the tick on the one it is in; another MOVES it, the ticked one
-// unlinks); in her folder Move to lists HER folders; in Pictures there is no Move to (the kind chip says where it belongs). Her
-// character page (`body.scope`): her Clean folders only.
-// LB6 (2026-11-06 — opus5-changes/2026-11-06-library-cuts-lb6/BRIEF.md; docs/LIBRARY.md "Cuts and Select (LB6)"; Daniel: "remove Add
-// to, and remove the Default for — we don't really use that right now"): Default for… (the menu, the PATCH on
-// characters.default_outfit_id from here, writeDefaultFor), the "Default for" line and the ★ chip (`chipOf`) are gone; Add to… is
-// the PHONE's only (the sheet — no drag there; the desktop drags a tile onto her rows). "Remove from <name>" and Move to stay. The
-// rows and the actions keep LB5's order. The detail's menus: Move to · Add to… (the phone) · the kind chip's Tag as.
+// A picture's detail — shared by the Library page and the Character page's Library section (CharacterFolder.tsx), so the
+// two frames draw the same detail. useLibraryDetail(...) holds the open picture, its menu, the rename's draft and the
+// "Used in" read; it hands the body (useLibraryBody) what a tile click and an Esc do (`open`, `onEscape`), and renders
+// the detail's body for one picture with the body's writes (`render(body, it)`).
+// The rows: the picture, its name, Name · Folder (the WHERE row: "Pictures", or in her folder "Anna Lush / Clean / gym
+// girl") · the derived line · the labels · Tags (the KIND first as a chip — Clothing · Backgrounds · Misc; a click → PATCH
+// folder = the kind's top, the kind follows — then the agent's tags) · "Added by <name> · 5 Nov" (team mode only —
+// team.ts saverName + saverRowOf over uploaded_by) · the agent's note · Used in. The actions: Open original · Rename ·
+// Move to (in her folder: HER folders; in Pictures none — the kind chip says where it belongs) · Add to… (the phone only:
+// every character's folders, the tick on the one it is in; another MOVES it, the ticked one unlinks — the desktop drags a
+// tile onto her rows) · Remove, or in a character's folder "Remove from <name>" (a link is removed, never the picture).
+// On her character page (`body.scope`): her Clean folders only. See docs/LIBRARY.md.
+// DetailPanel is the desktop panel's frame (its 46 px head: the name · ×); the phone frames it in the shell's tall Sheet.
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
@@ -33,7 +24,7 @@ import { displayNameOf } from "@/lib/wardrobeDescribe";
 import { ChoiceMenu, Ic, KindMenu, cls, type LibraryBody, type LibraryData } from "./LibraryBody";
 import { LIB_COPY, addToRow, isLinked, kindWord, labelRowsOf, tagsLine, usedInHref, usedInLine, whereOf } from "./libraryModel";
 
-/** LB5: + "kind" — the Tags row's kind chip (Tag as). LB6: "default" (Default for…) is gone; "add" opens on the phone only. */
+/** the open menu: Move to · Add to… (the phone only) · the Tags row's kind chip (Tag as) */
 export type DetailMenu = "move" | "add" | "kind" | null;
 
 export type LibraryDetailOptions = {
@@ -44,7 +35,7 @@ export type LibraryDetailOptions = {
   open?: string;
   /** the detail's menu open at first (the goldens) */
   menu?: DetailMenu;
-  /** LB2: a picture's "Used in" to show instead of the read (the golden): item id → its uses */
+  /** a picture's "Used in" to show instead of the read (the golden): item id → its uses */
   uses?: Readonly<Record<string, readonly WardrobeUse[]>>;
 };
 
@@ -69,7 +60,7 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
     setRename(null);
   };
 
-  // ── LB2: the open picture's "Used in" — read each time the open picture changes; null = loading / not read (nothing shown)
+  // ── the open picture's "Used in" — read each time the open picture changes; null = loading / not read (nothing shown)
   const [usesRead, setUsesRead] = useState<{ id: string; list: readonly WardrobeUse[] | null } | null>(null);
   useEffect(() => {
     if (!openId || givenUses?.[openId]) return;
@@ -84,7 +75,7 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
   }, [openId, givenUses]);
   const openUses: readonly WardrobeUse[] | null = openId ? (givenUses?.[openId] ?? (usesRead?.id === openId ? usesRead.list : null)) : null;
 
-  // LB5: who added a picture — team mode only (the seed's live people; a name not among them → no line)
+  // who added a picture — team mode only (the seed's live people; a name not among them → no line)
   const team = useTeam();
   const people = useMemo(() => Object.fromEntries(team.people.map((p) => [p.id, p.name])), [team.people]);
 
@@ -125,10 +116,10 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
     const line = (it.description ?? "").trim();
     const rows = labelRowsOf(it.labels);
     const tags = tagsLine(it.tags);
-    // LB5: Pictures, or where it sits in the open character's folders
+    // Pictures, or where it sits in the open character's folders
     const where = whereOf(it, body.folder, lib.roster);
     const addedBy = saverRowOf(saverName(team.mode, it.uploaded_by, people), it.created_at);
-    // LB6: Add to… on the phone only (the desktop drags a tile onto her rows)
+    // Add to… on the phone only (the desktop drags a tile onto her rows)
     const linkable = phone && body.choices.length > 0;
     /** the kind chip (the Tags row's first word): the three kinds → PATCH folder = the kind's top (the kind follows) */
     const kindChip = (
@@ -226,7 +217,7 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
         )}
         <div className="acts">
           {linkable && (
-            // LB5: the wide folder menu anchors at the actions row (`aw`), not at the button — it stays inside the panel
+            // the wide folder menu anchors at the actions row (`aw`), not at the button — it stays inside the panel
             <div className="wrap aw">
               <button
                 type="button"
@@ -268,7 +259,7 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
             {LIB_COPY.rename}
           </button>
           {charFolder && (
-            // LB5: in her folder, Move to lists HER folders (her character page: her Clean ones); Pictures has none (the kind chip)
+            // in her folder, Move to lists HER folders (her character page: her Clean ones); Pictures has none (the kind chip)
             <div className="wrap aw">
               <button
                 type="button"
@@ -299,7 +290,7 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
             </div>
           )}
           {charFolder ? (
-            // LB3: in her folder a link is removed, never the picture (LB6: every picture there is linked — her folders are her links)
+            // in her folder a link is removed, never the picture (every picture there is linked — her folders are her links)
             <button
               type="button"
               className="lib-act"

@@ -1,10 +1,6 @@
-// The signed-out chrome. AU1 (2026-11-08 — Daniel: "it needs to look more like the actual app inside" → of Fable's
-// directions, C1 with the mono field: "lets do mono"; the logo kept exactly as it is, no pictures): the sign-in screens are
-// the inside — the inside's strip on top, the mark large over a slim column, on a mono field. No image anywhere: the field
-// is the app's paper with one soft radial of its grey and the chevron ITSELF (MARK_PATH, BrandMark) blurred into it, under
-// a thin veil (src/components/auth/auth.css). Before AU1: the agency lockup splash (`/brand/auth-wall.webp`, BM1 — the
-// file stays in public/brand/, the pages no longer request it) on the left, a glass panel on the right.
-// Outside the app shell — no tabs, no account, no money.
+// The signed-out chrome: the sign-in screens look like the inside — the app's strip on top, the mark large over a slim
+// column, on a mono field. No image: the field is the app's paper with one soft radial and the chevron itself (MARK_PATH,
+// BrandMark) blurred into it under a thin veil (auth.css). Outside the app shell — no tabs, no account, no money.
 
 import { AUTH_COPY } from "@/components/auth/authCopy";
 import { BrandMark } from "@/components/shell/BrandMark";

@@ -1,18 +1,13 @@
-// The signed-out pages' markup (slice U7, 2026-10-12; Daniel 2026-10-13: email + password only, no sign-in link) on the
-// Hairline tokens, desktop and phone from one tree — the layout switch is CSS (src/components/auth/auth.css, ≤ 700 px).
-// AU1 (2026-11-08 — the sign-in screens as the inside, the mono field): the strip, the mark large, then the column of
-// underline fields (AuthChrome.tsx has the chrome); the sign-in view has no title (the mark is its h1) — the other views keep
-// a short title + sub under the mark. Pure: every value and handler comes in as a prop (AuthPage / PasswordPage /
-// AuthConfirm hold the state and talk to the auth service), so the login golden renders each to a string.
-//   AuthView      /login: signin (+ EM1's "Forgot your password?" — AU1: under the button, centred) · forgot (the recovery email)
-//   PasswordView  EM1: /welcome (an invited person: their name + a password, or Later; EM2 `sent` — the first sign-in with a
+// The signed-out pages' markup, desktop and phone from one tree — the layout switch is CSS (auth.css, ≤ 700 px). The
+// strip, the mark large, then the column of underline fields (AuthChrome.tsx has the chrome); the sign-in view has no
+// title (the mark is its h1). Pure: every value and handler comes in as a prop (AuthPage / PasswordPage / AuthConfirm
+// hold the state and talk to the auth service), so the login golden renders each to a string.
+//   AuthView      /login: signin (+ "Forgot your password?" under the button) · forgot (the recovery email)
+//   PasswordView  /welcome (an invited person: their name + a password, or Later; `sent` — the first sign-in with a
 //                 first password: the sub says the "choose your password" email went) · /reset (a new password)
-//   ConfirmView   EM1: /auth/confirm (the moment an emailed link's session is set)
-// U7's "Create your account" view (an invite code) is gone (EM1 — people join by an emailed invite).
-//
-// Real forms where the prototype has none (u7 BRIEF §3): each view is one <form> (Enter in any field submits). While a
-// request is going its button's text dims and every input locks (readOnly — the look stays), no spinner (BRIEF-COMMON
-// rule 6).
+//   ConfirmView   /auth/confirm (the moment an emailed link's session is set)
+// Each view is one <form> (Enter in any field submits). While a request is going its button's text dims and every input
+// locks (readOnly — the look stays), no spinner.
 
 import type { FormEvent, ReactNode } from "react";
 import { AUTH_COPY, type AuthErrors, type AuthField, type AuthView as View } from "@/components/auth/authCopy";
@@ -26,7 +21,7 @@ export interface AuthViewProps {
   password: string;
   errors: AuthErrors;
   busy: AuthBusy;
-  /** EM1: the recovery email was asked for (the neutral line shows) */
+  /** the recovery email was asked for (the neutral line shows) */
   sent?: boolean;
   onEmail?: (v: string) => void;
   onPassword?: (v: string) => void;
@@ -49,8 +44,8 @@ function ErrLine({ field, errors }: { field: AuthField; errors: AuthErrors }) {
   );
 }
 
-/** A label wrapping its text and its input — AU1: an underline row (the label small caps, the value on the line, no box) —
- *  the field's error line under it, then `after` (EM1: the forgot view's "sent" line under its field). */
+/** A label wrapping its text and its input — an underline row (the label small caps, the value on the line, no box) —
+*  the field's error line under it, then `after` (the forgot view's "sent" line under its field). */
 function Field({
   field, label, type, value, placeholder, autoComplete, locked, errors, onChange, autoFocus, after,
 }: {
@@ -91,7 +86,7 @@ const submit = (fn?: () => void) => (e: FormEvent) => {
   fn?.();
 };
 
-/** The switch line (CHANGES §3 "Switch line"): mute text + an ink text button. */
+/** The switch line: mute text + an ink text button. */
 function Switch({ text, button, onClick, locked }: { text: string; button: string; onClick?: () => void; locked: boolean }) {
   return (
     <div className="hl-auth-sw">
@@ -112,10 +107,9 @@ function Title({ title, sub }: { title: string; sub: string }) {
   );
 }
 
-/** sign in — LG1 (2026-11-05): the first field is the LOGIN (an email or a name — "Login", "you@example.com or your name";
- *  the server resolves a name); `email` stays its prop and field name (the password manager's username). AU1 (2026-11-08 —
- *  say less): no title, no "Invite only." (the mark above is the title; AUTH_COPY.signin.title / sub stay as constants, not
- *  rendered); "Forgot your password?" leaves the password's block for the column's last row, under Sign in, centred. */
+/** sign in — the first field is the LOGIN (an email or a name; the server resolves a name); `email` stays its prop and
+*  field name (the password manager's username). No title (the mark above is the title; AUTH_COPY.signin.title / sub
+*  are not rendered); "Forgot your password?" is the column's last row, under Sign in, centred. */
 function SignIn(p: AuthViewProps) {
   const locked = p.busy !== null;
   return (
@@ -137,8 +131,8 @@ function SignIn(p: AuthViewProps) {
   );
 }
 
-/** EM1: the recovery email — one field (LG1: the login — an email or a name; the server resolves it as sign in does), the
- *  neutral line once asked for, the way back to sign in */
+/** the recovery email — one field (the login — an email or a name; the server resolves it as sign in does), the
+*  neutral line once asked for, the way back to sign in */
 function Forgot(p: AuthViewProps) {
   const locked = p.busy !== null;
   return (
@@ -157,9 +151,9 @@ function Forgot(p: AuthViewProps) {
   );
 }
 
-/** The chrome every signed-out page shares (AU1): the mono field, the strip, and <main> — the page's scroller — holding the
- *  stack: the mark large, then the column. Desktop: the stack in the middle of the window; phone: anchored to the bottom
- *  (the keyboard pushes the page: <main> scrolls). `logoIsTitle`: sign in, where the mark is the page's h1. */
+/** The chrome every signed-out page shares: the mono field, the strip, and <main> — the page's scroller — holding the
+*  stack: the mark large, then the column. Desktop: the stack in the middle of the window; phone: anchored to the bottom
+*  (the keyboard pushes the page: <main> scrolls). `logoIsTitle`: sign in, where the mark is the page's h1. */
 function AuthFrame({ view, logoIsTitle = false, children }: { view: string; logoIsTitle?: boolean; children: ReactNode }) {
   return (
     <div className="hl-auth" data-view={view}>
@@ -186,12 +180,12 @@ export default function AuthView(p: AuthViewProps) {
   );
 }
 
-// ── EM1: /welcome and /reset ─────────────────────────────────────────────────────────────────────────────────────────
+// ── /welcome and /reset ──
 export interface PasswordViewProps {
   mode: "welcome" | "reset";
   /** the signed-in login (the password manager's username; /reset names it) */
   email: string;
-  /** EM2 /welcome?sent=1: the "choose your password" email was sent to `email` (the sub says so) */
+  /** /welcome?sent=1: the "choose your password" email was sent to `email` (the sub says so) */
   sent?: boolean;
   /** /welcome: the name, prefilled from the invite */
   name: string;
@@ -241,7 +235,7 @@ export function PasswordView(p: PasswordViewProps) {
   );
 }
 
-/** EM1: /auth/confirm — the title alone while the emailed link's session is set (then the page it opens) */
+/** /auth/confirm — the title alone while the emailed link's session is set (then the page it opens) */
 export function ConfirmView() {
   return (
     <AuthFrame view="confirm">

@@ -10,30 +10,23 @@ import { readPosterFor } from "@/lib/posterServer";
 import { PRESIGN_SCOPE_KINDS, type PresignScope } from "@/lib/uploadClient";
 import { wardrobePrefix } from "@/lib/wardrobeServer";
 
-// Presigned direct-to-R2 upload — THE upload path for every client file
-// (images and videos; see lib/uploadClient). Vercel functions cap request
-// bodies at ~4.5 MB, so the browser PUTs straight to R2 with a short-lived
-// signed URL (the bucket CORS already allows PUT). Auth-gated; the key is
-// server-issued and user-scoped so clients can't choose paths.
-// `scope` (docs/CHARACTERS_BULK_WAN.md §2 + "Wardrobe (2026-09-25b)") files a
-// picture somewhere else than uploads/{user}/ — pictures only (400):
-//   { kind: "refs", characterId } → characters/{user}/{character}/refs/, only for
-//     one of the caller's own characters (service role; 404 "character not found");
-//   { kind: "wardrobe" } → wardrobe/{user}/outfit/, { kind: "backgrounds" } →
-//     wardrobe/{user}/background/, { kind: "misc" } → wardrobe/{user}/misc/ (the
-//     account-wide library; no character). ({ kind: "agent" } — the in-app agent's attachments — went with the
-//     agent, R1 2026-10-15; the files already in uploads/{user}/agent/ stay.)
-// `posterFor` (2026-10-06, docs/INSTANT.md §3 — "everything instant"): { posterFor:
-// <video URL>, size } signs the PUT of that video's still, <video key>.poster.jpg
-// (image/jpeg, 1 byte – 2 MB) — the browser captures the frame at 0.5 s after its
-// own video upload (uploadClient). The video must be on our storage, in the
-// caller's folder (posterServer.readPosterFor: the key's second segment is the
-// user id); no filename / type / scope with it. Presigned PUTs carry no
-// Cache-Control (it would become a signed header the browser must send — r2.ts).
-// H1 lockdown (2026-10-24, security audit S2): the type must be on the media allowlist (lib/mediaTypes: raster
-// pictures and videos here — no SVG, HTML, XML, octet-stream; refused in words), the key's extension is the TYPE's
-// (never the filename's — `filename` is no longer read), and the Content-Type is a SIGNED header (r2.presignSigning):
-// the PUT must send exactly the type signed, so a picture cannot be stored as text/html.
+// Presigned direct-to-R2 upload — THE upload path for every client file (images and videos; see lib/uploadClient).
+// Vercel functions cap request bodies at ~4.5 MB, so the browser PUTs straight to R2 with a short-lived signed URL (the
+// bucket CORS allows PUT). Auth-gated; the key is server-issued and user-scoped so clients can't choose paths.
+// `scope` (docs/CHARACTERS_BULK_WAN.md) files a picture somewhere else than uploads/{user}/ — pictures only (400):
+//   { kind: "refs", characterId } → characters/{user}/{character}/refs/, only for one of the caller's own characters
+//     (service role; 404 "character not found");
+//   { kind: "wardrobe" } → wardrobe/{user}/outfit/, { kind: "backgrounds" } → wardrobe/{user}/background/,
+//     { kind: "misc" } → wardrobe/{user}/misc/ (the account-wide library; no character).
+// `posterFor` (docs/INSTANT.md): { posterFor: <video URL>, size } signs the PUT of that video's still,
+// <video key>.poster.jpg (image/jpeg, 1 byte – 2 MB) — the browser captures the frame at 0.5 s after its own video
+// upload (uploadClient). The video must be on our storage, in the caller's folder (posterServer.readPosterFor: the
+// key's second segment is the user id); no filename / type / scope with it. Presigned PUTs carry no Cache-Control (it
+// would become a signed header the browser must send — r2.ts).
+// Security: the type must be on the media allowlist (lib/mediaTypes: raster pictures and videos here — no SVG, HTML,
+// XML, octet-stream; refused in words), the key's extension is the TYPE's (never the filename's — `filename` is not
+// read), and the Content-Type is a SIGNED header (r2.presignSigning): the PUT must send exactly the type signed, so a
+// picture cannot be stored as text/html.
 
 /** A wardrobe scope → its folder under wardrobe/{user}/ (one per wardrobe kind). */
 const WARDROBE_FOLDER: Record<Exclude<PresignScope["kind"], "refs">, string> = {
@@ -60,12 +53,12 @@ export async function POST(req: NextRequest) {
     };
     if (posterFor !== undefined) {
       // a video's still (see the header) — nothing else of the body is read
-      const p = readPosterFor(posterFor, size, user.ownerIds); // OF1: a moved video's still goes next to it
+      const p = readPosterFor(posterFor, size, user.ownerIds); // a moved video's still goes next to it
       if (!p.ok) return NextResponse.json({ error: p.error }, { status: 400 });
       return NextResponse.json(await signedPut(p.key, "image/jpeg", p.bytes));
     }
-    // H1 (S2): only the media allowlist (lib/mediaTypes — no SVG / HTML / XML / octet-stream), signed for the bare type;
-    // the key's extension is the TYPE's, never the client's filename
+    // only the media allowlist (lib/mediaTypes — no SVG / HTML / XML / octet-stream), signed for the bare type; the key's
+    // extension is the TYPE's, never the client's filename
     const refused = mediaTypeRefusal(type, PRESIGN_FAMILIES);
     if (refused) return NextResponse.json({ error: refused }, { status: 400 });
     const contentType = bareType(type);

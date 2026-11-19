@@ -1,9 +1,6 @@
-// Client zip (browser only) — the one helper every "Download zip" button uses: Studio › Image's
-// rail, the carousel lightbox, Trending's selection bar and its highlights. It lived in the
-// Board's API client and moved here on 2026-10-06 when the Board and Describe pages were
-// removed (Daniel's decision); the code is unchanged.
-// Since Hairline E3 (2026-10-12) also the export NAMES (pure, below): the same pattern names a zip made in the browser
-// and the one the MCP's export_zip builds on the server (src/lib/zipServer.ts).
+// Client zip (browser only) — the one helper every "Download zip" button uses (Studio › Image's rail, the carousel
+// lightbox, Trending's selection bar and its highlights). Also the export NAMES (pure, below): the same pattern names a
+// zip made in the browser and the one the MCP's export_zip builds on the server (src/lib/zipServer.ts).
 
 /** Client zip with the app-wide CORS/cache workaround (unique cache-buster
  *  forces an edge MISS so the copy carries CORS headers), 3 attempts each.
@@ -70,10 +67,9 @@ export async function zipFiles(
   return { skipped };
 }
 
-// ── Export names (Hairline E3, 2026-10-12 — docs/HAIRLINE_2026-10.md §5.5 (11): "export with naming (a zip from job /
-//    slide ids with a pattern)"). PURE and shared: the MCP's export_zip (src/lib/zipServer.ts) names its files with it,
-//    and History's Download all can (its zipEntriesOf names by output id today). ────────────────────────────────────────
-/** A zip holds this many files at most (D13; History's ZIP_CAP). */
+// ── Export names. PURE and shared: the MCP's export_zip (src/lib/zipServer.ts) names its files with it, and History's
+//    Download all can (its zipEntriesOf names by output id today). ──
+/** A zip holds this many files at most (History's ZIP_CAP). */
 export const ZIP_MAX_FILES = 50;
 /** The cap sentence (History's toast words, for the agent). */
 export const zipCapWords = (of: number): string =>
@@ -114,8 +110,8 @@ const extOfUrl = (url: string): string => (url.split(/[?#]/)[0].match(/\.([a-z0-
 
 /** Every entry's file name by the pattern, in order: the words filled (an empty word and the separator before it
  *  drop out — "{n}_{source}_{tag}" with no source = "01_elena"), the URL's extension kept, a repeat made unique
- *  ("-2"). `at` (DL1, 2026-10-27): one zip of several — {n} counts on from `first` (1-based) and is padded for `of` files
- *  in all, so the second zip of a download goes on "51_…"; default the entries alone. Pure. */
+ *  ("-2"). `at`: one zip of several — {n} counts on from `first` (1-based) and is padded for `of` files in all, so the
+ *  second zip of a download goes on "51_…"; default the entries alone. Pure. */
 export function exportNames(entries: readonly ExportEntry[], pattern = EXPORT_PATTERN_DEFAULT, at: { first?: number; of?: number } = {}): string[] {
   const first = at.first ?? 1;
   const width = Math.max(2, String(Math.max(at.of ?? 0, first - 1 + entries.length)).length);

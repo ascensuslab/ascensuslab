@@ -1,14 +1,14 @@
 "use client";
 
-// openLibrary(...) — the one way to open the Library (Hairline U5; round 7 CHANGES §7 "Library": opened from the
-// Character node's outfit field, the Run popover's Character row ("Change"), the Change-inputs view ("Change in the
-// Library"), the character page's default outfit, the Plan rows). It renders the Library into its own root on
-// document.body (no provider needed in the opener), one at a time: a second call replaces the first. Returns a
-// function that closes it.
+// openLibrary(...) — the one way to open the Library pick window (from the Character node's outfit field, the Run
+// popover's Character row, the Change-inputs view, the Studio's rows, the Character page's "Add from the Library"). It
+// renders the Library into its own root on document.body (no provider needed in the opener), one at a time: a second
+// call replaces the first. Returns a function that closes it.
 //   openLibrary({ for: "Sidewalk", folder: "outfits", current: outfit?.id ?? null, onPick: (item) => … })
 //   - for: the row / node's label for the context line ("Picking an outfit for Sidewalk"; "the Character node")
-//   - folder: the folder to open in (LB5: "outfits" / "backgrounds" / "props" → Pictures with that kind's chip; one of a character's
-//     folders → it; any other path → Pictures · All) · current: the picked item's id or URL, null = None (keeps own clothes)
+//   - folder: the folder to open in ("outfits" / "backgrounds" / "props" → Pictures with that kind's chip; one of a
+//     character's folders → it; any other path → Pictures · All) · current: the picked item's id or URL, null = None
+//     (keeps own clothes)
 //   - onPick(item | null): null = None; the Library closes itself after a pick · onClose / onChange: optional
 
 import { createRoot, type Root } from "react-dom/client";

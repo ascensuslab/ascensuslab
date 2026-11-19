@@ -1,15 +1,11 @@
 "use client";
 
-// Background and Props, two rows (round 11 — slice SR2, 2026-10-31; handoff studio-round-11 CHANGES §3.5,
-// Studio-Wan.dc.html): one section, rows 30 high, the label 82 wide, the value, `Library` (a quiet button, no "…" —
-// RULE-actions). `Background · The clip’s` (a picked one: its thumb, its name, its token; the Library's None puts the
-// clip's back) · `Props · None · up to 6` (the props picked: their tiles under the row — the picture with its @Image
-// token and a ×, its label under it, edited in place, red when Wan would refuse it — ST3's props; the paragraph is gone).
-// The 6 are shared with her extras (the grid's): `room` = what is left. Wan only. A plain props contract (the bulk, SR4,
-// passes `clipsLabel` "Each clip’s own").
-// SR6 (2026-11-05 — BRIEF-SR6-less-text.md): a picked background shows its picture and its token — its name is the
-// picture's title (drawn only when it has no picture); `The clip’s` stays (a state), the props' label inputs stay (Wan reads
-// them), `None · up to 6` / `2 of 6` stay (a count one acts on).
+// Background and Props, two rows (Wan only): one section, rows 30 high, the label 82 wide, the value, `Library` (a quiet
+// button, no "…"). `Background · The clip’s` (a picked one: its thumb and its token, its name the picture's title; the
+// Library's None puts the clip's back) · `Props · None · up to 6` (the props picked: their tiles under the row — the
+// picture with its @Image token and a ×, its label under it, edited in place — Wan reads it —, red when Wan would refuse
+// it). The 6 are shared with her extras (the grid's): `room` = what is left. A plain props contract (the bulk passes
+// `clipsLabel` "Each clip’s own").
 
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { STUDIO_COPY, propLabelValid, type Prop } from "@/components/studio/studioView";
@@ -30,7 +26,7 @@ export type BackgroundPropsRowsProps = {
   /** the background's value with none picked (default "The clip’s") */
   clipsLabel?: string;
   theme?: "light" | "dark";
-  /** round 11 (SR4 — CHANGES §3.6, §6): a bulk reel's own background / props — `Only this reel` before Library */
+  /** a bulk reel's own background / props — `Only this reel` before Library */
   backgroundTag?: string | null;
   propsTag?: string | null;
 };

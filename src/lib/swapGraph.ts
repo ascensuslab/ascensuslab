@@ -1,35 +1,24 @@
-// Swap (Qwen 2.1 BFS full-body swap, docs/SWAP_QWEN21.md) — the ComfyUI graph the RunPod worker
-// runs, built from the worker's own template (src/lib/swap/qwen21_bfs.json = a byte-identical copy
-// of qwen21-bfs-worker/workflow/qwen21_bfs.json). PURE: no I/O, no env, client-safe.
+// Swap (Qwen 2.1 BFS full-body swap, docs/SWAP_QWEN21.md) — the ComfyUI graph the RunPod worker runs, built from the
+// worker's own template (src/lib/swap/qwen21_bfs.json = a byte-identical copy of
+// qwen21-bfs-worker/workflow/qwen21_bfs.json). PURE: no I/O, no env, client-safe.
 //
 // buildSwapGraph() patches a deep clone of the template exactly as the worker's reference client
-// (qwen21-bfs-worker/client/run_golden.py build_workflow) does — `npm run swap:golden` proves it
-// against two graphs that client wrote (scripts/fixtures/swap/):
-//   · the base refs into the LoadImages behind 496's images.image_N (470 canvas <image1>, 475 head
-//     <image2>, 601 body, 615 expressions — <image3>, <image4> when both go);
-//   · the optional extra refs on the next free <imageN> (no gaps): per ref a LoadImage (900, 902, …)
-//     + a ResizeImageMaskNode copied from the head ref's resize (901, 903, …; 1.0 MP lanczos), wired
-//     to 496.inputs["images.image_N"]. The first one is the clothing when there is one (the caller
-//     orders them);
-// AR1 (2026-10-24 — Daniel: "they are engraved in there … multiple choices … maybe for some model it's better to have
-// just one, just front view"): the refs are an ORDERED LIST — swapRefsOf(): canvas, head, body?, expressions?,
-// clothing?, extras — the fixed order kept for what is present, nothing sent for an absent role, 496's images.image_N
-// numbered 1..N with no gaps. An absent body / expressions takes its template pair OUT (601+621 / 615+622 and its 496
-// link; the keys after it renumbered in place). The FULL set (body + expressions) builds the graph it built before AR1,
-// byte for byte (`npm run swap:graph` holds it to scripts/fixtures/swap-graph/full-*). Qwen 2.1 needs the head: the BFS
-// head LoRA is a head swap — no head = SWAP_NO_FACE. The worker is unchanged: it fetches whatever LoadImage URLs the
-// graph holds. EX1 (2026-10-25): AR1's solo / full pairs are gone — a character's sheets are extras now (her extras ride
-// with the extras, after the clothing); the head / body / expressions slots are POSITIONS that may hold any picture of
-// hers (the graph only sees URLs).
-//   · the finished prompt into 496, the seed into 665 (one seed for all three samplers), the batch
-//     into 613, optionally the megapixels into 613 AND 619 (canvas and output stay equal, or the
-//     result zooms);
-//   · the steps: one shared schedule over the three ClownsharK samplers 610 → 664 → 663. All three
-//     get `steps` = N; stages 1 and 2 keep the TEMPLATE's proportions (read from its steps_to_run,
-//     28/80 and 42/80 today, never hardcoded here), stage 3 (-1) runs the rest;
+// (qwen21-bfs-worker/client/run_golden.py build_workflow) does — `npm run swap:golden` proves it against graphs that
+// client wrote (scripts/fixtures/swap/):
+//   · the refs are an ORDERED LIST (swapRefsOf): canvas, head, body?, expressions?, clothing?, extras — numbered 1..N on
+//     496's images.image_N with no gaps. The base refs go into the template's LoadImages (470 canvas, 475 head, 601
+//     body, 615 expressions); an absent body / expressions takes its pair OUT (601+621 / 615+622 and its 496 link; the
+//     keys after it renumbered in place). The full set builds the template graph byte for byte (`npm run swap:graph`).
+//     Qwen 2.1 needs the head: the BFS head LoRA is a head swap — no head = SWAP_NO_FACE;
+//   · the extra refs on the next free <imageN>: per ref a LoadImage (900, 902, …) + a ResizeImageMaskNode copied from
+//     the head ref's resize (901, 903, …; 1.0 MP lanczos). The first one is the clothing when there is one;
+//   · the finished prompt into 496, the seed into 665 (one seed for all three samplers), the batch into 613, optionally
+//     the megapixels into 613 AND 619 (canvas and output stay equal, or the result zooms);
+//   · the steps: one shared schedule over the three ClownsharK samplers 610 → 664 → 663. All three get `steps` = N;
+//     stages 1 and 2 keep the TEMPLATE's proportions (read from its steps_to_run, never hardcoded here), stage 3 (-1)
+//     runs the rest;
 //   · the LUT strength into every JHPixelProLUTImport (682).
-// The template is checked once (the client's "template mismatch" checks); a wrong template throws
-// at the first build — a programming error, not a user's.
+// The template is checked once; a wrong template throws at the first build — a programming error, not a user's.
 
 import graph from "./swap/qwen21_bfs.json";
 
@@ -44,9 +33,9 @@ export type SwapGraphInput = {
   canvasUrl: string;
   /** <image2>: the character's face picture (face + hair) — REQUIRED (the BFS head LoRA is a head swap) */
   headUrl: string;
-  /** the character's body picture (proportions) — <image3> when given; absent / null / "" = not sent (AR1) */
+  /** the character's body picture (proportions) — <image3> when given; absent / null / "" = not sent */
   bodyUrl?: string | null;
-  /** the character's expression sheet — next after the body; absent / null / "" = not sent (AR1) */
+  /** the character's expression sheet — next after the body; absent / null / "" = not sent */
   expressionsUrl?: string | null;
   /** the next <imageN> in this order: the clothing first when there is one, then the extras;
    *  at most SWAP_LIMITS.extraRefs. The prompt must say what each <imageN> is. */
@@ -54,7 +43,7 @@ export type SwapGraphInput = {
   /** the role word in each extra LoadImage's _meta title ("image_5 clothing"), parallel to
    *  extraUrls; default "ref{N}". ComfyUI ignores titles; the golden compares them. */
   extraLabels?: string[];
-  /** the FINISHED prompt (realism append + camera anchor + head_swap: trigger + Gemini's text) */
+  /** the FINISHED prompt (realism append + camera anchor + head_swap: trigger + the LLM's text) */
   prompt: string;
   /** a non-negative integer (safe integer range) */
   seed: number;
@@ -80,28 +69,27 @@ const EXTRA_ID_BASE = 900; // added pair k: LoadImage 900+2k, ResizeImageMaskNod
 const BASE_SLOTS = 4; // canvas, head, body, expressions
 
 export const SWAP_LIMITS = {
-  /** 1–3 (Daniel, 2026-09-29: was 1–4 — ×4 at 1.4 MP thrashes the 5090's VRAM and runs past the
-   *  worker's 900 s execution limit: the row failed at sampling) */
+  /** 1–3 — ×4 at 1.4 MP exhausts the GPU's VRAM and runs past the worker's 900 s execution limit */
   batch: { min: 1, max: 3 },
   steps: { min: 4, max: 200 },
   lutStrength: { min: 0, max: 1 },
   megapixels: { min: 0.25, max: 2.5 },
   /** extra refs on <image5>… (clothing + up to 5 extras); the client stops at --ref10 */
   extraRefs: 6,
-  /** AR1: every picture of one swap, the photo included (the writer's MAX_IMAGES; the client stops at --ref10) */
+  /** every picture of one swap, the photo included (the writer's MAX_IMAGES; the client stops at --ref10) */
   pictures: 10,
 } as const;
 
-/** AR1: Qwen 2.1's refusal when no face picture goes (the BFS head LoRA swaps the HEAD from <image2>) */
+/** Qwen 2.1's refusal when no face picture goes (the BFS head LoRA swaps the HEAD from <image2>) */
 export const SWAP_NO_FACE = "Qwen 2.1 needs a face picture: its head swap is built on it.";
 
-/** AR1: what each picture of one swap is, in <imageN> order (the writer's slot lines read the same list) */
+/** what each picture of one swap is, in <imageN> order (the writer's slot lines read the same list) */
 export type SwapRefRoleName = "canvas" | "head" | "body" | "expressions" | "clothing" | "extra";
 export type SwapRefSlot = { n: number; role: SwapRefRoleName; url: string };
 const given = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
-/** AR1: the pictures of one swap as an ordered list — canvas, head, body?, expressions?, then the extra refs (the
- *  clothing first when `extraLabels[0]` is "clothing", the rest "extra") — numbered 1..N with no gaps. Pure; checks
- *  nothing (buildSwapGraph does). */
+/** the pictures of one swap as an ordered list — canvas, head, body?, expressions?, then the extra refs (the clothing
+ *  first when `extraLabels[0]` is "clothing", the rest "extra") — numbered 1..N with no gaps. Pure; checks nothing
+ *  (buildSwapGraph does). */
 export function swapRefsOf(input: Pick<SwapGraphInput, "canvasUrl" | "headUrl" | "bodyUrl" | "expressionsUrl" | "extraUrls" | "extraLabels">): SwapRefSlot[] {
   const out: SwapRefSlot[] = [];
   const add = (role: SwapRefRoleName, url: string) => out.push({ n: out.length + 1, role, url });
@@ -115,10 +103,9 @@ export function swapRefsOf(input: Pick<SwapGraphInput, "canvasUrl" | "headUrl" |
 
 const TEMPLATE = graph as Graph;
 
-/** The batch a swap may ask for, in the words the user reads (the routes answer it as a 400 before
- *  anything is read or written — startSwapJob (the workflows' Image step, the MCP), Bulk's batch-swap route until U8, and
- *  a Bulk › Photos photo whose batch was made at ×4 before the cap): null = fine (a whole number
- *  1–3); absent is the caller's default (1). buildSwapGraph checks the same range as its backstop. */
+/** The batch a swap may ask for, in the words the user reads (the routes answer 400 before anything is read or written):
+ *  null = fine (a whole number 1–3); absent is the caller's default (1). buildSwapGraph checks the same range as its
+ *  backstop. */
 export function swapBatchRefusal(batch: unknown): string | null {
   const { min, max } = SWAP_LIMITS.batch;
   if (typeof batch !== "number" || !Number.isInteger(batch) || batch < min) {
@@ -202,7 +189,7 @@ function templateInfo(): TemplateInfo {
   return info;
 }
 
-/** The defaults, read from the template (steps 80, LUT 0.3, 1.4 MP today) + batch 1. */
+/** The defaults, read from the template (steps 80, LUT 0.3, 1.4 MP) + batch 1. */
 export const SWAP_DEFAULTS: { batch: number; steps: number; lutStrength: number; megapixels: number } = (() => {
   const t = templateInfo();
   return { batch: 1, steps: t.total, lutStrength: t.lutStrength, megapixels: t.megapixels };
@@ -247,7 +234,7 @@ export function buildSwapGraph(input: SwapGraphInput): SwapGraph {
   const canvasUrl = readUrl(input.canvasUrl, "the canvas picture");
   if (typeof input.headUrl !== "string" || !input.headUrl.trim()) throw new SwapGraphError(SWAP_NO_FACE);
   const headUrl = input.headUrl;
-  // the template's optional slots (3 body, 4 expressions): absent / null / "" = not sent (AR1)
+  // the template's optional slots (3 body, 4 expressions): absent / null / "" = not sent
   const opt = (v: unknown, name: string): string | null => {
     if (v === undefined || v === null || v === "") return null;
     return readUrl(v, name);
@@ -285,7 +272,7 @@ export function buildSwapGraph(input: SwapGraphInput): SwapGraph {
     const slot = t.slots.get(i + 1) as Slot;
     if (url !== null) put(slot.load, "LoadImage", "image", url);
     else {
-      // AR1: nothing sent for this role — its LoadImage and resize leave the graph (nothing else reads them)
+      // nothing sent for this role — its LoadImage and resize leave the graph (nothing else reads them)
       delete g[slot.load];
       delete g[slot.first];
     }

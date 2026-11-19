@@ -1,18 +1,12 @@
 "use client";
 
-// The floating right panel of the Stone shell (REDESIGN_2026-09 §2–§3): 360 px, radius 22,
-// --raised + --shadow-pop, 72 px from the top of the main panel. Render it as a direct child
-// of the page (the panel's <main>); the page's scroll region leaves room for it.
-//
-// Default: the children go in a scrolling body (padding 18), with an optional title row and
-// a footer (12/18, top --line). `bare`: the children are laid out as-is — the un-rebuilt
-// screens' old inspectors bring their own scroll body and footer (R0 migration).
-//
-// Phone (≤ 700 px, 2026-09-27 — design/handoff-mobile-2026-09-27 "Shell"): `phone` says what the
-// panel becomes. { open, onClose } = a bottom sheet (stone.css .ph-sheet: 62 vh, the grabber, a ✕,
-// a scrim that closes it), shown only while `open`; "inline" (the default) = it flows below the
-// page's body; "hide" = not shown; "desktop" = the "Open this on a desktop" line in its place (the
-// character page's editing panel). Above 700 px `phone` is ignored and nothing changes.
+// The floating right panel of the shell: 360 px, radius 22, 72 px from the top of the main panel. Render it as a direct
+// child of the page's <main>; the page's scroll region leaves room for it.
+// Default: the children go in a scrolling body with an optional title row and footer. `bare`: the children are laid out
+// as-is (they bring their own scroll body and footer).
+// Phone (≤ 700 px): `phone` says what it becomes — { open, onClose } = a bottom sheet (stone.css .ph-sheet), shown only
+// while `open`; "inline" (default) = flows below the page's body; "hide" = not shown; "desktop" = the "Open this on a
+// desktop" line in its place. Above 700 px `phone` is ignored.
 
 import type { ReactNode } from "react";
 import { useIsPhone } from "@/lib/useIsPhone";

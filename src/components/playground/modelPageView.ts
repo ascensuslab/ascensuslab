@@ -1,21 +1,20 @@
-// The Playground's one-model page — its pure parts (slice U4, 2026-10-12 — Hairline README §5 "Playground — one model",
-// Playground.dc.html `start="model"` (inline values + logic); the phone package CHANGES §5 "One model"). No React, no
-// network: ModelPage.tsx, InputsPanel.tsx and scripts/models-page-golden.mts read these. What lives here:
-//   the copy (PG_COPY — the spec's strings verbatim);
+// The Playground's one-model page — its pure parts. No React, no network: ModelPage.tsx, InputsPanel.tsx and
+// scripts/models-page-golden.mts read these. What lives here:
+//   the copy (PG_COPY);
 //   the inputs panel from the model's own schema (panelOf): the Prompt (the model's prompt / text box, "required", the
 //     counter "n / max" when the schema gives a maximum), the media groups (an upload field per group; Wan's mixed
 //     `refers` list split into "Video" and "Images" — the @Video1 / @Image1 tags numbered per kind, the prompt's words),
 //     the Settings rows (a segmented control for a short enum and every switch, a menu for a long one, a number or a
-//     text box otherwise; "Sound" for the audio switch as README §5 writes it), the Seed (the dice);
+//     text box otherwise; "Sound" for the audio switch), the Seed (the dice);
 //   the footer's estimate ("≈ $0.76 a run") and the Output card's cost note from the real numbers ("A 12 s clip costs
-//     about $0.76 (12 × $0.0612). $16.34 left on your Atlas Cloud key: about 21 runs." — PV1: the key named by its
-//     provider) — a zero price is never shown;
+//     about $0.76 (12 × $0.0612). $16.34 left on your Atlas Cloud key: about 21 runs." — the key named by its provider)
+//     — a zero price is never shown;
 //   the tries (tryOf): a run of this version as the Runs strip and the stage show it (its id — the first 4 hex —, its
 //     state, its media at its shape), the status words (Idle / Generating / Finished just now / Finished · today), the
 //     Next chips per output kind;
 //   the hand-off into the page (handOff / takeHandoff): a model's Run from elsewhere (run/RunHandoff) or a Next chip opens
 //     /playground/<id> with values to prefill.
-// Counts only: no percentages, no "about N s left" (BRIEF-COMMON rule 6; the brief: the prototype's % is NOT built).
+// Counts only: no percentages, no "about N s left".
 
 import type { CatalogModel, FieldSpec, ModelEstimate, PriceRow } from "@/lib/models/types";
 import { readRunParams } from "@/lib/models/types";
@@ -23,7 +22,7 @@ import { workflowRunOf, type Job } from "@/lib/jobs";
 import { fmtCost, fmtRate, mediaKindOf, optionLabel, visibleFields, controlOf, type FieldValue, type FormValues } from "@/components/models/modelsView";
 import { runShortId } from "@/lib/displayIds";
 
-// ── the copy (README §5; Playground.dc.html; CHANGES §5 "One model" › Copy) ───────────────────────────────────────────
+// ── the copy ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 export const PG_COPY = {
   crumbModels: "Models",
   versions: "Versions",
@@ -59,22 +58,22 @@ export const PG_COPY = {
   runs: "Runs",
   runsMeta: (n: number) => (n > 0 ? `${n} with this version` : "none yet"),
   allInHistory: "All in History",
-  /** PV1: a try's own run in History (its workflow run — /history/<run id>) */
+  /** a try's own run in History (its workflow run — /history/<run id>) */
   openInHistory: "Open in History",
   open: (id: string) => `Open ${id}`,
   noPrice: "The price for this model is shown before it runs.",
-  /** the switch's two words (README §5 "Sound On / Off") */
+  /** the switch's two words ("Sound On / Off") */
   on: "On",
   off: "Off",
   sound: "Sound",
 } as const;
 
-/** the models the Next chips open (README §5 "Next": Upscale it → the app's video upscaler; Image to video → Wan 3.0
- *  Prime's image-to-video, the account's video model) */
+/** the models the Next chips open (Upscale it → the app's video upscaler; Image to video → Wan 3.0 Prime's
+ *  image-to-video, the account's video model) */
 export const UPSCALE_TARGET = "byteplus/video/upscaler";
 export const I2V_TARGET = "alibaba/wan-3.0-prime/image-to-video";
-/** README §5 "Use in a workflow" → a new one-step workflow in Workflows (the editor's /workflows/new?model=) — PV1: with
- *  `advanced=1`, the very definition the page's Run sends (oneStep.ts modelDefinition(m, { advanced: true })) */
+/** "Use in a workflow" → a new one-step workflow in Workflows (the editor's /workflows/new?model=) — with `advanced=1`,
+ *  the very definition the page's Run sends (oneStep.ts modelDefinition(m, { advanced: true })) */
 export const workflowFromModelHref = (catalogId: string): string => `/workflows/new?model=${encodeURIComponent(catalogId)}&advanced=1`;
 export const HISTORY_HREF = "/history";
 
@@ -108,7 +107,7 @@ export type SettingRow = {
 export type Panel = { prompt: FieldSpec | null; media: MediaGroup[]; settings: SettingRow[]; seed: FieldSpec | null };
 
 const isPromptName = (n: string) => /^(prompt|text|user)$/i.test(n);
-/** the Prompt box: the model's `prompt` (or `text`, a voice model's; PV1: `user`, a chat model's user message), else its
+/** the Prompt box: the model's `prompt` (or `text`, a voice model's; `user`, a chat model's user message), else its
  *  first big text field */
 export function promptFieldOf(fields: readonly FieldSpec[]): FieldSpec | null {
   const vis = visibleFields(fields);
@@ -123,16 +122,16 @@ const ACCEPT: Record<MediaKind, string> = { video: "video/*", image: "image/*", 
 const urlsOf = (v: FieldValue | undefined): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x) : typeof v === "string" && v ? [v] : [];
 const kindOfUrl = (url: string): MediaKind => mediaKindOf(url) ?? "any";
-/** "Video URL" → "Video" (the schema's label without its "URL"; README §5 writes the groups "Video", "Images") */
+/** "Video URL" → "Video" (the schema's label without its "URL") */
 const groupLabel = (label: string) => label.replace(/\s+url$/i, "").trim() || label;
-/** the number of the switch row "Sound" (README §5) — the schema calls Wan's switch "Audio" */
+/** the switch row "Sound" — the schema calls Wan's switch "Audio" */
 export function settingLabel(f: FieldSpec): string {
   if (f.kind === "boolean" && /^(audio|sound|generate_audio|enable_audio)$/i.test(f.name)) return PG_COPY.sound;
   return f.label;
 }
 /** an option's label in a segment: the words before " — " (the upscaler's "Standard — Scene-template based …") */
 const shortLabel = (s: string) => s.split(" — ")[0].trim() || s;
-/** the most characters a segmented control holds across its labels before it becomes a menu (README §5's widest:
+/** the most characters a segmented control holds across its labels before it becomes a menu (the widest:
  *  "Auto · 5 s · 10 s · 14 s" — the 520 px panel's row has ≈ 300 px for it) */
 export const SEG_CHARS = 28;
 /** the hint under a Duration that offers the model's own length (the schema's −1 "Smart") */
@@ -169,7 +168,7 @@ export function panelOf(model: Pick<CatalogModel, "fields">, values: FormValues)
     if (!isMedia(f)) continue;
     const urls = urlsOf(values[f.name]).map((url, index) => ({ url, index }));
     if (isMixed(f)) {
-      // one list, shown as one group per kind (README §5: "Video" + "Images n / 9"); a sound only once one is in
+      // one list, shown as one group per kind ("Video" + "Images n / 9"); a sound only once one is in
       const byKind = (k: MediaKind) => urls.filter((u) => kindOfUrl(u.url) === k);
       const full = f.maxItems !== undefined && urls.length >= f.maxItems;
       const vids = byKind("video");
@@ -233,14 +232,14 @@ export function roomOf(g: Pick<MediaGroup, "field" | "many">, cur: FieldValue | 
   return g.field.maxItems === undefined ? Infinity : Math.max(0, g.field.maxItems - urlsOf(cur).length);
 }
 
-/** Reset (README §5 footer; CHANGES §5 "Reset (strip): clears the open version's prompt and settings, and the seed"):
- *  every field back to its default but the files, which stay */
+/** Reset: clears the open version's prompt and settings, and the seed — every field back to its default but the files,
+ *  which stay */
 export function resetValues(model: Pick<CatalogModel, "fields">, cur: FormValues, initial: FormValues): FormValues {
   const out: FormValues = { ...initial };
   for (const f of visibleFields(model.fields)) if (isMedia(f) && f.name in cur) out[f.name] = cur[f.name];
   return out;
 }
-/** the dice: a random 4-digit seed (CHANGES §5 "Seed") */
+/** the dice: a random 4-digit seed */
 export const diceSeed = (r: number = Math.random()): string => String(1000 + Math.floor(Math.max(0, Math.min(0.9999, r)) * 9000));
 /** a seed box keeps digits only */
 export const seedDigits = (s: string): string => s.replace(/\D+/g, "").slice(0, 10);
@@ -273,19 +272,18 @@ const perSecond = (unit: string) => unit.startsWith("/s") || unit === "/duration
 const perImage = (unit: string) => unit === "/pic" || unit === "/image";
 const countWord = (n: number) => (Number.isInteger(n) ? n.toLocaleString("en-US") : String(Number(n.toFixed(2))));
 
-/** README §5 footer "≈ $0.76 a run" ("≤" when the model picks the length: the estimate is the longest it may run);
- *  null = no price to show (none yet, or a zero — never displayed) */
+/** the footer's "≈ $0.76 a run" ("≤" when the model picks the length: the estimate is the longest it may run); null =
+ *  no price to show (none yet, or a zero — never displayed) */
 export function estimateText(model: Pick<CatalogModel, "fields"> | null, e: ModelEstimate | null | undefined, values: FormValues): string | null {
   if (!model || !e || !(e.usd > 0)) return null;
   const smart = durationOf(model, values) === -1;
   return `${smart ? "≤" : "≈"} ${fmtCost(e.usd)} a run`;
 }
 
-/** The Output card's note from the real numbers (README §5 "Example note: "A 12 s clip costs about $0.76 (12 ×
- *  $0.0612). $16.34 left on your Atlas key: about 21 runs.""): per second — the length × the tier's rate; per image —
- *  the rate (Playground.dc.html's Nano note "$0.028 an image on your Atlas key: about 580 pictures with what’s left.");
- *  else the run's price. The key's balance (when it was read) and how many runs it buys; no price → the prototype's
- *  "The price for this model is shown before it runs." */
+/** The Output card's note from the real numbers ("A 12 s clip costs about $0.76 (12 × $0.0612). $16.34 left on your
+ *  Atlas key: about 21 runs."): per second — the length × the tier's rate; per image — the rate ("$0.028 an image on
+ *  your Atlas key: about 580 pictures with what’s left."); else the run's price. The key's balance (when it was read)
+ *  and how many runs it buys; no price → "The price for this model is shown before it runs." */
 export function costNote(
   model: Pick<CatalogModel, "fields" | "price"> | null,
   e: ModelEstimate | null | undefined,
@@ -316,11 +314,11 @@ export function costNote(
 // ── the tries (the Runs strip, the stage) ────────────────────────────────────────────────────────────────────────────
 export type TryState = "running" | "done" | "failed";
 export type OutKind = "video" | "image" | "audio";
-/** PV1: a chat model's try is text (the LLM page — llmPageView.llmTryOf) */
+/** a chat model's try is text (the LLM page — llmPageView.llmTryOf) */
 export type TryKind = OutKind | "text";
 export type Try = {
   key: string;
-  /** the id people copy: the run's first 4 hex (README "Interactions": a single-output run uses the run id alone) */
+  /** the id people copy: the run's first 4 hex (a single-output run uses the run id alone) */
   id: string;
   dbId: string | null;
   state: TryState;
@@ -335,11 +333,11 @@ export type Try = {
   completedAt: number | null;
   /** a run of this page's model made with its params (Reuse can fill the form from it) */
   inputs: Record<string, unknown> | null;
-  /** PV1: the workflow run it belongs to (a Playground Run is a one-step workflow run — its card's id until the row
-   *  lands, then the row's params.workflow.runId); null = a row no workflow made */
+  /** the workflow run it belongs to (a Playground Run is a one-step workflow run — its card's id until the row lands,
+   *  then the row's params.workflow.runId); null = a row no workflow made */
   runId: string | null;
-  /** PV1, a text try (the LLM page): the answer as it came, the JSON the step parsed, the tokens, the step's cost, the
-   *  finish reason, a failed run's words — absent on a media try */
+  /** a text try (the LLM page): the answer as it came, the JSON the step parsed, the tokens, the step's cost, the finish
+   *  reason, a failed run's words — absent on a media try */
   text?: string | null;
   json?: unknown;
   tokens?: { in: number; out: number } | null;
@@ -386,7 +384,7 @@ export function tryOf(j: Job, fallbackKind: OutKind): Try {
     runId: workflowRunOf(j.params)?.id ?? (dbId ? null : j.id),
   };
 }
-/** /history/<run id> — a try's own run in History (PV1) */
+/** /history/<run id> — a try's own run in History */
 export const runHistoryHref = (runId: string): string => `/history/${encodeURIComponent(runId)}`;
 /** a finished output the app's own rows made with this model (a Wan bar clip, an upscale) → a try (shown, not re-filled) */
 export function tryOfOutput(o: { id: string; url: string; video: boolean; createdAt: number }): Try {
@@ -395,8 +393,8 @@ export function tryOfOutput(o: { id: string; url: string; video: boolean; create
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-/** the Output header's status (README §5: Idle / Generating / Finished just now / Finished · today); an older one reads
- *  its day the same way ("Finished · yesterday", "Finished · 9 Oct"); a failed one "Failed" */
+/** the Output header's status (Idle / Generating / Finished just now / Finished · today); an older one reads its day
+ *  the same way ("Finished · yesterday", "Finished · 9 Oct"); a failed one "Failed" */
 export function statusOf(t: Pick<Try, "state" | "completedAt" | "startedAt"> | null, now: number): string {
   if (!t) return PG_COPY.idle;
   if (t.state === "running") return PG_COPY.generating;
@@ -412,8 +410,8 @@ export function statusOf(t: Pick<Try, "state" | "completedAt" | "startedAt"> | n
 }
 
 export type NextChip = { label: string; kind: "upscale" | "i2v" | "workflow" };
-/** README §5 "Next" per output (Playground.dc.html): a clip → Upscale it · Use in a workflow; a picture → Image to video ·
- *  Use in a workflow; a sound → Use in a workflow. The phone keeps Upscale it only (CHANGES §5). */
+/** "Next" per output: a clip → Upscale it · Use in a workflow; a picture → Image to video · Use in a workflow; a sound
+ *  → Use in a workflow. The phone keeps Upscale it only. */
 export function nextChips(kind: OutKind, phone = false): NextChip[] {
   const wf: NextChip = { label: PG_COPY.useInWorkflow, kind: "workflow" };
   if (kind === "video") return phone ? [{ label: PG_COPY.upscaleIt, kind: "upscale" }] : [{ label: PG_COPY.upscaleIt, kind: "upscale" }, wf];

@@ -1,19 +1,16 @@
-// Job notes and the "sent" mark (2026-10-06, opus5-changes/2026-10-07-models/g-sent-notes) — pure, client-safe.
-// Daniel: "we can have like a 'what got sent' tag so we can track good generations always" — the posting hand-off is
-// tracked ON the generation (no Review page; parked), and the designer's round 4 "Job notes" fold says why a job was
-// made. Both live in the row's params (no migration):
+// Job notes and the "sent" mark — pure, client-safe. The posting hand-off is tracked ON the generation, and the note says
+// why a job was made. Both live in the row's params:
 //   params.sent   = { at: ISO, by: "agent" | "user", name } — set on a DONE row only (the History panel's "Mark sent",
 //                   the MCP's mark_sent); the key removed = not sent. `name` = the connector token's name for the agent,
 //                   the account's display name (profiles.username, else the email's local part) for the user.
 //   params.note   = why it was made, ≤ 2,000 characters: passed at creation (`note` on generate_video, upscale_video,
-//                   generate_carousel, run_model — next to the guard's stamp) or set later (set_job_note, the note
-//                   route); "" clears it. params.noteBy = { by, name, at } when it was written after the creation;
-//                   without it the note is the creator's (params.via → the agent, else the user). A model run also
-//                   keeps it in params.run.note (run.ts; the note writers keep the two in step) — read as the fallback.
-// jobNotes(params) is what the "Why" fold (RailBits.WhyFold — History's side panel and lightbox rail) and the MCP's
-// jobView read: the note with its author, then the Wan job's Notes · Extra instruction · Outfit (params.job: goal,
-// user, characters[0].outfit.name — the designer's copy), and a carousel slide's pose sentence ("Pose"). A model
-// run's prompt input is NOT repeated (the rail shows it). null = nothing to show (the fold is absent).
+//                   generate_carousel, run_model) or set later (set_job_note, the note route); "" clears it.
+//                   params.noteBy = { by, name, at } when it was written after the creation; without it the note is the
+//                   creator's (params.via → the agent, else the user). A model run also keeps it in params.run.note
+//                   (run.ts; the note writers keep the two in step) — read as the fallback.
+// jobNotes(params) is what the "Why" fold (RailBits.WhyFold) and the MCP's jobView read: the note with its author, then
+// the Wan job's Notes · Extra instruction · Outfit (params.job), and a carousel slide's pose sentence ("Pose"). A model
+// run's prompt input is NOT repeated (the rail shows it). null = nothing to show.
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -34,7 +31,7 @@ export function readSent(params: unknown): SentMark | null {
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-/** "26 Sep 18:52" in the viewer's own time (the designer's form) */
+/** "26 Sep 18:52" in the viewer's own time */
 export function fmtSentAt(iso: string): string {
   const d = new Date(iso);
   if (!Number.isFinite(d.getTime())) return "";
@@ -134,8 +131,8 @@ export function jobNotes(params: unknown, opts: { pose?: boolean } = {}): JobNot
   return { note, by, name, author: sentWho({ by, name: name ?? "" }), pairs };
 }
 
-/** The fold's closed line, after "Why:": "<name>: <note>" (the designer's "Daniel: redo c-014 …"), the note alone
- *  when no name is recorded; with no note, the pairs ("Notes: … · Outfit: …"). */
+/** The fold's closed line, after "Why:": "<name>: <note>", the note alone when no name is recorded; with no note, the
+ *  pairs ("Notes: … · Outfit: …"). */
 export function whyLine(n: JobNotes): string {
   if (n.note) return n.name ? `${n.name}: ${n.note}` : n.note;
   return n.pairs.map((p) => `${p.label}: ${p.value}`).join(" · ");

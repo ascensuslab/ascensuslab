@@ -1,8 +1,8 @@
-// EM2 (2026-11-05 — docs/TEAM.md "The Members page"): the FIRST password a person added by email gets, in the "your login +
-// first password" email (mailTemplates.accessEmail). SERVER ONLY (node:crypto). It is read from an email and typed, so the
-// alphabet leaves out the characters that read alike (i l o 0 1): 12 of the 31, drawn with crypto.randomInt (no modulo bias),
-// written in three groups of four — "xxxx-xxxx-xxxx" (14 characters; ≈ 59 bits). The person chooses their own through the
-// link Supabase emails on their first sign-in (AuthPage — authCopy.firstSignInNext).
+// The FIRST password a person added by email gets, in the "your login + first password" email
+// (mailTemplates.accessEmail; docs/TEAM.md). SERVER ONLY (node:crypto). It is read from an email and typed, so the
+// alphabet leaves out the characters that read alike (i l o 0 1): 12 of the 31, drawn with crypto.randomInt (no modulo
+// bias), written in three groups of four — "xxxx-xxxx-xxxx" (14 characters; ≈ 59 bits). The person chooses their own
+// through the link Supabase emails on their first sign-in (AuthPage — authCopy.firstSignInNext).
 import { randomInt } from "node:crypto";
 
 /** the characters a first password is drawn from — no i, l, o, 0, 1 */

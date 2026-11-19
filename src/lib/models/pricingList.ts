@@ -1,13 +1,12 @@
-// Models — the provider's PUBLIC pricing list, read and turned into our ModelPrice (slice QP1, 2026-10-21; docs/MODELS.md
-// "Quoted prices (QP1)"). Lifted out of scripts/models-catalog-sync.mts so the sync (the committed snapshot, the goldens'
-// and the offline copy) and the daily task (src/trigger/modelPrices.ts → the model_prices table) build the same thing.
-// Server or script (fetch; no fs). Free and keyless: GET /api/v1/pricing/models with ATLAS_UA (Cloudflare answers a bare
-// client 403).
+// Models — the provider's PUBLIC pricing list, read and turned into our ModelPrice (docs/MODELS.md "Quoted prices").
+// Shared so the sync (scripts/models-catalog-sync.mts — the committed snapshot) and the daily task
+// (src/trigger/modelPrices.ts → the model_prices table) build the same thing. Server or script (fetch; no fs). Free and
+// keyless: GET /api/v1/pricing/models with ATLAS_UA (Cloudflare answers a bare client 403).
 //   fetchPricingList({ timeoutMs? }) → { ok, records } | { ok: false, why }
 //   priceFromRecord(record) → ModelPrice: the tiers (price_rows → PriceRow: label, unit, usd, officialUsd, discountText,
 //       estimated, quoteDefaults, requiresQuote), category, label, lowestText, discount, explanation[] (billing_explanation
-//       lines) and the list's new fields — pricingMode, requiresQuote (requires_runtime_quote), pricingParams,
-//       priceVersion. The provider's name scrubbed from every text (scrubProvider). Pure.
+//       lines), pricingMode, requiresQuote (requires_runtime_quote), pricingParams, priceVersion. The provider's name
+//       scrubbed from every text (scrubProvider). Pure.
 //   priceDrift(before, after) → the lines the daily task logs: a changed price_version, a tier's price or unit, a tier
 //       new or gone, the billing category. Pure.
 
@@ -75,7 +74,7 @@ export function priceFromRecord(p: Obj | undefined): ModelPrice {
     rows,
     // E3: the page's billing explanation (what is billed — e.g. per output image), kept for model_info
     ...(explanation.length ? { explanation } : {}),
-    // QP1: the list's own words on how a price is made
+    // the list's own words on how a price is made
     ...(str(p?.pricing_mode) ? { pricingMode: str(p?.pricing_mode) } : {}),
     ...(typeof p?.requires_runtime_quote === "boolean" ? { requiresQuote: p.requires_runtime_quote } : {}),
     ...(params.length ? { pricingParams: params } : {}),

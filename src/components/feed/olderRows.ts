@@ -1,26 +1,23 @@
-// The Feed's older pages (MP1, 2026-10-27 — opus5-changes/2026-10-27-made-with-paging/BRIEF.md §B; Daniel: "in character
-// history more content doesnt load"): the Feed read the newest 100 rows + the last 100 of each kind and never paged.
-// Now useJobsFeed reads older pages per (kind, character) on scroll; the pure rules here (client-safe, no React —
-// scripts/feed-ui-golden.mts pins them):
+// The Feed's older pages: useJobsFeed reads older pages per (kind, character) on scroll; the pure rules here
+// (client-safe, no React — scripts/feed-ui-golden.mts pins them):
 //   - olderKey(kind, characterId): one key per kind × character — `${kind ?? "all"}|${characterId ?? ""}`.
 //   - A cursor is the oldest row read: its RAW created_at (Postgres keeps microseconds — Job.startedAt is ms) AND its id.
-//     Rows share created_at often (a carousel's slides are inserted together: Anna's 1000 newest rows hold 453 distinct
-//     times), so "created_at < the oldest" would drop the oldest's twins at every page edge (the walk lost 8 of Anna's
-//     1032). The next page = created_at < at, or = at with id < id (olderThanFilter), read newest first by created_at
-//     then id. A read ordered by created_at alone (the hydrate, a backfill) cannot say which twins it cut: its cursor
-//     has no id (`exact` false) and the next page starts AT its time (`created_at <= at`; the twins already read merge
-//     by id).
+//     Rows share created_at often (a carousel's slides are inserted together), so "created_at < the oldest" would drop
+//     the oldest's twins at every page edge. The next page = created_at < at, or = at with id < id (olderThanFilter),
+//     read newest first by created_at then id. A read ordered by created_at alone (the hydrate, a backfill) cannot say
+//     which twins it cut: its cursor has no id (`exact` false) and the next page starts AT its time (`created_at <= at`;
+//     the twins already read merge by id).
 //   - noteOldest(map, key, rows, exact): every read's oldest row, kept as the lowest seen per key (a read of the newest
 //     rows never moves a key's cursor back up; at the same time an exact cursor is lower than one without an id).
 //   - olderCursor(map, kind, characterId): the cursor for a key = its own ?? its kind's (`<kind>|`) ?? everything's
 //     (`all|`) — everything newer than the loaded set is already loaded (and filtered client-side); none = nothing to do
 //     yet (the first hydrate has not answered).
 //   - olderTargetOf(picked, characters, kinds): what the Feed's filter asks for — the kind when exactly one of video ·
-//     swap · upscale · carousel is picked (the Feed's Filter has no kind toggle today: Show · Character · Status, so the
-//     kind is always none — the mapping is ready for one), the character when exactly one is picked (a lower-case name of
-//     ONE saved character, or a character id — /feed?character=<id>); several or none → none.
+//     swap · upscale · carousel is picked (the Feed's Filter has no kind toggle today, so the kind is always none — the
+//     mapping is ready for one), the character when exactly one is picked (a lower-case name of ONE saved character, or
+//     a character id — /feed?character=<id>); several or none → none.
 //   - pickedNamesOf(picked, characters): the picked set as filterItems matches it (names, lower case): an id from
-//     /feed?character=<id> becomes that saved character's name (the link's filter never matched before — MP1 fix).
+//     /feed?character=<id> becomes that saved character's name.
 
 import { isCharacterUuid } from "@/lib/characterRows";
 

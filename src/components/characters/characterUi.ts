@@ -13,5 +13,5 @@ export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n ==
 
 export const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** A picture's natural size from its (object) URL; null when it can't be read. One helper (LB2): src/lib/imageSize.ts. */
+/** A picture's natural size from its (object) URL; null when it can't be read (src/lib/imageSize.ts). */
 export { imageSize } from "@/lib/imageSize";

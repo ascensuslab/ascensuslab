@@ -1,7 +1,6 @@
-// `/` — the Studio is retired (Hairline U8, 2026-10-13 — HAIRLINE_PLAN D10: "one redirect each"; the git tag
-// `stone-final` keeps it). Home is the Feed (login lands there too — U7).
-// The Studio's Reuse address `/?reuse=<generation id>` (History's "Reuse exact inputs", the old lightbox's Reuse; still
-// in bookmarks) → the built-in workflow that makes that kind of row, its Run popover prefilled from the row
+// `/` redirects to the Feed (the Studio lives at `/studio`).
+// The old Reuse address `/?reuse=<generation id>` (History's "Reuse exact inputs"; still in bookmarks) → the built-in
+// workflow that makes that kind of row, its Run popover prefilled from the row
 // (/workflows/<built-in>?run=1&from=<id> — run/ReuseFrom.tsx); a model run no workflow made → its Playground page
 // (/playground?run=<id>, which opens /playground/<model>?run=<id>); anything else (not the user's row, gone, an old
 // image row) → History. The row is read under the user's own rows (RLS).

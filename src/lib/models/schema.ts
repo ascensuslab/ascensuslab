@@ -1,7 +1,6 @@
-// Models — a model's input schema (the provider's OpenAPI 3 file: components.schemas.Input + paths) normalised
-// to FieldSpec[], the endpoint and the result path (docs/MODELS.md §3 A, 2026-10-06 — Daniel: "everything that's
-// available … for the agent, through the MCP"; zero code per model). Pure and client-safe (types only): the
-// catalog (getModel), the sync's drift report and the golden call it. The rules, in the order they apply:
+// Models — a model's input schema (the provider's OpenAPI 3 file: components.schemas.Input + paths) normalised to
+// FieldSpec[], the endpoint and the result path (docs/MODELS.md; zero code per model). Pure and client-safe (types
+// only): the catalog (getModel), the sync's drift report and the golden call it. The rules, in the order they apply:
 //   model                                  → hidden, forced = the catalog id, required, ALWAYS first (added when
 //                                            the schema leaves it out — gpt-image-2-developer does)
 //   enable_base64_output / enable_sync_mode → hidden, forced false (we read a URL, asynchronously), even when
@@ -28,10 +27,10 @@
 //   order:  x-order-properties, then the rest alphabetical; label = the schema's `title`, else the name in words
 // A third result path, an unknown submit endpoint, or no paths → `unsupported: "<why>"` (listed, never run); the
 // fields are still normalised. The provider's own name never reaches a description, a default or a readme
-// (scrubProvider — Daniel 2026-10-06: "the provider is never named in the product").
+// (scrubProvider).
 // `x-hidden` is NOT hidden here: the provider's form hides e.g. flux's `size`, but the agent gets full access and
-// nothing forces a value (docs/MODELS.md §5 "As built — A"). Input-level allOf / oneOf / not (conditional
-// requirements, 60 schemas) are left to the provider's own validation.
+// nothing forces a value. Input-level allOf / oneOf / not (conditional requirements) are left to the provider's own
+// validation.
 
 import type { CatalogEntry, FieldSpec, ModelEndpoint, ResultPath } from "./types";
 
@@ -89,7 +88,7 @@ export const scrubProvider = (s: string): string =>
   s
     .replace(PROVIDER_FULL, "the service")
     .replace(PROVIDER_SHORT, "the service")
-    // "the Atlas Cloud …" → "the the service" → "the service" (Fable, 2026-10-06 — ElevenLabs' example text)
+    // "the Atlas Cloud …" → "the the service" → "the service"
     .replace(/\b(the)\s+the service\b/gi, "$1 service");
 /** a product name: "AtlasCloud Image Upscaler" → "Image Upscaler" (the word dropped, not replaced) */
 export const scrubProviderName = (s: string): string =>
@@ -200,7 +199,7 @@ function toField(entryId: string, name: string, raw: Obj, required: boolean): Fi
 
   const { p, nullable, mixed } = unwrap(raw);
   const f: FieldSpec = { name, label, description, kind: "json", required };
-  // the designer's form (2026-10-06): x-advanced fields fold under "Advanced N"; a text field's maxLength drives its counter
+  // x-advanced fields fold under "Advanced N"; a text field's maxLength drives its counter
   if (p["x-advanced"] === true) f.advanced = true;
   if (typeof p.maxLength === "number" && p.maxLength > 0 && (p.type === "string" || p.type === undefined || (Array.isArray(p.type) && p.type.includes("string")))) f.maxLength = p.maxLength;
   if (p.default !== undefined && !(typeof p.default === "string" && namesProvider(p.default))) f.default = p.default;

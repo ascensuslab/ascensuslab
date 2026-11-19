@@ -1,4 +1,4 @@
-// Trending (2026-09-30) — an item's files onto OUR storage before anything uses them. SERVER-ONLY.
+// Trending — an item's files onto OUR storage before anything uses them. SERVER-ONLY.
 // Originals, untouched: the file is streamed byte for byte (no re-encode, no resize — the size cap below only
 // refuses) to uploads/{user}/trending/{item}/{n}.{ext} (every segment sanitized). HEAD first: a key that exists
 // is reused (a second Send of the same item copies nothing). A file already on our storage (the mock's
@@ -6,22 +6,22 @@
 // client never sends a URL; anything not a public http(s) address is refused before a fetch.
 // Failures are TrendingSourceError: an expired / refused signed link (401 / 403) says so in words;
 // the caller stages nothing unless every requested file landed.
-// Multi-select (2026-09-30): copyMany takes several items (≤ MAX_COPY_ITEMS, ≤ MAX_COPY_TOTAL files) in one
-// call, the same 4 lanes over every file; the first failure fails the call as "@handle: <reason>" (with the
-// item's id), files already copied stay on R2 (reused next time). copyItemMedia is copyMany of one.
-// Hardening (2026-09-30 review, Fable): (1) a size cap — TRENDING_MAX_COPY_BYTES, default 512 MB: the GET's
-// content-length is read before the body ("file 1 is 1.3 GB — over the 512 MB copy limit"); no length → the
-// stream is counted in a Transform and aborted past the cap (nothing lands). (2) the address by RESOLUTION,
-// not just the literal: dns lookup (all) before every fetch, refused when ANY address is loopback / private /
-// link-local / CGNAT / multicast / reserved (v4 and v6: ::1, fc00::/7, fe80::/10, ff00::/8, ::ffff:v4-mapped),
-// one log line per refusal; redirects are followed by hand (≤ MAX_HOPS), each hop checked the same way.
-// (The lookup and the fetch resolve separately — a rebinding DNS could still answer differently in between;
-// pinning the address would need a custom dispatcher. The URLs come from the agency's API, not from users.)
-// Instant (2026-10-06, docs/INSTANT.md): every copy is put immutable (IMMUTABLE_CACHE — the key is written once,
-// a second Send reuses it), and a video on our storage — a fresh copy or a reused one — gets its still next to it
-// (posterServer.ensurePoster; a HEAD when it is already there). A still that could not be made never fails the copy.
-// The store (T1, 2026-10-14 — docs/TRENDING.md "Stored (T1)"): ONE shared copy per agency item, made by the Trigger.dev
-// task trending-copy through this same copier with `keyFor` (the shared keys below: trending/{network}/{id}/{n}.{ext},
+// copyMany takes several items (≤ MAX_COPY_ITEMS, ≤ MAX_COPY_TOTAL files) in one call, the same 4 lanes over every
+// file; the first failure fails the call as "@handle: <reason>" (with the item's id), files already copied stay on R2
+// (reused next time). copyItemMedia is copyMany of one.
+// Hardening: (1) a size cap — TRENDING_MAX_COPY_BYTES, default 512 MB: the GET's content-length is read before the body
+// ("file 1 is 1.3 GB — over the 512 MB copy limit"); no length → the stream is counted in a Transform and aborted past
+// the cap (nothing lands). (2) the address by RESOLUTION, not just the literal: dns lookup (all) before every fetch,
+// refused when ANY address is loopback / private / link-local / CGNAT / multicast / reserved (v4 and v6: ::1, fc00::/7,
+// fe80::/10, ff00::/8, ::ffff:v4-mapped), one log line per refusal; redirects are followed by hand (≤ MAX_HOPS), each
+// hop checked the same way. (The lookup and the fetch resolve separately — a rebinding DNS could still answer
+// differently in between; pinning the address would need a custom dispatcher. The URLs come from the agency's API, not
+// from users.)
+// Every copy is put immutable (IMMUTABLE_CACHE — the key is written once, a second Send reuses it), and a video on our
+// storage — a fresh copy or a reused one — gets its still next to it (posterServer.ensurePoster; a HEAD when it is
+// already there). A still that could not be made never fails the copy.
+// The store (docs/TRENDING.md "Stored"): ONE shared copy per agency item, made by the Trigger.dev task trending-copy
+// through this same copier with `keyFor` (the shared keys below: trending/{network}/{id}/{n}.{ext},
 // trending/highlights/{handle}/{id.stamp}/{n}.{ext}, trending/profiles/{network}/{handle}/avatar.{ext}). The per-user
 // key stays the default for the copy route / the MCP / the batch — but copyMany first asks the store: a file whose
 // stored copy was made from the same agency URL is answered at once (no per-user copy, no download).
@@ -53,8 +53,8 @@ export const storageSegment = seg;
 /** what a key builder gets: the item, the media index, the file's extension → the bucket key */
 export type KeyFor = (item: TrendingItem, n: number, ext: string) => string;
 
-/** The store's shared key of an agency item's file (T1): trending/{network}/{id}/{n}.{ext} — `n` is the key's index
- *  (a media change is copied under new indexes; the old keys stay — originals are sacred). */
+/** The store's shared key of an agency item's file: trending/{network}/{id}/{n}.{ext} — `n` is the key's index
+*  (a media change is copied under new indexes; the old keys stay — originals are sacred). */
 export const sharedItemKey = (network: string, id: string, n: number, ext: string): string => `trending/${seg(network)}/${seg(id)}/${n}.${seg(ext)}`;
 /** …a highlight's story file: trending/highlights/{handle}/{id.stamp}/{n}.{ext} (`copyId` = shape.highlightAsItem's id,
  *  which carries scraped_at — a re-scrape never reuses an old file) */
@@ -260,8 +260,8 @@ async function copyOne(keyFor: KeyFor, item: TrendingItem, n: number): Promise<T
     await res.body?.cancel().catch(() => {});
     throw new TrendingSourceError(`Fetching file ${n + 1} from the feed failed (HTTP ${res.status}).`, 502);
   }
-  // H1 (S2): stored only as a media type of the allowlist — the feed's declared one, else the answer's, else the key's
-  // extension's (an HTML error page or an SVG served for a picture is stored as the picture type: inert, never text/html)
+  // stored only as a media type of the allowlist — the feed's declared one, else the answer's, else the key's extension's
+  // (an HTML error page or an SVG served for a picture is stored as the picture type: inert, never text/html)
   const declared = /^(video|image)\//i.test(m.content_type) ? m.content_type : (res.headers.get("content-type") ?? "");
   const type = mediaType(declared, ["image", "video"]) ?? typeOfExt(key.split(".").pop()) ?? (m.kind === "video" ? "video/mp4" : "image/jpeg");
   let bytes: number;
@@ -279,9 +279,9 @@ async function copyOne(keyFor: KeyFor, item: TrendingItem, n: number): Promise<T
 const indexesOf = (item: TrendingItem, which: number[] | "all"): number[] =>
   which === "all" ? item.media.map((_, i) => i) : [...new Set(which)].filter((n) => Number.isInteger(n) && n >= 0 && n < item.media.length);
 
-/** The store's copies of these items' files (T1): per item id, per media index, the stored file — only when it was
- *  copied from the URL the item has now. Never throws: no table, no env, a failed read → nothing (the copy goes on as
- *  before). Loaded lazily (the poster golden imports this file with no database). */
+/** The store's copies of these items' files: per item id, per media index, the stored file — only when it was copied
+*  from the URL the item has now. Never throws: no table, no env, a failed read → nothing (the copy goes on). Loaded
+*  lazily (the poster golden imports this file with no database). */
 async function storedFiles(items: TrendingItem[]): Promise<Map<string, Map<number, { url: string; bytes: number | null }>>> {
   const want = items.filter((it) => it.media.some((m) => m.url && !isOwnStorageUrl(m.url)));
   if (!want.length || !process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) return new Map();

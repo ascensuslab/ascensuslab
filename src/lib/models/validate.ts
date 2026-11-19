@@ -1,40 +1,34 @@
-// Models — a run's inputs checked against the model's normalised schema, and its expected price (docs/MODELS.md
-// §3 A, 2026-10-06). SERVER: validateInputs reuses upscaleStart's own-storage rule (ownStoragePathError), which
-// brings that module's server imports with it; estimateUsd and everything else here is pure.
+// Models — a run's inputs checked against the model's normalised schema, and its expected price (docs/MODELS.md).
+// SERVER: validateInputs reuses upscaleStart's own-storage rule (ownStoragePathError), which brings that module's server
+// imports with it; estimateUsd and everything else here is pure.
 //
 // validateInputs(model, inputs, { userId }) → { ok, body, uploads } | { ok: false, errors } — EVERY error at once,
-// nothing partial: an unknown key (the hidden ones too — "model" is set for you), a required input missing, the
-// type per kind (no coercion but one: "10" for a numeric select whose enum holds 10), the enum, min / max,
-// minItems / maxItems, null where it is not nullable, and every file: one of the caller's own files on our
-// storage (ownStoragePathError: <uploads|generations|characters|wardrobe>/<user>/…) or a data: URI (base64,
-// ≤ 3 MB each and ≤ 3 MB together); a file whose type (the data: URI's, or the URL's extension when it has a known
-// one) is another kind than the slot takes is refused too. H1 (2026-10-24, S2): a data: URI's type must be on the media
-// allowlist (lib/mediaTypes — an "any" slot takes pictures, videos and sound only; SVG, HTML, XML, octet-stream or no
-// type → refused in words), since run.ts stores it on our storage (served on the app's site) before the provider call. `body` = the forced values + the given ones in
-// FieldSpec order, `model` first; a REQUIRED input left out that has a schema default is sent with that default
-// (h3 requires resolution + duration and documents both defaults — refusing them would only make the caller copy
-// them). The run core appends webhook_url. `uploads` lists every file value (own URL or data: URI) for the run
-// core to carry to the provider.
+// nothing partial: an unknown key (the hidden ones too — "model" is set for you), a required input missing, the type
+// per kind (no coercion but one: "10" for a numeric select whose enum holds 10), the enum, min / max, minItems /
+// maxItems, null where it is not nullable, and every file: one of the caller's own files on our storage or a data: URI
+// (base64, ≤ 3 MB each and ≤ 3 MB together); a file whose type is another kind than the slot takes is refused too. A
+// data: URI's type must be on the media allowlist (lib/mediaTypes — an "any" slot takes pictures, videos and sound only;
+// SVG, HTML, XML, octet-stream or no type → refused), since run.ts stores it on our storage (served on the app's site)
+// before the provider call. `body` = the forced values + the given ones in FieldSpec order, `model` first; a REQUIRED
+// input left out that has a schema default is sent with that default. The run core appends webhook_url. `uploads` lists
+// every file value for the run core to carry to the provider.
 //
-// estimateUsd(model, body, { inputSeconds }) → ModelEstimate: the price tier whose quoteDefaults match the body
-// (values = the body's, else the field's default). Only the keys whose values DIFFER between the model's rows
-// select a tier — the rest are the pricing page's quoting placeholders (duration 5, prompt "", []), not choices.
-// Every selecting key of the row equal (strings / numbers / booleans compared as lower-cased text: "1080P" =
-// "1080p"; an array = its emptiness: video_clips [] vs ["item"]; "images.#" = the images' count; a key with no
-// value in the body or the defaults is neutral) → a candidate; the most matched keys wins, a tie goes to the
-// page's order (and is marked estimated when the tied rows price differently); no candidate → the cheapest row,
-// estimated. Units by the row's unit within the billing category:
-//   /s (output_duration · video_token_postpaid · composite) → the duration: the body's, else the field's default
-//      (what the provider will run — h3's is 8 while its rows quote 5), else the row's quote, else 1 (estimated);
-//      -1 ("smart" / auto length) → the largest the field allows, estimated
+// estimateUsd(model, body, { inputSeconds }) → ModelEstimate: the price tier whose quoteDefaults match the body (values
+// = the body's, else the field's default). Only the keys whose values DIFFER between the model's rows select a tier —
+// the rest are the pricing page's quoting placeholders (duration 5, prompt "", []), not choices. Every selecting key of
+// the row equal (compared as lower-cased text: "1080P" = "1080p"; an array = its emptiness; "images.#" = the images'
+// count; a key with no value is neutral) → a candidate; the most matched keys wins, a tie goes to the page's order (and
+// is marked estimated when the tied rows price differently); no candidate → the cheapest row, estimated. Units by the
+// row's unit within the billing category:
+//   /s (output_duration · video_token_postpaid · composite) → the duration: the body's, else the field's default (what
+//      the provider will run), else the row's quote, else 1 (estimated); -1 ("smart") → the largest allowed, estimated
 //   input_media_duration → extra.inputSeconds, else the row's quoted duration, else 1 — estimated unless measured
-//      (/minute rows count minutes unless the row's label says "per second" — the upscaler's does)
+//      (/minute rows count minutes unless the row's label says "per second")
 //   /pic · /image → num_images ?? n ?? 1 · /1K chars → ⌈characters of text|prompt / 1000⌉ · /MP → the output's
 //      megapixels from size "W*H" / "WxH" (else 1, estimated) · /request · /generation · /task · /video · /clip ·
 //      /song → 1 · tokens (/1M …) → 1, estimated
-//   fixed_request → 1 · image_token / text_token / llm_token → matched as above, always estimated · a category we
-//   have not seen → 1, estimated (types.ts) · a row without a price ("Calculated from inputs") → $0, estimated,
-//   "priced when it runs".
+//   fixed_request → 1 · image_token / text_token / llm_token → matched as above, always estimated · an unknown category
+//   → 1, estimated · a row without a price → $0, estimated, "priced when it runs".
 // `text` is the page's phrasing: "1080P · Sound disabled · $0.0952 /s × 5 s ≈ $0.48".
 
 import { MEDIA_FAMILIES, mediaTypeRefusal } from "@/lib/mediaTypes";
@@ -84,9 +78,8 @@ const listOf = (opts: NonNullable<FieldSpec["options"]>) => {
   return vals.length > 20 ? `${vals.slice(0, 20).join(", ")} … (+${vals.length - 20} more)` : vals.join(", ");
 };
 
-/** The caller's inputs → the provider's body, or every reason it cannot be sent. `opts.ownerIds` (OF1) = the account's
- *  owner-id set the file values are checked against (storageOwners.ts — a moved file keeps its former account's id in
- *  its key); absent = userId alone. */
+/** The caller's inputs → the provider's body, or every reason it cannot be sent. `opts.ownerIds` = the account's
+ *  owner-id set the file values are checked against (storageOwners.ts); absent = userId alone. */
 export function validateInputs(model: CatalogModel, inputs: unknown, opts: { userId: string; ownerIds?: readonly string[] }): ValidateResult {
   const errors: string[] = [];
   const uploads: UploadRef[] = [];
@@ -121,8 +114,8 @@ export function validateInputs(model: CatalogModel, inputs: unknown, opts: { use
         errors.push(`${where} takes ${article(accept)} (got ${d.type})`);
         return null;
       }
-      // H1 (S2): the bytes are stored on our storage before the provider sees them — only the media allowlist
-      // (no SVG / HTML / XML / octet-stream / no type), an "any" slot included
+      // the bytes are stored on our storage before the provider sees them — only the media allowlist (no SVG / HTML / XML /
+      // octet-stream / no type), an "any" slot included
       const refused = mediaTypeRefusal(d.type, accept === "any" ? MEDIA_FAMILIES : [accept]);
       if (refused) {
         errors.push(`${where}: ${refused}`);
@@ -270,7 +263,7 @@ export function validateInputs(model: CatalogModel, inputs: unknown, opts: { use
   return { ok: true, body, uploads };
 }
 
-// ── the estimate ──────────────────────────────────────────────────────────────────────────────────────────────
+// ── the estimate ──
 const KNOWN_CATEGORIES = new Set([
   "output_duration",
   "input_media_duration",

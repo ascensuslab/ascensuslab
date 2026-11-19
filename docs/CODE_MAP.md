@@ -109,12 +109,6 @@ Other Trigger tasks (`src/trigger/`): `trending-mirror-hourly`, `trending-reconc
 - **No CI gates** (above) and two agents on `main`: a broken push goes live; fix forward or revert within 15 min.
 - **Wan prompt text** (`lib/wan/**`) is Daniel's wording, locked by `wan:golden`; change only through a reviewed plan.
 
-## Docs that disagree with the code (as of 2026-11-19)
-- `CLAUDE.md` "Cloudflare" and "The switch" describe Phase 2/3 as ahead (old `realstagram` bucket in the old account).
-  They are done: the old buckets were deleted 2026-10-31, storage is `ascensuslab` on `storage.ascensuslab.com` (REPORT.md head).
-- `CLAUDE.md` "Contracts" says PK1 is "on branch `pk1`". PK1 and PV1 are on `main` and live.
-- `REPORT.md` heading says "Current state (2026-10-31 evening)" but its LIVE line is d44e724 of 2026-11-13.
-- `src/app/(app)/page.tsx` header says "the Studio is retired"; the Studio came back (round 11, `/studio` door + modes).
-- `src/app/(app)/runs/page.tsx` says "U8 removes the route"; the redirect is still there.
-- `CLAUDE.md` "Gates" says Playwright is not installed: true on the Mac clone; cloud containers have it preinstalled.
-- `trigger.config.ts` header says the worker is deployed "by Fable only" by hand; it is deployed by the Action.
+## Docs that disagree with the code
+- None known (the 2026-11-19 list was fixed by the comment cleanup, `docs/changes/2026-11-19-comment-cleanup.md`).
+  Code comments describe the code as it is now; the past lives in git and `docs/changes/`.

@@ -1,26 +1,23 @@
 "use client";
 
-// Trending · Profiles › Highlights (2026-10-03, Adam: "please mirror it") — a followed Instagram profile's
-// highlights, the third tab of its view (Reels | Posts | Highlights). Data: useHighlights — GET
-// /api/trending/profiles/[handle]/highlights, asked when a profile opens (Adam: no webhook; call it then) and again
-// on ↻; the seg counts `total` once it landed. TikTok profiles have none: the page never asks for them.
-// One block per highlight (the page's day-group look): the cover, the title, "12 photos · 3 videos · scraped 2 h
-// ago", "Download all"; under it the stories in story order (oldest first) as the grid's 9:16 tiles — a video is
-// its poster (LazyVideo: plays muted on hover) with the ▶ + length badge, a photo the full JPEG. Every tile has a
-// download button bottom-right, always visible (phone too — a real <button> beside the tile's, not inside it), that
-// saves that ONE file without opening anything; a click anywhere else opens the Hairline Lightbox (Trending's variant:
-// ← →, the strip, sound) over the highlight's stories (U8, 2026-10-13 — was the old MediaLightbox).
-// Downloads never touch the agency's host from the browser (it sends no CORS header to realstagram.ai — it
-// reflects only localhost, so a dev browser would hide a prod failure): POST /api/trending/copy { highlight } copies
-// the file(s) to our storage (originals byte for byte, HEAD-and-reuse; keyed by scraped_at so a re-scrape never
-// reuses an old copy), then the browser fetches OUR copy (?cors= — downloadUrl's recipe) and saves it as
-// "{handle}-highlight-{title-slug}-{n}.mp4|.jpg" (n = the story's place, 1-based). "Download all" = ONE zip (the
-// Selbar's "Download n" path — Daniel 2026-09-30: no burst of separate downloads; Adam's 0.5 s spacing exists for
-// exactly that burst): copies in chunks of CHUNK_FILES ("Copying 8 of 58…"), a chunk that fails is retried file by
-// file and a dead file is skipped (said in a toast), then zip.ts's zipFiles → "{handle}-highlight-{slug}-{date}.zip"
-// with a manifest.json. The copy route answering 409 (re-scraped since the page read it) or 404 (gone) → a toast and
-// the highlights reload. The viewer's Download original is `onDownload` → downloadOne (our copy, never the agency's
-// file); the story's facts are its Reel rows.
+// Trending · Profiles › Highlights — a followed Instagram profile's highlights, the third tab of its view (Reels | Posts
+// | Highlights). Data: useHighlights — GET /api/trending/profiles/[handle]/highlights, asked when a profile opens (no
+// webhook exists for them) and again on ↻; the seg counts `total` once it landed. TikTok profiles have none: the page
+// never asks for them.
+// One block per highlight: the cover, the title, "12 photos · 3 videos · scraped 2 h ago", "Download all"; under it the
+// stories in story order (oldest first) as the library's 9:16 tiles. Every tile has a download button, always visible
+// (phone too — a real <button> beside the tile's, not inside it), that saves that ONE file without opening anything; a
+// click anywhere else opens the Lightbox (Trending's variant) over the highlight's stories.
+// Downloads never touch the agency's host from the browser (it sends no CORS header for our host — it reflects only
+// localhost, so a dev browser would hide a prod failure): POST /api/trending/copy { highlight } copies the file(s) to our
+// storage (originals byte for byte, HEAD-and-reuse; keyed by scraped_at so a re-scrape never reuses an old copy), then
+// the browser fetches OUR copy (?cors= — downloadUrl's recipe) and saves it as
+// "{handle}-highlight-{title-slug}-{n}.mp4|.jpg" (n = the story's place, 1-based). "Download all" = ONE zip (no burst of
+// separate downloads): copies in chunks of CHUNK_FILES ("Copying 8 of 58…"), a chunk that fails is retried file by file
+// and a dead file is skipped (said in a toast), then zip.ts's zipFiles → "{handle}-highlight-{slug}-{date}.zip" with a
+// manifest.json. The copy route answering 409 (re-scraped since the page read it) or 404 (gone) → a toast and the
+// highlights reload. The viewer's Download original is `onDownload` → downloadOne (our copy, never the agency's file);
+// the story's facts are its Reel rows.
 
 import { useEffect, useState } from "react";
 import Lightbox, { type LbItem } from "@/components/lightbox/Lightbox";
@@ -295,8 +292,8 @@ export function TrendingHighlights({
   // the viewer: the open highlight's stories (ids "<highlight id>#<n>")
   const openHl = open ? (hls.find((h) => open.startsWith(`${h.id}#`)) ?? null) : null;
   const nOf = (id: string) => Number(id.slice(id.lastIndexOf("#") + 1));
-  // the Hairline lightbox, Trending's variant (U8, 2026-10-13: the old MediaLightbox went): the agency's file plays on the
-  // stage; Download original copies it to our storage first (downloadOne — the browser never fetches the agency's host)
+  // the lightbox, Trending's variant: the agency's file plays on the stage; Download original copies it to our storage
+  // first (downloadOne — the browser never fetches the agency's host)
   const lbItems: LbItem[] = openHl
     ? openHl.media.map((m, n) => ({
         key: `${openHl.id}#${n}`,
@@ -338,9 +335,8 @@ export function TrendingHighlights({
     );
   };
 
-  // round 9 (H1, CHANGES §7 "Highlights are story sets"): the same data, in the library's layout — a block per
-  // highlight (the cover, the title, "12 photos · 3 videos · scraped 2 h ago", Download all), then its stories as the
-  // library's tiles (the column grid, 9:16, the length top-right; under the media the story's date and ↓)
+  // a block per highlight (the cover, the title, "12 photos · 3 videos · scraped 2 h ago", Download all), then its stories
+  // as the library's tiles (the column grid, 9:16, the length top-right; under the media the story's date and ↓)
   return (
     <>
       {errLine}

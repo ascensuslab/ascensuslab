@@ -1,12 +1,8 @@
-// Bulk › Carousels (docs/BULK_CAROUSELS.md, 2026-10-04 — Daniel: "make sure to make the bulk too, don't
-// forget about bulk"): photos × ONE character, each photo ONE carousel — the Studio's Carousel mode
-// (docs/CAROUSELS.md "In the app", startCarousel) run once per photo: one Gemini reading of the photo,
-// then one Nano Banana edit per planned slide on the user's own Atlas key (BYOK). What the two routes
-// (Bulk's two carousel routes and its engine — retired in U8; the MCP's carousel batch tools use the cores),
-// the derive / data helpers and the Bulk UI share: the batch and item params, the seed the staging
-// takes, and the item lookup generate-carousel starts with.
-// Client-safe: types, pure helpers, and one loader that runs on the caller's (service-role) Supabase
-// client.
+// Batch carousels (docs/BULK_CAROUSELS.md): photos × ONE character, each photo ONE carousel — the Studio's Carousel mode
+// (docs/CAROUSELS.md, startCarousel) run once per photo: one Gemini reading of the photo, then one Nano Banana edit per
+// planned slide on the user's own Atlas key. Shared by the MCP's carousel batch tools and their cores: the batch and
+// item params, the seed the staging takes, and the item lookup generate-carousel starts with.
+// Client-safe: types, pure helpers, and one loader that runs on the caller's (service-role) Supabase client.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isCarouselBatch } from "@/lib/bulkKind";
@@ -28,7 +24,7 @@ export type CarouselBatchParams = {
   faceUrl: string | null;
   /** the slide plan every photo runs (styles × poses per style, or each style's own count; `now` ≤ 2) */
   plan: CarouselPlan;
-  /** BYOK: Atlas bills the user's key, the app charges nothing (like Wan's / upscale's batches) */
+  /** Atlas bills the user's key, the app charges nothing */
   costPerItem: 0;
   photos: number;
 };
@@ -40,16 +36,15 @@ export type CarouselItemParams = {
   /** the client's measure (also in the item's width / height columns) */
   width?: number;
   height?: number;
-  /** generate-carousel's submit claim: an ISO time while one request is submitting this photo;
-   *  dropped by the link / the failure write; older than the route's maxDuration = stale
-   *  (generate-wan's rule, 2026-09-26) */
+  /** generate-carousel's submit claim: an ISO time while one request is submitting this photo; dropped by the link / the
+   *  failure write; older than the route's maxDuration = stale */
   submitClaim?: string;
   /** the reading's cost, once a submit answered with it (app spend; the row's params.analysisUsd on
    *  slide 1 is the truth — this is the estimate's replacement before the rows are read) */
   analysisUsd?: number;
 };
 
-// ── the per-item route's lookup ─────────────────────────────────────────────
+// ── the per-item route's lookup ──
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** What generate-carousel reads — never the SKY columns (max_seconds / fps / pair_url). */
 const CAROUSEL_ITEM_COLS = "id, batch_id, idx, source_url, status, error, generation_id, params";

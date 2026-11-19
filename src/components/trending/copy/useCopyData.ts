@@ -1,15 +1,14 @@
 "use client";
 
-// The Copy sheet's data (slice H2, 2026-10-14 — CHANGES §4 "Behaviour and rules"). Reads only, except Queue itself (AN1,
-// 2026-10-29: the outfit pick is gone — nothing else spends, nothing fires before Queue).
+// The Copy sheet's data. Reads only, except Queue itself (nothing else spends, nothing fires before Queue).
 //   useCopyCharacters   the user's characters (the characters list through the client cache), each with her ★ default
-//                       outfit (AN1: the sheet's default — copyModel.outfitNowOf)
+//                       outfit (the sheet's default — copyModel.outfitNowOf)
 //   useWorkflowChoices  `Video · Wan 3.0` + the saved workflows that take a clip and a character, each with its presets
 //   useKeyBalance       what is left on the active Atlas key (the Workflows Run popover's read) — null = unknown
 //   usePrice            the copy-run route's dry run of ONE run for a workflow / preset / character (cached by that key,
 //                       debounced 250 ms) — the sheet folds it per reel (copyModel.priceOf)
 //   useReelContext      GET /api/trending/copy-run?id= — a reel's making part (For, done, copies, Added by …), cached
-//   inputs              a module store of the sheet's inputs (H4: collapse, don't close — see the block)
+//   inputs              a module store of the sheet's inputs (collapse, don't close — see the block)
 //   queueCopy / markReel  Queue · the For row's Done / Retire
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -29,7 +28,7 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, { cache: "no-store", ...init, headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) } });
   const d = (await res.json().catch(() => null)) as (T & { error?: unknown }) | null;
   // `words`: the route answered its own words (an { error } body) — a network failure / a non-JSON answer has none;
-  // `code`: the route's machine word when it sent one (TH2: "no_hub_connection" with a 428)
+  // `code`: the route's machine word when it sent one ("no_hub_connection" with a 428)
   if (!res.ok || !d) {
     const code = (d as { code?: unknown } | null)?.code;
     throw Object.assign(new Error(typeof d?.error === "string" ? d.error : `HTTP ${res.status}`), { status: res.status, words: typeof d?.error === "string", ...(typeof code === "string" ? { code } : {}) });
@@ -37,8 +36,8 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
   return d;
 }
 
-/** TH2 (2026-11-01): a Trend Hub edit answered 428 no_hub_connection → the toast with "Costs" as its link to the box
- *  (/credits#hub); → true when it was that refusal (the caller shows nothing else) */
+/** a Trend Hub edit answered 428 no_hub_connection → the toast with "Settings" as its link to the box; → true when it
+*  was that refusal (the caller shows nothing else) */
 export function toastHubRefusal(e: unknown): boolean {
   const t = hubRefusalToast(e);
   if (!t) return false;
@@ -47,7 +46,7 @@ export function toastHubRefusal(e: unknown): boolean {
 }
 
 // ── characters ──
-/** `outfit`: her ★ default outfit (the server embeds default_outfit_id's item), null = none (AN1: the sheet's default) */
+/** `outfit`: her ★ default outfit (the server embeds default_outfit_id's item), null = none (the sheet's default) */
 export type CopyCharacter = { id: string; name: string; avatar: string | null; outfit: OutfitRef | null };
 export function useCopyCharacters(): CopyCharacter[] | null {
   const [list, setList] = useState<CopyCharacter[] | null>(null);
@@ -94,8 +93,8 @@ const runnable = (c: LibraryCard) => {
 };
 export function choicesOf(builtins: readonly LibraryCard[], workflows: readonly LibraryCard[], presets: readonly PresetCard[]): WorkflowChoice[] {
   const out: WorkflowChoice[] = [];
-  // the system workflows that copy a reel — a clip and the people in it (a characters list), the Video first (SD1,
-  // 2026-10-15: + Video · Seedance 2.5; the Upscale's clip + character is a finished video, not a reel to copy)
+  // the system workflows that copy a reel — a clip and the people in it (a characters list), the Video first (the
+  // Upscale's clip + character is a finished video, not a reel to copy)
   const video = builtins.find((b) => b.ref === "builtin:video");
   const others = builtins.filter((b) => b.ref !== "builtin:video" && !!copyInputsOf(b.inputs)?.people);
   const cards = [...(video ? [video] : []), ...others, ...workflows.filter(runnable)];
@@ -220,8 +219,7 @@ export function useReelContext(id: string | null): ReelContext | null {
   return got && got.id === id ? got.ctx : null;
 }
 
-// ── the sheet's inputs (H4, Daniel: "so I can go back and forth with that sidebar and look at the reel again without
-// losing the input info") ──
+// ── the sheet's inputs (go back and forth with the sidebar and look at the reel again without losing the inputs) ──
 // A module store like PRICES: the sheet reads it on mount and writes it on every change, so collapsing the set
 // sheet / going Back to Details and reopening finds everything as left, until the context ends. Keys: `set:<the reel ids,
 // sorted>` (Select's sheet — one set at a time, a new key replaces the old) and `one:<reel id>` (the lightbox).
@@ -231,23 +229,22 @@ export function useReelContext(id: string | null): ReelContext | null {
 // it, and the lightbox moving to another reel keeps the shared settings and uses that reel's own note.
 // Cleared: after Queue (that key — CopySheet), Clear / leaving Select mode (every set key — TrendingPage), the lightbox
 // closing (every one key — Lightbox). A scope clear bumps its epoch: a sheet still open starts over.
-// SR3 (Studio round 11, 2026-10-31 — CHANGES §4.2/§4.4): the set's Studio panel (trending/panel/StudioPanel) keeps its
-// picks here too, under the same `set:` key — `dest` (Where they go) and `charPicked` (For); Open in the Studio clears
-// that key (and Select mode ending clears the scope, as before).
+// The set's Studio panel (trending/panel/StudioPanel) keeps its picks here too, under the same `set:` key — `dest`
+// (Where they go) and `charPicked` (For); Open in the Studio clears that key (and Select mode ending clears the scope).
 export type Hand = { id: string; name: string; url: string };
-/** SR3: the panel's Where they go (the Studio's four modes — panel/panelModel.ts PanelDest) */
+/** the panel's Where they go (the Studio's four modes — panel/panelModel.ts PanelDest) */
 export type InputsDest = "wan" | "seedance" | "image" | "carousel";
 export type SheetInputs = {
   choiceKey: string | null;
   charPicked: string | null;
-  /** AN1: null = not chosen yet — the default rule (copyModel.outfitNowOf: her ★ default outfit, else None) */
+  /** null = not chosen yet — the default rule (copyModel.outfitNowOf: her ★ default outfit, else None) */
   outfitMode: OutfitMode | null;
   rowMode: Record<string, OutfitMode>;
   byHand: Hand | null;
   rowHand: Record<string, Hand>;
   notes: Record<string, string>;
   removed: Record<string, true>;
-  /** SR3: the panel's destination (null = not picked: the set's default — Wan 3.0 for reels) */
+  /** the panel's destination (null = not picked: the set's default — Wan 3.0 for reels) */
   dest: InputsDest | null;
 };
 export const EMPTY_INPUTS: SheetInputs = { choiceKey: null, charPicked: null, outfitMode: null, rowMode: {}, byHand: null, rowHand: {}, notes: {}, removed: {}, dest: null };
@@ -319,8 +316,8 @@ export function queueCopy(o: { ref: string; presetId: string | null; characterId
   });
 }
 export function markReel(id: string, action: "done" | "undo" | "retire" | "unretire", characterId?: string): Promise<unknown> {
-  // TH2: the route goes as the person when connected and takes today's path otherwise (never a 428) — the toast is there
-  // should a 428 ever come back
+  // the route goes as the person when connected and takes the app key's path otherwise (never a 428) — the toast is
+  // there should a 428 ever come back
   return call("/api/trending/mark", { method: "POST", body: JSON.stringify({ id, action, ...(characterId ? { character_id: characterId } : {}) }) }).catch((e) => {
     toastHubRefusal(e);
     throw e;

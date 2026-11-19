@@ -1,45 +1,34 @@
 "use client";
 
-// Trending's tiles (round 9 "Trending as the hub", slice H1, 2026-10-14 — design/handoff-trending-2026-10-14/CHANGES.md §1
-// "Grid and tiles", §3 "Sound", §7 "Tiles", §8 phone; Trending.dc.html / P-Trending.dc.html's tile, verbatim values).
-// The grid: `repeat({n}, minmax(0,1fr))`, gap 2, padding 2 — 6 columns by default, − / + step 9 · 8 · 7 · 6 · 5 · 4; the
-// squares switch crops to 1:1 at 50% 22%. The phone: 2 across (§8 "Grid: 2-up").
-// A tile = the media (a <button>, 9:16, carousels 3:4; radius 2) and the info under it (padding 7px 8px 12px, gap 2).
-// On the media, white: the top shade 56 / bottom shade 48; the region code (left 8, top 9); the duration or a carousel's
-// `1/{N}` (right 8, top 8); OUR character's chip (left 6, top 32); the network glyph (left 8, bottom 8); Done (white) or
-// Queued (dark glass, a clock) at right 7, bottom 7 — "Done for {character}" / "Queued in run {run}, for {character}".
-// Under it (Trending): the handle, `↗ Open original · {host}` (a new tab), the caption (when the item has one). The library
-// (§7): no chip; the caption on two lines, then the date, the done check (16 × 16), ↗ Open original and ↓ Download
-// original (24 × 24; the phone 36). Queued stays on the library's media; its Done is the check under it.
-// Hover (desktop): the reel plays in place over the still with a 2 px progress line, at the app's ONE volume (VT2,
-// 2026-10-25 — src/lib/ui/volume.ts; Trending's own Sound toggle is gone: the sound button in the floating control). A
-// muted play is always allowed; an unmuted one only after a gesture on the page — when the browser refuses, the clip plays
-// muted, quietly (no error, no toast); the 13 px speaker glyph before the duration says which while the app is not muted
-// (on = it plays with sound). Only the hovered tile plays. The clip is VideoStill's hover video (its `onAudible` /
-// `onProgress`, driven by this tile's hover through `playing` — the overlays never stop it); the tile draws the progress
-// line. The still never probes the mp4 when the agency gives a poster.
-// The hover box (VT2 — Daniel's change A): outside Select mode, on a pointer that hovers, a tile the view could pick wears
-// Select mode's checkbox (the region code moves over to 34, as in the mode) — its click enters the mode with the tile
-// picked (`onHold`); the picture still opens the lightbox; Space on a focused tile picks it, Enter opens.
-// Select mode (slice H3 — CHANGES §2 "Tiles in Select mode", §8): a 20 × 20 checkbox at left 7, top 7 (the phone 24 × 24 at
-// 6, 6), the region code moved to left 34 (the phone 36); a selected tile wears `inset 0 0 0 2px var(--m-ink)` over the
-// media; a click toggles the reel instead of opening the lightbox (hover play still works); carousels drop to opacity
-// .45 and cannot be selected (copying carousels is not in this round).
-// AR3 (2026-10-24): a profile's library also picks its posts (Recreate … with Qwen) — the page hands each tile `canPick`
-// (recreateModel.libraryPick); without it a carousel stays unpickable as above.
-// Press and hold (HS1, 2026-10-25 — src/lib/ui/useHold.ts): 450 ms held still on the media of a tile Select could pick
-// calls `onHold` (the page enters Select mode with it picked; no onHold = a view without the mode — Highlights,
-// Profiles); in Select mode a hold is the media's click (a toggle). The click after a hold is swallowed.
-// Paint (SP1, 2026-10-25 — useHold.ts usePaint / paintAction): a mouse press on the media of a tile Select could pick that
-// moves past 8 px sets it as its hold would (in the mode its toggle; outside it `onHold` — the mode on with it) and every
-// pickable tile's media the pointer then enters takes the same value through `onPaint(id, value)` (never toggled back,
-// each tile once); the release ends it, its click swallowed. Touch: unchanged. On Saved the cell is draggable (onto a
-// folder): a press on the media that moves before the hold's 450 ms paints — the browser's drag is refused at its
-// start; held first (450 ms), the drag carries the reel (or the set) onto a folder as before; the line under the media
-// drags as before.
-// Saved (SV1, 2026-10-19): a reel in one of the user's Saved folders wears a small white bookmark under the duration
-// (right 8, top 30; tooltip "Saved" / "Saved in 2 folders"). The Saved tab's tiles can be dragged onto a folder (desktop,
-// mouse — `drag`): the cell is draggable and hands the page the reel's id.
+// Trending's tiles. The grid: `repeat({n}, minmax(0,1fr))`, gap 2, padding 2 — 6 columns by default, − / + step
+// 9 · 8 · 7 · 6 · 5 · 4; the squares switch crops to 1:1 at 50% 22%. The phone: 2 across.
+// A tile = the media (a <button>, 9:16, carousels 3:4) and the info under it. On the media: the region code, the
+// duration or a carousel's `1/{N}`, OUR character's chip, the network glyph, Done or Queued — "Done for {character}" /
+// "Queued in run {run}, for {character}". Under it (Trending): the handle, `↗ Open original · {host}`, the caption. The
+// library: no chip; the caption on two lines, then the date, the done check, ↗ Open original and ↓ Download original.
+// Hover (desktop): the reel plays in place over the still with a 2 px progress line, at the app's ONE volume
+// (src/lib/ui/volume.ts). A muted play is always allowed; an unmuted one only after a gesture on the page — when the
+// browser refuses, the clip plays muted, quietly; the speaker glyph before the duration says which while the app is not
+// muted. Only the hovered tile plays. The clip is VideoStill's hover video (its `onAudible` / `onProgress`, driven by
+// this tile's hover through `playing` — the overlays never stop it). The still never probes the mp4 when the agency
+// gives a poster.
+// The hover box: outside Select mode, on a pointer that hovers, a tile the view could pick wears Select mode's checkbox
+// — its click enters the mode with the tile picked (`onHold`); the picture still opens the lightbox; Space on a focused
+// tile picks it, Enter opens.
+// Select mode: a checkbox top-left, the region code moved right; a selected tile wears `inset 0 0 0 2px var(--m-ink)`;
+// a click toggles the reel instead of opening the lightbox (hover play still works); carousels drop to opacity .45 and
+// cannot be selected — unless the page hands the tile `canPick` (a profile's library picks its posts:
+// recreateModel.libraryPick).
+// Press and hold (src/lib/ui/useHold.ts): 450 ms held still on the media of a tile Select could pick calls `onHold` (the
+// page enters Select mode with it picked; no onHold = a view without the mode — Highlights, Profiles); in Select mode a
+// hold is the media's click (a toggle). The click after a hold is swallowed.
+// Paint (useHold.ts usePaint / paintAction): a mouse press on the media of a pickable tile that moves past 8 px sets it
+// as its hold would and every pickable tile's media the pointer then enters takes the same value through
+// `onPaint(id, value)` (never toggled back, each tile once); the release ends it, its click swallowed. Touch: unchanged.
+// On Saved the cell is draggable (onto a folder): a press that moves before the hold's 450 ms paints — the browser's
+// drag is refused at its start; held first, the drag carries the reel (or the set) onto a folder.
+// Saved: a reel in one of the user's Saved folders wears a small white bookmark under the duration (tooltip "Saved" /
+// "Saved in 2 folders").
 
 import { useRef, useState } from "react";
 import VideoStill from "@/components/ui/VideoStill";
@@ -75,19 +64,19 @@ export type TileProps = {
   phone: boolean;
   open: boolean;
   library: boolean;
-  /** Select mode is on (§2) — `selected` = this reel is in the set; `onToggle` replaces `onOpen` */
+  /** Select mode is on — `selected` = this reel is in the set; `onToggle` replaces `onOpen` */
   select?: boolean;
   selected?: boolean;
   onOpen?: (id: string) => void;
   onToggle?: (id: string) => void;
-  /** HS1: a hold outside Select mode (the page enters it with this tile; false = not taken) */
+  /** a hold outside Select mode (the page enters it with this tile; false = not taken) */
   onHold?: (id: string) => boolean | void;
   onDownload?: (id: string) => void;
-  /** SV1: the Saved tab's drag onto a folder (desktop) */
+  /** the Saved tab's drag onto a folder (desktop) */
   onDragStart?: (id: string, e: React.DragEvent<HTMLDivElement>) => void;
-  /** AR3: whether Select mode may pick this tile (default: anything but a carousel) */
+  /** whether Select mode may pick this tile (default: anything but a carousel) */
   canPick?: boolean;
-  /** SP1: the grid's paint (TrendingReels' usePaint — null: a drag does nothing) */
+  /** the grid's paint (TrendingReels' usePaint — null: a drag does nothing) */
   paint?: Paint | null;
 };
 
@@ -103,10 +92,10 @@ export function ReelTileView({ t, id, media, square, phone, open, library, selec
   const may = canPick ?? !t.carousel;
   const pickable = select && may;
   const on = pickable && selected;
-  // HS1: a hold — in Select mode the toggle (= a click); outside it the page's onHold, on a tile it could pick
+  // a hold — in Select mode the toggle (= a click); outside it the page's onHold, on a tile it could pick
   const holds = holdAction({ select, may, enter: !!onHold });
   const held = holds === "toggle" ? () => onToggle?.(id) : holds === "enter" ? () => onHold?.(id) : null;
-  // SP1: a mouse drag from the media paints — this tile first (its hold's own action), then every tile entered
+  // a mouse drag from the media paints — this tile first (its hold's own action), then every tile entered
   const value = paintAction({ select, may, enter: !!onHold, picked: on });
   const startPaint =
     paint && held && value !== null
@@ -117,9 +106,9 @@ export function ReelTileView({ t, id, media, square, phone, open, library, selec
       : null;
   const paints = !!startPaint;
   const hold = useHold(held, { paint: startPaint });
-  // SP1 (Saved's draggable cell): when the press on the media began — a drag before the hold's 450 ms is a paint
+  // Saved's draggable cell: when the press on the media began — a drag before the hold's 450 ms is a paint
   const pressAt = useRef<number | null>(null);
-  // VT2: the hover box (desktop, outside the mode, a tile the view could pick)
+  // the hover box (desktop, outside the mode, a tile the view could pick)
   const pickBox = !phone && !select && may && !!onHold;
   return (
     <div
@@ -136,7 +125,7 @@ export function ReelTileView({ t, id, media, square, phone, open, library, selec
       onDragStart={
         onDragStart && !phone
           ? (e) => {
-              // SP1: a press on the media that moves before the hold is a paint, not a drag onto a folder (the clock read
+              // a press on the media that moves before the hold is a paint, not a drag onto a folder (the clock read
               // here: Chrome builds dragstart from the mousedown, so its timeStamp is the press's own)
               if (pressAt.current !== null && performance.now() - pressAt.current < HOLD_MS) {
                 e.preventDefault();
@@ -173,7 +162,7 @@ export function ReelTileView({ t, id, media, square, phone, open, library, selec
         onKeyDown={
           pickBox
             ? (e) => {
-                // VT2: Space picks (the mode on with this tile), Enter opens
+                // Space picks (the mode on with this tile), Enter opens
                 if (e.key === " ") {
                   e.preventDefault();
                   onHold?.(id);
@@ -295,10 +284,10 @@ export function ReelTileView({ t, id, media, square, phone, open, library, selec
   );
 }
 
-/** `pick` (AR3): Select mode may pick it (absent = the tile's default rule) */
+/** `pick`: Select mode may pick it (absent = the tile's default rule) */
 export type GridRow = { id: string; t: ReelTile; media: TileProps["media"]; pick?: boolean };
 
-/** SP1: the tile's media under the pointer (its data-id — the line under the media is not the tile) */
+/** the tile's media under the pointer (its data-id — the line under the media is not the tile) */
 const tileIdOf = (el: Element): string | null => el.closest(".tr-tile[data-id]")?.getAttribute("data-id") ?? null;
 
 export default function TrendingReels({ rows, cols, shape, phone, openKey, library = false, select = false, selected, onOpen, onToggle, onHold, onPaint, onDownload, onDragStart }: {
@@ -309,26 +298,26 @@ export default function TrendingReels({ rows, cols, shape, phone, openKey, libra
   phone: boolean;
   openKey: string | null;
   library?: boolean;
-  /** Select mode (§2): the selected ids; a click toggles through onToggle */
+  /** Select mode: the selected ids; a click toggles through onToggle */
   select?: boolean;
   selected?: ReadonlySet<string>;
   onOpen: (id: string) => void;
   onToggle?: (id: string) => void;
-  /** HS1: a hold outside Select mode (undefined = the view has no Select mode) */
+  /** a hold outside Select mode (undefined = the view has no Select mode) */
   onHold?: (id: string) => boolean | void;
-  /** SP1: a paint sets a tile it enters in (true) or out (false); absent = nothing paints */
+  /** a paint sets a tile it enters in (true) or out (false); absent = nothing paints */
   onPaint?: (id: string, value: boolean) => void;
   onDownload?: (id: string) => void;
-  /** SV1: the Saved tab's drag onto a folder */
+  /** the Saved tab's drag onto a folder */
   onDragStart?: TileProps["onDragStart"];
 }) {
-  // SP1: the paint — over this grid's tiles Select may pick (the tile's own rule: `pick`, else not a carousel)
+  // the paint — over this grid's tiles Select may pick (the tile's own rule: `pick`, else not a carousel)
   const byId = new Map(rows.map((r) => [r.id, r] as const));
   const paint = usePaint(onPaint, (key) => {
     const r = byId.get(key);
     return !!r && (r.pick ?? !r.t.carousel);
   }, tileIdOf);
-  // VT2: the phone's corner control carries Rows / Squares on Saved — the 2-up grid crops to 1:1 too (Trending's phone
+  // the phone's corner control carries Rows / Squares on Saved — the 2-up grid crops to 1:1 too (Trending's phone
   // passes rows: it has no shape tool there)
   const square = shape === "square";
   return (

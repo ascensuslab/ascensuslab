@@ -1,20 +1,13 @@
 "use client";
 
-// Costs `/credits` (slice U2, 2026-10-12 — Hairline README §9 "Costs", Costs.dc.html; opened from the account menu; D13:
-// no Top up). The title row "Costs" + the range ("2 – 8 October" / "October so far"), Week ∣ Month, Download CSV; three
-// stats split by hairlines (what the range cost — per provider, all on the user's keys (PK1); what is left on the Atlas key
-// + "About N more Wan videos at this week’s rate"; one Wan video — the words follow the real numbers, a stat with no data
-// is hidden, never "$0.00"); By day (square bars, today in ink) with the peak's run; By workflow / By character (rows link
-// to Workflows / the character). Every figure comes from ONE read of the completed generations since the earliest day
-// either range needs (useCostLedger — the old Summary's query and money rules: the key line = params.atlasUsd, an upscale's
-// estimate when unstamped; the app line = rowUsd), the words from costsModel.ts. The credits billing mode keeps its packs
-// page (dev-mode-only, unchanged below). The page scrolls inside the shell's panel.
-// ST1 (2026-11-05 — Daniel: "there should be like costs and setting please and settings is where everything else thats not
-// costs"): Costs keeps the spend only. The four boxes it carried — Keys (KeysBox), the Claude connector (ConnectBox, was
-// /credits#connect), Trend Hub (HubConnectBox + useHubBox, was /credits#hub) and Members (MembersBox, was /credits#members) —
-// moved to Settings (`/settings`, src/components/settings/SettingsPage.tsx), desktop and phone. The stats' "Left on your key"
-// still reads the Atlas balance here (useAtlasBalances). An old /credits#keys · #connect · #hub · #members link is sent on to
-// /settings (the query and the anchor kept — costsModel.settingsRedirectOf).
+// Costs `/credits`: the spend only (the keys, the connector, Trend Hub and Members live on Settings). The title row +
+// the range (Week ∣ Month), Download CSV; three stats (what the range cost per provider; what is left on the Atlas key +
+// "About N more Wan videos at this week’s rate"; one Wan video — a stat with no data is hidden, never "$0.00"); By day
+// with the peak's run; By workflow / By character. Every figure comes from ONE read of the completed generations since
+// the earliest day either range needs (useCostLedger: the key line = params.atlasUsd, an upscale's estimate when
+// unstamped; the app line = rowUsd), the words from costsModel.ts. The credits billing mode keeps its packs page
+// (dev-mode-only, below). An old /credits#keys · #connect · #hub · #members link is sent on to /settings (the query and
+// the anchor kept — costsModel.settingsRedirectOf).
 
 import SidePanel from "@/components/ui/SidePanel";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -76,7 +69,7 @@ function useCostLedger(): CostRow[] | null {
     const load = async () => {
       const sb = createClient();
       const since = new Date(ledgerSince(Date.now())).toISOString();
-      // paged past the PostgREST 1,000-row clamp; archived rows are not counted (phase-ag, 2026-09-26)
+      // paged past the PostgREST 1,000-row clamp; archived rows are not counted
       const gens = await pageAll<LedgerGen>((from, to) =>
         sb
           .from("generations")
@@ -105,7 +98,7 @@ function useCostLedger(): CostRow[] | null {
         const p = isObj(g.params) ? g.params : {};
         const row = { mode: g.mode, prompt: g.prompt, params: g.params, image_urls: g.image_urls };
         const keyUsd = upscaleOf(row) ? (upscaleUsdOf(row) ?? 0) : isWanRow(row) ? wanAtlasUsd(row) : 0;
-        // PK1 (2026-10-30): the rest is on the user's other keys — the LLM money a row carries (a Wan row's analysis, a
+        // the rest is on the user's other keys — the LLM money a row carries (a Wan row's analysis, a
         // carousel's reading, the swap writer's) on OpenRouter, a swap's GPU seconds on RunPod
         const llmUsd = isWanRow(row) ? wanAnalysisUsd(row) : posNum(p.analysisUsd) + (isObj(p.promptMeta) ? posNum(p.promptMeta.usd) : 0);
         const gpuUsd = isObj(p.swap) ? rowUsd(row) : 0;
@@ -303,10 +296,8 @@ function UsdCosts() {
   );
 }
 
-// ── the phone (design/handoff-phone-2026-10-12 CHANGES §4 "Costs", P-Costs.dc.html): a pushed screen (the shell's
-//    default for /credits: back · "Costs"; no tab lit); the range row (the label + a 36 px Range control), the figures
-//    stacked, By day (176 px, bars ≤ 130, gap 8), By workflow, By character (56 px rows, the bar under the name),
-//    Download CSV full width at the end. No Top up (D13). ST1: Keys and the other boxes are on Settings. ──
+// ── the phone: a pushed screen (back · "Costs"); the range row, the figures stacked, By day, By workflow, By character,
+//    Download CSV full width at the end ──
 function PhoneCosts({ v, range, setRange, csv, ready }: { v: CostsView | null; range: Range; setRange: (r: Range) => void; csv: () => void; ready: boolean }) {
   return (
     <div className="cp-page" data-costs data-phone>
@@ -443,8 +434,7 @@ type Txn = {
 
 function CreditsCosts({ pills }: { pills: ReactNode }) {
   const { credits, cost: unit } = useCredits();
-  // the Account panel's Plan table: the same Atlas key line as the $ view (2026-09-26, replacing
-  // the RunPod "Private API" row)
+  // the Account panel's Plan table: the same Atlas key line as the $ view
   const { meta: keyMeta } = useKeyMeta();
   const [packs, setPacks] = useState<Pack[]>([]);
   const [txns, setTxns] = useState<Txn[]>([]);
@@ -472,7 +462,7 @@ function CreditsCosts({ pills }: { pills: ReactNode }) {
     };
   }, []);
 
-  // same checkout path as legacy BuyPacks — NOWPayments code untouched
+  // same checkout path as BuyPacks
   async function buy(packId: string) {
     setBusy(packId);
     setError(null);
@@ -614,7 +604,7 @@ function CreditsCosts({ pills }: { pills: ReactNode }) {
 }
 
 export default function CostsNext() {
-  // ST1: the boxes' old anchors on Costs land on Settings
+  // the boxes' old anchors on Costs land on Settings
   const router = useRouter();
   useEffect(() => {
     const to = settingsRedirectOf(window.location.search, window.location.hash);

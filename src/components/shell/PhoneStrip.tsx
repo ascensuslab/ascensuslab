@@ -1,15 +1,11 @@
 "use client";
 
-// The phone strips (U0 phone follow-up, 2026-10-12 — design/handoff-phone-2026-10-12/README.md "Top strip, on a tab's
-// root screen" / "on a pushed screen"; P-Feed.dc.html is the reference, P-Costs / P-Run the pushed ones). Below 700 px
-// only (hairline.css hides them above, and the desktop strip below).
+// The phone strips. Below 700 px only (hairline.css hides them above, and the desktop strip below).
 // - Root: 52 px (+ the top safe area), z 20, padding 0 4px 0 14px, the glass on a child span. Logo 22 (→ Feed) · 10 px ·
-//   the page's switch or title (useStripSwitch; else the page's own name — rootTitleOf below; NV1 retired the Feed · Trending
-//   Hub · Saved and Workflows · Models switches: the bar's groups reach those pages) · spacer · the running link (ring 14 +
-//   the count, 13 --m-mute, 44 tall, aria-label "{n} running" → History filtered to Running) · Search 44 × 44 (magnifier
-//   19) · Account 44 × 44 (a 28 × 28 visual, 12/700; the ring while open). VT2 (2026-10-25 — round 11 CHANGES §4): the
-//   same on every tab root — the page's tool buttons left it (Filter, Feed's Select, History's view glyph, Characters'
-//   +), so Search sits at x 298 and Account at x 342 everywhere; the tools float in the corner (ViewTools.tsx).
+//   the page's switch or title (useStripSwitch; else the page's own name — rootTitleOf below) · spacer · the running link
+//   (ring 14 + the count, 13 --m-mute, 44 tall, aria-label "{n} running" → History filtered to Running) · Search 44 × 44
+//   (magnifier 19) · Account 44 × 44 (a 28 × 28 visual, 12/700; the ring while open). The same on every tab root (no page
+//   tools here — they float in the corner, ViewTools.tsx), so Search sits at x 298 and Account at x 342 everywhere.
 // - Pushed: the same glass bar, padding 0 16px 0 4px: Back 44 × 44 (chevron M15 5l-7 7 7 7, 20 px, stroke 2) · the
 //   title 17/600 with an ellipsis (mono for an id) · an optional meta (13 --m-mute, "5 of 28") · spacer · one or two
 //   44 × 44 icon buttons or a 13/600 state word.
@@ -34,21 +30,18 @@ export type PushedStripProps = {
   actions?: ReactNode;
   /** or a state word on the right (13/600), e.g. "Failed" */
   state?: { word: string; tone?: "red" | "mute" };
-  /** round 11 (SR1 follow-up, 2026-10-31): the screen keeps its tab lit (a Studio mode under the door) — a pushed screen
-   *  otherwise lights none (AppShell) */
+  /** the screen keeps its tab lit (a Studio mode under the door) — a pushed screen otherwise lights none (AppShell) */
   tab?: boolean;
 };
 
-/** The phone's copy that differs from the desktop's (phone CHANGES §1 "Copy", the pushed strips' "Back"). */
+/** The phone's copy that differs from the desktop's. */
 export const PHONE_COPY = {
   back: "Back",
   running: (n: number) => `${n} running`,
 } as const;
 
-/** The routes that are pushed screens by default (the page need not say so): Costs, from the account menu, back to the
- *  Feed (P-Costs.dc.html); ST1 (2026-11-05): Settings, from the account menu, back to the Feed as Costs. LB1 (2026-11-04)
- *  pushed the Library too (the account menu opened it — the Feed switch had no room for a fourth segment at 390); NV1
- *  (2026-11-05): the Library is a tab root under the bar's Media tab, as Saved (the account menu's Library row stays). */
+/** The routes that are pushed screens by default (the page need not say so): Costs and Settings, from the account menu,
+ *  back to the Feed. */
 export function pushedOf(path: string): PushedStripProps | null {
   const p = path.split("?")[0].split("#")[0];
   if (p === "/credits") return { title: "Costs", back: "/feed" };
@@ -57,9 +50,7 @@ export function pushedOf(path: string): PushedStripProps | null {
 }
 
 /** The root strip's default title (a page's useStripSwitch replaces it): the page's own name, 17/600 — "Feed", "Studio",
- *  "Library", "Trending Hub" (STRIP_TABS' labels); none off the tabs. NV1 (2026-11-05): until then the Feed, Trending Hub and
- *  Saved shared a Feed · Trending Hub · Saved switch (SV1) and Workflows / Models a Workflows · Models one (the phone README
- *  "Where the desktop tabs went"); the bar's Create and Media sheets reach those pages now. */
+ *  "Library", "Trending Hub" (STRIP_TABS' labels); none off the tabs. */
 export function rootTitleOf(dest: StripDest | null): ReactNode {
   const title = dest ? STRIP_TABS.find((t) => t.dest === dest)?.label : undefined;
   return title ? <span className="hl-ptitle">{title}</span> : null;

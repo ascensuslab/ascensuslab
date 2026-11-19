@@ -1,15 +1,9 @@
-// Trash — the pure parts (slice AR5, 2026-10-24 — opus5-changes/2026-10-24-adam-review/BRIEFS.md "AR5"; docs/SAVED.md
-// "Trash (AR5)"). CLIENT-SAFE: the Feed, the Saved tab, the routes, the store, the MCP tools and the goldens read it.
-// Daniel: "nobody can really delete — you can just move it from the feed to the saved … failed generations: fine
-// [hidden]". Nothing is ever deleted: Move to Trash sets generations.trashed_at and adds a POINTER (saved_items
-// .generation_id) in the owner's Trash folder (saved_folders.system = 'trash'); Restore clears both. No file is touched.
-//   the words        TRASH_COPY (the Feed's set bar, the Saved tab's Trash, the toasts) · TRASH_ERR (the refusals)
-//   the Feed's rule  FEED_HIDDEN_STATUSES — failed / error / cancelled rows never show in the Feed (History keeps them);
-//                    feedShowsRow — a row the Feed shows (not hidden, not trashed); the query's filter words
-//   the bodies       readTrashIds — { ids: [generation uuids] } (1–200, deduped)
-//   the schema       isMissingColumn — PostgREST's "column … does not exist" (phase-bk not applied yet: fail soft)
+// Trash — the pure parts (docs/SAVED.md "Trash"). CLIENT-SAFE. Nothing is ever deleted: Move to Trash sets
+// generations.trashed_at and adds a POINTER (saved_items.generation_id) in the owner's Trash folder (saved_folders.system =
+// 'trash'); Restore clears both. No file is touched. Failed / error / cancelled rows never show in the Feed (History keeps
+// them).
 
-/** the Feed's own words for Select mode and the Trash (AR5) */
+/** the Feed's own words for Select mode and the Trash */
 export const TRASH_COPY = {
   trash: "Trash",
   select: "Select",
@@ -28,7 +22,7 @@ export const TRASH_COPY = {
   restored: (n: number) => `${n.toLocaleString("en-US")} restored to the Feed`,
   notRestored: "Not restored",
   empty: "Nothing in Trash. Outputs moved out of the Feed land here — Restore brings them back.",
-  /** DL1 (2026-10-27): Download — the Feed's and the Trash's set bars (Saved's reads SAVED_COPY.download) */
+  /** Download — the Feed's and the Trash's set bars (Saved's reads SAVED_COPY.download) */
   download: (n: number) => (n > 0 ? `Download ${n.toLocaleString("en-US")}` : "Download"),
   zipping: "Zipping…",
   downloadTip: "A zip of the originals, 50 files at a time",
@@ -51,7 +45,7 @@ export const TRASH_MAX_IDS = 200;
 export const TRASH_LIST_MAX = 500;
 
 // ── the Feed's rule ──────────────────────────────────────────────────────────────────────────────────────────────────
-/** a generations status the Feed never shows (History keeps these rows, its Failed pill as before) */
+/** a generations status the Feed never shows (History keeps these rows) */
 export const FEED_HIDDEN_STATUSES: readonly string[] = ["failed", "error", "cancelled"];
 /** the PostgREST filter value for `.not("status", "in", …)` */
 export const FEED_HIDDEN_IN = `(${FEED_HIDDEN_STATUSES.join(",")})`;
@@ -78,8 +72,8 @@ export function readTrashIds(b: unknown): { ok: string[] } | { error: string } {
 }
 
 // ── the schema ───────────────────────────────────────────────────────────────────────────────────────────────────────
-/** PostgREST's answer when a column is not there (phase-bk not applied; PI1: phase-bq's media_index): Postgres'
- *  undefined_column, or PostgREST's own "column not found in the schema cache" */
+/** PostgREST's answer when a column is not there (a migration not applied yet — fail soft): Postgres' undefined_column,
+*  or PostgREST's own "column not found in the schema cache" */
 export function isMissingColumn(e: { code?: string | null; message?: string | null } | null | undefined): boolean {
   if (!e) return false;
   if (e.code === "42703" || e.code === "PGRST204") return true;

@@ -1,10 +1,9 @@
-// Providers — the registry (PK1, 2026-10-30 — docs/PROVIDER_KEYS.md; Daniel: "cant we make runpod/atlas/openrouter all be
-// through private keys so we can easily change these, like any user can add their own keys" → "go"; and: no app-level
-// key, no app fallback — every cost sits with the account that spent it). One entry per service the app calls on a
-// user's OWN key: its name, what it serves, where a key is made, the code a call without the key answers. Shared with
-// PV1 (the Playground's quiet provider badge and filter, History's "· <provider>").
-// Pure and client-safe: no key, no fetch, no import. Adding a provider = one entry here (+ its id in phase-bs's check)
-// + one catalog adapter + one node kind.
+// Providers — the registry (docs/PROVIDER_KEYS.md). Every provider call runs on a user's OWN key — no app-level key, no
+// app fallback: every cost sits with the account that spent it. One entry per service: its name, what it serves, where
+// a key is made, the code a call without the key answers. Also drives the Playground's provider badge and filter and
+// History's "· <provider>".
+// Pure and client-safe: no key, no fetch, no import. Adding a provider = one entry here (+ its id in the database's
+// provider check) + one catalog adapter + one node kind.
 
 export const PROVIDER_IDS = ["atlas", "openrouter", "runpod"] as const;
 export type ProviderId = (typeof PROVIDER_IDS)[number];
@@ -150,7 +149,7 @@ export function providersOfRun(
 
 /** The words for missing keys (one provider or several): "No OpenRouter key on this account — add one in Settings › Keys." ·
  *  "No Atlas Cloud or OpenRouter key on this account — add them in Settings › Keys." The one sentence the engine's
- *  provider scrub keeps (NO_KEYS_TEXT_RE). ST1 (2026-11-05): "Settings › Keys" (the keys moved off Costs). */
+ *  provider scrub keeps (NO_KEYS_TEXT_RE). */
 export function noKeysText(missing: readonly ProviderId[]): string {
   const names = PROVIDER_IDS.filter((p) => missing.includes(p)).map((p) => PROVIDERS[p].name);
   if (!names.length) return "";
@@ -158,6 +157,6 @@ export function noKeysText(missing: readonly ProviderId[]): string {
 }
 
 const NAMES_ALT = PROVIDER_IDS.map((p) => PROVIDERS[p].name).join("|");
-/** noKeysText's sentences, anywhere in a text (the engine's provider scrub protects them) — ST1: "Settings › Keys", and the
- *  "Costs › Keys" of the sentences stored before it (a run's old step error read back keeps its provider's name too). */
+/** noKeysText's sentences, anywhere in a text (the engine's provider scrub protects them) — "Settings › Keys", and the
+ *  older "Costs › Keys" wording still stored on old step errors. */
 export const NO_KEYS_TEXT_RE = new RegExp(`No (?:${NAMES_ALT})(?: or (?:${NAMES_ALT}))* key on this account — add (?:one|them) in (?:Settings|Costs) › Keys\\.`, "g");

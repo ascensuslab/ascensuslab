@@ -1,33 +1,27 @@
-// The Feed's model (slice U1, 2026-10-12 — Hairline README §1 "Feed" + "State", round 7 CHANGES §1 "Feed props";
-// Feed.dc.html's logic class). Pure; no React. The data underneath is the live feed (useFeedJobs → useJobsFeed: the
-// snapshot, Realtime, the backfills — FeedNext keeps it); this file turns its rows into OUTPUTS:
-// one tile per output, at its real shape, in the page's order, with its id, its run, its status and its words.
+// The Feed's model. Pure; no React. The data underneath is the live feed (useFeedJobs → useJobsFeed: the snapshot,
+// Realtime, the backfills); this file turns its rows into OUTPUTS: one tile per output, at its real shape, in the page's
+// order, with its id, its run, its status and its words.
 //   - The set: the videos, the swap pictures, the upscales, the carousel slides and the feed runs (jobsView galleryOf +
-//     upscales + slides), newest first; a carousel's slides stay together (groupCarousels) and a
-//     workflow run's rows too (groupRuns, a batch's children through the runs read), each at its newest row's place.
+//     upscales + slides), newest first; a carousel's slides stay together (groupCarousels) and a workflow run's rows too
+//     (groupRuns, a batch's children through the runs read), each at its newest row's place.
 //   - An output: a row's every picture (a swap ×4 = 4 tiles — 4 placeholders while it runs), a slide, a video.
 //   - Its run (the id rule, lib/displayIds.ts): the workflow run that made it (a batch's for a batch child); else a row
 //     or a carousel with several outputs is a run of its own (its first row's id); else none (a bar row of one output).
-//   - Order (README "Order"): "all" = one grid; "run" = per day, a section per multi-output run ("Run fde5" ·
-//     "Yesterday · 26 finished · 2 failed · $19.84 spent"), then "One-offs · Today" (its count); "day" = "Today" ·
-//     "Thursday 8 October · 10 made · 2 running".
-//   - The grid's numbers (README "Grid"): rows at the target heights [120, 160, 210, 270, 340] (default 210), each tile
-//     `flex: <ar> 1 <ar × H>px`; squares at N [16, 13, 10, 8, 6]. Phone (D2, cheap): 3 a row at the smallest size.
-// A zero price is never shown ("$… spent" only when something was spent; CLAUDE.md "A zero price is never shown").
-// FQ1 (2026-10-25 — ./queuedRuns.ts): a run with no row yet (its LLM steps run before its model step makes the row) is a
-// QUEUED card — feedItemsOf's `queued`: one placeholder tile per run (a batch: per child item), at the run's time, in its
-// run's group (a batch's children with their batch: the parents the cards know), status "running" (the filter's Running;
-// Select mode cannot pick it; the lightbox never walks it; the snapshot never holds it — it is no row), its picture the
-// run's own input (else the character's ★ face, else none — the tile draws the output's glyph), `queued` its foot line.
-// Its key is the run's (`run:{runId}` / `run:{runId}:{itemIndex}`), and once the run's row lands that row's first output
-// carries the same React key (`rk`): the tile is handed over in place.
-// LT1 (2026-10-25 — opus5-changes/2026-10-25-lut-toggle/BRIEF.md): a finished swap picture carries its RAW decode (`raw`:
-// the Job's rawImages[k] — jobs.ts rawSwapImages, paired 1:1 with the graded images, else none) and its LbItem carries it
-// with the LUT strength (`raw` / `lut`): the lightbox's "Raw" toggle. Everything else: raw null, the LbItem unchanged.
-// WD1 (2026-11-06 — docs/TEAM.md "Who did it"; Daniel: "it shouldn't be visible immediately, but if you click on it on the
-// lightbox … it should show who added that image"): in TEAM MODE an opened output's last Info row is "By | daniel · 5 Nov" —
-// starterOf (the run's started_by, else the row's own) + team.ts whoRowOf, handed to lightboxItemsOf as `byOf`. Never on a
-// tile, in a section's title or its facts; an individual account's items are exactly as before.
+//   - Order: "all" = one grid; "run" = per day, a section per multi-output run ("Run fde5" · "Yesterday · 26 finished ·
+//     2 failed · $19.84 spent"), then "One-offs · Today"; "day" = "Today" · "Thursday 8 October · 10 made · 2 running".
+//   - The grid's numbers: rows at the target heights [120, 160, 210, 270, 340] (default 210), each tile
+//     `flex: <ar> 1 <ar × H>px`; squares at N [16, 13, 10, 8, 6]. Phone: 3 a row at the smallest size.
+// A zero price is never shown ("$… spent" only when something was spent).
+// - A run with no row yet (its LLM steps run before its model step makes the row) is a QUEUED card (./queuedRuns.ts —
+//   feedItemsOf's `queued`): one placeholder tile per run (a batch: per child item), at the run's time, in its run's
+//   group, status "running" (Select mode cannot pick it; the lightbox never walks it; the snapshot never holds it), its
+//   picture the run's own input (else the character's ★ face, else none). Its key is the run's (`run:{runId}` /
+//   `run:{runId}:{itemIndex}`), and once the run's row lands that row's first output carries the same React key (`rk`):
+//   the tile is handed over in place.
+// - A finished swap picture carries its RAW decode (`raw`: jobs.ts rawSwapImages, paired 1:1 with the graded images)
+//   and its LbItem carries it with the LUT strength: the lightbox's "Raw" toggle.
+// - In TEAM MODE an opened output's last Info row is "By | daniel · 5 Nov" (docs/TEAM.md "Who did it") — starterOf +
+//   team.ts whoRowOf, handed to lightboxItemsOf as `byOf`. Never on a tile, in a section's title or its facts.
 
 import { isSwapJob, isUpscaleRow, isVideoJob, type Job } from "@/lib/jobs";
 import { readRunParams, isModelRunRow } from "@/lib/models/types";
@@ -56,12 +50,12 @@ const pos = (v: unknown): number => {
 export const money = (n: number): string => (n >= 0.01 ? fmtUsdFlat(n) : fmtUsdTiny(n));
 
 // ── the grid's numbers ──
-/** row heights per size level (README "Grid — rows") */
+/** row heights per size level */
 export const ROW_H = [120, 160, 210, 270, 340] as const;
-/** columns per size level (README "Grid — squares") */
+/** columns per size level */
 export const SQUARE_N = [16, 13, 10, 8, 6] as const;
-/** the phone's (phone CHANGES §1 "Grid": rows at a target 132 px, squares 4 across, at the default level; the other
- *  levels scale the desktop's steps around it — the phone package makes them a pinch, not built: − / + in the sheet) */
+/** the phone's (rows at a target 132 px, squares 4 across, at the default level; the other levels scale the desktop's
+ *  steps around it — − / + in the sheet) */
 export const ROW_H_PHONE = [75, 101, 132, 170, 214] as const;
 export const SQUARE_N_PHONE = [6, 5, 4, 3, 2] as const;
 export const DEFAULT_SIZE = 2;
@@ -69,7 +63,7 @@ export type FeedShape = "rows" | "square";
 export type FeedOrder = "all" | "run" | "day";
 export type FeedStatus = "done" | "running" | "failed";
 
-/** A tile's flex in the justified rows: `<ar> 1 <ar × H>px` (README "Grid — rows"). */
+/** A tile's flex in the justified rows: `<ar> 1 <ar × H>px`. */
 export const tileFlex = (ar: number, h: number): string => `${ar.toFixed(4)} 1 ${Math.round(ar * h)}px`;
 /** the trailing filler that stops the last row stretching */
 export const ROW_FILLER = "100000 1 0px";
@@ -112,10 +106,9 @@ export type FeedRunInfo = {
   workflowId: string | null;
   slug: string | null;
   name: string;
-  /** WD1 (2026-11-06): the person who started it (workflow_runs.started_by — phase-by; null = not recorded: before 2026-11-04;
-   *  absent = read before WD1 or without the column) */
+  /** the person who started it (workflow_runs.started_by; null = not recorded; absent = read without the column) */
   startedBy?: string | null;
-  /** WD1: when it was started (workflow_runs.created_at) — the By row's day */
+  /** when it was started (workflow_runs.created_at) — the By row's day */
   at?: string | null;
 };
 export type FeedRuns = ReadonlyMap<string, FeedRunInfo>;
@@ -157,24 +150,23 @@ export type FeedItem = {
   name: string;
   /** the workflow it opens (/workflows/<ref>), null = none */
   workflowRef: string | null;
-  /** FQ1: the React key, when it is not `key` — a run's queued card and its first row's first output share it (the
-   *  hand-over keeps the tile) */
+  /** the React key, when it is not `key` — a run's queued card and its first row's first output share it (the hand-over
+   *  keeps the tile) */
   rk?: string;
-  /** FQ1: a queued card (a run with no row yet): its foot line and its Open */
+  /** a queued card (a run with no row yet): its foot line and its Open */
   queued?: QueuedView;
-  /** LT1: a finished swap picture's RAW decode (the LUT off — the original raw_<k>.png); null = none (see rawOf) */
+  /** a finished swap picture's RAW decode (the LUT off — the original raw_<k>.png); null = none (see rawOf) */
   raw: string | null;
 };
 
-/** The Studio gallery's set (VideoGallery studioGalleryOf, as built): galleryOf + the upscales + the carousel slides. */
+/** The Feed's set: galleryOf + the upscales + the carousel slides. */
 export function feedSetOf(jobs: readonly Job[]): Job[] {
   const base = new Set(galleryOf(jobs));
   return jobs.filter((j) => base.has(j) || isUpscaleRow(j) || isCarouselJob(j));
 }
 const byNewest = (list: readonly Job[]): Job[] => [...list].sort((a, b) => b.startedAt - a.startedAt);
 
-/** A row made by a bar has no workflow; it carries the system workflow's name that does its work now (RAW,
- *  2026-10-07: the four Studio flows ARE the system workflows). */
+/** A row made by a bar has no workflow; it carries the name of the system workflow that does its work. */
 const BAR_NAMES: Readonly<Record<string, string>> = {
   video: "Video · Wan 3.0 Prime",
   swap: "Image · Qwen 2.1",
@@ -184,7 +176,7 @@ const BAR_NAMES: Readonly<Record<string, string>> = {
 const OLD_MODELS: Readonly<Record<string, string>> = { sky: "SKY" };
 function nameOf(j: Job, runs: FeedRuns, runKey: string | null): string {
   const run = runKey ? runs.get(runKey) : undefined;
-  // AR2 (2026-10-24): a run of builtin:image-edit is named by the model it ran ("Image · Nano Banana 2")
+  // a run of builtin:image-edit is named by the model it ran ("Image · Nano Banana 2")
   const mine = run ?? (feedRunOf(j) ? runs.get(feedRunOf(j)!.runId) : undefined);
   if (mine && isImageEditRef(mine.slug)) {
     const edit = imageEditNameOf(str(j.model));
@@ -222,7 +214,7 @@ function outputsOf(j: Job): string[] | null[] {
   return Array.from({ length: n }, () => null);
 }
 
-/** LT1: output k's RAW decode — a finished swap row's rawImages[k] when its raws pair 1:1 with the pictures it shows
+/** output k's RAW decode — a finished swap row's rawImages[k] when its raws pair 1:1 with the pictures it shows
  *  (jobs.ts rawSwapImages answers [] when they don't; the count is checked again here against the shown files); null for
  *  anything else (a video, a run's picture, an edit-model picture, an old swap without raws). */
 export function rawOf(j: Job, k: number): string | null {
@@ -259,8 +251,8 @@ function stillOf(j: Job): string | null {
   return clipOf(j) || swapOf(j)?.canvasUrl || carouselOf(j)?.photoUrl || null;
 }
 
-/** FQ1: a queued card as a job of the feed's list (never a row: no dbId, nothing to merge, status queued) — its run's
- *  stamp (so it groups with its run), its character, its kind (the output's: the tile's shape). */
+/** a queued card as a job of the feed's list (never a row: no dbId, nothing to merge, status queued) — its run's stamp
+ *  (so it groups with its run), its character, its kind (the output's: the tile's shape). */
 export function queuedJobOf(c: QueuedCard): Job {
   const r = c.run;
   return {
@@ -277,8 +269,8 @@ export function queuedJobOf(c: QueuedCard): Job {
   };
 }
 
-/** Every output of the feed, in the page's order (see the header); `queued` = the runs that draw a queued card (FQ1 —
- *  queuedRuns.ts shownQueued); `knownParents` = the batch of every child the open runs know (queuedParentsOf). */
+/** Every output of the feed, in the page's order (see the header); `queued` = the runs that draw a queued card
+ *  (queuedRuns.ts shownQueued); `knownParents` = the batch of every child the open runs know (queuedParentsOf). */
 export function feedItemsOf(
   jobs: readonly Job[],
   runs: FeedRuns,
@@ -294,7 +286,7 @@ export function feedItemsOf(
     if (c.run.parent) parents.set(c.run.id, c.run.parent);
   }
   const set = feedSetOf(jobs);
-  // FQ1: each run's first row (its oldest) — its first output takes the run's key as its React key
+  // each run's first row (its oldest) — its first output takes the run's key as its React key
   const firstOfRun = new Map<string, Job>();
   for (const j of set) {
     const rk = rowRunKeyOf(j);
@@ -374,7 +366,7 @@ export function feedItemsOf(
   return out;
 }
 
-// ── the filter (README §1 "Filter popover", State: characterFilter / statusFilter — empty = everything) ──
+// ── the filter (empty = everything) ──
 export function filterItems(items: readonly FeedItem[], characters: ReadonlySet<string>, statuses: ReadonlySet<FeedStatus>): FeedItem[] {
   return items.filter(
     (it) => (statuses.size === 0 || statuses.has(it.status)) && (characters.size === 0 || it.names.some((n) => characters.has(n.toLowerCase()))),
@@ -466,7 +458,7 @@ export function dayFacts(items: readonly FeedItem[], t: number, now: number, wit
 
 export type FeedSection = { key: string; title: string; facts: string; items: FeedItem[] };
 
-/** The page's sections (see the header; README §1 "Order"). "all" = one section without a heading (title ""). */
+/** The page's sections (see the header). "all" = one section without a heading (title ""). */
 export function sectionsOf(items: readonly FeedItem[], order: FeedOrder, now: number): FeedSection[] {
   if (order === "all") return [{ key: "all", title: "", facts: "", items: [...items] }];
   const days: { day: number; t: number; items: FeedItem[] }[] = [];
@@ -477,7 +469,7 @@ export function sectionsOf(items: readonly FeedItem[], order: FeedOrder, now: nu
     else days.push({ day, t: it.at, items: [it] });
   }
   // a recent day: "Today" + "Thursday 8 October · 10 made"; an older one reads its date once: "Saturday 26 September" +
-  // "4 made" (Fable, 2026-10-12 — no "26 September" before "Saturday 26 September")
+  // "4 made"
   if (order === "day")
     return days.map((d) => {
       const older = isOlderDay(d.t, now);
@@ -504,8 +496,8 @@ export function sectionsOf(items: readonly FeedItem[], order: FeedOrder, now: nu
   });
 }
 
-/** The ambient still (README "Ambient background"; the shell's default, (app)/layout.tsx readAmbient): the newest
- *  finished output on our storage — a video's poster, a picture itself; null = none. Fixed per screen. */
+/** The ambient still (the shell's default, (app)/layout.tsx readAmbient): the newest finished output on our storage — a
+ *  video's poster, a picture itself; null = none. Fixed per screen. */
 export function ambientOf(items: readonly FeedItem[]): string | null {
   let best: FeedItem | null = null;
   for (const it of items) {
@@ -522,9 +514,9 @@ const fileNameOf = (url: string): string => decodeURIComponent(url.split("#")[0]
 const extOf = (url: string): string => (fileNameOf(url).split(".").pop() ?? "").toUpperCase();
 const picOf = (v: unknown): { url: string; name: string } => (typeof v === "string" ? { url: v, name: "" } : { url: str(obj(v).url), name: str(obj(v).name) });
 
-/** "Made from" (README §2): the clip (a Wan row's, an upscale's source, a run's video input) with its name and the
- *  output's length, the photo (a swap's canvas, a carousel's), then Subject 1's face (params.references, else the
- *  job's) with the character's name. Nothing known → [] (the section is left out). */
+/** "Made from": the clip (a Wan row's, an upscale's source, a run's video input) with its name and the output's length,
+ *  the photo (a swap's canvas, a carousel's), then Subject 1's face (params.references, else the job's) with the
+ *  character's name. Nothing known → [] (the section is left out). */
 export function sourcesOf(it: FeedItem): LbSource[] {
   const j = it.job;
   const p = obj(j.params);
@@ -542,8 +534,7 @@ export function sourcesOf(it: FeedItem): LbSource[] {
   const photo = swapOf(j)?.canvasUrl || carouselOf(j)?.photoUrl || "";
   if (photo) out.push({ label: "Photo", meta: fileNameOf(photo), thumb: photo, url: photo });
   // a Wan row's "files sent" (params.uploads: { url, role, token, char } — the video, then every picture in @-order: the
-  // face, the body, the expression sheet, the outfit, a background, props), each row the ORIGINAL (Daniel, 2026-10-12:
-  // "it shows only the clip, not the character and its references + any clothing ref used")
+  // face, the body, the expression sheet, the outfit, a background, props), each row the ORIGINAL
   const uploads = Array.isArray(p.uploads) ? (p.uploads as unknown[]).map(obj) : [];
   const ROLE_LABEL: Record<string, string> = {
     face: "Face", body: "Body", expressions: "Expression sheet", outfit: "Outfit", background: "Background", prop: "Reference",
@@ -559,8 +550,8 @@ export function sourcesOf(it: FeedItem): LbSource[] {
   }
   if (uploads.some((u) => str(u.url) && str(u.role) !== "video")) return out;
   const refs = obj(p.references);
-  // a raw model-node row (MODELS / RAW): the request's pictures in @-order — `run.inputs.refers[]` ({ url, type }) or any
-  // image list among the inputs; the role is known only when the row carries params.references (E1), else "Picture n"
+  // a raw model-node row: the request's pictures in @-order — `run.inputs.refers[]` ({ url, type }) or any image list
+  // among the inputs; the role is known only when the row carries params.references, else "Picture n"
   if (run) {
     const lists = Object.values(run.inputs).filter(Array.isArray) as unknown[][];
     const pics = lists.flatMap((l) => l.map(obj)).filter((v) => v.type === "image" && str(v.url));
@@ -581,10 +572,9 @@ export function sourcesOf(it: FeedItem): LbSource[] {
   }
   const face = str(obj(refs.face).url) || picOf(obj((job.characters as unknown[] | undefined)?.[0]).face).url || (swapOf(j)?.refs.head ?? "");
   if (face) out.push({ label: "Face", meta: it.names[0] ?? "", thumb: face, url: face });
-  // the other references a job recorded (E1: params.references — body, the expression sheet, the outfit), each the original
+  // the other references a job recorded (params.references — body, the expression sheet, the outfit), each the original;
   // a swap row (Qwen 2.1: the MCP's generate_image, the Image workflow's gpu step) records its pictures under
-  // params.swap.refs (head · body · expressions · clothing · extras), not params.references — read them too (Fable,
-  // 2026-10-19, Daniel: "only one reference shows up, face, even though multiple character references were used")
+  // params.swap.refs (head · body · expressions · clothing · extras), not params.references — read them too
   const sw = swapOf(j)?.refs;
   const body = str(obj(refs.body).url) || sw?.body || "";
   if (body) out.push({ label: "Body", meta: it.names[0] ?? "", thumb: body, url: body });
@@ -596,9 +586,9 @@ export function sourcesOf(it: FeedItem): LbSource[] {
   return out;
 }
 
-/** The Info rows (README §2: Run, Date, Output, Length, Cost, File): Run only when the output has one; Output
- *  "480 × 854 · 9:16" (the size when the row has it); Length a video's ("—" for a picture, as drawn); Cost "≈ $0.78 ·
- *  your key" (the key's part, else the app's — never a zero). */
+/** The Info rows (Run, Date, Output, Length, Cost, File): Run only when the output has one; Output "480 × 854 · 9:16"
+ *  (the size when the row has it); Length a video's ("—" for a picture); Cost "≈ $0.78 · your key" (the key's part,
+ *  else the app's — never a zero). */
 export function infoOf(it: FeedItem): LbRow[] {
   const j = it.job;
   const p = obj(j.params);
@@ -614,23 +604,23 @@ export function infoOf(it: FeedItem): LbRow[] {
   const key = isWanRow(row) ? wanAtlasUsd(row) / (isSwapJob(j) ? outputs : 1) : 0;
   const app = (isWanRow(row) ? wanAnalysisUsd(row) : rowUsd(row)) / (isSwapJob(j) ? outputs : 1);
   if (key > 0) rows.push({ label: "Cost", value: `≈ ${money(key)} · your key` });
-  else if (app > 0) rows.push({ label: "Cost", value: `≈ ${money(app)} · your key` }); // PK1: the LLM / GPU money is the user's key's too
+  else if (app > 0) rows.push({ label: "Cost", value: `≈ ${money(app)} · your key` }); // the LLM / GPU money is the user's key's too
   if (it.url) rows.push({ label: "File", value: fileNameOf(it.url) });
   return rows;
 }
 
-/** The phone details sheet's facts line (P-Feed.dc.html): a multi-output run's "7 Oct · 26 finished · 2 failed · $19.84
- *  spent · run fde5", else "7 Oct · Video · Wan 3.0". `runItems` = every output of the item's run in the feed. */
+/** The phone details sheet's facts line: a multi-output run's "7 Oct · 26 finished · 2 failed · $19.84 spent · run
+ *  fde5", else "7 Oct · Video · Wan 3.0". `runItems` = every output of the item's run in the feed. */
 export function lbFactsOf(it: FeedItem, runItems: readonly FeedItem[]): string {
   const d = shortDay(it.job.startedAt);
   if (it.run && it.run.outputs > 1) return [d, ...runFacts(runItems), `run ${runShortId(it.run.id)}`].join(" · ");
   return `${d} · ${it.name}`;
 }
 
-/** WD1 (2026-11-06 — docs/TEAM.md "Who did it"): who started an output, and when — the run that made its row (the row's own
- *  run: a batch child's, else the group's run: the batch), else the row itself (generations.started_by — `rows`, the Feed's
- *  team-mode read of the rows no run stands for: a Studio carousel's slides, a Playground model run); null = not recorded
- *  (a run from before 2026-11-04, an MCP direct job). A workflow STEP's generation carries none — its run stands for it. */
+/** Who started an output, and when (docs/TEAM.md "Who did it") — the run that made its row (the row's own run: a batch
+ *  child's, else the group's run: the batch), else the row itself (generations.started_by — `rows`, the Feed's team-mode
+ *  read of the rows no run stands for: a Studio carousel's slides, a Playground model run); null = not recorded (an old
+ *  run, an MCP direct job). A workflow STEP's generation carries none — its run stands for it. */
 export function starterOf(it: Pick<FeedItem, "job" | "run">, runs: FeedRuns, rows?: ReadonlyMap<string, string>): { by: string; at: string | null } | null {
   const own = feedRunOf(it.job)?.runId;
   for (const id of [own, it.run?.id]) {
@@ -641,9 +631,9 @@ export function starterOf(it: Pick<FeedItem, "job" | "run">, runs: FeedRuns, row
   return by ? { by, at: Number.isFinite(it.job.startedAt) && it.job.startedAt > 0 ? new Date(it.job.startedAt).toISOString() : null } : null;
 }
 
-/** The lightbox's items for the page's walk, each with its facts line (the runs read off `all`, the whole feed). WD1: `byOf`
- *  = the output's "By" value ("daniel · 5 Nov" — team mode only; FeedNext's starterOf + team.ts whoRowOf), its last Info row;
- *  absent or null = no row (an individual account: the items exactly as before). */
+/** The lightbox's items for the page's walk, each with its facts line (the runs read off `all`, the whole feed). `byOf`
+ *  = the output's "By" value ("daniel · 5 Nov" — team mode only; FeedNext's starterOf + team.ts whoRowOf), its last Info
+ *  row; absent or null = no row (an individual account). */
 export function lightboxItemsOf(walk: readonly FeedItem[], all: readonly FeedItem[], byOf?: (it: FeedItem) => string | null): LbItem[] {
   const byRun = new Map<string, FeedItem[]>();
   for (const it of all) if (it.run && it.run.outputs > 1) byRun.set(it.run.id, [...(byRun.get(it.run.id) ?? []), it]);
@@ -670,24 +660,24 @@ export function lightboxItemOf(it: FeedItem): LbItem {
     link: it.workflowRef ? { href: `/workflows/${encodeURIComponent(it.workflowRef)}` } : null,
     studio: studioOf(it),
     thumb: url,
-    // LT1: the raw decode and the LUT it was graded with — only on a swap picture that has one (the toggle's)
+    // the raw decode and the LUT it was graded with — only on a swap picture that has one (the toggle's)
     ...(it.raw ? { raw: it.raw, lut: swapOf(it.job)?.lutStrength ?? null } : {}),
   };
 }
-/** OS1: the output's row → Open in the Studio (a Qwen swap, a one-person Wan video, a carousel slide), else null */
+/** the output's row → Open in the Studio (a Qwen swap, a one-person Wan video, a carousel slide), else null */
 export function studioOf(it: FeedItem): { href: string; hint: string } | null {
   const j = it.job;
   const t = studioTargetOf({ id: j.dbId ?? j.id, status: j.status, mode: j.mode ?? null, model: j.model ?? null, prompt: j.prompt, params: j.params ?? null, character_id: j.characterId ?? null }, { workflowRef: it.workflowRef });
   return t ? { href: t.href, hint: t.hint } : null;
 }
 
-// ── Select mode and the Trash (AR5, 2026-10-24 — opus5-changes/2026-10-24-adam-review/BRIEFS.md "AR5") ──────────────
-// Daniel: "nobody can really delete — you can just move it from the feed to the saved … failed generations: fine
-// [hidden]". The Feed shows no failed card (its rows are not read — useJobsFeed — and a card the swap poll failed, or a
-// Realtime row, is left out here) and no row moved to Trash. Select mode (Trending's parts): a click on a finished
-// output selects its ROW — every output of that row lights up and leaves together (a swap ×4 = 4); a running tile cannot
-// be picked until it settles. The set bar counts OUTPUTS: `{n} selected` and `Move {n} to Trash` = what leaves the Feed.
-// The selection is kept across the filter (a hidden pick stays selected: `3 selected · 1 hidden` — Trending's rule).
+// ── Select mode and the Trash ────────────────────────────────────────────────────────────────────────────────────────
+// Nothing is deleted from the Feed — an output moves to Trash (Saved › Trash restores it). The Feed shows no failed card
+// (its rows are not read — useJobsFeed — and a card the swap poll failed, or a Realtime row, is left out here) and no
+// row moved to Trash. Select mode (Trending's parts): a click on a finished output selects its ROW — every output of that
+// row lights up and leaves together (a swap ×4 = 4); a running tile cannot be picked until it settles. The set bar counts
+// OUTPUTS: `{n} selected` and `Move {n} to Trash` = what leaves the Feed. The selection is kept across the filter (a
+// hidden pick stays selected: `3 selected · 1 hidden`).
 
 /** The cards the Feed shows (see the header): not failed (status "error" — a failed row), not moved to Trash here
  *  (`gone`: the rows this page moved — the route answers, Realtime follows). */
@@ -729,9 +719,9 @@ export function toggleRow(sel: ReadonlySet<string>, it: FeedItem, can: Pick_ = s
   else next.add(id);
   return next;
 }
-/** SP1: a paint over an output — its row set in (true) or out (false), never toggled; the same set back when nothing
- *  changes (a second output of a row already set, an output it may not pick). The empty set leaves the mode
- *  (useHold selectModeOn). */
+/** a paint over an output — its row set in (true) or out (false), never toggled; the same set back when nothing changes
+ *  (a second output of a row already set, an output it may not pick). The empty set leaves the mode (useHold
+ *  selectModeOn). */
 export function setRow(sel: ReadonlySet<string>, it: FeedItem, value: boolean, can: Pick_ = selectableItem): ReadonlySet<string> {
   const id = rowIdOf(it);
   if (!can(it) || sel.has(id) === value) return sel;

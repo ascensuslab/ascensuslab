@@ -1,10 +1,9 @@
 "use client";
 
-// Settings › Activity (WD1 part 7, 2026-11-06 — docs/SETTINGS.md "Activity (WD1)"; the log: src/lib/accountEvents.ts,
-// supabase/phase-ce-account-events.sql). Daniel: "we just need a log on everything in the settings visible to all". The LAST
-// box (#activity), for EVERY person of the account — owner and member alike (no role gate): one quiet line per event, newest
-// first — "daniel · 5 Nov 14:02 · Added a picture to the Library" (lib/activityWords.ts: the person · the viewer's day and
-// time · the action in words; a connector's tool call adds "· connector"; a failed one "· failed", mute; an action without
+// Settings › Activity (docs/SETTINGS.md "Activity"; the log: src/lib/accountEvents.ts). The LAST box (#activity), for
+// EVERY person of the account — owner and member alike (no role gate): one quiet line per event, newest first —
+// "daniel · 5 Nov 14:02 · Added a picture to the Library" (lib/activityWords.ts: the person · the viewer's day and time ·
+// the action in words; a connector's tool call adds "· connector"; a failed one "· failed", mute; an action without
 // words shows as stored, in mono). "Load more" at the foot reads the next page (GET /api/account/events?before=<the last
 // id>); empty → "Nothing yet." Read on open and on Load more — no Realtime, no counts, no target ids, no explainer.
 // useActivity() holds the state; ActivityBoxView is pure on it (the team golden renders it).

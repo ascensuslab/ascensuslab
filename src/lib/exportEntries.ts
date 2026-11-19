@@ -1,12 +1,11 @@
-// The export ENTRIES — what a set of ids asks to be zipped, file by file (moved here from src/lib/mcp/tools/export.ts at
-// DL1, 2026-10-27 — opus5-changes/2026-10-27-download-set/BRIEF.md §A; the MCP's export_zip and the session route
-// POST /api/export/zip read the same rules). PURE (the goldens run it on fake rows); server-side by use (jobView).
+// The export ENTRIES — what a set of ids asks to be zipped, file by file. The MCP's export_zip and the session route
+// POST /api/export/zip read the same rules. PURE (the goldens run it on fake rows); server-side by use (jobView).
 //   exportEntries   generation rows + the ids asked (a job, a carousel, "<id>#n") → the entries (every output URL of a row,
 //                   in order, with its 1-based place in the row) + the skipped ones with why
-//   savedEntries    DL1: Saved's reels (trending items the user saved — a pointer, their files our stored copies) → the
+//   savedEntries    Saved's reels (trending items the user saved — a pointer, their files our stored copies) → the
 //                   entries; a file not on our storage yet is skipped ("not copied to our storage yet")
-//   downloadEntries DL1: the route's naming — the pattern ("{n}_{character}_{tag}" when an entry has a character,
-//                   else EXPORT_PATTERN_DEFAULT), a job's tag its short id (not the character's name twice)
+//   downloadEntries the route's naming — the pattern ("{n}_{character}_{tag}" when an entry has a character, else
+//                   EXPORT_PATTERN_DEFAULT), a job's tag its short id (not the character's name twice)
 import { readCarouselParams } from "@/lib/carousel/types";
 import { runShortId } from "@/lib/displayIds";
 import type { GenRow } from "@/lib/jobs";
@@ -89,9 +88,9 @@ export function exportEntries(
   return { entries, skipped };
 }
 
-/** DL1: Saved's reels → the entries (a reel's every file, or the one asked), in the order asked. The files are the
- *  store's copies on our storage (stored.ts chooseMedia); a file still at the agency is skipped — nothing foreign is
- *  read. `{source}` = the reel's author, `{tag}` its kind. Pure. */
+/** Saved's reels → the entries (a reel's every file, or the one asked), in the order asked. The files are the store's
+ *  copies on our storage (stored.ts chooseMedia); a file still at the agency is skipped — nothing foreign is read.
+ *  `{source}` = the reel's author, `{tag}` its kind. Pure. */
 export function savedEntries(wants: readonly Want[], items: ReadonlyMap<string, TrendingItem>): { entries: JobEntry[]; skipped: { id: string; why: string }[] } {
   const entries: JobEntry[] = [];
   const skipped: { id: string; why: string }[] = [];
@@ -118,10 +117,10 @@ export function savedEntries(wants: readonly Want[], items: ReadonlyMap<string, 
   return { entries, skipped };
 }
 
-/** DL1: the session route's names — "{n}_{character}_{tag}" (History's) when any entry has a character, a job's tag then
+/** the session route's names — "{n}_{character}_{tag}" (History's) when any entry has a character, a job's tag then
  *  being its short id ("01_elena_fde5.png" — a carousel slide keeps "<style>_<n>"); else the MCP's default pattern
- *  ("{n}_{source}_{tag}"). `pattern` given (a later zip of the same download — the plan's): that one. → the pattern and
- *  the entries to name with it. Pure. */
+ *  ("{n}_{source}_{tag}"). `pattern` given (a later zip of the same download): that one. → the pattern and the entries
+ *  to name with it. Pure. */
 export function downloadEntries(entries: readonly JobEntry[], pattern?: string): { pattern: string; entries: JobEntry[] } {
   const p = pattern ?? (entries.some((e) => !!e.character) ? DOWNLOAD_PATTERN_CHARACTER : EXPORT_PATTERN_DEFAULT);
   if (!p.includes("{character}")) return { pattern: p, entries: [...entries] };

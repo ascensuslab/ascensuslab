@@ -1,10 +1,9 @@
-// Trend Hub both ways — the OAuth 2.1 sign-in (TH2, 2026-11-01 — the agency's contract §1,
-// docs/changes/2026-11-01-trend-hub-two-way.md; docs/TRENDING.md "Trend Hub both ways (TH2)"). SERVER-ONLY (node:crypto).
+// Trend Hub both ways — the OAuth 2.1 sign-in (docs/TRENDING.md "Trend Hub both ways"). SERVER-ONLY (node:crypto).
 // Each person connects their CRM account once: the authorization code flow with PKCE S256, the PUBLIC client `ascensuslab`
 // (no client secret), scope `trends`, the resource `<CRM origin>/api/trends`, the callback FIXED and exact
 // `${BRAND.appUrl}/api/agency/oauth/callback` — production https://www.ascensuslab.com/api/agency/oauth/callback. The CRM
 // origin is TRENDING_API_URL's origin (no new env name). The CRM refuses any other callback, so the dance cannot be
-// completed from a dev server (a dev callback is Adam's to register later).
+// completed from a dev server (a dev callback would have to be registered at the CRM).
 //
 // Pure (the golden pins them): pkce() / s256() · authorizeUrl() · readCallbackQuery() · safeReturnTo() / noticePath() ·
 // readTokenAnswer() · needsRefresh(). Server: exchangeCode() · refreshTokens() · revokeToken() — form bodies, 15 s each.
@@ -21,12 +20,12 @@ export const HUB_OAUTH_COOKIE = "rs_hub_oauth";
 export const HUB_OAUTH_COOKIE_PATH = "/api/agency/oauth";
 export const HUB_OAUTH_TTL_S = 600;
 /** where a person lands after the dance when no (safe) return path was given */
-export const HUB_RETURN_DEFAULT = "/settings#hub"; // ST1 (2026-11-05): the box is on Settings (was /credits#hub)
+export const HUB_RETURN_DEFAULT = "/settings#hub"; // the box is on Settings
 /** a token is refreshed FIRST when it has less than this left */
 export const HUB_REFRESH_MARGIN_MS = 60_000;
 const TIMEOUT_MS = 15_000;
 
-// ── where ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+// ── where ──
 /** the CRM's origin = TRENDING_API_URL's (null = not configured, or not an http(s) URL) */
 export function hubOrigin(apiUrl: string | null | undefined = process.env.TRENDING_API_URL): string | null {
   if (!apiUrl || !apiUrl.trim()) return null;
@@ -42,7 +41,7 @@ export const hubResource = (origin: string): string => `${origin}/api/trends`;
 /** the fixed callback: the brand's app URL + /api/agency/oauth/callback */
 export const hubCallback = (appUrl: string = BRAND.appUrl): string => `${appUrl.replace(/\/+$/, "")}/api/agency/oauth/callback`;
 
-// ── PKCE ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// ── PKCE ──
 const b64url = (b: Buffer): string => b.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 /** S256: base64url(sha256(verifier)) — RFC 7636 §4.2 */
 export const s256 = (verifier: string): string => b64url(createHash("sha256").update(verifier, "ascii").digest());
@@ -52,7 +51,7 @@ export function pkce(rand: (n: number) => Buffer = randomBytes): { verifier: str
   return { verifier, challenge: s256(verifier), state: b64url(rand(24)) };
 }
 
-/** the CRM's authorize URL — every parameter of the contract §1, in its order */
+/** the CRM's authorize URL — every parameter of the contract, in its order */
 export function authorizeUrl(o: { origin: string; challenge: string; state: string; redirectUri?: string }): string {
   const q = new URLSearchParams({
     response_type: "code",
@@ -67,7 +66,7 @@ export function authorizeUrl(o: { origin: string; challenge: string; state: stri
   return `${o.origin}/oauth/authorize?${q.toString()}`;
 }
 
-// ── the way back ───────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the way back ──
 export type HubNotice = "connected" | "denied" | "failed";
 export type CallbackRead = { ok: true; code: string } | { ok: false; notice: Exclude<HubNotice, "connected">; why: string };
 
@@ -114,7 +113,7 @@ export function noticePath(returnTo: string, notice: HubNotice): string {
   return `${path}?${sp.toString()}${hash}`;
 }
 
-// ── the token route's answer ───────────────────────────────────────────────────────────────────────────────────────
+// ── the token route's answer ──
 export type HubTokens = { access: string; refresh: string; expiresAt: string; scope: string };
 const TOKEN_RE = /^[\x21-\x7e]{8,4096}$/;
 /** { access_token, refresh_token, expires_in, scope? } → the pair + expires_at (now + expires_in); a bad shape refused in
@@ -138,9 +137,9 @@ export function needsRefresh(expiresAt: string, now: number = Date.now()): boole
   return !Number.isFinite(t) || t - now < HUB_REFRESH_MARGIN_MS;
 }
 
-// ── the server calls ────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the server calls ──
 /** The CRM's token route said no to a grant (400 / 401, or `error: invalid_grant`): the code or the refresh token is dead —
- *  for a refresh, the connection is revoked. `code` = the CRM's error word, never a body. */
+*  for a refresh, the connection is revoked. `code` = the CRM's error word, never a body. */
 export class HubGrantRefused extends Error {
   constructor(readonly status: number, readonly code: string) {
     super(`Trend Hub refused the sign-in (HTTP ${status}${code ? `, ${code}` : ""}).`);

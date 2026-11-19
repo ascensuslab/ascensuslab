@@ -1,15 +1,14 @@
 "use client";
 
-// The Agency names row + picker (Hairline U5, 2026-10-12 — round 7 CHANGES §9 "Agency names row + picker" (all of
-// it); docs/HAIRLINE_PLAN.md D14; the phone package CHANGES §6 "Agency names row" / "Agency sheet").
+// The Agency names row + picker.
 //   Desktop: the label 12 --m-mute · the chips (22 px, padding 0 3 0 8, radius 4, --m-glass-2 + the edge, 12/500, the
 //   16 × 16 ×) · "none yet" (--m-faint) · the 22 × 22 + (--m-sel while open). The picker: absolute at left 92 / top 30
 //   of the row, 270 wide, padding 6, gap 2, the popup glass radius 8, z 9: the 30 px search, "From the agency’s list"
-//   (11/600 --m-faint), the 32 px rows (free · "added" + tick · "on {character}" at .5). The designer's open points,
-//   answered by the brief: Esc and a click outside close it, the list is alphabetical with the taken names last, a
-//   max height with an inner scroll, "Nothing matches" when nothing does. A free row adds the name at the end, closes
-//   the picker and clears the search; × removes at once (no confirm). A chip whose name the agency no longer lists
-//   carries a --m-faint dot and the tooltip "not on the agency’s list" (D14: a dropped name stays).
+//   (11/600 --m-faint), the 32 px rows (free · "added" + tick · "on {character}" at .5). Esc and a click outside close
+//   it, the list is alphabetical with the taken names last, a max height with an inner scroll, "Nothing matches" when
+//   nothing does. A free row adds the name at the end, closes the picker and clears the search; × removes at once (no
+//   confirm). A chip whose name the agency no longer lists carries a --m-faint dot and the tooltip "not on the agency’s
+//   list" (a dropped name stays).
 //   Phone: the label 13/600, chips 36 tall (14/500, the × 44 × 36), the + 36 × 36; the picker is a sheet at a fixed
 //   top 240 ("Add an agency name" + Done, the 44 px search, 48 px rows with a hairline, the tick slot); a pick keeps it
 //   open (the chip shows behind the scrim); Done / the scrim close it and keep the search.
@@ -60,9 +59,9 @@ export default function AgencyNames({ me, names, characters, list, phone = false
   const [q, setQ] = useState("");
   const rowRef = useRef<HTMLDivElement>(null);
 
-  // (the page keys this row by the character: switching character closes the picker — CHANGES §9)
+  // (the page keys this row by the character: switching character closes the picker)
 
-  // desktop: Esc and a click outside close it (the brief's answer to the designer's open point)
+  // desktop: Esc and a click outside close it
   useEffect(() => {
     if (!open || phone) return;
     const onKey = (e: KeyboardEvent) => {
@@ -90,13 +89,13 @@ export default function AgencyNames({ me, names, characters, list, phone = false
     return () => window.removeEventListener("keydown", onKey);
   }, [open, phone]);
 
-  // until the agency's list answers (or when it cannot), the names our characters carry stand in (brief U5: "until
-  // then the names found on profiles and items") — they show added / on {character}, never a free one
+  // until the agency's list answers (or when it cannot), the names our characters carry stand in — they show added /
+  // on {character}, never a free one
   const rows = agencyRows(list ?? characters.flatMap((c) => c.agency_names ?? []), me, characters, q);
   const pick = (name: string) => {
     onAdd(name);
     setQ("");
-    if (!phone) setOpen(false); // the phone keeps the sheet open (phone CHANGES §6 "Phone decisions")
+    if (!phone) setOpen(false); // the phone keeps the sheet open
   };
 
   const chips = names.map((n) => {

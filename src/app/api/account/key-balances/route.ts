@@ -4,16 +4,13 @@ import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { ProviderKeyConfigError, getProviderKeyBalances } from "@/lib/providerKeyStore";
 import { PROVIDER_IDS, providerOf } from "@/lib/providers";
 
-// Each of the caller's keys of one provider and what is left on it (Costs › Keys — PK1, 2026-10-30, docs/PROVIDER_KEYS.md).
-//
+// Each of the caller's keys of one provider and what is left on it (Settings › Keys; docs/PROVIDER_KEYS.md).
 //   GET ?provider=atlas      → { provider, balances: [{ id, ok: true, balance, cash?, bonus?, frozen?, currency? } | { id, ok: false, error }] }
 //   GET ?provider=openrouter → { provider, balances: [{ id, ok: true, usage, limit, remaining } | { id, ok: false, error }] }
 //                              (limit / remaining null = the key has no cap → "$y used")
 //   GET ?provider=runpod     → { provider, balances: [] } (RunPod has no balance read)
-//
 // Own keys only, undeleted, decrypted here and sent to the provider's free read in parallel. The answer carries ids and
-// numbers only — never a key. Nothing is cached: the client decides when to re-read. The Atlas-only alias
-// /api/account/atlas-balance is gone (PK1 F, 2026-10-30).
+// numbers only — never a key. Nothing is cached: the client decides when to re-read.
 
 export async function GET(req: NextRequest) {
   try {

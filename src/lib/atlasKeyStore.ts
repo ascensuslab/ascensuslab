@@ -1,9 +1,7 @@
-// Per-user Atlas Cloud API keys (Phase Z3 BYOK; several named keys per account since 2026-09-26 — docs/ATLAS_KEYS.md).
-// Server-only. PK1 (2026-10-30 — docs/PROVIDER_KEYS.md): the store is src/lib/providerKeyStore.ts, one store for every
-// provider (Atlas Cloud · OpenRouter · RunPod; the table provider_keys, phase-bs). This file is its Atlas face — thin
-// wrappers with the old names, signatures and shapes, so its importers (the Wan / upscale / carousel / model starts,
-// the settles, the routes, the MCP) do not change. Every rule (encryption with ATLAS_KEY_SECRET, one active key,
-// soft delete, the 23505 retry) lives in the store.
+// Per-user Atlas Cloud API keys (docs/PROVIDER_KEYS.md). Server-only. The store is src/lib/providerKeyStore.ts, one store
+// for every provider (the table provider_keys); this file is its Atlas face — thin wrappers with Atlas-specific names,
+// signatures and shapes for the Wan / upscale / carousel / model starts, the settles, the routes and the MCP. Every
+// rule (encryption with ATLAS_KEY_SECRET, one active key, soft delete, the 23505 retry) lives in the store.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { DeletedKey, KeyBalance, KeyInfo, KeyState, KeySummary } from "@/lib/providerKeys";
@@ -21,7 +19,7 @@ import {
   softDeleteProviderKey,
 } from "@/lib/providerKeyStore";
 
-/** The provider errors under their old names (the same classes: `instanceof` holds either way). */
+/** The provider errors under Atlas names (the same classes: `instanceof` holds either way). */
 export {
   ProviderKeyConfigError as AtlasKeyConfigError,
   ProviderKeyInputError as AtlasKeyInputError,
@@ -35,7 +33,7 @@ export type AtlasKeySummary = KeySummary;
 export type AtlasKeyInfo = KeyInfo;
 export type AtlasKeyDeleted = DeletedKey;
 
-// ── reads ──────────────────────────────────────────────────────────────────
+// ── reads ──
 
 /** The user's live Atlas keys (undeleted): the active one first, then oldest → newest. */
 export function listAtlasKeys(db: SupabaseClient, userId: string): Promise<AtlasKeyInfo[]> {
@@ -73,7 +71,7 @@ export function getAtlasKeyBalances(db: SupabaseClient, userId: string): Promise
   return getProviderKeyBalances(db, userId, "atlas");
 }
 
-// ── writes ─────────────────────────────────────────────────────────────────
+// ── writes ──
 
 /** Make `id` the user's one active Atlas key. */
 export function activateAtlasKey(db: SupabaseClient, userId: string, id: string): Promise<void> {

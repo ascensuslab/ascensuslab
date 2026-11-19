@@ -1,14 +1,11 @@
-// MCP tools · reviews (Hairline A1, 2026-10-12; docs/REVIEWS.md, docs/HAIRLINE_2026-10.md §5.4) — the agent's "show me /
-// let me pick / queue" loop as app-rendered reviews instead of hand-made HTML pages:
+// MCP tools · reviews (docs/REVIEWS.md) — app-rendered reviews instead of hand-made HTML pages:
 //   present_review  a review the app renders at /reviews (Sources · Plan · Results · Compare · Custom) → its id + URL
 //   get_review      the owner's marks (waits up to 45 s for them: marked / queued), per item the effective decision
 //   list_reviews    the reviews, newest first, by status / kind
 //   close_review    done / cancelled (+ the run ids the agent made from it)
-// The same store as the app's routes (src/lib/reviews/store.ts), on the service-role client scoped to ctx.userId. Free:
-// nothing is generated here; a plan's Queue is the OWNER's button in the app (D16), never a tool. Not stopped by the
-// Agent switch (like the manage edits: no spend). R1 (2026-10-15, Daniel: "less opinion, more primitives"): the
-// descriptions say what a tool does, takes and answers — the loop's advice ("tell the owner…", "you are blocked") went;
-// custom takes the "mark" item (a media list with marks, docs/MCP_CHEATSHEET.md).
+// The same store as the app's routes (src/lib/reviews/store.ts), service role scoped to ctx.userId. Free: nothing is
+// generated here; a plan's Queue is the OWNER's button in the app, never a tool. Not stopped by the Agent switch. The
+// descriptions say what a tool does, takes and answers — no advice.
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { BRAND } from "@/lib/brand";
@@ -20,7 +17,7 @@ import { countsOf, KIND_LABEL } from "@/lib/reviews/logic";
 
 export const REVIEWS_TOOL_NAMES = ["present_review", "get_review", "list_reviews", "close_review"] as const;
 
-/** what happens to a review, as facts (R1: one sentence, on present_review only) */
+/** what happens to a review, as facts (on present_review only) */
 const LOOP =
   "The owner marks it at /reviews and presses its one button (a plan: Queue — the APP starts one run of the approved items; " +
   "the others: Send); until then its status is waiting.";

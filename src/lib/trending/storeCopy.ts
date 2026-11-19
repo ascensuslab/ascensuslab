@@ -1,25 +1,15 @@
-// Trending — the store's copier (T1, 2026-10-14; BRIEF §4): what the Trigger.dev task trending-copy runs
-// (src/trigger/trendingCopy.ts). SERVER-ONLY.
-// For each id: read the row; copy only a `pending` one, or a `failed` one tried fewer than MAX_COPY_ATTEMPTS times; every
-// media index through copy.ts (the one copier: originals byte for byte, never re-encoded, the TRENDING_MAX_COPY_BYTES cap,
-// the DNS check on every hop, HEAD-and-reuse, immutable puts, the video's poster via ensurePoster) to the SHARED key
-// (copy.ts sharedItemKey — trending/{network}/{id}/{n}.{ext}); then `files`, copy_status done, copied_at. A failure (an
-// expired link, over the cap, a 404) → failed, copy_attempts + 1, the words in copy_error — and the next id goes on (one
-// item never fails the task). Every write is conditional on the version read (agency_updated_at / scraped_at): a row
-// the webhook changed meanwhile is left pending for its own task.
-// Media changed since the last copy (a new media[].url): the new files go under NEW indexes (max n + 1 …) — the old
-// keys stay (originals are sacred; nothing is ever deleted).
-// Highlights the same (sharedHighlightKey — trending/highlights/{handle}/{id.stamp}/{n}.{ext}, + the cover), profile
-// avatars to sharedAvatarKey (trending/profiles/{network}/{handle}/avatar-{hash}.{ext}).
-// CP1 (2026-10-17, docs/TRENDING.md "Copies on demand (CP1)"): the TASK never copies a `lazy` row (a library item nobody
-// asked for — askCopies flips it to pending before queueing it; a run queued before phase-bf finds its library rows lazy
-// and leaves them). copyStoredNow is the in-process path for an item USED (the Copy sheet's run, copyRun.ts): lazy rows
-// too, the row done at once, and copy.ts copyMany then answers from the shared copy (no per-user download).
-// One storage (OS1, 2026-11-01 — docs/TRENDING.md "One storage (OS1)"): the agency's files sit in OUR bucket under its own
-// keys (trends/…, on our host — own storage by media.ts's host rule). copy.ts passes such a file through (nothing fetched,
-// nothing put) and its `files` entry records the agency's key; a pass-through video whose poster is on our host too records
-// THAT poster (posterForStored) — no still is made, nothing is written into the agency's trends/ namespace. A pass-through
-// with no poster on our host, and every video copied from another host, get the still as before (d.poster).
+// Trending — the store's copier, run by the Trigger.dev task trending-copy (src/trigger/trendingCopy.ts). SERVER-ONLY.
+// For each id: copy only a `pending` row, or a `failed` one tried fewer than MAX_COPY_ATTEMPTS times; every media index
+// goes through copy.ts (originals byte for byte, the size cap, the DNS check on every hop, HEAD-and-reuse, immutable puts,
+// the video's poster) to the SHARED key (trending/{network}/{id}/{n}.{ext}); then `files`, copy_status done. A failure →
+// failed, copy_attempts + 1, the words in copy_error, and the next id goes on (one item never fails the task). Every write
+// is conditional on the version read (agency_updated_at / scraped_at): a row the webhook changed meanwhile is left for its
+// own task. Changed media go under NEW indexes (max n + 1 …) — old keys stay (originals are never deleted).
+// Highlights: sharedHighlightKey (+ the cover); profile avatars: sharedAvatarKey.
+// The TASK never copies a `lazy` row (a library item nobody asked for — askCopies flips it to pending first). copyStoredNow
+// is the in-process path for an item USED (copyRun.ts): lazy rows too, and copyMany then answers from the shared copy.
+// Files already on our bucket (the agency's trends/… keys) pass through: nothing fetched or put, `files` records the
+// agency's key, and a poster on our host is recorded as is — nothing is ever written into the agency's trends/ namespace.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { R2_PUBLIC } from "@/lib/r2";
@@ -47,11 +37,10 @@ const keyOf = (url: string, fallback: string): string => (url.startsWith(`${R2_P
 const due = (status: CopyStatus, attempts: number, lazy = false): boolean =>
   status === "pending" || (status === "failed" && attempts < MAX_COPY_ATTEMPTS) || (lazy && status === "lazy");
 
-/** What a stored file records as its poster (OS1). `use` = this poster as it is: a picture has none; a PASS-THROUGH video
- *  (the media's URL is on our storage and the file IS that URL — copy.ts copyOne) whose media carries a poster on our
- *  storage too → the agency's (the source's thumbnail, saved beside the video). `make` = the still is made next to this
- *  file (d.poster → posterServer.ensurePoster): a video copied from another host, a pass-through with no poster on our
- *  storage (today's behaviour, both). Pure. */
+/** What a stored file records as its poster. `use` = this poster as it is: a picture has none; a PASS-THROUGH video
+*  (its media URL is on our storage) whose media carries a poster on our storage too → that poster. `make` = the still is
+*  made next to this file (posterServer.ensurePoster): a video copied from another host, or a pass-through with no poster
+*  on our storage. Pure. */
 export type PosterChoice = { use: string | null } | { make: string };
 export function posterForStored(m: Pick<TrendingMedia, "kind" | "url" | "poster_url">, fileUrl: string): PosterChoice {
   if (m.kind !== "video") return { use: null };
@@ -246,9 +235,9 @@ export async function copyStored(
   return out;
 }
 
-/** CP1 — items USED (the Copy sheet's run): their store copies made now, in this process, lazy rows included (25 per
- *  call of copyStored) → each row done (or failed with its words, exactly as the task writes it). Never throws: a
- *  failure here only means the caller's own per-user copy runs as before. → the summary (null = it could not run). */
+/** items USED (the Copy sheet's run): their store copies made now, in this process, lazy rows included (25 per call of
+*  copyStored) → each row done or failed, exactly as the task writes it. Never throws: a failure only means the caller's
+*  own per-user copy runs. → the summary (null = it could not run). */
 export async function copyStoredNow(admin: SupabaseClient, ids: readonly string[], log: (line: string) => void = console.info, d: CopyDeps = realDeps): Promise<CopySummary | null> {
   const list = [...new Set(ids.filter((s) => typeof s === "string" && s.length > 0))];
   if (!list.length) return null;

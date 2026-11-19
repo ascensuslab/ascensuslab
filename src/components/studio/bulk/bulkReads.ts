@@ -1,8 +1,8 @@
 "use client";
 
-// The bulk's one read of its own (round 11, slice SR4, 2026-10-31): her versions — the generations the bulk's runs made.
-// Each finished run (a ▶ run, or a batch's child) stamps its row `params.workflow.runId` with its own id (the same read as
-// History's thumbs — runs/useRunData.ts fetchRunThumbs; here the row's id too, for Download's zip — feed/useDownloadSet).
+// The bulk's one read of its own: her versions — the generations the bulk's runs made. Each finished run (a ▶ run, or a
+// batch's child) stamps its row `params.workflow.runId` with its own id (the same read as History's thumbs —
+// runs/useRunData.ts fetchRunThumbs; here the row's id too, for Download's zip — feed/useDownloadSet).
 // Under RLS (the browser's session): only the user's own rows. Nothing is written, nothing is spent.
 
 import { createClient } from "@/lib/supabase/client";

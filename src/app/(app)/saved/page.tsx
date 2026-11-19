@@ -1,7 +1,7 @@
 "use client";
 
-// Saved (slice SV1, 2026-10-19 — docs/SAVED.md): the user's own folders of agency reels; the page is
-// src/components/saved/SavedPage.tsx. Shell + auth live in (app)/layout.tsx.
+// Saved (docs/SAVED.md): the user's own folders of agency reels; the page is src/components/saved/SavedPage.tsx. Shell +
+// auth live in (app)/layout.tsx.
 
 import { Suspense } from "react";
 import SavedPage from "@/components/saved/SavedPage";

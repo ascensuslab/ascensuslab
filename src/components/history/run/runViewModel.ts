@@ -1,8 +1,7 @@
-// The run view's PURE model (slice U2, 2026-10-12 — round 7 CHANGES §7 "Run view" (Run.dc.html): one ITEM per page, "what
-// went in / what came out" at every step). No React, no browser: scripts/runs-ui-golden.mts imports it as is.
-// Built on the run's model as the old view read it (src/components/runs/runModel.ts buildModel — the rows under RLS,
-// kept) + each step's resolved fields (useStepInputs) + the call view (runs/callView.ts — the LLM's request and response
-// as stored). The words follow the spec's step table as the copy pattern; the data is the real run's:
+// The run view's PURE model: one ITEM per page, "what went in / what came out" at every step. No React, no browser:
+// scripts/runs-ui-golden.mts imports it as is.
+// Built on the run's model (src/components/runs/runModel.ts buildModel — the rows under RLS) + each step's resolved
+// fields (useStepInputs) + the call view (runs/callView.ts — the LLM's request and response as stored):
 //   - the item bar: "fde5/c-005" · "5 of 28" · prev / next · "Failed" (red) · Copy id · Open workflow
 //   - the facts row: the character · the workflow + "v2" · "Wed 7 Oct · 11:12 · 27 s" · Spent (hidden at 0)
 //   - the Steps: number · title · kind ("Measure", "Script", "LLM · Gemini 3.8 Flash", "Model · Wan 3.0 Prime") · the time
@@ -12,13 +11,12 @@
 //     typed blocks — key / value rows, files (84 px, the @tag the prompt uses, a caption), text boxes (prose 13 px /
 //     JSON 11.5 mono, each with its max height), the error block ("Failed after 11.2 s · try 1 of 1", the line, "The 5
 //     files above were being sent when it stopped."), and for a finished paid step the media it made
-//   - a cost shows only where a step costs (an LLM's "Cost $0.007", a model's on the key); free steps show a time only
-//     (CHANGES §7 "Decisions": "A cost shows only where a step costs"; the round 7 rule "a zero price is never shown").
-// The run-level page (`/history/<run>` of a batch, not drawn — "build plainly"): the facts, the outputs as flush rows (each
-// opens its item), the parent's own steps if it has any.
-// PV1 (2026-10-30 — Daniel: "trackable and visible if I want to, not necessarily always visible"): a step's details name
-// who served it — an LLM step's model row "Gemini 3.8 Flash · OpenRouter", a paid step's "Provider · Atlas Cloud" (RunPod
-// for the GPU worker); the step list's kinds and the headers keep the model names only.
+//   - a cost shows only where a step costs (an LLM's "Cost $0.007", a model's on the key); free steps show a time only;
+//     a zero price is never shown.
+// The run-level page (`/history/<run>` of a batch): the facts, the outputs as flush rows (each opens its item), the
+// parent's own steps if it has any.
+// A step's details name who served it — an LLM step's model row "Gemini 3.8 Flash · OpenRouter", a paid step's
+// "Provider · Atlas Cloud" (RunPod for the GPU worker); the step list's kinds and the headers keep the model names only.
 
 import { callView, type CallView } from "@/components/runs/callView";
 import {
@@ -45,7 +43,7 @@ const num = (v: unknown): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
-// ── the copy (CHANGES §7 "Run view › Copy"; fixed strings) ──────────────────────────────────────────────────────────
+// ── the copy (fixed strings) ────────────────────────────────────────────────────────────────────────────────────
 export const RV_COPY = {
   back: "Back (esc)",
   backLabel: "Back",
@@ -118,8 +116,8 @@ export type Block =
   | { type: "media"; title: string; files: FileCard[] }
   | { type: "note"; title: ""; text: string };
 
-/** the text boxes' max heights (CHANGES §7 "Blocks › Text"): Notes 160, System 200, Message for Gemini 240, Answer 380,
- *  the Prompt 480 where it is made / 200 where it is sent; the default 320 */
+/** the text boxes' max heights: Notes 160, System 200, Message for Gemini 240, Answer 380, the Prompt 480 where it is
+ *  made / 200 where it is sent; the default 320 */
 export const MAX_H = { notes: 160, system: 200, message: 240, answer: 380, promptMade: 480, promptSent: 200, default: 320 } as const;
 
 const MEDIA_RE = /^https?:\/\/[^\s]+\.(mp4|webm|mov|png|jpe?g|webp|gif|avif)(\?|#|$)/i;
@@ -187,7 +185,7 @@ const card = (url: string, names: FileNames, fallbackTag: string | null = null):
   return { tag: known?.tag ?? fallbackTag, url, video: VIDEO_RE.test(url), cap, pos: /^Face/.test(cap) ? "50% 12%" : "50% 50%" };
 };
 
-// the words of the keys (the spec's table: "Longest", "Length", "Size", "Frames" …); the rest humanized
+// the words of the keys ("Longest", "Length", "Size", "Frames" …); the rest humanized
 const LABEL: Record<string, string> = {
   maxSeconds: "Longest",
   seconds: "Length",
@@ -288,8 +286,7 @@ const prettyJson = (s: string): { text: string; mono: boolean } => {
 };
 
 /** message parts — the llm node's own shape ({ text } | { file, kind }) or the request's ({ type: "text" | "image_url" | …
- *  }) — → the text, each text part on its own line, `[video]` / `[image]` where a file sits, and the files in order
- *  (CHANGES §7 "Decisions": "Messages show [video] / [image] in the text and list the files under it") */
+ *  }) — → the text, each text part on its own line, `[video]` / `[image]` where a file sits, and the files in order */
 function partsOf(v: unknown, names: FileNames): { text: string; files: FileCard[] } | null {
   if (!Array.isArray(v) || !v.length || !v.every((p) => isObj(p) && (typeof p.text === "string" || typeof p.file === "string" || typeof p.type === "string"))) return null;
   const lines: string[] = [];
@@ -366,8 +363,8 @@ export type StepRow = {
   running: boolean;
   /** not reached yet (a live item) */
   dim: boolean;
-  /** PG1 (2026-10-19): a running step's REAL progress, beside its time — a gpu step: the worker's "42 %"; a map step
-   *  (the carousel's edit): "3 of 8" made; null = none (no bar, the clock only — a Wan step sends no number) */
+  /** a running step's REAL progress, beside its time — a gpu step: the worker's "42 %"; a map step (the carousel's
+   *  edit): "3 of 8" made; null = none (no bar, the clock only — a Wan step sends no number) */
   live: { pct: number; text: string; sweep: boolean } | null;
 };
 
@@ -417,7 +414,7 @@ export function stepRows(
   it: Pick<RunItem, "steps" | "status">,
   names: Readonly<Record<string, string>>,
   now: number,
-  /** PG1: the running gpu steps' row progress (useSwapProgress — generation id → progress) */
+  /** the running gpu steps' row progress (useSwapProgress — generation id → progress) */
   swap?: Readonly<Record<string, SwapProgress | null>>,
 ): { rows: StepRow[]; groups: StepGroup[] } {
   const live = it.status === "running" || it.status === "queued" || it.status === "paused";
@@ -449,7 +446,7 @@ export type StepCtx = {
   def: WorkflowDefinition | null;
   /** model id → its own name */
   names: Readonly<Record<string, string>>;
-  /** PV1: model id → who serves it (useRunData's lookups); absent → the step kind's provider */
+  /** model id → who serves it (useRunData's lookups); absent → the step kind's provider */
   providers?: Readonly<Record<string, ProviderId>>;
   /** the step's resolved fields (useStepInputs; null = not read / none) */
   inputs: Obj | null;
@@ -519,7 +516,7 @@ export function stepColumns(g: StepGroup, ctx: StepCtx): StepView2 {
       const req = isObj(outs.request) ? (outs.request as Obj) : {};
       const rf = isObj(req.response_format) ? (req.response_format as Obj) : null;
       const js = rf && isObj(rf.json_schema) ? (rf.json_schema as Obj) : null;
-      // PV1: the model and who served it ("Gemini 3.8 Flash · OpenRouter")
+      // the model and who served it ("Gemini 3.8 Flash · OpenRouter")
       const rows: KvRow[] = [{ k: "Model", v: [cv.model, providerName(cv.provider)].filter(Boolean).join(" · ") }];
       const t = num(req.temperature);
       if (t !== null) rows.push({ k: "Temperature", v: String(t) });
@@ -545,7 +542,7 @@ export function stepColumns(g: StepGroup, ctx: StepCtx): StepView2 {
       if (!failed) cameOut.push(...valueBlocks(outs, fnames));
     }
   } else if (g.kind === "measure") {
-    // the clip is @Video1 whatever the job says (the spec's step 1: files @Video1 "Clip · 0:13"), even before a job exists
+    // the clip is @Video1 whatever the job says (files @Video1 "Clip · 0:13"), even before a job exists
     const clip = str(ins.video);
     const sec = num(outs.seconds);
     const own = new Map(fnames);
@@ -596,7 +593,7 @@ export function stepColumns(g: StepGroup, ctx: StepCtx): StepView2 {
       cameOut.push(...valueBlocks(rest, fnames, { promptH: MAX_H.promptMade }));
     }
   } else if (PAID(g.kind)) {
-    // the files sent, with the names the prompt uses; the settings; the prompt (CHANGES §7 step 9)
+    // the files sent, with the names the prompt uses; the settings; the prompt
     const all: string[] = [];
     for (const [k, v] of Object.entries(ins)) if (!HIDE.has(k) && k !== "prompt" && isMediaValue(v)) mediaUrls(v, all);
     let iv = 0;
@@ -607,7 +604,7 @@ export function stepColumns(g: StepGroup, ctx: StepCtx): StepView2 {
     const id = modelIdOf(def, g.key, outs) ?? str(ins.model);
     const rows: KvRow[] = [];
     if (id) rows.push({ k: "Model", v: names[id] ?? id });
-    // PV1: who served it (Atlas Cloud's models, RunPod's worker)
+    // who served it (Atlas Cloud's models, RunPod's worker)
     const by = providerName((id ? ctx.providers?.[id] : undefined) ?? providerOfStepKind(g.kind));
     if (by) rows.push({ k: "Provider", v: by });
     const set: Obj = {};
@@ -747,10 +744,10 @@ export function modelIdsOf(m: RunModel): string[] {
   return [...ids].sort();
 }
 
-// ── the phone (design/handoff-phone-2026-10-12 CHANGES §4 "Run view", P-Run.dc.html) ──────────────────────────────────
+// ── the phone ───────────────────────────────────────────────────────────────────────────────────────────────────────
 /** the open step's parts, stacked: "Went in", "Came out" — and for a paid step the Prompt as its own part AFTER the
- *  error (the phone's "Prompt after the error": the error is on screen without scrolling past the prompt, and "The 5
- *  files above…" becomes true), its text box untitled. Empty parts are left out. */
+ *  error (the error is on screen without scrolling past the prompt, and "The 5 files above…" becomes true), its text
+ *  box untitled. Empty parts are left out. */
 export type PhonePart = { label: string; blocks: Block[] };
 export const RV_PHONE_COPY = { steps: "Steps", prompt: "Prompt", spent: "Spent", copyId: "Copy id", copied: "Copied", openWorkflow: "Open workflow" } as const;
 export function phoneParts(col: Pick<StepView2, "wentIn" | "cameOut">, kind: string): PhonePart[] {

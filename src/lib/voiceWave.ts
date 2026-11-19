@@ -1,8 +1,6 @@
-// The voice tile's waveform (CH1, 2026-11-05 — opus5-changes/2026-11-05-character-library-voices-ch1/BRIEF.md §2; Daniel:
-// "instead make it like a … visual indicator of the voice, not just like the basic play button … a visual representation of
-// the voice, so it looks nice"). PURE (no React, no fetch, no Web Audio): the Character page's VoiceTile
-// (src/components/characters/VoiceTile.tsx) decodes a sample once and hands its channels here; scripts/characters-ui-golden.mts
-// pins every function.
+// The voice tile's waveform. PURE (no React, no fetch, no Web Audio): the Character page's VoiceTile
+// (src/components/characters/VoiceTile.tsx) decodes a sample once and hands its channels here;
+// scripts/characters-ui-golden.mts pins every function.
 //   peaksOf(samples, n)    a decoded sample (one channel, or every channel) → n RMS buckets, the loudest = 1 (3 decimals);
 //                          silence / nothing → n zeros
 //   seededBars(id, n)      the pattern drawn when there is nothing to decode (the agency's host sends no CORS headers, a bad
@@ -12,8 +10,8 @@
 //   barHeights(v, h, min)  the bars' heights in px (min … h)
 //   voiceClock(t, d)       "0:00 / 0:07" (the duration "–:––" until the sample's metadata is read — preload none)
 //   canDecodeSample(url)   the sample can be read by fetch (our storage answers CORS for the app's origins); the agency's
-//                          media host does not (its preflight answers 204 without Access-Control headers — probed
-//                          2026-11-05), so its samples draw the seeded bars and nothing is fetched (no console error)
+//                          media host does not (its preflight answers 204 without Access-Control headers), so its samples
+//                          draw the seeded bars and nothing is fetched (no console error)
 import { isOwnStorageUrl } from "@/lib/media";
 
 /** the bars of a voice tile */

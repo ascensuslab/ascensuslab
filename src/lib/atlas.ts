@@ -1,29 +1,10 @@
-// Atlas Cloud transport — the Wan 3.0 video generator (from 2026-09-24). Async
-// model calls, all on the CALLER's own Atlas key: Wan 3.0 Prime
-// (alibaba/wan-3.0-prime/reference-to-video, generateVideo) replaces people in
-// a clip — see src/lib/wan/. (Carousel v2's Nano Banana slide edits —
-// submitNano, fetchAsDataUri — went with the image pipeline on 2026-09-26; tag
-// image-pipeline-final.) Carousels came back 2026-10-04 (docs/CAROUSELS.md):
-// submitNanoEdit — Nano Banana 2 edit, one 3:4 slide per generateImage call.
-// Settling: Atlas HAS webhooks (docs/en/webhooks) — submits carry webhook_url
-// when ATLAS_WEBHOOK_BASE_URL is set (prod), and /api/webhooks/atlas settles
-// the row the moment it finishes. Polling /prediction/{id} remains the
-// local-dev path (Atlas requires a public https callback) and the documented
-// fallback. Signed output URLs are never logged; settling mirrors them to R2
-// immediately.
-//
-// BYOK (Phase Z3): every call takes the CALLER's Atlas key explicitly — there
-// is no ambient env key. Routes resolve it per user via atlasKeyStore; keys
-// are never logged.
-// Upscale (2026-09-30, docs/UPSCALE.md): BytePlus's video upscaler
-// (byteplus/video/upscaler) goes through the same generateVideo + /prediction
-// (submitUpscale beside submitWan; one transport, postGenerateVideo) and settles
-// through the same path (wanSettle).
-// Models (2026-10-06, docs/MODELS.md — Daniel: "full access to every tool that's available … for the
-// agent, through the MCP"): the generic run (src/lib/models/run.ts) submits ANY model through the one
-// transport, postGenerate (exported; generateAudio joins the endpoints), and polls on the model's own
-// result path (getPrediction's `resultPath`: /model/prediction/{id} for most, /model/result/{id} for
-// Kling, Veo 3.1 …). A done answer with more than one output carries every output (`urls`, `nsfwEach`).
+// Atlas Cloud transport — async model calls, all on the CALLER's own Atlas key (BYOK: no ambient env key; routes
+// resolve it per user via atlasKeyStore; keys are never logged). Wan 3.0 Prime (submitWan — see src/lib/wan/), the
+// BytePlus upscaler (submitUpscale), Nano Banana 2 carousel slide edits (submitNanoEdit), and ANY catalog model through
+// postGenerate (src/lib/models/run.ts), polled on the model's own result path.
+// Settling: submits carry webhook_url when ATLAS_WEBHOOK_BASE_URL is set (prod), and /api/webhooks/atlas settles the row
+// the moment it finishes. Polling remains the local-dev path (Atlas requires a public https callback) and the fallback.
+// Signed output URLs are never logged; settling mirrors them to R2 immediately (wanSettle.ts).
 
 import { userAgent } from "@/lib/brand";
 import { NANO_EDIT_MODEL } from "@/lib/carousel/types";
@@ -32,9 +13,8 @@ import type { WanSettings } from "@/lib/wan/types";
 
 const IMAGE_BASE = "https://api.atlascloud.ai/api/v1";
 
-/** Cloudflare in front of Atlas refuses some default client signatures (HTTP 403, error code
- *  1010 — the WAN3.0 handoff §6.2 hit it with Python's urllib), so EVERY Atlas request says it
- *  is a browser-like client. Node's fetch passes today; this keeps it that way. */
+/** Cloudflare in front of Atlas refuses some default client signatures (HTTP 403, error code 1010 — seen with Python's
+ *  urllib), so EVERY Atlas request says it is a browser-like client. */
 export const ATLAS_UA =
   `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) ${userAgent}`;
 
@@ -58,13 +38,11 @@ export async function validateAtlasKey(key: string): Promise<{ valid: boolean; r
   return { valid: true };
 }
 
-// ── the key's balance (Costs › Keys, 2026-09-26 — Daniel: "just convenient") ──
-// Atlas's Billing Public API lives on its own prefix, NOT under /api/v1: GET
-// https://api.atlascloud.ai/public/v1/balance (verified 2026-09-26 — every /api/v1 variant 404s).
-// The answer is money objects, value as a STRING: { object: "balance", available: { value:
-// "29.695968", currency: "usd" }, cash, bonus, subscription_bonus, frozen, credit_grant: {…} }.
-// `available` is what the key can still spend; bonus = bonus + subscription_bonus (Atlas's
-// promotional money, also USD — there is no separate "credits" unit). A free read: no charge.
+// ── the key's balance (Costs › Keys) ──
+// Atlas's Billing Public API lives on its own prefix, NOT under /api/v1: GET https://api.atlascloud.ai/public/v1/balance
+// (every /api/v1 variant 404s). The answer is money objects with value as a STRING: { object: "balance", available:
+// { value: "29.69", currency: "usd" }, cash, bonus, subscription_bonus, frozen, credit_grant }. `available` is what the
+// key can still spend; bonus = bonus + subscription_bonus (also USD). A free read.
 
 const BILLING_BASE = "https://api.atlascloud.ai/public/v1";
 
@@ -118,7 +96,7 @@ export async function getAtlasBalance(key: string): Promise<AtlasBalance> {
   };
 }
 
-// ── a submit's answer + the poll ───────────────────────────────────────────
+// ── a submit's answer + the poll ──
 export type AtlasSubmit =
   | { ok: true; id: string }
   /** `httpStatus` = Atlas's own answer when it answered (401/403 = the key was refused); absent = no answer */
@@ -126,25 +104,23 @@ export type AtlasSubmit =
 
 export type AtlasPrediction =
   | { state: "processing" }
-  /** `url` / `nsfw` = the first output (every caller before 2026-10-06 reads these). A prediction with MORE
-   *  than one output (a Kling pair, n images) also carries all of them, in Atlas's order: `urls` (urls[0] =
-   *  url) and `nsfwEach` (one flag per url). One output: neither is set — the answer is the pre-2026-10-06
-   *  shape byte for byte (upscale:golden deep-compares it). Readers take `urls ?? [url]`. */
+  /** `url` / `nsfw` = the first output. A prediction with MORE than one output also carries all of them, in Atlas's
+   *  order: `urls` (urls[0] = url) and `nsfwEach`. One output: neither is set (upscale:golden deep-compares that shape).
+   *  Readers take `urls ?? [url]`. */
   | { state: "done"; url: string; nsfw: boolean; urls?: string[]; nsfwEach?: boolean[] }
   | { state: "failed"; error: string }
   | { state: "error"; error: string }; // transient — next tick retries
 
-/** Where a prediction is read (docs/MODELS.md; the model's schema names it): /model/prediction/{id} for
- *  most models, /model/result/{id} for some (Kling, Veo 3.1, lipsync …). Same answer shape on both. */
+/** Where a prediction is read (the model's schema names it): /model/prediction/{id} for most models,
+ *  /model/result/{id} for some (Kling, Veo 3.1, lipsync …). Same answer shape on both. */
 export type AtlasResultPath = "prediction" | "result";
 
 /** The statuses a prediction ends on without an output (read from a non-2xx answer too). */
 const ENDED_WITHOUT_OUTPUT = new Set(["failed", "canceled", "cancelled", "expired", "timeout"]);
 
-/** A finished prediction's `outputs` (+ `has_nsfw_contents`) → the done answer, or "completed with no
- *  output". Every item is read — a URL string (Wan, the upscalers) or an `{ url }` object (as the shell
- *  recipe reads it); an item that is neither is skipped, and each flag stays with ITS output's index.
- *  Shared by the poll (getPrediction) and the webhook (/api/webhooks/atlas). Pure. */
+/** A finished prediction's `outputs` (+ `has_nsfw_contents`) → the done answer, or "completed with no output". An item
+ *  is a URL string or an `{ url }` object; anything else is skipped, and each flag stays with ITS output's index. Shared
+ *  by the poll and the webhook. Pure. */
 export function predictionDone(outputs: unknown, nsfwFlags: unknown): AtlasPrediction {
   const list = Array.isArray(outputs) ? outputs : [];
   const flags = Array.isArray(nsfwFlags) ? nsfwFlags : [];
@@ -175,14 +151,11 @@ export async function getPrediction(key: string, id: string, resultPath: AtlasRe
   } catch (e) {
     return { state: "error", error: e instanceof Error ? e.message : String(e) };
   }
-  // Atlas answers a FAILED task with an HTTP error status — 400, then 500 on later reads — and the
-  // task itself in the body: data.status "failed", data.error the reason (seen 2026-09-30 on the
-  // upscalers, SCRIPTS/video_upscale.sh reads the body for that reason). So the body is read
-  // whatever the status: a non-2xx carrying a task that ENDED is that ending; any other non-2xx
-  // (a 401, a 404, a 5xx without a task) stays transient — the next tick asks again.
-  // The task is the body's `data` (Atlas's wrapper, { code, message, data }); a flat body — the task at the
-  // top level, as some /result answers may come — is read too (2026-10-06: a body with a `status` and no
-  // `data` object IS the task).
+  // Atlas answers a FAILED task with an HTTP error status — 400, then 500 on later reads — and the task itself in the
+  // body: data.status "failed", data.error the reason. So the body is read whatever the status: a non-2xx carrying a task
+  // that ENDED is that ending; any other non-2xx (401, 404, a 5xx without a task) stays transient — the next tick asks
+  // again. The task is the body's `data` ({ code, message, data }); a flat body (a `status` and no `data` object) IS the
+  // task, as some /result answers come.
   let data: {
     status?: string;
     outputs?: unknown[];
@@ -236,9 +209,8 @@ export function atlasFailureReason(
   return fallback;
 }
 
-// ── Wan 3.0 Prime: upload + submit (WAN3.0 atlas.py, handoff §6.1) ──────────
-// Settling (poll / webhook → R2 mirror) is src/lib/wanSettle.ts; getPrediction
-// above serves both models.
+// ── Wan 3.0 Prime: upload + submit ──
+// Settling (poll / webhook → R2 mirror) is src/lib/wanSettle.ts.
 
 const WAN_MODEL = "alibaba/wan-3.0-prime/reference-to-video";
 
@@ -246,15 +218,15 @@ const WAN_MODEL = "alibaba/wan-3.0-prime/reference-to-video";
 export type WanRefer = { url: string; type: "image" | "video" };
 export type AtlasUpload = { ok: true; url: string } | { ok: false; error: string };
 
-// atlas.py retries these (and network errors) with a growing pause
+// retried (with network errors) with a growing pause
 const RETRY_STATUS = new Set([429, 500, 502, 503, 504]);
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const isTimeout = (e: unknown) =>
   e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
 
-/** POST /model/uploadMedia (multipart, field `file`) → a URL Atlas can read. Up to 3 tries on
- *  429 / 5xx / network trouble, like atlas.py (an extra upload is harmless); a timeout is final
- *  (the caller's time budget is spent). The URL comes back as url | data.url | data.download_url. */
+/** POST /model/uploadMedia (multipart, field `file`) → a URL Atlas can read. Up to 3 tries on 429 / 5xx / network
+ *  trouble (an extra upload is harmless); a timeout is final (the caller's time budget is spent). The URL comes back as
+ *  url | data.url | data.download_url. */
 export async function uploadMedia(
   key: string,
   bytes: Buffer,
@@ -302,10 +274,9 @@ export async function uploadMedia(
   return { ok: false, error: last };
 }
 
-/** POST /model/generateVideo → the prediction id. The body is atlas.py's request: model, prompt,
- *  refers (pictures in @Image order, then the clip), then the settings as they are (resolution,
- *  duration, ratio, audio, enable_thinking, seed only when set), plus webhook_url when given.
- *  (postGenerateVideo: only a 429 is retried.) */
+/** POST /model/generateVideo → the prediction id. The body: model, prompt, refers (pictures in @Image order, then the
+ *  clip), then the settings (resolution, duration, ratio, audio, enable_thinking, seed only when set), plus webhook_url
+ *  when given. Only a 429 is retried. */
 export async function submitWan(key: string, args: {
   prompt: string;
   refers: WanRefer[];
@@ -334,9 +305,8 @@ async function postGenerateVideo(key: string, body: string, timeoutMs = 60_000):
 /** The provider's three submit endpoints (the model's schema names its one — docs/MODELS.md). */
 export type AtlasEndpoint = "generateVideo" | "generateImage" | "generateAudio";
 
-/** The one submit transport — generateVideo (Wan, the upscaler), generateImage (carousel slides,
- *  submitNanoEdit) and, for the generic model run (src/lib/models/run.ts), any of the three: the same
- *  answer shape, the same 429-only retry. `body` is the JSON as it goes on the wire. */
+/** The one submit transport — generateVideo, generateImage and generateAudio: the same answer shape, the same 429-only
+ *  retry. `body` is the JSON as it goes on the wire. */
 export async function postGenerate(
   key: string,
   endpoint: AtlasEndpoint,
@@ -377,22 +347,18 @@ export async function postGenerate(
   }
 }
 
-// ── BytePlus video upscaler (2026-09-30, docs/UPSCALE.md) ────────────────────
-// Daniel: "Our winner was BytePlus 720p/60fps. Just add BytePlus with 720p and 1080p, 60 fps."
-// The body is the shell recipe's (SCRIPTS/video_upscale.sh, the byteplus branch of upscale_one)
-// with v1's fixed choices — only the resolution varies; `npm run upscale:golden` holds it to the
-// recipe's own jq output, key order included. `video_url` is our own storage URL as it is (Atlas's
-// model page: "Must be a publicly accessible HTTP(S) URL … BytePlus fetches the video before
-// processing"; the recipe passes URLs through the same way). Output: data.outputs[0], an mp4 URL.
+// ── BytePlus video upscaler (docs/UPSCALE.md) ──
+// The body matches the shell recipe's (the byteplus branch); only the resolution varies; `npm run upscale:golden`
+// holds it to the recipe's own output, key order included. `video_url` is our own storage URL as it is (BytePlus
+// fetches the video itself; it must be publicly accessible). Output: data.outputs[0], an mp4 URL.
 
 export const UPSCALE_MODEL = "byteplus/video/upscaler";
-/** v1's fixed settings (not in the UI): standard engine (professional is ~10× the price), high
- *  bitrate, the "common" scene, 60 fps frame interpolation */
+/** the fixed settings (not in the UI): standard engine (professional is ~10× the price), high bitrate, the "common"
+ *  scene, 60 fps frame interpolation */
 export const UPSCALE_FIXED = { engine: "byteplus", toolVersion: "standard", bitrate: "high", scene: "common", fps: 60 } as const;
 
-/** generateVideo's body for one upscale — the recipe's jq object: model, video_url, tool_version,
- *  resolution, bitrate_level, then scene (the standard engine only), then fps — plus webhook_url
- *  (prod) last, as submitWan adds it. */
+/** generateVideo's body for one upscale: model, video_url, tool_version, resolution, bitrate_level, then scene (the
+ *  standard engine only), then fps — plus webhook_url last. */
 export function upscaleRequestBody(videoUrl: string, resolution: UpscaleResolution, webhookUrl?: string): Record<string, unknown> {
   return {
     model: UPSCALE_MODEL,
@@ -418,16 +384,14 @@ export async function submitUpscale(key: string, args: {
   return postGenerateVideo(key, JSON.stringify(upscaleRequestBody(args.videoUrl, args.resolution, args.webhookUrl)), args.timeoutMs);
 }
 
-// ── Nano Banana 2 edit — carousel slides (2026-10-04, docs/CAROUSELS.md) ─────
-// One 3:4 photo per call, 1K, on the user's own key: image 1 = the source photo, image 2 = the
-// character's face reference (left out when the face is hidden). The body is the doc's Settings row
-// (make_carousels.py → ab_run.generate), key order included — `npm run carousel:golden` holds it —
-// plus webhook_url (prod) last, as submitWan adds it. Output: data.outputs[0], an image URL.
-// The settle (wanSettle) is the Wan one: the same "atlas:" prefix, the same /prediction.
+// ── Nano Banana 2 edit — carousel slides (docs/CAROUSELS.md) ──
+// One 3:4 photo per call, 1K, on the user's own key: image 1 = the source photo, image 2 = the character's face
+// reference (left out when the face is hidden). Key order is pinned by `npm run carousel:golden`; webhook_url last.
+// Output: data.outputs[0], an image URL. Settled like Wan: the same "atlas:" prefix, the same /prediction.
 
 export { NANO_EDIT_MODEL };
 
-/** generateImage's body for one slide (the doc's Settings row) + webhook_url when given, last. */
+/** generateImage's body for one slide + webhook_url when given, last. */
 export function nanoEditRequestBody(prompt: string, images: string[], webhookUrl?: string): Record<string, unknown> {
   return {
     model: NANO_EDIT_MODEL,
@@ -446,9 +410,8 @@ export function nanoEditRequestBody(prompt: string, images: string[], webhookUrl
   };
 }
 
-/** Submit one slide on the user's key → the prediction id. POST /model/generateImage; only a 429
- *  is retried (twice, 3 s / 6 s) — a 5xx or a timeout may already have started a PAID job (the
- *  doc: "Never retry the submit"). 401/403 come back with httpStatus (the key was refused). */
+/** Submit one slide on the user's key → the prediction id. Only a 429 is retried (twice, 3 s / 6 s) — a 5xx or a timeout
+ *  may already have started a PAID job: never retry the submit. 401/403 come back with httpStatus (the key was refused). */
 export async function submitNanoEdit(key: string, args: {
   prompt: string;
   /** Atlas-readable URLs (uploadMedia's): [photo] or [photo, face] */
@@ -461,13 +424,11 @@ export async function submitNanoEdit(key: string, args: {
   return postGenerate(key, "generateImage", body, args.timeoutMs);
 }
 
-// ── the QUOTE (QP1, 2026-10-21 — Daniel: "is there a way to get active prices or do we have to calculate these things?")
-// POST /api/v1/model/calculate on the CALLER's key, the SAME body as a submit (`model` + the inputs): creates no task,
-// charges nothing, answers { code: 200, msg: "succeed", data: { price: "1.26", origin_price: "1.4", discount: "90",
-// estimated?: true, estimate_partial?: true, estimated_tokens?: 152100 } } — `price` is AFTER the account's own discount
-// (`discount` = the % of the list price the account pays: 90 = 10 % off; 100 = none); every number a string. Documented
-// on the provider's billing page, "Estimating cost before you generate". src/lib/models/quote.ts is the one caller (its
-// 60 s cache, the words); a quote never blocks a run: any trouble → null and one logged line.
+// ── the QUOTE ──
+// POST /api/v1/model/calculate on the CALLER's key, the SAME body as a submit: creates no task, charges nothing, answers
+// { code: 200, data: { price: "1.26", origin_price: "1.4", discount: "90", estimated?, estimate_partial?,
+// estimated_tokens? } } — `price` is AFTER the account's discount (`discount` = the % of the list price paid: 90 = 10 %
+// off); every number a string. src/lib/models/quote.ts is the one caller; a quote never blocks a run: any trouble → null.
 
 export type AtlasQuote = {
   /** what the run costs on THIS key (after the account's discount), USD */
@@ -492,9 +453,9 @@ const numOf = (v: unknown): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
-/** The quote answer → an AtlasQuote, strictly: code 200 (when given) + a `data` object whose `price` is a finite
- *  number ≥ 0 (string or number); `discount` "90" → 0.9 (a value already ≤ 1 is taken as the fraction); anything else
- *  → null. Pure (the golden pins it on the measured answers). */
+/** The quote answer → an AtlasQuote, strictly: code 200 (when given) + a `data` object whose `price` is a finite number
+ *  ≥ 0 (string or number); `discount` "90" → 0.9 (a value already ≤ 1 is taken as the fraction); anything else → null.
+ *  Pure. */
 export function readQuote(json: unknown): AtlasQuote | null {
   if (!json || typeof json !== "object" || Array.isArray(json)) return null;
   const top = json as { code?: unknown; data?: unknown };

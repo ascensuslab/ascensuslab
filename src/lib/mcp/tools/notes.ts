@@ -1,11 +1,8 @@
-// MCP tools · notes (2026-10-06, opus5-changes/2026-10-07-models/g-sent-notes) — the posting hand-off and the "why":
-//   mark_sent     the "sent" mark on finished jobs (Daniel: "we can have like a 'what got sent' tag so we can track good
-//                 generations always") — History's chip + Sent filter, list_jobs {sent}, get_job's `sent`
-//   set_job_note  why a job was made, kept on it (the designer's "Why" fold in History; get_job's `notes`)
-// The same cores as the session routes (src/lib/jobNotesServer.ts markSent / setJobNote — POST /api/history/sent and
-// /api/history/note), on the service-role client scoped to ctx.userId; the shapes are src/lib/jobNotes.ts. Free
-// edits: no cap, no slot, and (like the manage edits) not stopped by the Agent switch. The mark's / note's author is
-// this connection: by "agent", name = the token's name.
+// MCP tools · notes — the posting hand-off and the "why":
+//   mark_sent     the "sent" mark on finished jobs — History's chip + Sent filter, list_jobs {sent}, get_job's `sent`
+//   set_job_note  why a job was made (History's "Why" fold; get_job's `notes`)
+// The same cores as the session routes (src/lib/jobNotesServer.ts), service role scoped to ctx.userId. Free edits: no cap,
+// no slot, not stopped by the Agent switch. The author is this connection: by "agent", name = the token's name.
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { NOTE_MAX } from "@/lib/jobNotes";

@@ -1,9 +1,7 @@
-// Recreate (slice AR3, 2026-10-24 — opus5-changes/2026-10-24-adam-review/BRIEFS.md "AR3"; Daniel: "when you go on profiles
-// … a bunch of posts … select multiple … recreate images with Qwen in bulk … I won't really be using this but it just needs
-// to be an option"). PURE and client-safe: TrendingPage, TrendingSelect, RecreateSheet and the goldens
-// (scripts/trending-ui-golden.mts (n), scripts/workflows-routes-golden.mts AR3) read it.
-//   - what a profile's Select mode may take: a reel (Copy … reels — trendingModel.selectable) or a POST (a carousel item
-//     whose slide 1 is a picture with its URL — `recreatable`); a post whose slide 1 is a video is not pickable
+// Recreate: a profile's posts recreated with Qwen in bulk. PURE and client-safe: TrendingPage, TrendingSelect,
+// RecreateSheet and the goldens (scripts/trending-ui-golden.mts, scripts/workflows-routes-golden.mts) read it.
+//   - what a profile's Select mode may take: a reel (trendingModel.selectable) or a POST (a carousel item whose slide 1
+//     is a picture with its URL — `recreatable`); a post whose slide 1 is a video is not pickable
 //   - the verb `Recreate {n} with Qwen…`: n = the posts in the set; reels are never recreated ("reels go through
 //     Video"); a mixed set says how many reels are skipped
 //   - the sheet's numbers: ONE character for the whole set (its pictures for Qwen 2.1 — the same picker rule the run's
@@ -11,10 +9,10 @@
 //     is tagged for images / Qwen 2.1), Steps 80 / Batch 1 fixed, no hand-written prompt (the writer runs per post)
 //   - the price: the run route's DRY RUN of ONE run (a stand-in photo on our storage — the photo never changes the
 //     price) folded × n by the Run popover's own maths (popoverView.estimateLines — never a second price formula):
-//     `n × Qwen 2.1` + `n × Gemini 3.8 Flash` (both the app's, both "estimated": QP1 quotes model steps only)
+//     `n × Qwen 2.1` + `n × Gemini 3.8 Flash` (both the app's, both "estimated": quotes cover model steps only)
 //   - the run: ONE run of builtin:image with `items` (one per post: its slide 1 on our storage), the same character +
-//     references for all, concurrency ≤ 3 (the worker's 16 GPUs belong to one account — Daniel's 100-user rule), the
-//     note "Recreated from Trending" (History's words; not the copy-run's note, so no trending_copies settle fires)
+//     references for all, concurrency ≤ 3 (the worker's GPUs are shared by every user), the note "Recreated from
+//     Trending" (History's words; not the copy-run's note, so no trending_copies settle fires)
 
 import { estimateLines, type EstStep, type EstView, type LineStep } from "@/components/run/popoverView";
 import { BRAND } from "@/lib/brand";
@@ -45,7 +43,7 @@ export const QWEN_USE: AssetConsumer = { model: "qwen21-bfs", kind: "image" };
 export const RECREATE_ROLES = ["face", "body", "expressions"] as const;
 export type RecreateRole = (typeof RECREATE_ROLES)[number];
 
-// ── the words ────────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the words ──
 export const RC_COPY = {
   verb: (n: number) => (n > 0 ? `Recreate ${n.toLocaleString("en-US")} with Qwen…` : "Recreate with Qwen…"),
   skipped: (reels: number) => `${reels.toLocaleString("en-US")} ${reels === 1 ? "reel" : "reels"} skipped`,
@@ -83,7 +81,7 @@ export const RC_COPY = {
   toastOpen: "Open History",
 } as const;
 
-// ── what the set takes ──────────────────────────────────────────────────────────────────────────────────────────
+// ── what the set takes ──
 /** a post the store holds with its picture: a carousel item whose slide 1 is a picture with a URL */
 export const recreatable = (r: ReelRow): boolean => r.item.type === "carousel" && r.item.media[0]?.kind === "image" && !!r.item.media[0]?.url;
 /** a profile's library takes its reels (Copy) and its posts (Recreate) — the Trending tab keeps `selectable` */
@@ -111,7 +109,7 @@ export function recreateVerbOf(set: { posts: number; reels: number }, price: str
   return { n, label: RC_COPY.verb(n), sub, disabled: n === 0, tip: reels > 0 ? RC_COPY.tipSkipped(reels) : RC_COPY.tip };
 }
 
-// ── her pictures ───────────────────────────────────────────────────────────────────────────────────────────────
+// ── her pictures ──
 export type RecreatePic = { id: string; url: string };
 export type RecreateRefs = Record<RecreateRole, RecreatePic | null>;
 /** the pictures the run's character step takes for Qwen 2.1 (pickAsset for the qwen21-bfs consumer: a picture tagged for
@@ -134,7 +132,7 @@ export function recreateCharacterOf(posts: readonly ReelRow[], hint: string | nu
   return [shared, hint, last].find((id): id is string => !!id && ids.includes(id)) ?? chars.find((c) => !!c.refs.face)?.id ?? ids[0] ?? null;
 }
 
-// ── the price ──────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the price ──
 /** the dry run the price is folded from: ONE run, the stand-in photo, her, the fixed settings (nothing run) */
 export function recreatePriceBodyOf(characterId: string): { ref: string; body: Record<string, unknown> } {
   return {
@@ -155,10 +153,10 @@ export function runLabelOf(n: number, totalText: string): string {
   return `${RC_COPY.run} ${n.toLocaleString("en-US")} · ${totalText}`;
 }
 
-// ── the run ────────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the run ──
 /** what the sheet's Run sends to POST /api/workflows/builtin:image/run: the shared inputs (her, her pictures, no outfit
- *  picture — she keeps the post's clothes, the Studio's "None" —, Steps 80, Batch 1), one item per post (`photo` = its
- *  slide 1 on our storage), concurrency ≤ 3, the note; no `prompt` (the writer runs per item) */
+*  picture — she keeps the post's clothes, the Studio's "None" —, Steps 80, Batch 1), one item per post (`photo` = its
+*  slide 1 on our storage), concurrency ≤ 3, the note; no `prompt` (the writer runs per item) */
 export function recreateRunBodyOf(o: { characterId: string; refs: RecreateRefs; photos: readonly string[]; id?: string }): { ref: string; body: Record<string, unknown> } {
   const n = o.photos.length;
   return {

@@ -1,39 +1,29 @@
-// The Playground's models catalogue — its pure parts (slice U4, 2026-10-12 — Hairline README §4 "Playground — models
-// catalogue", ModelCatalog.dc.html's inline values and logic; the phone package CHANGES §5 "Models"). No React, no
-// network: Catalog.tsx, the one-model page and scripts/models-page-golden.mts read these. What lives here:
-//   the copy (CAT_COPY — the spec's strings verbatim);
+// The Playground's models catalogue — its pure parts. No React, no network: Catalog.tsx, the one-model page and
+// scripts/models-page-golden.mts read these. What lives here:
+//   the copy (CAT_COPY);
 //   the capability of a catalog entry (capabilityOf): its input type(s) → its output type + the name ("Text to image",
 //     "Image to video", "Reference to video" = video + image in, "Upscale video" …), derived from the catalog's task, kind
-//     and id (README §4 "Capabilities"); the type icons (the prototype's IC paths);
-//   the price a tile shows (priceOf): the cheapest priced tier "$0.0612" + "/ s · your key" (every catalog model runs on
-//     the user's own key; "· app" was the app-billed unit word — no model is billed by the app since PK1); no priced tier → the
-//     prototype's "Price shown before it runs" — a zero price never shows;
+//     and id; the type icons;
+//   the price a tile shows (priceOf): the cheapest priced tier "$0.0612" + "/ s · your key" (every model runs on the
+//     user's own key); no priced tier → "Price shown before it runs" — a zero price never shows;
 //   the model a version belongs to (groupKeyOf / modelNameOf / versionLabelOf / versionsOf): "Wan 3.0 Prime" and its
 //     versions "Image to video · Reference to video · Text to video" (the catalog's twins: the same id but its last part);
 //   the id the product shows and hands to the agent (displayIdOf / entryOfDisplayId): the catalog's id, except the
-//     provider's own models, which carry its name — those read "realstagram/…", the spelling the agent's tools accept
-//     (src/lib/mcp/tools/read.ts agentModelId; BRIEF-COMMON rule 6: the provider is never named);
-//   the account's use (usedCountsOf: how many of its workflows — the system ones it shows and its own — call the model);
-//     the picture (catalogIdOfRow: which catalog model made a generations row, so the tile can show the account's own
-//     still); the filters, their counts, the order, the grid sizes (COLS [9, 7, 6, 5], default 7);
-//   AR4 (2026-10-24 — Daniel: "there's a lot of fucking models … display a couple that are important to us and then have
-//     others listed as others … maybe add some to the favorites and they are displayed first"): the sections
-//     (catalogSections: the user's Favourites, then the important set — src/lib/models/important.json, data — then Others),
-//     the app's own two models as tiles (AR4's appRowOf — since PV1 the worker's and the chat models' rows: gpuRowOf, llmRowOf), the
-//     "for" line under a twin's name (forLineOf: from the catalog's own version words + its developer flag), and the order
-//     every model picker uses (favouritesFirst, modelMenuOptions — the Workflows model node's menu).
-//   PV1 (2026-10-30 — Daniel: "do the same thing with OpenRouter … it needs to show if it's from OpenRouter or from Atlas";
-//     decisions: the provider QUIET — a badge + a filter here; the LLM list = the curated seven as tiles + "Others" with
-//     search and filters over all of them): one catalogue over every provider (src/lib/models/unified.ts — AnyEntry). A row
-//     carries its `provider` (the tile's small `.pg-prov` badge, `data-provider`), its `kind` (video · image · audio · llm
-//     · gpu), its developer word, the id the "used" counts speak (`usedKey`) and, for a chat model, `llm` (context, JSON,
-//     free, the per-1M prices). rowOf dispatches: the media mapper, llmRowOf ("$0.75 / 1M in · $3.75 / 1M out · your key",
-//     "free · your key"; its page /playground/llm/<id>), gpuRowOf (the face swap — `external`: its tile opens where it
-//     runs, the Studio). Every row is on the user's own key ("· your key"; the app bills nothing since PK1). The filters
-//     add the providers, JSON answers, Free and a search (the Others head); the counts add the providers and Text out. The
-//     app's own list (appModels.ts) is gone: the GPU worker and the chat models are rows like any other.
-//   PC1 (2026-10-31 — Daniel: "show the input and output right in the cards"): a row's picture = the model's designed file,
-//     else its family's (pictureOf — /models/<slug>.webp, the manifest modelPictures.ts), else the still → the cover.
+//     provider's own models, which read "<brand>/…", the spelling the agent's tools accept (src/lib/mcp/tools/read.ts
+//     agentModelId; the provider is never named);
+//   the account's use (usedCountsOf: how many of its workflows call the model); catalogIdOfRow (which catalog model made
+//     a generations row, so the tile can show the account's own still); the filters, their counts, the order, the grid
+//     sizes (COLS [9, 7, 6, 5], default 7);
+//   the sections (catalogSections: the user's Favourites, then the important set — src/lib/models/important.json — then
+//     Others), the "for" line under a twin's name (forLineOf), and the order every model picker uses (favouritesFirst,
+//     modelMenuOptions — the Workflows model node's menu);
+//   one catalogue over every provider (src/lib/models/unified.ts — AnyEntry). A row carries its `provider` (the tile's
+//     quiet `.pg-prov` badge, `data-provider`), its `kind` (video · image · audio · llm · gpu), its developer word, the id
+//     the "used" counts speak (`usedKey`) and, for a chat model, `llm` (context, JSON, free, the per-1M prices). rowOf
+//     dispatches: mediaRowOf, llmRowOf ("$0.75 / 1M in · $3.75 / 1M out · your key"; its page /playground/llm/<id>),
+//     gpuRowOf (the face swap — `external`: its tile opens where it runs, the Studio);
+//   a row's picture = the model's designed file, else its developer × family file, else its family's (pictureOf —
+//     /models/<slug>.webp, the manifest modelPictures.ts), else the account's still → the cover.
 
 import type { AnyEntry, CatalogEntry, GpuEntry, LlmEntry, PriceRow } from "@/lib/models/types";
 import { BRAND, ownModelPrefix, ownModelRest } from "@/lib/brand";
@@ -42,7 +32,7 @@ import { PROVIDER_IDS, type ProviderId } from "@/lib/providers";
 import importantJson from "@/lib/models/important.json";
 import { MODEL_PICTURE_SET } from "./modelPictures";
 
-// ── the copy (README §4; ModelCatalog.dc.html) ───────────────────────────────────────────────────────────────────────
+// ── the copy ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 export const CAT_COPY = {
   title: "Models",
   filters: "Filters",
@@ -64,9 +54,9 @@ export const CAT_COPY = {
   usedCell: (n: number) => (n > 0 ? `${n} workflow${n > 1 ? "s" : ""}` : "—"),
   noPrice: "Price shown before it runs",
   yourKey: "your key",
-  /** the phone's Filters row (CHANGES §5 "Filter row": role="group" aria-label "Filters") */
+  /** the phone's Filters row (role="group" aria-label "Filters") */
   filtersLabel: "Filters",
-  // AR4 (2026-10-24): the sections, the ★, the twins' line
+  // the sections, the ★, the twins' line
   favourites: "Favourites",
   important: "Important",
   others: "Others",
@@ -76,7 +66,7 @@ export const CAT_COPY = {
   starRemove: "Remove from favourites",
   starOff: "Favourites aren’t available yet",
   developer: "the cheaper tier, same model",
-  // PV1 (2026-10-30): the providers, the language models' filters, the search
+  // the providers, the language models' filters, the search
   provider: "Provider",
   /** the badge's title (and the filter row's): who serves the model */
   providerTitle: (name: string) => `Served by ${name}`,
@@ -92,9 +82,9 @@ export const CAT_COPY = {
   perImage: "/ image",
 } as const;
 
-// ── the types and their icons (ModelCatalog.dc.html `IC`; a 24 px viewBox, stroke icons) ─────────────────────────────
+// ── the types and their icons (a 24 px viewBox, stroke icons) ────────────────────────────────────────────────────────
 export type InType = "Text" | "Image" | "Video" | "Audio";
-/** the output side: the four the filter offers (PV1: + Text — the language models, a few media models), plus a 3D model */
+/** the output side: the four the filter offers (Text — the language models, a few media models), plus a 3D model */
 export type OutType = "Image" | "Video" | "Audio" | "Text" | "3D";
 export const IN_TYPES: readonly InType[] = ["Text", "Image", "Video", "Audio"];
 export type FilterOut = Extract<OutType, "Image" | "Video" | "Audio" | "Text">;
@@ -104,7 +94,7 @@ export const TYPE_ICON: Record<InType | OutType, string> = {
   Image: "M4 5h16v14H4z M4 15l5-5 4 4 3-3 4 4",
   Video: "M4 5h16v14H4z M10 9.5v5l4-2.5z",
   Audio: "M4 10v4 M8 7v10 M12 4v16 M16 8v8 M20 11v2",
-  // not in the prototype (no 3D model there): the search spec's model glyph, a cube (round 7 CHANGES §2 "Search")
+  // the 3D glyph, a cube
   "3D": "M12 3l8 4.5v9L12 21l-8-4.5v-9z M12 12l8-4.5 M12 12v9 M12 12L4 7.5",
 };
 /** the arrow between the input icons and the output icon (9 px in the caption) */
@@ -113,10 +103,10 @@ export const ARROW_PATH = "M5 12h14 M13 6l6 6-6 6";
 export const WORKFLOW_PATH = "M4 4.5h6.5v5H4z M13.5 14.5H20v5h-6.5z M7.25 9.5v4.5a3 3 0 0 0 3 3h3.25";
 export const VIEW_ICON = { grid: "M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z", list: "M4 6h16 M4 12h16 M4 18h16" } as const;
 export const CHECK_PATH = "M5 12.5l4.5 4.5L19 7.5";
-/** the ★ (AR4: a favourite) — a five-point star in the 24 px box */
+/** the ★ (a favourite) — a five-point star in the 24 px box */
 export const STAR_PATH = "M12 3.6l2.55 5.17 5.7.83-4.13 4.02.98 5.68L12 16.62l-5.1 2.68.98-5.68-4.13-4.02 5.7-.83z";
 
-// ── the capability (README §4 "Capabilities") ────────────────────────────────────────────────────────────────────────
+// ── the capability ───────────────────────────────────────────────────────────────────────────────────────────────────
 export type Capability = { cap: string; ins: InType[]; out: OutType };
 
 const lastPart = (id: string) => id.split("/").pop() ?? id;
@@ -124,7 +114,7 @@ const has = (e: Pick<CatalogEntry, "id" | "name">, re: RegExp) => re.test(e.id) 
 const KIND_OUT: Record<CatalogEntry["kind"], OutType> = { video: "Video", image: "Image", audio: "Audio" };
 
 const IN_WORD: Record<InType, string> = { Text: "Text", Image: "pictures", Video: "video", Audio: "sound" };
-/** PV1: a chat model's capability — what it reads (text, + pictures / video / sound) → Text: "Text to text", "Text and
+/** a chat model's capability — what it reads (text, + pictures / video / sound) → Text: "Text to text", "Text and
  *  pictures to text", "Text, pictures and video to text" */
 export function llmCapabilityOf(e: Pick<LlmEntry, "vision" | "video" | "audio">): Capability {
   const ins: InType[] = ["Text", ...(e.vision ? (["Image"] as const) : []), ...(e.video ? (["Video"] as const) : []), ...(e.audio ? (["Audio"] as const) : [])];
@@ -132,14 +122,14 @@ export function llmCapabilityOf(e: Pick<LlmEntry, "vision" | "video" | "audio">)
   const from = words.length === 1 ? words[0] : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
   return { cap: `${from} to text`, ins, out: "Text" };
 }
-/** PV1: a GPU worker's (the face swap): a photo in, a picture out */
+/** a GPU worker's (the face swap): a photo in, a picture out */
 export const GPU_CAPABILITY: Capability = { cap: "Face swap", ins: ["Image"], out: "Image" };
 
 /** What a model does, from the catalog alone (no schema read): the task is the provider's first category ("image-to-
  *  video", "video-to-video", "tools" …), the kind its output; the id names the special ones (reference-to-video, an
- *  upscaler). The inputs are the capability's "from" side (a prompt rides along with most; README §4's Text to image is
- *  [Text], Image to image [Image], Reference to video [Video, Image]). PV1: a chat model → llmCapabilityOf, a GPU worker →
- *  "Face swap". */
+ *  upscaler). The inputs are the capability's "from" side (a prompt rides along with most; Text to image is [Text],
+ *  Image to image [Image], Reference to video [Video, Image]). A chat model → llmCapabilityOf, a GPU worker → "Face
+ *  swap". */
 export function capabilityOf(
   e: Pick<CatalogEntry, "id" | "name" | "kind" | "task"> | Pick<LlmEntry, "kind" | "vision" | "video" | "audio"> | Pick<GpuEntry, "kind">,
 ): Capability {
@@ -186,16 +176,15 @@ export function capabilityOf(
   return { cap: words ? words.charAt(0).toUpperCase() + words.slice(1) : out, ins: [], out };
 }
 
-// ── the price (README §4 "the price (12.5 px 600) + unit (11.5 px --m-mute), e.g. "$0.0612 / s · your key"") ─────────
+// ── the price ("$0.0612 / s · your key") ─────────────────────────────────────────────────────────────────────────────
 /** a tier's unit as the catalogue spells it: the Models words (unitWord: "/s" → "/ s", "/pic" → "/ image", "/minute" →
- *  "/ min") with "/ 1K characters" for the per-character models (ModelCatalog.dc.html: Eleven v3 "$0.10 / 1K characters") */
+ *  "/ min") with "/ 1K characters" for the per-character models */
 export function unitOf(unit: string): string {
   const w = unitWord(unit);
   return w === "/ 1K chars" ? "/ 1K characters" : w;
 }
 export type TilePrice = { main: string; unit: string };
-/** the cheapest priced tier (a tier priced $0 is never shown — the rule "a zero price never shows"); none → the
- *  prototype's "Price shown before it runs" in the unit's place */
+/** the cheapest priced tier (a tier priced $0 is never shown); none → "Price shown before it runs" in the unit's place */
 export function cheapestTier(e: Pick<CatalogEntry, "price">): PriceRow | null {
   const priced = e.price.rows.filter((r) => r.usd > 0);
   return priced.length ? priced.reduce((a, b) => (b.usd < a.usd ? b : a)) : null;
@@ -205,13 +194,13 @@ export function priceOf(e: Pick<CatalogEntry, "price">): TilePrice {
   if (!t) return { main: "", unit: CAT_COPY.noPrice };
   return { main: fmtRate(t.usd), unit: `${unitOf(t.unit)} · ${CAT_COPY.yourKey}` };
 }
-/** PV1: a chat model's price — per 1M tokens in and out ("$0.75 / 1M in · $3.75 / 1M out · your key"); a free one "free ·
+/** a chat model's price — per 1M tokens in and out ("$0.75 / 1M in · $3.75 / 1M out · your key"); a free one "free ·
  *  your key" */
 export function llmPriceOf(e: Pick<LlmEntry, "free" | "pricing">): TilePrice {
   if (e.free) return { main: "", unit: `${CAT_COPY.freeWord} · ${CAT_COPY.yourKey}` };
   return { main: fmtRate(e.pricing.prompt), unit: `${CAT_COPY.perMIn} · ${fmtRate(e.pricing.completion)} ${CAT_COPY.perMOut} · ${CAT_COPY.yourKey}` };
 }
-/** PV1: a GPU worker's — one picture at its default steps ("≈ $0.064 / image · your key"); none → the no-price words */
+/** a GPU worker's — one picture at its default steps ("≈ $0.064 / image · your key"); none → the no-price words */
 export function gpuPriceOf(e: Pick<GpuEntry, "usdPerImage">): TilePrice {
   return e.usdPerImage > 0 ? { main: `≈ ${fmtRate(e.usdPerImage)}`, unit: `${CAT_COPY.perImage} · ${CAT_COPY.yourKey}` } : { main: "", unit: CAT_COPY.noPrice };
 }
@@ -232,15 +221,15 @@ export function groupKeyOf(id: string): string {
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 /** The version's own words, from its last id part: "reference-to-video" → "Reference to video", "edit-developer" →
- *  "Edit developer" (the Versions switch's labels; README §5 "Reference to video · Image to video · Text to video"). */
+ *  "Edit developer" (the Versions switch's labels). */
 export function versionLabelOf(id: string): string {
   const w = lastPart(id).replace(/[-_]+/g, " ").trim();
   return w ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() : id;
 }
 /** The model's name without its version words, for a model with twins: "Wan-3.0-Prime Reference-to-video" → "Wan 3.0
- *  Prime" (the hyphens of the pricing page's name read as spaces, as README §4 / §5 write it); "Nano Banana 2 Edit
- *  Developer" → "Nano Banana 2". A model without twins (`twins` false, or an id with no twin key), or a name that does
- *  not end with its version's words, keeps the pricing page's exact name ("BytePlus Video Upscaler"). */
+ *  Prime" (the hyphens of the pricing page's name read as spaces); "Nano Banana 2 Edit Developer" → "Nano Banana 2". A
+ *  model without twins (`twins` false, or an id with no twin key), or a name that does not end with its version's words,
+ *  keeps the pricing page's exact name ("BytePlus Video Upscaler"). */
 export function modelNameOf(e: Pick<CatalogEntry, "id" | "name">, twins = true): string {
   if (!twins || groupKeyOf(e.id) === e.id) return e.name;
   const words = e.name.trim().split(/\s+/);
@@ -270,8 +259,8 @@ export const developerOf = (e: Pick<CatalogEntry, "vendor">): string => vendorNa
 
 // ── the id the product shows (and hands to the agent) ────────────────────────────────────────────────────────────────
 /** The catalog's id, except the provider's own models (no vendor: their id's first part is the provider's name) —
- *  those read "<slug>/<rest>" (BR1: the brand's prefix — Realstagram: "realstagram/<rest>"), the spelling the agent's
- *  tools accept. PV1: a chat model's row ("llm:<id>") and a worker's ("worker:<id>") show the bare id. */
+ *  those read "<brand slug>/<rest>", the spelling the agent's tools accept. A chat model's row ("llm:<id>") and a
+ *  worker's ("worker:<id>") show the bare id. */
 export function displayIdOf(e: Pick<CatalogEntry, "id" | "vendor">): string {
   const bare = /^(?:llm|worker):(.+)$/.exec(e.id);
   if (bare) return bare[1];
@@ -280,7 +269,7 @@ export function displayIdOf(e: Pick<CatalogEntry, "id" | "vendor">): string {
   return rest ? `${ownModelPrefix()}${rest}` : e.id;
 }
 /** The catalog entry an address names (/playground/<display id>): its display id, or its catalog id. An own model's id
- *  under the legacy "realstagram/" prefix reads as the brand's (brand.ts ownModelRest — the same on Realstagram). */
+ *  under the legacy "realstagram/" prefix reads as the brand's (brand.ts ownModelRest). */
 export function entryOfDisplayId<T extends Pick<CatalogEntry, "id" | "vendor">>(shown: string, all: readonly T[]): T | null {
   const t = shown.trim().replace(/^\/+|\/+$/g, "");
   if (!t) return null;
@@ -288,17 +277,17 @@ export function entryOfDisplayId<T extends Pick<CatalogEntry, "id" | "vendor">>(
   const s = rest !== null ? `${ownModelPrefix()}${rest}` : t;
   return all.find((e) => displayIdOf(e) === s) ?? all.find((e) => e.id === t) ?? null;
 }
-/** PV1: a chat model's page — /playground/llm/<its id> (each part encoded; the slashes stay) */
+/** a chat model's page — /playground/llm/<its id> (each part encoded; the slashes stay) */
 export const llmHref = (modelId: string): string => `/playground/llm/${modelId.split("/").map(encodeURIComponent).join("/")}`;
-/** /playground/<display id> (each part encoded; the slashes stay); PV1: a chat model's row → /playground/llm/<id> */
+/** /playground/<display id> (each part encoded; the slashes stay); a chat model's row → /playground/llm/<id> */
 export const modelHref = (e: Pick<CatalogEntry, "id" | "vendor">): string =>
   e.id.startsWith("llm:") ? llmHref(e.id.slice(4)) : `/playground/${displayIdOf(e).split("/").map(encodeURIComponent).join("/")}`;
 
 // ── the account's use of a model ─────────────────────────────────────────────────────────────────────────────────────
 type CardLike = { ref?: string; steps: readonly { model?: string; worker?: string }[] };
 /** catalog id → how many of the account's workflows call it (each workflow once; the system ones the library lists —
- *  not the hidden — and the account's own; README §4 "the "used" badge … count"). A step's `model` is a catalog id or
- *  the writer's (an llm step); a GPU step's `worker` counts as "worker:<id>" (AR4: the Qwen 2.1 BFS tile's badge). */
+ *  not the hidden — and the account's own). A step's `model` is a catalog id or the writer's (an llm step); a GPU step's
+ *  `worker` counts as "worker:<id>" (the Qwen 2.1 BFS tile's badge). */
 export function usedCountsOf(cards: readonly CardLike[]): Map<string, number> {
   const out = new Map<string, number>();
   for (const c of cards) {
@@ -316,9 +305,9 @@ export function usedCountsOf(cards: readonly CardLike[]): Map<string, number> {
 export const WAN_BAR_MODEL = "alibaba/wan-3.0-prime/reference-to-video";
 export type RowLike = { mode?: string | null; model?: string | null; runModel?: string | null };
 /** Which catalog model made a generations row: a model run's params.run.model; a Wan bar row ("wan3") the Wan 3.0
- *  Prime reference-to-video; a GPU worker's row (a Qwen 2.1 swap: "qwen21-bfs") its row key ("worker:qwen21-bfs" — the
- *  tile's still; PV1: whenever the one catalog knows that worker); else the row's `model` when it is a catalog id (an
- *  upscale, a carousel slide). */
+ *  Prime reference-to-video; a GPU worker's row (a Qwen 2.1 swap: "qwen21-bfs") its row key ("worker:qwen21-bfs" —
+ *  whenever the catalog knows that worker); else the row's `model` when it is a catalog id (an upscale, a carousel
+ *  slide). */
 export function catalogIdOfRow(r: RowLike, known: (id: string) => boolean): string | null {
   if (r.mode === "model") return r.runModel && known(r.runModel) ? r.runModel : null;
   if (r.model === "wan3") return WAN_BAR_MODEL;
@@ -327,10 +316,10 @@ export function catalogIdOfRow(r: RowLike, known: (id: string) => boolean): stri
 }
 
 // ── the filters, their counts, the order ─────────────────────────────────────────────────────────────────────────────
-/** PV1: + the providers (none = every one), the language models' JSON answers / Free, the search words */
+/** the inputs and outputs, the providers (none = every one), the language models' JSON answers / Free, the search words */
 export type CatFilters = { ins: readonly InType[]; outs: readonly OutType[]; used: boolean; providers: readonly ProviderId[]; json: boolean; free: boolean; q: string };
 export const NO_FILTERS: CatFilters = { ins: [], outs: [], used: false, providers: [], json: false, free: false, q: "" };
-/** PV1: what a row is — a media model's kind, a chat model, a GPU worker */
+/** what a row is — a media model's kind, a chat model, a GPU worker */
 export type RowKind = "video" | "image" | "audio" | "llm" | "gpu";
 export type CatRow = {
   /** the row key: a media model's catalog id, "llm:<id>", "worker:<id>" (favourites, important.json) */
@@ -341,34 +330,33 @@ export type CatRow = {
   cap: Capability;
   price: TilePrice;
   used: number;
-  /** the picture (PC1): the model's designed file, else its family's (/models/<slug>.webp); else the account's still made
-   *  with this model, else the model's own cover; null = none (audio: a waveform; a chat model, the worker: a glyph) */
+  /** the picture: the model's designed file, else its family's (/models/<slug>.webp); else the account's still made with
+   *  this model, else the model's own cover; null = none (audio: a waveform; a chat model, the worker: a glyph) */
   picture: string | null;
-  /** PC1: the picture is a local designed / family file under public/models/ (drawn as it is: no thumb, no Referer rule) */
+  /** the picture is a local designed / family file under public/models/ (drawn as it is: no thumb, no Referer rule) */
   designed: boolean;
   /** the picture is the account's own (a video's still goes through VideoStill) */
   own: boolean;
   video: boolean;
-  /** AR4: the one line under the name saying what it is for — a twin's (forLineOf), a chat model's curated note, the
-   *  worker's; null = none */
+  /** the one line under the name saying what it is for — a twin's (forLineOf), a chat model's curated note, the worker's;
+   *  null = none */
   forLine: string | null;
-  /** PV1 (was AR4's `app`): the tile opens where the model runs (the GPU worker → the Studio), not a Playground page */
+  /** the tile opens where the model runs (the GPU worker → the Studio), not a Playground page */
   external: boolean;
-  /** PV1: who serves it (the quiet badge `.pg-prov`, the Provider filter) */
+  /** who serves it (the quiet badge `.pg-prov`, the Provider filter) */
   provider: ProviderId;
   kind: RowKind;
-  /** PV1: the breadcrumb's developer word ("Alibaba", "Google", "Qwen") — the search reads it */
+  /** the breadcrumb's developer word ("Alibaba", "Google", "Qwen") — the search reads it */
   developer: string;
-  /** PV1: the id the account's workflows name it by (usedCountsOf's key): a catalog id, a chat model's own id, "worker:<id>" */
+  /** the id the account's workflows name it by (usedCountsOf's key): a catalog id, a chat model's own id, "worker:<id>" */
   usedKey: string;
-  /** PV1: a chat model's facts — its context, JSON answers, free, the per-1M prices */
+  /** a chat model's facts — its context, JSON answers, free, the per-1M prices */
   llm?: { context: number; json: boolean; free: boolean; inPerM: number; outPerM: number };
 };
 
-/** README §4 / CHANGES §5 "Toggles": a model stays if any of its inputs is on, if its output is on, and (Used in my
- *  workflows) if it is used at least once. PV1: if its provider is on (none on = every one), if it answers in JSON / is
- *  free (a language model's — those two keep only the chat models that do), and if every search word is in its name, its
- *  id, its developer or what it does. */
+/** A model stays if any of its inputs is on, if its output is on, and (Used in my workflows) if it is used at least
+ *  once; if its provider is on (none on = every one), if it answers in JSON / is free (a language model's — those two
+ *  keep only the chat models that do), and if every search word is in its name, its id, its developer or what it does. */
 export function matchesFilters(r: Pick<CatRow, "cap" | "used"> & Partial<Pick<CatRow, "provider" | "llm" | "name" | "shownId" | "developer" | "forLine">>, f: CatFilters): boolean {
   if (f.ins.length && !r.cap.ins.some((t) => f.ins.includes(t))) return false;
   if (f.outs.length && !f.outs.includes(r.cap.out)) return false;
@@ -386,13 +374,12 @@ export function matchesFilters(r: Pick<CatRow, "cap" | "used"> & Partial<Pick<Ca
 export type FilterCounts = {
   ins: Record<InType, number>;
   outs: Record<FilterOut, number>;
-  /** PV1 */
   providers: Record<ProviderId, number>;
   json: number;
   free: number;
 };
-/** the counts beside each filter (over every model, as the prototype counts them); PV1: + the providers, Text out, the
- *  chat models that answer in JSON / are free */
+/** the counts beside each filter (over every model): the types, the providers, Text out, the chat models that answer in
+ *  JSON / are free */
 export function filterCounts(rows: readonly (Pick<CatRow, "cap"> & Partial<Pick<CatRow, "provider" | "llm">>)[]): FilterCounts {
   const ins = { Text: 0, Image: 0, Video: 0, Audio: 0 } as Record<InType, number>;
   const outs = { Image: 0, Video: 0, Audio: 0, Text: 0 } as Record<FilterOut, number>;
@@ -409,10 +396,10 @@ export function filterCounts(rows: readonly (Pick<CatRow, "cap"> & Partial<Pick<
   return { ins, outs, providers, json, free };
 }
 
-// ── PC1 (2026-10-31): the cards' pictures ───────────────────────────────────────────────────────────────────────────
-// One picture per family ("input → output", the agency's own art) so the catalogue reads as one system; a model may get its
-// own file later (Daniel's designs drop in under the same names). The manifest is generated from the folder, so the
-// client never probes for a 404 (scripts/models-pictures.mts writes it; docs/MODELS.md "The cards' pictures").
+// ── the cards' pictures ──────────────────────────────────────────────────────────────────────────────────────────────
+// One picture per family ("input → output") so the catalogue reads as one system; a model may get its own file under the
+// same names. The manifest is generated from the folder, so the client never probes for a 404
+// (scripts/models-pictures.mts writes it; docs/MODELS.md "The cards' pictures").
 /** the family a row's picture is drawn for: a chat model → "chat", the GPU worker → "face-swap", else its capability's
  *  words lower-cased, spaces → "-" ("Text to image" → "text-to-image", "Image to 3D" → "image-to-3d") */
 export function familySlugOf(row: Pick<CatRow, "kind" | "cap">): string {
@@ -423,10 +410,8 @@ export function familySlugOf(row: Pick<CatRow, "kind" | "cap">): string {
 /** a model's own file name: its row key lower-cased, every character outside [a-z0-9.] → "-", the runs collapsed, the
  *  ends trimmed ("llm:google/gemini-3.8-flash" → "llm-google-gemini-3.8-flash") */
 export const modelSlugOf = (rowId: string): string => rowId.toLowerCase().replace(/[^a-z0-9.]+/g, "-").replace(/^-+|-+$/g, "");
-// PC1 part 2 (2026-10-31 — Daniel: "add the logo of the provider … the actual model provider … make like a logo based
-// cards"): a card's hero is its developer's logo; the generator (scripts/models-pictures.mts) imports these two slug functions.
-/** the developer words that name one maker several ways → its canonical slug (BRIEF-2's table: the logo file is chosen by
- *  the generator) */
+// a card's hero is its developer's logo; the generator (scripts/models-pictures.mts) imports these two slug functions.
+/** the developer words that name one maker several ways → its canonical slug (the logo file is chosen by the generator) */
 const DEVELOPER_ALIAS: Readonly<Record<string, string>> = {
   "bytedance-seed": "bytedance",
   // BytePlus is ByteDance's cloud brand (the logo set has no BytePlus mark)
@@ -463,9 +448,9 @@ export function developerSlugOf(developer: string): string {
   if (s === slugWords(BRAND.name)) return "ascensus-lab";
   return DEVELOPER_ALIAS[s] ?? s;
 }
-/** The Wan models (Daniel, 2026-10-31 — Wan's own mark on their cards): "alibaba/wan-…" and the provider's own "wan-…" ones,
- *  read on the id the product SHOWS (displayIdOf — the provider's own read "<brand>/wan-…", brand.ts ownModelRest; the
- *  provider is never spelled). Their developer word stays Alibaba / the brand; only their picture's developer slug is "wan". */
+/** The Wan models (Wan's own mark on their cards): "alibaba/wan-…" and the provider's own "wan-…" ones, read on the id
+ *  the product SHOWS (displayIdOf — the provider's own read "<brand>/wan-…", brand.ts ownModelRest; the provider is never
+ *  spelled). Their developer word stays Alibaba / the brand; only their picture's developer slug is "wan". */
 export const isWanId = (shownId: string): boolean => shownId.startsWith("alibaba/wan-") || !!ownModelRest(shownId)?.startsWith("wan-");
 /** the developer × family file: "<developer>__<family>" (two underscores — modelSlugOf never makes one); a Wan model's
  *  developer slug is "wan" (isWanId) */
@@ -474,9 +459,8 @@ export const vendorFamilySlugOf = (row: Pick<CatRow, "shownId" | "developer" | "
 /** a slug has a file under public/models/ — the generated manifest (modelPictures.ts), never the network */
 export const hasModelPicture = (slug: string): boolean => MODEL_PICTURE_SET.has(slug);
 export const modelPictureUrl = (slug: string): string => `/models/${slug}.webp`;
-/** The designed picture: the model's own file, else its developer × family file (part 2), else its family's; null = none
- *  (the row falls back to today's chain — the account's still, then the cover). `has` = which slugs have a file (the
- *  golden passes any set). */
+/** The designed picture: the model's own file, else its developer × family file, else its family's; null = none (the
+ *  row falls back to the account's still, then the cover). `has` = which slugs have a file (the golden passes any set). */
 export function pictureOf(row: Pick<CatRow, "id" | "shownId" | "kind" | "cap" | "developer">, has: (slug: string) => boolean = hasModelPicture): string | null {
   for (const slug of [modelSlugOf(row.id), vendorFamilySlugOf(row), familySlugOf(row)]) if (has(slug)) return modelPictureUrl(slug);
   return null;
@@ -486,14 +470,14 @@ export function pictureOf(row: Pick<CatRow, "id" | "shownId" | "kind" | "cap" | 
 export type RowCtx = {
   used?: ReadonlyMap<string, number>;
   stills?: ReadonlyMap<string, { url: string; video: boolean }>;
-  /** PC1: which picture slugs have a file under public/models/ (absent = the manifest, hasModelPicture) */
+  /** which picture slugs have a file under public/models/ (absent = the manifest, hasModelPicture) */
   hasPicture?: (slug: string) => boolean;
   /** groupKeyOf → how many media entries share it (the model name without its version words) */
   groupSize?: ReadonlyMap<string, number>;
   /** twinKeyOf → how many media entries share it (the "for" line) */
   twins?: ReadonlyMap<string, number>;
 };
-/** a media model (Atlas Cloud) as a row: PC1 its designed / family picture; else the account's newest still, else its
+/** a media model (Atlas Cloud) as a row: its designed / family picture; else the account's newest still, else its
  *  cover; an audio model without a file has none (a waveform) */
 export function mediaRowOf(e: CatalogEntry, ctx: RowCtx = {}): CatRow {
   const still = ctx.stills?.get(e.id) ?? null;
@@ -501,7 +485,7 @@ export function mediaRowOf(e: CatalogEntry, ctx: RowCtx = {}): CatRow {
   const cap = capabilityOf(e);
   const developer = developerOf(e);
   const shownId = displayIdOf(e);
-  // PC1: a designed / family picture wins over the account's still (the account's results live on the model page)
+  // a designed / family picture wins over the account's still (the account's results live on the model page)
   const designed = pictureOf({ id: e.id, shownId, kind: e.kind, cap, developer }, ctx.hasPicture);
   const own = !designed && !audio && !!still;
   return {
@@ -525,7 +509,7 @@ export function mediaRowOf(e: CatalogEntry, ctx: RowCtx = {}): CatRow {
     usedKey: e.id,
   };
 }
-/** PV1: a chat model (OpenRouter) as a row — its page /playground/llm/<id>, PC1 the chat family's picture (none → the text
+/** a chat model (OpenRouter) as a row — its page /playground/llm/<id>, the chat family's picture (none → the text
  *  glyph), the per-1M price, its curated note as the line under its name, its facts */
 export function llmRowOf(e: LlmEntry, ctx: RowCtx = {}): CatRow {
   const cap = llmCapabilityOf(e);
@@ -554,9 +538,8 @@ export function llmRowOf(e: LlmEntry, ctx: RowCtx = {}): CatRow {
 }
 /** the GPU workers' one line (what it is for) */
 const GPU_FOR: Readonly<Record<string, string>> = { "qwen21-bfs": "puts your character into a photo" };
-/** PV1 (was AR4's appRowOf): a GPU worker (RunPod) as a row — its tile opens where it runs (the Studio's Image), PC1 the
- *  face swap's picture (none → the account's newest swap as its still, else a glyph), one picture's estimate, the used
- *  badge by "worker:<id>" */
+/** a GPU worker (RunPod) as a row — its tile opens where it runs (the Studio's Image), the face swap's picture (none →
+ *  the account's newest swap as its still, else a glyph), one picture's estimate, the used badge by "worker:<id>" */
 export function gpuRowOf(e: GpuEntry, ctx: RowCtx = {}): CatRow {
   const still = ctx.stills?.get(e.id) ?? null;
   // "Face swap · Qwen 2.1" → "Qwen" (the model's maker)
@@ -583,18 +566,18 @@ export function gpuRowOf(e: GpuEntry, ctx: RowCtx = {}): CatRow {
     usedKey: e.id,
   };
 }
-/** PV1: any entry of the one catalog → its row (by its kind) */
+/** any entry of the one catalog → its row (by its kind) */
 export function rowOf(e: AnyEntry, ctx: RowCtx = {}): CatRow {
   if (e.kind === "llm") return llmRowOf(e, ctx);
   if (e.kind === "gpu") return gpuRowOf(e, ctx);
   return mediaRowOf(e, ctx);
 }
 
-/** The catalogue's rows: the used models first (most used first), then the curated set in its order (PV1: the media
- *  curation, then the curated seven chat models — the curated list's ids), then the rest in the list's order. The
- *  picture (PC1): the model's designed file, else its family's (pictureOf over `hasPicture`, the manifest by default);
- *  else the account's newest still made with the model (`stills` — the safety net for a family without a file), else its
- *  cover; an audio model then has none (its tile is a waveform), a chat model neither (its glyph). */
+/** The catalogue's rows: the used models first (most used first), then the curated set in its order (the media
+ *  curation, then the curated chat models), then the rest in the list's order. The picture: the model's designed file,
+ *  else its family's (pictureOf over `hasPicture`, the manifest by default); else the account's newest still made with
+ *  the model (`stills` — the safety net for a family without a file), else its cover; an audio model then has none (its
+ *  tile is a waveform), a chat model neither (its glyph). */
 export function catalogRows(
   all: readonly AnyEntry[],
   opts: {
@@ -615,10 +598,10 @@ export function catalogRows(
   return rows.map((r) => r.row);
 }
 
-/** the tile's accessible name (CHANGES §5 "Card": "{name} · {capability} · {price} {unit}") */
+/** the tile's accessible name ("{name} · {capability} · {price} {unit}") */
 export const tileLabel = (r: Pick<CatRow, "name" | "cap" | "price">): string => `${r.name} · ${r.cap.cap} · ${priceLine(r.price)}`;
 
-// ── AR4 (2026-10-24): what a twin is for ─────────────────────────────────────────────────────────────────────────────
+// ── what a twin is for ───────────────────────────────────────────────────────────────────────────────────────────────
 /** The twins' key: the model with its developer tier folded in — "openai/gpt-image-2-developer/edit" and
  *  "openai/gpt-image-2/text-to-image" share "openai/gpt-image-2"; "google/nano-banana-2/edit-developer" and
  *  "google/nano-banana-2/reference-to-image" share "google/nano-banana-2". */
@@ -629,8 +612,7 @@ export function twinCountsOf(all: readonly Pick<CatalogEntry, "id">[]): Map<stri
   for (const e of all) out.set(twinKeyOf(e.id), (out.get(twinKeyOf(e.id)) ?? 0) + 1);
   return out;
 }
-/** the version's words (the id's last part, its developer tier aside) → what it is for. Daniel's words for the four the
- *  brief names (edit · reference-to-image · text-to-image · developer); the video ones likewise. First match wins. */
+/** the version's words (the id's last part, its developer tier aside) → what it is for. First match wins. */
 const FOR_RULES: readonly [RegExp, string][] = [
   [/^(edit(-plus.*|-ultra)?|image-edit|image-to-image)$/, "change a picture with a prompt"],
   [/^edit-sequential$/, "change a picture into a set"],
@@ -671,20 +653,20 @@ export function forWordsOf(e: Pick<CatalogEntry, "id" | "developer">): string | 
   if (!dev) return words;
   return words ? `${words} · ${CAT_COPY.developer}` : CAT_COPY.developer;
 }
-/** The line under a name (README "Twins" — the brief: "one line under each name saying what it is for"): only for a model
- *  with a twin in the catalog (`twins` = twinCountsOf(the whole catalog)) — a model alone keeps its capability only. */
+/** The line under a name ("what it is for"): only for a model with a twin in the catalog (`twins` = twinCountsOf(the
+ *  whole catalog)) — a model alone keeps its capability only. */
 export function forLineOf(e: Pick<CatalogEntry, "id" | "developer">, twins: ReadonlyMap<string, number>): string | null {
   return (twins.get(twinKeyOf(e.id)) ?? 0) > 1 ? forWordsOf(e) : null;
 }
 
-// ── AR4: the sections — Favourites, the important set, Others ───────────────────────────────────────────────────────
-/** the important set (src/lib/models/important.json — data; Daniel edits it) */
+// ── the sections — Favourites, the important set, Others ───────────────────────────────────────────────────────────
+/** the important set (src/lib/models/important.json — data, edited by hand) */
 export const IMPORTANT_IDS: readonly string[] = (importantJson as { ids: string[] }).ids;
 export type CatSections = { favourites: CatRow[]; important: CatRow[]; others: CatRow[] };
 /** The catalogue in three: the user's favourites (the order starred; any row — a media model, "llm:<id>",
  *  "worker:<id>"), then the important set (its file's order, a favourite not twice), then Others = every other row in
- *  the catalogue's order (the used first, the curated, the rest — PV1: the chat models among them). An id no row holds
- *  (not in the snapshot yet) is skipped. */
+ *  the catalogue's order (the used first, the curated, the rest). An id no row holds (not in the snapshot yet) is
+ *  skipped. */
 export function catalogSections(
   rows: readonly CatRow[],
   opts: { favourites?: readonly string[] | null; important?: readonly string[] } = {},
@@ -706,8 +688,7 @@ export function catalogSections(
 export const missingImportant = (known: (id: string) => boolean, important: readonly string[] = IMPORTANT_IDS): string[] =>
   important.filter((id) => !known(id));
 
-// ── AR4: the order every model picker uses ───────────────────────────────────────────────────────────────────────────
-/** the favourites first (in the order starred), then the rest in the list's own order (a stable partition) */
+// ── the order every model picker uses ────────────────────────────────────────────────────────────────────────────────
 export function favouritesFirst<T>(list: readonly T[], favourites: readonly string[] | null | undefined, idOf: (x: T) => string): T[] {
   if (!favourites?.length) return [...list];
   const rank = new Map(favourites.map((id, i) => [id, i]));
@@ -756,11 +737,11 @@ export function modelMenuOptions(
   ];
 }
 
-// ── the grid sizes (README §4 "repeat(N,…) with N [9, 7, 6, 5] (default 7)") ─────────────────────────────────────────
+// ── the grid sizes ([9, 7, 6, 5], default 7) ─────────────────────────────────────────────────────────────────────────
 export const COLS = [9, 7, 6, 5] as const;
 export const DEFAULT_Z = 1;
 export const clampZ = (z: number): number => Math.max(0, Math.min(COLS.length - 1, Math.round(Number.isFinite(z) ? z : DEFAULT_Z)));
 export type CatLayout = "grid" | "list";
 
-/** the audio tile's waveform (ModelCatalog.dc.html `WAVE`: 22 bars) */
+/** the audio tile's waveform (22 bars) */
 export const WAVE = Array.from({ length: 22 }, (_, i) => `${Math.round(14 + 66 * Math.abs(Math.sin(i * 0.7) * Math.cos(i * 0.23 + 0.6)))}%`);

@@ -1,11 +1,9 @@
 "use client";
 
-// The Library's set bar (LB6, 2026-11-06 — opus5-changes/2026-11-06-library-cuts-lb6/BRIEF.md part 4; docs/LIBRARY.md "Cuts and Select
-// (LB6)"; Daniel: "I should also be able to select multiple clothes just like on Trending — click on one, select … select multiple and
-// then move multiple at the same time"). Trending's Select mode as VT2 made it, on the Library page and her character page's section
-// (never the pick window): the body (LibraryBody.tsx — `select`) holds the set, the live rule (manageLive · pageManageLive) and the
+// The Library's set bar: Trending's Select mode on the Library page and her character page's section (never the pick
+// window). The body (LibraryBody.tsx — `select`) holds the set, the live rule (manageLive · pageManageLive) and the
 // verbs; these draw them with Trending's parts (src/components/trending/TrendingSelect.tsx — read, never edited):
-//   LibSetBar      the desktop bar — ActionSetBar's markup (SR3, RULE-actions: buttons, never underlined text) without its Studio verb:
+//   LibSetBar      the desktop bar — ActionSetBar's markup (buttons, never underlined text) without its Studio verb:
 //                  the selection pill (Select all {n} · `{n} selected` — `· {h} hidden` when the view hides some — · × Clear) · the
 //                  tools pill (30 × 26 icon buttons, 16 px; the tooltip = the aria-label = the full words with the count): Rename (one
 //                  selected) · Tag as (Pictures) or Move to (her folder: her folders) · Remove (Pictures) or Remove from <name> (her
@@ -14,7 +12,7 @@
 //   LibPhoneSummary  the phone's summary line (PhoneSelSummaryFrame): `{n} selected` · Select all {n} · Done.
 //   LibPhoneBar      the phone's bottom bar (PhoneSelBarFrame): Clear + the same verbs as 44 × 48 icon buttons (+ Add to… — the
 //                  phone has no drag) and the menus above it. The frame hides the tab bar (useHideTabBar).
-// Clear (= Done since SP1), Done and Esc leave the mode; so does the empty set. Nothing here spends anything.
+// Clear (= Done), Done and Esc leave the mode; so does the empty set. Nothing here spends anything.
 
 import type { MouseEvent } from "react";
 import { PhoneSelBarFrame, PhoneSelSummaryFrame } from "@/components/trending/TrendingSelect";

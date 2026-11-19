@@ -30,7 +30,7 @@ Pose changes: arm or hand position, weight shift, a slight head tilt or turn (ne
 hidden), a different small expression only when the face is visible. Keep the phone, the camera position and her place
 in the frame. No new objects, no new people.`;
 
-/** The styles Gemini writes (make_carousels.py GEMINI_STYLES — A/B tested 2026-10-04). */
+/** The styles Gemini writes (make_carousels.py GEMINI_STYLES — A/B tested). */
 export const GEMINI_STYLES: Record<PoseStyle, string> = {
   big:
     "a clearly visible pose change — different arm and hand positions, head turn or tilt, body angle or " +

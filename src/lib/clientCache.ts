@@ -1,16 +1,13 @@
-// The client's read cache (2026-10-06, docs/INSTANT.md §1 rule 5 + §3 "Client cache") — CLIENT-SAFE, no
-// React, nothing touched at import. Why: measured on prod that day, one Studio load called /api/characters ×4
-// (0.9–1.6 s each) and /auth/v1/user ×7, and Studio → Characters → Studio read every list again, because each
-// hook and page fetched its own copy. Here one module-level cache serves them all: it lives as long as the page
-// (client-side navigation keeps it, a full reload starts empty).
+// The client's read cache (docs/INSTANT.md "Client cache") — CLIENT-SAFE, no React, nothing touched at import. One
+// module-level cache serves every hook and page, so concurrent and repeated reads of the same list share one fetch. It
+// lives as long as the page (client-side navigation keeps it, a full reload starts empty).
 //
 //   cachedFetch(key, fetcher, { ttlMs = 15 s, focusFresh })
 //     · one read per key at a time — concurrent callers share the promise in flight;
 //     · a value younger than ttlMs answers at once; an older one answers at once AND is read again in the
 //       background (subscribe() hears it land, the next call gets it);
-//     · focusFresh: once the window lost focus after a value landed, the next call waits for a fresh read —
-//       the focus re-reads keep seeing what another tab or the agent changed, as they did before the cache;
-//       navigating inside the tab stays instant.
+//     · focusFresh: once the window lost focus after a value landed, the next call waits for a fresh read — focus
+//       re-reads keep seeing what another tab or the agent changed; navigating inside the tab stays instant.
 //   invalidate(key | prefix) drops values AND reads in flight (a read that lands after it is not kept): the
 //   writers call it before they resolve, so the read a page does right after a write is fresh.
 //   peek(key) — the last value, if any · subscribe(key | prefix, cb) — cb(key) after a value lands.

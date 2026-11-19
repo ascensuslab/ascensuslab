@@ -1,24 +1,21 @@
-// Trending — THE MIRROR (SY1, 2026-10-31; opus5-changes/2026-10-31-trending-mirror/BRIEF.md; docs/TRENDING.md "The mirror
-// (SY1)"; supabase/phase-bv-trending-mirror.sql). SERVER-ONLY. What the Trigger.dev task trending-mirror runs every hour
-// (trending-mirror-hourly, at :17): Ascensus Lab's store becomes an exact, self-healing, READ-ONLY mirror of the agency's
-// Trend Hub. The agency's contract (2026-10-31): GET /api/v1/sync lists everything that exists, with an etag per object —
-// "id missing or etag different → refetch and overwrite; id on your side but not in the list → delete on your side; a
-// profile whose etag changed → refetch its library and REPLACE it; compare etags, never dates". Ours (Fable's answer, sent
-// the same day): every deletion is SOFT — deleted_at / removed_at; the rows and the files stay (originals are sacred).
+// Trending — THE MIRROR (docs/TRENDING.md "The mirror"). SERVER-ONLY. What the Trigger.dev task trending-mirror runs
+// every hour (trending-mirror-hourly, at :17): our store becomes an exact, self-healing, READ-ONLY mirror of the agency's
+// Trend Hub. The agency's contract: GET /api/v1/sync lists everything that exists, with an etag per object — "id missing
+// or etag different → refetch and overwrite; id on your side but not in the list → delete on your side; a profile whose
+// etag changed → refetch its library and REPLACE it; compare etags, never dates". Ours: every deletion is SOFT —
+// deleted_at / removed_at; the rows and the files stay (originals are sacred).
 //   a. GET /api/v1/sync. No generated_at, or one of the four lists missing → ABORT: the sync row says so, nothing else is
 //      written.
 //   b. trends: every listed id we lack, hold under no / another etag, hold deleted, or hold as a library row → read from
-//      the agency's PAGED LIST (GET /api/v1/trending?status=all&limit=100, ≤ LIST_PAGES pages — 299 items in 3 pages,
-//      1.4 s; the items carry their etag) → store.upsertItems with `force` (the agency's current version — the date order
-//      is not consulted; an etag that now equals ours = unchanged, not written). Only the ids the pages lack and the
-//      rechecks (below) go to GET /api/v1/trending/{id} — ≈ 20 s each on 2026-10-31, past agency.ts' 15 s timeout — at most
-//      PER_ID_MAX a run, PER_ID_CONCURRENCY at a time; the rest DEFERRED to the next hour (counted, named in the cursor).
+//      the agency's PAGED LIST (GET /api/v1/trending?status=all&limit=100, ≤ LIST_PAGES pages; the items carry their
+//      etag) → store.upsertItems with `force` (the agency's current version — the date order is not consulted; an etag
+//      that now equals ours = unchanged, not written). Only the ids the pages lack and the rechecks (below) go to
+//      GET /api/v1/trending/{id} — slow (≈ 20 s, past agency.ts' 15 s timeout), hence the list first — at most PER_ID_MAX
+//      a run, PER_ID_CONCURRENCY at a time; the rest DEFERRED to the next hour (counted, named in the cursor).
 //      The step stops issuing requests after TREND_BUDGET_MS. Ours not listed (source <> 'profile', live) → deleted_at;
 //      one that also sits in a profile's library (profile_handle) is refetched instead — a 404 deletes it, a library answer
 //      moves it back to its library. A refetch that fails (or is deferred, or a list page that fails) is recorded and the
 //      row left as it is: nothing is ever deleted because a fetch failed.
-//      (First run, 2026-10-31 15:29Z: 299 per-id GETs at ≈ 20 s each, 4 at a time, timed out at the task's 900 s having
-//      written nothing — hence the list first.)
 //   c. profiles: one GET /api/v1/profiles → store.planProfiles (every field + etag + raw; the library dirty rule —
 //      store.libraryDirty; a profile neither /sync nor /profiles lists is removed, cascaded: library deleted_at,
 //      highlights removed_at).
@@ -31,7 +28,7 @@
 //      removal).
 //   f. model briefs: one GET /api/v1/model-briefs → store.planModelBriefs / writeModelBriefs (raw + etag; deleted_at).
 //   g. the copies of the trends and highlights this run left pending queued (eager, as the webhook does — a library item
-//      stays lazy); one RT1 ring ("walk") when ≥ 1 trend was created; one log line per collection; one trending_sync row
+//      stays lazy); one live ring ("walk") when ≥ 1 trend was created; one log line per collection; one trending_sync row
 //      (kind 'mirror': items_* = the trends, cursor = every collection's counts and the guards' words).
 // The guard, per collection (b, c, e, f): a list holding under half of what we hold live removes nothing that run — the
 // words go into the sync row. Each step stands alone: one that fails is recorded and the next goes on.
@@ -68,16 +65,16 @@ import type { TrendingItem, TrendingProfile } from "@/lib/trending/types";
 
 export const MIRROR_TASK_ID = "trending-mirror";
 export const SYNC_PATH = "/api/v1/sync";
-/** the trends' paged list: at most this many pages of TREND_PAGE a run (299 items = 3 pages on 2026-10-31) */
+/** the trends' paged list: at most this many pages of TREND_PAGE a run */
 export const LIST_PAGES = 10;
 export const TREND_PAGE = 100;
 /** the per-id GETs (the ids the list lacks + the rechecks): at most this many a run, this many at once — the agency's
- *  /api/v1/trending/{id} answered in ≈ 20 s on 2026-10-31 (agency.ts gives up at 15 s) */
+*  /api/v1/trending/{id} can take ≈ 20 s (agency.ts gives up at 15 s) */
 export const PER_ID_MAX = 8;
 export const PER_ID_CONCURRENCY = 2;
 /** step b issues no request once it is this old (the list + ≤ 8 per-id GETs fit well inside; c–g are a GET each) */
 export const TREND_BUDGET_MS = 6 * 60_000;
-/** libraries refreshed per run (the brief: ≤ 10, the oldest dirty mark first) */
+/** libraries refreshed per run (the oldest dirty mark first) */
 export const LIBRARIES_PER_RUN = 10;
 /** no library refresh starts once the run is this old (the task's maxDuration is 900 s) */
 export const LIBRARY_BUDGET_MS = 10 * 60_000;
@@ -92,7 +89,7 @@ const chunks = <T,>(list: readonly T[], n: number): T[][] => {
   return out;
 };
 
-// ── /api/v1/sync (pure) ──────────────────────────────────────────────────────────────────────────────────────────────
+// ── /api/v1/sync (pure) ──
 
 export type SyncEntry = { id: string; etag: string | null };
 export type SyncProfile = SyncEntry & { handle: string; network: string; library_etag?: string | null };
@@ -133,7 +130,7 @@ export function readSync(data: unknown): SyncList | { error: string } {
       ...e,
       handle: (str(o.handle).trim() || fromId?.[2] || "").replace(/^@/, ""),
       network: (str(o.network).trim().toLowerCase() || fromId?.[1]) ?? "",
-      // the per-library etag (requested 2026-10-31): only when the entry carries the key — its presence is the switch
+      // the per-library etag: only when the entry carries the key — its presence is the switch
       ...("library_etag" in o ? { library_etag: readEtag(o.library_etag) } : {}),
     };
   });
@@ -147,7 +144,7 @@ export function readSync(data: unknown): SyncList | { error: string } {
   };
 }
 
-// ── the trends (pure plan) ───────────────────────────────────────────────────────────────────────────────────────────
+// ── the trends (pure plan) ──
 
 /** our row of a listed trend, as the plan needs it (etag undefined = not read: phase-bv not applied) */
 export type TrendState = { id: string; etag?: string | null; deleted_at: string | null; source: string; profile_handle: string | null };
@@ -206,7 +203,7 @@ const reasons = (fetch: TrendsPlan["fetch"]): string => {
   return [...by].map(([k, n]) => `${n} ${k}`).join(" · ");
 };
 
-// ── the store's reads ────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the store's reads ──
 
 const TREND_STATE_COLS = "id, etag, deleted_at, source, profile_handle";
 
@@ -222,9 +219,9 @@ export async function readTrendStates(admin: SupabaseClient, ids: readonly strin
 }
 
 /** Our live trends (source <> 'profile', deleted_at null), read through the indexes the table has — a plain `source <>
- *  'profile'` scan of ≈ 127 000 rows passes PostgREST's 8 s statement timeout (measured 2026-10-31): the trends index
- *  (phase-be: live, with a file — any source), then the source index (phase-az) one source at a time for the rows with
- *  no file (every source the first read met, + telegram). */
+*  'profile'` scan of the whole table passes PostgREST's 8 s statement timeout: the trends index (live, with a file —
+*  any source), then the source index one source at a time for the rows with no file (every source the first read met,
+*  + telegram). */
 export async function readLiveTrends(admin: SupabaseClient, alsoSources: readonly string[] = []): Promise<Pick<TrendState, "id" | "profile_handle" | "source">[]> {
   type Row = Pick<TrendState, "id" | "profile_handle" | "source">;
   const out = new Map<string, Row>();
@@ -264,7 +261,7 @@ export async function readLiveTrends(admin: SupabaseClient, alsoSources: readonl
   return [...out.values()];
 }
 
-// ── the run ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the run ──
 
 export type MirrorOptions = { dryRun?: boolean; full?: boolean };
 export type MirrorDeps = {
@@ -272,7 +269,7 @@ export type MirrorDeps = {
   get: (path: string) => Promise<unknown | null>;
   now: () => number;
   log: (line: string) => void;
-  /** RT1's doorbell (live.ts ringTrendingLive "walk" — never throws) */
+  /** the live doorbell (live.ts ringTrendingLive "walk" — never throws) */
   ring: (admin: SupabaseClient) => Promise<unknown>;
   /** the eager copies (store.enqueueCopies) */
   enqueue: (admin: SupabaseClient, ids: string[], kind: CopyKind) => Promise<number>;
@@ -384,7 +381,7 @@ export async function mirror(admin: SupabaseClient, opts: MirrorOptions = {}, de
   if (!dry) {
     const ins = await admin.from("trending_sync").insert({ kind: "mirror" }).select("id").single();
     if (ins.error) {
-      // phase-bv widens the kind check: before it, nothing can be recorded — and nothing is written
+      // the kind check must allow 'mirror' (phase-bv): otherwise nothing can be recorded — and nothing is written
       res.aborted = ins.error.code === "23514" || /kind/.test(ins.error.message) ? `the sync log refuses kind 'mirror' (${MIRROR_MIGRATION})` : `the sync row was not written (${ins.error.message})`;
       d.log(`${tag}: ${res.aborted} — nothing done`);
       res.ms = d.now() - t0;
@@ -796,7 +793,7 @@ export async function mirror(admin: SupabaseClient, opts: MirrorOptions = {}, de
     if (!read.full) throw new Error("the agency's answer carried no model_briefs list");
     let note = "";
     const prev = await readModelBriefStates(admin).catch((e: unknown) => {
-      // a dry run before phase-bv: no table yet — planned against nothing
+      // a dry run without phase-bv: no table yet — planned against nothing
       if (dry && /no trending_model_briefs yet/.test(why(e))) {
         note = " (no table yet — phase-bv not applied)";
         return [];

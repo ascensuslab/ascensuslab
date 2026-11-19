@@ -1,18 +1,15 @@
-// The set bar per the rule and the Studio panel — the PURE model (slice SR3, Studio round 11, 2026-10-31 —
-// design/2026-10-31-saturday-studio-brief/handoff/studio-round-11/CHANGES.md §4.1–4.5, RULE-actions.md;
-// opus5-changes/2026-10-31-studio-round-11/BRIEF.md decisions 7, 8, 11, 13). No React, no network: TrendingSelect.tsx
-// (the bars), panel/StudioPanel.tsx (the panel), TrendingPage / SavedPage and scripts/trending-ui-golden.mts read it.
-//   - PANEL_COPY: the drawn strings verbatim (§4.1 §4.2 §4.4); the ones the handoff lacks are marked "(SR3)" and listed in
-//     docs/changes/2026-10-31-studio-round-11.md "Strings not in the handoff"
+// The set bar and the Studio panel — the PURE model. No React, no network: TrendingSelect.tsx (the bars),
+// panel/StudioPanel.tsx (the panel), TrendingPage / SavedPage and scripts/trending-ui-golden.mts read it.
+//   - PANEL_COPY: the drawn strings
 //   - a set's shape: what each picked entry is (a reel, a post, a photo — Saved's picture of a post — or one of Saved's
 //     outputs), counted; the kind with the most entries decides (ties: the destinations' order, reel → photo → post)
-//   - where they go (§4.3): a reel goes only to Wan 3.0, a photo to Image, a post to Carousel, an output nowhere; Seedance
+//   - where they go: a reel goes only to Wan 3.0, a photo to Image, a post to Carousel, an output nowhere; Seedance
 //     takes none of them (it makes originals from templates). Only the main kind's destination can be picked; the others
-//     are greyed with the line that says why (the drawn rule: "a mixed set greys what doesn't fit the majority and says
-//     how many it leaves out")
-//   - Open in the Studio (§4.5): Wan 3.0 → the reels in the set's order (`/studio/wan?reels=…&for=&src=` — the bulk; ONE
+//     are greyed with the line that says why ("a mixed set greys what doesn't fit the majority and says how many it
+//     leaves out")
+//   - Open in the Studio: Wan 3.0 → the reels in the set's order (`/studio/wan?reels=…&for=&src=` — the bulk; ONE
 //     reel → `/studio/wan?reel=…&for=` — the single screen); Image / Carousel → ONE photo / post (a set of several opens
-//     the first — several into Image / Carousel is out of this round, BRIEF "Out of this program")
+//     the first)
 
 import { selectable, TR_COPY, type ReelRow } from "@/components/trending/trendingModel";
 import { MODE_NAMES } from "@/components/studio/door/doorView";
@@ -39,29 +36,29 @@ const SRC_WORD: Readonly<Record<ReelsSource, string>> = { trending: "Trending", 
 /** "a" · "a and b" · "a, b and c" (`or` for Seedance's line) */
 const listOf = (xs: readonly string[], last = "and"): string => (xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} ${last} ${xs[xs.length - 1]}`);
 
-// ── the words (CHANGES §4, verbatim; "(SR3)" = not in the handoff) ──────────────────────────────────────────────────────
+// ── the words ──
 export const PANEL_COPY = {
-  // §4.1 the set bar
-  /** the pills' group names (Trending-Studio.dc.html) */
+  // the set bar
+  /** the pills' group names */
   selection: "The selection",
   tools: "Do with the selection",
   clear: "Clear the selection",
   saveTo: "Save to a collection",
-  /** "Download 7 originals" (one: "Download 1 original" — SR3) */
+  /** "Download 7 originals" (one: "Download 1 original") */
   download: (n: number) => `Download ${fmt(n)} ${n === 1 ? "original" : "originals"}`,
-  /** "Copy 7 ids" (one: "Copy 1 id" — SR3) */
+  /** "Copy 7 ids" (one: "Copy 1 id") */
   copyIds: (n: number) => `Copy ${fmt(n)} ${n === 1 ? "id" : "ids"}`,
-  /** (SR3) Saved's own verbs as icon buttons */
+  /** Saved's own verbs as icon buttons */
   moveTo: "Move to a collection",
   removeHere: (n: number) => `Remove ${fmt(n)} from this collection`,
   removeSaved: (n: number) => `Remove ${fmt(n)} from Saved`,
-  /** (SR3 follow-up) a profile's library: AR3's Recreate as an icon button — the sheet's own title (RC_COPY.title); no post
-   *  in the set: off, `Recreate posts with Qwen` */
+  /** a profile's library: Recreate as an icon button — the sheet's own title (RC_COPY.title); no post in the set: off,
+  *  `Recreate posts with Qwen` */
   recreate: (n: number) => (n > 0 ? `Recreate ${fmt(n)} ${n === 1 ? "post" : "posts"} with Qwen` : "Recreate posts with Qwen"),
   doInStudio: "Do in the Studio",
   doTip: "Pick where they go: Wan 3.0 Prime, Seedance 2.5, Image or Carousel",
   doneTip: "Leave Select mode",
-  // §4.2 the panel
+  // the panel
   panel: "Do in the Studio",
   collapse: "Collapse",
   collapseTip: "Collapse — your settings stay",
@@ -69,18 +66,18 @@ export const PANEL_COPY = {
   where: "Where they go",
   forLabel: "For",
   forWhich: "For which character",
-  /** the footer's line (Image / Carousel: SR3) */
+  /** the footer's line */
   note: "Nothing is paid here. Each reel shows its price in the Studio.",
   noteOne: "Nothing is paid here. It shows its price in the Studio.",
-  // §4.4 collapsed
+  // collapsed
   collapsed: "Do in the Studio, collapsed",
   expand: "Open the panel again",
   openShort: "Open in the Studio",
   forName: (name: string) => `for ${name}`,
 } as const;
 
-// ── the set's shape ─────────────────────────────────────────────────────────────────────────────────────────────────
-/** one picked entry the Studio could take: its id (Saved's picture: `<id>#<n>`, 1-based — PI1's address) and kind */
+// ── the set's shape ──
+/** one picked entry the Studio could take: its id (Saved's picture: `<id>#<n>`, 1-based) and kind */
 export type SetEntry = { id: string; kind: Exclude<SetKind, "output"> };
 export type SetShape = {
   /** the entries the Studio could take, in the set's order (the grid's — newest first) */
@@ -94,8 +91,8 @@ export type SetShape = {
   main: SetKind | null;
 };
 
-/** a picked row → what it is (Saved's row carries `slide`: a picture of a post saved by itself — PI1); null = nothing a
- *  set takes (a reel with no video never gets picked) */
+/** a picked row → what it is (Saved's row carries `slide`: a picture of a post saved by itself); null = nothing a set
+*  takes (a reel with no video never gets picked) */
 export function kindOfRow(r: ReelRow & { slide?: number | null }): Exclude<SetKind, "output"> | null {
   if (typeof r.slide === "number") return "photo";
   if (selectable(r)) return "reel";
@@ -122,13 +119,13 @@ export const countWordsOf = (s: Pick<SetShape, "counts" | "kinds">): string => l
 
 /** the one destination the set can go to (the main kind's), null = none */
 export const pickableDestOf = (s: SetShape): PanelDest | null => (s.main ? (DEST_OF_KIND[s.main] ?? null) : null);
-/** the destination in effect: the one picked when it can be picked, else the default (§4.5: Wan 3.0 for reels) */
+/** the destination in effect: the one picked when it can be picked, else the default (Wan 3.0 for reels) */
 export const destOf = (s: SetShape, picked: PanelDest | null): PanelDest | null => {
   const can = pickableDestOf(s);
   return picked && picked === can ? picked : can;
 };
 
-/** §4.3 a destination's line for this set (CHANGES' table; the photo / post shapes are the same rule, said the same way) */
+/** a destination's line for this set (the photo / post shapes are the same rule, said the same way) */
 export function destLineOf(d: PanelDest, s: SetShape): string {
   const mixed = s.kinds.length > 1;
   if (d === "seedance") return `Takes no ${listOf(s.kinds.map((k) => ONE[k]), "or")}. It makes originals from templates.`;
@@ -152,7 +149,7 @@ export function destLineOf(d: PanelDest, s: SetShape): string {
   return `${fmt(c)} of the ${fmt(s.n)} ${c === 1 ? `is a ${ONE[other]}` : `are ${MANY[other]}`}. Pick ${MANY[kd]} only to use it.`;
 }
 
-/** how many entries Open sends to `d` (Wan 3.0: every reel; Image / Carousel: one — out of this round past one) */
+/** how many entries Open sends to `d` (Wan 3.0: every reel; Image / Carousel: one) */
 export const opensOf = (d: PanelDest | null, s: SetShape): number => {
   if (!d) return 0;
   const kd = KIND_OF_DEST[d];
@@ -163,11 +160,11 @@ export const opensOf = (d: PanelDest | null, s: SetShape): number => {
 export type DestView = {
   dest: PanelDest;
   name: string;
-  /** the door's picture (SR1: public/studio/door/<mode>.webp) */
+  /** the door's picture (public/studio/door/<mode>.webp) */
   picture: string;
   line: string;
   state: "picked" | "can" | "greyed";
-  /** the picked line of a mixed set reads in ink, 500 (Trending-Studio.dc.html) */
+  /** the picked line of a mixed set reads in ink, 500 */
   strong: boolean;
 };
 export type PanelView = {
@@ -181,14 +178,14 @@ export type PanelView = {
   /** the footer's black button: `Open 7 in the Studio` · a part of the set: `Open 5 reels in the Studio` */
   openLabel: string;
   note: string;
-  /** §4.4: `Wan 3.0 · 7 reels` and the destination's picture */
+  /** `Wan 3.0 · 7 reels` and the destination's picture */
   dockTitle: string;
   dockPicture: string | null;
 };
 
 const pictureOf = (d: PanelDest): string => `/studio/door/${d}.webp`;
 
-/** the panel as drawn for this set (`picked` = the H4 store's `dest`) */
+/** the panel as drawn for this set (`picked` = the panel store's `dest`) */
 export function panelViewOf(s: SetShape, src: ReelsSource, picked: PanelDest | null): PanelView {
   const dest = destOf(s, picked);
   const can = pickableDestOf(s);
@@ -225,8 +222,8 @@ export function panelViewOf(s: SetShape, src: ReelsSource, picked: PanelDest | n
   };
 }
 
-/** §4.5 where Open goes: Wan 3.0 → the set's reels in its order (several: the bulk; one: the single screen); Image /
- *  Carousel → the first photo / post (a picture's address `<id>#<n>` as PI1 hands it); null = nothing to open */
+/** where Open goes: Wan 3.0 → the set's reels in its order (several: the bulk; one: the single screen); Image /
+*  Carousel → the first photo / post (a picture's address `<id>#<n>`); null = nothing to open */
 export function openHrefOf(s: SetShape, d: PanelDest | null, characterId: string | null, src: ReelsSource): string | null {
   if (d === "wan") {
     const ids = s.entries.filter((e) => e.kind === "reel").map((e) => e.id);
@@ -241,9 +238,8 @@ export function openHrefOf(s: SetShape, d: PanelDest | null, characterId: string
   return null;
 }
 
-/** For's default (the Copy sheet's own rule — CHANGES round 9 §4 "Defaults"): the set's For character when every entry
- *  shares one, else the page's Character filter, else the last used, else the first of ours; a pick counts only when it
- *  is one of ours */
+/** For's default (the Copy sheet's own rule): the set's For character when every entry shares one, else the page's
+*  Character filter, else the last used, else the first of ours; a pick counts only when it is one of ours */
 export function panelCharacterOf(o: { picked: string | null; forIds: readonly (string | null)[]; hint: string | null; last: string | null; ids: readonly string[] }): string | null {
   const ours = (x: string | null | undefined): x is string => !!x && o.ids.includes(x);
   if (ours(o.picked)) return o.picked;
@@ -252,5 +248,5 @@ export function panelCharacterOf(o: { picked: string | null; forIds: readonly (s
   return [shared, o.hint, o.last].find(ours) ?? o.ids[0] ?? null;
 }
 
-/** the selection pill's line: `7 selected` (`· 1 hidden` when a filter hides some — H3's plan call 1) */
+/** the selection pill's line: `7 selected` (`· 1 hidden` when a filter hides some) */
 export const selLineOf = (n: number, hidden: number): string => (n ? TR_COPY.selected(n, hidden) : TR_COPY.selectNone);

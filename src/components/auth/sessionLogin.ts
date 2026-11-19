@@ -1,5 +1,5 @@
-// EM1 (SERVER ONLY — the cookie session): the signed-in login for /welcome and /reset — the session's JWT claims (getClaims: verified locally, no Auth round
-// trip): the email and the invite's name (user_metadata.display_name). null = no session.
+// SERVER ONLY (the cookie session): the signed-in login for /welcome and /reset from the session's JWT claims (getClaims:
+// verified locally, no Auth round trip): the email and the invite's name (user_metadata.display_name). null = no session.
 import { createClient } from "@/lib/supabase/server";
 
 export async function sessionLogin(): Promise<{ email: string; name: string } | null> {

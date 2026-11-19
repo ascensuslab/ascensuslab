@@ -1,6 +1,5 @@
-// An opened review, full width (Hairline A1, 2026-10-12 — round 7 CHANGES §5 / §6; the phone package §3; moved from
-// /agent/reviews/[id] by R2, 2026-10-17 — the old URL redirects here): the page is src/components/reviews/ReviewPage.tsx;
-// the reviews stylesheet and the Panel lightbox's (open the media big) load here.
+// An opened review, full width (the old /agent/reviews/[id] redirects here): the page is
+// src/components/reviews/ReviewPage.tsx; the reviews stylesheet and the Panel lightbox's (open the media big) load here.
 
 import { Suspense } from "react";
 import "@/components/reviews/reviews.css";

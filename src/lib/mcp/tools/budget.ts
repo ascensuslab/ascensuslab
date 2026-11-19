@@ -1,4 +1,4 @@
-// MCP tools (slice auth): get_budget (the guard's figures) and wan_price (what a Wan video would cost).
+// MCP tools: get_budget (the guard's figures) and wan_price (what a Wan video would cost).
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { WAN_USD_PER_SECOND, estWanUsd } from "@/lib/pricing";
@@ -66,7 +66,7 @@ export function registerBudget(server: McpServer, ctx: McpCtx): void {
       annotations: { readOnlyHint: true },
     },
     async ({ resolution, seconds }) => {
-      // QP1 (2026-10-21): the provider's quote on the account's active key (free, cached 60 s); none → the table's figure
+      // the provider's quote on the account's active key (free, cached 60 s); none → the table's figure
       const q = await wanQuote(ctx, resolution, seconds);
       return answer(
         q

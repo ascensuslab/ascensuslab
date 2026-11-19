@@ -3,12 +3,11 @@ import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { getCatalogEntry, getModel, getModelReadme } from "@/lib/models/catalog";
 import type { ModelInfoAnswer } from "@/lib/models/types";
 
-// Models — one model's card (docs/MODELS.md §3 A, 2026-10-06): the catalog entry with its inputs normalised from
-// the published schema (FieldSpec[], the endpoint, the result path, `unsupported` when we cannot run it), the
-// provider's example inputs, and the readme (≤ 2,000 chars).
+// Models — one model's card (docs/MODELS.md): the catalog entry with its inputs normalised from the published schema
+// (FieldSpec[], the endpoint, the result path, `unsupported` when we cannot run it), example inputs, the readme (≤ 2,000).
 //   GET ?model=<id>  → ModelInfoAnswer { model: CatalogModel, readme: string | null }
-// 401 not signed in · 400 no model · 404 an id the catalog does not hold · 502 the model's inputs could not be
-// read right now (the schema fetch failed and no saved copy holds it). Never cached (Cache-Control: no-store).
+// 401 · 400 no model · 404 not in the catalog · 502 the inputs could not be read (schema fetch failed, no saved copy).
+// Never cached.
 
 const NO_STORE = { "Cache-Control": "no-store" };
 

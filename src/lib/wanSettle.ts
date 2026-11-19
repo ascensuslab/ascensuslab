@@ -1,58 +1,27 @@
-// Wan 3.0 — THE settle path for a generations row that runs on Atlas (provider_job_id
-// "atlas:<prediction id>", params.wan). Shared by reconcile (/api/reconcile and the cron, via
-// reconcileUserGenerations) and the Atlas webhook (/api/webhooks/atlas). RunPod's machinery —
-// fetchStatus, compute pools, the 2 h artifact rescue, applyTerminalStatus/applyOrphanFailure and
-// their refunds — never sees these rows.
-//   done    → mirror the video to OUR R2 FIRST (<r2_prefix>/output_0.mp4), then flip the row: a
-//             completed row never points at Atlas's expiring URL; a failed mirror stays in flight
-//             and the next tick (webhook retry, reconcile, cron) tries again;
+// THE settle path for a generations row that runs on Atlas (provider_job_id "atlas:<prediction id>"): Wan, upscale,
+// carousel slides and generic model runs. Shared by reconcile (/api/reconcile and the cron) and the Atlas webhook.
+// RunPod's machinery never sees these rows.
+//   done    → mirror the output to OUR R2 FIRST, then flip the row: a completed row never points at Atlas's expiring
+//             URL; a failed mirror stays in flight and the next tick tries again;
 //   failed  → the row fails with Atlas's reason;
-//   still processing 45 min after the row was created → fails (atlas.py's limit).
-// Every write is conditional on status pending/processing, so the webhook, a reconcile and the
-// cron racing each other is a clean no-op. The terminal write also stamps params.settledBy
-// ("webhook" | "reconcile") + params.settledAt (2026-09-26): only the one write that wins the
-// pending/processing → completed/failed transition carries it, so a later retry (0 rows matched)
-// never overwrites the first stamp. params is written once at the insert (wanStart) and never
-// updated while the row is in flight, so merging onto the row's params loses nothing.
-// Credits are never touched: Wan is BYOK (params.creditCost 0) — the user's own Atlas key pays Atlas, nothing was deducted, nothing is
-// refunded. Signed output URLs are never logged; keys are never logged.
-// Upscale rows (2026-09-30, docs/UPSCALE.md — BytePlus's upscaler, mode "upscale", params.upscale)
-// settle HERE, the same way: the same "atlas:" prefix (so the webhook's provider_job_id lookup and
-// reconcile's isWanRow find them with no change there), the same key rule, stamps, timeouts and
-// orphan rule. Two differences only: isWanRow also takes a params.upscale row still uploading (no
-// prediction yet — the orphan rule needs to see it), and the mirror's name (atlasMirrorKey):
-// <r2_prefix>/upscaled_<res>_<fps>fps.mp4 — Atlas's file byte for byte (streamUrlToR2 copies, never
-// re-encodes), under the UPSCALE row's own folder: the source video is never touched.
-// Carousel slides (2026-10-04, docs/CAROUSELS.md — Nano Banana 2 edit, mode "carousel", params.carousel,
-// one row per slide) settle HERE too, the same way, with four differences: isWanRow also takes a slide
-// still waiting for its reading (no prediction yet — the orphan rule needs to see it); the mirror is
-// <r2_prefix>/<style>_<n>.jpg with the fetched content type (Atlas's file as it is — not "video/mp4");
-// Atlas's "failed" with the content filter's wording (isDeclinedReason) on a slide not retried yet is
-// sent ONCE more (src/lib/carousel/retry.ts — its claim is conditional on the row still being on
-// THIS prediction, so the webhook, reconcile and the cron racing send it once) and the row stays in
-// flight; and the clock (atlasClockStart): a slide sent again counts its 15-min orphan rule and its
-// 45-min limit from params.resubmittedAt, not from the carousel's creation. A retry rewrites params
-// while the row is in flight (its claim takes the row off the old prediction), so on a slide row the
-// terminal writes below are ALSO conditional on the provider_job_id this settle read (ownWrite): a
-// settle still holding the old prediction (and the old params) can no longer match the row.
-// The poster (2026-10-06, docs/INSTANT.md — "everything instant"): a mirrored VIDEO (.mp4 / .webm — never
-// a slide) gets its still, <key>.poster.jpg (posterServer.ensurePoster: ffmpeg reads the mirror by URL),
-// AFTER the mirror and BEFORE the flip, so the card's first paint finds it. It never throws and a null
-// (logged) never holds the flip — the grid's on-demand route makes a missing one later.
-// Model runs (2026-10-06, docs/MODELS.md — any model, for the agent: mode "model", params.run, one row per run,
-// started by src/lib/models/run.ts) settle HERE too, through the same machinery (the "atlas:" prefix, the key rule,
-// the conditional writes, the stamps, the orphan rule, the 2-h give-up) with these differences, all keyed on
-// readRunParams(params) — a Wan / upscale / carousel row never takes them:
-//   - isWanRow takes a run row still uploading its inputs (no prediction yet — the orphan rule needs to see it);
-//   - the poll reads the model's own result path (params.run.resultPath: /model/result/{id} for some models);
-//   - done mirrors EVERY output, in the provider's order, to <r2_prefix>/output_<i>.<ext> (r2.mirrorUrlToR2: the
-//     extension from the file's content type, else its URL, else the kind's default), a still for each mp4 / webm,
-//     then ONE terminal write: image_urls = every mirror in order, params.run.outputs [{ url, contentType, bytes,
-//     nsfw }]. Any output that cannot be saved keeps the whole row in flight (the next tick mirrors them all again
-//     to the same keys); past 2 h it fails with words;
-//   - the limit is MODEL_RUN_TIMEOUT_MS (90 min — Kling 4K and Veo queue longer than Wan) instead of 45;
-//   - the words a run row's error gets never name the provider (docs/MODELS.md: "the provider is never named in
-//     the product … the rows' own data") — runWords().
+//   still processing past the limit (45 min; model runs 90) → fails.
+// Every write is conditional on status pending/processing, so the webhook, a reconcile and the cron racing each other is
+// a clean no-op. Only the one write that wins the transition stamps params.settledBy / settledAt, so a later retry never
+// overwrites it. params is written once at the insert and never updated while the row is in flight, so merging onto
+// the row's params loses nothing (except carousel retries — see below). Credits are never touched: BYOK (creditCost 0).
+// Signed output URLs and keys are never logged.
+// Per kind:
+//   - upscale: mirror <r2_prefix>/upscaled_<res>_<fps>fps.mp4 (Atlas's file byte for byte), in the upscale row's own
+//     folder; a row still uploading (no prediction yet) is still seen by the orphan rule.
+//   - carousel slide: mirror <r2_prefix>/<style>_<n>.jpg; a content-filter decline on a slide not retried yet is sent
+//     ONCE more (carousel/retry.ts) and the row stays in flight; a resent slide's clocks start at
+//     params.resubmittedAt. A retry rewrites params while the row is in flight, so a slide's terminal writes are ALSO
+//     conditional on the provider_job_id this settle read (ownWrite).
+//   - video: its still (<key>.poster.jpg, posterServer.ensurePoster) is made AFTER the mirror and BEFORE the flip, so
+//     the card's first paint finds it; a null never holds the flip.
+//   - model run (readRunParams): the model's own result path; EVERY output mirrored to <r2_prefix>/output_<i>.<ext>, then
+//     ONE terminal write (image_urls + params.run.outputs); any output that cannot be saved holds the row (past 2 h it
+//     fails); the words never name the provider (runWords).
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getPrediction, type AtlasPrediction } from "@/lib/atlas";
@@ -79,10 +48,9 @@ export type WanSettleResult = "completed" | "failed" | "inflight";
 /** Who settled a row — stamped as params.settledBy on the terminal write. */
 export type WanSettleSource = "webhook" | "reconcile";
 
-/** atlas.py gives up on a prediction after 45 min (upscale rows: the same — the 60 s source cap keeps them well inside) */
+/** the limit on a prediction (upscale rows too — the 60 s source cap keeps them well inside) */
 export const ATLAS_TIMEOUT_MS = 45 * 60 * 1000;
-/** A model run's limit (docs/MODELS.md, 2026-10-06): Kling 4K and Veo queue longer than Wan — the three bespoke
- *  models keep ATLAS_TIMEOUT_MS. Daniel can change the number. */
+/** A model run's limit: Kling 4K and Veo queue longer than Wan — the bespoke models keep ATLAS_TIMEOUT_MS. */
 export const MODEL_RUN_TIMEOUT_MS = 90 * 60 * 1000;
 /** /api/video and /api/upscale live ≤ 300 s: no prediction id by now means never */
 export const ATLAS_ORPHAN_MS = 15 * 60 * 1000;
@@ -98,8 +66,8 @@ export function isWanRow(row: { provider_job_id?: string | null; params?: unknow
   return readUpscaleParams(p) !== null || readCarouselParams(p) !== null || readRunParams(p) !== null;
 }
 
-/** A model run row's error words: the transport's own names for the provider rewritten (docs/MODELS.md — the
- *  rows' own data never names it). The provider's reason itself passes through otherwise as it came. Pure. */
+/** A model run row's error words: the transport's own names for the provider rewritten (the rows' own data never names
+ *  it). The provider's reason passes through otherwise. Pure. */
 export function runWords(text: string): string {
   return text
     .replace(/\bAtlas Cloud\b/g, "the provider")
@@ -119,12 +87,10 @@ export function atlasClockStart(row: { created_at: string; params?: unknown }): 
   return Number.isFinite(at) && !(at <= created) ? at : created;
 }
 
-/** Where a finished Atlas row's video goes on OUR R2: <r2_prefix>/output_0.mp4 (Wan), or for an
- *  upscale row <r2_prefix>/upscaled_<res>_<fps>fps.mp4 ("upscaled_720p_60fps.mp4", the recipe's
- *  name). The resolution / fps come from params.upscale (written by upscaleStart) and are only
- *  taken when they look right (720p|1080p, 15–120) — a key is never built from anything else.
- *  A carousel slide: <r2_prefix>/<style>_<n>.jpg ("moment_1.jpg", the script's file name) — style
- *  and n as readCarouselParams checked them (a known style, a positive integer). */
+/** Where a finished Atlas row's output goes on OUR R2: <r2_prefix>/output_0.mp4 (Wan); an upscale row
+ *  <r2_prefix>/upscaled_<res>_<fps>fps.mp4 (resolution / fps from params.upscale, taken only when they look right:
+ *  720p|1080p, 15–120 — a key is never built from anything else); a carousel slide <r2_prefix>/<style>_<n>.jpg (style
+ *  and n as readCarouselParams checked them). */
 export function atlasMirrorKey(row: Pick<WanSettleRow, "id" | "user_id" | "r2_prefix" | "params">): string {
   const prefix = row.r2_prefix || `generations/${row.user_id}/${row.id}`;
   const slide = readCarouselParams(row.params);
@@ -164,9 +130,8 @@ async function fail(admin: SupabaseClient, row: WanSettleRow, source: WanSettleS
   return "failed";
 }
 
-/** The key to poll a row's prediction on (2026-09-26, several keys per account): the key it was
- *  SUBMITTED on (params.atlasKey.id) while that key still exists — another key cannot see the
- *  prediction; else (an older row, or that key deleted) the user's active key, as before. */
+/** The key to poll a row's prediction on: the key it was SUBMITTED on (params.atlasKey.id) while that key still exists
+ *  — another key cannot see the prediction; else the user's active key. */
 async function settleKey(admin: SupabaseClient, row: WanSettleRow): Promise<string | null> {
   const p = row.params;
   const snap = p && typeof p === "object" ? (p as { atlasKey?: unknown }).atlasKey : undefined;
@@ -178,11 +143,9 @@ async function settleKey(admin: SupabaseClient, row: WanSettleRow): Promise<stri
   return (await getActiveAtlasKey(admin, row.user_id))?.key ?? null;
 }
 
-/** Settle one Wan row. `pred` = what the webhook already carries; without it the prediction is
- *  polled on the key it ran on, else the user's active Atlas key (settleKey; no key → stays in
- *  flight, never fails the row: a re-saved key resumes it). `opts.source` = who is settling
- *  (params.settledBy on the terminal write). Throws only when the database write fails (the webhook answers 5xx so Atlas
- *  retries; reconcile counts it as skipped). */
+/** Settle one Wan row. `pred` = what the webhook already carries; without it the prediction is polled (settleKey; no key
+ *  → stays in flight, never fails the row: a re-saved key resumes it). `opts.source` → params.settledBy. Throws only
+ *  when the database write fails (the webhook answers 5xx so Atlas retries; reconcile counts it as skipped). */
 async function settleWanRow(
   admin: SupabaseClient,
   row: WanSettleRow,
@@ -193,10 +156,10 @@ async function settleWanRow(
   if (row.status === "completed" || row.status === "failed") return row.status;
   const age = Date.now() - atlasClockStart(row);
   const slide = readCarouselParams(row.params);
-  const run = readRunParams(row.params); // a model run (docs/MODELS.md): its own result path, outputs, limit, words
+  const run = readRunParams(row.params); // a model run: its own result path, outputs, limit, words
   const ref = row.provider_job_id ?? "";
   if (!ref.startsWith(WAN_JOB_PREFIX)) {
-    // inserted, but the function died before Atlas gave a prediction id (serve.py's words)
+    // inserted, but the function died before Atlas gave a prediction id
     if (age > ATLAS_ORPHAN_MS) {
       return fail(admin, row, source, run
         ? "The server stopped before the run was sent. Run it again."
@@ -228,8 +191,8 @@ async function settleWanRow(
       const mirrorKey = atlasMirrorKey(row);
       let mirrored: string;
       try {
-        // a slide is stored as image/jpeg (Daniel's first run, 2026-10-05: Atlas's download URL answered
-        // application/octet-stream on 7 of 8 real JPEGs — the bytes are FFD8, the key is .jpg); a video is mp4
+        // a slide is stored as image/jpeg (Atlas's download URL can answer application/octet-stream on real JPEGs); a video is
+        // mp4
         mirrored = (await streamUrlToR2(pred.url, mirrorKey, slide ? "image/jpeg" : "video/mp4")).url;
       } catch (e) {
         const why = e instanceof Error ? e.message : String(e);
@@ -275,7 +238,7 @@ async function settleWanRow(
   }
 }
 
-/** settleWanRow + the workflow hook (docs/WORKFLOWS.md EC, 2026-10-07): a workflow step's row settled HERE → its step, its run. */
+/** settleWanRow + the workflow hook (docs/WORKFLOWS.md): a workflow step's row settled HERE → its step, its run. */
 export async function settleWanGeneration(admin: SupabaseClient, row: WanSettleRow, pred: AtlasPrediction | undefined, opts: { source: WanSettleSource; hookBudgetMs?: number }): Promise<WanSettleResult> {
   const startedAt = Date.now();
   const out = await settleWanRow(admin, row, pred, opts);

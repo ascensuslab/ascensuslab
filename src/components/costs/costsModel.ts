@@ -1,9 +1,8 @@
-// Costs' PURE model (slice U2, 2026-10-12 — Hairline README §9 "Costs", Costs.dc.html; D13: no Top up). No React, no
-// browser: scripts/history-ui-golden.mts pins it. The page reads one ledger of the completed generations in the range
-// (CostsNext.tsx — the old Summary's query, the same money rules as useSpend: a row's Atlas line = params.atlasUsd (an
-// upscale's estimate when unstamped); PK1 (2026-10-30 — docs/PROVIDER_KEYS.md: every cost is on the user's own keys) its
-// OpenRouter line = the LLM money the row carries (a Wan row's Gemini analysis, a carousel's reading, the swap writer's),
-// its RunPod line = the swap's GPU seconds — `byProvider`) and this module turns it into the words:
+// Costs' PURE model. No React, no browser: scripts/history-ui-golden.mts pins it. The page reads one ledger of the
+// completed generations in the range (CostsNext.tsx — the same money rules as useSpend: a row's Atlas line =
+// params.atlasUsd (an upscale's estimate when unstamped); every cost is on the user's own keys (docs/PROVIDER_KEYS.md):
+// its OpenRouter line = the LLM money the row carries (a Wan row's Gemini analysis, a carousel's reading, the swap
+// writer's), its RunPod line = the swap's GPU seconds — `byProvider`) and this module turns it into the words:
 //   - the title row: "Costs" + "2 – 8 October" (Week) / "October so far" (Month)
 //   - three stats: This week $98.83 / "$94.99 Atlas Cloud · $3.84 OpenRouter · $1.20 RunPod"; Left on your Atlas Cloud key $16.34 /
 //     "····f…" / "About 21 more Wan videos at this week’s rate"; One Wan video $0.76 / "12.5 s on average at $0.0612 / s ·
@@ -11,8 +10,7 @@
 //   - By day: one square bar per day (max 170 px; today --m-ink, the others --m-faint), the value above, the day below,
 //     and "Wednesday’s peak is run fde5: 28 clips, $19.84"
 //   - By workflow / By character: rows with a thumb, the name, a 2 px bar, the value, the share
-// The keys are named by their provider (PV1, 2026-10-30: "on your Atlas Cloud key" — Daniel named it "Atlas key" on
-// 2026-10-07; with three providers the name says which).
+// The keys are named by their provider ("on your Atlas Cloud key" — with three providers the name says which).
 
 import { PROVIDER_IDS, PROVIDERS, type ProviderId } from "@/lib/providers";
 
@@ -22,9 +20,9 @@ export type CostRow = {
   at: string;
   /** on the user's Atlas key (the media models) */
   keyUsd: number;
-  /** on the user's other keys (PK1: the LLM calls on OpenRouter, the GPU on RunPod — billed by the app before) */
+  /** on the user's other keys (the LLM calls on OpenRouter, the GPU on RunPod) */
   appUsd: number;
-  /** PK1: the row's money per provider (CostsNext.tsx); absent (an older caller) → byProviderOf's reading of keyUsd / appUsd */
+  /** the row's money per provider (CostsNext.tsx); absent (an older caller) → byProviderOf's reading of keyUsd / appUsd */
   byProvider?: Partial<Record<ProviderId, number>>;
   workflow: string;
   workflowRef: string | null;
@@ -86,13 +84,13 @@ export const COSTS_COPY = {
   keys: "Keys",
   empty: "Nothing spent in this range.",
   loading: "Loading…",
-  /** the phone's range control (phone CHANGES §4 "Costs" › Copy) */
+  /** the phone's range control */
   range: "Range",
 } as const;
 
-/** ST1 (2026-11-05): the anchors of the boxes that moved from Costs to Settings — an old `/credits#<anchor>` link (a bookmark, a
- *  doc, a Trend Hub sign-in sealed before the deploy coming back to `/credits?hub=…#hub`) is sent on to `/settings`, the query and
- *  the anchor kept; any other Costs URL stays (null). */
+/** the anchors of the boxes that moved from Costs to Settings — an old `/credits#<anchor>` link (a bookmark, a doc, a
+*  Trend Hub sign-in coming back to `/credits?hub=…#hub`) is sent on to `/settings`, the query and the anchor kept; any
+*  other Costs URL stays (null). */
 export const MOVED_TO_SETTINGS = ["keys", "connect", "hub", "members"] as const;
 export function settingsRedirectOf(search: string, hash: string): string | null {
   const a = hash.replace(/^#/, "");
@@ -134,7 +132,7 @@ export function providerSplit(rows: readonly CostRow[]): string | null {
 
 /** the whole page's words for a range; `balance` = the active key's balance (null = unknown / no key: that stat hides) */
 export function costsView(all: readonly CostRow[], range: Range, now: number, balance: { usd: number; last4: string } | null, opts: { barMax?: number } = {}): CostsView {
-  // the tallest bar: 170 px on the desktop, 130 on the phone (phone CHANGES §4 "Costs" › "Bars")
+  // the tallest bar: 170 px on the desktop, 130 on the phone
   const barMax = opts.barMax ?? 170;
   const { since, days, label } = rangeOf(range, now);
   const rows = all.filter((r) => Date.parse(r.at) >= since && Date.parse(r.at) <= now + 60_000);
@@ -146,14 +144,14 @@ export function costsView(all: readonly CostRow[], range: Range, now: number, ba
   // 1 · what the range cost (hidden at 0)
   const t = usd(total);
   if (t) {
-    // PK1: every cost is on the user's own keys — the split names each provider
+    // every cost is on the user's own keys — the split names each provider
     stats.push({ id: "total", label: range === "week" ? "This week" : "This month", value: t, sub: providerSplit(rows) });
   }
   // the Wan videos of the range (the per-video stat, the "N more" line)
   const wan = rows.filter((r) => r.wan && r.keyUsd > 0);
   const wanKey = wan.reduce((s, r) => s + r.keyUsd, 0);
   const per = wan.length ? wanKey / wan.length : 0;
-  // 2 · what is left on the key (only with a balance; NO Top up — D13)
+  // 2 · what is left on the key (only with a balance; no Top up)
   if (balance && Number.isFinite(balance.usd)) {
     const v = balance.usd > 0 ? `$${balance.usd.toFixed(2)}` : "$0";
     const more = per > 0 ? Math.floor(balance.usd / per) : null;
@@ -255,7 +253,7 @@ function shares(rows: readonly CostRow[], total: number, keyFn: (r: CostRow) => 
 }
 
 /** the range's rows as CSV (the header row, then newest first): date, time, id, workflow, character, the dollars per
- *  provider (PK1: atlas_usd, openrouter_usd, runpod_usd — every one on the user's own key) */
+*  provider (atlas_usd, openrouter_usd, runpod_usd — every one on the user's own key) */
 export function costsCsv(all: readonly CostRow[], range: Range, now: number): { name: string; text: string } {
   const { since, days } = rangeOf(range, now);
   const rows = all.filter((r) => Date.parse(r.at) >= since).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));

@@ -1,60 +1,35 @@
-// Swap (Qwen 2.1 BFS full-body swap on RunPod serverless, docs/SWAP_QWEN21.md) — starting ONE
-// swap: the character's head, body and expressions onto a canvas photo, 1–3 images from one prompt
-// + seed (1–4 until 2026-09-29: ×4 at 1.4 MP ran past the worker's 900 s and failed at sampling). SERVER ONLY. The core
-// of POST /api/swap. PK1 (2026-10-30 — docs/PROVIDER_KEYS.md): RunPod bills the USER's own account — their RunPod key and
-// their endpoint id for the worker (providerKeyStore.getRunpodAuth); nothing is deducted — creditCost 0, like Wan.
-// Two ways in (2026-09-29):
-//   • the PROMPT path: the caller sends the finished prompt (the prompt route's output, maybe
-//     hand-edited) — checked, row, submit, stamp;
-//   • the ONE-CLICK path (the Studio's Image tab, Daniel): the caller sends only the Notes (`task`)
-//     — the row goes in FIRST with the row-level phase "writing prompt", Gemini writes the prompt
-//     here (writeSwapPrompt, on the SAME pictures in the SAME order the graph wires — both come
-//     from resolveSwapSlots), the prompt lands on the row, then submit and stamp. The page may
-//     close after the click: the row exists from the first second.
+// Swap (Qwen 2.1 BFS full-body swap on RunPod serverless, docs/SWAP_QWEN21.md) — starting ONE swap: the character's
+// head, body and expressions onto a canvas photo, 1–3 images from one prompt + seed (×4 runs past the worker's 900 s).
+// SERVER ONLY; the core of POST /api/swap. RunPod bills the USER's own account (docs/PROVIDER_KEYS.md): their RunPod key
+// and their endpoint id for the worker (providerKeyStore.getRunpodAuth); creditCost 0.
+// Two ways in:
+//   • the PROMPT path: the caller sends the finished prompt — checked, row, submit, stamp;
+//   • the ONE-CLICK path: the caller sends only the Notes (`task`) — the row goes in FIRST with the phase "writing
+//     prompt", the LLM writes the prompt here (writeSwapPrompt, on the SAME pictures in the SAME order the graph wires —
+//     both from resolveSwapSlots), then submit and stamp. The page may close after the click.
 // A `prompt` wins when both are sent; a `task` sent with it is only kept (params.swap.task) for Reuse.
-// The caller has authenticated the user. startSwapJob then, refusing with a 400 before anything
-// is written:
-//   0. the user's RunPod auth (their active RunPod key with an endpoint id for qwen21-bfs — else 428 no_runpod_key,
-//      nothing written; a missing ATLAS_KEY_SECRET → 500 with its words) — and, on the one-click path, the prompt
-//      writer's key: the user's own OpenRouter key (PK1, 2026-10-30 — else 428 no_openrouter_key, nothing written);
-//   1. the prompt: the FINISHED text, trimmed — the golden prompt Qwen read had no trailing
-//      newline — not empty, ≤ 20 000 characters; or the task: text, ≤ 2 000 characters, may be "";
-//   1b. the batch: a whole number 1–3 (swapBatchRefusal, src/lib/swapGraph.ts — "Batch takes 1 to 3
-//      images — ×4 runs past the worker's 900 s limit and fails."), before anything is read;
-//   2–4. the pictures (resolveSwapSlots, src/lib/swapSlots.ts): the character (one of the user's
-//      own, "character not found") with a DEFAULT face, body and expressions picture (the message
-//      names the missing one) — or, per role, the version picked in the Image tab (`refAssets`: one
-//      of this character's assets of that role, else "That body picture isn't Aria's"); the outfit when one is named (a wardrobe outfit of the user,
-//      "outfit not found") → the clothing ref, <image5>; the extras (≤ 5) after it; every URL on
-//      our own storage (isOwnStorageUrl — the worker only fetches from storage.realstagram.ai);
-//   5. the graph (buildSwapGraph: seed / batch / steps / LUT strength ranges → 400) — on the
-//      one-click path checked on a stand-in prompt, so a bad value still writes nothing.
-// Then, in this order (rule 16 — nothing is lost if the page closes):
-//   6. the generations row is inserted: pending, mode "swap", model "qwen21-bfs", character_id,
-//      the prompt ("" on the one-click path), params.swap (everything a Reuse needs, the task
-//      included, and `refAssets` — the asset id each character slot used, picked or default), params.providerKey
-//      { provider: "runpod", id, name, last4, endpoint } (PK1: the key it runs on — the settle polls on it) — under the caller's id when it is a UUID (the Studio's optimistic card); that id
-//      already taken → 409, nothing written. R2 folder: characters/{user}/{character}/swaps/{id};
-//   6b. one-click only: params.progress = the "writing prompt" phase (swapWritingProgress) on the
-//      insert; Gemini writes the prompt (≈ 20 s); a refusal fails the row ("Gemini refused …",
-//      422), any other failure too (502; a picture Gemini's side could not read, 400); then the
-//      prompt + params.promptMeta {geminiOutput, usd, model} are written onto the row — only
-//      while it is still pending — and params.progress is dropped (queued: nothing heard from the
-//      worker yet). Past `deadlineMs` (the route's time budget) nothing is submitted: the row
-//      fails and the answer is a 502;
-//   7. the graph is submitted to the user's RunPod endpoint with their key, that r2_prefix and the webhook
-//      (/api/webhooks/runpod?token=…&gen=<id>, when the app has a public base) → the jobRef;
+// Refusals before anything is written:
+//   0. the user's RunPod auth (else 428 no_runpod_key) and, on the one-click path, their OpenRouter key (428
+//      no_openrouter_key);
+//   1. the prompt: trimmed (the golden prompt had no trailing newline), not empty, ≤ 20 000; or the task ≤ 2 000;
+//   1b. the batch: a whole number 1–3 (swapBatchRefusal);
+//   2–4. the pictures (resolveSwapSlots): the user's character with a default face, body and expressions (or a picked
+//      version per role), the outfit when named → <image5>, ≤ 5 extras after it; every URL on our own storage (the
+//      worker only fetches from it);
+//   5. the graph (buildSwapGraph range checks) — on the one-click path on a stand-in prompt.
+// Then, in this order (nothing is lost if the page closes):
+//   6. the row: pending, mode "swap", model "qwen21-bfs", params.swap (everything a Reuse needs, incl. `refAssets`),
+//      params.providerKey (the key it runs on — the settle polls on it); under the caller's id when it is a UUID (taken →
+//      409). R2 folder: characters/{user}/{character}/swaps/{id};
+//   6b. one-click only: the LLM writes the prompt (≈ 20 s); a refusal fails the row (422), any other failure too (502);
+//      the prompt + params.promptMeta are written only while the row is still pending. Past `deadlineMs` nothing is
+//      submitted: the row fails, 502;
+//   7. the graph is submitted to the user's RunPod endpoint with the webhook (/api/webhooks/runpod?token=…&gen=<id>);
 //   8. the row is stamped provider_job_id + processing.
-// Bulk › Photos (docs/BULK_SWAP.md, 2026-09-29) started each photo here too (its generate route, retired in U8 with Bulk;
-// the one-click path): `refsOverride` runs the batch's SNAPSHOT of the pictures (resolveSwapSlots —
-// a picture removed since runs its snapshot URL, the clothing and extras are the snapshot's URLs),
-// `megapixels` the batch's, and `bulk` links the row to its batch (the batch_id column +
-// params.bulk { batchId, itemId, idx }, as startWanJob does; the R2 folder stays the character's).
-// A submit failure after 6. marks the row failed and answers 502. When the submit went through
-// and only the stamp failed, the job is running (and billed): the row is left alone and the answer
-// is a 500 that names the job (the Wan rule). Settling (webhook, status poll, reconcile, cron) is
-// src/lib/swapSettle.ts; a row the server died on before 7. is failed there after 15 min.
-// Keys and the webhook URL are never logged.
+// `refsOverride` runs a batch's SNAPSHOT of the pictures and `bulk` links the row to its batch. A submit failure after
+// 6. marks the row failed (502). When only the stamp failed, the job is running (and billed): the row is left alone and
+// the answer is a 500 naming the job. Settling is swapSettle.ts; a row the server died on before 7. fails there after
+// 15 min. Keys and the webhook URL are never logged.
 
 import { randomInt, randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -89,24 +64,22 @@ export type StartSwapInput = {
   steps?: number;
   /** 0–1, default the template's (0.3) */
   lutStrength?: number;
-  /** 0.25–2.5, output + canvas size (613 and 619 together); absent = the template's (1.4) — Bulk ›
-   *  Photos sends its batch's (kept as params.swap.megapixels when given) */
+  /** 0.25–2.5, output + canvas size (nodes 613 and 619 together); absent = the template's (1.4) */
   megapixels?: number;
   /** a wardrobe outfit of the user → the clothing ref on <image5>; absent / null / "" = none */
   outfitId?: string | null;
   /** extra refs after the clothing (<image6>… or <image5>… without one): our R2 URLs, ≤ 5 */
   extraUrls?: string[];
-  /** a picked picture per slot: character_assets ids of this character (EX1: any kind — a slot is a position); face /
-   *  body / expressions left out = the ★ default, null = not sent (AR1 — the face is required) */
+  /** a picked picture per slot: character_assets ids of this character (any kind — a slot is a position); face / body /
+   *  expressions left out = the ★ default, null = not sent (the face is required) */
   refAssets?: SwapRefAssets;
-  /** EX1: her extras by id (her extra pictures, with their labels), after the clothing, before `extraUrls`; ≤ 5 together */
+  /** her extras by id (her extra pictures, with their labels), after the clothing, before `extraUrls`; ≤ 5 together */
   extraAssets?: string[];
-  /** Bulk › Photos: the batch's SNAPSHOT of the pictures by URL (our storage; see
-   *  SwapRefsOverride in swapSlots.ts) — sent with `refAssets` naming all three roles; a picture
-   *  removed since runs its snapshot URL instead of being refused; the clothing and extras are the
-   *  snapshot's (`outfitId` / `extraUrls` ignored) */
+  /** a batch's SNAPSHOT of the pictures by URL (our storage; SwapRefsOverride in swapSlots.ts) — sent with `refAssets`
+   *  naming all three roles; a picture removed since runs its snapshot URL instead of being refused; the clothing and
+   *  extras are the snapshot's (`outfitId` / `extraUrls` ignored) */
   refsOverride?: SwapRefsOverride;
-  /** Bulk › Photos: the batch link → the row's batch_id + params.bulk { batchId, itemId, idx } */
+  /** the batch link → the row's batch_id + params.bulk { batchId, itemId, idx } */
   bulk?: { batchId: string; itemId: string; idx: number };
   /** the prompt path only: whatever the prompt route returned (geminiOutput, usd, …), kept as
    *  params.promptMeta, not read (the one-click path writes its own) */
@@ -148,12 +121,12 @@ export async function startSwapJob(admin: SupabaseClient, userId: string, input:
   const started = Date.now();
   let rowId: string | null = null;
   try {
-    // ── 0. the user's RunPod auth (PK1): nothing is written otherwise ─────────
+    // ── 0. the user's RunPod auth: nothing is written otherwise ──
     if (!UUID_RE.test(userId)) throw new Error("unexpected non-UUID user id"); // the R2 path rule
     const auth = await getRunpodAuth(admin, userId, SWAP_WORKER);
     if (!auth) return { ok: false, status: 428, error: "no_runpod_key" };
 
-    // ── 1. the prompt, or the task (the one-click path) ─────────────────────
+    // ── 1. the prompt, or the task (the one-click path) ──
     let task: string | null = null;
     if (input.task !== undefined && input.task !== null) {
       if (typeof input.task !== "string") return refuse("The notes must be text.");
@@ -162,7 +135,7 @@ export async function startSwapJob(admin: SupabaseClient, userId: string, input:
       }
       task = input.task;
     }
-    const writes = input.prompt === undefined || input.prompt === null; // Gemini writes it here
+    const writes = input.prompt === undefined || input.prompt === null; // the LLM writes it here
     let prompt = "";
     if (!writes) {
       if (typeof input.prompt !== "string" || !input.prompt.trim()) return refuse("The prompt is empty.");
@@ -173,7 +146,7 @@ export async function startSwapJob(admin: SupabaseClient, userId: string, input:
     } else if (task === null) {
       return refuse("Send the notes (task) or a finished prompt.");
     }
-    // PK1: the writer runs on the user's own OpenRouter key — none → 428, nothing written
+    // the writer runs on the user's own OpenRouter key — none → 428, nothing written
     let llmKey = "";
     if (writes) {
       const k = await getActiveProviderKey(admin, userId, "openrouter");
@@ -181,11 +154,11 @@ export async function startSwapJob(admin: SupabaseClient, userId: string, input:
       llmKey = k.key;
     }
 
-    // ── 1b. the batch (1–3): refused before anything is read ───────────────
+    // ── 1b. the batch (1–3): refused before anything is read ──
     const batchRefusal = swapBatchRefusal(input.batch ?? SWAP_DEFAULTS.batch);
     if (batchRefusal) return refuse(batchRefusal);
 
-    // ── 2–4. the pictures, in <imageN> order ────────────────────────────────
+    // ── 2–4. the pictures, in <imageN> order ──
     const resolved = await resolveSwapSlots(admin, userId, {
       characterId: input.characterId,
       canvasUrl: input.canvasUrl,
@@ -198,7 +171,7 @@ export async function startSwapJob(admin: SupabaseClient, userId: string, input:
     if (!resolved.ok) return refuse(resolved.error);
     const s = resolved.value;
 
-    // ── 5. the graph (checks seed / batch / steps / LUT strength) ───────────
+    // ── 5. the graph (checks seed / batch / steps / LUT strength) ──
     const seedRandom = input.seed === undefined || input.seed === null;
     const seed = seedRandom ? randomInt(0, 2 ** 32) : (input.seed as number);
     const batch = input.batch ?? SWAP_DEFAULTS.batch;
@@ -209,7 +182,7 @@ export async function startSwapJob(admin: SupabaseClient, userId: string, input:
       buildSwapGraph({
         canvasUrl: s.canvasUrl,
         headUrl: s.refs.head,
-        // AR1: only the pictures that go (an absent role sends nothing; the numbers close up)
+        // only the pictures that go (an absent role sends nothing; the numbers close up)
         bodyUrl: s.refs.body ?? null,
         expressionsUrl: s.refs.expressions ?? null,
         extraUrls: s.graphExtras.urls,
@@ -223,8 +196,8 @@ export async function startSwapJob(admin: SupabaseClient, userId: string, input:
       });
     let workflow: SwapGraph | null = null;
     try {
-      // one-click: the ranges are checked now on a stand-in prompt (nothing written for a bad
-      // value); the real graph is built once Gemini has answered
+      // one-click: the ranges are checked now on a stand-in prompt (nothing written for a bad value); the real graph is built
+      // once the LLM has answered
       const built = graphFor(writes ? "·" : prompt);
       if (!writes) workflow = built;
     } catch (e) {
@@ -240,7 +213,7 @@ export async function startSwapJob(admin: SupabaseClient, userId: string, input:
       promptMeta = JSON.parse(text) as unknown; // a plain JSON copy, whatever came in
     }
 
-    // ── 6. the row, FIRST ───────────────────────────────────────────────────
+    // ── 6. the row, FIRST ──
     const askedId = input.id;
     const id = typeof askedId === "string" && UUID_RE.test(askedId) ? askedId.toLowerCase() : randomUUID();
     const r2Prefix = `${characterPrefix(userId, s.character.id)}/swaps/${id}`;
@@ -253,7 +226,7 @@ export async function startSwapJob(admin: SupabaseClient, userId: string, input:
         // the asset each character slot used (picked or ★ default) — Reuse restores these pictures
         refAssets: s.refAssetIds,
         seed,
-        // the seed was rolled here: "Run again" rolls a new one (IMAGE.md §4)
+        // the seed was rolled here: "Run again" rolls a new one
         ...(seedRandom ? { seedRandom: true } : {}),
         batch,
         steps,
@@ -267,7 +240,7 @@ export async function startSwapJob(admin: SupabaseClient, userId: string, input:
       ...(promptMeta !== undefined ? { promptMeta } : {}),
       providerKey: { provider: "runpod", id: auth.id, name: auth.name, last4: auth.last4, endpoint: auth.endpoint },
       creditCost: 0,
-      // Bulk › Photos: the row's batch (the engine and generate-swap's belt find it by itemId)
+      // a batch's row (the engine finds it by itemId)
       ...(input.bulk ? { bulk: { batchId: input.bulk.batchId, itemId: input.bulk.itemId, idx: input.bulk.idx } } : {}),
     };
     const params = writes ? { ...base, progress: swapWritingProgress(steps) } : base;
@@ -292,9 +265,9 @@ export async function startSwapJob(admin: SupabaseClient, userId: string, input:
     if (insertErr) throw new Error(`generations insert: ${insertErr.message}`);
     rowId = id;
 
-    // ── 6b. one-click: Gemini writes the prompt, onto the row ───────────────
+    // ── 6b. one-click: the LLM writes the prompt, onto the row ──
     if (writes) {
-      // EX1: each picture's slot with its kind / label (the sheet's "kind ≠ slot" and extra lines)
+      // each picture's slot with its kind / label (the sheet's "kind ≠ slot" and extra lines)
       const w = await writeSwapPrompt({ key: llmKey, imageUrls: s.slots.map((x) => x.url), roles: s.slots.map(sheetPictureOf), task: task ?? "" });
       if (!w.ok) {
         const error = w.refused ? `Gemini refused to write the prompt: ${w.error}` : `The prompt could not be written: ${w.error}`;
@@ -337,10 +310,10 @@ export async function startSwapJob(admin: SupabaseClient, userId: string, input:
       }
     }
 
-    // ── 7. the submit ───────────────────────────────────────────────────────
+    // ── 7. the submit ──
     const jobRef = await submitJob({ key: auth.key, endpoint: auth.endpoint }, { workflow: workflow as SwapGraph, r2_prefix: r2Prefix }, { webhook: runpodWebhookUrl(id) });
 
-    // ── 8. the stamp ────────────────────────────────────────────────────────
+    // ── 8. the stamp ──
     const stamp = () => admin.from("generations").update({ provider_job_id: jobRef, status: "processing" }).eq("id", id);
     let { error: stampErr } = await stamp();
     if (stampErr) ({ error: stampErr } = await stamp());

@@ -1,19 +1,13 @@
-// MCP tools · prompt (opus5-changes/2026-10-02-mcp/PLAN.md "Build contract", slice read): write_video_prompt — the
-// Studio's Gemini analysis WITHOUT a submit, so the agent can read the prompt Wan would get, adjust its notes /
-// extra, and call again. A PREVIEW: generate_video (slice act) runs its own analysis and records its cost.
-//   1. the job, server-side: buildWanJob (src/lib/mcp/wanJobBuild.ts, slice act — the batch-wan snapshot path:
-//      the character's pictures / ref_assets picks, the outfit, background, misc, the character's notes / extra
-//      as fallbacks, readWanJob + checkJob). Any blocker → refused in words, nothing spent;
+// MCP tools · prompt: write_video_prompt — the Studio's Gemini analysis WITHOUT a submit, so the agent can read the
+// prompt Wan would get, adjust its notes / extra and call again. A PREVIEW: generate_video runs its own analysis.
+//   1. the job, server-side: buildWanJob (wanJobBuild.ts). Any blocker → refused in words, nothing spent;
 //   2. ctx.guard.assertCanSpend(0.01, "prompt") — the token paused or over its cap → refused, nothing spent;
-//   3. Gemini (analyzeOwnClip, src/lib/mcp/analyzeClip.ts: the clip measured first — over 14 s refused before
-//      any call; ≈ $0.01 on the owner's own OpenRouter key — PK1: no key → no_openrouter_key, nothing spent);
-//   4. promptFromAnalysis (pure): mergeAnalysis → compose (src/lib/wan/compose.ts — the SAME composer
-//      /api/video ships, `npm run wan:golden`), the 20 000-character cap, wanSettings (the clip + video ≤ 30 s
-//      rule) and Atlas's estimate (estWanUsd). A job compose refuses comes back as a blocker, with the analysis.
-// src/lib/wan/** is read-only here.
-// After step 3 the token's claim is CHARGED at the call's real cost (analysis.usd; the estimate when the call threw —
-// guard.ts chargeClaims: it counts for the rest of the UTC day, no longer refilling every 6 min: audit F6). H2's app
-// daily cap is retired (PK1, 2026-10-30): the analysis runs on the owner's own OpenRouter key.
+//   3. Gemini (analyzeOwnClip: the clip measured first — over 14 s refused before any call; ≈ $0.01 on the owner's own
+//      OpenRouter key — no key → no_openrouter_key, nothing spent);
+//   4. promptFromAnalysis (pure): mergeAnalysis → compose (src/lib/wan/compose.ts, the same composer /api/video uses),
+//      the 20 000-character cap, wanSettings (clip + video ≤ 30 s) and Atlas's estimate. Compose refusals → blockers.
+// src/lib/wan/** is read-only here. After step 3 the token's claim is CHARGED at the call's real cost (analysis.usd; the
+// estimate when the call threw) and counts for the rest of the UTC day (guard.ts chargeClaims).
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -33,11 +27,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 type Obj = Record<string, unknown>;
 
-/** what one prompt write is estimated to spend (Gemini, the app's key) — what the guard is asked for */
+/** what one prompt write is estimated to spend (Gemini, on the owner's OpenRouter key) — what the guard is asked for */
 export const PROMPT_EST_USD = 0.01;
 
 export type PromptDeps = {
-  /** OF1: `ownerIds` = the account's owner-id set the files are checked against (storageOwners.ownerSetOf(ctx)) */
+  /** `ownerIds` = the account's owner-id set the files are checked against (storageOwners.ownerSetOf(ctx)) */
   build: (admin: SupabaseClient, userId: string, input: WanJobInput, ownerIds?: readonly string[]) => Promise<WanJobBuild>;
   analyze: (job: WanJob, deadlineMs: number, key: string) => Promise<AnalyzedClip>;
 };
@@ -109,11 +103,11 @@ export async function writeVideoPrompt(ctx: McpCtx, args: WritePromptArgs, deps:
     throw new McpRefusal(`Nothing was spent — fix this first: ${built.blockers.join(" ")}`);
   }
   if (!built.job.clip || !built.job.characters.length) throw new McpRefusal("Nothing was spent — the job has no clip or no character.");
-  // PK1: the owner's own OpenRouter key, before the guard is asked (nothing spent without one)
+  // the owner's own OpenRouter key, before the guard is asked (nothing spent without one)
   const llm = await getActiveProviderKey(ctx.admin, ctx.userId, "openrouter");
   if (!llm) throw new McpRefusal(NO_OPENROUTER_KEY_WORDS);
   await ctx.guard.assertCanSpend(PROMPT_EST_USD, "prompt");
-  /** the token's claim charged at what the call cost (F6: it counts for the rest of the UTC day, not 6 min) */
+  /** the token's claim charged at what the call cost (it counts for the rest of the UTC day) */
   const charge = async (usd: number) => {
     await chargeClaims(ctx.guard, usd);
   };
@@ -134,7 +128,7 @@ export async function writeVideoPrompt(ctx: McpCtx, args: WritePromptArgs, deps:
   };
 }
 
-// ── the tool's input (wanJobFields = slice act's, shared with generate_video; + the video settings) ──
+// ── the tool's input (wanJobFields, shared with generate_video; + the video settings) ──
 export const PROMPT_SHAPES = {
   write_video_prompt: {
     ...wanJobFields,

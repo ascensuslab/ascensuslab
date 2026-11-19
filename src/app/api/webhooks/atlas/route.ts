@@ -4,24 +4,14 @@ import { atlasFailureReason, predictionDone, type AtlasPrediction } from "@/lib/
 import { verifyAtlasSignature } from "@/lib/atlasWebhook";
 import { settleWanGeneration, WAN_JOB_PREFIX, type WanSettleRow } from "@/lib/wanSettle";
 
-// Atlas Cloud webhook receiver (docs/en/webhooks) — the PRIMARY settle path in
-// production: every Wan 3.0 video submit carries webhook_url pointing here, and
-// Atlas POSTs a signed terminal event the moment the prediction reaches a
-// terminal state. Signature: Ed25519 over "<timestamp>.<raw_body>", public keys
-// from Atlas's JWKS (no secret on our side); ~5 min replay window. Delivery is
-// at-least-once — settles are idempotent because every write in lib/wanSettle is
-// conditional on pending/processing, so a retry after settle (or a race with the
-// polling fallback) is a clean no-op.
-// SECURITY per their docs: the signature proves ORIGIN, not ownership — we act
-// only when session_id matches a generations row WE created ("atlas:" +
-// session_id) — the provider_job_id lookup.
-// Carousel slides also settled here until the image pipeline was removed
-// (2026-09-26; archive/image-pipeline/README.md): a late slide event is now an
-// unknown session → 200 no-op.
-// House rule: signed output URLs are never logged.
-// Model runs (2026-10-06, docs/MODELS.md): a run's prediction may finish with several outputs — the event's
-// every output reaches the settle (predictionDone, shared with the poll: URL strings or { url } items, each with
-// its nsfw flag), which mirrors them all. One output: the same answer as before.
+// Atlas Cloud webhook receiver — the PRIMARY settle path: every Wan video submit carries webhook_url pointing here.
+// Signature: Ed25519 over "<timestamp>.<raw_body>", public keys from Atlas's JWKS (no secret on our side); ~5 min replay
+// window. Delivery is at-least-once; settles are idempotent because every write in lib/wanSettle is conditional on
+// pending/processing, so a retry (or a race with the polling fallback) is a no-op.
+// SECURITY: the signature proves ORIGIN, not ownership — we act only when session_id matches a generations row WE created
+// ("atlas:" + session_id). An unknown session (e.g. a late carousel-slide event) → 200 no-op.
+// Signed output URLs are never logged. A model run may finish with several outputs; all of them reach the settle
+// (predictionDone, shared with the poll), which mirrors them all.
 
 export const maxDuration = 120; // the R2 mirror rides inside: a Wan video of tens of MB
 

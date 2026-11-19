@@ -1,13 +1,12 @@
 "use client";
 
-// An opened review, full width (Hairline A1, 2026-10-12 — round 7 CHANGES §5 "Shared review frame" + the templates of §5
-// / §6; the phone package CHANGES §3). /reviews/[id] (R2, 2026-10-17 — was /agent/reviews/[id], which redirects here):
+// An opened review, full width, at /reviews/[id] (docs/REVIEWS.md):
 //   the review bar (Back · "Reviews" › · the title · the state word — with the run id once queued / done), the settings
 //   strip (for whom, the template's own cells, the one primary at the right end: count + price, never a zero), the
 //   board by decision (or Custom's rows). Marks save as they are made (optimistic, src/lib/reviews/client.ts); the
-//   primary locks: a Plan's Queue starts ONE run (D16: no confirm — the button carries the count and the price), the
-//   others Send. Results' direct actions: Download (a zip of the picks, named in order) · Make carousels · Upscale · Redo
-//   the rest — the paid three open the Run popover with the price (D15: useRunSheet's hand-off → the editor's popover).
+//   primary locks: a Plan's Queue starts ONE run (no confirm — the button carries the count and the price), the others
+//   Send. Results' direct actions: Download (a zip of the picks, named in order) · Make carousels · Upscale · Redo the
+//   rest — the paid three open the Run popover with the price (useRunSheet's hand-off → the editor's popover).
 // Phone: the pushed strip (Back · title · More settings on a Plan), the settings row that scrolls sideways, the state
 // line, the decision segments (one column at a time), the ActionBar; the tab bar hidden.
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -68,7 +67,7 @@ function lightboxItems(r: ReviewRow, name: string): LbItem[] {
     out.push({ key, url, video, ar: 9 / 16, ratio: "9:16", id, name, seconds: seconds ?? 0, sources: [], info: [], file: { type: (ext(url) || (video ? "mp4" : "png")).toUpperCase() }, poster, thumb: poster ?? null, ...more });
   };
   if (r.kind === "plan") for (const it of r.items as PlanItem[]) add(`${it.key}:source`, it.source.url, splitLabel(it.label).id, it.source.poster, it.source.seconds);
-  // U10: a Sources reel opens in the review variant — its handle as the name, its label as the panel's first row
+  // a Sources reel opens in the review variant — its handle as the name, its label as the panel's first row
   if (r.kind === "sources") {
     for (const it of r.items as SourcesItem[]) {
       const handle = it.source.handle ? (it.source.handle.startsWith("@") ? it.source.handle : `@${it.source.handle}`) : name;
@@ -83,7 +82,7 @@ function lightboxItems(r: ReviewRow, name: string): LbItem[] {
   if (r.kind === "results") for (const it of r.items as ResultsItem[]) for (const o of it.outputs) if (o.status === "done") add(o.id, o.url, o.id, o.poster);
   if (r.kind === "custom") {
     for (const it of r.items as CustomItem[]) {
-      // R1: a mark item's pair opens too, before its media (the card's order: the source, then the result)
+      // a mark item's pair opens too, before its media (the card's order: the source, then the result)
       if (it.pair) add(`${it.key}:pair`, it.pair.url, splitLabel(it.label).id, it.pair.poster, undefined, { sub: it.pair.label ?? "Source" });
       if (it.media) add(`${it.key}:source`, it.media.url, splitLabel(it.label).id, it.media.poster, it.media.seconds, it.meta ? { sub: it.meta } : {});
     }
@@ -170,7 +169,7 @@ function SettingsCells({ r, names, locked, setting, phone }: { r: ReviewRow; nam
 export default function ReviewPage({ id }: { id: string }) {
   const phone = useIsPhone();
   const router = useRouter();
-  // Back, "Reviews" and Esc go to the board (R2: /reviews — the Agent tab's Thread, and its ?from=thread, went)
+  // Back, "Reviews" and Esc go to the board
   const backHref = REVIEWS_HREF;
   const onError = useCallback((words: string) => toast({ title: "Not saved", detail: words }), []);
   const h = useReview(id, onError);
@@ -182,11 +181,11 @@ export default function ReviewPage({ id }: { id: string }) {
   const [extraOutfits, setExtraOutfits] = useState<Record<string, { url: string; name: string }>>({});
   useHideTabBar(true);
 
-  // the ambient: the review's first still (CHANGES §5 "Ambient": the template's own still)
+  // the ambient: the review's first still
   const amb = r ? firstStill(r) : null;
   useAmbient(amb);
 
-  // Esc = Back ("Back (esc)"; the prototype has no handler — the app does), unless a layer is open
+  // Esc = Back, unless a layer is open
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || openKey || document.querySelector("[data-library-host] *")) return;
@@ -275,7 +274,7 @@ export default function ReviewPage({ id }: { id: string }) {
     extraOutfits,
   };
 
-  // ── Results' direct actions (CHANGES §6; D15: the paid ones open the Run popover with the price) ──
+  // ── Results' direct actions (the paid ones open the Run popover with the price) ──
   const picks = r.kind === "results" ? (r.items as ResultsItem[]).flatMap((it) => it.outputs.filter((o) => o.status === "done" && columnOf("results", r.decisions.items?.[o.id]) === "yes").map((o) => ({ it, o }))) : [];
   const rest = r.kind === "results" ? (r.items as ResultsItem[]).filter((it) => !it.outputs.some((o) => o.status === "done" && columnOf("results", r.decisions.items?.[o.id]) === "yes")) : [];
   const none = () => toast({ title: "Nothing is picked yet", detail: "Pick the outputs first." });
@@ -311,7 +310,7 @@ export default function ReviewPage({ id }: { id: string }) {
     r.kind === "results" ? <ResultsBoard {...tp} /> :
     r.kind === "compare" ? <CompareBoard {...tp} /> : <CustomList {...tp} />;
   const lbItems = lightboxItems(r, r.model ?? n.workflow ?? "");
-  // U10: a Sources reel's lightbox picks it (Space, the top bar, the panel, the phone's action bar) through the same marks
+  // a Sources reel's lightbox picks it (Space, the top bar, the panel, the phone's action bar) through the same marks
   const keyOf = (lbKey: string) => lbKey.replace(/:source$/, "");
   const pick =
     r.kind === "sources"

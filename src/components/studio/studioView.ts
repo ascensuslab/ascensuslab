@@ -1,18 +1,9 @@
-// The Studio — the PURE view model (slice ST1, 2026-10-17 — design/handoff-studio-2026-10-17/CHANGES.md §2–§6, §8, §9;
-// opus5-changes/2026-10-17-studio/st1/BRIEF.md). No React, no network: StudioPage / VideoMode / the prompt editor and
-// scripts/studio-ui-golden.mts read it. Every string a user sees is here, verbatim from CHANGES (the few the design does
-// not draw are marked "not drawn").
-//   - the URL (§2; round 11 SR1): /studio/wan?reel={id}&for={character} · /studio/carousel?photo={source}:{id} (+ legacy ?mode=)
-//   - the inputs pane (§3): the clip's lines, the thumb rows per slot (§3.2), the slot menu (§3.7), the outfit lines
-//   - the prompt pane (§4): the status block's states, the prompt's segments (the section headings, the @tokens with the
-//     slot they point at, the edits marked against the prepared text), the settings per model, the price and Run
-//   - the stage (§5) and the session strip; the phone's tabs (§9)
-//   - what Run sends (§4.5 + the brief §2): ONE workflow run — `promptOverride` = the prompt as on the page, `analyze:
-//     false` (Wan; Seedance skips every LLM step on an override), the character entry, the note as `extra`, the settings
-// SR6 (2026-11-05 — opus5-changes/2026-11-05-wan-bulk-round-12/BRIEF-SR6-less-text.md; Daniel: "there's a lot of text …
-// it should be intuitive what goes where"): the Video screens (Wan single, the bulk, a reel opened; Seedance) say less — a
-// word that NAMES what a picture shows or EXPLAINS a control is no longer drawn (kept here, marked "SR6", most of them now
-// a title / aria-label); states, prices, actions, the inputs the model reads and the counts one acts on stay.
+// The Studio's pure view model: no React, no network. StudioPage, VideoMode, the prompt editor and
+// scripts/studio-ui-golden.mts read it. Every user-visible string lives here; strings marked "not drawn" are kept for
+// titles / aria-labels or for future use.
+//   - the URL: /studio/wan?reel={id}&for={character} · /studio/carousel?photo={source}:{id} (+ legacy ?mode=)
+//   - what Run sends: ONE workflow run — `promptOverride` = the prompt as on the page, `analyze: false` (Wan; Seedance
+//     skips every LLM step on an override), the character entry, the note as `extra`, the settings
 
 import { EXTRA_ROLE, extraLabelOf, type CharacterAsset, type CharacterRole, type CharacterWithAssets, type JobRole } from "@/lib/characters";
 import { runShortId } from "@/lib/displayIds";
@@ -32,12 +23,11 @@ import {
 } from "@/components/studio/prepareView";
 
 // ── the words ────────────────────────────────────────────────────────────────────────────────────────────────────────
-/** ST1 (2026-11-05): where "Connect it on Settings" / "Top up on Settings" go — Settings › Keys (the keys and the balance;
- *  "/credits" before, when the keys were on Costs) */
+/** where "Connect it on Settings" / "Top up on Settings" go — Settings › Keys (the keys and the balance) */
 export const STUDIO_KEYS_HREF = "/settings#keys";
 
 export const STUDIO_COPY = {
-  // §2 the mode row
+  // the mode row
   title: "Studio",
   modeLabel: "Studio mode",
   modes: { video: "Video", image: "Image", carousel: "Carousel" },
@@ -46,29 +36,28 @@ export const STUDIO_COPY = {
   fromHistory: (run: string | null, forName: string | null) => `From History${run ? ` · run ${run}` : ""}${forName ? ` · for ${forName}` : ""}`,
   /** not drawn: an upload's / a Library file's source line */
   fromUpload: (len: string, forName: string | null) => `Uploaded · ${len}${forName ? ` · for ${forName}` : ""}`,
-  // §3.1 the clip
+  // the clip
   clip: "Clip",
   change: "Change",
-  /** round 11 (RULE-actions: no "…" in labels — every Studio screen): `Pick ▾` */
+  /** no "…" in labels */
   pickClip: "Pick",
   hoverPlays: "Hover plays it with sound",
-  /** SR6: not drawn (the clip section — the mode row's source line says where it came from; the length is on the tile) */
+  /** not drawn (the mode row's source line says where it came from; the length is on the tile) */
   metaTrending: (network: string, len: string) => `From Trending · ${network} · ${len}`,
-  /** SR6: not drawn (as metaTrending) */
+  /** not drawn */
   metaHistory: (len: string) => `From History · ${len}`,
   /** not drawn */
   metaUpload: (len: string) => `Uploaded · ${len}`,
-  // round 11 (SR2 — handoff studio-round-11 CHANGES §3.2): "its first 14 s, as a copy"
   trimmed: (cap: number) => `The clip was trimmed to its first ${cap} s, as a copy. The original stays as it is.`,
-  /** SR6: not drawn (only the over-the-cap line is — a state the price depends on) */
+  /** not drawn (only the over-the-cap line is — a state the price depends on) */
   allIn: (s: number, model: string, cap: number) => `All ${s} s go in. ${model} takes up to ${cap} s.`,
   noClip: "No clip yet",
   noClipLine: "Trending · Saved · Library · History · Upload. Wan 3.0 Prime takes up to 14 s.",
-  /** round 11: the mode's own model and cap (Wan 3.0 → noClipLine verbatim; Seedance 2.5 → "… takes up to 30 s." — not drawn) */
+  /** the mode's own model and cap ("… takes up to 30 s." for Seedance — not drawn) */
   noClipLineOf: (model: string, cap: number) => `Trending · Saved · Library · History · Upload. ${model} takes up to ${cap} s.`,
   preparingClip: "Copying the clip…",
   clipFailed: (why: string) => `The clip could not be brought in: ${why}`,
-  // §3.2 her pictures
+  // her pictures
   character: "Character",
   pickCharacter: "Pick a character",
   noCharacters: "No characters yet — add one on Characters first.",
@@ -77,25 +66,24 @@ export const STUDIO_COPY = {
   more: (n: number) => (n > 0 ? `+${n}` : "+"),
   moreLabel: (n: number) => (n > 0 ? `${n} more of hers · Library · Upload` : "Library · Upload"),
   starBadge: "her default",
-  /** OS1: a picture an opened run sent that is no longer in her set */
+  /** a picture an opened run sent that is no longer in her set */
   fromRun: "from the run",
   thumbTip: (name: string, star: boolean, tag: string) => `${name} · ${star ? "★ her default · " : ""}${tag}`,
   voice: "Voice",
   voiceAdd: "Add a voice sample · 2–30 s · optional",
   /** not drawn: the voice sample in the slot */
   voiceRemove: "Remove",
-  // §3.3 the outfit
+  // the outfit
   outfit: "Outfit",
   outfitChanged: (tok: string) => `The outfit changed since Prepare: the prompt still dresses her from ${tok}. Prepare again, or edit it.`,
-  // ST3 scope extension (Daniel: "in Studio I can't add misc items for Wan 3.0") — Wan only: the props, the background
+  // Wan only: the props, the background
   props: "Props",
   propsCount: (n: number) => `${n} of ${MAX_PROPS}`,
   propLabel: "Label",
   propLabelTip: "The label Wan reads next to the picture, e.g. the red cup. Click to edit.",
   propLabelBad: "Give it a short label (no @, one line).",
   propRemove: (label: string) => `Remove ${label}`,
-  // EX2 (2026-10-25 — opus5-changes/2026-10-25-extras/BRIEFS.md "EX2"): her extras as toggles (Wan: the first props, ≤ 6
-  // with them; Seedance: after the outfit)
+  // her extras as toggles (Wan: the first props, ≤ 6 with them; Seedance: after the outfit)
   extras: "Extras",
   extrasCount: (n: number, max: number) => `${n} of ${max}`,
   extrasLine: {
@@ -103,7 +91,7 @@ export const STUDIO_COPY = {
     seedance: "Each goes in as its own @Image after the outfit, named by its label.",
   } as Record<StudioKey, string>,
   extrasNone: "None of hers yet: a sheet, an angle, a tattoo — add them on her page.",
-  /** Seedance's Extras line only (SR6: `Her page ↗` left Wan's grid — HerPictures — and the bulk) */
+  /** Seedance's Extras line only */
   herPage: "Her page",
   herExtraOn: (label: string, tok: string) => `${label} · goes in as ${tok} · click to leave it out`,
   herExtraOff: (label: string) => `${label} · click to send it`,
@@ -114,20 +102,17 @@ export const STUDIO_COPY = {
   /** a slot holding another kind of hers (the row's tooltip, the chip): `her "Full sheet"`, `her body picture` */
   inSlot: (what: string, slot: string) => `${what} in the ${slot.toLowerCase()} slot`,
   background: "Background",
-  // round 11 (SR2 — CHANGES §3.3–§3.5, §8): her pictures as one grid of ticks, the outfit as one row, Background and Props
-  // as two rows; `Library` / `Her page ↗` per RULE-actions (no "…", no underline)
-  /** SR6: not drawn (the header reads herHd — the ticks show the count); herNumberingOf's `count` keeps it */
+  /** not drawn (the header reads herHd — the ticks show the count); herNumberingOf's `count` keeps it */
   herPictures: (on: number, all: number) => `Her pictures · ${on} of ${all} in`,
-  /** SR6: the grid's header, no count */
+  /** the grid's header, no count */
   herHd: "Her pictures",
-  /** SR6: not drawn (the line under the grid — only the red no-face line stays) */
+  /** not drawn (the line under the grid — only the red no-face line is) */
   herLine: "Her ★ defaults are in. Check or uncheck any; pictures past the face, body and expressions ride along as extras.",
   herNoFace: "Wan 3.0 Prime needs one picture of her face. Check one to prepare or run.",
   herNoCharacter: "Her pictures show here once you pick her, with her ★ defaults already in. Take out or add any.",
   herDefaultTip: "★ her default",
-  /** an extra's label under its tile ("Selfie · extra" — CHANGES §3.3); not drawn: the same for a picture added from the
-   *  Library / an upload (it rides as an extra), and "Face · from the run" for a picture an opened run sent that is no
-   *  longer in her set */
+  /** an extra's label under its tile ("Selfie · extra"); not drawn: the same for a picture added from the Library / an
+   *  upload (it rides as an extra), and "Face · from the run" for a picture an opened run sent that is no longer in her set */
   extraTile: (label: string) => `${label} · extra`,
   fromRunLabel: (role: string) => `${role} · from the run`,
   /** not drawn: an added picture's tooltip */
@@ -135,27 +120,27 @@ export const STUDIO_COPY = {
   orUpload: "or Upload",
   addTileTip: "Add a picture for this run · Library · Upload",
   outfitNoPicture: "No outfit picture",
-  /** SR6: not drawn — the title of `No outfit picture` */
+  /** not drawn — the title of `No outfit picture` */
   outfitNoPictureLine: "She wears what the woman in the clip wears, or what the note says.",
   outfitBefore: "Her ★ default outfit",
-  /** SR6: not drawn — the title of `Her ★ default outfit` */
+  /** not drawn — the title of `Her ★ default outfit` */
   outfitBeforeLine: "It comes with her when you pick her.",
-  /** not drawn: the second line under an outfit picked in the Library (the Copy sheet's words, CS_COPY.byHandLine); SR6: the
-   *  picture's title after its name (her ★ default's: CS_COPY.defaultLine) — the name is no longer drawn either */
+  /** not drawn: the second line under an outfit picked in the Library (CS_COPY.byHandLine); used as the picture's title
+   *  after its name (her ★ default's: CS_COPY.defaultLine) */
   outfitByHandLine: "Chosen by hand in the Library.",
   bgClips: "The clip’s",
-  /** "None · up to 6" (CHANGES §3.5); fewer when her extras take some of the 6 (not drawn) */
+  /** "None · up to 6"; fewer when her extras take some of the 6 (not drawn) */
   propsNone: (room: number) => `None · up to ${room}`,
   /** the props picked of the room they have ("2 of 6"; fewer than 6 when her extras take some — not drawn) */
   propsOf: (n: number, max: number) => `${n} of ${max}`,
-  // §3.4 the note
+  // the note
   note: "Note",
   notePlaceholder: "What should our copy do differently? Optional",
-  // §3.5 the model — round 11: the Model section went (the mode is the model); the note after a model change stays
+  // the model (the mode is the model); the note after a model change
   modelSwitched: (from: string, to: string, price: string) => `Written for ${from}. Prepare again for ${to} (${price}), or edit it yourself.`,
-  // §3.6 the clip picker
+  // the clip picker
   pickerTitle: "Clip",
-  // SV1 (2026-10-19): Saved beside Trending — the user's Saved reels, a folder menu over the grid
+  // Saved beside Trending — the user's Saved reels, a folder menu over the grid
   sources: ["Trending", "Saved", "Library", "History", "Upload"] as const,
   pickerSubTrending: (name: string | null) => (name ? `Not made yet for ${name} · newest first` : "newest first"),
   pickerSub: "newest first",
@@ -165,44 +150,43 @@ export const STUDIO_COPY = {
   /** not drawn: an empty source */
   pickerEmpty: { Trending: "No reels left to make for her.", Saved: "No saved reels here yet — Save to… on any reel in Trending.", Library: "No clips in the Library.", History: "No clips in History yet.", Upload: "Drop a clip here, or choose one." } as Record<string, string>,
   uploadChoose: "Choose a file",
-  // §3.7 the slot menu
+  // the slot menu
   ofHers: (n: number) => `${n} of hers`,
-  /** ST4: Body / Expressions can go without a picture (the face cannot — every Wan / Seedance job needs one) */
+  /** Body / Expressions can go without a picture (the face cannot — every Wan / Seedance job needs one) */
   noPicture: "No picture",
   noPictureMeta: "Nothing goes in; the pictures after it move up one.",
   emptyTile: (role: string) => `${role}: no picture goes in · pick one`,
-  /** round 11 (RULE-actions): `Library` opens the Library sheet — no "…" */
+  /** opens the Library sheet */
   library: "Library",
   upload: "Upload",
-  // §4.1 the header
+  // the prompt header
   prompt: "Prompt",
-  /** the Image mode's prompt header; SR6: no longer drawn on the Video screens */
+  /** the Image mode's prompt header; not drawn on the Video screens */
   chars: (n: number) => `${n.toLocaleString("en-US")} characters`,
   prepare: "Prepare",
   prepareAgain: "Prepare again",
   prepPrice: { wan: "≈ $0.01", seedance: "≈ $0.05" } as Record<StudioKey, string>,
   prepTip: (price: string) => `Gemini watches the clip and writes the prompt and the settings · ${price} on your key · never the video`,
-  /** round 11 (CHANGES §3.7): Wan 3.0's Prepare tooltip */
+  /** Wan 3.0's Prepare tooltip */
   prepTipWan: "Gemini 3.8 Flash watches the clip and writes the prompt and the settings · ≈ $0.01 · the run pauses before Wan 3.0 Prime",
-  /** ST4 (Daniel: "a simple prompt should not use Gemini, not any LLM — just a script"): no price, never "free" */
+  /** a script, not an LLM: no price, never "free" */
   simple: "Simple prompt",
   simpleTip: "Written from your inputs by a script — no model. Edit it as you like.",
   /** the phone's action bar (Prepare and Run beside it): the short word; its label stays "Simple prompt" */
   simplePhone: "Simple",
-  // §4.2 the status block
-  /** SR6: not drawn (the status block keeps `Open the workflow`; with no clip beforeNoClip still says pick one) */
+  // the status block
+  /** not drawn (the status block keeps `Open the workflow`; with no clip beforeNoClip still says pick one) */
   before: "Prepare writes it from the clip, or type your own.",
   beforeNoClip: "Pick a clip first. Prepare writes the prompt from it, or type your own.",
   preparing: (m: string) => `Preparing with ${m}…`,
-  // round 11 (CHANGES §3.7): Open the run moved to the second line, with Open the workflow
   prepared: (m: string, run: string, cost: string | null) => `Prepared with ${m} · run ${run}${cost ? ` · ${cost}` : ""}`,
   openRun: "Open the run",
   openRunTip: "The run in History",
   openWorkflow: "Open the workflow",
   workflowTip: (name: string) => `${name}, in Workflows`,
-  /** round 11: the status block after Simple prompt */
+  /** the status block after Simple prompt */
   typed: "Written from your inputs by a script, no model. Edit it as you like.",
-  /** round 11 (CHANGES §3.7): her pictures changed after Prepare (ink) */
+  /** her pictures changed after Prepare (ink) */
   picsChanged: "Her pictures changed since Prepare, so the @Image numbers moved. Prepare again, or edit the prompt.",
   edited: "Edited",
   revert: "Revert",
@@ -211,19 +195,19 @@ export const STUDIO_COPY = {
   running: (run: string, m: string, cancelled: boolean) => `Sent as it reads · run ${run} · only ${m} is paid${cancelled ? "; the prepared run is cancelled" : ""}`,
   /** not drawn: a run that failed */
   runFailed: "Not made",
-  // §4.3 the prompt
+  // the prompt
   placeholder: {
-    // round 11 (CHANGES §3.7): the numbers are the tiles'
+    // the numbers are the tiles'
     wan: "Describe the copy, or press Prepare. Type @ to cite a picture: @Video1 the clip, then her pictures as their tiles show.",
     seedance: "Describe the copy, or press Prepare. Type @ to cite a picture: @Image 1 face, @Image 2 expressions, @Image 3 body, @Image 4 outfit, @Audio 1 the voice.",
   } as Record<StudioKey, string>,
   placeholderNoClip: "The prompt lands here.",
   placeholderPhone: "Describe the copy, or tap Prepare.",
   emptySlot: "No picture in this slot",
-  /** round 11 (CHANGES §3.7): Wan 3.0's red chip — a token with no picture behind it now */
+  /** Wan 3.0's red chip — a token with no picture behind it now */
   emptyPlace: "No picture in this place now",
   slotName: { clip: "the clip", face: "Face", body: "Body", expressions: "Expressions", outfit: "Outfit", voice: "Voice" } as Record<TokenSlot, string>,
-  // §4.4 the settings
+  // the settings
   settings: "Settings",
   set: { resolution: "Resolution", duration: "Length", ratio: "Ratio", audio: "Sound", seed: "Seed" },
   auto: (s: number | null) => (s ? `Auto · ${s} s` : "Auto"),
@@ -232,17 +216,17 @@ export const STUDIO_COPY = {
   off: "Off",
   random: "random",
   onlyRatio: "9:16 · its only ratio",
-  // §4.5 the price and Run
-  /** SR6: the price line's title (hover) — the line itself is priceShort; the Run button carries the total */
+  // the price and Run
+  /** the price line's title (hover) — the line itself is priceShort; the Run button carries the total */
   breakdown: (res: string, s: number, rate: string) => `${res} · ${s} s × ${rate} · on your key`,
-  // QP1 (2026-10-21): the dry run's model step was QUOTED on the user's key — Wan (exact): the rate × the seconds and the
-  // quote's total; Seedance (the provider estimates it): the total first, then the seconds
-  /** SR6: the title, as breakdown */
+  // the dry run's model step was QUOTED on the user's key — Wan (exact): the rate × the seconds and the quote's total;
+  // Seedance (the provider estimates it): the total first, then the seconds
+  /** the title, as breakdown */
   quotedBreakdown: (res: string, s: number, rate: string, total: string) => `${res} · ${rate} /s × ${s} s · quoted on your key ${total}`,
-  /** SR6: the title, as breakdown */
+  /** the title, as breakdown */
   quotedEstimate: (res: string, s: number, total: string) => `${res} · quoted on your key ${total} · ${s} s`,
-  /** SR6 (BRIEF-SR6 "The footer"): the price line without the arithmetic — "480p · 10 s · on your key" (Run carries ≈ $0.61);
-   *  a quoted price keeps its word ("… · quoted on your key") */
+  /** the price line without the arithmetic — "480p · 10 s · on your key" (Run carries ≈ $0.61); a quoted price keeps its
+   *  word ("… · quoted on your key") */
   priceShort: (res: string, s: number, quoted: boolean) => `${res} · ${s} s · ${quoted ? "quoted on your key" : "on your key"}`,
   quotedTip: "Quoted on your key — the price your key pays.",
   fromClipTip: "Quoted on your key, estimated from the clip — part of the price is only known once it runs.",
@@ -257,25 +241,25 @@ export const STUDIO_COPY = {
   overBalancePhone: (balance: string) => `More than the ${balance} left on your key.`,
   topUp: "Top up on Settings",
   noKey: (m: string) => `No key for ${m} yet. Runs are paid on your own key.`,
-  /** PK1: another provider's key (the analysis, the prompt writer, the GPU) — "No OpenRouter key yet. …" */
+  /** another provider's key (the analysis, the prompt writer, the GPU) — "No OpenRouter key yet. …" */
   noProviderKey: (provider: string) => `No ${provider} key yet. Runs are paid on your own key.`,
   connect: "Connect it on Settings",
-  // §5 the stage
+  // the stage
   stage: "Stage",
-  /** SR6: not drawn (the stage's header reads `Stage` alone until a run) */
+  /** not drawn (the stage's header reads `Stage` alone until a run) */
   stageSub: "The clip, until you run",
   sideBySide: "Side by side",
   runningSub: (run: string, m: string) => `run ${run} · ${m}`,
   doneSub: (name: string, run: string, len: string, res: string, cost: string | null) => `${name} · run ${run} · ${len} · ${res}${cost ? ` · ${cost}` : ""}`,
   original: "The original",
-  /** ST4: the speaker on the stage's cards (a toggle, remembered in the draft; the clip tile follows it) */
+  /** the speaker on the stage's cards (a toggle, remembered in the draft; the clip tile follows it) */
   sound: "Sound",
   soundOn: "Sound on · click to mute",
   soundOff: "Sound off · click to unmute",
   hoverPlaysMuted: "Hover plays it, muted",
   openFull: "Open it full size",
   uses: (len: string, cap: number) => `${len} · uses 0:00–${clock(cap)}`,
-  /** SR6: not drawn */
+  /** not drawn */
   waitLine: "Her version lands next to it when you run.",
   runningCard: (m: string) => `${m} · running`,
   runningTime: (elapsed: string) => `${elapsed} · usually 2–3 min`,
@@ -286,60 +270,59 @@ export const STUDIO_COPY = {
   download: "Download",
   dropTitle: "Drop a clip here",
   dropLine: "or bring one in. It plays here, and her version lands next to it after Run.",
-  /** round 11 (CHANGES §3.8): + the mode's cap ("Wan 3.0 takes up to 14 s."; Seedance 2.5's 30 s — not drawn) */
+  /** + the mode's cap ("Wan 3.0 takes up to 14 s."; Seedance 2.5's 30 s — not drawn) */
   dropLineOf: (model: string, cap: number) => `or bring one in. It plays here, and her version lands next to it after Run. ${model} takes up to ${cap} s.`,
-  /** SR6: the Video screens draw the strip (this head, its tiles) only once a run started here */
+  /** the Video screens draw the strip (this head, its tiles) only once a run started here */
   session: (n: number, running: number) => `This session · ${n} ${n === 1 ? "run" : "runs"}${running > 0 ? ` · ${running} running` : ""}`,
   allHistory: "All in History",
-  /** the Image / Carousel strip's empty line; SR6: not drawn on the Video screens */
+  /** the Image / Carousel strip's empty line; not drawn on the Video screens */
   sessionEmpty: "Your runs from this visit line up here.",
-  // §8 Do manually
+  // Do manually
   doManually: "Do manually in the Studio",
   dmHint: (forName: string | null) => `Opens the Studio with this clip${forName ? `, for ${forName}` : ""}. It asks nothing here, and nothing is spent until you press Run there.`,
-  /** not drawn: the row on a trending carousel post */
-  /** PI1: `n` = the picture you look at (1-based); absent = the post's first, as before */
+  /** not drawn: the row on a trending carousel post. `n` = the picture you look at (1-based); absent = the post's first */
   dmHintPhoto: (forName: string | null, n?: number) => `Opens the Studio with ${n ? `picture ${n} of this post` : "this post's first photo"}${forName ? `, for ${forName}` : ""}. It asks nothing here, and nothing is spent until you press Run there.`,
-  // §9 the phone
+  // the phone
   paneLabel: "Studio panes",
   panes: { inputs: "Inputs", prompt: "Prompt", stage: "Stage" },
   phoneHistory: "History",
   phoneLeave: "You can leave: it lands in Feed and History too.",
-  /** SR6: not drawn — the phone's empty dashed card keeps it as its title and aria-label */
+  /** not drawn — the phone's empty dashed card keeps it as its title and aria-label */
   phoneWait: "Her version lands here when you run.",
 } as const;
 
-// ── the URL (§2; round 11 — SR1, 2026-10-31: `/studio` = the front door, `/studio/<path>` = one mode, the mode IS the
-// model; the hand-offs keep their query on the new paths; a legacy `/studio?mode=…` is read and redirected) ─────────────
+// ── the URL: `/studio` = the front door, `/studio/<path>` = one mode (the mode IS the model); a legacy
+// `/studio?mode=…` is read and redirected ─────────────────────────────────────────────────────────────────────────────
 /** the panes a screen draws (Wan 3.0 and Seedance 2.5 both draw the Video panes, the model locked by the path) */
 export type StudioMode = "video" | "image" | "carousel";
-/** round 11: the mode's path — /studio/wan · /studio/seedance · /studio/image · /studio/carousel */
+/** the mode's path — /studio/wan · /studio/seedance · /studio/image · /studio/carousel */
 export type StudioPath = "wan" | "seedance" | "image" | "carousel";
 export const STUDIO_PATHS: readonly StudioPath[] = ["wan", "seedance", "image", "carousel"];
 export const isStudioPath = (s: unknown): s is StudioPath => typeof s === "string" && (STUDIO_PATHS as readonly string[]).includes(s);
 /** the panes a path draws */
 export const modeOfPath = (p: StudioPath): StudioMode => (p === "wan" || p === "seedance" ? "video" : p);
-/** the path a legacy mode lands on (decision 2: video → wan) */
+/** the path a legacy mode lands on (video → wan) */
 export const pathOfMode = (m: StudioMode | StudioPath): StudioPath => (m === "video" ? "wan" : m);
 export type PhotoSource = "upload" | "library" | "history" | "trending";
 /** where a set of reels came from (Trending's / Saved's panel → the bulk) */
 export type ReelsSource = "trending" | "saved";
 export type StudioParams = {
   mode: StudioMode; reel: string | null; for: string | null; photo: { source: PhotoSource; id: string } | null;
-  /** OS1: an output's row (a generation id) or a workflow run → the draft built from it, exactly as sent (fromRow.ts) */
+  /** an output's row (a generation id) or a workflow run → the draft built from it, exactly as sent (fromRow.ts) */
   from?: string | null;
-  /** round 11: the path the screen sits on (present only when read with one; a legacy query has none) */
+  /** the path the screen sits on (present only when read with one; a legacy query has none) */
   path?: StudioPath;
-  /** round 11: several reels, in order (`?reels=<id,id,…>` — the bulk, SR4); until the bulk lands `reel` = the first */
+  /** several reels, in order (`?reels=<id,id,…>` — the bulk); `reel` = the first */
   reels?: string[];
-  /** round 11: where the reels came from (`?src=trending|saved`) */
+  /** where the reels came from (`?src=trending|saved`) */
   src?: ReelsSource;
-  /** round 11 (SR4): the bulk's reel opened on the single screen (`?open=3` — 1-based, as the band counts) */
+  /** the bulk's reel opened on the single screen (`?open=3` — 1-based, as the band counts) */
   open?: number;
 };
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PHOTO_SOURCES: readonly PhotoSource[] = ["upload", "library", "history", "trending"];
-/** the page's query (+ its path, round 11) → the hand-off (bad values dropped, never thrown). With no path, the legacy
- *  rule: `mode=image|carousel`, a photo with no mode → Carousel, else Video. */
+/** the page's query (+ its path) → the hand-off (bad values dropped, never thrown). With no path, the legacy rule:
+ *  `mode=image|carousel`, a photo with no mode → Carousel, else Video. */
 export function readStudioParams(search: string | URLSearchParams, path?: StudioPath | null): StudioParams {
   const sp = typeof search === "string" ? new URLSearchParams(search) : search;
   const photoRaw = (sp.get("photo") ?? "").trim();
@@ -367,28 +350,28 @@ function studioHref(path: StudioPath, q: [string, string | null | undefined][] =
   const s = q.filter((kv): kv is [string, string] => !!kv[1]).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
   return `/studio/${path}${s ? `?${s}` : ""}`;
 }
-/** /studio/wan?reel={id}&for={character} (§8: Do manually) */
+/** /studio/wan?reel={id}&for={character} (Do manually) */
 export function studioVideoHref(reelId: string, forId?: string | null): string {
   return studioHref("wan", [["reel", reelId], ["for", forId]]);
 }
-/** round 11: /studio/wan?reels={id,id,…}&for={character}&src=trending|saved (the panel's Open in the Studio → the bulk) */
+/** /studio/wan?reels={id,id,…}&for={character}&src=trending|saved (the panel's Open in the Studio → the bulk) */
 export function studioReelsHref(reelIds: readonly string[], forId?: string | null, src?: ReelsSource | null): string {
   // the ids each encoded, joined by a plain comma (readable; readStudioParams splits on it)
   const q = [reelIds.length ? `reels=${reelIds.map(encodeURIComponent).join(",")}` : "", forId ? `for=${encodeURIComponent(forId)}` : "", src ? `src=${src}` : ""].filter(Boolean).join("&");
   return `/studio/wan${q ? `?${q}` : ""}`;
 }
-/** /studio/carousel?photo={source}:{id} (§8: a trending carousel post — ST2 renders it) */
+/** /studio/carousel?photo={source}:{id} (a trending carousel post) */
 export function studioCarouselHref(source: PhotoSource, id: string, forId?: string | null): string {
   return studioHref("carousel", [["photo", `${source}:${id}`], ["for", forId]]);
 }
-/** /studio/image?photo={source}:{id}[&for={character}] (ST3 — the Image mode: a Qwen 2.1 swap by hand) */
+/** /studio/image?photo={source}:{id}[&for={character}] (the Image mode: a Qwen 2.1 swap by hand) */
 export function studioImageHref(source: PhotoSource, id: string, forId?: string | null): string {
   return studioHref("image", [["photo", `${source}:${id}`], ["for", forId]]);
 }
 /** a mode's screen with nothing loaded (Start over drops the hand-off) — a legacy mode lands on its path */
 export const modeHref = (mode: StudioMode | StudioPath): string => `/studio/${pathOfMode(mode)}`;
-/** decision 2: a legacy `/studio?mode=…&…` (or a hand-off with no mode — the old reader's rule) → its path, the other
- *  params kept; null = the front door (nothing to hand off) */
+/** a legacy `/studio?mode=…&…` (or a hand-off with no mode) → its path, the other params kept; null = the front door
+ *  (nothing to hand off) */
 export function legacyStudioHref(search: string | URLSearchParams): string | null {
   const sp = new URLSearchParams(typeof search === "string" ? search : search.toString());
   if (!["mode", "reel", "reels", "photo", "from", "for"].some((k) => sp.has(k))) return null;
@@ -399,7 +382,7 @@ export function legacyStudioHref(search: string | URLSearchParams): string | nul
   return `/studio/${path}${q ? `?${q}` : ""}`;
 }
 
-// ── the clip (§3.1) ──────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the clip ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 export type ClipSource = "trending" | "history" | "upload" | "library";
 export type StudioClip = {
   /** our stored copy (the original — never re-encoded; a trim is a copy made at Prepare / Run) */
@@ -427,7 +410,7 @@ export function sentSecondsOf(m: StudioModel, clipSeconds: number, duration: Dur
   return Math.round(Math.min(s, m.cap));
 }
 export const isOverCap = (m: StudioModel, clipSeconds: number): boolean => clipSeconds > m.cap + 0.05;
-/** the clip's lines (§3.1): the handle, the meta, the trim line (ink when trimmed, mute otherwise) */
+/** the clip's lines: the handle, the meta, the trim line (ink when trimmed, mute otherwise) */
 export function clipLinesOf(m: StudioModel, c: StudioClip): { handle: string; meta: string; trim: string; trimInk: boolean; usedPct: number } {
   const len = clock(c.seconds);
   const handle = c.handle ? (c.handle.startsWith("@") ? c.handle : `@${c.handle}`) : (c.url.split("/").pop() ?? "").split("?")[0];
@@ -438,7 +421,7 @@ export function clipLinesOf(m: StudioModel, c: StudioClip): { handle: string; me
   const usedPct = over && c.seconds > 0 ? Math.round((m.cap / c.seconds) * 1000) / 10 : 100;
   return { handle, meta, trim, trimInk: over, usedPct };
 }
-/** the mode row's source line (§2) */
+/** the mode row's source line */
 export function sourceLineOf(c: StudioClip | null, forName: string | null): string {
   if (!c) return "";
   const handle = c.handle ? (c.handle.startsWith("@") ? c.handle : `@${c.handle}`) : "";
@@ -447,31 +430,31 @@ export function sourceLineOf(c: StudioClip | null, forName: string | null): stri
   return STUDIO_COPY.fromUpload(clock(c.seconds), forName);
 }
 
-// ── her pictures (§3.2) ──────────────────────────────────────────────────────────────────────────────────────────────
+// ── her pictures ─────────────────────────────────────────────────────────────────────────────────────────────────────
 /** the thumb widths per role at 56 high (face 40, body 52, expression sheets 84) and how many fit in the row */
 export const THUMB_W: Record<CharacterRole, number> = { face: 40, body: 52, expressions: 84, extra: 56 };
 export const THUMB_W_PHONE: Record<CharacterRole, number> = { face: 46, body: 60, expressions: 96, extra: 64 };
 const VISIBLE: Record<CharacterRole, number> = { face: 4, body: 3, expressions: 2, extra: 3 };
 export type Thumb = {
   key: string; url: string; assetId: string | null; star: boolean; on: boolean; title: string; width: number;
-  /** EX2: another kind of hers in the slot — its own width on the phone */
+  /** another kind of hers in the slot — its own width on the phone */
   widthPhone?: number;
-  /** OS1: the picture an opened run sent, no longer in her set (labelled "from the run") */
+  /** the picture an opened run sent, no longer in her set (labelled "from the run") */
   fromRun?: boolean;
 };
 export type SlotRow = {
   role: CharacterRole; label: string; token: string; thumbs: Thumb[]; hidden: number; more: string; moreLabel: string;
-  /** ST4: the slot holds no picture (its "No picture", or none of hers) — the dashed tile, no token */
+  /** the slot holds no picture (its "No picture", or none of hers) — the dashed tile, no token */
   empty: boolean; emptyTitle: string;
 };
-/** EX2: a picture of hers in words when it sits in a slot of another kind (`her "Full sheet"`, `her body picture`), else
+/** a picture of hers in words when it sits in a slot of another kind (`her "Full sheet"`, `her body picture`), else
  *  null — the row's tooltip, the editor's chip (imageView's words for the Image mode) */
 const CROSS_SAID: Record<CharacterRole, string> = { face: "her face picture", body: "her body picture", expressions: "her expression sheet", extra: "" };
 export function crossSaidOf(slot: CharacterRole, a: CharacterAsset | null): string | null {
   if (!a || a.role === slot) return null;
   return a.role === EXTRA_ROLE ? `her "${extraLabelOf(a)}"` : CROSS_SAID[a.role];
 }
-/** EX2: a picture's thumb width at 56 high — its kind's (40 / 52 / 84), an extra's by its shape (40–84) */
+/** a picture's thumb width at 56 high — its kind's (40 / 52 / 84), an extra's by its shape (40–84) */
 export function pictureWidthOf(a: Pick<CharacterAsset, "role" | "width" | "height"> | null, slot: CharacterRole, phone = false): number {
   const base = phone ? THUMB_W_PHONE : THUMB_W;
   if (!a) return base[slot];
@@ -481,8 +464,8 @@ export function pictureWidthOf(a: Pick<CharacterAsset, "role" | "width" | "heigh
   return Math.round(Math.min(phone ? 96 : 84, Math.max(phone ? 46 : 40, h * ar)));
 }
 /** one row per slot: her pictures of the role (★ first, then her order), the one in the slot always among the visible
- *  (a Library pick / an upload shows first; EX2 — a slot is a POSITION: a picture of hers of another kind shows first too,
- *  at its own width, said by what it is), `+N` = the rest of her pictures (the menu lists them all — EX1's rule) */
+ *  (a Library pick / an upload shows first; a slot is a POSITION: a picture of hers of another kind shows first too, at
+ *  its own width, said by what it is), `+N` = the rest of her pictures (the menu lists them all) */
 export function slotRowOf(m: StudioModel, c: CharacterWithAssets | null, role: CharacterRole, cur: RolePick | null | undefined, token?: string | null): SlotRow {
   const all = c ? assetsOf(c, role) : [];
   const star = all.find((a) => a.is_default) ?? null;
@@ -500,7 +483,7 @@ export function slotRowOf(m: StudioModel, c: CharacterWithAssets | null, role: C
     const her = herAssetOf(c, cur);
     const cross = crossSaidOf(role, her);
     if (her && cross) {
-      // EX2: another kind of hers in this slot (her full sheet as the face): hers, shown first, by what it is
+      // another kind of hers in this slot (her full sheet as the face): hers, shown first, by what it is
       thumbs.unshift({ key: her.id, url: her.url, assetId: her.id, star: false, on: true, width: pictureWidthOf(her, role), widthPhone: pictureWidthOf(her, role, true), title: `${STUDIO_COPY.inSlot(cross, STUDIO_COPY.roles[role])} · ${forUseTag(her.for_use ?? "")}` });
     } else {
       thumbs.unshift({
@@ -510,23 +493,23 @@ export function slotRowOf(m: StudioModel, c: CharacterWithAssets | null, role: C
       });
     }
   }
-  // ST4: an empty slot draws a dashed tile first — one thumb fewer fits beside it
+  // an empty slot draws a dashed tile first — one thumb fewer fits beside it
   const empty = !cur;
   const cap = VISIBLE[role] - (empty ? 1 : 0);
   let shown = thumbs.slice(0, cap);
   const sel = thumbs.find((t) => t.on);
   if (sel && !shown.includes(sel)) shown = [...shown.slice(0, cap - 1), sel];
-  // EX2: `+N` = her pictures not on the row (every kind — the menu lists them all)
+  // `+N` = her pictures not on the row (every kind — the menu lists them all)
   const hidden = Math.max(0, herPictureCount(c) - shown.filter((t) => t.assetId).length);
   const tok = token === undefined ? ((m.tokens as Partial<Record<CharacterRole, string>>)[role] ?? "") : (token ?? "");
   return { role, label: STUDIO_COPY.roles[role], token: empty ? "" : tok, thumbs: shown, hidden, more: STUDIO_COPY.more(hidden), moreLabel: STUDIO_COPY.moreLabel(hidden), empty, emptyTitle: STUDIO_COPY.emptyTile(STUDIO_COPY.roles[role]) };
 }
-/** the slot menu (§3.7; EX2 — a slot is a POSITION): ALL her pictures, grouped (prepareView.slotChoicesOf: the slot's own
- *  kind ★ first, the other two kinds, her extras by label — EX1's menu, shared with the Image mode), then No picture (Body
- *  / Expressions; the Face is required in Video — Daniel: "face is required in video swap"), Library…, Upload */
+/** the slot menu (a slot is a POSITION): ALL her pictures, grouped (prepareView.slotChoicesOf: the slot's own kind ★
+ *  first, the other two kinds, her extras by label — shared with the Image mode), then No picture (Body / Expressions;
+ *  the Face is required in Video), Library…, Upload */
 export function slotMenuOf(m: StudioModel, c: CharacterWithAssets | null, role: JobRole, cur: RolePick | null | undefined, token?: string | null): {
   title: string; token: string; count: string; groups: SlotChoiceGroup[];
-  /** ST4: the "No picture" row (Body / Expressions; null for the face — it is required) */
+  /** the "No picture" row (Body / Expressions; null for the face — it is required) */
   none: { label: string; meta: string; on: boolean } | null;
 } {
   const none = role === "face" ? null : { label: STUDIO_COPY.noPicture, meta: STUDIO_COPY.noPictureMeta, on: !cur };
@@ -541,7 +524,7 @@ export function slotMenuOf(m: StudioModel, c: CharacterWithAssets | null, role: 
 /** the roles in the inputs pane's order (Face · Body · Expressions — the same for both models; only the tokens differ) */
 export const SLOT_ROLES: readonly JobRole[] = ROLES;
 
-// ── the settings (§4.4) ──────────────────────────────────────────────────────────────────────────────────────────────
+// ── the settings ─────────────────────────────────────────────────────────────────────────────────────────────────────
 export type Duration = "auto" | number;
 export type Settings = { resolution: string; duration: Duration; ratio: string; audio: boolean; seed: string };
 export const DEFAULT_SETTINGS: Record<StudioKey, Settings> = {
@@ -595,9 +578,9 @@ export function settingsFromPrepared(m: StudioModel, cur: Settings, inputs: Reco
   return out;
 }
 
-// ── the price (§4.5, prices.md) ──────────────────────────────────────────────────────────────────────────────────────
-/** the model's own rate per output second at a resolution, until the route's dry run answers (§12.1: the breakdown
- *  follows the model table): Wan = pricing.ts's table; Seedance = the catalog's estimated rows (≈, the 720p one ≈ $0.30) */
+// ── the price ────────────────────────────────────────────────────────────────────────────────────────────────────────
+/** the model's own rate per output second at a resolution, until the route's dry run answers: Wan = pricing.ts's table;
+ *  Seedance = the catalog's estimated rows (≈, the 720p one ≈ $0.30) */
 export const FALLBACK_RATE: Record<StudioKey, Record<string, number>> = {
   wan: { ...WAN_USD_PER_SECOND },
   seedance: { "480p": 0.13971204, "720p": 0.300456, "1080p": 0.591364559916 },
@@ -611,9 +594,9 @@ export function rateFromEstimate(steps: readonly { kind: string; usd: number; te
   const r = s ? rateOf(s.text) : null;
   return r && /^\/\s*s/i.test(r.unit) ? r.usd : null;
 }
-/** QP1 (2026-10-21): what the dry run says of its model step's price — quoted on the user's key (`estimated` = the
- *  provider estimates it, the quote's ≈; `partial` = part of it only known once it runs: "estimated from the clip"); null =
- *  the price list's figure (not quoted) */
+/** what the dry run says of its model step's price — quoted on the user's key (`estimated` = the provider estimates it,
+ *  the quote's ≈; `partial` = part of it only known once it runs: "estimated from the clip"); null = the price list's
+ *  figure (not quoted) */
 export type RateQuote = { estimated: boolean; partial: boolean };
 export function quoteFromEstimate(steps: readonly { kind: string; usd: number; text: string; quoted?: boolean; partial?: boolean }[] | null | undefined): RateQuote | null {
   const s = (steps ?? []).find((x) => x.kind === "model" && x.usd > 0);
@@ -641,10 +624,10 @@ const exactUsd = (usd: number): string | null => {
 };
 /** the footer's breakdown and Run's estimate: seconds × the model's rate at the resolution, on the key (only the model is
  *  paid: Run switches the analysis off). No clip → "Pick a clip to see the price."; no prompt → "… · Run needs a prompt".
- *  QP1 (2026-10-21): `quote` (the dry run's model step was quoted on the user's key — quoteFromEstimate) → the quoted
- *  words: Wan "720p · $0.126 /s × 10 s · quoted on your key $1.26" (Run "$1.26"); the provider's estimate (Seedance)
+ *  `quote` (the dry run's model step was quoted on the user's key — quoteFromEstimate) → the quoted words: Wan
+ *  "720p · $0.126 /s × 10 s · quoted on your key $1.26" (Run "$1.26"); the provider's estimate (Seedance)
  *  "720p · quoted on your key ≈ $1.27 · 7 s" (the tooltip "estimated from the clip" when partial). The rate is the
- *  quote's per second over the dry run's stand-in length; FALLBACK_RATE stays for the first paint only. */
+ *  quote's per second over the dry run's stand-in length; FALLBACK_RATE is for the first paint only. */
 export function priceOf(m: StudioModel, o: { clipSeconds: number | null; settings: Settings; rate: number | null; hasPrompt: boolean; quote?: RateQuote | null }): PriceView {
   if (o.clipSeconds === null) return { seconds: 0, rate: 0, usd: 0, breakdown: STUDIO_COPY.pickClipPrice, runPrice: null };
   const seconds = sentSecondsOf(m, o.clipSeconds, o.settings.duration);
@@ -665,9 +648,9 @@ export function priceOf(m: StudioModel, o: { clipSeconds: number | null; setting
 }
 export type Refusal = { kind: "balance" | "nokey"; text: string; phone: string; action: string; href: string };
 
-/** PK1 (2026-10-30 — docs/PROVIDER_KEYS.md): what each Studio mode runs on — the Video and the Carousel the media key +
- *  the LLM key (the analysis / the photo reading), the Image's Qwen swap the LLM key (the prompt writer) + the GPU key,
- *  an edit model the media key + the LLM key. */
+/** What each Studio mode runs on (docs/PROVIDER_KEYS.md) — the Video and the Carousel the media key + the LLM key (the
+ *  analysis / the photo reading), the Image's Qwen swap the LLM key (the prompt writer) + the GPU key, an edit model the
+ *  media key + the LLM key. */
 export const STUDIO_PROVIDERS = {
   video: ["atlas", "openrouter"],
   carousel: ["atlas", "openrouter"],
@@ -693,20 +676,18 @@ export function providerKeyRefusal(missing: readonly ProviderId[] | undefined): 
   return { kind: "nokey", text, phone: text, action: STUDIO_COPY.connect, href: STUDIO_KEYS_HREF };
 }
 
-/** round 11 (the handoff CHANGES §3.7, the brief's decision 13 — every Studio screen since the SR2 follow-up): a key the
- *  run needs is missing → the MODEL is named, never the provider: `No key for <model> yet. Runs are paid on your own key.` ·
- *  `Connect it on Settings` (Image's Qwen 2.1 and its edit models, Carousel's Nano Banana 2, Wan / Seedance); null = none
- *  missing */
+/** a key the run needs is missing → the MODEL is named, never the provider: `No key for <model> yet. Runs are paid on
+ *  your own key.` · `Connect it on Settings`; null = none missing */
 export function modelKeyRefusal(label: string, missing: readonly ProviderId[] | undefined): Refusal | null {
   if (!providerKeyRefusal(missing)) return null;
   const text = STUDIO_COPY.noKey(label);
   return { kind: "nokey", text, phone: text, action: STUDIO_COPY.connect, href: STUDIO_KEYS_HREF };
 }
 
-/** §4.5 "Refused": no key → Connect it on Settings; over the balance → Top up on Settings (ST1: both → /settings#keys, the Keys box carries the balance); else null. PK1: `missing` = the other
- *  providers' keys the mode needs (missingProvidersOf) — refused the same way, the provider named. Round 11 (SR2 —
- *  CHANGES §3.7, the brief's decision 13: "no provider named — the model is named"): `modelNamed` → every missing key
- *  reads `No key for Wan 3.0 yet. Runs are paid on your own key.` (the Video modes; Carousel keeps the provider's name) */
+/** "Refused": no key → Connect it on Settings; over the balance → Top up on Settings (both → /settings#keys, the Keys
+ *  box carries the balance); else null. `missing` = the other providers' keys the mode needs (missingProvidersOf) —
+ *  refused the same way, the provider named. `modelNamed` → every missing key reads `No key for Wan 3.0 yet. Runs are
+ *  paid on your own key.` (the Video modes; Carousel keeps the provider's name) */
 export function refusalOf(m: StudioModel, o: { hasKey: boolean; balance: { usd: number; text: string } | null; usd: number; missing?: readonly ProviderId[]; modelNamed?: boolean }): Refusal | null {
   const noKey: Refusal = { kind: "nokey", text: STUDIO_COPY.noKey(m.label), phone: STUDIO_COPY.noKey(m.label), action: STUDIO_COPY.connect, href: STUDIO_KEYS_HREF };
   if (!o.hasKey) return noKey;
@@ -719,9 +700,9 @@ export function refusalOf(m: StudioModel, o: { hasKey: boolean; balance: { usd: 
   return null;
 }
 
-// ── the status block (§4.2) ──────────────────────────────────────────────────────────────────────────────────────────
-/** the named steps of a preparation (CHANGES §4.2) and the run steps each one covers; the model in a name is the step's
- *  own (the run view's title after " · ", else the definition's — the golden pins both) */
+// ── the status block ─────────────────────────────────────────────────────────────────────────────────────────────────
+/** the named steps of a preparation and the run steps each one covers; the model in a name is the step's own (the run
+ *  view's title after " · ", else the definition's — the golden pins both) */
 export const PREP_STEPS: Record<StudioKey, { base: string; model?: string; keys: string[] }[]> = {
   wan: [
     { base: "Measure the clip", keys: ["measure"] },
@@ -743,7 +724,7 @@ const DONE_LIKE = new Set(["done", "skipped"]);
 export function prepStepsOf(m: StudioModel, steps: readonly { key: string; title: string; status: string }[] | null): StepLine[] {
   return stepLinesOf(PREP_STEPS[m.key], steps);
 }
-/** the named groups of a preparation → its lines (prepStepsOf's rule; the Image mode's groups too — ST3) */
+/** the named groups of a preparation → its lines (prepStepsOf's rule; the Image mode's groups too) */
 export function stepLinesOf(groups: readonly { base: string; model?: string; keys: string[] }[], steps: readonly { key: string; title: string; status: string }[] | null): StepLine[] {
   const byKey = new Map((steps ?? []).map((s) => [s.key, s]));
   let current = -1;
@@ -770,11 +751,10 @@ export type PreparedState = {
   /** the clip the run measured (a trimmed copy when over the cap) and the clip it was asked with */
   clipUsed: string | null;
   clipAsked: string;
-  /** the outfit it dressed her in ("pick:<id>" · "none"; a draft from before round 11 may hold "own" = "none") — a change
-   *  adds the note */
+  /** the outfit it dressed her in ("pick:<id>" · "none"; an old draft may hold "own" = "none") — a change adds the note */
   outfitSig: string;
-  /** round 11 (SR2): her pictures' places when it was asked (picsSigOf — Wan); a change adds "Her pictures changed since
-   *  Prepare…"; absent (a preparation from before round 11, Seedance) = never said */
+  /** her pictures' places when it was asked (picsSigOf — Wan); a change adds "Her pictures changed since Prepare…";
+   *  absent (an old preparation, Seedance) = never said */
   picsSig?: string;
   settings: Settings;
   /** the run was cancelled (Run went, Start over, a new Prepare) */
@@ -788,16 +768,16 @@ export type StatusView =
   | { kind: "failed"; head: string; words: string; runId: string | null; href: string | null }
   | { kind: "running"; text: string; href?: string }
   | { kind: "runFailed"; head: string; words: string; href: string }
-  /** OS1: the draft was opened from a run — `Opened from run 4b6e · exactly as sent · Open the run` + the muted notes */
+  /** the draft was opened from a run — `Opened from run 4b6e · exactly as sent · Open the run` + the muted notes */
   | { kind: "opened"; line: OpenedLine }
-  /** round 11 (CHANGES §3.7): the prompt Simple prompt wrote (no model) — "Written from your inputs by a script, …" */
+  /** the prompt Simple prompt wrote (no model) — "Written from your inputs by a script, …" */
   | { kind: "typed"; text: string };
 export const runHref = (id: string): string => `/history/${encodeURIComponent(id)}`;
-/** round 11 (CHANGES §3.7): `Open the workflow` — the mode's built-in in Workflows (`/workflows/builtin:video`) */
+/** `Open the workflow` — the mode's built-in in Workflows (`/workflows/builtin:video`) */
 export const workflowHref = (m: Pick<StudioModel, "workflow">): string => `/workflows/${m.workflow}`;
 /** the built-in's name ("Video · Wan 3.0" — builtins/video.ts; the golden pins it) for the link's tooltip */
 export const WORKFLOW_NAMES: Record<StudioKey, string> = { wan: "Video · Wan 3.0 Prime", seedance: "Video · Seedance 2.5" };
-/** the status block (§4.2) from the page's state */
+/** the status block from the page's state */
 export function statusOf(o: {
   model: StudioModel;
   hasClip: boolean;
@@ -807,14 +787,14 @@ export function statusOf(o: {
   outfitSig: string;
   running: { runId: string; cancelledPrepared: boolean } | null;
   runFailed: { runId: string; words: string } | null;
-  /** OS1: the opened run's line (fromRow.openedLineOf) — after a preparation's line, before the "before" words */
+  /** the opened run's line (fromRow.openedLineOf) — after a preparation's line, before the "before" words */
   opened?: OpenedLine | null;
-  /** round 11 (SR2): her pictures' places now (picsSigOf — Wan); differs from the preparation's → "Her pictures changed
-   *  since Prepare…" (ink) in place of the outfit's note */
+  /** her pictures' places now (picsSigOf — Wan); differs from the preparation's → "Her pictures changed since Prepare…"
+   *  (ink) in place of the outfit's note */
   picsSig?: string | null;
-  /** round 11: the prompt on the page is the one Simple prompt wrote (kept while it is not emptied) */
+  /** the prompt on the page is the one Simple prompt wrote (kept while it is not emptied) */
   typed?: boolean;
-  /** round 11: the outfit's token now (the grid's numbering; absent = the model's fixed one) — the outfit note names it */
+  /** the outfit's token now (the grid's numbering; absent = the model's fixed one) — the outfit note names it */
   outfitTok?: string | null;
 }): StatusView {
   const { model: m } = o;
@@ -825,7 +805,7 @@ export function statusOf(o: {
   if (o.prepared) {
     const pm = studioModelOf(o.prepared.model) ?? m;
     const notes: { text: string; ink: boolean }[] = o.prepared.notes.map((t) => ({ text: t, ink: false }));
-    // round 11: "own" (a preparation from before the merge) and "none" are the one state now
+    // "own" (an old preparation) and "none" are one state
     const outfitWas = o.prepared.outfitSig === "own" ? "none" : o.prepared.outfitSig;
     const outfitNow = o.outfitSig === "own" ? "none" : o.outfitSig;
     if (pm.key !== m.key) notes.push({ text: STUDIO_COPY.modelSwitched(pm.label, m.label, STUDIO_COPY.prepPrice[m.key]), ink: true });
@@ -838,13 +818,10 @@ export function statusOf(o: {
   return { kind: "before", text: o.hasClip ? STUDIO_COPY.before : STUDIO_COPY.beforeNoClip };
 }
 
-// ── the prompt (§4.3) ────────────────────────────────────────────────────────────────────────────────────────────────
-/** @Video1, @Image1…12 (Wan — @Image5 on are the background and the props, ST3's scope extension; the editor finds
- *  their pictures by token text) · @Image 1…4, @Audio 1 (Seedance) */
-/** Wan's / Seedance's @tokens, and the Image workflow's <imageN> tags (Daniel, 2026-10-17: "that's how Qwen works, so make sure
- *  that also has a connection just like @Image for Wan") — a <imageN> has no static slot; ImageMode maps it by text (byTok) */
-/** AR2 (2026-10-24): + Grok Imagine Image 2.0's <IMAGE_0>…<IMAGE_4> (its schema's own citations, 0-based) */
-/** EX2 (2026-10-25): @Image 1…30 — Seedance's own cap (its references after the outfit are her extras); Wan's go to 12 */
+// ── the prompt ───────────────────────────────────────────────────────────────────────────────────────────────────────
+/** The @tokens the editor chips: Wan's @Video1, @Image1…12 (@Image5 on are the background and the props); Seedance's
+ *  @Image 1…30 (its own cap — after the outfit come her extras), @Audio 1; the Image workflow's <imageN> tags (no static
+ *  slot — ImageMode maps them by text, byTok); Grok Imagine Image 2.0's <IMAGE_0>…<IMAGE_4> (0-based). */
 export const TOKEN_RE = /@(?:Video1|Image ?(?:30|[12][0-9]|[1-9])|Audio ?1)(?![0-9A-Za-z])|<image(?:1[0-2]|[1-9])>|<IMAGE_[0-9]>/g;
 /** the slot a token points at (by its spelling: Wan's without a space, Seedance's with one — their citation orders differ) */
 export function slotOfToken(tok: string): TokenSlot | null {
@@ -1003,7 +980,7 @@ export function sessionOf(runs: readonly StageRun[], currentId: string | null): 
   };
 }
 
-// ── what Run sends (§4.5; the brief §2) ──────────────────────────────────────────────────────────────────────────────
+// ── what Run sends ───────────────────────────────────────────────────────────────────────────────────────────────────
 export type OutfitChoice = { mode: "pick" | "own" | "none"; id: string | null; url: string | null };
 export type RunInputsSource = {
   model: StudioModel;
@@ -1015,15 +992,15 @@ export type RunInputsSource = {
   prompt: string;
   settings: Settings;
   voice: string | null;
-  /** Wan only (ST3 scope extension): the labelled props and the background */
+  /** Wan only: the labelled props and the background */
   props?: readonly Prop[];
   background?: Background | null;
-  /** EX2: her extras toggled on → the character entry's `extras` (ids; Wan: the first props, ≤ 6 with them; Seedance: after
+  /** her extras toggled on → the character entry's `extras` (ids; Wan: the first props, ≤ 6 with them; Seedance: after
    *  the outfit) */
   herExtras?: readonly HerExtra[];
-  /** round 11 (SR2, Wan): her grid's extras when one of them is not one of her Extras pictures (a second face, a Library
-   *  pick) — by URL with its label, the first props (herNumberingOf's `extraProps`; the engine takes only her Extras
-   *  pictures as `extras`) */
+  /** Wan: her grid's extras when one of them is not one of her Extras pictures (a second face, a Library pick) — by URL
+   *  with its label, the first props (herNumberingOf's `extraProps`; the engine takes only her Extras pictures as
+   *  `extras`) */
   extraProps?: readonly { url: string; label: string }[];
 };
 /** ONE workflow run: the clip, the character entry (outfitId: the outfit's id / URL; null for Own clothes / None), the
@@ -1034,7 +1011,7 @@ export function runBodyOf(s: RunInputsSource, id: string): { ref: StudioModel["w
   for (const role of ROLES) {
     const p = s.picks[role];
     if (p) refAssets[role] = p.assetId ?? p.url;
-    // ST4: "No picture" — null tells the character step to leave the role out (absent would be her picker's picture)
+    // "No picture" — null tells the character step to leave the role out (absent would be her picker's picture)
     else if (p === null && role !== "face") refAssets[role] = null;
   }
   const outfitId = s.outfit.mode === "own" || s.outfit.mode === "none" ? null : (s.outfit.id ?? s.outfit.url ?? null);
@@ -1058,7 +1035,7 @@ export function runBodyOf(s: RunInputsSource, id: string): { ref: StudioModel["w
     inputs.audio = st.audio;
     const seed = st.seed.trim();
     if (/^\d{1,10}$/.test(seed)) inputs.seed = Number(seed);
-    // EX2: her extras come first (the who step puts them before these), ≤ 6 together; round 11: the grid's other extras
+    // her extras come first (the who step puts them before these), ≤ 6 together; then the grid's other extras
     // (extraProps) before the hand-added props
     const room = Math.max(0, MAX_PROPS - her.length);
     const all = [...(s.extraProps ?? []), ...(s.props ?? [])];
@@ -1070,11 +1047,10 @@ export function runBodyOf(s: RunInputsSource, id: string): { ref: StudioModel["w
   }
   return { ref: s.model.workflow, body: { inputs, characterId: s.characterId, id } };
 }
-/** the outfit's signature (the prepared run's vs now — a change adds the note); round 11: "own" and "none" are one state
- *  ("none") */
+/** the outfit's signature (the prepared run's vs now — a change adds the note); "own" and "none" are one state ("none") */
 export const outfitSigOf = (o: OutfitChoice): string => (o.mode === "own" || o.mode === "none" ? "none" : `${o.mode}:${o.id ?? o.url ?? ""}`);
 
-// ── the props and the background (ST3 scope extension — Wan only; builtin:video's `props` / `backgroundId`) ────────
+// ── the props and the background (Wan only; builtin:video's `props` / `backgroundId`) ──────────────────────────────
 export type Prop = { url: string; label: string; name: string };
 export type Background = { id: string; url: string; name: string };
 export { MAX_PROPS };
@@ -1084,13 +1060,13 @@ export function propLabelOf(name: string): string {
   return base || "the prop";
 }
 export const propLabelValid = (label: string): boolean => propLabelOk(label);
-/** one more prop (a seventh is refused — the workflow's `props` takes 6; EX2: `herCount` of her extras already go, they
+/** one more prop (a seventh is refused — the workflow's `props` takes 6; `herCount` of her extras already go, they
  *  share the 6) */
 export const withProp = (props: readonly Prop[], p: Prop, herCount = 0): Prop[] => (props.length + herCount >= MAX_PROPS ? [...props] : [...props, p]);
 /** the Wan job's @ order (src/lib/wan compose's uploads(): the face always, the body and the expressions when there, the
- *  outfit when it goes, the background, then the props) → the token each picture is cited by. EX2: her extras ARE the
- *  first props (the who step's extrasAsProps) — `extras` are the props' first tokens, `props` the hand-added ones after
- *  them, ≤ 6 together (nothing new in the numbering) */
+ *  outfit when it goes, the background, then the props) → the token each picture is cited by. Her extras ARE the first
+ *  props (the who step's extrasAsProps) — `extras` are the props' first tokens, `props` the hand-added ones after them,
+ *  ≤ 6 together */
 export function wanTokensOf(o: { body: boolean; expressions: boolean; outfit: boolean; background: boolean; props: number; extras?: number }): {
   face: string; body: string | null; expressions: string | null; outfit: string | null; background: string | null; props: string[]; extras: string[];
 } {
@@ -1106,19 +1082,19 @@ export function wanTokensOf(o: { body: boolean; expressions: boolean; outfit: bo
   const props = Array.from({ length: Math.min(o.props, MAX_PROPS - ex) }, () => next());
   return { face, body, expressions, outfit, background, props, extras };
 }
-/** EX2: a slot's chip title — the slot's name, or what of hers sits in it when it is another kind (`her "Full sheet" in
- *  the face slot`) */
+/** a slot's chip title — the slot's name, or what of hers sits in it when it is another kind (`her "Full sheet" in the
+ *  face slot`) */
 const slotChipTitle = (c: CharacterWithAssets | null | undefined, role: JobRole, p: RolePick | null | undefined): string => {
   const cross = c ? crossSaidOf(role, herAssetOf(c, p ?? null)) : null;
   return cross ? STUDIO_COPY.inSlot(cross, STUDIO_COPY.roles[role]) : STUDIO_COPY.slotName[role];
 };
-/** EX2: her extra's chip title (the @ menu reads it as "extra · Full sheet") */
+/** her extra's chip title (the @ menu reads it as "extra · Full sheet") */
 const extraChipTitle = (label: string): string => `${STUDIO_COPY.roles.extra} · ${label}`;
 /** the editor's chips by token text for a Wan prompt: each token → the picture NOW in its place (a background and props
- *  shift the numbers after the outfit; EX2: her extras are the first props) */
+ *  shift the numbers after the outfit; her extras are the first props) */
 export function wanTokenThumbsOf(o: {
   picks: Picks; outfitUrl: string | null; background: Background | null; props: readonly Prop[]; thumb: (url: string) => string;
-  /** EX2: her extras toggled on, and her (a slot holding another kind is said by what it is) */
+  /** her extras toggled on, and her (a slot holding another kind is said by what it is) */
   herExtras?: readonly HerExtra[]; c?: CharacterWithAssets | null;
 }): Record<string, { thumb: string | null; title: string }> {
   const her = o.herExtras ?? [];
@@ -1137,13 +1113,13 @@ export function wanTokenThumbsOf(o: {
   return out;
 }
 
-// ── ST4 (2026-10-17): the tokens from what is present, the Simple prompt, the @ menu, the sound, the widths ─────────
+// ── the tokens from what is present, the Simple prompt, the @ menu, the sound, the widths ───────────────────────────
 /** the @ tokens of the slots as they are NOW (a slot with no picture is left out and the ones after it move up — Wan:
- *  compose's uploads(); Seedance: its plan's references, each only when present: face, expressions, body, outfit). EX2:
- *  + `extras` — her extras' tokens (Wan: the first props; Seedance: after the outfit, ≤ its extrasMax) */
+ *  compose's uploads(); Seedance: its plan's references, each only when present: face, expressions, body, outfit), plus
+ *  `extras` — her extras' tokens (Wan: the first props; Seedance: after the outfit, ≤ its extrasMax) */
 export function slotTokensOf(m: StudioModel, o: { body: boolean; expressions: boolean; outfit: boolean; background?: boolean; props?: number; extras?: number }): {
   face: string; body: string | null; expressions: string | null; outfit: string | null; background: string | null; props: string[]; extras: string[];
-} & Partial<Record<"extra", null>> /* EX1: indexable by any CharacterRole — an extra is no slot of its own */ {
+} & Partial<Record<"extra", null>> /* indexable by any CharacterRole — an extra is no slot of its own */ {
   if (m.key === "wan") return wanTokensOf({ body: o.body, expressions: o.expressions, outfit: o.outfit, background: !!o.background, props: o.props ?? 0, extras: o.extras ?? 0 });
   let n = 1;
   const next = () => `@Image ${n++}`;
@@ -1155,9 +1131,8 @@ export function slotTokensOf(m: StudioModel, o: { body: boolean; expressions: bo
   return { face, body, expressions, outfit, background: null, props: [], extras };
 }
 /** the editor's chips by token text for either model: the picture now behind each token, and every other picture token
- *  of the model drawn empty (red, "No picture in this slot") — a prompt written before a slot was emptied shows it. EX2:
- *  Seedance draws @Image 1…its cap (30 — the model's, no longer 4); her extras' chips after the outfit (Wan: the first
- *  props) */
+ *  of the model drawn empty (red, "No picture in this slot") — a prompt written before a slot was emptied shows it.
+ *  Seedance draws @Image 1…its cap (30); her extras' chips after the outfit (Wan: the first props) */
 export function videoTokenThumbsOf(m: StudioModel, o: {
   picks: Picks; outfitUrl: string | null; background: Background | null; props: readonly Prop[]; thumb: (url: string) => string;
   herExtras?: readonly HerExtra[]; c?: CharacterWithAssets | null;
@@ -1179,7 +1154,7 @@ export function videoTokenThumbsOf(m: StudioModel, o: {
   return out;
 }
 
-// ── EX2 (2026-10-25): the Extras row — her extras as toggles ───────────────────────────────────────────────────────
+// ── the Extras row — her extras as toggles ───────────────────────────────────────────────────────────────────────────
 export type VideoExtraToggle = { assetId: string; url: string; label: string; on: boolean; tok: string; title: string; width: number; widthPhone: number; /** Wan cannot read its label (an @, a line break) */ bad: boolean };
 /** the Extras row (between the slots and Props): her extras as toggles (by label, A–Z — the slot menu's order; off by
  *  default, the label under each, its @Image when it goes), the count (Wan: hers + the props of 6; Seedance: hers of its
@@ -1217,18 +1192,18 @@ export function toggledVideoExtras(m: StudioModel, on: readonly HerExtra[], a: P
   return [...on, { assetId: a.id, url: a.url, label: extraLabelOf(a) }];
 }
 
-// ── round 11 (SR2, 2026-10-31 — handoff studio-round-11 CHANGES §3.3; BRIEF decision 5): her pictures are OPEN ────────
+// ── her pictures are OPEN ────────────────────────────────────────────────────────────────────────────────────────────
 // One grid of ticks in her page's order — faces, body, expressions (each ★ first, then her order), then her extras — and
-// after them the pictures added for this run. The numbering is the job's order, unchanged: the first ticked face →
-// @Image1, the first ticked body → the next, the first ticked expressions → the next, the outfit → the next, the background
-// → the next (compose's uploads()), then EVERY OTHER ticked picture as an extra in grid order (Wan reads an extra as a
-// labelled prop — EX2's extrasAsProps; ≤ 6 together with the hand-added props), then the props. Taking one out renumbers
-// the ones after it at once. The payload is today's: refAssets { face, body | null, expressions | null } (an asset id, or
-// the URL of a picture that is not hers) + her extras by id in `extras` — EXCEPT when an extra is not one of her Extras
-// pictures (a second face, a Library pick) or carries a label Wan cannot read: the character step refuses anything but
-// her Extras pictures in `extras` (src/lib/workflows/nodes/character.ts, "That extra isn't hers"), so then every extra
-// rides in the same order as a labelled prop by URL (`extraProps`, before the hand-added props) — the job and its @
-// numbers are the same either way, and no engine change is needed. Pure; SR4's bulk reads it per reel.
+// after them the pictures added for this run. The numbering is the job's order: the first ticked face → @Image1, the
+// first ticked body → the next, the first ticked expressions → the next, the outfit → the next, the background → the
+// next (compose's uploads()), then EVERY OTHER ticked picture as an extra in grid order (Wan reads an extra as a labelled
+// prop — extrasAsProps; ≤ 6 together with the hand-added props), then the props. Taking one out renumbers the ones after
+// it at once. The payload: refAssets { face, body | null, expressions | null } (an asset id, or the URL of a picture that
+// is not hers) + her extras by id in `extras` — EXCEPT when an extra is not one of her Extras pictures (a second face, a
+// Library pick) or carries a label Wan cannot read: the character step refuses anything but her Extras pictures in
+// `extras` (src/lib/workflows/nodes/character.ts, "That extra isn't hers"), so then every extra rides in the same order
+// as a labelled prop by URL (`extraProps`, before the hand-added props) — the job and its @ numbers are the same either
+// way. Pure; the bulk reads it per reel.
 
 /** a picture added for this run that is not one of hers: a Library pick / an upload (an extra), or a picture an opened
  *  run sent that is no longer in her set (in the place it went — "from the run") */
@@ -1237,8 +1212,8 @@ export type AddedPic = { url: string; name: string; kind: CharacterRole; fromRun
 export type HerPicks = { ticked: string[]; added: AddedPic[] };
 export type HerTile = {
   key: string; assetId: string | null; url: string; kind: CharacterRole; star: boolean;
-  /** under the tile: "Face ★", "Face", "Body ★", "Expressions ★", "Expressions", "Selfie · extra" (CHANGES §3.3 — her
-   *  page's labels: the picture's label, else its kind) */
+  /** under the tile: "Face ★", "Face", "Body ★", "Expressions ★", "Expressions", "Selfie · extra" (her page's labels: the
+   *  picture's label, else its kind) */
   label: string;
   /** the tooltip: the file, the label, "★ her default" */
   title: string;
@@ -1285,15 +1260,15 @@ export function herGridOf(c: CharacterWithAssets | null, added: readonly AddedPi
   }
   return out;
 }
-/** her ★ defaults, ticked (the slots' rule kept — prepareView.defaultPicks: per kind the picture tagged for the model,
- *  else for videos, else her ★ — so a fresh draft sends what it sent before round 11) */
+/** her ★ defaults, ticked (the slots' rule — prepareView.defaultPicks: per kind the picture tagged for the model, else
+ *  for videos, else her ★) */
 export function defaultTicksOf(c: CharacterWithAssets, modelId: string): string[] {
   const d = defaultPicks(c, modelId);
   return ROLES.flatMap((r) => (d[r]?.assetId ? [d[r]!.assetId!] : []));
 }
-/** the grid's state from slots + her extras (a draft from before round 11, Reuse, Open in the Studio, her defaults): each
- *  slot's picture ticked — hers by id; any other added in the slot's kind ("from the run" when the run sent it) — and
- *  her extras ticked. A slot left empty ("No picture") ticks nothing. */
+/** the grid's state from slots + her extras (an old draft, Reuse, Open in the Studio, her defaults): each slot's picture
+ *  ticked — hers by id; any other added in the slot's kind ("from the run" when the run sent it) — and her extras
+ *  ticked. A slot left empty ("No picture") ticks nothing. */
 export function herPicksFromSlots(c: CharacterWithAssets | null, picks: Picks, herExtras: readonly HerExtra[] = []): HerPicks {
   const ticked: string[] = [];
   const added: AddedPic[] = [];
@@ -1340,10 +1315,10 @@ export type HerNumbering = {
   /** every other ticked picture, in grid order (≤ 6): the extras — Wan's first props */
   extras: HerTile[];
   /** the character entry's refAssets: an asset id, or a URL for a picture that is not hers; body / expressions null = none
-   *  ticked (the character step leaves the role out — ST4's "No picture") */
+   *  ticked (the character step leaves the role out — "No picture") */
   refAssets: { face?: string; body: string | null; expressions: string | null };
-  /** her extras by id (the character entry's `extras` — today's payload) when every extra is one of her Extras pictures
-   *  with a label Wan reads; else [] */
+  /** her extras by id (the character entry's `extras`) when every extra is one of her Extras pictures with a label Wan
+   *  reads; else [] */
   extraIds: string[];
   /** else: every extra by URL with its label, the first props (before the hand-added ones) */
   extraProps: { url: string; label: string }[];
@@ -1353,12 +1328,12 @@ export type HerNumbering = {
   background: string | null;
   /** the hand-added props' tokens (after the extras; the 6 are shared) */
   props: string[];
-  /** no face ticked: Prepare, Simple prompt and Run wait (CHANGES §3.3) */
+  /** no face ticked: Prepare, Simple prompt and Run wait */
   noFace: boolean;
   /** "Her pictures · 3 of 6 in" */
   count: string;
 };
-/** ticked → the numbering and the payload (the brief's SR2 §2) */
+/** ticked → the numbering and the payload */
 export function herNumberingOf(c: CharacterWithAssets | null, pics: HerPicks, o: { outfit: boolean; background: boolean; props: number }): HerNumbering {
   const grid = herGridOf(c, pics.added);
   const { on, face, body, expressions, places, others } = placesOf(grid, pics.ticked);
@@ -1383,8 +1358,8 @@ export function herNumberingOf(c: CharacterWithAssets | null, pics: HerPicks, o:
     count: STUDIO_COPY.herPictures(on.length, grid.length),
   };
 }
-/** the numbering as today's slots (runBodyOf / prepareBodyOf / simplePromptOf / the opened signature read them): the
- *  three places (body / expressions null when none is ticked) */
+/** the numbering as slots (runBodyOf / prepareBodyOf / simplePromptOf / the opened signature read them): the three
+ *  places (body / expressions null when none is ticked) */
 export function picksOfNumbering(n: HerNumbering): Picks {
   const pick = (t: HerTile | null): RolePick | null =>
     t ? { url: t.url, assetId: t.assetId, name: t.propLabel, forUse: "any", star: t.star, rule: "picked", ...(t.fromRun ? { fromRun: true } : {}) } : null;
@@ -1433,8 +1408,7 @@ export function wanGridTokenThumbsOf(n: HerNumbering, o: { outfitUrl: string | n
   return out;
 }
 
-/** Simple prompt (Daniel, 2026-10-17: "a simple prompt should not use Gemini, not any LLM — it should just use a script";
- *  Adam's prompts that worked on Wan 3.0): written from what is in the slots, in the job's @ numbering, so the chips light
+/** Simple prompt: written by a script (no LLM) from what is in the slots, in the job's @ numbering, so the chips light
  *  up and Run sends exactly these refers. The pictures of her that are present (face, body, expressions) are listed; the
  *  outfit picture is "the outfit of"; a picked background is "the place of"; props / extras are NEVER named (they still
  *  ride after the background — the note says what they are for); the note, when there is one, closes it as typed. Wan only
@@ -1454,11 +1428,11 @@ export function simplePromptOf(o: {
   return note ? `${text} ${note}` : text;
 }
 
-/** Scope extension 2 (Daniel: "when you type @ it should automatically show a dropdown of what images are available"): the
- *  menu's rows — one per reference that HAS a picture, in the mode's numbering, from the chips' own source (the slots +
- *  the chips by token). Wan: @Video1 the clip, then @Image1…; Seedance: @Image 1… then @Audio 1 (the voice); Image (Qwen):
- *  <image1>… — the `@` is only the trigger. `query` = what was typed after the @ ("im2", "out"): a row stays when its
- *  words contain it, or its token (lower case, no "@", "<", ">", spaces) contains it or holds its letters in order. */
+/** The @ menu's rows — one per reference that HAS a picture, in the mode's numbering, from the chips' own source (the
+ *  slots + the chips by token). Wan: @Video1 the clip, then @Image1…; Seedance: @Image 1… then @Audio 1 (the voice);
+ *  Image (Qwen): <image1>… — the `@` is only the trigger. `query` = what was typed after the @ ("im2", "out"): a row
+ *  stays when its words contain it, or its token (lower case, no "@", "<", ">", spaces) contains it or holds its letters
+ *  in order. */
 export type TokenMenuMode = "wan" | "seedance" | "image";
 export type TokenMenuRow = { token: string; words: string; thumb: string | null };
 type ChipLike = { thumb: string | null; title: string };
@@ -1469,7 +1443,7 @@ export function tokenWordsOf(title: string): string {
   const fixed: Record<string, string> = {
     "the clip": "the clip", face: "her face", body: "her body", expressions: "her expressions", outfit: "the outfit", background: "the background",
     voice: "her voice", "the photo": "the photo", "her head": "her head", "her body": "her body", "her expressions": "her expressions", clothing: "the clothing",
-    // AR1: the Image mode's five roles
+    // the Image mode's five roles
     "her face": "her face", "her solo": "her solo sheet", "her full": "her full sheet",
   };
   if (fixed[k]) return fixed[k];
@@ -1513,11 +1487,9 @@ export function tokenQueryAt(text: string, caret: number): { start: number; quer
   return { start: before.length - m[2].length - 1, query: m[2] };
 }
 
-// (SOUND_VOLUME — the stage at half volume, ST4 — went with VT2, 2026-10-25: the stage plays at the app's one volume,
-// src/lib/ui/volume.ts, default 0.3)
-/** the desktop panes (ST4, Daniel: "the preview in the Side by side should be bigger"): one card → inputs 360 · the prompt
- *  540 · the stage 540; two cards (running / done / failed) → 360 · 440 · 640, the pair 300 × 533 each, gap 12, 14 px
- *  from the pane's edges (the three still sum to 1440; below it the stage and the pair shrink with the window) */
+/** the desktop panes: one card → inputs 360 · the prompt 540 · the stage 540; two cards (running / done / failed) →
+ *  360 · 440 · 640, the pair 300 × 533 each, gap 12, 14 px from the pane's edges (the three sum to 1440; below it the
+ *  stage and the pair shrink with the window). The stage plays at the app's one volume (src/lib/ui/volume.ts). */
 export const PANE_WIDTHS = { one: [360, 540, 540], two: [360, 440, 640] } as const;
 export const PAIR_CARD = { w: 300, h: 533, gap: 12, pad: 14 } as const;
 export const stageHasTwo = (v: StageView): boolean => v.kind === "running" || v.kind === "done" || v.kind === "failed";
@@ -1549,7 +1521,7 @@ export function stageLightboxItemsOf(o: { run: StageRun | null; clip: { url: str
   return out;
 }
 
-// ── the phone (§9) ───────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the phone ────────────────────────────────────────────────────────────────────────────────────────────────────────
 export type PhonePane = "inputs" | "prompt" | "stage";
 export const PHONE_PANES: readonly PhonePane[] = ["inputs", "prompt", "stage"];
 /** the tabs Inputs ∣ Prompt ∣ Stage, the 6 px dot on Stage while a result is new or running and another tab is lit */
@@ -1557,30 +1529,28 @@ export function phoneTabsOf(active: PhonePane, stageNews: boolean): { key: Phone
   return PHONE_PANES.map((k) => ({ key: k, label: STUDIO_COPY.panes[k], on: k === active, dot: k === "stage" && stageNews && active !== "stage" }));
 }
 
-// ── the bulk (round 11, slice SR4, 2026-10-31 — handoff studio-round-11 CHANGES §5–§7; round 12, slice SR5, 2026-11-05 —
-// handoff wan-bulk-round-12 CHANGES §1–§3, Bulk2*.dc.html; opus5-changes/2026-11-05-wan-bulk-round-12/BRIEF.md F1–F11) ──────
+// ── the bulk ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 // The Wan 3.0 draft is a single OR a bulk (`kind: "bulk"`, the same `.video` key). The bulk = the shared inputs (the left
-// pane: her pictures, the note, the settings — round 12 F1: NEVER an outfit, a background or props; her ★ default outfit
-// does not apply) + one row per reel: its clip, its OWN changes (`own` — its outfit, background and props live only here;
-// her pictures, the note and the settings when changed on its screen; a key absent = as for all), its prompt, its paused
-// prepared run, its run, and `stale` (F4: its pictures changed after its prompt was written). Pure: useStudio composes it
-// with the store, bulk/BulkMode.tsx draws it, scripts/studio-ui-golden.mts sections SR4 + SR5 pin it. Strings: the
-// handoffs', verbatim; the ones they do not draw are marked "not drawn" (listed in docs/changes/2026-11-05-wan-bulk-round-12.md).
+// pane: her pictures, the note, the settings — NEVER an outfit, a background or props; her ★ default outfit does not
+// apply) + one row per reel: its clip, its OWN changes (`own` — its outfit, background and props live only here; her
+// pictures, the note and the settings when changed on its screen; a key absent = as for all), its prompt, its paused
+// prepared run, its run, and `stale` (its pictures changed after its prompt was written). Pure: useStudio composes it
+// with the store, bulk/BulkMode.tsx draws it, scripts/studio-ui-golden.mts pins it. Strings not drawn are marked so.
 export const BULK_COPY = {
-  // round 12 §2.1 the left pane: for all the reels
+  // the left pane: for all the reels
   forAll: (n: number) => `For all ${n} ${n === 1 ? "reel" : "reels"}`,
-  /** SR6: not drawn (the band reads `For all n reels` alone) */
+  /** not drawn (the band reads `For all n reels` alone) */
   forAllLine: "Her pictures, the note and the settings go to every reel. Outfits and other pictures are added per reel, on the right.",
-  /** SR6: not drawn (the line under the grid) */
+  /** not drawn (the line under the grid) */
   herLine: "Ticked ones go to every reel, in this order. Her ★ defaults start ticked.",
   herNoFace: "Wan 3.0 Prime needs one picture of her face.",
-  /** SR6: not drawn (`Her page` is gone) */
+  /** not drawn */
   herPageTip: "Open her page",
   addHerTip: "Add a picture of her · Library or Upload",
   notePlaceholder: "For every reel. Optional",
-  /** SR6: not drawn — the title of the Settings header */
+  /** not drawn — the title of the Settings header */
   settingsLine: "Length is each reel’s own, up to 14 s. A longer reel is trimmed to its first 14 s, as a copy.",
-  // §2.2 the header and the status line (round 11 §5.3 otherwise)
+  // the header and the status line
   reels: "Reels",
   countIn: (n: number, out: number, alone: number) => `${n} in${out ? ` · ${out} left out` : ""}${alone ? ` · ${alone} run on their own` : ""}`,
   simple: "Simple prompts",
@@ -1588,7 +1558,7 @@ export const BULK_COPY = {
   prepareAll: "Prepare all",
   prepareAllAgain: "Prepare all again",
   prepTip: "Gemini 3.8 Flash watches each clip and writes its prompt · ≈ $0.01 a reel · every run pauses before Wan 3.0 Prime",
-  /** SR6: not drawn (set up, the status line says nothing yet — `Open the workflow` stays); bulkViewOf keeps the words */
+  /** not drawn (set up, the status line says nothing yet — `Open the workflow` is drawn); bulkViewOf keeps the words */
   setup: (outfits: number, n: number) => `Add each reel’s outfit and pictures on its row · ${outfits} of ${n} have an outfit. Prepare all writes each prompt from its own clip.`,
   preparing: (n: number) => `Preparing ${n} with Wan 3.0 Prime… each run pauses before the paid step`,
   prepared: (n: number, cost: string | null, edited: number) =>
@@ -1597,7 +1567,7 @@ export const BULK_COPY = {
   running: (done: number, running: number) => `Sent as they read · ${done} finished, ${running} running · each lands in Feed and History too`,
   /** not drawn: `, 1 failed` after the count */
   finished: (done: number, usd: string, failed: number) => `${done} finished${failed ? `, ${failed} failed` : ""} · ${usd} on your key · each is in History`,
-  // §2.3 the rows
+  // the rows
   selectAll: "Select every reel",
   selectOne: (n: number) => `Select reel ${n}`,
   len: (len: string, price: string | null) => (price ? `${len} · ${price}` : len),
@@ -1606,9 +1576,9 @@ export const BULK_COPY = {
   originalTip: (sound: boolean) => (sound ? "The original · hover plays it with sound" : "The original · hover plays it, muted"),
   herVersion: "Her version",
   herVersionTip: (sound: boolean) => (sound ? "Her version · hover plays it with sound" : "Her version · hover plays it, muted"),
-  /** her version's slot, by state (§2.3's table); `about 3 min` is not drawn as a word of its own */
+  /** her version's slot, by state; `about 3 min` is not drawn as a word of its own */
   slot: { lands: "lands here after Run", preparing: "Preparing", writing: "writing its prompt", ready: "ready to run", running: "Running", about: (elapsed: string) => `${elapsed} · about 3 min`, out: "Left out" },
-  /** SR6: the groups' labels are `For all` ∣ `This reel`; `Her pictures · for all` / `This reel · only here` are their titles */
+  /** the groups' labels are `For all` ∣ `This reel`; `Her pictures · for all` / `This reel · only here` are their titles */
   forAllGroup: "For all",
   hers: "Her pictures",
   forAllMark: "· for all",
@@ -1623,11 +1593,11 @@ export const BULK_COPY = {
   takeBackground: (n: number) => `Take the background off reel ${n}`,
   takePicture: (label: string, n: number) => `Take ${label} off reel ${n}`,
   addOutfit: "Outfit",
-  /** SR6: not drawn (the add tile reads `+ Outfit` alone) */
+  /** not drawn (the add tile reads `+ Outfit` alone) */
   addOutfitSub: "none yet",
   addOutfitTip: "An outfit for this reel · Library or Upload",
   addPicture: "Picture",
-  /** SR6: not drawn (the add tile reads `+ Picture` alone) */
+  /** not drawn (the add tile reads `+ Picture` alone) */
   addPictureSub: "any other",
   addPictureTip: "A prop, a background, any picture for this reel · Library or Upload",
   /** not drawn: the Library's context line for `+ Picture` ("Picking for Picture") */
@@ -1647,12 +1617,12 @@ export const BULK_COPY = {
     running: "Running",
     done: "Finished",
     out: "Left out",
-    /** round 11 BRIEF decision 11 (not drawn): a run that failed — --m-red, its title the error's first line; ▶ runs it again */
+    /** not drawn: a run that failed — --m-red, its title the error's first line; ▶ runs it again */
     failed: "Failed",
     /** not drawn: the reel's copy is on its way / could not be made (its title says why) */
     loading: "Copying the clip…",
     noclip: "No clip",
-    /** round 12 F4 (not drawn): its pictures changed after its prompt was written — ink, no check */
+    /** not drawn: its pictures changed after its prompt was written — ink, no check */
     stale: "Pictures changed",
   },
   staleTip: "Its pictures changed since the prompt was written. Prepare all, or Simple prompts, writes it again.",
@@ -1665,10 +1635,10 @@ export const BULK_COPY = {
   openTip: "Open this reel: its whole prompt and its pictures, changed for this one only",
   leave: "Leave this reel out",
   putBack: "Put back",
-  // round 11 §5.5 the footer
-  /** SR6: no arithmetic (`× $0.0612` and `· 8 run at once` went — Run all carries the total) */
+  // the footer
+  /** no arithmetic (Run all carries the total) */
   priceLine: (n: number, s: number) => `${n} ${n === 1 ? "reel" : "reels"} · ${s} s · on your key`,
-  /** SR6: as priceLine, after a run */
+  /** as priceLine, after a run */
   priceLinePaid: (n: number, s: number) => `${n} ${n === 1 ? "reel" : "reels"} · ${s} s · paid on your key`,
   runTicked: (n: number) => `Run ${n} ticked`,
   runTickedTip: "Runs only the reels you ticked",
@@ -1678,26 +1648,26 @@ export const BULK_COPY = {
   download: (n: number) => `Download ${n}`,
   runAllTip: "Runs every reel with its prompt exactly as written · ⌘⏎",
   downloadTip: "Her versions, as they were made",
-  // round 12 §3 a reel opened from the bulk: the mode row (`‹ Wan 3.0 Prime bulk` · `Reel 3 of 7` · ‹ ›)
+  // a reel opened from the bulk: the mode row (`‹ Wan 3.0 Prime bulk` · `Reel 3 of 7` · ‹ ›)
   back: (mode: string) => `${mode} bulk`,
   /** not drawn as a pattern: the count is the bulk's */
   backTip: (n: number) => `Back to the bulk, all ${n} ${n === 1 ? "reel" : "reels"}`,
   reelOf: (i: number, n: number) => `Reel ${i} of ${n}`,
   changesHere: "Changes here are for this reel only",
   onlyThisReel: "Only this reel",
-  // §1 / round 11 §5.1 / round 12 §3 the mode row's source line
+  // the mode row's source line
   source: (n: number, src: string | null, forName: string | null) => `${n} ${n === 1 ? "reel" : "reels"}${src ? ` from ${src}` : ""}${forName ? ` · for ${forName}` : ""}`,
   sourceReel: (handle: string, len: string, forName: string | null) => [handle, len, forName ? `for ${forName}` : ""].filter(Boolean).join(" · "),
   srcNames: { trending: "Trending", saved: "Saved" } as Record<ReelsSource, string>,
-  // round 11 BRIEF decision 11 (not drawn): the phone's two tabs
+  // not drawn: the phone's two tabs
   tabs: { inputs: "Inputs", reels: "Reels" },
   tabsLabel: "Bulk panes",
   /** not drawn: the batch run's note (History shows it; the single Prepare's is "Prepared in the Studio") */
   runNote: (n: number) => `Bulk in the Studio · ${n} ${n === 1 ? "reel" : "reels"}`,
 } as const;
 
-/** the outfit as the bulk keeps it (useStudio's VideoDraft["outfit"]). Round 12 (F1): "pick" + `byHand` = the reel's outfit;
- *  anything else = no outfit picture (her ★ default never applies in a bulk) */
+/** the outfit as the bulk keeps it (useStudio's VideoDraft["outfit"]): "pick" + `byHand` = the reel's outfit; anything
+ *  else = no outfit picture (her ★ default never applies in a bulk) */
 export type BulkOutfit = { mode: "pick" | "none" | null; byHand: OutfitLike | null };
 /** the inputs every reel shares (the left pane) — and, per reel, the same shape with its own changes over them */
 export type BulkInputs = {
@@ -1706,17 +1676,16 @@ export type BulkInputs = {
   picks: Picks;
   pics: HerPicks | null;
   herExtras: HerExtra[];
-  /** round 12 (F1): always no outfit in the shared inputs — a reel's own */
+  /** always no outfit in the shared inputs — a reel's own */
   outfit: BulkOutfit;
   note: string;
-  /** round 12 (F1): always none in the shared inputs — a reel's own */
+  /** always none in the shared inputs — a reel's own */
   props: Prop[];
-  /** round 12 (F1): always none in the shared inputs — a reel's own */
+  /** always none in the shared inputs — a reel's own */
   background: Background | null;
   settings: Settings;
 };
-/** the inputs a reel has of its own; a key absent = as for all (round 12: the outfit, background and props are only ever
- *  here) */
+/** the inputs a reel has of its own; a key absent = as for all (the outfit, background and props are only ever here) */
 export type BulkOwn = Partial<Pick<BulkInputs, "pics" | "outfit" | "note" | "props" | "background" | "settings">>;
 export const BULK_OWN_KEYS = ["pics", "outfit", "note", "props", "background", "settings"] as const;
 export type BulkOwnKey = (typeof BULK_OWN_KEYS)[number];
@@ -1746,8 +1715,8 @@ export type BulkReel = {
   prepared: PreparedState | null;
   prep: PrepPhase;
   run: BulkRun | null;
-  /** round 12 (F4): its pictures changed after its prompt was written (the prompt kept; Prepare all / Simple prompts / its
-   *  screen write it again) */
+  /** its pictures changed after its prompt was written (the prompt kept; Prepare all / Simple prompts / its screen write
+   *  it again) */
   stale?: boolean;
 };
 export type BulkDraft = {
@@ -1764,13 +1733,12 @@ export type BulkDraft = {
 export type BulkReelState = "out" | "loading" | "noclip" | "waiting" | "unprepared" | "preparing" | "prepared" | "typed" | "stale" | "running" | "done" | "failed";
 
 const WAN_MODEL = (): StudioModel => studioModelOf("wan") ?? STUDIO_MODELS[0];
-/** Run ticked / Run all: ONE batch, this many at once (the Copy sheet's — the engine's WORKFLOW_LIMITS.maxConcurrency;
- *  the footer's "8 run at once") */
+/** Run ticked / Run all: ONE batch, this many at once (the engine's WORKFLOW_LIMITS.maxConcurrency) */
 export const BULK_CONCURRENCY = 8;
 /** the address's key: the reels in order and For (the source is a word, not a different bulk) */
 export const bulkHandoffOf = (ids: readonly string[], forId: string | null | undefined): string => `bulk:${ids.join(",")}|${forId ?? ""}`;
 const NO_OUTFIT: BulkOutfit = { mode: "none", byHand: null };
-/** round 12 (F1): the shared inputs as a bulk keeps them — no outfit, no background, no props (they are each reel's own) */
+/** the shared inputs as a bulk keeps them — no outfit, no background, no props (they are each reel's own) */
 export const bulkSharedOf = (x: BulkInputs): BulkInputs => ({ ...x, outfit: { ...NO_OUTFIT }, background: null, props: [] });
 /** the address → a fresh bulk: the reels in order, nothing loaded, nothing prepared, her ★ defaults (filled once she is read) */
 export function newBulkOf(ids: readonly string[], forId: string | null, src: ReelsSource | null): BulkDraft {
@@ -1787,7 +1755,7 @@ export function bulkEffectiveOf(b: BulkDraft, i: number | null): BulkInputs {
 }
 const picsOfInputs = (c: CharacterWithAssets | null, x: BulkInputs): HerPicks => x.pics ?? herPicksFromSlots(c, x.picks, x.herExtras);
 const picsKey = (p: HerPicks): string => JSON.stringify([p.ticked, p.added.map((a) => a.url)]);
-/** the outfit a reel wears (round 12, F1): the one it was given on its row / its screen, else none — never her ★ default */
+/** the outfit a reel wears: the one it was given on its row / its screen, else none — never her ★ default */
 export const bulkOutfitOf = (o: BulkOutfit): OutfitLike | null => (o.mode === "pick" && o.byHand?.url ? o.byHand : null);
 const propsKey = (ps: readonly Prop[]): string => JSON.stringify(ps.map((p) => [p.url, p.label]));
 const settingsKey = (s: Settings): string => JSON.stringify([s.resolution, String(s.duration), s.ratio, s.audio, s.seed.trim()]);
@@ -1803,9 +1771,9 @@ export function bulkOwnOf(shared: BulkInputs, eff: BulkInputs, c: CharacterWithA
   if (settingsKey(eff.settings) !== settingsKey(shared.settings)) own.settings = eff.settings;
   return own;
 }
-/** the shared inputs changed (the left pane, her switched): kept empty of an outfit, a background and props (F1); each reel
+/** the shared inputs changed (the left pane, her switched): kept empty of an outfit, a background and props; each reel
  *  keeps its own values for the keys it had of its own (equal to the new shared = gone). Her switched: the reels' own
- *  pictures of HER go; their outfits, backgrounds and props stay (Library pictures, not hers — round 12) */
+ *  pictures of HER go; their outfits, backgrounds and props stay (Library pictures, not hers) */
 export function bulkRediffOf(b: BulkDraft, next: BulkInputs, c: CharacterWithAssets | null): BulkDraft {
   const shared = bulkSharedOf(next);
   const switched = shared.characterId !== b.shared.characterId;
@@ -1818,8 +1786,8 @@ export function bulkRediffOf(b: BulkDraft, next: BulkInputs, c: CharacterWithAss
   });
   return { ...b, shared, reels };
 }
-/** a bulk saved before round 12, read now (F1): the shared outfit, background and props dropped; each reel's own kept —
- *  an own "no outfit" / no background / no props is as for all now (the key goes) */
+/** an old bulk draft read now: the shared outfit, background and props dropped; each reel's own kept — an own "no
+ *  outfit" / no background / no props is as for all now (the key goes) */
 export function bulkRound12Of(b: BulkDraft): BulkDraft {
   const reels = b.reels.map((r) => {
     const own: BulkOwn = { ...r.own };
@@ -1830,8 +1798,8 @@ export function bulkRound12Of(b: BulkDraft): BulkDraft {
   });
   return { ...b, shared: bulkSharedOf(b.shared), reels };
 }
-/** the numbering and the payload of a reel's pictures (the shared ones, or its own — studioView.herNumberingOf: her places,
- *  the outfit, the background, her extras, the props — F2: the job's order) */
+/** the numbering and the payload of a reel's pictures (the shared ones, or its own — studioView.herNumberingOf: her
+ *  places, the outfit, the background, her extras, the props — the job's order) */
 export function bulkNumberingOf(b: BulkDraft, i: number | null, c: CharacterWithAssets | null): HerNumbering {
   const eff = bulkEffectiveOf(b, i);
   return herNumberingOf(c, picsOfInputs(c, eff), { outfit: !!bulkOutfitOf(eff.outfit), background: !!eff.background, props: eff.props.length });
@@ -1856,7 +1824,7 @@ export function bulkSecondsOf(b: BulkDraft, i: number): number {
 const firstLine = (s: string | null | undefined): string => (s ?? "").split(/\r?\n/)[0].trim();
 const baseLabel = (t: HerTile): string => t.label.replace(/ ★$/, "");
 
-// ── round 12 (F4): a reel's pictures changed after its prompt was written ─────────────────────────────────────────────
+// ── a reel's pictures changed after its prompt was written ───────────────────────────────────────────────────────────
 /** what a reel's prompt names, by picture: her ticked pictures in their places, its outfit, its background, its props */
 export function bulkPicsSigOf(b: BulkDraft, i: number, c: CharacterWithAssets | null): string {
   const eff = bulkEffectiveOf(b, i);
@@ -1890,11 +1858,11 @@ export function bulkStaleOf(prev: BulkDraft, next: BulkDraft, c: CharacterWithAs
   return moved ? { bulk: { ...next, reels }, cancel } : { bulk: next, cancel };
 }
 
-// ── round 12 §2.3 the rows ──────────────────────────────────────────────────────────────────────────────────────────────
+// ── the rows ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 /** a 60 × 80 tile in a row's References: `@Image1` · its name under it · its title; `remove` = the × (this reel's only) */
 export type BulkTile = { key: string; url: string; tok: string; label: string; title: string; remove: { key: string; label: string } | null };
-/** References (§2.3): `Her pictures · for all` (her ticked pictures in their places, then her extras — read-only here) and
- *  `This reel · only here` (its outfit, its background, its props — each with ×); the tokens as the job numbers them (F2) */
+/** References: `Her pictures · for all` (her ticked pictures in their places, then her extras — read-only here) and
+ *  `This reel · only here` (its outfit, its background, its props — each with ×); the tokens as the job numbers them */
 export function bulkRefGroupsOf(b: BulkDraft, i: number, c: CharacterWithAssets | null): { hers: BulkTile[]; mine: BulkTile[]; room: number; outfit: boolean } {
   const r = b.reels[i];
   const eff = bulkEffectiveOf(b, i);
@@ -1925,8 +1893,8 @@ const settingWords = (s: Settings, shared: Settings): string =>
     .filter((k) => String(s[k]).trim() !== String(shared[k]).trim())
     .map((k) => (k === "duration" ? (s.duration === "auto" ? STUDIO_COPY.auto(null) : STUDIO_COPY.seconds(s.duration)) : k === "audio" ? `${STUDIO_COPY.set.audio} ${s.audio ? STUDIO_COPY.on : STUDIO_COPY.off}` : k === "seed" ? `${STUDIO_COPY.set.seed} ${s.seed.trim() || STUDIO_COPY.random}` : String(s[k])))
     .join(" · ");
-/** §2.3 Only this reel: the yellow chips — its own note, the prompt edited by hand (and, not drawn, her pictures or the
- *  settings changed on its screen). Its outfit and other pictures are not chips: the row's tiles show them (round 12). */
+/** Only this reel: the yellow chips — its own note, the prompt edited by hand (and, not drawn, her pictures or the
+ *  settings changed on its screen). Its outfit and other pictures are not chips: the row's tiles show them. */
 export function bulkTagsOf(b: BulkDraft, i: number): string[] {
   const r = b.reels[i];
   if (!r || r.out) return [];
@@ -1940,8 +1908,8 @@ export function bulkTagsOf(b: BulkDraft, i: number): string[] {
   return tags;
 }
 const handleOf = (c: StudioClip | null): string => (c?.handle ? (c.handle.startsWith("@") ? c.handle : `@${c.handle}`) : "");
-/** her version's 112 × 199 slot (§2.3's table): a dashed slot with two lines (a spinner while preparing / running), her
- *  video (finished, read), or the stub (finished, not read yet) */
+/** her version's 112 × 199 slot: a dashed slot with two lines (a spinner while preparing / running), her video
+ *  (finished, read), or the stub (finished, not read yet) */
 export type BulkSlot = { kind: "dash" | "video" | "stub"; spin: boolean; t1: string; t2: string; video: string | null; poster: string | null };
 export type BulkRowView = {
   i: number; n: number; id: string; clip: StudioClip | null;
@@ -1951,17 +1919,17 @@ export type BulkRowView = {
   /** the seconds that go in, as a clock (her version's) */
   used: string;
   hers: BulkTile[]; mine: BulkTile[];
-  /** `+ Outfit` (no outfit yet) · `+ Picture` (room left) — never while it prepares, runs or has run (F3) */
+  /** `+ Outfit` (no outfit yet) · `+ Picture` (room left) — never while it prepares, runs or has run */
   askOutfit: boolean; askPicture: boolean; editable: boolean; outfit: boolean;
   tags: string[];
   state: BulkReelState; status: string; sub: string; title: string | null; tone: "mute" | "ink" | "faint" | "red"; strong: boolean; spin: boolean; check: boolean;
   slot: BulkSlot;
-  /** the phone's status cell (round 11's): her version's still once finished (null = the stub tile) */
+  /** the phone's status cell: her version's still once finished (null = the stub tile) */
   her: { thumb: string | null } | null;
   ticked: boolean; canTick: boolean; canRun: boolean; runTitle: string; canLeave: boolean; noFace: boolean;
   seconds: number; usd: number; price: string | null;
 };
-/** one row (§2.3): the original ∣ her version ∣ line 1 (the reel, its price, its status) · References · Only this reel ∣
+/** one row: the original ∣ her version ∣ line 1 (the reel, its price, its status) · References · Only this reel ∣
  *  ▶ Open › ×; `rate(resolution)` = $ per second */
 export function bulkRowOf(b: BulkDraft, i: number, o: { c: CharacterWithAssets | null; rate: (resolution: string) => number; now: number }): BulkRowView {
   const r = b.reels[i];
@@ -2034,7 +2002,7 @@ export type BulkView = {
   inCount: number;
   busy: boolean;
 };
-/** the whole bulk screen's words and states (§2.1–§2.5); `rate(resolution)` = the dry run's $ per second at that resolution
+/** the whole bulk screen's words and states; `rate(resolution)` = the dry run's $ per second at that resolution
  *  (FALLBACK_RATE until it answers) */
 export function bulkViewOf(b: BulkDraft, o: { c: CharacterWithAssets | null; rate: (resolution: string) => number; now: number }): BulkView {
   const rows = b.reels.map((_, i) => bulkRowOf(b, i, o));
@@ -2073,7 +2041,7 @@ export function bulkViewOf(b: BulkDraft, o: { c: CharacterWithAssets | null; rat
   const ready = (r: BulkRowView) => (r.state === "prepared" || r.state === "typed") && !r.noFace && !!r.clip;
   const sum = (rs: readonly BulkRowView[]) => approxUsd(rs.reduce((a, r) => a + r.usd, 0));
   const anyRan = inRows.some((r) => !!b.reels[r.i].run);
-  // §2.5: running with no outfit is allowed — nothing here asks for one; a reel whose pictures changed (stale) waits
+  // running with no outfit is allowed — nothing here asks for one; a reel whose pictures changed (stale) waits
   const main: BulkView["footer"]["main"] = running
     ? { kind: "running", label: BULK_COPY.runningBtn, price: null, disabled: true, title: BULK_COPY.runAllTip, idx: [] }
     : toRun.length
@@ -2082,7 +2050,7 @@ export function bulkViewOf(b: BulkDraft, o: { c: CharacterWithAssets | null; rat
   return {
     forAll: BULK_COPY.forAll(inRows.length),
     count: BULK_COPY.countIn(inRows.length, rows.length - inRows.length, alone),
-    // round 11 §7 `≈ $0.01 × reels in` — the reels it would prepare now (all in while it is off: running, finished); never a $0
+    // `≈ $0.01 × reels in` — the reels it would prepare now (all in while it is off: running, finished); never a $0
     prep: { label: prepared.length ? BULK_COPY.prepareAllAgain : BULK_COPY.prepareAll, price: (toPrepare.length || inRows.length) ? `≈ $${((toPrepare.length || inRows.length) * 0.01).toFixed(2)}` : "", disabled: prepDisabled, again: prepared.length > 0 },
     simpleDisabled: prepDisabled,
     status,
@@ -2097,15 +2065,15 @@ export function bulkViewOf(b: BulkDraft, o: { c: CharacterWithAssets | null; rat
     busy,
   };
 }
-/** the mode row's source line (§1: `7 reels from Trending · for Elena/Valentine`; round 12 §3, a reel opened: `@lena.moves ·
- *  0:12 · for Elena/Valentine` — `Reel 3 of 7` is the h1 now) */
+/** the mode row's source line (`7 reels from Trending · for Elena/Valentine`; a reel opened: `@lena.moves · 0:12 · for
+ *  Elena/Valentine` — `Reel 3 of 7` is the h1) */
 export function bulkSourceLineOf(b: BulkDraft, view: number | null, forName: string | null): string {
   const r = view === null ? null : b.reels[view];
   if (!r) return BULK_COPY.source(b.reels.length, b.src ? BULK_COPY.srcNames[b.src] : null, forName);
   return BULK_COPY.sourceReel(handleOf(r.clip), r.clip ? clock(r.clip.seconds) : "", forName);
 }
-/** round 12 §3 (F5): a reel opened — the mode row's `Reel 3 of 7`, the back link's title, and ‹ › — the reel before / after
- *  it that is in (left-out reels skipped; round the end, as the drawing does); null = no other reel in */
+/** a reel opened — the mode row's `Reel 3 of 7`, the back link's title, and ‹ › — the reel before / after it that is in
+ *  (left-out reels skipped; wrapping round the end); null = no other reel in */
 export function bulkReelNavOf(b: BulkDraft, view: number): { title: string; backTip: string; prev: { i: number; label: string } | null; next: { i: number; label: string } | null } {
   const n = b.reels.length;
   const step = (d: 1 | -1) => {
@@ -2117,8 +2085,8 @@ export function bulkReelNavOf(b: BulkDraft, view: number): { title: string; back
   };
   return { title: BULK_COPY.reelOf(view + 1, n), backTip: BULK_COPY.backTip(n), prev: step(-1), next: step(1) };
 }
-/** the opened reel's inputs that carry `Only this reel` (round 11 §3.6; round 12 F6: her pictures and the note only — the
- *  outfit, background and props on its screen are always this reel's) */
+/** the opened reel's inputs that carry `Only this reel` (her pictures and the note only — the outfit, background and
+ *  props on its screen are always this reel's) */
 export function bulkOwnFlagsOf(b: BulkDraft, view: number): Record<"pics" | "note", boolean> {
   const own = b.reels[view]?.own ?? {};
   return { pics: own.pics !== undefined, note: own.note !== undefined };

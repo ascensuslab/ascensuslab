@@ -1,14 +1,12 @@
 "use client";
 
-// "Your account" (LG1 §6, 2026-11-05 — docs/SETTINGS.md, docs/TEAM.md "The logins"): Settings' FIRST box (#account), for EVERY
-// signed-in person — in a personal account or a team alike: it is the PERSON's, never the account's. Daniel: "the name should
-// be the username that they assign it to them freely, so username can be changed in settings for your account too".
+// "Your account" (docs/SETTINGS.md, docs/TEAM.md "The logins"): Settings' FIRST box (#account), for EVERY signed-in
+// person — in a personal account or a team alike: it is the PERSON's, never the account's.
 //   Email      the login's address (read only — the JWT's email)
-//   Username   the name they sign in with (profiles.username — EM3's makeLogin set it from their display name), the rule under
-//              it in words; Save → PATCH /api/account/profile { username } → the toast "Username saved" + router.refresh() (the
-//              account menu's name is the username — the (app) layout's seed). Refusals sit under the field (400 the rule,
-//              409 taken — another profile's, or a synthetic login's local part). It takes effect at the next sign-in; the
-//              session is untouched.
+//   Username   the name they sign in with (profiles.username), the rule under it in words; Save → PATCH
+//              /api/account/profile { username } → the toast "Username saved" + router.refresh() (the account menu's name
+//              is the username — the (app) layout's seed). Refusals sit under the field (400 the rule, 409 taken — another
+//              profile's, or a synthetic login's local part). It takes effect at the next sign-in; the session is untouched.
 // No "Display name": profiles has no such column (a team seat's name is account_members.display_name — the owner's to set
 // in Members). useAccountBox() holds the state (GET once) + the save; AccountBoxView is pure on it (the team golden renders it).
 

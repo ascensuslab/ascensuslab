@@ -9,18 +9,17 @@ import { mcpMethodNotAllowed, serveMcpPost } from "@/lib/mcp/http";
 import { buildServer } from "@/lib/mcp/server";
 import type { McpCtx } from "@/lib/mcp/types";
 
-// The MCP endpoint (opus5-changes/2026-10-02-mcp/PLAN.md): https://www.realstagram.ai/api/mcp/<token>, the URL a
-// claude.ai connector (no auth) or a Claude Code routine is given. The token in the path IS the credential
-// (src/lib/mcp/auth.ts): it is hashed and looked up on every request; this file never logs or echoes it.
-// The middleware lets /api/mcp through without a session cookie.
+// The MCP endpoint: https://<app host>/api/mcp/<token>, the URL a claude.ai connector (no auth) or a Claude Code routine
+// is given. The token in the path IS the credential (src/lib/mcp/auth.ts): hashed and looked up on every request; this
+// file never logs or echoes it. The middleware lets /api/mcp through without a session cookie.
 //   malformed / unknown / revoked token → 401 {error}   (one answer: no oracle)
-//   the owner's account deactivated     → 403 {error}   (the middleware's words)
+//   the owner's account deactivated     → 403 {error}
 //   the table missing                   → 503 {error: run supabase/phase-ak-api-tokens.sql}
-//   the account's owner ids unread      → 503 {error: OWNER_IDS_UNREAD} (OF1 — storageOwners.ts; fails closed)
+//   the account's owner ids unread      → 503 {error: OWNER_IDS_UNREAD} (storageOwners.ts; fails closed)
 //   GET / DELETE (valid token)          → 405: stateless — no SSE stream, no session to end
 //   POST                                → a fresh McpServer + transport (stateless, JSON answers; src/lib/mcp/http.ts)
-// maxDuration 300 (not the plan's 60, Fable's yes 2026-10-02): the cores the tools call run in 300 s routes
-// (/api/video uploads every file to Atlas, /api/video/analyze waits on Gemini); ctx.deadlineMs = start + 280 s.
+// maxDuration 300: the cores the tools call run in 300 s routes (/api/video uploads every file to Atlas,
+// /api/video/analyze waits on Gemini); ctx.deadlineMs = start + 280 s.
 
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
@@ -61,7 +60,7 @@ async function handle(req: NextRequest, { params }: { params: Promise<{ token: s
 
   if (req.method !== "POST") return mcpMethodNotAllowed();
 
-  // TM1: the data are the ACCOUNT's (t.userId); the token's person is the actor (the actor columns; a member's daily cap,
+  // the data are the ACCOUNT's (t.userId); the token's person is the actor (the actor columns; a member's daily cap,
   // checked in the guard every paid tool already calls first — memberCap.capGuard)
   const guard = createGuard(db, t);
   const ctx: McpCtx = {

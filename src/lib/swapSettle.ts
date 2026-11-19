@@ -1,38 +1,25 @@
-// Swap (Qwen 2.1 BFS on RunPod, docs/SWAP_QWEN21.md) — THE settle path for a swap row
-// (params.swap; provider_job_id "{endpoint}:{jobId}" once submitted). Shared by the RunPod webhook
-// (/api/webhooks/runpod, with the payload), the Studio's status poll (/api/swap/status) and
-// reconcile (/api/reconcile and the cron, via reconcileUserGenerations) — the last two ask
-// RunPod's /status.
-//   done    → completed: image_urls = the worker's images as it orders them (graded output_<i>
-//             first, then raw_<i>), params.swapOutputs = its outputs, params.gpuSeconds = its
-//             seconds, params.progress dropped. The worker already wrote the files to OUR R2
-//             (<r2_prefix>/output_<i>.png) — nothing to mirror; an image outside our storage (a
-//             worker without R2 answers base64 data URLs) fails the row instead of being stored;
+// Swap (Qwen 2.1 BFS on RunPod, docs/SWAP_QWEN21.md) — THE settle path for a swap row (params.swap; provider_job_id
+// "{endpoint}:{jobId}" once submitted). Shared by the RunPod webhook (with the payload), the Studio's status poll
+// (/api/swap/status) and reconcile (/api/reconcile and the cron) — the last two ask RunPod's /status.
+//   done    → completed: image_urls = the worker's images in its order (graded output_<i> first, then raw_<i>),
+//             params.swapOutputs, params.gpuSeconds, progress dropped. The worker already wrote the files to OUR R2 —
+//             nothing to mirror; an image outside our storage (a worker without R2 answers base64) fails the row;
 //   error   → failed with RunPod's / the worker's reason;
-//   running → params.progress = the worker's live progress, written ONLY when it changed (pct,
-//             phase or step) so a poll every 3 s is not a write every 3 s; "inflight";
-//   no job id 15 min after the insert → failed (the function died before the submit answered);
-//   still in flight 90 min after the insert → cancelled at RunPod (best-effort) and failed;
-//   RunPod unable to answer for 2 h → failed.
-// Settle from R2 (2026-09-29, docs/SWAP_QWEN21.md): the worker's last progress POST ("done") can land
-// at RunPod AFTER its result, leaving the job IN_PROGRESS (later 404) for good — no webhook, the row
-// stuck at "done". The worker uploads its files BEFORE it answers, so when the job looks delivered
-// (RunPod's or the row's own progress at phase "done"), RunPod cannot report, or a failure rule is
-// about to fire, rescueFromR2 HEADs <r2_prefix>/output_<k>.png + raw_<k>.png (k < params.swap.batch)
-// on our storage: every graded file there → the same "completed" write as done (params.settledFrom
-// "r2"); else today's rules. Never on a row younger than 60 s, never over a FAILED / CANCELLED /
-// TIMED_OUT job (only in-flight / unanswered states reach it), only the row's own folder.
-// Every write is conditional on status pending/processing, so the webhook, a poll, a reconcile
-// and the cron racing each other is a clean no-op; a progress write can never land on a settled
-// row. The terminal write stamps params.settledBy ("webhook" | "reconcile" | "poll") +
-// params.settledAt, as wanSettle does: only the write that wins the transition carries it. While
-// in flight the only params change is .progress (every writer derives from the insert's params +
-// a progress), so merging onto the row's params loses nothing.
-// No credits, no refunds: swap runs on the user's own RunPod account (params.creditCost 0). PK1 (2026-10-30 —
-// docs/PROVIDER_KEYS.md): /status and /cancel are asked on the key the job was SUBMITTED on (params.providerKey.id —
-// settleRunpodKey, wanSettle.settleKey's rule), else the user's active RunPod key; no key → the row stays in flight and
-// nothing is asked (a re-saved key resumes it; the webhook settles from its payload and needs no key). Keys and signed
-// URLs are never logged.
+//   running → params.progress = the worker's live progress, written ONLY when it changed (a poll every 3 s is not a
+//             write every 3 s);
+//   no job id 15 min after the insert → failed; still in flight after 90 min → cancelled at RunPod (best-effort) and
+//   failed; RunPod unable to answer for 2 h → failed.
+// Settle from R2: the worker's last progress POST ("done") can land at RunPod AFTER its result, leaving the job
+// IN_PROGRESS (later 404) for good — no webhook. The worker uploads its files BEFORE it answers, so when the job looks
+// delivered, RunPod cannot report, or a failure rule is about to fire, rescueFromR2 HEADs the expected files under the
+// row's own folder: every graded file there → the same "completed" write (params.settledFrom "r2"). Never on a row
+// younger than 60 s, never over a FAILED / CANCELLED / TIMED_OUT job.
+// Every write is conditional on status pending/processing, so racing settlers are a clean no-op and a progress write
+// never lands on a settled row. Only the write that wins the transition stamps params.settledBy / settledAt. While in
+// flight the only params change is .progress, so merging onto the row's params loses nothing.
+// No credits: swap runs on the user's own RunPod account (creditCost 0). /status and /cancel are asked on the key the job
+// was SUBMITTED on (settleRunpodKey), else the user's active RunPod key; no key → the row stays in flight (the webhook
+// settles from its payload and needs no key). Keys and signed URLs are never logged.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isOwnStorageUrl } from "@/lib/media";
@@ -209,9 +196,8 @@ async function rescueFromR2(
   return complete(admin, row, source, plan.images, extra);
 }
 
-/** The key to ask RunPod about a row's job on (PK1): the key it was SUBMITTED on (params.providerKey.id, a RunPod key)
- *  while that key still exists — another account cannot see the job; else (an older row, or that key deleted) the
- *  user's active RunPod key; else null (the row stays in flight). */
+/** The key to ask RunPod about a row's job on: the key it was SUBMITTED on (params.providerKey.id) while that key still
+ *  exists — another account cannot see the job; else the user's active RunPod key; else null (the row stays in flight). */
 export async function settleRunpodKey(admin: SupabaseClient, row: Pick<SwapSettleRow, "user_id" | "params">): Promise<string | null> {
   const snap = paramsOf(row as SwapSettleRow).providerKey;
   const id = isObj(snap) && snap.provider === "runpod" && typeof snap.id === "string" ? snap.id : null;
@@ -249,7 +235,7 @@ async function settleSwapRow(
   }
 
   let st: JobStatus;
-  // the key the job runs on (PK1) — asked for only when RunPod must be asked (a webhook payload needs none)
+  // the key the job runs on — asked for only when RunPod must be asked (a webhook payload needs none)
   let key: string | null = null;
   if (payload !== undefined) {
     st = mapRunPodStatus(payload);
@@ -315,7 +301,7 @@ async function settleSwapRow(
   }
 }
 
-/** settleSwapRow + the workflow hook (docs/WORKFLOWS.md EC, 2026-10-07): a workflow step's row settled HERE → its step, its run. */
+/** settleSwapRow + the workflow hook (docs/WORKFLOWS.md): a workflow step's row settled HERE → its step, its run. */
 export async function settleSwapGeneration(admin: SupabaseClient, row: SwapSettleRow, payload: unknown | undefined, opts: { source: SwapSettleSource; hookBudgetMs?: number }): Promise<SwapSettleResult> {
   const startedAt = Date.now();
   const out = await settleSwapRow(admin, row, payload, opts);

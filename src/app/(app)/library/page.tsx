@@ -1,6 +1,6 @@
 "use client";
 
-// The Library (LB1, 2026-11-04 — docs/LIBRARY.md): the wardrobe — Clothing, Backgrounds, Misc — as a page; the page is
+// The Library (docs/LIBRARY.md): the wardrobe — Clothing, Backgrounds, Misc — as a page; the page is
 // src/components/library/LibraryPage.tsx (built from the pick window's parts). Shell + auth live in (app)/layout.tsx.
 
 import { Suspense } from "react";

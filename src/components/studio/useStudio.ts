@@ -1,24 +1,23 @@
 "use client";
 
-// The Studio's Video mode — its state and its calls (slice ST1, 2026-10-17; CHANGES §2–§5, the brief §2 "The wiring").
-// A module store (it survives a navigation inside the app — the session strip is "this visit"), the draft saved per user
-// and per mode in localStorage (CHANGES §12.5: a reload keeps the draft; Start over clears it).
-//   - the hand-off: /studio?mode=video&reel=<id>&for=<character> — our copy of the reel (POST /api/studio/clip; the
-//     store's shared copy when it landed, else the per-user copy), her pictures per slot (prepareView.defaultPicks), the
-//     outfit by the default rule (AN1, 2026-10-29 — no Auto, no outfit pick: her ★ default outfit, else None;
-//     copyModel.outfitNowOf). Nothing fires without a press. A new reel / character in the address starts a fresh draft
-//     (the model stays: "the last one used in the Studio").
-//   - Prepare: POST /api/studio/prepare with the run's id chosen here, the run view polled meanwhile for the named steps
-//     (§4.2); 202 → GET ?run= every 3 s. The answer → the prompt, the settings, the notes, the prepared block. The
-//     prepared run stays PAUSED until Run / Start over / a new Prepare cancels it (DELETE /api/workflows/runs/<id>).
+// The Studio's Video mode — its state and its calls. A module store (it survives a navigation inside the app — the
+// session strip is "this visit"), the draft saved per user and per mode in localStorage (a reload keeps the draft;
+// Start over clears it).
+//   - the hand-off: /studio/wan?reel=<id>&for=<character> — our copy of the reel (POST /api/studio/clip; the store's
+//     shared copy when it landed, else the per-user copy), her pictures per slot (prepareView.defaultPicks), the outfit
+//     by the default rule (her ★ default outfit, else None; copyModel.outfitNowOf). Nothing fires without a press. A new
+//     reel / character in the address starts a fresh draft (the model stays).
+//   - Prepare: POST /api/studio/prepare with the run's id chosen here, the run view polled meanwhile for the named steps;
+//     202 → GET ?run= every 3 s. The answer → the prompt, the settings, the notes, the prepared block. The prepared run
+//     stays PAUSED until Run / Start over / a new Prepare cancels it (DELETE /api/workflows/runs/<id>).
 //   - Run: ONE workflow run (studioView.runBodyOf — promptOverride + analyze:false); the clip is the trimmed copy Prepare
 //     measured, else trimmed first when over the cap (/api/video/trim — Measure refuses a longer clip); then the
 //     prepared run is cancelled. The stage follows it: the run view every 3 s (the steps, the outputs) and the model row
 //     (useModelRuns — the row carries the workflow stamp) for the finished video.
 //   - Reuse: a run's inputs back on the page (its view: the clip, the character entry, the note, the prompt, the settings).
-//   - EX2 (2026-10-25): a slot holds ANY picture of hers (pickAssetFor finds it in every kind); her extras are toggles
-//     (`herExtras` — Wan: the first props, ≤ 6 with them; Seedance: after the outfit) sent as the character entry's
-//     `extras` by Prepare and Run, put back by Reuse (by id) and Open in the Studio (fromRow.videoFromRow).
+//   - A slot holds ANY picture of hers (pickAssetFor finds it in every kind); her extras are toggles (`herExtras` — Wan:
+//     the first props, ≤ 6 with them; Seedance: after the outfit) sent as the character entry's `extras` by Prepare and
+//     Run, put back by Reuse (by id) and Open in the Studio (fromRow.videoFromRow).
 
 import { useEffect, useSyncExternalStore } from "react";
 import { EXTRA_ROLE, assetById, assetByUrl, extraLabelOf, fetchCharacters, type CharacterRole, type CharacterWithAssets } from "@/lib/characters";
@@ -52,36 +51,35 @@ type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 
 // ── the draft (Video mode) ─────────────────────────────────────────────────────────────────────────────────────────
-/** round 11 (SR2 — CHANGES §3.4, BRIEF decision 6): the outfit is ONE row — her ★ default (or a Library pick) · × for no
- *  outfit picture. Round 10's `own` and `none` (both sent `outfitId: null`) are one state, "none"; `own` is read as it on
- *  load, Reuse and Open in the Studio. (The Copy sheet keeps its three modes — copyModel.OUTFIT_MODES.) */
+/** the outfit is ONE row — her ★ default (or a Library pick) · × for no outfit picture. A stored `own` reads as "none"
+ *  (both sent `outfitId: null`). The Copy sheet keeps its three modes (copyModel.OUTFIT_MODES). */
 export type StudioOutfitMode = "pick" | "none";
 export const STUDIO_OUTFIT_MODES: readonly StudioOutfitMode[] = ["pick", "none"];
-/** a stored / handed-over mode → the Studio's: "own" → "none"; anything unknown (the retired Auto) → null (not chosen) */
+/** a stored / handed-over mode → the Studio's: "own" → "none"; anything unknown (the old Auto) → null (not chosen) */
 export const studioOutfitModeOf = (m: unknown): StudioOutfitMode | null => (m === "own" ? "none" : STUDIO_OUTFIT_MODES.includes(m as StudioOutfitMode) ? (m as StudioOutfitMode) : null);
 export type VideoDraft = {
   v: 1;
-  /** round 11 (SR4 — BRIEF decision 4): the Wan key holds a single draft or a bulk (`kind: "bulk"`, studioView.BulkDraft);
-   *  a stored draft with no `kind` is a single */
+  /** the Wan key holds a single draft or a bulk (`kind: "bulk"`, studioView.BulkDraft); a stored draft with no `kind` is
+   *  a single */
   kind?: "single";
   model: StudioKey;
   clip: StudioClip | null;
   characterId: string | null;
   picks: Picks;
-  /** round 11 (SR2 — Wan): her pictures as ONE grid of ticks (studioView.herNumberingOf); null = read from `picks` +
-   *  `herExtras` (her ★ defaults, a draft from before round 11, Reuse, Open in the Studio) until a tile is clicked.
-   *  Seedance keeps its slots (`picks`) and its extras toggles (`herExtras`). */
+  /** Wan: her pictures as ONE grid of ticks (studioView.herNumberingOf); null = read from `picks` + `herExtras` (her ★
+   *  defaults, an old draft, Reuse, Open in the Studio) until a tile is clicked. Seedance keeps its slots (`picks`) and its
+   *  extras toggles (`herExtras`). */
   pics?: HerPicks | null;
-  /** round 11: the prompt on the page was written by Simple prompt (the status block says so while it is there) */
+  /** the prompt on the page was written by Simple prompt (the status block says so while it is there) */
   simple?: boolean;
-  /** AN1: mode null = not chosen yet — the default rule (her ★ default outfit, else None; copyModel.outfitNowOf) */
+  /** mode null = not chosen yet — the default rule (her ★ default outfit, else None; copyModel.outfitNowOf) */
   outfit: { mode: StudioOutfitMode | null; byHand: OutfitLike | null };
   note: string;
   voice: { url: string; name: string } | null;
-  /** Wan only (ST3 scope extension): the labelled props (≤ 6) and the background (null = keep the clip's) */
+  /** Wan only: the labelled props (≤ 6) and the background (null = keep the clip's) */
   props: Prop[];
   background: Background | null;
-  /** EX2: her extras toggled on, in the order toggled (Wan: before the props, ≤ 6 with them; Seedance: after the outfit) */
+  /** her extras toggled on, in the order toggled (Wan: before the props, ≤ 6 with them; Seedance: after the outfit) */
   herExtras: HerExtra[];
   prompt: string;
   prepared: PreparedState | null;
@@ -91,9 +89,9 @@ export type VideoDraft = {
   runId: string | null;
   /** the address hand-off this draft was made from ("<reel>|<for>") */
   handoff: string | null;
-  /** OS1: the run this draft was opened from (Open in the Studio) — the status line; null = not opened */
+  /** the run this draft was opened from (Open in the Studio) — the status line; null = not opened */
   opened: Opened | null;
-  /** round 11: when it was last saved (ms) — the front door's Continue row ("12 min ago"); written by save() */
+  /** when it was last saved (ms) — the front door's Continue row ("12 min ago"); written by save() */
   savedAt?: number;
 };
 const emptyDraft = (model: StudioKey = "wan"): VideoDraft => ({
@@ -115,12 +113,12 @@ type Store = {
   session: StageRun[];
   /** the run views read for runs not started here (an older run on the stage) */
   now: number;
-  /** OS1: the row / run being opened (?from=), and why it could not be */
+  /** the row / run being opened (?from=), and why it could not be */
   opening: string | null;
   openError: string | null;
-  /** round 11 (SR4): the Wan draft is a bulk — the shared inputs + one row per reel; `draft` is then the view of it the
-   *  page shows: the shared inputs (the table's left pane, `view` null) or one reel's (its single screen, `view` = its
-   *  index — the address's `?open=`), every change written back into the bulk (absorb) */
+  /** the Wan draft is a bulk — the shared inputs + one row per reel; `draft` is then the view of it the page shows: the
+   *  shared inputs (the table's left pane, `view` null) or one reel's (its single screen, `view` = its index — the
+   *  address's `?open=`), every change written back into the bulk (absorb) */
   bulk: BulkDraft | null;
   view: number | null;
 };
@@ -135,8 +133,8 @@ function set(f: (s: Store) => Store): void {
 }
 function setDraft(f: (d: VideoDraft) => VideoDraft): void {
   S = { ...S, draft: f(S.draft) };
-  // round 11 (SR4): in a bulk the draft is a view of it — the change goes back into the bulk (the shared inputs, or the
-  // opened reel's own); round 12 (F4): a reel whose pictures it changed goes stale (the view re-read when one did)
+  // in a bulk the draft is a view of it — the change goes back into the bulk (the shared inputs, or the opened reel's
+  // own); a reel whose pictures it changed goes stale (the view re-read when one did)
   if (S.bulk) {
     const next = absorb(S.bulk, S.view, S.draft);
     const bulk = withStale(S.bulk, next);
@@ -146,23 +144,23 @@ function setDraft(f: (d: VideoDraft) => VideoDraft): void {
   emit();
 }
 
-// ── the draft in localStorage (per user, per mode — CHANGES §12.5) ─────────────────────────────────────────────────
-const keyOf = (user: string) => (user.endsWith("|seedance") ? `rs.studio.v1.${user.slice(0, -"|seedance".length)}.seedance` : `rs.studio.v1.${user}.video`); // round 11 SR1: /studio/seedance begins as "<user>|seedance" — its own draft
+// ── the draft in localStorage (per user, per mode) ────────────────────────────────────────────────────────────────
+const keyOf = (user: string) => (user.endsWith("|seedance") ? `rs.studio.v1.${user.slice(0, -"|seedance".length)}.seedance` : `rs.studio.v1.${user}.video`); // /studio/seedance begins as "<user>|seedance" — its own draft
 let saveT: ReturnType<typeof setTimeout> | null = null;
 /** the save waiting on its 250 ms (its key and its draft fixed when it was asked) */
 let pendingSave: (() => void) | null = null;
 function save(): void {
   if (!S.user) return;
   if (saveT) clearTimeout(saveT);
-  // round 11: the user (= the mode's key) AND the draft as they are now — a hop wan ↔ seedance inside the 250 ms swaps
-  // S.draft (begin), and the old timer must not write the new mode's draft under the old key (SR1's finding)
+  // the user (= the mode's key) AND the draft as they are now — a hop wan ↔ seedance inside the 250 ms swaps S.draft
+  // (begin), and the old timer must not write the new mode's draft under the old key
   const user = S.user;
-  // round 11 (SR4): the bulk IS the Wan draft (the same key, `kind: "bulk"`); else the single (`kind: "single"`)
+  // the bulk IS the Wan draft (the same key, `kind: "bulk"`); else the single (`kind: "single"`)
   const d: VideoDraft | BulkDraft = S.bulk ?? { ...S.draft, kind: "single" };
   pendingSave = () => {
     try {
-      // a preparation in flight is saved as its run id (a reload asks for its answer again); round 11: `savedAt` — the
-      // front door's Continue row orders and times the drafts by it
+      // a preparation in flight is saved as its run id (a reload asks for its answer again); `savedAt` — the front door's
+      // Continue row orders and times the drafts by it
       localStorage.setItem(keyOf(user), JSON.stringify({ ...d, savedAt: Date.now() }));
     } catch {
       // private mode / quota: the draft lives for this visit only
@@ -170,7 +168,7 @@ function save(): void {
   };
   saveT = setTimeout(flushSave, 250);
 }
-/** round 11: the waiting save written now (begin() before it swaps the draft for another mode's) */
+/** the waiting save written now (begin() before it swaps the draft for another mode's) */
 function flushSave(): void {
   if (saveT) clearTimeout(saveT);
   saveT = null;
@@ -178,10 +176,9 @@ function flushSave(): void {
   pendingSave = null;
   f?.();
 }
-/** round 11 (SR1 ∥ SR2): Wan keeps round 10's `.video` key; Seedance has its own (`.seedance` — the store begins as
- *  "<user>|seedance", keyOf maps it). A `.video` draft left on Seedance from before round 11 moves, once, to the Seedance
- *  key (only when that one is still empty — a newer Seedance draft wins) and `.video` starts empty: it is never opened as
- *  Wan's. */
+/** Wan keeps the `.video` key; Seedance has its own (`.seedance` — the store begins as "<user>|seedance", keyOf maps
+ *  it). An old `.video` draft left on Seedance moves, once, to the Seedance key (only when that one is still empty — a
+ *  newer Seedance draft wins) and `.video` starts empty: it is never opened as Wan's. */
 const SEEDANCE_USER = "|seedance";
 function moveSeedanceDraft(user: string, raw: string): void {
   try {
@@ -192,7 +189,7 @@ function moveSeedanceDraft(user: string, raw: string): void {
     // private mode / quota: nothing moves
   }
 }
-/** round 11 (SR4): the key's value → the bulk (`kind: "bulk"`, normalised; a bad one → nothing) or the single */
+/** the key's value → the bulk (`kind: "bulk"`, normalised; a bad one → nothing) or the single */
 function loadAny(user: string): { draft: VideoDraft | null; bulk: BulkDraft | null } {
   try {
     const raw = localStorage.getItem(keyOf(user));
@@ -203,8 +200,8 @@ function loadAny(user: string): { draft: VideoDraft | null; bulk: BulkDraft | nu
   }
   return { draft: load(user), bulk: null };
 }
-/** a stored bulk, read defensively (a reel without an id goes; the transient parts as they were saved). Round 12 (F1):
- *  one saved before it loses its shared outfit, background and props (each reel's own are kept — bulkRound12Of) */
+/** a stored bulk, read defensively (a reel without an id goes; the transient parts as they were saved). An old one
+ *  loses its shared outfit, background and props (each reel's own are kept — bulkRound12Of) */
 function bulkFromStored(v: unknown): BulkDraft | null {
   if (!isObj(v) || !Array.isArray(v.reels) || !isObj(v.shared) || typeof v.handoff !== "string") return null;
   const sh = v.shared as Partial<BulkInputs>;
@@ -241,10 +238,9 @@ function load(user: string): VideoDraft | null {
       return null;
     }
     const base = emptyDraft(d.model);
-    // AN1: a draft saved with the retired Auto (or anything unknown) reads as not chosen — the default rule; round 11:
-    // "own" reads as "none" (one state)
+    // a draft saved with the old Auto (or anything unknown) reads as not chosen — the default rule; "own" reads as "none"
     const outfit = { mode: studioOutfitModeOf(d.outfit?.mode), byHand: d.outfit?.byHand ?? null };
-    // round 11: the grid's ticks as saved (a draft from before round 11 has none — read from its slots)
+    // the grid's ticks as saved (an old draft has none — read from its slots)
     const pics = d.pics && Array.isArray(d.pics.ticked) && Array.isArray(d.pics.added) ? { ticked: d.pics.ticked.filter((k) => typeof k === "string"), added: d.pics.added.filter((x) => !!x && typeof x.url === "string") } : null;
     return { ...base, ...d, outfit, pics, simple: d.simple === true, opened: d.opened ?? null, props: Array.isArray(d.props) ? d.props.slice(0, MAX_PROPS) : [], background: d.background ?? null, herExtras: Array.isArray(d.herExtras) ? d.herExtras : [], settings: { wan: { ...base.settings.wan, ...d.settings?.wan }, seedance: { ...base.settings.seedance, ...d.settings?.seedance } } };
   } catch {
@@ -252,15 +248,15 @@ function load(user: string): VideoDraft | null {
   }
 }
 
-// ── round 11 (SR4): the bulk — the Wan draft as one row per reel (studioView's BulkDraft) ─────────────────────────────
+// ── the bulk — the Wan draft as one row per reel (studioView's BulkDraft) ─────────────────────────────────────────────
 // The page always draws `S.draft`; in a bulk it is a VIEW of it (viewDraftOf): the shared inputs (the table's left pane)
 // or the opened reel's own over them (its single screen — VideoMode, unchanged). Every change to the view goes back into
 // the bulk (absorb): the left pane's into the shared inputs (each reel keeps what it had of its own), a reel's into its
 // own changes (equal to the shared = as for all), its prompt, its preparation. The bulk's own actions (the clips, Prepare
-// all, Simple prompts, the runs, the poll) write the reels by index (patchReel). Round 12 (SR5, 2026-11-05 — BRIEF F1–F4):
-// the shared inputs never hold an outfit, a background or props (studioView.bulkSharedOf); a reel's row adds its own
-// (+ Outfit, + Picture, × — bulkOutfitFromLibrary …), through its view as its screen does; every change is settled by
-// studioView.bulkStaleOf (a reel whose pictures changed after its prompt was written goes stale — withStale).
+// all, Simple prompts, the runs, the poll) write the reels by index (patchReel). The shared inputs never hold an outfit,
+// a background or props (studioView.bulkSharedOf); a reel's row adds its own (+ Outfit, + Picture, × —
+// bulkOutfitFromLibrary …), through its view as its screen does; every change is settled by studioView.bulkStaleOf (a
+// reel whose pictures changed after its prompt was written goes stale — withStale).
 const WAN = (): StudioModel => studioModelOf("wan") ?? STUDIO_MODELS[0];
 /** the draft the page shows for the bulk's view: the shared inputs (`view` null) or reel `view`'s */
 function viewDraftOf(b: BulkDraft, view: number | null): VideoDraft {
@@ -291,8 +287,8 @@ function absorb(b: BulkDraft, view: number | null, d: VideoDraft): BulkDraft {
   reels[view] = { ...r, own: bulkOwnOf(bb.shared, inputsOfDraft(d), c), prompt: d.prompt, simple: !!d.simple, prepared: d.prepared, prep: d.prep, ...(d.clip ? { clip: d.clip } : {}) };
   return { ...bb, reels };
 }
-/** round 12 (F4): one change to the bulk settled — the reels whose pictures it changed after their prompts were written go
- *  stale and their paused prepared runs are cancelled (nothing of them was ever paid); a prompt written again clears it */
+/** one change to the bulk settled — the reels whose pictures it changed after their prompts were written go stale and
+ *  their paused prepared runs are cancelled (nothing of them was ever paid); a prompt written again clears it */
 function withStale(prev: BulkDraft, next: BulkDraft): BulkDraft {
   const r = bulkStaleOf(prev, next, characterOf(next.shared.characterId));
   for (const id of r.cancel) cancelQuietly(id);
@@ -399,9 +395,9 @@ function loadCharacters(): void {
       return [];
     });
 }
-/** the characters list, read once for both modes (Carousel mode reads it too — ST2) */
+/** the characters list, read once for both modes (Carousel mode reads it too) */
 export const ensureCharacters = (): void => loadCharacters();
-/** OS1: the characters once they are known (the opened row's pictures are matched against her set) */
+/** the characters once they are known (the opened row's pictures are matched against her set) */
 export function charactersReady(): Promise<CharacterWithAssets[]> {
   if (S.characters) return Promise.resolve(S.characters);
   loadCharacters();
@@ -410,7 +406,7 @@ export function charactersReady(): Promise<CharacterWithAssets[]> {
 export const characterOf = (id: string | null): CharacterWithAssets | null => (id ? (S.characters?.find((c) => c.id === id) ?? null) : null);
 /** her pictures per slot, filled once the character is known and the slots are empty */
 function fillPicks(): void {
-  // round 11 (SR4): a bulk's ★ defaults are its shared slots (every reel reads them while it has no pictures of its own)
+  // a bulk's ★ defaults are its shared slots (every reel reads them while it has no pictures of its own)
   if (S.bulk) {
     const c = characterOf(S.bulk.shared.characterId);
     if (!c || Object.keys(S.bulk.shared.picks).length) return;
@@ -432,7 +428,7 @@ async function bringReel(reelId: string): Promise<void> {
     (e: unknown) => ({ status: 0, body: { error: e instanceof Error ? e.message : String(e) } as never }),
   );
   if (S.clipBusy !== reelId) return;
-  // round 11 (SR4): the page moved to another draft / reel meanwhile — the clip was for the one it left
+  // the page moved to another draft / reel meanwhile — the clip was for the one it left
   if (viewKey() !== at) return set((s) => ({ ...s, clipBusy: null }));
   if (r.status === 200 && r.body.url) {
     const b = r.body;
@@ -451,16 +447,16 @@ async function bringReel(reelId: string): Promise<void> {
 // ── the hand-off from the address (once per new reel / character) ───────────────────────────────────────────────
 export function begin(user: string, search: string): void {
   if (S.user !== user) {
-    // round 11: the other mode's waiting save lands under ITS key first (a hop wan ↔ seedance inside the 250 ms)
+    // the other mode's waiting save lands under ITS key first (a hop wan ↔ seedance inside the 250 ms)
     flushSave();
-    // round 11 (SR4): the Wan key holds a single draft or a bulk
+    // the Wan key holds a single draft or a bulk
     const got = loadAny(user);
     S = { ...S, user, bulk: got.bulk, view: null, draft: got.bulk ? viewDraftOf(got.bulk, null) : (got.draft ?? emptyDraft()) };
   }
   loadCharacters();
   const p = readStudioParams(search);
-  // round 11 (SR4 — BRIEF decision 4): `?reels=<two or more>` = the bulk (the same reels and For again keep it); a single
-  // hand-off (`?reel=`, `?from=`) replaces a bulk — and the bulk replaces a single draft — as Start over would
+  // `?reels=<two or more>` = the bulk (the same reels and For again keep it); a single hand-off (`?reel=`, `?from=`)
+  // replaces a bulk — and the bulk replaces a single draft — as Start over would
   const bulkIds = !user.endsWith(SEEDANCE_USER) && !p.from && p.reels && p.reels.length >= 2 ? p.reels : null;
   if (bulkIds) {
     if (S.bulk?.handoff !== bulkHandoffOf(bulkIds, p.for)) startBulk(bulkIds, p.for, p.src ?? null);
@@ -472,7 +468,7 @@ export function begin(user: string, search: string): void {
     if (S.draft.runId && !S.session.some((r) => r.runId === S.draft.runId)) void adopt(S.draft.runId);
     return;
   }
-  // OS1: ?from=<row | run> — the draft built from what the row sent (nothing prepared, nothing spent)
+  // ?from=<row | run> — the draft built from what the row sent (nothing prepared, nothing spent)
   const fromKey = p.from ? `from:${p.from}` : null;
   const key = !fromKey && p.reel ? `${p.reel}|${p.for ?? ""}` : null;
   if (fromKey) {
@@ -501,7 +497,7 @@ export function begin(user: string, search: string): void {
   if (S.draft.runId && !S.session.some((r) => r.runId === S.draft.runId)) void adopt(S.draft.runId);
 }
 
-/** OS1: the row (its run view when it has one) → the draft, exactly as sent (fromRow.videoFromRow); the outfit's and the
+/** the row (its run view when it has one) → the draft, exactly as sent (fromRow.videoFromRow); the outfit's and the
  *  background's names from the wardrobe by their URLs (the pictures stay the row's); the clip's length read from the file
  *  when the row has none */
 async function openFrom(id: string, why: string): Promise<void> {
@@ -540,14 +536,14 @@ async function openFrom(id: string, why: string): Promise<void> {
 export function chooseCharacter(id: string): void {
   const c = characterOf(id);
   const m = studioModelOf(S.draft.model) ?? STUDIO_MODELS[0];
-  // round 11: switching her ticks the new one's ★ defaults (the grid reads them from the slots until a tile is clicked);
-  // round 12 (a bulk): the outfit is a reel's own Library picture, not hers — it stays
+  // switching her ticks the new one's ★ defaults (the grid reads them from the slots until a tile is clicked); in a bulk
+  // the outfit is a reel's own Library picture, not hers — it stays
   setDraft((x) => ({ ...x, characterId: id, picks: c ? defaultPicks(c, m.model) : {}, pics: null, outfit: S.bulk ? x.outfit : { mode: null, byHand: null }, herExtras: [] }));
   set((s) => ({ ...s, askCharacter: false }));
 }
-// ── round 11 (SR2): her pictures as one grid of ticks (Wan) ────────────────────────────────────────────────────────
-/** Wan's grid now: the draft's ticks, else her slots + her extras (her ★ defaults, a draft from before round 11, Reuse,
- *  Open in the Studio) */
+// ── her pictures as one grid of ticks (Wan) ───────────────────────────────────────────────────────────────────────
+/** Wan's grid now: the draft's ticks, else her slots + her extras (her ★ defaults, an old draft, Reuse, Open in the
+ *  Studio) */
 export function herPicksOf(d: VideoDraft): HerPicks {
   return d.pics ?? herPicksFromSlots(characterOf(d.characterId), d.picks, d.herExtras);
 }
@@ -556,7 +552,7 @@ export function wanNumberingOf(d: VideoDraft): HerNumbering {
   return herNumberingOf(characterOf(d.characterId), herPicksOf(d), { outfit: !!outfitChoiceOf(d).url, background: !!d.background, props: d.props.length });
 }
 const notAdded = () => toast({ kind: "err", title: "Not added", detail: STUDIO_COPY.refsFull });
-/** the props her extras share the 6 with: the draft's — round 12, a bulk's left pane: the most any reel in has of its own */
+/** the props her extras share the 6 with: the draft's — a bulk's left pane: the most any reel in has of its own */
 const propsBesideOf = (d: VideoDraft): number => {
   const b = S.bulk;
   if (!b || S.view !== null) return d.props.length;
@@ -591,9 +587,8 @@ export function herPictureUpload(file: File): void {
     .then((url) => addHerPicture({ url, name: file.name, kind: EXTRA_ROLE }))
     .catch((e: unknown) => toast({ kind: "err", title: "Not added", detail: `${file.name}: ${e instanceof Error ? e.message : String(e)}` }));
 }
-/** round 11 (the brief's SR1 §2 contract): the mode IS the model — VideoMode's `model` prop; a draft holding the other
- *  model (a fresh /studio/seedance draft starts as Wan's emptyDraft; a draft from before round 11 left on Seedance) is
- *  switched to it the way the old Model switch did (its pictures kept) */
+/** the mode IS the model — VideoMode's `model` prop; a draft holding the other model (a fresh /studio/seedance draft
+ *  starts as Wan's emptyDraft; an old draft left on Seedance) is switched to it, its pictures kept */
 export function lockModel(k: StudioKey): void {
   if (S.draft.model !== k) setModel(k);
 }
@@ -601,34 +596,34 @@ export const closeAskCharacter = () => set((s) => ({ ...s, askCharacter: false }
 export function pickPicture(role: CharacterRole, pick: RolePick): void {
   setDraft((x) => ({ ...x, picks: { ...x.picks, [role]: pick } }));
 }
-/** ST4: "No picture" — the slot goes empty (body / expressions; the face is required): Prepare and Run send the role as
+/** "No picture" — the slot goes empty (body / expressions; the face is required): Prepare and Run send the role as
  *  null, the tokens after it move up one */
 export function clearPicture(role: CharacterRole): void {
   if (role === "face") return;
   setDraft((x) => ({ ...x, picks: { ...x.picks, [role]: null } }));
 }
-// (ST4's setSound went with VT2, 2026-10-25: the stage's speaker is the app's one mute — src/lib/ui/volume.ts)
-/** ST4: Simple prompt — the script's text (studioView.simplePromptOf) into the editor as a typed prompt: no prepared
- *  line, no marks. A paused preparation goes (cancelled — it never paid anything), as a new Prepare does. Wan only. */
+/** Simple prompt — the script's text (studioView.simplePromptOf) into the editor as a typed prompt: no prepared line,
+ *  no marks. A paused preparation goes (cancelled — it never paid anything), as a new Prepare does. Wan only. The
+ *  stage's speaker is the app's one mute (src/lib/ui/volume.ts). */
 export function simplePrompt(): void {
   const d = S.draft;
   const m = studioModelOf(d.model) ?? STUDIO_MODELS[0];
   const c = characterOf(d.characterId);
   if (!c || d.prep.state === "preparing" || runningNow()) return;
-  // round 11: Wan's places are the grid's (the first ticked face, body, expressions)
+  // Wan's places are the grid's (the first ticked face, body, expressions)
   const picks = m.key === "wan" ? picksOfNumbering(wanNumberingOf(d)) : d.picks;
   const text = simplePromptOf({ model: m, name: c.name, gender: c.gender, picks, outfit: !!outfitChoiceOf(d).url, background: !!d.background, note: d.note });
   if (!text) return;
   if (d.prepared && !d.prepared.cancelled) cancelQuietly(d.prepared.runId);
   setDraft((x) => ({ ...x, prompt: text, prepared: null, prep: { state: "idle" }, simple: true }));
 }
-/** a picture of hers into a slot — EX2: any kind (a slot is a position: her full-sheet extra may be the face) */
+/** a picture of hers into a slot — any kind (a slot is a position: her full-sheet extra may be the face) */
 export function pickAssetFor(role: CharacterRole, assetId: string): void {
   const c = characterOf(S.draft.characterId);
   const a = assetById(c, assetId);
   if (a) pickPicture(role, pickOfAsset(a, "picked"));
 }
-/** EX2: one of her extras toggled in the Extras row (on → off; off → on at the end while one more fits — Wan: with the
+/** one of her extras toggled in the Extras row (on → off; off → on at the end while one more fits — Wan: with the
  *  props, ≤ 6; Seedance: its extrasMax) */
 export function toggleHerExtra(assetId: string): void {
   const d = S.draft;
@@ -658,7 +653,7 @@ export function pictureUpload(role: CharacterRole, file: File): void {
     .catch((e: unknown) => toast({ kind: "err", title: "Not added", detail: `${file.name}: ${e instanceof Error ? e.message : String(e)}` }));
 }
 export function setModel(k: StudioKey): void {
-  // EX2: her extras kept, within the new model's room (Wan: ≤ 6 with the props)
+  // her extras kept, within the new model's room (Wan: ≤ 6 with the props)
   const m = studioModelOf(k) ?? STUDIO_MODELS[0];
   setDraft((x) => ({ ...x, model: k, herExtras: x.herExtras.slice(0, m.key === "wan" ? Math.max(0, Math.min(m.extrasMax, MAX_PROPS - x.props.length)) : m.extrasMax) }));
 }
@@ -674,9 +669,9 @@ export function setSetting<K extends keyof Settings>(key: K, value: Settings[K])
 export function defaultOutfitOf(c: CharacterWithAssets | null): OutfitLike | null {
   return c?.default_outfit ? { id: c.default_outfit.id, url: c.default_outfit.url, name: displayNameOf(c.default_outfit) } : null;
 }
-/** the outfit as worn now (AN1: copyModel.outfitNowOf — the default rule until a mode is chosen) */
+/** the outfit as worn now (copyModel.outfitNowOf — the default rule until a mode is chosen) */
 export const outfitNow = (d: VideoDraft) => outfitNowOf(d.outfit.mode, d.outfit.byHand, defaultOutfitOf(characterOf(d.characterId)));
-/** round 11 (CHANGES §3.4): the row's × — no outfit picture */
+/** the row's × — no outfit picture */
 export const outfitNone = (): void => setOutfitMode("none");
 export function setOutfitMode(mode: StudioOutfitMode): void {
   // Pick… with nothing to wear (no outfit picked by hand, no ★ default of hers) → the Library
@@ -696,11 +691,11 @@ export function openOutfits(): void {
     onPick: (item) =>
       item
         ? setDraft((x) => ({ ...x, outfit: { mode: "pick", byHand: { id: item.id, url: item.url, name: displayNameOf(item) } } }))
-        : setDraft((x) => ({ ...x, outfit: { ...x.outfit, mode: "none" } })), // None in the Library = no outfit picture (round 11: one state)
+        : setDraft((x) => ({ ...x, outfit: { ...x.outfit, mode: "none" } })), // None in the Library = no outfit picture
   });
 }
-/** the outfit the slot holds now (AN1: her ★ default outfit until another mode is chosen, else None; Pick… = the Library
- *  outfit — her ★ default when none was picked by hand; round 11: "none" = no outfit picture) */
+/** the outfit the slot holds now (her ★ default outfit until another mode is chosen, else None; Pick… = the Library
+ *  outfit — her ★ default when none was picked by hand; "none" = no outfit picture) */
 export function outfitChoiceOf(d: VideoDraft): OutfitChoice {
   const n = outfitNow(d);
   return { mode: n.mode, id: n.outfit?.id ?? null, url: n.outfit?.url ?? null };
@@ -713,8 +708,8 @@ export function setVoice(file: File): void {
 }
 export const clearVoice = () => setDraft((x) => ({ ...x, voice: null }));
 
-// ── the props and the background (ST3 scope extension — Wan only) ─────────────────────────────────────────────────
-/** the extras that share the 6 with the props: Wan's grid's (round 11), else her extras toggled on */
+// ── the props and the background (Wan only) ─────────────────────────────────────────────────────────────────────────
+/** the extras that share the 6 with the props: Wan's grid's, else her extras toggled on */
 const extrasCountOf = (d: VideoDraft): number => (d.model === "wan" ? wanNumberingOf(d).extras.length : d.herExtras.length);
 /** + → the Library on its `props` folder: the picked picture, labelled with its name (editable) */
 export function propFromLibrary(): void {
@@ -770,12 +765,12 @@ export function uploadClip(file: File): void {
     .catch((e: unknown) => set((s) => ({ ...s, clipBusy: null, clipError: e instanceof Error ? e.message : String(e) })));
 }
 
-// ── Prepare (§4.1) ───────────────────────────────────────────────────────────────────────────────────────────────
+// ── Prepare ──────────────────────────────────────────────────────────────────────────────────────────────────────
 const POLL_MS = 3_000;
 const STEPS_MS = 2_000;
 let stepsTimer: ReturnType<typeof setInterval> | null = null;
-/** the named steps of a preparation, read while the page shows it (round 11: the draft or the bulk's reel that owns it —
- *  one at a time, the one on the screen) */
+/** the named steps of a preparation, read while the page shows it (the draft or the bulk's reel that owns it — one at a
+ *  time, the one on the screen) */
 function pollSteps(runId: string, m: StudioModel): void {
   if (stepsTimer) clearInterval(stepsTimer);
   const t = setInterval(async () => {
@@ -793,8 +788,8 @@ function pollSteps(runId: string, m: StudioModel): void {
   }, STEPS_MS);
   stepsTimer = t;
 }
-/** the answer → the prompt, the prepared block. Round 11 (SR4): a bulk reel keeps its settings (the left pane's, or its
- *  own) — Prepare sends none, so its answer's are the workflow's defaults */
+/** the answer → the prompt, the prepared block. A bulk reel keeps its settings (the left pane's, or its own) — Prepare
+ *  sends none, so its answer's are the workflow's defaults */
 function landPrepared(id: string, a: PrepareAnswer, m: StudioModel, asked: { clip: string; outfitSig: string; picsSig?: string }): void {
   const text = typeof a.inputs.prompt === "string" ? a.inputs.prompt : "";
   const keep = !!S.bulk;
@@ -837,7 +832,7 @@ async function follow(runId: string, key: StudioKey, steps = true): Promise<void
   }
 }
 export function prepare(): void {
-  // round 11 (SR4): on a bulk reel's screen, that reel's Prepare (its own inputs over the shared ones)
+  // on a bulk reel's screen, that reel's Prepare (its own inputs over the shared ones)
   if (S.bulk) {
     if (S.view !== null) void prepareReel(S.view, true)?.();
     return;
@@ -851,7 +846,7 @@ export function prepare(): void {
 function prepareDraft(d: VideoDraft, patch: (f: (d: VideoDraft) => VideoDraft) => void, steps: boolean): (() => Promise<void>) | null {
   const m = studioModelOf(d.model) ?? STUDIO_MODELS[0];
   if (!d.clip || !d.characterId || d.prep.state === "preparing") return null;
-  // round 11 (SR2): Wan's pictures are the grid's — no face ticked, nothing is prepared (the red line says why)
+  // Wan's pictures are the grid's — no face ticked, nothing is prepared (the red line says why)
   const n = m.key === "wan" ? wanNumberingOf(d) : null;
   if (n?.noFace) return null;
   const id = uuid();
@@ -880,7 +875,7 @@ function prepareDraft(d: VideoDraft, patch: (f: (d: VideoDraft) => VideoDraft) =
   };
 }
 
-// ── Run (§4.5) ───────────────────────────────────────────────────────────────────────────────────────────────────
+// ── Run ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 const runningNow = () => (S.bulk ? S.view !== null && S.bulk.reels[S.view]?.run?.status === "running" : S.session.some((r) => r.status === "running" && r.runId === S.draft.runId));
 const watchers = new Map<string, ReturnType<typeof setInterval>>();
 function patchRun(id: string, p: Partial<StageRun>): void {
@@ -938,7 +933,7 @@ async function adopt(id: string): Promise<void> {
   if (S.session.find((r) => r.runId === id)?.status === "running") watch(id);
 }
 export async function run(price: { seconds: number; usd: number }): Promise<void> {
-  // round 11 (SR4): on a bulk reel's screen, Run runs that reel only (▶'s run) and its row follows
+  // on a bulk reel's screen, Run runs that reel only (▶'s run) and its row follows
   if (S.bulk) {
     if (S.view !== null) await bulkRunOne(S.view);
     return;
@@ -947,7 +942,7 @@ export async function run(price: { seconds: number; usd: number }): Promise<void
   const m = studioModelOf(d.model) ?? STUDIO_MODELS[0];
   const c = characterOf(d.characterId);
   if (!d.clip || !c || !d.prompt.trim() || runningNow() || d.prep.state === "preparing") return;
-  // round 11 (SR2): Wan's pictures are the grid's (the first ticked face is required)
+  // Wan's pictures are the grid's (the first ticked face is required)
   const n = m.key === "wan" ? wanNumberingOf(d) : null;
   if (n?.noFace) return;
   const id = uuid();
@@ -988,7 +983,7 @@ export async function run(price: { seconds: number; usd: number }): Promise<void
 /** the run a session tile names, on the stage */
 export const showRun = (id: string) => setDraft((x) => ({ ...x, runId: id }));
 
-// ── Reuse (§5): a run's inputs back on the page ─────────────────────────────────────────────────────────────────
+// ── Reuse: a run's inputs back on the page ──────────────────────────────────────────────────────────────────────
 export async function reuse(id: string): Promise<void> {
   const v = await readView(id).catch(() => null);
   if (!v || v.status !== 200) return toast({ kind: "err", title: "Not reused", detail: v?.body.error ?? "the run could not be read" });
@@ -1004,7 +999,7 @@ export async function reuse(id: string): Promise<void> {
   const defs = c ? defaultPicks(c, m.model) : {};
   for (const role of ["face", "body", "expressions"] as const) {
     const r = refs[role];
-    // ST4: null = the run went without that picture ("No picture"); absent = her picture for the model, as the run had it
+    // null = the run went without that picture ("No picture"); absent = her picture for the model, as the run had it
     if (r === null && role !== "face") {
       picks[role] = null;
       continue;
@@ -1014,11 +1009,11 @@ export async function reuse(id: string): Promise<void> {
       continue;
     }
     if (typeof r !== "string") continue;
-    // EX2: any picture of hers (a slot is a position), by its id or its URL
+    // any picture of hers (a slot is a position), by its id or its URL
     const a = assetById(c, r) ?? assetByUrl(c, r);
     picks[role] = a ? pickOfAsset(a, "picked") : { url: r, assetId: null, name: null, forUse: "any", star: false, rule: "picked" };
   }
-  // EX2: her extras by id (one no longer hers is left out)
+  // her extras by id (one no longer hers is left out)
   const herExtras: HerExtra[] = (Array.isArray(person.extras) ? (person.extras as unknown[]) : []).flatMap((x) => {
     const a = typeof x === "string" ? assetById(c, x) : null;
     return a && a.role === EXTRA_ROLE ? [{ assetId: a.id, url: a.url, label: extraLabelOf(a) }] : [];
@@ -1055,7 +1050,7 @@ export async function reuse(id: string): Promise<void> {
     model: m.key,
     characterId: cid,
     picks,
-    // round 11: the grid reads the run's places + her extras (pics null)
+    // the grid reads the run's places + her extras (pics null)
     pics: null,
     simple: false,
     outfit,
@@ -1077,9 +1072,9 @@ export async function reuse(id: string): Promise<void> {
   }
 }
 
-// ── round 11 (SR4): the bulk's own actions (CHANGES §5.7; BRIEF decision 9) ──────────────────────────────────────────
-/** the draft that was there goes (Start over semantics — a new hand-off, Start over): its paused prepared run(s) and a
- *  preparation in flight are cancelled (nothing of them was ever paid) */
+// ── the bulk's own actions ──────────────────────────────────────────────────────────────────────────────────────────
+/** the draft that was there goes (a new hand-off, Start over): its paused prepared run(s) and a preparation in flight
+ *  are cancelled (nothing of them was ever paid) */
 function cancelDraftRuns(): void {
   const all = S.bulk ? S.bulk.reels : [S.draft];
   for (const r of all) {
@@ -1121,8 +1116,8 @@ function resumeBulk(): void {
   for (const r of b.reels) if (r.prep.state === "preparing") void follow(r.prep.runId, "wan", false);
   if (b.reels.some((r) => r.run && (r.run.status === "running" || (r.run.status === "done" && !r.run.genId)))) ensureBulkPoll();
 }
-/** §5.1 the reels' clips: our copy of each (POST /api/studio/clip — nothing spent), 3 at once; a clip over 14 s is
- *  trimmed at Prepare / Run, on the server, as a copy (never here) */
+/** the reels' clips: our copy of each (POST /api/studio/clip — nothing spent), 3 at once; a clip over 14 s is trimmed
+ *  at Prepare / Run, on the server, as a copy (never here) */
 const clipping = new Set<string>();
 async function bringBulkClips(): Promise<void> {
   const b = S.bulk;
@@ -1148,7 +1143,7 @@ async function bringBulkClips(): Promise<void> {
     }
   });
 }
-/** a reel that can be prepared / written now (not run, not running, not preparing, its clip in; round 12: or stale) */
+/** a reel that can be prepared / written now (not run, not running, not preparing, its clip in; or stale) */
 const PREPARABLE = new Set(["waiting", "unprepared", "prepared", "typed", "stale"]);
 const busyBulk = (b: BulkDraft): boolean => b.reels.some((r) => !r.out && (bulkStateOf(r) === "preparing" || bulkStateOf(r) === "running"));
 /** one reel's Prepare (its own inputs over the shared ones): marked now, its call returned (null = nothing to send) */
@@ -1162,7 +1157,7 @@ function prepareReel(i: number, steps: boolean): (() => Promise<void>) | null {
   }
   return prepareDraft(viewDraftOf(S.bulk!, i), (f) => patchReelDraft(i, f), steps);
 }
-/** §5.7 Prepare all (again): one paused prepared run per reel in (≈ $0.01 each, the app's), sent 3 at a time; each stays
+/** Prepare all (again): one paused prepared run per reel in (≈ $0.01 each, the app's), sent 3 at a time; each stays
  *  paused until it runs, Start over, or Prepare all again */
 export function bulkPrepareAll(): void {
   const b = S.bulk;
@@ -1192,7 +1187,7 @@ export const bulkTick = (i: number): void => patchReel(i, (r) => ({ ...r, ticked
 export const bulkTickAll = (idx: readonly number[]): void => patchBulk((b) => ({ ...b, reels: b.reels.map((r, i) => ({ ...r, ticked: idx.includes(i) })) }));
 /** × Leave this reel out / Put back (its paused prepared run is kept until it runs, Start over or Prepare all again) */
 export const bulkSetOut = (i: number, out: boolean): void => patchReel(i, (r) => ({ ...r, out, ticked: false }));
-// ── round 12 (SR5 — CHANGES §2.3, §2.4; BRIEF F3): a reel's own pictures, on its row ─────────────────────────────────
+// ── a reel's own pictures, on its row ───────────────────────────────────────────────────────────────────────────────
 // `+ Outfit` / `+ Picture` / × patch THAT reel (never the view on screen): through its view, as its own screen does
 // (patchReelDraft → absorb — its own over the shared — then bulkStaleOf). The Library sheet is the single screen's; Upload
 // is the sheet's own. Hidden (and refused here) while the reel prepares, runs or has run, and on a left-out reel.
@@ -1277,7 +1272,7 @@ function cancelPreparedOf(idx: readonly number[]): void {
   }
   patchBulk((x) => ({ ...x, reels: x.reels.map((r, i) => (idx.includes(i) && r.prepared && !r.prepared.cancelled ? { ...r, prepared: { ...r.prepared, cancelled: true } } : r)) }));
 }
-/** ▶ (and Run on the reel's own screen): today's single Run for that reel — ONE run of builtin:video, its prompt as written
+/** ▶ (and Run on the reel's own screen): the single Run for that reel — ONE run of builtin:video, its prompt as written
  *  (`promptOverride`, `analyze: false`), then its paused prepared run is cancelled. A failed reel runs again this way. */
 export async function bulkRunOne(i: number): Promise<void> {
   const b = S.bulk;
@@ -1285,7 +1280,7 @@ export async function bulkRunOne(i: number): Promise<void> {
   const c = characterOf(b?.shared.characterId ?? null);
   if (!b || !r || !c || r.out || !r.clip || !r.prompt.trim()) return;
   const st = bulkStateOf(r);
-  // round 12 (F4): a stale reel is never run from the table (▶ hidden); on its own screen its prompt is read as it goes
+  // a stale reel is never run from the table (▶ hidden); on its own screen its prompt is read as it goes
   if (st !== "prepared" && st !== "typed" && st !== "failed" && !(st === "stale" && S.view === i)) return;
   if (bulkNumberingOf(b, i, c).noFace) return;
   const id = uuid();
@@ -1406,9 +1401,9 @@ export async function bulkDownloadIds(): Promise<string[]> {
   return (S.bulk?.reels ?? []).flatMap((r) => (!r.out && r.run?.status === "done" && r.run.genId ? [r.run.genId] : []));
 }
 
-// ── Start over (§2) ──────────────────────────────────────────────────────────────────────────────────────────────
+// ── Start over ───────────────────────────────────────────────────────────────────────────────────────────────────
 export function startOver(): void {
-  // round 11 (SR4): a bulk goes whole — every reel's paused prepared run (and a preparation in flight) is cancelled
+  // a bulk goes whole — every reel's paused prepared run (and a preparation in flight) is cancelled
   cancelDraftRuns();
   if (S.bulk) S = { ...S, bulk: null, view: null };
   setDraft((x) => emptyDraft(x.model));
@@ -1441,7 +1436,7 @@ export const studioTestHooks = {
   get: (): Store => S,
   set: (f: (s: Store) => Store): void => set(f),
   empty: emptyDraft,
-  /** round 11 (SR4): the draft the page shows for a bulk's view (the shared inputs, or a reel's) */
+  /** the draft the page shows for a bulk's view (the shared inputs, or a reel's) */
   bulkView: viewDraftOf,
 };
 export type StudioStore = Store;

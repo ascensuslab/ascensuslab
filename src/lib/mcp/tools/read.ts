@@ -1,26 +1,23 @@
-// MCP tools · read (opus5-changes/2026-10-02-mcp/PLAN.md "Build contract", slice read) — what the chat agent SEES:
-// list_characters, list_wardrobe, get_job, list_jobs, wait_for_job, trim_clip, reconcile. Every tool wraps the
-// same server libs the session routes use (never our own HTTP), on the service-role client scoped to ctx.userId:
-//   characters  listCharactersForUser (src/lib/charactersServer.ts) — EVERY picture version per role, like the
-//               Image / Video peeks, so the agent can pick ref_assets; has_face false = unusable (characterToWan refuses)
-//   wardrobe    listWardrobeForUser (src/lib/wardrobeServer.ts) + folderTree (src/lib/wardrobe.ts); since 2026-10-03
-//               each item carries its labels + tags, the label filters narrow the list, tag_counts = the vocabulary
-//   jobs        generations rows (ROW_COLUMNS) → rowToJob (src/lib/jobs.ts), the Studio feed's filters
+// MCP tools · read — what the chat agent SEES: list_characters, list_wardrobe, get_job, list_jobs, wait_for_job,
+// trim_clip, reconcile. Every tool wraps the same server libs the session routes use (never our own HTTP), on the
+// service-role client scoped to ctx.userId:
+//   characters  listCharactersForUser (src/lib/charactersServer.ts) — EVERY picture version per role, so the agent can
+//               pick ref_assets; has_face false = unusable (characterToWan refuses)
+//   wardrobe    listWardrobeForUser (src/lib/wardrobeServer.ts) + folderTree (src/lib/wardrobe.ts); each item carries
+//               its labels + tags, the label filters narrow the list, tag_counts = the vocabulary
+//   jobs        generations rows (ROW_COLUMNS) → rowToJob (src/lib/jobs.ts), the feed's filters
 //               (archived_at is null; dismissed_at is null unless asked — useJobsFeed.ts)
 //   trim        readVideoTrimBody + trimClip (src/lib/trimServer.ts, the /api/video/trim core; ffmpeg, free)
-//   reconcile   reconcileUserGenerations (the /api/reconcile core, this user only; the describes half went with the
-//               Describe page — Daniel, 2026-10-06)
-//   presign     presignUpload (src/lib/mcp/presign.ts — /api/upload/presign's rules, the route's core being inline):
-//               a signed PUT to R2 for a LOCAL client (Claude Code) that holds the file; the web chat cannot use it
-// Also the answer helpers the other read-slice modules (trending.ts, prompt.ts) share: a result is JSON in a text
-// block + structuredContent; a refusal is isError with words — never a stack trace, never a key.
-// Model runs (2026-10-06, docs/MODELS.md slice C): a run_model row (mode "model", params.run) reads as its own kind
-// (video | image | audio) with `run` {model, name, task, inputs, note, estimate, outputs}; output_urls = every output.
-// The helpers that keep the provider's name out of what the agent reads (agentModelId, noProvider) live here too,
-// so models.ts and jobView share them without an import cycle.
-// Sent + notes (2026-10-06, opus5-changes/2026-10-07-models/g-sent-notes): every job reads `sent` {at, by, name} | null
-// (src/lib/jobNotes.ts readSent — mark_sent / History's "Mark sent") and `notes` {note, by, name, pairs} | null (jobNotes
-// — why it was made, then the Wan job's Notes · Extra instruction · Outfit, a slide's Pose); list_jobs takes `sent`.
+//   reconcile   reconcileUserGenerations (the /api/reconcile core, this user only)
+//   presign     presignUpload (src/lib/mcp/presign.ts — /api/upload/presign's rules): a signed PUT to R2 for a LOCAL
+//               client (Claude Code) that holds the file; the web chat cannot use it
+// Also the answer helpers the other modules share: a result is JSON in a text block + structuredContent; a refusal is
+// isError with words — never a stack trace, never a key.
+// A run_model row (mode "model", params.run) reads as its own kind (video | image | audio) with `run` {model, name,
+// task, inputs, note, estimate, outputs}; output_urls = every output. The helpers that keep the provider's name out of
+// what the agent reads (agentModelId, noProvider) live here too, so models.ts and jobView share them without an import
+// cycle. Every job reads `sent` {at, by, name} | null (src/lib/jobNotes.ts readSent) and `notes` {note, by, name, pairs}
+// | null (jobNotes — why it was made, then the Wan job's Notes · Extra instruction · Outfit, a slide's Pose).
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
@@ -45,7 +42,7 @@ import { ownerSetOf } from "@/lib/storageOwners";
 import { folderTree, libraryPath, normalizeFolder, topKindOf, WARDROBE_KINDS, type WardrobeFolderRow, type WardrobeItem } from "@/lib/wardrobe";
 import { listWardrobeFolders, listWardrobeForUser, tagCounts, type WardrobeFilters } from "@/lib/wardrobeServer";
 
-// ── answers ──────────────────────────────────────────────────────────────────
+// ── answers ──
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 
@@ -81,13 +78,11 @@ export async function answer(tool: string, work: () => Promise<Obj>): Promise<Ca
 const uuid = (what: string) =>
   z.string().regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/, `${what} must be a UUID`);
 
-// ── the provider's name never reaches the agent (docs/MODELS.md, 2026-10-06 — Daniel: "we are Realstagram; it just
-//    enables us") ─────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the provider's name never reaches the agent (docs/MODELS.md) ──
 // The model tools (models.ts) and a model run's job view pass every catalog text through noProvider. The provider's
-// own models carry its name in their id: the agent sees them as "realstagram/…" and either spelling runs. These
-// patterns are the one place the name is spelled; they never reach an answer.
-// BR1 (2026-10-29, docs/BRAND.md): the agent's prefix is the brand's ("<slug>/" — Realstagram: "realstagram/"); an id
-// under the legacy "realstagram/" is taken back too (brand.ts ownModelRest).
+// own models carry its name in their id: the agent sees them under the brand's prefix ("<slug>/…", docs/BRAND.md) and
+// either spelling runs; an id under the legacy "realstagram/" is taken back too (brand.ts ownModelRest). These patterns
+// are the one place the name is spelled; they never reach an answer.
 const PROVIDER_ID_PREFIX = "atlascloud/";
 /** A catalog id as the agent sees it (the provider's own models under "<slug>/…"). */
 export const agentModelId = (id: string): string =>
@@ -124,8 +119,8 @@ export function noProvider(text: string): string {
     .trim();
 }
 
-/** A model run's `run` as the agent reads it (get_job / list_jobs / wait_for_job). PV1 (2026-10-30): + `provider`, who
- *  served it, as data (a model run is the media catalog's — "atlas"). */
+/** A model run's `run` as the agent reads it (get_job / list_jobs / wait_for_job), with `provider` — who served it, as
+*  data (a model run is the media catalog's — "atlas"). */
 export function runView(r: RunParams): Obj {
   return {
     model: agentModelId(r.model),
@@ -139,19 +134,19 @@ export function runView(r: RunParams): Obj {
   };
 }
 
-// ── characters ───────────────────────────────────────────────────────────────
-/** SL1 (2026-11-11 — src/lib/characterSlots.ts): the 18 reference slots in the agent's words ("01 Face front · 02 Left profile ·
- *  …"), and the rule — list_characters and the character_asset_* tools say them */
+// ── characters ──
+/** the 18 reference slots in the agent's words ("01 Face front · 02 Left profile · …"), and the rule —
+*  list_characters and the character_asset_* tools say them (src/lib/characterSlots.ts) */
 export const SLOT_WORDS = SLOTS.map((s) => `${s.nn} ${s.name}`).join(" · ");
 export const SLOT_RULE =
   "01 is her face ★ (role face), 08 her body ★ (role body), every other slot an extra labelled with the slot's name; one picture " +
   "per slot, used for every model (for_use any); a second take is an extra";
 
 /** A character as the agent sees it: `assets` = every picture version per role (sort order, the ★ default
- *  flagged), `default_assets` = the asset id a job uses per role when none is picked (defaultAsset: the ★ one, else
- *  the first), its default outfit, its notes / extra instruction / video settings (a job's blank notes / extra
- *  take the character's). SL1: each picture's `slot` (1–18, null = in no slot) and `nobg_url` (its no-background copy, null =
- *  none yet). */
+*  flagged), `default_assets` = the asset id a job uses per role when none is picked (defaultAsset: the ★ one, else
+*  the first), its default outfit, its notes / extra instruction / video settings (a job's blank notes / extra
+*  take the character's); each picture's `slot` (1–18, null = in no slot) and `nobg_url` (its no-background copy, null =
+*  none yet). */
 export function characterView(c: CharacterWithAssets): Obj {
   const assets = Object.fromEntries(
     CHARACTER_ROLES.map((role) => [
@@ -171,7 +166,7 @@ export function characterView(c: CharacterWithAssets): Obj {
       })),
     ]),
   );
-  // what a job uses when nothing is picked: the three slots' ★ (EX1: her extras go only when named — they never hold a ★)
+  // what a job uses when nothing is picked: the three slots' ★ (her extras go only when named — they never hold a ★)
   const uses = Object.fromEntries(JOB_ROLES.map((role) => [role, defaultAsset(c, role)?.id ?? null]));
   const o = c.default_outfit;
   return {
@@ -190,7 +185,7 @@ export function characterView(c: CharacterWithAssets): Obj {
   };
 }
 
-// ── wardrobe ─────────────────────────────────────────────────────────────────
+// ── wardrobe ──
 const wardrobeView = (i: WardrobeItem): Obj => ({
   id: i.id,
   kind: i.kind,
@@ -205,9 +200,8 @@ const wardrobeView = (i: WardrobeItem): Obj => ({
   ...(Object.keys(i.labels ?? {}).length ? {} : { unlabelled: true }),
 });
 
-// ── jobs ─────────────────────────────────────────────────────────────────────
-/** generations.status → the agent's word */
-/** a generations status as the agent reads it (get_job; get_run's children map — E1) */
+// ── jobs ──
+/** a generations status as the agent reads it (get_job; get_run's children map) */
 export const STATUS_WORD: Record<string, string> = { pending: "queued", processing: "running", completed: "done", failed: "failed" };
 const TERMINAL = new Set(["completed", "failed"]);
 const posNum = (v: unknown): number | null => {
@@ -229,7 +223,7 @@ export function notesView(params: unknown): Obj | null {
 export function jobView(row: GenRow, full = true): Obj {
   const job = rowToJob(row);
   const p: Obj = isObj(row.params) ? row.params : {};
-  // a model run (run_model, 2026-10-06): its own kind, model, inputs and every output — params.run
+  // a model run (run_model): its own kind, model, inputs and every output — params.run
   const run = readRunParams(p);
   const swapP = isObj(p.swap) ? p.swap : null;
   const swap = !run && (row.mode === "swap" || swapP !== null);
@@ -264,7 +258,7 @@ export function jobView(row: GenRow, full = true): Obj {
   };
   const via = isObj(p.via) ? p.via : null;
   const bulk = isObj(p.bulk) ? p.bulk : null;
-  // a carousel slide (2026-10-05): which carousel, which slide — get_carousel has the whole group
+  // a carousel slide: which carousel, which slide — get_carousel has the whole group
   const cp = readCarouselParams(p);
   const carousel = cp ? { id: cp.id, idx: cp.idx, of: cp.of, style: cp.style, n: cp.n, slide: `${cp.style}_${cp.n}` } : null;
   const out: Obj = {
@@ -291,7 +285,7 @@ export function jobView(row: GenRow, full = true): Obj {
     via,
     sent: readSent(p),
     notes: notesView(p),
-    // E1 (2026-10-12): the character pictures the job was sent with (params.references — workflow steps, generate_video)
+    // the character pictures the job was sent with (params.references — workflow steps, generate_video)
     references: isObj(p.references) ? p.references : null,
     ...(bulk ? { bulk } : {}),
     ...(carousel ? { carousel } : {}),
@@ -315,7 +309,7 @@ export function jobSummary(row: GenRow): Obj {
   return v;
 }
 
-/** R1 (2026-10-15): a job as the agent reads it by default (get_job / wait_for_job / list_jobs) — what the Feed shows of
+/** a job as the agent reads it by default (get_job / wait_for_job / list_jobs) — what the Feed shows of
  *  it: ids, status, kind, the outputs (+ a video's poster), the cost, the error, who it is for, when, sent, the note,
  *  the run it belongs to. full: true = jobView (the prompt that shipped, settings, references, via, the whole Job). */
 export function jobCompact(row: GenRow): Obj {
@@ -349,7 +343,7 @@ export function jobCompact(row: GenRow): Obj {
 }
 
 async function readJobRow(admin: SupabaseClient, userId: string, id: string): Promise<GenRow> {
-  // R1: a short id ("4f3a", a run's "5e35", an output's "5e35/c-005") resolves to the job, scoped to the user
+  // a short id ("4f3a", a run's "5e35", an output's "5e35/c-005") resolves to the job, scoped to the user
   let resolved: string;
   try {
     resolved = await resolveJobRef(admin, userId, id);
@@ -380,17 +374,17 @@ export type ListJobsArgs = {
   character_id?: string;
   include_cleared?: boolean;
   only_this_token?: boolean;
-  /** R1: the full row (jobSummary) instead of the compact one */
+  /** the full row (jobSummary) instead of the compact one */
   full?: boolean;
   /** true = only jobs marked sent, false = only jobs not marked; absent = both */
   sent?: boolean;
-  /** E1: the jobs whose id starts with these hex digits (4–32 of them; dashes allowed, as the id is written) */
+  /** the jobs whose id starts with these hex digits (4–32 of them; dashes allowed, as the id is written) */
   id_prefix?: string;
-  /** E1: the created_at of the previous page's last job — this page starts after it (exclusive) */
+  /** the created_at of the previous page's last job — this page starts after it (exclusive) */
   cursor?: string;
 };
 
-/** E1 (2026-10-12): an id prefix → the uuid range it covers ([prefix 0…0, prefix f…f], written as uuids: Postgres orders
+/** an id prefix → the uuid range it covers ([prefix 0…0, prefix f…f], written as uuids: Postgres orders
  *  uuids byte by byte, so the range IS the prefix — and it uses the primary key). null = not 4–32 hex digits. Pure. */
 export function idPrefixRange(prefix: string): { from: string; to: string } | null {
   const hex = prefix.trim().toLowerCase().replace(/-/g, "");
@@ -426,7 +420,7 @@ export async function listJobs(ctx: Pick<McpCtx, "admin" | "userId" | "tokenId">
   return { jobs: rows.map(args.full ? jobSummary : jobCompact), count: rows.length, ...(next ? { next_cursor: next } : {}) };
 }
 
-// ── wait_for_job ─────────────────────────────────────────────────────────────
+// ── wait_for_job ──
 export const WAIT_MAX_SECONDS = 50;
 /** a model run still in flight (wait_for_job's hint) */
 export const RUN_WAIT_HINT =
@@ -475,7 +469,7 @@ export async function waitForJob(
 }
 
 // ── the tools' inputs (exported: the golden parses the documented examples against them) ──
-/** R1: a job's uuid or a short id (src/lib/mcp/ids.ts) */
+/** a job's uuid or a short id (src/lib/mcp/ids.ts) */
 const jobIdZ = z.string().trim().min(4).max(64);
 const jobFullZ = z
   .boolean()
@@ -615,7 +609,7 @@ export const READ_SHAPES = {
   },
 } as const;
 
-// ── registration ─────────────────────────────────────────────────────────────
+// ── registration ──
 export function registerRead(server: McpServer, ctx: McpCtx): void {
   server.registerTool(
     "list_characters",
@@ -677,7 +671,7 @@ export function registerRead(server: McpServer, ctx: McpCtx): void {
         };
         const filtering = Object.values(filters).some((v) => (Array.isArray(v) ? v.length > 0 : v !== undefined && v !== "" && v !== false));
         const all = await listWardrobeForUser(ctx.admin, ctx.userId, kind);
-        // E3 (phase-ap): the folder asked is read under each item's kind's top folder ("gym" → "outfits/gym" / "props/gym")
+        // the folder asked is read under each item's kind's top folder ("gym" → "outfits/gym" / "props/gym")
         const inFolder = (it: WardrobeItem) => {
           if (!folder) return true;
           const p = libraryPath(it.kind, folder);
@@ -806,8 +800,8 @@ export function registerRead(server: McpServer, ctx: McpCtx): void {
     async () =>
       answer("reconcile", async () => {
         const generations = await reconcileUserGenerations(ctx.admin, ctx.userId);
-        // the user's due workflow runs advance too (docs/WORKFLOWS.md §4 EC — the fallback without pg_cron; 2026-10-07);
-        // a dynamic import, never a failure of the sweep
+        // the user's due workflow runs advance too (docs/WORKFLOWS.md — the fallback without pg_cron); a dynamic import, never
+        // a failure of the sweep
         let workflows: { runs: number; settled: number; started: number } | null = null;
         try {
           const { advanceDueRuns } = await import("@/lib/workflows/tick");
@@ -815,7 +809,7 @@ export function registerRead(server: McpServer, ctx: McpCtx): void {
         } catch (e) {
           console.error(`mcp reconcile: workflow runs not advanced: ${wordsOf(e)}`);
         }
-        // the key appears only when a run was touched (the answer stays { generations } otherwise — the read golden's F)
+        // the key appears only when a run was touched (the answer stays { generations } otherwise)
         return workflows && workflows.runs > 0 ? { generations, workflows } : { generations };
       }),
   );

@@ -1,21 +1,19 @@
 "use client";
 
-// The one-model page's inputs panel (slice U4, 2026-10-12 — Hairline README §5 "Inputs panel", Playground.dc.html's aside;
-// the phone package CHANGES §5 "One model" › Prompt / Media group / Settings / Seed). The successor of the Run sheet's
-// model form (the run hand-off, run/RunHandoff.tsx, hands a model's run over to this page): the form is made from the model's
-// own schema (modelPageView.panelOf over src/lib/models — the same fields, values and inputs the old form had).
+// The one-model page's inputs panel: the form is made from the model's own schema (modelPageView.panelOf over
+// src/lib/models). The run hand-off (run/RunHandoff.tsx) hands a model's run over to this page.
 //   Prompt — label 12 px 600 + "required" (11.5 px --m-red; the phone's is --m-mute) + the counter; the box 8 rows
 //     (the phone's 6), padding 10 11, radius 6, --m-glass-2, outlined, 13 / 1.5.
 //   Media groups — an outlined box (radius 6, padding 8): thumbs 64 × 114 (a clip) / 84 × 112 (a picture; the phone's
 //     72 × 96), radius 3, a number badge + the @Video1 / @Image1 tag (mono 9.5 on rgba(0,0,0,.6)), the dashed add tile;
-//     "Add from a URL" (a link from the account's own storage — README "Not built … Add from a URL": built here as a
-//     paste box); files can be dropped on the box. A file being uploaded shows as an empty tile (counts only).
+//     "Add from a URL" (a link from the account's own storage, as a paste box); files can be dropped on the box. A file
+//     being uploaded shows as an empty tile (counts only).
 //   Settings — 44 px rows (the phone's 56), the label 12.5 px 500 (+ the hint 11.5 px --m-mute), on the right a 28 px
 //     segmented control (36 on the phone) for a short enum and every switch, a menu for a long enum (on the popup
 //     glass, 26 px rows; the phone's native picker), a number or a text box.
 //   Seed — "Random" + the dice (a random 4-digit seed; the box keeps digits).
-// The glass sits on a child span (`.pg-glass`, z −1) so a menu opened from the panel blurs the page (round 7 README
-// "a popup never sits inside an element with its own backdrop blur").
+// The glass sits on a child span (`.pg-glass`, z −1) so a menu opened from the panel blurs the page (a popup never sits
+// inside an element with its own backdrop blur).
 
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { BRAND } from "@/lib/brand";
@@ -36,7 +34,7 @@ import {
 } from "@/components/playground/modelPageView";
 
 export type InputsPanelProps = {
-  /** the fields the form is made from (a media model's schema; PV1: a chat model's — the llm node's ports for it) */
+  /** the fields the form is made from (a media model's schema; a chat model's — the llm node's ports for it) */
   model: Pick<CatalogModel, "fields">;
   values: FormValues;
   phone: boolean;

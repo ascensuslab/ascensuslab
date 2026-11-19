@@ -1,21 +1,18 @@
-// The Studio · Carousel — the PURE view model (slice ST2, 2026-10-17 — design/handoff-studio-2026-10-17/CHANGES.md §7,
-// §9; Studio-Carousel*.dc.html + P-Studio-Carousel*.dc.html, reference-data/carousel-plan.json, prices.md;
-// opus5-changes/2026-10-17-studio/st2/BRIEF.md). No React, no network: CarouselMode / useCarousel and
-// scripts/studio-ui-golden.mts read it. Every string a user sees is here, verbatim from CHANGES §7 / §9 and the
-// prototypes (the few the design does not draw are marked "not drawn").
-//   - the photo (§7.1): its lines per source, the mode row's source line
-//   - the plan (§7.2, the old SlidePlan kept): the four tiles' state → the engine's CarouselPlan (src/lib/carousel/types.ts
-//     — the rules live there: now 1–2, the others 1–6, max 20), the count, the price (§7.4: slides × $0.028 + the read
-//     ≈ $0.004 — Fable's call on CHANGES §12.3: the mock's TOTAL, the read is app-paid and said so in Run's tooltip)
-//   - the run (§7.5): the run view → the slides in plan order (the plan step's slides + the `edit` map's items by
-//     mapIndex), the poses (§7.3: the plan step's sentence per slide), a declined slide, a retried one
+// The Studio · Carousel — the pure view model. No React, no network: CarouselMode / useCarousel and
+// scripts/studio-ui-golden.mts read it. Every user-visible string is here (the few the design does not draw are marked
+// "not drawn").
+//   - the photo: its lines per source, the mode row's source line
+//   - the plan: the four tiles' state → the engine's CarouselPlan (src/lib/carousel/types.ts — the rules live there: now
+//     1–2, the others 1–6, max 20), the count, the price (slides × $0.028 + the read ≈ $0.004)
+//   - the run: the run view → the slides in plan order (the plan step's slides + the `edit` map's items by mapIndex), the
+//     poses (the plan step's sentence per slide), a declined slide, a retried one
 //   - what Run sends: ONE run of builtin:carousel — { photo, characterId, faceAssetId, plan }; what a slide's Retry sends:
 //     ONE model run of Nano Banana 2 (POST /api/models/run) with the plan step's prompt and pictures for that slide and the
 //     edit step's own fixed fields (pinned against the definition in the golden)
-//   - the session strip's stacks, the phone's tabs (§9)
-//   - CS1 (2026-10-25): the stage as ONE big slide + a strip of the others (the photo first, then every slot in order),
-//     which one is big (the photo until the first slide lands, then the newest while the set is made; a click is kept),
-//     the "3 / 8" words, the lightbox's items (the photo + the made slides)
+//   - the session strip's stacks, the phone's tabs
+//   - the stage as ONE big slide + a strip of the others (the photo first, then every slot in order), which one is big
+//     (the photo until the first slide lands, then the newest while the set is made; a click is kept), the "3 / 8" words,
+//     the lightbox's items (the photo + the made slides)
 
 import {
   CAROUSEL_READ_USD, CAROUSEL_STYLES, CAROUSEL_USD_PER_SLIDE, NANO_EDIT_MODEL, NOW_MAX, PER_STYLE, isCarouselStyle, isDeclinedReason, planSlides, readPlan,
@@ -37,10 +34,10 @@ export const STYLE_COPY: Record<CarouselStyle, { name: string; meaning: string; 
   pro: { name: "Pro", meaning: "The next pose a confident model would strike.", phone: "The next pose a confident model would strike.", cap: "1–6" },
 };
 export const CAROUSEL_COPY = {
-  // §7.1 the photo
+  // the photo
   photo: "Photo",
   change: "Change",
-  pick: "Pick", // round 11 (RULE-actions): no "…"
+  pick: "Pick", // no "…" in labels
   noPhoto: "No photo yet",
   noPhotoLine: "Upload · Library · History · a Trending post",
   rides: "The original rides with the set as its first picture.",
@@ -59,14 +56,14 @@ export const CAROUSEL_COPY = {
   metaUpload: "Uploaded",
   /** not drawn: a History picture whose character we do not know */
   aPicture: "A picture",
-  // §2 the mode row's source line
+  // the mode row's source line
   fromHistory: (run: string | null, forName: string | null) => `From History${run ? ` · run ${run}` : ""}${forName ? ` · for ${forName}` : ""}`,
   fromTrending: (handle: string, forName: string | null) => `From Trending${handle ? ` · ${handle}` : ""}${forName ? ` · for ${forName}` : ""}`,
   /** not drawn */
   fromLibrary: (forName: string | null) => `From the Library${forName ? ` · for ${forName}` : ""}`,
   /** not drawn */
   fromUpload: (forName: string | null) => `Uploaded${forName ? ` · for ${forName}` : ""}`,
-  // §7.1 the face
+  // the face
   face: "Face",
   faceLine: "Her face pictures only. Sent only when her face shows in the photo.",
   faceLinePhone: "Sent only when her face shows in the photo.",
@@ -77,14 +74,14 @@ export const CAROUSEL_COPY = {
   how1: "Gemini 3.8 Flash reads the photo once and writes one pose per slide. Nano Banana 2 makes each slide: her, a few seconds before or after the photo, same place, same light.",
   how2: "Slides come out 3:4 at 896 × 1200. A face that isn't in the photo stays out of the slides.",
   howPhone: "Gemini 3.8 Flash reads the photo once and writes a pose per slide; Nano Banana 2 makes each slide, 3:4 at 896 × 1200.",
-  // §7.2 the plan
+  // the plan
   plan: "Plan",
   count: (n: number) => (n === 1 ? "1 slide" : `${n} slides`),
   reset: "Default · 4 × 2",
   poses: "Poses",
   fewer: "One fewer",
   more: "One more",
-  // §7.3 the poses
+  // the poses
   thePoses: "The poses",
   posesWait: "Written when you run: Gemini 3.8 Flash reads the photo and writes one line per slide (≈ $0.004, on your key). They show here, next to their slide.",
   posesWaitPhone: "The poses are written when you run (Gemini 3.8 Flash, ≈ $0.004, on your key) and show under each slide on the Stage.",
@@ -96,9 +93,9 @@ export const CAROUSEL_COPY = {
   declinedPose: " — declined, retry to try again",
   /** not drawn: a slide that failed for another reason */
   failedPose: " — not made, retry to try again",
-  // §7.4 the price and Run
+  // the price and Run
   breakdown: (n: number, rate: string) => `${n} ${n === 1 ? "slide" : "slides"} × ${rate} · Nano Banana 2 · on your key`,
-  /** QP1 (2026-10-21): the slide's price quoted on the user's key */
+  /** the slide's price quoted on the user's key */
   quotedBreakdown: (n: number, rate: string) => `${n} ${n === 1 ? "slide" : "slides"} × ${rate} · Nano Banana 2 · quoted on your key`,
   quotedRunTip: (n: number, rate: string) => `Run · ⌘⏎ — ${n} × ${rate} quoted on your key, plus the read ≈ $0.004 (Gemini 3.8 Flash, on your key)`,
   pickPhotoPrice: "Pick a photo to see the price.",
@@ -108,7 +105,7 @@ export const CAROUSEL_COPY = {
   runAgain: "Run again",
   making: (k: number, n: number) => `Making ${k} of ${n}`,
   runTip: (n: number, rate: string) => `Run · ⌘⏎ — ${n} × ${rate} on your key, plus the read ≈ $0.004 (Gemini 3.8 Flash, on your key)`,
-  // §7.5 the stage
+  // the stage
   stage: "Stage",
   theSet: "The set",
   landSub: (n: number) => `${n} ${n === 1 ? "slide lands" : "slides land"} next to the original`,
@@ -120,11 +117,11 @@ export const CAROUSEL_COPY = {
   /** not drawn: a run that stopped before any slide (the read failed, say) */
   failedSub: (run: string) => `run ${run} · Nano Banana 2`,
   notMade: "Not made",
-  /** CS1: the photo's entry in the strip, its corner label when big and the header's position */
+  /** the photo's entry in the strip, its corner label when big and the header's position */
   photoEntry: "Photo",
-  /** CS1: the header's position — "3 / 8" */
+  /** the header's position — "3 / 8" */
   position: (k: number, n: number) => `${k} / ${n}`,
-  /** CS1: the big slide's own actions (the set's stay as they were) */
+  /** the big slide's own actions (the set's stay as they were) */
   open: "Open",
   openTip: "Open it full size",
   download: "Download",
@@ -148,7 +145,7 @@ export const CAROUSEL_COPY = {
   dropTitle: "Drop a photo here",
   dropLine: "One photo becomes a set of her, seconds before and after it.",
   sources: ["Upload", "Library", "History", "Trending"] as const,
-  // the photo picker (the clip picker's, CHANGES §7.1 "Change ▾ opens the same picker as the clip's")
+  // the photo picker (the clip picker's)
   pickerTitle: "Photo",
   pickerSub: "newest first",
   pickerFoot: "The original rides with the set as its first picture. Nothing is spent until you press Run.",
@@ -156,14 +153,14 @@ export const CAROUSEL_COPY = {
   /** not drawn */
   pickerEmpty: { Upload: "Drop a photo here, or choose one.", Library: "Your Library opens in its own window: pick a picture there.", History: "No pictures in History yet.", Trending: "No carousel posts in Trending right now." } as Record<string, string>,
   libraryOpen: "Open the Library",
-  // §9 the phone
+  // the phone
   paneLabel: "Studio panes",
   panes: { inputs: "Inputs", plan: "Plan", stage: "Stage" },
-  // refused (§4.5's blocks, the carousel's model)
+  // refused (the carousel's model)
   model: "Nano Banana 2",
 } as const;
 
-// ── the plan (§7.2) ──────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the plan ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 /** the tiles' state: which styles are on, and each tile's stepper (kept while a tile is off) */
 export type PlanState = { on: Record<CarouselStyle, boolean>; counts: Record<CarouselStyle, number> };
 export const DEFAULT_PLAN_STATE: PlanState = { on: { now: true, big: true, moment: true, pro: true }, counts: { now: 2, big: 2, moment: 2, pro: 2 } };
@@ -211,7 +208,7 @@ export function plannedOf(plan: CarouselPlan | null): PlannedSlot[] {
 }
 export type TileView = {
   style: CarouselStyle; name: string; meaning: string; phone: string; cap: string; on: boolean; n: number;
-  /** − fades at 1, + at the cap (§7.2) */
+  /** − fades at 1, + at the cap */
   canDec: boolean; canInc: boolean;
 };
 export function tilesOf(p: PlanState): TileView[] {
@@ -220,11 +217,11 @@ export function tilesOf(p: PlanState): TileView[] {
   }));
 }
 
-// ── the price (§7.4, prices.md) ──────────────────────────────────────────────────────────────────────────────────────
+// ── the price ────────────────────────────────────────────────────────────────────────────────────────────────────────
 export type CarouselPrice = { n: number; rate: number; usd: number; breakdown: string; runPrice: string | null; tip: string };
-/** `{n} slides × $0.028 · Nano Banana 2 · on your key`; Run ≈ n × the rate + the read ≈ $0.004 (the mock's total —
- *  8 → ≈ $0.23, 11 → ≈ $0.31, 20 → ≈ $0.56). `rate` = the dry run's per slide when it answered, else $0.028. No photo →
- *  "Pick a photo to see the price."; no style → "Pick at least one style." (not drawn) */
+/** `{n} slides × $0.028 · Nano Banana 2 · on your key`; Run ≈ n × the rate + the read ≈ $0.004 (8 → ≈ $0.23, 11 → ≈
+ *  $0.31, 20 → ≈ $0.56). `rate` = the dry run's per slide when it answered, else $0.028. No photo → "Pick a photo to see
+ *  the price."; no style → "Pick at least one style." (not drawn) */
 export function carouselPriceOf(o: { n: number; hasPhoto: boolean; rate?: number | null; quoted?: boolean }): CarouselPrice {
   const known = !!o.rate && o.rate > 0;
   const rate = known ? (o.rate as number) : CAROUSEL_USD_PER_SLIDE;
@@ -232,7 +229,7 @@ export function carouselPriceOf(o: { n: number; hasPhoto: boolean; rate?: number
   if (!o.hasPhoto) return { n: o.n, rate, usd: 0, breakdown: CAROUSEL_COPY.pickPhotoPrice, runPrice: null, tip: STUDIO_COPY.runTip };
   if (o.n <= 0) return { n: 0, rate, usd: 0, breakdown: CAROUSEL_COPY.noStyle, runPrice: null, tip: STUDIO_COPY.runTip };
   const usd = o.n * rate + CAROUSEL_READ_USD;
-  // QP1: the dry run's slide price was quoted on the user's key — the same count line, "quoted on your key"
+  // the dry run's slide price was quoted on the user's key — the same count line, "quoted on your key"
   const q = known && o.quoted === true;
   return {
     n: o.n, rate, usd,
@@ -241,7 +238,7 @@ export function carouselPriceOf(o: { n: number; hasPhoto: boolean; rate?: number
     tip: q ? CAROUSEL_COPY.quotedRunTip(o.n, r) : CAROUSEL_COPY.runTip(o.n, r),
   };
 }
-/** QP1: the dry run's slide step was quoted on the user's key */
+/** the dry run's slide step was quoted on the user's key */
 export function slideQuotedFromEstimate(est: { steps?: readonly { key?: unknown; kind?: unknown; quoted?: unknown }[] } | null | undefined): boolean {
   const s = (est?.steps ?? []).find((x) => x.key === "edit" || x.kind === "model");
   return s?.quoted === true;
@@ -252,10 +249,10 @@ export function slideRateFromEstimate(est: { steps?: readonly { key?: unknown; k
   const usd = typeof s?.usd === "number" ? s.usd : 0;
   return n > 0 && usd > 0 ? Math.round((usd / n) * 1e6) / 1e6 : null;
 }
-/** what came back: made slides × $0.028 + the read (prices.md "Carousel done" / "declined") */
+/** what came back: made slides × $0.028 + the read */
 export const setUsdText = (ok: number): string => `$${(ok * CAROUSEL_USD_PER_SLIDE + CAROUSEL_READ_USD).toFixed(2)}`;
 
-// ── the photo (§7.1) ─────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the photo ────────────────────────────────────────────────────────────────────────────────────────────────────────
 export type StudioPhoto = {
   /** on our storage (the original — never re-encoded) */
   url: string;
@@ -280,7 +277,7 @@ export function photoLinesOf(p: StudioPhoto): { title: string; meta: string } {
     : CAROUSEL_COPY.metaUpload;
   return { title: p.title || CAROUSEL_COPY.aPicture, meta };
 }
-/** the mode row's source line (§2): `From History · run 3c90 · for Elena/Valentine` */
+/** the mode row's source line: `From History · run 3c90 · for Elena/Valentine` */
 export function carouselSourceLineOf(p: StudioPhoto | null, forName: string | null): string {
   if (!p) return "";
   if (p.source === "history") return CAROUSEL_COPY.fromHistory(p.runId ? runShortId(p.runId) : null, forName);
@@ -298,7 +295,7 @@ export function splitPick(id: string): { id: string; n: number } {
 /** a Trending copy's file name ("lena.moves-2" / "lena.moves") → the handle */
 export const handleOfCopyName = (name: string): string => `@${name.replace(/^@/, "").replace(/-\d+$/, "")}`;
 
-// ── the face (§7.1): her face pictures only, ★ first ──────────────────────────────────────────────────────────────────
+// ── the face: her face pictures only, ★ first ─────────────────────────────────────────────────────────────────────────
 export type FaceAsset = { id: string; url: string; is_default: boolean; name?: string | null; label?: string | null; sort?: number; created_at?: string };
 export type FaceThumb = { id: string; url: string; star: boolean; on: boolean; title: string };
 export function faceThumbsOf(faces: readonly FaceAsset[], selected: string | null): FaceThumb[] {
@@ -327,9 +324,9 @@ export function carouselRunBodyOf(s: { photo: string; characterId: string; faceA
 }
 /** the edit step's own fixed fields (builtins/carousel.ts `edit.with` — the golden pins them to the definition) */
 export const EDIT_FIXED = { resolution: "1k", aspect_ratio: "3:4", seed: -1, top_p: 0.95, temperature: 1, thinking_level: "default", enable_web_search: false } as const;
-/** a slide's Retry (§7.5): ONE model run of Nano Banana 2 (POST /api/models/run — the Playground's core) with the plan
- *  step's prompt and pictures for that slide and the edit step's fixed fields; the character; a note naming the slide and
- *  the run; the page's own id. Nothing else runs (no read again). */
+/** a slide's Retry: ONE model run of Nano Banana 2 (POST /api/models/run — the Playground's core) with the plan step's
+ *  prompt and pictures for that slide and the edit step's fixed fields; the character; a note naming the slide and the
+ *  run; the page's own id. Nothing else runs (no read again). */
 export function retryBodyOf(s: { prompt: string; images: string[]; characterId: string | null; runId: string; label: string }, id: string): {
   model: string; inputs: Record<string, unknown>; characterId?: string; note: string; id: string;
 } {
@@ -342,7 +339,7 @@ export function retryBodyOf(s: { prompt: string; images: string[]; characterId: 
   };
 }
 
-// ── the run (§7.5): the run view → the slides ─────────────────────────────────────────────────────────────────────────
+// ── the run: the run view → the slides ────────────────────────────────────────────────────────────────────────────────
 export type SlideState = "waiting" | "making" | "made" | "declined" | "failed";
 export type Retry = { generationId: string; status: "running" | "done" | "failed"; url: string | null; error: string | null };
 export type RunSlide = {
@@ -350,7 +347,7 @@ export type RunSlide = {
   key: string;
   style: string;
   n: number;
-  /** the plan step's pose sentence (§7.3); null before the read */
+  /** the plan step's pose sentence; null before the read */
   sentence: string | null;
   /** the plan step's prompt and pictures for this slide (a Retry sends them) */
   prompt: string | null;
@@ -360,7 +357,7 @@ export type RunSlide = {
   error: string | null;
   /** made by a Retry */
   retried: boolean;
-  /** CS1: when it landed (its edit item's finishedAt, ms); null = not known (a Retry, a view without times) */
+  /** when it landed (its edit item's finishedAt, ms); null = not known (a Retry, a view without times) */
   doneAt: number | null;
 };
 export type CarouselRun = {
@@ -444,7 +441,7 @@ export function carouselRunOf(
 /** a slide can be retried: it failed, and the plan step wrote its prompt (a slide the reader gave no pose has none) */
 export const canRetry = (s: RunSlide): boolean => (s.state === "declined" || s.state === "failed") && !!s.prompt && !!s.images?.length;
 
-// ── the poses (§7.3) ─────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the poses ────────────────────────────────────────────────────────────────────────────────────────────────────────
 export type PoseRow = { key: string; text: string; tone: "ink" | "mute" | "red" };
 export type PosesView = { kind: "wait"; text: string } | { kind: "reading"; sub: string; text: string } | { kind: "lines"; sub: string; rows: PoseRow[] };
 export function posesOf(run: CarouselRun | null): PosesView {
@@ -463,7 +460,7 @@ export function posesOf(run: CarouselRun | null): PosesView {
   return { kind: "lines", sub: done ? CAROUSEL_COPY.posesSubDone(rows.length) : CAROUSEL_COPY.posesSubRead(short), rows };
 }
 
-// ── the stage (§7.5) ─────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the stage ────────────────────────────────────────────────────────────────────────────────────────────────────────
 export type SlotView = { key: string; i: number; state: SlideState; url: string | null; words: string | null; retry: boolean };
 export type CarouselStageView = {
   kind: "drop" | "filled" | "running" | "done" | "failed";
@@ -522,9 +519,8 @@ export function setZipFiles(photo: string | null, slides: readonly RunSlide[]): 
   return out;
 }
 
-// ── the stage as one big slide + the strip (slice CS1, 2026-10-25 — opus5-changes/2026-10-25-carousel-stage/BRIEF.md) ──
-// Daniel: "make the carousels more visible in studio … show bigger and i can like select which one i see and see miniature
-// icons of others". The strip: the photo first ("Photo"), then every slot in plan order with its state; one entry is big.
+// ── the stage as one big slide + the strip ───────────────────────────────────────────────────────────────────────────
+// The strip: the photo first ("Photo"), then every slot in plan order with its state; one entry is big.
 export type StripEntry = {
   /** "photo", or the slide's key ("now · 1") */
   key: string;
@@ -567,7 +563,7 @@ export function newestSlideOf(entries: readonly StripEntry[]): StripEntry | null
 /** which entry is big: the run it belongs to, its key, and who chose it ("user" = a click / a key / an arrow / a swipe —
  *  kept while that entry exists; "auto" = the stage's rule) */
 export type StageFocus = { run: string | null; key: string; by: "auto" | "user" };
-/** the stage's rule (Fable's call ◆ in the brief, plus the done case):
+/** the stage's rule:
  *   - a run new on the stage (or none yet): while the set is made → the newest slide that landed, else the photo; a set
  *     already made (opened after it finished) → its FIRST made slide, else the photo
  *   - the user's own pick is kept while it exists (no jumping after a click)
@@ -612,8 +608,8 @@ export function ratioWords(ar: number): string {
   const r = RATIOS.find(([w, h]) => Math.abs(w / h - ar) < 0.01);
   return r ? `${r[0]}:${r[1]}` : `${ar.toFixed(2)}:1`;
 }
-/** Open → the lightbox (Video's, unchanged): the photo + the made slides in the strip's order; a slide carries the photo as
- *  its "Made from" (Side by side there). `photoAr` = the photo's measured shape (the slides are 3:4) */
+/** Open → the lightbox (Video's): the photo + the made slides in the strip's order; a slide carries the photo as its
+ *  "Made from" (Side by side there). `photoAr` = the photo's measured shape (the slides are 3:4) */
 export function carouselLightboxItemsOf(o: { entries: readonly StripEntry[]; run: CarouselRun | null; name: string; photoAr?: number | null }): {
   key: string; url: string; video: false; ar: number; ratio: string; id: string; name: string; seconds: 0;
   sources: { label: string; meta: string; thumb: string | null; video: false; url: string }[]; info: { label: string; value: string }[]; file: { type: string; bytes: null }; thumb: string;
@@ -647,7 +643,7 @@ export function carouselLightboxItemsOf(o: { entries: readonly StripEntry[]; run
 
 // ── the session strip: a carousel run as a small stack with its count ───────────────────────────────────────────────
 export type SessionRun = { runId: string; startedAt: number; run: CarouselRun };
-export type StackTile = { runId: string; a: string | null; b: string | null; count: string; current: boolean; running: boolean; title: string; /** PG1: a running stack's bar — slides made of planned; null = not running */ pct: number | null };
+export type StackTile = { runId: string; a: string | null; b: string | null; count: string; current: boolean; running: boolean; title: string; /** a running stack's bar — slides made of planned; null = not running */ pct: number | null };
 export function carouselSessionOf(runs: readonly SessionRun[], currentId: string | null): { head: string; tiles: StackTile[] } {
   const sorted = [...runs].sort((x, y) => y.startedAt - x.startedAt);
   const running = sorted.filter((x) => x.run.status === "running").length;
@@ -669,7 +665,7 @@ export function carouselSessionOf(runs: readonly SessionRun[], currentId: string
   };
 }
 
-// ── the phone (§9) ───────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the phone ────────────────────────────────────────────────────────────────────────────────────────────────────────
 export type CarouselPane = "inputs" | "plan" | "stage";
 export const CAROUSEL_PANES: readonly CarouselPane[] = ["inputs", "plan", "stage"];
 export function carouselTabsOf(active: CarouselPane, stageNews: boolean): { key: CarouselPane; label: string; on: boolean; dot: boolean }[] {

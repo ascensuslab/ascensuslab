@@ -1,39 +1,28 @@
-// Direct-to-R2 upload, the only client upload path: ask /api/upload/presign
-// for a short-lived signed URL, then PUT the file straight to the bucket —
-// Vercel never sees the bytes (its functions cap request bodies at ~4.5 MB,
-// which large images and every video blow through). The signature pins the
-// exact Content-Type and byte size, so the File must be sent unmodified.
-// The poster (2026-10-06, docs/INSTANT.md §3 — "everything instant"): after a video's PUT the browser captures
-// its frame at 0.5 s (a detached <video> on the file's blob URL → canvas, longest edge 720, JPEG 0.82) and
-// PUTs it beside the video as `<key>.poster.jpg` (presign `{ posterFor, size }`), so every grid shows the
-// still and never opens the mp4. Awaited (well under a second), but a failure only warns: the video URL is
-// returned either way (GET /api/media/poster makes a missing one later). Browser only (no `document` → skipped).
-// References (LB2, 2026-11-04 — docs/LIBRARY.md "References"; Daniel: "I just add a random picture to the reference on
-// anything. That should actually go to the library … as like references"): a PICTURE uploaded WITHOUT a scope (every input
-// slot — the Studio's, the Playground's, the LLM page's; uploads/{account}/…) is filed into the Library after its PUT:
-// POST /api/wardrobe { kind: "misc", folder: "props/references", url, name, width, height } through addWardrobeItem (it
-// drops the client caches), the size read as the Library's own upload reads it (src/lib/imageSize.ts). AWAITED — the row
-// exists before the run that uses the picture is created (createRun records the use) — but it never fails the upload: a
-// filing error is one console.warn and the URL is returned either way. Videos (clips) and scoped uploads (the
-// Characters', the Library's own) file nothing. The route answers the existing row for a URL already filed (a reuse).
-// Progress (UI1, 2026-11-11 — the reference slots' upload bar, the handoff's CHANGES §2 "Uploading": the upload fills the
-// first 70 %): with `onProgress` and an XMLHttpRequest in the window, the PUT goes through XHR so its `upload.onprogress`
-// can say how much of the file went up — the same presign, the same URL, the same Content-Type header, the same File body,
-// the same answers (a non-2xx → "upload failed (HTTP n)", the retry once). `onProgress(fraction)` hears 0 when a PUT
-// starts (again on the retry), each new fraction of the bytes sent — held at 0.99 at most, since a browser reports every
-// byte sent before the PUT has answered — and 1 ONLY when the PUT answered 2xx (a refused one never says 1). Without
-// `onProgress` (or without XHR — a server, a test) the PUT is the plain fetch below, unchanged.
+// Direct-to-R2 upload, the only client upload path: ask /api/upload/presign for a short-lived signed URL, then PUT the
+// file straight to the bucket — Vercel never sees the bytes (its functions cap request bodies at ~4.5 MB). The
+// signature pins the exact Content-Type and byte size, so the File must be sent unmodified.
+// Poster (docs/INSTANT.md): after a video's PUT the browser captures its frame at 0.5 s (a detached <video> on the
+// blob URL → canvas, longest edge 720, JPEG 0.82) and PUTs it beside the video as `<key>.poster.jpg` (presign
+// `{ posterFor, size }`), so grids show the still and never open the mp4. Awaited, but a failure only warns (GET
+// /api/media/poster makes a missing one later). Browser only (no `document` → skipped).
+// References (docs/LIBRARY.md "References"): a PICTURE uploaded WITHOUT a scope (any input slot; uploads/{account}/…) is
+// filed into the Library after its PUT: POST /api/wardrobe { kind: "misc", folder: "props/references", … } through
+// addWardrobeItem (it drops the client caches). AWAITED — the row exists before the run that uses the picture is
+// created (createRun records the use) — but it never fails the upload. Videos and scoped uploads file nothing. The route
+// answers the existing row for a URL already filed.
+// Progress: with `onProgress` and an XMLHttpRequest in the window, the PUT goes through XHR so `upload.onprogress` can
+// report — same presign, URL, Content-Type, body and answers. `onProgress(fraction)` hears 0 when a PUT starts (again on
+// the retry), each new fraction sent — capped at 0.99, since a browser reports every byte sent before the PUT has
+// answered — and 1 ONLY when the PUT answered 2xx. Without `onProgress` (or XHR) the PUT is a plain fetch.
 
 import { fileImageSize } from "@/lib/imageSize";
 import { POSTER_AT_SECONDS, POSTER_MAX_EDGE } from "@/lib/poster";
 import { LIBRARY_REFERENCES, addWardrobeItem } from "@/lib/wardrobe";
 
-/** Where a picture is filed (docs/CHARACTERS_BULK_WAN.md §2 + "Wardrobe (2026-09-25b)" + "Misc
- *  (2026-09-30)"), pictures only: { kind: "refs", characterId } → characters/{user}/{characterId}/refs/
- *  (a character's face / body / expression sheet — the route checks the character is the
- *  caller's); { kind: "wardrobe" } → wardrobe/{user}/outfit/, { kind: "backgrounds" } →
- *  wardrobe/{user}/background/ and { kind: "misc" } → wardrobe/{user}/misc/ (the account-wide
- *  library; no character). Without a scope a file goes to uploads/{user}/ as always. */
+/** Where a picture is filed, pictures only: { kind: "refs", characterId } → characters/{user}/{characterId}/refs/
+ *  (the route checks the character is the caller's); { kind: "wardrobe" } → wardrobe/{user}/outfit/,
+ *  { kind: "backgrounds" } → wardrobe/{user}/background/ and { kind: "misc" } → wardrobe/{user}/misc/ (the
+ *  account-wide library). Without a scope a file goes to uploads/{user}/. */
 export type PresignScope = { kind: "refs"; characterId: string } | { kind: "wardrobe" | "backgrounds" | "misc" };
 export const PRESIGN_SCOPE_KINDS: readonly PresignScope["kind"][] = ["refs", "wardrobe", "backgrounds", "misc"];
 /** How much of the file's PUT went up, 0…1 (see the header): 1 only once the PUT answered 2xx. */
@@ -46,7 +35,7 @@ export async function uploadFile(file: File, opts?: { scope?: PresignScope; onPr
   return url;
 }
 
-/** LB2: an input's picture → the Library's Misc / references (see the header). Never throws; a failure is one console.warn. */
+/** an input's picture → the Library's Misc / references (see the header). Never throws; a failure is one console.warn. */
 async function fileReference(file: File, url: string): Promise<void> {
   try {
     const size = await fileImageSize(file).catch(() => null);

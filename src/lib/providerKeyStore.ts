@@ -1,30 +1,25 @@
-// Per-user provider keys — the store (PK1, 2026-10-30 — docs/PROVIDER_KEYS.md; Daniel: "make runpod/atlas/openrouter all
-// be through private keys … any user can add their own keys" → "go"; no app key, no app fallback). The Atlas BYOK store
-// of Phase Z3 / phase-ai (several named keys per account, one active — docs/ATLAS_KEYS.md) with `provider` first-class:
-// every rule below holds per (user, provider). Server-only. atlasKeyStore.ts is a set of thin wrappers over it (the
-// Atlas provider, the old names and shapes) so its importers do not change.
+// Per-user provider keys — the store (docs/PROVIDER_KEYS.md). Server-only. Several named keys per (user, provider), one
+// active; no app key, no app fallback. atlasKeyStore.ts is a set of thin wrappers over it for the Atlas provider.
 //
 // Keys are AES-256-GCM-encrypted with ATLAS_KEY_SECRET (the name stays: it decrypts every stored provider key) before
-// they touch the database and are NEVER returned to a browser — the UI only ever sees name + key_last4 (+ `extra`,
-// never secret: RunPod's endpoint ids). The provider_keys table (phase-bs; atlas_keys before it) has RLS on with zero
-// policies; all access is service-role, scoped by user_id here.
+// they touch the database and are NEVER returned to a browser — the UI only ever sees name + key_last4 (+ `extra`, never
+// secret: RunPod's endpoint ids). The provider_keys table has RLS on with zero policies; all access is service-role,
+// scoped by user_id here.
 //
 // A row per key — id · provider · name · active · deleted_at · extra. Exactly one ACTIVE undeleted key per (user,
-// provider) (partial unique index provider_keys_one_active): the provider's calls run on it. A delete is SOFT — the
-// ciphertext is blanked, name + last4 stay, so old rows can still say "Work key ····99ee (deleted)". Activation is two
-// UPDATEs (clear the others of that provider, set one) — there is no RPC (agents never touch the schema); the unique
-// index makes a concurrent activation lose loudly (23505) and the loser retries once.
+// provider) (partial unique index provider_keys_one_active). A delete is SOFT — the ciphertext is blanked, name + last4
+// stay, so old rows can still say "Work key ····99ee (deleted)". Activation is two UPDATEs (clear the others, set one) —
+// no RPC; the unique index makes a concurrent activation lose loudly (23505) and the loser retries once.
 //
 // A key is checked with its provider before it is stored (free calls): Atlas validateAtlasKey, OpenRouter GET
-// /api/v1/key, RunPod GET /v2/{endpoint}/health — the key AND its endpoint (a RunPod key needs its endpoint id per
-// worker in `extra.endpoints`, refused without one before any call).
+// /api/v1/key, RunPod GET /v2/{endpoint}/health — the key AND its endpoint (a RunPod key needs its endpoint id per worker
+// in `extra.endpoints`).
 //
-// A missing / too-short ATLAS_KEY_SECRET fails LOUD — on a read as on a write (PK1 C, Fable 2026-10-30: it never reads as
-// "no key"): ProviderKeyConfigError, 503 at the key routes, a failed step with these words in the engine. A row that
-// does not decrypt under a PRESENT secret (another deploy's) still reads as unset — the UI asks for the key again.
+// A missing / too-short ATLAS_KEY_SECRET fails LOUD — on a read as on a write, never as "no key":
+// ProviderKeyConfigError, 503 at the key routes. A row that does not decrypt under a PRESENT secret (another deploy's)
+// reads as unset — the UI asks for the key again.
 
-// the cipher moved to secretBox.ts (TH2, 2026-11-01 — a pure move: the same format, the same loud missing secret); the
-// error class and its words are re-exported so every importer of this module stays as it is
+// the cipher lives in secretBox.ts; the error class and its words are re-exported so every importer stays as it is
 import { KEY_SECRET_MISSING, ProviderKeyConfigError, decryptKey, encryptKey } from "@/lib/secretBox";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getAtlasBalance, validateAtlasKey } from "@/lib/atlas";
@@ -56,11 +51,10 @@ export class ProviderKeyInputError extends Error {
 
 const TABLE = "provider_keys";
 
-/** A stored ciphertext → the key, or null. A row that fails to DECRYPT (stored under a different
- *  ATLAS_KEY_SECRET — e.g. the local-dev secret vs the Vercel one on the shared database)
- *  degrades to null: the UI asks for the key again and a re-paste stores it under the current
- *  secret. A MISSING (or too short) secret throws ProviderKeyConfigError (a half-configured deploy
- *  must be loud — PK1 C fixed the check, which compared against words secretKey() never said). */
+/** A stored ciphertext → the key, or null. A row that fails to DECRYPT (stored under a different ATLAS_KEY_SECRET —
+ *  e.g. the local-dev secret vs the Vercel one on the shared database) degrades to null: the UI asks for the key again
+ *  and a re-paste stores it under the current secret. A MISSING (or too short) secret throws ProviderKeyConfigError (a
+ *  half-configured deploy must be loud). */
 function readCiphertext(stored: string | null | undefined, provider: ProviderId): string | null {
   if (!stored) return null; // "" = a soft-deleted key
   try {
@@ -148,7 +142,7 @@ async function checkWithProvider(provider: ProviderId, plain: string, extra: Pro
   }
 }
 
-// ── reads ──────────────────────────────────────────────────────────────────
+// ── reads ──
 
 const activeFirst = (list: KeyInfo[]): KeyInfo[] => [...list.filter((k) => k.active), ...list.filter((k) => !k.active)];
 const stateOf = (keys: KeyInfo[], deleted: DeletedKey[]): KeyState => {
@@ -158,7 +152,7 @@ const stateOf = (keys: KeyInfo[], deleted: DeletedKey[]): KeyState => {
 };
 
 /** The user's live keys of one provider (undeleted): the active one first, then oldest → newest. A missing table /
- *  transient error reads as "no keys" (the same degrade as before phase-ai). */
+ *  transient error reads as "no keys". */
 export async function listProviderKeys(db: SupabaseClient, userId: string, provider: ProviderId): Promise<KeyInfo[]> {
   const { data, error } = await db
     .from(TABLE).select(COLS)
@@ -180,16 +174,15 @@ export async function listDeletedProviderKeys(db: SupabaseClient, userId: string
   return data.map(deletedOf);
 }
 
-/** One provider's state (the Atlas key route's answer, the (app) layout's seed until PK1 C): the live keys, the deleted
- *  ones (attribution), the active one, and the legacy `set` / `last4` derived from it. */
+/** One provider's state: the live keys, the deleted ones (attribution), the active one, and the legacy `set` / `last4`
+ *  derived from it. */
 export async function getProviderKeyState(db: SupabaseClient, userId: string, provider: ProviderId): Promise<KeyState> {
   const [keys, deleted] = await Promise.all([listProviderKeys(db, userId, provider), listDeletedProviderKeys(db, userId, provider)]);
   return stateOf(keys, deleted);
 }
 
-/** Every provider's state in ONE read (the keys route and the (app) layout from PK1 C). The same rules as
- *  getProviderKeyState per provider; a read error reads as "no keys" everywhere; a row of a provider the registry does
- *  not hold is ignored. */
+/** Every provider's state in ONE read (the keys route and the (app) layout). The same rules as getProviderKeyState per
+ *  provider; a read error reads as "no keys" everywhere; a row of a provider the registry does not hold is ignored. */
 export async function getProviderKeyStates(db: SupabaseClient, userId: string): Promise<ProviderKeyStates> {
   const { data, error } = await db
     .from(TABLE).select(`${COLS}, provider`)
@@ -306,7 +299,7 @@ export async function getProviderKeyBalances<P extends ProviderId>(db: SupabaseC
   });
 }
 
-// ── writes ─────────────────────────────────────────────────────────────────
+// ── writes ──
 
 /** Make `id` the user's one active key of its provider: clear the provider's others, set this one. A concurrent
  *  activation makes the set lose on provider_keys_one_active (23505) — then the pair runs once more (the last writer
@@ -429,7 +422,7 @@ export async function softDeleteProviderKey(db: SupabaseClient, userId: string, 
   }
 }
 
-// ── what the callers resolve ──────────────────────────────────────────────
+// ── what the callers resolve ──
 
 /** A RunPod worker's auth on the user's own account: the active RunPod key + its endpoint id for that worker, or null
  *  (no active key, undecryptable, or no endpoint given for the worker) — the caller answers 428 no_runpod_key. */

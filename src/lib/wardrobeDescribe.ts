@@ -1,15 +1,13 @@
-// The wardrobe's one-line descriptions — PURE (slice H4 addendum, 2026-10-14; migration
-// supabase/phase-bb-wardrobe-descriptions.sql). Since AN1 (2026-10-29 — Daniel: "We don't need the guessing of the
-// outfits": the outfit pick and the model-written describe are gone, no model is called for the wardrobe) the line is
-// only ever DERIVED from an outfit's phase-al `labels`, free (descriptionOfLabels: the garments, then the vibe, then the
-// settings, trimmed to 120 at a separator; description_model "labels", cost 0): written when an outfit is saved with
-// labels (save_to_wardrobe — derivedColumnsOf) and re-derived on every labels write (wardrobeServer.writeWardrobeLabels).
-// An upload without labels has no line; a line written from the picture before AN1 is kept.
+// The wardrobe's one-line descriptions — PURE. No model is called: the line is only ever DERIVED from an outfit's
+// `labels`, free (descriptionOfLabels: the garments, then the vibe, then the settings, trimmed to 120 at a separator;
+// description_model "labels", cost 0): written when an outfit is saved with labels (save_to_wardrobe —
+// derivedColumnsOf) and re-derived on every labels write (wardrobeServer.writeWardrobeLabels). An upload without labels
+// has no line; an older line written from the picture is kept.
 // The sheets and the Studio name an outfit by displayNameOf (the description, else labels.name humanized, else the file
 // name). LABEL_SHAPE_WORDS is the wardrobe_label tool's shape (re-exported by mcp/tools/manage.ts). No server import:
 // the client reads displayNameOf; the golden (npm run wardrobe:labels-golden) reads all of it.
 
-/** The label shape, verbatim from Daniel's labelling run (moved here from mcp/tools/manage.ts, which re-exports it). */
+/** The label shape, verbatim from the labelling run (mcp/tools/manage.ts re-exports it). */
 export const LABEL_SHAPE_WORDS =
   '{name, category: "full outfit"|"top"|"bottom"|"swimwear"|"dress"|"accessory", folder (casual|streetwear|lounge|going-out|gym|swim|fall-winter|dress|lingerie), ' +
   'garments[], footwear, accessories[], colors[], vibe, settings[], season[], coverage, tags[] (lowercase, ≈8 per item), quality: "good"|"ok", notes, ' +
@@ -40,10 +38,10 @@ export function cutAt(line: string, max = DESCRIPTION_MAX): string {
   return s.slice(0, max).trim();
 }
 
-/** The line derived from phase-al labels — "white cropped crewneck sweatshirt, black biker shorts · cozy loungewear ·
- *  home, street day, gym": the garments, then the vibe, then the settings, trimmed to 120 at a separator (the settings go
- *  first, then the vibe, then garments from the end). No garments → labels.name humanized stands in. null = nothing to
- *  derive (no labels, or none of those fields). */
+/** The line derived from the labels — "white cropped crewneck sweatshirt, black biker shorts · cozy loungewear ·
+ *  home, street day, gym": the garments, then the vibe, then the settings, trimmed to 120 at a separator (the settings
+ *  go first, then the vibe, then garments from the end). No garments → labels.name humanized stands in. null = nothing
+ *  to derive (no labels, or none of those fields). */
 export function descriptionOfLabels(labels: unknown): string | null {
   if (!labels || typeof labels !== "object" || Array.isArray(labels)) return null;
   const l = labels as Obj;

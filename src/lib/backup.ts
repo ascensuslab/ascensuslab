@@ -1,30 +1,27 @@
 import { gzipSync } from "node:zlib";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-// The nightly database backup (docs/BACKUP.md; docs/HAIRLINE_PLAN.md E0 / D12, Daniel 2026-10-12: the Supabase org
-// is on the Free plan — no backups, no PITR — so a dump must exist before the first Hairline migration and keep
-// existing). The auth users (seven fields, no secrets) and every public table are read with the service role, written as gzipped JSON Lines to the PRIVATE bucket
-// at backups/<YYYY-MM-DD>/<table>.jsonl.gz, then a manifest; dumps older than 14 days are pruned.
+// The nightly database backup (docs/BACKUP.md). The auth users (seven fields, no secrets) and every public table are read
+// with the service role, written as gzipped JSON Lines to the PRIVATE bucket at backups/<YYYY-MM-DD>/<table>.jsonl.gz,
+// then a manifest; dumps older than 14 days are pruned.
 // Pure-ish: the reads go through the admin client handed in, the writes through a BackupStore handed in, the clock is
 // injectable — so scripts/backup-golden.mts drives the whole run against fakes and pins the bytes.
-// Page size (2026-10-30): a table may read smaller pages than the default 1,000 (`pageSize` below). The reason is the
-// role's STATEMENT TIMEOUT, not memory or the run's time box: one PostgREST read is one statement, and a 1,000-row page of
-// a table with big jsonb rows (workflow_runs' inputs / outputs / items) was cancelled by it ("canceling statement due to
-// statement timeout" — the 2026-10-30 manifest skipped workflow_runs while the whole run took 48 s of its 280 s). Smaller
-// pages = more, shorter statements; the keyset paging makes the rows and their order identical whatever the size.
+// Page size: a table may read smaller pages than the default 1,000 (`pageSize`). The reason is the role's STATEMENT
+// TIMEOUT, not memory or the run's time box: one PostgREST read is one statement, and a 1,000-row page of a table with big
+// jsonb rows gets cancelled. Smaller pages = more, shorter statements; keyset paging keeps the rows and their order
+// identical whatever the size.
 
 /** A table, the column its rows are ordered (and keyset-paged) by — its primary key — and, for a table whose rows are
  *  heavy, its own page size (the statement timeout — see above; absent = the run's page size, 1,000 by default). */
 export type BackupTable = { name: string; key: string; pageSize?: number };
 
-/** The tables that read smaller pages (rows per PostgREST read): workflow_runs (big jsonb — its 1,000-row page hit the
- *  statement timeout on 2026-10-30) and workflow_steps (the largest table, 72.7 MB that night). */
+/** The tables that read smaller pages (rows per PostgREST read): workflow_runs (big jsonb — a 1,000-row page hits the
+ *  statement timeout) and workflow_steps (the largest table). */
 const PAGE_SIZES: Record<string, number> = { workflow_runs: 100, workflow_steps: 250 };
 
-/** Every public table, 2026-10-12, largest first (the brief's list). The key is each table's primary key from
- *  supabase/schema.sql + the phase files: `id` everywhere (atlas_keys moved user_id → id in phase-ai; renamed provider_keys in phase-bs) except
- *  app_settings (`key`). `_backup_profiles_pre_rescale` is skipped on purpose (a one-off copy from phase-c).
- *  A NEW table must be added here — the cron dumps only what is listed. */
+/** Every public table, largest first. The key is each table's primary key: `id` everywhere except app_settings (`key`).
+ *  `_backup_profiles_pre_rescale` is skipped on purpose (a one-off copy). A NEW table must be added here — the cron dumps
+ *  only what is listed. */
 export const BACKUP_TABLES: BackupTable[] = [
   "generations",
   "bulk_items",
@@ -96,8 +93,8 @@ export async function dumpTable(
 
 /** The name auth users carry in the manifest, the answer and the object key (backups/<date>/auth_users.jsonl.gz). */
 export const AUTH_USERS = "auth_users";
-/** The ONLY fields kept per auth user, in this order (coordinator, 2026-10-12): enough to re-create each user with the
- *  same id so every `user_id` re-links. Never tokens, never password hashes, never identities (their provider tokens). */
+/** The ONLY fields kept per auth user, in this order: enough to re-create each user with the same id so every `user_id`
+ *  re-links. Never tokens, never password hashes, never identities (their provider tokens). */
 export const AUTH_USER_FIELDS = ["id", "email", "created_at", "last_sign_in_at", "email_confirmed_at", "app_metadata", "user_metadata"] as const;
 
 /**
@@ -171,8 +168,8 @@ const DATED = /^backups\/(\d{4})-(\d{2})-(\d{2})\//;
 const DAY_MS = 86_400_000;
 
 /**
- * Which keys the prune deletes (pure): only keys under backups/<YYYY-MM-DD>/ whose date is MORE than `keepDays`
- * days before `today` (today 2026-10-12, keep 14 → 2026-09-28 stays, 2026-09-27 goes: today + the 14 days before).
+ * Which keys the prune deletes (pure): only keys under backups/<YYYY-MM-DD>/ whose date is MORE than `keepDays` days
+ * before `today` (today 2026-10-12, keep 14 → 2026-09-28 stays, 2026-09-27 goes: today + the 14 days before).
  * Anything else — a key outside backups/, an undated or unparseable folder, a date in the future — is never touched.
  */
 export function prunePlan(keys: string[], today: string, keepDays = KEEP_DAYS): { keys: string[]; dates: string[] } {

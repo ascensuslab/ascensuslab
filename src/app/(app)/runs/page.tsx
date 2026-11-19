@@ -1,5 +1,4 @@
-// `/runs` (retired 2026-10-12, slice U2 — Hairline README §8: "Runs is merged into History"; D10: one redirect each, U8
-// removes the route).
+// `/runs` is an old address: Runs was merged into History; kept as a redirect for bookmarks.
 
 import { redirect } from "next/navigation";
 

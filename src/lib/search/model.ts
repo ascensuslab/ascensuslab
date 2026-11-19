@@ -1,19 +1,15 @@
-// Search · ⌘K — the PURE core (Hairline A2, 2026-10-13 — round 7 CHANGES §2 "Search · ⌘K", the phone package's CHANGES
-// §2 "Search"; slice brief opus5-changes/2026-10-12-hairline/a2/BRIEF.md; D14 "search is search and jump only").
-// Client-safe, no React, no network: the route (src/lib/search/server.ts), the palette, the phone screen and the golden
-// (scripts/search-golden.mts) all read it. What lives here:
-//   - the copy (CHANGES §2 "Copy" verbatim, the phone's differences; the strings the spec does not draw are marked);
-//   - the groups in their fixed order (CHANGES §2 "Groups (this order)": Runs · Outputs · Reviews · Characters ·
-//     Workflows · Models — then the two the brief adds past the drawing: Trending, and the matches in notes / prompts);
-//   - parseQuery: what a typed query asks for — an id prefix (the 4-hex short id, a whole uuid, "fde5/c-008",
-//     "rv_3c1a", a character's 8-hex id), a review "Plan 3", a state word ("failed", "running"), a day ("yesterday"),
-//     and the words themselves (the ilike pattern, escaped);
-//   - idRange: a hex prefix as a range on the uuid primary key (phase-av: no id::text index — the pk btree serves it);
+// Search · ⌘K — the PURE core. Search is search and jump only. Client-safe, no React, no network: the route
+// (search/server.ts), the palette, the phone screen and the golden (scripts/search-golden.mts) all read it:
+//   - the copy and the groups in their fixed order (Runs · Outputs · Reviews · Characters · Workflows · Models ·
+//     Trending · notes / prompts);
+//   - parseQuery: what a typed query asks for — an id prefix (the 4-hex short id, a whole uuid, "fde5/c-008", "rv_3c1a",
+//     a character's 8-hex id), a review "Plan 3", a state word, a day, and the words (the ilike pattern, escaped);
+//   - idRange: a hex prefix as a range on the uuid primary key (no id::text index — the pk btree serves it);
 //   - the routes per kind (Enter opens the thing), the context chip, the id grammar (mono), the stops for ↑ / ↓;
-//   - the words that depend on the viewer's clock (the right column, "last used today") — computed in the browser from
-//     the ISO the route sends, so the server's time zone never shows.
+//   - the words that depend on the viewer's clock — computed in the browser from the ISO the route sends, so the
+//     server's time zone never shows.
 
-// ── the copy ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the copy ──
 export const SEARCH_COPY = {
   dialog: "Search",
   placeholder: "Search ids, runs, characters, models, workflows",
@@ -21,10 +17,9 @@ export const SEARCH_COPY = {
   inputLabel: "Search ids, runs, characters, models and workflows",
   esc: "esc",
   recent: "Recent",
-  /** not drawn (CHANGES §2 "Open": "A few suggestions in the empty state") — Fable's word for the group */
+  /** the empty state's suggestions group */
   suggestions: "Suggestions",
   noMatch: (q: string) => `Nothing matches “${q}”.`,
-  /** not drawn (CHANGES §2 "Open": "no show more is drawn") */
   showMore: "Show more",
   foot: { move: "move", open: "open", note: "Search and jump only" },
   running: "Running",
@@ -35,9 +30,9 @@ export const SEARCH_COPY = {
   run: (id: string) => `run ${id}`,
 } as const;
 
-// ── the groups ───────────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the groups ──
 export type GroupKey = "runs" | "outputs" | "reviews" | "characters" | "workflows" | "models" | "trending" | "text";
-/** The fixed order (CHANGES §2 Copy table; Trending and the text matches are the brief's additions, after the drawn six). */
+/** The fixed order. */
 export const GROUP_ORDER: readonly GroupKey[] = ["runs", "outputs", "reviews", "characters", "workflows", "models", "trending", "text"];
 export const GROUP_LABEL: Record<GroupKey | "recent" | "suggest", string> = {
   runs: "Runs",
@@ -46,30 +41,29 @@ export const GROUP_LABEL: Record<GroupKey | "recent" | "suggest", string> = {
   characters: "Characters",
   workflows: "Workflows",
   models: "Models",
-  // LT1 (2026-11-04, Daniel: "rename the trending to 'Trending Hub'"): the group of the page's profiles and tags
+  // the group of the Trending Hub page's profiles and tags
   trending: "Trending Hub",
-  /** not drawn (CHANGES §2 "Open": "Matches in notes and prompt text: no group") */
   text: "In notes and prompts",
   recent: SEARCH_COPY.recent,
   suggest: SEARCH_COPY.suggestions,
 };
 export const isGroupKey = (v: unknown): v is GroupKey => typeof v === "string" && (GROUP_ORDER as readonly string[]).includes(v);
-/** rows per group (the brief: ≤ 8; "Show more" past 8 — the prototype drew 3) */
+/** rows per group ("Show more" past it) */
 export const PER_GROUP = 8;
 /** what "Show more" asks for */
 export const MORE_LIMIT = 40;
-/** the shortest query that searches (the brief: ≥ 2 characters) */
+/** the shortest query that searches */
 export const MIN_QUERY = 2;
-/** the client's debounce (the brief) */
+/** the client's debounce */
 export const DEBOUNCE_MS = 150;
 
-// ── the rows ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the rows ──
 export type SearchKind = "run" | "output" | "review" | "character" | "workflow" | "model" | "profile" | "tag" | "text";
 export type Lead =
-  /** a still: its real shape (width ÷ height) — the phone draws it, the desktop keeps the 18 × 32 crop (the brief) */
+  /** a still: its real shape (width ÷ height) — the phone draws it, the desktop keeps the 18 × 32 crop */
   | { type: "still"; src: string | null; ar: number; failed: boolean }
-  /** INT1 (CHANGES §8): `figure` = a character with no picture who has a figure (a woman — a man has none, DECISIONS 12): her
-   *  01 figure on --m-tile in its place; a profile or a man with none: the empty tile */
+  /** `figure` = a character with no picture who has a figure (a woman — a man has none): her 01 figure on --m-tile in its
+   *  place; a profile or a man with none: the empty tile */
   | { type: "avatar"; src: string | null; figure?: boolean }
   | { type: "icon"; icon: "workflow" | "model" | "tag" };
 /** a piece of a sub-line: the matched words of a note / prompt are `hit` */
@@ -93,13 +87,13 @@ export type SearchRow = {
   lastUsedAt?: string | null;
   href: string;
   lead: Lead;
-  /** the context chip when this row is selected (CHANGES §2 "Context chip value") */
+  /** the context chip when this row is selected */
   chip: string;
 };
 export type SearchGroup = { key: GroupKey | "recent" | "suggest"; label: string; rows: SearchRow[]; more: boolean };
 export type SearchAnswer = { q: string; groups: SearchGroup[] };
 
-// ── the query ────────────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the query ──
 export type StatusWord = "failed" | "running" | "finished";
 export type ReviewKindWord = "plan" | "sources" | "results" | "compare" | "custom";
 export type Parsed = {
@@ -176,7 +170,7 @@ export function parseQuery(raw: string): Parsed {
 }
 
 const asUuid = (hex32: string) => `${hex32.slice(0, 8)}-${hex32.slice(8, 12)}-${hex32.slice(12, 16)}-${hex32.slice(16, 20)}-${hex32.slice(20)}`;
-/** a hex prefix as the uuid range it names: id >= gte and id <= lte (the pk btree serves it; phase-av) */
+/** a hex prefix as the uuid range it names: id >= gte and id <= lte (the pk btree serves it) */
 export function idRange(hex: string): { gte: string; lte: string } {
   const h = hex.toLowerCase().replace(/[^0-9a-f]/g, "").slice(0, 32);
   return { gte: asUuid(h.padEnd(32, "0")), lte: asUuid(h.padEnd(32, "f")) };
@@ -217,15 +211,14 @@ export function dayRange(word: string, now: number, tzOffsetMin: number): { from
   return { from: new Date(from).toISOString(), to: new Date(from + 86_400_000).toISOString() };
 }
 
-// ── the routes per kind (Enter opens the thing; the brief's table) ─────────────────────────────────────────────────
+// ── the routes per kind (Enter opens the thing) ──
 export const HREF = {
   run: (uuid: string) => `/history/${uuid}`,
-  /** an old bar row (a Studio video / swap / upscale / model run, D10): it has no run view (U2's run view reads
-   *  workflow runs) — History, the row named in ?run= (read by no page yet: a flag for review) */
+  /** an old non-workflow row (a Studio video / swap / upscale / model run): it has no run view (the run view reads
+   *  workflow runs) — History, the row named in ?run= (no page reads it yet) */
   barRun: (uuid: string, item?: string | null) => `/history?run=${uuid}${item ? `&item=${item}` : ""}`,
   /** "c-005" / "p-041" under its run (a short id or a child's uuid resolves server-side: resolveRun.ts) */
   output: (runUuid: string, item: string) => `/history/${runUuid}/${item}`,
-  /** R2 (2026-10-17): the reviews moved from the Agent tab to /reviews */
   review: (id: string) => `/reviews/${id}`,
   workflow: (ref: string) => `/workflows/${encodeURIComponent(ref)}`,
   character: (id: string) => `/characters/${id}`,
@@ -235,13 +228,13 @@ export const HREF = {
   text: (runUuid: string) => `/history/${runUuid}`,
 } as const;
 
-// ── ids, the chip ────────────────────────────────────────────────────────────────────────────────────────────────────
-/** The app's real id grammar (the phone package's "use the app's real id grammar"): a run "fde5", an output
- *  "fde5/c-008" / "41d2/p-1000", a review "rv_3c1a", a character "57ca70db", a whole uuid. */
+// ── ids, the chip ──
+/** The app's id grammar: a run "fde5", an output "fde5/c-008" / "41d2/p-1000", a review "rv_3c1a", a character
+ *  "57ca70db", a whole uuid. */
 export const ID_RE = /^([0-9a-f]{4}(\/[cp]-\d{3,4})?|rv_[0-9a-f]{4}|[0-9a-f]{8}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 export const looksLikeId = (s: string): boolean => ID_RE.test(s.trim());
 
-/** The chip for a selected row (CHANGES §2): a review → "{label} · {first part of the sub-line}"; else the label. */
+/** The chip for a selected row: a review → "{label} · {first part of the sub-line}"; else the label. */
 export function rowChip(kind: SearchKind, label: string, sub: string): string {
   if (kind === "review") {
     const first = sub.split(" · ")[0];
@@ -250,13 +243,13 @@ export function rowChip(kind: SearchKind, label: string, sub: string): string {
   return label;
 }
 
-/** The phone chip: the trimmed query, mono when it is an id; hidden when empty (phone CHANGES §2 "Chip"). */
+/** The phone chip: the trimmed query, mono when it is an id; hidden when empty. */
 export function phoneChip(typed: string): { text: string; mono: boolean } | null {
   const t = typed.trim();
   return t ? { text: t, mono: looksLikeId(t) } : null;
 }
 
-// ── the stops (↑ / ↓ move through every row and every "Show more" — CHANGES §2 "Behaviour") ──────────────────────
+// ── the stops (↑ / ↓ move through every row and every "Show more") ──
 export type Stop = { type: "row"; row: SearchRow; group: string } | { type: "more"; group: GroupKey };
 export function stopsOf(groups: readonly SearchGroup[]): Stop[] {
   const out: Stop[] = [];
@@ -269,7 +262,7 @@ export function stopsOf(groups: readonly SearchGroup[]): Stop[] {
 /** ↓ / ↑ (no wrap; ↑ stops at the first row, ↓ at the last stop) */
 export const moveSel = (sel: number, delta: 1 | -1, stops: number): number => Math.max(0, Math.min(stops - 1, sel + delta));
 
-// ── the words that follow the viewer's clock ────────────────────────────────────────────────────────────────────────
+// ── the words that follow the viewer's clock ──
 const SHORT_DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const dayStart = (ms: number) => {
@@ -308,7 +301,7 @@ export function subOf(r: Pick<SearchRow, "sub" | "lastUsedAt">, now: number): st
   return w ? `${r.sub} · last used ${w}` : r.sub;
 }
 
-// ── small pieces the server uses (pure, so the golden pins them) ────────────────────────────────────────────────────
+// ── small pieces the server uses (pure, so the golden pins them) ──
 /** a still's shape word ("9:16", "16:9", "3:4", "1:1", "4:3"; anything else "W:H" to two places) */
 export function ratioWord(ar: number): string {
   if (!Number.isFinite(ar) || ar <= 0) return "";
@@ -344,7 +337,7 @@ export function snippetOf(text: string, needle: string, radius = 36): SubPart[] 
   return parts.filter((p) => p.t);
 }
 
-// ── Recent (the user's recently opened items, any kind — CHANGES §2 "Data it needs"; per viewer, in the browser) ───
+// ── Recent (the user's recently opened items, any kind; per viewer, in the browser) ──
 export const RECENT_KEY = "rs.search.recent";
 export const RECENT_MAX = 6;
 /** the list after opening `row`: it goes first, an older copy (same href) leaves, at most RECENT_MAX */

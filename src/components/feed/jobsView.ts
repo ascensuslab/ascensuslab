@@ -1,13 +1,11 @@
-// What the Feed reads off a job (a generations row as the live feed holds it) — pure; no React. Moved here from the
-// Studio's studioJobs.ts when the Studio was retired (Hairline U8, 2026-10-13 — HAIRLINE_PLAN D10); only what the Feed,
-// its live feed (useJobsFeed) and the goldens still read was kept.
+// What the Feed reads off a job (a generations row as the live feed holds it) — pure; no React.
 // A Wan 3.0 row carries its whole job in params.job (Gemini's outputs merged in) and its settings in params.settings.
 // A swap row (Qwen 2.1 BFS, docs/SWAP_QWEN21.md) carries its inputs in params.swap and, while it runs, params.progress —
 // the worker's, or the row-level "writing prompt" (src/lib/swapProgress.ts); the feed's 3 s poll merges GET
 // /api/swap/status onto the card (mergeSwapStatus) and re-reads a card stuck at the worker's "done" (swapAtDone /
-// swapHealDue — stuck-done, 2026-09-29). Upscale rows (mode "upscale", params.upscale): lengthOf reads the source's
-// measured length, clipOf the source video. A model run is in the Feed only when it is a feed run (jobs.ts isFeedRun —
-// RB1): a video or an image about a character. FR (2026-10-07): a free step is never displayed.
+// swapHealDue). Upscale rows (mode "upscale", params.upscale): lengthOf reads the source's measured length, clipOf the
+// source video. A model run is in the Feed only when it is a feed run (jobs.ts isFeedRun): a video or an image about a
+// character. A free step is never displayed.
 
 import { isFeedRun, isSwapJob, isVideoJob, readUpscaleParams, type Job } from "@/lib/jobs";
 import { isModelRunRow, readRunParams } from "@/lib/models/types";
@@ -22,14 +20,14 @@ const urlOf = (v: unknown): string => (typeof v === "string" ? v : str(obj(v).ur
 
 export type Subject = { name: string; face: string; /** a real name (character or typed), not "Person N" */ named: boolean };
 
-/** Every person a Wan row replaced, in order (R15). Per subject: the saved character — Subject 1
- *  from the row's character_id (else params.characterId), every subject from params.characterIds
- *  when the row has it — → the loaded characters (name + characterAvatar()); else the job
- *  snapshot's name + face (params.job.characters[i]); nameless = "Person N". [] = no job snapshot. */
+/** Every person a Wan row replaced, in order. Per subject: the saved character — Subject 1 from the row's character_id
+ *  (else params.characterId), every subject from params.characterIds when the row has it — → the loaded characters
+ *  (name + characterAvatar()); else the job snapshot's name + face (params.job.characters[i]); nameless = "Person N".
+ *  [] = no job snapshot. */
 export function subjectsOf(j: Job, characters?: readonly CharacterWithAssets[]): Subject[] {
   const chars = (obj(j.params?.job).characters as unknown[] | undefined) ?? [];
   const ids = Array.isArray(j.params?.characterIds) ? (j.params!.characterIds as unknown[]) : [];
-  // a swap row: one person — character_id, else the name and head picture it was made with; a model run (RB1): the
+  // a swap row: one person — character_id, else the name and head picture it was made with; a model run: the
   // character_id column, else the name it was made with (params.run.characterName)
   const sw = obj(j.params?.swap);
   const swapName = str(sw.characterName).trim() || str(obj(j.params?.run).characterName).trim();
@@ -63,7 +61,7 @@ export function lengthOf(j: Job): number {
 /** A feed card: a feed Job plus what the swap poll keeps on it (never on a DB row; a row merged onto the card keeps
  *  them — mergeOnto / dedupeJobs spread the card first). */
 export type FeedJob = Job & {
-  /** an optimistic card's stage (the retired bars set it; the poll clears it once the server has the row) */
+  /** an optimistic card's stage (the poll clears it once the server has the row) */
   stage?: string;
   /** a swap card: the last progress phase seen while it ran (the 3 s poll keeps it) */
   lastPhase?: string;
@@ -78,12 +76,12 @@ export const clipOf = (j: Job): string => urlOf(obj(j.params?.job).clip) || (rea
 /** Running: a submitting card whatever its stage, a queued or generating row. */
 export const isActive = (j: Job) => j.status === "submitting" || j.status === "queued" || j.status === "generating";
 
-// ── swap rows and cards (2026-09-29) ──────────────────────────────────────────
+// ── swap rows and cards ───────────────────────────────────────────────────────
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
-/** The Feed's set: the videos and the swap images, in feed order — a model run only when it is a feed run
- *  (a video or an image about a character — RB1). */
+/** The Feed's set: the videos and the swap images, in feed order — a model run only when it is a feed run (a video or
+ *  an image about a character). */
 export const galleryOf = (jobs: readonly Job[]): Job[] =>
   jobs.filter((j) => ((isVideoJob(j) || isSwapJob(j)) && !isModelRunRow(j)) || isFeedRun(j));
 
@@ -97,7 +95,7 @@ export type SwapInfo = {
   batch: number;
   /** the seed that ran (on a card before the server answered: the one asked for, null = random) */
   seed: number | null;
-  /** the server rolled the seed — "Run again" rolls a new one (IMAGE.md §4) */
+  /** the server rolled the seed — "Run again" rolls a new one */
   seedRandom: boolean;
   refs: SwapRefsView;
   /** null on a card (the server's default applies) */
@@ -206,8 +204,8 @@ export function mergeSwapStatus(jobs: readonly Job[], rows: readonly SwapStatusR
   return { jobs: changed ? next : (jobs as Job[]), settled };
 }
 
-/** stuck-done (2026-09-29) — the self-heal's wait: a swap card at the worker's "done" for longer than
- *  this reads its row again, then again every SWAP_HEAL_MS until the row settles. */
+/** the self-heal's wait: a swap card at the worker's "done" for longer than this reads its row again, then again every
+ *  SWAP_HEAL_MS until the row settles. */
 export const SWAP_HEAL_MS = 6_000;
 /** ≤ this many row ids a heal read (the poll's cap too) */
 const SWAP_HEAL_IDS = 20;
@@ -252,19 +250,17 @@ export function swapHealDue(
   return { due, state: { since, asked } };
 }
 
-// ── the Feed: a workflow's rows (2026-10-07, slice U5 — design/handoff-workflows-2026-10-07/CHANGES.md "Feed") ──────
+// ── the Feed: a workflow's rows ──────────────────────────────────────────────────────────────────────────────────────
 // What the Feed reads off a row a workflow made (params.workflow — the runner's stamp; params.via — the MCP token that
 // started the run):
 //   feedRunOf    — the stamp, light (jobs.ts workflowRunOf's rule — no zod in the browser): the run, the batch item (a
 //                  child run's `itemIndex`), the agent's token name.
 //   groupRuns    — the rows of ONE run collapsed into one entry of a newest-first list, at the newest row's place (the
 //                  carousels' rule, groupCarousels): a batch's children's rows join their batch through `parents` (child
-//                  run id → the batch's id; the row's stamp names the CHILD run — the Feed reads the parents); the items by
-//                  item index, then oldest first. A swap row (×n — its own group) and a carousel slide (groupCarousels)
-//                  pass through — except (AR3, 2026-10-24) a swap row of a BATCH's child (a bulk Image run: Trending's
-//                  Recreate … with Qwen, the agent's run_workflow with items), which joins its batch like a video child:
-//                  the batch is one entry, its pictures in item order (the carousel group's rule: together, one run).
-//   modelNameOf  — the model fact in product words ("Wan 3.0" — "never show a model id": "wan3").
+//                  run id → the batch's id; the row's stamp names the CHILD run); the items by item index, then oldest
+//                  first. A swap row (×n — its own group) and a carousel slide (groupCarousels) pass through — except a
+//                  swap row of a BATCH's child (a bulk Image run), which joins its batch like a video child.
+//   modelNameOf  — the model fact in product words ("Wan 3.0" — never show a model id: "wan3").
 
 /** A row's workflow stamp as the Feed reads it. */
 export type FeedRunStamp = { runId: string; itemIndex: number | null; tokenName: string | null };
@@ -304,7 +300,7 @@ export type RunGroup<T> = {
 };
 
 /** One tile each, so they can join a run's group: a swap row is a ×n group of its own, a carousel slide groupCarousels'.
- *  AR3: a swap row of a batch's child joins the batch (its run has a parent). */
+ *  A swap row of a batch's child joins the batch (its run has a parent). */
 const runGroupable = (j: Job, parents?: RunParents): boolean => {
   if (isCarouselRow(j)) return false;
   if (!isSwapJob(j)) return true;
@@ -341,7 +337,7 @@ export function groupRuns<T extends Job>(list: readonly T[], parents?: RunParent
   return { list: out, groups };
 }
 
-/** The model column's ids in product words (the bars' MODE_MODEL words — BarTabs.tsx). */
+/** The model column's ids in product words. */
 export const MODEL_NAMES: Readonly<Record<string, string>> = { wan3: "Wan 3.0 Prime", "qwen21-bfs": "Qwen 2.1" };
 /** The model fact: a model run's catalog name, else the column's id in product words, else the column as is. */
 export function modelNameOf(j: Pick<Job, "model" | "params">): string {

@@ -1,16 +1,14 @@
 "use client";
 
-// The Studio's front door, `/studio` (round 11, slice SR1, 2026-10-31 — the designer's handoff studio-round-11/CHANGES.md
-// §2, Main.dc.html / Door-*.dc.html; screenshots 01–04). Four tiles (Wan 3.0 · Seedance 2.5 · Image · Carousel), each a
-// link to its mode's screen with nothing loaded; under them Continue (one row per mode that has a draft — the four
-// localStorage drafts, read after mount) and Recent runs (GET /api/workflows/runs?limit=40 → the Studio's kinds, prepared
-// runs left out, newest 8; thumbs from fetchRunThumbs; a running one blurred with a spinner, re-read every 20 s while one
-// runs). The words and the rules are doorView.ts (pure — the golden renders <DoorView/> from given rows). Phone (≤ 700):
-// the tiles 2 across, the sections stacked, the runs 4 across (not drawn — round 10's phone rules, CHANGES §9).
-// SR1b (2026-10-31, Daniel: "make the cards look like the character cards"): each tile is a Characters card — the picture
-// on top (3:4), the name, the line, the "takes" line under it; no chevron (the whole card is the link). Its look is
-// door/door.css (the .ch-card values copied), loaded by app/(app)/studio/page.tsx; the layout around it is studio.css's.
-// Wan 3.0 and Seedance 2.5 carry their model's logo, 16 px, before the name (Daniel 2026-10-31; doorView's `mark`).
+// The Studio's front door, `/studio`. Four tiles (Wan 3.0 · Seedance 2.5 · Image · Carousel), each a link to its mode's
+// screen with nothing loaded; under them Continue (one row per mode that has a draft — the four localStorage drafts, read
+// after mount) and Recent runs (GET /api/workflows/runs?limit=40 → the Studio's kinds, prepared runs left out, newest 8;
+// thumbs from fetchRunThumbs; a running one blurred with a spinner, re-read every 20 s while one runs). The words and the
+// rules are doorView.ts (pure — the golden renders <DoorView/> from given rows). Phone (≤ 700): the tiles 2 across, the
+// sections stacked, the runs 4 across.
+// Each tile is a Characters card — the picture on top (3:4), the name (Wan and Seedance with their 16 px logo before
+// it), the line, the "takes" line under it; no chevron (the whole card is the link). Its look is door/door.css (the
+// .ch-card values copied), loaded by app/(app)/studio/page.tsx; the layout around it is studio.css's.
 
 import Link from "next/link";
 import { useEffect, useState } from "react";

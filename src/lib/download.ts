@@ -1,5 +1,4 @@
-// Full-quality download of a storage URL (moved from Lightbox at the
-// history-Download work — shared by the lightbox and the history rail).
+// Full-quality download of a storage URL — shared by the lightbox and the history rail.
 export async function downloadUrl(raw: string) {
   try {
     // cache-busting query forces an edge MISS so the copy has CORS headers

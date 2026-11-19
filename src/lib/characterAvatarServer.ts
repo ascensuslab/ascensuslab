@@ -1,9 +1,9 @@
-// Her avatar on the server (UI4, 2026-11-11 — opus5-changes/2026-11-11-reference-slots/DECISIONS.md 6). SERVER ONLY: the
-// service-role client, every read scoped to the user. For the reads that select `characters` rows themselves rather than the
-// whole character (src/lib/search/server.ts readCharacters → ⌘K and History's names; src/lib/reviews/store.ts namesFor → the
-// Reviews board and a review's page). The rule is lib/characters characterAvatar's: slot 01's ORIGINAL (`url`, never the
-// no-background copy), else her thumbnail (`avatar_url`), else null. A face with no slot (from before the slots) is no avatar.
-// A failed read (before phase-cf there is no slot column) answers no faces, so every avatar is `avatar_url`.
+// Her avatar on the server. SERVER ONLY: the service-role client, every read scoped to the user. For the reads that
+// select `characters` rows themselves rather than the whole character (src/lib/search/server.ts readCharacters → ⌘K and
+// History's names; src/lib/reviews/store.ts namesFor → the Reviews board and a review's page). The rule is
+// lib/characters characterAvatar's: slot 01's ORIGINAL (`url`, never the no-background copy), else her thumbnail
+// (`avatar_url`), else null. A face with no slot is no avatar. A failed read (no slot column yet) answers no faces, so
+// every avatar is `avatar_url`.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { FACE_SLOT } from "@/lib/characterSlots";
 

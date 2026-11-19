@@ -1,20 +1,16 @@
-// History's PURE model (slice U2, 2026-10-12 — Hairline README §8 "History — Runs merged in", round 7 CHANGES §7
-// "History — what changed", History.dc.html / H-History-Board / H-History-Strips). No React, no browser:
-// scripts/history-ui-golden.mts imports it as is.
+// History's PURE model. No React, no browser: scripts/history-ui-golden.mts imports it as is.
 //
-// One list of RUNS, newest first, whatever made them (D10 — the old rows keep rendering):
+// One list of RUNS, newest first, whatever made them (the old rows keep rendering):
 //   - a workflow run (a single run, or a batch parent — its children are its items),
 //   - an old bar row (a Studio video / swap / upscale / carousel, or a row of the removed image pipeline) = one run,
 //   - an old Bulk batch = one run.
 // Each becomes a HistRun (the builders below); the views draw HistRuns only. Sections: Running first, then one per day
 // ("Today" + "Thursday 8 October · 8 runs · $4.17 spent"). The rules that hold everywhere here:
-//   - a zero spend is never shown (no "$0.00": the cell stays empty, the " · $x spent" part goes) — the round 7 rule
-//     "a zero price is never displayed";
+//   - a zero spend is never shown (no "$0.00": the cell stays empty, the " · $x spent" part goes);
 //   - a free step never appears (History lists runs and outputs, never steps);
 //   - counts only, no spinners, no percentages in words; ids in mono, numbers tabular (the views).
-// WD1 (2026-11-06 — docs/TEAM.md "Who did it"): a run carries who started it (`startedBy` — the workflow run's started_by, an
-// old bar row's own; absent = not recorded); lbItemsOf(r, by) adds it as the lightbox's last Info row "By | daniel · 5 Nov"
-// (HistoryPage: team.ts whoRowOf — team mode only). Never in a row's cells, on a tile or in a header.
+// A run carries who started it (`startedBy`; absent = not recorded); lbItemsOf(r, by) adds it as the lightbox's last
+// Info row "By | daniel · 5 Nov" (team mode only — docs/TEAM.md). Never in a row's cells, on a tile or in a header.
 
 import { outputDisplayId, runShortId } from "@/lib/displayIds";
 import { exportNames } from "@/lib/zip";
@@ -25,7 +21,7 @@ import { TRASH_COPY } from "@/lib/saved/trashModel";
 import { workflowRunName } from "@/lib/imageEdit/models";
 import { providerName, providerOfEndpoint, type ProviderId } from "@/lib/providers";
 
-/** an output's id (U1's rule, src/lib/displayIds.ts): "fde5/c-005" in a run of several, the run id alone in a run of one */
+/** an output's id (src/lib/displayIds.ts): "fde5/c-005" in a run of several, the run id alone in a run of one */
 const oid = (runId: string, n: number, outputs: number, video: boolean): string => outputDisplayId({ rowId: runId, picture: !video, n }, { id: runId, outputs });
 
 // ── the shapes the views draw ────────────────────────────────────────────────────────────────────────────────────
@@ -44,10 +40,10 @@ export type HistTile = {
   error: string | null;
   /** "fde5/c-005" · "de89" */
   displayId: string;
-  /** the run view of this output — "Failed" links here (CHANGES §7 "History — what changed" 1); null = none (old rows) */
+  /** the run view of this output — "Failed" links here; null = none (old rows) */
   runHref: string | null;
-  /** PV1: who served it (its row's endpoint — providers.ts providerOfEndpoint); absent = not known (an old row read
-   *  without it) */
+  /** who served it (its row's endpoint — providers.ts providerOfEndpoint); absent = not known (an old row read without
+   *  it) */
   provider?: ProviderId;
 };
 export type HistSource = "run" | "bar" | "batch";
@@ -71,8 +67,7 @@ export type HistRun = {
   failed: number;
   running: number;
   live: boolean;
-  /** a workflow run paused before its paid step (it waits for continue_run — the agent's): not live, its own word
-   *  (Daniel, 2026-10-13: two paused runs sat under "Running" with nothing happening) */
+  /** a workflow run paused before its paid step (it waits for continue_run — the agent's): not live, its own word */
   paused?: boolean;
   /** what it spent so far (the key + the app); 0 = shown nowhere */
   spentUsd: number;
@@ -83,13 +78,13 @@ export type HistRun = {
   tilesComplete: boolean;
   /** the run view (`/history/<uuid>`) — workflow runs only */
   runHref: string | null;
-  /** OS1: Open in the Studio — a finished run of the Image / Video / Carousel built-in (not a batch), or an old bar row
-   *  the Studio maps (a Qwen swap, a one-person Wan video, a carousel slide); null = hidden (studio/fromRow.ts) */
+  /** Open in the Studio — a finished run of the Image / Video / Carousel built-in (not a batch), or an old bar row the
+   *  Studio maps (a Qwen swap, a one-person Wan video, a carousel slide); null = hidden (studio/fromRow.ts) */
   studio?: { href: string; hint: string } | null;
-  /** AR5: how many of its rows the owner moved to Trash (out of the Feed; History keeps them — the "in Trash" chip) */
+  /** how many of its rows the owner moved to Trash (out of the Feed; History keeps them — the "in Trash" chip) */
   trashed?: number;
-  /** WD1: who started it (the person's id — workflow_runs.started_by, an old bar row's generations.started_by); absent = not
-   *  recorded (before 2026-11-04, an MCP direct job, an old Bulk batch) — shown only in the lightbox, in team mode */
+  /** who started it (the person's id — workflow_runs.started_by, an old bar row's generations.started_by); absent = not
+   *  recorded (an old run, an MCP direct job, an old Bulk batch) — shown only in the lightbox, in team mode */
   startedBy?: string;
 };
 
@@ -166,7 +161,7 @@ export type RowCells = {
   ok: string;
   /** "· 2 failed" · "· Ran out of time sending the files; nothing was generated." · "" (in --m-red) */
   bad: string;
-  /** a single failed run's error links to its run view (the designer's open point — Fable's pick) */
+  /** a single failed run's error links to its run view */
   badHref: string | null;
   running: boolean;
   /** the 2 px bar's width while running: "33%" */
@@ -181,7 +176,7 @@ export type RowCells = {
   dlTitle: string;
   /** something to download (a done output) */
   canDownload: boolean;
-  /** AR5: "in Trash" (a run of one) · "2 in Trash" (of several) · null */
+  /** "in Trash" (a run of one) · "2 in Trash" (of several) · null */
   trash: string | null;
 };
 
@@ -213,7 +208,7 @@ export function rowCells(r: HistRun): RowCells {
   };
 }
 
-// ── AR5 (2026-10-24): the "in Trash" chip — History lists every row; one the owner moved out of the Feed says so ────
+// ── the "in Trash" chip — History lists every row; one the owner moved out of the Feed says so ────────────────────────
 /** the chip's words: "in Trash" for a run of one, "{n} in Trash" for a run of several; null = none in Trash */
 export function trashChipOf(r: Pick<HistRun, "trashed" | "items">): string | null {
   const n = r.trashed ?? 0;
@@ -235,7 +230,7 @@ export function boardMinis(r: HistRun): { minis: HistTile[]; more: string | null
   return { minis, more: multi && rest > 0 ? `+${rest}` : null };
 }
 
-/** an expanded output's flex in the flush 130 px rows (CHANGES / History.dc.html: `flex: ar 1 ar×130px`) */
+/** an expanded output's flex in the flush 130 px rows (`flex: ar 1 ar×130px`) */
 export const tileFlex = (ar: number, h = 130): string => `${ar.toFixed(4)} 1 ${Math.round(ar * h)}px`;
 /** a tile's aspect-ratio as CSS */
 export const arCss = (ar: number): string => `${Math.round(ar * 10000) / 10000}`;
@@ -286,7 +281,7 @@ export function boardDaysOf(runs: readonly HistRun[], now: number): BoardDay[] {
   });
 }
 
-// ── the layout icon (one icon cycles List → Board → Strips; History.dc.html LIC) ─────────────────────────────────────
+// ── the layout icon (one icon cycles List → Board → Strips) ──────────────────────────────────────────────────────────
 export type Layout = "list" | "board" | "strips";
 export const LAYOUTS: readonly Layout[] = ["list", "board", "strips"];
 export const LAYOUT_KEY = "rs.history.layout";
@@ -313,7 +308,7 @@ export const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
   { value: "failed", label: "Failed" },
 ];
 export const FILTER_COPY = { workflow: "Any workflow", character: "Any character", status: "Any status" } as const;
-/** `?status=running` (the strip's "N running" link, D13) preselects Running */
+/** `?status=running` (the strip's "N running" link) preselects Running */
 export const statusFromQuery = (v: string | null | undefined): StatusFilter | null =>
   v === "running" || v === "finished" || v === "failed" ? v : null;
 
@@ -358,10 +353,10 @@ export function filterLabel(kind: keyof HistFilters, f: HistFilters, runs: reado
   return filterOptions(runs).characters.find((c) => c.value === f.character)?.label ?? FILTER_COPY.character;
 }
 
-// ── Download all (Q21 / D13: a zip of the originals, 50 at a time) ─────────────────────────────────────────────────
+// ── Download all (a zip of the originals, 50 at a time) ────────────────────────────────────────────────────────────
 export const ZIP_CAP = 50;
-/** the run's done originals as zip entries, the first ZIP_CAP of them, named by E3's export pattern (src/lib/zip.ts
- *  exportNames — Fable's glue 2026-10-13): "01_elena_fde5-c-005.mp4" — the number, the character, the output id */
+/** the run's done originals as zip entries, the first ZIP_CAP of them, named by the export pattern (src/lib/zip.ts
+ *  exportNames): "01_elena_fde5-c-005.mp4" — the number, the character, the output id */
 export function zipEntriesOf(r: HistRun): { files: { url: string; name: string }[]; of: number } {
   const all = r.tiles.filter((t) => t.state === "done" && t.url);
   const picked = all.slice(0, ZIP_CAP);
@@ -386,8 +381,7 @@ const VIDEO_RE = /\.(mp4|webm|mov)(\?|#|$)/i;
 const POSTER = ".poster.jpg";
 /** a video's still = its poster sibling on our storage (docs/INSTANT.md); a picture = itself */
 export const stillOf = (url: string | null): string | null => (!url ? null : VIDEO_RE.test(url) ? `${url.split("?")[0]}${POSTER}` : url);
-/** the real shape from a width / height, else the kind's default (9:16 a video, 3:4 a picture — README "real aspect
- *  ratios": videos 9:16 / 16:9, pictures 3:4) */
+/** the real shape from a width / height, else the kind's default (9:16 a video, 3:4 a picture) */
 export function arOf(w: unknown, h: unknown, video: boolean): number {
   const W = num(w);
   const H = num(h);
@@ -427,18 +421,17 @@ export type WfRunLite = {
   workflow_id: string | null;
   workflow_slug: string | null;
   name: string | null;
-  /** LT1 (2026-11-04): how many items the batch has — phase-bx's computed field `item_count(workflow_runs)` (the length of
-   *  its `items` array; null = not a batch, a single run). Was `items` itself (≈ 1 MB for 60 runs) of which only the count
-   *  was read. */
+  /** how many items the batch has — the computed field `item_count(workflow_runs)` (the length of its `items` array; null
+   *  = not a batch, a single run). Selected instead of `items` itself, which is large and only its count is needed. */
   itemCount: number | null;
   error: string | null;
   cost: Obj | null;
   characterId: string | null;
-  /** AR2: the run's `model` input (builtin:image-edit names its model there) */
+  /** the run's `model` input (builtin:image-edit names its model there) */
   model?: string | null;
   created_at: string;
   started_at: string | null;
-  /** WD1: workflow_runs.started_by (phase-by); absent = not recorded / not read */
+  /** workflow_runs.started_by; absent = not recorded / not read */
   startedBy?: string;
 };
 /** a batch's child */
@@ -448,7 +441,7 @@ export type WfGenLite = {
   id: string;
   run_id: string;
   status: string;
-  /** PV1: generations.endpoint ("atlas" · "runpod") — the provider that served it */
+  /** generations.endpoint ("atlas" · "runpod") — the provider that served it */
   endpoint?: string | null;
   image_urls: string[] | null;
   error: string | null;
@@ -459,7 +452,7 @@ export type WfGenLite = {
   ratio?: unknown;
 };
 const runSpent = (cost: Obj | null): number => num(cost?.paidUsd) + num(cost?.llmUsd);
-/** PV1: a row's endpoint → the tile's `provider` (none known → no key at all) */
+/** a row's endpoint → the tile's `provider` (none known → no key at all) */
 const provOf = (endpoint: unknown): { provider?: ProviderId } => {
   const p = providerOfEndpoint(endpoint);
   return p ? { provider: p } : {};
@@ -548,7 +541,7 @@ export function runFromWorkflow(r: WfRunLite, kids: readonly KidLite[], gens: re
     id: r.id,
     short,
     at: r.started_at ?? r.created_at,
-    // AR2: a run of builtin:image-edit is named by its model ("Image · Nano Banana 2")
+    // a run of builtin:image-edit is named by its model ("Image · Nano Banana 2")
     workflow: workflowRunName(r),
     workflowRef: wfRef(r),
     ...c,
@@ -580,13 +573,13 @@ export type BarGen = {
   image_urls: string[] | null;
   error: string | null;
   created_at: string;
-  /** OS1: what Open in the Studio reads (absent on rows read without them — the row is then not offered) */
+  /** what Open in the Studio reads (absent on rows read without them — the row is then not offered) */
   prompt?: string | null;
   character_id?: string | null;
-  /** PV1: generations.endpoint — the provider that served it */
+  /** generations.endpoint — the provider that served it */
   endpoint?: string | null;
-  /** WD1: generations.started_by (phase-by — /api/models/run: a Studio carousel's slides, a Playground run); absent / null =
-   *  not recorded */
+  /** generations.started_by (/api/models/run: a Studio carousel's slides, a Playground run); absent / null = not
+   *  recorded */
   started_by?: string | null;
 };
 /** the system workflow an old bar row was the hand-made twin of (the four Studio bars = the four system workflows) */
@@ -598,8 +591,8 @@ export function barWorkflowOf(g: Pick<BarGen, "mode" | "model" | "params">): { n
   if (p.wan) return { name: "Video · Wan 3.0 Prime", ref: "builtin:video" };
   const run = isObj(p.run) ? p.run : null;
   if (run && typeof run.name === "string" && run.name) return { name: run.name, ref: null }; // a model run (the Models page)
-  if (g.model === "sky" || (g.mode ?? "").startsWith("video")) return { name: "Video · SKY", ref: null }; // removed 2026-09-24
-  return { name: "Image · Krea2", ref: null }; // the image pipeline removed 2026-09-26
+  if (g.model === "sky" || (g.mode ?? "").startsWith("video")) return { name: "Video · SKY", ref: null }; // a removed pipeline
+  return { name: "Image · Krea2", ref: null }; // the removed image pipeline
 }
 const isOldImage = (g: Pick<BarGen, "mode" | "model" | "params">) => barWorkflowOf(g).name === "Image · Krea2";
 /** a bar row's money: the key's line + the app's (a Wan row: Atlas + Gemini; an upscale / a carousel slide / a model
@@ -638,7 +631,7 @@ export function runFromBar(rows: readonly BarGen[], money: BarMoney, idx: Charac
   let k = 0;
   const idOf = (video: boolean) => oid(lead.id, ++k, n, video);
   const shapeOf = (g: BarGen, video: boolean) => {
-    if (!video && oldImage) return 3 / 4; // the old image rows render as pictures 3:4 (the U2 brief)
+    if (!video && oldImage) return 3 / 4; // the old image rows render as pictures 3:4
     const p = isObj(g.params) ? g.params : {};
     return arOf(p.width, p.height, video);
   };
@@ -713,8 +706,8 @@ export function batchWorkflowOf(b: Pick<BatchLite, "params">): { name: string; r
   if (p.kind === "swap") return { name: "Image · Qwen 2.1", ref: "builtin:image", video: false };
   if (p.kind === "upscale") return { name: "Upscale · BytePlus", ref: "builtin:upscale", video: true };
   if (p.kind === "carousel") return { name: "Carousel · Nano Banana", ref: "builtin:carousel", video: false };
-  if (p.kind === "video") return { name: "Video · SKY", ref: null, video: true }; // removed 2026-09-24
-  return { name: "Image · Krea2", ref: null, video: false }; // removed 2026-09-26
+  if (p.kind === "video") return { name: "Video · SKY", ref: null, video: true }; // a removed pipeline
+  return { name: "Image · Krea2", ref: null, video: false }; // a removed pipeline
 }
 export function runFromBatch(b: BatchLite, gens: readonly BatchGenLite[] | null, idx: CharacterIndex = NO_CHARACTERS): HistRun {
   const short = runShortId(b.id);
@@ -785,7 +778,7 @@ export function mergeRuns(parts: readonly { runs: readonly HistRun[]; more: bool
   return { runs: all, more: parts.some((p) => p.more) };
 }
 
-// ── the Panel lightbox (U1's src/components/lightbox, its LbItem shape) ──────────────────────────────────────────────
+// ── the Panel lightbox (src/components/lightbox, its LbItem shape) ───────────────────────────────────────────────────
 const RATIOS: [number, string][] = [[9 / 16, "9:16"], [16 / 9, "16:9"], [3 / 4, "3:4"], [4 / 3, "4:3"], [1, "1:1"], [3 / 5, "3:5"], [2 / 3, "2:3"], [4 / 5, "4:5"]];
 /** a shape in words: the nearest of the usual ones ("9:16") */
 export function ratioWord(ar: number): string {
@@ -816,8 +809,8 @@ export function lbFacts(r: HistRun): string {
 }
 /** a run's finished outputs as the lightbox's items (the page's order): the id, the workflow, the shape, Info (Run ·
  *  Date · Output · Length · File — the Feed's rows; no Cost: a per-output price is not known here, and a zero is never
- *  shown), Open workflow. WD1: `by` = who started the run ("daniel · 5 Nov" — HistoryPage's whoRowOf, team mode only) → the
- *  last Info row "By"; absent / null = none (the items exactly as before). */
+ *  shown), Open workflow. `by` = who started the run ("daniel · 5 Nov" — HistoryPage's whoRowOf, team mode only) → the
+ *  last Info row "By"; absent / null = none. */
 export function lbItemsOf(r: HistRun, by?: string | null): LbItem[] {
   return r.tiles
     .filter((t) => t.state === "done" && !!t.url)
@@ -840,7 +833,7 @@ export function lbItemsOf(r: HistRun, by?: string | null): LbItem[] {
           { label: "Output", value: ratioWord(t.ar) },
           { label: "Length", value: "—" },
           { label: "File", value: fileOfUrl(url) },
-          // PV1: who served it (the row's endpoint) — named where the details are, never on the tile
+          // who served it (the row's endpoint) — named where the details are, never on the tile
           ...(t.provider ? [{ label: "Provider", value: providerName(t.provider) }] : []),
         ],
         file: { type: ext || (t.video ? "MP4" : "PNG"), bytes: null },
@@ -853,7 +846,7 @@ export function lbItemsOf(r: HistRun, by?: string | null): LbItem[] {
     .map((x) => withWhoRow(x, TEAM_COPY.by, by));
 }
 
-// ── the phone (design/handoff-phone-2026-10-12 CHANGES §4 "History") ──────────────────────────────────────────────
+// ── the phone ─────────────────────────────────────────────────────────────────────────────────────────────────────
 /** the strip's layout button (phone: "tap") */
 export const LAYOUT_TITLE_PHONE: Record<Layout, string> = {
   list: "List · tap for Board",
@@ -871,7 +864,7 @@ export const PHONE_HISTORY_COPY = {
   seeWhat: "See what went wrong",
   failLabel: (id: string) => `See what went wrong · ${id}`,
   copyRun: (id: string) => `Copy run id ${id}`,
-  /** the filter sheets' titles (not drawn — the package leaves the filter menus open) */
+  /** the filter sheets' titles (not drawn — the filter menus open in place) */
   sheet: { workflow: "Workflow", character: "Character", status: "Status" },
 } as const;
 /** a phone row is a link to the run view (a single failed workflow run — de89) or a toggle (everything else, a single

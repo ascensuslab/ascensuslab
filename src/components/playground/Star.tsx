@@ -1,8 +1,8 @@
 "use client";
 
-// The ★ (AR4, 2026-10-24 — a favourite model): a button, never inside a link — on a catalogue tile (over the picture's
-// top-right corner, beside the tile's link), in the model page's breadcrumb, in the phone's pushed strip. Pressed = the
-// model is one of the user's favourites (useFavourites).
+// The ★ (a favourite model): a button, never inside a link — on a catalogue tile (over the picture's top-right corner,
+// beside the tile's link), in the model page's breadcrumb, in the phone's pushed strip. Pressed = the model is one of
+// the user's favourites (useFavourites).
 
 import { CAT_COPY, STAR_PATH } from "@/components/playground/catalogView";
 

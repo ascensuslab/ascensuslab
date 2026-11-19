@@ -1,6 +1,6 @@
-// A picture's natural size, read in the browser — CLIENT-SAFE (LB2, 2026-11-04; was LibraryBody.tsx's and characterUi.ts's
-// own copy). The Library's upload (LibraryBody), the characters' pages (characterUi re-exports it) and uploadFile's filing of a
-// reference picture into the Library (uploadClient.ts) read it the same way. Outside a browser (no `window.Image`) → null.
+// A picture's natural size, read in the browser — CLIENT-SAFE. The Library's upload (LibraryBody), the characters'
+// pages (characterUi re-exports it) and uploadFile's filing of a reference picture into the Library (uploadClient.ts)
+// read it the same way. Outside a browser (no `window.Image`) → null.
 
 /** A picture's natural size from its (object) URL; null when it can't be read. */
 export function imageSize(src: string): Promise<{ w: number; h: number } | null> {

@@ -1,20 +1,15 @@
 "use client";
 
-// Made with {name} (Hairline U5, 2026-10-12 — README §6 "Made with {name}: the same grid as the Feed (rows / squares
-// toggle and − / + in the top strip; row heights [110, 140, 180, 230, 290]), plus Open in the Feed"; Characters.dc.html
-// RH / SQN; the phone package CHANGES §6 "Made with heading" / "Made with tile" + "Phone decisions": a fixed 3-across
-// 9:16 grid, no toggle).
-// The Feed's own parts (slice U1): its model (feedItemsOf over the character's rows — rowToJob — so ids, ratios,
-// states and names are the Feed's), its tile (FeedTile: VideoStill, the length, running / failed), its Lightbox
-// (walking the finished outputs in this grid's order; the phone one below 700 px). The heights are this screen's
-// (CH_ROW_H) — FeedGrid's are the Feed's — so the rows are laid out here with the same flex rule.
-// MP1 (2026-10-27 — opus5-changes/2026-10-27-made-with-paging/BRIEF.md §A; Daniel: "in character history more content
-// doesnt load"): the grid read 200 rows and stopped; now a sentinel after it (desktop and phone alike — .ch-more,
-// useMoreSentinel: root = the enclosing .ch-scroll, 800 px below its edge) reads the next 200 older ones (useMadeWith
-// loadMore). "Reading…" while it reads; otherwise empty and 0 px high (nothing is said when there is nothing more). The
-// lightbox walks everything loaded; the heading's count (the exact one) is untouched.
-// SO1 (2026-10-28 — opus5-changes/2026-10-28-save-outputs/BRIEF.md §C3): the lightbox (desktop and phone) gets the Feed's
-// `Save to…` on a finished output — a pointer to its row in any Saved folder (target "output"; a toast after it).
+// Made with {name}: the same grid as the Feed (rows / squares and − / +; row heights [110, 140, 180, 230, 290]), plus
+// Open in the Feed; the phone a fixed 3-across 9:16 grid, no toggle.
+// The Feed's own parts: its model (feedItemsOf over the character's rows — rowToJob — so ids, ratios, states and names
+// are the Feed's), its tile (FeedTile: VideoStill, the length, running / failed), its Lightbox (walking the finished
+// outputs in this grid's order; the phone one below 700 px) with the Feed's `Save to…` on a finished output (a pointer to
+// its row in any Saved folder; a toast after it). The heights are this screen's (CH_ROW_H) — FeedGrid's are the Feed's —
+// so the rows are laid out here with the same flex rule.
+// A sentinel after the grid (.ch-more, useMoreSentinel: root = the enclosing .ch-scroll, 800 px below its edge) reads
+// the next 200 older rows (useMadeWith loadMore). "Reading…" while it reads; otherwise empty and 0 px high. The lightbox
+// walks everything loaded; the heading's count (the exact one) is untouched.
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
@@ -32,10 +27,10 @@ import type { LbSaved } from "@/components/saved/SaveRows";
 import { toast } from "@/components/ui/feedback";
 import { SAVED_COPY } from "@/lib/saved/model";
 
-/** MP1: the older pages (useMadeWith's) — absent: the grid as read, no sentinel */
+/** the older pages (useMadeWith's) — absent: the grid as read, no sentinel */
 export type MadeWithMore = Pick<MadeWithRows, "hasMore" | "loadingMore" | "loadMore">;
 const NO_MORE = async () => true;
-/** SO1: the lightbox's Save to… (the output's row; the rail's line + a toast) */
+/** the lightbox's Save to… (the output's row; the rail's line + a toast) */
 const SAVED: LbSaved = { target: "output", onSaved: (_ids, folder) => toast({ kind: "ok", title: SAVED_COPY.savedTo(folder.path) }) };
 
 export default function MadeWith({ c, characters, jobs, count, shape, size, phone = false, more }: {

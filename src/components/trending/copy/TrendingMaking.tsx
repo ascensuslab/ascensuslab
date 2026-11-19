@@ -1,14 +1,12 @@
 "use client";
 
-// The lightbox's making part, Trending only (slice H2, 2026-10-14 — CHANGES §5 "The lightbox: looking and making", §8
-// "Lightbox"; Lightbox-Trending.dc.html, P-Lightbox-Trending.dc.html). The Lightbox (and its phone layer) reach it by
-// their own props (variant "trending") — the Trending page's mount is unchanged: the reel's making context is read here
-// by its id (GET /api/trending/copy-run?id= — a highlight story, a carousel or a gone item answers none, and the rail
-// stays the looking rail it was).
-//   useMaking(item)   the context, the For character, the Status words, the Details rows (§5 item 4), the price of
-//                     `Copy this reel… ≈ $x` (the dry run — free), Done / Retire (the existing marks, unchanged)
-//   MakingCaption · MakingFor   the caption; For (desktop 22 px avatar + Done / Retire 24; phone 28 + 36)
-//   CopyButton        the black `Copy this reel…  ≈ $0.93` with the dashed-frame glyph (key c) — desktop 34, phone 48
+// The lightbox's making part, Trending only. The Lightbox reaches it by its own props (variant "trending"); the reel's
+// making context is read here by its id (GET /api/trending/copy-run?id= — a highlight story, a carousel or a gone item
+// answers none, and the rail stays a looking rail).
+//   useMaking(item)            the context, the For character, Status, Details, the price of `Copy this reel… ≈ $x`
+//                              (the dry run — free), Done / Retire
+//   MakingCaption · MakingFor  the caption; the For row
+//   CopyButton                 the black `Copy this reel… ≈ $0.93` (key c)
 
 import { useState } from "react";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -24,7 +22,7 @@ export type Making = {
   reel: CopyReel | null;
   caption: string | null;
   rows: LbRow[];
-  /** the For row's character: the reel's mapped one, else the one chosen in the row (H4) — null = no characters */
+  /** the For row's character: the reel's mapped one, else the one chosen in the row — null = no characters */
   forChar: { id: string; name: string; avatar: string | null } | null;
   /** the reel has a mapped character (the row shows it as a chip); false = the row is a picker */
   forMapped: boolean;
@@ -38,17 +36,17 @@ export type Making = {
   onRetire: () => void;
 };
 
-/** a carousel slide ("<id>#n") or a picture is never copied this round (CHANGES §10 "Carousels") */
+/** a carousel slide ("<id>#n") or a picture is never copied here */
 const reelIdOf = (item: LbItem | undefined): string | null => (item && item.video && !item.key.includes("#") ? item.key : null);
 
-/** `hint` = the page's Character filter (H4: the For row's default when the reel has no mapped character) */
+/** `hint` = the page's Character filter (the For row's default when the reel has no mapped character) */
 export function useMaking(item: LbItem | undefined, on: boolean, hint: string | null = null): Making {
   const id = on ? reelIdOf(item) : null;
   const ctx = useReelContext(id);
   const chars = useCopyCharacters();
   const it = ctx?.item ?? null;
   const ready = !!(id && it && item);
-  // H4: the For row always has a character — the mapped one, else the one picked in the row (kept across the arrows),
+  // the For row always has a character — the mapped one, else the one picked in the row (kept across the arrows),
   // else the page's Character filter, the last used, the first
   const [picked, setPicked] = useState<string | null>(null);
   const choice = forChoiceOf({ mapped: ctx?.for_character_id ?? null, picked, hint, last: lastUsed.character(), ids: (chars ?? []).map((c) => c.id) });
@@ -75,8 +73,8 @@ export function useMaking(item: LbItem | undefined, on: boolean, hint: string | 
   };
   return {
     ready,
-    // the reel from the lightbox's own item at once (the sheet never waits for, or unmounts on, a context read); its
-    // For = the row's character, so the Copy sheet's default agrees with it (H4)
+    // the reel from the lightbox's own item at once (the sheet never waits for, or unmounts on, a context read); its For =
+    // the row's character, so the Copy sheet's default agrees with it
     reel: id && item ? { id, handle: it?.handle ?? item.name, seconds, thumb: item.poster ?? posterUrlOf(item.url) ?? null, forCharacterId: ready ? forId : null } : null,
     caption: it?.caption ?? null,
     rows,
@@ -90,7 +88,7 @@ export function useMaking(item: LbItem | undefined, on: boolean, hint: string | 
     doneOn,
     retired,
     price: ready ? priceOf(dry, [seconds]).totalText || null : null,
-    // Done / Retire act on the row's character (Daniel: Done only by hand, for a specific character)
+    // Done / Retire act on the row's character (Done is only ever set by hand, for a specific character)
     onDone: () => forId && act(() => markReel(id!, doneOn ? "undo" : "done", forId)),
     onRetire: () => act(() => markReel(id!, retired ? "unretire" : "retire")),
   };
@@ -102,7 +100,7 @@ export function MakingCaption({ m, phone = false }: { m: Making; phone?: boolean
 }
 
 /** For: the reel's character, Done / Retire — the existing marks (Done = our mark for the character + the agency's
- *  models_done mirror; Retire = the agency's status, done for every model). H4: the row ALWAYS renders — a reel with no
+ *  models_done mirror; Retire = the agency's status, done for every model). the row ALWAYS renders — a reel with no
  *  mapped character gets a compact select of ours in place of the name (same row height); Done acts on the chosen one. */
 export function MakingFor({ m, phone = false }: { m: Making; phone?: boolean }) {
   const fc = m.forChar;

@@ -1,12 +1,11 @@
 "use client";
 
-// The phone's bottom action bar on task screens (U0 phone follow-up, 2026-10-12 — design/handoff-phone-2026-10-12/
-// README.md "Bottom action bar"): 80 px (+ env(safe-area-inset-bottom)), padding 12px 16px 20px, the glass on a child
-// span, a hairline on top. An optional 44 × 48 outlined secondary button (radius 6), then the primary: flex 1, 48 px,
-// radius 6, --m-btn / --m-on-btn, 15/600; disabled at opacity .35. A screen that shows it hides the tab bar
-// (useHideTabBar).
+// The phone's bottom action bar on task screens: 80 px (+ env(safe-area-inset-bottom)), padding 12px 16px 20px, the
+// glass on a child span, a hairline on top. An optional 44 × 48 outlined secondary button (radius 6), then the primary:
+// flex 1, 48 px, radius 6, --m-btn / --m-on-btn, 15/600; disabled at opacity .35. A screen that shows it hides the tab
+// bar (useHideTabBar).
 // The live label (actionLabel): the verb + its count + the price — "Queue 10 · ≈ $6.86", "Run · ≈ $0.76" — and NEVER a
-// zero: nothing to act on reads just "Queue" / "Run" (a zero price is never displayed — the Hairline rule).
+// zero: nothing to act on reads just "Queue" / "Run" (a zero price is never displayed).
 
 import type { ReactNode } from "react";
 import { fmtUsd, fmtUsdFlat } from "@/lib/pricing";

@@ -1,8 +1,7 @@
 "use client";
 
-// Her turn (UI2, 2026-11-11 — opus5-changes/2026-11-11-reference-slots/BRIEF-UI2-references.md §6; the handoff's CHANGES.md
-// §6, direction D · Sheet; DECISIONS.md 7: `characters.turn` = { base, frames, width, height }, frames at `${base}/00.webp` …).
-//   The stage (.ch-stage — characters.css, UI1): 300 wide and at least 472 high beside the sheet at 1440, full width × 380
+// Her turn (`characters.turn` = { base, frames, width, height }, frames at `${base}/00.webp` …).
+//   The stage (.ch-stage — characters.css): 300 wide and at least 472 high beside the sheet at 1440, full width × 380
 //   above it at 390, on --m-tile with the hairline.
 //   With a turn: her frames stacked (6° apart at 60), one shown at a time; once they are all read the turn plays once (one
 //   frame each 53 ms — not under reduced motion) and rests on frame 6; a drag across her turns her (one frame per
@@ -10,9 +9,8 @@
 //   the 7 px dot where she faces (at 45 % behind her). Dragged: grabbing, the ring solid, Play hidden. The phone: the same by
 //   touch.
 //   Without a turn: the body-front figure (none for a man) and the five numbers it is made from, 01 08 09 10 11, as chips at
-//   the bottom (filled on --m-sel, missing dashed). That is all it says.
-//   "Make her turn" and "Making her turn" (CHANGES §6 "later") are not built.
-// The maths are slotsModel's (frameAt, stepFrame, floorDot — pinned by scripts/characters-ui-golden.mts (o)); `frame` /
+//   the bottom (filled on --m-sel, missing dashed). "Make her turn" is not built.
+// The maths are slotsModel's (frameAt, stepFrame, floorDot — pinned by scripts/characters-ui-golden.mts); `frame` /
 // `dragging` are the golden's (a frame shown first, no play-once; the dragging look).
 
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";

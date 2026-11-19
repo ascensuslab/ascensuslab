@@ -247,20 +247,20 @@ export async function preparePicture(bytes: Buffer, megapixels: number, what = "
 
 // ── the call ─────────────────────────────────────────────────────────────────────
 export type SwapPromptInput = {
-  /** PK1 (2026-10-30): the acting user's own OpenRouter key — the caller resolves it (getActiveProviderKey); empty →
-   *  { status: 428, error: "no_openrouter_key" } before anything is fetched */
+  /** the acting user's own OpenRouter key — the caller resolves it (getActiveProviderKey); empty → { status: 428, error:
+   *  "no_openrouter_key" } before anything is fetched */
   key: string;
-  /** an absolute deadline (ms since the epoch) the writer must respect — the workflows' llm node passes its own;
-   *  absent = the writer's own 112 s budget (2026-10-07 glue) */
+  /** an absolute deadline (ms since the epoch) the writer must respect — the workflows' llm node passes its own; absent =
+   *  the writer's own 112 s budget */
   deadlineMs?: number;
-  /** the LLM model id (the workflows' llm node may pick another; absent = SWAP_PROMPT_MODEL — 2026-10-07 glue) */
+  /** the LLM model id (the workflows' llm node may pick another; absent = SWAP_PROMPT_MODEL) */
   model?: string;
   /** slot order = <image1>, <image2>, …: canvas, head (face), body, expressions, then the optional
    *  clothing and extra references. Own-storage URLs only; 1–10. */
   imageUrls: readonly string[];
-  /** AR1: what each picture is, parallel to imageUrls (swapGraph.swapRefsOf's roles) — the instruction sheet follows
-   *  them (src/lib/swap/sheet.ts); absent = today's standard order (canvas, head, body, expressions, the rest extra).
-   *  EX1: a slot may carry the kind of her picture in it and an extra's label (kind ≠ slot, the extra lines). */
+  /** what each picture is, parallel to imageUrls (swapGraph.swapRefsOf's roles) — the instruction sheet follows them
+   *  (src/lib/swap/sheet.ts); absent = the standard order (canvas, head, body, expressions, the rest extra). A slot may
+   *  carry the kind of her picture in it and an extra's label. */
   roles?: readonly SheetItem[];
   /** the prompt box: the user's short task text, sent as-is (the node does not strip it); ≤ 2000 */
   task: string;
@@ -292,9 +292,9 @@ const RETRY_IF_UNDER_MS = 45_000;
 const RETRY_MAX_MS = 60_000;
 const MIN_CALL_MS = 10_000;
 
-/** Pictures + task → the finished swap prompt (one Gemini call, one retry on transient trouble,
- *  never on a refusal). Never throws: every failure is { ok: false, error, status } — 400 a
- *  picture or input to change, 422 the model declined, 502 upstream, 428 no key given (PK1). */
+/** Pictures + task → the finished swap prompt (one LLM call, one retry on transient trouble, never on a refusal). Never
+ *  throws: every failure is { ok: false, error, status } — 400 a picture or input to change, 422 the model declined, 502
+ *  upstream, 428 no key given. */
 export async function writeSwapPrompt(input: SwapPromptInput): Promise<SwapPromptResult> {
   const started = Date.now();
   const elapsed = () => Date.now() - started;
@@ -321,11 +321,11 @@ export async function writeSwapPrompt(input: SwapPromptInput): Promise<SwapPromp
     const pictures: PreparedPicture[] = [];
     for (let i = 0; i < bytes.length; i++) pictures.push(await preparePicture(bytes[i], mps[i], what(i)));
 
-    // AR1: the sheet for THESE pictures (the standard set = the template, byte for byte)
+    // the sheet for THESE pictures (the standard set = the template, byte for byte)
     const roles: SheetItem[] = input.roles && input.roles.length === urls.length
       ? [...input.roles]
       : urls.map((_, i): SheetRole => (["canvas", "head", "body", "expressions"] as const)[i] ?? "extra");
-    let sheet = BFS_FULLBODY_TEMPLATE; // fewer than the photo and the face: the template as it is (as before AR1)
+    let sheet = BFS_FULLBODY_TEMPLATE; // fewer than the photo and the face: the template as it is
     if (roles.length >= 2) {
       try {
         sheet = sheetFor(BFS_FULLBODY_TEMPLATE, roles);

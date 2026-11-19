@@ -1,18 +1,17 @@
-// EM2 (2026-11-05 — docs/TEAM.md "Emails (EM1 … EM4)"): the app's own emails, written. PURE (no env, no I/O — the team golden
-// renders them): each → { subject, html, text }. The look is the Supabase templates' (Fable's, EM1): the app icon, the
-// letterspaced wordmark, a title, one or two sentences, a near-black button, the footer; inline styles; a 480 px card on the
-// warm ground #f3efeb; text #1b1917 / #4a4540 / #7a746e. Every value is HTML-escaped (a name "<b>x" comes out as text).
+// The app's own emails (docs/TEAM.md "Emails"). PURE (no env, no I/O — the team golden renders them): each →
+// { subject, html, text }. The look matches the Supabase auth templates: the app icon, the letterspaced wordmark, a
+// title, one or two sentences, a near-black button, the footer; inline styles; a 480 px card on the warm ground
+// #f3efeb; text #1b1917 / #4a4540 / #7a746e. Every value is HTML-escaped (a name "<b>x" comes out as text).
 //   accessEmail   a new login with no team: "You have access" — the login and the FIRST password, the Sign in button; the
 //                 person chooses their own password through the link Supabase sends on their first sign-in
 //   teamEmail     a login that already signs in: "You're on the team" — the team's name, the login, no password; the
 //                 Forgot link
-//   inviteEmail   EM4 (2026-11-09 — Daniel: "even if they dont have an account they should be able to just add email and they
-//                 will recieve an email invitation to the team and in the email they will get a password"): a login made FOR
-//                 a team seat: "You're invited" — who added them, the team, the login and the FIRST password, Sign in
-// The team's name equal to the brand's (trimmed, case-blind) → the sentence drops " on <brand>" (no "Ascensus Lab on
-// Ascensus Lab") — teamEmail and inviteEmail alike.
-// mail.ts sends them (teamStore.makeLogin the first — `npm run login:make`; teamStore.addByEmail the second for a login that
-// exists and the third for an address with no login yet).
+//   inviteEmail   a login made FOR a team seat: "You're invited" — who added them, the team, the login and the FIRST
+//                 password, Sign in
+// The team's name equal to the brand's (trimmed, case-blind) → the sentence drops " on <brand>" — teamEmail and
+// inviteEmail alike.
+// mail.ts sends them (teamStore.makeLogin the first — `npm run login:make`; teamStore.addByEmail the second for a login
+// that exists and the third for an address with no login yet).
 
 /** what the templates need of the brand (BRAND: the name, the app's final host) */
 export type MailBrand = { name: string; appUrl: string };
@@ -73,12 +72,12 @@ function credentials(email: string, password: string): string {
 
 const footerText = (brand: MailBrand) => `—\n${brand.name} · ${hostOf(brand.appUrl)}`;
 
-/** EM4: " on <brand>" after the team's name — "" when the two names are the same (trimmed, case-blind) */
+/** " on <brand>" after the team's name — "" when the two names are the same (trimmed, case-blind) */
 const onBrand = (teamName: string, brand: MailBrand): string => (teamName.trim().toLowerCase() === brand.name.trim().toLowerCase() ? "" : ` on ${brand.name}`);
 /** the team's name in a sentence, bold */
 const teamBold = (teamName: string) => `<b style="font-weight:600;color:#1b1917">${escapeHtml(teamName)}</b>`;
 
-/** the "your login + first password" email — a login made for the person (EM3: teamStore.makeLogin, run internally) */
+/** the "your login + first password" email — a login made for the person (teamStore.makeLogin, run internally) */
 export function accessEmail(p: { brand: MailBrand; name: string; email: string; password: string; loginUrl: string }): Written {
   const title = "You have access";
   const html = frame(
@@ -138,8 +137,8 @@ export function teamEmail(p: { brand: MailBrand; name: string; email: string; te
   return { subject: oneLine(`You're on ${p.teamName}`), html, text };
 }
 
-/** EM4 — the invitation: a login made for a team seat (teamStore.addByEmail, an address with no login yet — the Members
- *  box). `by` = who added them (the inviter's name; "" → "you were added to"). The login and the FIRST password, Sign in. */
+/** the invitation: a login made for a team seat (teamStore.addByEmail, an address with no login yet — the Members box).
+ *  `by` = who added them (the inviter's name; "" → "you were added to"). The login and the FIRST password, Sign in. */
 export function inviteEmail(p: { brand: MailBrand; name: string; email: string; password: string; teamName: string; by?: string | null; loginUrl: string }): Written {
   const title = "You're invited";
   // the seat names are often lower-case ("daniel", "admin") — the sentence gets a capital: "Daniel added you to …"

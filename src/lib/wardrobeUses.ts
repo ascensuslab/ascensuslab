@@ -1,22 +1,19 @@
-// The Library's "Used in" (LB2, 2026-11-04 — docs/LIBRARY.md "Used in"; Daniel: "when you click on it, it shows like open
-// original, you can go to the video that this thing was used in"). SERVER ONLY (the service-role client; kept free of
-// next/* and "server-only" — store.ts imports it and the Trigger.dev worker bundles store.ts).
+// The Library's "Used in" (docs/LIBRARY.md "Used in"). SERVER ONLY (the service-role client; kept free of next/* and
+// "server-only" — store.ts imports it and the Trigger.dev worker bundles store.ts).
 //
 //   collectStorageUrls(value)    every string anywhere in a run's inputs (objects and arrays, depth ≤ 8) that is a file on
 //                                OUR storage (media.isOwnStorageUrl), each once, in the order met
 //   recordRunUses(admin, rows)   the run rows createRun inserted (id, user_id, inputs) → the account's wardrobe_items whose
-//                                url is among their URLs (one `in (…)` read a 40 URLs) → wardrobe_uses { item_id, run_id,
-//                                user_id } upserted (on conflict (item_id, run_id) ignored). No URL → nothing read. Every
-//                                Library picture counts — a reference filed at upload, an outfit, a background or a prop
-//                                picked from the Library. NEVER throws (createRun awaits it after its insert succeeded): the
-//                                table missing (supabase/phase-bz-library-uses.sql not applied — Postgres 42P01, PostgREST
-//                                PGRST205) → one console.warn per process; any other error → a warn; either way the run
-//                                stands as made.
+//                                url is among their URLs (one `in (…)` read per 40 URLs) → wardrobe_uses { item_id,
+//                                run_id, user_id } upserted (on conflict (item_id, run_id) ignored). No URL → nothing read.
+//                                NEVER throws (createRun awaits it after its insert succeeded): the table missing
+//                                (Postgres 42P01, PostgREST PGRST205) → one console.warn per process; any other error →
+//                                a warn; either way the run stands as made.
 //   listWardrobeUses(admin, account, item)  GET /api/wardrobe/uses: the runs the account's picture was used in, newest
-//                                first, ≤ 50 — { runId, at (the run's created_at), name (workflowRunName — History's), status };
-//                                a batch's child whose PARENT is listed too is left out (the parent stands for the batch —
-//                                its History page shows the items; Fable, LB2 follow-up); a child alone stays;
-//                                null = not the account's picture (the route's 404); the table missing → [].
+//                                first, ≤ 50 — { runId, at (the run's created_at), name (workflowRunName), status }; a
+//                                batch's child whose PARENT is listed too is left out (the parent stands for the batch);
+//                                a child alone stays; null = not the account's picture (the route's 404); the table
+//                                missing → [].
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isOwnStorageUrl } from "@/lib/media";

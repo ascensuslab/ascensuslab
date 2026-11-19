@@ -1,16 +1,12 @@
 "use client";
 
-// One Realtime channel on the signed-in user's own rows of a table (2026-09-26):
-// the plumbing five hooks used to copy verbatim — getUser, a per-mount unique
-// channel name, postgres_changes (every event) filtered to `user_id=eq.<id>`,
-// subscribe(), removeChannel on unmount. Each caller keeps its own merge
-// (`onRow`) and its own mount reads (`afterSubscribe`), which run right after
-// subscribe() — where they ran before, so the channel is live before the first
-// select — and not at all when there is no user, as before.
-// The user is cachedUser() (src/lib/useUser.ts, 2026-10-06): one /auth/v1/user per page, not one
-// per channel (docs/INSTANT.md §1 rule 5).
-// TM1 (2026-11-04 — docs/TEAM.md): the filter is the ACCOUNT's id (accountIdOf — a member's rows are the owner's account's;
-// an owner's own id as before); RLS (phase-by's acting_account_id) lets the person see them.
+// One Realtime channel on the signed-in account's own rows of a table: getUser, a per-mount unique channel name,
+// postgres_changes (every event) filtered to `user_id=eq.<id>`, subscribe(), removeChannel on unmount. Each caller keeps
+// its own merge (`onRow`) and its own mount reads (`afterSubscribe`), which run right after subscribe() — so the channel
+// is live before the first select — and not at all when there is no user.
+// The user is cachedUser() (src/lib/useUser.ts): one /auth/v1/user per page, not one per channel.
+// The filter is the ACCOUNT's id (accountIdOf — a member's rows are the owner's account's; docs/TEAM.md); RLS lets the
+// person see them.
 
 import { useEffect, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -38,8 +34,7 @@ export function useUserRowsChannel<Row extends { id: string }>(
   onRow: (row: Row) => void,
   afterSubscribe: AfterSubscribe,
 ): void {
-  // onRow is read at event time (the latest render's handler); afterSubscribe
-  // is taken once per subscription, like the effect closure it replaces.
+  // onRow is read at event time (the latest render's handler); afterSubscribe is taken once per subscription.
   const onRowRef = useRef(onRow);
   const afterRef = useRef(afterSubscribe);
   useEffect(() => {

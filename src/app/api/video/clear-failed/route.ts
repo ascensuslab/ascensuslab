@@ -2,25 +2,18 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
 import { failed, requireActiveUser } from "@/lib/apiRoute";
 
-// "Clear failed" (phase-ah, 2026-09-26, Daniel): failed videos leave the Studio feed and a
-// character's videos once cleared; History (and Costs, the batch monitor, the reconcile sweep)
+// "Clear failed": failed videos leave the Studio feed and a character's videos; History (and Costs, the reconcile sweep)
 // still show them — nothing is deleted, the row only gets generations.dismissed_at.
 //   POST {}                       → every failed row of the caller
-//   POST { characterId: <uuid> }  → only the failed rows the character page lists: the character
-//                                   as ANY subject (character_id, or params.characterIds contains it)
-//     → { cleared: n, ids: string[] } — the ids let the caller drop them from its state
-// 401 not signed in · 400 a characterId that is not a uuid · 500 the update failed.
-//
-// The one write this route can make (service role, so the WHERE is the whole guard):
+//   POST { characterId: <uuid> }  → only the failed rows the character page lists (the character as ANY subject)
+//     → { cleared: n, ids: string[] }
+// The one write (service role, so the WHERE is the whole guard):
 //   update generations set dismissed_at = now()
 //   where user_id = <the session's user> and status = 'failed' and dismissed_at is null
 //     and (mode in ('video', 'upscale') or (mode = 'model' and params->run->>kind in ('video', 'image') [and character_id is not null]))
 //     [and (character_id = X or params->characterIds @> '["X"]' or params->run->>characterId = X)]
-// user_id comes from the session cookie, never the body; the body can only NARROW the set.
-// RB1 (2026-10-07 — a workflow's raw `model` row read like a bespoke one): a failed model run of kind video or image
-// is cleared too — from the Studio feed when it is about a character (the feed shows only those: jobs.ts isFeedRun, so
-// the count and the toast agree), from a character page when it is about X (its column, or — a run made before RB1 —
-// params.run.characterId, as the page's query). A sound is never listed, so never cleared here.
+// user_id comes from the session cookie, never the body; the body can only NARROW the set. Failed model runs match what
+// the feed shows (jobs.ts isFeedRun), so the count and the toast agree. A sound is never listed, so never cleared.
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** the rows "Clear failed" may touch (PostgREST or()): the bespoke videos, and the model runs the feed shows (video or
@@ -47,9 +40,8 @@ export async function POST(req: NextRequest) {
       .update({ dismissed_at: new Date().toISOString() })
       .eq("user_id", user.id)
       .eq("status", "failed")
-      // videos only: the Studio feed and the character pages list videos, so the link's count
-      // and the toast agree; old image rows were never shown there (Fable, 2026-09-26) — and the feed's model runs
-      // (RB1: video or image, about a character; on a character page the character filter below narrows it)
+      // only what the Studio feed and the character pages list, so the link's count and the toast agree (on a character page
+      // the character filter below narrows it)
       .or(characterId ? CLEARABLE_FOR_CHARACTER : CLEARABLE_FEED)
       .is("dismissed_at", null);
     // two or() filters AND together in PostgREST (History's applyGenFilter relies on it too)

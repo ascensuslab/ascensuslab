@@ -6,8 +6,7 @@ import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { OWNER_IDS_UNREAD, ownerIdsOf } from "@/lib/storageOwners";
 import type { TeamRole } from "@/lib/team";
 
-// The session routes' shared scaffolding (2026-09-26 cleanup, slice 3). Small,
-// explicit pieces — every route still spells out its own order of checks:
+// The session routes' shared scaffolding. Small, explicit pieces — every route still spells out its own order of checks:
 //
 //   const { user, refusal } = await requireActiveUser();
 //   if (!user) return refusal; // 401 not signed in · 403 account deactivated · 503 the account could not be checked
@@ -18,43 +17,28 @@ import type { TeamRole } from "@/lib/team";
 //
 // Not for webhooks/* (signature / token auth) or cron/* (CRON_SECRET).
 //
-// H1 lockdown (2026-10-24, security audit S5 + scaling P6): the kill switch (profiles.is_active) is checked HERE, in
-// every session route — before, only the middleware read it (and failed open). This check fails CLOSED: a profile
-// that cannot be read refuses the request (503); a missing profile row refuses it too (403 "account not found"). An
-// active answer is remembered for ACTIVE_TTL_MS per server instance (a deactivation lands within seconds; a
-// deactivated answer is never remembered). The session itself is read with getClaims() — the JWT verified locally
-// against the project's signing keys (cached 10 min) instead of one Auth round trip per request (getUser). The
-// middleware still runs first (session refresh, its own fail-open is_active read, the cross-site check).
-//   requireActiveUser() → { user } | { refusal }: the gate every route opens with (the 401 / 403 / 503 answer ready).
-//   requireUser()       → the user | null (no session); THROWS SessionRefusal (403 / 503) — for callers whose catch
-//                         turns a thrown `status` into the answer: the workflow routes' handlers (failure() reads
-//                         err.status), failed() below.
-//
-// TM1 — the team account (2026-11-04, docs/TEAM.md): the session's sub is the PERSON (the actor); the profile read below
-// also answers profiles.account_id — the ACCOUNT the person acts for (an owner's is their own id; a member's the owner's).
-// requireActiveUser() keeps its shape and answers `user.id` = the ACCOUNT (the data owner — every route's `user.id` reads
-// and writes the account's rows, the 113 sites unchanged) plus `user.actorId` (the person), `user.actorName`, `user.role`
-// and `user.actorColumns` (phase-by's columns are there — team.ts actorOf(user) is what the actor columns are written with).
-// Only the per-PERSON tables use `user.actorId` (api_tokens, agency_connections — NOTES.md lists every site). A member's
-// identity takes one more read (their account_members row + the account's own switch), cached with the active answer.
-// Before phase-by (no account_id column) every user is the owner of their own account, exactly as before.
+// The kill switch (profiles.is_active) is checked HERE, in every session route, and fails CLOSED: a profile that cannot
+// be read refuses the request (503); a missing profile row refuses it too (403). An active answer is remembered for
+// ACTIVE_TTL_MS per server instance (a deactivated answer never is). The session is read with getClaims() — the JWT
+// verified locally against the project's signing keys — instead of one Auth round trip per request. The middleware
+// still runs first (session refresh, its own fail-open is_active read, the cross-site check).
+//   requireActiveUser() → { user } | { refusal }: the gate every route opens with.
+//   requireUser()       → the user | null (no session); THROWS SessionRefusal (403 / 503) — for callers whose catch turns
+//                         a thrown `status` into the answer (the workflow handlers, failed() below).
 //   requireActor()      → { account, actor, role, actorColumns } | { refusal } — the same gate in the team's words.
-//   currentActor()      → the session's SessionUser or null, never throws, never logs (the workflow handlers' fallback
-//                         when an in-process caller hands them a bare { id }: the Studio's Prepare, a Trending copy run).
-// OF1 (2026-11-05 — storageOwners.ts): `user.ownerIds` = the ACCOUNT's owner-id set (the account + the former owners whose
-// content was moved into it: public.account_file_owners) — what every READ-side own-file check takes (a moved file keeps
-// its former account's id in its key). One read beside the identity's, remembered with it (ACTIVE_TTL_MS); unread → 503
-// OWNER_IDS_UNREAD (fails closed). The write prefixes of new files stay `user.id`.
-// WD1 part 6 (2026-11-06 — src/lib/accountEvents.ts, supabase/phase-ce-account-events.sql; docs/TEAM.md "Who did it"): the
-// app's ONE choke point of the event log. The routes share no wrapper that sees the request and the answer, so requireUser —
-// which every session route opens with (requireActiveUser, requireActor, the workflow and review handlers) — notes the
-// request once the person is known: a write (POST / PATCH / PUT / DELETE, read from the middleware's OP_HEADER — the method +
-// the path; the gate never reads a body) → one account_events row (the account, the person, "<METHOD> <path>" with ids as
-// :id, the path's and the query's ids) written after the response. Status NULL: the gate runs before the handler — the rows
-// are the ATTEMPTS, the outcome is not recorded. Once per request (a request that opens the gate twice is noted once);
-// currentActor never notes; a GET never does; a logging failure never fails the request.
+//   currentActor()      → the session's SessionUser or null, never throws, never logs.
+//
+// Teams (docs/TEAM.md): the session's sub is the PERSON (the actor); `user.id` = the ACCOUNT the person acts for (the data
+// owner — every route reads and writes the account's rows). Only the per-PERSON tables (api_tokens, agency_connections)
+// use `user.actorId`. `user.ownerIds` = the account's owner-id set (storageOwners.ts) — what every READ-side own-file
+// check takes; unread → 503 (fails closed). New file keys use `user.id`.
+//
+// Event log (accountEvents.ts): requireUser is the app's one choke point, so it notes every write (POST / PATCH / PUT /
+// DELETE, from the middleware's OP_HEADER) as one account_events row, written after the response. Status NULL: the gate
+// runs before the handler — the rows are the ATTEMPTS. Once per request; a GET never; a logging failure never fails the
+// request.
 
-/** The signed-in user as the routes use it. TM1: `id` is the ACCOUNT (the data owner); the person is `actorId`. */
+/** The signed-in user as the routes use it: `id` is the ACCOUNT (the data owner); the person is `actorId`. */
 export type SessionUser = {
   /** the ACCOUNT's id — every row's user_id (an owner: their own id; a member: the owner's) */
   id: string;
@@ -65,10 +49,10 @@ export type SessionUser = {
   /** the person's name (a member's display name, else the profile's username); null = none (the email stands in) */
   actorName: string | null;
   role: TeamRole;
-  /** phase-by's columns are there (profiles.account_id read): the actor columns may be written (team.ts actorOf) */
+  /** the team columns exist (profiles.account_id read): the actor columns may be written (team.ts actorOf) */
   actorColumns: boolean;
-  /** OF1: the ids whose <root>/<id>/… files are the ACCOUNT's — the account first + its former owners
-   *  (storageOwners.ownerIdsOf, public.account_file_owners). Every READ-side own-file check takes it; new keys use `id`. */
+  /** the ids whose <root>/<id>/… files are the ACCOUNT's — the account first + its former owners
+   *  (storageOwners.ownerIdsOf). Every READ-side own-file check takes it; new keys use `id`. */
   ownerIds: string[];
 };
 
@@ -92,11 +76,11 @@ export class SessionRefusal extends Error {
 
 /** how long an "active" answer (with the person's identity) is trusted per server instance */
 export const ACTIVE_TTL_MS = 10_000;
-/** the person's identity: the account they act for, their name, their role, whether phase-by's columns are there, the
- *  account's owner-id set (OF1) */
+/** the person's identity: the account they act for, their name, their role, whether the team columns exist, the
+ *  account's owner-id set */
 type Identity = { accountId: string; name: string | null; role: TeamRole; actorColumns: boolean; ownerIds: string[] };
 const activeSeen = new Map<string, { at: number; who: Identity }>();
-/** phase-by's profiles.account_id was missing at this time (ms): the profile is read without it for a minute */
+/** profiles.account_id was missing at this time (ms): the profile is read without it for a minute */
 let noTeamColumnsAt = 0;
 const TEAM_RECHECK_MS = 60_000;
 
@@ -105,7 +89,7 @@ const TEAM_RECHECK_MS = 60_000;
 export type SessionDeps = {
   claims: () => Promise<{ sub?: unknown; email?: unknown } | null | undefined>;
   admin: () => SupabaseClient;
-  /** WD1: the request's op ("POST /api/wardrobe?…" — the middleware's OP_HEADER); absent = none (nothing is noted) */
+  /** the request's op ("POST /api/wardrobe?…" — the middleware's OP_HEADER); absent = none (nothing is noted) */
   op?: () => string | null;
 };
 let sessionDeps: SessionDeps | null = null;
@@ -116,12 +100,11 @@ export function setSessionDeps(d: SessionDeps | null): void {
   noTeamColumnsAt = 0;
 }
 const adminOf = (): SupabaseClient => (sessionDeps ? sessionDeps.admin() : createAdminClient());
-/** TM1e: the service-role client the session gate itself reads with (the golden's fake under setSessionDeps; else
- *  createAdminClient) — POST /api/account/switch writes through it, so the team golden drives the route offline. */
+/** the service-role client the session gate reads with (the golden's fake under setSessionDeps; else createAdminClient)
+ *  — POST /api/account/switch writes through it, so the team golden drives the route offline. */
 export const sessionAdmin = (): SupabaseClient => adminOf();
-/** TM1e: forget the person's remembered identity (activeSeen) — POST /api/account/switch calls it after writing
- *  profiles.account_id, so this instance answers the new account on the next request. Another server instance may still
- *  answer the old account for up to ACTIVE_TTL_MS (accepted — docs/TEAM.md "Personal and team"). */
+/** forget the person's remembered identity — POST /api/account/switch calls it after writing profiles.account_id. Another
+ *  server instance may still answer the old account for up to ACTIVE_TTL_MS (accepted). */
 export function forgetSession(userId: string): void {
   activeSeen.delete(userId);
 }
@@ -148,7 +131,7 @@ async function assertActive(userId: string): Promise<Identity> {
     const admin = adminOf();
     const read = (cols: string) => admin.from("profiles").select(cols).eq("id", userId).maybeSingle();
     let { data, error } = await read(columns ? "is_active, username, account_id" : "is_active, username");
-    // phase-by not applied: the profile without account_id — the person is the owner of their own account
+    // the team migration not applied: the profile without account_id — the person owns their own account
     if (columns && missingColumn(error)) {
       noTeamColumnsAt = Date.now();
       columns = false;
@@ -190,11 +173,11 @@ async function assertActive(userId: string): Promise<Identity> {
       activeSeen.delete(userId);
       throw new SessionRefusal(403, ACCOUNT_DEACTIVATED);
     }
-    // TM1c (2026-11-04): the seat's role is its members row's — an owner seat (Daniel's, Adam's) is an owner everywhere; no row → member
+    // the seat's role is its members row's — an owner seat is an owner everywhere; no row → member
     who = { ...who, name: str(m?.display_name) ?? who.name, role: m?.role === "owner" ? "owner" : "member" };
   }
-  // OF1 (2026-11-05): the account's owner-id set — one read beside the identity's, remembered with it. Unread → 503 in
-  // words (storageOwners.OwnerIdsUnread: fails closed — never a silent narrowing that would read like the bug)
+  // the account's owner-id set — one read beside the identity's, remembered with it. Unread → 503 in words (fails closed —
+  // never a silent narrowing)
   try {
     who = { ...who, ownerIds: await ownerIdsOf(adminOf(), account) };
   } catch (e) {
@@ -213,8 +196,8 @@ async function sessionPerson(): Promise<{ sub: string; email: string | null } | 
   return null;
 }
 
-/** WD1: the request's op for the event log — the middleware's OP_HEADER, ONCE per request (the headers object of a request is
- *  one: a second gate in the same request answers null); outside a request scope → null. The golden's deps.op stands in. */
+/** the request's op for the event log — the middleware's OP_HEADER, ONCE per request (a second gate in the same request
+ *  answers null); outside a request scope → null. The golden's deps.op stands in. */
 const notedRequests = new WeakSet<object>();
 async function requestOp(): Promise<string | null> {
   if (sessionDeps) return sessionDeps.op ? sessionDeps.op() : null;
@@ -228,9 +211,9 @@ async function requestOp(): Promise<string | null> {
   }
 }
 
-/** The signed-in, ACTIVE user from the session cookie, or null when there is no session. Throws SessionRefusal
- *  (403 deactivated / no profile, 503 not checkable) — see the header; routes use requireActiveUser(). TM1: `id` = the
- *  ACCOUNT the person acts for; `actorId` = the person. */
+/** The signed-in, ACTIVE user from the session cookie, or null when there is no session. Throws SessionRefusal (403
+ *  deactivated / no profile, 503 not checkable); routes use requireActiveUser(). `id` = the ACCOUNT the person acts
+ *  for; `actorId` = the person. */
 export async function requireUser(): Promise<SessionUser | null> {
   let person: { sub: string; email: string | null } | null;
   try {
@@ -242,13 +225,13 @@ export async function requireUser(): Promise<SessionUser | null> {
   }
   if (!person) return null;
   const who = await assertActive(person.sub);
-  // WD1: a write is noted in the account's event log (after the response; never fails the request)
+  // a write is noted in the account's event log (after the response; never fails the request)
   recordEvent(adminOf, appEventOf(await requestOp(), who.accountId, person.sub));
   return { id: who.accountId, email: person.email, actorId: person.sub, actorName: who.name, role: who.role, actorColumns: who.actorColumns, ownerIds: who.ownerIds };
 }
 
-/** The session's user, or null — never throws, never logs (no session, no request scope, a refusal: null). The workflow
- *  handlers ask it when an in-process caller hands them a bare { id } (who the person is, for the cap and started_by). */
+/** The session's user, or null — never throws, never logs. The workflow handlers ask it when an in-process caller hands
+ *  them a bare { id } (who the person is, for the cap and started_by). */
 export async function currentActor(): Promise<SessionUser | null> {
   try {
     const person = await sessionPerson();
@@ -272,8 +255,7 @@ export async function requireActiveUser(): Promise<{ user: SessionUser; refusal:
   }
 }
 
-/** TM1: the same gate in the team's words — { account (the data owner), actor (the signed-in person), role } or
- *  { refusal } (401 / 403 / 503 as requireActiveUser). */
+/** The same gate in the team's words — { account (the data owner), actor (the signed-in person), role } or { refusal }. */
 export async function requireActor(): Promise<(ActorSession & { refusal: null }) | { refusal: NextResponse }> {
   const { user, refusal } = await requireActiveUser();
   if (!user) return { refusal };

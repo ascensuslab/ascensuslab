@@ -1,14 +1,10 @@
 "use client";
 
-// The Recreate sheet (slice AR3, 2026-10-24 — opus5-changes/2026-10-24-adam-review/BRIEFS.md "AR3"; no designer round:
-// the Copy sheet's pattern and material, copySheet.css — the `cs-*` parts + the few `rc-*` ones). A profile's Select mode
-// opens it from `Recreate {n} with Qwen…`: the posts (slide 1 of each), ONE character for the whole set, her pictures for
-// Qwen 2.1 (shown, not picked here — the Studio's picker is a result's Open in the Studio), Steps 80 / Batch 1 (fixed),
-// the prompt written per post by Gemini 3.8 Flash (nothing to type), the price (the run route's dry run of one run, × n —
-// "estimated"), Run. Run is the only button that spends: the posts' slide 1 onto our storage (POST /api/trending/copy —
-// the store's copy when it landed), then ONE run of builtin:image with `items` (recreateModel.recreateRunBodyOf). Desktop:
-// 440 wide under the strip (the Copy sheet's `page` placement); the phone: the sheet at top 56 over a scrim, Collapse.
-// No mark is set on the posts (the copy path sets none either — Daniel 2026-10-14: Done is set by hand only).
+// The Recreate sheet (the Copy sheet's pattern, copySheet.css). A profile's Select mode opens it from `Recreate {n} with
+// Qwen…`: the posts (slide 1 of each), ONE character for the set, her pictures for Qwen 2.1 (shown, not picked here),
+// Steps 80 / Batch 1 (fixed), the prompt written per post by Gemini, the price (the run route's dry run × n, "estimated"),
+// Run. Run is the only button that spends: the posts' slide 1 onto our storage (POST /api/trending/copy), then ONE run of
+// builtin:image with `items` (recreateModel.recreateRunBodyOf). No mark is set on the posts (Done is set by hand only).
 
 import { useEffect, useState } from "react";
 import { characterAvatar, fetchCharacters } from "@/lib/characters";

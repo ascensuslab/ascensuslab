@@ -1,34 +1,16 @@
 "use client";
 
-// The Library (Hairline U5, 2026-10-12 — round 7 CHANGES §7 "Library" (all of it); the phone package CHANGES §4
-// "Library (P-Library.dc.html)"; docs/HAIRLINE_PLAN.md D16 "Outfit names show the Library slug").
-// The wardrobe (outfits, backgrounds, props) in folders, one window: a folder tree, search, upload, Manage. One click on
-// a picture (or None) picks it for the row / node that opened the Library and closes the window. It replaces the old
-// wardrobe finder (deleted in U8); its logic is kept (upload = the presign upload into the open folder, three at a time; move = a row
-// update; remove = the ROW only — the file stays in storage: originals are sacred), restyled.
-//   Desktop: the modal 1040 × 700 centred on the popup glass over a blurred scrim (the scrim is not a control), the
-//   54 px header (title · the context line · search 240 · Upload · Manage / Done · Close), the 230 px tree (Everything,
-//   the folders — libraryModel.libraryTree — 18 px a level, the sparkle on the agent's, New folder at the foot), the
-//   content (the 46 px sub-header: "{folder} · n pictures · Click to pick" / Results for “q” / the Manage label +
-//   Rename · Move to · Remove), the grid repeat(7) gap 12 / 6: None first (picking, not searching), the 9:16 tiles with
-//   the slug, the current pick ringed + ticked, the Upload tile last ("to {folder}"), the empty line under it.
-//   Phone (≤ 700 px): the tall sheet from top 44 (grabber · header · search 44 · the sideways folder buttons with
-//   counts · the 40 px sub-header · the 3-across 3:4 grid · the 80 px bottom bar: Upload | Manage, managing: Rename ·
-//   Move to · Remove · Done); the scrim closes it.
-// Esc closes (a rename or the Move-to menu takes Esc first; a confirm owns its own). Behaviour not drawn and chosen
-// here (NOTES): Rename edits the one selected picture's name inline (Enter saves, Esc cancels); Move to opens a folder
-// menu on the popup glass; Remove asks first (LIB_COPY.removeBody says the file stays); New folder is an inline field
-// (a wardrobe_folders row inside the open folder); the Upload tile counts "2 of 5" while files go up.
-// LB1 (2026-11-04 — opus5-changes/2026-11-04-library-tab/BRIEF.md §1): the body (the tree, search, the grid, Upload, Manage,
-// New folder, the phone parts) and its writes moved to LibraryBody.tsx (useLibraryBody) — the page /library draws the
-// same parts. This file is the window's frame only: the modal / the phone sheet, the context line, the None tile,
-// pick-and-close, Esc, the scrim — the markup as before (scripts/library-ui-golden.mts). The top folders read Clothing ·
-// Backgrounds · Misc (libraryModel.topFolderWord — display only).
-// LB5 (2026-11-06 — docs/LIBRARY.md "Flat (LB5)"): the window draws the page's ONE tree (the characters — her row, Raw, Clean, her
-// folders — then Pictures; no New folder at the foot) and the kind chips over Pictures (the phone: a second row of buttons);
-// `folder` opens Pictures with a chip ("outfits" → Clothing, "backgrounds" → Backgrounds, "props" → Misc; any other path → All)
-// or one of her folders. The None tile, the context line, one click picks, Esc and the scrim are as before. Her folders are
-// pickable here too; the rows' "…", the drag and Add to… stay the page's.
+// The Library window (the pick window): one click on a picture (or None) picks it for the row / node that opened it and
+// closes the window. This file is the window's frame only — the modal / the phone sheet, the context line, the None
+// tile, pick-and-close, Esc, the scrim; the body (the tree, search, the grid, Upload, Manage, the phone parts) and its
+// writes are LibraryBody.tsx (useLibraryBody), shared with the /library page. scripts/library-ui-golden.mts renders it.
+//   Desktop: the modal 1040 × 700 centred on the popup glass over a blurred scrim (the scrim is not a control).
+//   Phone (≤ 700 px): the tall sheet from top 44; the scrim closes it.
+// The tree: the characters (her row, Raw, Clean, her folders), then Pictures with the kind chips over it (the phone: a
+// second row of buttons). `folder` opens Pictures with a chip ("outfits" → Clothing, "backgrounds" → Backgrounds,
+// "props" → Misc; any other path → All) or one of her folders. Her folders are pickable here; the rows' "…", the drag
+// and Add to… are the page's. Remove deletes the ROW only — the file stays in storage (originals are sacred).
+// Esc closes (a rename or the Move-to menu takes Esc first; a confirm owns its own).
 
 import { useIsPhone } from "@/lib/useIsPhone";
 import type { WardrobeItem } from "@/lib/wardrobe";
@@ -38,7 +20,8 @@ import { LIB_COPY } from "./libraryModel";
 export type LibraryProps = {
   /** the row / node being picked for — the context line "Picking an outfit for {for}" (absent = no context line) */
   for?: string;
-  /** the folder to open in (LB5: a kind's top word → Pictures with that chip; a character's folder → that folder; else Pictures · All) */
+  /** the folder to open in (a kind's top word → Pictures with that chip; a character's folder → that folder; else
+   *  Pictures · All) */
   folder?: string;
   /** the current pick: an item's id or URL (ringed + ticked); null = None is the current pick; absent = nothing */
   current?: string | null;
@@ -51,7 +34,7 @@ export type LibraryProps = {
   onChange?: () => void;
   /** the data to start from instead of the first read (scripts/library-ui-golden.mts renders the window with it) */
   preload?: LibraryPreload;
-  /** the phone's sheet whatever the width (the golden renders it — LB1); absent = the width decides */
+  /** the phone's sheet whatever the width (the golden renders it); absent = the width decides */
   phone?: boolean;
 };
 
@@ -90,7 +73,7 @@ export default function Library({ for: forWhat, folder: want, current, none = tr
   ) : null;
 
   if (phone) {
-    // the phone (phone CHANGES §4): the tall sheet; the folder tree becomes one sideways row of buttons with counts
+    // the phone: the tall sheet; the folder tree becomes one sideways row of buttons with counts
     return (
       <div className="lib-root phone" data-testid="library">
         <button type="button" className="lib-scrim" aria-label={LIB_COPY.closeScrim} onClick={onClose} />

@@ -1,6 +1,5 @@
-// Download a selection (DL1, 2026-10-27 — opus5-changes/2026-10-27-download-set/BRIEF.md; docs/HAIRLINE_2026-10.md §12).
-// Daniel: "when content is selected basically … have an option to download too". PURE and CLIENT-SAFE: the client flow
-// (src/components/feed/useDownloadSet.ts), the route (POST /api/export/zip) and scripts/feed-ui-golden.mts read it.
+// Download a selection. PURE and CLIENT-SAFE: the client flow (src/components/feed/useDownloadSet.ts), the route
+// (POST /api/export/zip) and scripts/feed-ui-golden.mts read it.
 //   the plan       the route's free answer: every file of the set (its "<id>#n", our storage URL, its name, its bytes)
 //   zipBatches     the plan's files cut into zips IN ORDER: at most 50 files and 500 MB a zip (a file over the byte cap
 //                  goes alone in its own zip — a zip is never refused for one big video)

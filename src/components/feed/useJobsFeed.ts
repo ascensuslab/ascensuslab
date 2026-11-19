@@ -1,65 +1,42 @@
 "use client";
 
-// The live jobs feed — hydrate + Realtime + slow fallback poll (the wiring is battle-tested; the Job model is
-// src/lib/jobs.ts). The Feed's since the Studio was retired (Hairline U8, 2026-10-13: moved here from the Studio's
-// folder as it was). One generation = one card, whatever order the
-// optimistic submit, Realtime INSERT and reconcile refetch land in.
-// Swap cards (Studio › Image, 2026-09-29) also get a 3 s poll of GET /api/swap/status while one
-// runs (SWAP_POLL_MS): the route settles / refreshes each row against RunPod and answers its
-// status + live progress, merged onto the card (mergeSwapStatus); a row that reached a final
-// status is then read again whole (images, params) and merged like a Realtime event — so the card
-// is right even when Realtime is late or down. The poll stops when no swap is running.
-// stuck-done (2026-09-29): whatever order the Realtime push, the poll, its refetch and the slow
-// selects land in, a card its row settled never goes back into flight (mergeRows / isStaleRow), and a
-// swap card stuck at the worker's "done" re-reads its row every 6 s (the self-heal, swapHealDue).
-// The snapshot (2026-10-06, docs/INSTANT.md §1 rule 5 + §3 "Client cache"): the feed paints from the cards
-// of the last visit instead of waiting on the first select (≈ 360 KB, 0.5–1.6 s on prod). Once the database
-// has answered, the newest ≤ 100 cards with a row id (not the ones still being sent) go to
-// sessionStorage["rs.feed.<userId>"] as rows — { at, userId, rows } — 500 ms after the last change and at
-// once on unmount; the next mount turns them into cards with the hydrate's own mergeRows([], rows).
-//   · The DB always wins: the snapshot is shown BESIDE the state, never merged into it. `jobs` (the state)
-//     is exactly what it is without a snapshot — the hydrate, Realtime, the polls and the backfills never see
-//     a snapshot card; the hook answers the state plus each snapshot card the state has no card for, until
-//     the mount's reads finished (afterSubscribe: both hydrates and the sweep), then the state alone. So a
-//     row archived / cleared / deleted since never lingers, and a snapshot `failed` card never shadows a
-//     retried row (merged into the state it would: isStaleRow — scripts/cache-golden.mts shows both).
-//   · Never another account's: the key and the stored userId are the auth-checked user's (cachedUser);
-//     a snapshot is read only once that user is known, and written only while it is still the same one.
-//   · Older than 24 h, or not parseable → ignored (the next write replaces it); storage refused → no writes.
-// AR5 (2026-10-24 — Daniel: "nobody can really delete … failed generations: fine [hidden]"): the Feed never shows a
-// failed / error / cancelled row, nor one in Trash (generations.trashed_at — phase-bk). Every select below asks
-// `status not in (failed,error,cancelled)` and, once phase-bk is there (`trashReady` — the Feed's page asks the server,
-// so the browser never asks for a missing column), `trashed_at is null` (feedRead: a read refused for the column anyway
-// is asked again without it, and not asked with it for 5 minutes); a Realtime payload for such a row
-// takes its card OUT (a running row stays until it settles; when it fails, it leaves). History, Costs and the character
-// pages are untouched. `dropRows` takes rows out at once (the Feed's Move to Trash).
-// FQ1 (2026-10-25): `refresh` = the hydrate's select once more — useFeedJobs calls it (≤ once per FALLBACK_MS) when a
-// queued card's run made its row (or ended) and no row of it is here: a Realtime INSERT missed, while no card is active
-// (the fallback poll below runs only then). The queued cards themselves are never in this state (useQueuedRuns; the
-// snapshot never stores one).
-// MP1 (2026-10-27 — opus5-changes/2026-10-27-made-with-paging/BRIEF.md §B; Daniel: "in character history more content doesnt
-// load"): the Feed read the newest 100 + the last 100 of each kind and never paged. `loadOlder({ kind?, characterId? })`
-// reads the next 100 OLDER rows of that kind (feedKindShape — the kind backfill's own shape, its refused-path fallback
-// too) and / or that character (characterRowsFilter — the character page's match), through the Feed's filters (feedFilter
-// / feedRead), merged like every read (mergeRows). The hook owns the cursors — the RAW created_at strings (Job carries
-// only startedAt in ms; Postgres keeps microseconds) + the row's id (twins share a created_at: olderRows
-// olderThanFilter; an older page is ordered by created_at, then id): every read notes its oldest under its key (olderKey:
-// the hydrate and reread → `all|`, a kind backfill → `<kind>|` — both ordered by created_at alone, so their cursor has no
-// id and the next page starts AT that time — an older page → its own, exact), the lowest kept; a key's cursor falls back
-// to its kind's, then to everything's (olderCursor). `olderOf(kind?, characterId?)` → "more" · "loading" ·
-// "done" (a page shorter than 100 = done; no cursor yet = done for now; a failed read → "more" again). One page in flight
-// per key (the guard is a ref, read only in loadOlder). The snapshot is not changed (its newest ≤ 100 rows: older pages are cut from it, as before).
-// LG1 (2026-10-28 — opus5-changes/2026-10-28-feed-lag/BRIEF.md §B; Daniel: "when videos are generating the site is very
-// slow"): the cadence rules. While a card is active (submitting / queued / generating) the fallback poll ticks every
-// FALLBACK_MS (12 s) and reads ONLY the active rows by id (jobs.ts activeRowIds: ≤ 40, newest first — readRows), merged
-// like a Realtime event (a row the Feed no longer shows — failed / error / cancelled — takes its card out, the Realtime
-// rule; the rest through mergeRows); one tick at a time. POST /api/reconcile rides the tick only every RECONCILE_MS (60 s in
-// production, every tick in development — jobs.ts; the mount's sweep counts as the last one). The newest-100 select
-// runs on the mount (the two hydrates, as before) and, as `reread` (it notes the cursor), for FQ1's `refresh` and on the
-// window's focus (≤ once per FALLBACK_MS, the mount's reads counting as the last) — never on the tick. mergeRows answers
-// the very same array when a read brought nothing new (jobs.ts — a running card whose row did not move too), so a no-op
-// tick / event re-renders nothing and the snapshot (keyed on `jobs`) writes nothing. Unchanged: the swap poll, the
-// self-heal, the queued-runs poll.
+// The Feed's live jobs — hydrate + Realtime + slow fallback poll (the Job model is src/lib/jobs.ts). One generation =
+// one card, whatever order the optimistic submit, Realtime INSERT and reconcile refetch land in.
+// - Swap cards get a 3 s poll of GET /api/swap/status while one runs (SWAP_POLL_MS): the route settles each row against
+//   RunPod and answers its status + live progress (mergeSwapStatus); a row that reached a final status is read again
+//   whole and merged like a Realtime event, so the card is right even when Realtime is late or down.
+// - Whatever order the Realtime push, the poll, its refetch and the slow selects land in, a card its row settled never
+//   goes back into flight (mergeRows / isStaleRow), and a swap card stuck at the worker's "done" re-reads its row every
+//   6 s (the self-heal, swapHealDue).
+// - The snapshot (docs/INSTANT.md): the feed paints from the cards of the last visit instead of waiting on the first
+//   select. Once the database has answered, the newest ≤ 100 cards with a row id go to sessionStorage["rs.feed.<userId>"]
+//   as rows — { at, userId, rows } — 500 ms after the last change and at once on unmount.
+//   · The DB always wins: the snapshot is shown BESIDE the state, never merged into it. The hook answers the state plus
+//     each snapshot card the state has no card for, until the mount's reads finished, then the state alone. So a row
+//     archived / cleared / deleted since never lingers, and a snapshot `failed` card never shadows a retried row
+//     (scripts/cache-golden.mts).
+//   · Never another account's: the key and the stored userId are the auth-checked user's (cachedUser); a snapshot is read
+//     only once that user is known, and written only while it is still the same one.
+//   · Older than 24 h, or not parseable → ignored; storage refused → no writes.
+// - The Feed never shows a failed / error / cancelled row, nor one in Trash (generations.trashed_at). Every select asks
+//   `status not in (failed,error,cancelled)` and, when `trashReady` (the page asks the server, so the browser never asks
+//   for a missing column), `trashed_at is null` (feedRead: a read refused for the column is asked again without it, and
+//   not asked with it for 5 minutes); a Realtime payload for such a row takes its card OUT. `dropRows` takes rows out at
+//   once (Move to Trash).
+// - `refresh` = the hydrate's select once more — useFeedJobs calls it (≤ once per FALLBACK_MS) when a queued card's run
+//   made its row and no row of it is here. Queued cards are never in this state (useQueuedRuns).
+// - `loadOlder({ kind?, characterId? })` reads the next 100 OLDER rows of that kind (feedKindShape) and / or character
+//   (characterRowsFilter), through the Feed's filters, merged like every read. The cursors are the RAW created_at strings
+//   (Postgres keeps microseconds; Job's ms would lose them) + the row's id (twins share a created_at: olderThanFilter; an
+//   older page is ordered by created_at, then id). Every read notes its oldest under its key (olderKey: hydrate/reread →
+//   `all|`, a kind backfill → `<kind>|` — ordered by created_at alone, so the next page starts AT that time); a key's
+//   cursor falls back to its kind's, then to everything's (olderCursor). `olderOf` → "more" · "loading" · "done" (a page
+//   shorter than 100 = done). One page in flight per key. The snapshot keeps only the newest ≤ 100 rows.
+// - Cadence: while a card is active the fallback poll ticks every FALLBACK_MS (12 s) and reads ONLY the active rows by id
+//   (jobs.ts activeRowIds: ≤ 40), one tick at a time. POST /api/reconcile rides the tick only every RECONCILE_MS (60 s in
+//   production). The newest-100 select runs on mount and as `reread` (refresh, window focus ≤ once per FALLBACK_MS) —
+//   never on the tick. mergeRows answers the very same array when a read brought nothing new, so a no-op tick
+//   re-renders nothing and the snapshot writes nothing.
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -92,18 +69,18 @@ import { noteOldest, olderCursor, olderKey, olderThanFilter, type OlderCursor, t
 
 const creditsChanged = () => window.dispatchEvent(new Event("credits-changed"));
 
-/** The swap poll's call gives up after this (the route's maxDuration is 30 s: by then the platform
- *  has answered anyway) — a wait that never ends must not hold every later tick (stuck-done). */
+/** The swap poll's call gives up after this (the route's maxDuration is 30 s: by then the platform has answered anyway)
+ *  — a wait that never ends must not hold every later tick. */
 const SWAP_STATUS_TIMEOUT_MS = 35_000;
 /** A read of rows by id (the poll's refetch, the self-heal) gives up after this. */
 const READ_ROWS_TIMEOUT_MS = 15_000;
 /** How often the self-heal looks for cards due (swapHealDue decides; SWAP_HEAL_MS apart per card). */
 const SWAP_HEAL_TICK_MS = 1_000;
 
-// ── the Feed's rule (AR5 — see the header) ──
+// ── the Feed's rule (see the header) ──
 /** a select's builder, as feedFilter calls it (the two PostgREST filters the Feed adds) */
 type FeedFilterable = { not: (col: string, op: string, v: string) => FeedFilterable; is: (col: string, v: null) => FeedFilterable };
-/** phase-bk's trashed_at was missing at this time (ms): the filter is left off for a while */
+/** trashed_at was missing at this time (ms): the filter is left off for a while */
 let noTrashColumnAt = 0;
 const TRASH_RECHECK_MS = 5 * 60_000;
 /** The Feed's filters on a select: no failed / error / cancelled row; nothing in Trash (when the column is there). */
@@ -111,8 +88,8 @@ export function feedFilter<Q>(q: Q, trash: boolean): Q {
   const f = (q as unknown as FeedFilterable).not("status", "in", FEED_HIDDEN_IN);
   return (trash ? f.is("trashed_at", null) : f) as unknown as Q;
 }
-/** A Feed select, asked with the Trash filter; when the column is not there (phase-bk not applied), asked again
- *  without it (nothing is in Trash then). `run(trash)` builds and runs the select. */
+/** A Feed select, asked with the Trash filter; when the column is not there, asked again without it (nothing is in
+ *  Trash then). `run(trash)` builds and runs the select. */
 export async function feedRead<R extends { error: { code?: string | null; message: string } | null }>(run: (trash: boolean) => PromiseLike<R>, ready = true): Promise<R> {
   const trash = ready && Date.now() - noTrashColumnAt > TRASH_RECHECK_MS;
   const res = await run(trash);
@@ -124,7 +101,7 @@ export async function feedRead<R extends { error: { code?: string | null; messag
 }
 type FeedRow = GenRow & { trashed_at?: string | null };
 
-/** Rows by id, whole (ROW_COLUMNS) — what the swap poll's refetch, the self-heal and (LG1) the fallback poll merge. */
+/** Rows by id, whole (ROW_COLUMNS) — what the swap poll's refetch, the self-heal and the fallback poll merge. */
 const readRows = (ids: string[]) =>
   createClient()
     .from("generations")
@@ -135,13 +112,13 @@ const readRows = (ids: string[]) =>
 // ── the snapshot (see the header) ────────────────────────────────────────────
 
 /** The kind backfill's filter (PostgREST or()) for the Video and the Image views: the bespoke rows of that kind, and
- *  (RB1, 2026-10-07) the model runs of that kind that carry a character — the feed's runs (jobs.ts isFeedRun). */
+ *  the model runs of that kind that carry a character — the feed's runs (jobs.ts isFeedRun). */
 export const FEED_BACKFILL = {
   video: "mode.in.(video,upscale),and(mode.eq.model,params->run->>kind.eq.video,character_id.not.is.null)",
   swap: "mode.eq.swap,and(mode.eq.model,params->run->>kind.eq.image,character_id.not.is.null)",
 } as const;
 
-/** MP1: no cursor yet (the first hydrate has not answered) */
+/** no cursor yet (the first hydrate has not answered) */
 const NO_CURSORS: ReadonlyMap<string, OlderCursor> = new Map();
 
 /** a select's builder, as feedKindShape calls it */
@@ -150,9 +127,9 @@ type KindFilterable = {
   eq: (col: string, v: string) => KindFilterable;
   in: (col: string, v: string[]) => KindFilterable;
 };
-/** The kind backfill's shape on a select (MP1: hydrateFilter and loadOlder ask the same): video / swap → FEED_BACKFILL
- *  (`old` = the shape from before — no model runs — for a PostgREST that refused the JSON path); upscale / carousel →
- *  that mode; images → everything not a video (NULL-safe); anything else → no kind clause. */
+/** The kind backfill's shape on a select (hydrateFilter and loadOlder ask the same): video / swap → FEED_BACKFILL
+ *  (`old` = the shape without model runs, for a PostgREST that refused the JSON path); upscale / carousel → that mode;
+ *  images → everything not a video (NULL-safe); anything else → no kind clause. */
 export function feedKindShape<Q>(q: Q, kind: string | undefined, old = false): Q {
   const b = q as unknown as KindFilterable;
   if (kind === "video" || kind === "swap") {
@@ -303,7 +280,7 @@ export const afterReads =
     }
   };
 
-/** `trashReady` (AR5): phase-bk is applied — the selects ask `trashed_at is null` (see the header) */
+/** `trashReady`: trashed_at exists — the selects ask `trashed_at is null` (see the header) */
 export function useJobsFeed(trashReady = false) {
   const [jobs, setJobs] = useState<Job[]>([]);
 
@@ -322,8 +299,8 @@ export function useJobsFeed(trashReady = false) {
     jobsRef.current = jobs;
   }, [jobs]);
 
-  // MP1: the cursors and the older pages' states (see the header); loadOlder closes over them (a new one per change —
-  // the Feed's sentinel asks again with it)
+  // the cursors and the older pages' states (see the header); loadOlder closes over them (a new one per change — the
+  // Feed's sentinel asks again with it)
   const [cursors, setCursors] = useState<ReadonlyMap<string, OlderCursor>>(NO_CURSORS);
   /** `exact` = the read was ordered by created_at, then id (an older page) */
   const noteRows = useCallback((key: string, rows: readonly GenRow[], exact = false) => setCursors((m) => noteOldest(m, key, rows, exact)), []);
@@ -341,31 +318,21 @@ export function useJobsFeed(trashReady = false) {
   const patch = (id: string, next: Partial<Job>) =>
     setJobs((prev) => prev.map((j) => (j.id === id ? { ...j, ...next } : j)));
 
-  // Hydrate from the DB + live-update via Realtime. A reload doesn't lose
-  // generations, and status flips arrive without polling: the Atlas webhook
-  // writes the row server-side and Realtime pushes it here. A reconcile pass
-  // on mount rescues anything stuck from missed webhooks.
-  // Hydrate first, reconcile after (2026-09-26): the gallery renders from the
-  // first select instead of waiting on the sweep (225 ms median, up to 1.2 s);
-  // the sweep runs beside it and, once it answers, the same select runs again
-  // and merges — so stuck rows still land with their real status.
-  // The channel plumbing lives in useUserRowsChannel (2026-09-26); the merge
-  // and the mount reads below are this feed's own.
-  // Archived rows stay out (phase-ag, 2026-09-26): every select below filters
-  // archived_at is null, and a Realtime payload for an archived row is dropped
-  // so a settle or edit on one never pops it back in. A payload without the
-  // column counts as live.
-  // Cleared failed rows stay out too (phase-ah "Clear failed", 2026-09-26): the same filter on
-  // dismissed_at in every select, and a Realtime payload for a dismissed row takes the card OUT
-  // (a clear from another tab or the character page lands here without a reload). History,
-  // Costs and the batch monitor keep showing them — this feed is "recent work", not the record.
+  // Hydrate from the DB + live-update via Realtime: the Atlas webhook writes the row server-side and Realtime pushes it
+  // here. Hydrate first, reconcile after: the gallery renders from the first select; the sweep runs beside it and, once
+  // it answers, the same select runs again and merges — so stuck rows still land with their real status. The channel
+  // plumbing lives in useUserRowsChannel.
+  // Archived rows stay out: every select filters archived_at is null, and a Realtime payload for an archived row is
+  // dropped so a settle or edit never pops it back in (a payload without the column counts as live). Cleared failed rows
+  // stay out too (dismissed_at, same rule; a Realtime payload for a dismissed row takes the card OUT). History, Costs and
+  // the batch monitor keep showing them — this feed is "recent work", not the record.
   useUserRowsChannel<FeedRow>(
     "generations",
     "generations-feed",
     (row) => {
       if (row.archived_at) return;
       if (row.status === "failed") creditsChanged(); // refund landed server-side
-      // AR5: a failed / cancelled row, or one moved to Trash, leaves the Feed (a cleared one too — phase-ah)
+      // a failed / cancelled row, one moved to Trash, or a cleared one leaves the Feed
       if (row.dismissed_at || !feedShowsRow(row)) {
         setJobs((prev) => (prev.some((j) => j.dbId === row.id) ? prev.filter((j) => j.dbId !== row.id) : prev));
         return;
@@ -391,17 +358,15 @@ export function useJobsFeed(trashReady = false) {
       await hydrate();
       await swept;
       if (cancelled()) return;
-      // Always re-select, even when the sweep reports nothing changed
-      // (2026-09-26): this read stands where the old single select stood —
-      // after the sweep, by which time the Realtime channel has usually joined —
-      // so a webhook write landing before the join still shows. It runs after
-      // the first select resolved, so an older snapshot never lands last.
+      // Always re-select, even when the sweep reports nothing changed: this read runs after the sweep, by which time the
+      // Realtime channel has usually joined, so a webhook write landing before the join still shows. It runs after the first
+      // select resolved, so an older snapshot never lands last.
       await hydrate();
     }),
   );
 
-  // The snapshot's write: once live, the newest rows after every change (500 ms after the last one), and
-  // at once on unmount (Studio → Characters → Studio paints from it). Only while the user is the same.
+  // The snapshot's write: once live, the newest rows after every change (500 ms after the last one), and at once on
+  // unmount. Only while the user is the same.
   const pendingWrite = useRef<{ uid: string; jobs: Job[] } | null>(null);
   const writesOff = useRef(false);
   const flushSnapshot = useCallback(() => {
@@ -418,17 +383,11 @@ export function useJobsFeed(trashReady = false) {
   }, [jobs, liveAs, flushSnapshot]);
   useEffect(() => flushSnapshot, [flushSnapshot]);
 
-  // Kind-aware backfill: the Video gallery must not depend on the kind mix of
-  // the last HYDRATE_LIMIT rows — the first ask for a kind fetches the last
-  // HYDRATE_LIMIT rows OF THAT KIND and merges them in. mode='video' is stamped
-  // on every video row (studio + bulk); images = everything else, NULL-safe.
-  // The Studio asks for "video" and "swap" (the Image tab's results, mode='swap',
-  // 2026-09-29), "upscale", and "carousel" (the slides, mode='carousel', 2026-10-04 —
-  // one row per slide); the "images" kind stays harmless.
-  // RB1 (2026-10-07): the feed's model runs (jobs.ts isFeedRun — a run about a character, e.g. a workflow's Wan video)
-  // backfill with their kind: "video" also asks for video runs with a character_id, "swap" for image runs
-  // (FEED_BACKFILL — a nested and() in PostgREST's or()); a PostgREST that refuses the JSON path answers an error and
-  // the kind is asked again in the shape from before. The snapshot rules above are unchanged (a backfill is a read).
+  // Kind-aware backfill: a gallery must not depend on the kind mix of the last HYDRATE_LIMIT rows — the first ask for a
+  // kind fetches the last HYDRATE_LIMIT rows OF THAT KIND and merges them in. mode='video' is stamped on every video row;
+  // images = everything else, NULL-safe. Kinds asked: "video", "swap", "upscale", "carousel" (one row per slide). The
+  // feed's model runs (jobs.ts isFeedRun) backfill with their kind (FEED_BACKFILL — a nested and() in PostgREST's or());
+  // a PostgREST that refuses the JSON path answers an error and the kind is asked again without model runs.
   const hydratedKinds = useRef<Set<string>>(new Set());
   const hydrateFilter = useCallback((f: string) => {
     if (f !== "video" && f !== "images" && f !== "swap" && f !== "upscale" && f !== "carousel") return;
@@ -441,7 +400,7 @@ export function useJobsFeed(trashReady = false) {
           .order("created_at", { ascending: false })
           .limit(HYDRATE_LIMIT);
       let res = await feedRead((trash) => feedKindShape(base(trash), f), trashReady);
-      // the shape from before (no model runs) when the JSON path was refused
+      // without model runs when the JSON path was refused
       if (res.error && (f === "video" || f === "swap")) res = await feedRead((trash) => feedKindShape(base(trash), f, true), trashReady);
       const rows = res.data;
       if (rows?.length) {
@@ -451,7 +410,7 @@ export function useJobsFeed(trashReady = false) {
     })();
   }, [trashReady, noteRows]);
 
-  // The newest rows, read again and merged (FQ1's refresh; LG1: the window's focus — no longer the fallback poll's).
+  // The newest rows, read again and merged (refresh; the window's focus).
   const reread = useCallback(async () => {
     const supabase = createClient();
     const { data: rows } = await feedRead(
@@ -467,7 +426,7 @@ export function useJobsFeed(trashReady = false) {
     }
   }, [trashReady, noteRows]);
 
-  // MP1: the next older page of a kind and / or a character (see the header); false only when the read failed
+  // the next older page of a kind and / or a character (see the header); false only when the read failed
   const inFlight = useRef<Set<string>>(new Set());
   const loadOlder = useCallback(
     async ({ kind, characterId }: OlderTarget = {}): Promise<boolean> => {
@@ -488,7 +447,7 @@ export function useJobsFeed(trashReady = false) {
             .limit(HYDRATE_LIMIT);
         };
         let res = await feedRead((trash) => page(trash, false), trashReady);
-        // the shape from before (no model runs) when the JSON path was refused — as the kind backfill
+        // without model runs when the JSON path was refused — as the kind backfill
         if (res.error && (kind === "video" || kind === "swap")) res = await feedRead((trash) => page(trash, true), trashReady);
         if (res.error || !res.data) {
           setOlderOf(key, "more");
@@ -508,15 +467,14 @@ export function useJobsFeed(trashReady = false) {
     },
     [trashReady, noteRows, setOlderOf, older, cursors],
   );
-  /** MP1: where the older pages of (kind, character) stand — "done" too while there is no cursor yet */
+  /** where the older pages of (kind, character) stand — "done" too while there is no cursor yet */
   const olderOf = useCallback(
     (kind?: OlderKind, characterId?: string): OlderState => older[olderKey(kind, characterId)] ?? (olderCursor(cursors, kind, characterId) ? "more" : "done"),
     [older, cursors],
   );
 
-  // Slow fallback while anything is active — covers local dev (no reachable
-  // webhook) and dropped Realtime connections.
-  // LG1 (see the header): the active rows by id every tick; the reconcile every RECONCILE_MS; one tick at a time.
+  // Slow fallback while anything is active — covers local dev (no reachable webhook) and dropped Realtime connections:
+  // the active rows by id every tick; the reconcile every RECONCILE_MS; one tick at a time.
   useEffect(() => {
     let busy = false;
     // when the last POST /api/reconcile went out: the mount's sweep (it leaves now), then the poll's own
@@ -534,7 +492,7 @@ export function useJobsFeed(trashReady = false) {
         const { data } = await readRows(ids);
         const rows = (data ?? []) as GenRow[];
         if (!rows.length) return;
-        // a row the Feed no longer shows (failed / error / cancelled) takes its card out — the Realtime rule (AR5)
+        // a row the Feed no longer shows (failed / error / cancelled) takes its card out — the Realtime rule
         const out = new Set(rows.filter((r) => !feedShowsRow(r)).map((r) => r.id));
         if (out.size) setJobs((prev) => (prev.some((j) => j.dbId && out.has(j.dbId)) ? prev.filter((j) => !(j.dbId && out.has(j.dbId))) : prev));
         const kept = rows.filter((r) => !out.has(r.id));
@@ -548,12 +506,12 @@ export function useJobsFeed(trashReady = false) {
     return () => clearInterval(t);
   }, []);
 
-  // FQ1: the hydrate's select once more (see the header)
+  // the hydrate's select once more (see the header)
   const refresh = useCallback(() => {
     void reread().catch(() => {});
   }, [reread]);
 
-  // LG1: the newest rows again when the window gets focus (≤ once per FALLBACK_MS — the mount's reads count as the last)
+  // the newest rows again when the window gets focus (≤ once per FALLBACK_MS — the mount's reads count as the last)
   const lastFocusRead = useRef(0);
   useEffect(() => {
     lastFocusRead.current = Date.now();
@@ -567,13 +525,11 @@ export function useJobsFeed(trashReady = false) {
     return () => window.removeEventListener("focus", onFocus);
   }, [reread]);
 
-  // Swap cards: GET /api/swap/status every 3 s while one runs (see the header). A card counts once
-  // it has a row id (the optimistic card has one from the click: the row goes in under it within
-  // a second, and an id the server does not know yet is simply left out of the answer). ≤ 20 ids a
-  // call (the route's cap), the newest first. One call at a time; a failed call waits for the next.
-  // stuck-done (2026-09-29): an answer that landed always merges, even after this effect was torn
-  // down — a card already final ignores the poll (mergeSwapStatus) and a row read never moves a
-  // settled card back (mergeRows / isStaleRow) — and neither wait can hold the next tick forever.
+  // Swap cards: GET /api/swap/status every 3 s while one runs (see the header). A card counts once it has a row id (an
+  // id the server does not know yet is simply left out of the answer). ≤ 20 ids a call (the route's cap), the newest
+  // first. One call at a time; a failed call waits for the next. An answer that landed always merges, even after this
+  // effect was torn down — a card already final ignores the poll (mergeSwapStatus) and a row read never moves a settled
+  // card back (mergeRows / isStaleRow) — and neither wait can hold the next tick forever.
   const swapRunning = jobs.some(
     (j) => isSwapJob(j) && !!j.dbId && (j.status === "submitting" || j.status === "queued" || j.status === "generating"),
   );
@@ -612,11 +568,9 @@ export function useJobsFeed(trashReady = false) {
     return () => clearInterval(t);
   }, [swapRunning]);
 
-  // The self-heal (stuck-done, 2026-09-29): a swap card at the worker's "done" (or pct 100) for more
-  // than 6 s reads its row again by id, every 6 s until the row settles (swapHealDue). The settle
-  // normally comes within a second of "done" — Realtime, or the poll's refetch; this read needs
-  // neither of them alive. A row still in flight simply lands as it is (the card stays), so a job
-  // RunPod never finishes keeps its pending card, as its row says.
+  // The self-heal: a swap card at the worker's "done" (or pct 100) for more than 6 s reads its row again by id, every 6 s
+  // until the row settles (swapHealDue). This read needs neither Realtime nor the poll alive. A row still in flight lands
+  // as it is, so a job RunPod never finishes keeps its pending card.
   const swapAtDoneSeen = jobs.some((j) => !!j.dbId && swapAtDone(j));
   useEffect(() => {
     if (!swapAtDoneSeen) return;
@@ -640,8 +594,8 @@ export function useJobsFeed(trashReady = false) {
     return () => clearInterval(t);
   }, [swapAtDoneSeen]);
 
-  // "Clear failed" (phase-ah, 2026-09-26): the route stamps dismissed_at on every failed row of
-  // the user and answers their ids; those cards leave the feed now, without a reload.
+  // "Clear failed": the route stamps dismissed_at on every failed row of the user and answers their ids; those cards
+  // leave the feed now, without a reload.
   const clearFailed = useCallback(async (): Promise<number> => {
     const { cleared, ids } = await postClearFailed();
     const gone = new Set(ids);
@@ -650,7 +604,7 @@ export function useJobsFeed(trashReady = false) {
     return cleared;
   }, []);
 
-  // AR5: rows moved to Trash leave at once (the route's answer follows; Realtime confirms)
+  // rows moved to Trash leave at once (the route's answer follows; Realtime confirms)
   const dropRows = useCallback((ids: readonly string[]) => {
     const gone = new Set(ids);
     setSeedOff(true); // the snapshot's copies of those cards must not stand in for them

@@ -1,76 +1,24 @@
 "use client";
 
-// The Saved tab (slice SV1, 2026-10-19 — opus5-changes/2026-10-19-saved/BRIEF.md §2; docs/SAVED.md). Daniel: "check all
-// the stuff from the accounts and put them in specific folders … like a cloud storage on Realstagram". Built straight on
-// Trending's patterns (no designer round — Daniel's call): the bands, the reels grid, the lightbox, Select mode.
-// Desktop (1440 × 900, the page never scrolls — the grid and the pane scroll inside):
-//   - header row 1 (top 48, 52): `Saved` (+ the open folder's path) · `{n} reels in {m} folders`; the set bar at the right
-//   - header row 2 (top 100, 44, the hairline): Type (All ∣ Reels ∣ Carousels) · Character · Sort (Saved newest · Posted
-//     newest · Length) · the search · … · Include subfolders (a folder open; remembered) · Sound · Select · the count
-//   - left: the folder pane (SavedTree, 260); right: the grid (TrendingReels — hover sound, Done per character, the
-//     lightbox as on Trending: Copy this reel…, Do manually, Download original, Open original, Copy id) — plus the Saved
-//     rows in the lightbox (In: · Move to… · Remove from folder) and the set bar's Move to… · Remove beside Copy with… /
-//     Copy ids. A tile dragged onto a folder row moves it (desktop, mouse).
+// The Saved tab (docs/SAVED.md), built on Trending's patterns: the bands, the reels grid, the lightbox, Select mode.
+// Desktop: the page never scrolls — the grid and the folder pane (SavedTree) scroll inside. The grid is TrendingReels
+// plus the Saved rows in the lightbox (In: · Move to… · Remove from folder); a tile dragged onto a folder row moves it.
 // The URL: /saved?folder=<id>&type=&character=&sort=&q= (a filter rewrites it in place; a folder pushes).
-// Phone (≤ 700 px): the shell's Feed · Trending · Saved switch; a 44 px second bar (the folder button → a sheet of the
-// folders, Sound, Select); 2-up tiles; the filter as a tall sheet (the strip's Filter); Select's action bar = Clear ·
-// Move · Remove · Copy….
-// The tables missing (phase-bg) → "Saved is being set up".
-// AR5 (2026-10-24): `Trash` last in the pane (useSavedTree's trash count) → /saved?folder=trash = Saved › Trash
-// (TrashView.useTrashView): the outputs moved out of the Feed as the Feed's media tiles, always selectable, one verb —
-// `Restore {n}` (header row 1's set bar; the phone's action bar). Row 2 keeps only the count there.
-// VT2 (2026-10-25 — designer round 11 + Daniel's changes A and B; opus5-changes/2026-10-25-view-tools/BRIEF.md): shape ·
-// − · + left the header — the floating control (ViewTools.tsx) carries shape · | · − · + · | · the sound (the app's ONE
-// volume; Saved's Sound toggle and its pref are gone); the phone's corner: Filter (+ its badge) · | · Rows/Squares · | ·
-// the sound (the 2-up grid crops to 1:1 with Squares). NO Select button (change A): a reel's hover box (or the hold)
-// enters the mode; Done (the set bar's right end / the phone's summary line), Esc, or the desktop's Clear leave it.
-// HS1 (2026-10-25): a 450 ms press and hold on a reel enters Select mode with it picked (src/lib/ui/useHold.ts — Trending's
-// rule: a reel, not a carousel); in the mode a hold is a click (a toggle). Saved › Trash: FeedGrid's own (a hold picks).
-// SP1 (2026-10-25 — opus5-changes/2026-10-25-select-paint/BRIEF.md): a mouse press on a reel that moves past 8 px PAINTS
-// (TrendingReels / useHold usePaint — the first reel takes the opposite of its state, outside the mode the mode on with
-// it; every reel entered the same; before the hold's 450 ms that press is a paint, not a drag onto a folder — held first,
-// the drag carries it as before). The empty set leaves the mode (useHold selectModeOn): unpicking the last reel (a click,
-// a paint, Clear — the phone's too — Remove, Move to… or the Copy sheet's last ×) ends it at once. Trash (always
-// selecting) paints too and has nothing to leave.
-// DL1 (2026-10-27 — docs/HAIRLINE_2026-10.md §12): the set bar's third verb `Download` (the phone: the icon) — the
-// picked reels' stored copies on our storage as a zip (useDownloadSet("saved"); one file directly; a reel still at the
-// agency left out); the Trash's `Download {n}` beside Restore (TrashView). Select mode stays on.
-// SO1 (2026-10-28 — opus5-changes/2026-10-28-save-outputs/BRIEF.md §D; Daniel: "also there should be a way to manually
-// save stuff to any saved folder from lightbox"): a folder (and All saved) lists its reels as before, then its OUTPUTS —
-// the user's own generations saved there (pointers; none in Trash) — as a second block: the heading `Outputs · {n}` and
-// the Feed's grid (FeedGrid over feedItemsOf, as Saved › Trash draws them; the floating control's shape, the size from
-// the reels' columns). ONE Select mode over both blocks (`picks` the reels, `outSel` the output rows; the mode = either
-// non-empty): the hover box / the hold / the paint on an output as on the Feed; the set bar counts both; Move to… /
-// Remove per pointer kind; Download = the reels' zip run, then the outputs' (two runs, one busy state). The outputs open
-// in a second Lightbox (variant "feed", saved: target "output" — In: · Move to… · Remove); one `openKey` decides (a
-// reel's key is its trending id, an output's `<uuid>#n`). The counts: the pane and the header's meta both kinds; the
-// grid's line `{r} reels · {o} outputs`; Type gains Outputs. Drag an output onto a folder: not built (Move to… does it).
-// PI1 (2026-10-28 — opus5-changes/2026-10-28-saved-pictures/BRIEF.md §D; Daniel: "images must be able to do anything by
-// themselves … like they are a separate entity"): an entry may be ONE PICTURE of a post (SavedEntry.slide). Every entry is
-// a row whose `item.id` is the ENTRY's id (`EntryRow` — a picture: `<id>#<n>`, 1-based), so the picks, the set bar (Copy
-// ids too), Move to… / Remove (that pointer), Download (`<id>#<n>` → that one file; a post's id → all of them) and the drag
-// onto a folder all carry it as is; `post` / `slide` keep the post and the picture. A picture's tile shows media[slide]
-// with the corner `{slide + 1}/{N}` (a video slide plays on hover as a reel does); its lightbox item is that one slide
-// (trendingModel.lbItemsOfEntry — keyed "pic:<id>#<n>" so the whole post's walk and its picture never share a key; the Info
-// rows lead with "Picture 2 of 7 in the post"). Select takes reels, whole posts and pictures (savedPick — the Copy sheet
-// and its price still take the reels only). A picture counts as one entry everywhere (`{n} reels`, the pane, the meta).
-// TM1 (2026-11-04 — docs/TEAM.md): in TEAM MODE (useTeam().mode — ≥ 2 people on the account) an opened item says who saved
-// it — never the tile (Daniel, 2026-11-04): the lightbox's meta line "<folder> · Saved by Daniel · 4 Nov" (the newest save's
-// person and day; reels and outputs alike) and the Saved rows' `Saved by | Daniel · 4 Nov` under In:; an individual account
-// looks exactly as before.
-// SR3 (Studio round 11, 2026-10-31 — CHANGES §4, RULE-actions.md; BRIEF decisions 7 + 8): the set bar follows the rule —
-// the selection pill · the tools pill (TrendingSelect ToolsSaved: Move to a collection · Download n originals · Copy n
-// ids · Remove n from this collection / from Saved) · the black `Do in the Studio` · Done; the phone: PhoneActionBar (Move ·
-// Download · Remove + Do in the Studio). `Do in the Studio` opens the Studio panel (trending/panel/StudioPanel, src
-// "saved"): a reel goes to Wan 3.0, a picture to Image, a whole post to Carousel, an output nowhere (it is left out); the
-// set's Copy sheet, its price and the Queued toast are retired here (decision 8). The lightbox's one-reel Copy sheet stays.
-// LT1 (2026-11-04 — opus5-changes/2026-11-04-load-time/BRIEF.md; Daniel: "when I go to saved … it should be instant"): the
-// list comes in PAGES of LIST_PAGE (60) in the default order — the server reads only that page's items. The next page
-// loads when the grid's end comes into view (an IntersectionObserver on a 1 px sentinel in the scroller, 800 px ahead; one
-// read at a time; a page joins only where the loaded ones end — appendSavedPage). A filter, a sort or Select all needs
-// every entry: the rest loads first (pages of LIST_MAX), then the page's own filter / sort / pick runs as before. A write's
-// re-read keeps the loaded window (up to LIST_MAX) so the grid does not shrink under the reader. The count reads the
-// whole set's while pages are missing.
+// The tables missing → "Saved is being set up". `Trash` last in the pane → /saved?folder=trash (TrashView).
+// Select mode: a reel's hover box, a 450 ms hold (useHold) or an 8 px paint enters it; the empty set leaves it.
+// A folder lists its reels, then its OUTPUTS (the user's own generations saved there) as a second block in the Feed's
+// grid. ONE Select mode over both blocks (`picks` the reels, `outSel` the output rows). The outputs open in a second
+// Lightbox; one `openKey` decides (a reel's key is its trending id, an output's `<uuid>#n`).
+// An entry may be ONE PICTURE of a post (SavedEntry.slide). Every entry is a row whose `item.id` is the ENTRY's id
+// (`EntryRow` — a picture: `<id>#<n>`, 1-based), so the picks, the set bar, Move to… / Remove, Download and the drag all
+// carry it as is. A picture's lightbox item is keyed "pic:<id>#<n>" so the post's walk and its picture never share a key.
+// Team mode (≥ 2 people on the account): an opened item says who saved it — never the tile.
+// The set bar's `Do in the Studio` opens the Studio panel: a reel goes to Wan 3.0, a picture to Image, a whole post to
+// Carousel, an output nowhere.
+// The list comes in PAGES of LIST_PAGE (60): the next page loads when a 1 px sentinel nears view (800 px ahead; one read
+// at a time; a page joins only where the loaded ones end — appendSavedPage). A filter, a sort or Select all needs every
+// entry: the rest loads first (pages of LIST_MAX). A write's re-read keeps the loaded window (up to LIST_MAX) so the grid
+// does not shrink under the reader.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -125,7 +73,7 @@ import "@/components/trending/panel/panel.css";
 import "@/components/library/library.css";
 import "@/components/saved/saved.css";
 
-// Trending's grid preferences (one grid, one choice): the shape, the size (VT2: the sound is the app's — volume.ts)
+// Trending's grid preferences (one grid, one choice): the shape, the size (the sound is the app's — volume.ts)
 const SHAPE_KEY = "rs.trending.shape";
 const COLS_KEY = "rs.trending.cols";
 const SUB_KEY = "rs.saved.subfolders";
@@ -139,10 +87,10 @@ const keep = (k: string, v: string) => {
 };
 type Prefs = { shape: "rows" | "square"; zoom: number; sub: boolean };
 const NONE: ReadonlySet<string> = new Set();
-// SO1: the outputs' grid reads no runs (each output its own), and starts with no row picked
+// the outputs' grid reads no runs (each output its own), and starts with no row picked
 const NO_RUNS: FeedRuns = new Map();
 const NO_ROWS: ReadonlySet<string> = new Set();
-/** SO1: the outputs' FeedGrid size (0–4) from the reels' columns (TR_COLS 9 · 8 · 7 · 6 · 5 · 4): the default 6 → the
+/** the outputs' FeedGrid size (0–4) from the reels' columns (TR_COLS 9 · 8 · 7 · 6 · 5 · 4): the default 6 → the
  *  Feed's default 2 */
 const outSizeOf = (zoom: number) => Math.max(0, Math.min(4, zoom - 1));
 
@@ -156,18 +104,18 @@ type TypeKey = "reel" | "carousel" | "output";
 const SORT_LABEL: Record<SavedSort, string> = { saved: SAVED_COPY.sortSaved, posted: SAVED_COPY.sortPosted, length: SAVED_COPY.sortLength };
 
 type ListState = { key: string; data: ListAnswer | null; error: string | null; setup: boolean };
-/** PI1: one Saved entry as a row — `item.id` = the ENTRY's id (a picture `<id>#<n>`; every set verb and route takes it),
+/** one Saved entry as a row — `item.id` = the ENTRY's id (a picture `<id>#<n>`; every set verb and route takes it),
  *  `post` = the post's / reel's own id, `slide` = the picture (0-based; null = the whole post / a reel) */
 type EntryRow = ReelRow & { post: string; slide: number | null };
-/** PI1: what Saved's Select takes — a reel with its video (Trending's rule), a whole post, a picture saved by itself (each
- *  with its file); SR3: the Studio panel sends the reels to Wan 3.0, a picture to Image, a post to Carousel */
+/** what Saved's Select takes — a reel with its video (Trending's rule), a whole post, a picture saved by itself (each
+ *  with its file); the Studio panel sends the reels to Wan 3.0, a picture to Image, a post to Carousel */
 const savedPick = (r: ReelRow): boolean => {
   const slide = (r as Partial<EntryRow>).slide ?? null;
   if (slide !== null) return !!r.item.media[slide]?.url;
   return selectable(r) || (r.item.type === "carousel" && r.item.media.some((m) => !!m.url));
 };
 
-/** SO1: the outputs' tiles in the order of `list` (a row's outputs together, by their index) — the Feed's model over the
+/** the outputs' tiles in the order of `list` (a row's outputs together, by their index) — the Feed's model over the
  *  saved rows (as Saved › Trash) */
 function tilesOf(list: readonly SavedOutput[]): FeedItem[] {
   const order = new Map(list.map((o, i) => [o.row.id, i]));
@@ -205,7 +153,7 @@ export default function SavedPage() {
     keep(store[0], store[1]);
   };
 
-  // ── Saved › Trash (AR5) ──
+  // ── Saved › Trash ──
   const trashView = !!url.trash;
   const trash = useTrashView({ on: trashView, phone, shape: prefs.shape });
 
@@ -218,7 +166,7 @@ export default function SavedPage() {
   const [list, setList] = useState<ListState>({ key: "", data: null, error: null, setup: false });
   const [tick, setTick] = useState(0);
   const reload = useCallback(() => setTick((t) => t + 1), []);
-  // LT1: the window loaded so far — a re-read (a write's reload) keeps it, up to LIST_MAX; a new folder starts at a page
+  // the window loaded so far — a re-read (a write's reload) keeps it, up to LIST_MAX; a new folder starts at a page
   const loaded = useRef<{ key: string; n: number }>({ key: "", n: 0 });
   useEffect(() => {
     loaded.current = { key: list.key, n: list.data ? list.data.offset + list.data.limit : 0 };
@@ -240,7 +188,7 @@ export default function SavedPage() {
   }, [url.folder, sub, listKey, tick, trashView]);
   const data = list.key === listKey ? list.data : null;
   const entries: SavedEntry[] | null = data?.entries ?? null;
-  // TM1: who saved it — team mode only (useTeam().mode: ≥ 2 people), shown once the item is opened (never on a tile); the
+  // who saved it — team mode only (useTeam().mode: ≥ 2 people), shown once the item is opened (never on a tile); the
   // names = the seed's live people + the answer's `people` (removed ones too — what they saved stays signed)
   const team = useTeam();
   const answerPeople = (data as { people?: Record<string, string> } | null)?.people;
@@ -248,10 +196,10 @@ export default function SavedPage() {
   const saverOf = (s: { saved_by?: string | null } | undefined): string | null => saverName(team.mode, s?.saved_by, people);
   /** the lightbox's meta line: the folder line + " · Saved by Daniel · 4 Nov" (team mode; else the line as it was) */
   const metaOf = (sub: string | null, s: { saved_by?: string | null; saved_at?: string } | undefined): string | null => savedMetaOf(sub, saverOf(s), s?.saved_at);
-  // LT1: more pages to read (either list); `reelsMore` = the reels' own list goes on (the sentinel sits under the reels)
+  // more pages to read (either list); `reelsMore` = the reels' own list goes on (the sentinel sits under the reels)
   const hasMore = !!data?.has_more;
   const reelsMore = !!data && data.offset + data.limit < data.entry_total;
-  // SO1: the folder's own outputs (none in Trash — the server leaves them out)
+  // the folder's own outputs (none in Trash — the server leaves them out)
   const outputs: SavedOutput[] | null = useMemo(() => (list.key === listKey && list.data ? (list.data.outputs ?? []) : null), [list, listKey]);
   const setup = tree.setup || list.setup;
 
@@ -271,9 +219,9 @@ export default function SavedPage() {
   const charOf = useCallback((id: string | null): OurCharacter | null => (id ? (chars.find((c) => c.id === id) ?? null) : null), [chars]);
   const char = charOf(url.character);
 
-  // the posts / reels once each (PI1: a post and its picture share one)
+  // the posts / reels once each (a post and its picture share one)
   const items = useMemo(() => [...new Map((entries ?? []).map((e) => [e.item.id, e.item])).values()], [entries]);
-  // PI1: the entries by their id (`<id>` / `<id>#<n>`)
+  // the entries by their id (`<id>` / `<id>#<n>`)
   const byId = useMemo(() => new Map((entries ?? []).map((e) => [entryIdOf(e), e])), [entries]);
   // one row per entry; a reel's For = the character it was saved for, else its own mapped one (Trending's rule)
   const rows: EntryRow[] = useMemo(() => {
@@ -291,7 +239,7 @@ export default function SavedPage() {
   const shownEntries = useMemo(() => (entries ? sortEntries(filterEntries(entries, url), url.sort) : []), [entries, url]);
   const shown: EntryRow[] = shownEntries.map((e) => rowById.get(entryIdOf(e))).filter((r): r is EntryRow => !!r);
 
-  // ── SO1: the outputs (the Feed's tiles, in the view's sort) ──
+  // ── the outputs (the Feed's tiles, in the view's sort) ──
   const charNames = useMemo(() => new Map(chars.map((c) => [c.id, c.name])), [chars]);
   const outByRow = useMemo(() => new Map((outputs ?? []).map((o) => [o.row.id, o])), [outputs]);
   const shownOutputs = useMemo(() => (outputs ? sortOutputs(filterOutputs(outputs, url, charNames), url.sort) : []), [outputs, url, charNames]);
@@ -300,20 +248,20 @@ export default function SavedPage() {
 
   // ── Select mode (Trending's) ──
   const [picks, setPicks] = useState<ReadonlyMap<string, ReelRow> | null>(null);
-  // SO1: the output rows picked (one Select mode with the reels': the mode = either set non-empty)
+  // the output rows picked (one Select mode with the reels': the mode = either set non-empty)
   const [outSel, setOutSel] = useState<ReadonlySet<string>>(NO_ROWS);
-  // SP1: the empty set leaves the mode
+  // the empty set leaves the mode
   const selOn = selectModeOn(picks) || selectModeOn(outSel);
   const outSet = feedSelOf(outSel, outAll, outItems, selectableItem);
   const more: SetMore = { n: outSet.n, hidden: outSet.hidden, allN: outSet.allN };
   const selected: ReadonlySet<string> = picks ? new Set(picks.keys()) : NONE;
-  // SR3: the Studio panel (open / collapsed — null = not opened yet); it replaces the set's Copy sheet
+  // the Studio panel (open / collapsed — null = not opened yet); it replaces the set's Copy sheet
   const [panel, setPanel] = useState<"open" | "collapsed" | null>(null);
   const panelOpen = selOn && panel === "open";
   const bar = setBarOf(selected, picks ? [...rows, ...[...picks.values()].filter((r) => !rowById.has(r.item.id))] : [], shown, savedPick);
-  /** the whole set: the reels + the outputs (SO1) */
+  /** the whole set: the reels + the outputs */
   const total = bar.rows.length + outSet.n;
-  /** SR3: what the Studio takes of the set (a reel, a post, a picture — an output is left out) */
+  /** what the Studio takes of the set (a reel, a post, a picture — an output is left out) */
   const shape = setShapeOf(bar.rows as EntryRow[], outSet.n);
   const endSelect = () => {
     setPicks(null);
@@ -338,16 +286,16 @@ export default function SavedPage() {
       return m;
     });
   };
-  // HS1: a hold on a reel — the mode on, that reel picked (false: not taken, the release clicks as usual)
+  // a hold on a reel — the mode on, that reel picked (false: not taken, the release clicks as usual)
   const holdSelect = (id: string) => {
     const r = rowById.get(id);
     if (!r || !savedPick(r)) return false;
     setOpenKey(null);
-    // SP1: a set emptied by a click / a paint left the mode with the panel's state as it was — a new set starts shut (SR3)
+    // a set emptied by a click / a paint left the mode with the panel's state as it was — a new set starts shut
     setPanel(null);
     setPicks(new Map([[id, r]]));
   };
-  // SP1: a paint over a reel — set in or out (the mode is on: the paint's first reel went through the hold's own action;
+  // a paint over a reel — set in or out (the mode is on: the paint's first reel went through the hold's own action;
   // a paint that empties the set ends it)
   const paintPick = (id: string, value: boolean) => {
     const r = rowById.get(id);
@@ -362,10 +310,10 @@ export default function SavedPage() {
       for (const r of shown) if (ids.has(r.item.id) && !m.has(r.item.id)) m.set(r.item.id, r);
       return m;
     });
-    // SO1: every finished output the filters leave
+    // every finished output the filters leave
     setOutSel((s) => selectAllRows(s, outItems, selectableItem));
   };
-  // LT1: Select all takes every entry — with pages still to read the rest loads first (the effect under the paging picks
+  // Select all takes every entry — with pages still to read the rest loads first (the effect under the paging picks
   // once it is in); a second press while it loads asks again
   const [allPending, setAllPending] = useState(false);
   const selectAll = () => {
@@ -373,7 +321,7 @@ export default function SavedPage() {
     setAllPending(true);
     fetchPage(LIST_MAX);
   };
-  // SO1: the outputs' Select mode (the Feed's rules: a finished output picks its ROW)
+  // the outputs' Select mode (the Feed's rules: a finished output picks its ROW)
   const outOf = (key: string) => outAll.find((x) => x.key === key);
   const onOutToggle = (key: string) => {
     const it = outOf(key);
@@ -392,9 +340,9 @@ export default function SavedPage() {
     const it = outOf(key);
     if (it) setOutSel((s) => setRow(s, it, value, selectableItem));
   };
-  // Clear empties the set — and the empty set leaves the mode (SP1: the phone's Clear too; the set's inputs go with it)
+  // Clear empties the set — and the empty set leaves the mode
   const clearSel = endSelect;
-  // SR3: Esc collapses the Studio panel to its bar (its picks stay — H4's store); the folder picker takes its own Esc first
+  // Esc collapses the Studio panel to its bar (its picks stay); the folder picker takes its own Esc first
   useEffect(() => {
     if (!panelOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -434,8 +382,8 @@ export default function SavedPage() {
       for (const [f, v] of g) await unsaveItems(f, v.ids, v.outs);
     }
   };
-  // the lightbox steps to the neighbour when its reel (SO1: or its output; PI1: or its picture) leaves the view (a move /
-  // a remove) — `id` = the entry's id (an output: its row id); a key belongs to it by entryOfLbKey
+  // the lightbox steps to the neighbour when its reel (or output, or picture) leaves the view (a move / a remove) — `id` =
+  // the entry's id (an output: its row id); a key belongs to it by entryOfLbKey
   const stepAway = (id: string) => {
     const mine = (k: string) => entryOfLbKey(k) === id;
     const keys = (outLb.some((x) => mine(x.key)) ? outLb : lbItems).map((x) => x.key);
@@ -470,7 +418,7 @@ export default function SavedPage() {
     },
     removeLabel,
   };
-  // SO1: the outputs' lightbox — the same rows on the output's ROW (its id)
+  // the outputs' lightbox — the same rows on the output's ROW (its id)
   const lbOutSaved: LbSaved = {
     target: "output",
     onSaved: () => reload(),
@@ -502,7 +450,7 @@ export default function SavedPage() {
 
   // the set bar's Move to… · Remove
   const [picker, setPicker] = useState<{ mode: PickerMode; anchor: DOMRect | null } | null>(null);
-  // VT2: Esc leaves the mode (the Studio panel and the folder picker take their own Esc first)
+  // Esc leaves the mode (the Studio panel and the folder picker take their own Esc first)
   useEffect(() => {
     if (!selOn || panelOpen || picker) return;
     const onKey = (e: KeyboardEvent) => {
@@ -516,7 +464,7 @@ export default function SavedPage() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [selOn, panelOpen, picker]);
-  // DL1: Download — the picked reels' files; SO1: then the picked outputs' rows (a second run — one busy state over both)
+  // Download — the picked reels' files; then the picked outputs' rows (a second run — one busy state over both)
   const dlReels = useDownloadSet("saved");
   const dlOut = useDownloadSet("rows");
   const dl = { busy: dlReels.busy || dlOut.busy, download: dlReels.download };
@@ -558,7 +506,7 @@ export default function SavedPage() {
     setFolderSheet(false);
     router.push(to(savedSearch({ ...url, q, folder: id, trash: false })), { scroll: false });
   };
-  /** AR5: Saved › Trash */
+  /** Saved › Trash */
   const goTrash = () => {
     setOpenKey(null);
     endSelect();
@@ -627,7 +575,7 @@ export default function SavedPage() {
   };
 
   // ── the tiles and the lightbox ──
-  // PI1: a picture's tile = its own file (media[slide]) and its corner `{slide + 1}/{N}`; Select takes every entry (savedPick)
+  // a picture's tile = its own file (media[slide]) and its corner `{slide + 1}/{N}`; Select takes every entry (savedPick)
   const tiles: GridRow[] = shown.map((r) => {
     const m = r.item.media[r.slide ?? 0];
     return {
@@ -647,21 +595,21 @@ export default function SavedPage() {
       const real = r.slide === null ? r : { ...r, item: { ...r.item, id: r.post } };
       return lbItemsOfEntry(real, r.slide).map((x) => {
         const i = x.post?.index ?? 0;
-        // TM1: + " · Saved by Daniel · 4 Nov" in team mode (metaOf; the line exactly as before otherwise)
+        // + " · Saved by Daniel · 4 Nov" in team mode (metaOf)
         const sub = metaOf(where ? (n > 1 ? `${where} · ${i + 1}/${n}` : where) : null, s0);
         return sub ? { ...x, sub } : x;
       });
     });
   const openEntry = openKey ? byId.get(entryOfLbKey(openKey)) : undefined;
   const lbHint = openEntry?.saves[0]?.character_id ?? char?.id ?? null;
-  // SO1: the outputs' walk (the finished ones, in the block's order), each with its folder as the second line
+  // the outputs' walk (the finished ones, in the block's order), each with its folder as the second line
   const outLb = lightboxItemsOf(outItems.filter((it) => it.status === "done" && it.url), outItems).map((x) => {
     const s0 = outByRow.get(x.key.split("#")[0])?.saves[0];
-    // TM1: the folder + " · Saved by Daniel · 4 Nov" in team mode (metaOf)
+    // the folder + " · Saved by Daniel · 4 Nov" in team mode (metaOf)
     const sub = metaOf(s0?.folder ?? null, s0);
     return sub ? { ...x, sub } : x;
   });
-  // Download original: the post's picture on show (PI1: a picture entry's own; a reel / the tile's button its first)
+  // Download original: the post's picture on show (a picture entry's own; a reel / the tile's button its first)
   const download = useCallback(async (id: string, index = 0) => {
     try {
       const res = await fetch("/api/trending/copy", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, media: [index] }) });
@@ -676,11 +624,11 @@ export default function SavedPage() {
   const scroller = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (!openKey) return;
-    // a reel's tile by its entry's id (PI1: a picture's `<id>#<n>`); SO1: an output's by its key
+    // a reel's tile by its entry's id (a picture's `<id>#<n>`); an output's by its key
     (scroller.current?.querySelector(`.tr-tile[data-id="${CSS.escape(entryOfLbKey(openKey))}"]`) ?? scroller.current?.querySelector(`.fd-tile[data-key="${CSS.escape(openKey)}"]`))?.scrollIntoView({ block: "nearest" });
   }, [openKey]);
 
-  // ── LT1: the pages ──
+  // ── the pages ──
   // the next page: the sentinel's LIST_PAGE, the rest at LIST_MAX (a filter, a sort, Select all) — one read at a time; it
   // joins the loaded pages only where they end (a page read before a re-read is dropped)
   const paging = useRef(false);
@@ -766,7 +714,7 @@ export default function SavedPage() {
   );
 
   // ── the controls ──
-  // LT1: while pages are missing (and nothing filters) the whole set's counts; else what the view shows, as before
+  // while pages are missing (and nothing filters) the whole set's counts; else what the view shows
   const countText = !entries ? "" : hasMore && !filtering && data ? SAVED_COPY.countLine(data.entry_total, data.output_total) : SAVED_COPY.countLine(shown.length, outItems.length);
   const meta = tree.folders ? SAVED_COPY.meta(tree.reels, tree.folderCount, tree.outputs) : "";
   const sortDrop = (
@@ -793,7 +741,7 @@ export default function SavedPage() {
         {SAVED_COPY.includeSub}
       </button>
     ) : null;
-  // SR3: the set bar per the rule — Saved's verbs are icon buttons in the tools pill (their tooltips: panelModel PANEL_COPY)
+  // the set bar per the rule — Saved's verbs are icon buttons in the tools pill (their tooltips: panelModel PANEL_COPY)
   const setRemoveLabel = allView ? PANEL_COPY.removeSaved(total) : PANEL_COPY.removeHere(total);
   const setBar = selOn && !phone && (
     <ActionSetBar
@@ -909,9 +857,9 @@ export default function SavedPage() {
           onDragStart={phone ? undefined : onDragStart}
         />
       )}
-      {/* LT1: the next page's sentinel — under the reels while their list goes on, else under the outputs */}
+      {/* the next page's sentinel — under the reels while their list goes on, else under the outputs */}
       {hasMore && reelsMore && sentinelEl}
-      {/* SO1: the folder's own outputs, under its reels (the Feed's tiles; skipped when none) */}
+      {/* the folder's own outputs, under its reels (the Feed's tiles; skipped when none) */}
       {outItems.length > 0 && (
         <div className="svd-outs" data-saved-outputs>
           <div className="fd-head svd-outh">
@@ -1050,7 +998,7 @@ export default function SavedPage() {
         />
       )}
       <Lightbox items={lbItems} openKey={selOn ? null : openKey} onOpen={setOpenKey} variant="trending" onDownload={(it) => download(it.post?.id ?? entryOfLbKey(it.key), it.post?.index ?? 0)} characterHint={lbHint} saved={lbSaved} />
-      {/* SO1: the outputs' lightbox (the Feed's; one openKey — the keys never clash) */}
+      {/* the outputs' lightbox (the Feed's; one openKey — the keys never clash) */}
       <Lightbox items={outLb} openKey={selOn ? null : openKey} onOpen={setOpenKey} saved={lbOutSaved} />
     </div>
   );

@@ -1,8 +1,7 @@
 "use client";
 
-// The photo picker (slice ST2, 2026-10-17 — CHANGES §7.1: "Change ▾ opens the same picker as the clip's, with Upload ·
-// Library · History · a Trending post"). The clip picker's frame (ClipPicker.tsx: the popover under Change, 600 wide, the
-// popup glass; the phone's tall sheet) with 3:4 tiles; nothing here spends ("Use this photo" is outline).
+// The photo picker: the clip picker's frame (ClipPicker.tsx: the popover under Change, 600 wide, the popup glass; the
+// phone's tall sheet) with 3:4 tiles; nothing here spends ("Use this photo" is outline).
 //   Upload   — a drop zone + choose (the presign upload)
 //   Library  — the Library window (openLibrary: pictures; it closes this picker and opens in its own window)
 //   History  — the account's finished pictures (generations, RLS select-own, the newest 60 rows; videos left out)
@@ -66,7 +65,7 @@ async function readTrendingPosts(): Promise<Tile[]> {
   return out;
 }
 
-/** the store a picked photo goes to: Carousel's (ST2), or the Image mode's (ST3 — the same picker, its own footer) */
+/** the store a picked photo goes to: Carousel's, or the Image mode's (the same picker, its own footer) */
 const TARGETS = {
   carousel: { take: Car.takePhoto, takeTrending: Car.takeTrending, upload: Car.uploadPhoto, foot: CAROUSEL_COPY.pickerFoot },
   image: { take: (p: StudioPhoto) => Im.takePhoto(p), takeTrending: Im.takeTrending, upload: Im.uploadPhoto, foot: IMAGE_COPY.pickerFoot },

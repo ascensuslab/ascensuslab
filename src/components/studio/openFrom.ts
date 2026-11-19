@@ -1,8 +1,7 @@
-// The Studio · "Open in the Studio" — the reads behind `?from=<id>` (slice OS1, 2026-10-19). The address names an
-// output's generations row, or a workflow run; this finds the row (under RLS — the user's own) and, for a workflow's row,
-// its run view (GET /api/workflows/runs/<id> — a Wan workflow row's pictures get their roles from its prompt step; a
-// carousel run's inputs ARE the facts). Then the pure fromRow.ts builds the draft. Reads only: nothing is prepared,
-// nothing is spent.
+// The Studio · "Open in the Studio" — the reads behind `?from=<id>`. The address names an output's generations row, or
+// a workflow run; this finds the row (under RLS — the user's own) and, for a workflow's row, its run view (GET
+// /api/workflows/runs/<id> — a Wan workflow row's pictures get their roles from its prompt step; a carousel run's inputs
+// ARE the facts). Then the pure fromRow.ts builds the draft. Reads only: nothing is prepared, nothing is spent.
 import { createClient } from "@/lib/supabase/client";
 import { ROW_COLUMNS } from "@/lib/jobs";
 import { OPEN_COPY, builtinOf, paidRowOfView, type FromRow, type FromView } from "@/components/studio/fromRow";

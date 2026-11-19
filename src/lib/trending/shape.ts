@@ -1,20 +1,18 @@
-// Trending (2026-09-30) — reading the feed's shapes defensively, and the list query both ways.
+// Trending — reading the feed's shapes defensively, and the list query both ways.
 // CLIENT-SAFE (no server imports): the page reads its filters from the URL with readQuery and asks
 // /api/trending with querySearch; the routes read the same whitelist (anything else is dropped, an
 // invalid value is dropped — never a 400, so a stale bookmark still opens); agency.ts runs every
 // answer through readItem / readMeta, so a malformed item is skipped, never rendered half-read.
-// The live feed (2026-09-30 11:00) — see types.ts: ids may start with "-" and hold ":"; any lowercase
-// network slug; `added_by` / models / tags as plain strings or refs; `models[0]` when `model` is absent;
-// `media: []` (+ `unavailable_reason`) = no file → skipped quietly (agency.ts logs one summary per list).
-// The source rule (Adam, 2026-10-03): `source` alone says where an item belongs — inTrendingTab / inLibrary below,
-// applied by both sources (server) and useTrending (client); the id prefix ("profile:…") is never read for it.
-// Highlights (2026-10-03): readHighlights (the agency's { profile, highlights, total }, a highlight with no media
-// skipped) and highlightAsItem (a highlight as an item for copy.ts — its id carries scraped_at, so a re-scrape
-// never reuses the old copies).
-// The mirror (SY1, 2026-10-31 — docs/TRENDING.md "The mirror (SY1)"): readEtag (the agency's per-object etag),
-// readProfileExtras (the /profiles fields the store keeps but the app does not answer — readProfile's output is
-// unchanged, so the page and the MCP answer what they did), readModelBrief; readTypeRefs takes the CRM ids
-// (`crm:DE:<hex>`) too.
+// The live feed — see types.ts: ids may start with "-" and hold ":"; any lowercase network slug; `added_by` / models /
+// tags as plain strings or refs; `models[0]` when `model` is absent; `media: []` (+ `unavailable_reason`) = no file →
+// skipped quietly (agency.ts logs one summary per list).
+// The source rule: `source` alone says where an item belongs — inTrendingTab / inLibrary below, applied by both sources
+// (server) and useTrending (client); the id prefix ("profile:…") is never read for it.
+// Highlights: readHighlights (the agency's { profile, highlights, total }, a highlight with no media skipped) and
+// highlightAsItem (a highlight as an item for copy.ts — its id carries scraped_at, so a re-scrape never reuses the old
+// copies).
+// The mirror: readEtag (the agency's per-object etag), readProfileExtras (the /profiles fields the store keeps but the
+// app does not answer), readModelBrief; readTypeRefs takes the CRM ids (`crm:DE:<hex>`) too.
 
 import {
   MAX_MODEL_NAME,
@@ -101,7 +99,7 @@ function readRef(v: unknown): TrendingRef | null {
   return { id, name: str(o.name).trim() || id };
 }
 
-/** model names (Done by, 2026-09-30): strings — or refs, their id — trimmed, 1–MAX_MODEL_NAME, deduped, ≤ MAX_MODELS_DONE */
+/** model names (Done by): strings — or refs, their id — trimmed, 1–MAX_MODEL_NAME, deduped, ≤ MAX_MODELS_DONE */
 export function readNames(v: unknown): string[] {
   const out: string[] = [];
   for (const x of Array.isArray(v) ? v : []) {
@@ -151,9 +149,9 @@ function readMedia(v: unknown): TrendingMedia | null {
 export type SkipReason = { id: string; reason: string };
 
 /** One item, or null (with the reason to `skip`) when it can't be shown: no usable id, an unknown type,
- *  a network that isn't a slug, or no readable file. `opts.keepEmpty` (the store, T1 2026-10-14): an item with no
- *  readable file is still read — `media: []` — so the store keeps its row (copy_status 'skipped', never listed); every
- *  other reason still answers null. */
+*  a network that isn't a slug, or no readable file. `opts.keepEmpty` (the store): an item with no readable file is
+*  still read — `media: []` — so the store keeps its row (copy_status 'skipped', never listed); every other reason
+*  still answers null. */
 export function readItem(v: unknown, skip?: (s: SkipReason) => void, opts?: { keepEmpty?: boolean }): TrendingItem | null {
   const o = obj(v);
   const id = str(o.id) || (typeof o.id === "number" ? String(o.id) : "");
@@ -198,28 +196,28 @@ export function readItem(v: unknown, skip?: (s: SkipReason) => void, opts?: { ke
     media: type === "reel" ? media.slice(0, 1) : media,
     ...(NETWORK_RE.test(str(o.source).toLowerCase()) ? { source: str(o.source).toLowerCase() } : {}),
     ...(HANDLE_RE.test(str(obj(o.profile).handle).replace(/^@/, "")) ? { profile: { handle: str(obj(o.profile).handle).replace(/^@/, "") } } : {}),
-    // a profile reel's copy of its profile's models (U6, 2026-10-12): passed through as the names are read, only when sent
+    // a profile reel's copy of its profile's models: passed through as the names are read, only when sent
     ...(Array.isArray(o.profile_models) ? { profile_models: readNames(o.profile_models) } : {}),
   };
 }
 
-/** The two fields of an agency item the page never shows but the store keeps (T1, 2026-10-14): `notes[]` (as sent —
- *  strings or objects, ≤ 50) and `unavailable_reason` (the live feed's word for `media: []`). */
+/** The two fields of an agency item the page never shows but the store keeps: `notes[]` (as sent — strings or objects,
+*  ≤ 50) and `unavailable_reason` (the live feed's word for `media: []`). */
 export function readItemExtras(v: unknown): { notes: unknown[]; unavailable_reason: string | null } {
   const o = obj(v);
   const reason = str(o.unavailable_reason).trim();
   return { notes: Array.isArray(o.notes) ? o.notes.slice(0, 50) : [], unavailable_reason: reason ? reason.slice(0, 500) : null };
 }
 
-/** The source rule (Adam, 2026-10-03): the Trending tab shows everything but a followed profile's own items
- *  (`source: "profile"`) — a "profile:instagram:CODE" id submitted on Telegram (source "telegram") IS a trend. No
- *  source = a trend (an older answer, the mock's feed). */
+/** The source rule: the Trending tab shows everything but a followed profile's own items (`source: "profile"`) — a
+*  "profile:instagram:CODE" id submitted on Telegram (source "telegram") IS a trend. No source = a trend (an older
+*  answer, the mock's feed). */
 export const inTrendingTab = (it: Pick<TrendingItem, "source">): boolean => it.source !== "profile";
 /** …and a profile's library shows its own items: `source: "profile"`, or none said (the mirror rule — an item the
  *  agency calls a trend belongs in the Trending tab). Today's /reels and /posts answer "profile" for every item. */
 export const inLibrary = (it: Pick<TrendingItem, "source">): boolean => !it.source || it.source === "profile";
 
-/** One followed profile, or null (no usable handle). `post_count` (2026-10-02): 0 when absent. */
+/** One followed profile, or null (no usable handle). `post_count`: 0 when absent. */
 export function readProfile(v: unknown): TrendingProfile | null {
   const o = obj(v);
   const handle = str(o.handle).trim().replace(/^@/, "");
@@ -241,15 +239,15 @@ export function readProfile(v: unknown): TrendingProfile | null {
     last_check_at: Number.isFinite(Date.parse(checked)) ? checked : null,
     status: str(o.status).trim().toLowerCase() || "ready",
     expected_count: expected != null && expected > 0 ? Math.round(expected) : null,
-    // the agency models it is assigned to (U6, 2026-10-12): passed through as the names are read, only when sent
+    // the agency models it is assigned to: passed through as the names are read, only when sent
     ...(Array.isArray(o.models) ? { models: readNames(o.models) } : {}),
-    // its account types (AT1, 2026-10-16: /profiles sends [{ id, name }]): passed through, only when sent
+    // its account types (/profiles sends [{ id, name }]): passed through, only when sent
     ...(Array.isArray(o.account_types) ? { account_types: readTypeRefs(o.account_types) } : {}),
   };
 }
 
-/** an account type's id: the agency's uuid, or (SY1, 2026-10-31) its CRM id `crm:DE:ce794d1a-cad` — letters, digits and
- *  : _ . -, 1–100, starting with a letter or digit */
+/** an account type's id: the agency's uuid, or its CRM id `crm:DE:ce794d1a-cad` — letters, digits and : _ . -, 1–100,
+*  starting with a letter or digit */
 export const ACCOUNT_TYPE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9:_.-]{0,99}$/;
 
 /** a profile's account types: [{ id, name }] with a usable id (ACCOUNT_TYPE_ID_RE), deduped by id, ≤ 50 */
@@ -265,17 +263,17 @@ export function readTypeRefs(v: unknown): TrendingRef[] {
   return out;
 }
 
-/** an etag as the agency sends it (SY1, 2026-10-31: a short hex string per object — the same value in /api/v1/sync and in
- *  the object's own answer): trimmed, 1–200; null when absent or not a string */
+/** an etag as the agency sends it (a short hex string per object — the same value in /api/v1/sync and in the object's
+*  own answer): trimmed, 1–200; null when absent or not a string */
 export const readEtag = (v: unknown): string | null => {
   const s = typeof v === "string" ? v.trim() : "";
   return s && s.length <= 200 ? s : null;
 };
 
-/** The /api/v1/profiles fields the store keeps beside readProfile's (SY1, 2026-10-31): the agency's id
- *  ("instagram:handle"), added_at / added_by, auto_follow, state (active | error | banned | private), error, note
- *  ({ text, by, at } | null, as sent), etag — and library_etag ONLY when the row carries the key (requested from the agency
- *  on 2026-10-31, not sent yet: its presence is what switches the library dirty rule — store.ts libraryDirty). */
+/** The /api/v1/profiles fields the store keeps beside readProfile's: the agency's id ("instagram:handle"), added_at /
+*  added_by, auto_follow, state (active | error | banned | private), error, note ({ text, by, at } | null, as sent),
+*  etag — and library_etag ONLY when the row carries the key (its presence is what switches the library dirty rule —
+*  store.ts libraryDirty). */
 export function readProfileExtras(v: unknown): {
   agency_id: string | null;
   added_at: string | null;
@@ -303,9 +301,9 @@ export function readProfileExtras(v: unknown): {
   };
 }
 
-/** One model brief (SY1, 2026-10-31 — GET /api/v1/model-briefs: { id: "FR:valentine", country, model, brief, notes,
- *  account_types, other_good_accounts, synced_at, etag }), or null (no usable id: a string of 1–200). The rest of the row
- *  is kept as received (`raw`) — nothing reads it yet. */
+/** One model brief (GET /api/v1/model-briefs: { id: "FR:valentine", country, model, brief, notes, account_types,
+*  other_good_accounts, synced_at, etag }), or null (no usable id: a string of 1–200). The rest of the row is kept as
+*  received (`raw`) — nothing reads it yet. */
 export function readModelBrief(v: unknown): ModelBrief | null {
   const o = obj(v);
   const id = str(o.id).trim();

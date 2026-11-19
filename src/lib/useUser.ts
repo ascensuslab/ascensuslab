@@ -1,19 +1,16 @@
 "use client";
 
-// The signed-in user for the client hooks (2026-10-06, docs/INSTANT.md §1 rule 5 + §3) — one
-// supabase.auth.getUser() (= one GET /auth/v1/user, the auth server's check of the session) per page instead
-// of one per hook instance and call: measured on prod that day, one Studio load asked seven times (useCredits
-// twice per instance — the dock, the account popover, the page — and every useUserRowsChannel).
-// cachedUser() reads through the client cache (src/lib/clientCache.ts) under "auth:user" with a 30-minute
-// TTL (older = answered at once and checked again behind). A null answer — signed out, or the check failed —
-// is never kept: the next call asks again, as every call did before. The auth events keep it honest
-// (sign-in and sign-out run on this same browser client, then navigate client-side, so the page and its
-// cache live on): SIGNED_OUT, or a session of another user, drops the WHOLE client cache — every cached list
-// is the signed-in user's (characters, wardrobe, the user); USER_UPDATED drops the user.
-// TM1 (2026-11-04 — docs/TEAM.md): the signed-in user is a PERSON; the rows they read are their ACCOUNT's (every row's
-// user_id — an owner's is their own id, a member's the owner's). The (app) layout seeds the account (AppShell →
-// seedAccount); accountIdOf(user id) answers it for that person, else the id itself (an owner, before the seed, or another
-// person signed in since — the seed is per person).
+// The signed-in user for the client hooks (docs/INSTANT.md) — one supabase.auth.getUser() (= one GET /auth/v1/user, the
+// auth server's check of the session) per page instead of one per hook instance and call.
+// cachedUser() reads through the client cache (src/lib/clientCache.ts) under "auth:user" with a 30-minute TTL (older =
+// answered at once and checked again behind). A null answer — signed out, or the check failed — is never kept: the next
+// call asks again. The auth events keep it honest (sign-in and sign-out run on this same browser client, then navigate
+// client-side, so the page and its cache live on): SIGNED_OUT, or a session of another user, drops the WHOLE client
+// cache — every cached list is the signed-in user's; USER_UPDATED drops the user.
+// Teams (docs/TEAM.md): the signed-in user is a PERSON; the rows they read are their ACCOUNT's (every row's user_id — an
+// owner's is their own id, a member's the owner's). The (app) layout seeds the account (AppShell → seedAccount);
+// accountIdOf(user id) answers it for that person, else the id itself (an owner, before the seed, or another person
+// signed in since — the seed is per person).
 
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
@@ -67,7 +64,7 @@ export const peekUser = (): User | null => peek<User>(USER_KEY) ?? null;
 /** cb() whenever cachedUser()'s answer lands (useSyncExternalStore's subscribe). → unsubscribe */
 export const subscribeUser = (cb: () => void): (() => void) => subscribe(USER_KEY, () => cb());
 
-/** TM1: the account the layout read for this person (null = none seeded) */
+/** the account the layout read for this person (null = none seeded) */
 let seeded: { personId: string; accountId: string } | null = null;
 /** AppShell's seed (once per render — the same value every time): `personId` acts for `accountId` */
 export function seedAccount(personId: string, accountId: string): void {

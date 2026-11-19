@@ -2,21 +2,17 @@ import { NextRequest, NextResponse } from "next/server";
 import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { PrepareError, prepareImage, prepareStepsOf, prepareStudio, preparedOfRun, readImagePrepareBody, readPrepareBody } from "@/lib/studio/prepare";
 
-// The Studio's Prepare (slice ST1, 2026-10-17; moved from M1's /api/playground/prepare — src/lib/studio/prepare.ts is the
-// work).
+// The Studio's Prepare (src/lib/studio/prepare.ts is the work): a workflow run up to the step before its paid model step.
 //   POST { workflow: "builtin:video" | "builtin:seedance", clip, character_id, outfit_id | null, pictures: { face, body,
-//        expressions } (asset ids or URLs), voice?, extra?, id? (the run's id — the page polls its steps), dry_run? } →
-//        the workflow run up to the step before its model step (the video never starts; the Gemini calls are the app's,
-//        ≈ a cent) → 200 { status: "paused", run_id, workflow, inputs (the model's inputs as the workflow would send
-//        them), notes, prepared: { run_id, steps, cost_usd }, clip (the clip the run measured) } · 202 { pending, run_id }
-//        past the page's wait · 422 { error: the failed step's words, run_id } · dry_run → the run route's dry run
+//        expressions }, voice?, extra?, id? (the run's id — the page polls its steps), dry_run? } → the video never
+//        starts (the Gemini calls cost ≈ a cent) → 200 { status: "paused", run_id, workflow, inputs, notes, prepared:
+//        { run_id, steps, cost_usd }, clip } · 202 { pending, run_id } past the page's wait · 422 { error, run_id } ·
+//        dry_run → the run route's dry run
 //   GET  ?run=<id> → the same answer for a preparation the page still waits for
-//   GET  ?run=<id>&steps=1 → { steps: [{ key, title, status }] } while it runs (an empty list before its row exists)
-//   POST { workflow: "builtin:image", photo, character_id, outfit_id | null, pictures: { face, body, expressions }, extras?,
-//        task?, id?, dry_run? } (ST3) → builtin:image up to `final` (the swap never starts) → the same answers, its
-//        inputs `{ prompt }`
-//   POST { workflow: "builtin:image-edit", model, settings?, photo, … } (AR2) → builtin:image-edit up to `final` (the edit
-//        never starts) → the same answers
+//   GET  ?run=<id>&steps=1 → { steps: [{ key, title, status }] } while it runs (empty before its row exists)
+//   POST { workflow: "builtin:image", photo, character_id, outfit_id | null, pictures, extras?, task?, id?, dry_run? }
+//        → up to `final` (the swap never starts), inputs `{ prompt }`
+//   POST { workflow: "builtin:image-edit", model, settings?, photo, … } → up to `final` (the edit never starts)
 // Session auth. A refusal of the run route passes through with its status and words.
 
 // the run route's own advance (≤ 120 s) + the poll (≤ 120 s from the start) + the trim of a long clip
@@ -45,7 +41,7 @@ export async function POST(req: NextRequest) {
       return refusal(err);
     }
   }
-  // OF1: the clip checked against the account's owner-id set (a clip moved into the team keeps its former account's id)
+  // the clip checked against the account's owner-id set (a clip moved into the team keeps its former account's id)
   const read = readPrepareBody(raw, user.ownerIds);
   if (!read.ok) return NextResponse.json({ error: read.error }, { status: 400 });
   try {

@@ -1,29 +1,26 @@
 "use client";
 
-// ONE volume for the whole app (VT2, 2026-10-25 — opus5-changes/2026-10-25-view-tools/BRIEF.md §3; Daniel: "the sound
-// should offer some sort of volume level for the whole app so you can set it to low and it won't just blast you … then
-// we won't need to adjust audio anymore"). A level 0–1 and a mute, per browser (localStorage "rs.volume"), the default
-// { level: 0.3, muted: false } (◆ 0.3 — "bearable"). Every <video> that can play with sound follows it: the hover play on
-// the Feed, Trending, Saved and every other VideoStill, the lightbox and its Side by side, the Studio's stage, the
-// Playground's stage. The control is the sound button at the right end of the floating view control
-// (src/components/shell/ViewTools.tsx — SoundTool).
+// ONE volume for the whole app: a level 0–1 and a mute, per browser (localStorage "rs.volume"), default
+// { level: 0.3, muted: false }. Every <video> that can play with sound follows it (every VideoStill hover play, the
+// lightbox and its Side by side, the Studio's and the Playground's stage). The control is SoundTool in
+// src/components/shell/ViewTools.tsx.
 //   - useAppVolume()        the current { level, muted } (useSyncExternalStore; the server and the hydration pass draw the
 //                           default, the stored one follows at once)
 //   - setVolumeLevel / setVolumeMuted / toggleVolumeMuted / stepVolume   the writers (each persists and tells every follower)
 //   - applyVolume(video)    `video.volume = level; video.muted = muted || level === 0`
 //   - followVolume(video)   the video follows every change at once (→ the unfollow); a ref callback's job
 //   - audibleOf(v)          whether it plays with sound (not muted, level > 0)
-// The first read seeds from the old per-page Sound pref (Trending's and Saved's "rs.trending.sound"): "on" → muted false,
-// "off" → muted true; the old key is then removed. Pure parts (readVolume, clampLevel, seedOf) are exported for the goldens.
+// The first read seeds from the old per-page Sound pref ("rs.trending.sound"): "on" → muted false, "off" → muted true;
+// the old key is then removed. Pure parts (readVolume, clampLevel, seedOf) are exported for the goldens.
 
 import { useSyncExternalStore } from "react";
 
 export type AppVolume = { level: number; muted: boolean };
 
 export const VOLUME_KEY = "rs.volume";
-/** the old per-page Sound pref (Trending + Saved, round 9 H1) — read once to seed the mute, then removed */
+/** the old per-page Sound pref — read once to seed the mute, then removed */
 export const LEGACY_SOUND_KEY = "rs.trending.sound";
-/** ◆ 0.3 — "bearable" (the brief's value) */
+/** the default level */
 export const DEFAULT_VOLUME: AppVolume = Object.freeze({ level: 0.3, muted: false }) as AppVolume;
 /** the step of the wheel and the arrow keys */
 export const VOLUME_STEP = 0.05;

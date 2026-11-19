@@ -9,23 +9,17 @@ import { createAdminClient } from "@/lib/supabase/server";
 import type { TrendingItem } from "@/lib/trending/types";
 import { ZIP_MAX_FILES, exportNames } from "@/lib/zip";
 
-// Download a selection (DL1, 2026-10-27 — opus5-changes/2026-10-27-download-set/BRIEF.md §A; docs/HAIRLINE_2026-10.md §12).
-// The set bars' Download (the Feed, Saved, Trash) around the MCP's server zip (src/lib/zipServer.ts zipToStorage — the
-// owner's ORIGINALS from our storage, byte for byte, STORE, streamed into ONE object exports/<user>/<stamp>-<n>files.zip)
-// and its names (src/lib/zip.ts exportNames; the entries: src/lib/exportEntries.ts). Session auth; the service role
-// reads, scoped to the user in code.
+// Download a selection: the set bars' Download (Feed, Saved, Trash) around the server zip (src/lib/zipServer.ts
+// zipToStorage — the owner's ORIGINALS from our storage, byte for byte, STORE, streamed into ONE object
+// exports/<user>/<stamp>-<n>files.zip), names from src/lib/zip.ts exportNames. Session auth; service-role reads scoped
+// to the user in code.
 //   POST { ids: [row id | "<row id>#n"] | saved: [reel id | "<reel id>#n"], plan: true }
-//        → { files: [{ id: "<id>#n", url, name, bytes | null }], skipped: [{ id, why }], pattern }   FREE, writes nothing:
-//          every file of the set, named as the zip will name it, its size from a HEAD on our storage (8 at a time; a
-//          failed HEAD → null)
+//        → { files: [{ id, url, name, bytes | null }], skipped, pattern }   FREE, writes nothing (sizes from HEAD, 8 at a time)
 //   POST { ids | saved (≤ 50 files), first?, of?, pattern? }
-//        → { url, files: n, skipped }   one zip on our storage (a later zip of the same download: `first` = the number
-//          its first file takes, `of` = the files in all, `pattern` = the plan's — the names go on from the plan's)
-// ids are generation rows (the Feed, the Trash — a trashed row still has its files); saved are reels in the user's Saved
-// (a pointer to the trending store; the files are the store's copies on our storage — one still at the agency is
-// skipped, never read). Refusals in words: 400 the body · 403 an id not the user's (the whole call, nothing written) ·
-// 413 more than 50 files ("Ask for at most 50 files a zip") · 422 nothing done to download · 502 the zip failed (its
-// words). Keys and storage internals are never logged.
+//        → { url, files: n, skipped }   one zip (a later zip of the same download continues the plan's numbering)
+// ids are generation rows (a trashed row still has its files); saved are reels in Saved (the store's copies on our
+// storage — one still at the agency is skipped). 400 body · 403 an id not the user's (nothing written) · 413 > 50 files ·
+// 422 nothing to download · 502 the zip failed. Keys and storage internals are never logged.
 
 export const runtime = "nodejs";
 // Vercel Hobby's ceiling for a function (60 s): a zip of 50 pictures streams well inside it; the client cuts a long

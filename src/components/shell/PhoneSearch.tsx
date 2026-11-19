@@ -1,14 +1,13 @@
 "use client";
 
-// Search on the phone (U0 drew the frame, 2026-10-12; A2 filled it, 2026-10-13 — design/handoff-phone-2026-10-12/
-// CHANGES.md §2 "Search", P-Search.dc.html): a full screen, not a box over a scrim (no strip, no tab bar — it covers
-// both). The 60 px top bar (the glass on a child span, gap 6, padding 0 6px 0 12px) with the field (44 tall, radius 6,
-// --m-glass-3, the magnifier 17, the input 16/500 so iOS does not zoom, the Clear × while it holds text) and "Cancel";
-// the results below (scrolls, no fill — on the ambient + veil, drawn again inside this layer so the page never shows
-// through): the same groups as the palette (src/components/search/SearchViews.tsx PhoneResults) as two-line rows of at
-// least 60 px with stills at their real shapes, no selected row (tap to open), "Show more" past 8, the no-match line.
-// Cancel returns to where Search was opened (the phone package's open point 7): Search is a layer over the current
-// screen, so closing it IS returning. Esc closes too. The input is focused on open (the package's open item).
+// Search on the phone: a full screen, not a box over a scrim (no strip, no tab bar — it covers both). The 60 px top bar
+// (the glass on a child span, gap 6, padding 0 6px 0 12px) with the field (44 tall, radius 6, --m-glass-3, the magnifier
+// 17, the input 16/500 so iOS does not zoom, the Clear × while it holds text) and "Cancel"; the results below (scrolls,
+// no fill — on the ambient + veil, drawn again inside this layer so the page never shows through): the same groups as
+// the palette (src/components/search/SearchViews.tsx PhoneResults) as two-line rows of at least 60 px with stills at
+// their real shapes, no selected row (tap to open), "Show more" past 8, the no-match line.
+// Search is a layer over the current screen, so Cancel (closing it) IS returning to where it was opened. Esc closes
+// too. The input is focused on open.
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -18,7 +17,7 @@ import { PhoneResults } from "@/components/search/SearchViews";
 import { rememberRecent, useSearch } from "@/components/search/useSearch";
 import { SEARCH_COPY, isGroupKey, type SearchGroup, type SearchRow } from "@/lib/search/model";
 
-/** The phone's Search strings (CHANGES §2 "Copy"). */
+/** The phone's Search strings. */
 export const PHONE_SEARCH_COPY = {
   placeholder: SEARCH_COPY.phonePlaceholder,
   inputLabel: PALETTE_COPY.inputLabel,

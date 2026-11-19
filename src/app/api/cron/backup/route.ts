@@ -4,13 +4,12 @@ import { authorizedCron } from "@/lib/cronAuth";
 import { R2_BACKUP_BUCKET, deleteKeys, listKeys, putBytesToBucket } from "@/lib/r2";
 import { createAdminClient } from "@/lib/supabase/server";
 
-// The nightly database backup (docs/BACKUP.md; docs/HAIRLINE_PLAN.md E0 / D12 — the Supabase Free plan keeps no
-// backups). Vercel Cron calls it at 03:30 UTC (vercel.json — Hobby allows two daily crons; this is the second),
-// with the CRON_SECRET bearer. The auth users (auth_users, first) and every table in BACKUP_TABLES → gzipped JSON Lines in the PRIVATE bucket
-// (R2_BACKUP_BUCKET, never the public one) at backups/<date>/<table>.jsonl.gz, then backups/<date>/manifest.json,
-// then the 14-day prune (only dated folders under backups/). Reads only on the database.
-// Time box: no table read starts a page after maxDuration − 20 s (the 20 s cover the put of the table in hand, the
-// manifest and the prune); a table that does not fit is skipped and the manifest says partial.
+// The nightly database backup (docs/BACKUP.md — the project has no PITR). Vercel Cron calls it at 03:30 UTC (vercel.json)
+// with the CRON_SECRET bearer. The auth users (auth_users, first) and every table in BACKUP_TABLES → gzipped JSON Lines in
+// the PRIVATE bucket (R2_BACKUP_BUCKET, never the public one) at backups/<date>/<table>.jsonl.gz, then
+// backups/<date>/manifest.json, then the 14-day prune (only dated folders under backups/). Reads only on the database.
+// Time box: no table read starts a page after maxDuration − 20 s (the 20 s cover the put in hand, the manifest and the
+// prune); a table that does not fit is skipped and the manifest says partial.
 
 export const maxDuration = 300;
 const HEADROOM_MS = 20_000;

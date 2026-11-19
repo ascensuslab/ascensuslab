@@ -1,9 +1,7 @@
 "use client";
 
-// History's three layouts, drawn (slice U2, 2026-10-12 — Hairline README §8, round 7 CHANGES §7 "History — what changed";
-// History.dc.html with its List (`layout="table"`), H-History-Board, H-History-Strips; the values are the prototype's
-// inline styles, in src/components/history/history.css). The markup only — no data, no state: HistoryPage wires it;
-// scripts/history-ui-golden.mts renders it to a string. The words come from historyModel.ts.
+// History's three layouts, drawn (the values in src/components/history/history.css). The markup only — no data, no
+// state: HistoryPage wires it; scripts/history-ui-golden.mts renders it to a string. The words come from historyModel.ts.
 //   List    the head row, then per section (Running, then each day) the 56 px rows: ≤ 3 thumbs · run id + workflow ·
 //           character · result (+ the 2 px bar while running) · spent · started · Copy run id / Download / Open
 //           workflow · the chevron of a multi-output run; a row opens to its outputs as flush 130 px rows; a failed tile
@@ -31,7 +29,7 @@ import {
   type Section,
 } from "@/components/history/historyModel";
 
-// ── the marks (24 px viewBox stroke icons, as the prototype draws them) ─────────────────────────────────────────────
+// ── the marks (24 px viewBox stroke icons) ───────────────────────────────────────────────────────────────────────
 export const ICON = {
   copy: "M9 9h10v11H9z M5 15V4h10",
   check: "M5 12.5l4.5 4.5L19 7.5",
@@ -39,7 +37,7 @@ export const ICON = {
   workflow: "M4 4.5h6.5v5H4z M13.5 14.5H20v5h-6.5z M7.25 9.5v4.5a3 3 0 0 0 3 3h3.25",
   chevron: "M9 6l6 6-6 6",
   down: "M7 10l5 5 5-5",
-  /** OS1: Open in the Studio (the sliders glyph — Do manually's) */
+  /** Open in the Studio (the sliders glyph — Do manually's) */
   studio: "M4 7h9 M17 7h3 M4 17h3 M11 17h9 M15 4.5v5 M9 14.5v5",
 } as const;
 export function Icon({ d, size = 14, stroke = 1.9 }: { d: string; size?: number; stroke?: number }) {
@@ -50,14 +48,13 @@ export function Icon({ d, size = 14, stroke = 1.9 }: { d: string; size?: number;
   );
 }
 
-/** the words of the Copy / Download / Workflow actions (History.dc.html titles) */
+/** the words of the Copy / Download / Workflow actions */
 export const ACT_COPY = {
   copyRun: (id: string) => `Copy run id ${id}`,
   copied: "Copied",
   copyId: "Copy id",
   openWorkflow: (wf: string) => `Open workflow · ${wf}`,
   workflow: "Workflow",
-  /** OS1 */
   studio: "Open in the Studio",
   studioShort: "Studio",
   failed: "Failed",
@@ -93,7 +90,7 @@ export function Still({ t, width = 200 }: { t: HistTile; width?: 64 | 200 | 400 
 
 function FailedLink({ t }: { t: HistTile }) {
   if (t.state !== "fail") return null;
-  // only the word is the link (CHANGES §7 "History — what changed" 1); an old row has no run view: the word alone
+  // only the word is the link; an old row has no run view: the word alone
   return t.runHref ? (
     <Link href={t.runHref} className="hh-failed" title={ACT_COPY.failedTitle} onClick={(e) => e.stopPropagation()}>
       {ACT_COPY.failed}
@@ -164,7 +161,7 @@ function Avatar({ url, size }: { url: string | null; size: number }) {
   );
 }
 
-/** AR5: "in Trash" — a row the owner moved out of the Feed (History keeps it) */
+/** "in Trash" — a row the owner moved out of the Feed (History keeps it) */
 function TrashChip({ text }: { text: string | null }) {
   return text ? (
     <span className="hh-trash" title={TRASH_TIP} data-trash-chip>
@@ -226,8 +223,7 @@ export const LIST_HEAD = ["", "Run", "Character", "Result", "Spent", "Started", 
 function ListRow({ r, a }: { r: HistRun; a: ViewActions }) {
   const c = rowCells(r);
   const open = c.multi && a.expanded.has(r.id);
-  // a one-output run has nothing to expand: its row opens the output in the lightbox (Daniel, 2026-10-15: "in History
-  // I can't click when the video is only one video … it just stays small")
+  // a one-output run has nothing to expand: its row opens the output in the lightbox
   const single = !c.multi ? (r.tiles.find((t) => t.state === "done" && !!t.url) ?? null) : null;
   const act = c.multi ? () => a.onToggle(r) : single ? () => a.onOpenTile(r, single) : undefined;
   return (
@@ -430,7 +426,7 @@ export function HistoryStrips({ sections, a, foot }: { sections: Section[]; a: V
   );
 }
 
-// ── the phone (design/handoff-phone-2026-10-12 CHANGES §4 "History"; P-History / -Board / -Strips) ─────────────────
+// ── the phone ───────────────────────────────────────────────────────────────────────────────────────────────────
 //   List    section heads 15 / 600; a row = a button (a link for a single failed run → its run view): a 92 × 52 thumb box
 //           (≤ 3 at 52 px, real shapes) · three lines (id · workflow · start / avatar · character · spent / the result) ·
 //           the chevron; open → the flush tiles (a 116 px basis) + three 44 px actions (Copy id · Download / Download all ·
@@ -523,7 +519,7 @@ function PhoneActs({ r, a, board = false }: { r: HistRun; a: ViewActions; board?
   );
 }
 
-/** OS1: the opened row's Open in the Studio — a 44 px outline row under the three actions (the run's references, settings
+/** the opened row's Open in the Studio — a 44 px outline row under the three actions (the run's references, settings
  *  and prompt exactly as sent; nothing spent) */
 function PhoneStudio({ r }: { r: HistRun }) {
   if (!r.studio) return null;

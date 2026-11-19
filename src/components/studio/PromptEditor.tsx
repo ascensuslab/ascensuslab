@@ -1,17 +1,16 @@
 "use client";
 
-// The prompt (slice ST1, 2026-10-17 — CHANGES §4.3): ONE plain-text field drawn with its section headings styled, the
-// @tokens as chips carrying a 14 px thumb of the picture NOW in their slot (a swap updates the chip in place, never a new
-// Prepare), and the text that differs from what Prepare wrote marked with --m-mark. The value stays PLAIN TEXT: copy and
-// paste carry the words; a chip is its token.
+// The prompt: ONE plain-text field drawn with its section headings styled, the @tokens as chips carrying a 14 px thumb
+// of the picture NOW in their slot (a swap updates the chip in place, never a new Prepare), and the text that differs
+// from what Prepare wrote marked with --m-mark. The value stays PLAIN TEXT: copy and paste carry the words; a chip is
+// its token.
 // How (no dependency): a contenteditable whose markup is drawn from the value (studioView.segmentsOf → HTML; the chips are
 // contenteditable=false spans with their token in data-tok), read back by a serializer (text nodes + the chips' tokens),
 // and the caret kept by its offset in the plain text across every redraw. Enter and paste insert plain text by offset;
 // an IME composition is never redrawn mid-word.
-// Scope extension 2 of ST4 (2026-10-17, Daniel: "when you type @ it should automatically show a dropdown of what images
-// are available … also for Qwen: it uses <>, so @ there just makes <imageN>"): typing @ opens a menu at the caret with
-// the references that have a picture (studioView.tokenMenuOf — the chips' own source), ↑ ↓ · Enter / Tab / click · Esc;
-// what is typed after the @ filters it; a pick replaces the typed "@…" with the token (a chip) and a space.
+// Typing @ opens a menu at the caret with the references that have a picture (studioView.tokenMenuOf — the chips' own
+// source; Qwen's tokens are <imageN>), ↑ ↓ · Enter / Tab / click · Esc; what is typed after the @ filters it; a pick
+// replaces the typed "@…" with the token (a chip) and a space.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
@@ -19,8 +18,8 @@ import { applyTokenPick, segmentsOf, tokenMenuOf, tokenQueryAt, type TokenMenuMo
 import type { TokenSlot } from "@/components/studio/prepareView";
 
 export type SlotThumbs = Partial<Record<TokenSlot, { thumb: string | null; title: string }>>;
-/** a chip per token TEXT ("@Image5" → the prop in it — the Wan job's @ order with a background and props, ST3's scope
- *  extension); it wins over the static slot of the token */
+/** a chip per token TEXT ("@Image5" → the prop in it — the Wan job's @ order with a background and props); it wins
+ *  over the static slot of the token */
 export type TokenThumbs = Record<string, { thumb: string | null; title: string }>;
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -33,7 +32,7 @@ export function promptHtml(text: string, prepared: string | null, slots: SlotThu
     const s = segs[i];
     if (s.kind === "tok") {
       const slot = byTok?.[s.text] ?? (s.slot ? slots[s.slot] : undefined);
-      // the clip / the voice are there without a still (a reel copy with no poster): never red (ST4 — the walk's find)
+      // the clip / the voice are there without a still (a reel copy with no poster): never red
       const empty = !slot || (!slot.thumb && s.slot !== "voice" && s.slot !== "clip");
       const title = empty ? emptyTitle : slot!.title;
       const img = slot?.thumb ? `<img src="${esc(slot.thumb)}" alt="" draggable="false">` : "";
@@ -174,7 +173,7 @@ type Menu = { start: number; query: string; active: number; at: { left: number; 
 
 export default function PromptEditor({ value, prepared, slots, byTok = null, tokenMode = "wan", placeholder, emptyTitle, disabled, phone = false, onChange }: {
   value: string;
-  /** whose numbering the @ menu offers (ST4 scope extension 2): Wan's @ImageN, Seedance's @Image N, Qwen's <imageN> */
+  /** whose numbering the @ menu offers: Wan's @ImageN, Seedance's @Image N, Qwen's <imageN> */
   tokenMode?: TokenMenuMode;
   /** the chips by token text (Wan with a background / props — the job's @ order); null = by slot only */
   byTok?: TokenThumbs | null;

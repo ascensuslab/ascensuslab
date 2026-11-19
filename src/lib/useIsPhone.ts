@@ -1,10 +1,8 @@
 "use client";
 
-// The phone layout (2026-09-27, docs/REDESIGN_2026-09.md "Mobile — as built"): ONE breakpoint,
-// `(max-width: 700px)`, the same one stone.css's phone section uses. Components use this only where
-// the markup has to differ (the dock → the bottom tab bar, the generation bar's collapsed row, a
-// sheet's ✕); everything else is CSS. SSR-safe: the server and the hydration pass read false (the
-// desktop markup), the client corrects it right after.
+// The phone layout: ONE breakpoint, `(max-width: 700px)`, the same one stone.css's phone section uses. Components use
+// this only where the markup has to differ; everything else is CSS. SSR-safe: the server and the hydration pass read
+// false (the desktop markup), the client corrects it right after.
 
 import { useSyncExternalStore } from "react";
 

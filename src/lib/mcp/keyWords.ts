@@ -1,7 +1,6 @@
-// MCP — the words for a missing provider key (PK1, 2026-10-30 — docs/PROVIDER_KEYS.md). Each starts with the code the
-// agent reads first: `no_key` for the Atlas key (kept from docs/MODELS.md §3 E — the app's routes say no_atlas_key),
-// `no_openrouter_key` (an LLM call: the clip analysis, the photo reading, the prompt writer, a workflow's llm step) and
-// `no_runpod_key` (a GPU worker: the Qwen 2.1 swap — the key AND its endpoint id). Nothing was sent when one is said.
+// MCP — the words for a missing provider key (docs/PROVIDER_KEYS.md). Each starts with the code the agent reads first:
+// `no_key` for the Atlas key (the app's routes say no_atlas_key), `no_openrouter_key` (an LLM call) and `no_runpod_key` (a
+// GPU worker — the key AND its endpoint id). Nothing was sent when one is said.
 
 import { providerOfNoKey, type ProviderId } from "@/lib/providers";
 
@@ -19,7 +18,7 @@ export const NO_KEY_WORDS_BY_PROVIDER: Readonly<Record<ProviderId, string>> = {
 };
 
 /** A core's 428 (its `error`: no_atlas_key / no_openrouter_key / no_runpod_key) or a provider → the agent's words; an
- *  error that names no provider reads as the Atlas key's (every 428 before PK1 was). */
+*  error that names no provider reads as the Atlas key's. */
 export function noKeyWords(errorOrProvider: unknown): string {
   const p = providerOfNoKey(errorOrProvider) ?? (typeof errorOrProvider === "string" && errorOrProvider in NO_KEY_WORDS_BY_PROVIDER
     ? (errorOrProvider as ProviderId)

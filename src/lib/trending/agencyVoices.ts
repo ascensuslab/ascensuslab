@@ -1,24 +1,15 @@
-// The agency's model voices (VO1, 2026-11-01 — opus5-changes/2026-11-01-agency-voices/BRIEF.md; the agency's contract
-// docs/changes/2026-11-02-agency-voices.md; docs/TRENDING.md "Agency voices (VO1)"). The voices cloned for each model stay
-// in the agency CRM's own account; it serves a listing, server to server with the trending bearer:
-//   GET /api/v1/voices → { voices: [{ model, market, voice_id, voice_name, tags, note, sample_url, updated_at }], tones,
-//   max_chars } — ONE row per voice (a model may have several; `tags` / `note` say when to use each), `sample_url` a clean
-//   ~5 s MP3 on the agency's media host (public, stable). `voice_id` names the voice; it is not a key.
-//   readVoices(raw)              PURE — every row checked (strings; `tags` an array of strings; `note` a string or null;
-//                                `sample_url` an https file on the agency's media host or our own storage); a row that
-//                                fails is skipped, never shown half-read — ONE summary line per read ("agency voices:
-//                                skipped 2 of 5 (…)"), not one per row.
-//   voicesForNames(voices, names) PURE — the voices whose `model` is one of a character's agency_names (case aside,
-//                                trimmed), in the listing's order.
-//   agencyVoices(now?)           SERVER — the listing, read at most once an hour per server instance (the contract asks for
-//                                an hour: the agency makes each sample lazily, one call to its voice provider per voice the
-//                                first time); callers that arrive while a read is out wait for that read; a failed read is
-//                                never kept (the next caller asks again). The agency not configured → no voices, source
-//                                "mock", no call.
-// The bearer (TRENDING_API_KEY) is read inside the call only — never logged, never echoed, never sent to the browser. This
-// module imports nothing of the trending client (agency.ts): the Characters page imports its pure parts, so the 15 s
-// timeout, the error words and agencyConfigured()'s rule are agency.ts's, restated here. Nothing here fetches a sample
-// (display only — mediaHosts.ts: the browser plays it). POST /api/v1/voices/speak is VO2 (parked, docs/TO_IMPLEMENT.md).
+// The agency's model voices (docs/TRENDING.md "Agency voices"). The agency serves a listing, server to server with the
+// trending bearer: GET /api/v1/voices → { voices: [{ model, market, voice_id, voice_name, tags, note, sample_url,
+// updated_at }], tones, max_chars } — one row per voice (a model may have several); `sample_url` a ~5 s MP3 on the
+// agency's media host; `voice_id` names the voice, it is not a key.
+//   readVoices(raw)               PURE — every row checked; a bad row is skipped (one summary log line per read).
+//   voicesForNames(voices, names) PURE — the voices whose `model` is one of a character's agency_names (case-insensitive).
+//   agencyVoices(now?)            SERVER — read at most once an hour per instance (the agency makes each sample lazily);
+//                                 concurrent callers share the in-flight read; a failed read is never kept. Not
+//                                 configured → no voices, source "mock".
+// The bearer (TRENDING_API_KEY) is read inside the call only — never logged or sent to the browser. This module imports
+// nothing of agency.ts (the Characters page imports its pure parts), so the 15 s timeout, the error words and
+// agencyConfigured()'s rule are restated here. Nothing here fetches a sample (the browser plays it).
 import { isOwnStorageUrl } from "@/lib/media";
 import { TrendingSourceError } from "@/lib/trending/errors";
 import { isAgencyMediaUrl } from "@/lib/trending/mediaHosts";
@@ -31,7 +22,7 @@ export type AgencyVoice = {
   /** the agency's model name (matched against characters.agency_names) */
   model: string;
   market: string;
-  /** names the voice on the agency side (VO2 passes it back to /speak); not a key */
+  /** names the voice on the agency side; not a key */
   voice_id: string;
   voice_name: string;
   /** when to use this voice ("Chatting", "Marketing"…; [] when none) */

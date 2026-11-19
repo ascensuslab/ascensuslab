@@ -1,9 +1,8 @@
 // The bfs_fullbody template — VERBATIM (byte for byte) from the qwen21 HANDOFF:
 //   instances/qwen21/HANDOFF/prompt-writer/ComfyUI-OpenRouter/templates/bfs_fullbody.txt
-// It is the system prompt of the swap prompt writer (src/lib/swapPrompt.ts, docs/SWAP_PROMPT.md):
-// an `@prefix … @end` block (the BFS LoRA trigger, glued in front of Gemini's reply) and the
-// instruction sheet after it. The wording is Daniel's / the specialist's: change it ONLY by
-// updating the HANDOFF file and re-copying it here and to scripts/fixtures/swap-prompt/ —
+// It is the system prompt of the swap prompt writer (src/lib/swapPrompt.ts, docs/SWAP_PROMPT.md): an `@prefix … @end`
+// block (the BFS LoRA trigger, glued in front of Gemini's reply) and the instruction sheet after it. The wording is
+// locked: change it ONLY by updating the HANDOFF file and re-copying it here and to scripts/fixtures/swap-prompt/ —
 // `npm run swap:prompt-golden` proves this constant equals that fixture byte for byte.
 // (No backticks, "${" or backslashes in the text, so a plain template literal is exact.)
 

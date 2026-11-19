@@ -6,13 +6,10 @@ import { TrendingSourceError, getSource } from "@/lib/trending/source";
 import { HANDLE_RE, NETWORK_RE } from "@/lib/trending/shape";
 import { TRENDING_MAX_LIMIT, type TrendingProfileReelsAnswer } from "@/lib/trending/types";
 
-// Trending · Profiles (2026-10-02, Adam's profile posts) — one followed profile's feed posts (photos and
-// carousels; a single photo = a carousel of 1), newest first by publication date. The reels route's twin
-// (../reels/route.ts): the same whitelist and the same answer — only carousels ever come back (the source
-// skips anything else), so posts and reels never mix.
+// Trending · one followed profile's feed posts (a single photo = a carousel of 1), newest first — the reels route's twin
+// (same whitelist, same answer); only carousels ever come back, so posts and reels never mix.
 //   GET ?network&cursor&limit → { profile: { handle, network, country }, items, next_cursor, total, source }
-// No posts yet → 200 with items [] (the agency answers that way); not followed → 404 { error }. Session
-// auth; the agency's failures as in ../../../route.ts.
+// No posts → 200 with []; not followed → 404. Session auth; the agency's failures as in ../../../route.ts.
 
 const CURSOR_RE = /^[\x21-\x7e]{1,512}$/;
 

@@ -1,16 +1,14 @@
-// Reviews — the shapes (Hairline A1, 2026-10-12; the contract in opus5-changes/2026-10-12-hairline/a1/BRIEF.md "The
-// contract", round 7 CHANGES §4–§6, the Agent brief §4.3 "the blocks"). A review is a template the agent fills with JSON
-// and the app renders — the end of hand-made HTML pages (docs/HAIRLINE_2026-10.md §5.4). Client-safe: zod + types only;
-// the MCP tool validates with these, the routes with these, the UI reads the inferred types.
+// Reviews — the shapes (docs/REVIEWS.md). A review is a template the agent fills with JSON and the app renders.
+// Client-safe: zod + types only; the MCP tool and the routes validate with these, the UI reads the inferred types.
 //
-// Additive fields beyond the contract (each optional, each named in docs/REVIEWS.md "As built"):
+// Optional fields beyond the base contract (docs/REVIEWS.md "As built"):
 //   flag            (plan, sources) the agent's one line on the media ("Two people in frame") — drawn on the source tile
 //   source.views    (sources) the reel's views ("2.1M") — drawn bottom-left on the reel
 //   inputs          (plan) the item's own values for the workflow (run_workflow's items[i]); without it the app derives
 //                   them for the system workflows (builtin:video: clip + the character; builtin:image: photo + the character)
-//   outputs[].url   (results) null for a failed output (results.json has url null there)
-// U10 (2026-10-14): a Sources item's url / poster are our own storage OR the agency feed's media host as the feed gives
-// them (src/lib/trending/mediaHosts.ts — display only; the picks are copied after the owner sends them).
+//   outputs[].url   (results) null for a failed output
+// A Sources item's url / poster are our own storage OR the agency feed's media host (src/lib/trending/mediaHosts.ts —
+// display only; the picks are copied after the owner sends them).
 import { z } from "zod";
 import { AGENCY_MEDIA_HOSTS, isDisplayableSourceUrl } from "@/lib/trending/mediaHosts";
 
@@ -43,7 +41,7 @@ export const isUuid = (v: unknown): v is string => typeof v === "string" && uuid
 const usd = z.number().finite().min(0).max(10_000);
 const seconds = z.number().finite().min(0).max(3600);
 
-// ── the settings strip ────────────────────────────────────────────────────────────────────────────────────────────
+// ── the settings strip ──
 /** One cell of the settings strip: a segmented control ('seg', options), a plain value ('value') or a line of text
  *  ('text'). `reprices: true` = changing it re-prices the plan (the app asks the engine again). */
 export const SettingField = z.object({
@@ -62,7 +60,7 @@ export const Settings = z.object({
 });
 export type Settings = z.infer<typeof Settings>;
 
-// ── the items, one shape per kind ─────────────────────────────────────────────────────────────────────────────────
+// ── the items, one shape per kind ──
 const Picture = z.object({ id: z.string().trim().min(1).max(120), name: text(200), url });
 const Ref = z.object({ assetId: z.string().trim().min(1).max(120), url, label: text(120).optional() });
 
@@ -123,10 +121,10 @@ const Side = z.object({ id: z.string().trim().min(1).max(60), url, poster: url, 
 export const CompareItem = z.object({ key, label, before: Side, after: Side, choice: z.literal("pick_one") });
 export type CompareItem = z.infer<typeof CompareItem>;
 
-/** R1 (2026-10-15, docs/MCP_CHEATSHEET.md "A media list with marks"): choice "mark" = one media (+ an optional `pair`
- *  drawn beside it — the source beside the result) marked Good · Needs fix · Skip with a note per item; no options.
- *  The shorthand {url, poster?, label, pair?, note?: "<the agent's line>"} is accepted for a mark item: url / poster →
- *  media, a string note → meta (the owner's note field is always there for a mark item), no key → its place (1, 2, …). */
+/** choice "mark" (docs/MCP_CHEATSHEET.md "A media list with marks") = one media (+ an optional `pair` drawn beside it —
+ *  the source beside the result) marked Good · Needs fix · Skip with a note per item; no options. The shorthand
+ *  {url, poster?, label, pair?, note?: "<the agent's line>"} is accepted for a mark item: url / poster → media, a string
+ *  note → meta (the owner's note field is always there for a mark item), no key → its place (1, 2, …). */
 const CUSTOM_CHOICES = ["rank", "pick_one", "yes_no", "multi", "mark"] as const;
 const Media = z.object({ url, poster: url.optional(), seconds: seconds.optional() });
 const customShorthand = (v: unknown, ctx: z.RefinementCtx): unknown => {
@@ -172,7 +170,7 @@ export const CustomItem = z.preprocess(
     }),
 );
 export type CustomItem = z.infer<typeof CustomItem>;
-/** the mark item's three marks (R1): Good · Needs fix · Skip */
+/** the mark item's three marks: Good · Needs fix · Skip */
 export const MARKS = ["good", "fix", "skip"] as const;
 export type MarkWord = (typeof MARKS)[number];
 
@@ -180,7 +178,7 @@ export const ITEM_SCHEMAS = { plan: PlanItem, sources: SourcesItem, results: Res
 export type ReviewItem = PlanItem | SourcesItem | ResultsItem | CompareItem | CustomItem;
 export type ItemOf<K extends ReviewKind> = z.infer<(typeof ITEM_SCHEMAS)[K]>;
 
-// ── the decisions ─────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the decisions ──
 export const DECISION_WORDS = ["approved", "rejected", "use", "skip", "yes", "no", "good", "fix"] as const;
 export type DecisionWord = (typeof DECISION_WORDS)[number];
 /** One item's marks (a results review: one per OUTPUT id). Undecided = absent or no `decision` / `pick` / `rank`. */
@@ -214,7 +212,7 @@ export const DecisionsPatch = z.object({
 });
 export type DecisionsPatch = z.infer<typeof DecisionsPatch>;
 
-// ── the review ────────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the review ──
 export const PresentInput = z.object({
   kind: z.enum(REVIEW_KINDS),
   title: z.string().trim().min(1).max(REVIEW_LIMITS.title),
@@ -253,7 +251,7 @@ export type ReviewRow = {
 export const REVIEW_COLUMNS =
   "id, user_id, number, kind, title, character_id, workflow_id, model, settings, items, decisions, status, run_ids, note, created_by, created_at, updated_at, marked_at, locked_at";
 
-/** "rv_3c1a" — the review id as people see it (the first 4 hex, as a run's id; CHANGES §4 "Review id chip"). */
+/** "rv_3c1a" — the review id as people see it (the first 4 hex, as a run's id). */
 export const reviewShortId = (id: string): string => `rv_${id.replace(/[^0-9a-f]/gi, "").slice(0, 4).toLowerCase()}`;
 
 /** Validate the items of a kind: the parsed items, or the problems (path · message), every one listed. Keys unique. */
@@ -264,7 +262,7 @@ export function validateItems(kind: ReviewKind, items: readonly unknown[]): { ok
   const seen = new Set<string>();
   const outputIds = new Set<string>();
   items.forEach((given, i) => {
-    // R1: a mark item without a key goes by its place ("1", "2", …)
+    // a mark item without a key goes by its place ("1", "2", …)
     const raw = kind === "custom" && given && typeof given === "object" && !Array.isArray(given) && (given as Record<string, unknown>).key === undefined
       ? { ...(given as Record<string, unknown>), key: String(i + 1) }
       : given;

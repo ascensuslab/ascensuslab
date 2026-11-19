@@ -1,28 +1,19 @@
-// The Models page — its pure parts (2026-10-07, docs/MODELS.md §5 "As built — F"; the designer's handoff
-// design/handoff-agentic-2026-10-06 — CHANGES.md "Models", the look Models.dc.html, chosen 1a, phone 1c). No React, no
-// network, no component imports: the page's components, the estimate route and the golden (scripts/models-page-golden.mts)
-// all read these. What lives here:
-//   the picker — vendorName (the catalog's slug humanised; a blank vendor stays blank), unitWord ("/s" → "/ s",
-//     "/pic" → "/ image"), fmtRate / fmtCost (the prototype's money), lowestPrice ("$0.0952 / s"), pickerTag (HOT only),
-//     pickerGroups (the kinds seg, the search over every model, "+ N more · search to find them");
-//   the form — controlOf (a FieldSpec → the control: seg for ≤ 5 options, a dropdown above), initialValues (the
-//     defaults), valuesFrom (an example's / a run's inputs → the form), inputsOf (the form → the run's inputs, and a
-//     local word per field that cannot be read), missingOf (the required fields left empty);
-//   the run column — blockedReasons (in the design's order), costView (the big cost with "≈ " / "≤ ", the note
-//     "1080P · Sound enabled · $0.143 / s × 5 s"), tierRows ("N price tiers", the matched one on);
-//   the runs — runStage (sending · queued · generating · done · failed), runAgent (the token's name), runWhen
-//     ("just now" · "4 min ago" · "18:41" · "yest. 21:03" · "26 Sep 18:52"), runCostText, runFirstInput, runLength;
-//   the estimate route's helper — estimableInputs (the inputs minus every one an error names);
-//   History's Reuse on a run — runHref ("/playground?run=<generationId>" since U4), readRunParam / withoutRunParam (the
-//     page reads the param once and takes it out of the address).
-// The provider is named as data, the prose stays clean (PV1, 2026-10-30 — docs/MODELS.md "Providers (PV1)"): nothing here
-// prints a model's id or a provider URL; the one provider word is the missing key's (WORDS.noKey — whose key to add).
+// The Playground's model form — its pure parts (docs/MODELS.md). No React, no network, no component imports: the
+// page's components, the estimate route and the golden (scripts/models-page-golden.mts) all read these.
+//   the picker — vendorName, unitWord, fmtRate / fmtCost, lowestPrice, pickerTag (HOT only), pickerGroups;
+//   the form — controlOf (a FieldSpec → its control), initialValues, valuesFrom (an example's / a run's inputs → the
+//     form), inputsOf (the form → the run's inputs), missingOf (the required fields left empty);
+//   the run column — blockedReasons, costView, tierRows;
+//   the runs — runStage, runAgent, runWhen, runCostText, runFirstInput, runLength;
+//   the estimate route's helper — estimableInputs;
+//   History's Reuse on a run — runHref, readRunParam / withoutRunParam.
+// Nothing here prints a model's id or a provider URL; the one provider word is the missing key's (WORDS.noKey).
 
 import type { CatalogEntry, CatalogModel, FieldSpec, ModelEstimate, PriceRow } from "@/lib/models/types";
 import { readRunParams } from "@/lib/models/types";
 import type { Job } from "@/lib/jobs";
 
-// ── the copy (CHANGES.md "Models") ───────────────────────────────────────────────────────────────────────────────
+// ── the copy ──
 export const WORDS = {
   title: "Models",
   sub: "the models the agent can run · priced on your key",
@@ -30,7 +21,7 @@ export const WORDS = {
   pickSub: "The form is made from the model’s own inputs.",
   noRuns: "No runs yet — the agent’s and yours will show here",
   runsSub: "this model · newest first",
-  /** PV1 (2026-10-30): the key a media model runs on, named (runSheetView.noProviderKey's words for Atlas Cloud) */
+  /** the key a media model runs on, named (runSheetView.noProviderKey's words for Atlas Cloud) */
   noKey: "No Atlas Cloud key saved · add one in Settings › Keys",
   onKey: "on your key",
   failed: "failed · nothing charged",
@@ -50,8 +41,8 @@ export const KINDS: { k: PickerKind; label: string }[] = [
   { k: "tools", label: "Tools" },
 ];
 
-// ── the picker ───────────────────────────────────────────────────────────────────────────────────────────────────
-/** the catalog's vendor slugs as people write them (the prototype's map, widened to the snapshot's slugs) */
+// ── the picker ──
+/** the catalog's vendor slugs as people write them */
 export const VENDOR: Record<string, string> = {
   alibaba: "Alibaba",
   baidu: "Baidu",
@@ -126,8 +117,8 @@ export function unitWord(unit: string): string {
   return u.startsWith("/") ? `/ ${u.slice(1).trim()}` : u;
 }
 
-/** a rate as the prototype prints it: ≥ $1 two decimals, else three significant digits, at least two decimals
- *  ("0.0952", "0.143", "0.028", "0.10", "0.00292") — "$" in front */
+/** a rate: ≥ $1 two decimals, else three significant digits, at least two decimals ("0.0952", "0.143", "0.028", "0.10",
+ *  "0.00292") — "$" in front */
 export function fmtRate(usd: number): string {
   if (!Number.isFinite(usd)) return "$—";
   let s = usd >= 1 ? usd.toFixed(2) : String(Number(usd.toPrecision(3)));
@@ -136,7 +127,7 @@ export function fmtRate(usd: number): string {
   return `$${s}`;
 }
 
-/** a cost as the prototype prints it: ≥ $0.10 two decimals, ≥ $0.001 three, below two significant digits; $0 */
+/** a cost: ≥ $0.10 two decimals, ≥ $0.001 three, below two significant digits; $0 */
 export function fmtCost(usd: number): string {
   if (!Number.isFinite(usd)) return "$—";
   if (usd === 0) return "$0";
@@ -154,7 +145,7 @@ export function lowestPrice(e: Pick<CatalogEntry, "price">): string {
   return `${fmtRate(t.usd)} ${unitWord(t.unit)}`;
 }
 
-/** the row's tag: HOT only (Fable, 2026-10-07 — the provider puts NEW on 391 of 413 models: noise) */
+/** the row's tag: HOT only (the provider puts NEW on nearly every model: noise) */
 export function pickerTag(e: Pick<CatalogEntry, "tags">): "HOT" | null {
   return (e.tags ?? []).some((t) => t.toUpperCase() === "HOT") ? "HOT" : null;
 }
@@ -213,7 +204,7 @@ export const moreLine = (n: number): string => `+ ${n.toLocaleString("en-US")} m
 export const searchPlaceholder = (total: number | null): string => (total ? `Search ${total.toLocaleString("en-US")} models` : "Search models");
 export const noMatchLine = (q: string): string => `Nothing matches “${q.trim()}”`;
 
-// ── the form ─────────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the form ──
 export type FieldValue = string | number | boolean | string[] | null;
 export type FormValues = Record<string, FieldValue>;
 export type Control = "textarea" | "line" | "seg" | "dropdown" | "toggle" | "slider" | "number" | "upload" | "uploads" | "items" | "json";
@@ -453,7 +444,7 @@ export function estimateInputs(inputs: Record<string, unknown>): Record<string, 
   return out;
 }
 
-// ── the estimate (POST /api/models/estimate) ──────────────────────────────────────────────────────────────────────
+// ── the estimate (POST /api/models/estimate) ──
 export type ModelEstimateAnswer =
   | { ok: true; estimate: ModelEstimate; body: Record<string, unknown> }
   | { ok: false; errors: string[]; estimate?: ModelEstimate };
@@ -472,9 +463,9 @@ export function estimableInputs(model: Pick<CatalogModel, "fields">, inputs: unk
   return out;
 }
 
-// ── the run column ───────────────────────────────────────────────────────────────────────────────────────────────
-/** Why Run cannot go, in the design's order: Pick a model · Fill in <labels> · No key saved (+ the two this build
- *  adds: a model listed but not runnable, after "Pick"; an upload still going, before the key). [] = Run goes. */
+// ── the run column ──
+/** Why Run cannot go, in order: Pick a model · not runnable · Fill in <labels> · an upload still going · No key saved.
+ *  [] = Run goes. */
 export function blockedReasons(s: {
   picked: boolean;
   unsupported?: boolean;
@@ -513,7 +504,7 @@ export function costView(model: CatalogModel | null, estimate: ModelEstimate | n
   const smart = durationOf(model, values) === -1;
   const big = `${smart ? "≤ " : estimate.estimated ? "≈ " : ""}${fmtCost(estimate.usd)}`;
   const row: PriceRow | undefined = model.price.rows.find((r) => r.label === estimate.row);
-  // QP1 (2026-10-21): a quoted estimate's rate is the quote over its units (the account's own price), not the list's tier
+  // a quoted estimate's rate is the quote over its units (the account's own price), not the list's tier
   const rate = estimate.quoted ? (estimate.units > 0 ? estimate.usd / estimate.units : estimate.usd) : (row?.usd ?? (estimate.units > 0 ? estimate.usd / estimate.units : estimate.usd));
   const unit = (row?.unit ?? estimate.unit).toLowerCase();
   let qty = "";
@@ -548,7 +539,7 @@ export function tierRows(model: Pick<CatalogModel, "price"> | null, estimate: Mo
 }
 export const tierHead = (n: number): string => (n === 1 ? "Price" : `${n} price tiers`);
 
-// ── the runs ─────────────────────────────────────────────────────────────────────────────────────────────────────
+// ── the runs ──
 export type RunStage = "sending" | "queued" | "generating" | "done" | "failed";
 /** sending = the page's own card before its row; queued = the row before the provider took it (no job ref yet) */
 export function runStage(j: Pick<Job, "status" | "jobRef">): RunStage {
@@ -636,12 +627,12 @@ export function runTime(j: Pick<Job, "startedAt" | "completedAt">): string | nul
   return s > 0 ? `${Math.round(s)} s` : null;
 }
 
-// ── History's Reuse on a run: /playground?run=<generationId> ──────────────────────────────────────────────────────
+// ── History's Reuse on a run: /playground?run=<generationId> ──
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** where History's Reuse sends a model run (slice U4, 2026-10-12 — was the old Models page's run address): /playground reads the row's model
- *  and opens /playground/<model>?run=<id>, which fills the form from the run (src/app/(app)/playground/page.tsx) */
+/** where History's Reuse sends a model run: /playground reads the row's model and opens /playground/<model>?run=<id>,
+ *  which fills the form from the run (src/app/(app)/playground/page.tsx) */
 export const runHref = (generationId: string): string => `/playground?run=${encodeURIComponent(generationId)}`;
-/** the run a /models address asks for (`?run=<uuid>`), or null */
+/** the run an address asks for (`?run=<uuid>`), or null */
 export function readRunParam(search: string): string | null {
   const id = new URLSearchParams(search).get("run")?.trim() ?? "";
   return UUID_RE.test(id) ? id : null;

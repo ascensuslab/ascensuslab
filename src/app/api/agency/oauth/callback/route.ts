@@ -8,15 +8,14 @@ import {
   type HubNotice, type HubTokens,
 } from "@/lib/trending/hubOauth";
 
-// GET /api/agency/oauth/callback?code&state&iss — the CRM sends the person back here (TH2, 2026-11-01 — the contract's FIXED
-// callback, https://www.ascensuslab.com/api/agency/oauth/callback; docs/TRENDING.md "Trend Hub both ways (TH2)"). A top-level
-// navigation: the middleware lets this ONE /api path through without a session (crossSite.isBrowserNavigationApiPath — a
-// JSON 401 is a dead end for a browser); the session is checked HERE: none → 302 /login?next=/settings, deactivated →
-// /login?error=deactivated, not checkable → the return path with ?hub=failed.
+// GET /api/agency/oauth/callback?code&state&iss — the CRM sends the person back here (the contract's FIXED callback;
+// docs/TRENDING.md "Trend Hub both ways"). A top-level navigation: the middleware lets this /api path through without a
+// session (crossSite.isBrowserNavigationApiPath — a JSON 401 is a dead end for a browser); the session is checked HERE:
+// none → 302 /login?next=/settings, deactivated → /login?error=deactivated, not checkable → ?hub=failed.
 // Then: the cookie (rs_hub_oauth — sealed, ≤ 10 minutes, single use: cleared on every answer; started by THIS user) →
-// readCallbackQuery (state = the cookie's, iss = the CRM's origin, the CRM's own error: access_denied → ?hub=denied) → the
-// code exchanged (PKCE verifier) → the row saved (connecting again replaces it; a pair that cannot be saved is revoked at
-// the CRM) → ?hub=connected. Anything else → ?hub=failed, one log line (never a code, a token or a verifier).
+// readCallbackQuery (state = the cookie's, iss = the CRM's origin, access_denied → ?hub=denied) → the code exchanged
+// (PKCE verifier) → the row saved (a pair that cannot be saved is revoked at the CRM) → ?hub=connected. Anything else →
+// ?hub=failed, one log line (never a code, a token or a verifier).
 
 type Sealed = { state: string; verifier: string; returnTo: string; at: number; uid: string };
 
@@ -49,7 +48,7 @@ export async function GET(req: NextRequest) {
     return to(noticePath("/settings#hub", "failed"));
   }
   const sealed = readSealed(req.cookies.get(HUB_OAUTH_COOKIE)?.value, Date.now());
-  const returnTo = sealed?.returnTo ?? "/settings#hub"; // ST1: the box is on Settings
+  const returnTo = sealed?.returnTo ?? "/settings#hub"; // the box is on Settings
   const back = (notice: HubNotice, why?: string) => {
     if (why) console.info(`trend hub: ${user.actorId} sign-in → ${notice} (${why})`);
     return to(noticePath(returnTo, notice));
@@ -57,7 +56,7 @@ export async function GET(req: NextRequest) {
   const origin = hubOrigin();
   if (!origin) return back("failed", "not configured (TRENDING_API_URL)");
   if (!sealed) return back("failed", "no sign-in in progress in this browser (the cookie is missing, expired or unreadable)");
-  // TM1: the sign-in is the PERSON's (user.actorId — the seal carries who started it; a connection is never the account's)
+  // the sign-in is the PERSON's (user.actorId — the seal carries who started it; a connection is never the account's)
   if (sealed.uid !== user.actorId) return back("failed", "the sign-in was started by another account in this browser");
   const q = readCallbackQuery(req.nextUrl.searchParams, { state: sealed.state, iss: origin });
   if (!q.ok) return back(q.notice, q.why);

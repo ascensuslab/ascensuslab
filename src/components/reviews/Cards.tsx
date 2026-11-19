@@ -1,9 +1,7 @@
 "use client";
 
-// The review card (Hairline A1, 2026-10-12 — round 7 CHANGES §4 "Reviews board"; phone CHANGES §2): the board's card
-// (media strip, kind · id, title, sub-line, foot = status · cost · when; a waiting card adds "Open the plan"). Pure markup
-// from the review + its names (the golden renders it); every card opens its own review by id. R2 (2026-10-17): the
-// thread's cards (compact + waiting, the Plan's pairs) went with the Agent tab's Thread.
+// The review card: media strip, kind · id, title, sub-line, foot = status · cost · when; a waiting card adds "Open the
+// plan". Pure markup from the review + its names (the golden renders it); every card opens its own review by id.
 import Link from "next/link";
 import { Media, WithIds } from "@/components/reviews/parts";
 import {
@@ -19,11 +17,11 @@ import {
 import { reviewShortId, type ReviewRow } from "@/lib/reviews/types";
 import type { ReviewNamesMap } from "@/lib/reviews/store";
 
-/** Where the board lives (R2, 2026-10-17: the Agent tab went; /agent redirects here), and where its empty state's Connect
- *  goes (the Claude connector box on Settings — ST1). */
+/** Where the board lives (/agent redirects here), and where its empty state's Connect goes (the Claude connector box
+ *  in Settings). */
 export const REVIEWS_HREF = "/reviews";
 export const CONNECT_HREF = "/settings#connect";
-/** An opened review's URL (R2, 2026-10-17: /reviews/<id>; the old /agent/reviews/<id> redirects — next.config.ts). */
+/** An opened review's URL (/reviews/<id>; the old /agent/reviews/<id> redirects — next.config.ts). */
 export const reviewHref = (r: Pick<ReviewRow, "id">) => `/reviews/${r.id}`;
 export function namesOf(r: ReviewRow, names: ReviewNamesMap): ReviewNames & { avatar: string | null } {
   const c = r.character_id ? names.characters[r.character_id] : undefined;

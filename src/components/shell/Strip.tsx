@@ -1,28 +1,23 @@
 "use client";
 
-// The top strip (slice U0, 2026-10-12): the one glass strip on every screen. Source of truth HairHeader.dc.html +
-// round 7 CHANGES §1 (the Agent tab, the Search field, the layering fix, the popup glass, the Copy table) + the
-// Hairline README "App shell: top strip". 48 px, full width, fixed on top (z 20).
-// - Layering (CHANGES §1 "Layering"): the glass is the header's first child span (z -1); the header is its own
-//   stacking context and carries no backdrop-filter, so the account menu that opens from it blurs the page.
-// - Tabs (NV1, 2026-11-05 — the contract at the top of dest.ts): four top tabs, Feed · Create · Media · Trending Hub, each
-//   with its 16 px mark before the word. Feed and Trending Hub are links; Create (Studio · Playground · Workflows) and Media
-//   (Characters · Saved · Library · History) are group tabs reading "Media · Library" while one of their pages is open (lit,
-//   the inset underline), "Media" otherwise; a mouse hover opens the group's menu under it (120 ms; a leave closes it
-//   after 200 ms), a click / Enter / Space toggles it, Escape / a click outside / focus leaving / a navigation close it.
-//   destOf → groupOf decides the lit one. The reviews waiting for the user (A1) — History's count since ST1 — ride on the
-//   Media tab and on the menu's History item, only when there is a count (round 7 CHANGES §1 "Open / not drawn": the
-//   empty span the prototype leaves would add 6 px to every tab). Until NV1 the strip drew the nine pages flat.
-// - Right group (gap 14): "{n} running" (the runs in flight, the dock's old source; hidden at 0) → History filtered to
-//   Running (D13), the Search field (a button → the palette; ⌘K / Ctrl-K too), the account button → the account menu.
-//   VT2 (2026-10-25 — round 11, design/handoff-view-tools-2026-10-25/CHANGES.md §1): the header is the SAME on every page —
-//   logo · tabs · spacer · search · account; the page's view tools left it (they float bottom-right: ViewTools.tsx), so
-//   the search box's left edge is the viewport − 352 (x 1088 at 1440) everywhere; the running link sits LEFT of the box
-//   (the spacer absorbs it — the box never moves). Narrow desktop (open point 1): the box shrinks to a 200 px minimum.
-// - Phone (below 700 px; the phone package, design/handoff-phone-2026-10-12): the desktop strip is hidden and the phone
-//   kit's strip is drawn instead (PhoneStrip.tsx: the 52 px root strip with the tab's switch / title, or the pushed
-//   strip), Search opens full screen (PhoneSearch.tsx) and the account menu is the 300 px popover; the tabs are the
-//   TabBar (AppShell).
+// The top strip: the one glass strip on every screen. 48 px, full width, fixed on top (z 20).
+// - Layering: the glass is the header's first child span (z -1); the header is its own stacking context and carries no
+//   backdrop-filter, so the account menu that opens from it blurs the page.
+// - Tabs (the contract at the top of dest.ts): four top tabs, Feed · Create · Media · Trending Hub, each with its 16 px
+//   mark before the word. Feed and Trending Hub are links; Create (Studio · Playground · Workflows) and Media (Characters
+//   · Saved · Library · History) are group tabs reading "Media · Library" while one of their pages is open (lit, the inset
+//   underline), "Media" otherwise; a mouse hover opens the group's menu under it (120 ms; a leave closes it after
+//   200 ms), a click / Enter / Space toggles it, Escape / a click outside / focus leaving / a navigation close it.
+//   destOf → groupOf decides the lit one. The reviews waiting for the user ride on the Media tab and on the menu's
+//   History item, only when there is a count (an empty badge span would add 6 px to every tab).
+// - Right group (gap 14): "{n} running" (the runs in flight; hidden at 0) → History filtered to Running, the Search field
+//   (a button → the palette; ⌘K / Ctrl-K too), the account button → the account menu. The header is the SAME on every
+//   page — logo · tabs · spacer · search · account; page view tools float bottom-right (ViewTools.tsx), so the search
+//   box's left edge is the viewport − 352 everywhere; the running link sits LEFT of the box (the spacer absorbs it — the
+//   box never moves). Narrow desktop: the box shrinks to a 200 px minimum.
+// - Phone (below 700 px): the desktop strip is hidden and the phone kit's strip is drawn instead (PhoneStrip.tsx: the
+//   52 px root strip with the tab's switch / title, or the pushed strip), Search opens full screen (PhoneSearch.tsx) and
+//   the account menu is the 300 px popover; the tabs are the TabBar (AppShell).
 // StripView is the pure markup (the shell golden renders it); Strip is the stateful shell around it.
 
 import { useCallback, useEffect, useRef, useState, type Dispatch, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type SetStateAction } from "react";
@@ -44,14 +39,14 @@ import { destOf, GROUP_HOVER, groupOf, groupTitleOf, RUNNING_HREF, STRIP_COPY, S
 
 // ── the marks ──
 function Logo() {
-  // the Ascensus Lab mark (BrandMark — the agency chevron since BM1, 2026-10-30; before it Realstagram's soft square, and the handoff's phone outline as a placeholder)
+  // the brand mark (BrandMark)
   return (
     <BrandMark size={22} />
   );
 }
 
 function Ring() {
-  // static: an arc over a faint circle — nothing animates (CHANGES §1 "Running status"; no spinners)
+  // static: an arc over a faint circle — nothing animates (no spinners)
   return (
     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden>
       <circle cx="12" cy="12" r="8.5" opacity=".3" />
@@ -60,7 +55,7 @@ function Ring() {
   );
 }
 
-/** NV1: a top tab's mark — 16 px, stroke 1.6, round caps, currentColor (the tab's colour: --m-mute, --m-ink when lit). */
+/** a top tab's mark — 16 px, stroke 1.6, round caps, currentColor (the tab's colour: --m-mute, --m-ink when lit). */
 export function TabMark({ d, size = 16, stroke = 1.6 }: { d: string; size?: number; stroke?: number }) {
   return (
     <svg className="mk" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -69,7 +64,7 @@ export function TabMark({ d, size = 16, stroke = 1.6 }: { d: string; size?: numb
   );
 }
 
-/** NV1: what a group tab's pointer, click and keys report (Strip wires them; StripView stays pure). */
+/** what a group tab's pointer, click and keys report (Strip wires them; StripView stays pure). */
 export type GroupEvents = {
   /** a mouse entered the group (its tab or its menu) */
   onEnter?: (key: StripGroupKey) => void;
@@ -85,10 +80,10 @@ export type GroupEvents = {
   onPick?: () => void;
 };
 
-/** NV1: the id of a group's menu (the tab's aria-controls). */
+/** the id of a group's menu (the tab's aria-controls). */
 export const groupMenuId = (key: StripGroupKey) => `hl-gmenu-${key}`;
 
-/** NV1: one group tab and, while open, its menu (pure). */
+/** one group tab and, while open, its menu (pure). */
 function GroupTab({ g, active, open, reviewsWaiting, ev }: { g: StripTop & { items: NonNullable<StripTop["items"]> }; active: StripDest | null; open: boolean; reviewsWaiting: number; ev: GroupEvents }) {
   const on = groupOf(active) === g.key;
   const here = on ? g.items.find((t) => t.dest === active) : undefined;
@@ -144,12 +139,11 @@ export type StripViewProps = {
   name: string;
   /** the runs in flight; "{n} running" only when > 0 */
   running: number;
-  /** History's badge — reviews waiting for the user (A1; on the Agent tab until ST1; NV1: on the Media tab and the menu's
-   *  History item); none at 0 */
+  /** History's badge — reviews waiting for the user (on the Media tab and the menu's History item); none at 0 */
   reviewsWaiting?: number;
-  /** NV1: the group whose menu is open (Create / Media); null = none */
+  /** the group whose menu is open (Create / Media); null = none */
   group?: StripGroupKey | null;
-  /** NV1: the group tabs' pointer, click and key reports */
+  /** the group tabs' pointer, click and key reports */
   groupEvents?: GroupEvents;
   menuOpen?: boolean;
   /** the open account menu (rendered inside the header, at top 46 / right 10) */
@@ -224,7 +218,7 @@ export default function Strip({ pathname, name, email, reviewsWaiting = 0 }: {
   // the text Search opens with (openSearch(prefill)); "" from the field / ⌘K
   const [prefill, setPrefill] = useState("");
   const [openId, setOpenId] = useState(0); // a new open with new text remounts it
-  // NV1: the open group menu (Create / Media) on the desktop
+  // the open group menu (Create / Media) on the desktop
   const [group, setGroup] = useState<StripGroupKey | null>(null);
   // a navigation closes them all (state adjusted while rendering, React's "storing information from previous renders")
   const [lastPath, setLastPath] = useState(pathname);
@@ -235,7 +229,7 @@ export default function Strip({ pathname, name, email, reviewsWaiting = 0 }: {
     setGroup(null);
   }
 
-  // ⌘K / Ctrl-K opens the palette from any screen (CHANGES §2 "Behaviour")
+  // ⌘K / Ctrl-K opens the palette from any screen
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") {
@@ -246,7 +240,7 @@ export default function Strip({ pathname, name, email, reviewsWaiting = 0 }: {
         setPalette(true);
       }
     };
-    // openSearch(prefill) from any screen (A2): reopened with the new text even when it is open
+    // openSearch(prefill) from any screen: reopened with the new text even when it is open
     const onOpen = (e: Event) => {
       const q = (e as CustomEvent<{ q?: string }>).detail?.q;
       setMenuOpen(false);
@@ -318,7 +312,7 @@ export default function Strip({ pathname, name, email, reviewsWaiting = 0 }: {
   );
 }
 
-// ── NV1: the group menus' behaviour (the desktop) ──
+// ── the group menus' behaviour (the desktop) ──
 const ITEM_SEL = '[role="menuitem"]';
 const wrapOf = (key: StripGroupKey) => document.querySelector<HTMLElement>(`[data-gwrap="${key}"]`);
 const itemsOf = (key: StripGroupKey) => [...(wrapOf(key)?.querySelectorAll<HTMLElement>(ITEM_SEL) ?? [])];

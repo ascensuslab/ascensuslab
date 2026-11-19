@@ -1,31 +1,17 @@
 "use client";
 
-// The Feed's Filter and its filter popover (slice U1, 2026-10-12 — Hairline README §1 "Filter popover"; round 7 CHANGES §1
-// "Popup glass" (296 wide, padding 14, --m-panel + blur 40 saturate 1.8, the edge, shadow alpha .5); FeedFilter.dc.html's
-// inline values).
-//   - FeedFilter: "Show" (a 30 px segmented control: track --m-sel, the active segment --m-glass-3 + 0 1px 2px
+// The Feed's filter popover and the phone's filter sheet.
+//   - FeedFilter (desktop): "Show" (a 30 px segmented control: track --m-sel, the active segment --m-glass-3 + 0 1px 2px
 //     rgba(0,0,0,.15)) · "Character" (32 px rows: 20 px avatar, name, count, ✓; several at once) · "Status" (28 px chips
-//     Finished / Running; on = --m-btn). A click outside and Esc close it (the page owns Esc). It renders beside the page,
-//     never inside an element with its own backdrop blur (round 7: "A popup never sits inside an element with its own
-//     backdrop blur").
-// VT2 (2026-10-25 — round 11, design/handoff-view-tools-2026-10-25/CHANGES.md §3): the view tools left the header (they
-// float bottom-right — src/components/shell/ViewTools.tsx); Filter moved into the Feed's own 44 px row under the header
-// (FeedFilterButton: 28 high, padding 0 10px 0 8px, radius 6, the 14 px three-bar glyph + "Filter", the --m-edge-2 ring;
-// open: --m-glass-3, the 1.5 px --m-ink ring, 600) and the popover opens UNDER its button — right-aligned to it, 34 px
-// below its top, radius 8 (the popup glass). The Select button is gone (Daniel's change A: the hover box and the hold).
-// VT3 (2026-10-26 — opus5-changes/2026-10-26-corner-filter/BRIEF.md; Daniel: "put the filter also in the bottom right like
-// the + − sound and view"): the row's Filter (FeedFilterButton, .fd-fbtn) is gone — Filter is the corner control's FIRST
-// button on the desktop too (ViewTools FilterTool, with its count badge, as the phone's), and the popover opens ABOVE the
-// control: right-aligned to it, 8 px over its top (filterPopStyle from the control's rect; the CSS fallback is the corner's
-// place, right 16 / bottom 60), its height capped to the room under the header. Same content, same closing (a click
-// outside, Esc).
-// The phone (below 700 px — phone CHANGES §1 "Filter sheet"; round 11 §4): Filter floats in the corner control
-// (ViewTools FilterTool, with its count badge); FeedFilterSheet is the shell's Sheet ("Filter" + Done, the scrim closes it):
-// Show (36 px segmented) · Character (48 px rows: avatar 28 radius 5, name 15, count 13, the tick when on, a hairline under
-// each) · Status (36 px toggles, on = --m-btn) · the line "Pinch the grid to make the tiles bigger or smaller." — Rows /
-// Squares moved out of the sheet into the corner control (and the sheet's − / + went: no − / + on the phone, open point 2).
-// As drawn, every character and status starts ON (all = everything shown; the same state as the desktop's "none picked").
-// AR5 (2026-10-24): failed rows never show in the Feed (History keeps them), so Status is Finished · Running.
+//     Finished / Running; on = --m-btn). It opens from the corner control's Filter (ViewTools FilterTool, with its count
+//     badge), ABOVE the control (filterPopStyle). A click outside and Esc close it (the page owns Esc). It renders beside
+//     the page, never inside an element with its own backdrop blur.
+//   - FeedFilterSheet (below 700 px): the shell's Sheet ("Filter" + Done, the scrim closes it): Show (36 px segmented) ·
+//     Character (48 px rows: avatar 28 radius 5, name 15, count 13, the tick when on, a hairline under each) · Status (36 px
+//     toggles, on = --m-btn) · the line "Pinch the grid to make the tiles bigger or smaller." Rows / Squares are in the
+//     corner control (no − / + on the phone). Every character and status starts ON (all = everything shown; the same
+//     state as the desktop's "none picked").
+// Failed rows never show in the Feed (History keeps them), so Status is Finished · Running.
 
 import type { CSSProperties } from "react";
 import Sheet from "@/components/shell/Sheet";
@@ -33,7 +19,7 @@ import Segmented from "@/components/shell/Segmented";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import type { FeedOrder, FeedShape, FeedStatus, FilterCharacter } from "@/components/feed/feedItems";
 
-/** Every string of the tools and the popover (CHANGES §1 "Copy (strip)"; FeedFilter.dc.html / Feed.dc.html). */
+/** Every string of the tools and the popover. */
 export const FILTER_COPY = {
   rowsTip: "Rows · switch to squares",
   squaresTip: "Squares · switch to rows",
@@ -53,14 +39,14 @@ export const FILTER_COPY = {
     ["running", "Running"],
   ] as readonly (readonly [FeedStatus, string])[],
   check: "✓",
-  // the phone (phone CHANGES §1 "Copy")
+  // the phone
   shape: "Shape",
   shapes: [
     ["rows", "Rows"],
     ["square", "Squares"],
   ] as readonly (readonly [FeedShape, string])[],
   pinch: "Pinch the grid to make the tiles bigger or smaller.",
-  // VT2: the Feed's row (round 11 §3) and Select mode's way out (Daniel's change A)
+  // the Feed's row and Select mode's way out
   outputs: (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "output" : "outputs"}`,
   done: "Done",
   doneTip: "Leave Select mode (esc)",
@@ -89,7 +75,7 @@ const POP_TOP = 56;
 /** the popover's gap over the corner control */
 const POP_GAP = 8;
 
-/** VT3: where the popover sits — ABOVE the corner control (`anchor` = the control's rect), right-aligned to it, 8 px over
+/** where the popover sits — ABOVE the corner control (`anchor` = the control's rect), right-aligned to it, 8 px over
  *  its top; its height capped to the room between the header and that edge (at least 160) */
 export function filterPopStyle(anchor: { right: number; top: number } | null, viewportW: number, viewportH: number): CSSProperties {
   if (!anchor) return {};

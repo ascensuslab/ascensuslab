@@ -104,8 +104,8 @@ function readProps(v: unknown): WanProp[] | undefined {
   });
 }
 
-/** `props` of a request body (Bulk's batch-wan) → the references, or the 400 message — the same
- *  rules as readWanJob's `job.props`. Absent / null → none. */
+/** `props` of a request body (a batch-wan request) → the references, or the 400 message — the same rules as
+ *  readWanJob's `job.props`. Absent / null → none. */
 export function readWanProps(raw: unknown): { ok: true; props: WanProp[] } | { ok: false; error: string } {
   try {
     return { ok: true, props: readProps(raw) ?? [] };

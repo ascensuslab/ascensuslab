@@ -1,8 +1,6 @@
-// The agency's model names (Hairline E4, 2026-10-12 — docs/HAIRLINE_PLAN.md E4 / D14; docs/TRENDING.md "Agency names").
-// A character carries the names the agency knows it by (characters.agency_names, phase-aq); the picker that fills that
-// list (U5) and the agent (MCP list_agency_names) need the agency's own spellings — its /trending/meta `models`. One
-// read is shared for 10 minutes per source (the list changes when Adam adds a model, a few times a month); a failed read
-// is never cached (the next caller asks again). SERVER ONLY.
+// The agency's model names (docs/TRENDING.md "Agency names"). A character carries the names the agency knows it by
+// (characters.agency_names); the picker and the MCP's list_agency_names need the agency's own spellings. One read is
+// shared for 10 minutes per source; a failed read is never cached. SERVER ONLY.
 import type { TrendingSource } from "@/lib/trending/source";
 import type { TrendingSourceKind } from "@/lib/trending/types";
 
@@ -26,10 +24,8 @@ export function namesOfMeta(models: readonly { id: string; name: string }[]): st
 }
 
 /** The agency's model names (cached AGENCY_NAMES_TTL_MS per source kind). The source's own error is thrown as is.
- *  2026-10-25 (Daniel: "i think im missing ember and isa"): the agency's /meta `models` lags behind the names its PROFILES
- *  carry (meta said Anna · Aria · Elena · Katzu while 71 profiles were assigned to "Isa" and 62 to "Ember (no face)"), so
- *  the list is the UNION of /meta's models and every name on a followed profile's `models`; a failed profiles read keeps
- *  the meta names alone (never cached as a failure — the next caller asks again). */
+*  The agency's /meta `models` lags behind the names its PROFILES carry, so the list is the UNION of /meta's models and
+*  every name on a followed profile's `models`; a failed profiles read keeps the meta names alone (not cached). */
 export async function agencyNames(source: Pick<TrendingSource, "kind" | "meta"> & Partial<Pick<TrendingSource, "profiles">>, now = Date.now()): Promise<AgencyNames & { cached: boolean }> {
   const key = source.kind;
   const h = held.get(key);

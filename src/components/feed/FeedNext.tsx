@@ -1,92 +1,43 @@
 "use client";
 
-// The Feed (Hairline, slice U1, 2026-10-12 — Hairline README §1 "Feed", §2 "Lightbox", "Interactions", "State"; round 7
-// CHANGES §1 "Feed props"). Purpose: see everything produced, newest first; open any output.
-// The data layer: useFeedJobs (useJobsFeed — the snapshot, Realtime, the backfills — and the characters; until U8 the
-// Studio's store; nothing here generates) + the runs read below. On top:
-//   - FeedGrid: a full-bleed scroller under the glass strip (fixed, inset 0, padding 50 2 24 — the 48 px strip + 2 px;
-//     its bar hidden, [data-flush]); the grid's rows / squares and size persist ("rs.feed.shape" / "rs.feed.size").
-//   - the view tools in the strip (useStripTools — the shell's slot): shape · − · + · | · Filter.
-//   - FeedFilter (Show Everything / By run / By day · Character · Status); a click outside and Esc close it.
-//   - the Hairline Lightbox over everything, walking the finished outputs in the page's order and filters.
+// The Feed: see everything produced, newest first; open any output. Nothing here generates.
+// The data layer: useFeedJobs (useJobsFeed — the snapshot, Realtime, the backfills — and the characters) + the runs read
+// below. On top:
+//   - FeedGrid: a full-bleed scroller under the glass strip; the grid's rows / squares and size persist
+//     ("rs.feed.shape" / "rs.feed.size").
+//   - The desktop's 44 px row under the header: `{n} outputs` (the count the filters leave); in Select mode the set bar
+//     (`{n} selected` · Select all · Clear · Download · Save to… · Move to Trash) and Done at its right end — the row is
+//     always there, so entering the mode moves nothing. The floating corner control (ViewTools.tsx): Filter (its count
+//     badge) · | · shape · − · + · | · the sound; the Filter popover opens ABOVE it (FeedFilter filterPopStyle) and closes
+//     on a click outside or Esc. The phone: the page bar, the corner control Filter · | · Rows/Squares · | · sound, the
+//     Filter sheet; the tile size by a two-finger pinch on the grid.
+//   - the Lightbox over everything, walking the finished outputs in the page's order and filters; its rail (and the
+//     phone's details sheet) has `Save to…` on a finished output — a pointer to its ROW in any Saved folder.
 //   - the ambient: the newest finished output's still (useAmbient — the shell's default reads the same).
-// Gone (D9; README "removes manual mode"): the Stone FeedHeader, the "Run…" menu (a manual run starts from Workflows ›
-// Run or the Agent), the old gallery and lightbox (retired with the Studio in U8). "Clear failed" has no place in the
-// Hairline Feed (not drawn).
-// AR5 (2026-10-24 — opus5-changes/2026-10-24-adam-review/BRIEFS.md "AR5"; Daniel: "nobody can really delete — you can
-// just move it from the feed to the saved … failed generations: fine [hidden]"): no failed card (feedItems feedJobsOf;
-// useJobsFeed never reads one), no row in Trash. Select mode = Trending's parts (H3): the strip's `Select` (after Filter),
-// a 44 px band under the strip with the set bar at its right — `{n} selected` · `Select all {n}` · `Clear` · the black
-// `Move {n} to Trash` (desktop); the phone: the summary line atop the grid + the bottom action bar (Clear · Move {n} to
-// Trash), the tab bar hidden. A click on a finished output picks its row; the lightbox stays shut while selecting. Move
-// → POST /api/saved/trash: the rows leave the Feed and the lightbox rail at once, a toast `Moved 2 to Trash · Open`
-// (→ Saved › Trash). Before phase-bk the route answers 503 { setup }: nothing moves, the toast says "The Trash migration
-// is not applied yet — nothing was moved." Nothing is ever deleted; Saved › Trash has Restore.
-// HS1 (2026-10-25 — opus5-changes/2026-10-25-hold-select/BRIEF.md; Daniel: "select needs to work when i hold down"): a
-// 450 ms press and hold on a finished output enters Select mode with its row picked (src/lib/ui/useHold.ts — mouse and
-// touch alike; the lightbox stays shut, the click after the hold is swallowed); a running output: nothing. In Select mode
-// a hold is a click (a toggle). A short press still opens; a press that moves (a scroll, a drag) does nothing.
-// FQ1 (2026-10-25 — opus5-changes/2026-10-25-feed-queued/BRIEF.md; Daniel: "shows in feed even what's queued but has an
-// indicator that it's not yet being generated, and if it fails … not display there anymore or show something"): a
-// QUEUED card per open run about a character with no row here yet (useFeedJobs → useQueuedRuns; queuedRuns.ts
-// shownQueued) — at the top in time order, its foot line `Queued` → "{step} · {model}", the sweep; the run's row lands →
-// the real card in its place (the same React key); failed → the card leaves and ONE toast `Run failed · {step}` · Open
-// (→ /history/<run>; a batch: one per batch), only for a run whose card showed (no row of it here); cancelled → it
-// leaves, no toast; a paused review stays (`Waiting for your review · Open`); a Studio Prepare that paused leaves.
-// VT2 (2026-10-25 — designer round 11, design/handoff-view-tools-2026-10-25/CHANGES.md §2–§4, + Daniel's changes A and B;
-// opus5-changes/2026-10-25-view-tools/BRIEF.md): the view tools left the header. Desktop: the Feed's own 44 px row under
-// it (top 48, no background, the hairline) — `{n} outputs` left (the count the filters leave), Filter right (the popover
-// under its button); in Select mode the set bar takes the row's left (`{n} selected` · Select all · Clear · the black Move
-// to Trash) and Done sits at its right end — the row is always there, so entering the mode moves nothing (the grid starts
-// at y 93, its last row clear of the floating control: bottom padding 68). The floating control (ViewTools.tsx): shape ·
-// | · − · + · | · the sound (the app's one volume). NO Select button (change A): a pickable output's hover box enters the
-// mode (FeedGrid), so does the hold (HS1); Done, Esc or Clear leave it. The phone: the page bar (top 52, 44 high,
-// --m-glass + hairline: `{n} outputs`; in the mode `{n} selected` + Select all … Done), the corner control Filter · | ·
-// Rows/Squares · | · the sound (hidden in the mode, under the sheet, stepping up over a toast — hairline.css), the Filter
-// sheet without Rows / Squares; the tile size by a two-finger pinch on the grid (the sheet's line says so).
-// VT3 (2026-10-26 — opus5-changes/2026-10-26-corner-filter/BRIEF.md; Daniel: "put the filter also in the bottom right like
-// the + − sound and view"): the desktop's Filter left the row — the corner control reads Filter (its count badge) · | ·
-// shape · − · + · | · sound, the phone's order with − / +; the popover opens ABOVE the control, right-aligned to it (8 px
-// gap; FeedFilter filterPopStyle from the control's rect) and closes as before (a click outside, Esc). The row keeps
-// `{n} outputs` — in Select mode the set bar and Done; nothing else. The phone: unchanged.
-// SP1 (2026-10-25 — opus5-changes/2026-10-25-select-paint/BRIEF.md; Daniel: "there is still no hold down mouse button to
-// keep selecting, and also when I deselect the last selected item it should automatically go back to hover-to-select
-// first"): a mouse press on an output that moves past 8 px PAINTS (FeedGrid / useHold usePaint) — the first output takes
-// the opposite of its state (outside the mode: the mode on with its row, as the hold), every output entered the same;
-// the lightbox stays shut. The empty set leaves the mode (useHold selectModeOn): unpicking the last row (a click, a paint,
-// Clear — the phone's too — or Move to Trash emptying the set) brings `{n} outputs` + Filter and the hover boxes back.
-// MP1 (2026-10-27 — opus5-changes/2026-10-27-made-with-paging/BRIEF.md §B; Daniel: "in character history more content
-// doesnt load"): the Feed read the newest 100 rows (+ the last 100 of each kind) and stopped. A sentinel after the last
-// section inside .fd-scroll (.fd-more, useMoreSentinel: root = .fd-scroll, 800 px below its edge) reads the next 100
-// OLDER rows (useJobsFeed loadOlder) of what the filter asks for (olderRows olderTargetOf: the one picked character —
-// a name or /feed?character=<id> — else everything; the Filter has no kind toggle, so no kind); the older rows simply
-// extend the day sections. "Reading…" while it reads (History's word), else empty and 0 px high. Status = Running alone
-// reads no older pages (running rows are the newest; paging could only find none). The link /feed?character=<id> now
-// filters too: the id becomes the saved character's name (pickedNamesOf — filterItems matches names; before, an id
-// never matched and the link showed "Nothing here").
-// DL1 (2026-10-27 — opus5-changes/2026-10-27-download-set/BRIEF.md; docs/HAIRLINE_2026-10.md §12): `Download {n}` before
-// `Move {n} to Trash` on the set bar (the phone: the icon beside it) — the set's rows as a zip of the originals, 50
-// files / 500 MB a zip (useDownloadSet; one file downloads directly); "Zipping…" while it runs; Select mode stays on.
-// SO1 (2026-10-28 — opus5-changes/2026-10-28-save-outputs/BRIEF.md §C §D5; Daniel: "also there should be a way to
-// manually save stuff to any saved folder from lightbox"): the lightbox's rail (and the phone's details sheet) gets
-// `Save to…` on a finished output — a pointer to its ROW in any Saved folder (saved: target "output"; the line `Saved to
-// … · Open` is the rail's; the page adds a toast, nothing else moves). The set bar: `Save to…` (SetSaveButton; the phone: the
-// bookmark) between Download and Move to Trash — the picker with the set's rows; after the save the toast `Saved {n} to
-// Anna / best` · Open; Select mode STAYS on (nothing moved). Only finished rows save (a row not done is left out —
-// "{n} not finished, left out" in the toast). Nothing is copied, nothing is spent.
-// LG1 (2026-10-28 — opus5-changes/2026-10-28-feed-lag/BRIEF.md §C): the handlers the grid hands every tile (open, the
-// toggle, the hold, the paint) keep their identity across renders — they find the item through a ref of `all` — so the
-// memoized FeedGrid / FeedTile skip what did not change (a Realtime event re-renders its row's tiles only).
-// The runs read (was useRunParents, 2026-10-07): every workflow run the rows name (params.workflow.runId) is read once —
-// workflow_runs (RLS select-own; ≤ 100 ids a read): its batch (parent_run_id), its workflow's id / slug and name (the
-// run's definition) — then the batches the children named; kept for the page's life and in sessionStorage (a run's
-// batch and definition never change), so a batch paints as one group and its name from the snapshot on.
-// WD1 (2026-11-06 — docs/TEAM.md "Who did it"): the runs read also takes who started the run and when (started_by,
-// created_at — a database without the column answers 42703: read again without it, never asked for again this page; a stored
-// entry from before WD1 has no `startedBy` key and is read again). In TEAM MODE the finished rows no run stands for (a Studio
-// carousel's slides, a Playground model run) are read once more for their own started_by (useFeedRowStarters — only the rows
-// that carry one come back). The lightbox's last Info row is then "By | daniel · 5 Nov" (feedItems starterOf + team.ts
-// whoRowOf); an individual account reads nothing more and its lightbox is exactly as before. Never on a tile.
+// - No failed card (feedItems feedJobsOf), no row in Trash. Select mode: a pickable output's hover box, a 450 ms hold
+//   (src/lib/ui/useHold.ts — the click after the hold is swallowed) or a mouse paint past 8 px (usePaint) enters it with
+//   its row picked; in the mode a click / hold toggles a row; the lightbox stays shut. Done, Esc, Clear or the empty set
+//   leave it. Move → POST /api/saved/trash: the rows leave the Feed and the lightbox rail at once, a toast `Moved 2 to
+//   Trash · Open` (→ Saved › Trash). Without the Trash migration the route answers 503 { setup }: nothing moves. Nothing
+//   is ever deleted; Saved › Trash has Restore. Download {n} = the set's rows as a zip of the originals (useDownloadSet).
+//   Save to… keeps the mode on; only finished rows save; nothing is copied, nothing is spent.
+// - A QUEUED card per open run about a character with no row here yet (useFeedJobs → useQueuedRuns; queuedRuns.ts
+//   shownQueued) — at the top in time order, its foot line `Queued` → "{step} · {model}"; the run's row lands → the real
+//   card in its place (the same React key); failed → the card leaves and ONE toast `Run failed · {step}` · Open (a batch:
+//   one per batch), only for a run whose card showed; cancelled → it leaves, no toast; a paused review stays.
+// - Paging: a sentinel after the last section inside .fd-scroll (useMoreSentinel, 800 px below its edge) reads the next
+//   100 OLDER rows (useJobsFeed loadOlder) of what the filter asks for (olderRows olderTargetOf: the one picked character,
+//   else everything). Status = Running alone reads no older pages. /feed?character=<id> filters too (pickedNamesOf turns
+//   the id into her name — filterItems matches names).
+// - The handlers the grid hands every tile keep their identity across renders (they find the item through a ref of
+//   `all`), so the memoized FeedGrid / FeedTile skip what did not change.
+// - The runs read: every workflow run the rows name (params.workflow.runId) is read once — workflow_runs (RLS
+//   select-own; ≤ 100 ids a read): its batch (parent_run_id), its workflow's id / slug and name — then the batches the
+//   children named; kept for the page's life and in sessionStorage (a run's batch and definition never change), so a
+//   batch paints as one group from the snapshot on. It also takes who started the run and when (started_by, created_at —
+//   a database without the column answers 42703: read again without it). In TEAM MODE the finished rows no run stands
+//   for are read once more for their own started_by (useFeedRowStarters). The lightbox's last Info row is then "By |
+//   daniel · 5 Nov" (docs/TEAM.md); never on a tile.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
@@ -165,7 +116,7 @@ const listen = (cb: () => void) => {
     listeners.delete(cb);
   };
 };
-// WD1: an entry stored before WD1 (no `startedBy` key) is not seeded — the read asks for it again, with who started it
+// an entry stored without a `startedBy` key is not seeded — the read asks for it again, with who started it
 const isInfo = (v: unknown): v is FeedRunInfo => {
   const o = v as Partial<FeedRunInfo> | null;
   return !!o && typeof o === "object" && typeof o.name === "string" && "startedBy" in o;
@@ -196,9 +147,9 @@ function keep(): void {
 }
 type RunRow = { id: string; parent_run_id: string | null; workflow_id: string | null; workflow_slug: string | null; name: string | null; started_by?: string | null; created_at?: string | null };
 const RUN_COLS_BASE = "id, parent_run_id, workflow_id, workflow_slug, name:definition->>name";
-/** WD1: + who started it and when (phase-by's started_by) */
+/** + who started it and when (started_by) */
 const RUN_COLS_BY = `${RUN_COLS_BASE}, started_by, created_at`;
-/** WD1: false once the database answered that started_by is not there (the page's life) */
+/** false once the database answered that started_by is not there (the page's life) */
 let runsByCol = true;
 async function readRuns(ids: string[]): Promise<void> {
   let todo = ids.filter((id) => !asked.has(id));
@@ -212,7 +163,7 @@ async function readRuns(ids: string[]): Promise<void> {
         const read = (cols: string) => createClient().from("workflow_runs").select(cols).in("id", part);
         let { data, error } = await read(runsByCol ? RUN_COLS_BY : RUN_COLS_BASE);
         if (error && runsByCol && missingColumn(error, "started_by")) {
-          runsByCol = false; // WD1: no started_by on this database — the runs as before
+          runsByCol = false; // no started_by on this database — the runs without it
           ({ data, error } = await read(RUN_COLS_BASE));
         }
         for (const r of (data ?? []) as unknown as RunRow[]) {
@@ -245,7 +196,7 @@ export function useFeedRuns(jobs: readonly Job[]): FeedRuns {
   return current;
 }
 
-// ── WD1: who started the rows no run stands for (generations.started_by) — TEAM MODE only, each row asked once ──
+// ── who started the rows no run stands for (generations.started_by) — TEAM MODE only, each row asked once ──
 const rowStarters = new Map<string, string>();
 const rowsAsked = new Set<string>();
 /** false once the database answered that generations.started_by is not there (the page's life) */
@@ -276,7 +227,7 @@ async function readRowStarters(ids: readonly string[]): Promise<boolean> {
   return found;
 }
 
-/** WD1: the finished rows with no workflow run (feedRunOf null) → who started them, read once each — `on` = team mode (an
+/** the finished rows with no workflow run (feedRunOf null) → who started them, read once each — `on` = team mode (an
  *  individual account reads nothing). Only the rows that carry a started_by come back. */
 export function useFeedRowStarters(jobs: readonly Job[], on: boolean): ReadonlyMap<string, string> {
   const [snap, setSnap] = useState<ReadonlyMap<string, string>>(() => new Map(rowStarters));
@@ -289,7 +240,7 @@ export function useFeedRowStarters(jobs: readonly Job[], on: boolean): ReadonlyM
   return snap;
 }
 
-// ── the view, per screen (README "Interactions": "The current choice should persist per screen") ──
+// ── the view, per screen (the current choice persists per screen) ──
 const SHAPE_KEY = "rs.feed.shape";
 const SIZE_KEY = "rs.feed.size";
 function useFeedView(): [FeedShape, number, (s: FeedShape) => void, (z: number) => void] {
@@ -335,21 +286,21 @@ const toggled = <T,>(set: ReadonlySet<T>, v: T): Set<T> => {
   return next;
 };
 
-/** VT2: a pinch steps the size once the fingers' span changes by this factor (and again from there) */
+/** a pinch steps the size once the fingers' span changes by this factor (and again from there) */
 const PINCH_STEP = 1.25;
 
-/** the Status toggles (AR5: a failed row never shows in the Feed — Finished · Running) */
+/** the Status toggles (a failed row never shows in the Feed — Finished · Running) */
 const ALL_STATUSES: readonly FeedStatus[] = ["done", "running"];
 const NO_ROWS: ReadonlySet<string> = new Set();
 
 
 
-/** The Feed's empty words (the Feed as built, 2026-10-07 — the Hairline round draws no empty Feed). */
+/** The Feed's empty words. */
 export const EMPTY_COPY = { none: "Nothing yet — runs from the agent and yours land here", filtered: "Nothing here" } as const;
 
 export default function FeedNext({ initialCharacter = null, trashReady = false }: { initialCharacter?: string | null; trashReady?: boolean } = {}) {
   const router = useRouter();
-  // FQ1: a run whose queued card showed (no row of it here) failed → ONE toast (a batch: one per batch); cancelled: none
+  // a run whose queued card showed (no row of it here) failed → ONE toast (a batch: one per batch); cancelled: none
   const toasted = useRef<Set<string>>(new Set());
   const onRunEnded = useCallback(
     (e: EndedRun, hasRow: boolean) => {
@@ -361,14 +312,14 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
     [router],
   );
   const store = useFeedJobs(trashReady, onRunEnded);
-  // AR5: the rows this page moved to Trash (out at once; the route answers, Realtime follows)
+  // the rows this page moved to Trash (out at once; the route answers, Realtime follows)
   const [gone, setGone] = useState<ReadonlySet<string>>(NO_ROWS);
   const jobs = useMemo(() => feedJobsOf(store.jobs, gone), [store.jobs, gone]);
-  // FQ1: the runs that draw a queued card (no row of theirs among the rows)
+  // the runs that draw a queued card (no row of theirs among the rows)
   const queued = useMemo(() => shownQueued(store.queued, jobs), [store.queued, jobs]);
   const queuedParents = useMemo(() => queuedParentsOf(store.queued), [store.queued]);
   const runs = useFeedRuns(jobs);
-  // WD1: who started each output — team mode only (the people the seed names; the rows no run stands for read once)
+  // who started each output — team mode only (the people the seed names; the rows no run stands for read once)
   const team = useTeam();
   const people = useMemo(() => peopleNames(team.people), [team.people]);
   const rowsBy = useFeedRowStarters(jobs, team.mode);
@@ -385,21 +336,21 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   const [shape, size, setShape, setSize] = useFeedView();
   const [order, setOrder] = useState<FeedOrder>("all");
   const [filterOpen, setFilterOpen] = useState(false);
-  // "Open in the Feed" from a character page (U5) lands on /feed?character=<id>: that character is the picked filter
-  // (Fable's glue, 2026-10-12; the page reads the search param on the server and passes it in)
+  // "Open in the Feed" from a character page lands on /feed?character=<id>: that character is the picked filter (the page
+  // reads the search param on the server and passes it in)
   const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set(initialCharacter ? [initialCharacter] : []));
   const [statuses, setStatuses] = useState<ReadonlySet<FeedStatus>>(() => new Set());
   const [openKey, setOpenKey] = useState<string | null>(null);
 
   const all = useMemo(() => feedItemsOf(jobs, runs, characters, queued, queuedParents), [jobs, runs, characters, queued, queuedParents]);
-  // MP1: the picked set as filterItems matches it (a character id from the link → her name)
+  // the picked set as filterItems matches it (a character id from the link → her name)
   const pickedNames = useMemo(() => pickedNamesOf(picked, characters), [picked, characters]);
   const shown = useMemo(() => filterItems(all, pickedNames, statuses), [all, pickedNames, statuses]);
   const sections = useMemo(() => sectionsOf(shown, order, now), [shown, order, now]);
   // the lightbox walks the page: its order and filters, the finished outputs only
   const walk = useMemo(() => lightboxItemsOf(sections.flatMap((s) => s.items).filter((it) => it.status === "done" && it.url), all, team.mode ? byOf : undefined), [sections, all, team.mode, byOf]);
   const filterChars = useMemo(() => filterCharactersOf(all, characters), [all, characters]);
-  // LG1: the latest items for the tiles' stable handlers (see the header) — set before the browser paints
+  // the latest items for the tiles' stable handlers (see the header) — set before the browser paints
   const allRef = useRef(all);
   useLayoutEffect(() => {
     allRef.current = all;
@@ -430,21 +381,21 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
     return () => window.removeEventListener("keydown", onKey);
   }, [filterOpen]);
 
-  // ── Select mode (AR5 — see the header): the selected ROWS; null or empty = off (SP1: the empty set leaves the mode) ──
+  // ── Select mode (see the header): the selected ROWS; null or empty = off (the empty set leaves the mode) ──
   const [sel, setSel] = useState<ReadonlySet<string> | null>(null);
   const selOn = selectModeOn(sel);
   const set = useMemo(() => feedSelOf(sel ?? NO_ROWS, all, shown), [sel, all, shown]);
   const [moving, setMoving] = useState(false);
-  // DL1: Download {n} — the set's rows as a zip of the originals (one file: directly); Select mode stays on
+  // Download {n} — the set's rows as a zip of the originals (one file: directly); Select mode stays on
   const dl = useDownloadSet();
   const downloadSet = () => void dl.download(set.rows);
-  // VT2: the mode's way out — Done (the row's right end / the phone's page bar), Esc, Clear on the desktop
+  // the mode's way out — Done (the row's right end / the phone's page bar), Esc, Clear on the desktop
   const endSelect = useCallback(() => setSel(null), []);
   const onToggle = useCallback((key: string) => {
     const it = itemOf(key);
     if (it) setSel((s) => (s ? toggleRow(s, it) : s));
   }, [itemOf]);
-  // HS1: a hold on a finished output — Select mode on, its row picked (false: nothing taken, the release clicks)
+  // a hold on a finished output — Select mode on, its row picked (false: nothing taken, the release clicks)
   const onHold = useCallback((key: string) => {
     const it = itemOf(key);
     if (!it || !selectableItem(it)) return false;
@@ -452,14 +403,14 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
     setFilterOpen(false);
     setSel(toggleRow(NO_ROWS, it));
   }, [itemOf]);
-  // SP1: a paint over an output — its row set in or out (the mode is on: the paint's first output went through the hold's
-  // own action; a paint that empties the set ends it)
+  // a paint over an output — its row set in or out (the mode is on: the paint's first output went through the hold's own
+  // action; a paint that empties the set ends it)
   const onPaint = useCallback((key: string, value: boolean) => {
     const it = itemOf(key);
     if (it) setSel((s) => (s ? setRow(s, it, value) : s));
   }, [itemOf]);
   const selectAll = () => setSel((s) => (s ? selectAllRows(s, shown) : s));
-  // Clear empties the set — and the empty set leaves the mode (SP1: the phone's Clear too)
+  // Clear empties the set — and the empty set leaves the mode
   const clearSel = endSelect;
   // Esc leaves the mode (the open Filter takes its own Esc first)
   useEffect(() => {
@@ -470,7 +421,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [selOn, filterOpen]);
-  // SO1: Save to… — the set's finished rows into a folder (the picker; Select mode stays on)
+  // Save to… — the set's finished rows into a folder (the picker; Select mode stays on)
   const [saveAt, setSaveAt] = useState<DOMRect | null | undefined>(undefined);
   const saveRows = useMemo(() => {
     const done = new Set(all.filter((it) => selectableItem(it)).map(rowIdOf));
@@ -492,7 +443,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
     const rows = set.rows;
     const n = set.n;
     if (!rows.length || moving) return;
-    // before phase-bk: nothing is asked of the route — the soft failure in words, the selection kept
+    // without the Trash migration: nothing is asked of the route — the soft failure in words, the selection kept
     if (!trashReady) {
       toast({ kind: "err", title: TRASH_COPY.notMoved, detail: TRASH_ERR.missing });
       return;
@@ -502,11 +453,11 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
       await moveToTrash(rows);
       setGone((g) => new Set([...g, ...rows]));
       store.dropRows(rows);
-      // the set left the Feed: the empty set leaves the mode (SP1)
+      // the set left the Feed: the empty set leaves the mode
       setSel(null);
       toast({ kind: "ok", title: TRASH_COPY.moved(n), action: { label: TRASH_COPY.open, run: () => router.push("/saved?folder=trash") } });
     } catch (e) {
-      // before phase-bk: "The Trash migration is not applied yet — nothing was moved." (the route's 503 words)
+      // without the Trash migration: "The Trash migration is not applied yet — nothing was moved." (the route's 503 words)
       toast({ kind: "err", title: TRASH_COPY.notMoved, detail: e instanceof Error ? e.message : String(e) });
     } finally {
       setMoving(false);
@@ -514,14 +465,14 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   };
   useHideTabBar(phone && selOn);
 
-  // VT3: the Filter's popover sits above the corner control (the control's rect when it opens; the phone: the sheet)
+  // the Filter's popover sits above the corner control (the control's rect when it opens; the phone: the sheet)
   const [filterAt, setFilterAt] = useState<{ right: number; top: number } | null>(null);
   const toggleFilter = (e: React.MouseEvent<HTMLButtonElement>) => {
     const r = e.currentTarget.closest(".vt")?.getBoundingClientRect();
     setFilterAt(r ? { right: r.right, top: r.top } : null);
     setFilterOpen((o) => !o);
   };
-  // VT2 + VT3: the floating control — Filter · | · shape · − · + · | · sound (the phone: Filter · | · Rows/Squares · | · sound)
+  // the floating control — Filter · | · shape · − · + · | · sound (the phone: Filter · | · Rows/Squares · | · sound)
   const fCount = feedFilterCount(order, pickedNames, statuses);
   const flipShape = () => setShape(shape === "rows" ? "square" : "rows");
   useViewTools(
@@ -533,7 +484,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
       <SoundTool phone={phone} />
     </ViewToolsView>,
   );
-  // the phone: a two-finger pinch on the grid steps the size (the sheet's line; − / + are not on the phone — open point 2)
+  // the phone: a two-finger pinch on the grid steps the size (− / + are not on the phone)
   const pinch = useRef<number | null>(null);
   const span = (t: React.TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
   const pinchHandlers = phone
@@ -562,7 +513,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   }, []);
   const verbOff = set.n === 0 || moving;
 
-  // MP1: the older pages under the filter (see the header) — the sentinel after the last section
+  // the older pages under the filter (see the header) — the sentinel after the last section
   const target = useMemo(() => olderTargetOf(picked, characters), [picked, characters]);
   const runningOnly = statuses.size === 1 && statuses.has("running");
   const olderState = store.olderOf(target.kind, target.characterId);

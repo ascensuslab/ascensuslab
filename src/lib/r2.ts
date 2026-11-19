@@ -5,21 +5,14 @@ import { bareType, isStorableType } from "@/lib/mediaTypes";
 import { DEFAULT_EXT, EXT_BY_TYPE, type ModelKind } from "@/lib/models/types";
 
 // Shared server-side R2 (S3) client. Lazy singleton like everywhere else.
-// 2026-10-06 (docs/INSTANT.md rule 3, "everything instant"): every object a SERVER writer puts carries
-// IMMUTABLE_CACHE — keys are unique (ids, timestamps) and never rewritten (originals are sacred), so the
-// browser and the edge may keep them for a year. Used by streamUrlToR2, trimServer, trending/copy and
-// posterServer. Not on presigned PUTs: the signer makes Cache-Control a signed header, so the browser /
-// the MCP agent would have to send it byte for byte (and the bucket's CORS allow it) — the edge's Cache
-// Rule covers those objects.
-// Models (2026-10-06, docs/MODELS.md): putBytesToR2 (a run's `data:` inputs, stored before the row) and
-// mirrorUrlToR2 (a run's outputs, any kind: the key's extension comes from what the file IS) — both immutable.
-// H1 lockdown (2026-10-24, security audit S2): the public bucket is served on the app's own site, so its writers here
-// take only STORABLE types (lib/mediaTypes: the media allowlist + the app's zip / JSON / glb) — putBytesToR2 and
-// streamUrlToR2 refuse anything else (an Error, nothing written); mirrorUrlToR2 never stores a provider's other type
-// (mirrorFileType: an SVG / HTML / text answer is stored as its extension's media type). Callers, inventoried: the
-// model run's data: inputs (allowlisted by validate.ts first), wanSettle
-// (image/jpeg · video/mp4 · the mirrors). The other public writers name a fixed type themselves: posterServer
-// (image/jpeg), trimServer (video/mp4), zipServer (application/zip), trending/copy (its media type, checked there).
+// Every object a SERVER writer puts carries IMMUTABLE_CACHE — keys are unique (ids, timestamps) and never rewritten
+// (originals are sacred), so the browser and the edge may keep them for a year. Not on presigned PUTs: the signer makes
+// Cache-Control a signed header, so the browser / the MCP agent would have to send it byte for byte (and the bucket's
+// CORS allow it) — the edge's Cache Rule covers those objects.
+// The public bucket is served on the app's own site, so its writers here take only STORABLE types (lib/mediaTypes: the
+// media allowlist + the app's zip / JSON / glb) — putBytesToR2 and streamUrlToR2 refuse anything else (nothing written);
+// mirrorUrlToR2 never stores a provider's other type (mirrorFileType: an SVG / HTML / text answer is stored as its
+// extension's media type).
 // presignSigning(): the presigned PUT's Content-Type becomes a SIGNED header (the presigner leaves it unsigned by
 // default, so a client could PUT text/html on a URL signed for image/png).
 
@@ -53,13 +46,12 @@ export function storableTypeOrThrow(contentType: unknown, key: string): string {
 /** Cache-Control on every object a server writer puts (see the header). */
 export const IMMUTABLE_CACHE = "public, max-age=31536000, immutable";
 
-// BR1 (2026-10-29, docs/BRAND.md): the bucket defaults follow the brand's slug (Realstagram: "realstagram" and
-// "realstagram-internal", as before); R2_PUBLIC is THE server source of the storage base (brand.ts storageBase: the env's,
-// else BRAND.storageUrl) — the server's other readers import it, the code that also runs in the browser reads storageBase.
+// The bucket defaults follow the brand's slug (docs/BRAND.md); R2_PUBLIC is THE server source of the storage base
+// (brand.ts storageBase: the env's, else BRAND.storageUrl) — code that also runs in the browser reads storageBase.
 export const R2_BUCKET = () => process.env.R2_BUCKET ?? BRAND.slug;
 export const R2_PUBLIC = (): string => storageBase();
-/** The PRIVATE bucket (no public domain) — the nightly database dumps live here, never in R2_BUCKET(), which is
- *  served at storage.realstagram.ai (docs/BACKUP.md, docs/HAIRLINE_PLAN.md E0 / D12). Same account, same key. */
+/** The PRIVATE bucket (no public domain) — the nightly database dumps live here, never in R2_BUCKET(), which is served
+ *  publicly (docs/BACKUP.md). Same account, same key. */
 export const R2_BACKUP_BUCKET = () => process.env.R2_BACKUP_BUCKET ?? `${BRAND.slug}-internal`;
 
 /**
@@ -122,12 +114,12 @@ const TYPE_BY_EXT: Record<string, string> = Object.entries(EXT_BY_TYPE).reduce<R
 /** the content types that say nothing about the file */
 const VAGUE_TYPES = new Set(["", "application/octet-stream", "binary/octet-stream", "application/binary"]);
 
-/** A mirrored output's extension and stored content type (pure — the golden pins it): a content type
- *  EXT_BY_TYPE knows → its extension; octet-stream / unknown → the URL path's extension when it is a known
- *  one ("jpeg" = "jpg") → else the kind's default (DEFAULT_EXT). The stored type is the declared one unless
- *  it says nothing (octet-stream), then the extension's — so the browser renders a picture as a picture.
- *  H1 (S2): a declared type that is not STORABLE (image/svg+xml, text/html, …) is never kept — the extension's type
- *  stands in (an SVG answer for a picture model is stored as output_0.png, image/png: inert). */
+/** A mirrored output's extension and stored content type (pure — the golden pins it): a content type EXT_BY_TYPE knows →
+ *  its extension; octet-stream / unknown → the URL path's extension when it is a known one ("jpeg" = "jpg") → else the
+ *  kind's default (DEFAULT_EXT). The stored type is the declared one unless it says nothing (octet-stream), then the
+ *  extension's — so the browser renders a picture as a picture. A declared type that is not STORABLE (image/svg+xml,
+ *  text/html, …) is never kept — the extension's type stands in (an SVG answer for a picture model is stored as
+ *  output_0.png, image/png: inert). */
 export function mirrorFileType(declared: string, url: string, kind: ModelKind): { ext: string; contentType: string } {
   const type = declared.split(";")[0].trim().toLowerCase();
   let ext = EXT_BY_TYPE[type];
@@ -181,9 +173,9 @@ export async function mirrorUrlToR2(
   return { url: `${R2_PUBLIC()}/${key}`, key, contentType, bytes };
 }
 
-// ── any-bucket helpers (docs/BACKUP.md, 2026-10-12) ──────────────────────────────────────────────────────────
-// The writers above all target the public bucket. The nightly backup writes to R2_BACKUP_BUCKET() and prunes its
-// own old dumps there, so these take the bucket explicitly. Same client, same key.
+// ── any-bucket helpers (docs/BACKUP.md) ──
+// The writers above all target the public bucket. The nightly backup writes to R2_BACKUP_BUCKET() and prunes its own
+// old dumps there, so these take the bucket explicitly. Same client, same key.
 
 /** Put bytes under `key` in `bucket`. No IMMUTABLE_CACHE: a backup key (backups/<date>/<table>.jsonl.gz) is
  *  rewritten when the cron runs twice in a day, and the bucket has no public domain to cache at. */

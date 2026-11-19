@@ -1,8 +1,8 @@
 "use client";
 
-// The Studio's Image mode — its state and its calls (slice ST3, 2026-10-17; the brief §1). Video's module store
-// (useStudio.ts) for the Image built-in: the draft per user and per mode in localStorage (`rs.studio.v1.<user>.image`),
-// the characters read once for every mode (useStudio.ensureCharacters), the photo shared with Carousel (photoShare.ts).
+// The Studio's Image mode — its state and its calls. Video's module store pattern (useStudio.ts) for the Image built-in:
+// the draft per user and per mode in localStorage (`rs.studio.v1.<user>.image`), the characters read once for every mode
+// (useStudio.ensureCharacters), the photo shared with Carousel (photoShare.ts).
 //   - the hand-off: /studio/image?photo={source}:{id}[&for=<character>] — the photo resolved as Carousel resolves it
 //     (useCarousel.resolvePhoto: History / Trending (a free copy) / Library / Upload); no For → her from a History
 //     picture, else the character menu opens. A new hand-off starts a fresh draft (the settings stay).
@@ -10,19 +10,18 @@
 //     meanwhile (GET ?run=&steps=1); 202 → GET ?run= every 3 s. The answer's prompt (the `final` step's) lands in the
 //     editor. The prepared run stays PAUSED until Run / Start over / a new Prepare cancels it.
 //   - Run: ONE run of builtin:image with `prompt` = the page's prompt (imageView.imageRunBodyOf); then the paused
-//     preparation is cancelled. The stage reads the run view every 3 s (the outputs' `graded` pictures); PG1 (2026-10-19):
-//     while the view's gpu step runs, the same tick asks GET /api/swap/status for its row (imageView.gpuRowOf) and keeps
-//     the worker's live progress on the run (the card's bar and words — no second timer; the Feed is not on this page).
+//     preparation is cancelled. The stage reads the run view every 3 s (the outputs' `graded` pictures); while the view's
+//     gpu step runs, the same tick asks GET /api/swap/status for its row (imageView.gpuRowOf) and keeps the worker's live
+//     progress on the run (no second timer).
 //   - Reuse: a run's inputs back on the page. Start over: the page emptied (free).
-//   - AR2 (2026-10-24): the model switch — Qwen 2.1 (builtin:image, the default) or an edit model (Nano Banana 2 · Grok
-//     Imagine Image 2.0 · GPT Image 2 → builtin:image-edit, on the user's key): the draft keeps the model and each edit
-//     model's settings; Prepare / Run / the price's dry run go to the model's workflow; back on Qwen a face left out comes
-//     back (her ★ — Qwen's head swap is built on it).
-//   - EX1 (2026-10-25): a slot is a POSITION — a pick from its menu may be any picture of hers (pickAssetFor finds it in
-//     every kind); her extras are toggles (`herExtras`, sent by id before the hand-added extras, ≤ 5 together); AR1's
-//     per-version toggles are gone (a slot's tile opens its menu).
-// NOTHING here spends but Prepare (≈ $0.01, Gemini, on the user's key — PK1) and Run (the swap on the user's GPU key, an edit on the
-// user's key) — both pressed.
+//   - the model switch — Qwen 2.1 (builtin:image, the default) or an edit model (Nano Banana 2 · Grok Imagine Image 2.0 ·
+//     GPT Image 2 → builtin:image-edit, on the user's key): the draft keeps the model and each edit model's settings;
+//     Prepare / Run / the price's dry run go to the model's workflow; back on Qwen a face left out comes back (her ★ —
+//     Qwen's head swap is built on it).
+//   - a slot is a POSITION — a pick from its menu may be any picture of hers (pickAssetFor finds it in every kind); her
+//     extras are toggles (`herExtras`, sent by id before the hand-added extras, ≤ 5 together).
+// NOTHING here spends but Prepare (≈ $0.01, Gemini, on the user's key) and Run (the swap on the user's GPU key, an edit
+// on the user's key) — both pressed.
 
 import { useSyncExternalStore } from "react";
 import { assetById, type CharacterRole } from "@/lib/characters";
@@ -67,14 +66,14 @@ export type ImageDraft = {
   settings: ImageSettings;
   /** the run on the stage */
   runId: string | null;
-  /** the address hand-off this draft was made from ("<source>:<id>|<for>"; OS1: "from:<id>") */
+  /** the address hand-off this draft was made from ("<source>:<id>|<for>"; "from:<id>" when opened from a row) */
   handoff: string | null;
-  /** OS1: the run this draft was opened from (Open in the Studio) — the status line; null = not opened */
+  /** the run this draft was opened from (Open in the Studio) — the status line; null = not opened */
   opened: Opened | null;
-  /** AR2: the model on the switch (Qwen 2.1 by default) and each edit model's settings (kept across a switch) */
+  /** the model on the switch (Qwen 2.1 by default) and each edit model's settings (kept across a switch) */
   model: ImageModelKey;
   edit: EditChoices;
-  /** EX1: her extras toggled on in the Extras row, in the order toggled (sent by id before `extras`) */
+  /** her extras toggled on in the Extras row, in the order toggled (sent by id before `extras`) */
   herExtras: HerExtra[];
 };
 const emptyDraft = (settings: ImageSettings = DEFAULT_IMAGE_SETTINGS, model: ImageModelKey = "qwen", edit: EditChoices = {}): ImageDraft => ({
@@ -94,9 +93,9 @@ type Store = {
   now: number;
   /** the dry run's price per image, per steps + batch + character */
   rates: Record<string, number | null>;
-  /** AR2: an edit model's dry run (its model step quoted on the key), per model + settings + character */
+  /** an edit model's dry run (its model step quoted on the key), per model + settings + character */
   quotes: Record<string, EditQuote | null>;
-  /** OS1: the row / run being opened (?from=), and why it could not be */
+  /** the row / run being opened (?from=), and why it could not be */
   opening: string | null;
   openError: string | null;
 };
@@ -122,7 +121,7 @@ function save(): void {
   const user = S.user;
   saveT = setTimeout(() => {
     try {
-      // round 11 (SR1): `savedAt` (ms) — the front door's Continue row says when ("12 min ago") and orders the drafts by it
+      // `savedAt` (ms) — the front door's Continue row says when ("12 min ago") and orders the drafts by it
       localStorage.setItem(keyOf(user), JSON.stringify({ ...S.draft, savedAt: Date.now() }));
     } catch {
       // private mode / quota: the draft lives for this visit only
@@ -137,12 +136,12 @@ function load(user: string): ImageDraft | null {
     if (!d || d.v !== 1) return null;
     // an opened draft keeps the run's exact steps (looseImageSettings clamps to the slider's 40–80)
     const settings = d.opened && typeof d.settings?.steps === "number" ? { ...looseImageSettings(d.settings), steps: Math.round(d.settings.steps) } : looseImageSettings(d.settings);
-    // EX1: her extras (a draft from before has none); AR1's solo / full picks are dropped (a slot is face / body / expressions)
+    // her extras (an old draft has none); old solo / full picks are dropped (a slot is face / body / expressions)
     const herExtras = (Array.isArray(d.herExtras) ? d.herExtras : []).filter((x) => !!x && typeof x.assetId === "string" && typeof x.url === "string").slice(0, EXTRAS_MAX);
     const picks = d.picks && typeof d.picks === "object" ? { ...(d.picks.face !== undefined ? { face: d.picks.face } : {}), ...(d.picks.body !== undefined ? { body: d.picks.body } : {}), ...(d.picks.expressions !== undefined ? { expressions: d.picks.expressions } : {}) } : {};
     return {
       ...emptyDraft(), ...d, picks, opened: d.opened ?? null, settings, herExtras, extras: Array.isArray(d.extras) ? d.extras.slice(0, Math.max(0, EXTRAS_MAX - herExtras.length)) : [],
-      // AR2: a draft from before the switch is Qwen 2.1's
+      // an old draft without a model is Qwen 2.1's
       model: imageModelOf(d.model).key, edit: d.edit && typeof d.edit === "object" ? d.edit : {},
     };
   } catch {
@@ -164,7 +163,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const uuid = () => crypto.randomUUID();
 const cancelQuietly = (id: string) => void cancelRun(id).catch(() => {});
 
-/** her ★ default outfit (what None sends — the workflow's rule; imageView.clothingOf) */
+/** her ★ default outfit (imageView.clothingOf) */
 export function defaultOutfitOf(characterId: string | null): OutfitPick | null {
   const c = St.characterOf(characterId);
   return c?.default_outfit ? { id: c.default_outfit.id, url: c.default_outfit.url, name: displayNameOf(c.default_outfit) } : null;
@@ -223,7 +222,7 @@ export function begin(user: string, search: string): void {
   }
   St.ensureCharacters();
   const p = readStudioParams(search);
-  // OS1: ?from=<row | run> — the draft built from what the row sent (nothing prepared, nothing spent)
+  // ?from=<row | run> — the draft built from what the row sent (nothing prepared, nothing spent)
   const fromKey = p.from ? `from:${p.from}` : null;
   if (fromKey && fromKey !== S.draft.handoff) {
     const old = S.draft.prepared;
@@ -259,13 +258,13 @@ export function begin(user: string, search: string): void {
 /** the characters landed (useStudio reads them once): fill the slots of a draft that names her */
 export const charactersLanded = (): void => fillPicks();
 
-/** OS1: the row (its run view when it has one) → the draft, exactly as sent (fromRow.imageFromRow); the clothing's name
- *  from the wardrobe by its URL (the picture stays the row's) */
+/** the row (its run view when it has one) → the draft, exactly as sent (fromRow.imageFromRow); the clothing's name from
+ *  the wardrobe by its URL (the picture stays the row's) */
 async function openFrom(id: string, why: string): Promise<void> {
   const [got, cs] = await Promise.all([loadFrom(id), St.charactersReady()]);
   if (S.draft.handoff !== why) return;
   const her = !("error" in got) && got.row ? (cs.find((c) => c.id === got.row!.character_id) ?? null) : null;
-  // AR2: an edit model's row opens Image on that model (editFromRow); a Qwen 2.1 swap row as before
+  // an edit model's row opens Image on that model (editFromRow); a Qwen 2.1 swap row as imageFromRow
   const r =
     "error" in got ? got
     : !got.row ? { error: OPEN_COPY.wrongMode("Carousel") }
@@ -295,8 +294,8 @@ export function chooseCharacter(id: string): void {
   set((s) => ({ ...s, askCharacter: false }));
 }
 export const closeAskCharacter = () => set((s) => ({ ...s, askCharacter: false }));
-/** AR1: one more picture would pass the 10 in all (the photo included) — said, nothing changes. AR2: the cap is the
- *  model's (Qwen 2.1 10 · Nano Banana 2 14 · Grok Imagine Image 2.0 5 · GPT Image 2 10) */
+/** one more picture would pass the model's cap (the photo included: Qwen 2.1 10 · Nano Banana 2 14 · Grok Imagine
+ *  Image 2.0 5 · GPT Image 2 10) — said, nothing changes */
 function noRoom(adding: boolean): boolean {
   if (!adding) return false;
   const d = S.draft;
@@ -310,19 +309,19 @@ export function pickPicture(role: CharacterRole, pick: RolePick): void {
   if (noRoom(!S.draft.picks[role])) return;
   setDraft((x) => ({ ...x, picks: { ...x.picks, [role]: pick } }));
 }
-/** EX1: a slot is a position — the pick may be any picture of hers (her full-sheet extra in the Face slot) */
+/** a slot is a position — the pick may be any picture of hers (her full-sheet extra in the Face slot) */
 export function pickAssetFor(role: CharacterRole, assetId: string): void {
   const a = assetById(St.characterOf(S.draft.characterId), assetId);
   if (a) pickPicture(role, pickOfAsset(a, "picked"));
 }
-/** AR1: a slot left empty ("No picture") — nothing goes in it (the face cannot be for Qwen 2.1: its head swap is built on
- *  it; AR2: for an edit model it can) */
+/** a slot left empty ("No picture") — nothing goes in it (the face cannot be for Qwen 2.1: its head swap is built on
+ *  it; for an edit model it can) */
 export function leaveOut(role: CharacterRole): void {
   if (role === "face" && faceRequired(imageModelOf(S.draft.model))) return;
   setDraft((x) => ({ ...x, picks: { ...x.picks, [role]: null } }));
 }
-/** AR2: the model switch — the picks stay; back on Qwen 2.1 a face left out comes back (her ★: its head swap is built
- *  on it). The prompt stays (a prepared one says which model it was written for). */
+/** the model switch — the picks stay; back on Qwen 2.1 a face left out comes back (her ★: its head swap is built on
+ *  it). The prompt stays (a prepared one says which model it was written for). */
 export function setModel(key: ImageModelKey): void {
   const m = imageModelOf(key);
   setDraft((x) => {
@@ -335,13 +334,13 @@ export function setModel(key: ImageModelKey): void {
     return { ...x, model: m.key, picks };
   });
 }
-/** AR2: one of an edit model's settings (null = Auto: not sent) */
+/** one of an edit model's settings (null = Auto: not sent) */
 export function setEditSetting(model: EditModelKey, key: string, value: string | null): void {
   setDraft((x) => ({ ...x, edit: { ...x.edit, [model]: { ...(x.edit[model] ?? {}), [key]: value } } }));
 }
 export const setQuote = (key: string, q: EditQuote | null) => set((s) => ({ ...s, quotes: { ...s.quotes, [key]: q } }));
-/** EX1: one of her extras toggled in the Extras row — on = sent (by id, with its label) after the clothing and before
- *  the hand-added extras; past five extras in all, or the model's picture cap, it is refused in words */
+/** one of her extras toggled in the Extras row — on = sent (by id, with its label) after the clothing and before the
+ *  hand-added extras; past five extras in all, or the model's picture cap, it is refused in words */
 export function toggleHerExtra(assetId: string): void {
   const d = S.draft;
   const a = assetById(St.characterOf(d.characterId), assetId);
@@ -429,8 +428,8 @@ function pollSteps(runId: string): void {
 }
 function landPrepared(a: PrepareAnswer, sig: string, asked: ImageModelKey = S.draft.model): void {
   const text = typeof a.inputs.prompt === "string" ? a.inputs.prompt : "";
-  // AR2: the model it was written for — the one on the switch when Prepare was pressed (the answer's workflow decides
-  // between Qwen 2.1 and an edit model)
+  // the model it was written for — the one on the switch when Prepare was pressed (the answer's workflow decides between
+  // Qwen 2.1 and an edit model)
   const model: ImageModelKey = a.workflow === "builtin:image-edit" ? (asked === "qwen" ? "nano" : asked) : "qwen";
   setDraft((x) => ({ ...x, prompt: text, prep: { state: "idle" }, prepared: { runId: a.run_id, text, cost: a.prepared.cost_usd, notes: a.notes, sig, model } }));
 }
@@ -446,7 +445,7 @@ async function follow(runId: string): Promise<void> {
     await sleep(POLL_MS);
   }
 }
-/** AR2: the model takes fewer pictures than are picked (Prepare and Run wait; the page says how many to leave out) */
+/** the model takes fewer pictures than are picked (Prepare and Run wait; the page says how many to leave out) */
 const overMax = (d: ImageDraft): boolean => picturesCountOf({ picks: d.picks, clothing: !!clothingOf(d.clothing, null).sent, extras: d.herExtras.length + d.extras.length }) > imageModelOf(d.model).max;
 export function prepare(): void {
   const d = S.draft;
@@ -499,7 +498,7 @@ function watch(id: string): void {
       if (!v || v.status !== 200) return;
       const next = imageRunFromView(v.body);
       patchRun(id, next);
-      // the swap's live progress (PG1): the running gpu step's row, from the status route (which also refreshes it)
+      // the swap's live progress: the running gpu step's row, from the status route (which also refreshes it)
       const gid = next.status === "running" ? gpuRowOf(v.body) : null;
       if (!gid) return;
       const live = await fetchSwapProgress([gid]);
@@ -521,7 +520,7 @@ async function adopt(id: string): Promise<void> {
     characterName: St.characterOf(typeof inputs.characterId === "string" ? inputs.characterId : null)?.name ?? "",
     steps: typeof inputs.steps === "number" ? inputs.steps : 80, batch: typeof inputs.batch === "number" ? inputs.batch : 1, usd: 0,
     photo: typeof inputs.photo === "string" ? inputs.photo : null,
-    // AR2: an edit run names its model in its inputs
+    // an edit run names its model in its inputs
     model: typeof inputs.model === "string" ? imageModelOf(inputs.model).key : "qwen",
   };
   set((s) => (s.session.some((r) => r.runId === id) ? s : { ...s, session: [...s.session, { ...run, ...imageRunFromView(b) } as ImageRun] }));
@@ -568,8 +567,7 @@ export async function reuse(id: string): Promise<void> {
   const r = imageReuseOf(v.body);
   const c = St.characterOf(r.characterId);
   const rm = imageModelOf(r.model);
-  // AR1: the run's choice per role — a role it named as null went out; a role it does not name is her default (the
-  // sheets: out)
+  // the run's choice per role — a role it named as null went out; a role it does not name is her default
   const defaults = c ? imageDefaultPicks(c) : {};
   const named = Object.keys(r.refs).length > 0;
   const picks: Picks = {};
@@ -580,15 +578,15 @@ export async function reuse(id: string): Promise<void> {
       continue;
     }
     if (!ref) {
-      // AR2: an edit run names every role (null = out); Qwen's face is her default when the run did not name it
+      // an edit run names every role (null = out); Qwen's face is her default when the run did not name it
       picks[role] = rm.edit && named ? null : (defaults[role] ?? null);
       continue;
     }
-    // EX1: a slot may hold any picture of hers
+    // a slot may hold any picture of hers
     const a = assetById(c, ref) ?? (c ? [c.assets.face, c.assets.body, c.assets.expressions, c.assets.extra].flat().find((x) => x.url === ref) : undefined) ?? null;
     picks[role] = a ? pickOfAsset(a, "picked") : { url: ref, assetId: null, name: null, forUse: "any", star: false, rule: "picked" };
   }
-  // EX1: her extras the run sent, by id (one no longer hers is left out)
+  // her extras the run sent, by id (one no longer hers is left out)
   const herExtras: HerExtra[] = r.herExtras.flatMap((id) => {
     const a = assetById(c, id);
     return a && a.role === "extra" ? [{ assetId: a.id, url: a.url, label: a.label?.trim() || a.name || "Extra" }] : [];

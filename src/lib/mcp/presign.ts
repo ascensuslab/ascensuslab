@@ -1,17 +1,10 @@
-// MCP (slice read) — a presigned direct-to-R2 upload for presign_upload, SERVER ONLY. The core of
-// POST /api/upload/presign (src/app/api/upload/presign/route.ts:34-96) is inline in that route, so it is built
-// here with the SAME rules, never relaxed: image/* or video/* only; 1 byte – 32 MB for a picture, 500 MB for a
-// video; a server-issued, user-scoped key (the caller never chooses a path); the scope files a PICTURE elsewhere
-// than uploads/{user}/ — refs → characters/{user}/{character}/refs/ (one of the user's own characters, else
-// "character not found"), wardrobe / backgrounds / misc → wardrobe/{user}/outfit|background|misc/; the URL is
-// signed for exactly this Content-Type and Content-Length, valid 600 s. Its refusals use the route's words.
-// (Glue candidate: the route could call presignUpload — one core, as with trimServer.)
-// 2026-10-06 (docs/MODELS.md slice C, Fable): the MCP also takes audio/* (≤ 50 MB, into uploads/{user}/ only) — a voice
-// track for run_model's lipsync / avatar models need not be a data: URI. The route is unchanged (the app uploads none).
-// H1 lockdown (2026-10-24, security audit S2): the route's new rules, the same here — the type must be on the media
-// allowlist (lib/mediaTypes; image / video / audio — no SVG, HTML, XML, octet-stream; refused in its words), the key's
-// extension is the TYPE's (the filename is still required by the tool's schema, but no longer read), and the
-// Content-Type is a SIGNED header (r2.presignSigning): the agent's PUT must send exactly the type answered.
+// MCP — a presigned direct-to-R2 upload for presign_upload. SERVER ONLY. The same rules as POST /api/upload/presign
+// (whose core is inline in that route), never relaxed: the type must be on the media allowlist (lib/mediaTypes — image /
+// video / audio; no SVG, HTML, XML, octet-stream); 1 byte – 32 MB for a picture, 500 MB for a video, 50 MB for audio
+// (audio into uploads/{user}/ only — a voice track for run_model); a server-issued, user-scoped key whose extension is
+// the TYPE's (the tool's filename is never read); the scope files a PICTURE elsewhere (refs → characters/{user}/
+// {character}/refs/ for one of the user's own characters; wardrobe / backgrounds / misc → wardrobe/{user}/…). The URL is
+// signed for exactly this Content-Type (a SIGNED header — r2.presignSigning) and Content-Length, valid 600 s.
 
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
@@ -26,7 +19,7 @@ import { wardrobePrefix } from "@/lib/wardrobeServer";
 /** the route's caps */
 export const PRESIGN_MAX_VIDEO_BYTES = 500 * 1024 * 1024;
 export const PRESIGN_MAX_IMAGE_BYTES = 32 * 1024 * 1024;
-/** the MCP's own (2026-10-06): an audio input for run_model */
+/** an audio input for run_model (the MCP only; the app uploads none) */
 export const PRESIGN_MAX_AUDIO_BYTES = 50 * 1024 * 1024;
 export const PRESIGN_EXPIRES_S = 600;
 

@@ -1,11 +1,9 @@
 "use client";
 
-// The five opened templates' boards (Hairline A1, 2026-10-12 — round 7 CHANGES §5 Plan / Sources, §6 Results / Compare /
-// Custom + "Blocks and choice controls"; the phone package CHANGES §3). Every template = columns by decision (to-do ·
-// yes · no at 2fr / 3fr / 1fr; marking moves the card; pressing the pressed button clears it = undo; "no" stays visible,
-// grey) except Custom (rows: a rank has no yes / no). Per item, always (the Agent brief §4.3): Copy id (the mono id),
-// open the media big (the Panel lightbox), a note back to the agent. Pure on the review + the handlers: ReviewPage wires
-// them (the golden renders these).
+// The five templates' boards (docs/REVIEWS.md). Every template = columns by decision (to-do · yes · no at 2fr / 3fr /
+// 1fr; marking moves the card; pressing the pressed button clears it = undo; "no" stays visible, grey) except Custom
+// (rows: a rank has no yes / no). Per item, always: Copy id (the mono id), open the media big (the Panel lightbox), a
+// note back to the agent. Pure on the review + the handlers: ReviewPage wires them (the golden renders these).
 import { useState, type ReactNode } from "react";
 import { Icon, isVideo, Media, useCopy } from "@/components/reviews/parts";
 import VideoStill from "@/components/ui/VideoStill";
@@ -53,11 +51,11 @@ export type TemplateProps = {
   phone: boolean;
   /** the phone's one decision column (Sources: the filter on both — todo = All) */
   col: DecisionColumnKey;
-  /** Sources' desktop filter sets it (U10) */
+  /** Sources' desktop filter sets it */
   setCol?: (k: DecisionColumnKey) => void;
   mark: (items: Record<string, ItemDecision | null>) => void;
   openBig: (key: string) => void;
-  /** a plan's folder tile → the Library (U5's openLibrary) */
+  /** a plan's folder tile → the Library */
   pickOutfit?: (it: PlanItem) => void;
   /** pictures picked in the Library that the agent did not offer (id → url) */
   extraOutfits?: Record<string, { url: string; name: string }>;
@@ -65,8 +63,8 @@ export type TemplateProps = {
 
 const dec = (r: ReviewRow, k: string): ItemDecision => r.decisions.items?.[k] ?? {};
 
-// ── the shared blocks ─────────────────────────────────────────────────────────────────────────────────────────────
-/** The yes / no pair (CHANGES §5 "Yes / no pair"): tick 13 / × 11, stroke 2.6; on = filled (yes) / --m-sel (no — not red). */
+// ── the shared blocks ──
+/** The yes / no pair: tick 13 / × 11, stroke 2.6; on = filled (yes) / --m-sel (no — not red). */
 export function YesNo({ kind, d, what, onPress, phone }: { kind: "plan" | "sources" | "results"; d: ItemDecision; what: string; onPress: (w: "yes" | "no") => void; phone: boolean }) {
   const col = columnOf(kind, d);
   const w = YES_NO[kind];
@@ -131,7 +129,7 @@ function PhoneColumn({ bulk, children, empty, two = false }: { bulk?: ReactNode;
   );
 }
 
-// ── Plan (CHANGES §5 "Plan — opened, board by decision") ──────────────────────────────────────────────────────────
+// ── Plan ──
 function PlanCard({ it, p }: { it: PlanItem; p: TemplateProps }) {
   const d = dec(p.r, it.key);
   const col = columnOf("plan", d);
@@ -255,13 +253,11 @@ export function PlanBoard(p: TemplateProps) {
   );
 }
 
-// ── Sources (CHANGES §5 "Sources"; U10 2026-10-14 — Daniel: "I can't really see well here … the selection needs to be
-// more visible, I should be able to play the videos"): ONE grid of every reel at full width, no columns (Fable's layout
-// call on his screenshot) — tiles ≥ 280 px on the desktop (4 a row at 1440), 2 a row on the phone, 9:16, the real poster.
-// A filter above it (All · Picked · Skipped) filters the same grid. Picking happens ON the tile (and in the lightbox):
-// ✓ = Picked (a 2 px --m-ink ring + a 24 px ink disc with the check, the footer word "Picked"), ✕ = Skipped (the media
-// at 55 % + a small ✕ disc); pressing again undoes. The clip plays muted on hover (desktop) or on a tap on its ▶ (the
-// phone; a second tap pauses) — VideoStill's own player; a tap / click elsewhere on the media opens the lightbox.
+// ── Sources: ONE grid of every reel at full width, no columns — tiles ≥ 280 px on the desktop (4 a row at 1440), 2 a
+// row on the phone, 9:16, the real poster. A filter above it (All · Picked · Skipped) filters the same grid. Picking
+// happens ON the tile (and in the lightbox): ✓ = Picked (a 2 px --m-ink ring + a 24 px ink disc with the check, the
+// footer word "Picked"), ✕ = Skipped (the media at 55 % + a small ✕ disc); pressing again undoes. The clip plays muted
+// on hover (desktop) or on a tap on its ▶ (the phone; a second tap pauses); a tap / click elsewhere opens the lightbox.
 function SourceTile({ it, p, characterName }: { it: SourcesItem; p: TemplateProps; characterName: string }) {
   const d = dec(p.r, it.key);
   const col = columnOf("sources", d);
@@ -344,7 +340,7 @@ export function sourcesSegments(r: ReviewRow): { key: DecisionColumnKey; label: 
   return SOURCES_FILTERS.map((f) => ({ key: f.key, label: f.label, count: f.key === "todo" ? c.total : f.key === "yes" ? c.yes : c.no }));
 }
 
-// ── Results (CHANGES §6 "Results") ────────────────────────────────────────────────────────────────────────────────
+// ── Results ──
 function OutputCard({ it, o, p }: { it: ResultsItem; o: ResultOutput; p: TemplateProps }) {
   const d = dec(p.r, o.id);
   const failed = o.status === "failed";
@@ -451,7 +447,7 @@ export function ResultsBoard(p: TemplateProps) {
   );
 }
 
-// ── Compare (CHANGES §6 "Compare") ────────────────────────────────────────────────────────────────────────────────
+// ── Compare ──
 function PairCard({ it, p }: { it: CompareItem; p: TemplateProps }) {
   const d = dec(p.r, it.key);
   const pick = d.pick;
@@ -517,7 +513,7 @@ export function CompareBoard(p: TemplateProps) {
   );
 }
 
-// ── Custom (CHANGES §6 "Custom") ──────────────────────────────────────────────────────────────────────────────────
+// ── Custom ──
 function CustomRow({ it, p }: { it: CustomItem; p: TemplateProps }) {
   const d = dec(p.r, it.key);
   const { id } = splitLabel(it.label);
@@ -590,12 +586,11 @@ function CustomRow({ it, p }: { it: CustomItem; p: TemplateProps }) {
   );
 }
 
-// ── R1 (2026-10-15): a media list with marks — the custom "mark" item (docs/MCP_CHEATSHEET.md). The Results review is the
-// model (Daniel's own pages in the 14–15 Oct session: "source beside result, sound on hover, click anywhere to select"):
-// the pair (left, e.g. the source) beside the media (right, the result), each plays WITH SOUND on hover (VideoStill — at
-// the app's one volume since VT2, 2026-10-25; a browser that refuses unmuted play plays it muted), a click anywhere on the card marks it Good (again =
-// clear), the three marks Good · Needs fix · Skip under it, the owner's note field always there. A filter above the
-// grid (All · To mark · Good · Needs fix · Skip) and "3 good · 2 need a fix" beside it. The phone: a ▶ per media.
+// ── a media list with marks — the custom "mark" item (docs/MCP_CHEATSHEET.md): the pair (left, e.g. the source) beside
+// the media (right, the result), each plays WITH SOUND on hover (VideoStill, at the app's one volume; a browser that
+// refuses unmuted play plays it muted), a click anywhere on the card marks it Good (again = clear), the three marks
+// Good · Needs fix · Skip under it, the owner's note field always there. A filter above the grid (All · To mark · Good ·
+// Needs fix · Skip) and "3 good · 2 need a fix" beside it. The phone: a ▶ per media.
 function MarkCell({ m, tag, side, hover, setHover, phone, onBig, alt }: {
   m: { url: string; poster?: string };
   tag: string | null;
@@ -685,7 +680,7 @@ export function MarkList({ p, items }: { p: TemplateProps; items: CustomItem[] }
 export function CustomList(p: TemplateProps) {
   const items = p.r.items as CustomItem[];
   const marks = items.filter((it) => it.choice === "mark");
-  // R1: a review of mark items only is the media grid; mixed, the marks come after the rows
+  // a review of mark items only is the media grid; mixed, the marks come after the rows
   if (marks.length === items.length) return <MarkList p={p} items={marks} />;
   const rows = items.filter((it) => it.choice !== "mark");
   return p.phone ? (

@@ -5,17 +5,14 @@ import { TRASH_LIST_MAX, readTrashIds } from "@/lib/saved/trashModel";
 import { TrashMissingError, dbTrash, listTrash, trashRows, trashedIds } from "@/lib/saved/trash";
 import { trashFail } from "@/lib/saved/route";
 
-// Saved · Trash (slice AR5, 2026-10-24 — docs/SAVED.md "Trash (AR5)"). Nothing is deleted: a row moved to Trash leaves
-// the Feed (generations.trashed_at) and gets a POINTER in the owner's Trash folder; Restore (./restore) clears both.
-// Session auth; the service role writes, scoped to the owner in code (src/lib/saved/trash.ts).
-//   GET  ?limit=            → { rows: [generations rows (the Feed's columns) + trashed_at], total, ready }   newest
-//                             trashed first
+// Saved · Trash (docs/SAVED.md "Trash"). Nothing is deleted: a row moved to Trash leaves the Feed (generations.trashed_at)
+// and gets a POINTER in the owner's Trash folder; Restore (./restore) clears both. Session auth; service-role writes
+// scoped to the owner (src/lib/saved/trash.ts).
+//   GET  ?limit=            → { rows: [Feed columns + trashed_at], total, ready }   newest trashed first
 //   GET  ?ids=1             → { ids: [the owner's trashed row ids], ready }   (History's "in Trash" chip)
-//   POST { ids: [uuid] }    → { trashed, already, missing }   (the Feed's "Move {n} to Trash"; an id not the owner's =
-//                                                               missing; one already in Trash = already)
-// phase-bk not applied: the GETs answer 200 with ready false and nothing in them (a read never fails in the browser's
-// console for a column that is not there yet); the POST answers 503 { error: "The Trash migration is not applied yet
-// — nothing was moved.", setup: true } (nothing written).
+//   POST { ids: [uuid] }    → { trashed, already, missing }   (an id not the owner's = missing)
+// The migration missing: the GETs answer 200 with ready false (no failed request in the browser's console); the POST
+// answers 503 { error, setup: true } (nothing written).
 
 export async function GET(req: NextRequest) {
   const { user, refusal } = await requireActiveUser();

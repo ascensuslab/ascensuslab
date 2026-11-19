@@ -1,9 +1,8 @@
 "use client";
 
-// THE button (drop 12, ADDENDUM-12 §1): one component, four variants, two
-// sizes. Variant sets fill + weight; size sets type — never both, so a footer
-// pair can never be asymmetric. The primary is NEVER coloured; danger exists
-// only inside a confirm step; labels are sentence case.
+// THE button: one component, four variants, two sizes. Variant sets fill + weight; size sets type — never both, so a
+// footer pair can never be asymmetric. The primary is NEVER coloured; danger exists only inside a confirm step; labels
+// are sentence case.
 
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 

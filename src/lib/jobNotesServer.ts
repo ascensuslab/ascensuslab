@@ -1,10 +1,8 @@
-// The "sent" mark and the job note — the server cores (2026-10-06, opus5-changes/2026-10-07-models/g-sent-notes; the
-// shapes are src/lib/jobNotes.ts). One core per write, shared by the session routes (POST /api/history/sent,
-// POST /api/history/note) and the MCP tools (mark_sent, set_job_note — src/lib/mcp/tools/notes.ts), on the
-// service-role client, every read and write scoped to the user (the WHERE is the whole guard).
-// No migration: both live in generations.params. supabase-js has no jsonb merge, so each write is read-then-write of
-// the row's params with ONLY the one key changed (withSent / withNote copy the rest as read), and conditional on the
-// status read:
+// The "sent" mark and the job note — the server cores (the shapes are src/lib/jobNotes.ts). One core per write, shared by
+// the session routes (POST /api/history/sent, POST /api/history/note) and the MCP tools (mark_sent, set_job_note), on
+// the service-role client, every read and write scoped to the user (the WHERE is the whole guard).
+// Both live in generations.params. supabase-js has no jsonb merge, so each write is read-then-write of the row's params
+// with ONLY the one key changed (withSent / withNote copy the rest as read), and conditional on the status read:
 //   markSent  — a DONE row only (status completed; a running or failed one is skipped, never written); the mark is
 //               kept when it is already there (the first "sent" stands), removed on unmark
 //   setNote   — a done or failed row; a row still in flight is refused (409): its settle rewrites params from the

@@ -1,23 +1,15 @@
 "use client";
 
-// The Studio · Image (slice ST3, 2026-10-17 — opus5-changes/2026-10-17-studio/st3/BRIEF.md; no designer round: the
-// Studio's skeleton and Video's panes, CHANGES §2–§5 and §9, carry the Image built-in's inputs). Three flush panes under
-// the mode row: inputs 360 (the photo — Carousel's picker, shared —, the character + Face · Body · Expressions · Solo ·
-// Full — AR1: each a choice, the selected thumb clicked again leaves the role out, the Face "needed by Qwen 2.1" —, Clothing
-// Pick… ∣ None, Extras ≤ 5, Notes, How it's made) ∣ the prompt 540 (Prepare ≈ $0.01, the status block, the prompt —
-// plain text, no @tokens —, the settings: Steps, Batch, Seed, Advanced LUT · Size; the price and Run, on the user's key — PK1)
-// ∣ the stage (the photo as "The original", her version(s) beside it, the session strip). Phone: Inputs ∣ Prompt ∣ Stage,
-// the action bar Prepare + Run above the tab bar. The state and the calls: useImage.ts; the words and the rules:
-// imageView.ts. Only Prepare (cents, the LLM key's) and Run (the swap, the user's GPU key) spend — both pressed.
-// AR2 (2026-10-24): the Model section (Video's seg, two by two — Qwen 2.1 · Nano Banana 2 · Grok Imagine Image 2.0 · GPT
-// Image 2, favourites first, Qwen the default): on an edit model every reference is a choice (the Face too), the
-// pictures' cap and tags are the model's, the settings are its schema's (Video's `sv-set` selects), the price is the
-// dry run's quote on the key, the refusal (no key / over the balance) Video's.
-// EX1 (2026-10-25): the Face · Body · Expressions rows are POSITIONS — each shows the picture in it (any of hers: her
-// full-sheet extra in the Face slot) and opens the Video mode's slot menu pattern with ALL her pictures grouped (the
-// slot's kind ★ first, the other kinds, her extras by label), then No picture (not on Qwen 2.1's Face), Library…,
-// Upload; a one-line note for Qwen 2.1 under them; the Extras row starts with her extras as toggles (off by default,
-// the label under each), then the hand-added extras, then Add.
+// The Studio · Image: the Studio's skeleton and Video's panes with the Image built-in's inputs. Three flush panes under
+// the mode row: inputs 360 (the photo — Carousel's picker, shared —, the Model section (Qwen 2.1 · Nano Banana 2 · Grok
+// Imagine Image 2.0 · GPT Image 2, favourites first, Qwen the default), the character + the Face · Body · Expressions
+// slots — POSITIONS, each showing the picture in it and opening the slot menu with ALL her pictures grouped, then No
+// picture (not on Qwen 2.1's Face), Library…, Upload —, Clothing Pick… ∣ None, Extras (her extras as toggles, then the
+// hand-added, then Add; ≤ 5), Notes) ∣ the prompt 540 (Prepare ≈ $0.01, the status block, the prompt — plain text, no
+// @tokens —, the settings: Steps, Batch, Seed, Advanced LUT · Size for Qwen, the model's schema for an edit model; the
+// price and Run, on the user's key) ∣ the stage (the photo as "The original", her version(s) beside it, the session
+// strip). Phone: Inputs ∣ Prompt ∣ Stage, the action bar Prepare + Run above the tab bar. The state and the calls:
+// useImage.ts; the words and the rules: imageView.ts. Only Prepare and Run spend — both pressed.
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -104,8 +96,8 @@ function useSwapRate(photo: string | null, characterId: string | null, steps: nu
   return known ?? null;
 }
 
-/** AR2: an edit model's price — the run route's dry run of builtin:image-edit (nothing run, nothing spent; its model step
- *  quoted on the user's key — QP1), cached per model + settings + character; until it answers, the price list's tier */
+/** an edit model's price — the run route's dry run of builtin:image-edit (nothing run, nothing spent; its model step
+ *  quoted on the user's key), cached per model + settings + character; until it answers, the price list's tier */
 function useEditQuote(m: EditModel | null, photo: string | null, characterId: string | null, chosen: Record<string, string | null> | undefined, quotes: Record<string, EditQuote | null>): EditQuote | null {
   const settings = m ? editSettingsBody(m, chosen) : null;
   const key = m && photo && characterId ? `${m.id}|${JSON.stringify(settings)}|${characterId}` : "";
@@ -138,17 +130,17 @@ function useImage() {
   const { meta, states } = useKeyMeta();
   const balance = useKeyBalance();
   const hasKey = meta ? meta.keys.length > 0 : true;
-  // PK1: the swap runs on the LLM key (the writer) + the GPU key; an edit model on the media key + the LLM key
+  // the swap runs on the LLM key (the writer) + the GPU key; an edit model on the media key + the LLM key
   const missing = missingProvidersOf(states, m.edit ? STUDIO_PROVIDERS.edit : STUDIO_PROVIDERS.swap);
   const hasPrompt = !!d.prompt.trim();
-  // EX1: her extras toggled on count with the hand-added ones
+  // her extras toggled on count with the hand-added ones
   const extrasN = d.herExtras.length + d.extras.length;
   const count = picturesCountOf({ picks: d.picks, clothing: !!cloth.sent, extras: extrasN });
   const over = overMaxOf(m, count);
   const price = m.edit
     ? editPriceOf({ m: m.edit, chosen: d.edit[m.edit.key], hasPhoto: !!d.photo, hasPrompt, pictures: Math.min(count, m.max), quote })
     : { ...imagePriceOf({ hasPhoto: !!d.photo, hasPrompt, settings: d.settings, rate }), quoted: false, tip: IMAGE_COPY.runTip };
-  // round 11 (SR2 follow-up): the model is named in the refusal, never the provider ("No key for Qwen 2.1 yet. …")
+  // the model is named in the refusal, never the provider ("No key for Qwen 2.1 yet. …")
   const refusal = !d.photo ? null : m.edit ? editRefusalOf(m.label, { hasKey, balance, usd: price.usd, missing }) : modelKeyRefusal(m.label, missing);
   const run = d.runId ? (s.session.find((r) => r.runId === d.runId) ?? null) : null;
   const running = run?.status === "running";
@@ -168,7 +160,7 @@ function useImage() {
   const canPrepare = !!d.photo && !!c && !preparing && !running && !s.photoBusy && !over;
   const canRun = hasPrompt && !!d.photo && !!c && !running && !preparing && !s.photoBusy && !over && !refusal;
   const stage = imageStageOf({ hasPhoto: !!d.photo, run, batch: d.settings.batch, now: s.now, edit: !!m.edit });
-  // AR1: what goes and its number (the tags, the chips, the placeholder) — AR2: in the model's naming, to its cap
+  // what goes and its number (the tags, the chips, the placeholder) — in the model's naming, to its cap
   const slots = imageSlotsOf({ picks: d.picks, clothing: !!cloth.sent, extras: extrasN, naming: m.naming, max: m.max, c });
   return { s, vs, d, m, c, def, cloth, price, refusal, over, run, running, edited, status, preparing, canPrepare, canRun, stage, slots };
 }
@@ -297,8 +289,8 @@ function CharacterButton({ v, phone }: { v: V; phone: boolean }) {
   );
 }
 
-/** a slot's menu (EX1 — the Video mode's SlotMenuBody pattern): every picture of hers, grouped (the slot's kind ★ first,
- *  the other kinds, her extras by label), then No picture (not on Qwen 2.1's Face), Library…, Upload */
+/** a slot's menu (the Video mode's SlotMenuBody pattern): every picture of hers, grouped (the slot's kind ★ first, the
+ *  other kinds, her extras by label), then No picture (not on Qwen 2.1's Face), Library…, Upload */
 function SlotMenuBody({ v, role, phone, onDone }: { v: V; role: JobRole; phone: boolean; onDone: () => void }) {
   const menu = imageSlotMenuOf(v.c, role, v.d.picks[role] ?? null, v.slots.tags[role] ?? "", v.m);
   const file = useRef<HTMLInputElement>(null);
@@ -392,9 +384,9 @@ function SlotMenuBody({ v, role, phone, onDone }: { v: V; role: JobRole; phone: 
     </div>
   );
 }
-/** one slot's row (EX1): a POSITION — the picture in it (any of hers; an extra's label / another kind's name under it),
- *  else the dashed tile; the tile and `+N` open the slot's menu (all her pictures). The Face on Qwen 2.1 carries its
- *  chip "needed by Qwen 2.1" (its menu has no No picture). */
+/** one slot's row: a POSITION — the picture in it (any of hers; an extra's label / another kind's name under it), else
+ *  the dashed tile; the tile and `+N` open the slot's menu (all her pictures). The Face on Qwen 2.1 carries its chip
+ *  "needed by Qwen 2.1" (its menu has no No picture). */
 function SlotRowView({ v, role, phone }: { v: V; role: JobRole; phone: boolean }) {
   const row = imageSlotRowOf(v.c, role, v.d.picks[role] ?? null, v.slots.tags[role] ?? "", v.m);
   const more = useRef<HTMLButtonElement>(null);
@@ -533,7 +525,7 @@ function ExtrasSection({ v, phone }: { v: V; phone: boolean }) {
         <span className="tok">{x.count}</span>
       </div>
       <div className="si-extras" data-extras={x.tiles.length} data-her-extras={x.toggles.filter((t) => t.on).length}>
-        {/* EX1: her extras as toggles (off by default), the label under each */}
+        {/* her extras as toggles (off by default), the label under each */}
         {x.toggles.map((t) => (
           <div key={t.assetId} className={`si-her${t.on ? " on" : ""}`} data-her-extra={t.assetId} data-on={t.on ? "1" : "0"}>
             <button type="button" aria-pressed={t.on} title={t.title} className={`sv-th${t.on ? " on" : ""}`} style={{ width: phone ? Math.round((t.width * 64) / 56) : t.width }} onClick={() => Im.toggleHerExtra(t.assetId)}>
@@ -581,8 +573,8 @@ function ExtrasSection({ v, phone }: { v: V; phone: boolean }) {
   );
 }
 
-/** AR2: the model switch (Video's seg, two by two): favourites first (AR4 — the order only; Qwen 2.1 stays the default),
- *  the chosen model's line under it */
+/** the model switch (Video's seg, two by two): favourites first (the order only; Qwen 2.1 stays the default), the chosen
+ *  model's line under it */
 function ModelSection({ v, phone }: { v: V; phone: boolean }) {
   const fav = useModelFavourites();
   const models = useMemo(() => favouritesFirst<ImageModelView>(IMAGE_MODELS, fav.ids, (x) => x.favId), [fav.ids]);
@@ -676,7 +668,7 @@ function EditedRevert() {
       <span className="sv-edited" data-edited>
         {STUDIO_COPY.edited}
       </span>
-      {/* round 11 (RULE-actions 3): Revert is a quiet button, never underlined */}
+      {/* Revert is a quiet button, never underlined */}
       <button type="button" className="sv-ol q sv-rv" onClick={Im.revert} data-revert>
         {STUDIO_COPY.revert}
       </button>
@@ -815,8 +807,8 @@ function Cells({ label, options, value, onPick, data, fmt = String }: { label: s
     </div>
   );
 }
-/** AR2: an edit model's own settings (its schema's: ratio / resolution / quality / size) — Video's `sv-set` selects on
- *  the desktop, its 44 px rows on the phone */
+/** an edit model's own settings (its schema's: ratio / resolution / quality / size) — Video's `sv-set` selects on the
+ *  desktop, its 44 px rows on the phone */
 function EditSettings({ v, m, phone }: { v: V; m: EditModel; phone: boolean }) {
   const rows = editSettingRows(m, v.d.edit[m.key]);
   return (
@@ -1083,7 +1075,7 @@ function StageBody({ v, phone, onPick }: { v: V; phone: boolean; onPick: (a: HTM
     </div>
   );
 }
-/** the running card's line: the model as it reads, the worker's numbers mono (PG1) */
+/** the running card's line: the model as it reads, the worker's numbers mono */
 function CardLine({ line }: { line: string }) {
   const head = `${line.startsWith(`${IMAGE_MODEL} · `) ? IMAGE_MODEL : (line.split(" · ")[0] ?? IMAGE_MODEL)} · `;
   return line.startsWith(head) ? (

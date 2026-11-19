@@ -1,29 +1,17 @@
-// The team account (TM1, 2026-11-04 — docs/TEAM.md; opus5-changes/2026-11-04-team-accounts/BRIEF.md). PURE: the shapes, the
-// words and the rules both sides read (the server's teamStore / memberCap / apiRoute, the browser's useTeam, MembersBox,
-// the Saved page, the account menu). Daniel's decisions (docs/changes/2026-11-04-team-plan.md): one login per person, made
-// by the owner; Owner + Member; the team's keys with a per-member daily cap; an individual account looks exactly as today.
+// The team account (docs/TEAM.md). PURE: the shapes, the words and the rules both sides read (teamStore / memberCap /
+// apiRoute on the server; useTeam, MembersBox, the Saved page, the account menu in the browser). An individual account
+// looks exactly like a single-user app.
 //
-// The model: the ACCOUNT = the owner's user id (every row's user_id); a person = an auth user whose profiles.account_id is
-// the account (an owner's is their own id). The signed-in person is the ACTOR: the per-person tables (api_tokens,
+// The ACCOUNT = the owner's user id (every row's user_id); a person = an auth user whose profiles.account_id is the
+// account (an owner's is their own id). The signed-in person is the ACTOR: the per-person tables (api_tokens,
 // agency_connections) and the actor columns (saved_by, started_by, …) are theirs; everything else is the account's.
-//   teamMode(people)    the one rule: ≥ 2 live people → "Saved by X" and the menu's "<person> · <account>" show (2026-11-05:
-//                       readTeamSeed also counts acting in ANOTHER account — a team account — as team mode, one seat or many)
-//   actorOf(who)        the id the actor columns are written with — null before phase-by (the columns are not there)
-//   saverName(…)        "Saved by X" on the Saved page: the saver's name in team mode, else null; shown only once the
-//                       item is opened (savedMetaOf — the lightbox's meta line; saverRowOf — the Saved rows), never on a tile
-//   readMemberInput     the internal "Add a member" input (create_member's rules — teamStore.addMember; no form uses it since TM1d)
-//   readInviteInput     EM1 (2026-11-05): the Members box's add-by-email form, checked — email · name · role · cap (EM4,
-//                       2026-11-09: "Add to the team" seats a login that exists, or makes one for an address with none and
-//                       emails the invitation; `npm run login:make` — teamStore.makeLogin — reads the same input for a login
-//                       with no team — docs/TEAM.md "Making a login")
-//   usernameCandidates  EM1: the profile name a new login gets (teamStore.makeLogin and EM4's new path in addByEmail — a
-//                       client-domain address → its local part; else the name's slug), then numbered fallbacks for
-//                       profiles.username's unique rule
-//   whoRowOf(…)         WD1 (2026-11-06): any actor column as an opened item's Info value ("daniel · 5 Nov") — the Feed's and
-//                       History's "By", her references' "Added by"; team mode only, never on a tile (docs/TEAM.md "Who did it")
-//   missingColumn(e, c) WD1: a read / write refused because column `c` is not there yet (its migration not applied)
-//   switchRowsOf(seed)  TM1e (2026-11-04 late — personal / team): the account menu's rows, one per OTHER workspace the person
-//                       can act for ("Ascensus Lab · team" in personal, "Daniel · personal" in the team) — none for a solo person
+//   teamMode(people)    ≥ 2 live people → "Saved by X" and the menu's "<person> · <account>" show
+//   actorOf(who)        the id the actor columns are written with — null when the columns are missing
+//   saverName / whoRowOf  who saved / did it, shown only once the item is opened (never on a tile), team mode only
+//   readInviteInput     the Members box's add-by-email form (also `npm run login:make`)
+//   usernameCandidates  the profile name a new login gets, then numbered fallbacks for the unique rule
+//   missingColumn(e, c) a read / write refused because column `c` is missing
+//   switchRowsOf(seed)  the account menu's rows, one per OTHER workspace the person can act for
 import { CLIENT_EMAIL_DOMAIN } from "@/lib/auth";
 
 /** the file that makes the team model (its words in the Members box until it is applied) */
@@ -36,13 +24,12 @@ export const isTeamRole = (v: unknown): v is TeamRole => v === "owner" || v === 
 /** a person as the UI names them */
 export type TeamPerson = { id: string; name: string };
 
-/** TM1e: a team the person holds a live seat on (account_members: member_user_id = the person, account_id = the team ≠ the
- *  person, removed_at null) — its name is the team account's own self row's display_name ("Ascensus Lab") */
+/** a team the person holds a live seat on (account_members: member_user_id = the person, account_id = the team ≠ the
+ *  person, removed_at null) — its name is the team account's own self row's display_name */
 export type TeamWorkspace = { id: string; name: string; role: TeamRole };
 
-/** TM1e (2026-11-04 late — Daniel: "personal/team is seperate thing, so like a team is like a new account and then other
- *  people can join"): where the person can act — their PERSONAL account (their own id) and each team they are a seat on;
- *  `current` = the account acted for (profiles.account_id). POST /api/account/switch moves between them. */
+/** where the person can act — their PERSONAL account (their own id) and each team they are a seat on; `current` = the
+ *  account acted for (profiles.account_id). POST /api/account/switch moves between them. */
 export type TeamWorkspaces = {
   /** the person themself (their own account — the id is the person's) */
   personal: TeamPerson;
@@ -64,21 +51,21 @@ export type TeamSeed = {
   actor: TeamPerson;
   /** the account's live people (the owner first), id → name for the "Saved by" chips */
   people: TeamPerson[];
-  /** TM1e: the person's workspaces — personal + their teams (the account menu's switch rows) */
+  /** the person's workspaces — personal + their teams (the account menu's switch rows) */
   workspaces: TeamWorkspaces;
 };
 
-/** an individual account (no members, or phase-by not applied): the person is the owner of their own account */
+/** an individual account (no members, or the team migration not applied): the person owns their own account */
 export function soloSeed(id: string, name: string): TeamSeed {
   const me = { id, name };
   return { mode: false, role: "owner", account: me, actor: me, people: [me], workspaces: { personal: me, teams: [], current: id } };
 }
 
-/** the one rule (Daniel, 2026-11-04: "this only will show up if there is actually a team, not an individual") */
+/** the one rule: team UI only shows when there is actually a team */
 export const teamMode = (people: readonly unknown[]): boolean => people.length >= 2;
 
-/** the id to write into the actor columns (saved_by, started_by, …), or null — before phase-by the columns are not
- *  there (`actorColumns` false) and a write carrying one would be refused; nothing is stamped then */
+/** the id to write into the actor columns (saved_by, started_by, …), or null — when the columns are missing
+ *  (`actorColumns` false) a write carrying one would be refused; nothing is stamped then */
 export function actorOf(who: { actorId?: string | null; actorColumns?: boolean } | null | undefined): string | null {
   return who && who.actorColumns && typeof who.actorId === "string" && who.actorId ? who.actorId : null;
 }
@@ -102,16 +89,15 @@ export type MembersAnswer = {
   members: MemberView[];
   /** the cap a new member gets */
   defaultCapUsd: number;
-  /** phase-by not applied → the words (the box shows them, Add is off) */
+  /** the team migration not applied → the words (the box shows them, Add is off) */
   notSetUp?: string;
 };
 
-/** EM2: POST /api/account/members' answer — which path the add took + the list as GET. EM4 (2026-11-09): "existing" (a
- *  login that exists got the seat + "you're on the team") or "new" (an address with no login: the login made, the seat, the
- *  invitation emailed — the box's toast picks its words by it). No credential in it. */
+/** POST /api/account/members' answer — which path the add took + the list as GET: "existing" (a login that exists got the
+ *  seat) or "new" (the login made, the seat, the invitation emailed — the toast picks its words by it). No credential. */
 export type MemberAddedAnswer = MembersAnswer & { added: "new" | "existing" };
 
-// ── the rules (create_member's, checked first in the app for the words) ────────────────────────────────────────────
+// ── the rules (create_member's, checked first in the app for the words) ──
 export const MEMBER_USERNAME_RE = /^[a-z0-9._-]{2,32}$/;
 export const MEMBER_PASSWORD_MIN = 6;
 export const MEMBER_NAME_MAX = 40;
@@ -122,7 +108,7 @@ export const TEAM_COPY = {
   boxTitle: "Members",
   loading: "Loading…",
   notOwner: "Only the account's owner manages its members.",
-  /** the keys' writes (Fable, 2026-11-04 — the keys are the OWNER's to manage; a member reads them) */
+  /** the keys' writes (the keys are the OWNER's to manage; a member reads them) */
   keysOwnerOnly: "Only the owner manages the account's keys.",
   notSetUp: `Team accounts are not set up yet — run ${TEAM_MIGRATION_FILE} first.`,
   intro: "Each person signs in with their own login and works on this account's characters, saves and runs. Paid runs use this account's keys, up to each member's daily cap.",
@@ -159,11 +145,8 @@ export const TEAM_COPY = {
   usernameTaken: "That login is taken — pick another.",
   notMember: "That person is not a member of this account.",
   ownerFixed: "The owner is not capped and cannot be removed.",
-  // EM1 (2026-11-05): add by email. EM2: the app emailed a new login + a first password itself (lib/mail.ts). EM3 (2026-11-05):
-  // the box seated a login that already existed only. EM4 (2026-11-09 — Daniel: "even if they dont have an account they should
-  // be able to just add email and they will recieve an email invitation to the team and in the email they will get a
-  // password"): a login that exists → the seat + "you're on the team"; an address with no login → the login made, the seat,
-  // the invitation with the login and a first password (lib/mail.ts)
+  // add by email: a login that exists → the seat + "you're on the team"; an address with no login → the login made, the
+  // seat, the invitation with a first password (lib/mail.ts)
   invite: "Add to the team",
   inviteTitle: "Add someone by email",
   inviteHint: "They get an email. No login yet? We make one and send a first password.",
@@ -172,17 +155,17 @@ export const TEAM_COPY = {
   inviteSend: "Add",
   /** a login that exists got the seat (`added: "existing"`) */
   invited1: (name: string) => `${name} added — the email is on its way`,
-  /** EM4: an address with no login — the login made, the seat, the invitation sent (`added: "new"`) */
+  /** an address with no login — the login made, the seat, the invitation sent (`added: "new"`) */
   invitedNew1: (name: string) => `${name} invited — the email is on its way`,
   /** POST from a personal account (the person acts for themself) — a personal account adds nobody */
   inviteFromTeam: "Add members from inside a team.",
-  /** EM3: makeLogin for an address a login already has (409) — nothing created, nothing sent */
+  /** makeLogin for an address a login already has (409) — nothing created, nothing sent */
   loginExists: "A login with that email exists.",
-  /** EM2: the server has no sending key (lib/mail.ts mailReady) — answered BEFORE anything is written (503) */
+  /** the server has no sending key (lib/mail.ts mailReady) — answered BEFORE anything is written (503) */
   mailNotSetUp: "Email is not set up on this server.",
-  /** EM2: the email did not go — what the add wrote is undone (502) */
+  /** the email did not go — what the add wrote is undone (502) */
   mailFailed: "The email was not sent — nothing was changed. Try again.",
-  /** EM2: DELETE of the signed-in person's own seat */
+  /** DELETE of the signed-in person's own seat */
   notYourself: "You cannot remove yourself.",
   badEmail: "Enter a valid email address.",
   badRole: "The role is Owner or Member.",
@@ -192,20 +175,19 @@ export const TEAM_COPY = {
   /** "Saved by Daniel · 4 Nov" (the name and the date as saverRowOf makes them) */
   savedBy: (nameAndDate: string) => `Saved by ${nameAndDate}`,
   savedByRow: "Saved by",
-  // WD1 (2026-11-06 — Daniel: "if you click on it on the lightbox, for example, it should show who added that image"): the
-  // opened item's Info row, team mode only (whoRowOf) — never on a tile, a row or a header
+  // the opened item's who-did-it Info row, team mode only (whoRowOf) — never on a tile, a row or a header
   /** the Feed's and History's lightbox: who started the run that made the output — "By | daniel · 5 Nov" */
   by: "By",
   /** her references' lightbox (the character page): who added the picture — "Added by | daniel · 5 Nov" */
   addedBy: "Added by",
-  // TM1e (2026-11-04 late): personal / team — the account menu's switch rows and POST /api/account/switch's words
+  // personal / team — the account menu's switch rows and POST /api/account/switch's words
   personalWord: "personal",
   teamWord: "team",
   /** a switch row: "Ascensus Lab · team" / "Daniel · personal" */
   switchRow: (name: string, kind: string) => `${name} · ${kind}`,
   /** the switch rows' group (its accessible name) */
   switchGroup: "Switch account",
-  /** the tag after the account name in the menu while acting in a TEAM (Daniel, 2026-11-05: "just add like Ascensus Lab [TEAM]") */
+  /** the tag after the account name in the menu while acting in a TEAM */
   teamTag: "TEAM",
   /** a team without a self row's name (never on production — every account has its self row) */
   unnamedTeam: "Team",
@@ -234,8 +216,7 @@ export function readMemberInput(v: unknown): { ok: MemberInput } | { error: stri
   return { ok: { displayName, username, password, dailyCapUsd: cap } };
 }
 
-// ── EM1 (2026-11-05): add by email (EM4: a login that exists gets the seat, an address with none a new login + the seat;
-//    makeLogin reads the same input) ──
+// ── add by email (makeLogin reads the same input) ──
 /** a plausible address (Supabase Auth checks for real); 254 characters at most */
 export const INVITE_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const INVITE_EMAIL_MAX = 254;
@@ -275,9 +256,9 @@ export function usernameSlug(text: string): string {
   return MEMBER_USERNAME_RE.test(s) ? s : "";
 }
 
-/** EM1: the names the profile of a person added by email may take, best first — an address on the client domain signs in by its
- *  local part (lib/auth resolveLoginEmail), so that one; else the display name's slug, else the address's local part's;
- *  then the same with 2 … 9 (profiles.username is unique). [] = none (the profile keeps no name; the menu shows the email). */
+/** the names the profile of a person added by email may take, best first — an address on the client domain signs in by
+ *  its local part (lib/auth resolveLoginEmail), so that one; else the display name's slug, else the address's local
+ *  part's; then the same with 2 … 9 (profiles.username is unique). [] = none (the menu shows the email). */
 export function usernameCandidates(displayName: string, email: string, clientDomain: string = CLIENT_EMAIL_DOMAIN): string[] {
   const at = email.lastIndexOf("@");
   const local = at > 0 ? email.slice(0, at).toLowerCase() : "";
@@ -319,16 +300,14 @@ export function memberRefusalOf(message: string): { status: 400 | 403 | 409; err
   }
 }
 
-/** a MEMBER acting (the keys' writes refuse them): the seat's ROLE alone (ST1, 2026-11-05 — TM1c's seat role: an owner seat in a
- *  team is an owner and manages the team's keys; a person with no role is the owner of their own account). Before ST1 any person
- *  acting in another account counted as a member — since TM1e the team is its own account nobody signs in as, so even an owner
- *  seat could not add the team's keys. The extra fields stay accepted (the callers hand in the whole user / MCP ctx). */
+/** a MEMBER acting (the keys' writes refuse them): the seat's ROLE alone — an owner seat in a team is an owner and
+ *  manages the team's keys; a person with no role owns their own account. The extra fields stay accepted (the callers
+ *  hand in the whole user / MCP ctx). */
 export const isMemberActor = (who: { role?: TeamRole | null; actorId?: string | null; id?: string; userId?: string } | null | undefined): boolean =>
   !!who && who.role === "member";
 
-/** TM1e: the account menu's switch rows — one per workspace OTHER than the current one: in personal, each team
- *  ("Ascensus Lab · team", `to` = the team's id); in a team, the person's own account ("Daniel · personal", `to` =
- *  "personal") and any other team. A solo person (no teams, acting for themself): none. */
+/** the account menu's switch rows — one per workspace OTHER than the current one: in personal, each team (`to` = the
+ *  team's id); in a team, the person's own account (`to` = "personal") and any other team. A solo person: none. */
 export type SwitchRow = { to: string; label: string };
 export function switchRowsOf(seed: Pick<TeamSeed, "workspaces">): SwitchRow[] {
   const w = seed.workspaces;
@@ -343,8 +322,8 @@ export function switchRowsOf(seed: Pick<TeamSeed, "workspaces">): SwitchRow[] {
 /** "Owner" / "Member" */
 export const roleWord = (r: TeamRole): string => (r === "owner" ? TEAM_COPY.owner : TEAM_COPY.member);
 
-/** the account menu's identity line in team mode: "<person> · <account>" (the owner's own: the name alone); `tag` = "TEAM" while
- *  the person acts in a TEAM account (workspaces.current ≠ their own id — Daniel, 2026-11-05: "Ascensus Lab [TEAM]"), absent otherwise */
+/** the account menu's identity line in team mode: "<person> · <account>" (the owner's own: the name alone); `tag` =
+ *  "TEAM" while the person acts in a TEAM account (workspaces.current ≠ their own id), absent otherwise */
 export function teamLineOf(seed: Pick<TeamSeed, "mode" | "actor" | "account" | "role"> & { workspaces?: TeamWorkspaces }): { line: string; role: string; tag?: string } | null {
   if (!seed.mode) return null;
   const line = seed.actor.id === seed.account.id || !seed.account.name ? seed.actor.name : `${seed.actor.name} · ${seed.account.name}`;
@@ -353,9 +332,8 @@ export function teamLineOf(seed: Pick<TeamSeed, "mode" | "actor" | "account" | "
   return inTeam ? { line, role: roleWord(seed.role), tag: TEAM_COPY.teamTag } : { line, role: roleWord(seed.role) };
 }
 
-/** the name of who saved it (a save's `saved_by`), in team mode only (an individual account: never) — null = nothing shown.
- *  Never on a tile (Daniel, 2026-11-04): only once the item is opened — the lightbox's meta line (savedMetaOf) and the
- *  Saved rows' "Saved by | <name> · <date>" (saverRowOf). */
+/** the name of who saved it (a save's `saved_by`), in team mode only — null = nothing shown. Never on a tile: only once
+ *  the item is opened — the lightbox's meta line (savedMetaOf) and the Saved rows (saverRowOf). */
 export function saverName(mode: boolean, savedBy: string | null | undefined, people: Readonly<Record<string, string>>): string | null {
   if (!mode || !savedBy) return null;
   return people[savedBy] ?? null;
@@ -374,27 +352,26 @@ export function saverRowOf(name: string | null, savedAt: string | null | undefin
   return d ? `${name} · ${d}` : name;
 }
 
-/** the lightbox's meta line on Saved: the folder line as it was + " · Saved by Daniel · 4 Nov" in team mode (null name =
- *  the line exactly as before) */
+/** the lightbox's meta line on Saved: the folder line + " · Saved by Daniel · 4 Nov" in team mode (null name = the line
+ *  unchanged) */
 export function savedMetaOf(sub: string | null | undefined, name: string | null, savedAt: string | null | undefined): string | null {
   const by = saverRowOf(name, savedAt);
   const line = by ? TEAM_COPY.savedBy(by) : null;
   return [sub || null, line].filter((x): x is string => !!x).join(" · ") || null;
 }
 
-/** WD1 (2026-11-06 — docs/TEAM.md "Who did it"): an actor column (workflow_runs.started_by, generations.started_by,
- *  character_assets.added_by, …) as an OPENED item's Info value — "daniel · 5 Nov" (saverName + saverRowOf: the person's name,
- *  the day it was done); null = no row: an individual account, nothing recorded (the rows before 2026-11-04, a workflow
- *  step's generation — its run stands for it), or a person the seed does not name (a removed seat). Never on a tile. */
+/** An actor column (workflow_runs.started_by, generations.started_by, character_assets.added_by, …) as an OPENED item's
+ *  Info value — "daniel · 5 Nov"; null = no row: an individual account, nothing recorded (older rows, a workflow step's
+ *  generation — its run stands for it), or a person the seed does not name (a removed seat). Never on a tile. */
 export function whoRowOf(mode: boolean, actorId: string | null | undefined, people: Readonly<Record<string, string>>, at: string | null | undefined): string | null {
   return saverRowOf(saverName(mode, actorId, people), at);
 }
 
-/** WD1: a seed's people as saverName / whoRowOf read them (id → name) */
+/** a seed's people as saverName / whoRowOf read them (id → name) */
 export const peopleNames = (people: readonly TeamPerson[]): Record<string, string> => Object.fromEntries(people.map((p) => [p.id, p.name]));
 
-/** WD1: the database refused a read or a write because the column is not there (the migration that adds it is not applied):
- *  Postgres 42703 / PostgREST PGRST204, the message naming it. The caller asks again without it, once. */
+/** the database refused a read or a write because the column is missing (its migration not applied): Postgres 42703 /
+ *  PostgREST PGRST204, the message naming it. The caller asks again without it, once. */
 export function missingColumn(error: { code?: string | null; message?: string | null; details?: string | null; hint?: string | null } | null | undefined, column: string): boolean {
   if (!error || (error.code !== "42703" && error.code !== "PGRST204")) return false;
   return `${error.message ?? ""} ${error.details ?? ""} ${error.hint ?? ""}`.includes(column);

@@ -1,29 +1,22 @@
-// Wan 3.0 — starting ONE paid video on Atlas Cloud, on the user's own key (BYOK: Atlas bills
-// them directly, the app charges no credits — creditCost 0). SERVER ONLY. The core of
-// The Wan start core — the MCP and the workflows' Wan step call it (the Studio's POST /api/video and Bulk's generate route did until U8; docs/CHARACTERS_BULK_WAN.md §5).
-// The caller has authenticated the user, read the job (readWanJob: own-storage URLs, ≤ 3 people,
-// a clip) and fetched the key (its 428 is the caller's). startWanJob then:
+// Wan 3.0 — starting ONE paid video on Atlas Cloud, on the user's own key (BYOK: Atlas bills them directly, creditCost
+// 0). SERVER ONLY. The Wan start core — the MCP and the workflows' Wan step call it.
+// The caller has authenticated the user, read the job (readWanJob: own-storage URLs, ≤ 3 people, a clip) and fetched the
+// key (its 428 is the caller's). startWanJob then:
 //   0. checks the character, when one is named: one of the user's own, else 400 "character not found";
-//   1. composes the prompt SERVER-side (compose(): the Studio's copy is a preview, this one ships;
-//      a job Wan cannot take → its WanJobError words, 400; over 20 000 characters → 400) — or,
-//      with `promptOverride` (the Studio's hand edit, 2026-09-25d), ships that text instead once
-//      checkPromptOverride() passes it (not empty, ≤ 20 000 characters; else 400): params.prompt =
-//      what shipped, params.composedPrompt + params.promptEdited: true; params.job stays the job — and
-//      measures the clip itself (ffmpeg; over 14 s → 400; clip + video over 30 s → 400);
-// Then, in this order (rule 16 — nothing is lost if the page closes):
-//   2. the generations row is inserted: pending, the [video] label, everything Reuse needs —
-//      under the caller's id when it is a UUID (the Studio's optimistic card, so the Realtime
-//      INSERT heard while the files upload lands on that card); that id already taken → 409,
-//      nothing written. With a character: character_id + params.characterId, and the video's
-//      R2 folder is characters/{user}/{character}/videos/{id}; with a batch: batch_id +
-//      params.bulk {batchId, itemId, idx};
+//   1. composes the prompt SERVER-side (compose(); a job Wan cannot take → its WanJobError words, 400; over 20 000
+//      characters → 400) — or, with `promptOverride` (a hand edit), ships that text once checkPromptOverride() passes
+//      it: params.prompt = what shipped, params.composedPrompt + params.promptEdited: true — and measures the clip
+//      itself (ffmpeg; over 14 s → 400; clip + video over 30 s → 400);
+// Then, in this order (nothing is lost if the page closes):
+//   2. the row: pending, the [video] label, everything Reuse needs — under the caller's id when it is a UUID (the
+//      optimistic card, so the Realtime INSERT lands on that card); taken → 409, nothing written. With a character:
+//      character_id + params.characterId, R2 folder characters/{user}/{character}/videos/{id}; with a batch: batch_id +
+//      params.bulk; the key it runs on (atlas_key_id + params.atlasKey — settling polls that same key);
 //   3. each file is fetched from R2 and uploaded to Atlas — pictures in @Image order, then the clip;
 //   4. generateVideo is submitted (webhook_url in prod) → the row becomes "atlas:<id>", processing.
-// Any failure after 2. marks the row failed and answers 502 — except when the submit went through
-// and only the stamp failed: the prediction is running (and billed), so the row is left alone
-// and the answer is a 500 that names the prediction. Since 2026-09-26 the row also names the key it runs on
-// (atlas_key_id + params.atlasKey {id, name, last4} — settling polls that same key). Settling (webhook, reconcile, cron) is
-// src/lib/wanSettle.ts. The key is never logged.
+// Any failure after 2. marks the row failed and answers 502 — except when the submit went through and only the stamp
+// failed: the prediction is running (and billed), so the row is left alone and the answer is a 500 that names the
+// prediction. Settling is src/lib/wanSettle.ts. The key is never logged.
 
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -55,26 +48,25 @@ export type StartWanInput = {
   /** already through readWanJob (own-storage URLs, ≤ 3 people) */
   job: WanJob;
   settings: WanSettingsInput;
-  /** Gemini's cost for this job's analysis (app spend) — clamped 0 ≤ x < 5, else 0 */
+  /** the LLM's cost for this job's analysis (app spend) — clamped 0 ≤ x < 5, else 0 */
   analysisUsd?: number;
   /** a WanAnalyzeResult or a bare WanAnalysis → readAnalysisExtras → params.analysis */
   analysis?: unknown;
   /** verified the user's own via getCharacterForUser → 400 "character not found" if not; "" / null = none */
   characterId?: string | null;
-  /** every person's character in order (R15; the Studio's characterIds): kept as params.characterIds
-   *  for "Videos with X" (X as ANY subject). Only the user's own survive; others become null. */
+  /** every person's character in order: kept as params.characterIds for "Videos with X" (X as ANY subject). Only the
+   *  user's own survive; others become null. */
   characterIds?: (string | null)[];
   /** → row.batch_id + params.bulk */
   batch?: { batchId: string; itemId: string; idx: number };
   /** the user's ACTIVE Atlas key (getActiveAtlasKey) — the CALLER answers 428 when there is none */
   key: string;
-  /** which key that is (2026-09-26, several keys per account): → row.atlas_key_id +
-   *  params.atlasKey {id, name, last4}, the attribution snapshot (never the key itself) */
+  /** which key that is: → row.atlas_key_id + params.atlasKey {id, name, last4}, the attribution snapshot (never the key
+   *  itself) */
   keyInfo: { id: string; name: string; last4: string };
   /** an absolute time (ms since the epoch) the work must be done by; default Date.now() + 280 000 */
   deadlineMs?: number;
-  /** the Studio's hand-edited prompt (2026-09-25d); absent = the composed prompt ships. Checked
-   *  against compose()'s uploads (checkOverride); Bulk never sends one. */
+  /** a hand-edited prompt; absent = the composed prompt ships. Checked against compose()'s uploads (checkOverride). */
   promptOverride?: string;
   /** extra keys merged into params first (the MCP server's `via` stamp); the core's own keys win */
   extraParams?: Record<string, unknown>;
@@ -83,8 +75,8 @@ export type StartWanResult =
   | { ok: true; generationId: string; jobRef: string; prompt: string; settings: WanSettings; usd: number }
   | { ok: false; status: 400 | 409 | 500 | 502; error: string; generationId?: string };
 
-// ── WAN_REFERS_DIRECT_R2 — Fable flips this during the live test. false = the proven path (every file uploaded to Atlas first);
-// true = refers carries our own R2 URLs as they are, no uploads (unverified: whether Atlas fetches external URLs).
+// ── WAN_REFERS_DIRECT_R2 — false = every file uploaded to Atlas first; true = refers carries our own R2 URLs as they are,
+// no uploads (unverified whether Atlas fetches external URLs).
 const WAN_REFERS_DIRECT_R2: boolean = false;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -113,7 +105,7 @@ function nominalSize(resolution: WanResolution, ratio: WanRatio, clip: ClipProbe
   return aspect >= 1 ? { width: even(short * aspect), height: short } : { width: short, height: even(short / aspect) };
 }
 
-/** A file name for Atlas: the token and role (as atlas.py's inputs/ names), the file's extension. */
+/** A file name for Atlas: the token and role, the file's extension. */
 function fileName(u: WanUpload, contentType: string): string {
   const ext = /\.([a-z0-9]{1,5})$/i.exec(new URL(u.url).pathname)?.[0]?.toLowerCase()
     ?? EXT_BY_TYPE[contentType] ?? (u.role === "video" ? ".mp4" : ".jpg");
@@ -124,8 +116,8 @@ const uploadWhat = (u: WanUpload) =>
   u.role === "prop" && u.label ? `The reference picture "${u.label}"`
     : u.char === null ? `The ${ROLE_NAME[u.role]}` : `Subject ${u.char + 1}'s ${ROLE_NAME[u.role]}`;
 
-/** The proven path (atlas.py run()): every file uploaded to Atlas, pictures in @Image order, then
- *  the clip (already downloaded, from its temp copy); refers carries Atlas's URLs in that order. */
+/** Every file uploaded to Atlas, pictures in @Image order, then the clip (already downloaded, from its temp copy);
+ *  refers carries Atlas's URLs in that order. */
 async function uploadRefers(
   key: string,
   uploads: WanUpload[],
@@ -169,14 +161,14 @@ export async function startWanJob(admin: SupabaseClient, userId: string, input: 
     if (!input.key) throw new Error("startWanJob needs the user's key (the caller answers 428 without one)");
     if (!hasPic(job.clip)) return { ok: false, status: 400, error: CLIP_MISSING };
 
-    // ── 0. the character: the user's own, or nothing is written ─────────────
+    // ── 0. the character: the user's own, or nothing is written ──
     let characterId: string | null = null;
     if (input.characterId !== undefined && input.characterId !== null && input.characterId !== "") {
       const character = await getCharacterForUser(admin, userId, String(input.characterId));
       if (!character) return { ok: false, status: 400, error: "character not found" };
       characterId = character.id;
     }
-    // every person's character (R15): the user's own only (anything else → null), Subject 1 = characterId
+    // every person's character: the user's own only (anything else → null), Subject 1 = characterId
     let characterIds: (string | null)[] = [];
     if (Array.isArray(input.characterIds) && input.characterIds.some(Boolean)) {
       characterIds = await Promise.all(
@@ -191,9 +183,8 @@ export async function startWanJob(admin: SupabaseClient, userId: string, input: 
 
     let composed: ComposeResult;
     try {
-      // a hand-edited prompt ships verbatim whatever the people count (Daniel, 2026-09-26): without
-      // Gemini's who-is-who, the composed text kept beside it (and the upload order) use the plain
-      // default target instead of refusing; params.job stays the job as sent
+      // a hand-edited prompt ships verbatim whatever the people count: without the LLM's who-is-who, the composed text kept
+      // beside it (and the upload order) use the plain default target instead of refusing; params.job stays the job as sent
       const many = job.characters.length > 1 && input.promptOverride !== undefined && input.promptOverride !== null;
       composed = compose(
         many
@@ -204,8 +195,8 @@ export async function startWanJob(admin: SupabaseClient, userId: string, input: 
       if (e instanceof WanJobError) return { ok: false, status: 400, error: e.message };
       throw e;
     }
-    // a hand-edited prompt (the Studio's "Edit prompt"): checked (not empty, ≤ 20 000), then
-    // it ships instead of the composed one; the composed one is kept beside it (params.composedPrompt)
+    // a hand-edited prompt: checked (not empty, ≤ 20 000), then it ships instead of the composed one; the composed one is
+    // kept beside it (params.composedPrompt)
     let override: string | null = null;
     if (input.promptOverride !== undefined) {
       const checked = checkPromptOverride(input.promptOverride);
@@ -226,12 +217,12 @@ export async function startWanJob(admin: SupabaseClient, userId: string, input: 
     if (clipIsTooLong(probe.seconds)) return { ok: false, status: 400, error: clipTooLong(probe.seconds) };
     const settings = wanSettings(input.settings ?? {}, probe.seconds);
 
-    // ── 1. the row ──────────────────────────────────────────────────────────
+    // ── 1. the row ──
     if (!UUID_RE.test(userId)) throw new Error("unexpected non-UUID user id");
     const askedId = input.id; // the optimistic card's id; anything but a UUID → a fresh one
     const id = typeof askedId === "string" && UUID_RE.test(askedId) ? askedId.toLowerCase() : randomUUID();
-    // QP1 (2026-10-21): the provider's quote on this key for the run's priced fields (free, ≤ 8 s with time to spare,
-    // cached 60 s); no answer → the table's estimate as before
+    // the provider's quote on this key for the run's priced fields (free, only with time to spare, cached 60 s); no answer
+    // → the table's estimate
     const usd = await wanUsd(input.key, input.keyInfo.id, settings, left());
     const spent = Number(input.analysisUsd);
     const extras = readAnalysisExtras(input.analysis);
@@ -255,7 +246,7 @@ export async function startWanJob(admin: SupabaseClient, userId: string, input: 
         problems: extras.problems,
       },
       atlasUsd: usd, // an estimate at Atlas's unit price for this resolution; Atlas bills the user's key
-      // which key it ran on, snapshotted (2026-09-26): attribution survives a rename or delete
+      // which key it ran on, snapshotted: attribution survives a rename or delete
       atlasKey: { id: input.keyInfo.id, name: input.keyInfo.name, last4: input.keyInfo.last4 },
       analysisUsd: Number.isFinite(spent) && spent >= 0 && spent < 5 ? spent : 0, // app spend (OpenRouter)
       creditCost: 0,
@@ -283,15 +274,15 @@ export async function startWanJob(admin: SupabaseClient, userId: string, input: 
     // the id is the primary key: taken = this same job was sent already (a replayed POST) — the
     // first one owns the row, so nothing is written here and nothing is marked failed
     if (insertErr?.code === "23505") return { ok: false, status: 409, error: "that job was already sent" };
-    // generations.character_id missing = phase-ab not run (the characters read above would
-    // normally have said so first)
+    // generations.character_id missing = supabase/phase-ab-characters.sql not run (the characters read above would normally
+    // have said so first)
     if (insertErr && characterId && isMissingRelation(insertErr.code)) {
       return { ok: false, status: 500, error: CHARACTERS_MIGRATION };
     }
     if (insertErr) throw new Error(`generations insert: ${insertErr.message}`);
     rowId = id;
 
-    // ── 2. the files ────────────────────────────────────────────────────────
+    // ── 2. the files ──
     const refers: WanRefer[] = WAN_REFERS_DIRECT_R2
       ? composed.uploads
           .filter((u) => u.role !== "video")
@@ -299,10 +290,10 @@ export async function startWanJob(admin: SupabaseClient, userId: string, input: 
           .concat([{ url: picUrl(job.clip), type: "video" }])
       : await uploadRefers(input.key, composed.uploads, { path: clipPath, contentType: clipFile.contentType }, left);
 
-    // ── 3. the submit ───────────────────────────────────────────────────────
+    // ── 3. the submit ──
     if (left() < 15_000) throw new Error("Ran out of time before submitting; nothing was generated. Try again.");
     const sub = await submitWan(input.key, {
-      prompt: override ?? composed.prompt.trim(), // serve.py strips it before atlas.run: no trailing newline
+      prompt: override ?? composed.prompt.trim(), // stripped: no trailing newline
       refers,
       settings,
       webhookUrl: atlasWebhookUrl(),

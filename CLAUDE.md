@@ -28,12 +28,14 @@ RunPod account). Each has a Claude Code agent on his own machine; this folder is
   `.github/workflows/deploy.yml` on a push to `main` (Vercel's Git integration is disconnected on purpose — the dashboard's "needs a
   connected Git repository" banner is expected; the Action deploys everyone's commits).
 - **Trigger.dev** project `proj_qrsspcmbaidrfrpulkuu` (the worker); deployed by the same Action when worker files change.
-- **Cloudflare**: the zones `ascensuslab.com` (+ `ascensusapp.com`, spare) in the Ascensus Lab account `73a4…`; the data
-  bucket `realstagram` and the zone `realstagram.ai` in the old account `d4e4…` until Phase 2 of the switch moves the data
-  to `ascensuslab` / `ascensuslab-internal` in `73a4…` and the storage host becomes `storage.ascensuslab.com`.
+- **Cloudflare**: everything is in the Ascensus Lab account `73a4…`: the zones `ascensuslab.com` (+ `ascensusapp.com`, spare)
+  and `realstagram.ai` (moved 2026-10-31), the data bucket `ascensuslab` (served on `storage.ascensuslab.com`, and on
+  `storage.realstagram.ai` for old links) and the backup bucket `ascensuslab-internal`. The old account `d4e4…` holds nothing
+  (its two buckets were deleted 2026-10-31 on Daniel's word; its R2 + Images subscriptions end 2026-11-27).
 - **The switch** (plan: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`, Part A; `docs/BRAND.md` "Switching in
-  place"): Phase 1 = the app host + brand (config only), Phase 2 = the storage transfer + the stored-URL rewrite, Phase 3 =
-  the realstagram.ai registration moves and the old account's spend ends. `www.realstagram.ai` stays attached and serves
+  place") is done: Phase 1 = the app host + brand (2026-10-30), Phase 2 = the storage transfer + the stored-URL rewrite
+  (2026-10-30), Phase 3 = the realstagram.ai registration moved and the old buckets deleted (2026-10-31,
+  `docs/changes/2026-10-31-phase3.md`). `www.realstagram.ai` stays attached and serves
   the machine paths (webhooks, MCP, cron, tick) while browser paths 308 to the new host (`LEGACY_APP_HOSTS`).
 - **Staging** = the separate stack built on 2026-10-30 (Supabase Free `ycsjvrpgftelhpvbtwib` with the replayed schema,
   Vercel `prj_HwxVfOcEYK3jLXFh9OUUzVtQc6Qx` → `ascensuslab-staging`, Trigger `proj_iyuhbgjjrptbdeijujxd`), values in
@@ -85,7 +87,7 @@ set as repository secrets). Verify a token with a read-only call before relying 
 ## Gates (every slice, before Fable accepts it)
 `npx tsc --noEmit` 0 · `npm run lint` 0 errors · `npm run wan:golden` 7/7 · every golden the slice touches green (repins
 named in the log) · `npm run build` with no "Turbopack build encountered … warnings" block · a logged-in walk at 1440
-light + dark and 390 with 0 console errors, never Generate / Queue (Playwright is not installed in this clone — headless
+light + dark and 390 with 0 console errors, never Generate / Queue (Playwright is not installed in the Mac clone; cloud containers have it — headless
 Chrome over CDP as BM1 did, dev server `npx next dev -p 3005`, node via nvm, account `WAN_USER` / `WAN_PASS` — never written
 into files).
 
@@ -93,7 +95,7 @@ into files).
 `docs/WORKFLOWS.md` + `WORKFLOWS_RAW.md` (the engine, the nodes, the built-ins) · `docs/WORKER.md` (Trigger.dev) ·
 `docs/MODELS.md` (the model catalog, the Playground) · `docs/TRENDING.md` (Adam's feed, the store) · `docs/SAVED.md` ·
 `docs/STUDIO.md` · `docs/MCP.md` + `MCP_CHEATSHEET.md` (the connector, 92 tools) · `docs/PROVIDER_KEYS.md` (per-user keys,
-slice PK1 on branch `pk1`) · `docs/BRAND.md` (the brand settings, "Switching in place", "The mark") · `docs/CREDITS.md` ·
+slice PK1, live) · `docs/BRAND.md` (the brand settings, "Switching in place", "The mark") · `docs/CREDITS.md` ·
 `docs/TO_IMPLEMENT.md` (parked items) · `docs/CHANGELOG.md` · `archive/` (frozen history; never edit). Image (Qwen 2.1 swap):
 `docs/SWAP_QWEN21.md`, `docs/SWAP_PROMPT.md`; the worker repo `~/Projects/qwen21-bfs-worker`. Character reference
 sets (18 slots from one face + one body picture; the prompts, what failed): `docs/CHARACTER_REFERENCES.md` + `scripts/references/`.

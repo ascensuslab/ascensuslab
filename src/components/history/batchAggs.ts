@@ -1,7 +1,6 @@
 // The old Bulk batches as History lists them (bulk_batches + the aggregates of their generations): fetchBatchAggs /
-// aggregateGens. Moved here from Bulk's batchData.ts when Bulk and its monitor were retired (Hairline U8, 2026-10-13 —
-// HAIRLINE_PLAN D10: "old rows keep rendering"); the bulk_batches rows stay readable, nothing writes new ones from the
-// app (the MCP's carousel batch tools still do).
+// aggregateGens. The app no longer writes bulk_batches rows (the MCP's carousel batch tools still do); the old ones keep
+// rendering.
 
 import { createClient } from "@/lib/supabase/client";
 import { gpuUsd } from "@/lib/pricing";
@@ -31,7 +30,7 @@ export type BatchAgg = {
   atlasUsd?: number;
   /** Wan batches: Σ params.analysisUsd (Gemini, app spend) */
   analysisUsd?: number;
-  /** Photos (swap) batches: the graded images of the completed generations (a photo gives 1–3; 4 on a batch from before the cap, 2026-09-29) */
+  /** Photos (swap) batches: the graded images of the completed generations (a photo gives 1–3; up to 4 on older batches) */
   images?: number;
   /** Photos (swap) batches, app spend so far: Σ gpuSeconds × $0.00044 of the completed
    *  generations + Σ promptMeta.usd of every generation (Gemini) — no estimate for what still runs */
@@ -148,8 +147,7 @@ const EMPTY_AGG: Agg = { done: 0, failed: 0, running: 0, thumbs: [], atlasUsd: 0
  *  History's Batches scope reads through here. */
 export async function fetchBatchAggs(limit: number, sinceIso?: string): Promise<BatchAgg[]> {
   const supabase = createClient();
-  // Archived batches stay off the list (phase-ag, 2026-09-26); the monitor still opens one by
-  // direct link, and the generations aggregate below is per listed batch, so it needs no filter.
+  // archived batches stay off the list; the generations aggregate below is per listed batch, so it needs no filter
   let q = supabase
     .from("bulk_batches")
     .select("id, name, total, status, params, created_at")
@@ -160,8 +158,8 @@ export async function fetchBatchAggs(limit: number, sinceIso?: string): Promise<
   const { data: batches } = await q;
   const list = (batches ?? []) as Omit<BatchAgg, "done" | "failed" | "running" | "thumbs">[];
   if (list.length === 0) return [];
-  // paged past the PostgREST 1,000-row clamp — 30 batches can own more (History reads 100);
-  // the clamp is what once blanked History's newest rows
+  // paged past the PostgREST 1,000-row clamp — 30 batches can own more (History reads 100); hitting the clamp blanks
+  // History's newest rows
   const gens = await pageAll<AggGen>((from, to) =>
     supabase
       .from("generations")

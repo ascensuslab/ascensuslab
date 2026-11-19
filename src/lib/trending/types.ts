@@ -1,18 +1,15 @@
-// Trending (2026-09-30) — the agency feed's shapes, exactly as Daniel specified them to Adam
-// (opus5-changes/2026-09-30-trending/PLAN.md "The API"; the Item shape is final). CLIENT-SAFE: types
-// and the value lists only. The agency's read API:
+// The agency feed's shapes. CLIENT-SAFE: types and the value lists only. The agency's read API:
 //   GET   {BASE}/api/v1/trending?type&status&country&network&tag&model&added_by&since&cursor&limit
 //         → TrendingPage (default: all types, status=todo, newest first, 50)
 //   GET   {BASE}/api/v1/trending/meta → TrendingMeta
-//   PATCH {BASE}/api/v1/trending/{id} { status } (v1.1 — may 404/501 for a while)
+//   PATCH {BASE}/api/v1/trending/{id} { status } (may 404/501)
 // Our own routes (/api/trending/*) answer the same shapes; the list adds `source` (who answered).
-// Adam's LIVE feed (2026-09-30 11:00, 202 items) differs from the spec in places — shape.ts reads both:
-// ids like "-1004285810078:3095", network "telegram" (and whatever comes next), `added_by` a plain string,
-// `models: [...]` instead of `model`, tags as strings or {slug,name}, width / height / bytes null, and
-// `media: []` + `unavailable_reason` for an item with no file (skipped). What reaches the page is the
-// shape below: width / height 0 = unknown (never shown), bytes null = unknown.
-// 2026-10-03 (Adam): /trending holds team-submitted trends only; `source` decides the tab, never the id prefix
-// (TrendingItem.source). Highlights: TrendingHighlight* below — a profile's third tab, not items (no marks).
+// The live feed differs from the spec in places — shape.ts reads both: ids like "-1004285810078:3095", network
+// "telegram" (and whatever comes next), `added_by` a plain string, `models: [...]` instead of `model`, tags as strings or
+// {slug,name}, width / height / bytes null, and `media: []` + `unavailable_reason` for an item with no file (skipped).
+// What reaches the page is the shape below: width / height 0 = unknown (never shown), bytes null = unknown.
+// /trending holds team-submitted trends only; `source` decides the tab, never the id prefix (TrendingItem.source).
+// Highlights: TrendingHighlight* below — a profile's third tab, not items (no marks).
 
 export type TrendingType = "reel" | "carousel";
 export type TrendingStatus = "todo" | "done";
@@ -58,10 +55,10 @@ export type TrendingItem = {
   tags: string[];
   /** `model`, else the first of the live feed's `models` */
   model: TrendingRef | null;
-  /** Done by (2026-09-30): the models this trend is ASSIGNED to (Adam assigns; names = /meta models' ids) */
+  /** the models this trend is ASSIGNED to (the agency assigns; names = /meta models' ids) */
   models: string[];
   /** the models it has been done for — "done by". Not `status`: an item done for some models stays todo
-   *  (status "done" = retired, done for every model — Adam's side decides it) */
+  *  (status "done" = retired, done for every model — the agency decides it) */
   models_done: string[];
   /** a string in the live feed → { id: s, name: s } */
   added_by: TrendingRef;
@@ -69,29 +66,28 @@ export type TrendingItem = {
   updated_at: string;
   media: TrendingMedia[];
   /** where the agency found it: "telegram" (a team pick — the Trending tab), "profile" (a followed profile's
-   *  reel / post — its library), whatever comes next — optional. THE discriminator (Adam, 2026-10-03): sort by
-   *  `source`, never by the id prefix — a "profile:instagram:CODE" id submitted on Telegram is a trend (source
-   *  "telegram", profile null, added_by = the submitter, caption = their note). shape.ts inTrendingTab / inLibrary. */
+  *  reel / post — its library), whatever comes next — optional. THE discriminator: sort by `source`, never by the id
+  *  prefix — a "profile:instagram:CODE" id submitted on Telegram is a trend (source "telegram", profile null, added_by
+  *  = the submitter, caption = their note). shape.ts inTrendingTab / inLibrary. */
   source?: string;
   /** a profile's reel: whose (optional; null / absent on a trend, even one with a "profile:" id) */
   profile?: { handle: string } | null;
-  /** a profile reel's copy of its profile's `models` (GET /api/v1/profiles/{handle}/reels only — the agency's
-   *  2026-10-12 note, docs/TRENDING_PROFILE_MODELS_2026-10-12.md); absent when the answer does not carry it. Trending's
-   *  "our character" reads it after the reel's own `models` (U6 — round 7 CHANGES §9 "Data mapping") */
+  /** a profile reel's copy of its profile's `models` (GET /api/v1/profiles/{handle}/reels only); absent when the answer
+  *  does not carry it. Trending's "our character" reads it after the reel's own `models` */
   profile_models?: string[];
-  /** our copies of it (round 9, docs/TRENDING_HUB_PLAN.md "The contract" — H2 fills it from trending_copies): per
-   *  character, the run that copies it and where it is. The tile draws Queued / Done from it (H1); absent = none. */
+  /** our copies of it (filled from trending_copies): per character, the run that copies it and where it is. The tile
+  *  draws Queued from it; absent = none. */
   copies?: TrendingCopy[];
-  /** SV1 (2026-10-19, docs/SAVED.md): how many of the user's Saved folders hold it (the tile's bookmark mark — the
-   *  answers fill it from saved_items, src/lib/saved/store.ts withSaved); absent = none */
+  /** how many of the user's Saved folders hold it (the tile's bookmark mark — the answers fill it from saved_items,
+  *  src/lib/saved/store.ts withSaved); absent = none */
   saved?: number;
 };
 
-/** One reel queued from Trending for one character (H2, trending_copies — phase-ba): `run_id` = the child run that makes
- *  it, `batch_id` = its batch (the History row; the short id Details' Status names). queued → done | failed on settle. */
+/** One reel queued from Trending for one character (trending_copies): `run_id` = the child run that makes it,
+*  `batch_id` = its batch (the History row; the short id Details' Status names). queued → done | failed on settle. */
 export type TrendingCopy = { character_id: string; run_id: string; batch_id?: string | null; status: "queued" | "done" | "failed" };
 
-/** A profile the agency follows (GET /api/v1/profiles, 2026-09-30) — its reels are a library of their own. */
+/** A profile the agency follows (GET /api/v1/profiles) — its reels are a library of their own. */
 export type TrendingProfile = {
   /** without the @ */
   handle: string;
@@ -101,34 +97,34 @@ export type TrendingProfile = {
   network: TrendingNetwork;
   country: string;
   reel_count: number;
-  /** its feed posts — photos and carousels (2026-10-02, Adam's /profiles/{handle}/posts); 0 when the agency doesn't say */
+  /** its feed posts — photos and carousels (/profiles/{handle}/posts); 0 when the agency doesn't say */
   post_count: number;
   last_check_at: string | null;
   /** "ready" | "downloading" (its history is still being fetched) — or whatever comes next */
   status: string;
   /** the history's expected size while downloading, when the agency says it (not in its answer today) */
   expected_count: number | null;
-  /** the agency models the profile is assigned to (2026-10-12; `[]` = unassigned) — absent when the answer does not
-   *  carry it (an older answer, the mock). Trending maps them to our character (U6 — CHANGES §9 "Data mapping") */
+  /** the agency models the profile is assigned to (`[]` = unassigned) — absent when the answer does not carry it (an
+  *  older answer, the mock). Trending maps them to our character */
   models?: string[];
-  /** the store's own counts (T1, 2026-10-14 — the stored source only; counted by the daily walk): what Realstagram holds
-   *  of its reels / posts. NOT displayed in T1 */
+  /** the store's own counts (the stored source only; counted by the daily walk): what we hold of its reels / posts.
+  *  Not displayed */
   stored_reels?: number;
   stored_posts?: number;
-  /** the agency's account types it belongs to (AT1, 2026-10-16 — docs/agency/ACCOUNT_TYPES_SPEC_2026-10-16.md: /profiles
-   *  now sends `account_types: [{ id, name }]`) — absent when the answer does not carry it (an older answer, the mock) */
+  /** the agency's account types it belongs to (/profiles sends `account_types: [{ id, name }]`) — absent when the answer
+  *  does not carry it (an older answer, the mock) */
   account_types?: TrendingRef[];
 };
 
 /** GET /api/v1/profiles/{handle}/reels → one profile's page */
 export type TrendingProfileReels = TrendingPage & { profile: { handle: string; network: string; country: string } };
-/** GET /api/v1/profiles/{handle}/posts (2026-10-02) → the same page, carousels only (a single photo = a carousel of 1) */
+/** GET /api/v1/profiles/{handle}/posts → the same page, carousels only (a single photo = a carousel of 1) */
 export type TrendingProfilePosts = TrendingProfileReels;
-/** a followed profile's two libraries — never mixed (Adam, 2026-10-02) */
+/** a followed profile's two libraries — never mixed */
 export type TrendingProfileLibrary = "reels" | "posts";
 
-/** Highlights (2026-10-03, Adam: GET /api/v1/profiles/{handle}/highlights?network=instagram) — one story file:
- *  a 720×1280 MP4 with sound, or a full-size JPEG, on the agency's storage (no CORS — downloads go through our copy). */
+/** Highlights (GET /api/v1/profiles/{handle}/highlights?network=instagram) — one story file: a 720×1280 MP4 with sound,
+*  or a full-size JPEG, on the agency's storage (no CORS — downloads go through our copy). */
 export type TrendingHighlightMedia = {
   kind: "video" | "image";
   url: string;
@@ -190,7 +186,7 @@ export type TrendingQuery = {
   tag?: string;
   model?: string;
   added_by?: string;
-  /** the items a model hasn't done yet — Adam's side doesn't filter by it yet (NOT_DONE_BY_FILTER) */
+  /** the items a model hasn't done yet — the agency doesn't filter by it yet (NOT_DONE_BY_FILTER) */
   not_done_by?: string;
   since?: string;
   cursor?: string;
@@ -217,7 +213,7 @@ export type TrendingCopiedFile = {
 /** POST /api/trending/copy answers each file with the item it belongs to (a batch holds several items) */
 export type TrendingCopiedItemFile = TrendingCopiedFile & { id: string };
 
-/** POST /api/trending/copy { items } (multi-select, 2026-09-30): at most this many items / files per call */
+/** POST /api/trending/copy { items }: at most this many items / files per call */
 export const MAX_COPY_ITEMS = 50;
 export const MAX_COPY_TOTAL = 60;
 
@@ -230,18 +226,18 @@ export type TrendingModelsAnswer = { result: "ok" | "unsupported"; models_done: 
 export const MAX_MODELS_DONE = 20;
 export const MAX_MODEL_NAME = 40;
 
-/** Adam's list filter `not_done_by=<model>` doesn't filter yet (2026-09-30: it answers everything) — while
- *  false the page splits a model's list itself (model=X, status=all, Todo / Done from models_done); flip it
- *  once the agency filters, and a model's Todo asks `not_done_by=X` instead. */
+/** The agency's list filter `not_done_by=<model>` doesn't filter yet (it answers everything) — while false the page
+*  splits a model's list itself (model=X, status=all, Todo / Done from models_done); flip it once the agency filters,
+*  and a model's Todo asks `not_done_by=X` instead. */
 export const NOT_DONE_BY_FILTER = false;
 
 export const TRENDING_PAGE_SIZE = 50;
 export const TRENDING_MAX_LIMIT = 100;
 
-// ── Account types (AT1, 2026-10-16 — the agency's spec docs/agency/ACCOUNT_TYPES_SPEC_2026-10-16.md, verbatim) ──────────
+// ── Account types (the agency's spec) ──
 // GET /api/v1/account-types → { account_types: [AccountType…], synced_at: { US, FR } }. A category of followed accounts
 // used as inspiration; `id` is stable across a rename; `position` orders within a country; `models` = the agency's model
-// names (the same strings as items' / profiles' `models`). Stored in trending_account_types (phase-bd).
+// names (the same strings as items' / profiles' `models`). Stored in trending_account_types.
 
 /** an account's status inside an account type: "ready" (history downloaded) · "downloading" · "not_followed" (no history
  *  to open) — or whatever comes next (kept as sent, lower case) */
@@ -262,8 +258,8 @@ export type AccountTypeProfile = {
 };
 
 export type AccountType = {
-  /** the agency's id — the primary key: a uuid (US, FR), or since the agency's CRM import a `crm:<country>:<hex>` id (DE,
-   *  IT, ES, NO, BR — stored from SY1, 2026-10-31: phase-bv widens the key to text) */
+  /** the agency's id — the primary key: a uuid (US, FR), or a CRM import's `crm:<country>:<hex>` id (DE, IT, ES, NO, BR —
+  *  the key is text) */
   id: string;
   name: string;
   /** "US" | "FR" | … (upper case; "" when unsaid) */
@@ -282,10 +278,10 @@ export type AccountType = {
  *  an empty store) */
 export type AccountTypesAnswer = { account_types: AccountType[]; source: TrendingSourceKind; as_of: string | null };
 
-// ── Model briefs (SY1, 2026-10-31 — the agency's mirror contract; stored, no UI yet: docs/TO_IMPLEMENT.md) ───────────────
+// ── Model briefs (stored, no UI yet: docs/TO_IMPLEMENT.md) ──
 // GET /api/v1/model-briefs → { model_briefs: [{ id ("FR:valentine"), country, model, brief, notes, account_types,
 // other_good_accounts, synced_at, etag }] }: how the agency briefs a model (its look, its accounts). Stored in
-// trending_model_briefs (phase-bv) — the row as received in `raw`; deleted_at when the agency no longer lists it.
+// trending_model_briefs — the row as received in `raw`; deleted_at when the agency no longer lists it.
 export type ModelBrief = {
   /** "<country>:<model>" as the agency names it ("US:ember (no face)" — spaces and parentheses included) */
   id: string;

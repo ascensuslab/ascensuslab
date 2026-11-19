@@ -1,18 +1,17 @@
-// Batch copy of trending media in the background (E2, 2026-10-12 — docs/HAIRLINE_PLAN.md E2; supabase/phase-at-copy-
-// jobs.sql). SERVER-ONLY. copy_trending_media ran minutes per profile with nothing to show meanwhile: with `items`
-// (1–50) it now writes ONE copy_jobs row and answers at once with its id; the copies run behind it and
-// get_copy_job(id) reads the progress. The copy itself is the existing one (copy.ts copyItemMedia: originals byte for
-// byte, a file already copied is reused — so a batch that is resumed never copies a file twice), CHUNK items at a time.
+// Batch copy of trending media in the background (supabase/phase-at-copy-jobs.sql). SERVER-ONLY. copy_trending_media
+// with `items` (1–50) writes ONE copy_jobs row and answers at once with its id; the copies run behind it and
+// get_copy_job(id) reads the progress. The copy itself is copy.ts copyItemMedia (originals byte for byte, a file already
+// copied is reused — so a resumed batch never copies a file twice), CHUNK items at a time.
 //
-// A run-like record (the workflow runner's lease pattern, smaller): whoever advances a batch takes its lease first
-// (a conditional update — only when no one holds it, or the holder's lease ran out); every write after that is
-// conditional on lease_token = mine, so two advancers never both write. It advances until the batch is done or its
-// time runs out (a chunk is only started with CHUNK_MIN_MS left), then releases the lease with next_wake_at = now.
+// A lease, like the workflow runner's: whoever advances a batch takes its lease first (a conditional update — only when
+// no one holds it, or the holder's lease ran out); every write after that is conditional on lease_token = mine, so two
+// advancers never both write. It advances until the batch is done or its time runs out, then releases the lease with
+// next_wake_at = now.
 // Who advances it:
 //   • the tool itself, right after answering (next/server after() — the MCP route's 300 s budget);
 //   • get_copy_job, when it finds a batch due and nobody holding it (it kicks the same after(), and answers at once);
-//   • the net: advanceDueCopyJobs(admin, { budgetMs }) — E5 calls it from the minute tick (Fable, 2026-10-12), so a
-//     batch whose server stopped is resumed with no one polling.
+//   • the net: advanceDueCopyJobs(admin, { budgetMs }) from the minute tick, so a batch whose server stopped is resumed
+//     with no one polling.
 // An item that cannot be copied (gone from the feed, an expired link, over the size cap) is recorded with its words and
 // the batch goes on; the batch is `done` when every item has a result (failed_count says how many did not land).
 
@@ -26,12 +25,11 @@ type Obj = Record<string, unknown>;
 
 export const COPY_JOBS_MIGRATION = "run supabase/phase-at-copy-jobs.sql";
 export const MAX_BATCH_ITEMS = 50;
-/** items copied side by side (each copies its own files 4 lanes wide). U10 (2026-10-14, Daniel: the batch is too slow):
- *  3 → 6 — a batch is now only the owner's picks, copied after the Sources review */
+/** items copied side by side (each copies its own files 4 lanes wide) */
 const CHUNK = 6;
-/** a chunk starts while any time is left (U10: 25 s → 0). The deadline (the route's budget less its margin) still ends
- *  the loop; a chunk that outlives the function is lost only in part — its finished files are reused when the next call
- *  (or the tick's net) resumes the batch after the lease (deadline + LEASE_MARGIN_MS) runs out */
+/** a chunk starts while any time is left. The deadline (the route's budget less its margin) still ends the loop; a
+*  chunk that outlives the function is lost only in part — its finished files are reused when the next call (or the
+*  tick's net) resumes the batch after the lease (deadline + LEASE_MARGIN_MS) runs out */
 const CHUNK_MIN_MS = 0;
 /** the lease outlives the advancer's deadline by this much: a copy in flight when the time runs out still lands */
 const LEASE_MARGIN_MS = 60_000;
@@ -154,8 +152,8 @@ export async function advanceCopyJob(
   return { row: await deps.store.get(userId, id), advanced: true };
 }
 
-/** The net (E5 calls it from the minute tick): every batch due and unheld, advanced in turn until `budgetMs` is spent.
- *  Never throws for one batch; → what it did. */
+/** The net (from the minute tick): every batch due and unheld, advanced in turn until `budgetMs` is spent. Never throws
+*  for one batch; → what it did. */
 export async function advanceDueCopyJobs(
   admin: SupabaseClient,
   opts: { budgetMs: number; deps?: Partial<CopyJobDeps> },
@@ -217,7 +215,7 @@ export function copyJobDue(row: CopyJobRow, nowMs: number): boolean {
   return !row.next_wake_at || Date.parse(row.next_wake_at) <= nowMs;
 }
 
-// ── the real store ───────────────────────────────────────────────────────────────────────────────────────────────
+// ── the real store ──
 const COLS = "id, user_id, status, items, results, total, done_count, failed_count, files_count, lease_token, claimed_until, next_wake_at, created_at, updated_at, finished_at";
 const MISSING = new Set(["42P01", "PGRST205", "42703", "PGRST204"]);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

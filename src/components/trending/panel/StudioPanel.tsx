@@ -1,21 +1,11 @@
 "use client";
 
-// The Studio panel — a set's way into the Studio (slice SR3, Studio round 11, 2026-10-31 — CHANGES §4.2–4.5,
-// Trending-Studio.dc.html / Trending-Mixed / Trending-Collapsed; BRIEF decision 8: it REPLACES the Copy sheet for a set —
-// Queue for a set is retired, nothing is paid here). Mounted by Trending's tab and Saved while Select mode is on and the
-// set bar's `Do in the Studio` opened it. The words and the rules: panel/panelModel.ts (pure).
-//   Desktop: where the Copy sheet sat — right 0, top 48, bottom 0, 360 wide, --m-panel at round 11's denser value with
-//     the blur (panel.css), over the grid (the grid doesn't reflow). Header 64: the collapse glyph (H4's — "Collapse —
-//     your settings stay") · `Do 7 in the Studio` over `7 reels from Trending`. Body: Where they go (a 2 × 2 radiogroup —
-//     the door's pictures 44 × 78, picked / can be picked / greyed with the line that says why), For (the Copy sheet's
-//     character chips — useCopyCharacters, the same default rule), the line. Footer: `Open 7 in the Studio →` (black, 40)
-//     + `Nothing is paid here. Each reel shows its price in the Studio.`
-//   Collapsed (§4.4): the bar at right 16, bottom 16, 392 × 64 — expand · the destination's picture · `Wan 3.0 · 7 reels`
-//     over `for Elena/Valentine` · `Open in the Studio`. The set bar stays usable under it.
-//   The phone (390, not drawn — BRIEF decision 11, round 10's "sheets for pickers"): the same body in the shell's bottom
-//     sheet (its Done reads `Collapse`; the picks stay); no collapsed bar (the action bar's Do in the Studio reopens it).
-//   The picks (Where they go, For) live in the H4 store (useCopyData — `dest`, `charPicked`) under the set's key: collapse
-//   and reopen, or change the set, and they are as left; Open clears the key, then the page ends Select mode and goes.
+// The Studio panel — a set's way into the Studio (it replaces the Copy sheet for a set; nothing is paid here). Mounted by
+// Trending and Saved in Select mode when the set bar's `Do in the Studio` opens it; words and rules in panelModel.ts.
+// Desktop: a 360-wide panel on the right over the grid (it doesn't reflow) — Where they go (2 × 2 radiogroup), For (the
+// character chips, useCopyCharacters), footer `Open N in the Studio →`. Collapsed: a 392 × 64 bar bottom-right; the set
+// bar stays usable under it. Phone: the same body in the shell's bottom sheet, no collapsed bar.
+// The picks live in the useCopyData store under the set's key, so collapse/reopen keeps them; Open clears the key.
 
 import { useEffect, useState, type ReactNode } from "react";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -42,14 +32,14 @@ const Svg = ({ d, size = 14, sw = 2.2 }: { d: string; size?: number; sw?: number
     <path d={d} />
   </svg>
 );
-/** the collapse glyph (H4's): two chevrons pointing right; expand: two pointing left; the footer's arrow */
+/** the collapse glyph: two chevrons pointing right; expand: two pointing left; the footer's arrow */
 const I_COLLAPSE = "M6 6l6 6-6 6 M13 6l6 6-6 6";
 const I_EXPAND = "M18 6l-6 6 6 6 M11 6l-6 6 6 6";
 const I_ARROW = "M5 12h14 M13 6l6 6-6 6";
 
 export type PanelChar = Pick<CopyCharacter, "id" | "name" | "avatar">;
 
-/** The panel as drawn — pure (the golden renders it). `collapsed` draws §4.4's bar; `phone` the bottom sheet. */
+/** The panel as drawn — pure (the golden renders it). `collapsed` draws the bar; `phone` the bottom sheet. */
 export function StudioPanelView({ v, chars, charId, collapsed = false, phone = false, canOpen, onPick, onChar, onCollapse, onExpand, onOpen }: {
   v: PanelView;
   /** our characters (null: still loading — the For section waits; [] — none: no For section) */
@@ -170,7 +160,7 @@ export function StudioPanelView({ v, chars, charId, collapsed = false, phone = f
   );
 }
 
-/** The panel with its data: our characters, the H4 store's picks for this set, Open. */
+/** The panel with its data: our characters, the store's picks for this set, Open. */
 export default function StudioPanel({ shape, src, forIds, hint = null, collapsed, phone, onCollapse, onExpand, onOpened }: {
   shape: SetShape;
   src: ReelsSource;
@@ -186,8 +176,8 @@ export default function StudioPanel({ shape, src, forIds, hint = null, collapsed
   onOpened: (href: string) => void;
 }) {
   const chars = useCopyCharacters();
-  // the picks (H4: collapse, don't close) — read on mount, written on every change, re-read for a changed set (the
-  // newest set entry's picks carry over); a cleared scope starts over (the Copy sheet's own pattern)
+  // the picks — read on mount, written on every change, re-read for a changed set (the newest set entry's picks carry
+  // over); a cleared scope starts over
   const ids = shape.entries.map((e) => e.id);
   const key = inputsKey("set", ids);
   const epoch = useInputsEpoch("set");

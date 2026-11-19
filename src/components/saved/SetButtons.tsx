@@ -1,17 +1,14 @@
 "use client";
 
-// The set bars' Saved verbs (slice SV1, 2026-10-19; BRIEF §2 §3): Trending's `Save to…`, the Saved tab's `Move to…` and
-// `Remove` — the set bar's underlined text buttons on desktop (TrendingSelect SetBar's `extra`), 48 × 48 outline icon
-// buttons in the phone's action bar (PhoneSelBar's `extra`). They spend nothing.
-// DL1 (2026-10-27 — docs/HAIRLINE_2026-10.md §12): Download — the Feed's and the Trash's `Download {n}` (the black
-// .tr-copyset look before their verb; the phone: a 48 × 48 icon beside it, "Download {n}"), Saved's third underlined
-// `Download` (the phone: the icon). "Zipping…" and off while a download runs (src/components/feed/useDownloadSet.ts).
+// The set bars' Saved verbs: Trending's `Save to…`, the Saved tab's `Move to…` and `Remove`, and Download — underlined
+// text buttons on desktop (SetBar's `extra`), 48 × 48 outline icons in the phone's action bar. They spend nothing.
+// "Zipping…" and off while a download runs (src/components/feed/useDownloadSet.ts).
 
 import { SAVED_COPY } from "@/lib/saved/model";
 import { TRASH_COPY } from "@/lib/saved/trashModel";
 import { Glyph } from "@/components/saved/SavePicker";
 
-/** DL1: the download glyph — an arrow into a tray (drawn once, here) */
+/** the download glyph — an arrow into a tray (drawn once, here) */
 export const DownloadGlyph = ({ size = 14 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M12 3v12" />
@@ -20,7 +17,7 @@ export const DownloadGlyph = ({ size = 14 }: { size?: number }) => (
   </svg>
 );
 
-/** DL1 desktop (the Feed, the Trash): `Download {n}` — the black set-bar verb's look */
+/** desktop (the Feed, the Trash): `Download {n}` — the black set-bar verb's look */
 export function SetDownloadButton({ n, busy, onClick }: { n: number; busy: boolean; onClick: () => void }) {
   const off = n === 0 || busy;
   return (
@@ -30,7 +27,7 @@ export function SetDownloadButton({ n, busy, onClick }: { n: number; busy: boole
     </button>
   );
 }
-/** DL1 phone (the Feed, the Trash, Saved): the 48 × 48 icon beside the bar's primary; `label` = its words */
+/** phone (the Feed, the Trash, Saved): the 48 × 48 icon beside the bar's primary; `label` = its words */
 export function PhoneSetDownloadButton({ n, busy, label, onClick }: { n: number; busy: boolean; label: string; onClick: () => void }) {
   const off = n === 0 || busy;
   return (
@@ -57,7 +54,7 @@ export function PhoneSetSaveButton({ n, onClick }: { n: number; onClick: () => v
   );
 }
 
-/** desktop: the Saved tab's `Move to…` and `Remove` (+ DL1's `Download` when `onDownload` is given) */
+/** desktop: the Saved tab's `Move to…` and `Remove` (+ `Download` when `onDownload` is given) */
 export function SetMoveButtons({ n, onMove, onRemove, removeLabel = SAVED_COPY.remove, onDownload, busy = false }: {
   n: number;
   onMove: (r: DOMRect) => void;
@@ -83,7 +80,7 @@ export function SetMoveButtons({ n, onMove, onRemove, removeLabel = SAVED_COPY.r
     </>
   );
 }
-/** phone: the folder (Move to…) and Remove (+ DL1's download icon when `onDownload` is given) */
+/** phone: the folder (Move to…) and Remove (+ the download icon when `onDownload` is given) */
 export function PhoneSetMoveButtons({ n, onMove, onRemove, removeLabel = SAVED_COPY.remove, onDownload, busy = false }: {
   n: number;
   onMove: () => void;

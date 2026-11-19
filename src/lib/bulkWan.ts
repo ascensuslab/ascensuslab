@@ -1,20 +1,17 @@
-// Bulk · Wan 3.0 clips mode (docs/CHARACTERS_BULK_WAN.md §8): clips × one character, each clip
-// one Wan 3.0 video on the user's own Atlas key. Bulk's routes, engine and UI were retired in Hairline U8
-// (2026-10-13 — HAIRLINE_PLAN D10; the old batches still read in History); what stays: the batch and item params
-// (§8.1 — old rows), the length rule, the plain job a clip makes (wanItemJob — the MCP's Wan job builder is pinned to
-// it by mcp-act-golden), a clip's own looks (readClipLooks / resolveClipLooks — wan-golden's per-clip block), and the
-// migration words + missing-column test the carousel batch cores (the MCP's) share. Client-safe: types, pure helpers.
+// Wan batches (docs/CHARACTERS_BULK_WAN.md): clips × one character, each clip one Wan 3.0 video on the user's own Atlas
+// key. No app route creates them any more (old batches still read in History); what stays: the batch and item params
+// (old rows), the length rule, the plain job a clip makes (wanItemJob — the MCP's Wan job builder is pinned to it by
+// mcp-act-golden), a clip's own looks (readClipLooks / resolveClipLooks — wan-golden's per-clip block), and the
+// migration words + missing-column test the carousel batch cores share. Client-safe: types, pure helpers.
 
 import { readWanProps, type WanFile } from "@/lib/wan/request";
 import { wardrobePic, type WardrobeItem, type WardrobeKind } from "@/lib/wardrobe";
 import type { WanAnalyzeResult, WanCharacter, WanJob, WanProp, WanRatio, WanResolution } from "@/lib/wan/types";
 
-/** bulk_batches.params of a Wan batch (kind "wan"). Written once by Bulk's batch-wan route (retired in U8) and
- *  never changed: the character is a SNAPSHOT, so editing or deleting the character — or the
- *  wardrobe pictures — later never changes a running batch.
- *  Batches made before the wardrobe library (2026-09-25b) carry `outfitAssetId` /
- *  `backgroundAssetId` (character_assets ids) instead of `outfitId` / `backgroundId`: LEGACY — no
- *  reader uses them (a batch runs with its snapshot's `character.outfit` and `background`). */
+/** bulk_batches.params of a Wan batch (kind "wan"). Written once and never changed: the character is a SNAPSHOT, so
+ *  editing or deleting the character — or the wardrobe pictures — later never changes a running batch. Older batches
+ *  carry `outfitAssetId` / `backgroundAssetId` instead of `outfitId` / `backgroundId`: no reader uses them (a batch runs
+ *  with its snapshot's `character.outfit` and `background`). */
 export type WanBatchParams = {
   kind: "wan";
   characterId: string;
@@ -27,18 +24,16 @@ export type WanBatchParams = {
   background: WanFile | null;
   /** the wardrobe background (wardrobe_items.id) in the snapshot; null = none */
   backgroundId: string | null;
-  /** the labelled references (props, 2026-09-25d) every clip gets, after the background — a
-   *  snapshot like it (readWanProps: ≤ MAX_PROPS, own-storage, label 1–120 on one line, no @).
-   *  Batches made before 2026-09-25d have no `props`: readers treat that as []. */
+  /** the labelled references (props) every clip gets, after the background — a snapshot like it (readWanProps: ≤
+   *  MAX_PROPS, own-storage, label 1–120 on one line, no @). Absent on older batches: readers treat that as []. */
   props: WanProp[];
-  /** Notes for Gemini / the extra instruction for every clip (a clip may override them) */
+  /** Notes for the analysis / the extra instruction for every clip (a clip may override them) */
   notes: string;
   extra: string;
   describe: boolean;
-  /** the batch-wide Gemini toggle: analyze every clip before it is submitted */
+  /** the batch-wide analysis toggle: analyze every clip before it is submitted */
   analyze: boolean;
-  /** `audio` (Sound, 2026-09-26): batch-wide, false = silent videos; batches before it have
-   *  none = on (wanSettings: only an explicit false turns it off) */
+  /** `audio`: batch-wide, false = silent videos; absent = on (wanSettings: only an explicit false turns it off) */
   settings: { resolution: WanResolution; ratio: WanRatio; duration: number | "auto"; audio?: boolean };
   costPerItem: 0;
   clips: number;
@@ -53,18 +48,18 @@ export type WanItemParams = {
   notes?: string;
   extra?: string;
   duration?: number | "auto";
-  /** the clip's own outfit / background (R8, 2026-09-26) — a SNAPSHOT like the batch's: absent =
-   *  the batch's, null = none (the clip keeps its own clothes / background), a picture = that
-   *  wardrobe item's; `outfitId` / `backgroundId` = the wardrobe ids (null = none) for Reuse */
+  /** the clip's own outfit / background — a SNAPSHOT like the batch's: absent = the batch's, null = none (the clip keeps
+   *  its own clothes / background), a picture = that wardrobe item's; `outfitId` / `backgroundId` = the wardrobe ids (null
+   *  = none) for Reuse */
   outfit?: WanFile | null;
   background?: WanFile | null;
   outfitId?: string | null;
   backgroundId?: string | null;
-  /** the clip's own Misc (per-clip Misc, 2026-09-30) — a SNAPSHOT like the batch's `props`: absent =
-   *  the batch's, a list (possibly empty) = THIS clip's references INSTEAD of the batch's (readWanProps'
-   *  rules). The URLs are our files: removing the wardrobe row later never changes the batch. */
+  /** the clip's own Misc — a SNAPSHOT like the batch's `props`: absent = the batch's, a list (possibly empty) = THIS
+   *  clip's references INSTEAD of the batch's (readWanProps' rules). The URLs are our files: removing the wardrobe row
+   *  later never changes the batch. */
   props?: WanProp[];
-  /** written by Bulk's analyze-wan route (retired in U8) */
+  /** the stored analysis */
   analysis?: WanAnalyzeResult;
   analysisUsd?: number;
   analyzedAt?: string;
@@ -72,8 +67,8 @@ export type WanItemParams = {
   analysisBilled?: boolean;
   /** the merged job (after analysis: clip {url, name, seconds} + the snapshot) generate-wan submits */
   job?: WanJob;
-  /** generate-wan's submit claim (2026-09-26): an ISO time while one request is submitting this
-   *  clip; dropped by the link / the failure write; older than the route's maxDuration = stale */
+  /** generate-wan's submit claim: an ISO time while one request is submitting this clip; dropped by the link / the
+   *  failure write; older than the route's maxDuration = stale */
   submitClaim?: string;
 };
 
@@ -81,7 +76,7 @@ export const BULK_WAN_MIGRATION = "run supabase/phase-ac-bulk-wan.sql";
 /** bulk_items.params missing: Postgres 42703 (a read) / PostgREST PGRST204 (a write). */
 export const isMissingColumn = (code: string | null | undefined): boolean => code === "42703" || code === "PGRST204";
 
-/** The notes for Gemini / the extra instruction: readWanJob's limit. */
+/** The notes for the analysis / the extra instruction: readWanJob's limit. */
 export const WAN_TEXT_MAX = 10_000;
 export const WAN_LENGTH_ERROR = "The length must be auto or a whole number of seconds from 2 to 30.";
 
@@ -92,12 +87,10 @@ export function readWanLength(v: unknown): number | "auto" | null {
   return typeof v === "number" && Number.isInteger(v) && v >= 2 && v <= 30 ? v : null;
 }
 
-/** The job a clip item makes before any analysis (§8.3): the clip, the batch's character
- *  snapshot, background and labelled references, the clip's own notes / extra instruction when
- *  it has them (else the batch's), and describe. The clip's own outfit / background (R8) replace
- *  the batch's: a picture = that one, null = none, absent = the batch snapshot's. The clip's own
- *  Misc (`props`, 2026-09-30) replaces the batch's the same way: a list (possibly empty) = those
- *  references, absent = the batch's — the tokens after the background renumber per clip. */
+/** The job a clip item makes before any analysis: the clip, the batch's character snapshot, background and labelled
+ *  references, the clip's own notes / extra instruction when it has them (else the batch's), and describe. The clip's
+ *  own outfit / background replace the batch's: a picture = that one, null = none, absent = the batch snapshot's. The
+ *  clip's own Misc (`props`) replaces the batch's the same way — the tokens after the background renumber per clip. */
 export function wanItemJob(
   item: { source_url: string; params?: WanItemParams | null },
   batch: Pick<WanBatchParams, "character" | "background" | "notes" | "extra" | "describe"> & { props?: WanProp[] | null },
@@ -120,9 +113,9 @@ export function wanItemJob(
   return job;
 }
 
-// ── a clip's own outfit / background (R8) and Misc (2026-09-30): the body's clips[i].overrides ──
-/** One clip's look as the body gives it: absent = the batch's, null = none, a wardrobe id; `props`
- *  absent = the batch's Misc, a list (possibly empty) = the clip's own references instead. */
+// ── a clip's own outfit / background and Misc: the body's clips[i].overrides ──
+/** One clip's look as the body gives it: absent = the batch's, null = none, a wardrobe id; `props` absent = the batch's
+ *  Misc, a list (possibly empty) = the clip's own references instead. */
 export type WanClipLook = { outfitId?: string | null; backgroundId?: string | null; props?: WanProp[] };
 const LOOK_KIND: Record<"outfitId" | "backgroundId", Exclude<WardrobeKind, "misc">> = { outfitId: "outfit", backgroundId: "background" };
 const LOOK_WORD: Record<Exclude<WardrobeKind, "misc">, string> = { outfit: "That outfit", background: "That background" };

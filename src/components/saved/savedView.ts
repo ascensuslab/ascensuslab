@@ -1,8 +1,4 @@
-// Saved — the views' pure parts (slice SV1, 2026-10-19; docs/SAVED.md). Client-safe; the goldens render from them.
-//   pickerRowsOf   the Save to… / Move to… picker's rows: the tree (searched, disclosed), each with its count, and
-//                  `already` = every reel being saved already sits in that folder ("Already here", a check)
-//   paneRowsOf     the Saved tab's tree pane: All saved, then the folders (disclosed), each with its count
-//   saveCharacterOf  a set's For character: the one they share, else the page's Character, else none
+// Saved — the views' pure parts (docs/SAVED.md). Client-safe; the goldens render from them.
 
 import { MAX_DEPTH, flatTree, searchTree, subtreeIds, type SavedFolderNode, type SavedFolderRow } from "@/lib/saved/model";
 
@@ -38,7 +34,7 @@ export const rowsOfTree = (tree: readonly SavedFolderNode[]): SavedFolderRow[] =
 /** a folder can take a new subfolder (the depth cap) */
 export const canNest = (n: Pick<SavedFolderNode, "level"> | null): boolean => !n || n.level < MAX_DEPTH;
 
-/** `count` = the folder's saves (both kinds, its subfolders' too); `outputs` = how many of them are outputs (SO1) */
+/** `count` = the folder's saves (both kinds, its subfolders' too); `outputs` = how many of them are outputs */
 export type PaneRow = { id: string; name: string; level: number; count: number; outputs: number; kids: boolean; open: boolean };
 export function paneRowsOf(tree: readonly SavedFolderNode[], open: ReadonlySet<string>): PaneRow[] {
   return flatTree(tree, open).map((f) => ({ id: f.id, name: f.name, level: f.level, count: f.total, outputs: f.outputs ?? 0, kids: f.children.length > 0, open: open.has(f.id) }));

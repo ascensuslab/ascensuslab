@@ -1,11 +1,8 @@
-// The Feed's queued cards (slice FQ1, 2026-10-25 — opus5-changes/2026-10-25-feed-queued/BRIEF.md; Daniel: "make it so it
-// shows in feed even what's queued but has an indicator that it's not yet being generated, and if it fails on any of
-// those steps it will then not display there anymore or show something"). PURE; no React, no browser —
-// scripts/feed-ui-golden.mts (s) imports it as is.
+// The Feed's queued cards: show a run in the Feed before it makes its row, and take the card away if it fails. PURE; no
+// React, no browser — scripts/feed-ui-golden.mts imports it as is.
 // A workflow run writes its generations row only when its model step starts (nodes/model.ts startModelRun; a gpu step's
-// row likewise): the LLM steps before it make none, so until FQ1 a run lived only in History for its first 20–90 s.
-// Now the Feed draws ONE queued card per open run (a batch: per child item) about a character that has no row in the
-// Feed yet:
+// row likewise): the LLM steps before it make none. So the Feed draws ONE queued card per open run (a batch: per child
+// item) about a character that has no row in the Feed yet:
 //   - the data: GET /api/workflows/runs?open=1 (src/lib/workflows/openRuns.ts — the server compacts each run's definition
 //     into its steps' words, so the browser never reads a definition: a built-in carries ≈ 100 KB of scripts) →
 //     `OpenAnswer` { runs, defs, skip }; Realtime on workflow_runs + workflow_steps patches the statuses between reads
@@ -17,10 +14,10 @@
 //     same React key (queuedKeyOf = `run:{runId}` / `run:{runId}:{itemIndex}` — feedItems gives the run's first row's
 //     first output that key: no remount, no double).
 //   - its foot line (queuedLineOf): `Queued` before a paid step ran; the paid step that runs, by its own words and its
-//     model ("Who is who · Gemini 3.8 Flash", "Write the prompt · Gemini 3.8 Flash", "Wan 3.0" — the model-disclosure
-//     rule; the hosts never named); a free step (measure, character, script, template — FR) is never named: the line
-//     keeps the last paid step that finished, else `Queued`; paused → `Waiting for your review` + Open (→ History's run).
-//     No price (free is never displayed; the run's quote lives in History).
+//     model ("Who is who · Gemini 3.8 Flash", "Write the prompt · Gemini 3.8 Flash", "Wan 3.0"; the hosts never named); a
+//     free step (measure, character, script, template) is never named: the line keeps the last paid step that finished,
+//     else `Queued`; paused → `Waiting for your review` + Open (→ History's run). No price (free is never displayed; the
+//     run's quote lives in History).
 //   - failed: the card leaves and ONE toast per run (a batch: per batch) `Run failed · {step label}` · Open
 //     (→ /history/<run>) — only for a run this page showed a card for; cancelled: the card leaves, no toast.
 
@@ -31,7 +28,7 @@ type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
-/** The words (FQ1 brief "Behaviour"). */
+/** The words. */
 export const QUEUED_COPY = {
   queued: "Queued",
   paused: "Waiting for your review",
@@ -58,7 +55,7 @@ export type OpenStep = {
   key: string;
   /** "Who is who · Gemini 3.8 Flash" · "Wan 3.0" · "Measure the clip" (the step's own title + its model) */
   label: string;
-  /** costs (llm · model · gpu); a free step (FR) is never named on the card */
+  /** costs (llm · model · gpu); a free step is never named on the card */
   paid: boolean;
 };
 /** A run's definition as the card needs it (shared by a batch's children: keyed by the root run — the batch, else the
@@ -200,7 +197,7 @@ export const openIdsOf = (state: QueuedState): string[] =>
 // ── what shows ──
 /** The runs that draw a card (see the header): open, not a paused Studio Prepare, about a character, no row of theirs
  *  among the Feed's rows (`jobs` — every row it holds, not only the ones it draws: a run whose row is not a Feed row
- *  shows nothing, RB1's rule). Newest first. */
+ *  shows nothing). Newest first. */
 export function shownQueued(state: QueuedState, jobs: readonly Job[]): QueuedCard[] {
   const withRow = new Set<string>();
   for (const j of jobs) {

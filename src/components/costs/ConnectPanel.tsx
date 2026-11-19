@@ -1,13 +1,8 @@
 "use client";
 
-// The Claude connector (R2, 2026-10-17 — opus5-changes/2026-10-17-agent-tab/BRIEF.md §3: "Connect → Costs"): a box on
-// Costs (/credits, under the Atlas keys box; /credits#connect scrolls to it — the account menu's Connect) with the same
-// body the Agent tab's Connect panel had (Hairline A1, 2026-10-12), moved, not rewritten: today's AgentConnect
-// (2026-10-02, opus5-changes/2026-10-02-mcp/PLAN.md) on the Hairline tokens — the same route (/api/account/api-tokens),
-// the URL in full only right after it is made, New token = rotate, the switch / the daily cap / jobs in flight, the
-// status, Revoke. Every word is AgentConnect's; the box's title is the brief's "Claude connector". The Agent tab's
-// status button (ConnectButton: "Claude · Connected · 78 tools") went with the tab.
-// ST1 (2026-11-05): the box moved with the keys to Settings (`/settings#connect`, SettingsPage.tsx), unchanged.
+// The Claude connector: a box on Settings (`/settings#connect` scrolls to it — the account menu's Connect). The route is
+// /api/account/api-tokens; the URL is shown in full only right after it is made; New token = rotate; the switch, the daily
+// cap, jobs in flight, the status, Revoke.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { confirm } from "@/components/ui/Dialog";
 import { toast } from "@/components/ui/feedback";
@@ -16,7 +11,7 @@ import { fmtUsd } from "@/lib/pricing";
 import { BRAND } from "@/lib/brand";
 
 const ROUTE = "/api/account/api-tokens";
-const PROD_ORIGIN = BRAND.appUrl; // BR1: the brand's final host (www)
+const PROD_ORIGIN = BRAND.appUrl; // the brand's final host (www)
 const URL_HOLDER = "<your connector URL>";
 
 export type ConnectState = { tokens: TokenView[]; inFlight: number };
@@ -36,8 +31,8 @@ export const CONNECT_COPY = {
   off: "Off",
 } as const;
 
-/** The id the box carries: /settings#connect (the account menu's Connect, the empty reviews board's Connect) lands on it
- *  (ST1, 2026-11-05: the box moved from Costs to Settings). */
+/** The id the box carries: /settings#connect (the account menu's Connect, the empty reviews board's Connect) lands on
+*  it. */
 export const CONNECT_ANCHOR = "connect";
 
 /** The newest live token decides the word: "Connected" (on), "Off" (switched off), none (no token yet). */
@@ -276,9 +271,8 @@ export function ConnectBoxView({ st, notSetUp, take }: { st: ConnectState | null
   );
 }
 
-/** Settings' "Claude connector" box (ST1; on Costs before): reads the tokens once (GET only until the owner acts) and, when
- *  the page was opened at /settings#connect, brings itself into view inside the page's own scroller (never the window — no
- *  page scroll). */
+/** Settings' "Claude connector" box: reads the tokens once (GET only until the owner acts) and, when the page was opened
+*  at /settings#connect, brings itself into view inside the page's own scroller (never the window — no page scroll). */
 export function ConnectBox({ className = "co-keys co-connect" }: { className?: string }) {
   const conn = useConnection();
   const ref = useRef<HTMLElement | null>(null);

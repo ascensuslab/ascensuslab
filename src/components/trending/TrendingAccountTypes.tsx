@@ -1,18 +1,12 @@
 "use client";
 
-// Trending · Account types (AT1, 2026-10-16 — opus5-changes/2026-10-16-account-types/BRIEF.md §3; the agency's spec
-// docs/agency/ACCOUNT_TYPES_SPEC_2026-10-16.md "UI to build"; built straight from the spec in Hairline, no designer round —
-// Daniel's call). The agency's categories of accounts, read-only.
-// The list: one collapsible block per account type, closed by default, ordered by `position` within a country, the
-// countries as sections when Country = All. A block's header (48 high, padding 0 16px, gap 10): the disclosure chevron,
-// the name 15/600, "{n} accounts · {reels} reels" 12.5 --m-mute tabular, the model chips (our character's — a 16 px avatar +
-// the name — when D14 maps the agency's name, else a plain chip with the agency's name), and "Notion ↗" quiet at the end.
-// Its body: the accounts as the Profiles cards (TrendingProfiles: avatar, the network glyph, @handle, name, "{reels} reels ·
-// {posts} posts") + a status chip — ready: none; downloading: a muted "downloading"; not_followed: a muted "not followed"
-// and the card is not clickable; in_notion false: a muted "removed" tag. A click opens the library (?profile=<handle>).
-// Phone (≤ 700 px): the same blocks 1-up; the header wraps (name, then the stats and chips); cards as the Profiles phone cards.
-// Data: useAccountTypes (GET /api/trending/account-types — the server syncs first when the table is older than 10 minutes),
-// again on window focus.
+// Trending · Account types: the agency's categories of accounts, read-only (docs/agency/ACCOUNT_TYPES_SPEC_2026-10-16.md).
+// One collapsible block per type (closed by default, by `position` within a country; countries as sections when
+// Country = All). The header: chevron, name, "{n} accounts · {reels} reels", the model chips (our character when the
+// agency's name maps to one, else a plain chip), "Notion ↗". The body: the accounts as Profiles cards + a status chip
+// (downloading / not followed — not clickable / removed). A click opens the library (?profile=<handle>).
+// Data: useAccountTypes (GET /api/trending/account-types — the server syncs first when older than 10 minutes), again on
+// window focus.
 
 import { useEffect, useState } from "react";
 import type { AccountType, AccountTypesAnswer, TrendingSourceKind } from "@/lib/trending/types";

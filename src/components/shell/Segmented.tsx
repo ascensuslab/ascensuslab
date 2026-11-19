@@ -1,10 +1,8 @@
 "use client";
 
-// The segmented control (the phone package's README "Segmented control"; also the strip's tab switches "Feed | Trending",
-// "Workflows | Models", "Thread | Reviews 8"): track 32 px (36 inside content), padding 2, radius 6, --m-sel; segments
-// radius 4, padding 0 12px, 13 px (13.5 in content); on = --m-glass-3 + 0 1px 2px rgba(0,0,0,.15), 600; off =
-// transparent, 500, --m-mute. The drawn 32 / 36 px keep their size; a 44 px hit area is added around them (BRIEF-COMMON
-// "The phone": "the 32–36 px controls keep their drawn size with a 44 px hit area").
+// The segmented control: track 32 px (36 inside content), padding 2, radius 6, --m-sel; segments radius 4, padding 0
+// 12px, 13 px (13.5 in content); on = --m-glass-3 + 0 1px 2px rgba(0,0,0,.15), 600; off = transparent, 500, --m-mute.
+// The drawn 32 / 36 px keep their size; a 44 px hit area is added around them.
 // Two kinds: links (a switch between routes — <nav>, aria-current on the lit one) or buttons (local state —
 // role="group", aria-pressed). A segment's count (e.g. "Reviews 8") is tabular after the label.
 

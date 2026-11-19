@@ -1,25 +1,23 @@
-// Carousels — sending ONE slide again (PLAN.md "The flow" steps 6–7). SERVER ONLY.
-//   auto   — the settle (wanSettle) saw Atlas fail a slide with the content-filter wording
-//            (isDeclinedReason) and the slide has not been retried yet (params.carousel.retried < 1):
-//            the same prompt goes again, the row stays `processing` (the card never shows failed);
+// Carousels — sending ONE slide again (docs/CAROUSELS.md). SERVER ONLY.
+//   auto   — the settle (wanSettle) saw Atlas fail a slide with the content-filter wording (isDeclinedReason) and the
+//            slide has not been retried yet (params.carousel.retried < 1): the same prompt goes again, the row stays
+//            `processing` (the card never shows failed);
 //   manual — POST /api/carousel/retry on a `failed` slide (no cap): back to `processing`, error cleared.
-// No Gemini again: the row's stored prompt and its stored Atlas inputs (params.carousel.inputs).
-// If Atlas answers the submit with a 4xx other than 401 / 403 / 429 (an input URL that expired, say —
-// a 4xx means no job was started, nothing billed), the photo (and the face reference when the slide
-// uses it) are fetched from OUR storage again, uploaded again, and the submit is sent once more.
+// No Gemini again: the row's stored prompt and its stored Atlas inputs (params.carousel.inputs). If Atlas answers the
+// submit with a 4xx other than 401 / 403 / 429 (an expired input URL, say — a 4xx means no job started, nothing billed),
+// the photo (and the face reference when the slide uses it) are re-uploaded from OUR storage and the submit is sent once
+// more.
 //
-// The race rule (the webhook, a reconcile and the cron may all see the same failed prediction):
-// the CLAIM comes before any paid call — one conditional write that takes the row off its old
-// prediction (provider_job_id → null, the retry counted, params.resubmittedAt = now; auto: only while
-// the row is still `processing` on THAT prediction; manual: only while it is `failed`). Exactly one
-// caller wins it; the others see 0 rows and send nothing. Then the submit, then the stamp
-// ("atlas:<new id>", conditional on the row still being ours: processing, no id). params.resubmittedAt
-// restarts the settle's clock (wanSettle atlasClockStart): the 15-min orphan rule and the 45-min
-// limit count from the resubmit, not from the carousel's creation. A failed submit fails the row
-// (conditional) with words; a failed stamp leaves the row processing without an id (the prediction IS
-// running and billed — the orphan rule fails it after 15 min, as for a Wan video).
-// Also here (shared with start.ts, kept out of it so wanSettle → retry has no import cycle):
-// keyRefusedWords, uploadPicture. Keys and Atlas URLs are never logged.
+// The race rule (the webhook, a reconcile and the cron may all see the same failed prediction): the CLAIM comes before
+// any paid call — one conditional write that takes the row off its old prediction (provider_job_id → null, the retry
+// counted, params.resubmittedAt = now; auto: only while the row is still `processing` on THAT prediction; manual: only
+// while it is `failed`). Exactly one caller wins; the others see 0 rows and send nothing. Then the submit, then the
+// stamp ("atlas:<new id>", conditional on the row still being processing with no id). params.resubmittedAt restarts the
+// settle's clock (wanSettle atlasClockStart): the 15-min orphan rule and the 45-min limit count from the resubmit. A
+// failed submit fails the row (conditional) with words; a failed stamp leaves the row processing without an id (the
+// prediction IS running and billed — the orphan rule fails it after 15 min, as for a Wan video).
+// keyRefusedWords and uploadPicture live here (shared with start.ts) so wanSettle → retry has no import cycle.
+// Keys and Atlas URLs are never logged.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { submitNanoEdit, uploadMedia } from "@/lib/atlas";
@@ -49,8 +47,8 @@ export const uploadKeyStatus = (error: string): number | null => {
 
 const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "image/heic": "heic", "image/avif": "avif" };
 
-/** One of OUR storage pictures → uploaded to Atlas (uploadMedia, wanStart's proven path) → the URL
- *  Atlas reads. The file goes as it is (originals are sacred: never re-encoded). Throws with words. */
+/** One of OUR storage pictures → uploaded to Atlas (uploadMedia) → the URL Atlas reads. The file goes as it is (never
+ *  re-encoded). Throws with words. */
 export async function uploadPicture(
   key: string,
   src: string | { bytes: Buffer; contentType: string },
@@ -101,8 +99,8 @@ export async function retryCarouselSlide(
     /** extra keys merged into the row's params at the claim (the MCP server's `via` stamp, so the token's daily
      *  cap counts the resend); the core's own keys win */
     extraParams?: Record<string, unknown>;
-    /** OF1 (2026-11-05): the account's owner-id set the slide's photo is checked against (storageOwners — the MCP's ctx);
-     *  absent = read here once, before the claim (the auto path from wanSettle has no session) */
+    /** the account's owner-id set the slide's photo is checked against (storageOwners — the MCP's ctx); absent = read
+     *  here once, before the claim (the auto path from wanSettle has no session) */
     ownerIds?: readonly string[];
   },
 ): Promise<RetryCarouselResult> {
@@ -110,7 +108,7 @@ export async function retryCarouselSlide(
   const deadline = opts.deadlineMs ?? Date.now() + 120_000;
   const left = () => deadline - Date.now();
 
-  // ── the row, fresh ─────────────────────────────────────────────────────────
+  // ── the row, fresh ──
   const { data, error } = await admin
     .from("generations")
     .select(`${ROW_COLUMNS}, r2_prefix, atlas_key_id`)
@@ -134,7 +132,7 @@ export async function retryCarouselSlide(
   const prompt = (fresh.prompt ?? "").trim() ? (fresh.prompt as string) : "";
   if (!prompt) return { ok: false, status: 400, error: RETRY_WORDS.noPrompt, outcome: "unchanged" };
 
-  // ── the key ────────────────────────────────────────────────────────────────
+  // ── the key ──
   let key = opts.key ?? null;
   let keyInfo: { id: string; name: string; last4: string } | null = null;
   if (!key) {
@@ -145,11 +143,11 @@ export async function retryCarouselSlide(
     keyInfo = { id: active.id, name: active.name, last4: active.last4 };
   }
   const keyName = keyInfo?.name ?? keyNameOf(fresh.params) ?? "your key";
-  // OF1: the account's owner-id set (a re-upload checks the photo against it — a photo moved into the team keeps its
-  // former account's id in its key); read once, before the claim — unread throws (nothing claimed, nothing sent)
+  // the account's owner-id set (a re-upload checks the photo against it); read once, before the claim — unread throws
+  // (nothing claimed, nothing sent)
   const owners = opts.ownerIds ?? (await ownerIdsOf(admin, userId));
 
-  // ── the claim (before anything is paid) ────────────────────────────────────
+  // ── the claim (before anything is paid) ──
   const p = isObj(fresh.params) ? fresh.params : {};
   const { settledBy: _sb, settledAt: _sa, progress: _pr, ...rest } = p;
   void _sb;
@@ -226,7 +224,7 @@ export async function retryCarouselSlide(
       return failNow(sub.httpStatus === 401 || sub.httpStatus === 403 ? keyRefusedWords(keyName, sub.httpStatus) : sub.error);
     }
 
-    // ── the stamp ────────────────────────────────────────────────────────────
+    // ── the stamp ──
     const jobRef = JOB_PREFIX + sub.id;
     const stamp = () =>
       admin

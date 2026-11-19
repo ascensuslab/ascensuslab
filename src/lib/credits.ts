@@ -26,6 +26,4 @@ export async function getGenerationCost(db: SupabaseClient): Promise<number> {
   );
 }
 
-// (The SKY per-video credit cost — app_settings "credit_cost_per_video" —
-// retired with the generator on 2026-09-24. Wan 3.0 videos bill the user's
-// own Atlas key and cost 0 credits.)
+// (Wan 3.0 videos bill the user's own Atlas key and cost 0 credits.)

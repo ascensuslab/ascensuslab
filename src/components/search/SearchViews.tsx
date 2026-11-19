@@ -1,9 +1,8 @@
-// Search · ⌘K — the result views, pure markup (Hairline A2, 2026-10-13 — round 7 CHANGES §2 "Parts", Search.dc.html; the
-// phone package's CHANGES §2 "Search", P-Search.dc.html). No hooks: the palette (shell/Palette.tsx) and the phone screen
+// Search · ⌘K — the result views, pure markup. No hooks: the palette (shell/Palette.tsx) and the phone screen
 // (shell/PhoneSearch.tsx) own the state; the shell golden renders these to a string.
-//   Desktop: group labels (26 px, 11/600 --m-faint), 40 px rows (lead 28 × 32: an 18 × 32 still — the 9:16 crop the brief
-//   keeps on desktop — a 24 px avatar, a 17 px icon), the label 13/600 (mono for ids), the sub-line 12.5 --m-mute (red when
-//   failed), the time on the right; one selected row (--m-sel; hover moves it); "Show more" past 8; the no-match line;
+//   Desktop: group labels (26 px, 11/600 --m-faint), 40 px rows (lead 28 × 32: an 18 × 32 still — the 9:16 crop — a
+//   24 px avatar, a 17 px icon), the label 13/600 (mono for ids), the sub-line 12.5 --m-mute (red when failed), the time
+//   on the right; one selected row (--m-sel; hover moves it); "Show more" past 8; the no-match line;
 //   Phone: sections (label 18/16/6, 13/600 --m-mute, a hairline on top), two-line rows ≥ 60 px (lead 34 × 44: stills at
 //   their real shapes — 25 × 44 a clip, 33 × 44 a picture — a 32 px avatar, a 20 px icon), the sub-line clamped to two
 //   lines, no selection.
@@ -42,8 +41,8 @@ const plainClick = (e: MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey
 function LeadSlot({ lead, phone }: { lead: Lead; phone: boolean }) {
   if (lead.type === "icon") return <Stroke d={ICON[lead.icon]} size={phone ? 20 : 17} />;
   if (lead.type === "avatar") {
-    // previews through the small thumb variant (the originals are never touched — CLAUDE.md "originals are sacred"); INT1
-    // (the reference slots' CHANGES §8): cropped at 50% 30% (search.css); a character with none and a figure → her 01 figure
+    // previews through the small thumb variant (the originals are never touched); cropped at 50% 30% (search.css); a
+    // character with none and a figure → her 01 figure
     // eslint-disable-next-line @next/next/no-img-element
     if (lead.src) return <img className="av" src={thumbUrl(lead.src, 200)} alt="" onError={thumbFallback} />;
     return lead.figure ? (

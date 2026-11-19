@@ -1,17 +1,16 @@
 "use client";
 
-// The Search palette (slice U0 drew the frame, 2026-10-12; slice A2 filled it, 2026-10-13 — round 7 CHANGES §2 "Search ·
-// ⌘K", Search.dc.html; D14: search and jump only, the chat lives in the Agent tab). A Spotlight-style box over a light
-// scrim. Opened by the strip's field, by ⌘K / Ctrl-K, and by openSearch(prefill) from any screen;
-// Strip.tsx owns the open state. Esc and a click on the scrim close it.
+// The Search palette (search and jump only). A Spotlight-style box over a light scrim. Opened by the strip's field, by
+// ⌘K / Ctrl-K, and by openSearch(prefill) from any screen; Strip.tsx owns the open state. Esc and a click on the scrim
+// close it.
 //   - The input (autofocused; a prefill arrives selected), "esc".
 //   - The results (src/components/search/SearchViews.tsx): the groups in their fixed order, one selected row (typing
 //     resets it to the first; ↑ / ↓ move — no wrap, the caret stays; hover moves it), ↵ opens the selected thing (and
 //     remembers it in Recent), "Show more" past 8. The empty state: Recent + suggestions, the first selected.
 //   - The footer: ↑↓ move · ↵ open · Search and jump only.
 // Rendered OUTSIDE the strip's header (a sibling of it): a popup never sits inside an element with its own backdrop
-// blur (round 7 CLAUDE.md "Rules added"). PaletteView is the pure markup (the shell golden renders it). Its sheet,
-// src/components/search/search.css, loads in (app)/layout.tsx (tsx loads no CSS — the goldens import this file).
+// blur. PaletteView is the pure markup (the shell golden renders it). Its sheet, src/components/search/search.css,
+// loads in (app)/layout.tsx (tsx loads no CSS — the goldens import this file).
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -19,7 +18,7 @@ import { PaletteFoot, PaletteResults } from "@/components/search/SearchViews";
 import { rememberRecent, useSearch } from "@/components/search/useSearch";
 import { SEARCH_COPY, isGroupKey, moveSel, stopsOf, type SearchGroup } from "@/lib/search/model";
 
-/** The palette's strings (CHANGES §2 "Copy"). */
+/** The palette's strings. */
 export const PALETTE_COPY = {
   dialog: SEARCH_COPY.dialog,
   placeholder: SEARCH_COPY.placeholder,

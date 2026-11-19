@@ -1,11 +1,9 @@
 "use client";
 
 // Feedback primitives — sheet.css .rs-toast/.rs-empty/.rs-banner/.rs-skeleton.
-// Toast contract (Addendum 01): bottom-right, stacked upward, 380px max;
-// errors persist until dismissed, success auto-dismisses at 6s.
-// Fire from anywhere: toast({ kind, title, detail }) — <ToastHost/> renders.
-// UI2 (2026-11-11 — the reference slots' failed upload, CHANGES §2 "Failed": "the red clears … when the toast closes"):
-// `onDismiss` runs once when the toast leaves — its ×, its action, or the ok toast's 6 s.
+// Toasts: bottom-right, stacked upward, 380px max; errors persist until dismissed, success auto-dismisses at 6s.
+// Fire from anywhere: toast({ kind, title, detail }) — <ToastHost/> renders. `onDismiss` runs once when the toast leaves
+// (its ×, its action, or the 6 s timeout).
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
@@ -15,7 +13,7 @@ export type ToastInput = {
   detail?: string;
   /** Optional inline action (drop 9's add-to-model Undo). Runs, then dismisses. */
   action?: { label: string; run: () => void };
-  /** UI2: runs once when the toast leaves (× · its action · an ok toast's 6 s) */
+  /** runs once when the toast leaves (× · its action · an ok toast's 6 s) */
   onDismiss?: () => void;
 };
 type ToastItem = ToastInput & { id: number };

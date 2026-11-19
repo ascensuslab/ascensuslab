@@ -1,10 +1,10 @@
 "use client";
 
-// The swap rows' live progress, read where the Feed's poll does not run (slice PG1, 2026-10-19): the Studio's Image
-// stage (useImage folds ONE call into its 3 s run-view tick — no second timer) and History's run view (this hook, every
-// SWAP_POLL_MS while a gpu step runs). Both ask GET /api/swap/status — the route settles / refreshes each row against
-// the worker and answers its live progress (docs/SWAP_QWEN21.md). The Feed keeps its own poll (useJobsFeed: the same
-// route, merged onto its cards); no page mounts two of these for the same row.
+// The swap rows' live progress, read where the Feed's poll does not run: the Studio's Image stage (useImage folds ONE
+// call into its 3 s run-view tick — no second timer) and History's run view (this hook, every SWAP_POLL_MS while a gpu
+// step runs). Both ask GET /api/swap/status — the route settles / refreshes each row against the worker and answers its
+// live progress (docs/SWAP_QWEN21.md). The Feed keeps its own poll (useJobsFeed: the same route, merged onto its cards);
+// no page mounts two of these for the same row.
 
 import { useEffect, useState } from "react";
 import { SWAP_POLL_MS } from "@/lib/jobs";

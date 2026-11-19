@@ -1,10 +1,10 @@
 "use client";
 
-// The run view's typed blocks, drawn (slice U2, 2026-10-12 — round 7 CHANGES §7 "Run view › Blocks"): key / value rows
-// (≥ 30 px, the key 120 px), files (84 × 149, the @tag the prompt uses top-left, the caption under), text boxes (prose
-// 13 px / JSON 11.5 mono, pre-wrap, each with its max height, scrolling inside), the error block (the head in red, the
-// line, what it was doing), a finished step's media (opens the lightbox) and a plain note. Markup only — RunView.tsx
-// wires it; scripts/runs-ui-golden.mts renders it to a string. The values are Run.dc.html's (run.css).
+// The run view's typed blocks, drawn: key / value rows (≥ 30 px, the key 120 px), files (84 × 149, the @tag the prompt
+// uses top-left, the caption under), text boxes (prose 13 px / JSON 11.5 mono, pre-wrap, each with its max height,
+// scrolling inside), the error block (the head in red, the line, what it was doing), a finished step's media (opens the
+// lightbox) and a plain note. Markup only — RunView.tsx wires it; scripts/runs-ui-golden.mts renders it to a string.
+// The values are in run.css.
 
 import VideoStill from "@/components/ui/VideoStill";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -25,7 +25,6 @@ function FileThumb({ f }: { f: FileCard }) {
   );
 }
 
-/** one typed block (CHANGES §7 "Blocks") */
 /** a file on the phone: 112 px tall at its real shape (the still's own shape — the img's width follows), the tag at inset 4 */
 function PhoneFile({ f }: { f: FileCard }) {
   return (

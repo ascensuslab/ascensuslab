@@ -1,21 +1,17 @@
-// Reviews — the store (Hairline A1, 2026-10-12). SERVER ONLY (the service-role client, every read and write scoped to the
-// user). One module for both doors: the MCP tools (src/lib/mcp/tools/reviews.ts — present / get / list / close) and the
-// app's routes (src/app/api/reviews/** — the board, the marks, Send, Queue). The table is supabase/phase-au-reviews.sql.
+// Reviews — the store. SERVER ONLY (the service-role client, every read and write scoped to the user). One module for
+// both doors: the MCP tools (src/lib/mcp/tools/reviews.ts) and the app's routes (src/app/api/reviews/**).
 //   createReview     present_review: validates the items of the kind, the character is the user's, number = max + 1 per
 //                    (user, kind) — the unique index decides a clash, retried
 //   patchReview      the marks (merged; null clears one) + the settings changes while the review is waiting; a field that
-//                    `reprices` asks the engine again (estimate_factor); marked_at
-//   sendReview       the other kinds: status marked, locked (CHANGES §5 "Acted on")
-//   queueReview      a plan: LOCKED FIRST (conditional on waiting — two clicks start one run), then ONE workflow run with the
-//                    approved items through the engine's run route (the UI's own entry: its validation, its estimate, the
-//                    worker's wake); the run's id → run_ids; a refused run unlocks the review again (D16: no confirm)
+//                    `reprices` asks the engine again (estimate_factor)
+//   sendReview       the other kinds: status marked, locked
+//   queueReview      a plan: LOCKED FIRST (conditional on waiting — two clicks start one run), then ONE workflow run with
+//                    the approved items through the engine's run route; a refused run unlocks the review again
 //   closeReview      close_review: done / cancelled (+ run ids)
-//   afterRunSettled  the settle hook (src/lib/workflows/settleHook.ts): a queued plan whose run ended → done, and the app
-//                    makes the Results review for that run (created_by 'app', the same run id in run_ids; made once)
-//   settleDue        the same check on read (the board, get_review): a run that ended outside a settle (an LLM step
-//                    failing in the tick) still closes its plan
-// The engine is reached through ReviewsDeps (the golden swaps in a fake): its run route for a run, its store's reads for
-// the run's children and their jobs. Nothing here writes a run, a step or a job.
+//   afterRunSettled  the settle hook: a queued plan whose run ended → done, and the app makes the Results review for that
+//                    run (made once)
+//   settleDue        the same check on read: a run that ended outside a settle still closes its plan
+// The engine is reached through ReviewsDeps (the golden swaps in a fake). Nothing here writes a run, a step or a job.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   Decisions as DecisionsSchema,
@@ -56,9 +52,8 @@ export class ReviewError extends Error {
 
 // ── the engine, behind a seam ─────────────────────────────────────────────────────────────────────────────────────
 export type RunStart = { workflow: string; inputs: Obj; items: Obj[]; characterId: string | null; note: string; stopAfter?: string };
-/** SD1 (2026-10-15 — docs/SEEDANCE25_HANDOFF.md §6 rule 1, "the human checkpoint stays"): the step a queued plan's run
- *  pauses after, per workflow — Video · Seedance 2.5 stops once its prompt is written and patched, so it is read before
- *  anything is paid (the run view's Continue / the agent's continue_run go on) */
+/** the step a queued plan's run pauses after, per workflow — Video · Seedance 2.5 stops once its prompt is written and
+ *  patched, so it is read before anything is paid (the run view's Continue / the agent's continue_run go on) */
 export const PLAN_STOP_AFTER: Readonly<Record<string, string>> = { "builtin:seedance": "patches" };
 export type RunState = { id: string; status: string; parentRunId: string | null; items: number; itemsDone: number; paidUsd: number; estimatedUsd: number };
 export type ChildResult = { itemIndex: number; status: string; error: string | null; outputs: { url: string | null; posterUrl: string | null; status: string; error: string | null }[] };
@@ -292,7 +287,7 @@ function checkMark(r: ReviewRow, key: string, m: ItemDecision): string | null {
   if (r.kind === "compare" && m.pick && !["before", "after", "neither"].includes(m.pick)) return `${key}: before, after or neither`;
   if (r.kind === "custom") {
     const it = r.items.find((x) => x.key === key) as CustomItem | undefined;
-    // R1: a mark item takes good / fix / skip (+ a note); the other custom choices never take those words
+    // a mark item takes good / fix / skip (+ a note); the other custom choices never take those words
     if (it?.choice === "mark" && m.decision && !["good", "fix", "skip"].includes(m.decision)) return `${key}: good, fix or skip`;
     if (it && it.choice !== "mark" && (m.decision === "good" || m.decision === "fix")) return `${key}: good / fix is for a mark item`;
     const ids = new Set(it ? (it.options ?? []).map((x) => x.id) : []);
@@ -303,8 +298,8 @@ function checkMark(r: ReviewRow, key: string, m: ItemDecision): string | null {
   return null;
 }
 
-/** The marks + the settings changes (CHANGES §5 "Behaviour (frame)"), while the review waits. Merged into the row as
- *  read and written only over that version (updated_at) — a clash (another mark landed meanwhile) merges again. */
+/** The marks + the settings changes, while the review waits. Merged into the row as read and written only over that
+ *  version (updated_at) — a clash (another mark landed meanwhile) merges again. */
 export async function patchReview(admin: SupabaseClient, userId: string, id: string, patch: DecisionsPatch): Promise<ReviewRow> {
   for (let attempt = 0; attempt < 5; attempt++) {
     const r = await mustRead(admin, userId, id);
@@ -522,10 +517,10 @@ async function finishPlan(admin: SupabaseClient, userId: string, plan: ReviewRow
       ...(plan.model ? { model: plan.model } : {}),
       settings: { fields: spentUsd > 0 ? [{ key: "spent_usd", label: "Spent", kind: "value", value: spentUsd }] : [] },
       items: items as unknown as Obj[],
-      // the thread's line (CHANGES §4, Agent 23:58: "Run fde5 settled: 26 finished, 2 failed, $19.84.")
+      // the thread's line ("Run fde5 settled: 26 finished, 2 failed, $19.84.")
       note: `Run ${shortRun(top.id)} settled: ${fin} finished${bad ? `, ${bad} failed` : ""}${spentUsd > 0 ? `, $${spentUsd.toFixed(2)}` : ""}.`,
     },
-    // "Results 3 · run 41d2" (CHANGES §6 Results "Copy")
+    // "Results 3 · run 41d2"
     { createdBy: "app", runIds: [top.id], titleOf: (n) => `Results ${n} · run ${shortRun(top.id)}` },
   );
   out.made.push(made.id);
@@ -618,7 +613,7 @@ export function agentView(r: ReviewRow): Obj {
       outputs: it.outputs.map((o) => ({
         id: o.id,
         status: o.status,
-        // "everything not picked is a no" (the Agent brief §4.3.3): once sent, an unmarked output reads no
+        // "everything not picked is a no": once sent, an unmarked output reads no
         decision: o.status === "failed" ? "failed" : (per(o.id).decision ?? (r.status === "waiting" ? null : "no")),
         ...(per(o.id).note ? { note: per(o.id).note } : {}),
       })),
@@ -627,7 +622,7 @@ export function agentView(r: ReviewRow): Obj {
     items = r.items.map((it) => {
       const m = per(it.key);
       const c = it as CustomItem;
-      // R1: a mark item answers its mark (good · fix · skip, null while unmarked) and the owner's note
+      // a mark item answers its mark (good · fix · skip, null while unmarked) and the owner's note
       if (c.choice === "mark") return { key: c.key, label: c.label, mark: markOf(m), done: markOf(m) !== null, ...(m.note ? { note: m.note } : {}) };
       return { key: it.key, label: it.label, ...(m.rank ? { rank: m.rank } : {}), ...(m.pick ? { pick: m.pick } : {}), ...(m.decision ? { decision: m.decision } : {}), done: customDone(c, m), ...(m.note ? { note: m.note } : {}) };
     });
@@ -650,7 +645,7 @@ export function agentView(r: ReviewRow): Obj {
     model: r.model,
     counts: { to_mark: c.todo, yes: c.yes, no: c.no, failed: c.failed, total: c.total },
     ...(est != null && est > 0 ? { estimate_usd: est } : {}),
-    // U10: a Sources review's picks in its order — the ids to copy (copy_trending_media items) once it is sent
+    // a Sources review's picks in its order — the ids to copy (copy_trending_media items) once it is sent
     ...(r.kind === "sources" ? { picked: r.items.filter((it) => per(it.key).decision === "use").map((it) => it.key) } : {}),
     settings_changes: d.settings_changes ?? {},
     items,
@@ -669,9 +664,8 @@ export type ReviewNamesMap = {
   workflows: Record<string, string>;
   runs: Record<string, RunState>;
 };
-/** The names the cards print (the character + avatar, the workflow's name) and the runs' states — one read each. UI4
- *  (2026-11-11 — DECISIONS 6): the avatar is lib/characters characterAvatar's rule — slot 01's original, else avatar_url, else
- *  null (src/lib/characterAvatarServer.ts, the read ⌘K shares). */
+/** The names the cards print (the character + avatar, the workflow's name) — one read each. The avatar follows
+ *  characterAvatar's rule (characterAvatarServer.ts, the read ⌘K shares). */
 export async function namesFor(admin: SupabaseClient, userId: string, rows: readonly ReviewRow[]): Promise<ReviewNamesMap> {
   const charIds = [...new Set(rows.map((r) => r.character_id).filter((x): x is string => !!x))];
   const wfRefs = [...new Set(rows.map((r) => r.workflow_id).filter((x): x is string => !!x))];

@@ -1,25 +1,17 @@
 "use client";
 
-// /characters — All characters (Hairline U5, 2026-10-12 — Hairline README §6 "All characters"; Characters.dc.html
-// start="all"; shot 30; the phone package CHANGES §6 "Layout: list view" / "Parts" (P-Characters.dc.html)).
+// /characters — All characters.
 //   Desktop: the 60 px title row ("Characters" 20/600 + "3 characters · 227 videos" 12.5 --m-mute, New character on
 //   the right), the 5-column grid (gap 2, the page edge 2) of --m-glass cards (hover --m-glass-2): the 3:4 picture
-//   (object-position 50% 25%), the name 14/600 + "196 videos" 12 --m-mute, the chips (20 px, radius 3, outlined, 11 px;
-//   a missing one --m-mute), "Last used today" 11.5 --m-mute; the last cell = the dashed "New character".
+//   (CharacterPic), the name 14/600 + "196 videos" 12 --m-mute, the chips (slotsModel.setChips: "Set · {n} of 18" / "No
+//   set", "Turn" when she has one, then Voice; 20 px, radius 3, outlined, 11 px; a missing one --m-mute), "Last used
+//   today" 11.5 --m-mute; the last cell = the dashed "New character".
 //   Phone: the root strip's title "Characters" (the shell's); the meta line; 2 columns; the card's "196 videos" on its own
-//   line; the dashed tile (min-height 220). VT2 (2026-10-25 — round 11 §4, open point 4): the strip's "+" went (the header
-//   is the same on every tab root) — the grid's dashed New character tile is the way in. No floating control here (no
-//   view tools, no video plays on this page).
+//   line; the dashed tile (min-height 220) is the way to a new character. No floating control here (no view tools, no
+//   video plays on this page).
 // The data: fetchCharacters (the client cache) + useCharacterStats (the same "made with" match as the page's grid) +
-// useAgencyVoices (VO1, 2026-11-01: ONE read of the agency's voices for every card — the voice chip "Voice" / "Voice · 2"
-// when the agency has voices for her agency names; a failed read = "No voice", as before).
-// New character (a name + Woman / Man → created and opened) keeps the old dialog's logic on the popup glass.
-// UI4 (2026-11-11 — opus5-changes/2026-11-11-reference-slots/BRIEF-UI4-cards-avatar.md; the handoff's CHANGES §9–§10):
-//   the chips are slotsModel.setChips — "Set · {n} of 18" (title "References: {n} of 18") or "No set" (--m-mute, "References:
-//   none of the 18 yet"), "Turn" ("She has a turn") when she has one, then Voice as before; the picture is characterAvatar's
-//   (slot 01's original, else her thumbnail) at today's crop, else the 01 figure (top 10 %) on --m-tile — CharacterPic, which
-//   her page's header and switcher draw too (crop 50% 30%, the figure at top 14 %); a man has no figure (the tile alone).
-//   The New character dialog lost its line "A face is all it needs. Body and expressions are optional."; nothing else.
+// useAgencyVoices (ONE read of the agency's voices for every card; a failed read = "No voice").
+// New character (a name + Woman / Man → created and opened) on the popup glass.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -71,8 +63,7 @@ export default function Characters() {
   const total = ids.reduce((s, id) => s + (stats[id]?.videos ?? 0), 0);
   const counted = ids.length > 0 && ids.every((id) => stats[id]);
 
-  // the ambient: the first character's picture (Characters.dc.html: the face, blurred) — INT1: her avatar, else her first
-  // picture (CHANGES §8: off only for a character with no pictures)
+  // the ambient: the first character's avatar, else her first picture (off only for a character with no pictures)
   const first = list?.[0] ? ambientPicture(list[0]) : null;
   useAmbient(first ? thumbUrl(first, 400) : null);
 
@@ -117,7 +108,7 @@ export default function Characters() {
   );
 }
 
-/** UI4: one card of the grid (desktop and phone). Exported for scripts/slots-cards-golden.mts. */
+/** one card of the grid (desktop and phone). Exported for scripts/slots-cards-golden.mts. */
 export function Card({ c, videos, last, voices, phone }: { c: CharacterWithAssets; videos: number | undefined; last: string; voices: readonly AgencyVoice[]; phone: boolean }) {
   const n = videos == null ? "" : CH_COPY.videos(videos);
   return (
@@ -150,10 +141,10 @@ export function Card({ c, videos, last, voices, phone }: { c: CharacterWithAsset
   );
 }
 
-/** UI4 (DECISIONS 6; CHANGES §8–§9): a character's picture where her own pages draw it — the Characters card (400, crop
- *  50% 25%), her header (200) and the switcher's rows (64; crop 50% 30%) — `src` = characterAvatar(c) (slot 01's original,
- *  else her thumbnail). With none, the 01 figure fills the box (`.ch-avf`, on the box's --m-tile; top 10 % on a card, 14 %
- *  on an avatar); a man has no figure (DECISIONS 12): the tile alone. */
+/** a character's picture where her own pages draw it — the Characters card (400, crop 50% 25%), her header (200) and the
+ *  switcher's rows (64; crop 50% 30%) — `src` = characterAvatar(c) (slot 01's original, else her thumbnail). With none,
+ *  the 01 figure fills the box (`.ch-avf`, on the box's --m-tile; top 10 % on a card, 14 % on an avatar); a man has no
+ *  figure: the tile alone. */
 export function CharacterPic({ src, gender, px, lazy }: { src: string | null; gender: WanGender; px: ThumbWidth; lazy?: boolean }) {
   if (src) {
     // eslint-disable-next-line @next/next/no-img-element
@@ -170,7 +161,7 @@ export function CharacterPic({ src, gender, px, lazy }: { src: string | null; ge
   ) : null;
 }
 
-/** New character: a name and Woman / Man → created, then its page (the old dialog's logic). Esc / the scrim cancel. */
+/** New character: a name and Woman / Man → created, then its page. Esc / the scrim cancel. */
 export function NewCharacterDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (c: CharacterWithAssets) => void }) {
   const [name, setName] = useState("");
   const [gender, setGender] = useState<WanGender>("woman");

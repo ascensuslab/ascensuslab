@@ -1,6 +1,5 @@
-// What a character picture can be FOR (Hairline U5, 2026-10-12 — README §6 "References": "Main · every model",
-// "For Nano Banana 2", "Main · Wan 3.0", "For Qwen 2.1"; docs/HAIRLINE_PLAN.md D8; E2's `for_use`). SERVER ONLY (the
-// catalog reads its snapshot from disk).
+// What a character picture can be FOR ("Main · every model", "For Nano Banana 2", "Main · Wan 3.0", "For Qwen 2.1" — the
+// asset's `for_use`). SERVER ONLY (the catalog reads its snapshot from disk).
 //   forUseName(tag): the words a tag shows as — 'any' → null (every model), 'video' → "videos", 'image' → "pictures",
 //     a GPU worker → its title without the trailing " swap" ("Qwen 2.1 swap" → "Qwen 2.1"), a model family (the
 //     first two "/" segments of a three-segment id: 'google/nano-banana-2') → the words its models' names share

@@ -1,6 +1,6 @@
-// The MCP server's tool count, as the Connect button says it ("Claude · Connected · 78 tools" — round 7 CHANGES §4
-// "Connect button": the count comes from the server). SERVER ONLY: the real registration (buildServer) listed once per
-// process over the SDK's in-memory transport (its public tools/list), on a stub context nothing is called on.
+// The MCP server's tool count, as the Connect button says it ("Claude · Connected · 78 tools" — the count comes from the
+// server). SERVER ONLY: the real registration (buildServer) listed once per process over the SDK's in-memory transport
+// (its public tools/list), on a stub context nothing is called on.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { BRAND } from "@/lib/brand";
 

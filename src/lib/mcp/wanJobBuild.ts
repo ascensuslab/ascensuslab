@@ -1,33 +1,32 @@
-// MCP (opus5-changes/2026-10-02-mcp/PLAN.md, slice act OWNS this file; slice read's write_video_prompt imports
-// it) — the Wan job ONE tool call makes, server-side: what the browser's applyCharacter (useWanVideo.ts) does
-// in the Studio, on the batch-wan snapshot path (src/app/api/bulk/batch-wan/route.ts: characterToWan + the
-// wardrobe reads + readWanProps + checkJob). SERVER ONLY; reads only — nothing is written, nothing is spent.
+// The Wan job ONE MCP tool call makes, server-side: what the browser's applyCharacter (useWanVideo.ts) does in the
+// Studio, on the batch-wan snapshot path (src/app/api/bulk/batch-wan/route.ts: characterToWan + the wardrobe reads +
+// readWanProps + checkJob). SERVER ONLY; reads only — nothing is written, nothing is spent.
 //
 // buildWanJob(admin, userId, input, ownerIds?) → { job, characterId, blockers }:
 //   • the clip: one of the user's OWN files on our storage (ownStoragePathError — <root>/<user id>/…, root ∈
 //     uploads | generations | characters | wardrobe; no query, no "..") — never a foreign URL in the job;
-//     OF1 (2026-11-05): "own" = under the account's id or one of its OWNER-ID SET (`ownerIds`, a 4th parameter from the
+//     "own" = under the account's id or one of its OWNER-ID SET (`ownerIds`, a 4th parameter from the
 //     caller's ctx — never part of WanJobInput, the MCP's args shape: storageOwners.ts); every DB read stays `userId`'s;
 //   • the character: one of the user's (getCharacterForUser) → characterToWan: its ★ default face / body /
 //     expression sheet, the outfit (`outfit_id` absent = the character's default outfit, null = none, an id =
 //     a wardrobe outfit of the user's), the background (`background_id` absent / null = none, an id = a
 //     wardrobe background of the user's) — batch-wan's rules and words;
-//   • `ref_assets` {face?, body?, expressions?} (Daniel, 2026-10-02: "pick references per role"): per role an
-//     id of ANY of the user's character pictures (this character's first, then one read of character_assets),
-//     or a URL of one of the user's own files (e.g. a finished generate_image output) — instead of the ★
-//     default; a face picked for a character without one stands in for the missing default;
+//   • `ref_assets` {face?, body?, expressions?}: per role an id of ANY of the user's character pictures (this
+//     character's first, then one read of character_assets), or a URL of one of the user's own files (e.g. a finished
+//     generate_image output) — instead of the ★ default; a face picked for a character without one stands in for the
+//     missing default;
 //   • `misc` [{url, label}] = the labelled references (props): readWanProps' rules (≤ 6, a label of 1–120
 //     characters on one line, no @) + each url one of the user's own files;
 //   • the texts as applyCharacter fills them: `notes` (for Gemini) / `extra` (appended to the prompt) blank or
 //     absent = the character's saved ones; describe = the character's saved setting;
 //   • then readWanJob (the routes' reader: own-storage URLs, lengths) and checkJob (≤ 10 pictures, …).
-// `references` (E1, 2026-10-12): the pictures the job carries, as the row records them (params.references — get_job):
-// Subject 1's face / body / expression sheet { assetId (the picked id, the ★ default's, null for a picture given by
-// URL), url }, the outfit { id, name, url }, the labelled props { url, label }.
-// E2 (2026-10-12, references per use): a role nobody picked gets pickAsset's picture for the consumer (`use`: the
-// workflow character node passes the paid step it feeds; absent = the Wan model this builder makes jobs for — the MCP's
-// generate_video / write_video_prompt) — the picture tagged with the model, else with "video", else the ★ default.
-// Each reference says which picture won and why: { assetId, url, for_use, rule } (rule picked · model · kind · default).
+// `references`: the pictures the job carries, as the row records them (params.references — get_job): Subject 1's face /
+// body / expression sheet { assetId (the picked id, the ★ default's, null for a picture given by URL), url }, the
+// outfit { id, name, url }, the labelled props { url, label }.
+// A role nobody picked gets pickAsset's picture for the consumer (`use`: the workflow character node passes the paid
+// step it feeds; absent = the Wan model this builder makes jobs for — the MCP's generate_video / write_video_prompt) —
+// the picture tagged with the model, else with "video", else the ★ default. Each reference says which picture won and
+// why: { assetId, url, for_use, rule } (rule picked · model · kind · default).
 // Every problem the caller can fix is a BLOCKER (all of them, in words — the job is not sent while there is
 // one); a database failure throws (CharactersDbError / WardrobeDbError: "run supabase/…sql").
 // The job's clip is the URL as given (trimming is the caller's: generate_video's `trim`).
@@ -61,14 +60,14 @@ export type WanJobInput = {
   /** appended to the prompt; blank / absent = the character's saved extra instruction */
   extra?: string;
   /** per role: a character picture id of the user's, or a URL of one of the user's own files; null = NO picture of that
-   *  role (body / expressions — the Studio's "No picture", ST4 2026-10-17; the face is required, a null face is ignored) */
+  *  role (body / expressions — the Studio's "No picture"; the face is required, a null face is ignored) */
   ref_assets?: { face?: string | null; body?: string | null; expressions?: string | null };
-  /** E2: what consumes the pictures (pickAsset); absent = the Wan model (WAN_CONSUMER) */
+  /** what consumes the pictures (pickAsset); absent = the Wan model (WAN_CONSUMER) */
   use?: AssetConsumer;
 };
-/** E2: the model a job this builder makes is sent to (src/lib/atlas.ts WAN_MODEL) — the consumer when none is given */
+/** the model a job this builder makes is sent to (src/lib/atlas.ts WAN_MODEL) — the consumer when none is given */
 export const WAN_CONSUMER: AssetConsumer = { model: "alibaba/wan-3.0-prime/reference-to-video", kind: "video" };
-/** E2: a reference picture with the picker's answer — which picture won (for_use: its tag; absent for a picture
+/** a reference picture with the picker's answer — which picture won (for_use: its tag; absent for a picture
  *  given by URL) and why (rule) */
 export type PickedReference = JobReferencePicture & { for_use?: string; rule?: PickRule };
 export type WanJobBuild = {
@@ -78,7 +77,7 @@ export type WanJobBuild = {
   characterId: string;
   /** what to fix before this job can be sent — empty = it can go */
   blockers: string[];
-  /** E1: the pictures the job carries (→ params.references on the row it makes) */
+  /** the pictures the job carries (→ params.references on the row it makes) */
   references: JobReferences;
 };
 
@@ -86,7 +85,7 @@ const ROLE_WORD: Record<JobRole, string> = { face: "face picture", body: "body p
 const NOT_OWN = "must be one of your own files on our storage (an upload, a copied trending file, a finished generation, a wardrobe or character picture)";
 
 /** `url` is one of THIS account's files on our storage (the server's rule — upscaleStart's ownStoragePathError). `owner`:
- *  one id, or the account's owner-id set (OF1 — storageOwners.ts). */
+*  one id, or the account's owner-id set (storageOwners.ts). */
 export const isUserFile = (url: unknown, owner: string | readonly string[]): url is string =>
   typeof url === "string" && ownStoragePathError(url, owner) === null;
 
@@ -129,13 +128,13 @@ function withFace(c: CharacterWithAssets, face: { url: string; name?: string }):
 }
 
 /** The Wan job one tool call makes (see the header). Reads only. `ownerIds` = the account's owner-id set the files are
- *  checked against (OF1 — from the caller's ctx: storageOwners.ownerSetOf); absent = [userId]. */
+*  checked against (from the caller's ctx: storageOwners.ownerSetOf); absent = [userId]. */
 export async function buildWanJob(admin: SupabaseClient, userId: string, input: WanJobInput, ownerIds?: readonly string[]): Promise<WanJobBuild> {
   const blockers: string[] = [];
   const use = input.use ?? WAN_CONSUMER;
   const owners: readonly string[] = ownerIds ?? [userId];
 
-  // ── the clip: the user's own file, else nothing goes into the job ─────────
+  // ── the clip: the user's own file, else nothing goes into the job ──
   const clipUrl = typeof input.clip_url === "string" ? input.clip_url.trim() : "";
   let clip: { url: string } | undefined;
   if (!clipUrl) blockers.push(CLIP_MISSING);
@@ -143,7 +142,7 @@ export async function buildWanJob(admin: SupabaseClient, userId: string, input: 
     blockers.push(`The clip ${NOT_OWN} — copy a trending reel with copy_trending_media first.`);
   } else clip = { url: clipUrl };
 
-  // ── the character ─────────────────────────────────────────────────────────
+  // ── the character ──
   const rawId = typeof input.character_id === "string" ? input.character_id.trim() : "";
   const character = rawId ? await getCharacterForUser(admin, userId, rawId) : null;
   if (!character) blockers.push(`character_id ${rawId ? `"${rawId}" ` : ""}is not one of your characters (list_characters gives the ids).`);
@@ -161,14 +160,14 @@ export async function buildWanJob(admin: SupabaseClient, userId: string, input: 
     if (!background) blockers.push("That background is not in your wardrobe (list_wardrobe kind \"background\" gives the ids).");
   }
 
-  // ── the picks per role (ref_assets) ────────────────────────────────────────
+  // ── the picks per role (ref_assets) ──
   const picks: Partial<Record<JobRole, { url: string; name?: string }>> = {};
-  /** E1: the picked picture's id per role (null = a picture given by URL); E2: its tag */
+  /** the picked picture's id per role (null = a picture given by URL); its tag */
   const pickIds: Partial<Record<JobRole, string | null>> = {};
   const pickUses: Partial<Record<JobRole, string>> = {};
-  /** ST4 (2026-10-17): the roles given as null — no picture of that role goes (never the face: it is required) */
+  /** the roles given as null — no picture of that role goes (never the face: it is required) */
   const none = new Set<JobRole>();
-  // a video job takes the three job roles (AR1: the sheet roles never ride in one)
+  // a video job takes the three job roles (the sheet roles never ride in one)
   for (const role of JOB_ROLES) {
     const v = input.ref_assets?.[role];
     if (v === null && role !== "face") none.add(role);
@@ -183,12 +182,12 @@ export async function buildWanJob(admin: SupabaseClient, userId: string, input: 
     }
   }
 
-  // ── the person: characterToWan on the snapshot, then the picks ─────────────
+  // ── the person: characterToWan on the snapshot, then the picks ──
   let person: WanCharacter | null = null;
   if (character) {
     const base = picks.face && !defaultAsset(character, "face") ? withFace(character, picks.face) : character;
     try {
-      person = characterToWan(base, { outfit, use }).character; // outfit null = none (resolved above); E2: the picker per role
+      person = characterToWan(base, { outfit, use }).character; // outfit null = none (resolved above); the picker per role
     } catch (e) {
       if (!(e instanceof WanJobError)) throw e;
       blockers.push(`${e.message} Add one on its Characters page, or pick one with ref_assets.face.`);
@@ -197,7 +196,7 @@ export async function buildWanJob(admin: SupabaseClient, userId: string, input: 
     if (person) for (const role of none) if (role === "body" || role === "expressions") delete person[role];
   }
 
-  // ── the labelled references (Misc) ─────────────────────────────────────────
+  // ── the labelled references (Misc) ──
   let props: WanJob["props"] = [];
   const read = readWanProps(input.misc ?? []);
   if (!read.ok) blockers.push(`misc: ${read.error}`);
@@ -218,7 +217,7 @@ export async function buildWanJob(admin: SupabaseClient, userId: string, input: 
     ...(props.length ? { props } : {}),
   };
 
-  // ── the routes' reader, then what Wan can take ─────────────────────────────
+  // ── the routes' reader, then what Wan can take ──
   const clean = readWanJob(job);
   if (!clean.ok) blockers.push(clean.error);
   else if (person) {
@@ -229,7 +228,7 @@ export async function buildWanJob(admin: SupabaseClient, userId: string, input: 
       blockers.push(e.message);
     }
   }
-  // E1: what the job carries, as the row records it (Subject 1's pictures: the picks', else the picker's); E2: which
+  // what the job carries, as the row records it (Subject 1's pictures: the picks', else the picker's); which
   // picture won and why
   const references: JobReferences = {};
   if (person) {
@@ -253,7 +252,7 @@ export async function buildWanJob(admin: SupabaseClient, userId: string, input: 
   return { job: clean.ok ? clean.job : job, characterId: character?.id ?? "", blockers: [...new Set(blockers)], references };
 }
 
-// ── the shared input schema (generate_video here; write_video_prompt may import it) ──────────────────
+// ── the shared input schema (generate_video here; write_video_prompt may import it) ──
 const ID = "an id (UUID)";
 export const wanJobFields = {
   clip_url: z
