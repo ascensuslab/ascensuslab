@@ -34,7 +34,7 @@ import { STUDIO_MODELS, studioModelOf, type StudioKey, type StudioModel, type To
 import {
   MAX_PROPS, SLOT_ROLES, STUDIO_COPY, STUDIO_PROVIDERS, THUMB_W, missingProvidersOf, THUMB_W_PHONE, clipLinesOf, phoneTabsOf, priceOf, quoteFromEstimate, rateFromEstimate, type RateQuote, refusalOf, sessionOf, settingsRows, slotMenuOf, slotRowOf,
   slotTokensOf, stageHasTwo, stageLightboxItemsOf, stageOf, statusOf, sentSecondsOf, outfitSigOf, videoExtrasOf, videoTokenThumbsOf, type PhonePane, type SettingRow, type StageRun,
-  WORKFLOW_NAMES, herExtrasOfNumbering, picksOfNumbering, picsSigOf, wanGridTokenThumbsOf, workflowHref,
+  herExtrasOfNumbering, picksOfNumbering, picsSigOf, wanGridTokenThumbsOf,
 } from "@/components/studio/studioView";
 import Lightbox, { type LbItem } from "@/components/lightbox/Lightbox";
 import PromptEditor, { type SlotThumbs, type TokenThumbs } from "@/components/studio/PromptEditor";
@@ -795,24 +795,15 @@ function SimpleButton({ v, phone = false }: { v: V; phone?: boolean }) {
   );
 }
 
-/** the only two doors to the machinery — links inside the status sentence, so they stay underlined: `Open the run` (the
- *  run in History) and `Open the workflow` (the mode's built-in) */
-function WorkflowLink({ v }: { v: V }) {
-  return (
-    <Link href={workflowHref(v.m)} className="ul" title={STUDIO_COPY.workflowTip(WORKFLOW_NAMES[v.m.key])} data-open-workflow>
-      {STUDIO_COPY.openWorkflow}
-    </Link>
-  );
-}
-function DoorsLine({ v, run }: { v: V; run: string | null | undefined }) {
+/** the door to the machinery — a link inside the status sentence, so it stays underlined: `Open the run` (the run in
+ *  History) */
+function DoorsLine({ run }: { run: string | null | undefined }) {
+  if (!run) return null;
   return (
     <div className="lk" data-doors>
-      {run && (
-        <Link href={run} className="ul" title={STUDIO_COPY.openRunTip} data-open-run>
-          {STUDIO_COPY.openRun}
-        </Link>
-      )}
-      <WorkflowLink v={v} />
+      <Link href={run} className="ul" title={STUDIO_COPY.openRunTip} data-open-run>
+        {STUDIO_COPY.openRun}
+      </Link>
     </div>
   );
 }
@@ -832,15 +823,12 @@ function StatusBlock({ v, phone = false }: { v: V; phone?: boolean }) {
       )}
       {st.kind === "before" && !v.s.opening && !v.s.openError && (
         <div className="l1">
-          {/* with a clip, Open the workflow alone */}
           <span className="sp">{v.d.clip ? null : st.text}</span>
-          <WorkflowLink v={v} />
         </div>
       )}
       {st.kind === "typed" && (
         <>
           <span>{st.text}</span>
-          <DoorsLine v={v} run={null} />
         </>
       )}
       {st.kind === "opened" && <OpenedStatus line={st.line} />}
@@ -889,7 +877,7 @@ function StatusBlock({ v, phone = false }: { v: V; phone?: boolean }) {
             <Spin />
             <span>{st.text}</span>
           </div>
-          <DoorsLine v={v} run={st.href} />
+          <DoorsLine run={st.href} />
         </>
       )}
     </div>
@@ -930,7 +918,7 @@ function PreparedLine({ v, phone = false }: { v: V; phone?: boolean }) {
           {n.text}
         </span>
       ))}
-      <DoorsLine v={v} run={st.href} />
+      <DoorsLine run={st.href} />
     </div>
   );
 }

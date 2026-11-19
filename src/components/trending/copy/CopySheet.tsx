@@ -17,7 +17,7 @@
 // The price is the run route's dry run (usePrice → copyModel.priceOf), never a second formula; a zero price is never shown.
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import AnchoredPop from "@/components/workflows/editor/AnchoredPop";
+import AnchoredPop from "@/components/ui/AnchoredPop";
 import { openLibrary } from "@/components/library";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { runShortId } from "@/lib/displayIds";

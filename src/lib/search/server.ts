@@ -1,12 +1,10 @@
 // Search · ⌘K — the queries. SERVER ONLY. One call = one typed query → the groups in their fixed order (model.ts
 // GROUP_ORDER), at most PER_GROUP rows each (+ `more`; "Show more" asks again for that group alone, MORE_LIMIT). Every
-// read is the service role scoped to the caller (user_id = me; the System workflows are the code's own, builtins.ts);
-// search only READS. What matches what:
+// read is the service role scoped to the caller (user_id = me); search only READS. What matches what:
 //   Runs       the id prefix (a range on the pk), the workflow's name (trigram), the character, a state word
 //              ("failed", "running", "finished"), a day ("yesterday", "monday", "8 october" in the viewer's time zone)
 //   Outputs    the outputs of the runs an id prefix names ("fde5" → fde5/c-001 …), a batch item's label → its output
 //   Characters the name and the agency's names (trigram), the 8-hex id
-//   Workflows  the user's (name, trigram), the System ones, and the workflows the matched runs used ("ran fde5")
 //   Models     the catalog (listCatalog's rule), curated first; never a host
 //   Trending   the agency's followed profiles and tags — cached 5 min, given 1.5 s (a slow feed leaves the group out)
 //   text       notes and prompts on generations and runs — the row's output, the matched words marked
@@ -15,7 +13,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { runFromBar, runFromBatch, runFromWorkflow, rowCells, stillOf, type BarGen, type BatchGenLite, type BatchLite, type CharacterIndex, type HistRun, type HistTile, type KidLite, type WfGenLite, type WfRunLite } from "@/components/history/historyModel";
 import { aggregateGens, type AggGen } from "@/components/history/batchAggs";
 import { DEFAULT_IMAGE_GPU_SEC, DEFAULT_VIDEO_GPU_SEC, gpuUsd, rowGpuSeconds } from "@/lib/pricing";
-import { chipLine, stepChips, type Names, type StepLike } from "@/components/workflows/libraryView";
 import { capabilityOf, cheapestTier, displayIdOf, modelHref, modelNameOf, unitOf } from "@/components/playground/catalogView";
 import { fmtRate } from "@/components/models/modelsView";
 import type { CatalogEntry } from "@/lib/models/types";
@@ -44,17 +41,12 @@ const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.i
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
 /** what the search reads besides the database — injected, so the golden runs it offline */
-export type SystemWorkflow = { ref: string; name: string; steps: readonly StepLike[] };
 export type TrendingIndex = { profiles: { handle: string; name: string; avatar_url: string | null; network: string; reel_count: number }[]; tags: { slug: string; name: string }[] };
 export type SearchDeps = {
   /** the whole catalog (listCatalog({ all: true })) */
   catalog: () => readonly CatalogEntry[];
   /** the curated ids (listed first) */
   curated: () => ReadonlySet<string>;
-  /** the System workflows (builtins.ts) */
-  system: () => readonly SystemWorkflow[];
-  /** the names the step chips read (the catalog, the LLMs, the GPU workers) */
-  names: Names;
   /** the agency's profiles + tags for this user; null = none */
   trending: (userId: string) => Promise<TrendingIndex | null>;
   now: () => number;
@@ -252,21 +244,6 @@ export function characterRow(c: { id: string; name: string; gender?: string | nu
     chip: c.name,
   };
 }
-/** a workflow's row ("Yours · Gemini 3.8 Flash → Wan 3.0 · ran fde5" / "System · …") */
-export function workflowRow(w: { ref: string; name: string; steps: readonly StepLike[]; system: boolean }, names: Names, ran: string | null): SearchRow {
-  const line = chipLine(stepChips(w.steps, names));
-  return {
-    key: `wf:${w.ref}`,
-    kind: "workflow",
-    label: w.name,
-    mono: false,
-    sub: join([w.system ? SEARCH_COPY.system : SEARCH_COPY.yours, line, ran && SEARCH_COPY.ran(ran)]),
-    failed: false,
-    href: HREF.workflow(w.ref),
-    lead: { type: "icon", icon: "workflow" },
-    chip: w.name,
-  };
-}
 /** a model's row ("Wan 3.0 Prime" · "Reference to video · $0.0612 / s"; no price → the capability alone — never a zero) */
 export function modelRow(e: CatalogEntry): SearchRow {
   const t = cheapestTier(e);
@@ -294,7 +271,7 @@ type Ctx = {
   deps: SearchDeps;
   chars: Awaited<ReturnType<typeof readCharacters>>;
 };
-/** the top-level runs the query names, newest first (+ how they matched: the hex ones feed Outputs / Workflows) */
+/** the top-level runs the query names, newest first (+ how they matched: the hex ones feed Outputs) */
 async function matchRuns(x: Ctx, charIds: readonly string[]): Promise<{ all: WfRunLite[]; byHex: WfRunLite[] }> {
   const { admin, userId, p, limit } = x;
   const base = () => admin.from("workflow_runs").select(RUN_COLS).eq("user_id", userId).is("parent_run_id", null);
@@ -418,45 +395,6 @@ async function characterStats(admin: SupabaseClient, userId: string, id: string)
   } catch {
     return { videos: null, last: null };
   }
-}
-
-type WfLite = { ref: string; name: string; steps: readonly StepLike[]; system: boolean };
-const stepsOf = (def: unknown): StepLike[] => (isObj(def) && Array.isArray(def.steps) ? (def.steps as StepLike[]) : []);
-async function matchWorkflows(x: Ctx, ranBy: ReadonlyMap<string, string>): Promise<{ list: WfLite[]; ran: Map<string, string> }> {
-  const { admin, userId, p, limit, deps } = x;
-  const L = limit + 1;
-  const t = p.text.toLowerCase();
-  const mine = p.item
-    ? []
-    : await rows<{ id: string; name: string; definition: unknown }>(
-        admin.from("workflows").select("id, name, definition").eq("user_id", userId).is("archived_at", null).neq("created_by", "system").ilike("name", p.like).order("updated_at", { ascending: false }).limit(L),
-      );
-  const sys = p.item ? [] : deps.system().filter((w) => w.name.toLowerCase().includes(t));
-  // the workflows the matched runs used ("ran fde5"), read by ref
-  const usedRefs = [...ranBy.keys()];
-  const usedIds = usedRefs.filter((r) => !r.startsWith("builtin:"));
-  const used = usedIds.length
-    ? await rows<{ id: string; name: string; definition: unknown }>(admin.from("workflows").select("id, name, definition").eq("user_id", userId).in("id", usedIds).limit(L))
-    : [];
-  const list: WfLite[] = uniqBy(
-    [
-      ...used.map((w) => ({ ref: w.id, name: w.name, steps: stepsOf(w.definition), system: false })),
-      ...deps.system().filter((w) => ranBy.has(w.ref)).map((w) => ({ ...w, system: true })),
-      ...mine.map((w) => ({ ref: w.id, name: w.name, steps: stepsOf(w.definition), system: false })),
-      ...sys.map((w) => ({ ...w, system: true })),
-    ],
-    (w) => w.ref,
-  );
-  // the rest: their last run ("ran 9a31") — one small read each, the shown ones only
-  const ran = new Map(ranBy);
-  await Promise.all(
-    list.slice(0, limit).filter((w) => !ran.has(w.ref)).map(async (w) => {
-      const col = w.ref.startsWith("builtin:") ? "workflow_slug" : "workflow_id";
-      const last = await rows<{ id: string }>(admin.from("workflow_runs").select("id").eq("user_id", userId).is("parent_run_id", null).eq(col, w.ref).order("created_at", { ascending: false }).limit(1));
-      if (last[0]) ran.set(w.ref, runShortId(last[0].id));
-    }),
-  );
-  return { list, ran };
 }
 
 /** the catalog's rule (listCatalog: every word in id + name + family + tags) — over the display id too; curated first */
@@ -608,7 +546,7 @@ export async function searchAll(admin: SupabaseClient, userId: string, p: Parsed
   const chars = await readCharacters(admin, userId);
   const x: Ctx = { admin, userId, p, limit, tzo: opts.tzo, deps, chars };
 
-  const needRuns = want("runs") || want("outputs") || want("workflows");
+  const needRuns = want("runs") || want("outputs");
   const charMatches = want("characters") || needRuns ? await matchCharacters(x) : [];
   const charIds = charMatches.map((c) => c.id);
   const [runMatch, barMatch, batchMatch] = needRuns
@@ -670,18 +608,13 @@ export async function searchAll(admin: SupabaseClient, userId: string, p: Parsed
     add("outputs", uniqBy(out, (r) => r.key));
   }
   // the rest at once (each is its own small read)
-  const ranBy = new Map<string, string>();
-  for (const h of hexRuns) if (h.workflowRef && !ranBy.has(h.workflowRef)) ranBy.set(h.workflowRef, h.short);
   const shownChars = charMatches.slice(0, limit + 1);
-  const [stats, wfs, trending, text] = await Promise.all([
+  const [stats, trending, text] = await Promise.all([
     want("characters") ? Promise.all(shownChars.map((c) => characterStats(admin, userId, c.id))) : Promise.resolve([] as { videos: number | null; last: string | null }[]),
-    // Workflows (+ the ones the id-named runs used: "ran fde5")
-    want("workflows") ? matchWorkflows(x, ranBy) : Promise.resolve({ list: [] as WfLite[], ran: new Map<string, string>() }),
     want("trending") ? matchTrending(x) : Promise.resolve([] as SearchRow[]),
     want("text") ? matchText(x) : Promise.resolve([] as SearchRow[]),
   ]);
   add("characters", shownChars.map((c, i) => characterRow(c, chars.idx.byId.get(c.id)?.avatar ?? null, stats[i]?.videos ?? null, stats[i]?.last ?? null)));
-  add("workflows", wfs.list.map((wf) => workflowRow(wf, deps.names, wfs.ran.get(wf.ref) ?? null)));
   if (want("models")) add("models", matchModels(x).slice(0, limit + 1).map(modelRow));
   add("trending", trending);
   // a note / prompt that names a row already shown adds nothing
@@ -691,13 +624,12 @@ export async function searchAll(admin: SupabaseClient, userId: string, p: Parsed
   return { q: p.text, groups };
 }
 
-/** The empty state's suggestions: the newest two runs, the newest character, the newest of your workflows. */
-export async function suggestions(admin: SupabaseClient, userId: string, deps: SearchDeps): Promise<SearchAnswer> {
+/** The empty state's suggestions: the newest two runs, the newest character. */
+export async function suggestions(admin: SupabaseClient, userId: string): Promise<SearchAnswer> {
   const chars = await readCharacters(admin, userId);
-  const [runRows, barRows, wfs] = await Promise.all([
+  const [runRows, barRows] = await Promise.all([
     rows<Obj>(admin.from("workflow_runs").select(RUN_COLS).eq("user_id", userId).is("parent_run_id", null).order("created_at", { ascending: false }).limit(2)),
     rows<BarGen>(admin.from("generations").select(BAR_COLS).eq("user_id", userId).is("archived_at", null).is("batch_id", null).is("params->workflow", null).order("created_at", { ascending: false }).limit(2)),
-    rows<{ id: string; name: string; definition: unknown }>(admin.from("workflows").select("id, name, definition").eq("user_id", userId).is("archived_at", null).neq("created_by", "system").order("updated_at", { ascending: false }).limit(1)),
   ]);
   const built = [...(await histRuns(admin, userId, runRows.map(wfRunOf), chars.idx)), ...barRows.map((g) => runFromBar([g], barMoney, chars.idx))]
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
@@ -707,7 +639,6 @@ export async function suggestions(admin: SupabaseClient, userId: string, deps: S
   const list: SearchRow[] = [
     ...built.map(runRow),
     ...(c && cStats ? [characterRow(c, chars.idx.byId.get(c.id)?.avatar ?? null, cStats.videos, cStats.last)] : []),
-    ...wfs.map((w) => workflowRow({ ref: w.id, name: w.name, steps: stepsOf(w.definition), system: false }, deps.names, null)),
   ];
   return { q: "", groups: list.length ? [{ key: "suggest", label: GROUP_LABEL.suggest, rows: list, more: false }] : [] };
 }

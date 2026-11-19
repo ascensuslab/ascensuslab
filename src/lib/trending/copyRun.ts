@@ -39,7 +39,7 @@ import { getSource, usesStore } from "@/lib/trending/source";
 import { copyStoredNow } from "@/lib/trending/storeCopy";
 import { postKeyOfItem, trendingKey } from "@/lib/trending/marks";
 import { ITEM_ID_RE } from "@/lib/trending/shape";
-import { shortModelName } from "@/components/workflows/libraryView";
+import { shortModelName } from "@/lib/workflows/modelNames";
 import { COPY_RUN_NOTE, OUTFIT_MODES, copyInputsOf, isTrimmed, runItemOf, type CopyInputs, type DryPrice, type OutfitMode } from "@/components/trending/copy/copyModel";
 import type { EstStep, LineStep } from "@/components/run/popoverView";
 import type { TrendingItem } from "@/lib/trending/types";

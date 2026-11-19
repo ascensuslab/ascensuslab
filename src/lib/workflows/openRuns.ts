@@ -19,7 +19,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { FREE_KINDS, stepLabel } from "@/components/runs/runModel";
-import { namesAgree, shortModelName } from "@/components/workflows/libraryView";
+import { namesAgree, shortModelName } from "@/lib/workflows/modelNames";
 import {
   OPEN_IDS_MAX,
   OPEN_RUN_STATUSES,

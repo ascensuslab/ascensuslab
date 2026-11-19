@@ -216,7 +216,7 @@ export function costsView(all: readonly CostRow[], range: Range, now: number, ba
     stats,
     days: bars,
     peak,
-    byWorkflow: shares(rows, total, (r) => r.workflow, (r) => ({ name: r.workflow, href: r.workflowRef ? `/workflows/${encodeURIComponent(r.workflowRef)}` : null })),
+    byWorkflow: shares(rows, total, (r) => r.workflow, (r) => ({ name: r.workflow, href: null })),
     byCharacter: shares(
       rows.filter((r) => r.characterId || r.character),
       total,

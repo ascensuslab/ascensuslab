@@ -6,8 +6,7 @@
 const pick = (v: string | undefined, d: string): string => (v && v.trim() ? v.trim() : d);
 const noSlash = (v: string): string => v.replace(/\/+$/, "");
 
-/** Realstagram's slug — also the LEGACY spelling the app keeps accepting: model ids "realstagram/…" and workflow
- *  export files with app "realstagram" (isOwnModelId, isOwnExportApp). */
+/** Realstagram's slug — also the LEGACY spelling the app keeps accepting: model ids "realstagram/…" (isOwnModelId). */
 export const LEGACY_SLUG = "realstagram";
 
 export const BRAND = {
@@ -48,9 +47,6 @@ export function ownModelRest(id: string): string | null {
 }
 /** an id under the brand's prefix or the legacy one (both spellings run) */
 export const isOwnModelId = (id: string): boolean => ownModelRest(id) !== null;
-
-/** a workflow export file's `app` an import takes: the brand's slug, or the legacy "realstagram" */
-export const isOwnExportApp = (app: unknown): boolean => app === BRAND.slug || app === LEGACY_SLUG;
 
 /** The storage base the own-file checks and the server's URL builders use, no trailing slash: CLOUDFLARE_R2_PUBLIC_URL
  *  when set (server only — the browser has no such env and takes BRAND.storageUrl), else BRAND.storageUrl. A deployment

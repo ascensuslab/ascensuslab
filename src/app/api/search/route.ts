@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
     const admin = createAdminClient();
     const deps = await searchDeps();
     const answer = p.empty
-      ? await suggestions(admin, user.id, deps)
+      ? await suggestions(admin, user.id)
       : await searchAll(admin, user.id, p, { tzo: Number.isFinite(tzo) ? tzo : 0, group: isGroupKey(g) ? g : null }, deps);
     return NextResponse.json(answer, { headers: NO_STORE });
   } catch (err) {

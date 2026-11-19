@@ -1,5 +1,12 @@
 # Workflows — everything is a workflow (contract, 2026-10-07)
 
+> **2026-11-19 (recipes, stage 4a):** the visual editor and workflow authoring are gone — no `/workflows` page (it
+> redirects to /studio), no save / validate / edit / delete / restore / export / import routes, and the MCP tools
+> `validate_workflow`, `save_workflow`, `delete_workflow`, `restore_workflow`, `export_workflow` and `import_workflow`
+> are removed. Saved workflows no longer run (the run route, `run_workflow` and `run_preset` take a `builtin:<slug>`
+> only); an unsaved definition still runs through `POST /api/workflows/run-definition`. The Studio modes run as recipes:
+> read `docs/RECIPES.md` first. What follows is the original contract, kept for the engine that is still there.
+
 Daniel, 2026-10-07: "generalize the workflows … a workflow tab which is like board but you combine these workflows
 with LLMs for prompting … agents through the MCP can access them and build them … our current setups can just be
 turned into workflows … save them and reuse them"; "if we can reproduce the current setups with workflows in a nice

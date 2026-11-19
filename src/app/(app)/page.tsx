@@ -1,15 +1,12 @@
 // `/` redirects to the Feed (the Studio lives at `/studio`).
-// The old Reuse address `/?reuse=<generation id>` (History's "Reuse exact inputs"; still in bookmarks) → the built-in
-// workflow that makes that kind of row, its Run popover prefilled from the row
-// (/workflows/<built-in>?run=1&from=<id> — run/ReuseFrom.tsx); a model run no workflow made → its Playground page
-// (/playground?run=<id>, which opens /playground/<model>?run=<id>); anything else (not the user's row, gone, an old
-// image row) → History. The row is read under the user's own rows (RLS).
+// The old Reuse address `/?reuse=<generation id>` (still in bookmarks): a model run no workflow made → its Playground
+// page (/playground?run=<id>, which opens /playground/<model>?run=<id>); anything else (a workflow's row, not the
+// user's row, gone) → History. The row is read under the user's own rows (RLS).
 
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { ROW_COLUMNS, type GenRow } from "@/lib/jobs";
 import { isModelRunRow } from "@/lib/models/types";
-import { presetFromRow } from "@/lib/workflows/presets";
 import { runHref } from "@/components/models/modelsView";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -21,8 +18,6 @@ async function reuseTarget(id: string): Promise<string | null> {
     const { data } = await supabase.from("generations").select(ROW_COLUMNS).eq("id", id).maybeSingle();
     const row = data as GenRow | null;
     if (!row) return null;
-    const draft = presetFromRow(row);
-    if (draft) return `/workflows/${encodeURIComponent(draft.workflow)}?run=1&from=${encodeURIComponent(id)}`;
     return isModelRunRow(row) ? runHref(id) : null;
   } catch {
     return null;

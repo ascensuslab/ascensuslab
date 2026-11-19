@@ -5,7 +5,7 @@
 //      `/models` lights Playground until U4)
 //   B  StripView: the nine pages in order with their hrefs (STRIP_TABS, the flat list: ST1, round 10 §1 — the Agent gone;
 //      SV1, 2026-10-19: Saved after Trending; LB1, 2026-11-04: Library after Saved); NV1 (2026-11-05) the strip draws FOUR top
-//      tabs — Feed · Create (Studio · Playground · Workflows) · Media (Characters · Saved · Library · History) · Trending Hub —
+//      tabs — Feed · Create (Studio · Playground) · Media (Characters · Saved · Library · History) · Trending Hub —
 //      each with its 16 px mark, groupOf / groupTitleOf, the group tab reading "Media · Library" inside and "Media" outside,
 //      the one lit per route (class "on" + aria-current, nothing else lit), the open menu (role menu, the items as menuitems with data-tab, the current one lit), the hover delays and
 //      the keys' moves, no count badge anywhere, "2
@@ -133,7 +133,7 @@ const itemsOf = (html: string) =>
 {
   const routes = ["/feed", "/studio", "/studio?mode=carousel", "/workflows", "/workflows/abc", "/models", "/models?model=x", "/playground", "/characters", "/characters/57ca70db", "/trending", "/history", "/runs", "/runs/fde5da06", "/", "/bulk", "/bulk/b1", "/credits", "/settings", "/settings#keys", "/feedback", "/studios", "/saved", "/saved?folder=x", "/savedx"];
   // ST1 (2026-11-05 — Settings): /settings lights no tab, as Costs
-  check("destOf per route (ST1: /studio → Studio; SV1: /saved → Saved)", routes.map((r) => destOf(r)), ["feed", "studio", "studio", "workflows", "workflows", "playground", "playground", "playground", "characters", "characters", "trending", "history", "history", "history", null, null, null, null, null, null, null, null, "saved", "saved", null]);
+  check("destOf per route (ST1: /studio → Studio; SV1: /saved → Saved; /workflows redirects to the Studio: none)", routes.map((r) => destOf(r)), ["feed", "studio", "studio", null, null, "playground", "playground", "playground", "characters", "characters", "trending", "history", "history", "history", null, null, null, null, null, null, null, null, "saved", "saved", null]);
   // LB1 (2026-11-04): the Library page lights its tab; a look-alike path does not
   check("destOf: /library, its folder + search URL → Library; /libraryx → none (LB1)", ["/library", "/library?folder=outfits%2Fstreet&q=red", "/library#x", "/libraryx"].map((r) => destOf(r)), ["library", "library", "library", null]);
 }
@@ -141,30 +141,30 @@ const itemsOf = (html: string) =>
 // ── B · the strip ────────────────────────────────────────────────────────────────────────────────────────────────────
 {
   // round 11 (SR1, 2026-10-31 — CHANGES §1.1) REPIN: Workflows last; LT1 (2026-11-04, Daniel) REPIN: "Trending Hub"; LB1 (2026-11-04) REPIN: Library after Saved
-  check("the nine tabs, in order (round 10 §1: the Studio next to Feed; no Agent; SV1: Saved after Trending; round 11: Workflows last; LB1: Library after Saved)", STRIP_TABS.map((t) => [t.label, t.href]), [
-    ["Feed", "/feed"], ["Studio", "/studio"], ["Playground", "/playground"], ["Characters", "/characters"], ["Trending Hub", "/trending"], ["Saved", "/saved"], ["Library", "/library"], ["History", "/history"], ["Workflows", "/workflows"],
+  check("the eight tabs, in order (round 10 §1: the Studio next to Feed; no Agent; SV1: Saved after Trending; LB1: Library after Saved; no Workflows)", STRIP_TABS.map((t) => [t.label, t.href]), [
+    ["Feed", "/feed"], ["Studio", "/studio"], ["Playground", "/playground"], ["Characters", "/characters"], ["Trending Hub", "/trending"], ["Saved", "/saved"], ["Library", "/library"], ["History", "/history"],
   ]);
   // NV1 (2026-11-05 — Daniel: "group them together … and maybe add icons for those"): the four top tabs (dest.ts STRIP_GROUPS);
   // a group's items ARE the STRIP_TABS entries
-  check("NV1 the four top tabs, in order: Feed · Create (Studio · Playground · Workflows) · Media (Characters · Saved · Library · History) · Trending Hub", STRIP_GROUPS.map((g) => [g.key, g.label, g.href ?? null, (g.items ?? []).map((t) => t.dest), g.dests]), [
+  check("NV1 the four top tabs, in order: Feed · Create (Studio · Playground) · Media (Characters · Saved · Library · History) · Trending Hub", STRIP_GROUPS.map((g) => [g.key, g.label, g.href ?? null, (g.items ?? []).map((t) => t.dest), g.dests]), [
     ["feed", "Feed", "/feed", [], ["feed"]],
-    ["create", "Create", null, ["studio", "playground", "workflows"], ["studio", "playground", "workflows"]],
+    ["create", "Create", null, ["studio", "playground"], ["studio", "playground"]],
     ["media", "Media", null, ["characters", "saved", "library", "history"], ["characters", "saved", "library", "history"]],
     ["trending", "Trending Hub", "/trending", [], ["trending"]],
   ]);
   check("NV1 every page sits in exactly one top tab; the items are STRIP_TABS' own entries (label + href)", [
     STRIP_TABS.map((t) => STRIP_GROUPS.filter((g) => g.dests.includes(t.dest)).length),
     STRIP_GROUPS.flatMap((g) => g.items ?? []).every((it) => STRIP_TABS.some((t) => t.dest === it.dest && t.label === it.label && t.href === it.href)),
-  ], [[1, 1, 1, 1, 1, 1, 1, 1, 1], true]);
-  const DESTS = ["feed", "studio", "playground", "workflows", "characters", "saved", "library", "history", "trending", null];
-  check("NV1 groupOf: each page → its top tab; none → null", DESTS.map((d) => groupOf(d)), ["feed", "create", "create", "create", "media", "media", "media", "media", "trending", null]);
+  ], [[1, 1, 1, 1, 1, 1, 1, 1], true]);
+  const DESTS = ["feed", "studio", "playground", "characters", "saved", "library", "history", "trending", null];
+  check("NV1 groupOf: each page → its top tab; none → null", DESTS.map((d) => groupOf(d)), ["feed", "create", "create", "media", "media", "media", "media", "trending", null]);
   check("NV1 groupTitleOf: \"<group> · <page>\" inside a group, the plain label for Feed / Trending Hub, \"\" for none", DESTS.map((d) => groupTitleOf(d)), [
-    "Feed", "Create · Studio", "Create · Playground", "Create · Workflows", "Media · Characters", "Media · Saved", "Media · Library", "Media · History", "Trending Hub", "",
+    "Feed", "Create · Studio", "Create · Playground", "Media · Characters", "Media · Saved", "Media · Library", "Media · History", "Trending Hub", "",
   ]);
   const base = { name: "daniel", running: 0 };
   // the lit tab per route, through destOf
   const perRoute: Record<string, string | null> = {};
-  for (const r of ["/feed", "/studio", "/workflows", "/models", "/characters", "/trending", "/saved", "/library", "/history", "/runs/x", "/", "/bulk", "/credits", "/settings"]) {
+  for (const r of ["/feed", "/studio", "/models", "/characters", "/trending", "/saved", "/library", "/history", "/runs/x", "/", "/bulk", "/credits", "/settings"]) {
     const tabs = tabsOf(render(`strip ${r}`, StripView, { ...base, active: destOf(r) }));
     const lit = tabs.filter((t) => t[2]).map((t) => t[0] as string);
     perRoute[r] = lit.length === 1 ? lit[0] : lit.length === 0 ? null : lit.join("+");
@@ -172,7 +172,7 @@ const itemsOf = (html: string) =>
   // NV1 REPIN (2026-11-05): the lit tab is the page's top tab, reading "<group> · <page>" inside Create / Media (was the page's
   // own tab — "Studio", "Library", "History" …)
   check("one tab lit per route (class on + aria-current), none on / · /bulk · /credits · /settings (NV1: the group tab, \"Media · Library\")", perRoute, {
-    "/feed": "Feed", "/studio": "Create · Studio", "/workflows": "Create · Workflows", "/models": "Create · Playground", "/characters": "Media · Characters", "/trending": "Trending Hub", "/saved": "Media · Saved", "/library": "Media · Library", "/history": "Media · History",
+    "/feed": "Feed", "/studio": "Create · Studio", "/models": "Create · Playground", "/characters": "Media · Characters", "/trending": "Trending Hub", "/saved": "Media · Saved", "/library": "Media · Library", "/history": "Media · History",
     "/runs/x": "Media · History", "/": null, "/bulk": null, "/credits": null, "/settings": null,
   });
   const feed = render("strip feed", StripView, { ...base, active: "feed" });
@@ -207,7 +207,7 @@ const itemsOf = (html: string) =>
   const cOpen = render("strip create menu from the feed", StripView, { ...base, active: "feed", group: "create" });
   check("NV1 a group opened from outside: the tab reads its name, not lit, .open; its items, none lit; Feed stays lit", [
     tabsOf(cOpen).map((t) => [t[0], t[2]]), /class="hl-tab hl-group open"[^>]*data-group="create"/.test(cOpen), itemsOf(cOpen),
-  ], [[["Feed", true], ["Create", false], ["Media", false], ["Trending Hub", false]], true, [["Studio", "/studio", false, "studio"], ["Playground", "/playground", false, "playground"], ["Workflows", "/workflows", false, "workflows"]]]);
+  ], [[["Feed", true], ["Create", false], ["Media", false], ["Trending Hub", false]], true, [["Studio", "/studio", false, "studio"], ["Playground", "/playground", false, "playground"]]]);
   check("NV1 no menu drawn while `group` is null (the phone always passes null — the bar's sheets are its way in)", count(render("strip no group", StripView, { ...base, active: "studio", group: null }), "hl-gmenu"), 0);
   const hist = render("strip on history", StripView, { ...base, active: "history" });
   const histOpen = render("strip media open", StripView, { ...base, active: "feed", group: "media" });
@@ -320,23 +320,23 @@ const NOW = Date.parse("2026-10-13T12:00:00");
 const GROUPS: Group[] = [
   { key: "runs", label: "Runs", more: false, rows: [ROW({ key: "r1", kind: "run", label: "fde5", mono: true, sub: "Wan 3.0 · one call · Elena/Valentine · 28 clips · 26 finished · 2 failed · $19.84", href: "/history/fde5da06-1561-40dd-895b-802e50eb08f7", at: "2026-10-12T21:13:00" }), ROW({ key: "r2", kind: "run", label: "c1e4", mono: true, sub: "Video · Wan 3.0 · Elena/Valentine · 1 of 3 finished", href: "/history/c1e4", running: true })] },
   { key: "outputs", label: "Outputs", more: true, rows: [ROW({ key: "o1", kind: "output", label: "fde5/c-008", mono: true, sub: "Wan 3.0 · one call · 9:16", href: "/history/fde5da06-1561-40dd-895b-802e50eb08f7/c-008" }), ROW({ key: "o2", kind: "output", label: "fde5/c-005", mono: true, failed: true, lead: still(null, 9 / 16, true), sub: "Failed · Ran out of time sending the files; nothing was generated.", href: "/history/fde5da06-1561-40dd-895b-802e50eb08f7/c-005" })] },
-  { key: "workflows", label: "Workflows", more: false, rows: [ROW({ key: "w1", kind: "workflow", label: "Wan 3.0 · one call", sub: "Yours · Gemini 3.8 Flash → Wan 3.0 · ran fde5", href: "/workflows/w1", lead: { type: "icon", icon: "workflow" } })] },
+  { key: "models", label: "Models", more: false, rows: [ROW({ key: "m1", kind: "model", label: "Wan 3.0 Prime", sub: "Reference to video · $0.0612 / s", href: "/playground/m1", lead: { type: "icon", icon: "model" } })] },
   { key: "text", label: "In notes and prompts", more: false, rows: [ROW({ key: "t1", kind: "text", label: "fde5/c-003", mono: true, sub: "…walks down the street in…", parts: [{ t: "…walks down the ", hit: false }, { t: "street", hit: true }, { t: " in…", hit: false }], href: "/history/fde5da06" })] },
 ];
 {
   const view = (props: Record<string, unknown>) => render("palette", PaletteView, { q: "fde5", groups: GROUPS, sel: 0, now: NOW, settled: true, onClose: () => {}, ...props });
   const pal = view({});
   check("palette: the dialog", /role="dialog" aria-modal="true" aria-label="Search"/.test(pal), true);
-  check("palette: the input", /<input type="text" aria-label="Search ids, runs, characters, models and workflows" placeholder="Search ids, runs, characters, models, workflows"[^>]*value="fde5"/.test(pal), true);
+  check("palette: the input", /<input type="text" aria-label="Search ids, runs, characters and models" placeholder="Search ids, runs, characters, models"[^>]*value="fde5"/.test(pal), true);
   check("palette: the scrim is outside the box (a sibling)", /^<div class="hl-scrim"[^>]*><\/div><div class="hl-pal hl-pop"/.test(pal), true);
-  check("palette: the groups in their order", [...pal.matchAll(/<span class="gl">([^<]+)<\/span>/g)].map((m) => m[1]), ["Runs", "Outputs", "Workflows", "In notes and prompts"]);
+  check("palette: the groups in their order", [...pal.matchAll(/<span class="gl">([^<]+)<\/span>/g)].map((m) => m[1]), ["Runs", "Outputs", "Models", "In notes and prompts"]);
   check("palette: the first row selected, one selection", [/<a href="\/history\/fde5da06-1561-40dd-895b-802e50eb08f7" class="row sel"/.test(pal), count(pal, 'class="row sel'), count(pal, 'class="ask sel"')], [true, 1, 0]);
-  check("palette: ids in mono, names not", [count(pal, 'class="lb mono">fde5<'), count(pal, 'class="lb mono">fde5/c-008<'), count(pal, 'class="lb">Wan 3.0 · one call<')], [1, 1, 1]);
+  check("palette: ids in mono, names not", [count(pal, 'class="lb mono">fde5<'), count(pal, 'class="lb mono">fde5/c-008<'), count(pal, 'class="lb">Wan 3.0 Prime<')], [1, 1, 1]);
   check("palette: the desktop still is the 18 × 32 crop (class st, no inline width), through the 200 px thumb", [count(pal, '<img class="st" src="https://storage.realstagram.ai/cdn-cgi/image/width=200,quality=78,format=auto/a.jpg" alt="" loading="lazy"/>') >= 1, /class="st"[^>]*style=/.test(pal)], [true, false]);
   check("palette: a failed output — the red row, the grey still", [/class="row failed" data-kind="output"/.test(pal), count(pal, 'class="st fail none"')], [true, 1]);
   check("palette: the right column — the viewer's time, Running, a time today", [...pal.matchAll(/<span class="rt">([^<]*)<\/span>/g)].map((m) => m[1]), ["Yesterday", "Running", "", "", "", ""]);
   check("palette: a note match marks the words", /<span>…walks down the <\/span><mark>street<\/mark><span> in…<\/span>/.test(pal), true);
-  check("palette: Show more past 8 (a button, after the group's rows)", [count(pal, 'class="row more"'), /fde5\/c-005[\s\S]*Show more[\s\S]*Wan 3\.0 · one call/.test(text(pal))], [1, true]);
+  check("palette: Show more past 8 (a button, after the group's rows)", [count(pal, 'class="row more"'), /fde5\/c-005[\s\S]*Show more[\s\S]*Wan 3\.0 Prime/.test(text(pal))], [1, true]);
   check("palette: no Ask row — the footer is the moves, open and the note", text(pal.slice(pal.indexOf('<div class="foot">'))), "↑↓ move↵ openSearch and jump only");
   check("palette: no Ask row (no .ask, no data-ask)", [/class="ask/.test(pal), /data-ask/.test(pal)], [false, false]);
   check("palette: no /agent?ask link and no Ask the agent words", [pal.includes("/agent?ask"), text(pal).includes("Ask the agent"), text(pal).includes("⌘↵")], [false, false, false]);
@@ -353,7 +353,7 @@ const GROUPS: Group[] = [
   check("palette: no line before the answer lands (nothing spins either)", [text(waiting).includes("Nothing matches"), /spin|loading/i.test(waiting)], [false, false]);
   const empty = view({ q: "", groups: [], sel: 0 });
   check("palette: empty — no chip, no no-match line", [count(empty, 'class="chip'), text(empty).includes("Nothing matches")], [0, false]);
-  check("palette: the model's stops — rows and a Show more — no Ask stop", SM.stopsOf(GROUPS).map((x) => (x.type === "row" ? x.row.label : x.type)), ["fde5", "c1e4", "fde5/c-008", "fde5/c-005", "more", "Wan 3.0 · one call", "fde5/c-003"]);
+  check("palette: the model's stops — rows and a Show more — no Ask stop", SM.stopsOf(GROUPS).map((x) => (x.type === "row" ? x.row.label : x.type)), ["fde5", "c1e4", "fde5/c-008", "fde5/c-005", "more", "Wan 3.0 Prime", "fde5/c-003"]);
 }
 
 // ── E · the phone kit ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -362,11 +362,11 @@ const GROUPS: Group[] = [
   // the switch slot: the route's defaults — NV1 REPIN (2026-11-05): the page's own name everywhere; the Feed | Trending Hub |
   // Saved (SV1) and the Workflows | Models switches are retired (the bar's Create / Media sheets reach those pages)
   const feedSw = strip(rootTitleOf("feed"));
-  const ALL = ["feed", "studio", "playground", "workflows", "characters", "saved", "library", "history", "trending"];
+  const ALL = ["feed", "studio", "playground", "characters", "saved", "library", "history", "trending"];
   check("phone strip: the page's own name, 17/600, on every root (NV1 — was the Feed | Trending Hub | Saved switch on /feed · /trending · /saved)", ALL.map((d) => /<span class="hl-ptitle">([^<]+)<\/span>/.exec(strip(rootTitleOf(d)))?.[1] ?? null), [
-    "Feed", "Studio", "Playground", "Workflows", "Characters", "Saved", "Library", "History", "Trending Hub",
+    "Feed", "Studio", "Playground", "Characters", "Saved", "Library", "History", "Trending Hub",
   ]);
-  check("phone strip: no switch by default on any root (NV1 — the Workflows | Models switch retired too; a page's own switch still replaces the title)", ALL.map((d) => count(strip(rootTitleOf(d)), "hl-segc")), [0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  check("phone strip: no switch by default on any root (NV1 — the Workflows | Models switch retired too; a page's own switch still replaces the title)", ALL.map((d) => count(strip(rootTitleOf(d)), "hl-segc")), [0, 0, 0, 0, 0, 0, 0, 0]);
   check("phone strip: a 17/600 title on the other roots (the Studio's default until its page puts the Video ∣ Carousel switch)", ["studio", "history", "characters", null].map((d) => { const t = strip(rootTitleOf(d)); return /<span class="hl-ptitle">([^<]+)<\/span>/.exec(t)?.[1] ?? null; }), ["Studio", "History", "Characters", null]);
   const own = strip(h("nav", { className: "mine" }, "Thread | Reviews 8"));
   check("phone strip: a page's switch node replaces the default", /<nav class="mine">Thread \| Reviews 8<\/nav>/.test(own), true);
@@ -425,9 +425,9 @@ const GROUPS: Group[] = [
   ], [["feed", "trending"], [["create", "false"], ["media", "false"]]]);
   const barS = render("tab bar sheet open", TabBarView, { active: "media", current: "library", sheet: "media" });
   check("tab bar: the open sheet's tab is aria-expanded (NV1)", [...barS.matchAll(/aria-expanded="(true|false)" data-group="([^"]+)"/g)].map((m) => [m[2], m[1]]), [["create", "false"], ["media", "true"]]);
-  check("tab bar: the lit tab per route = the page's group (NV1 — Playground / Workflows / Studio → Create; Characters / Saved / History → Media; a pushed screen → none)", [
-    phoneTabOf("feed"), phoneTabOf("trending"), phoneTabOf("workflows"), phoneTabOf("playground"), phoneTabOf("studio"), phoneTabOf("history"), phoneTabOf("characters"), phoneTabOf(null), phoneTabOf("feed", true), phoneTabOf("saved"),
-  ], ["feed", "trending", "create", "create", "create", "media", "media", null, null, "media"]);
+  check("tab bar: the lit tab per route = the page's group (NV1 — Playground / Studio → Create; Characters / Saved / History → Media; a pushed screen → none)", [
+    phoneTabOf("feed"), phoneTabOf("trending"), phoneTabOf("playground"), phoneTabOf("studio"), phoneTabOf("history"), phoneTabOf("characters"), phoneTabOf(null), phoneTabOf("feed", true), phoneTabOf("saved"),
+  ], ["feed", "trending", "create", "create", "media", "media", null, null, "media"]);
   const none = render("tab bar none", TabBar, { active: null });
   check("tab bar: nothing lit on Costs", count(none, 'class="on"'), 0);
   check("tab bar: the Library lights Media (NV1 — a tab root now; LB1 lit none); four tabs; TAB_BAR = the strip's top tabs", [phoneTabOf("library"), phoneTabOf("library", true), tabs.length, TAB_BAR.map((t) => [t.tab, t.label, t.href ?? null])], [
@@ -441,9 +441,9 @@ const GROUPS: Group[] = [
     ["Characters", "/characters", false, "characters", false], ["Saved", "/saved", false, "saved", false], ["Library", "/library", true, "library", true], ["History", "/history", false, "history", false],
   ]);
   const gc = render("group sheet create", GroupSheetView, { group: "create", current: null });
-  check("NV1 sheet: Create from outside it — Studio · Playground · Workflows, none ticked; a plain tab has no rows", [
+  check("NV1 sheet: Create from outside it — Studio · Playground, none ticked; a plain tab has no rows", [
     [...gc.matchAll(/data-tab="([^"]+)"/g)].map((m) => m[1]), count(gc, 'class="on"'), count(gc, "M5 12.5l4.5 4.5L19 7.5"), count(render("group sheet feed", GroupSheetView, { group: "feed", current: "feed" }), "hl-grows"),
-  ], [["studio", "playground", "workflows"], 0, 0, 0]);
+  ], [["studio", "playground"], 0, 0, 0]);
   const hcssE = readFileSync("src/app/hairline.css", "utf8");
   check("NV1 sheet: the rows' CSS (48 px, 15 px; the current one 600)", [
     /\.hl-grows a\{min-height:48px;[^}]*font-size:15px/.test(hcssE), hcssE.includes(".hl-grows a.on{font-weight:600}"),
@@ -501,7 +501,7 @@ const GROUPS: Group[] = [
   // Search, full screen
   const ps = render("phone search", PhoneSearchView, { query: "", ambient: null });
   check("phone search: the field, Cancel, no Clear when empty, the Results region", [
-    /placeholder="Search ids, runs, characters…"/.test(ps), /aria-label="Search ids, runs, characters, models and workflows"/.test(ps), /enterKeyHint="search"|enterkeyhint="search"/i.test(ps),
+    /placeholder="Search ids, runs, characters…"/.test(ps), /aria-label="Search ids, runs, characters and models"/.test(ps), /enterKeyHint="search"|enterkeyhint="search"/i.test(ps),
     /<button type="button" class="cancel">Cancel<\/button>/.test(ps), count(ps, 'aria-label="Clear"'), /role="region" aria-label="Results"/.test(ps), /class="hl-amb"/.test(ps),
   ], [true, true, true, true, 0, true, false]);
   const ps2 = render("phone search typed", PhoneSearchView, { query: "fde5", ambient: "https://storage.realstagram.ai/a.jpg" });
@@ -511,7 +511,7 @@ const GROUPS: Group[] = [
   check("phone search: sections with their labels, two-line rows, no selection", [
     [...ps3.matchAll(/<section aria-label="([^"]+)" class="grp">/g)].map((m) => m[1]),
     count(ps3, '<span class="l1">') >= 6, count(ps3, " sel"),
-  ], [["Runs", "Outputs", "Workflows", "In notes and prompts"], true, 0]);
+  ], [["Runs", "Outputs", "Models", "In notes and prompts"], true, 0]);
   check("phone search: stills at their real shape (a clip 25 px wide)", /<img class="st" src="https:\/\/storage.realstagram.ai\/cdn-cgi\/image\/width=200,quality=78,format=auto\/a.jpg" alt="" style="width:25px" loading="lazy"\/>/.test(ps3), true);
   const pic = render("phone search picture", PhoneSearchView, { query: "41d2", ambient: null, now: NOW, groups: [{ key: "outputs", label: "Outputs", more: false, rows: [ROW({ key: "p", kind: "output", label: "41d2/p-041", mono: true, sub: "Image · Qwen 2.1 · 3:4", href: "/history/x/p-041", lead: still("https://storage.realstagram.ai/p.jpg", 3 / 4) })] }] });
   check("phone search: a picture's still 33 px wide (3:4)", /style="width:33px"/.test(pic), true);

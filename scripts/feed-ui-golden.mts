@@ -554,7 +554,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     "Cost: ≈ $0.76 · your key",
     "File: output_0.mp4",
   ]);
-  check("(l) the file: MP4, no size known; Open workflow → /workflows/<id>", [lb.file, lb.link], [{ type: "MP4", bytes: null }, { href: "/workflows/11112222-0000-4000-8000-000000000000" }]);
+  check("(l) the file: MP4, no size known; no workflow link", [lb.file, lb.link], [{ type: "MP4", bytes: null }, null]);
   const lbs = lightboxItemsOf(ITEMS.filter((x) => x.status === "done"), ITEMS);
   check("(l) the phone details' facts line: a run's \"8 Oct · 2 finished · 1 running · $1.52 spent · run c1e4\", a one-off's \"8 Oct · Video · Wan 3.0 Prime\"", [lbs[0].facts, lbs[2].facts, lbs[3].facts], [
     "8 Oct · 2 finished · 1 running · $1.52 spent · run c1e4",

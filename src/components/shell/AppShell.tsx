@@ -88,8 +88,7 @@ function Frame({ account, children }: { account: { name: string; email: string |
       {!slots.tabBarHidden && <TabBar active={phoneTabOf(destOf(pathname), pushed)} current={destOf(pathname)} />}
       {/* the page's floating view control (useViewTools — bottom-right, z 25; hidden under the layers, hairline.css) */}
       <ViewToolsLayer />
-      {/* the run hand-off (every opener asks through useRunSheet → the editor's Run popover / a model's Playground page)
-          and the ONE toast host */}
+      {/* the run hand-off (an opener asks through useRunSheet → a model's Playground page) and the ONE toast host */}
       <RunHandoff />
       <ToastHost />
     </div>

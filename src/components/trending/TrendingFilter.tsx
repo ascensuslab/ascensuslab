@@ -7,7 +7,7 @@
 // avatar chips; Tags and Added by as chips; the header shows the live count. Controls apply at once.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import AnchoredPop from "@/components/workflows/editor/AnchoredPop";
+import AnchoredPop from "@/components/ui/AnchoredPop";
 import { PLATFORM_NAME, PLATFORM_PATH, TR_COPY, type OurCharacter, type Platform } from "@/components/trending/trendingModel";
 
 export type SegOpt = { key: string; label?: string; icon?: string; count?: number | null; aria?: string };

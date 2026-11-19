@@ -1,7 +1,6 @@
-// What went in and what came out of ONE step, as the editor's inspector and the run view's item detail print it (slice
-// S4a, 2026-10-07 — docs/WORKFLOWS_RAW.md "What a run shows"; Daniel: "the point of this is to be able to see the exact
-// prompt that goes into every LLM"; "we have to see every call exactly how it is — exactly which text gets into Gemini").
-// PURE (no React, no browser): scripts/editor-ui-golden.mts and scripts/runs-ui-golden.mts import it as is.
+// What went in and what came out of ONE step, as the run view's item detail prints it (docs/WORKFLOWS_RAW.md "What a
+// run shows": the exact prompt that goes into every LLM call, exactly which text gets into the model).
+// PURE (no React, no browser): scripts/runs-ui-golden.mts imports it as is.
 //   an `llm` step   its outputs carry the literal call (nodes/llm.ts): `request` = the body as sent, each media data URL
 //                   replaced by { type, file, bytes, mime, width?, height?, seconds?, format? }; `response` = { content,
 //                   finish_reason, model, usage: { prompt_tokens, completion_tokens, cost } } → `callView`: the facts line

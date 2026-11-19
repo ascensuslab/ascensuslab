@@ -1,9 +1,8 @@
 "use client";
 
-// A popup on the popup glass, anchored to a button (slice U3, 2026-10-12). Round 7's rule (README / CLAUDE.md "Rules
-// added this round"): a popup never sits inside an element with its own backdrop blur — so the Workflows screen's menus
-// (the sidebar's New menu and preset "…", the popover's character menu, a node's select) are portalled to <body>, at
-// fixed coordinates under their anchor; the sidebar's scroll never clips them either. Outside pointer / Esc closes.
+// A popup on the popup glass (.hl-pop), anchored to a button. A popup never sits inside an element with its own backdrop
+// blur, so it is portalled to <body> at fixed coordinates under its anchor (flipped above when there is no room below);
+// no scroll container clips it. An outside pointer or Esc closes it. The caller's className styles the menu.
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
@@ -78,7 +77,7 @@ export default function AnchoredPop({
   return createPortal(
     <div
       ref={ref}
-      className={`hl-pop hw-menu ${className}`}
+      className={`hl-pop ${className}`}
       role={role}
       aria-label={label}
       style={{ position: "fixed", top: at?.top ?? -9999, left: at?.left ?? -9999, zIndex: 60 }}

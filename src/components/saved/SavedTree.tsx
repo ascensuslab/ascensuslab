@@ -7,7 +7,7 @@
 // never renamed, moved, nested or deleted; a click opens Saved › Trash.
 
 import { useRef, useState, type ReactNode } from "react";
-import AnchoredPop from "@/components/workflows/editor/AnchoredPop";
+import AnchoredPop from "@/components/ui/AnchoredPop";
 import { MAX_DEPTH, SAVED_COPY, type SavedFolderNode } from "@/lib/saved/model";
 import { TRASH_COPY } from "@/lib/saved/trashModel";
 import { paneRowsOf, type PaneRow } from "@/components/saved/savedView";

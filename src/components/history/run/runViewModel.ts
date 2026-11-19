@@ -54,7 +54,6 @@ export const RV_COPY = {
   running: "Running",
   copyId: "Copy id",
   copied: "Copied",
-  openWorkflow: "Open workflow",
   spent: "Spent",
   steps: "Steps",
   wentIn: "Went in",
@@ -749,7 +748,7 @@ export function modelIdsOf(m: RunModel): string[] {
  *  error (the error is on screen without scrolling past the prompt, and "The 5 files above…" becomes true), its text
  *  box untitled. Empty parts are left out. */
 export type PhonePart = { label: string; blocks: Block[] };
-export const RV_PHONE_COPY = { steps: "Steps", prompt: "Prompt", spent: "Spent", copyId: "Copy id", copied: "Copied", openWorkflow: "Open workflow" } as const;
+export const RV_PHONE_COPY = { steps: "Steps", prompt: "Prompt", spent: "Spent", copyId: "Copy id", copied: "Copied" } as const;
 export function phoneParts(col: Pick<StepView2, "wentIn" | "cameOut">, kind: string): PhonePart[] {
   const paid = PAID(kind);
   const prompt = paid ? col.wentIn.find((b) => b.type === "text" && b.title === "Prompt") : undefined;

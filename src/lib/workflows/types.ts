@@ -236,11 +236,6 @@ export const WorkflowDefinitionSchema = z
   .strict();
 export type WorkflowDefinition = z.infer<typeof WorkflowDefinitionSchema>;
 
-/** `export_workflow`'s file (values never included; built-ins export too); `app` = the brand's slug (BR1 — Realstagram:
- *  "realstagram"; exportImport.ts EXPORT_APP) */
-export type WorkflowExport = { schema: 1; app: string; exportedAt: string; definition: WorkflowDefinition };
-export const EXPORT_SCHEMA = 1 as const;
-
 /** validateDefinition's answer (validate.ts): the errors carry a JSON-pointer-like path ("steps[2].with.clip") */
 export type ValidationError = { path: string; message: string };
 /** `notes` (slice AD, 2026-10-08): what the check could not judge exactly — an adaptive node whose selector is a
@@ -678,5 +673,5 @@ export const WORKFLOW_WORDS = {
   paused: (key: string) => `Paused after "${key}" — continue_run starts the rest.`,
   /** RAW (2026-10-07 — Daniel: "a system library of workflows; a user can delete them; you can save your own"): the
    *  four ship as SYSTEM workflows; an edit saves a copy of the user's (store.ts copy-on-edit) */
-  builtinReadOnly: "A system workflow — your first edit saves a copy of your own.",
+  builtinReadOnly: "A system workflow (read-only).",
 } as const;

@@ -1,24 +1,23 @@
 // MCP workflows golden (docs/WORKFLOWS.md §4 ED, opus5-changes/2026-10-07-workflows/ed) — offline, free, NO network:
-// every fetch throws, the engine (store, runner, tick, cancel, validate, estimate, registry, built-ins, presets, export)
+// every fetch throws, the engine (store, runner, tick, cancel, validate, estimate, registry, built-ins, presets)
 // is a set of fakes injected at registerWorkflows' deps over an in-memory state (the other slices' files are never
 // loaded), the guard is a fake that logs, the tools are called through a real SDK Client ↔ McpServer (in-memory).
 //   A  the pure parts: refOf, canonicalJson, clean, problemText / problemsView, estimateView, stepView, runHint,
 //      runViewAnswer, runSummary, formView, nodeView, presetView
-//   B  tools/list: exactly the 17 (WORKFLOW_TOOL_NAMES), every tool and field described, the annotations, the limits in
+//   B  tools/list: exactly the 13 (WORKFLOW_TOOL_NAMES), every tool and field described, the annotations, the limits in
 //      the schemas, NO provider name anywhere in it, no "built-in" / "Prompt enhance" either (RAW, S5)
-//   C  list_workflows (system workflows as builtin:<slug>, nodes), get_workflow (the definition as stored — it round-trips;
-//      the form; the estimate), export_workflow, validate_workflow (the errors with paths; a sub-workflow resolved),
-//      save_workflow (new / new version / a system id → a COPY (copyOf) / invalid / unknown / a taken slug), import_workflow
+//   C  list_workflows (the system workflows only, as builtin:<slug>; nodes), get_workflow (the definition as stored — it
+//      round-trips; the form; the estimate; a saved one answers with SAVED_NO_RUN as its note)
 //   D  run_workflow: the refusals before anything, dry_run writes nothing, THE ORDER (resolve → values → estimate → claim
 //      → slot → spend → stamp → createRun → advanceRun), what createRun is handed, the 40 s budget, the guard's refusals
 //      (nothing created), the claim (a repeat → skipped; failed / cancelled → a fresh id; allow_repeat; a create race),
-//      a batch, a preset, a definition run as is
+//      a batch, a preset, a definition run as is, a saved workflow's id / slug → SAVED_NO_RUN (nothing read)
 //   E  get_run (the nudge only while live), wait_for_run (returns when the fake run is done; timeout; paused), list_runs,
 //      cancel_run (no confirm → nothing cancelled + what is in flight; confirm → the words), continue_run (the guard)
 //   F  save_preset / list_presets / run_preset
 //   AD (slice AD, 2026-10-08) the adaptive kinds: nodeView flags them; list_workflows {nodes, model / worker} answers their
 //      EXACT ports (shapeView: model, inputs with label / kind / accept / options / default, outputs; problems last,
-//      scrubbed); every validation passes resolveShapes: true; validate_workflow hands the validator's notes on
+//      scrubbed); every validation passes resolveShapes: true
 //   G  the guard's second sum (the real createGuard on a fake DB): a workflow_steps row with usd counts toward today's
 //      cap; one with generation_id set, another token's, yesterday's, another user's, a 0 do not; the Agent page's per-
 //      token figure; a head count first; paging; a failed read counts 0 (the generations read still fails closed)
@@ -26,8 +25,7 @@
 //      sentence = the sandbox's globals; the ports sentence) and llm node (request / response); get_workflow on the REAL
 //      system workflows (version 4: the definition whole — every text and script in full —, `calls`, `scripts`, the
 //      steps' names "<title> · <model>", `line` folding "Gemini 3.8 Flash × 2"); get_run / wait_for_run with an llm step's
-//      request / response lifted and a script step's inputs (less code / ports), a long string cut; the system library:
-//      list_workflows {include_hidden}, delete_workflow (hide / archive / no confirm / unknown), restore_workflow
+//      request / response lifted and a script step's inputs (less code / ports), a long string cut
 //   Z  no answer of this golden names a provider (/atlas|openrouter|runpod/i)
 //   npx tsx scripts/mcp-workflows-golden.mts        exit 0 = all passed; otherwise the failures, exit 1
 
@@ -55,7 +53,6 @@ const T = await import("@/lib/workflows/types");
 const REAL = await import("@/lib/workflows/builtins");
 const { registry: REAL_REG } = await import("@/lib/workflows/nodes");
 const { SCRIPT_GLOBALS } = await import("@/lib/workflows/sandbox");
-const { SYSTEM_WORDS } = await import("@/lib/workflows/store");
 import type {
   NodeDef, NodeEstimate, NodeInput, NodeRegistry, NodeShape, RunEstimate, RunView, StepView, ValidationResult, WorkflowDefinition,
   WorkflowPresetRow, WorkflowRow, WorkflowRunRow, WorkflowStepRow,
@@ -405,58 +402,6 @@ function engine(over: Partial<Any> = {}): Any {
     getSteps: async (_a: unknown, runId: string) => structuredClone(st.steps.get(runId) ?? []),
     listChildren: async (_a: unknown, parentId: string) => [...st.runs.values()].filter((r) => r.parent_run_id === parentId).sort((a, b) => (a.item_index ?? 0) - (b.item_index ?? 0)),
     runView: fakeRunView,
-    saveWorkflow: async (_a: unknown, input: Any) => {
-      log.push(`saveWorkflow:${input.createdBy}${input.copyOf ? `:copyOf:${input.copyOf}` : ""}`);
-      calls.save.push(input);
-      // copy-on-edit (store.ts): the system slug made free among the user's live rows ("video", "video-2" …), version 1
-      if (input.copyOf) {
-        const base = String(input.copyOf).replace(/^builtin:/, "");
-        const live = new Set([...st.workflows.values()].filter((w) => w.user_id === input.userId && !w.archived_at).map((w) => w.slug));
-        let slug = base;
-        for (let i = 2; live.has(slug); i++) slug = `${base}-${i}`;
-        const row: WorkflowRow = {
-          id: fresh(), user_id: input.userId, slug, name: input.definition.name, version: 1, definition: { ...input.definition, slug, version: 1 },
-          created_by: input.createdBy, created_at: iso(), updated_at: iso(), archived_at: null,
-        };
-        st.workflows.set(row.id, row);
-        return row;
-      }
-      const slug = input.definition.slug ?? String(input.definition.name).toLowerCase().replace(/[^a-z0-9]+/g, "-");
-      const clash = [...st.workflows.values()].find((w) => w.user_id === input.userId && w.slug === slug && w.id !== input.id);
-      if (clash) throw Object.assign(new Error(`You have a workflow with the slug "${slug}" — pass its id to update it, or another slug.`), { status: 409 });
-      const prev = input.id ? st.workflows.get(input.id) : undefined;
-      const row: WorkflowRow = {
-        id: prev?.id ?? fresh(), user_id: input.userId, slug, name: input.definition.name, version: prev ? prev.version + 1 : 1, definition: input.definition,
-        created_by: input.createdBy, created_at: prev?.created_at ?? iso(), updated_at: iso(), archived_at: null,
-      };
-      st.workflows.set(row.id, row);
-      return row;
-    },
-    getWorkflow: async (_a: unknown, userId: string, ref: string) =>
-      [...st.workflows.values()].find((w) => w.user_id === userId && (w.id === ref || w.slug === ref)) ?? null,
-    listWorkflows: async (_a: unknown, userId: string) => [...st.workflows.values()].filter((w) => w.user_id === userId),
-    archiveWorkflow: async (_a: unknown, userId: string, id: string) => {
-      log.push(`archive:${id}`);
-      const w = st.workflows.get(id);
-      if (!w || w.user_id !== userId || w.archived_at) return false;
-      w.archived_at = iso();
-      return true;
-    },
-    hiddenSystemSlugs: async (_a: unknown, userId: string) => {
-      log.push("hiddenSystemSlugs");
-      return userId === UID ? ["video", "image", "upscale", "carousel"].filter((x) => st.hidden.has(x)) : [];
-    },
-    hideSystemWorkflow: async (_a: unknown, userId: string, slug: string, def: WorkflowDefinition, now?: () => number) => {
-      log.push(`hide:${slug}`);
-      calls.hide.push({ userId, slug, def, now: typeof now === "function" ? now() : null });
-      st.hidden.add(slug);
-      return { hidden: true };
-    },
-    restoreSystemWorkflow: async (_a: unknown, _u: string, slug: string) => {
-      log.push(`restore:${slug}`);
-      const had = st.hidden.delete(slug);
-      return { restored: had };
-    },
     resolveWorkflowRef: async (_a: unknown, userId: string, ref: string, b: Record<string, WorkflowDefinition>) => {
       log.push(`resolve:${ref}`);
       if (ref.startsWith("builtin:")) {
@@ -487,17 +432,6 @@ function engine(over: Partial<Any> = {}): Any {
     },
     deletePreset: async () => null,
     presetValuesFor: fakePresetValues,
-    exportWorkflow: (def: WorkflowDefinition) => ({ schema: 1, app: "realstagram", exportedAt: "2026-10-07T12:00:00.000Z", definition: def }),
-    importWorkflow: (json: unknown, reg: NodeRegistry, _validate?: unknown, opts?: Any): ValidationResult => {
-      log.push("importWorkflow");
-      if (!isObj(json)) return { ok: false, errors: [{ path: "", message: "The file is not a workflow export." }] };
-      const errors: { path: string; message: string }[] = [];
-      if (json.app !== "realstagram") errors.push({ path: "app", message: "This file is not a Realstagram workflow export." });
-      if (json.schema !== 1) errors.push({ path: "schema", message: "The export's schema is missing or unknown." });
-      if (errors.length) return { ok: false, errors };
-      const r = fakeValidate(json.definition, reg, opts);
-      return r.ok ? r : { ok: false, errors: r.errors.map((e) => ({ path: `definition.${e.path}`, message: e.message })) };
-    },
     ownsCharacter: async (_a: unknown, userId: string, id: string) => {
       log.push(`owns:${id}`);
       return userId === UID && id === ELENA;
@@ -636,8 +570,8 @@ const nothingCreated = () => !calls.create.length && !has("createRun") && !has("
   const list = await h.client.listTools();
   const tools = list.tools as Any[];
   const names = tools.map((t) => t.name).sort();
-  check("B list: exactly the 19 workflow tools (+ delete_workflow, restore_workflow — RAW, S5; + list_recipes, run_recipe — RC3)", names.length === 19 && same(names, [...wf.WORKFLOW_TOOL_NAMES].sort()) &&
-    names.includes("delete_workflow") && names.includes("restore_workflow"), names);
+  check("B list: exactly the 13 workflow tools (+ list_recipes, run_recipe — RC3; nothing that writes a workflow)", names.length === 13 && same(names, [...wf.WORKFLOW_TOOL_NAMES].sort()) &&
+    ["validate_workflow", "save_workflow", "delete_workflow", "restore_workflow", "export_workflow", "import_workflow"].every((n) => !names.includes(n)), names);
   check("B no \"built-in\" and no \"Prompt enhance\" in tools/list (the system library's words; the ref prefix builtin: stays)",
     !/built-in|prompt enhance/i.test(JSON.stringify(list)), JSON.stringify(list).match(/.{40}(built-in|prompt enhance).{40}/i)?.[0]);
   const bare = tools.flatMap((t) => [
@@ -647,18 +581,13 @@ const nothingCreated = () => !calls.create.length && !has("createRun") && !has("
   check("B every tool and every input field is described", bare.length === 0, bare);
   check("B no provider name anywhere in tools/list", !PROVIDER.test(JSON.stringify(list)), JSON.stringify(list).match(/.{40}(atlas|openrouter|runpod).{40}/i)?.[0]);
   const t = (n: string) => tools.find((x) => x.name === n);
-  const ro = ["list_workflows", "get_workflow", "validate_workflow", "export_workflow", "get_run", "wait_for_run", "list_runs", "list_presets"];
+  const ro = ["list_workflows", "get_workflow", "get_run", "wait_for_run", "list_runs", "list_presets"];
   check("B the reads are read-only; run_workflow / run_preset / continue_run like run_model; cancel_run destructive",
     ro.every((n) => t(n).annotations?.readOnlyHint === true) &&
     ["run_workflow", "run_preset", "continue_run"].every((n) => same(t(n).annotations, { destructiveHint: false, idempotentHint: false, openWorldHint: true })) &&
-    t("cancel_run").annotations?.destructiveHint === true && ["save_workflow", "import_workflow", "save_preset"].every((n) => t(n).annotations?.readOnlyHint !== true));
-  check("B delete_workflow destructive (idempotent, a confirm), restore_workflow not destructive (idempotent); neither read-only",
-    same(t("delete_workflow").annotations, { destructiveHint: true, idempotentHint: true, openWorldHint: false }) &&
-    same(t("restore_workflow").annotations, { destructiveHint: false, idempotentHint: true, openWorldHint: false }) &&
-    same(t("delete_workflow").inputSchema.required, ["id"]) && t("delete_workflow").inputSchema.properties.confirm.type === "boolean" &&
-    same(t("restore_workflow").inputSchema.required, ["ref"]) && t("list_workflows").inputSchema.properties.include_hidden.type === "boolean" &&
-    /COPY/.test(t("save_workflow").inputSchema.properties.id.description) && /"prompt"/.test(t("run_workflow").inputSchema.properties.stop_after.description),
-    [t("delete_workflow").annotations, t("restore_workflow").annotations]);
+    t("cancel_run").annotations?.destructiveHint === true && t("save_preset").annotations?.readOnlyHint !== true);
+  check("B run_workflow's stop_after names a step; list_workflows takes no include_hidden",
+    /"prompt"/.test(t("run_workflow").inputSchema.properties.stop_after.description) && !("include_hidden" in t("list_workflows").inputSchema.properties));
   const rp = t("run_workflow").inputSchema.properties;
   check("B run_workflow: nothing required; items ≤ 100, concurrency 1–8, note ≤ 500, preset_id / character_id UUIDs, stop_after, dry_run, allow_repeat",
     !(t("run_workflow").inputSchema.required ?? []).length && rp.items.maxItems === 100 && rp.concurrency.minimum === 1 && rp.concurrency.maximum === 8 &&
@@ -671,24 +600,24 @@ const nothingCreated = () => !calls.create.length && !has("createRun") && !has("
     same(t("continue_run").inputSchema.required, ["id"]));
   check("B the descriptions say what it costs and what comes next", /Free, reads only/.test(t("list_workflows").description) && /Paid/.test(t("run_workflow").description) &&
     /dry_run/.test(t("run_workflow").description) && /wait_for_run/.test(t("run_workflow").description) && /confirm: true/.test(t("cancel_run").description) &&
-    /builtin:video/.test(t("list_workflows").description) && /\$inputs\.clip/.test(t("validate_workflow").description));
+    /builtin:video/.test(t("list_workflows").description) && /Saved workflows no longer run/.test(t("list_workflows").description));
   await h.close();
 }
 
-// ── C. list / get / export / validate / save / import ──────────────────────────────────────────────────────────
+// ── C. list / get ──────────────────────────────────────────────────────────────────────────────────────────
 {
   reset();
   const h = await harness();
   const l = sc(await h.call("list_workflows"));
-  check("C list_workflows: the built-ins as builtin:<slug> (read-only), then the owner's (archived and others' left out)",
+  check("C list_workflows: the built-ins as builtin:<slug> (read-only), no saved workflows",
     same(l.builtins.map((b: Any) => b.ref), ["builtin:video", "builtin:upscale"]) && l.builtins.every((b: Any) => b.read_only === true) &&
-    same(l.workflows.map((w: Any) => w.ref), [MINE_ID]) && l.workflows[0].version === 3 && l.workflows[0].read_only === false && l.count === 3 && !("nodes" in l), l);
+    !("workflows" in l) && !("hidden" in l) && l.count === 2 && !("nodes" in l), l);
   check("C list_workflows: each with its inputs and steps (paid from the registry)", same(l.builtins[0].inputs, ["clip", "character", "notes", "resolution"]) &&
     same(l.builtins[0].steps, [
       { key: "read", kind: "llm", title: "Read the clip", model: "google/gemini-3.8-flash", name: "Read the clip · Gemini 3.8 Flash", paid: false },
       { key: "gen", kind: "core.wan", title: "Wan 3.0", paid: true },
     ]) && l.builtins[0].line === "Read the clip · Gemini 3.8 Flash → Wan 3.0" && l.builtins[0].system === true && !("hidden" in l.builtins[0]) &&
-    /nodes: true/.test(l.note) && /^2 system workflows and 1 of the owner's\. /.test(l.note) && l.hidden === 0 && has("hiddenSystemSlugs"), l);
+    /run_workflow/.test(l.note) && /^2 system workflows\. Saved workflows no longer run/.test(l.note), l);
   const ln = sc(await h.call("list_workflows", { nodes: true }));
   check("C list_workflows {nodes: true}: every node with its fields and outputs, scrubbed — the GPU worker as kind \"gpu\"", same(ln.nodes.map((n: Any) => n.kind), Object.keys(REG)) &&
     ln.nodes.at(-1).kind === "gpu" && ln.nodes.at(-1).description === "A worker on our own GPUs, hosted." &&
@@ -701,8 +630,8 @@ const nothingCreated = () => !calls.create.length && !has("createRun") && !has("
     g.note.startsWith(T.WORKFLOW_WORDS.builtinReadOnly), g);
   check("C get_workflow: the estimate with the defaults (480p), scrubbed", g.estimate?.usd === 0.37 && g.estimate.paid_usd === 0.36 && !PROVIDER.test(JSON.stringify(g.estimate)), g.estimate);
   const gm = sc(await h.call("get_workflow", { slug: "trending-elena" }));
-  check("C get_workflow by slug: one of the owner's (its own definition — the sub-workflow still a reference), not read-only",
-    gm.id === MINE_ID && gm.read_only === false && gm.definition.steps[0].kind === "workflow" && gm.version === 3, gm);
+  check("C get_workflow by slug: one of the owner's (its own definition — the sub-workflow still a reference), not read-only, the note SAVED_NO_RUN",
+    gm.id === MINE_ID && gm.read_only === false && gm.definition.steps[0].kind === "workflow" && gm.version === 3 && gm.note === wf.SAVED_NO_RUN, gm);
   const gu = await h.call("get_workflow", { id: "nope" });
   const gn = await h.call("get_workflow", {});
   const gb = await h.call("get_workflow", { id: "builtin:video", slug: "x" });
@@ -710,71 +639,6 @@ const nothingCreated = () => !calls.create.length && !has("createRun") && !has("
   check("C get_workflow: unknown → the contract's words; none or both → refused; another user's → unknown",
     gu.isError === true && text(gu) === T.WORKFLOW_WORDS.noSuchWorkflow("nope") && gn.isError === true && gb.isError === true && gt.isError === true, [text(gu), text(gn), text(gt)]);
 
-  const ex = sc(await h.call("export_workflow", { id: "builtin:video" }));
-  check("C export_workflow builtin:video: {schema 1, app, exportedAt, definition}, a filename, no ids", ex.file.schema === 1 && ex.file.app === "realstagram" &&
-    same(ex.file.definition, VIDEO_DEF) && ex.filename === "video.workflow.json" && !JSON.stringify(ex.file).includes(UID), ex);
-  const exm = sc(await h.call("export_workflow", { slug: "trending-elena" }));
-  check("C export_workflow of the owner's: its definition, its slug's filename", exm.filename === "trending-elena.workflow.json" && same(exm.file.definition, MINE_DEF));
-
-  reset();
-  const v = sc(await h.call("validate_workflow", { definition: VIDEO_DEF, sample_inputs: { clip: CLIP, character: ELENA } }));
-  check("C validate_workflow valid: the order, the steps, the estimate from the sample; the user handed on (file checks); nothing written",
-    v.valid === true && same(v.order, ["read", "gen"]) && v.steps === 2 && v.estimate.usd === 0.37 && has(`validate:${UID}`) && nothingCreated() && !calls.save.length, v);
-  const bad = { ...VIDEO_DEF, steps: [{ key: "read", kind: "telepathy", with: {} }, { key: "gen", kind: "core.wan", with: { prompt: "$steps.nope.outputs.text" } }] };
-  const vb = await h.call("validate_workflow", { definition: bad });
-  check("C validate_workflow invalid: valid false, EVERY problem with its path (an answer, not a refusal)", vb.isError !== true && sc(vb).valid === false &&
-    same(sc(vb).errors, [{ path: "steps[0].kind", message: 'No node "telepathy".' }, { path: "steps[1].with.prompt", message: 'No step "nope".' }]) &&
-    sc(vb).note === "The workflow is not valid — 2 problems.", sc(vb));
-  const vz = sc(await h.call("validate_workflow", { definition: { name: "x", version: 1, inputs: [], steps: [], outputs: [], extra: 1 } }));
-  check("C validate_workflow: the shape's own problems with paths (steps empty, an unknown key)", vz.valid === false && vz.errors.length >= 2 &&
-    vz.errors.some((e: Any) => e.path === "steps"), vz.errors);
-  const vs = sc(await h.call("validate_workflow", { definition: MINE_DEF }));
-  check("C validate_workflow: a sub-workflow is read ahead (resolve builtin:video) and expanded", vs.valid === true && same(vs.order, ["v__read", "v__gen"]) && has("resolve:builtin:video"), { vs, log });
-  const vx = sc(await h.call("validate_workflow", { definition: { ...MINE_DEF, steps: [{ key: "v", kind: "workflow", with: { workflow: "builtin:nothing" } }] } }));
-  check("C validate_workflow: an unknown sub-workflow → its path; the words scrubbed", vx.valid === false && vx.errors[0].path === "steps[0].with.workflow" && !PROVIDER.test(JSON.stringify(vx)), vx);
-
-  reset();
-  const s1 = sc(await h.call("save_workflow", { definition: { ...LLM_ONLY, slug: "captions" } }));
-  check("C save_workflow new: saved by the agent, the definition as given (parsed), version 1", s1.version === 1 && s1.slug === "captions" && s1.saved === "new workflow" &&
-    calls.save[0].createdBy === "agent" && same(calls.save[0].definition, { ...LLM_ONLY, slug: "captions" }) && !("id" in calls.save[0]) && /run_workflow/.test(s1.next), s1);
-  const s2 = sc(await h.call("save_workflow", { definition: { ...MINE_DEF, name: "Trending for Elena v4" }, id: MINE_ID }));
-  check("C save_workflow with the id of one of the owner's: a new version (4), the sub-workflow kept as a reference (not expanded)",
-    s2.id === MINE_ID && s2.version === 4 && s2.saved === "new version" && calls.save[1].id === MINE_ID && calls.save[1].definition.steps[0].kind === "workflow", s2);
-  const cp = sc(await h.call("save_workflow", { definition: VIDEO_DEF, id: "builtin:video" }));
-  const cpIn = calls.save.at(-1);
-  check("C save_workflow with a system id → a COPY of the owner's: saveWorkflow gets copyOf builtin:video (no id, created by the agent); copiedFrom, version 1, the system slug, the store's words",
-    cp.saved === "copy" && cp.copiedFrom === "builtin:video" && cp.version === 1 && cp.slug === "video" && cp.id === cp.ref && cp.name === "Video" &&
-    cp.note.startsWith(SYSTEM_WORDS.copied("Video")) && cp.note.includes(cp.id) && cpIn.copyOf === "builtin:video" && cpIn.createdBy === "agent" &&
-    !("id" in cpIn) && same(cpIn.definition, VIDEO_DEF) && has("saveWorkflow:agent:copyOf:builtin:video") && /run_workflow/.test(cp.next), { cp, cpIn });
-  const cp2 = sc(await h.call("save_workflow", { definition: { ...VIDEO_DEF, name: "Video (mine)" }, id: "builtin:video" }));
-  const cpn = await h.call("save_workflow", { definition: VIDEO_DEF, id: "builtin:nope" });
-  check("C a second copy takes the next free slug (video-2); an unknown system id → the contract's words, nothing saved",
-    cp2.slug === "video-2" && cp2.copiedFrom === "builtin:video" && cpn.isError === true && text(cpn) === T.WORKFLOW_WORDS.noSuchWorkflow("builtin:nope") &&
-    calls.save.length === 4, [cp2, text(cpn)]);
-  for (const w of [...st.workflows.values()]) if (w.slug === "video" || w.slug === "video-2") st.workflows.delete(w.id);
-  const before = calls.save.length;
-  const si = await h.call("save_workflow", { definition: bad });
-  const su = await h.call("save_workflow", { definition: LLM_ONLY, id: "e0000000-0000-4000-8000-000000000003" });
-  const sd = await h.call("save_workflow", { definition: { ...LLM_ONLY, name: "Other", slug: "captions" } });
-  check("C save_workflow refusals: invalid (every problem with its path), another user's id (unknown), a taken slug — nothing saved",
-    /^Not saved — 2 problems:\n- steps\[0\]\.kind: No node "telepathy"\.\n- steps\[1\]\.with\.prompt/.test(text(si)) &&
-    text(su) === T.WORKFLOW_WORDS.noSuchWorkflow("e0000000-0000-4000-8000-000000000003") && /You have a workflow with the slug "captions"/.test(text(sd)) &&
-    calls.save.length === before + 1 /* the taken slug reached the store, which refused */ && st.workflows.size === 4, [text(si), text(su), text(sd)]);
-
-  reset();
-  const file = { schema: 1, app: "realstagram", exportedAt: "2026-10-07T00:00:00Z", definition: { ...LLM_ONLY, slug: "imported" } };
-  const im = sc(await h.call("import_workflow", { file }));
-  check("C import_workflow (the object): checked, saved as the owner's", im.imported === true && im.slug === "imported" && has("importWorkflow") && calls.save[0].createdBy === "agent" &&
-    same(calls.save[0].definition, file.definition), im);
-  const imt = sc(await h.call("import_workflow", { file: JSON.stringify({ ...file, definition: { ...file.definition, slug: "imported-2" } }) }));
-  check("C import_workflow (its JSON text)", imt.imported === true && imt.slug === "imported-2", imt);
-  const n = calls.save.length;
-  const inj = await h.call("import_workflow", { file: "{not json" });
-  const ina = await h.call("import_workflow", { file: { ...file, app: "elsewhere", schema: 9 } });
-  const inv = await h.call("import_workflow", { file: { ...file, definition: bad } });
-  check("C import_workflow refusals: not JSON, not ours (app, schema), invalid (paths inside the file) — nothing saved",
-    /not JSON/.test(text(inj)) && /^Not imported — 2 problems:\n- app: .*\n- schema: /.test(text(ina)) && /- definition\.steps\[0\]\.kind: No node/.test(text(inv)) && calls.save.length === n,
-    [text(inj), text(ina), text(inv)]);
   await h.close();
 }
 
@@ -789,6 +653,12 @@ const VALUES = { clip: CLIP, character: ELENA, notes: "she waves", resolution: "
   const unk = await h.call("run_workflow", { full: true, id: "builtin:nothing", inputs: GOOD });
   check("D refusals before anything: no workflow named, two named, an unknown one (the contract's words) — nothing created, no guard",
     /Say which workflow/.test(text(none)) && /not both/.test(text(both)) && text(unk) === T.WORKFLOW_WORDS.noSuchWorkflow("builtin:nothing") && nothingCreated(), [text(none), text(both), text(unk)]);
+  reset();
+  const byId = await h.call("run_workflow", { full: true, id: MINE_ID, inputs: GOOD, dry_run: true });
+  const bySlug = await h.call("run_workflow", { full: true, slug: "trending-elena", inputs: GOOD });
+  check("D a saved workflow (by id or slug) → SAVED_NO_RUN, nothing read, nothing created, no guard",
+    byId.isError === true && text(byId) === wf.SAVED_NO_RUN && bySlug.isError === true && text(bySlug) === wf.SAVED_NO_RUN &&
+      text(byId) === "Saved workflows no longer run. Use a Studio mode or a recipe (list_recipes)." && !has("resolve:") && nothingCreated(), [text(byId), text(bySlug)]);
   reset();
   const inv = await h.call("run_workflow", { full: true, definition: { ...VIDEO_DEF, steps: [{ key: "x", kind: "telepathy", with: {} }] }, inputs: GOOD });
   check("D an invalid definition → the contract's words + every problem with its path; no estimate, nothing created",
@@ -1192,14 +1062,9 @@ function seedRun(status: WorkflowRunRow["status"], over: Partial<WorkflowRunRow>
   const nn = sc(await h.call("list_workflows", { model: "see" }));
   check("AD a model without nodes: true lists no nodes", !("nodes" in nn));
   VALIDATE_OPTS.length = 0;
-  const v = sc(await h.call("validate_workflow", { definition: LLM_ONLY }));
   const r = sc(await h.call("run_workflow", { full: true, definition: LLM_ONLY, inputs: { topic: "x" }, dry_run: true }));
-  check("AD validate_workflow and run_workflow validate with resolveShapes: true (the exact ports), the user handed on",
-    v.valid === true && r.dry_run === true && VALIDATE_OPTS.length === 2 && VALIDATE_OPTS.every((o) => o?.resolveShapes === true && o?.userId === UID), VALIDATE_OPTS);
-  const noted = sc(await h.call("validate_workflow", { definition: { ...LLM_ONLY, name: "Noted" } }));
-  check("AD validate_workflow hands the validator's notes on (path + words, scrubbed)", noted.valid === true && noted.notes?.length === 1 &&
-    noted.notes[0].path === "steps[0].with.model" && /reference/.test(noted.notes[0].message) && !PROVIDER.test(JSON.stringify(noted)), noted);
-  check("AD no notes when there are none", !("notes" in v), v);
+  check("AD run_workflow validates with resolveShapes: true (the exact ports), the user handed on",
+    r.dry_run === true && VALIDATE_OPTS.length === 1 && VALIDATE_OPTS.every((o) => o?.resolveShapes === true && o?.userId === UID), VALIDATE_OPTS);
   await h.close();
 }
 
@@ -1251,7 +1116,7 @@ function seedRun(status: WorkflowRunRow["status"], over: Partial<WorkflowRunRow>
     scr[0].title === "Build the who-message" && scr[0].when === "$inputs.analyze", scr);
   check("R …steps name an llm step by its title + model; line names the one Gemini call and counts the free steps",
     g.steps.find((s: Any) => s.key === "analysis").name === "Who is who · Gemini 3.8 Flash" && !g.steps.some((s: Any) => s.key === "bodies") &&
-    g.line === "Who is who · Gemini 3.8 Flash → Wan 3.0 Prime + 7 free steps" && g.note.startsWith(T.WORKFLOW_WORDS.builtinReadOnly) && /save_workflow \{id: "builtin:video"/.test(g.note), { line: g.line, note: g.note });
+    g.line === "Who is who · Gemini 3.8 Flash → Wan 3.0 Prime + 7 free steps" && g.note.startsWith(T.WORKFLOW_WORDS.builtinReadOnly) && /run_workflow \{id, inputs\}/.test(g.note), { line: g.line, note: g.note });
   const gi = sc(await h.call("get_workflow", { id: "builtin:image" }));
   const gc = sc(await h.call("get_workflow", { id: "builtin:carousel" }));
   const gu = sc(await h.call("get_workflow", { id: "builtin:upscale" }));
@@ -1266,7 +1131,7 @@ function seedRun(status: WorkflowRunRow["status"], over: Partial<WorkflowRunRow>
   // SD1 (2026-10-15): five — + Video · Seedance 2.5 (its nine Gemini calls on one line, then Seedance)
   // AR2 (2026-10-24): six — + Image · Edit (the writer → the chosen edit model)
   check("R list_workflows on the real ones: six system workflows, each with its line", lr.builtins.length === 6 &&
-    lr.builtins[0].line === "Who is who · Gemini 3.8 Flash → Wan 3.0 Prime + 7 free steps" && /^6 system workflows and 1 of the owner's/.test(lr.note) &&
+    lr.builtins[0].line === "Who is who · Gemini 3.8 Flash → Wan 3.0 Prime + 7 free steps" && /^6 system workflows\. Saved workflows no longer run/.test(lr.note) &&
     lr.builtins[4].name === "Video · Seedance 2.5" && /Seedance 2\.5/.test(lr.builtins[4].line) &&
     lr.builtins[5].name === "Image · Edit" && /^Write the prompt · Gemini 3\.8 Flash → Image edit/.test(lr.builtins[5].line), [lr.note, lr.builtins[4]?.line, lr.builtins[5]?.line]);
   check("R pure: wiredOrValue / callsLine / capStrings", wf.wiredOrValue("$inputs.notes") === "<from input notes>" && wf.wiredOrValue("$item.url") === "<the map's item>" &&
@@ -1327,49 +1192,6 @@ function seedRun(status: WorkflowRunRow["status"], over: Partial<WorkflowRunRow>
   const lruns = sc(await h2.call("list_runs", {}));
   check("R list_runs stays a summary (no steps — get_run has them)", lruns.count === 1 && !("steps" in lruns.runs[0]), lruns.runs[0]);
   await h2.close();
-
-  // the system library
-  reset();
-  const h3 = await harness();
-  const d0 = sc(await h3.call("delete_workflow", { id: "builtin:video" }));
-  check("R delete_workflow on a system workflow without confirm: nothing hidden, the answer says what would happen",
-    d0.hidden === false && d0.confirm_needed === true && d0.ref === "builtin:video" && /^Nothing was hidden\. delete_workflow \{id: "builtin:video", confirm: true\} hides Video/.test(d0.note) &&
-    /nothing is deleted/.test(d0.note) && !calls.hide.length && !st.hidden.size, d0);
-  const d1 = sc(await h3.call("delete_workflow", { id: "builtin:video", confirm: true }));
-  check("R …with confirm: hideSystemWorkflow(slug, the system definition, the clock) → {ref, hidden: true, note}",
-    d1.hidden === true && d1.ref === "builtin:video" && d1.name === "Video" && /restore_workflow/.test(d1.note) && /nothing is deleted/.test(d1.note) &&
-    calls.hide.length === 1 && calls.hide[0].slug === "video" && same(calls.hide[0].def, VIDEO_DEF) && calls.hide[0].now === NOW0 && st.hidden.has("video"), { d1, hide: calls.hide });
-  const l1 = sc(await h3.call("list_workflows"));
-  const l2 = sc(await h3.call("list_workflows", { include_hidden: true }));
-  check("R list_workflows leaves a hidden one out and counts it; include_hidden lists it marked hidden: true",
-    same(l1.builtins.map((b: Any) => b.ref), ["builtin:upscale"]) && l1.hidden === 1 && /^1 system workflow \(\+ 1 hidden — include_hidden: true lists it/.test(l1.note) &&
-    same(l2.builtins.map((b: Any) => b.ref), ["builtin:video", "builtin:upscale"]) && l2.builtins[0].hidden === true && !("hidden" in l2.builtins[1]) &&
-    /^2 system workflows \(1 hidden\) and 1 of the owner's\./.test(l2.note), [l1.note, l2.note]);
-  const gh = sc(await h3.call("get_workflow", { id: "builtin:video" }));
-  check("R get_workflow on a hidden one: still answers (it still runs), hidden: true, the note says so", gh.hidden === true && /The owner hid it/.test(gh.note), gh.note);
-  const d2 = sc(await h3.call("delete_workflow", { id: MINE_ID }));
-  check("R delete_workflow on one of the owner's without confirm: nothing archived, the words", d2.archived === false && d2.confirm_needed === true &&
-    /^Nothing was deleted\./.test(d2.note) && /runs stay/.test(d2.note) && !has(`archive:${MINE_ID}`) && st.workflows.get(MINE_ID)!.archived_at === null, d2);
-  const d3 = sc(await h3.call("delete_workflow", { id: MINE_ID, confirm: true }));
-  const l3 = sc(await h3.call("list_workflows"));
-  check("R …with confirm: archiveWorkflow → {id, archived: true}; it leaves the list", d3.archived === true && d3.id === MINE_ID && has(`archive:${MINE_ID}`) &&
-    l3.workflows.length === 0, { d3, l3: l3.workflows });
-  const d4 = await h3.call("delete_workflow", { id: MINE_ID, confirm: true });
-  const d5 = await h3.call("delete_workflow", { id: "builtin:nope", confirm: true });
-  const d6 = await h3.call("delete_workflow", { id: "e0000000-0000-4000-8000-000000000003", confirm: true });
-  check("R delete_workflow refusals: archived already / an unknown system ref / another account's → the contract's words, nothing written",
-    d4.isError === true && text(d4) === T.WORKFLOW_WORDS.noSuchWorkflow(MINE_ID) && d5.isError === true && text(d5) === T.WORKFLOW_WORDS.noSuchWorkflow("builtin:nope") &&
-    d6.isError === true && calls.hide.length === 1 && count("archive:") === 1, [text(d4), text(d5), text(d6)]);
-  const r1 = sc(await h3.call("restore_workflow", { ref: "builtin:video" }));
-  const r2 = sc(await h3.call("restore_workflow", { ref: "builtin:video" }));
-  const r3 = await h3.call("restore_workflow", { ref: MINE_ID });
-  const r4 = await h3.call("restore_workflow", { ref: "builtin:nope" });
-  check("R restore_workflow: hidden → restored true (it lists again), again → false; not a system ref / unknown → words",
-    r1.restored === true && r1.ref === "builtin:video" && r1.name === "Video" && !st.hidden.has("video") && r2.restored === false && /not hidden/.test(r2.note) &&
-    r3.isError === true && /^Only a system workflow \(builtin:<slug>\) is restored/.test(text(r3)) && r4.isError === true && text(r4) === T.WORKFLOW_WORDS.noSuchWorkflow("builtin:nope") &&
-    same(sc(await h3.call("list_workflows")).builtins.map((b: Any) => b.ref), ["builtin:video", "builtin:upscale"]), [r1, r2, text(r3), text(r4)]);
-  check("R the system library touches no run, no guard, no network", nothingCreated(), log.filter((x) => /createRun|guard:|advance/.test(x)));
-  await h3.close();
 }
 
 // ── G. the guard's second sum (the real createGuard on a fake DB) ──────────────────────────────────────────────

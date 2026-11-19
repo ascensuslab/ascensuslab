@@ -44,7 +44,7 @@ const MUTATING = new Set(["POST", "PATCH", "PUT", "DELETE"]);
 export const isMutating = (method: string): boolean => MUTATING.has(method.trim().toUpperCase());
 
 /** POST routes that change nothing a person did (a poll, a nudge, a preview, a check, a presign before the real write) */
-export const NOT_LOGGED: readonly string[] = ["/api/reconcile", "/api/workflows/advance", "/api/models/estimate", "/api/workflows/validate", "/api/upload/presign"];
+export const NOT_LOGGED: readonly string[] = ["/api/reconcile", "/api/workflows/advance", "/api/models/estimate", "/api/upload/presign"];
 /** the MCP's tools that are not read-only by annotation yet change nothing (the sync, the presign before the real write) */
 export const MCP_NOT_LOGGED: readonly string[] = ["reconcile", "presign_upload"];
 
@@ -55,10 +55,9 @@ const WORD_RE = /^[a-z][a-z0-9_-]{0,39}$/;
 /** the route folders whose next segment is an [id] (a workflow's slug such as "wan-one-call" too), with their own static
  *  children (src/app/api/…/[id]) */
 const ID_PARENTS: Readonly<Record<string, readonly string[]>> = {
-  "api/workflows": ["advance", "export", "import", "presets", "run-definition", "runs", "tick", "validate"],
+  "api/workflows": ["advance", "presets", "run-definition", "runs", "tick"],
   "api/workflows/runs": [],
   "api/workflows/presets": [],
-  "api/workflows/export": [],
 };
 
 /** "<METHOD> <path>" with every id as :id — a uuid, a Trending profile's handle (:handle), anything that is not a plain

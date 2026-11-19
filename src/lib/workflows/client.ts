@@ -1,17 +1,12 @@
-// Workflows — the BROWSER client of the UI routes (docs/WORKFLOWS.md §4 EF; the designer's handoff
-// design/handoff-workflows-2026-10-07/CHANGES.md, 2026-10-07). One place for every fetch the library, the Run sheet, the
-// run view, the editor and the Feed make, through the client cache (docs/INSTANT.md: `cachedFetch` + `invalidate` — reads are
-// cached 15 s and shared across components; a write invalidates its prefix). Pure fetch + JSON; the route answers' shapes are
-// the handlers' (`src/app/api/workflows/_lib/handlers.ts`). Client-safe (no node imports).
-// The SYSTEM LIBRARY (RAW, 2026-10-07 — Daniel: "built-ins are templates … a system library of workflows; a user can delete
-// them; you can save your own"; slice S4b): a system card carries `hidden`, `getLibrary({ hidden: true })` lists the hidden
-// ones too (`count.hiddenBuiltins` says how many), `hideSystem` (DELETE builtin:<slug> — nothing is deleted, the card leaves
-// this user's library) and `restoreSystem` (POST …/restore) answer the route's words; saving a system workflow (PATCH
-// builtin:<slug>) answers the user's COPY (`saved: "copy"`, `copiedFrom`, the toast's `note`).
+// Workflows — the BROWSER client of the run routes. One place for every fetch the Studio, the Playground, the run view,
+// the Trending copy sheet and the Feed make, through the client cache (docs/INSTANT.md: `cachedFetch` + `invalidate` —
+// reads are cached 15 s and shared across components; a write invalidates its prefix). Pure fetch + JSON; the route
+// answers' shapes are the handlers' (`src/app/api/workflows/_lib/handlers.ts`). Client-safe (no node imports).
+// The library (getLibrary) lists the built-in workflows and the user's presets; saved workflows no longer run.
 "use client";
 
 import { cachedFetch, invalidate } from "@/lib/clientCache";
-import type { InputSpec, RunCost, RunCounts, RunEstimate, RunStatus, RunView, WorkflowDefinition, WorkflowExport } from "@/lib/workflows/types";
+import type { InputSpec, RunCost, RunCounts, RunStatus, RunView, WorkflowDefinition } from "@/lib/workflows/types";
 import type { ProviderId } from "@/lib/providers";
 
 type Obj = Record<string, unknown>;
@@ -44,7 +39,6 @@ const json = (b: unknown) => JSON.stringify(b);
 /** cache keys: one prefix per family, so a write invalidates exactly what it changed */
 export const WF_KEYS = {
   library: "wf:library",
-  workflow: (id: string) => `wf:workflow:${id}`,
   nodes: (sel: string) => `wf:nodes:${sel}`,
   runs: "wf:runs",
   run: (id: string) => `wf:run:${id}`,
@@ -52,17 +46,16 @@ export const WF_KEYS = {
 } as const;
 
 // ── the library ─────────────────────────────────────────────────────────────────────────────────────────────
-// The TYPES follow the handlers' answers (slice U1, 2026-10-07 — checked against `card` / `stepsLine` / `presetView` /
-// `runSummaryView` in _lib/handlers.ts): a card's steps carry NO `with` (GET /api/workflows/[id] has the definition), its
-// outputs no `from`, its description may be null, `count` is per list; a preset carries `workflow` + `createdAt`.
-/** one step as the library lists it (`stepsLine`): its fields are not here — only the ids it names as literals (EF
- *  follow-up 2026-10-07: the catalog model — an llm's too —, the GPU worker, the sub-workflow; absent when the field is
- *  a reference or not set), so the chips and the price need no GET per card */
+// The TYPES follow the handlers' answers (`card` / `stepsLine` / `presetView` / `runSummaryView` in _lib/handlers.ts): a
+// card's steps carry NO `with` (GET /api/workflows/[id] has the definition), its outputs no `from`, its description may be
+// null, `count` is per list; a preset carries `workflow` + `createdAt`.
+/** one step as the library lists it (`stepsLine`): its fields are not here — only the ids it names as literals (the
+ *  catalog model — an llm's too —, the GPU worker, the sub-workflow; absent when the field is a reference or not set) */
 export type LibraryStep = {
   key: string; kind: string; title?: string; paid?: boolean; map?: string; when?: string | boolean;
   model?: string; worker?: string; workflow?: string;
 };
-/** an input as the workflow declares it (the whole InputSpec — EF follow-up 2026-10-07), `required` always a boolean */
+/** an input as the workflow declares it (the whole InputSpec), `required` always a boolean */
 export type LibraryInput = Omit<InputSpec, "required"> & { required: boolean };
 export type LibraryOutput = { key: string; type?: string; label?: string };
 export type LibraryCard = {
@@ -75,16 +68,10 @@ export type LibraryCard = {
    *  (the stats read failed, or stopped at 20 000 runs before this one) — the library then counts its runs list;
    *  runs null = more than were read (lastRunAt still right) */
   runs?: number | null; lastRunAt?: string | null;
-  /** NOT served: the agent token's name when the agent wrote it ("mac") — the workflows table keeps no token (EF NOTES
-   *  §Glue: a schema delta + the MCP's save_workflow stamping it) */
-  createdVia?: string | null;
-  /** a system card: this user has hidden it (listed only with `?hidden=1`) — absent on a saved workflow's card */
-  hidden?: boolean;
 };
 export type LibraryAnswer = {
   builtins: LibraryCard[]; workflows: LibraryCard[]; presets: PresetCard[];
-  /** builtins = the system cards in this answer; hiddenBuiltins = how many system workflows this user has hidden (listed
-   *  or not) */
+  /** `workflows` is always empty (saved workflows no longer run); hiddenBuiltins always 0 */
   count: { builtins: number; hiddenBuiltins: number; workflows: number; presets: number };
   nodes?: NodeCard[];
 };
@@ -99,60 +86,14 @@ export type PresetCard = {
 /** `model.provider` (PV1): who serves the node's model — "atlas" · "openrouter" · "runpod" (src/lib/providers.ts) */
 export type NodeCard = { kind: string; title: string; description?: string; adaptive?: boolean; model?: { id: string; name: string; vendor?: string; provider?: ProviderId } | null; inputs: Obj[]; outputs: { key: string; type: string }[]; problems?: string[]; note?: string };
 
-/** the library; `hidden` = the hidden system workflows listed too (their cards carry `hidden: true`) */
-export const getLibrary = (opts: { nodes?: boolean; hidden?: boolean } = {}) => {
-  const q = new URLSearchParams({ ...(opts.nodes ? { nodes: "1" } : {}), ...(opts.hidden ? { hidden: "1" } : {}) }).toString();
-  return cachedFetch<LibraryAnswer>(
-    `${WF_KEYS.library}${opts.nodes ? ":nodes" : ""}${opts.hidden ? ":hidden" : ""}`,
-    () => call(`/api/workflows${q ? `?${q}` : ""}`),
-  );
-};
+/** the library (+ every step kind with `nodes`) */
+export const getLibrary = (opts: { nodes?: boolean } = {}) =>
+  cachedFetch<LibraryAnswer>(`${WF_KEYS.library}${opts.nodes ? ":nodes" : ""}`, () => call(`/api/workflows${opts.nodes ? "?nodes=1" : ""}`));
 /** a node's exact ports for a model / worker (the canvas redraws a node after a pick) */
 export const getNodeShapes = (sel: { model?: string; worker?: string }) => {
   const q = new URLSearchParams({ nodes: "1", ...(sel.model ? { model: sel.model } : {}), ...(sel.worker ? { worker: sel.worker } : {}) });
   return cachedFetch<{ nodes: NodeCard[] }>(WF_KEYS.nodes(q.toString()), () => call(`/api/workflows?${q}`), { ttlMs: 10 * 60_000 });
 };
-
-export type WorkflowAnswer = {
-  ref: string; id: string | null; slug: string | null; name: string; version: number; readOnly: boolean;
-  createdBy?: "user" | "agent" | "system"; createdAt?: string; updatedAt?: string;
-  definition: WorkflowDefinition; steps: LibraryStep[];
-  /** null when the stored definition no longer validates (then `problems`) */
-  order: string[] | null; estimate: RunEstimate | null; problems: { path: string; message: string }[] | null; note?: string;
-};
-export const getWorkflow = (idOrRef: string) => cachedFetch<WorkflowAnswer>(WF_KEYS.workflow(idOrRef), () => call(`/api/workflows/${encodeURIComponent(idOrRef)}`));
-/** a save's answer; a system workflow's (PATCH builtin:<slug>) is the user's COPY: `saved: "copy"`, `copiedFrom` =
- *  "builtin:<slug>", `note` = the toast ("Saved as a copy — Video · Wan 3.0 (yours).") */
-export type SaveAnswer = {
-  id: string; ref: string; slug: string; name: string; version: number;
-  saved?: "new workflow" | "new version" | "copy"; copiedFrom?: string; note?: string;
-};
-export async function saveWorkflow(definition: WorkflowDefinition, id?: string): Promise<SaveAnswer> {
-  const out = await (id
-    ? call<SaveAnswer>(`/api/workflows/${encodeURIComponent(id)}`, { method: "PATCH", body: json({ definition }) })
-    : call<SaveAnswer>("/api/workflows", { method: "POST", body: json({ definition }) }));
-  invalidate("wf:library"); invalidate("wf:workflow:");
-  return out;
-}
-/** the server's check of an unsaved definition: nothing saved (the editor's Validate) */
-export type ValidateAnswer = { ok: boolean; problems: { path: string; message: string }[]; notes: { path: string; message: string }[]; order?: string[] };
-export const validateWorkflow = (definition: WorkflowDefinition) => call<ValidateAnswer>("/api/workflows/validate", { method: "POST", body: json({ definition }) });
-export async function archiveWorkflow(id: string) { const out = await call<{ id: string; archived: boolean }>(`/api/workflows/${encodeURIComponent(id)}`, { method: "DELETE" }); invalidate("wf:library"); invalidate("wf:workflow:"); return out; }
-/** hide a system workflow for this user (DELETE builtin:<slug> — a marker, nothing deleted) → the route's words in `note`
- *  ("Video · Wan 3.0 is hidden — Show system workflows brings it back.") */
-export async function hideSystem(ref: string) {
-  const out = await call<{ ref: string; hidden: boolean; name: string; note: string }>(`/api/workflows/${encodeURIComponent(ref)}`, { method: "DELETE" });
-  invalidate("wf:library"); invalidate("wf:workflow:");
-  return out;
-}
-/** show a hidden system workflow again (POST builtin:<slug>/restore) → `restored` false when it was not hidden */
-export async function restoreSystem(ref: string) {
-  const out = await call<{ ref: string; restored: boolean; name: string }>(`/api/workflows/${encodeURIComponent(ref)}/restore`, { method: "POST", body: "{}" });
-  invalidate("wf:library"); invalidate("wf:workflow:");
-  return out;
-}
-export const exportUrl = (id: string) => `/api/workflows/export/${encodeURIComponent(id)}`;
-export async function importWorkflow(file: WorkflowExport | string) { const out = await call<{ id: string; ref: string; slug: string; name: string; version: number }>("/api/workflows/import", { method: "POST", body: typeof file === "string" ? file : json(file) }); invalidate("wf:library"); return out; }
 
 // ── runs ────────────────────────────────────────────────────────────────────────────────────────────────────
 export type RunBody = { inputs?: Obj; items?: Obj[]; concurrency?: number; presetId?: string; characterId?: string | null; note?: string; stopAfter?: string; dryRun?: boolean; id?: string };
