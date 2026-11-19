@@ -83,6 +83,7 @@ import { cleanNote, noteParams } from "@/lib/jobNotes";
 import { rowSpendUsd, SPEND_SELECT, type SpendRow } from "@/lib/mcp/guard";
 import { ownerIdsOf } from "@/lib/storageOwners";
 import {
+  isTerminalRun,
   isTerminalStep,
   retryCauses,
   WORKFLOW_LIMITS,
@@ -287,7 +288,7 @@ export async function readChildren(admin: SupabaseClient, parentId: string): Pro
 /** the ids a step is linked to (its row, or a carousel's slides) */
 export const linkedIds = (s: Pick<WorkflowStepRow, "generation_id" | "generation_ids">): string[] =>
   [...new Set([...(s.generation_id ? [s.generation_id] : []), ...(s.generation_ids ?? [])])];
-const specOf = (def: WorkflowDefinition, key: string): StepSpec | undefined => def.steps.find((s) => s.key === key);
+export const specOf = (def: WorkflowDefinition, key: string): StepSpec | undefined => def.steps.find((s) => s.key === key);
 const top = (rows: WorkflowStepRow[]) => rows.filter((r) => r.map_index === null);
 const childrenOf = (rows: WorkflowStepRow[], key: string) =>
   rows.filter((r) => r.key === key && r.map_index !== null).sort((a, b) => (a.map_index ?? 0) - (b.map_index ?? 0));
@@ -346,8 +347,8 @@ export function ctxFor(
 }
 
 // ── step writes (each conditional on the step still being where this caller read it) ──────────────────────────
-type StepPatch = Partial<Omit<WorkflowStepRow, "id" | "run_id" | "user_id" | "key" | "kind" | "map_index" | "created_at">>;
-async function writeStep(
+export type StepPatch = Partial<Omit<WorkflowStepRow, "id" | "run_id" | "user_id" | "key" | "kind" | "map_index" | "created_at">>;
+export async function writeStep(
   admin: SupabaseClient,
   step: Pick<WorkflowStepRow, "id" | "attempt">,
   from: readonly string[],
@@ -643,6 +644,11 @@ async function advance(admin: SupabaseClient, runId: string, opts: AdvanceOpts, 
   const deadline = t0 + Math.max(0, opts.budgetMs);
   const pre = await readRun(admin, runId);
   if (!pre) throw new Error("workflow run not found");
+  // a recipe's run is advanced by its own task (src/lib/recipes/runtime.ts), never here: whoever nudges it wakes that task
+  if (pre.params.recipe) {
+    if (!isTerminalRun(pre.status)) await wakeRun(pre.id, pre.user_id);
+    return { leased: false, status: pre.status, started: 0, settled: 0 };
+  }
 
   // a queued batch child: only its parent starts it (the parent's concurrency) — anyone else nudges the parent
   if (pre.parent_run_id && pre.status === "queued" && !opts.admitted) {

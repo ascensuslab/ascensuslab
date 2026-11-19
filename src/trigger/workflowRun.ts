@@ -7,6 +7,8 @@
  * the task's life. Triggered by wakeRun (the run route, the settle hook, advanceRun's release and a batch's admission,
  * the minute tick's stuck query) with `idempotencyKey` `${runId}:${minute}` and `concurrencyKey` userId.
  *
+ * A recipe's run (params.recipe, src/lib/recipes — docs/RECIPES.md) is run by its recipe instead (runRecipe).
+ *
  * The engine is imported from src/lib/** exactly as the app runs it. It reaches ffmpeg (the llm node's video frames,
  * the measure node, the poster a Wan settle cuts) and sharp (the llm node's pictures): the deploy needs both in the
  * image — docs/WORKER.md "Deploy" (trigger.config.ts: `external: ["sharp"]` + the ffmpeg extension, FFMPEG_BIN).
@@ -18,6 +20,8 @@
  * - never wrap `wait.*` or `triggerAndWait` in `Promise.all`.
  */
 import { logger, task, wait } from "@trigger.dev/sdk";
+import { recipeOfRun } from "@/lib/recipes";
+import { runRecipe, type RecipeOutcome } from "@/lib/recipes/runtime";
 import { createAdminClient } from "@/lib/supabase/server";
 import { readRun } from "@/lib/workflows/runner";
 import { serviceRun } from "@/lib/workflows/tick";
@@ -32,8 +36,24 @@ export const workflowRun = task({
   concurrency: { perKey: 10, total: 20 },
   // a pass's compute is bounded by NO_CLOCK_MS (15 min); the waits between passes are not compute
   maxDuration: 3600,
-  run: async (payload: WakePayload, { ctx }): Promise<WorkerSummary> => {
+  run: async (payload: WakePayload, { ctx }): Promise<WorkerSummary | { runId: string; recipe: string; outcome: RecipeOutcome }> => {
     const admin = createAdminClient();
+    // a recipe's run (src/lib/recipes): the recipe runs it, step by step, in this task
+    const row = await readRun(admin, payload.runId);
+    const recipe = row && row.user_id === payload.userId ? recipeOfRun(row) : null;
+    if (recipe) {
+      const outcome = await runRecipe(recipe, payload.runId, {
+        admin,
+        taskId: ctx.run.id,
+        // one wait at a time, never inside a Promise.all
+        wait: async (ms) => {
+          await wait.for({ seconds: Math.max(1, Math.round(ms / 1000)) });
+        },
+        log: (line) => logger.info("recipe", { line }),
+      });
+      logger.info("recipe done", { runId: payload.runId, recipe: recipe.slug, outcome });
+      return { runId: payload.runId, recipe: recipe.slug, outcome };
+    }
     const summary = await runWorker(payload, {
       admin,
       taskId: ctx.run.id,

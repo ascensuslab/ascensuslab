@@ -481,6 +481,8 @@ const { validateDefinition } = await import("@/lib/workflows/validate");
 const { estimateRun } = await import("@/lib/workflows/estimate");
 const { createRun } = await import("@/lib/workflows/store");
 const { advanceRun } = await import("@/lib/workflows/runner");
+const { runRecipe } = await import("@/lib/recipes/runtime");
+const { RECIPES, recipeForNewRun } = await import("@/lib/recipes");
 const { presetValuesFor } = await import("@/lib/workflows/presets");
 const { rowSpendUsd, SPEND_SELECT } = await import("@/lib/mcp/guard");
 const { buildWanJob } = await import("@/lib/mcp/wanJobBuild");
@@ -566,21 +568,51 @@ const hasPoster = (url: unknown) => typeof url === "string" && bucket.has(`${key
 
 /** (b): the definition through the MCP's run order — values in run mode, the estimate, createRun with the via stamp,
  *  then the real runner */
-async function runBuiltin(db: FakeDb, def: WorkflowDefinition, ref: string, values: Obj): Promise<{ runId: string; values: Obj; adv: Any }> {
+async function runBuiltin(db: FakeDb, def: WorkflowDefinition, ref: string, values: Obj, id?: string): Promise<{ runId: string; values: Obj; adv: Any }> {
+  const run = await makeBuiltinRun(db, def, ref, values, id);
+  const adv = await advanceRun(admin(db), run.id, { budgetMs: 280_000, source: "mcp" });
+  return { runId: run.id, values: run.inputs, adv };
+}
+/** the run row the MCP's run order makes (values in run mode, the estimate, createRun with the via stamp) — not advanced */
+async function makeBuiltinRun(db: FakeDb, def: WorkflowDefinition, ref: string, values: Obj, id?: string): Promise<Any> {
   const v = validateDefinition(def, registry);
   if (!v.ok) throw new Error(`not valid: ${JSON.stringify(v.errors)}`);
   const pv = presetValuesFor(v.definition, values, { mode: "run" });
   if (!pv.ok) throw new Error(`values: ${JSON.stringify(pv.errors)}`);
   const estimate = estimateRun(v.definition, pv.values, [], registry);
-  const run = await createRun(admin(db), {
+  return createRun(admin(db), {
+    ...(id ? { id } : {}),
     userId: UID,
     workflow: { id: null, slug: ref, name: v.definition.name, version: v.definition.version, definition: v.definition },
     inputs: pv.values,
     params: { via: VIA, source: "mcp" },
     estimate,
   });
-  const adv = await advanceRun(admin(db), run.id, { budgetMs: 280_000, source: "mcp" });
-  return { runId: run.id, values: pv.values, adv };
+}
+/** (c): the same run row, stamped as a recipe's run (createRun does that on the Trigger.dev worker), run by the recipe
+ *  runtime. The task's waits are instant; the first time the recipe waits on a paid row, the provider says "done" (the
+ *  REAL settle and its hook) — so (c)'s wire is compared at the submit, its run after the settle. */
+async function runRecipePath(db: FakeDb, slug: string, def: WorkflowDefinition, values: Obj, id: string, settleUrl: string): Promise<{ runId: string; outcome: string; waits: number }> {
+  const run = await makeBuiltinRun(db, def, `builtin:${slug}`, values, id);
+  const row = runOf(db, run.id);
+  row.params = { ...row.params, recipe: slug };
+  let waits = 0;
+  const settled = new Set<string>();
+  const outcome = await runRecipe(RECIPES[slug], run.id, {
+    admin: admin(db),
+    taskId: "task-recipe",
+    wait: async () => {
+      waits++;
+      if (waits > 50) throw new Error("the recipe waited 50 times");
+    },
+    poll: async () => {
+      for (const g of gens(db).filter((x) => x.status === "processing" && !settled.has(x.id))) {
+        settled.add(g.id);
+        await settleDone(db, g.id, settleUrl);
+      }
+    },
+  });
+  return { runId: run.id, outcome, waits };
 }
 /** the tick / wait_for_run: advance again while anything starts (an advance starts at most 8 steps) */
 async function drive(db: FakeDb, runId: string, now?: () => number): Promise<number> {
@@ -787,6 +819,59 @@ function asHerExtras(seed: ReturnType<typeof seedVideo>, k: number): string[] {
   });
   return ids;
 }
+/** (c) against (b): the recipe sends what the graph runner sends — every upload, every LLM request and the submit body
+ *  byte for byte — and leaves the same steps (status, attempt, what went in, what came out) and the same run. (b) is
+ *  compared BEFORE its settle (its model step still running), so the run and the paid step are compared after (c)'s. */
+function recipeCase(tag: string, dbB: FakeDb, logB: Log, dbC: FakeDb, logC: Log, runId: string, cRun: { outcome: string; waits: number }, refused: boolean): void {
+  const t = `${tag} · RECIPE`;
+  check(`${t}: WIRE every upload (order, type, bytes, name), every LLM request and every submit body = the graph runner's, byte for byte`,
+    JSON.stringify(logC.uploads) === JSON.stringify(logB.uploads) && JSON.stringify(logC.llm) === JSON.stringify(logB.llm) &&
+    JSON.stringify(logC.submits) === JSON.stringify(logB.submits) && logC.runpod.length === 0 && logC.unknown.length === 0,
+    { uploads: [logB.uploads.length, logC.uploads.length], llm: [logB.llm.length, logC.llm.length], submits: [logB.submits[0]?.body.slice(0, 200), logC.submits[0]?.body.slice(0, 200)], unknown: logC.unknown });
+  const steps = (db: FakeDb) => db.tables.workflow_steps.filter((x) => x.run_id === runId).sort((x, y) => (x.key < y.key ? -1 : 1)) as Any[];
+  const sb = steps(dbB);
+  const sc = steps(dbC);
+  const scriptKeys = (row: Any) => (isObj(row.inputs?.ports) ? (row.inputs.ports.outputs as Any[]).map((o) => o.key) : null);
+  const inputsOf = (row: Any) => {
+    if (!isObj(row.inputs)) return row.inputs ?? null;
+    if (row.kind !== "script") return row.inputs;
+    const { code: _c, ports, ...rest } = row.inputs as Any;
+    void _c;
+    return Object.fromEntries((ports.inputs as Any[]).map((p) => [p.key, rest[p.key] ?? null]));
+  };
+  const diffs: unknown[] = [];
+  for (const x of sb) {
+    const y = sc.find((z) => z.key === x.key);
+    if (!y) {
+      diffs.push([x.key, "missing"]);
+      continue;
+    }
+    if (x.key === "video" && !refused) continue; // (b)'s still running here; compared below
+    const keys = scriptKeys(x);
+    const outB = keys && x.outputs ? Object.fromEntries(keys.map((k: string) => [k, x.outputs?.[k] ?? null])) : x.outputs;
+    const outC = keys && y.outputs ? Object.fromEntries(keys.map((k: string) => [k, y.outputs[k] ?? null])) : y.outputs;
+    const errB = x.kind === "script" ? scriptWords(x.error) || null : x.error;
+    if (x.status !== y.status || x.attempt !== y.attempt || x.kind !== y.kind || !deq(inputsOf(x), y.inputs ?? null) || !deq(outB ?? null, outC ?? null) || (errB ?? null) !== (y.error ?? null) || r6(x.usd) !== r6(y.usd)) {
+      diffs.push({ key: x.key, b: [x.status, x.attempt, errB, inputsOf(x), outB, x.usd], c: [y.status, y.attempt, y.error, y.inputs, outC, y.usd] });
+    }
+  }
+  check(`${t}: the steps — status, attempt, what went in, what came out, the words of a refusal — = the graph runner's`, sb.length === sc.length && diffs.length === 0, diffs);
+  const run = runOf(dbC, runId);
+  if (refused) {
+    check(`${t}: refused in the same words; the run failed, nothing made`,
+      cRun.outcome === "failed" && run.status === "failed" && /^Step "prompt": /.test(run.error) && gens(dbC).length === 0, { outcome: cRun.outcome, error: run.error });
+    return;
+  }
+  const v = sc.find((z) => z.key === "video");
+  const g = gens(dbC)[0];
+  check(`${t}: the paid step settled through the real settle + hook; the run is done with the video, the prompt and the analysis; the row is linked and stamped`,
+    cRun.outcome === "done" && run.status === "done" && v.status === "done" && v.generation_id === g?.id && g?.status === "completed" &&
+    run.outputs?.video === g.image_urls?.[0] && run.outputs?.prompt === sc.find((z) => z.key === "prompt").outputs?.prompt &&
+    isObj(run.outputs?.analysis) && g.params?.workflow?.runId === runId && g.params?.workflow?.key === "video" && same(g.params?.via, VIA) &&
+    run.cost.paidUsd === r6(spendOf(g)) && run.counts?.done + run.counts?.skipped === 9 && run.params.recipe === "video",
+    { outcome: cRun.outcome, status: run.status, error: run.error, step: [v?.status, v?.generation_id], counts: run.counts, cost: run.cost });
+}
+
 async function videoCase(c: GoldenCase, analyze: boolean, promptOverride?: string, bodiesFail = false, herExtras = 0): Promise<void> {
   const tag = `${c.name} · analysis ${analyze ? "on" : "off"}${promptOverride !== undefined ? " · a hand-edited prompt" : ""}${bodiesFail ? " · the body-size call fails today = picture only raw" : ""}${herExtras ? ` · EX2 her ${herExtras} extra${herExtras > 1 ? "s" : ""} = the first props` : ""}`;
   const answers = analysisAnswers(c);
@@ -798,25 +883,35 @@ async function videoCase(c: GoldenCase, analyze: boolean, promptOverride?: strin
   const a = await todayVideo(seedA.db, seedA.values, seedA.props, analyze, promptOverride);
   const logA = log;
   const analysisA = todayAnalysis as Any;
-  // (b) the raw template
+  // (b) the raw template — and (c) the recipe, on the same inputs and the same run id
+  const seedRaw = () => {
+    const seed = seedVideo(c);
+    if (herExtras) {
+      const ids = asHerExtras(seed, herExtras);
+      const rest = seed.props.slice(herExtras);
+      const entries = seed.values.characters as Obj[];
+      seed.values.characters = [{ ...entries[0], extras: ids }, ...entries.slice(1)];
+      if (rest.length) seed.values.props = rest;
+      else delete seed.values.props;
+    }
+    return seed;
+  };
   resetLog();
-  const seedB = seedVideo(c);
-  if (herExtras) {
-    const ids = asHerExtras(seedB, herExtras);
-    const rest = seedB.props.slice(herExtras);
-    const entries = seedB.values.characters as Obj[];
-    seedB.values.characters = [{ ...entries[0], extras: ids }, ...entries.slice(1)];
-    if (rest.length) seedB.values.props = rest;
-    else delete seedB.values.props;
-  }
+  const seedB = seedRaw();
   // V1: the body as inputs — the sizes today's stub answers (when the analysis is on and the call answers), else picture
   // only; the standard lines off (today's path has none)
   const figure = analyze && !bodiesFail ? (c.job.characters.find((g) => g.gender === "woman" && g.body && g.figure)?.figure ?? null) : null;
   const body = { ...(figure ? { sizes: "use sizes", ...figure } : { sizes: "picture only" }), fitLine: false, naturalButt: false, clingyFabric: false, skinLine: false, handsLine: false };
   const values = { ...seedB.values, analyze, ...body, ...(promptOverride !== undefined ? { promptOverride } : {}) };
-  const b = await runBuiltin(seedB.db, BUILTINS.video, "builtin:video", values);
+  const runId = idOf("7ec17e00", videoRuns + 1);
+  const b = await runBuiltin(seedB.db, BUILTINS.video, "builtin:video", values, runId);
   const logB = log;
   videoRuns++;
+  resetLog();
+  const seedC = seedRaw();
+  const cRun = await runRecipePath(seedC.db, "video", BUILTINS.video, { ...seedC.values, analyze, ...body, ...(promptOverride !== undefined ? { promptOverride } : {}) }, runId, `${OUT}video.mp4`);
+  const logC = log;
+  recipeCase(tag, seedB.db, logB, seedC.db, logC, runId, cRun, !a.ok);
   const run = () => runOf(seedB.db, b.runId);
   const step = (k: string) => stepOf(seedB.db, b.runId, k);
   if (!a.ok) {
@@ -949,6 +1044,55 @@ await videoCase(CASES.find((c) => c.name.startsWith("07"))!, false, undefined, f
 check("the Video template is the raw one, ONE Gemini call: measure → character → script → llm → script × 4 → model (version 5 — EX2: the who step's extrasAsProps)",
   same(BUILTINS.video.steps.map((s) => s.kind), ["measure", "character", "script", "llm", "script", "script", "script", "script", "model"]) &&
   BUILTINS.video.version === 5 && BUILTINS.video.steps[1].with.extrasAsProps === true && videoRuns === 18);
+{
+  // the recipe pauses after "prompt" (the Studio's Prepare: stop_after), then a NEW task (a continue, a crash and a wake)
+  // runs it from the top: every finished step answers from its row — the LLM is not asked again — and the rest runs
+  const c = CASES[0];
+  const answers = analysisAnswers(c);
+  llmAnswers = { who: answers.who, bodies: answers.bodies };
+  resetLog();
+  const seed = seedVideo(c);
+  const values = { ...seed.values, analyze: true, sizes: "picture only", fitLine: false, naturalButt: false, clingyFabric: false, skinLine: false, handsLine: false };
+  const id = idOf("7ec17e00", 900);
+  const run0 = await makeBuiltinRun(seed.db, BUILTINS.video, "builtin:video", values, id);
+  const row = runOf(seed.db, run0.id);
+  row.params = { ...row.params, recipe: "video" };
+  row.stop_after = "prompt";
+  const settledIds = new Set<string>();
+  const deps = (taskId: string) => ({
+    admin: admin(seed.db), taskId, wait: async () => undefined,
+    poll: async () => {
+      for (const g of gens(seed.db).filter((x) => x.status === "processing" && !settledIds.has(x.id))) {
+        settledIds.add(g.id);
+        await settleDone(seed.db, g.id, `${OUT}video.mp4`);
+      }
+    },
+  });
+  const first = await runRecipe(RECIPES.video, id, deps("task-a"));
+  const paused = runOf(seed.db, id);
+  const llmAfterFirst = log.llm.length;
+  check("RECIPE stop_after \"prompt\": paused after the prompt, nothing sent to the video model, in the graph runner's words",
+    first === "paused" && paused.status === "paused" && paused.error === 'Paused after "prompt" — continue_run starts the rest.' &&
+    stepOf(seed.db, id, "prompt").status === "done" && stepOf(seed.db, id, "video").status === "pending" && log.submits.length === 0 && llmAfterFirst === 1,
+    { first, status: paused.status, error: paused.error });
+  // continue_run: stop_after cleared, the run live again — a NEW task takes it over (claimRun: the newest task owns it)
+  paused.stop_after = null;
+  paused.status = "running";
+  const second = await runRecipe(RECIPES.video, id, deps("task-b"));
+  check("RECIPE the new task owns the run and finishes it", second === "done" && runOf(seed.db, id).params.workerTask === "task-b", second);
+  const done = runOf(seed.db, id);
+  check("RECIPE continued from the top by a new task: the finished steps answered from their rows (one LLM call in all, each script once), the video sent once and settled, the run done",
+    done.status === "done" && log.llm.length === 1 && log.submits.length === 1 &&
+    ["measure", "who", "whoMessage", "analysis", "checkWho", "merge", "settings", "prompt", "video"].every((k) => stepOf(seed.db, id, k).status === "done" && stepOf(seed.db, id, k).attempt === 1),
+    { status: done.status, llm: log.llm.length, submits: log.submits.length });
+}
+check("the Video recipe runs the built-in's outline (slug + version); a new run of builtin:video takes it — not a saved copy, not a batch, not another version",
+  RECIPES.video.outline.slug === "video" && RECIPES.video.outline.version === BUILTINS.video.version &&
+  recipeForNewRun({ id: null, slug: "builtin:video", version: BUILTINS.video.version }, { batch: false }) === RECIPES.video &&
+  recipeForNewRun({ id: idOf("99999999", 1), slug: "video", version: BUILTINS.video.version }, { batch: false }) === null &&
+  recipeForNewRun({ id: null, slug: "builtin:video", version: BUILTINS.video.version }, { batch: true }) === null &&
+  recipeForNewRun({ id: null, slug: "builtin:video", version: BUILTINS.video.version + 1 }, { batch: false }) === null &&
+  recipeForNewRun({ id: null, slug: "builtin:seedance", version: 1 }, { batch: false }) === null);
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
 // I. Image — swap-golden's a / b, the one-click path: character → llm{swap.prompt} → gpu{qwen21-bfs}
