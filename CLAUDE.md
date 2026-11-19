@@ -1,6 +1,6 @@
 # Ascensus Lab — how to work here (read first)
 
-**Cold start, in this order:** (1) this file → (2) `REPORT.md` — "Current state" at the top is the map; release history is
+**Cold start, in this order:** (1) this file → (1b) `docs/CODE_MAP.md` — where every section's code, routes and tables live; read it before searching the tree → (2) `REPORT.md` — "Current state" at the top is the map; release history is
 `docs/CHANGELOG.md` → (3) `docs/WORKING_TOGETHER.md` (two agents, one repo) → (4) the `switch-in-place-2026-10-30` and
 `providers-plan-2026-10-30` memories → (5) the doc the current task points at. Don't re-derive or ask what those record.
 
