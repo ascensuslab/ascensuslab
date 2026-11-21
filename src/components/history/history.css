@@ -80,6 +80,9 @@
 .hh-thumbs{display:flex;gap:2px;overflow:hidden}
 .hh-run{display:flex;flex-direction:column;gap:2px;min-width:0}
 .hh-run .id,.hh-card .id,.hh-srow .id{font-family:var(--font-num);font-size:12.5px;font-weight:600}
+/* a run made from a reel is named by its handle (title = the run id) */
+.hh-run .reel,.hh-card .reel,.hh-srow .reel,.hp-lines .reel,.hp-card .reel{min-width:0;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hp-lines .reel,.hp-card .reel{flex:0 1 auto;max-width:55%}
 .hh-run .wf{font-size:12px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hh-ch{display:flex;align-items:center;gap:8px;min-width:0;font-size:12.5px}
 .hh-ch span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
