@@ -514,13 +514,13 @@ const snapIds = new Set(snapshot.models.map((m) => m.id));
       snapshot.models.every((m) => !("provider" in m)), `${mediaAll.filter((e) => e.provider !== "atlas").length}`);
   const def = uni.listUnified();
   const kinds = (list: { kind: string }[]) => list.map((e) => (e.kind === "llm" || e.kind === "gpu" ? e.kind : "media"));
-  check("E listUnified(): the curated set of each — 69 media + the 7 chat models + 1 worker = 77, media → llm → gpu",
-    def.length === media.length + 7 + 1 && media.length === 69 && eq(kinds(def), [...media.map(() => "media"), ...Array(7).fill("llm"), "gpu"]) &&
+  check("E listUnified(): the curated set of each — 71 media + the 7 chat models + 1 worker = 79, media → llm → gpu",
+    def.length === media.length + 7 + 1 && media.length === 71 && eq(kinds(def), [...media.map(() => "media"), ...Array(7).fill("llm"), "gpu"]) &&
       eq(def.filter((e) => e.kind === "llm").map((e) => (e as { modelId: string }).modelId), listLlmModels().map((m) => m.id)), `${def.length}`);
   const all = uni.listUnified({ all: true });
   const listable = llmSnap.models.filter((m) => !m.imageOutput && m.modalities.output.includes("text")).length;
-  check("E listUnified({ all }): 413 + every listable chat model (375 — the 385 less the 10 that make pictures) + 1 = 789",
-    all.length === 413 + 375 + 1 && listable === 375 && llmSnap.models.length === 385 && all.filter((e) => e.kind === "llm").length === listLlmModels({ all: true }).length, `${all.length} (${listable})`);
+  check("E listUnified({ all }): 415 + every listable chat model (375 — the 385 less the 10 that make pictures) + 1 = 791",
+    all.length === 415 + 375 + 1 && listable === 375 && llmSnap.models.length === 385 && all.filter((e) => e.kind === "llm").length === listLlmModels({ all: true }).length, `${all.length} (${listable})`);
   check("E the keys are unique across the providers (a media id · llm:<id> · worker:<id>)", new Set(all.map((e) => e.id)).size === all.length);
   check("E every row carries its provider = providerOfKey(its key)", all.every((e) => !!e.provider && e.provider === providerOfKey(e.id)), all.filter((e) => e.provider !== providerOfKey(e.id)).slice(0, 3).map((e) => e.id).join(", "));
   check("E providers: openrouter → the 7 (all → 375) · runpod → 1 · atlas → listCatalog · \"all\" = absent",

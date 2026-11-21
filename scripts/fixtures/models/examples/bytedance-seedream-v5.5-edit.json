@@ -1,0 +1,23 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "bytedance/seedream-v5.5/edit",
+        "size": "1024*1024",
+        "output_format": "png",
+        "background": "auto",
+        "enable_sync_mode": false,
+        "enable_base64_output": false,
+        "reference_images": [
+          "https://static.atlascloud.ai/media/images/abfc58edef021110d73c4cb8f3a93016.jpg"
+        ],
+        "prompt": "Generate a nine-panel storyboard based on an image."
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/b689560b4817031d5dc013731913619f.png"
+        ]
+      }
+    }
+  ]
+}

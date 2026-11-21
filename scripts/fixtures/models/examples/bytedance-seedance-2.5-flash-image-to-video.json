@@ -1,0 +1,23 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "bytedance/seedance-2.5-flash/image-to-video",
+        "prompt": "Cinematic commercial style, high-speed side-profile tracking shot. A sleek black Formula 1 race car accelerates across a pitch-black void. Vivid glowing red light trails streak horizontally across the frame, illustrating extreme velocity and aerodynamic airflow over the chassis and spinning wheels. Dramatic high-contrast neon reflections, futuristic, ultra-fast motion, 4K.",
+        "duration": 5,
+        "resolution": "720p",
+        "ratio": "adaptive",
+        "generate_audio": true,
+        "watermark": false,
+        "return_last_frame": false,
+        "output_format": "mp4",
+        "image": "https://static.atlascloud.ai/media/images/64330c99825244d4cf7ae4d00de32d0c.jpg"
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/f3141de6df8a4cc4956217e4ff9fb10a.mp4"
+        ]
+      }
+    }
+  ]
+}

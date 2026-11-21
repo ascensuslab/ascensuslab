@@ -382,5 +382,15 @@
    "influencer"
   ],
   "note": "image editor (the agent asked for it, Hairline E3 2026-10-12): the pro tier, higher fidelity"
+ },
+ "bytedance/seedream-v5.5/edit": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "bytedance/seedance-2.5-flash/image-to-video": {
+  "vertical": [
+   "influencer"
+  ]
  }
 }

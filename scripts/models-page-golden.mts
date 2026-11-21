@@ -462,9 +462,9 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
   check("pictures (PC1, no file): the account's still, else the cover; audio none", [ROWS0[0].picture, ROWS0[0].designed, ROWS0[0].own, ROWS0[0].video, ROWS0[1].picture === entryOf(ROWS0[1].id).coverUrl, ROWS0.find((r) => r.id === "elevenlabs/v3/text-to-speech")?.picture], [`${S}/generations/${USER}/abc/output_0.mp4`, false, true, true, true, null]);
   const counts = cat.filterCounts(ROWS);
   // PV1: + Text out (speech to text, video understanding), the providers, the chat models' JSON / Free (none among the 413)
-  check("filter counts over the 413 (Input · Output · PV1: Provider, JSON, Free)", counts, { ins: { Text: 148, Image: 238, Video: 55, Audio: 9 }, outs: { Image: 143, Video: 239, Audio: 14, Text: 3 }, providers: { atlas: 413, openrouter: 0, runpod: 0 }, json: 0, free: 0 });
+  check("filter counts over the 413 (Input · Output · PV1: Provider, JSON, Free)", counts, { ins: { Text: 148, Image: 240, Video: 55, Audio: 9 }, outs: { Image: 144, Video: 240, Audio: 14, Text: 3 }, providers: { atlas: 415, openrouter: 0, runpod: 0 }, json: 0, free: 0 });
   const n = (f: Partial<{ ins: string[]; outs: string[]; used: boolean }>) => ROWS.filter((r) => cat.matchesFilters(r, { ...cat.NO_FILTERS, ...f } as never)).length;
-  check("filters: any input on · the output on · used", [n({}), n({ ins: ["Video"] }), n({ ins: ["Video", "Audio"] }), n({ outs: ["Audio"] }), n({ ins: ["Text"], outs: ["Video"] }), n({ used: true }), n({ ins: ["Audio"], outs: ["Image"] })], [413, 55, 64, 14, ROWS.filter((r) => r.cap.ins.includes("Text") && r.cap.out === "Video").length, 3, 0]);
+  check("filters: any input on · the output on · used", [n({}), n({ ins: ["Video"] }), n({ ins: ["Video", "Audio"] }), n({ outs: ["Audio"] }), n({ ins: ["Text"], outs: ["Video"] }), n({ used: true }), n({ ins: ["Audio"], outs: ["Image"] })], [415, 55, 64, 14, ROWS.filter((r) => r.cap.ins.includes("Text") && r.cap.out === "Video").length, 3, 0]);
   check("grid sizes: N [9, 7, 6, 5], default 7, clamped", [cat.COLS, cat.COLS[cat.DEFAULT_Z], cat.clampZ(-3), cat.clampZ(9), cat.clampZ(Number.NaN)], [[9, 7, 6, 5], 7, 0, 3, 1]);
   check("the tile's accessible name", cat.tileLabel(ROWS[0]), "Wan 3.0 Prime · Reference to video · $0.0612 / s · your key");
   check("the copy", [cat.CAT_COPY.title, cat.CAT_COPY.filters, cat.CAT_COPY.clear, cat.CAT_COPY.input, cat.CAT_COPY.output, cat.CAT_COPY.used, cat.CAT_COPY.empty, cat.CAT_COPY.meta(413, 16), cat.CAT_COPY.usedTitle(2), cat.CAT_COPY.usedCell(2), cat.CAT_COPY.usedCell(1), cat.CAT_COPY.usedCell(0)],
@@ -472,14 +472,14 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
 
   const base = { total: ENTRIES.length, rows: ROWS, counts, filters: cat.NO_FILTERS, layout: "grid", z: 1, phone: false, onIn: noop, onOut: noop, onUsed: noop, onClear: noop, onLayout: noop, onZ: noop };
   const grid = render("Catalog grid", el(CatalogView, base));
-  check("grid: the title row \"Models\" + \"413 models · showing 413\"", [text(grid).includes("Models413 models · showing 413")], [true]);
+  check("grid: the title row \"Models\" + \"415 models · showing 415\"", [text(grid).includes("Models415 models · showing 415")], [true]);
   check("grid: no search box (README §4)", count(grid, /<input/), 0);
   check("grid: 7 across by default", count(grid, 'grid-template-columns:repeat(7,minmax(0,1fr))'), 1);
-  check("grid: one tile per model, each a link to /playground/<id>", [count(grid, 'class="pg-tile"'), count(grid, /class="pg-tile" title="[^"]+" aria-label="[^"]+" data-model="[^"]+" href="\/playground\//) || count(grid, /href="\/playground\/[^"]+" class="pg-tile"/)], [413, 413]);
+  check("grid: one tile per model, each a link to /playground/<id>", [count(grid, 'class="pg-tile"'), count(grid, /class="pg-tile" title="[^"]+" aria-label="[^"]+" data-model="[^"]+" href="\/playground\//) || count(grid, /href="\/playground\/[^"]+" class="pg-tile"/)], [415, 415]);
   check("grid: the used badge (workflow icon + count) on the three used models", [...grid.matchAll(/<span class="used" title="Used in (\d) of your workflows">/g)].map((m) => m[1]), ["2", "1", "1"]);
   // AR4: a twin carries its "for" line under the name
   check("grid: the first tile's caption", text(grid.split('class="pg-tile"')[1]).includes("Reference to videoWan 3.0 Primemake a new video from references$0.0612/ s · your key"), true);
-  check("grid: the filters rail's rows (label + count; PV1: Output + Text)", [...grid.matchAll(/<span class="nm">([A-Za-z ]+)<\/span>(?:<span class="n">(\d+)<\/span>)?/g)].map((m) => [m[1], m[2] ?? null]).slice(0, 9), [["Text", "148"], ["Image", "238"], ["Video", "55"], ["Audio", "9"], ["Image", "143"], ["Video", "239"], ["Audio", "14"], ["Text", "3"], ["Used in my workflows", null]]);
+  check("grid: the filters rail's rows (label + count; PV1: Output + Text)", [...grid.matchAll(/<span class="nm">([A-Za-z ]+)<\/span>(?:<span class="n">(\d+)<\/span>)?/g)].map((m) => [m[1], m[2] ?? null]).slice(0, 9), [["Text", "148"], ["Image", "240"], ["Video", "55"], ["Audio", "9"], ["Image", "144"], ["Video", "240"], ["Audio", "14"], ["Text", "3"], ["Used in my workflows", null]]);
   // VT3 (2026-10-26; repinned — "grid: the tools …": Daniel "in playground put the + − and view to the bottom right same
   // way that it works in other tabs" — the title row holds no tools; CatalogTools in the corner control has them)
   check("grid: VT3 the title row holds no tools (no data-tool, no .pg-tool) — they float in the corner control", [count(grid, "data-tool"), count(grid, "pg-tool"), /<div class="pg-title"><span class="t">Models<\/span><span class="meta">[^<]*<\/span><\/div>/.test(grid)], [0, 0, true]);
@@ -525,7 +525,7 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
   const z0 = render("Catalog smaller", el(CatalogView, { ...base, z: 0 }));
   check("− → 9 across", count(z0, "repeat(9,minmax(0,1fr))"), 1);
   const empty = render("Catalog empty", el(CatalogView, { ...base, filters: { ins: ["Audio"], outs: ["Image"], used: false } }));
-  check("no match: \"No model matches these filters.\", showing 0, the boxes ticked", [text(empty).includes("No model matches these filters."), text(empty).includes("413 models · showing 0"), count(empty, 'class="box on"')], [true, true, 2]);
+  check("no match: \"No model matches these filters.\", showing 0, the boxes ticked", [text(empty).includes("No model matches these filters."), text(empty).includes("415 models · showing 0"), count(empty, 'class="box on"')], [true, true, 2]);
   const ph = render("Catalog phone", el(CatalogView, { ...base, phone: true }));
   check("phone: the toggles row (Input 4 · Output 4 — PV1: + Text · Used), counts, no Clear while nothing is on", [count(ph, 'role="group" aria-label="Filters"'), count(ph, /<button type="button" aria-pressed="false"/), text(ph).includes("Clear"), text(ph).includes("Text148")], [1, 9, false, true]);
   check("phone: two across (no inline columns), no list toggle, no − / +", [count(ph, "grid-template-columns"), count(ph, "data-tool")], [0, 0]);
@@ -538,7 +538,7 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
   ], [true, false]);
   check("VT3 playground.css: no .pg-tool / .pg-title .tools rule; the main column 68 at its foot", [pcss.includes(".pg-tool"), pcss.includes(".pg-title .tools"), pcss.includes(".pg-main{position:fixed;left:220px;right:0;top:0;bottom:0;overflow:auto;padding:48px 0 68px;")], [false, false, true]);
   const ph2 = render("Catalog phone filtered", el(CatalogView, { ...base, phone: true, filters: { ins: ["Video"], outs: [], used: false } }));
-  check("phone: a toggle on (--m-btn), the meta, Clear shown", [count(ph2, 'aria-pressed="true" class="on"'), text(ph2).includes("413 models · showing 55"), text(ph2).includes("Clear")], [1, true, true]);
+  check("phone: a toggle on (--m-btn), the meta, Clear shown", [count(ph2, 'aria-pressed="true" class="on"'), text(ph2).includes("415 models · showing 55"), text(ph2).includes("Clear")], [1, true, true]);
 }
 
 // ── I · one model: Wan 3.0 Prime (README §5; Playground.dc.html; the phone CHANGES §5 "One model") ───────────────────────
@@ -629,10 +629,9 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
   const twins = cat.twinCountsOf(ENTRIES);
 
   // J1 · the important set (data — src/lib/models/important.json; Daniel edits it)
-  check("J1 important: the file's order (Fable's proposal, 2026-10-24)", cat.IMPORTANT_IDS, [
-    "alibaba/wan-3.0-prime/reference-to-video", "bytedance/seedance-2.5/reference-to-video", "worker:qwen21-bfs",
-    "google/nano-banana-2/edit-developer",
-    "openai/gpt-image-2-developer/edit", "xai/grok-imagine-image-2.0-developer/edit", "bytedance/seedream-v4.7/edit",
+  check("J1 important: the file's order (Fable's proposal, 2026-10-24; UX1 2026-11-21: Seedream v5.5, Seedance 2.5 Flash; GPT Image 2 and Grok out)", cat.IMPORTANT_IDS, [
+    "alibaba/wan-3.0-prime/reference-to-video", "bytedance/seedance-2.5/reference-to-video", "bytedance/seedance-2.5-flash/image-to-video", "worker:qwen21-bfs",
+    "google/nano-banana-2/edit-developer", "bytedance/seedream-v5.5/edit",
     "black-forest-labs/flux-2-pro/edit", "byteplus/video/upscaler", "llm:google/gemini-3.8-flash",
   ]);
   check("J1 important: catalogView reads the file as it is", cat.IMPORTANT_IDS, importantJson.ids);
@@ -685,17 +684,17 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
   const ROWS2 = [...ROWS, ...APPS];
   const none = cat.catalogSections(ROWS2, { favourites: null });
   check("J4 sections, no favourites: the important set in its order (the 2.1 ids skipped), Others = the rest", [none.favourites.length, none.important.map((r) => r.id), none.others.length], [0, [
-    "alibaba/wan-3.0-prime/reference-to-video", "bytedance/seedance-2.5/reference-to-video", "worker:qwen21-bfs", "google/nano-banana-2/edit-developer",
-    "openai/gpt-image-2-developer/edit", "xai/grok-imagine-image-2.0-developer/edit", "bytedance/seedream-v4.7/edit", "black-forest-labs/flux-2-pro/edit",
+    "alibaba/wan-3.0-prime/reference-to-video", "bytedance/seedance-2.5/reference-to-video", "bytedance/seedance-2.5-flash/image-to-video", "worker:qwen21-bfs",
+    "google/nano-banana-2/edit-developer", "bytedance/seedream-v5.5/edit", "black-forest-labs/flux-2-pro/edit",
     "byteplus/video/upscaler", "llm:google/gemini-3.8-flash",
-  ], 405]);
+  ], 408]);
   check("J4 sections: Others keeps the catalogue's order (the used first); the two important non-media rows are not in it", [none.others[0].id, none.others.some((r) => r.kind === "llm" || r.kind === "gpu")], [ROWS.find((r) => !cat.IMPORTANT_IDS.includes(r.id))!.id, false]);
   const FAVS = ["kwaivgi/kling-v3.0-pro/image-to-video", "bytedance/seedance-2.5/reference-to-video", "worker:qwen21-bfs", "gone/model"];
   const withF = cat.catalogSections(ROWS2, { favourites: FAVS });
   check("J4 sections, favourites: the order starred, an unknown id skipped, nothing twice", [withF.favourites.map((r) => r.id), withF.important.length, withF.important.some((r) => FAVS.includes(r.id)), withF.others.length, withF.others.some((r) => FAVS.includes(r.id))], [
-    ["kwaivgi/kling-v3.0-pro/image-to-video", "bytedance/seedance-2.5/reference-to-video", "worker:qwen21-bfs"], 8, false, 404, false,
+    ["kwaivgi/kling-v3.0-pro/image-to-video", "bytedance/seedance-2.5/reference-to-video", "worker:qwen21-bfs"], 7, false, 407, false,
   ]);
-  check("J4 sections: every row exactly once across the three (413 media + the worker + the writer)", (() => { const ids = [...withF.favourites, ...withF.important, ...withF.others].map((r) => r.id); return [ids.length, new Set(ids).size]; })(), [415, 415]);
+  check("J4 sections: every row exactly once across the three (415 media + the worker + the writer)", (() => { const ids = [...withF.favourites, ...withF.important, ...withF.others].map((r) => r.id); return [ids.length, new Set(ids).size]; })(), [417, 417]);
 
   // J5 · the pickers' order
   const SM = [{ key: "wan", model: "alibaba/wan-3.0-prime/reference-to-video" }, { key: "seedance", model: "bytedance/seedance-2.5/reference-to-video" }];
@@ -703,8 +702,8 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
   check("J5 favouritesFirst: stable, in the order starred", cat.favouritesFirst(["a", "b", "c", "d"], ["d", "b"], (x) => x), ["d", "b", "a", "c"]);
   check("J5 pickerLead (New from a model): favourites, the important set, the curated — each once, catalog entries only", cat.pickerLead(CURATED, ENTRIES, ["kwaivgi/kling-v2.6-pro/avatar", "worker:qwen21-bfs", "alibaba/wan-3.0/image-to-video"]).slice(0, 12).map((e) => e.id), [
     "kwaivgi/kling-v2.6-pro/avatar", "alibaba/wan-3.0/image-to-video", "alibaba/wan-3.0-prime/reference-to-video", "bytedance/seedance-2.5/reference-to-video",
-    "google/nano-banana-2/edit-developer", "openai/gpt-image-2-developer/edit", "xai/grok-imagine-image-2.0-developer/edit", "bytedance/seedream-v4.7/edit",
-    "black-forest-labs/flux-2-pro/edit", "byteplus/video/upscaler", "alibaba/wan-3.0-prime/image-to-video", "alibaba/wan-3.0-prime/text-to-video",
+    "bytedance/seedance-2.5-flash/image-to-video", "google/nano-banana-2/edit-developer", "bytedance/seedream-v5.5/edit",
+    "black-forest-labs/flux-2-pro/edit", "byteplus/video/upscaler", "alibaba/wan-3.0-prime/image-to-video", "alibaba/wan-3.0-prime/text-to-video", "alibaba/wan-3.0/reference-to-video",
   ]);
   check("J5 pickerLead: the curated set's size when nothing is starred (the important ones are curated)", cat.pickerLead(CURATED, ENTRIES, null).length, CURATED.length);
   const VIDS = [...CURATED, ...ENTRIES].filter((e, i, a) => e.kind === "video" && e.task !== "tools" && a.findIndex((x) => x.id === e.id) === i);
@@ -715,7 +714,7 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
     { value: "kwaivgi/kling-v3.0-pro/image-to-video", label: "Kling v3.0 Pro Image-to Video", sub: "animate a picture", star: true, group: "Favourites" },
     { value: "alibaba/wan-3.0-prime/reference-to-video", label: "Wan 3.0 Prime Reference-to-video", sub: "make a new video from references", group: "Important" },
     { value: "bytedance/seedance-2.5/reference-to-video", label: "Seedance 2.5 Reference-to Video", sub: "make a new video from references", group: "Important" },
-    { value: "alibaba/wan-3.0-prime/image-to-video", label: "Wan 3.0 Prime Image-to-video", sub: "animate a picture", group: "Others" },
+    { value: "bytedance/seedance-2.5-flash/image-to-video", label: "Seedance 2.5 Flash Image-to Video", group: "Important" },
   ]);
   check("J5 the menu: every model once, the same count as the list", [menu.length, new Set(menu.map((o) => o.value)).size], [VIDS.length, VIDS.length]);
   const menu0 = cat.modelMenuOptions(VIDS, { favourites: [], twins, label });
@@ -780,27 +779,27 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
   const base = { total: ENTRIES.length, rows: ROWS, counts, filters: cat.NO_FILTERS, layout: "grid", z: 1, phone: false, onIn: noop, onOut: noop, onUsed: noop, onClear: noop, onLayout: noop, onZ: noop, onOthers: noop, onStar: noop };
   const closed = render("Catalog sections", el(CatalogView, { ...base, sections: withF, others: false, favs: new Set(FAVS) }));
   const heads = (html: string) => [...html.matchAll(/data-section="([a-z]+)"[^>]*>(?:<[^>]+>)*?<span class="t">([^<]+)<\/span><span class="n">([\d,]+)<\/span>/g)].map((m) => [m[1], m[2], m[3]]);
-  check("J7 grid: the heads — Favourites 3 · Important 8 · Others 404", heads(closed), [["favourites", "Favourites", "3"], ["important", "Important", "8"], ["others", "Others", "404"]]);
-  check("J7 grid: Others is a button, collapsed (\"Show\"), its tiles not drawn", [count(closed, /<button type="button" class="pg-sec fold" data-section="others" aria-expanded="false"/), text(closed).includes("Others404Show"), count(closed, 'class="pg-tile"')], [1, true, 11]);
-  check("J7 grid: the meta counts what shows (\"413 models · showing 11\")", text(closed).includes("413 models · showing 11"), true);
+  check("J7 grid: the heads — Favourites 3 · Important 7 · Others 407", heads(closed), [["favourites", "Favourites", "3"], ["important", "Important", "7"], ["others", "Others", "407"]]);
+  check("J7 grid: Others is a button, collapsed (\"Show\"), its tiles not drawn", [count(closed, /<button type="button" class="pg-sec fold" data-section="others" aria-expanded="false"/), text(closed).includes("Others407Show"), count(closed, 'class="pg-tile"')], [1, true, 10]);
+  check("J7 grid: the meta counts what shows (\"415 models · showing 10\")", text(closed).includes("415 models · showing 10"), true);
   check("J7 grid: the favourites lead, in the order starred", [...closed.matchAll(/data-model="([^"]+)"/g)].slice(0, 3).map((m) => m[1]), ["kwaivgi/kling-v3.0-pro/image-to-video", "bytedance/seedance-2.5/reference-to-video", "qwen21-bfs"]);
-  check("J7 grid: a ★ per tile (a button beside the link), pressed on the favourites", [count(closed, /<button type="button" class="pg-star( on)?" aria-pressed="(true|false)"/), count(closed, /class="pg-star on" aria-pressed="true" aria-label="Remove from favourites"/), count(closed, /class="pg-star" aria-pressed="false" aria-label="Add to favourites"/)], [11, 3, 8]);
+  check("J7 grid: a ★ per tile (a button beside the link), pressed on the favourites", [count(closed, /<button type="button" class="pg-star( on)?" aria-pressed="(true|false)"/), count(closed, /class="pg-star on" aria-pressed="true" aria-label="Remove from favourites"/), count(closed, /class="pg-star" aria-pressed="false" aria-label="Add to favourites"/)], [10, 3, 7]);
   check("J7 grid: no button inside a link", count(closed.replace(/<a [^>]*>[\s\S]*?<\/a>/g, (a) => (/<button/.test(a) ? "<<BAD>>" : "")), "<<BAD>>"), 0);
   // PC1 (2026-10-31; repinned — was "…, its glyph" = 1): the two draw their designed pictures (part 2: developer × family), no glyph
   check("J7 grid: the worker's tile opens where it runs (the Studio); the writer's its own page (PV1: /playground/llm/…); PC1 their pictures, no glyph", [count(closed, 'href="/studio/image"'), count(closed, 'href="/playground/llm/google/gemini-3.8-flash"'), count(closed, 'class="pg-glyph"'), count(closed, 'src="/models/qwen__face-swap.webp"'), count(closed, 'src="/models/google__chat.webp"')], [1, 1, 0, 1, 1]);
   check("J7 grid: a twin's line under its name (Nano Banana 2 · the cheaper tier)", text(closed).includes("Nano Banana 2change a picture with a prompt · the cheaper tier, same model$0.028/ image · your key"), true);
   const opened = render("Catalog sections, Others open", el(CatalogView, { ...base, sections: withF, others: true, favs: new Set(FAVS) }));
-  check("J7 grid: Others open — \"Hide\", every tile drawn (3 + 8 + 404), the meta", [count(opened, /data-section="others" aria-expanded="true"/), text(opened).includes("Others404Hide"), count(opened, 'class="pg-tile"'), text(opened).includes("413 models · showing 415")], [1, true, 415, true]);
+  check("J7 grid: Others open — \"Hide\", every tile drawn (3 + 7 + 407), the meta", [count(opened, /data-section="others" aria-expanded="true"/), text(opened).includes("Others407Hide"), count(opened, 'class="pg-tile"'), text(opened).includes("415 models · showing 417")], [1, true, 417, true]);
   const audio = render("Catalog sections, Audio in", el(CatalogView, { ...base, sections: none, others: false, filters: { ins: ["Audio"], outs: [], used: false } }));
   // PV1: the writer (Gemini 3.8 Flash) hears audio — the important set keeps it alone
-  check("J7 filters across the sections: Audio in → the important set keeps the writer alone (it hears audio — PV1), Others 9", [heads(audio), count(audio, 'class="pg-tile"'), text(audio).includes("413 models · showing 1")], [[["important", "Important", "1"], ["others", "Others", "9"]], 1, true]);
+  check("J7 filters across the sections: Audio in → the important set keeps the writer alone (it hears audio — PV1), Others 9", [heads(audio), count(audio, 'class="pg-tile"'), text(audio).includes("415 models · showing 1")], [[["important", "Important", "1"], ["others", "Others", "9"]], 1, true]);
   const nothing = render("Catalog sections, no match", el(CatalogView, { ...base, sections: none, others: false, filters: { ins: ["Audio"], outs: ["Image"], used: false } }));
   check("J7 filters: nothing anywhere → \"No model matches these filters.\", no heads", [text(nothing).includes("No model matches these filters."), heads(nothing).length], [true, 0]);
   const listS = render("Catalog sections list", el(CatalogView, { ...base, layout: "list", sections: withF, others: false, favs: new Set(FAVS) }));
-  check("J7 list: the head once, the sections' heads, a favourite's ★ mark, a twin's line in What it does", [count(listS.split('<div class="pg-list">')[1] ?? "", '<div class="hd">'), heads(listS).map((h) => h[0]), count(listS, 'class="fv"'), count(listS, 'class="pg-lrow"'), text(listS).includes("make a new video from references")], [1, ["favourites", "important", "others"], 3, 11, true]);
+  check("J7 list: the head once, the sections' heads, a favourite's ★ mark, a twin's line in What it does", [count(listS.split('<div class="pg-list">')[1] ?? "", '<div class="hd">'), heads(listS).map((h) => h[0]), count(listS, 'class="fv"'), count(listS, 'class="pg-lrow"'), text(listS).includes("make a new video from references")], [1, ["favourites", "important", "others"], 3, 10, true]);
   const phoneS = render("Catalog sections phone", el(CatalogView, { ...base, phone: true, sections: none, others: false }));
-  check("J7 phone: the heads, Others collapsed, two across, a ★ on every tile", [heads(phoneS).map((h) => h[0]), count(phoneS, 'class="pg-tile"'), count(phoneS, "grid-template-columns"), count(phoneS, /class="pg-star"/)], [["important", "others"], 10, 0, 10]);
-  check("J7 the old call (no sections): one block, every tile, no heads", [count(render("Catalog no sections", el(CatalogView, base)), 'class="pg-tile"'), heads(render("Catalog no sections 2", el(CatalogView, base))).length], [413, 0]);
+  check("J7 phone: the heads, Others collapsed, two across, a ★ on every tile", [heads(phoneS).map((h) => h[0]), count(phoneS, 'class="pg-tile"'), count(phoneS, "grid-template-columns"), count(phoneS, /class="pg-star"/)], [["important", "others"], 9, 0, 9]);
+  check("J7 the old call (no sections): one block, every tile, no heads", [count(render("Catalog no sections", el(CatalogView, base)), 'class="pg-tile"'), heads(render("Catalog no sections 2", el(CatalogView, base))).length], [415, 0]);
 }
 
 // ── K · PV1 (2026-10-30): the one-step definitions, the card ↔ the row, the try's run ───────────────────────────────────
@@ -864,11 +863,11 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
   const CUR = uni.listUnified();
   const UROWS = cat.catalogRows(ALL, { curatedOrder: CUR.map((e) => e.id) });
   const byKind = (k: string) => UROWS.filter((r) => r.kind === k).length;
-  check("K4 rows over the one catalog: 789 — 413 media (Atlas Cloud) + 375 chat models (OpenRouter) + the worker (RunPod), each its provider",
+  check("K4 rows over the one catalog: 791 — 415 media (Atlas Cloud) + 375 chat models (OpenRouter) + the worker (RunPod), each its provider",
     [UROWS.length, UROWS.filter((r) => r.provider === "atlas").length, UROWS.filter((r) => r.provider === "openrouter").length, UROWS.filter((r) => r.provider === "runpod").length, byKind("llm"), byKind("gpu"), new Set(UROWS.map((r) => r.id)).size],
-    [789, 413, 375, 1, 375, 1, 789]);
-  check("K4 the curated order: the media curation (69), then the seven chat models, then the worker; then the rest",
-    [UROWS.slice(0, 69).every((r) => r.provider === "atlas"), UROWS.slice(69, 76).map((r) => r.id), UROWS[76].id, UROWS[77].provider],
+    [791, 415, 375, 1, 375, 1, 791]);
+  check("K4 the curated order: the media curation (71), then the seven chat models, then the worker; then the rest",
+    [UROWS.slice(0, 71).every((r) => r.provider === "atlas"), UROWS.slice(71, 78).map((r) => r.id), UROWS[78].id, UROWS[79].provider],
     [true, CUR.filter((e) => e.kind === "llm").map((e) => e.id), "worker:qwen21-bfs", "atlas"]);
   const aion = UROWS.find((r) => r.id === "llm:aion-labs/aion-2.0")!;
   // PC1 (2026-10-31; repinned — was "…, the text glyph (no picture)" with picture null): its developer's chat picture (part 2)
@@ -885,17 +884,17 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
   const n = (f: Partial<typeof cat.NO_FILTERS>) => UROWS.filter((r) => cat.matchesFilters(r, { ...cat.NO_FILTERS, ...f })).length;
   check("K4 filters: a provider (none = every one) · two · JSON answers · Free · JSON + Free · Text out",
     [n({}), n({ providers: ["openrouter"] }), n({ providers: ["runpod"] }), n({ providers: ["atlas", "runpod"] }), n({ json: true }), n({ free: true }), n({ json: true, free: true }) <= 19, n({ outs: ["Text"] })],
-    [789, 375, 1, 414, 330, 19, true, 378]);
+    [791, 375, 1, 416, 330, 19, true, 378]);
   const q = (s: string, more: Partial<typeof cat.NO_FILTERS> = {}) => UROWS.filter((r) => cat.matchesFilters(r, { ...cat.NO_FILTERS, ...more, q: s }));
   check("K4 search: every word in the name / id / developer / what it does — any case; with a provider",
     [q("gemini flash").some((r) => r.id === "llm:google/gemini-3.8-flash"), q("GEMINI FLASH").length === q("gemini flash").length, q("qwen").some((r) => r.id === "worker:qwen21-bfs"), q("qwen", { providers: ["runpod"] }).map((r) => r.id), q("zzz-none").length],
     [true, true, true, ["worker:qwen21-bfs"], 0]);
   const counts = cat.filterCounts(UROWS);
   check("K4 the counts over the one catalog: + the providers, Text out, JSON answers, Free", counts,
-    { ins: { Text: 523, Image: 453, Video: 122, Audio: 39 }, outs: { Image: 144, Video: 239, Audio: 14, Text: 378 }, providers: { atlas: 413, openrouter: 375, runpod: 1 }, json: 330, free: 19 });
+    { ins: { Text: 523, Image: 455, Video: 122, Audio: 39 }, outs: { Image: 145, Video: 240, Audio: 14, Text: 378 }, providers: { atlas: 415, openrouter: 375, runpod: 1 }, json: 330, free: 19 });
 
   const secs = cat.catalogSections(UROWS, { favourites: null });
-  check("K4 sections: the important ten (the worker and the writer among them), Others the other 779", [secs.important.length, secs.important.some((r) => r.id === "worker:qwen21-bfs"), secs.important.some((r) => r.id === "llm:google/gemini-3.8-flash"), secs.others.length], [10, true, true, 779]);
+  check("K4 sections: the important nine (the worker and the writer among them), Others the other 782", [secs.important.length, secs.important.some((r) => r.id === "worker:qwen21-bfs"), secs.important.some((r) => r.id === "llm:google/gemini-3.8-flash"), secs.others.length], [9, true, true, 782]);
   const ub = {
     total: UROWS.length, rows: UROWS, counts, filters: cat.NO_FILTERS, layout: "grid", z: 1, phone: false, onIn: noop, onOut: noop, onUsed: noop, onClear: noop,
     onProvider: noop, onJson: noop, onFree: noop, onQuery: noop, sections: secs, others: false,
@@ -904,22 +903,22 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
   const rail = g.split('<aside class="pg-filters"')[1]?.split("</aside>")[0] ?? "";
   check("K4 the rail: the Provider group — one row per provider with its count (data-provider, \"Served by …\")",
     [...rail.matchAll(/data-provider="([a-z]+)" title="Served by ([^"]+)"[^>]*>(?:<[^>]+>)*?<span class="nm">([^<]+)<\/span><span class="n">(\d+)<\/span>/g)].map((m) => [m[1], m[2], m[3], m[4]]),
-    [["atlas", "Atlas Cloud", "Atlas Cloud", "413"], ["openrouter", "OpenRouter", "OpenRouter", "375"], ["runpod", "RunPod", "RunPod", "1"]]);
+    [["atlas", "Atlas Cloud", "Atlas Cloud", "415"], ["openrouter", "OpenRouter", "OpenRouter", "375"], ["runpod", "RunPod", "RunPod", "1"]]);
   check("K4 the rail: \"Language models\" — JSON answers 330 · Free 19 (shown while a chat model is in play)", [text(rail).includes("Language modelsJSON answers330Free19"), text(rail).includes("Provider")], [true, true]);
   const atlasOnly = render("Catalog one catalog, Atlas Cloud only", el(CatalogView, { ...ub, filters: { ...cat.NO_FILTERS, providers: ["atlas"] } }));
-  check("K4 the rail: the Provider filter on Atlas Cloud alone → \"Language models\" hides; the meta counts what shows", [text(atlasOnly).includes("Language models"), text(atlasOnly).includes("789 models · showing 8")], [false, true]);
+  check("K4 the rail: the Provider filter on Atlas Cloud alone → \"Language models\" hides; the meta counts what shows", [text(atlasOnly).includes("Language models"), text(atlasOnly).includes("791 models · showing 7")], [false, true]);
   check("K4 the Others head: the fold + the search box (desktop)", [count(g, /<div class="pg-ohead"><button type="button" class="pg-sec fold" data-section="others" aria-expanded="false"/), count(g, /<input type="search" class="pg-osearch"[^>]*placeholder="Search models" title="Name, id or developer" aria-label="Search models"[^>]*\/>/)], [1, 1]);
-  check("K4 a quiet badge per tile, beside the price (the provider's short name, its title)", [count(g, 'class="pg-tile"'), count(g, /<span class="pg-prov" data-provider="(atlas|openrouter|runpod)" title="Served by [^"]+">(Atlas|OpenRouter|RunPod)<\/span>/)], [10, 10]);
-  check("K4 the badges say who: the worker's RunPod, the writer's OpenRouter, the rest Atlas", [count(g, 'data-provider="runpod" title="Served by RunPod">RunPod'), count(g, 'data-provider="openrouter" title="Served by OpenRouter">OpenRouter'), count(g, 'class="pg-prov" data-provider="atlas"')], [1, 1, 8]);
+  check("K4 a quiet badge per tile, beside the price (the provider's short name, its title)", [count(g, 'class="pg-tile"'), count(g, /<span class="pg-prov" data-provider="(atlas|openrouter|runpod)" title="Served by [^"]+">(Atlas|OpenRouter|RunPod)<\/span>/)], [9, 9]);
+  check("K4 the badges say who: the worker's RunPod, the writer's OpenRouter, the rest Atlas", [count(g, 'data-provider="runpod" title="Served by RunPod">RunPod'), count(g, 'data-provider="openrouter" title="Served by OpenRouter">OpenRouter'), count(g, 'class="pg-prov" data-provider="atlas"')], [1, 1, 7]);
   const searched = render("Catalog one catalog, searched", el(CatalogView, { ...ub, filters: { ...cat.NO_FILTERS, q: "claude" } }));
-  check("K4 a search word opens Others (its matches drawn) and keeps the box's word", [count(searched, /data-section="others" aria-expanded="true"/), count(searched, 'class="pg-tile"') === q("claude").length, count(searched, 'value="claude"'), text(searched).includes(`789 models · showing ${q("claude").length}`)], [1, true, 1, true]);
+  check("K4 a search word opens Others (its matches drawn) and keeps the box's word", [count(searched, /data-section="others" aria-expanded="true"/), count(searched, 'class="pg-tile"') === q("claude").length, count(searched, 'value="claude"'), text(searched).includes(`791 models · showing ${q("claude").length}`)], [1, true, 1, true]);
   const nothingQ = render("Catalog one catalog, no match", el(CatalogView, { ...ub, filters: { ...cat.NO_FILTERS, q: "zzz-none" } }));
   check("K4 a word that matches nothing: the Others head and its box stay (the word can be taken back), no tiles", [count(nothingQ, 'class="pg-osearch"'), count(nothingQ, 'class="pg-tile"')], [1, 0]);
   const lst = render("Catalog one catalog list", el(CatalogView, { ...ub, layout: "list" }));
-  check("K4 list: a badge in each row's price cell", [count(lst, 'class="pg-lrow"'), count(lst, /<span class="p">[^<]*<span class="pg-prov"/)], [10, 10]);
+  check("K4 list: a badge in each row's price cell", [count(lst, 'class="pg-lrow"'), count(lst, /<span class="p">[^<]*<span class="pg-prov"/)], [9, 9]);
   const ph = render("Catalog one catalog phone", el(CatalogView, { ...ub, phone: true }));
   check("K4 phone: the toggles row adds the providers and the language models' two; the search under the Others head",
-    [count(ph, /<button type="button" aria-pressed="false" data-provider="(atlas|openrouter|runpod)">/), text(ph).includes("ProviderAtlas Cloud413OpenRouter375RunPod1Language modelsJSON answers330Free19"), count(ph, 'class="pg-osearch"')], [3, true, 1]);
+    [count(ph, /<button type="button" aria-pressed="false" data-provider="(atlas|openrouter|runpod)">/), text(ph).includes("ProviderAtlas Cloud415OpenRouter375RunPod1Language modelsJSON answers330Free19"), count(ph, 'class="pg-osearch"')], [3, true, 1]);
   check("K4 the copy (PV1)", [cat.CAT_COPY.provider, cat.CAT_COPY.providerTitle("OpenRouter"), cat.CAT_COPY.llms, cat.CAT_COPY.json, cat.CAT_COPY.free, cat.CAT_COPY.search, cat.CAT_COPY.searchHint],
     ["Provider", "Served by OpenRouter", "Language models", "JSON answers", "Free", "Search models", "Name, id or developer"]);
 }
@@ -1135,17 +1134,17 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
   ]);
   check("PC1 every one of the 789 rows resolves to its developer × family file (the real manifest) — none to an own file, none to a plain family file; no still, no cover, no hotlink", [
     UROWS.length, UROWS.filter((r) => r.designed && r.picture === `/models/${cat.vendorFamilySlugOf(r)}.webp` && !r.own && !r.video).length,
-  ], [789, 789]);
+  ], [791, 791]);
   check("PC1 the own files: none today — no row's model slug is in the manifest (the per-model step is for Daniel's files)", UROWS.filter((r) => cat.hasModelPicture(cat.modelSlugOf(r.id))).map((r) => r.id), []);
   const fam = new Map<string, number>();
   for (const r of UROWS) fam.set(cat.familySlugOf(r), (fam.get(cat.familySlugOf(r)) ?? 0) + 1);
   check("PC1 the 16 family slugs = the families of the 413 media models (14) + chat + face-swap", [...fam.keys()].sort(), FAMILIES);
   check("PC1 the families' sizes over the one catalog (the brief's count: 413 media in 14 · 375 chat · 1 face swap)", Object.fromEntries([...fam].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))), {
-    chat: 375, "image-to-video": 113, "image-to-image": 76, "text-to-image": 65, "text-to-video": 65, "reference-to-video": 30, "video-to-video": 21, "text-to-audio": 14,
+    chat: 375, "image-to-video": 114, "image-to-image": 77, "text-to-image": 65, "text-to-video": 65, "reference-to-video": 30, "video-to-video": 21, "text-to-audio": 14,
     "image-to-3d": 10, "audio-to-video": 7, "text-to-3d": 4, "upscale-video": 3, "audio-to-text": 2, "upscale-image": 2, "face-swap": 1, "video-to-text": 1,
   });
   const mslugs = UROWS.map((r) => cat.modelSlugOf(r.id));
-  check("PC1 the model slugs: one per row (789 distinct — two models never share a file), none a family's, none with \"__\" (a model's file never stands in for a family or a developer × family)", [new Set(mslugs).size, mslugs.filter((m) => FAMILIES.includes(m)), mslugs.filter((m) => m.includes("__"))], [789, [], []]);
+  check("PC1 the model slugs: one per row (789 distinct — two models never share a file), none a family's, none with \"__\" (a model's file never stands in for a family or a developer × family)", [new Set(mslugs).size, mslugs.filter((m) => FAMILIES.includes(m)), mslugs.filter((m) => m.includes("__"))], [791, [], []]);
 
   // the manifest (decision 4) and the folder it lists (Agent B's generated files; Daniel's replace them under the same names)
   const LIST = [...mp.MODEL_PICTURES];
@@ -1193,11 +1192,11 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
     tiles.length, count(g, IMG), count(g, /src="\/models\/[a-z0-9-]+__[a-z0-9-]+\.webp"/), count(g, 'src="/models/wan__'),
     tiles.map((t) => /<img class="pg-pic designed" src="([^"]+)"/.exec(t)?.[1] ?? null).join(" ") === order.map((r) => r.picture).join(" "),
     count(g, /referrerpolicy/i), count(g, "/cdn-cgi/image/"), count(g, "static.atlascloud.ai"), count(g, 'class="pg-wave"'), count(g, 'class="pg-glyph"'), count(g, "rs-vstill"),
-  ], [789, 789, 789, 34, true, 0, 0, 0, 0, 0, 0]);
+  ], [791, 791, 791, 34, true, 0, 0, 0, 0, 0, 0]);
   const lst = render("Catalog PC1 list", el(CatalogView, { ...ub, layout: "list" }));
-  check("PC1 list: every row's 36 px thumb is its designed picture", [count(lst, 'class="pg-lrow"'), count(lst, new RegExp(`<span class="th">${IMG.source}</span>`))], [789, 789]);
+  check("PC1 list: every row's 36 px thumb is its designed picture", [count(lst, 'class="pg-lrow"'), count(lst, new RegExp(`<span class="th">${IMG.source}</span>`))], [791, 791]);
   const ph = render("Catalog PC1 phone", el(CatalogView, { ...ub, phone: true }));
-  check("PC1 phone: the same pictures on the two-across cards", [count(ph, 'class="pg-tile"'), count(ph, IMG)], [789, 789]);
+  check("PC1 phone: the same pictures on the two-across cards", [count(ph, 'class="pg-tile"'), count(ph, IMG)], [791, 791]);
   const pcss = readFileSync("src/components/playground/playground.css", "utf8");
   check("PC1 playground.css: a designed picture centred in its square (the 22 % stays for the account's portrait stills)", [pcss.includes(".pg-pic.designed{object-position:50% 50%}"), pcss.includes("object-fit:cover;object-position:50% 22%")], [true, true]);
 }
