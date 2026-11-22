@@ -1,10 +1,10 @@
 // Import videos that were made OUTSIDE the app (by hand, on Atlas) as ordinary finished jobs, so the team sees them in
 // History and the Feed with every picture and prompt that made them, and their source reels show as done.
 //
-//   npx tsx scripts/ops/import-finished-videos.mts <manifest.json> [--dry | --apply] [--only <reel>[,<reel>]]
+//   npx tsx scripts/ops/import-finished-videos.mts <manifest.json> [--dry | --apply | --marks] [--only <reel>[,<reel>]]
 //
 // --dry (default) writes nothing: it prints what would be written and saves the full plan next to the manifest
-// (import-plan.json). --apply uploads to R2 and writes the rows. Every id is derived from the batch + reel, so a second
+// (import-plan.json). --apply uploads to R2, writes the rows and marks the reels done; --marks only marks them done. Every id is derived from the batch + reel, so a second
 // --apply updates the same rows and overwrites the same storage keys instead of making duplicates.
 //
 // What one import makes (the same shape the app's own Wan batches have, so History, the Feed and the done marks read it
@@ -325,8 +325,9 @@ function rowsOf(plan: ImportPlan, up: Uploads, now: Date) {
 async function main() {
   const args = process.argv.slice(2);
   const manifest = args.find((a) => !a.startsWith("--"));
-  if (!manifest) throw new Error("usage: import-finished-videos.mts <manifest.json> [--dry | --apply] [--only reel,reel]");
+  if (!manifest) throw new Error("usage: import-finished-videos.mts <manifest.json> [--dry | --apply | --marks] [--only reel,reel]");
   const apply = args.includes("--apply");
+  const marksOnly = args.includes("--marks");
   const oi = args.indexOf("--only");
   const only = oi >= 0 ? new Set(args[oi + 1].split(",")) : null;
 
@@ -389,6 +390,25 @@ async function main() {
   };
   writeFileSync(join(dirname(manifest), "import-plan.json"), JSON.stringify({ summary, keys: Object.fromEntries(keyOf), ...rows }, null, 1));
   console.log(JSON.stringify(summary, null, 1));
+  // the done marks: the app's own mark_done (our source_marks row with run_id = the video's run, + the agency's done-by)
+  const markReels = async () => {
+    const { markDone } = await import("@/lib/mcp/tools/trending");
+    const { dbMarks } = await import("@/lib/trending/marks");
+    const { getSource } = await import("@/lib/trending/source");
+    const { copyItemMedia } = await import("@/lib/trending/copy");
+    const marks = dbMarks(admin, { by: plan.startedBy });
+    const agency: Record<string, number> = {};
+    for (const m of rows.marks) {
+      const r = await markDone({ source: getSource, copy: copyItemMedia }, marks, plan.accountId, { source: { trending_id: String(m.trending_id) }, character_id: String(m.character_id), run_id: String(m.run_id) }, false);
+      const a = String(((r as Obj).agency as Obj | undefined)?.result ?? "none");
+      agency[a] = (agency[a] ?? 0) + 1;
+    }
+    console.log(`marked done: ${rows.marks.length} (agency done-by: ${JSON.stringify(agency)})`);
+  };
+  if (marksOnly) {
+    await markReels();
+    return;
+  }
   if (!apply) {
     console.log(`dry run: nothing written. The full plan: ${join(dirname(manifest), "import-plan.json")}`);
     return;
@@ -427,8 +447,7 @@ async function main() {
   await upsert("workflow_steps", rows.steps);
   await upsert("generations", rows.gens);
   console.log("rows written");
-  console.log("next: the done marks (mark_done per reel with run_id), then check History and the Feed.");
-  writeFileSync(join(dirname(manifest), "import-marks.json"), JSON.stringify(rows.marks, null, 1));
+  await markReels();
 }
 
 main().catch((e) => {
