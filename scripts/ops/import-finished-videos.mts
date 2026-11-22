@@ -63,6 +63,11 @@ type VideoStep = {
   resolution: string;
   pid: string;
   file: string;
+  /** what Atlas charged for this video (the price list's tier × seconds) */
+  usd: number;
+  /** "720P · $0.126 /s × 6 s · $0.76" */
+  priceText: string;
+  priceRow: string;
 };
 type ImportItem = { index: number; num: number; reel: string; trendingId: string; reelUrl: string | null; pictures: PictureStep[]; video: VideoStep };
 type ImportPlan = {
@@ -76,6 +81,8 @@ type ImportPlan = {
 };
 
 const SEEDREAM = "bytedance/seedream-v5.5/edit";
+/** Wan 3.0 Prime reference-to-video, the price list on the team key (catalog.snapshot.json, 2026-11) */
+const WAN_PRIME_PER_S: Record<string, number> = { "480p": 0.0612, "720p": 0.126, "1080p": 0.252 };
 const STEP_TITLES: Record<string, string> = {
   keyframe: "Keyframe from the reel",
   swap: "Swap Anna in",
@@ -165,6 +172,10 @@ function readAnnaManifest(manifestPath: string): ImportPlan {
     if (prev !== x.final_picture) throw new Error(`${reel}: the last picture is not the final picture`);
 
     const vj = x.video_job as Obj;
+    const res = String(vj.resolution);
+    const perS = WAN_PRIME_PER_S[res];
+    if (perS === undefined) throw new Error(`${reel}: no price for ${res}`);
+    const usd = Math.round(perS * Number(vj.duration) * 10000) / 10000;
     return {
       index,
       num: Number(x.num),
@@ -180,6 +191,9 @@ function readAnnaManifest(manifestPath: string): ImportPlan {
         resolution: String(vj.resolution),
         pid: String(vj.atlas_prediction_id),
         file: String(x.video),
+        usd,
+        priceRow: res.toUpperCase(),
+        priceText: `${res.toUpperCase()} · $${perS} /s × ${Number(vj.duration)} s · $${usd.toFixed(2)}`,
       },
     };
   });
@@ -263,7 +277,7 @@ function rowsOf(plan: ImportPlan, up: Uploads, now: Date) {
     const videoStepId = idOf(plan.batch, it.reel, "step", "video");
     steps.push({
       id: videoStepId, run_id: runId, user_id: plan.accountId, key: "video", kind: "model", map_index: null, status: "done", attempt: 1,
-      inputs: videoInputs, outputs: { video: videoUrl, url: videoUrl, urls: [videoUrl], atlasPredictionId: it.video.pid },
+      inputs: videoInputs, outputs: { video: videoUrl, url: videoUrl, urls: [videoUrl], usd: it.video.usd, atlasPredictionId: it.video.pid },
       generation_id: genId, generation_ids: null, usd: 0, started_at: null, finished_at: null, created_at: t,
     });
 
@@ -272,7 +286,7 @@ function rowsOf(plan: ImportPlan, up: Uploads, now: Date) {
       definition: definitionOf(plan), parent_run_id: parentId, item_index: i,
       inputs: { clip: it.reelUrl, characterId: plan.characterId, model: it.video.model },
       items: null, concurrency: 1, status: "done", outputs: { video: videoUrl },
-      error: null, cost: { llmUsd: 0, paidUsd: 0, estimatedUsd: 0 },
+      error: null, cost: { llmUsd: 0, paidUsd: it.video.usd, estimatedUsd: it.video.usd },
       counts: { done: it.pictures.length + 1, steps: it.pictures.length + 1, failed: 0, pending: 0, running: 0, skipped: 0 },
       params: { source: "import", imported, label: `#${String(it.num).padStart(3, "0")} ${it.reel}`, reel: it.reel, trendingId: it.trendingId, characterId: plan.characterId },
       created_at: t, started_at: t, finished_at: t, updated_at: t,
@@ -287,6 +301,8 @@ function rowsOf(plan: ImportPlan, up: Uploads, now: Date) {
         run: {
           kind: "video", name: "Wan-3.0-Prime Reference-to-video", note: null, task: "video-to-video", model: it.video.model,
           endpoint: "generateVideo", resultPath: "prediction", inputs: videoInputs, sent: videoInputs,
+          // the Feed reads a model run only with its estimate (readRunParams)
+          estimate: { usd: it.video.usd, row: it.video.priceRow, unit: "/s", units: it.video.duration, estimated: false, text: it.video.priceText },
           outputs: [{ url: videoUrl, nsfw: false, bytes: statSync(it.video.file).size, contentType: "video/mp4" }],
           characterId: plan.characterId, characterName: plan.characterName,
         },
@@ -298,6 +314,7 @@ function rowsOf(plan: ImportPlan, up: Uploads, now: Date) {
         characterIds: [plan.characterId],
         trendingId: it.trendingId,
         imported,
+        atlasUsd: it.video.usd,
         creditCost: 0,
       },
       image_urls: [videoUrl], error: null, r2_prefix: null, character_id: plan.characterId, batch_id: null,
@@ -309,11 +326,12 @@ function rowsOf(plan: ImportPlan, up: Uploads, now: Date) {
 
   // the parent describes the items of this pass (an --only pass, then the full one, rewrites it)
   const n = plan.items.length;
+  const total = Math.round(plan.items.reduce((s, it) => s + it.video.usd, 0) * 10000) / 10000;
   const parent: Obj = {
     id: parentId, user_id: plan.accountId, started_by: plan.startedBy, workflow_id: null, workflow_slug: `import:${plan.batch}`, workflow_version: 1,
     definition: definitionOf(plan), parent_run_id: null, item_index: null,
     inputs: { characterId: plan.characterId }, items: plan.items.map((it) => ({ clip: it.reelUrl })), concurrency: 1, status: "done",
-    outputs: { items: outputs }, error: null, cost: { llmUsd: 0, paidUsd: 0, estimatedUsd: 0 },
+    outputs: { items: outputs }, error: null, cost: { llmUsd: 0, paidUsd: total, estimatedUsd: total },
     counts: { items: n, itemsDone: n, itemsFailed: 0, itemsQueued: 0, itemsRunning: 0, done: steps.length, steps: steps.length, failed: 0, pending: 0, running: 0, skipped: 0 },
     params: { source: "import", imported, characterId: plan.characterId, note: "Made outside the app and imported" },
     created_at: at(base + 1000), started_at: at(base + 1000), finished_at: at(base + 1000), updated_at: at(base + 1000),
@@ -348,7 +366,8 @@ async function main() {
   }
 
   // every file → its storage key (local files under the reel; shared refs once under refs/)
-  const { R2_PUBLIC, putBytesToR2 } = await import("@/lib/r2");
+  const { R2_PUBLIC, R2_BUCKET, putBytesToR2, r2Client } = await import("@/lib/r2");
+  const { HeadObjectCommand } = await import("@aws-sdk/client-s3");
   const prefix = `characters/${plan.accountId}/${plan.characterId}`;
   const keyOf = new Map<string, string>(); // file path or external url → storage key
   const urlOf = new Map<string, string>(); // file path or external url → final public url
@@ -417,7 +436,23 @@ async function main() {
   // 1. storage: originals as they are
   let done = 0;
   const entries = [...keyOf.entries()];
+  // a rerun skips what is already stored whole (a local file of the same size; an external ref that exists)
+  const stored = async (key: string): Promise<number | null> => {
+    try {
+      const h = await r2Client().send(new HeadObjectCommand({ Bucket: R2_BUCKET(), Key: key }));
+      return Number(h.ContentLength ?? -1);
+    } catch {
+      return null;
+    }
+  };
+  let skipped = 0;
   const put = async ([src, key]: [string, string]) => {
+    const have = await stored(key);
+    if (have !== null && (/^https?:/.test(src) || have === statSync(src).size)) {
+      skipped++;
+      done++;
+      return;
+    }
     let body: Buffer;
     let type: string;
     if (/^https?:/.test(src)) {
@@ -433,7 +468,7 @@ async function main() {
     if (++done % 25 === 0) console.log(`uploaded ${done}/${entries.length}`);
   };
   for (let i = 0; i < entries.length; i += 6) await Promise.all(entries.slice(i, i + 6).map(put));
-  console.log(`uploaded ${done}/${entries.length}`);
+  console.log(`uploaded ${done}/${entries.length} (${skipped} already stored)`);
 
   // 2. rows: parent → children → steps → generations (upserts on the stable ids)
   const upsert = async (table: string, list: Obj[]) => {
