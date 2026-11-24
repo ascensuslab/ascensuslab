@@ -3,8 +3,9 @@
    results right. Phone (≤ 700): the bar wraps, the results come first, the settings below, Generate stays in view. */
 
 .bp{position:absolute;inset:0;display:flex;flex-direction:column;color:var(--m-ink);font-family:var(--font-ui);font-size:13px;line-height:normal}
-.bp button{appearance:none;border:0;margin:0;font:inherit;color:inherit;background:transparent;cursor:pointer}
-.bp button:disabled{cursor:default}
+/* the reset is :where() so every .bp-* button rule below wins over it */
+:where(.bp) button{appearance:none;border:0;margin:0;font:inherit;color:inherit;background:transparent;cursor:pointer}
+:where(.bp) button:disabled{cursor:default}
 .bp button:focus-visible,.bp a:focus-visible,.bp select:focus-visible,.bp textarea:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
 .bp .sp{flex:1}
 .bp-note{font-size:12px;color:var(--m-mute);line-height:1.45}
@@ -101,8 +102,8 @@
 
 /* a step's pictures */
 .bp-pics{display:flex;flex-wrap:wrap;gap:8px}
-.bp-pic{position:relative;width:72px;display:flex;flex-direction:column;gap:4px}
-.bp-pic .th{position:relative;width:72px;height:96px;border-radius:4px;overflow:hidden;background:var(--m-tile);padding:0;display:flex;align-items:center;justify-content:center}
+.bp-pic{position:relative;width:64px;display:flex;flex-direction:column;gap:4px}
+.bp-pic .th{position:relative;width:64px;height:86px;border-radius:4px;overflow:hidden;background:var(--m-tile);padding:0;display:flex;align-items:center;justify-content:center}
 .bp-pic .th img,.bp-pic .th video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .bp-pic.off .th img,.bp-pic.off .th video{opacity:.3}
 .bp-pic.miss .th{box-shadow:inset 0 0 0 1px var(--m-red)}
@@ -170,3 +171,4 @@
   .bp-reels{grid-template-columns:repeat(4,minmax(0,1fr))}
   .bp-ov{padding:12px}
 }
+.bp-reelview .bp-grid{grid-template-columns:repeat(auto-fill,minmax(140px,200px))}
