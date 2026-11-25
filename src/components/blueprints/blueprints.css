@@ -20,23 +20,34 @@
 .bp-glass.side{box-shadow:inset -1px 0 0 var(--m-edge)}
 
 /* ═══ the bar ═══ */
-.bp-bar{flex:none;position:relative;isolation:isolate;z-index:2;height:60px;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+.bp-bar{flex:none;position:relative;isolation:isolate;z-index:2;height:60px;display:grid;grid-template-columns:minmax(0,auto) auto minmax(0,1fr);
   align-items:center;gap:16px;padding:0 16px;box-sizing:border-box}
 .bp-title{display:flex;align-items:center;gap:8px;min-width:0;white-space:nowrap}
 .bp-title .t{font-size:15px;font-weight:600;letter-spacing:-0.01em}
 .bp-title .test{height:18px;padding:0 6px;border-radius:4px;box-shadow:inset 0 0 0 1px var(--m-edge-2);font-size:10.5px;font-weight:500;line-height:18px;
   color:var(--m-mute)}
 .bp-title .sep{color:var(--m-faint);margin:0 -2px}
-.bp-title .who{display:flex;align-items:center;gap:7px;min-width:0;margin-left:6px;padding-left:12px;box-shadow:inset 1px 0 0 var(--m-edge-2);font-size:12.5px}
-.bp-title .who .av{width:22px;height:22px;flex:none;border-radius:11px;overflow:hidden;background:var(--m-tile)}
-.bp-title .who .av img{width:100%;height:100%;object-fit:cover;object-position:50% 20%;display:block}
-.bp-title .who .nm{font-weight:500}
-.bp-title .who .h{color:var(--m-mute);overflow:hidden;text-overflow:ellipsis}
+.bp-title .who{height:32px;display:flex;align-items:center;gap:7px;min-width:64px;max-width:200px;overflow:hidden;margin-left:10px;padding:0 8px 0 5px;border-radius:16px;
+  box-shadow:inset 0 0 0 1px var(--m-edge-2);font-size:12.5px}
+.bp-title .who:hover,.bp-title .who[aria-expanded="true"]{background:var(--m-glass-2)}
+.bp-title .who svg{flex:none;color:var(--m-mute)}
+.bp-title .who .av,.bp-chars .av{width:22px;height:22px;flex:none;border-radius:11px;overflow:hidden;background:var(--m-tile)}
+.bp-title .who .av img,.bp-chars .av img{width:100%;height:100%;object-fit:cover;object-position:50% 20%;display:block}
+.bp-menu.bp-chars button{height:36px}
+.bp-title .who .nm{min-width:0;font-weight:500;overflow:hidden;text-overflow:ellipsis}
 
 /* the steps: one segmented row; each step its number (✓ once done), its name and its model */
 .bp-tabs{display:flex;gap:2px;padding:3px;border-radius:10px;background:var(--m-sel)}
-.bp-tab{height:40px;padding:0 14px 0 8px;border-radius:7px;display:flex;align-items:center;gap:9px;text-align:left;color:var(--m-mute);white-space:nowrap}
+.bp-tab{position:relative;height:40px;padding:0 14px 0 8px;border-radius:7px;display:flex;align-items:center;gap:9px;text-align:left;color:var(--m-mute);white-space:nowrap}
 .bp-tab:hover{color:var(--m-ink)}
+.bp-tab>.hit{position:absolute;inset:0;border-radius:inherit}
+.bp-tab .n,.bp-tab .tx{position:relative;pointer-events:none}
+/* the model under a step's name: its own button (opens the model list), over the tab's click area */
+.bp-tabm{pointer-events:auto;height:18px;margin:-1px 0 -1px -5px;padding:0 4px 0 5px;border-radius:4px;display:flex;align-items:center;gap:3px;
+  font-size:11px;color:var(--m-mute);max-width:160px}
+.bp-tabm .v{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.bp-tabm svg{flex:none;opacity:.7}
+.bp-tabm:hover,.bp-tabm[aria-expanded="true"]{background:var(--m-sel);color:var(--m-ink)}
 .bp-tab .n{width:20px;height:20px;flex:none;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;
   box-shadow:inset 0 0 0 1.5px var(--m-faint);font-variant-numeric:tabular-nums}
 .bp-tab .tx{display:flex;flex-direction:column;gap:1px;min-width:0}
@@ -293,7 +304,7 @@ button.bp-media.vid{cursor:default}
   .bp-tabs{order:3;width:100%;box-sizing:border-box;overflow-x:auto;scrollbar-width:none}
   .bp-tabs::-webkit-scrollbar{display:none}
   .bp-tab{flex:1 0 auto;height:36px;padding-right:10px;gap:7px}
-  .bp-tab .s{display:none}
+  .bp-tab .s,.bp-tabm{display:none}
   .bp-tab .l{font-size:13.5px}
   .bp-next{order:2;width:100%;justify-content:flex-start}
   .bp-next .why{flex:1;white-space:normal}

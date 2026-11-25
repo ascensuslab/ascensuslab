@@ -3,6 +3,7 @@
 // A step's model, the first thing on the step: a full-width card (the model's name big, vendor · task · price under it,
 // "Change" on the right). It opens a searchable list: the daily models on top, then every model of the step's kind that
 // takes pictures (image → image-to-image; video → image-to-video, reference-to-video), from the app's model list.
+// `tab`: the same list from the model line under a step's name in the top bar.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DAILY_MODELS, modelLabel } from "@/lib/blueprints";
@@ -30,8 +31,10 @@ const readList = (kind: "image" | "video") =>
 
 type Row = { id: string; name: string; sub: string; price: string };
 
-export default function ModelMenu({ kind, value, blueprint, onPick }: {
+export default function ModelMenu({ kind, value, blueprint, onPick, tab }: {
   kind: "image" | "video";
+  /** the small trigger under a step's name in the top bar */
+  tab?: boolean;
   value: string;
   /** the blueprint's own model for this step (marked "Blueprint") */
   blueprint: string;
@@ -86,30 +89,49 @@ export default function ModelMenu({ kind, value, blueprint, onPick }: {
 
   return (
     <>
-      <button
-        ref={btn}
-        type="button"
-        className="bp-model"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-label={`Model: ${cur.name}. Change model`}
-        onClick={() => {
-          setOpen((o) => !o);
-          requestAnimationFrame(() => search.current?.focus());
-        }}
-      >
-        <span className="ic">{kind === "video" ? Icon.film(18) : Icon.image(18)}</span>
-        <span className="tx">
-          <span className="n">
-            {cur.name}
-            {value === blueprint ? <span className="nt">Blueprint</span> : null}
+      {tab ? (
+        <button
+          ref={btn}
+          type="button"
+          className="bp-tabm"
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          aria-label={`Model: ${cur.name}. Change model`}
+          title="Change model"
+          onClick={() => {
+            setOpen((o) => !o);
+            requestAnimationFrame(() => search.current?.focus());
+          }}
+        >
+          <span className="v">{cur.name}</span>
+          {Icon.chevron(10)}
+        </button>
+      ) : (
+        <button
+          ref={btn}
+          type="button"
+          className="bp-model"
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          aria-label={`Model: ${cur.name}. Change model`}
+          onClick={() => {
+            setOpen((o) => !o);
+            requestAnimationFrame(() => search.current?.focus());
+          }}
+        >
+          <span className="ic">{kind === "video" ? Icon.film(18) : Icon.image(18)}</span>
+          <span className="tx">
+            <span className="n">
+              {cur.name}
+              {value === blueprint ? <span className="nt">Blueprint</span> : null}
+            </span>
+            <span className="s">{[cur.sub, cur.price].filter(Boolean).join(" · ") || "Model"}</span>
           </span>
-          <span className="s">{[cur.sub, cur.price].filter(Boolean).join(" · ") || "Model"}</span>
-        </span>
-        <span className="ch">
-          Change {Icon.chevron(12)}
-        </span>
-      </button>
+          <span className="ch">
+            Change {Icon.chevron(12)}
+          </span>
+        </button>
+      )}
       <AnchoredPop anchor={btn} open={open} onClose={() => setOpen(false)} align="left" className="bp-menu bp-models" role="listbox" label="Model">
         <label className="bp-msearch">
           <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
