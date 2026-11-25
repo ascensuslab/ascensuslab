@@ -158,8 +158,20 @@ export function latestBefore(ctx: Pick<ResolveCtx, "bp" | "run" | "stepKey" | "c
   return null;
 }
 
-/** one reference → its file and its name, or why it has none yet. Pure. */
+const norm = (t: string | null | undefined) => (t ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+
+/** one reference → its file and its name, or why it has none yet. "a|b" = the first of them she has (else a's
+ *  reason). Pure. */
 export function resolveRef(ref: PictureRef, ctx: ResolveCtx): Resolved {
+  if (ref.includes("|")) {
+    const tries = ref.split("|").map((r) => resolveOne(r, ctx));
+    const hit = tries.find((t) => t.url) ?? tries[0];
+    return { ...hit, ref };
+  }
+  return resolveOne(ref, ctx);
+}
+
+function resolveOne(ref: PictureRef, ctx: ResolveCtx): Resolved {
   const miss = (label: string, missing: string): Resolved => ({ ref, label, url: null, missing });
   const ok = (label: string, url: string): Resolved => ({ ref, label, url, kind: kindOfUrl(url) });
   if (ref === "frame") return ctx.run.frame ? ok("Frame", ctx.run.frame) : miss("Frame", "Pick a frame on the Reel tab.");
@@ -182,6 +194,12 @@ export function resolveRef(ref: PictureRef, ctx: ResolveCtx): Resolved {
     const label = Number.isFinite(n) ? (slotDef(n)?.name ?? ref) : `${templateName(ref.slice(9))} sheet`;
     if (!ctx.character) return miss(label, "Pick a character on the Reel tab.");
     return pic ? ok(label, pic.url) : miss(label, "She has no picture there yet (her page in Characters).");
+  }
+  if (ref.startsWith("label:")) {
+    const name = ref.slice(6);
+    if (!ctx.character) return miss(name, "Pick a character on the Reel tab.");
+    const a = Object.values(ctx.character.assets ?? {}).flat().find((x) => norm(x.label) === norm(name));
+    return a ? ok(a.label?.trim() || name, a.url) : miss(name, `She has no picture labelled “${name}” (her page in Characters).`);
   }
   if (ref.startsWith("url:")) return ok("Added", ref.slice(4));
   return miss(ref, "Unknown picture.");
