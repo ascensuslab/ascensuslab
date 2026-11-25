@@ -12,6 +12,7 @@ import { readSavedList, useSavedTree } from "@/components/saved/useSaved";
 import { folderChoicesOf } from "@/components/saved/savedView";
 import { toast } from "@/components/ui/feedback";
 import { Icon, Menu } from "./bits";
+import FramePicker, { frameClock } from "./FramePicker";
 
 const FOLDER_KEY = "bp-folder";
 type Clip = { reel_id: string; url: string; seconds: number; handle: string; poster: string | null };
@@ -199,7 +200,7 @@ export default function ReelPanel({ run, setRun, characters }: {
                 <b>@{run.reel.handle.replace(/^@/, "")}</b>
                 <span className="st">{Math.round(run.reel.seconds)} s reel</span>
                 <span className="sp" />
-                <span className="tm">{fmt(at)}</span>
+                <span className="tm">{frameClock(at)}</span>
                 <button type="button" className="bp-use" onClick={() => void takeFrame()} disabled={grabbing}>
                   {Icon.camera(13)}
                   {grabbing ? "Taking the frame…" : "Use this frame"}
@@ -212,7 +213,7 @@ export default function ReelPanel({ run, setRun, characters }: {
               </>
             )}
           </div>
-          <div className="stage">
+          <div className={`stage${run.reel ? " pick" : ""}`}>
             {!run.reel ? (
               <div className="bp-emptyout">
                 <span className="ic">{Icon.reel(26)}</span>
@@ -220,23 +221,21 @@ export default function ReelPanel({ run, setRun, characters }: {
                 <span>Choose a character and a reel from Saved on the left. Then pause on a sharp frame and press Use this frame.</span>
               </div>
             ) : (
-              <div className="bp-media vid">
-                <video
-                  ref={video}
-                  key={run.reel.url}
-                  src={run.reel.url}
-                  poster={run.reel.poster ?? undefined}
-                  controls
-                  playsInline
-                  muted
-                  preload="auto"
-                  onTimeUpdate={(e) => setAt(e.currentTarget.currentTime)}
-                  onSeeked={(e) => setAt(e.currentTarget.currentTime)}
-                />
-              </div>
+              <FramePicker
+                url={run.reel.url}
+                poster={run.reel.poster}
+                onVideo={(el) => {
+                  video.current = el;
+                }}
+                at={at}
+                setAt={setAt}
+                marks={run.frames}
+                inUse={run.frame}
+                onJump={(u) => setRun((r) => ({ ...r, frame: u }))}
+              />
             )}
           </div>
-          {run.reel ? <div className="ft">Pause where she is sharp and fully in view, facing the camera, then press Use this frame.</div> : null}
+          {run.reel ? <div className="ft">Drag along the strip to find a moment where she is sharp and fully in view, facing the camera; fine-tune with ← →, then press Use this frame.</div> : null}
         </div>
         {run.reel ? (
           <div className="bp-runs">
