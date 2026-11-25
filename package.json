@@ -77,6 +77,7 @@
     "login:ui-golden": "tsx scripts/login-ui-golden.mts",
     "backup:golden": "tsx scripts/backup-golden.mts",
     "saved:golden": "tsx scripts/saved-golden.mts",
+    "blueprints:golden": "tsx scripts/blueprints-golden.mts",
     "mcp:saved-golden": "tsx scripts/mcp-saved-golden.mts",
     "progress:golden": "tsx scripts/progress-golden.mts",
     "hardening:golden": "tsx scripts/hardening-golden.mts",
