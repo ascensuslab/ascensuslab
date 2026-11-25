@@ -110,6 +110,8 @@ export const LIB_COPY = {
   linksNotSetUp: LINKS_NOT_SET_UP,
   linkedTo: (n: number, name: string) => (n === 1 ? `Added to ${name}` : `${n} pictures added to ${name}`),
   unlinkedFrom: (n: number, name: string) => (n === 1 ? `Removed from ${name}` : `${n} pictures removed from ${name}`),
+  /** TR2: a removal from her folder goes to the Trash too (the pictures stay in the Library) */
+  unlinkedDetail: "Undo it from Media › Trash within 30 days. The pictures stay in the Library.",
   linkFailed: "The character folder could not be changed",
   // ── deleting an EMPTY folder (the page's "…" on a folder row; the phone's sub-header) ──
   /** the "…" control's title and its menu's name */

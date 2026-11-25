@@ -8,6 +8,7 @@ trashbin".
 | What | Where it is deleted | Kept |
 |---|---|---|
 | Library pictures (`wardrobe_items`) | Library Remove (page, detail, the MCP's remove) | 30 days |
+| A character's folder links (`wardrobe_character_items`, TR2) | Library "Remove from <her name>" — the pictures stay in the Library | 30 days |
 | Characters (`characters`, with her references, links, marks, agency names) | Character settings → Delete character | 30 days |
 | Character references (`character_assets`) | her References: Remove, or a slot's picture replaced by a new one | 30 days |
 | Saved folders (with their subfolders and saves) | Saved → Delete folder | 30 days |
@@ -18,7 +19,7 @@ Not in it (nothing of value is lost by these): an empty Library folder, model fa
 members. Files are never deleted — a delete has always been rows only (originals are sacred); the 30-day purge removes the
 Trash row, never a file.
 
-## How it works — `supabase/2026-11-25-trash.sql`
+## How it works — `supabase/2026-11-25-trash.sql` (APPLIED 2026-11-25)
 - A delete still deletes the row, so no reader in the app changes. Before it, `trash_delete(user, kind, table, ids)` copies
   the rows **and every row the delete takes with it** (the ON DELETE CASCADE children, found in the catalog, any depth) into
   ONE `trash_items` row (`payload.tables`, parents first) and remembers the ON DELETE SET NULL references
@@ -34,6 +35,9 @@ Trash row, never a file.
 ## Code
 - `src/lib/trash/store.ts` (server): `trashDelete` (the one door — `null` = the migration is not applied: the caller deletes
   as before), `listTrashPage`, `restoreTrash`. `src/lib/trash/model.ts` (pure): words, sections, days left, the body reader.
+- TR2: `keepInTrash` keeps rows the caller deletes itself (tables the rpc does not take, rows without an `id`) as one
+  `trash_items` row in the same payload shape — used by `wardrobeLinks.writeCharacterLinks`' unlink, labelled "N pictures
+  removed from <her name>"; `trash_restore` puts the links back unchanged (folder path and who added them included).
 - The callers: `wardrobeServer.deleteWardrobeItem`, `charactersServer.deleteCharacter` / `deleteCharacterAsset` /
   `replacedOut` (a slot's old picture), `saved/store.ts` `dbSaved.deleteFolders` / `deleteSaves` (from `deleteFolder` and
   `unsave` only — a move's dropped duplicate pointer is not a delete). The MCP's tools run the same cores.

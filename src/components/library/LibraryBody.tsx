@@ -575,7 +575,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     try {
       lib.patchLinks(await linkWardrobeItems(ids, c.id, on, path));
       const where = on && path ? [c.name, ...linkPathWords(path)].join(" · ") : c.name;
-      toast({ kind: "ok", title: on ? LIB_COPY.linkedTo(ids.length, where) : LIB_COPY.unlinkedFrom(ids.length, c.name) });
+      toast({ kind: "ok", title: on ? LIB_COPY.linkedTo(ids.length, where) : LIB_COPY.unlinkedFrom(ids.length, c.name), detail: on ? undefined : LIB_COPY.unlinkedDetail });
       return ids;
     } catch (e) {
       toast({ title: LIB_COPY.linkFailed, detail: errText(e) });

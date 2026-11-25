@@ -13,6 +13,7 @@ import { expiresAt, feedEntryId, generationOfEntry, type TrashEntry, type TrashK
 /** the tables a kind deletes from (the rpc takes only these) */
 export const TRASH_TABLE: Record<TrashKind, string> = {
   library_picture: "wardrobe_items",
+  library_links: "wardrobe_character_items",
   character: "characters",
   character_picture: "character_assets",
   saved_folder: "saved_folders",
@@ -48,6 +49,30 @@ export async function trashDelete<T = Record<string, unknown>>(
     throw Object.assign(new Error(`trash delete: ${error.message || error.code}`), { code: error.code });
   }
   return (Array.isArray(data) ? data : []) as T[];
+}
+
+/** Keep rows the caller is about to delete itself (a table the rpc does not take — rows without an `id`, e.g. a picture's links
+ *  to a character) as ONE Trash row: trash_restore puts them back like any other. Nothing here deletes. → true when kept,
+ *  false when the Trash is not set up yet. Call it BEFORE the delete; a failure throws (the caller deletes nothing). */
+export async function keepInTrash(
+  admin: SupabaseClient,
+  userId: string,
+  kind: TrashKind,
+  rows: readonly Record<string, unknown>[],
+  named: { label: string; thumb?: string | null },
+): Promise<boolean> {
+  if (!rows.length) return true;
+  const { error } = await admin.from("trash_items").insert({
+    user_id: userId,
+    kind,
+    label: named.label.slice(0, 200),
+    thumb: named.thumb ?? null,
+    count: rows.length,
+    payload: { v: 1, tables: [{ t: TRASH_TABLE[kind], rows }], nulls: [] },
+  });
+  if (!error) return true;
+  if (notApplied(error)) return false;
+  throw new Error(`trash keep: ${error.message || error.code}`);
 }
 
 type TrashRowDb = { id: string; kind: TrashKind; label: string; thumb: string | null; count: number; deleted_at: string };

@@ -1,6 +1,7 @@
 -- FOR DANIEL TO REVIEW AND RUN — the Trash (2026-11-25): everything deleted can be restored for 30 days.
--- NOT APPLIED. Apply on Daniel's (Bartolic's) "apply", on the production project (ufjvirqpzggpmxshkssd), after confirming a
--- daily backup. Idempotent: safe to run twice (create … if not exists, create or replace, the cron job replaced by name).
+-- APPLIED 2026-11-25 ~10:35Z on the production project (ufjvirqpzggpmxshkssd) through the Management API from Daniel's Mac, on
+-- Bartolic's "Merge and apply" + "Yeah, I allow the database merge" (the daily backup of 2026-11-25 01:23Z confirmed; HTTP 201).
+-- Verified: trash_items exists (0 rows), the four trash_* functions, cron job purge-trash active at 04:17 UTC. Idempotent: safe to run twice (create … if not exists, create or replace, the cron job replaced by name).
 -- Rollback: supabase/2026-11-25-trash-rollback.sql. Doc: docs/TRASH.md.
 --
 -- Bartolic, 2026-11-25: "if we accidentally delete some images, they should be able to restore in 30 days" → "the 30day
