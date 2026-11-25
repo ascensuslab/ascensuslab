@@ -24,6 +24,10 @@ export const Icon = {
   undo: (s = 12) => svg(s, <path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3" />),
   image: (s = 22) => svg(s, <><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="9" cy="10" r="2" /><path d="M21 16l-5-5-9 9" /></>),
   film: (s = 22) => svg(s, <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4" /></>),
+  play: (s = 14) => <svg width={s} height={s} viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="M7 4.5v15l12.5-7.5z" /></svg>,
+  pause: (s = 14) => <svg width={s} height={s} viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="M6 4.5h4v15H6zM14 4.5h4v15h-4z" /></svg>,
+  prev: (s = 14) => svg(s, <path d="M15 6l-6 6 6 6M6 5v14" />),
+  next: (s = 14) => svg(s, <path d="M9 6l6 6-6 6M18 5v14" />),
   reel: (s = 22) => svg(s, <><rect x="6" y="3" width="12" height="18" rx="2" /><path d="M10.5 9.5v5l4-2.5z" /></>),
 };
 
