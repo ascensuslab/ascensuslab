@@ -3,7 +3,7 @@
 // is kept until restored.
 
 /** what a trash row holds — trash_items.kind (the server's trashDelete names it) */
-export type TrashKind = "library_picture" | "character" | "character_picture" | "saved_folder" | "saved_items";
+export type TrashKind = "library_picture" | "library_links" | "character" | "character_picture" | "saved_folder" | "saved_items";
 /** the page's rows: a trash_items row, or one of the Feed's outputs in Trash (`feed`) */
 export type TrashEntryKind = TrashKind | "feed_output";
 
@@ -40,6 +40,7 @@ export function daysLeft(expires: string, now = Date.now()): number {
 /** the page's sections, in order — each kind under one heading */
 export const TRASH_SECTIONS: { kind: TrashEntryKind; title: string }[] = [
   { kind: "library_picture", title: "Library pictures" },
+  { kind: "library_links", title: "Removed from a character's folder" },
   { kind: "feed_output", title: "Feed outputs" },
   { kind: "character", title: "Characters" },
   { kind: "character_picture", title: "Character references" },
@@ -65,12 +66,14 @@ export const TRASH_PAGE_COPY = {
   left: (days: number) => (days === 0 ? "Goes today" : days === 1 ? "1 day left" : `${days} days left`),
   kept: "Kept until restored",
   saves: (n: number) => (n === 1 ? "1 save" : `${n} saves`),
+  pictures: (n: number) => (n === 1 ? "1 picture" : `${n} pictures`),
   untitled: "Untitled",
 } as const;
 
 /** a row's words under its picture */
 export function entryCaption(e: TrashEntry): string {
   if (e.kind === "saved_items") return e.label || TRASH_PAGE_COPY.saves(e.count);
+  if (e.kind === "library_links") return e.label || TRASH_PAGE_COPY.pictures(e.count);
   return e.label || TRASH_PAGE_COPY.untitled;
 }
 

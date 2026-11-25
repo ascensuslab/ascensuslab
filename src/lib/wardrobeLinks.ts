@@ -15,6 +15,7 @@
 // deleteCharacterFolder — only while NO link of hers sits at that path or under it).
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { keepInTrash } from "@/lib/trash/store";
 import {
   FOLDER_FIXED,
   FOLDER_NOT_EMPTY,
@@ -156,17 +157,17 @@ export function withLinks<T extends WardrobeItem>(
   });
 }
 
-export type AccountCharacter = { id: string; default_outfit_id: string | null };
+export type AccountCharacter = { id: string; name: string; default_outfit_id: string | null };
 
 /** The account's character — its id and its default outfit — or null (not a UUID, not one of the account's). */
 export async function readAccountCharacter(admin: SupabaseClient, accountId: string, characterId: unknown): Promise<AccountCharacter | null> {
   const id = readId(characterId);
   if (!id) return null;
-  const { data, error } = await admin.from("characters").select("id, default_outfit_id").eq("id", id).eq("user_id", accountId).maybeSingle();
+  const { data, error } = await admin.from("characters").select("id, name, default_outfit_id").eq("id", id).eq("user_id", accountId).maybeSingle();
   if (error) throw new Error(`characters read: ${error.message}`);
   if (!data) return null;
   const row = data as Obj;
-  return { id: String(row.id), default_outfit_id: typeof row.default_outfit_id === "string" ? row.default_outfit_id : null };
+  return { id: String(row.id), name: typeof row.name === "string" ? row.name : "", default_outfit_id: typeof row.default_outfit_id === "string" ? row.default_outfit_id : null };
 }
 
 /** A character's folder among items that carry their links: the ones linked to her + her default outfit (always counted
@@ -246,6 +247,23 @@ async function linksOf(admin: SupabaseClient, accountId: string, ids: readonly s
   }
 }
 
+/** An unlink's rows, kept in the Trash as one row ("3 pictures removed from Anna"; the first picture shows) before they go. */
+async function trashLinks(admin: SupabaseClient, accountId: string, character: AccountCharacter, ids: readonly string[]): Promise<void> {
+  const rows: Record<string, unknown>[] = [];
+  for (const part of chunks(ids, IDS_PER_READ)) {
+    const { data, error } = await admin.from(LINKS_TABLE).select("*").eq("user_id", accountId).eq("character_id", character.id).in("item_id", part);
+    if (error) throw writeError("read", error);
+    rows.push(...((data ?? []) as Record<string, unknown>[]));
+  }
+  if (!rows.length) return;
+  const { data: first } = await admin.from("wardrobe_items").select("url").eq("id", String(rows[0].item_id)).maybeSingle();
+  const n = rows.length;
+  await keepInTrash(admin, accountId, "library_links", rows, {
+    label: `${n === 1 ? "1 picture" : `${n} pictures`} removed from ${character.name || "a character"}`,
+    thumb: (first as { url?: string } | null)?.url ?? null,
+  });
+}
+
 /** Link / unlink. → { items } every asked picture's links after the write, or { notFound } (the character, or a picture,
  *  is not the account's — nothing is written then). Throws LinksNotSetUp while the table is missing, PathsNotSetUp for a
  *  path other than "raw" while the path column is missing; any other database error throws with its words. `actorId` =
@@ -283,6 +301,8 @@ export async function writeCharacterLinks(
       if (e2) throw writeError("write", e2);
     }
   } else {
+    // the links go to the Trash first (restorable for 30 days — docs/TRASH.md), then they are deleted
+    await trashLinks(admin, accountId, character, ids);
     for (const part of chunks(ids, IDS_PER_READ)) {
       const { error } = await admin.from(LINKS_TABLE).delete().eq("user_id", accountId).eq("character_id", character.id).in("item_id", part);
       if (error) throw writeError("delete", error);
