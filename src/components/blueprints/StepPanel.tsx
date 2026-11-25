@@ -5,7 +5,7 @@
 // "Use this". A Generate is a one-step run on the Playground's path (runDefinition + modelDefinition).
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { DAILY_MODELS, modelLabel, type Blueprint, type BlueprintStep } from "@/lib/blueprints";
+import { modelLabel, type Blueprint, type BlueprintStep } from "@/lib/blueprints";
 import {
   REF_VIDEO_MAX_S, buildInputs, characterPictures, resolveRef, shownSettings,
   type ResolveCtx, type RunState, type RunStep,
@@ -24,6 +24,7 @@ import { toast } from "@/components/ui/feedback";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { Icon, Menu, Seg, ago, clock, type MenuOption } from "./bits";
 import type { ModelEstimateAnswer } from "@/components/models/modelsView";
+import ModelMenu from "./ModelMenu";
 import type { TryView } from "./useTries";
 
 const INFO_TTL = 10 * 60_000;
@@ -170,11 +171,6 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
     }
   };
 
-  const models = useMemo(() => {
-    const list = DAILY_MODELS[step.kind];
-    return [step.model, s.model, ...list.map((m) => m.id)].filter((id, i, a) => a.indexOf(id) === i);
-  }, [step.kind, step.model, s.model]);
-  const modelOptions: MenuOption[] = models.map((id) => ({ value: id, label: modelLabel(id), note: id === step.model ? "Blueprint" : undefined }));
   const settingsShown = info ? shownSettings(info.model.fields) : [];
   let imgN = 0;
   let vidN = 0;
@@ -215,13 +211,15 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
             <div className="h">{step.hint}</div>
           </div>
           <section className="bp-sec">
-            <div className="bp-row">
-              <span className="lb">
-                <span className="l">Model</span>
-                {s.model !== step.model ? <span className="h">The blueprint uses {modelLabel(step.model)}</span> : null}
-              </span>
-              <Menu label="Model" value={s.model} options={modelOptions} onPick={(v) => patch({ model: v })} />
+            <div className="hd">
+              <span className="l">Model</span>
+              {s.model !== step.model ? (
+                <button type="button" className="lnk" onClick={() => patch({ model: step.model })}>
+                  {Icon.undo(12)} Blueprint&apos;s model
+                </button>
+              ) : null}
             </div>
+            <ModelMenu kind={step.kind} value={s.model} blueprint={step.model} onPick={(v) => patch({ model: v })} />
             {infoErr ? <div className="bp-err">{infoErr}</div> : null}
           </section>
           <section className="bp-sec">
