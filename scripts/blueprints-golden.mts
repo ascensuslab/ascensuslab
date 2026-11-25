@@ -26,18 +26,18 @@ check("every step's default model is a catalog-shaped id, and its pictures are k
 
 const asset = (slot: number | null, url: string, sort = 0) => ({ id: url, character_id: "c", role: "extra", url, name: null, width: null, height: null, is_default: false, sort, created_at: "", slot, label: slot ? null : "Extra" });
 const anna = {
-  assets: { face: [asset(1, `${S}/f1.jpg`)], body: [asset(8, `${S}/b8.jpg`)], expressions: [], extra: [asset(3, `${S}/r3.jpg`), asset(null, `${S}/x.jpg`, 2), asset(14, `${S}/e14.jpg`)] },
+  assets: { face: [asset(1, `${S}/f1.jpg`)], body: [asset(8, `${S}/b8.jpg`)], expressions: [], extra: [asset(3, `${S}/r3.jpg`), asset(12, `${S}/r12.jpg`), asset(null, `${S}/x.jpg`, 2), asset(14, `${S}/e14.jpg`)] },
   templates: { faces: `${S}/t-faces.jpg`, bodies: `${S}/t-bodies.jpg` },
 } as never;
 check("her pictures: face, face sheet, face turned, body, body sheet, expressions, then the rest", characterPictures(anna).map((p) => p.ref), [
-  "slot:1", "template:faces", "slot:3", "slot:8", "template:bodies", "slot:14", `url:${S}/x.jpg`,
+  "slot:1", "template:faces", "slot:3", "slot:8", "template:bodies", "slot:12", "slot:14", `url:${S}/x.jpg`,
 ]);
 
 const run: RunState = { ...newRun(bp, "c"), reel: { id: "r", url: `${S}/trending/a/b/reel.mp4`, seconds: 22, poster: null, handle: "x", folder: null }, frame: `${S}/uploads/u/frame.png`, tab: "video" };
 const chosen: Record<string, string> = { swap: `${S}/swap.jpg` };
 const ctx = (stepKey: string, r = run): ResolveCtx => ({ bp, run: r, stepKey, character: anna, chosenUrl: (k) => chosen[k] ?? null });
-check("the Swap's pictures resolve: frame, face, body sheet, face sheet", bp.steps[0].pictures.map((p) => resolveRef(p, ctx("swap")).url), [
-  `${S}/uploads/u/frame.png`, `${S}/f1.jpg`, `${S}/t-bodies.jpg`, `${S}/t-faces.jpg`,
+check("the Swap's pictures resolve: frame, face, body (slot 12), face sheet", bp.steps[0].pictures.map((p) => resolveRef(p, ctx("swap")).url), [
+  `${S}/uploads/u/frame.png`, `${S}/f1.jpg`, `${S}/r12.jpg`, `${S}/t-faces.jpg`,
 ]);
 check("Outfit without an outfit picked: its reason", resolveRef("outfit", ctx("outfit")), { ref: "outfit", label: "Outfit", url: null, missing: "Pick an outfit below." });
 check("Video's 'latest' = the Swap result while the Outfit has none", resolveRef("latest", ctx("video")), { ref: "latest", label: "Swap result", url: `${S}/swap.jpg`, kind: "image" });

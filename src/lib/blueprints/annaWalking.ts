@@ -1,6 +1,10 @@
 // "Anna walking reels": the method of the 90 approved Anna walking videos (Nov 20–22): swap her into one frame of the
 // reel, dress her in her own outfit, then animate the picture with the reel as the motion reference. The prompts are
-// the ones those videos were made with (the content thread's pipeline report); edit them here to change the blueprint.
+// the ones those videos were made with, verbatim from the content run's files (2026-11-20-swap/a1_jobs.json,
+// 2026-11-20-anna/pass3_jobs.json, run480/core.txt + run_tat.py); edit them here to change the blueprint. The pictures
+// are her app pictures nearest to those jobs': the Faces template is the same file; their face shot and their
+// face-blanked full body ("full-anna") are not in the app, so slot 1 (face front) and slot 12 (relaxed, hand on hip,
+// the same pose) stand in.
 
 import type { Blueprint } from "./types";
 
@@ -13,8 +17,8 @@ const SWAP_PROMPT = [
 ].join(" ");
 
 const OUTFIT_PROMPT = [
-  "Image 1: the photo to edit. Image 2: an outfit, used only for its garments; the size, cut and shape the garments have in image 2 are ignored.",
-  "Keep: the woman's body exactly as in image 1, the same bust size and shape, waist, hips, butt and thighs, the same silhouette and proportions; the outfit is fitted to her body, her body is never fitted to the outfit. Also keep her face, hair, skin, tattoos, pose, hands and expression; the background, lighting, shadows, colour grade, camera angle and crop of image 1.",
+  "Image 1: the photo to edit. Image 2: an outfit, used only for its garments; the size, cut and shape the garments have in image 2 are ignored. Image 3: her face. Image 4: her face from other angles.",
+  "Keep: the woman's body exactly as in image 1, the same bust size and shape, waist, hips, butt and thighs, the same silhouette and proportions; the outfit is fitted to her body, her body is never fitted to the outfit. Also keep her face, skin, tattoos, pose, hands and expression; the background, lighting, shadows, colour grade, camera angle and crop of image 1.",
   "Change: only the clothes. Dress her in the garments of image 2, the same colours, fabric and prints, stretched over her exact curves. No underwear or bare skin shows where the outfit covers her. No text.",
 ].join(" ");
 
@@ -24,7 +28,7 @@ const VIDEO_PROMPT = [
   "Her body keeps exactly the shape and proportions of @Image1 in every frame: the same bust, waist, hips and butt. The clothes never make her smaller.",
   "Her bust moves naturally and visibly with every step: a soft, realistic bounce and jiggle that follows her walk, weighty and natural, in every frame where her chest is visible.",
   "She wears exactly the clothes she wears in @Image1, in every frame. Nothing of the clothes of the woman in @Video1 remains.",
-  "Tattoos: she has only the tattoos visible in @Image1; every tattoo of the woman in @Video1 is removed.",
+  "Tattoos: she has exactly her own tattoos, shown in @Image4: the floral sleeve on her left arm and the few lines of script on the front of her right thigh; the script shows whenever her right thigh is visible. Every tattoo of the woman in @Video1 is removed. @Image4 is only a reference for her tattoos and body shape; its white underwear is never worn and never appears, she always wears the clothes of @Image1.",
   "Her outfit is complete from every angle, also from the side and from behind.",
   "Strictly keep her face, hair, body and outfit the same from the first frame to the last.",
   "No captions, text, logos or writing anywhere in the video.",
@@ -41,7 +45,7 @@ export const ANNA_WALKING: Blueprint = {
       hint: "Her face, hair and body into the frame; the reel girl's clothes stay.",
       kind: "image",
       model: "bytedance/seedream-v5.5/edit",
-      pictures: ["frame", "slot:1", "template:bodies", "template:faces"],
+      pictures: ["frame", "slot:1", "slot:12", "template:faces"],
       prompt: SWAP_PROMPT,
       settings: { size: "1584*2816" },
     },
@@ -51,7 +55,7 @@ export const ANNA_WALKING: Blueprint = {
       hint: "Her own outfit from the Library. Skip it when the reel's clothes are fine.",
       kind: "image",
       model: "bytedance/seedream-v5.5/edit",
-      pictures: ["step:swap", "outfit"],
+      pictures: ["step:swap", "outfit", "slot:1", "template:faces"],
       prompt: OUTFIT_PROMPT,
       settings: { size: "1584*2816" },
       optional: true,
@@ -63,7 +67,7 @@ export const ANNA_WALKING: Blueprint = {
       hint: "Her picture moves like the reel. To restyle the place, add lines like “- the wall is light oak”.",
       kind: "video",
       model: "alibaba/wan-3.0-prime/reference-to-video",
-      pictures: ["latest", "slot:1", "template:faces", "reel"],
+      pictures: ["latest", "slot:1", "template:faces", "slot:12", "reel"],
       prompt: VIDEO_PROMPT,
       settings: { resolution: "720p", duration: "reel" },
     },

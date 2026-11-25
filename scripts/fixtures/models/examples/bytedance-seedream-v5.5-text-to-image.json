@@ -1,0 +1,20 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "bytedance/seedream-v5.5/text-to-image",
+        "size": "2816*1584",
+        "output_format": "png",
+        "background": "auto",
+        "enable_sync_mode": false,
+        "enable_base64_output": false,
+        "prompt": "A tiny countryside farmhouse surrounded by blooming apple trees, delicate white and pink blossoms floating gently through the air, a wooden garden gate covered in climbing flowers, lush green grass dotted with tiny yellow and purple wildflowers, soft sunlight filtering through the branches, distant hills under a pale blue sky, impressionist oil painting, thick visible brushstrokes, dreamy spring colors, warm and nostalgic atmosphere."
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/a5130f979d05b29732f45bd458e0ffbe.png"
+        ]
+      }
+    }
+  ]
+}
