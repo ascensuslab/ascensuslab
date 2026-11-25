@@ -46,6 +46,7 @@ import { isUnderStoragePrefix } from "@/lib/storagePath";
 import { WAN_RATIOS, WAN_RESOLUTIONS } from "@/lib/wan/settings";
 import type { WanGender } from "@/lib/wan/types";
 import type { WardrobeItem } from "@/lib/wardrobe";
+import { trashDelete } from "@/lib/trash/store";
 import {
   WARDROBE_MIGRATION,
   getWardrobeItemForUser,
@@ -521,9 +522,13 @@ export async function updateCharacter(
   return { ok: true, character };
 }
 
-/** Delete one of the user's characters: ROWS only — its assets cascade, its videos keep their row with
- *  character_id null, every R2 file stays. → true when it went, false when it is not the user's. */
+/** Delete one of the user's characters into the Trash (src/lib/trash/store.ts — restorable for 30 days): ROWS only — its
+ *  assets, links and marks are kept with it, its videos keep their row with character_id null until it is restored, every
+ *  R2 file stays. → true when it went, false when it is not the user's. */
 export async function deleteCharacter(admin: SupabaseClient, userId: string, id: string): Promise<boolean> {
+  const trashed = await trashDelete(admin, userId, "character", [id]);
+  if (trashed) return trashed.length > 0;
+  // the Trash is not set up yet: the plain delete
   const { data, error } = await admin.from("characters").delete().eq("id", id).eq("user_id", userId).select("id");
   if (error) throw charactersDbError(error);
   return !!data?.length;
@@ -890,9 +895,9 @@ async function addToSlot(
   // the new picture is stored (above), then the old ROW goes — its file stays, it passes no ★ on — and the new one takes the
   // slot (a slot filled again in between: it stays in Extras). The delete asks the slot too, so a picture that left the slot
   // in between is never deleted; `replaced` only when a row went.
-  const { data: gone, error } = await admin.from("character_assets").delete().eq("id", occupant.id).eq("user_id", userId).eq("slot", def.n).select("id");
-  if (error) throw charactersDbError(error);
-  const replaced = ((gone ?? []) as { id: string }[]).length ? { replaced: occupant.id } : {};
+  // The old picture goes to the Trash (restorable for 30 days) — only while it still sits in the slot.
+  const gone = await replacedOut(admin, userId, occupant.id, def.n);
+  const replaced = gone ? { replaced: occupant.id } : {};
   const moved = await placeInSlot(admin, userId, stored.asset, def.n);
   return moved && moved !== "taken"
     ? { ok: true, asset: withStamp(stored.asset, moved), placed: "slot", ...replaced }
@@ -935,6 +940,20 @@ async function settleLabel(admin: SupabaseClient, userId: string, characterId: s
     mine = readAssetRow(data as unknown as CharacterAsset);
   }
   return mine;
+}
+
+/** A slot's picture replaced by a new one: the old ROW goes to the Trash (restorable for 30 days; the Trash not set up yet —
+ *  the plain delete) — only while it still sits in slot `n` (a picture that left the slot in between is never deleted).
+ *  → whether it went. */
+async function replacedOut(admin: SupabaseClient, userId: string, id: string, n: number): Promise<boolean> {
+  const { data: still, error: readErr } = await admin.from("character_assets").select("id").eq("id", id).eq("user_id", userId).eq("slot", n).limit(1);
+  if (readErr) throw charactersDbError(readErr);
+  if (!still?.length) return false;
+  const trashed = await trashDelete(admin, userId, "character_picture", [id]);
+  if (trashed) return trashed.length > 0;
+  const { data: gone, error } = await admin.from("character_assets").delete().eq("id", id).eq("user_id", userId).eq("slot", n).select("id");
+  if (error) throw charactersDbError(error);
+  return !!gone?.length;
 }
 
 /** One of her pictures IN NO SLOT takes slot n — it must be empty (character_assets_one_slot refuses a second): the slot's
@@ -1132,12 +1151,17 @@ export async function deleteCharacterAsset(
   userId: string,
   id: string,
 ): Promise<{ gone: CharacterAsset; promoted: string | null } | null> {
-  // the answer with its slot (without the slot columns the delete is asked again without it — the refused one deleted nothing)
-  const data = await withSlots(ASSET_COLS, async (cols) => {
-    const { data: rows, error } = await admin.from("character_assets").delete().eq("id", id).eq("user_id", userId).select(cols);
-    if (error) throw charactersDbError(error);
-    return rows;
-  });
+  // into the Trash (the whole row comes back); the Trash not set up yet: the plain delete, the answer with its slot (without
+  // the slot columns the delete is asked again without it — the refused one deleted nothing)
+  const data =
+    (await trashDelete(admin, userId, "character_picture", [id]).catch((e) => {
+      throw charactersDbError(e);
+    })) ??
+    (await withSlots(ASSET_COLS, async (cols) => {
+      const { data: rows, error } = await admin.from("character_assets").delete().eq("id", id).eq("user_id", userId).select(cols);
+      if (error) throw charactersDbError(error);
+      return rows;
+    }));
   const stored = (data?.[0] ?? null) as unknown as CharacterAsset | null;
   if (!stored) return null;
   const gone = readAssetRow(stored);

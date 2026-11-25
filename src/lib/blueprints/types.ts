@@ -11,7 +11,9 @@
  *  - "step:<key>"       the result chosen in that step
  *  - "slot:<n>"         her reference picture in slot n (lib/characterSlots.ts: 1 = face front, 8 = body front, …)
  *  - "template:<key>"   her reference template (characterSlots SLOT_TEMPLATES: face-front, faces, bodies)
- *  - "url:<address>"    a picture the user added by hand (an upload, one of her other pictures, an earlier result) */
+ *  - "label:<name>"     her extra picture with that label (Characters › her page; case and spaces ignored)
+ *  - "url:<address>"    a picture the user added by hand (an upload, one of her other pictures, an earlier result)
+ *  - "<a>|<b>"          the first of these she has (e.g. "label:Face shot|slot:1": that picture, else her face front) */
 export type PictureRef = string;
 
 export type BlueprintStep = {

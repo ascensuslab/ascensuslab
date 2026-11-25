@@ -326,7 +326,8 @@ check("(c) empty lines", [LIB_COPY.emptySearch, LIB_COPY.emptyFolder, LIB_COPY.n
 check("(c) the header + hint words", [LIB_COPY.title, LIB_COPY.search, LIB_COPY.upload, LIB_COPY.manage, LIB_COPY.done, LIB_COPY.closeTip, LIB_COPY.hint, LIB_COPY.hintPhone], [
   "Library", "Search the library", "Upload", "Manage", "Done", "Close (esc)", "Click to pick", "Tap to pick",
 ]);
-check("(c) the remove confirm says the file stays", [LIB_COPY.removeTitle(1, "black-slip-dress"), LIB_COPY.removeTitle(3, ""), LIB_COPY.removeBody(1).includes("The file stays in storage")], [
+// TR1 REPIN (2026-11-25): a removed picture goes to the Trash for 30 days (was "The file stays in storage" — still true, docs/TRASH.md)
+check("(c) the remove confirm says it goes to the Trash", [LIB_COPY.removeTitle(1, "black-slip-dress"), LIB_COPY.removeTitle(3, ""), LIB_COPY.removeBody(1).includes("within 30 days")], [
   "Remove black-slip-dress?", "Remove 3 pictures?", true,
 ]);
 check("(c) LB5's words: Pictures · Raw · Clean · All · Tag as · Added by · the kinds' row; the 503's words name phase-cc", [
@@ -1023,7 +1024,9 @@ const actsOf = (x: string) => [...between(x, '<div class="acts">', '</div></div>
   ], [1, 1, 0]);
   check("(A) no ★ anywhere: the page (desktop, phone, her folder, a detail), the window", [[pg, ph, page(qsOf(E)), det6, html, winPhone].map((x) => count(x, "★") + count(x, 'class="star"'))], [[0, 0, 0, 0, 0, 0]]);
   check("(A) the Remove confirm no longer speaks of a default outfit (SR6 — the line it explained is gone)", [LIB_COPY.removeBody(1), LIB_COPY.removeBody(3)], [
-    "It leaves the Library. The file stays in storage: videos and runs made with it keep it.", "They leave the Library. The files stay in storage: videos and runs made with them keep them.",
+    // TR1 REPIN: the Trash's words
+    "It goes to the Trash (Media › Trash) — restore it there within 30 days. Videos and runs made with it keep it.",
+    "They go to the Trash (Media › Trash) — restore them there within 30 days. Videos and runs made with them keep them.",
   ]);
 }
 
@@ -1031,8 +1034,9 @@ const actsOf = (x: string) => [...between(x, '<div class="acts">', '</div></div>
 //     the phone's none (the hold); the window none (one click picks; it keeps its Manage); the page has no Manage and no bar
 {
   const box = '<span class="box hov" aria-hidden="true" data-pickbox="" title="Select"></span>';
-  check("(B) the hover box on every desktop page tile (11) — inside the tile's button, after the picture; none on the phone page; none in the window (its tiles as before)", [
-    count(pg, box), /<button type="button" class="lib-tile" title="[^"]+" data-id="[^"]+" draggable="true"><span class="pic"><img [^>]+\/><span class="box hov" aria-hidden="true" data-pickbox="" title="Select"><\/span><\/span><span class="cap">/.test(pg),
+  // TR1 REPIN: the tile is one role="button" element in both modes (a paint that enters the mode keeps the pressed tile)
+  check("(B) the hover box on every desktop page tile (11) — inside the tile, after the picture; none on the phone page; none in the window (its tiles as before)", [
+    count(pg, box), /<div role="button" tabindex="0" class="lib-tile" title="[^"]+" data-id="[^"]+" draggable="true"><span class="pic"><img [^>]+\/><span class="box hov" aria-hidden="true" data-pickbox="" title="Select"><\/span><\/span><span class="cap">/.test(pg),
     count(ph, "box hov"), count(html, "box hov"), count(winPhone, "box hov"), count(none, "data-pickbox"),
   ], [11, true, 0, 0, 0, 0]);
   check("(B) no Manage on the page (desktop, phone, her folder) and no set bar outside the mode; the window keeps Manage", [
@@ -1114,10 +1118,15 @@ const actsOf = (x: string) => [...between(x, '<div class="acts">', '</div></div>
   const herSrc = readFileSync(new URL("../src/components/library/CharacterFolder.tsx", import.meta.url), "utf8");
   const selSrc = readFileSync(new URL("../src/components/library/LibrarySelect.tsx", import.meta.url), "utf8");
   const css = cssOf("src/components/library/library.css");
-  check("(H) the tile: the hover box's click enters the mode, any other click opens; Space enters; the hold on the PHONE only (in the mode a toggle), no paint", [
-    /\(e\.target as Element\)\.closest\?\.\("\[data-pickbox\]"\) \? onEnter\(\) : onOpen\(\)/.test(bodySrc), /if \(e\.key === " "\) \{\s*e\.preventDefault\(\);\s*onEnter\(\);/.test(bodySrc),
-    /const hold = useHold\(phone && !editing \? \(selecting \? onToggle : onEnter\) : null\);/.test(bodySrc), /paint/.test(bodySrc.split("function SelectTile")[1]?.split("\nfunction ")[0] ?? "x"),
-  ], [true, true, true, false]);
+  // TR1 REPIN (2026-11-25, Bartolic: "the selection doesn't work exactly the same as in Trending Hub or Feed"): the hold on the
+  // desktop too (outside the mode the way in; in the mode armed but idle, so a held drag keeps the selection) and the paint
+  // (useHold.ts usePaint — Trending's and the Feed's); a dragstart before the hold's 450 ms is a paint, not a drag onto a folder
+  const tileSrc = bodySrc.split("function SelectTile")[1]?.split("\nfunction ")[0] ?? "x";
+  check("(H) the tile: the hover box's click enters the mode, any other click opens; Space enters; the hold (phone and desktop) and the paint as Trending's", [
+    /else if \(!phone && \(e\.target as Element\)\.closest\?\.\("\[data-pickbox\]"\)\) onEnter\(\);\s*else onOpen\(\);/.test(tileSrc), /else if \(!selecting && e\.key === " "\) \{[\s\S]*?e\.preventDefault\(\);\s*onEnter\(\);/.test(tileSrc),
+    /const held = act && !phone && selecting \? \(\) => false : act;\s*const hold = useHold\(held, \{ paint: startPaint \}\);/.test(tileSrc),
+    /paint\.start\(id, value, p\)/.test(tileSrc) && /performance\.now\(\) - pressAt\.current < HOLD_MS/.test(tileSrc) && /usePaint\(select \? paintSet : null/.test(bodySrc),
+  ], [true, true, true, true]);
   check("(H) the mode: the empty set leaves it (selecting = a non-empty set); the last one unpicked closes its menu; Esc leaves it; a dropped selection and Move to leave it; a selected tile drags the selection", [
     /const selecting = select \? sel\.size > 0 : manage;/.test(bodySrc), /if \(select && n\.size === 0\) \{\s*setMenu\(null\);/.test(bodySrc), /const selEsc = s\.selOn && !document\.querySelector\("\.lib-root, \[data-lightbox\]"\);/.test(bodySrc) && /else if \(selEsc\) setSel\(new Set\(\)\);/.test(bodySrc),
     /const fromSel = select && selecting && ids\.length > 0 && ids\.every\(\(x\) => sel\.has\(x\)\);\s*void linkIds\(ids, c, true, f\.link \?\? "clean"\)\.then\(\(done\) => \{\s*if \(done && fromSel\) endSelect\(\);/.test(bodySrc),

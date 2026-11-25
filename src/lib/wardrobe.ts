@@ -334,7 +334,7 @@ const call = <T>(method: ApiMethod, url: string, body?: unknown) => apiCall<T>(m
 /** A kind's list in the client cache: "wardrobe:outfit" / "wardrobe:background" / "wardrobe:misc", "wardrobe:all"
  *  for every kind; "wardrobe:" is the prefix of them all. */
 export const wardrobeCacheKey = (kind?: WardrobeKind): string => `wardrobe:${kind ?? "all"}`;
-const WARDROBE_PREFIX = "wardrobe:";
+export const WARDROBE_PREFIX = "wardrobe:";
 /** = CHARACTERS_KEY in src/lib/characters.ts (not imported: that file imports this one) */
 const CHARACTERS_KEY = "characters";
 

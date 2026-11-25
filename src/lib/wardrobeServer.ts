@@ -17,6 +17,7 @@
 import { pictureProblem, probePicture, type PictureFacts } from "@/lib/picturePreflight";
 import { DERIVED_MODEL, descriptionOfLabels } from "@/lib/wardrobeDescribe";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { trashDelete } from "@/lib/trash/store";
 import {
   FOLDER_FIXED,
   FOLDER_NOT_EMPTY,
@@ -343,10 +344,13 @@ export async function renameWardrobeFolder(
   return { moved };
 }
 
-/** Delete one of the user's items: the ROW only — the R2 file stays (old batches and videos point at it);
- *  a character whose default outfit it was has none afterwards (default_outfit_id … on delete set null).
- *  → true when a row went, false when it is not the user's. */
+/** Delete one of the user's items into the Trash (src/lib/trash/store.ts — restorable for 30 days): the ROW only — the R2
+ *  file stays (old batches and videos point at it); a character whose default outfit it was has none until it is restored
+ *  (default_outfit_id … on delete set null — the Trash puts it back). → true when a row went, false when it is not the user's. */
 export async function deleteWardrobeItem(admin: SupabaseClient, userId: string, id: string): Promise<boolean> {
+  const trashed = await trashDelete(admin, userId, "library_picture", [id]);
+  if (trashed) return trashed.length > 0;
+  // the Trash is not set up yet: the plain delete
   const { data, error } = await admin.from("wardrobe_items").delete().eq("id", id).eq("user_id", userId).select("id");
   if (error) throw wardrobeDbError(error);
   return !!data?.length;

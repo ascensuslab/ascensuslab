@@ -4,7 +4,7 @@
 // openLibrary), the page (/library, LibraryPage.tsx) and the Character page's section (CharacterFolder.tsx) draw the same
 // folder tree, search, grid, Upload, Manage / Select, New folder and phone parts from one place. useLibraryBody(...)
 // holds the state and the writes (upload = the presign upload into the open view, three at a time; move = a row update;
-// remove = the ROW only — the file stays in storage: originals are sacred) and returns the parts; each frame places them.
+// remove = the ROW into the Trash for 30 days — the file stays in storage: originals are sacred) and returns the parts.
 // A hook rather than one component: the frames put the same controls in different headers.
 // - ONE tree for every frame (libraryModel.libraryTree): "Characters" over each character (her row = her Clean · Raw ·
 //   her raw folders · Clean · her style folders), then Pictures — the whole Library flat, with the kind chips All ·
@@ -13,7 +13,8 @@
 //   the page's file overlay stays away); her Raw / Clean rows' "…" → New folder; a folder under them "…" → Delete folder
 //   (empty only — canDeleteFolder); Add to… in Manage; the phone's New folder / Delete folder buttons.
 // - `select` (the page, her section — never the pick window, which keeps one click = pick): Trending's Select mode — the
-//   hover box / Space / the phone's hold (450 ms) enter it; in the mode a click toggles; the empty set leaves it. The set
+//   hover box / Space / the hold (450 ms) enter it; in the mode a click toggles; a mouse drag paints the selection (useHold.ts
+//   usePaint, as Trending and the Feed); the empty set leaves it. The set
 //   bar is LibrarySelect.tsx; the body hands it the set and the verbs (Rename · Tag as / Move to · Add to… · Remove /
 //   Remove from <name> — in her folder a link is removed, never the picture).
 // - An upload lands where the open view says (uploadTargetOf: Pictures → the chip's kind; her folder → "outfits" + ONE
@@ -30,7 +31,7 @@ import { imageSize } from "@/lib/imageSize";
 import { parallel } from "@/lib/parallel";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { uploadFile } from "@/lib/uploadClient";
-import { useHold } from "@/lib/ui/useHold";
+import { HOLD_MS, paintAction, usePaint, useHold, type HoldPointer, type Paint } from "@/lib/ui/useHold";
 import {
   LIBRARY_KEY,
   LIBRARY_TOP,
@@ -492,6 +493,19 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     }
   };
 
+  /** a paint (a mouse drag across the grid — Trending's and the Feed's) sets each picture it enters in (true) or out
+   *  (false); the empty set leaves Select mode */
+  const paintSet = (id: string, value: boolean) => {
+    setSel((s) => {
+      if (s.has(id) === value) return s;
+      const n = new Set(s);
+      if (value) n.add(id);
+      else n.delete(id);
+      return n;
+    });
+  };
+  const shownIds = useMemo(() => new Set(shown.map((x) => x.id)), [shown]);
+  const paint = usePaint(select ? paintSet : null, (id) => shownIds.has(id), tileIdOf);
   /** Select mode on with this picture picked (the hover box, Space, the phone's hold); the frame closes its detail */
   const enterSelect = (id: string) => {
     setSel(new Set([id]));
@@ -862,6 +876,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
           selecting={selecting}
           phone={phone}
           editing={editing}
+          paint={paint}
           onDrag={dragTiles && !editing ? (e) => dragTile(it.id, e) : undefined}
           onOpen={() => pick(it)}
           onEnter={() => enterSelect(it.id)}
@@ -1268,12 +1283,19 @@ export function useLibraryBody(o: LibraryBodyOptions) {
 
 export type LibraryBody = ReturnType<typeof useLibraryBody>;
 
-/** a tile of the page's grid in Trending's Select mode. Outside the mode a click opens the detail; the hover box (desktop:
- *  the checkbox at the top-left — it fades in on hover / keyboard focus, library.css) enters the mode with this picture
- *  picked, Space too; the phone's hold (450 ms — useHold) enters it. In the mode the box is drawn on every tile, a click /
- *  a tap / a hold toggles (the detail stays shut). `onDrag` (the desktop page): the picture — or the selection it is part
- *  of — onto her rows. */
-function SelectTile({ id, slug, img, caption, cur, on, selecting, phone, editing, onDrag, onOpen, onEnter, onToggle }: {
+/** the picture under the pointer (its tile's data-id) — the paint's finder */
+const tileIdOf = (el: Element): string | null => el.closest(".lib-tile[data-id]")?.getAttribute("data-id") ?? null;
+
+/** a tile of the page's grid in Trending's Select mode — the same gestures as Trending and the Feed (src/lib/ui/useHold.ts):
+ *  outside the mode a click opens the detail; the hover box (desktop: the checkbox at the top-left — it fades in on hover /
+ *  keyboard focus, library.css), Space or a hold (450 ms) enter it with this picture picked. In the mode a click / a tap / a
+ *  hold toggles (the detail stays shut). A MOUSE press that moves past 8 px paints: this picture first (its hold's action),
+ *  then every picture the pointer enters takes the same value (usePaint, in the grid). Touch never paints (a drag scrolls).
+ *  `onDrag` (the desktop page): the picture — or the selection it is part of — onto her rows; a press that moves before the
+ *  hold's 450 ms is a paint, so only a press held still first drags (Saved's rule). On the desktop a hold in the mode does
+ *  nothing, so a held drag of the selection keeps it whole. One element in both modes: a paint that enters the mode keeps
+ *  the pointer on the pressed tile. */
+function SelectTile({ id, slug, img, caption, cur, on, selecting, phone, editing, paint, onDrag, onOpen, onEnter, onToggle }: {
   id: string;
   slug: string;
   img: ReactNode;
@@ -1283,75 +1305,85 @@ function SelectTile({ id, slug, img, caption, cur, on, selecting, phone, editing
   selecting: boolean;
   phone: boolean;
   editing: boolean;
+  /** the grid's paint (null: a drag does nothing) */
+  paint: Paint | null;
   onDrag?: (e: DragEvent<HTMLElement>) => void;
   onOpen: () => void;
   onEnter: () => void;
   onToggle: () => void;
 }) {
-  // the phone's hold: in the mode a toggle (= a tap), outside it the way in; the desktop has the hover box (no hold: a press held
-  // before a drag of the selection must not unpick the tile)
-  const hold = useHold(phone && !editing ? (selecting ? onToggle : onEnter) : null);
-  if (selecting) {
-    const keys = (e: ReactKeyboardEvent<HTMLElement>) => {
-      if (!editing && (e.key === " " || e.key === "Enter")) {
-        e.preventDefault();
-        onToggle();
-      }
-    };
-    return (
-      <div className="lib-cell">
-        <div
-          role="button"
-          tabIndex={0}
-          className={cls("lib-tile manage", on && "on")}
-          aria-pressed={on}
-          title={slug}
-          data-id={id}
-          draggable={onDrag ? true : undefined}
-          onDragStart={onDrag}
-          onClick={() => !editing && onToggle()}
-          onKeyDown={keys}
-          {...hold}
-        >
-          <span className="pic">
-            {img}
-            <span className="box">{on && Ic.tick(phone ? 13 : 12)}</span>
-          </span>
-          {caption}
-        </div>
-      </div>
-    );
-  }
+  // the hold's action (holdAction: in the mode the toggle, outside it the way in) and the value a paint from here sets
+  const act = editing ? null : selecting ? onToggle : onEnter;
+  const value = editing ? null : paintAction({ select: selecting, may: true, enter: true, picked: on });
+  const startPaint =
+    paint && act && value !== null
+      ? (p: HoldPointer) => {
+          act();
+          paint.start(id, value, p);
+        }
+      : null;
+  // the desktop's hold in the mode is armed (a paint needs it) but does nothing: the release clicks as usual
+  const held = act && !phone && selecting ? () => false : act;
+  const hold = useHold(held, { paint: startPaint });
+  // when a mouse press began — a dragstart before the hold's 450 ms is a paint, not a drag onto a folder
+  const pressAt = useRef<number | null>(null);
+  const drags = !!onDrag && !phone;
+  const keys = (e: ReactKeyboardEvent<HTMLElement>) => {
+    if (editing) return;
+    if (selecting && (e.key === " " || e.key === "Enter")) {
+      e.preventDefault();
+      onToggle();
+    } else if (!selecting && e.key === " ") {
+      // Space picks (the mode on with this picture), Enter opens
+      e.preventDefault();
+      onEnter();
+    } else if (!selecting && e.key === "Enter") {
+      e.preventDefault();
+      onOpen();
+    }
+  };
   return (
     <div className="lib-cell">
-      <button
-        type="button"
-        className={cls("lib-tile", cur && "cur")}
+      <div
+        role="button"
+        tabIndex={0}
+        className={cls("lib-tile", selecting && "manage", selecting ? on && "on" : cur && "cur")}
+        aria-pressed={selecting ? on : undefined}
         title={slug}
         data-id={id}
-        draggable={onDrag ? true : undefined}
-        onDragStart={onDrag}
-        onClick={(e) => (!phone && (e.target as Element).closest?.("[data-pickbox]") ? onEnter() : onOpen())}
-        onKeyDown={
-          phone
-            ? undefined
-            : (e) => {
-                // Space picks (the mode on with this picture), Enter opens
-                if (e.key === " ") {
+        draggable={drags && !editing ? true : undefined}
+        onDragStart={
+          drags && !editing
+            ? (e) => {
+                // the clock read here: Chrome builds dragstart from the mousedown, so its timeStamp is the press's own
+                if (pressAt.current !== null && performance.now() - pressAt.current < HOLD_MS) {
                   e.preventDefault();
-                  onEnter();
+                  return;
                 }
+                onDrag?.(e);
               }
+            : undefined
         }
-        onKeyUp={phone ? undefined : (e) => e.key === " " && e.preventDefault()}
+        onClick={(e) => {
+          if (editing) return;
+          if (selecting) onToggle();
+          else if (!phone && (e.target as Element).closest?.("[data-pickbox]")) onEnter();
+          else onOpen();
+        }}
+        onKeyDown={keys}
+        onKeyUp={(e) => e.key === " " && e.preventDefault()}
         {...hold}
+        onPointerDown={(e) => {
+          pressAt.current = drags && e.pointerType === "mouse" ? performance.now() : null;
+          hold.onPointerDown(e);
+        }}
       >
         <span className="pic">
           {img}
-          {!phone && <span className="box hov" aria-hidden="true" data-pickbox="" title={LIB_COPY.select} />}
+          {selecting ? <span className="box">{on && Ic.tick(phone ? 13 : 12)}</span> : !phone && <span className="box hov" aria-hidden="true" data-pickbox="" title={LIB_COPY.select} />}
         </span>
         {caption}
-      </button>
+      </div>
     </div>
   );
 }

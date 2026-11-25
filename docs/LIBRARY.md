@@ -41,7 +41,7 @@ its own name ("elena", "plan 3 picks").
   labels as rows (category, garments, footwear, accessories, colors, vibe, settings, season, coverage, set, quality, notes —
   only the ones present; the shape is `LABEL_SHAPE_WORDS`), the tags as words, who wears it by default, then
   **Used in** (LB2 — below), **Default for…**, **Open original** (the stored file, a new tab) and **Rename · Move to ·
-  Remove** for that one picture (the window's writes; Remove takes the row only — the file stays in storage). (LB6: the "who wears it"
+  Remove** for that one picture (the window's writes; Remove takes the row into the Trash for 30 days — docs/TRASH.md; the file stays in storage). (LB6: the "who wears it"
   line and Default for… are gone.)
 - **Default for…** (outfits only): a menu of the characters; choosing one makes this picture her default outfit
   (`PATCH /api/characters {id, default_outfit_id}`); choosing the one already set clears it — the character page's words,

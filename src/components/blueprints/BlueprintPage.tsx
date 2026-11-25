@@ -5,10 +5,15 @@
 // the tries on the right, each with "Use this"; the next button sits top right. The run (the picks and the tries'
 // ids) is kept in this browser; every result is also in History and the Feed. docs/BLUEPRINTS.md.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BLUEPRINTS, blueprintById, type Blueprint } from "@/lib/blueprints";
 import { REEL_TAB, newRun, nextOf, readRun, type RunState } from "@/lib/blueprints/model";
-import { fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
+import { characterAvatar, fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
+import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import { useAmbient } from "@/components/shell/Ambient";
+import AnchoredPop from "@/components/ui/AnchoredPop";
+import { Icon, Menu } from "./bits";
+import ModelMenu from "./ModelMenu";
 import ReelPanel from "./ReelPanel";
 import StepPanel from "./StepPanel";
 import { useTries } from "./useTries";
@@ -77,6 +82,9 @@ export default function BlueprintPage() {
     setRunState(load(b));
   };
 
+  // the app's blurred backdrop: the reel's poster (or the frame), as on every other screen
+  useAmbient(run?.reel?.poster ? thumbUrl(run.reel.poster, 400) : run?.frame ? thumbUrl(run.frame, 400) : null);
+
   const allTries = useMemo(() => (run ? Object.values(run.steps).flatMap((s) => s.tries.map((t) => t.id)) : []), [run]);
   const tries = useTries(allTries);
   const chosenUrl = useCallback(
@@ -111,41 +119,48 @@ export default function BlueprintPage() {
   return (
     <div className="bp">
       <header className="bp-bar">
+        <span className="bp-glass" aria-hidden />
         <div className="bp-title">
           <span className="t">Blueprints</span>
-          <span className="test">Test</span>
-          <select className="bp-sel" aria-label="Blueprint" value={bp.id} onChange={(e) => switchBlueprint(e.target.value)}>
-            {BLUEPRINTS.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </select>
-          {character && run.reel && (
-            <span className="who">
-              {character.name} · @{run.reel.handle.replace(/^@/, "")}
-            </span>
-          )}
+          <span className="test" title="A test page: the Studio is unchanged">Test</span>
+          <span className="sep" aria-hidden>/</span>
+          <Menu label="Blueprint" value={bp.id} options={BLUEPRINTS.map((b) => ({ value: b.id, label: b.name }))} onPick={switchBlueprint} strong />
+          <CharacterMenu characters={characters} value={character} handle={run.reel?.handle ?? null} onPick={(id) => setRun((r) => ({ ...r, characterId: id }))} />
         </div>
         <nav className="bp-tabs" aria-label="Steps">
-          {tabs.map((t, i) => (
-            <button
-              key={t.key}
-              type="button"
-              className={`bp-tab${run.tab === t.key ? " on" : ""}${doneTab(t.key) ? " done" : ""}`}
-              onClick={() => setRun((r) => ({ ...r, tab: t.key }))}
-              aria-current={run.tab === t.key ? "step" : undefined}
-            >
-              <span className="n">{doneTab(t.key) ? "✓" : i + 1}</span>
-              {t.label}
-              {t.key !== REEL_TAB && run.steps[t.key]?.skipped && !chosenUrl(t.key) ? <span className="sk">skipped</span> : null}
-            </button>
-          ))}
+          {tabs.map((t, i) => {
+            const done = doneTab(t.key);
+            const skipped = t.key !== REEL_TAB && run.steps[t.key]?.skipped && !chosenUrl(t.key);
+            const sub = t.key === REEL_TAB ? (run.frame ? "Frame picked" : run.reel ? "Pick a frame" : "Pick a reel") : "Skipped";
+            const st = bp.steps.find((x) => x.key === t.key);
+            const goTab = () => setRun((r) => ({ ...r, tab: t.key }));
+            return (
+              <div key={t.key} className={`bp-tab${run.tab === t.key ? " on" : ""}${done ? " done" : ""}`}>
+                <button type="button" className="hit" onClick={goTab} aria-current={run.tab === t.key ? "step" : undefined} aria-label={t.label} />
+                <span className="n">{done ? Icon.check(11) : i + 1}</span>
+                <span className="tx">
+                  <span className="l">{t.label}</span>
+                  {st && !skipped ? (
+                    <ModelMenu
+                      tab
+                      kind={st.kind}
+                      value={run.steps[t.key]?.model ?? st.model}
+                      blueprint={st.model}
+                      onPick={(v) => setRun((r) => ({ ...r, tab: t.key, steps: { ...r.steps, [t.key]: { ...r.steps[t.key], model: v } } }))}
+                    />
+                  ) : (
+                    <span className="s">{sub}</span>
+                  )}
+                </span>
+              </div>
+            );
+          })}
         </nav>
         <div className="bp-next">
           {!next.enabled && next.why ? <span className="why">{next.why}</span> : null}
           <button type="button" className={`bp-go${next.skip ? " ghost" : ""}`} disabled={!next.enabled} onClick={goNext}>
-            {next.label} <span aria-hidden>→</span>
+            {next.label}
+            {Icon.arrow(14)}
           </button>
         </div>
       </header>
@@ -165,5 +180,59 @@ export default function BlueprintPage() {
         />
       )}
     </div>
+  );
+}
+
+/** the character in the bar: her picture and name; a click opens the list to switch */
+function CharacterMenu({ characters, value, handle, onPick }: {
+  characters: CharacterWithAssets[] | null;
+  value: CharacterWithAssets | null;
+  handle: string | null;
+  onPick: (id: string) => void;
+}) {
+  const btn = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  if (!characters?.length) return null;
+  const av = (c: CharacterWithAssets) => {
+    const a = characterAvatar(c);
+    return <span className="av">{a ? <img src={thumbUrl(a, 64)} onError={thumbFallback} alt="" /> : null}</span>;
+  };
+  const h = handle?.replace(/^@/, "");
+  return (
+    <>
+      <button
+        ref={btn}
+        type="button"
+        className="who"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={value ? `Character: ${value.name}. Switch character` : "Choose a character"}
+        title={value ? (h ? `${value.name} · @${h} · switch character` : "Switch character") : "Choose a character"}
+        onClick={() => setOpen((o) => !o)}
+      >
+        {value ? av(value) : null}
+        <span className="nm">{value?.name ?? "Character"}</span>
+        {Icon.chevron(11)}
+      </button>
+      <AnchoredPop anchor={btn} open={open} onClose={() => setOpen(false)} className="bp-menu bp-chars" role="listbox" label="Character">
+        {characters.map((c) => (
+          <button
+            key={c.id}
+            type="button"
+            role="option"
+            aria-selected={c.id === value?.id}
+            className={c.id === value?.id ? "on" : undefined}
+            onClick={() => {
+              onPick(c.id);
+              setOpen(false);
+            }}
+          >
+            {av(c)}
+            <span className="v">{c.name}</span>
+            <span className="ck">{c.id === value?.id ? Icon.check(12) : null}</span>
+          </button>
+        ))}
+      </AnchoredPop>
+    </>
   );
 }

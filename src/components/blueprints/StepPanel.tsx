@@ -5,7 +5,7 @@
 // "Use this". A Generate is a one-step run on the Playground's path (runDefinition + modelDefinition).
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { DAILY_MODELS, modelLabel, type Blueprint, type BlueprintStep } from "@/lib/blueprints";
+import { modelLabel, type Blueprint, type BlueprintStep } from "@/lib/blueprints";
 import {
   REF_VIDEO_MAX_S, buildInputs, characterPictures, resolveRef, shownSettings,
   type ResolveCtx, type RunState, type RunStep,
@@ -21,7 +21,10 @@ import { WorkflowsApiError, runDefinition, type RunStartAnswer } from "@/lib/wor
 import { modelDefinition } from "@/lib/workflows/oneStep";
 import { openProviderKeyDialog } from "@/components/shell/KeyMeta";
 import { toast } from "@/components/ui/feedback";
+import { ProgressBar } from "@/components/ui/ProgressBar";
+import { Icon, Menu, Seg, ago, clock, type MenuOption } from "./bits";
 import type { ModelEstimateAnswer } from "@/components/models/modelsView";
+import ModelMenu from "./ModelMenu";
 import type { TryView } from "./useTries";
 
 const INFO_TTL = 10 * 60_000;
@@ -49,8 +52,24 @@ type Props = {
 };
 
 function Media({ url, kind, big }: { url: string; kind: "image" | "video"; big?: boolean }) {
-  if (kind === "video") return <video src={url} poster={posterUrlOf(url) ?? undefined} muted loop playsInline autoPlay={!big} controls={big} preload="metadata" />;
-  return <img src={big ? url : thumbUrl(url, 400)} onError={thumbFallback} alt="" loading="lazy" />;
+  if (kind === "video") return big ? <video key={url} src={url} poster={posterUrlOf(url) ?? undefined} loop playsInline autoPlay muted controls preload="auto" /> : <VideoThumb url={url} />;
+  return <img src={big ? url : thumbUrl(url, 200)} onError={big ? undefined : thumbFallback} alt="" loading={big ? "eager" : "lazy"} />;
+}
+
+/** a video's first frame as its thumbnail (a stored video may have no poster file) */
+function VideoThumb({ url }: { url: string }) {
+  return <video src={`${url}#t=0.1`} poster={posterUrlOf(url) ?? undefined} muted playsInline preload="metadata" tabIndex={-1} />;
+}
+
+/** a clock that ticks every second while something works */
+function useNow(on: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!on) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [on]);
+  return now;
 }
 
 export default function StepPanel({ bp, step, run, setRun, character, tries, refreshTries, chosenUrl }: Props) {
@@ -60,7 +79,8 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
   const [infoErr, setInfoErr] = useState<string | null>(null);
   const [sending, setSending] = useState(0);
   const [errs, setErrs] = useState<Record<string, string>>({});
-  const [view, setView] = useState<string | null>(null);
+  const [pick, setPick] = useState<string | null>(null);
+  const [big, setBig] = useState(false);
   const [adding, setAdding] = useState(false);
   const [estimate, setEstimate] = useState<string | null>(null);
 
@@ -125,6 +145,7 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
       if (!inputs.ok) throw new Error(inputs.error);
       const id = crypto.randomUUID();
       patch({ tries: [{ id, at: Date.now(), model: info.model.id }, ...s.tries] });
+      setPick(id);
       try {
         const out = (await runDefinition({
           definition: modelDefinition(info.model, { advanced: true }),
@@ -150,99 +171,138 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
     }
   };
 
-  const models = useMemo(() => {
-    const list = DAILY_MODELS[step.kind];
-    return [step.model, s.model, ...list.map((m) => m.id)].filter((id, i, a) => a.indexOf(id) === i);
-  }, [step.kind, step.model, s.model]);
   const settingsShown = info ? shownSettings(info.model.fields) : [];
   let imgN = 0;
   let vidN = 0;
-  const viewed = view ? tries[view] : null;
+
+  // the stage shows the picked try, else the one in use, else the newest
+  const shownId = (pick && s.tries.some((t) => t.id === pick) ? pick : null) ?? s.chosen ?? s.tries[0]?.id ?? null;
+  const shown = shownId ? s.tries.find((t) => t.id === shownId) ?? null : null;
+  const shownV = shownId ? tries[shownId] : undefined;
+  const shownErr = shownId ? (errs[shownId] ?? (shownV?.status === "failed" ? shownV.error : null)) : null;
+  const working = s.tries.some((t) => !errs[t.id] && tries[t.id]?.status !== "done" && tries[t.id]?.status !== "failed");
+  const now = useNow(working || !!shown);
+  const shownNo = shown ? s.tries.length - s.tries.indexOf(shown) : 0;
+  const use = (id: string) => patch({ chosen: id, skipped: false });
+
+  // ⌘↵ generates from anywhere on the step
+  const genRef = useRef(generate);
+  useEffect(() => {
+    genRef.current = generate;
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        void genRef.current();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   return (
     <div className="bp-body">
       <aside className="bp-side">
+        <span className="bp-glass side" aria-hidden />
         <div className="bp-scroll">
           <div className="bp-step-hd">
             <div className="t">{step.label}</div>
-            <div className="bp-note">{step.hint}</div>
+            <div className="h">{step.hint}</div>
           </div>
-          <section className="bp-field">
-            <div className="l">Model</div>
-            <select className="bp-sel wide" value={s.model} onChange={(e) => patch({ model: e.target.value })} aria-label="Model">
-              {models.map((id) => (
-                <option key={id} value={id}>
-                  {modelLabel(id)}
-                  {id === step.model ? " (blueprint)" : ""}
-                </option>
-              ))}
-            </select>
+          <section className="bp-sec">
+            <div className="hd">
+              <span className="l">Model</span>
+              {s.model !== step.model ? (
+                <button type="button" className="lnk" onClick={() => patch({ model: step.model })}>
+                  {Icon.undo(12)} Blueprint&apos;s model
+                </button>
+              ) : null}
+            </div>
+            <ModelMenu kind={step.kind} value={s.model} blueprint={step.model} onPick={(v) => patch({ model: v })} />
             {infoErr ? <div className="bp-err">{infoErr}</div> : null}
           </section>
-          <section className="bp-field">
-            <div className="l">
-              Pictures <span className="c">in this order: image 1, image 2, …</span>
+          <section className="bp-sec">
+            <div className="hd">
+              <span className="l">Pictures</span>
+              <span className="c">in order: image 1, image 2, …</span>
             </div>
             <div className="bp-pics">
               {resolved.map((p, i) => {
                 const vid = p.r.url && "kind" in p.r && p.r.kind === "video";
-                const num = p.on && p.r.url ? (vid ? `V${++vidN}` : String(++imgN)) : "";
+                const num = p.on && p.r.url ? (vid ? "Video" : String(++imgN)) : "";
+                if (vid && p.on) vidN++;
+                const why = "missing" in p.r ? p.r.missing : undefined;
                 return (
-                  <div key={`${p.ref}-${i}`} className={`bp-pic${p.on ? "" : " off"}${p.r.url ? "" : " miss"}`}>
-                    <button type="button" className="th" onClick={() => patch({ pictures: s.pictures.map((x, k) => (k === i ? { ...x, on: !x.on } : x)) })} title={p.on ? "Untick" : "Tick"}>
-                      {p.r.url ? vid ? <video src={p.r.url} poster={posterUrlOf(p.r.url) ?? undefined} muted playsInline preload="metadata" /> : <img src={thumbUrl(p.r.url, 200)} onError={thumbFallback} alt="" /> : <span className="none">?</span>}
-                      <span className={`tick${p.on ? " on" : ""}`}>{p.on ? "✓" : ""}</span>
+                  <div key={`${p.ref}-${i}`} className={`bp-pic${p.on ? "" : " off"}${p.r.url ? "" : " miss"}`} title={why ?? p.r.label}>
+                    <button
+                      type="button"
+                      className="th"
+                      onClick={() => patch({ pictures: s.pictures.map((x, k) => (k === i ? { ...x, on: !x.on } : x)) })}
+                      aria-pressed={p.on}
+                      aria-label={`${p.r.label}: ${p.on ? "in" : "out"}`}
+                    >
+                      {p.r.url ? vid ? <VideoThumb url={p.r.url} /> : <img src={thumbUrl(p.r.url, 200)} onError={thumbFallback} alt="" /> : <span className="none">Missing</span>}
                       {num ? <span className="n">{num}</span> : null}
+                      <span className={`tick${p.on ? " on" : ""}`}>{p.on ? Icon.check(10) : null}</span>
                     </button>
-                    <span className="nm" title={"missing" in p.r ? p.r.missing : p.r.label}>
-                      {p.r.label}
-                    </span>
+                    <span className="nm">{p.r.label}</span>
                     {p.ref.startsWith("url:") ? (
                       <button type="button" className="rm" onClick={() => patch({ pictures: s.pictures.filter((_, k) => k !== i) })} aria-label="Remove">
-                        ×
+                        {Icon.x(9)}
                       </button>
                     ) : null}
                   </div>
                 );
               })}
-              <button type="button" className="bp-pic add" onClick={() => setAdding(true)}>
-                <span className="th">+</span>
+              <div className="bp-pic add">
+                <button type="button" className="th" onClick={() => setAdding(true)} aria-label="Add a picture">
+                  {Icon.plus(18)}
+                </button>
                 <span className="nm">Add</span>
-              </button>
+              </div>
             </div>
             {missing ? <div className="bp-err">{"missing" in missing.r ? missing.r.missing : ""}</div> : null}
-            {reelLong && media.some((m) => m.kind === "video") ? <div className="bp-note">The reel is {Math.round(run.reel!.seconds)} s; its first 15 s go in.</div> : null}
+            {reelLong && vidN > 0 ? <div className="bp-note">The reel is {Math.round(run.reel!.seconds)} s; its first 15 s go in.</div> : null}
           </section>
           {step.outfit ? <OutfitPicker run={run} setRun={setRun} /> : null}
-          <section className="bp-field">
-            <div className="l">
-              Prompt
+          <section className="bp-sec">
+            <div className="hd">
+              <span className="l">Prompt</span>
+              <span className="c">{s.prompt.length.toLocaleString()} characters</span>
               {s.prompt !== step.prompt ? (
                 <button type="button" className="lnk" onClick={() => patch({ prompt: step.prompt })}>
-                  Reset to blueprint
+                  {Icon.undo(11)} Blueprint&apos;s prompt
                 </button>
               ) : null}
             </div>
-            <textarea className="bp-prompt" value={s.prompt} onChange={(e) => patch({ prompt: e.target.value })} rows={12} spellCheck={false} />
+            <textarea className="bp-prompt" value={s.prompt} onChange={(e) => patch({ prompt: e.target.value })} rows={11} spellCheck={false} aria-label="Prompt" />
           </section>
           {settingsShown.length ? (
-            <section className="bp-field">
-              <div className="l">Settings</div>
-              <div className="bp-sets">
+            <section className="bp-sec">
+              <div className="hd">
+                <span className="l">Settings</span>
+              </div>
+              <div className="bp-rows">
                 {settingsShown.map((f) => {
-                  const v = s.settings[f.name] ?? (f.default as string | number | undefined) ?? "";
+                  const v = String(s.settings[f.name] ?? (f.default as string | number | undefined) ?? "");
+                  const opts: MenuOption[] = [
+                    ...(f.name === "duration" ? [{ value: "reel", label: `Reel length${reelSeconds ? ` · ${Math.round(reelSeconds)} s` : ""}` }] : []),
+                    ...(f.options ?? []).map((o) => ({ value: String(o.value), label: o.label })),
+                  ];
+                  const set = (x: string) => patch({ settings: { ...s.settings, [f.name]: x } });
+                  const label = f.label || f.name;
                   return (
-                    <label key={f.name} className="bp-set">
-                      <span>{f.label || f.name}</span>
-                      <select className="bp-sel" value={String(v)} onChange={(e) => patch({ settings: { ...s.settings, [f.name]: e.target.value } })}>
-                        {f.name === "duration" ? <option value="reel">Reel length{reelSeconds ? ` (${Math.round(reelSeconds)} s)` : ""}</option> : null}
-                        {(f.options ?? []).map((o) => (
-                          <option key={String(o.value)} value={String(o.value)}>
-                            {o.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                    <div key={f.name} className="bp-row">
+                      <span className="lb">
+                        <span className="l">{label.charAt(0).toUpperCase() + label.slice(1)}</span>
+                      </span>
+                      {opts.length <= 3 && opts.every((o) => o.label.length <= 8) ? (
+                        <Seg label={label} value={v} options={opts} onPick={set} />
+                      ) : (
+                        <Menu label={label} value={v} options={opts} onPick={set} />
+                      )}
+                    </div>
                   );
                 })}
               </div>
@@ -250,72 +310,130 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
           ) : null}
         </div>
         <div className="bp-foot">
-          <span className="est">{estimate ?? ""}</span>
+          <span className="est">{estimate ? `${estimate} per try` : ""}</span>
           <span className="sp" />
           <button type="button" className="bp-gen" onClick={() => void generate()} disabled={!info || sending > 0}>
+            {Icon.spark(14)}
             {sending > 0 ? "Sending…" : "Generate"}
+            <span className="k">⌘↵</span>
           </button>
         </div>
       </aside>
       <main className="bp-main">
-        {!s.tries.length ? (
-          <div className="bp-empty">
-            Nothing generated in this step yet.
-            <br />
-            Check the pictures and the prompt, then press Generate.
+        <div className="bp-out">
+          <div className="hd">
+            {shown ? (
+              <>
+                <b>Try {shownNo}</b>
+                <span className="st">
+                  {modelLabel(shown.model)} · {shownErr ? "failed" : shownV?.status === "done" ? ago(shown.at, now) : `generating · ${clock((now - shown.at) / 1000)}`}
+                </span>
+                <span className="sp" />
+                {shownV?.status === "done" && shownV.url ? (
+                  <>
+                    <a className="bp-hbtn" href={shownV.url} target="_blank" rel="noreferrer">
+                      {Icon.open(12)} Original
+                    </a>
+                    {s.chosen === shown.id ? (
+                      <span className="bp-inuse">{Icon.check(12)} In use</span>
+                    ) : (
+                      <button type="button" className="bp-use" onClick={() => use(shown.id)}>
+                        Use this
+                      </button>
+                    )}
+                  </>
+                ) : null}
+              </>
+            ) : (
+              <>
+                <b>{step.label}</b>
+                <span className="st">No tries yet</span>
+              </>
+            )}
           </div>
-        ) : (
-          <div className="bp-grid">
-            {s.tries.map((t) => {
-              const v = tries[t.id];
-              const err = errs[t.id] ?? (v?.status === "failed" ? v.error : null);
-              const on = s.chosen === t.id;
-              return (
-                <div key={t.id} className={`bp-card${on ? " on" : ""}${step.kind === "video" ? " vid" : ""}`}>
-                  {v?.status === "done" && v.url ? (
-                    <button type="button" className="m" onClick={() => setView(t.id)} aria-label="Open">
-                      <Media url={v.url} kind={v.kind} />
-                    </button>
-                  ) : (
-                    <div className={`m wait${err ? " bad" : ""}`}>{err ? <span className="err">{err}</span> : <span className="spin">Generating…</span>}</div>
-                  )}
-                  <div className="foot">
-                    <span className="cap">{modelLabel(t.model)}</span>
-                    {v?.status === "done" ? (
-                      on ? (
-                        <span className="use">In use</span>
-                      ) : (
-                        <button type="button" className="bp-btn sm" onClick={() => patch({ chosen: t.id, skipped: false })}>
-                          Use this
-                        </button>
-                      )
-                    ) : null}
-                  </div>
-                </div>
-              );
-            })}
+          <div className="stage">
+            {!shown ? (
+              <div className="bp-emptyout">
+                <span className="ic">{step.kind === "video" ? Icon.film(26) : Icon.image(26)}</span>
+                <b>Nothing generated yet</b>
+                <span>Check the pictures and the prompt, then press Generate. Every try stays here; pick one with Use this.</span>
+              </div>
+            ) : shownV?.status === "done" && shownV.url ? (
+              <button type="button" className={`bp-media${step.kind === "video" ? " vid" : ""}`} onClick={() => step.kind !== "video" && setBig(true)} aria-label="Open large">
+                <Media url={shownV.url} kind={shownV.kind} big />
+              </button>
+            ) : (
+              <div className={`bp-media wait${shownErr ? " bad" : ""}`}>
+                {shownErr ? (
+                  <span className="fail">
+                    <b>Failed</b>
+                    <span>{shownErr}</span>
+                  </span>
+                ) : (
+                  <>
+                    <span className="rs-skel" />
+                    <span className="word">
+                      Generating <span className="num">{clock((now - shown.at) / 1000)}</span>
+                    </span>
+                    <span className="bar">
+                      <ProgressBar pct={null} sweep label="Generating" />
+                    </span>
+                  </>
+                )}
+              </div>
+            )}
           </div>
-        )}
+        </div>
+        {s.tries.length ? (
+          <div className="bp-runs">
+            <div className="hd">
+              <b>Tries</b>
+              <span className="m">{s.tries.length}</span>
+              <span className="sp" />
+              <span className="m">{s.chosen ? "One is in use" : "None in use yet"}</span>
+            </div>
+            <div className="bp-strip">
+              {s.tries.map((t, i) => {
+                const v = tries[t.id];
+                const err = errs[t.id] ?? (v?.status === "failed" ? v.error : null);
+                const state = err ? "failed" : v?.status === "done" && v.url ? "done" : "working";
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    className={`bp-try ${state}${t.id === shownId ? " on" : ""}${step.kind === "video" ? " vid" : ""}`}
+                    onClick={() => setPick(t.id)}
+                    title={`Try ${s.tries.length - i} · ${modelLabel(t.model)}`}
+                  >
+                    {state === "done" ? <Media url={v!.url!} kind={v!.kind} /> : state === "working" ? <span className="rs-skel" /> : <span className="x">Failed</span>}
+                    <span className="no">{s.tries.length - i}</span>
+                    {s.chosen === t.id ? <span className="inuse">{Icon.check(10)}</span> : null}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
       </main>
-      {viewed?.url ? (
-        <div className="bp-ov" onClick={() => setView(null)} role="dialog" aria-modal="true">
+      {big && shownV?.url ? (
+        <div className="bp-ov" onClick={() => setBig(false)} role="dialog" aria-modal="true" aria-label="Try">
           <div className="bp-viewer" onClick={(e) => e.stopPropagation()}>
-            <Media url={viewed.url} kind={viewed.kind} big />
+            <img src={shownV.url} alt="" />
             <div className="row">
-              <a className="bp-btn ghost" href={viewed.url} target="_blank" rel="noreferrer">
-                Open original
+              <a className="bp-hbtn" href={shownV.url} target="_blank" rel="noreferrer">
+                {Icon.open(12)} Original
               </a>
               <span className="sp" />
-              <button type="button" className="bp-btn ghost" onClick={() => setView(null)}>
+              <button type="button" className="bp-hbtn" onClick={() => setBig(false)}>
                 Close
               </button>
-              {s.chosen === viewed.id ? (
-                <span className="use">In use</span>
-              ) : (
-                <button type="button" className="bp-btn" onClick={() => (patch({ chosen: viewed.id, skipped: false }), setView(null))}>
+              {shown && s.chosen === shown.id ? (
+                <span className="bp-inuse">{Icon.check(12)} In use</span>
+              ) : shown ? (
+                <button type="button" className="bp-use" onClick={() => (use(shown.id), setBig(false))}>
                   Use this
                 </button>
-              )}
+              ) : null}
             </div>
           </div>
         </div>
@@ -354,9 +472,10 @@ function OutfitPicker({ run, setRun }: { run: RunState; setRun: (f: (r: RunState
     return [...pick].sort((a, b) => rank(a) - rank(b) || a.folder.localeCompare(b.folder) || a.sort - b.sort);
   }, [items, all, cid]);
   return (
-    <section className="bp-field">
-      <div className="l">
-        Outfit
+    <section className="bp-sec">
+      <div className="hd">
+        <span className="l">Outfit</span>
+        <span className="c">{run.outfit ? "picked" : "pick one"}</span>
         <button type="button" className="lnk" onClick={() => setAll((x) => !x)}>
           {all ? "Only hers" : "All outfits"}
         </button>
@@ -368,11 +487,12 @@ function OutfitPicker({ run, setRun }: { run: RunState; setRun: (f: (r: RunState
           <button
             key={it.id}
             type="button"
-            className={`bp-out${run.outfit?.id === it.id ? " on" : ""}`}
+            className={`bp-fit${run.outfit?.id === it.id ? " on" : ""}`}
             onClick={() => setRun((r) => ({ ...r, outfit: { id: it.id, url: it.url } }))}
             title={it.description ?? it.name ?? ""}
           >
             <img src={thumbUrl(it.url, 200)} onError={thumbFallback} alt="" loading="lazy" />
+            {run.outfit?.id === it.id ? <span className="ck">{Icon.check(10)}</span> : null}
           </button>
         ))}
       </div>
@@ -407,7 +527,7 @@ function AddSheet({ character, run, tries, onPick, onClose }: {
   };
   const tile = (url: string, label: string, kind: "image" | "video" = "image") => (
     <button key={url} type="button" className="bp-addt" onClick={() => onPick(url)} title={label}>
-      {kind === "video" ? <video src={url} poster={posterUrlOf(url) ?? undefined} muted playsInline preload="metadata" /> : <img src={thumbUrl(url, 200)} onError={thumbFallback} alt="" loading="lazy" />}
+      <span className="m">{kind === "video" ? <VideoThumb url={url} /> : <img src={thumbUrl(url, 200)} onError={thumbFallback} alt="" loading="lazy" />}</span>
       <span className="nm">{label}</span>
     </button>
   );
@@ -417,11 +537,11 @@ function AddSheet({ character, run, tries, onPick, onClose }: {
         <div className="hd">
           <span className="t">Add a picture</span>
           <span className="sp" />
-          <button type="button" className="bp-btn" disabled={busy} onClick={() => file.current?.click()}>
-            {busy ? "Uploading…" : "Upload"}
+          <button type="button" className="bp-hbtn" disabled={busy} onClick={() => file.current?.click()}>
+            {Icon.plus(12)} {busy ? "Uploading…" : "Upload from this device"}
           </button>
-          <button type="button" className="bp-btn ghost" onClick={onClose}>
-            Close
+          <button type="button" className="bp-x" onClick={onClose} aria-label="Close">
+            {Icon.x(12)}
           </button>
           <input ref={file} type="file" accept="image/*,video/mp4,video/quicktime" hidden onChange={(e) => e.target.files?.[0] && void upload(e.target.files[0])} />
         </div>
