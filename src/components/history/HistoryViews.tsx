@@ -39,6 +39,18 @@ export const ICON = {
   /** Open in the Studio (the sliders glyph — Do manually's) */
   studio: "M4 7h9 M17 7h3 M4 17h3 M11 17h9 M15 4.5v5 M9 14.5v5",
 } as const;
+
+/** a run's name: the reel it was made from ("@handle"), else its id in mono */
+function RunName({ c }: { c: { id: string; reel: string | null } }) {
+  return c.reel ? (
+    <span className="reel" title={`Run ${c.id}`}>
+      {c.reel}
+    </span>
+  ) : (
+    <span className="id">{c.id}</span>
+  );
+}
+
 export function Icon({ d, size = 14, stroke = 1.9 }: { d: string; size?: number; stroke?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -232,7 +244,7 @@ function ListRow({ r, a }: { r: HistRun; a: ViewActions }) {
           ))}
         </div>
         <div className="hh-run">
-          <span className="id">{c.id}</span>
+          <RunName c={c} />
           <span className="wf">{c.workflow}</span>
         </div>
         <div className="hh-ch">
@@ -296,7 +308,7 @@ function Card({ r, a }: { r: HistRun; a: ViewActions }) {
   return (
     <div className={`hh-card${open ? " open" : ""}`} data-run={r.short} role="button" tabIndex={0} aria-expanded={open} onClick={() => a.onToggle(r)} onKeyDown={(e) => e.key === "Enter" && a.onToggle(r)}>
       <div className="t">
-        <span className="id">{c.id}</span>
+        <RunName c={c} />
         <span className="wf">{c.workflow}</span>
         <span className="at num">{c.started}</span>
       </div>
@@ -367,7 +379,7 @@ function StripRow({ r, a }: { r: HistRun; a: ViewActions }) {
     <div className="hh-srow" data-run={r.short} data-source={r.source}>
       <div className="facts">
         <div className="t">
-          <span className="id">{c.id}</span>
+          <RunName c={c} />
           <span className="at num">{c.started}</span>
         </div>
         <span className="wf">{c.workflow}</span>
@@ -432,7 +444,7 @@ function PhoneLines({ r }: { r: HistRun }) {
   return (
     <span className="hp-lines">
       <span className="l1">
-        <span className="id">{c.id}</span>
+        <RunName c={c} />
         <span className="wf">{c.workflow}</span>
         <span className="at num">{c.started}</span>
       </span>
@@ -579,7 +591,7 @@ function PhoneCard({ r, a }: { r: HistRun; a: ViewActions }) {
   const body = (
     <>
       <span className="l1">
-        <span className="id">{c.id}</span>
+        <RunName c={c} />
         <span className="wf">{c.workflow}</span>
         <span className="at num">{c.started}</span>
       </span>
@@ -646,7 +658,7 @@ function PhoneStripRow({ r, a }: { r: HistRun; a: ViewActions }) {
       <div className="hd">
         <div className="hp-lines">
           <span className="l1">
-            <span className="id">{c.id}</span>
+            <RunName c={c} />
             <span className="at num">{c.started}</span>
             <span className="wf ink">{c.workflow}</span>
           </span>

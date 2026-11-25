@@ -765,6 +765,8 @@
 .sd-hd span{font-size:12.5px;color:var(--m-mute)}
 .sd-below{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:start}
 .sd-sec{grid-column:span 2;min-width:0;display:flex;flex-direction:column;gap:8px}
+.sd-sec.wide{grid-column:1/-1}
+.sd-sec.wide .sd-runs{grid-template-columns:repeat(12,minmax(0,1fr))}
 .sd-h2{height:20px;display:flex;align-items:baseline;gap:8px}
 .sd-h2 h2{margin:0;flex:1;font-size:11.5px;font-weight:600;color:var(--m-mute)}
 .sd-h2 span,.sd-h2 a{font-size:12px;color:var(--m-mute)}
@@ -796,8 +798,8 @@
   .sd{padding:16px 16px 24px;gap:18px}
   .sd-hd{flex-direction:column;gap:4px}
   .sd-below{grid-template-columns:minmax(0,1fr);gap:18px}
-  .sd-sec{grid-column:auto}
-  .sd-runs{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .sd-sec,.sd-sec.wide{grid-column:auto}
+  .sd-runs,.sd-sec.wide .sd-runs{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
 
 /* Studio round 11 — SR2 (2026-10-31; design/2026-10-31-saturday-studio-brief/handoff/studio-round-11 CHANGES §3, §8,

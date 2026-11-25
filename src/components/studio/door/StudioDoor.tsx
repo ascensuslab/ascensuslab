@@ -67,6 +67,8 @@ export function DoorView({ rows, runs }: { rows: ContinueRow[] | null; runs: Rec
         ))}
       </nav>
       <div className="sd-below">
+        {/* no drafts: no Continue box — Recent runs takes the whole row */}
+        {(rows === null || rows.length > 0) && (
         <section className="sd-sec" aria-label={DOOR_COPY.continue}>
           <div className="sd-h2">
             <h2>{DOOR_COPY.continue}</h2>
@@ -99,7 +101,8 @@ export function DoorView({ rows, runs }: { rows: ContinueRow[] | null; runs: Rec
             <div className="sd-empty">{DOOR_COPY.continueEmpty}</div>
           )}
         </section>
-        <section className="sd-sec" aria-label={DOOR_COPY.recent}>
+        )}
+        <section className={`sd-sec${rows && rows.length === 0 ? " wide" : ""}`} aria-label={DOOR_COPY.recent}>
           <div className="sd-h2">
             <h2>{DOOR_COPY.recent}</h2>
             <Link href="/history">{DOOR_COPY.allHistory}</Link>
@@ -117,7 +120,7 @@ export function DoorView({ rows, runs }: { rows: ContinueRow[] | null; runs: Rec
                     )}
                     {r.running && <span className="spin" aria-hidden="true" />}
                   </span>
-                  <span className="m">{r.mode}</span>
+                  <span className="m">{r.who}</span>
                   <span className={`w${r.failed ? " red" : ""}`}>{r.when}</span>
                 </Link>
               ))}
@@ -150,6 +153,9 @@ function useDrafts(user: string): { drafts: Partial<Record<StudioPath, unknown>>
   return got;
 }
 
+/** how many recent runs show when Recent runs has the whole row (no drafts) */
+const RECENT_WIDE = 12;
+
 /** the door's runs and their thumbs; re-read every 20 s while one of them runs */
 function useRecentRuns(): { runs: RunSummary[]; thumbs: Record<string, string[]>; now: number } | null {
   const [got, setGot] = useState<{ runs: RunSummary[]; thumbs: Record<string, string[]>; now: number } | null>(null);
@@ -158,7 +164,7 @@ function useRecentRuns(): { runs: RunSummary[]; thumbs: Record<string, string[]>
     let t: ReturnType<typeof setTimeout> | null = null;
     const read = async () => {
       try {
-        const runs = doorRunsOf((await listRuns({ limit: 40 })).runs ?? []);
+        const runs = doorRunsOf((await listRuns({ limit: 40 })).runs ?? [], RECENT_WIDE);
         const thumbs = await fetchRunThumbs(runs.map((r) => ({ id: r.id, batch: r.itemCount != null })), 1).catch(() => ({}));
         if (!on) return;
         setGot({ runs, thumbs, now: Date.now() });
@@ -185,5 +191,5 @@ export default function StudioDoor() {
   const characters = St.useStudioStore().characters;
   const nameOf = (id: string) => characters?.find((c) => c.id === id)?.name ?? null;
   const rows = drafts ? continueRowsOf(drafts.drafts, nameOf, drafts.now) : null;
-  return <DoorView rows={rows} runs={runs ? recentRunsOf(runs.runs, runs.thumbs, runs.now) : null} />;
+  return <DoorView rows={rows} runs={runs ? recentRunsOf(runs.runs, runs.thumbs, runs.now, rows && rows.length === 0 ? RECENT_WIDE : 8, nameOf) : null} />;
 }

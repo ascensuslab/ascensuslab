@@ -55,6 +55,7 @@ import {
   nextLayout,
   plainError,
   readLayout,
+  reelIdOfClip,
   rowCells,
   runFromBar,
   runFromBatch,
@@ -75,6 +76,7 @@ import {
   withTrashed,
 } from "@/components/history/historyModel";
 import { outputDisplayId, runShortId } from "@/lib/displayIds";
+import { storageBase } from "@/lib/brand";
 import * as Views from "@/components/history/HistoryViews";
 import { costsCsv, costsView, rangeOf, type CostRow } from "@/components/costs/costsModel";
 
@@ -476,6 +478,22 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
     /if \(error && byCol && missingColumn\(error, "started_by"\)\) \{\s*byCol = false;/.test(hook), /if \(res\.error && byCol && missingColumn\(res\.error, "started_by"\)\) \{\s*byCol = false;/.test(hook),
     /startedBy: r\.started_by/.test(hook), /const lbBy = lbRun \? whoRowOf\(team\.mode, lbRun\.startedBy, people, lbRun\.at\) : null;/.test(page), /lbItemsOf\(lbRun, lbBy\)/.test(page),
   ], [true, true, false, true, true, true, true, true]);
+}
+
+// ── UX1 · a run made from a reel is named by its handle (2026-11-21) ──
+{
+  const B = storageBase();
+  check("UX1 reelIdOfClip: the shared copy's and a per-user copy's key give the reel id; anything else none", [
+    reelIdOfClip(`${B}/trending/instagram/DQx_ab12/0.mp4`), reelIdOfClip(`${B}/uploads/u1/trending/DQx_ab12/0.mp4`), reelIdOfClip(`${B}/trending/highlights/anna/c1/0.mp4`),
+    reelIdOfClip(`${B}/uploads/u1/clip.mp4`), reelIdOfClip("https://example.com/trending/instagram/x/0.mp4"), reelIdOfClip(null),
+  ], ["DQx_ab12", "DQx_ab12", null, null, null, null]);
+  const named = runFromWorkflow(wf({ reel: "lena.moves" }), [], []);
+  const plain = runFromWorkflow(wf({}), [], []);
+  const a: Views.ViewActions = { expanded: new Set<string>(), copied: null, onToggle: () => {}, onCopy: () => {}, onDownload: () => {}, onOpenTile: () => {} };
+  const html = renderToStaticMarkup(h(Views.HistoryList as never, { sections: [{ key: "t", label: "Today", meta: "", runs: [named, plain] }], a } as never));
+  check("UX1 the row: \"@handle\" in place of the run id (its title the id); a run with no reel keeps its id", [
+    rowCells(named).reel, rowCells(plain).reel, named.reel, "reel" in plain, /<span class="reel" title="Run [0-9a-f]{4}">@lena\.moves<\/span>/.test(html), /<span class="id">[0-9a-f]{4}<\/span>/.test(html),
+  ], ["@lena.moves", null, "lena.moves", false, true, true]);
 }
 
 console.log(`history:ui-golden ${pass}/${pass + fail} ${fail ? "FAILED" : "OK"}`);

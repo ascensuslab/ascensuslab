@@ -215,9 +215,12 @@ export function continueRowsOf(drafts: Partial<Record<StudioPath, unknown>>, nam
 }
 
 // ── Recent runs ──────────────────────────────────────────────────────────────────────────────────────────────────────
-export type RecentRun = { id: string; href: string; mode: string; when: string; title: string; thumb: string | null; running: boolean; failed: boolean };
+/** `who`: the tile's label — "Isa · Wan" (her name and the short mode), the mode alone when her name is not known */
+export type RecentRun = { id: string; href: string; mode: string; who: string; when: string; title: string; thumb: string | null; running: boolean; failed: boolean };
 /** the four Studio built-ins → their label (an edit model's run, builtin:image-edit, is not one) */
 const RUN_MODE: Record<string, string> = { video: MODE_NAMES.wan, seedance: MODE_NAMES.seedance, image: MODE_NAMES.image, carousel: MODE_NAMES.carousel };
+/** the short mode after her name on a tile (the full name is in the tile's title) */
+const RUN_MODE_SHORT: Record<string, string> = { video: "Wan", seedance: "Seedance", image: "Image", carousel: "Carousel" };
 /** a still for a thumb: a video's poster (our storage), else the picture itself */
 const stillOf = (u: string | null | undefined): string | null => (!u ? null : (posterUrlOf(u) ?? (/\.(mp4|webm|mov)(\?|#|$)/i.test(u) ? null : u)));
 /** is this run one of the door's: a Studio-kind built-in, really run (a prepared run has `stopAfter` — not a run) */
@@ -229,15 +232,17 @@ export const isDoorRun = (r: RunSummary): boolean => {
 export const doorRunsOf = (runs: readonly RunSummary[], max = 8): RunSummary[] =>
   runs.filter(isDoorRun).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, max);
 /** the runs → the door's tiles; `thumbs` = fetchRunThumbs' answer (run id → its first outputs) */
-export function recentRunsOf(runs: readonly RunSummary[], thumbs: Record<string, string[]>, now: number, max = 8): RecentRun[] {
+export function recentRunsOf(runs: readonly RunSummary[], thumbs: Record<string, string[]>, now: number, max = 8, nameOf: (id: string) => string | null = () => null): RecentRun[] {
   return doorRunsOf(runs, max)
     .map((r) => {
-      const mode = RUN_MODE[builtinOf(r.workflow.slug)!];
+      const b = builtinOf(r.workflow.slug)!;
+      const mode = RUN_MODE[b];
+      const name = r.characterId ? nameOf(r.characterId) : null;
       const running = r.status === "running" || r.status === "queued";
       const failed = r.status === "failed";
       const t = Date.parse(r.createdAt);
       return {
-        id: r.id, href: `/history/${r.id}`, mode, title: DOOR_COPY.runTitle(mode, runShortId(r.id)), thumb: stillOf(thumbs[r.id]?.[0]), running, failed,
+        id: r.id, href: `/history/${r.id}`, mode, who: name ? `${name} · ${RUN_MODE_SHORT[b]}` : mode, title: DOOR_COPY.runTitle(mode, runShortId(r.id)), thumb: stillOf(thumbs[r.id]?.[0]), running, failed,
         when: running ? DOOR_COPY.running : failed ? DOOR_COPY.failed : Number.isFinite(t) ? agoOf(t, now) : "",
       };
     });

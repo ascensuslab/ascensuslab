@@ -20,6 +20,7 @@ import { studioTargetOf, studioTargetOfRun, type StudioTarget } from "@/componen
 import { TRASH_COPY } from "@/lib/saved/trashModel";
 import { workflowRunName } from "@/lib/imageEdit/models";
 import { providerName, providerOfEndpoint, type ProviderId } from "@/lib/providers";
+import { SHARED_STORAGE_ROOT, storageKeySegments } from "@/lib/storagePath";
 
 /** an output's id (src/lib/displayIds.ts): "fde5/c-005" in a run of several, the run id alone in a run of one */
 const oid = (runId: string, n: number, outputs: number, video: boolean): string => outputDisplayId({ rowId: runId, picture: !video, n }, { id: runId, outputs });
@@ -73,6 +74,8 @@ export type HistRun = {
   spentUsd: number;
   /** a single failed run's error, verbatim (shown inline) */
   error: string | null;
+  /** the handle of the agency reel it was made from (no "@"); absent = not made from a reel, or not found */
+  reel?: string | null;
   /** the outputs known so far (a batch's are read when it opens) */
   tiles: HistTile[];
   tilesComplete: boolean;
@@ -154,6 +157,8 @@ export function weekMeta(runs: readonly HistRun[], now: number): string {
 // ── a row's cells (List; Board and Strips read the same words) ───────────────────────────────────────────────────
 export type RowCells = {
   id: string;
+  /** "@handle" — the reel it was made from, shown in place of the run's id; null = the id */
+  reel: string | null;
   workflow: string;
   character: string | null;
   avatar: string | null;
@@ -190,6 +195,7 @@ export function rowCells(r: HistRun): RowCells {
   const spent = money(r.spentUsd);
   return {
     id: r.short,
+    reel: r.reel ? `@${r.reel}` : null,
     workflow: r.workflow,
     character: r.character,
     avatar: r.avatar,
@@ -433,6 +439,8 @@ export type WfRunLite = {
   started_at: string | null;
   /** workflow_runs.started_by; absent = not recorded / not read */
   startedBy?: string;
+  /** the handle of the agency reel its clip was copied from (reelIdOfClip, then trending_items); absent = none */
+  reel?: string | null;
 };
 /** a batch's child */
 export type KidLite = { id: string; parent_run_id: string; item_index: number | null; status: string; error: string | null };
@@ -451,6 +459,15 @@ export type WfGenLite = {
   kind?: string | null;
   ratio?: unknown;
 };
+/** The agency reel a Studio clip was copied from: its id in the clip's storage key — the shared copy
+ *  (trending/{network}/{id}/{n}.{ext}) or a per-user copy (uploads/{user}/trending/{id}/{n}.{ext}); null = not one. */
+export function reelIdOfClip(url: unknown): string | null {
+  const s = storageKeySegments(url);
+  if (!s) return null;
+  if (s.length === 4 && s[0] === SHARED_STORAGE_ROOT && s[1] !== "highlights" && s[1] !== "profiles") return s[2]!;
+  if (s.length === 5 && s[0] === "uploads" && s[2] === "trending") return s[3]!;
+  return null;
+}
 const runSpent = (cost: Obj | null): number => num(cost?.paidUsd) + num(cost?.llmUsd);
 /** a row's endpoint → the tile's `provider` (none known → no key at all) */
 const provOf = (endpoint: unknown): { provider?: ProviderId } => {
@@ -556,6 +573,7 @@ export function runFromWorkflow(r: WfRunLite, kids: readonly KidLite[], gens: re
     tiles,
     tilesComplete: true,
     runHref: base,
+    ...(r.reel ? { reel: r.reel } : {}),
     studio: done > 0 ? hrefOnly(studioTargetOfRun({ id: r.id, slug: r.workflow_slug, batch })) : null,
     ...(r.startedBy ? { startedBy: r.startedBy } : {}),
   };
@@ -871,7 +889,7 @@ export const phoneRowHref = (r: HistRun): string | null => (r.items <= 1 && r.fa
 /** the expanded tiles' flex on the phone: a 116 px basis (desktop 130) */
 export const phoneTileFlex = (ar: number): string => tileFlex(ar, 116);
 /** the phone result line (the 2 px bar dropped — counts only) */
-export function phoneCells(r: HistRun): { id: string; workflow: string; started: string; character: string | null; avatar: string | null; spent: string | null; ok: string; bad: string; thumbs: HistTile[]; trash: string | null } {
+export function phoneCells(r: HistRun): { id: string; reel: string | null; workflow: string; started: string; character: string | null; avatar: string | null; spent: string | null; ok: string; bad: string; thumbs: HistTile[]; trash: string | null } {
   const c = rowCells(r);
-  return { id: c.id, workflow: c.workflow, started: c.started, character: c.character, avatar: c.avatar, spent: c.spent, ok: c.ok, bad: c.bad, thumbs: c.thumbs, trash: c.trash };
+  return { id: c.id, reel: c.reel, workflow: c.workflow, started: c.started, character: c.character, avatar: c.avatar, spent: c.spent, ok: c.ok, bad: c.bad, thumbs: c.thumbs, trash: c.trash };
 }

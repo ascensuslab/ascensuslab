@@ -1,0 +1,260 @@
+{
+  "info": {
+    "title": "AtlasCloud API",
+    "version": "1.0.0",
+    "description": "Seedance 2.5 Flash image-to-video at native 480p or 720p resolution."
+  },
+  "paths": {
+    "/api/v1/model/prediction/{request_id}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "description": "Request ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PredictionResponse"
+                }
+              }
+            },
+            "description": "Result of the request."
+          }
+        }
+      },
+      "x-api-name": "model_result"
+    },
+    "/api/v1/model/generateVideo": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PredictionResponse"
+                }
+              }
+            },
+            "description": "The request status."
+          }
+        }
+      },
+      "x-api-name": "model_run"
+    }
+  },
+  "openapi": "3.0.0",
+  "servers": [
+    {
+      "url": "https://api.atlascloud.ai"
+    }
+  ],
+  "components": {
+    "schemas": {
+      "Input": {
+        "type": "object",
+        "required": [
+          "model",
+          "image"
+        ],
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "Model name.",
+            "default": "bytedance/seedance-2.5-flash/image-to-video"
+          },
+          "prompt": {
+            "type": "string",
+            "default": "The scene comes alive with gentle motion and cinematic lighting",
+            "description": "Text prompt describing the desired video motion. Optional but recommended."
+          },
+          "image": {
+            "type": "string",
+            "description": "First-frame image URL, Base64, or asset reference (asset://<ASSET_ID>). The video starts from this image. Formats: jpeg/png/webp/bmp/tiff/gif, dimensions (300,6000)px, aspect ratio (0.4,2.5), max 30MB."
+          },
+          "last_image": {
+            "type": "string",
+            "description": "Last-frame image URL, Base64, or asset reference. The video transitions from the first frame to this last frame. Same format requirements as image."
+          },
+          "duration": {
+            "type": "integer",
+            "default": 5,
+            "enum": [
+              -1,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30
+            ],
+            "description": "Video duration in seconds (4-30), or -1 for model to choose automatically.",
+            "x-ui-component": "slider"
+          },
+          "resolution": {
+            "type": "string",
+            "default": "720p",
+            "enum": [
+              "480p",
+              "720p"
+            ],
+            "description": "Video resolution. Seedance 2.5 Flash supports native 480p and 720p output only; 1080p is not supported."
+          },
+          "ratio": {
+            "type": "string",
+            "default": "adaptive",
+            "enum": [
+              "adaptive"
+            ],
+            "description": "Aspect ratio. Seedance 2.5 image-to-video (first-frame and first+last-frame) accepts only 'adaptive': the output preserves the source image's aspect ratio."
+          },
+          "generate_audio": {
+            "type": "boolean",
+            "default": true,
+            "description": "Whether to generate synchronized audio."
+          },
+          "watermark": {
+            "type": "boolean",
+            "default": false,
+            "description": "Whether to add a watermark."
+          },
+          "return_last_frame": {
+            "type": "boolean",
+            "default": false,
+            "description": "Whether to return the last frame as a separate image."
+          },
+          "output_format": {
+            "type": "string",
+            "default": "mp4",
+            "enum": [
+              "mp4",
+              "mov"
+            ],
+            "description": "Output video container format. 'mp4' is the default; 'mov' encodes yuv444p for higher color fidelity, suited to multi-round editing/extension pipelines where recompression loss accumulates."
+          }
+        },
+        "x-order-properties": [
+          "model",
+          "image",
+          "last_image",
+          "prompt",
+          "duration",
+          "resolution",
+          "ratio",
+          "output_format",
+          "generate_audio",
+          "watermark",
+          "return_last_frame"
+        ]
+      },
+      "PredictionData": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Unique identifier for the prediction."
+          },
+          "urls": {
+            "type": "object",
+            "description": "Object containing related API endpoints."
+          },
+          "model": {
+            "type": "string",
+            "description": "Model ID used for the prediction."
+          },
+          "status": {
+            "type": "string",
+            "description": "Status: processing, completed, failed, or timeout."
+          },
+          "outputs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "URLs to generated content (video + optional last frame)."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "ISO timestamp of creation."
+          },
+          "completion_tokens": {
+            "type": "integer",
+            "description": "Tokens consumed for billing."
+          },
+          "total_tokens": {
+            "type": "integer",
+            "description": "Total tokens consumed."
+          },
+          "has_nsfw_contents": {
+            "type": "array",
+            "items": {
+              "type": "boolean"
+            },
+            "description": "NSFW detection per output."
+          }
+        }
+      },
+      "PredictionResponse": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PredictionData"
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "apiKeyAuth": {
+        "in": "header",
+        "name": "Authorization",
+        "type": "apiKey"
+      }
+    }
+  }
+}

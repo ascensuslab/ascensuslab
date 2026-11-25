@@ -30,6 +30,7 @@ import { upscaleOf, upscaleUsdOf } from "@/lib/upscaleView";
 import { isWanRow, rowUsd, wanAnalysisUsd, wanAtlasUsd } from "@/lib/useSpend";
 import {
   mergeRuns,
+  reelIdOfClip,
   runFromBar,
   runFromBatch,
   runFromWorkflow,
@@ -54,7 +55,7 @@ const POLL_MS = 10_000;
 // `item_count` is a computed field (a batch's item count; null = a single run) — never select `items` itself: the whole
 // array is ~96 % of the list's bytes and only its length is needed
 const RUN_COLS =
-  "id, status, workflow_id, workflow_slug, name:definition->>name, item_count, error, cost, characterId:inputs->>characterId, model:inputs->>model, characters:inputs->characters, params, created_at, started_at";
+  "id, status, workflow_id, workflow_slug, name:definition->>name, item_count, error, cost, characterId:inputs->>characterId, model:inputs->>model, characters:inputs->characters, clip:inputs->>clip, params, created_at, started_at";
 /** + who started it — RUN_COLS itself stays the one literal the goldens read */
 const RUN_COLS_BY = `${RUN_COLS}, started_by`;
 const KID_COLS = "id, parent_run_id, item_index, status, error";
@@ -94,6 +95,18 @@ const barMoney = (g: BarGen): number => {
   return rowUsd(row);
 };
 
+/** reel id → its author's handle (trending_items is readable by every signed-in person); a failed read = no names */
+async function readReelHandles(sb: Supabase, ids: readonly (string | null)[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const want = [...new Set(ids.filter((x): x is string => !!x))];
+  for (const part of chunks(want)) {
+    const { data, error } = await sb.from("trending_items").select("id, author_handle").in("id", part);
+    if (error) return out;
+    for (const t of (data ?? []) as { id: string; author_handle: string | null }[]) if (t.author_handle) out.set(t.id, t.author_handle);
+  }
+  return out;
+}
+
 async function readWorkflowRuns(sb: Supabase, limit: number): Promise<{ runs: WfRunLite[]; kids: KidLite[]; gens: WfGenLite[]; more: boolean }> {
   const read = (cols: string) => sb.from("workflow_runs").select(cols).is("parent_run_id", null).order("created_at", { ascending: false }).range(0, limit - 1);
   let { data, error } = await read(byCol ? RUN_COLS_BY : RUN_COLS);
@@ -117,6 +130,11 @@ async function readWorkflowRuns(sb: Supabase, limit: number): Promise<{ runs: Wf
     started_at: (r.started_at as string | null) ?? null,
     ...(typeof r.started_by === "string" && r.started_by ? { startedBy: r.started_by } : {}),
   }));
+  const handles = await readReelHandles(sb, rows.map((r) => reelIdOfClip(r.clip)));
+  rows.forEach((r, i) => {
+    const h = handles.get(reelIdOfClip(r.clip) ?? "");
+    if (h) runs[i]!.reel = h;
+  });
   const batchIds = runs.filter((r) => r.itemCount !== null).map((r) => r.id);
   const kids: KidLite[] = [];
   for (const ids of chunks(batchIds, 60)) {

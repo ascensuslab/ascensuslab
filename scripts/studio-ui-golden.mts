@@ -255,10 +255,14 @@ section("SR1 the front door (tiles · Continue · Recent runs), the mode row");
   check("SR1b the marks: Wan 3.0 and Seedance 2.5 carry their logo before the name (public/studio/marks/), Image and Carousel none", [
     DV.DOOR_TILES.map((t) => t.mark ?? null), DV.DOOR_TILES.map((t) => markOf(t.path)), DV.DOOR_TILES.filter((t) => t.mark).map((t) => existsSync(`public${t.mark}`)),
   ], [["/studio/marks/wan.png", "/studio/marks/seedance.svg", null, null], ["/studio/marks/wan.png", "/studio/marks/seedance.svg", "none", "none"], [true, true]]);
-  check("SR1 the door empty (§2.3 / §2.4 verbatim) and while reading (no empty words yet, no jump)", [
-    text(empty).includes("Nothing in progress. Each mode keeps a draft of what you were making until you start over."), text(empty).includes("Runs you start in the Studio line up here, newest first."), text(empty).includes("One draft per mode"),
-    count(reading, /class="sd-wait"/), /Nothing in progress|line up here/.test(text(reading)),
-  ], [true, true, false, 2, false]);
+  // UX1 REPIN (2026-11-21): no drafts = no Continue box; Recent runs takes the whole row (class "wide")
+  check("SR1 the door empty (§2.4 verbatim; no Continue box, Recent runs wide) and while reading (no empty words yet, no jump)", [
+    text(empty).includes("Nothing in progress"), text(empty).includes("Runs you start in the Studio line up here, newest first."), text(empty).includes("One draft per mode"), /class="sd-sec wide"/.test(empty),
+    count(reading, /class="sd-wait"/), /Nothing in progress|line up here/.test(text(reading)), /class="sd-sec wide"/.test(reading),
+  ], [false, true, false, true, 2, false, false]);
+  const withNames = DV.recentRunsOf(runs as never, {}, NOW, 8, (id: string) => (id === ELENA ? "Isa" : null));
+  check("UX1 a recent run's label: her name and the short mode when her name is known, else the mode", [withNames.map((r) => r.who), recent.map((r) => r.who)],
+    [["Isa · Wan", "Isa · Seedance", "Isa · Carousel", "Isa · Image", "Isa · Wan", "Isa · Wan", "Isa · Wan", "Isa · Image"], recent.map((r) => r.mode)]);
   const rowWan = renderToStaticMarkup(h(ModeRow as never, { path: "wan", source: "From Trending · @lena.moves · 0:12 · for Elena/Valentine", empty: false, onStartOver: () => {}, tag: "Bulk" } as never));
   const rowSd = renderToStaticMarkup(h(ModeRow as never, { path: "seedance", source: "", empty: true, onStartOver: () => {} } as never));
   RENDERS.push({ name: "mode row", html: rowWan });
