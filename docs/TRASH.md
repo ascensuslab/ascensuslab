@@ -18,7 +18,7 @@ Not in it (nothing of value is lost by these): an empty Library folder, model fa
 members. Files are never deleted — a delete has always been rows only (originals are sacred); the 30-day purge removes the
 Trash row, never a file.
 
-## How it works — `supabase/2026-11-25-trash.sql`
+## How it works — `supabase/2026-11-25-trash.sql` (APPLIED 2026-11-25)
 - A delete still deletes the row, so no reader in the app changes. Before it, `trash_delete(user, kind, table, ids)` copies
   the rows **and every row the delete takes with it** (the ON DELETE CASCADE children, found in the catalog, any depth) into
   ONE `trash_items` row (`payload.tables`, parents first) and remembers the ON DELETE SET NULL references

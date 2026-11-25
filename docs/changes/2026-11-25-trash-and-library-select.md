@@ -15,8 +15,7 @@ enters the mode must not swap the pressed element).
 
 **Trash.** `docs/TRASH.md`. One mechanism for every delete: `trash_delete` copies the rows and their cascade into
 `trash_items` before deleting, `trash_restore` puts them back; daily purge after 30 days. New page `/trash` (Media › Trash).
-Migration `supabase/2026-11-25-trash.sql` — NOT APPLIED (until it is, deletes work as before and the page shows only the
-Feed's outputs). Tested on a local Postgres 16 with the real FK shapes (cascade, set null, a self-referencing folder tree,
+Migration `supabase/2026-11-25-trash.sql` — APPLIED 2026-11-25 on Bartolic's word (backup of 01:23Z confirmed). Tested on a local Postgres 16 with the real FK shapes (cascade, set null, a self-referencing folder tree,
 an identity column, the agency-names trigger, slot clashes, name clashes) and run twice.
 
 **Goldens.** Repins: `library:ui-golden` (c) the confirm's words, (A) the same, (B) the tile is a `div role=button`, (H) the
