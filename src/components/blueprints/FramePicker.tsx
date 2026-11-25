@@ -151,7 +151,6 @@ export default function FramePicker({ url, poster, onVideo, at, setAt, marks, in
             onPlay={() => setPlaying(true)}
             onPause={() => setPlaying(false)}
           />
-          {!playing ? <span className="bp-play">{Icon.play(22)}</span> : null}
         </button>
       </div>
       <div className="bp-tl">
