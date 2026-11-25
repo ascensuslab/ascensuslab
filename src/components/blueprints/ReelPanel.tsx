@@ -11,6 +11,7 @@ import type { TrendingItem } from "@/lib/trending/types";
 import { readSavedList, useSavedTree } from "@/components/saved/useSaved";
 import { folderChoicesOf } from "@/components/saved/savedView";
 import { toast } from "@/components/ui/feedback";
+import { Icon, Menu } from "./bits";
 
 const FOLDER_KEY = "bp-folder";
 type Clip = { reel_id: string; url: string; seconds: number; handle: string; poster: string | null };
@@ -113,47 +114,75 @@ export default function ReelPanel({ run, setRun, characters }: {
     }
   };
 
+  const folderOptions = choices.map((c) => ({ value: c.id, label: c.label, indent: c.level - 1 }));
+
   return (
     <div className="bp-body reel">
       <aside className="bp-side">
+        <span className="bp-glass side" aria-hidden />
         <div className="bp-scroll">
-          <section className="bp-field">
-            <div className="l">Character</div>
+          <div className="bp-step-hd">
+            <div className="t">Reel</div>
+            <div className="h">Who goes in, which reel she copies, and the frame her picture starts from.</div>
+          </div>
+          <section className="bp-sec">
+            <div className="hd">
+              <span className="l">Character</span>
+            </div>
             {characters === null ? (
-              <div className="bp-note">Loading…</div>
+              <div className="bp-chars">
+                {[0, 1, 2].map((i) => (
+                  <span key={i} className="bp-char skel">
+                    <span className="rs-skel" />
+                  </span>
+                ))}
+              </div>
             ) : (
               <div className="bp-chars">
                 {characters.map((c) => {
                   const av = characterAvatar(c);
+                  const on = run.characterId === c.id;
                   return (
-                    <button key={c.id} type="button" className={`bp-char${run.characterId === c.id ? " on" : ""}`} onClick={() => setRun((r) => ({ ...r, characterId: c.id }))}>
+                    <button key={c.id} type="button" className={`bp-char${on ? " on" : ""}`} onClick={() => setRun((r) => ({ ...r, characterId: c.id }))} aria-pressed={on}>
                       <span className="av">{av ? <img src={thumbUrl(av, 64)} onError={thumbFallback} alt="" /> : null}</span>
                       <span className="nm">{c.name}</span>
+                      {on ? <span className="ck">{Icon.check(11)}</span> : null}
                     </button>
                   );
                 })}
               </div>
             )}
           </section>
-          <section className="bp-field">
-            <div className="l">Reel from Saved</div>
-            <select className="bp-sel wide" aria-label="Saved folder" value={folder ?? ""} onChange={(e) => pickFolder(e.target.value)}>
-              <option value="">Choose a folder…</option>
-              {choices.map((c) => (
-                <option key={c.id} value={c.id}>{`${"  ".repeat(c.level - 1)}${c.label}`}</option>
-              ))}
-            </select>
-            {folder && reels === null ? <div className="bp-note">Loading…</div> : null}
+          <section className="bp-sec">
+            <div className="bp-row">
+              <span className="lb">
+                <span className="l">Reel from Saved</span>
+                {reels ? <span className="h">{reels.length} reel{reels.length === 1 ? "" : "s"} in this folder</span> : null}
+              </span>
+              <Menu label="Saved folder" value={folder} options={folderOptions} onPick={pickFolder} placeholder="Choose a folder" />
+            </div>
+            {!folder ? <div className="bp-note">Choose the Saved folder that holds her reels.</div> : null}
             {reels && !reels.length ? <div className="bp-note">No reels in this folder.</div> : null}
+            {folder && reels === null ? (
+              <div className="bp-reels">
+                {Array.from({ length: 9 }, (_, i) => (
+                  <span key={i} className="bp-reel">
+                    <span className="rs-skel" />
+                  </span>
+                ))}
+              </div>
+            ) : null}
             {reels && reels.length > 0 ? (
               <div className="bp-reels">
                 {reels.map((it) => {
                   const m = it.media[0];
                   const on = run.reel?.id === it.id;
                   return (
-                    <button key={it.id} type="button" className={`bp-reel${on ? " on" : ""}${opening === it.id ? " busy" : ""}`} onClick={() => void pickReel(it)} title={`@${it.author_handle}`}>
+                    <button key={it.id} type="button" className={`bp-reel${on ? " on" : ""}${opening === it.id ? " busy" : ""}`} onClick={() => void pickReel(it)} title={`@${it.author_handle}`} aria-pressed={on}>
                       {m.poster_url ? <img src={m.poster_url} alt="" loading="lazy" /> : null}
                       {m.duration_seconds ? <span className="d">{Math.round(m.duration_seconds)} s</span> : null}
+                      {on ? <span className="ck">{Icon.check(11)}</span> : null}
+                      {opening === it.id ? <span className="rs-skel" /> : null}
                     </button>
                   );
                 })}
@@ -163,46 +192,76 @@ export default function ReelPanel({ run, setRun, characters }: {
         </div>
       </aside>
       <main className="bp-main">
-        {!run.reel ? (
-          <div className="bp-empty">Pick her and a reel on the left.</div>
-        ) : (
-          <div className="bp-reelview">
-            <div className="player">
-              <video
-                ref={video}
-                key={run.reel.url}
-                src={run.reel.url}
-                poster={run.reel.poster ?? undefined}
-                controls
-                playsInline
-                muted
-                preload="auto"
-                onTimeUpdate={(e) => setAt(e.currentTarget.currentTime)}
-                onSeeked={(e) => setAt(e.currentTarget.currentTime)}
-              />
-              <div className="row">
+        <div className="bp-out">
+          <div className="hd">
+            {run.reel ? (
+              <>
+                <b>@{run.reel.handle.replace(/^@/, "")}</b>
+                <span className="st">{Math.round(run.reel.seconds)} s reel</span>
+                <span className="sp" />
                 <span className="tm">{fmt(at)}</span>
-                <button type="button" className="bp-btn" onClick={() => void takeFrame()} disabled={grabbing}>
+                <button type="button" className="bp-use" onClick={() => void takeFrame()} disabled={grabbing}>
+                  {Icon.camera(13)}
                   {grabbing ? "Taking the frame…" : "Use this frame"}
                 </button>
+              </>
+            ) : (
+              <>
+                <b>Reel</b>
+                <span className="st">None picked yet</span>
+              </>
+            )}
+          </div>
+          <div className="stage">
+            {!run.reel ? (
+              <div className="bp-emptyout">
+                <span className="ic">{Icon.reel(26)}</span>
+                <b>Pick her and a reel</b>
+                <span>Choose a character and a reel from Saved on the left. Then pause on a sharp frame and press Use this frame.</span>
               </div>
-              <div className="bp-note">Pause on a frame where she is sharp and fully in view, then press Use this frame.</div>
+            ) : (
+              <div className="bp-media vid">
+                <video
+                  ref={video}
+                  key={run.reel.url}
+                  src={run.reel.url}
+                  poster={run.reel.poster ?? undefined}
+                  controls
+                  playsInline
+                  muted
+                  preload="auto"
+                  onTimeUpdate={(e) => setAt(e.currentTarget.currentTime)}
+                  onSeeked={(e) => setAt(e.currentTarget.currentTime)}
+                />
+              </div>
+            )}
+          </div>
+          {run.reel ? <div className="ft">Pause where she is sharp and fully in view, facing the camera, then press Use this frame.</div> : null}
+        </div>
+        {run.reel ? (
+          <div className="bp-runs">
+            <div className="hd">
+              <b>Frames</b>
+              <span className="m">{run.frames.length || ""}</span>
+              <span className="sp" />
+              <span className="m">{run.frame ? "The frame in use goes to the Swap" : "No frame taken yet"}</span>
             </div>
-            <div className="frames">
-              <div className="l">Frames {run.frames.length ? `· ${run.frames.length}` : ""}</div>
-              {!run.frames.length ? <div className="bp-note">No frame taken yet.</div> : null}
-              <div className="bp-grid">
-                {run.frames.map((f) => (
-                  <button key={f.url} type="button" className={`bp-card${run.frame === f.url ? " on" : ""}`} onClick={() => setRun((r) => ({ ...r, frame: f.url }))}>
-                    <img src={thumbUrl(f.url, 400)} onError={thumbFallback} alt="" />
-                    <span className="cap">{fmt(f.at)}</span>
-                    {run.frame === f.url ? <span className="use">In use</span> : null}
-                  </button>
-                ))}
-              </div>
+            <div className="bp-strip">
+              {run.frames.map((f) => (
+                <button key={f.url} type="button" className={`bp-try done${run.frame === f.url ? " on" : ""}`} onClick={() => setRun((r) => ({ ...r, frame: f.url }))} title={`Frame at ${fmt(f.at)}`}>
+                  <img src={thumbUrl(f.url, 200)} onError={thumbFallback} alt="" />
+                  <span className="no">{fmt(f.at)}</span>
+                  {run.frame === f.url ? <span className="inuse">{Icon.check(10)}</span> : null}
+                </button>
+              ))}
+              {grabbing ? (
+                <span className="bp-try working">
+                  <span className="rs-skel" />
+                </span>
+              ) : null}
             </div>
           </div>
-        )}
+        ) : null}
       </main>
     </div>
   );
