@@ -24,7 +24,7 @@
 
 import { BRAND } from "@/lib/brand";
 
-export type StripDest = "feed" | "studio" | "playground" | "blueprints" | "characters" | "trending" | "saved" | "library" | "history";
+export type StripDest = "feed" | "studio" | "playground" | "blueprints" | "characters" | "trending" | "saved" | "library" | "history" | "trash";
 
 /** One page of the strip (a plain tab's page, or an item of a group). */
 export type StripTab = { dest: StripDest; label: string; href: string };
@@ -41,6 +41,7 @@ export const STRIP_TABS: StripTab[] = [
   { dest: "saved", label: "Saved", href: "/saved" },
   { dest: "library", label: "Library", href: "/library" },
   { dest: "history", label: "History", href: "/history" },
+  { dest: "trash", label: "Trash", href: "/trash" }, // everything deleted, 30 days (2026-11-25, docs/TRASH.md)
 ];
 
 const tab = (dest: StripDest): StripTab => STRIP_TABS.find((t) => t.dest === dest)!;
@@ -78,7 +79,7 @@ const groupOfItems = (items: StripTab[]) => ({ items, dests: items.map((t) => t.
 export const STRIP_GROUPS: StripTop[] = [
   { key: "feed", label: tab("feed").label, href: tab("feed").href, dests: ["feed"], mark: STRIP_MARKS.feed },
   { key: "create", label: "Create", ...groupOfItems([tab("studio"), tab("playground"), tab("blueprints")]), mark: STRIP_MARKS.create },
-  { key: "media", label: "Media", ...groupOfItems([tab("characters"), tab("saved"), tab("library"), tab("history")]), mark: STRIP_MARKS.media },
+  { key: "media", label: "Media", ...groupOfItems([tab("characters"), tab("saved"), tab("library"), tab("history"), tab("trash")]), mark: STRIP_MARKS.media },
   { key: "trending", label: tab("trending").label, href: tab("trending").href, dests: ["trending"], mark: STRIP_MARKS.trending },
 ];
 
@@ -132,5 +133,6 @@ export function destOf(path: string): StripDest | null {
   if (under(p, "/saved")) return "saved";
   if (under(p, "/library")) return "library";
   if (under(p, "/history") || under(p, "/runs")) return "history";
+  if (under(p, "/trash")) return "trash";
   return null;
 }

@@ -177,7 +177,7 @@ export default function CharacterSettings({ c, onSaved, onClose }: {
     const p = pron(cur.gender);
     const ok = await confirmDialog({
       title: `Delete ${cur.name}?`,
-      body: `${p.Her} references go with ${p.her}. ${p.Her} videos stay, without a character. Files stay in storage.`,
+      body: `${p.Her} references go with ${p.her} to the Trash (Media › Trash) — restore ${p.her} there within 30 days. ${p.Her} videos stay.`,
       confirmLabel: "Delete",
       cancelLabel: "Keep",
       danger: true,

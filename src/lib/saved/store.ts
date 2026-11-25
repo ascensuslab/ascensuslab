@@ -66,6 +66,7 @@ import {
 import type { TrendingItem } from "@/lib/trending/types";
 import { isMissingColumn } from "@/lib/saved/trashModel";
 import { ROW_COLUMNS, type GenRow } from "@/lib/jobs";
+import { trashDelete } from "@/lib/trash/store";
 
 /** one of the user's generations rows as the Saved store reads it (the Feed's columns + trashed_at) */
 export type OwnRow = GenRow & { trashed_at: string | null };
@@ -93,8 +94,9 @@ export interface SavedDb {
   folders(userId: string): Promise<SavedFolderRow[]>;
   insertFolder(userId: string, row: { parent_id: string | null; name: string }): Promise<SavedFolderRow>;
   updateFolder(userId: string, id: string, patch: { name?: string; parent_id?: string | null }): Promise<void>;
-  /** deletes the folders (their pointers go with them — the FK cascades) */
-  deleteFolders(userId: string, ids: readonly string[]): Promise<void>;
+  /** deletes the folders (their pointers go with them — the FK cascades). `trash` (a user's delete): the subtree goes to the
+   *  Trash as one row (src/lib/trash/store.ts — `top` is the folder deleted, `label` its path) */
+  deleteFolders(userId: string, ids: readonly string[], trash?: { top: string; label: string }): Promise<void>;
   /** the user's pointers — BOTH kinds (the Trash's too): in these folders (absent = every folder), of these reels
   *  and / or these generations (both absent = every pointer; one given = that kind only; both = the union). `itemIds`
   *  are posts / reels — every pointer of them comes, each with its media_index (-1 = the whole post) */
@@ -102,7 +104,8 @@ export interface SavedDb {
   /** insert, a (folder, reel[, picture]) / (folder, generation) already there left as it is → how many were new (a
   *  picture without the media_index column → SavedMissingError, nothing written) */
   insertSaves(userId: string, rows: readonly NewSave[]): Promise<number>;
-  deleteSaves(userId: string, ids: readonly string[]): Promise<number>;
+  /** `trash` (a user's remove): the pointers go to the Trash as one row named `label` */
+  deleteSaves(userId: string, ids: readonly string[], trash?: { label: string }): Promise<number>;
   moveSaves(userId: string, ids: readonly string[], to: string): Promise<void>;
   /** the ids the trending store holds (a save needs the row — the FK) */
   storedIds(ids: readonly string[]): Promise<Set<string>>;
@@ -339,7 +342,7 @@ export async function deleteFolder(db: SavedDb, userId: string, id: string, forc
     const m = treeMeta(saves, rows);
     throw new SavedRefusal(SAVED_ERR.notEmpty(m.reels + m.outputs, m.outputs), 409);
   }
-  await db.deleteFolders(userId, ids);
+  await db.deleteFolders(userId, ids, { top: id, label: pathOf(rows, id) });
   return { folders: ids.length, unsaved: saves.length };
 }
 
@@ -447,7 +450,9 @@ export async function unsave(db: SavedDb, userId: string, folderId: string | nul
     const k = pointerOf(s);
     return !k || want.has(k);
   });
-  const removed = saves.length ? await db.deleteSaves(userId, saves.map((s) => s.id)) : 0;
+  const where = folderId ? rows.find((r) => r.id === folderId) : null;
+  const label = `${saves.length === 1 ? "1 save" : `${saves.length} saves`}${where ? ` from ${pathOf(rows, where.id)}` : ""}`;
+  const removed = saves.length ? await db.deleteSaves(userId, saves.map((s) => s.id), { label }) : 0;
   return { removed };
 }
 
@@ -586,7 +591,9 @@ export function dbSaved(admin: SupabaseClient, team: { by?: string | null; colum
       if (error?.code === "23505") throw new SavedRefusal(SAVED_ERR.clash(patch.name ?? "that name"), 409);
       check(error, "folder write");
     },
-    async deleteFolders(userId, ids) {
+    async deleteFolders(userId, ids, trash) {
+      // the whole subtree goes with its top folder (the FK cascades): one Trash row; the Trash not set up yet → the plain delete
+      if (trash && (await trashDelete(admin, userId, "saved_folder", [trash.top], { label: trash.label }))) return;
       for (const part of chunks(ids, 200)) {
         const { error } = await admin.from("saved_folders").delete().eq("user_id", userId).in("id", part);
         check(error, "folder delete");
@@ -649,7 +656,11 @@ export function dbSaved(admin: SupabaseClient, team: { by?: string | null; colum
       }
       return n;
     },
-    async deleteSaves(userId, ids) {
+    async deleteSaves(userId, ids, trash) {
+      if (trash && ids.length) {
+        const gone = await trashDelete(admin, userId, "saved_items", ids, { label: trash.label });
+        if (gone) return gone.length;
+      }
       let n = 0;
       for (const part of chunks(ids, 200)) {
         const { data, error } = await admin.from("saved_items").delete().eq("user_id", userId).in("id", part as string[]).select("id");

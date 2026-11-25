@@ -141,21 +141,22 @@ const itemsOf = (html: string) =>
 // ── B · the strip ────────────────────────────────────────────────────────────────────────────────────────────────────
 {
   // round 11 (SR1, 2026-10-31 — CHANGES §1.1) REPIN: Workflows last; LT1 (2026-11-04, Daniel) REPIN: "Trending Hub"; LB1 (2026-11-04) REPIN: Library after Saved
-  check("the nine tabs, in order (BP1: Blueprints after Playground; round 10 §1: the Studio next to Feed; no Agent; SV1: Saved after Trending; LB1: Library after Saved; no Workflows)", STRIP_TABS.map((t) => [t.label, t.href]), [
-    ["Feed", "/feed"], ["Studio", "/studio"], ["Playground", "/playground"], ["Blueprints", "/blueprints"], ["Characters", "/characters"], ["Trending Hub", "/trending"], ["Saved", "/saved"], ["Library", "/library"], ["History", "/history"],
+  // TR1 REPIN (2026-11-25): Trash after History (Media › Trash — docs/TRASH.md)
+  check("the ten tabs, in order (BP1: Blueprints after Playground; round 10 §1: the Studio next to Feed; no Agent; SV1: Saved after Trending; LB1: Library after Saved; TR1: Trash after History; no Workflows)", STRIP_TABS.map((t) => [t.label, t.href]), [
+    ["Feed", "/feed"], ["Studio", "/studio"], ["Playground", "/playground"], ["Blueprints", "/blueprints"], ["Characters", "/characters"], ["Trending Hub", "/trending"], ["Saved", "/saved"], ["Library", "/library"], ["History", "/history"], ["Trash", "/trash"],
   ]);
   // NV1 (2026-11-05 — Daniel: "group them together … and maybe add icons for those"): the four top tabs (dest.ts STRIP_GROUPS);
   // a group's items ARE the STRIP_TABS entries
-  check("NV1 the four top tabs, in order: Feed · Create (Studio · Playground) · Media (Characters · Saved · Library · History) · Trending Hub", STRIP_GROUPS.map((g) => [g.key, g.label, g.href ?? null, (g.items ?? []).map((t) => t.dest), g.dests]), [
+  check("NV1 the four top tabs, in order: Feed · Create (Studio · Playground) · Media (Characters · Saved · Library · History · Trash) · Trending Hub", STRIP_GROUPS.map((g) => [g.key, g.label, g.href ?? null, (g.items ?? []).map((t) => t.dest), g.dests]), [
     ["feed", "Feed", "/feed", [], ["feed"]],
     ["create", "Create", null, ["studio", "playground", "blueprints"], ["studio", "playground", "blueprints"]],
-    ["media", "Media", null, ["characters", "saved", "library", "history"], ["characters", "saved", "library", "history"]],
+    ["media", "Media", null, ["characters", "saved", "library", "history", "trash"], ["characters", "saved", "library", "history", "trash"]],
     ["trending", "Trending Hub", "/trending", [], ["trending"]],
   ]);
   check("NV1 every page sits in exactly one top tab; the items are STRIP_TABS' own entries (label + href)", [
     STRIP_TABS.map((t) => STRIP_GROUPS.filter((g) => g.dests.includes(t.dest)).length),
     STRIP_GROUPS.flatMap((g) => g.items ?? []).every((it) => STRIP_TABS.some((t) => t.dest === it.dest && t.label === it.label && t.href === it.href)),
-  ], [[1, 1, 1, 1, 1, 1, 1, 1, 1], true]);
+  ], [[1, 1, 1, 1, 1, 1, 1, 1, 1, 1], true]);
   const DESTS = ["feed", "studio", "playground", "characters", "saved", "library", "history", "trending", null];
   check("NV1 groupOf: each page → its top tab; none → null", DESTS.map((d) => groupOf(d)), ["feed", "create", "create", "media", "media", "media", "media", "trending", null]);
   check("NV1 groupTitleOf: \"<group> · <page>\" inside a group, the plain label for Feed / Trending Hub, \"\" for none", DESTS.map((d) => groupTitleOf(d)), [
@@ -202,7 +203,7 @@ const itemsOf = (html: string) =>
     count(mOpen, 'role="menu"'), count(mOpen, "hl-gmenu hl-pop"),
   ], [true, 1, 1]);
   check("NV1 the menu's items: the group's pages as menuitem links with data-tab, the current one lit (class on + aria-current); no marks in the menu", [itemsOf(mOpen), /<div class="hl-gmenu[\s\S]*?<\/div>/.exec(mOpen)?.[0].includes("<svg")], [
-    [["Characters", "/characters", false, "characters"], ["Saved", "/saved", false, "saved"], ["Library", "/library", true, "library"], ["History", "/history", false, "history"]], false,
+    [["Characters", "/characters", false, "characters"], ["Saved", "/saved", false, "saved"], ["Library", "/library", true, "library"], ["History", "/history", false, "history"], ["Trash", "/trash", false, "trash"]], false,
   ]);
   const cOpen = render("strip create menu from the feed", StripView, { ...base, active: "feed", group: "create" });
   check("NV1 a group opened from outside: the tab reads its name, not lit, .open; its items, none lit; Feed stays lit", [
@@ -437,8 +438,8 @@ const GROUPS: Group[] = [
   const gs = render("group sheet media", GroupSheetView, { group: "media", current: "library" });
   const rows = [...gs.matchAll(/<a ([^>]*)>([\s\S]*?)<\/a>/g)].map((m) => [text(m[2]), /href="([^"]+)"/.exec(m[1])?.[1], /class="on"/.test(m[1]) && /aria-current="page"/.test(m[1]), /data-tab="([^"]+)"/.exec(m[1])?.[1], m[2].includes('d="M5 12.5l4.5 4.5L19 7.5"')]);
   check("NV1 sheet: the Sheet (scrim, grabber, the group's name, Done) over the group's pages", /^<button type="button" class="hl-sheet-scrim" aria-label="Close"><\/button><section class="hl-sheet" aria-label="Media"><span class="grab" aria-hidden="true"><\/span><div class="head"><span class="t">Media<\/span><button type="button" class="done">Done<\/button><\/div><div class="body"><nav class="hl-grows" aria-label="Media" data-gsheet="media">/.test(gs), true);
-  check("NV1 sheet: the rows — Characters · Saved · Library · History with data-tab, the current one lit + ticked (one tick), no count", rows, [
-    ["Characters", "/characters", false, "characters", false], ["Saved", "/saved", false, "saved", false], ["Library", "/library", true, "library", true], ["History", "/history", false, "history", false],
+  check("NV1 sheet: the rows — Characters · Saved · Library · History · Trash with data-tab, the current one lit + ticked (one tick), no count", rows, [
+    ["Characters", "/characters", false, "characters", false], ["Saved", "/saved", false, "saved", false], ["Library", "/library", true, "library", true], ["History", "/history", false, "history", false], ["Trash", "/trash", false, "trash", false],
   ]);
   const gc = render("group sheet create", GroupSheetView, { group: "create", current: null });
   check("NV1 sheet: Create from outside it — Studio · Playground, none ticked; a plain tab has no rows", [

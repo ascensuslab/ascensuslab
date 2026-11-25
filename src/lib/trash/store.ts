@@ -1,0 +1,130 @@
+// The Trash — the store (docs/TRASH.md). SERVER-ONLY. Every delete of a thing people make goes through `trashDelete`: the rows
+// (and what the delete takes with them) are kept for 30 days in trash_items, then purged by the database's daily job
+// (supabase/2026-11-25-trash.sql). Files are never touched. The page's reads and restores are `listTrashPage` /
+// `restoreTrash`; the Feed's own Trash (src/lib/saved/trash.ts — generations.trashed_at) is read and restored through its
+// functions, so both live on one page.
+// Until the migration is applied the rpc is missing: `trashDelete` answers null and the caller deletes as before.
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { posterUrlOf } from "@/lib/poster";
+import { TrashMissingError, dbTrash, listTrash, restoreRows } from "@/lib/saved/trash";
+import { expiresAt, feedEntryId, generationOfEntry, type TrashEntry, type TrashKind } from "@/lib/trash/model";
+
+/** the tables a kind deletes from (the rpc takes only these) */
+export const TRASH_TABLE: Record<TrashKind, string> = {
+  library_picture: "wardrobe_items",
+  character: "characters",
+  character_picture: "character_assets",
+  saved_folder: "saved_folders",
+  saved_items: "saved_items",
+};
+
+type PgErr = { code?: string | null; message?: string | null } | null;
+/** the migration is not applied: the function (PGRST202 / 42883) or the table (42P01 / PGRST205) is not there */
+const notApplied = (e: PgErr): boolean => ["PGRST202", "42883", "42P01", "PGRST205"].includes(e?.code ?? "");
+
+/** Delete `ids` (the account's rows of `kind`) into the Trash → the deleted rows as they were (none of them the account's
+ *  → []), or null when the Trash is not set up yet (nothing deleted — the caller deletes as before). `label` / `thumb`
+ *  name the row on the page (absent: the row's own name / picture). */
+export async function trashDelete<T = Record<string, unknown>>(
+  admin: SupabaseClient,
+  userId: string,
+  kind: TrashKind,
+  ids: readonly string[],
+  named: { label?: string | null; thumb?: string | null } = {},
+): Promise<T[] | null> {
+  if (!ids.length) return [];
+  const { data, error } = await admin.rpc("trash_delete", {
+    p_user: userId,
+    p_kind: kind,
+    p_table: TRASH_TABLE[kind],
+    p_ids: [...ids],
+    p_label: named.label ?? null,
+    p_thumb: named.thumb ?? null,
+  });
+  if (error) {
+    if (notApplied(error)) return null;
+    // the callers' own error mapping reads `code` (a refused delete keeps its Postgres code)
+    throw Object.assign(new Error(`trash delete: ${error.message || error.code}`), { code: error.code });
+  }
+  return (Array.isArray(data) ? data : []) as T[];
+}
+
+type TrashRowDb = { id: string; kind: TrashKind; label: string; thumb: string | null; count: number; deleted_at: string };
+
+/** a Feed output's picture: its first output; a video → its poster */
+const feedThumb = (urls: string[] | null): string | null => {
+  const u = urls?.[0] ?? null;
+  if (!u) return null;
+  return /\.(mp4|mov|webm)(\?|$)/i.test(u) ? posterUrlOf(u) : u;
+};
+
+/** the page: the Trash's rows (newest first) + the Feed's outputs in Trash. `ready` false = the migration is not applied (only
+ *  the Feed's show). */
+export async function listTrashPage(admin: SupabaseClient, userId: string): Promise<{ entries: TrashEntry[]; ready: boolean }> {
+  const [own, feed] = await Promise.all([
+    admin.from("trash_items").select("id, kind, label, thumb, count, deleted_at").eq("user_id", userId).order("deleted_at", { ascending: false }).limit(1000),
+    listTrash(dbTrash(admin), userId).catch((e) => {
+      if (e instanceof TrashMissingError) return { rows: [], total: 0 };
+      throw e;
+    }),
+  ]);
+  if (own.error && !notApplied(own.error)) throw new Error(`trash read: ${own.error.message}`);
+  const entries: TrashEntry[] = ((own.data ?? []) as TrashRowDb[]).map((r) => ({
+    id: r.id,
+    kind: r.kind,
+    label: r.label,
+    thumb: r.thumb,
+    count: r.count,
+    deleted_at: r.deleted_at,
+    expires_at: expiresAt(r.deleted_at),
+  }));
+  for (const g of feed.rows) {
+    entries.push({
+      id: feedEntryId(g.id),
+      kind: "feed_output",
+      label: g.model ?? g.mode ?? "",
+      thumb: feedThumb(g.image_urls),
+      count: 1,
+      deleted_at: g.trashed_at ?? g.created_at,
+      expires_at: null,
+    });
+  }
+  return { entries, ready: !own.error };
+}
+
+/** put these back (page ids: trash_items ids, `g:<generation>` for the Feed's) → how many came back, how many could not (a
+ *  clash the database could not settle), and the ids not found (not the account's, or already restored). */
+export async function restoreTrash(admin: SupabaseClient, userId: string, ids: readonly string[]): Promise<{ restored: number; skipped: number; missing: string[]; kinds: TrashKind[] }> {
+  const gens = ids.map(generationOfEntry).filter((x): x is string => !!x);
+  const own = ids.filter((x) => !generationOfEntry(x));
+  let restored = 0;
+  let skipped = 0;
+  const missing: string[] = [];
+  const kinds = new Set<TrashKind>();
+  if (gens.length) {
+    const a = await restoreRows(dbTrash(admin), userId, gens);
+    restored += a.restored + a.already;
+    missing.push(...a.missing.map(feedEntryId));
+  }
+  // one at a time: each is its own transaction (a clash in one never stops the rest)
+  for (const id of own) {
+    const { data, error } = await admin.rpc("trash_restore", { p_user: userId, p_id: id });
+    if (error) {
+      if (notApplied(error)) {
+        missing.push(id);
+        continue;
+      }
+      throw new Error(`trash restore: ${error.message || error.code}`);
+    }
+    const a = data as { restored: number; skipped: number; kind: TrashKind } | null;
+    if (!a) {
+      missing.push(id);
+      continue;
+    }
+    restored += a.restored;
+    skipped += a.skipped;
+    kinds.add(a.kind);
+  }
+  return { restored, skipped, missing, kinds: [...kinds] };
+}
