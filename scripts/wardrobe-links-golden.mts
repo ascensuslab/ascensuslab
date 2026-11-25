@@ -290,7 +290,7 @@ section("B POST /api/wardrobe/links");
   ] }]);
   check("B on: the character and the pictures checked as the account's (characters by id + user_id; wardrobe_items user_id + id in (…))", [
     pg.log.find((r) => r.table === "characters")?.params, pg.log.find((r) => r.table === "wardrobe_items")?.params,
-  ], [{ select: "id,default_outfit_id", id: `eq.${ANNA}`, user_id: `eq.${OWNER}` }, { select: "id", user_id: `eq.${OWNER}`, id: `in.(${I1},${I2})` }]);
+  ], [{ select: "id,name,default_outfit_id" /* TR2 REPIN: + name */, id: `eq.${ANNA}`, user_id: `eq.${OWNER}` }, { select: "id", user_id: `eq.${OWNER}`, id: `in.(${I1},${I2})` }]);
   await post({ item_ids: [I1], character_id: ANNA, on: true });
   await post({ item_ids: [I1], character_id: ARIA, on: true });
   check("B the same link again → no second row; another character → its own row", linkRows(), ["01>anna", "01>aria", "02>anna"]);
@@ -306,6 +306,12 @@ section("B POST /api/wardrobe/links");
     { status: 200, body: { items: [{ id: I1, characters: [ARIA], paths: { [ARIA]: "raw" } }, { id: I3, characters: [], paths: {} }] } },
     ["01>aria", "02>anna"],
   ]);
+  // TR2: the unlink goes to the Trash first — ONE trash_items row holding the links as they were (I3 had none), named after her
+  const kept = (pg.tables.trash_items ?? []) as Obj[];
+  check("B off: the removed links kept in the Trash (kind library_links, the rows as they were, her name, the first picture)", kept.map((r) => ({
+    kind: r.kind, user: r.user_id, label: r.label, count: r.count, thumb: r.thumb,
+    rows: ((r.payload as Obj).tables as Obj[]).map((g) => [g.t, (g.rows as Obj[]).map((x) => `${String(x.item_id).slice(-2)}>${x.character_id === ANNA ? "anna" : "?"}`)]),
+  })), [{ kind: "library_links", user: OWNER, label: "1 picture removed from Anna Lush", count: 1, thumb: (pg.tables.wardrobe_items as Obj[]).find((x) => x.id === I1)?.url ?? null, rows: [["wardrobe_character_items", ["01>anna"]]] }]);
   pg.log = [];
   const theirs = await post({ item_ids: [I1], character_id: THEIRS, on: true });
   const mixed = await post({ item_ids: [I1, IX], character_id: ANNA, on: true });
@@ -390,7 +396,7 @@ section("C GET /api/wardrobe — the items' links, a character's folder");
   pg.reset(fixture(many));
   const map = await L.readAccountLinks(createAdminClient(), OWNER);
   check("C 1 001 links → two reads of 1 000 + 1, every link kept", [pg.log.filter((r) => r.table === "wardrobe_character_items").map((r) => r.params.offset), map.size], [["0", "1000"], 1001]);
-  check("C characterFolderItems: linked or her default, the list's order", L.characterFolderItems([{ id: "x", characters: [] }, { id: "y", characters: [ARIA] }, { id: "z", characters: [ANNA] }], { id: ANNA, default_outfit_id: "x" }).map((x) => x.id), ["x", "z"]);
+  check("C characterFolderItems: linked or her default, the list's order", L.characterFolderItems([{ id: "x", characters: [] }, { id: "y", characters: [ARIA] }, { id: "z", characters: [ANNA] }], { id: ANNA, name: "Anna", default_outfit_id: "x" }).map((x) => x.id), ["x", "z"]);
   AR.setSessionDeps(null);
 }
 
