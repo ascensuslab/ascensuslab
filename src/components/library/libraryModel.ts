@@ -79,8 +79,8 @@ export const LIB_COPY = {
   removeTitle: (n: number, name: string) => (n === 1 ? `Remove ${name}?` : `Remove ${n} pictures?`),
   removeBody: (n: number) =>
     n === 1
-      ? "It leaves the Library. The file stays in storage: videos and runs made with it keep it."
-      : "They leave the Library. The files stay in storage: videos and runs made with them keep them.",
+      ? "It goes to the Trash (Media › Trash) — restore it there within 30 days. Videos and runs made with it keep it."
+      : "They go to the Trash (Media › Trash) — restore them there within 30 days. Videos and runs made with them keep them.",
   removeOk: "Remove",
   removeKeep: "Keep",
   // ── the page and a picture's detail ──
