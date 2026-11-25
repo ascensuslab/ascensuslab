@@ -6,9 +6,12 @@
 // ids) is kept in this browser; every result is also in History and the Feed. docs/BLUEPRINTS.md.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { BLUEPRINTS, blueprintById, type Blueprint } from "@/lib/blueprints";
+import { BLUEPRINTS, blueprintById, modelLabel, type Blueprint } from "@/lib/blueprints";
 import { REEL_TAB, newRun, nextOf, readRun, type RunState } from "@/lib/blueprints/model";
-import { fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
+import { characterAvatar, fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
+import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import { useAmbient } from "@/components/shell/Ambient";
+import { Icon, Menu } from "./bits";
 import ReelPanel from "./ReelPanel";
 import StepPanel from "./StepPanel";
 import { useTries } from "./useTries";
@@ -77,6 +80,9 @@ export default function BlueprintPage() {
     setRunState(load(b));
   };
 
+  // the app's blurred backdrop: the reel's poster (or the frame), as on every other screen
+  useAmbient(run?.reel?.poster ? thumbUrl(run.reel.poster, 400) : run?.frame ? thumbUrl(run.frame, 400) : null);
+
   const allTries = useMemo(() => (run ? Object.values(run.steps).flatMap((s) => s.tries.map((t) => t.id)) : []), [run]);
   const tries = useTries(allTries);
   const chosenUrl = useCallback(
@@ -108,44 +114,52 @@ export default function BlueprintPage() {
     }));
   };
 
+  const avatar = character ? characterAvatar(character) : null;
+
   return (
     <div className="bp">
       <header className="bp-bar">
+        <span className="bp-glass" aria-hidden />
         <div className="bp-title">
           <span className="t">Blueprints</span>
-          <span className="test">Test</span>
-          <select className="bp-sel" aria-label="Blueprint" value={bp.id} onChange={(e) => switchBlueprint(e.target.value)}>
-            {BLUEPRINTS.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </select>
-          {character && run.reel && (
-            <span className="who">
-              {character.name} · @{run.reel.handle.replace(/^@/, "")}
+          <span className="test" title="A test page: the Studio is unchanged">Test</span>
+          <span className="sep" aria-hidden>/</span>
+          <Menu label="Blueprint" value={bp.id} options={BLUEPRINTS.map((b) => ({ value: b.id, label: b.name }))} onPick={switchBlueprint} strong />
+          {character ? (
+            <span className="who" title={run.reel ? `${character.name} · @${run.reel.handle.replace(/^@/, "")}` : character.name}>
+              <span className="av">{avatar ? <img src={thumbUrl(avatar, 64)} onError={thumbFallback} alt="" /> : null}</span>
+              <span className="nm">{character.name}</span>
+              {run.reel ? <span className="h">@{run.reel.handle.replace(/^@/, "")}</span> : null}
             </span>
-          )}
+          ) : null}
         </div>
         <nav className="bp-tabs" aria-label="Steps">
-          {tabs.map((t, i) => (
-            <button
-              key={t.key}
-              type="button"
-              className={`bp-tab${run.tab === t.key ? " on" : ""}${doneTab(t.key) ? " done" : ""}`}
-              onClick={() => setRun((r) => ({ ...r, tab: t.key }))}
-              aria-current={run.tab === t.key ? "step" : undefined}
-            >
-              <span className="n">{doneTab(t.key) ? "✓" : i + 1}</span>
-              {t.label}
-              {t.key !== REEL_TAB && run.steps[t.key]?.skipped && !chosenUrl(t.key) ? <span className="sk">skipped</span> : null}
-            </button>
-          ))}
+          {tabs.map((t, i) => {
+            const done = doneTab(t.key);
+            const skipped = t.key !== REEL_TAB && run.steps[t.key]?.skipped && !chosenUrl(t.key);
+            const sub = t.key === REEL_TAB ? (run.frame ? "Frame picked" : run.reel ? "Pick a frame" : "Pick a reel") : skipped ? "Skipped" : modelLabel(run.steps[t.key]?.model ?? "");
+            return (
+              <button
+                key={t.key}
+                type="button"
+                className={`bp-tab${run.tab === t.key ? " on" : ""}${done ? " done" : ""}`}
+                onClick={() => setRun((r) => ({ ...r, tab: t.key }))}
+                aria-current={run.tab === t.key ? "step" : undefined}
+              >
+                <span className="n">{done ? Icon.check(11) : i + 1}</span>
+                <span className="tx">
+                  <span className="l">{t.label}</span>
+                  <span className="s">{sub}</span>
+                </span>
+              </button>
+            );
+          })}
         </nav>
         <div className="bp-next">
           {!next.enabled && next.why ? <span className="why">{next.why}</span> : null}
           <button type="button" className={`bp-go${next.skip ? " ghost" : ""}`} disabled={!next.enabled} onClick={goNext}>
-            {next.label} <span aria-hidden>→</span>
+            {next.label}
+            {Icon.arrow(14)}
           </button>
         </div>
       </header>
