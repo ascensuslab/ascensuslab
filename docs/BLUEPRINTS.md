@@ -9,7 +9,7 @@ Each step names: the default model, the pictures that go in (in order: image 1, 
 other settings (`size`, `resolution`, `duration: "reel"` = the reel's length, …), and whether it is optional or takes
 an outfit. Nothing in a blueprint runs anything; the page pre-fills a step from it and everything stays editable.
 A picture reference is one of: `frame`, `reel`, `outfit`, `latest` (the result chosen in the nearest earlier step),
-`step:<key>`, `slot:<n>` (her reference slot, `lib/characterSlots.ts`), `template:<key>` (face-front, faces, bodies),
+`step:<key>`, `slot:<n>` (her reference slot, `lib/characterSlots.ts`), `template:<key>` (face-front, faces, bodies), `label:<name>` (her extra picture with that label, case and spaces ignored), `a|b` (the first of these she has),
 `url:<address>` (added by hand). `lib/blueprints/model.ts` resolves them and builds the model's inputs.
 
 ## The page

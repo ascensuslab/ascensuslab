@@ -22,7 +22,7 @@ function check(name: string, got: unknown, want: unknown) {
 const S = "https://storage.example.com";
 const bp = blueprintById("anna-walking")!;
 check("the Anna blueprint is listed, with Swap · Outfit · Video", [BLUEPRINTS.length >= 1, bp.steps.map((s) => s.key)], [true, ["swap", "outfit", "video"]]);
-check("every step's default model is a catalog-shaped id, and its pictures are known references", bp.steps.every((s) => /^[a-z0-9-]+\/[a-z0-9.-]+(\/[a-z0-9.-]+)?$/.test(s.model) && s.pictures.every((p) => /^(frame|reel|outfit|latest|step:\w+|slot:\d+|template:[\w-]+)$/.test(p))), true);
+check("every step's default model is a catalog-shaped id, and its pictures are known references", bp.steps.every((s) => /^[a-z0-9-]+\/[a-z0-9.-]+(\/[a-z0-9.-]+)?$/.test(s.model) && s.pictures.every((p) => p.split("|").every((q) => /^(frame|reel|outfit|latest|step:\w+|slot:\d+|template:[\w-]+|label:[\w ,]+)$/.test(q)))), true);
 
 const asset = (slot: number | null, url: string, sort = 0) => ({ id: url, character_id: "c", role: "extra", url, name: null, width: null, height: null, is_default: false, sort, created_at: "", slot, label: slot ? null : "Extra" });
 const anna = {
@@ -36,7 +36,7 @@ check("her pictures: face, face sheet, face turned, body, body sheet, expression
 const run: RunState = { ...newRun(bp, "c"), reel: { id: "r", url: `${S}/trending/a/b/reel.mp4`, seconds: 22, poster: null, handle: "x", folder: null }, frame: `${S}/uploads/u/frame.png`, tab: "video" };
 const chosen: Record<string, string> = { swap: `${S}/swap.jpg` };
 const ctx = (stepKey: string, r = run): ResolveCtx => ({ bp, run: r, stepKey, character: anna, chosenUrl: (k) => chosen[k] ?? null });
-check("the Swap's pictures resolve: frame, face, body (slot 12), face sheet", bp.steps[0].pictures.map((p) => resolveRef(p, ctx("swap")).url), [
+check("the Swap's pictures resolve: frame, face, body (slot 12 while she has no labelled ones), face sheet", bp.steps[0].pictures.map((p) => resolveRef(p, ctx("swap")).url), [
   `${S}/uploads/u/frame.png`, `${S}/f1.jpg`, `${S}/r12.jpg`, `${S}/t-faces.jpg`,
 ]);
 check("Outfit without an outfit picked: its reason", resolveRef("outfit", ctx("outfit")), { ref: "outfit", label: "Outfit", url: null, missing: "Pick an outfit below." });
@@ -46,6 +46,13 @@ check("… and the Outfit result once there is one", resolveRef("latest", ctx("v
 const skipped = { ...run, steps: { ...run.steps, outfit: { ...run.steps.outfit, skipped: true } } };
 check("… unless the Outfit step was skipped", resolveRef("latest", ctx("video", skipped)).url, `${S}/swap.jpg`);
 check("the reel is a video", resolveRef("reel", ctx("video")), { ref: "reel", label: "Reel", url: `${S}/trending/a/b/reel.mp4`, kind: "video" });
+
+const labelled = { ...(anna as object), assets: { ...(anna as { assets: object }).assets, extra: [...(anna as { assets: { extra: unknown[] } }).assets.extra, { ...asset(null, `${S}/fs.png`, 3), label: "Face shot" }, { ...asset(null, `${S}/bb.png`, 4), label: " body,  FACE blanked " }] } } as never;
+check("label:… = her picture with that label (case and spaces ignored), before the fallback", bp.steps[0].pictures.map((p) => resolveRef(p, { ...ctx("swap"), character: labelled }).url), [
+  `${S}/uploads/u/frame.png`, `${S}/fs.png`, `${S}/bb.png`, `${S}/t-faces.jpg`,
+]);
+check("a label she lacks with no fallback: its reason", resolveRef("label:Nope", ctx("swap")), { ref: "label:Nope", label: "Nope", url: null, missing: "She has no picture labelled “Nope” (her page in Characters)." });
+check("a|b with neither: a's reason, under the whole ref", (resolveRef("label:Nope|slot:17", ctx("swap")) as { missing?: string }).missing, "She has no picture labelled “Nope” (her page in Characters).");
 
 const seedream: FieldSpec[] = [
   { name: "prompt", label: "Prompt", description: "", kind: "textarea", required: true },

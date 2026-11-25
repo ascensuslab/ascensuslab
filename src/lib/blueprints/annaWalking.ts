@@ -2,9 +2,9 @@
 // reel, dress her in her own outfit, then animate the picture with the reel as the motion reference. The prompts are
 // the ones those videos were made with, verbatim from the content run's files (2026-11-20-swap/a1_jobs.json,
 // 2026-11-20-anna/pass3_jobs.json, run480/core.txt + run_tat.py); edit them here to change the blueprint. The pictures
-// are her app pictures nearest to those jobs': the Faces template is the same file; their face shot and their
-// face-blanked full body ("full-anna") are not in the app, so slot 1 (face front) and slot 12 (relaxed, hand on hip,
-// the same pose) stand in.
+// are the same files those jobs sent, kept as her labelled pictures (Characters › Anna): "Face shot", "Body, face
+// blanked" (tattoos and shape only) and her Faces template; a character without them gets her face front / relaxed
+// pose. "Faces, no tattoos" is there to add by hand for long-sleeve reels.
 
 import type { Blueprint } from "./types";
 
@@ -45,7 +45,7 @@ export const ANNA_WALKING: Blueprint = {
       hint: "Her face, hair and body into the frame; the reel girl's clothes stay.",
       kind: "image",
       model: "bytedance/seedream-v5.5/edit",
-      pictures: ["frame", "slot:1", "slot:12", "template:faces"],
+      pictures: ["frame", "label:Face shot|slot:1", "label:Body, face blanked|slot:12", "template:faces"],
       prompt: SWAP_PROMPT,
       settings: { size: "1584*2816" },
     },
@@ -55,7 +55,7 @@ export const ANNA_WALKING: Blueprint = {
       hint: "Her own outfit from the Library. Skip it when the reel's clothes are fine.",
       kind: "image",
       model: "bytedance/seedream-v5.5/edit",
-      pictures: ["step:swap", "outfit", "slot:1", "template:faces"],
+      pictures: ["step:swap", "outfit", "label:Face shot|slot:1", "template:faces"],
       prompt: OUTFIT_PROMPT,
       settings: { size: "1584*2816" },
       optional: true,
@@ -67,7 +67,7 @@ export const ANNA_WALKING: Blueprint = {
       hint: "Her picture moves like the reel. To restyle the place, add lines like “- the wall is light oak”.",
       kind: "video",
       model: "alibaba/wan-3.0-prime/reference-to-video",
-      pictures: ["latest", "slot:1", "template:faces", "slot:12", "reel"],
+      pictures: ["latest", "label:Face shot|slot:1", "template:faces", "label:Body, face blanked|slot:12", "reel"],
       prompt: VIDEO_PROMPT,
       settings: { resolution: "720p", duration: "reel" },
     },
