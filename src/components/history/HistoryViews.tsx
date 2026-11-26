@@ -344,7 +344,7 @@ function Card({ r, a }: { r: HistRun; a: ViewActions }) {
           </button>
           {r.studio && (
             <Link href={r.studio.href} className="hh-ob" title={r.studio.hint} data-act="studio">
-              {r.studio.label ? "Blueprints" : ACT_COPY.studioShort}
+              {r.studio.label?.replace(/^Open in (the )?/, "") ?? ACT_COPY.studioShort}
             </Link>
           )}
         </div>

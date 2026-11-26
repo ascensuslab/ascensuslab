@@ -16,7 +16,7 @@ import { outputDisplayId, runShortId } from "@/lib/displayIds";
 import { exportNames } from "@/lib/zip";
 import { withWhoRow, type LbItem } from "@/components/lightbox/lightboxModel";
 import { TEAM_COPY } from "@/lib/team";
-import { blueprintTargetOf, studioTargetOf, studioTargetOfRun, type StudioTarget } from "@/components/studio/fromRow";
+import { madeInTargetOf, studioTargetOf, studioTargetOfRun, type StudioTarget } from "@/components/studio/fromRow";
 import { TRASH_COPY } from "@/lib/saved/trashModel";
 import { workflowRunName } from "@/lib/imageEdit/models";
 import { providerName, providerOfEndpoint, type ProviderId } from "@/lib/providers";
@@ -435,7 +435,8 @@ export type WfRunLite = {
   characterId: string | null;
   /** the run's `model` input (builtin:image-edit names its model there) */
   model?: string | null;
-  /** params.note / params.model (BP9: a Blueprints try — "Blueprint · …" — opens in Blueprints) */
+  /** params.note / params.model (BP9: a Blueprints try — "Blueprint · …" — opens in Blueprints; ST1: a Studio try —
+   *  "Studio · …" — in the Studio) */
   note?: string | null;
   stampModel?: string | null;
   created_at: string;
@@ -578,7 +579,7 @@ export function runFromWorkflow(r: WfRunLite, kids: readonly KidLite[], gens: re
     runHref: base,
     ...(r.reel ? { reel: r.reel } : {}),
     studio: done > 0
-      ? hrefOnly((!batch ? blueprintTargetOf({ id: r.id, model: r.stampModel ?? null, params: { note: r.note ?? null, workflow: { runId: r.id } } }) : null) ?? studioTargetOfRun({ id: r.id, slug: r.workflow_slug, batch }))
+      ? hrefOnly((!batch ? madeInTargetOf({ id: r.id, model: r.stampModel ?? null, params: { note: r.note ?? null, workflow: { runId: r.id } } }) : null) ?? studioTargetOfRun({ id: r.id, slug: r.workflow_slug, batch }))
       : null,
     ...(r.startedBy ? { startedBy: r.startedBy } : {}),
   };

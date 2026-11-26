@@ -655,8 +655,9 @@ const RUN_SHAPE = "Send the run as { inputs?, items?, concurrency?, presetId?, c
 /** what a run row's params say about who started it (RunParamsMeta): the run route's "studio"; PV1 (2026-10-30) — an
  *  unsaved definition from the Playground: "playground" + the model it stands for and the provider that serves it (the
  *  Playground's LLM strip reads its runs by them; History and a run's details name the provider) */
-export type RunStartMeta = { source: string; model?: string; provider?: ProviderId; blueprint?: Record<string, unknown> };
-/** BP9: a Blueprints try's step context, kept on the run (params.blueprint) — an object of at most this many characters */
+export type RunStartMeta = { source: string; model?: string; provider?: ProviderId; blueprint?: Record<string, unknown>; studio?: Record<string, unknown> };
+/** BP9: a Blueprints try's step context, kept on the run (params.blueprint) — an object of at most this many characters;
+ *  ST1: a Studio try's page (params.studio) likewise */
 const BLUEPRINT_MAX = 24_000;
 
 /** POST: run a built-in workflow (THE ORDER — the header); any other ref → 400 SAVED_NO_RUN */
@@ -671,7 +672,7 @@ export function runWorkflowRoute(req: Request, ctx?: ParamsCtx, given?: Given): 
 }
 
 // ── /api/workflows/run-definition (PV1) ────────────────────────────────────────────────────────────────────────────
-const DEF_SHAPE = "Send { definition, inputs?, id?, note?, characterId?, dryRun?, stamp? } — the workflow's JSON and its values.";
+const DEF_SHAPE = "Send { definition, inputs?, id?, note?, characterId?, dryRun?, stamp?, blueprint?, studio? } — the workflow's JSON and its values.";
 const STAMP_SHAPE = "stamp is { model, provider? } — the model the run stands for (≤ 200 characters) and who serves it (atlas, openrouter or runpod).";
 
 /** the body's `stamp` → { model?, provider? }; absent = {}; a bad one = null (the 400) */
@@ -714,13 +715,19 @@ export function runDefinitionRoute(req: Request, given?: Given): Promise<Respons
     if (bpCtx !== undefined && bpCtx !== null && (!isObj(bpCtx) || JSON.stringify(bpCtx).length > BLUEPRINT_MAX)) {
       return refuse(400, `blueprint is the step's context: an object of at most ${BLUEPRINT_MAX} characters. Nothing was run.`);
     }
-    // BP9: a Blueprints try says so (params.source "blueprint" + its step context): it opens again in Blueprints, and
-    // the Playground's tries leave it out
+    const stCtx = body.studio;
+    if (stCtx !== undefined && stCtx !== null && (!isObj(stCtx) || JSON.stringify(stCtx).length > BLUEPRINT_MAX || isObj(bpCtx))) {
+      return refuse(400, `studio is the Studio page as it was set: an object of at most ${BLUEPRINT_MAX} characters, not with blueprint. Nothing was run.`);
+    }
+    // BP9: a Blueprints try says so (params.source "blueprint" + its step context): it opens again in Blueprints; ST1: a
+    // Studio try likewise (params.source "studio" + the page): it opens again in the Studio. The Playground's tries leave
+    // both out.
     const meta: RunStartMeta = {
-      source: isObj(bpCtx) ? "blueprint" : "playground",
+      source: isObj(bpCtx) ? "blueprint" : isObj(stCtx) ? "studio" : "playground",
       ...(stamp.model ? { model: stamp.model } : {}),
       ...(provider ? { provider } : {}),
       ...(isObj(bpCtx) ? { blueprint: bpCtx } : {}),
+      ...(isObj(stCtx) ? { studio: stCtx } : {}),
     };
     return startRun(d, user, admin, { body, ref: "", find: async () => found, meta });
   });
@@ -858,7 +865,7 @@ async function startRun(
     // PV1: a Playground run also says the model it stands for and who serves it
     params: {
       source: meta.source, note: note || null, characterId,
-      ...(meta.model ? { model: meta.model } : {}), ...(meta.provider ? { provider: meta.provider } : {}), ...(meta.blueprint ? { blueprint: meta.blueprint } : {}),
+      ...(meta.model ? { model: meta.model } : {}), ...(meta.provider ? { provider: meta.provider } : {}), ...(meta.blueprint ? { blueprint: meta.blueprint } : {}), ...(meta.studio ? { studio: meta.studio } : {}),
     },
     stopAfter,
     estimate: est,
