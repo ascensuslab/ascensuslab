@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BLUEPRINTS, blueprintById, type Blueprint } from "@/lib/blueprints";
-import { REEL_TAB, newRun, nextOf, readRun, type RunState } from "@/lib/blueprints/model";
+import { REEL_TAB, newRun, nextOf, readRun, withCharacter, type RunState } from "@/lib/blueprints/model";
 import { characterAvatar, fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { useAmbient } from "@/components/shell/Ambient";
@@ -125,7 +125,7 @@ export default function BlueprintPage() {
           <span className="test" title="A test page: the Studio is unchanged">Test</span>
           <span className="sep" aria-hidden>/</span>
           <Menu label="Blueprint" value={bp.id} options={BLUEPRINTS.map((b) => ({ value: b.id, label: b.name }))} onPick={switchBlueprint} strong />
-          <CharacterMenu characters={characters} value={character} handle={run.reel?.handle ?? null} onPick={(id) => setRun((r) => ({ ...r, characterId: id }))} />
+          <CharacterMenu characters={characters} value={character} handle={run.reel?.handle ?? null} onPick={(id) => setRun((r) => withCharacter(r, id))} />
         </div>
         <nav className="bp-tabs" aria-label="Steps">
           {tabs.map((t, i) => {
