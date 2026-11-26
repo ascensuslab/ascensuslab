@@ -16,7 +16,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { confirm as confirmDialog } from "@/components/ui/Dialog";
 import { toast } from "@/components/ui/feedback";
-import { CHARACTER_NAME_MAX, LOOK_LINE_MAX, deleteCharacter, updateCharacter, type CharacterPatch, type CharacterWithAssets } from "@/lib/characters";
+import { CHARACTER_NAME_MAX, deleteCharacter, updateCharacter, type CharacterPatch, type CharacterWithAssets } from "@/lib/characters";
 import { BODY_DEFAULTS, BODY_SIZE_MODES, BODY_SWITCHES, BODY_WORDS_UI, bodySizesOf, type BodyLook } from "@/lib/bodyLook";
 import { WAN_RATIOS, WAN_RESOLUTIONS } from "@/lib/wan/settings";
 import { WAN_SCALES, type WanGender, type WanRatio, type WanResolution } from "@/lib/wan/types";
@@ -40,15 +40,10 @@ export const SET_COPY = {
   saving: "Saving…",
   saved: (hhmm: string) => `Saved · ${hhmm}`,
   del: "Delete character…",
-  look: "For the blueprints' prompts",
-  hair: "Hair",
-  hairHint: "e.g. long wavy dark-brown hair",
-  tattoos: "Tattoos",
-  tattoosHint: "e.g. a floral sleeve on her left arm (empty = none)",
 } as const;
 
 /** `body` null = no look saved (shown as BODY_DEFAULTS; written only once it is changed) */
-type Defaults = { notes: string; extra: string; resolution: WanResolution; ratio: WanRatio; describe: boolean; body: BodyLook | null; hair: string; tattoos: string };
+type Defaults = { notes: string; extra: string; resolution: WanResolution; ratio: WanRatio; describe: boolean; body: BodyLook | null };
 const toDefaults = (c: CharacterWithAssets): Defaults => ({
   notes: c.notes ?? "",
   extra: c.extra ?? "",
@@ -56,12 +51,9 @@ const toDefaults = (c: CharacterWithAssets): Defaults => ({
   ratio: c.settings?.ratio ?? "adaptive",
   describe: c.settings?.describe === true,
   body: c.settings?.body ?? null,
-  hair: c.settings?.hair ?? "",
-  tattoos: c.settings?.tattoos ?? "",
 });
 const sameDefaults = (a: Defaults, b: Defaults) =>
   a.notes === b.notes && a.extra === b.extra && a.resolution === b.resolution && a.ratio === b.ratio && a.describe === b.describe &&
-  a.hair === b.hair && a.tattoos === b.tattoos &&
   JSON.stringify(a.body) === JSON.stringify(b.body);
 /** the size mode's label: "Use sizes" / "Picture only" */
 const modeLabel = (m: string) => m.charAt(0).toUpperCase() + m.slice(1);
@@ -128,7 +120,7 @@ export default function CharacterSettings({ c, onSaved, onClose }: {
         notes: d.notes,
         extra: d.extra,
         // the look only once there is one (absent = the stored one stays — the server keeps it)
-        settings: { resolution: d.resolution, ratio: d.ratio, describe: d.describe, hair: d.hair, tattoos: d.tattoos, ...(d.body ? { body: d.body } : {}) },
+        settings: { resolution: d.resolution, ratio: d.ratio, describe: d.describe, ...(d.body ? { body: d.body } : {}) },
       });
       if (ok && draftRef.current === d) putDraft(null);
     });
@@ -307,18 +299,6 @@ export default function CharacterSettings({ c, onSaved, onClose }: {
               {BODY_WORDS_UI[k]}
             </label>
           ))}
-        </div>
-
-        <div className="fld" data-testid="character-look">
-          <span className="l">{SET_COPY.look}</span>
-          <label className="sub">
-            <span>{SET_COPY.hair}</span>
-            <input className="ch-field" value={shown.hair} maxLength={LOOK_LINE_MAX} placeholder={SET_COPY.hairHint} onChange={(e) => edit({ hair: e.target.value })} />
-          </label>
-          <label className="sub">
-            <span>{SET_COPY.tattoos}</span>
-            <input className="ch-field" value={shown.tattoos} maxLength={LOOK_LINE_MAX} placeholder={SET_COPY.tattoosHint} onChange={(e) => edit({ tattoos: e.target.value })} />
-          </label>
         </div>
       </div>
       <div className="foot">

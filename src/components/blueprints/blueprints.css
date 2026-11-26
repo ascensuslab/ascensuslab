@@ -154,10 +154,6 @@
 .bp-pic.add .th:hover{background:var(--m-glass-2);color:var(--m-ink)}
 .bp-prompt{width:100%;min-height:200px;box-sizing:border-box;padding:10px 12px;border:0;border-radius:8px;outline:0;resize:vertical;background:var(--m-glass-2);
   box-shadow:inset 0 0 0 1px var(--m-edge-2);font:inherit;font-size:12.5px;line-height:1.55;color:var(--m-ink)}
-.bp-sent{border-radius:8px;box-shadow:inset 0 0 0 1px var(--m-edge);background:var(--m-sel);padding:8px 10px;display:flex;flex-direction:column;gap:4px}
-.bp-sent .t{font-size:11.5px;font-weight:600;display:flex;flex-wrap:wrap;gap:6px;align-items:baseline}
-.bp-sent .t .h{font-weight:400;color:var(--m-mute)}
-.bp-sent .x{font-size:12px;line-height:1.5;color:var(--m-mute);white-space:pre-wrap;max-height:160px;overflow:auto}
 .bp-prompt:focus{box-shadow:inset 0 0 0 1px var(--m-mute)}
 .bp-outfits{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-auto-rows:max-content;align-content:start;gap:6px;max-height:280px;overflow:auto;padding:8px;border-radius:8px;
   box-shadow:inset 0 0 0 1px var(--m-edge-2)}
@@ -417,3 +413,15 @@ button.bp-media.vid{cursor:default}
 }
 .bp-wan{display:flex;align-items:center;gap:10px;margin-top:8px}
 .bp-wan .c{font-size:11.5px;color:var(--m-mute)}
+.bp-pbox{position:relative}
+.bp-atlist{position:absolute;left:8px;right:8px;top:calc(100% - 6px);z-index:60;max-height:300px;overflow:auto;padding:4px;border-radius:10px;background:var(--m-panel-2,var(--m-panel));
+  -webkit-backdrop-filter:blur(40px) saturate(1.8);backdrop-filter:blur(40px) saturate(1.8);box-shadow:var(--m-lift),inset 0 0 0 1px var(--m-edge)}
+.bp-atlist .hd{font-size:11px;color:var(--m-mute);padding:6px 8px 4px}
+.bp-atlist button{appearance:none;border:0;background:transparent;color:inherit;font:inherit;width:100%;display:flex;align-items:center;gap:10px;padding:5px 8px;border-radius:7px;cursor:pointer;text-align:left}
+.bp-atlist button.on{background:var(--m-sel)}
+.bp-atlist .th{width:30px;height:40px;flex:none;border-radius:4px;overflow:hidden;background:var(--m-tile)}
+.bp-atlist .th img,.bp-atlist .th video{width:100%;height:100%;object-fit:cover;display:block}
+.bp-atlist .tg{font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.bp-atlist .lb{font-size:12px;color:var(--m-mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bp-athint{margin-top:6px;font-size:11.5px;line-height:1.5;color:var(--m-mute)}
+.bp-athint b{font-weight:600;color:var(--m-ink)}
