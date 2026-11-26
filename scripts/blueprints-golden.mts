@@ -3,10 +3,11 @@
 
 import { BLUEPRINTS, blueprintById } from "@/lib/blueprints";
 import {
-  blueprintNoteOf, buildInputs, characterPictures, nextOf, newRun, openedRun, readRun, readStamp, resolveRef, settingValue, stampOf, withCharacter,
+  blueprintNoteOf, buildInputs, characterPictureGroups, characterPictures, nextOf, newRun, openedRun, readRun, readStamp, resolveRef, settingValue, stampOf, withCharacter,
   type ResolveCtx, type RunState,
 } from "@/lib/blueprints/model";
 import type { FieldSpec } from "@/lib/models/types";
+import { isTemplateLabel, templateLabel } from "@/lib/characters";
 
 let pass = 0;
 let fail = 0;
@@ -25,14 +26,18 @@ const bp = blueprintById("anna-walking")!;
 check("the Anna blueprint is listed, with Swap · Outfit · Video", [BLUEPRINTS.length >= 1, bp.steps.map((s) => s.key)], [true, ["swap", "outfit", "video"]]);
 check("every step's default model is a catalog-shaped id, and its pictures are known references", bp.steps.every((s) => /^[a-z0-9-]+\/[a-z0-9.-]+(\/[a-z0-9.-]+)?$/.test(s.model) && s.pictures.every((p) => p.split("|").every((q) => /^(frame|reel|outfit|latest|step:\w+|slot:\d+|template:[\w-]+|label:[\w ,]+)$/.test(q)))), true);
 
-const asset = (slot: number | null, url: string, sort = 0) => ({ id: url, character_id: "c", role: "extra", url, name: null, width: null, height: null, is_default: false, sort, created_at: "", slot, label: slot ? null : "Extra" });
+const asset = (slot: number | null, url: string, sort = 0, label = "Extra") => ({ id: url, character_id: "c", role: "extra", url, name: null, width: null, height: null, is_default: false, sort, created_at: "", slot, label: slot ? null : label });
 const anna = {
-  assets: { face: [asset(1, `${S}/f1.jpg`)], body: [asset(8, `${S}/b8.jpg`)], expressions: [], extra: [asset(3, `${S}/r3.jpg`), asset(12, `${S}/r12.jpg`), asset(null, `${S}/x.jpg`, 2), asset(14, `${S}/e14.jpg`)] },
+  assets: { face: [asset(1, `${S}/f1.jpg`)], body: [asset(8, `${S}/b8.jpg`)], expressions: [], extra: [asset(3, `${S}/r3.jpg`), asset(12, `${S}/r12.jpg`), asset(null, `${S}/x.jpg`, 2), asset(null, `${S}/sheet.jpg`, 1, "Bust-up sheet"), asset(14, `${S}/e14.jpg`)] },
   templates: { faces: `${S}/t-faces.jpg`, bodies: `${S}/t-bodies.jpg` },
 } as never;
-check("her pictures: face, face sheet, face turned, body, body sheet, expressions, then the rest", characterPictures(anna).map((p) => p.ref), [
-  "slot:1", "template:faces", "slot:3", "slot:8", "template:bodies", "slot:12", "slot:14", `url:${S}/x.jpg`,
+check("her pictures: face, face turned, body, expressions, the rest; then her templates: made ones, then her sheets", characterPictures(anna).map((p) => [p.ref, p.group]), [
+  ["slot:1", "picture"], ["slot:3", "picture"], ["slot:8", "picture"], ["slot:12", "picture"], ["slot:14", "picture"], [`url:${S}/x.jpg`, "picture"],
+  ["template:faces", "template"], ["template:bodies", "template"], [`url:${S}/sheet.jpg`, "template"],
 ]);
+check("the two groups", Object.values(characterPictureGroups(anna)).map((g) => g.length), [6, 3]);
+check("an extra is a template when its label says sheet or template", ["Solo sheet", "Faces Sheets", "bust-up template", "28 Sep sheet", "Sheetal", "No face body", null].map(isTemplateLabel), [true, true, true, true, false, false, false]);
+check("a label added among her templates", ["Bust-up", "Faces sheet", " "].map(templateLabel), ["Bust-up sheet", "Faces sheet", "Her sheet"]);
 
 const run: RunState = { ...newRun(bp, "c"), reel: { id: "r", url: `${S}/trending/a/b/reel.mp4`, seconds: 22, poster: null, handle: "x", folder: null }, frame: `${S}/uploads/u/frame.png`, tab: "video" };
 const chosen: Record<string, string> = { swap: `${S}/swap.jpg` };

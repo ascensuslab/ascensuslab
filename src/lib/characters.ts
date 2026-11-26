@@ -122,6 +122,19 @@ export type CharacterAsset = {
 };
 /** the slot a picture of hers sits in (1–18), else null */
 export const slotOfAsset = (a: Pick<CharacterAsset, "slot">): number | null => (isSlot(a.slot) ? a.slot : null);
+
+/** A template is a composed sheet (several views of her in one picture), not a single reference picture. Her made
+ *  templates live in `characters.templates`; an extra counts as one when its label (else its file name) says "sheet" or
+ *  "template" — "Solo sheet", "Faces sheet", "28 Sep sheet", "Bust-up template". A picture in a slot never is. */
+const TEMPLATE_WORD_RE = /\b(sheet|template)s?\b/i;
+export const isTemplateLabel = (label: string | null | undefined): boolean => TEMPLATE_WORD_RE.test(label ?? "");
+export const isTemplateAsset = (a: Pick<CharacterAsset, "slot" | "label" | "name">): boolean =>
+  slotOfAsset(a) === null && isTemplateLabel(a.label?.trim() || a.name);
+/** the label an extra added among her templates gets: as typed when it already says sheet / template, else "… sheet" */
+export const templateLabel = (label: string): string => {
+  const l = label.trim();
+  return isTemplateLabel(l) ? l : `${l || "Her"} sheet`;
+};
 /** every role key present, each list sorted by sort (then created_at); `default_outfit` = the
  *  wardrobe item default_outfit_id names (the server embeds it; null = none) */
 export type CharacterWithAssets = Character & {

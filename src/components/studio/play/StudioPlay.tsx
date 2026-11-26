@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { modelLabel } from "@/lib/blueprints";
-import { buildInputs, characterPictures, mediaFieldsOf, placeMedia, type BuiltInputs } from "@/lib/blueprints/model";
+import { buildInputs, characterPictureGroups, mediaFieldsOf, placeMedia, type BuiltInputs } from "@/lib/blueprints/model";
 import { initialValues, inputsOf, type FieldValue } from "@/components/models/modelsView";
 import { panelOf } from "@/components/playground/modelPageView";
 import { SeedSetting, Setting } from "@/components/playground/InputsPanel";
@@ -189,7 +189,7 @@ export default function StudioPlay() {
 
   const character = characters?.find((c) => c.id === draft?.characterId) ?? null;
   const agencyName = character?.agency_names?.[0] ?? null;
-  const herPics = useMemo(() => characterPictures(character), [character]);
+  const herPics = useMemo(() => characterPictureGroups(character), [character]);
 
   // the Trending row: her reels when the agency gave her name to some, else the newest
   const trendKey = agencyName ?? "";
@@ -428,21 +428,35 @@ export default function StudioPlay() {
                 </div>
               )}
               {character ? (
-                herPics.length ? (
-                  <div className="st-row">
-                    {herPics.map((p) => {
-                      const on = has(p.url);
-                      return (
-                        <button key={p.url} type="button" className={`st-qt${on ? " on" : ""}`} onClick={() => togglePic({ url: p.url, kind: kindOfUrl(p.url), label: p.label, from: character.name })} aria-pressed={on} title={`${p.label}${on ? " · in" : ""}`}>
-                          <span className="m">
-                            <Media url={p.url} kind={kindOfUrl(p.url)} />
-                            <span className={`ck${on ? " on" : ""}`}>{on ? Icon.check(10) : Icon.plus(10)}</span>
-                          </span>
-                          <span className="nm">{p.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                herPics.pictures.length || herPics.templates.length ? (
+                  <>
+                    {(
+                      [
+                        ["Pictures", herPics.pictures],
+                        ["Templates", herPics.templates],
+                      ] as const
+                    ).map(([group, pics]) =>
+                      pics.length ? (
+                        <div key={group} className="st-group">
+                          <div className="st-glabel">{group}</div>
+                          <div className={group === "Templates" ? "st-row tpl" : "st-row"}>
+                            {pics.map((p) => {
+                              const on = has(p.url);
+                              return (
+                                <button key={p.url} type="button" className={`st-qt${on ? " on" : ""}`} onClick={() => togglePic({ url: p.url, kind: kindOfUrl(p.url), label: p.label, from: character.name })} aria-pressed={on} title={`${p.label}${on ? " · in" : ""}`}>
+                                  <span className="m">
+                                    <Media url={p.url} kind={kindOfUrl(p.url)} />
+                                    <span className={`ck${on ? " on" : ""}`}>{on ? Icon.check(10) : Icon.plus(10)}</span>
+                                  </span>
+                                  <span className="nm">{p.label}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ) : null,
+                    )}
+                  </>
                 ) : (
                   <div className="bp-note">{character.name} has no reference pictures yet (Characters › {character.name}).</div>
                 )

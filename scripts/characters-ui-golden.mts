@@ -380,9 +380,19 @@ check("(h) UI2 REPIN the one group left (was the four in order + the Extras line
     count(group, 'class="ch-ref main"') + count(group, 'class="ch-ref"'), count(group, 'class="ch-xref"'),
     [...group.matchAll(/<input class="ch-xlbl"[^>]*? value="([^"]*)"/g)].map((m) => m[1]),
     [...group.matchAll(/<span class="tag">([^<]*)<\/span>/g)].map((m) => m[1]),
-  ], [0, 2, ["Full sheet", "Tattoo"], ["Every model", "For Qwen 2.1"]]);
+  ], [0, 1, ["Tattoo"], ["For Qwen 2.1"]]);
+  // TS1 REPIN (2026-11-26): an extra labelled as a sheet ("Full sheet") is a template — it leaves Pictures' Extras for
+  // "Her sheets" under the Templates view, with the same tile and its add tile "Add a sheet"
+  const rsT = renderToStaticMarkup(h(References, { ...refProps, c: withExtras, uses: [], view: "templates" }));
+  const groupT = rsT.slice(rsT.indexOf('data-role="sheet"'));
+  check("(h) TS1 Templates: her sheet extras under \"Her sheets\" (the same tile, its label, its tag), its add tile \"Add a sheet\"; no Extras group there", [
+    count(rsT, '<span class="gl">Her sheets</span>'), count(groupT, 'class="ch-xref"'),
+    [...groupT.matchAll(/<input class="ch-xlbl"[^>]*? value="([^"]*)"/g)].map((m) => m[1]),
+    [...groupT.matchAll(/<span class="tag">([^<]*)<\/span>/g)].map((m) => m[1]),
+    count(rsT, 'title="Add a sheet"'), count(rsT, 'data-role="extra"'),
+  ], [1, 1, ["Full sheet"], ["Every model"], 1, 0]);
   const phone = renderToStaticMarkup(h(References, { ...refProps, c: withExtras, uses: [], phone: true }));
-  check("(h) EX1 the phone: the labels as text under the tiles", [...phone.slice(phone.indexOf('data-role="extra"')).matchAll(/<span class="ch-xlbl t">([^<]*)<\/span>/g)].map((m) => m[1]), ["Full sheet", "Tattoo"]);
+  check("(h) EX1 the phone: the labels as text under the tiles (TS1: the sheet in Templates)", [...phone.slice(phone.indexOf('data-role="extra"')).matchAll(/<span class="ch-xlbl t">([^<]*)<\/span>/g)].map((m) => m[1]), ["Tattoo"]);
   // a picture chosen for Extras waits for its label: its preview, the label field (required), Add (off until typed) · Cancel
   const asking = renderToStaticMarkup(h(References, { ...refProps, c: elena, uses: [], labelling: [{ uid: 7, preview: "blob:x", name: "tattoo.png" }] }));
   check("(h) EX1 the label asked before the upload: a card in the Extras group with the preview, the field (\"What is it? (required)\"), Add aria-disabled until a label is typed, Cancel; UI2: its tile outlined in ink while it asks (.ch-xref.ask), the picture whole on it", [
@@ -1326,8 +1336,9 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
     count(rd, "ch-dropov"), count(refs(true, { dropping: true }), "ch-dropov"),
   ], [1, 0, 0]);
   const tpl = refs(false, { view: "templates" });
-  check("(p) UI2 Templates (the switch on it): the sheet's place empty and nothing else until the next slice's view lands (templatesView — drawn in its place); her turn and Extras stay; the switch says so", [
-    count(tpl, 'data-sheet=""'), count(tpl, '<div class="ch-sheet" data-templates=""></div>'), count(tpl, 'aria-checked="true" data-view="templates"'), count(tpl, "ch-stage"), count(tpl, 'data-role="extra"'),
+  // TS1 REPIN: under Templates the group is "Her sheets" (data-role sheet), no longer Extras
+  check("(p) UI2 Templates (the switch on it): the sheet's place empty and nothing else until the next slice's view lands (templatesView — drawn in its place); her turn and Her sheets (TS1) stay; the switch says so", [
+    count(tpl, 'data-sheet=""'), count(tpl, '<div class="ch-sheet" data-templates=""></div>'), count(tpl, 'aria-checked="true" data-view="templates"'), count(tpl, "ch-stage"), count(tpl, 'data-role="sheet"'),
     count(refs(false, { view: "templates", templatesView: h("div", { className: "tplv" }) }), '<div class="tplv"></div>'), count(refs(false, { view: "templates", templatesView: h("div", { className: "tplv" }) }), "data-templates"),
   ], [0, 1, 1, 1, 1, 1, 0]);
   const xup = refs(false, { pending: [{ uid: 9, slot: null, label: "Face front 2", preview: "blob:9", name: "01.png", pct: 30 }] });

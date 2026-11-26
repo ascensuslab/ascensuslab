@@ -19,7 +19,9 @@
 //   in a slot (01–18 — an empty number moves it in, a filled one swaps), Use it for, Remove picture.
 //   Files (1440): dropped anywhere on References — the dashed outline and "Drop to add" — each goes by its name (the
 //   page's placeFiles); one file on a tile takes that tile. The phone drags nothing: a tap, Upload, Add an extra.
-//   Templates: `templatesView` (TemplatesView.tsx — CharacterPage mounts it) in the sheet's place.
+//   Templates: `templatesView` (TemplatesView.tsx — CharacterPage mounts it) in the sheet's place, and in the group under
+//   it "Her sheets" — her extras whose label says sheet / template (characters.isTemplateAsset), the same tiles and menu;
+//   a picture added there gets "… sheet" on its label (templateLabel). Pictures' Extras lists only the other extras.
 //   The lightbox (lightbox/Lightbox.tsx, on document.body): the set = her filled slots in number order, then her extras;
 //   its items are slotLightboxItems (slotLightbox.ts). A picture going up to its slot, with a write in flight, or in a
 //   slot an extra is being put in is HELD: its sheet offers none of Replace · Move to Extras · Remove. A picture that
@@ -35,7 +37,7 @@ import { SLOT_ROWS_PHONE } from "@/lib/characterSlots";
 import { downloadUrl } from "@/lib/download";
 import { peopleNames } from "@/lib/team";
 import { useTeam } from "@/lib/useTeam";
-import { FOR_USE_ANY, forUseOf, slotOfAsset, type CharacterAsset, type CharacterWithAssets } from "@/lib/characters";
+import { FOR_USE_ANY, forUseOf, isTemplateAsset, slotOfAsset, templateLabel, type CharacterAsset, type CharacterWithAssets } from "@/lib/characters";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import type { WanGender } from "@/lib/wan/types";
 import { CH_COPY, extraTag, type UseNames } from "./characterModel";
@@ -188,6 +190,8 @@ export default function References({
   const sa = useMemo(() => slotAssets(c), [c]);
   const turn = turnOf(c);
   const [view, setView] = useState<ReferencesView>(firstView);
+  // Pictures shows her single extras; Templates her extras labelled as sheets (the made templates sit above them)
+  const shownExtras = useMemo(() => sa.extras.filter((a) => isTemplateAsset(a) === (view === "templates")), [sa, view]);
   // the picture whose menu is open, and whether it opens to the left (near the screen's right edge)
   const [menu, setMenu] = useState<{ id: string; end: boolean } | null>(firstMenu ? { id: firstMenu, end: false } : null);
   const [over, setOver] = useState<number | null>(firstOver ?? null);
@@ -414,10 +418,10 @@ export default function References({
             (templatesView ?? <div className="ch-sheet" data-templates="" />)
           )}
         </div>
-        <div className="ch-group ch-xgroup" data-role="extra">
-          <span className="gl">{CH_COPY.extras}</span>
+        <div className="ch-group ch-xgroup" data-role={view === "templates" ? "sheet" : "extra"}>
+          <span className="gl">{view === "templates" ? CH_COPY.sheets : CH_COPY.extras}</span>
           <div className="tiles">
-            {sa.extras.map((a) => {
+            {shownExtras.map((a) => {
               const open = !phone && menu?.id === a.id;
               return (
                 <ExtraTile
@@ -471,11 +475,11 @@ export default function References({
               </div>
             ))}
             {labelling.map((p, i) => (
-              <LabelAsk key={p.uid} p={p} focus={i === 0} onAdd={(l) => onLabelAdd?.(p.uid, l)} onCancel={() => onLabelCancel?.(p.uid)} />
+              <LabelAsk key={p.uid} p={p} focus={i === 0} onAdd={(l) => onLabelAdd?.(p.uid, view === "templates" ? templateLabel(l) : l)} onCancel={() => onLabelCancel?.(p.uid)} />
             ))}
-            <label htmlFor="ch-file-extra" className="ch-addref" title={CH_COPY.extrasAdd} data-add="extra">
+            <label htmlFor="ch-file-extra" className="ch-addref" title={view === "templates" ? CH_COPY.sheetsAdd : CH_COPY.extrasAdd} data-add="extra">
               <Plus size={phone ? 16 : 14} />
-              {CH_COPY.extrasAdd}
+              {view === "templates" ? CH_COPY.sheetsAdd : CH_COPY.extrasAdd}
             </label>
             <input
               id="ch-file-extra"

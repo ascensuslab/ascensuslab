@@ -37,6 +37,9 @@ export const CH_COPY = {
   // everything else of hers, each with a label ("Solo sheet", "Full sheet" …); the group under the sheet, its add tile
   extras: "Extras",
   extrasAdd: "Add an extra",
+  // the Templates view's own group: her extras labelled as sheets (characters.isTemplateAsset), its add tile
+  sheets: "Her sheets",
+  sheetsAdd: "Add a sheet",
   /** an extra's button and its Options */
   extraOpen: (label: string) => `Open ${label}`,
   extraOptions: (label: string) => `Options for ${label}`,
