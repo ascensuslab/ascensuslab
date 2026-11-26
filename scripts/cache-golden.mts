@@ -394,9 +394,9 @@ const dbCards = mergeRows([], ROWS);
   });
   const fj = rowToJob(feedRun) as Job & { dbId: string };
   check("(4) RB1 a feed run: jobToRow round trip, still a feed run (kind, character)", [rowToJob(jobToRow(fj)), isFeedRun(rowToJob(jobToRow(fj)))], [rowToJob(feedRun), true]);
-  check("(4) RB1 the kind backfill asks for the feed's runs of that kind (a character, the run's kind)", FEED_BACKFILL, {
-    video: "mode.in.(video,upscale),and(mode.eq.model,params->run->>kind.eq.video,character_id.not.is.null)",
-    swap: "mode.eq.swap,and(mode.eq.model,params->run->>kind.eq.image,character_id.not.is.null)",
+  check("(4) RB1 the kind backfill asks for the feed's runs of that kind (a character or a Studio try, the run's kind)", FEED_BACKFILL, {
+    video: "mode.in.(video,upscale),and(mode.eq.model,params->run->>kind.eq.video,character_id.not.is.null),and(mode.eq.model,params->run->>kind.eq.video,params->>note.like.Studio*)",
+    swap: "mode.eq.swap,and(mode.eq.model,params->run->>kind.eq.image,character_id.not.is.null),and(mode.eq.model,params->run->>kind.eq.image,params->>note.like.Studio*)",
   });
   // optimistic cards stay out
   const optimistic: Job = { id: "local-1", seed: 0, prompt: "[video] new", width: 0, height: 0, status: "submitting", startedAt: clock };

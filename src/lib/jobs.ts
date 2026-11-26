@@ -7,6 +7,7 @@
 
 import { CAROUSEL_MODE, readCarouselParams, type CarouselParams } from "@/lib/carousel/types";
 import { isModelRunRow, readRunParams, type ModelKind } from "@/lib/models/types";
+import { isStudioNote } from "@/lib/studio/play";
 
 type JobState = "submitting" | "queued" | "generating" | "done" | "error";
 
@@ -406,8 +407,10 @@ export function isVideoJob(j: Job): boolean {
 }
 
 /** A model run the feed shows like a bespoke row: its kind is video or image (params.run.kind, else a card's kind kept
- *  through a merge without params), it carries a character and, once finished, its output 0 is a picture or a video. An
- *  audio run, a 3D file, a run about nobody and every bespoke row: false. */
+ *  through a merge without params), it carries a character OR it is a Studio try (params.note "Studio · …" — Bartolic,
+ *  2026-11-26: a video made in the Studio opens in the Studio from the Feed's lightbox, character chip or not) and, once
+ *  finished, its output 0 is a picture or a video. An audio run, a 3D file, a Playground run about nobody and every
+ *  bespoke row: false. */
 export function isFeedRun(x: {
   mode?: string | null;
   params?: unknown;
@@ -419,7 +422,8 @@ export function isFeedRun(x: {
 }): boolean {
   if (!isModelRunRow(x)) return false;
   const kind = readRunParams(x.params)?.kind ?? x.kind;
-  if ((kind !== "video" && kind !== "image") || !(x.characterId ?? x.character_id)) return false;
+  if (kind !== "video" && kind !== "image") return false;
+  if (!(x.characterId ?? x.character_id) && !(isObj(x.params) && isStudioNote(x.params.note))) return false;
   // a finished run's output 0 must be a picture or a video (an "image" model may answer a 3D file — no tile draws it)
   const out = x.images?.[0] ?? x.image_urls?.[0];
   return !out || FEED_MEDIA_RE.test(out);

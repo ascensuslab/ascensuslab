@@ -102,6 +102,19 @@ export function readStudioStamp(v: unknown): StudioStamp | null {
   return { v: 1, model: str(v.model), prompt: v.prompt, pictures: readPics(v.pictures), settings: readSettings(v.settings), characterId: str(v.characterId) || null };
 }
 
+const CHARACTER_PATH = /\/characters\/[0-9a-f-]{36}\/([0-9a-f-]{36})\//i;
+/** The character whose pictures a try sends (storage path characters/<account>/<character>/…), when every such picture
+ *  is one character's; none or several → null. A try without a character chip still lands on her in the Feed (ST1g,
+ *  2026-11-26). Pure. */
+export function characterOfMedia(urls: readonly string[]): string | null {
+  const ids = new Set<string>();
+  for (const u of urls) {
+    const m = CHARACTER_PATH.exec(u);
+    if (m) ids.add(m[1].toLowerCase());
+  }
+  return ids.size === 1 ? [...ids][0] : null;
+}
+
 /** "Studio · <model name>" — every Studio try's note (History's line; the Lightbox's and History's Open in Studio) */
 export const studioNoteOf = (modelName: string): string => `${NOTE_HEAD}${modelName}`.slice(0, 200);
 export const isStudioNote = (note: unknown): boolean => str(note).startsWith(NOTE_HEAD);

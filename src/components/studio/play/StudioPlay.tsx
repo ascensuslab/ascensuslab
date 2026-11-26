@@ -21,7 +21,7 @@ import type { FieldSpec, ModelInfoAnswer } from "@/lib/models/types";
 import { posterUrlOf } from "@/lib/poster";
 import { runShortId } from "@/lib/displayIds";
 import {
-  TRIES, isShapeField, kindOfUrl, newDraft, openedDraft, readDraft, SMART_DURATION, ratioOf, sentSettings, stampOf, studioDefaults, studioNoteOf, withPicture,
+  TRIES, characterOfMedia, isShapeField, kindOfUrl, newDraft, openedDraft, readDraft, SMART_DURATION, ratioOf, sentSettings, stampOf, studioDefaults, studioNoteOf, withPicture,
   type StudioDraft, type StudioPic, type StudioValue,
 } from "@/lib/studio/play";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -320,6 +320,9 @@ export default function StudioPlay() {
     if (sent.waiting) return toast({ kind: "err", title: "Not sent", detail: "Reading picture 1's size. Try again in a moment." });
     const b = buildStudioInputs(model.fields, draft.prompt, sent.settings, media);
     if (!b.ok) return toast({ kind: "err", title: "Not sent", detail: b.error });
+    // the character: her chip, else the one whose pictures these are (so the try is hers in the Feed)
+    const guess = characterOfMedia(media.map((m) => m.url));
+    const who = draft.characterId ?? (guess && characters?.some((c) => c.id === guess) ? guess : null);
     const n = draft.tries;
     setSending(n);
     const stamp = stampOf(draft);
@@ -332,7 +335,7 @@ export default function StudioPlay() {
           definition: modelDefinition(model, { advanced: true }),
           inputs: b.inputs,
           id,
-          ...(draft.characterId ? { characterId: draft.characterId } : {}),
+          ...(who ? { characterId: who } : {}),
           note: studioNoteOf(model.name),
           stamp: { model: model.id, provider: "atlas" },
           studio: stamp as unknown as Record<string, unknown>,
