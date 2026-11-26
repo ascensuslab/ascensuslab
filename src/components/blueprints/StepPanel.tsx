@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { modelLabel, type Blueprint, type BlueprintStep } from "@/lib/blueprints";
 import {
-  REF_VIDEO_MAX_S, buildInputs, characterPictures, kindOfUrl, resolveRef, shownSettings, standOf,
+  REF_VIDEO_MAX_S, buildInputs, stampOf, characterPictures, kindOfUrl, resolveRef, shownSettings, standOf,
   type ResolveCtx, type RunState, type RunStep, type StepStand,
 } from "@/lib/blueprints/model";
 import type { CharacterWithAssets } from "@/lib/characters";
@@ -118,6 +118,8 @@ async function sendTry(o: {
       characterId: run.characterId,
       note: `Blueprint · ${bp.name} · ${step.label}${run.reel ? ` · @${run.reel.handle.replace(/^@/, "")}` : ""}`,
       stamp: { model: info.model.id, provider: "atlas" },
+      // the step as it was set, so the result opens here again exactly (Lightbox / History → Open in Blueprints)
+      blueprint: stampOf(bp, run, step.key, info.model.id) as unknown as Record<string, unknown>,
     })) as RunStartAnswer;
     if (out.status === "failed" || out.status === "cancelled") {
       const e = (out.steps as { error?: string | null }[]).find((x) => typeof x.error === "string" && x.error)?.error;

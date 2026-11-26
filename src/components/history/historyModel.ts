@@ -16,7 +16,7 @@ import { outputDisplayId, runShortId } from "@/lib/displayIds";
 import { exportNames } from "@/lib/zip";
 import { withWhoRow, type LbItem } from "@/components/lightbox/lightboxModel";
 import { TEAM_COPY } from "@/lib/team";
-import { studioTargetOf, studioTargetOfRun, type StudioTarget } from "@/components/studio/fromRow";
+import { blueprintTargetOf, studioTargetOf, studioTargetOfRun, type StudioTarget } from "@/components/studio/fromRow";
 import { TRASH_COPY } from "@/lib/saved/trashModel";
 import { workflowRunName } from "@/lib/imageEdit/models";
 import { providerName, providerOfEndpoint, type ProviderId } from "@/lib/providers";
@@ -83,7 +83,7 @@ export type HistRun = {
   runHref: string | null;
   /** Open in the Studio — a finished run of the Image / Video / Carousel built-in (not a batch), or an old bar row the
    *  Studio maps (a Qwen swap, a one-person Wan video, a carousel slide); null = hidden (studio/fromRow.ts) */
-  studio?: { href: string; hint: string } | null;
+  studio?: { href: string; hint: string; label?: string } | null;
   /** how many of its rows the owner moved to Trash (out of the Feed; History keeps them — the "in Trash" chip) */
   trashed?: number;
   /** who started it (the person's id — workflow_runs.started_by, an old bar row's generations.started_by); absent = not
@@ -435,6 +435,9 @@ export type WfRunLite = {
   characterId: string | null;
   /** the run's `model` input (builtin:image-edit names its model there) */
   model?: string | null;
+  /** params.note / params.model (BP9: a Blueprints try — "Blueprint · …" — opens in Blueprints) */
+  note?: string | null;
+  stampModel?: string | null;
   created_at: string;
   started_at: string | null;
   /** workflow_runs.started_by; absent = not recorded / not read */
@@ -574,11 +577,13 @@ export function runFromWorkflow(r: WfRunLite, kids: readonly KidLite[], gens: re
     tilesComplete: true,
     runHref: base,
     ...(r.reel ? { reel: r.reel } : {}),
-    studio: done > 0 ? hrefOnly(studioTargetOfRun({ id: r.id, slug: r.workflow_slug, batch })) : null,
+    studio: done > 0
+      ? hrefOnly((!batch ? blueprintTargetOf({ id: r.id, model: r.stampModel ?? null, params: { note: r.note ?? null, workflow: { runId: r.id } } }) : null) ?? studioTargetOfRun({ id: r.id, slug: r.workflow_slug, batch }))
+      : null,
     ...(r.startedBy ? { startedBy: r.startedBy } : {}),
   };
 }
-const hrefOnly = (t: StudioTarget | null): { href: string; hint: string } | null => (t ? { href: t.href, hint: t.hint } : null);
+const hrefOnly = (t: StudioTarget | null): { href: string; hint: string; label?: string } | null => (t ? { href: t.href, hint: t.hint, ...(t.label ? { label: t.label } : {}) } : null);
 
 // old bar rows ────────────────────────────────────────────────────────────────────────────────────────────────────
 /** a generation as History reads an old bar row (the select in useHistoryRuns) */

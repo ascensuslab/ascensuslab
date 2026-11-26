@@ -665,10 +665,10 @@ export function lightboxItemOf(it: FeedItem): LbItem {
   };
 }
 /** the output's row → Open in the Studio (a Qwen swap, a one-person Wan video, a carousel slide), else null */
-export function studioOf(it: FeedItem): { href: string; hint: string } | null {
+export function studioOf(it: FeedItem): { href: string; hint: string; label?: string } | null {
   const j = it.job;
   const t = studioTargetOf({ id: j.dbId ?? j.id, status: j.status, mode: j.mode ?? null, model: j.model ?? null, prompt: j.prompt, params: j.params ?? null, character_id: j.characterId ?? null }, { workflowRef: it.workflowRef });
-  return t ? { href: t.href, hint: t.hint } : null;
+  return t ? { href: t.href, hint: t.hint, ...(t.label ? { label: t.label } : {}) } : null;
 }
 
 // ── Select mode and the Trash ────────────────────────────────────────────────────────────────────────────────────────

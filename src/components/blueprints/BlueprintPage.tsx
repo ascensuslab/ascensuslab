@@ -10,7 +10,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BLUEPRINTS, blueprintById, type Blueprint } from "@/lib/blueprints";
-import { REEL_TAB, addPending, newBatch, newRun, nextOf, readBatch, standOf, withCharacter, type Batch, type Next, type RunState } from "@/lib/blueprints/model";
+import {
+  REEL_TAB, addPending, blueprintNoteOf, newBatch, newRun, nextOf, openedRun, readBatch, readStamp, standOf, withCharacter,
+  type Batch, type Next, type OpenedTry, type RunState,
+} from "@/lib/blueprints/model";
+import { getRun } from "@/lib/workflows/client";
 import { characterAvatar, fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { useAmbient } from "@/components/shell/Ambient";
@@ -57,6 +61,42 @@ function readHandOff(): { ids: string[]; forId: string | null } | null {
   }
 }
 
+/** `/blueprints?open=<run id>&model=<model>` (the Lightbox's / History's Open in Blueprints), once */
+function readOpen(): { id: string; model: string | null } | null {
+  try {
+    const q = new URLSearchParams(window.location.search);
+    const id = (q.get("open") ?? "").trim();
+    return /^[0-9a-f-]{36}$/i.test(id) ? { id: id.toLowerCase(), model: q.get("model") || null } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** a try's run read back, with the runs of the tries that were in use before it → the blueprint and the run to show */
+async function openTry(o: { id: string; model: string | null }): Promise<{ bp: Blueprint; run: RunState } | null> {
+  const read = async (id: string, model: string | null): Promise<OpenedTry | null> => {
+    try {
+      const v = await getRun(id);
+      return {
+        id,
+        at: Date.parse(v.createdAt) || Date.now(),
+        stamp: readStamp(v.blueprint),
+        note: v.note,
+        inputs: v.inputs ?? {},
+        model: readStamp(v.blueprint)?.model ?? model,
+      };
+    } catch {
+      return null;
+    }
+  };
+  const target = await read(o.id, o.model);
+  if (!target) return null;
+  const named = blueprintNoteOf(target.note)?.name;
+  const bp = blueprintById(target.stamp?.bp) ?? BLUEPRINTS.find((b) => b.name === named) ?? BLUEPRINTS[0];
+  const earlier = (await Promise.all(Object.values(target.stamp?.before ?? {}).map((id) => read(id, null)))).filter((x): x is OpenedTry => !!x);
+  return { bp, run: openedRun(bp, target, earlier) };
+}
+
 type Clip = { reel_id: string; url: string; seconds: number; poster: string | null; handle: string };
 
 export default function BlueprintPage() {
@@ -91,7 +131,35 @@ export default function BlueprintPage() {
         save(next);
         window.history.replaceState(null, "", "/blueprints");
       }
-      setBatchState(next);
+      const opening = readOpen();
+      if (!opening) {
+        setBatchState(next);
+        return;
+      }
+      // a result opened again (Lightbox / History → Open in Blueprints): its reel with every step as it was set
+      window.history.replaceState(null, "", "/blueprints");
+      void openTry(opening).then((got) => {
+        if (!got) {
+          setBatchState(next);
+          toast({ kind: "err", title: "Not opened", detail: "That result's run could not be read." });
+          return;
+        }
+        const ob = blueprintById(got.bp.id) ?? got.bp;
+        try {
+          window.localStorage.setItem(LAST_BP, ob.id);
+        } catch {
+          // fine
+        }
+        const into = ob.id === b.id ? next : load(ob);
+        // already in the batch (its try is there): that reel goes on screen; else the opened reel is added
+        const have = into.runs.find((r) => Object.values(r.steps).some((s) => s.tries.some((x) => x.id === opening.id)));
+        const merged: Batch = have
+          ? { ...into, active: have.rid, runs: into.runs.map((r) => (r.rid === have.rid ? { ...r, tab: got.run.tab } : r)) }
+          : { ...into, runs: [...into.runs.filter((r) => r.reel || r.pending || Object.values(r.steps).some((s) => s.tries.length)), got.run], active: got.run.rid };
+        save(merged);
+        setBpId(ob.id);
+        setBatchState(merged);
+      });
     });
     fetchCharacters()
       .then(setCharacters)

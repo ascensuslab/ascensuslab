@@ -3,7 +3,8 @@
 
 import { BLUEPRINTS, blueprintById } from "@/lib/blueprints";
 import {
-  buildInputs, characterPictures, nextOf, newRun, readRun, resolveRef, settingValue, withCharacter, type ResolveCtx, type RunState,
+  blueprintNoteOf, buildInputs, characterPictures, nextOf, newRun, openedRun, readRun, readStamp, resolveRef, settingValue, stampOf, withCharacter,
+  type ResolveCtx, type RunState,
 } from "@/lib/blueprints/model";
 import type { FieldSpec } from "@/lib/models/types";
 
@@ -99,6 +100,29 @@ check("the last step, chosen: New reel", nextOf(bp, { ...run, tab: "video" }, ()
   const { promptRefs } = await import("@/components/blueprints/PromptBox");
   const pics = [{ url: "a", kind: "image" as const, label: "Frame" }, { url: "b", kind: "image" as const, label: "Face front" }, { url: "r", kind: "video" as const, label: "Reel" }, { url: "c", kind: "image" as const, label: "Faces sheet" }];
   check("@ tags: a video step reads @Image1 … @Video1 (counted apart); an image step 'image 1' …", [promptRefs(pics, "video").map((r) => r.tag), promptRefs(pics.filter((p) => p.kind === "image"), "image").map((r) => r.tag)], [["@Image1", "@Image2", "@Video1", "@Image3"], ["image 1", "image 2", "image 3"]]);
+}
+{
+  // BP9 (2026-11-26, Bartolic: "have it show exactly all steps inserted in blueprints"): a try's stamp → the run again
+  const A = "11111111-1111-4111-8111-111111111111";
+  const B = "22222222-2222-4222-8222-222222222222";
+  const r0: RunState = { ...run, tab: "video" };
+  r0.steps = { ...r0.steps, swap: { ...r0.steps.swap, chosen: A, prompt: "my swap words", tries: [{ id: A, at: 1, model: "m1" }] }, video: { ...r0.steps.video, prompt: "my video words" } };
+  const sw = JSON.parse(JSON.stringify(stampOf(bp, r0, "swap", "m1")));
+  const vd = JSON.parse(JSON.stringify(stampOf(bp, r0, "video", "m2")));
+  check("stamp: the step as set, and only the earlier steps' tries in use (Outfit had none)", [vd.before, sw.before, vd.prompt, vd.model, readStamp(vd)?.reel?.id, readStamp({ v: 2 })], [{ swap: A }, {}, "my video words", "m2", "r", null]);
+  const back = openedRun(bp, { id: B, at: 2, stamp: readStamp(vd), note: "Blueprint · Anna walking reels · Video", inputs: {}, model: null }, [{ id: A, at: 1, stamp: readStamp(sw), note: null, inputs: {}, model: null }]);
+  check("opened again: the reel, the frame, every step as set with its try in use, the skipped Outfit, on the Video tab", [
+    back.reel?.id, back.frame, back.tab, back.steps.video.chosen, back.steps.video.prompt, back.steps.swap.chosen, back.steps.swap.prompt, back.steps.outfit.skipped, back.characterId,
+  ], ["r", run.frame, "video", B, "my video words", A, "my swap words", true, "c"]);
+  const old = openedRun(bp, { id: B, at: 2, stamp: null, note: "Blueprint · Anna walking reels · Swap · @x", inputs: { prompt: "P", images: [`${S}/a.png`, `${S}/b.png`], size: "1584*2816" }, model: "m9" });
+  check("an older try without a stamp: its step from what the model got (files in order, the prompt, the settings, its model)", [old.tab, old.steps.swap.prompt, old.steps.swap.pictures.map((p) => p.ref), old.steps.swap.settings.size, old.steps.swap.model, old.steps.swap.chosen, blueprintNoteOf("Blueprint · General · Video · @abc"), blueprintNoteOf("Playground")],
+    ["swap", "P", [`url:${S}/a.png`, `url:${S}/b.png`], "1584*2816", "m9", B, { name: "General", label: "Video", handle: "abc" }, null]);
+  const { blueprintTargetOf } = await import("@/components/studio/fromRow");
+  check("the Lightbox / History button: a Blueprints row → Open in Blueprints (its run, its model); another row → not this", [
+    blueprintTargetOf({ id: B, model: "m2", params: { note: "Blueprint · General · Video", workflow: { runId: B } } })?.href,
+    blueprintTargetOf({ id: B, model: "m2", params: { note: "Blueprint · General · Video", workflow: { runId: B } } })?.label,
+    blueprintTargetOf({ id: B, params: { note: "Something else", workflow: { runId: B } } }),
+  ], [`/blueprints?open=${B}&model=m2`, "Open in Blueprints", null]);
 }
 check("a stored run reads back; another blueprint's or junk → null", [readRun(JSON.parse(JSON.stringify(run)), bp)?.tab, readRun({ v: 1, blueprint: "x", steps: {} }, bp), readRun("junk", bp)], ["video", null, null]);
 

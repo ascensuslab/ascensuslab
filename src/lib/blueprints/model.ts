@@ -405,3 +405,127 @@ export function nextOf(bp: Blueprint, run: RunState, chosenUrl: (k: string) => s
   if (!has && step.optional) return { label: `Skip to ${toLabel}`, to, enabled: true, skip: true };
   return { label: `Next: ${toLabel}`, to, enabled: has, ...(has ? {} : { why: "Choose a result first." }) };
 }
+
+// ── a try opened again (BP9, 2026-11-26 — Bartolic: "have it show exactly all steps inserted in blueprints") ────────
+/** what a Generate keeps on its run (params.blueprint): the step as it was set, and the earlier steps' tries in use */
+export type StepStamp = {
+  v: 1;
+  bp: string;
+  step: string;
+  rid: string;
+  characterId: string | null;
+  reel: Reel | null;
+  frame: string | null;
+  outfit: RunState["outfit"];
+  model: string;
+  prompt: string;
+  settings: RunStep["settings"];
+  pictures: StepPicture[];
+  /** step key → the try in use there when this one was sent (the steps before it) */
+  before: Record<string, string>;
+};
+
+/** a Generate's stamp. Pure. */
+export function stampOf(bp: Blueprint, run: RunState, stepKey: string, model: string): StepStamp {
+  const s = run.steps[stepKey];
+  const before: Record<string, string> = {};
+  for (const st of bp.steps) {
+    if (st.key === stepKey) break;
+    const c = run.steps[st.key]?.chosen;
+    if (c && !run.steps[st.key]?.skipped) before[st.key] = c;
+  }
+  return {
+    v: 1, bp: bp.id, step: stepKey, rid: run.rid, characterId: run.characterId, reel: run.reel, frame: run.frame, outfit: run.outfit,
+    model, prompt: s.prompt, settings: s.settings, pictures: s.pictures, before,
+  };
+}
+
+/** a run's params.blueprint read back; anything else → null. Pure. */
+export function readStamp(v: unknown): StepStamp | null {
+  if (!v || typeof v !== "object") return null;
+  const s = v as Partial<StepStamp>;
+  if (s.v !== 1 || typeof s.bp !== "string" || typeof s.step !== "string" || typeof s.prompt !== "string" || typeof s.model !== "string" || !Array.isArray(s.pictures)) return null;
+  return {
+    v: 1, bp: s.bp, step: s.step, rid: typeof s.rid === "string" ? s.rid : "",
+    characterId: typeof s.characterId === "string" ? s.characterId : null,
+    reel: s.reel && typeof s.reel.url === "string" ? s.reel : null,
+    frame: typeof s.frame === "string" ? s.frame : null,
+    outfit: s.outfit && typeof s.outfit.url === "string" ? s.outfit : null,
+    model: s.model, prompt: s.prompt,
+    settings: s.settings && typeof s.settings === "object" ? s.settings : {},
+    pictures: s.pictures.filter((p) => p && typeof p.ref === "string").map((p) => ({ ref: p.ref, on: p.on !== false })),
+    before: s.before && typeof s.before === "object" ? Object.fromEntries(Object.entries(s.before).filter(([, id]) => typeof id === "string")) : {},
+  };
+}
+
+/** a Blueprints try's note, "Blueprint · <blueprint> · <step>[ · @handle]" → its parts; anything else → null. Pure. */
+export function blueprintNoteOf(note: string | null | undefined): { name: string; label: string; handle: string | null } | null {
+  const parts = (note ?? "").split(" · ");
+  if (parts[0] !== "Blueprint" || parts.length < 3) return null;
+  return { name: parts[1], label: parts[2], handle: parts[3]?.startsWith("@") ? parts[3].slice(1) : null };
+}
+
+/** one try as read back for opening: its run id, when, its stamp (null: a try sent before stamps), its note, the
+ *  inputs the model got and its model (the row's) */
+export type OpenedTry = { id: string; at: number; stamp: StepStamp | null; note: string | null; inputs: Record<string, unknown>; model: string | null };
+
+/** an older try without a stamp: its step from what the model got — the files in order (as added pictures), the
+ *  prompt, the other values as settings */
+function stepFromInputs(base: RunStep, o: OpenedTry): RunStep {
+  const pictures: StepPicture[] = [];
+  const settings: RunStep["settings"] = {};
+  for (const [k, v] of Object.entries(o.inputs)) {
+    if (k === "prompt") continue;
+    if (Array.isArray(v)) {
+      for (const x of v) {
+        const url = typeof x === "string" ? x : x && typeof x === "object" && typeof (x as { url?: unknown }).url === "string" ? (x as { url: string }).url : null;
+        if (url) pictures.push({ ref: `url:${url}`, on: true });
+      }
+    } else if (typeof v === "string" && /^https?:\/\//.test(v)) pictures.push({ ref: `url:${v}`, on: true });
+    else if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") settings[k] = v;
+  }
+  const model = o.model ?? base.model;
+  return {
+    ...base,
+    model,
+    prompt: typeof o.inputs.prompt === "string" ? o.inputs.prompt : base.prompt,
+    settings: { ...base.settings, ...settings },
+    pictures: pictures.length ? pictures : base.pictures,
+    tries: [{ id: o.id, at: o.at, model }],
+    chosen: o.id,
+    skipped: false,
+  };
+}
+
+/** a try opened again → a run on that step: the reel, the frame, the character and the outfit it had; its step and
+ *  every earlier step (`earlier`: the tries that were in use) as they were set, each with that try in use. An older try
+ *  without a stamp gives its own step only, from what the model got. Pure. */
+export function openedRun(bp: Blueprint, target: OpenedTry, earlier: readonly OpenedTry[] = []): RunState {
+  const st = target.stamp;
+  const run = newRun(bp, st?.characterId ?? null);
+  if (st) {
+    run.reel = st.reel;
+    run.frame = st.frame;
+    run.frames = st.frame ? [{ url: st.frame, at: 0 }] : [];
+    run.outfit = st.outfit;
+  }
+  const label = blueprintNoteOf(target.note)?.label;
+  const stepKey = (st && bp.steps.some((s) => s.key === st.step) ? st.step : null) ?? bp.steps.find((s) => s.label === label)?.key ?? bp.steps[0].key;
+  const put = (o: OpenedTry, key: string) => {
+    const base = run.steps[key];
+    if (!base) return;
+    const x = o.stamp;
+    run.steps[key] = x
+      ? { ...base, model: x.model, prompt: x.prompt, settings: { ...x.settings }, pictures: x.pictures, tries: [{ id: o.id, at: o.at, model: x.model }], chosen: o.id, skipped: false }
+      : stepFromInputs(base, o);
+  };
+  for (const o of earlier) if (o.stamp && o.stamp.step !== stepKey) put(o, o.stamp.step);
+  put(target, stepKey);
+  // an optional step before it with nothing in use was skipped then
+  for (const s of bp.steps) {
+    if (s.key === stepKey) break;
+    if (st && s.optional && !st.before[s.key]) run.steps[s.key] = { ...run.steps[s.key], skipped: true };
+  }
+  run.tab = stepKey;
+  return run;
+}

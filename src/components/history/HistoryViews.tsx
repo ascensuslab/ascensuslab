@@ -142,7 +142,7 @@ function Actions({ r, a }: { r: HistRun; a: ViewActions }) {
       </button>
       <span className="hh-ib off" aria-hidden />
       {r.studio ? (
-        <Link href={r.studio.href} className="hh-ib" title={`${ACT_COPY.studio} — ${r.studio.hint}`} aria-label={ACT_COPY.studio} data-act="studio">
+        <Link href={r.studio.href} className="hh-ib" title={`${r.studio.label ?? ACT_COPY.studio} — ${r.studio.hint}`} aria-label={r.studio.label ?? ACT_COPY.studio} data-act="studio">
           <Icon d={ICON.studio} />
         </Link>
       ) : (
@@ -344,7 +344,7 @@ function Card({ r, a }: { r: HistRun; a: ViewActions }) {
           </button>
           {r.studio && (
             <Link href={r.studio.href} className="hh-ob" title={r.studio.hint} data-act="studio">
-              {ACT_COPY.studioShort}
+              {r.studio.label ? "Blueprints" : ACT_COPY.studioShort}
             </Link>
           )}
         </div>
@@ -514,7 +514,7 @@ function PhoneStudio({ r }: { r: HistRun }) {
     <div className="hp-studio" onClick={(e) => e.stopPropagation()}>
       <Link href={r.studio.href} className="hp-ab" title={r.studio.hint} data-act="studio">
         <Icon d={ICON.studio} size={15} />
-        {ACT_COPY.studio}
+        {r.studio.label ?? ACT_COPY.studio}
       </Link>
     </div>
   );

@@ -632,7 +632,7 @@ export default function Lightbox({
             <>
               <Link href={item.studio.href} className="dl ol mk-man" title={item.studio.hint} data-open-studio>
                 <SlidersGlyph size={13} />
-                {OPEN_COPY.row}
+                {item.studio.label ?? OPEN_COPY.row}
               </Link>
               <span className="mk-man-hint">{item.studio.hint}</span>
             </>

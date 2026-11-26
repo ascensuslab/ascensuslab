@@ -155,13 +155,30 @@ export function rowKindOf(r: FromRow): RowKind | null {
   return null;
 }
 
-export type StudioTarget = { mode: StudioMode; from: string; href: string; hint: string };
+export type StudioTarget = { mode: StudioMode; from: string; href: string; hint: string; label?: string };
+/** BP9 (2026-11-26, Bartolic: "it still opens it in the old studio, we need to remove that"): a Blueprints try (its row's
+ *  note "Blueprint · …") opens in Blueprints, every step as it was set */
+export const BLUEPRINT_OPEN = {
+  label: "Open in Blueprints",
+  hint: "Opens Blueprints on this reel with every step as it was set: the reel, the frame, her pictures, the prompt as sent, the model and the results in use. Nothing is spent until you press Generate.",
+} as const;
+export function blueprintTargetOf(r: FromRow | null | undefined): StudioTarget | null {
+  if (!r) return null;
+  const p = paramsOf(r);
+  const runId = workflowRunOf(p);
+  // the origin: the row's note (every Blueprints try has it; the run itself also says params.source "blueprint")
+  if (!runId || !str(p.note).startsWith("Blueprint · ")) return null;
+  const href = `/blueprints?open=${runId}${r.model ? `&model=${encodeURIComponent(r.model)}` : ""}`;
+  return { mode: "video", from: runId, href, hint: BLUEPRINT_OPEN.hint, label: BLUEPRINT_OPEN.label };
+}
 /** /studio/<path>?from=<id> (the mode's path — Video → /studio/wan) */
 export const studioFromHref = (mode: StudioMode, from: string): string => `${modeHref(mode)}?from=${encodeURIComponent(from)}`;
 /** the lightbox's / History's row: an output's row → the Studio's address, or null (hidden). A carousel slide a workflow
  *  made opens from its run (`workflowRef` = the run's workflow: its inputs hold the photo, the plan and her face). */
 export function studioTargetOf(r: FromRow | null | undefined, o: { workflowRef?: string | null } = {}): StudioTarget | null {
   if (!r || !UUID_RE.test(r.id)) return null;
+  const bp = blueprintTargetOf(r);
+  if (bp) return bp;
   const p = paramsOf(r);
   const runId = workflowRunOf(p);
   if (builtinOf(o.workflowRef) === "carousel" && runId) return target("carousel", runId);

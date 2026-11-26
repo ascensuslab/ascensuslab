@@ -391,8 +391,10 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
   check("OS the phone: an opened row's 44 px `Open in the Studio` under its actions (no Open workflow among them)", [count(phone, 'class="hp-studio"'), /class="hp-studio"[\s\S]*?data-act="studio"[^>]*>[\s\S]*?Open in the Studio</.test(phone), count(phone, 'class="hp-ab"')], [1, true, 3]);
   const rv = readFileSync("src/components/history/run/RunView.tsx", "utf8");
   check("OS the run view: the item's `Open in the Studio` (desktop's bar + the phone's row) for a finished item of a built-in the Studio makes, by the item's own run", [
-    /const studio = it && it\.status === "done" \? studioTargetOfRun\(\{ id: it\.runId, slug: m\.ref, batch: false \}\) : null;/.test(rv), (rv.match(/data-rv="studio"/g) ?? []).length,
-  ], [true, 2]);
+    // BP9 repin (2026-11-26): a Blueprints try's item opens in Blueprints first (its note), else the Studio's target
+    /const studio = bpOpen \?\? \(it && it\.status === "done" \? studioTargetOfRun\(\{ id: it\.runId, slug: m\.ref, batch: false \}\) : null\);/.test(rv), (rv.match(/data-rv="studio"/g) ?? []).length,
+    (rv.match(/\{studio\.label \?\? OPEN_COPY\.row\}/g) ?? []).length,
+  ], [true, 2, 2]);
 }
 
 // ── TR (slice AR5): "in Trash" ─────────────────────────────────────────────────────────────────────────────────────
