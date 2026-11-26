@@ -21,7 +21,7 @@ import type { FieldSpec, ModelInfoAnswer } from "@/lib/models/types";
 import { posterUrlOf } from "@/lib/poster";
 import { runShortId } from "@/lib/displayIds";
 import {
-  TRIES, isShapeField, kindOfUrl, newDraft, openedDraft, readDraft, SMART_DURATION, sentSettings, stampOf, studioDefaults, studioNoteOf, withPicture,
+  TRIES, isShapeField, kindOfUrl, newDraft, openedDraft, readDraft, SMART_DURATION, ratioOf, sentSettings, stampOf, studioDefaults, studioNoteOf, withPicture,
   type StudioDraft, type StudioPic, type StudioValue,
 } from "@/lib/studio/play";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -37,6 +37,8 @@ import PromptBox, { promptRefs } from "@/components/blueprints/PromptBox";
 import { useTries } from "@/components/blueprints/useTries";
 import PickSheet, { readTrendingReels, type PickTab, type ReelItem } from "./PickSheet";
 import { useStudioRuns } from "./useStudioRuns";
+import Lightbox from "@/components/lightbox/Lightbox";
+import type { LbItem } from "@/components/lightbox/lightboxModel";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { useMediaSize } from "./useMediaSize";
 import ShapePicker from "./ShapePicker";
@@ -215,6 +217,35 @@ export default function StudioPlay() {
   const firstPic = pics.find((p) => p.kind === "image");
   const firstSizeRead = firstPic ? sizes.get(firstPic.url) : null;
   const firstSize = firstSizeRead === undefined ? undefined : firstSizeRead ? { w: firstSizeRead.w, h: firstSizeRead.h } : null;
+  // a reference opened big (Bartolic: "when we click on reference it should display bigger") — THE lightbox, ← → through
+  // the references in their order
+  const [lb, setLb] = useState<string | null>(null);
+  const lbItems = useMemo<LbItem[]>(
+    () =>
+      pics.map((p, i) => {
+        const s = sizes.get(p.url);
+        const ar = s ? s.w / s.h : p.kind === "video" ? 9 / 16 : 3 / 4;
+        return {
+          key: p.url,
+          url: p.url,
+          video: p.kind === "video",
+          ar,
+          ratio: s ? ratioOf(s.w, s.h) : "",
+          id: `Reference ${i + 1}`,
+          name: p.label || p.from,
+          sub: p.from,
+          seconds: s?.seconds ?? 0,
+          sources: [],
+          info: [{ label: "From", value: p.from || "—" }],
+          file: { type: (p.url.split("?")[0].match(/\.([a-z0-9]+)$/i)?.[1] ?? "").toUpperCase() || (p.kind === "video" ? "MP4" : "PNG"), bytes: null },
+          link: null,
+          thumb: p.url,
+        };
+      }),
+    // sizes: the shared map, read again on each render the reads cause
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [pics, sizes, sizes.size],
+  );
   const formValues = useMemo<Record<string, FieldValue>>(() => (model ? { ...initialValues(model.fields), ...studioDefaults(model.fields), ...settings } : {}), [model, settings]);
   const panel = model ? panelOf(model, formValues) : null;
   const sent = model ? sentSettings(model.fields, settings, firstSize) : { settings: {}, waiting: false };
@@ -492,10 +523,10 @@ export default function StudioPlay() {
                   const num = vid ? `Video ${++vidN}` : String(++imgN);
                   return (
                     <div key={p.url} className="bp-pic st-pic" title={`${p.label} · ${p.from}`}>
-                      <span className="th">
+                      <button type="button" className="th st-big" onClick={() => setLb(p.url)} aria-label={`See ${p.label || "it"} bigger`} title="See it bigger">
                         <Media url={p.url} kind={p.kind} />
                         <span className="n">{num}</span>
-                      </span>
+                      </button>
                       <span className="nm">{p.label || p.from}</span>
                       <button type="button" className="rm" onClick={() => togglePic(p)} aria-label={`Remove ${p.label}`}>
                         {Icon.x(9)}
@@ -673,6 +704,7 @@ export default function StudioPlay() {
           ) : null}
         </main>
       </div>
+      <Lightbox items={lbItems} openKey={lb} onOpen={setLb} />
       {sheet ? (
         <PickSheet
           start={sheet.tab}

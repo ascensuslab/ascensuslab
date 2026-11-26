@@ -132,7 +132,7 @@ export default function PickSheet({ start, reel, characters, characterId, agency
           ) : tab === "characters" ? (
             <CharactersTab characters={characters} characterId={characterId} tile={tile} />
           ) : tab === "library" ? (
-            <LibraryTab characterId={characterId} tile={tile} />
+            <LibraryTab characters={characters} characterId={characterId} tile={tile} />
           ) : tab === "results" ? (
             <ResultsTab tile={tile} />
           ) : (
@@ -370,22 +370,31 @@ function CharactersTab({ characters, characterId, tile }: { characters: Characte
 }
 
 const KIND_LABEL: Record<WardrobeKind, string> = { outfit: "Outfits", background: "Backgrounds", misc: "Props" };
-function LibraryTab({ characterId, tile }: { characterId: string | null; tile: (p: StudioPic, sub?: string) => React.ReactNode }) {
+/** the Library by kind, filtered by character (Bartolic, 2026-11-26: "the outfits/clothes it should be a way to filter
+ *  with the models"): Everyone, then each character with something of this kind (her count); her clean folder first */
+function LibraryTab({ characters, characterId, tile }: { characters: CharacterWithAssets[] | null; characterId: string | null; tile: (p: StudioPic, sub?: string) => React.ReactNode }) {
   const [items, setItems] = useState<WardrobeItem[] | null>(null);
   const [kind, setKind] = useState<WardrobeKind>("outfit");
-  const [hers, setHers] = useState(true);
+  /** undefined = not picked yet (the Studio's character when she has some, else everyone); null = everyone */
+  const [who, setWho] = useState<string | null | undefined>(undefined);
   useEffect(() => {
     fetchWardrobe()
       .then(setItems)
       .catch(() => setItems([]));
   }, []);
+  const ofKind = useMemo(() => (items ?? []).filter((it) => it.kind === kind), [items, kind]);
+  const counts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const it of ofKind) for (const c of it.characters ?? []) m.set(c, (m.get(c) ?? 0) + 1);
+    return m;
+  }, [ofKind]);
+  const people = (characters ?? []).filter((c) => counts.has(c.id));
+  const cur = who === undefined ? (characterId && counts.has(characterId) ? characterId : null) : who && counts.has(who) ? who : null;
   const list = useMemo(() => {
-    const ofKind = (items ?? []).filter((it) => it.kind === kind);
-    const mine = characterId ? ofKind.filter((it) => (it.characters ?? []).includes(characterId)) : [];
-    const pick = hers && mine.length ? mine : ofKind;
-    const rank = (it: WardrobeItem) => (characterId && (it.paths?.[characterId] ?? "").startsWith("clean") ? 0 : 1);
+    const pick = cur ? ofKind.filter((it) => (it.characters ?? []).includes(cur)) : ofKind;
+    const rank = (it: WardrobeItem) => (cur && (it.paths?.[cur] ?? "").startsWith("clean") ? 0 : 1);
     return [...pick].sort((a, b) => rank(a) - rank(b) || a.folder.localeCompare(b.folder) || a.sort - b.sort);
-  }, [items, kind, hers, characterId]);
+  }, [ofKind, cur]);
   return (
     <>
       <div className="st-chips">
@@ -394,15 +403,26 @@ function LibraryTab({ characterId, tile }: { characterId: string | null; tile: (
             {KIND_LABEL[k]}
           </button>
         ))}
-        {characterId ? (
-          <>
-            <span className="sp" />
-            <button type="button" className={hers ? "on" : undefined} onClick={() => setHers((x) => !x)} aria-pressed={hers}>
-              Only hers
-            </button>
-          </>
-        ) : null}
       </div>
+      {people.length ? (
+        <div className="bp-chars st-libwho" role="group" aria-label="Whose">
+          <button type="button" className={`bp-char${cur === null ? " on" : ""}`} onClick={() => setWho(null)} aria-pressed={cur === null}>
+            <span className="nm">Everyone</span>
+            <span className="ct">{ofKind.length}</span>
+          </button>
+          {people.map((x) => {
+            const av = characterAvatar(x);
+            const on = cur === x.id;
+            return (
+              <button key={x.id} type="button" className={`bp-char${on ? " on" : ""}`} onClick={() => setWho(x.id)} aria-pressed={on}>
+                <span className="av">{av ? <img src={thumbUrl(av, 64)} onError={thumbFallback} alt="" /> : null}</span>
+                <span className="nm">{x.name}</span>
+                <span className="ct">{counts.get(x.id)}</span>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
       {items === null ? <div className="bp-note">Loading…</div> : null}
       {items && !list.length ? <div className="bp-note">Nothing here in the Library yet.</div> : null}
       <div className="st-grid">{list.map((it) => tile({ url: it.url, kind: "image", label: it.description || it.name || "Library picture", from: "Library" }, it.folder || undefined))}</div>
