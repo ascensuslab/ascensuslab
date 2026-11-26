@@ -106,10 +106,10 @@ export default function PickSheet({ start, reel, characters, characterId, agency
   };
 
   return (
-    <div className="bp-ov st-ov" onClick={onClose} role="dialog" aria-modal="true" aria-label="Add a picture">
+    <div className="bp-ov st-ov" onClick={onClose} role="dialog" aria-modal="true" aria-label={takesVideo ? "Add media" : "Add a picture"}>
       <div className="bp-sheet st-sheet" ref={box} onClick={(e) => e.stopPropagation()}>
         <div className="hd">
-          <span className="t">Add a picture</span>
+          <span className="t">{takesVideo ? "Add media" : "Add a picture"}</span>
           <span className="sp" />
           <button type="button" className="bp-use" onClick={onClose}>
             Done

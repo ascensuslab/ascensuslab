@@ -474,7 +474,7 @@ export default function StudioPlay() {
             </section>
             <section className="bp-sec">
               <div className="hd">
-                <span className="l">Pictures</span>
+                <span className="l">{takes.video ? "Media" : "Pictures"}</span>
                 <span className="c">
                   {takes.line} · sent in this order
                 </span>
@@ -513,7 +513,7 @@ export default function StudioPlay() {
                 })}
                 {takes.any && !(full("image") && (!takes.video || full("video"))) ? (
                   <div className="bp-pic add">
-                    <button type="button" className="th" onClick={() => setSheet({ tab: "trending", reel: null })} aria-label="Add a picture">
+                    <button type="button" className="th" onClick={() => setSheet({ tab: "trending", reel: null })} aria-label={takes.video ? "Add media" : "Add a picture"}>
                       {Icon.plus(18)}
                     </button>
                     <span className="nm">Add</span>
