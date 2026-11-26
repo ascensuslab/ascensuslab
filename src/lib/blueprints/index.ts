@@ -24,6 +24,7 @@ export const DAILY_MODELS: Readonly<Record<"image" | "video", readonly { id: str
   video: [
     { id: "alibaba/wan-3.0-prime/reference-to-video", label: "Wan 3.0 Prime" },
     { id: "bytedance/seedance-2.5/reference-to-video", label: "Seedance 2.5" },
+    { id: "bytedance/seedance-2.5-flash/reference-to-video", label: "Seedance 2.5 Flash" },
     { id: "alibaba/wan-3.0/reference-to-video", label: "Wan 3.0" },
   ],
 };
