@@ -105,6 +105,16 @@ check("the last step, chosen: New reel", nextOf(bp, { ...run, tab: "video" }, ()
   check("another girl with her lines: her hair and tattoos go in", [a1.includes("images 2 and 4, her long straight black hair, and the body"), a1.includes("same designs and places (a small rose on her left wrist);"), v1.includes("shown in @Image4: a small rose on her left wrist. Every tattoo")], [true, true, true]);
   check("an edited prompt is kept as written (its {{…}} parts still filled)", [promptSent(bp, sw, "my own words", aria), fillLook("x{{hair: her <hair>}}y{{tattoos:T||N}}", ariaHair)], ["my own words", "x her long straight black hairyT"]);
 }
+{
+  // BP7 (2026-11-26, Bartolic: "we should have a 'general' blueprint"): General leads (the default, Trending's reels go
+  // there); nothing of Anna in it, even for Anna; her lines when she has them
+  const g = BLUEPRINTS[0];
+  const anna = lookOf({ name: "Anna Lush", settings: {} });
+  const isa = lookOf({ name: "Isa", settings: { hair: "short blonde bob", tattoos: "a star behind her right ear" } });
+  const sent = (look: ReturnType<typeof lookOf>) => g.steps.map((s) => promptSent(g, s, s.prompt, look)).join("\n");
+  check("General: first, no own character; same steps and models as Anna walking reels", [g.id, g.own ?? null, g.steps.map((s) => `${s.key}:${s.model}`).join(" ")], ["general", null, bp.steps.map((s) => `${s.key}:${s.model}`).join(" ")]);
+  check("General: no Anna hair or tattoos, for Anna too; Isa's lines go in", [/dark-brown|sleeve|right thigh|script|\{\{/.test(sent(anna)), sent(isa).includes("her short blonde bob"), sent(isa).includes("(a star behind her right ear)")], [false, true, true]);
+}
 check("a stored run reads back; another blueprint's or junk → null", [readRun(JSON.parse(JSON.stringify(run)), bp)?.tab, readRun({ v: 1, blueprint: "x", steps: {} }, bp), readRun("junk", bp)], ["video", null, null]);
 
 console.log(`${pass}/${pass + fail} OK`);

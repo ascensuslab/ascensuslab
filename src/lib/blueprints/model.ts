@@ -25,6 +25,8 @@ export type Reel = { id: string; url: string; seconds: number; poster: string | 
 export type Frame = { url: string; at: number };
 export type RunState = {
   v: 1;
+  /** this reel's id in its batch (stable while reels are added and removed) */
+  rid: string;
   blueprint: string;
   characterId: string | null;
   reel: Reel | null;
@@ -34,6 +36,8 @@ export type RunState = {
   frames: Frame[];
   frame: string | null;
   outfit: { id: string; url: string } | null;
+  /** a reel handed over (a Trending id) whose clip is still being brought */
+  pending?: string;
   /** "reel" or a step's key */
   tab: string;
   steps: Record<string, RunStep>;
@@ -53,9 +57,12 @@ export const freshStep = (s: BlueprintStep): RunStep => ({
   skipped: false,
 });
 
+const newRid = () => Math.random().toString(36).slice(2, 10);
+
 export function newRun(bp: Blueprint, characterId: string | null = null): RunState {
   return {
     v: 1,
+    rid: newRid(),
     blueprint: bp.id,
     characterId,
     reel: null,
@@ -90,6 +97,7 @@ export function readRun(v: unknown, bp: Blueprint): RunState | null {
   const tab = r.tab === REEL_TAB || bp.steps.some((s) => s.key === r.tab) ? (r.tab as string) : REEL_TAB;
   return {
     v: 1,
+    rid: typeof r.rid === "string" && r.rid ? r.rid : newRid(),
     blueprint: bp.id,
     characterId: typeof r.characterId === "string" ? r.characterId : null,
     reel: r.reel && typeof r.reel.url === "string" ? r.reel : null,
@@ -97,9 +105,101 @@ export function readRun(v: unknown, bp: Blueprint): RunState | null {
     frames: Array.isArray(r.frames) ? r.frames.filter((f) => f && typeof f.url === "string") : [],
     frame: typeof r.frame === "string" ? r.frame : null,
     outfit: r.outfit && typeof r.outfit.url === "string" ? r.outfit : null,
+    ...(typeof r.pending === "string" && !(r.reel && typeof r.reel.url === "string") ? { pending: r.pending } : {}),
     tab,
     steps,
   };
+}
+
+// ── a batch: several reels through the same blueprint ─────────────────────────────────────────────────────────────
+/** the reels being worked on together (one character, one blueprint); `active` = the reel on screen (its rid) */
+export type Batch = { v: 1; blueprint: string; runs: RunState[]; active: string };
+
+export const newBatch = (bp: Blueprint, characterId: string | null = null): Batch => {
+  const r = newRun(bp, characterId);
+  return { v: 1, blueprint: bp.id, runs: [r], active: r.rid };
+};
+
+/** a stored batch read back (a stored single run becomes a batch of one); junk → null. Pure. */
+export function readBatch(v: unknown, bp: Blueprint): Batch | null {
+  if (!v || typeof v !== "object") return null;
+  const b = v as Partial<Batch>;
+  if (!Array.isArray(b.runs)) {
+    const one = readRun(v, bp);
+    return one ? { v: 1, blueprint: bp.id, runs: [one], active: one.rid } : null;
+  }
+  if (b.blueprint !== bp.id) return null;
+  const runs = b.runs.map((r) => readRun(r, bp)).filter((r): r is RunState => !!r);
+  if (!runs.length) return null;
+  const active = runs.some((r) => r.rid === b.active) ? (b.active as string) : runs[0].rid;
+  return { v: 1, blueprint: bp.id, runs, active };
+}
+
+/** reels handed over (Trending's ids) → added to the batch as runs waiting for their clip; an untouched empty reel
+ *  (no reel, nothing generated) gives its place. The first new one goes on screen. Pure. */
+export function addPending(b: Batch, bp: Blueprint, ids: readonly string[], characterId: string | null): Batch {
+  const have = new Set(b.runs.map((r) => r.reel?.id ?? r.pending ?? ""));
+  const fresh = ids.filter((id, i) => id && !have.has(id) && ids.indexOf(id) === i);
+  const keep = b.runs.filter((r) => r.reel || r.pending || Object.values(r.steps).some((s) => s.tries.length));
+  const charId = characterId ?? keep[0]?.characterId ?? b.runs[0]?.characterId ?? null;
+  const added = fresh.map((id) => ({ ...newRun(bp, charId), pending: id }));
+  const runs = [...keep, ...added].map((r) => (charId ? withCharacter(r, charId) : r));
+  if (!runs.length) return newBatch(bp, charId);
+  return { ...b, runs, active: added[0]?.rid ?? (runs.some((r) => r.rid === b.active) ? b.active : runs[0].rid) };
+}
+
+/** where a reel stands on a step, for the reel strip and the all-reels view */
+export type StepStand =
+  | { kind: "blocked"; why: string }
+  | { kind: "ready" }
+  | { kind: "working"; id: string; at: number }
+  | { kind: "review"; id: string; url: string }
+  | { kind: "chosen"; id: string; url: string }
+  | { kind: "failed"; id: string; error: string }
+  | { kind: "skipped" };
+
+export type TryLook = { status: "working" | "done" | "failed"; url: string | null; error: string | null };
+
+/** one reel on one step: chosen → its result; else the newest try (working / to review / failed); else whether it can
+ *  go (every ticked picture there, a character). `errs` = tries that failed before a row existed. Pure. */
+export function standOf(o: {
+  bp: Blueprint;
+  run: RunState;
+  stepKey: string;
+  character: Pick<CharacterWithAssets, "assets" | "templates"> | null;
+  tries: Readonly<Record<string, TryLook | undefined>>;
+  errs?: Readonly<Record<string, string | undefined>>;
+}): StepStand {
+  const s = o.run.steps[o.stepKey];
+  if (!s) return { kind: "blocked", why: "Unknown step." };
+  const look = (id: string) => o.tries[id];
+  const chosenUrl = (k: string) => {
+    const id = o.run.steps[k]?.chosen;
+    const t = id ? look(id) : undefined;
+    return t?.status === "done" ? t.url : null;
+  };
+  if (s.chosen) {
+    const url = chosenUrl(o.stepKey);
+    if (url) return { kind: "chosen", id: s.chosen, url };
+  }
+  const t0 = s.tries[0];
+  if (t0) {
+    const err = o.errs?.[t0.id];
+    const t = look(t0.id);
+    if (err || t?.status === "failed") return { kind: "failed", id: t0.id, error: err ?? t?.error ?? "The run failed." };
+    if (!t || t.status === "working") return { kind: "working", id: t0.id, at: t0.at };
+    if (t.url) {
+      // a newer try is still to review; an older done one may be there too
+      return { kind: "review", id: t0.id, url: t.url };
+    }
+  }
+  if (s.skipped) return { kind: "skipped" };
+  if (!o.run.characterId) return { kind: "blocked", why: "Pick a character." };
+  if (!o.run.reel) return { kind: "blocked", why: o.run.pending ? "Bringing the reel…" : "Pick a reel." };
+  const ctx: ResolveCtx = { bp: o.bp, run: o.run, stepKey: o.stepKey, character: o.character, chosenUrl };
+  const miss = s.pictures.map((p) => (p.on ? resolveRef(p.ref, ctx) : null)).find((r) => r && !r.url);
+  if (miss && "missing" in miss) return { kind: "blocked", why: miss.missing };
+  return { kind: "ready" };
 }
 
 // ── her pictures ────────────────────────────────────────────────────────────────────────────────────────────────

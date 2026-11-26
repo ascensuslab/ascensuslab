@@ -240,7 +240,7 @@ export function ToolsSaved({ n, ids, idsN, onMove, onDownload, busy, onRemove, r
 /** the set bar (desktop): the selection pill · the tools pill · `Do in the Studio` · `Done` (gap 8, the right end of
  *  header row 1). `title` = the count in words ("7 reels" / "5 reels and 2 posts"); `canDo` = the set holds something the
  *  Studio takes (else Do in the Studio is off, at .4). */
-export function ActionSetBar({ n, hidden, allN, title, onSelectAll, onClear, tools, canDo, onDo, onDone }: {
+export function ActionSetBar({ n, hidden, allN, title, onSelectAll, onClear, tools, canDo, onDo, onDone, doLabel = PANEL_COPY.doInStudio, doTip = PANEL_COPY.doTip }: {
   n: number;
   hidden: number;
   /** `Select all {n}` */
@@ -252,6 +252,9 @@ export function ActionSetBar({ n, hidden, allN, title, onSelectAll, onClear, too
   canDo: boolean;
   onDo: () => void;
   onDone: () => void;
+  /** the black button's words and tip (Trending: Open in Blueprints; else Do in the Studio) */
+  doLabel?: string;
+  doTip?: string;
 }) {
   const all = TR_COPY.selectAll(allN);
   return (
@@ -270,9 +273,9 @@ export function ActionSetBar({ n, hidden, allN, title, onSelectAll, onClear, too
       <div className="tr-pill" role="group" aria-label={PANEL_COPY.tools} data-tools>
         {tools}
       </div>
-      <button type="button" className="tr-do" aria-disabled={!canDo} title={PANEL_COPY.doTip} onClick={canDo ? onDo : undefined} data-do-studio>
+      <button type="button" className="tr-do" aria-disabled={!canDo} title={doTip} onClick={canDo ? onDo : undefined} data-do-studio>
         <StudioGlyph size={14} />
-        {PANEL_COPY.doInStudio}
+        {doLabel}
       </button>
       <button type="button" className="tr-quiet" title={PANEL_COPY.doneTip} onClick={onDone} data-select-done>
         {TR_COPY.selectDone}
@@ -282,14 +285,14 @@ export function ActionSetBar({ n, hidden, allN, title, onSelectAll, onClear, too
 }
 
 /** the phone's action bar per the rule: the tools (44 × 48 icon buttons) + the black `Do in the Studio` (flex 1, 48) */
-export function PhoneActionBar({ tools, canDo, onDo }: { tools: ReactNode; canDo: boolean; onDo: () => void }) {
+export function PhoneActionBar({ tools, canDo, onDo, doLabel = PANEL_COPY.doInStudio, doTip = PANEL_COPY.doTip }: { tools: ReactNode; canDo: boolean; onDo: () => void; doLabel?: string; doTip?: string }) {
   return (
     <div className="hl-abar tr-abar" role="toolbar" aria-label={TR_COPY.select} data-sel-bar>
       <span className="hl-glass up" aria-hidden="true" />
       {tools}
-      <button type="button" className="pri do" aria-disabled={!canDo} title={PANEL_COPY.doTip} onClick={canDo ? onDo : undefined} data-do-studio>
+      <button type="button" className="pri do" aria-disabled={!canDo} title={doTip} onClick={canDo ? onDo : undefined} data-do-studio>
         <StudioGlyph size={16} />
-        <span className="t">{PANEL_COPY.doInStudio}</span>
+        <span className="t">{doLabel}</span>
       </button>
     </div>
   );

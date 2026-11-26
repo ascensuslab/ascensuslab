@@ -35,7 +35,6 @@ import { savedHref, type LbSaved } from "@/components/saved/SaveRows";
 import { saveCharacterOf } from "@/components/saved/savedView";
 import { clearInputs } from "@/components/trending/copy/useCopyData";
 import { ActionSetBar, PhoneActionBar, PhoneSelSummary, ToolsTrending, useTrendingDownload } from "@/components/trending/TrendingSelect";
-import StudioPanel from "@/components/trending/panel/StudioPanel";
 import { countWordsOf, setShapeOf } from "@/components/trending/panel/panelModel";
 import RecreateSheet from "@/components/trending/RecreateSheet";
 import { RC_COPY, libraryPick, recreateSetOf } from "@/components/trending/recreateModel";
@@ -123,6 +122,8 @@ import "@/components/trending/trending.css";
 import "@/components/trending/panel/panel.css";
 
 const SHAPE_KEY = "rs.trending.shape";
+/** Select's black button: the set's reels to Blueprints (it was the Studio panel; Saved keeps that) */
+const BP_DO = { label: "Open in Blueprints", tip: "Its reels go to Blueprints as a batch: pick each frame, then Generate all, step by step" } as const;
 const COLS_KEY = "rs.trending.cols";
 const CHAR_KEY = "rs.trending.character";
 /** the Trending tab is read whole up to this many reels; a profile's library this many, then on scroll */
@@ -276,9 +277,16 @@ export default function TrendingPage() {
     setPanel(null);
     setRecreateOpen(true);
   };
-  const openPanel = () => {
+  // the set's reels go to Blueprints (a batch there: frames, then Generate all per step); the character is the set's own
+  // when every reel shares one, else the page's Character filter
+  const reelIds = shape.entries.filter((e) => e.kind === "reel").map((e) => e.id);
+  const openBlueprints = () => {
+    if (!reelIds.length) return;
+    const forId = saveCharacterOf(bar.rows.map((r) => r.character?.id ?? null), char?.id ?? null);
+    setSelState(null);
     setRecreateOpen(false);
-    setPanel("open");
+    setPanel(null);
+    router.push(`/blueprints?reels=${reelIds.map(encodeURIComponent).join(",")}${forId ? `&for=${encodeURIComponent(forId)}` : ""}`);
   };
   const endSelect = () => {
     setSelState(null);
@@ -712,9 +720,11 @@ export default function TrendingPage() {
       onSelectAll={selectAll}
       onClear={clearSel}
       tools={toolsOf(false)}
-      canDo={shape.main !== null}
-      onDo={openPanel}
+      canDo={reelIds.length > 0}
+      onDo={openBlueprints}
       onDone={endSelect}
+      doLabel={BP_DO.label}
+      doTip={BP_DO.tip}
     />
   );
 
@@ -994,7 +1004,7 @@ export default function TrendingPage() {
           {sheetBody}
         </FilterSheetFrame>
       )}
-      {phone && selOn && <PhoneActionBar tools={toolsOf(true)} canDo={shape.main !== null} onDo={openPanel} />}
+      {phone && selOn && <PhoneActionBar tools={toolsOf(true)} canDo={reelIds.length > 0} onDo={openBlueprints} doLabel={BP_DO.label} doTip={BP_DO.tip} />}
       {selOn && setSave !== undefined && bar.rows.length > 0 && (
         <SavePicker
           mode={{ kind: "save", ids: bar.rows.map((r) => r.item.id), characterId: saveCharacterOf(bar.rows.map((r) => r.character?.id ?? null), char?.id ?? null) }}
@@ -1005,22 +1015,6 @@ export default function TrendingPage() {
             setSetSave(undefined);
             markSaved(bar.rows.map((r) => r.item.id));
             toast({ kind: "ok", title: SAVED_COPY.savedTo(d.folder.path), action: { label: SAVED_COPY.open, run: () => router.push(savedHref(d.folder.id)) } });
-          }}
-        />
-      )}
-      {selOn && panel && (
-        <StudioPanel
-          shape={shape}
-          src="trending"
-          forIds={bar.rows.map((r) => r.character?.id ?? null)}
-          hint={char?.id ?? null}
-          collapsed={panel === "collapsed"}
-          phone={phone}
-          onCollapse={() => setPanel("collapsed")}
-          onExpand={() => setPanel("open")}
-          onOpened={(href) => {
-            endSelect();
-            router.push(href);
           }}
         />
       )}
