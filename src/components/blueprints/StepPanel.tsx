@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { modelLabel, type Blueprint, type BlueprintStep } from "@/lib/blueprints";
 import {
-  REF_VIDEO_MAX_S, buildInputs, stampOf, characterPictures, kindOfUrl, resolveRef, shownSettings, standOf,
+  REF_VIDEO_MAX_S, buildInputs, stampOf, characterPictureGroups, kindOfUrl, resolveRef, shownSettings, standOf,
   type ResolveCtx, type RunState, type RunStep, type StepStand,
 } from "@/lib/blueprints/model";
 import type { CharacterWithAssets } from "@/lib/characters";
@@ -669,7 +669,7 @@ function AddSheet({ character, run, tries, onPick, onClose }: {
 }) {
   const file = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
-  const hers = characterPictures(character);
+  const hers = characterPictureGroups(character);
   const made = Object.values(run.steps)
     .flatMap((s) => s.tries)
     .map((t) => tries[t.id])
@@ -715,8 +715,14 @@ function AddSheet({ character, run, tries, onPick, onClose }: {
             </>
           ) : null}
           <div className="l">{character ? `${character.name}'s pictures` : "Her pictures"}</div>
-          {!hers.length ? <div className="bp-note">{character ? "No pictures yet." : "Pick a character on the Reel tab."}</div> : null}
-          <div className="bp-addg">{hers.map((p) => tile(p.url, p.label))}</div>
+          {!hers.pictures.length ? <div className="bp-note">{character ? "No pictures yet." : "Pick a character on the Reel tab."}</div> : null}
+          <div className="bp-addg">{hers.pictures.map((p) => tile(p.url, p.label))}</div>
+          {hers.templates.length ? (
+            <>
+              <div className="l">{character ? `${character.name}'s templates` : "Her templates"}</div>
+              <div className="bp-addg tpl">{hers.templates.map((p) => tile(p.url, p.label))}</div>
+            </>
+          ) : null}
         </div>
       </div>
     </div>

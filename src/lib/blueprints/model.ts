@@ -1,7 +1,7 @@
 // The blueprint page's logic, pure (the page and scripts/blueprints-golden.mts read it): one run's state, her pictures
 // in a sensible order, a picture reference → its file, and a step's pictures + prompt + settings → the model's inputs.
 
-import type { CharacterAsset, CharacterWithAssets } from "@/lib/characters";
+import { isTemplateAsset, type CharacterAsset, type CharacterWithAssets } from "@/lib/characters";
 import { SLOT_TEMPLATES, slotDef } from "@/lib/characterSlots";
 import type { FieldSpec } from "@/lib/models/types";
 import type { Blueprint, BlueprintStep, PictureRef } from "./types";
@@ -205,15 +205,19 @@ export function standOf(o: {
 }
 
 // ── her pictures ────────────────────────────────────────────────────────────────────────────────────────────────
-export type Pic = { ref: PictureRef; url: string; label: string };
+/** `template` = a composed sheet of her (her made templates, an extra labelled "… sheet"); `picture` = one reference */
+export type PicGroup = "picture" | "template";
+export type Pic = { ref: PictureRef; url: string; label: string; group: PicGroup };
 
-/** the order her pictures are offered in: her face, the face sheets, the face turned; her body, the body sheet, the
- *  body turned and posed; the expressions; then every other picture of hers */
-const ORDER: readonly (number | string)[] = [1, "face-front", "faces", 2, 3, 4, 5, 8, "bodies", 9, 10, 11, 6, 7, 12, 13, 14, 15, 16, 17, 18];
+/** the order her pictures are offered in: her face, the face turned; her body, the body turned and posed; the
+ *  expressions; then every other picture of hers. Her templates come apart, in TEMPLATE_ORDER, then her sheets. */
+const ORDER: readonly number[] = [1, 2, 3, 4, 5, 8, 9, 10, 11, 6, 7, 12, 13, 14, 15, 16, 17, 18];
+const TEMPLATE_ORDER: readonly string[] = ["face-front", "faces", "bodies"];
 
 const templateName = (key: string) => SLOT_TEMPLATES.find((t) => t.key === key)?.name ?? key;
 
-/** every picture of hers, in ORDER, each once. Pure. */
+/** every picture of hers, each once: her single pictures (slots in ORDER, then her other extras), then her templates
+ *  (the made ones, then the extras labelled as sheets). Pure. */
 export function characterPictures(c: Pick<CharacterWithAssets, "assets" | "templates"> | null): Pic[] {
   if (!c) return [];
   const all: CharacterAsset[] = Object.values(c.assets ?? {}).flat();
@@ -226,18 +230,25 @@ export function characterPictures(c: Pick<CharacterWithAssets, "assets" | "templ
     seen.add(p.url);
     out.push(p);
   };
-  for (const o of ORDER) {
-    if (typeof o === "number") {
-      const a = bySlot.get(o);
-      if (a) push({ ref: `slot:${o}`, url: a.url, label: slotDef(o)?.name ?? `Slot ${o}` });
-    } else {
-      const url = c.templates?.[o];
-      if (url) push({ ref: `template:${o}`, url, label: `${templateName(o)} sheet` });
-    }
-  }
+  const extra = (a: CharacterAsset): Pic => ({ ref: `url:${a.url}`, url: a.url, label: a.label?.trim() || a.name?.trim() || "Her picture", group: isTemplateAsset(a) ? "template" : "picture" });
   const rest = all.filter((a) => typeof a.slot !== "number").sort((a, b) => a.sort - b.sort);
-  for (const a of rest) push({ ref: `url:${a.url}`, url: a.url, label: a.label?.trim() || a.name?.trim() || "Her picture" });
+  for (const n of ORDER) {
+    const a = bySlot.get(n);
+    if (a) push({ ref: `slot:${n}`, url: a.url, label: slotDef(n)?.name ?? `Slot ${n}`, group: "picture" });
+  }
+  for (const a of rest) if (!isTemplateAsset(a)) push(extra(a));
+  for (const k of TEMPLATE_ORDER) {
+    const url = c.templates?.[k];
+    if (url) push({ ref: `template:${k}`, url, label: `${templateName(k)} sheet`, group: "template" });
+  }
+  for (const a of rest) if (isTemplateAsset(a)) push(extra(a));
   return out;
+}
+
+/** her pictures in their two groups, each in characterPictures' order. Pure. */
+export function characterPictureGroups(c: Pick<CharacterWithAssets, "assets" | "templates"> | null): { pictures: Pic[]; templates: Pic[] } {
+  const all = characterPictures(c);
+  return { pictures: all.filter((p) => p.group === "picture"), templates: all.filter((p) => p.group === "template") };
 }
 
 // ── a reference → its file ──────────────────────────────────────────────────────────────────────────────────────

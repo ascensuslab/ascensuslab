@@ -6,7 +6,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { characterAvatar, type CharacterWithAssets } from "@/lib/characters";
-import { characterPictures } from "@/lib/blueprints/model";
+import { characterPictureGroups } from "@/lib/blueprints/model";
 import { REF_VIDEO_MAX_S, kindOfUrl, type StudioPic } from "@/lib/studio/play";
 import { createClient } from "@/lib/supabase/client";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -347,7 +347,8 @@ function ReelView({ opened, setOpened, takesVideo, onAdd }: {
 function CharactersTab({ characters, characterId, tile }: { characters: CharacterWithAssets[] | null; characterId: string | null; tile: (p: StudioPic) => React.ReactNode }) {
   const [cid, setCid] = useState<string | null>(characterId ?? characters?.[0]?.id ?? null);
   const c = characters?.find((x) => x.id === (cid ?? characters?.[0]?.id)) ?? null;
-  const pics = characterPictures(c);
+  const { pictures, templates } = characterPictureGroups(c);
+  const asPic = (p: { url: string; label: string }): StudioPic => ({ url: p.url, kind: kindOfUrl(p.url), label: p.label, from: c?.name ?? "" });
   if (characters === null) return <div className="bp-note">Loading…</div>;
   if (!characters.length) return <div className="bp-note">No characters yet.</div>;
   return (
@@ -364,7 +365,14 @@ function CharactersTab({ characters, characterId, tile }: { characters: Characte
           );
         })}
       </div>
-      {pics.length ? <div className="st-grid">{pics.map((p) => tile({ url: p.url, kind: kindOfUrl(p.url), label: p.label, from: c?.name ?? "" }))}</div> : <div className="bp-note">{c?.name} has no reference pictures yet.</div>}
+      <div className="st-glabel">Pictures</div>
+      {pictures.length ? <div className="st-grid">{pictures.map((p) => tile(asPic(p)))}</div> : <div className="bp-note">{c?.name} has no reference pictures yet.</div>}
+      {templates.length ? (
+        <>
+          <div className="st-glabel">Templates</div>
+          <div className="st-grid tpl">{templates.map((p) => tile(asPic(p)))}</div>
+        </>
+      ) : null}
     </>
   );
 }

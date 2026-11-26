@@ -297,6 +297,9 @@ button.bp-media.vid{cursor:default}
 .bp-addt .m img,.bp-addt .m video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .bp-addt:hover .m{box-shadow:0 0 0 2px var(--m-ink)}
 .bp-addt .nm{font-size:11px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bp-addg.tpl{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+.bp-addg.tpl .m img,.bp-addg.tpl .m video{object-fit:contain}
+.bp-addg.tpl .bp-addt .m::before{padding-top:75%}
 
 
 /* ═══ the batch: the reel strip under the bar, Generate all, the all-reels view ═══ */
