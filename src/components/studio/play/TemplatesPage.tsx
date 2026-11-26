@@ -10,7 +10,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { readTemplateRef, ratioOf, type StudioTemplate, type StudioTemplateRef } from "@/lib/studio/play";
+import { readTemplateRef, ratioOf, templateTries, type StudioTemplate, type StudioTemplateRef } from "@/lib/studio/play";
 import { modelLabel } from "@/lib/blueprints";
 import { runShortId } from "@/lib/displayIds";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -23,31 +23,35 @@ import Lightbox from "@/components/lightbox/Lightbox";
 import type { LbItem } from "@/components/lightbox/lightboxModel";
 import { useTemplates } from "./useTemplates";
 import { useMediaSize } from "./useMediaSize";
-import { fetchCharacters } from "@/lib/characters";
-import { pencil, tagNames, TagChips, type TagCharacter } from "./TemplatePicker";
+import { characterAvatar, fetchCharacters } from "@/lib/characters";
+import { pencil, tagsOf, TagAvatar, TagChips, TagList, type TagCharacter } from "./TemplatePicker";
 
-/** a try made from a template */
-type TplTry = { id: string; at: number; model: string; template: StudioTemplateRef; edited: boolean };
+/** a Studio try: its template when one was picked, and its prompt (ST2c: a try with no template whose prompt is a
+ *  template's word for word counts for that template too — templateTries) */
+type StudioRun = { id: string; at: number; model: string; template: StudioTemplateRef | null; prompt: string; edited: boolean };
+/** a try made from a template; `same` = no template was picked, the prompt is the template's word for word */
+type TplTry = StudioRun & { template: StudioTemplateRef; same: boolean };
 const MAX_TRIES = 1000;
 
-type Row = { id: string; created_at: string; studio: { model?: unknown; template?: unknown; edited?: unknown } | null };
-async function readTemplateTries(): Promise<TplTry[]> {
+type Row = { id: string; created_at: string; studio: { model?: unknown; template?: unknown; prompt?: unknown; edited?: unknown } | null };
+async function readStudioRuns(): Promise<StudioRun[]> {
   const { data, error } = await createClient()
     .from("workflow_runs")
     .select("id, created_at, studio:params->studio")
     .eq("params->>source", "studio")
-    .not("params->studio->template", "is", null)
+    .not("params->studio", "is", null)
     .is("parent_run_id", null)
     .order("created_at", { ascending: false })
     .limit(MAX_TRIES);
   if (error) throw new Error(error.message);
-  const out: TplTry[] = [];
-  for (const r of (data ?? []) as Row[]) {
-    const template = readTemplateRef(r.studio?.template);
-    if (!template) continue;
-    out.push({ id: r.id, at: Date.parse(r.created_at) || 0, model: typeof r.studio?.model === "string" ? r.studio.model : "", template, edited: r.studio?.edited === true });
-  }
-  return out;
+  return ((data ?? []) as Row[]).map((r) => ({
+    id: r.id,
+    at: Date.parse(r.created_at) || 0,
+    model: typeof r.studio?.model === "string" ? r.studio.model : "",
+    template: readTemplateRef(r.studio?.template),
+    prompt: typeof r.studio?.prompt === "string" ? r.studio.prompt : "",
+    edited: r.studio?.edited === true,
+  }));
 }
 
 const firstLine = (s: string) => s.split("\n").find((l) => l.trim())?.trim() ?? "";
@@ -61,7 +65,7 @@ function Thumb({ url, kind }: { url: string; kind: "image" | "video" }) {
 export default function TemplatesPage() {
   const router = useRouter();
   const templates = useTemplates();
-  const [all, setAll] = useState<TplTry[] | null>(null);
+  const [studioRuns, setRuns] = useState<StudioRun[] | null>(null);
   const [pick, setPick] = useState<string | null>(null);
   const [ren, setRen] = useState<string | null>(null);
   const [sure, setSure] = useState(false);
@@ -73,11 +77,11 @@ export default function TemplatesPage() {
 
   useEffect(() => {
     let live = true;
-    readTemplateTries()
-      .then((t) => live && setAll(t))
-      .catch(() => live && setAll([]));
+    readStudioRuns()
+      .then((t) => live && setRuns(t))
+      .catch(() => live && setRuns([]));
     fetchCharacters()
-      .then((l) => live && setChars(l.map((c) => ({ id: c.id, name: c.name }))))
+      .then((l) => live && setChars(l.map((c) => ({ id: c.id, name: c.name, avatar: characterAvatar(c) }))))
       .catch(() => undefined);
     try {
       const t = new URLSearchParams(window.location.search).get("t");
@@ -90,6 +94,7 @@ export default function TemplatesPage() {
     };
   }, []);
 
+  const all: TplTry[] | null = useMemo(() => (studioRuns ? templateTries(studioRuns, templates.list ?? []) : null), [studioRuns, templates.list]);
   // the rows: every saved template, then a deleted one whose tries are still here (its name as stamped)
   const rows = useMemo(() => {
     const n = new Map<string, number>();
@@ -124,11 +129,11 @@ export default function TemplatesPage() {
           ratio: s ? ratioOf(s.w, s.h) : "",
           id: runShortId(t.id),
           name: modelLabel(t.model),
-          sub: `${t.template.name}${t.edited ? " · edited" : ""}`,
+          sub: `${t.template.name}${t.edited ? " · edited" : t.same ? " · same prompt" : ""}`,
           seconds: s?.seconds ?? 0,
           sources: [],
           info: [
-            { label: "Template", value: `${t.template.name}${t.edited ? " (edited)" : ""}` },
+            { label: "Template", value: `${t.template.name}${t.edited ? " (edited)" : t.same ? " (same prompt, no template picked)" : ""}` },
             { label: "Model", value: modelLabel(t.model) },
             { label: "Made", value: new Date(t.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) },
           ],
@@ -187,6 +192,7 @@ export default function TemplatesPage() {
               </button>
               {tagged.map((c) => (
                 <button key={c.id} type="button" className={only === c.id ? "on" : undefined} aria-pressed={only === c.id} onClick={() => setOnly(only === c.id ? null : c.id)}>
+                  <TagAvatar c={c} />
                   {c.name}
                 </button>
               ))}
@@ -198,7 +204,7 @@ export default function TemplatesPage() {
                 <span className="tx">
                   <span className="n">{r.name}</span>
                   <span className="s">
-                    {r.characters.length && tagNames(r.characters, chars).length ? <b className="tg">{tagNames(r.characters, chars).join(" · ")}</b> : null}
+                    <TagList tags={tagsOf(r.characters, chars)} />
                     {r.gone ? "deleted · its tries are kept" : firstLine(r.prompt ?? "")}
                   </span>
                 </span>

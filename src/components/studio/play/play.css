@@ -231,7 +231,13 @@ a.bp-hbtn.st-use{text-decoration:none;color:var(--m-ink);font-weight:600}
 .st-tplchips button.on,.bp-menu .st-tplchips button.on{background:var(--m-btn);color:var(--m-on-btn);box-shadow:none}
 .st-tplchips button:disabled{opacity:.5}
 .st-tpledit{display:flex;flex-direction:column;flex:none}
-.st-tplrow .s .tg,.st-tplsrow .s .tg{font-weight:600;color:var(--m-ink);margin-right:6px}
+.st-tagav{display:inline-block;border-radius:50%;overflow:hidden;background:var(--m-tile);flex:none;vertical-align:middle}
+.st-tagav img{width:100%;height:100%;object-fit:cover;display:block}
+.st-tags{display:inline-flex;gap:8px;margin-right:6px;vertical-align:middle}
+.st-tags .t{display:inline-flex;align-items:center;gap:4px;font-weight:600;color:var(--m-ink)}
+.st-tplchips button,.bp-menu .st-tplchips button,.st-tplsfilter button{padding-left:3px}
+.st-tplsfilter button{display:inline-flex;align-items:center;gap:5px}
+.st-tplsfilter button:first-child{padding-left:9px}
 .st-tplstags{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin:0 0 10px}
 .st-tplstags .l{font-size:12px;color:var(--m-mute)}
 .st-tplstags .st-tplchips{padding:0}
