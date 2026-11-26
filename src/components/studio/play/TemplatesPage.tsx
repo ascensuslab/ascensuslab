@@ -1,0 +1,289 @@
+"use client";
+
+// The Studio's templates and what each one made (ST2b, 2026-11-26 — Bartolic: "need the option to rename templates, and
+// also 'see the library' based on these prompts"). /studio/templates: the templates on the left (each with how many
+// tries it made; a deleted one stays while its tries exist), the picked one on the right: its name (Rename, Delete,
+// "Use in Studio"), its prompt word for word, and every try made from it, newest first, as a grid. A tap opens the try
+// big in THE lightbox (← → through the grid), with Open in Studio. ?t=<id> picks one.
+
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
+import { readTemplateRef, ratioOf, type StudioTemplate, type StudioTemplateRef } from "@/lib/studio/play";
+import { modelLabel } from "@/lib/blueprints";
+import { runShortId } from "@/lib/displayIds";
+import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import { posterUrlOf } from "@/lib/poster";
+import { STUDIO_OPEN } from "@/components/studio/fromRow";
+import { useTries } from "@/components/blueprints/useTries";
+import { Icon } from "@/components/blueprints/bits";
+import { toast } from "@/components/ui/feedback";
+import Lightbox from "@/components/lightbox/Lightbox";
+import type { LbItem } from "@/components/lightbox/lightboxModel";
+import { useTemplates } from "./useTemplates";
+import { useMediaSize } from "./useMediaSize";
+import { pencil } from "./TemplatePicker";
+
+/** a try made from a template */
+type TplTry = { id: string; at: number; model: string; template: StudioTemplateRef; edited: boolean };
+const MAX_TRIES = 1000;
+
+type Row = { id: string; created_at: string; studio: { model?: unknown; template?: unknown; edited?: unknown } | null };
+async function readTemplateTries(): Promise<TplTry[]> {
+  const { data, error } = await createClient()
+    .from("workflow_runs")
+    .select("id, created_at, studio:params->studio")
+    .eq("params->>source", "studio")
+    .not("params->studio->template", "is", null)
+    .is("parent_run_id", null)
+    .order("created_at", { ascending: false })
+    .limit(MAX_TRIES);
+  if (error) throw new Error(error.message);
+  const out: TplTry[] = [];
+  for (const r of (data ?? []) as Row[]) {
+    const template = readTemplateRef(r.studio?.template);
+    if (!template) continue;
+    out.push({ id: r.id, at: Date.parse(r.created_at) || 0, model: typeof r.studio?.model === "string" ? r.studio.model : "", template, edited: r.studio?.edited === true });
+  }
+  return out;
+}
+
+const firstLine = (s: string) => s.split("\n").find((l) => l.trim())?.trim() ?? "";
+
+function Thumb({ url, kind }: { url: string; kind: "image" | "video" }) {
+  if (kind === "video") return <video src={`${url}#t=0.1`} poster={posterUrlOf(url) ?? undefined} muted playsInline preload="metadata" tabIndex={-1} />;
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={thumbUrl(url, 400)} onError={thumbFallback} alt="" loading="lazy" />;
+}
+
+export default function TemplatesPage() {
+  const router = useRouter();
+  const templates = useTemplates();
+  const [all, setAll] = useState<TplTry[] | null>(null);
+  const [pick, setPick] = useState<string | null>(null);
+  const [ren, setRen] = useState<string | null>(null);
+  const [sure, setSure] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [lb, setLb] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    readTemplateTries()
+      .then((t) => live && setAll(t))
+      .catch(() => live && setAll([]));
+    try {
+      const t = new URLSearchParams(window.location.search).get("t");
+      if (t && /^[0-9a-f-]{36}$/i.test(t)) queueMicrotask(() => setPick(t.toLowerCase()));
+    } catch {
+      /* no address */
+    }
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  // the rows: every saved template, then a deleted one whose tries are still here (its name as stamped)
+  const rows = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const t of all ?? []) n.set(t.template.id, (n.get(t.template.id) ?? 0) + 1);
+    const saved = (templates.list ?? []).map((t) => ({ id: t.id, name: t.name, prompt: t.prompt as string | null, n: n.get(t.id) ?? 0, gone: false }));
+    const gone: typeof saved = [];
+    for (const t of all ?? []) {
+      if (saved.some((s) => s.id === t.template.id) || gone.some((g) => g.id === t.template.id)) continue;
+      gone.push({ id: t.template.id, name: t.template.name, prompt: null, n: n.get(t.template.id) ?? 0, gone: true });
+    }
+    return [...saved, ...gone];
+  }, [templates.list, all]);
+  const cur = rows.find((r) => r.id === pick) ?? rows[0] ?? null;
+  const tries = useMemo(() => (cur ? (all ?? []).filter((t) => t.template.id === cur.id) : []), [all, cur]);
+  const views = useTries(useMemo(() => tries.map((t) => t.id), [tries]));
+  const done = tries.filter((t) => views.byId[t.id]?.status === "done" && views.byId[t.id]?.url);
+  const sizes = useMediaSize(useMemo(() => done.map((t) => ({ url: views.byId[t.id]!.url!, kind: views.byId[t.id]!.kind })), [done, views.byId]));
+
+  const lbItems = useMemo<LbItem[]>(
+    () =>
+      done.map((t) => {
+        const v = views.byId[t.id]!;
+        const s = sizes.get(v.url!);
+        return {
+          key: t.id,
+          url: v.url!,
+          video: v.kind === "video",
+          ar: s ? s.w / s.h : v.kind === "video" ? 9 / 16 : 3 / 4,
+          ratio: s ? ratioOf(s.w, s.h) : "",
+          id: runShortId(t.id),
+          name: modelLabel(t.model),
+          sub: `${t.template.name}${t.edited ? " · edited" : ""}`,
+          seconds: s?.seconds ?? 0,
+          sources: [],
+          info: [
+            { label: "Template", value: `${t.template.name}${t.edited ? " (edited)" : ""}` },
+            { label: "Model", value: modelLabel(t.model) },
+            { label: "Made", value: new Date(t.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) },
+          ],
+          file: { type: (v.url!.split("?")[0].match(/\.([a-z0-9]+)$/i)?.[1] ?? "").toUpperCase() || (v.kind === "video" ? "MP4" : "PNG"), bytes: null },
+          link: null,
+          studio: { href: `/studio?open=${t.id}`, hint: STUDIO_OPEN.hint, label: STUDIO_OPEN.label },
+          thumb: v.url!,
+        };
+      }),
+    // sizes: the shared map, read again on each render the reads cause
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [done, views.byId, sizes.size],
+  );
+
+  const run = async (f: () => Promise<void>) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await f();
+    } catch (e) {
+      toast({ kind: "err", title: "Not saved", detail: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const saved: StudioTemplate | undefined = cur && !cur.gone ? templates.list?.find((t) => t.id === cur.id) : undefined;
+  const choose = (id: string) => {
+    setPick(id);
+    setRen(null);
+    setSure(false);
+    router.replace(`/studio/templates?t=${id}`, { scroll: false });
+  };
+
+  return (
+    <div className="bp st st-tpls">
+      <header className="st-tplshd">
+        <Link href="/studio" className="lnk st-back">
+          ← Studio
+        </Link>
+        <b>Templates</b>
+        <span className="m">{templates.list === null ? "…" : `${templates.list.length} saved`}</span>
+      </header>
+      <div className="st-tplsbody">
+        <nav className="st-tplslist" aria-label="Templates">
+          {templates.list === null || all === null ? <div className="bp-mnone">Loading…</div> : null}
+          {templates.list !== null && all !== null && !rows.length ? (
+            <div className="st-tplsnone">
+              <b>No templates yet</b>
+              <span>In the Studio, write a prompt, open Template above it and tap “Save this prompt as a template”.</span>
+            </div>
+          ) : null}
+          {rows.map((r) => (
+            <button key={r.id} type="button" className={`st-tplsrow${cur?.id === r.id ? " on" : ""}${r.gone ? " gone" : ""}`} aria-current={cur?.id === r.id} onClick={() => choose(r.id)}>
+              <span className="tx">
+                <span className="n">{r.name}</span>
+                <span className="s">{r.gone ? "deleted · its tries are kept" : firstLine(r.prompt ?? "")}</span>
+              </span>
+              <span className="c">{r.n}</span>
+            </button>
+          ))}
+        </nav>
+        <main className="st-tplsmain">
+          {cur ? (
+            <>
+              <div className="st-tplstop">
+                {ren !== null && saved ? (
+                  <form
+                    className="st-tplname"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void run(async () => {
+                        const t = await templates.save({ id: saved.id, name: ren, prompt: saved.prompt });
+                        setRen(null);
+                        toast({ kind: "ok", title: `Renamed “${t.name}”` });
+                      });
+                    }}
+                  >
+                    <input autoFocus value={ren} maxLength={80} onChange={(e) => setRen(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setRen(null)} aria-label="New name" />
+                    <button type="submit" className="ok" disabled={busy || !ren.trim() || ren.trim() === saved.name}>
+                      Rename
+                    </button>
+                    <button type="button" onClick={() => setRen(null)}>
+                      Cancel
+                    </button>
+                  </form>
+                ) : (
+                  <h1>{cur.name}</h1>
+                )}
+                <span className="m">
+                  {cur.n} {cur.n === 1 ? "try" : "tries"}
+                  {cur.gone ? " · deleted" : ""}
+                </span>
+                <span className="sp" />
+                {saved && ren === null ? (
+                  <>
+                    <button type="button" className="bp-hbtn" onClick={() => (setSure(false), setRen(saved.name))}>
+                      {pencil(12)} Rename
+                    </button>
+                    {sure ? (
+                      <span className="st-tplsure in">
+                        <span className="v">Delete it?</span>
+                        <button
+                          type="button"
+                          className="bp-hbtn bad"
+                          disabled={busy}
+                          onClick={() =>
+                            void run(async () => {
+                              await templates.remove(saved.id);
+                              setSure(false);
+                              toast({ kind: "ok", title: `Template “${saved.name}” deleted`, detail: "Its tries are kept here and in History." });
+                            })
+                          }
+                        >
+                          Delete
+                        </button>
+                        <button type="button" className="bp-hbtn" onClick={() => setSure(false)}>
+                          Keep
+                        </button>
+                      </span>
+                    ) : (
+                      <button type="button" className="bp-hbtn" onClick={() => setSure(true)}>
+                        {Icon.x(12)} Delete
+                      </button>
+                    )}
+                    <Link className="bp-hbtn st-use" href={`/studio?template=${saved.id}`}>
+                      Use in Studio {Icon.arrow(12)}
+                    </Link>
+                  </>
+                ) : null}
+              </div>
+              {cur.prompt !== null ? <pre className="st-tplsprompt">{cur.prompt}</pre> : null}
+              {!tries.length ? (
+                <div className="st-tplsnone">
+                  <b>Nothing made with it yet</b>
+                  <span>Tries generated in the Studio with this template show here.</span>
+                </div>
+              ) : (
+                <div className="st-tplsgrid">
+                  {tries.map((t) => {
+                    const v = views.byId[t.id];
+                    const state = v?.status === "done" && v.url ? "done" : v?.status === "failed" ? "failed" : "working";
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        className={`st-tplstile ${state}`}
+                        disabled={state !== "done"}
+                        onClick={() => setLb(t.id)}
+                        title={`${modelLabel(t.model)} · ${new Date(t.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}${t.edited ? " · prompt edited" : ""}`}
+                      >
+                        {state === "done" ? <Thumb url={v!.url!} kind={v!.kind} /> : state === "working" ? <span className="rs-skel" /> : <span className="x">Failed</span>}
+                        <span className="cap">
+                          {modelLabel(t.model)}
+                          {t.edited ? <em>edited</em> : null}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </>
+          ) : null}
+        </main>
+      </div>
+      <Lightbox items={lbItems} openKey={lb} onOpen={setLb} />
+    </div>
+  );
+}
