@@ -28,11 +28,8 @@ export type BlueprintStep = {
   model: string;
   /** the pictures pre-selected, in order */
   pictures: PictureRef[];
-  /** the prompt as it is pre-filled (for the blueprint's own character, word for word) */
+  /** the prompt as it is pre-filled */
   prompt: string;
-  /** the prompt for any other character: her hair and tattoos from her own lines (look.ts: {{hair:…}}, {{tattoos:A||B}});
-   *  absent = `prompt` for everyone */
-  promptAny?: string;
   /** the model's other inputs, by its field names; a field the chosen model lacks is not sent. Video `duration`
    *  "reel" = the reel's length (2–15 s). */
   settings: Record<string, string | number | boolean>;
@@ -47,8 +44,5 @@ export type Blueprint = {
   name: string;
   /** one line: what it makes */
   description: string;
-  /** the character it was made with (a name prefix, e.g. "Anna"): she gets each step's `prompt`, anyone else its
-   *  `promptAny` */
-  own?: string;
   steps: BlueprintStep[];
 };

@@ -92,7 +92,9 @@ export function readRun(v: unknown, bp: Blueprint): RunState | null {
   const steps: Record<string, RunStep> = {};
   for (const s of bp.steps) {
     const got = (r.steps as Record<string, RunStep | undefined>)[s.key];
-    steps[s.key] = got && Array.isArray(got.pictures) && Array.isArray(got.tries) && typeof got.prompt === "string" ? got : freshStep(s);
+    const ok = got && Array.isArray(got.pictures) && Array.isArray(got.tries) && typeof got.prompt === "string";
+    // a prompt edited over the short-lived {{hair:…}} / {{tattoos:…}} slots (Nov 26) goes back to the blueprint's
+    steps[s.key] = ok ? (/\{\{(hair|tattoos):/.test(got.prompt) ? { ...got, prompt: s.prompt } : got) : freshStep(s);
   }
   const tab = r.tab === REEL_TAB || bp.steps.some((s) => s.key === r.tab) ? (r.tab as string) : REEL_TAB;
   return {

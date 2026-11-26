@@ -6,7 +6,6 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { modelLabel, type Blueprint, type BlueprintStep } from "@/lib/blueprints";
-import { fillLook, lookOf, promptSent, promptTemplate } from "@/lib/blueprints/look";
 import {
   REF_VIDEO_MAX_S, buildInputs, characterPictures, kindOfUrl, resolveRef, shownSettings, standOf,
   type ResolveCtx, type RunState, type RunStep, type StepStand,
@@ -26,6 +25,7 @@ import { ProgressBar } from "@/components/ui/ProgressBar";
 import { Icon, Menu, Seg, ago, clock, type MenuOption } from "./bits";
 import type { ModelEstimateAnswer } from "@/components/models/modelsView";
 import ModelMenu from "./ModelMenu";
+import PromptBox, { promptRefs } from "./PromptBox";
 import type { TryView } from "./useTries";
 
 /** a Wan 3.0 model → [its Prime id, its normal id] (the same task), else null */
@@ -105,7 +105,7 @@ async function sendTry(o: {
     }
     files = files.map((m) => (m.url === run.reel!.url ? { url: cut!, kind: "video" as const } : m));
   }
-  const inputs = buildInputs(info.model.fields, { prompt: promptSent(bp, step, s.prompt, lookOf(o.character)), settings: s.settings }, files, reelSeconds);
+  const inputs = buildInputs(info.model.fields, { prompt: s.prompt, settings: s.settings }, files, reelSeconds);
   if (!inputs.ok) throw new Error(inputs.error);
   const id = crypto.randomUUID();
   o.setRun((r) => ({ ...r, steps: { ...r.steps, [step.key]: { ...r.steps[step.key], tries: [{ id, at: Date.now(), model: info.model.id }, ...r.steps[step.key].tries] } } }));
@@ -188,11 +188,9 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
   const missing = resolved.find((p) => p.on && !p.r.url);
   const reelLong = !!run.reel && run.reel.seconds > REF_VIDEO_MAX_S;
   const reelSeconds = run.reel ? Math.min(run.reel.seconds, REF_VIDEO_MAX_S) : null;
-  // the prompt: her own edit, else the blueprint's for her; her hair / tattoos lines filled in = what is sent
-  const look = lookOf(character);
-  const template = promptTemplate(bp, step, s.prompt, look);
-  const sent = fillLook(template, look);
-  const edited = s.prompt !== step.prompt && s.prompt !== step.promptAny;
+  // the prompt: sent exactly as it stands in the box
+  const sent = s.prompt;
+  const edited = s.prompt !== step.prompt;
   const built = info ? buildInputs(info.model.fields, { prompt: sent, settings: s.settings }, media, reelSeconds) : null;
 
   // the price, read again a moment after the inputs change
@@ -391,18 +389,7 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
                 This reel&apos;s prompt and pictures differ from the others. Use them for all {runs.length} reels
               </button>
             ) : null}
-            <textarea className="bp-prompt" value={template} onChange={(e) => patch({ prompt: e.target.value })} rows={11} spellCheck={false} aria-label="Prompt" />
-            {sent !== template ? (
-              <div className="bp-sent">
-                <div className="t">
-                  Sent for {look?.name ?? "her"}
-                  <span className="h">
-                    {look?.hair ? "her hair line" : "no hair line"} · {look?.tattoos ? "her tattoos line" : "no tattoos"} (Characters › {look?.name ?? "her"} › settings)
-                  </span>
-                </div>
-                <div className="x">{sent}</div>
-              </div>
-            ) : null}
+            <PromptBox value={s.prompt} onChange={(v) => patch({ prompt: v })} refs={promptRefs(resolved.filter((p) => p.on && p.r.url).map((p) => ({ url: p.r.url as string, kind: (p.r as { kind: "image" | "video" }).kind, label: p.r.label })), step.kind)} />
           </section>
           {settingsShown.length ? (
             <section className="bp-sec">

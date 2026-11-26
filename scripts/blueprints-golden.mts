@@ -6,7 +6,6 @@ import {
   buildInputs, characterPictures, nextOf, newRun, readRun, resolveRef, settingValue, withCharacter, type ResolveCtx, type RunState,
 } from "@/lib/blueprints/model";
 import type { FieldSpec } from "@/lib/models/types";
-import { fillLook, lookOf, promptSent } from "@/lib/blueprints/look";
 
 let pass = 0;
 let fail = 0;
@@ -88,32 +87,18 @@ check("the last step, chosen: New reel", nextOf(bp, { ...run, tab: "video" }, ()
   check("another character: the reel and frame stay, the tries and the result in use go (a later step would take her picture)", [other.characterId, other.reel?.id, other.frame, other.steps.swap.tries.length, other.steps.swap.chosen, withCharacter(made, made.characterId!) === made], ["aria", "r", run.frame, 0, null, true]);
 }
 {
-  const sw = bp.steps.find((x) => x.key === "swap")!;
-  const vd = bp.steps.find((x) => x.key === "video")!;
-  const anna = lookOf({ name: "Anna Lush", settings: {} });
-  const aria = lookOf({ name: "Aria", settings: {} });
-  const ariaHair = lookOf({ name: "Aria", settings: { hair: "long straight black hair", tattoos: "a small rose on her left wrist" } });
-  const a0 = promptSent(bp, sw, sw.prompt, aria);
-  const a1 = promptSent(bp, sw, sw.prompt, ariaHair);
-  const v0 = promptSent(bp, vd, vd.prompt, aria);
-  const v1 = promptSent(bp, vd, vd.prompt, ariaHair);
-  check("per character: Anna gets the blueprint's prompts word for word", [promptSent(bp, sw, sw.prompt, anna) === sw.prompt, promptSent(bp, vd, vd.prompt, anna) === vd.prompt], [true, true]);
-  check("another girl without lines: no Anna hair or tattoos; the reel girl's tattoos still go", [
-    /dark-brown|sleeve|thigh|script/.test(a0), a0.includes("using the face of images 2 and 4, and the body shape"), a0.includes("Every tattoo of the woman in image 1 is removed."),
-    /sleeve|thigh|script/.test(v0), v0.includes("Every tattoo of the woman in @Video1 is removed. @Image4 is only a reference for her body shape;"), /\{\{|<hair>|<tattoos>/.test(a0 + v0),
-  ], [false, true, true, false, true, false]);
-  check("another girl with her lines: her hair and tattoos go in", [a1.includes("images 2 and 4, her long straight black hair, and the body"), a1.includes("same designs and places (a small rose on her left wrist);"), v1.includes("shown in @Image4: a small rose on her left wrist. Every tattoo")], [true, true, true]);
-  check("an edited prompt is kept as written (its {{…}} parts still filled)", [promptSent(bp, sw, "my own words", aria), fillLook("x{{hair: her <hair>}}y{{tattoos:T||N}}", ariaHair)], ["my own words", "x her long straight black hairyT"]);
+  // BP7 (2026-11-26, Bartolic: "we should have a 'general' blueprint"): General leads (the default, Trending's reels go
+  // there); nothing of Anna in it; the box is sent exactly as it stands (Bartolic: "the prompt ... should always be sent exactly the way we type it")
+  const g = BLUEPRINTS[0];
+  const all = g.steps.map((s) => s.prompt).join("\n");
+  check("General: first; same steps and models as Anna walking reels", [g.id, g.steps.map((s) => `${s.key}:${s.model}`).join(" ")], ["general", bp.steps.map((s) => `${s.key}:${s.model}`).join(" ")]);
+  check("General: nothing of Anna (hair, sleeve, script); her tattoos from her body picture; plain text, sent as it stands", [/dark-brown|sleeve|right thigh|script|\{\{|</.test(all), all.includes("only the tattoos visible in image 3, same designs and places;"), all.includes("shown in @Image4, in the same designs and places.")], [false, true, true]);
 }
 {
-  // BP7 (2026-11-26, Bartolic: "we should have a 'general' blueprint"): General leads (the default, Trending's reels go
-  // there); nothing of Anna in it, even for Anna; her lines when she has them
-  const g = BLUEPRINTS[0];
-  const anna = lookOf({ name: "Anna Lush", settings: {} });
-  const isa = lookOf({ name: "Isa", settings: { hair: "short blonde bob", tattoos: "a star behind her right ear" } });
-  const sent = (look: ReturnType<typeof lookOf>) => g.steps.map((s) => promptSent(g, s, s.prompt, look)).join("\n");
-  check("General: first, no own character; same steps and models as Anna walking reels", [g.id, g.own ?? null, g.steps.map((s) => `${s.key}:${s.model}`).join(" ")], ["general", null, bp.steps.map((s) => `${s.key}:${s.model}`).join(" ")]);
-  check("General: no Anna hair or tattoos, for Anna too; Isa's lines go in", [/dark-brown|sleeve|right thigh|script|\{\{/.test(sent(anna)), sent(isa).includes("her short blonde bob"), sent(isa).includes("(a star behind her right ear)")], [false, true, true]);
+  // BP8 (2026-11-26, Bartolic: "it should have @ and show which image u can reference"): the tags = the numbers sent
+  const { promptRefs } = await import("@/components/blueprints/PromptBox");
+  const pics = [{ url: "a", kind: "image" as const, label: "Frame" }, { url: "b", kind: "image" as const, label: "Face front" }, { url: "r", kind: "video" as const, label: "Reel" }, { url: "c", kind: "image" as const, label: "Faces sheet" }];
+  check("@ tags: a video step reads @Image1 … @Video1 (counted apart); an image step 'image 1' …", [promptRefs(pics, "video").map((r) => r.tag), promptRefs(pics.filter((p) => p.kind === "image"), "image").map((r) => r.tag)], [["@Image1", "@Image2", "@Video1", "@Image3"], ["image 1", "image 2", "image 3"]]);
 }
 check("a stored run reads back; another blueprint's or junk → null", [readRun(JSON.parse(JSON.stringify(run)), bp)?.tab, readRun({ v: 1, blueprint: "x", steps: {} }, bp), readRun("junk", bp)], ["video", null, null]);
 
