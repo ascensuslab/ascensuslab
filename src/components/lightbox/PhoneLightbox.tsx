@@ -427,7 +427,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
           {item.studio && (
             <Link href={item.studio.href} className="ol big mk-man" title={item.studio.hint} data-open-studio>
               <SlidersGlyph size={16} />
-              {OPEN_COPY.row}
+              {item.studio.label ?? OPEN_COPY.row}
             </Link>
           )}
           <div className={`two${item.link ? "" : " one"}`}>

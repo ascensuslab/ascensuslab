@@ -655,7 +655,9 @@ const RUN_SHAPE = "Send the run as { inputs?, items?, concurrency?, presetId?, c
 /** what a run row's params say about who started it (RunParamsMeta): the run route's "studio"; PV1 (2026-10-30) — an
  *  unsaved definition from the Playground: "playground" + the model it stands for and the provider that serves it (the
  *  Playground's LLM strip reads its runs by them; History and a run's details name the provider) */
-export type RunStartMeta = { source: string; model?: string; provider?: ProviderId };
+export type RunStartMeta = { source: string; model?: string; provider?: ProviderId; blueprint?: Record<string, unknown> };
+/** BP9: a Blueprints try's step context, kept on the run (params.blueprint) — an object of at most this many characters */
+const BLUEPRINT_MAX = 24_000;
 
 /** POST: run a built-in workflow (THE ORDER — the header); any other ref → 400 SAVED_NO_RUN */
 export function runWorkflowRoute(req: Request, ctx?: ParamsCtx, given?: Given): Promise<Response> {
@@ -708,7 +710,18 @@ export function runDefinitionRoute(req: Request, given?: Given): Promise<Respons
       definition: raw as unknown as WorkflowDefinition,
       row: null,
     };
-    const meta: RunStartMeta = { source: "playground", ...(stamp.model ? { model: stamp.model } : {}), ...(provider ? { provider } : {}) };
+    const bpCtx = body.blueprint;
+    if (bpCtx !== undefined && bpCtx !== null && (!isObj(bpCtx) || JSON.stringify(bpCtx).length > BLUEPRINT_MAX)) {
+      return refuse(400, `blueprint is the step's context: an object of at most ${BLUEPRINT_MAX} characters. Nothing was run.`);
+    }
+    // BP9: a Blueprints try says so (params.source "blueprint" + its step context): it opens again in Blueprints, and
+    // the Playground's tries leave it out
+    const meta: RunStartMeta = {
+      source: isObj(bpCtx) ? "blueprint" : "playground",
+      ...(stamp.model ? { model: stamp.model } : {}),
+      ...(provider ? { provider } : {}),
+      ...(isObj(bpCtx) ? { blueprint: bpCtx } : {}),
+    };
     return startRun(d, user, admin, { body, ref: "", find: async () => found, meta });
   });
 }
@@ -843,7 +856,10 @@ async function startRun(
     presetId: preset?.id ?? null,
     characterId,
     // PV1: a Playground run also says the model it stands for and who serves it
-    params: { source: meta.source, note: note || null, characterId, ...(meta.model ? { model: meta.model } : {}), ...(meta.provider ? { provider: meta.provider } : {}) },
+    params: {
+      source: meta.source, note: note || null, characterId,
+      ...(meta.model ? { model: meta.model } : {}), ...(meta.provider ? { provider: meta.provider } : {}), ...(meta.blueprint ? { blueprint: meta.blueprint } : {}),
+    },
     stopAfter,
     estimate: est,
   });

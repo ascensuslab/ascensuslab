@@ -285,7 +285,7 @@ export type RunCounts = {
 export type RunParamsMeta = {
   via?: { token: string; tokenName: string; at: string };
   note?: string | null;
-  /** "mcp" · "studio" · "api" · "preset" */
+  /** "mcp" · "studio" · "api" · "preset" · "playground" · "blueprint" (BP9: a Blueprints try — it opens in Blueprints) */
   source?: string;
   /** the run's character (a preset's), kept here — the runs table has no column for it (store.ts runCharacterId) */
   characterId?: string | null;
@@ -302,6 +302,10 @@ export type RunParamsMeta = {
   /** the recipe that runs this run (src/lib/recipes/), e.g. "video" — set at createRun on every run; absent = a run
    *  of the old engine (ended: WORKFLOW_WORDS.oldEngine) */
   recipe?: string;
+  /** BP9 (2026-11-26): a Blueprints try — the step as it was set (blueprint, step, reel, frame, character, outfit, the
+   *  pictures ticked, the settings, the earlier steps' tries in use), so the page can open it again as it was. Opaque
+   *  here; src/lib/blueprints/model.ts reads it. */
+  blueprint?: Record<string, unknown>;
 };
 
 export type WorkflowRunRow = {
@@ -616,6 +620,8 @@ export type RunView = {
   /** a batch parent: its children in item order */
   children?: ChildRunView[];
   note: string | null;
+  /** BP9: a Blueprints try's step context (params.blueprint) */
+  blueprint?: Record<string, unknown>;
   /** the host that ran the run (params.worker) */
   worker?: "trigger" | "tick";
   createdAt: string;

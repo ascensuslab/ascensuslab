@@ -1100,8 +1100,9 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
     /setSelState\(null\);[\s\S]{0,80}router\.push\(`\/blueprints\?reels=/.test(tp), /\.\.\.\(libSel \? \{ recreate: \{ posts: rset\.posts\.length, onClick: openRecreate \} \} : \{\}\)/.test(tp),
     /<CopySheet|useSetPrice|QueuedToast|onQueued|<SetBar\b|<PhoneSelBar\b|ruleBar/.test(tp), /const pick = libraryPick;/.test(tp), /pick: pick\(r\),/.test(tp), tp.includes('import "@/components/trending/panel/panel.css";'),
   ], [true, true, true, true, true, true, false, true, true, true]);
-  check("(r) Saved: ActionSetBar + the phone's PhoneActionBar, the panel (src saved); no set Copy sheet, no price, no Queued toast", [
-    /<ActionSetBar\s/.test(sp), /<PhoneActionBar\s/.test(sp), /<StudioPanel\s+shape=\{shape\}\s+src="saved"/.test(sp), /<CopySheet|useSetPrice|QueuedToast|onQueued/.test(sp), sp.includes('import "@/components/trending/panel/panel.css";'),
+  // BP9 repin (2026-11-26): Saved's black button opens the reels in Blueprints too (no Studio panel)
+  check("(r) Saved: ActionSetBar + the phone's PhoneActionBar, Open in Blueprints (no Studio panel); no set Copy sheet, no price, no Queued toast", [
+    /<ActionSetBar\s/.test(sp), /<PhoneActionBar\s/.test(sp), /onDo=\{openBlueprints\}/.test(sp) && !/<StudioPanel\b/.test(sp), /<CopySheet|useSetPrice|QueuedToast|onQueued/.test(sp), sp.includes('import "@/components/trending/panel/panel.css";'),
   ], [true, true, true, false, true]);
 }
 

@@ -32,7 +32,6 @@ import Sheet from "@/components/shell/Sheet";
 import type { TrendingCopiedFile } from "@/lib/trending/types";
 import { clearInputs } from "@/components/trending/copy/useCopyData";
 import { ActionSetBar, PhoneActionBar, PhoneSelSummary, ToolsSaved } from "@/components/trending/TrendingSelect";
-import StudioPanel from "@/components/trending/panel/StudioPanel";
 import { PANEL_COPY, countWordsOf, setShapeOf } from "@/components/trending/panel/panelModel";
 import TrendingReels, { type GridRow } from "@/components/trending/TrendingReels";
 import { CharacterChips, CharacterDrop, Count, Drop, FilterSheetFrame, MenuRow, Seg, SheetGroup } from "@/components/trending/TrendingFilter";
@@ -41,7 +40,7 @@ import { useProfiles } from "@/components/trending/TrendingProfiles";
 import { TR_COLS, TR_COLS_DEFAULT, entryOfLbKey, lbItemsOfEntry, lbKeyOfEntry, reelRowsOf, selectAllOf, selectable, setBarOf, setIdsText, setPickOf, shortName, tileOf, toggleOf, type OurCharacter, type ReelRow } from "@/components/trending/trendingModel";
 import { selectModeOn } from "@/lib/ui/useHold";
 import { LIST_MAX, LIST_PAGE, SAVED_COPY, appendSavedPage, entryIdOf, filterEntries, findNode, readSavedUrl, savedSearch, sortEntries, type SavedEntry, type SavedSort, type SavedUrl } from "@/lib/saved/model";
-import { ancestorsOf } from "@/components/saved/savedView";
+import { ancestorsOf, saveCharacterOf } from "@/components/saved/savedView";
 import SavedTree, { DRAG_TYPE } from "@/components/saved/SavedTree";
 import SavePicker, { Glyph, type PickerMode } from "@/components/saved/SavePicker";
 import type { LbSaved } from "@/components/saved/SaveRows";
@@ -74,6 +73,8 @@ import "@/components/library/library.css";
 import "@/components/saved/saved.css";
 
 // Trending's grid preferences (one grid, one choice): the shape, the size (the sound is the app's — volume.ts)
+/** Select's black button: the set's reels to Blueprints (BP9 — it was the Studio panel) */
+const BP_DO = { label: "Open in Blueprints", tip: "Its reels go to Blueprints as a batch: pick each frame, then Generate all, step by step" } as const;
 const SHAPE_KEY = "rs.trending.shape";
 const COLS_KEY = "rs.trending.cols";
 const SUB_KEY = "rs.saved.subfolders";
@@ -263,6 +264,15 @@ export default function SavedPage() {
   const total = bar.rows.length + outSet.n;
   /** what the Studio takes of the set (a reel, a post, a picture — an output is left out) */
   const shape = setShapeOf(bar.rows as EntryRow[], outSet.n);
+  // BP9 (2026-11-26): the set's reels go to Blueprints as a batch, as from Trending (the Studio panel is gone here too);
+  // the character is the set's own when every reel shares one, else the page's
+  const reelIds = shape.entries.filter((e) => e.kind === "reel").map((e) => e.id);
+  const openBlueprints = () => {
+    if (!reelIds.length) return;
+    const forId = saveCharacterOf(bar.rows.map((r) => r.character?.id ?? null), char?.id ?? null);
+    endSelect();
+    router.push(`/blueprints?reels=${reelIds.map(encodeURIComponent).join(",")}${forId ? `&for=${encodeURIComponent(forId)}` : ""}`);
+  };
   const endSelect = () => {
     setPicks(null);
     setOutSel(NO_ROWS);
@@ -752,8 +762,10 @@ export default function SavedPage() {
       onSelectAll={selectAll}
       onClear={clearSel}
       tools={<ToolsSaved n={total} ids={setIdsText(bar.rows)} idsN={bar.rows.length} onMove={(a) => setMove(a)} onDownload={setDownload} busy={dl.busy} onRemove={() => void setRemove()} removeLabel={setRemoveLabel} />}
-      canDo={shape.main !== null}
-      onDo={() => setPanel("open")}
+      canDo={reelIds.length > 0}
+      onDo={openBlueprints}
+      doLabel={BP_DO.label}
+      doTip={BP_DO.tip}
       onDone={endSelect}
     />
   );
@@ -959,24 +971,10 @@ export default function SavedPage() {
       {phone && selOn && (
         <PhoneActionBar
           tools={<ToolsSaved phone n={total} ids={setIdsText(bar.rows)} idsN={bar.rows.length} onMove={() => setMove(null)} onDownload={setDownload} busy={dl.busy} onRemove={() => void setRemove()} removeLabel={setRemoveLabel} />}
-          canDo={shape.main !== null}
-          onDo={() => setPanel("open")}
-        />
-      )}
-      {selOn && panel && (
-        <StudioPanel
-          shape={shape}
-          src="saved"
-          forIds={bar.rows.map((r) => r.character?.id ?? null)}
-          hint={char?.id ?? null}
-          collapsed={panel === "collapsed"}
-          phone={phone}
-          onCollapse={() => setPanel("collapsed")}
-          onExpand={() => setPanel("open")}
-          onOpened={(href) => {
-            endSelect();
-            router.push(href);
-          }}
+          canDo={reelIds.length > 0}
+          onDo={openBlueprints}
+          doLabel={BP_DO.label}
+          doTip={BP_DO.tip}
         />
       )}
       {picker && (

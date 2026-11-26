@@ -107,7 +107,7 @@ export async function runWorkflow(idOrRef: string, body: RunBody): Promise<DryRu
 }
 /** PV1 (2026-10-30): an UNSAVED definition run as is — the Playground's Run (a one-step workflow, oneStep.ts) — through
  *  POST /api/workflows/run-definition; `stamp` = the model it stands for + who serves it (params.model / .provider) */
-export type RunDefinitionBody = Omit<RunBody, "presetId"> & { definition: WorkflowDefinition; stamp?: { model: string; provider: ProviderId } };
+export type RunDefinitionBody = Omit<RunBody, "presetId"> & { definition: WorkflowDefinition; stamp?: { model: string; provider: ProviderId }; blueprint?: Record<string, unknown> };
 export async function runDefinition(body: RunDefinitionBody): Promise<DryRunAnswer | RunStartAnswer> {
   const out = await call<DryRunAnswer | RunStartAnswer>("/api/workflows/run-definition", { method: "POST", body: json(body) });
   if (!body.dryRun) { invalidate("wf:runs"); invalidate("wf:run:"); }
