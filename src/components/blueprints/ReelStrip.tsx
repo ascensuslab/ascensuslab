@@ -1,6 +1,6 @@
 "use client";
 
-// The batch under the bar: every reel as a small numbered tile (its frame, else its poster) with where it stands on the
+// The batch under the bar: every reel as a numbered tile (64 × 96, 54 × 80 on the phone; Bartolic 2026-11-26: bigger) (its frame, else its poster) with where it stands on the
 // tab on screen — in use ✓, to review, generating, failed, waiting — the one on screen outlined; "+" adds a reel, × takes
 // one out of the batch (its tries stay in History).
 
@@ -43,22 +43,22 @@ export default function ReelStrip({ runs, active, marks, onOpen, onAdd, onRemove
           return (
             <div key={r.rid} role="listitem" className={`bp-q ${m}${r.rid === active ? " on" : ""}`}>
               <button type="button" className="th" onClick={() => onOpen(r.rid)} title={`Reel ${i + 1}${handle ? ` · @${handle}` : ""} · ${WORD[m]}`} aria-current={r.rid === active ? "true" : undefined}>
-                {pic ? <img src={thumbUrl(pic, 64)} onError={thumbFallback} alt="" /> : <span className={`ph${r.pending ? " rs-skel" : ""}`} />}
+                {pic ? <img src={thumbUrl(pic, 200)} onError={thumbFallback} alt="" /> : <span className={`ph${r.pending ? " rs-skel" : ""}`} />}
                 <span className="no">{i + 1}</span>
                 <span className="dot" aria-label={WORD[m]}>
-                  {m === "chosen" ? Icon.check(8) : null}
+                  {m === "chosen" ? Icon.check(10) : null}
                 </span>
               </button>
               {runs.length > 1 ? (
                 <button type="button" className="rm" onClick={() => onRemove(r.rid)} aria-label={`Take reel ${i + 1} out of the batch`} title="Take out of the batch">
-                  {Icon.x(8)}
+                  {Icon.x(10)}
                 </button>
               ) : null}
             </div>
           );
         })}
         <button type="button" className="bp-qadd" onClick={onAdd} aria-label="Add a reel" title="Add a reel (pick it on the Reel tab)">
-          {Icon.plus(14)}
+          {Icon.plus(18)}
         </button>
       </div>
     </div>
