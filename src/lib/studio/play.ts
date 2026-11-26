@@ -253,9 +253,32 @@ export function studioDefaults(fields: readonly { name: string; hidden?: boolean
 // bit as long as that prompt template is selected and we can add and delete any amount of prompt templates, and then
 // it should be able to see what kind of prompt templates were outputed") ────────────────────────────────────────────
 
-/** a saved template: a name and its prompt, word for word what fills the box */
-export type StudioTemplate = { id: string; name: string; prompt: string; updatedAt: string };
-export const TEMPLATE_LIMITS = { nameMax: 80, promptMax: 20_000, count: 200 } as const;
+/** a saved template: a name and its prompt, word for word what fills the box; `characters` = the characters it is
+ *  tagged with (ST2c — none = a general one) */
+export type StudioTemplate = { id: string; name: string; prompt: string; characters: string[]; updatedAt: string };
+export const TEMPLATE_LIMITS = { nameMax: 80, promptMax: 20_000, count: 200, characters: 30 } as const;
+
+/** a template's character tags read back: ids, lowercased, once each, at most TEMPLATE_LIMITS.characters; anything
+ *  else → []. Pure. */
+export function readTemplateCharacters(v: unknown): string[] {
+  if (!Array.isArray(v)) return [];
+  const out: string[] = [];
+  for (const x of v) {
+    const id = typeof x === "string" ? x.trim().toLowerCase() : "";
+    if (!UUID_RE.test(id) || out.includes(id)) continue;
+    out.push(id);
+    if (out.length >= TEMPLATE_LIMITS.characters) break;
+  }
+  return out;
+}
+
+/** the menu's order with a character picked (ST2c — Bartolic: "when a character is selected it should show the ones its
+ *  tagged in first"): hers first, then the rest, each in the list's own order; no character → all in `rest`. Pure. */
+export function templatesFor<T extends { characters: readonly string[] }>(list: readonly T[], characterId: string | null): { hers: T[]; rest: T[] } {
+  if (!characterId) return { hers: [], rest: [...list] };
+  const id = characterId.toLowerCase();
+  return { hers: list.filter((t) => t.characters.includes(id)), rest: list.filter((t) => !t.characters.includes(id)) };
+}
 
 /** null when { name, prompt } can be saved, else the words. Pure. */
 export function templateRefusal(name: unknown, prompt: unknown): string | null {

@@ -6,7 +6,8 @@ import { TemplateRefusal, deleteTemplate, listTemplates, saveTemplate } from "@/
 // The Studio's prompt templates (ST2; src/lib/studio/templates.ts). Session auth; the account's own (team mode: the
 // data owner's, shared by the team); service-role writes scoped to it. Never cached.
 //   GET                          → { templates: [{ id, name, prompt, updatedAt }] } (last edited first)
-//   POST { id?, name, prompt }   → { template }  (no id = a new one; id = that one updated)
+//   POST { id?, name, prompt, characters? } → { template }  (no id = a new one; id = that one updated; characters = the
+//                                  character tags, ST2c — left out on an update = kept)
 //   DELETE ?id=<uuid>            → { id, deleted: true } | 404
 
 const NO_STORE = { "Cache-Control": "no-store" };
@@ -26,9 +27,9 @@ export async function POST(req: NextRequest) {
   try {
     const { user, refusal } = await requireActiveUser();
     if (!user) return refusal;
-    const body = (await req.json().catch(() => null)) as { id?: unknown; name?: unknown; prompt?: unknown } | null;
+    const body = (await req.json().catch(() => null)) as { id?: unknown; name?: unknown; prompt?: unknown; characters?: unknown } | null;
     if (!body || typeof body !== "object") return bad("Send { name, prompt } (and id to change one).");
-    return NextResponse.json({ template: await saveTemplate(createAdminClient(), user.id, { id: body.id, name: body.name, prompt: body.prompt }) }, { headers: NO_STORE });
+    return NextResponse.json({ template: await saveTemplate(createAdminClient(), user.id, { id: body.id, name: body.name, prompt: body.prompt, characters: body.characters }) }, { headers: NO_STORE });
   } catch (err) {
     if (err instanceof TemplateRefusal) return bad(err.message, err.status);
     return failed(err);

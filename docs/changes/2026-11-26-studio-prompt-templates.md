@@ -41,3 +41,20 @@ or something like that idk what would be the best way to imlmenet".
   The phone: the templates as a row of chips, two tiles across.
 - Reads `workflow_runs` (RLS select-own) where `params.studio.template` is set; the outputs through Blueprints'
   `useTries`. No migration, no paid run.
+
+## ST2c · character tags (same day)
+
+**Why.** Bartolic: "what we need rn is adding tags to templates, like some templates are good but they are also like
+character specific, and also when a character is selected it should show the ones its tagged in first".
+
+- A template can be tagged with any number of characters (none = for anyone). Stored with it: `values.characters` (ids)
+  beside `values.prompt` in its `workflow_presets` row. No migration; a template from before reads as untagged.
+- **The menu**: with a character picked in the Studio, her templates come first under "For <name>", the rest under
+  "Other templates"; no character = one list as before. Each row names its tags in bold before the prompt's first line.
+  The pencil now edits the name and the tags (character chips) together. "Save this prompt as a template" starts tagged
+  with the character picked (a tap on a chip changes it).
+- **/studio/templates**: a "For" row of character chips under the template's name (a tap tags or untags, saved at once);
+  a filter row over the list (All · each character that has a tagged template).
+- API: `POST /api/studio/templates` takes `characters` (a list of ids); an update that leaves it out keeps the tags.
+- Pure parts in `src/lib/studio/play.ts`: `readTemplateCharacters` (ids, lowercased, once each, at most 30) and
+  `templatesFor(list, characterId)` → `{ hers, rest }`. `studio:play-golden` 26 → 28. No paid run.
