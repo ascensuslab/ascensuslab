@@ -1093,9 +1093,11 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   const tp = readFileSync("src/components/trending/TrendingPage.tsx", "utf8");
   const sp = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
   // SR3 follow-up repin (2026-10-31): the library takes the same bar; the set Copy sheet, its price and the toast are gone
-  check("(r) Trending (the tab AND a library): ActionSetBar + PhoneActionBar, Do in the Studio opens the panel (src trending), Open ends Select mode and goes; a library's tools add Recreate; no set Copy sheet, no price, no Queued toast; the tab picks posts (libraryPick)", [
-    /<ActionSetBar\s/.test(tp), /<PhoneActionBar tools=\{toolsOf\(true\)\}/.test(tp), /onDo=\{openPanel\}/.test(tp), /<StudioPanel\s+shape=\{shape\}\s+src="trending"/.test(tp),
-    /onOpened=\{\(href\) => \{\s*endSelect\(\);\s*router\.push\(href\);\s*\}\}/.test(tp), /\.\.\.\(libSel \? \{ recreate: \{ posts: rset\.posts\.length, onClick: openRecreate \} \} : \{\}\)/.test(tp),
+  // BP7 repin (2026-11-26, Bartolic: "from trending selection to blueprints now instead of studio"): Trending's black
+  // button opens the set's reels in Blueprints as a batch; the Studio panel stays on Saved
+  check("(r) Trending (the tab AND a library): ActionSetBar + PhoneActionBar, Open in Blueprints (no Studio panel), it ends Select mode and goes to /blueprints?reels=…; a library's tools add Recreate; no set Copy sheet, no price, no Queued toast; the tab picks posts (libraryPick)", [
+    /<ActionSetBar\s/.test(tp), /<PhoneActionBar tools=\{toolsOf\(true\)\}/.test(tp), /onDo=\{openBlueprints\}/.test(tp), !/<StudioPanel\b/.test(tp) && /label: "Open in Blueprints"/.test(tp),
+    /setSelState\(null\);[\s\S]{0,80}router\.push\(`\/blueprints\?reels=/.test(tp), /\.\.\.\(libSel \? \{ recreate: \{ posts: rset\.posts\.length, onClick: openRecreate \} \} : \{\}\)/.test(tp),
     /<CopySheet|useSetPrice|QueuedToast|onQueued|<SetBar\b|<PhoneSelBar\b|ruleBar/.test(tp), /const pick = libraryPick;/.test(tp), /pick: pick\(r\),/.test(tp), tp.includes('import "@/components/trending/panel/panel.css";'),
   ], [true, true, true, true, true, true, false, true, true, true]);
   check("(r) Saved: ActionSetBar + the phone's PhoneActionBar, the panel (src saved); no set Copy sheet, no price, no Queued toast", [

@@ -2,11 +2,13 @@
 // A new blueprint: a file next to annaWalking.ts, then one line in BLUEPRINTS.
 
 import { ANNA_WALKING } from "./annaWalking";
+import { GENERAL } from "./general";
 import type { Blueprint } from "./types";
 
 export type { Blueprint, BlueprintStep, PictureRef } from "./types";
 
-export const BLUEPRINTS: readonly Blueprint[] = [ANNA_WALKING];
+/** the first is the default (and where reels sent from Trending go) */
+export const BLUEPRINTS: readonly Blueprint[] = [GENERAL, ANNA_WALKING];
 
 export const blueprintById = (id: string | null | undefined): Blueprint | null => BLUEPRINTS.find((b) => b.id === id) ?? null;
 

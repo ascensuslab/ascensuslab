@@ -4,7 +4,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { blueprintById } from "@/lib/blueprints";
-import { newRun, withCharacter, type RunState } from "@/lib/blueprints/model";
+import { newRun, type RunState } from "@/lib/blueprints/model";
 import { characterAvatar, type CharacterWithAssets } from "@/lib/characters";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import type { TrendingItem } from "@/lib/trending/types";
@@ -19,10 +19,12 @@ type Clip = { reel_id: string; url: string; seconds: number; handle: string; pos
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
 
-export default function ReelPanel({ run, setRun, characters }: {
+export default function ReelPanel({ run, setRun, characters, onCharacter }: {
   run: RunState;
   setRun: (f: (r: RunState) => RunState) => void;
   characters: CharacterWithAssets[] | null;
+  /** the character is the batch's: every reel gets her */
+  onCharacter: (id: string) => void;
 }) {
   const tree = useSavedTree();
   const choices = useMemo(() => folderChoicesOf(tree.folders ?? []), [tree.folders]);
@@ -85,7 +87,7 @@ export default function ReelPanel({ run, setRun, characters }: {
       const bp = blueprintById(run.blueprint);
       // a new reel = a new run (the steps' tries were for the old one; they stay in History)
       setRun((r) => ({
-        ...(bp ? newRun(bp, r.characterId) : r),
+        ...(bp ? { ...newRun(bp, r.characterId), rid: r.rid } : r),
         reel: { id: b.reel_id, url: b.url, seconds: b.seconds, poster: b.poster, handle: b.handle, folder },
       }));
       setAt(0);
@@ -144,7 +146,7 @@ export default function ReelPanel({ run, setRun, characters }: {
                   const av = characterAvatar(c);
                   const on = run.characterId === c.id;
                   return (
-                    <button key={c.id} type="button" className={`bp-char${on ? " on" : ""}`} onClick={() => setRun((r) => withCharacter(r, c.id))} aria-pressed={on}>
+                    <button key={c.id} type="button" className={`bp-char${on ? " on" : ""}`} onClick={() => onCharacter(c.id)} aria-pressed={on}>
                       <span className="av">{av ? <img src={thumbUrl(av, 64)} onError={thumbFallback} alt="" /> : null}</span>
                       <span className="nm">{c.name}</span>
                       {on ? <span className="ck">{Icon.check(11)}</span> : null}
@@ -215,11 +217,19 @@ export default function ReelPanel({ run, setRun, characters }: {
           </div>
           <div className={`stage${run.reel ? " pick" : ""}`}>
             {!run.reel ? (
-              <div className="bp-emptyout">
-                <span className="ic">{Icon.reel(26)}</span>
-                <b>Pick her and a reel</b>
-                <span>Choose a character and a reel from Saved on the left. Then pause on a sharp frame and press Use this frame.</span>
-              </div>
+              run.pending ? (
+                <div className="bp-emptyout">
+                  <span className="ic">{Icon.reel(26)}</span>
+                  <b>Bringing the reel over…</b>
+                  <span>It is copied from Trending into the app; this takes a few seconds. Nothing is spent.</span>
+                </div>
+              ) : (
+                <div className="bp-emptyout">
+                  <span className="ic">{Icon.reel(26)}</span>
+                  <b>Pick her and a reel</b>
+                  <span>Choose a character and a reel from Saved on the left. Then pause on a sharp frame and press Use this frame.</span>
+                </div>
+              )
             ) : (
               <FramePicker
                 url={run.reel.url}

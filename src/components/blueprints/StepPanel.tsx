@@ -6,10 +6,10 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { modelLabel, type Blueprint, type BlueprintStep } from "@/lib/blueprints";
-import { fillLook, lookOf, promptTemplate } from "@/lib/blueprints/look";
+import { fillLook, lookOf, promptSent, promptTemplate } from "@/lib/blueprints/look";
 import {
-  REF_VIDEO_MAX_S, buildInputs, characterPictures, resolveRef, shownSettings,
-  type ResolveCtx, type RunState, type RunStep,
+  REF_VIDEO_MAX_S, buildInputs, characterPictures, kindOfUrl, resolveRef, shownSettings, standOf,
+  type ResolveCtx, type RunState, type RunStep, type StepStand,
 } from "@/lib/blueprints/model";
 import type { CharacterWithAssets } from "@/lib/characters";
 import { cachedFetch } from "@/lib/clientCache";
@@ -27,6 +27,12 @@ import { Icon, Menu, Seg, ago, clock, type MenuOption } from "./bits";
 import type { ModelEstimateAnswer } from "@/components/models/modelsView";
 import ModelMenu from "./ModelMenu";
 import type { TryView } from "./useTries";
+
+/** a Wan 3.0 model → [its Prime id, its normal id] (the same task), else null */
+const wanTwin = (id: string): [string, string] | null => {
+  const m = /^alibaba\/wan-3\.0(?:-prime)?\/(.+)$/.exec(id);
+  return m ? [`alibaba/wan-3.0-prime/${m[1]}`, `alibaba/wan-3.0/${m[1]}`] : null;
+};
 
 const INFO_TTL = 10 * 60_000;
 const readInfo = (id: string) =>
@@ -50,7 +56,79 @@ type Props = {
   tries: Record<string, TryView>;
   refreshTries: () => void;
   chosenUrl: (key: string) => string | null;
+  /** the batch: every reel's run (this one among them), a change to one reel, one to every reel */
+  runs: RunState[];
+  setRunById: (rid: string, f: (r: RunState) => RunState) => void;
+  setAllRuns: (f: (r: RunState) => RunState) => void;
+  /** a reel's chosen result on a step */
+  chosenFor: (run: RunState, key: string) => string | null;
+  /** tries that failed before a row existed, by id */
+  errs: Record<string, string>;
+  setErr: (id: string, msg: string) => void;
+  /** put another reel on screen */
+  onOpenReel: (rid: string) => void;
 };
+
+/** one Generate for one reel: its ticked pictures (the reel cut to 15 s when longer), its prompt, the shared model and
+ *  settings → a one-step run; the try goes on the reel at once. Throws when it cannot be sent (a picture missing). */
+async function sendTry(o: {
+  bp: Blueprint;
+  step: BlueprintStep;
+  run: RunState;
+  character: CharacterWithAssets | null;
+  info: ModelInfoAnswer;
+  chosenUrl: (key: string) => string | null;
+  setRun: (f: (r: RunState) => RunState) => void;
+  setErr: (id: string, msg: string) => void;
+  onSent?: (id: string) => void;
+}): Promise<string> {
+  const { bp, step, run, info } = o;
+  const s = run.steps[step.key];
+  if (!run.characterId) throw new Error("Pick a character on the Reel tab.");
+  const ctx: ResolveCtx = { bp, run, stepKey: step.key, character: o.character, chosenUrl: o.chosenUrl };
+  const resolved = s.pictures.filter((p) => p.on).map((p) => resolveRef(p.ref, ctx));
+  const miss = resolved.find((r) => !r.url);
+  if (miss) throw new Error(`${miss.label}: ${"missing" in miss ? miss.missing : ""}`);
+  let files = resolved.map((r) => ({ url: r.url as string, kind: (r as { kind: "image" | "video" }).kind }));
+  const reelLong = !!run.reel && run.reel.seconds > REF_VIDEO_MAX_S;
+  const reelSeconds = run.reel ? Math.min(run.reel.seconds, REF_VIDEO_MAX_S) : null;
+  // the reel as a reference video: at most 15 s — a longer one goes in as its first 15 s (cut once, kept)
+  if (run.reel && reelLong && files.some((m) => m.url === run.reel!.url)) {
+    let cut = run.reelCut;
+    if (!cut) {
+      const res = await fetch("/api/video/trim", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: run.reel.url, start: 0, seconds: REF_VIDEO_MAX_S }) });
+      const b = (await res.json().catch(() => null)) as { url?: string; error?: string } | null;
+      if (!res.ok || !b?.url) throw new Error(`The reel could not be cut to 15 s: ${b?.error ?? `HTTP ${res.status}`}`);
+      cut = b.url;
+      const c = cut;
+      o.setRun((r) => ({ ...r, reelCut: c }));
+    }
+    files = files.map((m) => (m.url === run.reel!.url ? { url: cut!, kind: "video" as const } : m));
+  }
+  const inputs = buildInputs(info.model.fields, { prompt: promptSent(bp, step, s.prompt, lookOf(o.character)), settings: s.settings }, files, reelSeconds);
+  if (!inputs.ok) throw new Error(inputs.error);
+  const id = crypto.randomUUID();
+  o.setRun((r) => ({ ...r, steps: { ...r.steps, [step.key]: { ...r.steps[step.key], tries: [{ id, at: Date.now(), model: info.model.id }, ...r.steps[step.key].tries] } } }));
+  o.onSent?.(id);
+  try {
+    const out = (await runDefinition({
+      definition: modelDefinition(info.model, { advanced: true }),
+      inputs: inputs.inputs,
+      id,
+      characterId: run.characterId,
+      note: `Blueprint · ${bp.name} · ${step.label}${run.reel ? ` · @${run.reel.handle.replace(/^@/, "")}` : ""}`,
+      stamp: { model: info.model.id, provider: "atlas" },
+    })) as RunStartAnswer;
+    if (out.status === "failed" || out.status === "cancelled") {
+      const e = (out.steps as { error?: string | null }[]).find((x) => typeof x.error === "string" && x.error)?.error;
+      o.setErr(id, e ?? "The run failed.");
+    }
+  } catch (e) {
+    if (e instanceof WorkflowsApiError && e.status === 428) openProviderKeyDialog("atlas");
+    o.setErr(id, e instanceof Error ? e.message : String(e));
+  }
+  return id;
+}
 
 function Media({ url, kind, big }: { url: string; kind: "image" | "video"; big?: boolean }) {
   if (kind === "video") return big ? <video key={url} src={url} poster={posterUrlOf(url) ?? undefined} loop playsInline autoPlay muted controls preload="auto" /> : <VideoThumb url={url} />;
@@ -73,13 +151,17 @@ function useNow(on: boolean): number {
   return now;
 }
 
-export default function StepPanel({ bp, step, run, setRun, character, tries, refreshTries, chosenUrl }: Props) {
+export default function StepPanel({ bp, step, run, setRun, character, tries, refreshTries, chosenUrl, runs, setRunById, setAllRuns, chosenFor, errs, setErr, onOpenReel }: Props) {
   const s = run.steps[step.key];
   const patch = (p: Partial<RunStep>) => setRun((r) => ({ ...r, steps: { ...r.steps, [step.key]: { ...r.steps[step.key], ...p } } }));
+  /** the model and the settings are the batch's: a change goes to every reel */
+  const patchAll = (p: Partial<RunStep>) => setAllRuns((r) => ({ ...r, steps: { ...r.steps, [step.key]: { ...r.steps[step.key], ...p } } }));
+  const many = runs.length > 1;
+  const [view, setView] = useState<"reel" | "all">("reel");
+  const [bulk, setBulk] = useState<{ done: number; of: number } | null>(null);
   const [info, setInfo] = useState<ModelInfoAnswer | null>(null);
   const [infoErr, setInfoErr] = useState<string | null>(null);
   const [sending, setSending] = useState(0);
-  const [errs, setErrs] = useState<Record<string, string>>({});
   const [pick, setPick] = useState<string | null>(null);
   const [big, setBig] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -87,8 +169,11 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
 
   useEffect(() => {
     let live = true;
-    setInfo(null);
-    setInfoErr(null);
+    queueMicrotask(() => {
+      if (!live) return;
+      setInfo(null);
+      setInfoErr(null);
+    });
     readInfo(s.model)
       .then((b) => live && setInfo(b))
       .catch((e: unknown) => live && setInfoErr(e instanceof Error ? e.message : String(e)));
@@ -113,7 +198,10 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
   // the price, read again a moment after the inputs change
   const builtKey = built?.ok ? JSON.stringify(built.inputs) : "";
   useEffect(() => {
-    if (!builtKey || !info) return setEstimate(null);
+    if (!builtKey || !info) {
+      queueMicrotask(() => setEstimate(null));
+      return;
+    }
     const t = setTimeout(async () => {
       try {
         const res = await fetch("/api/models/estimate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: info.model.id, inputs: JSON.parse(builtKey) }) });
@@ -129,53 +217,54 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
 
   const generate = async () => {
     if (!info) return toast({ kind: "err", title: infoErr ?? "The model is still loading." });
-    if (missing) return toast({ kind: "err", title: `${missing.r.label}: ${"missing" in missing.r ? missing.r.missing : ""}` });
-    if (!run.characterId) return toast({ kind: "err", title: "Pick a character on the Reel tab." });
     setSending((n) => n + 1);
     try {
-      let files = media;
-      // the reel as a reference video: at most 15 s — a longer one goes in as its first 15 s (cut once, kept)
-      if (run.reel && reelLong && files.some((m) => m.url === run.reel!.url)) {
-        let cut = run.reelCut;
-        if (!cut) {
-          const res = await fetch("/api/video/trim", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: run.reel.url, start: 0, seconds: REF_VIDEO_MAX_S }) });
-          const b = (await res.json().catch(() => null)) as { url?: string; error?: string } | null;
-          if (!res.ok || !b?.url) throw new Error(`The reel could not be cut to 15 s: ${b?.error ?? `HTTP ${res.status}`}`);
-          cut = b.url;
-          const c = cut;
-          setRun((r) => ({ ...r, reelCut: c }));
-        }
-        files = files.map((m) => (m.url === run.reel!.url ? { url: cut!, kind: "video" as const } : m));
-      }
-      const inputs = buildInputs(info.model.fields, { prompt: sent, settings: s.settings }, files, reelSeconds);
-      if (!inputs.ok) throw new Error(inputs.error);
-      const id = crypto.randomUUID();
-      patch({ tries: [{ id, at: Date.now(), model: info.model.id }, ...s.tries] });
-      setPick(id);
-      try {
-        const out = (await runDefinition({
-          definition: modelDefinition(info.model, { advanced: true }),
-          inputs: inputs.inputs,
-          id,
-          characterId: run.characterId,
-          note: `Blueprint · ${bp.name} · ${step.label}`,
-          stamp: { model: info.model.id, provider: "atlas" },
-        })) as RunStartAnswer;
-        if (out.status === "failed" || out.status === "cancelled") {
-          const e = (out.steps as { error?: string | null }[]).find((x) => typeof x.error === "string" && x.error)?.error;
-          setErrs((m) => ({ ...m, [id]: e ?? "The run failed." }));
-        }
-        refreshTries();
-      } catch (e) {
-        if (e instanceof WorkflowsApiError && e.status === 428) openProviderKeyDialog("atlas");
-        setErrs((m) => ({ ...m, [id]: e instanceof Error ? e.message : String(e) }));
-      }
+      await sendTry({ bp, step, run, character, info, chosenUrl, setRun, setErr, onSent: (id) => setPick(id) });
+      refreshTries();
     } catch (e) {
       toast({ kind: "err", title: "Not sent", detail: e instanceof Error ? e.message : String(e) });
     } finally {
       setSending((n) => n - 1);
     }
   };
+
+  // where every reel stands on this step; "Generate all" sends the ones ready (and the failed again), one by one
+  const stands = runs.map((r) => ({ run: r, stand: standOf({ bp, run: r, stepKey: step.key, character, tries, errs }) }));
+  const goers = stands.filter((x) => x.stand.kind === "ready" || x.stand.kind === "failed");
+  const generateAll = async () => {
+    if (!info) return toast({ kind: "err", title: infoErr ?? "The model is still loading." });
+    if (!goers.length || bulk) return;
+    setView("all");
+    const list = goers.map((x) => x.run);
+    let bad = 0;
+    setBulk({ done: 0, of: list.length });
+    for (let i = 0; i < list.length; i++) {
+      const r = list[i];
+      try {
+        await sendTry({ bp, step, run: r, character, info, chosenUrl: (k) => chosenFor(r, k), setRun: (f) => setRunById(r.rid, f), setErr });
+      } catch (e) {
+        bad++;
+        toast({ kind: "err", title: `Reel ${runs.indexOf(r) + 1} not sent`, detail: e instanceof Error ? e.message : String(e) });
+      }
+      setBulk({ done: i + 1, of: list.length });
+      refreshTries();
+    }
+    setBulk(null);
+    if (!bad) toast({ kind: "ok", title: `${list.length} ${list.length === 1 ? "try" : "tries"} sent` });
+  };
+  /** one reel from the all-reels view: Generate (again) for it */
+  const generateFor = async (r: RunState) => {
+    if (!info) return toast({ kind: "err", title: infoErr ?? "The model is still loading." });
+    try {
+      await sendTry({ bp, step, run: r, character, info, chosenUrl: (k) => chosenFor(r, k), setRun: (f) => setRunById(r.rid, f), setErr });
+      refreshTries();
+    } catch (e) {
+      toast({ kind: "err", title: "Not sent", detail: e instanceof Error ? e.message : String(e) });
+    }
+  };
+  const chooseFor = (r: RunState, id: string) => setRunById(r.rid, (x) => ({ ...x, steps: { ...x.steps, [step.key]: { ...x.steps[step.key], chosen: id, skipped: false } } }));
+  const toReview = stands.filter((x) => x.stand.kind === "review");
+  const promptDiffers = many && runs.some((r) => r.steps[step.key]?.prompt !== s.prompt || JSON.stringify(r.steps[step.key]?.pictures) !== JSON.stringify(s.pictures));
 
   const settingsShown = info ? shownSettings(info.model.fields) : [];
   let imgN = 0;
@@ -187,7 +276,7 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
   const shownV = shownId ? tries[shownId] : undefined;
   const shownErr = shownId ? (errs[shownId] ?? (shownV?.status === "failed" ? shownV.error : null)) : null;
   const working = s.tries.some((t) => !errs[t.id] && tries[t.id]?.status !== "done" && tries[t.id]?.status !== "failed");
-  const now = useNow(working || !!shown);
+  const now = useNow(working || !!shown || (many && stands.some((x) => x.stand.kind === "working")));
   const shownNo = shown ? s.tries.length - s.tries.indexOf(shown) : 0;
   const use = (id: string) => patch({ chosen: id, skipped: false });
 
@@ -220,12 +309,23 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
             <div className="hd">
               <span className="l">Model</span>
               {s.model !== step.model ? (
-                <button type="button" className="lnk" onClick={() => patch({ model: step.model })}>
+                <button type="button" className="lnk" onClick={() => patchAll({ model: step.model })}>
                   {Icon.undo(12)} Blueprint&apos;s model
                 </button>
               ) : null}
             </div>
-            <ModelMenu kind={step.kind} value={s.model} blueprint={step.model} onPick={(v) => patch({ model: v })} />
+            <ModelMenu kind={step.kind} value={s.model} blueprint={step.model} onPick={(v) => patchAll({ model: v })} />
+            {wanTwin(s.model) ? (
+              <div className="bp-wan">
+                <Seg
+                  label="Wan 3.0 Prime or Wan 3.0"
+                  value={s.model.includes("/wan-3.0-prime/") ? "prime" : "normal"}
+                  options={[{ value: "prime", label: "Prime" }, { value: "normal", label: "Normal" }]}
+                  onPick={(v) => patchAll({ model: wanTwin(s.model)![v === "prime" ? 0 : 1] })}
+                />
+                <span className="c">{many ? `for all ${runs.length} reels` : "Wan 3.0"}</span>
+              </div>
+            ) : null}
             {infoErr ? <div className="bp-err">{infoErr}</div> : null}
           </section>
           <section className="bp-sec">
@@ -271,7 +371,7 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
             {missing ? <div className="bp-err">{"missing" in missing.r ? missing.r.missing : ""}</div> : null}
             {reelLong && vidN > 0 ? <div className="bp-note">The reel is {Math.round(run.reel!.seconds)} s; its first 15 s go in.</div> : null}
           </section>
-          {step.outfit ? <OutfitPicker run={run} setRun={setRun} /> : null}
+          {step.outfit ? <OutfitPicker run={run} setRun={setRun} setAllRuns={many ? setAllRuns : null} /> : null}
           <section className="bp-sec">
             <div className="hd">
               <span className="l">Prompt</span>
@@ -282,6 +382,15 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
                 </button>
               ) : null}
             </div>
+            {promptDiffers ? (
+              <button
+                type="button"
+                className="bp-applyall"
+                onClick={() => setAllRuns((r) => ({ ...r, steps: { ...r.steps, [step.key]: { ...r.steps[step.key], prompt: s.prompt, pictures: s.pictures } } }))}
+              >
+                This reel&apos;s prompt and pictures differ from the others. Use them for all {runs.length} reels
+              </button>
+            ) : null}
             <textarea className="bp-prompt" value={template} onChange={(e) => patch({ prompt: e.target.value })} rows={11} spellCheck={false} aria-label="Prompt" />
             {sent !== template ? (
               <div className="bp-sent">
@@ -307,7 +416,7 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
                     ...(f.name === "duration" ? [{ value: "reel", label: `Reel length${reelSeconds ? ` · ${Math.round(reelSeconds)} s` : ""}` }] : []),
                     ...(f.options ?? []).map((o) => ({ value: String(o.value), label: o.label })),
                   ];
-                  const set = (x: string) => patch({ settings: { ...s.settings, [f.name]: x } });
+                  const set = (x: string) => patchAll({ settings: { ...s.settings, [f.name]: x } });
                   const label = f.label || f.name;
                   return (
                     <div key={f.name} className="bp-row">
@@ -329,14 +438,59 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
         <div className="bp-foot">
           <span className="est">{estimate ? `${estimate} per try` : ""}</span>
           <span className="sp" />
+          {many ? (
+            <button
+              type="button"
+              className="bp-genall"
+              onClick={() => void generateAll()}
+              disabled={!info || !goers.length || !!bulk}
+              title={goers.length ? `One try for each reel that is ready (${goers.length} of ${runs.length})` : "No reel is ready for this step: see All reels"}
+            >
+              {bulk ? `Sending ${bulk.done}/${bulk.of}…` : `Generate all ${goers.length || ""}`.trim()}
+            </button>
+          ) : null}
           <button type="button" className="bp-gen" onClick={() => void generate()} disabled={!info || sending > 0}>
             {Icon.spark(14)}
-            {sending > 0 ? "Sending…" : "Generate"}
+            {sending > 0 ? "Sending…" : many ? "This reel" : "Generate"}
             <span className="k">⌘↵</span>
           </button>
         </div>
       </aside>
       <main className="bp-main">
+        {many ? (
+          <div className="bp-views">
+            <Seg
+              label="Show"
+              value={view}
+              options={[
+                { value: "reel", label: `Reel ${runs.findIndex((r) => r.rid === run.rid) + 1}` },
+                { value: "all", label: `All reels · ${runs.length}` },
+              ]}
+              onPick={(v) => setView(v as "reel" | "all")}
+            />
+            {view === "all" && toReview.length ? (
+              <button type="button" className="bp-hbtn" onClick={() => toReview.forEach((x) => x.stand.kind === "review" && chooseFor(x.run, x.stand.id))} title="Use the newest try of every reel that has one to review">
+                {Icon.check(12)} Use all {toReview.length} new
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+        {many && view === "all" ? (
+          <AllReels
+            step={step}
+            stands={stands}
+            activeRid={run.rid}
+            now={now}
+            onOpen={(rid) => {
+              onOpenReel(rid);
+              setView("reel");
+            }}
+            onUse={chooseFor}
+            onGenerate={(r) => void generateFor(r)}
+            busy={!!bulk}
+          />
+        ) : (
+        <>
         <div className="bp-out">
           <div className="hd">
             {shown ? (
@@ -431,6 +585,8 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
             </div>
           </div>
         ) : null}
+        </>
+        )}
       </main>
       {big && shownV?.url ? (
         <div className="bp-ov" onClick={() => setBig(false)} role="dialog" aria-modal="true" aria-label="Try">
@@ -472,7 +628,12 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
 }
 
 /** the Outfit step's outfit: her outfits in the Library ("clean" folders first), picked by hand */
-function OutfitPicker({ run, setRun }: { run: RunState; setRun: (f: (r: RunState) => RunState) => void }) {
+function OutfitPicker({ run, setRun, setAllRuns }: {
+  run: RunState;
+  setRun: (f: (r: RunState) => RunState) => void;
+  /** a batch: "Same for all reels" */
+  setAllRuns: ((f: (r: RunState) => RunState) => void) | null;
+}) {
   const [items, setItems] = useState<WardrobeItem[] | null>(null);
   const [all, setAll] = useState(false);
   useEffect(() => {
@@ -493,7 +654,12 @@ function OutfitPicker({ run, setRun }: { run: RunState; setRun: (f: (r: RunState
       <div className="hd">
         <span className="l">Outfit</span>
         <span className="c">{run.outfit ? "picked" : "pick one"}</span>
-        <button type="button" className="lnk" onClick={() => setAll((x) => !x)}>
+        {setAllRuns && run.outfit ? (
+          <button type="button" className="lnk" onClick={() => setAllRuns((r) => ({ ...r, outfit: run.outfit }))} title="Give every reel in the batch this outfit">
+            Same for all reels
+          </button>
+        ) : null}
+        <button type="button" className={`lnk${setAllRuns && run.outfit ? " nx" : ""}`} onClick={() => setAll((x) => !x)}>
           {all ? "Only hers" : "All outfits"}
         </button>
       </div>
@@ -576,6 +742,88 @@ function AddSheet({ character, run, tries, onPick, onClose }: {
           {!hers.length ? <div className="bp-note">{character ? "No pictures yet." : "Pick a character on the Reel tab."}</div> : null}
           <div className="bp-addg">{hers.map((p) => tile(p.url, p.label))}</div>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** a batch on one step: every reel as a card — its result (or where it stands), Use this, Generate / Again, Open */
+function AllReels({ step, stands, activeRid, now, onOpen, onUse, onGenerate, busy }: {
+  step: BlueprintStep;
+  stands: { run: RunState; stand: StepStand }[];
+  activeRid: string;
+  now: number;
+  onOpen: (rid: string) => void;
+  onUse: (r: RunState, id: string) => void;
+  onGenerate: (r: RunState) => void;
+  busy: boolean;
+}) {
+  const counts = {
+    chosen: stands.filter((x) => x.stand.kind === "chosen").length,
+    review: stands.filter((x) => x.stand.kind === "review").length,
+    working: stands.filter((x) => x.stand.kind === "working").length,
+  };
+  return (
+    <div className="bp-all">
+      <div className="hd">
+        <b>{step.label}</b>
+        <span className="m">
+          {[`${counts.chosen} of ${stands.length} in use`, counts.review ? `${counts.review} to review` : "", counts.working ? `${counts.working} generating` : ""].filter(Boolean).join(" · ")}
+        </span>
+      </div>
+      <div className="bp-allgrid">
+        {stands.map(({ run, stand }, i) => {
+          const handle = run.reel?.handle.replace(/^@/, "");
+          const url = stand.kind === "chosen" || stand.kind === "review" ? stand.url : null;
+          const word =
+            stand.kind === "chosen" ? "In use" : stand.kind === "review" ? "To review" : stand.kind === "working" ? `Generating ${clock((now - stand.at) / 1000)}` : stand.kind === "failed" ? "Failed" : stand.kind === "ready" ? "Ready" : stand.kind === "skipped" ? "Skipped" : "Waiting";
+          return (
+            <div key={run.rid} className={`bp-card ${stand.kind}${run.rid === activeRid ? " here" : ""}`}>
+              <button type="button" className="pic" onClick={() => onOpen(run.rid)} aria-label={`Open reel ${i + 1}`} title="Open this reel">
+                {url ? (
+                  <Media url={url} kind={kindOfUrl(url)} />
+                ) : run.frame ? (
+                  <img className="dim" src={thumbUrl(run.frame, 200)} onError={thumbFallback} alt="" />
+                ) : run.reel?.poster ? (
+                  <img className="dim" src={thumbUrl(run.reel.poster, 200)} onError={thumbFallback} alt="" />
+                ) : null}
+                {stand.kind === "working" ? (
+                  <span className="bar">
+                    <ProgressBar pct={null} sweep label="Generating" />
+                  </span>
+                ) : null}
+                <span className="no">{i + 1}</span>
+                {stand.kind === "chosen" ? <span className="inuse">{Icon.check(10)}</span> : null}
+              </button>
+              <div className="meta">
+                <span className="w">{word}</span>
+                {handle ? <span className="h">@{handle}</span> : null}
+              </div>
+              {stand.kind === "blocked" || stand.kind === "failed" ? <div className="why">{stand.kind === "blocked" ? stand.why : stand.error}</div> : null}
+              <div className="acts">
+                {stand.kind === "review" ? (
+                  <button type="button" className="bp-use sm" onClick={() => onUse(run, stand.id)}>
+                    Use this
+                  </button>
+                ) : null}
+                {stand.kind === "ready" || stand.kind === "failed" ? (
+                  <button type="button" className="bp-hbtn sm" onClick={() => onGenerate(run)} disabled={busy}>
+                    {Icon.spark(12)} Generate
+                  </button>
+                ) : null}
+                {stand.kind === "review" || stand.kind === "chosen" ? (
+                  <button type="button" className="bp-hbtn sm" onClick={() => onGenerate(run)} disabled={busy} title="One more try for this reel">
+                    Again
+                  </button>
+                ) : null}
+                <span className="sp" />
+                <button type="button" className="bp-hbtn sm" onClick={() => onOpen(run.rid)}>
+                  Open
+                </button>
+              </div>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
