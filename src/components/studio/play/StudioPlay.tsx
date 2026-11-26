@@ -21,7 +21,7 @@ import type { FieldSpec, ModelInfoAnswer } from "@/lib/models/types";
 import { posterUrlOf } from "@/lib/poster";
 import { runShortId } from "@/lib/displayIds";
 import {
-  TRIES, characterOfMedia, isShapeField, kindOfUrl, newDraft, openedDraft, readDraft, SMART_DURATION, ratioOf, sentSettings, stampOf, studioDefaults, studioNoteOf, withPicture,
+  TRIES, triesByTemplate, characterOfMedia, isShapeField, kindOfUrl, newDraft, openedDraft, readDraft, SMART_DURATION, ratioOf, sentSettings, stampOf, studioDefaults, studioNoteOf, withPicture,
   type StudioDraft, type StudioPic, type StudioValue,
 } from "@/lib/studio/play";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -37,6 +37,8 @@ import PromptBox, { promptRefs } from "@/components/blueprints/PromptBox";
 import { useTries } from "@/components/blueprints/useTries";
 import PickSheet, { readTrendingReels, type PickTab, type ReelItem } from "./PickSheet";
 import { useStudioRuns } from "./useStudioRuns";
+import { useTemplates } from "./useTemplates";
+import TemplatePicker from "./TemplatePicker";
 import Lightbox from "@/components/lightbox/Lightbox";
 import type { LbItem } from "@/components/lightbox/lightboxModel";
 import { useIsPhone } from "@/lib/useIsPhone";
@@ -136,6 +138,9 @@ export default function StudioPlay() {
   const [sel, setSel] = useState<string | null>(null);
   const [errs, setErrs] = useState<Record<string, string>>({});
   const runs = useStudioRuns();
+  const templates = useTemplates();
+  /** "Your tries" narrowed to one template ("none" = made without one); null = all */
+  const [tplShow, setTplShow] = useState<string | null>(null);
   const tries = useTries(useMemo(() => runs.tries.map((t) => t.id), [runs.tries]));
 
   // the page as left last time, or a try opened again (?open=<run>)
@@ -325,10 +330,10 @@ export default function StudioPlay() {
     const who = draft.characterId ?? (guess && characters?.some((c) => c.id === guess) ? guess : null);
     const n = draft.tries;
     setSending(n);
-    const stamp = stampOf(draft);
+    const stamp = stampOf(draft, draft.template ? (templates.list?.find((t) => t.id === draft.template!.id)?.prompt ?? null) : null);
     for (let i = 0; i < n; i++) {
       const id = crypto.randomUUID();
-      runs.add({ id, at: Date.now(), model: model.id });
+      runs.add({ id, at: Date.now(), model: model.id, template: draft.template });
       if (i === 0) setSel(id);
       try {
         const out = (await runDefinition({
@@ -336,7 +341,7 @@ export default function StudioPlay() {
           inputs: b.inputs,
           id,
           ...(who ? { characterId: who } : {}),
-          note: studioNoteOf(model.name),
+          note: studioNoteOf(model.name, draft.template?.name),
           stamp: { model: model.id, provider: "atlas" },
           studio: stamp as unknown as Record<string, unknown>,
         })) as RunStartAnswer;
@@ -373,6 +378,10 @@ export default function StudioPlay() {
 
   // ── the try on show ──
   const list = runs.tries;
+  // ST2: the tries per template ("see what kind of prompt templates were outputed") — the strip can show one's alone
+  const byTpl = triesByTemplate(list);
+  const tplOn = tplShow && (tplShow === "none" ? byTpl.none > 0 : byTpl.by.some((g) => g.id === tplShow)) ? tplShow : null;
+  const strip = tplOn ? list.filter((t) => (tplOn === "none" ? !t.template : t.template?.id === tplOn)) : list;
   const shown = list.find((t) => t.id === sel) ?? list[0] ?? null;
   const v = shown ? tries.byId[shown.id] : undefined;
   const shownErr = shown ? (errs[shown.id] ?? (v?.status === "failed" ? v.error : null)) : null;
@@ -578,6 +587,14 @@ export default function StudioPlay() {
                 <span className="l">Prompt</span>
                 <span className="c">sent exactly as typed{refs.length ? " · @ names a picture" : ""}</span>
               </div>
+              <TemplatePicker
+                list={templates.list}
+                value={draft.template}
+                prompt={draft.prompt}
+                onPick={(t) => setDraft((d) => ({ ...d, template: t ? { id: t.id, name: t.name } : null, prompt: t ? t.prompt : d.prompt }))}
+                onSave={templates.save}
+                onRemove={templates.remove}
+              />
               <PromptBox value={draft.prompt} onChange={(x) => setDraft((d) => ({ ...d, prompt: x }))} refs={refs} rows={8} />
             </section>
             {panel && (panel.settings.length || panel.seed) ? (
@@ -624,7 +641,7 @@ export default function StudioPlay() {
                 <>
                   <b>Try {shownNo}</b>
                   <span className="st">
-                    {modelLabel(shown.model)} · {shownErr ? "failed" : v?.status === "done" ? ago(shown.at, now) : `generating · ${clock(Math.max(0, now - shown.at) / 1000)}`}
+                    {modelLabel(shown.model)}{shown.template ? ` · ${shown.template.name}` : ""} · {shownErr ? "failed" : v?.status === "done" ? ago(shown.at, now) : `generating · ${clock(Math.max(0, now - shown.at) / 1000)}`}
                   </span>
                   <span className="sp" />
                   {shownUrl ? (
@@ -698,19 +715,37 @@ export default function StudioPlay() {
             <div className="bp-runs">
               <div className="hd">
                 <b>Your tries</b>
-                <span className="m">{list.length}</span>
+                <span className="m">{tplOn ? `${strip.length} of ${list.length}` : list.length}</span>
                 <span className="sp" />
                 <Link className="lnk" href="/history">
                   All in History
                 </Link>
               </div>
+              {byTpl.by.length ? (
+                <div className="st-tplfilter" role="group" aria-label="Tries by template">
+                  <button type="button" className={!tplOn ? "on" : undefined} aria-pressed={!tplOn} onClick={() => setTplShow(null)}>
+                    All <span className="n">{list.length}</span>
+                  </button>
+                  {byTpl.by.map((g) => (
+                    <button key={g.id} type="button" className={tplOn === g.id ? "on" : undefined} aria-pressed={tplOn === g.id} onClick={() => setTplShow(tplOn === g.id ? null : g.id)} title={`The tries made from “${templates.list?.find((t) => t.id === g.id)?.name ?? g.name}”`}>
+                      {templates.list?.find((t) => t.id === g.id)?.name ?? g.name} <span className="n">{g.n}</span>
+                    </button>
+                  ))}
+                  {byTpl.none ? (
+                    <button type="button" className={tplOn === "none" ? "on" : undefined} aria-pressed={tplOn === "none"} onClick={() => setTplShow(tplOn === "none" ? null : "none")}>
+                      No template <span className="n">{byTpl.none}</span>
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
               <div className="bp-strip">
-                {list.map((t, i) => {
+                {strip.map((t) => {
+                  const i = list.indexOf(t);
                   const tv = tries.byId[t.id];
                   const err = errs[t.id] ?? (tv?.status === "failed" ? tv.error : null);
                   const state = err ? "failed" : tv?.status === "done" && tv.url ? "done" : "working";
                   return (
-                    <button key={t.id} type="button" className={`bp-try ${state}${shown && t.id === shown.id ? " on" : ""}`} onClick={() => setSel(t.id)} title={`Try ${list.length - i} · ${modelLabel(t.model)}`}>
+                    <button key={t.id} type="button" className={`bp-try ${state}${shown && t.id === shown.id ? " on" : ""}`} onClick={() => setSel(t.id)} title={`Try ${list.length - i} · ${modelLabel(t.model)}${t.template ? ` · ${t.template.name}` : ""}`}>
                       {state === "done" ? <Media url={tv!.url!} kind={tv!.kind} /> : state === "working" ? <span className="rs-skel" /> : <span className="x">Failed</span>}
                       <span className="no">{list.length - i}</span>
                     </button>

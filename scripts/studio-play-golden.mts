@@ -1,7 +1,7 @@
 // ST1 · the Studio page's pure logic (src/lib/studio/play.ts) and its "Open in Studio" (studio/fromRow.ts): the draft
 // read back, pictures added once and capped, the run's stamp written and read back, a try opened again (from its stamp,
 // else from what the model got), and which page a result opens in. No network, no React.
-import { LIKE_PICTURE, NOTE_HEAD, characterOfMedia, studioDefaults, followsPicture, nearestShape, newDraft, openedDraft, ratioOf, readDraft, readStudioStamp, sentSettings, stampOf, studioNoteOf, withPicture, type StudioPic } from "@/lib/studio/play";
+import { LIKE_PICTURE, NOTE_HEAD, characterOfMedia, readTemplateRef, templateRefusal, triesByTemplate, studioDefaults, followsPicture, nearestShape, newDraft, openedDraft, ratioOf, readDraft, readStudioStamp, sentSettings, stampOf, studioNoteOf, withPicture, type StudioPic } from "@/lib/studio/play";
 import { buildInputs, placeMedia } from "@/lib/blueprints/model";
 import type { FieldSpec } from "@/lib/models/types";
 import { madeInTargetOf, studioPageTargetOf, studioTargetOf } from "@/components/studio/fromRow";
@@ -21,7 +21,7 @@ function check(name: string, got: unknown, want: unknown) {
 const S = "https://storage.example.com";
 const pic = (n: string, kind: "image" | "video" = "image"): StudioPic => ({ url: `${S}/${n}`, kind, label: n, from: "test" });
 
-check("a fresh draft: Seedream 5.5 edit, nothing picked, one try", newDraft(), { v: 1, model: "bytedance/seedream-v5.5/edit", prompt: "", pictures: [], settings: {}, characterId: null, tries: 1 });
+check("a fresh draft: Seedream 5.5 edit, nothing picked, one try", newDraft(), { v: 1, model: "bytedance/seedream-v5.5/edit", prompt: "", pictures: [], settings: {}, characterId: null, tries: 1, template: null });
 check("junk reads back as a fresh draft", [readDraft(null), readDraft({ v: 2 }), readDraft("x")].every((d) => JSON.stringify(d) === JSON.stringify(newDraft())), true);
 check("a stored draft reads back: bad pictures dropped, a repeated one once, kinds from the file, odd tries → 1", readDraft({
   v: 1, model: "m/x", prompt: "hi", tries: 3, characterId: "c1",
@@ -30,7 +30,7 @@ check("a stored draft reads back: bad pictures dropped, a repeated one once, kin
 }), {
   v: 1, model: "m/x", prompt: "hi",
   pictures: [{ url: `${S}/a.jpg`, kind: "image", label: "", from: "" }, { url: `${S}/r.mp4`, kind: "video", label: "Reel", from: "" }],
-  settings: { "m/x": { size: "2K", n: 2 }, other: {} }, characterId: "c1", tries: 1,
+  settings: { "m/x": { size: "2K", n: 2 }, other: {} }, characterId: "c1", tries: 1, template: null,
 });
 
 const two = [pic("a.jpg"), pic("b.jpg")];
@@ -40,7 +40,7 @@ check("a frame goes first; a full model refuses (null)", [withPicture(two, pic("
 const d = { ...newDraft(), model: "alibaba/wan-3.0-prime/reference-to-video", prompt: "@Image1 walks", pictures: [pic("f.png"), pic("r.mp4", "video")], settings: { "alibaba/wan-3.0-prime/reference-to-video": { resolution: "720p", duration: 9 }, x: { a: 1 } }, characterId: "anna", tries: 2 };
 const st = stampOf(d);
 check("the stamp: the model, the prompt as typed, the pictures, this model's settings, the character", st, {
-  v: 1, model: "alibaba/wan-3.0-prime/reference-to-video", prompt: "@Image1 walks", pictures: d.pictures, settings: { resolution: "720p", duration: 9 }, characterId: "anna",
+  v: 1, model: "alibaba/wan-3.0-prime/reference-to-video", prompt: "@Image1 walks", pictures: d.pictures, settings: { resolution: "720p", duration: 9 }, characterId: "anna", template: null, edited: false,
 });
 check("the stamp reads back as written; a blueprint's stamp or junk → null", [JSON.stringify(readStudioStamp(JSON.parse(JSON.stringify(st)))) === JSON.stringify(st), readStudioStamp({ v: 1, bp: "general", step: "swap" }), readStudioStamp(null)], [true, null, null]);
 
@@ -117,5 +117,21 @@ check("ST1g: the character a try is about — one character's pictures (a reel a
   characterOfMedia([ch(VAL, "a.png"), ch(ARIA, "b.png")]),
   characterOfMedia([]),
 ], [VAL, null, null, null]);
+// ST2 · prompt templates
+const T1 = { id: "0b1f6a64-1d2e-4c3b-9a8b-7c6d5e4f3a21", name: "Anna swap" }, T2 = { id: "1c2a7b75-2e3f-4d4c-8b9c-8d7e6f5a4b32", name: "Walk" };
+const dt = { ...d, template: T1 };
+check("ST2 the stamp carries the template; edited when the prompt differs from its saved text; reads back; opens with it", [
+  stampOf(dt, "@Image1 walks").template, stampOf(dt, "@Image1 walks").edited, stampOf(dt, "@Image1 walks slowly").edited, stampOf(d, "x").edited,
+  JSON.stringify(readStudioStamp(JSON.parse(JSON.stringify(stampOf(dt, "y"))))) === JSON.stringify(stampOf(dt, "y")),
+  openedDraft({ studio: stampOf(dt, "y") }, newDraft())?.template, readDraft({ ...dt }).template, readDraft({ ...d, template: { id: "nope", name: "x" } }).template,
+], [T1, false, true, false, true, T1, T1, null]);
+check("ST2 a template ref: an id and a name, trimmed; junk → null", [readTemplateRef({ id: T2.id.toUpperCase(), name: "  Walk " }), readTemplateRef({ id: T2.id, name: " " }), readTemplateRef("x")], [T2, null, null]);
+check("ST2 the note names the template", [studioNoteOf("Wan 3.0", "Walk"), studioNoteOf("Wan 3.0", null), studioNoteOf("Wan 3.0")], ["Studio · Wan 3.0 · Walk", "Studio · Wan 3.0", "Studio · Wan 3.0"]);
+check("ST2 a template needs a name and a prompt", [templateRefusal(" ", "p"), templateRefusal("n", " "), templateRefusal("x".repeat(81), "p"), templateRefusal("Walk", "@Image1 walks")], [
+  "Give the template a name.", "The template's prompt is empty.", "A template's name is at most 80 characters.", null,
+]);
+check("ST2 the tries by template (the strip's filter): each template's count in first-seen order, and those with none", triesByTemplate([{ template: T1 }, { template: null }, { template: T2 }, { template: T1 }]), {
+  none: 1, by: [{ ...T1, n: 2 }, { ...T2, n: 1 }],
+});
 console.log(`studio-play golden: ${pass}/${pass + fail}`);
 if (fail) process.exit(1);

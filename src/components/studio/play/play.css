@@ -128,3 +128,39 @@
 .st-libwho .ct{font-size:11px;color:var(--m-mute);font-variant-numeric:tabular-nums}
 /* an added reference: a tap shows it big (the lightbox) */
 .st-pic button.th.st-big{appearance:none;border:0;padding:0;font:inherit;color:inherit;cursor:zoom-in}
+
+/* ST2 · prompt templates: the menu above the prompt, its rows (pick · delete), the edited line, "Your tries" by template */
+.st-tpl{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin:0 0 8px}
+.st-tplbtn{display:flex;align-items:center;gap:6px;max-width:100%}
+.st-tplbtn .l{color:var(--m-mute);font-weight:500}
+.st-tplbtn .v{font-weight:600}
+.st-tplbtn.on{box-shadow:inset 0 0 0 1px var(--m-ink)}
+.st-tplst{display:flex;align-items:center;gap:10px;font-size:12px}
+.st-tplst .m{color:var(--m-mute);font-style:italic}
+.bp .st-tplst .lnk{margin-left:0}
+.st-tplst .lnk:disabled{opacity:.5}
+.bp-menu.st-tplmenu{width:360px;max-width:calc(100vw - 16px);max-height:min(460px,64vh)}
+.st-tplrow{display:flex;align-items:center;gap:2px;flex:none}
+.st-tplrow .bp-mrow{flex:1;min-width:0}
+.st-tplrow.on .bp-mrow .n{font-weight:600}
+.bp-menu .st-tplrow button.del{width:28px;height:28px;padding:0;justify-content:center;color:var(--m-mute);opacity:.7}
+.bp-menu .st-tplrow button.del:hover{opacity:1;color:var(--m-ink)}
+.st-tplsure{display:flex;align-items:center;gap:6px;min-height:44px;padding:0 4px 0 10px;flex:none;font-size:12.5px}
+.st-tplsure .v{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bp-menu .st-tplsure button{height:26px;padding:0 9px;box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+.bp-menu .st-tplsure button.bad{color:#c0392b;box-shadow:inset 0 0 0 1px currentColor}
+.bp-menu button.st-tpladd{margin-top:4px;border-top:1px solid var(--m-edge);border-radius:0 0 5px 5px;color:var(--m-mute)}
+.bp-menu button.st-tpladd:hover{color:var(--m-ink)}
+.bp-menu button.st-tpladd:disabled{opacity:.5;cursor:default}
+.st-tplname{display:flex;gap:6px;padding:6px 4px 2px;flex:none}
+.st-tplname input{flex:1;min-width:0;height:28px;padding:0 8px;border-radius:5px;border:0;box-shadow:inset 0 0 0 1px var(--m-edge-2);background:transparent;
+  font:inherit;font-size:12.5px;color:var(--m-ink);outline:0}
+.st-tplname input:focus{box-shadow:inset 0 0 0 1px var(--m-ink)}
+.bp-menu .st-tplname button.ok{height:28px;padding:0 12px;background:var(--m-btn);color:var(--m-on-btn);font-weight:600}
+.bp-menu .st-tplname button.ok:disabled{opacity:.4}
+.st-tplfilter{display:flex;gap:6px;overflow-x:auto;padding:0 0 8px;scrollbar-width:none}
+.st-tplfilter button{appearance:none;border:0;margin:0;background:transparent;font:inherit;color:var(--m-mute);cursor:pointer;flex:none;height:26px;
+  padding:0 10px;border-radius:13px;box-shadow:inset 0 0 0 1px var(--m-edge-2);font-size:12px;font-weight:500;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.st-tplfilter button .n{font-variant-numeric:tabular-nums;opacity:.7}
+.st-tplfilter button:hover{color:var(--m-ink)}
+.st-tplfilter button.on{background:var(--m-btn);color:var(--m-on-btn);box-shadow:none}

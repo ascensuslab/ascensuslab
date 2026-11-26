@@ -7,6 +7,8 @@
 /** a picture (or a reference video) as the model gets it, with where it came from */
 export type StudioPic = { url: string; kind: "image" | "video"; label: string; from: string };
 export type StudioValue = string | number | boolean;
+/** a saved prompt template a try was written from (ST2: its id and its name when it was picked) */
+export type StudioTemplateRef = { id: string; name: string };
 
 /** what the page keeps between visits, and what a Generate stamps on its run */
 export type StudioDraft = {
@@ -19,6 +21,8 @@ export type StudioDraft = {
   characterId: string | null;
   /** tries per Generate press */
   tries: number;
+  /** ST2: the prompt template picked (the prompt is its text, maybe edited) — null = none */
+  template: StudioTemplateRef | null;
 };
 
 /** the run's stamp (params.studio): the page as it was for this try */
@@ -29,6 +33,9 @@ export type StudioStamp = {
   pictures: StudioPic[];
   settings: Record<string, StudioValue>;
   characterId: string | null;
+  /** ST2: the template the prompt came from, and whether the prompt was edited from it */
+  template: StudioTemplateRef | null;
+  edited: boolean;
 };
 
 export const DEFAULT_MODEL = "bytedance/seedream-v5.5/edit";
@@ -37,7 +44,7 @@ export const TRIES = [1, 2, 4] as const;
 export const REF_VIDEO_MAX_S = 15;
 export const NOTE_HEAD = "Studio · ";
 
-export const newDraft = (): StudioDraft => ({ v: 1, model: DEFAULT_MODEL, prompt: "", pictures: [], settings: {}, characterId: null, tries: 1 });
+export const newDraft = (): StudioDraft => ({ v: 1, model: DEFAULT_MODEL, prompt: "", pictures: [], settings: {}, characterId: null, tries: 1, template: null });
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -57,6 +64,13 @@ function readPics(v: unknown): StudioPic[] {
   }
   return out;
 }
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** a template reference read back; anything else → null. Pure. */
+export function readTemplateRef(v: unknown): StudioTemplateRef | null {
+  if (!isObj(v) || !UUID_RE.test(str(v.id)) || !str(v.name).trim()) return null;
+  return { id: str(v.id).toLowerCase(), name: str(v.name).trim().slice(0, 80) };
+}
+
 function readSettings(v: unknown): Record<string, StudioValue> {
   if (!isObj(v)) return {};
   return Object.fromEntries(Object.entries(v).filter(([, x]) => isValue(x))) as Record<string, StudioValue>;
@@ -76,6 +90,7 @@ export function readDraft(v: unknown): StudioDraft {
     settings,
     characterId: str(v.characterId) || null,
     tries,
+    template: readTemplateRef(v.template),
   };
 }
 
@@ -86,20 +101,23 @@ export function withPicture(pics: readonly StudioPic[], pic: StudioPic, max: num
   return first ? [pic, ...pics] : [...pics, pic];
 }
 
-/** the press's stamp. Pure. */
-export const stampOf = (d: StudioDraft): StudioStamp => ({
+/** the press's stamp; `templatePrompt` = the picked template's saved text (edited = the prompt differs). Pure. */
+export const stampOf = (d: StudioDraft, templatePrompt?: string | null): StudioStamp => ({
   v: 1,
   model: d.model,
   prompt: d.prompt,
   pictures: d.pictures,
   settings: d.settings[d.model] ?? {},
   characterId: d.characterId,
+  template: d.template,
+  edited: !!d.template && typeof templatePrompt === "string" && templatePrompt !== d.prompt,
 });
 
 /** a run's params.studio read back; anything else → null. Pure. */
 export function readStudioStamp(v: unknown): StudioStamp | null {
   if (!isObj(v) || v.v !== 1 || !str(v.model) || typeof v.prompt !== "string") return null;
-  return { v: 1, model: str(v.model), prompt: v.prompt, pictures: readPics(v.pictures), settings: readSettings(v.settings), characterId: str(v.characterId) || null };
+  const template = readTemplateRef(v.template);
+  return { v: 1, model: str(v.model), prompt: v.prompt, pictures: readPics(v.pictures), settings: readSettings(v.settings), characterId: str(v.characterId) || null, template, edited: !!template && v.edited === true };
 }
 
 const CHARACTER_PATH = /\/characters\/[0-9a-f-]{36}\/([0-9a-f-]{36})\//i;
@@ -115,15 +133,16 @@ export function characterOfMedia(urls: readonly string[]): string | null {
   return ids.size === 1 ? [...ids][0] : null;
 }
 
-/** "Studio · <model name>" — every Studio try's note (History's line; the Lightbox's and History's Open in Studio) */
-export const studioNoteOf = (modelName: string): string => `${NOTE_HEAD}${modelName}`.slice(0, 200);
+/** "Studio · <model name>" (+ " · <template name>", ST2) — every Studio try's note (History's line; the Lightbox's and
+ *  History's Open in Studio) */
+export const studioNoteOf = (modelName: string, templateName?: string | null): string => `${NOTE_HEAD}${modelName}${templateName ? ` · ${templateName}` : ""}`.slice(0, 200);
 export const isStudioNote = (note: unknown): boolean => str(note).startsWith(NOTE_HEAD);
 
 /** a try opened again: its stamp, else what the model got (the prompt, the files in the first list, the settings it
  *  took) — for a run sent before stamps. Pure. */
 export function openedDraft(view: { studio?: unknown; inputs?: unknown; model?: string | null; characterId?: string | null }, base: StudioDraft): StudioDraft | null {
   const s = readStudioStamp(view.studio);
-  if (s) return { ...base, model: s.model, prompt: s.prompt, pictures: s.pictures, settings: { ...base.settings, [s.model]: s.settings }, characterId: s.characterId ?? base.characterId };
+  if (s) return { ...base, model: s.model, prompt: s.prompt, pictures: s.pictures, settings: { ...base.settings, [s.model]: s.settings }, characterId: s.characterId ?? base.characterId, template: s.template };
   const inputs = isObj(view.inputs) ? view.inputs : null;
   if (!inputs || !view.model) return null;
   const prompt = str(inputs.prompt);
@@ -228,4 +247,38 @@ export const SMART_DURATION = -1;
 export function studioDefaults(fields: readonly { name: string; hidden?: boolean; options?: Opt[] }[]): Record<string, StudioValue> {
   const d = fields.find((f) => f.name === "duration" && !f.hidden && (f.options ?? []).some((o) => o.value === SMART_DURATION));
   return d ? { duration: SMART_DURATION } : {};
+}
+
+// ── prompt templates (ST2, 2026-11-26 — Bartolic: "a way to add prompt templates … they can even be edited a little
+// bit as long as that prompt template is selected and we can add and delete any amount of prompt templates, and then
+// it should be able to see what kind of prompt templates were outputed") ────────────────────────────────────────────
+
+/** a saved template: a name and its prompt, word for word what fills the box */
+export type StudioTemplate = { id: string; name: string; prompt: string; updatedAt: string };
+export const TEMPLATE_LIMITS = { nameMax: 80, promptMax: 20_000, count: 200 } as const;
+
+/** null when { name, prompt } can be saved, else the words. Pure. */
+export function templateRefusal(name: unknown, prompt: unknown): string | null {
+  const n = typeof name === "string" ? name.trim() : "";
+  if (!n) return "Give the template a name.";
+  if (n.length > TEMPLATE_LIMITS.nameMax) return `A template's name is at most ${TEMPLATE_LIMITS.nameMax} characters.`;
+  if (typeof prompt !== "string" || !prompt.trim()) return "The template's prompt is empty.";
+  if (prompt.length > TEMPLATE_LIMITS.promptMax) return `A template's prompt is at most ${TEMPLATE_LIMITS.promptMax.toLocaleString("en")} characters.`;
+  return null;
+}
+
+/** the tries made from each template (by id), and those made with none — for "Your tries" filter. Pure. */
+export function triesByTemplate<T extends { template: StudioTemplateRef | null }>(tries: readonly T[]): { none: number; by: { id: string; name: string; n: number }[] } {
+  const by = new Map<string, { id: string; name: string; n: number }>();
+  let none = 0;
+  for (const t of tries) {
+    if (!t.template) {
+      none++;
+      continue;
+    }
+    const g = by.get(t.template.id);
+    if (g) g.n++;
+    else by.set(t.template.id, { id: t.template.id, name: t.template.name, n: 1 });
+  }
+  return { none, by: [...by.values()] };
 }
