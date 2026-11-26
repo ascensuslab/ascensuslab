@@ -3,7 +3,7 @@
 
 import { BLUEPRINTS, blueprintById } from "@/lib/blueprints";
 import {
-  buildInputs, characterPictures, nextOf, newRun, readRun, resolveRef, settingValue, type ResolveCtx, type RunState,
+  buildInputs, characterPictures, nextOf, newRun, readRun, resolveRef, settingValue, withCharacter, type ResolveCtx, type RunState,
 } from "@/lib/blueprints/model";
 import type { FieldSpec } from "@/lib/models/types";
 
@@ -81,6 +81,11 @@ check("next on the Reel tab: blocked until a frame", nextOf(bp, { ...run, tab: "
 check("next on Swap without a choice: blocked", nextOf(bp, { ...run, tab: "swap" }, () => null).enabled, false);
 check("next on the optional Outfit without a choice: Skip", nextOf(bp, { ...run, tab: "outfit" }, () => null), { label: "Skip to Video", to: "video", enabled: true, skip: true });
 check("the last step, chosen: New reel", nextOf(bp, { ...run, tab: "video" }, () => `${S}/v.mp4`), { label: "New reel", to: "reel", enabled: true });
+{
+  const made: RunState = { ...run, steps: { ...run.steps, swap: { ...run.steps.swap, tries: [{ id: "t", at: 1, model: "m" }], chosen: "t" } } };
+  const other = withCharacter(made, "aria");
+  check("another character: the reel and frame stay, the tries and the result in use go (a later step would take her picture)", [other.characterId, other.reel?.id, other.frame, other.steps.swap.tries.length, other.steps.swap.chosen, withCharacter(made, made.characterId!) === made], ["aria", "r", run.frame, 0, null, true]);
+}
 check("a stored run reads back; another blueprint's or junk → null", [readRun(JSON.parse(JSON.stringify(run)), bp)?.tab, readRun({ v: 1, blueprint: "x", steps: {} }, bp), readRun("junk", bp)], ["video", null, null]);
 
 console.log(`${pass}/${pass + fail} OK`);

@@ -4,7 +4,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { blueprintById } from "@/lib/blueprints";
-import { newRun, type RunState } from "@/lib/blueprints/model";
+import { newRun, withCharacter, type RunState } from "@/lib/blueprints/model";
 import { characterAvatar, type CharacterWithAssets } from "@/lib/characters";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import type { TrendingItem } from "@/lib/trending/types";
@@ -144,7 +144,7 @@ export default function ReelPanel({ run, setRun, characters }: {
                   const av = characterAvatar(c);
                   const on = run.characterId === c.id;
                   return (
-                    <button key={c.id} type="button" className={`bp-char${on ? " on" : ""}`} onClick={() => setRun((r) => ({ ...r, characterId: c.id }))} aria-pressed={on}>
+                    <button key={c.id} type="button" className={`bp-char${on ? " on" : ""}`} onClick={() => setRun((r) => withCharacter(r, c.id))} aria-pressed={on}>
                       <span className="av">{av ? <img src={thumbUrl(av, 64)} onError={thumbFallback} alt="" /> : null}</span>
                       <span className="nm">{c.name}</span>
                       {on ? <span className="ck">{Icon.check(11)}</span> : null}

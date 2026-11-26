@@ -68,6 +68,14 @@ export function newRun(bp: Blueprint, characterId: string | null = null): RunSta
   };
 }
 
+/** another character for a run: the reel and its frames stay; every step's tries and the results in use go (they were
+ *  made with the other character — a later step would take her picture; they stay in History). Same one → unchanged. Pure. */
+export function withCharacter(r: RunState, characterId: string): RunState {
+  if (r.characterId === characterId) return r;
+  const steps = Object.fromEntries(Object.entries(r.steps).map(([k, s]) => [k, { ...s, tries: [], chosen: null, skipped: false }]));
+  return { ...r, characterId, steps };
+}
+
 /** a stored run read back: the same blueprint, every step present (a step added to the blueprint since: fresh);
  *  anything unreadable → null (the page starts a new run). Pure. */
 export function readRun(v: unknown, bp: Blueprint): RunState | null {
