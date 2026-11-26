@@ -95,3 +95,22 @@
   .st .bp-main.empty{order:1}
   .st .bp-main.empty .bp-out>.stage{height:auto;min-height:200px}
 }
+
+/* the model's own settings (the Playground's rows) inside the side panel */
+.st-settings .pg-row:last-child{box-shadow:none}
+.st-settings .pg-row.block>.l{font-size:12.5px;font-weight:500}
+/* a shape setting: rectangles in their shape, the ratio under each */
+.st-shapes{display:flex;flex-wrap:wrap;gap:6px}
+.st-shapes button{appearance:none;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer;width:58px;padding:7px 2px 6px;border-radius:8px;
+  display:flex;flex-direction:column;align-items:center;gap:4px;box-shadow:inset 0 0 0 1px var(--m-edge)}
+.st-shapes button:hover{background:var(--m-glass-2)}
+.st-shapes button.on{box-shadow:inset 0 0 0 1.5px var(--m-ink);background:var(--m-sel)}
+.st-shapes .rc{width:30px;height:30px;display:flex;align-items:center;justify-content:center}
+.st-shapes .rc>span{display:block;border-radius:2px;box-shadow:inset 0 0 0 1.5px currentColor;opacity:.75}
+.st-shapes .rc>span.d{box-shadow:none;outline:1.5px dashed currentColor;outline-offset:-1.5px}
+.st-shapes button.on .rc>span{opacity:1}
+.st-shapes .lb{font-size:11.5px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.st-shapes .sb{font-size:10.5px;color:var(--m-mute);margin-top:-3px;white-space:nowrap}
+.st-shapenote{margin-top:8px;font-size:11.5px;color:var(--m-mute)}
+.st-shapesize{margin-top:8px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.st-shapesize .l{font-size:12px;color:var(--m-mute)}

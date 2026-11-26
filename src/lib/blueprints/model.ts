@@ -344,6 +344,48 @@ export const shownSettings = (fields: readonly FieldSpec[]): FieldSpec[] =>
 
 export type BuiltInputs = { ok: true; inputs: Record<string, unknown> } | { ok: false; error: string };
 
+type Media = { url: string; kind: "image" | "video" };
+/** the model's file fields the pages fill (audio ones never): its lists (uploads) — or, when it has none, its single
+ *  uploads — in the schema's order */
+export function mediaFieldsOf(fields: readonly FieldSpec[]): FieldSpec[] {
+  const shown = fields.filter((f) => !f.hidden && f.accept !== "audio");
+  const lists = shown.filter((f) => f.kind === "uploads");
+  return lists.length ? lists : shown.filter((f) => f.kind === "upload");
+}
+const takesKind = (f: FieldSpec, k: "image" | "video") => f.accept === undefined || f.accept === "any" || f.accept === k;
+const roomOf = (f: FieldSpec) => (f.kind === "upload" ? 1 : (f.maxItems ?? Infinity));
+
+/** the files in order, each into the first of the model's file fields that takes its kind and has room (Seedance's
+ *  pictures → reference_images, its reel → reference_videos; Wan's both → refers). `required` false: room only (does one
+ *  more fit?). Pure. */
+export function placeMedia(fields: readonly FieldSpec[], media: readonly Media[], required = true): { ok: true; into: Record<string, Media[]> } | { ok: false; error: string } {
+  const targets = mediaFieldsOf(fields);
+  const into: Record<string, Media[]> = {};
+  const single = targets.length > 0 && targets[0].kind === "upload";
+  for (const m of media) {
+    const f = targets.find((t) => takesKind(t, m.kind) && (into[t.name]?.length ?? 0) < roomOf(t));
+    if (f) {
+      (into[f.name] ??= []).push(m);
+      continue;
+    }
+    if (!targets.some((t) => takesKind(t, m.kind))) {
+      if (!targets.length) return { ok: false, error: "This model takes no files; untick them." };
+      return { ok: false, error: m.kind === "video" ? "This model takes pictures only: untick the reel." : "This model takes videos only: untick the pictures." };
+    }
+    if (single) return { ok: false, error: `This model takes ${targets.length} file${targets.length === 1 ? "" : "s"}; untick ${media.length - targets.length}.` };
+    const cap = targets.filter((t) => takesKind(t, m.kind)).reduce((a, t) => a + roomOf(t), 0);
+    const n = media.filter((x) => targets.some((t) => takesKind(t, x.kind) && takesKind(t, m.kind))).length;
+    return { ok: false, error: `This model takes at most ${cap} ${m.kind === "video" ? "videos" : "files"}; ${n} are ticked.` };
+  }
+  for (const t of required ? targets : []) {
+    if (t.required && !into[t.name]?.length) {
+      if (t.kind === "uploads") return { ok: false, error: t.accept === "video" ? "Tick at least one video." : "Tick at least one picture." };
+      return { ok: false, error: `This model needs ${t.accept === "video" ? "a video" : "a picture"} for “${t.label}”.` };
+    }
+  }
+  return { ok: true, into };
+}
+
 /** a step → the model's inputs: the prompt, the files in order (a list field: Seedream's images[], Wan's refers[{url,
  *  type}]; else the single file fields by what they take), the settings the model has. Pure. */
 export function buildInputs(fields: readonly FieldSpec[], step: { prompt: string; settings: Record<string, Value> }, media: readonly { url: string; kind: "image" | "video" }[], reelSeconds: number | null): BuiltInputs {
@@ -354,27 +396,15 @@ export function buildInputs(fields: readonly FieldSpec[], step: { prompt: string
   if (!step.prompt.trim()) return { ok: false, error: "Write a prompt first." };
   inputs[promptField.name] = step.prompt;
 
-  const list = shown.find((f) => f.kind === "uploads" && f.accept !== "audio");
-  if (list) {
-    if (list.itemObject) {
-      const { urlKey, typeKey } = list.itemObject;
-      inputs[list.name] = media.map((m) => (typeKey ? { [urlKey]: m.url, [typeKey]: m.kind } : { [urlKey]: m.url }));
-    } else {
-      const takesVideo = list.accept === "video" || list.accept === "any";
-      if (media.some((m) => m.kind === "video") && !takesVideo) return { ok: false, error: "This model takes pictures only: untick the reel." };
-      inputs[list.name] = media.map((m) => m.url);
-    }
-    if (list.maxItems && media.length > list.maxItems) return { ok: false, error: `This model takes at most ${list.maxItems} files; ${media.length} are ticked.` };
-    if (list.required && !media.length) return { ok: false, error: "Tick at least one picture." };
-  } else {
-    const singles = shown.filter((f) => f.kind === "upload" && f.accept !== "audio");
-    const left = [...media];
-    for (const f of singles) {
-      const k = left.findIndex((m) => f.accept === "any" || f.accept === undefined || f.accept === m.kind);
-      if (k >= 0) inputs[f.name] = left.splice(k, 1)[0].url;
-      else if (f.required) return { ok: false, error: `This model needs ${f.accept === "video" ? "a video" : "a picture"} for “${f.label}”.` };
-    }
-    if (left.length) return { ok: false, error: `This model takes ${singles.length || "no"} file${singles.length === 1 ? "" : "s"}; untick ${left.length}.` };
+  const placed = placeMedia(fields, media);
+  if (!placed.ok) return placed;
+  for (const [name, items] of Object.entries(placed.into)) {
+    const f = shown.find((x) => x.name === name)!;
+    if (f.kind === "upload") inputs[name] = items[0].url;
+    else if (f.itemObject) {
+      const { urlKey, typeKey } = f.itemObject;
+      inputs[name] = items.map((m) => (typeKey ? { [urlKey]: m.url, [typeKey]: m.kind } : { [urlKey]: m.url }));
+    } else inputs[name] = items.map((m) => m.url);
   }
 
   for (const [name, v] of Object.entries(step.settings)) {

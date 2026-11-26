@@ -20,7 +20,7 @@ import { BRAND } from "@/lib/brand";
 import VideoStill from "@/components/ui/VideoStill";
 import { isOwnStorageUrl } from "@/lib/media";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
-import type { CatalogModel } from "@/lib/models/types";
+import type { CatalogModel, FieldSpec } from "@/lib/models/types";
 import type { FieldValue, FormValues } from "@/components/models/modelsView";
 import {
   PG_COPY,
@@ -254,7 +254,8 @@ function Menu({ row, onPick }: { row: SettingRow; onPick: (v: string | number | 
   );
 }
 
-function Setting({ row, value, phone, onValue }: { row: SettingRow; value: FieldValue | undefined; phone: boolean; onValue: (v: FieldValue) => void }) {
+/** one Settings row — the Playground's, and the Studio's (the same control for the same field) */
+export function Setting({ row, value, phone, onValue }: { row: SettingRow; value: FieldValue | undefined; phone: boolean; onValue: (v: FieldValue) => void }) {
   const f = row.field;
   const pick = (v: string | number | boolean) => onValue(v);
   let control = null;
@@ -333,6 +334,33 @@ function Setting({ row, value, phone, onValue }: { row: SettingRow; value: Field
   );
 }
 
+/** the Seed row — "Random" + the dice */
+export function SeedSetting({ field, value, phone, onValue }: { field: FieldSpec; value: FieldValue | undefined; phone: boolean; onValue: (v: FieldValue) => void }) {
+  return (
+    <div className="pg-row seed" data-field={field.name}>
+      <div className="lb">
+        <span className="l">{PG_COPY.seed}</span>
+        <span className="h">{PG_COPY.seedHint}</span>
+      </div>
+      <input
+        className="pg-seedbox"
+        inputMode="numeric"
+        aria-label={PG_COPY.seed}
+        placeholder={PG_COPY.random}
+        value={seedShown(value)}
+        onChange={(e) => onValue(seedDigits(e.target.value))}
+      />
+      <button type="button" className="pg-dice" aria-label={PG_COPY.newSeed} title={PG_COPY.newSeed} onClick={() => onValue(diceSeed())}>
+        <span className="v">
+          <svg width={phone ? 16 : 13} height={phone ? 16 : 13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M5 5h14v14H5z M9 9h.01 M15 15h.01 M15 9h.01 M9 15h.01" />
+          </svg>
+        </span>
+      </button>
+    </div>
+  );
+}
+
 /** The panel's body (the page puts the footer under it on desktop; the phone's Reset is in the strip, Run in the bar). */
 export default function InputsPanel({ model, values, phone, uploading, onValue, onFiles, onUrl, onRemove, onBadUrl }: InputsPanelProps) {
   const panel = panelOf(model, values);
@@ -376,29 +404,7 @@ export default function InputsPanel({ model, values, phone, uploading, onValue, 
             {panel.settings.map((row) => (
               <Setting key={row.field.name} row={row} value={values[row.field.name]} phone={phone} onValue={(v) => onValue(row.field.name, v)} />
             ))}
-            {panel.seed && (
-              <div className="pg-row seed" data-field={panel.seed.name}>
-                <div className="lb">
-                  <span className="l">{PG_COPY.seed}</span>
-                  <span className="h">{PG_COPY.seedHint}</span>
-                </div>
-                <input
-                  className="pg-seedbox"
-                  inputMode="numeric"
-                  aria-label={PG_COPY.seed}
-                  placeholder={PG_COPY.random}
-                  value={seedShown(values[panel.seed.name])}
-                  onChange={(e) => onValue(panel.seed!.name, seedDigits(e.target.value))}
-                />
-                <button type="button" className="pg-dice" aria-label={PG_COPY.newSeed} title={PG_COPY.newSeed} onClick={() => onValue(panel.seed!.name, diceSeed())}>
-                  <span className="v">
-                    <svg width={phone ? 16 : 13} height={phone ? 16 : 13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                      <path d="M5 5h14v14H5z M9 9h.01 M15 15h.01 M15 9h.01 M9 15h.01" />
-                    </svg>
-                  </span>
-                </button>
-              </div>
-            )}
+            {panel.seed && <SeedSetting field={panel.seed} value={values[panel.seed.name]} phone={phone} onValue={(v) => onValue(panel.seed!.name, v)} />}
           </div>
         </div>
       )}

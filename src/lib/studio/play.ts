@@ -125,3 +125,85 @@ export function openedDraft(view: { studio?: unknown; inputs?: unknown; model?: 
   const pictures = readPics(urls.filter(Boolean).map((url) => ({ url, label: "From the run", from: "Run" })));
   return { ...base, model: view.model, prompt, pictures, settings: { ...base.settings, [view.model]: settings }, characterId: view.characterId ?? base.characterId };
 }
+
+// ── the shape settings (2026-11-26, Bartolic: "the sizes should show rectangles and aspect ratio") ────────────────
+// A shape setting (size / aspect_ratio / ratio) is drawn as rectangles in their shape with the ratio under each. One whose
+// own default is a fixed shape — Seedream 5.5's is 2048*2048, a square — or none (Nano Banana's) reads "Like picture 1"
+// until it is set by hand: the option nearest picture 1's shape, the largest of the equally near (a 9:16 reel frame gets
+// 1584*2816). One whose default already adapts (Wan's and Seedance's "adaptive") keeps it.
+
+/** "Like picture 1" — a shape setting's value until it is set by hand */
+export const LIKE_PICTURE = "match";
+export const SHAPE_FIELDS = ["size", "aspect_ratio", "ratio"];
+const ADAPTS_RE = /^(adaptive|auto|match[\w-]*|default|keep[\w-]*)$/i;
+
+type Opt = { value: string | number; label: string };
+type Field = { name: string; default?: unknown; options?: Opt[] };
+
+/** an option's shape: "1584*2816", "1584x2816", "9:16" → width, height, width ÷ height; null = not a shape */
+export function shapeOf(v: unknown): { w: number; h: number; r: number } | null {
+  const m = /^(\d+(?:\.\d+)?)\s*[*x×:]\s*(\d+(?:\.\d+)?)$/i.exec(String(v).trim());
+  if (!m) return null;
+  const w = Number(m[1]);
+  const h = Number(m[2]);
+  return w > 0 && h > 0 ? { w, h, r: w / h } : null;
+}
+
+const RATIOS: [number, number][] = [[1, 1], [4, 5], [5, 4], [3, 4], [4, 3], [2, 3], [3, 2], [9, 16], [16, 9], [21, 9], [9, 21], [1, 2], [2, 1]];
+/** the ratio a shape reads as: "9:16" for 1584*2816, "21:9" for 3136*1344; else its numbers reduced. Pure. */
+export function ratioOf(w: number, h: number): string {
+  const r = w / h;
+  const near = RATIOS.find(([a, b]) => Math.abs(Math.log(a / b / r)) < 0.02);
+  if (near) return `${near[0]}:${near[1]}`;
+  const g = (x: number, y: number): number => (y ? g(y, x % y) : x);
+  const d = g(Math.round(w), Math.round(h)) || 1;
+  return `${Math.round(w) / d}:${Math.round(h) / d}`;
+}
+
+/** the option nearest w × h in shape, the largest of the equally near; null = no shape options. Pure. */
+export function nearestShape(options: readonly Opt[], w: number, h: number): Opt | null {
+  if (!(w > 0 && h > 0)) return null;
+  const want = Math.log(w / h);
+  let best: Opt | null = null;
+  let bestD = Infinity;
+  let bestA = 0;
+  for (const o of options) {
+    const s = shapeOf(o.value);
+    if (!s) continue;
+    const d = Math.abs(Math.log(s.r) - want);
+    const a = s.w * s.h;
+    if (d < bestD - 0.01 || (d <= bestD + 0.01 && a > bestA)) {
+      best = o;
+      bestD = Math.min(d, bestD);
+      bestA = a;
+    }
+  }
+  return best;
+}
+
+/** a shape setting: one with shape options */
+export const isShapeField = (f: Field): boolean => SHAPE_FIELDS.includes(f.name) && (f.options ?? []).some((o) => shapeOf(o.value));
+/** whether it reads "Like picture 1" when unset: a shape setting whose default does not adapt */
+export const followsPicture = (f: Field): boolean => isShapeField(f) && !ADAPTS_RE.test(String(f.default ?? ""));
+
+/** the settings as sent: the hand-set ones; "Like picture 1" (set, or the default of a shape setting that follows the
+ *  picture) turned into the nearest option — dropped when there is no picture, `waiting` while picture 1's size is still
+ *  being read. `first`: picture 1's size — undefined = still reading, null = no picture. Pure. */
+export function sentSettings(
+  fields: readonly Field[],
+  set: Readonly<Record<string, StudioValue>>,
+  first: { w: number; h: number } | null | undefined,
+): { settings: Record<string, StudioValue>; waiting: boolean } {
+  const out: Record<string, StudioValue> = { ...set };
+  let waiting = false;
+  for (const f of fields) {
+    if (!isShapeField(f)) continue;
+    const v = set[f.name] ?? (followsPicture(f) ? LIKE_PICTURE : undefined);
+    if (v !== LIKE_PICTURE) continue;
+    delete out[f.name];
+    if (first === undefined) waiting = true;
+    const o = first ? nearestShape(f.options ?? [], first.w, first.h) : null;
+    if (o) out[f.name] = o.value;
+  }
+  return { settings: out, waiting };
+}
