@@ -143,20 +143,31 @@ export default function StudioPlay() {
   const [tplShow, setTplShow] = useState<string | null>(null);
   const tries = useTries(useMemo(() => runs.tries.map((t) => t.id), [runs.tries]));
 
-  // the page as left last time, or a try opened again (?open=<run>)
+  // the page as left last time, or a try opened again (?open=<run>), or a template picked from the Templates page
+  // (?template=<id>, ST2b — applied once the list is read)
+  const [wantTpl, setWantTpl] = useState<string | null>(null);
   useEffect(() => {
     const base = loadDraft();
     let open: string | null = null;
     let model: string | null = null;
+    let tpl: string | null = null;
     try {
       const q = new URLSearchParams(window.location.search);
       const id = (q.get("open") ?? "").trim();
       open = /^[0-9a-f-]{36}$/i.test(id) ? id.toLowerCase() : null;
       model = q.get("model");
+      const t = (q.get("template") ?? "").trim();
+      tpl = /^[0-9a-f-]{36}$/i.test(t) ? t.toLowerCase() : null;
     } catch {
       open = null;
     }
     queueMicrotask(() => setDraftState(base));
+    if (tpl && !open) {
+      const want = tpl;
+      queueMicrotask(() => setWantTpl(want));
+      router.replace("/studio");
+      return;
+    }
     if (!open) return;
     const runId = open;
     getRun(runId)
@@ -173,6 +184,16 @@ export default function StudioPlay() {
   useEffect(() => {
     if (draft) saveDraft(draft);
   }, [draft]);
+  useEffect(() => {
+    if (!wantTpl || !draft || templates.list === null) return;
+    const t = templates.list.find((x) => x.id === wantTpl);
+    queueMicrotask(() => {
+      setWantTpl(null);
+      if (!t) return toast({ kind: "err", title: "That template is gone", detail: "It was deleted." });
+      setDraft((d) => ({ ...d, template: { id: t.id, name: t.name }, prompt: t.prompt }));
+      toast({ kind: "ok", title: `Template “${t.name}”`, detail: "Its prompt is in the box. Pick the pictures, then Generate." });
+    });
+  }, [wantTpl, draft, templates.list, setDraft]);
 
   useEffect(() => {
     fetchCharacters()
@@ -591,7 +612,7 @@ export default function StudioPlay() {
                 list={templates.list}
                 value={draft.template}
                 prompt={draft.prompt}
-                onPick={(t) => setDraft((d) => ({ ...d, template: t ? { id: t.id, name: t.name } : null, prompt: t ? t.prompt : d.prompt }))}
+                onPick={(t, keep) => setDraft((d) => ({ ...d, template: t ? { id: t.id, name: t.name } : null, prompt: t && !keep ? t.prompt : d.prompt }))}
                 onSave={templates.save}
                 onRemove={templates.remove}
               />

@@ -25,3 +25,19 @@ The note does, and so does the Studio.
 
 **Goldens.** `studio:play-golden` 21 → 26 (the stamp, the ref, the note, the refusals, tries by template). Repins: 3
 draft and stamp shapes gain `template` / `edited`. `workflows:golden` 288/288 (listPresets). No migration, no paid run.
+
+## ST2b · rename, and every template with what it made (same day)
+
+**Why.** Bartolic: "ok also need the option to rename templates, and also 'see the library' based on these prompts …
+or something like that idk what would be the best way to imlmenet".
+
+- **Rename**: a pencil beside each template in the menu opens its name in place; the Templates page has Rename too. A
+  rename keeps the prompt in the box as it is.
+- **/studio/templates** (`play/TemplatesPage.tsx`; the menu's last line "All templates and what they made" opens it at
+  the picked one): the templates on the left with how many tries each made (a deleted one stays while its tries exist),
+  the picked one on the right with its name, Rename / Delete / "Use in Studio" (`/studio?template=<id>` picks it in the
+  Studio), its prompt word for word, and a grid of every try made from it (newest first, up to 1,000 tries read; an
+  edited prompt is marked). A tap opens THE lightbox (← → through the grid, Template / Model / Made, Open in Studio).
+  The phone: the templates as a row of chips, two tiles across.
+- Reads `workflow_runs` (RLS select-own) where `params.studio.template` is set; the outputs through Blueprints'
+  `useTries`. No migration, no paid run.
