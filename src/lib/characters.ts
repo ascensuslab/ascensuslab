@@ -64,7 +64,18 @@ export const SLOT_HOLDS_STAR: Readonly<Record<"face" | "body", string>> = {
 };
 /** A character's defaults for her videos. `body`: her saved look (bodyLook.ts), prefilled wherever a run starts with
  *  her; absent / null = picture only (a writer's null clears it). */
-export type CharacterSettings = { resolution?: WanResolution; ratio?: WanRatio; describe?: boolean; body?: BodyLook | null };
+export type CharacterSettings = {
+  resolution?: WanResolution;
+  ratio?: WanRatio;
+  describe?: boolean;
+  body?: BodyLook | null;
+  /** her hair in a few words for the blueprints' prompts ("long wavy dark-brown hair"); "" / absent = none said */
+  hair?: string;
+  /** her tattoos in a few words for the blueprints' prompts ("a floral sleeve on her left arm"); "" / absent = none */
+  tattoos?: string;
+};
+/** the most a hair or tattoos line holds */
+export const LOOK_LINE_MAX = 300;
 export type Character = {
   id: string;
   user_id: string;

@@ -16,6 +16,15 @@ const SWAP_PROMPT = [
   "Remove any text.",
 ].join(" ");
 
+// for anyone but Anna: the same words, her hair and tattoos from her own lines (look.ts)
+const SWAP_PROMPT_ANY = [
+  "Image 1: the scene to edit. Image 2: the target woman's face. Image 3: the target woman's body shape only, with the face blanked out; its white underwear is never worn and never appears. Image 4: her face from other angles.",
+  "Keep: she stays fully dressed in exactly the clothes of the woman in image 1, the same garments, fabric, colours, fit and coverage; her pose, expression and position; the background, lighting, shadows, colour grade, camera angle and crop of image 1; anyone else in image 1.",
+  "Change: replace the main woman in image 1 with the target woman, using the face of images 2 and 4{{hair:, her <hair>}}, and the body shape and proportions of image 3.",
+  "{{tattoos:Tattoos: only the tattoos visible in image 3, same designs and places (<tattoos>); every tattoo of the woman in image 1 is removed.||Every tattoo of the woman in image 1 is removed.}}",
+  "Remove any text.",
+].join(" ");
+
 const OUTFIT_PROMPT = [
   "Image 1: the photo to edit. Image 2: an outfit, used only for its garments; the size, cut and shape the garments have in image 2 are ignored. Image 3: her face. Image 4: her face from other angles.",
   "Keep: the woman's body exactly as in image 1, the same bust size and shape, waist, hips, butt and thighs, the same silhouette and proportions; the outfit is fitted to her body, her body is never fitted to the outfit. Also keep her face, skin, tattoos, pose, hands and expression; the background, lighting, shadows, colour grade, camera angle and crop of image 1.",
@@ -34,10 +43,19 @@ const VIDEO_PROMPT = [
   "No captions, text, logos or writing anywhere in the video.",
 ].join("\n");
 
+const VIDEO_PROMPT_ANY = VIDEO_PROMPT.split("\n")
+  .map((line) =>
+    line.startsWith("Tattoos:")
+      ? "{{tattoos:Tattoos: she has exactly her own tattoos, shown in @Image4: <tattoos>. Every tattoo of the woman in @Video1 is removed. @Image4 is only a reference for her tattoos and body shape; its white underwear is never worn and never appears, she always wears the clothes of @Image1.||Every tattoo of the woman in @Video1 is removed. @Image4 is only a reference for her body shape; its white underwear is never worn and never appears, she always wears the clothes of @Image1.}}"
+      : line,
+  )
+  .join("\n");
+
 export const ANNA_WALKING: Blueprint = {
   id: "anna-walking",
   name: "Anna walking reels",
   description: "Swap her into a frame of the reel, dress her, then animate it with the reel's motion.",
+  own: "Anna",
   steps: [
     {
       key: "swap",
@@ -47,6 +65,7 @@ export const ANNA_WALKING: Blueprint = {
       model: "bytedance/seedream-v5.5/edit",
       pictures: ["frame", "label:Face shot|slot:1", "label:Body, face blanked|slot:12", "template:faces"],
       prompt: SWAP_PROMPT,
+      promptAny: SWAP_PROMPT_ANY,
       settings: { size: "1584*2816" },
     },
     {
@@ -69,6 +88,7 @@ export const ANNA_WALKING: Blueprint = {
       model: "alibaba/wan-3.0-prime/reference-to-video",
       pictures: ["latest", "label:Face shot|slot:1", "template:faces", "label:Body, face blanked|slot:12", "reel"],
       prompt: VIDEO_PROMPT,
+      promptAny: VIDEO_PROMPT_ANY,
       settings: { resolution: "720p", duration: "reel" },
     },
   ],

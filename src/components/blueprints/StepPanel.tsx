@@ -6,6 +6,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { modelLabel, type Blueprint, type BlueprintStep } from "@/lib/blueprints";
+import { fillLook, lookOf, promptTemplate } from "@/lib/blueprints/look";
 import {
   REF_VIDEO_MAX_S, buildInputs, characterPictures, resolveRef, shownSettings,
   type ResolveCtx, type RunState, type RunStep,
@@ -102,7 +103,12 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
   const missing = resolved.find((p) => p.on && !p.r.url);
   const reelLong = !!run.reel && run.reel.seconds > REF_VIDEO_MAX_S;
   const reelSeconds = run.reel ? Math.min(run.reel.seconds, REF_VIDEO_MAX_S) : null;
-  const built = info ? buildInputs(info.model.fields, s, media, reelSeconds) : null;
+  // the prompt: her own edit, else the blueprint's for her; her hair / tattoos lines filled in = what is sent
+  const look = lookOf(character);
+  const template = promptTemplate(bp, step, s.prompt, look);
+  const sent = fillLook(template, look);
+  const edited = s.prompt !== step.prompt && s.prompt !== step.promptAny;
+  const built = info ? buildInputs(info.model.fields, { prompt: sent, settings: s.settings }, media, reelSeconds) : null;
 
   // the price, read again a moment after the inputs change
   const builtKey = built?.ok ? JSON.stringify(built.inputs) : "";
@@ -141,7 +147,7 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
         }
         files = files.map((m) => (m.url === run.reel!.url ? { url: cut!, kind: "video" as const } : m));
       }
-      const inputs = buildInputs(info.model.fields, s, files, reelSeconds);
+      const inputs = buildInputs(info.model.fields, { prompt: sent, settings: s.settings }, files, reelSeconds);
       if (!inputs.ok) throw new Error(inputs.error);
       const id = crypto.randomUUID();
       patch({ tries: [{ id, at: Date.now(), model: info.model.id }, ...s.tries] });
@@ -269,14 +275,25 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
           <section className="bp-sec">
             <div className="hd">
               <span className="l">Prompt</span>
-              <span className="c">{s.prompt.length.toLocaleString()} characters</span>
-              {s.prompt !== step.prompt ? (
+              <span className="c">{sent.length.toLocaleString()} characters</span>
+              {edited ? (
                 <button type="button" className="lnk" onClick={() => patch({ prompt: step.prompt })}>
                   {Icon.undo(11)} Blueprint&apos;s prompt
                 </button>
               ) : null}
             </div>
-            <textarea className="bp-prompt" value={s.prompt} onChange={(e) => patch({ prompt: e.target.value })} rows={11} spellCheck={false} aria-label="Prompt" />
+            <textarea className="bp-prompt" value={template} onChange={(e) => patch({ prompt: e.target.value })} rows={11} spellCheck={false} aria-label="Prompt" />
+            {sent !== template ? (
+              <div className="bp-sent">
+                <div className="t">
+                  Sent for {look?.name ?? "her"}
+                  <span className="h">
+                    {look?.hair ? "her hair line" : "no hair line"} · {look?.tattoos ? "her tattoos line" : "no tattoos"} (Characters › {look?.name ?? "her"} › settings)
+                  </span>
+                </div>
+                <div className="x">{sent}</div>
+              </div>
+            ) : null}
           </section>
           {settingsShown.length ? (
             <section className="bp-sec">

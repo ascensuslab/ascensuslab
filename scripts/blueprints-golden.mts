@@ -6,6 +6,7 @@ import {
   buildInputs, characterPictures, nextOf, newRun, readRun, resolveRef, settingValue, withCharacter, type ResolveCtx, type RunState,
 } from "@/lib/blueprints/model";
 import type { FieldSpec } from "@/lib/models/types";
+import { fillLook, lookOf, promptSent } from "@/lib/blueprints/look";
 
 let pass = 0;
 let fail = 0;
@@ -85,6 +86,24 @@ check("the last step, chosen: New reel", nextOf(bp, { ...run, tab: "video" }, ()
   const made: RunState = { ...run, steps: { ...run.steps, swap: { ...run.steps.swap, tries: [{ id: "t", at: 1, model: "m" }], chosen: "t" } } };
   const other = withCharacter(made, "aria");
   check("another character: the reel and frame stay, the tries and the result in use go (a later step would take her picture)", [other.characterId, other.reel?.id, other.frame, other.steps.swap.tries.length, other.steps.swap.chosen, withCharacter(made, made.characterId!) === made], ["aria", "r", run.frame, 0, null, true]);
+}
+{
+  const sw = bp.steps.find((x) => x.key === "swap")!;
+  const vd = bp.steps.find((x) => x.key === "video")!;
+  const anna = lookOf({ name: "Anna Lush", settings: {} });
+  const aria = lookOf({ name: "Aria", settings: {} });
+  const ariaHair = lookOf({ name: "Aria", settings: { hair: "long straight black hair", tattoos: "a small rose on her left wrist" } });
+  const a0 = promptSent(bp, sw, sw.prompt, aria);
+  const a1 = promptSent(bp, sw, sw.prompt, ariaHair);
+  const v0 = promptSent(bp, vd, vd.prompt, aria);
+  const v1 = promptSent(bp, vd, vd.prompt, ariaHair);
+  check("per character: Anna gets the blueprint's prompts word for word", [promptSent(bp, sw, sw.prompt, anna) === sw.prompt, promptSent(bp, vd, vd.prompt, anna) === vd.prompt], [true, true]);
+  check("another girl without lines: no Anna hair or tattoos; the reel girl's tattoos still go", [
+    /dark-brown|sleeve|thigh|script/.test(a0), a0.includes("using the face of images 2 and 4, and the body shape"), a0.includes("Every tattoo of the woman in image 1 is removed."),
+    /sleeve|thigh|script/.test(v0), v0.includes("Every tattoo of the woman in @Video1 is removed. @Image4 is only a reference for her body shape;"), /\{\{|<hair>|<tattoos>/.test(a0 + v0),
+  ], [false, true, true, false, true, false]);
+  check("another girl with her lines: her hair and tattoos go in", [a1.includes("images 2 and 4, her long straight black hair, and the body"), a1.includes("same designs and places (a small rose on her left wrist);"), v1.includes("shown in @Image4: a small rose on her left wrist. Every tattoo")], [true, true, true]);
+  check("an edited prompt is kept as written (its {{…}} parts still filled)", [promptSent(bp, sw, "my own words", aria), fillLook("x{{hair: her <hair>}}y{{tattoos:T||N}}", ariaHair)], ["my own words", "x her long straight black hairyT"]);
 }
 check("a stored run reads back; another blueprint's or junk → null", [readRun(JSON.parse(JSON.stringify(run)), bp)?.tab, readRun({ v: 1, blueprint: "x", steps: {} }, bp), readRun("junk", bp)], ["video", null, null]);
 
