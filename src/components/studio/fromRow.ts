@@ -30,6 +30,7 @@ import { modeHref, type Background, type Prop, type Settings, type StudioClip, t
 import type { Clothing, Extra, HerExtra, ImageSettings } from "@/components/studio/imageView";
 import { planStateOf, type PlanState, type StudioPhoto } from "@/components/studio/carouselView";
 import { editModelOf, type EditModelKey } from "@/lib/imageEdit/models";
+import { isStudioNote } from "@/lib/studio/play";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -171,14 +172,29 @@ export function blueprintTargetOf(r: FromRow | null | undefined): StudioTarget |
   const href = `/blueprints?open=${runId}${r.model ? `&model=${encodeURIComponent(r.model)}` : ""}`;
   return { mode: "video", from: runId, href, hint: BLUEPRINT_OPEN.hint, label: BLUEPRINT_OPEN.label };
 }
+/** ST1 (2026-11-26, Bartolic: "open in blueprints/open in studio depending on how a reel got generated"): a Studio try
+ *  (its row's note "Studio · <model>") opens in the Studio with its model, prompt, pictures and settings */
+export const STUDIO_OPEN = {
+  label: "Open in Studio",
+  hint: "Opens the Studio with this try's model, the prompt exactly as sent, its pictures and its settings. Nothing is spent until you press Generate.",
+} as const;
+export function studioPageTargetOf(r: FromRow | null | undefined): StudioTarget | null {
+  if (!r) return null;
+  const p = paramsOf(r);
+  const runId = workflowRunOf(p);
+  if (!runId || !isStudioNote(p.note)) return null;
+  return { mode: "image", from: runId, href: `/studio?open=${runId}`, hint: STUDIO_OPEN.hint, label: STUDIO_OPEN.label };
+}
+/** where a result was made, when that page opens it again: Blueprints or the Studio (null: neither — an older row) */
+export const madeInTargetOf = (r: FromRow | null | undefined): StudioTarget | null => blueprintTargetOf(r) ?? studioPageTargetOf(r);
 /** /studio/<path>?from=<id> (the mode's path — Video → /studio/wan) */
 export const studioFromHref = (mode: StudioMode, from: string): string => `${modeHref(mode)}?from=${encodeURIComponent(from)}`;
 /** the lightbox's / History's row: an output's row → the Studio's address, or null (hidden). A carousel slide a workflow
  *  made opens from its run (`workflowRef` = the run's workflow: its inputs hold the photo, the plan and her face). */
 export function studioTargetOf(r: FromRow | null | undefined, o: { workflowRef?: string | null } = {}): StudioTarget | null {
   if (!r || !UUID_RE.test(r.id)) return null;
-  const bp = blueprintTargetOf(r);
-  if (bp) return bp;
+  const made = madeInTargetOf(r);
+  if (made) return made;
   const p = paramsOf(r);
   const runId = workflowRunOf(p);
   if (builtinOf(o.workflowRef) === "carousel" && runId) return target("carousel", runId);

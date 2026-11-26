@@ -14,8 +14,11 @@ import AnchoredPop from "@/components/ui/AnchoredPop";
 import { Icon } from "./bits";
 
 const LIST_TTL = 10 * 60_000;
+/** a model that takes pictures — or one of the daily models whatever its catalog task says (Wan 3.0's reference-to-video
+ *  is filed as video-to-video) */
 const takesPictures = (kind: "image" | "video", e: CatalogEntry) =>
-  e.kind === kind && (kind === "image" ? e.task === "image-to-image" : e.task === "image-to-video" || e.task === "reference-to-video");
+  e.kind === kind &&
+  (DAILY_MODELS[kind].some((m) => m.id === e.id) || (kind === "image" ? e.task === "image-to-image" : e.task === "image-to-video" || e.task === "reference-to-video"));
 
 const readList = (kind: "image" | "video") =>
   cachedFetch(
@@ -32,12 +35,13 @@ const readList = (kind: "image" | "video") =>
 type Row = { id: string; name: string; sub: string; price: string };
 
 export default function ModelMenu({ kind, value, blueprint, onPick, tab }: {
-  kind: "image" | "video";
+  /** "any": the Studio's menu — the daily picture models, then the daily video models, then every model of both kinds */
+  kind: "image" | "video" | "any";
   /** the small trigger under a step's name in the top bar */
   tab?: boolean;
   value: string;
-  /** the blueprint's own model for this step (marked "Blueprint") */
-  blueprint: string;
+  /** the blueprint's own model for this step (marked "Blueprint"); none on the Studio */
+  blueprint?: string;
   onPick: (id: string) => void;
 }) {
   const btn = useRef<HTMLButtonElement>(null);
@@ -48,7 +52,10 @@ export default function ModelMenu({ kind, value, blueprint, onPick, tab }: {
 
   useEffect(() => {
     let live = true;
-    readList(kind).then((l) => live && setAll(l)).catch(() => live && setAll([]));
+    const kinds = kind === "any" ? (["image", "video"] as const) : [kind];
+    Promise.all(kinds.map((k) => readList(k)))
+      .then((ls) => live && setAll(ls.flat()))
+      .catch(() => live && setAll([]));
     return () => {
       live = false;
     };
@@ -59,15 +66,19 @@ export default function ModelMenu({ kind, value, blueprint, onPick, tab }: {
     const e = byId.get(id);
     return { id, name: name ?? e?.name ?? modelLabel(id), sub: e ? vendorLine(e) : "", price: e ? lowestPrice(e) : "" };
   };
-  const daily = [blueprint, ...DAILY_MODELS[kind].map((m) => m.id)]
+  const dailyList = kind === "any" ? [...DAILY_MODELS.image, ...DAILY_MODELS.video] : DAILY_MODELS[kind];
+  const labelOf = (id: string) => dailyList.find((m) => m.id === id)?.label;
+  const daily = [...(blueprint ? [blueprint] : []), ...dailyList.map((m) => m.id)]
     .filter((id, i, a) => a.indexOf(id) === i)
-    .map((id) => rowOf(id, DAILY_MODELS[kind].find((m) => m.id === id)?.label));
+    .map((id) => rowOf(id, labelOf(id)));
   const dailyIds = new Set(daily.map((r) => r.id));
   const needle = q.trim().toLowerCase();
   const hit = (r: Row) => !needle || `${r.name} ${r.sub} ${r.id}`.toLowerCase().includes(needle);
   const top = daily.filter(hit);
   const rest = (all ?? []).filter((e) => !dailyIds.has(e.id)).map((e) => rowOf(e.id)).filter(hit);
-  const cur = rowOf(value, DAILY_MODELS[kind].find((m) => m.id === value)?.label);
+  const cur = rowOf(value, labelOf(value));
+  const isVideo = kind === "video" || (kind === "any" && (byId.get(value)?.kind === "video" || DAILY_MODELS.video.some((m) => m.id === value)));
+  const word = kind === "any" ? "" : `${kind} `;
 
   const pick = (id: string) => {
     onPick(id);
@@ -119,7 +130,7 @@ export default function ModelMenu({ kind, value, blueprint, onPick, tab }: {
             requestAnimationFrame(() => search.current?.focus());
           }}
         >
-          <span className="ic">{kind === "video" ? Icon.film(18) : Icon.image(18)}</span>
+          <span className="ic">{isVideo ? Icon.film(18) : Icon.image(18)}</span>
           <span className="tx">
             <span className="n">
               {cur.name}
@@ -138,11 +149,22 @@ export default function ModelMenu({ kind, value, blueprint, onPick, tab }: {
             <circle cx="11" cy="11" r="6.5" />
             <path d="M16 16l4.5 4.5" />
           </svg>
-          <input ref={search} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${kind} models`} aria-label="Search models" />
+          <input ref={search} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${word}models`} aria-label="Search models" />
         </label>
-        {top.length ? <div className="bp-mgrp">Daily</div> : null}
-        {top.map(row)}
-        {rest.length ? <div className="bp-mgrp">All {kind} models that take pictures · {rest.length}</div> : null}
+        {kind === "any" ? (
+          <>
+            {top.some((r) => DAILY_MODELS.image.some((m) => m.id === r.id)) ? <div className="bp-mgrp">Daily · pictures</div> : null}
+            {top.filter((r) => DAILY_MODELS.image.some((m) => m.id === r.id)).map(row)}
+            {top.some((r) => DAILY_MODELS.video.some((m) => m.id === r.id)) ? <div className="bp-mgrp">Daily · video</div> : null}
+            {top.filter((r) => DAILY_MODELS.video.some((m) => m.id === r.id)).map(row)}
+          </>
+        ) : (
+          <>
+            {top.length ? <div className="bp-mgrp">Daily</div> : null}
+            {top.map(row)}
+          </>
+        )}
+        {rest.length ? <div className="bp-mgrp">All {word}models that take pictures · {rest.length}</div> : null}
         {rest.map(row)}
         {all === null ? <div className="bp-mnone">Loading the model list…</div> : null}
         {all !== null && !top.length && !rest.length ? <div className="bp-mnone">Nothing matches “{q.trim()}”</div> : null}

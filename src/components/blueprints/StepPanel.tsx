@@ -11,7 +11,7 @@ import {
   type ResolveCtx, type RunState, type RunStep, type StepStand,
 } from "@/lib/blueprints/model";
 import type { CharacterWithAssets } from "@/lib/characters";
-import { cachedFetch } from "@/lib/clientCache";
+import { readModelInfo } from "@/lib/models/readInfo";
 import type { ModelInfoAnswer } from "@/lib/models/types";
 import { posterUrlOf } from "@/lib/poster";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -33,19 +33,6 @@ const wanTwin = (id: string): [string, string] | null => {
   const m = /^alibaba\/wan-3\.0(?:-prime)?\/(.+)$/.exec(id);
   return m ? [`alibaba/wan-3.0-prime/${m[1]}`, `alibaba/wan-3.0/${m[1]}`] : null;
 };
-
-const INFO_TTL = 10 * 60_000;
-const readInfo = (id: string) =>
-  cachedFetch(
-    `models:info:${id}`,
-    async () => {
-      const res = await fetch(`/api/models/info?model=${encodeURIComponent(id)}`, { cache: "no-store" });
-      const b = (await res.json().catch(() => null)) as (ModelInfoAnswer & { error?: string }) | null;
-      if (!res.ok || !b?.model) throw new Error(res.status === 404 ? "This model is not in the app's model list yet." : (b?.error ?? `HTTP ${res.status}`));
-      return b;
-    },
-    { ttlMs: INFO_TTL },
-  );
 
 type Props = {
   bp: Blueprint;
@@ -176,7 +163,7 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
       setInfo(null);
       setInfoErr(null);
     });
-    readInfo(s.model)
+    readModelInfo(s.model)
       .then((b) => live && setInfo(b))
       .catch((e: unknown) => live && setInfoErr(e instanceof Error ? e.message : String(e)));
     return () => {

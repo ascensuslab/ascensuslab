@@ -29,7 +29,7 @@ import { characterIdOf, jobCharacterName, jobOf } from "@/components/runs/runMod
 import { characterAvatar, fetchCharacters } from "@/lib/characters";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { runShortId } from "@/lib/displayIds";
-import { OPEN_COPY, blueprintTargetOf, studioTargetOfRun } from "@/components/studio/fromRow";
+import { OPEN_COPY, madeInTargetOf, studioTargetOfRun } from "@/components/studio/fromRow";
 /** the sliders glyph (Do manually's) */
 const STUDIO_ICON = "M4 7h9 M17 7h3 M4 17h3 M11 17h9 M15 4.5v5 M9 14.5v5";
 import { arCss, ratioWord, shortDate, stillOf, tileFlex } from "@/components/history/historyModel";
@@ -235,9 +235,9 @@ export default function RunView({ runId, item }: { runId: string; item: string |
   const facts = factsOf(m, it, now);
   const word = itemWord(it ?? (m.status === "failed" ? { status: "failed" } : null));
   // Open in the Studio — a finished item of the Image / Video / Carousel built-in, by its run (a batch's child: its own)
-  // BP9: a Blueprints try opens in Blueprints (every step as it was set)
+  // BP9 / ST1: a Blueprints try opens in Blueprints (every step as it was set), a Studio try in the Studio
   const bpOpen = it && it.status === "done"
-    ? blueprintTargetOf({ id: it.runId, model: typeof m.params.model === "string" ? m.params.model : null, params: { note: m.params.note ?? null, workflow: { runId: it.runId } } })
+    ? madeInTargetOf({ id: it.runId, model: typeof m.params.model === "string" ? m.params.model : null, params: { note: m.params.note ?? null, workflow: { runId: it.runId } } })
     : null;
   const studio = bpOpen ?? (it && it.status === "done" ? studioTargetOfRun({ id: it.runId, slug: m.ref, batch: false }) : null);
   const go = (seg: string | null) => seg && router.push(`/history/${m.id}/${seg}`);
