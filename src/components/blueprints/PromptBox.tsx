@@ -1,0 +1,127 @@
+"use client";
+
+// A step's prompt with @ to reference its pictures (2026-11-26, Bartolic: "it should have @ and show which image you can
+// reference from selected reference"). Typing @ opens the step's ticked pictures in their order, each with its picture
+// and the words the model reads for it: a video model's @Image1 … / @Video1, an image model's "image 1" … (Seedream and
+// Nano read plain "image N"). ↑ ↓ to move, Enter or Tab to put it in, Esc to close. The tags are the same numbers as
+// the tiles above, i.e. exactly what is sent.
+
+import { useRef, useState } from "react";
+import { thumbFallback, thumbUrl } from "@/lib/thumb";
+
+export type PromptRef = { tag: string; label: string; url: string; kind: "image" | "video" };
+
+/** the ticked pictures → their tags, numbered as they are sent (images and videos counted apart). Pure. */
+export function promptRefs(pics: readonly { url: string; kind: "image" | "video"; label: string }[], step: "image" | "video"): PromptRef[] {
+  let img = 0;
+  let vid = 0;
+  return pics.map((p) => {
+    const n = p.kind === "video" ? ++vid : ++img;
+    const tag = step === "video" ? `@${p.kind === "video" ? "Video" : "Image"}${n}` : `${p.kind === "video" ? "video" : "image"} ${n}`;
+    return { tag, label: p.label, url: p.url, kind: p.kind };
+  });
+}
+
+/** the "@word" being typed right before the caret, if any */
+function atBefore(text: string, caret: number): { start: number; q: string } | null {
+  const m = /(^|[\s(“"'])@([\w]*)$/.exec(text.slice(0, caret));
+  return m ? { start: caret - m[2].length - 1, q: m[2].toLowerCase() } : null;
+}
+
+export default function PromptBox({ value, onChange, refs, rows = 11 }: {
+  value: string;
+  onChange: (v: string) => void;
+  refs: readonly PromptRef[];
+  rows?: number;
+}) {
+  const box = useRef<HTMLTextAreaElement>(null);
+  const [at, setAt] = useState<{ start: number; q: string } | null>(null);
+  const [hi, setHi] = useState(0);
+  const list = at ? refs.filter((r) => !at.q || `${r.tag} ${r.label}`.toLowerCase().replace(/[@\s]/g, "").includes(at.q)) : [];
+  const open = !!at && list.length > 0;
+
+  const look = (el: HTMLTextAreaElement) => {
+    const a = el.selectionStart === el.selectionEnd ? atBefore(el.value, el.selectionStart) : null;
+    setAt(a);
+    setHi(0);
+  };
+  const put = (r: PromptRef) => {
+    const el = box.current;
+    if (!el || !at) return;
+    const end = el.selectionStart;
+    const after = value.slice(end);
+    const text = `${value.slice(0, at.start)}${r.tag}${/^[\s.,;:)]/.test(after) ? "" : " "}`;
+    onChange(text + after);
+    setAt(null);
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(text.length, text.length);
+    });
+  };
+
+  return (
+    <div className="bp-pbox">
+      <textarea
+        ref={box}
+        className="bp-prompt"
+        value={value}
+        rows={rows}
+        spellCheck={false}
+        aria-label="Prompt"
+        aria-autocomplete="list"
+        aria-expanded={open}
+        onChange={(e) => {
+          onChange(e.target.value);
+          look(e.target);
+        }}
+        onClick={(e) => look(e.currentTarget)}
+        onBlur={() => setTimeout(() => setAt(null), 150)}
+        onKeyDown={(e) => {
+          if (!open) return;
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            setHi((h) => (h + (e.key === "ArrowDown" ? 1 : list.length - 1)) % list.length);
+          } else if (e.key === "Enter" || e.key === "Tab") {
+            e.preventDefault();
+            put(list[Math.min(hi, list.length - 1)]);
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            setAt(null);
+          }
+        }}
+      />
+      {open ? (
+        <div className="bp-atlist" role="listbox" aria-label="Reference a picture">
+          <div className="hd">Reference a picture · the ticked ones, in order</div>
+          {list.map((r, i) => (
+            <button
+              key={r.tag}
+              type="button"
+              role="option"
+              aria-selected={i === hi}
+              className={i === hi ? "on" : undefined}
+              onMouseDown={(e) => e.preventDefault()}
+              onMouseEnter={() => setHi(i)}
+              onClick={() => put(r)}
+            >
+              <span className="th">{r.kind === "video" ? <video src={r.url} muted playsInline preload="metadata" /> : <img src={thumbUrl(r.url, 200)} onError={thumbFallback} alt="" />}</span>
+              <span className="tg">{r.tag}</span>
+              <span className="lb">{r.label}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {refs.length ? (
+        <div className="bp-athint">
+          Type @ to reference a picture:{" "}
+          {refs.map((r, i) => (
+            <span key={r.tag}>
+              {i ? " · " : ""}
+              <b>{r.tag}</b> {r.label}
+            </span>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}

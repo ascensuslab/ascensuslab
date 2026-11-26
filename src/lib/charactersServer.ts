@@ -25,7 +25,6 @@ import {
   SLOT_HOLDS_STAR,
   SLOT_NO_DEFAULT,
   SLOT_NO_LABEL,
-  LOOK_LINE_MAX,
   SLOT_NO_USE,
   SLOTS_MIGRATION,
   emptyAssets,
@@ -154,9 +153,6 @@ function readSettings(v: unknown): CharacterSettings {
   if (typeof o.describe === "boolean") out.describe = o.describe;
   const body = readBodyLook(o.body); // her saved look (bodyLook.ts) — absent = picture only
   if (body) out.body = body;
-  // her hair and tattoos lines for the blueprints' prompts
-  if (typeof o.hair === "string" && o.hair.trim()) out.hair = o.hair.trim();
-  if (typeof o.tattoos === "string" && o.tattoos.trim()) out.tattoos = o.tattoos.trim();
   return out;
 }
 
@@ -454,14 +450,6 @@ export function readCharacterFields(body: Obj, creating: boolean): CharacterFiel
       settings.body = b.look;
     }
     if (s.body === null) settings.body = null;
-    // her hair / tattoos lines — given = kept (trimmed, "" clears); absent = the stored ones stay
-    for (const k of ["hair", "tattoos"] as const) {
-      const v = s[k];
-      if (v === undefined || v === null) continue;
-      if (typeof v !== "string") return { error: `${k} must be text.` };
-      if (v.length > LOOK_LINE_MAX) return { error: `${k} is too long (at most ${LOOK_LINE_MAX} characters).` };
-      settings[k] = v.trim();
-    }
     out.settings = settings;
   }
   return out;
@@ -504,16 +492,11 @@ export async function updateCharacter(
   }
   // settings without a body keep the stored look (a writer of the video settings never wipes it); `body: null` clears it
   let write: CharacterFields = fields;
-  // (and her hair / tattoos lines likewise: a writer that doesn't send them keeps them)
-  if (fields.settings && (fields.settings.body === undefined || fields.settings.hair === undefined || fields.settings.tattoos === undefined)) {
+  if (fields.settings && fields.settings.body === undefined) {
     const { data: cur, error: curErr } = await admin.from("characters").select("settings").eq("id", id).eq("user_id", userId).maybeSingle();
     if (curErr) throw charactersDbError(curErr);
-    const stored = readSettings((cur as { settings?: unknown } | null)?.settings);
-    const keep: CharacterSettings = {};
-    if (fields.settings.body === undefined && stored.body) keep.body = stored.body;
-    if (fields.settings.hair === undefined && stored.hair) keep.hair = stored.hair;
-    if (fields.settings.tattoos === undefined && stored.tattoos) keep.tattoos = stored.tattoos;
-    if (Object.keys(keep).length) write = { ...fields, settings: { ...fields.settings, ...keep } };
+    const stored = readSettings((cur as { settings?: unknown } | null)?.settings).body;
+    if (stored) write = { ...fields, settings: { ...fields.settings, body: stored } };
   }
   const { data, error } = await admin
     .from("characters")
