@@ -272,6 +272,21 @@ export function readTemplateCharacters(v: unknown): string[] {
   return out;
 }
 
+/** the tries a template made (ST2c — Bartolic, of his newest reel: "latest reel was generated with elena…"): a try
+ *  stamped with a template belongs to it; a try with none whose prompt is a saved template's prompt word for word
+ *  (made before templates existed, or typed by hand) belongs to each such template, marked `same`. Pure. */
+export function templateTries<R extends { template: StudioTemplateRef | null; prompt: string }>(
+  runs: readonly R[],
+  templates: readonly { id: string; name: string; prompt: string }[],
+): (R & { template: StudioTemplateRef; same: boolean })[] {
+  const out: (R & { template: StudioTemplateRef; same: boolean })[] = [];
+  for (const r of runs) {
+    if (r.template) out.push({ ...r, template: r.template, same: false });
+    else if (r.prompt.trim()) for (const t of templates) if (t.prompt === r.prompt) out.push({ ...r, template: { id: t.id, name: t.name }, same: true });
+  }
+  return out;
+}
+
 /** the menu's order with a character picked (ST2c — Bartolic: "when a character is selected it should show the ones its
  *  tagged in first"): hers first, then the rest, each in the list's own order; no character → all in `rest`. Pure. */
 export function templatesFor<T extends { characters: readonly string[] }>(list: readonly T[], characterId: string | null): { hers: T[]; rest: T[] } {

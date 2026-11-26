@@ -15,10 +15,34 @@ import AnchoredPop from "@/components/ui/AnchoredPop";
 import { toast } from "@/components/ui/feedback";
 import { Icon } from "@/components/blueprints/bits";
 import { templatesFor, type StudioTemplate, type StudioTemplateRef } from "@/lib/studio/play";
+import { thumbFallback, thumbUrl } from "@/lib/thumb";
 
-export type TagCharacter = { id: string; name: string };
-/** the character names a template is tagged with, in the characters' own order */
-export const tagNames = (ids: readonly string[], characters: readonly TagCharacter[]) => characters.filter((c) => ids.includes(c.id)).map((c) => c.name);
+/** a character a template can be tagged with: her name and her face picture (ST2c — Bartolic: "the character icon
+ *  should appear with tag so its clear") */
+export type TagCharacter = { id: string; name: string; avatar: string | null };
+/** the characters a template is tagged with, in the characters' own order */
+export const tagsOf = (ids: readonly string[], characters: readonly TagCharacter[]) => characters.filter((c) => ids.includes(c.id));
+/** her face, round (an empty circle when she has none) */
+export const TagAvatar = ({ c, size = 18 }: { c: TagCharacter; size?: number }) => (
+  <span className="st-tagav" style={{ width: size, height: size }}>
+    {/* eslint-disable-next-line @next/next/no-img-element */}
+    {c.avatar ? <img src={thumbUrl(c.avatar, 64)} onError={thumbFallback} alt="" /> : null}
+  </span>
+);
+/** a template's tags in a row: face + name each */
+export function TagList({ tags }: { tags: readonly TagCharacter[] }) {
+  if (!tags.length) return null;
+  return (
+    <span className="st-tags">
+      {tags.map((c) => (
+        <span key={c.id} className="t">
+          <TagAvatar c={c} size={16} />
+          {c.name}
+        </span>
+      ))}
+    </span>
+  );
+}
 
 /** toggle chips: one per character, on = tagged */
 export function TagChips({ characters, value, onChange, disabled }: { characters: readonly TagCharacter[]; value: string[]; onChange: (v: string[]) => void; disabled?: boolean }) {
@@ -29,8 +53,9 @@ export function TagChips({ characters, value, onChange, disabled }: { characters
         const on = value.includes(c.id);
         return (
           <button key={c.id} type="button" className={on ? "on" : undefined} aria-pressed={on} disabled={disabled} onClick={() => onChange(on ? value.filter((x) => x !== c.id) : [...value, c.id])}>
-            {on ? Icon.check(10) : null}
+            <TagAvatar c={c} />
             {c.name}
+            {on ? Icon.check(10) : null}
           </button>
         );
       })}
@@ -136,7 +161,7 @@ export default function TemplatePicker({ list, value, prompt, characters, charac
     </div>
   );
   const row = (t: StudioTemplate) => {
-    const tags = tagNames(t.characters, characters);
+    const tags = tagsOf(t.characters, characters);
     return ren?.id === t.id ? (
       edit(t)
     ) : sure === t.id ? (
@@ -155,7 +180,7 @@ export default function TemplatePicker({ list, value, prompt, characters, charac
           <span className="tx">
             <span className="n">{t.name}</span>
             <span className="s">
-              {tags.length ? <b className="tg">{tags.join(" · ")}</b> : null}
+              <TagList tags={tags} />
               {firstLine(t.prompt)}
             </span>
           </span>

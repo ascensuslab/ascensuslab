@@ -216,7 +216,7 @@ export default function StudioPlay() {
   const infoErr = info && info.id === modelId ? info.err : null;
 
   const character = characters?.find((c) => c.id === draft?.characterId) ?? null;
-  const tagChars = useMemo(() => (characters ?? []).map((c) => ({ id: c.id, name: c.name })), [characters]);
+  const tagChars = useMemo(() => (characters ?? []).map((c) => ({ id: c.id, name: c.name, avatar: characterAvatar(c) })), [characters]);
   const agencyName = character?.agency_names?.[0] ?? null;
   const herPics = useMemo(() => characterPictureGroups(character), [character]);
 

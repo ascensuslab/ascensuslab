@@ -58,3 +58,13 @@ character specific, and also when a character is selected it should show the one
 - API: `POST /api/studio/templates` takes `characters` (a list of ids); an update that leaves it out keeps the tags.
 - Pure parts in `src/lib/studio/play.ts`: `readTemplateCharacters` (ids, lowercased, once each, at most 30) and
   `templatesFor(list, characterId)` → `{ hers, rest }`. `studio:play-golden` 26 → 28. No paid run.
+
+### ST2c follow-up · her face on each tag; same-prompt tries
+
+- Bartolic: "also the character icon should appear with tag so its clear". Every tag shows the character's face picture
+  (`characterAvatar`) beside her name: the menu rows, the tag chips, the Templates page's "For" row and its filter.
+- Bartolic: "and aslo latest reel was generated with elena...". His newest Studio video (Nov 26, 04:30 UTC) was made
+  before templates existed, with the Elena prompt typed in, so it carried no template. The Templates page now also counts
+  a try with no template whose prompt is a saved template's prompt word for word (`templateTries` in `lib/studio/play.ts`;
+  the lightbox says "same prompt, no template picked"). It reads every top-level Studio try (up to 1,000), not only
+  stamped ones. `studio:play-golden` 28 → 29.
