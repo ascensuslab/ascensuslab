@@ -11,14 +11,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { modelLabel } from "@/lib/blueprints";
-import { buildInputs, characterPictures, shownSettings } from "@/lib/blueprints/model";
+import { buildInputs, characterPictures, mediaFieldsOf, placeMedia, type BuiltInputs } from "@/lib/blueprints/model";
+import { initialValues, inputsOf, type FieldValue } from "@/components/models/modelsView";
+import { panelOf } from "@/components/playground/modelPageView";
+import { SeedSetting, Setting } from "@/components/playground/InputsPanel";
 import { characterAvatar, fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
 import { readModelInfo } from "@/lib/models/readInfo";
 import type { FieldSpec, ModelInfoAnswer } from "@/lib/models/types";
 import { posterUrlOf } from "@/lib/poster";
 import { runShortId } from "@/lib/displayIds";
 import {
-  TRIES, kindOfUrl, newDraft, openedDraft, readDraft, stampOf, studioNoteOf, withPicture,
+  TRIES, isShapeField, kindOfUrl, newDraft, openedDraft, readDraft, sentSettings, stampOf, studioNoteOf, withPicture,
   type StudioDraft, type StudioPic, type StudioValue,
 } from "@/lib/studio/play";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -28,12 +31,15 @@ import { useAmbient } from "@/components/shell/Ambient";
 import { openProviderKeyDialog } from "@/components/shell/KeyMeta";
 import { toast } from "@/components/ui/feedback";
 import { ProgressBar } from "@/components/ui/ProgressBar";
-import { Icon, Menu, Seg, ago, clock, type MenuOption } from "@/components/blueprints/bits";
+import { Icon, Seg, ago, clock } from "@/components/blueprints/bits";
 import ModelMenu from "@/components/blueprints/ModelMenu";
 import PromptBox, { promptRefs } from "@/components/blueprints/PromptBox";
 import { useTries } from "@/components/blueprints/useTries";
 import PickSheet, { readTrendingReels, type PickTab, type ReelItem } from "./PickSheet";
 import { useStudioRuns } from "./useStudioRuns";
+import { useIsPhone } from "@/lib/useIsPhone";
+import { useMediaSize } from "./useMediaSize";
+import ShapePicker from "./ShapePicker";
 
 const STORE_KEY = "studio-play:v1";
 const WAN_PRIME = "alibaba/wan-3.0-prime/reference-to-video";
@@ -62,12 +68,33 @@ const wanTwin = (id: string): [string, string] | null => {
 };
 
 /** how many files the model takes and whether a video is one of them (its picture list, else its single file inputs) */
-function takesOf(fields: readonly FieldSpec[]): { max: number | null; video: boolean; any: boolean } {
-  const shown = fields.filter((f) => !f.hidden);
-  const list = shown.find((f) => f.kind === "uploads" && f.accept !== "audio");
-  if (list) return { max: list.maxItems ?? null, video: !!list.itemObject || list.accept === "video" || list.accept === "any", any: true };
-  const singles = shown.filter((f) => f.kind === "upload" && f.accept !== "audio");
-  return { max: singles.length, video: singles.some((f) => f.accept === "video" || f.accept === "any" || f.accept === undefined), any: singles.length > 0 };
+/** what the model takes: its file fields (Seedance: pictures and videos apart; Wan: one list of both), whether a video
+ *  goes in, and the count line ("2 of 10", or "Pictures 2 of 30 · Videos 1 of 10") for the files in */
+function takesOf(fields: readonly FieldSpec[], media: readonly { url: string; kind: "image" | "video" }[]): { video: boolean; any: boolean; line: string } {
+  const t = mediaFieldsOf(fields);
+  const placed = placeMedia(fields, media, false);
+  const n = (name: string) => (placed.ok ? (placed.into[name]?.length ?? 0) : 0);
+  const of = (f: FieldSpec) => (f.kind === "upload" ? 1 : (f.maxItems ?? null));
+  const word = (f: FieldSpec) => (f.accept === "video" ? "Videos" : f.accept === "image" ? "Pictures" : "Files");
+  const line =
+    t.length === 0 ? "" : t.length === 1 || t[0].kind === "upload"
+      ? `${media.length}${t.reduce<number | null>((a, f) => (a === null || of(f) === null ? null : a + of(f)!), 0) !== null ? ` of ${t.reduce((a, f) => a + (of(f) ?? 0), 0)}` : ""}`
+      : t.map((f) => `${word(f)} ${n(f.name)}${of(f) !== null ? ` of ${of(f)}` : ""}`).join(" · ");
+  return { video: t.some((f) => f.accept === undefined || f.accept === "any" || f.accept === "video"), any: t.length > 0, line };
+}
+
+/** the run's inputs: the prompt and the files (each into the field that takes its kind — buildInputs) and the model's
+ *  own settings sent as the Playground sends them (inputsOf over panelOf's rows) */
+function buildStudioInputs(fields: readonly FieldSpec[], prompt: string, settings: Record<string, StudioValue>, media: readonly { url: string; kind: "image" | "video" }[]): BuiltInputs {
+  const b = buildInputs(fields, { prompt, settings: {} }, media, null);
+  if (!b.ok) return b;
+  const panel = panelOf({ fields: [...fields] }, settings);
+  const own = [...panel.settings.map((r) => r.field), ...(panel.seed ? [panel.seed] : [])];
+  // the model's defaults sent as the Playground sends them (its form starts from them), then what was set here
+  const { inputs, bad } = inputsOf(own, { ...initialValues(own), ...settings });
+  const k = Object.keys(bad)[0];
+  if (k) return { ok: false, error: `${own.find((f) => f.name === k)?.label ?? k}: ${bad[k]}` };
+  return { ok: true, inputs: { ...inputs, ...b.inputs } };
 }
 
 const money = (usd: number) => `$${usd < 1 ? usd.toFixed(3).replace(/0$/, "") : usd.toFixed(2)}`;
@@ -95,6 +122,7 @@ function Media({ url, kind, big }: { url: string; kind: "image" | "video"; big?:
 
 export default function StudioPlay() {
   const router = useRouter();
+  const phone = useIsPhone();
   const [draft, setDraftState] = useState<StudioDraft | null>(null);
   const setDraft = useCallback((f: (d: StudioDraft) => StudioDraft) => setDraftState((d) => (d ? f(d) : d)), []);
   const [characters, setCharacters] = useState<CharacterWithAssets[] | null>(null);
@@ -179,10 +207,18 @@ export default function StudioPlay() {
 
   const pics = useMemo(() => draft?.pictures ?? [], [draft?.pictures]);
   const settings = useMemo(() => (draft && model ? (draft.settings[model.id] ?? {}) : {}), [draft, model]);
-  const takes = model ? takesOf(model.fields) : { max: null, video: false, any: true };
   const kind: "image" | "video" = model?.kind === "video" ? "video" : "image";
-  const media = pics.map((p) => ({ url: p.url, kind: p.kind }));
-  const built = model && draft ? buildInputs(model.fields, { prompt: draft.prompt, settings }, media, null) : null;
+  const media = useMemo(() => pics.map((p) => ({ url: p.url, kind: p.kind })), [pics]);
+  const takes = model ? takesOf(model.fields, media) : { video: false, any: true, line: String(media.length) };
+  // the model's own settings, as the Playground shows them (panelOf); a shape setting "Like picture 1" reads its shape
+  const sizes = useMediaSize(media);
+  const firstPic = pics.find((p) => p.kind === "image");
+  const firstSizeRead = firstPic ? sizes.get(firstPic.url) : null;
+  const firstSize = firstSizeRead === undefined ? undefined : firstSizeRead ? { w: firstSizeRead.w, h: firstSizeRead.h } : null;
+  const formValues = useMemo<Record<string, FieldValue>>(() => (model ? { ...initialValues(model.fields), ...settings } : {}), [model, settings]);
+  const panel = model ? panelOf(model, formValues) : null;
+  const sent = model ? sentSettings(model.fields, settings, firstSize) : { settings: {}, waiting: false };
+  const built = model && draft ? buildStudioInputs(model.fields, draft.prompt, sent.settings, media) : null;
 
   // the price of one try, read again a moment after the inputs change (free)
   const builtKey = built?.ok && model ? JSON.stringify({ model: model.id, inputs: built.inputs }) : "";
@@ -206,28 +242,28 @@ export default function StudioPlay() {
 
   // ── pictures ──
   const has = useCallback((url: string) => pics.some((p) => p.url === url), [pics]);
-  const full = (n = 1) => takes.max !== null && pics.length + n > takes.max;
+  /** why one more of this kind does not fit the model (null = it does) */
+  const noRoom = (list: readonly StudioPic[]): string | null => {
+    if (!model) return null;
+    const p = placeMedia(model.fields, list.map((x) => ({ url: x.url, kind: x.kind })), false);
+    return p.ok ? null : p.error;
+  };
+  const full = (k: "image" | "video" = "image") => !!noRoom([...pics, { url: "https://x/next", kind: k, label: "", from: "" }]);
+  const add = (pic: StudioPic, first: boolean) =>
+    setDraft((d) => {
+      const next = withPicture(d.pictures, pic, null, first) ?? d.pictures;
+      const why = noRoom(next);
+      if (why) {
+        toast({ kind: "err", title: `${model?.name ?? "This model"}: not added`, detail: why });
+        return d;
+      }
+      return { ...d, pictures: next };
+    });
   const togglePic = (pic: StudioPic) => {
     if (has(pic.url)) return setDraft((d) => ({ ...d, pictures: d.pictures.filter((p) => p.url !== pic.url) }));
-    if (pic.kind === "video" && !takes.video) return toast({ kind: "err", title: `${model?.name ?? "This model"} takes pictures only` });
-    setDraft((d) => {
-      const next = withPicture(d.pictures, pic, takes.max);
-      if (!next) {
-        toast({ kind: "err", title: `${model?.name ?? "This model"} takes at most ${takes.max}` });
-        return d;
-      }
-      return { ...d, pictures: next };
-    });
+    add(pic, false);
   };
-  const addFirst = (pic: StudioPic) =>
-    setDraft((d) => {
-      const next = withPicture(d.pictures, pic, takes.max, true);
-      if (!next) {
-        toast({ kind: "err", title: `${model?.name ?? "This model"} takes at most ${takes.max}`, detail: "Take a picture out first." });
-        return d;
-      }
-      return { ...d, pictures: next };
-    });
+  const addFirst = (pic: StudioPic) => add(pic, true);
   const movePic = (i: number, by: -1 | 1) =>
     setDraft((d) => {
       const j = i + by;
@@ -238,13 +274,20 @@ export default function StudioPlay() {
     });
 
   const pickModel = (id: string) => setDraft((d) => ({ ...d, model: id }));
-  const setSetting = (name: string, v: StudioValue) => setDraft((d) => ({ ...d, settings: { ...d.settings, [d.model]: { ...(d.settings[d.model] ?? {}), [name]: v } } }));
+  const setSetting = (name: string, v: FieldValue) =>
+    setDraft((d) => {
+      const cur = { ...(d.settings[d.model] ?? {}) };
+      if (v === null || v === "" || Array.isArray(v)) delete cur[name];
+      else cur[name] = v;
+      return { ...d, settings: { ...d.settings, [d.model]: cur } };
+    });
 
   // ── Generate: one run per try ──
   const generate = async () => {
     if (!draft || sending) return;
     if (!model) return toast({ kind: "err", title: infoErr ?? "The model is still loading." });
-    const b = buildInputs(model.fields, { prompt: draft.prompt, settings }, media, null);
+    if (sent.waiting) return toast({ kind: "err", title: "Not sent", detail: "Reading picture 1's size. Try again in a moment." });
+    const b = buildStudioInputs(model.fields, draft.prompt, sent.settings, media);
     if (!b.ok) return toast({ kind: "err", title: "Not sent", detail: b.error });
     const n = draft.tries;
     setSending(n);
@@ -317,7 +360,6 @@ export default function StudioPlay() {
 
   if (!draft) return <div className="bp st" />;
 
-  const settingsShown = model ? shownSettings(model.fields) : [];
   const refs = promptRefs(pics, kind);
   const perTry = estimate;
   const total = perTry !== null ? perTry * draft.tries : null;
@@ -339,6 +381,9 @@ export default function StudioPlay() {
           {twin ? (
             <Seg label="Wan 3.0 Prime or Wan 3.0" value={draft.model.includes("/wan-3.0-prime/") ? "prime" : "normal"} options={[{ value: "prime", label: "Prime" }, { value: "normal", label: "Normal" }]} onPick={(x) => pickModel(twin[x === "prime" ? 0 : 1])} />
           ) : null}
+          <Link className="bp-go ghost" href="/studio/carousel" title="Carousel: a photo post made again, slide by slide">
+            Carousel
+          </Link>
         </div>
       </header>
       <div className="bp-body">
@@ -431,8 +476,7 @@ export default function StudioPlay() {
               <div className="hd">
                 <span className="l">Pictures</span>
                 <span className="c">
-                  {pics.length}
-                  {takes.max !== null ? ` of ${takes.max}` : ""} · sent in this order
+                  {takes.line} · sent in this order
                 </span>
                 {pics.length ? (
                   <button type="button" className="lnk" onClick={() => setDraft((d) => ({ ...d, pictures: [] }))}>
@@ -467,7 +511,7 @@ export default function StudioPlay() {
                     </div>
                   );
                 })}
-                {!full() && takes.any ? (
+                {takes.any && !(full("image") && (!takes.video || full("video"))) ? (
                   <div className="bp-pic add">
                     <button type="button" className="th" onClick={() => setSheet({ tab: "trending", reel: null })} aria-label="Add a picture">
                       {Icon.plus(18)}
@@ -486,26 +530,25 @@ export default function StudioPlay() {
               </div>
               <PromptBox value={draft.prompt} onChange={(x) => setDraft((d) => ({ ...d, prompt: x }))} refs={refs} rows={8} />
             </section>
-            {settingsShown.length ? (
+            {panel && (panel.settings.length || panel.seed) ? (
               <section className="bp-sec">
                 <div className="hd">
                   <span className="l">Settings</span>
                 </div>
-                <div className="bp-rows">
-                  {settingsShown.map((f) => {
-                    const cur = String(settings[f.name] ?? (f.default as string | number | undefined) ?? "");
-                    const opts: MenuOption[] = (f.options ?? []).map((o) => ({ value: String(o.value), label: o.label }));
-                    const label = f.label || f.name;
-                    const set = (x: string) => setSetting(f.name, x);
-                    return (
-                      <div key={f.name} className="bp-row">
-                        <span className="lb">
-                          <span className="l">{label.charAt(0).toUpperCase() + label.slice(1)}</span>
-                        </span>
-                        {opts.length <= 3 && opts.every((o) => o.label.length <= 8) ? <Seg label={label} value={cur} options={opts} onPick={set} /> : <Menu label={label} value={cur} options={opts} onPick={set} />}
-                      </div>
-                    );
-                  })}
+                <div className="pg-settings st-settings">
+                  <div className="rows">
+                    {panel.settings.map((row) =>
+                      isShapeField(row.field) ? (
+                        <div key={row.field.name} className="pg-row block" data-field={row.field.name}>
+                          <span className="l">{row.label}</span>
+                          <ShapePicker field={row.field} value={settings[row.field.name]} first={firstSize} onPick={(v) => setSetting(row.field.name, v)} />
+                        </div>
+                      ) : (
+                        <Setting key={row.field.name} row={row} value={formValues[row.field.name]} phone={phone} onValue={(v) => setSetting(row.field.name, v)} />
+                      ),
+                    )}
+                    {panel.seed ? <SeedSetting field={panel.seed} value={formValues[panel.seed.name]} phone={phone} onValue={(v) => setSetting(panel.seed!.name, v)} /> : null}
+                  </div>
                 </div>
               </section>
             ) : null}

@@ -1,7 +1,9 @@
 // ST1 · the Studio page's pure logic (src/lib/studio/play.ts) and its "Open in Studio" (studio/fromRow.ts): the draft
 // read back, pictures added once and capped, the run's stamp written and read back, a try opened again (from its stamp,
 // else from what the model got), and which page a result opens in. No network, no React.
-import { NOTE_HEAD, newDraft, openedDraft, readDraft, readStudioStamp, stampOf, studioNoteOf, withPicture, type StudioPic } from "@/lib/studio/play";
+import { LIKE_PICTURE, NOTE_HEAD, followsPicture, nearestShape, newDraft, openedDraft, ratioOf, readDraft, readStudioStamp, sentSettings, stampOf, studioNoteOf, withPicture, type StudioPic } from "@/lib/studio/play";
+import { buildInputs, placeMedia } from "@/lib/blueprints/model";
+import type { FieldSpec } from "@/lib/models/types";
 import { madeInTargetOf, studioPageTargetOf, studioTargetOf } from "@/components/studio/fromRow";
 
 let pass = 0;
@@ -65,6 +67,42 @@ check("a Studio try opens in the Studio (Open in Studio, ?open=<run>)", [studioP
 check("a Blueprints try still opens in Blueprints; a row with no run or another note opens in neither", [
   madeInTargetOf(bpRow)?.label, studioPageTargetOf(bpRow), madeInTargetOf({ id: ROW, params: { note: "Studio · X" } }), madeInTargetOf({ id: ROW, params: { note: "Why not", workflow: { runId: RUN } } }),
 ], ["Open in Blueprints", null, null, null]);
+
+
+// ── ST1c: each model's own inputs, the shape settings ──
+const sizeOpts = ["2048*2048", "2368*1776", "1776*2368", "2816*1584", "1584*2816", "1536*1536", "1152*2048", "800*1424", "3136*1344"].map((v) => ({ value: v, label: v }));
+const seedreamSize = { name: "size", kind: "select", label: "Size", default: "2048*2048", options: sizeOpts } as FieldSpec;
+const nanoAspect = { name: "aspect_ratio", kind: "select", label: "Aspect ratio", options: ["1:1", "3:4", "9:16", "16:9"].map((v) => ({ value: v, label: v })) } as FieldSpec;
+const wanRatio = { name: "ratio", kind: "select", label: "Ratio", default: "adaptive", options: ["adaptive", "16:9", "9:16"].map((v) => ({ value: v, label: v })) } as FieldSpec;
+check("ratios read as people say them", [ratioOf(1584, 2816), ratioOf(2368, 1776), ratioOf(3136, 1344), ratioOf(2048, 2048), ratioOf(1000, 700)], ["9:16", "4:3", "21:9", "1:1", "10:7"]);
+check("a reel frame (720×1280) → the largest 9:16 size; a square → 2048*2048; Nano 9:16", [
+  nearestShape(sizeOpts, 720, 1280)?.value, nearestShape(sizeOpts, 1000, 1000)?.value, nearestShape(nanoAspect.options!, 1080, 1920)?.value,
+], ["1584*2816", "2048*2048", "9:16"]);
+check("which shape settings follow picture 1: Seedream's size and Nano's aspect yes, Wan's adaptive ratio no", [followsPicture(seedreamSize), followsPicture(nanoAspect), followsPicture(wanRatio)], [true, true, false]);
+check("sent: unset size follows picture 1; a hand-set one stays; waiting while picture 1 is read; dropped with no picture", [
+  sentSettings([seedreamSize], {}, { w: 720, h: 1280 }),
+  sentSettings([seedreamSize], { size: "1536*1536", seed: 7 }, { w: 720, h: 1280 }),
+  sentSettings([seedreamSize, wanRatio], { size: LIKE_PICTURE }, undefined),
+  sentSettings([seedreamSize, wanRatio], {}, null),
+], [
+  { settings: { size: "1584*2816" }, waiting: false },
+  { settings: { size: "1536*1536", seed: 7 }, waiting: false },
+  { settings: {}, waiting: true },
+  { settings: {}, waiting: false },
+]);
+const F = (o: Partial<FieldSpec>) => ({ kind: "uploads", label: o.name, ...o }) as FieldSpec;
+const seedance = [F({ name: "reference_images", accept: "image", maxItems: 30 }), F({ name: "reference_videos", accept: "video", maxItems: 10 }), F({ name: "reference_audios", accept: "audio", maxItems: 10 }), { name: "prompt", kind: "textarea", label: "Prompt" } as FieldSpec];
+const im = (n: string) => ({ url: `${S}/${n}.jpg`, kind: "image" as const });
+const vd = (n: string) => ({ url: `${S}/${n}.mp4`, kind: "video" as const });
+check("Seedance: pictures → reference_images, the reel → reference_videos, in order", buildInputs(seedance, { prompt: "P", settings: {} }, [vd("r"), im("a"), im("b")], null), {
+  ok: true, inputs: { prompt: "P", reference_videos: [`${S}/r.mp4`], reference_images: [`${S}/a.jpg`, `${S}/b.jpg`] },
+});
+const seedream = [{ name: "prompt", kind: "textarea", label: "Prompt" } as FieldSpec, F({ name: "reference_images", accept: "image", maxItems: 2, required: true })];
+check("room: a third picture or a video does not fit Seedream; an empty required list is only refused on send", [
+  placeMedia(seedream, [im("a"), im("b"), im("c")], false), placeMedia(seedream, [vd("r")], false), placeMedia(seedream, [], false).ok, buildInputs(seedream, { prompt: "P", settings: {} }, [], null),
+], [
+  { ok: false, error: "This model takes at most 2 files; 3 are ticked." }, { ok: false, error: "This model takes pictures only: untick the reel." }, true, { ok: false, error: "Tick at least one picture." },
+]);
 
 console.log(`studio-play golden: ${pass}/${pass + fail}`);
 if (fail) process.exit(1);

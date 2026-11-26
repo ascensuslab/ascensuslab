@@ -10,6 +10,7 @@ import { Suspense, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import StudioPlay from "@/components/studio/play/StudioPlay";
 import { legacyStudioHref } from "@/components/studio/studioView";
+import "@/components/playground/playground.css";
 import "@/components/blueprints/blueprints.css";
 import "@/components/studio/play/play.css";
 

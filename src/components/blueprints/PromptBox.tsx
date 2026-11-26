@@ -4,9 +4,10 @@
 // reference from selected reference"). Typing @ opens the step's ticked pictures in their order, each with its picture
 // and the words the model reads for it: a video model's @Image1 … / @Video1, an image model's "image 1" … (Seedream and
 // Nano read plain "image N"). ↑ ↓ to move, Enter or Tab to put it in, Esc to close. The tags are the same numbers as
-// the tiles above, i.e. exactly what is sent.
+// the tiles above, i.e. exactly what is sent. The list is placed fixed (under the box, or over it near the screen's
+// bottom) so a scrolling side panel never clips it.
 
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 
 export type PromptRef = { tag: string; label: string; url: string; kind: "image" | "video" };
@@ -39,6 +40,14 @@ export default function PromptBox({ value, onChange, refs, rows = 11 }: {
   const [hi, setHi] = useState(0);
   const list = at ? refs.filter((r) => !at.q || `${r.tag} ${r.label}`.toLowerCase().replace(/[@\s]/g, "").includes(at.q)) : [];
   const open = !!at && list.length > 0;
+  const [pos, setPos] = useState<CSSProperties | null>(null);
+  useLayoutEffect(() => {
+    if (!open || !box.current) return;
+    const r = box.current.getBoundingClientRect();
+    const below = window.innerHeight - r.bottom;
+    const room = Math.min(300, 44 + list.length * 50);
+    setPos({ position: "fixed", left: r.left + 8, width: r.width - 16, right: "auto", ...(below >= room + 12 || below > r.top ? { top: r.bottom - 6, bottom: "auto" } : { bottom: window.innerHeight - r.top - 6, top: "auto" }) });
+  }, [open, list.length]);
 
   const look = (el: HTMLTextAreaElement) => {
     const a = el.selectionStart === el.selectionEnd ? atBefore(el.value, el.selectionStart) : null;
@@ -91,7 +100,7 @@ export default function PromptBox({ value, onChange, refs, rows = 11 }: {
         }}
       />
       {open ? (
-        <div className="bp-atlist" role="listbox" aria-label="Reference a picture">
+        <div className="bp-atlist" role="listbox" aria-label="Reference a picture" style={pos ?? undefined}>
           <div className="hd">Reference a picture · the ticked ones, in order</div>
           {list.map((r, i) => (
             <button
