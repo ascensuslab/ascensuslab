@@ -1,7 +1,7 @@
 // ST1 · the Studio page's pure logic (src/lib/studio/play.ts) and its "Open in Studio" (studio/fromRow.ts): the draft
 // read back, pictures added once and capped, the run's stamp written and read back, a try opened again (from its stamp,
 // else from what the model got), and which page a result opens in. No network, no React.
-import { LIKE_PICTURE, NOTE_HEAD, studioDefaults, followsPicture, nearestShape, newDraft, openedDraft, ratioOf, readDraft, readStudioStamp, sentSettings, stampOf, studioNoteOf, withPicture, type StudioPic } from "@/lib/studio/play";
+import { LIKE_PICTURE, NOTE_HEAD, characterOfMedia, studioDefaults, followsPicture, nearestShape, newDraft, openedDraft, ratioOf, readDraft, readStudioStamp, sentSettings, stampOf, studioNoteOf, withPicture, type StudioPic } from "@/lib/studio/play";
 import { buildInputs, placeMedia } from "@/lib/blueprints/model";
 import type { FieldSpec } from "@/lib/models/types";
 import { madeInTargetOf, studioPageTargetOf, studioTargetOf } from "@/components/studio/fromRow";
@@ -109,5 +109,13 @@ check("ST1e: a duration with Smart (-1) starts on Smart; one without, and no dur
   studioDefaults([{ name: "duration", options: [{ value: 5, label: "5 s" }, { value: 10, label: "10 s" }] }]),
   studioDefaults([{ name: "size", options: [] }]),
 ], [{ duration: -1 }, {}, {}]);
+const ACC = "561c2781-1ac1-4914-8501-82ccb4669f37", VAL = "22c3723c-eb50-47ec-9d88-a4d26c81e7aa", ARIA = "5f2aa9bc-399b-4e0b-a563-0819c914d363";
+const ch = (who: string, f: string) => `https://storage.ascensuslab.com/characters/${ACC}/${who}/templates/${f}`;
+check("ST1g: the character a try is about — one character's pictures (a reel and an outfit beside them) → her; none or two → nobody", [
+  characterOfMedia(["https://storage.ascensuslab.com/trends/media/x.mp4", ch(VAL, "bodies.png"), ch(VAL, "faces.png"), `https://storage.ascensuslab.com/wardrobe/${ACC}/outfit/1.jpeg`]),
+  characterOfMedia(["https://storage.ascensuslab.com/trends/media/x.mp4"]),
+  characterOfMedia([ch(VAL, "a.png"), ch(ARIA, "b.png")]),
+  characterOfMedia([]),
+], [VAL, null, null, null]);
 console.log(`studio-play golden: ${pass}/${pass + fail}`);
 if (fail) process.exit(1);

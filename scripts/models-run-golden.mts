@@ -633,6 +633,10 @@ const reset = () => {
   check("W rowSpendUsd: a failed run → the analysis only (the key bills no failed run)", rowSpendUsd({ ...spendRow(g), status: "failed" }) === 0.0123);
   const feed = [isFeedRun(g), isFeedRun({ mode: "model", params: g.params, characterId: ARIA }), isFeedRun({ ...g, character_id: null })];
   check("W isFeedRun: a video run about a character (row and card shapes); the same run about nobody is not", eq(feed, [true, true, false]), feed);
+  // ST1g (2026-11-26): a Studio try is a feed run with or without a character chip (its lightbox opens it in the Studio)
+  const studioTry = { ...g, character_id: null, params: { ...(g.params as Record<string, unknown>), note: "Studio · Wan-3.0 Reference-to-video" } };
+  const st = [isFeedRun(studioTry), isFeedRun({ ...studioTry, params: { ...studioTry.params, note: "Playground · Wan" } })];
+  check("W isFeedRun: a Studio try about nobody is a feed run; a Playground run about nobody is not", eq(st, [true, false]), st);
 
   // extraParams.analysisUsd alone is read by the same rule; a bad one / 0 / ≥ 5 is never written
   const spentOf = async (extra: Obj, input: Obj = {}) => {
