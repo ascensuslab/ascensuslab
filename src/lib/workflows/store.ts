@@ -546,9 +546,12 @@ export async function listPresets(admin: SupabaseClient, userId: string, opts: {
   let q = admin.from("workflow_presets").select(PRESET_COLUMNS).eq("user_id", userId);
   if (opts.workflowId) q = q.eq("workflow_id", opts.workflowId);
   else if (opts.workflowSlug) q = q.eq("workflow_slug", opts.workflowSlug);
+
   const { data, error } = await q.order("updated_at", { ascending: false }).limit(200);
   if (error) throw dbError("workflow_presets list", error);
-  return (data ?? []) as unknown as WorkflowPresetRow[];
+  // ST2: the Studio's prompt templates share the table (workflow_slug "studio:prompt", src/lib/studio/templates.ts) —
+  // they are not a workflow's presets
+  return ((data ?? []) as unknown as WorkflowPresetRow[]).filter((r) => !(r.workflow_slug ?? "").startsWith("studio:"));
 }
 
 /** → whether one of the user's presets was deleted */
