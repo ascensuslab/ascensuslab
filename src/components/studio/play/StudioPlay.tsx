@@ -21,7 +21,7 @@ import type { FieldSpec, ModelInfoAnswer } from "@/lib/models/types";
 import { posterUrlOf } from "@/lib/poster";
 import { runShortId } from "@/lib/displayIds";
 import {
-  TRIES, isShapeField, kindOfUrl, newDraft, openedDraft, readDraft, sentSettings, stampOf, studioNoteOf, withPicture,
+  TRIES, isShapeField, kindOfUrl, newDraft, openedDraft, readDraft, SMART_DURATION, sentSettings, stampOf, studioDefaults, studioNoteOf, withPicture,
   type StudioDraft, type StudioPic, type StudioValue,
 } from "@/lib/studio/play";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -91,7 +91,7 @@ function buildStudioInputs(fields: readonly FieldSpec[], prompt: string, setting
   const panel = panelOf({ fields: [...fields] }, settings);
   const own = [...panel.settings.map((r) => r.field), ...(panel.seed ? [panel.seed] : [])];
   // the model's defaults sent as the Playground sends them (its form starts from them), then what was set here
-  const { inputs, bad } = inputsOf(own, { ...initialValues(own), ...settings });
+  const { inputs, bad } = inputsOf(own, { ...initialValues(own), ...studioDefaults(own), ...settings });
   const k = Object.keys(bad)[0];
   if (k) return { ok: false, error: `${own.find((f) => f.name === k)?.label ?? k}: ${bad[k]}` };
   return { ok: true, inputs: { ...inputs, ...b.inputs } };
@@ -215,7 +215,7 @@ export default function StudioPlay() {
   const firstPic = pics.find((p) => p.kind === "image");
   const firstSizeRead = firstPic ? sizes.get(firstPic.url) : null;
   const firstSize = firstSizeRead === undefined ? undefined : firstSizeRead ? { w: firstSizeRead.w, h: firstSizeRead.h } : null;
-  const formValues = useMemo<Record<string, FieldValue>>(() => (model ? { ...initialValues(model.fields), ...settings } : {}), [model, settings]);
+  const formValues = useMemo<Record<string, FieldValue>>(() => (model ? { ...initialValues(model.fields), ...studioDefaults(model.fields), ...settings } : {}), [model, settings]);
   const panel = model ? panelOf(model, formValues) : null;
   const sent = model ? sentSettings(model.fields, settings, firstSize) : { settings: {}, waiting: false };
   const built = model && draft ? buildStudioInputs(model.fields, draft.prompt, sent.settings, media) : null;
@@ -363,6 +363,8 @@ export default function StudioPlay() {
   const refs = promptRefs(pics, kind);
   const perTry = estimate;
   const total = perTry !== null ? perTry * draft.tries : null;
+  // Smart duration: the model picks the length, so the estimate is the most a try can cost
+  const upTo = Number(formValues.duration) === SMART_DURATION ? "≤ " : "";
   const twin = wanTwin(draft.model);
   let imgN = 0;
   let vidN = 0;
@@ -559,10 +561,10 @@ export default function StudioPlay() {
               <Seg label="Tries per press" value={String(draft.tries)} options={TRIES.map((n) => ({ value: String(n), label: String(n) }))} onPick={(x) => setDraft((d) => ({ ...d, tries: Number(x) }))} />
             </span>
             <span className="sp" />
-            <button type="button" className="bp-gen" onClick={() => void generate()} disabled={!model || sending > 0} title={perTry !== null ? `≈ ${money(perTry)} a try, on your Atlas key` : "On your Atlas key"}>
+            <button type="button" className="bp-gen" onClick={() => void generate()} disabled={!model || sending > 0} title={perTry !== null ? `${upTo || "≈ "}${money(perTry)} a try${upTo ? " (Smart length: at most this)" : ""}, on your Atlas key` : "On your Atlas key"}>
               {Icon.spark(14)}
               {sending > 0 ? "Sending…" : "Generate"}
-              {total !== null ? <span className="pr">{money(total)}</span> : null}
+              {total !== null ? <span className="pr">{upTo}{money(total)}</span> : null}
               <span className="k">⌘↵</span>
             </button>
           </div>

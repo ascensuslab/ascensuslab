@@ -207,3 +207,12 @@ export function sentSettings(
   }
   return { settings: out, waiting };
 }
+
+// ── the Studio's own starting values (2026-11-26, Bartolic: "by default the duration should be set as auto/smart") ──
+/** a duration's Smart option: the model picks the length (billed for what it makes; the estimate is the most it can be) */
+export const SMART_DURATION = -1;
+/** the Studio's starting values over the model's own defaults: a duration that offers Smart starts on it. Pure. */
+export function studioDefaults(fields: readonly { name: string; hidden?: boolean; options?: Opt[] }[]): Record<string, StudioValue> {
+  const d = fields.find((f) => f.name === "duration" && !f.hidden && (f.options ?? []).some((o) => o.value === SMART_DURATION));
+  return d ? { duration: SMART_DURATION } : {};
+}

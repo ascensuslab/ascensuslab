@@ -1,7 +1,7 @@
 // ST1 · the Studio page's pure logic (src/lib/studio/play.ts) and its "Open in Studio" (studio/fromRow.ts): the draft
 // read back, pictures added once and capped, the run's stamp written and read back, a try opened again (from its stamp,
 // else from what the model got), and which page a result opens in. No network, no React.
-import { LIKE_PICTURE, NOTE_HEAD, followsPicture, nearestShape, newDraft, openedDraft, ratioOf, readDraft, readStudioStamp, sentSettings, stampOf, studioNoteOf, withPicture, type StudioPic } from "@/lib/studio/play";
+import { LIKE_PICTURE, NOTE_HEAD, studioDefaults, followsPicture, nearestShape, newDraft, openedDraft, ratioOf, readDraft, readStudioStamp, sentSettings, stampOf, studioNoteOf, withPicture, type StudioPic } from "@/lib/studio/play";
 import { buildInputs, placeMedia } from "@/lib/blueprints/model";
 import type { FieldSpec } from "@/lib/models/types";
 import { madeInTargetOf, studioPageTargetOf, studioTargetOf } from "@/components/studio/fromRow";
@@ -104,5 +104,10 @@ check("room: a third picture or a video does not fit Seedream; an empty required
   { ok: false, error: "This model takes at most 2 files; 3 are ticked." }, { ok: false, error: "This model takes pictures only: untick the reel." }, true, { ok: false, error: "Tick at least one picture." },
 ]);
 
+check("ST1e: a duration with Smart (-1) starts on Smart; one without, and no duration, keep the model's default", [
+  studioDefaults([{ name: "duration", options: [{ value: -1, label: "Smart" }, { value: 5, label: "5 s" }] }]),
+  studioDefaults([{ name: "duration", options: [{ value: 5, label: "5 s" }, { value: 10, label: "10 s" }] }]),
+  studioDefaults([{ name: "size", options: [] }]),
+], [{ duration: -1 }, {}, {}]);
 console.log(`studio-play golden: ${pass}/${pass + fail}`);
 if (fail) process.exit(1);
