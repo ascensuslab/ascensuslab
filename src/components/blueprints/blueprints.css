@@ -155,9 +155,11 @@
 .bp-prompt{width:100%;min-height:200px;box-sizing:border-box;padding:10px 12px;border:0;border-radius:8px;outline:0;resize:vertical;background:var(--m-glass-2);
   box-shadow:inset 0 0 0 1px var(--m-edge-2);font:inherit;font-size:12.5px;line-height:1.55;color:var(--m-ink)}
 .bp-prompt:focus{box-shadow:inset 0 0 0 1px var(--m-mute)}
-.bp-outfits{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;max-height:280px;overflow:auto;padding:8px;border-radius:8px;
+.bp-outfits{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-auto-rows:max-content;align-content:start;gap:6px;max-height:280px;overflow:auto;padding:8px;border-radius:8px;
   box-shadow:inset 0 0 0 1px var(--m-edge-2)}
-.bp-fit{position:relative;aspect-ratio:3/4;border-radius:4px;overflow:hidden;background:var(--m-tile)}
+/* tile heights come from a padding box, not aspect-ratio: Safari collapses aspect-ratio buttons in a max-height scrolling grid */
+.bp-fit{position:relative;display:block;height:auto;padding:0;border-radius:4px;overflow:hidden;background:var(--m-tile)}
+.bp-fit::before,.bp-addt .m::before{content:"";display:block;padding-top:133.333%}
 .bp-fit img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .bp-fit:hover img{filter:brightness(.92)}
 .bp-fit.on{box-shadow:0 0 0 2px var(--m-ink)}
@@ -236,7 +238,9 @@ button.bp-media.vid{cursor:default}
 .bp-char .ck{top:9px;right:7px}
 .bp-char.skel{width:112px;overflow:hidden;box-shadow:none}
 .bp-reels{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
-.bp-reel{position:relative;aspect-ratio:9/16;border-radius:4px;overflow:hidden;background:var(--m-tile);display:block}
+.bp-reel{position:relative;height:auto;padding:0;border-radius:4px;overflow:hidden;background:var(--m-tile);display:block}
+.bp-reel::before{content:"";display:block;padding-top:177.778%}
+.bp-reel .rs-skel{position:absolute;inset:0}
 .bp-reel img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;transition:filter .15s}
 .bp-reel:hover img{filter:brightness(.9)}
 .bp-reel .d{position:absolute;right:4px;bottom:4px;height:16px;padding:0 5px;border-radius:3px;background:rgba(0,0,0,.6);color:#fff;font-size:10.5px;line-height:16px;
@@ -289,7 +293,7 @@ button.bp-media.vid{cursor:default}
 .bp-sheet .l:first-child{margin-top:0}
 .bp-addg{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px}
 .bp-addt{display:flex;flex-direction:column;gap:5px;text-align:left;min-width:0}
-.bp-addt .m{position:relative;aspect-ratio:3/4;border-radius:4px;overflow:hidden;background:var(--m-tile);display:block}
+.bp-addt .m{position:relative;border-radius:4px;overflow:hidden;background:var(--m-tile);display:block}
 .bp-addt .m img,.bp-addt .m video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .bp-addt:hover .m{box-shadow:0 0 0 2px var(--m-ink)}
 .bp-addt .nm{font-size:11px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
