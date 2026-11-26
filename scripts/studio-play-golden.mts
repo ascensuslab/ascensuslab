@@ -1,7 +1,7 @@
 // ST1 · the Studio page's pure logic (src/lib/studio/play.ts) and its "Open in Studio" (studio/fromRow.ts): the draft
 // read back, pictures added once and capped, the run's stamp written and read back, a try opened again (from its stamp,
 // else from what the model got), and which page a result opens in. No network, no React.
-import { LIKE_PICTURE, NOTE_HEAD, characterOfMedia, readTemplateRef, templateRefusal, triesByTemplate, studioDefaults, followsPicture, nearestShape, newDraft, openedDraft, ratioOf, readDraft, readStudioStamp, sentSettings, stampOf, studioNoteOf, withPicture, type StudioPic } from "@/lib/studio/play";
+import { LIKE_PICTURE, NOTE_HEAD, characterOfMedia, readTemplateCharacters, readTemplateRef, templateRefusal, templatesFor, triesByTemplate, studioDefaults, followsPicture, nearestShape, newDraft, openedDraft, ratioOf, readDraft, readStudioStamp, sentSettings, stampOf, studioNoteOf, withPicture, type StudioPic } from "@/lib/studio/play";
 import { buildInputs, placeMedia } from "@/lib/blueprints/model";
 import type { FieldSpec } from "@/lib/models/types";
 import { madeInTargetOf, studioPageTargetOf, studioTargetOf } from "@/components/studio/fromRow";
@@ -133,5 +133,14 @@ check("ST2 a template needs a name and a prompt", [templateRefusal(" ", "p"), te
 check("ST2 the tries by template (the strip's filter): each template's count in first-seen order, and those with none", triesByTemplate([{ template: T1 }, { template: null }, { template: T2 }, { template: T1 }]), {
   none: 1, by: [{ ...T1, n: 2 }, { ...T2, n: 1 }],
 });
+// ST2c · character tags
+check("ST2c a template's characters: ids, lowercased, once each; junk dropped; not a list → none", [
+  readTemplateCharacters([VAL.toUpperCase(), VAL, "anna", 3, ARIA]), readTemplateCharacters("x"), readTemplateCharacters(null),
+  readTemplateCharacters(Array.from({ length: 40 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`)).length,
+], [[VAL, ARIA], [], [], 30]);
+const TA = { id: "a", characters: [VAL] }, TB = { id: "b", characters: [] as string[] }, TC = { id: "c", characters: [ARIA, VAL] };
+check("ST2c with a character picked her templates come first, the rest after, each in list order; none picked → all in rest", [
+  templatesFor([TA, TB, TC], VAL.toUpperCase()), templatesFor([TA, TB, TC], ARIA), templatesFor([TA, TB, TC], null),
+], [{ hers: [TA, TC], rest: [TB] }, { hers: [TC], rest: [TA, TB] }, { hers: [], rest: [TA, TB, TC] }]);
 console.log(`studio-play golden: ${pass}/${pass + fail}`);
 if (fail) process.exit(1);

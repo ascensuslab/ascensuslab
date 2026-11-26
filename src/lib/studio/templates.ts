@@ -3,12 +3,13 @@
 // account (team mode: the data owner) owns them, so Daniel and Adam see the same list. SERVER ONLY (the route hands in
 // the admin client).
 //   listTemplates(admin, account)                   → the templates, last edited first (≤ TEMPLATE_LIMITS.count)
-//   saveTemplate(admin, account, { id?, name, prompt }) → the template (id = update that one)
+//   saveTemplate(admin, account, { id?, name, prompt, characters? }) → the template (id = update that one; ST2c: characters =
+//       the character tags — left out on an update = kept as they were)
 //   deleteTemplate(admin, account, id)              → whether one was deleted
 
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { TEMPLATE_LIMITS, templateRefusal, type StudioTemplate } from "@/lib/studio/play";
+import { TEMPLATE_LIMITS, readTemplateCharacters, templateRefusal, type StudioTemplate } from "@/lib/studio/play";
 
 export const TEMPLATE_SLUG = "studio:prompt";
 const COLUMNS = "id, name, values, updated_at";
@@ -20,8 +21,14 @@ export class TemplateRefusal extends Error {
   }
 }
 
-type Row = { id: string; name: string; values: { prompt?: unknown } | null; updated_at: string };
-const view = (r: Row): StudioTemplate => ({ id: r.id, name: r.name, prompt: typeof r.values?.prompt === "string" ? r.values.prompt : "", updatedAt: r.updated_at });
+type Row = { id: string; name: string; values: { prompt?: unknown; characters?: unknown } | null; updated_at: string };
+const view = (r: Row): StudioTemplate => ({
+  id: r.id,
+  name: r.name,
+  prompt: typeof r.values?.prompt === "string" ? r.values.prompt : "",
+  characters: readTemplateCharacters(r.values?.characters),
+  updatedAt: r.updated_at,
+});
 const dbError = (what: string, e: { message: string } | null) => new Error(`${what}: ${e?.message ?? "no answer"}`);
 
 export async function listTemplates(admin: SupabaseClient, account: string): Promise<StudioTemplate[]> {
@@ -36,10 +43,18 @@ export async function listTemplates(admin: SupabaseClient, account: string): Pro
   return ((data ?? []) as Row[]).map(view);
 }
 
-export async function saveTemplate(admin: SupabaseClient, account: string, input: { id?: unknown; name: unknown; prompt: unknown }): Promise<StudioTemplate> {
+export async function saveTemplate(admin: SupabaseClient, account: string, input: { id?: unknown; name: unknown; prompt: unknown; characters?: unknown }): Promise<StudioTemplate> {
   const refused = templateRefusal(input.name, input.prompt);
   if (refused) throw new TemplateRefusal(refused);
-  const fields = { name: String(input.name).trim(), values: { prompt: input.prompt as string }, updated_at: new Date().toISOString() };
+  if (input.characters !== undefined && !Array.isArray(input.characters)) throw new TemplateRefusal("characters is a list of character ids.");
+  let characters = input.characters === undefined ? null : readTemplateCharacters(input.characters);
+  if (input.id !== undefined && input.id !== null && characters === null) {
+    // an update that leaves the tags out keeps them
+    if (typeof input.id !== "string" || !UUID_RE.test(input.id)) throw new TemplateRefusal("No such template.", 404);
+    const { data } = await admin.from("workflow_presets").select(COLUMNS).eq("id", input.id.toLowerCase()).eq("user_id", account).eq("workflow_slug", TEMPLATE_SLUG).maybeSingle();
+    characters = data ? readTemplateCharacters((data as Row).values?.characters) : [];
+  }
+  const fields = { name: String(input.name).trim(), values: { prompt: input.prompt as string, characters: characters ?? [] }, updated_at: new Date().toISOString() };
   if (input.id !== undefined && input.id !== null) {
     if (typeof input.id !== "string" || !UUID_RE.test(input.id)) throw new TemplateRefusal("No such template.", 404);
     const { data, error } = await admin.from("workflow_presets").update(fields).eq("id", input.id.toLowerCase()).eq("user_id", account).eq("workflow_slug", TEMPLATE_SLUG).select(COLUMNS);

@@ -13,23 +13,26 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
   return body;
 }
 
+// a template from before ST2c (or a server mid-deploy) has no tags: none
+const tidy = (t: StudioTemplate): StudioTemplate => ({ ...t, characters: Array.isArray(t.characters) ? t.characters : [] });
+
 export function useTemplates(): {
   list: StudioTemplate[] | null;
-  save: (t: { id?: string; name: string; prompt: string }) => Promise<StudioTemplate>;
+  save: (t: { id?: string; name: string; prompt: string; characters?: string[] }) => Promise<StudioTemplate>;
   remove: (id: string) => Promise<void>;
 } {
   const [list, setList] = useState<StudioTemplate[] | null>(null);
   useEffect(() => {
     let live = true;
     call<{ templates: StudioTemplate[] }>("/api/studio/templates")
-      .then((b) => live && setList(b.templates))
+      .then((b) => live && setList(b.templates.map(tidy)))
       .catch(() => live && setList([]));
     return () => {
       live = false;
     };
   }, []);
-  const save = useCallback(async (t: { id?: string; name: string; prompt: string }) => {
-    const { template } = await call<{ template: StudioTemplate }>("/api/studio/templates", { method: "POST", body: JSON.stringify(t) });
+  const save = useCallback(async (t: { id?: string; name: string; prompt: string; characters?: string[] }) => {
+    const template = tidy((await call<{ template: StudioTemplate }>("/api/studio/templates", { method: "POST", body: JSON.stringify(t) })).template);
     setList((l) => [template, ...(l ?? []).filter((x) => x.id !== template.id)]);
     return template;
   }, []);

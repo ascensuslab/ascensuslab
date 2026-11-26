@@ -23,7 +23,8 @@ import Lightbox from "@/components/lightbox/Lightbox";
 import type { LbItem } from "@/components/lightbox/lightboxModel";
 import { useTemplates } from "./useTemplates";
 import { useMediaSize } from "./useMediaSize";
-import { pencil } from "./TemplatePicker";
+import { fetchCharacters } from "@/lib/characters";
+import { pencil, tagNames, TagChips, type TagCharacter } from "./TemplatePicker";
 
 /** a try made from a template */
 type TplTry = { id: string; at: number; model: string; template: StudioTemplateRef; edited: boolean };
@@ -66,12 +67,18 @@ export default function TemplatesPage() {
   const [sure, setSure] = useState(false);
   const [busy, setBusy] = useState(false);
   const [lb, setLb] = useState<string | null>(null);
+  /** ST2c: the characters templates can be tagged with, and the list's character filter (null = all) */
+  const [chars, setChars] = useState<TagCharacter[]>([]);
+  const [only, setOnly] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
     readTemplateTries()
       .then((t) => live && setAll(t))
       .catch(() => live && setAll([]));
+    fetchCharacters()
+      .then((l) => live && setChars(l.map((c) => ({ id: c.id, name: c.name }))))
+      .catch(() => undefined);
     try {
       const t = new URLSearchParams(window.location.search).get("t");
       if (t && /^[0-9a-f-]{36}$/i.test(t)) queueMicrotask(() => setPick(t.toLowerCase()));
@@ -87,15 +94,18 @@ export default function TemplatesPage() {
   const rows = useMemo(() => {
     const n = new Map<string, number>();
     for (const t of all ?? []) n.set(t.template.id, (n.get(t.template.id) ?? 0) + 1);
-    const saved = (templates.list ?? []).map((t) => ({ id: t.id, name: t.name, prompt: t.prompt as string | null, n: n.get(t.id) ?? 0, gone: false }));
+    const saved = (templates.list ?? []).map((t) => ({ id: t.id, name: t.name, prompt: t.prompt as string | null, characters: t.characters, n: n.get(t.id) ?? 0, gone: false }));
     const gone: typeof saved = [];
     for (const t of all ?? []) {
       if (saved.some((s) => s.id === t.template.id) || gone.some((g) => g.id === t.template.id)) continue;
-      gone.push({ id: t.template.id, name: t.template.name, prompt: null, n: n.get(t.template.id) ?? 0, gone: true });
+      gone.push({ id: t.template.id, name: t.template.name, prompt: null, characters: [], n: n.get(t.template.id) ?? 0, gone: true });
     }
     return [...saved, ...gone];
   }, [templates.list, all]);
-  const cur = rows.find((r) => r.id === pick) ?? rows[0] ?? null;
+  // the filter keeps the ones tagged with her (a filter on a character no template has any more = all)
+  const tagged = useMemo(() => chars.filter((c) => (templates.list ?? []).some((t) => t.characters.includes(c.id))), [chars, templates.list]);
+  const shown = only && tagged.some((c) => c.id === only) ? rows.filter((r) => r.characters.includes(only)) : rows;
+  const cur = shown.find((r) => r.id === pick) ?? shown[0] ?? null;
   const tries = useMemo(() => (cur ? (all ?? []).filter((t) => t.template.id === cur.id) : []), [all, cur]);
   const views = useTries(useMemo(() => tries.map((t) => t.id), [tries]));
   const done = tries.filter((t) => views.byId[t.id]?.status === "done" && views.byId[t.id]?.url);
@@ -170,15 +180,32 @@ export default function TemplatesPage() {
               <span>In the Studio, write a prompt, open Template above it and tap “Save this prompt as a template”.</span>
             </div>
           ) : null}
-          {rows.map((r) => (
-            <button key={r.id} type="button" className={`st-tplsrow${cur?.id === r.id ? " on" : ""}${r.gone ? " gone" : ""}`} aria-current={cur?.id === r.id} onClick={() => choose(r.id)}>
-              <span className="tx">
-                <span className="n">{r.name}</span>
-                <span className="s">{r.gone ? "deleted · its tries are kept" : firstLine(r.prompt ?? "")}</span>
-              </span>
-              <span className="c">{r.n}</span>
-            </button>
-          ))}
+          {tagged.length ? (
+            <div className="st-tplsfilter" role="group" aria-label="Show the templates of">
+              <button type="button" className={!only || !tagged.some((c) => c.id === only) ? "on" : undefined} onClick={() => setOnly(null)}>
+                All
+              </button>
+              {tagged.map((c) => (
+                <button key={c.id} type="button" className={only === c.id ? "on" : undefined} aria-pressed={only === c.id} onClick={() => setOnly(only === c.id ? null : c.id)}>
+                  {c.name}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          <div className="st-tplsrows">
+            {shown.map((r) => (
+              <button key={r.id} type="button" className={`st-tplsrow${cur?.id === r.id ? " on" : ""}${r.gone ? " gone" : ""}`} aria-current={cur?.id === r.id} onClick={() => choose(r.id)}>
+                <span className="tx">
+                  <span className="n">{r.name}</span>
+                  <span className="s">
+                    {r.characters.length && tagNames(r.characters, chars).length ? <b className="tg">{tagNames(r.characters, chars).join(" · ")}</b> : null}
+                    {r.gone ? "deleted · its tries are kept" : firstLine(r.prompt ?? "")}
+                  </span>
+                </span>
+                <span className="c">{r.n}</span>
+              </button>
+            ))}
+          </div>
         </nav>
         <main className="st-tplsmain">
           {cur ? (
@@ -249,6 +276,22 @@ export default function TemplatesPage() {
                   </>
                 ) : null}
               </div>
+              {saved && chars.length ? (
+                <div className="st-tplstags">
+                  <span className="l">For</span>
+                  <TagChips
+                    characters={chars}
+                    value={saved.characters}
+                    disabled={busy}
+                    onChange={(v) =>
+                      void run(async () => {
+                        await templates.save({ id: saved.id, name: saved.name, prompt: saved.prompt, characters: v });
+                      })
+                    }
+                  />
+                  {!saved.characters.length ? <span className="m">any character · tap a name to tag it</span> : null}
+                </div>
+              ) : null}
               {cur.prompt !== null ? <pre className="st-tplsprompt">{cur.prompt}</pre> : null}
               {!tries.length ? (
                 <div className="st-tplsnone">
