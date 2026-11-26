@@ -1,0 +1,26 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "bytedance/seedance-2.5-flash/reference-to-video",
+        "prompt": "The car@image1  is speeding across the snow@image2 .",
+        "duration": 5,
+        "resolution": "720p",
+        "ratio": "16:9",
+        "generate_audio": true,
+        "watermark": false,
+        "return_last_frame": false,
+        "output_format": "mp4",
+        "reference_images": [
+          "https://static.atlascloud.ai/media/images/43c07adbb6d069609cbc127ec72928b2.jpg",
+          "https://static.atlascloud.ai/media/images/1a1bf3eb27acf554c96b7946c7f532e4.jpg"
+        ]
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/fff7428046e5a848580d4e5459014e9e.mp4"
+        ]
+      }
+    }
+  ]
+}
