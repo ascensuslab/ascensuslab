@@ -14,3 +14,6 @@ the different sizes on the swap and also the prompt templates we have from studi
 - /blueprints loads play.css (Studio classes; its few `.bp-` rules are the Studio's own buttons).
 
 Gates: tsc 0, lint 0 errors, blueprints:golden 34/34, wan:golden 7/7, build clean.
+
+BP12b (same day): the one-tap rows of her pictures and templates under each step are removed again (Bartolic: "I can see
+that by pressing add anyways"); Add keeps them. Sizes and prompt templates stay.

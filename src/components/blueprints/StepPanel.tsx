@@ -194,22 +194,6 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
   const firstSize = firstRead === undefined ? undefined : firstRead ? { w: firstRead.w, h: firstRead.h } : null;
   const templates = useTemplates();
   const tagChars = useMemo(() => (characters ?? []).map((c) => ({ id: c.id, name: c.name, avatar: characterAvatar(c) })), [characters]);
-  const herPics = useMemo(() => characterPictureGroups(character), [character]);
-  /** is her picture ticked on this reel's step */
-  const hasPic = (url: string) => resolved.some((p) => p.on && p.r.url === url);
-  /** her picture or template in or out — on every reel of the batch (they all have her) */
-  const toggleHers = (url: string) => {
-    const on = !hasPic(url);
-    setAllRuns((r) => {
-      const st = r.steps[step.key];
-      const c: ResolveCtx = { bp, run: r, stepKey: step.key, character, chosenUrl: (k) => chosenFor(r, k) };
-      const at = st.pictures.findIndex((p) => resolveRef(p.ref, c).url === url);
-      let pictures = st.pictures;
-      if (on) pictures = at >= 0 ? st.pictures.map((p, k) => (k === at ? { ...p, on: true } : p)) : [...st.pictures, { ref: `url:${url}`, on: true }];
-      else if (at >= 0) pictures = st.pictures[at].ref.startsWith("url:") ? st.pictures.filter((_, k) => k !== at) : st.pictures.map((p, k) => (k === at ? { ...p, on: false } : p));
-      return { ...r, steps: { ...r.steps, [step.key]: { ...st, pictures } } };
-    });
-  };
   // the prompt: sent exactly as it stands in the box
   const sent = s.prompt;
   const edited = s.prompt !== step.prompt;
@@ -390,34 +374,6 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
               </div>
             </div>
             {missing ? <div className="bp-err">{"missing" in missing.r ? missing.r.missing : ""}</div> : null}
-            {character && (herPics.pictures.length || herPics.templates.length)
-              ? (
-                  [
-                    [`${character.name}'s pictures`, herPics.pictures, ""],
-                    ["Templates", herPics.templates, " tpl"],
-                  ] as const
-                ).map(([group, pics, cls]) =>
-                  pics.length ? (
-                    <div key={group} className="st-group bp-hers">
-                      <div className="st-glabel">{group}</div>
-                      <div className={`st-row${cls}`}>
-                        {pics.map((p) => {
-                          const on = hasPic(p.url);
-                          return (
-                            <button key={p.url} type="button" className={`st-qt${on ? " on" : ""}`} onClick={() => toggleHers(p.url)} aria-pressed={on} title={`${p.label}${on ? " · in" : ""}${many ? ` · for all ${runs.length} reels` : ""}`}>
-                              <span className="m">
-                                <img src={thumbUrl(p.url, 200)} onError={thumbFallback} alt="" loading="lazy" />
-                                <span className={`ck${on ? " on" : ""}`}>{on ? Icon.check(10) : Icon.plus(10)}</span>
-                              </span>
-                              <span className="nm">{p.label}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  ) : null,
-                )
-              : null}
             {reelLong && vidN > 0 ? <div className="bp-note">The reel is {Math.round(run.reel!.seconds)} s; its first 15 s go in.</div> : null}
           </section>
           {step.outfit ? <OutfitPicker run={run} setRun={setRun} setAllRuns={many ? setAllRuns : null} /> : null}
