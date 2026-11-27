@@ -13,7 +13,7 @@ do $$
 declare
   c text;
   def text;
-  n int;
+  cnt int;
 begin
   -- 1 · the check (its generated name read, never assumed)
   for c in
@@ -26,8 +26,8 @@ begin
 
   -- 2 · the seats
   update public.account_members set role = 'manager' where role = 'member';
-  get diagnostics n = row_count;
-  raise notice '% seat(s) member → manager', n;
+  get diagnostics cnt = row_count;
+  raise notice '% seat(s) member → manager', cnt;
 
   alter table public.account_members add constraint account_members_role_check check (role in ('owner', 'manager'));
 
