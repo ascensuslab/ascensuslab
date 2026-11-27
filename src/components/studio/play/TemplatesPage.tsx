@@ -5,12 +5,16 @@
 // tries it made; a deleted one stays while its tries exist), the picked one on the right: its name (Rename, Delete,
 // "Use in Studio"), its prompt word for word, and every try made from it, newest first, as a grid. A tap opens the try
 // big in THE lightbox (← → through the grid), with Open in Studio. ?t=<id> picks one.
+// ST2d (2026-11-27 — Bartolic: "it should be visible what kind of references were used for each of the images … I like
+// both, just add a feature to switch between them"): the lightbox lists the try's references under "Made from", and a
+// Grid / List switch (remembered in this browser) shows the tries as rows with their references beside each, failed
+// tries too. A reference opens big in the lightbox, ← → through that try's references.
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { readTemplateRef, ratioOf, templateTries, type StudioTemplate, type StudioTemplateRef } from "@/lib/studio/play";
+import { picNumbers, readStudioStamp, readTemplateRef, ratioOf, templateTries, type StudioPic, type StudioTemplate, type StudioTemplateRef } from "@/lib/studio/play";
 import { modelLabel } from "@/lib/blueprints";
 import { runShortId } from "@/lib/displayIds";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -20,15 +24,16 @@ import { useTries } from "@/components/blueprints/useTries";
 import { Icon } from "@/components/blueprints/bits";
 import { toast } from "@/components/ui/feedback";
 import Lightbox from "@/components/lightbox/Lightbox";
-import type { LbItem } from "@/components/lightbox/lightboxModel";
+import type { LbItem, LbSource } from "@/components/lightbox/lightboxModel";
 import { useTemplates } from "./useTemplates";
 import { useMediaSize } from "./useMediaSize";
+import { Media } from "./shared";
 import { characterAvatar, fetchCharacters } from "@/lib/characters";
 import { pencil, tagsOf, TagAvatar, TagChips, TagList, type TagCharacter } from "./TemplatePicker";
 
 /** a Studio try: its template when one was picked, and its prompt (ST2c: a try with no template whose prompt is a
  *  template's word for word counts for that template too — templateTries) */
-type StudioRun = { id: string; at: number; model: string; template: StudioTemplateRef | null; prompt: string; edited: boolean };
+type StudioRun = { id: string; at: number; model: string; template: StudioTemplateRef | null; prompt: string; edited: boolean; pictures: StudioPic[] };
 /** a try made from a template; `same` = no template was picked, the prompt is the template's word for word */
 type TplTry = StudioRun & { template: StudioTemplateRef; same: boolean };
 const MAX_TRIES = 1000;
@@ -51,10 +56,30 @@ async function readStudioRuns(): Promise<StudioRun[]> {
     template: readTemplateRef(r.studio?.template),
     prompt: typeof r.studio?.prompt === "string" ? r.studio.prompt : "",
     edited: r.studio?.edited === true,
+    pictures: readStudioStamp(r.studio)?.pictures ?? [],
   }));
 }
 
 const firstLine = (s: string) => s.split("\n").find((l) => l.trim())?.trim() ?? "";
+const madeAt = (at: number) => new Date(at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const fileTypeOf = (url: string, kind: "image" | "video") => (url.split("?")[0].match(/\.([a-z0-9]+)$/i)?.[1] ?? "").toUpperCase() || (kind === "video" ? "MP4" : "PNG");
+
+/** Grid (the tiles) or List (a row per try, its references beside it) — this browser's choice */
+type View = "grid" | "list";
+const VIEW_KEY = "studio.templates.view";
+function readView(): View {
+  try {
+    return localStorage.getItem(VIEW_KEY) === "list" ? "list" : "grid";
+  } catch {
+    return "grid";
+  }
+}
+
+/** a try's references as the lightbox's "Made from" rows: its number as the Studio's tile shows it, then its name */
+function sourcesOf(pics: readonly StudioPic[]): LbSource[] {
+  const nums = picNumbers(pics);
+  return pics.map((p, i) => ({ label: `${nums[i]} · ${p.label || p.from || "Reference"}`, meta: p.from, thumb: p.url, video: p.kind === "video", url: p.url }));
+}
 
 function Thumb({ url, kind }: { url: string; kind: "image" | "video" }) {
   if (kind === "video") return <video src={`${url}#t=0.1`} poster={posterUrlOf(url) ?? undefined} muted playsInline preload="metadata" tabIndex={-1} />;
@@ -71,6 +96,9 @@ export default function TemplatesPage() {
   const [sure, setSure] = useState(false);
   const [busy, setBusy] = useState(false);
   const [lb, setLb] = useState<string | null>(null);
+  const [view, setView] = useState<View>("grid");
+  /** a reference opened big: the try it belongs to, and the reference */
+  const [ref, setRef] = useState<{ run: string; url: string } | null>(null);
   /** ST2c: the characters templates can be tagged with, and the list's character filter (null = all) */
   const [chars, setChars] = useState<TagCharacter[]>([]);
   const [only, setOnly] = useState<string | null>(null);
@@ -80,6 +108,7 @@ export default function TemplatesPage() {
     readStudioRuns()
       .then((t) => live && setRuns(t))
       .catch(() => live && setRuns([]));
+    queueMicrotask(() => setView(readView()));
     fetchCharacters()
       .then((l) => live && setChars(l.map((c) => ({ id: c.id, name: c.name, avatar: characterAvatar(c) }))))
       .catch(() => undefined);
@@ -131,13 +160,13 @@ export default function TemplatesPage() {
           name: modelLabel(t.model),
           sub: `${t.template.name}${t.edited ? " · edited" : t.same ? " · same prompt" : ""}`,
           seconds: s?.seconds ?? 0,
-          sources: [],
+          sources: sourcesOf(t.pictures),
           info: [
             { label: "Template", value: `${t.template.name}${t.edited ? " (edited)" : t.same ? " (same prompt, no template picked)" : ""}` },
             { label: "Model", value: modelLabel(t.model) },
-            { label: "Made", value: new Date(t.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) },
+            { label: "Made", value: madeAt(t.at) },
           ],
-          file: { type: (v.url!.split("?")[0].match(/\.([a-z0-9]+)$/i)?.[1] ?? "").toUpperCase() || (v.kind === "video" ? "MP4" : "PNG"), bytes: null },
+          file: { type: fileTypeOf(v.url!, v.kind), bytes: null },
           link: null,
           studio: { href: `/studio?open=${t.id}`, hint: STUDIO_OPEN.hint, label: STUDIO_OPEN.label },
           thumb: v.url!,
@@ -147,6 +176,42 @@ export default function TemplatesPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [done, views.byId, sizes.size],
   );
+
+  // the open reference's try: its references, ← → through them in the order they were sent
+  const refPics = useMemo(() => (ref ? (tries.find((t) => t.id === ref.run)?.pictures ?? []) : []), [ref, tries]);
+  const refSizes = useMediaSize(refPics);
+  const refItems = useMemo<LbItem[]>(() => {
+    const nums = picNumbers(refPics);
+    return refPics.map((p, i) => {
+      const s = refSizes.get(p.url);
+      return {
+        key: p.url,
+        url: p.url,
+        video: p.kind === "video",
+        ar: s ? s.w / s.h : p.kind === "video" ? 9 / 16 : 3 / 4,
+        ratio: s ? ratioOf(s.w, s.h) : "",
+        id: `Reference ${nums[i]}`,
+        name: p.label || p.from,
+        sub: p.from,
+        seconds: s?.seconds ?? 0,
+        sources: [],
+        info: [{ label: "From", value: p.from || "—" }],
+        file: { type: fileTypeOf(p.url, p.kind), bytes: null },
+        link: null,
+        thumb: p.url,
+      };
+    });
+    // refSizes: the shared map, read again on each render the reads cause
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refPics, refSizes, refSizes.size]);
+  const pickView = (v: View) => {
+    setView(v);
+    try {
+      localStorage.setItem(VIEW_KEY, v);
+    } catch {
+      /* not kept */
+    }
+  };
 
   const run = async (f: () => Promise<void>) => {
     if (busy) return;
@@ -165,6 +230,30 @@ export default function TemplatesPage() {
     setRen(null);
     setSure(false);
     router.replace(`/studio/templates?t=${id}`, { scroll: false });
+  };
+
+  /** a try's tile: its picture or video (a tap opens it big), else Failed or a placeholder while it runs; `small` = a List row's */
+  const tile = (t: TplTry, small = false) => {
+    const v = views.byId[t.id];
+    const state = v?.status === "done" && v.url ? "done" : v?.status === "failed" ? "failed" : "working";
+    return (
+      <button
+        key={t.id}
+        type="button"
+        className={`st-tplstile ${state}${small ? " sm" : ""}`}
+        disabled={state !== "done"}
+        onClick={() => setLb(t.id)}
+        title={`${modelLabel(t.model)} · ${madeAt(t.at)}${t.edited ? " · prompt edited" : ""}`}
+      >
+        {state === "done" ? <Thumb url={v!.url!} kind={v!.kind} /> : state === "working" ? <span className="rs-skel" /> : <span className="x">Failed</span>}
+        {small ? null : (
+          <span className="cap">
+            {modelLabel(t.model)}
+            {t.edited ? <em>edited</em> : null}
+          </span>
+        )}
+      </button>
+    );
   };
 
   return (
@@ -305,34 +394,67 @@ export default function TemplatesPage() {
                   <span>Tries generated in the Studio with this template show here.</span>
                 </div>
               ) : (
-                <div className="st-tplsgrid">
-                  {tries.map((t) => {
-                    const v = views.byId[t.id];
-                    const state = v?.status === "done" && v.url ? "done" : v?.status === "failed" ? "failed" : "working";
-                    return (
-                      <button
-                        key={t.id}
-                        type="button"
-                        className={`st-tplstile ${state}`}
-                        disabled={state !== "done"}
-                        onClick={() => setLb(t.id)}
-                        title={`${modelLabel(t.model)} · ${new Date(t.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}${t.edited ? " · prompt edited" : ""}`}
-                      >
-                        {state === "done" ? <Thumb url={v!.url!} kind={v!.kind} /> : state === "working" ? <span className="rs-skel" /> : <span className="x">Failed</span>}
-                        <span className="cap">
-                          {modelLabel(t.model)}
-                          {t.edited ? <em>edited</em> : null}
-                        </span>
+                <>
+                  <div className="st-tplsview">
+                    <span className="l">Tries</span>
+                    <span className="bp-seg" role="group" aria-label="Show the tries as">
+                      <button type="button" className={view === "grid" ? "on" : undefined} aria-pressed={view === "grid"} onClick={() => pickView("grid")}>
+                        Grid
                       </button>
-                    );
-                  })}
-                </div>
+                      <button type="button" className={view === "list" ? "on" : undefined} aria-pressed={view === "list"} onClick={() => pickView("list")}>
+                        List
+                      </button>
+                    </span>
+                  </div>
+                  {view === "grid" ? (
+                    <div className="st-tplsgrid">{tries.map((t) => tile(t))}</div>
+                  ) : (
+                    <div className="st-tplslines">
+                      {tries.map((t) => {
+                        const nums = picNumbers(t.pictures);
+                        const failed = views.byId[t.id]?.status === "failed";
+                        return (
+                          <div key={t.id} className="st-tplsline">
+                            {tile(t, true)}
+                            <div className="tx">
+                              <div className="hd">
+                                <b>{modelLabel(t.model)}</b>
+                                <span className="m">
+                                  {madeAt(t.at)}
+                                  {t.edited ? " · prompt edited" : t.same ? " · same prompt" : ""}
+                                </span>
+                                {failed ? <span className="bad">Failed</span> : null}
+                              </div>
+                              <span className="l">References · {t.pictures.length}</span>
+                              {t.pictures.length ? (
+                                <div className="st-tplsrefs">
+                                  {t.pictures.map((p, i) => (
+                                    <div key={p.url} className="bp-pic st-pic" title={`${p.label} · ${p.from}`}>
+                                      <button type="button" className="th st-big" onClick={() => setRef({ run: t.id, url: p.url })} aria-label={`See ${p.label || "it"} bigger`} title="See it bigger">
+                                        <Media url={p.url} kind={p.kind} />
+                                        <span className="n">{nums[i]}</span>
+                                      </button>
+                                      <span className="nm">{p.label || p.from}</span>
+                                    </div>
+                                  ))}
+                                </div>
+                              ) : (
+                                <span className="m">None sent with this try.</span>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
               )}
             </>
           ) : null}
         </main>
       </div>
       <Lightbox items={lbItems} openKey={lb} onOpen={setLb} />
+      <Lightbox items={refItems} openKey={ref?.url ?? null} onOpen={(url) => setRef((r) => (r && url ? { run: r.run, url } : null))} />
     </div>
   );
 }

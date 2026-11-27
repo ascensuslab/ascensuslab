@@ -20,7 +20,7 @@ import { readModelInfo } from "@/lib/models/readInfo";
 import type { FieldSpec, ModelInfoAnswer } from "@/lib/models/types";
 import { runShortId } from "@/lib/displayIds";
 import {
-  TRIES, triesByTemplate, characterOfMedia, isShapeField, kindOfUrl, newDraft, openedDraft, readDraft, SMART_DURATION, ratioOf, sentSettings, stampOf, studioDefaults, studioNoteOf, withPicture,
+  TRIES, triesByTemplate, characterOfMedia, isShapeField, kindOfUrl, newDraft, openedDraft, picNumbers, readDraft, SMART_DURATION, ratioOf, sentSettings, stampOf, studioDefaults, studioNoteOf, withPicture,
   type StudioDraft, type StudioPic,
 } from "@/lib/studio/play";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -394,8 +394,7 @@ export default function StudioPlay() {
   // Smart duration: the model picks the length, so the estimate is the most a try can cost
   const upTo = Number(formValues.duration) === SMART_DURATION ? "≤ " : "";
   const twin = wanTwin(draft.model);
-  let imgN = 0;
-  let vidN = 0;
+  const picNums = picNumbers(pics);
 
   return (
     <div className="bp st">
@@ -530,8 +529,7 @@ export default function StudioPlay() {
               </div>
               <div className="bp-pics">
                 {pics.map((p, i) => {
-                  const vid = p.kind === "video";
-                  const num = vid ? `Video ${++vidN}` : String(++imgN);
+                  const num = picNums[i];
                   return (
                     <div key={p.url} className="bp-pic st-pic" title={`${p.label} · ${p.from}`}>
                       <button type="button" className="th st-big" onClick={() => setLb(p.url)} aria-label={`See ${p.label || "it"} bigger`} title="See it bigger">
