@@ -12,6 +12,9 @@ import { kindOfUrl, type StudioPic } from "@/lib/studio/play";
 /** the drag format a picture of the page carries (its StudioPic as JSON) */
 export const PIC_DRAG_TYPE = "application/x-ascensus-pic";
 
+/** the drag of a picture to another place in its own area (components/ui/useReorder.ts): never a picture to add */
+export const REORDER_TYPE = "application/x-ascensus-reorder";
+
 /** "image": pictures only; "media": pictures and videos */
 export type DropAccept = "image" | "media";
 

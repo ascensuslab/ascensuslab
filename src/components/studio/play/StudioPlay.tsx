@@ -43,6 +43,7 @@ import type { LbItem } from "@/components/lightbox/lightboxModel";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { useMediaSize } from "./useMediaSize";
 import { DropHint, useMediaDrop } from "@/components/ui/useMediaDrop";
+import { moved, useReorder } from "@/components/ui/useReorder";
 import ShapePicker from "./ShapePicker";
 import { Media, buildStudioInputs, money, useNow } from "./shared";
 
@@ -334,14 +335,8 @@ export default function StudioPlay({ studio, videoModels }: {
   const addFirst = (pic: StudioPic) => add(pic, true);
   // pictures (and videos, when the model takes one) dropped on the Pictures area: as Add › Upload
   const drop = useMediaDrop({ accept: takes.video ? "media" : "image", off: !takes.any, onPics: (ps) => addAll(ps) });
-  const movePic = (i: number, by: -1 | 1) =>
-    setDraft((d) => {
-      const j = i + by;
-      if (j < 0 || j >= d.pictures.length) return d;
-      const p = [...d.pictures];
-      [p[i], p[j]] = [p[j], p[i]];
-      return { ...d, pictures: p };
-    });
+  const movePic = (from: number, to: number) => setDraft((d) => ({ ...d, pictures: moved(d.pictures, from, to) }));
+  const reorder = useReorder(movePic);
 
   const pickModel = (id: string) => setDraft((d) => ({ ...d, model: id }));
   const setSetting = (name: string, v: FieldValue) =>
@@ -550,7 +545,6 @@ export default function StudioPlay({ studio, videoModels }: {
                                     <Media url={p.url} kind={kindOfUrl(p.url)} />
                                     <span className={`ck${on ? " on" : ""}`}>{on ? Icon.check(10) : Icon.plus(10)}</span>
                                   </span>
-                                  <span className="nm">{p.label}</span>
                                 </button>
                               );
                             })}
@@ -607,31 +601,37 @@ export default function StudioPlay({ studio, videoModels }: {
                 {pics.map((p, i) => {
                   const num = picNums[i];
                   return (
-                    <div key={p.url} className={`bp-pic st-pic${p.off ? " off" : ""}`} title={`${p.label} · ${p.from}${p.off ? " · left out" : ""}`}>
-                      <button type="button" className="th st-big" onClick={() => setLb(p.url)} aria-label={`See ${p.label || "it"} bigger`} title="See it bigger">
-                        <Media url={p.url} kind={p.kind} />
+                    <div
+                      key={p.url}
+                      className={`bp-pic st-pic${p.off ? " off" : ""}${reorder.dragging === i ? " moving" : ""}${reorder.target === i && reorder.dragging !== i ? " target" : ""}`}
+                      title={`${p.label} · ${p.from}${p.off ? " · left out" : ""} · drag to move it`}
+                      {...reorder.itemProps(i)}
+                    >
+                      <div className="th">
+                        <button type="button" className="st-big" onClick={() => setLb(p.url)} aria-label={`See ${p.label || "it"} bigger`} title="See it bigger">
+                          <Media url={p.url} kind={p.kind} />
+                        </button>
                         {num ? <span className="n">{num}</span> : null}
-                      </button>
-                      <button
-                        type="button"
-                        className={`tick${p.off ? "" : " on"}`}
-                        onClick={() => toggleUse(p.url)}
-                        aria-pressed={!p.off}
-                        aria-label={`${p.label || "This picture"}: ${p.off ? "left out, tap to use it" : "used, tap to leave it out"}`}
-                        title={p.off ? "Left out — tap to use it" : "Used — tap to leave it out"}
-                      >
-                        <span>{p.off ? null : Icon.check(10)}</span>
-                      </button>
-                      <span className="nm">{p.label || p.from}</span>
+                        <button
+                          type="button"
+                          className={`tick${p.off ? "" : " on"}`}
+                          onClick={() => toggleUse(p.url)}
+                          aria-pressed={!p.off}
+                          aria-label={`${p.label || "This picture"}: ${p.off ? "left out, tap to use it" : "used, tap to leave it out"}`}
+                          title={p.off ? "Left out — tap to use it" : "Used — tap to leave it out"}
+                        >
+                          <span>{p.off ? null : Icon.check(10)}</span>
+                        </button>
+                      </div>
                       <button type="button" className="rm" onClick={() => togglePic(p)} aria-label={`Remove ${p.label}`}>
                         {Icon.x(9)}
                       </button>
                       {pics.length > 1 ? (
                         <span className="mv">
-                          <button type="button" onClick={() => movePic(i, -1)} disabled={i === 0} aria-label="Earlier">
+                          <button type="button" onClick={() => movePic(i, i - 1)} disabled={i === 0} aria-label="Earlier">
                             ‹
                           </button>
-                          <button type="button" onClick={() => movePic(i, 1)} disabled={i === pics.length - 1} aria-label="Later">
+                          <button type="button" onClick={() => movePic(i, i + 1)} disabled={i === pics.length - 1} aria-label="Later">
                             ›
                           </button>
                         </span>
@@ -644,7 +644,6 @@ export default function StudioPlay({ studio, videoModels }: {
                     <button type="button" className="th" onClick={() => setSheet({ tab: "trending", reel: null })} aria-label={takes.video ? "Add media" : "Add a picture"}>
                       {Icon.plus(18)}
                     </button>
-                    <span className="nm">Add</span>
                   </div>
                 ) : null}
               </div>

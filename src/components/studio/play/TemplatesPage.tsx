@@ -434,7 +434,6 @@ export default function TemplatesPage() {
                                         <Media url={p.url} kind={p.kind} />
                                         <span className="n">{nums[i]}</span>
                                       </button>
-                                      <span className="nm">{p.label || p.from}</span>
                                     </div>
                                   ))}
                                 </div>

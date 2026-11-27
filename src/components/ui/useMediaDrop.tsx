@@ -8,7 +8,7 @@
 
 import { useLayoutEffect, useRef, useState, type DragEvent } from "react";
 import { toast } from "@/components/ui/feedback";
-import { canTakeDrag, labelOfFile, readDrop, sortFiles, type DropAccept } from "@/lib/mediaDrop";
+import { REORDER_TYPE, canTakeDrag, labelOfFile, readDrop, sortFiles, type DropAccept } from "@/lib/mediaDrop";
 import type { StudioPic } from "@/lib/studio/play";
 import { uploadFile } from "@/lib/uploadClient";
 
@@ -45,9 +45,14 @@ export function useMediaDrop(opts: { accept: DropAccept; onPics: (pics: StudioPi
     });
   };
 
+  // a picture moved inside its own area (useReorder) is not a picture to add
+  const takes = (e: DragEvent<HTMLElement>) => {
+    const types = [...e.dataTransfer.types];
+    return !latest.current.off && !types.includes(REORDER_TYPE) && canTakeDrag(types);
+  };
   const bind: MediaDrop["bind"] = {
     onDragOver: (e) => {
-      if (latest.current.off || !canTakeDrag([...e.dataTransfer.types])) return;
+      if (!takes(e)) return;
       e.preventDefault();
       e.stopPropagation();
       e.dataTransfer.dropEffect = "copy";
@@ -57,7 +62,7 @@ export function useMediaDrop(opts: { accept: DropAccept; onPics: (pics: StudioPi
       if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false);
     },
     onDrop: (e) => {
-      if (latest.current.off || !canTakeDrag([...e.dataTransfer.types])) return;
+      if (!takes(e)) return;
       e.preventDefault();
       e.stopPropagation();
       setOver(false);

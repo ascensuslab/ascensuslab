@@ -1,4 +1,4 @@
-# 2026-11-27 · DD1 + UR1–UR3 · Drop pictures on any picture area; use or leave out each reference; tries bring their inputs back
+# 2026-11-27 · DD1–DD2 + UR1–UR3 · Drop pictures on any picture area; use or leave out each reference; tries bring their inputs back
 
 **Why.** Bartolic, 2026-11-27: "everywhere where u can add pics to an area it should drag and drop" (before, a file went
 in only through Add › Upload); "make the references used look bigger … i could have 10 references in pictures but only
@@ -26,5 +26,16 @@ references in inputs that were used"; and recent uploads under Upload, "so if we
   stamp, as `?open=` does); the number of tries stays the page's.
 - **UR3 · Recent uploads under Add › Upload**: the pictures filed in Library › references, newest first (60), a tap adds
   the stored file again — nothing is uploaded twice. Uploaded videos are not filed, so they are not listed.
+
+- **DD2 · Drag the pictures into another order** (Bartolic: "make it so i can drag references around easily in the add
+  pictures"): in the Studio, the Edit page's More pictures and a Blueprints step, a picture dragged onto another takes
+  its place (`components/ui/useReorder.ts`; its own drag type, so the area's drop never adds it twice). The ‹ › buttons
+  stay for touch screens only.
+- **No captions under pictures, bigger pictures instead** (Bartolic: "remove all the bloated text like 'face sheet' …
+  instead of that make the pictures look bigger"): the name under every picture tile is gone (Studio pictures and her
+  quick tiles, the Add sheet's tiles and their dates / folders, Edit's More pictures, Blueprints step pictures and its
+  Add sheet, the Templates page's references, the "Add" under +). The name stays in the tile's tooltip. Picture areas
+  are a grid that fills the panel (3 across in the Studio panel, ~137 px wide); the Add sheet's tiles 150 px (were
+  110), her quick tiles 92 px (were 62). Character names, reel handles, tabs and buttons keep their text.
 
 **Checked.** tsc 0, lint 0 errors, build. No paid generation.

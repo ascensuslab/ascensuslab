@@ -27,6 +27,7 @@ import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { uploadFile } from "@/lib/uploadClient";
 import { dragPicProps, readDrop } from "@/lib/mediaDrop";
 import { DropHint, uploadPics, useMediaDrop } from "@/components/ui/useMediaDrop";
+import { moved, useReorder } from "@/components/ui/useReorder";
 import { imageSize } from "@/lib/imageSize";
 import { WorkflowsApiError, getRun, runDefinition, type RunStartAnswer } from "@/lib/workflows/client";
 import { modelDefinition } from "@/lib/workflows/oneStep";
@@ -204,14 +205,8 @@ export default function EditPage() {
       }
       return { ...d, refs: [...d.refs, p] };
     });
-  const moveRef = (i: number, by: -1 | 1) =>
-    setDraft((d) => {
-      const j = i + by;
-      if (j < 0 || j >= d.refs.length) return d;
-      const r = [...d.refs];
-      [r[i], r[j]] = [r[j], r[i]];
-      return { ...d, refs: r };
-    });
+  const moveRef = (from: number, to: number) => setDraft((d) => ({ ...d, refs: moved(d.refs, from, to) }));
+  const reorder = useReorder(moveRef);
   const pickLayer = useCallback((put: (pic: { url: string; w: number; h: number }) => void) => {
     putLayer.current = put;
     setSheet("layer");
@@ -449,21 +444,25 @@ export default function EditPage() {
               </div>
               <div className="bp-pics">
                 {refs.map((p, i) => (
-                  <div key={p.url} className="bp-pic st-pic" title={`${p.label} · ${p.from} · drag it onto the canvas to put it on top`} {...dragPicProps(p)}>
+                  <div
+                    key={p.url}
+                    className={`bp-pic st-pic${reorder.dragging === i ? " moving" : ""}${reorder.target === i && reorder.dragging !== i ? " target" : ""}`}
+                    title={`${p.label} · ${p.from} · drag it to move it, or onto the canvas to put it on top`}
+                    {...reorder.itemProps(i, dragPicProps(p).onDragStart)}
+                  >
                     <span className="th">
                       <Media url={p.url} kind={p.kind} />
                       <span className="n">{i + 2}</span>
                     </span>
-                    <span className="nm">{p.label || p.from}</span>
                     <button type="button" className="rm" onClick={() => toggleRef(p)} aria-label={`Remove ${p.label}`}>
                       {Icon.x(9)}
                     </button>
                     {refs.length > 1 ? (
                       <span className="mv">
-                        <button type="button" onClick={() => moveRef(i, -1)} disabled={i === 0} aria-label="Earlier">
+                        <button type="button" onClick={() => moveRef(i, i - 1)} disabled={i === 0} aria-label="Earlier">
                           ‹
                         </button>
-                        <button type="button" onClick={() => moveRef(i, 1)} disabled={i === refs.length - 1} aria-label="Later">
+                        <button type="button" onClick={() => moveRef(i, i + 1)} disabled={i === refs.length - 1} aria-label="Later">
                           ›
                         </button>
                       </span>
@@ -475,7 +474,6 @@ export default function EditPage() {
                     <button type="button" className="th" onClick={() => setSheet("refs")} aria-label="Add a picture">
                       {Icon.plus(18)}
                     </button>
-                    <span className="nm">Add</span>
                   </div>
                 ) : null}
               </div>

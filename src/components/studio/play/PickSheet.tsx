@@ -95,7 +95,7 @@ export default function PickSheet({ start, reel, characters, characterId, agency
     return () => window.removeEventListener("keydown", onKey);
   }, [opened, onClose]);
 
-  const tile = (pic: StudioPic, sub?: string) => {
+  const tile = (pic: StudioPic) => {
     const on = has(pic.url);
     return (
       <button key={pic.url} type="button" className={`st-pt${on ? " on" : ""}`} onClick={() => onToggle(pic)} aria-pressed={on} title={pic.label}>
@@ -103,8 +103,6 @@ export default function PickSheet({ start, reel, characters, characterId, agency
           <Thumb url={pic.url} kind={pic.kind} />
           <span className={`ck${on ? " on" : ""}`}>{on ? Icon.check(11) : null}</span>
         </span>
-        <span className="nm">{pic.label}</span>
-        {sub ? <span className="sb">{sub}</span> : null}
       </button>
     );
   };
@@ -385,7 +383,7 @@ function CharactersTab({ characters, characterId, tile }: { characters: Characte
 const KIND_LABEL: Record<WardrobeKind, string> = { outfit: "Outfits", background: "Backgrounds", misc: "Props" };
 /** the Library by kind, filtered by character (Bartolic, 2026-11-26: "the outfits/clothes it should be a way to filter
  *  with the models"): Everyone, then each character with something of this kind (her count); her clean folder first */
-function LibraryTab({ characters, characterId, tile }: { characters: CharacterWithAssets[] | null; characterId: string | null; tile: (p: StudioPic, sub?: string) => React.ReactNode }) {
+function LibraryTab({ characters, characterId, tile }: { characters: CharacterWithAssets[] | null; characterId: string | null; tile: (p: StudioPic) => React.ReactNode }) {
   const [items, setItems] = useState<WardrobeItem[] | null>(null);
   const [kind, setKind] = useState<WardrobeKind>("outfit");
   /** undefined = not picked yet (the Studio's character when she has some, else everyone); null = everyone */
@@ -438,13 +436,13 @@ function LibraryTab({ characters, characterId, tile }: { characters: CharacterWi
       ) : null}
       {items === null ? <div className="bp-note">Loading…</div> : null}
       {items && !list.length ? <div className="bp-note">Nothing here in the Library yet.</div> : null}
-      <div className="st-grid">{list.map((it) => tile({ url: it.url, kind: "image", label: it.description || it.name || "Library picture", from: "Library" }, it.folder || undefined))}</div>
+      <div className="st-grid">{list.map((it) => tile({ url: it.url, kind: "image", label: it.description || it.name || "Library picture", from: "Library" }))}</div>
     </>
   );
 }
 
 type GenRow = { id: string; image_urls: string[] | null; model: string | null; created_at: string };
-function ResultsTab({ tile }: { tile: (p: StudioPic, sub?: string) => React.ReactNode }) {
+function ResultsTab({ tile }: { tile: (p: StudioPic) => React.ReactNode }) {
   const [rows, setRows] = useState<GenRow[] | null>(null);
   useEffect(() => {
     let live = true;
@@ -472,7 +470,7 @@ const RECENT_UPLOADS = 60;
 /** Upload: the drop box, then the pictures uploaded lately (UR3, Bartolic: "so if we wanna add a same image it will
  *  work") — every picture uploaded into an input is filed in the Library's references (lib/uploadClient), newest first.
  *  A tap adds the stored file again, nothing is uploaded twice. Videos are not filed, so they are not listed. */
-function UploadTab({ drop, takesVideo, tile }: { drop: MediaDrop; takesVideo: boolean; tile: (p: StudioPic, sub?: string) => React.ReactNode }) {
+function UploadTab({ drop, takesVideo, tile }: { drop: MediaDrop; takesVideo: boolean; tile: (p: StudioPic) => React.ReactNode }) {
   const file = useRef<HTMLInputElement>(null);
   const [recent, setRecent] = useState<WardrobeItem[] | null>(null);
   // read again once a drop's uploads are in (the Library's cache is dropped by each new picture)
@@ -514,7 +512,7 @@ function UploadTab({ drop, takesVideo, tile }: { drop: MediaDrop; takesVideo: bo
       {recent === null ? (
         <div className="bp-note">Loading…</div>
       ) : recent.length ? (
-        <div className="st-grid">{recent.map((it) => tile({ url: it.url, kind: "image", label: it.name?.replace(/\.[^.]+$/, "") || "Upload", from: "Upload" }, shortDay(it.created_at)))}</div>
+        <div className="st-grid">{recent.map((it) => tile({ url: it.url, kind: "image", label: it.name?.replace(/\.[^.]+$/, "") || "Upload", from: "Upload" }))}</div>
       ) : (
         <div className="bp-note">No uploads yet.</div>
       )}
@@ -522,8 +520,3 @@ function UploadTab({ drop, takesVideo, tile }: { drop: MediaDrop; takesVideo: bo
   );
 }
 
-/** "27 Nov" */
-const shortDay = (iso: string) => {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
-};

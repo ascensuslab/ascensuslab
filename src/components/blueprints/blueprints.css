@@ -139,9 +139,9 @@
 .bp-rows{display:flex;flex-direction:column;box-shadow:inset 0 1px 0 var(--m-edge)}
 
 /* a step's pictures: an outlined box; each picture 72 × 96, its number top-left, its tick top-right, its name under it */
-.bp-pics{display:flex;flex-wrap:wrap;gap:8px;padding:10px;border-radius:8px;box-shadow:inset 0 0 0 1px var(--m-edge-2)}
-.bp-pic{position:relative;width:100px;display:flex;flex-direction:column;gap:5px}
-.bp-pic .th{position:relative;width:100px;height:134px;border-radius:4px;overflow:hidden;background:var(--m-tile);display:flex;align-items:center;justify-content:center}
+.bp-pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px;padding:10px;border-radius:8px;box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+.bp-pic{position:relative;min-width:0;display:flex;flex-direction:column;gap:5px}
+.bp-pic .th{position:relative;width:100%;aspect-ratio:3/4;border-radius:4px;overflow:hidden;background:var(--m-tile);display:flex;align-items:center;justify-content:center}
 .bp-pic .th img,.bp-pic .th video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;transition:opacity .15s,filter .15s}
 .bp-pic .th:hover img,.bp-pic .th:hover video{filter:brightness(.92)}
 .bp-pic.off .th img,.bp-pic.off .th video{opacity:.3;filter:grayscale(1)}
@@ -158,8 +158,12 @@
 .bp-pic .tick.on>span{background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3)}
 .bp-pic .tick:hover>span{background:rgba(0,0,0,.5)}
 .bp-pic .tick.on:hover>span{background:#fff}
-.bp-pic .nm{font-size:11px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bp-pic.off .nm{text-decoration:line-through;color:var(--m-faint)}
+/* DD2: a picture being dragged to another place, and the one it will take the place of */
+.bp-pic[draggable=true]{cursor:grab}
+.bp-pic.moving{opacity:.4}
+.bp-pic.target .th{box-shadow:0 0 0 2px var(--m-ink)}
+/* the ‹ › order buttons only where there is no drag (touch) */
+@media (hover:hover) and (pointer:fine){.bp-pic .mv{display:none}}
 .bp-pic .rm{position:absolute;z-index:2;right:-6px;top:-6px;width:18px;height:18px;border-radius:9px;background:var(--m-btn);color:var(--m-on-btn)!important;
   display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.25)}
 .bp-pic.add .th{border:1px dashed var(--m-faint);background:transparent;color:var(--m-mute);box-sizing:border-box}
@@ -308,12 +312,11 @@ button.bp-media.vid{cursor:default}
 .bp-sheet .bd{overflow:auto;padding:16px 18px 20px;display:flex;flex-direction:column;gap:10px}
 .bp-sheet .l{font-size:12px;font-weight:600;margin-top:6px}
 .bp-sheet .l:first-child{margin-top:0}
-.bp-addg{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px}
+.bp-addg{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
 .bp-addt{display:flex;flex-direction:column;gap:5px;text-align:left;min-width:0}
 .bp-addt .m{position:relative;border-radius:4px;overflow:hidden;background:var(--m-tile);display:block}
 .bp-addt .m img,.bp-addt .m video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .bp-addt:hover .m{box-shadow:0 0 0 2px var(--m-ink)}
-.bp-addt .nm{font-size:11px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bp-addg.tpl{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
 .bp-addg.tpl .m img,.bp-addg.tpl .m video{object-fit:contain}
 .bp-addg.tpl .bp-addt .m::before{padding-top:75%}

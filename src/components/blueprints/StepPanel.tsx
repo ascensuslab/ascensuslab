@@ -17,6 +17,7 @@ import type { ModelInfoAnswer } from "@/lib/models/types";
 import { posterUrlOf } from "@/lib/poster";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { DropHint, useMediaDrop } from "@/components/ui/useMediaDrop";
+import { moved, useReorder } from "@/components/ui/useReorder";
 import { fetchWardrobe, type WardrobeItem } from "@/lib/wardrobe";
 import { WorkflowsApiError, runDefinition, type RunStartAnswer } from "@/lib/workflows/client";
 import { modelDefinition } from "@/lib/workflows/oneStep";
@@ -175,6 +176,10 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
       return fresh.length ? { ...r, steps: { ...r.steps, [step.key]: { ...cur, pictures: [...cur.pictures, ...fresh.map((u) => ({ ref: `url:${u}`, on: true }))] } } } : r;
     });
   const drop = useMediaDrop({ accept: "media", onPics: (ps) => addUrls(ps.map((p) => p.url)) });
+  // DD2: a picture dragged onto another takes its place (the order is image 1, image 2, …)
+  const reorder = useReorder((from, to) =>
+    setRun((r) => ({ ...r, steps: { ...r.steps, [step.key]: { ...r.steps[step.key], pictures: moved(r.steps[step.key].pictures, from, to) } } })),
+  );
   const [estimate, setEstimate] = useState<string | null>(null);
 
   useEffect(() => {
@@ -382,7 +387,12 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
                 if (vid && p.on) vidN++;
                 const why = "missing" in p.r ? p.r.missing : undefined;
                 return (
-                  <div key={`${p.ref}-${i}`} className={`bp-pic${p.on ? "" : " off"}${p.r.url ? "" : " miss"}`} title={why ?? p.r.label}>
+                  <div
+                    key={`${p.ref}-${i}`}
+                    className={`bp-pic${p.on ? "" : " off"}${p.r.url ? "" : " miss"}${reorder.dragging === i ? " moving" : ""}${reorder.target === i && reorder.dragging !== i ? " target" : ""}`}
+                    title={why ?? `${p.r.label} · drag to move it`}
+                    {...reorder.itemProps(i)}
+                  >
                     <button
                       type="button"
                       className="th big"
@@ -403,7 +413,6 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
                     >
                       <span>{p.on ? Icon.check(10) : null}</span>
                     </button>
-                    <span className="nm">{p.r.label}</span>
                     {p.ref.startsWith("url:") ? (
                       <button type="button" className="rm" onClick={() => patch({ pictures: s.pictures.filter((_, k) => k !== i) })} aria-label="Remove">
                         {Icon.x(9)}
@@ -416,7 +425,6 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
                 <button type="button" className="th" onClick={() => setAdding(true)} aria-label="Add a picture">
                   {Icon.plus(18)}
                 </button>
-                <span className="nm">Add</span>
               </div>
             </div>
             {missing ? <div className="bp-err">{"missing" in missing.r ? missing.r.missing : ""}</div> : null}
@@ -760,7 +768,6 @@ function AddSheet({ character, run, tries, onPick, onClose }: {
   const tile = (url: string, label: string, kind: "image" | "video" = "image") => (
     <button key={url} type="button" className="bp-addt" onClick={() => onPick([url])} title={label}>
       <span className="m">{kind === "video" ? <VideoThumb url={url} /> : <img src={thumbUrl(url, 200)} onError={thumbFallback} alt="" loading="lazy" />}</span>
-      <span className="nm">{label}</span>
     </button>
   );
   return (
