@@ -57,9 +57,10 @@
 .ch-seg button.on{background:var(--m-glass-3);color:var(--m-ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.15)}
 
 /* ── One character: the header block ── */
-.ch-head{position:relative;display:flex;flex-direction:column;gap:10px;padding:14px 24px 18px;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.ch-head{position:relative;display:flex;flex-direction:column;gap:10px;padding:14px 16px 18px;box-shadow:inset 0 -1px 0 var(--m-edge)}
 .ch-crumb{display:flex;align-items:center;gap:4px;font-size:12.5px;color:var(--m-mute)}
-.ch-crumb a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.ch-crumb a{color:inherit;text-decoration:none}
+.ch-crumb a:hover{color:var(--m-ink)}
 .ch-who{display:flex;align-items:center;gap:14px}
 .ch-who .av{width:44px;height:44px;flex:none;border-radius:6px;overflow:hidden;background:var(--m-tile)}
 .ch-who .av img{width:100%;height:100%;object-fit:cover;object-position:50% 30%;display:block}
@@ -143,7 +144,7 @@
 .ch-x:hover{background:var(--m-glass-2)}
 
 /* ── sections ── */
-.ch-sec{padding:18px 24px 20px;display:flex;flex-direction:column;gap:14px;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.ch-sec{padding:18px 16px 20px;display:flex;flex-direction:column;gap:14px;box-shadow:inset 0 -1px 0 var(--m-edge)}
 .ch-voice{gap:10px}
 .ch-sech{display:flex;align-items:baseline;gap:10px}
 .ch-sech .t{font-size:15px;font-weight:600}
@@ -242,7 +243,7 @@ button.pic{cursor:pointer}
 
 /* Made with (the Feed's tiles: feed.css) */
 .ch-made{padding:18px 0 0;display:flex;flex-direction:column;gap:10px}
-.ch-madeh{display:flex;align-items:baseline;gap:10px;padding:0 24px}
+.ch-madeh{display:flex;align-items:baseline;gap:10px;padding:0 16px}
 .ch-madeh .t{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .ch-madeh .s{font-size:12.5px;color:var(--m-mute)}
 .ch-feedlink{font-size:12.5px;font-weight:500;color:var(--m-ink);text-decoration:none}
@@ -250,7 +251,7 @@ button.pic{cursor:pointer}
 .ch-madegrid{padding:0 2px}
 /* MP1 (2026-10-27): the sentinel after the grid — "Reading…" while an older page is read, else empty and 0 px high (the
    column's 10 px gap taken back: nothing is shown when there is nothing more) */
-.ch-more{padding:8px 24px 0;font-size:12.5px;color:var(--m-mute)}
+.ch-more{padding:8px 16px 0;font-size:12.5px;color:var(--m-mute)}
 .ch-more:empty{height:0;padding:0;margin-top:-10px}
 
 /* ── the phone (phone CHANGES §6) ── */
@@ -339,7 +340,7 @@ button.pic{cursor:pointer}
 .ch-group .gs{max-width:300px;margin-top:-4px;font-size:11.5px;line-height:1.35;color:var(--m-mute)}
 .ch-xgroup .tiles{flex-wrap:wrap}
 .ch-xlbl{width:calc(100% + 4px);height:22px;box-sizing:border-box;margin:0 0 0 -4px;padding:0 4px;border:0;border-radius:3px;outline:0;background:transparent;color:var(--m-ink);
-  font:inherit;font-size:12px;font-weight:500;box-shadow:inset 0 0 0 1px transparent}
+  font:inherit;font-size:12px;font-weight:500;box-shadow:inset 0 0 0 1px transparent;text-overflow:ellipsis} /* a long name ends in … */
 .ch-xlbl:hover{box-shadow:inset 0 0 0 1px var(--m-edge)}
 .ch-xlbl:focus{background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge-2)}
 .ch-xlbl.t{display:block;width:100%;height:auto;margin:0;padding:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
