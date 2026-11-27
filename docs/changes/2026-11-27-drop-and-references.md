@@ -16,7 +16,7 @@ references in inputs that were used"; and recent uploads under Upload, "so if we
   step's Pictures, and both Add sheets (the Studio / Edit `PickSheet`, anywhere on the sheet; Blueprints' `AddSheet`, which
   now takes several files). Already had drops and are unchanged: the Playground's inputs, Characters › References, the
   Library, the Carousel.
-- **UR1 · Bigger references, each one used or left out.** `.bp-pic` tiles are 100 × 134 (were 64 × 86) on every page
+- **UR1 · Bigger references, each one used or left out.** `.bp-pic` tiles fill a grid, about 137 px wide in the Studio panel (were 64 × 86), on every page
   that shows them. In the Studio each picture has the Blueprints-style tick: unticked = kept on the page, dimmed, struck
   through, **not sent**, not numbered and not an @ name (numbers and @Image/@Video count only the pictures sent, so the
   prompt stays exactly as typed and still points at what the model gets). `StudioPic.off`; `usedPictures`, `picUsed` in
