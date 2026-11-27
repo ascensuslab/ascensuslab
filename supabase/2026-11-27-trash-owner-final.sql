@@ -1,4 +1,5 @@
 -- FOR DANIEL TO REVIEW AND RUN (the Supabase SQL editor) — or Fable applies it on "apply"
+-- APPLIED 2026-11-27 06:21:36Z on Bartolic's word (with team-2026-11/16; the 01:22Z backup; HTTP 201, unschedule true). Verified: trash_delete takes workflow_presets; no purge-trash job.
 -- 2026-11-27 · the Trash keeps everything until an OWNER deletes it for good — Bartolic: "if someone delete a lot of things we
 -- can recover it … only the owners can actually finalize the deletion". Two changes:
 --   1. trash_delete also takes `workflow_presets` (the Studio's prompt templates and the presets), so deleting a template goes

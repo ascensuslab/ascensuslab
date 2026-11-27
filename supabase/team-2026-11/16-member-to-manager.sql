@@ -1,4 +1,5 @@
 -- FOR DANIEL TO REVIEW AND RUN (the Supabase SQL editor) — or Fable applies it on "apply"
+-- APPLIED 2026-11-27 06:21:27Z on Bartolic's word ("I approve running the member to manager rename and the Trash change … on the production Supabase database"; the 01:22Z backup; HTTP 201). Verified: 8 owner seats + 3 live and 1 removed manager seats, no member left; the check owner|manager; create_member writes manager.
 -- team-2026-11 · 16 · the "member" role is renamed "manager" — Bartolic, 2026-11-27: "rename member to manager and set". The role
 -- is the same seat with the same rights (everything in the app except Settings › Members, the keys' writes and an uncapped
 -- spend — those stay the owner's); only its stored value and its word change. In one transaction:
