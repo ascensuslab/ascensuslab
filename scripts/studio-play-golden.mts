@@ -1,7 +1,7 @@
 // ST1 · the Studio page's pure logic (src/lib/studio/play.ts) and its "Open in Studio" (studio/fromRow.ts): the draft
 // read back, pictures added once and capped, the run's stamp written and read back, a try opened again (from its stamp,
 // else from what the model got), and which page a result opens in. No network, no React.
-import { LIKE_PICTURE, NOTE_HEAD, characterOfMedia, readTemplateCharacters, readTemplateRef, templateRefusal, templateTries, templatesFor, triesByTemplate, studioDefaults, followsPicture, nearestShape, newDraft, openedDraft, ratioOf, readDraft, readStudioStamp, sentSettings, stampOf, studioNoteOf, withPicture, type StudioPic } from "@/lib/studio/play";
+import { LIKE_PICTURE, NOTE_HEAD, characterOfMedia, readTemplateCharacters, readTemplateRef, templateRefusal, templateTries, templatesFor, triesByTemplate, studioDefaults, followsPicture, nearestShape, newDraft, openedDraft, picNumbers, ratioOf, readDraft, readStudioStamp, sentSettings, stampOf, studioNoteOf, withPicture, type StudioPic } from "@/lib/studio/play";
 import { buildInputs, placeMedia } from "@/lib/blueprints/model";
 import type { FieldSpec } from "@/lib/models/types";
 import { madeInTargetOf, studioPageTargetOf, studioTargetOf } from "@/components/studio/fromRow";
@@ -146,5 +146,7 @@ const TP = [{ id: T1.id, name: T1.name, prompt: "Swap her." }, { id: T2.id, name
 check("ST2c the tries a template made: its stamp; else the same prompt word for word (each such template, marked same); else none", templateTries([
   { id: "r1", template: T2, prompt: "Swap her." }, { id: "r2", template: null, prompt: "Swap her." }, { id: "r3", template: null, prompt: "Swap her. " }, { id: "r4", template: null, prompt: "" },
 ], TP).map((t) => [t.id, t.template.name, t.same]), [["r1", "Walk", false], ["r2", "Anna swap", true], ["r2", "Copy", true]]);
+// ST2d · a try's references numbered as the Studio's tiles show them
+check("ST2d pictures 1, 2…, videos Video 1, Video 2…, each counted on its own", picNumbers([{ kind: "video" }, { kind: "image" }, { kind: "image" }, { kind: "video" }]), ["Video 1", "1", "2", "Video 2"]);
 console.log(`studio-play golden: ${pass}/${pass + fail}`);
 if (fail) process.exit(1);

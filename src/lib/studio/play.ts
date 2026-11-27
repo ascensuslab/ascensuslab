@@ -101,6 +101,14 @@ export function withPicture(pics: readonly StudioPic[], pic: StudioPic, max: num
   return first ? [pic, ...pics] : [...pics, pic];
 }
 
+/** each picture's number as the Studio shows it on its tile — pictures 1, 2, 3…, videos "Video 1", "Video 2"… (the prompt's
+ *  @Image / @Video order). Pure. */
+export function picNumbers(pics: readonly { kind: "image" | "video" }[]): string[] {
+  let img = 0;
+  let vid = 0;
+  return pics.map((p) => (p.kind === "video" ? `Video ${++vid}` : String(++img)));
+}
+
 /** the press's stamp; `templatePrompt` = the picked template's saved text (edited = the prompt differs). Pure. */
 export const stampOf = (d: StudioDraft, templatePrompt?: string | null): StudioStamp => ({
   v: 1,
