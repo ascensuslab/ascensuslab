@@ -139,7 +139,7 @@ async function readCap(admin: SupabaseClient, accountId: string, actorId: string
     .maybeSingle();
   if (error) throw new Error(`member cap: ${error.message}`);
   const r = data as { role?: unknown; daily_cap_usd?: unknown; removed_at?: unknown } | null;
-  if (!r || r.role !== "member") return null;
+  if (!r || r.role === "owner") return null;
   const n = Number(r.daily_cap_usd);
   return Number.isFinite(n) && n >= 0 ? n : null;
 }
@@ -147,7 +147,7 @@ const DEFAULT_CAP_DEPS: CapDeps = { capOf: readCap, spentToday: (a, acc, act) =>
 
 /** The one call a paid start makes (the header): null = go; else the refusal (402 the cap, 503 not checkable). */
 export async function checkMemberCap(admin: SupabaseClient, who: CapWho, estUsd = 0, deps: CapDeps = DEFAULT_CAP_DEPS): Promise<CapRefusal | null> {
-  if (who.role !== "member" || !who.actorId || who.actorId === who.id) return null;
+  if (who.role !== "manager" || !who.actorId || who.actorId === who.id) return null;
   let cap: number | null;
   let spent: number;
   try {

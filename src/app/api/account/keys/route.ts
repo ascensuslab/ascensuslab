@@ -12,7 +12,7 @@ import {
   softDeleteProviderKey,
 } from "@/lib/providerKeyStore";
 import { PROVIDER_IDS, providerOf, type ProviderId } from "@/lib/providers";
-import { TEAM_COPY, isMemberActor } from "@/lib/team";
+import { TEAM_COPY, isManagerActor } from "@/lib/team";
 
 // The account's provider keys — Atlas Cloud · OpenRouter · RunPod (docs/PROVIDER_KEYS.md; there is no app key). One
 // store (src/lib/providerKeyStore.ts), one row per key, one ACTIVE key per provider. A full key goes IN exactly once
@@ -64,7 +64,7 @@ export async function POST(req: NextRequest) {
   try {
     const { user, refusal: refused } = await requireActiveUser();
     if (!user) return refused;
-    if (isMemberActor(user)) return ownerOnly();
+    if (isManagerActor(user)) return ownerOnly();
     const body = await readBody(req);
     const provider = providerIn(body);
     if (!provider) return NextResponse.json({ error: WHICH_PROVIDER }, { status: 400 });
@@ -81,7 +81,7 @@ export async function PATCH(req: NextRequest) {
   try {
     const { user, refusal: refused } = await requireActiveUser();
     if (!user) return refused;
-    if (isMemberActor(user)) return ownerOnly();
+    if (isManagerActor(user)) return ownerOnly();
     const body = await readBody(req);
     const provider = providerIn(body);
     if (!provider) return NextResponse.json({ error: WHICH_PROVIDER }, { status: 400 });
@@ -105,7 +105,7 @@ export async function DELETE(req: NextRequest) {
   try {
     const { user, refusal: refused } = await requireActiveUser();
     if (!user) return refused;
-    if (isMemberActor(user)) return ownerOnly();
+    if (isManagerActor(user)) return ownerOnly();
     const body = await readBody(req);
     const provider = providerIn(body);
     if (!provider) return NextResponse.json({ error: WHICH_PROVIDER }, { status: 400 });

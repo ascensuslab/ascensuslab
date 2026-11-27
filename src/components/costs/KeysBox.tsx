@@ -50,7 +50,7 @@ const WORDS: Record<ProviderId, { empty: string; uses: string; made: string; sto
 export default function KeysBox() {
   const { states } = useKeyMeta();
   // a member seat reads the keys; the owner seats (and a personal account's owner) manage them
-  const readOnly = useTeam().role === "member";
+  const readOnly = useTeam().role === "manager";
   if (!states) return null; // outside the app shell
   return (
     <div className="st-cbox st-rates" data-costs-keys data-keys-read-only={readOnly ? "true" : undefined}>

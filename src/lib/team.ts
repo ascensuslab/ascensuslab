@@ -17,9 +17,9 @@ import { CLIENT_EMAIL_DOMAIN } from "@/lib/auth";
 /** the file that makes the team model (its words in the Members box until it is applied) */
 export const TEAM_MIGRATION_FILE = "supabase/phase-by-team-accounts.sql";
 
-export type TeamRole = "owner" | "member";
-export const TEAM_ROLES: readonly TeamRole[] = ["owner", "member"];
-export const isTeamRole = (v: unknown): v is TeamRole => v === "owner" || v === "member";
+export type TeamRole = "owner" | "manager";
+export const TEAM_ROLES: readonly TeamRole[] = ["owner", "manager"];
+export const isTeamRole = (v: unknown): v is TeamRole => v === "owner" || v === "manager";
 
 /** a person as the UI names them */
 export type TeamPerson = { id: string; name: string };
@@ -105,23 +105,23 @@ export const MEMBER_CAP_MAX_USD = 1000;
 export const MEMBER_CAP_DEFAULT_USD = 25;
 
 export const TEAM_COPY = {
-  boxTitle: "Members",
+  boxTitle: "Team",
   loading: "Loading…",
   notOwner: "Only the account's owner manages its members.",
-  /** the keys' writes (the keys are the OWNER's to manage; a member reads them) */
+  /** the keys' writes (the keys are the OWNER's to manage; a manager reads them) */
   keysOwnerOnly: "Only the owner manages the account's keys.",
   notSetUp: `Team accounts are not set up yet — run ${TEAM_MIGRATION_FILE} first.`,
-  intro: "Each person signs in with their own login and works on this account's characters, saves and runs. Paid runs use this account's keys, up to each member's daily cap.",
+  intro: "Each person signs in with their own login and works on this account's characters, saves and runs. Paid runs use this account's keys, up to each manager's daily cap.",
   owner: "Owner",
-  member: "Member",
+  manager: "Manager",
   you: "you",
   noCap: "no cap",
   capOf: (usd: string) => `${usd} a day`,
   spentToday: (usd: string) => `${usd} today`,
   addedOn: (date: string) => `added ${date}`,
   removed: "removed",
-  add: "Add a member",
-  addTitle: "Add a member",
+  add: "Add someone",
+  addTitle: "Add someone",
   displayName: "Name",
   username: "Login",
   loginHint: `the part before @${CLIENT_EMAIL_DOMAIN}`,
@@ -143,7 +143,7 @@ export const TEAM_COPY = {
   badName: `The name is 1–${MEMBER_NAME_MAX} characters.`,
   badCap: `The daily cap is a number of dollars from 0 to ${MEMBER_CAP_MAX_USD}.`,
   usernameTaken: "That login is taken — pick another.",
-  notMember: "That person is not a member of this account.",
+  notMember: "That person is not on this team.",
   ownerFixed: "The owner is not capped and cannot be removed.",
   // add by email: a login that exists → the seat + "you're on the team"; an address with no login → the login made, the
   // seat, the invitation with a first password (lib/mail.ts)
@@ -168,7 +168,7 @@ export const TEAM_COPY = {
   /** DELETE of the signed-in person's own seat */
   notYourself: "You cannot remove yourself.",
   badEmail: "Enter a valid email address.",
-  badRole: "The role is Owner or Member.",
+  badRole: "The role is Owner or Manager.",
   alreadyOnTeam: "That person is already on the team.",
   capUsedUp: (usd: string) => `Your daily cap of ${usd} is used up — ask the owner.`,
   capWouldPass: (usd: string, left: string, est: string) => `This run (≈ ${est}) would pass your daily cap of ${usd} (${left} left today) — ask the owner.`,
@@ -224,7 +224,7 @@ export const INVITE_EMAIL_MAX = 254;
 /** what the Add form sends, read and checked: POST /api/account/members { email, display_name, role, daily_cap_usd? } */
 export type InviteInput = { email: string; displayName: string; role: TeamRole; dailyCapUsd: number };
 /** The Add form's input → the values, or the refusal's words. The email trimmed and lower-cased; the name folded
- *  (1–40); the role Owner or Member (none given → Member); the cap for a member (none given → the default $25) — an
+ *  (1–40); the role Owner or Manager (none given → Manager); the cap for a manager (none given → the default $25) — an
  *  owner is never capped (the column's default is written). */
 export function readInviteInput(v: unknown): { ok: InviteInput } | { error: string } {
   const o = v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
@@ -232,7 +232,7 @@ export function readInviteInput(v: unknown): { ok: InviteInput } | { error: stri
   if (!email || email.length > INVITE_EMAIL_MAX || !INVITE_EMAIL_RE.test(email)) return { error: TEAM_COPY.badEmail };
   const displayName = typeof o.display_name === "string" ? o.display_name.replace(/\s+/g, " ").trim() : "";
   if (!displayName || displayName.length > MEMBER_NAME_MAX) return { error: TEAM_COPY.badName };
-  const role = o.role === undefined || o.role === null || o.role === "" ? "member" : o.role;
+  const role = o.role === undefined || o.role === null || o.role === "" ? "manager" : o.role;
   if (!isTeamRole(role)) return { error: TEAM_COPY.badRole };
   if (role === "owner") return { ok: { email, displayName, role, dailyCapUsd: MEMBER_CAP_DEFAULT_USD } };
   const cap = o.daily_cap_usd === undefined || o.daily_cap_usd === null || o.daily_cap_usd === "" ? MEMBER_CAP_DEFAULT_USD : readCapValue(o.daily_cap_usd);
@@ -300,11 +300,11 @@ export function memberRefusalOf(message: string): { status: 400 | 403 | 409; err
   }
 }
 
-/** a MEMBER acting (the keys' writes refuse them): the seat's ROLE alone — an owner seat in a team is an owner and
+/** a MANAGER acting (the keys' writes refuse them): the seat's ROLE alone — an owner seat in a team is an owner and
  *  manages the team's keys; a person with no role owns their own account. The extra fields stay accepted (the callers
  *  hand in the whole user / MCP ctx). */
-export const isMemberActor = (who: { role?: TeamRole | null; actorId?: string | null; id?: string; userId?: string } | null | undefined): boolean =>
-  !!who && who.role === "member";
+export const isManagerActor = (who: { role?: TeamRole | null; actorId?: string | null; id?: string; userId?: string } | null | undefined): boolean =>
+  !!who && who.role === "manager";
 
 /** the account menu's switch rows — one per workspace OTHER than the current one: in personal, each team (`to` = the
  *  team's id); in a team, the person's own account (`to` = "personal") and any other team. A solo person: none. */
@@ -319,8 +319,8 @@ export function switchRowsOf(seed: Pick<TeamSeed, "workspaces">): SwitchRow[] {
   return rows;
 }
 
-/** "Owner" / "Member" */
-export const roleWord = (r: TeamRole): string => (r === "owner" ? TEAM_COPY.owner : TEAM_COPY.member);
+/** "Owner" / "Manager" */
+export const roleWord = (r: TeamRole): string => (r === "owner" ? TEAM_COPY.owner : TEAM_COPY.manager);
 
 /** the account menu's identity line in team mode: "<person> · <account>" (the owner's own: the name alone); `tag` =
  *  "TEAM" while the person acts in a TEAM account (workspaces.current ≠ their own id), absent otherwise */

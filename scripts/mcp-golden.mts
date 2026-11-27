@@ -335,7 +335,7 @@ check("B15 sumSpend = the sum of the rows", near(sumSpend(ROWS.map((r) => r.row)
   const f13 = fakeDb((q) =>
     q.table === "api_tokens" ? { data: row() } :
     q.table === "profiles" ? (has(q, "eq", "id", UID) ? { data: { is_active: true, account_id: TEAM } } : { data: { is_active: true } }) :
-    q.table === "account_members" ? { data: { removed_at: null, role: "member" } } :
+    q.table === "account_members" ? { data: { removed_at: null, role: "manager" } } :
     q.table === "account_file_owners" ? (has(q, "eq", "account_id", TEAM) ? { data: [{ owner_id: ADMIN }] } : { data: [] }) : { error: { message: "?" } });
   const c13 = await auth.checkToken(RAW, f13.db);
   check("D13 OF1 a seat's token acts for the TEAM: the team's set (its allowlist), never the person's — the seat's own id not in it",

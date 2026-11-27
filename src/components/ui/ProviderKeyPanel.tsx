@@ -80,7 +80,7 @@ export default function ProviderKeyPanel({ provider, meta, onChange, adding = fa
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   // a member seat reads the keys; only the owner seats add them (the route refuses a member's POST with the same words)
-  const member = useTeam().role === "member";
+  const member = useTeam().role === "manager";
   if (meta === null) return null; // still loading — don't flash the form
 
   const p = PROVIDERS[provider];

@@ -133,9 +133,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const name = profile.name;
   const email = typeof data?.claims?.email === "string" && data.claims.email ? data.claims.email : null;
   const display = name ?? email ?? "";
-  const role: TeamRole = accountId === userId ? "owner" : "member";
+  const role: TeamRole = accountId === userId ? "owner" : "manager";
   const [keyStates, ambient, team] =
-    role === "member"
+    role === "manager"
       ? await Promise.all([readKeyStates(accountId), readAmbient(accountId), readTeam(accountId, { id: userId, name: display, role })])
       : [ownKeys, ownAmbient, profile.teamReady ? namedSeed(ownTeam, display) : undefined];
 

@@ -223,7 +223,7 @@ const PROFILES = [
 ];
 const fixture = (links: Obj[] = []) => ({
   profiles: PROFILES,
-  account_members: [{ account_id: OWNER, member_user_id: MEMBER, role: "member", display_name: "Rhein", removed_at: null }],
+  account_members: [{ account_id: OWNER, member_user_id: MEMBER, role: "manager", display_name: "Rhein", removed_at: null }],
   characters: [
     { id: ANNA, user_id: OWNER, name: "Anna Lush", default_outfit_id: I3 },
     { id: ARIA, user_id: OWNER, name: "Aria", default_outfit_id: null },

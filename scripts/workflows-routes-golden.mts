@@ -1764,13 +1764,13 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
 
   // a member over their cap → 402 in words with the code; nothing created, nothing woken
   reset();
-  user = { id: UID, actorId: MEMBER, role: "member", actorColumns: true } as Any;
+  user = { id: UID, actorId: MEMBER, role: "manager", actorColumns: true } as Any;
   capAnswer = { status: 402, error: "Your daily cap of $25.00 is used up — ask the owner.", code: "member_cap" };
   let r = await read(runReq("builtin:video", body));
   check("TM a member over their cap → 402 { error (the words), code: member_cap }; NOTHING created or woken",
     r.status === 402 && r.body.code === "member_cap" && r.body.error === "Your daily cap of $25.00 is used up — ask the owner." && calls.create.length === 0 && !has("createRun") && !has("wakeRun"), r.body);
   check("TM the cap is asked after the key check, with the run's estimate and the member as the actor",
-    at("estimate:0") < at("memberCap") && capAsked.length === 1 && capAsked[0].est === 0.37 && capAsked[0].user.actorId === MEMBER && capAsked[0].user.role === "member", capAsked);
+    at("estimate:0") < at("memberCap") && capAsked.length === 1 && capAsked[0].est === 0.37 && capAsked[0].user.actorId === MEMBER && capAsked[0].user.role === "manager", capAsked);
 
   // a dry run is never refused (the cap is not even asked)
   reset();
@@ -1780,7 +1780,7 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
 
   // within the cap → the run, started_by = the person; the rows stay the ACCOUNT's
   reset();
-  user = { id: UID, actorId: MEMBER, role: "member", actorColumns: true } as Any;
+  user = { id: UID, actorId: MEMBER, role: "manager", actorColumns: true } as Any;
   capAnswer = null;
   r = await read(runReq("builtin:video", body));
   check("TM a member within the cap → 200; createRun gets userId = the ACCOUNT and startedBy = the person",
@@ -1796,7 +1796,7 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   reset();
   actorAsked.length = 0;
   user = { id: UID };
-  actorAnswer = (u) => ({ ...u, actorId: MEMBER, role: "member", actorColumns: true });
+  actorAnswer = (u) => ({ ...u, actorId: MEMBER, role: "manager", actorColumns: true });
   capAnswer = { status: 402, error: "Your daily cap of $5.00 is used up — ask the owner.", code: "member_cap" };
   r = await read(runReq("builtin:video", body));
   check("TM a bare { id } user: actorOf resolves the person (the session's) — the member's cap applies through the Studio's / a copy run's in-process call",
@@ -1811,7 +1811,7 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   // run-definition goes through the same order (the Playground's Run)
   reset();
   missingNow = [];
-  user = { id: UID, actorId: MEMBER, role: "member", actorColumns: true } as Any;
+  user = { id: UID, actorId: MEMBER, role: "manager", actorColumns: true } as Any;
   capAnswer = { status: 402, error: "Your daily cap of $25.00 is used up — ask the owner.", code: "member_cap" };
   r = await read(R.runDef.POST(req("/api/workflows/run-definition", "POST", { definition: LLM_ONLY, inputs: { topic: "a beach" } })));
   check("TM run-definition: a member over their cap → the same 402, nothing created", r.status === 402 && r.body.code === "member_cap" && !has("createRun"), r.body);

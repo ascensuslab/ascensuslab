@@ -62,7 +62,7 @@ async function state(admin: SupabaseClient, accountId: string): Promise<MembersA
   const members: MemberView[] = await Promise.all(
     rows.map(async (m) => {
       // the box shows a live MEMBER's figure only (owners are not capped)
-      if (m.removedAt || m.role !== "member") return { ...m, spentTodayUsd: 0 };
+      if (m.removedAt || m.role !== "manager") return { ...m, spentTodayUsd: 0 };
       const spent = await memberSpendToday(admin, accountId, m.id, now).catch((e: unknown) => {
         console.error(`members: ${m.id}'s spend not read: ${e instanceof Error ? e.message : String(e)}`);
         return 0;

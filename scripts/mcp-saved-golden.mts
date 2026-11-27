@@ -347,7 +347,7 @@ const keys = (o: Any) => (o && typeof o === "object" ? Object.keys(o) : null);
     await c.connect(b);
     return c;
   };
-  const member = await connectAs({ userId: U, actorId: PERSON, actorColumns: true, role: "member", tokenId: "t", tokenName: "golden", admin: {}, guard: {} });
+  const member = await connectAs({ userId: U, actorId: PERSON, actorColumns: true, role: "manager", tokenId: "t", tokenName: "golden", admin: {}, guard: {} });
   const r1 = await call("save_items", { folder: "Team/by", ids: [R1] }, member);
   check("TM1 save_items through a member's token: the save store is asked with { by: the token's person } (saved_by / created_by)",
     [r1.err, seen.filter((x) => x.store === "saved").every((x) => x.by === PERSON), seen.some((x) => x.store === "saved")], [false, true, true]);

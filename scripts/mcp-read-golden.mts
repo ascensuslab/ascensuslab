@@ -1263,7 +1263,7 @@ section("TM1 marks signed by the token's person");
   marksTeams.length = 0;
   await mcp.call("list_trending", {});
   ok("TM1 the golden's own ctx (no person) → the marks store gets { by: null }", marksTeams.length > 0 && marksTeams.every((t) => (t.by ?? null) === null), marksTeams);
-  const tm = await connect({ ...ctxOf(db, DEADLINE), actorId: PERSON, actorColumns: true, role: "member" } as McpCtx);
+  const tm = await connect({ ...ctxOf(db, DEADLINE), actorId: PERSON, actorColumns: true, role: "manager" } as McpCtx);
   marksTeams.length = 0;
   const m = await tm.call("mark_done", { source: { network: "instagram", post_id: "TM1" }, character_id: CLEO });
   ok("TM1 mark_done through a member's token → the marks store is asked with { by: the person }", !m.isError && marksTeams.length > 0 && marksTeams.every((t) => t.by === PERSON), { err: textOf(m), marksTeams });

@@ -16,7 +16,7 @@ anything ONLY TRENDING HUB is still there but any content no". Like Atlas Cloud'
   22:45Z) made "Ascensus Lab" — the auth user `team@ascensuslab.com` (nobody signs in as it; its password was thrown away), its
   own self row in `account_members` (display name "Ascensus Lab" — the name the menu shows), 0 characters / saves / runs. The
   **Trending Hub is the global store** — it shows in every account, personal or team; nothing else is shared.
-- **People are seats** on the team (`account_members`: Daniel · Adam owners, Andrei · Rhein members, their caps kept); the admin
+- **People are seats** on the team (`account_members`: Daniel · Adam owners, Andrei · Rhein managers, their caps kept); the admin
   account is Daniel's own again (its self row alone). `member_user_id` is unique — one seat per person today (the seed's list
   shape is ready for more).
 - **The switch is per PERSON, not per device.** `profiles.account_id` is the account the person acts for — their own id
@@ -47,7 +47,7 @@ anything ONLY TRENDING HUB is still there but any content no". Like Atlas Cloud'
 ### The account and the actor
 - **The account = the owner's user id.** Nothing moves: every row keeps `user_id` = the account. A **member** is a new auth
   user, made by the owner, whose `profiles.account_id` is the owner's id (an owner's `account_id` is their own id).
-- **Roles:** Owner + Member (`account_members.role`). **TM1c (2026-11-04 evening): a seat's role is its members row's** — `requireActiveUser`,
+- **Roles:** Owner + Manager (`account_members.role`). **MG1 (2026-11-27 — Bartolic: "rename member to manager"; "everyone thats not owner create content and do anything in the app"):** the role once called *member* is *manager* — stored value, type (`TeamRole = "owner" | "manager"`), words and `isManagerActor`; same rights. Any seat whose role is not `owner` reads as a manager (fail closed: capped, no keys, no Members box). `supabase/team-2026-11/16-member-to-manager.sql` moves the rows and the check. The history below says "member" for the same role. **TM1c (2026-11-04 evening): a seat's role is its members row's** — `requireActiveUser`,
   the MCP token and the browser's team seed read it, so an owner SEAT (Daniel's `daniel`, Adam's `adam` once flipped by SQL) is an owner
   everywhere: the Members box, the keys' writes (ST1, 2026-11-05: for real — see the keys below), no cap; the box cannot cap an owner seat (`ownerFixed`) — EM2 (2026-11-05): it can
   REMOVE one (not the account's self row, not your own), and Add to the team can seat an owner; a seat's role is otherwise changed by SQL

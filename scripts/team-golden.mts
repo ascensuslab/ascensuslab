@@ -62,7 +62,7 @@
 //   N  (ST1, 2026-11-05) Settings: the Keys box for a member seat (the keys listed; no add / switch / rename / delete; the one
 //      line) and for an owner seat; the key dialog's panel for a member (the line in place of the form) and an owner (→
 //      /settings#keys); SettingsPage's boxes in order with their anchors, both layouts; Costs keeps the spend only. K (ST1
-//      REPIN): isMemberActor is the seat's role alone — an owner seat in a team manages the team's keys (route + MCP)
+//      REPIN): isManagerActor is the seat's role alone — an owner seat in a team manages the team's keys (route + MCP)
 //   O  (LG1 §6, 2026-11-05 — Daniel: "the name should be the username that they assign it to them freely, so username can be
 //      changed in settings for your account too") Settings' "Your account": GET / PATCH /api/account/profile through the fake
 //      session — no session → 401 (the body never read); the ACTOR's row (a member seat changes their own, never the team's);
@@ -220,7 +220,7 @@ const AR = await import("@/lib/apiRoute");
   ];
   const members = (over: Partial<Obj> = {}): Obj[] => [
     { account_id: OWNER, member_user_id: OWNER, role: "owner", display_name: "Daniel", removed_at: null },
-    { account_id: OWNER, member_user_id: MEMBER, role: "member", display_name: "Mia K.", removed_at: null, ...over },
+    { account_id: OWNER, member_user_id: MEMBER, role: "manager", display_name: "Mia K.", removed_at: null, ...over },
   ];
   const as = (sub: string | null, tables: Tables, opts: Parameters<typeof memDb>[1] = {}) => {
     const m = memDb(tables, opts);
@@ -236,14 +236,14 @@ const AR = await import("@/lib/apiRoute");
   let m = as(MEMBER, { profiles: profiles(), account_members: members() });
   a = await AR.requireActor();
   check("A a member → account = the OWNER's id, actor = the person, role member, their display name",
-    !a.refusal && a.account.id === OWNER && a.actor.id === MEMBER && a.role === "member" && a.actor.name === "Mia K.", a);
+    !a.refusal && a.account.id === OWNER && a.actor.id === MEMBER && a.role === "manager" && a.actor.name === "Mia K.", a);
   // OF1 REPIN (2026-11-05): + ONE read of the account's owner-id allowlist (account_file_owners), after the identity (was three)
   check("A a member's identity: the profile, then their account_members row + the account's own switch, then the account's owner ids (four reads)",
     m.log.length === 4 && m.log[0].table === "profiles" && m.log.slice(1, 3).map((q) => q.table).sort().join(",") === "account_members,profiles" &&
       m.log[3].table === "account_file_owners" && m.log[3].filters.some(([op, k, v]) => op === "eq" && k === "account_id" && v === OWNER), m.log.map((q) => q.table));
   const u = await AR.requireActiveUser();
   check("A requireActiveUser keeps its shape: user.id = the ACCOUNT, user.actorId = the person, user.role, user.email the person's",
-    !!u.user && u.user.id === OWNER && u.user.actorId === MEMBER && u.user.role === "member" && u.user.email === "2222@clients.example.com", u.user);
+    !!u.user && u.user.id === OWNER && u.user.actorId === MEMBER && u.user.role === "manager" && u.user.email === "2222@clients.example.com", u.user);
   check("A the identity is remembered (ACTIVE_TTL_MS): the second call read nothing (OF1 REPIN: the owner ids remembered with it — four)", m.log.length === 4 && AR.ACTIVE_TTL_MS === 10_000, m.log.length);
 
   // before phase-by: profiles.account_id missing → the plain read; the person is the owner of their own account
@@ -287,7 +287,7 @@ const AR = await import("@/lib/apiRoute");
   check("A currentActor(): an unreadable session → null, no throw", (await AR.currentActor()) === null);
   as(MEMBER, { profiles: profiles(), account_members: members() });
   const cur = await AR.currentActor();
-  check("A currentActor(): a member's session → { id: the account, actorId: the person, role member }", !!cur && cur.id === OWNER && cur.actorId === MEMBER && cur.role === "member", cur);
+  check("A currentActor(): a member's session → { id: the account, actorId: the person, role member }", !!cur && cur.id === OWNER && cur.actorId === MEMBER && cur.role === "manager", cur);
   AR.setSessionDeps(null);
 }
 
@@ -313,14 +313,14 @@ const T = await import("@/lib/team");
   check("B create_member's refusals → the words and the status (taken 409, not an owner 403, a bad value 400; unknown → null)",
     eq(T.memberRefusalOf('ERROR: member: username_taken (P0001)'), { status: 409, error: T.TEAM_COPY.usernameTaken }) &&
       T.memberRefusalOf("member: not_owner")?.status === 403 && T.memberRefusalOf("member: bad_password")?.status === 400 && T.memberRefusalOf("something else") === null);
-  const seed = { mode: true, role: "member" as const, account: { id: OWNER, name: "Daniel" }, actor: { id: MEMBER, name: "Mia K." }, people: [] };
+  const seed = { mode: true, role: "manager" as const, account: { id: OWNER, name: "Daniel" }, actor: { id: MEMBER, name: "Mia K." }, people: [] };
   check("B the menu's team line: a member → \"Mia K. · Daniel\" + Member; the owner → the name alone + Owner; not a team → null",
-    eq(T.teamLineOf(seed), { line: "Mia K. · Daniel", role: "Member" }) &&
+    eq(T.teamLineOf(seed), { line: "Mia K. · Daniel", role: "Manager" }) &&
       eq(T.teamLineOf({ ...seed, role: "owner", actor: { id: OWNER, name: "Daniel" } }), { line: "Daniel", role: "Owner" }) && T.teamLineOf({ ...seed, mode: false }) === null);
-  const ws = { personal: { id: MEMBER, name: "Mia K." }, teams: [{ id: OWNER, name: "Daniel", role: "member" as const }], current: OWNER };
+  const ws = { personal: { id: MEMBER, name: "Mia K." }, teams: [{ id: OWNER, name: "Daniel", role: "manager" as const }], current: OWNER };
   check("B the menu's TEAM tag: acting in a team (workspaces.current ≠ the person) → tag \"TEAM\"; in personal → no tag key (2026-11-05)",
-    eq(T.teamLineOf({ ...seed, workspaces: ws }), { line: "Mia K. · Daniel", role: "Member", tag: "TEAM" }) && T.TEAM_COPY.teamTag === "TEAM" &&
-      eq(T.teamLineOf({ ...seed, workspaces: { ...ws, current: MEMBER } }), { line: "Mia K. · Daniel", role: "Member" }));
+    eq(T.teamLineOf({ ...seed, workspaces: ws }), { line: "Mia K. · Daniel", role: "Manager", tag: "TEAM" }) && T.TEAM_COPY.teamTag === "TEAM" &&
+      eq(T.teamLineOf({ ...seed, workspaces: { ...ws, current: MEMBER } }), { line: "Mia K. · Daniel", role: "Manager" }));
   const people = { [MEMBER]: "Mia K." };
   check("B saverName: the name in team mode only; an unknown id or no saved_by → null",
     T.saverName(true, MEMBER, people) === "Mia K." && T.saverName(false, MEMBER, people) === null && T.saverName(true, OTHER, people) === null && T.saverName(true, null, people) === null &&
@@ -355,11 +355,11 @@ const MC = await import("@/lib/memberCap");
   const admin = {} as SupabaseClient;
   check("C an owner (or no role — before phase-by, a fake) is never capped and nothing is read",
     (await MC.checkMemberCap(admin, { id: OWNER, actorId: OWNER, role: "owner" }, 999, deps(1, 999))) === null && (await MC.checkMemberCap(admin, { id: OWNER }, 999, deps(1, 999))) === null && reads === 0);
-  const no = await MC.checkMemberCap(admin, { id: OWNER, actorId: MEMBER, role: "member" }, 0, deps(25, 25));
+  const no = await MC.checkMemberCap(admin, { id: OWNER, actorId: MEMBER, role: "manager" }, 0, deps(25, 25));
   check("C a member at the cap → 402 { error, code: member_cap }", eq(no, { status: 402, error: "Your daily cap of $25.00 is used up — ask the owner.", code: "member_cap" }), no);
-  check("C a member within it → null", (await MC.checkMemberCap(admin, { id: OWNER, actorId: MEMBER, role: "member" }, 2, deps(25, 10))) === null);
-  check("C no cap row (not a member of this account) → null", (await MC.checkMemberCap(admin, { id: OWNER, actorId: MEMBER, role: "member" }, 2, deps(null, 999))) === null);
-  const err = await MC.checkMemberCap(admin, { id: OWNER, actorId: MEMBER, role: "member" }, 2, deps(25, new Error("timeout")));
+  check("C a member within it → null", (await MC.checkMemberCap(admin, { id: OWNER, actorId: MEMBER, role: "manager" }, 2, deps(25, 10))) === null);
+  check("C no cap row (not a member of this account) → null", (await MC.checkMemberCap(admin, { id: OWNER, actorId: MEMBER, role: "manager" }, 2, deps(null, 999))) === null);
+  const err = await MC.checkMemberCap(admin, { id: OWNER, actorId: MEMBER, role: "manager" }, 2, deps(25, new Error("timeout")));
   check("C the spend cannot be read → 503 in words (fails closed)", eq(err, { status: 503, error: MC.CAP_UNREAD }), err);
 
   // memberSpendToday on an in-memory account (now = 2026-11-04 15:00Z: today = since 00:00Z, runs since 2026-11-03 00:00Z)
@@ -424,7 +424,7 @@ const MC = await import("@/lib/memberCap");
   await capped.assertCanSpend(0.5, "model run");
   check("C capGuard: within the cap → the token's own assertCanSpend runs", inner === 1);
   check("C the MCP route wraps a MEMBER's guard only (an owner's token is as before)",
-    /guard: t\.role === "member" \? capGuard\(guard, \(est\) => checkMemberCap\(db, \{ id: t\.userId, actorId: t\.actorId, role: t\.role \}, est\)\) : guard,/.test(src("src/app/api/mcp/[token]/route.ts")));
+    /guard: t\.role === "manager" \? capGuard\(guard, \(est\) => checkMemberCap\(db, \{ id: t\.userId, actorId: t\.actorId, role: t\.role \}, est\)\) : guard,/.test(src("src/app/api/mcp/[token]/route.ts")));
   check("C /api/models/run checks the cap before the core and signs the row", /const capped = await checkMemberCap\(admin, user\);/.test(src("src/app/api/models/run/route.ts")) &&
     /\.\.\.\(startedBy \? \{ startedBy \} : \{\}\)/.test(src("src/app/api/models/run/route.ts")) && /\.\.\.\(input\.startedBy \? \{ started_by: input\.startedBy \} : \{\}\)/.test(src("src/lib/models/run.ts")));
 }
@@ -494,7 +494,7 @@ const SM = await import("@/lib/saved/model");
   const TS = await import("@/lib/teamStore");
   const people = await TS.readPeople(memDb({ account_members: [
     { account_id: OWNER, member_user_id: OWNER, role: "owner", display_name: "Daniel", daily_cap_usd: 25, added_at: "2026-11-04T01:00:00Z", removed_at: null },
-    { account_id: OWNER, member_user_id: MEMBER, role: "member", display_name: "Mia K.", daily_cap_usd: 25, added_at: "2026-11-04T02:00:00Z", removed_at: "2026-11-04T09:00:00Z" },
+    { account_id: OWNER, member_user_id: MEMBER, role: "manager", display_name: "Mia K.", daily_cap_usd: 25, added_at: "2026-11-04T02:00:00Z", removed_at: "2026-11-04T09:00:00Z" },
     { account_id: ELSE, member_user_id: ELSE, role: "owner", display_name: "Else", daily_cap_usd: 25, added_at: "2026-11-04T02:00:00Z", removed_at: null },
   ] }).db, OWNER);
   check("D readPeople: the account's people (a removed one too — what they saved stays signed), never another account's", eq(people, { [OWNER]: "Daniel", [MEMBER]: "Mia K." }), people);
@@ -550,8 +550,8 @@ section("F the Members box");
     defaultCapUsd: 25,
     members: [
       { id: OWNER, name: "Daniel", username: "daniel", role: "owner", dailyCapUsd: null, spentTodayUsd: 0, addedAt: "2026-11-04T01:00:00Z", removedAt: null },
-      { id: MEMBER, name: "Mia K.", username: "mia", role: "member", dailyCapUsd: 25, spentTodayUsd: 3.94, addedAt: "2026-11-04T02:00:00Z", removedAt: null },
-      { id: OTHER, name: "Old", username: "old", role: "member", dailyCapUsd: 10, spentTodayUsd: 0, addedAt: "2026-11-01T02:00:00Z", removedAt: "2026-11-03T02:00:00Z" },
+      { id: MEMBER, name: "Mia K.", username: "mia", role: "manager", dailyCapUsd: 25, spentTodayUsd: 3.94, addedAt: "2026-11-04T02:00:00Z", removedAt: null },
+      { id: OTHER, name: "Old", username: "old", role: "manager", dailyCapUsd: 10, spentTodayUsd: 0, addedAt: "2026-11-01T02:00:00Z", removedAt: "2026-11-03T02:00:00Z" },
     ],
   };
   const html = renderToStaticMarkup(h(View, { s: { ...base, data }, meId: OWNER }));
@@ -571,8 +571,8 @@ section("F the Members box");
         { id: ACC, name: "Ascensus Lab", username: "team", role: "owner", dailyCapUsd: null, spentTodayUsd: 0, addedAt: "2026-11-04T00:00:00Z", removedAt: null },
         { id: OWNER, name: "Daniel", username: "daniel", role: "owner", dailyCapUsd: null, spentTodayUsd: 0, addedAt: "2026-11-04T01:00:00Z", removedAt: null },
         { id: ADAM, name: "Adam", username: "adam", role: "owner", dailyCapUsd: null, spentTodayUsd: 0, addedAt: "2026-11-04T01:30:00Z", removedAt: null },
-        { id: MEMBER, name: "Mia K.", username: "mia", role: "member", dailyCapUsd: 25, spentTodayUsd: 0, addedAt: "2026-11-04T02:00:00Z", removedAt: null },
-        { id: OTHER, name: "Old", username: "old", role: "member", dailyCapUsd: 10, spentTodayUsd: 0, addedAt: "2026-11-01T02:00:00Z", removedAt: "2026-11-03T02:00:00Z" },
+        { id: MEMBER, name: "Mia K.", username: "mia", role: "manager", dailyCapUsd: 25, spentTodayUsd: 0, addedAt: "2026-11-04T02:00:00Z", removedAt: null },
+        { id: OTHER, name: "Old", username: "old", role: "manager", dailyCapUsd: 10, spentTodayUsd: 0, addedAt: "2026-11-01T02:00:00Z", removedAt: "2026-11-03T02:00:00Z" },
       ],
     };
     const t = renderToStaticMarkup(h(View, { s: { ...base, data: seats }, meId: OWNER, accountId: ACC }));
@@ -600,9 +600,9 @@ section("F the Members box");
   const open = renderToStaticMarkup(h(View, { s: { ...base, data, form: { ...empty, email: "nina@example.com", display_name: "Nina" } }, meId: OWNER }));
   const formHtml = open.slice(open.indexOf("<form"), open.indexOf("</form>"));
   // EM3 REPIN (2026-11-05): the form's title "Add someone who already has a login". EM4 REPIN (2026-11-09): "Add someone by email"
-  check("F the Add form: Email (type email), Name, Role (two radios: Owner, Member — Member picked), Daily cap $25, the hint, Add + Cancel; no password field; the button gone while open",
+  check("F the Add form: Email (type email), Name, Role (two radios: Owner, Manager — Manager picked), Daily cap $25, the hint, Add + Cancel; no password field; the button gone while open",
     /aria-label="Add someone by email"/.test(open) && /<span class="mb-ftitle">Add someone by email<\/span>/.test(open) && /<span class="l">Email<\/span><input class="rs-input" type="email"[^>]*value="nina@example\.com"/.test(formHtml) && /<span class="l">Name<\/span><input class="rs-input" type="text"[^>]*value="Nina"/.test(formHtml) &&
-      /role="radiogroup"/.test(formHtml) && /role="radio" aria-checked="false" class="cn-btn" data-member-role-pick="owner">Owner</.test(formHtml) && /role="radio" aria-checked="true" class="cn-btn" data-member-role-pick="member">Member</.test(formHtml) &&
+      /role="radiogroup"/.test(formHtml) && /role="radio" aria-checked="false" class="cn-btn" data-member-role-pick="owner">Owner</.test(formHtml) && /role="radio" aria-checked="true" class="cn-btn" data-member-role-pick="manager">Manager</.test(formHtml) &&
       /<span class="l">Daily cap \(USD\)<\/span><input[^>]*value="25"/.test(formHtml) && formHtml.includes(T.TEAM_COPY.inviteHint) && /type="submit" class="cn-btn pri" data-member-invite-send="true">Add</.test(formHtml) &&
       !/type="password"/.test(open) && !/data-member-invite=/.test(open), formHtml.slice(0, 1200));
   check("F the field order: Email · Name · Role · Daily cap", ["Email", "Name", "Role", "Daily cap"].map((l) => formHtml.indexOf(`<span class="l"${l === "Role" ? ' id="mb-role-l"' : ""}>${l}`)).every((i, k, a) => i > 0 && (k === 0 || i > a[k - 1])));
@@ -648,7 +648,7 @@ section("G the members route");
     { id: OWNER, is_active: true, username: "daniel", account_id: OWNER },
     { id: MEMBER, is_active: true, username: "mia", account_id: OWNER },
   ];
-  const members = [{ account_id: OWNER, member_user_id: MEMBER, role: "member", display_name: "Mia K.", removed_at: null }];
+  const members = [{ account_id: OWNER, member_user_id: MEMBER, role: "manager", display_name: "Mia K.", removed_at: null }];
   const as = (sub: string | null) => {
     const m = memDb({ profiles, account_members: members });
     AR.setSessionDeps({ claims: async () => (sub ? { sub } : null), admin: () => m.db });
@@ -666,7 +666,7 @@ section("G the members route");
   check("G a MEMBER → 403 \"Only the account's owner manages its members.\" on GET / POST / PATCH / DELETE",
     refused.every((x) => x.status === 403 && x.body?.error === T.TEAM_COPY.notOwner), refused);
   as(OWNER);
-  const bad = await ans(R.POST(req("POST", { email: "nina@example.com", display_name: "Nina", role: "member" })));
+  const bad = await ans(R.POST(req("POST", { email: "nina@example.com", display_name: "Nina", role: "manager" })));
   // EM1 REPIN (2026-11-05): POST adds by email — the owner here acts for HIMSELF (a personal account) → 403 in words (EM2: the words)
   check("G the owner in a PERSONAL account: an add → 403 \"Add members from inside a team.\" (a personal account adds nobody)", bad.status === 403 && bad.body.error === T.TEAM_COPY.inviteFromTeam && T.TEAM_COPY.inviteFromTeam === "Add members from inside a team.", bad);
   as(OWNER);
@@ -697,7 +697,7 @@ section("K the keys are the owner's to manage (Fable, 2026-11-04)");
     { id: OWNER, is_active: true, username: "daniel", account_id: OWNER },
     { id: MEMBER, is_active: true, username: "mia", account_id: OWNER },
   ];
-  const members = [{ account_id: OWNER, member_user_id: MEMBER, role: "member", display_name: "Mia K.", removed_at: null }];
+  const members = [{ account_id: OWNER, member_user_id: MEMBER, role: "manager", display_name: "Mia K.", removed_at: null }];
   const as = (sub: string) => {
     const m = memDb({ profiles, account_members: members });
     AR.setSessionDeps({ claims: async () => ({ sub }), admin: () => m.db });
@@ -722,12 +722,12 @@ section("K the keys are the owner's to manage (Fable, 2026-11-04)");
   const kr = src("src/app/api/account/keys/route.ts");
   const getBody = kr.slice(kr.indexOf("export async function GET"), kr.indexOf("export async function POST"));
   check("K GET (the states) stays for everyone — the gate sits in the three writes only; /api/account/key-balances (GET) untouched",
-    (kr.match(/if \(isMemberActor\(user\)\) return ownerOnly\(\);/g) ?? []).length === 3 && !/isMemberActor/.test(getBody) && !/isMemberActor/.test(src("src/app/api/account/key-balances/route.ts")));
+    (kr.match(/if \(isManagerActor\(user\)\) return ownerOnly\(\);/g) ?? []).length === 3 && !/isManagerActor/.test(getBody) && !/isManagerActor/.test(src("src/app/api/account/key-balances/route.ts")));
 
   const A = await import("@/lib/mcp/tools/atlas");
   let budgetAsked = 0;
   const guard: Any = { budget: async () => (budgetAsked++, { paused: true, capUsd: null, spentTodayUsd: 0, inFlight: 0, maxInFlight: null }) };
-  const memberCtx: Any = { userId: OWNER, actorId: MEMBER, actorColumns: true, role: "member", tokenId: "t", tokenName: "golden", admin: {}, guard };
+  const memberCtx: Any = { userId: OWNER, actorId: MEMBER, actorColumns: true, role: "manager", tokenId: "t", tokenName: "golden", admin: {}, guard };
   const ownerCtx: Any = { ...memberCtx, actorId: OWNER, role: "owner" };
   const words = async (p: Promise<unknown>) => {
     try {
@@ -749,13 +749,13 @@ section("K the keys are the owner's to manage (Fable, 2026-11-04)");
   check("K the owner's token goes on as before (here: the switched-off agent's words — the next gate)", ow === `McpRefusal: ${A.ATLAS_PAUSED}` && budgetAsked === 1, ow);
   const at = src("src/lib/mcp/tools/atlas.ts");
   check("K list_keys / key_balance stay readable: the member gate is in the writes' one guard (assertNotPaused) only",
-    (at.match(/isMemberActor\(ctx\)/g) ?? []).length === 1 && /async function assertNotPaused\(ctx: McpCtx\): Promise<void> \{\n  if \(isMemberActor\(ctx\)\) throw new McpRefusal\(TEAM_COPY\.keysOwnerOnly\);/.test(at));
+    (at.match(/isManagerActor\(ctx\)/g) ?? []).length === 1 && /async function assertNotPaused\(ctx: McpCtx\): Promise<void> \{\n  if \(isManagerActor\(ctx\)\) throw new McpRefusal\(TEAM_COPY\.keysOwnerOnly\);/.test(at));
   // ST1 REPIN (2026-11-05 — Fable: since TM1e the team is its own account nobody signs in as, so "a person who is not the
   // account" made EVERY seat a member and even an owner seat could not add the team's keys): the seat's ROLE alone decides
-  check("K isMemberActor: the role alone — member → true; an OWNER SEAT acting in another account (a team) → false; an owner of self, a person with no role (the owner of their own account), null → false",
-    T.isMemberActor({ role: "member" }) && T.isMemberActor({ actorId: MEMBER, id: OWNER, role: "member" }) && !T.isMemberActor({ actorId: MEMBER, userId: OWNER, role: "owner" }) &&
-      !T.isMemberActor({ actorId: MEMBER, id: OWNER, role: "owner" }) && !T.isMemberActor({ actorId: MEMBER, userId: OWNER }) && !T.isMemberActor({ actorId: OWNER, userId: OWNER, role: "owner" }) &&
-      !T.isMemberActor({ userId: OWNER }) && !T.isMemberActor(null) && !T.isMemberActor(undefined));
+  check("K isManagerActor: the role alone — member → true; an OWNER SEAT acting in another account (a team) → false; an owner of self, a person with no role (the owner of their own account), null → false",
+    T.isManagerActor({ role: "manager" }) && T.isManagerActor({ actorId: MEMBER, id: OWNER, role: "manager" }) && !T.isManagerActor({ actorId: MEMBER, userId: OWNER, role: "owner" }) &&
+      !T.isManagerActor({ actorId: MEMBER, id: OWNER, role: "owner" }) && !T.isManagerActor({ actorId: MEMBER, userId: OWNER }) && !T.isManagerActor({ actorId: OWNER, userId: OWNER, role: "owner" }) &&
+      !T.isManagerActor({ userId: OWNER }) && !T.isManagerActor(null) && !T.isManagerActor(undefined));
   {
     // ST1: an OWNER SEAT in a team (the team account is its own id; the person is a seat with role owner) passes the keys'
     // gate — the route and the MCP; a MEMBER seat of the same team is refused
@@ -769,7 +769,7 @@ section("K the keys are the owner's to manage (Fable, 2026-11-04)");
     const teamMembers = [
       { account_id: TEAM, member_user_id: TEAM, role: "owner", display_name: "Ascensus Lab", removed_at: null },
       { account_id: TEAM, member_user_id: SEAT, role: "owner", display_name: "Daniel", removed_at: null },
-      { account_id: TEAM, member_user_id: MEMBER, role: "member", display_name: "Mia K.", removed_at: null },
+      { account_id: TEAM, member_user_id: MEMBER, role: "manager", display_name: "Mia K.", removed_at: null },
     ];
     const asSeat = (sub: string) => {
       const m = memDb({ profiles: teamProfiles, account_members: teamMembers });
@@ -798,11 +798,11 @@ section("H the account menu");
   const AM = await import("@/components/shell/AccountMenu");
   const MenuView = pick<(p: Any) => ReactElement>(AM, "MenuView");
   const base = { name: "mia", email: "mia@clients.ascensuslab.com", spend: "$—", keyLast4: "f3a1", themePref: "light" };
-  const team = renderToStaticMarkup(h(MenuView, { ...base, team: { line: "Mia K. · Daniel", role: "Member" } }));
+  const team = renderToStaticMarkup(h(MenuView, { ...base, team: { line: "Mia K. · Daniel", role: "Manager" } }));
   const solo = renderToStaticMarkup(h(MenuView, base));
-  check("H team mode: \"<person> · <account>\" and the role in place of the e-mail", /<b data-team-line="">Mia K\. · Daniel<\/b><span data-team-role="true">Member<\/span>/.test(team) && !team.includes("mia@clients"), team.slice(0, 400));
+  check("H team mode: \"<person> · <account>\" and the role in place of the e-mail", /<b data-team-line="">Mia K\. · Daniel<\/b><span data-team-role="true">Manager<\/span>/.test(team) && !team.includes("mia@clients"), team.slice(0, 400));
   check("H an individual account: the name and the e-mail as before, no team line", /<b>mia<\/b><span>mia@clients\.ascensuslab\.com<\/span>/.test(solo) && !/data-team/.test(solo), solo.slice(0, 400));
-  const phone = renderToStaticMarkup(h(MenuView, { ...base, phone: true, team: { line: "Mia K. · Daniel", role: "Member" } }));
+  const phone = renderToStaticMarkup(h(MenuView, { ...base, phone: true, team: { line: "Mia K. · Daniel", role: "Manager" } }));
   check("H the phone's popover: the same team line", /Mia K\. · Daniel/.test(phone) && /data-team-role/.test(phone));
 }
 
@@ -889,7 +889,7 @@ section("L personal / team (TM1e, 2026-11-04 late)");
   const members = (over: { dan?: Partial<Obj> } = {}): Obj[] => [
     seat(TEAM, TEAM, "owner", "Ascensus Lab", "2026-11-04T22:45:00Z"),
     { ...seat(TEAM, OWNER, "owner", "Daniel", "2026-11-04T22:45:01Z"), ...(over.dan ?? {}) },
-    seat(TEAM, MEMBER, "member", "Mia K.", "2026-11-04T22:45:02Z"),
+    seat(TEAM, MEMBER, "manager", "Mia K.", "2026-11-04T22:45:02Z"),
     seat(OTHER, OTHER, "owner", "Other", "2026-11-01T00:00:00Z"),
     seat(ELSE, ELSE, "owner", "Else", "2026-11-01T00:00:00Z"),
   ];
@@ -912,8 +912,8 @@ section("L personal / team (TM1e, 2026-11-04 late)");
     }), personal);
   check("L … three reads: the account's rows, the person's seats, the teams' names (the self rows)", m.log.length === 3 && m.log.every((q) => q.table === "account_members" && q.op === "select"), m.log.map((q) => q.cols));
   m = memDb({ account_members: members() });
-  // the layout passes "member" for anyone acting for another account — the seat's row says owner (TM1c's browser half)
-  const inTeam = await TS.readTeamSeed(m.db, TEAM, { id: OWNER, name: "daniel", role: "member" });
+  // the layout passes "manager" for anyone acting for another account — the seat's row says owner (TM1c's browser half)
+  const inTeam = await TS.readTeamSeed(m.db, TEAM, { id: OWNER, name: "daniel", role: "manager" });
   check("L the seed IN THE TEAM: team mode, the seat's role from its row (owner — not the layout's \"member\"), the account \"Ascensus Lab\", the person by the team's name for them, current = the team",
     eq(inTeam, {
       mode: true, role: "owner", account: { id: TEAM, name: "Ascensus Lab" }, actor: { id: OWNER, name: "Daniel" },
@@ -922,15 +922,15 @@ section("L personal / team (TM1e, 2026-11-04 late)");
       workspaces: { personal: { id: OWNER, name: "Daniel" }, teams: [{ id: TEAM, name: "Ascensus Lab", role: "owner" }], current: TEAM },
     }), inTeam);
   check("L … two reads (the team's name came with its rows — no names read)", m.log.length === 2, m.log.map((q) => q.cols));
-  const mia = await TS.readTeamSeed(memDb({ account_members: members() }).db, TEAM, { id: MEMBER, name: "mia", role: "member" });
-  check("L a MEMBER seat stays a member; their team carries role member", mia.role === "member" && eq(mia.workspaces, { personal: { id: MEMBER, name: "Mia K." }, teams: [{ id: TEAM, name: "Ascensus Lab", role: "member" }], current: TEAM }), mia);
+  const mia = await TS.readTeamSeed(memDb({ account_members: members() }).db, TEAM, { id: MEMBER, name: "mia", role: "manager" });
+  check("L a MEMBER seat stays a member; their team carries role member", mia.role === "manager" && eq(mia.workspaces, { personal: { id: MEMBER, name: "Mia K." }, teams: [{ id: TEAM, name: "Ascensus Lab", role: "manager" }], current: TEAM }), mia);
   const solo = await TS.readTeamSeed(memDb({ account_members: members() }).db, ELSE, { id: ELSE, name: "else", role: "owner" });
   check("L a SOLO person: no teams, acting for themself", eq(solo.workspaces, { personal: { id: ELSE, name: "Else" }, teams: [], current: ELSE }) && solo.mode === false, solo);
   const gone = await TS.readTeamSeed(memDb({ account_members: members({ dan: { removed_at: "2026-11-04T23:00:00Z" } }) }).db, OWNER, { id: OWNER, name: "daniel", role: "owner" });
   check("L a REMOVED seat is not a team to switch into", eq(gone.workspaces.teams, []), gone.workspaces);
-  const failed = await TS.readTeamSeed(memDb({}, { fail: (q) => (q.table === "account_members" ? { code: "57014", message: "timeout" } : null) }).db, TEAM, { id: OWNER, name: "daniel", role: "member" });
+  const failed = await TS.readTeamSeed(memDb({}, { fail: (q) => (q.table === "account_members" ? { code: "57014", message: "timeout" } : null) }).db, TEAM, { id: OWNER, name: "daniel", role: "manager" });
   check("L a failed read → the individual seed (its rule kept): no teams, current = the account acted for, the layout's role",
-    failed.mode === false && failed.role === "member" && eq(failed.workspaces, { personal: { id: OWNER, name: "daniel" }, teams: [], current: TEAM }), failed);
+    failed.mode === false && failed.role === "manager" && eq(failed.workspaces, { personal: { id: OWNER, name: "daniel" }, teams: [], current: TEAM }), failed);
 
   // ── the menu's rows ──
   check("L switchRowsOf: in personal → the team (\"Ascensus Lab · team\", to = its id); in the team → \"Daniel · personal\" (to = personal); a solo person / soloSeed → none",
@@ -1047,8 +1047,8 @@ section("M add by email (EM1 → EM2 → EM3, 2026-11-05)");
       { id: "x1", username: "nina.novak" },
     ],
     account_members: [
-      seat(TEAM, TEAM, "owner", "Ascensus Lab"), seat(TEAM, OWNER, "owner", "Daniel"), seat(TEAM, ADAM, "owner", "Adam"), seat(TEAM, MEMBER, "member", "Mia K."),
-      seat(TEAM, GONE, "member", "Gone", "2026-11-04T23:00:00Z"), seat(TEAM, PEND, "member", "Pia"), seat(ELSE, ELSE, "owner", "Else"),
+      seat(TEAM, TEAM, "owner", "Ascensus Lab"), seat(TEAM, OWNER, "owner", "Daniel"), seat(TEAM, ADAM, "owner", "Adam"), seat(TEAM, MEMBER, "manager", "Mia K."),
+      seat(TEAM, GONE, "manager", "Gone", "2026-11-04T23:00:00Z"), seat(TEAM, PEND, "manager", "Pia"), seat(ELSE, ELSE, "owner", "Else"),
     ],
   });
   const USERS = [
@@ -1140,7 +1140,7 @@ section("M add by email (EM1 → EM2 → EM3, 2026-11-05)");
   // unconfirmed branch (updateUserById) does NOT come back: a login that exists, confirmed or not, stays on the existing path
   const nameOn = (team: string) => (team.trim().toLowerCase() === BRAND.name.trim().toLowerCase() ? "" : ` on ${BRAND.name}`);
   let w = world();
-  let r = await post({ email: "  Nina.Novak@Example.com ", display_name: " Nina   Novak ", role: "member", daily_cap_usd: "10" });
+  let r = await post({ email: "  Nina.Novak@Example.com ", display_name: " Nina   Novak ", role: "manager", daily_cap_usd: "10" });
   const nMade = w.calls.filter((c) => c.fn === "createUser");
   const nPw = pwOf(nMade[0], 0);
   check("M EM4: an UNKNOWN email → 200 { added: \"new\", members, defaultCapUsd }; the route's log \"members: <actor> added <id> to <team> (new)\" — ids and the path only",
@@ -1151,7 +1151,7 @@ section("M add by email (EM1 → EM2 → EM3, 2026-11-05)");
       !w.calls.some((c) => c.fn === "updateUserById" || c.fn === "deleteUser"), w.calls.map((c) => c.fn));
   check("M EM4: … then TWO writes in order — the SEAT (the team, the new id, member, the folded name, the cap 10, added_by the actor, live), then the PROFILE (account_id = THE TEAM — the first sign-in lands in it, credits 0, the first FREE username \"nina.novak2\"); is_active never written",
     eq(strip(writes(w.m)), [
-      { table: "account_members", op: "upsert", payload: { account_id: TEAM, member_user_id: NEW, role: "member", display_name: "Nina Novak", daily_cap_usd: 10, added_by: OWNER, added_at: "<now>", removed_at: null }, where: [] },
+      { table: "account_members", op: "upsert", payload: { account_id: TEAM, member_user_id: NEW, role: "manager", display_name: "Nina Novak", daily_cap_usd: 10, added_by: OWNER, added_at: "<now>", removed_at: null }, where: [] },
       { table: "profiles", op: "update", payload: { account_id: TEAM, credits: 0, username: "nina.novak2" }, where: [["eq", "id", NEW]] },
     ]), strip(writes(w.m)));
   const n0 = w.sent[0];
@@ -1172,14 +1172,14 @@ section("M add by email (EM1 → EM2 → EM3, 2026-11-05)");
   const draws4 = w.calls.filter((c) => c.fn === "createUser").map((c) => pwOf(c, 0));
   check("M EM4: a new OWNER seat (the cap not read, the column's default); no role / no cap → a member at $25; accents dropped from the username (\"lea.muller\"); each add draws its own first password",
     r.status === 200 && r2.status === 200 && r.body?.added === "new" && r2.body?.added === "new" &&
-      eq(writes(w.m).filter((x) => x.table === "account_members").map((x) => [(x.payload as Obj).role, (x.payload as Obj).daily_cap_usd]), [["owner", 25], ["member", 25]]) &&
+      eq(writes(w.m).filter((x) => x.table === "account_members").map((x) => [(x.payload as Obj).role, (x.payload as Obj).daily_cap_usd]), [["owner", 25], ["manager", 25]]) &&
       (writes(w.m).filter((x) => x.table === "profiles")[1]?.payload as Obj)?.username === "lea.muller" && draws4.length === 2 && draws4[0] !== draws4[1] && draws4.every((p) => FP.FIRST_PASSWORD_RE.test(p)), strip(writes(w.m)));
   // the race: the listing said none, createUser says the address is taken → listed again → the EXISTING path (nothing made here)
   w = world({ users: [[], USERS], create: { error: { status: 422, code: "email_exists", message: "A user with this email address has already been registered" } } });
-  r = await post({ email: "else@gmail.com", display_name: "Else", role: "member" });
+  r = await post({ email: "else@gmail.com", display_name: "Else", role: "manager" });
   check("M EM4: the race — createUser says the address exists after the listing said none → listed AGAIN → the existing path: ONE write (the seat), ONE team email (\"You're on …\", no password) → \"existing\"; no deleteUser, no profile write",
     r.status === 200 && r.body?.added === "existing" && eq(w.calls.map((c) => c.fn), ["listUsers", "createUser", "listUsers", "mail"]) &&
-      eq(strip(writes(w.m)), [{ table: "account_members", op: "upsert", payload: { account_id: TEAM, member_user_id: ELSE, role: "member", display_name: "Else", daily_cap_usd: 25, added_by: OWNER, added_at: "<now>", removed_at: null }, where: [] }]) &&
+      eq(strip(writes(w.m)), [{ table: "account_members", op: "upsert", payload: { account_id: TEAM, member_user_id: ELSE, role: "manager", display_name: "Else", daily_cap_usd: 25, added_by: OWNER, added_at: "<now>", removed_at: null }, where: [] }]) &&
       w.sent.length === 1 && w.sent[0].body.subject === "You're on Ascensus Lab" && !PW_LIKE.test(String(w.sent[0].body.html) + String(w.sent[0].body.text)) && r.logs.includes(`members: ${OWNER} added ${ELSE} to ${TEAM} (existing)`),
     { r, calls: w.calls.map((c) => c.fn), w: strip(writes(w.m)) });
   w = world({ users: [[], []], create: { error: { status: 422, code: "email_exists", message: "A user with this email address has already been registered" } } });
@@ -1191,7 +1191,7 @@ section("M add by email (EM1 → EM2 → EM3, 2026-11-05)");
   check("M EM4: an address the auth service refuses → 400 \"Enter a valid email address.\", nothing written, nothing sent", r.status === 400 && r.body?.error === T.TEAM_COPY.badEmail && writes(w.m).length === 0 && w.sent.length === 0, r);
   // a failed send → everything the add wrote undone, in order: the seat, the profile row, the login
   w = world({ mail: { status: 422, message: "Invalid `to` field." } });
-  r = await post({ email: "nina@example.com", display_name: "Nina", role: "member" });
+  r = await post({ email: "nina@example.com", display_name: "Nina", role: "manager" });
   const uPw = pwOf(w.calls.find((c) => c.fn === "createUser"), 0);
   const uDel = w.calls.filter((c) => c.fn === "deleteUser");
   check("M EM4: the invitation fails (Resend 422) → 502 \"The email was not sent — nothing was changed. Try again.\"; undone IN ORDER: the seat deleted, the profile row deleted, then the login (deleteUser — after both)",
@@ -1204,7 +1204,7 @@ section("M add by email (EM1 → EM2 → EM3, 2026-11-05)");
     r.logs.includes("mail: You're invited to Ascensus Lab → nina@example.com not sent: 422 Invalid `to` field.") && !!uPw &&
       !r.logs.some((l) => l.includes(KEY) || l.includes(uPw) || l.includes("<html") || l.includes("<!doctype")) && !r.logs.some((l) => / added /.test(l)) && !JSON.stringify(r.body).includes(uPw), r.logs);
   w = world({ fail: (q) => (q.table === "profiles" && q.cols === "id, username" ? { message: "the database went away" } : null) });
-  r = await post({ email: "nina@example.com", display_name: "Nina", role: "member" });
+  r = await post({ email: "nina@example.com", display_name: "Nina", role: "manager" });
   check("M EM4: any other failure after the createUser (here the profile read) → undone the same way (the seat, the profile, the login) and answered as an error (500 — not 502), no email",
     r.status === 500 && r.body?.error !== T.TEAM_COPY.mailFailed &&
       eq(writes(w.m).map((x) => [x.table, x.op]), [["account_members", "upsert"], ["account_members", "delete"], ["profiles", "delete"]]) &&
@@ -1212,13 +1212,13 @@ section("M add by email (EM1 → EM2 → EM3, 2026-11-05)");
 
   // ── a login that EXISTS (EM2's existing path — EM3: the only one) ──
   w = world();
-  r = await post({ email: "Else@Gmail.com", display_name: "Else E.", role: "member" });
+  r = await post({ email: "Else@Gmail.com", display_name: "Else E.", role: "manager" });
   // EM3 REPIN (+ the route's log line, EM2's "(new)" one retired with the new path)
   check("M an EXISTING confirmed login (any account — a gmail one) → 200 { added: \"existing\" }; the route's log \"members: <actor> added <id> to <team> (existing)\"",
     r.status === 200 && r.body?.added === "existing" && Array.isArray(r.body?.members) && r.body?.defaultCapUsd === 25 && r.logs.includes(`members: ${OWNER} added ${ELSE} to ${TEAM} (existing)`), r);
   check("M … the login is never touched: no createUser, no updateUserById, no deleteUser", !w.calls.some((c) => ["createUser", "updateUserById", "deleteUser"].includes(c.fn)), w.calls.map((c) => c.fn));
   check("M … ONE write: the seat; the person's profile untouched (they switch to the team in the menu)",
-    eq(strip(writes(w.m)), [{ table: "account_members", op: "upsert", payload: { account_id: TEAM, member_user_id: ELSE, role: "member", display_name: "Else E.", daily_cap_usd: 25, added_by: OWNER, added_at: "<now>", removed_at: null }, where: [] }]), strip(writes(w.m)));
+    eq(strip(writes(w.m)), [{ table: "account_members", op: "upsert", payload: { account_id: TEAM, member_user_id: ELSE, role: "manager", display_name: "Else E.", daily_cap_usd: 25, added_by: OWNER, added_at: "<now>", removed_at: null }, where: [] }]), strip(writes(w.m)));
   const t0 = w.sent[0]?.body ?? {};
   check("M … then ONE email (after the seat): \"You're on Ascensus Lab\" (the team's self row), the login, Sign in → /login, the Forgot link; NO password in it",
     w.sent.length === 1 && w.calls.find((c) => c.fn === "mail")?.writesBefore === 1 && eq(t0.to, ["else@gmail.com"]) && t0.subject === "You're on Ascensus Lab" &&
@@ -1233,31 +1233,31 @@ section("M add by email (EM1 → EM2 → EM3, 2026-11-05)");
     r.status === 200 && writes(w.m).length === 1 && (writes(w.m)[0]?.payload as Obj)?.role === "owner" && (writes(w.m)[0]?.payload as Obj)?.daily_cap_usd === 25, strip(writes(w.m)));
   w = world();
   r = await post({ email: "else@gmail.com", display_name: "Else" });
-  check("M no role, no cap → a member seat at $25", r.status === 200 && eq([(writes(w.m)[0]?.payload as Obj)?.role, (writes(w.m)[0]?.payload as Obj)?.daily_cap_usd], ["member", 25]), strip(writes(w.m)));
+  check("M no role, no cap → a member seat at $25", r.status === 200 && eq([(writes(w.m)[0]?.payload as Obj)?.role, (writes(w.m)[0]?.payload as Obj)?.daily_cap_usd], ["manager", 25]), strip(writes(w.m)));
   w = world();
-  r = await post({ email: "mia@ascensuslab.com", display_name: "Mia", role: "member" });
+  r = await post({ email: "mia@ascensuslab.com", display_name: "Mia", role: "manager" });
   check("M a login with a LIVE seat on the team → 409 \"That person is already on the team.\", nothing written, nothing sent",
     r.status === 409 && r.body?.error === T.TEAM_COPY.alreadyOnTeam && writes(w.m).length === 0 && !w.calls.some((c) => c.fn !== "listUsers"), { r, calls: w.calls });
   w = world();
-  r = await post({ email: "daniel@ascensuslab.com", display_name: "Daniel", role: "member" });
+  r = await post({ email: "daniel@ascensuslab.com", display_name: "Daniel", role: "manager" });
   check("M adding yourself (an owner seat) → 409 too — an owner seat is never turned into a member here", r.status === 409 && writes(w.m).length === 0 && w.sent.length === 0, r);
   w = world();
-  r = await post({ email: "gone@gmail.com", display_name: "Gone Again", role: "member", daily_cap_usd: 5 });
+  r = await post({ email: "gone@gmail.com", display_name: "Gone Again", role: "manager", daily_cap_usd: 5 });
   check("M a REMOVED seat comes back (Daniel's daniel → the gmail again): ONE write — the seat upserted live (removed_at null) — then the team email; the login never touched",
     r.status === 200 && r.body?.added === "existing" && w.sent.length === 1 && !w.calls.some((c) => ["createUser", "updateUserById", "deleteUser"].includes(c.fn)) && eq(strip(writes(w.m)), [
-      { table: "account_members", op: "upsert", payload: { account_id: TEAM, member_user_id: GONE, role: "member", display_name: "Gone Again", daily_cap_usd: 5, added_by: OWNER, added_at: "<now>", removed_at: null }, where: [] },
+      { table: "account_members", op: "upsert", payload: { account_id: TEAM, member_user_id: GONE, role: "manager", display_name: "Gone Again", daily_cap_usd: 5, added_by: OWNER, added_at: "<now>", removed_at: null }, where: [] },
     ]), strip(writes(w.m)));
   // EM3 REPIN (2026-11-05): EM2 treated an unconfirmed login as NEW (updateUserById + a first password + the profile + the access
   // email) — EM3: a login is a login (it can still use Forgot, whose link confirms it): the seat + the team email
   w = world();
-  r = await post({ email: "Uma@Example.com", display_name: "Uma U.", role: "member" });
+  r = await post({ email: "Uma@Example.com", display_name: "Uma U.", role: "manager" });
   check("M EM3: a login never confirmed (an EM1 invite never finished) → the EXISTING path: ONE write (the seat), ONE team email (the Forgot link, no password) → \"existing\"; NO updateUserById, no createUser, no profile write",
     r.status === 200 && r.body?.added === "existing" && !w.calls.some((c) => ["createUser", "updateUserById", "deleteUser"].includes(c.fn)) &&
-      eq(strip(writes(w.m)), [{ table: "account_members", op: "upsert", payload: { account_id: TEAM, member_user_id: UNC, role: "member", display_name: "Uma U.", daily_cap_usd: 25, added_by: OWNER, added_at: "<now>", removed_at: null }, where: [] }]) &&
+      eq(strip(writes(w.m)), [{ table: "account_members", op: "upsert", payload: { account_id: TEAM, member_user_id: UNC, role: "manager", display_name: "Uma U.", daily_cap_usd: 25, added_by: OWNER, added_at: "<now>", removed_at: null }, where: [] }]) &&
       w.sent.length === 1 && eq(w.sent[0].body.to, ["uma@example.com"]) && w.sent[0].body.subject === "You're on Ascensus Lab" && String(w.sent[0].body.text).includes("Forgot your password? https://www.ascensuslab.com/login?view=forgot") &&
       !PW_LIKE.test(String(w.sent[0].body.html) + String(w.sent[0].body.text)), { r, calls: w.calls.map((c) => c.fn), w: strip(writes(w.m)) });
   w = world();
-  r = await post({ email: "pia@example.com", display_name: "Pia P.", role: "member" });
+  r = await post({ email: "pia@example.com", display_name: "Pia P.", role: "manager" });
   check("M EM3: an unconfirmed login with a LIVE seat → 409 alreadyOnTeam like any login (EM2 overwrote it), nothing written or sent, the login never touched",
     r.status === 409 && r.body?.error === T.TEAM_COPY.alreadyOnTeam && writes(w.m).length === 0 && w.sent.length === 0 && !w.calls.some((c) => c.fn !== "listUsers"), { r, calls: w.calls.map((c) => c.fn) });
   // EM4: the race (createUser said "exists" after the listing said none → listed again) is pinned on the new path above;
@@ -1265,26 +1265,26 @@ section("M add by email (EM1 → EM2 → EM3, 2026-11-05)");
 
   // ── no sending key · a failed send ──
   w = world({ mail: { key: null } });
-  r = await post({ email: "nina@example.com", display_name: "Nina", role: "member" });
+  r = await post({ email: "nina@example.com", display_name: "Nina", role: "manager" });
   check("M no sending key (mailReady false) → 503 \"Email is not set up on this server.\" FIRST: nothing listed, written or sent; the log names the env",
     r.status === 503 && r.body?.error === T.TEAM_COPY.mailNotSetUp && T.TEAM_COPY.mailNotSetUp === "Email is not set up on this server." && w.calls.length === 0 && writes(w.m).length === 0 &&
       r.logs.includes("mail: RESEND_API_KEY missing"), { r, calls: w.calls });
   // EM3 REPIN: EM2's "a NEW address whose email fails → the seat, the profile, the login undone in order" → makeLogin's (below);
   // its log check repinned here on a login that exists (EM4: the new path's own undo is pinned above)
   w = world({ mail: { status: 422, message: "Invalid `to` field." } });
-  r = await post({ email: "else@gmail.com", display_name: "Else", role: "member" });
+  r = await post({ email: "else@gmail.com", display_name: "Else", role: "manager" });
   check("M an EXISTING login whose email fails (Resend 422) → 502 \"The email was not sent — nothing was changed. Try again.\"; the seat deleted again; the log: the status and Resend's words — never the key, never the body",
     r.status === 502 && r.body?.error === T.TEAM_COPY.mailFailed && T.TEAM_COPY.mailFailed === "The email was not sent — nothing was changed. Try again." &&
       eq(writes(w.m).map((x) => [x.table, x.op]), [["account_members", "upsert"], ["account_members", "delete"]]) &&
       r.logs.includes("mail: You're on Ascensus Lab → else@gmail.com not sent: 422 Invalid `to` field.") && !r.logs.some((l) => l.includes(KEY) || l.includes("<html") || l.includes("<!doctype")) &&
       !r.logs.some((l) => / added /.test(l)), { r, logs: r.logs });
   w = world({ mail: { throws: "fetch failed" } });
-  r = await post({ email: "else@gmail.com", display_name: "Else", role: "member" });
+  r = await post({ email: "else@gmail.com", display_name: "Else", role: "manager" });
   check("M an EXISTING login whose email fails (the network) → 502, the seat it had none of deleted again; the login never touched",
     r.status === 502 && r.body?.error === T.TEAM_COPY.mailFailed && eq(writes(w.m).map((x) => [x.table, x.op]), [["account_members", "upsert"], ["account_members", "delete"]]) &&
       eq(writes(w.m)[1].where, [["eq", "account_id", TEAM], ["eq", "member_user_id", ELSE]]) && !w.calls.some((c) => ["createUser", "updateUserById", "deleteUser"].includes(c.fn)), { r, w: writes(w.m) });
   w = world({ mail: { status: 500, message: "Internal server error" } });
-  r = await post({ email: "gone@gmail.com", display_name: "Gone Again", role: "member" });
+  r = await post({ email: "gone@gmail.com", display_name: "Gone Again", role: "manager" });
   const back = writes(w.m)[1];
   check("M a REMOVED seat whose email fails → 502, the seat put back as it was (removed, its old name and date) — nothing changed",
     r.status === 502 && eq(writes(w.m).map((x) => [x.table, x.op]), [["account_members", "upsert"], ["account_members", "update"]]) &&
@@ -1292,7 +1292,7 @@ section("M add by email (EM1 → EM2 → EM3, 2026-11-05)");
       eq(back?.where, [["eq", "account_id", TEAM], ["eq", "member_user_id", GONE]]), { r, w: writes(w.m) });
   // EM3 REPIN: EM2's unconfirmed login (updateUserById, the profile, the seat put back, the login kept) → the existing path's undo
   w = world({ mail: { status: 429, message: "Too many requests" } });
-  r = await post({ email: "uma@example.com", display_name: "Uma U.", role: "member" });
+  r = await post({ email: "uma@example.com", display_name: "Uma U.", role: "manager" });
   check("M EM3: an UNCONFIRMED login whose email fails (Resend 429) → 502, the seat it had none of deleted again; the login never touched (no updateUserById, no deleteUser), no profile write",
     r.status === 502 && r.body?.error === T.TEAM_COPY.mailFailed && !w.calls.some((c) => ["createUser", "updateUserById", "deleteUser"].includes(c.fn)) &&
       eq(writes(w.m).map((x) => [x.table, x.op]), [["account_members", "upsert"], ["account_members", "delete"]]) && eq(writes(w.m)[1].where, [["eq", "account_id", TEAM], ["eq", "member_user_id", UNC]]), { r, w: writes(w.m) });
@@ -1304,17 +1304,17 @@ section("M add by email (EM1 → EM2 → EM3, 2026-11-05)");
   const personal = memDb({ profiles: [{ id: OWNER, is_active: true, username: "daniel", account_id: OWNER }], account_members: [seat(OWNER, OWNER, "owner", "Daniel")] });
   (personal.db as Any).auth = (w.m.db as Any).auth;
   AR.setSessionDeps({ claims: async () => ({ sub: OWNER }), admin: () => personal.db });
-  r = await post({ email: "nina@example.com", display_name: "Nina", role: "member" });
+  r = await post({ email: "nina@example.com", display_name: "Nina", role: "manager" });
   check("M a PERSONAL account (the person acts for themself) → 403 \"Add members from inside a team.\", nothing listed, sent or written",
     r.status === 403 && r.body?.error === T.TEAM_COPY.inviteFromTeam && w.calls.length === 0 && writes(personal).length === 0, { r, calls: w.calls });
   w = world({ sub: MEMBER });
-  r = await post({ email: "nina@example.com", display_name: "Nina", role: "member" });
+  r = await post({ email: "nina@example.com", display_name: "Nina", role: "manager" });
   check("M a MEMBER of the team → 403 \"Only the account's owner manages its members.\", nothing sent", r.status === 403 && r.body?.error === T.TEAM_COPY.notOwner && w.calls.length === 0, r);
   w = world();
   const bads = [
     await post({ email: "nina", display_name: "Nina" }), await post({ email: "", display_name: "Nina" }), await post({ display_name: "Nina" }),
     await post({ email: "nina@example.com", display_name: "  " }), await post({ email: "nina@example.com", display_name: "x".repeat(41) }),
-    await post({ email: "nina@example.com", display_name: "Nina", role: "admin" }), await post({ email: "nina@example.com", display_name: "Nina", role: "member", daily_cap_usd: 1001 }),
+    await post({ email: "nina@example.com", display_name: "Nina", role: "admin" }), await post({ email: "nina@example.com", display_name: "Nina", role: "manager", daily_cap_usd: 1001 }),
     await post(["nina@example.com"]),
   ];
   check("M bad input → 400 in words (email · email · email · name · name · role · cap · not an object), nothing listed, sent or written",
@@ -1380,7 +1380,7 @@ section("M add by email (EM1 → EM2 → EM3, 2026-11-05)");
     check("M no team write switches a login off or on: teamStore never writes profiles.is_active; DELETE refuses the self row then your own seat, then calls forgetSession(id) right after removeMember",
       !/update\(\{[^}]*is_active/.test(ts2) && !/is_active: (true|false)/.test(ts2) && /await removeMember\(admin, o\.accountId, id\);\n[^\n]*\n    forgetSession\(id\);/.test(rs2) &&
         /if \(id === o\.accountId\) return answer\(\{ error: TEAM_COPY\.ownerFixed \}, 400\);\n[^\n]*\n  if \(id === o\.actorId\) return answer\(\{ error: TEAM_COPY\.notYourself \}, 400\);/.test(rs2) &&
-        /export async function removeMember[\s\S]*?await liveSeat\(admin, accountId, id\);[\s\S]*?\.is\("removed_at", null\);/.test(ts2) && !/removeMember[\s\S]{0,400}\.eq\("role", "member"\)/.test(ts2));
+        /export async function removeMember[\s\S]*?await liveSeat\(admin, accountId, id\);[\s\S]*?\.is\("removed_at", null\);/.test(ts2) && !/removeMember[\s\S]{0,400}\.eq\("role", "manager"\)/.test(ts2));
     check("M the Remove confirm says they fall back to their personal account (not \"can no longer sign in\")",
       T.TEAM_COPY.removeBody === "They fall back to their personal account. What they made in the team stays, signed with their name.");
   }
@@ -1554,8 +1554,8 @@ section("M add by email (EM1 → EM2 → EM3, 2026-11-05)");
 
   // ── the pure parts ──
   check("M readInviteInput: trimmed + lower-cased address, folded name, role (none → member), the cap to the cent (none → $25); an owner's cap = the default",
-    eq(T.readInviteInput({ email: " A@B.co ", display_name: " Mia  K. ", role: "member", daily_cap_usd: "$12.345" }), { ok: { email: "a@b.co", displayName: "Mia K.", role: "member", dailyCapUsd: 12.35 } }) &&
-      eq(T.readInviteInput({ email: "a@b.co", display_name: "Mia" }), { ok: { email: "a@b.co", displayName: "Mia", role: "member", dailyCapUsd: 25 } }) &&
+    eq(T.readInviteInput({ email: " A@B.co ", display_name: " Mia  K. ", role: "manager", daily_cap_usd: "$12.345" }), { ok: { email: "a@b.co", displayName: "Mia K.", role: "manager", dailyCapUsd: 12.35 } }) &&
+      eq(T.readInviteInput({ email: "a@b.co", display_name: "Mia" }), { ok: { email: "a@b.co", displayName: "Mia", role: "manager", dailyCapUsd: 25 } }) &&
       eq(T.readInviteInput({ email: "a@b.co", display_name: "Mia", role: "owner", daily_cap_usd: -5 }), { ok: { email: "a@b.co", displayName: "Mia", role: "owner", dailyCapUsd: 25 } }) &&
       eq(T.readInviteInput({ email: `${"a".repeat(250)}@b.co`, display_name: "Mia" }), { error: T.TEAM_COPY.badEmail }) && eq(T.readInviteInput(null), { error: T.TEAM_COPY.badEmail }));
   check("M usernameCandidates: a client-domain address → its local part; else the name's slug, else the address's; then 2 … 9 within 32 characters; nothing usable → []",
@@ -1818,7 +1818,7 @@ section("N Settings — the keys, the connectors, the team (ST1, 2026-11-05)");
   const PKm = (await import("@/components/ui/ProviderKeyPanel")) as Any;
   const Panel = (PKm.default?.default ?? PKm.default) as Comp;
   const TEAM = "55555555-5555-4555-8555-555555555555";
-  const seedOf = (role: "owner" | "member"): Any => ({
+  const seedOf = (role: "owner" | "manager"): Any => ({
     mode: true, role, account: { id: TEAM, name: "Ascensus Lab" }, actor: { id: MEMBER, name: "Mia K." },
     people: [{ id: MEMBER, name: "Mia K." }], workspaces: { personal: { id: MEMBER, name: "Mia K." }, teams: [{ id: TEAM, name: "Ascensus Lab", role }], current: TEAM },
   });
@@ -1832,8 +1832,8 @@ section("N Settings — the keys, the connectors, the team (ST1, 2026-11-05)");
     openrouter: stateOf([key("o1", "LLM", "7d4e", true)]),
     runpod: stateOf([]),
   };
-  const box = (role: "owner" | "member") => renderToStaticMarkup(h(TeamProvider, { team: seedOf(role) }, h(KeyMetaProvider, { initial: states }, h(KeysBox, {}))));
-  const mem = box("member");
+  const box = (role: "owner" | "manager") => renderToStaticMarkup(h(TeamProvider, { team: seedOf(role) }, h(KeyMetaProvider, { initial: states }, h(KeysBox, {}))));
+  const mem = box("manager");
   const own = box("owner");
   check("N the Keys box for a MEMBER seat: the keys listed as before (name, ····last4, which is active) — NO + Add key, NO switch, NO ✎ rename, NO ✕ delete; the one line \"Only the owner manages the account's keys.\" under the title",
     (mem.match(/data-key-row="/g) ?? []).length === 3 && /data-key-name="true"[^>]*>Main</.test(mem) && /data-key-last4="true">····f3a1</.test(mem) && /data-key-active="true"/.test(mem) &&
@@ -1846,10 +1846,10 @@ section("N Settings — the keys, the connectors, the team (ST1, 2026-11-05)");
     (own.match(/data-key-add="true"/g) ?? []).length === 3 && (own.match(/data-key-activate="true"/g) ?? []).length === 3 && (own.match(/data-key-rename="true"/g) ?? []).length === 3 &&
       (own.match(/data-key-delete="true"/g) ?? []).length === 3 && !/data-keys-owner-only/.test(own) && !/data-key-active-mark/.test(own) && !/data-keys-read-only/.test(own));
   // the key dialog's panel (KeyMeta opens it from a 428, "+ Add key", the run sheet, the Studio, the Playground, the menu's key row)
-  const panel = (role: "owner" | "member", provider: string, adding = false) =>
+  const panel = (role: "owner" | "manager", provider: string, adding = false) =>
     renderToStaticMarkup(h(TeamProvider, { team: seedOf(role) }, h(Panel, { provider, meta: states[provider], onChange: () => {}, adding })));
-  const pmA = panel("member", "atlas", true);
-  const pmR = panel("member", "runpod");
+  const pmA = panel("manager", "atlas", true);
+  const pmR = panel("manager", "runpod");
   check("N the key dialog for a MEMBER: the active key's line + the one line in place of the add form (even opened on it); no Add a key, no field, no Save; the way to Settings › Keys",
     /data-atlas-key-active="a1"/.test(pmA) && /Main ····f3a1/.test(pmA) && /data-keys-owner-only="true"[^>]*>Only the owner manages the account&#x27;s keys\.</.test(pmA) &&
       !/data-atlas-key-value|data-atlas-key-save|data-atlas-key-add|data-atlas-key-name|type="password"/.test(pmA) && /href="\/settings#keys"[^>]*>See the keys in Settings</.test(pmA) &&
@@ -1909,7 +1909,7 @@ section("O your account — the username (LG1 §6, 2026-11-05)");
       profiles: baseProfiles(),
       account_members: [
         { account_id: TEAM, member_user_id: OWNER, role: "owner", display_name: "Daniel", removed_at: null },
-        { account_id: TEAM, member_user_id: MEMBER, role: "member", display_name: "Mia K.", removed_at: null },
+        { account_id: TEAM, member_user_id: MEMBER, role: "manager", display_name: "Mia K.", removed_at: null },
       ],
     });
     let listed = 0;
@@ -2117,7 +2117,7 @@ section("P the own-file rule's owner-id set (OF1, 2026-11-05 — src/lib/storage
     { account_id: TEAM, member_user_id: DAN, role: "owner", display_name: "Daniel", removed_at: null },
     { account_id: TEAM, member_user_id: ADMIN, role: "owner", display_name: "Admin", removed_at: null },
     // a seat that is NOT an allowlisted former owner: its id never joins the team's set
-    { account_id: TEAM, member_user_id: ELSE, role: "member", display_name: "Solo", removed_at: null },
+    { account_id: TEAM, member_user_id: ELSE, role: "manager", display_name: "Solo", removed_at: null },
   ];
   const as = (sub: string, tables: Tables, opts: Parameters<typeof memDb>[1] = {}) => {
     const mm = memDb(tables, opts);
@@ -2289,7 +2289,7 @@ section("X the event log + Settings › Activity (WD1 parts 6 + 7, 2026-11-06)")
   EV.setEventDeps({ write: (r) => void sink.push(r as unknown as Obj), schedule: (w) => void runs.push(w()) });
   const tables = () => ({
     profiles: [{ id: OWNER, is_active: true, username: "daniel", account_id: OWNER }, { id: MEMBER, is_active: true, username: "mia", account_id: OWNER }],
-    account_members: [{ account_id: OWNER, member_user_id: OWNER, role: "owner", display_name: "Daniel", removed_at: null, added_at: "2026-11-04T00:00:00Z" }, { account_id: OWNER, member_user_id: MEMBER, role: "member", display_name: "Mia K.", removed_at: null, added_at: "2026-11-04T01:00:00Z" }],
+    account_members: [{ account_id: OWNER, member_user_id: OWNER, role: "owner", display_name: "Daniel", removed_at: null, added_at: "2026-11-04T00:00:00Z" }, { account_id: OWNER, member_user_id: MEMBER, role: "manager", display_name: "Mia K.", removed_at: null, added_at: "2026-11-04T01:00:00Z" }],
   });
   const session = (sub: string, op: string | null, t: Tables = tables(), opts: Parameters<typeof memDb>[1] = {}) => {
     const m = memDb(t, opts);
