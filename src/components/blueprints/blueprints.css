@@ -440,7 +440,6 @@ button.bp-media.vid{cursor:default}
 .bp-athint{margin-top:6px;font-size:11.5px;line-height:1.5;color:var(--m-mute)}
 .bp-athint b{font-weight:600;color:var(--m-ink)}
 
-/* BP12: her pictures and templates one tap away under the step's pictures (the Studio's rows), the size as rectangles */
-.bp-hers{margin-top:12px}
+/* BP12: the size as rectangles (the Studio's ShapePicker) */
 .bp-shape{display:flex;flex-direction:column;gap:8px;padding:10px 0 12px;box-shadow:inset 0 -1px 0 var(--m-edge)}
 .bp-shape>.l{font-size:13px}
