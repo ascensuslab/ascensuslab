@@ -3,7 +3,7 @@
 // Trending's tiles. The grid: `repeat({n}, minmax(0,1fr))`, gap 2, padding 2 — 6 columns by default, − / + step
 // 9 · 8 · 7 · 6 · 5 · 4; the squares switch crops to 1:1 at 50% 22%. The phone: 2 across.
 // A tile = the media (a <button>, 9:16, carousels 3:4) and the info under it. On the media: the region code and, right
-// of it, a small tag with who added the trend (not in the library), the
+// of it, a small tag with who added the trend and the day (not in the library), the
 // duration or a carousel's `1/{N}`, OUR character's chip, the network glyph, Done or Queued — "Done for {character}" /
 // "Queued in run {run}, for {character}". Under it (Trending): the handle, `↗ Open original · {host}`, the caption. The
 // library: no chip; the caption on two lines, then the date, the done check, ↗ Open original and ↓ Download original.
@@ -207,7 +207,8 @@ export function ReelTileView({ t, id, media, square, phone, open, library, selec
             {t.region}
             {t.by && (
               <span className="by" title={t.by.tip}>
-                {t.by.name}
+                <span className="nm">{t.by.name}</span>
+                {t.by.date && <span className="dt">· {t.by.date}</span>}
               </span>
             )}
           </span>

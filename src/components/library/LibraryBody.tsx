@@ -27,7 +27,7 @@ import { confirm } from "@/components/ui/Dialog";
 import { toast } from "@/components/ui/feedback";
 import { fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
 import { invalidate } from "@/lib/clientCache";
-import { saverName } from "@/lib/team";
+import { savedOnDate, saverName, saverRowOf } from "@/lib/team";
 import { useTeam } from "@/lib/useTeam";
 import { imageSize } from "@/lib/imageSize";
 import { parallel } from "@/lib/parallel";
@@ -848,13 +848,15 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     const on = sel.has(it.id);
     const editing = renaming?.id === it.id;
     const by = saverName(team.mode, it.uploaded_by, people);
+    const on_ = savedOnDate(it.created_at);
     const img = (
       <>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={thumbUrl(it.url, 200)} alt={slug} loading="lazy" decoding="async" draggable={false} onError={thumbFallback} />
         {by && (
-          <span className="by" title={`${LIB_COPY.addedBy}: ${by}`}>
-            {by}
+          <span className="by" title={`${LIB_COPY.addedBy}: ${saverRowOf(by, it.created_at)}`}>
+            <span className="nm">{by}</span>
+            {on_ && <span className="dt">· {on_}</span>}
           </span>
         )}
       </>
