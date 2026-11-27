@@ -3,14 +3,14 @@
 // The drawing surface: the picture as big as the stage allows, the marks over it as SVG in the picture's own pixels
 // (so they land in the same place on the full-size copy the model gets — render.ts), and the tools above it: Move,
 // Box, Circle, Arrow, Brush, Text, Picture (any picture put on top; Move drags it, its corner handle resizes it, Delete
-// removes it), six colours (red first), three line widths, Undo, Redo, Clear. Pictures dropped on the stage (files from
+// removes it), any colour (red to start), three line widths, Undo, Redo, Clear. Pictures dropped on the stage (files from
 // the computer, or a picture dragged from the page) go on top where they are dropped; with no picture yet the parent
 // makes the first one the canvas. Pointer events, so a
 // finger draws like a mouse; the surface takes no scrolling touches (touch-action: none).
 
 import { useEffect, useRef, useState, type DragEvent as ReactDragEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import {
-  COLORS, COLOR_NAMES, MARK_FONT, PIC_DRAG_TYPE, SIZES, SIZE_NAMES, TOOLS, arrowHead, boxOf, brushPath, fontOf, imageAt, isEmptyMark, placedImage, strokeOf,
+  DEFAULT_COLOR, MARK_FONT, PIC_DRAG_TYPE, SIZES, SIZE_NAMES, TOOLS, arrowHead, boxOf, brushPath, fontOf, imageAt, isEmptyMark, placedImage, strokeOf,
   type Mark, type MarkSize, type Tool,
 } from "@/lib/edit/edit";
 import { useFit, useNaturalSize } from "./useFit";
@@ -85,7 +85,7 @@ export default function MarkCanvas({ url, marks, onMarks, onPickPicture, onDropP
   empty: ReactNode;
 }) {
   const [tool, setTool] = useState<Tool>("rect");
-  const [color, setColor] = useState<string>(COLORS[0]);
+  const [color, setColor] = useState<string>(DEFAULT_COLOR);
   const [size, setSize] = useState<MarkSize>("m");
   // the marks as they were before each change, and the changes undone (whole lists: a move is undone like a stroke)
   const [past, setPast] = useState<Mark[][]>([]);
@@ -307,13 +307,11 @@ export default function MarkCanvas({ url, marks, onMarks, onPickPicture, onDropP
         <button type="button" className="bp-hbtn ed-addpic" onClick={addPicture} disabled={!nat} title="Put a picture on top">
           {ICON.picture} <span className="lb">Picture</span>
         </button>
-        <div className="ed-colors" role="group" aria-label="Colour">
-          {COLORS.map((c) => (
-            <button key={c} type="button" className={color === c ? "on" : undefined} aria-pressed={color === c} onClick={() => setColor(c)} title={COLOR_NAMES[c]} aria-label={COLOR_NAMES[c]}>
-              <span style={{ background: c }} />
-            </button>
-          ))}
-        </div>
+        <label className="ed-color" title="Colour: tap to pick any">
+          <span className="sw" style={{ background: color }} />
+          <span className="lb">Colour</span>
+          <input type="color" value={color} onChange={(e) => setColor(e.target.value)} aria-label="Colour" />
+        </label>
         <div className="bp-seg ed-seg sizes" role="group" aria-label="Line width">
           {SIZES.map((s) => (
             <button key={s} type="button" className={size === s ? "on" : undefined} aria-pressed={size === s} onClick={() => setSize(s)} title={SIZE_NAMES[s]} aria-label={SIZE_NAMES[s]}>

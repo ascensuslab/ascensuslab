@@ -32,8 +32,8 @@ export const TOOLS: { key: Tool; label: string }[] = [
   { key: "brush", label: "Brush" },
   { key: "text", label: "Text" },
 ];
-export const COLORS = ["#ff2d2d", "#ffd400", "#22c55e", "#2f7bff", "#ffffff", "#111111"] as const;
-export const COLOR_NAMES: Record<(typeof COLORS)[number], string> = { "#ff2d2d": "Red", "#ffd400": "Yellow", "#22c55e": "Green", "#2f7bff": "Blue", "#ffffff": "White", "#111111": "Black" };
+/** the marks' colour until another is picked (any colour can be picked) */
+export const DEFAULT_COLOR = "#ff2d2d";
 export const SIZES = ["s", "m", "l"] as const;
 export type MarkSize = (typeof SIZES)[number];
 export const SIZE_NAMES: Record<MarkSize, string> = { s: "Thin", m: "Medium", l: "Thick" };

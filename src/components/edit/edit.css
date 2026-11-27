@@ -30,10 +30,12 @@
 .ed-seg .dot.s{width:4px;height:4px}
 .ed-seg .dot.m{width:7px;height:7px}
 .ed-seg .dot.l{width:11px;height:11px}
-.ed-colors{display:flex;align-items:center;gap:4px}
-.ed-colors button{width:26px;height:26px;border-radius:13px;display:flex;align-items:center;justify-content:center}
-.ed-colors button span{width:18px;height:18px;border-radius:9px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.18),0 0 0 1px var(--m-edge-2)}
-.ed-colors button.on{box-shadow:0 0 0 2px var(--m-ink)}
+/* the colour: a swatch over the browser's own colour picker (any colour) */
+.ed-color{position:relative;height:32px;padding:0 10px 0 6px;border-radius:6px;box-shadow:inset 0 0 0 1px var(--m-edge-2);display:flex;align-items:center;gap:7px;
+  font-size:12.5px;font-weight:500;cursor:pointer}
+.ed-color:hover{background:var(--m-glass-2)}
+.ed-color .sw{width:20px;height:20px;border-radius:10px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.2),0 0 0 1px var(--m-edge-2)}
+.ed-color input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0;padding:0}
 .ed-acts{display:flex;align-items:center;gap:6px}
 .ed-addpic{height:32px}
 .ed-addpic svg{flex:none}
@@ -86,15 +88,13 @@
   .ed-tools .sp{display:none}
   .ed-addpic{order:1;height:36px;padding:0 10px}
   .ed-addpic .lb{display:inline}
-  .ed-colors{order:2}
+  .ed-color{order:2;height:36px}
   .ed-seg.sizes{order:3;margin-left:auto}
   .ed-acts{order:4;margin-left:auto}
   .ed-seg button .lb{display:none}
   .ed-seg button{width:38px;padding:0}
   .ed-seg{height:36px}
   .ed-seg.sizes button{width:34px}
-  .ed-colors button{width:30px;height:30px;border-radius:15px}
-  .ed-colors button span{width:20px;height:20px;border-radius:10px}
   .ed-acts .lb{display:none}
   .ed-acts .bp-hbtn.rmpic{width:auto;padding:0 10px;gap:6px}
   .ed-acts .rmpic .lb{display:inline}
