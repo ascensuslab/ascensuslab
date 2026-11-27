@@ -41,6 +41,9 @@ highlight covers.
 tabular. Sentence case, no emoji.
 
 ## The pieces
+- **Title row** — every page: 60 high, padding 0 16, the title 20/600 (a crumb's parent mute 500), the meta 12.5 mute
+  beside it, its controls 28 on the right, the light hairline under it. Library, Saved and Trending carry it as row 1 of
+  their band (60 + the 44 filter row; the grid from 153); the Carousel's `‹ Studio` sits in it as on Templates.
 - **Main action** — black (`--m-btn`), radius 6, 34 in a foot or bar, 28 inline among quiet buttons, 13/600, the price on it.
 - **Quiet button** — transparent, the `--m-edge-2` ring, radius 6, 28, 12.5/500, hover `--m-glass-2`.
 - **Filter chip** — a button: 28 (26 in a menu), radius 6, the ring; on = black. A small tag that is only a label (≤ 22) is radius 3.

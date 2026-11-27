@@ -1178,11 +1178,12 @@ const actsOf = (x: string) => [...between(x, '<div class="acts">', '</div></div>
   ], [true, true, true, true, true, true]);
   const css = cssOf("src/components/library/library.css");
   const ghostCss = css.slice(css.indexOf(".lib-drag-ghost{"));
-  check("(I) library.css: off-screen and painted (fixed at top:-1000px, never display:none); 96 × 171 thumbs (9:16 — the desktop tiles' shape), radius 6, the hairline edge + the tiles' lift, 6 px right / up a place; the badge 20 px round, 11/600 tabular, ink on --m-solid", [
+  // DS1 (2026-11-27) repin: the count badge is a tag, radius 4 (var(--r-icon)) — no circles but switches
+  check("(I) library.css: off-screen and painted (fixed at top:-1000px, never display:none); 96 × 171 thumbs (9:16 — the desktop tiles' shape), radius 6, the hairline edge + the tiles' lift, 6 px right / up a place; the badge 20 px, radius 4, 11/600 tabular, ink on --m-solid", [
     /\.lib-drag-ghost\{position:fixed;left:0;top:-1000px;width:128px;height:211px;pointer-events:none;/.test(css), /display:\s*none|visibility:\s*hidden|opacity:\s*0/.test(ghostCss),
     /\.lib-drag-ghost \.t\{position:absolute;left:calc\(8px \+ var\(--i\) \* 6px\);top:calc\(22px - var\(--i\) \* 6px\);width:96px;height:171px;box-sizing:border-box;border-radius:6px;overflow:hidden;background:#fff;\s*box-shadow:0 0 0 1px var\(--m-edge-2\),var\(--m-lift\)\}/.test(css),
     /\.lib-drag-ghost \.t img\{display:block;width:100%;height:100%;object-fit:contain\}/.test(css),
-    /\.lib-drag-ghost \.n\{[^}]*min-width:20px;height:20px;[^}]*border-radius:10px;[^}]*background:var\(--m-solid\);color:var\(--m-ink\);[^}]*font-size:11px;font-weight:600;[^}]*font-variant-numeric:tabular-nums/.test(css),
+    /\.lib-drag-ghost \.n\{[^}]*min-width:20px;height:20px;[^}]*border-radius:var\(--r-icon\);[^}]*background:var\(--m-solid\);color:var\(--m-ink\);[^}]*font-size:11px;font-weight:600;[^}]*font-variant-numeric:tabular-nums/.test(css),
   ], [true, false, true, true, true]);
 }
 

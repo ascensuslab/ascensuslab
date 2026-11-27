@@ -764,7 +764,8 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
     trCss.includes(".tr-tile>.tr-chk.hov{opacity:0;pointer-events:auto;cursor:pointer;transition:opacity 120ms ease-out}"),
     trCss.includes("@media (hover:hover){.tr-tile:hover>.tr-chk.hov{opacity:1}.tr-tile:hover>.tr-chk.hov~.tr-rg{left:34px}}"),
     trCss.includes("@media (hover:none){.tr-tile>.tr-chk.hov{display:none}}"),
-    trCss.includes(".tr-scroll{position:fixed;left:0;right:0;top:145px;bottom:0;overflow:auto;padding:2px 2px 68px;"),
+    // DS1 (2026-11-27) repin: the band's row 1 is the 60 px title row, so the grid starts at 153 (48 + 60 + 44 + the hairline)
+    trCss.includes(".tr-scroll{position:fixed;left:0;right:0;top:153px;bottom:0;overflow:auto;padding:2px 2px 68px;"),
     trCss.includes("padding:0 0 72px;font-size:15px;scrollbar-width:none}"),
   ], [true, true, true, true, true]);
 }
