@@ -1,0 +1,18 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "kwaivgi/kling-v4.0-flash/text-to-video",
+        "prompt": "A man sprints through a collapsing futuristic underground facility as explosions erupt behind him. The camera follows in a dynamic handheld tracking shot, briefly switching to slow motion as debris flies past his face. Emergency lights flash across the corridor. He dives through a closing steel door just before a massive explosion fills the frame. Intense action choreography, realistic physics, cinematic sound design.",
+        "duration": 5,
+        "aspect_ratio": "16:9",
+        "resolution": "720p"
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/881025ebc4782e963b0b3cad063a84ae.mp4"
+        ]
+      }
+    }
+  ]
+}

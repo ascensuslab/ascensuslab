@@ -1,0 +1,21 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "openai/gpt-image-2.6-flare/text-to-image",
+        "quality": "medium",
+        "size": "2048x1152",
+        "background": "auto",
+        "output_format": "png",
+        "moderation": "auto",
+        "n": 1,
+        "prompt": "A whimsical miniature village built from old beige computers, CRT monitors transformed into tiny houses, keyboards becoming garden pathways, floppy disks used as rooftops, lush moss covering every surface, colorful wildflowers and mushrooms growing between the buildings, tiny glowing windows, miniature birds and butterflies, a magical civilization where technology and nature coexist, enchanting storybook atmosphere, cinematic macro photography, highly detailed photorealistic 3D render."
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/2ed3b12c0fd32a3e1c7defcc3741c173.png"
+        ]
+      }
+    }
+  ]
+}

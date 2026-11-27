@@ -1,0 +1,18 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "kwaivgi/kling-v4.0/image-to-video",
+        "prompt": "A tiny, adorable fluffy creature stands facing the camera, gently holding a glowing heart of warm white light between its little paws. The creature slowly lifts the luminous heart toward its chest, tilts its head slightly, and gives a soft, shy smile. Its delicate fur sways subtly with each movement, catching soft cyan and pastel pink rim lighting. The glowing heart gradually pulses brighter, casting warm light across its fluffy cheeks and illuminating individual strands of fur. Tiny sparkling particles emerge from the heart and float gently into the air, fading into the soft teal background. The creature blinks naturally, its cheeks become slightly rosier, and it gives a small, affectionate bounce while keeping the heart close to its chest. The camera makes a very slow, smooth cinematic push-in, maintaining a centered full-body composition. Soft studio lighting, subtle ambient shadows, shallow depth of field, ultra-detailed individual fur strands, realistic global illumination, dreamy pastel color grading, high-quality 3D animation, heartwarming emotional atmosphere, smooth organic motion, seamless animation, 4K. Preserve the original character design, body proportions, facial features, fur texture, and background. No scene cuts, no character deformation, no extra limbs, no flickering, no text, no watermark.",
+        "duration": 5,
+        "resolution": "720p",
+        "image": "https://static.atlascloud.ai/media/images/5252aa4f8b92c6a2aa6becd4b0703ec7.jpg"
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/e4664df47fde82b409f40e3bafd7216b.mp4"
+        ]
+      }
+    }
+  ]
+}

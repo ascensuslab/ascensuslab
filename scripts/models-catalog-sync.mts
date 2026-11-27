@@ -28,7 +28,11 @@
 //   npm run models:sync -- --only=<id>,<id>   (E3, 2026-10-12) refresh ONLY those records (+ their curated fixtures) in
 //                                   the committed snapshot; every other record and the snapshot's syncedAt stay as they
 //                                   were (adding a curated model without taking a whole catalog's drift along)
+//   npm run models:sync -- --mirror=<dir>   read every URL from <dir>/<host><path> instead of the network
+//                                   (a machine whose network cannot reach the provider: mirror the files elsewhere first,
+//                                   e.g. with curl, keeping that layout; everything else is the same run)
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ATLAS_UA } from "@/lib/atlas";
@@ -52,9 +56,18 @@ const DRY = process.argv.includes("--dry");
 const ONLY = new Set(
   (process.argv.find((a) => a.startsWith("--only="))?.slice("--only=".length) ?? "").split(",").map((x) => x.trim()).filter(Boolean),
 );
+const MIRROR = process.argv.find((a) => a.startsWith("--mirror="))?.slice("--mirror=".length) || null;
 const slug = (id: string) => id.replaceAll("/", "-");
 
 async function getJson(url: string, timeoutMs = 20_000): Promise<{ ok: true; json: unknown } | { ok: false; why: string }> {
+  if (MIRROR) {
+    const u = new URL(url);
+    try {
+      return { ok: true, json: JSON.parse(await readFile(join(MIRROR, u.host, u.pathname), "utf8")) };
+    } catch (e) {
+      return { ok: false, why: `not in the mirror (${e instanceof Error ? e.message.split("\n")[0] : String(e)})` };
+    }
+  }
   try {
     const res = await fetch(url, { headers: { "User-Agent": ATLAS_UA, Accept: "application/json" }, signal: AbortSignal.timeout(timeoutMs) });
     if (!res.ok) return { ok: false, why: `HTTP ${res.status}` };

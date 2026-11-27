@@ -1,0 +1,21 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "google/gemini-omni-1.2-flash/image-to-video",
+        "duration": 10,
+        "aspect_ratio": "16:9",
+        "resolution": "720p",
+        "thinking_level": "default",
+        "seed": -1,
+        "image": "https://static.atlascloud.ai/media/images/4db5489a24c7f9a9dddc6155cfe79632.jpg",
+        "prompt": "Stylized 2D digital animation, high-angle forward tracking shot along an open highway. A boxy white vintage van with luggage strapped on top drives steadily forward, casting a sharp elongated shadow on the asphalt. Other cars cruise in the distance flanked by roadside streetlamps, rolling green hills, and quiet suburban houses under a hazy daylight sky. Cinematic, minimalist aesthetic, smooth road trip motion"
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/8c5d64cde63aa7e359f82de755c97b93.mp4"
+        ]
+      }
+    }
+  ]
+}

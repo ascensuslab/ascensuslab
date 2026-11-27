@@ -8,8 +8,16 @@
             "description": "model name",
             "default": "kwaivgi/kling-v3.0-pro/motion-control"
           },
+          "image": {
+            "description": "Appearance reference image; the character in the generated video follows this image. URL or Base64. Supported formats: .jpg / .jpeg / .png, file size up to 50MB, width and height no less than 300px, aspect ratio between 1:2.5 and 2.5:1. The character's upper body or full body and head should be clearly visible and unobstructed, with body proportions matching the reference video as closely as possible.",
+            "type": "string"
+          },
+          "video": {
+            "description": "Motion reference video; the character in the generated video performs the motion of this video. Supported formats: .mp4 / .mov, file size up to 100MB, width and height between 340px and 3850px. Duration must be at least 3 seconds and at most 10 seconds when character_orientation is image, or 30 seconds when it is video. Use a continuous single take with one clearly visible person; avoid cuts, camera movement and overly fast motion.",
+            "type": "string"
+          },
           "character_orientation": {
-            "description": "The duration of the generated media in seconds.",
+            "description": "Character orientation in the generated video. image: follow the orientation of the character in the reference image (reference video up to 10s). video: follow the orientation of the character in the reference video (reference video up to 30s).",
             "enum": [
               "image",
               "video"
@@ -17,22 +25,15 @@
             "type": "string",
             "x-ui-component": "select"
           },
-          "image": {
-            "description": "Supported image formats:.jpg /.jpeg /.png The size of the image file should not exceed 10MB, the width and height of the image should be no less than 300px, and the aspect ratio of the image should be between 1:2.5 and 2.5:1",
-            "type": "string"
-          },
-          "keep_original_sound": {
-            "default": true,
-            "description": "Whether to retain the original video sound",
-            "type": "boolean"
-          },
           "prompt": {
-            "description": "The positive prompt for the generation.",
+            "description": "Text prompt describing the scene, elements or effects to add; may include positive and negative descriptions. Up to 2500 characters.",
+            "maxLength": 2500,
             "type": "string"
           },
-          "video": {
-            "description": "Supported video formats:.mp4/.mov The size of the video file should not exceed 10MB, the width and height of the video should be no less than 300px, and the aspect ratio of the video should be between 1:2.5 and 2.5:1",
-            "type": "string"
+          "keep_original_audio": {
+            "default": true,
+            "description": "Whether the generated video keeps the original audio of the motion reference video. false outputs a silent video.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -48,7 +49,7 @@
           "video",
           "character_orientation",
           "prompt",
-          "keep_original_sound"
+          "keep_original_audio"
         ]
       },
       "PredictionResponse": {

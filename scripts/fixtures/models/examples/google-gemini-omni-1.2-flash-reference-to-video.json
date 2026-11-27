@@ -1,0 +1,23 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "google/gemini-omni-1.2-flash/reference-to-video",
+        "duration": 10,
+        "aspect_ratio": "16:9",
+        "resolution": "720p",
+        "thinking_level": "default",
+        "seed": -1,
+        "prompt": "Stylized 2D Japanese anime illustration style, smooth low-angle tracking shot. A classic orange-and-white Tokyo taxi stops at a pedestrian crosswalk in front of a bustling train station. The rear passenger door automatically swings open, and a young woman with dark hair steps out into the city street. Pedestrians walk across the background near colorful storefronts, modern buildings, and overhead utility wires under a clear daytime sky. Gentle city ambiance, crisp geometric line art, subtle breeze, vibrant Tokyo urban life",
+        "reference_images": [
+          "https://static.atlascloud.ai/media/images/7090c7151c74fc88f4a93a4fba916fb7.jpg"
+        ]
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/f9f586f0f2f93dc5c4a36a5e82a66e43.mp4"
+        ]
+      }
+    }
+  ]
+}

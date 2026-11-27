@@ -1,0 +1,40 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "bytedance/seedance-2.5/image-to-video",
+        "image": "https://static.atlascloud.ai/media/images/c66b7964bf8b007bd4c756828a9f2d2b.jpg",
+        "prompt": "A cinematic epic scene inside an ancient Cyclops cave from Greek mythology. A group of Greek warriors slowly step forward with burning torches, facing a gigantic one-eyed Cyclops emerging from the shadows. The massive creature breathes heavily, gripping a huge stone club, its glowing eye staring down at the tiny warriors. Dust particles float through the golden torchlight, ancient stone pillars surround the cave, treasure and broken pottery lie scattered on the ground.\n\nThe camera starts with a low-angle close-up of the warriors' footsteps, slowly dolly forward through the cave, then rises dramatically to reveal the enormous scale difference between humans and the Cyclops. The giant takes a heavy step forward, causing the ground to shake and dust to fall from the ceiling. The warriors raise their shields and prepare for battle.\n\nEpic ancient Greek mythology atmosphere, cinematic storytelling, dramatic lighting, volumetric golden light rays, realistic creature movement, detailed bronze armor, massive scale, Hollywood fantasy movie style, IMAX quality, slow motion, 8K ultra realistic.",
+        "duration": 5,
+        "resolution": "720p",
+        "ratio": "adaptive",
+        "output_format": "mp4",
+        "generate_audio": true,
+        "watermark": false,
+        "return_last_frame": false
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/f7a9a5fbd34544fefa1d256235a1dfa2.mp4"
+        ]
+      }
+    },
+    {
+      "inputs": {
+        "model": "bytedance/seedance-2.5/image-to-video",
+        "prompt": "A smooth cinematic push-in with natural subject motion, stable facial detail, and preserved texture",
+        "image": "https://static.atlascloud.ai/media/images/c66b7964bf8b007bd4c756828a9f2d2b.jpg",
+        "duration": 5,
+        "resolution": "1440p-esr",
+        "ratio": "adaptive",
+        "output_format": "mp4",
+        "generate_audio": false,
+        "watermark": false,
+        "return_last_frame": false
+      },
+      "outputs": {
+        "outputs": []
+      }
+    }
+  ]
+}

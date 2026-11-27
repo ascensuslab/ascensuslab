@@ -1,0 +1,22 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "qwen-image-3.0-pro/edit",
+        "size": "1280*720",
+        "n": 1,
+        "prompt_extend": true,
+        "prompt_extend_mode": "direct",
+        "reference_image_urls": [
+          "https://static.atlascloud.ai/media/images/ca7a05542a7dad33f18a5bb4319cbc50.jpg"
+        ],
+        "prompt": "Design a foreign website about cars based on this image."
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/2a63829a077f2cacd7a3f84e82f1097c.png"
+        ]
+      }
+    }
+  ]
+}

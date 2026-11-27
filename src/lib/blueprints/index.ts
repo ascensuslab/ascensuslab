@@ -20,6 +20,9 @@ export const DAILY_MODELS: Readonly<Record<"image" | "video", readonly { id: str
     { id: "google/nano-banana-2/edit-developer", label: "Nano Banana 2 Dev" },
     { id: "google/nano-banana-pro/edit-developer", label: "Nano Banana Pro Dev" },
     { id: "bytedance/seedream-v5.0-pro/edit", label: "Seedream 5.0 Pro" },
+    { id: "openai/gpt-image-2.6-sunburst/edit", label: "GPT Image 2.6 Sunburst" },
+    { id: "openai/gpt-image-2.6-flare/edit", label: "GPT Image 2.6 Flare" },
+    { id: "xai/grok-imagine-image-2.0-developer/edit", label: "Grok Image 2.0 Dev" },
   ],
   video: [
     { id: "alibaba/wan-3.0-prime/reference-to-video", label: "Wan 3.0 Prime" },

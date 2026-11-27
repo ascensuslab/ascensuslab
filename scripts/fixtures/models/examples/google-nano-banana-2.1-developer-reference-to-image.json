@@ -1,0 +1,34 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "google/nano-banana-2.1-developer/reference-to-image",
+        "video_clips": [
+          {
+            "url": "https://www.youtube.com/watch?v=Ywb352eMjn8",
+            "start": 12,
+            "ends": 14,
+            "fps": 1
+          }
+        ],
+        "aspect_ratio": "16:9",
+        "resolution": "1k",
+        "thinking_level": "default",
+        "enable_web_search": false,
+        "enable_image_search": false,
+        "media_resolution": "default",
+        "top_p": 0.95,
+        "temperature": 1,
+        "seed": -1,
+        "enable_sync_mode": false,
+        "enable_base64_output": false,
+        "prompt": "Generate a fashion poster."
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/52ee779a6653a4501e4604c65547c21d.png"
+        ]
+      }
+    }
+  ]
+}

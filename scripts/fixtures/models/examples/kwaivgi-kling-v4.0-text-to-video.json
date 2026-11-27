@@ -1,0 +1,18 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "kwaivgi/kling-v4.0/text-to-video",
+        "prompt": "A lone figure in a weathered dark desert cloak walks across an immense ocean of golden sand beneath a gigantic pale planet hanging low in the sky. The traveler's cloak moves slowly in the dry wind, leaving a trail of footprints that are gradually erased by drifting sand. The camera follows from behind at a low angle, then slowly rises to reveal endless dunes stretching toward the horizon. Distant mountains emerge through atmospheric haze, while the enormous planet dominates the upper frame. Fine sand particles sweep across the lens, sunlight creates long, dramatic shadows, and the landscape feels ancient, sacred and indifferent to human existence. Dune-inspired cinematic science fiction, restrained ochre palette, monumental scale, natural desert lighting, realistic fabric simulation, slow contemplative camera movement, subtle film grain, profound solitude and mythic atmosphere.",
+        "duration": 5,
+        "aspect_ratio": "16:9",
+        "resolution": "1080p"
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/8971b91ef8902c5a5eeda2fee45ab208.mp4"
+        ]
+      }
+    }
+  ]
+}

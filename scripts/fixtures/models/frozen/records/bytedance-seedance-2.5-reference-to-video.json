@@ -1,0 +1,176 @@
+{
+  "id": "bytedance/seedance-2.5/reference-to-video",
+  "name": "Seedance 2.5 Reference-to-Video",
+  "profile": "Multimodal video generation from reference images, videos, and audio. Supports video editing and extension.",
+  "kind": "video",
+  "task": "image-to-video",
+  "family": "seedance-2.5",
+  "vendor": "bytedance",
+  "tags": [
+    "IMAGE-TO-VIDEO",
+    "AUDIO",
+    "NEW"
+  ],
+  "developer": false,
+  "price": {
+    "category": "video_token_postpaid",
+    "label": "Billed by video tokens",
+    "lowestText": "480p · without reference video as low as $0.13971204 /s (estimated)",
+    "discount": 0.8,
+    "rows": [
+      {
+        "label": "480p · without reference video",
+        "unit": "/s (estimated)",
+        "usd": 0.13971204,
+        "officialUsd": 0.17464005,
+        "discountText": "-20%",
+        "estimated": true,
+        "quoteDefaults": {
+          "duration": 5,
+          "resolution": "480p"
+        }
+      },
+      {
+        "label": "720p · without reference video",
+        "unit": "/s (estimated)",
+        "usd": 0.300456,
+        "officialUsd": 0.37557,
+        "discountText": "-20%",
+        "estimated": true,
+        "quoteDefaults": {
+          "duration": 5,
+          "resolution": "720p"
+        }
+      },
+      {
+        "label": "720p-esr · without reference video",
+        "unit": "/s (estimated)",
+        "usd": 0.251481672,
+        "officialUsd": 0.31435209,
+        "discountText": "-20%",
+        "estimated": true,
+        "quoteDefaults": {
+          "duration": 5,
+          "resolution": "720p-esr"
+        }
+      },
+      {
+        "label": "720p-sr · without reference video",
+        "unit": "/s (estimated)",
+        "usd": 0.2193479028,
+        "officialUsd": 0.2741848785,
+        "discountText": "-20%",
+        "estimated": true,
+        "quoteDefaults": {
+          "duration": 5,
+          "resolution": "720p-sr"
+        }
+      },
+      {
+        "label": "1080p · without reference video",
+        "unit": "/s (estimated)",
+        "usd": 0.591364559916,
+        "officialUsd": 0.739205699895,
+        "discountText": "-20%",
+        "estimated": true,
+        "quoteDefaults": {
+          "duration": 5,
+          "resolution": "1080p"
+        }
+      },
+      {
+        "label": "1080p-esr · without reference video",
+        "unit": "/s (estimated)",
+        "usd": 0.450684,
+        "officialUsd": 0.563355,
+        "discountText": "-20%",
+        "estimated": true,
+        "quoteDefaults": {
+          "duration": 5,
+          "resolution": "1080p-esr"
+        }
+      },
+      {
+        "label": "1080p-esr & 60fps · without reference video",
+        "unit": "/s (estimated)",
+        "usd": 0.4957524,
+        "officialUsd": 0.6196905,
+        "discountText": "-20%",
+        "estimated": true,
+        "quoteDefaults": {
+          "duration": 5,
+          "resolution": "1080p-esr & 60fps"
+        }
+      },
+      {
+        "label": "1080p-sr · without reference video",
+        "unit": "/s (estimated)",
+        "usd": 0.4056156,
+        "officialUsd": 0.5070195,
+        "discountText": "-20%",
+        "estimated": true,
+        "quoteDefaults": {
+          "duration": 5,
+          "resolution": "1080p-sr"
+        }
+      },
+      {
+        "label": "1440p-esr · without reference video",
+        "unit": "/s (estimated)",
+        "usd": 0.3378460799998665,
+        "officialUsd": 0.4223075999998331,
+        "discountText": "-20%",
+        "estimated": true,
+        "quoteDefaults": {
+          "duration": 5,
+          "resolution": "1440p-esr"
+        }
+      },
+      {
+        "label": "1440p-sr · without reference video",
+        "unit": "/s (estimated)",
+        "usd": 0.31111066648918245,
+        "officialUsd": 0.3888883331114781,
+        "discountText": "-20%",
+        "estimated": true,
+        "quoteDefaults": {
+          "duration": 5,
+          "resolution": "1440p-sr"
+        }
+      },
+      {
+        "label": "4k-esr · without reference video",
+        "unit": "/s (estimated)",
+        "usd": 0.7558137600001336,
+        "officialUsd": 0.9447672000001669,
+        "discountText": "-20%",
+        "estimated": true,
+        "quoteDefaults": {
+          "duration": 5,
+          "resolution": "4k-esr"
+        }
+      },
+      {
+        "label": "Video tokens · with reference video",
+        "unit": "/1M video tokens",
+        "usd": 8.32,
+        "officialUsd": 10.4,
+        "discountText": "-20%",
+        "estimated": true,
+        "quoteDefaults": {
+          "duration": 5,
+          "resolution": "720p"
+        }
+      }
+    ]
+  },
+  "schemaUrl": "https://static.atlascloud.ai/model/schema/bytedance-seedance-2.5-reference-to-video.json",
+  "exampleUrl": "https://static.atlascloud.ai/model/example/bytedance-seedance-2.5-reference-to-video.json",
+  "readmeUrl": "https://static.atlascloud.ai/model/readme/bytedance-seedance-2.5-reference-to-video.md",
+  "coverUrl": "https://static.atlascloud.ai/model/cover/bytedance-seedance-2.5-reference-to-video.jpg",
+  "curated": {
+    "vertical": [
+      "influencer"
+    ]
+  }
+}

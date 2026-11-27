@@ -47,18 +47,13 @@
             "maxItems": 7,
             "type": "array"
           },
-          "keep_original_sound": {
-            "default": true,
-            "description": "Whether to keep the original sound from the reference video.",
-            "type": "boolean"
-          },
           "prompt": {
             "description": "The positive prompt for the generation.",
             "type": "string"
           },
           "sound": {
             "default": false,
-            "description": "Whether to generate audio for the video.",
+            "description": "Whether to generate native audio for the video. Ignored (no audio) when a reference video is provided.",
             "type": "boolean"
           },
           "video": {
@@ -68,21 +63,12 @@
           },
           "multi_shot": {
             "type": "boolean",
-            "description": "Whether to enable multi-shot generation.",
+            "description": "Whether to enable multi-shot generation. When enabled, provide multi_prompt for custom per-shot storyboards; if multi_prompt is empty, the model splits the prompt into shots automatically.",
             "default": false
-          },
-          "shot_type": {
-            "type": "string",
-            "description": "Multi-shot mode. customize = caller provides per-shot prompts; intelligence = model auto-splits the top-level prompt into shots. Required when multi_shot=true.",
-            "enum": [
-              "customize",
-              "intelligence"
-            ],
-            "x-ui-component": "select"
           },
           "multi_prompt": {
             "type": "array",
-            "description": "Per-shot storyboards. Required when multi_shot=true and shot_type=customize. Sum of each shot's duration must equal the top-level duration; each shot duration must be >= 1.",
+            "description": "Per-shot storyboards, used when multi_shot=true (takes precedence over prompt). 1–6 shots; each shot needs a prompt (up to 512 characters) and a duration >= 1 second; the shot durations must sum to the top-level duration. Leave empty to let the model split the prompt into shots automatically.",
             "minItems": 1,
             "maxItems": 6,
             "items": {
@@ -112,7 +98,7 @@
           },
           "elements": {
             "type": "array",
-            "description": "Subject references (Atlas naming; maps to Kling 'element_list'). Each item either references an existing subject by element_id, or creates a new one inline with element_name + reference_type + frontal_image / refer_images / refer_videos (Atlas wrapper feature — backend creates the element via Kling's element API, then injects the resulting element_id). Mention subjects in prompt with <<<element_N>>> (1-based, matches array position). For kling-v3-omni: up to 3 elements.",
+            "description": "Subject references (Atlas naming; maps to Kling 'element_list'). Each item either references an existing subject by element_id, or creates a new one inline with element_name + reference_type + frontal_image / refer_images / refer_videos (Atlas wrapper feature — backend creates the element via Kling's element API, then injects the resulting element_id). Mention subjects in prompt with <<<element_N>>> (1-based, matches array position). For kling-v3-omni: up to 3 elements. See also voice_ids for voice references (<<<voice_N>>>).",
             "maxItems": 6,
             "items": {
               "type": "object",
@@ -244,6 +230,14 @@
                 }
               ]
             }
+          },
+          "voice_ids": {
+            "type": "array",
+            "description": "Optional Kling voice IDs (custom or preset, from kwaivgi/kling-v4.0/custom-voice) used for speech in the video. Up to 3. Refer to them in the prompt with <<<voice_1>>> (or @voice_1), numbered in upload order.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 3
           }
         },
         "allOf": [
@@ -258,59 +252,7 @@
                 "multi_shot"
               ]
             },
-            "then": {
-              "required": [
-                "shot_type"
-              ]
-            },
             "else": {
-              "required": [
-                "prompt"
-              ],
-              "properties": {
-                "shot_type": {
-                  "x-hidden": true
-                },
-                "multi_prompt": {
-                  "x-hidden": true
-                }
-              }
-            }
-          },
-          {
-            "if": {
-              "properties": {
-                "shot_type": {
-                  "const": "customize"
-                }
-              },
-              "required": [
-                "shot_type"
-              ]
-            },
-            "then": {
-              "required": [
-                "multi_prompt"
-              ],
-              "properties": {
-                "prompt": {
-                  "x-hidden": true
-                }
-              }
-            }
-          },
-          {
-            "if": {
-              "properties": {
-                "shot_type": {
-                  "const": "intelligence"
-                }
-              },
-              "required": [
-                "shot_type"
-              ]
-            },
-            "then": {
               "required": [
                 "prompt"
               ],
@@ -332,12 +274,11 @@
           "video",
           "images",
           "multi_shot",
-          "shot_type",
           "multi_prompt",
           "elements",
+          "voice_ids",
           "aspect_ratio",
           "duration",
-          "keep_original_sound",
           "sound"
         ]
       },

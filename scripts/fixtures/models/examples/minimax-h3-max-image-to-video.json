@@ -7,12 +7,12 @@
         "duration": 8,
         "ratio": "adaptive",
         "prompt_expansion": false,
-        "prompt": "A cinematic sci-fi spacecraft races through a massive golden cosmic vortex, following the curvature of an enormous glowing ring. The spacecraft accelerates rapidly into the distance, leaving long trails of white-blue engine light behind it. Golden energy streams and luminous particles sweep past the camera at extreme speed, creating powerful parallax and a strong sense of motion. The camera dynamically tracks alongside and slightly behind the spacecraft, then slowly pushes forward as the ship dives deeper into the vortex. Massive arcs of golden light bend across the dark universe, while clouds of cosmic dust and sparkling particles swirl around the scene. Epic scale, dramatic perspective, high-speed motion, volumetric lighting, realistic spacecraft details, cinematic sci-fi atmosphere, deep black space, gold and white color palette, intense light contrast, anamorphic composition, subtle motion blur, IMAX-style cinematography, ultra-detailed, photorealistic, 4K.",
-        "image": "https://atlas-img-dev.oss-us-west-1.aliyuncs.com/images/d4d0c739-5e18-46bb-a30e-4db0f813b5bf.jpg"
+        "prompt": "A mysterious cinematic night scene in a vast, desolate desert under a dense orange dust storm. A futuristic military aircraft sits on the barren ground, its massive twin rotors spinning rapidly, creating two mesmerizing elliptical rings of glowing white-orange light. The luminous rotor trails slice through the thick dusty atmosphere, forming surreal halos above the aircraft. The aircraft vibrates subtly as powerful rotor blades generate swirling clouds of sand and dust around it. The camera slowly pushes forward from a wide establishing shot, capturing the aircraft emerging from the hazy amber fog. Fine particles drift across the frame, the glowing rings pulse with motion blur, and distant red navigation lights flicker through the darkness.",
+        "image": "https://static.atlascloud.ai/media/images/fa2c69e21e4482303b50f9187f23a58b.jpg"
       },
       "outputs": {
         "outputs": [
-          "https://atlas-media-dev.oss-us-west-1.aliyuncs.com/assetd-history/v1/a-811786ad1ae74adfdd20dd0372abaaebc6246e343aebd01da0bfc4c02bf0106c/u-c2356069e9d1e79ca924378153cfbbfb4d4416b1f99d41a2940bfdb66c5319db/s-7c5a92008876a674ea6116f911b58f568af13c9fcf2592f79a602622a62aa39f/d1a8d7dedb384d73b197509b65374503-77bf4210dd5afe0b.mp4"
+          "https://static.atlascloud.ai/media/videos/4a316086d1dca7483d7c5aa15d692e53.mp4"
         ]
       }
     }

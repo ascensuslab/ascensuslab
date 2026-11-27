@@ -1,0 +1,21 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "kwaivgi/kling-v4.0/reference-to-video",
+        "prompt": "An astronaut, clad in a white spacesuit with orange accents and a black reflective visor, stands atop a long, slender white surfboard, appearing to ride the waves amidst the clouds. Captured from an ultra-low-angle, first-person, wide-field-of-view perspective, the astronaut leans slightly forward with one arm extended for balance; their knees are bent, allowing them to instinctively shift their center of gravity in response to the high-speed motion.",
+        "duration": 5,
+        "aspect_ratio": "16:9",
+        "resolution": "720p",
+        "reference_images": [
+          "https://static.atlascloud.ai/media/images/44e055f18be440e705c1c694bbde63af.jpg"
+        ]
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/c2f90f8045a5814fae3d7841a45696cf.mp4"
+        ]
+      }
+    }
+  ]
+}

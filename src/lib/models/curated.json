@@ -402,5 +402,145 @@
   "vertical": [
    "influencer"
   ]
+ },
+ "openai/gpt-image-2.6-sunburst/edit": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "openai/gpt-image-2.6-sunburst/text-to-image": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "openai/gpt-image-2.6-flare/edit": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "openai/gpt-image-2.6-flare/text-to-image": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "google/nano-banana-2.1-developer/edit": {
+  "vertical": [
+   "influencer"
+  ],
+  "note": "developer twin"
+ },
+ "google/nano-banana-2.1-developer/reference-to-image": {
+  "vertical": [
+   "influencer"
+  ],
+  "note": "developer twin"
+ },
+ "google/nano-banana-2.1-developer/text-to-image": {
+  "vertical": [
+   "influencer"
+  ],
+  "note": "developer twin"
+ },
+ "minimax/h3-image-developer/edit": {
+  "vertical": [
+   "influencer"
+  ],
+  "note": "developer twin"
+ },
+ "minimax/h3-image-developer/text-to-image": {
+  "vertical": [
+   "influencer"
+  ],
+  "note": "developer twin"
+ },
+ "black-forest-labs/flux-3/edit": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "black-forest-labs/flux-3/text-to-image": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "qwen-image-3.0-pro/edit": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "bytedance/seedance-2.5-flash/text-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "minimax/h3-max/reference-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "google/gemini-omni-1.2-flash/image-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "google/gemini-omni-1.2-flash/reference-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "google/gemini-omni-1.2-flash/text-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "google/gemini-omni-1.2-flash/video-edit": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "kwaivgi/kling-v4.0/image-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "kwaivgi/kling-v4.0/reference-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "kwaivgi/kling-v4.0/text-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "kwaivgi/kling-v4.0/video-edit": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "kwaivgi/kling-v4.0-flash/image-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "kwaivgi/kling-v4.0-flash/reference-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "kwaivgi/kling-v4.0-flash/text-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "kwaivgi/kling-v4.0-flash/video-edit": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "kwaivgi/kling-image-v4.0/text-to-image": {
+  "vertical": [
+   "influencer"
+  ]
  }
 }

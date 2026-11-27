@@ -1,6 +1,8 @@
 // Models golden (docs/MODELS.md §3 A, 2026-10-06) — the catalog slice, offline and free: `fetch` is blocked (every
 // call is recorded and throws; only the getModel / readme fallback checks expect one), everything is read from the
 // saved fixtures (scripts/fixtures/models/, written by `npm run models:sync`) and the committed snapshot.
+// Kling v3.0 Pro image-to-video and Seedance 2.5 image-to-video read their FROZEN pre-sync record + schema + example
+// (scripts/fixtures/models/frozen/, README there — 2026-11-27): A–C test our code on them, not the catalog of the day.
 //   A  normalizeSchema on five saved schemas — Wan 3.0 Prime reference-to-video (/prediction, refers[{url,type}]),
 //      Kling v3.0 Pro image-to-video (/result), Nano Banana 2 edit-developer (the sync / base64 switches hidden,
 //      forced false), MiniMax Speech 2.6 HD (generateAudio; the provider-named default dropped), OmniHuman 1.5
@@ -17,7 +19,7 @@
 //   D  the catalog: listCatalog (curated in order, all, kind, tools, vertical, query), the drift gate (every
 //      curated id is in the snapshot), the snapshot's shape, getModel's fixture fallback + cache, the readme cut
 //   E  PV1 (2026-10-30 — one catalog over the providers, src/lib/models/unified.ts): `provider: "atlas"` on every media
-//      entry (set at load; the snapshot file without it), listUnified (the curated default 73 + 7 + 1, all 417 + 375 + 1 —
+//      entry (set at load; the snapshot file without it), listUnified (the curated default 100 + 7 + 1, all 507 + 375 + 1 —
 //      the llm node's listable models, the 10 image-output ones of the 385 never listed —, the order media → chat models
 //      → workers, the keys unique, each row's provider = providerOfKey(its key), providers / kind / vertical / query),
 //      readProvidersParam, the adapters (llmEntryOf on Gemini 3.8 Flash, gpuEntryOf on qwen21-bfs), getUnifiedEntry × 3 +
@@ -60,11 +62,16 @@ const entryOf = (id: string): CatalogEntry => {
   if (!e) throw new Error(`${id} is not in the snapshot`);
   return e;
 };
+/** the ids whose checks read the frozen pre-sync record + schema + example (fixtures/models/frozen/README.md): the
+ *  checks on them test the normaliser / validator / estimate, not the catalog of the day */
+const FROZEN = new Set(["kwaivgi/kling-v3.0-pro/image-to-video", "bytedance/seedance-2.5/image-to-video"]);
 /** the CatalogModel getModel would build, from the fixtures (no fetch) */
 function modelOf(id: string): CatalogModel {
-  const e = entryOf(id);
-  const n = normalizeSchema(e, fixture("schemas", id));
-  const ex = existsSync(`${FIX}examples/${slug(id)}.json`) ? fixture("examples", id) : null;
+  const frozen = FROZEN.has(id);
+  const dir = frozen ? "frozen/" : "";
+  const e: CatalogEntry = frozen ? { ...entryOf(id), ...(fixture("frozen/records", id) as CatalogEntry) } : entryOf(id);
+  const n = normalizeSchema(e, fixture(`${dir}schemas`, id));
+  const ex = existsSync(`${FIX}${dir}examples/${slug(id)}.json`) ? fixture(`${dir}examples`, id) : null;
   return { ...e, endpoint: n.endpoint, resultPath: n.resultPath, fields: n.fields, exampleInputs: exampleInputsFrom(n.fields, ex), ...(n.unsupported ? { unsupported: n.unsupported } : {}) };
 }
 /** one field as a line: name kind [req] [accept=] [opts=] [range=] [items=] [obj=] [default=] [nullable] [hidden forced=] */
@@ -197,6 +204,8 @@ for (const [id, want] of Object.entries(EXPECT)) {
   check("A Wan duration: x-enum-labels → -1 reads Smart", dur.options?.[0].value === -1 && dur.options?.[0].label === "Smart", show(dur.options?.[0]));
   check("A Wan link (x-ui input, a URL in its words) stays text, not an upload", wan.fields.find((f) => f.name === "link")?.kind === "text");
   check("A labels: aspect_ratio → Aspect ratio · image_url → Image URL", humanize("aspect_ratio") === "Aspect ratio" && humanize("image_url") === "Image URL");
+  check("A label: a file field drops its URL word (Grok edit image_urls → Images; the humanized name keeps it)",
+    modelOf("xai/grok-imagine-image-2.0-developer/edit").fields.find((f) => f.name === "image_urls")?.label === "Images");
   check("A label: the schema's title wins (Flux Kontext dev size → Image Size)", modelOf("black-forest-labs/flux-kontext-dev").fields.find((f) => f.name === "size")?.label === "Image Size");
   const speech = models[SPEECH];
   check("A MiniMax text: the provider-named default is dropped", speech.fields.find((f) => f.name === "text")?.default === undefined);
@@ -514,13 +523,13 @@ const snapIds = new Set(snapshot.models.map((m) => m.id));
       snapshot.models.every((m) => !("provider" in m)), `${mediaAll.filter((e) => e.provider !== "atlas").length}`);
   const def = uni.listUnified();
   const kinds = (list: { kind: string }[]) => list.map((e) => (e.kind === "llm" || e.kind === "gpu" ? e.kind : "media"));
-  check("E listUnified(): the curated set of each — 73 media + the 7 chat models + 1 worker = 81, media → llm → gpu",
-    def.length === media.length + 7 + 1 && media.length === 73 && eq(kinds(def), [...media.map(() => "media"), ...Array(7).fill("llm"), "gpu"]) &&
+  check("E listUnified(): the curated set of each — 100 media + the 7 chat models + 1 worker = 108, media → llm → gpu",
+    def.length === media.length + 7 + 1 && media.length === 100 && eq(kinds(def), [...media.map(() => "media"), ...Array(7).fill("llm"), "gpu"]) &&
       eq(def.filter((e) => e.kind === "llm").map((e) => (e as { modelId: string }).modelId), listLlmModels().map((m) => m.id)), `${def.length}`);
   const all = uni.listUnified({ all: true });
   const listable = llmSnap.models.filter((m) => !m.imageOutput && m.modalities.output.includes("text")).length;
-  check("E listUnified({ all }): 417 + every listable chat model (375 — the 385 less the 10 that make pictures) + 1 = 793",
-    all.length === 417 + 375 + 1 && listable === 375 && llmSnap.models.length === 385 && all.filter((e) => e.kind === "llm").length === listLlmModels({ all: true }).length, `${all.length} (${listable})`);
+  check("E listUnified({ all }): 507 + every listable chat model (375 — the 385 less the 10 that make pictures) + 1 = 883",
+    all.length === 507 + 375 + 1 && listable === 375 && llmSnap.models.length === 385 && all.filter((e) => e.kind === "llm").length === listLlmModels({ all: true }).length, `${all.length} (${listable})`);
   check("E the keys are unique across the providers (a media id · llm:<id> · worker:<id>)", new Set(all.map((e) => e.id)).size === all.length);
   check("E every row carries its provider = providerOfKey(its key)", all.every((e) => !!e.provider && e.provider === providerOfKey(e.id)), all.filter((e) => e.provider !== providerOfKey(e.id)).slice(0, 3).map((e) => e.id).join(", "));
   check("E providers: openrouter → the 7 (all → 375) · runpod → 1 · atlas → listCatalog · \"all\" = absent",

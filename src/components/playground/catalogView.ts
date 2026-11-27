@@ -429,6 +429,7 @@ const DEVELOPER_ALIAS: Readonly<Record<string, string>> = {
   ltx: "lightricks",
   "ltx-2-3-quality": "lightricks",
   "meshy-v7": "meshy",
+  "meshy-v7-1": "meshy",
   "tripo-h3-1": "tripo",
   "krea-2-turbo": "krea",
   "qwen-image-3-0": "qwen",

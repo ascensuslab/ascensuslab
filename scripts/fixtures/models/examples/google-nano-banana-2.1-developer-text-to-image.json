@@ -1,0 +1,25 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "google/nano-banana-2.1-developer/text-to-image",
+        "aspect_ratio": "16:9",
+        "resolution": "1k",
+        "thinking_level": "default",
+        "enable_web_search": false,
+        "enable_image_search": false,
+        "top_p": 0.95,
+        "temperature": 1,
+        "seed": -1,
+        "enable_sync_mode": false,
+        "enable_base64_output": false,
+        "prompt": "A tiny explorer standing on a massive banana in the middle of an endless jungle, carrying a vintage backpack and lantern, towering tropical plants surrounding him, warm sunset rays breaking through the canopy, cinematic adventure movie still, strong scale contrast, rich environmental details, atmospheric fog, 35mm film photography"
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/7358773d6b38e76ef63911d7e23e2956.png"
+        ]
+      }
+    }
+  ]
+}

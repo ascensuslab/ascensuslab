@@ -13,7 +13,7 @@
             "type": "string"
           },
           "refers": {
-            "description": "Reference materials that anchor the generation. Any mix of reference images, videos, and audio, each as a public URL. At least one image OR video is required (audio alone is not allowed). Image formats: png, jpeg, jpg, webp; video: mp4, mov; audio: mp3, wav. 'type' is optional — when omitted it is inferred from the URL extension.",
+            "description": "Reference materials that anchor the generation. Any mix of reference images, videos, and audio, each as a public URL. At least one image OR video is required (audio alone is not allowed). Image formats: png, jpeg, jpg, webp; video: mp4, mov; audio: mp3, wav. 'type' is optional — when omitted it is inferred from the URL extension. Up to 9 images, 3 videos and 3 audio clips, 12 assets in total.",
             "type": "array",
             "items": {
               "type": "object",
@@ -38,6 +38,7 @@
               ]
             },
             "minItems": 1,
+            "maxItems": 12,
             "x-ui-component": "uploaders"
           },
           "resolution": {

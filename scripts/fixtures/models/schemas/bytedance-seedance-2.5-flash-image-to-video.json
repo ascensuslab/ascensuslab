@@ -2,7 +2,7 @@
   "info": {
     "title": "AtlasCloud API",
     "version": "1.0.0",
-    "description": "Seedance 2.5 Flash image-to-video at native 480p or 720p resolution."
+    "description": "Seedance 2.5 Flash image-to-video with optional post-generation 720p and 1080p enhancement."
   },
   "paths": {
     "/api/v1/model/prediction/{request_id}": {
@@ -135,9 +135,11 @@
             "default": "720p",
             "enum": [
               "480p",
-              "720p"
+              "720p",
+              "720p-esr",
+              "1080p-esr"
             ],
-            "description": "Video resolution. Seedance 2.5 Flash supports native 480p and 720p output only; 1080p is not supported."
+            "description": "480p and 720p are native outputs. 720p-esr generates a native 480p source and enhances it to a 720-pixel short edge. 1080p-esr generates a native 720p source and enhances it to a 1080-pixel short edge. Both ESR tiers are enhanced delivery, not native generation at the delivery resolution; source tokens determine billing."
           },
           "ratio": {
             "type": "string",

@@ -1,0 +1,24 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "openai/gpt-image-2.6-flare/edit",
+        "quality": "medium",
+        "size": "1024x1024",
+        "background": "auto",
+        "output_format": "png",
+        "moderation": "auto",
+        "n": 1,
+        "images": [
+          "https://static.atlascloud.ai/media/images/a2a6cac70465ca7b6a2373a3577bfcd1.jpg"
+        ],
+        "prompt": "Transform the image into a movie poster."
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/5716aa56964f482999a030dbf8e4ddc6.png"
+        ]
+      }
+    }
+  ]
+}

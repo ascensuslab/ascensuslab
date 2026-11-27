@@ -1,0 +1,19 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "kwaivgi/kling-v4.0-flash/video-edit",
+        "prompt": "Change the video style to an anime style.",
+        "duration": 5,
+        "resolution": "720p",
+        "audio_mode": "native",
+        "video": "https://static.atlascloud.ai/media/videos/7da9869f115de4d47ea814bf5322d295.mp4"
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/3faa01c40b989f6cec15cc3d4df4c5b7.mp4"
+        ]
+      }
+    }
+  ]
+}

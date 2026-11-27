@@ -1,0 +1,222 @@
+{
+  "info": {
+    "title": "AtlasCloud API",
+    "version": "1.0.0",
+    "description": "The AtlasCloud API."
+  },
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/v1/model/generateImage": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PredictionResponse"
+                }
+              }
+            },
+            "description": "The request status."
+          }
+        }
+      },
+      "x-api-name": "model_run"
+    },
+    "/api/v1/model/prediction/{request_id}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "description": "Request ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PredictionResponse"
+                }
+              }
+            },
+            "description": "Result of the request."
+          }
+        }
+      },
+      "x-api-name": "model_result"
+    }
+  },
+  "components": {
+    "schemas": {
+      "Input": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "Model name.",
+            "default": "black-forest-labs/flux-3/edit",
+            "enum": [
+              "black-forest-labs/flux-3/edit"
+            ]
+          },
+          "prompt": {
+            "description": "Describes the edit. Short, direct instructions work best. Refer to references by number: image 1 is the first entry in reference_images.",
+            "type": "string",
+            "x-ui-component": "textarea"
+          },
+          "reference_images": {
+            "description": "Reference image URLs, 1 to 10, in image 1 through image 10 order. Each image must be at least 256 px per side; images larger than 4 MP are downscaled, keeping aspect ratio. The first image controls auto aspect ratio.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uri"
+            },
+            "minItems": 1,
+            "maxItems": 10,
+            "x-format": "image",
+            "x-ui-component": "uploaders"
+          },
+          "aspect_ratio": {
+            "description": "Output aspect ratio. auto matches the first reference image.",
+            "type": "string",
+            "default": "auto",
+            "enum": [
+              "auto",
+              "21:9",
+              "2:1",
+              "16:9",
+              "3:2",
+              "7:5",
+              "4:3",
+              "5:4",
+              "1:1",
+              "4:5",
+              "3:4",
+              "5:7",
+              "2:3",
+              "9:16",
+              "1:2"
+            ],
+            "x-ui-component": "select"
+          },
+          "resolution": {
+            "description": "Output resolution tier. Higher tiers take longer; 4k can take several minutes. Price is set by this tier.",
+            "type": "string",
+            "default": "1k",
+            "enum": [
+              "768sq",
+              "1k",
+              "2k",
+              "4k"
+            ],
+            "x-ui-component": "select"
+          },
+          "enable_prompt_expansion": {
+            "description": "Clarifies the prompt and makes each reference image's role explicit.",
+            "type": "boolean",
+            "default": false,
+            "x-ui-component": "switch"
+          },
+          "output_format": {
+            "description": "Format of the generated image.",
+            "type": "string",
+            "default": "jpeg",
+            "enum": [
+              "jpeg",
+              "png"
+            ],
+            "x-ui-component": "select"
+          },
+          "safety_tolerance": {
+            "description": "Safety tolerance level. 0 is the strictest and 4 is the most permissive.",
+            "type": "integer",
+            "default": 2,
+            "minimum": 0,
+            "maximum": 4,
+            "x-ui-component": "slider"
+          }
+        },
+        "required": [
+          "model",
+          "prompt",
+          "reference_images"
+        ],
+        "x-order-properties": [
+          "model",
+          "prompt",
+          "reference_images",
+          "aspect_ratio",
+          "resolution",
+          "enable_prompt_expansion",
+          "output_format",
+          "safety_tolerance"
+        ]
+      },
+      "PredictionResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "Unique identifier for the prediction.",
+            "type": "string"
+          },
+          "model": {
+            "description": "Model ID used for the prediction.",
+            "type": "string"
+          },
+          "outputs": {
+            "description": "Array of URLs to the generated images. Empty when status is not completed.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "has_nsfw_contents": {
+            "description": "Array of boolean values indicating NSFW detection for each output.",
+            "items": {
+              "type": "boolean"
+            },
+            "type": "array"
+          },
+          "status": {
+            "description": "Status of the task: created, processing, completed, or failed.",
+            "type": "string"
+          },
+          "created_at": {
+            "description": "ISO timestamp of when the request was created.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "error": {
+            "description": "Error message returned when the task fails.",
+            "type": "string"
+          },
+          "urls": {
+            "description": "Object containing related API endpoints.",
+            "type": "object"
+          }
+        }
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "https://api.atlascloud.ai"
+    }
+  ]
+}

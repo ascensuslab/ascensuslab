@@ -1,0 +1,25 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "minimax/h3-image-developer/edit",
+        "size": "1280*736",
+        "num_images": 1,
+        "seed": -1,
+        "output_format": "jpeg",
+        "output_compression": 95,
+        "enable_sync_mode": false,
+        "enable_base64_output": false,
+        "reference_images": [
+          "https://static.atlascloud.ai/media/images/54ec6f28630e5a562af4e01230047c65.jpg"
+        ],
+        "prompt": "Generate movie posters based on images"
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/60090039cc9ad4e047f7bf34c114779c.jpeg"
+        ]
+      }
+    }
+  ]
+}
