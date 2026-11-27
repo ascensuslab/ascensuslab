@@ -1,7 +1,7 @@
 // The strip's tabs, strings and the route → tab rule. Pure, shared by the desktop strip (Strip.tsx) and the phone kit.
 // THE CONTRACT:
-// - STRIP_GROUPS = the strip's four TOP tabs, in order: **Feed** (a plain tab → /feed) · **Create** (a group: Studio · Edit · Carousel ·
-//   Playground · Blueprints) · **Media** (a group: Characters · Saved · Library · History) · **Trending Hub** (a plain tab →
+// - STRIP_GROUPS = the strip's four TOP tabs, in order: **Feed** (a plain tab → /feed) · **Create** (a group: Image Studio ·
+//   Video Studio · Edit · Carousel · Playground · Blueprints — SP1, 2026-11-27: the one Studio split by what it makes) · **Media** (a group: Characters · Saved · Library · History) · **Trending Hub** (a plain tab →
 //   /trending). A group's items ARE the STRIP_TABS entries (STRIP_TABS is the flat list of the eight pages — the palette
 //   and the goldens read it; destOf maps a path to one).
 // - groupOf(dest) = the top tab that holds the page ("feed" · "create" · "media" · "trending"; null = none — `/`, Costs,
@@ -24,7 +24,7 @@
 
 import { BRAND } from "@/lib/brand";
 
-export type StripDest = "feed" | "studio" | "edit" | "carousel" | "playground" | "blueprints" | "characters" | "trending" | "saved" | "library" | "history" | "trash";
+export type StripDest = "feed" | "studio" | "studio-video" | "edit" | "carousel" | "playground" | "blueprints" | "characters" | "trending" | "saved" | "library" | "history" | "trash";
 
 /** One page of the strip (a plain tab's page, or an item of a group). */
 export type StripTab = { dest: StripDest; label: string; href: string };
@@ -33,7 +33,10 @@ export type StripTab = { dest: StripDest; label: string; href: string };
  *  draws STRIP_GROUPS; this list is the pages' one source (their labels and hrefs) — the palette and the goldens read it. */
 export const STRIP_TABS: StripTab[] = [
   { dest: "feed", label: "Feed", href: "/feed" },
-  { dest: "studio", label: "Studio", href: "/studio" },
+  // SP1 (2026-11-27 — Bartolic: "studio for video and studio for images seperately, same app same everything just
+  // organized better"): the same Studio page, one for picture models and one for video models
+  { dest: "studio", label: "Image Studio", href: "/studio/images" },
+  { dest: "studio-video", label: "Video Studio", href: "/studio/videos" },
   { dest: "edit", label: "Edit", href: "/edit" }, // a picture, marks drawn on it, one prompt (docs/changes/2026-11-27-edit-page.md)
   { dest: "carousel", label: "Carousel", href: "/studio/carousel" }, // the old Studio's carousel mode, kept (ST1b, 2026-11-26)
   { dest: "playground", label: "Playground", href: "/playground" }, // /models redirects here
@@ -80,7 +83,7 @@ const groupOfItems = (items: StripTab[]) => ({ items, dests: items.map((t) => t.
 /** the strip's four top tabs, in order — Feed · Create · Media · Trending Hub. */
 export const STRIP_GROUPS: StripTop[] = [
   { key: "feed", label: tab("feed").label, href: tab("feed").href, dests: ["feed"], mark: STRIP_MARKS.feed },
-  { key: "create", label: "Create", ...groupOfItems([tab("studio"), tab("edit"), tab("carousel"), tab("playground"), tab("blueprints")]), mark: STRIP_MARKS.create },
+  { key: "create", label: "Create", ...groupOfItems([tab("studio"), tab("studio-video"), tab("edit"), tab("carousel"), tab("playground"), tab("blueprints")]), mark: STRIP_MARKS.create },
   { key: "media", label: "Media", ...groupOfItems([tab("characters"), tab("saved"), tab("library"), tab("history"), tab("trash")]), mark: STRIP_MARKS.media },
   { key: "trending", label: tab("trending").label, href: tab("trending").href, dests: ["trending"], mark: STRIP_MARKS.trending },
 ];
@@ -128,6 +131,7 @@ export function destOf(path: string): StripDest | null {
   const p = path.split("?")[0].split("#")[0] || "/";
   if (under(p, "/feed")) return "feed";
   if (under(p, "/studio/carousel")) return "carousel";
+  if (under(p, "/studio/videos")) return "studio-video";
   if (under(p, "/studio")) return "studio";
   if (under(p, "/edit")) return "edit";
   if (under(p, "/models") || under(p, "/playground")) return "playground";

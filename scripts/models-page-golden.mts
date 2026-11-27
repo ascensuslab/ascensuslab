@@ -359,8 +359,8 @@ const sending = runJob(7, { status: "submitting", startedAt: NOW - 1000 });
 // ── F · the shell and the routes (U0 2026-10-12: the strip; U4 2026-10-12: /models → /playground) ──────────────────────
 {
   const labels = STRIP_TABS.map((t) => t.label);
-  // round 11 (SR1, 2026-10-31 — CHANGES §1.1) REPIN: Workflows moved last, Playground third; LB1 (2026-11-04) REPIN: Library after Saved; 2026-11-27 REPIN: Edit after Studio
-  check("strip: the twelve tabs (BP1: Blueprints; TR1: Trash; ST1b: Carousel after Studio; the Edit tab after Studio; round 10 CHANGES §1: the Studio next to Feed, the Agent gone; SV1: Saved after Trending; no Workflows; LT1: the tab reads Trending Hub; LB1: Library after Saved)", labels, ["Feed", "Studio", "Edit", "Carousel", "Playground", "Blueprints", "Characters", "Trending Hub", "Saved", "Library", "History", "Trash"]);
+  // round 11 (SR1, 2026-10-31 — CHANGES §1.1) REPIN: Workflows moved last, Playground third; LB1 (2026-11-04) REPIN: Library after Saved; 2026-11-27 REPIN: Edit after Studio; SP1 REPIN: Image Studio · Video Studio
+  check("strip: the thirteen tabs (SP1: Image Studio, Video Studio; BP1: Blueprints; TR1: Trash; ST1b: Carousel after Studio; the Edit tab after Studio; round 10 CHANGES §1: the Studio next to Feed, the Agent gone; SV1: Saved after Trending; no Workflows; LT1: the tab reads Trending Hub; LB1: Library after Saved)", labels, ["Feed", "Image Studio", "Video Studio", "Edit", "Carousel", "Playground", "Blueprints", "Characters", "Trending Hub", "Saved", "Library", "History", "Trash"]);
   check("strip: Playground → /playground (U4)", STRIP_TABS.find((t) => t.dest === "playground")?.href, "/playground");
   check("shell: /playground, /playground/<id> and the old /models light Playground", [destOf("/playground"), destOf("/playground/alibaba/wan-3.0-prime/text-to-video"), destOf("/models"), destOf("/history"), destOf("/")], ["playground", "playground", "playground", "history", null]);
   // NV1 (2026-11-05): the phone bar = Feed · Create · Media · Trending Hub — the Playground is a row of the Create sheet (the

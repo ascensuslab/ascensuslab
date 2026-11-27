@@ -20,8 +20,8 @@ import { readModelInfo } from "@/lib/models/readInfo";
 import type { FieldSpec, ModelInfoAnswer } from "@/lib/models/types";
 import { runShortId } from "@/lib/displayIds";
 import {
-  TRIES, triesByTemplate, characterOfMedia, isShapeField, kindOfUrl, newDraft, openedDraft, picNumbers, readDraft, SMART_DURATION, ratioOf, sentSettings, stampOf, studioDefaults, studioNoteOf, withPicture,
-  type StudioDraft, type StudioPic,
+  TRIES, triesByTemplate, characterOfMedia, isShapeField, kindOfUrl, newDraft, openedDraft, picNumbers, readDraft, SMART_DURATION, ratioOf, sentSettings, stampOf, studioDefaults, studioNoteOf, withPicture, LAST_STUDIO_KEY, STUDIO_DEFAULT_MODEL, STUDIO_PATH, studioKindOf,
+  type StudioDraft, type StudioKind, type StudioPic,
 } from "@/lib/studio/play";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { WorkflowsApiError, getRun, runDefinition, type RunStartAnswer } from "@/lib/workflows/client";
@@ -45,21 +45,26 @@ import { useMediaSize } from "./useMediaSize";
 import ShapePicker from "./ShapePicker";
 import { Media, buildStudioInputs, money, useNow } from "./shared";
 
-const STORE_KEY = "studio-play:v1";
+// SP1: each Studio keeps its own page between visits; the one Studio's page from before the split seeds both
+const storeKey = (k: StudioKind) => `studio-play:v1:${k}`;
+const OLD_STORE_KEY = "studio-play:v1";
 const WAN_PRIME = "alibaba/wan-3.0-prime/reference-to-video";
 const TRENDING_ROW = 12;
 
-function loadDraft(): StudioDraft {
+/** a page in the right Studio: a model of the other kind → this Studio's own; no videos in the picture Studio */
+const fitKind = (d: StudioDraft, k: StudioKind, vids?: ReadonlySet<string>): StudioDraft =>
+  studioKindOf(d.model, vids) === k ? d : { ...d, model: STUDIO_DEFAULT_MODEL[k], pictures: k === "image" ? d.pictures.filter((p) => p.kind === "image") : d.pictures };
+function loadDraft(k: StudioKind, vids?: ReadonlySet<string>): StudioDraft {
   try {
-    const raw = window.localStorage.getItem(STORE_KEY);
-    return raw ? readDraft(JSON.parse(raw)) : newDraft();
+    const raw = window.localStorage.getItem(storeKey(k)) ?? window.localStorage.getItem(OLD_STORE_KEY);
+    return fitKind(raw ? readDraft(JSON.parse(raw)) : newDraft(), k, vids);
   } catch {
-    return newDraft();
+    return fitKind(newDraft(), k, vids);
   }
 }
-function saveDraft(d: StudioDraft) {
+function saveDraft(k: StudioKind, d: StudioDraft) {
   try {
-    window.localStorage.setItem(STORE_KEY, JSON.stringify(d));
+    window.localStorage.setItem(storeKey(k), JSON.stringify(d));
   } catch {
     // a private window or full storage: the page lives for this visit only
   }
@@ -87,8 +92,15 @@ function takesOf(fields: readonly FieldSpec[], media: readonly { url: string; ki
   return { video: t.some((f) => f.accept === undefined || f.accept === "any" || f.accept === "video"), any: t.length > 0, line };
 }
 
-export default function StudioPlay() {
+export default function StudioPlay({ studio, videoModels }: {
+  /** SP1: the picture Studio (/studio/images) or the video one (/studio/videos) — its models, its page, its tries */
+  studio: StudioKind;
+  /** the catalog's video model ids (which Studio a try or a page belongs in) */
+  videoModels: readonly string[];
+}) {
   const router = useRouter();
+  const vids = useMemo(() => new Set(videoModels), [videoModels]);
+  const BASE = STUDIO_PATH[studio];
   const phone = useIsPhone();
   const [draft, setDraftState] = useState<StudioDraft | null>(null);
   const setDraft = useCallback((f: (d: StudioDraft) => StudioDraft) => setDraftState((d) => (d ? f(d) : d)), []);
@@ -110,7 +122,12 @@ export default function StudioPlay() {
   // (?template=<id>, ST2b — applied once the list is read)
   const [wantTpl, setWantTpl] = useState<string | null>(null);
   useEffect(() => {
-    const base = loadDraft();
+    const base = loadDraft(studio, vids);
+    try {
+      window.localStorage.setItem(LAST_STUDIO_KEY, studio);
+    } catch {
+      /* no storage */
+    }
     let open: string | null = null;
     let model: string | null = null;
     let tpl: string | null = null;
@@ -128,25 +145,33 @@ export default function StudioPlay() {
     if (tpl && !open) {
       const want = tpl;
       queueMicrotask(() => setWantTpl(want));
-      router.replace("/studio");
+      router.replace(BASE);
       return;
     }
     if (!open) return;
     const runId = open;
+    let moved = false;
     getRun(runId)
       .then((v) => {
         const d = openedDraft({ studio: v.studio, inputs: v.inputs, model, characterId: null }, base);
         if (!d) throw new Error("That try does not hold what was sent.");
+        // a try of the other kind opens in the other Studio
+        const k = studioKindOf(d.model, vids);
+        if (k !== studio) {
+          moved = true;
+          router.replace(`${STUDIO_PATH[k]}?open=${runId}${model ? `&model=${encodeURIComponent(model)}` : ""}`);
+          return;
+        }
         setDraftState(d);
         setSel(runId);
         toast({ kind: "ok", title: `Opened try ${runShortId(runId)}`, detail: "Its model, prompt, pictures and settings. Nothing is spent until you press Generate." });
       })
       .catch((e: unknown) => toast({ kind: "err", title: "Not opened", detail: e instanceof Error ? e.message : String(e) }))
-      .finally(() => router.replace("/studio"));
-  }, [router]);
+      .finally(() => !moved && router.replace(BASE));
+  }, [router, studio, BASE, vids]);
   useEffect(() => {
-    if (draft) saveDraft(draft);
-  }, [draft]);
+    if (draft) saveDraft(studio, draft);
+  }, [draft, studio]);
   useEffect(() => {
     if (!wantTpl || !draft || templates.list === null) return;
     const t = templates.list.find((x) => x.id === wantTpl);
@@ -362,7 +387,8 @@ export default function StudioPlay() {
   }, []);
 
   // ── the try on show ──
-  const list = runs.tries;
+  // SP1: this Studio's tries only (a picture model's in the Image Studio, a video model's in the Video Studio)
+  const list = useMemo(() => runs.tries.filter((t) => studioKindOf(t.model, vids) === studio), [runs.tries, studio, vids]);
   // ST2: the tries per template ("see what kind of prompt templates were outputed") — the strip can show one's alone
   const byTpl = triesByTemplate(list);
   const tplOn = tplShow && (tplShow === "none" ? byTpl.none > 0 : byTpl.by.some((g) => g.id === tplShow)) ? tplShow : null;
@@ -382,8 +408,11 @@ export default function StudioPlay() {
   };
   const makeVideo = () => {
     if (!shownUrl || !shown) return;
-    setDraft((d) => ({ ...d, model: WAN_PRIME, pictures: [{ url: shownUrl, kind: "image" as const, label: `Try ${shownNo}`, from: modelLabel(shown.model) }, ...d.pictures.filter((p) => p.url !== shownUrl && p.kind === "image")].slice(0, 4) }));
-    toast({ kind: "ok", title: "Wan 3.0 Prime, with this picture first", detail: "Write the video's prompt, then Generate." });
+    // SP1: in the Video Studio, this picture first
+    const vd = loadDraft("video", vids);
+    saveDraft("video", { ...vd, model: WAN_PRIME, pictures: [{ url: shownUrl, kind: "image" as const, label: `Try ${shownNo}`, from: modelLabel(shown.model) }, ...vd.pictures.filter((p) => p.url !== shownUrl && p.kind === "image")].slice(0, 4) });
+    router.push(STUDIO_PATH.video);
+    toast({ kind: "ok", title: "Video Studio: Wan 3.0 Prime, with this picture first", detail: "Write the video's prompt, then Generate." });
   };
 
   if (!draft) return <div className="bp st" />;
@@ -401,18 +430,20 @@ export default function StudioPlay() {
       <header className="bp-bar st-bar">
         <span className="bp-glass" aria-hidden />
         <div className="bp-title">
-          <span className="t">Studio</span>
+          <span className="t">{studio === "video" ? "Video Studio" : "Image Studio"}</span>
         </div>
         <div className="st-model">
-          <ModelMenu kind="any" value={draft.model} onPick={pickModel} />
+          <ModelMenu kind={studio} value={draft.model} onPick={pickModel} />
         </div>
         <div className="bp-next">
           {twin ? (
             <Seg label="Wan 3.0 Prime or Wan 3.0" value={draft.model.includes("/wan-3.0-prime/") ? "prime" : "normal"} options={[{ value: "prime", label: "Prime" }, { value: "normal", label: "Normal" }]} onPick={(x) => pickModel(twin[x === "prime" ? 0 : 1])} />
           ) : null}
-          <Link className="bp-go ghost" href="/studio/carousel" title="Carousel: a photo post made again, slide by slide">
-            Carousel
-          </Link>
+          {studio === "image" ? (
+            <Link className="bp-go ghost" href="/studio/carousel" title="Carousel: a photo post made again, slide by slide">
+              Carousel
+            </Link>
+          ) : null}
         </div>
       </header>
       <div className="bp-body">
