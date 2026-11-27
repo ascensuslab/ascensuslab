@@ -1,0 +1,22 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "kwaivgi/kling-image-v4.0/text-to-image",
+        "num_images": 1,
+        "resolution": "2k",
+        "aspect_ratio": "auto",
+        "reference_images": [
+          "https://static.atlascloud.ai/media/images/8ef3d7307cb3a34108b174488ea51d33.jpg",
+          "https://static.atlascloud.ai/media/images/38a3c0790a544f99f0cb162ef769617d.jpg"
+        ],
+        "prompt": "Combine two images@image1 @image2  to create a movie poster."
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/d28055555cc9587a90a14d96794239da.png"
+        ]
+      }
+    }
+  ]
+}

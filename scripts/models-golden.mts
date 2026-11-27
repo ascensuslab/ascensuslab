@@ -19,7 +19,7 @@
 //   D  the catalog: listCatalog (curated in order, all, kind, tools, vertical, query), the drift gate (every
 //      curated id is in the snapshot), the snapshot's shape, getModel's fixture fallback + cache, the readme cut
 //   E  PV1 (2026-10-30 — one catalog over the providers, src/lib/models/unified.ts): `provider: "atlas"` on every media
-//      entry (set at load; the snapshot file without it), listUnified (the curated default 91 + 7 + 1, all 507 + 375 + 1 —
+//      entry (set at load; the snapshot file without it), listUnified (the curated default 100 + 7 + 1, all 507 + 375 + 1 —
 //      the llm node's listable models, the 10 image-output ones of the 385 never listed —, the order media → chat models
 //      → workers, the keys unique, each row's provider = providerOfKey(its key), providers / kind / vertical / query),
 //      readProvidersParam, the adapters (llmEntryOf on Gemini 3.8 Flash, gpuEntryOf on qwen21-bfs), getUnifiedEntry × 3 +
@@ -521,8 +521,8 @@ const snapIds = new Set(snapshot.models.map((m) => m.id));
       snapshot.models.every((m) => !("provider" in m)), `${mediaAll.filter((e) => e.provider !== "atlas").length}`);
   const def = uni.listUnified();
   const kinds = (list: { kind: string }[]) => list.map((e) => (e.kind === "llm" || e.kind === "gpu" ? e.kind : "media"));
-  check("E listUnified(): the curated set of each — 91 media + the 7 chat models + 1 worker = 99, media → llm → gpu",
-    def.length === media.length + 7 + 1 && media.length === 91 && eq(kinds(def), [...media.map(() => "media"), ...Array(7).fill("llm"), "gpu"]) &&
+  check("E listUnified(): the curated set of each — 100 media + the 7 chat models + 1 worker = 108, media → llm → gpu",
+    def.length === media.length + 7 + 1 && media.length === 100 && eq(kinds(def), [...media.map(() => "media"), ...Array(7).fill("llm"), "gpu"]) &&
       eq(def.filter((e) => e.kind === "llm").map((e) => (e as { modelId: string }).modelId), listLlmModels().map((m) => m.id)), `${def.length}`);
   const all = uni.listUnified({ all: true });
   const listable = llmSnap.models.filter((m) => !m.imageOutput && m.modalities.output.includes("text")).length;

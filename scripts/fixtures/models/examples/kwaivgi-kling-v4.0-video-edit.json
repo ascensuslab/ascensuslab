@@ -1,0 +1,18 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "kwaivgi/kling-v4.0/video-edit",
+        "prompt": "Convert videos into a cartoon style",
+        "duration": 5,
+        "resolution": "1080p",
+        "video": "https://static.atlascloud.ai/media/videos/a039b205ea6f58c7f85be4f1cda0814e.mp4"
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/36db0c891245037d6f3b82495a1f8239.mp4"
+        ]
+      }
+    }
+  ]
+}

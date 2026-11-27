@@ -497,5 +497,50 @@
   "vertical": [
    "influencer"
   ]
+ },
+ "kwaivgi/kling-v4.0/image-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "kwaivgi/kling-v4.0/reference-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "kwaivgi/kling-v4.0/text-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "kwaivgi/kling-v4.0/video-edit": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "kwaivgi/kling-v4.0-flash/image-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "kwaivgi/kling-v4.0-flash/reference-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "kwaivgi/kling-v4.0-flash/text-to-video": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "kwaivgi/kling-v4.0-flash/video-edit": {
+  "vertical": [
+   "influencer"
+  ]
+ },
+ "kwaivgi/kling-image-v4.0/text-to-image": {
+  "vertical": [
+   "influencer"
+  ]
  }
 }

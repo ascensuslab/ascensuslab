@@ -1,0 +1,23 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "kwaivgi/kling-v4.0-flash/reference-to-video",
+        "prompt": "The car speeds through the tunnel .",
+        "duration": 5,
+        "aspect_ratio": "auto",
+        "resolution": "720p",
+        "audio_mode": "native",
+        "reference_images": [
+          "https://static.atlascloud.ai/media/images/8918b873fd71dc50e6c972940fe04b82.jpg"
+        ],
+        "elements": []
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/3f8982422018e8be517c9194e045c720.mp4"
+        ]
+      }
+    }
+  ]
+}

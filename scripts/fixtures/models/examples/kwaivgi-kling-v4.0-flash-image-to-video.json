@@ -1,0 +1,18 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "kwaivgi/kling-v4.0-flash/image-to-video",
+        "prompt": "Cinematic wide shot, slow push-in. A solitary man wearing a trench coat and fedora sits on a grassy hillside, looking into a vast mountain valley under an overcast sky. In the distance, a futuristic city nestles against dark jagged peaks. Directly above, a massive metallic saucer-shaped UFO hovers motionless amidst drifting clouds. Mysterious, surreal, sci-fi atmosphere with subtle ambient wind and cloud motion",
+        "duration": 5,
+        "resolution": "720p",
+        "image": "https://static.atlascloud.ai/media/images/97f4c0289b9bc7934c2f8501c57bb159.jpg"
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/894ec1c5dcec60262c771ed05f692fde.mp4"
+        ]
+      }
+    }
+  ]
+}

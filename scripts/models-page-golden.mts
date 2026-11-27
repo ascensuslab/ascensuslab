@@ -871,8 +871,8 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
   check("K4 rows over the one catalog: 883 — 507 media (Atlas Cloud) + 375 chat models (OpenRouter) + the worker (RunPod), each its provider",
     [UROWS.length, UROWS.filter((r) => r.provider === "atlas").length, UROWS.filter((r) => r.provider === "openrouter").length, UROWS.filter((r) => r.provider === "runpod").length, byKind("llm"), byKind("gpu"), new Set(UROWS.map((r) => r.id)).size],
     [883, 507, 375, 1, 375, 1, 883]);
-  check("K4 the curated order: the media curation (91), then the seven chat models, then the worker; then the rest",
-    [UROWS.slice(0, 91).every((r) => r.provider === "atlas"), UROWS.slice(91, 98).map((r) => r.id), UROWS[98].id, UROWS[99].provider],
+  check("K4 the curated order: the media curation (100), then the seven chat models, then the worker; then the rest",
+    [UROWS.slice(0, 100).every((r) => r.provider === "atlas"), UROWS.slice(100, 107).map((r) => r.id), UROWS[107].id, UROWS[108].provider],
     [true, CUR.filter((e) => e.kind === "llm").map((e) => e.id), "worker:qwen21-bfs", "atlas"]);
   const aion = UROWS.find((r) => r.id === "llm:aion-labs/aion-2.0")!;
   // PC1 (2026-10-31; repinned — was "…, the text glyph (no picture)" with picture null): its developer's chat picture (part 2)
