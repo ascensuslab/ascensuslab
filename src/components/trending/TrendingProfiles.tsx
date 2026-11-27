@@ -9,7 +9,7 @@
 import { useEffect, useState } from "react";
 import type { TrendingProfile, TrendingProfilesAnswer, TrendingSourceKind } from "@/lib/trending/types";
 import { PlatformGlyph } from "@/components/trending/TrendingReels";
-import { TR_COPY, type ProfileCard } from "@/components/trending/trendingModel";
+import { regionTag, TR_COPY, type ProfileCard } from "@/components/trending/trendingModel";
 
 /** The followed profiles — fetched while `on` (the Profiles scope), again when the window regains focus. */
 export function useProfiles(on: boolean) {
@@ -79,7 +79,7 @@ export function ProfileCards({ cards, onOpen, onType }: { cards: readonly { card
                   </span>
                 )}
                 <span className="h">{c.at}</span>
-                {c.region && <span className="rg">{c.region}</span>}
+                {c.region && <span className="rg">{regionTag(c.region)}</span>}
               </div>
               {c.name && <span className="n">{c.name}</span>}
             </div>

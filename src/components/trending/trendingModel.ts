@@ -188,6 +188,19 @@ export function regionName(code: string): string {
   }
 }
 
+/** a region code's flag emoji ("US" → 🇺🇸; "UK" is GB's flag); "" when the code is not two letters */
+export function regionFlag(code: string): string {
+  let c = code.trim().toUpperCase();
+  if (c === "UK") c = "GB";
+  if (!/^[A-Z]{2}$/.test(c)) return "";
+  return String.fromCodePoint(...[...c].map((ch) => 0x1f1e6 + ch.charCodeAt(0) - 65));
+}
+/** "US 🇺🇸" — the code with its flag after it, as the filters and tiles show it */
+export function regionTag(code: string): string {
+  const f = regionFlag(code);
+  return f ? `${code} ${f}` : code;
+}
+
 /** "4.1M" · "986K" · "512" */
 export function countShort(n: number): string {
   if (!Number.isFinite(n) || n < 0) return "";
@@ -394,7 +407,7 @@ export function lbItemOf(r: ReelRow, tagName: (slug: string) => string = (s) => 
   const pf = platformOf(r.item.network);
   const info: LbRow[] = [
     { label: "Platform", value: pf ? PLATFORM_NAME[pf] : r.item.network, ...(pf ? { glyph: PLATFORM_PATH[pf] } : {}) },
-    ...(r.item.country ? [{ label: TR_COPY.region, value: regionName(r.item.country) }] : []),
+    ...(r.item.country ? [{ label: TR_COPY.region, value: `${regionName(r.item.country)} ${regionFlag(r.item.country)}`.trim() }] : []),
     ...(r.views !== null ? [{ label: "Views", value: countShort(r.views) }] : []),
     { label: "Status", value: statusOf(r) },
     ...(r.item.tags.length ? [{ label: TR_COPY.tags, value: r.item.tags.map((t) => `#${tagName(t).replace(/^#/, "")}`).join(" ") }] : []),
