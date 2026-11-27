@@ -40,10 +40,11 @@
 .co-keys .st-rates .note,.co-keys .st-cempty{color:var(--m-mute)}
 .co-keys .st-link{color:var(--m-mute)}
 .co-keys .st-link:hover{color:var(--m-ink)}
-.co-keys .st-toggle{background:var(--m-sel)}
-.co-keys .st-toggle::after{background:var(--m-faint)}
+/* DS1: the keys' switches are the page's other switch (.cn-tog below) — 34 × 20, a white knob on the grey track when off */
+.co-keys .st-toggle,.co-keys .st-toggle.sm{width:34px;height:20px;border-radius:10px;background:var(--m-edge-2)}
+.co-keys .st-toggle::after,.co-keys .st-toggle.sm::after{top:2px;left:2px;width:16px;height:16px;background:var(--m-solid)}
 .co-keys .st-toggle.on{background:var(--m-btn)}
-.co-keys .st-toggle.on::after{background:var(--m-on-btn)}
+.co-keys .st-toggle.on::after,.co-keys .st-toggle.sm.on::after{left:16px;background:var(--m-on-btn)}
 .co-keys .rs-input{background:var(--m-glass-2);border:0;box-shadow:inset 0 0 0 1px var(--m-edge-2);border-radius:6px;color:var(--m-ink)}
 
 /* By day */
@@ -132,9 +133,9 @@ a.co-row:hover .n{text-decoration:underline}
 .cn-sec{display:flex;flex-direction:column;gap:8px}
 .cn-sec>.l{font-size:11px;font-weight:600;color:var(--m-faint)}
 .cn-row{display:flex;align-items:center;gap:8px;min-width:0}
-.cn-url{flex:1;min-width:0;height:30px;padding:0 10px;border-radius:6px;background:var(--m-glass-3);box-shadow:inset 0 0 0 1px var(--m-edge-2);
+.cn-url{flex:1;min-width:0;height:var(--h-ctl);padding:0 10px;border-radius:var(--r-ctl);background:var(--m-glass-3);box-shadow:inset 0 0 0 1px var(--m-edge-2);
   display:flex;align-items:center;font-family:var(--font-num);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:0;outline:none;color:var(--m-ink)}
-.cn-btn{appearance:none;height:30px;padding:0 12px;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);font-size:12.5px;
+.cn-btn{appearance:none;height:var(--h-ctl);padding:0 12px;border:0;border-radius:var(--r-ctl);background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);font-size:12.5px;
   font-weight:500;cursor:pointer;white-space:nowrap;flex:none;color:var(--m-ink)}
 .cn-btn:hover{background:var(--m-glass-2)}
 .cn-btn.pri{background:var(--m-btn);color:var(--m-on-btn);box-shadow:none;font-weight:600}
@@ -159,6 +160,9 @@ a.co-row:hover .n{text-decoration:underline}
 .cp-page .cn-tog{width:44px;height:26px;border-radius:13px}
 .cp-page .cn-tog::after{width:22px;height:22px;border-radius:11px}
 .cp-page .cn-tog.on::after{left:20px}
+.cp-page .co-keys .st-toggle,.cp-page .co-keys .st-toggle.sm{width:44px;height:26px;border-radius:13px}
+.cp-page .co-keys .st-toggle::after,.cp-page .co-keys .st-toggle.sm::after{width:22px;height:22px}
+.cp-page .co-keys .st-toggle.on::after,.cp-page .co-keys .st-toggle.sm.on::after{left:20px}
 
 /* ── Trend Hub (TH2, 2026-11-01 — HubConnectBox.tsx): under the Claude connector on the same .co-keys frame, its title row
    as the connector's; one line of state, the sign-in's notice, Connect (a link drawn as the primary button) / Disconnect,
@@ -190,6 +194,13 @@ a.cn-btn{display:inline-flex;align-items:center;text-decoration:none}
 .mb-row .spent,.mb-row .cap{font-family:var(--font-num);font-variant-numeric:tabular-nums}
 .mb-row .acts{display:flex;align-items:center;gap:6px;justify-self:end}
 .mb-row.gone{opacity:.55}
+/* DS1 (2026-11-27): one set of columns for every row (a subgrid of the list) — a row's buttons no longer push its own
+   columns left, the money never wraps */
+.co-page .mb-body{max-width:820px}
+.co-page .mb-list{display:grid;grid-template-columns:minmax(0,1.6fr) auto auto auto minmax(0,1fr) auto;column-gap:14px}
+.co-page .mb-row{grid-column:1 / -1;grid-template-columns:subgrid;column-gap:14px}
+.co-page .mb-row .spent,.co-page .mb-row .cap,.co-page .mb-row .role{white-space:nowrap}
+.co-page .mb-row .added{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mb-capin{width:72px;height:28px;padding:0 8px;font-size:12.5px}
 .mb-rm{color:var(--m-red)}
 .mb-note{font-size:12.5px;color:var(--m-ink)}
@@ -199,9 +210,9 @@ a.cn-btn{display:inline-flex;align-items:center;text-decoration:none}
 .mb-form .mb-ftitle{grid-column:1 / -1;font-size:12.5px;font-weight:600;color:var(--m-ink)}
 .mb-form .cn-row,.mb-form .mb-bad,.mb-form .mb-hint{grid-column:1 / -1}
 .mb-field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--m-mute)}
-.mb-field .rs-input{height:32px;padding:0 9px;font-size:13px}
+.mb-field .rs-input{height:var(--h-ctl);padding:0 9px;font-size:13px}
 .mb-roles{display:flex;gap:6px}
-.mb-roles .cn-btn{height:32px}
+.mb-roles .cn-btn{height:var(--h-ctl)}
 .mb-roles .cn-btn[aria-checked=true]{background:var(--m-sel);box-shadow:inset 0 0 0 1px var(--m-ink);font-weight:600}
 .cp-page .mb-row{grid-template-columns:minmax(0,1fr) auto;grid-auto-rows:auto;gap:2px 10px;padding:8px 0;font-size:14px}
 .cp-page .mb-row .who{grid-column:1 / -1}
