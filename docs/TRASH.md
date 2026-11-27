@@ -20,7 +20,8 @@ deletion"):**
   Trending "done" marks (one tap to set again), a connector URL revoked or the Trend Hub disconnected (connect again), and
   the owner-only ones (a provider key, a member's seat — soft, re-addable). Edits (a template's text, a character's
   settings, renames) overwrite and keep no history. Trending Hub deletes through `/api/trending/hub` land on Adam's feed,
-  not in our database (our mirror keeps the rows hidden, but the feed's tags / notes / done marks are its own).
+  not in our database (our mirror keeps the rows hidden, but the feed's tags / notes / done marks are its own). The app has
+  no button for them; the route itself sends them for OWNERS only (`hubCalls.isHubDelete`, a manager → 403).
 
 
 Bartolic, 2026-11-25: "if we accidentally delete some images, they should be able to restore in 30 days" → "the 30day

@@ -100,6 +100,16 @@ export function checkHubCall(input: unknown): { ok: true; call: HubCall } | { ok
 export const hubActionOf = (call: Pick<HubCall, "method" | "body">): string =>
   call.method === "PUT" ? "add" : typeof call.body.action === "string" ? call.body.action : "?";
 
+/** The calls that delete on Trend Hub — Adam's feed, not our database, so the Trash cannot keep them (docs/TRASH.md). Only an
+ *  OWNER may send them (POST /api/trending/hub answers a manager 403 HUB_DELETE_OWNER_ONLY). The app has no button for them. */
+const HUB_DELETES: Readonly<Record<string, readonly string[]>> = {
+  "/api/trends": ["delete", "deleteTag"],
+  "/api/trends/profiles": ["delete"],
+  "/api/trends/account-types": ["deletePersonal", "removeMember"],
+};
+export const isHubDelete = (call: Pick<HubCall, "path" | "method" | "body">): boolean => (HUB_DELETES[call.path] ?? []).includes(hubActionOf(call));
+export const HUB_DELETE_OWNER_ONLY = "Only an owner can delete on the Trend Hub — it cannot be restored from the Trash.";
+
 /** A route's answer (an Error carrying `status` + `code`, or a parsed { error, code } body) is the 428 "no connection". */
 export function isHubNoConnection(v: unknown): boolean {
   if (!v || typeof v !== "object") return false;
