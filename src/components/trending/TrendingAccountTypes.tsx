@@ -11,7 +11,7 @@
 import { useEffect, useState } from "react";
 import type { AccountType, AccountTypesAnswer, TrendingSourceKind } from "@/lib/trending/types";
 import { PlatformGlyph } from "@/components/trending/TrendingReels";
-import { TR_COPY, type AccountCard, type ModelChip, type TypeBlock, type TypeSection } from "@/components/trending/trendingModel";
+import { regionFlag, TR_COPY, type AccountCard, type ModelChip, type TypeBlock, type TypeSection } from "@/components/trending/trendingModel";
 
 /** The account types — fetched while `on` (the Account types scope, or a tag's filter), again when the window regains focus. */
 export function useAccountTypes(on: boolean) {
@@ -163,6 +163,7 @@ export function AccountTypeList({ sections, sectioned, open, onToggle, onOpen }:
           {sectioned && s.label && (
             <h2 className="tr-tysh">
               {s.label}
+              {regionFlag(s.country) && <span className="fl" aria-hidden="true">{regionFlag(s.country)}</span>}
               <span className="n">{s.blocks.length.toLocaleString("en-US")}</span>
             </h2>
           )}

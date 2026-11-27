@@ -97,6 +97,7 @@ import {
   setBarOf,
   setIdsText,
   shortName,
+  regionFlag,
   statusOfRow,
   tileOf,
   todoCount,
@@ -1025,7 +1026,7 @@ export default function TrendingPage() {
 }
 
 /** Country: All · the codes (the Region control's look, "All countries") */
-const countryOpts = (codes: readonly string[]): SegOpt[] => [{ key: "all", label: TR_COPY.all, aria: TR_COPY.allCountries }, ...codes.map((c) => ({ key: c, label: c, aria: c }))];
+const countryOpts = (codes: readonly string[]): SegOpt[] => [{ key: "all", label: TR_COPY.all, aria: TR_COPY.allCountries }, ...codes.map((c) => ({ key: c, label: c, flag: regionFlag(c), aria: c }))];
 
 /** Account type ▾: All account types · each one (by name) */
 function TypeDrop({ types, value, onPick }: { types: readonly { id: string; name: string }[]; value: string | null; onPick: (id: string | null) => void }) {

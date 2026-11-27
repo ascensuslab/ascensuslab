@@ -40,6 +40,7 @@
 .tr-sg>button{appearance:none;border:0;padding:0 10px;border-radius:4px;background:transparent;display:flex;align-items:center;justify-content:center;gap:5px;
   font-size:12.5px;font-weight:500;color:var(--m-mute);cursor:pointer;white-space:nowrap}
 .tr-sg>button.on{background:var(--m-glass-3);box-shadow:0 1px 2px rgba(0,0,0,.15);font-weight:600;color:var(--m-ink)}
+.tr-sg .fl,.tr-tysh .fl{font-weight:400}
 .tr-sg .n{font-weight:500;color:var(--m-mute);font-variant-numeric:tabular-nums}
 .tr-drop,.tr-select{appearance:none;height:28px;flex:none;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);
   display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:500;color:var(--m-ink);cursor:pointer;white-space:nowrap}
@@ -380,6 +381,10 @@
   .tr-sgrp .lab{font-size:13px;font-weight:600;color:var(--m-mute)}
   .tr-sg.ph{height:36px;display:grid;width:100%}
   .tr-sg.ph>button{font-size:13.5px}
+  /* region segments on the phone: the flag over the code, so eight countries fit the sheet's width */
+  .tr-sg.ph:has(.fl){height:48px}
+  .tr-sg.ph>button:has(.fl){flex-direction:column;gap:0;padding:0;line-height:1.15}
+  .tr-sg.ph .fl{order:-1}
   .tr-schips{display:flex;flex-wrap:wrap;gap:8px}
   .tr-schips>button{appearance:none;height:36px;padding:0 10px;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);
     display:flex;align-items:center;gap:7px;font-size:13.5px;font-weight:500;color:var(--m-ink);cursor:pointer}

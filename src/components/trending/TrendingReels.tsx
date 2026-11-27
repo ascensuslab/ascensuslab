@@ -35,7 +35,7 @@ import { useRef, useState } from "react";
 import VideoStill from "@/components/ui/VideoStill";
 import { HOLD_MS, holdAction, paintAction, usePaint, useHold, type HoldPointer, type Paint } from "@/lib/ui/useHold";
 import { audibleOf, useAppVolume } from "@/lib/ui/volume";
-import { PLATFORM_PATH, SPEAKER_PATH, TR_COPY, type Platform, type ReelTile } from "@/components/trending/trendingModel";
+import { PLATFORM_PATH, regionTag, SPEAKER_PATH, TR_COPY, type Platform, type ReelTile } from "@/components/trending/trendingModel";
 
 export function PlatformGlyph({ platform, size = 15, sw = 2 }: { platform: Platform; size?: number; sw?: number }) {
   return (
@@ -204,7 +204,7 @@ export function ReelTileView({ t, id, media, square, phone, open, library, selec
         )}
         {(t.region || t.by) && (
           <span className="tr-rg">
-            {t.region}
+            {t.region && regionTag(t.region)}
             {t.by && (
               <span className="by" title={t.by.tip}>
                 <span className="nm">{t.by.name}</span>

@@ -250,7 +250,7 @@ const tileHtml = (r: ReelRow, o: { phone?: boolean; library?: boolean; c?: typeo
   );
 const m0 = tileHtml(qRows[0]);
 check("(c) markup: a cell, the media a button 9:16 labelled 'Open @handle'", /^<div class="tr-cell" data-id="-100:20"><button type="button" class="tr-tile" data-id="-100:20" style="aspect-ratio:9 \/ 16" aria-label="Open @lena.moves">/.test(m0), true);
-check("(c) markup: the five marks on the media", [/class="tr-rg">FR</.test(m0), /class="tr-dur">0:15</.test(m0), /class="tr-pf" title="Instagram"/.test(m0), /class="tr-ch" title="For Elena\/Valentine"/.test(m0), /class="tr-mark queued" title="Queued in run a41c, for Elena\/Valentine">.*Queued<\/span>/.test(m0)], [true, true, true, true, true]);
+check("(c) markup: the five marks on the media", [/class="tr-rg">FR 🇫🇷</.test(m0), /class="tr-dur">0:15</.test(m0), /class="tr-pf" title="Instagram"/.test(m0), /class="tr-ch" title="For Elena\/Valentine"/.test(m0), /class="tr-mark queued" title="Queued in run a41c, for Elena\/Valentine">.*Queued<\/span>/.test(m0)], [true, true, true, true, true]);
 check("(c) markup: Done's white mark", /class="tr-mark done" title="Done for Elena\/Valentine">.*Done<\/span>/.test(tileHtml(qRows[1])), true);
 check("(c) markup: under the media — handle, ↗ Open original · host (a new tab), the caption", [/<span class="hd">@lena\.moves<\/span>/.test(m0), /<a class="og" href="https:\/\/www\.instagram\.com\/reel\/DPx3\/" target="_blank" rel="noopener noreferrer">.*Open original<span class="host">· instagram\.com<\/span><\/a>/.test(m0), /<span class="cap">first match of the season, forgot how to walk in these<\/span>/.test(m0)], [true, true, true]);
 const pm = tileHtml(qRows[0], { phone: true });
@@ -267,7 +267,7 @@ check("(d) Status: no character — the words alone", [statusOf(rows[3]), status
 const lb = lbItemOf(rows[0]);
 check("(d) Info rows, each a field", lb.info, [
   { label: "Platform", value: "Instagram", glyph: lb.info[0].glyph },
-  { label: "Region", value: "France" },
+  { label: "Region", value: "France 🇫🇷" },
   { label: "Views", value: "4.1M" },
   { label: "Status", value: "recreated in run fde5, for Elena/Valentine" },
   { label: "Tags", value: "#grwm #gymtok #ootd" },
@@ -344,7 +344,7 @@ check("(h) no last check → the part left out", profileCardOf(prof("x.y", []), 
 check("(h) ages", [ageShort("2026-10-14T11:59:30Z", NOW), ageShort("2026-10-14T11:48:00Z", NOW), ageShort(null, NOW)], ["now", "12 min", null]);
 check("(h) For / none", cards.map((c) => c.card.character?.name ?? null), ["Elena/Valentine", null, null]);
 const cardHtml = renderToStaticMarkup(h(ProfileCards, { cards, onOpen: () => {} }));
-check("(h) the card: network glyph + @handle + region; the name; For Elena/Valentine; No character yet; Open library", [/role="img" aria-label="Instagram".*<span class="h">@lena\.moves<\/span><span class="rg">FR<\/span>/.test(cardHtml), /<span class="n">Lena Moreau<\/span>/.test(cardHtml), /<span class="cn">For Elena\/Valentine<\/span>/.test(cardHtml), (cardHtml.match(/<span class="no">No character yet<\/span>/g) ?? []).length, (cardHtml.match(/>Open library</g) ?? []).length], [true, true, true, 2, 3]);
+check("(h) the card: network glyph + @handle + region; the name; For Elena/Valentine; No character yet; Open library", [/role="img" aria-label="Instagram".*<span class="h">@lena\.moves<\/span><span class="rg">FR 🇫🇷<\/span>/.test(cardHtml), /<span class="n">Lena Moreau<\/span>/.test(cardHtml), /<span class="cn">For Elena\/Valentine<\/span>/.test(cardHtml), (cardHtml.match(/<span class="no">No character yet<\/span>/g) ?? []).length, (cardHtml.match(/>Open library</g) ?? []).length], [true, true, true, 2, 3]);
 check("(h) not ours: no Follow / Remove / Scrap Stories / Auto-follow", /Follow|Remove|Scrap|Auto-follow/.test(cardHtml), false);
 check("(h) the filter: Network · Region · Character (For)", [cards.filter((c) => profilePasses(c.card, { network: "tiktok", country: null, character: null })).length, cards.filter((c) => profilePasses(c.card, { network: null, country: "US", character: null })).length, cards.filter((c) => profilePasses(c.card, { network: null, country: null, character: "c-elena" })).map((c) => c.card.handle)], [1, 2, ["lena.moves"]]);
 check("(h) the URL", [profSearch({ network: "tiktok", country: "US", character: "c-elena" }), rd("view=profiles&network=tiktok&country=US&character=c-elena").prof, rd("view=profiles", "c-elena").prof.character], ["view=profiles&network=tiktok&country=US&character=c-elena", { network: "tiktok", country: "US", character: "c-elena" }, null]);
@@ -406,7 +406,7 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   const s1 = selHtml(qRows[0], true);
   check("(k) a tile in the mode: the cell marked, the checkbox (off), labelled 'Select @handle', pressed false", [/^<div class="tr-cell sel" data-id="-100:20">/.test(s0), /<span class="tr-chk" aria-hidden="true"><\/span>/.test(s0), /aria-label="Select @lena\.moves" aria-pressed="false"/.test(s0), /tr-ring/.test(s0)], [true, true, true, false]);
   check("(k) selected: the checkbox on with its tick, the 2 px ring, 'Unselect @handle', pressed true", [/<span class="tr-chk on" aria-hidden="true"><svg/.test(s1), /<span class="tr-ring" aria-hidden="true"><\/span>/.test(s1), /aria-label="Unselect @lena\.moves" aria-pressed="true"/.test(s1), /class="tr-tile on"/.test(s1)], [true, true, true, true]);
-  check("(k) the mode keeps the marks (region, duration, Queued)", [/class="tr-rg">FR</.test(s1), /class="tr-dur">0:15</.test(s1), /tr-mark queued/.test(s1)], [true, true, true]);
+  check("(k) the mode keeps the marks (region, duration, Queued)", [/class="tr-rg">FR 🇫🇷</.test(s1), /class="tr-dur">0:15</.test(s1), /tr-mark queued/.test(s1)], [true, true, true]);
   const car = selHtml(qRows[2], true);
   check("(k) a carousel in the mode: dimmed (off), no checkbox, no ring, aria-disabled, still 'Open @handle'", [/^<div class="tr-cell sel off"/.test(car), /tr-chk/.test(car), /tr-ring/.test(car), /aria-label="Open @lena\.moves" aria-disabled="true"/.test(car)], [true, false, false, true]);
   check("(k) the phone's checkbox tick is 13 px (24 × 24 box in the css)", /<span class="tr-chk on" aria-hidden="true"><svg width="13"/.test(selHtml(qRows[0], true, { phone: true })), true);
@@ -530,7 +530,7 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   const opened = renderToStaticMarkup(h(TypeBlockView, { b: b0, open: true, onToggle: () => {}, onOpen: () => {} }));
   check("(l) a block OPEN: aria-expanded true, 'Close …', its three cards", [/class="tr-type open"/.test(opened), /aria-expanded="true" aria-label="Close viral seedance reels"/.test(opened), (opened.match(/class="tr-pcard tr-acard/g) ?? []).length], [true, true, 3]);
   const list = renderToStaticMarkup(h(AccountTypeList, { sections: secs, sectioned: true, open: new Set([T2]), onToggle: () => {}, onOpen: () => {} }));
-  check("(l) the list: the country headings with their counts, only the opened block's cards", [[...list.matchAll(/<h2 class="tr-tysh">([^<]+)<span class="n">(\d+)<\/span><\/h2>/g)].map((m) => `${m[1]}=${m[2]}`), (list.match(/class="tr-pcard tr-acard/g) ?? []).length, /data-type="0f6a0f1e-0000-4000-8000-000000000002"><div class="tr-tyh"><button type="button" class="tg" aria-expanded="true"/.test(list)], [["United States=2", "France=1"], 1, true]);
+  check("(l) the list: the country headings with their counts, only the opened block's cards", [[...list.matchAll(/<h2 class="tr-tysh">([^<]+)<span class="fl" aria-hidden="true">([^<]+)<\/span><span class="n">(\d+)<\/span><\/h2>/g)].map((m) => `${m[1]} ${m[2]}=${m[3]}`), (list.match(/class="tr-pcard tr-acard/g) ?? []).length, /data-type="0f6a0f1e-0000-4000-8000-000000000002"><div class="tr-tyh"><button type="button" class="tg" aria-expanded="true"/.test(list)], [["United States 🇺🇸=2", "France 🇫🇷=1"], 1, true]);
   check("(l) one country chosen: no headings", /tr-tysh/.test(renderToStaticMarkup(h(AccountTypeList, { sections: M.typeSectionsOf(types, { ...all, country: "US" }, index, followed), sectioned: false, open: new Set<string>(), onToggle: () => {}, onOpen: () => {} }))), false);
   check("(l) the search box: 'Name or @handle', 16 px on the phone (the class)", [strip(renderToStaticMarkup(h(TypeSearch, { value: "mo", onChange: () => {} }))), /class="tr-search ph"/.test(renderToStaticMarkup(h(TypeSearch, { value: "", onChange: () => {}, phone: true })))], ['<label class="tr-search" data-control="search"><input type="search" placeholder="Name or @handle" aria-label="Search" spellCheck="false" autoComplete="off" value="mo"/></label>', true]);
 

@@ -17,6 +17,7 @@ import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { doneByText, fmtClock, matchesSearch } from "@/lib/trending/format";
 import { TRENDING_PAGE_SIZE, type TrendingItem, type TrendingMedia } from "@/lib/trending/types";
 import { NetworkGlyph, StackGlyph, hasNetworkGlyph } from "@/components/trending/icons";
+import { regionTag } from "@/components/trending/trendingModel";
 
 /** the tile's box — History's 9:16 (reels are 9:16; a carousel's 4:5 slide is cropped at the sides) */
 export const TILE_ASPECT = 9 / 16;
@@ -64,7 +65,7 @@ function Tile({
             <span className="h">{it.author_handle}</span>
             <span className="sep"> · </span>
             <span className="w">
-              {it.country ? `${it.country} · ` : ""}
+              {it.country ? `${regionTag(it.country)} · ` : ""}
               {it.network}
             </span>
           </>

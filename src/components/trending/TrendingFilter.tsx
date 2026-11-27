@@ -8,9 +8,9 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import AnchoredPop from "@/components/ui/AnchoredPop";
-import { PLATFORM_NAME, PLATFORM_PATH, TR_COPY, type OurCharacter, type Platform } from "@/components/trending/trendingModel";
+import { PLATFORM_NAME, PLATFORM_PATH, regionFlag, TR_COPY, type OurCharacter, type Platform } from "@/components/trending/trendingModel";
 
-export type SegOpt = { key: string; label?: string; icon?: string; count?: number | null; aria?: string };
+export type SegOpt = { key: string; label?: string; icon?: string; count?: number | null; aria?: string; /** a region's flag emoji, after the label */ flag?: string };
 
 const CHEVRON = "M6 9l6 6 6-6";
 const TICK = "M5 12.5l4.5 4.5L19 7.5";
@@ -37,6 +37,7 @@ export function Seg({ label, opts, value, onPick, phone = false }: { label: stri
           <button key={o.key} type="button" className={on ? "on" : undefined} aria-pressed={on} aria-label={o.aria} title={phone ? undefined : o.aria} data-key={o.key} onClick={() => onPick(o.key)}>
             {o.icon && <Glyph d={o.icon} size={phone ? 17 : 15} />}
             {o.label}
+            {o.flag && <span className="fl" aria-hidden="true">{o.flag}</span>}
             {o.count !== undefined && o.count !== null && <span className="n">· {o.count.toLocaleString("en-US")}</span>}
           </button>
         );
@@ -51,7 +52,7 @@ export const networkOpts = (order: readonly Platform[]): SegOpt[] => [
   ...order.map((p) => ({ key: p, icon: PLATFORM_PATH[p], aria: PLATFORM_NAME[p] })),
 ];
 /** Region: All · the codes */
-export const regionOpts = (codes: readonly string[]): SegOpt[] => [{ key: "all", label: TR_COPY.all, aria: TR_COPY.allRegions }, ...codes.map((c) => ({ key: c, label: c, aria: c }))];
+export const regionOpts = (codes: readonly string[]): SegOpt[] => [{ key: "all", label: TR_COPY.all, aria: TR_COPY.allRegions }, ...codes.map((c) => ({ key: c, label: c, flag: regionFlag(c), aria: c }))];
 
 /** a dropdown button + its popover menu */
 export function Drop({ label, avatar, chosen, title, control, children }: {
