@@ -76,6 +76,9 @@
 .lib-tile .cap.faint{color:var(--m-faint)}
 .lib-tile .badge{position:absolute;right:6px;top:6px;width:18px;height:18px;border-radius:4px;background:var(--m-btn);color:var(--m-on-btn);
   display:flex;align-items:center;justify-content:center}
+/* who added it (team mode): bottom-right on the picture, Trending's dark tag */
+.lib-tile .by{position:absolute;right:5px;bottom:5px;max-width:calc(100% - 10px);box-sizing:border-box;height:16px;padding:0 5px;border-radius:3px;
+  background:rgba(0,0,0,.55);color:#fff;font-size:10px;font-weight:600;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lib-tile.none .pic{gap:10px;color:var(--m-mute)}
 .lib-tile.none .lines{font-size:11.5px;font-weight:500;text-align:center;line-height:1.3}
 .lib-tile.none .cap{font-weight:500}

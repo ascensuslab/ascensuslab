@@ -27,6 +27,8 @@ import { confirm } from "@/components/ui/Dialog";
 import { toast } from "@/components/ui/feedback";
 import { fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
 import { invalidate } from "@/lib/clientCache";
+import { saverName } from "@/lib/team";
+import { useTeam } from "@/lib/useTeam";
 import { imageSize } from "@/lib/imageSize";
 import { parallel } from "@/lib/parallel";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -354,6 +356,9 @@ export type LibraryBodyOptions = {
 export function useLibraryBody(o: LibraryBodyOptions) {
   const { phone, lib, want, current, none, nav, tick = true, page = false, scope, select = false } = o;
   const { data, refresh, roster, rosterReady } = lib;
+  // who added each picture — the tag on its tile, team mode only (the seed's live people; a name not among them → none)
+  const team = useTeam();
+  const people = useMemo(() => Object.fromEntries(team.people.map((p) => [p.id, p.name])), [team.people]);
   const items = useMemo(() => data?.items ?? [], [data]);
   const rows = useMemo(() => data?.folders ?? [], [data]);
   // ONE tree (the page's and the window's)
@@ -842,9 +847,17 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     const cur = isCurrent(it, current);
     const on = sel.has(it.id);
     const editing = renaming?.id === it.id;
+    const by = saverName(team.mode, it.uploaded_by, people);
     const img = (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img src={thumbUrl(it.url, 200)} alt={slug} loading="lazy" decoding="async" draggable={false} onError={thumbFallback} />
+      <>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={thumbUrl(it.url, 200)} alt={slug} loading="lazy" decoding="async" draggable={false} onError={thumbFallback} />
+        {by && (
+          <span className="by" title={`${LIB_COPY.addedBy}: ${by}`}>
+            {by}
+          </span>
+        )}
+      </>
     );
     const caption = editing ? (
       <input

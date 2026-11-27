@@ -7,7 +7,7 @@
 // agency_connections) and the actor columns (saved_by, started_by, …) are theirs; everything else is the account's.
 //   teamMode(people)    ≥ 2 live people → "Saved by X" and the menu's "<person> · <account>" show
 //   actorOf(who)        the id the actor columns are written with — null when the columns are missing
-//   saverName / whoRowOf  who saved / did it, shown only once the item is opened (never on a tile), team mode only
+//   saverName / whoRowOf  who saved / did it, team mode only (once opened; a Library tile also wears its adder)
 //   readInviteInput     the Members box's add-by-email form (also `npm run login:make`)
 //   usernameCandidates  the profile name a new login gets, then numbered fallbacks for the unique rule
 //   missingColumn(e, c) a read / write refused because column `c` is missing
@@ -332,8 +332,9 @@ export function teamLineOf(seed: Pick<TeamSeed, "mode" | "actor" | "account" | "
   return inTeam ? { line, role: roleWord(seed.role), tag: TEAM_COPY.teamTag } : { line, role: roleWord(seed.role) };
 }
 
-/** the name of who saved it (a save's `saved_by`), in team mode only — null = nothing shown. Never on a tile: only once
- *  the item is opened — the lightbox's meta line (savedMetaOf) and the Saved rows (saverRowOf). */
+/** the name of who saved / added it (a save's `saved_by`, a Library picture's `uploaded_by`), in team mode only — null =
+ *  nothing shown. Saves show it once opened (the lightbox's meta line savedMetaOf, the Saved rows saverRowOf); Library
+ *  pictures also wear it as a tag on the tile (2026-11-27). */
 export function saverName(mode: boolean, savedBy: string | null | undefined, people: Readonly<Record<string, string>>): string | null {
   if (!mode || !savedBy) return null;
   return people[savedBy] ?? null;
