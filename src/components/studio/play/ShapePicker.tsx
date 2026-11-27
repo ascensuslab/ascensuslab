@@ -4,7 +4,9 @@
 // 2026-11-26: "the sizes should show rectangles and aspect ratio"). A model with several sizes of one shape (Seedream's
 // 2048*2048 · 1536*1536 · 1024*1024) gets one rectangle per shape and the sizes under them. "Picture 1" (the setting
 // follows picture 1's shape) comes first where the model's own default does not adapt; an option that is not a shape
-// ("adaptive") is a dashed one.
+// ("adaptive") is a dashed one. PS1 (2026-11-27 — "can you change so in the playground it always show the format in
+// normal size like 16:9 etc... automatically for all models?"): the Playground uses it too, through InputsPanel's
+// Setting, with `noPicture` (no "Picture 1": there the model's own default stands).
 
 import type { FieldSpec } from "@/lib/models/types";
 import { LIKE_PICTURE, followsPicture, nearestShape, ratioOf, shapeOf, type StudioValue } from "@/lib/studio/play";
@@ -33,8 +35,10 @@ const sizeLabel = (o: Opt) => {
   return s && String(o.value).match(/[*x×]/) ? `${s.w}×${s.h}` : o.label;
 };
 
-export default function ShapePicker({ field, value, first, onPick }: {
+export default function ShapePicker({ field, value, first, onPick, noPicture }: {
   field: FieldSpec;
+  /** no "Picture 1" choice: unset = the model's own default (the Playground) */
+  noPicture?: boolean;
   /** the hand-set value (undefined = the default) */
   value: StudioValue | undefined;
   /** picture 1's size (undefined = still reading, null = no picture) */
@@ -52,7 +56,7 @@ export default function ShapePicker({ field, value, first, onPick }: {
   }
   for (const g of groups) g.opts.sort((a, b) => area(b) - area(a));
 
-  const follows = followsPicture(field);
+  const follows = !noPicture && followsPicture(field);
   const cur = value ?? (follows ? LIKE_PICTURE : (field.default as StudioValue | undefined));
   const like = cur === LIKE_PICTURE;
   const resolved = like && first ? nearestShape(opts, first.w, first.h) : null;
@@ -90,7 +94,17 @@ export default function ShapePicker({ field, value, first, onPick }: {
       {!like && curGroup && curGroup.opts.length > 1 ? (
         <div className="st-shapesize">
           <span className="l">Size</span>
-          <Seg label={`${field.label} size`} value={String(curOpt!.value)} options={curGroup.opts.map((o) => ({ value: String(o.value), label: sizeLabel(o) }))} onPick={(x) => onPick(curGroup.opts.find((o) => String(o.value) === x)!.value)} />
+          {noPicture ? (
+            <div className="pg-seg" role="group" aria-label={`${field.label} size`}>
+              {curGroup.opts.map((o) => (
+                <button key={String(o.value)} type="button" aria-pressed={o === curOpt} className={o === curOpt ? "on" : undefined} onClick={() => onPick(o.value)}>
+                  {sizeLabel(o)}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <Seg label={`${field.label} size`} value={String(curOpt!.value)} options={curGroup.opts.map((o) => ({ value: String(o.value), label: sizeLabel(o) }))} onPick={(x) => onPick(curGroup.opts.find((o) => String(o.value) === x)!.value)} />
+          )}
         </div>
       ) : null}
     </div>
