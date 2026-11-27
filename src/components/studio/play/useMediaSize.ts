@@ -28,7 +28,8 @@ function readVideo(src: string): Promise<MediaSize | null> {
     v.src = src;
   });
 }
-function read(url: string, kind: "image" | "video"): Promise<MediaSize | null> {
+/** one file's size, read once per visit (also used at send time: Blueprints' "Like picture 1") */
+export function read(url: string, kind: "image" | "video"): Promise<MediaSize | null> {
   let p = reading.get(url);
   if (!p) {
     p = kind === "video" ? readVideo(url) : readImage(thumbUrl(url, 400)).then((s) => s ?? readImage(url));

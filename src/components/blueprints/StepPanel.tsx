@@ -10,7 +10,8 @@ import {
   REF_VIDEO_MAX_S, buildInputs, stampOf, characterPictureGroups, kindOfUrl, resolveRef, shownSettings, standOf,
   type ResolveCtx, type RunState, type RunStep, type StepStand,
 } from "@/lib/blueprints/model";
-import type { CharacterWithAssets } from "@/lib/characters";
+import { characterAvatar, type CharacterWithAssets } from "@/lib/characters";
+import { isShapeField, sentSettings, type StudioValue } from "@/lib/studio/play";
 import { readModelInfo } from "@/lib/models/readInfo";
 import type { ModelInfoAnswer } from "@/lib/models/types";
 import { posterUrlOf } from "@/lib/poster";
@@ -27,6 +28,10 @@ import type { ModelEstimateAnswer } from "@/components/models/modelsView";
 import ModelMenu from "./ModelMenu";
 import PromptBox, { promptRefs } from "./PromptBox";
 import type { TryView } from "./useTries";
+import ShapePicker from "@/components/studio/play/ShapePicker";
+import TemplatePicker from "@/components/studio/play/TemplatePicker";
+import { useTemplates } from "@/components/studio/play/useTemplates";
+import { read as readMediaSize, useMediaSize } from "@/components/studio/play/useMediaSize";
 
 /** a Wan 3.0 model → [its Prime id, its normal id] (the same task), else null */
 const wanTwin = (id: string): [string, string] | null => {
@@ -54,6 +59,8 @@ type Props = {
   setErr: (id: string, msg: string) => void;
   /** put another reel on screen */
   onOpenReel: (rid: string) => void;
+  /** every character (the prompt templates' tags) */
+  characters: CharacterWithAssets[] | null;
 };
 
 /** one Generate for one reel: its ticked pictures (the reel cut to 15 s when longer), its prompt, the shared model and
@@ -92,7 +99,11 @@ async function sendTry(o: {
     }
     files = files.map((m) => (m.url === run.reel!.url ? { url: cut!, kind: "video" as const } : m));
   }
-  const inputs = buildInputs(info.model.fields, { prompt: s.prompt, settings: s.settings }, files, reelSeconds);
+  // a shape setting on "Like picture 1" (the Studio's rule) → the option nearest picture 1's shape, read now
+  const firstFile = files[0];
+  const firstSize = firstFile ? await readMediaSize(firstFile.url, firstFile.kind) : null;
+  const settings = sentSettings(info.model.fields, s.settings, firstSize ? { w: firstSize.w, h: firstSize.h } : null).settings;
+  const inputs = buildInputs(info.model.fields, { prompt: s.prompt, settings: settings as RunStep["settings"] }, files, reelSeconds);
   if (!inputs.ok) throw new Error(inputs.error);
   const id = crypto.randomUUID();
   o.setRun((r) => ({ ...r, steps: { ...r.steps, [step.key]: { ...r.steps[step.key], tries: [{ id, at: Date.now(), model: info.model.id }, ...r.steps[step.key].tries] } } }));
@@ -140,7 +151,7 @@ function useNow(on: boolean): number {
   return now;
 }
 
-export default function StepPanel({ bp, step, run, setRun, character, tries, refreshTries, chosenUrl, runs, setRunById, setAllRuns, chosenFor, errs, setErr, onOpenReel }: Props) {
+export default function StepPanel({ bp, step, run, setRun, character, tries, refreshTries, chosenUrl, runs, setRunById, setAllRuns, chosenFor, errs, setErr, onOpenReel, characters }: Props) {
   const s = run.steps[step.key];
   const patch = (p: Partial<RunStep>) => setRun((r) => ({ ...r, steps: { ...r.steps, [step.key]: { ...r.steps[step.key], ...p } } }));
   /** the model and the settings are the batch's: a change goes to every reel */
@@ -177,10 +188,33 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
   const missing = resolved.find((p) => p.on && !p.r.url);
   const reelLong = !!run.reel && run.reel.seconds > REF_VIDEO_MAX_S;
   const reelSeconds = run.reel ? Math.min(run.reel.seconds, REF_VIDEO_MAX_S) : null;
+  // picture 1's shape, for a size on "Like picture 1" (undefined = still reading, null = no picture)
+  const sizes = useMediaSize(media.slice(0, 1));
+  const firstRead = media[0] ? sizes.get(media[0].url) : null;
+  const firstSize = firstRead === undefined ? undefined : firstRead ? { w: firstRead.w, h: firstRead.h } : null;
+  const templates = useTemplates();
+  const tagChars = useMemo(() => (characters ?? []).map((c) => ({ id: c.id, name: c.name, avatar: characterAvatar(c) })), [characters]);
+  const herPics = useMemo(() => characterPictureGroups(character), [character]);
+  /** is her picture ticked on this reel's step */
+  const hasPic = (url: string) => resolved.some((p) => p.on && p.r.url === url);
+  /** her picture or template in or out — on every reel of the batch (they all have her) */
+  const toggleHers = (url: string) => {
+    const on = !hasPic(url);
+    setAllRuns((r) => {
+      const st = r.steps[step.key];
+      const c: ResolveCtx = { bp, run: r, stepKey: step.key, character, chosenUrl: (k) => chosenFor(r, k) };
+      const at = st.pictures.findIndex((p) => resolveRef(p.ref, c).url === url);
+      let pictures = st.pictures;
+      if (on) pictures = at >= 0 ? st.pictures.map((p, k) => (k === at ? { ...p, on: true } : p)) : [...st.pictures, { ref: `url:${url}`, on: true }];
+      else if (at >= 0) pictures = st.pictures[at].ref.startsWith("url:") ? st.pictures.filter((_, k) => k !== at) : st.pictures.map((p, k) => (k === at ? { ...p, on: false } : p));
+      return { ...r, steps: { ...r.steps, [step.key]: { ...st, pictures } } };
+    });
+  };
   // the prompt: sent exactly as it stands in the box
   const sent = s.prompt;
   const edited = s.prompt !== step.prompt;
-  const built = info ? buildInputs(info.model.fields, { prompt: sent, settings: s.settings }, media, reelSeconds) : null;
+  const shownFields = info ? sentSettings(info.model.fields, s.settings, firstSize).settings : s.settings;
+  const built = info ? buildInputs(info.model.fields, { prompt: sent, settings: shownFields as RunStep["settings"] }, media, reelSeconds) : null;
 
   // the price, read again a moment after the inputs change
   const builtKey = built?.ok ? JSON.stringify(built.inputs) : "";
@@ -356,6 +390,34 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
               </div>
             </div>
             {missing ? <div className="bp-err">{"missing" in missing.r ? missing.r.missing : ""}</div> : null}
+            {character && (herPics.pictures.length || herPics.templates.length)
+              ? (
+                  [
+                    [`${character.name}'s pictures`, herPics.pictures, ""],
+                    ["Templates", herPics.templates, " tpl"],
+                  ] as const
+                ).map(([group, pics, cls]) =>
+                  pics.length ? (
+                    <div key={group} className="st-group bp-hers">
+                      <div className="st-glabel">{group}</div>
+                      <div className={`st-row${cls}`}>
+                        {pics.map((p) => {
+                          const on = hasPic(p.url);
+                          return (
+                            <button key={p.url} type="button" className={`st-qt${on ? " on" : ""}`} onClick={() => toggleHers(p.url)} aria-pressed={on} title={`${p.label}${on ? " · in" : ""}${many ? ` · for all ${runs.length} reels` : ""}`}>
+                              <span className="m">
+                                <img src={thumbUrl(p.url, 200)} onError={thumbFallback} alt="" loading="lazy" />
+                                <span className={`ck${on ? " on" : ""}`}>{on ? Icon.check(10) : Icon.plus(10)}</span>
+                              </span>
+                              <span className="nm">{p.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : null,
+                )
+              : null}
             {reelLong && vidN > 0 ? <div className="bp-note">The reel is {Math.round(run.reel!.seconds)} s; its first 15 s go in.</div> : null}
           </section>
           {step.outfit ? <OutfitPicker run={run} setRun={setRun} setAllRuns={many ? setAllRuns : null} /> : null}
@@ -378,6 +440,16 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
                 This reel&apos;s prompt and pictures differ from the others. Use them for all {runs.length} reels
               </button>
             ) : null}
+            <TemplatePicker
+              list={templates.list}
+              value={s.template ?? null}
+              prompt={s.prompt}
+              characters={tagChars}
+              characterId={run.characterId}
+              onPick={(t, keep) => patchAll({ template: t ? { id: t.id, name: t.name } : null, ...(t && !keep ? { prompt: t.prompt } : {}) })}
+              onSave={templates.save}
+              onRemove={templates.remove}
+            />
             <PromptBox value={s.prompt} onChange={(v) => patch({ prompt: v })} refs={promptRefs(resolved.filter((p) => p.on && p.r.url).map((p) => ({ url: p.r.url as string, kind: (p.r as { kind: "image" | "video" }).kind, label: p.r.label })), step.kind)} />
           </section>
           {settingsShown.length ? (
@@ -387,6 +459,13 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
               </div>
               <div className="bp-rows">
                 {settingsShown.map((f) => {
+                  if (isShapeField(f))
+                    return (
+                      <div key={f.name} className="bp-shape" data-field={f.name}>
+                        <span className="l">{(f.label || f.name).charAt(0).toUpperCase() + (f.label || f.name).slice(1)}</span>
+                        <ShapePicker field={f} value={s.settings[f.name] as StudioValue | undefined} first={firstSize} onPick={(x) => patchAll({ settings: { ...s.settings, [f.name]: x } })} />
+                      </div>
+                    );
                   const v = String(s.settings[f.name] ?? (f.default as string | number | undefined) ?? "");
                   const opts: MenuOption[] = [
                     ...(f.name === "duration" ? [{ value: "reel", label: `Reel length${reelSeconds ? ` · ${Math.round(reelSeconds)} s` : ""}` }] : []),
