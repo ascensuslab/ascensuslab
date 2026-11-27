@@ -204,6 +204,8 @@ for (const [id, want] of Object.entries(EXPECT)) {
   check("A Wan duration: x-enum-labels → -1 reads Smart", dur.options?.[0].value === -1 && dur.options?.[0].label === "Smart", show(dur.options?.[0]));
   check("A Wan link (x-ui input, a URL in its words) stays text, not an upload", wan.fields.find((f) => f.name === "link")?.kind === "text");
   check("A labels: aspect_ratio → Aspect ratio · image_url → Image URL", humanize("aspect_ratio") === "Aspect ratio" && humanize("image_url") === "Image URL");
+  check("A label: a file field drops its URL word (Grok edit image_urls → Images; the humanized name keeps it)",
+    modelOf("xai/grok-imagine-image-2.0-developer/edit").fields.find((f) => f.name === "image_urls")?.label === "Images");
   check("A label: the schema's title wins (Flux Kontext dev size → Image Size)", modelOf("black-forest-labs/flux-kontext-dev").fields.find((f) => f.name === "size")?.label === "Image Size");
   const speech = models[SPEECH];
   check("A MiniMax text: the provider-named default is dropped", speech.fields.find((f) => f.name === "text")?.default === undefined);

@@ -15,14 +15,17 @@ daily cause they are good"; and "qwen image edit for example is gone".
   Edit) and Kling Image 4.0 Text-to-Image (Bartolic: the app offers everything Atlas has; every Atlas media model is in
   the snapshot either way, the curated set is the short list). There is no developer build of GPT Image 2.6 yet.
 - **Daily · pictures** (`DAILY_MODELS.image`, the Studio and Blueprints model menu): + GPT Image 2.6 Sunburst and GPT Image
-  2.6 Flare (the Edit models).
+  2.6 Flare (the Edit models), and Grok Image 2.0 Developer Edit (the newest Grok Image, its developer build).
+- **File fields lose the "URL" word in their label** (`normalizeSchema`): Grok's `image_urls` read "Image URLs" and looked
+  like it only took links; it is the normal pick / upload box, now labelled "Images" (likewise any `…_url(s)` file field
+  without a schema title).
 - **`models:sync -- --mirror=<dir>`**: reads every URL from `<dir>/<host><path>` instead of the network. The cloud
   containers cannot reach Atlas; the files were mirrored on the Mac (public lists + schemas/examples, no key) and synced
   here.
 - Playground pictures regenerated (`models:pictures`): new developers get monograms, a FAMILIES drawing for the new
   audio-to-audio family, the Meshy v7.1 vendor word aliased to Meshy; 7 stale generated pictures removed.
 
-Gates: tsc 0 · lint 0 errors · build clean · models 165/165 · models:page 320/320 (it also had one failing check on main,
+Gates: tsc 0 · lint 0 errors · build clean · models 166/166 (+1: the file-field label) · models:page 320/320 (it also had one failing check on main,
 the nav strip without Edit, now repinned) · quote 80/80 · models:run 133/133 · mcp:models 133/133 · workflows:catalog 55/55
 · blueprints 34/34 · studio:play 29/29 · edit 24/24 · wan · brand 44/44. Repins: the catalog counts (417 → 507, 793 → 883,
 curated 73 → 100, the filter / family / developer counts); the normaliser, estimate and quote checks that were tied to

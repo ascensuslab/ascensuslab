@@ -192,7 +192,8 @@ function unwrap(raw: Obj): { p: Obj; nullable: boolean; mixed: boolean } {
 /** one property → its FieldSpec, or null when it is dropped (`disabled`) */
 function toField(entryId: string, name: string, raw: Obj, required: boolean): FieldSpec | null {
   const description = typeof raw.description === "string" ? scrubProvider(raw.description) : "";
-  const label = typeof raw.title === "string" && raw.title.trim() ? raw.title.trim() : humanize(name);
+  const titled = typeof raw.title === "string" && !!raw.title.trim();
+  const label = titled ? (raw.title as string).trim() : humanize(name);
   if (name === "model") return { name, label: "Model", description: "", kind: "text", required: true, hidden: true, forced: entryId };
   if (FORCED_FALSE.has(name)) return { name, label, description, kind: "boolean", required: false, default: false, hidden: true, forced: false };
   if (raw.disabled === true) return null;
@@ -224,6 +225,9 @@ function toField(entryId: string, name: string, raw: Obj, required: boolean): Fi
       }
     } else f.kind = "upload";
     f.accept = accept;
+    // a file field is filled by picking or uploading, so its name's "url" word is not shown ("image_urls" → "Images")
+    const bare = name.replace(/[_-]?(urls?)$/i, (_m, u: string) => (u.toLowerCase() === "urls" ? "s" : ""));
+    if (!titled && bare !== name && bare.length > 1) f.label = humanize(bare);
     return f;
   };
   const asSlider = (): FieldSpec => {
