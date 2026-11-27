@@ -78,6 +78,7 @@ import {
 // the system library's words (SL — store.ts's light chain: types / ids / expand; they move into WORKFLOW_WORDS when Fable
 // takes the SL NOTES' §Glue, and this import goes)
 import { SYSTEM_WORDS } from "@/lib/workflows/store";
+import { withTrashReceipt } from "@/lib/trash/receipt";
 // the engine's signatures (types only — nothing of theirs is loaded until a handler needs it)
 import type * as Cancel from "@/lib/workflows/cancel";
 import type * as Estimate from "@/lib/workflows/estimate";
@@ -1019,7 +1020,9 @@ export function savePresetRoute(req: Request, given?: Given): Promise<Response> 
 export function deletePresetRoute(_req: Request, ctx?: ParamsCtx, given?: Given): Promise<Response> {
   return session(given, async (d, user, admin) => {
     const id = (await paramOf(ctx, "id")).toLowerCase();
-    if (!isUuid(id) || !(await d.deletePreset(admin, user.id, id))) return refuse(404, noPreset(id));
-    return json({ id, deleted: true });
+    if (!isUuid(id)) return refuse(404, noPreset(id));
+    const { value: gone, trash } = await withTrashReceipt(() => d.deletePreset(admin, user.id, id));
+    if (!gone) return refuse(404, noPreset(id));
+    return json({ id, deleted: true, trash });
   });
 }

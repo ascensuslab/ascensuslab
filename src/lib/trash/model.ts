@@ -1,9 +1,9 @@
-// The Trash page's words and rules (docs/TRASH.md) — pure, client-safe. Everything deleted in the app lands here for 30 days
-// (supabase/2026-11-25-trash.sql); the Feed's own Trash (generations.trashed_at, docs/SAVED.md "Trash") shows here too and
-// is kept until restored.
+// The Trash page's words and rules (docs/TRASH.md) — pure, client-safe. Everything deleted in the app lands here and stays
+// until an OWNER deletes it for good (supabase/2026-11-25-trash.sql; the 30-day job is off since 2026-11-27); the Feed's own
+// Trash (generations.trashed_at, docs/SAVED.md "Trash") shows here too and is kept until restored.
 
 /** what a trash row holds — trash_items.kind (the server's trashDelete names it) */
-export type TrashKind = "library_picture" | "library_links" | "character" | "character_picture" | "saved_folder" | "saved_items";
+export type TrashKind = "library_picture" | "library_links" | "character" | "character_picture" | "saved_folder" | "saved_items" | "template";
 /** the page's rows: a trash_items row, or one of the Feed's outputs in Trash (`feed`) */
 export type TrashEntryKind = TrashKind | "feed_output";
 
@@ -18,23 +18,16 @@ export type TrashEntry = {
   /** how many things the row holds (a folder: 1; saves removed together: n) */
   count: number;
   deleted_at: string;
-  /** when it goes for good (null = kept until restored — the Feed's) */
-  expires_at: string | null;
 };
-
-/** how long a deleted thing can be restored */
-export const TRASH_DAYS = 30;
-const DAY_MS = 86_400_000;
 
 export const feedEntryId = (generationId: string): string => `g:${generationId}`;
 /** a page id → the Feed output's generation id (null = a trash_items row) */
 export const generationOfEntry = (id: string): string | null => (id.startsWith("g:") ? id.slice(2) : null);
 
-export const expiresAt = (deletedAt: string): string => new Date(Date.parse(deletedAt) + TRASH_DAYS * DAY_MS).toISOString();
-
-/** whole days left before it goes (0 = today), never below 0 */
-export function daysLeft(expires: string, now = Date.now()): number {
-  return Math.max(0, Math.ceil((Date.parse(expires) - now) / DAY_MS));
+/** "Deleted 27 Nov" — the day it was deleted (the viewer's calendar); "" when the time is not one */
+export function deletedOn(iso: string): string {
+  const t = Date.parse(iso);
+  return Number.isFinite(t) ? TRASH_PAGE_COPY.deletedOn(new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short" })) : "";
 }
 
 /** the page's sections, in order — each kind under one heading */
@@ -46,11 +39,12 @@ export const TRASH_SECTIONS: { kind: TrashEntryKind; title: string }[] = [
   { kind: "character_picture", title: "Character references" },
   { kind: "saved_folder", title: "Saved folders" },
   { kind: "saved_items", title: "Removed from Saved" },
+  { kind: "template", title: "Templates" },
 ];
 
 export const TRASH_PAGE_COPY = {
   title: "Trash",
-  sub: `Deleted things stay here for ${TRASH_DAYS} days, then they are removed for good. Feed outputs stay until you restore them.`,
+  sub: "Deleted things stay here until an owner deletes them for good. Anyone on the team can restore them.",
   empty: "Nothing deleted.",
   loading: "Reading the Trash…",
   failed: "The Trash could not be read.",
@@ -63,8 +57,21 @@ export const TRASH_PAGE_COPY = {
   restored: (n: number) => (n === 1 ? "Restored" : `${n} restored`),
   restoreFailed: "Restore failed",
   skipped: (n: number) => `${n} could not come back — something with the same name or place is there now.`,
-  left: (days: number) => (days === 0 ? "Goes today" : days === 1 ? "1 day left" : `${days} days left`),
-  kept: "Kept until restored",
+  deletedOn: (date: string) => `Deleted ${date}`,
+  // the owner's final delete (POST /api/trash/purge — the Feed's outputs are not Trash rows: they stay until restored)
+  deleteForever: (n: number) => (n > 1 ? `Delete ${n} forever` : "Delete forever"),
+  confirmTitle: (n: number) => (n === 1 ? "Delete this forever?" : `Delete these ${n} forever?`),
+  confirmBody: "They cannot be restored afterwards. Their files stay in storage.",
+  confirmYes: "Delete forever",
+  cancel: "Cancel",
+  purged: (n: number) => (n === 1 ? "Deleted forever" : `${n} deleted forever`),
+  purgeFailed: "Could not delete",
+  feedStays: "Feed outputs are kept until restored.",
+  ownerOnly: "Only an owner can delete things forever.",
+  // the Undo toast after a delete anywhere in the app (components/trash/undo.ts)
+  moved: (n: number) => (n === 1 ? "Moved to Trash" : `${n} moved to Trash`),
+  undo: "Undo",
+  undone: "Restored",
   saves: (n: number) => (n === 1 ? "1 save" : `${n} saves`),
   pictures: (n: number) => (n === 1 ? "1 picture" : `${n} pictures`),
   untitled: "Untitled",
@@ -88,9 +95,9 @@ export function trashSections(entries: readonly TrashEntry[]): { kind: TrashEntr
 /** POST /api/trash/restore's body → the ids (≤ 200, distinct), or the words of a refusal */
 export const TRASH_RESTORE_MAX = 200;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-export function readRestoreIds(b: unknown): { ok: string[] } | { error: string } {
+export function readRestoreIds(b: unknown, verb = "restore"): { ok: string[] } | { error: string } {
   const ids = b && typeof b === "object" && !Array.isArray(b) ? (b as { ids?: unknown }).ids : undefined;
-  if (!Array.isArray(ids) || ids.length === 0) return { error: "Name what to restore." };
+  if (!Array.isArray(ids) || ids.length === 0) return { error: `Name what to ${verb}.` };
   if (ids.length > TRASH_RESTORE_MAX) return { error: `At most ${TRASH_RESTORE_MAX} at a time.` };
   const raw = ids.map((x) => (typeof x === "string" ? x.trim().toLowerCase() : ""));
   if (!raw.every((x) => UUID.test(generationOfEntry(x) ?? x))) return { error: "One of those is not a Trash id." };

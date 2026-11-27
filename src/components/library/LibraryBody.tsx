@@ -4,7 +4,7 @@
 // openLibrary), the page (/library, LibraryPage.tsx) and the Character page's section (CharacterFolder.tsx) draw the same
 // folder tree, search, grid, Upload, Manage / Select, New folder and phone parts from one place. useLibraryBody(...)
 // holds the state and the writes (upload = the presign upload into the open view, three at a time; move = a row update;
-// remove = the ROW into the Trash for 30 days — the file stays in storage: originals are sacred) and returns the parts.
+// remove = the ROW into the Trash — the file stays in storage: originals are sacred) and returns the parts.
 // A hook rather than one component: the frames put the same controls in different headers.
 // - ONE tree for every frame (libraryModel.libraryTree): "Characters" over each character (her row = her Clean · Raw ·
 //   her raw folders · Clean · her style folders), then Pictures — the whole Library flat, with the kind chips All ·

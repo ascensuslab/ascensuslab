@@ -8,6 +8,7 @@
 import { cachedFetch, invalidate } from "@/lib/clientCache";
 import type { InputSpec, RunCost, RunCounts, RunStatus, RunView, WorkflowDefinition } from "@/lib/workflows/types";
 import type { ProviderId } from "@/lib/providers";
+import { offerUndo } from "@/lib/trash/undo";
 
 type Obj = Record<string, unknown>;
 
@@ -132,4 +133,4 @@ export async function continueRun(id: string) { const out = await call<Obj>(`/ap
 // ── presets ─────────────────────────────────────────────────────────────────────────────────────────────────
 export const listPresets = (workflow?: string) => cachedFetch<{ presets: PresetCard[]; count: number }>(`${WF_KEYS.presets}:${workflow ?? ""}`, () => call(`/api/workflows/presets${workflow ? `?workflow=${encodeURIComponent(workflow)}` : ""}`));
 export async function savePreset(body: { id?: string; workflow: string; name: string; values: Obj; characterId?: string | null }) { const out = await call<PresetCard>("/api/workflows/presets", { method: "POST", body: json(body) }); invalidate("wf:presets"); invalidate("wf:library"); return out; }
-export async function deletePreset(id: string) { const out = await call<Obj>(`/api/workflows/presets/${encodeURIComponent(id)}`, { method: "DELETE" }); invalidate("wf:presets"); invalidate("wf:library"); return out; }
+export async function deletePreset(id: string) { const out = await call<Obj>(`/api/workflows/presets/${encodeURIComponent(id)}`, { method: "DELETE" }); invalidate("wf:presets"); invalidate("wf:library"); offerUndo(out); return out; }

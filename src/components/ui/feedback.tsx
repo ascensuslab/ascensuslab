@@ -15,6 +15,8 @@ export type ToastInput = {
   action?: { label: string; run: () => void };
   /** runs once when the toast leaves (× · its action · an ok toast's 6 s) */
   onDismiss?: () => void;
+  /** an ok toast's time on screen (default 6 s) */
+  ms?: number;
 };
 type ToastItem = ToastInput & { id: number };
 
@@ -52,7 +54,7 @@ export function ToastHost() {
       shown.current = [...shown.current, item];
       setItems(shown.current);
       if (item.kind === "ok") {
-        setTimeout(() => dismissRef.current(item.id), OK_DISMISS_MS);
+        setTimeout(() => dismissRef.current(item.id), item.ms ?? OK_DISMISS_MS);
       }
     };
     window.addEventListener("rs-toast", onToast);

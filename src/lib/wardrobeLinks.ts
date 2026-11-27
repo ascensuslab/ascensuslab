@@ -301,7 +301,7 @@ export async function writeCharacterLinks(
       if (e2) throw writeError("write", e2);
     }
   } else {
-    // the links go to the Trash first (restorable for 30 days — docs/TRASH.md), then they are deleted
+    // the links go to the Trash first (restorable until an owner deletes it for good — docs/TRASH.md), then they are deleted
     await trashLinks(admin, accountId, character, ids);
     for (const part of chunks(ids, IDS_PER_READ)) {
       const { error } = await admin.from(LINKS_TABLE).delete().eq("user_id", accountId).eq("character_id", character.id).in("item_id", part);

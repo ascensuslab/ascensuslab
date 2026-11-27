@@ -14,6 +14,7 @@ import {
 import { isOwnStorageUrl } from "@/lib/media";
 import { isUnderStoragePrefix } from "@/lib/storagePath";
 import { actorOf } from "@/lib/team";
+import { withTrashReceipt } from "@/lib/trash/receipt";
 
 // Characters (docs/CHARACTERS_BULK_WAN.md) — a name, a gender, default notes / extra / video settings, a default outfit
 // and pictures (their own route: /api/characters/assets).
@@ -104,8 +105,9 @@ export async function DELETE(req: NextRequest) {
   const id = readUuid(isObj(body) ? body.id : undefined);
   if (!id) return NextResponse.json(NOT_FOUND, { status: 404 });
   try {
-    if (!(await deleteCharacter(createAdminClient(), user.id, id))) return NextResponse.json(NOT_FOUND, { status: 404 });
-    return NextResponse.json({ ok: true });
+    const { value: gone, trash } = await withTrashReceipt(() => deleteCharacter(createAdminClient(), user.id, id));
+    if (!gone) return NextResponse.json(NOT_FOUND, { status: 404 });
+    return NextResponse.json({ ok: true, trash });
   } catch (e) {
     return failed(e);
   }

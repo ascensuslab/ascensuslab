@@ -1,4 +1,5 @@
 -- FOR DANIEL TO REVIEW AND RUN (the Supabase SQL editor) — or Fable applies it on "apply"
+-- APPLIED 2026-11-27 06:21:27Z on Bartolic's word ("I approve running the member to manager rename and the Trash change … on the production Supabase database"; the 01:22Z backup; HTTP 201). Verified: 8 owner seats + 3 live and 1 removed manager seats, no member left; the check owner|manager; create_member writes manager.
 -- team-2026-11 · 16 · the "member" role is renamed "manager" — Bartolic, 2026-11-27: "rename member to manager and set". The role
 -- is the same seat with the same rights (everything in the app except Settings › Members, the keys' writes and an uncapped
 -- spend — those stay the owner's); only its stored value and its word change. In one transaction:
@@ -13,7 +14,7 @@ do $$
 declare
   c text;
   def text;
-  n int;
+  cnt int;
 begin
   -- 1 · the check (its generated name read, never assumed)
   for c in
@@ -26,8 +27,8 @@ begin
 
   -- 2 · the seats
   update public.account_members set role = 'manager' where role = 'member';
-  get diagnostics n = row_count;
-  raise notice '% seat(s) member → manager', n;
+  get diagnostics cnt = row_count;
+  raise notice '% seat(s) member → manager', cnt;
 
   alter table public.account_members add constraint account_members_role_check check (role in ('owner', 'manager'));
 

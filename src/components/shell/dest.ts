@@ -42,7 +42,7 @@ export const STRIP_TABS: StripTab[] = [
   { dest: "saved", label: "Saved", href: "/saved" },
   { dest: "library", label: "Library", href: "/library" },
   { dest: "history", label: "History", href: "/history" },
-  { dest: "trash", label: "Trash", href: "/trash" }, // everything deleted, 30 days (2026-11-25, docs/TRASH.md)
+  { dest: "trash", label: "Trash", href: "/trash" }, // everything deleted, until an owner deletes it for good (2026-11-25, docs/TRASH.md)
 ];
 
 const tab = (dest: StripDest): StripTab => STRIP_TABS.find((t) => t.dest === dest)!;

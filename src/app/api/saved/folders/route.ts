@@ -6,6 +6,7 @@ import { createFolder, dbSaved, deleteFolder, holding, moveFolder, renameFolder,
 import { dbTrash, trashInfo } from "@/lib/saved/trash";
 import { bad, savedFail } from "@/lib/saved/route";
 import { actorOf } from "@/lib/team";
+import { withTrashReceipt } from "@/lib/trash/receipt";
 
 // Saved · the folders (docs/SAVED.md; rules in src/lib/saved/model.ts). Session auth; service-role writes scoped to the
 // account in code (src/lib/saved/store.ts).
@@ -74,7 +75,8 @@ export async function DELETE(req: NextRequest) {
   const b = readFolderDelete(req.nextUrl.searchParams);
   if ("error" in b) return bad(b.error);
   try {
-    return NextResponse.json(await deleteFolder(dbSaved(createAdminClient()), user.id, b.ok.id, b.ok.force));
+    const { value, trash } = await withTrashReceipt(() => deleteFolder(dbSaved(createAdminClient()), user.id, b.ok.id, b.ok.force));
+    return NextResponse.json({ ...value, trash });
   } catch (err) {
     return savedFail(err);
   }

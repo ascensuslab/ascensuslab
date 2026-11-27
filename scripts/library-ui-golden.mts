@@ -327,7 +327,7 @@ check("(c) the header + hint words", [LIB_COPY.title, LIB_COPY.search, LIB_COPY.
   "Library", "Search the library", "Upload", "Manage", "Done", "Close (esc)", "Click to pick", "Tap to pick",
 ]);
 // TR1 REPIN (2026-11-25): a removed picture goes to the Trash for 30 days (was "The file stays in storage" — still true, docs/TRASH.md)
-check("(c) the remove confirm says it goes to the Trash", [LIB_COPY.removeTitle(1, "black-slip-dress"), LIB_COPY.removeTitle(3, ""), LIB_COPY.removeBody(1).includes("within 30 days")], [
+check("(c) the remove confirm says it goes to the Trash", [LIB_COPY.removeTitle(1, "black-slip-dress"), LIB_COPY.removeTitle(3, ""), LIB_COPY.removeBody(1).includes("restore it there any time")], [
   "Remove black-slip-dress?", "Remove 3 pictures?", true,
 ]);
 check("(c) LB5's words: Pictures · Raw · Clean · All · Tag as · Added by · the kinds' row; the 503's words name phase-cc", [
@@ -1025,8 +1025,8 @@ const actsOf = (x: string) => [...between(x, '<div class="acts">', '</div></div>
   check("(A) no ★ anywhere: the page (desktop, phone, her folder, a detail), the window", [[pg, ph, page(qsOf(E)), det6, html, winPhone].map((x) => count(x, "★") + count(x, 'class="star"'))], [[0, 0, 0, 0, 0, 0]]);
   check("(A) the Remove confirm no longer speaks of a default outfit (SR6 — the line it explained is gone)", [LIB_COPY.removeBody(1), LIB_COPY.removeBody(3)], [
     // TR1 REPIN: the Trash's words
-    "It goes to the Trash (Media › Trash) — restore it there within 30 days. Videos and runs made with it keep it.",
-    "They go to the Trash (Media › Trash) — restore them there within 30 days. Videos and runs made with them keep them.",
+    "It goes to the Trash (Media › Trash) — restore it there any time. Videos and runs made with it keep it.",
+    "They go to the Trash (Media › Trash) — restore them there any time. Videos and runs made with them keep them.",
   ]);
 }
 
