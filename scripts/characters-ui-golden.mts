@@ -855,9 +855,10 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
     /<button type="button" class="pl" title="No sample from the agency" aria-label="No sample from the agency" disabled="" data-voice-play="">/.test(off), count(off, "ch-vact"), count(off, "<audio"), count(off, "evil.example"),
   ], [1, true, 1, true, 0, 0, 0]);
   check("(l) CH1 the phone: the same tile (the bars fill the width — CSS)", [vs([anV], true) === an, phoneCss.includes(".ch-voicetile .bars{flex:1;min-width:0;justify-content:space-between;gap:0}")], [true, true]);
-  check("(l) CH1 the CSS: 2 px bars 1 px apart, rounded, a 28 px box, --m-mute and the played part --m-ink; ◯▶ 28 with the hairline ring", [
+  // DS1 (2026-11-27) repin: ▶ is a button, so radius 6 (var(--r-ctl)) like every pressed thing — no circles but switches
+  check("(l) CH1 the CSS: 2 px bars 1 px apart, rounded, a 28 px box, --m-mute and the played part --m-ink; ▶ 28, radius 6, with the hairline ring", [
     css.includes(".ch-voicetile .bars{height:28px;flex:none;display:flex;align-items:center;gap:1px;"), css.includes(".ch-voicetile .bars i{display:block;width:2px;flex:none;border-radius:1px;background:var(--m-mute)}"),
-    css.includes(".ch-voicetile .bars i.on{background:var(--m-ink)}"), /\.ch-voicetile \.pl\{width:28px;height:28px;[^}]*border-radius:50%;[^}]*box-shadow:inset 0 0 0 1px var\(--m-edge-2\)/.test(css),
+    css.includes(".ch-voicetile .bars i.on{background:var(--m-ink)}"), /\.ch-voicetile \.pl\{width:28px;height:28px;[^}]*border-radius:var\(--r-ctl\);[^}]*box-shadow:inset 0 0 0 1px var\(--m-edge-2\)/.test(css),
   ], [true, true, true, true]);
   const tileSrc = readFileSync("src/components/characters/VoiceTile.tsx", "utf8");
   check("(l) CH1 the tile's wiring: the peaks decoded once (fetch → OfflineAudioContext.decodeAudioData → peaksOf), only where the browser may read the file (canDecodeSample); one voice at a time; the app's one volume", [

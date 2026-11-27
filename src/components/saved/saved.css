@@ -3,7 +3,7 @@
    .lib-frow, .lib-newf). The prefix is svd- (the Studio owns sv-). Glass order: -webkit- before the plain one. */
 
 /* ── the page: the pane (260) and the grid beside it ── */
-.svd-tree{position:fixed;left:0;top:145px;bottom:0;width:260px;z-index:4;box-sizing:border-box;display:flex;flex-direction:column;padding:10px 8px;
+.svd-tree{position:fixed;left:0;top:153px;bottom:0;width:260px;z-index:4;box-sizing:border-box;display:flex;flex-direction:column;padding:10px 8px;
   box-shadow:inset -1px 0 0 var(--m-edge);font-size:13px;line-height:normal;color:var(--m-ink)}
 .svd-tree .list{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:1px}
 .svd-tree .lib-frow{gap:6px;padding:0 4px 0 2px;color:var(--m-ink)}
@@ -45,11 +45,11 @@ span.svd-cv{cursor:default}
 .svd-more{height:1px;flex:none}
 
 /* header row 1: Saved / Anna / walking reels · the meta */
-.svd-crumb{display:flex;align-items:center;gap:6px;min-width:0;font-size:15px;font-weight:600;white-space:nowrap}
-.svd-crumb .t{appearance:none;border:0;padding:0;background:transparent;font:inherit;font-size:15px;font-weight:600;color:var(--m-ink);cursor:default}
+.svd-crumb{display:flex;align-items:center;gap:8px;min-width:0;font-size:20px;font-weight:600;letter-spacing:-0.015em;white-space:nowrap}
+.svd-crumb .t{appearance:none;border:0;padding:0;background:transparent;font:inherit;font-size:20px;font-weight:600;letter-spacing:inherit;color:var(--m-ink);cursor:default}
 .svd-crumb .t.up{color:var(--m-mute);font-weight:500;cursor:pointer}
 .svd-crumb .t.up:hover{color:var(--m-ink)}
-.svd-crumb .c{display:flex;align-items:center;gap:6px;min-width:0}
+.svd-crumb .c{display:flex;align-items:center;gap:8px;min-width:0}
 .svd-crumb .sl{color:var(--m-faint);font-weight:400}
 .svd-crumb .p{color:var(--m-mute);font-weight:500;overflow:hidden;text-overflow:ellipsis}
 .svd-crumb .h{overflow:hidden;text-overflow:ellipsis;max-width:320px}

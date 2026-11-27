@@ -50,6 +50,8 @@ Tables are Supabase (`public.*`). "Docs" = the contract to read before a real ch
 | **MCP connector** (Claude drives the app) | — | `lib/mcp/server.ts` + `lib/mcp/tools/*.ts` (84 tools; `workflows.ts` 1 830 lines) | `mcp/[token]` | via the libs above | MCP, MCP_CHEATSHEET |
 
 ## Shared pieces
+- **The design kit** (DS1): `docs/DESIGN.md` — the corners, heights, title row and colours every page uses, as tokens at
+  the top of `src/app/hairline.css` (`--r-*`, `--h-*`, `--m-green/blue/amber/red`). A page's CSS uses the tokens, never its own numbers.
 - **Dropping pictures on an area** (DD1): `components/ui/useMediaDrop.tsx` (`useMediaDrop`, `DropHint`, `uploadPics`) +
   `lib/mediaDrop.ts` (`readDrop`, `PIC_DRAG_TYPE`, `dragPicProps`). Use it for any new area that takes pictures.
 

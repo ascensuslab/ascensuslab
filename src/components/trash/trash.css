@@ -10,6 +10,14 @@
 .trash-set .n{font-size:12.5px;color:var(--m-mute);margin-right:4px}
 .trash-set .lib-btn:disabled{opacity:.4;cursor:default}
 .trash-body{position:fixed;left:0;right:0;top:132px;bottom:0;overflow:auto;padding:6px 16px 68px;box-sizing:border-box}
+/* DS1 (2026-11-27): on the desktop the head is every page's 60 px title row — Trash 20/600, the one line beside it as the
+   meta, the set bar on the right while selecting */
+.trash-root:not(.phone) .trash-head{height:60px;display:flex;align-items:center;gap:12px;white-space:nowrap}
+.trash-root:not(.phone) .trash-h1{display:contents}
+.trash-root:not(.phone) .trash-h1 .t{flex:none;font-size:20px;letter-spacing:-0.015em}
+.trash-root:not(.phone) .trash-sub{order:1;flex:1;min-width:0;padding:3px 0 0;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trash-root:not(.phone) .trash-set{order:2}
+.trash-root:not(.phone) .trash-body{top:108px}
 .trash-note{color:var(--m-mute);padding:24px 0;margin:0}
 .trash-sec{padding:14px 0 6px}
 .trash-h{margin:0 0 10px;font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:8px}

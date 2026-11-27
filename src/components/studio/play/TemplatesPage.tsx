@@ -30,6 +30,8 @@ import { useMediaSize } from "./useMediaSize";
 import { Media } from "./shared";
 import { characterAvatar, fetchCharacters } from "@/lib/characters";
 import { pencil, tagsOf, TagAvatar, TagChips, TagList, type TagCharacter } from "./TemplatePicker";
+import { usePushedStrip } from "@/components/shell/phoneSlots";
+import { useIsPhone } from "@/lib/useIsPhone";
 
 /** a Studio try: its template when one was picked, and its prompt (ST2c: a try with no template whose prompt is a
  *  template's word for word counts for that template too — templateTries) */
@@ -102,6 +104,12 @@ export default function TemplatesPage() {
   /** ST2c: the characters templates can be tagged with, and the list's character filter (null = all) */
   const [chars, setChars] = useState<TagCharacter[]>([]);
   const [only, setOnly] = useState<string | null>(null);
+  /** DS1: on the phone the strip is a pushed one (back to the Studio · Templates · how many) and the page's own title row
+   *  hides (play.css), so the name shows once — not "Image Studio" over "Templates" */
+  const phone = useIsPhone();
+  const nSaved = templates.list === null ? null : templates.list.length;
+  const pushed = useMemo(() => ({ title: "Templates", back: "/studio", meta: nSaved === null ? undefined : `${nSaved} saved`, tab: true }), [nSaved]);
+  usePushedStrip(phone ? pushed : null);
 
   useEffect(() => {
     let live = true;

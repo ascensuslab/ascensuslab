@@ -92,7 +92,7 @@ Chrome over CDP as BM1 did, dev server `npx next dev -p 3005`, node via nvm, acc
 into files).
 
 ## Contracts (where the detail lives)
-`docs/WORKFLOWS.md` + `WORKFLOWS_RAW.md` (the engine, the nodes, the built-ins) · `docs/WORKER.md` (Trigger.dev) ·
+`docs/DESIGN.md` (the design kit — corners, heights, the title row, colours: every page, DS1) · `docs/WORKFLOWS.md` + `WORKFLOWS_RAW.md` (the engine, the nodes, the built-ins) · `docs/WORKER.md` (Trigger.dev) ·
 `docs/MODELS.md` (the model catalog, the Playground) · `docs/TRENDING.md` (Adam's feed, the store) · `docs/SAVED.md` ·
 `docs/STUDIO.md` · `docs/MCP.md` + `MCP_CHEATSHEET.md` (the connector, 84 tools) · `docs/PROVIDER_KEYS.md` (per-user keys,
 slice PK1, live) · `docs/BRAND.md` (the brand settings, "Switching in place", "The mark") · `docs/CREDITS.md` ·
