@@ -169,7 +169,8 @@
 .st-tplshd{flex:none;height:60px;box-sizing:border-box;display:flex;align-items:center;gap:12px;padding:0 16px;box-shadow:inset 0 -1px 0 var(--m-edge)}
 .st-tplshd b{font-size:20px;font-weight:600;letter-spacing:-0.015em}
 .st-tplshd .m{font-size:12.5px;color:var(--m-mute);padding-top:3px;font-variant-numeric:tabular-nums}
-.bp .st-tplshd .st-back{margin-left:0;font-size:12.5px;font-weight:500}
+.bp .st-tplshd .st-back{height:var(--h-ctl);margin-left:-7px;padding:0 9px 0 7px;border-radius:var(--r-ctl);font-size:12.5px;font-weight:500;text-decoration:none}
+.bp .st-tplshd .st-back:hover{background:var(--m-glass-2)}
 .st-tplsbody{flex:1;min-height:0;display:grid;grid-template-columns:300px 1fr}
 .st-tplslist{box-shadow:inset -1px 0 0 var(--m-edge);padding:8px;display:flex;flex-direction:column;gap:2px;overflow:auto}
 .st-tplsrow{appearance:none;border:0;margin:0;background:transparent;font:inherit;color:inherit;cursor:pointer;text-align:left;padding:8px 10px;border-radius:var(--r-row);
