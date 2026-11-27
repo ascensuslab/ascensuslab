@@ -40,6 +40,13 @@
 .co-keys .st-rates .note,.co-keys .st-cempty{color:var(--m-mute)}
 .co-keys .st-link{color:var(--m-mute)}
 .co-keys .st-link:hover{color:var(--m-ink)}
+/* DS1 · actions are buttons, never underlined: rename and delete are icon buttons, + Add key a quiet button */
+.co-keys .st-link{text-decoration:none}
+.co-keys .st-link[data-key-rename],.co-keys .st-link[data-key-delete]{width:var(--h-ctl-sm);height:var(--h-ctl-sm);flex:none;display:inline-flex;align-items:center;
+  justify-content:center;border-radius:var(--r-icon)}
+.co-keys .st-link[data-key-add]{height:var(--h-ctl);padding:0 10px;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--m-edge-2);display:inline-flex;
+  align-items:center;font-size:12.5px;font-weight:500;color:var(--m-ink)}
+.co-keys .st-link[data-key-rename]:hover,.co-keys .st-link[data-key-delete]:hover,.co-keys .st-link[data-key-add]:hover{background:var(--m-glass-2)}
 /* DS1: the keys' switches are the page's other switch (.cn-tog below) — 34 × 20, a white knob on the grey track when off */
 .co-keys .st-toggle,.co-keys .st-toggle.sm{width:34px;height:20px;border-radius:10px;background:var(--m-edge-2)}
 .co-keys .st-toggle::after,.co-keys .st-toggle.sm::after{top:2px;left:2px;width:16px;height:16px;background:var(--m-solid)}
@@ -152,9 +159,15 @@ a.co-row:hover .n{text-decoration:underline}
 .cn-tog.on{background:var(--m-btn)}
 .cn-tog.on::after{left:16px;background:var(--m-on-btn)}
 .cn-link{appearance:none;border:0;background:transparent;padding:0;font:inherit;font-size:12.5px;color:var(--m-ink);text-decoration:underline;cursor:pointer}
+/* DS1 · Revoke on its own row is a quiet button; inside a sentence (the older URLs) it stays a link */
+.cn-row>.cn-link{height:var(--h-ctl);flex:none;padding:0 10px;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--m-edge-2);text-decoration:none;font-weight:500}
+.cn-row>.cn-link:hover{background:var(--m-glass-2)}
+.cn-row>.cn-link:disabled{opacity:.35;cursor:default}
 .co-keys.cp-keys.co-connect .cn-grid{grid-template-columns:minmax(0,1fr);gap:18px}
 .cp-page .cn-dim{font-size:13px}
-.cp-page .cn-btn,.cp-page .cn-url{height:36px}
+.cp-page .cn-btn,.cp-page .cn-url,.cp-page .cn-row>.cn-link,.cp-page .co-keys .st-link[data-key-add]{height:36px}
+.cp-page .co-keys .st-link[data-key-add]{font-size:13px}
+.cp-page .co-keys .st-link[data-key-rename],.cp-page .co-keys .st-link[data-key-delete]{width:32px;height:32px}
 .cp-page .cn-kv input{height:36px;font-size:16px}
 .cp-page .cn-kv{min-height:44px;font-size:14px}
 .cp-page .cn-tog{width:44px;height:26px;border-radius:13px}
@@ -217,6 +230,7 @@ a.cn-btn{display:inline-flex;align-items:center;text-decoration:none}
 .cp-page .mb-row{grid-template-columns:minmax(0,1fr) auto;grid-auto-rows:auto;gap:2px 10px;padding:8px 0;font-size:14px}
 .cp-page .mb-row .who{grid-column:1 / -1}
 .cp-page .mb-row .acts{grid-column:1 / -1;justify-self:start;padding-top:4px}
+.cp-page .mb-row .spent,.cp-page .mb-row .added{justify-self:end;text-align:right} /* DS1: the right column ends on one edge */
 .cp-page .mb-form{grid-template-columns:minmax(0,1fr);align-self:stretch}
 .cp-page .mb-field .rs-input{height:40px;font-size:16px}
 .cp-page .mb-roles .cn-btn{height:40px;flex:1}
