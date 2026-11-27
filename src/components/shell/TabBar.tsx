@@ -40,23 +40,32 @@ const CHECK_D = "M5 12.5l4.5 4.5L19 7.5";
 export function GroupRows({ group, current, onPick }: { group: PhoneTab; current: StripDest | null; onPick?: () => void }) {
   const g = STRIP_GROUPS.find((x) => x.key === group);
   if (!g?.items) return null;
+  const row = (t: StripTab) => {
+    const cur = current === t.dest;
+    return (
+      <Link key={t.dest} href={t.href} className={cur ? "on" : undefined} aria-current={cur ? "page" : undefined} data-tab={t.dest} onClick={onPick}>
+        <span className="n">{t.label}</span>
+        <span className="k" aria-hidden="true">
+          {cur ? (
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d={CHECK_D} />
+            </svg>
+          ) : null}
+        </span>
+      </Link>
+    );
+  };
   return (
     <nav className="hl-grows" aria-label={g.label} data-gsheet={g.key}>
-      {g.items.map((t) => {
-        const cur = current === t.dest;
-        return (
-          <Link key={t.dest} href={t.href} className={cur ? "on" : undefined} aria-current={cur ? "page" : undefined} data-tab={t.dest} onClick={onPick}>
-            <span className="n">{t.label}</span>
-            <span className="k" aria-hidden="true">
-              {cur ? (
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                  <path d={CHECK_D} />
-                </svg>
-              ) : null}
-            </span>
-          </Link>
-        );
-      })}
+      {/* SP1: a group in parts (Create: Image · Video) — each part's name over its pages */}
+      {g.sections
+        ? g.sections.flatMap((sec) => [
+            <div key={`h:${sec.key}`} className="hl-gsh" data-gsec={sec.key}>
+              {sec.label}
+            </div>,
+            ...sec.items.map(row),
+          ])
+        : g.items.map(row)}
     </nav>
   );
 }

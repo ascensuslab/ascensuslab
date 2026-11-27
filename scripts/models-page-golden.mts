@@ -14,7 +14,7 @@
 //   E  the runs' words — runStage / runWhen / runCostText / runAgent / runLength / runAspect / runTime
 //   F  the shell and the routes — the strip's Playground tab → /playground (U4, 2026-10-12), fourth of seven (ST1: the
 //      Studio sits second); /playground,
-//      /playground/<id> and the old /models light it; the phone tab bar has no Playground tab; History's Reuse on a run →
+//      /playground/<id> and the old /models light it; the phone tab bar has a Playground tab (SP1b); History's Reuse on a run →
 //      /playground?run=<id> → /playground/<model>?run=<id>; /models redirects
 //   H  the catalogue (U4 — Hairline README §4): the capability of 10 known entries, the price units ("· your key" / "· app",
 //      never a zero), the twins / names / versions, the ids shown (the provider's own as realstagram/…), the used counts,
@@ -365,7 +365,7 @@ const sending = runJob(7, { status: "submitting", startedAt: NOW - 1000 });
   check("shell: /playground, /playground/<id> and the old /models light Playground", [destOf("/playground"), destOf("/playground/alibaba/wan-3.0-prime/text-to-video"), destOf("/models"), destOf("/history"), destOf("/")], ["playground", "playground", "playground", "history", null]);
   // NV1 (2026-11-05): the phone bar = Feed · Create · Media · Trending Hub — the Playground is a row of the Create sheet (the
   // Workflows | Models switch it was in is retired); the check's verdict unchanged
-  check("phone tab bar: no Playground tab (NV1: it is a row of the Create sheet — the Workflows | Models switch retired)", TAB_BAR.some((t) => t.href === "/models" || t.href === "/playground"), false);
+  check("phone tab bar: a Playground tab (SP1b 2026-11-27: Playground is its own top tab again, between Media and Trending Hub)", TAB_BAR.some((t) => t.href === "/playground"), true);
   // History's Reuse on a run → /playground?run=<generationId> → /playground/<model>?run=<id> (the page fills the form)
   const RID = "5d0f5c2a-aaaa-4bbb-8ccc-dddd00000009";
   check("runHref: the URL History's Reuse builds", view.runHref(RID), `/playground?run=${RID}`);

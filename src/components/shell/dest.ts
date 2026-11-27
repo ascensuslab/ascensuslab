@@ -1,7 +1,9 @@
 // The strip's tabs, strings and the route → tab rule. Pure, shared by the desktop strip (Strip.tsx) and the phone kit.
 // THE CONTRACT:
-// - STRIP_GROUPS = the strip's four TOP tabs, in order: **Feed** (a plain tab → /feed) · **Create** (a group: Image Studio ·
-//   Video Studio · Edit · Carousel · Playground · Blueprints — SP1, 2026-11-27: the one Studio split by what it makes) · **Media** (a group: Characters · Saved · Library · History) · **Trending Hub** (a plain tab →
+// - STRIP_GROUPS = the strip's five TOP tabs, in order: **Feed** (a plain tab → /feed) · **Create** (a group in two
+//   sections — SP1, 2026-11-27, Bartolic: "When you go to Create, you either want to do Image or Video": **Image** (Image
+//   Studio · Edit · Carousel) and **Video** (Video Studio · Blueprints); the menu lists the two, a hover on one opens its
+//   pages beside it) · **Media** · **Playground** (a plain tab → /playground, between Media and Trending Hub) · · **Media** (a group: Characters · Saved · Library · History) · **Trending Hub** (a plain tab →
 //   /trending). A group's items ARE the STRIP_TABS entries (STRIP_TABS is the flat list of the eight pages — the palette
 //   and the goldens read it; destOf maps a path to one).
 // - groupOf(dest) = the top tab that holds the page ("feed" · "create" · "media" · "trending"; null = none — `/`, Costs,
@@ -51,8 +53,12 @@ export const STRIP_TABS: StripTab[] = [
 
 const tab = (dest: StripDest): StripTab => STRIP_TABS.find((t) => t.dest === dest)!;
 
-/** a top tab's key — the two plain tabs are named after their page, the groups after what they hold. */
-export type StripGroupKey = "feed" | "create" | "media" | "trending";
+/** a top tab's key — the plain tabs are named after their page, the groups after what they hold. */
+export type StripGroupKey = "feed" | "create" | "media" | "playground" | "trending";
+
+/** a part of a group's menu (Create's Image and Video): a row that opens its pages beside it; the row itself goes to
+ *  its first page */
+export type StripSection = { key: "image" | "video"; label: string; items: StripTab[] };
 
 /** a top tab — a plain one (`href`, its one page) or a group (`items`, its pages in the menu's order). */
 export type StripTop = {
@@ -62,6 +68,8 @@ export type StripTop = {
   dests: StripDest[];
   /** the hairline glyph — a stroke path in a 24-unit box (no fill), as TabBar's icons */
   mark: string;
+  /** a group in parts (Create: Image · Video); its `items` are the parts' pages in order */
+  sections?: StripSection[];
 } & ({ href: string; items?: undefined } | { items: StripTab[]; href?: undefined });
 
 /** The top tabs' marks (24-unit box; stroked, never filled). */
@@ -74,17 +82,29 @@ export const STRIP_MARKS = {
   create: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M8 12h8 M12 8v8",
   /** lucide `image` — a frame, a sun, a hill */
   media: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M9 7a2 2 0 1 1 0 4a2 2 0 1 1 0-4z M21 15l-3.086-3.086a2 2 0 0 0-2.828 0L6 21",
+  /** lucide `flask-conical` — the Playground's flask */
+  playground: "M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2 M6.453 15h11.094 M8.5 2h7",
   /** lucide `signal` — the rising bars */
   trending: "M2 20h.01 M7 20v-4 M12 20v-8 M17 20V8 M22 4v16",
 } as const;
 
 const groupOfItems = (items: StripTab[]) => ({ items, dests: items.map((t) => t.dest) });
+const groupOfSections = (sections: StripSection[]) => ({ sections, ...groupOfItems(sections.flatMap((x) => x.items)) });
 
-/** the strip's four top tabs, in order — Feed · Create · Media · Trending Hub. */
+/** Create's two parts (SP1): what you make — a picture or a video — and the pages for it */
+export const CREATE_SECTIONS: StripSection[] = [
+  { key: "image", label: "Image", items: [tab("studio"), tab("edit"), tab("carousel")] },
+  { key: "video", label: "Video", items: [tab("studio-video"), tab("blueprints")] },
+];
+/** the part of Create a page sits in (null = none) */
+export const sectionOf = (dest: StripDest | null): StripSection | null => CREATE_SECTIONS.find((x) => x.items.some((t) => t.dest === dest)) ?? null;
+
+/** the strip's five top tabs, in order — Feed · Create · Media · Playground · Trending Hub. */
 export const STRIP_GROUPS: StripTop[] = [
   { key: "feed", label: tab("feed").label, href: tab("feed").href, dests: ["feed"], mark: STRIP_MARKS.feed },
-  { key: "create", label: "Create", ...groupOfItems([tab("studio"), tab("studio-video"), tab("edit"), tab("carousel"), tab("playground"), tab("blueprints")]), mark: STRIP_MARKS.create },
+  { key: "create", label: "Create", ...groupOfSections(CREATE_SECTIONS), mark: STRIP_MARKS.create },
   { key: "media", label: "Media", ...groupOfItems([tab("characters"), tab("saved"), tab("library"), tab("history"), tab("trash")]), mark: STRIP_MARKS.media },
+  { key: "playground", label: tab("playground").label, href: tab("playground").href, dests: ["playground"], mark: STRIP_MARKS.playground },
   { key: "trending", label: tab("trending").label, href: tab("trending").href, dests: ["trending"], mark: STRIP_MARKS.trending },
 ];
 

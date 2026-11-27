@@ -20,3 +20,23 @@ evertyhign just organized better".
 
 **Goldens.** `studio:play-golden` 29 → 32. `shell-ui-golden` and `models:page-golden` repinned for the two tabs (the
 tab list, the Create group, the group titles, the phone sheet). No migration, no paid run.
+
+## SP1b — Create is just Image and Video; Playground is its own tab (same day)
+
+**Why.** Bartolic: "When you go to "Create," you either want to do "Image" or "Video"; there is nothing in between …
+"Edit" and "Carousel," this should go specifically into "Image." … "Playground" should be a separate tab … put
+"Playground" between "Media" and "Training Hub."" and "everything is just one hover away".
+
+**What.**
+- **Top tabs**: Feed · Create · Media · Playground · Trending Hub (desktop strip and the phone tab bar, now five).
+  Playground is a plain tab (`STRIP_MARKS.playground`, a flask), no longer in Create.
+- **Create** opens two rows, **Image ›** and **Video ›** (`CREATE_SECTIONS` in `shell/dest.ts`). Hovering (or
+  focusing) a row opens its flyout beside it: Image = Image Studio · Edit · Carousel; Video = Video Studio · Blueprints.
+  A tap on the row itself opens its first page (Image Studio / Video Studio). The tab reads "Create · Video Studio"
+  etc. as before.
+- **Phone**: the Create sheet shows "Image" and "Video" headings over their rows.
+- **Blueprints** sits under Video: both blueprints there today (General, Anna walking) end in a video. Image-only
+  blueprints would be new work — asked Bartolic.
+
+**Goldens.** `shell-ui-golden` 147/147 and `models:page-golden` 320/320 repinned (five tabs, the two-part Create, the
+Playground tab on the phone bar). No migration, no paid run.
