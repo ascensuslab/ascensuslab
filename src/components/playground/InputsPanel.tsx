@@ -17,6 +17,8 @@
 
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { BRAND } from "@/lib/brand";
+import { isShapeField } from "@/lib/studio/play";
+import ShapePicker from "@/components/studio/play/ShapePicker";
 import VideoStill from "@/components/ui/VideoStill";
 import { isOwnStorageUrl } from "@/lib/media";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -257,6 +259,16 @@ function Menu({ row, onPick }: { row: SettingRow; onPick: (v: string | number | 
 /** one Settings row — the Playground's, and the Studio's (the same control for the same field) */
 export function Setting({ row, value, phone, onValue }: { row: SettingRow; value: FieldValue | undefined; phone: boolean; onValue: (v: FieldValue) => void }) {
   const f = row.field;
+  // a size / aspect ratio / ratio with shape options: rectangles with the ratio ("16:9"), the pixel sizes of one shape
+  // under them (PS1 — "always show the format in normal size like 16:9 etc... automatically for all models")
+  if (isShapeField(f)) {
+    return (
+      <div className="pg-row block" data-field={f.name}>
+        <span className="l">{row.label}</span>
+        <ShapePicker field={f} value={value === null || value === "" || Array.isArray(value) ? undefined : value} first={null} noPicture onPick={onValue} />
+      </div>
+    );
+  }
   const pick = (v: string | number | boolean) => onValue(v);
   let control = null;
   if (row.control === "seg") {
