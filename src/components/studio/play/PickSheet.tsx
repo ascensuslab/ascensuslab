@@ -2,7 +2,8 @@
 
 // The Studio's "Add" sheet: one place for every picture the page can send — a reel's frame (or the whole reel, for a
 // video model) from Trending or Saved, her reference pictures, the Library, the account's own results, or an upload.
-// A tap adds the picture (a second tap takes it out); the sheet stays open until Done.
+// A tap adds the picture (a second tap takes it out); the sheet stays open until Done. Files dropped anywhere on the
+// sheet are uploaded and added, as from the Upload tab (DD1, components/ui/useMediaDrop.tsx).
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { characterAvatar, type CharacterWithAssets } from "@/lib/characters";
@@ -12,11 +13,11 @@ import { createClient } from "@/lib/supabase/client";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { posterUrlOf } from "@/lib/poster";
 import type { TrendingItem, TrendingListAnswer } from "@/lib/trending/types";
-import { uploadFile } from "@/lib/uploadClient";
-import { fetchWardrobe, type WardrobeItem, type WardrobeKind } from "@/lib/wardrobe";
+import { LIBRARY_REFERENCES, fetchWardrobe, type WardrobeItem, type WardrobeKind } from "@/lib/wardrobe";
 import { readSavedList, useSavedTree } from "@/components/saved/useSaved";
 import { folderChoicesOf } from "@/components/saved/savedView";
 import { toast } from "@/components/ui/feedback";
+import { DropHint, useMediaDrop, type MediaDrop } from "@/components/ui/useMediaDrop";
 import { Icon, Menu } from "@/components/blueprints/bits";
 import FramePicker, { frameClock } from "@/components/blueprints/FramePicker";
 
@@ -60,7 +61,7 @@ function Thumb({ url, kind }: { url: string; kind: "image" | "video" }) {
   );
 }
 
-export default function PickSheet({ start, reel, characters, characterId, agencyName, takesVideo, has, onToggle, onAdd, onClose }: {
+export default function PickSheet({ start, reel, characters, characterId, agencyName, takesVideo, has, onToggle, onAdd, onDropped, onClose }: {
   start: PickTab;
   /** open straight on this reel (the page's Trending row) */
   reel: ReelItem | null;
@@ -74,11 +75,14 @@ export default function PickSheet({ start, reel, characters, characterId, agency
   onToggle: (pic: StudioPic) => void;
   /** a frame or a reel: always in, as the first picture */
   onAdd: (pic: StudioPic) => void;
+  /** files dropped on the sheet (or chosen on Upload), uploaded: all in, in order */
+  onDropped: (pics: StudioPic[]) => void;
   onClose: () => void;
 }) {
   const [tab, setTab] = useState<PickTab>(start);
   const [opened, setOpened] = useState<Opened | null>(reel ? { item: reel, clip: null } : null);
   const box = useRef<HTMLDivElement>(null);
+  const drop = useMediaDrop({ accept: takesVideo ? "media" : "image", onPics: (ps) => onDropped(ps.filter((p) => !has(p.url))) });
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -91,7 +95,7 @@ export default function PickSheet({ start, reel, characters, characterId, agency
     return () => window.removeEventListener("keydown", onKey);
   }, [opened, onClose]);
 
-  const tile = (pic: StudioPic, sub?: string) => {
+  const tile = (pic: StudioPic) => {
     const on = has(pic.url);
     return (
       <button key={pic.url} type="button" className={`st-pt${on ? " on" : ""}`} onClick={() => onToggle(pic)} aria-pressed={on} title={pic.label}>
@@ -99,15 +103,14 @@ export default function PickSheet({ start, reel, characters, characterId, agency
           <Thumb url={pic.url} kind={pic.kind} />
           <span className={`ck${on ? " on" : ""}`}>{on ? Icon.check(11) : null}</span>
         </span>
-        <span className="nm">{pic.label}</span>
-        {sub ? <span className="sb">{sub}</span> : null}
       </button>
     );
   };
 
   return (
     <div className="bp-ov st-ov" onClick={onClose} role="dialog" aria-modal="true" aria-label={takesVideo ? "Add media" : "Add a picture"}>
-      <div className="bp-sheet st-sheet" ref={box} onClick={(e) => e.stopPropagation()}>
+      <div className={`bp-sheet st-sheet bp-dropzone${drop.over ? " over" : ""}`} ref={box} onClick={(e) => e.stopPropagation()} {...drop.bind}>
+        {tab === "upload" ? null : <DropHint drop={drop} label="Drop to upload and add" />}
         <div className="hd">
           <span className="t">{takesVideo ? "Add media" : "Add a picture"}</span>
           <span className="sp" />
@@ -136,7 +139,7 @@ export default function PickSheet({ start, reel, characters, characterId, agency
           ) : tab === "results" ? (
             <ResultsTab tile={tile} />
           ) : (
-            <UploadTab onAdd={onToggle} />
+            <UploadTab drop={drop} takesVideo={takesVideo} tile={tile} />
           )}
         </div>
       </div>
@@ -380,7 +383,7 @@ function CharactersTab({ characters, characterId, tile }: { characters: Characte
 const KIND_LABEL: Record<WardrobeKind, string> = { outfit: "Outfits", background: "Backgrounds", misc: "Props" };
 /** the Library by kind, filtered by character (Bartolic, 2026-11-26: "the outfits/clothes it should be a way to filter
  *  with the models"): Everyone, then each character with something of this kind (her count); her clean folder first */
-function LibraryTab({ characters, characterId, tile }: { characters: CharacterWithAssets[] | null; characterId: string | null; tile: (p: StudioPic, sub?: string) => React.ReactNode }) {
+function LibraryTab({ characters, characterId, tile }: { characters: CharacterWithAssets[] | null; characterId: string | null; tile: (p: StudioPic) => React.ReactNode }) {
   const [items, setItems] = useState<WardrobeItem[] | null>(null);
   const [kind, setKind] = useState<WardrobeKind>("outfit");
   /** undefined = not picked yet (the Studio's character when she has some, else everyone); null = everyone */
@@ -433,13 +436,13 @@ function LibraryTab({ characters, characterId, tile }: { characters: CharacterWi
       ) : null}
       {items === null ? <div className="bp-note">Loading…</div> : null}
       {items && !list.length ? <div className="bp-note">Nothing here in the Library yet.</div> : null}
-      <div className="st-grid">{list.map((it) => tile({ url: it.url, kind: "image", label: it.description || it.name || "Library picture", from: "Library" }, it.folder || undefined))}</div>
+      <div className="st-grid">{list.map((it) => tile({ url: it.url, kind: "image", label: it.description || it.name || "Library picture", from: "Library" }))}</div>
     </>
   );
 }
 
 type GenRow = { id: string; image_urls: string[] | null; model: string | null; created_at: string };
-function ResultsTab({ tile }: { tile: (p: StudioPic, sub?: string) => React.ReactNode }) {
+function ResultsTab({ tile }: { tile: (p: StudioPic) => React.ReactNode }) {
   const [rows, setRows] = useState<GenRow[] | null>(null);
   useEffect(() => {
     let live = true;
@@ -461,55 +464,59 @@ function ResultsTab({ tile }: { tile: (p: StudioPic, sub?: string) => React.Reac
   return <div className="st-grid">{pics.map(({ u, r }) => tile({ url: u, kind: VIDEO_RE.test(u) ? "video" : "image", label: (r.model ?? "Result").split("/").slice(1).join(" ") || "Result", from: "My results" }))}</div>;
 }
 
-function UploadTab({ onAdd }: { onAdd: (p: StudioPic) => void }) {
+/** how many recent uploads the Upload tab lists */
+const RECENT_UPLOADS = 60;
+
+/** Upload: the drop box, then the pictures uploaded lately (UR3, Bartolic: "so if we wanna add a same image it will
+ *  work") — every picture uploaded into an input is filed in the Library's references (lib/uploadClient), newest first.
+ *  A tap adds the stored file again, nothing is uploaded twice. Videos are not filed, so they are not listed. */
+function UploadTab({ drop, takesVideo, tile }: { drop: MediaDrop; takesVideo: boolean; tile: (p: StudioPic) => React.ReactNode }) {
   const file = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(0);
-  const [over, setOver] = useState(false);
-  const send = (files: File[]) => {
-    for (const f of files) {
-      const fam = f.type.split("/")[0];
-      if (fam !== "image" && fam !== "video") {
-        toast({ kind: "err", title: "Not added", detail: `${f.name}: a picture or a video only` });
-        continue;
-      }
-      setBusy((n) => n + 1);
-      uploadFile(f)
-        .then((url) => onAdd({ url, kind: fam === "video" ? "video" : "image", label: f.name.replace(/\.[^.]+$/, "").slice(0, 40) || "Upload", from: "Upload" }))
-        .catch((e: unknown) => toast({ kind: "err", title: "Upload failed", detail: e instanceof Error ? e.message : String(e) }))
-        .finally(() => setBusy((n) => n - 1));
-    }
-  };
+  const [recent, setRecent] = useState<WardrobeItem[] | null>(null);
+  // read again once a drop's uploads are in (the Library's cache is dropped by each new picture)
+  const busy = drop.busy > 0;
+  useEffect(() => {
+    if (busy) return;
+    let live = true;
+    fetchWardrobe("misc")
+      .then((items) => {
+        if (!live) return;
+        const mine = items.filter((it) => it.folder === LIBRARY_REFERENCES);
+        setRecent(mine.sort((a, b) => b.created_at.localeCompare(a.created_at) || b.sort - a.sort).slice(0, RECENT_UPLOADS));
+      })
+      .catch(() => live && setRecent([]));
+    return () => {
+      live = false;
+    };
+  }, [busy]);
   return (
-    <div
-      className={`st-drop${over ? " over" : ""}`}
-      onDragOver={(e) => {
-        if (e.dataTransfer.types.includes("Files")) {
-          e.preventDefault();
-          setOver(true);
-        }
-      }}
-      onDragLeave={() => setOver(false)}
-      onDrop={(e) => {
-        e.preventDefault();
-        setOver(false);
-        send([...e.dataTransfer.files]);
-      }}
-    >
-      <b>{busy ? `Uploading ${busy}…` : "Drop pictures or a video here"}</b>
-      <button type="button" className="bp-hbtn" onClick={() => file.current?.click()}>
-        {Icon.plus(12)} Choose files
-      </button>
-      <input
-        ref={file}
-        type="file"
-        hidden
-        multiple
-        accept="image/*,video/*"
-        onChange={(e) => {
-          send([...(e.target.files ?? [])]);
-          e.target.value = "";
-        }}
-      />
-    </div>
+    <>
+      <div className={`st-drop${drop.over ? " over" : ""}`}>
+        <b>{drop.busy ? `Uploading ${drop.busy}…` : takesVideo ? "Drop pictures or a video here" : "Drop pictures here"}</b>
+        <button type="button" className="bp-hbtn" onClick={() => file.current?.click()}>
+          {Icon.plus(12)} Choose files
+        </button>
+        <input
+          ref={file}
+          type="file"
+          hidden
+          multiple
+          accept={takesVideo ? "image/*,video/*" : "image/*"}
+          onChange={(e) => {
+            drop.addFiles([...(e.target.files ?? [])]);
+            e.target.value = "";
+          }}
+        />
+      </div>
+      <div className="l">Recent uploads</div>
+      {recent === null ? (
+        <div className="bp-note">Loading…</div>
+      ) : recent.length ? (
+        <div className="st-grid">{recent.map((it) => tile({ url: it.url, kind: "image", label: it.name?.replace(/\.[^.]+$/, "") || "Upload", from: "Upload" }))}</div>
+      ) : (
+        <div className="bp-note">No uploads yet.</div>
+      )}
+    </>
   );
 }
+

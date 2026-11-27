@@ -120,9 +120,6 @@ export function placedImage(url: string, size: { w: number; h: number }, base: {
   return { t: "image", url, x: Math.round(cx - w / 2), y: Math.round(cy - h / 2), w, h };
 }
 
-/** the drag format a picture of the page carries (its StudioPic as JSON), so it can be dropped on the canvas */
-export const PIC_DRAG_TYPE = "application/x-ascensus-pic";
-
 /** the topmost picture under a point (its index), else -1 */
 export function imageAt(marks: readonly Mark[], x: number, y: number): number {
   for (let i = marks.length - 1; i >= 0; i--) {

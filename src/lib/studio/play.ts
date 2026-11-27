@@ -4,8 +4,9 @@
 // it was set (params.studio, this file's stamp) and the note "Studio · <model>", so its results open here again
 // ("Open in Studio", studio/fromRow.ts). Pure: no fetch, no React.
 
-/** a picture (or a reference video) as the model gets it, with where it came from */
-export type StudioPic = { url: string; kind: "image" | "video"; label: string; from: string };
+/** a picture (or a reference video) as the model gets it, with where it came from. `off` (UR1, the page's pictures
+ *  only): kept in the page's pictures but left out of the try — not sent, not numbered, not in a run's stamp. */
+export type StudioPic = { url: string; kind: "image" | "video"; label: string; from: string; off?: true };
 export type StudioValue = string | number | boolean;
 /** a saved prompt template a try was written from (ST2: its id and its name when it was picked) */
 export type StudioTemplateRef = { id: string; name: string };
@@ -74,7 +75,7 @@ function readPics(v: unknown): StudioPic[] {
     if (!isObj(p) || !/^https?:\/\//.test(str(p.url))) continue;
     const url = str(p.url);
     if (out.some((x) => x.url === url)) continue;
-    out.push({ url, kind: p.kind === "video" || p.kind === "image" ? p.kind : kindOfUrl(url), label: str(p.label), from: str(p.from) });
+    out.push({ url, kind: p.kind === "video" || p.kind === "image" ? p.kind : kindOfUrl(url), label: str(p.label), from: str(p.from), ...(p.off === true ? { off: true as const } : {}) });
   }
   return out;
 }
@@ -115,6 +116,16 @@ export function withPicture(pics: readonly StudioPic[], pic: StudioPic, max: num
   return first ? [pic, ...pics] : [...pics, pic];
 }
 
+/** the picture used in the try (true) or left out (false). Pure. */
+export function picUsed(p: StudioPic, on: boolean): StudioPic {
+  const { off, ...rest } = p;
+  void off;
+  return on ? rest : { ...rest, off: true };
+}
+
+/** the pictures a try sends: the ones not left out, in order. Pure. */
+export const usedPictures = (pics: readonly StudioPic[]): StudioPic[] => pics.filter((p) => !p.off);
+
 /** each picture's number as the Studio shows it on its tile — pictures 1, 2, 3…, videos "Video 1", "Video 2"… (the prompt's
  *  @Image / @Video order). Pure. */
 export function picNumbers(pics: readonly { kind: "image" | "video" }[]): string[] {
@@ -128,7 +139,7 @@ export const stampOf = (d: StudioDraft, templatePrompt?: string | null): StudioS
   v: 1,
   model: d.model,
   prompt: d.prompt,
-  pictures: d.pictures,
+  pictures: usedPictures(d.pictures),
   settings: d.settings[d.model] ?? {},
   characterId: d.characterId,
   template: d.template,

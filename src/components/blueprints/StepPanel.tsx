@@ -16,7 +16,8 @@ import { readModelInfo } from "@/lib/models/readInfo";
 import type { ModelInfoAnswer } from "@/lib/models/types";
 import { posterUrlOf } from "@/lib/poster";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
-import { uploadFile } from "@/lib/uploadClient";
+import { DropHint, useMediaDrop } from "@/components/ui/useMediaDrop";
+import { moved, useReorder } from "@/components/ui/useReorder";
 import { fetchWardrobe, type WardrobeItem } from "@/lib/wardrobe";
 import { WorkflowsApiError, runDefinition, type RunStartAnswer } from "@/lib/workflows/client";
 import { modelDefinition } from "@/lib/workflows/oneStep";
@@ -167,6 +168,18 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
   const [pick, setPick] = useState<string | null>(null);
   const [big, setBig] = useState(false);
   const [adding, setAdding] = useState(false);
+  /** pictures (or videos) from Add, or dropped on the Pictures area (DD1): at the end, each once, in */
+  const addUrls = (urls: string[]) =>
+    setRun((r) => {
+      const cur = r.steps[step.key];
+      const fresh = urls.filter((u, i) => urls.indexOf(u) === i && !cur.pictures.some((x) => x.ref === `url:${u}`));
+      return fresh.length ? { ...r, steps: { ...r.steps, [step.key]: { ...cur, pictures: [...cur.pictures, ...fresh.map((u) => ({ ref: `url:${u}`, on: true }))] } } } : r;
+    });
+  const drop = useMediaDrop({ accept: "media", onPics: (ps) => addUrls(ps.map((p) => p.url)) });
+  // DD2: a picture dragged onto another takes its place (the order is image 1, image 2, …)
+  const reorder = useReorder((from, to) =>
+    setRun((r) => ({ ...r, steps: { ...r.steps, [step.key]: { ...r.steps[step.key], pictures: moved(r.steps[step.key].pictures, from, to) } } })),
+  );
   const [estimate, setEstimate] = useState<string | null>(null);
 
   useEffect(() => {
@@ -361,7 +374,8 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
             ) : null}
             {infoErr ? <div className="bp-err">{infoErr}</div> : null}
           </section>
-          <section className="bp-sec">
+          <section className={`bp-sec bp-dropzone${drop.over ? " over" : ""}`} {...drop.bind}>
+            <DropHint drop={drop} />
             <div className="hd">
               <span className="l">Pictures</span>
               <span className="c">in order: image 1, image 2, …</span>
@@ -373,7 +387,12 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
                 if (vid && p.on) vidN++;
                 const why = "missing" in p.r ? p.r.missing : undefined;
                 return (
-                  <div key={`${p.ref}-${i}`} className={`bp-pic${p.on ? "" : " off"}${p.r.url ? "" : " miss"}`} title={why ?? p.r.label}>
+                  <div
+                    key={`${p.ref}-${i}`}
+                    className={`bp-pic${p.on ? "" : " off"}${p.r.url ? "" : " miss"}${reorder.dragging === i ? " moving" : ""}${reorder.target === i && reorder.dragging !== i ? " target" : ""}`}
+                    title={why ?? `${p.r.label} · drag to move it`}
+                    {...reorder.itemProps(i)}
+                  >
                     <button
                       type="button"
                       className="th big"
@@ -394,7 +413,6 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
                     >
                       <span>{p.on ? Icon.check(10) : null}</span>
                     </button>
-                    <span className="nm">{p.r.label}</span>
                     {p.ref.startsWith("url:") ? (
                       <button type="button" className="rm" onClick={() => patch({ pictures: s.pictures.filter((_, k) => k !== i) })} aria-label="Remove">
                         {Icon.x(9)}
@@ -407,7 +425,6 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
                 <button type="button" className="th" onClick={() => setAdding(true)} aria-label="Add a picture">
                   {Icon.plus(18)}
                 </button>
-                <span className="nm">Add</span>
               </div>
             </div>
             {missing ? <div className="bp-err">{"missing" in missing.r ? missing.r.missing : ""}</div> : null}
@@ -664,8 +681,8 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
           character={character}
           run={run}
           tries={tries}
-          onPick={(url) => {
-            patch({ pictures: [...s.pictures, { ref: `url:${url}`, on: true }] });
+          onPick={(urls) => {
+            addUrls(urls);
             setAdding(false);
           }}
           onClose={() => setAdding(false)}
@@ -732,40 +749,31 @@ function OutfitPicker({ run, setRun, setAllRuns }: {
   );
 }
 
-/** "+ Add": one of her pictures, a frame or a result of this run, or an upload */
+/** "+ Add": one of her pictures, a frame or a result of this run, or an upload (the button, or files dropped on the sheet) */
 function AddSheet({ character, run, tries, onPick, onClose }: {
   character: CharacterWithAssets | null;
   run: RunState;
   tries: Record<string, TryView>;
-  onPick: (url: string) => void;
+  onPick: (urls: string[]) => void;
   onClose: () => void;
 }) {
   const file = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
+  const drop = useMediaDrop({ accept: "media", onPics: (ps) => onPick(ps.map((p) => p.url)) });
+  const busy = drop.busy > 0;
   const hers = characterPictureGroups(character);
   const made = Object.values(run.steps)
     .flatMap((s) => s.tries)
     .map((t) => tries[t.id])
     .filter((t): t is TryView => !!t && t.status === "done" && !!t.url);
-  const upload = async (f: File) => {
-    setBusy(true);
-    try {
-      onPick(await uploadFile(f));
-    } catch (e) {
-      toast({ kind: "err", title: "Upload failed", detail: e instanceof Error ? e.message : String(e) });
-    } finally {
-      setBusy(false);
-    }
-  };
   const tile = (url: string, label: string, kind: "image" | "video" = "image") => (
-    <button key={url} type="button" className="bp-addt" onClick={() => onPick(url)} title={label}>
+    <button key={url} type="button" className="bp-addt" onClick={() => onPick([url])} title={label}>
       <span className="m">{kind === "video" ? <VideoThumb url={url} /> : <img src={thumbUrl(url, 200)} onError={thumbFallback} alt="" loading="lazy" />}</span>
-      <span className="nm">{label}</span>
     </button>
   );
   return (
     <div className="bp-ov" onClick={onClose} role="dialog" aria-modal="true">
-      <div className="bp-sheet" onClick={(e) => e.stopPropagation()}>
+      <div className={`bp-sheet bp-dropzone${drop.over ? " over" : ""}`} onClick={(e) => e.stopPropagation()} {...drop.bind}>
+        <DropHint drop={drop} label="Drop to upload and add" />
         <div className="hd">
           <span className="t">Add a picture</span>
           <span className="sp" />
@@ -775,7 +783,17 @@ function AddSheet({ character, run, tries, onPick, onClose }: {
           <button type="button" className="bp-x" onClick={onClose} aria-label="Close">
             {Icon.x(12)}
           </button>
-          <input ref={file} type="file" accept="image/*,video/mp4,video/quicktime" hidden onChange={(e) => e.target.files?.[0] && void upload(e.target.files[0])} />
+          <input
+            ref={file}
+            type="file"
+            accept="image/*,video/mp4,video/quicktime"
+            multiple
+            hidden
+            onChange={(e) => {
+              drop.addFiles([...(e.target.files ?? [])]);
+              e.target.value = "";
+            }}
+          />
         </div>
         <div className="bd">
           {made.length || run.frames.length ? (

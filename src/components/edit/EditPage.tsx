@@ -7,7 +7,7 @@
 // drag between them), and every Edit try below. A result can be edited again, or added as a reference.
 // The model gets the original with the marks painted in (render.ts, uploaded once per set of marks) as picture 1.
 
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { mediaFieldsOf } from "@/lib/blueprints/model";
@@ -20,11 +20,14 @@ import type { ModelInfoAnswer } from "@/lib/models/types";
 import { runShortId } from "@/lib/displayIds";
 import { characterOfMedia, isShapeField, sentSettings, studioDefaults, type StudioPic } from "@/lib/studio/play";
 import {
-  EDIT_MODELS, EDIT_TRIES, MARKS_LINE, PIC_DRAG_TYPE, editModelOf, editNoteOf, editStampOf, markedKeyOf, newEditDraft, openedEditDraft, readEditDraft,
+  EDIT_MODELS, EDIT_TRIES, MARKS_LINE, editModelOf, editNoteOf, editStampOf, markedKeyOf, newEditDraft, openedEditDraft, readEditDraft,
   type EditDraft, type Mark,
 } from "@/lib/edit/edit";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { uploadFile } from "@/lib/uploadClient";
+import { dragPicProps, readDrop } from "@/lib/mediaDrop";
+import { DropHint, uploadPics, useMediaDrop } from "@/components/ui/useMediaDrop";
+import { moved, useReorder } from "@/components/ui/useReorder";
 import { imageSize } from "@/lib/imageSize";
 import { WorkflowsApiError, getRun, runDefinition, type RunStartAnswer } from "@/lib/workflows/client";
 import { modelDefinition } from "@/lib/workflows/oneStep";
@@ -44,7 +47,6 @@ import { useMediaSize } from "@/components/studio/play/useMediaSize";
 import { Media, buildStudioInputs, money, useNow } from "@/components/studio/play/shared";
 import { useIsPhone } from "@/lib/useIsPhone";
 import MarkCanvas, { type Placed } from "./MarkCanvas";
-import { isOwnStorageUrl } from "@/lib/media";
 import Compare from "./Compare";
 import { markedFile } from "./render";
 
@@ -66,25 +68,6 @@ function saveDraft(d: EditDraft) {
   }
 }
 
-/** a picture of the page made draggable onto the canvas */
-function dragPic(p: StudioPic) {
-  return {
-    draggable: true,
-    onDragStart: (e: DragEvent<HTMLElement>) => {
-      e.dataTransfer.setData(PIC_DRAG_TYPE, JSON.stringify(p));
-      e.dataTransfer.setData("text/uri-list", p.url);
-      e.dataTransfer.effectAllowed = "copy";
-    },
-  };
-}
-const readDragPic = (raw: string): StudioPic | null => {
-  try {
-    const p = raw ? (JSON.parse(raw) as Partial<StudioPic>) : null;
-    return p && typeof p.url === "string" && isOwnStorageUrl(p.url) ? { url: p.url, kind: "image", label: p.label || "Picture", from: p.from || "" } : null;
-  } catch {
-    return null;
-  }
-};
 
 /** " · 3 marks · 1 picture on top" */
 function markCount(marks: readonly Mark[]): string {
@@ -222,14 +205,8 @@ export default function EditPage() {
       }
       return { ...d, refs: [...d.refs, p] };
     });
-  const moveRef = (i: number, by: -1 | 1) =>
-    setDraft((d) => {
-      const j = i + by;
-      if (j < 0 || j >= d.refs.length) return d;
-      const r = [...d.refs];
-      [r[i], r[j]] = [r[j], r[i]];
-      return { ...d, refs: r };
-    });
+  const moveRef = (from: number, to: number) => setDraft((d) => ({ ...d, refs: moved(d.refs, from, to) }));
+  const reorder = useReorder(moveRef);
   const pickLayer = useCallback((put: (pic: { url: string; w: number; h: number }) => void) => {
     putLayer.current = put;
     setSheet("layer");
@@ -238,20 +215,12 @@ export default function EditPage() {
   // from this page, or a link to our storage. The data is read during the drop; the uploads follow.
   const [adding, setAdding] = useState(0);
   const dropPictures = (dt: DataTransfer, put: ((pic: Placed) => void) | null) => {
-    const raw = dt.getData(PIC_DRAG_TYPE);
-    const uri = (dt.getData("text/uri-list") || "").split("\n").map((x) => x.trim()).find((x) => x && !x.startsWith("#")) ?? "";
-    const files = [...dt.files].filter((f) => f.type.startsWith("image/"));
-    if (!raw && !uri && !files.length) return toast({ kind: "err", title: "Not a picture", detail: "Drop a picture file, or a picture from this page." });
+    const { ready, files, refused } = readDrop(dt, "image");
+    if (refused.length) toast({ kind: "err", title: "Not added", detail: refused.join(" · ") });
+    if (!ready.length && !files.length) return;
     setAdding((n) => n + 1);
     (async () => {
-      const pics: StudioPic[] = [];
-      const own = readDragPic(raw);
-      if (own) pics.push(own);
-      else if (!files.length && uri) {
-        if (!isOwnStorageUrl(uri)) throw new Error("That picture is on another website. Save it and drop the file, or pick it with Picture.");
-        pics.push({ url: uri, kind: "image", label: "Dropped picture", from: "Drop" });
-      }
-      for (const f of files) pics.push({ url: await uploadFile(f), kind: "image", label: f.name.replace(/\.[^.]+$/, "").slice(0, 40) || "Upload", from: "Upload" });
+      const pics = [...ready, ...(await uploadPics(files))];
       if (!pics.length) return;
       if (!put) {
         setPicture(pics[0]);
@@ -267,6 +236,9 @@ export default function EditPage() {
       .catch((e: unknown) => toast({ kind: "err", title: "Not added to the canvas", detail: e instanceof Error ? e.message : String(e) }))
       .finally(() => setAdding((n) => n - 1));
   };
+  // the side panel's two picture areas take drops too: the picture to edit, and the pictures after it
+  const pictureDrop = useMediaDrop({ accept: "image", onPics: (ps) => setPicture(ps[0]) });
+  const refsDrop = useMediaDrop({ accept: "image", onPics: (ps) => ps.forEach((p) => !refs.some((r) => r.url === p.url) && toggleRef(p)) });
   const putPicked = (p: StudioPic) => {
     setSheet(null);
     if (p.kind !== "image") return toast({ kind: "err", title: "Pictures only", detail: "A video cannot go on the canvas." });
@@ -433,14 +405,15 @@ export default function EditPage() {
           <span className="bp-glass side" aria-hidden />
           <div className="bp-scroll">
             {infoErr ? <div className="bp-err">{infoErr}</div> : null}
-            <section className="bp-sec">
+            <section className={`bp-sec bp-dropzone${pictureDrop.over ? " over" : ""}`} {...pictureDrop.bind}>
+              <DropHint drop={pictureDrop} label={picture ? "Drop to edit this one instead" : "Drop to edit it"} />
               <div className="hd">
                 <span className="l">Picture to edit</span>
                 <span className="c">image 1{markCount(draft.marks)}</span>
               </div>
               {picture ? (
                 <div className="ed-card">
-                  <button type="button" className="th" onClick={() => setView("draw")} title="Draw on it" {...dragPic(picture)}>
+                  <button type="button" className="th" onClick={() => setView("draw")} title="Draw on it" {...dragPicProps(picture)}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={thumbUrl(picture.url, 200)} onError={thumbFallback} alt="" />
                   </button>
@@ -458,7 +431,8 @@ export default function EditPage() {
                 </button>
               )}
             </section>
-            <section className="bp-sec">
+            <section className={`bp-sec bp-dropzone${refsDrop.over ? " over" : ""}`} {...refsDrop.bind}>
+              <DropHint drop={refsDrop} />
               <div className="hd">
                 <span className="l">More pictures</span>
                 <span className="c">optional · image 2 on, in this order</span>
@@ -470,21 +444,25 @@ export default function EditPage() {
               </div>
               <div className="bp-pics">
                 {refs.map((p, i) => (
-                  <div key={p.url} className="bp-pic st-pic" title={`${p.label} · ${p.from} · drag it onto the canvas to put it on top`} {...dragPic(p)}>
+                  <div
+                    key={p.url}
+                    className={`bp-pic st-pic${reorder.dragging === i ? " moving" : ""}${reorder.target === i && reorder.dragging !== i ? " target" : ""}`}
+                    title={`${p.label} · ${p.from} · drag it to move it, or onto the canvas to put it on top`}
+                    {...reorder.itemProps(i, dragPicProps(p).onDragStart)}
+                  >
                     <span className="th">
                       <Media url={p.url} kind={p.kind} />
                       <span className="n">{i + 2}</span>
                     </span>
-                    <span className="nm">{p.label || p.from}</span>
                     <button type="button" className="rm" onClick={() => toggleRef(p)} aria-label={`Remove ${p.label}`}>
                       {Icon.x(9)}
                     </button>
                     {refs.length > 1 ? (
                       <span className="mv">
-                        <button type="button" onClick={() => moveRef(i, -1)} disabled={i === 0} aria-label="Earlier">
+                        <button type="button" onClick={() => moveRef(i, i - 1)} disabled={i === 0} aria-label="Earlier">
                           ‹
                         </button>
-                        <button type="button" onClick={() => moveRef(i, 1)} disabled={i === refs.length - 1} aria-label="Later">
+                        <button type="button" onClick={() => moveRef(i, i + 1)} disabled={i === refs.length - 1} aria-label="Later">
                           ›
                         </button>
                       </span>
@@ -496,7 +474,6 @@ export default function EditPage() {
                     <button type="button" className="th" onClick={() => setSheet("refs")} aria-label="Add a picture">
                       {Icon.plus(18)}
                     </button>
-                    <span className="nm">Add</span>
                   </div>
                 ) : null}
               </div>
@@ -665,7 +642,7 @@ export default function EditPage() {
                       key={t.id}
                       type="button"
                       className={`bp-try ${state}${view === "result" && shown && t.id === shown.id ? " on" : ""}`}
-                      {...(state === "done" ? dragPic({ url: tv!.url!, kind: "image", label: `Try ${list.length - i}`, from: `Edit · ${modelName}` }) : {})}
+                      {...(state === "done" ? dragPicProps({ url: tv!.url!, kind: "image", label: `Try ${list.length - i}`, from: `Edit · ${modelName}` }) : {})}
                       onClick={() => (setSel(t.id), setView("result"), showStage())}
                       title={`Try ${list.length - i}${t.template ? ` · ${t.template.name}` : ""}`}
                     >
@@ -690,6 +667,7 @@ export default function EditPage() {
           has={(url) => (sheet === "picture" ? picture?.url === url : sheet === "layer" ? false : refs.some((r) => r.url === url))}
           onToggle={sheet === "picture" ? setPicture : sheet === "layer" ? putPicked : toggleRef}
           onAdd={sheet === "picture" ? setPicture : sheet === "layer" ? putPicked : toggleRef}
+          onDropped={(ps) => (sheet === "picture" ? ps[0] && setPicture(ps[0]) : ps.forEach(sheet === "layer" ? putPicked : toggleRef))}
           onClose={() => setSheet(null)}
         />
       ) : null}
