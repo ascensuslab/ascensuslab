@@ -49,6 +49,10 @@ Tables are Supabase (`public.*`). "Docs" = the contract to read before a real ch
 | **Auth** `/login` `/signup` `/reset` `/welcome` | `components/auth/*` | `lib/loginLookup.ts` (sign in by name), `firstPassword.ts` | `auth/sign-in`, `auth/forgot` | `profiles` | TEAM |
 | **MCP connector** (Claude drives the app) | — | `lib/mcp/server.ts` + `lib/mcp/tools/*.ts` (84 tools; `workflows.ts` 1 830 lines) | `mcp/[token]` | via the libs above | MCP, MCP_CHEATSHEET |
 
+## Shared pieces
+- **Dropping pictures on an area** (DD1): `components/ui/useMediaDrop.tsx` (`useMediaDrop`, `DropHint`, `uploadPics`) +
+  `lib/mediaDrop.ts` (`readDrop`, `PIC_DRAG_TYPE`, `dragPicProps`). Use it for any new area that takes pictures.
+
 ## How a generation flows (the one path to understand)
 1. UI (Studio mode, Playground Run) → `POST /api/workflows/runs` (or `/api/models/run`)
    → `handlers.ts` → `lib/workflows/store.ts` writes `workflow_runs` + `workflow_steps`.

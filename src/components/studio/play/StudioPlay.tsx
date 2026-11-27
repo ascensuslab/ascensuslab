@@ -20,7 +20,7 @@ import { readModelInfo } from "@/lib/models/readInfo";
 import type { FieldSpec, ModelInfoAnswer } from "@/lib/models/types";
 import { runShortId } from "@/lib/displayIds";
 import {
-  TRIES, triesByTemplate, characterOfMedia, isShapeField, kindOfUrl, newDraft, openedDraft, picNumbers, readDraft, SMART_DURATION, ratioOf, sentSettings, stampOf, studioDefaults, studioNoteOf, withPicture, LAST_STUDIO_KEY, STUDIO_DEFAULT_MODEL, STUDIO_PATH, studioKindOf,
+  TRIES, triesByTemplate, characterOfMedia, isShapeField, kindOfUrl, newDraft, openedDraft, picNumbers, readDraft, SMART_DURATION, ratioOf, sentSettings, stampOf, studioDefaults, studioNoteOf, picUsed, usedPictures, withPicture, LAST_STUDIO_KEY, STUDIO_DEFAULT_MODEL, STUDIO_PATH, studioKindOf,
   type StudioDraft, type StudioKind, type StudioPic,
 } from "@/lib/studio/play";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -42,6 +42,7 @@ import Lightbox from "@/components/lightbox/Lightbox";
 import type { LbItem } from "@/components/lightbox/lightboxModel";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { useMediaSize } from "./useMediaSize";
+import { DropHint, useMediaDrop } from "@/components/ui/useMediaDrop";
 import ShapePicker from "./ShapePicker";
 import { Media, buildStudioInputs, money, useNow } from "./shared";
 
@@ -225,11 +226,14 @@ export default function StudioPlay({ studio, videoModels }: {
   const pics = useMemo(() => draft?.pictures ?? [], [draft?.pictures]);
   const settings = useMemo(() => (draft && model ? (draft.settings[model.id] ?? {}) : {}), [draft, model]);
   const kind: "image" | "video" = model?.kind === "video" ? "video" : "image";
-  const media = useMemo(() => pics.map((p) => ({ url: p.url, kind: p.kind })), [pics]);
+  // the pictures the try sends: the page keeps the ones left out (UR1), the model never gets them
+  const used = useMemo(() => usedPictures(pics), [pics]);
+  const media = useMemo(() => used.map((p) => ({ url: p.url, kind: p.kind })), [used]);
   const takes = model ? takesOf(model.fields, media) : { video: false, any: true, line: String(media.length) };
   // the model's own settings, as the Playground shows them (panelOf); a shape setting "Like picture 1" reads its shape
-  const sizes = useMediaSize(media);
-  const firstPic = pics.find((p) => p.kind === "image");
+  const allMedia = useMemo(() => pics.map((p) => ({ url: p.url, kind: p.kind })), [pics]);
+  const sizes = useMediaSize(allMedia);
+  const firstPic = used.find((p) => p.kind === "image");
   const firstSizeRead = firstPic ? sizes.get(firstPic.url) : null;
   const firstSize = firstSizeRead === undefined ? undefined : firstSizeRead ? { w: firstSizeRead.w, h: firstSizeRead.h } : null;
   // a reference opened big (Bartolic: "when we click on reference it should display bigger") — THE lightbox, ← → through
@@ -291,25 +295,45 @@ export default function StudioPlay({ studio, videoModels }: {
   /** why one more of this kind does not fit the model (null = it does) */
   const noRoom = (list: readonly StudioPic[]): string | null => {
     if (!model) return null;
-    const p = placeMedia(model.fields, list.map((x) => ({ url: x.url, kind: x.kind })), false);
+    const p = placeMedia(model.fields, usedPictures(list).map((x) => ({ url: x.url, kind: x.kind })), false);
     return p.ok ? null : p.error;
   };
-  const full = (k: "image" | "video" = "image") => !!noRoom([...pics, { url: "https://x/next", kind: k, label: "", from: "" }]);
-  const add = (pic: StudioPic, first: boolean) =>
-    setDraft((d) => {
-      const next = withPicture(d.pictures, pic, null, first) ?? d.pictures;
-      const why = noRoom(next);
-      if (why) {
-        toast({ kind: "err", title: `${model?.name ?? "This model"}: not added`, detail: why });
-        return d;
-      }
-      return { ...d, pictures: next };
-    });
+  // pictures the model has no room for are still added, left out (UR1: "I could have 10 references but only use 2")
+  const placed = (cur: readonly StudioPic[], list: readonly StudioPic[], first: boolean) => {
+    let next = [...cur];
+    let why: string | null = null;
+    let out = 0;
+    for (const pic of first ? [...list].reverse() : list) {
+      if (next.some((p) => p.url === pic.url)) continue;
+      const full = noRoom(withPicture(next, picUsed(pic, true), null, first) ?? next);
+      if (full) (why = full), out++;
+      next = withPicture(next, picUsed(pic, !full), null, first) ?? next;
+    }
+    return { next, changed: next.length !== cur.length, why, out };
+  };
+  const addAll = (list: readonly StudioPic[], first = false) => {
+    const r = placed(draft?.pictures ?? [], list, first);
+    if (!r.changed) return;
+    if (r.why) toast({ kind: "ok", title: r.out > 1 ? `${r.out} added, left out` : "Added, left out", detail: `${model?.name ?? "This model"}: ${r.why} Tick one to use it.` });
+    setDraft((d) => ({ ...d, pictures: placed(d.pictures, list, first).next }));
+  };
+  const add = (pic: StudioPic, first: boolean) => addAll([pic], first);
+  /** a picture in or out of the try (it stays on the page either way) */
+  const toggleUse = (url: string) => {
+    const cur = draft?.pictures ?? [];
+    const on = cur.some((p) => p.url === url && p.off);
+    const next = cur.map((p) => (p.url === url ? picUsed(p, on) : p));
+    const why = on ? noRoom(next) : null;
+    if (why) return toast({ kind: "err", title: `${model?.name ?? "This model"}: not used`, detail: `${why} Leave another one out first.` });
+    setDraft((d) => ({ ...d, pictures: d.pictures.map((p) => (p.url === url ? picUsed(p, on) : p)) }));
+  };
   const togglePic = (pic: StudioPic) => {
     if (has(pic.url)) return setDraft((d) => ({ ...d, pictures: d.pictures.filter((p) => p.url !== pic.url) }));
     add(pic, false);
   };
   const addFirst = (pic: StudioPic) => add(pic, true);
+  // pictures (and videos, when the model takes one) dropped on the Pictures area: as Add › Upload
+  const drop = useMediaDrop({ accept: takes.video ? "media" : "image", off: !takes.any, onPics: (ps) => addAll(ps) });
   const movePic = (i: number, by: -1 | 1) =>
     setDraft((d) => {
       const j = i + by;
@@ -387,6 +411,23 @@ export default function StudioPlay({ studio, videoModels }: {
   }, []);
 
   // ── the try on show ──
+  // UR2 (Bartolic: "when i click on recent generations it should actually go back to that"): a tap on a try shows it
+  // AND puts its inputs back — its model, its pictures in their order, its prompt as typed, its settings (its stamp,
+  // as ?open= does). The number of tries stays the page's. A later tap wins over a slower earlier read.
+  const tapped = useRef<string | null>(null);
+  const backTo = (runId: string, no: number) => {
+    setSel(runId);
+    tapped.current = runId;
+    getRun(runId)
+      .then((v) => {
+        if (tapped.current !== runId) return;
+        const d = draft && openedDraft({ studio: v.studio, inputs: v.inputs, model: null, characterId: null }, draft);
+        if (!d) throw new Error("That try does not hold what was sent.");
+        setDraftState(d);
+        toast({ kind: "ok", title: `Try ${no}'s inputs are back`, detail: "Its pictures, prompt and settings. Nothing is spent until you press Generate." });
+      })
+      .catch((e: unknown) => toast({ kind: "err", title: "Its inputs were not read", detail: e instanceof Error ? e.message : String(e) }));
+  };
   // SP1: this Studio's tries only (a picture model's in the Image Studio, a video model's in the Video Studio)
   const list = useMemo(() => runs.tries.filter((t) => studioKindOf(t.model, vids) === studio), [runs.tries, studio, vids]);
   // ST2: the tries per template ("see what kind of prompt templates were outputed") — the strip can show one's alone
@@ -417,13 +458,16 @@ export default function StudioPlay({ studio, videoModels }: {
 
   if (!draft) return <div className="bp st" />;
 
-  const refs = promptRefs(pics, kind);
+  const refs = promptRefs(used, kind);
   const perTry = estimate;
   const total = perTry !== null ? perTry * draft.tries : null;
   // Smart duration: the model picks the length, so the estimate is the most a try can cost
   const upTo = Number(formValues.duration) === SMART_DURATION ? "≤ " : "";
   const twin = wanTwin(draft.model);
-  const picNums = picNumbers(pics);
+  // the numbers (and the prompt's @ names) count only the pictures sent; one left out shows none
+  const usedNums = picNumbers(used);
+  const picNums = pics.map((p) => (p.off ? "" : usedNums[used.indexOf(p)]));
+  const offCount = pics.length - used.length;
 
   return (
     <div className="bp st">
@@ -546,11 +590,12 @@ export default function StudioPlay({ studio, videoModels }: {
                 {trendReels && !trendReels.length ? <div className="bp-note">No reels in Trending yet.</div> : null}
               </div>
             </section>
-            <section className="bp-sec">
+            <section className={`bp-sec bp-dropzone${drop.over ? " over" : ""}`} {...drop.bind}>
+              <DropHint drop={drop} />
               <div className="hd">
                 <span className="l">{takes.video ? "Media" : "Pictures"}</span>
                 <span className="c">
-                  {takes.line} · sent in this order
+                  {takes.line} · sent in this order{offCount ? ` · ${offCount} left out` : ""}
                 </span>
                 {pics.length ? (
                   <button type="button" className="lnk" onClick={() => setDraft((d) => ({ ...d, pictures: [] }))}>
@@ -562,10 +607,20 @@ export default function StudioPlay({ studio, videoModels }: {
                 {pics.map((p, i) => {
                   const num = picNums[i];
                   return (
-                    <div key={p.url} className="bp-pic st-pic" title={`${p.label} · ${p.from}`}>
+                    <div key={p.url} className={`bp-pic st-pic${p.off ? " off" : ""}`} title={`${p.label} · ${p.from}${p.off ? " · left out" : ""}`}>
                       <button type="button" className="th st-big" onClick={() => setLb(p.url)} aria-label={`See ${p.label || "it"} bigger`} title="See it bigger">
                         <Media url={p.url} kind={p.kind} />
-                        <span className="n">{num}</span>
+                        {num ? <span className="n">{num}</span> : null}
+                      </button>
+                      <button
+                        type="button"
+                        className={`tick${p.off ? "" : " on"}`}
+                        onClick={() => toggleUse(p.url)}
+                        aria-pressed={!p.off}
+                        aria-label={`${p.label || "This picture"}: ${p.off ? "left out, tap to use it" : "used, tap to leave it out"}`}
+                        title={p.off ? "Left out — tap to use it" : "Used — tap to leave it out"}
+                      >
+                        <span>{p.off ? null : Icon.check(10)}</span>
                       </button>
                       <span className="nm">{p.label || p.from}</span>
                       <button type="button" className="rm" onClick={() => togglePic(p)} aria-label={`Remove ${p.label}`}>
@@ -584,7 +639,7 @@ export default function StudioPlay({ studio, videoModels }: {
                     </div>
                   );
                 })}
-                {takes.any && !(full("image") && (!takes.video || full("video"))) ? (
+                {takes.any ? (
                   <div className="bp-pic add">
                     <button type="button" className="th" onClick={() => setSheet({ tab: "trending", reel: null })} aria-label={takes.video ? "Add media" : "Add a picture"}>
                       {Icon.plus(18)}
@@ -761,7 +816,7 @@ export default function StudioPlay({ studio, videoModels }: {
                   const err = errs[t.id] ?? (tv?.status === "failed" ? tv.error : null);
                   const state = err ? "failed" : tv?.status === "done" && tv.url ? "done" : "working";
                   return (
-                    <button key={t.id} type="button" className={`bp-try ${state}${shown && t.id === shown.id ? " on" : ""}`} onClick={() => setSel(t.id)} title={`Try ${list.length - i} · ${modelLabel(t.model)}${t.template ? ` · ${t.template.name}` : ""}`}>
+                    <button key={t.id} type="button" className={`bp-try ${state}${shown && t.id === shown.id ? " on" : ""}`} onClick={() => backTo(t.id, list.length - i)} title={`Try ${list.length - i} · ${modelLabel(t.model)}${t.template ? ` · ${t.template.name}` : ""}`}>
                       {state === "done" ? <Media url={tv!.url!} kind={tv!.kind} /> : state === "working" ? <span className="rs-skel" /> : <span className="x">Failed</span>}
                       <span className="no">{list.length - i}</span>
                     </button>
@@ -784,6 +839,7 @@ export default function StudioPlay({ studio, videoModels }: {
           has={has}
           onToggle={togglePic}
           onAdd={addFirst}
+          onDropped={addAll}
           onClose={() => setSheet(null)}
         />
       ) : null}

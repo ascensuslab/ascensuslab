@@ -10,9 +10,10 @@
 
 import { useEffect, useRef, useState, type DragEvent as ReactDragEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import {
-  DEFAULT_COLOR, MARK_FONT, PIC_DRAG_TYPE, SIZES, SIZE_NAMES, TOOLS, arrowHead, boxOf, brushPath, fontOf, imageAt, isEmptyMark, placedImage, strokeOf,
+  DEFAULT_COLOR, MARK_FONT, SIZES, SIZE_NAMES, TOOLS, arrowHead, boxOf, brushPath, fontOf, imageAt, isEmptyMark, placedImage, strokeOf,
   type Mark, type MarkSize, type Tool,
 } from "@/lib/edit/edit";
+import { canTakeDrag } from "@/lib/mediaDrop";
 import { useFit, useNaturalSize } from "./useFit";
 
 const svg = (children: ReactNode) => (
@@ -162,7 +163,7 @@ export default function MarkCanvas({ url, marks, onMarks, onPickPicture, onDropP
   };
   const dropProps = {
     onDragOver: (e: ReactDragEvent) => {
-      if (![...e.dataTransfer.types].some((t) => t === "Files" || t === PIC_DRAG_TYPE || t === "text/uri-list")) return;
+      if (!canTakeDrag([...e.dataTransfer.types])) return;
       e.preventDefault();
       e.dataTransfer.dropEffect = "copy";
       if (!over) setOver(true);
