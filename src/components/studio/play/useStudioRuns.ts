@@ -1,49 +1,53 @@
 "use client";
 
-// The Studio's tries: the user's runs the Studio page started (workflow_runs with params.source "studio" and
-// params.studio set — the old Studio's runs have no params.studio), the newest first, plus the ones sent on this visit
-// before their row is read. Each try's picture or video comes from useTries (Blueprints' reader: the run's row).
+// A page's tries: the user's runs the Studio page or the Edit page started (workflow_runs with params.source "studio"
+// and params.studio set — the old Studio's runs have no params.studio; the Edit page's stamp says page "edit"), the
+// newest first, plus the ones sent on this visit before their row is read. Each try's picture or video comes from useTries (Blueprints' reader: the run's row).
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { originalOfStamp } from "@/lib/edit/edit";
 import { readTemplateRef, type StudioTemplateRef } from "@/lib/studio/play";
 
-/** ST2: `template` = the prompt template the try was written from (its stamp), else null */
-export type StudioTry = { id: string; at: number; model: string; template: StudioTemplateRef | null };
+/** `template` = the prompt template the try was written from (its stamp), else null; `original` = the picture an Edit
+ *  try started from (its stamp), else null */
+export type StudioTry = { id: string; at: number; model: string; template: StudioTemplateRef | null; original: string | null };
+export type TriesPage = "studio" | "edit";
 const LIMIT = 40;
 
 type Row = { id: string; created_at: string; params: { model?: unknown; studio?: { model?: unknown; template?: unknown } } | null };
 
-async function selectTries(): Promise<StudioTry[]> {
-  const { data, error } = await createClient()
+async function selectTries(page: TriesPage): Promise<StudioTry[]> {
+  const q = createClient()
     .from("workflow_runs")
     .select("id, created_at, params")
     .eq("params->>source", "studio")
     .not("params->studio", "is", null)
-    .is("parent_run_id", null)
+    .is("parent_run_id", null);
+  const { data, error } = await (page === "edit" ? q.eq("params->studio->>page", "edit") : q.is("params->studio->>page", null))
     .order("created_at", { ascending: false })
     .limit(LIMIT);
   if (error) throw new Error(error.message);
   return ((data ?? []) as Row[]).map((r) => {
     const m = r.params?.studio?.model ?? r.params?.model;
-    return { id: r.id, at: Date.parse(r.created_at) || Date.now(), model: typeof m === "string" ? m : "", template: readTemplateRef(r.params?.studio?.template) };
+    return { id: r.id, at: Date.parse(r.created_at) || Date.now(), model: typeof m === "string" ? m : "", template: readTemplateRef(r.params?.studio?.template), original: originalOfStamp(r.params?.studio) };
   });
 }
 
-export function useStudioRuns(): { tries: StudioTry[]; loaded: boolean; add: (t: StudioTry) => void } {
+export function useStudioRuns(page: TriesPage): { tries: StudioTry[]; loaded: boolean; add: (t: StudioTry) => void } {
   const [read, setRead] = useState<StudioTry[]>([]);
   const [local, setLocal] = useState<StudioTry[]>([]);
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
     let live = true;
-    selectTries()
+    selectTries(page)
       .then((t) => live && setRead(t))
       .catch(() => {})
       .finally(() => live && setLoaded(true));
     return () => {
       live = false;
     };
-  }, []);
+  }, [page]);
   const add = useCallback((t: StudioTry) => setLocal((l) => [t, ...l]), []);
   const tries = useMemo(() => {
     const seen = new Set<string>();

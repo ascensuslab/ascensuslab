@@ -11,18 +11,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { modelLabel } from "@/lib/blueprints";
-import { buildInputs, characterPictureGroups, mediaFieldsOf, placeMedia, type BuiltInputs } from "@/lib/blueprints/model";
-import { initialValues, inputsOf, type FieldValue } from "@/components/models/modelsView";
+import { characterPictureGroups, mediaFieldsOf, placeMedia } from "@/lib/blueprints/model";
+import { initialValues, type FieldValue } from "@/components/models/modelsView";
 import { panelOf } from "@/components/playground/modelPageView";
 import { SeedSetting, Setting } from "@/components/playground/InputsPanel";
 import { characterAvatar, fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
 import { readModelInfo } from "@/lib/models/readInfo";
 import type { FieldSpec, ModelInfoAnswer } from "@/lib/models/types";
-import { posterUrlOf } from "@/lib/poster";
 import { runShortId } from "@/lib/displayIds";
 import {
   TRIES, triesByTemplate, characterOfMedia, isShapeField, kindOfUrl, newDraft, openedDraft, readDraft, SMART_DURATION, ratioOf, sentSettings, stampOf, studioDefaults, studioNoteOf, withPicture,
-  type StudioDraft, type StudioPic, type StudioValue,
+  type StudioDraft, type StudioPic,
 } from "@/lib/studio/play";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { WorkflowsApiError, getRun, runDefinition, type RunStartAnswer } from "@/lib/workflows/client";
@@ -44,6 +43,7 @@ import type { LbItem } from "@/components/lightbox/lightboxModel";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { useMediaSize } from "./useMediaSize";
 import ShapePicker from "./ShapePicker";
+import { Media, buildStudioInputs, money, useNow } from "./shared";
 
 const STORE_KEY = "studio-play:v1";
 const WAN_PRIME = "alibaba/wan-3.0-prime/reference-to-video";
@@ -87,43 +87,6 @@ function takesOf(fields: readonly FieldSpec[], media: readonly { url: string; ki
   return { video: t.some((f) => f.accept === undefined || f.accept === "any" || f.accept === "video"), any: t.length > 0, line };
 }
 
-/** the run's inputs: the prompt and the files (each into the field that takes its kind — buildInputs) and the model's
- *  own settings sent as the Playground sends them (inputsOf over panelOf's rows) */
-function buildStudioInputs(fields: readonly FieldSpec[], prompt: string, settings: Record<string, StudioValue>, media: readonly { url: string; kind: "image" | "video" }[]): BuiltInputs {
-  const b = buildInputs(fields, { prompt, settings: {} }, media, null);
-  if (!b.ok) return b;
-  const panel = panelOf({ fields: [...fields] }, settings);
-  const own = [...panel.settings.map((r) => r.field), ...(panel.seed ? [panel.seed] : [])];
-  // the model's defaults sent as the Playground sends them (its form starts from them), then what was set here
-  const { inputs, bad } = inputsOf(own, { ...initialValues(own), ...studioDefaults(own), ...settings });
-  const k = Object.keys(bad)[0];
-  if (k) return { ok: false, error: `${own.find((f) => f.name === k)?.label ?? k}: ${bad[k]}` };
-  return { ok: true, inputs: { ...inputs, ...b.inputs } };
-}
-
-const money = (usd: number) => `$${usd < 1 ? usd.toFixed(3).replace(/0$/, "") : usd.toFixed(2)}`;
-
-function useNow(on: boolean): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!on) return;
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [on]);
-  return now;
-}
-
-function Media({ url, kind, big }: { url: string; kind: "image" | "video"; big?: boolean }) {
-  if (kind === "video")
-    return big ? (
-      <video key={url} src={url} poster={posterUrlOf(url) ?? undefined} loop playsInline autoPlay muted controls preload="auto" />
-    ) : (
-      <video src={`${url}#t=0.1`} poster={posterUrlOf(url) ?? undefined} muted playsInline preload="metadata" tabIndex={-1} />
-    );
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img src={big ? url : thumbUrl(url, 200)} onError={big ? undefined : thumbFallback} alt="" loading={big ? "eager" : "lazy"} />;
-}
-
 export default function StudioPlay() {
   const router = useRouter();
   const phone = useIsPhone();
@@ -137,7 +100,7 @@ export default function StudioPlay() {
   const [trending, setTrending] = useState<{ key: string; reels: ReelItem[] } | null>(null);
   const [sel, setSel] = useState<string | null>(null);
   const [errs, setErrs] = useState<Record<string, string>>({});
-  const runs = useStudioRuns();
+  const runs = useStudioRuns("studio");
   const templates = useTemplates();
   /** "Your tries" narrowed to one template ("none" = made without one); null = all */
   const [tplShow, setTplShow] = useState<string | null>(null);
@@ -355,7 +318,7 @@ export default function StudioPlay() {
     const stamp = stampOf(draft, draft.template ? (templates.list?.find((t) => t.id === draft.template!.id)?.prompt ?? null) : null);
     for (let i = 0; i < n; i++) {
       const id = crypto.randomUUID();
-      runs.add({ id, at: Date.now(), model: model.id, template: draft.template });
+      runs.add({ id, at: Date.now(), model: model.id, template: draft.template, original: null });
       if (i === 0) setSel(id);
       try {
         const out = (await runDefinition({

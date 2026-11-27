@@ -1,0 +1,91 @@
+/* The Edit page: the Studio's look (blueprints.css + play.css, loaded with it) plus the drawing tools, the drawing
+   surface, the before / after line and the picture card. */
+
+.ed .st-model .bp-model.ed-model{cursor:default;display:flex;align-items:center;gap:10px}
+.ed .st-model .bp-model.ed-model:hover{background:transparent}
+
+/* the picture to edit: a card with its thumbnail, name and Change */
+.ed-card{display:flex;align-items:center;gap:12px;padding:8px 10px 8px 8px;border-radius:8px;box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+.ed-card .th{position:relative;width:60px;height:80px;flex:none;border-radius:4px;overflow:hidden;background:var(--m-tile)}
+.ed-card .th img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.ed-card .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.ed-card .n{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ed-card .s{font-size:11.5px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.ed-pick{height:80px;border-radius:8px;border:1px dashed var(--m-faint);display:flex;align-items:center;justify-content:center;gap:8px;
+  font-size:13px;font-weight:600;color:var(--m-mute)}
+.ed-pick:hover{background:var(--m-glass-2);color:var(--m-ink)}
+.ed-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:11.5px;line-height:1.45;color:var(--m-mute)}
+.ed-line span{flex:1;min-width:180px}
+
+/* the stage: Draw (tools + surface) or Result (the compare) */
+.ed-out>.hd .bp-seg button{min-width:56px}
+.ed-draw{flex:1;min-height:0;display:flex;flex-direction:column}
+.ed-tools{flex:none;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 10px;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.ed-tools .sp{flex:1}
+.ed-seg{height:32px}
+.ed-seg button{gap:6px;padding:0 9px}
+.ed-seg button svg{flex:none}
+.ed-seg.sizes button{width:32px;padding:0}
+.ed-seg .dot{display:block;border-radius:50%;background:currentColor}
+.ed-seg .dot.s{width:4px;height:4px}
+.ed-seg .dot.m{width:7px;height:7px}
+.ed-seg .dot.l{width:11px;height:11px}
+.ed-colors{display:flex;align-items:center;gap:4px}
+.ed-colors button{width:26px;height:26px;border-radius:13px;display:flex;align-items:center;justify-content:center}
+.ed-colors button span{width:18px;height:18px;border-radius:9px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.18),0 0 0 1px var(--m-edge-2)}
+.ed-colors button.on{box-shadow:0 0 0 2px var(--m-ink)}
+.ed-acts{display:flex;align-items:center;gap:6px}
+.ed-acts .bp-hbtn svg{flex:none}
+
+.ed-stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:18px;overflow:hidden}
+.ed-pic{position:relative;display:block;flex:none;border-radius:4px;overflow:hidden;background:#000;box-shadow:var(--m-shadow);user-select:none;-webkit-user-select:none}
+.ed-pic.wait{width:min(320px,70%);aspect-ratio:3/4;background:var(--m-tile);box-shadow:inset 0 0 0 1px var(--m-edge)}
+.ed-pic.wait .rs-skel{position:absolute;inset:0}
+.ed-pic>img{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;display:block;pointer-events:none;-webkit-touch-callout:none}
+.ed-surface{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+.ed-surface.t-text{cursor:text}
+.ed-typing{position:absolute;transform:translateY(-50%);min-width:140px;padding:2px 6px;border:0;outline:0;border-radius:4px;background:rgba(0,0,0,.45);
+  box-shadow:0 0 0 1px rgba(255,255,255,.6)}
+.ed-typing::placeholder{color:rgba(255,255,255,.7);font-weight:500}
+
+/* the result over its original: the original left of the line */
+.ed-cmp{cursor:ew-resize;touch-action:none;outline:0}
+.ed-cmp.solo{cursor:default}
+.ed-cmp:focus-visible{box-shadow:var(--m-shadow),0 0 0 2px var(--m-ink)}
+.ed-cmp .bf{position:absolute;inset:0;display:block;pointer-events:none}
+.ed-cmp .bf img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.ed-cmp .ln{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.25);pointer-events:none}
+.ed-cmp .kn{position:absolute;top:50%;left:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:17px;background:#fff;color:#111;
+  display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;letter-spacing:2px;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.ed-cmp .tg{position:absolute;top:10px;height:22px;padding:0 8px;border-radius:5px;background:rgba(0,0,0,.55);color:#fff;font-size:11.5px;font-weight:600;
+  display:flex;align-items:center;pointer-events:none}
+.ed-cmp .tg.l{left:10px}
+.ed-cmp .tg.r{right:10px}
+.ed-wait{height:min(100%,520px);aspect-ratio:3/4}
+
+@media (max-width:700px){
+  /* the bar in one line: Edit, then the model (it is not a choice while there is one) */
+  .ed .bp-bar{flex-wrap:nowrap;align-items:center}
+  .ed .bp-title{width:auto;flex:none}
+  .ed .st-model{flex:1;min-width:0}
+  .ed .st-model .bp-model.ed-model{min-height:40px;padding:4px 10px 4px 6px}
+  .ed .st-model .bp-model.ed-model .ic{width:28px;height:28px}
+  .ed .bp-next:empty{display:none}
+  .ed .bp-out>.hd .lb{display:none}
+  .ed-out .ed-draw{flex:none}
+  .ed-out .ed-stage{flex:none;height:58vh;padding:12px}
+  /* two rows: the tools and Undo · Redo · Clear, then the colours and the widths */
+  .ed-tools{gap:8px;padding:8px}
+  .ed-tools .sp{display:none}
+  .ed-acts{order:1;margin-left:auto}
+  .ed-colors{order:2}
+  .ed-seg.sizes{order:3;margin-left:auto}
+  .ed-seg button .lb{display:none}
+  .ed-seg button{width:38px;padding:0}
+  .ed-seg{height:36px}
+  .ed-seg.sizes button{width:34px}
+  .ed-colors button{width:30px;height:30px;border-radius:15px}
+  .ed-colors button span{width:20px;height:20px;border-radius:10px}
+  .ed-acts .lb{display:none}
+  .ed-acts .bp-hbtn{height:34px;width:38px;padding:0;justify-content:center}
+}

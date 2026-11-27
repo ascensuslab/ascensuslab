@@ -1,0 +1,51 @@
+"use client";
+
+// Pieces the Studio and the Edit page share: the run's inputs as the Playground builds them, a price, a ticking clock,
+// and a result's picture or video.
+
+import { useEffect, useState } from "react";
+import { buildInputs, type BuiltInputs } from "@/lib/blueprints/model";
+import { initialValues, inputsOf } from "@/components/models/modelsView";
+import { panelOf } from "@/components/playground/modelPageView";
+import type { FieldSpec } from "@/lib/models/types";
+import { posterUrlOf } from "@/lib/poster";
+import { studioDefaults, type StudioValue } from "@/lib/studio/play";
+import { thumbFallback, thumbUrl } from "@/lib/thumb";
+
+/** the run's inputs: the prompt and the files (each into the field that takes its kind — buildInputs) and the model's
+ *  own settings sent as the Playground sends them (inputsOf over panelOf's rows) */
+export function buildStudioInputs(fields: readonly FieldSpec[], prompt: string, settings: Record<string, StudioValue>, media: readonly { url: string; kind: "image" | "video" }[]): BuiltInputs {
+  const b = buildInputs(fields, { prompt, settings: {} }, media, null);
+  if (!b.ok) return b;
+  const panel = panelOf({ fields: [...fields] }, settings);
+  const own = [...panel.settings.map((r) => r.field), ...(panel.seed ? [panel.seed] : [])];
+  // the model's defaults sent as the Playground sends them (its form starts from them), then what was set here
+  const { inputs, bad } = inputsOf(own, { ...initialValues(own), ...studioDefaults(own), ...settings });
+  const k = Object.keys(bad)[0];
+  if (k) return { ok: false, error: `${own.find((f) => f.name === k)?.label ?? k}: ${bad[k]}` };
+  return { ok: true, inputs: { ...inputs, ...b.inputs } };
+}
+
+export const money = (usd: number) => `$${usd < 1 ? usd.toFixed(3).replace(/0$/, "") : usd.toFixed(2)}`;
+
+export function useNow(on: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!on) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [on]);
+  return now;
+}
+
+export function Media({ url, kind, big }: { url: string; kind: "image" | "video"; big?: boolean }) {
+  if (kind === "video")
+    return big ? (
+      <video key={url} src={url} poster={posterUrlOf(url) ?? undefined} loop playsInline autoPlay muted controls preload="auto" />
+    ) : (
+      <video src={`${url}#t=0.1`} poster={posterUrlOf(url) ?? undefined} muted playsInline preload="metadata" tabIndex={-1} />
+    );
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={big ? url : thumbUrl(url, 200)} onError={big ? undefined : thumbFallback} alt="" loading={big ? "eager" : "lazy"} />;
+}
+
