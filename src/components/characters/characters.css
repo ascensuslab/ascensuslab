@@ -16,7 +16,7 @@
 .ch-titlerow{height:60px;display:flex;align-items:center;gap:12px;padding:0 16px}
 .ch-title{font-size:20px;font-weight:600;letter-spacing:-0.015em}
 .ch-meta{font-size:12.5px;color:var(--m-mute);padding-top:3px}
-.ch-primary{height:30px;padding:0 12px 0 10px;border:0;border-radius:6px;background:var(--m-btn);color:var(--m-on-btn);font-size:12.5px;font-weight:600;
+.ch-primary{height:var(--h-ctl);padding:0 12px 0 10px;border:0;border-radius:var(--r-ctl);background:var(--m-btn);color:var(--m-on-btn);font-size:12.5px;font-weight:600;
   display:flex;align-items:center;gap:6px;cursor:pointer}
 .ch-primary:disabled{opacity:.45;cursor:default}
 .ch-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;padding:0 2px}
@@ -44,9 +44,10 @@
 .ch-dlg .t{font-size:15px;font-weight:600}
 .ch-dlg .bad{font-size:12.5px;color:var(--m-red)}
 .ch-dlg .row{display:flex;justify-content:flex-end;gap:8px}
-.ch-btn{height:30px;padding:0 12px;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);font-size:12.5px;font-weight:500;cursor:pointer}
+.ch-dlg .row .ch-primary{height:var(--h-main);padding:0 14px} /* a dialog's foot: 34, as every dialog's */
+.ch-btn{height:var(--h-main);padding:0 14px;border:0;border-radius:var(--r-ctl);background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);font-size:12.5px;font-weight:500;cursor:pointer}
 .ch-btn:hover{background:var(--m-glass-2)}
-.ch-field{width:100%;box-sizing:border-box;height:30px;padding:0 9px;border:0;border-radius:6px;outline:0;background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge-2);
+.ch-field{width:100%;box-sizing:border-box;height:var(--h-ctl);padding:0 9px;border:0;border-radius:var(--r-ctl);outline:0;background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge-2);
   font:inherit;font-size:13px;color:var(--m-ink)}
 .ch-field:focus{box-shadow:inset 0 0 0 1px var(--m-ink)}
 .ch-field.ta{height:auto;min-height:64px;padding:7px 9px;resize:vertical;line-height:1.4}

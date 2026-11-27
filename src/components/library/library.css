@@ -20,11 +20,11 @@
 .lib-title{font-size:15px;font-weight:600}
 .lib-ctx{font-size:12.5px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .lib-ctx .who{color:var(--m-ink)}
-.lib-search{width:240px;height:30px;box-sizing:border-box;flex:none;border-radius:6px;background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge-2);
+.lib-search{width:240px;height:var(--h-ctl);box-sizing:border-box;flex:none;border-radius:var(--r-ctl);background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge-2);
   display:flex;align-items:center;gap:7px;padding:0 9px;color:var(--m-mute)}
 .lib-search input{flex:1;min-width:0;border:0;outline:0;background:transparent;font:inherit;font-size:12.5px;color:var(--m-ink)}
 .lib-search input::placeholder{color:var(--m-faint)}
-.lib-btn{height:30px;flex:none;padding:0 11px;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);
+.lib-btn{height:var(--h-ctl);flex:none;padding:0 11px;border:0;border-radius:var(--r-ctl);background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);
   display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:500;cursor:pointer}
 .lib-btn:hover{background:var(--m-glass-2)}
 .lib-btn.on{background:var(--m-btn);color:var(--m-on-btn);box-shadow:none}
@@ -163,11 +163,11 @@
 .libp-root .tnum{font-variant-numeric:tabular-nums}
 .libp-heads .sp{flex:1;min-width:0}
 /* row 1: Library / Clothing / street · the meta (Saved's crumb) */
-.libp-crumb{display:flex;align-items:center;gap:6px;min-width:0;font-size:15px;font-weight:600;white-space:nowrap}
-.libp-crumb .t{appearance:none;border:0;padding:0;background:transparent;font:inherit;font-size:15px;font-weight:600;color:var(--m-ink);cursor:default}
+.libp-crumb{display:flex;align-items:center;gap:8px;min-width:0;font-size:20px;font-weight:600;letter-spacing:-0.015em;white-space:nowrap}
+.libp-crumb .t{appearance:none;border:0;padding:0;background:transparent;font:inherit;font-size:20px;font-weight:600;letter-spacing:inherit;color:var(--m-ink);cursor:default}
 .libp-crumb .t.up{color:var(--m-mute);font-weight:500;cursor:pointer}
 .libp-crumb .t.up:hover{color:var(--m-ink)}
-.libp-crumb .c{display:flex;align-items:center;gap:6px;min-width:0}
+.libp-crumb .c{display:flex;align-items:center;gap:8px;min-width:0}
 .libp-crumb .sl{color:var(--m-faint);font-weight:400}
 .libp-crumb .p{color:var(--m-mute);font-weight:500;overflow:hidden;text-overflow:ellipsis}
 .libp-crumb .h{overflow:hidden;text-overflow:ellipsis;max-width:320px}
@@ -177,7 +177,7 @@
 .libp-h2 .c{font-size:12.5px;color:var(--m-mute);white-space:nowrap}
 .libp-h2 .lib-menu{top:40px}
 /* the pane and the grid */
-.lib-tree.libp-tree{position:fixed;left:0;top:145px;bottom:0;width:260px;z-index:4;font-size:13px;line-height:normal;color:var(--m-ink)}
+.lib-tree.libp-tree{position:fixed;left:0;top:153px;bottom:0;width:260px;z-index:4;font-size:13px;line-height:normal;color:var(--m-ink)}
 .tr-scroll.libp-scroll{left:260px}
 /* the phone (LB1's bug, found 2026-11-05 on LB3's walk: the grid sat 260 px in on the page's phone layout too — the tree pane is not drawn there) */
 .libp-root.phone .tr-scroll.libp-scroll{left:0}
@@ -186,7 +186,7 @@
 .libp-scroll .lib-grid{grid-template-columns:repeat(auto-fill,minmax(132px,1fr))}
 
 /* a picture's detail: the right panel (360, a hairline at its left), the window's 46 px header look */
-.libp-detail{position:fixed;right:0;top:145px;bottom:0;width:360px;z-index:4;box-sizing:border-box;display:flex;flex-direction:column;
+.libp-detail{position:fixed;right:0;top:153px;bottom:0;width:360px;z-index:4;box-sizing:border-box;display:flex;flex-direction:column;
   box-shadow:inset 1px 0 0 var(--m-edge);font-size:13px;line-height:normal;color:var(--m-ink)}
 .libp-detail .hd{height:46px;flex:none;display:flex;align-items:center;gap:8px;padding:0 8px 0 16px;box-shadow:inset 0 -1px 0 var(--m-edge)}
 .libp-detail .hd .t{flex:1;min-width:0;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -258,7 +258,7 @@
 
 /* ── LB3: drag-and-drop upload — a quiet overlay over the pane and the grid while files are dragged over the page (it takes
    no pointer: the drop lands on the page beneath, the window listeners take it) ── */
-.libp-drop{position:fixed;left:0;right:0;top:145px;bottom:0;z-index:30;pointer-events:none;display:flex;align-items:center;justify-content:center;
+.libp-drop{position:fixed;left:0;right:0;top:153px;bottom:0;z-index:30;pointer-events:none;display:flex;align-items:center;justify-content:center;
   background:var(--m-scrim);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);outline:1.5px dashed var(--m-edge-2);outline-offset:-12px}
 .libp-drop .w{padding:10px 16px;border-radius:8px;background:var(--m-panel);box-shadow:inset 0 0 0 1px var(--m-edge-2);font-size:14px;font-weight:600;
   color:var(--m-ink);white-space:nowrap}

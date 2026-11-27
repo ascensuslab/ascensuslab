@@ -12,27 +12,29 @@
 /* the tile's overlays are white on the picture in both themes (the rule above made them the ink — dark on light) */
 .tr-root .tr-tile{color:#fff}
 
-/* ── the two header rows (§1 "Layout": top 48, 52 + 44 high, the hairline under row 2; no background — on the veil) ── */
-.tr-heads{position:fixed;left:0;right:0;top:48px;height:96px;z-index:5;display:flex;flex-direction:column;box-shadow:inset 0 -1px 0 var(--m-edge-2);
+/* ── the two header rows (§1 "Layout": top 48, 52 + 44 high, the hairline under row 2; no background — on the veil). DS1
+   (2026-11-27): row 1 is every page's 60 px title row (the title 20/600), so the band is 104 and what sits under it starts at 153 ── */
+.tr-heads{position:fixed;left:0;right:0;top:48px;height:104px;z-index:5;display:flex;flex-direction:column;box-shadow:inset 0 -1px 0 var(--m-edge-2);
   font-size:13px;line-height:normal;color:var(--m-ink)}
-.tr-h1{height:52px;flex:none;display:flex;align-items:center;gap:12px;padding:0 16px;white-space:nowrap;min-width:0}
+.tr-h1{height:60px;flex:none;display:flex;align-items:center;gap:12px;padding:0 16px;white-space:nowrap;min-width:0}
 .tr-h2{height:44px;flex:none;display:flex;align-items:center;gap:8px;padding:0 16px;white-space:nowrap;min-width:0}
 .tr-h2 .sp{flex:1;min-width:0}
 .tr-h2 .hint{font-size:12px;color:var(--m-mute)}
-.tr-seg{height:30px;padding:2px;box-sizing:border-box;border-radius:6px;background:var(--m-sel);display:flex;flex:none;font-size:12.5px}
+.tr-seg{height:var(--h-ctl);padding:2px;box-sizing:border-box;border-radius:var(--r-ctl);background:var(--m-sel);display:flex;flex:none;font-size:12.5px}
 .tr-seg>button{appearance:none;border:0;padding:0 16px;border-radius:4px;background:transparent;font-weight:500;cursor:pointer;font-size:12.5px;color:var(--m-mute)}
 .tr-seg>button.on{background:var(--m-glass-3);box-shadow:0 1px 2px rgba(0,0,0,.15);font-weight:600;color:var(--m-ink)}
 .tr-seg>button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
 .tr-meta{font-size:12.5px;color:var(--m-mute);white-space:nowrap;font-variant-numeric:tabular-nums}
+.tr-crumb+.tr-meta,.libp-crumb+.tr-meta,.svd-crumb+.tr-meta{padding-top:3px} /* beside a 20 px title, as every page's meta */
 /* a library's crumb (§7 "Header row 1") */
 .tr-crumb{display:flex;align-items:center;gap:10px;min-width:0}
-.tr-crumb .back{appearance:none;height:30px;padding:0 8px 0 4px;border:0;border-radius:6px;background:transparent;display:flex;align-items:center;gap:4px;
+.tr-crumb .back{appearance:none;height:var(--h-ctl);padding:0 8px 0 4px;border:0;border-radius:var(--r-ctl);background:transparent;display:flex;align-items:center;gap:4px;
   font-size:12.5px;color:var(--m-mute);cursor:pointer}
 .tr-crumb .back:hover{background:var(--m-glass-2)}
 .tr-crumb .sl{color:var(--m-faint)}
 .tr-crumb .av{width:26px;height:26px;flex:none;border-radius:4px;object-fit:cover;object-position:50% 20%;background:var(--m-tile)}
 .tr-crumb .pf{display:flex}
-.tr-crumb .h{font-size:15px;font-weight:600}
+.tr-crumb .h{font-size:20px;font-weight:600;letter-spacing:-0.015em}
 .tr-crumb .st{font-size:12.5px;color:var(--m-mute);font-variant-numeric:tabular-nums}
 
 /* ── the filter row's controls (§1 "Values") ── */
@@ -69,7 +71,7 @@
 .tr-menu .ok{width:14px;flex:none;display:flex}
 
 /* ── the scroller: the grid alone scrolls (top 145 → the bottom, padding 2, the hairline scrollbar) ── */
-.tr-scroll{position:fixed;left:0;right:0;top:145px;bottom:0;overflow:auto;padding:2px 2px 68px;box-sizing:border-box;font-size:13px;line-height:normal;color:var(--m-ink)}
+.tr-scroll{position:fixed;left:0;right:0;top:153px;bottom:0;overflow:auto;padding:2px 2px 68px;box-sizing:border-box;font-size:13px;line-height:normal;color:var(--m-ink)}
 .tr-empty{padding:40px 16px;color:var(--m-mute);font-size:13px;display:flex;gap:12px;align-items:baseline}
 .tr-empty.col{flex-direction:column;gap:4px}
 .tr-empty b{color:var(--m-ink);font-weight:600}
