@@ -29,9 +29,10 @@ export const PRESIGN_SCOPE_KINDS: readonly PresignScope["kind"][] = ["refs", "wa
 export type UploadProgress = (fraction: number) => void;
 /** The most the bytes sent can say before the PUT answers (see the header). */
 const UPLOAD_SENT_CAP = 0.99;
-export async function uploadFile(file: File, opts?: { scope?: PresignScope; onProgress?: UploadProgress }): Promise<string> {
+/** `library: false` keeps an unscoped picture out of the Library (a working copy, e.g. the Edit page's marked picture) */
+export async function uploadFile(file: File, opts?: { scope?: PresignScope; onProgress?: UploadProgress; library?: false }): Promise<string> {
   const url = await putFile(file, opts);
-  if (!opts?.scope && file.type.startsWith("image/")) await fileReference(file, url);
+  if (!opts?.scope && opts?.library !== false && file.type.startsWith("image/")) await fileReference(file, url);
   return url;
 }
 
