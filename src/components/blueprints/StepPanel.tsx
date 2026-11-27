@@ -24,7 +24,7 @@ import { modelDefinition } from "@/lib/workflows/oneStep";
 import { openProviderKeyDialog } from "@/components/shell/KeyMeta";
 import { toast } from "@/components/ui/feedback";
 import { ProgressBar } from "@/components/ui/ProgressBar";
-import { Icon, Menu, Seg, ago, clock, type MenuOption } from "./bits";
+import { DownloadButton, Icon, Menu, Seg, ago, clock, type MenuOption } from "./bits";
 import type { ModelEstimateAnswer } from "@/components/models/modelsView";
 import ModelMenu from "./ModelMenu";
 import PromptBox, { promptRefs } from "./PromptBox";
@@ -567,6 +567,7 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
                 <span className="sp" />
                 {shownV?.status === "done" && shownV.url ? (
                   <>
+                    <DownloadButton url={shownV.url} />
                     <a className="bp-hbtn" href={shownV.url} target="_blank" rel="noreferrer">
                       {Icon.open(12)} Original
                     </a>
