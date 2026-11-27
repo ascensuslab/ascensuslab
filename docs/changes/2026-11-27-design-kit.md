@@ -53,5 +53,8 @@ the list). What it showed, fixed (looks only):
 - Settings: rename / delete on a key were underlined glyphs, + Add key and the connector's Revoke underlined text; now icon
   buttons (26, radius 4) and quiet buttons (28; 36 on the phone). "Revoke it" inside the older-URLs sentence stays a link.
 - The phone Team list: today's spend and the added date end on one right edge in every row.
+- DS1c: the Playground's ★ covered the provider's badge that every designed model picture carries top-right (always on the
+  phone, on hover on a desktop); it sits in the picture's bottom-right corner now (`.pg-cell` is a size container, the
+  picture is square). models:page golden 320/320.
 Seen first on the live pages with the rules injected, then built. Goldens: team 301/302 (EM4, as before), keys 108,
 studio:play 32, slots:templates 35.
