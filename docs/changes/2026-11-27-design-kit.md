@@ -41,3 +41,17 @@ blueprints, keys, brand.
 
 **Checked** on a signed-in dev server at 1883 px, light and dark, every page in the strip and Create's menus.
 No migration, no paid run.
+
+## Follow-up (DS1b, 2026-11-28): the phone check on the live site
+Walked 15 pages at 390 × 844 on www.ascensuslab.com after the deploy (no page scrolls sideways; no pill or circle outside
+the list). What it showed, fixed (looks only):
+- Templates repeated its title under the pushed strip: the phone rule `.st-tplshd{display:none}` sat before the row's own
+  rule, which won; now in its own block after it. Its "For" chips ran off the right edge (a `flex:none` box in a wrapping
+  row); they wrap now. Its list sits on the 16 px gutter under 760 px (was 12).
+- Trash on the phone said "Trash" twice: the head is its one line now (64 px, 16 px gutter); section names and the tiles'
+  names inset as the Library's.
+- Settings: rename / delete on a key were underlined glyphs, + Add key and the connector's Revoke underlined text; now icon
+  buttons (26, radius 4) and quiet buttons (28; 36 on the phone). "Revoke it" inside the older-URLs sentence stays a link.
+- The phone Team list: today's spend and the added date end on one right edge in every row.
+Seen first on the live pages with the rules injected, then built. Goldens: team 301/302 (EM4, as before), keys 108,
+studio:play 32, slots:templates 35.

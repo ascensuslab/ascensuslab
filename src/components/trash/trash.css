@@ -31,10 +31,15 @@
 .trash-tile .pic:has(.trash-icon){background:var(--m-glass-2)}
 .trash-left{font-size:11px;margin-top:-4px}
 /* the phone: three across, the set bar at the foot */
-.trash-root.phone .trash-head{top:calc(52px + env(safe-area-inset-top));height:96px;padding:0 12px;background:var(--m-glass)}
-.trash-root.phone .trash-body{top:calc(148px + env(safe-area-inset-top));bottom:calc(64px + env(safe-area-inset-bottom));padding:4px 2px 72px}
+/* DS1: the strip names the page, so the head is its one line (the meta) on the 16 px gutter; captions and section names
+   inset as the Library's on the phone */
+.trash-root.phone .trash-head{top:calc(52px + env(safe-area-inset-top));height:64px;padding:0 16px;display:flex;align-items:center;background:var(--m-glass)}
+.trash-root.phone .trash-h1{display:none}
+.trash-root.phone .trash-sub{padding:0;font-size:12.5px;line-height:1.35}
+.trash-root.phone .trash-body{top:calc(116px + env(safe-area-inset-top));bottom:calc(64px + env(safe-area-inset-bottom));padding:4px 2px 72px}
 .trash-root.phone[data-select] .trash-body{bottom:0}
-.trash-root.phone .trash-h{padding:0 10px}
+.trash-root.phone .trash-h{padding:0 14px}
+.trash-root.phone .lib-tile .cap{font-size:12px;padding:0 4px}
 .trash-root.phone .trash-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 2px}
 .trash-root.phone .trash-tile .box{left:6px;top:6px;width:24px;height:24px;border-radius:5px}
 .trash-pbar{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--m-solid);box-shadow:inset 0 1px 0 var(--m-edge-2);

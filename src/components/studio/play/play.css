@@ -106,8 +106,6 @@
   .st-grid.tpl{grid-template-columns:repeat(2,minmax(0,1fr))}
   .st-reelstage{height:auto}
   .st-foot .st-tries .l{display:none}
-  /* Templates: the pushed strip carries its name and count (TemplatesPage, usePushedStrip) */
-  .st-tplshd{display:none}
 }
 @media (max-width:700px){
   /* nothing made yet: the controls come first on a phone, the empty output after them */
@@ -171,6 +169,9 @@
 .st-tplshd .m{font-size:12.5px;color:var(--m-mute);padding-top:3px;font-variant-numeric:tabular-nums}
 .bp .st-tplshd .st-back{height:var(--h-ctl);margin-left:-7px;padding:0 9px 0 7px;border-radius:var(--r-ctl);font-size:12.5px;font-weight:500;text-decoration:none}
 .bp .st-tplshd .st-back:hover{background:var(--m-glass-2)}
+/* the phone: the pushed strip carries the page's name and count (TemplatesPage, usePushedStrip), so the page's own title row
+   goes; after the row's rule, or the row's display wins */
+@media (max-width:700px){.st-tplshd{display:none}}
 .st-tplsbody{flex:1;min-height:0;display:grid;grid-template-columns:300px 1fr}
 .st-tplslist{box-shadow:inset -1px 0 0 var(--m-edge);padding:8px;display:flex;flex-direction:column;gap:2px;overflow:auto}
 .st-tplsrow{appearance:none;border:0;margin:0;background:transparent;font:inherit;color:inherit;cursor:pointer;text-align:left;padding:8px 10px;border-radius:var(--r-row);
@@ -230,7 +231,7 @@ a.bp-hbtn.st-use:hover{background:var(--m-btn);opacity:.9}
 .st-tplsnone b{color:var(--m-ink);font-size:13.5px}
 @media (max-width:760px){
   .st-tplsbody{grid-template-columns:1fr}
-  .st-tplslist{box-shadow:inset 0 -1px 0 var(--m-edge);overflow:visible;padding:8px 12px;gap:0}
+  .st-tplslist{box-shadow:inset 0 -1px 0 var(--m-edge);overflow:visible;padding:8px 16px;gap:0} /* DS1: on the 16 px gutter, as the page under it */
   .st-tplsrow{flex:none;max-width:220px;padding:6px 10px;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--m-edge-2)}
   .st-tplsrow.on{box-shadow:inset 0 0 0 1.5px var(--m-ink)}
   .st-tplsrow .s{display:none}
@@ -259,7 +260,7 @@ a.bp-hbtn.st-use:hover{background:var(--m-btn);opacity:.9}
 .st-tplsfilter button:first-child{padding-left:9px}
 .st-tplstags{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin:0 0 10px}
 .st-tplstags .l{font-size:12px;color:var(--m-mute)}
-.st-tplstags .st-tplchips{padding:0}
+.st-tplstags .st-tplchips{padding:0;flex:1 1 auto;min-width:0} /* the chips wrap inside the row, never past its edge */
 .st-tplstags .m{font-size:12px;color:var(--m-mute)}
 .st-tplsfilter{display:flex;flex-wrap:wrap;gap:5px;padding:2px 2px 8px}
 .st-tplsfilter button{height:var(--h-ctl-sm);padding:0 9px;border-radius:var(--r-ctl);border:0;font:inherit;font-size:12px;cursor:pointer;background:transparent;color:var(--m-ink);
