@@ -20,6 +20,8 @@ export type RunStep = {
   /** the try whose result goes on (its id); null = none yet */
   chosen: string | null;
   skipped: boolean;
+  /** the Studio prompt template picked for this step (its text went into the prompt word for word); none = absent */
+  template?: { id: string; name: string } | null;
 };
 export type Reel = { id: string; url: string; seconds: number; poster: string | null; handle: string; folder: string | null };
 export type Frame = { url: string; at: number };
@@ -464,6 +466,8 @@ export type StepStamp = {
   pictures: StepPicture[];
   /** step key → the try in use there when this one was sent (the steps before it) */
   before: Record<string, string>;
+  /** the Studio prompt template the prompt came from, when one was picked */
+  template?: { id: string; name: string };
 };
 
 /** a Generate's stamp. Pure. */
@@ -478,6 +482,7 @@ export function stampOf(bp: Blueprint, run: RunState, stepKey: string, model: st
   return {
     v: 1, bp: bp.id, step: stepKey, rid: run.rid, characterId: run.characterId, reel: run.reel, frame: run.frame, outfit: run.outfit,
     model, prompt: s.prompt, settings: s.settings, pictures: s.pictures, before,
+    ...(s.template ? { template: { id: s.template.id, name: s.template.name } } : {}),
   };
 }
 

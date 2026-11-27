@@ -370,6 +370,7 @@ export default function BlueprintPage() {
           errs={errs}
           setErr={setErr}
           onOpenReel={openReel}
+          characters={characters}
         />
       )}
     </div>
