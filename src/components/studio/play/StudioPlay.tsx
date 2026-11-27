@@ -30,7 +30,7 @@ import { useAmbient } from "@/components/shell/Ambient";
 import { openProviderKeyDialog } from "@/components/shell/KeyMeta";
 import { toast } from "@/components/ui/feedback";
 import { ProgressBar } from "@/components/ui/ProgressBar";
-import { Icon, Seg, ago, clock } from "@/components/blueprints/bits";
+import { DownloadButton, Icon, Seg, ago, clock } from "@/components/blueprints/bits";
 import ModelMenu from "@/components/blueprints/ModelMenu";
 import PromptBox, { promptRefs } from "@/components/blueprints/PromptBox";
 import { useTries } from "@/components/blueprints/useTries";
@@ -715,9 +715,12 @@ export default function StudioPlay({ studio, videoModels }: {
                   </span>
                   <span className="sp" />
                   {shownUrl ? (
-                    <a className="bp-hbtn" href={shownUrl} target="_blank" rel="noreferrer">
-                      {Icon.open(12)} Original
-                    </a>
+                    <>
+                      <DownloadButton url={shownUrl} />
+                      <a className="bp-hbtn" href={shownUrl} target="_blank" rel="noreferrer">
+                        {Icon.open(12)} Original
+                      </a>
+                    </>
                   ) : null}
                 </>
               ) : (

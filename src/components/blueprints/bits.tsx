@@ -5,6 +5,7 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import AnchoredPop from "@/components/ui/AnchoredPop";
+import { downloadUrl } from "@/lib/download";
 
 const P = { fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" } as const;
 const svg = (size: number, d: ReactNode) => (
@@ -21,6 +22,7 @@ export const Icon = {
   spark: (s = 14) => svg(s, <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z" />),
   camera: (s = 14) => svg(s, <><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></>),
   open: (s = 13) => svg(s, <path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6" />),
+  download: (s = 13) => svg(s, <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />),
   undo: (s = 12) => svg(s, <path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3" />),
   image: (s = 22) => svg(s, <><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="9" cy="10" r="2" /><path d="M21 16l-5-5-9 9" /></>),
   film: (s = 22) => svg(s, <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4" /></>),
@@ -99,6 +101,25 @@ export function Seg({ value, options, onPick, label }: { value: string; options:
 }
 
 /** "2 min ago" for a try's start time */
+/** DL1 (2026-11-27, Bartolic: "there should be a download button in image studio obviously"): saves a result's
+ *  original file (lib/download: the full file, never a preview) */
+export function DownloadButton({ url, label = "Download" }: { url: string; label?: string }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      type="button"
+      className="bp-hbtn"
+      disabled={busy}
+      onClick={() => {
+        setBusy(true);
+        void downloadUrl(url).finally(() => setBusy(false));
+      }}
+    >
+      {Icon.download(12)} {busy ? "Saving…" : label}
+    </button>
+  );
+}
+
 export function ago(at: number, now: number): string {
   const s = Math.max(0, Math.round((now - at) / 1000));
   if (s < 60) return "just now";

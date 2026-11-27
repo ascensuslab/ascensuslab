@@ -35,7 +35,7 @@ import { useAmbient } from "@/components/shell/Ambient";
 import { openProviderKeyDialog } from "@/components/shell/KeyMeta";
 import { toast } from "@/components/ui/feedback";
 import { ProgressBar } from "@/components/ui/ProgressBar";
-import { Icon, Seg, ago, clock } from "@/components/blueprints/bits";
+import { DownloadButton, Icon, Seg, ago, clock } from "@/components/blueprints/bits";
 import PromptBox, { promptRefs } from "@/components/blueprints/PromptBox";
 import { useTries } from "@/components/blueprints/useTries";
 import PickSheet from "@/components/studio/play/PickSheet";
@@ -563,9 +563,12 @@ export default function EditPage() {
               </span>
               <span className="sp" />
               {view === "result" && shownUrl ? (
-                <a className="bp-hbtn" href={shownUrl} target="_blank" rel="noreferrer">
-                  {Icon.open(12)} <span className="lb">Original file</span>
-                </a>
+                <>
+                  <DownloadButton url={shownUrl} />
+                  <a className="bp-hbtn" href={shownUrl} target="_blank" rel="noreferrer">
+                    {Icon.open(12)} <span className="lb">Original file</span>
+                  </a>
+                </>
               ) : null}
             </div>
             {view === "draw" ? (
