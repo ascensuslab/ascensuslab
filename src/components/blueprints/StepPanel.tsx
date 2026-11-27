@@ -11,7 +11,7 @@ import {
   type ResolveCtx, type RunState, type RunStep, type StepStand,
 } from "@/lib/blueprints/model";
 import { characterAvatar, type CharacterWithAssets } from "@/lib/characters";
-import { isShapeField, sentSettings, type StudioValue } from "@/lib/studio/play";
+import { isShapeField, ratioOf, sentSettings, type StudioValue } from "@/lib/studio/play";
 import { readModelInfo } from "@/lib/models/readInfo";
 import type { ModelInfoAnswer } from "@/lib/models/types";
 import { posterUrlOf } from "@/lib/poster";
@@ -32,6 +32,8 @@ import ShapePicker from "@/components/studio/play/ShapePicker";
 import TemplatePicker from "@/components/studio/play/TemplatePicker";
 import { useTemplates } from "@/components/studio/play/useTemplates";
 import { read as readMediaSize, useMediaSize } from "@/components/studio/play/useMediaSize";
+import Lightbox from "@/components/lightbox/Lightbox";
+import type { LbItem } from "@/components/lightbox/lightboxModel";
 
 /** a Wan 3.0 model → [its Prime id, its normal id] (the same task), else null */
 const wanTwin = (id: string): [string, string] | null => {
@@ -189,9 +191,35 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
   const reelLong = !!run.reel && run.reel.seconds > REF_VIDEO_MAX_S;
   const reelSeconds = run.reel ? Math.min(run.reel.seconds, REF_VIDEO_MAX_S) : null;
   // picture 1's shape, for a size on "Like picture 1" (undefined = still reading, null = no picture)
-  const sizes = useMediaSize(media.slice(0, 1));
+  // every picture's size (picture 1 for the shape, all of them for the large view)
+  const allPics = resolved.filter((p) => p.r.url).map((p) => ({ url: p.r.url as string, kind: (p.r as { kind: "image" | "video" }).kind }));
+  const sizes = useMediaSize(allPics);
   const firstRead = media[0] ? sizes.get(media[0].url) : null;
   const firstSize = firstRead === undefined ? undefined : firstRead ? { w: firstRead.w, h: firstRead.h } : null;
+  // a picture opened big (Bartolic: "clicking on the images in Pictures… make them bigger just like the output") — THE
+  // lightbox, ← → through the step's pictures in their order, as the Studio does
+  const [lb, setLb] = useState<string | null>(null);
+  const lbItems: LbItem[] = allPics.map((m, i) => {
+    const z = sizes.get(m.url);
+    const p = resolved.find((x) => x.r.url === m.url);
+    const name = p?.r.label ?? `Picture ${i + 1}`;
+    return {
+      key: m.url,
+      url: m.url,
+      video: m.kind === "video",
+      ar: z ? z.w / z.h : m.kind === "video" ? 9 / 16 : 3 / 4,
+      ratio: z ? ratioOf(z.w, z.h) : "",
+      id: `Picture ${i + 1}`,
+      name,
+      sub: p?.on ? "In this step" : "Left out",
+      seconds: z?.seconds ?? 0,
+      sources: [],
+      info: [],
+      file: { type: (m.url.split("?")[0].match(/\.([a-z0-9]+)$/i)?.[1] ?? "").toUpperCase() || (m.kind === "video" ? "MP4" : "PNG"), bytes: null },
+      link: null,
+      thumb: m.url,
+    };
+  });
   const templates = useTemplates();
   const tagChars = useMemo(() => (characters ?? []).map((c) => ({ id: c.id, name: c.name, avatar: characterAvatar(c) })), [characters]);
   // the prompt: sent exactly as it stands in the box
@@ -348,14 +376,23 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
                   <div key={`${p.ref}-${i}`} className={`bp-pic${p.on ? "" : " off"}${p.r.url ? "" : " miss"}`} title={why ?? p.r.label}>
                     <button
                       type="button"
-                      className="th"
-                      onClick={() => patch({ pictures: s.pictures.map((x, k) => (k === i ? { ...x, on: !x.on } : x)) })}
-                      aria-pressed={p.on}
-                      aria-label={`${p.r.label}: ${p.on ? "in" : "out"}`}
+                      className="th big"
+                      onClick={() => (p.r.url ? setLb(p.r.url) : setAdding(true))}
+                      aria-label={p.r.url ? `See ${p.r.label} bigger` : `${p.r.label} is missing`}
+                      title={p.r.url ? "See it bigger" : why}
                     >
                       {p.r.url ? vid ? <VideoThumb url={p.r.url} /> : <img src={thumbUrl(p.r.url, 200)} onError={thumbFallback} alt="" /> : <span className="none">Missing</span>}
                       {num ? <span className="n">{num}</span> : null}
-                      <span className={`tick${p.on ? " on" : ""}`}>{p.on ? Icon.check(10) : null}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`tick${p.on ? " on" : ""}`}
+                      onClick={() => patch({ pictures: s.pictures.map((x, k) => (k === i ? { ...x, on: !x.on } : x)) })}
+                      aria-pressed={p.on}
+                      aria-label={`${p.r.label}: ${p.on ? "in, tap to leave it out" : "out, tap to put it in"}`}
+                      title={p.on ? "In — tap to leave it out" : "Out — tap to put it in"}
+                    >
+                      <span>{p.on ? Icon.check(10) : null}</span>
                     </button>
                     <span className="nm">{p.r.label}</span>
                     {p.ref.startsWith("url:") ? (
@@ -634,6 +671,7 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
           onClose={() => setAdding(false)}
         />
       ) : null}
+      <Lightbox items={lbItems} openKey={lb} onOpen={setLb} />
     </div>
   );
 }

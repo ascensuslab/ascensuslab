@@ -143,12 +143,18 @@
 .bp-pic .none{font-size:10.5px;font-weight:600;color:var(--m-red)}
 .bp-pic .n{position:absolute;left:4px;top:4px;min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;border-radius:3px;background:rgba(0,0,0,.6);
   color:#fff;font-size:10px;font-weight:600;display:flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
-.bp-pic .tick{position:absolute;right:4px;top:4px;width:16px;height:16px;border-radius:4px;box-sizing:border-box;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.95);
+.bp-pic .th.big{cursor:zoom-in}
+/* in / out: its own button on the corner (28 px to tap, the 16 px box drawn inside); the picture itself opens big */
+.bp-pic .tick{position:absolute;right:0;top:0;width:28px;height:28px;padding:0;border:0;background:none;display:flex;align-items:center;
+  justify-content:center;cursor:pointer;z-index:1}
+.bp-pic .tick>span{width:16px;height:16px;border-radius:4px;box-sizing:border-box;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.95);
   background:rgba(0,0,0,.3);color:#111;display:flex;align-items:center;justify-content:center}
-.bp-pic .tick.on{background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3)}
+.bp-pic .tick.on>span{background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3)}
+.bp-pic .tick:hover>span{background:rgba(0,0,0,.5)}
+.bp-pic .tick.on:hover>span{background:#fff}
 .bp-pic .nm{font-size:11px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bp-pic.off .nm{text-decoration:line-through;color:var(--m-faint)}
-.bp-pic .rm{position:absolute;right:-6px;top:-6px;width:18px;height:18px;border-radius:9px;background:var(--m-btn);color:var(--m-on-btn)!important;
+.bp-pic .rm{position:absolute;z-index:2;right:-6px;top:-6px;width:18px;height:18px;border-radius:9px;background:var(--m-btn);color:var(--m-on-btn)!important;
   display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.25)}
 .bp-pic.add .th{border:1px dashed var(--m-faint);background:transparent;color:var(--m-mute);box-sizing:border-box}
 .bp-pic.add .th:hover{background:var(--m-glass-2);color:var(--m-ink)}
