@@ -66,8 +66,8 @@ html[data-theme="dark"]{
   --font-num:ui-monospace,"SF Mono",Menlo,monospace;
 }
 /* DS1 (2026-11-27) — the kit, one set of numbers for every page (docs/DESIGN.md). Corners by role: media 2 · small tiles,
-   chips and badges 3 · small icon buttons, segments, tick boxes 4 · menu rows 5 · buttons, fields, boxes, cards 6 · menus,
-   dialogs, sheets 8 — no pills. Heights: every control in a row 28 (26 inside menus and small cards), the black main
+   tags and badges 3 · small icon buttons, segments, tick boxes 4 · menu rows 5 · everything pressed (buttons, chips,
+   fields), boxes, cards 6 · menus, dialogs, sheets 8 — no pills. Heights: every control in a row 28 (26 inside menus and small cards), the black main
    action of a foot or a bar 34. Round only: switches, slider knobs, status dots. */
 :root{
   --r-media:2px;--r-thumb:3px;--r-icon:4px;--r-row:5px;--r-ctl:6px;--r-pop:8px;

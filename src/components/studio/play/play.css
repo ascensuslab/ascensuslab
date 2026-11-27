@@ -38,6 +38,8 @@
 .st-pic .st-big{position:absolute;inset:0;appearance:none;border:0;padding:0;background:none;cursor:zoom-in}
 .st-pic .th video{width:100%;height:100%;object-fit:cover;display:block}
 .st-pic .mv{display:flex;gap:2px}
+/* ‹ › only on touch: drag reorders with a mouse (this file loads after blueprints.css, so its own rule repeats it) */
+@media (hover:hover) and (pointer:fine){.st-pic .mv{display:none}}
 .st-pic .mv button{flex:1;height:18px;border-radius:var(--r-icon);font-size:13px;line-height:1;color:var(--m-mute)}
 .st-pic .mv button:hover:not(:disabled){background:var(--m-sel);color:var(--m-ink)}
 .st-pic .mv button:disabled{opacity:.3}
@@ -60,7 +62,7 @@
 .st-tabs button.on{color:var(--m-ink);font-weight:600;box-shadow:inset 0 -2px 0 var(--m-ink)}
 .st-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .st-chips .sp{flex:1}
-.st-chips button{height:var(--h-ctl);padding:0 10px;border-radius:var(--r-thumb);box-shadow:inset 0 0 0 1px var(--m-edge-2);font-size:12.5px;color:var(--m-mute)}
+.st-chips button{height:var(--h-ctl);padding:0 10px;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--m-edge-2);font-size:12.5px;color:var(--m-mute)}
 .st-chips button:hover{color:var(--m-ink)}
 .st-chips button.on{background:var(--m-btn);color:var(--m-on-btn)!important;box-shadow:none;font-weight:600}
 .st-reels{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
@@ -153,7 +155,7 @@
 .bp-menu .st-tplname button.ok:disabled{opacity:.4}
 .st-tplfilter{display:flex;gap:6px;overflow-x:auto;padding:0 0 8px;scrollbar-width:none}
 .st-tplfilter button{appearance:none;border:0;margin:0;background:transparent;font:inherit;color:var(--m-mute);cursor:pointer;flex:none;height:var(--h-ctl);
-  padding:0 10px;border-radius:var(--r-thumb);box-shadow:inset 0 0 0 1px var(--m-edge-2);font-size:12.5px;font-weight:500;display:flex;align-items:center;gap:6px;white-space:nowrap}
+  padding:0 10px;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--m-edge-2);font-size:12.5px;font-weight:500;display:flex;align-items:center;gap:6px;white-space:nowrap}
 .st-tplfilter button .n{font-variant-numeric:tabular-nums;opacity:.7}
 .st-tplfilter button:hover{color:var(--m-ink)}
 .st-tplfilter button.on{background:var(--m-btn);color:var(--m-on-btn);box-shadow:none}
@@ -242,7 +244,7 @@ a.bp-hbtn.st-use:hover{background:var(--m-btn);opacity:.9}
 
 /* ST2c — character tags on templates */
 .st-tplchips{display:flex;flex-wrap:wrap;gap:5px;padding:6px 4px 4px;flex:none}
-.st-tplchips button,.bp-menu .st-tplchips button{display:inline-flex;align-items:center;gap:4px;height:var(--h-ctl-sm);padding:0 9px;border-radius:var(--r-thumb);border:0;font:inherit;
+.st-tplchips button,.bp-menu .st-tplchips button{display:inline-flex;align-items:center;gap:4px;height:var(--h-ctl-sm);padding:0 9px;border-radius:var(--r-ctl);border:0;font:inherit;
   font-size:12px;cursor:pointer;background:transparent;color:var(--m-ink);box-shadow:inset 0 0 0 1px var(--m-edge-2);width:auto;min-height:0}
 .st-tplchips button.on,.bp-menu .st-tplchips button.on{background:var(--m-btn);color:var(--m-on-btn);box-shadow:none}
 .st-tplchips button:disabled{opacity:.5}
@@ -259,7 +261,7 @@ a.bp-hbtn.st-use:hover{background:var(--m-btn);opacity:.9}
 .st-tplstags .st-tplchips{padding:0}
 .st-tplstags .m{font-size:12px;color:var(--m-mute)}
 .st-tplsfilter{display:flex;flex-wrap:wrap;gap:5px;padding:2px 2px 8px}
-.st-tplsfilter button{height:var(--h-ctl-sm);padding:0 9px;border-radius:var(--r-thumb);border:0;font:inherit;font-size:12px;cursor:pointer;background:transparent;color:var(--m-ink);
+.st-tplsfilter button{height:var(--h-ctl-sm);padding:0 9px;border-radius:var(--r-ctl);border:0;font:inherit;font-size:12px;cursor:pointer;background:transparent;color:var(--m-ink);
   box-shadow:inset 0 0 0 1px var(--m-edge-2)}
 .st-tplsfilter button.on{background:var(--m-btn);color:var(--m-on-btn);box-shadow:none}
 .st-tplsrows{display:flex;flex-direction:column;gap:2px}
