@@ -14,7 +14,13 @@ deletion"):**
   for deletes that land within 0.4 s ("3 moved to Trash · Undo", 10 s), Undo → `POST /api/trash/restore` with those ids, then
   the page reloads. The Feed's Move to Trash offers the same Undo (its `g:` ids).
 - Anyone on the team restores; only owners finalize. The page's caption is "Deleted 27 Nov" (no days left).
-- Not covered (they live on Adam's feed, not in our database): Trending Hub deletes through `/api/trending/hub`.
+- TR3b: the Library's "Remove from <her name>" (`POST /api/wardrobe/links` with `on: false`) answers its Trash row too, so it
+  gets the same Undo.
+- The sweep (2026-11-27) — still permanent, on purpose: an EMPTY Library / character folder (no content), model favourites,
+  Trending "done" marks (one tap to set again), a connector URL revoked or the Trend Hub disconnected (connect again), and
+  the owner-only ones (a provider key, a member's seat — soft, re-addable). Edits (a template's text, a character's
+  settings, renames) overwrite and keep no history. Trending Hub deletes through `/api/trending/hub` land on Adam's feed,
+  not in our database (our mirror keeps the rows hidden, but the feed's tags / notes / done marks are its own).
 
 
 Bartolic, 2026-11-25: "if we accidentally delete some images, they should be able to restore in 30 days" → "the 30day

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
 import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { actorOf } from "@/lib/team";
+import { withTrashReceipt } from "@/lib/trash/receipt";
 import { LinksNotSetUp, PathsNotSetUp, readLinkBody, writeCharacterLinks } from "@/lib/wardrobeLinks";
 
 // The Library's character folders (docs/LIBRARY.md): link pictures to one of the account's characters, or unlink them. The
@@ -19,9 +20,10 @@ export async function POST(req: NextRequest) {
   const read = readLinkBody(await req.json().catch(() => null));
   if ("error" in read) return NextResponse.json({ error: read.error }, { status: read.status });
   try {
-    const out = await writeCharacterLinks(createAdminClient(), user.id, actorOf(user), read.ok);
+    // an unlink keeps the links in the Trash (wardrobeLinks → keepInTrash); its row's id comes back as `trash` for Undo
+    const { value: out, trash } = await withTrashReceipt(() => writeCharacterLinks(createAdminClient(), user.id, actorOf(user), read.ok));
     if ("notFound" in out) return NextResponse.json({ error: out.notFound }, { status: 404 });
-    return NextResponse.json({ items: out.items });
+    return NextResponse.json({ items: out.items, ...(trash.length ? { trash } : {}) });
   } catch (e) {
     if (e instanceof LinksNotSetUp || e instanceof PathsNotSetUp) return NextResponse.json({ error: e.message }, { status: 503 });
     return failed(e);

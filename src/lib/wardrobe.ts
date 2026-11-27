@@ -447,7 +447,10 @@ export type WardrobeItemLinks = { id: string; characters: string[]; paths?: Reco
  *  when absent) — a link already there MOVES to it. Drops the cached wardrobe lists; the characters' list stays. */
 export async function linkWardrobeItems(itemIds: readonly string[], characterId: string, on: boolean, path?: string): Promise<WardrobeItemLinks[]> {
   const body = { item_ids: [...itemIds], character_id: characterId, on, ...(on && path ? { path } : {}) };
-  return (await write<{ items?: WardrobeItemLinks[] }>("POST", "/api/wardrobe/links", body, false)).items ?? [];
+  const out = await write<{ items?: WardrobeItemLinks[]; trash?: string[] }>("POST", "/api/wardrobe/links", body, false);
+  // an unlink went to the Trash: offer its Undo
+  if (!on) offerUndo(out);
+  return out.items ?? [];
 }
 
 /** one run a picture was used in (GET /api/wardrobe/uses): its id, when it was made, its name as History shows it and
