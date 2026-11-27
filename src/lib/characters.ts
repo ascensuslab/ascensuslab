@@ -30,6 +30,7 @@ import { apiCall, type ApiMethod } from "@/lib/apiCall";
 import { cachedFetch, invalidate } from "@/lib/clientCache";
 import { wardrobePic, type WardrobeItem } from "@/lib/wardrobe";
 import type { BodyLook } from "@/lib/bodyLook";
+import { offerUndo } from "@/lib/trash/undo";
 
 /** A character picture's KIND (character_assets.role). Four kinds only — a new kind of picture is an `extra` with a
  *  label (1–80; never the ★). Old sheet roles (solo / full) read as extras (readAssetRow). */
@@ -391,7 +392,7 @@ export async function updateCharacter(id: string, patch: CharacterPatch): Promis
 /** Its assets go with it; the videos stay (their character_id becomes null); R2 files stay;
  *  its default outfit stays in the wardrobe. */
 export async function deleteCharacter(id: string): Promise<void> {
-  await write<{ ok: true }>("DELETE", "/api/characters", { id });
+  offerUndo(await write<{ ok: true; trash?: string[] }>("DELETE", "/api/characters", { id }));
 }
 
 export async function addCharacterAsset(input: NewCharacterAsset): Promise<CharacterAsset> {
@@ -426,5 +427,5 @@ export async function setAssetCopy(id: string, nobgUrl: string | null): Promise<
 
 /** Remove an asset (the R2 file stays); a removed default passes to the next by sort. */
 export async function removeAsset(id: string): Promise<void> {
-  await write<{ ok: true }>("DELETE", "/api/characters/assets", { id });
+  offerUndo(await write<{ ok: true; trash?: string[] }>("DELETE", "/api/characters/assets", { id }));
 }

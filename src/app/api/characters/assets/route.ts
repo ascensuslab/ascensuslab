@@ -8,6 +8,7 @@ import { checkLibraryPicture } from "@/lib/wardrobeServer";
 import { AssetRefusal, SLOT_NUMBER, addCharacterAsset, characterFolderUrlError, deleteCharacterAsset, readAssetUse, readUuid, updateCharacterAsset } from "@/lib/charactersServer";
 import { knownForUse } from "@/lib/workflows/nodes/character";
 import { actorOf } from "@/lib/team";
+import { withTrashReceipt } from "@/lib/trash/receipt";
 
 // A character's pictures (docs/CHARACTERS_BULK_WAN.md): its references — kind face / body / expressions / extra
 // (CHARACTER_ROLES: an extra = any other picture of hers, with a label, never the ★; outfits and backgrounds live in the
@@ -180,8 +181,9 @@ export async function DELETE(req: NextRequest) {
   if (!id) return NextResponse.json(NO_ASSET, { status: 404 });
   try {
     // a removed default passes to the next by sort (a slot's passes nothing on); the R2 file stays
-    if (!(await deleteCharacterAsset(createAdminClient(), user.id, id))) return NextResponse.json(NO_ASSET, { status: 404 });
-    return NextResponse.json({ ok: true });
+    const { value: gone, trash } = await withTrashReceipt(() => deleteCharacterAsset(createAdminClient(), user.id, id));
+    if (!gone) return NextResponse.json(NO_ASSET, { status: 404 });
+    return NextResponse.json({ ok: true, trash });
   } catch (e) {
     return failed(e);
   }

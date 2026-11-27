@@ -25,6 +25,7 @@
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { posterUrlOf } from "@/lib/poster";
+import { trashDelete } from "@/lib/trash/store";
 import { recipeForNewRun } from "@/lib/recipes";
 import { recordRunUses } from "@/lib/wardrobeUses";
 import { childRunId } from "./ids";
@@ -554,9 +555,12 @@ export async function listPresets(admin: SupabaseClient, userId: string, opts: {
   return ((data ?? []) as unknown as WorkflowPresetRow[]).filter((r) => !(r.workflow_slug ?? "").startsWith("studio:"));
 }
 
-/** → whether one of the user's presets was deleted */
+/** → whether one of the user's presets was deleted — into the Trash (docs/TRASH.md), restorable */
 export async function deletePreset(admin: SupabaseClient, userId: string, id: string): Promise<boolean> {
   if (!isUuid(id)) return false;
+  const trashed = await trashDelete(admin, userId, "template", [id]);
+  if (trashed) return trashed.length === 1;
+  // the Trash not set up (a fresh database): deleted as before
   const { data, error } = await admin.from("workflow_presets").delete().eq("id", id).eq("user_id", userId).select("id");
   if (error) throw dbError("workflow_presets delete", error);
   return Array.isArray(data) && data.length === 1;

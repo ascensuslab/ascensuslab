@@ -1030,7 +1030,7 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   r = await read(R.presets.GET(req("/api/workflows/presets?workflow=nope")));
   check("I GET ?workflow=unknown → 404", r.status === 404, r.body);
   r = await read(R.presetOne.DELETE(req(`/api/workflows/presets/${PRESET_ID}`, "DELETE"), ctxOf(PRESET_ID)));
-  check("I DELETE → { id, deleted }", r.status === 200 && same(r.body, { id: PRESET_ID, deleted: true }) && !st.presets.has(PRESET_ID), r.body);
+  check("I DELETE → { id, deleted, trash } (no Trash row in the fake: [])", r.status === 200 && same(r.body, { id: PRESET_ID, deleted: true, trash: [] }) && !st.presets.has(PRESET_ID), r.body);
   r = await read(R.presetOne.DELETE(req(`/api/workflows/presets/${PRESET_ID}`, "DELETE"), ctxOf(PRESET_ID)));
   check("I DELETE again → 404", r.status === 404 && /No preset/.test(r.body.error), r.body);
 }

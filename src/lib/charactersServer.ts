@@ -522,7 +522,7 @@ export async function updateCharacter(
   return { ok: true, character };
 }
 
-/** Delete one of the user's characters into the Trash (src/lib/trash/store.ts — restorable for 30 days): ROWS only — its
+/** Delete one of the user's characters into the Trash (src/lib/trash/store.ts — restorable until an owner deletes it for good): ROWS only — its
  *  assets, links and marks are kept with it, its videos keep their row with character_id null until it is restored, every
  *  R2 file stays. → true when it went, false when it is not the user's. */
 export async function deleteCharacter(admin: SupabaseClient, userId: string, id: string): Promise<boolean> {
@@ -895,7 +895,7 @@ async function addToSlot(
   // the new picture is stored (above), then the old ROW goes — its file stays, it passes no ★ on — and the new one takes the
   // slot (a slot filled again in between: it stays in Extras). The delete asks the slot too, so a picture that left the slot
   // in between is never deleted; `replaced` only when a row went.
-  // The old picture goes to the Trash (restorable for 30 days) — only while it still sits in the slot.
+  // The old picture goes to the Trash (restorable until an owner deletes it for good) — only while it still sits in the slot.
   const gone = await replacedOut(admin, userId, occupant.id, def.n);
   const replaced = gone ? { replaced: occupant.id } : {};
   const moved = await placeInSlot(admin, userId, stored.asset, def.n);
@@ -942,7 +942,7 @@ async function settleLabel(admin: SupabaseClient, userId: string, characterId: s
   return mine;
 }
 
-/** A slot's picture replaced by a new one: the old ROW goes to the Trash (restorable for 30 days; the Trash not set up yet —
+/** A slot's picture replaced by a new one: the old ROW goes to the Trash (restorable until an owner deletes it for good; the Trash not set up yet —
  *  the plain delete) — only while it still sits in slot `n` (a picture that left the slot in between is never deleted).
  *  → whether it went. */
 async function replacedOut(admin: SupabaseClient, userId: string, id: string, n: number): Promise<boolean> {

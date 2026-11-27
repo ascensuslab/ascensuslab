@@ -4,7 +4,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { listTrashPage } from "@/lib/trash/store";
 
 // The Trash page (docs/TRASH.md). Session auth; the service role, scoped to the account.
-//   GET → { entries: TrashEntry[], ready }   everything deleted in the last 30 days + the Feed's outputs in Trash;
+//   GET → { entries: TrashEntry[], ready }   everything deleted (kept until an owner deletes it for good) + the Feed's outputs in Trash;
 //         ready false = the Trash migration is not applied yet (only the Feed's show)
 
 export async function GET() {

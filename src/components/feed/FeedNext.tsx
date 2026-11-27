@@ -94,6 +94,8 @@ import { useIsPhone } from "@/lib/useIsPhone";
 import type { Job } from "@/lib/jobs";
 import { missingColumn, peopleNames, whoRowOf } from "@/lib/team";
 import { useTeam } from "@/lib/useTeam";
+import { feedEntryId } from "@/lib/trash/model";
+import { offerUndo } from "@/lib/trash/undo";
 
 // ── the runs read (see the header) ──
 const RUNS_KEY = "rs.feed.runs";
@@ -441,7 +443,6 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   const lbSaved: LbSaved = { target: "output", onSaved: (_ids, folder) => toast({ kind: "ok", title: SAVED_COPY.savedTo(folder.path) }) };
   const move = async () => {
     const rows = set.rows;
-    const n = set.n;
     if (!rows.length || moving) return;
     // without the Trash migration: nothing is asked of the route — the soft failure in words, the selection kept
     if (!trashReady) {
@@ -455,7 +456,8 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
       store.dropRows(rows);
       // the set left the Feed: the empty set leaves the mode
       setSel(null);
-      toast({ kind: "ok", title: TRASH_COPY.moved(n), action: { label: TRASH_COPY.open, run: () => router.push("/saved?folder=trash") } });
+      // the shell's Undo toast (components/trash/UndoHost) — Undo puts these outputs back
+      offerUndo({ trash: rows.map(feedEntryId) });
     } catch (e) {
       // without the Trash migration: "The Trash migration is not applied yet — nothing was moved." (the route's 503 words)
       toast({ kind: "err", title: TRASH_COPY.notMoved, detail: e instanceof Error ? e.message : String(e) });

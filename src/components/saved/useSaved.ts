@@ -8,6 +8,7 @@
 import { useEffect, useState } from "react";
 import type { SavedFolderNode, SavedPageAnswer } from "@/lib/saved/model";
 import type { GenRow } from "@/lib/jobs";
+import { offerUndo } from "@/lib/trash/undo";
 
 /** the Trash row (last in the tree): how many outputs are in Trash; ready false = the Trash migration is missing */
 export type TrashState = { count: number; ready: boolean };
@@ -98,6 +99,8 @@ export const readHolding = (ids: readonly string[], generationIds: readonly stri
 };
 
 // ── the writes (each re-reads the tree) ──
+/** a delete's answer, after offering its Undo */
+const undoable = <T,>(v: T): T => (offerUndo(v), v);
 const after = <T,>(p: Promise<T>): Promise<T> => p.then((v) => (void refreshSavedTree(), v));
 
 export const createSavedFolder = (name: string, parentId: string | null) =>
@@ -107,7 +110,7 @@ export const renameSavedFolder = (id: string, name: string) =>
 export const moveSavedFolder = (id: string, parentId: string | null) =>
   after(call<{ id: string; path: string }>("/api/saved/folders", { method: "PATCH", body: JSON.stringify({ id, parent_id: parentId }) }));
 export const deleteSavedFolder = (id: string, force: boolean) =>
-  after(call<{ folders: number; unsaved: number }>(`/api/saved/folders?id=${encodeURIComponent(id)}${force ? "&force=1" : ""}`, { method: "DELETE" }));
+  after(call<{ folders: number; unsaved: number; trash?: string[] }>(`/api/saved/folders?id=${encodeURIComponent(id)}${force ? "&force=1" : ""}`, { method: "DELETE" }).then(undoable));
 
 export type SaveResult = { folder: { id: string; path: string }; saved: number; already: number; missing: string[] };
 export const saveToFolder = (folderId: string, ids: readonly string[], characterId: string | null) =>
@@ -120,7 +123,7 @@ const targets = (ids: readonly string[], generationIds: readonly string[]) => ({
 export const moveSavedItems = (from: string, to: string, ids: readonly string[], generationIds: readonly string[] = []) =>
   after(call<{ moved: number; already: number; folder: { id: string; path: string } }>("/api/saved/items", { method: "PATCH", body: JSON.stringify({ from, to, ...targets(ids, generationIds) }) }));
 export const unsaveItems = (folderId: string | null, ids: readonly string[], generationIds: readonly string[] = []) =>
-  after(call<{ removed: number }>("/api/saved/items", { method: "DELETE", body: JSON.stringify({ folder_id: folderId, ...targets(ids, generationIds) }) }));
+  after(call<{ removed: number; trash?: string[] }>("/api/saved/items", { method: "DELETE", body: JSON.stringify({ folder_id: folderId, ...targets(ids, generationIds) }) }).then(undoable));
 
 // ── Trash: nothing is deleted; each re-reads the tree's count once a reader has the tree (the Feed alone does not
 // read it) ──

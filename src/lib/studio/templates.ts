@@ -9,6 +9,7 @@
 
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { trashDelete } from "@/lib/trash/store";
 import { TEMPLATE_LIMITS, readTemplateCharacters, templateRefusal, type StudioTemplate } from "@/lib/studio/play";
 
 export const TEMPLATE_SLUG = "studio:prompt";
@@ -74,9 +75,17 @@ export async function saveTemplate(admin: SupabaseClient, account: string, input
   return view(data as Row);
 }
 
+/** → whether one of the account's templates went — into the Trash (docs/TRASH.md), restorable */
 export async function deleteTemplate(admin: SupabaseClient, account: string, id: string): Promise<boolean> {
   if (!UUID_RE.test(id)) return false;
-  const { data, error } = await admin.from("workflow_presets").delete().eq("id", id.toLowerCase()).eq("user_id", account).eq("workflow_slug", TEMPLATE_SLUG).select("id");
+  const key = id.toLowerCase();
+  const { data: own, error: readErr } = await admin.from("workflow_presets").select("id").eq("id", key).eq("user_id", account).eq("workflow_slug", TEMPLATE_SLUG).limit(1);
+  if (readErr) throw dbError("studio template read", readErr);
+  if (!own?.length) return false;
+  const trashed = await trashDelete(admin, account, "template", [key]);
+  if (trashed) return trashed.length === 1;
+  // the Trash not set up (a fresh database): deleted as before
+  const { data, error } = await admin.from("workflow_presets").delete().eq("id", key).eq("user_id", account).eq("workflow_slug", TEMPLATE_SLUG).select("id");
   if (error) throw dbError("studio template delete", error);
   return Array.isArray(data) && data.length === 1;
 }

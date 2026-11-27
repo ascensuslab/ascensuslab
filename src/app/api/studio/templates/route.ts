@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { createAdminClient } from "@/lib/supabase/server";
 import { TemplateRefusal, deleteTemplate, listTemplates, saveTemplate } from "@/lib/studio/templates";
+import { withTrashReceipt } from "@/lib/trash/receipt";
 
 // The Studio's prompt templates (ST2; src/lib/studio/templates.ts). Session auth; the account's own (team mode: the
 // data owner's, shared by the team); service-role writes scoped to it. Never cached.
@@ -41,8 +42,9 @@ export async function DELETE(req: NextRequest) {
     const { user, refusal } = await requireActiveUser();
     if (!user) return refusal;
     const id = (req.nextUrl.searchParams.get("id") ?? "").trim();
-    if (!(await deleteTemplate(createAdminClient(), user.id, id))) return bad("No such template.", 404);
-    return NextResponse.json({ id: id.toLowerCase(), deleted: true }, { headers: NO_STORE });
+    const { value: gone, trash } = await withTrashReceipt(() => deleteTemplate(createAdminClient(), user.id, id));
+    if (!gone) return bad("No such template.", 404);
+    return NextResponse.json({ id: id.toLowerCase(), deleted: true, trash }, { headers: NO_STORE });
   } catch (err) {
     return failed(err);
   }

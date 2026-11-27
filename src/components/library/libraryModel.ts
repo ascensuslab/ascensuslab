@@ -79,8 +79,8 @@ export const LIB_COPY = {
   removeTitle: (n: number, name: string) => (n === 1 ? `Remove ${name}?` : `Remove ${n} pictures?`),
   removeBody: (n: number) =>
     n === 1
-      ? "It goes to the Trash (Media › Trash) — restore it there within 30 days. Videos and runs made with it keep it."
-      : "They go to the Trash (Media › Trash) — restore them there within 30 days. Videos and runs made with them keep them.",
+      ? "It goes to the Trash (Media › Trash) — restore it there any time. Videos and runs made with it keep it."
+      : "They go to the Trash (Media › Trash) — restore them there any time. Videos and runs made with them keep them.",
   removeOk: "Remove",
   removeKeep: "Keep",
   // ── the page and a picture's detail ──
@@ -111,7 +111,7 @@ export const LIB_COPY = {
   linkedTo: (n: number, name: string) => (n === 1 ? `Added to ${name}` : `${n} pictures added to ${name}`),
   unlinkedFrom: (n: number, name: string) => (n === 1 ? `Removed from ${name}` : `${n} pictures removed from ${name}`),
   /** TR2: a removal from her folder goes to the Trash too (the pictures stay in the Library) */
-  unlinkedDetail: "Undo it from Media › Trash within 30 days. The pictures stay in the Library.",
+  unlinkedDetail: "Undo it from Media › Trash any time. The pictures stay in the Library.",
   linkFailed: "The character folder could not be changed",
   // ── deleting an EMPTY folder (the page's "…" on a folder row; the phone's sub-header) ──
   /** the "…" control's title and its menu's name */

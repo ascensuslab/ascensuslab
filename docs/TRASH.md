@@ -1,4 +1,21 @@
-# Trash — everything deleted can be restored for 30 days (TR1, 2026-11-25)
+# Trash — everything deleted can be restored until an owner deletes it for good (TR1, 2026-11-25; TR3, 2026-11-27)
+
+**TR3 (2026-11-27 — Bartolic: "if someone delete a lot of things we can recover it, or if someone does it by mistake it can
+easily get back to, like a popup comes for some time on screen to recover and only the owners can actually finalize the
+deletion"):**
+- **No 30-day purge.** `supabase/2026-11-27-trash-owner-final.sql` unschedules `purge-trash`; a Trash row leaves only by a
+  restore or an owner's **Delete forever** (Trash page, owners only; `POST /api/trash/purge { ids }` → `{ purged }`, a manager
+  → 403). Rows only — files stay. The Feed's outputs (`g:` ids) are not Trash rows: kept until restored, never purged.
+- **Templates too.** Studio prompt templates and presets (`workflow_presets`, kind `template`) go to the Trash
+  (`studio/templates.deleteTemplate`, `workflows/store.deletePreset`); the same SQL adds the table to `trash_delete`'s list.
+- **Undo.** Every delete route answers the Trash rows it wrote as `trash: [id]` (`src/lib/trash/receipt.ts withTrashReceipt`
+  — `trashDelete` / `keepInTrash` note each row; the rpc's row is read back by kind + its first row's id). The client's
+  delete helpers hand the answer to `lib/trash/undo.ts offerUndo`; the shell's `components/trash/UndoHost.tsx` shows ONE toast
+  for deletes that land within 0.4 s ("3 moved to Trash · Undo", 10 s), Undo → `POST /api/trash/restore` with those ids, then
+  the page reloads. The Feed's Move to Trash offers the same Undo (its `g:` ids).
+- Anyone on the team restores; only owners finalize. The page's caption is "Deleted 27 Nov" (no days left).
+- Not covered (they live on Adam's feed, not in our database): Trending Hub deletes through `/api/trending/hub`.
+
 
 Bartolic, 2026-11-25: "if we accidentally delete some images, they should be able to restore in 30 days" → "the 30day
 delete should be for everything that is supposed to go into delete and there should also be like a rewind then in the

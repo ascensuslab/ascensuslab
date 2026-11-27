@@ -344,7 +344,7 @@ export async function renameWardrobeFolder(
   return { moved };
 }
 
-/** Delete one of the user's items into the Trash (src/lib/trash/store.ts — restorable for 30 days): the ROW only — the R2
+/** Delete one of the user's items into the Trash (src/lib/trash/store.ts — restorable until an owner deletes it for good): the ROW only — the R2
  *  file stays (old batches and videos point at it); a character whose default outfit it was has none until it is restored
  *  (default_outfit_id … on delete set null — the Trash puts it back). → true when a row went, false when it is not the user's. */
 export async function deleteWardrobeItem(admin: SupabaseClient, userId: string, id: string): Promise<boolean> {

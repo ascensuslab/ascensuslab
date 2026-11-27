@@ -1,6 +1,6 @@
 // The Trash — the store (docs/TRASH.md). SERVER-ONLY. Every delete of a thing people make goes through `trashDelete`: the rows
-// (and what the delete takes with them) are kept for 30 days in trash_items, then purged by the database's daily job
-// (supabase/2026-11-25-trash.sql). Files are never touched. The page's reads and restores are `listTrashPage` /
+// (and what the delete takes with them) are kept in trash_items until an OWNER deletes them for good (`purgeTrash`; the
+// 30-day job is off since 2026-11-27). Files are never touched. The page's reads and restores are `listTrashPage` /
 // `restoreTrash`; the Feed's own Trash (src/lib/saved/trash.ts — generations.trashed_at) is read and restored through its
 // functions, so both live on one page.
 // Until the migration is applied the rpc is missing: `trashDelete` answers null and the caller deletes as before.
@@ -8,7 +8,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { posterUrlOf } from "@/lib/poster";
 import { TrashMissingError, dbTrash, listTrash, restoreRows } from "@/lib/saved/trash";
-import { expiresAt, feedEntryId, generationOfEntry, type TrashEntry, type TrashKind } from "@/lib/trash/model";
+import { feedEntryId, generationOfEntry, type TrashEntry, type TrashKind } from "@/lib/trash/model";
+import { noteTrash, receiptOpen } from "@/lib/trash/receipt";
 
 /** the tables a kind deletes from (the rpc takes only these) */
 export const TRASH_TABLE: Record<TrashKind, string> = {
@@ -18,6 +19,7 @@ export const TRASH_TABLE: Record<TrashKind, string> = {
   character_picture: "character_assets",
   saved_folder: "saved_folders",
   saved_items: "saved_items",
+  template: "workflow_presets",
 };
 
 type PgErr = { code?: string | null; message?: string | null } | null;
@@ -48,7 +50,39 @@ export async function trashDelete<T = Record<string, unknown>>(
     // the callers' own error mapping reads `code` (a refused delete keeps its Postgres code)
     throw Object.assign(new Error(`trash delete: ${error.message || error.code}`), { code: error.code });
   }
-  return (Array.isArray(data) ? data : []) as T[];
+  const rows = (Array.isArray(data) ? data : []) as T[];
+  if (rows.length && receiptOpen()) noteTrash(await trashRowOf(admin, userId, kind, rows[0]));
+  return rows;
+}
+
+/** the Trash row a trash_delete just wrote: the newest of the kind whose first deleted row is `root` (a row's id is unique;
+ *  the same row deleted again after a restore is a newer Trash row) */
+async function trashRowOf(admin: SupabaseClient, userId: string, kind: TrashKind, root: unknown): Promise<string | null> {
+  const id = root && typeof root === "object" ? (root as { id?: unknown }).id : null;
+  if (id === null || id === undefined) return null;
+  const { data, error } = await admin
+    .from("trash_items")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("kind", kind)
+    .eq("payload->tables->0->rows->0->>id", String(id))
+    .order("deleted_at", { ascending: false })
+    .limit(1);
+  if (error) {
+    console.error(`trash receipt: the row of ${kind} ${String(id)} not read back (no Undo offered): ${error.message}`);
+    return null;
+  }
+  return (data as { id: string }[] | null)?.[0]?.id ?? null;
+}
+
+/** Delete these Trash rows for good — an OWNER's call (the route checks the role). The Feed's outputs (`g:` ids) are not
+ *  Trash rows and stay until restored. → how many went. Files are never touched. */
+export async function purgeTrash(admin: SupabaseClient, userId: string, ids: readonly string[]): Promise<number> {
+  const own = ids.filter((x) => !generationOfEntry(x));
+  if (!own.length) return 0;
+  const { data, error } = await admin.from("trash_items").delete().eq("user_id", userId).in("id", own).select("id");
+  if (error) throw new Error(`trash purge: ${error.message || error.code}`);
+  return (data ?? []).length;
 }
 
 /** Keep rows the caller is about to delete itself (a table the rpc does not take — rows without an `id`, e.g. a picture's links
@@ -62,15 +96,18 @@ export async function keepInTrash(
   named: { label: string; thumb?: string | null },
 ): Promise<boolean> {
   if (!rows.length) return true;
-  const { error } = await admin.from("trash_items").insert({
+  const { data, error } = await admin.from("trash_items").insert({
     user_id: userId,
     kind,
     label: named.label.slice(0, 200),
     thumb: named.thumb ?? null,
     count: rows.length,
     payload: { v: 1, tables: [{ t: TRASH_TABLE[kind], rows }], nulls: [] },
-  });
-  if (!error) return true;
+  }).select("id");
+  if (!error) {
+    noteTrash((data as { id: string }[] | null)?.[0]?.id);
+    return true;
+  }
   if (notApplied(error)) return false;
   throw new Error(`trash keep: ${error.message || error.code}`);
 }
@@ -102,7 +139,6 @@ export async function listTrashPage(admin: SupabaseClient, userId: string): Prom
     thumb: r.thumb,
     count: r.count,
     deleted_at: r.deleted_at,
-    expires_at: expiresAt(r.deleted_at),
   }));
   for (const g of feed.rows) {
     entries.push({
@@ -112,7 +148,6 @@ export async function listTrashPage(admin: SupabaseClient, userId: string): Prom
       thumb: feedThumb(g.image_urls),
       count: 1,
       deleted_at: g.trashed_at ?? g.created_at,
-      expires_at: null,
     });
   }
   return { entries, ready: !own.error };

@@ -1,20 +1,22 @@
 "use client";
 
-// The Trash (/trash, Media › Trash — docs/TRASH.md): everything deleted in the app, restorable for 30 days, and the Feed's
-// outputs in Trash (kept until restored). One section per kind; a tile is a toggle (there is nothing to open here) with the
+// The Trash (/trash, Media › Trash — docs/TRASH.md): everything deleted in the app, restorable until an OWNER deletes it for
+// good (Delete forever — owners only, POST /api/trash/purge), and the Feed's outputs in Trash (kept until restored). One section per kind; a tile is a toggle (there is nothing to open here) with the
 // same gestures as the Library, Trending and the Feed (src/lib/ui/useHold.ts): a click / tap / hold toggles, a mouse drag
 // paints across the tiles. The set bar restores the selection (POST /api/trash/restore). Reads: GET /api/trash.
 
 import { useCallback, useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Ic } from "@/components/library/LibraryBody";
 import { useHideTabBar } from "@/components/shell/phoneSlots";
+import { confirm } from "@/components/ui/Dialog";
 import { toast } from "@/components/ui/feedback";
 import { invalidate } from "@/lib/clientCache";
 import { CHARACTERS_KEY } from "@/lib/characters";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
-import { TRASH_PAGE_COPY as C, daysLeft, entryCaption, trashSections, type TrashEntry, type TrashEntryKind } from "@/lib/trash/model";
+import { TRASH_PAGE_COPY as C, deletedOn, entryCaption, generationOfEntry, trashSections, type TrashEntry, type TrashEntryKind } from "@/lib/trash/model";
 import { paintAction, usePaint, useHold, type HoldPointer, type Paint } from "@/lib/ui/useHold";
 import { useIsPhone } from "@/lib/useIsPhone";
+import { useTeam } from "@/lib/useTeam";
 import { WARDROBE_PREFIX } from "@/lib/wardrobe";
 
 type Load = { entries: TrashEntry[]; ready: boolean } | "loading" | "failed";
@@ -31,6 +33,7 @@ async function readTrash(): Promise<{ entries: TrashEntry[]; ready: boolean }> {
 
 export default function TrashPage() {
   const phone = useIsPhone();
+  const owner = useTeam().role === "owner";
   const [load, setLoad] = useState<Load>("loading");
   const [sel, setSel] = useState<Set<string>>(() => new Set());
   const [busy, setBusy] = useState(false);
@@ -95,6 +98,30 @@ export default function TrashPage() {
     }
   }
 
+  // Delete forever — owners only (the server refuses a manager); the Feed's outputs are not Trash rows and stay
+  async function purge(list: string[]) {
+    const rows = list.filter((x) => !generationOfEntry(x));
+    if (!rows.length || busy) {
+      if (!rows.length) toast({ kind: "ok", title: C.feedStays });
+      return;
+    }
+    const ok = await confirm({ title: C.confirmTitle(rows.length), body: C.confirmBody, confirmLabel: C.confirmYes, cancelLabel: C.cancel, danger: true });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      const r = await fetch("/api/trash/purge", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: rows }) });
+      const j = await r.json().catch(() => null);
+      if (!r.ok || !j) throw new Error(j?.error ?? `HTTP ${r.status}`);
+      toast({ kind: "ok", title: C.purged((j as { purged: number }).purged), detail: rows.length < list.length ? C.feedStays : undefined });
+      setSel(new Set());
+      await refresh();
+    } catch (e) {
+      toast({ title: C.purgeFailed, detail: errText(e) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const selecting = picked.length > 0;
   // the phone's set bar takes the tab bar's place
   useHideTabBar(phone && selecting);
@@ -109,6 +136,11 @@ export default function TrashPage() {
       <button type="button" className="lib-btn" onClick={() => setSel(new Set())}>
         {C.clear}
       </button>
+      {owner && (
+        <button type="button" className="lib-btn" disabled={busy} onClick={() => void purge(picked)} data-purge>
+          {C.deleteForever(picked.length)}
+        </button>
+      )}
       <button type="button" className="lib-btn on" disabled={busy} onClick={() => void restore(picked)} data-restore>
         {C.restore(picked.length)}
       </button>
@@ -159,7 +191,7 @@ function TrashTile({ e, on, phone, paint, onToggle }: { e: TrashEntry; on: boole
   } : null;
   const hold = useHold(onToggle, { paint: startPaint });
   const caption = entryCaption(e);
-  const left = e.expires_at ? C.left(daysLeft(e.expires_at)) : C.kept;
+  const left = deletedOn(e.deleted_at);
   const keys = (k: ReactKeyboardEvent<HTMLElement>) => {
     if (k.key === " " || k.key === "Enter") {
       k.preventDefault();

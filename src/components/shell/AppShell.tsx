@@ -26,6 +26,7 @@ import type { ProviderKeyStates } from "@/lib/providerKeys";
 import { soloSeed, type TeamSeed } from "@/lib/team";
 import { TeamProvider } from "@/lib/useTeam";
 import { seedAccount } from "@/lib/useUser";
+import { UndoHost } from "@/components/trash/UndoHost";
 
 // ── the account — the strip's account button and every avatar of the user read the same name (initialOf, KeyMeta.tsx) ──
 export type AccountInfo = { name: string; email: string | null };
@@ -89,6 +90,7 @@ function Frame({ account, children }: { account: { name: string; email: string |
       <ViewToolsLayer />
       {/* the ONE toast host */}
       <ToastHost />
+      <UndoHost />
     </div>
   );
 }

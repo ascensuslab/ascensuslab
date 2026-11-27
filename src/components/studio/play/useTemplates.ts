@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { StudioTemplate } from "@/lib/studio/play";
+import { offerUndo } from "@/lib/trash/undo";
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, { cache: "no-store", ...init, headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) } });
@@ -37,7 +38,7 @@ export function useTemplates(): {
     return template;
   }, []);
   const remove = useCallback(async (id: string) => {
-    await call<{ deleted: boolean }>(`/api/studio/templates?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+    offerUndo(await call<{ deleted: boolean; trash?: string[] }>(`/api/studio/templates?id=${encodeURIComponent(id)}`, { method: "DELETE" }));
     setList((l) => (l ?? []).filter((x) => x.id !== id));
   }, []);
   return { list, save, remove };

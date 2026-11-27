@@ -6,6 +6,7 @@ import { dbSaved, listSaved, mergeSaves, moveItems, saveItems, saveOutputs, unsa
 import { bad, savedFail } from "@/lib/saved/route";
 import { actorOf } from "@/lib/team";
 import { readPeople } from "@/lib/teamStore";
+import { withTrashReceipt } from "@/lib/trash/receipt";
 
 // Saved · the pointers (docs/SAVED.md). A save is a POINTER to a trending_items row (or one of the user's own outputs);
 // removing one deletes the pointer only. Session auth; service-role writes scoped to the account.
@@ -72,7 +73,8 @@ export async function DELETE(req: NextRequest) {
   const b = readUnsaveBody(await req.json().catch(() => null));
   if ("error" in b) return bad(b.error);
   try {
-    return NextResponse.json(await unsave(dbSaved(createAdminClient()), user.id, b.ok.folder_id, b.ok.ids, b.ok.generation_ids));
+    const { value, trash } = await withTrashReceipt(() => unsave(dbSaved(createAdminClient()), user.id, b.ok.folder_id, b.ok.ids, b.ok.generation_ids));
+    return NextResponse.json({ ...value, trash });
   } catch (err) {
     return savedFail(err);
   }

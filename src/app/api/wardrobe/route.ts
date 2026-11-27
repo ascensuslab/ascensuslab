@@ -27,6 +27,7 @@ import {
   wardrobePrefix, checkLibraryPicture, findWardrobeItemByUrl, readUploaders, referencePictureSize, toWardrobeItem } from "@/lib/wardrobeServer";
 import { mediaFamilyOf, typeOfExt } from "@/lib/mediaTypes";
 import { CHARACTER_NOT_FOUND, LINK_BAD_PATH, createCharacterFolder, deleteCharacterFolder, linkedList } from "@/lib/wardrobeLinks";
+import { withTrashReceipt } from "@/lib/trash/receipt";
 
 // The wardrobe library: the account-wide outfits, backgrounds and misc references, in folders. The file itself is
 // already on R2 — the browser uploads it with uploadFile(file, { scope: wardrobeScope(kind) }), which files it under
@@ -281,8 +282,9 @@ export async function DELETE(req: NextRequest) {
   const id = readWardrobeId(isObj(body) ? body.id : undefined);
   if (!id) return NextResponse.json(NOT_FOUND, { status: 404 });
   try {
-    if (!(await deleteWardrobeItem(createAdminClient(), user.id, id))) return NextResponse.json(NOT_FOUND, { status: 404 });
-    return NextResponse.json({ ok: true });
+    const { value: gone, trash } = await withTrashReceipt(() => deleteWardrobeItem(createAdminClient(), user.id, id));
+    if (!gone) return NextResponse.json(NOT_FOUND, { status: 404 });
+    return NextResponse.json({ ok: true, trash });
   } catch (e) {
     return failed(e);
   }

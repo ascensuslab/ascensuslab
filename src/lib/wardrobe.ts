@@ -19,6 +19,7 @@
 import { apiCall, type ApiMethod } from "@/lib/apiCall";
 import { cachedFetch, invalidate } from "@/lib/clientCache";
 import type { PresignScope } from "@/lib/uploadClient";
+import { offerUndo } from "@/lib/trash/undo";
 
 export type WardrobeKind = "outfit" | "background" | "misc";
 /** Every kind, in the finder's tab order. */
@@ -423,7 +424,7 @@ export async function deleteLibraryFolder(path: string): Promise<number> {
 /** Remove a picture from the library (the row only — the R2 file stays: old batches and videos
  *  point at it). A character whose default outfit it was has none afterwards. */
 export async function removeWardrobeItem(id: string): Promise<void> {
-  await write<{ ok: true }>("DELETE", "/api/wardrobe", { id });
+  offerUndo(await write<{ ok: true; trash?: string[] }>("DELETE", "/api/wardrobe", { id }));
 }
 
 // ── the character links ──
