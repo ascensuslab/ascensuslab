@@ -1,28 +1,31 @@
 "use client";
 
-// The Studio (ST1, 2026-11-26): the Playground's generator with the team's characters, Trending reels, the Library and
-// their own results one tap away (src/components/studio/play/StudioPlay.tsx; docs/STUDIO.md). A legacy address —
-// /studio?mode=video|image|carousel&… or ?from=… (bookmarks, older History rows' Open in the Studio) — is replaced on
-// the client by the old mode's path with the other params kept (studioView.legacyStudioHref). ?open=<run> opens a
-// Studio try again. Shell + auth live in (app)/layout.tsx.
+// The Studio's front door (ST1, 2026-11-26). SP1 (2026-11-27): the Studio is two pages, /studio/images and
+// /studio/videos (src/components/studio/play/StudioPlay.tsx; docs/STUDIO.md); /studio opens the one used last (images the
+// first time) with its address kept — ?open=<run> (a try of the other kind moves on to its own Studio), ?template=<id>,
+// ?model=. A legacy address — /studio?mode=video|image|carousel&… or ?from=… — is replaced by the old mode's path with
+// the other params kept (studioView.legacyStudioHref). Shell + auth live in (app)/layout.tsx.
 
 import { Suspense, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import StudioPlay from "@/components/studio/play/StudioPlay";
+import { LAST_STUDIO_KEY, STUDIO_PATH } from "@/lib/studio/play";
 import { legacyStudioHref } from "@/components/studio/studioView";
-import "@/components/playground/playground.css";
-import "@/components/lightbox/lightbox.css";
-import "@/components/blueprints/blueprints.css";
-import "@/components/studio/play/play.css";
 
 function Page() {
   const sp = useSearchParams();
   const router = useRouter();
   const to = legacyStudioHref(sp?.toString() ?? "");
   useEffect(() => {
-    if (to) router.replace(`${to}${window.location.hash}`);
+    if (to) return router.replace(`${to}${window.location.hash}`);
+    let last: string | null = null;
+    try {
+      last = window.localStorage.getItem(LAST_STUDIO_KEY);
+    } catch {
+      /* no storage */
+    }
+    router.replace(`${STUDIO_PATH[last === "video" ? "video" : "image"]}${window.location.search}${window.location.hash}`);
   }, [to, router]);
-  return to ? null : <StudioPlay />;
+  return null;
 }
 
 // Suspense: the page reads the address (useSearchParams) for the legacy redirect

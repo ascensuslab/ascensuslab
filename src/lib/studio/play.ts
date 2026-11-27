@@ -39,6 +39,20 @@ export type StudioStamp = {
 };
 
 export const DEFAULT_MODEL = "bytedance/seedream-v5.5/edit";
+
+// ── SP1 (2026-11-27 — Bartolic: "studio for video and studio for images seperately, same app same everything just
+// organized better"): the one Studio page, twice — /studio/images (picture models) and /studio/videos (video models) ──
+export type StudioKind = "image" | "video";
+export const STUDIO_PATH: Readonly<Record<StudioKind, string>> = { image: "/studio/images", video: "/studio/videos" };
+/** the Studio used last (browser storage) — /studio opens it */
+export const LAST_STUDIO_KEY = "studio-play:kind";
+/** each Studio's starting model */
+export const STUDIO_DEFAULT_MODEL: Readonly<Record<StudioKind, string>> = { image: DEFAULT_MODEL, video: "alibaba/wan-3.0-prime/reference-to-video" };
+const VIDEO_MODEL_RE = /(?:^|[/-])(?:[a-z]+-to-video|video|i2v|t2v|v2v|r2v)(?:$|[/-])/i;
+/** which Studio a model belongs in: the catalog's video models (`videoModels`, from the server) → video; a model the
+ *  catalog does not hold, by its id ("…/reference-to-video", "…/image-to-video", "…-i2v" → video); the rest → image. Pure. */
+export const studioKindOf = (modelId: string, videoModels?: ReadonlySet<string>): StudioKind =>
+  videoModels?.has(modelId) || VIDEO_MODEL_RE.test(modelId) ? "video" : "image";
 export const TRIES = [1, 2, 4] as const;
 /** a reference video longer than this goes in as its first seconds (Wan / Seedance take ≤ 15 s) */
 export const REF_VIDEO_MAX_S = 15;

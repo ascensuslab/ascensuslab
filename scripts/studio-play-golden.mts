@@ -1,7 +1,7 @@
 // ST1 · the Studio page's pure logic (src/lib/studio/play.ts) and its "Open in Studio" (studio/fromRow.ts): the draft
 // read back, pictures added once and capped, the run's stamp written and read back, a try opened again (from its stamp,
 // else from what the model got), and which page a result opens in. No network, no React.
-import { LIKE_PICTURE, NOTE_HEAD, characterOfMedia, readTemplateCharacters, readTemplateRef, templateRefusal, templateTries, templatesFor, triesByTemplate, studioDefaults, followsPicture, nearestShape, newDraft, openedDraft, picNumbers, ratioOf, readDraft, readStudioStamp, sentSettings, stampOf, studioNoteOf, withPicture, type StudioPic } from "@/lib/studio/play";
+import { LIKE_PICTURE, NOTE_HEAD, characterOfMedia, readTemplateCharacters, readTemplateRef, studioKindOf, STUDIO_PATH, templateRefusal, templateTries, templatesFor, triesByTemplate, studioDefaults, followsPicture, nearestShape, newDraft, openedDraft, picNumbers, ratioOf, readDraft, readStudioStamp, sentSettings, stampOf, studioNoteOf, withPicture, type StudioPic } from "@/lib/studio/play";
 import { buildInputs, placeMedia } from "@/lib/blueprints/model";
 import type { FieldSpec } from "@/lib/models/types";
 import { madeInTargetOf, studioPageTargetOf, studioTargetOf } from "@/components/studio/fromRow";
@@ -148,5 +148,12 @@ check("ST2c the tries a template made: its stamp; else the same prompt word for 
 ], TP).map((t) => [t.id, t.template.name, t.same]), [["r1", "Walk", false], ["r2", "Anna swap", true], ["r2", "Copy", true]]);
 // ST2d · a try's references numbered as the Studio's tiles show them
 check("ST2d pictures 1, 2…, videos Video 1, Video 2…, each counted on its own", picNumbers([{ kind: "video" }, { kind: "image" }, { kind: "image" }, { kind: "video" }]), ["Video 1", "1", "2", "Video 2"]);
+// SP1 · the two Studios
+const VIDS = new Set(["minimax/hailuo-02/fast"]);
+check("SP1 which Studio a model belongs in: the catalog's video models, else its id; the rest image", [
+  studioKindOf("alibaba/wan-3.0-prime/reference-to-video"), studioKindOf("bytedance/seedance-2.5-flash/reference-to-video"), studioKindOf("kwaivgi/kling-v2.6-pro/image-to-video"),
+  studioKindOf("minimax/hailuo-02/fast"), studioKindOf("minimax/hailuo-02/fast", VIDS), studioKindOf("bytedance/seedream-v5.5/edit", VIDS), studioKindOf("openai/gpt-image-2.6-flare/edit"), studioKindOf("google/nano-banana-2/edit-developer"),
+], ["video", "video", "video", "image", "video", "image", "image", "image"]);
+check("SP1 the two Studios' addresses", [STUDIO_PATH.image, STUDIO_PATH.video], ["/studio/images", "/studio/videos"]);
 console.log(`studio-play golden: ${pass}/${pass + fail}`);
 if (fail) process.exit(1);
