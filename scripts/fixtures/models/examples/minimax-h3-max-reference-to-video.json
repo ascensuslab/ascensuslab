@@ -1,0 +1,25 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "minimax/h3-max/reference-to-video",
+        "resolution": "768P",
+        "duration": 8,
+        "ratio": "adaptive",
+        "prompt_expansion": false,
+        "refers": [
+          {
+            "url": "https://atlas-img-dev.oss-us-west-1.aliyuncs.com/images/ad218287-6bdd-4ecd-a17d-ba35eb0d782d.jpg",
+            "type": "image"
+          }
+        ],
+        "prompt": "The car is speeding along at full tilt."
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/0f40001cdab6faaca00dc9b42aacb3a5.mp4"
+        ]
+      }
+    }
+  ]
+}

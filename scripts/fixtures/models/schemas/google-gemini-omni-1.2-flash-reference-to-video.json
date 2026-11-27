@@ -1,0 +1,299 @@
+{
+  "info": {
+    "title": "AtlasCloud API",
+    "version": "1.0.0",
+    "description": "The AtlasCloud API."
+  },
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/v1/model/generateVideo": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PredictionResponse"
+                }
+              }
+            },
+            "description": "The request status."
+          }
+        }
+      },
+      "x-api-name": "model_run"
+    },
+    "/api/v1/model/prediction/{request_id}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "description": "Request ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PredictionResponse"
+                }
+              }
+            },
+            "description": "Result of the request."
+          }
+        }
+      },
+      "x-api-name": "model_result"
+    }
+  },
+  "components": {
+    "schemas": {
+      "Input": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "model name",
+            "default": "google/gemini-omni-1.2-flash/reference-to-video"
+          },
+          "prompt": {
+            "description": "Text prompt for generation. Describes the target content, style, camera language, or character actions. Maximum 20,000 characters. Describe in natural language how each reference should be used (e.g., \"the woman in the first reference image walks with the gait of the reference clip\"). Do not put control tags such as <IMAGE_REF_0> or <VIDEO_REF_0> in the prompt; they are deprecated.",
+            "type": "string"
+          },
+          "reference_images": {
+            "description": "Images to use as character, product, scene, or style references. Accepts 1 to 10 images; for character references, up to 3 images per character for up to 2 characters work best. Supported formats: PNG, JPEG, JPG, WebP. Each image is limited to 20MB. Supports both a public URL and a base64-encoded image for each item.",
+            "items": {
+              "type": "string",
+              "format": "uri"
+            },
+            "maxItems": 10,
+            "minItems": 1,
+            "type": "array",
+            "x-ui-component": "uploaders"
+          },
+          "reference_videos": {
+            "description": "Video clips to use as motion, character, or style references. Accepts 1 to 3 clips, each up to 3 seconds long; when duration is 11 seconds or longer, only 1 clip is supported. Audio in reference clips is ignored. Supported format: MP4. Each item must be a publicly accessible URL.",
+            "items": {
+              "type": "string",
+              "format": "uri"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "type": "array",
+            "x-ui-component": "uploaders"
+          },
+          "duration": {
+            "default": 10,
+            "description": "The duration of the generated video in seconds, in 1-second steps from 3 to 15. When duration is 11 seconds or longer, at most 1 reference video is supported.",
+            "maximum": 15,
+            "minimum": 3,
+            "type": "integer",
+            "x-ui-component": "select"
+          },
+          "aspect_ratio": {
+            "default": "16:9",
+            "description": "The aspect ratio of the generated video.",
+            "enum": [
+              "16:9",
+              "9:16"
+            ],
+            "type": "string",
+            "x-placeholder": "Select one",
+            "x-ui-component": "select"
+          },
+          "resolution": {
+            "default": "720p",
+            "description": "The resolution of the generated video. 360p is a fast, low-cost draft mode for previewing a shot; 1080p and 4k are upscaled from the natively generated frames.",
+            "enum": [
+              "360p",
+              "720p",
+              "1080p",
+              "4k"
+            ],
+            "type": "string",
+            "x-placeholder": "Select one",
+            "x-ui-component": "select"
+          },
+          "thinking_level": {
+            "description": "Controls the amount of internal reasoning the model performs before generating a response. Higher levels may improve quality on complex tasks but increase latency.",
+            "default": "default",
+            "enum": [
+              "default",
+              "high",
+              "low"
+            ],
+            "type": "string"
+          },
+          "seed": {
+            "default": -1,
+            "description": "The random seed to use for the generation. -1 means a random seed will be used.",
+            "type": "integer",
+            "x-advanced": true
+          }
+        },
+        "required": [
+          "model",
+          "prompt"
+        ],
+        "type": "object",
+        "allOf": [
+          {
+            "anyOf": [
+              {
+                "required": [
+                  "reference_images"
+                ]
+              },
+              {
+                "required": [
+                  "reference_videos"
+                ]
+              }
+            ]
+          },
+          {
+            "if": {
+              "properties": {
+                "duration": {
+                  "minimum": 11
+                }
+              },
+              "required": [
+                "duration"
+              ]
+            },
+            "then": {
+              "properties": {
+                "reference_videos": {
+                  "maxItems": 1
+                }
+              }
+            }
+          }
+        ],
+        "x-order-properties": [
+          "model",
+          "prompt",
+          "reference_images",
+          "reference_videos",
+          "duration",
+          "aspect_ratio",
+          "resolution",
+          "thinking_level",
+          "seed"
+        ]
+      },
+      "PredictionResponse": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "description": "HTTP status code of the response.",
+            "type": "integer"
+          },
+          "message": {
+            "description": "Human-readable message; non-empty on failure.",
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "description": "Unique identifier for the prediction.",
+                "type": "string"
+              },
+              "model": {
+                "description": "Model ID used for the prediction.",
+                "type": "string"
+              },
+              "outputs": {
+                "description": "Array of URLs to the generated content. Null when status is not completed.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "nullable": true
+              },
+              "urls": {
+                "description": "Object containing related API endpoints.",
+                "type": "object",
+                "properties": {
+                  "get": {
+                    "description": "URL to poll for the prediction result.",
+                    "type": "string",
+                    "format": "uri"
+                  }
+                }
+              },
+              "has_nsfw_contents": {
+                "description": "Array of boolean values indicating NSFW detection for each output. Null if not applicable.",
+                "type": "array",
+                "items": {
+                  "type": "boolean"
+                },
+                "nullable": true
+              },
+              "status": {
+                "description": "Status of the task: created, processing, completed, timeout, or failed.",
+                "type": "string"
+              },
+              "created_at": {
+                "description": "ISO timestamp of when the request was created (e.g., \"2023-04-01T12:34:56.789Z\").",
+                "format": "date-time",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if the task failed, empty string otherwise.",
+                "type": "string"
+              },
+              "error_code": {
+                "description": "Error code if the task failed.",
+                "type": "integer"
+              },
+              "executionTime": {
+                "description": "Total execution time in milliseconds.",
+                "type": "number"
+              },
+              "timings": {
+                "description": "Detailed timing breakdown.",
+                "type": "object",
+                "properties": {
+                  "inference": {
+                    "description": "Inference time in milliseconds.",
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "apiKeyAuth": {
+        "in": "header",
+        "name": "Authorization",
+        "type": "apiKey"
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "https://api.atlascloud.ai"
+    }
+  ]
+}

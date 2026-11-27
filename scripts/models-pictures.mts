@@ -277,6 +277,7 @@ const FAMILIES: Record<string, { input: Draw; output: Draw }> = {
   "upscale-video": { input: (d) => soft(d, film(d, { w: 250, h: 312 })), output: (d) => film(d, { w: 336, h: 420 }) + corners() },
   "audio-to-video": { input: (d) => waveAndPhoto(d), output: (d) => talking(d) },
   "text-to-audio": { input: () => text(), output: () => wave() },
+  "audio-to-audio": { input: () => wave(), output: () => wave(400, 440) },
   "audio-to-text": { input: () => wave(), output: (d) => textBlock(d) },
   "video-to-text": { input: (d) => film(d), output: (d) => textBlock(d) },
   "image-to-3d": { input: (d) => photo(d), output: () => cube(164, -40) + turn(112) },

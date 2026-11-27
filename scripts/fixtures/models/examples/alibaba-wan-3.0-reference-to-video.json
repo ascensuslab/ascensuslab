@@ -3,22 +3,22 @@
     {
       "inputs": {
         "model": "alibaba/wan-3.0/reference-to-video",
-        "resolution": "1080P",
+        "resolution": "1080p",
         "duration": 5,
         "ratio": "9:16",
         "enable_thinking": true,
         "audio": true,
-        "prompt": "Convert video to comic style",
         "refers": [
           {
-            "url": "https://atlas-img-dev.oss-us-west-1.aliyuncs.com/videos/392079f9-32c1-40c8-9071-5c26447b7c39.mp4",
+            "url": "https://atlas-img.oss-accelerate-overseas.aliyuncs.com/videos/5b96d859-f4e1-4925-b215-add912a28e5c.mp4",
             "type": "video"
           }
-        ]
+        ],
+        "prompt": "Convert video to comic style"
       },
       "outputs": {
         "outputs": [
-          "https://static.atlascloud.ai/media/videos/8bcc6dab2bdf1838cdd379cb5c7d5821.mp4"
+          "https://static.atlascloud.ai/media/videos/976d2160397b54be549cc5256b2ba87c.mp4"
         ]
       }
     }

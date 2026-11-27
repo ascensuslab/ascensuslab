@@ -1,0 +1,84 @@
+{
+  "id": "kwaivgi/kling-v3.0-pro/image-to-video",
+  "name": "Kling v3.0 Pro Image-to-Video",
+  "profile": "Kling v3.0 Professional Image-to-Video model by Kuaishou. Premium quality video generation from images with advanced features.",
+  "kind": "video",
+  "task": "image-to-video",
+  "family": "kling-v3",
+  "vendor": "kwaivgi",
+  "tags": [
+    "IMAGE-TO-VIDEO",
+    "PRO",
+    "NEW"
+  ],
+  "developer": false,
+  "price": {
+    "category": "output_duration",
+    "label": "Billed by output duration",
+    "lowestText": "1080P · Sound disabled as low as $0.0952 /s",
+    "discount": 0.85,
+    "rows": [
+      {
+        "label": "1080P · Sound disabled",
+        "unit": "/s",
+        "usd": 0.0952,
+        "officialUsd": 0.112,
+        "discountText": "-15%",
+        "estimated": false,
+        "quoteDefaults": {
+          "duration": 5,
+          "resolution": "1080P",
+          "sound": false
+        }
+      },
+      {
+        "label": "1080P · Sound enabled",
+        "unit": "/s",
+        "usd": 0.1428,
+        "officialUsd": 0.168,
+        "discountText": "-15%",
+        "estimated": false,
+        "quoteDefaults": {
+          "duration": 5,
+          "resolution": "1080P",
+          "sound": true
+        }
+      },
+      {
+        "label": "1440P-SR · Sound disabled",
+        "unit": "/s",
+        "usd": 0.13539344,
+        "officialUsd": 0.1592864,
+        "discountText": "-15%",
+        "estimated": false,
+        "quoteDefaults": {
+          "duration": 5,
+          "resolution": "1440p-sr",
+          "sound": false
+        }
+      },
+      {
+        "label": "1440P-SR · Sound enabled",
+        "unit": "/s",
+        "usd": 0.20309016,
+        "officialUsd": 0.2389296,
+        "discountText": "-15%",
+        "estimated": false,
+        "quoteDefaults": {
+          "duration": 5,
+          "resolution": "1440p-sr",
+          "sound": true
+        }
+      }
+    ]
+  },
+  "schemaUrl": "https://static.atlascloud.ai/model/schema/kwaivgi-kling-v3.0-pro-image-to-video.json",
+  "exampleUrl": "https://static.atlascloud.ai/model/example/kwaivgi-kling-v3.0-pro-image-to-video.json",
+  "readmeUrl": "https://static.atlascloud.ai/model/readme/kwaivgi-kling-v3.0-pro-image-to-video.md",
+  "coverUrl": "https://static.atlascloud.ai/uploads/models/1ab26565-a8a2-4294-a40f-c1249f73fc43.png",
+  "curated": {
+    "vertical": [
+      "influencer"
+    ]
+  }
+}

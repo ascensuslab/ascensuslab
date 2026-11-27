@@ -11,15 +11,6 @@
               "kwaivgi/kling-v3.0-std/image-to-video"
             ]
           },
-          "cfg_scale": {
-            "default": 0.5,
-            "description": "Flexibility in video generation; The higher the value, the lower the model's degree of flexibility, and the stronger the relevance to the user's prompt.",
-            "maximum": 1,
-            "minimum": 0,
-            "step": 0.01,
-            "type": "number",
-            "x-ui-component": "slider"
-          },
           "duration": {
             "default": 5,
             "description": "The duration of the generated media in seconds (3-15).",
@@ -48,11 +39,7 @@
             "x-ui-component": "uploader"
           },
           "image": {
-            "description": "Supported image formats: .jpg/.jpeg/.png. The size of the image file should not exceed 10MB, the width and height of the image should be no less than 300px, and the aspect ratio of the image should be between 1:2.5 and 2.5:1.",
-            "type": "string"
-          },
-          "negative_prompt": {
-            "description": "The negative prompt for the generation.",
+            "description": "Supported image formats: .jpg/.jpeg/.png. The size of the image file should not exceed 50MB, the width and height of the image should be no less than 300px, and the aspect ratio of the image should be between 1:2.5 and 2.5:1.",
             "type": "string"
           },
           "prompt": {
@@ -65,34 +52,14 @@
             "type": "boolean",
             "default": true
           },
-          "resolution": {
-            "default": "720P",
-            "description": "Native 720P uses the original Kling v3.0 Std route. 1080P-SR and 1440P-SR are FlashVSR super-resolution modes generated from the native 720P source.",
-            "type": "string",
-            "enum": [
-              "720P",
-              "1080P-SR",
-              "1440P-SR"
-            ],
-            "x-ui-component": "select"
-          },
           "multi_shot": {
             "type": "boolean",
-            "description": "Whether to enable multi-shot generation.",
+            "description": "Whether to enable multi-shot generation. When enabled, provide multi_prompt for custom per-shot storyboards; if multi_prompt is empty, the model splits the prompt into shots automatically.",
             "default": false
-          },
-          "shot_type": {
-            "type": "string",
-            "description": "Multi-shot mode. customize = caller provides per-shot prompts; intelligence = model auto-splits the top-level prompt into shots. Required when multi_shot=true.",
-            "enum": [
-              "customize",
-              "intelligence"
-            ],
-            "x-ui-component": "select"
           },
           "multi_prompt": {
             "type": "array",
-            "description": "Per-shot storyboards. Required when multi_shot=true and shot_type=customize. Sum of each shot's duration must equal the top-level duration; each shot duration must be >= 1.",
+            "description": "Per-shot storyboards, used when multi_shot=true (takes precedence over prompt). 1–6 shots; each shot needs a prompt (up to 512 characters) and a duration >= 1 second; the shot durations must sum to the top-level duration. Leave empty to let the model split the prompt into shots automatically.",
             "minItems": 1,
             "maxItems": 6,
             "items": {
@@ -122,8 +89,8 @@
           },
           "elements": {
             "type": "array",
-            "description": "Subject references (Atlas naming; maps to Kling 'element_list'). Each item either references an existing subject by element_id, or creates a new one inline with element_name + reference_type + frontal_image / refer_images / refer_videos (Atlas wrapper feature — backend creates the element via Kling's element API, then injects the resulting element_id). Mention subjects in prompt with <<<element_N>>> (1-based, matches array position). For kling-v3-omni: up to 3 elements.",
-            "maxItems": 6,
+            "description": "Subject references (Atlas naming; maps to Kling 'element_list'). Each item either references an existing subject by element_id, or creates a new one inline with element_name + reference_type + frontal_image / refer_images / refer_videos (Atlas wrapper feature — backend creates the element via Kling's element API, then injects the resulting element_id). Mention subjects in prompt with <<<element_N>>> (1-based, matches array position). For kling-v3-omni: up to 3 elements. When a first frame image is provided (always the case for image-to-video), at most 3 elements are supported.",
+            "maxItems": 3,
             "items": {
               "type": "object",
               "properties": {
@@ -268,59 +235,7 @@
                 "multi_shot"
               ]
             },
-            "then": {
-              "required": [
-                "shot_type"
-              ]
-            },
             "else": {
-              "required": [
-                "prompt"
-              ],
-              "properties": {
-                "shot_type": {
-                  "x-hidden": true
-                },
-                "multi_prompt": {
-                  "x-hidden": true
-                }
-              }
-            }
-          },
-          {
-            "if": {
-              "properties": {
-                "shot_type": {
-                  "const": "customize"
-                }
-              },
-              "required": [
-                "shot_type"
-              ]
-            },
-            "then": {
-              "required": [
-                "multi_prompt"
-              ],
-              "properties": {
-                "prompt": {
-                  "x-hidden": true
-                }
-              }
-            }
-          },
-          {
-            "if": {
-              "properties": {
-                "shot_type": {
-                  "const": "intelligence"
-                }
-              },
-              "required": [
-                "shot_type"
-              ]
-            },
-            "then": {
               "required": [
                 "prompt"
               ],
@@ -340,16 +255,12 @@
         "x-order-properties": [
           "model",
           "prompt",
-          "negative_prompt",
           "image",
           "end_image",
           "multi_shot",
-          "shot_type",
           "multi_prompt",
           "elements",
-          "resolution",
           "duration",
-          "cfg_scale",
           "sound"
         ],
         "example": {

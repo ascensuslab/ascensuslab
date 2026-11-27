@@ -61,6 +61,7 @@ export const VENDOR: Record<string, string> = {
   "ltx-2.3-quality": "LTX",
   luma: "Luma",
   "meshy-v7": "Meshy",
+  "meshy-v7.1": "Meshy",
   microsoft: "Microsoft",
   minimax: "MiniMax",
   nvidia: "NVIDIA",

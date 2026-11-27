@@ -1,0 +1,18 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "google/gemini-omni-1.2-flash/video-edit",
+        "thinking_level": "default",
+        "seed": -1,
+        "prompt": "Convert videos into live-action footage",
+        "video": "https://static.atlascloud.ai/media/videos/f6a7d214399644628d03852aae6ada71.mp4"
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/43802411bc4d2260d10253be47d7d3f3.mp4"
+        ]
+      }
+    }
+  ]
+}

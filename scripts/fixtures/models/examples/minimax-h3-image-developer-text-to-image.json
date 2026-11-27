@@ -1,0 +1,22 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "minimax/h3-image-developer/text-to-image",
+        "size": "1280*736",
+        "num_images": 1,
+        "seed": -1,
+        "output_format": "jpeg",
+        "output_compression": 95,
+        "enable_sync_mode": false,
+        "enable_base64_output": false,
+        "prompt": "A vintage yellow taxi driving along a narrow highway suspended above an endless ocean, enormous waves frozen in the distance, cloudy sky opening to golden sunlight, surreal cinematic realism, wide-angle composition."
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/14a8973e9137a7ee509c27b00bd74989.jpeg"
+        ]
+      }
+    }
+  ]
+}

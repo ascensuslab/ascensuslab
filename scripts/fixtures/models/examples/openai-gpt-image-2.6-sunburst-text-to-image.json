@@ -1,0 +1,21 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "openai/gpt-image-2.6-sunburst/text-to-image",
+        "quality": "medium",
+        "size": "2048x1152",
+        "background": "auto",
+        "output_format": "png",
+        "moderation": "auto",
+        "n": 1,
+        "prompt": "A vintage beige desktop computer and mechanical keyboard resting on a moss-covered forest floor, tiny green plants growing between the keys, miniature flowers emerging from the ventilation slots, delicate mushrooms surrounding the monitor, sunlight filtering through tall trees, a forgotten digital world returning to nature, whimsical environmental storytelling, cinematic macro photography, photorealistic textures."
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/f009e0f6c9bd24d9a957f9dff8aef872.png"
+        ]
+      }
+    }
+  ]
+}

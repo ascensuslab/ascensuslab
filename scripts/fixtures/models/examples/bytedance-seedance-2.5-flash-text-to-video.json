@@ -1,0 +1,22 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "bytedance/seedance-2.5-flash/text-to-video",
+        "prompt": "A lone astronaut stands on the edge of an enormous alien ocean, watching a colossal ringed planet slowly rise above the horizon. The camera begins with an extreme wide shot, slowly pushing toward the astronaut as massive waves roll beneath the glowing sky. Cinematic anamorphic lens, atmospheric haze, deep blue shadows, golden sunlight, epic orchestral atmosphere, breathtaking scale.",
+        "duration": 5,
+        "resolution": "720p",
+        "ratio": "16:9",
+        "generate_audio": true,
+        "watermark": false,
+        "return_last_frame": false,
+        "output_format": "mp4"
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/4f6aa23099e2b834a8da8950e32909f6.mp4"
+        ]
+      }
+    }
+  ]
+}

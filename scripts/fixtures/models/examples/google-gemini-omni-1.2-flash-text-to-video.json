@@ -1,0 +1,20 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "google/gemini-omni-1.2-flash/text-to-video",
+        "duration": 10,
+        "aspect_ratio": "16:9",
+        "resolution": "720p",
+        "thinking_level": "default",
+        "seed": -1,
+        "prompt": "A small wooden house sits quietly in a green countryside during a gentle summer rain. Warm light glows through the windows as smoke rises from the chimney. The camera slowly approaches the house through a field of wildflowers. Raindrops fall on the lens, a cat appears on the windowsill, and the clouds gradually open to reveal golden sunlight. Heartwarming storytelling, gentle camera movement, cinematic realism."
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/videos/6c94561f1fecce1f994e486233227879.mp4"
+        ]
+      }
+    }
+  ]
+}

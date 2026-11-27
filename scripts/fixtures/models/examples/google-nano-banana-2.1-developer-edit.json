@@ -1,0 +1,29 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "google/nano-banana-2.1-developer/edit",
+        "aspect_ratio": "16:9",
+        "resolution": "1k",
+        "thinking_level": "default",
+        "enable_web_search": false,
+        "enable_image_search": false,
+        "media_resolution": "default",
+        "top_p": 0.95,
+        "temperature": 1,
+        "seed": -1,
+        "enable_sync_mode": false,
+        "enable_base64_output": false,
+        "reference_images": [
+          "https://static.atlascloud.ai/media/images/6842c90d3c7560ed9752544713d5a86f.jpg"
+        ],
+        "prompt": "Transformed into a stylish poster based on the image."
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/d9ebe092027f725234bd8d03f62ac301.png"
+        ]
+      }
+    }
+  ]
+}

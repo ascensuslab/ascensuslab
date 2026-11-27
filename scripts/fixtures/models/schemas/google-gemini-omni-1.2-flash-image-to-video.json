@@ -1,0 +1,283 @@
+{
+  "info": {
+    "title": "AtlasCloud API",
+    "version": "1.0.0",
+    "description": "The AtlasCloud API."
+  },
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/v1/model/generateVideo": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PredictionResponse"
+                }
+              }
+            },
+            "description": "The request status."
+          }
+        }
+      },
+      "x-api-name": "model_run"
+    },
+    "/api/v1/model/prediction/{request_id}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "description": "Request ID",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PredictionResponse"
+                }
+              }
+            },
+            "description": "Result of the request."
+          }
+        }
+      },
+      "x-api-name": "model_result"
+    }
+  },
+  "components": {
+    "schemas": {
+      "Input": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "model name",
+            "default": "google/gemini-omni-1.2-flash/image-to-video"
+          },
+          "prompt": {
+            "description": "Text prompt for generation. Describes the target content, style, camera language, or character actions. Maximum 20,000 characters.",
+            "type": "string"
+          },
+          "image": {
+            "description": "The first frame of the generated video. Supported formats: PNG, JPEG, JPG, WebP. Limited to 20MB. Supports both a public URL and a base64-encoded image.",
+            "type": "string",
+            "format": "uri",
+            "x-ui-component": "uploader"
+          },
+          "last_image": {
+            "description": "The last frame of the generated video. The model interpolates the shot between image and last_image. Requires image to be set. When last_image is set, duration must be 10 seconds or less. Supported formats: PNG, JPEG, JPG, WebP. Limited to 20MB. Supports both a public URL and a base64-encoded image.",
+            "type": "string",
+            "format": "uri",
+            "x-ui-component": "uploader"
+          },
+          "duration": {
+            "default": 10,
+            "description": "The duration of the generated video in seconds, in 1-second steps from 3 to 15. When last_image is set (first-and-last-frame interpolation), the maximum is 10 seconds.",
+            "maximum": 15,
+            "minimum": 3,
+            "type": "integer",
+            "x-ui-component": "select"
+          },
+          "aspect_ratio": {
+            "default": "16:9",
+            "description": "The aspect ratio of the generated video.",
+            "enum": [
+              "16:9",
+              "9:16"
+            ],
+            "type": "string",
+            "x-placeholder": "Select one",
+            "x-ui-component": "select"
+          },
+          "resolution": {
+            "default": "720p",
+            "description": "The resolution of the generated video. 360p is a fast, low-cost draft mode for previewing a shot; 1080p and 4k are upscaled from the natively generated frames.",
+            "enum": [
+              "360p",
+              "720p",
+              "1080p",
+              "4k"
+            ],
+            "type": "string",
+            "x-placeholder": "Select one",
+            "x-ui-component": "select"
+          },
+          "thinking_level": {
+            "description": "Controls the amount of internal reasoning the model performs before generating a response. Higher levels may improve quality on complex tasks but increase latency.",
+            "default": "default",
+            "enum": [
+              "default",
+              "high",
+              "low"
+            ],
+            "type": "string"
+          },
+          "seed": {
+            "default": -1,
+            "description": "The random seed to use for the generation. -1 means a random seed will be used.",
+            "type": "integer",
+            "x-advanced": true
+          }
+        },
+        "required": [
+          "model",
+          "prompt",
+          "image"
+        ],
+        "type": "object",
+        "allOf": [
+          {
+            "if": {
+              "required": [
+                "last_image"
+              ]
+            },
+            "then": {
+              "required": [
+                "image"
+              ]
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "last_image"
+              ]
+            },
+            "then": {
+              "properties": {
+                "duration": {
+                  "maximum": 10
+                }
+              }
+            }
+          }
+        ],
+        "x-order-properties": [
+          "model",
+          "prompt",
+          "image",
+          "last_image",
+          "duration",
+          "aspect_ratio",
+          "resolution",
+          "thinking_level",
+          "seed"
+        ]
+      },
+      "PredictionResponse": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "description": "HTTP status code of the response.",
+            "type": "integer"
+          },
+          "message": {
+            "description": "Human-readable message; non-empty on failure.",
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "description": "Unique identifier for the prediction.",
+                "type": "string"
+              },
+              "model": {
+                "description": "Model ID used for the prediction.",
+                "type": "string"
+              },
+              "outputs": {
+                "description": "Array of URLs to the generated content. Null when status is not completed.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "nullable": true
+              },
+              "urls": {
+                "description": "Object containing related API endpoints.",
+                "type": "object",
+                "properties": {
+                  "get": {
+                    "description": "URL to poll for the prediction result.",
+                    "type": "string",
+                    "format": "uri"
+                  }
+                }
+              },
+              "has_nsfw_contents": {
+                "description": "Array of boolean values indicating NSFW detection for each output. Null if not applicable.",
+                "type": "array",
+                "items": {
+                  "type": "boolean"
+                },
+                "nullable": true
+              },
+              "status": {
+                "description": "Status of the task: created, processing, completed, timeout, or failed.",
+                "type": "string"
+              },
+              "created_at": {
+                "description": "ISO timestamp of when the request was created (e.g., \"2023-04-01T12:34:56.789Z\").",
+                "format": "date-time",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if the task failed, empty string otherwise.",
+                "type": "string"
+              },
+              "error_code": {
+                "description": "Error code if the task failed.",
+                "type": "integer"
+              },
+              "executionTime": {
+                "description": "Total execution time in milliseconds.",
+                "type": "number"
+              },
+              "timings": {
+                "description": "Detailed timing breakdown.",
+                "type": "object",
+                "properties": {
+                  "inference": {
+                    "description": "Inference time in milliseconds.",
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "apiKeyAuth": {
+        "in": "header",
+        "name": "Authorization",
+        "type": "apiKey"
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "https://api.atlascloud.ai"
+    }
+  ]
+}

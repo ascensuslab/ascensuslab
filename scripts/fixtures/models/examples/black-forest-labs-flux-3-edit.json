@@ -1,0 +1,23 @@
+{
+  "examples": [
+    {
+      "inputs": {
+        "model": "black-forest-labs/flux-3/edit",
+        "aspect_ratio": "auto",
+        "resolution": "768sq",
+        "enable_prompt_expansion": false,
+        "output_format": "jpeg",
+        "safety_tolerance": 2,
+        "reference_images": [
+          "https://static.atlascloud.ai/media/images/a71cf196c4f3aa20074fce8f7d89add9.jpg"
+        ],
+        "prompt": "Transform the poster into a live-action poster."
+      },
+      "outputs": {
+        "outputs": [
+          "https://static.atlascloud.ai/media/images/99684d56425647ad75ea5f14347ade8f.jpg"
+        ]
+      }
+    }
+  ]
+}

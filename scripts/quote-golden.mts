@@ -242,9 +242,12 @@ check("E overlayPrice: a row newer than the snapshot → its price", catalog.ove
 check("E overlayPrice: an older row → the snapshot's", catalog.overlayPrice(wanEntry, { price: moved, synced_at: older }, snapAt) === wanEntry.price);
 check("E overlayPrice: no row / a row that is not a price → the snapshot's",
   catalog.overlayPrice(wanEntry, null, snapAt) === wanEntry.price && catalog.overlayPrice(wanEntry, { price: { x: 1 } as Any, synced_at: newer }, snapAt) === wanEntry.price);
-await catalog.refreshPrices({ force: true, read: async () => [{ model_id: WAN, price: moved, synced_at: newer }, { model_id: SD, price: getCatalogEntry(SD)!.price, synced_at: older }] });
+// the older row is told apart by its own priceVersion (the snapshot's record carries one since the 2026-11-27 sync)
+const sdSnapPrice = getCatalogEntry(SD)!.price;
+const sdOlder = { ...sdSnapPrice, priceVersion: "sha256:older-row" };
+await catalog.refreshPrices({ force: true, read: async () => [{ model_id: WAN, price: moved, synced_at: newer }, { model_id: SD, price: sdOlder, synced_at: older }] });
 check("E refreshPrices: the newer row overlays the entry (getCatalogEntry, listCatalog)", getCatalogEntry(WAN)!.price === moved && catalog.listCatalog({ all: true }).find((e) => e.id === WAN)!.price === moved);
-check("E the older row is ignored", getCatalogEntry(SD)!.price.rows.length > 0 && getCatalogEntry(SD)!.price.priceVersion === undefined);
+check("E the older row is ignored (the snapshot's own price stays, not the row's)", getCatalogEntry(SD)!.price === sdSnapPrice && getCatalogEntry(SD)!.price.rows.length > 0 && getCatalogEntry(SD)!.price.priceVersion !== sdOlder.priceVersion);
 check("E \"prices as of\" = the newest (the row's)", catalog.snapshotSyncedAt() === newer, catalog.snapshotSyncedAt());
 check("E the estimate reads the overlaid tier (the workflow node's figure: 720p 10 s × $0.111)", estimateUsd(pseudo(WAN), { resolution: "720P", duration: 10 }).usd === 1.11);
 await catalog.refreshPrices({ force: true, read: async () => { throw new Error("relation \"model_prices\" does not exist"); } });
@@ -258,7 +261,10 @@ catalog.clearPriceOverlay();
 const list = JSON.parse(readFileSync(join(FIX, "pricing-list.json"), "utf8")) as { data: Obj[] };
 for (const id of [WAN, SD, NANO]) {
   const p = priceFromRecord(list.data.find((x) => x.id === id));
-  const snap = getCatalogEntry(id)!.price;
+  // the list (measured 2026-10-21) against a snapshot of its time: Seedance's price moved in the 2026-11-27 sync, so its
+  // record is the frozen pre-sync one (scripts/fixtures/models/frozen/records/, README there); Wan's and Nano's still match
+  const frozen = join(ROOT, "scripts/fixtures/models/frozen/records", `${id.replaceAll("/", "-")}.json`);
+  const snap = id === SD ? (JSON.parse(readFileSync(frozen, "utf8")) as { price: Any }).price : getCatalogEntry(id)!.price;
   // the snapshot (synced 2026-10-06) predates E3's explanation lines: everything else is the same
   const core = (x: Any) => ({ category: x.category, label: x.label, lowestText: x.lowestText, discount: x.discount, rows: x.rows.map((r: Any) => ({ label: r.label, unit: r.unit, usd: r.usd, officialUsd: r.officialUsd, discountText: r.discountText, estimated: r.estimated, quoteDefaults: r.quoteDefaults })) });
   check(`E the list's record → the snapshot's own price for ${id.split("/")[1]} (+ the explanation lines)`, eq(core(p), core(snap)) && (p.explanation?.length ?? 0) > 0, { p: core(p), snap: core(snap) });

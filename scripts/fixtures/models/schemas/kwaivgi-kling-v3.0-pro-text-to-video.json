@@ -19,15 +19,6 @@
             "type": "string",
             "x-ui-component": "select"
           },
-          "cfg_scale": {
-            "default": 0.5,
-            "description": "Flexibility in video generation; The higher the value, the lower the model's degree of flexibility, and the stronger the relevance to the user's prompt.",
-            "maximum": 1,
-            "minimum": 0,
-            "step": 0.01,
-            "type": "number",
-            "x-ui-component": "slider"
-          },
           "duration": {
             "default": 5,
             "description": "The duration of the generated media in seconds (3-15).",
@@ -49,10 +40,6 @@
             "type": "integer",
             "x-ui-component": "select"
           },
-          "negative_prompt": {
-            "description": "The negative prompt for the generation.",
-            "type": "string"
-          },
           "prompt": {
             "description": "The positive prompt for the generation.",
             "type": "string",
@@ -66,21 +53,12 @@
           },
           "multi_shot": {
             "type": "boolean",
-            "description": "Whether to enable multi-shot generation.",
+            "description": "Whether to enable multi-shot generation. When enabled, provide multi_prompt for custom per-shot storyboards; if multi_prompt is empty, the model splits the prompt into shots automatically.",
             "default": false
-          },
-          "shot_type": {
-            "type": "string",
-            "description": "Multi-shot mode. customize = caller provides per-shot prompts; intelligence = model auto-splits the top-level prompt into shots. Required when multi_shot=true.",
-            "enum": [
-              "customize",
-              "intelligence"
-            ],
-            "x-ui-component": "select"
           },
           "multi_prompt": {
             "type": "array",
-            "description": "Per-shot storyboards. Required when multi_shot=true and shot_type=customize. Sum of each shot's duration must equal the top-level duration; each shot duration must be >= 1.",
+            "description": "Per-shot storyboards, used when multi_shot=true (takes precedence over prompt). 1–6 shots; each shot needs a prompt (up to 512 characters) and a duration >= 1 second; the shot durations must sum to the top-level duration. Leave empty to let the model split the prompt into shots automatically.",
             "minItems": 1,
             "maxItems": 6,
             "items": {
@@ -121,59 +99,7 @@
                 "multi_shot"
               ]
             },
-            "then": {
-              "required": [
-                "shot_type"
-              ]
-            },
             "else": {
-              "required": [
-                "prompt"
-              ],
-              "properties": {
-                "shot_type": {
-                  "x-hidden": true
-                },
-                "multi_prompt": {
-                  "x-hidden": true
-                }
-              }
-            }
-          },
-          {
-            "if": {
-              "properties": {
-                "shot_type": {
-                  "const": "customize"
-                }
-              },
-              "required": [
-                "shot_type"
-              ]
-            },
-            "then": {
-              "required": [
-                "multi_prompt"
-              ],
-              "properties": {
-                "prompt": {
-                  "x-hidden": true
-                }
-              }
-            }
-          },
-          {
-            "if": {
-              "properties": {
-                "shot_type": {
-                  "const": "intelligence"
-                }
-              },
-              "required": [
-                "shot_type"
-              ]
-            },
-            "then": {
               "required": [
                 "prompt"
               ],
@@ -192,13 +118,10 @@
         "x-order-properties": [
           "model",
           "prompt",
-          "negative_prompt",
           "multi_shot",
-          "shot_type",
           "multi_prompt",
           "duration",
           "aspect_ratio",
-          "cfg_scale",
           "sound"
         ]
       },
