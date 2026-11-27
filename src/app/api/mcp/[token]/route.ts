@@ -72,7 +72,7 @@ async function handle(req: NextRequest, { params }: { params: Promise<{ token: s
     tokenId: t.tokenId,
     tokenName: t.tokenName,
     admin: db,
-    guard: t.role === "member" ? capGuard(guard, (est) => checkMemberCap(db, { id: t.userId, actorId: t.actorId, role: t.role }, est)) : guard,
+    guard: t.role === "manager" ? capGuard(guard, (est) => checkMemberCap(db, { id: t.userId, actorId: t.actorId, role: t.role }, est)) : guard,
     deadlineMs: started + (maxDuration - DEADLINE_MARGIN_S) * 1000,
   };
   return serveMcpPost(req, buildServer(ctx), (err) =>

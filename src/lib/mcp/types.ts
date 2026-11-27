@@ -20,7 +20,7 @@ export type McpCtx = {
   /** the actor columns exist (the token's profile answered account_id) */
   actorColumns?: boolean;
   /** the token's person's role on the account (a member: capped per day, the keys read-only); absent = the owner */
-  role?: "owner" | "member";
+  role?: "owner" | "manager";
   /** api_tokens.id — what params.via.token stamps */
   tokenId: string;
   tokenName: string;

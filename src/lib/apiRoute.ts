@@ -174,7 +174,7 @@ async function assertActive(userId: string): Promise<Identity> {
       throw new SessionRefusal(403, ACCOUNT_DEACTIVATED);
     }
     // the seat's role is its members row's — an owner seat is an owner everywhere; no row → member
-    who = { ...who, name: str(m?.display_name) ?? who.name, role: m?.role === "owner" ? "owner" : "member" };
+    who = { ...who, name: str(m?.display_name) ?? who.name, role: m?.role === "owner" ? "owner" : "manager" };
   }
   // the account's owner-id set — one read beside the identity's, remembered with it. Unread → 503 in words (fails closed —
   // never a silent narrowing)

@@ -70,7 +70,7 @@ const capOf = (v: unknown): number => {
   const n = Number(v);
   return Number.isFinite(n) && n >= 0 ? n : MEMBER_CAP_DEFAULT_USD;
 };
-const roleOf = (v: unknown): TeamRole => (v === "member" ? "member" : "owner");
+const roleOf = (v: unknown): TeamRole => (v === "owner" ? "owner" : "manager");
 
 async function rowsOf(admin: SupabaseClient, accountId: string): Promise<MemberRow[]> {
   const { data, error } = await admin.from("account_members").select(MEMBER_COLS).eq("account_id", accountId).order("added_at", { ascending: true }).limit(500);
@@ -119,7 +119,7 @@ function individualSeed(accountId: string, actor: { id: string; name: string; ro
 }
 
 /** The (app) layout's seed. `actor` = the signed-in person as the profile read says. Any failure → the individual seed
- *  (no teams to switch to). A SEAT's role is its members row's; the layout passes "member" for anyone acting for another
+ *  (no teams to switch to). A SEAT's role is its members row's; the layout passes "manager" for anyone acting for another
  *  account. Includes the workspaces — personal + the teams they hold a live seat on (each named by its self row). */
 export async function readTeamSeed(admin: SupabaseClient, accountId: string, actor: { id: string; name: string; role: TeamRole }): Promise<TeamSeed> {
   try {
@@ -206,7 +206,7 @@ export async function listMembers(admin: SupabaseClient, accountId: string): Pro
     name: r.display_name,
     username: names.get(r.member_user_id) ?? null,
     role: roleOf(r.role),
-    dailyCapUsd: r.role === "member" ? capOf(r.daily_cap_usd) : null,
+    dailyCapUsd: roleOf(r.role) === "manager" ? capOf(r.daily_cap_usd) : null,
     addedAt: r.added_at,
     removedAt: r.removed_at,
   }));
@@ -286,7 +286,7 @@ async function writeSeat(admin: SupabaseClient, accountId: string, personId: str
       member_user_id: personId,
       role: input.role,
       display_name: input.displayName,
-      daily_cap_usd: input.role === "member" ? input.dailyCapUsd : MEMBER_CAP_DEFAULT_USD,
+      daily_cap_usd: input.role === "manager" ? input.dailyCapUsd : MEMBER_CAP_DEFAULT_USD,
       added_by: by,
       added_at: new Date().toISOString(),
       removed_at: null,
@@ -471,13 +471,13 @@ async function liveSeat(admin: SupabaseClient, accountId: string, id: string): P
 /** a live MEMBER of the account (an owner's cap is not set here) */
 async function memberRow(admin: SupabaseClient, accountId: string, id: string): Promise<MemberRow> {
   const r = await liveSeat(admin, accountId, id);
-  if (r.role !== "member") throw new TeamRefusal(TEAM_COPY.ownerFixed, 400);
+  if (roleOf(r.role) !== "manager") throw new TeamRefusal(TEAM_COPY.ownerFixed, 400);
   return r;
 }
 
 export async function setMemberCap(admin: SupabaseClient, accountId: string, id: string, usd: number): Promise<void> {
   await memberRow(admin, accountId, id);
-  const { error } = await admin.from("account_members").update({ daily_cap_usd: usd }).eq("account_id", accountId).eq("member_user_id", id).eq("role", "member");
+  const { error } = await admin.from("account_members").update({ daily_cap_usd: usd }).eq("account_id", accountId).eq("member_user_id", id).neq("role", "owner");
   check(error, "cap write");
 }
 

@@ -1,11 +1,11 @@
 "use client";
 
 // Members (docs/TEAM.md "The Members page"): a box on Settings (`/settings#members`), for the account's OWNER only
-// (SettingsPage mounts it when useTeam().role is owner — an owner seat too). One login per person; Owner + Member; a
+// (SettingsPage mounts it when useTeam().role is owner — an owner seat too). One login per person; Owner + Manager; a
 // per-member daily cap on the team's keys. No password field anywhere — the box never sees one.
-//   the list        each person: name · username · Owner / Member · today's spend · the cap (members) · added on —
+//   the list        each person: name · username · Owner / Manager · today's spend · the cap (managers) · added on —
 //                   removed ones last, dimmed
-//   Add to the team "Add someone by email": Email · Name · Role (Owner / Member) · Daily cap (members) → POST
+//   Add to the team "Add someone by email": Email · Name · Role (Owner / Manager) · Daily cap (managers) → POST
 //                   /api/account/members { email, display_name, role, daily_cap_usd? } — the SERVER makes the login when
 //                   there is none and emails the invitation; the toast by the answer's `added`: "<name> added — the email
 //                   is on its way" (a login that exists) or "<name> invited — the email is on its way" (a login made);
@@ -32,7 +32,7 @@ export const MEMBERS_ANCHOR = "members";
 
 /** the Add form's fields as typed */
 export type InviteForm = { email: string; display_name: string; role: TeamRole; daily_cap_usd: string };
-export const EMPTY_INVITE: InviteForm = { email: "", display_name: "", role: "member", daily_cap_usd: String(MEMBER_CAP_DEFAULT_USD) };
+export const EMPTY_INVITE: InviteForm = { email: "", display_name: "", role: "manager", daily_cap_usd: String(MEMBER_CAP_DEFAULT_USD) };
 /** POST's answer (which path the add took: "new" — a login made — or "existing") */
 type InviteAnswer = MembersAnswer & { added?: "new" | "existing" };
 
@@ -123,7 +123,7 @@ export function useMembersBox(): MembersBoxState & MembersBoxActions {
       }
       void (async () => {
         const { email, displayName, role, dailyCapUsd } = read.ok;
-        const a = await write("POST", { email, display_name: displayName, role, ...(role === "member" ? { daily_cap_usd: dailyCapUsd } : {}) });
+        const a = await write("POST", { email, display_name: displayName, role, ...(role === "manager" ? { daily_cap_usd: dailyCapUsd } : {}) });
         if (!a) return;
         setFormState(null);
         setFormError(null);
@@ -190,7 +190,7 @@ export function MembersBoxView({ s, meId, accountId = "" }: { s: MembersBoxState
             {data.members.map((m) => {
               const editing = s.capEdit?.id === m.id;
               // a live member's cap; Remove on every live seat, owner or member — not the account's own row, not yours
-              const canCap = m.role === "member" && !m.removedAt;
+              const canCap = m.role === "manager" && !m.removedAt;
               const canRemove = !m.removedAt && m.id !== meId && m.id !== accountId;
               return (
                 <div key={m.id} className={`mb-row${m.removedAt ? " gone" : ""}`} role="listitem" data-member={m.id} data-role={m.role}>
@@ -200,9 +200,9 @@ export function MembersBoxView({ s, meId, accountId = "" }: { s: MembersBoxState
                     {m.username && <span className="un">{m.username}</span>}
                   </div>
                   <span className="role" data-member-role>{m.removedAt ? TEAM_COPY.removed : roleWord(m.role)}</span>
-                  <span className="spent" data-member-spent>{m.role === "member" && !m.removedAt ? TEAM_COPY.spentToday(fmtUsd(m.spentTodayUsd)) : ""}</span>
+                  <span className="spent" data-member-spent>{m.role === "manager" && !m.removedAt ? TEAM_COPY.spentToday(fmtUsd(m.spentTodayUsd)) : ""}</span>
                   <span className="cap" data-member-cap>
-                    {m.role === "member" && m.dailyCapUsd !== null ? TEAM_COPY.capOf(fmtUsd(m.dailyCapUsd)) : m.role === "owner" ? TEAM_COPY.noCap : ""}
+                    {m.role === "manager" && m.dailyCapUsd !== null ? TEAM_COPY.capOf(fmtUsd(m.dailyCapUsd)) : m.role === "owner" ? TEAM_COPY.noCap : ""}
                   </span>
                   <span className="added">{TEAM_COPY.addedOn(dateOf(m.addedAt))}</span>
                   {(canCap || canRemove) && (
@@ -288,7 +288,7 @@ export function MembersBoxView({ s, meId, accountId = "" }: { s: MembersBoxState
                 ))}
               </div>
             </div>
-            {form.role === "member" && field("daily_cap_usd", TEAM_COPY.cap, "text", { inputMode: "decimal" })}
+            {form.role === "manager" && field("daily_cap_usd", TEAM_COPY.cap, "text", { inputMode: "decimal" })}
             <span className="cn-dim mb-hint" data-member-hint>{TEAM_COPY.inviteHint}</span>
             {s.formError && <span className="cn-dim mb-bad" role="alert" data-member-form-error>{s.formError}</span>}
             <div className="cn-row">
