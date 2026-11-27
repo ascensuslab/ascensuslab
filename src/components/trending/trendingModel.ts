@@ -12,6 +12,7 @@
 // `queued` (absent → never).
 
 import { runShortId } from "@/lib/displayIds";
+import { savedOnDate } from "@/lib/team";
 import { keysOfItem } from "@/lib/trending/marks";
 import type { AccountType, AccountTypeProfile, TrendingCopy, TrendingItem, TrendingProfile, TrendingRef } from "@/lib/trending/types";
 import type { LbItem, LbRow } from "@/components/lightbox/lightboxModel";
@@ -460,9 +461,9 @@ export type ReelTile = {
   carousel: boolean;
   /** our character's chip (Trending only — the library is one profile, one character) */
   chip: { name: string; avatar: string | null; tip: string } | null;
-  /** who added the trend, the small tag right of the region code ("Adam" · "@handle"; the tip is the full label) —
-   *  Trending and Saved, not a profile's library */
-  by: { name: string; tip: string } | null;
+  /** who added the trend and when, the small tag right of the region code ("Adam" · "@handle", "27 Nov"; the tip is the
+   *  full label) — Trending and Saved, not a profile's library */
+  by: { name: string; date: string; tip: string } | null;
   mark: TileMark;
   handle: string;
   href: string | null;
@@ -649,13 +650,15 @@ export function addedByOf(it: Pick<TrendingItem, "added_by">): { key: string; la
   const prof = id.match(/^profile:@?(.+)$/i);
   return { key: id, label: prof ? TR_COPY.followedProfile(prof[1]) : it.added_by.name || id };
 }
-/** the tile's "who added" tag: a member's first name, a followed profile's @handle; null = nobody known */
-export function addedTagOf(it: Pick<TrendingItem, "added_by">): { name: string; tip: string } | null {
+/** the tile's "who added" tag: a member's first name, a followed profile's @handle, and the day it reached the feed
+ *  ("27 Nov"); null = nobody known */
+export function addedTagOf(it: Pick<TrendingItem, "added_by" | "created_at">): { name: string; date: string; tip: string } | null {
   const a = addedByOf(it);
   if (!a) return null;
   const prof = a.key.match(/^profile:@?(.+)$/i);
   const name = prof ? `@${prof[1]}` : a.label.split(/\s+/)[0];
-  return { name, tip: `${TR_COPY.addedBy}: ${a.label}` };
+  const date = savedOnDate(it.created_at);
+  return { name, date, tip: `${TR_COPY.addedBy}: ${date ? `${a.label} · ${date}` : a.label}` };
 }
 const addedMatches = (it: TrendingItem, want: string): boolean => {
   const a = addedByOf(it);
