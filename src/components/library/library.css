@@ -285,7 +285,7 @@
    Move to listing her folders ("Anna Lush · Clean · gym girl"), the New folder field under one of her folders, her character
    page's folder strip (All · her Clean folders, each with LB4's "…" · New folder). No new colours, no new fonts. ── */
 .lib-chips{display:flex;flex-wrap:wrap;gap:6px;padding:0 0 12px}
-.lib-chip{height:26px;flex:none;box-sizing:border-box;padding:0 10px;border:0;border-radius:13px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);
+.lib-chip{height:var(--h-ctl);flex:none;box-sizing:border-box;padding:0 10px;border:0;border-radius:var(--r-thumb);background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);
   display:inline-flex;align-items:center;gap:5px;font:inherit;font-size:12px;font-weight:500;color:var(--m-mute);white-space:nowrap;cursor:pointer}
 .lib-chip:hover:not(:disabled){background:var(--m-glass-2);color:var(--m-ink)}
 .lib-chip.on,.lib-chip.on:hover:not(:disabled){background:var(--m-btn);color:var(--m-on-btn);box-shadow:none;font-weight:600}
@@ -297,11 +297,11 @@
 /* the detail's kind chip and its menu (Tag as) */
 .libp-dbody .kv[data-row="tags"] .v{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
 .libp-dbody .libp-kwrap{display:inline-flex}
-.libp-kind{height:22px;flex:none;padding:0 8px;border:0;border-radius:11px;background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge-2);
+.libp-kind{height:22px;flex:none;padding:0 8px;border:0;border-radius:var(--r-thumb);background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge-2);
   display:inline-flex;align-items:center;gap:4px;font:inherit;font-size:12px;font-weight:600;color:var(--m-ink);cursor:pointer}
 .libp-kind:hover:not(:disabled){background:var(--m-glass-3)}
 .libp-kind:disabled{cursor:default;opacity:.45}
-.libp-dbody.ph .libp-kind{height:30px;padding:0 12px;border-radius:15px;font-size:14px}
+.libp-dbody.ph .libp-kind{height:30px;padding:0 12px;border-radius:var(--r-thumb);font-size:14px}
 .lib-menu.libp-amenu{width:300px}
 /* the detail's Add to… / Move to menus (300 wide) hang from the actions row, not from their button — inside the 360 panel */
 .libp-dbody .acts{position:relative}
@@ -325,7 +325,7 @@
 .chl-chipw:hover>.chl-more,.chl-chipw:focus-within>.chl-more,.chl-chipw.open>.chl-more{opacity:1}
 .chl-chipw>.lib-chip.on+.chl-more{color:var(--m-on-btn);background:transparent}
 .libp-root.phone .chl-strip{padding:0 14px 10px}
-.libp-root.phone .chl-strip .lib-chip{height:32px;padding:0 12px;border-radius:16px;font-size:13.5px}
+.libp-root.phone .chl-strip .lib-chip{height:32px;padding:0 12px;border-radius:var(--r-thumb);font-size:13.5px}
 .libp-root.phone .chl-chipw>.lib-chip{padding-right:32px}
 .libp-root.phone .chl-chipw>.lib-fmore.chl-more{top:6px}
 
@@ -360,6 +360,6 @@
 .lib-drag-ghost .t{position:absolute;left:calc(8px + var(--i) * 6px);top:calc(22px - var(--i) * 6px);width:96px;height:171px;box-sizing:border-box;border-radius:6px;overflow:hidden;background:#fff;
   box-shadow:0 0 0 1px var(--m-edge-2),var(--m-lift)}
 .lib-drag-ghost .t img{display:block;width:100%;height:100%;object-fit:contain}
-.lib-drag-ghost .n{position:absolute;right:calc(14px - var(--k) * 6px);top:calc(12px - var(--k) * 6px);min-width:20px;height:20px;box-sizing:border-box;padding:0 6px;border-radius:10px;
+.lib-drag-ghost .n{position:absolute;right:calc(14px - var(--k) * 6px);top:calc(12px - var(--k) * 6px);min-width:20px;height:20px;box-sizing:border-box;padding:0 6px;border-radius:var(--r-icon);
   display:flex;align-items:center;justify-content:center;background:var(--m-solid);color:var(--m-ink);box-shadow:0 0 0 1px var(--m-solid-edge),var(--m-lift);
   font-size:11px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
