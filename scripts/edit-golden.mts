@@ -40,6 +40,7 @@ const pasted: Mark = { t: "image", url: `${S}/hoops.png`, x: 10, y: 20, w: 300, 
 check("a picture on top reads back; one without a size or a web address is dropped", readMarks([pasted, { t: "image", url: "data:x", x: 0, y: 0, w: 5, h: 5 }, { t: "image", url: `${S}/x.png`, x: 0, y: 0, w: 0, h: 5 }]), [pasted]);
 check("a picture put on top: a third of the width, its own shape, in the middle", placedImage(`${S}/p.png`, { w: 400, h: 200 }, { w: 1500, h: 2000 }), { t: "image", url: `${S}/p.png`, x: 500, y: 875, w: 500, h: 250 });
 check("a tall picture put on a wide one stays inside a third of the height", placedImage(`${S}/p.png`, { w: 100, h: 400 }, { w: 1600, h: 900 }), { t: "image", url: `${S}/p.png`, x: 763, y: 300, w: 75, h: 300 });
+check("a dropped picture is centred on the drop point", placedImage(`${S}/p.png`, { w: 400, h: 200 }, { w: 1500, h: 2000 }, [300, 400]), { t: "image", url: `${S}/p.png`, x: 50, y: 275, w: 500, h: 250 });
 check("the topmost picture under a point", [imageAt([pasted, box, { ...pasted, x: 200 }], 250, 50), imageAt([pasted], 5, 5), imageAt([box], 150, 100)], [2, -1, -1]);
 check("a box in any drag direction", boxOf(box), { x: 100, y: 50, w: 200, h: 150 });
 check("line widths follow the long edge", [strokeOf("s", 1000, 2000), strokeOf("m", 1000, 2000), strokeOf("l", 1000, 2000), strokeOf("s", 100, 100)], [8, 16, 30, 2]);

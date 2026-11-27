@@ -7,7 +7,7 @@
 // drag between them), and every Edit try below. A result can be edited again, or added as a reference.
 // The model gets the original with the marks painted in (render.ts, uploaded once per set of marks) as picture 1.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { mediaFieldsOf } from "@/lib/blueprints/model";
@@ -20,7 +20,7 @@ import type { ModelInfoAnswer } from "@/lib/models/types";
 import { runShortId } from "@/lib/displayIds";
 import { characterOfMedia, isShapeField, sentSettings, studioDefaults, type StudioPic } from "@/lib/studio/play";
 import {
-  EDIT_MODELS, EDIT_TRIES, MARKS_LINE, editModelOf, editNoteOf, editStampOf, markedKeyOf, newEditDraft, openedEditDraft, readEditDraft,
+  EDIT_MODELS, EDIT_TRIES, MARKS_LINE, PIC_DRAG_TYPE, editModelOf, editNoteOf, editStampOf, markedKeyOf, newEditDraft, openedEditDraft, readEditDraft,
   type EditDraft, type Mark,
 } from "@/lib/edit/edit";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -43,7 +43,8 @@ import { useTemplates } from "@/components/studio/play/useTemplates";
 import { useMediaSize } from "@/components/studio/play/useMediaSize";
 import { Media, buildStudioInputs, money, useNow } from "@/components/studio/play/shared";
 import { useIsPhone } from "@/lib/useIsPhone";
-import MarkCanvas from "./MarkCanvas";
+import MarkCanvas, { type Placed } from "./MarkCanvas";
+import { isOwnStorageUrl } from "@/lib/media";
 import Compare from "./Compare";
 import { markedFile } from "./render";
 
@@ -65,6 +66,26 @@ function saveDraft(d: EditDraft) {
   }
 }
 
+/** a picture of the page made draggable onto the canvas */
+function dragPic(p: StudioPic) {
+  return {
+    draggable: true,
+    onDragStart: (e: DragEvent<HTMLElement>) => {
+      e.dataTransfer.setData(PIC_DRAG_TYPE, JSON.stringify(p));
+      e.dataTransfer.setData("text/uri-list", p.url);
+      e.dataTransfer.effectAllowed = "copy";
+    },
+  };
+}
+const readDragPic = (raw: string): StudioPic | null => {
+  try {
+    const p = raw ? (JSON.parse(raw) as Partial<StudioPic>) : null;
+    return p && typeof p.url === "string" && isOwnStorageUrl(p.url) ? { url: p.url, kind: "image", label: p.label || "Picture", from: p.from || "" } : null;
+  } catch {
+    return null;
+  }
+};
+
 /** " · 3 marks · 1 picture on top" */
 function markCount(marks: readonly Mark[]): string {
   const pics = marks.filter((m) => m.t === "image").length;
@@ -83,7 +104,7 @@ export default function EditPage() {
   const [sending, setSending] = useState<"" | "marking" | "sending">("");
   const [sheet, setSheet] = useState<"picture" | "refs" | "layer" | null>(null);
   /** where a picture picked for the canvas goes (the drawing surface's put) */
-  const putLayer = useRef<((pic: { url: string; w: number; h: number }) => void) | null>(null);
+  const putLayer = useRef<((pic: Placed) => void) | null>(null);
   const [view, setView] = useState<"draw" | "result">("draw");
   const [sel, setSel] = useState<string | null>(null);
   const [errs, setErrs] = useState<Record<string, string>>({});
@@ -213,6 +234,39 @@ export default function EditPage() {
     putLayer.current = put;
     setSheet("layer");
   }, []);
+  // pictures dropped on the canvas: files from the computer (uploaded like the Add sheet's Upload), a picture dragged
+  // from this page, or a link to our storage. The data is read during the drop; the uploads follow.
+  const [adding, setAdding] = useState(0);
+  const dropPictures = (dt: DataTransfer, put: ((pic: Placed) => void) | null) => {
+    const raw = dt.getData(PIC_DRAG_TYPE);
+    const uri = (dt.getData("text/uri-list") || "").split("\n").map((x) => x.trim()).find((x) => x && !x.startsWith("#")) ?? "";
+    const files = [...dt.files].filter((f) => f.type.startsWith("image/"));
+    if (!raw && !uri && !files.length) return toast({ kind: "err", title: "Not a picture", detail: "Drop a picture file, or a picture from this page." });
+    setAdding((n) => n + 1);
+    (async () => {
+      const pics: StudioPic[] = [];
+      const own = readDragPic(raw);
+      if (own) pics.push(own);
+      else if (!files.length && uri) {
+        if (!isOwnStorageUrl(uri)) throw new Error("That picture is on another website. Save it and drop the file, or pick it with Picture.");
+        pics.push({ url: uri, kind: "image", label: "Dropped picture", from: "Drop" });
+      }
+      for (const f of files) pics.push({ url: await uploadFile(f), kind: "image", label: f.name.replace(/\.[^.]+$/, "").slice(0, 40) || "Upload", from: "Upload" });
+      if (!pics.length) return;
+      if (!put) {
+        setPicture(pics[0]);
+        if (pics.length > 1) toast({ kind: "ok", title: "The first picture is the canvas", detail: "Drop the others on it to put them on top." });
+        return;
+      }
+      for (const p of pics) {
+        const size = await imageSize(p.url);
+        if (!size) throw new Error(`${p.label}: its size could not be read.`);
+        put({ url: p.url, w: size.w, h: size.h });
+      }
+    })()
+      .catch((e: unknown) => toast({ kind: "err", title: "Not added to the canvas", detail: e instanceof Error ? e.message : String(e) }))
+      .finally(() => setAdding((n) => n - 1));
+  };
   const putPicked = (p: StudioPic) => {
     setSheet(null);
     if (p.kind !== "image") return toast({ kind: "err", title: "Pictures only", detail: "A video cannot go on the canvas." });
@@ -344,8 +398,8 @@ export default function EditPage() {
   const pickFirst = (
     <div className="bp-emptyout">
       <span className="ic">{Icon.image(26)}</span>
-      <b>Pick a picture to edit</b>
-      <span>Then draw on it what should change (a box, a circle, an arrow, a brush stroke, a word) or put other pictures on top of it.</span>
+      <b>Drop a picture here, or pick one</b>
+      <span>It becomes the canvas. Then draw on it what should change (a box, a circle, an arrow, a brush stroke, a word) or put other pictures on top of it.</span>
       <button type="button" className="bp-gen" onClick={() => setSheet("picture")}>
         {Icon.plus(14)} Pick a picture
       </button>
@@ -386,7 +440,7 @@ export default function EditPage() {
               </div>
               {picture ? (
                 <div className="ed-card">
-                  <button type="button" className="th" onClick={() => setView("draw")} title="Draw on it">
+                  <button type="button" className="th" onClick={() => setView("draw")} title="Draw on it" {...dragPic(picture)}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={thumbUrl(picture.url, 200)} onError={thumbFallback} alt="" />
                   </button>
@@ -416,7 +470,7 @@ export default function EditPage() {
               </div>
               <div className="bp-pics">
                 {refs.map((p, i) => (
-                  <div key={p.url} className="bp-pic st-pic" title={`${p.label} · ${p.from}`}>
+                  <div key={p.url} className="bp-pic st-pic" title={`${p.label} · ${p.from} · drag it onto the canvas to put it on top`} {...dragPic(p)}>
                     <span className="th">
                       <Media url={p.url} kind={p.kind} />
                       <span className="n">{i + 2}</span>
@@ -538,7 +592,7 @@ export default function EditPage() {
               ) : null}
             </div>
             {view === "draw" ? (
-              <MarkCanvas url={picture?.url ?? null} marks={draft.marks} onMarks={setMarks} onPickPicture={pickLayer} empty={pickFirst} />
+              <MarkCanvas url={picture?.url ?? null} marks={draft.marks} onMarks={setMarks} onPickPicture={pickLayer} onDropPictures={dropPictures} adding={adding > 0} empty={pickFirst} />
             ) : !shown ? (
               <div className="ed-stage">
                 <div className="bp-emptyout">
@@ -611,6 +665,7 @@ export default function EditPage() {
                       key={t.id}
                       type="button"
                       className={`bp-try ${state}${view === "result" && shown && t.id === shown.id ? " on" : ""}`}
+                      {...(state === "done" ? dragPic({ url: tv!.url!, kind: "image", label: `Try ${list.length - i}`, from: `Edit · ${modelName}` }) : {})}
                       onClick={() => (setSel(t.id), setView("result"), showStage())}
                       title={`Try ${list.length - i}${t.template ? ` · ${t.template.name}` : ""}`}
                     >

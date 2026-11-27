@@ -111,12 +111,17 @@ export function readMarks(v: unknown): Mark[] {
   return out;
 }
 
-/** a picture put on top of a w × h picture: a third of its width (its own shape kept), in the middle */
-export function placedImage(url: string, size: { w: number; h: number }, base: { w: number; h: number }): Mark {
+/** a picture put on top of a w × h picture: a third of its width (its own shape kept), centred on `at` (a drop point)
+ *  or in the middle */
+export function placedImage(url: string, size: { w: number; h: number }, base: { w: number; h: number }, at?: readonly [number, number] | null): Mark {
   const w = Math.round(Math.min(base.w / 3, (base.h / 3) * (size.w / size.h)));
   const h = Math.round(w * (size.h / size.w));
-  return { t: "image", url, x: Math.round((base.w - w) / 2), y: Math.round((base.h - h) / 2), w, h };
+  const [cx, cy] = at ?? [base.w / 2, base.h / 2];
+  return { t: "image", url, x: Math.round(cx - w / 2), y: Math.round(cy - h / 2), w, h };
 }
+
+/** the drag format a picture of the page carries (its StudioPic as JSON), so it can be dropped on the canvas */
+export const PIC_DRAG_TYPE = "application/x-ascensus-pic";
 
 /** the topmost picture under a point (its index), else -1 */
 export function imageAt(marks: readonly Mark[], x: number, y: number): number {

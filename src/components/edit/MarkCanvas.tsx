@@ -3,12 +3,14 @@
 // The drawing surface: the picture as big as the stage allows, the marks over it as SVG in the picture's own pixels
 // (so they land in the same place on the full-size copy the model gets — render.ts), and the tools above it: Move,
 // Box, Circle, Arrow, Brush, Text, Picture (any picture put on top; Move drags it, its corner handle resizes it, Delete
-// removes it), six colours (red first), three line widths, Undo, Redo, Clear. Pointer events, so a
+// removes it), six colours (red first), three line widths, Undo, Redo, Clear. Pictures dropped on the stage (files from
+// the computer, or a picture dragged from the page) go on top where they are dropped; with no picture yet the parent
+// makes the first one the canvas. Pointer events, so a
 // finger draws like a mouse; the surface takes no scrolling touches (touch-action: none).
 
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type DragEvent as ReactDragEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import {
-  COLORS, COLOR_NAMES, MARK_FONT, SIZES, SIZE_NAMES, TOOLS, arrowHead, boxOf, brushPath, fontOf, imageAt, isEmptyMark, placedImage, strokeOf,
+  COLORS, COLOR_NAMES, MARK_FONT, PIC_DRAG_TYPE, SIZES, SIZE_NAMES, TOOLS, arrowHead, boxOf, brushPath, fontOf, imageAt, isEmptyMark, placedImage, strokeOf,
   type Mark, type MarkSize, type Tool,
 } from "@/lib/edit/edit";
 import { useFit, useNaturalSize } from "./useFit";
@@ -65,12 +67,20 @@ export function MarksSvg({ marks, w, h }: { marks: readonly Mark[]; w: number; h
   );
 }
 
-export default function MarkCanvas({ url, marks, onMarks, onPickPicture, empty }: {
+/** a picture to put on the canvas: its address and size */
+export type Placed = { url: string; w: number; h: number };
+
+export default function MarkCanvas({ url, marks, onMarks, onPickPicture, onDropPictures, adding, empty }: {
   url: string | null;
   marks: Mark[];
   onMarks: (m: Mark[]) => void;
   /** open the picture picker; `put` places the picked picture on the canvas */
-  onPickPicture: (put: (pic: { url: string; w: number; h: number }) => void) => void;
+  onPickPicture: (put: (pic: Placed) => void) => void;
+  /** pictures dropped on the stage (files, or a picture of the page); `put` places each on the canvas at the drop point
+   *  (no picture yet: the parent makes the first one the canvas) */
+  onDropPictures: (drop: DataTransfer, put: ((pic: Placed) => void) | null) => void;
+  /** pictures being read or uploaded for the canvas */
+  adding: boolean;
   /** what the stage shows with no picture */
   empty: ReactNode;
 }) {
@@ -123,13 +133,52 @@ export default function MarkCanvas({ url, marks, onMarks, onPickPicture, empty }
     commit(marks.filter((_, i) => i !== sel));
     setPicked(null);
   };
-  const addPicture = () =>
-    onPickPicture((pic) => {
-      if (!nat) return;
-      commit([...marks, placedImage(pic.url, pic, nat)]);
-      setPicked(marks.length);
-      setTool("move");
-    });
+  // each placed picture is added to the marks as they are when it arrives (several can land from one drop)
+  const marksNow = useRef(marks);
+  useEffect(() => {
+    marksNow.current = marks;
+  });
+  const place = (pic: Placed, at?: readonly [number, number] | null) => {
+    if (!nat) return;
+    const cur = marksNow.current;
+    const next = [...cur, placedImage(pic.url, pic, nat, at)];
+    marksNow.current = next;
+    setPast((p) => [...p, cur]);
+    setFuture([]);
+    onMarks(next);
+    setPicked(cur.length);
+    setTool("move");
+  };
+  const addPicture = () => onPickPicture((pic) => place(pic));
+
+  // a drop: files from the computer, or a picture dragged from the page
+  const [over, setOver] = useState(false);
+  const dropAt = (e: { clientX: number; clientY: number }): [number, number] | null => {
+    const r = surface.current?.getBoundingClientRect();
+    if (!r || !nat) return null;
+    const x = ((e.clientX - r.left) / r.width) * nat.w;
+    const y = ((e.clientY - r.top) / r.height) * nat.h;
+    return x >= 0 && y >= 0 && x <= nat.w && y <= nat.h ? [Math.round(x), Math.round(y)] : null;
+  };
+  const dropProps = {
+    onDragOver: (e: ReactDragEvent) => {
+      if (![...e.dataTransfer.types].some((t) => t === "Files" || t === PIC_DRAG_TYPE || t === "text/uri-list")) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+      if (!over) setOver(true);
+    },
+    onDragLeave: (e: ReactDragEvent) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false);
+    },
+    onDrop: (e: ReactDragEvent) => {
+      e.preventDefault();
+      setOver(false);
+      const at = dropAt(e);
+      let n = 0;
+      // several pictures from one drop fan out a little so none hides another
+      onDropPictures(e.dataTransfer, url && nat ? (pic) => place(pic, at ? [at[0] + n * 40, at[1] + n++ * 40] : null) : null);
+    },
+  };
 
   // ⌘Z / ⇧⌘Z, and Delete / Backspace on a picked picture, unless a text box has the keys
   const keys = useRef({ undo, redoOne, removePicked });
@@ -290,7 +339,9 @@ export default function MarkCanvas({ url, marks, onMarks, onPickPicture, empty }
           </button>
         </div>
       </div>
-      <div className="ed-stage" ref={stage}>
+      <div className={`ed-stage${over ? " over" : ""}`} ref={stage} {...dropProps}>
+        {over ? <span className="ed-drop">{url ? "Drop to put it on top" : "Drop to edit this picture"}</span> : null}
+        {adding ? <span className="ed-drop busy">Adding the picture…</span> : null}
         {!url ? (
           empty
         ) : !nat || !box ? (
