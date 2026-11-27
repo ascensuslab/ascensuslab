@@ -2,7 +2,7 @@
 // marks read back and their geometry, the run's stamp written and read back, and which page a result opens in.
 // No network, no React.
 import {
-  DEFAULT_EDIT_MODEL, MARKS_LINE, arrowHead, boxOf, brushPath, editNoteOf, editStampOf, isEditNote, isEmptyMark, markedKeyOf, newEditDraft, openedEditDraft, originalOfStamp, readEditDraft, readMarks, strokeOf,
+  DEFAULT_EDIT_MODEL, MARKS_LINE, arrowHead, imageAt, placedImage, boxOf, brushPath, editNoteOf, editStampOf, isEditNote, isEmptyMark, markedKeyOf, newEditDraft, openedEditDraft, originalOfStamp, readEditDraft, readMarks, strokeOf,
   type Mark,
 } from "@/lib/edit/edit";
 import { readStudioStamp, type StudioPic } from "@/lib/studio/play";
@@ -36,6 +36,11 @@ check("marks read back: bad colour, odd brush, empty text and unknown kinds drop
   { t: "text", c: "#ffffff", x: 5, y: 6, text: "hat" },
   { t: "star" },
 ]), [box, { t: "brush", c: "#ffd400", s: "l", p: [1, 2, 3, 4] }, { t: "text", c: "#ffffff", s: "m", x: 5, y: 6, text: "hat" }]);
+const pasted: Mark = { t: "image", url: `${S}/hoops.png`, x: 10, y: 20, w: 300, h: 150 };
+check("a picture on top reads back; one without a size or a web address is dropped", readMarks([pasted, { t: "image", url: "data:x", x: 0, y: 0, w: 5, h: 5 }, { t: "image", url: `${S}/x.png`, x: 0, y: 0, w: 0, h: 5 }]), [pasted]);
+check("a picture put on top: a third of the width, its own shape, in the middle", placedImage(`${S}/p.png`, { w: 400, h: 200 }, { w: 1500, h: 2000 }), { t: "image", url: `${S}/p.png`, x: 500, y: 875, w: 500, h: 250 });
+check("a tall picture put on a wide one stays inside a third of the height", placedImage(`${S}/p.png`, { w: 100, h: 400 }, { w: 1600, h: 900 }), { t: "image", url: `${S}/p.png`, x: 763, y: 300, w: 75, h: 300 });
+check("the topmost picture under a point", [imageAt([pasted, box, { ...pasted, x: 200 }], 250, 50), imageAt([pasted], 5, 5), imageAt([box], 150, 100)], [2, -1, -1]);
 check("a box in any drag direction", boxOf(box), { x: 100, y: 50, w: 200, h: 150 });
 check("line widths follow the long edge", [strokeOf("s", 1000, 2000), strokeOf("m", 1000, 2000), strokeOf("l", 1000, 2000), strokeOf("s", 100, 100)], [8, 16, 30, 2]);
 check("a brush path; one point still draws a dot", [brushPath([1, 2, 3, 4]), brushPath([5, 5])], ["M1 2L3 4", "M5 5L5.1 5"]);

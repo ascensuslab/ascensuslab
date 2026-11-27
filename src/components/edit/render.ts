@@ -1,6 +1,6 @@
-// The marked copy the model gets: the picture's own pixels with the marks painted on, as a JPEG. Drawn in the browser
-// (a canvas at the picture's size) from our storage's copy, fetched with a cache-busting query so the answer carries
-// CORS headers (lib/download.ts' recipe) and the canvas can be read back. Browser only.
+// The marked copy the model gets: the picture's own pixels with the marks and the pictures put on top painted in, as
+// a JPEG. Drawn in the browser (a canvas at the picture's size) from our storage's copies, fetched with a cache-busting
+// query so the answer carries CORS headers (lib/download.ts' recipe) and the canvas can be read back. Browser only.
 
 import { MARK_FONT, arrowHead, boxOf, fontOf, strokeOf, type Mark } from "@/lib/edit/edit";
 
@@ -8,11 +8,24 @@ import { MARK_FONT, arrowHead, boxOf, fontOf, strokeOf, type Mark } from "@/lib/
 const MAX_PIXELS = 16_000_000;
 const JPEG_QUALITY = 0.95;
 
-/** the marks onto a 2D context whose units are the picture's own pixels */
-export function drawMarks(ctx: CanvasRenderingContext2D, marks: readonly Mark[], w: number, h: number): void {
+/** our storage's copy of a picture, readable by a canvas */
+async function readBitmap(url: string): Promise<ImageBitmap> {
+  const res = await fetch(`${url}${url.includes("?") ? "&" : "?"}cors=${Date.now()}`, { mode: "cors", credentials: "omit", cache: "reload" });
+  if (!res.ok) throw new Error(`A picture could not be read (HTTP ${res.status}).`);
+  return createImageBitmap(await res.blob());
+}
+
+/** the marks onto a 2D context whose units are the picture's own pixels, in order (later on top); `pictures` = the
+ *  pictures put on top, read beforehand */
+export function drawMarks(ctx: CanvasRenderingContext2D, marks: readonly Mark[], w: number, h: number, pictures: ReadonlyMap<string, ImageBitmap>): void {
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   for (const m of marks) {
+    if (m.t === "image") {
+      const bmp = pictures.get(m.url);
+      if (bmp) ctx.drawImage(bmp, m.x, m.y, m.w, m.h);
+      continue;
+    }
     const lw = strokeOf(m.s, w, h);
     ctx.strokeStyle = m.c;
     ctx.fillStyle = m.c;
@@ -51,9 +64,9 @@ export function drawMarks(ctx: CanvasRenderingContext2D, marks: readonly Mark[],
 
 /** the picture at `url` with the marks painted on → a JPEG file, at the picture's own size (smaller only past MAX_PIXELS) */
 export async function markedFile(url: string, marks: readonly Mark[]): Promise<File> {
-  const res = await fetch(`${url}${url.includes("?") ? "&" : "?"}cors=${Date.now()}`, { mode: "cors", credentials: "omit", cache: "reload" });
-  if (!res.ok) throw new Error(`The picture could not be read (HTTP ${res.status}).`);
-  const bmp = await createImageBitmap(await res.blob());
+  const urls = [...new Set(marks.flatMap((m) => (m.t === "image" ? [m.url] : [])))];
+  const [bmp, ...layers] = await Promise.all([readBitmap(url), ...urls.map(readBitmap)]);
+  const pictures = new Map(urls.map((u, i) => [u, layers[i]]));
   const w = bmp.width;
   const h = bmp.height;
   const k = w * h > MAX_PIXELS ? Math.sqrt(MAX_PIXELS / (w * h)) : 1;
@@ -65,7 +78,8 @@ export async function markedFile(url: string, marks: readonly Mark[]): Promise<F
   ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
   bmp.close();
   ctx.scale(k, k);
-  drawMarks(ctx, marks, w, h);
+  drawMarks(ctx, marks, w, h, pictures);
+  for (const b of layers) b.close();
   const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/jpeg", JPEG_QUALITY));
   if (!blob) throw new Error("The marked picture could not be made.");
   const base = (url.split("?")[0].split("/").pop() ?? "picture").replace(/\.[^.]+$/, "").slice(0, 40) || "picture";

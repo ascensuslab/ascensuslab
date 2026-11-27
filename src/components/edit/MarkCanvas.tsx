@@ -1,13 +1,14 @@
 "use client";
 
 // The drawing surface: the picture as big as the stage allows, the marks over it as SVG in the picture's own pixels
-// (so they land in the same place on the full-size copy the model gets — render.ts), and the tools above it: Box,
-// Circle, Arrow, Brush, Text, six colours (red first), three line widths, Undo, Redo, Clear. Pointer events, so a
+// (so they land in the same place on the full-size copy the model gets — render.ts), and the tools above it: Move,
+// Box, Circle, Arrow, Brush, Text, Picture (any picture put on top; Move drags it, its corner handle resizes it, Delete
+// removes it), six colours (red first), three line widths, Undo, Redo, Clear. Pointer events, so a
 // finger draws like a mouse; the surface takes no scrolling touches (touch-action: none).
 
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import {
-  COLORS, COLOR_NAMES, MARK_FONT, SIZES, SIZE_NAMES, TOOLS, arrowHead, boxOf, brushPath, fontOf, isEmptyMark, strokeOf,
+  COLORS, COLOR_NAMES, MARK_FONT, SIZES, SIZE_NAMES, TOOLS, arrowHead, boxOf, brushPath, fontOf, imageAt, isEmptyMark, placedImage, strokeOf,
   type Mark, type MarkSize, type Tool,
 } from "@/lib/edit/edit";
 import { useFit, useNaturalSize } from "./useFit";
@@ -18,6 +19,7 @@ const svg = (children: ReactNode) => (
   </svg>
 );
 const TOOL_ICON: Record<Tool, ReactNode> = {
+  move: svg(<path d="M5 3l14 7-6 2-2 6z" />),
   rect: svg(<rect x="4" y="5" width="16" height="14" rx="1" />),
   ellipse: svg(<ellipse cx="12" cy="12" rx="8.5" ry="7" />),
   arrow: svg(<path d="M5 19L19 5M10 5h9v9" />),
@@ -28,6 +30,7 @@ const ICON = {
   undo: svg(<path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3" />),
   redo: svg(<path d="M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3" />),
   clear: svg(<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />),
+  picture: svg(<><rect x="3" y="5" width="13" height="13" rx="1.5" /><path d="M3 15l4-4 5 5M19 3v6M16 6h6" /></>),
 };
 
 /** the marks as SVG, in picture pixels */
@@ -35,6 +38,7 @@ export function MarksSvg({ marks, w, h }: { marks: readonly Mark[]; w: number; h
   return (
     <>
       {marks.map((m, i) => {
+        if (m.t === "image") return <image key={i} href={m.url} x={m.x} y={m.y} width={m.w} height={m.h} preserveAspectRatio="none" />;
         const lw = strokeOf(m.s, w, h);
         const k = { stroke: m.c, strokeWidth: lw, fill: "none", strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
         if (m.t === "brush") return <path key={i} d={brushPath(m.p)} {...k} />;
@@ -61,49 +65,76 @@ export function MarksSvg({ marks, w, h }: { marks: readonly Mark[]; w: number; h
   );
 }
 
-export default function MarkCanvas({ url, marks, onMarks, empty }: {
+export default function MarkCanvas({ url, marks, onMarks, onPickPicture, empty }: {
   url: string | null;
   marks: Mark[];
   onMarks: (m: Mark[]) => void;
+  /** open the picture picker; `put` places the picked picture on the canvas */
+  onPickPicture: (put: (pic: { url: string; w: number; h: number }) => void) => void;
   /** what the stage shows with no picture */
   empty: ReactNode;
 }) {
   const [tool, setTool] = useState<Tool>("rect");
   const [color, setColor] = useState<string>(COLORS[0]);
   const [size, setSize] = useState<MarkSize>("m");
-  const [redo, setRedo] = useState<Mark[]>([]);
+  // the marks as they were before each change, and the changes undone (whole lists: a move is undone like a stroke)
+  const [past, setPast] = useState<Mark[][]>([]);
+  const [future, setFuture] = useState<Mark[][]>([]);
   const [live, setLive] = useState<Mark | null>(null);
+  /** a picture on top being moved or resized: its index and what it is during the drag */
+  const [drag, setDrag] = useState<{ i: number; mode: "move" | "size"; from: [number, number]; orig: Extract<Mark, { t: "image" }>; now: Mark } | null>(null);
+  const [picked, setPicked] = useState<number | null>(null);
   const [typing, setTyping] = useState<{ x: number; y: number; text: string } | null>(null);
   const stage = useRef<HTMLDivElement>(null);
   const surface = useRef<SVGSVGElement>(null);
   const nat = useNaturalSize(url);
   const box = useFit(stage, nat ? nat.w / nat.h : null);
+  const sel = picked !== null && marks[picked]?.t === "image" ? picked : null;
 
+  const commit = (next: Mark[]) => {
+    setPast((p) => [...p, marks]);
+    setFuture([]);
+    onMarks(next);
+  };
   const add = (m: Mark) => {
-    if (isEmptyMark(m)) return;
-    onMarks([...marks, m]);
-    setRedo([]);
+    if (!isEmptyMark(m)) commit([...marks, m]);
   };
   const undo = () => {
-    if (!marks.length) return;
-    setRedo((r) => [marks[marks.length - 1], ...r]);
-    onMarks(marks.slice(0, -1));
+    if (!past.length) return;
+    setFuture((f) => [marks, ...f]);
+    onMarks(past[past.length - 1]);
+    setPast((p) => p.slice(0, -1));
+    setPicked(null);
   };
   const redoOne = () => {
-    if (!redo.length) return;
-    onMarks([...marks, redo[0]]);
-    setRedo((r) => r.slice(1));
+    if (!future.length) return;
+    setPast((p) => [...p, marks]);
+    onMarks(future[0]);
+    setFuture((f) => f.slice(1));
+    setPicked(null);
   };
   const clear = () => {
     if (!marks.length) return;
-    setRedo([]);
-    onMarks([]);
+    commit([]);
+    setPicked(null);
   };
+  const removePicked = () => {
+    if (sel === null) return;
+    commit(marks.filter((_, i) => i !== sel));
+    setPicked(null);
+  };
+  const addPicture = () =>
+    onPickPicture((pic) => {
+      if (!nat) return;
+      commit([...marks, placedImage(pic.url, pic, nat)]);
+      setPicked(marks.length);
+      setTool("move");
+    });
 
-  // ⌘Z / ⇧⌘Z, unless a text box has the keys
-  const keys = useRef({ undo, redoOne });
+  // ⌘Z / ⇧⌘Z, and Delete / Backspace on a picked picture, unless a text box has the keys
+  const keys = useRef({ undo, redoOne, removePicked });
   useEffect(() => {
-    keys.current = { undo, redoOne };
+    keys.current = { undo, redoOne, removePicked };
   });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -113,16 +144,18 @@ export default function MarkCanvas({ url, marks, onMarks, empty }: {
         e.preventDefault();
         if (e.shiftKey) keys.current.redoOne();
         else keys.current.undo();
-      }
+      } else if (e.key === "Delete" || e.key === "Backspace") keys.current.removePicked();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // a new picture starts with nothing to redo and no half-typed text
+  // a new picture starts with no history, nothing picked and no half-typed text
   useEffect(() => {
     queueMicrotask(() => {
-      setRedo([]);
+      setPast([]);
+      setFuture([]);
+      setPicked(null);
       setTyping(null);
     });
   }, [url]);
@@ -144,10 +177,25 @@ export default function MarkCanvas({ url, marks, onMarks, empty }: {
     if (t && t.text.trim()) add({ t: "text", c: color, s: size, x: t.x, y: t.y, text: t.text.trim() });
     setTyping(null);
   };
+  /** the resize handle's reach, in picture pixels (about 22 screen pixels) */
+  const reach = box && nat ? (22 * nat.w) / box.w : 40;
   const down = (e: ReactPointerEvent<SVGSVGElement>) => {
     if (!nat || e.button > 0) return;
     e.preventDefault();
     const [x, y] = at(e);
+    if (tool === "move") {
+      const cur = sel !== null ? marks[sel] : null;
+      const onHandle = cur && cur.t === "image" && Math.hypot(x - (cur.x + cur.w), y - (cur.y + cur.h)) <= reach;
+      const i = onHandle ? sel! : imageAt(marks, x, y);
+      setPicked(i >= 0 ? i : null);
+      const m = i >= 0 ? marks[i] : null;
+      if (m && m.t === "image") {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        setDrag({ i, mode: onHandle ? "size" : "move", from: [x, y], orig: m, now: m });
+      }
+      return;
+    }
+    setPicked(null);
     if (tool === "text") {
       if (typed.current) commitText();
       else {
@@ -157,22 +205,43 @@ export default function MarkCanvas({ url, marks, onMarks, empty }: {
       return;
     }
     e.currentTarget.setPointerCapture(e.pointerId);
-    setLive(tool === "brush" ? { t: "brush", c: color, s: size, p: [x, y] } : { t: tool as "rect" | "ellipse" | "arrow", c: color, s: size, x1: x, y1: y, x2: x, y2: y } as Mark);
+    setLive(tool === "brush" ? { t: "brush", c: color, s: size, p: [x, y] } : ({ t: tool, c: color, s: size, x1: x, y1: y, x2: x, y2: y } as Mark));
   };
   const move = (e: ReactPointerEvent<SVGSVGElement>) => {
-    if (!live || !nat) return;
+    if (!nat) return;
+    if (drag) {
+      const [x, y] = at(e);
+      const o = drag.orig;
+      const now =
+        drag.mode === "move"
+          ? { ...o, x: Math.round(o.x + x - drag.from[0]), y: Math.round(o.y + y - drag.from[1]) }
+          : (() => {
+              const w = Math.max(16, Math.round(o.w + x - drag.from[0]));
+              return { ...o, w, h: Math.round((w * o.h) / o.w) };
+            })();
+      setDrag({ ...drag, now });
+      return;
+    }
+    if (!live) return;
     const [x, y] = at(e);
     if (live.t === "brush") {
       const p = live.p;
       // a point every few picture pixels is enough and keeps the stamp small
       if (Math.hypot(x - p[p.length - 2], y - p[p.length - 1]) < Math.max(2, strokeOf(live.s, nat.w, nat.h) / 3)) return;
       setLive({ ...live, p: [...p, x, y] });
-    } else if (live.t !== "text") setLive({ ...live, x2: x, y2: y });
+    } else if (live.t === "rect" || live.t === "ellipse" || live.t === "arrow") setLive({ ...live, x2: x, y2: y });
   };
   const up = () => {
+    if (drag) {
+      if (drag.now !== drag.orig) commit(marks.map((m, i) => (i === drag.i ? drag.now : m)));
+      setDrag(null);
+      return;
+    }
     if (live) add(live);
     setLive(null);
   };
+  const shown = drag ? marks.map((m, i) => (i === drag.i ? drag.now : m)) : live ? [...marks, live] : marks;
+  const selMark = sel !== null ? shown[sel] : null;
 
   const scale = box && nat ? box.w / nat.w : 1;
   return (
@@ -186,6 +255,9 @@ export default function MarkCanvas({ url, marks, onMarks, empty }: {
             </button>
           ))}
         </div>
+        <button type="button" className="bp-hbtn ed-addpic" onClick={addPicture} disabled={!nat} title="Put a picture on top">
+          {ICON.picture} <span className="lb">Picture</span>
+        </button>
         <div className="ed-colors" role="group" aria-label="Colour">
           {COLORS.map((c) => (
             <button key={c} type="button" className={color === c ? "on" : undefined} aria-pressed={color === c} onClick={() => setColor(c)} title={COLOR_NAMES[c]} aria-label={COLOR_NAMES[c]}>
@@ -202,10 +274,15 @@ export default function MarkCanvas({ url, marks, onMarks, empty }: {
         </div>
         <span className="sp" />
         <div className="ed-acts">
-          <button type="button" className="bp-hbtn" onClick={undo} disabled={!marks.length} title="Undo (⌘Z)">
+          {sel !== null ? (
+            <button type="button" className="bp-hbtn rmpic" onClick={removePicked} title="Remove this picture (Delete)">
+              {ICON.clear} <span className="lb">Remove picture</span>
+            </button>
+          ) : null}
+          <button type="button" className="bp-hbtn" onClick={undo} disabled={!past.length} title="Undo (⌘Z)">
             {ICON.undo} <span className="lb">Undo</span>
           </button>
-          <button type="button" className="bp-hbtn" onClick={redoOne} disabled={!redo.length} title="Redo (⇧⌘Z)">
+          <button type="button" className="bp-hbtn" onClick={redoOne} disabled={!future.length} title="Redo (⇧⌘Z)">
             {ICON.redo} <span className="lb">Redo</span>
           </button>
           <button type="button" className="bp-hbtn" onClick={clear} disabled={!marks.length} title="Remove every mark">
@@ -234,7 +311,13 @@ export default function MarkCanvas({ url, marks, onMarks, empty }: {
               onPointerUp={up}
               onPointerCancel={up}
             >
-              <MarksSvg marks={live ? [...marks, live] : marks} w={nat.w} h={nat.h} />
+              <MarksSvg marks={shown} w={nat.w} h={nat.h} />
+              {selMark && selMark.t === "image" ? (
+                <g className="ed-selbox" pointerEvents="none">
+                  <rect x={selMark.x} y={selMark.y} width={selMark.w} height={selMark.h} fill="none" stroke="#fff" strokeWidth={reach / 10} strokeDasharray={`${reach / 3} ${reach / 4}`} />
+                  <circle cx={selMark.x + selMark.w} cy={selMark.y + selMark.h} r={reach / 2.2} fill="#fff" stroke="#111" strokeWidth={reach / 14} />
+                </g>
+              ) : null}
             </svg>
             {typing ? (
               <input

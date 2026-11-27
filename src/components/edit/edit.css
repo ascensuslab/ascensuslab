@@ -35,6 +35,8 @@
 .ed-colors button span{width:18px;height:18px;border-radius:9px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.18),0 0 0 1px var(--m-edge-2)}
 .ed-colors button.on{box-shadow:0 0 0 2px var(--m-ink)}
 .ed-acts{display:flex;align-items:center;gap:6px}
+.ed-addpic{height:32px}
+.ed-addpic svg{flex:none}
 .ed-acts .bp-hbtn svg{flex:none}
 
 .ed-stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:18px;overflow:hidden}
@@ -74,12 +76,14 @@
   .ed .bp-out>.hd .lb{display:none}
   .ed-out .ed-draw{flex:none}
   .ed-out .ed-stage{flex:none;height:58vh;padding:12px}
-  /* two rows: the tools and Undo · Redo · Clear, then the colours and the widths */
+  /* rows: the tools and Picture, then the colours and the widths, then Undo · Redo · Clear */
   .ed-tools{gap:8px;padding:8px}
   .ed-tools .sp{display:none}
-  .ed-acts{order:1;margin-left:auto}
+  .ed-addpic{order:1;height:36px;padding:0 10px}
+  .ed-addpic .lb{display:inline}
   .ed-colors{order:2}
   .ed-seg.sizes{order:3;margin-left:auto}
+  .ed-acts{order:4;margin-left:auto}
   .ed-seg button .lb{display:none}
   .ed-seg button{width:38px;padding:0}
   .ed-seg{height:36px}
@@ -87,5 +91,7 @@
   .ed-colors button{width:30px;height:30px;border-radius:15px}
   .ed-colors button span{width:20px;height:20px;border-radius:10px}
   .ed-acts .lb{display:none}
+  .ed-acts .bp-hbtn.rmpic{width:auto;padding:0 10px;gap:6px}
+  .ed-acts .rmpic .lb{display:inline}
   .ed-acts .bp-hbtn{height:34px;width:38px;padding:0;justify-content:center}
 }

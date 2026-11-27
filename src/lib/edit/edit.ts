@@ -23,8 +23,9 @@ export const isEditNote = (note: unknown): boolean => typeof note === "string" &
 export const MARKS_LINE = "The marks drawn on image 1 only show where to make the change. Remove every mark completely: no marks, lines, boxes, arrows or written words from them may appear in the result.";
 
 // ── the marks ────────────────────────────────────────────────────────────────────────────────────────────────────
-export type Tool = "brush" | "rect" | "ellipse" | "arrow" | "text";
+export type Tool = "move" | "brush" | "rect" | "ellipse" | "arrow" | "text";
 export const TOOLS: { key: Tool; label: string }[] = [
+  { key: "move", label: "Move" },
   { key: "rect", label: "Box" },
   { key: "ellipse", label: "Circle" },
   { key: "arrow", label: "Arrow" },
@@ -43,7 +44,9 @@ export type Mark =
   | { t: "rect"; c: string; s: MarkSize; x1: number; y1: number; x2: number; y2: number }
   | { t: "ellipse"; c: string; s: MarkSize; x1: number; y1: number; x2: number; y2: number }
   | { t: "arrow"; c: string; s: MarkSize; x1: number; y1: number; x2: number; y2: number }
-  | { t: "text"; c: string; s: MarkSize; x: number; y: number; text: string };
+  | { t: "text"; c: string; s: MarkSize; x: number; y: number; text: string }
+  /** a picture put on top: its top-left corner and size, in the picture's pixels (its own shape kept) */
+  | { t: "image"; url: string; x: number; y: number; w: number; h: number };
 
 /** a line's width for a picture of this size: a share of its long edge, so marks look the same on any picture */
 export const strokeOf = (s: MarkSize, w: number, h: number): number => Math.max(2, Math.round(Math.max(w, h) * { s: 0.004, m: 0.008, l: 0.015 }[s]));
@@ -77,6 +80,7 @@ export function brushPath(p: readonly number[]): string {
 
 /** whether a mark is too small to keep (a click without a drag) */
 export function isEmptyMark(m: Mark): boolean {
+  if (m.t === "image") return !(m.w >= 4 && m.h >= 4);
   if (m.t === "text") return !m.text.trim();
   if (m.t === "brush") return m.p.length < 2;
   return Math.hypot(m.x2 - m.x1, m.y2 - m.y1) < 4;
@@ -92,6 +96,10 @@ export function readMarks(v: unknown): Mark[] {
   if (!Array.isArray(v)) return [];
   const out: Mark[] = [];
   for (const m of v) {
+    if (isObj(m) && m.t === "image" && /^https?:\/\//.test(str(m.url)) && [m.x, m.y, m.w, m.h].every(num) && (m.w as number) > 0 && (m.h as number) > 0) {
+      out.push({ t: "image", url: str(m.url), x: m.x as number, y: m.y as number, w: m.w as number, h: m.h as number });
+      continue;
+    }
     if (!isObj(m) || !COLOR_RE.test(str(m.c))) continue;
     const s: MarkSize = SIZES.includes(m.s as MarkSize) ? (m.s as MarkSize) : "m";
     const c = str(m.c);
@@ -101,6 +109,22 @@ export function readMarks(v: unknown): Mark[] {
     else if (m.t === "text" && num(m.x) && num(m.y) && str(m.text).trim()) out.push({ t: "text", c, s, x: m.x, y: m.y, text: str(m.text).slice(0, 200) });
   }
   return out;
+}
+
+/** a picture put on top of a w × h picture: a third of its width (its own shape kept), in the middle */
+export function placedImage(url: string, size: { w: number; h: number }, base: { w: number; h: number }): Mark {
+  const w = Math.round(Math.min(base.w / 3, (base.h / 3) * (size.w / size.h)));
+  const h = Math.round(w * (size.h / size.w));
+  return { t: "image", url, x: Math.round((base.w - w) / 2), y: Math.round((base.h - h) / 2), w, h };
+}
+
+/** the topmost picture under a point (its index), else -1 */
+export function imageAt(marks: readonly Mark[], x: number, y: number): number {
+  for (let i = marks.length - 1; i >= 0; i--) {
+    const m = marks[i];
+    if (m.t === "image" && x >= m.x && x <= m.x + m.w && y >= m.y && y <= m.y + m.h) return i;
+  }
+  return -1;
 }
 
 /** a key for "these marks on this picture" — a marked copy already uploaded for the same key is used again */

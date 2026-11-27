@@ -25,6 +25,7 @@ import {
 } from "@/lib/edit/edit";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { uploadFile } from "@/lib/uploadClient";
+import { imageSize } from "@/lib/imageSize";
 import { WorkflowsApiError, getRun, runDefinition, type RunStartAnswer } from "@/lib/workflows/client";
 import { modelDefinition } from "@/lib/workflows/oneStep";
 import { useAmbient } from "@/components/shell/Ambient";
@@ -64,6 +65,13 @@ function saveDraft(d: EditDraft) {
   }
 }
 
+/** " · 3 marks · 1 picture on top" */
+function markCount(marks: readonly Mark[]): string {
+  const pics = marks.filter((m) => m.t === "image").length;
+  const n = marks.length - pics;
+  return `${n ? ` · ${n} mark${n === 1 ? "" : "s"}` : ""}${pics ? ` · ${pics} picture${pics === 1 ? "" : "s"} on top` : ""}`;
+}
+
 export default function EditPage() {
   const router = useRouter();
   const phone = useIsPhone();
@@ -73,7 +81,9 @@ export default function EditPage() {
   const [info, setInfo] = useState<{ id: string; a: ModelInfoAnswer | null; err: string | null } | null>(null);
   const [estimate, setEstimate] = useState<number | null>(null);
   const [sending, setSending] = useState<"" | "marking" | "sending">("");
-  const [sheet, setSheet] = useState<"picture" | "refs" | null>(null);
+  const [sheet, setSheet] = useState<"picture" | "refs" | "layer" | null>(null);
+  /** where a picture picked for the canvas goes (the drawing surface's put) */
+  const putLayer = useRef<((pic: { url: string; w: number; h: number }) => void) | null>(null);
   const [view, setView] = useState<"draw" | "result">("draw");
   const [sel, setSel] = useState<string | null>(null);
   const [errs, setErrs] = useState<Record<string, string>>({});
@@ -199,6 +209,20 @@ export default function EditPage() {
       [r[i], r[j]] = [r[j], r[i]];
       return { ...d, refs: r };
     });
+  const pickLayer = useCallback((put: (pic: { url: string; w: number; h: number }) => void) => {
+    putLayer.current = put;
+    setSheet("layer");
+  }, []);
+  const putPicked = (p: StudioPic) => {
+    setSheet(null);
+    if (p.kind !== "image") return toast({ kind: "err", title: "Pictures only", detail: "A video cannot go on the canvas." });
+    imageSize(p.url)
+      .then((size) => {
+        if (!size) throw new Error("Its size could not be read.");
+        putLayer.current?.({ url: p.url, w: size.w, h: size.h });
+      })
+      .catch((e: unknown) => toast({ kind: "err", title: "Not put on the canvas", detail: e instanceof Error ? e.message : String(e) }));
+  };
   const setMarks = useCallback((marks: Mark[]) => setDraft((d) => ({ ...d, marks })), [setDraft]);
   const setSetting = (name: string, v: FieldValue) =>
     setDraft((d) => {
@@ -321,7 +345,7 @@ export default function EditPage() {
     <div className="bp-emptyout">
       <span className="ic">{Icon.image(26)}</span>
       <b>Pick a picture to edit</b>
-      <span>Then draw on it what should change: a box, a circle, an arrow, a brush stroke or a word. The marks only guide the model.</span>
+      <span>Then draw on it what should change (a box, a circle, an arrow, a brush stroke, a word) or put other pictures on top of it.</span>
       <button type="button" className="bp-gen" onClick={() => setSheet("picture")}>
         {Icon.plus(14)} Pick a picture
       </button>
@@ -358,7 +382,7 @@ export default function EditPage() {
             <section className="bp-sec">
               <div className="hd">
                 <span className="l">Picture to edit</span>
-                <span className="c">image 1{draft.marks.length ? ` · ${draft.marks.length} mark${draft.marks.length === 1 ? "" : "s"} drawn` : ""}</span>
+                <span className="c">image 1{markCount(draft.marks)}</span>
               </div>
               {picture ? (
                 <div className="ed-card">
@@ -439,7 +463,7 @@ export default function EditPage() {
                 onRemove={templates.remove}
               />
               <PromptBox value={draft.prompt} onChange={(x) => setDraft((d) => ({ ...d, prompt: x }))} refs={atRefs} rows={7} />
-              {draft.marks.length && !hasLine ? (
+              {draft.marks.some((m) => m.t !== "image") && !hasLine ? (
                 <div className="ed-line">
                   <span>The marks are on image 1. Tell the model they must not show in the result.</span>
                   <button type="button" className="bp-hbtn sm" onClick={() => setDraft((d) => ({ ...d, prompt: `${d.prompt.replace(/\s+$/, "")}${d.prompt.trim() ? "\n\n" : ""}${MARKS_LINE}` }))}>
@@ -514,7 +538,7 @@ export default function EditPage() {
               ) : null}
             </div>
             {view === "draw" ? (
-              <MarkCanvas url={picture?.url ?? null} marks={draft.marks} onMarks={setMarks} empty={pickFirst} />
+              <MarkCanvas url={picture?.url ?? null} marks={draft.marks} onMarks={setMarks} onPickPicture={pickLayer} empty={pickFirst} />
             ) : !shown ? (
               <div className="ed-stage">
                 <div className="bp-emptyout">
@@ -602,15 +626,15 @@ export default function EditPage() {
       </div>
       {sheet ? (
         <PickSheet
-          start={sheet === "picture" ? "results" : "characters"}
+          start={sheet === "picture" ? "results" : sheet === "layer" ? "library" : "characters"}
           reel={null}
           characters={characters}
           characterId={null}
           agencyName={null}
           takesVideo={false}
-          has={(url) => (sheet === "picture" ? picture?.url === url : refs.some((r) => r.url === url))}
-          onToggle={sheet === "picture" ? setPicture : toggleRef}
-          onAdd={sheet === "picture" ? setPicture : toggleRef}
+          has={(url) => (sheet === "picture" ? picture?.url === url : sheet === "layer" ? false : refs.some((r) => r.url === url))}
+          onToggle={sheet === "picture" ? setPicture : sheet === "layer" ? putPicked : toggleRef}
+          onAdd={sheet === "picture" ? setPicture : sheet === "layer" ? putPicked : toggleRef}
           onClose={() => setSheet(null)}
         />
       ) : null}
