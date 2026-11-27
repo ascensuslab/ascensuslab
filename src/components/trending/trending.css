@@ -85,7 +85,11 @@
 .tr-shade.t{top:0;height:56px;background:linear-gradient(to bottom,rgba(0,0,0,.35),transparent)}
 .tr-shade.b{bottom:0;height:48px;background:linear-gradient(to top,rgba(0,0,0,.45),transparent)}
 .tr-rg,.tr-dur,.tr-ch,.tr-pf,.tr-mark,.tr-prog{position:absolute;z-index:3}
-.tr-rg{left:8px;top:9px;font-size:11px;font-weight:600;letter-spacing:.02em;text-shadow:0 1px 2px rgba(0,0,0,.55);pointer-events:none}
+.tr-rg{left:8px;top:9px;max-width:calc(100% - 58px);font-size:11px;font-weight:600;letter-spacing:.02em;text-shadow:0 1px 2px rgba(0,0,0,.55);pointer-events:none;
+  display:flex;align-items:center;gap:6px;line-height:14px}
+/* who added the trend: right of the region code, the character chip's dark glass, the tooltip on hover */
+.tr-rg .by{min-width:0;height:16px;padding:0 5px;margin:-1px 0;border-radius:3px;background:rgba(0,0,0,.5);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+  font-size:10px;letter-spacing:0;text-shadow:none;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:auto}
 .tr-dur{right:8px;top:8px;font-size:11px;font-weight:600;text-shadow:0 1px 2px rgba(0,0,0,.55);display:flex;align-items:center;gap:5px;
   font-variant-numeric:tabular-nums;pointer-events:none}
 .tr-dur .spk{filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}

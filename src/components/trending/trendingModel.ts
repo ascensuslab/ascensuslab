@@ -460,6 +460,9 @@ export type ReelTile = {
   carousel: boolean;
   /** our character's chip (Trending only — the library is one profile, one character) */
   chip: { name: string; avatar: string | null; tip: string } | null;
+  /** who added the trend, the small tag right of the region code ("Adam" · "@handle"; the tip is the full label) —
+   *  Trending and Saved, not a profile's library */
+  by: { name: string; tip: string } | null;
   mark: TileMark;
   handle: string;
   href: string | null;
@@ -487,6 +490,7 @@ export function tileOf(r: ReelRow, c: OurCharacter | null, chars: readonly OurCh
     corner: carousel ? `${at + 1}/${Math.max(1, r.item.media.length)}` : typeof sec === "number" && sec > 0 ? clock(sec) : null,
     carousel,
     chip: !opts.library && r.character ? { name: opts.phone ? shortName(r.character.name) : r.character.name, avatar: r.character.avatar, tip: TR_COPY.forTip(r.character.name) } : null,
+    by: opts.library ? null : addedTagOf(r.item),
     mark: markOf(r, c, chars),
     handle,
     href: r.item.original_url || null,
@@ -644,6 +648,14 @@ export function addedByOf(it: Pick<TrendingItem, "added_by">): { key: string; la
   if (!id || id === "—") return null;
   const prof = id.match(/^profile:@?(.+)$/i);
   return { key: id, label: prof ? TR_COPY.followedProfile(prof[1]) : it.added_by.name || id };
+}
+/** the tile's "who added" tag: a member's first name, a followed profile's @handle; null = nobody known */
+export function addedTagOf(it: Pick<TrendingItem, "added_by">): { name: string; tip: string } | null {
+  const a = addedByOf(it);
+  if (!a) return null;
+  const prof = a.key.match(/^profile:@?(.+)$/i);
+  const name = prof ? `@${prof[1]}` : a.label.split(/\s+/)[0];
+  return { name, tip: `${TR_COPY.addedBy}: ${a.label}` };
 }
 const addedMatches = (it: TrendingItem, want: string): boolean => {
   const a = addedByOf(it);
