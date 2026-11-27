@@ -6,7 +6,7 @@
 // hidden copy of the reel (seeked through once, each still painted into its own canvas: no pixels are read back, so
 // the storage needs no CORS).
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "./bits";
 
 const FPS = 30;
@@ -18,7 +18,7 @@ export const frameClock = (s: number) => {
   return `${m}:${sec.toFixed(2).padStart(5, "0")}`;
 };
 
-export default function FramePicker({ url, poster, onVideo, at, setAt, marks, inUse, onJump }: {
+export default function FramePicker({ url, poster, onVideo, at, setAt, marks, inUse, onJump, action, side }: {
   url: string;
   poster: string | null;
   /** the reel's <video>, for the caller's "Use this frame" (it reads the exact time) */
@@ -29,6 +29,10 @@ export default function FramePicker({ url, poster, onVideo, at, setAt, marks, in
   marks: { at: number; url: string }[];
   inUse: string | null;
   onJump?: (url: string) => void;
+  /** at the right end of the play bar (the caller's "Use this frame") */
+  action?: ReactNode;
+  /** beside the reel, on its right (the frames taken) */
+  side?: ReactNode;
 }) {
   const video = useRef<HTMLVideoElement | null>(null);
   const [dur, setDur] = useState(0);
@@ -152,6 +156,7 @@ export default function FramePicker({ url, poster, onVideo, at, setAt, marks, in
             onPause={() => setPlaying(false)}
           />
         </button>
+        {side}
       </div>
       <div className="bp-tl">
         <div className="bp-tlbar">
@@ -169,7 +174,7 @@ export default function FramePicker({ url, poster, onVideo, at, setAt, marks, in
           </span>
           <span className="fr">frame {Math.round(at * FPS) + 1}</span>
           <span className="sp" />
-          <span className="keys">← → one frame · Shift 10 · Space play</span>
+          {action}
         </div>
         <div
           ref={strip}

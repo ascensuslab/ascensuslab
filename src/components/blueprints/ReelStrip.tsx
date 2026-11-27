@@ -32,9 +32,8 @@ export default function ReelStrip({ runs, active, marks, onOpen, onAdd, onRemove
     .filter(Boolean)
     .join(" · ");
   return (
-    <div className="bp-strip-q" role="list" aria-label="Reels in this batch">
+    <div className="bp-strip-q" role="list" aria-label={`Reels in this batch: ${summary}`}>
       <span className="bp-glass" aria-hidden />
-      <span className="sum">{summary}</span>
       <div className="row">
         {runs.map((r, i) => {
           const pic = r.frame ?? r.reel?.poster ?? null;

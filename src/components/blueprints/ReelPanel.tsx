@@ -12,7 +12,7 @@ import { readSavedList, useSavedTree } from "@/components/saved/useSaved";
 import { folderChoicesOf } from "@/components/saved/savedView";
 import { toast } from "@/components/ui/feedback";
 import { Icon, Menu } from "./bits";
-import FramePicker, { frameClock } from "./FramePicker";
+import FramePicker from "./FramePicker";
 
 const FOLDER_KEY = "bp-folder";
 type Clip = { reel_id: string; url: string; seconds: number; handle: string; poster: string | null };
@@ -196,25 +196,12 @@ export default function ReelPanel({ run, setRun, characters, onCharacter }: {
       </aside>
       <main className="bp-main">
         <div className="bp-out">
-          <div className="hd">
-            {run.reel ? (
-              <>
-                <b>@{run.reel.handle.replace(/^@/, "")}</b>
-                <span className="st">{Math.round(run.reel.seconds)} s reel</span>
-                <span className="sp" />
-                <span className="tm">{frameClock(at)}</span>
-                <button type="button" className="bp-use" onClick={() => void takeFrame()} disabled={grabbing}>
-                  {Icon.camera(13)}
-                  {grabbing ? "Taking the frame…" : "Use this frame"}
-                </button>
-              </>
-            ) : (
-              <>
-                <b>Reel</b>
-                <span className="st">None picked yet</span>
-              </>
-            )}
-          </div>
+          {run.reel ? null : (
+            <div className="hd">
+              <b>Reel</b>
+              <span className="st">None picked yet</span>
+            </div>
+          )}
           <div className={`stage${run.reel ? " pick" : ""}`}>
             {!run.reel ? (
               run.pending ? (
@@ -242,35 +229,38 @@ export default function ReelPanel({ run, setRun, characters, onCharacter }: {
                 marks={run.frames}
                 inUse={run.frame}
                 onJump={(u) => setRun((r) => ({ ...r, frame: u }))}
+                action={
+                  <>
+                    <span className="who">@{run.reel.handle.replace(/^@/, "")} · {Math.round(run.reel.seconds)} s</span>
+                    <button type="button" className="bp-use" onClick={() => void takeFrame()} disabled={grabbing}>
+                      {Icon.camera(13)}
+                      {grabbing ? "Taking the frame…" : "Use this frame"}
+                    </button>
+                  </>
+                }
+                side={
+                  run.frames.length || grabbing ? (
+                    <div className="bp-pside" aria-label="Frames taken">
+                      <span className="lb">Frames</span>
+                      {run.frames.map((f) => (
+                        <button key={f.url} type="button" className={`bp-try done${run.frame === f.url ? " on" : ""}`} onClick={() => setRun((r) => ({ ...r, frame: f.url }))} title={`Frame at ${fmt(f.at)}${run.frame === f.url ? " · in use, goes to the Swap" : ""}`}>
+                          <img src={thumbUrl(f.url, 200)} onError={thumbFallback} alt="" />
+                          <span className="no">{fmt(f.at)}</span>
+                          {run.frame === f.url ? <span className="inuse">{Icon.check(10)}</span> : null}
+                        </button>
+                      ))}
+                      {grabbing ? (
+                        <span className="bp-try working">
+                          <span className="rs-skel" />
+                        </span>
+                      ) : null}
+                    </div>
+                  ) : null
+                }
               />
             )}
           </div>
-          {run.reel ? <div className="ft">Drag along the strip to find a moment where she is sharp and fully in view, facing the camera; fine-tune with ← →, then press Use this frame.</div> : null}
         </div>
-        {run.reel ? (
-          <div className="bp-runs">
-            <div className="hd">
-              <b>Frames</b>
-              <span className="m">{run.frames.length || ""}</span>
-              <span className="sp" />
-              <span className="m">{run.frame ? "The frame in use goes to the Swap" : "No frame taken yet"}</span>
-            </div>
-            <div className="bp-strip">
-              {run.frames.map((f) => (
-                <button key={f.url} type="button" className={`bp-try done${run.frame === f.url ? " on" : ""}`} onClick={() => setRun((r) => ({ ...r, frame: f.url }))} title={`Frame at ${fmt(f.at)}`}>
-                  <img src={thumbUrl(f.url, 200)} onError={thumbFallback} alt="" />
-                  <span className="no">{fmt(f.at)}</span>
-                  {run.frame === f.url ? <span className="inuse">{Icon.check(10)}</span> : null}
-                </button>
-              ))}
-              {grabbing ? (
-                <span className="bp-try working">
-                  <span className="rs-skel" />
-                </span>
-              ) : null}
-            </div>
-          </div>
-        ) : null}
       </main>
     </div>
   );
