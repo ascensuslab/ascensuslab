@@ -1,5 +1,7 @@
 # 2026-11-28 · HA1 · Trend Hub linked automatically (no click)
 
+**Status 2026-11-28 04:13Z:** pushed (18ecd5e, 568d5f2), NOT live — the Action's Vercel step refused the commit author (`adam.mgmt.pro@gmail.com` is not a member of the Vercel team). Ships with Daniel's next push to main. The CRM's silent mode is already live (checked: `prompt=none` without a CRM session → `error=login_required` back to the callback).
+
 **Why.** Adam (owner): anyone added on Ascensus Lab whose email already has a CRM account should be linked to Trend Hub with no
 click. Linking server-to-server on the email alone was refused on 2026-11-01 as a security weakening, and is NOT built: no shared
 key, no "acting user" header. Instead the browser makes the same trip as Settings' "Connect my CRM account", silently, with
