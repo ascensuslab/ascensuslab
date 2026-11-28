@@ -67,7 +67,6 @@ type Store = {
   draft: CarouselDraft;
   photoBusy: boolean;
   photoError: string | null;
-  askCharacter: boolean;
   /** the runs this visit knows: started here (the session strip) or read for the stage */
   runs: Record<string, RunRec>;
   /** the dry run's per-slide rate (plan JSON + character → $) */
@@ -78,7 +77,7 @@ type Store = {
   opening: string | null;
   openError: string | null;
 };
-let S: Store = { user: null, draft: emptyDraft(), photoBusy: false, photoError: null, askCharacter: false, runs: {}, rates: {}, quotedRates: {}, opening: null, openError: null };
+let S: Store = { user: null, draft: emptyDraft(), photoBusy: false, photoError: null, runs: {}, rates: {}, quotedRates: {}, opening: null, openError: null };
 const subs = new Set<() => void>();
 const emit = () => {
   for (const f of subs) f();
@@ -151,7 +150,6 @@ async function bringPhoto(source: PhotoSource, rawId: string, why: string): Prom
     takePhoto(photo, { keepRun: false });
     // no For character: her own, when the picture is of one of hers (History)
     if (!S.draft.characterId && photo.characterId && St.characterOf(photo.characterId)) chooseCharacter(photo.characterId);
-    if (!S.draft.characterId && !photo.characterId) set((s) => ({ ...s, askCharacter: true }));
   } catch (e) {
     if (S.draft.handoff !== why) return;
     set((s) => ({ ...s, photoBusy: false, photoError: e instanceof Error ? e.message : String(e) }));
@@ -230,12 +228,11 @@ export function begin(user: string, search: string): void {
   if (fromKey) {
     if (fromKey !== S.draft.handoff) {
       setDraft((x) => ({ ...emptyDraft(x.plan), handoff: fromKey }));
-      set((s) => ({ ...s, askCharacter: false, photoBusy: false, photoError: null, opening: p.from!, openError: null }));
+      set((s) => ({ ...s, photoBusy: false, photoError: null, opening: p.from!, openError: null }));
       void openFrom(p.from!, fromKey);
     } else emit();
   } else if (key && key !== S.draft.handoff) {
     setDraft((x) => ({ ...emptyDraft(x.plan), characterId: p.for, handoff: key }));
-    set((s) => ({ ...s, askCharacter: false }));
     void bringPhoto(p.photo!.source, p.photo!.id, key);
   } else if (!p.photo && p.for && p.for !== S.draft.characterId) {
     chooseCharacter(p.for);
@@ -268,10 +265,9 @@ async function openFrom(id: string, why: string): Promise<void> {
 
 // ── the inputs ───────────────────────────────────────────────────────────────────────────────────────────────────────
 export function chooseCharacter(id: string): void {
+  if (id === S.draft.characterId) return; // her again: her chosen face stays
   setDraft((x) => ({ ...x, characterId: id, faceAssetId: null, runId: runningOnStage() ? x.runId : null }));
-  set((s) => ({ ...s, askCharacter: false }));
 }
-export const closeAskCharacter = () => set((s) => ({ ...s, askCharacter: false }));
 export const chooseFace = (assetId: string) => setDraft((x) => ({ ...x, faceAssetId: assetId }));
 /** a plan change: the count and the price follow; a result on the stage gives way to the slots — never while a run
  *  works (the plan is locked) */
@@ -416,7 +412,7 @@ export async function reuse(runId: string): Promise<void> {
 }
 export function startOver(): void {
   setDraft(() => emptyDraft());
-  set((s) => ({ ...s, photoBusy: false, photoError: null, askCharacter: false, opening: null, openError: null }));
+  set((s) => ({ ...s, photoBusy: false, photoError: null, opening: null, openError: null }));
 }
 
 // ── the hook ─────────────────────────────────────────────────────────────────────────────────────────────────────────

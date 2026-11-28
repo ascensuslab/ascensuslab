@@ -5,13 +5,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { blueprintById } from "@/lib/blueprints";
 import { newRun, type RunState } from "@/lib/blueprints/model";
-import { characterAvatar, type CharacterWithAssets } from "@/lib/characters";
+import type { CharacterWithAssets } from "@/lib/characters";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import type { TrendingItem } from "@/lib/trending/types";
 import { readSavedList, useSavedTree } from "@/components/saved/useSaved";
 import { folderChoicesOf } from "@/components/saved/savedView";
 import { toast } from "@/components/ui/feedback";
 import { Icon, Menu } from "./bits";
+import { CharacterChips } from "@/components/ui/CharacterChips";
 import FramePicker from "./FramePicker";
 
 const FOLDER_KEY = "bp-folder";
@@ -132,29 +133,7 @@ export default function ReelPanel({ run, setRun, characters, onCharacter }: {
             <div className="hd">
               <span className="l">Character</span>
             </div>
-            {characters === null ? (
-              <div className="bp-chars">
-                {[0, 1, 2].map((i) => (
-                  <span key={i} className="bp-char skel">
-                    <span className="rs-skel" />
-                  </span>
-                ))}
-              </div>
-            ) : (
-              <div className="bp-chars">
-                {characters.map((c) => {
-                  const av = characterAvatar(c);
-                  const on = run.characterId === c.id;
-                  return (
-                    <button key={c.id} type="button" className={`bp-char${on ? " on" : ""}`} onClick={() => onCharacter(c.id)} aria-pressed={on}>
-                      <span className="av">{av ? <img src={thumbUrl(av, 64)} onError={thumbFallback} alt="" /> : null}</span>
-                      <span className="nm">{c.name}</span>
-                      {on ? <span className="ck">{Icon.check(11)}</span> : null}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+            <CharacterChips characters={characters} selected={run.characterId} onPick={onCharacter} />
           </section>
           <section className="bp-sec">
             <div className="bp-row">

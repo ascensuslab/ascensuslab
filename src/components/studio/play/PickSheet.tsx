@@ -18,6 +18,7 @@ import { readSavedList, useSavedTree } from "@/components/saved/useSaved";
 import { folderChoicesOf } from "@/components/saved/savedView";
 import { toast } from "@/components/ui/feedback";
 import { DropHint, useMediaDrop, type MediaDrop } from "@/components/ui/useMediaDrop";
+import { CharacterChips } from "@/components/ui/CharacterChips";
 import { Icon, Menu } from "@/components/blueprints/bits";
 import FramePicker, { frameClock } from "@/components/blueprints/FramePicker";
 
@@ -356,18 +357,7 @@ function CharactersTab({ characters, characterId, tile }: { characters: Characte
   if (!characters.length) return <div className="bp-note">No characters yet.</div>;
   return (
     <>
-      <div className="bp-chars">
-        {characters.map((x) => {
-          const av = characterAvatar(x);
-          const on = c?.id === x.id;
-          return (
-            <button key={x.id} type="button" className={`bp-char${on ? " on" : ""}`} onClick={() => setCid(x.id)} aria-pressed={on}>
-              <span className="av">{av ? <img src={thumbUrl(av, 64)} onError={thumbFallback} alt="" /> : null}</span>
-              <span className="nm">{x.name}</span>
-            </button>
-          );
-        })}
-      </div>
+      <CharacterChips characters={characters} selected={c?.id ?? null} onPick={setCid} tick={false} />
       <div className="st-glabel">Pictures</div>
       {pictures.length ? <div className="st-grid">{pictures.map((p) => tile(asPic(p)))}</div> : <div className="bp-note">{c?.name} has no reference pictures yet.</div>}
       {templates.length ? (

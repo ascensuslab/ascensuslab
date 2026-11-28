@@ -10,16 +10,16 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent } from "react";
-import { characterAvatar } from "@/lib/characters";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { zipFiles } from "@/lib/zip";
 import { runShortId } from "@/lib/displayIds";
 import { runWorkflow } from "@/lib/workflows/client";
 import { useKeyMeta } from "@/components/shell/KeyMeta";
-import Sheet from "@/components/shell/Sheet";
 import { useAmbient } from "@/components/shell/Ambient";
 import { useKeyBalance } from "@/components/playground/usePlaygroundData";
 import { toast } from "@/components/ui/feedback";
+import { CharacterChips } from "@/components/ui/CharacterChips";
+import { DropHint, useMediaDrop } from "@/components/ui/useMediaDrop";
 import { downloadUrl } from "@/lib/download";
 import Lightbox, { type LbItem } from "@/components/lightbox/Lightbox";
 import { STUDIO_COPY, STUDIO_PROVIDERS, missingProvidersOf, refusalOf } from "@/components/studio/studioView";
@@ -29,7 +29,6 @@ import {
   photoLinesOf, pickFocus, planOf, plannedOf, positionOf, posesOf, setZipFiles, slideQuotedFromEstimate, slideRateFromEstimate, stageFocusOf, stepKeyOf, tilesOf,
   type CarouselPane, type CarouselRun, type StageFocus, type StripEntry, type TileView,
 } from "@/components/studio/carouselView";
-import { Popover, useAnchor } from "@/components/studio/VideoMode";
 import PhotoPicker from "@/components/studio/PhotoPicker";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { progressOf } from "@/lib/progressView";
@@ -116,6 +115,12 @@ function useCar() {
 }
 type V = ReturnType<typeof useCar>;
 
+/** a picture dropped on a photo area becomes the photo (uploaded as Add › Upload does — DD1, useMediaDrop); of several,
+ *  the first */
+function usePhotoDrop() {
+  return useMediaDrop({ accept: "image", onPics: ([p]) => p && Car.takePhoto({ url: p.url, source: "upload", id: null, title: p.label }) });
+}
+
 // ── the inputs pane ─────────────────────────────────────────────────────────────────────────────────────────────────
 function PhotoSection({ v, phone, onPick }: { v: V; phone: boolean; onPick: (a: HTMLElement | null) => void }) {
   const btn = useRef<HTMLButtonElement>(null);
@@ -123,8 +128,10 @@ function PhotoSection({ v, phone, onPick }: { v: V; phone: boolean; onPick: (a: 
   const lines = p ? photoLinesOf(p) : null;
   // a History picture is named after her (the characters may land after the photo did)
   const who = p?.source === "history" ? (St.characterOf(p.characterId ?? null)?.name ?? null) : null;
+  const drop = usePhotoDrop();
   return (
-    <section className="sv-sec" data-section="photo" data-photo={p?.id ?? undefined}>
+    <section className={`sv-sec bp-dropzone${drop.over ? " over" : ""}`} data-section="photo" data-photo={p?.id ?? undefined} {...drop.bind}>
+      <DropHint drop={drop} label={p ? "Drop to use this photo instead" : "Drop to use this photo"} />
       {!phone && (
         <div className="sv-hd">
           <span className="l">{CAROUSEL_COPY.photo}</span>
@@ -167,76 +174,11 @@ function PhotoSection({ v, phone, onPick }: { v: V; phone: boolean; onPick: (a: 
   );
 }
 
-function CharacterList({ v, onDone }: { v: V; onDone: () => void }) {
-  const list = v.vs.characters ?? [];
-  if (!list.length) return <span className="sv-mute sv-pad">{v.vs.charError ?? STUDIO_COPY.noCharacters}</span>;
-  return (
-    <div className="sv-menu" role="menu">
-      {list.map((c) => {
-        const av = characterAvatar(c);
-        const on = c.id === v.d.characterId;
-        return (
-          <button
-            key={c.id}
-            type="button"
-            role="menuitemradio"
-            aria-checked={on}
-            className={on ? "on" : undefined}
-            onClick={() => {
-              Car.chooseCharacter(c.id);
-              onDone();
-            }}
-            data-character={c.id}
-          >
-            {av ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={thumbUrl(av, 64)} alt="" onError={thumbFallback} />
-            ) : (
-              <span className="av" />
-            )}
-            <span className="n">{c.name}</span>
-            {on && <Tick size={12} />}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-/** the same dropdown as Video's */
-function CharacterButton({ v, phone }: { v: V; phone: boolean }) {
-  const btn = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
-  const isOpen = open || v.s.askCharacter;
-  const at = useAnchor(isOpen && !phone, btn, (r) => ({ left: Math.max(8, r.right - 260), top: r.bottom + 4, width: 260 }));
-  const close = useCallback(() => {
-    setOpen(false);
-    Car.closeAskCharacter();
-  }, [setOpen]);
-  const av = v.c ? characterAvatar(v.c) : null;
-  return (
-    <>
-      <button ref={btn} type="button" className={`sv-charbtn${phone ? " phone" : ""}`} aria-haspopup="menu" aria-expanded={isOpen} onClick={() => setOpen((x) => !x)} data-character-btn>
-        {av ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={thumbUrl(av, 64)} alt="" onError={thumbFallback} />
-        ) : (
-          <span className="av" />
-        )}
-        <span className="n">{v.c?.name ?? (v.d.opened?.characterName || STUDIO_COPY.pickCharacter)}</span>
-        <Chev size={phone ? 12 : 9} />
-      </button>
-      {isOpen &&
-        (phone ? (
-          <Sheet title={STUDIO_COPY.character} onClose={close}>
-            <CharacterList v={v} onDone={close} />
-          </Sheet>
-        ) : (
-          <Popover at={at} label={STUDIO_COPY.character} onClose={close} className="sv-charpop">
-            <CharacterList v={v} onDone={close} />
-          </Popover>
-        ))}
-    </>
-  );
+/** every character listed as a chip; one tap picks her (her ★ face comes with her) */
+function CharacterPick({ v }: { v: V }) {
+  if (v.vs.charError && !v.vs.characters) return <span className="sv-err">{v.vs.charError}</span>;
+  if (v.vs.characters && !v.vs.characters.length) return <span className="sv-mute">{STUDIO_COPY.noCharacters}</span>;
+  return <CharacterChips characters={v.vs.characters} selected={v.d.characterId} onPick={Car.chooseCharacter} />;
 }
 
 /** her face pictures only, as thumbs: ★ first, the selected ringed; no +, no Library, no Upload */
@@ -279,14 +221,10 @@ function InputsPane({ v, phone, onPick }: { v: V; phone: boolean; onPick: (a: HT
     <>
       <PhotoSection v={v} phone={phone} onPick={onPick} />
       <section className="sv-sec" data-section="character">
-        {phone ? (
-          <CharacterButton v={v} phone />
-        ) : (
-          <div className="sv-hd row">
-            <span className="l">{STUDIO_COPY.character}</span>
-            <CharacterButton v={v} phone={false} />
-          </div>
-        )}
+        <div className="sv-hd">
+          <span className="l">{STUDIO_COPY.character}</span>
+        </div>
+        <CharacterPick v={v} />
         <FaceRow v={v} phone={phone} />
       </section>
       <section className="sv-sec last sc-how" data-section="how">
@@ -699,18 +637,11 @@ function SlideActions({ v, f, phone, onOpen }: { v: V; f: Focus; phone: boolean;
 }
 function StageBody({ v, f, phone, onPick, onOpen, onPhotoAr }: { v: V; f: Focus; phone: boolean; onPick: (a: HTMLElement | null) => void; onOpen: (key: string) => void; onPhotoAr: (ar: number) => void }) {
   const st = v.stage;
+  const drop = usePhotoDrop();
   if (st.kind === "drop") {
     return (
-      <div
-        className="sv-drop"
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={(e) => {
-          e.preventDefault();
-          const file = e.dataTransfer.files?.[0];
-          if (file) Car.uploadPhoto(file);
-        }}
-        data-drop
-      >
+      <div className={`sv-drop bp-dropzone${drop.over ? " over" : ""}`} {...drop.bind} data-drop>
+        <DropHint drop={drop} label="Drop to use this photo" />
         <span className="t">{CAROUSEL_COPY.dropTitle}</span>
         <span className="l">{CAROUSEL_COPY.dropLine}</span>
         <div className="b">
