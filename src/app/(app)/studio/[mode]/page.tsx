@@ -8,6 +8,7 @@ import { Suspense } from "react";
 import StudioPage from "@/components/studio/StudioPage";
 import { isStudioPath } from "@/components/studio/studioView";
 import "@/components/studio/studio.css";
+import "@/components/blueprints/blueprints.css"; // CC1 + DD1: the character chips and the drop outline (Carousel)
 import "@/components/saved/saved.css"; // SV1: Save to… / the Saved clip source
 // the stage's lightbox (Carousel's Open, Video's cards) — without it a cold load draws it bare
 import "@/components/lightbox/lightbox.css";

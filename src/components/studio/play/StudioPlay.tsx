@@ -23,7 +23,7 @@ import {
   TRIES, triesByTemplate, characterOfMedia, isShapeField, kindOfUrl, newDraft, openedDraft, picNumbers, readDraft, SMART_DURATION, ratioOf, sentSettings, stampOf, studioDefaults, studioNoteOf, picUsed, usedPictures, withPicture, LAST_STUDIO_KEY, STUDIO_DEFAULT_MODEL, STUDIO_PATH, studioKindOf,
   type StudioDraft, type StudioKind, type StudioPic,
 } from "@/lib/studio/play";
-import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import { thumbUrl } from "@/lib/thumb";
 import { WorkflowsApiError, getRun, runDefinition, type RunStartAnswer } from "@/lib/workflows/client";
 import { modelDefinition } from "@/lib/workflows/oneStep";
 import { useAmbient } from "@/components/shell/Ambient";
@@ -44,6 +44,7 @@ import type { LbItem } from "@/components/lightbox/lightboxModel";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { useMediaSize } from "./useMediaSize";
 import { DropHint, useMediaDrop } from "@/components/ui/useMediaDrop";
+import { CharacterChips } from "@/components/ui/CharacterChips";
 import { moved, useReorder } from "@/components/ui/useReorder";
 import ShapePicker from "./ShapePicker";
 import { Media, buildStudioInputs, money, useNow } from "./shared";
@@ -503,29 +504,7 @@ export default function StudioPlay({ studio, videoModels }: {
                   </button>
                 ) : null}
               </div>
-              {characters === null ? (
-                <div className="bp-chars">
-                  {[0, 1, 2].map((i) => (
-                    <span key={i} className="bp-char skel">
-                      <span className="rs-skel" />
-                    </span>
-                  ))}
-                </div>
-              ) : (
-                <div className="bp-chars">
-                  {characters.map((c) => {
-                    const av = characterAvatar(c);
-                    const on = draft.characterId === c.id;
-                    return (
-                      <button key={c.id} type="button" className={`bp-char${on ? " on" : ""}`} onClick={() => setDraft((d) => ({ ...d, characterId: on ? null : c.id }))} aria-pressed={on}>
-                        <span className="av">{av ? <img src={thumbUrl(av, 64)} onError={thumbFallback} alt="" /> : null}</span>
-                        <span className="nm">{c.name}</span>
-                        {on ? <span className="ck">{Icon.check(11)}</span> : null}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+              <CharacterChips characters={characters} selected={draft.characterId} onPick={(id) => setDraft((d) => ({ ...d, characterId: d.characterId === id ? null : id }))} />
               {character ? (
                 herPics.pictures.length || herPics.templates.length ? (
                   <>

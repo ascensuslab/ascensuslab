@@ -250,7 +250,7 @@ button.bp-media.vid{cursor:default}
 
 /* ═══ the Reel tab ═══ */
 .bp-chars{display:flex;flex-wrap:wrap;gap:6px}
-.bp-char{position:relative;height:32px;padding:0 10px 0 4px;border-radius:var(--r-ctl);display:flex;align-items:center;gap:8px;box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+.bp-char{appearance:none;border:0;margin:0;background:transparent;font:inherit;font-size:13px;color:var(--m-ink);cursor:pointer;position:relative;height:32px;padding:0 10px 0 4px;border-radius:var(--r-ctl);display:flex;align-items:center;gap:8px;box-shadow:inset 0 0 0 1px var(--m-edge-2)}
 .bp-char:hover{background:var(--m-glass-2)}
 .bp-char.on{background:var(--m-glass-3);box-shadow:inset 0 0 0 1.5px var(--m-ink);padding-right:28px}
 .bp-char .av{width:24px;height:24px;border-radius:var(--r-icon);overflow:hidden;background:var(--m-tile);flex:none}
