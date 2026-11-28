@@ -28,6 +28,8 @@
 // `onPaint(id, value)` (never toggled back, each tile once); the release ends it, its click swallowed. Touch: unchanged.
 // On Saved the cell is draggable (onto a folder): a press that moves before the hold's 450 ms paints — the browser's
 // drag is refused at its start; held first, the drag carries the reel (or the set) onto a folder.
+// On Saved (team mode) a white tag bottom-left, after the network glyph: a bookmark, who saved it into the folder and the
+// day — apart from the top tag (who added the trend to the app).
 // Saved: a reel in one of the user's Saved folders wears a small white bookmark under the duration (tooltip "Saved" /
 // "Saved in 2 folders").
 
@@ -48,6 +50,8 @@ export function PlatformGlyph({ platform, size = 15, sw = 2 }: { platform: Platf
 const TICK = "M5 12.5l4.5 4.5L19 7.5";
 export const OPEN_PATH = "M14 4h6v6 M20 4l-9 9 M18 14v6H4V6h6";
 export const DOWN_PATH = "M12 4v11 M7 10l5 5 5-5 M5 20h14";
+
+const BOOKMARK_PATH = "M6.5 3.5h11v17l-5.5-4-5.5 4z";
 
 function Svg({ d, size, sw, cls }: { d: string; size: number; sw: number; cls?: string }) {
   return (
@@ -221,7 +225,7 @@ export function ReelTileView({ t, id, media, square, phone, open, library, selec
         )}
         {t.saved > 0 && (
           <span className="tr-bm" title={TR_COPY.savedTip(t.saved)} aria-label={TR_COPY.savedTip(t.saved)} data-saved-mark>
-            <Svg d="M6.5 3.5h11v17l-5.5-4-5.5 4z" size={phone ? 14 : 13} sw={2} />
+            <Svg d={BOOKMARK_PATH} size={phone ? 14 : 13} sw={2} />
           </span>
         )}
         {t.chip && (
@@ -238,6 +242,13 @@ export function ReelTileView({ t, id, media, square, phone, open, library, selec
         {t.platform && (
           <span className="tr-pf" title={phone ? undefined : t.platformName}>
             <PlatformGlyph platform={t.platform} size={15} />
+          </span>
+        )}
+        {t.savedBy && (
+          <span className={`tr-sv${mark ? " m" : ""}`} title={t.savedBy.tip} aria-label={t.savedBy.tip}>
+            <Svg d={BOOKMARK_PATH} size={10} sw={2.6} />
+            <span className="nm">{t.savedBy.name}</span>
+            {t.savedBy.date && <span className="dt">· {t.savedBy.date}</span>}
           </span>
         )}
         {mark?.kind === "done" && (

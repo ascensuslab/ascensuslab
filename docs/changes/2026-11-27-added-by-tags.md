@@ -26,3 +26,16 @@ Bartolic: "also the date it has been added visible here please", then "the tags 
   puts them back to white.
 
 Gates: tsc 0 · lint 0 (touched) · trending:ui 277/277 · library:ui 162/162 · wan 7/7 · build clean.
+
+## AB3 · Saved: who saved it, and when (2026-11-28)
+
+Bartolic: "we also need who added it to the save … a difference of who added it to the app and … who added it to save";
+then the "Followed · 27 Oct" tag "doesn't really help us … should just be … the date this was added into saved".
+- Saved tiles get a second white tag bottom-left, after the network glyph: a bookmark, the saver (`saved_items.saved_by`,
+  team mode) and the save's day (`savedTagOf`). Saves made before saves were signed show no saver tag.
+- Saved's top tag (`savedAddedTagOf`) shows only a PERSON who added the trend to the app, name only: no followed
+  profile ("Followed" = Trend Hub pulled the reel from a followed profile), no date. Trending keeps "Adam · 27 Nov".
+- The model tag (the character chip) is unchanged: Trend Hub's assigned model, else the followed profile's, matched to
+  our character through her Agency names.
+
+Gates: tsc 0 · lint 0 (touched) · trending:ui 278/278 (+1) · saved 203/203 · wan 7/7 · build clean.
