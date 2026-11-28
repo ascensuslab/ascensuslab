@@ -797,7 +797,7 @@ made it**, and comes back by the mirror (the `item.*` webhook within seconds, `/
   (the CRM validates) → else 400 "Not a Trend Hub call this app makes." The mapping (`src/lib/trending/hub.ts`): no live connection →
   **428** `{ error: "Connect your CRM account on Settings to edit Trend Hub.", code: "no_hub_connection" }` (ST1; "on Costs" before); the CRM's 4xx → the same
   status with its own words (≤ 300); its 5xx → 502, a timeout (15 s) → 504, unreachable → 502 (agency.ts's words); not configured →
-  503. One audit line per call: `trend hub: <user id> <path> <action> → <status>`. No UI calls it yet — the new surfaces are TH3.
+  503. One audit line per call: `trend hub: <user id> <path> <action> → <status>`. The first UI on it is **Add** in Trending (reels view; `AddTrendsDialog.tsx`, 2026-11-27): paste links → the PUT above; not connected → the dialog says so with "Open Settings". The other TH3 surfaces are still to come.
 - **Today's two edits as the person** (`POST /api/trending/mark` → `hub.ts markTrend`): with a live connection, Retire / Unretire →
   `/api/trends { action: "done" | "undone", id }` and Done / Undo for a character → `{ action: "doneModel", id, model: <the
   character's agency name, as marks.ts resolves it>, done }`; OUR `source_marks` are written as today. Not connected — or the

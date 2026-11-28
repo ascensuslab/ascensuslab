@@ -24,6 +24,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Lightbox, { type LbItem } from "@/components/lightbox/Lightbox";
 import { toast } from "@/components/ui/feedback";
+import AddTrendsDialog, { ADD_COPY } from "@/components/trending/AddTrendsDialog";
 import { SAVED_COPY } from "@/lib/saved/model";
 import { downloadUrl } from "@/lib/download";
 import type { TrendingCopiedFile, TrendingProfile } from "@/lib/trending/types";
@@ -179,6 +180,8 @@ export default function TrendingPage() {
   const { view, profile } = url;
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [sheet, setSheet] = useState(false);
+  // Add trends by link (Trend Hub, as the person — AddTrendsDialog)
+  const [addOpen, setAddOpen] = useState(false);
 
   // the data (Profiles keeps the Trending read loaded, so the way back is instant)
   const libKind: LibKind = url.lib.kind;
@@ -729,6 +732,15 @@ export default function TrendingPage() {
     />
   );
 
+  const addBtn = view === "reels" && !selOn && (
+    <button type="button" className="tr-addbtn" title={ADD_COPY.buttonTip} onClick={() => setAddOpen(true)}>
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+        <path d="M12 5v14M5 12h14" />
+      </svg>
+      {ADD_COPY.button}
+    </button>
+  );
+
   const row1 =
     view === "library" && profile ? (
       <>
@@ -783,6 +795,7 @@ export default function TrendingPage() {
                 ? TR_COPY.meta(counts.tracked, counts.recreated)
                 : ""}
         </span>
+        {addBtn}
         {setBar}
       </>
     );
@@ -814,6 +827,7 @@ export default function TrendingPage() {
           size={32}
         />
         <span className="sp" />
+        {addBtn}
       </>
     );
   const summary =
@@ -1021,6 +1035,7 @@ export default function TrendingPage() {
       )}
       {sheetOn && recreateOpen && <RecreateSheet posts={rset.posts} skipped={rset.reels} phone={phone} characterHint={char?.id ?? null} onClose={() => setRecreateOpen(false)} onRan={onRecreated} />}
       <Lightbox items={lbItems} openKey={selOn ? null : openKey} onOpen={setOpenKey} variant="trending" onDownload={onDownload} characterHint={char?.id ?? null} saved={lbSaved} />
+      {addOpen && <AddTrendsDialog onClose={() => setAddOpen(false)} />}
     </div>
   );
 }
