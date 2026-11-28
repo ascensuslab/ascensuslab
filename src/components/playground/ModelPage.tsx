@@ -39,6 +39,7 @@ import { WorkflowsApiError, getRun, runDefinition, type RunStartAnswer } from "@
 import { modelDefinition } from "@/lib/workflows/oneStep";
 import { providerOf } from "@/lib/providers";
 import { toast } from "@/components/ui/feedback";
+import { lowResOk } from "@/components/ui/lowResConfirm";
 import { cachedFetch } from "@/lib/clientCache";
 import { downloadUrl } from "@/lib/download";
 import { uploadFile } from "@/lib/uploadClient";
@@ -431,6 +432,7 @@ export default function ModelPage({ entry, versions, forLine = null }: { entry: 
   const run = useCallback(async () => {
     if (reasons.length) return explain(reasons[0]);
     if (!model) return;
+    if (!(await lowResOk(model.fields, inputs, setField))) return;
     const api = runsRef.current;
     // the card's id is the one-step workflow run's id (the row the model step makes carries it)
     const id = crypto.randomUUID();
@@ -456,7 +458,7 @@ export default function ModelPage({ entry, versions, forLine = null }: { entry: 
       }
       toast({ title: "Not sent", detail: e instanceof Error ? e.message : String(e) });
     }
-  }, [reasons, explain, model, inputs, estimate, setMeta, entry.provider]);
+  }, [reasons, explain, model, inputs, estimate, setMeta, entry.provider, setField]);
   // ⌘ / Ctrl + Enter runs — not while a dialog is up
   const runRef = useRef(run);
   useEffect(() => {

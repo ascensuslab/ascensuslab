@@ -54,6 +54,8 @@ Tables are Supabase (`public.*`). "Docs" = the contract to read before a real ch
   the top of `src/app/hairline.css` (`--r-*`, `--h-*`, `--m-green/blue/amber/red`). A page's CSS uses the tokens, never its own numbers.
 - **Dropping pictures on an area** (DD1): `components/ui/useMediaDrop.tsx` (`useMediaDrop`, `DropHint`, `uploadPics`) +
   `lib/mediaDrop.ts` (`readDrop`, `PIC_DRAG_TYPE`, `dragPicProps`). Use it for any new area that takes pictures.
+- **The 480p warning** (LR1): `lib/models/lowRes.ts` (the rule) + `components/ui/lowResConfirm.ts` (`lowResOk`). Call it
+  before any new place sends a video with a resolution.
 
 ## How a generation flows (the one path to understand)
 1. UI (Studio mode, Playground Run) → `POST /api/workflows/runs` (or `/api/models/run`)

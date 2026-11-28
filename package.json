@@ -88,6 +88,7 @@
     "keys:golden": "tsx scripts/provider-keys-golden.mts",
     "hub:golden": "tsx scripts/hub-golden.mts",
     "brand:golden": "tsx scripts/brand-golden.mts",
+    "lowres:golden": "tsx scripts/lowres-golden.mts",
     "brand:icons": "tsx scripts/brand-icons.mts",
     "models:pictures": "tsx scripts/models-pictures.mts"
   },
