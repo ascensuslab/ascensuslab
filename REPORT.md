@@ -194,7 +194,7 @@ Plan Part A: `/Users/daniel/.claude/plans/swirling-stargazing-dusk.md`; `CLAUDE.
   accounts, the Action, Adam's onboarding) and **new features** (`ascensus-02`: product slices). Both follow `docs/WORKING_TOGETHER.md`; each
   keeps its own In-flight line here; BACKEND holds port 3005, features 3006; one `next build` at a time (they message each other first);
   every migration goes through BACKEND.
-- **In flight (agency agent, owner `adammgmtt`) — 2026-10-31 ~15:10Z:** onboarded (org Owner; this clone + `.env.local` in place, never
+- **In flight (agency agent, owner `adammgmtt`) — 2026-11-28:** HA1 Trend Hub auto-link (`prompt=none` + `login_hint`, cookie `rs_hub_auto`) committed locally, not pushed — `docs/changes/2026-11-28-hub-auto-link.md`; nothing for Daniel to apply. **Earlier, 2026-10-31 ~15:10Z:** onboarded (org Owner; this clone + `.env.local` in place, never
   committed). **Deliverable 1 DONE:** `docs/changes/2026-10-31-agency-inventory.md` (no SQL DB on the agency side — JSON documents in the R2
   bucket `ascensus-storage`; `trends/` ≈ 443 GB / 389 k objects; pipeline, URLs, what deletes, the webhook sender). **Deliverable 2 DONE:** the
   push goes to `www.ascensuslab.com` (ping 200 ignored, wrong bearer 401). **Deliverable 3 DONE:** Adam is in the Ascensus Lab Cloudflare

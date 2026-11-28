@@ -28,6 +28,8 @@ export const HUB_COPY = {
   connect: "Connect my CRM account",
   disconnect: "Disconnect",
   line: "Edits you make on Trending are sent to Trend Hub under your name. Only CRM accounts with the Ascensus Lab switch can connect.",
+  /** HA1 (2026-11-28): the auto-link (src/lib/trending/hubAuto.ts) — never after a Disconnect in this browser */
+  auto: "Linked automatically when your Lab email has a CRM account with the Ascensus Lab switch (not after a Disconnect).",
   notConfigured: "Trend Hub is not configured on this server.",
   unread: "Could not read the connection — reload the page.",
   notices: {
@@ -167,6 +169,7 @@ export function HubConnectBoxView({ st, notice, busy, onDisconnect }: { st: HubS
         ) : null}
         {action && <div className="cn-row">{action}</div>}
         <span className="cn-dim">{HUB_COPY.line}</span>
+        <span className="cn-dim" data-hub-auto>{HUB_COPY.auto}</span>
       </div>
     </>
   );

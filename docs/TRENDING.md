@@ -815,12 +815,27 @@ made it**, and comes back by the mirror (the `item.*` webhook within seconds, `/
   account has no Ascensus Lab access — ask Adam." / "The connection failed — try again." (the query leaves the URL). The 428 words for
   the edit surfaces: `trendingModel.ts` `TR_COPY.hubConnect` + `hubRefusalToast`, `useCopyData.ts` `toastHubRefusal` (the toast's
   action "Settings" opens `/settings#hub`).
+- **Linked automatically** (HA1, 2026-11-28 — Adam; `src/lib/trending/hubAuto.ts`, `docs/changes/2026-11-28-hub-auto-link.md`):
+  a signed-in person's top-level page load in a browser with no `rs_hub_auto` cookie goes once through the same trip silently —
+  the middleware 302s to `/api/agency/oauth/start?silent=1&return=<path+query>` (a document load only: never /api, the auth pages,
+  /_next, a file, an RSC fetch or a prefetch; no database call), the start adds OIDC `prompt=none` + `login_hint=<the PERSON's Lab
+  email>` to the authorize URL, and the CRM answers at once, never with a screen: a code (→ saved exactly as a button connect, back to
+  the page with no notice), `login_required` (no CRM session in this browser, or its email ≠ the hint), `access_denied` (no CRM account
+  / no Trend Hub / the switch off) or `interaction_required`. `rs_hub_auto` (Path=/, httpOnly, SameSite=Lax, Secure in production):
+  `connected` 30 days (also after a button connect) · `tried` 1 day (set on every try, so nothing loops; also `login_required` and a
+  start that could not try — not configured, not the callback's host, no email) · `tried` 7 days (any other CRM answer or failure) ·
+  `off` 365 days (Disconnect — never relinked automatically in that browser; the button still works). The email match is the CRM's:
+  its token answer carries no email. Server-to-server linking on the email alone stays refused (2026-11-01). Golden: `hub:golden` M.
 - **Who can connect** (the CRM's per-member « Ascensus Lab » switch, Team › access): on by default for Adam and the Managers. Daniel's
   CRM account is a Specialist — Adam switches it on. Switched off later → the next call 401 → revoked → connect again. The CRM records
-  the edit under the person's name where it keeps one (done by, note by …) and the webhook brings it here.
+  the edit under the person's name where it keeps one (done by, note by …) and the webhook brings it here. Since HA1 (2026-11-28) a
+  person whose Lab email has such a CRM account, signed in to the CRM in the same browser, is linked on their next page load without
+  a click; the Settings box says so ("Linked automatically when your Lab email has a CRM account with the Ascensus Lab switch (not
+  after a Disconnect).").
 - Golden: `npm run hub:golden` (the cipher, PKCE, the URL, the way back, the tokens' rules on a fake table, the mapping, the
-  allow-list, the mark route's choice, the Settings box, the words, the routes, the migration); `hardening:golden` (C, TH2: the
-  callback through the middleware).
+  allow-list, the mark route's choice, the Settings box, the words, the routes, the migration; M — HA1: the auto-link's rules, the
+  middleware on a signed session, start / callback / Disconnect driven offline); `hardening:golden` (C, TH2: the callback through the
+  middleware; HA1: no session → /login, never the start).
 
 ## Open
 Adam: confirm the `models_done` PATCH contract; make `not_done_by` filter (ours is behind `NOT_DONE_BY_FILTER = false`);

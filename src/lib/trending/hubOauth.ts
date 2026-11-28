@@ -12,6 +12,10 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import { BRAND } from "@/lib/brand";
+import { HUB_RETURN_DEFAULT, safeReturnTo } from "@/lib/trending/hubAuto";
+
+// safeReturnTo + HUB_RETURN_DEFAULT live in hubAuto.ts since HA1 (2026-11-28 — edge-safe, the middleware uses them); unchanged
+export { HUB_RETURN_DEFAULT, safeReturnTo };
 
 export const HUB_CLIENT_ID = "ascensuslab";
 export const HUB_SCOPE = "trends";
@@ -19,8 +23,6 @@ export const HUB_SCOPE = "trends";
 export const HUB_OAUTH_COOKIE = "rs_hub_oauth";
 export const HUB_OAUTH_COOKIE_PATH = "/api/agency/oauth";
 export const HUB_OAUTH_TTL_S = 600;
-/** where a person lands after the dance when no (safe) return path was given */
-export const HUB_RETURN_DEFAULT = "/settings#hub"; // the box is on Settings
 /** a token is refreshed FIRST when it has less than this left */
 export const HUB_REFRESH_MARGIN_MS = 60_000;
 const TIMEOUT_MS = 15_000;
@@ -51,8 +53,10 @@ export function pkce(rand: (n: number) => Buffer = randomBytes): { verifier: str
   return { verifier, challenge: s256(verifier), state: b64url(rand(24)) };
 }
 
-/** the CRM's authorize URL — every parameter of the contract, in its order */
-export function authorizeUrl(o: { origin: string; challenge: string; state: string; redirectUri?: string }): string {
+/** the CRM's authorize URL — every parameter of the contract, in its order. `silent` (HA1, 2026-11-28 — hubAuto.ts): the
+ *  auto-link's try adds OIDC `prompt=none` + `login_hint` (the person's Lab email) after them — the CRM answers at once,
+ *  never with a screen. */
+export function authorizeUrl(o: { origin: string; challenge: string; state: string; redirectUri?: string; silent?: { loginHint: string } }): string {
   const q = new URLSearchParams({
     response_type: "code",
     client_id: HUB_CLIENT_ID,
@@ -63,12 +67,17 @@ export function authorizeUrl(o: { origin: string; challenge: string; state: stri
     resource: hubResource(o.origin),
     state: o.state,
   });
+  if (o.silent) {
+    q.set("prompt", "none");
+    q.set("login_hint", o.silent.loginHint);
+  }
   return `${o.origin}/oauth/authorize?${q.toString()}`;
 }
 
 // ── the way back ──
 export type HubNotice = "connected" | "denied" | "failed";
-export type CallbackRead = { ok: true; code: string } | { ok: false; notice: Exclude<HubNotice, "connected">; why: string };
+/** `error` = the CRM's own error word when it sent one (the silent auto-link's cookie lifetime reads it — HA1) */
+export type CallbackRead = { ok: true; code: string } | { ok: false; notice: Exclude<HubNotice, "connected">; why: string; error?: string };
 
 const strip = (s: string): string => s.trim().replace(/\/+$/, "");
 /** The callback's query against what this browser started (the cookie's state) and the CRM's origin (RFC 9207 `iss`):
@@ -83,21 +92,12 @@ export function readCallbackQuery(q: URLSearchParams, expect: { state: string; i
   if (error) {
     const word = error.replace(/[^a-z_]/gi, "").slice(0, 40) || "error";
     return word === "access_denied"
-      ? { ok: false, notice: "denied", why: "the CRM said access_denied (no Ascensus Lab access, or the person said no)" }
-      : { ok: false, notice: "failed", why: `the CRM answered ${word}` };
+      ? { ok: false, notice: "denied", why: "the CRM said access_denied (no Ascensus Lab access, or the person said no)", error: word }
+      : { ok: false, notice: "failed", why: `the CRM answered ${word}`, error: word };
   }
   const code = q.get("code") ?? "";
   if (!code || code.length > 2048) return { ok: false, notice: "failed", why: "the answer carries no code" };
   return { ok: true, code };
-}
-
-/** A same-origin PATH only: starts with one "/", no "//" or "/\" (a protocol-relative host), no whitespace or control
- *  character (browsers drop tabs / newlines — "/\t/evil" becomes "//evil"), ≤ 512 characters; else /settings#hub. */
-export function safeReturnTo(v: unknown): string {
-  if (typeof v !== "string" || v.length === 0 || v.length > 512) return HUB_RETURN_DEFAULT;
-  if (!v.startsWith("/") || v.startsWith("//") || v.startsWith("/\\")) return HUB_RETURN_DEFAULT;
-  if (/[\s\u0000-\u001f\u007f\\]/.test(v)) return HUB_RETURN_DEFAULT;
-  return v;
 }
 
 /** the return path with `hub=<notice>` in its query (before its #fragment) */

@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { BRAND } from "@/lib/brand";
 import { allowedOrigins, crossSiteRefusal, isBrowserNavigationApiPath, isPublicApiPath, legacyHostRedirect } from "@/lib/crossSite";
 import { OP_HEADER } from "@/lib/accountEvents";
+import { HUB_AUTO_COOKIE, autoLinkTarget } from "@/lib/trending/hubAuto";
 
 // Refreshes the Supabase session cookie on every request and gates the app: unauthenticated page loads redirect to
 // /login; API routes answer 401 JSON.
@@ -15,6 +16,9 @@ import { OP_HEADER } from "@/lib/accountEvents";
 //     symmetric-key project falls back to the Auth server) — no Auth round trip per request. It refreshes an expiring
 //     session first, as getUser() does.
 //   - the matcher runs on EVERY /api path (including ones ending in .png / .svg / …).
+//   - HA1 (2026-11-28 — src/lib/trending/hubAuto.ts): a signed-in person's top-level page load with no rs_hub_auto cookie
+//     goes once through the Trend Hub auto-link (302 /api/agency/oauth/start?silent=1&return=<path+query>) — the session
+//     read above is the only signal, no database call for it; the refreshed session cookies ride on that redirect.
 // The routes check the session AND the kill switch themselves (apiRoute.requireActiveUser — fails closed); this
 // middleware's is_active read fails open on purpose.
 export async function middleware(request: NextRequest) {
@@ -123,6 +127,24 @@ export async function middleware(request: NextRequest) {
       url.search = "?error=deactivated";
       return NextResponse.redirect(url);
     }
+  }
+
+  // HA1: the Trend Hub auto-link — once per browser until rs_hub_auto is set (the start route sets it on every answer, so
+  // nothing loops). Only a signed-in person's top-level page load: never /api, the auth pages, /_next, a file, an RSC fetch
+  // or a prefetch (hubAuto.autoLinkTarget). The cookies the session refresh set go with the redirect.
+  const autoLink = autoLinkTarget({
+    method: request.method,
+    pathname,
+    search: request.nextUrl.search,
+    signedIn: !!userId,
+    hasCookie: request.cookies.has(HUB_AUTO_COOKIE),
+    header: (name) => request.headers.get(name),
+  });
+  if (autoLink) {
+    const res = NextResponse.redirect(new URL(autoLink, request.nextUrl.origin), 302);
+    res.headers.set("Cache-Control", "no-store");
+    for (const c of response.cookies.getAll()) res.cookies.set(c);
+    return res;
   }
 
   return response;

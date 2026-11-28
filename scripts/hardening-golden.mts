@@ -10,7 +10,9 @@
 //      redirect (browser paths on an old host → the app's host, 308, first; machine paths served; the app host never);
 //      TH2 (2026-11-01): the browser-navigation /api paths (the Trend Hub OAuth start + callback) reach their route without
 //      a session — the middleware run offline: start and the callback go on, /api/trending/hub cross-site POST 403, an
-//      unlisted /api path 401 — and each route sends a browser without a session to /login itself (302)
+//      unlisted /api path 401 — and each route sends a browser without a session to /login itself (302). HA1 (2026-11-28 —
+//      the Trend Hub auto-link, hubAuto.ts; the signed-in runs are in hub:golden M): without a session a document load still
+//      goes to /login (never the start), start?silent=1 still reaches its route, the cross-site rule still covers it
 //   D  the own-file parser (lib/storagePath): the %2e%2e case (and its cousins) refused everywhere it is used —
 //      isUnderStoragePrefix, isOwnStorageFile, upscaleStart.ownStoragePathError, media.isOwnStorageUrl (and through it
 //      wan/request.readWanJob and the GPU builder), trimClip (the caller's own, before ffmpeg), the routes' sources;
@@ -287,6 +289,14 @@ const CS = await import("@/lib/crossSite");
     cbNav.status === 200 && cbNav.next === "1" && startNav.status === 200 && startNav.next === "1" && hubX.status === 403 && eq(JSON.parse(hubX.body), { error: "cross-site request refused" }) &&
     conn.status === 401 && eq(JSON.parse(conn.body), { error: "not signed in" }) && disc.status === 401 && eq(JSON.parse(disc.body), { error: "not signed in" }),
     { cbNav, startNav, hubX, conn, disc });
+  // HA1 (2026-11-28): the auto-link redirect needs a session — none → /login as before; the silent start is still the same
+  // browser-navigation path (reaches its route; a cross-site write to it still refused)
+  const DOCNAV = { "sec-fetch-dest": "document", "sec-fetch-mode": "navigate", "sec-fetch-site": "none" };
+  const feedAnon = await middleware(new NextRequest("https://www.ascensuslab.com/feed", { method: "GET", headers: DOCNAV }));
+  const silentAnon = await mwRun("GET", "https://www.ascensuslab.com/api/agency/oauth/start?silent=1&return=%2Ffeed", { ...DOCNAV, "sec-fetch-site": "same-origin" });
+  ok("C HA1 no session: a document load of /feed → /login (never the auto-link's start); start?silent=1 reaches its route; a cross-site POST to it → 403",
+    feedAnon.status === 307 && new URL(feedAnon.headers.get("location") ?? "x:").pathname === "/login" && silentAnon.status === 200 && silentAnon.next === "1" &&
+    r({ pathname: "/api/agency/oauth/start", origin: "https://evil.example" }) === CS.CROSS_SITE_REFUSED, { feed: [feedAnon.status, feedAnon.headers.get("location")], silentAnon });
   const noSession = (p: string) => {
     const t = src(p);
     // ST1 REPIN (2026-11-05): the Trend Hub box is on Settings — no session → /login?next=/settings (was /credits)

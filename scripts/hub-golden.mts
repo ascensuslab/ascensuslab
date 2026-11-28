@@ -25,9 +25,18 @@
 //      phone, the Connect link, Disconnect, the sentence, not configured; readHubNotice; SettingsPage mounts it under the
 //      Claude connector in both layouts (CostsNext no more)
 //   L  the 428 words (trendingModel.ts / useCopyData.ts) and the routes / the migration as written
+//   M  (HA1, 2026-11-28 — the auto-link, src/lib/trending/hubAuto.ts) the cookie and its lifetimes; autoLinkTarget's rules
+//      (a document load yes; an RSC fetch, a prefetch, an iframe, /api, the auth pages, a file, a POST, the cookie present,
+//      no session → no); the real middleware on a signed (ES256) session over a stubbed Supabase: a page load → 302 to the
+//      start, the refreshed session cookies ride on it, the rest served; start?silent=1 driven offline (no session → back,
+//      never /login; connected → back + connected 30 days; not configured / another host / no email / the table down → back +
+//      tried 1 day; else the CRM's URL + prompt=none + login_hint = the PERSON's email, the seal silent, tried 1 day); the
+//      callback's silent outcomes (linked → saved, no notice, connected 30 days; login_required → 1 day; access_denied /
+//      interaction_required / a state mismatch / a failed exchange / no session → 7 days; one log line each); a button
+//      connect unchanged but for connected 30 days; Disconnect → off 365 days; the Settings box's line
 //   npm run hub:golden        exit 0 = all passed; otherwise the failures, exit 1
 
-import { createCipheriv, createHash, randomBytes } from "node:crypto";
+import { createCipheriv, createHash, generateKeyPairSync, randomBytes, sign as signWith } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -39,6 +48,10 @@ process.env.NEXT_PUBLIC_APP_URL = "https://www.ascensuslab.com";
 process.env.TRENDING_API_URL = "https://ascensusagency.com";
 process.env.ATLAS_KEY_SECRET = "golden-only-secret-trend-hub-0123";
 delete process.env.APP_URL;
+// M (HA1): a Supabase that only exists in this run — every call to it is answered by the stub below
+process.env.NEXT_PUBLIC_SUPABASE_URL = "https://golden-project.supabase.co";
+process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "golden-anon-key";
+process.env.SUPABASE_SERVICE_ROLE_KEY = "golden-service-role-key";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -73,8 +86,15 @@ let crm: Route = () => {
   throw new Error("no CRM route set");
 };
 const json = (status: number, data: unknown) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
+// M (HA1): the golden Supabase (auth's JWKS + refresh, PostgREST) — set by section M; anything else on it throws
+const SUPA = "https://golden-project.supabase.co";
+type SupaAsk = { url: string; method: string; body: string };
+let supa: (r: SupaAsk) => Response = () => {
+  throw new Error("no Supabase route set");
+};
 globalThis.fetch = (async (input: unknown, init?: { method?: string; headers?: Record<string, string>; body?: unknown }) => {
-  const url = String(input);
+  const url = String(input instanceof Request ? input.url : input);
+  if (url.startsWith(`${SUPA}/`)) return supa({ url, method: (init?.method ?? "GET").toUpperCase(), body: typeof init?.body === "string" ? init.body : "" });
   if (!url.startsWith(`${ORIGIN}/`)) throw new Error(`hub golden is offline: fetch ${url.slice(0, 80)}`);
   const r: Sent = { url, method: init?.method ?? "GET", auth: String(init?.headers?.Authorization ?? ""), type: String(init?.headers?.["Content-Type"] ?? ""), body: typeof init?.body === "string" ? init.body : "" };
   sent.push(r);
@@ -771,7 +791,8 @@ const named = <T,>(m: unknown, k: string): T => {
   const cb = src("src/app/api/agency/oauth/callback/route.ts");
   // TM1 (2026-11-04) repin: the seal and the bind name the PERSON (user.actorId — a connection is never the account's)
   check("L start: session first; ONE cookie rs_hub_oauth — httpOnly, Secure in production, SameSite=Lax, Path=/api/agency/oauth, 10 minutes — sealed with the key secret",
-    /requireActiveUser\(\)/.test(start) && /encryptKey\(JSON\.stringify\(\{ state: p\.state, verifier: p\.verifier, returnTo, at: Date\.now\(\), uid: user\.actorId \}\)\)/.test(start) &&
+    // HA1 REPIN (2026-11-28): the seal gains `silent: true` for the auto-link's try only — a button connect seals exactly as before
+    /requireActiveUser\(\)/.test(start) && /encryptKey\(JSON\.stringify\(\{ state: p\.state, verifier: p\.verifier, returnTo, at: Date\.now\(\), uid: user\.actorId, \.\.\.\(silent \? \{ silent: true \} : \{\}\) \}\)\)/.test(start) &&
     /httpOnly: true,\s*secure: process\.env\.NODE_ENV === "production",\s*sameSite: "lax",\s*path: HUB_OAUTH_COOKIE_PATH,\s*maxAge: HUB_OAUTH_TTL_S/.test(start) &&
     O.HUB_OAUTH_COOKIE === "rs_hub_oauth" && O.HUB_OAUTH_COOKIE_PATH === "/api/agency/oauth" && O.HUB_OAUTH_TTL_S === 600);
   // ST1 REPIN: no session → /login?next=/settings (the box is on Settings); a sign-in without its cookie → /settings#hub
@@ -793,6 +814,312 @@ const named = <T,>(m: unknown, k: string): T => {
       "connected_at       timestamptz not null default now()", "updated_at         timestamptz not null default now()", "last_used_at       timestamptz", "last_error         text", "revoked_at         timestamptz"].every((c) => sql.includes(c)) &&
     /alter table public\.agency_connections enable row level security;/.test(sql) && !/create policy/i.test(sql) && /revoke all on public\.agency_connections from anon, authenticated;/.test(sql) &&
     /grant all on public\.agency_connections to service_role;/.test(sql) && /^begin;$/m.test(sql) && /^commit;$/m.test(sql) && !/\bdrop\b/i.test(sql.replace(/^--.*$/gm, "")));
+}
+
+// ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+// M. the auto-link (HA1, 2026-11-28 — src/lib/trending/hubAuto.ts; docs/changes/2026-11-28-hub-auto-link.md)
+{
+  const A = await import("@/lib/trending/hubAuto");
+  const DAY = 86_400;
+  // ── the cookie ──
+  check("M rs_hub_auto: connected 30 days · tried 1 day · tried 7 days (the CRM's no) · off 365 days",
+    A.HUB_AUTO_COOKIE === "rs_hub_auto" && eq(A.HUB_AUTO, { connected: { value: "connected", maxAge: 30 * DAY }, tried: { value: "tried", maxAge: DAY }, triedWeek: { value: "tried", maxAge: 7 * DAY }, off: { value: "off", maxAge: 365 * DAY } }));
+  check("M the cookie: Path=/, httpOnly, SameSite=Lax, Secure in production only",
+    eq(A.hubAutoCookie("off", true), { name: "rs_hub_auto", value: "off", httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 365 * DAY }) &&
+    A.hubAutoCookie("tried", false).secure === false);
+  check("M safeReturnTo moved to the edge-safe hubAuto.ts, unchanged: hubOauth re-exports the SAME function and default",
+    O.safeReturnTo === A.safeReturnTo && O.HUB_RETURN_DEFAULT === A.HUB_RETURN_DEFAULT && A.HUB_RETURN_DEFAULT === "/settings#hub");
+  const hubAutoSrc = src("src/lib/trending/hubAuto.ts");
+  check("M hubAuto.ts imports nothing (the edge middleware loads it — no node:*, no server module)", !/^import /m.test(hubAutoSrc) && !/require\(/.test(hubAutoSrc));
+
+  // ── the middleware's rule (pure) ──
+  const DOC: Record<string, string> = { "sec-fetch-dest": "document", "sec-fetch-mode": "navigate", "sec-fetch-site": "none" };
+  const ask = (over: Partial<import("@/lib/trending/hubAuto").AutoLinkAsk> & { headers?: Record<string, string> } = {}) => {
+    const h = over.headers ?? DOC;
+    return A.autoLinkTarget({ method: "GET", pathname: "/feed", search: "", signedIn: true, hasCookie: false, header: (n) => h[n.toLowerCase()] ?? null, ...over });
+  };
+  check("M a signed-in document load with no cookie → the start, silent, back to the page (path + query)",
+    ask() === "/api/agency/oauth/start?silent=1&return=%2Ffeed" &&
+    ask({ pathname: "/trending", search: "?view=types&q=a%20b" }) === `/api/agency/oauth/start?silent=1&return=${encodeURIComponent("/trending?view=types&q=a%20b")}` &&
+    ask({ headers: { "sec-fetch-mode": "navigate" } }) === "/api/agency/oauth/start?silent=1&return=%2Ffeed", [ask(), ask({ headers: { "sec-fetch-mode": "navigate" } })]);
+  const noes: [string, string | null][] = [
+    ["no Sec-Fetch header (curl, a script)", ask({ headers: {} })],
+    ["an iframe", ask({ headers: { "sec-fetch-dest": "iframe", "sec-fetch-mode": "navigate" } })],
+    ["an embed", ask({ headers: { "sec-fetch-dest": "embed", "sec-fetch-mode": "no-cors" } })],
+    ["a fetch (dest empty)", ask({ headers: { "sec-fetch-dest": "empty", "sec-fetch-mode": "cors" } })],
+    ["an RSC fetch (RSC: 1)", ask({ headers: { ...DOC, rsc: "1" } })],
+    ["a router prefetch", ask({ headers: { ...DOC, "next-router-prefetch": "1" } })],
+    ["a router state tree", ask({ headers: { ...DOC, "next-router-state-tree": "%5B%5D" } })],
+    ["a middleware prefetch", ask({ headers: { ...DOC, "x-middleware-prefetch": "1" } })],
+    ["?_rsc=", ask({ search: "?_rsc=abc" })],
+    ["Sec-Purpose: prefetch", ask({ headers: { ...DOC, "sec-purpose": "prefetch" } })],
+    ["Sec-Purpose: prefetch;prerender", ask({ headers: { ...DOC, "sec-purpose": "prefetch;prerender" } })],
+    ["Purpose: prefetch", ask({ headers: { ...DOC, purpose: "prefetch" } })],
+    ["/api", ask({ pathname: "/api/agency/connection" })],
+    ["/login", ask({ pathname: "/login" })],
+    ["/signup", ask({ pathname: "/signup" })],
+    ["/auth/callback", ask({ pathname: "/auth/callback" })],
+    ["/reset", ask({ pathname: "/reset" })],
+    ["/welcome", ask({ pathname: "/welcome" })],
+    ["/_next", ask({ pathname: "/_next/data/x.json" })],
+    ["/.well-known", ask({ pathname: "/.well-known/security.txt" })],
+    ["a file (robots.txt)", ask({ pathname: "/robots.txt" })],
+    ["a file (manifest)", ask({ pathname: "/manifest.webmanifest" })],
+    ["a POST", ask({ method: "POST" })],
+    ["a HEAD", ask({ method: "HEAD" })],
+    ["the cookie present (tried)", ask({ hasCookie: true })],
+    ["no session", ask({ signedIn: false })],
+    ["a //path", ask({ pathname: "//evil.example/x" })],
+    ["a path over 512", ask({ pathname: `/${"a".repeat(600)}` })],
+  ];
+  check("M never: no Sec-Fetch, an iframe / embed / fetch, RSC / router / prefetch / prerender, /api, the auth pages, /_next, a file, a POST / HEAD, the cookie present, no session, an unsafe path",
+    noes.every(([, v]) => v === null), noes.filter(([, v]) => v !== null).map(([n]) => n));
+
+  // ── the golden Supabase: auth (JWKS + refresh) and the two tables the routes read ──
+  const UIDP = "22222222-2222-4222-8222-222222222222"; // the person
+  const TEAM = "33333333-3333-4333-8333-333333333333"; // the account they work in (a member)
+  const EMAIL = "Person@Example.COM";
+  const kp = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const db = {
+    conn: null as Obj | null,
+    connDown: false,
+    upserts: [] as Obj[],
+    profile: { is_active: true, username: "person", account_id: TEAM } as Obj,
+    refreshes: 0,
+    refreshed: null as Obj | null,
+  };
+  const b64u = (v: string | Buffer) => Buffer.from(v).toString("base64url");
+  const jwtFor = (expS: number) => {
+    const head = b64u(JSON.stringify({ alg: "ES256", kid: "golden-kid", typ: "JWT" }));
+    const body = b64u(JSON.stringify({ sub: UIDP, email: EMAIL, aud: "authenticated", role: "authenticated", iat: expS - 3600, exp: expS, session_id: "golden-session" }));
+    return `${head}.${body}.${b64u(signWith("sha256", Buffer.from(`${head}.${body}`), { key: kp.privateKey, dsaEncoding: "ieee-p1363" }))}`;
+  };
+  const sessionOf = (expS: number, refresh: string) => ({
+    access_token: jwtFor(expS), refresh_token: refresh, expires_at: expS, expires_in: Math.max(0, expS - Math.floor(Date.now() / 1000)), token_type: "bearer",
+    user: { id: UIDP, email: EMAIL, aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {}, created_at: "2026-11-01T00:00:00Z" },
+  });
+  const COOKIE = "sb-golden-project-auth-token";
+  const sessionCookie = (expS: number, refresh = "golden-refresh-1") => `${COOKIE}=base64-${b64u(JSON.stringify(sessionOf(expS, refresh)))}`;
+  supa = (r) => {
+    const u = new URL(r.url);
+    if (u.pathname === "/auth/v1/.well-known/jwks.json") return json(200, { keys: [{ ...kp.publicKey.export({ format: "jwk" }), kid: "golden-kid", alg: "ES256", use: "sig" }] });
+    if (u.pathname === "/auth/v1/token") {
+      db.refreshes++;
+      return json(200, db.refreshed);
+    }
+    const table = u.pathname.replace(/^\/rest\/v1\//, "");
+    if (table === "agency_connections") {
+      if (db.connDown) return json(500, { code: "XX000", message: "the database is down (golden)" });
+      if (r.method === "GET") return json(200, db.conn ? [db.conn] : []);
+      if (r.method === "POST") {
+        const row = JSON.parse(r.body) as Obj;
+        db.upserts.push(row);
+        db.conn = row;
+        return new Response(null, { status: 201 });
+      }
+      if (r.method === "DELETE") {
+        const had = db.conn;
+        db.conn = null;
+        return json(200, had ? [{ user_id: had.user_id }] : []);
+      }
+    }
+    if (table === "profiles") return json(200, [db.profile]);
+    if (r.method === "GET") return json(200, []); // account_members, account_file_owners
+    throw new Error(`the golden Supabase has no route for ${r.method} ${u.pathname}`);
+  };
+
+  // ── the real middleware on a signed session ──
+  const { NextRequest } = await import("next/server");
+  const { middleware } = await import("@/middleware");
+  const nowS = () => Math.floor(Date.now() / 1000);
+  const mw = async (path: string, headers: Record<string, string>, cookies: string[], method = "GET") => {
+    const res = await middleware(new NextRequest(`https://www.ascensuslab.com${path}`, { method, headers: { ...headers, ...(cookies.length ? { cookie: cookies.join("; ") } : {}) } }));
+    return { status: res.status, loc: res.headers.get("location"), next: res.headers.get("x-middleware-next"), cache: res.headers.get("cache-control"), res };
+  };
+  const live = sessionCookie(nowS() + 3600);
+  const page = await mw("/feed?x=1", DOC, [live]);
+  check("M middleware: a signed-in document load with no rs_hub_auto → 302 /api/agency/oauth/start?silent=1&return=/feed?x=1 (no-store)",
+    page.status === 302 && page.loc === "https://www.ascensuslab.com/api/agency/oauth/start?silent=1&return=%2Ffeed%3Fx%3D1" && page.cache === "no-store", { status: page.status, loc: page.loc });
+  const served = await Promise.all([
+    mw("/feed", DOC, [live, "rs_hub_auto=tried"]),
+    mw("/feed", DOC, [live, "rs_hub_auto=off"]),
+    mw("/feed", { rsc: "1", "sec-fetch-dest": "empty", "sec-fetch-mode": "cors" }, [live]),
+    mw("/feed", { ...DOC, "sec-purpose": "prefetch" }, [live]),
+    mw("/api/agency/connection", DOC, [live]),
+    mw("/login", DOC, [live]),
+  ]);
+  check("M middleware: served as before — the cookie present (tried / off), an RSC fetch, a prefetch, an /api GET, /login",
+    served.every((r) => r.status === 200 && r.next === "1"), served.map((r) => [r.status, r.loc]));
+  const anon = await mw("/feed", DOC, []);
+  check("M middleware: no session → /login as before (the auto-link needs a session)", anon.status === 307 && new URL(anon.loc ?? "x:").pathname === "/login", { status: anon.status, loc: anon.loc });
+  db.refreshed = sessionOf(nowS() + 3600, "golden-refresh-2");
+  const before = db.refreshes;
+  const stale = await mw("/characters", DOC, [sessionCookie(nowS() - 30, "golden-refresh-1")]);
+  const carried = stale.res.cookies.get(COOKIE)?.value ?? "";
+  check("M middleware: an expiring session is refreshed first and its new cookies ride on the 302 (the next request is signed in)",
+    db.refreshes === before + 1 && stale.status === 302 && stale.loc === "https://www.ascensuslab.com/api/agency/oauth/start?silent=1&return=%2Fcharacters" &&
+    carried.startsWith("base64-") && Buffer.from(carried.slice(7), "base64url").toString().includes("golden-refresh-2"),
+    { refreshes: db.refreshes - before, status: stale.status, loc: stale.loc, carried: carried.slice(0, 20) });
+  const mwSrc = src("src/middleware.ts");
+  check("M middleware source: the rule asks the session read it already has (signedIn: !!userId) and the cookie — no new database call; after the kill switch",
+    /signedIn: !!userId,/.test(mwSrc) && /hasCookie: request\.cookies\.has\(HUB_AUTO_COOKIE\),/.test(mwSrc) && (mwSrc.match(/\.from\(/g) ?? []).length === 1 &&
+    mwSrc.indexOf("autoLinkTarget({") > mwSrc.indexOf('.from("profiles")') && /for \(const c of response\.cookies\.getAll\(\)\) res\.cookies\.set\(c\);/.test(mwSrc));
+
+  // ── start?silent=1, driven offline (a fake session through apiRoute.setSessionDeps; the tables through the stub) ──
+  const AR = await import("@/lib/apiRoute");
+  const { createAdminClient } = await import("@/lib/supabase/server");
+  const Start = await import("@/app/api/agency/oauth/start/route");
+  const Callback = await import("@/app/api/agency/oauth/callback/route");
+  const Disconnect = await import("@/app/api/agency/oauth/disconnect/route");
+  const signIn = (email: string | null = EMAIL) => AR.setSessionDeps({ claims: async () => ({ sub: UIDP, ...(email ? { email } : {}) }), admin: () => createAdminClient() });
+  const signOut = () => AR.setSessionDeps({ claims: async () => null, admin: () => createAdminClient() });
+  const auto = (res: Any) => {
+    const c = res.cookies.get("rs_hub_auto");
+    return c ? `${c.value}/${c.maxAge}/${c.path}/${c.httpOnly ? "httpOnly" : "-"}/${c.sameSite}` : null;
+  };
+  const sealOf = (res: Any) => {
+    const v = res.cookies.get("rs_hub_oauth")?.value;
+    return v ? (JSON.parse(Box.decryptKey(v)) as Obj) : null;
+  };
+  const start = (qs: string, host = "https://www.ascensuslab.com") => Start.GET(new NextRequest(`${host}/api/agency/oauth/start?${qs}`));
+  /** what auto() reads for a set: value / maxAge / path "/" / httpOnly / lax */
+  const mark = (set: "connected" | "tried" | "triedWeek" | "off") => `${A.HUB_AUTO[set].value}/${A.HUB_AUTO[set].maxAge}///httpOnly/lax`;
+  const RET = "silent=1&return=%2Ffeed%3Fx%3D1";
+
+  signOut();
+  const s0 = await start(RET);
+  check("M start silent, no session → straight back to the page (never /login), tried 1 day, no seal",
+    s0.status === 302 && s0.headers.get("location") === "https://www.ascensuslab.com/feed?x=1" && auto(s0) === mark("tried") && !sealOf(s0), { loc: s0.headers.get("location"), auto: auto(s0) });
+
+  signIn();
+  db.conn = { user_id: UIDP, access_ciphertext: "x", refresh_ciphertext: "y", expires_at: "2099-01-01T00:00:00Z", scope: "trends", connected_at: "2026-11-20T00:00:00Z", updated_at: "2026-11-20T00:00:00Z", last_used_at: null, last_error: null, revoked_at: null };
+  const s1 = await start(RET);
+  check("M start silent, already connected → back, connected 30 days, no CRM trip",
+    s1.headers.get("location") === "https://www.ascensuslab.com/feed?x=1" && auto(s1) === mark("connected") && !sealOf(s1), { loc: s1.headers.get("location"), auto: auto(s1) });
+
+  db.conn = null;
+  const s2 = await start(RET);
+  const loc2 = new URL(s2.headers.get("location") ?? "x:");
+  const seal2 = sealOf(s2);
+  check("M start silent, not connected → the CRM's authorize URL: the contract's parameters, then prompt=none + login_hint = the PERSON's email (lower-cased)",
+    s2.status === 302 && loc2.origin === ORIGIN && loc2.pathname === "/oauth/authorize" &&
+    eq([...loc2.searchParams.keys()], ["response_type", "client_id", "redirect_uri", "code_challenge", "code_challenge_method", "scope", "resource", "state", "prompt", "login_hint"]) &&
+    loc2.searchParams.get("prompt") === "none" && loc2.searchParams.get("login_hint") === "person@example.com" &&
+    loc2.searchParams.get("redirect_uri") === "https://www.ascensuslab.com/api/agency/oauth/callback", loc2.toString());
+  check("M start silent: the seal is the PERSON's (uid = the actor, not the team account) and says silent; tried 1 day on the same redirect",
+    !!seal2 && seal2.uid === UIDP && seal2.silent === true && seal2.returnTo === "/feed?x=1" && seal2.state === loc2.searchParams.get("state") && auto(s2) === mark("tried"), { seal: seal2 && { ...seal2, verifier: "…" }, auto: auto(s2) });
+
+  const s3 = await start(RET, "http://localhost:3005");
+  process.env.APP_URL = "https://www.ascensuslab.com"; // a dev server's .env.local names production
+  const s3b = await start(RET, "http://localhost:3005");
+  delete process.env.APP_URL;
+  check("M start silent on another host (a dev server) → back on THAT host even when APP_URL names production, tried 1 day, no CRM trip (the CRM answers production only)",
+    s3.headers.get("location") === "http://localhost:3005/feed?x=1" && s3b.headers.get("location") === "http://localhost:3005/feed?x=1" && auto(s3) === mark("tried") && auto(s3b) === mark("tried") && !sealOf(s3) && !sealOf(s3b),
+    { loc: s3.headers.get("location"), locB: s3b.headers.get("location") });
+  const keepApi = process.env.TRENDING_API_URL;
+  delete process.env.TRENDING_API_URL;
+  const s4 = await start(RET);
+  process.env.TRENDING_API_URL = keepApi;
+  db.connDown = true;
+  const s5 = await start(RET);
+  db.connDown = false;
+  signIn(null);
+  const s6 = await start(RET);
+  signIn();
+  check("M start silent: not configured / the table down / no email on the session → back, tried 1 day, never a notice",
+    [s4, s5, s6].every((r) => r.headers.get("location") === "https://www.ascensuslab.com/feed?x=1" && auto(r) === mark("tried") && !sealOf(r)),
+    [s4, s5, s6].map((r) => [r.headers.get("location"), auto(r)]));
+  const sb = await start("return=%2Fsettings%23hub");
+  const locB = new URL(sb.headers.get("location") ?? "x:");
+  const sealB = sealOf(sb);
+  check("M a button connect is unchanged: no prompt / login_hint, a seal without silent, no rs_hub_auto",
+    locB.origin === ORIGIN && !locB.searchParams.has("prompt") && !locB.searchParams.has("login_hint") && !!sealB && !("silent" in sealB) && auto(sb) === null, locB.toString());
+
+  // ── the callback's silent outcomes ──
+  const cb = (sealRes: Any, query: string, over: { cookie?: string } = {}) => {
+    const sealed = sealRes.cookies.get("rs_hub_oauth")?.value ?? "";
+    return Callback.GET(new NextRequest(`https://www.ascensuslab.com/api/agency/oauth/callback?${query}`, { headers: { cookie: over.cookie ?? `rs_hub_oauth=${sealed}` } }));
+  };
+  const stateOf = (r: Any) => String(sealOf(r)?.state ?? "");
+  const iss = `iss=${encodeURIComponent(ORIGIN)}`;
+  const silentLines = () => logs.filter((l) => / silent sign-in → /.test(l)).length;
+  const goodTokens = () => json(200, { access_token: tok("at", 900), refresh_token: tok("rt", 900), expires_in: 3600, token_type: "Bearer", scope: "trends" });
+
+  crm = (r) => (r.url === `${ORIGIN}/api/mcp/oauth/token` ? goodTokens() : json(404, {}));
+  let lines = silentLines();
+  let tries = await start(RET);
+  const c1 = await cb(tries, `code=C0DE&state=${stateOf(tries)}&${iss}`);
+  const saved = db.upserts.at(-1) as Obj | undefined;
+  check("M callback silent, linked → the pair saved for the PERSON exactly as a button connect (encrypted), back to the page with NO notice, connected 30 days, the seal cleared, one log line",
+    c1.headers.get("location") === "https://www.ascensuslab.com/feed?x=1" && auto(c1) === mark("connected") && c1.cookies.get("rs_hub_oauth")?.maxAge === 0 &&
+    !!saved && saved.user_id === UIDP && Box.decryptKey(String(saved.refresh_ciphertext)) === tok("rt", 900) && silentLines() === lines + 1,
+    { loc: c1.headers.get("location"), auto: auto(c1), lines: silentLines() - lines });
+
+  const silentAnswer = async (query: (state: string) => string) => {
+    db.conn = null; // not connected yet: the start goes to the CRM
+    const t = await start(RET);
+    lines = silentLines();
+    const n = db.upserts.length;
+    const r = await cb(t, query(stateOf(t)));
+    return { loc: r.headers.get("location"), auto: auto(r), saved: db.upserts.length - n, lines: silentLines() - lines, cleared: r.cookies.get("rs_hub_oauth")?.maxAge === 0 };
+  };
+  const q = (s: string, rest: string) => `${rest}&state=${s}&${iss}`;
+  const lr = await silentAnswer((s) => q(s, "error=login_required"));
+  check("M callback silent, login_required → back quietly, tried 1 day, nothing saved, one log line",
+    lr.loc === "https://www.ascensuslab.com/feed?x=1" && lr.auto === mark("tried") && lr.saved === 0 && lr.lines === 1 && lr.cleared, lr);
+  const week = [
+    await silentAnswer((s) => q(s, "error=access_denied")),
+    await silentAnswer((s) => q(s, "error=interaction_required")),
+    await silentAnswer((s) => q(s, "error=server_error")),
+    await silentAnswer(() => q("not-the-state", "code=C0DE")),
+  ];
+  crm = (r) => (r.url === `${ORIGIN}/api/mcp/oauth/token` ? json(500, { error: "server_error" }) : json(404, {}));
+  week.push(await silentAnswer((s) => q(s, "code=C0DE")));
+  crm = (r) => (r.url === `${ORIGIN}/api/mcp/oauth/token` ? goodTokens() : json(404, {}));
+  check("M callback silent, access_denied / interaction_required / another error / a state mismatch / a failed exchange → back quietly, tried 7 days, nothing saved, one log line each",
+    week.every((w) => w.loc === "https://www.ascensuslab.com/feed?x=1" && w.auto === mark("triedWeek") && w.saved === 0 && w.lines === 1 && w.cleared), week);
+  db.conn = null;
+  tries = await start(RET);
+  signOut();
+  const c9 = await cb(tries, `code=C0DE&state=${stateOf(tries)}&${iss}`);
+  signIn();
+  check("M callback silent with no session → back to the page (never /login), tried 7 days",
+    c9.headers.get("location") === "https://www.ascensuslab.com/feed?x=1" && auto(c9) === mark("triedWeek"), { loc: c9.headers.get("location"), auto: auto(c9) });
+
+  // a button connect: as before, plus connected 30 days on success only
+  db.conn = null;
+  const bt = await start("return=%2Fsettings%23hub");
+  const b1 = await cb(bt, `code=C0DE&state=${stateOf(bt)}&${iss}`);
+  const bt2 = await start("return=%2Fsettings%23hub");
+  const b2 = await cb(bt2, `error=access_denied&state=${stateOf(bt2)}&${iss}`);
+  check("M callback, a button connect: ?hub=connected as before + connected 30 days; a refusal → ?hub=denied as before, no rs_hub_auto",
+    b1.headers.get("location") === "https://www.ascensuslab.com/settings?hub=connected#hub" && auto(b1) === mark("connected") &&
+    b2.headers.get("location") === "https://www.ascensuslab.com/settings?hub=denied#hub" && auto(b2) === null, [b1.headers.get("location"), auto(b1), b2.headers.get("location"), auto(b2)]);
+
+  // Disconnect → off for a year
+  crm = (r) => (r.url === `${ORIGIN}/api/mcp/oauth/revoke` ? json(200, {}) : json(404, {}));
+  const d1 = await Disconnect.POST();
+  const dBody = (await d1.json()) as Obj;
+  check("M Disconnect → { ok, removed } as before + rs_hub_auto=off for 365 days (never relinked automatically in this browser)",
+    d1.status === 200 && dBody.ok === true && dBody.removed === true && auto(d1) === mark("off") && db.conn === null, { status: d1.status, body: dBody, auto: auto(d1) });
+  AR.setSessionDeps(null);
+
+  // the callback's source: the email match is the CRM's (its token answer carries none)
+  const cbSrc = src("src/app/api/agency/oauth/callback/route.ts");
+  check("M the callback says where the email is matched (the CRM: prompt=none answers a code only when its session's email IS the login_hint)",
+    /The CRM's token answer carries no email/.test(cbSrc) && /silentCallbackSet\(outcome\)/.test(cbSrc));
+  check("M silentCallbackSet: connected → connected; login_required → tried (1 day); anything else → tried (7 days)",
+    A.silentCallbackSet("connected") === "connected" && A.silentCallbackSet("login_required") === "tried" &&
+    ["access_denied", "interaction_required", "failed", "server_error", ""].every((o) => A.silentCallbackSet(o) === "triedWeek"));
+
+  // the Settings box's line
+  const HB = await import("@/components/costs/HubConnectBox");
+  const HCOPY = named<Any>(HB, "HUB_COPY");
+  const View = named<(p: Any) => ReactElement>(HB, "HubConnectBoxView");
+  const html = renderToStaticMarkup(h(View, { st: { state: "none", configured: true }, notice: null, busy: false, onDisconnect: () => {} }));
+  check("M the Settings box: one more line under it — \"Linked automatically when your Lab email has a CRM account with the Ascensus Lab switch (not after a Disconnect).\"",
+    HCOPY.auto === "Linked automatically when your Lab email has a CRM account with the Ascensus Lab switch (not after a Disconnect)." &&
+    html.includes(`<span class="cn-dim" data-hub-auto="true">${HCOPY.auto}</span>`), html.slice(-400));
 }
 
 // the last gate: nothing the golden handed out as a token ever reached a log line
