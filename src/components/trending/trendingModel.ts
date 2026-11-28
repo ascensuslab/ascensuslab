@@ -12,7 +12,7 @@
 // `queued` (absent → never).
 
 import { runShortId } from "@/lib/displayIds";
-import { savedOnDate } from "@/lib/team";
+import { savedOnDate, TEAM_COPY } from "@/lib/team";
 import { keysOfItem } from "@/lib/trending/marks";
 import type { AccountType, AccountTypeProfile, TrendingCopy, TrendingItem, TrendingProfile, TrendingRef } from "@/lib/trending/types";
 import type { LbItem, LbRow } from "@/components/lightbox/lightboxModel";
@@ -477,6 +477,9 @@ export type ReelTile = {
   /** who added the trend and when, the small tag right of the region code ("Adam" · "@handle", "27 Nov"; the tip is the
    *  full label) — Trending and Saved, not a profile's library */
   by: { name: string; date: string; tip: string } | null;
+  /** Saved only: who saved it into the folder and when (team mode), a bookmark tag bottom-left beside the network glyph —
+   *  a different fact from `by` (who brought the trend into the app) */
+  savedBy?: { name: string; date: string; tip: string } | null;
   mark: TileMark;
   handle: string;
   href: string | null;
@@ -672,6 +675,21 @@ export function addedTagOf(it: Pick<TrendingItem, "added_by" | "created_at">): {
   const name = prof ? `@${prof[1]}` : a.label.split(/\s+/)[0];
   const date = savedOnDate(it.created_at);
   return { name, date, tip: `${TR_COPY.addedBy}: ${date ? `${a.label} · ${date}` : a.label}` };
+}
+
+/** Saved's top tag: only a PERSON who brought the trend into the app, name only — a followed profile's pull ("Followed ·
+ *  27 Oct") says nothing there, and the one date on a Saved tile is the save's (savedTagOf; Bartolic 2026-11-28) */
+export function savedAddedTagOf(it: Pick<TrendingItem, "added_by" | "created_at">): { name: string; date: string; tip: string } | null {
+  const a = addedByOf(it);
+  if (!a || /^profile:/i.test(a.key) || /^followed\b/i.test(a.label)) return null;
+  return { name: a.label.split(/\s+/)[0], date: "", tip: `${TR_COPY.addedBy}: ${a.label}` };
+}
+/** Saved's "who saved it" tag: the saver's name and the day of the save; null = no saver known (team mode off, or a save
+ *  made before saves were signed) */
+export function savedTagOf(name: string | null, savedAt: string | null | undefined): { name: string; date: string; tip: string } | null {
+  if (!name) return null;
+  const date = savedOnDate(savedAt);
+  return { name, date, tip: TEAM_COPY.savedBy(date ? `${name} · ${date}` : name) };
 }
 const addedMatches = (it: TrendingItem, want: string): boolean => {
   const a = addedByOf(it);

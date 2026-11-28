@@ -37,7 +37,7 @@ import TrendingReels, { type GridRow } from "@/components/trending/TrendingReels
 import { CharacterChips, CharacterDrop, Count, Drop, FilterSheetFrame, MenuRow, Seg, SheetGroup } from "@/components/trending/TrendingFilter";
 import { useDoneMarks, useOurCharacters } from "@/components/trending/useTrendingContext";
 import { useProfiles } from "@/components/trending/TrendingProfiles";
-import { TR_COLS, TR_COLS_DEFAULT, entryOfLbKey, lbItemsOfEntry, lbKeyOfEntry, reelRowsOf, selectAllOf, selectable, setBarOf, setIdsText, setPickOf, shortName, tileOf, toggleOf, type OurCharacter, type ReelRow } from "@/components/trending/trendingModel";
+import { TR_COLS, TR_COLS_DEFAULT, entryOfLbKey, lbItemsOfEntry, lbKeyOfEntry, reelRowsOf, selectAllOf, selectable, setBarOf, setIdsText, setPickOf, savedAddedTagOf, savedTagOf, shortName, tileOf, toggleOf, type OurCharacter, type ReelRow } from "@/components/trending/trendingModel";
 import { selectModeOn } from "@/lib/ui/useHold";
 import { LIST_MAX, LIST_PAGE, SAVED_COPY, appendSavedPage, entryIdOf, filterEntries, findNode, readSavedUrl, savedSearch, sortEntries, type SavedEntry, type SavedSort, type SavedUrl } from "@/lib/saved/model";
 import { ancestorsOf, saveCharacterOf } from "@/components/saved/savedView";
@@ -189,7 +189,7 @@ export default function SavedPage() {
   }, [url.folder, sub, listKey, tick, trashView]);
   const data = list.key === listKey ? list.data : null;
   const entries: SavedEntry[] | null = data?.entries ?? null;
-  // who saved it — team mode only (useTeam().mode: ≥ 2 people), shown once the item is opened (never on a tile); the
+  // who saved it — team mode only (useTeam().mode: ≥ 2 people): the tile's bookmark tag and the opened item's line; the
   // names = the seed's live people + the answer's `people` (removed ones too — what they saved stays signed)
   const team = useTeam();
   const answerPeople = (data as { people?: Record<string, string> } | null)?.people;
@@ -588,9 +588,12 @@ export default function SavedPage() {
   // a picture's tile = its own file (media[slide]) and its corner `{slide + 1}/{N}`; Select takes every entry (savedPick)
   const tiles: GridRow[] = shown.map((r) => {
     const m = r.item.media[r.slide ?? 0];
+    const s0 = byId.get(r.item.id)?.saves[0];
     return {
       id: r.item.id,
-      t: { ...tileOf(r, char, chars, { phone, slide: r.slide }), saved: 0 },
+      // the top tag = the person who added the trend to the app (name only, no followed profiles); the bookmark tag = who
+      // saved it here and the day (team mode)
+      t: { ...tileOf(r, char, chars, { phone, slide: r.slide }), saved: 0, by: savedAddedTagOf(r.item), savedBy: savedTagOf(saverOf(s0), s0?.saved_at) },
       media: m ? { kind: m.kind, url: m.url, poster_url: m.poster_url } : null,
       pick: savedPick(r),
     };
