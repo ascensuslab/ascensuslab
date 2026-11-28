@@ -91,8 +91,12 @@ jobs:
       - run: npm i -g vercel@latest
 
       - name: Deploy (Vercel builds — the project's env, sensitive values included, is complete only on Vercel's builder)
+        # AD1 (2026-11-28): no git metadata goes up. On Pro, Vercel BLOCKS a deploy whose commit author is not on the Vercel
+        # team (Adam's HA1 push, 568d5f2), and every seat costs $20/month. Who may ship is decided by push access to main on
+        # GitHub; the deployment is the token's. The commit stays findable through the meta "commit" and the run summary.
         run: |
-          url=$(vercel deploy --prod --archive=tgz --yes --token="$VERCEL_TOKEN")
+          rm -rf .git
+          url=$(vercel deploy --prod --archive=tgz --yes --token="$VERCEL_TOKEN" --meta commit="$GITHUB_SHA" --meta actor="$GITHUB_ACTOR")
           echo "Production deployment: $url (${GITHUB_SHA:0:7})" >> "$GITHUB_STEP_SUMMARY"
 
   worker:
