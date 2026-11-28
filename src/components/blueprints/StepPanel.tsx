@@ -23,6 +23,7 @@ import { WorkflowsApiError, runDefinition, type RunStartAnswer } from "@/lib/wor
 import { modelDefinition } from "@/lib/workflows/oneStep";
 import { openProviderKeyDialog } from "@/components/shell/KeyMeta";
 import { toast } from "@/components/ui/feedback";
+import { lowResOk } from "@/components/ui/lowResConfirm";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { DownloadButton, Icon, Menu, Seg, ago, clock, type MenuOption } from "./bits";
 import type { ModelEstimateAnswer } from "@/components/models/modelsView";
@@ -261,8 +262,12 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
     return () => clearTimeout(t);
   }, [builtKey, info]);
 
+  // the 480p warning, once per Generate (or per "Generate all"), on the step's settings as they will be sent
+  const lowResFine = () =>
+    info && built?.ok ? lowResOk(info.model.fields, built.inputs, (f, v) => patchAll({ settings: { ...s.settings, [f]: v } })) : Promise.resolve(true);
   const generate = async () => {
     if (!info) return toast({ kind: "err", title: infoErr ?? "The model is still loading." });
+    if (!(await lowResFine())) return;
     setSending((n) => n + 1);
     try {
       await sendTry({ bp, step, run, character, info, chosenUrl, setRun, setErr, onSent: (id) => setPick(id) });
@@ -280,6 +285,7 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
   const generateAll = async () => {
     if (!info) return toast({ kind: "err", title: infoErr ?? "The model is still loading." });
     if (!goers.length || bulk) return;
+    if (!(await lowResFine())) return;
     setView("all");
     const list = goers.map((x) => x.run);
     let bad = 0;
@@ -301,6 +307,7 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
   /** one reel from the all-reels view: Generate (again) for it */
   const generateFor = async (r: RunState) => {
     if (!info) return toast({ kind: "err", title: infoErr ?? "The model is still loading." });
+    if (!(await lowResFine())) return;
     try {
       await sendTry({ bp, step, run: r, character, info, chosenUrl: (k) => chosenFor(r, k), setRun: (f) => setRunById(r.rid, f), setErr });
       refreshTries();

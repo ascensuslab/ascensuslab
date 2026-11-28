@@ -29,6 +29,7 @@ import { modelDefinition } from "@/lib/workflows/oneStep";
 import { useAmbient } from "@/components/shell/Ambient";
 import { openProviderKeyDialog } from "@/components/shell/KeyMeta";
 import { toast } from "@/components/ui/feedback";
+import { lowResOk } from "@/components/ui/lowResConfirm";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { DownloadButton, Icon, Seg, ago, clock } from "@/components/blueprints/bits";
 import ModelMenu from "@/components/blueprints/ModelMenu";
@@ -354,6 +355,7 @@ export default function StudioPlay({ studio, videoModels }: {
     if (sent.waiting) return toast({ kind: "err", title: "Not sent", detail: "Reading picture 1's size. Try again in a moment." });
     const b = buildStudioInputs(model.fields, draft.prompt, sent.settings, media);
     if (!b.ok) return toast({ kind: "err", title: "Not sent", detail: b.error });
+    if (!(await lowResOk(model.fields, b.inputs, setSetting))) return;
     // the character: her chip, else the one whose pictures these are (so the try is hers in the Feed)
     const guess = characterOfMedia(media.map((m) => m.url));
     const who = draft.characterId ?? (guess && characters?.some((c) => c.id === guess) ? guess : null);
