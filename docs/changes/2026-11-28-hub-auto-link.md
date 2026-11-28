@@ -42,10 +42,14 @@ has nothing to compare: the match is the CRM's, which answers prompt=none with a
 `login_hint` (case-blind).
 
 **Limits.** The marks are per BROWSER (no database flag, so no migration): a Disconnect in one browser does not stop another
-browser where the person is signed in to the CRM from relinking. A Lab user with no CRM account (clients included) passes through the
-CRM's authorize URL once a day per browser (`login_required` → 1 day), and their Lab email reaches the CRM as `login_hint`. Several
+browser where the person is signed in to the CRM from relinking. A Lab user with no CRM account passes through the CRM's authorize
+URL once a day per browser (`login_required` → 1 day), and their Lab email reaches the CRM as `login_hint`. Several
 tabs loading at the very same moment each start a try and only the last seal survives: the tab that carries it links (or not), the
 others come back quietly with `tried` 7 days or land on Settings with the usual "The connection failed" notice.
+
+**Client accounts never go** (Fable, 2026-11-28): a session email ending `@clients.ascensuslab.com` (case-blind; also
+`BRAND.clientEmailDomain`) is never agency staff, so `start?silent=1` sends it straight back with `rs_hub_auto=off` for 365 days: no
+CRM trip, no `login_hint`, no database read (`isClientEmail` in hubAuto.ts).
 
 **For Daniel / Fable.** Nothing to apply: no SQL, no new env name, no new route, no MCP change.
 
@@ -54,6 +58,6 @@ others come back quietly with `tried` 7 days or land on Settings with the usual 
 `scripts/hub-golden.mts` (M; L repinned: the seal gains `silent: true` for the silent try only) · `scripts/hardening-golden.mts`
 (C, HA1) · `docs/TRENDING.md`.
 
-**Gates.** hub:golden 131/131 · hardening:golden 129/130 (the one failure, J's wardrobe `{ id }` delete, fails the same on HEAD
+**Gates.** hub:golden 134/134 · hardening:golden 129/130 (the one failure, J's wardrobe `{ id }` delete, fails the same on HEAD
 before this change) · wan:golden 7/7 · team:golden 300/302 (both failures, E and M EM4, fail the same on HEAD). tsc / lint / build
 not run on Adam's Mac (memory); the walk needs the live CRM (production callback only).

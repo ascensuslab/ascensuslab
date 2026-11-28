@@ -3,7 +3,8 @@ import { requireActiveUser } from "@/lib/apiRoute";
 import { encryptKey } from "@/lib/secretBox";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getConnectionState } from "@/lib/trending/hubConnections";
-import { hubAutoCookie, silentHostOk, silentStartDecision, type HubAutoSet } from "@/lib/trending/hubAuto";
+import { BRAND } from "@/lib/brand";
+import { HUB_CLIENT_EMAIL_DOMAIN, hubAutoCookie, isClientEmail, silentHostOk, silentStartDecision, type HubAutoSet } from "@/lib/trending/hubAuto";
 import {
   HUB_OAUTH_COOKIE, HUB_OAUTH_COOKIE_PATH, HUB_OAUTH_TTL_S, authorizeUrl, hubCallback, hubOrigin, noticePath, pkce, safeReturnTo,
 } from "@/lib/trending/hubOauth";
@@ -17,7 +18,8 @@ import {
 // Not configured (no TRENDING_API_URL) or no key secret → back to the return path with ?hub=failed (one log line).
 //
 // ?silent=1 (HA1, 2026-11-28 — the middleware's auto-link; src/lib/trending/hubAuto.ts): never a screen of ours, never
-// /login, never a notice. hubAuto.silentStartDecision: no session → straight back; already connected → back,
+// /login, never a notice. hubAuto.silentStartDecision: no session → straight back; a client account (@clients.ascensuslab.com
+// or BRAND.clientEmailDomain) → back, rs_hub_auto=off (365 days), no CRM trip, no database read; already connected → back,
 // rs_hub_auto=connected (30 days); the connection unreadable, not configured, not the callback's host or no email → back,
 // rs_hub_auto=tried (1 day); else the same seal (+ silent: true) and the CRM's authorize URL + prompt=none + login_hint (the
 // PERSON's email), with rs_hub_auto=tried (1 day) on that redirect — whatever happens next, nothing loops. Every way back is
@@ -52,9 +54,11 @@ export async function GET(req: NextRequest) {
   const { user, refusal } = await requireActiveUser();
   let loginHint: string | null = null;
   if (silent) {
+    const clientDomains = [HUB_CLIENT_EMAIL_DOMAIN, BRAND.clientEmailDomain];
     const d = silentStartDecision({
       signedIn: !!user,
-      connection: user ? await connectionOf(user.actorId) : "not",
+      clientDomains,
+      connection: user && !isClientEmail(user.email, clientDomains) ? await connectionOf(user.actorId) : "not",
       configured: !!hubOrigin(),
       hostOk: silentHostOk([req.headers.get("host"), req.nextUrl.host], hubCallback()),
       email: user?.email,

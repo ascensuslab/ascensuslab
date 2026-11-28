@@ -119,9 +119,23 @@ export function silentHostOk(hosts: readonly (string | null | undefined)[], call
   return hosts.some((h) => typeof h === "string" && h.trim().toLowerCase() === want);
 }
 
-export type SilentStart = { go: "back"; set: "connected" | "tried"; why: string } | { go: "crm"; loginHint: string };
+/** client accounts' sign-in domain (Phase 2b: `<name>@clients.ascensuslab.com`) — clients are never agency staff, so their
+ *  email never travels to the CRM (Fable, 2026-11-28). The route also passes BRAND.clientEmailDomain. */
+export const HUB_CLIENT_EMAIL_DOMAIN = "clients.ascensuslab.com";
 
-/** start?silent=1, in order: no session → back (never /login) · already connected → back, connected 30 days · the
+/** an email at one of the client domains (case-blind; the domain exactly, never a look-alike suffix) */
+export function isClientEmail(email: string | null | undefined, domains: readonly string[] = [HUB_CLIENT_EMAIL_DOMAIN]): boolean {
+  const e = (email ?? "").trim().toLowerCase();
+  return domains.some((d) => {
+    const dom = d.trim().toLowerCase().replace(/^@/, "");
+    return !!dom && e.endsWith(`@${dom}`);
+  });
+}
+
+export type SilentStart = { go: "back"; set: "connected" | "tried" | "off"; why: string } | { go: "crm"; loginHint: string };
+
+/** start?silent=1, in order: no session → back (never /login) · a client account (isClientEmail) → back, off 365 days, no
+ *  CRM trip (the email never leaves) · already connected → back, connected 30 days · the
  *  connection unreadable / not configured / not the callback's host / no email → back, tried 1 day · else → the CRM with
  *  login_hint = the PERSON's email (trimmed, lower-cased; the CRM compares case-blind). The route sets tried 1 day on the
  *  CRM redirect too. */
@@ -131,8 +145,11 @@ export function silentStartDecision(i: {
   configured: boolean;
   hostOk: boolean;
   email: string | null | undefined;
+  /** the client sign-in domains (default: HUB_CLIENT_EMAIL_DOMAIN) */
+  clientDomains?: readonly string[];
 }): SilentStart {
   if (!i.signedIn) return { go: "back", set: "tried", why: "no session" };
+  if (isClientEmail(i.email, i.clientDomains)) return { go: "back", set: "off", why: "a client account (never agency staff)" };
   if (i.connection === "connected") return { go: "back", set: "connected", why: "already connected" };
   if (i.connection === "unreadable") return { go: "back", set: "tried", why: "the connection could not be read" };
   if (!i.configured) return { go: "back", set: "tried", why: "not configured (TRENDING_API_URL)" };

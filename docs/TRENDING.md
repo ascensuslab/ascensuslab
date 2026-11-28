@@ -824,7 +824,8 @@ made it**, and comes back by the mirror (the `item.*` webhook within seconds, `/
   / no Trend Hub / the switch off) or `interaction_required`. `rs_hub_auto` (Path=/, httpOnly, SameSite=Lax, Secure in production):
   `connected` 30 days (also after a button connect) · `tried` 1 day (set on every try, so nothing loops; also `login_required` and a
   start that could not try — not configured, not the callback's host, no email) · `tried` 7 days (any other CRM answer or failure) ·
-  `off` 365 days (Disconnect — never relinked automatically in that browser; the button still works). The email match is the CRM's:
+  `off` 365 days (Disconnect — never relinked automatically in that browser; the button still works; also a client account,
+  `@clients.ascensuslab.com` case-blind, sent straight back from the start: its email never travels to the CRM). The email match is the CRM's:
   its token answer carries no email. Server-to-server linking on the email alone stays refused (2026-11-01). Golden: `hub:golden` M.
 - **Who can connect** (the CRM's per-member « Ascensus Lab » switch, Team › access): on by default for Adam and the Managers. Daniel's
   CRM account is a Specialist — Adam switches it on. Switched off later → the next call 401 → revoked → connect again. The CRM records

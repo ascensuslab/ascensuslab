@@ -29,7 +29,8 @@
 //      (a document load yes; an RSC fetch, a prefetch, an iframe, /api, the auth pages, a file, a POST, the cookie present,
 //      no session → no); the real middleware on a signed (ES256) session over a stubbed Supabase: a page load → 302 to the
 //      start, the refreshed session cookies ride on it, the rest served; start?silent=1 driven offline (no session → back,
-//      never /login; connected → back + connected 30 days; not configured / another host / no email / the table down → back +
+//      never /login; a client account (@clients.ascensuslab.com, case-blind) → back + off 365 days, no CRM trip, no database
+//      read; connected → back + connected 30 days; not configured / another host / no email / the table down → back +
 //      tried 1 day; else the CRM's URL + prompt=none + login_hint = the PERSON's email, the seal silent, tried 1 day); the
 //      callback's silent outcomes (linked → saved, no notice, connected 30 days; login_required → 1 day; access_denied /
 //      interaction_required / a state mismatch / a failed exchange / no session → 7 days; one log line each); a button
@@ -883,6 +884,7 @@ const named = <T,>(m: unknown, k: string): T => {
   const db = {
     conn: null as Obj | null,
     connDown: false,
+    connReads: 0,
     upserts: [] as Obj[],
     profile: { is_active: true, username: "person", account_id: TEAM } as Obj,
     refreshes: 0,
@@ -909,6 +911,7 @@ const named = <T,>(m: unknown, k: string): T => {
     }
     const table = u.pathname.replace(/^\/rest\/v1\//, "");
     if (table === "agency_connections") {
+      if (r.method === "GET") db.connReads++;
       if (db.connDown) return json(500, { code: "XX000", message: "the database is down (golden)" });
       if (r.method === "GET") return json(200, db.conn ? [db.conn] : []);
       if (r.method === "POST") {
@@ -1029,6 +1032,28 @@ const named = <T,>(m: unknown, k: string): T => {
   check("M start silent: not configured / the table down / no email on the session → back, tried 1 day, never a notice",
     [s4, s5, s6].every((r) => r.headers.get("location") === "https://www.ascensuslab.com/feed?x=1" && auto(r) === mark("tried") && !sealOf(r)),
     [s4, s5, s6].map((r) => [r.headers.get("location"), auto(r)]));
+  // a client account (@clients.ascensuslab.com, case-blind) is never agency staff: its email never travels to the CRM
+  db.conn = null;
+  const readsBefore = db.connReads;
+  signIn("Someone@CLIENTS.AscensusLab.com");
+  const sc = await start(RET);
+  const scReads = db.connReads - readsBefore;
+  signIn(" mia@clients.ascensuslab.com ");
+  const sc2 = await start(RET);
+  signIn();
+  check("M start silent, a client account (@clients.ascensuslab.com, any case) → straight back, rs_hub_auto=off for 365 days, no CRM trip, no seal, no database read",
+    [sc, sc2].every((r) => r.status === 302 && r.headers.get("location") === "https://www.ascensuslab.com/feed?x=1" && auto(r) === mark("off") && !sealOf(r)) && scReads === 0 && db.connReads - readsBefore === 0,
+    { loc: [sc.headers.get("location"), sc2.headers.get("location")], auto: [auto(sc), auto(sc2)], reads: db.connReads - readsBefore });
+  check("M isClientEmail / silentStartDecision: the client domain exactly (case-blind), never a look-alike; decided before the connection is read",
+    A.isClientEmail("x@Clients.AscensusLab.com") && A.isClientEmail("  X@CLIENTS.ASCENSUSLAB.COM ") && !A.isClientEmail("x@notclients.ascensuslab.com") &&
+    !A.isClientEmail("x@clients.ascensuslab.com.evil.example") && !A.isClientEmail("clients.ascensuslab.com@example.com") && !A.isClientEmail("x@ascensuslab.com") &&
+    !A.isClientEmail(null) && !A.isClientEmail("") && A.isClientEmail("x@clients.example.test", ["clients.ascensuslab.com", "@Clients.Example.TEST"]) &&
+    eq(A.silentStartDecision({ signedIn: true, connection: "unreadable", configured: true, hostOk: true, email: "a@clients.ascensuslab.com" }), { go: "back", set: "off", why: "a client account (never agency staff)" }) &&
+    eq(A.silentStartDecision({ signedIn: true, connection: "not", configured: true, hostOk: true, email: "a@notclients.ascensuslab.com" }), { go: "crm", loginHint: "a@notclients.ascensuslab.com" }) &&
+    eq(A.silentStartDecision({ signedIn: false, connection: "not", configured: true, hostOk: true, email: "a@clients.ascensuslab.com" }), { go: "back", set: "tried", why: "no session" }));
+  const stSrc = src("src/app/api/agency/oauth/start/route.ts");
+  check("M start source: the client domains are Ascensus Lab's AND the brand's (BRAND.clientEmailDomain), and the connection is read only for a non-client",
+    /const clientDomains = \[HUB_CLIENT_EMAIL_DOMAIN, BRAND\.clientEmailDomain\];/.test(stSrc) && /user && !isClientEmail\(user\.email, clientDomains\) \? await connectionOf/.test(stSrc) && A.HUB_CLIENT_EMAIL_DOMAIN === "clients.ascensuslab.com");
   const sb = await start("return=%2Fsettings%23hub");
   const locB = new URL(sb.headers.get("location") ?? "x:");
   const sealB = sealOf(sb);
