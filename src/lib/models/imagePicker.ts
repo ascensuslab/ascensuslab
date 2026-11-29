@@ -108,13 +108,25 @@ export function imageVersionName(e: Pick<CatalogEntry, "id" | "name">, family: P
     .replace(/\s{2,}/g, " ")
     .trim();
   if (!s || /^[\d.]/.test(s)) s = `${family.name} ${s}`.trim();
+  // IP1c (Adam 2026-11-29): Seedream reads "Seedream 5.5" everywhere, as its daily labels do — no "v" before the number
+  if (family.name === "Seedream") s = s.replace(/\bv(?=\d)/g, "");
   return s;
 }
 
-/** the first version number in a name ("Seedream v4.5" → 4.5, "H3 Image" → 3) — never a size ("4K") */
+/** IP1c (Adam 2026-11-29): where a version's name carries no number, its place in the release order. Nano Banana,
+ *  newest first: 2 (2.1, 2, 2 Lite and their builds) → Pro (and its builds: Dev, Ultra) → the first one, plain "Nano
+ *  Banana" (1). First match wins, on the plain sibling's name. The other featured families need none: Seedream and GPT
+ *  Image name a number on every version; Grok Imagine's unnumbered ones ("Grok Imagine", "… Quality") came before 2.0. */
+const UNNUMBERED: readonly [RegExp, number][] = [
+  [/^Nano Banana Pro\b/, 1.5],
+  [/^Nano Banana\b/, 1],
+];
+
+/** the first version number in a name ("Seedream 4.5" → 4.5, "H3 Image" → 3) — never a size ("4K"); no number → its
+ *  UNNUMBERED rank, else -1 (last) */
 const versionNumber = (s: string): number => {
   const m = /(?:^|\s)[vqoh]?(\d+(?:\.\d+)?)(?![\d.]*[kp]\b)/i.exec(s);
-  return m ? Number(m[1]) : -1;
+  return m ? Number(m[1]) : (UNNUMBERED.find(([re]) => re.test(s))?.[1] ?? -1);
 };
 /** a developer build (a variant: after the plain version of the same number) */
 const isDev = (v: ImageVersion): boolean => v.entry.developer || /developer/.test(v.id);

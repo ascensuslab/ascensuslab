@@ -27,6 +27,9 @@ each of `app/(app)/studio/{images,videos}/page.tsx`; a header comment in `videoP
   release date exists (snapshot, sync script, provider's public list: none), so the order is the version number in the
   name, then the plain one before its variants, a developer build right after its plain sibling. All models' rows: same
   order as before. Video kit: byte-identical output (dumped before/after).
+- **IP1c (Adam, same day):** a version without a number takes an explicit rank (`UNNUMBERED` in `imagePicker.ts`): Nano
+  Banana reads 2.x (+ Lite, builds) → Pro (+ Dev, Ultra) → the first, plain Nano Banana. Seedream drops the "v" before
+  the number ("Seedream 4.7", as its daily labels). Other featured families checked: none needs a rank.
 - **All models** = the other 10 families, no duplicates: FLUX 5 · Qwen Image 4 · Wan 4 · Vega 4 · Midjourney 8 · MiniMax
   Image 4 · MAI Image 5 · Luma Uni 2 · HiDream 1 · Ready-made 5 (the product apps). Curated rules in `imagePicker.ts`,
   fallback = the catalog's family / vendor. Version tag: Edit · References · Sequence · Layers · Blend · Style transfer ·
