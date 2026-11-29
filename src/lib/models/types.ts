@@ -76,7 +76,7 @@ export type ModelPrice = {
 };
 
 /** A catalog record as the snapshot stores it — no `provider`: catalog.ts sets it at load. */
-export type SnapshotEntry = Omit<CatalogEntry, "provider">;
+export type SnapshotEntry = Omit<CatalogEntry, "provider" | "added">;
 
 /** A catalog record (the committed snapshot: the provider's catalog merged with its pricing page by id). */
 export type CatalogEntry = {
@@ -100,6 +100,9 @@ export type CatalogEntry = {
   exampleUrl: string | null;
   readmeUrl: string | null;
   coverUrl: string | null;
+  /** the day the provider added it, "YYYY-MM-DD" (src/lib/models/added.json — PG1: the earliest Last-Modified of its
+   *  static files); set at load, never in the snapshot; absent = unknown (a model older than our first snapshot) */
+  added?: string;
   /** present when the model is in src/lib/models/curated.json — `example` overrides the provider's example inputs (e.g.
    *  sample text naming the provider). `refusedBilled`: whether a run the content filter refused is billed — only what is
    *  KNOWN; absent = model_info says "unknown — check the ledger" */
@@ -300,6 +303,8 @@ export type LlmEntry = {
   pricing: { prompt: number; completion: number; image?: number; audio?: number; request?: number };
   /** one of the curated seven (src/lib/workflows/llm-curated.json) — its note when it has one */
   curated?: { note?: string };
+  /** its release day at OpenRouter ("YYYY-MM-DD", the list's `created`) — PG1; absent = unknown */
+  released?: string;
   /** what it reads and answers, as search words: "text" "image" "video" "audio" "json" "free" */
   tags: string[];
 };

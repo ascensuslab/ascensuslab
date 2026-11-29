@@ -439,6 +439,20 @@ const snapIds = new Set(snapshot.models.map((m) => m.id));
   check("D query by tag (REFERENCE-TO-VIDEO, curated)", cat.listCatalog({ query: "reference-to-video" }).length >= 5);
   check("D getCatalogEntry: known / unknown", cat.getCatalogEntry(KLING)?.name === "Kling v3.0 Pro Image-to-Video" && cat.getCatalogEntry("nope/nope") === null);
   check("D snapshotSyncedAt: an ISO time", cat.snapshotSyncedAt() === snapshot.syncedAt && !Number.isNaN(Date.parse(snapshot.syncedAt)));
+  // PG1 (2026-11-29): when each was added — src/lib/models/added.json (the earliest Last-Modified of the model's cover /
+  // schema / readme; scripts/models-added-lib.mts): one id per line, sorted, a real day, every id the snapshot's, set on the
+  // entry at load (never in the snapshot); an id with no date is absent (the first snapshot's with no header)
+  const addedRaw = readFileSync(fileURLToPath(new URL("../src/lib/models/added.json", import.meta.url)), "utf8");
+  const added = JSON.parse(addedRaw) as Record<string, string>;
+  const addedIds = Object.keys(added);
+  check("D added.json: sorted, one id per line, YYYY-MM-DD days (none after the snapshot's sync)",
+    addedIds.join() === [...addedIds].sort((x, y) => (x < y ? -1 : x > y ? 1 : 0)).join() && addedRaw.split("\n").length === addedIds.length + 3 &&
+      addedIds.every((id) => /^\d{4}-\d{2}-\d{2}$/.test(added[id]) && !Number.isNaN(Date.parse(added[id])) && added[id] <= snapshot.syncedAt.slice(0, 10)));
+  check("D added.json: every id a snapshot model's", addedIds.every((id) => snapIds.has(id)), addedIds.filter((id) => !snapIds.has(id)).join(", "));
+  check("D added: on the entry at load (GPT Image 2.6 Flare Edit 2026-11-05), absent when unknown, never in the snapshot",
+    cat.getCatalogEntry("openai/gpt-image-2.6-flare/edit")?.added === "2026-11-05" && snapshot.models.every((m) => !("added" in m)) &&
+      cat.listCatalog({ all: true }).every((e) => e.added === added[e.id]),
+    `${cat.getCatalogEntry("openai/gpt-image-2.6-flare/edit")?.added}`);
 }
 {
   const bad: string[] = [];
@@ -549,11 +563,13 @@ const snapIds = new Set(snapshot.models.map((m) => m.id));
       uni.listUnified({ all: true, query: "free" }).filter((e) => e.kind === "llm").every((e) => (e as { free: boolean }).free) &&
       uni.listUnified({ query: "swap" }).some((e) => e.id === "worker:qwen21-bfs"), `${q.length}`);
   const gem = uni.getUnifiedEntry("llm:google/gemini-3.8-flash");
-  check("E llmEntryOf (Gemini 3.8 Flash): the key, the id, the name, the vendor, the context, reads pictures / video / audio, JSON, priced per 1M, curated, tags",
+  // PG1 (2026-11-29, repinned): + `released`, the model's OpenRouter `created` day
+  check("E llmEntryOf (Gemini 3.8 Flash): the key, the id, the name, the vendor, the context, reads pictures / video / audio, JSON, priced per 1M, curated, released, tags",
     eq(gem, {
       provider: "openrouter", kind: "llm", id: "llm:google/gemini-3.8-flash", modelId: "google/gemini-3.8-flash", name: "Gemini 3.8 Flash", vendor: "Google",
       context: 1048576, vision: true, video: true, audio: true, structuredOutputs: true, free: false,
       pricing: { prompt: 0.75, completion: 3.75, image: 0.75, audio: 0.75 }, curated: { note: getLlmModel("google/gemini-3.8-flash")!.curated!.note },
+      released: getLlmModel("google/gemini-3.8-flash")!.createdAt.slice(0, 10),
       tags: ["text", "image", "video", "audio", "json"],
     }), show(gem));
   const gpu = uni.getUnifiedEntry("worker:qwen21-bfs");

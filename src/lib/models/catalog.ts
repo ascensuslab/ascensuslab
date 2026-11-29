@@ -20,6 +20,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ATLAS_UA } from "@/lib/atlas";
 import snapshotJson from "./catalog.snapshot.json";
+import addedJson from "./added.json";
 import curatedJson from "./curated.json";
 import { exampleInputsFrom, normalizeSchema, scrubProvider } from "./schema";
 import type { CatalogEntry, CatalogModel, ModelKind, ModelPrice, SnapshotEntry } from "./types";
@@ -31,11 +32,14 @@ const CURATED = curatedJson as unknown as Curated;
 
 /** the snapshot's entries with curated.json overlaid (the file is the source of truth for the curation) and the
  *  provider that serves them (every media model is Atlas Cloud's) */
+const ADDED = addedJson as Record<string, string>;
 const ENTRIES: CatalogEntry[] = SNAPSHOT.models.map((m) => {
   const { curated: _snap, ...rest } = m;
   void _snap;
   const c = CURATED[m.id];
-  return c ? { provider: "atlas" as const, ...rest, curated: c } : { provider: "atlas" as const, ...rest };
+  // PG1: the day the provider added it (src/lib/models/added.json), when known
+  const added = ADDED[m.id] ? { added: ADDED[m.id] } : {};
+  return c ? { provider: "atlas" as const, ...rest, ...added, curated: c } : { provider: "atlas" as const, ...rest, ...added };
 });
 const BY_ID = new Map(ENTRIES.map((e) => [e.id, e]));
 const CURATED_LIST: CatalogEntry[] = Object.keys(CURATED).flatMap((id) => {

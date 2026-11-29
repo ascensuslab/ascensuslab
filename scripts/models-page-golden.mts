@@ -117,7 +117,10 @@ const named = (m: unknown, n: string): AnyComp => {
   return (o[n] ?? o.default?.[n]) as AnyComp;
 };
 const CatalogView = named(CatalogMod, "CatalogView");
-const CatalogTools = named(CatalogMod, "CatalogTools");
+// PG1 (2026-11-29): the families (lib/models/families.ts) and the two views' limits (A: 12 versions then "Show all"; B: 4 cards)
+const fam = await import("@/lib/models/families");
+const famLib = fam; // where a block names its own `fam`
+const Cat = { A_LIMIT: named(CatalogMod, "A_LIMIT") as unknown as number, B_LIMIT: named(CatalogMod, "B_LIMIT") as unknown as number };
 const InputsPanel = comp(InputsPanelMod);
 
 let pass = 0;
@@ -148,7 +151,12 @@ const el = (C: AnyComp, props: Record<string, unknown>) => h(C as never, props a
 // ── fixtures: the saved schemas through slice A's normaliser, the snapshot's entries ──────────────────────────────────
 const S = "https://storage.realstagram.ai";
 const USER = "9834611f-1c9d-4374-b6cb-e2c761cec2c4";
-const ENTRIES = snapshot.models.map((m) => (curatedJson[m.id] ? { ...m, curated: curatedJson[m.id] } : m));
+// PG1 (2026-11-29): the day each was added (src/lib/models/added.json), as catalog.ts sets it
+const addedJson = (await import("@/lib/models/added.json")).default as unknown as Record<string, string>;
+const ENTRIES = snapshot.models.map((m) => {
+  const d = addedJson[m.id] ? { ...m, added: addedJson[m.id] } : m;
+  return curatedJson[m.id] ? { ...d, curated: curatedJson[m.id] } : d;
+});
 const CURATED = Object.keys(curatedJson).flatMap((id) => ENTRIES.filter((e) => e.id === id));
 const entryOf = (id: string) => ENTRIES.find((e) => e.id === id)!;
 function modelOf(id: string, { frozen = false } = {}): CatalogModel {
@@ -487,80 +495,99 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
   check("filter counts over the 507 (Input · Output · PV1: Provider, JSON, Free)", counts, { ins: { Text: 190, Image: 280, Video: 78, Audio: 10 }, outs: { Image: 173, Video: 278, Audio: 33, Text: 3 }, providers: { atlas: 507, openrouter: 0, runpod: 0 }, json: 0, free: 0 });
   const n = (f: Partial<{ ins: string[]; outs: string[]; used: boolean }>) => ROWS.filter((r) => cat.matchesFilters(r, { ...cat.NO_FILTERS, ...f } as never)).length;
   check("filters: any input on · the output on · used", [n({}), n({ ins: ["Video"] }), n({ ins: ["Video", "Audio"] }), n({ outs: ["Audio"] }), n({ ins: ["Text"], outs: ["Video"] }), n({ used: true }), n({ ins: ["Audio"], outs: ["Image"] })], [507, 78, 88, 33, ROWS.filter((r) => r.cap.ins.includes("Text") && r.cap.out === "Video").length, 3, 0]);
-  check("grid sizes: N [9, 7, 6, 5], default 7, clamped", [cat.COLS, cat.COLS[cat.DEFAULT_Z], cat.clampZ(-3), cat.clampZ(9), cat.clampZ(Number.NaN)], [[9, 7, 6, 5], 7, 0, 3, 1]);
-  check("the tile's accessible name", cat.tileLabel(ROWS[0]), "Wan 3.0 Prime · Reference to video · $0.0612 / s · your key");
-  check("the copy", [cat.CAT_COPY.title, cat.CAT_COPY.filters, cat.CAT_COPY.clear, cat.CAT_COPY.input, cat.CAT_COPY.output, cat.CAT_COPY.used, cat.CAT_COPY.empty, cat.CAT_COPY.meta(413, 16), cat.CAT_COPY.usedTitle(2), cat.CAT_COPY.usedCell(2), cat.CAT_COPY.usedCell(1), cat.CAT_COPY.usedCell(0)],
-    ["Models", "Filters", "Clear", "Input", "Output", "Used in my workflows", "No model matches these filters.", "413 models · showing 16", "Used in 2 of your workflows", "2 workflows", "1 workflow", "—"]);
+  // PG1 (2026-11-29; repinned — "grid sizes", "the tile's accessible name" and the list's usedCell went with the grid and the
+  // list; the copy adds the families' words)
+  check("the copy", [cat.CAT_COPY.title, cat.CAT_COPY.filters, cat.CAT_COPY.clear, cat.CAT_COPY.input, cat.CAT_COPY.output, cat.CAT_COPY.used, cat.CAT_COPY.empty, cat.CAT_COPY.meta(413, 16), cat.CAT_COPY.usedTitle(2)],
+    ["Models", "Filters", "Clear", "Input", "Output", "Used in my workflows", "No model matches these filters.", "413 models · showing 16", "Used in 2 of your workflows"]);
+  check("PG1 the copy: the meta, the views, the sections, the versions, Try, Show all, New", [cat.CAT_COPY.famMeta(507, 507, 9), cat.CAT_COPY.famMeta(507, 1, 1), cat.CAT_COPY.viewLabel, cat.CAT_COPY.viewFamilies, cat.CAT_COPY.viewSections, cat.CAT_COPY.featured, cat.CAT_COPY.allFamilies, cat.CAT_COPY.versions(1), cat.CAT_COPY.versions(3), cat.CAT_COPY.tryLabel("Wan 3.0 Prime", "Text to video"), cat.CAT_COPY.showAll(20), cat.CAT_COPY.showAllOf(9, "Kling"), cat.CAT_COPY.newTag, cat.CAT_COPY.newTitle("Added")],
+    ["507 models · showing 507 in 9 families", "507 models · showing 1 in 1 family", "View", "Families list", "Family sections", "Featured", "All families", "1 version", "3 versions", "Try Wan 3.0 Prime · Text to video", "Show all 20", "Show all 9 Kling versions", "New", "Added in the last 14 days"]);
 
-  const base = { total: ENTRIES.length, rows: ROWS, counts, filters: cat.NO_FILTERS, layout: "grid", z: 1, phone: false, onIn: noop, onOut: noop, onUsed: noop, onClear: noop, onLayout: noop, onZ: noop };
-  const grid = render("Catalog grid", el(CatalogView, base));
-  check("grid: the title row \"Models\" + \"507 models · showing 507\"", [text(grid).includes("Models507 models · showing 507")], [true]);
-  check("grid: no search box (README §4)", count(grid, /<input/), 0);
-  check("grid: 7 across by default", count(grid, 'grid-template-columns:repeat(7,minmax(0,1fr))'), 1);
-  check("grid: one tile per model, each a link to /playground/<id>", [count(grid, 'class="pg-tile"'), count(grid, /class="pg-tile" title="[^"]+" aria-label="[^"]+" data-model="[^"]+" href="\/playground\//) || count(grid, /href="\/playground\/[^"]+" class="pg-tile"/)], [507, 507]);
-  check("grid: the used badge (workflow icon + count) on the three used models", [...grid.matchAll(/<span class="used" title="Used in (\d) of your workflows">/g)].map((m) => m[1]), ["2", "1", "1"]);
-  // AR4: a twin carries its "for" line under the name
-  check("grid: the first tile's caption", text(grid.split('class="pg-tile"')[1]).includes("Reference to videoWan 3.0 Primemake a new video from references$0.0612/ s · your key"), true);
-  check("grid: the filters rail's rows (label + count; PV1: Output + Text)", [...grid.matchAll(/<span class="nm">([A-Za-z ]+)<\/span>(?:<span class="n">(\d+)<\/span>)?/g)].map((m) => [m[1], m[2] ?? null]).slice(0, 9), [["Text", "190"], ["Image", "280"], ["Video", "78"], ["Audio", "10"], ["Image", "173"], ["Video", "278"], ["Audio", "33"], ["Text", "3"], ["Used in my workflows", null]]);
-  // VT3 (2026-10-26; repinned — "grid: the tools …": Daniel "in playground put the + − and view to the bottom right same
-  // way that it works in other tabs" — the title row holds no tools; CatalogTools in the corner control has them)
-  check("grid: VT3 the title row holds no tools (no data-tool, no .pg-tool) — they float in the corner control", [count(grid, "data-tool"), count(grid, "pg-tool"), /<div class="pg-title"><span class="t">Models<\/span><span class="meta">[^<]*<\/span><\/div>/.test(grid)], [0, 0, true]);
-  const tl = (props: Record<string, unknown>) => render("CatalogTools", el(CatalogTools, { layout: "grid", z: 1, onLayout: noop, onZ: noop, ...props }));
-  const t1 = tl({});
-  check("VT3 CatalogTools (grid): one corner control \"View\" — the view glyph · | · − · + (the titles as before)", [
-    /^<div class="vt" role="group" aria-label="View"><span class="vt-glass" aria-hidden="true"><\/span>/.test(t1), [...t1.matchAll(/aria-label="([^"]+)" title="[^"]+"(?: aria-disabled="true")? data-tool="([a-z]+)"/g)].map((m) => [m[2], m[1]]), count(t1, 'class="vt-div"'), count(t1, "data-tool=\"sound\""),
-  ], [true, [["view", "Grid · switch to list"], ["smaller", "Smaller"], ["bigger", "Bigger"]], 1, 0]);
-  check("VT3 CatalogTools: the corner's glyphs — the grid glyph (the state) 17 / 1.6, − / + 15 / 2", [
-    /data-tool="view"><svg width="17" height="17"[^>]*stroke-width="1.6"[^>]*><path d="M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z">/.test(t1),
-    /data-tool="smaller"><svg width="15" height="15"[^>]*stroke-width="2"[^>]*><path d="M5 12h14">/.test(t1), /data-tool="bigger"><svg width="15"[^>]*><path d="M12 5v14 M5 12h14">/.test(t1),
-  ], [true, true, true]);
-  check("VT3 CatalogTools: the ends dim — z 0 → − off (9 across), z 3 → + off (5 across), z 1 both live", [
-    /class="vt-b off" aria-label="Smaller"[^>]*aria-disabled="true"/.test(tl({ z: 0 })), /class="vt-b" aria-label="Bigger"/.test(tl({ z: 0 })),
-    /class="vt-b off" aria-label="Bigger"[^>]*aria-disabled="true"/.test(tl({ z: 3 })), /class="vt-b" aria-label="Smaller"/.test(tl({ z: 3 })), count(t1, "vt-b off"),
-  ], [true, true, true, true, 0]);
-  // the same handlers: the toggle flips the view, − / + step z by one (the page clamps and keeps them)
-  const calls: unknown[] = [];
-  const tEl = (CatalogTools as unknown as (p: Record<string, unknown>) => ReactElement)({ layout: "grid", z: 2, onLayout: (l: unknown) => calls.push(["layout", l]), onZ: (z: unknown) => calls.push(["z", z]) });
-  const btns: { props: { tool?: string; onClick?: () => void } }[] = [];
-  const walk = (n: unknown): void => {
-    if (!n || typeof n !== "object") return;
-    if (Array.isArray(n)) return n.forEach(walk);
-    const e = n as { props?: { tool?: string; onClick?: () => void; children?: unknown } };
-    if (e.props?.tool) btns.push(e as never);
-    walk(e.props?.children);
-  };
-  walk(tEl);
-  btns.forEach((b) => b.props.onClick?.());
-  check("VT3 CatalogTools: the same handlers — the toggle → list, − → z 1, + → z 3", calls, [["layout", "list"], ["z", 1], ["z", 3]]);
-  // PC1 (2026-10-31; repinned — the three below): today's chain read on the grid with no picture file (grid0); the real
-  // grid draws the families' files instead (no waveform, no VideoStill, no referrerpolicy)
-  const grid0 = render("Catalog grid, no picture file", el(CatalogView, { ...base, rows: ROWS0 }));
-  const audioTile = (html: string) => html.split('class="pg-tile"').find((t) => t.includes("Text to audio")) ?? "";
-  check("grid: an audio model is a waveform (22 bars) — PC1: with no file; with a file its developer × family picture", [count(audioTile(grid0), /<span style="height:\d+%"><\/span>/), count(audioTile(grid), /<span style="height:\d+%"><\/span>/), count(audioTile(grid), /src="\/models\/[a-z0-9-]+__text-to-audio\.webp"/)], [22, 0, 1]);
-  check("grid: the account's clip is its still (VideoStill), never a <video> — PC1: with no file (a family's file wins)", [count(grid0, "<video"), count(grid0, "rs-vstill pg-pic") > 0 || count(grid0, "pg-pic rs-vstill") > 0, count(grid, "<video"), count(grid, "rs-vstill")], [0, true, 0, 0]);
-  check("grid: a cover goes without a Referer (its host refuses another site's) — PC1: with no file; a designed picture carries none", [count(grid0, 'referrerPolicy="no-referrer"') + count(grid0, 'referrerpolicy="no-referrer"'), count(grid, /referrerpolicy/i)], [ROWS0.filter((r) => r.picture && !r.own).length, 0]);
-  const list = render("Catalog list", el(CatalogView, { ...base, layout: "list" }));
-  // VT3 (repinned — the list's toggle title moved to CatalogTools)
-  const tList = tl({ layout: "list" });
-  check("list: the head (Model · What it does · Price · Used in), no − / +; VT3 the corner: the list glyph alone (its title), no − / +", [text(list.split('<div class="pg-list">')[1] ?? "").startsWith("ModelWhat it doesPriceUsed in"), count(list, "data-tool"), [...tList.matchAll(/aria-label="([^"]+)" title="[^"]+" data-tool="([a-z]+)"/g)].map((m) => [m[2], m[1]]), count(tList, 'class="vt-div"'), tList.includes('d="M4 6h16 M4 12h16 M4 18h16"')], [true, 0, [["view", "List · switch to grid"]], 0, true]);
-  check("list: a row = thumb + name + the id in mono · chips → the output chip (+ a twin's \"for\" line, AR4) · price · used", text(list.split('<div class="pg-list">')[1] ?? "").startsWith("ModelWhat it doesPriceUsed in" + "Wan 3.0 Primealibaba/wan-3.0-prime/reference-to-videoVideoImageVideomake a new video from references$0.0612 / s · your keyAtlas2 workflows"), true);
-  const z0 = render("Catalog smaller", el(CatalogView, { ...base, z: 0 }));
-  check("− → 9 across", count(z0, "repeat(9,minmax(0,1fr))"), 1);
-  const empty = render("Catalog empty", el(CatalogView, { ...base, filters: { ins: ["Audio"], outs: ["Image"], used: false } }));
-  check("no match: \"No model matches these filters.\", showing 0, the boxes ticked", [text(empty).includes("No model matches these filters."), text(empty).includes("507 models · showing 0"), count(empty, 'class="box on"')], [true, true, 2]);
+  // PG1 (2026-11-29; repinned — every grid / list / − / + / CatalogTools / tile-picture check below went with them: the
+  // catalogue is by family, newest first, in two views — A · Families list (the default), B · Family sections —
+  // docs/changes/2026-11-29-playground-families.md). The clock is pinned (the "New" tag: dated < 14 days before NOW).
+  const NOW = Date.parse("2026-11-29T12:00:00Z");
+  const FAMS = fam.groupFamilies(ROWS);
+  const base = { total: ENTRIES.length, rows: ROWS, counts, filters: cat.NO_FILTERS, view: "families", phone: false, now: NOW, onIn: noop, onOut: noop, onUsed: noop, onClear: noop };
+  const famKeys = (html: string) => [...html.matchAll(/<(?:div|section) class="pg-(?:fam|bsec)[^"]*"[^>]*data-family="([^"]+)"/g)].map((m) => m[1]);
+  const heads = (html: string) => [...html.matchAll(/<div class="pg-sec" data-section="([a-z]+)"><span class="t">([^<]+)<\/span><span class="n">([\d,]+)<\/span>/g)].map((m) => [m[1], m[2], m[3]]);
+  const a = render("Catalog A", el(CatalogView, base));
+  check("PG1 A: the title row \"Models\" + \"507 models · showing 507 in N families\"", text(a).includes(`Models507 models · showing 507 in ${FAMS.length} families`), true);
+  check("PG1 A: the title row — Models · the meta · the switch on the right (Families list on); no search box without onQuery", [
+    /<div class="pg-title"><span class="t">Models<\/span><span class="meta">[^<]*<\/span><span class="sp"><\/span><div class="hl-segc pg-vsw" role="group" aria-label="View">/.test(a),
+    [...a.matchAll(/<button type="button"(?: class="on")? aria-pressed="(true|false)" aria-label="([^"]+)" title="[^"]+" data-view="([a-z]+)"/g)].map((m) => [m[3], m[2], m[1]]),
+    count(a, /<input/),
+  ], [true, [["families", "Families list", "true"], ["sections", "Family sections", "false"]], 0]);
+  check("PG1 A: Featured (PLAYGROUND_FEATURED, in its order, those the catalog has) then All families — every family once", [
+    heads(a).map((h) => h[0]), famKeys(a).slice(0, fam.PLAYGROUND_FEATURED.filter((k) => FAMS.some((f) => f.family.key === k)).length),
+    famKeys(a).length, new Set(famKeys(a)).size, famKeys(a).join() === FAMS.map((f) => f.family.key).join(),
+  ], [["featured", "families"], fam.PLAYGROUND_FEATURED.filter((k) => FAMS.some((f) => f.family.key === k)), FAMS.length, FAMS.length, true]);
+  check("PG1 A: every family closed at first — a button (aria-expanded false), no version row drawn", [count(a, /<button type="button" class="pg-fhead" aria-expanded="false"/), count(a, 'class="pg-vrow"')], [FAMS.length, 0]);
+  const seed = FAMS.find((f) => f.family.key === "seedance")!;
+  const seedHead = a.split('data-family="seedance">')[1]?.split('</button>')[0] ?? "";
+  check("PG1 A: a family's row — mark · name · \"maker · N versions\" · Newest <version> + its price + its date · the kinds", [
+    count(seedHead, '<span class="pg-mk" aria-hidden="true"><img src="/studio/marks/seedance.svg"'),
+    text(seedHead).startsWith(`SeedanceByteDance · ${seed.versions.length} versions` + `Newest${seed.versions[0].vname}`),
+    text(seedHead).includes(cat.priceLine(seed.versions[0].price).replace(" ", "")) || text(seedHead).includes(`${seed.versions[0].price.main}${seed.versions[0].price.unit}`),
+    text(seedHead).includes(`Added ${fam.dayLabel(seed.versions[0].date!.ymd)}`), [...seedHead.matchAll(/<span class="kind">(?:<[^>]+>)*([A-Za-z0-9]+)<\/span>/g)].map((m) => m[1]),
+  ], [1, true, true, true, ["Video"]]);
+  check("PG1 newest first: in each family the versions by rank (the plain build before -developer); Wan's newest is 3.0", [
+    FAMS.every((f) => f.versions.every((v, i) => i === 0 || f.versions[i - 1].version.rank >= v.version.rank)), FAMS.find((f) => f.family.key === "wan")!.versions[0].vname.startsWith("Wan 3.0"),
+  ], [true, true]);
+  const wan = FAMS.find((f) => f.family.key === "wan")!;
+  const aw = render("Catalog A, Wan open", el(CatalogView, { ...base, initialOpen: ["wan"] }));
+  const wanRows = aw.split('data-family="wan"')[1]?.split('<div class="pg-fam')[0] ?? "";
+  const shownW = wan.versions.length <= Cat.A_LIMIT + 2 ? wan.versions.length : Cat.A_LIMIT;
+  check("PG1 A open: aria-expanded + aria-controls, the versions newest first (12 then \"Show all N\" past 14), each a name link · date · task · price + badge · ★ · Try", [
+    count(aw, /<button type="button" class="pg-fhead" aria-expanded="true" aria-controls="pg-v-wan"/), count(wanRows, 'class="pg-vrow"'),
+    [...wanRows.matchAll(/<div class="pg-vrow" data-model="([^"]+)"/g)].map((m) => m[1]).join() === wan.versions.slice(0, shownW).map((r) => r.shownId).join(),
+    count(wanRows, /<span class="act"><button type="button" class="pg-vstar" aria-pressed="false" aria-label="Add to favourites"/), count(wanRows, /<a class="pg-try" aria-label="Try [^"]+" href="\/playground\/[^"]+">Try<\/a>/),
+    count(wanRows, 'class="pg-more"') === (wan.versions.length > Cat.A_LIMIT + 2 ? 1 : 0), count(wanRows, /<span class="pg-prov" data-provider="atlas"/),
+  ], [1, shownW, true, shownW, shownW, true, shownW]);
+  const flare = ROWS.find((r) => r.id === "openai/gpt-image-2.6-flare/edit");
+  check("PG1 dates: an Atlas model \"Added\" (added.json — the earliest Last-Modified of its cover / schema / readme), \"d MMM yyyy\"; New < 14 days", [
+    flare?.date, fam.dayLabel("2026-11-05"), fam.dayLabel("2026-01-30"), fam.isRecent("2026-11-16", NOW), fam.isRecent("2026-11-15", NOW), fam.isRecent(undefined, NOW), fam.NEW_DAYS,
+  ], [{ word: "Added", ymd: "2026-11-05" }, "5 Nov 2026", "30 Jan 2026", true, false, false, 14]);
+  const one = (r: (typeof ROWS)[number], d: string | null) => ({ ...r, date: d ? { word: "Added" as const, ymd: d } : null });
+  const two = [one(wan.versions[0], "2026-11-20"), one(wan.versions[1], null)];
+  const tw = render("Catalog A, New tag", el(CatalogView, { ...base, rows: two, total: 2, initialOpen: ["wan"] }));
+  check("PG1 New: the tag beside a version dated < 14 days (and on its family's Newest line); none undated — no date shown either", [
+    count(tw, /<span class="pg-new" title="Added in the last 14 days">New<\/span>/), count(tw, /<span class="pg-when">Added 20 Nov 2026<\/span>/), count(tw, 'class="pg-when"'),
+  ], [2, 2, 2]);
+  check("PG1 A: the used badge (workflow icon + count) on the used versions' rows (Used in my workflows on, every family open)", [...render("Catalog A used, all open", el(CatalogView, { ...base, filters: { ...cat.NO_FILTERS, used: true }, initialOpen: FAMS.map((f) => f.family.key) })).matchAll(/<span class="pg-used" title="Used in (\d) of your workflows">/g)].map((m) => m[1]).sort(), ["1", "1", "2"]);
+  check("PG1 A: the filters rail's rows (label + count; PV1: Output + Text)", [...a.matchAll(/<span class="nm">([A-Za-z ]+)<\/span>(?:<span class="n">(\d+)<\/span>)?/g)].map((m) => [m[1], m[2] ?? null]).slice(0, 9), [["Text", "190"], ["Image", "280"], ["Video", "78"], ["Audio", "10"], ["Image", "173"], ["Video", "278"], ["Audio", "33"], ["Text", "3"], ["Used in my workflows", null]]);
+  const b = render("Catalog B", el(CatalogView, { ...base, view: "sections" }));
+  const big = FAMS.filter((f) => f.versions.length > Cat.B_LIMIT);
+  check("PG1 B: a section per family (the same order), 4 cards newest first then \"+N Show all\"; Family sections on", [
+    count(b, 'class="pg-bsec"'), famKeys(b).join() === FAMS.map((f) => f.family.key).join(), count(b, 'class="pg-card"'), FAMS.reduce((n, f) => n + Math.min(f.versions.length, Cat.B_LIMIT), 0),
+    count(b, 'class="pg-plus"'), big.length, count(b, `aria-label="Show all ${wan.versions.length} Wan versions"`), /aria-pressed="true" aria-label="Family sections"/.test(b),
+  ], [FAMS.length, true, FAMS.reduce((n, f) => n + Math.min(f.versions.length, Cat.B_LIMIT), 0), FAMS.reduce((n, f) => n + Math.min(f.versions.length, Cat.B_LIMIT), 0), big.length, big.length, 1, true]);
+  const card = b.split('<div class="pg-card" data-model="')[1] ?? "";
+  check("PG1 B: a card = one link (task · name · date · price + badge) + the ★ beside it, never a button inside a link", [
+    /^[^"]+"><a class="in" title="[^"]*" aria-label="[^"]+" href="\/playground\/[^"]+"><span class="task">/.test(card), count(b, /<\/a><button type="button" class="pg-cstar" aria-pressed="false"/), count(b, 'class="pg-card"'),
+    count(b.replace(/<a [^>]*>[\s\S]*?<\/a>/g, (x) => (/<button/.test(x) ? "<<BAD>>" : "")), "<<BAD>>"),
+  ], [true, count(b, 'class="pg-card"'), count(b, /<\/a><button type="button" class="pg-cstar"/), 0]);
+  const empty = render("Catalog empty", el(CatalogView, { ...base, filters: { ...cat.NO_FILTERS, ins: ["Audio"], outs: ["Image"] } }));
+  check("PG1 no match: the icon tile, \"No model matches these filters.\", Clear, showing 0 in 0 families, the boxes ticked", [text(empty).includes("No model matches these filters.Clear"), text(empty).includes("507 models · showing 0 in 0 families"), count(empty, 'class="box on"'), count(empty, 'class="pg-qbtn"'), count(empty, 'class="pg-fhead"')], [true, true, 2, 1, 0]);
+  check("PG1 nothing loaded yet: no body (never the no-match words)", text(render("Catalog loading", el(CatalogView, { ...base, rows: [], total: 0 }))).includes("No model matches"), false);
   const ph = render("Catalog phone", el(CatalogView, { ...base, phone: true }));
-  check("phone: the toggles row (Input 4 · Output 4 — PV1: + Text · Used), counts, no Clear while nothing is on", [count(ph, 'role="group" aria-label="Filters"'), count(ph, /<button type="button" aria-pressed="false"/), text(ph).includes("Clear"), text(ph).includes("Text190")], [1, 9, false, true]);
-  check("phone: two across (no inline columns), no list toggle, no − / +", [count(ph, "grid-template-columns"), count(ph, "data-tool")], [0, 0]);
-  // VT3: the page's wiring (source) and the sheet
+  const frow = ph.split('class="pg-frow"')[1]?.split('class="pg-pmeta"')[0] ?? "";
+  check("phone: the toggles row (Input 4 · Output 4 — PV1: + Text · Used), counts, no Clear while nothing is on", [count(ph, 'role="group" aria-label="Filters"'), count(frow, /<button type="button" aria-pressed="false"/), text(ph).includes("Clear"), text(ph).includes("Text190")], [1, 9, false, true]);
+  check("PG1 phone: the meta, then the tools row — the 36 px switch (no search without onQuery); one column, no inline columns", [
+    text(ph).includes(`507 models · showing 507 in ${FAMS.length} families`), /<div class="pg-ptools"><div class="hl-segc pg-vsw s36" role="group" aria-label="View">/.test(ph), count(ph, "grid-template-columns"), count(ph, 'class="pg-fhead"'),
+  ], [true, true, 0, FAMS.length]);
+  const ph2 = render("Catalog phone filtered", el(CatalogView, { ...base, phone: true, filters: { ...cat.NO_FILTERS, ins: ["Video"] } }));
+  check("phone: a toggle on (--m-btn), the meta, Clear shown", [count(ph2, 'aria-pressed="true" class="on"'), text(ph2).includes("507 models · showing 78 in "), text(ph2).includes("Clear")], [1, true, true]);
+  // the page's wiring (source) and the sheet
   const csrc = readFileSync("src/components/playground/Catalog.tsx", "utf8");
   const pcss = readFileSync("src/components/playground/playground.css", "utf8");
-  check("VT3 Catalog: the corner control on the desktop only (useViewTools(phone ? null : <CatalogTools …/>)), the handlers the page kept (save the layout; clampZ the size); CatalogView takes no onLayout / onZ", [
-    /useViewTools\(\s*phone \? null : <CatalogTools layout=\{prefs\.layout\} z=\{prefs\.z\} onLayout=\{\(layout\) => save\(\{ \.\.\.prefs, layout \}\)\} onZ=\{\(z\) => save\(\{ \.\.\.prefs, z: clampZ\(z\) \}\)\} \/>,\s*\);/.test(csrc),
-    /onLayout:|onZ:/.test(csrc.slice(csrc.indexOf("export type CatalogViewProps"), csrc.indexOf("function Chev"))),
-  ], [true, false]);
-  check("VT3 playground.css: no .pg-tool / .pg-title .tools rule; the main column 68 at its foot", [pcss.includes(".pg-tool"), pcss.includes(".pg-title .tools"), pcss.includes(".pg-main{position:fixed;left:220px;right:0;top:0;bottom:0;overflow:auto;padding:48px 0 68px;")], [false, false, true]);
-  const ph2 = render("Catalog phone filtered", el(CatalogView, { ...base, phone: true, filters: { ins: ["Video"], outs: [], used: false } }));
-  check("phone: a toggle on (--m-btn), the meta, Clear shown", [count(ph2, 'aria-pressed="true" class="on"'), text(ph2).includes("507 models · showing 78"), text(ph2).includes("Clear")], [1, true, true]);
+  check("PG1 Catalog: the view remembered on this device (localStorage rs.playground.catalog { view }, read after mount, in try/catch; A by default); no corner control any more", [
+    csrc.includes('const PREF_KEY = "rs.playground.catalog";'), /try \{\s*localStorage\.setItem\(PREF_KEY, JSON\.stringify\(\{ view: v \}\)\);\s*\} catch \{\}/.test(csrc),
+    /raw\?\.view === "sections" \? "sections" : "families"/.test(csrc), /useState<CatView>\("families"\)/.test(csrc), /useViewTools|CatalogTools/.test(csrc),
+  ], [true, true, true, true, false]);
+  check("PG1 playground.css: no grid / tile / list rule left, no .pg-tool; the main column 68 at its foot; tokens only in the new rules", [
+    /\.pg-(?:grid|tile|lrow|list|cell|osearch|pic|wave|glyph)\b/.test(pcss), pcss.includes(".pg-tool"), pcss.includes(".pg-main{position:fixed;left:220px;right:0;top:0;bottom:0;overflow:auto;padding:48px 0 68px;"),
+    /#[0-9a-f]{3,8}\b|rgba?\(/i.test(pcss.slice(pcss.indexOf("/* PG1"), pcss.indexOf("/* the model pages' head row"))),
+  ], [false, false, true, false]);
 }
 
 // ── I · one model: Wan 3.0 Prime (README §5; Playground.dc.html; the phone CHANGES §5 "One model") ───────────────────────
@@ -798,32 +825,28 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
   ], [null, null, null, null, "No model `llm:nope/nope` — star one from the Playground.", "No model `gone/model` — star one from the Playground.", fav.FAV_WORDS.badBody, fav.FAV_WORDS.badBody, fav.FAV_WORDS.badBody]);
   check("J6 the words: not available yet (the ★'s soft failure)", [fav.FAV_WORDS.unavailable, cat.CAT_COPY.starOff], ["Favourites aren’t available yet", "Favourites aren’t available yet"]);
 
-  // J7 · CatalogView in sections
-  const counts = cat.filterCounts(ROWS);
-  const base = { total: ENTRIES.length, rows: ROWS, counts, filters: cat.NO_FILTERS, layout: "grid", z: 1, phone: false, onIn: noop, onOut: noop, onUsed: noop, onClear: noop, onLayout: noop, onZ: noop, onOthers: noop, onStar: noop };
-  const closed = render("Catalog sections", el(CatalogView, { ...base, sections: withF, others: false, favs: new Set(FAVS) }));
-  const heads = (html: string) => [...html.matchAll(/data-section="([a-z]+)"[^>]*>(?:<[^>]+>)*?<span class="t">([^<]+)<\/span><span class="n">([\d,]+)<\/span>/g)].map((m) => [m[1], m[2], m[3]]);
-  check("J7 grid: the heads — Favourites 3 · Important 7 · Others 499", heads(closed), [["favourites", "Favourites", "3"], ["important", "Important", "7"], ["others", "Others", "499"]]);
-  check("J7 grid: Others is a button, collapsed (\"Show\"), its tiles not drawn", [count(closed, /<button type="button" class="pg-sec fold" data-section="others" aria-expanded="false"/), text(closed).includes("Others499Show"), count(closed, 'class="pg-tile"')], [1, true, 10]);
-  check("J7 grid: the meta counts what shows (\"507 models · showing 10\")", text(closed).includes("507 models · showing 10"), true);
-  check("J7 grid: the favourites lead, in the order starred", [...closed.matchAll(/data-model="([^"]+)"/g)].slice(0, 3).map((m) => m[1]), ["kwaivgi/kling-v3.0-pro/image-to-video", "bytedance/seedance-2.5/reference-to-video", "qwen21-bfs"]);
-  check("J7 grid: a ★ per tile (a button beside the link), pressed on the favourites", [count(closed, /<button type="button" class="pg-star( on)?" aria-pressed="(true|false)"/), count(closed, /class="pg-star on" aria-pressed="true" aria-label="Remove from favourites"/), count(closed, /class="pg-star" aria-pressed="false" aria-label="Add to favourites"/)], [10, 3, 7]);
-  check("J7 grid: no button inside a link", count(closed.replace(/<a [^>]*>[\s\S]*?<\/a>/g, (a) => (/<button/.test(a) ? "<<BAD>>" : "")), "<<BAD>>"), 0);
-  // PC1 (2026-10-31; repinned — was "…, its glyph" = 1): the two draw their designed pictures (part 2: developer × family), no glyph
-  check("J7 grid: the worker's tile opens where it runs (the Studio); the writer's its own page (PV1: /playground/llm/…); PC1 their pictures, no glyph", [count(closed, 'href="/studio/image"'), count(closed, 'href="/playground/llm/google/gemini-3.8-flash"'), count(closed, 'class="pg-glyph"'), count(closed, 'src="/models/qwen__face-swap.webp"'), count(closed, 'src="/models/google__chat.webp"')], [1, 1, 0, 1, 1]);
-  check("J7 grid: a twin's line under its name (Nano Banana 2 · the cheaper tier)", text(closed).includes("Nano Banana 2change a picture with a prompt · the cheaper tier, same model$0.028/ image · your key"), true);
-  const opened = render("Catalog sections, Others open", el(CatalogView, { ...base, sections: withF, others: true, favs: new Set(FAVS) }));
-  check("J7 grid: Others open — \"Hide\", every tile drawn (3 + 7 + 499), the meta", [count(opened, /data-section="others" aria-expanded="true"/), text(opened).includes("Others499Hide"), count(opened, 'class="pg-tile"'), text(opened).includes("507 models · showing 509")], [1, true, 509, true]);
-  const audio = render("Catalog sections, Audio in", el(CatalogView, { ...base, sections: none, others: false, filters: { ins: ["Audio"], outs: [], used: false } }));
-  // PV1: the writer (Gemini 3.8 Flash) hears audio — the important set keeps it alone
-  check("J7 filters across the sections: Audio in → the important set keeps the writer alone (it hears audio — PV1), Others 10", [heads(audio), count(audio, 'class="pg-tile"'), text(audio).includes("507 models · showing 1")], [[["important", "Important", "1"], ["others", "Others", "10"]], 1, true]);
-  const nothing = render("Catalog sections, no match", el(CatalogView, { ...base, sections: none, others: false, filters: { ins: ["Audio"], outs: ["Image"], used: false } }));
+  // J7 · CatalogView: the favourites (PG1, 2026-11-29; repinned — the Important / Others sections and their grid / list /
+  // phone renders went: the catalogue is Favourites · Featured · All families, by family; catalogSections stays the pickers')
+  const counts = cat.filterCounts(ROWS2);
+  const NOW = Date.parse("2026-11-29T12:00:00Z");
+  const base = { total: ROWS2.length, rows: ROWS2, counts, filters: cat.NO_FILTERS, view: "families", phone: false, now: NOW, onIn: noop, onOut: noop, onUsed: noop, onClear: noop, onStar: noop };
+  const heads = (html: string) => [...html.matchAll(/<div class="pg-sec" data-section="([a-z]+)"><span class="t">([^<]+)<\/span><span class="n">([\d,]+)<\/span>/g)].map((m) => [m[1], m[2], m[3]]);
+  const FAMS2 = fam.groupFamilies(ROWS2);
+  const nf = FAMS2.filter((f) => fam.isFeatured(f.family.key)).length;
+  const withA = render("Catalog favourites A", el(CatalogView, { ...base, favourites: FAVS }));
+  check("J7 A: the heads — Favourites 3 (an unknown id skipped) · Featured · All families", heads(withA), [["favourites", "Favourites", "3"], ["featured", "Featured", String(nf)], ["families", "All families", String(FAMS2.length - nf)]]);
+  const favBlock = withA.split('data-block="favourites"')[1]?.split('data-block="featured"')[0] ?? "";
+  check("J7 A: the favourites lead as version rows, in the order starred, their ★ pressed", [[...favBlock.matchAll(/<div class="pg-vrow" data-model="([^"]+)"/g)].map((m) => m[1]), count(favBlock, /class="pg-vstar on" aria-pressed="true" aria-label="Remove from favourites"/)], [["kwaivgi/kling-v3.0-pro/image-to-video", "bytedance/seedance-2.5/reference-to-video", "qwen21-bfs"], 3]);
+  check("J7 A: the worker opens where it runs (the Studio); the writer's family holds its own page (PV1: /playground/llm/…)", [count(favBlock, 'href="/studio/image"') > 0, FAMS2.some((f) => f.llm && f.versions.some((r) => r.href === "/playground/llm/google/gemini-3.8-flash"))], [true, true]);
+  check("J7 A: the meta counts the families' versions (a favourite also stays in its family)", text(withA).includes(`509 models · showing 509 in ${FAMS2.length} families`), true);
+  const withB = render("Catalog favourites B", el(CatalogView, { ...base, view: "sections", favourites: FAVS }));
+  check("J7 B: the favourites as cards (all shown), ★ pressed, then the sections", [count(withB.split('data-block="favourites"')[1]?.split('data-block="featured"')[0] ?? "", 'class="pg-card"'), count(withB, /class="pg-cstar on" aria-pressed="true"/) >= 3, heads(withB).map((h) => h[0])], [3, true, ["favourites", "featured", "families"]]);
+  const audio = render("Catalog favourites, Audio in", el(CatalogView, { ...base, favourites: FAVS, filters: { ...cat.NO_FILTERS, ins: ["Audio"] } }));
+  check("J7 filters across: Audio in → no favourite hears audio (no head); the families that keep one (the writer's among them)", [heads(audio).map((h) => h[0]).includes("favourites"), text(audio).includes("509 models · showing 11 in "), audio.includes('data-model="google/gemini-3.8-flash"') || /data-family="[^"]*"[^>]*>[\s\S]*?Gemini/.test(audio)], [false, true, true]);
+  const nothing = render("Catalog favourites, no match", el(CatalogView, { ...base, favourites: FAVS, filters: { ...cat.NO_FILTERS, ins: ["Audio"], outs: ["Image"] } }));
   check("J7 filters: nothing anywhere → \"No model matches these filters.\", no heads", [text(nothing).includes("No model matches these filters."), heads(nothing).length], [true, 0]);
-  const listS = render("Catalog sections list", el(CatalogView, { ...base, layout: "list", sections: withF, others: false, favs: new Set(FAVS) }));
-  check("J7 list: the head once, the sections' heads, a favourite's ★ mark, a twin's line in What it does", [count(listS.split('<div class="pg-list">')[1] ?? "", '<div class="hd">'), heads(listS).map((h) => h[0]), count(listS, 'class="fv"'), count(listS, 'class="pg-lrow"'), text(listS).includes("make a new video from references")], [1, ["favourites", "important", "others"], 3, 10, true]);
-  const phoneS = render("Catalog sections phone", el(CatalogView, { ...base, phone: true, sections: none, others: false }));
-  check("J7 phone: the heads, Others collapsed, two across, a ★ on every tile", [heads(phoneS).map((h) => h[0]), count(phoneS, 'class="pg-tile"'), count(phoneS, "grid-template-columns"), count(phoneS, /class="pg-star"/)], [["important", "others"], 9, 0, 9]);
-  check("J7 the old call (no sections): one block, every tile, no heads", [count(render("Catalog no sections", el(CatalogView, base)), 'class="pg-tile"'), heads(render("Catalog no sections 2", el(CatalogView, base))).length], [507, 0]);
+  const phoneF = render("Catalog favourites phone", el(CatalogView, { ...base, phone: true, favourites: FAVS }));
+  check("J7 phone: the same heads, a ★ on each favourite row", [heads(phoneF).map((h) => h[0]), count(phoneF, /class="pg-vstar on"/)], [["favourites", "featured", "families"], 3]);
 }
 
 // ── K · PV1 (2026-10-30): the one-step definitions, the card ↔ the row, the try's run ───────────────────────────────────
@@ -919,9 +942,12 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
 
   const secs = cat.catalogSections(UROWS, { favourites: null });
   check("K4 sections: the important nine (the worker and the writer among them), Others the other 874", [secs.important.length, secs.important.some((r) => r.id === "worker:qwen21-bfs"), secs.important.some((r) => r.id === "llm:google/gemini-3.8-flash"), secs.others.length], [9, true, true, 874]);
+  // PG1 (2026-11-29; repinned — the Others fold, its search box, the tiles and the list went: the search sits on the title
+  // row beside the view switch, the families of the 883 rows — the chat models by maker, newest release first)
+  const UF = fam.groupFamilies(UROWS);
   const ub = {
-    total: UROWS.length, rows: UROWS, counts, filters: cat.NO_FILTERS, layout: "grid", z: 1, phone: false, onIn: noop, onOut: noop, onUsed: noop, onClear: noop,
-    onProvider: noop, onJson: noop, onFree: noop, onQuery: noop, sections: secs, others: false,
+    total: UROWS.length, rows: UROWS, counts, filters: cat.NO_FILTERS, view: "families", phone: false, now: Date.parse("2026-11-29T12:00:00Z"), onIn: noop, onOut: noop, onUsed: noop, onClear: noop,
+    onProvider: noop, onJson: noop, onFree: noop, onQuery: noop,
   };
   const g = render("Catalog one catalog", el(CatalogView, ub));
   const rail = g.split('<aside class="pg-filters"')[1]?.split("</aside>")[0] ?? "";
@@ -930,19 +956,36 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
     [["atlas", "Atlas Cloud", "Atlas Cloud", "507"], ["openrouter", "OpenRouter", "OpenRouter", "375"], ["runpod", "RunPod", "RunPod", "1"]]);
   check("K4 the rail: \"Language models\" — JSON answers 330 · Free 19 (shown while a chat model is in play)", [text(rail).includes("Language modelsJSON answers330Free19"), text(rail).includes("Provider")], [true, true]);
   const atlasOnly = render("Catalog one catalog, Atlas Cloud only", el(CatalogView, { ...ub, filters: { ...cat.NO_FILTERS, providers: ["atlas"] } }));
-  check("K4 the rail: the Provider filter on Atlas Cloud alone → \"Language models\" hides; the meta counts what shows", [text(atlasOnly).includes("Language models"), text(atlasOnly).includes("883 models · showing 7")], [false, true]);
-  check("K4 the Others head: the fold + the search box (desktop)", [count(g, /<div class="pg-ohead"><button type="button" class="pg-sec fold" data-section="others" aria-expanded="false"/), count(g, /<input type="search" class="pg-osearch"[^>]*placeholder="Search models" title="Name, id or developer" aria-label="Search models"[^>]*\/>/)], [1, 1]);
-  check("K4 a quiet badge per tile, beside the price (the provider's short name, its title)", [count(g, 'class="pg-tile"'), count(g, /<span class="pg-prov" data-provider="(atlas|openrouter|runpod)" title="Served by [^"]+">(Atlas|OpenRouter|RunPod)<\/span>/)], [9, 9]);
-  check("K4 the badges say who: the worker's RunPod, the writer's OpenRouter, the rest Atlas", [count(g, 'data-provider="runpod" title="Served by RunPod">RunPod'), count(g, 'data-provider="openrouter" title="Served by OpenRouter">OpenRouter'), count(g, 'class="pg-prov" data-provider="atlas"')], [1, 1, 7]);
+  check("K4 the rail: the Provider filter on Atlas Cloud alone → \"Language models\" hides; the meta counts what shows; no chat family", [text(atlasOnly).includes("Language models"), text(atlasOnly).includes("883 models · showing 507 in "), count(atlasOnly, 'data-provider="openrouter" title="Served by OpenRouter">OpenRouter</span>')], [false, true, 0]);
+  check("PG1 K4 the title row: the switch, then the search box (desktop) — \"Search models\"", [
+    /<span class="sp"><\/span><div class="hl-segc pg-vsw" role="group" aria-label="View">[\s\S]*?<\/div><label class="pg-search"><svg[^>]*><path[^>]*><\/path><\/svg><input type="search" placeholder="Search models" title="Name, id or developer" aria-label="Search models"[^>]*value=""\/><\/label><\/div>/.test(g),
+    count(g, '<input type="search"'),
+  ], [true, 1]);
+  check("PG1 K4 the families: the media ones, then the chat makers by their newest release (newest first), each version a chat model's", [
+    UF.length, UF.filter((f) => f.llm).every((f, i, l) => i === 0 || l[i - 1].newest >= f.newest), UF.filter((f) => f.llm).every((f) => f.versions.every((r) => r.kind === "llm")),
+    UF.findIndex((f) => f.llm) > UF.findIndex((f) => f.family.key === "face-swap"), UF.filter((f) => f.llm).reduce((n, f) => n + f.versions.length, 0),
+  ], [UF.length, true, true, true, 375]);
+  const gem = UROWS.find((r) => r.id === "llm:google/gemini-3.8-flash")!;
+  check("PG1 K4 a chat model's date: \"Released\" + OpenRouter's created day (YYYY-MM-DD); every chat row dated, the worker not", [gem.date?.word, /^\d{4}-\d{2}-\d{2}$/.test(gem.date?.ymd ?? ""), UROWS.filter((r) => r.kind === "llm").every((r) => r.date?.word === "Released"), UROWS.find((r) => r.kind === "gpu")?.date], ["Released", true, true, null]);
+  const openAll = render("Catalog one catalog, all open", el(CatalogView, { ...ub, initialOpen: UF.map((f) => f.family.key) }));
+  check("K4 a quiet badge per version row, beside the price (the provider's short name, its title); the badges say who", [
+    count(openAll, 'class="pg-vrow"') === count(openAll, /<span class="pp"><span class="pg-price">(?:(?!<\/span><span class="pg-prov").)*<\/span><span class="pg-prov" data-provider="(atlas|openrouter|runpod)" title="Served by [^"]+">(Atlas|OpenRouter|RunPod)<\/span>/g),
+    count(openAll, 'data-provider="runpod" title="Served by RunPod">RunPod'), count(openAll, 'data-provider="openrouter" title="Served by OpenRouter">OpenRouter') > 0,
+  ], [true, 1, true]);
   const searched = render("Catalog one catalog, searched", el(CatalogView, { ...ub, filters: { ...cat.NO_FILTERS, q: "claude" } }));
-  check("K4 a search word opens Others (its matches drawn) and keeps the box's word", [count(searched, /data-section="others" aria-expanded="true"/), count(searched, 'class="pg-tile"') === q("claude").length, count(searched, 'value="claude"'), text(searched).includes(`883 models · showing ${q("claude").length}`)], [1, true, 1, true]);
+  const claude = UF.find((f) => f.family.name === "Claude")!;
+  check("PG1 K4 a family's name searched: that family alone, closed, every version kept (\"N versions\"); the box keeps the word", [
+    count(searched, 'value="claude"'), count(searched, 'class="pg-fhead"'), count(searched, /class="pg-fhead" aria-expanded="false"/), text(searched).includes(`${claude.family.maker} · ${claude.versions.length} versions`), text(searched).includes(`883 models · showing ${claude.versions.length} in 1 family`),
+  ], [1, 1, 1, true, true]);
+  const sonnet = render("Catalog one catalog, searched a version", el(CatalogView, { ...ub, filters: { ...cat.NO_FILTERS, q: "sonnet" } }));
+  check("PG1 K4 a version's word searched: its families opened on the matching versions alone", [
+    count(sonnet, 'class="pg-vrow"') === q("sonnet").length, q("sonnet").length > 0, count(sonnet, /class="pg-fhead" aria-expanded="true"/) === count(sonnet, 'class="pg-fhead"'), text(sonnet).includes(`883 models · showing ${q("sonnet").length} in `),
+  ], [true, true, true, true]);
   const nothingQ = render("Catalog one catalog, no match", el(CatalogView, { ...ub, filters: { ...cat.NO_FILTERS, q: "zzz-none" } }));
-  check("K4 a word that matches nothing: the Others head and its box stay (the word can be taken back), no tiles", [count(nothingQ, 'class="pg-osearch"'), count(nothingQ, 'class="pg-tile"')], [1, 0]);
-  const lst = render("Catalog one catalog list", el(CatalogView, { ...ub, layout: "list" }));
-  check("K4 list: a badge in each row's price cell", [count(lst, 'class="pg-lrow"'), count(lst, /<span class="p">[^<]*<span class="pg-prov"/)], [9, 9]);
+  check("K4 a word that matches nothing: the box stays (the word can be taken back), no family, Clear", [count(nothingQ, 'class="pg-search"'), count(nothingQ, 'class="pg-fhead"'), count(nothingQ, 'class="pg-qbtn"')], [1, 0, 1]);
   const ph = render("Catalog one catalog phone", el(CatalogView, { ...ub, phone: true }));
-  check("K4 phone: the toggles row adds the providers and the language models' two; the search under the Others head",
-    [count(ph, /<button type="button" aria-pressed="false" data-provider="(atlas|openrouter|runpod)">/), text(ph).includes("ProviderAtlas Cloud507OpenRouter375RunPod1Language modelsJSON answers330Free19"), count(ph, 'class="pg-osearch"')], [3, true, 1]);
+  check("K4 phone: the toggles row adds the providers and the language models' two; PG1 the search + the switch under the meta",
+    [count(ph, /<button type="button" aria-pressed="false" data-provider="(atlas|openrouter|runpod)">/), text(ph).includes("ProviderAtlas Cloud507OpenRouter375RunPod1Language modelsJSON answers330Free19"), /<div class="pg-ptools"><label class="pg-search">[\s\S]*?<\/label><div class="hl-segc pg-vsw s36"/.test(ph)], [3, true, true]);
   check("K4 the copy (PV1)", [cat.CAT_COPY.provider, cat.CAT_COPY.providerTitle("OpenRouter"), cat.CAT_COPY.llms, cat.CAT_COPY.json, cat.CAT_COPY.free, cat.CAT_COPY.search, cat.CAT_COPY.searchHint],
     ["Provider", "Served by OpenRouter", "Language models", "JSON answers", "Free", "Search models", "Name, id or developer"]);
 }
@@ -1207,27 +1250,17 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
   check("PC1 no file under public/models names a provider", (existsSync(DIR) ? readdirSync(DIR) : []).filter((f) => /atlas|openrouter|runpod/i.test(f)), []);
   check("PC1 the middleware leaves a .webp alone (its matcher skips it — the pictures are served untouched)", /\|webp\|/.test(readFileSync("src/middleware.ts", "utf8")), true);
 
-  // the renders: every tile, every list row, the phone — the designed picture as is
-  const secs = cat.catalogSections(UROWS, { favourites: null });
-  const ub = {
-    total: UROWS.length, rows: UROWS, counts: cat.filterCounts(UROWS), filters: cat.NO_FILTERS, layout: "grid", z: 1, phone: false, onIn: noop, onOut: noop, onUsed: noop, onClear: noop,
-    onProvider: noop, onJson: noop, onFree: noop, onQuery: noop, onOthers: noop, onStar: noop, sections: secs, others: true,
-  };
-  const IMG = /<img class="pg-pic designed" src="\/models\/[a-z0-9._-]+\.webp" alt="" loading="lazy" decoding="async" draggable="false"\/>/;
-  const g = render("Catalog PC1 every tile", el(CatalogView, ub));
-  const tiles = g.split('class="pg-tile"').slice(1);
-  const order = [...secs.favourites, ...secs.important, ...secs.others];
-  check("PC1 grid (Others open — the 883 tiles): every tile draws src=\"/models/<dev>__<fam>.webp\" as is (the 34 Wan models: wan__…) — the row's picture, in order; no thumb, no referrerpolicy, no hotlink, no waveform / glyph / still", [
-    tiles.length, count(g, IMG), count(g, /src="\/models\/[a-z0-9-]+__[a-z0-9-]+\.webp"/), count(g, 'src="/models/wan__'),
-    tiles.map((t) => /<img class="pg-pic designed" src="([^"]+)"/.exec(t)?.[1] ?? null).join(" ") === order.map((r) => r.picture).join(" "),
-    count(g, /referrerpolicy/i), count(g, "/cdn-cgi/image/"), count(g, "static.atlascloud.ai"), count(g, 'class="pg-wave"'), count(g, 'class="pg-glyph"'), count(g, "rs-vstill"),
-  ], [883, 883, 883, 34, true, 0, 0, 0, 0, 0, 0]);
-  const lst = render("Catalog PC1 list", el(CatalogView, { ...ub, layout: "list" }));
-  check("PC1 list: every row's 36 px thumb is its designed picture", [count(lst, 'class="pg-lrow"'), count(lst, new RegExp(`<span class="th">${IMG.source}</span>`))], [883, 883]);
-  const ph = render("Catalog PC1 phone", el(CatalogView, { ...ub, phone: true }));
-  check("PC1 phone: the same pictures on the two-across cards", [count(ph, 'class="pg-tile"'), count(ph, IMG)], [883, 883]);
-  const pcss = readFileSync("src/components/playground/playground.css", "utf8");
-  check("PC1 playground.css: a designed picture centred in its square (the 22 % stays for the account's portrait stills)", [pcss.includes(".pg-pic.designed{object-position:50% 50%}"), pcss.includes("object-fit:cover;object-position:50% 22%")], [true, true]);
+  // PG1 (2026-11-29; repinned — the grid / list / phone picture renders went: the catalogue draws a family's mark, not the
+  // rows' pictures; the rows keep `picture` for the model pages, Trending and Saved, pinned above). Every family's mark is a
+  // file under public/studio/marks/, and a family with none draws its monogram.
+  const UF = famLib.groupFamilies(UROWS);
+  const marks = [...new Set(UF.map((f) => f.family.mark).filter((m): m is string => !!m))];
+  check("PG1 every family mark is on disk (public/studio/marks/<file>); the rest draw a monogram", [marks.filter((m) => !existsSync(`public/studio/marks/${m}`)), UF.length > marks.length], [[], true]);
+  const g = render("Catalog PG1 marks", el(CatalogView, { total: UROWS.length, rows: UROWS, counts: cat.filterCounts(UROWS), filters: cat.NO_FILTERS, view: "families", phone: false, now: 0, onIn: noop, onOut: noop, onUsed: noop, onClear: noop }));
+  check("PG1 A: one mark per family (an <img> or the monogram), no row picture, no thumb, no hotlink", [
+    count(g, /<span class="pg-mk(?: mg)?" aria-hidden="true">/), UF.length, count(g, "/models/"), count(g, "static.atlascloud.ai"), count(g, /referrerpolicy/i), count(g, "rs-vstill"),
+    count(g, /<span class="pg-mk mg" aria-hidden="true">[^<]{1,3}<\/span>/) === UF.filter((f) => !f.family.mark).length,
+  ], [UF.length, UF.length, 0, 0, 0, 0, true]);
 }
 
 // ── G · every render: a provider named only as data (PV1), no <video> at rest ──────────────────────────────────────────
@@ -1263,6 +1296,8 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
     // PV1 (appModels.ts went): the one catalog; the LLM page
     "src/lib/models/unified.ts", "src/components/playground/llmPageView.ts", "src/components/playground/LlmModelPage.tsx", "src/components/playground/usePlaygroundRuns.ts",
     "src/lib/models/important.json",
+    // PG1: the families
+    "src/lib/models/families.ts",
   ];
   const code = files.map((f) => readFileSync(f, "utf8")).join("\n").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
   check("the code's <video>: only the stage's player (after a click on the still)", count(code, /<video\b/), 1);

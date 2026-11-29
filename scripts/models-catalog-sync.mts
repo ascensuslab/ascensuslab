@@ -40,6 +40,7 @@ import { PRICING_LIST_URL, priceFromRecord } from "@/lib/models/pricingList";
 import { namesProvider, normalizeSchema, scrubProvider, scrubProviderName, unknownUiComponents } from "@/lib/models/schema";
 // PV1 (2026-10-30): the snapshot stores its entries without `provider` (catalog.ts sets it at load)
 import type { SnapshotEntry as CatalogEntry, ModelKind } from "@/lib/models/types";
+import { readAdded, stampNew, writeAdded } from "./models-added-lib.mjs";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -258,6 +259,17 @@ if (!DRY) {
   writeFileSync(SNAPSHOT, `{"syncedAt":${JSON.stringify(syncedAt)},"models":[\n${written.map((m) => JSON.stringify(m)).join(",\n")}\n]}\n`);
 }
 
+// ── 3b. the added dates (PG1, 2026-11-29 — scripts/models-added-lib.mts): a model NEW to the snapshot gets the earliest
+// Last-Modified of its cover / schema / readme, else today (the day it reached our catalog). A stored date never
+// changes; a model already in the previous snapshot is never dated here (the backfill's undated ids stay undated). Not
+// in a dry run; a mirror has no headers, so its new ids get today.
+const prevIds = new Set((prev?.models ?? []).map((m) => m.id));
+const fresh = prev?.models ? written.filter((m) => !prevIds.has(m.id)) : [];
+const today = syncedAt.slice(0, 10);
+const dated = DRY ? null : await stampNew(MIRROR ? [] : fresh, readAdded(), { fallback: () => today });
+if (dated && MIRROR) for (const m of fresh) if (!dated.store[m.id]) { dated.store[m.id] = today; dated.fallback.push(m.id); }
+if (dated && (dated.header.length || dated.fallback.length)) writeAdded(dated.store);
+
 // ── 5. the drift report ──────────────────────────────────────────────────────────────────────────────────────
 const byKind = (k: ModelKind) => models.filter((m) => m.kind === k).length;
 const section = (title: string, lines: string[], max = 40) => {
@@ -293,4 +305,5 @@ section("endpoint differs from the kind (kept: the schema's word)", kindMismatch
 console.log(`\nschemas: ${models.length - schemaFailed.length} read, ${schemaFailed.length} failed · curated fixtures ${DRY ? "not written (dry)" : `written: ${fixturesWritten.length}`}` +
   `${exampleFailed.length ? ` · examples failed: ${exampleFailed.join(", ")}` : ""}`);
 if (!DRY) console.log(`snapshot → ${SNAPSHOT.replace(ROOT + "/", "")}${ONLY.size ? ` (--only: ${[...ONLY].join(", ")} refreshed; the other ${written.length - ONLY.size} records as they were)` : ""}`);
+if (dated) console.log(`added dates → src/lib/models/added.json: ${dated.header.length} new by header, ${dated.fallback.length} new as of today${dated.fallback.length ? ` (${dated.fallback.join(", ")})` : ""}`);
 if (curatedMissing.length) process.exitCode = 1;

@@ -31,6 +31,7 @@ import { fmtRate, unitWord, vendorName } from "@/components/models/modelsView";
 import { PROVIDER_IDS, type ProviderId } from "@/lib/providers";
 import importantJson from "@/lib/models/important.json";
 import { MODEL_PICTURE_SET } from "./modelPictures";
+import { nameTwins, versionOfEntry, type EntryVersion } from "@/lib/models/families";
 
 // ── the copy ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 export const CAT_COPY = {
@@ -42,16 +43,7 @@ export const CAT_COPY = {
   used: "Used in my workflows",
   empty: "No model matches these filters.",
   meta: (total: number, n: number) => `${total.toLocaleString("en-US")} models · showing ${n.toLocaleString("en-US")}`,
-  smaller: "Smaller",
-  bigger: "Bigger",
-  gridTitle: "Grid · switch to list",
-  listTitle: "List · switch to grid",
-  colModel: "Model",
-  colDoes: "What it does",
-  colPrice: "Price",
-  colUsed: "Used in",
   usedTitle: (n: number) => `Used in ${n} of your workflows`,
-  usedCell: (n: number) => (n > 0 ? `${n} workflow${n > 1 ? "s" : ""}` : "—"),
   noPrice: "Price shown before it runs",
   yourKey: "your key",
   /** the phone's Filters row (role="group" aria-label "Filters") */
@@ -60,8 +52,6 @@ export const CAT_COPY = {
   favourites: "Favourites",
   important: "Important",
   others: "Others",
-  othersShow: "Show",
-  othersHide: "Hide",
   starAdd: "Add to favourites",
   starRemove: "Remove from favourites",
   starOff: "Favourites aren’t available yet",
@@ -80,6 +70,25 @@ export const CAT_COPY = {
   perMOut: "/ 1M out",
   freeWord: "free",
   perImage: "/ image",
+  // PG1 (2026-11-29): the families, the two views, the dates
+  /** "889 models · showing 889 in 126 families" */
+  famMeta: (total: number, n: number, fams: number) =>
+    `${total.toLocaleString("en-US")} models · showing ${n.toLocaleString("en-US")} in ${fams.toLocaleString("en-US")} ${fams === 1 ? "family" : "families"}`,
+  viewLabel: "View",
+  viewFamilies: "Families list",
+  viewSections: "Family sections",
+  featured: "Featured",
+  allFamilies: "All families",
+  newest: "Newest",
+  versions: (n: number) => `${n} ${n === 1 ? "version" : "versions"}`,
+  try: "Try",
+  tryLabel: (name: string, cap: string) => `Try ${name} · ${cap}`,
+  showAll: (n: number) => `Show all ${n}`,
+  showAllOf: (n: number, family: string) => `Show all ${n} ${family} versions`,
+  showAllShort: "Show all",
+  showLess: "Show less",
+  newTag: "New",
+  newTitle: (word: string) => `${word} in the last 14 days`,
 } as const;
 
 // ── the types and their icons (a 24 px viewBox, stroke icons) ────────────────────────────────────────────────────────
@@ -101,7 +110,6 @@ export const TYPE_ICON: Record<InType | OutType, string> = {
 export const ARROW_PATH = "M5 12h14 M13 6l6 6-6 6";
 /** the workflow icon of the "used" badge (two boxes + an elbow) */
 export const WORKFLOW_PATH = "M4 4.5h6.5v5H4z M13.5 14.5H20v5h-6.5z M7.25 9.5v4.5a3 3 0 0 0 3 3h3.25";
-export const VIEW_ICON = { grid: "M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z", list: "M4 6h16 M4 12h16 M4 18h16" } as const;
 export const CHECK_PATH = "M5 12.5l4.5 4.5L19 7.5";
 /** the ★ (a favourite) — a five-point star in the 24 px box */
 export const STAR_PATH = "M12 3.6l2.55 5.17 5.7.83-4.13 4.02.98 5.68L12 16.62l-5.1 2.68.98-5.68-4.13-4.02 5.7-.83z";
@@ -352,7 +360,14 @@ export type CatRow = {
   usedKey: string;
   /** a chat model's facts — its context, JSON answers, free, the per-1M prices */
   llm?: { context: number; json: boolean; free: boolean; inPerM: number; outPerM: number };
+  /** PG1: its family and version (lib/models/families.ts) — the catalogue groups by family, newest version first */
+  version: EntryVersion;
+  /** the version's name in its family (a twin's tag added by catalogRows: "Nano Banana 2.1 · References") */
+  vname: string;
+  /** PG1: a media model's "Added" day (added.json), a chat model's "Released" day (OpenRouter's `created`); null = unknown */
+  date: RowDate | null;
 };
+export type RowDate = { word: "Added" | "Released"; ymd: string };
 
 /** A model stays if any of its inputs is on, if its output is on, and (Used in my workflows) if it is used at least
  *  once; if its provider is on (none on = every one), if it answers in JSON / is free (a language model's — those two
@@ -480,8 +495,14 @@ export type RowCtx = {
 };
 /** a media model (Atlas Cloud) as a row: its designed / family picture; else the account's newest still, else its
  *  cover; an audio model without a file has none (a waveform) */
+/** the row's family and version (the twins' tag comes later: catalogRows) */
+const versionFields = (e: AnyEntry, name: string): Pick<CatRow, "version" | "vname"> => {
+  const version = versionOfEntry(e, name);
+  return { version, vname: version.name };
+};
 export function mediaRowOf(e: CatalogEntry, ctx: RowCtx = {}): CatRow {
   const still = ctx.stills?.get(e.id) ?? null;
+  const name = modelNameOf(e, (ctx.groupSize?.get(groupKeyOf(e.id)) ?? 0) > 1);
   const audio = e.kind === "audio";
   const cap = capabilityOf(e);
   const developer = developerOf(e);
@@ -493,7 +514,7 @@ export function mediaRowOf(e: CatalogEntry, ctx: RowCtx = {}): CatRow {
     id: e.id,
     shownId,
     href: modelHref(e),
-    name: modelNameOf(e, (ctx.groupSize?.get(groupKeyOf(e.id)) ?? 0) > 1),
+    name,
     cap,
     price: priceOf(e),
     used: ctx.used?.get(e.id) ?? 0,
@@ -508,6 +529,8 @@ export function mediaRowOf(e: CatalogEntry, ctx: RowCtx = {}): CatRow {
     kind: e.kind,
     developer,
     usedKey: e.id,
+    ...versionFields(e, name),
+    date: e.added ? { word: "Added", ymd: e.added } : null,
   };
 }
 /** a chat model (OpenRouter) as a row — its page /playground/llm/<id>, the chat family's picture (none → the text
@@ -535,6 +558,8 @@ export function llmRowOf(e: LlmEntry, ctx: RowCtx = {}): CatRow {
     developer,
     usedKey: e.modelId,
     llm: { context: e.context, json: e.structuredOutputs, free: e.free, inPerM: e.pricing.prompt, outPerM: e.pricing.completion },
+    ...versionFields(e, e.name),
+    date: e.released ? { word: "Released", ymd: e.released } : null,
   };
 }
 /** the GPU workers' one line (what it is for) */
@@ -565,6 +590,8 @@ export function gpuRowOf(e: GpuEntry, ctx: RowCtx = {}): CatRow {
     kind: "gpu",
     developer,
     usedKey: e.id,
+    ...versionFields(e, e.name),
+    date: null,
   };
 }
 /** any entry of the one catalog → its row (by its kind) */
@@ -596,11 +623,11 @@ export function catalogRows(
   const rows = all.map((e, i) => ({ row: rowOf(e, ctx), i }));
   const curatedRank = (id: string) => rank.get(id) ?? Number.POSITIVE_INFINITY;
   rows.sort((a, b) => b.row.used - a.row.used || curatedRank(a.row.id) - curatedRank(b.row.id) || a.i - b.i);
-  return rows.map((r) => r.row);
+  const out = rows.map((r) => r.row);
+  nameTwins(out);
+  return out;
 }
 
-/** the tile's accessible name ("{name} · {capability} · {price} {unit}") */
-export const tileLabel = (r: Pick<CatRow, "name" | "cap" | "price">): string => `${r.name} · ${r.cap.cap} · ${priceLine(r.price)}`;
 
 // ── what a twin is for ───────────────────────────────────────────────────────────────────────────────────────────────
 /** The twins' key: the model with its developer tier folded in — "openai/gpt-image-2-developer/edit" and
@@ -738,11 +765,3 @@ export function modelMenuOptions(
   ];
 }
 
-// ── the grid sizes ([9, 7, 6, 5], default 7) ─────────────────────────────────────────────────────────────────────────
-export const COLS = [9, 7, 6, 5] as const;
-export const DEFAULT_Z = 1;
-export const clampZ = (z: number): number => Math.max(0, Math.min(COLS.length - 1, Math.round(Number.isFinite(z) ? z : DEFAULT_Z)));
-export type CatLayout = "grid" | "list";
-
-/** the audio tile's waveform (22 bars) */
-export const WAVE = Array.from({ length: 22 }, (_, i) => `${Math.round(14 + 66 * Math.abs(Math.sin(i * 0.7) * Math.cos(i * 0.23 + 0.6)))}%`);
