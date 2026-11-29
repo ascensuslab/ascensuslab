@@ -1711,9 +1711,9 @@ section = "C";
   await carouselCase({ name: "026-1", faceVisible: "full", declines: {} });
   await carouselCase({ name: "026-1 · the face hidden", faceVisible: "hidden", declines: {} });
   await carouselCase({ name: "026-1 · slide 1 declined once, slide 5 twice", faceVisible: "full", declines: { 1: 1, 5: 2 } });
-  check("the Carousel template is the raw one: character → script → llm → script → model (map, 4 at a time, declined or out of time → once more (E1), a failed slide skipped; version 3)",
+  check("the Carousel template is the raw one: character → script → llm → script → model (map, every slide at once — CP1, declined or out of time → once more (E1), a failed slide skipped; version 3)",
     same(BUILTINS.carousel.steps.map((s) => s.kind), ["character", "script", "llm", "script", "model"]) && BUILTINS.carousel.version === 3 &&
-    same(BUILTINS.carousel.steps[4].retry, { on: ["declined", "transient"], times: 1 }) && BUILTINS.carousel.steps[4].concurrency === 4 && BUILTINS.carousel.steps[4].onError === "skip");
+    same(BUILTINS.carousel.steps[4].retry, { on: ["declined", "transient"], times: 1 }) && BUILTINS.carousel.steps[4].concurrency === 38 && BUILTINS.carousel.steps[4].onError === "skip");
 
   {
     // the reader gave one pose for `big` (two asked): slide 4 (big 2) has no pose. Today its row fails with startCarousel's

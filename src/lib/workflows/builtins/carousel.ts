@@ -2,11 +2,12 @@
 // is read by ONE `llm` step whose fields are its request (the reading text and the photo, built by the `reading`
 // script from the plan; Gemini 3.8 Flash at 0.4; the strict reading schema); the `plan` script turns the answer into one
 // prompt per slide (the fixed bases + the photo's facts + the slide's own pose) and the pictures each edit takes; then
-// one Nano Banana 2 edit per slide, four at a time, a slide the filter declines sent again once. The scripts' code is
+// one Nano Banana 2 edit per slide, all at once (CP1), a slide the filter declines sent again once. The scripts' code is
 // in the open (./scripts/carousel/*.js); the inputs are version 2's, key for key.
 //   who (character) → reading → read "Read the photo" (llm) → plan → edit (model Nano Banana 2, map)
 import { MODELS } from "@/lib/llm-models";
 import { READ_TEMPERATURE } from "@/lib/carousel/read";
+import { MAX_CAROUSEL_SLIDES } from "@/lib/carousel/types";
 import type { WorkflowDefinition } from "@/lib/workflows/types";
 import { SCRIPTS } from "./scripts.generated";
 
@@ -14,7 +15,7 @@ export const definition: WorkflowDefinition = {
   name: "Carousel · Nano Banana",
   slug: "carousel",
   version: 3,
-  description: "Today's Carousel bar, raw: a photo, a character's face, a plan of styles and counts — the reading request built by a script, the photo read once by Gemini 3.8 Flash (its cost on the first slide's row), one prompt per slide planned by a script, then one edit per slide on the Nano Banana 2 model, four at a time (a slide its filter declines is sent again once).",
+  description: "Today's Carousel bar, raw: a photo, a character's face, a plan of styles and counts — the reading request built by a script, the photo read once by Gemini 3.8 Flash (its cost on the first slide's row), one prompt per slide planned by a script, then one edit per slide on the Nano Banana 2 model, all at once (a slide its filter declines is sent again once).",
   inputs: [
     { key: "photo", type: "image", widget: "photo", label: "Photo", required: true },
     { key: "characterId", type: "character", widget: "character", label: "Character", required: true, roles: ["face"] },
@@ -100,7 +101,8 @@ export const definition: WorkflowDefinition = {
       retry: { on: ["declined", "transient"], times: 1 },
       timeoutS: 5400,
       onError: "skip",
-      concurrency: 4,
+      // CP1 (2026-11-29, Bartolic: "it needs to run all of them at once"): every slide in flight together
+      concurrency: MAX_CAROUSEL_SLIDES,
     },
   ],
   outputs: [

@@ -174,8 +174,9 @@ export const StepSpecSchema = z
     timeoutS: z.number().int().positive().max(WORKFLOW_LIMITS.maxTimeoutS).optional(),
     /** fail (default): the run fails · skip: the step's outputs are null and the run goes on */
     onError: z.enum(["fail", "skip"]).optional(),
-    /** a map step: children running at once (default the run's concurrency) */
-    concurrency: z.number().int().min(1).max(WORKFLOW_LIMITS.maxConcurrency).optional(),
+    /** a map step: children running at once (default the run's concurrency); up to maxMapItems — a map's children run
+     *  inside the one task (no Trigger.dev slot each), so all of them can be in flight (CP1, 2026-11-29: the Carousel) */
+    concurrency: z.number().int().min(1).max(WORKFLOW_LIMITS.maxMapItems).optional(),
     /** a map step over a STEP's output: how many items to expect — for the ESTIMATE only (the list is not known before
      *  the run; the runner ignores it). A number, or "$inputs.<key>" of a list input (its length), a number input (its
      *  value) or a `plan`-widget input (its slide count); unknown → 1 item, marked estimated (estimate.ts). Additive,
