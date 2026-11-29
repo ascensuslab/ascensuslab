@@ -37,7 +37,7 @@ import {
   pickFocus, planOf, plannedOf, positionOf, posesOf, setZipFiles, slideQuotedFromEstimate, slideRateFromEstimate, stageFocusOf, stepKeyOf, tilesOf,
   type CarouselRun, type StageFocus, type StripEntry, type TileView,
 } from "@/components/studio/carouselView";
-import PhotoPicker, { readHistoryPhotos, readTrendingPosts, type Tile } from "@/components/studio/PhotoPicker";
+import PhotoPicker from "@/components/studio/PhotoPicker";
 import CharacterMenu from "@/components/studio/play/CharacterMenu";
 import { openLibrary } from "@/components/library";
 import { displayNameOf } from "@/lib/wardrobeDescribe";
@@ -176,52 +176,18 @@ function CharacterStep({ v }: { v: V }) {
   );
 }
 
-/** a tab's tiles, read once per visit (the module keeps them): Trending's newest carousel posts (one tile a post, its
- *  first photo; copied onto our storage, free, when used), or the account's newest finished pictures */
-type PhotoTab = (typeof CAROUSEL_COPY.tabs)[number][0];
-const GRID = 8;
-const tileCache: Partial<Record<PhotoTab, Promise<Tile[]>>> = {};
-const readTiles: Record<Exclude<PhotoTab, "upload">, () => Promise<Tile[]>> = {
-  trending: () =>
-    readTrendingPosts().then((all) => {
-      const seen = new Set<string>();
-      return all.filter((t) => t.post && !seen.has(t.post.id) && !!seen.add(t.post.id));
-    }),
-  history: readHistoryPhotos,
-};
-function useTiles(tab: PhotoTab): Tile[] | null {
-  const [got, setGot] = useState<{ tab: PhotoTab; tiles: Tile[] } | null>(null);
-  useEffect(() => {
-    if (tab === "upload") return;
-    let on = true;
-    const p = (tileCache[tab] ??= readTiles[tab]().catch(() => (delete tileCache[tab], [])));
-    void p.then((tiles) => on && setGot({ tab, tiles: tiles.slice(0, GRID) }));
-    return () => {
-      on = false;
-    };
-  }, [tab]);
-  return got?.tab === tab ? got.tiles : null;
-}
-
-/** step 2: the photo the set is made from — the chosen one as a card (or the drop card), then where photos come from:
- *  Trending · My results · Upload over one grid (a tap uses it); Browse all opens the full picker on that tab. The whole
- *  step takes a dropped picture. */
-function PhotoStep({ v, onBrowse }: { v: V; onBrowse: (a: HTMLElement | null, src: "Trending" | "History") => void }) {
+/** step 2: the photo the set is made from. Usually it came with her (Trending's "Make a carousel", the address, the
+ *  draft), so it is a card; Upload and Library in the step's head swap it, and the whole step takes a dropped picture.
+ *  With none yet the card is the dashed drop box (a tap chooses a file). No tabs, no grid (CR1d). */
+function PhotoStep({ v }: { v: V }) {
   const p = v.d.photo;
   const lines = p ? photoLinesOf(p) : null;
   // a History picture is named after her (the characters may land after the photo did)
   const who = p?.source === "history" ? (St.characterOf(p.characterId ?? null)?.name ?? null) : null;
-  const [tab, setTab] = useState<PhotoTab>("trending");
-  const tiles = useTiles(tab);
   const drop = usePhotoDrop();
   const file = useRef<HTMLInputElement>(null);
   const busy = v.s.photoBusy || v.running;
-  const shownPost = p?.source === "trending" ? (p.id ?? "").split("#")[0] : null;
-  const isOn = (t: Tile) => (t.post ? t.post.id === shownPost : !!p && t.photo?.url === p.url);
-  const use = (t: Tile) => {
-    if (t.photo) Car.takePhoto(t.photo);
-    else if (t.post) void Car.takeTrending(t.post.id, t.post.index);
-  };
+  const choose = () => file.current?.click();
   const library = () =>
     openLibrary({
       for: CAROUSEL_COPY.photo,
@@ -232,7 +198,16 @@ function PhotoStep({ v, onBrowse }: { v: V; onBrowse: (a: HTMLElement | null, sr
   return (
     <section className={`bp-sec st-step bp-dropzone${drop.over ? " over" : ""}`} data-section="photo" data-photo={p?.id ?? undefined} {...drop.bind}>
       <DropHint drop={drop} label={p ? CAROUSEL_COPY.dropInstead : CAROUSEL_COPY.dropUse} />
-      <StepHead no={2} title={CAROUSEL_COPY.photo} />
+      <StepHead no={2} title={CAROUSEL_COPY.photo}>
+        <span className="sp" />
+        <button type="button" className="bp-hbtn" onClick={choose} disabled={busy} data-upload-choose>
+          {Icon.plus(12)}
+          {CAROUSEL_COPY.upload}
+        </button>
+        <button type="button" className="bp-hbtn" onClick={library} disabled={busy} data-open-library>
+          {CAROUSEL_COPY.library}
+        </button>
+      </StepHead>
       {p ? (
         <div className="sc-chosen" title={CAROUSEL_COPY.rides} data-chosen>
           <span className="th">
@@ -247,7 +222,7 @@ function PhotoStep({ v, onBrowse }: { v: V; onBrowse: (a: HTMLElement | null, sr
           </span>
         </div>
       ) : (
-        <button type="button" className="sc-chosen empty" onClick={() => file.current?.click()} disabled={v.s.photoBusy} data-pick-photo>
+        <button type="button" className="sc-chosen empty" onClick={choose} disabled={v.s.photoBusy} data-pick-photo>
           <span className="th">{v.s.photoBusy ? <Spin on /> : Icon.plus(16)}</span>
           <span className="tx">
             <span className="n">{v.s.photoBusy ? CAROUSEL_COPY.bringing : CAROUSEL_COPY.photoEmpty}</span>
@@ -256,66 +231,6 @@ function PhotoStep({ v, onBrowse }: { v: V; onBrowse: (a: HTMLElement | null, sr
         </button>
       )}
       {v.s.photoError && <span className="bp-err">{CAROUSEL_COPY.photoFailed(v.s.photoError)}</span>}
-      <div className="hd st-addhd">
-        <span className="l">{p ? CAROUSEL_COPY.changeFrom : CAROUSEL_COPY.pickFrom}</span>
-      </div>
-      <div className="st-tabs st-addtabs" role="tablist" aria-label={CAROUSEL_COPY.pickFrom}>
-        {CAROUSEL_COPY.tabs.map(([key, label]) => (
-          <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? "on" : undefined} onClick={() => setTab(key)} data-tab={key}>
-            {label}
-          </button>
-        ))}
-      </div>
-      <div className="st-addbody" role="tabpanel">
-        {tab === "upload" ? (
-          <div className="sc-up">
-            <span className="c">{CAROUSEL_COPY.uploadLine}</span>
-            <span className="b">
-              <button type="button" className="bp-hbtn" onClick={() => file.current?.click()} disabled={v.s.photoBusy} data-upload-choose>
-                {Icon.plus(12)}
-                {CAROUSEL_COPY.chooseFile}
-              </button>
-              <button type="button" className="bp-hbtn" onClick={library} data-open-library>
-                {CAROUSEL_COPY.library}
-              </button>
-            </span>
-          </div>
-        ) : (
-          <>
-            <div className="st-addline">
-              <span className="c">{tab === "trending" ? CAROUSEL_COPY.trendingLine : CAROUSEL_COPY.historyLine}</span>
-              <span className="sp" />
-              <button type="button" className="lnk" onClick={(e) => onBrowse(e.currentTarget, tab === "trending" ? "Trending" : "History")} data-browse>
-                {CAROUSEL_COPY.browseAll}
-              </button>
-            </div>
-            <div className="st-addgrid sc-grid" data-grid={tab}>
-              {tiles === null
-                ? Array.from({ length: 8 }, (_, i) => (
-                    <span key={i} className="st-pt">
-                      <span className="m">
-                        <span className="rs-skel" />
-                      </span>
-                    </span>
-                  ))
-                : tiles.map((t) => {
-                    const on = isOn(t);
-                    return (
-                      <button key={t.id} type="button" className={`st-pt${on ? " on" : ""}`} aria-pressed={on} title={t.title} disabled={busy} onClick={() => use(t)} data-tile={t.id}>
-                        <span className="m">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={thumbUrl(t.thumb, 200)} alt="" loading="lazy" onError={thumbFallback} draggable={false} />
-                          <span className={`ck${on ? " on" : ""}`}>{on ? Icon.check(11) : null}</span>
-                        </span>
-                        <span className="nm">{t.title.split(" · ")[0]}</span>
-                      </button>
-                    );
-                  })}
-            </div>
-            {tiles && !tiles.length ? <div className="bp-note">{tab === "trending" ? CAROUSEL_COPY.noTrending : CAROUSEL_COPY.noHistory}</div> : null}
-          </>
-        )}
-      </div>
       <input
         ref={file}
         type="file"
@@ -796,9 +711,8 @@ export default function CarouselMode({ phone: phoneProp, stage0, onStartOver }: 
   const phone = phoneProp ?? isPhone;
   const v = useCar();
   useAmbient(v.d.photo?.url ?? null);
-  const [picker, setPicker] = useState<{ anchor: DOMRect | null; src?: "Trending" | "History" } | null>(null);
+  const [picker, setPicker] = useState<{ anchor: DOMRect | null } | null>(null);
   const openPicker = useCallback((a: HTMLElement | null) => setPicker({ anchor: phone ? null : (a?.getBoundingClientRect() ?? null) }), [phone]);
-  const openBrowse = useCallback((a: HTMLElement | null, src: "Trending" | "History") => setPicker({ anchor: phone ? null : (a?.getBoundingClientRect() ?? null), src }), [phone]);
   // ⌘⏎ runs (the Run tooltip)
   const runRef = useRef<() => void>(() => {});
   const { canRun } = v;
@@ -855,7 +769,7 @@ export default function CarouselMode({ phone: phoneProp, stage0, onStartOver }: 
           <div className="bp-scroll">
             <OpenedBlock v={v} />
             <CharacterStep v={v} />
-            <PhotoStep v={v} onBrowse={openBrowse} />
+            <PhotoStep v={v} />
             <SlidesStep v={v} />
           </div>
           <Foot v={v} />
@@ -865,7 +779,7 @@ export default function CarouselMode({ phone: phoneProp, stage0, onStartOver }: 
           <Sets v={v} />
         </main>
       </div>
-      {picker && <PhotoPicker phone={phone} anchor={picker.anchor} current={v.d.photo?.url ?? null} source={picker.src} onClose={() => setPicker(null)} />}
+      {picker && <PhotoPicker phone={phone} anchor={picker.anchor} current={v.d.photo?.url ?? null} onClose={() => setPicker(null)} />}
       <Lightbox
         items={lbItems}
         openKey={lb && lbItems.some((x) => x.key === lb) ? lb : null}
