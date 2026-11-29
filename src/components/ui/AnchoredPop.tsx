@@ -47,7 +47,11 @@ export default function AnchoredPop({
     const raf = requestAnimationFrame(place);
     window.addEventListener("resize", place);
     window.addEventListener("scroll", place, true);
+    // a popup that changes size while open (the engine menu's variants column) is placed again
+    const grow = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
+    if (ref.current) grow?.observe(ref.current);
     return () => {
+      grow?.disconnect();
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);

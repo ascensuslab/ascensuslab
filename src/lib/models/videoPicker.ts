@@ -10,6 +10,7 @@
 
 import { DAILY_MODELS } from "@/lib/blueprints";
 import type { CatalogEntry, FieldSpec, ModelPrice } from "@/lib/models/types";
+import { modelKeyOf } from "@/lib/models/engineVariants";
 
 /** Featured (VP1b, Adam 2026-11-29): two curated families, Seedance then Wan, each with exactly these versions in this
  *  order (all reference-to-video) — no other version of either family is listed. Wan: "on veut garder uniquement WAN 3.0
@@ -296,8 +297,11 @@ export function splitFeatured(groups: FamilyGroup[]): { featured: FamilyGroup[];
 }
 
 /** the family row's line: "ByteDance · 12 versions" */
-export const familyLine = (g: FamilyGroup): string =>
-  [g.family.maker, `${g.versions.length} ${g.versions.length === 1 ? "version" : "versions"}`].filter(Boolean).join(" · ");
+/** "Google · 6 models": EV1 counts the models a family lists (its variants are one model, lib/models/engineVariants.ts) */
+export const familyLine = (g: FamilyGroup): string => {
+  const n = new Set(g.versions.map((v) => modelKeyOf(v.id))).size;
+  return [g.family.maker, `${n} ${n === 1 ? "model" : "models"}`].filter(Boolean).join(" · ");
+};
 
 /** the family's monogram when it has no mark: its first letter(s) */
 export const monogram = (name: string): string => {

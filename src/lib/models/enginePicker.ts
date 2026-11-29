@@ -7,6 +7,7 @@ import { DAILY_MODELS } from "@/lib/blueprints";
 import type { CatalogEntry, FieldSpec, ModelPrice } from "@/lib/models/types";
 import { chipsOf, groupFamilies, specOf, splitFeatured, takesPictures, type FamilyGroup, type VideoSpec, type VideoVersion } from "@/lib/models/videoPicker";
 import { groupImageFamilies, imageChipsOf, imageListed, imageSpecOf, splitImageFeatured, type ImageSpec } from "@/lib/models/imagePicker";
+import { pickerPriceOf, priceChipOf } from "@/lib/models/pickerPrice";
 
 export type EngineKind = "image" | "video";
 export type EngineGroup = FamilyGroup;
@@ -26,6 +27,8 @@ export type EngineKit = {
   /** server side: a model's chips' facts from its inputs */
   specOf: (fields: FieldSpec[], price?: Pick<ModelPrice, "rows"> | null) => VideoSpec | ImageSpec;
   chips: (spec: unknown) => EngineChip[];
+  /** the version's price chip, from its price tiers (PR2, lib/models/pickerPrice.ts); no price → null */
+  price: (e: Pick<CatalogEntry, "price">) => EngineChip | null;
   dailyLabel: (id: string) => string | undefined;
   /** the trigger's tile when the model has no family yet */
   icon: "film" | "image";
@@ -45,6 +48,7 @@ export const ENGINE_KITS: Readonly<Record<EngineKind, EngineKit>> = {
     split: splitFeatured,
     specOf,
     chips: (s) => chipsOf(s as VideoSpec | undefined),
+    price: (e) => priceChipOf(pickerPriceOf(e.price, "video")),
     dailyLabel: (id) => DAILY_MODELS.video.find((m) => m.id === id)?.label,
     icon: "film",
     empty: "No video models to show",
@@ -58,6 +62,7 @@ export const ENGINE_KITS: Readonly<Record<EngineKind, EngineKit>> = {
     split: splitImageFeatured,
     specOf: imageSpecOf,
     chips: (s) => imageChipsOf(s as ImageSpec | undefined),
+    price: (e) => priceChipOf(pickerPriceOf(e.price, "image")),
     dailyLabel: (id) => DAILY_MODELS.image.find((m) => m.id === id)?.label,
     icon: "image",
     empty: "No image models to show",

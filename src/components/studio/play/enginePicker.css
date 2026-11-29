@@ -42,7 +42,7 @@ html[data-theme="dark"] .vp-mark img.mono{filter:invert(1)}
 .bp-menu .vp-ver.on .vp-chips{font-weight:500}
 .vp-chip{height:18px;padding:0 5px;box-sizing:border-box;border-radius:var(--r-thumb);box-shadow:inset 0 0 0 1px var(--m-edge-2);
   font-size:10.5px;font-weight:500;line-height:18px;color:var(--m-ink);font-variant-numeric:tabular-nums;white-space:nowrap}
-.vp-chip.audio{color:var(--m-mute)}
+.vp-chip.audio,.vp-chip.price{color:var(--m-mute)}
 
 /* the phone: one column; the family opens in place of the list */
 @media (max-width:700px){
@@ -50,4 +50,23 @@ html[data-theme="dark"] .vp-mark img.mono{filter:invert(1)}
   .vp-cols{grid-template-columns:minmax(0,1fr)}
   .vp-pop .bp-msearch input{font-size:16px}
   .bp-menu .vp-back{min-height:44px}
+}
+
+/* EV1: one row per model; its variants in a third column on desktop (the panel widens), in place of the list on the phone */
+.bp-menu.vp-pop.wide{width:1000px}
+.vp-cols.three{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,.85fr)}
+.vp-model{position:relative;flex:none;display:flex;border-radius:var(--r-ctl)}
+.vp-model > .bp-mrow{flex:1;min-width:0;padding-right:52px}
+.bp-menu .vp-model.lit > .bp-mrow{background:var(--m-sel)}
+.vp-more{position:absolute;right:6px;top:50%;transform:translateY(-50%);height:var(--h-ctl-sm);min-width:38px;padding:0 4px 0 7px;
+  display:flex;align-items:center;gap:2px;border:0;border-radius:var(--r-icon);background:none;color:var(--m-mute);font:inherit;
+  font-size:11px;font-weight:500;font-variant-numeric:tabular-nums;cursor:pointer}
+.vp-more:hover,.vp-model.lit .vp-more{color:var(--m-ink);background:var(--m-glass-2)}
+.vp-more .vp-go svg{transform:rotate(-90deg)}
+.vp-model > .bp-mrow .ck{margin-right:4px}
+.vp-star{flex:none;color:var(--m-amber)}
+.vp-chips .vp-star{margin-right:1px}
+.vp-note{margin:auto 0 0;padding:12px 10px 8px;display:flex;align-items:center;gap:6px;font-size:11px;line-height:1.35;color:var(--m-mute)}
+@media (max-width:700px){
+  .vp-more{min-width:44px;height:36px}
 }
