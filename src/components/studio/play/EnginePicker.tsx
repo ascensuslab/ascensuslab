@@ -13,10 +13,10 @@
 // ★ — the team's favourites, the same list as the Playground's (useModelFavourites; one list per account, so the whole
 // team sees it); only an owner stars or unstars (the others see the filled ★). Favourites are listed first
 // ("Favourites"), and a click on a model picks the variant in use, else its starred one, else a quiet default (EV1's
-// rule, unlabelled — EV3, Bartolic: the owner's ★ is the only mark). EV4 (Bartolic 2026-11-29: "managers only see
-// starred models", "owner can toggle to see the manager view"): a manager's menu is the team favourites only (one list,
-// Search within it), plus the engine in use when it is not one of them; with nothing starred it stays the full menu. An
-// owner has the full menu and a toggle (All models · Manager view) to see it as a manager does. Typing
+// rule, unlabelled — EV3, Bartolic: the owner's ★ is the only mark). EV4/EV5 (Bartolic 2026-11-29: "managers only see
+// starred models"; "a toggle 'show all models' and by default its not selected"): the menu opens on the team favourites
+// only (one list, Search within it), plus the engine in use when it is not one of them; with nothing starred it is the
+// full menu. "Show all models" (off by default, for everyone; only owners star) turns the full menu on. Typing
 // turns the panel into one flat list of every variant. Edit and Blueprints keep Blueprints' ModelMenu.
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -98,8 +98,8 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
   const phone = useIsPhone();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
-  /** an owner looking at the menu as a manager sees it (EV4); kept while the page lives */
-  const [asManager, setAsManager] = useState(false);
+  /** EV5: "Show all models" — off by default, kept while the page lives */
+  const [showAll, setShowAll] = useState(false);
   const [all, setAll] = useState<CatalogEntry[] | null>(null);
   const [specs, setSpecs] = useState<Record<string, unknown> | null>(null);
   /** desktop: the family whose versions sit beside the list · phone: the family opened in place of the list */
@@ -138,13 +138,13 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
   const owner = useTeam().role === "owner";
   /** the favourites this Studio lists, the order starred */
   const favs = useMemo(() => (fav.ids ?? []).map((id) => byId.get(id)).filter((v): v is VideoVersion => v !== undefined), [fav.ids, byId]);
-  /** EV4: the manager view — the favourites only; nothing starred → the full menu, so a manager is never left empty */
-  const managerView = (!owner || asManager) && favs.length > 0;
-  /** the manager view's rows (Search within them), and the engine in use when it is not one of them (a manager keeps
-   *  their selection) */
+  /** the short menu: the favourites only; nothing starred → the full menu, so nobody is left with an empty one */
+  const shortMenu = !showAll && favs.length > 0;
+  /** the short menu's rows (Search within them), and the engine in use when it is not one of them (a selection
+   *  never breaks) */
   const hit = (v: VideoVersion) => !needle || versionMatches(v, needle);
-  const mgrList = managerView ? favs.filter(hit) : [];
-  const inUse = managerView && cur && !favs.some((v) => v.id === cur.id) && hit(cur) ? cur : null;
+  const shortList = shortMenu ? favs.filter(hit) : [];
+  const inUse = shortMenu && cur && !favs.some((v) => v.id === cur.id) && hit(cur) ? cur : null;
   const sideGroup = phone ? drilled : side;
   // a family's models: a handful of rows, rebuilt per render (cheap); the React Compiler memoizes the component
   const models = sideGroup ? modelsOf(sideGroup.versions) : [];
@@ -333,14 +333,14 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
 
   const loading = all === null ? <div className="bp-mnone">Loading the model list…</div> : null;
   let body;
-  if (managerView) {
+  if (shortMenu) {
     body = (
       <div className="vp-col vp-flat" role="listbox" aria-label="Team favourites">
-        {mgrList.length ? <div className="bp-mgrp">Team favourites</div> : null}
-        {mgrList.map((v) => versionRow(v, true))}
+        {shortList.length ? <div className="bp-mgrp">Team favourites</div> : null}
+        {shortList.map((v) => versionRow(v, true))}
         {inUse ? <div className="bp-mgrp">In use</div> : null}
         {inUse ? versionRow(inUse, true) : null}
-        {!mgrList.length && !inUse ? <div className="bp-mnone">Nothing matches “{needle}”</div> : null}
+        {!shortList.length && !inUse ? <div className="bp-mnone">Nothing matches “{needle}”</div> : null}
       </div>
     );
   } else if (needle) {
@@ -436,20 +436,7 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
         </span>
         <span className="vp-tch">{Icon.chevron(12)}</span>
       </button>
-      <AnchoredPop anchor={btn} open={open} onClose={close} align="left" className={`bp-menu vp-pop${managerView ? " one" : opened && !phone && !needle ? " wide" : ""}`} role="dialog" label="Engine">
-        {owner ? (
-          <div className="vp-view">
-            <div className="bp-seg" role="group" aria-label="View">
-              <button type="button" className={asManager ? undefined : "on"} aria-pressed={!asManager} onClick={() => setAsManager(false)}>
-                All models
-              </button>
-              <button type="button" className={asManager ? "on" : undefined} aria-pressed={asManager} onClick={() => setAsManager(true)}>
-                Manager view
-              </button>
-            </div>
-            {asManager && !favs.length ? <span className="vp-viewnote">Nothing starred yet, so managers see every model.</span> : null}
-          </div>
-        ) : null}
+      <AnchoredPop anchor={btn} open={open} onClose={close} align="left" className={`bp-menu vp-pop${shortMenu ? " one" : opened && !phone && !needle ? " wide" : ""}`} role="dialog" label="Engine">
         <label className="bp-msearch">
           <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
             <circle cx="11" cy="11" r="6.5" />
@@ -458,6 +445,13 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
           <input ref={search} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search models" aria-label="Search models" />
         </label>
         {body}
+        {favs.length ? (
+          <label className="vp-all">
+            <input type="checkbox" role="switch" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
+            <span className="vp-switch" aria-hidden />
+            <span>Show all models</span>
+          </label>
+        ) : null}
       </AnchoredPop>
     </>
   );
