@@ -25,6 +25,16 @@ phone tabs and their copy gone), `StudioPage.tsx` + `studio/[mode]/page.tsx` (no
 - Behaviour, store, calls, prices: unchanged (`useCarousel.ts` untouched). The hand-off (`?photo=` / `?for=` / `?from=`)
   is read by `CarouselPage` and Start over drops it, as StudioPage did.
 
+**CR1b (the same day, after Daniel: "we need better options … make it cleaner").**
+- The bar: the title and Image Studio (+ Start over) only; the engine box is gone (the models are fixed; the foot and Run's
+  tooltip still name them).
+- Order: Character (chips + her face tiles) first, then Photo, then Slides.
+- Photo is one row: the photo's 3:4 tile (a tap = Change) or a dashed "Drop or pick" tile, a hairline, then Trending's 12
+  newest carousel posts (their first photo; a tap uses it, copied onto our storage, free). "Browse all" opens the picker
+  on Trending (PhotoPicker's new `source` prop; `readTrendingPosts` + `Tile` exported for this row).
+- Slides: the four styles as a 2 × 2 grid of cards (box + name, − n +, the short meaning; the full meaning on hover).
+- The foot: "8 slides · Nano Banana 2" (the full breakdown on hover) and Run ≈ price.
+
 **Checked:** tsc 0 · lint 0 errors · `npm run build` clean · wan:golden 7/7 · quote:golden 80/80 · studio:ui-golden: the
 Carousel checks green (the run needs `design/` reference files; with placeholders only the 4 checks that read them fail,
 the same 4 as before the change) · renders of empty / filled / making / done at 1440 and 390, light and dark.

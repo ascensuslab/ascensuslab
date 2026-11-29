@@ -1,45 +1,46 @@
-/* The Carousel (CR1, 2026-11-29): the Image Studio's page (blueprints.css + play.css, loaded with it) with the
-   Carousel's own pieces — the fixed engine in the bar, the photo, her face tiles, the four styles as rows with a count,
+/* The Carousel (CR1, 2026-11-29; CR1b "make it cleaner"): the Image Studio's page (blueprints.css + play.css, loaded
+   with it) with the Carousel's own pieces — her face tiles, Trending's newest posts, the photo, the four styles as cards,
    the output card's big 3:4 slide, the strip of the photo and every slot, the actions row, the pose line, the sets.
    DS1 tokens only (docs/DESIGN.md): corners --r-*, heights --h-*, colours --m-*. */
 
-/* the engine: the Image Studio's engine box, fixed (not a menu) */
-.sc-engine{display:flex;align-items:center;gap:9px;cursor:default}
-.sc-engine:hover{background:transparent}
+/* the bar: the title, then the buttons on the right (no engine to pick: the Carousel's models are fixed) */
+.st-bar.sc-bar{grid-template-columns:auto minmax(0,1fr)}
 
-/* the photo */
-.sc-src{display:flex;gap:12px;align-items:center}
-.sc-srctile{position:relative;width:92px;flex:none;border-radius:var(--r-thumb);overflow:hidden;background:var(--m-tile);box-shadow:inset 0 0 0 1px var(--m-edge)}
-.sc-srctile::before{content:"";display:block;padding-top:133.333%}
-.sc-srctile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 30%;display:block}
-.sc-srctile:hover img{filter:brightness(.92)}
-.sc-src .meta{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
-.sc-src .meta .h{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sc-src .meta .m{font-size:12px;line-height:1.4;color:var(--m-mute)}
-.sc-pickphoto{min-height:140px;box-sizing:border-box;padding:16px;border-radius:var(--r-ctl);border:1px dashed var(--m-faint);display:flex;flex-direction:column;
-  align-items:center;justify-content:center;gap:5px;text-align:center;font-size:12px;color:var(--m-mute)}
-.sc-pickphoto:hover{background:var(--m-glass-2)}
-.sc-pickphoto .ic{width:36px;height:36px;margin-bottom:3px;border-radius:var(--r-ctl);background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge);display:flex;
-  align-items:center;justify-content:center;color:var(--m-ink)}
-.sc-pickphoto b{font-size:13px;font-weight:600;color:var(--m-ink)}
+/* the photo row: the photo (ringed) or the dashed pick tile, a hairline, then Trending's newest posts */
+.sc-photos{align-items:flex-start}
+.sc-photo-on,.sc-pickphoto{width:96px}
+.sc-photo-on .pg-bar{position:absolute;left:0;right:0;bottom:0;border-radius:0}
+.sc-pickphoto .m{background:transparent;box-shadow:none;border:1px dashed var(--m-faint);box-sizing:border-box}
+.sc-pickphoto:hover .m{background:var(--m-glass-2)}
+.sc-pickphoto .ic{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);width:32px;height:32px;border-radius:var(--r-ctl);background:var(--m-glass-2);
+  box-shadow:inset 0 0 0 1px var(--m-edge);display:flex;align-items:center;justify-content:center;color:var(--m-ink)}
+.sc-pickphoto .t{position:absolute;left:4px;right:4px;top:62%;text-align:center;font-size:11.5px;font-weight:600;color:var(--m-ink)}
+.sc-pickphoto .nm{color:var(--m-ink);font-weight:500}
+.sc-div{flex:none;width:1px;align-self:stretch;margin:0 2px 18px;background:var(--m-edge-2)}
 
-/* her face: the Studio's quick tiles; ★ = her default */
-.sc-gnote{font-weight:400}
-.sc-face{width:72px}
+/* Trending's newest posts and her face: the Studio's quick tiles; ★ = her default */
+.sc-post{width:72px}
+.sc-post:disabled{opacity:.5}
+.sc-face{width:64px}
 .sc-face .star{position:absolute;left:4px;bottom:4px;height:16px;padding:0 4px;border-radius:var(--r-thumb);background:rgba(0,0,0,.6);color:#fff;font-size:10px;line-height:16px}
 
-/* the slides: one row a style — the box, its name and meaning, its count; locked while the set is made */
-.sc-plan.lock{opacity:.55;pointer-events:none}
-.sc-style{gap:8px;padding:6px 0}
-.sc-style.off .lb,.sc-style.off .sc-step{opacity:.4}
-.sc-style .cap{margin-left:4px;font-size:11.5px;font-weight:400;color:var(--m-mute);font-variant-numeric:tabular-nums}
-.sc-check{width:var(--h-ctl);height:var(--h-ctl);flex:none;margin-left:-6px;display:flex;align-items:center;justify-content:center}
-.sc-box{width:16px;height:16px;box-sizing:border-box;border-radius:var(--r-icon);background:var(--m-btn);color:var(--m-on-btn);display:flex;align-items:center;justify-content:center}
+/* the slides: four cards, two a row — the box and the name toggle it, the count on the right, what it means under */
+.sc-styles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.sc-styles.lock{opacity:.55;pointer-events:none}
+.sc-style{min-width:0;box-sizing:border-box;padding:8px 8px 9px 6px;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--m-edge-2);display:grid;
+  grid-template-columns:minmax(0,1fr) auto;align-items:center;row-gap:4px}
+.sc-style.on{background:var(--m-glass-2)}
+.sc-style.off .h,.sc-style.off .sc-step,.sc-style.off .n{opacity:.45}
+.sc-style .h{grid-column:1/-1;padding-left:6px;font-size:11.5px;line-height:1.35;color:var(--m-mute)}
+.sc-check{height:var(--h-ctl-sm);min-width:0;padding:0 6px 0 4px;border-radius:var(--r-ctl);display:flex;align-items:center;gap:8px;justify-self:start}
+.sc-check:hover{background:var(--m-glass-2)}
+.sc-check .n{font-size:13px;font-weight:600}
+.sc-box{width:16px;height:16px;flex:none;box-sizing:border-box;border-radius:var(--r-icon);background:var(--m-btn);color:var(--m-on-btn);display:flex;align-items:center;justify-content:center}
 .sc-box.off{background:transparent;box-shadow:inset 0 0 0 1.5px var(--m-faint)}
 .sc-step{height:var(--h-ctl-sm);flex:none;display:flex;align-items:center;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--m-edge-2)}
-.sc-step button{width:28px;height:100%;font-size:15px}
+.sc-step button{width:24px;height:100%;font-size:15px}
 .sc-step button.fade{opacity:.3;cursor:default}
-.sc-step .v{min-width:18px;text-align:center;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.sc-step .v{min-width:16px;text-align:center;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
 .sc .lnk:disabled{opacity:.4}
 
 /* the foot: the price (or why it cannot run), Run */
@@ -106,7 +107,6 @@
 .sc-set .pg-bar{position:absolute;left:0;right:0;bottom:0;border-radius:0}
 
 @media (max-width:700px){
-  .sc-engine .nt{display:none}
   .sc-out>.stage.sc-stage{height:62vh;padding:12px 12px 8px}
   .sc-big .tl{font-size:12px}
   .sc-nav{width:36px;height:36px;margin-top:-18px}
@@ -115,9 +115,11 @@
   .sc-acts{padding:10px 12px}
   .sc-acts .g+.g{padding-left:0;box-shadow:none}
   .sc-acts .bp-hbtn{height:36px;font-size:13.5px}
-  .sc-face{width:84px}
-  .sc-check{width:40px;height:40px;margin-left:-12px}
+  .sc-face{width:76px}
+  .sc-post{width:80px}
+  .sc-photo-on,.sc-pickphoto{width:96px}
+  .sc-check{height:40px}
   .sc-step{height:36px}
-  .sc-step button{width:40px;font-size:17px}
+  .sc-step button{width:34px;font-size:17px}
   .sc-style .h{font-size:12.5px}
 }

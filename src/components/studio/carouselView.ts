@@ -36,17 +36,17 @@ export const STYLE_COPY: Record<CarouselStyle, { name: string; meaning: string; 
 export const CAROUSEL_COPY = {
   // the page (CR1)
   title: "Carousel",
-  engine: "Engine",
-  posesBy: "poses by Gemini 3.8 Flash",
   imageStudio: "Image Studio",
   // the photo
   photo: "Photo",
-  photoHint: "the post she is put in",
+  photoHint: "drop one, pick one, or tap a Trending post",
+  browseAll: "Browse all",
+  noTrending: "No carousel posts in Trending yet.",
   dropUse: "Drop to use this photo",
   dropInstead: "Drop to use this photo instead",
   pickPhoto: "Pick a photo",
   change: "Change",
-  noPhoto: "Drop a photo, or pick one",
+  noPhoto: "Drop or pick",
   noPhotoLine: "Upload · Library · History · a Trending post",
   rides: "The original rides with the set as its first picture.",
   /** not drawn: the photo on its way in (a Trending post is copied onto our storage first) */
@@ -72,14 +72,14 @@ export const CAROUSEL_COPY = {
   fromUpload: (forName: string | null) => `Uploaded${forName ? ` · for ${forName}` : ""}`,
   // the face
   face: "Face",
-  characterHint: "a tap picks her",
   faceLine: "sent only when her face shows in the photo",
   /** not drawn */
   noFace: "She has no face picture yet — add one on Characters.",
   starTip: (name: string, star: boolean) => `${name}${star ? " · ★ her default" : ""}`,
-  /** the engine's tooltip */
-  engineTip: "Gemini 3.8 Flash reads the photo once and writes one pose per slide. Nano Banana 2 makes each slide: her, a few seconds before or after the photo, same place, same light.",
-  how: "Gemini 3.8 Flash writes one pose per slide; Nano Banana 2 makes each slide, 3:4 at 896 × 1200.",
+  /** not drawn: how a set is made */
+  how: "Gemini 3.8 Flash reads the photo once and writes one pose per slide. Nano Banana 2 makes each slide: her, a few seconds before or after the photo, same place, same light.",
+  /** the foot: the count and the model (the full breakdown is its tooltip) */
+  footLine: (n: number) => `${n === 1 ? "1 slide" : `${n} slides`} · Nano Banana 2`,
   // the plan
   plan: "Slides",
   count: (n: number) => (n === 1 ? "1 slide" : `${n} slides`),

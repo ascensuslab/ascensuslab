@@ -842,7 +842,8 @@ section("R the Carousel (ST2 — CHANGES §7, §9; carousel-plan.json, prices.md
   const cstate = (d: Record<string, unknown> = {}, s: Record<string, unknown> = {}) =>
     CT.set((x) => ({ ...x, user: null, photoBusy: false, photoError: null, askCharacter: false, runs: {}, rates: {}, ...s, draft: { ...CT.empty(), ...d } as never }));
   // CR1 (2026-11-29) repinned: one page in the Image Studio's look (the bar, the side with Run at its foot, the output
-  // card, the sets) on every width — the three panes and the phone's tabs are gone
+  // card, the sets) on every width — the three panes and the phone's tabs are gone. CR1b repinned: no engine box in the
+  // bar; the photo + Trending's newest posts in one row; the styles as 2 × 2 cards; the foot's short count line
   const crender = (name: string, phone = false) => {
     const html = renderToStaticMarkup(h(CarouselMode as never, { phone } as never));
     RENDERS.push({ name, html });
@@ -850,28 +851,28 @@ section("R the Carousel (ST2 — CHANGES §7, §9; carousel-plan.json, prices.md
   };
   cstate();
   const empty = crender("carousel empty");
-  check("R empty (CR1): the bar (Carousel · Engine Nano Banana 2, poses by Gemini 3.8 Flash · Image Studio); Photo + the dashed pick box; Slides · 8 slides + Default · 4 × 2; \"Pick a photo to see the price.\" with Run off; the output's drop box with Pick a photo; no sets yet", [
-    /<div class="bp-title"><span class="t">Carousel<\/span><\/div>/.test(empty), text(empty).includes("EngineNano Banana 2poses by Gemini 3.8 Flash"), /href="\/studio\/images">Image Studio</.test(empty),
-    text(empty).includes("Drop a photo, or pick oneUpload · Library · History · a Trending post"), /data-plan-count="true">8 slides</.test(empty), />Default · 4 × 2</.test(empty),
-    /data-price="true">Pick a photo to see the price\.</.test(empty), /disabled=""[^>]*data-run="true"/.test(empty),
+  check("R empty (CR1b): the bar (Carousel · Image Studio, no engine box); Photo + the dashed pick tile; Slides · 8 slides + Default · 4 × 2; \"Pick a photo to see the price.\" with Run off; the output's drop box with Pick a photo; no sets yet", [
+    /<div class="bp-title"><span class="t">Carousel<\/span><\/div>/.test(empty), !text(empty).includes("Engine"), /href="\/studio\/images">Image Studio</.test(empty),
+    text(empty).includes("Photodrop one, pick one, or tap a Trending postBrowse allDrop or pickPick a photo"), /data-plan-count="true">8 slides</.test(empty), />Default · 4 × 2</.test(empty),
+    /data-price="true"[^>]*>Pick a photo to see the price\.</.test(empty), /disabled=""[^>]*data-run="true"/.test(empty),
     text(empty).includes("Drop a photo hereOne photo becomes a set of her, seconds before and after it.Pick a photo"), /class="bp-main empty"/.test(empty), /data-session/.test(empty), /data-start-over/.test(empty),
   ], [true, true, true, true, true, true, true, true, true, true, false, false]);
   cstate({ photo, characterId: ELENA });
   const filled = crender("carousel filled");
-  check("R filled: the photo's lines, her face tiles (★ first and ringed), the four style rows (box on, name + cap, meaning, − 2 +), 8 dashed slots in the strip, the breakdown + Run ≈ $0.23", [
-    text(filled).includes("Elena/ValentineFrom History · run 3c90The original rides with the set as its first picture."), [...filled.matchAll(/data-face="(\w+)"/g)].map((m) => m[1]), /class="st-qt sc-face on" data-face="f23"/.test(filled),
-    [...filled.matchAll(/class="bp-row sc-style" data-tile="(\w+)" data-on="true"/g)].length, text(filled).includes("Now up to 2A small change: the same moment, a breath later.−2+"), /aria-disabled="true" class="fade"[^>]*data-inc="now"/.test(filled),
-    [...filled.matchAll(/class="sc-th wait"[^>]*data-state="waiting"/g)].length, /data-price="true">8 slides × \$0\.028 · Nano Banana 2 · on your key</.test(filled), /class="bp-gen"[^>]*data-run="true">[\s\S]*?Run<span class="pr">≈ \$0\.23<\/span><span class="k">⌘↵<\/span>/.test(filled),
-    text(filled).includes("Face · sent only when her face shows in the photo"), /disabled=""[^>]*data-run="true"/.test(filled),
+  check("R filled: the photo's line + its tile (Change), her face tiles (★ first and ringed), the four style cards (box on, name, − 2 +, meaning), 8 dashed slots in the strip, the count line (the breakdown its title) + Run ≈ $0.23", [
+    text(filled).includes("PhotoElena/Valentine · From History · run 3c90Browse allChange") && /class="st-qt sc-photo-on on" title="Elena\/Valentine · The original rides with the set as its first picture\."/.test(filled), [...filled.matchAll(/data-face="(\w+)"/g)].map((m) => m[1]), /class="st-qt sc-face on" data-face="f23"/.test(filled),
+    [...filled.matchAll(/class="sc-style on" data-tile="(\w+)" data-on="true"/g)].length, text(filled).includes("Now−2+The same moment, a breath later."), /aria-disabled="true" class="fade"[^>]*data-inc="now"/.test(filled),
+    [...filled.matchAll(/class="sc-th wait"[^>]*data-state="waiting"/g)].length, /data-price="true" title="8 slides × \$0\.028 · Nano Banana 2 · on your key">8 slides · Nano Banana 2</.test(filled), /class="bp-gen"[^>]*data-run="true">[\s\S]*?Run<span class="pr">≈ \$0\.23<\/span><span class="k">⌘↵<\/span>/.test(filled),
+    /class="st-glabel" title="sent only when her face shows in the photo">Face</.test(filled), /disabled=""[^>]*data-run="true"/.test(filled),
   ], [true, ["f23", "f44"], true, 4, true, true, 8, true, true, true, false]);
   cstate({ photo, characterId: ELENA, plan: CV.togglePlan(D, "big") });
   const offT = crender("carousel a tile off");
-  check("R a style off: its row faded (class off), its box empty, the count and the price follow (6 slides, ≈ $0.17)", [/class="bp-row sc-style off" data-tile="big" data-on="false"/.test(offT), /aria-label="Big" class="sc-check" data-toggle="big"><span class="sc-box off"><\/span><\/button>/.test(offT), /data-plan-count="true">6 slides</.test(offT), /Run<span class="pr">≈ \$0\.17<\/span>/.test(offT)], [true, true, true, true]);
+  check("R a style off: its card faded (class off), its box empty, the count and the price follow (6 slides, ≈ $0.17)", [/class="sc-style off" data-tile="big" data-on="false"/.test(offT), /aria-checked="false" class="sc-check" data-toggle="big"><span class="sc-box off"><\/span><span class="n">Big<\/span><\/button>/.test(offT), /data-plan-count="true">6 slides</.test(offT), /Run<span class="pr">≈ \$0\.17<\/span>/.test(offT)], [true, true, true, true]);
   cstate({ photo, characterId: ELENA, runId: RUNC }, { runs: { [RUNC]: { startedAt: t0, view: view(3, { running: [3, 4] }), sent: null, inSession: true, characterName: "Elena/Valentine" } } });
   const crun = crender("carousel running");
   check("R running: the output's sub, the strip's slots made / sweeping after the photo, Making 4 of 8 (off, a spinner), the plan locked, the sets (its count, its bar)", [
     text(crun).includes("Outputrun 8d2a · Nano Banana 2 · 3 of 8"), [...crun.matchAll(/class="sc-th [^"]*"[^>]*data-state="(\w+)"/g)].map((m) => m[1]).join(), /disabled=""[^>]*data-run="true"><span class="sv-spin on"[^>]*><\/span>Making 4 of 8<\/button>/.test(crun),
-    /class="bp-rows sc-plan lock"/.test(crun), /class="bp-try sc-set on run"[^>]*>[\s\S]*?<span class="no">8<\/span>/.test(crun), text(crun).includes("Your setsThis session · 1 run · 1 running"),
+    /class="sc-styles lock" aria-disabled="true"/.test(crun), /class="bp-try sc-set on run"[^>]*>[\s\S]*?<span class="no">8<\/span>/.test(crun), text(crun).includes("Your setsThis session · 1 run · 1 running"),
   ], [true, "photo,made,made,made,making,making,waiting,waiting,waiting", true, true, true, true]);
   check("PG Carousel running 3 of 8: the output header's 2 px bar at 38 (labelled \"3 of 8 slides\"); the set tile's bar on media", [
     /<div class="hd">[\s\S]*?<span class="pg-bar" role="progressbar"[^>]*aria-valuenow="38" aria-label="3 of 8 slides" data-pct="38"><span style="width:38%"><\/span><\/span><\/div>/.test(crun),
