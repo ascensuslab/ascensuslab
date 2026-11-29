@@ -243,7 +243,7 @@ check("PR2 the chip's tooltip names the upscaled top and an estimate", [
   priceChipOf(pickerPriceOf({ rows: [tier("480P", 0.04, "/s"), tier("4K", 0.16, "/s"), tier("4K-ESR", 0.59168, "/s")] }, "video"))?.title,
   priceChipOf(pickerPriceOf({ rows: [tier("480p", 0.14, "/s (estimated)", { estimated: true })] }, "video"))?.title,
 ], ["$0.04–0.16 per second, by the settings picked · upscaled up to $0.59/s · list price", "About $0.14 per second · list price, estimated: the exact price is shown before it runs"]);
-// EV1 · the engine menu's models and variants (lib/models/engineVariants.ts): one row per model, its ★ variant
+// EV1 · the engine menu's models and variants (lib/models/engineVariants.ts): one row per model, its default variant
 check("EV1 a model's key: the developer mark and the mode segment dropped; a model-named last segment kept", [
   modelKeyOf("google/nano-banana-2/edit-developer"), modelKeyOf("google/nano-banana-2.1-developer/reference-to-image"), modelKeyOf("xai/grok-imagine-image-2.0-developer/edit"),
   modelKeyOf("google/nano-banana-pro/edit-ultra"), modelKeyOf("black-forest-labs/flux-kontext-dev"), modelKeyOf("qwen-image-3.0/edit"),
@@ -256,7 +256,7 @@ const EV = [
   ent("openai/gpt-image-2.6-sunburst/edit", "GPT Image 2.6 Sunburst Edit"), ent("bytedance/seedream-v5.5/layer-decomposition", "Seedream v5.5 Layer Decomposition"), ent("bytedance/seedream-v5.5/edit", "Seedream v5.5 Edit"),
 ].map(imageVersionOf);
 const evm = modelsOf(EV);
-check("EV1 models: one per model; ★ = a daily pick, else Dev where it matches (Nano Banana), else plain (GPT Image 2.5); Edit first", evm.map((m) => [m.name, m.preferred.id, m.variants.map((v) => variantLabels(m).get(v.id))]), [
+check("EV1 models: one per model; the default = a daily pick, else Dev where it matches (Nano Banana), else plain (GPT Image 2.5); Edit first", evm.map((m) => [m.name, m.preferred.id, m.variants.map((v) => variantLabels(m).get(v.id))]), [
   ["Nano Banana 2.1", "google/nano-banana-2.1-developer/edit", ["Edit · Dev", "Edit", "References", "References · Dev"]],
   ["GPT Image 2.5 Flare", "openai/gpt-image-2.5-flare/edit", ["Edit", "Edit · Dev"]],
   ["GPT Image 2.6 Sunburst", "openai/gpt-image-2.6-sunburst/edit", ["Edit"]],
