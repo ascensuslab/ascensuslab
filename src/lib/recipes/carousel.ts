@@ -1,6 +1,6 @@
 // Recipe · Carousel · Nano Banana — a photo, a character's face and a plan of styles → one Nano Banana 2 edit per slide.
 // The steps: read the character · build the reading request (a script) · Gemini reads the photo once · one prompt per
-// slide (a script) · the slides, four at a time (a slide the filter declines is sent again once; one that still fails
+// slide (a script) · the slides, all at once (a slide the filter declines is sent again once; one that still fails
 // is left out). The run's inputs are the built-in "carousel" definition's (src/lib/workflows/builtins/carousel.ts).
 import { READ_TEMPERATURE } from "@/lib/carousel/read";
 import { MODELS } from "@/lib/llm-models";
@@ -9,7 +9,7 @@ import buildReading from "@/lib/workflows/builtins/scripts/carousel/reading.js";
 import { get, type Obj } from "./fields";
 import type { Recipe } from "./runtime";
 
-/** what you change most (how many slides at once and the retry are the outline's: concurrency 4, retry once) */
+/** what you change most (how many slides at once and the retry are the outline's: all of them (CP1), retry once) */
 export const SETTINGS = {
   /** the model that reads the photo */
   readModel: MODELS.carouselRead,

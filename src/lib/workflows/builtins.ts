@@ -44,8 +44,8 @@ import vm from "node:vm";
 import { UPSCALE_MODEL, nanoEditRequestBody, upscaleRequestBody } from "@/lib/atlas";
 import { ANALYSIS_SCHEMA_NAME, ANALYSE, BASE_FACE, BASE_HIDDEN, BASE_SCENE, BASE_SCENE_FACE, GEMINI_STYLES, SCENE_RULES, analysisJsonSchema, isPoseStyle, mergedPrompt } from "@/lib/carousel/prompts";
 import { READ_EDGE, READ_TEMPERATURE } from "@/lib/carousel/read";
-import { CAROUSEL_SUBMIT_PARALLEL, CAROUSEL_WORDS } from "@/lib/carousel/start";
-import { CAROUSEL_STYLES, DEFAULT_PLAN, FACE_VISIBLE, NANO_EDIT_MODEL, NOW_MAX, PER_STYLE, SCENE_STYLES, readCount, readPlan } from "@/lib/carousel/types";
+import { CAROUSEL_WORDS } from "@/lib/carousel/start";
+import { CAROUSEL_STYLES, DEFAULT_PLAN, FACE_VISIBLE, MAX_CAROUSEL_SLIDES, NANO_EDIT_MODEL, NOW_MAX, PER_STYLE, SCENE_STYLES, readCount, readPlan } from "@/lib/carousel/types";
 import { MODELS } from "@/lib/llm-models";
 import { getCatalogEntry } from "@/lib/models/catalog";
 import { UPSCALE_RESOLUTIONS } from "@/lib/pricing";
@@ -629,7 +629,7 @@ export function builtinLimitProblems(defs: Defs = BUILTINS): string[] {
     }
   }
   // the edits: today's model, its fixed settings (the carousel's own body — what the run core may not be told twice:
-  // model / prompt / images / the two forced false flags), 4 at a time, a declined slide sent again once, a model run's limit
+  // model / prompt / images / the two forced false flags), every slide at once (CP1), a declined slide sent again once, a model run's limit
   const edit = stepOf("carousel", "edit");
   if (edit) {
     expect(p, "carousel.steps.edit.with.model", edit.with.model, NANO_EDIT_MODEL);
@@ -637,7 +637,7 @@ export function builtinLimitProblems(defs: Defs = BUILTINS): string[] {
       Object.entries(nanoEditRequestBody("", [])).filter(([k]) => !["model", "prompt", "images", "enable_sync_mode", "enable_base64_output"].includes(k)),
     );
     for (const [k, v] of Object.entries(fixed)) expect(p, `carousel.steps.edit.with.${k}`, edit.with[k], v);
-    expect(p, "carousel.steps.edit.concurrency", edit.concurrency, CAROUSEL_SUBMIT_PARALLEL);
+    expect(p, "carousel.steps.edit.concurrency", edit.concurrency, MAX_CAROUSEL_SLIDES);
     expect(p, "carousel.steps.edit.retry", edit.retry, { on: ["declined", "transient"], times: 1 });
   }
   timeoutAtLeast("carousel", "edit", MODEL_RUN_TIMEOUT_MS / 1000);

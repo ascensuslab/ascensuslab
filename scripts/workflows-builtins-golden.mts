@@ -581,7 +581,7 @@ const PINS: Record<BuiltinSlug, string> = {
   video: "0bd4edabb36cc0956b11e9d616de71041337fc775292252c40e8fc23d147a8ea", // WL1 (2026-11-04): the words say "Wan 3.0 Prime" — the name "Video · Wan 3.0 Prime", the video step's title, the description's "the Wan 3.0 Prime model"; version 5 kept (was 2e74b9fc… — PK1's). PK1 (2026-10-30): the analyze note "· app" → "· your key" (one word; was 43c1cf97… — EX2's). EX2 (2026-10-25): version 5 — the who step's `extrasAsProps` (her extras = the job's first props), the characters / props notes, the description (was fb35f71a… — V1's version 4, one Gemini call)
   image: "477edcb4dcc9593e92a593fdfde8d801a44dff7bc9e2ac3cf8b996b81d5a321b", // EX1 (2026-10-25): version 5 — the slots are positions, her extras (`extraAssets` → the who step's `extras`), the message's kinds / herExtras / extras out, the gpu step's extras from it, AR1's solo / full gone (was 5e0eb717… — AR1's version 4; before it 22d1f136…)
   upscale: "f4c492532608716f6999f4cb61693d688797734266055647fa72fe04a8947376",
-  carousel: "b107c78a1a10c46c2225da62cbdb1b3130e59816d7184b59c40f8fc59ca3f2ef", // SC1 (2026-11-29): the scene styles (angle · spot · prop) — the plan note, the reading and plan scripts (their words, SCENE_RULES, §2c); version 3 kept (was c0e21ec6…)
+  carousel: "8513e4cd5993f8924467700bf441e1f0214d05e37e9dbd345bd87f03411b0e41", // CP1 (2026-11-29): every slide at once (edit.concurrency 38 = MAX_CAROUSEL_SLIDES; the description says so); version 3 kept (was b107c78a… SC1: the scene styles, was c0e21ec6…)
   seedance: "dfca3518f0374340f2c4b86efbccfdf65bbfeaf1e760c45c7c9ca12716d64394", // EX2 (2026-10-25): version 2 — the plan step's `extras` (← the who step's; after the outfit, named by their labels, ≤ SEEDANCE_MAX_IMAGES), the characters note, the description (was 305213db… — SD1's version 1)
   "image-edit": "0b17edae1cf1174420e88c69d17271f0bd882e6e7c03ddf3f4dd1e843a805c7e", // EX1 (2026-10-25): version 2 — the slots are positions, her extras, the message's kinds / herExtras / cross, AR1's solo / full gone (was ec59dc86… — AR2's version 1: Nano Banana 2 · Grok Imagine Image 2.0 · GPT Image 2)
 };
@@ -855,8 +855,8 @@ for (const slug of T.BUILTIN_SLUGS) {
     face: "$steps.who.outputs.job.characters[0].face.url", usd: "$steps.read.outputs.usd",
   });
   const edit = stepIn("carousel", "edit");
-  check("W carousel edit: model Nano Banana 2 edit mapped over the planned slides — the prompt, the pictures, the carousel's fixed settings, the character, the reading's cost ($item: slide 1's only); 4 at a time, declined or out of time → once more (E1), a failed slide skipped; estimated × the plan's slides; 5400 s",
-    edit.map === "$steps.plan.outputs.slides" && edit.expect === "$inputs.plan" && edit.concurrency === 4 && same(edit.retry, { on: ["declined", "transient"], times: 1 }) && edit.onError === "skip" &&
+  check("W carousel edit: model Nano Banana 2 edit mapped over the planned slides — the prompt, the pictures, the carousel's fixed settings, the character, the reading's cost ($item: slide 1's only); every slide at once (CP1: 38), declined or out of time → once more (E1), a failed slide skipped; estimated × the plan's slides; 5400 s",
+    edit.map === "$steps.plan.outputs.slides" && edit.expect === "$inputs.plan" && edit.concurrency === 38 && same(edit.retry, { on: ["declined", "transient"], times: 1 }) && edit.onError === "skip" &&
     same(edit.with, { model: "google/nano-banana-2/edit-developer", prompt: "$item.prompt", images: "$item.images", resolution: "1k", aspect_ratio: "3:4", seed: -1, top_p: 0.95,
       temperature: 1, thinking_level: "default", enable_web_search: false, characterId: "$inputs.characterId", analysisUsd: "$item.analysisUsd" }) && edit.timeoutS === 5400);
   check("W carousel outputs: the slides' pictures (in order), the original", same(C.outputs, [{ key: "slides", from: "$steps.edit.outputs.image" }, { key: "original", from: "$inputs.photo" }]));
@@ -954,7 +954,7 @@ for (const slug of T.BUILTIN_SLUGS) {
     ["a 30 fps upscale", (d) => (st(d, "upscale", "upscale").with.fps = 30), /upscale\.steps\.upscale\.with\.fps is 30; the code says 60/],
     ["another upscaler", (d) => (st(d, "upscale", "upscale").with.model = "tencent/video/upscaler"), /upscale\.steps\.upscale\.with\.model/],
     ["the upscale's measure past 60 s", (d) => (st(d, "upscale", "measure").with.maxSeconds = 90), /upscale\.steps\.measure\.with\.maxSeconds is 90; the code says 60/],
-    ["5 edits at a time", (d) => (st(d, "carousel", "edit").concurrency = 5), /carousel\.steps\.edit\.concurrency is 5; the code says 4/],
+    ["5 edits at a time", (d) => (st(d, "carousel", "edit").concurrency = 5), /carousel\.steps\.edit\.concurrency is 5; the code says 38/],
     ["another slide model", (d) => (st(d, "carousel", "edit").with.model = "google/nano-banana-2/edit"), /carousel\.steps\.edit\.with\.model/],
     ["a 2K slide", (d) => (st(d, "carousel", "edit").with.resolution = "2k"), /carousel\.steps\.edit\.with\.resolution is "2k"; the code says "1k"/],
     ["a declined slide sent twice more", (d) => (st(d, "carousel", "edit").retry = { on: "declined", times: 2 }), /carousel\.steps\.edit\.retry/],
