@@ -6,8 +6,9 @@
 // families (mark, name, "<maker> · n versions", a check on the current one's family, a chevron). A family's versions open
 // BESIDE the list on desktop (hover or click) and in place of it on the phone (a Back row). Each version carries chips
 // read from its own inputs (video: resolution range, length range, Audio; image: output size range, reference pictures —
-// /api/models/specs; an unknown fact has no chip). Typing turns the panel into one flat list. Edit and Blueprints keep
-// Blueprints' ModelMenu.
+// /api/models/specs; an unknown fact has no chip), then its list price (PR2: "$0.061–0.25/s", "$0.034/image" — the
+// catalog's price tiers, lib/models/pickerPrice.ts; no price, no chip). Typing turns the panel into one flat list. Edit
+// and Blueprints keep Blueprints' ModelMenu.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { modelLabel } from "@/lib/blueprints";
@@ -131,7 +132,8 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
   };
 
   const versionRow = (v: VideoVersion, withMark = false) => {
-    const chips = kit.chips(specs?.[v.id]);
+    const price = kit.price(v.entry);
+    const chips = price ? [...kit.chips(specs?.[v.id]), price] : kit.chips(specs?.[v.id]);
     const on = v.id === value;
     return (
       <button

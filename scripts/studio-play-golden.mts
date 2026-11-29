@@ -3,7 +3,8 @@
 // else from what the model got), and which page a result opens in. No network, no React.
 import { LIKE_PICTURE, NOTE_HEAD, characterOfMedia, readTemplateCharacters, readTemplateEngines, readTemplateKind, templatesByEngine, readTemplateRef, studioKindOf, STUDIO_PATH, templateRefusal, templateTries, templatesFor, triesByTemplate, studioDefaults, followsPicture, nearestShape, SHAPE_ORDER, SHAPE_USES, shapeKeyOf, shapeRank, startShapeOf, newDraft, openedDraft, picNumbers, ratioOf, readDraft, readStudioStamp, sentSettings, stampOf, studioNoteOf, withPicture, type StudioPic } from "@/lib/studio/play";
 import { buildInputs, placeMedia } from "@/lib/blueprints/model";
-import type { FieldSpec } from "@/lib/models/types";
+import type { FieldSpec, PriceRow } from "@/lib/models/types";
+import { pickerPriceOf, priceChipOf } from "@/lib/models/pickerPrice";
 import { madeInTargetOf, studioPageTargetOf, studioTargetOf } from "@/components/studio/fromRow";
 import { familyByKey, familyOf } from "@/lib/models/videoPicker";
 import { imageFamilyByKey, imageFamilyOf } from "@/lib/models/imagePicker";
@@ -220,5 +221,25 @@ check("SP1 which Studio a model belongs in: the catalog's video models, else its
   studioKindOf("minimax/hailuo-02/fast"), studioKindOf("minimax/hailuo-02/fast", VIDS), studioKindOf("bytedance/seedream-v5.5/edit", VIDS), studioKindOf("openai/gpt-image-2.6-flare/edit"), studioKindOf("google/nano-banana-2/edit-developer"),
 ], ["video", "video", "video", "image", "video", "image", "image", "image"]);
 check("SP1 the two Studios' addresses", [STUDIO_PATH.image, STUDIO_PATH.video], ["/studio/images", "/studio/videos"]);
+// PR2 · the engine menu's price chip (lib/models/pickerPrice.ts): the kind's unit, the native range, extras → "from"
+const tier = (label: string, usd: number, unit: string, extra: Partial<PriceRow> = {}): PriceRow => ({ label, unit, usd, officialUsd: usd, discountText: "", estimated: false, quoteDefaults: null, ...extra });
+const chip = (rows: PriceRow[], kind: "video" | "image") => priceChipOf(pickerPriceOf({ rows }, kind))?.label ?? null;
+check("PR2 price chips: Wan (upscaled tiers out), sound on/off, estimated, per video, extras, per image, per run, none", [
+  chip([tier("480P", 0.04, "/s"), tier("720P-ESR", 0.064, "/s"), tier("4K", 0.16, "/s"), tier("4K-ESR", 0.59168, "/s")], "video"),
+  chip([tier("Standard · Sound disabled", 0.0952, "/s"), tier("Standard · Sound enabled", 0.119, "/s")], "video"),
+  chip([tier("480p", 0.13971204, "/s (estimated)", { estimated: true }), tier("4k", 1.225297125, "/s (estimated)", { estimated: true }), tier("Video tokens · with reference video", 8.32, "/1M video tokens")], "video"),
+  chip([tier("720P", 1.2, "/video"), tier("4K", 1.8, "/video")], "video"),
+  chip([tier("768P", 0.08, "/s"), tier("2K", 0.13, "/s"), tier("Additional reference image (after first 5)", 0.04, "/image")], "video"),
+  chip([tier("Standard", 0.0344, "/pic")], "image"),
+  chip([tier("1K + Web Search disabled", 0.08, "/pic"), tier("4K + Web Search enabled", 0.19, "/pic")], "image"),
+  chip([tier("HD disabled", 0.0857142857, "/task"), tier("HD enabled", 0.12857142855, "/task")], "image"),
+  chip([tier("Price for the output image", 0.05, "/pic", { estimated: true }), tier("Price for the input image", 0.008, "/pic", { estimated: true })], "image"),
+  chip([tier("Calculated from inputs", 0, "/s", { estimated: true })], "video"),
+  chip([tier("Generated image", 0.05, "/MP")], "image"),
+], ["$0.04–0.16/s", "$0.095–0.12/s", "≈$0.14–1.23/s", "$1.20–1.80/video", "from $0.08/s", "$0.034/image", "$0.08–0.19/image", "$0.086–0.13/run", "from $0.05/image", null, null]);
+check("PR2 the chip's tooltip names the upscaled top and an estimate", [
+  priceChipOf(pickerPriceOf({ rows: [tier("480P", 0.04, "/s"), tier("4K", 0.16, "/s"), tier("4K-ESR", 0.59168, "/s")] }, "video"))?.title,
+  priceChipOf(pickerPriceOf({ rows: [tier("480p", 0.14, "/s (estimated)", { estimated: true })] }, "video"))?.title,
+], ["$0.04–0.16 per second, by the settings picked · upscaled up to $0.59/s · list price", "About $0.14 per second · list price, estimated: the exact price is shown before it runs"]);
 console.log(`studio-play golden: ${pass}/${pass + fail}`);
 if (fail) process.exit(1);
