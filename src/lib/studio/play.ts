@@ -288,8 +288,42 @@ export function studioDefaults(fields: readonly { name: string; hidden?: boolean
 
 /** a saved template: a name and its prompt, word for word what fills the box; `characters` = the characters it is
  *  tagged with (ST2c — none = a general one) */
-export type StudioTemplate = { id: string; name: string; prompt: string; characters: string[]; updatedAt: string };
-export const TEMPLATE_LIMITS = { nameMax: 80, promptMax: 20_000, count: 200, characters: 30 } as const;
+export type StudioTemplate = {
+  id: string;
+  name: string;
+  prompt: string;
+  characters: string[];
+  /** TE1: the video engine families it was written for (videoPicker.ts `familyOf(...).key`: "wan", "seedance"…) —
+   *  none = any engine. Only Video Studio reads them. */
+  engines: string[];
+  updatedAt: string;
+};
+export const TEMPLATE_LIMITS = { nameMax: 80, promptMax: 20_000, count: 200, characters: 30, engines: 10 } as const;
+
+const ENGINE_KEY_RE = /^[a-z0-9](?:[a-z0-9:._ -]{0,46}[a-z0-9])?$/;
+/** a template's engine tags read back (TE1): family keys, lowercased, once each, at most TEMPLATE_LIMITS.engines;
+ *  anything else → []. Pure. */
+export function readTemplateEngines(v: unknown): string[] {
+  if (!Array.isArray(v)) return [];
+  const out: string[] = [];
+  for (const x of v) {
+    const k = typeof x === "string" ? x.trim().toLowerCase() : "";
+    if (!ENGINE_KEY_RE.test(k) || out.includes(k)) continue;
+    out.push(k);
+    if (out.length >= TEMPLATE_LIMITS.engines) break;
+  }
+  return out;
+}
+
+/** Video Studio's menu (TE1 — Adam: a Wan template up front with Wan, not among Seedance's, still findable): `here` =
+ *  the templates for this engine family or for any engine (untagged), the character's first (`templatesFor`'s order);
+ *  `other` = those tagged only with other engines. No engine → all in `here`. Pure. */
+export function templatesByEngine<T extends { characters: readonly string[]; engines: readonly string[] }>(list: readonly T[], engine: string | null, characterId: string | null): { here: T[]; other: T[] } {
+  const e = engine?.trim().toLowerCase() || null;
+  const fits = (t: T) => !e || !t.engines.length || t.engines.includes(e);
+  const { hers, rest } = templatesFor(list.filter(fits), characterId);
+  return { here: [...hers, ...rest], other: list.filter((t) => !fits(t)) };
+}
 
 /** a template's character tags read back: ids, lowercased, once each, at most TEMPLATE_LIMITS.characters; anything
  *  else → []. Pure. */

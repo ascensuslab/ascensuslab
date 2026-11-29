@@ -7,8 +7,9 @@ import { withTrashReceipt } from "@/lib/trash/receipt";
 // The Studio's prompt templates (ST2; src/lib/studio/templates.ts). Session auth; the account's own (team mode: the
 // data owner's, shared by the team); service-role writes scoped to it. Never cached.
 //   GET                          → { templates: [{ id, name, prompt, updatedAt }] } (last edited first)
-//   POST { id?, name, prompt, characters? } → { template }  (no id = a new one; id = that one updated; characters = the
-//                                  character tags, ST2c — left out on an update = kept)
+//   POST { id?, name, prompt, characters?, engines? } → { template }  (no id = a new one; id = that one updated;
+//                                  characters = the character tags, ST2c; engines = the video engine families, TE1 —
+//                                  each left out on an update = kept)
 //   DELETE ?id=<uuid>            → { id, deleted: true } | 404
 
 const NO_STORE = { "Cache-Control": "no-store" };
@@ -28,9 +29,9 @@ export async function POST(req: NextRequest) {
   try {
     const { user, refusal } = await requireActiveUser();
     if (!user) return refusal;
-    const body = (await req.json().catch(() => null)) as { id?: unknown; name?: unknown; prompt?: unknown; characters?: unknown } | null;
+    const body = (await req.json().catch(() => null)) as { id?: unknown; name?: unknown; prompt?: unknown; characters?: unknown; engines?: unknown } | null;
     if (!body || typeof body !== "object") return bad("Send { name, prompt } (and id to change one).");
-    return NextResponse.json({ template: await saveTemplate(createAdminClient(), user.id, { id: body.id, name: body.name, prompt: body.prompt, characters: body.characters }) }, { headers: NO_STORE });
+    return NextResponse.json({ template: await saveTemplate(createAdminClient(), user.id, { id: body.id, name: body.name, prompt: body.prompt, characters: body.characters, engines: body.engines }) }, { headers: NO_STORE });
   } catch (err) {
     if (err instanceof TemplateRefusal) return bad(err.message, err.status);
     return failed(err);

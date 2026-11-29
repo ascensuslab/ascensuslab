@@ -9,6 +9,8 @@
 // both, just add a feature to switch between them"): the lightbox lists the try's references under "Made from", and a
 // Grid / List switch (remembered in this browser) shows the tries as rows with their references beside each, failed
 // tries too. A reference opens big in the lightbox, ← → through that try's references.
+// TE1 (2026-11-29, Adam): each template shows the video engines it was written for (none = any engine), and the picked
+// one's "Engine" chips change them.
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -29,7 +31,7 @@ import { useTemplates } from "./useTemplates";
 import { useMediaSize } from "./useMediaSize";
 import { Media } from "./shared";
 import { characterAvatar, fetchCharacters } from "@/lib/characters";
-import { pencil, tagsOf, TagAvatar, TagChips, TagList, type TagCharacter } from "./TemplatePicker";
+import { EngineChips, EngineTags, engineChoices, pencil, tagsOf, TagAvatar, TagChips, TagList, type TagCharacter } from "./TemplatePicker";
 import { usePushedStrip } from "@/components/shell/phoneSlots";
 import { useIsPhone } from "@/lib/useIsPhone";
 
@@ -136,11 +138,11 @@ export default function TemplatesPage() {
   const rows = useMemo(() => {
     const n = new Map<string, number>();
     for (const t of all ?? []) n.set(t.template.id, (n.get(t.template.id) ?? 0) + 1);
-    const saved = (templates.list ?? []).map((t) => ({ id: t.id, name: t.name, prompt: t.prompt as string | null, characters: t.characters, n: n.get(t.id) ?? 0, gone: false }));
+    const saved = (templates.list ?? []).map((t) => ({ id: t.id, name: t.name, prompt: t.prompt as string | null, characters: t.characters, engines: t.engines, n: n.get(t.id) ?? 0, gone: false }));
     const gone: typeof saved = [];
     for (const t of all ?? []) {
       if (saved.some((s) => s.id === t.template.id) || gone.some((g) => g.id === t.template.id)) continue;
-      gone.push({ id: t.template.id, name: t.template.name, prompt: null, characters: [], n: n.get(t.template.id) ?? 0, gone: true });
+      gone.push({ id: t.template.id, name: t.template.name, prompt: null, characters: [], engines: [] as string[], n: n.get(t.template.id) ?? 0, gone: true });
     }
     return [...saved, ...gone];
   }, [templates.list, all]);
@@ -301,6 +303,7 @@ export default function TemplatesPage() {
                 <span className="tx">
                   <span className="n">{r.name}</span>
                   <span className="s">
+                    <EngineTags keys={r.engines} />
                     <TagList tags={tagsOf(r.characters, chars)} />
                     {r.gone ? "deleted · its tries are kept" : firstLine(r.prompt ?? "")}
                   </span>
@@ -393,6 +396,22 @@ export default function TemplatesPage() {
                     }
                   />
                   {!saved.characters.length ? <span className="m">any character · tap a name to tag it</span> : null}
+                </div>
+              ) : null}
+              {saved ? (
+                <div className="st-tplstags">
+                  <span className="l">Engine</span>
+                  <EngineChips
+                    choices={engineChoices(...saved.engines)}
+                    value={saved.engines}
+                    disabled={busy}
+                    onChange={(v) =>
+                      void run(async () => {
+                        await templates.save({ id: saved.id, name: saved.name, prompt: saved.prompt, engines: v });
+                      })
+                    }
+                  />
+                  {!saved.engines.length ? <span className="m">any engine · Video Studio shows it with every engine</span> : null}
                 </div>
               ) : null}
               {cur.prompt !== null ? <pre className="st-tplsprompt">{cur.prompt}</pre> : null}

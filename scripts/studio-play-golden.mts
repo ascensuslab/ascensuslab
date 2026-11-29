@@ -1,10 +1,11 @@
 // ST1 · the Studio page's pure logic (src/lib/studio/play.ts) and its "Open in Studio" (studio/fromRow.ts): the draft
 // read back, pictures added once and capped, the run's stamp written and read back, a try opened again (from its stamp,
 // else from what the model got), and which page a result opens in. No network, no React.
-import { LIKE_PICTURE, NOTE_HEAD, characterOfMedia, readTemplateCharacters, readTemplateRef, studioKindOf, STUDIO_PATH, templateRefusal, templateTries, templatesFor, triesByTemplate, studioDefaults, followsPicture, nearestShape, newDraft, openedDraft, picNumbers, ratioOf, readDraft, readStudioStamp, sentSettings, stampOf, studioNoteOf, withPicture, type StudioPic } from "@/lib/studio/play";
+import { LIKE_PICTURE, NOTE_HEAD, characterOfMedia, readTemplateCharacters, readTemplateEngines, templatesByEngine, readTemplateRef, studioKindOf, STUDIO_PATH, templateRefusal, templateTries, templatesFor, triesByTemplate, studioDefaults, followsPicture, nearestShape, newDraft, openedDraft, picNumbers, ratioOf, readDraft, readStudioStamp, sentSettings, stampOf, studioNoteOf, withPicture, type StudioPic } from "@/lib/studio/play";
 import { buildInputs, placeMedia } from "@/lib/blueprints/model";
 import type { FieldSpec } from "@/lib/models/types";
 import { madeInTargetOf, studioPageTargetOf, studioTargetOf } from "@/components/studio/fromRow";
+import { familyByKey, familyOf } from "@/lib/models/videoPicker";
 
 let pass = 0;
 let fail = 0;
@@ -146,6 +147,20 @@ const TP = [{ id: T1.id, name: T1.name, prompt: "Swap her." }, { id: T2.id, name
 check("ST2c the tries a template made: its stamp; else the same prompt word for word (each such template, marked same); else none", templateTries([
   { id: "r1", template: T2, prompt: "Swap her." }, { id: "r2", template: null, prompt: "Swap her." }, { id: "r3", template: null, prompt: "Swap her. " }, { id: "r4", template: null, prompt: "" },
 ], TP).map((t) => [t.id, t.template.name, t.same]), [["r1", "Walk", false], ["r2", "Anna swap", true], ["r2", "Copy", true]]);
+// TE1 · engine tags (Video Studio)
+check("TE1 a template's engines: family keys, lowercased, once each; junk dropped; not a list → none", [
+  readTemplateEngines(["Wan", "wan", " seedance ", "x:van", "", 3, "bad key!", "-x"]), readTemplateEngines("wan"), readTemplateEngines(null),
+  readTemplateEngines(Array.from({ length: 14 }, (_, i) => `e${i}`)).length,
+], [["wan", "seedance", "x:van"], [], [], 10]);
+const EW = { id: "w", characters: [VAL], engines: ["wan"] }, ES = { id: "s", characters: [] as string[], engines: ["seedance"] }, EA = { id: "a", characters: [] as string[], engines: [] as string[] }, EB = { id: "b", characters: [VAL], engines: ["seedance", "wan"] };
+check("TE1 the menu by engine: this engine's + the untagged (hers first), the others apart; no engine → all here", [
+  templatesByEngine([EW, ES, EA, EB], "wan", null), templatesByEngine([EW, ES, EA, EB], "Seedance", VAL), templatesByEngine([EW, ES, EA, EB], "kling", null), templatesByEngine([EW, ES], null, null),
+], [
+  { here: [EW, EA, EB], other: [ES] }, { here: [EB, ES, EA], other: [EW] }, { here: [EA], other: [EW, ES, EB] }, { here: [EW, ES], other: [] },
+]);
+check("TE1 an engine key names its family: curated, else the fallback's words; junk → null", [
+  familyByKey("wan")?.name, familyByKey("SEEDANCE")?.name, familyByKey("x:van")?.name, familyByKey("nope"), familyOf({ id: "alibaba/wan-3.0/reference-to-video", family: "", vendor: "" }).key, familyOf({ id: "bytedance/seedance-2.5/reference-to-video", family: "", vendor: "" }).key,
+], ["Wan", "Seedance", "Van", null, "wan", "seedance"]);
 // ST2d · a try's references numbered as the Studio's tiles show them
 check("ST2d pictures 1, 2…, videos Video 1, Video 2…, each counted on its own", picNumbers([{ kind: "video" }, { kind: "image" }, { kind: "image" }, { kind: "video" }]), ["Video 1", "1", "2", "Video 2"]);
 // SP1 · the two Studios

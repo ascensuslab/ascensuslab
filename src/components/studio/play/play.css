@@ -271,3 +271,13 @@ a.bp-hbtn.st-use:hover{background:var(--m-btn);opacity:.9}
   .st-tplsrows{flex-direction:row;overflow-x:auto;gap:6px;scrollbar-width:none}
   .st-tplsfilter{padding:0 0 8px}
 }
+
+/* TE1 — engine tags on templates (Video Studio) */
+.st-engmk{display:inline-block;width:12px;height:12px;object-fit:contain;flex:none;vertical-align:middle}
+html[data-theme="dark"] .st-engmk.mono{filter:invert(1)}
+.st-engs .t{font-weight:500;color:var(--m-mute)}
+.st-tplchips.st-engchips button,.bp-menu .st-tplchips.st-engchips button{padding-left:8px}
+.bp-menu button.st-tplmore{margin-top:4px;border-top:1px solid var(--m-edge);border-radius:0;font-size:11px;font-weight:600;color:var(--m-mute)}
+.bp-menu button.st-tplmore:hover{color:var(--m-ink)}
+.bp-menu button.st-tplmore svg{transition:transform .15s}
+.bp-menu button.st-tplmore[aria-expanded="true"] svg{transform:rotate(180deg)}
