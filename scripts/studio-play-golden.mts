@@ -7,7 +7,9 @@ import type { FieldSpec, PriceRow } from "@/lib/models/types";
 import { pickerPriceOf, priceChipOf } from "@/lib/models/pickerPrice";
 import { madeInTargetOf, studioPageTargetOf, studioTargetOf } from "@/components/studio/fromRow";
 import { familyByKey, familyOf } from "@/lib/models/videoPicker";
-import { imageFamilyByKey, imageFamilyOf } from "@/lib/models/imagePicker";
+import { imageFamilyByKey, imageFamilyOf, imageVersionOf } from "@/lib/models/imagePicker";
+import { modelKeyOf, modelsOf, variantLabels } from "@/lib/models/engineVariants";
+import type { CatalogEntry } from "@/lib/models/types";
 import { engineChoicesFor, engineFamily, fitsKind, templateKindOf } from "@/lib/studio/templateKind";
 
 let pass = 0;
@@ -241,5 +243,24 @@ check("PR2 the chip's tooltip names the upscaled top and an estimate", [
   priceChipOf(pickerPriceOf({ rows: [tier("480P", 0.04, "/s"), tier("4K", 0.16, "/s"), tier("4K-ESR", 0.59168, "/s")] }, "video"))?.title,
   priceChipOf(pickerPriceOf({ rows: [tier("480p", 0.14, "/s (estimated)", { estimated: true })] }, "video"))?.title,
 ], ["$0.04–0.16 per second, by the settings picked · upscaled up to $0.59/s · list price", "About $0.14 per second · list price, estimated: the exact price is shown before it runs"]);
+// EV1 · the engine menu's models and variants (lib/models/engineVariants.ts): one row per model, its ★ variant
+check("EV1 a model's key: the developer mark and the mode segment dropped; a model-named last segment kept", [
+  modelKeyOf("google/nano-banana-2/edit-developer"), modelKeyOf("google/nano-banana-2.1-developer/reference-to-image"), modelKeyOf("xai/grok-imagine-image-2.0-developer/edit"),
+  modelKeyOf("google/nano-banana-pro/edit-ultra"), modelKeyOf("black-forest-labs/flux-kontext-dev"), modelKeyOf("qwen-image-3.0/edit"),
+], ["google/nano-banana-2", "google/nano-banana-2.1", "xai/grok-imagine-image-2.0", "google/nano-banana-pro/edit-ultra", "black-forest-labs/flux-kontext-dev", "qwen-image-3.0"]);
+const ent = (id: string, name: string, developer = false) => ({ id, name, developer, kind: "image", task: "image-to-image", family: "", vendor: "" }) as unknown as CatalogEntry;
+const EV = [
+  ent("google/nano-banana-2.1/edit", "Nano Banana 2.1 Edit"), ent("google/nano-banana-2.1/reference-to-image", "Nano Banana 2.1 Reference to Image"),
+  ent("google/nano-banana-2.1-developer/edit", "Nano Banana 2.1 Developer Edit", true), ent("google/nano-banana-2.1-developer/reference-to-image", "Nano Banana 2.1 Developer Reference to Image", true),
+  ent("openai/gpt-image-2.5-flare/edit", "GPT Image 2.5 Flare Edit"), ent("openai/gpt-image-2.5-flare-developer/edit", "GPT Image 2.5 Flare Developer Edit", true),
+  ent("openai/gpt-image-2.6-sunburst/edit", "GPT Image 2.6 Sunburst Edit"), ent("bytedance/seedream-v5.5/layer-decomposition", "Seedream v5.5 Layer Decomposition"), ent("bytedance/seedream-v5.5/edit", "Seedream v5.5 Edit"),
+].map(imageVersionOf);
+const evm = modelsOf(EV);
+check("EV1 models: one per model; ★ = a daily pick, else Dev where it matches (Nano Banana), else plain (GPT Image 2.5); Edit first", evm.map((m) => [m.name, m.preferred.id, m.variants.map((v) => variantLabels(m).get(v.id))]), [
+  ["Nano Banana 2.1", "google/nano-banana-2.1-developer/edit", ["Edit · Dev", "Edit", "References", "References · Dev"]],
+  ["GPT Image 2.5 Flare", "openai/gpt-image-2.5-flare/edit", ["Edit", "Edit · Dev"]],
+  ["GPT Image 2.6 Sunburst", "openai/gpt-image-2.6-sunburst/edit", ["Edit"]],
+  ["Seedream 5.5", "bytedance/seedream-v5.5/edit", ["Edit", "Layers"]],
+]);
 console.log(`studio-play golden: ${pass}/${pass + fail}`);
 if (fail) process.exit(1);
