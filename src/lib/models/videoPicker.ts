@@ -10,10 +10,28 @@
 import { DAILY_MODELS } from "@/lib/blueprints";
 import type { CatalogEntry, FieldSpec, ModelPrice } from "@/lib/models/types";
 
-/** a video model the Studio lists: one of the daily models (Wan 3.0's reference-to-video is filed as video-to-video), or
- *  one whose task takes pictures — the same rule as Blueprints' ModelMenu */
-export const takesPictures = (e: Pick<CatalogEntry, "id" | "kind" | "task">): boolean =>
-  e.kind === "video" && (DAILY_MODELS.video.some((m) => m.id === e.id) || e.task === "image-to-video" || e.task === "reference-to-video");
+/** Featured (VP1b, Adam 2026-11-29): two curated families, Seedance then Wan, each with exactly these versions in this
+ *  order (all reference-to-video) — no other version of either family is listed. Wan: "on veut garder uniquement WAN 3.0
+ *  et WAN 3.0 Prime", in references only. `test` runs on the id; `key` is the family's key in RULES. */
+export const FEATURED_FAMILIES: readonly { key: string; test: RegExp; ids: readonly string[] }[] = [
+  {
+    key: "seedance",
+    test: /seedance/i,
+    ids: ["bytedance/seedance-2.5/reference-to-video", "bytedance/seedance-2.5-flash/reference-to-video", "bytedance/seedance-2.0/reference-to-video"],
+  },
+  { key: "wan", test: /^(alibaba|atlascloud)\/wan-/i, ids: ["alibaba/wan-3.0-prime/reference-to-video", "alibaba/wan-3.0/reference-to-video"] },
+];
+
+/** a video model the Studio lists (VP1b, Adam 2026-11-29): reference-to-video versions only — a curated Featured version
+ *  (above), one of the daily models (all references), or one whose mode is "References" (`modeOf`: "reference" in the id
+ *  or task reference-to-video; Wan 3.0's is filed as video-to-video). Picture, start-end, motion control, avatar,
+ *  animate… are hidden; a family left with no version disappears. Blueprints' ModelMenu keeps its own wider rule. */
+export const takesPictures = (e: Pick<CatalogEntry, "id" | "kind" | "task">): boolean => {
+  if (e.kind !== "video") return false;
+  const f = FEATURED_FAMILIES.find((x) => x.test.test(e.id));
+  if (f) return f.ids.includes(e.id);
+  return DAILY_MODELS.video.some((m) => m.id === e.id) || modeOf(e) === "References";
+};
 
 // ── the chips ──
 
@@ -230,7 +248,8 @@ export const versionOf = (e: CatalogEntry): VideoVersion => {
 };
 
 /** the catalog's Studio video models grouped by family: curated families first in their order, then the rest by name;
- *  inside a family the newest version first, the plain one before its variants, references before a picture */
+ *  inside a family the newest version first, the plain one before its variants, references before a picture;
+ *  a curated Featured family (FEATURED_FAMILIES) keeps its own order */
 export function groupFamilies(entries: CatalogEntry[]): FamilyGroup[] {
   const by = new Map<string, FamilyGroup>();
   for (const e of entries) {
@@ -249,8 +268,17 @@ export function groupFamilies(entries: CatalogEntry[]): FamilyGroup[] {
         a.name.localeCompare(b.name) ||
         MODE_ORDER.indexOf(a.mode) - MODE_ORDER.indexOf(b.mode),
     );
+    const curated = FEATURED_FAMILIES.find((f) => f.key === g.family.key);
+    if (curated) g.versions.sort((a, b) => curated.ids.indexOf(a.id) - curated.ids.indexOf(b.id));
   }
   return groups.sort((a, b) => a.family.order - b.family.order || a.family.name.localeCompare(b.family.name));
+}
+
+/** Featured = the curated families (Seedance, Wan) in their order; the rest = All models, without them (no duplicates) */
+export function splitFeatured(groups: FamilyGroup[]): { featured: FamilyGroup[]; rest: FamilyGroup[] } {
+  const keys = FEATURED_FAMILIES.map((f) => f.key);
+  const featured = keys.map((k) => groups.find((g) => g.family.key === k)).filter((g): g is FamilyGroup => g !== undefined);
+  return { featured, rest: groups.filter((g) => !keys.includes(g.family.key)) };
 }
 
 /** the family row's line: "ByteDance · 12 versions" */

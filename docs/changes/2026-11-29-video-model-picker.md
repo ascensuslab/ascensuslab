@@ -37,3 +37,5 @@ place (Wan, Veo + Back), a version picked (`onPick` → the id), search "seedanc
 never committed) fed by the real catalog and the real `videoSpecs()`; `/studio/videos` itself was not opened signed in.
 
 **Migration?** No.
+
+**VP1b (2026-11-29, Adam):** the picker (and `/api/models/specs`) lists reference-to-video versions only (`takesPictures`: a curated Featured version, a daily model, or `modeOf` = "References"); Picture, start-end, motion control, avatar, animate are hidden and an empty family disappears. Featured is now two family rows (`FEATURED_FAMILIES`, exact ids in order): Seedance (2.5, 2.5 Flash, 2.0) then Wan (3.0 Prime, 3.0 — "on veut garder uniquement WAN 3.0 et WAN 3.0 Prime"); no other version of either; All models = the 11 other families (`splitFeatured`, no duplicates). Snapshot: 13 families, 41 versions. Walked on a throwaway stand-in page (real catalog + real `videoSpecs()`), 1440 light/dark + 390 light/dark, 0 console errors. Blueprints' ModelMenu unchanged.

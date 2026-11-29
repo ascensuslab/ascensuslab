@@ -1,8 +1,8 @@
 "use client";
 
 // Video Studio's engine picker (VP1, 2026-11-29) — two levels. The trigger: "Engine" over the model's name. The panel:
-// a search field, Featured (the daily video models), then All models by family (mark, name, "<maker> · n versions", a
-// check on the current one's family, a chevron). A family's versions open BESIDE the list on desktop (hover or click) and
+// a search field, Featured (two curated family rows, Seedance then Wan — VP1b), then All models by the other families
+// (mark, name, "<maker> · n versions", a check on the current one's family, a chevron); reference-to-video versions only. A family's versions open BESIDE the list on desktop (hover or click) and
 // in place of it on the phone (a Back row). Each version carries chips read from its own inputs (resolution range,
 // length range, Audio — /api/models/specs; an unknown fact has no chip). Typing turns the panel into one flat list.
 // Image Studio, Edit and Blueprints keep Blueprints' ModelMenu.
@@ -16,6 +16,7 @@ import {
   familyLine,
   groupFamilies,
   monogram,
+  splitFeatured,
   takesPictures,
   versionMatches,
   type FamilyGroup,
@@ -105,11 +106,11 @@ export default function VideoModelPicker({ value, onPick }: { value: string; onP
   const byId = useMemo(() => new Map(groups.flatMap((g) => g.versions.map((v) => [v.id, v] as const))), [groups]);
   const cur = byId.get(value) ?? null;
   const curName = cur?.name ?? DAILY_MODELS.video.find((m) => m.id === value)?.label ?? modelLabel(value);
-  const featured = DAILY_MODELS.video.map((m) => byId.get(m.id)).filter((v): v is VideoVersion => v !== undefined);
+  const { featured, rest } = useMemo(() => splitFeatured(groups), [groups]);
   const needle = q.trim();
   const found = needle ? groups.flatMap((g) => g.versions).filter((v) => versionMatches(v, needle)) : [];
   const groupOf = (key: string | null): FamilyGroup | null => groups.find((g) => g.family.key === key) ?? null;
-  const side = groupOf(active) ?? groupOf(cur?.family.key ?? null) ?? groups[0] ?? null;
+  const side = groupOf(active) ?? groupOf(cur?.family.key ?? null) ?? featured[0] ?? groups[0] ?? null;
   const drilled = phone ? groupOf(drill) : null;
 
   const toggle = () => {
@@ -230,9 +231,9 @@ export default function VideoModelPicker({ value, onPick }: { value: string; onP
       <div className="vp-cols">
         <div className="vp-col" role="listbox" aria-label="Models">
           {featured.length ? <div className="bp-mgrp">Featured</div> : null}
-          {featured.map((v) => versionRow(v, true))}
-          {groups.length ? <div className="bp-mgrp">All models</div> : null}
-          {groups.map(familyRow)}
+          {featured.map(familyRow)}
+          {rest.length ? <div className="bp-mgrp">All models</div> : null}
+          {rest.map(familyRow)}
           {loading}
           {all !== null && !groups.length ? <div className="bp-mnone">No video models to show</div> : null}
         </div>
