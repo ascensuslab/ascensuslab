@@ -112,11 +112,10 @@ const readRows = (ids: string[]) =>
 // ── the snapshot (see the header) ────────────────────────────────────────────
 
 /** The kind backfill's filter (PostgREST or()) for the Video and the Image views: the bespoke rows of that kind, and
- *  the model runs of that kind that carry a character or are a Studio try (note "Studio · …") — the feed's runs
- *  (jobs.ts isFeedRun). */
+ *  the model runs of that kind — the feed's runs (jobs.ts isFeedRun). */
 export const FEED_BACKFILL = {
-  video: "mode.in.(video,upscale),and(mode.eq.model,params->run->>kind.eq.video,character_id.not.is.null),and(mode.eq.model,params->run->>kind.eq.video,params->>note.like.Studio*)",
-  swap: "mode.eq.swap,and(mode.eq.model,params->run->>kind.eq.image,character_id.not.is.null),and(mode.eq.model,params->run->>kind.eq.image,params->>note.like.Studio*)",
+  video: "mode.in.(video,upscale),and(mode.eq.model,params->run->>kind.eq.video)",
+  swap: "mode.eq.swap,and(mode.eq.model,params->run->>kind.eq.image)",
 } as const;
 
 /** no cursor yet (the first hydrate has not answered) */

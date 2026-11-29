@@ -37,6 +37,7 @@ import { withWhoRow, type LbItem, type LbRow, type LbSource } from "@/components
 import { TEAM_COPY, savedOnDate } from "@/lib/team";
 import type { TileTagValue } from "@/components/ui/TileTag";
 import { studioTargetOf } from "@/components/studio/fromRow";
+import { runHref } from "@/components/models/modelsView";
 import { imageEditNameOf, isImageEditRef } from "@/lib/imageEdit/models";
 import { queuedKeyOf, queuedViewOf, rowRunKeyOf, type QueuedCard, type QueuedView } from "@/components/feed/queuedRuns";
 
@@ -685,11 +686,18 @@ export function lightboxItemOf(it: FeedItem): LbItem {
     ...(it.raw ? { raw: it.raw, lut: swapOf(it.job)?.lutStrength ?? null } : {}),
   };
 }
-/** the output's row → Open in the Studio (a Qwen swap, a one-person Wan video, a carousel slide), else null */
+/** Open in the Playground — a model run no other page opens again (2026-11-29: Playground pictures are in the Feed) */
+export const PLAYGROUND_OPEN = {
+  label: "Open in Playground",
+  hint: "Opens this model in the Playground with the pictures, prompt and settings this run was made with. Nothing is spent until you press Run.",
+} as const;
+/** the output's row → Open in the Studio (a Qwen swap, a one-person Wan video, a carousel slide), else, for a model
+ *  run, Open in Playground (modelsView.runHref), else null */
 export function studioOf(it: FeedItem): { href: string; hint: string; label?: string } | null {
   const j = it.job;
   const t = studioTargetOf({ id: j.dbId ?? j.id, status: j.status, mode: j.mode ?? null, model: j.model ?? null, prompt: j.prompt, params: j.params ?? null, character_id: j.characterId ?? null }, { workflowRef: it.workflowRef });
-  return t ? { href: t.href, hint: t.hint, ...(t.label ? { label: t.label } : {}) } : null;
+  if (t) return { href: t.href, hint: t.hint, ...(t.label ? { label: t.label } : {}) };
+  return j.dbId && isModelRunRow(j) ? { href: runHref(j.dbId), hint: PLAYGROUND_OPEN.hint, label: PLAYGROUND_OPEN.label } : null;
 }
 
 // ── Select mode and the Trash ────────────────────────────────────────────────────────────────────────────────────────

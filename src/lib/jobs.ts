@@ -2,13 +2,11 @@
 // no React, client-safe (the server reads params.upscale with the same readUpscaleParams).
 // Row kinds: mode "upscale" (params.upscale; a video), "carousel" (one row per slide, params.carousel; grouped by
 // carousel.id), "model" (params.run; `kind` is params.run.kind), "swap" (params.swap). A model run whose kind is video
-// or image AND that carries a character is a FEED run (isFeedRun). A row a workflow made carries params.workflow:
+// or image is a FEED run (isFeedRun). A row a workflow made carries params.workflow:
 // workflowRunOf reads its run id for the rails' "workflow run <short id>" line.
 
 import { CAROUSEL_MODE, readCarouselParams, type CarouselParams } from "@/lib/carousel/types";
 import { isModelRunRow, readRunParams, type ModelKind } from "@/lib/models/types";
-import { isEditNote } from "@/lib/edit/edit";
-import { isStudioNote } from "@/lib/studio/play";
 
 type JobState = "submitting" | "queued" | "generating" | "done" | "error";
 
@@ -408,14 +406,14 @@ export function isVideoJob(j: Job): boolean {
 }
 
 /** A model run the feed shows like a bespoke row: its kind is video or image (params.run.kind, else a card's kind kept
- *  through a merge without params), it carries a character OR it is a Studio or Edit try (params.note "Studio · …" / "Edit · …" — Bartolic,
- *  2026-11-26: a video made in the Studio opens in the Studio from the Feed's lightbox, character chip or not) and, once
- *  finished, its output 0 is a picture or a video. An audio run, a 3D file, a Playground run about nobody and every
- *  bespoke row: false. */
+ *  through a merge without params) and, once finished, its output 0 is a picture or a video — with a character or
+ *  without (2026-11-29, Bartolic: Playground pictures belong in the Feed; until then a run had to carry a character or
+ *  be a Studio / Edit try). An audio run, a 3D file and every bespoke row: false. */
 export function isFeedRun(x: {
   mode?: string | null;
   params?: unknown;
   kind?: ModelKind;
+  /** a row's or a card's character — taken, no longer asked (a run about nobody is a feed run too) */
   characterId?: string | null;
   character_id?: string | null;
   images?: string[];
@@ -424,7 +422,6 @@ export function isFeedRun(x: {
   if (!isModelRunRow(x)) return false;
   const kind = readRunParams(x.params)?.kind ?? x.kind;
   if (kind !== "video" && kind !== "image") return false;
-  if (!(x.characterId ?? x.character_id) && !(isObj(x.params) && (isStudioNote(x.params.note) || isEditNote(x.params.note)))) return false;
   // a finished run's output 0 must be a picture or a video (an "image" model may answer a 3D file — no tile draws it)
   const out = x.images?.[0] ?? x.image_urls?.[0];
   return !out || FEED_MEDIA_RE.test(out);
