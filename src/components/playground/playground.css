@@ -547,6 +547,8 @@ video.pg-stm{object-fit:contain;background:#000}
 @media (max-width:700px){
   .pg-rbar{padding:10px 16px}
   .pg-rbar .pg-rkinds{width:100%}
-  .pg-rgrid{gap:2px;padding:0 2px}
-  .pg-rtile{height:180px;border-radius:2px;box-shadow:none}
+  /* the phone: three even columns, each tile a 3:4 crop (the run's own shape would leave a ragged right edge) */
+  .pg-rgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;padding:0 2px}
+  .pg-rtile{height:auto;aspect-ratio:3/4 !important;border-radius:2px;box-shadow:none}
+  .pg-rtag{left:4px;bottom:4px;max-width:calc(100% - 8px);height:18px;padding:0 5px;font-size:10px;line-height:18px}
 }
