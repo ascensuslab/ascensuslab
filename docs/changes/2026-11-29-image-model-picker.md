@@ -22,6 +22,11 @@ each of `app/(app)/studio/{images,videos}/page.tsx`; a header comment in `videoP
   GPT Image (2.6 Sunburst, 2.6 Flare) · Grok Imagine (Grok Image 2.0 Dev). Their other 37 versions (Seedream 4.x / 5.0
   Lite / Flash, Nano Banana 2 / 2.1 / Lite / Pro, GPT Image 1.x–2.5, Grok Imagine Image …) are in no row: Search finds
   them, and the trigger names one when it is the current model (nothing disappears from what the Studio could pick).
+- **IP1b (Adam, same day):** every image family, Featured included, lists ALL its listed versions, newest release first
+  (no "daily first"): Seedream 14 · Nano Banana 16 · GPT Image 10 · Grok Imagine 4 (86 in rows, Search unchanged). No
+  release date exists (snapshot, sync script, provider's public list: none), so the order is the version number in the
+  name, then the plain one before its variants, a developer build right after its plain sibling. All models' rows: same
+  order as before. Video kit: byte-identical output (dumped before/after).
 - **All models** = the other 10 families, no duplicates: FLUX 5 · Qwen Image 4 · Wan 4 · Vega 4 · Midjourney 8 · MiniMax
   Image 4 · MAI Image 5 · Luma Uni 2 · HiDream 1 · Ready-made 5 (the product apps). Curated rules in `imagePicker.ts`,
   fallback = the catalog's family / vendor. Version tag: Edit · References · Sequence · Layers · Blend · Style transfer ·

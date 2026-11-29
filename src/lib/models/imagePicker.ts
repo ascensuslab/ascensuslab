@@ -3,7 +3,8 @@
 // (/api/models/specs?kind=image, lib/models/pickerSpecs.ts) read these.
 //   the set      — imageListed: the picture models Image Studio lists (Blueprints' ModelMenu rule: the daily image models +
 //                  every image-to-image one)
-//   Featured     — IMAGE_FEATURED: the families of DAILY_MODELS.image, each with only its daily versions, in that order
+//   Featured     — IMAGE_FEATURED: the families of DAILY_MODELS.image, in that order, each with ALL its listed versions
+//                  (IP1b), newest release first like every family
 //   the families — imageFamilyOf (curated: name, maker, mark; else a fallback from the catalog's family / vendor)
 //   the chips    — imageSpecOf (a model's input fields → output size range, reference pictures), imageChipsOf (→ labels)
 // Every chip is read from the model's own inputs (or, for the size alone, its price tiers when no input names it); a
@@ -64,9 +65,9 @@ export function imageFamilyOf(e: Pick<CatalogEntry, "id" | "family" | "vendor">)
 }
 
 /** Featured (IP1, Adam 2026-11-29): the families of the daily image models, in the order DAILY_MODELS.image first names
- *  them, each with exactly its daily versions in that order — today Seedream (5.5, 5.0 Pro), Nano Banana (2 Dev, Pro Dev),
- *  GPT Image (2.6 Sunburst, 2.6 Flare), Grok Imagine (Grok Image 2.0 Dev). A featured family's other versions are in no
- *  row (Search still finds them). */
+ *  them — today Seedream, Nano Banana, GPT Image, Grok Imagine. IP1b (Adam 2026-11-29): each lists ALL its listed
+ *  versions (not only the daily ones), in the same release order as every other family (groupImageFamilies). `ids` =
+ *  the daily versions, kept as the record of what made the family featured. */
 export const IMAGE_FEATURED: readonly { key: string; ids: readonly string[] }[] = DAILY_MODELS.image.reduce<{ key: string; ids: string[] }[]>((out, m) => {
   const key = imageFamilyOf({ id: m.id, family: "", vendor: "" }).key;
   const f = out.find((x) => x.key === key);
@@ -115,6 +116,10 @@ const versionNumber = (s: string): number => {
   const m = /(?:^|\s)[vqoh]?(\d+(?:\.\d+)?)(?![\d.]*[kp]\b)/i.exec(s);
   return m ? Number(m[1]) : -1;
 };
+/** a developer build (a variant: after the plain version of the same number) */
+const isDev = (v: ImageVersion): boolean => v.entry.developer || /developer/.test(v.id);
+/** a version's id without its developer mark: "google/nano-banana-2/edit-developer" → "google/nano-banana-2/edit" */
+const plainIdOf = (id: string): string => id.replace(/-developer(?=\/|$)/g, "");
 const MODE_ORDER = ["Edit", "References", "Sequence", "Layers", "Blend", "Style transfer", "Remove background", "Product"];
 
 export const imageVersionOf = (e: CatalogEntry): ImageVersion => {
@@ -123,33 +128,36 @@ export const imageVersionOf = (e: CatalogEntry): ImageVersion => {
 };
 
 /** Image Studio's picture models: `versions` = every listed one (what Search reads and the trigger names), `groups` = the
- *  family rows — curated families first in their order, then the rest by name; a featured family holds only its daily
- *  versions in DAILY_MODELS.image order; elsewhere the newest version first, the plain one before its variants */
+ *  family rows — curated families first in their order, then the rest by name. IP1b (Adam 2026-11-29): every family,
+ *  featured or not, holds all its listed versions, newest release first. The catalog carries no release date (neither
+ *  the snapshot nor the provider's public list), so the release order is the version number in the name (GPT Image
+ *  2.6 > 2.5 > 2 > 1.5 > 1 mini; a name without one last), then the plain one before its variants (shorter name
+ *  first; a developer build right after its plain sibling), then by name, then by mode */
 export function groupImageFamilies(entries: CatalogEntry[]): { groups: ImageGroup[]; versions: ImageVersion[] } {
   const versions = entries.filter(imageListed).map(imageVersionOf);
   const by = new Map<string, ImageGroup>();
   for (const v of versions) {
-    const curated = IMAGE_FEATURED.find((f) => f.key === v.family.key);
-    if (curated && !curated.ids.includes(v.id)) continue;
     const g = by.get(v.family.key) ?? { family: v.family, versions: [] };
     g.versions.push(v);
     by.set(v.family.key, g);
   }
   const groups = [...by.values()];
   for (const g of groups) {
-    const curated = IMAGE_FEATURED.find((f) => f.key === g.family.key);
-    if (curated) g.versions.sort((a, b) => curated.ids.indexOf(a.id) - curated.ids.indexOf(b.id));
-    else
-      g.versions.sort(
-        (a, b) =>
-          versionNumber(b.name) - versionNumber(a.name) ||
-          a.name.length - b.name.length ||
-          a.name.localeCompare(b.name) ||
-          MODE_ORDER.indexOf(a.mode) - MODE_ORDER.indexOf(b.mode),
-      );
+    // a developer build sorts as its plain sibling (the same id without "developer"), right after it
+    const plain = new Map<string, string>();
+    for (const v of g.versions) if (!isDev(v)) plain.set(v.id, v.name);
+    const base = (v: ImageVersion) => plain.get(plainIdOf(v.id)) ?? v.name.replace(/\s+Dev\b/, "");
+    g.versions.sort(
+      (a, b) =>
+        versionNumber(base(b)) - versionNumber(base(a)) ||
+        base(a).length - base(b).length ||
+        base(a).localeCompare(base(b)) ||
+        Number(isDev(a)) - Number(isDev(b)) ||
+        MODE_ORDER.indexOf(a.mode) - MODE_ORDER.indexOf(b.mode),
+    );
   }
   groups.sort((a, b) => a.family.order - b.family.order || a.family.name.localeCompare(b.family.name));
-  // Search lists the rows' versions first (as they read), then a featured family's other versions
+  // Search lists the rows' versions as they read (every listed version is in a row since IP1b; the tail is a safety net)
   const shown = groups.flatMap((g) => g.versions);
   const ids = new Set(shown.map((v) => v.id));
   return { groups, versions: [...shown, ...versions.filter((v) => !ids.has(v.id))] };
