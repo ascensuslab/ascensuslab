@@ -846,7 +846,8 @@ section("R the Carousel (ST2 — CHANGES §7, §9; carousel-plan.json, prices.md
   // card, the sets) on every width — the three panes and the phone's tabs are gone. CR1b repinned: no engine box in the
   // bar; the photo + Trending's newest posts in one row; the styles as 2 × 2 cards; the foot's short count line. CR1c
   // repinned: the Studio's A4 steps — 1 her card + the fixed engine card, 2 the photo card + Trending · My results ·
-  // Upload, 3 the styles as rows pinned with Run
+  // Upload, 3 the styles as rows pinned with Run. CR1d repinned: step 2 is the photo card alone (Upload · Library in
+  // its head), the tabs + grid gone
   const crender = (name: string, phone = false) => {
     const html = renderToStaticMarkup(h(CarouselMode as never, { phone } as never));
     RENDERS.push({ name, html });
@@ -854,16 +855,16 @@ section("R the Carousel (ST2 — CHANGES §7, §9; carousel-plan.json, prices.md
   };
   cstate();
   const empty = crender("carousel empty");
-  check("R empty (CR1c): the bar (Carousel · Image Studio, no engine picker); the three steps (the engine shown fixed); the dashed photo card + the tabs; Slides · 8 slides + Default · 4 × 2; \"Pick a photo to see the price.\" with Run off; the output's drop box with Pick a photo; no sets yet", [
+  check("R empty (CR1d): the bar (Carousel · Image Studio, no engine picker); the three steps (the engine shown fixed); 2 Photo with Upload · Library in its head, the dashed photo card, no tabs or grid; Slides · 8 slides + Default · 4 × 2; \"Pick a photo to see the price.\" with Run off; the output's drop box with Pick a photo; no sets yet", [
     /<div class="bp-title"><span class="t">Carousel<\/span><\/div>/.test(empty), text(empty).includes("1CharacterCharacterNobodyEngineNano Banana 22Photo"), /href="\/studio\/images">Image Studio</.test(empty),
-    text(empty).includes("Drop a photo hereor pick one belowPick a photoTrendingMy resultsUploadNewest carousel postsBrowse all"), /data-plan-count="true">8 slides</.test(empty), />Default · 4 × 2</.test(empty),
+    text(empty).includes("2PhotoUploadLibraryDrop a photo hereor tap to choose a file3") && !/data-grid=|role="tablist"|data-browse/.test(empty), /data-plan-count="true">8 slides</.test(empty), />Default · 4 × 2</.test(empty),
     /data-price="true"[^>]*>Pick a photo to see the price\.</.test(empty), /disabled=""[^>]*data-run="true"/.test(empty),
     text(empty).includes("Drop a photo hereOne photo becomes a set of her, seconds before and after it.Pick a photo"), /class="bp-main empty"/.test(empty), /data-session/.test(empty), /data-start-over/.test(empty),
   ], [true, true, true, true, true, true, true, true, true, true, false, false]);
   cstate({ photo, characterId: ELENA });
   const filled = crender("carousel filled");
   check("R filled: the photo's card (name, where from, it rides), her face tiles (★ first and ringed), the four style rows (box on, name, meaning, − 2 +), 8 dashed slots in the strip, the count line (the breakdown its title) + Run ≈ $0.23", [
-    text(filled).includes("2PhotoElena/ValentineFrom History · run 3c90The original rides with the set as its first picture.Change it"), [...filled.matchAll(/data-face="(\w+)"/g)].map((m) => m[1]), /class="st-qt sc-face on" data-face="f23"/.test(filled),
+    text(filled).includes("2PhotoUploadLibraryElena/ValentineFrom History · run 3c90The original rides with the set as its first picture.3"), [...filled.matchAll(/data-face="(\w+)"/g)].map((m) => m[1]), /class="st-qt sc-face on" data-face="f23"/.test(filled),
     [...filled.matchAll(/class="sc-style on" data-tile="(\w+)" data-on="true"/g)].length, text(filled).includes("NowThe same moment, a breath later.−2+"), /aria-disabled="true" class="fade"[^>]*data-inc="now"/.test(filled),
     [...filled.matchAll(/class="sc-th wait"[^>]*data-state="waiting"/g)].length, /data-price="true" title="8 slides × \$0\.028 · Nano Banana 2 · on your key">8 slides · Nano Banana 2</.test(filled), /class="bp-gen"[^>]*data-run="true">[\s\S]*?Run<span class="pr">≈ \$0\.23<\/span><span class="k">⌘↵<\/span>/.test(filled),
     /class="st-glabel" title="sent only when her face shows in the photo">Face</.test(filled), /disabled=""[^>]*data-run="true"/.test(filled),

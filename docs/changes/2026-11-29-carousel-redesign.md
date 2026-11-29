@@ -51,3 +51,15 @@ Video Studio's new A4 layout (SL1, `docs/changes/2026-11-29-studio-a4-layout.md`
 **Checked:** tsc 0 · lint 0 errors · `npm run build` clean · wan:golden 7/7 · quote:golden 80/80 · studio:ui-golden: the
 Carousel checks green (the run needs `design/` reference files; with placeholders only the 4 checks that read them fail,
 the same 4 as before the change) · renders of empty / filled / making / done at 1440 and 390, light and dark.
+
+## CR1d · No photo picker in step 2 (2026-11-29)
+
+Bartolic, on the live page: "remove the 'pick a photo' thing usually when we go into carousel we already have our chosen
+photo … the trending/my results upload is just trash UI". Step 2 is now the photo card alone:
+- The chosen photo's card as before; with none, the dashed "Drop a photo here · or tap to choose a file" card.
+- **Upload** and **Library** sit in the step's head (swap the photo either way); the whole step still takes a drop.
+- Gone: the "Pick a photo" / "Change it" heading, the Trending · My results · Upload tabs, the grid, Browse all (and
+  their copy, the tile cache and the styles). The output's empty box keeps its one "Pick a photo" button (the full picker).
+
+**Checked:** tsc 0 · lint 0 errors · studio:ui-golden R empty + R filled repinned (CR1d), the rest as on main (the 4
+checks that read `design/` files fail without them) · renders at 1440 and 390, light and dark.
