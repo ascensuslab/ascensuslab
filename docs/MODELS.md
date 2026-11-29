@@ -618,6 +618,9 @@ the schemas and the names stay the snapshot's (`npm run models:sync`). Gate: `np
 ## Favourites + Others (AR4, 2026-10-24)
 *(The catalogue's sections and grid below were replaced by "By family (PG1, 2026-11-29)" at the end of this file; the
 favourites store, the important set and the pickers' lead are unchanged.)*
+*(EV2, 2026-11-29: the favourites are the TEAM's — one list per account, which every seat reads — and only an owner
+seat stars or unstars (PUT / DELETE answer 403 for the others). The Studio engine menu shows them first and stars them
+too; `docs/changes/2026-11-29-ev2-team-favourites.md`.)*
 Daniel, 2026-10-24 (Adam's review): "there's a lot of fucking models … display a couple that are important to us and then have
 others listed as others … maybe add some to the favorites and they are displayed first." No designer round — Hairline's own
 parts, both themes, 1440 + phone. Slice log: `opus5-changes/2026-10-24-adam-review/ar4/`.

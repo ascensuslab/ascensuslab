@@ -8,18 +8,25 @@
 // read from its own inputs (video: resolution range, length range, Audio; image: output size range, reference pictures —
 // /api/models/specs; an unknown fact has no chip), then its list price (PR2: "$0.061–0.25/s", "$0.034/image" — the
 // catalog's price tiers, lib/models/pickerPrice.ts; no price, no chip). EV1 (2026-11-29): a family lists each MODEL
-// once (lib/models/engineVariants.ts) — "Nano Banana 2.1", not four rows of it; a click picks its ★ variant (the best
-// quality for the lowest price), and its variants (Edit, References, the Dev builds) open in a third column on desktop
-// (hover, or the "n ›" button) and in place of the list on the phone. Typing turns the panel into one flat list of every
-// variant, ★ marked. Edit and Blueprints keep Blueprints' ModelMenu.
+// once (lib/models/engineVariants.ts) — "Nano Banana 2.1", not four rows of it; its variants (Edit, References, the Dev
+// builds) open in a third column on desktop (hover, or the "n ›" button) and in place of the list on the phone. The
+// "Recommended" tag marks the variant with the best quality for the lowest price. EV2: the ★ — the team's favourites, the
+// same list as the Playground's (useModelFavourites; one list per account, so the whole team sees it); only an owner
+// stars or unstars (the others see the filled ★). Favourites are listed first ("Favourites"), and a click on a model
+// picks the variant in use, else its favourite, else the recommended one. Typing
+// turns the panel into one flat list of every variant. Edit and Blueprints keep Blueprints' ModelMenu.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { modelLabel } from "@/lib/blueprints";
 import { cachedFetch } from "@/lib/clientCache";
 import type { CatalogEntry, ModelListAnswer } from "@/lib/models/types";
 import { familyLine, monogram, versionMatches, type FamilyGroup, type VideoFamily, type VideoVersion } from "@/lib/models/videoPicker";
 import { ENGINE_KITS, type EngineKind, type EngineKit, type EngineSpecsAnswer } from "@/lib/models/enginePicker";
 import { modelsOf, preferredIds, variantLabels, type EngineModel } from "@/lib/models/engineVariants";
+import { useModelFavourites } from "@/components/playground/useFavourites";
+import Star from "@/components/playground/Star";
+import { STAR_PATH } from "@/components/playground/catalogView";
+import { useTeam } from "@/lib/useTeam";
 import { useIsPhone } from "@/lib/useIsPhone";
 import AnchoredPop from "@/components/ui/AnchoredPop";
 import { Icon } from "@/components/blueprints/bits";
@@ -68,15 +75,23 @@ function Mark({ family, size = 24, icon = "film" }: { family: VideoFamily | null
   );
 }
 
-const STAR_TITLE = "Recommended: the best quality for the lowest price";
-function Star() {
+/** a row: the button that picks, then its actions (the ★, the variants' "n ›") on its right edge — buttons side by side,
+ *  never one inside the other */
+function Row({ main, acts, lit = false, onEnter, onLeave }: { main: ReactNode; acts: ReactNode[]; lit?: boolean; onEnter?: () => void; onLeave: () => void }) {
   return (
-    <svg className="vp-star" width={11} height={11} viewBox="0 0 24 24" fill="currentColor" aria-label="Recommended" role="img">
-      <title>{STAR_TITLE}</title>
-      <path d="M12 3.2l2.7 5.5 6 .9-4.35 4.25 1.03 6L12 17l-5.38 2.85 1.03-6L3.3 9.6l6-.9z" />
-    </svg>
+    <div className={`vp-row a${acts.length}${lit ? " lit" : ""}`} onMouseEnter={onEnter} onMouseLeave={onLeave}>
+      {main}
+      <span className="vp-acts">{acts}</span>
+    </div>
   );
 }
+
+const REC_TITLE = "Recommended: the best quality for the lowest price";
+const Rec = () => (
+  <span className="vp-rec" title={REC_TITLE}>
+    Recommended
+  </span>
+);
 
 export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind; value: string; onPick: (id: string) => void }) {
   const kit = ENGINE_KITS[kind];
@@ -120,7 +135,11 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
   const groupOf = (key: string | null): FamilyGroup | null => groups.find((g) => g.family.key === key) ?? null;
   const side = groupOf(active) ?? groupOf(cur?.family.key ?? null) ?? featured[0] ?? groups[0] ?? null;
   const drilled = phone ? groupOf(drill) : null;
-  const stars = useMemo(() => preferredIds(versions), [versions]);
+  const fav = useModelFavourites();
+  const owner = useTeam().role === "owner";
+  const recs = useMemo(() => preferredIds(versions), [versions]);
+  /** the favourites this Studio lists, the order starred */
+  const favs = useMemo(() => (fav.ids ?? []).map((id) => byId.get(id)).filter((v): v is VideoVersion => v !== undefined), [fav.ids, byId]);
   const sideGroup = phone ? drilled : side;
   const models = useMemo(() => (sideGroup ? modelsOf(sideGroup.versions) : []), [sideGroup]);
   const opened = models.find((m) => m.key === variantsOf && m.variants.length > 1) ?? null;
@@ -162,9 +181,9 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
     const price = kit.price(v.entry);
     return price ? [...kit.chips(specs?.[v.id]), price] : kit.chips(specs?.[v.id]);
   };
-  const chipRow = (v: VideoVersion, tag: string, star: boolean) => (
+  const chipRow = (v: VideoVersion, tag: string) => (
     <span className="vp-chips">
-      {star ? <Star /> : null}
+      {recs.has(v.id) ? <Rec /> : null}
       {tag ? <span className="md">{tag}</span> : null}
       {chipsOf(v).map((c) => (
         <span key={c.key} className={`vp-chip ${c.key}`} title={c.title}>
@@ -173,88 +192,93 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
       ))}
     </span>
   );
-  /** a variant as a row: in Search (`withMark`: the family's mark, the version's name), as a one-variant model, or in
-   *  its model's variants (`label`: "Edit · Dev" for the name, the ★ before it) */
+  /** the ★: an owner's button; for everyone else the filled ★ on a favourite, nothing on the rest */
+  const favBtn = (id: string): ReactNode[] =>
+    owner
+      ? [<Star key="fav" on={fav.isFav(id)} onStar={() => fav.toggle(id)} className="vp-fav" />]
+      : fav.isFav(id)
+        ? [
+            <span key="fav" className="vp-fav on" title="A team favourite" role="img" aria-label="A team favourite">
+              <svg width={13} height={13} viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+                <path d={STAR_PATH} />
+              </svg>
+            </span>,
+          ]
+        : [];
+  /** a variant as a row: in Search and Favourites (`withMark`: the family's mark, the version's name), as a one-variant
+   *  model, or in its model's variants (`label`: "Edit · Dev" for the name) */
   const versionRow = (v: VideoVersion, withMark = false, label?: string) => {
-    const star = stars.has(v.id);
     const on = v.id === value;
-    return (
+    const main = (
       <button
-        key={v.id}
         type="button"
         role="option"
         aria-selected={on}
         className={`bp-mrow vp-ver${on ? " on" : ""}`}
         title={v.entry.name}
         onClick={() => pick(v.id)}
-        onMouseEnter={withMark ? () => restOn(v.family.key) : label === undefined ? () => later(() => setVariantsOf(null)) : undefined}
-        onMouseLeave={withMark || label === undefined ? restOff : undefined}
       >
         {withMark ? <Mark family={v.family} /> : null}
         <span className="tx">
-          {label !== undefined ? (
-            <>
-              <span className="n">
-                {star ? <Star /> : null}
-                {label}
-              </span>
-              {chipRow(v, star ? "Recommended" : "", false)}
-            </>
-          ) : (
-            <>
-              <span className="n">{v.name}</span>
-              {chipRow(v, v.mode, withMark && star)}
-            </>
-          )}
+          <span className="n">{label ?? v.name}</span>
+          {chipRow(v, label !== undefined ? "" : v.mode)}
         </span>
         <span className="ck">{on ? Icon.check(13) : null}</span>
       </button>
     );
+    // hovering: a marked row shows its family beside the list; a one-variant model closes the variants column
+    return (
+      <Row
+        key={v.id}
+        main={main}
+        acts={favBtn(v.id)}
+        onEnter={withMark ? () => restOn(v.family.key) : label === undefined ? () => later(() => setVariantsOf(null)) : undefined}
+        onLeave={restOff}
+      />
+    );
   };
-  /** a model in its family's list: one row; a click picks its ★ variant (or the one in use); "n ›" opens its variants */
+  /** a model in its family's list: one row; a click picks the variant in use, else its favourite, else the recommended
+   *  one; its ★ stars that variant; "n ›" opens its variants */
   const modelRow = (m: EngineModel) => {
     if (m.variants.length === 1) return versionRow(m.variants[0]);
     const labels = variantLabels(m);
     const mine = m.variants.find((v) => v.id === value) ?? null;
-    const shown = mine ?? m.preferred;
+    const shown = mine ?? m.variants.find((v) => fav.isFav(v.id)) ?? m.preferred;
     const lit = opened?.key === m.key;
-    return (
-      <div
-        key={m.key}
-        className={`vp-model${lit ? " lit" : ""}`}
-        onMouseEnter={() => later(() => setVariantsOf(m.key))}
-        onMouseLeave={restOff}
+    const main = (
+      <button
+        type="button"
+        role="option"
+        aria-selected={mine !== null}
+        className={`bp-mrow vp-ver${mine ? " on" : ""}`}
+        title={`${m.name} · ${labels.get(shown.id)}`}
+        onClick={() => pick(shown.id)}
       >
-        <button
-          type="button"
-          role="option"
-          aria-selected={mine !== null}
-          className={`bp-mrow vp-ver${mine ? " on" : ""}`}
-          title={`${m.name} · ${labels.get(shown.id)}`}
-          onClick={() => pick(shown.id)}
-        >
-          <span className="tx">
-            <span className="n">{m.name}</span>
-            {chipRow(shown, labels.get(shown.id) ?? shown.mode, shown === m.preferred)}
-          </span>
-          <span className="ck">{mine ? Icon.check(13) : null}</span>
-        </button>
-        <button
-          type="button"
-          className="vp-more"
-          aria-expanded={lit}
-          aria-label={`${m.name}: ${m.variants.length} variants`}
-          title={`${m.variants.length} variants`}
-          onClick={() => {
-            restOff();
-            setVariantsOf(lit && !phone ? null : m.key);
-          }}
-        >
-          <span>{m.variants.length}</span>
-          <span className="vp-go">{Icon.chevron(11)}</span>
-        </button>
-      </div>
+        <span className="tx">
+          <span className="n">{m.name}</span>
+          {chipRow(shown, labels.get(shown.id) ?? shown.mode)}
+        </span>
+        <span className="ck">{mine ? Icon.check(13) : null}</span>
+      </button>
     );
+    const more = (
+      <button
+        key="more"
+        type="button"
+        className="vp-more"
+        aria-expanded={lit}
+        aria-label={`${m.name}: ${m.variants.length} variants`}
+        title={`${m.variants.length} variants`}
+        onClick={() => {
+          restOff();
+          setVariantsOf(lit && !phone ? null : m.key);
+        }}
+      >
+        <span>{m.variants.length}</span>
+        <span className="vp-go">{Icon.chevron(11)}</span>
+      </button>
+    );
+    return <Row key={m.key} main={main} acts={[...favBtn(shown.id), more]} lit={lit} onEnter={() => later(() => setVariantsOf(m.key))} onLeave={restOff} />;
   };
   const variantsHead = (m: EngineModel) => (
     <div className="vp-sidehd">
@@ -270,9 +294,7 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
     return (
       <>
         {m.variants.map((v) => versionRow(v, false, labels.get(v.id) ?? v.mode))}
-        <p className="vp-note">
-          <Star /> {STAR_TITLE}.
-        </p>
+        <p className="vp-note">Recommended: the best quality for the lowest price.{owner ? " ★ makes one a team favourite: listed first here and in the Playground, for everyone." : ""}</p>
       </>
     );
   };
@@ -347,6 +369,8 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
     body = (
       <div className={`vp-cols${opened ? " three" : ""}`}>
         <div className="vp-col" role="listbox" aria-label="Models">
+          {favs.length ? <div className="bp-mgrp">Favourites</div> : null}
+          {favs.map((v) => versionRow(v, true))}
           {featured.length ? <div className="bp-mgrp">Featured</div> : null}
           {featured.map(familyRow)}
           {rest.length ? <div className="bp-mgrp">All models</div> : null}

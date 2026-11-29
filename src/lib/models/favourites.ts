@@ -17,6 +17,7 @@ export const FAV_WORDS = {
   unknown: (id: string) => `No model \`${id}\` — star one from the Playground.`,
   full: `Up to ${FAV_MAX} favourites — remove one first.`,
   badBody: "Send { model } — the model's id.",
+  ownerOnly: "Only an owner can change the team's favourites.",
 } as const;
 
 export type FavouritesAnswer = { available: true; ids: string[] } | { available: false; ids: [] };
