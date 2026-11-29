@@ -80,3 +80,22 @@ build clean.
 pictures, Image and Video Studio, 1440 light + dark and 390 light: Use again, Engine · character and the 3 thumbnails in view with no
 panel scroll (panel 535 px = the picture area), the prompt box scrolls on its own, Copy → Copied; 0 console errors, no horizontal
 scroll. The page was deleted afterwards and never committed. **Not verified:** a logged-in walk; the clipboard's content itself.
+
+## SL1c · Step 3 taller by its top edge (2026-11-29, agency agent)
+
+**Ask (Adam):** long prompts meant scrolling inside a small box. **Now:** step 3 has a grab bar on its top hairline (`role="separator"`,
+"Resize the prompt", `cursor: ns-resize`). Dragging it up makes the step taller and the extra goes to the prompt box only; Settings,
+Tries and Generate stay at the foot. Dragging down shrinks it back to today's size (the least). The most: the step's top at the middle
+of the window (50 % of its height, Adam's correction), so step 1 always shows and step 2 scrolls behind. Double-click = the default;
+with the bar focused, ↑ ↓ move 24 px. The chosen extra is kept per person (`useTeam().actor.id`) and per Studio in localStorage
+(`studio-play:v1:<studio>:prompt-grow:<id>`, try/catch); the window's size and the step's own content (Settings opened) clamp what
+shows, not what was chosen. The box's own corner grip is gone. Phone (≤ 700): no bar, today's compact step (still sticky). Files:
+`usePromptGrow.ts` (new), `StudioPlay.tsx` (the bar), `play.css` (the SL1c rules).
+**Gates:** tsc 0 · lint 0 errors (45 warnings, none new) · wan:golden 7/7 · studio:play-golden 47/47 · edit:golden 25/25 (no repin) ·
+build clean.
+**Walk:** the real StudioPlay on a throwaway public page with stand-in reads (writes refused), a 2,600-character prompt and 2 pictures,
+Image and Video Studio, 1440 × 900 light + dark and 390 light, real mouse and key events: default top 636 px (prompt 98) → dragged to the
+max, top 450 = 50 % (prompt 284) → down to the min (636 / 98) → double-click back to 636 → ↑ ×3 = +72, ↓ = +48 → reload keeps +48 →
+window 700 high: top 350 (50 %), back to 900: 450 again. Generate stayed at 886 throughout. 0 console errors, no horizontal scroll;
+390: no bar, the box 76 px, the step still sticky. The page was deleted afterwards and never committed. **Not verified:** a logged-in
+walk (the person's id in the key; the walk had none, so the key ended in `me`); Safari / touch screens at desktop width.

@@ -334,6 +334,17 @@ html[data-theme="dark"] .st-engmk.mono{filter:invert(1)}
 .st-s3 .bp-prompt{min-height:84px;max-height:32vh}
 .st-s3 .bp-atlist{top:auto;bottom:calc(100% - 6px)}
 .st-s3pics{display:none}
+/* SL1c · step 3 taller by its top edge (2026-11-29, Adam): a grab bar on the step's hairline; the extra goes to the prompt box
+   (--st-ph = its height while grown, set by usePromptGrow.ts), Settings, Tries and Generate stay at the foot; the box's own
+   corner grip is gone (it fought the bar). No bar on the phone. */
+@media (min-width:701px){.st-s3{position:relative}} /* the phone keeps the foot's sticky pin */
+.st-s3 .bp-prompt{resize:none}
+.st-s3.grown .bp-prompt{height:var(--st-ph);max-height:none}
+.st-s3grip{position:absolute;z-index:3;left:0;right:0;top:-6px;height:12px;display:flex;align-items:center;justify-content:center;cursor:ns-resize;touch-action:none;outline:none}
+.st-s3grip>span{width:36px;height:4px;border-radius:var(--r-media);background:var(--m-faint);opacity:.55;transition:opacity .12s,width .12s}
+.st-s3grip:hover>span,.st-s3grip:active>span,html.st-resizing .st-s3grip>span{width:48px;opacity:1}
+.st-s3grip:focus-visible>span{width:48px;opacity:1;background:var(--m-ink)}
+html.st-resizing,html.st-resizing *{cursor:ns-resize !important;user-select:none !important}
 .st-sets{display:flex;flex-direction:column}
 .st-setsbtn{appearance:none;border:0;margin:0;background:transparent;font:inherit;color:inherit;cursor:pointer;height:var(--h-ctl);padding:0 8px 0 10px;
   border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--m-edge-2);display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:500}
@@ -392,6 +403,7 @@ html[data-theme="dark"] .st-engmk.mono{filter:invert(1)}
   .st-s3pics .th{width:24px;height:32px}
   .st-s3pics .n{display:none}
   .st-s3 .bp-athint{display:none}
+  .st-s3grip{display:none}
   .st-s3 .bp-prompt{height:76px;min-height:56px;max-height:24vh;font-size:16px}
   .st-sets .st-settings{max-height:40vh}
 }

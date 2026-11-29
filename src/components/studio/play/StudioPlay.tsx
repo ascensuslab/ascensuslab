@@ -46,6 +46,8 @@ import Lightbox from "@/components/lightbox/Lightbox";
 import type { LbItem } from "@/components/lightbox/lightboxModel";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { useMediaSize } from "./useMediaSize";
+import { usePromptGrow } from "./usePromptGrow";
+import { useTeam } from "@/lib/useTeam";
 import { DropHint, useMediaDrop } from "@/components/ui/useMediaDrop";
 import { moved, useReorder } from "@/components/ui/useReorder";
 import ShapePicker from "./ShapePicker";
@@ -500,6 +502,9 @@ export default function StudioPlay({ studio, videoModels }: {
   /** "Add pictures": the tab on show (null = hers when she is picked, else Trending) */
   const [addTab, setAddTab] = useState<"her" | "tpl" | "trending" | "upload" | null>(null);
   const [setsOpen, setSetsOpen] = useState(false);
+  // SL1c: step 3 taller by its top edge (desktop), kept per person and per Studio
+  const me = useTeam().actor.id;
+  const s3 = usePromptGrow({ on: !phone && !!draft, studio, who: me });
   const useAgain = () => {
     if (!shown || !draft || !shownRead || shownRead === "none") return;
     const d = openedDraft({ ...shownRead.view, model: shownRead.model, characterId: null }, draft);
@@ -723,7 +728,12 @@ export default function StudioPlay({ studio, videoModels }: {
             </section>
           </div>
           {/* SL1 · step 3, pinned: the prompt (its template menu), the settings folded, the tries and Generate */}
-          <div className="bp-foot st-foot st-s3">
+          <div ref={s3.ref} className={`bp-foot st-foot st-s3${s3.grown ? " grown" : ""}`} style={s3.style}>
+            {s3.handle ? (
+              <div className="st-s3grip" role="separator" aria-orientation="horizontal" aria-label="Resize the prompt" title="Drag to make the prompt taller · double-click for the default" tabIndex={0} {...s3.handle}>
+                <span aria-hidden />
+              </div>
+            ) : null}
             <div className="st-sthd">
               <span className="st-no">3</span>
               <b>Prompt</b>
