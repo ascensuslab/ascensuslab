@@ -485,6 +485,18 @@ export default function StudioPlay({ studio, videoModels }: {
     };
   }, [shownId, shownEnded, shownModel, shownRead]);
   const shownUsed = shownRead && shownRead !== "none" ? openedDraft({ ...shownRead.view, model: shownRead.model, characterId: null }, newDraft()) : null;
+  // SL1b: "Copy" on the side panel's prompt — the try it was pressed on, so "Copied" leaves with it
+  const [copiedTry, setCopiedTry] = useState<string | null>(null);
+  const copiedT = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (copiedT.current) clearTimeout(copiedT.current);
+  }, []);
+  const copyPrompt = (id: string, text: string) => {
+    void navigator.clipboard?.writeText(text).catch(() => {});
+    setCopiedTry(id);
+    if (copiedT.current) clearTimeout(copiedT.current);
+    copiedT.current = setTimeout(() => setCopiedTry(null), 1400);
+  };
   /** "Add pictures": the tab on show (null = hers when she is picked, else Trending) */
   const [addTab, setAddTab] = useState<"her" | "tpl" | "trending" | "upload" | null>(null);
   const [setsOpen, setSetsOpen] = useState(false);
@@ -854,9 +866,16 @@ export default function StudioPlay({ studio, videoModels }: {
                     <div className="bp-note">What this try was sent with could not be read.</div>
                   ) : (
                     <>
+                      {/* SL1b: Use again, the engine and the pictures stay on top; the prompt takes what is left and scrolls in its box */}
+                      <button type="button" className="bp-hbtn st-again" onClick={useAgain} title="Put this try's engine, character, pictures, prompt and settings back in the steps">
+                        {Icon.undo(12)} Use again
+                      </button>
                       <div className="st-infosec">
-                        <span className="k">Prompt</span>
-                        <p className="st-infoprompt">{shownUsed.prompt.trim() ? promptParts(shownUsed.prompt) : <span className="none">No prompt</span>}</p>
+                        <span className="k">{shownUsed.characterId ? "Engine · character" : "Engine"}</span>
+                        <span className="v">
+                          {modelLabel(shownUsed.model)}
+                          {shownUsed.characterId ? ` · ${characters?.find((c) => c.id === shownUsed.characterId)?.name ?? "her"}` : ""}
+                        </span>
                       </div>
                       {usedPictures(shownUsed.pictures).length ? (
                         <div className="st-infosec">
@@ -871,16 +890,25 @@ export default function StudioPlay({ studio, videoModels }: {
                           </span>
                         </div>
                       ) : null}
-                      <div className="st-infosec">
-                        <span className="k">Engine</span>
-                        <span className="v">
-                          {modelLabel(shownUsed.model)}
-                          {shownUsed.characterId ? ` · ${characters?.find((c) => c.id === shownUsed.characterId)?.name ?? "her"}` : ""}
+                      <div className="st-infosec st-infoprsec">
+                        <span className="st-infohd">
+                          <span className="k">Prompt</span>
+                          {shownUsed.prompt.trim() ? (
+                            <button type="button" className="bp-hbtn st-copy" onClick={() => copyPrompt(shown.id, shownUsed.prompt)} title="Copy this try's prompt">
+                              {copiedTry === shown.id ? (
+                                <>
+                                  {Icon.check(11)} Copied
+                                </>
+                              ) : (
+                                "Copy"
+                              )}
+                            </button>
+                          ) : null}
                         </span>
+                        <p className="st-infoprompt" tabIndex={0}>
+                          {shownUsed.prompt.trim() ? promptParts(shownUsed.prompt) : <span className="none">No prompt</span>}
+                        </p>
                       </div>
-                      <button type="button" className="bp-hbtn st-again" onClick={useAgain} title="Put this try's engine, character, pictures, prompt and settings back in the steps">
-                        {Icon.undo(12)} Use again
-                      </button>
                     </>
                   )}
                 </aside>
