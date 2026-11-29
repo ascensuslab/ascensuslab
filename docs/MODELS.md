@@ -616,6 +616,8 @@ of" — `/api/models` `pricesAsOf`, `list_models` `prices_as_of`; no Costs UI re
 the schemas and the names stay the snapshot's (`npm run models:sync`). Gate: `npm run quote:golden`.
 
 ## Favourites + Others (AR4, 2026-10-24)
+*(The catalogue's sections and grid below were replaced by "By family (PG1, 2026-11-29)" at the end of this file; the
+favourites store, the important set and the pickers' lead are unchanged.)*
 Daniel, 2026-10-24 (Adam's review): "there's a lot of fucking models … display a couple that are important to us and then have
 others listed as others … maybe add some to the favorites and they are displayed first." No designer round — Hairline's own
 parts, both themes, 1440 + phone. Slice log: `opus5-changes/2026-10-24-adam-review/ar4/`.
@@ -897,3 +899,31 @@ the manifest sorted / unique / its bytes / every family and pair in it, nothing 
 middleware's `.webp` skip, the grid / list / phone drawing `/models/<dev>__<fam>.webp` as is; repins — H's pictures, waveform,
 VideoStill and cover-Referer checks (today's chain now read on the same rows with no file), J3's swap still, J7's glyph, K4's chat
 row) · `models:golden` 164 · `wan:golden` 7/7.
+
+## By family (PG1, 2026-11-29)
+Adam, 2026-11-29 (his approved prototype): the Playground lists the models **by family, newest version first**, in two views
+the user picks. **Supersedes** for the catalogue's look: AR4's Important / Others sections, VT3's corner grid / list / − / +,
+and PC1's pictures on the tiles (the rows keep `picture` for the model pages, Trending and Saved; `catalogSections`,
+`important.json` and `pickerLead` stay the pickers'). `docs/changes/2026-11-29-playground-families.md`.
+
+- **The families** (`src/lib/models/families.ts`, pure): a media model through the Studio pickers' rules (`videoPicker
+  familyOf` / `imagePicker imageFamilyOf`) + the audio / extra rules there; a chat model by its maker + its name's first
+  word (Claude, Gemini, GPT …); the GPU worker = "Face swap". In a family the newest first (the version number in the name;
+  a chat model's = its release day; the plain build before a `-developer` one); twins get their id's tail
+  ("Nano Banana 2.1 · References"). The families: **`PLAYGROUND_FEATURED`** (seedance, wan, nano-banana, gpt-image,
+  seedream, kling — one constant) on top, then the media families, then the chat makers by their newest release.
+- **A · Families list** (the default): a row per family (mark, name, "maker · N versions", Newest <version> + its price
+  + its date, the kinds, ›); a click opens its versions in place (name · date · input → output · price + badge · ★ · Try;
+  12, then "Show all N" past 14). **B · Family sections**: a head per family and its version cards (4, then "+N Show all").
+  Favourites (the ★, the order starred) lead both. The **switch** (two icon segments, "Families list" / "Family
+  sections") sits on the title row left of "Search models"; the choice is kept on the device (`localStorage`
+  `rs.playground.catalog` = `{ view }`). The filters and the search apply to both: a family shows while one of its versions
+  matches; a word in its name keeps every version (closed), a word in a version opens the family on the matches.
+- **Dates**: an Atlas model "Added <d MMM yyyy>" = `src/lib/models/added.json` (id → day; the EARLIEST `Last-Modified` of
+  its cover / schema / readme — HEAD only, 8 at a time; git first-seen of the snapshot only when no header answers; the
+  first snapshot's ids with none get no date). `npm run models:added` backfills; `models:sync` dates the ids new since the
+  last snapshot the same way and never changes a stored day; the daily Action commits `added.json`. A chat model
+  "Released <d MMM yyyy>" = OpenRouter's `created`. **New** = dated less than 14 days ago.
+- **Gates**: `models:page-golden` 320 → 308 (H, J7, K4, PC repinned for the families / views / dates; the grid, list,
+  CatalogTools and tile-picture renders went) · `models:golden` 166 → 169 (added.json: format, ids, the entry's `added`;
+  the llmEntryOf pin + `released`).

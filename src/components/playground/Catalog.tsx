@@ -1,117 +1,73 @@
 "use client";
 
-// The Playground's models catalogue /playground. Browse every model by what it does (input → output) and open one to
-// try it. ONE catalogue over every provider (GET /api/models?providers=all — media models, chat models, the GPU worker).
-// Desktop: the Filters rail (220 px glass: Input Text · Image · Video · Audio; Output Image · Video · Audio · Text;
-// "Used in my workflows"; Provider (one row per provider, with counts); while any language model is in play "Language
-// models" (JSON answers · Free); "Clear"), the title row ("Models" + "413 models · showing N"), the grid (square tiles,
-// N [9, 7, 6, 5] default 7, 2 px gaps: the picture with the "used" badge, the caption — the input icon(s) → the output
-// icon + the capability, the name, the price "$0.0612 / s · your key" with a quiet `.pg-prov` badge) or the list. The grid
-// / list toggle and − / + live in the shell's corner control (ViewTools.tsx — CatalogTools through useViewTools); the
-// main column keeps 68 px at its foot so the last row scrolls clear of it. The view and size persist on this device.
-// Sections: Favourites (the user's own ★, the order starred — useFavourites; "not available yet" until the favourites
-// table exists), the important set (src/lib/models/important.json), then a collapsed "Others N" row that opens the rest,
-// with a search box (a word filters every section and opens the matching Others). The filters apply to every section
-// (an empty one hides). A ★ on every tile (shown on hover, always when on; always on the phone). A twin's tile carries
-// one line under its name saying what it is for (catalogView.forLineOf).
-// The picture: the model's designed file, else its family's (public/models/<slug>.webp — catalogView.pictureOf over the
-// generated manifest modelPictures.ts), drawn as it is; else the account's newest still made with the model, else the
-// model's own cover; with none, an audio model is a waveform, a chat model / the GPU worker its output's glyph. The
-// provider's own models read "<brand>/…".
-// A chat model's tile opens /playground/llm/<id>; the face swap's opens the Studio (`external`).
-// Phone: one sideways row of 36 px toggles, the meta row with Clear (only while a filter is on), two cards across (no
-// list, no − / +, no corner control).
+// The Playground's models catalogue /playground. ONE catalogue over every provider (GET /api/models?providers=all — media
+// models, chat models, the GPU worker), by FAMILY, newest version first (PG1, Adam 2026-11-29 — the approved prototype;
+// docs/changes/2026-11-29-playground-families.md; the families and their order: lib/models/families.ts).
+// Desktop: the Filters rail (220 px glass: Input Text · Image · Video · Audio; Output Image · Video · Audio · Text; "Used
+// in my workflows"; Provider (one row per provider, with counts); while any language model is in play "Language models"
+// (JSON answers · Free); "Clear"), the title row ("Models" + "889 models · showing N in F families", then on the right the
+// view switch and "Search models"), then the families in one of two views the user picks (remembered on this device):
+//   A · Families list   — one row per family (its mark, name, "<maker> · N versions", "Newest <version>" + its price and
+//                         date, the output kinds, a chevron); a row opens in place on its versions, newest first (name +
+//                         New, the date, input → output, the price + the provider's badge, ★, Try); 12 shown, then
+//                         "Show all N".
+//   B · Family sections — each family a section head with its newest versions as small cards (4, then a "+N Show all"
+//                         card that opens the rest).
+// Sections in both: Favourites (the user's ★ versions, the order starred), Featured (families.ts PLAYGROUND_FEATURED),
+// All families. The filters keep a version when it matches (catalogView.matchesFilters); a family shows while any of its
+// versions does. A search word that names the family keeps all its versions (closed in A); one that names versions keeps
+// those and opens the family in A. Try and a card open the model's page (a chat model's /playground/llm/<id>, the face
+// swap's the Studio) — nothing runs from the list.
+// Phone: one sideways row of 36 px toggles (the filters), the meta row with Clear (only while a filter is on), then the
+// search + the view switch, one column.
 
 import Link from "next/link";
 import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import VideoStill from "@/components/ui/VideoStill";
-import { VT_ICON, ViewToolsView, VtButton, VtDivider, useViewTools } from "@/components/shell/ViewTools";
-import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { useIsPhone } from "@/lib/useIsPhone";
 import {
   ARROW_PATH,
   CAT_COPY,
   CHECK_PATH,
-  COLS,
-  DEFAULT_Z,
   IN_TYPES,
   NO_FILTERS,
   OUT_TYPES,
-  STAR_PATH,
   TYPE_ICON,
-  VIEW_ICON,
-  WAVE,
   WORKFLOW_PATH,
   catalogRows,
-  catalogSections,
-  clampZ,
   filterCounts,
   matchesFilters,
   priceLine,
-  tileLabel,
   type CatFilters,
-  type CatLayout,
   type CatRow,
-  type CatSections,
   type FilterCounts,
   type InType,
   type OutType,
 } from "@/components/playground/catalogView";
 import { PROVIDERS, PROVIDER_LIST, type ProviderId } from "@/lib/providers";
+import { dayLabel, groupFamilies, isFeatured, isRecent, type FamilyBlock, type ModelFamily } from "@/lib/models/families";
+import { monogram } from "@/lib/models/videoPicker";
 import { useAccountOutputs, useCatalogLists, useUsedCounts } from "@/components/playground/usePlaygroundData";
 import { useModelFavourites } from "@/components/playground/useFavourites";
 import Star from "@/components/playground/Star";
 
 const PREF_KEY = "rs.playground.catalog";
+/** the two views (A · Families list, B · Family sections) */
+export type CatView = "families" | "sections";
+const VIEWS: readonly { id: CatView; label: string; icon: string }[] = [
+  { id: "families", label: CAT_COPY.viewFamilies, icon: "M4 6h16 M4 12h16 M4 18h16" },
+  { id: "sections", label: CAT_COPY.viewSections, icon: "M4 5h16 M4 10h7v9H4z M13 10h7v9h-7z" },
+];
+/** A: versions shown before "Show all" (a family of at most A_LIMIT + 2 shows them all) · B: cards before the "+N" card */
+export const A_LIMIT = 12;
+export const B_LIMIT = 4;
+const KIND_ORDER = ["Image", "Video", "Audio", "Text", "3D"] as const;
+const SEARCH_PATH = "M11 4.5a6.5 6.5 0 1 1 0 13a6.5 6.5 0 0 1 0-13z M20 20l-4.2-4.2";
 
-function Icon({ d, size, stroke = 1.9, className, style }: { d: string; size: number; stroke?: number; className?: string; style?: React.CSSProperties }) {
+function Icon({ d, size, stroke = 1.9, className }: { d: string; size: number; stroke?: number; className?: string }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" className={className} style={style} aria-hidden>
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
       <path d={d} />
     </svg>
-  );
-}
-
-/** the tile's picture: a designed / family file as it is (our own square: no thumb, no Referer rule, never hidden);
- *  else the account's still through thumbUrl / VideoStill, the cover as it is */
-function Picture({ r }: { r: CatRow }) {
-  const [gone, setGone] = useState(false);
-  if (r.designed && r.picture) {
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img className="pg-pic designed" src={r.picture} alt="" loading="lazy" decoding="async" draggable={false} />;
-  }
-  if (!r.picture && (r.external || r.kind === "llm")) {
-    // a chat model (text) or the GPU worker with no still of the account's yet: its output's glyph
-    return (
-      <div className="pg-glyph" aria-hidden>
-        <Icon d={TYPE_ICON[r.cap.out]} size={34} stroke={1.3} />
-      </div>
-    );
-  }
-  if (!r.picture) {
-    return (
-      <div className="pg-wave" aria-hidden>
-        {WAVE.map((h, i) => (
-          <span key={i} style={{ height: h }} />
-        ))}
-      </div>
-    );
-  }
-  if (r.own && r.video) return <VideoStill src={r.picture} hoverPlay={false} className="pg-pic" />;
-  if (gone) return null;
-  return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      className="pg-pic"
-      src={r.own ? thumbUrl(r.picture, 400) : r.picture}
-      alt=""
-      loading="lazy"
-      decoding="async"
-      draggable={false}
-      // the cover's host refuses a request that carries another site's Referer (hotlink protection: 403)
-      referrerPolicy={r.own ? undefined : "no-referrer"}
-      onError={r.own ? thumbFallback : () => setGone(true)}
-    />
   );
 }
 
@@ -124,7 +80,7 @@ function Prov({ p }: { p: ProviderId }) {
   );
 }
 
-/** the caption's first line: the input icon(s) → the output icon + the capability */
+/** input icon(s) → output icon + the capability */
 function Does({ r, size }: { r: CatRow; size: number }) {
   return (
     <span className="does">
@@ -140,81 +96,128 @@ function Does({ r, size }: { r: CatRow; size: number }) {
   );
 }
 
-const Tile = memo(function Tile({ r, fav, onStar }: { r: CatRow; fav: boolean; onStar: (id: string) => void }) {
+function Price({ r }: { r: CatRow }) {
   return (
-    <div className={`pg-cell${fav ? " fav" : ""}`}>
-      <Link href={r.href} className="pg-tile" title={r.shownId} aria-label={tileLabel(r)} data-model={r.shownId}>
-        <span className="media">
-          <Picture r={r} />
-          {r.used > 0 && (
-            <span className="used" title={CAT_COPY.usedTitle(r.used)}>
-              <Icon d={WORKFLOW_PATH} size={10} stroke={2.2} />
-              {r.used}
-            </span>
-          )}
+    <span className="pg-price">
+      {r.price.main && <b>{r.price.main}</b>}
+      <span className="u">{r.price.unit}</span>
+    </span>
+  );
+}
+
+/** "Added 5 Nov 2026" / "Released 2 Oct 2026" — nothing when the day is unknown */
+function When({ r }: { r: CatRow }) {
+  return r.date ? (
+    <span className="pg-when">
+      {r.date.word} {dayLabel(r.date.ymd)}
+    </span>
+  ) : null;
+}
+
+/** the "New" tag: dated less than 14 days ago */
+function New({ r, now }: { r: CatRow; now: number }) {
+  return r.date && isRecent(r.date.ymd, now) ? (
+    <span className="pg-new" title={CAT_COPY.newTitle(r.date.word)}>
+      {CAT_COPY.newTag}
+    </span>
+  ) : null;
+}
+
+/** used in the account's workflows: the workflow icon + the count */
+function Used({ r }: { r: CatRow }) {
+  return r.used > 0 ? (
+    <span className="pg-used" title={CAT_COPY.usedTitle(r.used)}>
+      <Icon d={WORKFLOW_PATH} size={10} stroke={2.2} />
+      {r.used}
+    </span>
+  ) : null;
+}
+
+/** the family's mark (public/studio/marks/<file>; a one-colour mark inverts in dark), else its monogram */
+function Mark({ f, small }: { f: ModelFamily; small?: boolean }) {
+  return f.mark ? (
+    <span className={`pg-mk${small ? " sm" : ""}`} aria-hidden>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img className={f.mono ? "mono" : undefined} src={`/studio/marks/${f.mark}`} alt="" draggable={false} />
+    </span>
+  ) : (
+    <span className={`pg-mk mg${small ? " sm" : ""}`} aria-hidden>
+      {monogram(f.name)}
+    </span>
+  );
+}
+
+/** the output kinds a family's versions make */
+function Kinds({ vs }: { vs: readonly CatRow[] }) {
+  const kinds = KIND_ORDER.filter((k) => vs.some((r) => r.cap.out === k));
+  return (
+    <span className="pg-kinds">
+      {kinds.map((k) => (
+        <span key={k} className="kind">
+          <Icon d={TYPE_ICON[k]} size={11} />
+          {k}
         </span>
-        <span className="cap-box">
-          <Does r={r} size={12} />
-          <span className="nm">{r.name}</span>
-          {r.forLine && (
-            <span className="for" title={r.forLine}>
-              {r.forLine}
-            </span>
-          )}
-          <span className="pr">
-            {r.price.main && <b>{r.price.main}</b>}
-            <span className="u">{r.price.unit}</span>
-            <Prov p={r.provider} />
-          </span>
-        </span>
-      </Link>
-      <Star on={fav} onStar={() => onStar(r.id)} />
+      ))}
+    </span>
+  );
+}
+
+const famLine = (f: ModelFamily, n: number) => [f.maker, CAT_COPY.versions(n)].filter(Boolean).join(" · ");
+
+type RowProps = { r: CatRow; fav: boolean; onStar: (id: string) => void; now: number };
+
+/** A · a version row: name (+ New, used) · date · input → output · price + badge · ★ · Try */
+const VersionRow = memo(function VersionRow({ r, fav, onStar, now }: RowProps) {
+  return (
+    <div className="pg-vrow" data-model={r.shownId}>
+      <span className="vn">
+        <Link href={r.href} title={r.forLine ?? r.name}>
+          {r.vname}
+        </Link>
+        <New r={r} now={now} />
+        <Used r={r} />
+      </span>
+      <span className="dt">
+        <When r={r} />
+      </span>
+      <span className="task">
+        <Does r={r} size={13} />
+      </span>
+      <span className="pp">
+        <Price r={r} />
+        <Prov p={r.provider} />
+      </span>
+      <span className="act">
+        <Star on={fav} onStar={() => onStar(r.id)} className="pg-vstar" />
+        <Link href={r.href} className="pg-try" aria-label={CAT_COPY.tryLabel(r.vname, r.cap.cap)}>
+          {CAT_COPY.try}
+        </Link>
+      </span>
     </div>
   );
 });
 
-const ListRow = memo(function ListRow({ r, fav }: { r: CatRow; fav: boolean }) {
+/** B · a version card: input → output · name (+ New, used) · date · price + badge; the card opens the model, ★ beside */
+const VersionCard = memo(function VersionCard({ r, fav, onStar, now }: RowProps) {
   return (
-    <Link href={r.href} className="pg-lrow" aria-label={tileLabel(r)} data-model={r.shownId}>
-      <span className="m">
-        <span className="th">{(r.picture || r.external || r.kind === "llm") && <Picture r={r} />}</span>
-        <span className="t">
-          <b>
-            {fav && (
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" className="fv" aria-label={CAT_COPY.favourites}>
-                <path d={STAR_PATH} />
-              </svg>
-            )}
-            {r.name}
-          </b>
-          <span className="id">{r.shownId}</span>
+    <div className="pg-card" data-model={r.shownId}>
+      <Link href={r.href} className="in" title={r.forLine ?? r.name} aria-label={`${r.vname} · ${r.cap.cap} · ${priceLine(r.price)}`}>
+        <span className="task">
+          <Does r={r} size={12} />
         </span>
-      </span>
-      <span className="d">
-        {r.cap.ins.map((t) => (
-          <span key={t} className="chip">
-            <Icon d={TYPE_ICON[t]} size={13} />
-            {t}
-          </span>
-        ))}
-        <Icon d={ARROW_PATH} size={12} stroke={2.4} className="arr" />
-        <span className="chip out">
-          <Icon d={TYPE_ICON[r.cap.out]} size={13} />
-          {r.cap.out}
+        <span className="cn">
+          <span className="t">{r.vname}</span>
+          <New r={r} now={now} />
+          <Used r={r} />
         </span>
-        {r.forLine && (
-          <span className="for" title={r.forLine}>
-            {r.forLine}
-          </span>
-        )}
-      </span>
-      <span className="p">
-        {priceLine(r.price)}
-        <Prov p={r.provider} />
-      </span>
-      <span className="u">{CAT_COPY.usedCell(r.used)}</span>
-      <Icon d="M9 6l6 6-6 6" size={12} stroke={2.2} className="chev" />
-    </Link>
+        <When r={r} />
+        <span className="pr">
+          <Price r={r} />
+          <Prov p={r.provider} />
+        </span>
+      </Link>
+      <Star on={fav} onStar={() => onStar(r.id)} className="pg-cstar" />
+    </div>
   );
 });
 
@@ -222,136 +225,291 @@ function Box({ on }: { on: boolean }) {
   return <span className={`box${on ? " on" : ""}`}>{on && <Icon d={CHECK_PATH} size={10} stroke={3.2} />}</span>;
 }
 
+/** the view switch: two icon segments, "Families list" · "Family sections" */
+export function ViewSwitch({ view, onView, phone }: { view: CatView; onView?: (v: CatView) => void; phone?: boolean }) {
+  return (
+    <div className={`hl-segc pg-vsw${phone ? " s36" : ""}`} role="group" aria-label={CAT_COPY.viewLabel}>
+      {VIEWS.map((v) => {
+        const on = v.id === view;
+        return (
+          <button key={v.id} type="button" className={on ? "on" : undefined} aria-pressed={on} aria-label={v.label} title={v.label} data-view={v.id} onClick={() => onView?.(v.id)}>
+            <Icon d={v.icon} size={phone ? 17 : 15} stroke={1.8} />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export type CatalogViewProps = {
   total: number;
   /** the catalog's rows (the filter counts are theirs) */
   rows: readonly CatRow[];
-  /** Favourites · the important set · Others (catalogSections); absent = every row as one grid */
-  sections?: CatSections;
-  /** the Others section is open */
-  others?: boolean;
-  onOthers?: () => void;
-  /** the user's favourites (ids) and the ★ */
-  favs?: ReadonlySet<string>;
+  /** the user's favourites, the order starred (the Favourites section) and the ★ */
+  favourites?: readonly string[] | null;
   onStar?: (id: string) => void;
   counts: FilterCounts;
   filters: CatFilters;
-  layout: CatLayout;
-  z: number;
+  view: CatView;
+  onView?: (v: CatView) => void;
   phone: boolean;
   onIn: (t: InType) => void;
   onOut: (t: OutType) => void;
   onUsed: () => void;
   onClear: () => void;
-  /** the Provider rows, the language models' two (JSON answers · Free), the Others head's search */
+  /** the Provider rows, the language models' two (JSON answers · Free), the search */
   onProvider?: (p: ProviderId) => void;
   onJson?: () => void;
   onFree?: () => void;
   onQuery?: (q: string) => void;
+  /** "now" for the New tag (the golden pins it; the page reads the clock) */
+  now?: number;
+  /** A: the families open at first paint (the golden) */
+  initialOpen?: readonly string[];
 };
 
 function Chev({ open }: { open: boolean }) {
-  return <Icon d={open ? "M6 9l6 6 6-6" : "M9 6l6 6-6 6"} size={12} stroke={2.2} className="chev" />;
+  return <Icon d="M9 6l6 6-6 6" size={16} stroke={2} className={`chev${open ? " open" : ""}`} />;
 }
 
-const NO_FAVS: ReadonlySet<string> = new Set();
 const noStar = () => {};
+type Shown = { block: FamilyBlock<CatRow>; vs: CatRow[]; hit: boolean };
+const words = (q: string) => q.toLowerCase().split(/\s+/).filter(Boolean);
+const famHay = (f: ModelFamily) => `${f.name} ${f.maker}`.toLowerCase();
+const rowHay = (r: CatRow) => [r.vname, r.name, r.shownId, r.developer, r.cap.cap, r.forLine ?? ""].join(" ").toLowerCase();
+
+/** The families that show: each with its versions the filters keep; with a search, a family whose name / maker holds every
+ *  word keeps all of them (`hit` false), else the versions that hold every word with the family's words (`hit` true). */
+export function visibleFamilies(blocks: readonly FamilyBlock<CatRow>[], f: CatFilters): Shown[] {
+  const ws = words(f.q ?? "");
+  const nq = { ...f, q: "" };
+  const out: Shown[] = [];
+  for (const block of blocks) {
+    const ok = block.versions.filter((r) => matchesFilters(r, nq));
+    if (!ok.length) continue;
+    if (!ws.length) {
+      out.push({ block, vs: ok, hit: false });
+      continue;
+    }
+    const hf = famHay(block.family);
+    if (ws.every((w) => hf.includes(w))) {
+      out.push({ block, vs: ok, hit: false });
+      continue;
+    }
+    const vs = ok.filter((r) => {
+      const h = `${hf} ${rowHay(r)}`;
+      return ws.every((w) => h.includes(w));
+    });
+    if (vs.length) out.push({ block, vs, hit: true });
+  }
+  return out;
+}
 
 /** The catalogue's markup, pure (scripts/models-page-golden.mts renders it). */
 export function CatalogView(p: CatalogViewProps) {
-  const favs = p.favs ?? NO_FAVS;
   const onStar = p.onStar ?? noStar;
-  const keep = (list: readonly CatRow[]) => list.filter((r) => matchesFilters(r, p.filters));
-  // the three sections (or, without them, every row as one block)
-  const secs = p.sections
-    ? [
-        { key: "favourites", label: CAT_COPY.favourites, rows: keep(p.sections.favourites), fold: false },
-        { key: "important", label: CAT_COPY.important, rows: keep(p.sections.important), fold: false },
-        { key: "others", label: CAT_COPY.others, rows: keep(p.sections.others), fold: true },
-      ]
-    : [{ key: "all", label: "", rows: keep(p.rows), fold: false }];
-  // a search word shows the Others it matches (the fold opens while there is one)
+  const favIds = p.favourites ?? null;
+  const favSet = useMemo(() => new Set(favIds ?? []), [favIds]);
+  const [clock] = useState(() => Date.now());
+  const now = p.now ?? clock;
   const q = p.filters.q ?? "";
-  const open = (s: (typeof secs)[number]) => !s.fold || !!p.others || !!q.trim();
-  const shown = secs.reduce((n, s) => n + (open(s) ? s.rows.length : 0), 0);
-  const matching = secs.reduce((n, s) => n + s.rows.length, 0);
+  const blocks = useMemo(() => groupFamilies(p.rows), [p.rows]);
+  const shown = useMemo(() => visibleFamilies(blocks, p.filters), [blocks, p.filters]);
+  // the Favourites: the starred versions the filters and the search keep, the order starred
+  const favRows = useMemo(() => {
+    if (!favIds?.length) return [];
+    const byId = new Map(p.rows.map((r) => [r.id, r]));
+    const ws = words(q);
+    const nq = { ...p.filters, q: "" };
+    return favIds.flatMap((id) => {
+      const r = byId.get(id);
+      if (!r || !matchesFilters(r, nq)) return [];
+      const h = `${famHay(r.version.family)} ${rowHay(r)}`;
+      return ws.every((w) => h.includes(w)) ? [r] : [];
+    });
+  }, [favIds, p.rows, p.filters, q]);
+
+  // A: the families opened by a click; those a search opened and a click closed (for this search only); "Show all"
+  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set(p.initialOpen ?? []));
+  const [closed, setClosed] = useState<{ q: string; keys: ReadonlySet<string> }>({ q: "", keys: new Set() });
+  const [allA, setAllA] = useState<ReadonlySet<string>>(() => new Set());
+  // B: the families whose cards all show
+  const [openB, setOpenB] = useState<ReadonlySet<string>>(() => new Set());
+  const add = (set: ReadonlySet<string>, k: string) => new Set([...set, k]);
+  const drop = (set: ReadonlySet<string>, k: string) => new Set([...set].filter((x) => x !== k));
+  const closedNow = closed.q === q ? closed.keys : new Set<string>();
+  const isOpen = (s: Shown) => opened.has(s.block.family.key) || (s.hit && !closedNow.has(s.block.family.key));
+  const toggle = (s: Shown) => {
+    const k = s.block.family.key;
+    if (isOpen(s)) {
+      setOpened((o) => drop(o, k));
+      if (q.trim()) setClosed({ q, keys: add(closedNow, k) });
+    } else {
+      setOpened((o) => add(o, k));
+      if (closedNow.has(k)) setClosed({ q, keys: drop(closedNow, k) });
+    }
+  };
+
+  const nVersions = shown.reduce((n, s) => n + s.vs.length, 0);
+  const meta = CAT_COPY.famMeta(p.total, nVersions, shown.length);
   const anyOn =
     p.filters.ins.length > 0 || p.filters.outs.length > 0 || p.filters.used || (p.filters.providers?.length ?? 0) > 0 || !!p.filters.json || !!p.filters.free || !!q.trim();
   // the language models' two filters show while any of them is in play (none filtered away by the Provider rows)
   const llmsInPlay = (p.counts.providers?.openrouter ?? 0) > 0 && (!(p.filters.providers?.length) || p.filters.providers.includes("openrouter"));
   const search = p.onQuery ? (
-    <input
-      key="osearch"
-      type="search"
-      className="pg-osearch"
-      value={q}
-      placeholder={CAT_COPY.search}
-      title={CAT_COPY.searchHint}
-      aria-label={CAT_COPY.search}
-      onChange={(e) => p.onQuery?.(e.target.value)}
-    />
+    <label className="pg-search">
+      <Icon d={SEARCH_PATH} size={14} stroke={2} />
+      <input
+        type="search"
+        value={q}
+        placeholder={CAT_COPY.search}
+        title={CAT_COPY.searchHint}
+        aria-label={CAT_COPY.search}
+        autoComplete="off"
+        spellCheck={false}
+        onChange={(e) => p.onQuery?.(e.target.value)}
+      />
+    </label>
   ) : null;
-  const grid = p.phone || p.layout === "grid";
-  const empty = !matching && p.rows.length > 0;
-  const cols = p.phone ? undefined : { gridTemplateColumns: `repeat(${COLS[clampZ(p.z)]},minmax(0,1fr))` };
-  /** a section's head: the label and its count; Others is a button that opens / closes the rest (+ the search box beside
-   *  it) */
-  const head = (s: (typeof secs)[number]) =>
-    !s.label ? null : s.fold ? (
-      <div key={`h:${s.key}`} className="pg-ohead">
-        <button type="button" className="pg-sec fold" data-section={s.key} aria-expanded={open(s)} onClick={p.onOthers}>
-          <span className="t">{s.label}</span>
-          <span className="n">{s.rows.length.toLocaleString("en-US")}</span>
-          <span className="sp" />
-          <span className="act">{open(s) ? CAT_COPY.othersHide : CAT_COPY.othersShow}</span>
-          <Chev open={open(s)} />
+  const sw = <ViewSwitch view={p.view} onView={p.onView} phone={p.phone} />;
+
+  // ── A · Families list ──
+  const famRow = (s: Shown) => {
+    const f = s.block.family;
+    const open = isOpen(s);
+    const top = s.vs[0];
+    const all = allA.has(f.key) || s.vs.length <= A_LIMIT + 2;
+    const list = all ? s.vs : s.vs.slice(0, A_LIMIT);
+    const vid = `pg-v-${f.key.replace(/[^a-z0-9]+/gi, "-")}`;
+    return (
+      <div key={f.key} className={`pg-fam${open ? " open" : ""}`} data-family={f.key}>
+        <button type="button" className="pg-fhead" aria-expanded={open} aria-controls={open ? vid : undefined} onClick={() => toggle(s)}>
+          <Mark f={f} />
+          <span className="fname">
+            <b>{f.name}</b>
+            <span>{famLine(f, s.vs.length)}</span>
+          </span>
+          <span className="newest">
+            <span className="v">
+              <i>{CAT_COPY.newest}</i>
+              {top.vname}
+              <New r={top} now={now} />
+            </span>
+            <span className="pl">
+              <Price r={top} />
+              <When r={top} />
+            </span>
+          </span>
+          <Kinds vs={s.vs} />
+          <Chev open={open} />
         </button>
-        {search}
-      </div>
-    ) : (
-      <div key={`h:${s.key}`} className="pg-sec" data-section={s.key}>
-        <span className="t">{s.label}</span>
-        <span className="n">{s.rows.length.toLocaleString("en-US")}</span>
+        {open && (
+          <div className="pg-vers" id={vid}>
+            {list.map((r) => (
+              <VersionRow key={r.id} r={r} fav={favSet.has(r.id)} onStar={onStar} now={now} />
+            ))}
+            {!all && (
+              <button type="button" className="pg-more" onClick={() => setAllA((a) => add(a, f.key))}>
+                {CAT_COPY.showAll(s.vs.length)}
+              </button>
+            )}
+          </div>
+        )}
       </div>
     );
-  // a section with nothing to show hides — but the Others row stays while it holds any match (it is how the rest opens),
-  // and while a search word is in its box (so the word can be taken back)
-  const visible = secs.filter((s) => s.rows.length > 0 || (s.fold && !!q.trim()));
-  const body: ReactNode = empty && !q.trim() ? (
-    <div className="pg-empty">{CAT_COPY.empty}</div>
-  ) : grid ? (
-    <>
-      {visible.map((s) => (
-        <section key={s.key} className="pg-block" data-block={s.key}>
-          {head(s)}
-          {open(s) && (
-            <div className="pg-grid" style={cols}>
-              {s.rows.map((r) => (
-                <Tile key={r.id} r={r} fav={favs.has(r.id)} onStar={onStar} />
-              ))}
-            </div>
-          )}
-        </section>
-      ))}
-    </>
-  ) : (
-    <div className="pg-list">
-      <div className="hd">
-        <span>{CAT_COPY.colModel}</span>
-        <span>{CAT_COPY.colDoes}</span>
-        <span>{CAT_COPY.colPrice}</span>
-        <span>{CAT_COPY.colUsed}</span>
-        <span />
-      </div>
-      {visible.map((s) => (
-        <section key={s.key} className="pg-block" data-block={s.key}>
-          {head(s)}
-          {open(s) && s.rows.map((r) => <ListRow key={r.id} r={r} fav={favs.has(r.id)} />)}
-        </section>
-      ))}
+  };
+
+  // ── B · Family sections ──
+  const famSec = (s: Shown) => {
+    const f = s.block.family;
+    const all = openB.has(f.key) || (s.hit && s.vs.length <= A_LIMIT);
+    const list = all ? s.vs : s.vs.slice(0, B_LIMIT);
+    const rest = s.vs.length - list.length;
+    return (
+      <section key={f.key} className="pg-bsec" aria-label={f.name} data-family={f.key}>
+        <div className="pg-bhead">
+          <Mark f={f} small />
+          <span className="fname">
+            <b>{f.name}</b>
+            <span>{famLine(f, s.vs.length)}</span>
+          </span>
+          <Kinds vs={s.vs} />
+        </div>
+        <div className={`pg-cards${all ? " all" : ""}`}>
+          {list.map((r) => (
+            <VersionCard key={r.id} r={r} fav={favSet.has(r.id)} onStar={onStar} now={now} />
+          ))}
+          {rest > 0 ? (
+            <button type="button" className="pg-plus" aria-label={CAT_COPY.showAllOf(s.vs.length, f.name)} onClick={() => setOpenB((o) => add(o, f.key))}>
+              <b>+{rest}</b>
+              <span>{CAT_COPY.showAllShort}</span>
+            </button>
+          ) : openB.has(f.key) && s.vs.length > B_LIMIT ? (
+            <button type="button" className="pg-plus" onClick={() => setOpenB((o) => drop(o, f.key))}>
+              <b>−</b>
+              <span>{CAT_COPY.showLess}</span>
+            </button>
+          ) : null}
+        </div>
+      </section>
+    );
+  };
+
+  const sections = p.view === "sections";
+  const head = (key: string, label: string, n: number) => (
+    <div className="pg-sec" data-section={key}>
+      <span className="t">{label}</span>
+      <span className="n">{n.toLocaleString("en-US")}</span>
     </div>
   );
-  const meta = CAT_COPY.meta(p.total, shown);
+  const featured = shown.filter((s) => isFeatured(s.block.family.key));
+  const rest = shown.filter((s) => !isFeatured(s.block.family.key));
+  const body: ReactNode = !p.rows.length ? null : !shown.length && !favRows.length ? (
+      <div className="pg-empty">
+        <span className="tile">
+          <Icon d={SEARCH_PATH} size={24} stroke={1.8} />
+        </span>
+        <b>{CAT_COPY.empty}</b>
+        {anyOn && (
+          <button type="button" className="pg-qbtn" onClick={p.onClear}>
+            {CAT_COPY.clear}
+          </button>
+        )}
+      </div>
+    ) : (
+      <div className={`pg-fams ${sections ? "b" : "a"}`} data-view={p.view}>
+        {favRows.length > 0 && (
+          <section className="pg-block" data-block="favourites">
+            {head("favourites", CAT_COPY.favourites, favRows.length)}
+            {sections ? (
+              <div className="pg-cards all fav">
+                {favRows.map((r) => (
+                  <VersionCard key={r.id} r={r} fav onStar={onStar} now={now} />
+                ))}
+              </div>
+            ) : (
+              <div className="pg-vers flat">
+                {favRows.map((r) => (
+                  <VersionRow key={r.id} r={r} fav onStar={onStar} now={now} />
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+        {featured.length > 0 && (
+          <section className="pg-block" data-block="featured">
+            {head("featured", CAT_COPY.featured, featured.length)}
+            {sections ? featured.map(famSec) : <div className="pg-flist">{featured.map(famRow)}</div>}
+          </section>
+        )}
+        {rest.length > 0 && (
+          <section className="pg-block" data-block="families">
+            {head("families", CAT_COPY.allFamilies, rest.length)}
+            {sections ? rest.map(famSec) : <div className="pg-flist">{rest.map(famRow)}</div>}
+          </section>
+        )}
+      </div>
+    );
 
   if (p.phone) {
     return (
@@ -419,6 +577,10 @@ export function CatalogView(p: CatalogViewProps) {
               {CAT_COPY.clear}
             </button>
           )}
+        </div>
+        <div className="pg-ptools">
+          {search}
+          {sw}
         </div>
         {body}
       </div>
@@ -498,6 +660,9 @@ export function CatalogView(p: CatalogViewProps) {
         <div className="pg-title">
           <span className="t">{CAT_COPY.title}</span>
           <span className="meta">{meta}</span>
+          <span className="sp" />
+          {sw}
+          {search}
         </div>
         {body}
       </div>
@@ -505,35 +670,17 @@ export function CatalogView(p: CatalogViewProps) {
   );
 }
 
-/** the catalogue's view tools in the corner control (the desktop): the view glyph — the state, grid or list — · | · − ·
- *  + (the grid only; the ends of COLS dim). Pure (the golden renders it). */
-export function CatalogTools({ layout, z, onLayout, onZ }: { layout: CatLayout; z: number; onLayout: (l: CatLayout) => void; onZ: (z: number) => void }) {
-  const grid = layout === "grid";
-  return (
-    <ViewToolsView>
-      <VtButton d={VIEW_ICON[grid ? "grid" : "list"]} size={17} sw={1.6} label={grid ? CAT_COPY.gridTitle : CAT_COPY.listTitle} onClick={() => onLayout(grid ? "list" : "grid")} tool="view" />
-      {grid && (
-        <>
-          <VtDivider />
-          <VtButton d={VT_ICON.minus} size={15} sw={2} label={CAT_COPY.smaller} off={z <= 0} onClick={() => onZ(z - 1)} tool="smaller" />
-          <VtButton d={VT_ICON.plus} size={15} sw={2} label={CAT_COPY.bigger} off={z >= COLS.length - 1} onClick={() => onZ(z + 1)} tool="bigger" />
-        </>
-      )}
-    </ViewToolsView>
-  );
-}
-
-type Prefs = { layout: CatLayout; z: number; others: boolean };
-function readPrefs(): Prefs {
+/** the view chosen on this device (A by default); a bad or missing value → A */
+function readView(): CatView {
   try {
-    const raw = JSON.parse(localStorage.getItem(PREF_KEY) ?? "null") as Partial<Prefs> | null;
-    return { layout: raw?.layout === "list" ? "list" : "grid", z: clampZ(typeof raw?.z === "number" ? raw.z : DEFAULT_Z), others: raw?.others === true };
+    const raw = JSON.parse(localStorage.getItem(PREF_KEY) ?? "null") as { view?: unknown } | null;
+    return raw?.view === "sections" ? "sections" : "families";
   } catch {
-    return { layout: "grid", z: DEFAULT_Z, others: false };
+    return "families";
   }
 }
 
-/** every provider's models in one catalogue (the GPU worker's and the chat models' prices come with their rows) */
+/** every provider's models in one catalogue, by family */
 export default function Catalog() {
   const phone = useIsPhone();
   const { all, curated } = useCatalogLists();
@@ -554,44 +701,34 @@ export default function Catalog() {
     [all, used, stills, curated],
   );
   const fav = useModelFavourites();
-  const sections = useMemo(() => catalogSections(rows, { favourites: fav.ids }), [rows, fav.ids]);
-  const favSet = useMemo(() => new Set(fav.ids ?? []), [fav.ids]);
   const counts = useMemo(() => filterCounts(rows), [rows]);
 
   const [filters, setFilters] = useState<CatFilters>(NO_FILTERS);
-  // the view, the size and the Others section persist per screen on this device; read after mount (the server renders
-  // the default)
-  const [prefs, setPrefs] = useState<Prefs>({ layout: "grid", z: DEFAULT_Z, others: false });
+  // the view persists on this device; read after mount (the server renders the default, A)
+  const [view, setView] = useState<CatView>("families");
   useEffect(() => {
-    const p = readPrefs();
-    queueMicrotask(() => setPrefs(p));
+    const v = readView();
+    queueMicrotask(() => setView(v));
   }, []);
-  const save = useCallback((p: Prefs) => {
-    setPrefs(p);
+  const pick = useCallback((v: CatView) => {
+    setView(v);
     try {
-      localStorage.setItem(PREF_KEY, JSON.stringify(p));
+      localStorage.setItem(PREF_KEY, JSON.stringify({ view: v }));
     } catch {}
   }, []);
 
   const flip = <T,>(list: readonly T[], t: T): T[] => (list.includes(t) ? list.filter((x) => x !== t) : [...list, t]);
-  // the phone's root strip reads "Playground"; the view tools float in the corner (the desktop only)
-  useViewTools(
-    phone ? null : <CatalogTools layout={prefs.layout} z={prefs.z} onLayout={(layout) => save({ ...prefs, layout })} onZ={(z) => save({ ...prefs, z: clampZ(z) })} />,
-  );
 
   return (
     <CatalogView
       total={all?.length ?? 0}
       rows={rows}
-      sections={rows.length ? sections : undefined}
-      others={prefs.others}
-      onOthers={() => save({ ...prefs, others: !prefs.others })}
-      favs={favSet}
+      favourites={fav.ids}
       onStar={fav.toggle}
       counts={counts}
       filters={filters}
-      layout={prefs.layout}
-      z={prefs.z}
+      view={view}
+      onView={pick}
       phone={phone}
       onIn={(t) => setFilters((f) => ({ ...f, ins: flip(f.ins, t) }))}
       onOut={(t) => setFilters((f) => ({ ...f, outs: flip(f.outs, t) }))}

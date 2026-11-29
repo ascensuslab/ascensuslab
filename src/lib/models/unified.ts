@@ -48,6 +48,8 @@ export function llmEntryOf(m: LlmModel): LlmEntry {
     free: m.free,
     pricing: { ...m.pricing },
     ...(m.curated ? { curated: { ...m.curated } } : {}),
+    // PG1: its release day at OpenRouter
+    ...(/^\d{4}-\d{2}-\d{2}/.test(m.createdAt ?? "") ? { released: m.createdAt.slice(0, 10) } : {}),
     tags,
   };
 }

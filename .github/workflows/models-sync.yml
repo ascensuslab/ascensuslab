@@ -1,6 +1,7 @@
 # Models catalog sync (MS1, 2026-11-29 — docs/changes/2026-11-29-models-auto-sync.md, docs/MODELS.md §3 A). Adam: a model the
 # provider adds must reach the Playground and Image / Video Studio without anyone running `npm run models:sync` by hand.
 #   1. `npm run models:sync` — the provider's two public lists + its static schema files (free, read-only, no key).
+#      A model new to the snapshot gets its added date in src/lib/models/added.json (PG1: HEAD Last-Modified), committed with it.
 #   2. Nothing changed (the snapshot's models are the same — `syncedAt` alone does not count — and the curated schema /
 #      example fixtures are byte-identical) → nothing is committed, the run is green.
 #   3. Something changed → the gates: tsc + the goldens that read the catalog (the curated drift gate is models:golden's
@@ -94,7 +95,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- src/lib/models/catalog.snapshot.json scripts/fixtures/models/schemas scripts/fixtures/models/examples
+          git add -- src/lib/models/catalog.snapshot.json src/lib/models/added.json scripts/fixtures/models/schemas scripts/fixtures/models/examples
           MSG="models · catalog sync $(date -u +%F): +${ADDED} new, −${REMOVED} removed"
           if [ "$CHANGED" != "0" ]; then MSG="$MSG, ${CHANGED} updated"; fi
           git commit -q -m "$MSG" -m "$(sed -n '/^models added since/,/^price changes/p' "$RUNNER_TEMP/drift-report.txt")" -m "By .github/workflows/models-sync.yml (run ${GITHUB_RUN_ID})."

@@ -136,8 +136,8 @@ const UNNUMBERED: readonly [RegExp, number][] = [
 ];
 
 /** the first version number in a name ("Seedream 4.5" → 4.5, "H3 Image" → 3) — never a size ("4K"); no number → its
- *  UNNUMBERED rank, else -1 (last) */
-const versionNumber = (s: string): number => {
+ *  UNNUMBERED rank, else -1 (last). Exported for the Playground's families (lib/models/families.ts, PG1). */
+export const versionNumber = (s: string): number => {
   const m = /(?:^|\s)[vqoh]?(\d+(?:\.\d+)?)(?![\d.]*[kp]\b)/i.exec(s);
   return m ? Number(m[1]) : (UNNUMBERED.find(([re]) => re.test(s))?.[1] ?? -1);
 };
