@@ -64,6 +64,19 @@ export function imageFamilyOf(e: Pick<CatalogEntry, "id" | "family" | "vendor">)
   return { key: `x:${base.toLowerCase()}`, name: words(base), maker: words(e.vendor || ""), order: RULES.length };
 }
 
+/** an image family from its key (TE2: Image Studio's template engine tags are image family keys): the curated one, else
+ *  a fallback named after the key ("x:van" → "Van"); junk → null */
+export function imageFamilyByKey(key: string): ImageFamily | null {
+  const k = key.trim().toLowerCase();
+  const i = RULES.findIndex((r) => r.key === k);
+  if (i >= 0) {
+    const r = RULES[i];
+    return { key: r.key, name: r.name, maker: r.maker, ...(r.mark ? { mark: r.mark } : {}), ...(r.mono ? { mono: true as const } : {}), order: i };
+  }
+  const base = k.startsWith("x:") ? k.slice(2).trim() : "";
+  return base ? { key: k, name: words(base), maker: "", order: RULES.length } : null;
+}
+
 /** Featured (IP1, Adam 2026-11-29): the families of the daily image models, in the order DAILY_MODELS.image first names
  *  them — today Seedream, Nano Banana, GPT Image, Grok Imagine. IP1b (Adam 2026-11-29): each lists ALL its listed
  *  versions (not only the daily ones), in the same release order as every other family (groupImageFamilies). `ids` =

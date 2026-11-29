@@ -281,3 +281,5 @@ html[data-theme="dark"] .st-engmk.mono{filter:invert(1)}
 .bp-menu button.st-tplmore:hover{color:var(--m-ink)}
 .bp-menu button.st-tplmore svg{transition:transform .15s}
 .bp-menu button.st-tplmore[aria-expanded="true"] svg{transform:rotate(180deg)}
+/* TE2 — a template's Studio (Image / Video) on /studio/templates */
+.st-kindtag .t{padding:0 5px;border:1px solid var(--m-edge);border-radius:5px;font-size:10px;line-height:15px;font-weight:600;color:var(--m-mute)}

@@ -1,11 +1,13 @@
 // ST1 · the Studio page's pure logic (src/lib/studio/play.ts) and its "Open in Studio" (studio/fromRow.ts): the draft
 // read back, pictures added once and capped, the run's stamp written and read back, a try opened again (from its stamp,
 // else from what the model got), and which page a result opens in. No network, no React.
-import { LIKE_PICTURE, NOTE_HEAD, characterOfMedia, readTemplateCharacters, readTemplateEngines, templatesByEngine, readTemplateRef, studioKindOf, STUDIO_PATH, templateRefusal, templateTries, templatesFor, triesByTemplate, studioDefaults, followsPicture, nearestShape, newDraft, openedDraft, picNumbers, ratioOf, readDraft, readStudioStamp, sentSettings, stampOf, studioNoteOf, withPicture, type StudioPic } from "@/lib/studio/play";
+import { LIKE_PICTURE, NOTE_HEAD, characterOfMedia, readTemplateCharacters, readTemplateEngines, readTemplateKind, templatesByEngine, readTemplateRef, studioKindOf, STUDIO_PATH, templateRefusal, templateTries, templatesFor, triesByTemplate, studioDefaults, followsPicture, nearestShape, newDraft, openedDraft, picNumbers, ratioOf, readDraft, readStudioStamp, sentSettings, stampOf, studioNoteOf, withPicture, type StudioPic } from "@/lib/studio/play";
 import { buildInputs, placeMedia } from "@/lib/blueprints/model";
 import type { FieldSpec } from "@/lib/models/types";
 import { madeInTargetOf, studioPageTargetOf, studioTargetOf } from "@/components/studio/fromRow";
 import { familyByKey, familyOf } from "@/lib/models/videoPicker";
+import { imageFamilyByKey, imageFamilyOf } from "@/lib/models/imagePicker";
+import { engineChoicesFor, engineFamily, fitsKind, templateKindOf } from "@/lib/studio/templateKind";
 
 let pass = 0;
 let fail = 0;
@@ -161,6 +163,30 @@ check("TE1 the menu by engine: this engine's + the untagged (hers first), the ot
 check("TE1 an engine key names its family: curated, else the fallback's words; junk → null", [
   familyByKey("wan")?.name, familyByKey("SEEDANCE")?.name, familyByKey("x:van")?.name, familyByKey("nope"), familyOf({ id: "alibaba/wan-3.0/reference-to-video", family: "", vendor: "" }).key, familyOf({ id: "bytedance/seedance-2.5/reference-to-video", family: "", vendor: "" }).key,
 ], ["Wan", "Seedance", "Van", null, "wan", "seedance"]);
+// TE2 · a template's Studio (image / video)
+check("TE2 a template's kind reads back: image or video, else none", [readTemplateKind("image"), readTemplateKind("video"), readTemplateKind("Video"), readTemplateKind(null), readTemplateKind(3)], ["image", "video", null, null, null]);
+const KV = { kind: "video" as const, engines: ["wan"] }, KI = { kind: "image" as const, engines: ["wan"] }, KIS = { kind: "image" as const, engines: ["seedream"] }, OLDW = { kind: null, engines: ["wan"] }, OLD = { kind: null, engines: [] as string[] }, KI0 = { kind: "image" as const, engines: [] as string[] };
+check("TE2 its Studio: its own kind; before TE2 an engine tag means video (TE1 tagged only there), none = both", [KV, KI, KIS, OLDW, OLD, KI0].map(templateKindOf), ["video", "image", "image", "video", null, "image"]);
+check("TE2 a video template never in Image Studio, an image one never in Video Studio — the same key (wan) in both; kind-less untagged in both", [
+  [KV, KI, KIS, OLDW, OLD, KI0].map((t) => fitsKind(t, "image")), [KV, KI, KIS, OLDW, OLD, KI0].map((t) => fitsKind(t, "video")),
+], [[false, true, true, false, true, true], [true, false, false, true, true, false]]);
+const IS = { id: "is", characters: [] as string[], engines: ["seedream"], kind: "image" as const }, IN = { id: "in", characters: [VAL], engines: ["nano-banana"], kind: "image" as const }, IA = { id: "ia", characters: [] as string[], engines: [] as string[], kind: "image" as const };
+const VW = { id: "vw", characters: [VAL], engines: ["wan"], kind: "video" as const }, VS = { id: "vs", characters: [] as string[], engines: ["seedance"], kind: "video" as const }, OA = { id: "oa", characters: [] as string[], engines: [] as string[], kind: null };
+const LIST = [VW, IS, VS, IN, OA, IA];
+const menu = (kind: "image" | "video", engine: string, who: string | null) => {
+  const r = templatesByEngine(LIST.filter((t) => fitsKind(t, kind)), engine, who);
+  return { here: r.here.map((t) => t.id), other: r.other.map((t) => t.id) };
+};
+check("TE2 the menus: Image Studio with Seedream / Nano Banana (Valentine picked) / Wan image; Video Studio with Wan — no video template in Image Studio", [
+  menu("image", "seedream", null), menu("image", "nano-banana", VAL), menu("image", "wan", null), menu("video", "wan", null),
+], [
+  { here: ["is", "oa", "ia"], other: ["in"] }, { here: ["in", "oa", "ia"], other: ["is"] }, { here: ["oa", "ia"], other: ["is", "in"] }, { here: ["vw", "oa"], other: ["vs"] },
+]);
+check("TE2 a tag is read in its kind's families (same key, other family where they differ); the choices are that kind's Featured", [
+  engineFamily("image", "minimax")?.name, engineFamily("video", "minimax")?.name, engineFamily("image", "seedream")?.name, engineFamily("video", "seedream")?.name, imageFamilyByKey("x:van")?.name, imageFamilyByKey("nope"),
+  imageFamilyOf({ id: "bytedance/seedream-v5.5/edit", family: "", vendor: "" }).key, imageFamilyOf({ id: "google/nano-banana-2/edit-developer", family: "", vendor: "" }).key,
+  engineChoicesFor("image", "flux", "seedream"), engineChoicesFor("video", "wan").slice(0, 2),
+], ["MiniMax Image", "MiniMax Hailuo", "Seedream", null, "Van", null, "seedream", "nano-banana", ["seedream", "nano-banana", "gpt-image", "grok", "flux"], ["seedance", "wan"]]);
 // ST2d · a try's references numbered as the Studio's tiles show them
 check("ST2d pictures 1, 2…, videos Video 1, Video 2…, each counted on its own", picNumbers([{ kind: "video" }, { kind: "image" }, { kind: "image" }, { kind: "video" }]), ["Video 1", "1", "2", "Video 2"]);
 // SP1 · the two Studios

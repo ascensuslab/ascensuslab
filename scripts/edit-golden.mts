@@ -7,6 +7,7 @@ import {
 } from "@/lib/edit/edit";
 import { readStudioStamp, type StudioPic } from "@/lib/studio/play";
 import { madeInTargetOf } from "@/components/studio/fromRow";
+import { fitsKind } from "@/lib/studio/templateKind";
 
 let pass = 0;
 let fail = 0;
@@ -64,6 +65,11 @@ check("the note", [editNoteOf("Seedream 5.5", "Hat"), isEditNote("Edit · Seedre
 const runId = "22222222-2222-2222-2222-222222222222";
 check("an Edit try's result opens on the Edit page", madeInTargetOf({ id: "33333333-3333-3333-3333-333333333333", params: { note: "Edit · Seedream 5.5", workflow: { runId } } })?.href, `/edit?open=${runId}`);
 check("a Studio try still opens in the Studio", madeInTargetOf({ id: "33333333-3333-3333-3333-333333333333", params: { note: "Studio · Seedream 5.5", workflow: { runId } } })?.href, `/studio?open=${runId}`);
+
+// TE2 · Edit lists the image templates only (kind "image"): a video one (or a kind-less one tagged before TE2 = video) never; a kind-less untagged one yes
+check("TE2 Edit's templates: image + kind-less untagged, never video", [
+  { kind: "image" as const, engines: ["seedream"] }, { kind: "image" as const, engines: [] as string[] }, { kind: null, engines: [] as string[] }, { kind: "video" as const, engines: ["wan"] }, { kind: null, engines: ["wan"] },
+].map((t) => fitsKind(t, "image")), [true, true, true, false, false]);
 
 console.log(`edit golden: ${pass}/${pass + fail}`);
 if (fail) process.exit(1);

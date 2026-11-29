@@ -11,12 +11,14 @@
 // tries too. A reference opens big in the lightbox, ← → through that try's references.
 // TE1 (2026-11-29, Adam): each template shows the video engines it was written for (none = any engine), and the picked
 // one's "Engine" chips change them.
+// TE2 (2026-11-29, Adam): each template shows its Studio (Image / Video, templateKind.ts; a kind-less one = both) before
+// its engines; the picked one's "Studio" chips set it, and its "Engine" chips are that Studio's families.
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { picNumbers, readStudioStamp, readTemplateRef, ratioOf, templateTries, type StudioPic, type StudioTemplate, type StudioTemplateRef } from "@/lib/studio/play";
+import { STUDIO_PATH, picNumbers, readStudioStamp, readTemplateRef, ratioOf, templateTries, type StudioPic, type StudioTemplate, type StudioTemplateRef } from "@/lib/studio/play";
 import { modelLabel } from "@/lib/blueprints";
 import { runShortId } from "@/lib/displayIds";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -31,7 +33,8 @@ import { useTemplates } from "./useTemplates";
 import { useMediaSize } from "./useMediaSize";
 import { Media } from "./shared";
 import { characterAvatar, fetchCharacters } from "@/lib/characters";
-import { EngineChips, EngineTags, engineChoices, pencil, tagsOf, TagAvatar, TagChips, TagList, type TagCharacter } from "./TemplatePicker";
+import { engineChoicesFor, KIND_LABEL, templateKindOf } from "@/lib/studio/templateKind";
+import { EngineChips, EngineTags, pencil, tagsOf, TagAvatar, TagChips, TagList, type TagCharacter } from "./TemplatePicker";
 import { usePushedStrip } from "@/components/shell/phoneSlots";
 import { useIsPhone } from "@/lib/useIsPhone";
 
@@ -138,11 +141,11 @@ export default function TemplatesPage() {
   const rows = useMemo(() => {
     const n = new Map<string, number>();
     for (const t of all ?? []) n.set(t.template.id, (n.get(t.template.id) ?? 0) + 1);
-    const saved = (templates.list ?? []).map((t) => ({ id: t.id, name: t.name, prompt: t.prompt as string | null, characters: t.characters, engines: t.engines, n: n.get(t.id) ?? 0, gone: false }));
+    const saved = (templates.list ?? []).map((t) => ({ id: t.id, name: t.name, prompt: t.prompt as string | null, characters: t.characters, engines: t.engines, kind: templateKindOf(t), n: n.get(t.id) ?? 0, gone: false }));
     const gone: typeof saved = [];
     for (const t of all ?? []) {
       if (saved.some((s) => s.id === t.template.id) || gone.some((g) => g.id === t.template.id)) continue;
-      gone.push({ id: t.template.id, name: t.template.name, prompt: null, characters: [], engines: [] as string[], n: n.get(t.template.id) ?? 0, gone: true });
+      gone.push({ id: t.template.id, name: t.template.name, prompt: null, characters: [], engines: [] as string[], kind: null, n: n.get(t.template.id) ?? 0, gone: true });
     }
     return [...saved, ...gone];
   }, [templates.list, all]);
@@ -235,6 +238,7 @@ export default function TemplatesPage() {
     }
   };
   const saved: StudioTemplate | undefined = cur && !cur.gone ? templates.list?.find((t) => t.id === cur.id) : undefined;
+  const savedKind = saved ? templateKindOf(saved) : null;
   const choose = (id: string) => {
     setPick(id);
     setRen(null);
@@ -303,7 +307,12 @@ export default function TemplatesPage() {
                 <span className="tx">
                   <span className="n">{r.name}</span>
                   <span className="s">
-                    <EngineTags keys={r.engines} />
+                    {r.gone ? null : (
+                      <span className="st-tags st-kindtag" title={r.kind ? `${KIND_LABEL[r.kind]} Studio` : "Both Studios list it"}>
+                        <span className="t">{r.kind ? KIND_LABEL[r.kind] : "Image + Video"}</span>
+                      </span>
+                    )}
+                    <EngineTags kind={r.kind ?? "video"} keys={r.engines} />
                     <TagList tags={tagsOf(r.characters, chars)} />
                     {r.gone ? "deleted · its tries are kept" : firstLine(r.prompt ?? "")}
                   </span>
@@ -376,7 +385,7 @@ export default function TemplatesPage() {
                         {Icon.x(12)} Delete
                       </button>
                     )}
-                    <Link className="bp-hbtn st-use" href={`/studio?template=${saved.id}`}>
+                    <Link className="bp-hbtn st-use" href={`${savedKind ? STUDIO_PATH[savedKind] : "/studio"}?template=${saved.id}`}>
                       Use in Studio {Icon.arrow(12)}
                     </Link>
                   </>
@@ -400,18 +409,48 @@ export default function TemplatesPage() {
               ) : null}
               {saved ? (
                 <div className="st-tplstags">
+                  <span className="l">Studio</span>
+                  <div className="st-tplchips" role="group" aria-label="Studio">
+                    {(["image", "video"] as const).map((k) => {
+                      const on = savedKind === k;
+                      return (
+                        <button
+                          key={k}
+                          type="button"
+                          className={on ? "on" : undefined}
+                          aria-pressed={on}
+                          disabled={busy}
+                          // a new Studio = new families: its engine tags start empty
+                          onClick={() =>
+                            void run(async () => {
+                              await templates.save({ id: saved.id, name: saved.name, prompt: saved.prompt, kind: on ? null : k, engines: [] });
+                            })
+                          }
+                        >
+                          {KIND_LABEL[k]}
+                          {on ? Icon.check(10) : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {!savedKind ? <span className="m">both Studios list it · tap one to keep it there</span> : null}
+                </div>
+              ) : null}
+              {saved && savedKind ? (
+                <div className="st-tplstags">
                   <span className="l">Engine</span>
                   <EngineChips
-                    choices={engineChoices(...saved.engines)}
+                    kind={savedKind}
+                    choices={engineChoicesFor(savedKind, ...saved.engines)}
                     value={saved.engines}
                     disabled={busy}
                     onChange={(v) =>
                       void run(async () => {
-                        await templates.save({ id: saved.id, name: saved.name, prompt: saved.prompt, engines: v });
+                        await templates.save({ id: saved.id, name: saved.name, prompt: saved.prompt, engines: v, kind: savedKind });
                       })
                     }
                   />
-                  {!saved.engines.length ? <span className="m">any engine · Video Studio shows it with every engine</span> : null}
+                  {!saved.engines.length ? <span className="m">any engine · {KIND_LABEL[savedKind]} Studio shows it with every engine</span> : null}
                 </div>
               ) : null}
               {cur.prompt !== null ? <pre className="st-tplsprompt">{cur.prompt}</pre> : null}

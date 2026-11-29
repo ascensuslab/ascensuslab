@@ -489,6 +489,7 @@ export default function EditPage() {
                 prompt={draft.prompt}
                 characters={tagChars}
                 characterId={null}
+                kind="image"
                 onPick={(t, keep) => setDraft((d) => ({ ...d, template: t ? { id: t.id, name: t.name } : null, prompt: t && !keep ? t.prompt : d.prompt }))}
                 onSave={templates.save}
                 onRemove={templates.remove}

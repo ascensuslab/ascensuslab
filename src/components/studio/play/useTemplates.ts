@@ -4,7 +4,7 @@
 // added, changed and deleted. A write that fails throws its words (the caller toasts them).
 
 import { useCallback, useEffect, useState } from "react";
-import type { StudioTemplate } from "@/lib/studio/play";
+import type { StudioTemplate, TemplateKind } from "@/lib/studio/play";
 import { offerUndo } from "@/lib/trash/undo";
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
@@ -14,12 +14,12 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
   return body;
 }
 
-// a template from before ST2c / TE1 (or a server mid-deploy) has no tags: none
-const tidy = (t: StudioTemplate): StudioTemplate => ({ ...t, characters: Array.isArray(t.characters) ? t.characters : [], engines: Array.isArray(t.engines) ? t.engines : [] });
+// a template from before ST2c / TE1 / TE2 (or a server mid-deploy) has no tags: none, no kind
+const tidy = (t: StudioTemplate): StudioTemplate => ({ ...t, characters: Array.isArray(t.characters) ? t.characters : [], engines: Array.isArray(t.engines) ? t.engines : [], kind: t.kind === "image" || t.kind === "video" ? t.kind : null });
 
 export function useTemplates(): {
   list: StudioTemplate[] | null;
-  save: (t: { id?: string; name: string; prompt: string; characters?: string[]; engines?: string[] }) => Promise<StudioTemplate>;
+  save: (t: { id?: string; name: string; prompt: string; characters?: string[]; engines?: string[]; kind?: TemplateKind | null }) => Promise<StudioTemplate>;
   remove: (id: string) => Promise<void>;
 } {
   const [list, setList] = useState<StudioTemplate[] | null>(null);
@@ -32,7 +32,7 @@ export function useTemplates(): {
       live = false;
     };
   }, []);
-  const save = useCallback(async (t: { id?: string; name: string; prompt: string; characters?: string[]; engines?: string[] }) => {
+  const save = useCallback(async (t: { id?: string; name: string; prompt: string; characters?: string[]; engines?: string[]; kind?: TemplateKind | null }) => {
     const template = tidy((await call<{ template: StudioTemplate }>("/api/studio/templates", { method: "POST", body: JSON.stringify(t) })).template);
     setList((l) => [template, ...(l ?? []).filter((x) => x.id !== template.id)]);
     return template;

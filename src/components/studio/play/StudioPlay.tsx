@@ -34,6 +34,7 @@ import { ProgressBar } from "@/components/ui/ProgressBar";
 import { DownloadButton, Icon, Seg, ago, clock } from "@/components/blueprints/bits";
 import EnginePicker from "./EnginePicker";
 import { familyOf } from "@/lib/models/videoPicker";
+import { imageFamilyOf } from "@/lib/models/imagePicker";
 import PromptBox, { promptRefs } from "@/components/blueprints/PromptBox";
 import { useTries } from "@/components/blueprints/useTries";
 import PickSheet, { readTrendingReels, type PickTab, type ReelItem } from "./PickSheet";
@@ -643,7 +644,8 @@ export default function StudioPlay({ studio, videoModels }: {
                 prompt={draft.prompt}
                 characters={tagChars}
                 characterId={draft.characterId}
-                engine={studio === "video" ? familyOf({ id: draft.model, family: model?.family ?? "", vendor: model?.vendor ?? "" }).key : undefined}
+                kind={studio}
+                engine={(studio === "video" ? familyOf : imageFamilyOf)({ id: draft.model, family: model?.family ?? "", vendor: model?.vendor ?? "" }).key}
                 onPick={(t, keep) => setDraft((d) => ({ ...d, template: t ? { id: t.id, name: t.name } : null, prompt: t && !keep ? t.prompt : d.prompt }))}
                 onSave={templates.save}
                 onRemove={templates.remove}

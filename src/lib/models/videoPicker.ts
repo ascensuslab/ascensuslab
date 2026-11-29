@@ -199,7 +199,6 @@ export function familyOf(e: Pick<CatalogEntry, "id" | "family" | "vendor">): Vid
   return { key: `x:${base.toLowerCase()}`, name: words(base), maker: words(e.vendor || ""), order: RULES.length };
 }
 
-/** how a version uses the pictures, from its id / task (the row's small tag) */
 /** a family from its key (TE1: a template's engine tags are family keys): the curated one, else a fallback named after
  *  the key ("x:van" → "Van"); junk → null */
 export function familyByKey(key: string): VideoFamily | null {
@@ -213,6 +212,7 @@ export function familyByKey(key: string): VideoFamily | null {
   return base ? { key: k, name: words(base), maker: "", order: RULES.length } : null;
 }
 
+/** how a version uses the pictures, from its id / task (the row's small tag) */
 export function modeOf(e: Pick<CatalogEntry, "id" | "task">): string {
   const id = e.id.toLowerCase();
   if (/reference/.test(id) || e.task === "reference-to-video") return "References";

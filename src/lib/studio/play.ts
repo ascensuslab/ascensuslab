@@ -293,11 +293,18 @@ export type StudioTemplate = {
   name: string;
   prompt: string;
   characters: string[];
-  /** TE1: the video engine families it was written for (videoPicker.ts `familyOf(...).key`: "wan", "seedance"…) —
-   *  none = any engine. Only Video Studio reads them. */
+  /** TE1: the engine families it was written for (videoPicker.ts `familyOf(...).key`: "wan", "seedance"…; TE2: in an
+   *  image template, imagePicker.ts `imageFamilyOf(...).key`: "seedream", "nano-banana"…) — none = any engine. */
   engines: string[];
+  /** TE2: the Studio it was saved in — "image" (Image Studio, Edit) or "video"; null = saved before TE2 (templateKind.ts
+   *  `templateKindOf` decides). The engine tags are that kind's families. */
+  kind: TemplateKind | null;
   updatedAt: string;
 };
+/** a template's media (TE2) */
+export type TemplateKind = "image" | "video";
+/** a template's kind read back (TE2): "image" | "video", anything else → null. Pure. */
+export const readTemplateKind = (v: unknown): TemplateKind | null => (v === "image" || v === "video" ? v : null);
 export const TEMPLATE_LIMITS = { nameMax: 80, promptMax: 20_000, count: 200, characters: 30, engines: 10 } as const;
 
 const ENGINE_KEY_RE = /^[a-z0-9](?:[a-z0-9:._ -]{0,46}[a-z0-9])?$/;

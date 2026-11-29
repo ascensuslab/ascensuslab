@@ -11,14 +11,20 @@
 // TE1 (2026-11-29, Adam): in Video Studio (`engine` = the current engine family) a template can also be tagged with the
 // engine families it was written for; the menu shows "For <engine>" (its own + the untagged, hers first), then a
 // collapsed "Other engines" section (still pickable). Image Studio and Edit pass no `engine` and ignore the tags.
+// TE2 (2026-11-29, Adam: "Image Studio still lists video templates — not logical"): a template knows its Studio
+// (`kind`, templateKind.ts). With `kind` the menu lists only that Studio's templates (and the kind-less ones that fit it)
+// and a new one is stamped with it; Image Studio passes its image family as `engine`, so it gets the same "For <engine>"
+// / "Other engines" menu, the tags read in the image families. Edit passes kind "image" and no engine (grouping as before);
+// Blueprints passes neither (everything, nothing stamped).
 
 import Link from "next/link";
 import { useRef, useState } from "react";
 import AnchoredPop from "@/components/ui/AnchoredPop";
 import { toast } from "@/components/ui/feedback";
 import { Icon } from "@/components/blueprints/bits";
-import { FEATURED_FAMILIES, familyByKey, type VideoFamily } from "@/lib/models/videoPicker";
-import { templatesByEngine, templatesFor, type StudioTemplate, type StudioTemplateRef } from "@/lib/studio/play";
+import type { VideoFamily } from "@/lib/models/videoPicker";
+import { templatesByEngine, templatesFor, type StudioTemplate, type StudioTemplateRef, type TemplateKind } from "@/lib/studio/play";
+import { engineChoicesFor, engineFamily, fitsKind } from "@/lib/studio/templateKind";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 
 /** a character a template can be tagged with: her name and her face picture (ST2c — Bartolic: "the character icon
@@ -73,10 +79,10 @@ const EngineMark = ({ f }: { f: VideoFamily }) =>
     // eslint-disable-next-line @next/next/no-img-element -- a 12 px static mark
     <img className={`st-engmk${f.mono ? " mono" : ""}`} src={`/studio/marks/${f.mark}`} alt="" width={12} height={12} />
   ) : null;
-const familiesOf = (keys: readonly string[]) => keys.map(familyByKey).filter((f): f is VideoFamily => !!f);
-/** a template's engine tags in a row: mark + name each (TE1) */
-export function EngineTags({ keys }: { keys: readonly string[] }) {
-  const fams = familiesOf(keys);
+const familiesOf = (kind: TemplateKind, keys: readonly string[]) => keys.map((k) => engineFamily(kind, k)).filter((f): f is VideoFamily => !!f);
+/** a template's engine tags in a row: mark + name each (TE1), read in that kind's families (TE2) */
+export function EngineTags({ keys, kind = "video" }: { keys: readonly string[]; kind?: TemplateKind }) {
+  const fams = familiesOf(kind, keys);
   if (!fams.length) return null;
   return (
     <span className="st-tags st-engs">
@@ -89,11 +95,9 @@ export function EngineTags({ keys }: { keys: readonly string[] }) {
     </span>
   );
 }
-/** the engines a tag can be chosen from: Featured's families, then the current one and those already tagged */
-export const engineChoices = (...keys: (string | null | undefined)[]): string[] => [...new Set([...FEATURED_FAMILIES.map((f) => f.key), ...keys.filter((k): k is string => !!k)])];
-/** toggle chips: one per engine family, on = tagged (none on = any engine) */
-export function EngineChips({ choices, value, onChange, disabled }: { choices: readonly string[]; value: string[]; onChange: (v: string[]) => void; disabled?: boolean }) {
-  const fams = familiesOf(choices);
+/** toggle chips: one per engine family of that kind, on = tagged (none on = any engine) */
+export function EngineChips({ kind = "video", choices, value, onChange, disabled }: { kind?: TemplateKind; choices: readonly string[]; value: string[]; onChange: (v: string[]) => void; disabled?: boolean }) {
+  const fams = familiesOf(kind, choices);
   if (!fams.length) return null;
   return (
     <div className="st-tplchips st-engchips" role="group" aria-label="Engines">
@@ -120,20 +124,23 @@ export const pencil = (n = 12) => (
   </svg>
 );
 
-export default function TemplatePicker({ list, value, prompt, characters, characterId, engine, onPick, onSave, onRemove }: {
+export default function TemplatePicker({ list: all, value, prompt, characters, characterId, kind, engine, onPick, onSave, onRemove }: {
   list: StudioTemplate[] | null;
   /** the characters a template can be tagged with */
   characters: readonly TagCharacter[];
   /** the character picked in the Studio: her templates come first, a new one starts tagged with her */
   characterId: string | null;
-  /** TE1, Video Studio only: the current engine family's key (videoPicker.ts `familyOf`) — its templates come first, a
-   *  new one is tagged with it; left out (Image Studio, Edit) = engine tags ignored */
+  /** TE2: the Studio's kind — only its templates are listed (templateKind.ts `fitsKind`), a new one is stamped with it;
+   *  left out (Blueprints) = every template, nothing stamped */
+  kind?: TemplateKind;
+  /** TE1/TE2, with `kind`: the current engine family's key (videoPicker.ts `familyOf` / imagePicker.ts `imageFamilyOf`)
+   *  — its templates come first, a new one is tagged with it; left out (Edit, Blueprints) = engine tags ignored */
   engine?: string;
   value: StudioTemplateRef | null;
   prompt: string;
   /** a template picked (its text goes in the box), or none; `keepPrompt` = a rename: the name changes, the box stays */
   onPick: (t: StudioTemplate | null, keepPrompt?: boolean) => void;
-  onSave: (t: { id?: string; name: string; prompt: string; characters?: string[]; engines?: string[] }) => Promise<StudioTemplate>;
+  onSave: (t: { id?: string; name: string; prompt: string; characters?: string[]; engines?: string[]; kind?: TemplateKind }) => Promise<StudioTemplate>;
   onRemove: (id: string) => Promise<void>;
 }) {
   const btn = useRef<HTMLButtonElement>(null);
@@ -142,14 +149,18 @@ export default function TemplatePicker({ list, value, prompt, characters, charac
   const [newTags, setNewTags] = useState<string[]>([]);
   const [newEngines, setNewEngines] = useState<string[]>([]);
   const [showOther, setShowOther] = useState(false);
-  const video = typeof engine === "string";
-  const engFam = video ? familyByKey(engine) : null;
+  /** the engine tags are in play (TE1 Video Studio, TE2 Image Studio): a kind and its current engine family */
+  const tagKind: TemplateKind | null = kind && typeof engine === "string" ? kind : null;
+  const video = !!tagKind;
+  const engFam = tagKind ? engineFamily(tagKind, engine as string) : null;
+  // TE2: only this Studio's templates (the one picked stays findable through `cur` below even if it is another kind's)
+  const list = all && kind ? all.filter((t) => fitsKind(t, kind)) : all;
   const [sure, setSure] = useState<string | null>(null);
   /** the template being edited: the name typed and its tags */
   const [ren, setRen] = useState<{ id: string; name: string; characters: string[]; engines: string[] } | null>(null);
   const [busy, setBusy] = useState(false);
-  const cur = value ? (list?.find((t) => t.id === value.id) ?? null) : null;
-  const gone = !!value && list !== null && !cur;
+  const cur = value ? (all?.find((t) => t.id === value.id) ?? null) : null;
+  const gone = !!value && all !== null && !cur;
   const edited = !!cur && cur.prompt !== prompt;
 
   const run = async (f: () => Promise<void>) => {
@@ -165,7 +176,7 @@ export default function TemplatePicker({ list, value, prompt, characters, charac
   };
   const saveNew = () =>
     run(async () => {
-      const t = await onSave({ name: naming ?? "", prompt, characters: newTags, ...(video ? { engines: newEngines } : {}) });
+      const t = await onSave({ name: naming ?? "", prompt, characters: newTags, ...(video ? { engines: newEngines } : {}), ...(kind ? { kind } : {}) });
       setNaming(null);
       setOpen(false);
       onPick(t);
@@ -182,7 +193,8 @@ export default function TemplatePicker({ list, value, prompt, characters, charac
     run(async () => {
       const t = list?.find((x) => x.id === ren?.id);
       if (!t || !ren) return;
-      const out = await onSave({ id: t.id, name: ren.name, prompt: t.prompt, characters: ren.characters, ...(video ? { engines: ren.engines } : {}) });
+      // TE2: tags are this kind's families, so a kind-less template given some is stamped with this Studio's kind
+      const out = await onSave({ id: t.id, name: ren.name, prompt: t.prompt, characters: ren.characters, ...(video ? { engines: ren.engines } : {}), ...(tagKind && !t.kind && ren.engines.length ? { kind: tagKind } : {}) });
       setRen(null);
       if (value?.id === t.id) onPick(out, true);
       toast({ kind: "ok", title: `“${out.name}” saved` });
@@ -197,7 +209,7 @@ export default function TemplatePicker({ list, value, prompt, characters, charac
 
   const who = characterId ? (characters.find((c) => c.id === characterId) ?? null) : null;
   const { hers, rest } = templatesFor(list ?? [], who?.id ?? null);
-  const byEngine = video ? templatesByEngine(list ?? [], engine, who?.id ?? null) : null;
+  const byEngine = video ? templatesByEngine(list ?? [], engine ?? null, who?.id ?? null) : null;
   const groups: { label: string; list: StudioTemplate[]; empty?: string }[] = !list?.length
     ? []
     : byEngine
@@ -221,7 +233,7 @@ export default function TemplatePicker({ list, value, prompt, characters, charac
         </button>
       </form>
       <TagChips characters={characters} value={ren?.characters ?? []} onChange={(v) => setRen((r) => r && { ...r, characters: v })} disabled={busy} />
-      {video ? <EngineChips choices={engineChoices(engine, ...t.engines)} value={ren?.engines ?? []} onChange={(v) => setRen((r) => r && { ...r, engines: v })} disabled={busy} /> : null}
+      {tagKind ? <EngineChips kind={tagKind} choices={engineChoicesFor(tagKind, engine, ...t.engines)} value={ren?.engines ?? []} onChange={(v) => setRen((r) => r && { ...r, engines: v })} disabled={busy} /> : null}
     </div>
   );
   const row = (t: StudioTemplate) => {
@@ -244,7 +256,7 @@ export default function TemplatePicker({ list, value, prompt, characters, charac
           <span className="tx">
             <span className="n">{t.name}</span>
             <span className="s">
-              {video ? <EngineTags keys={t.engines} /> : null}
+              {tagKind ? <EngineTags kind={tagKind} keys={t.engines} /> : null}
               <TagList tags={tags} />
               {firstLine(t.prompt)}
             </span>
@@ -323,7 +335,7 @@ export default function TemplatePicker({ list, value, prompt, characters, charac
         ) : null}
         {showOther ? other.map((t) => row(t)) : null}
         {naming === null ? (
-          <button type="button" className="st-tpladd" disabled={!prompt.trim()} onClick={() => (setNaming(""), setNewTags(who ? [who.id] : []), setNewEngines(video ? [engine] : []))} title={prompt.trim() ? "Keep the prompt in the box as a template" : "Write a prompt first"}>
+          <button type="button" className="st-tpladd" disabled={!prompt.trim()} onClick={() => (setNaming(""), setNewTags(who ? [who.id] : []), setNewEngines(video && engine ? [engine] : []))} title={prompt.trim() ? "Keep the prompt in the box as a template" : "Write a prompt first"}>
             {Icon.plus(12)}
             <span className="v">Save this prompt as a template</span>
           </button>
@@ -342,7 +354,7 @@ export default function TemplatePicker({ list, value, prompt, characters, charac
           </form>
         )}
         {naming !== null ? <TagChips characters={characters} value={newTags} onChange={setNewTags} disabled={busy} /> : null}
-        {naming !== null && video ? <EngineChips choices={engineChoices(engine)} value={newEngines} onChange={setNewEngines} disabled={busy} /> : null}
+        {naming !== null && tagKind ? <EngineChips kind={tagKind} choices={engineChoicesFor(tagKind, engine)} value={newEngines} onChange={setNewEngines} disabled={busy} /> : null}
         <Link className="st-tplall" href={value ? `/studio/templates?t=${value.id}` : "/studio/templates"} onClick={() => setOpen(false)}>
           <span className="v">All templates and what they made</span>
           {Icon.arrow(12)}
