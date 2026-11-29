@@ -4,8 +4,8 @@
 // the worker's, or the row-level "writing prompt" (src/lib/swapProgress.ts); the feed's 3 s poll merges GET
 // /api/swap/status onto the card (mergeSwapStatus) and re-reads a card stuck at the worker's "done" (swapAtDone /
 // swapHealDue). Upscale rows (mode "upscale", params.upscale): lengthOf reads the source's measured length, clipOf the
-// source video. A model run is in the Feed only when it is a feed run (jobs.ts isFeedRun): a video or an image about a
-// character. A free step is never displayed.
+// source video. A model run is in the Feed only when it is a feed run (jobs.ts isFeedRun): a video or a picture, a
+// character's or not. A free step is never displayed.
 
 import { isFeedRun, isSwapJob, isVideoJob, readUpscaleParams, type Job } from "@/lib/jobs";
 import { isModelRunRow, readRunParams } from "@/lib/models/types";
@@ -81,7 +81,7 @@ export const isActive = (j: Job) => j.status === "submitting" || j.status === "q
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
 /** The Feed's set: the videos and the swap images, in feed order — a model run only when it is a feed run (a video or
- *  an image about a character). */
+ *  a picture). */
 export const galleryOf = (jobs: readonly Job[]): Job[] =>
   jobs.filter((j) => ((isVideoJob(j) || isSwapJob(j)) && !isModelRunRow(j)) || isFeedRun(j));
 

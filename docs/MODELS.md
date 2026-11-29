@@ -97,7 +97,7 @@ answer types.
   person's, the user's own only, Subject 1 = the character — "Videos with X" as any subject); `analysisUsd` (else
   `extraParams.analysisUsd`) → `params.analysisUsd` when 0 < x < 5 — the app-paid LLM step that wrote the prompt (a
   `usdOnRow` llm step, so it is counted once: Costs' "Prompt enhance", the week chip, the daily cap). `mode` stays
-  `"model"`; readers decide by `params.run.kind` + `character_id` (the feed shows a video / image run about a character;
+  `"model"`; readers decide by `params.run.kind` (the feed shows a video / image run, a character's or not since 2026-11-29;
   a sound never). Log: `opus5-changes/2026-10-07-workflows/rb1/`.
 - `getPrediction(key, id, resultPath)` → done carries every output (`urls[]`, `nsfwEach[]`); the three bespoke
   callers unchanged.
@@ -758,8 +758,8 @@ try's **Open in History** opens `/history/<run>` — ONE run named after the mod
 a generation first (as before), else a `workflow_runs` row of the user's with `params.source = "playground"` →
 `/playground/<model>?run=` or `/playground/llm/<model>?run=`; on the media page `?run=` of a run id fills the form from the run's
 inputs. "Use in a workflow" opens the very definition the Run sends (`/workflows/new?model=<id>&advanced=1`; `?llm=<id>` the LLM
-page's). `readRunStats` ignores runs without a ref (the library's counts untouched); a Playground row has no character, so the Feed
-never shows it (`isFeedRun`).
+page's). `readRunStats` ignores runs without a ref (the library's counts untouched); a Playground row has no character; since 2026-11-29 the Feed shows
+it all the same (`isFeedRun`: any image / video model run — `docs/changes/2026-11-29-playground-runs.md`).
 
 **Quiet visibility** — a shaped node names its `model.provider` (`handlers.ts shapedNode`, raw — the scrub would empty "atlas");
 `useRunData` keeps `providers[id]`; `callView.CallView.provider`; the run view's step details ("Gemini 3.8 Flash · OpenRouter",

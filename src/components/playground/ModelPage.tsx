@@ -8,7 +8,7 @@
 // (header "Output", the status, the try's id in mono, Copy id / Download; the stage centred — a clip 9:16 at 440, a
 // picture 3:4 at 400, a sound as a waveform player; while it works the blurred preview and "Generating" — counts only,
 // no %; the footer's cost note from the real numbers and the Next chips), the Runs strip ("Runs", "N with this version",
-// "All in History"; 120 px tries at the output's shape, the selected one ringed).
+// "All runs" (every Playground run, /playground/runs); 120 px tries at the output's shape, the selected one ringed).
 // Phone: the pushed strip (back to Models · the name · ★ · Reset), the version sub-bar, one column (the id row with the
 // price and the "for" line, the inputs, Settings, Output, the cost note + "Upscale it", Runs), the bottom bar ("Use in a
 // workflow" · "Run · ≈ $0.76"); the tab bar hidden.
@@ -63,7 +63,7 @@ import {
 import { CAT_COPY, capabilityOf, developerOf, displayIdOf, modelHref, modelNameOf, priceLine, priceOf, versionLabelOf } from "@/components/playground/catalogView";
 import { PROVIDERS } from "@/lib/providers";
 import {
-  HISTORY_HREF,
+  RUNS_HREF,
   I2V_TARGET,
   PG_COPY,
   UPSCALE_TARGET,
@@ -530,6 +530,14 @@ export default function ModelPage({ entry, versions, forLine = null }: { entry: 
     queueMicrotask(() => setValues(model, () => valuesFrom(model.fields, r.inputs)));
   }, [model, setValues]);
 
+  // a tap on a try selects it AND puts the very inputs it was made with back in the form (its pictures, prompt and
+  // every setting; a field the run did not send goes back to its default). A try with no recorded inputs (an output a
+  // bar made with this model) is only shown.
+  const pickTry = useCallback((t: Try) => {
+    setSel(t.key);
+    if (model && t.inputs) setValues(model, () => valuesFrom(model.fields, t.inputs));
+  }, [model, setValues]);
+
   const reset = useCallback(() => {
     if (model) setValues(model, (cur) => resetValues(model, cur, initialValues(model.fields)));
   }, [model, setValues]);
@@ -608,7 +616,7 @@ export default function ModelPage({ entry, versions, forLine = null }: { entry: 
   const tryStrip = (
     <div className="pg-strip" data-flush>
       {tries.map((t) => (
-        <TryTile key={t.key} t={t} on={t === cur} onPick={() => setSel(t.key)} />
+        <TryTile key={t.key} t={t} on={t === cur} onPick={() => pickTry(t)} />
       ))}
     </div>
   );
@@ -680,7 +688,7 @@ export default function ModelPage({ entry, versions, forLine = null }: { entry: 
         <div className="pg-rhead">
           <b>{PG_COPY.runs}</b>
           <span className="m">{PG_COPY.runsMeta(tries.length)}</span>
-          <Link href={HISTORY_HREF}>{PG_COPY.allInHistory}</Link>
+          <Link href={RUNS_HREF}>{PG_COPY.allRuns}</Link>
         </div>
         {tryStrip}
         <div className="pg-pbar" role="toolbar" aria-label="Actions">
@@ -799,7 +807,7 @@ export default function ModelPage({ entry, versions, forLine = null }: { entry: 
             <b>{PG_COPY.runs}</b>
             <span className="m">{PG_COPY.runsMeta(tries.length)}</span>
             <span className="sp" />
-            <Link href={HISTORY_HREF}>{PG_COPY.allInHistory}</Link>
+            <Link href={RUNS_HREF}>{PG_COPY.allRuns}</Link>
           </div>
           {tryStrip}
         </section>

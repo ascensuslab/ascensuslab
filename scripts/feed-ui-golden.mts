@@ -1843,11 +1843,11 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
 }
 
 // ── PV1 (2026-10-30): a Playground Run is a one-step workflow run — its model row carries the workflow stamp but no
-//    character, so it is never a Feed tile (jobs.ts isFeedRun), while the same row with a character is ───────────────────
+//    character; since 2026-11-29 it is a Feed tile all the same (jobs.ts isFeedRun), as the same row with a character is ──
 {
   const RUNP = "c0ffee00-0000-4000-8000-000000000001";
   const playRun = row("c0ffee00-1111-4000-8000-000000000001", 50, { ...stamp(RUNP, "run"), run: { model: "alibaba/wan-3.0-prime/reference-to-video", name: "Wan", kind: "video", task: "reference-to-video", endpoint: "generateVideo", resultPath: "prediction", inputs: {}, estimate: { usd: 0.3, row: "", unit: "", units: 1, estimated: true, text: "" }, note: null, characterId: null, vertical: [] } }, { mode: "model", model: "alibaba/wan-3.0-prime/reference-to-video", kind: "video", characterId: null });
-  check("PV1 a stamped Playground model run without a character stays out of the Feed's set (galleryOf); with one it is a feed run", [galleryOf([playRun]).length, galleryOf([{ ...playRun, characterId: "c1" }]).length], [0, 1]);
+  check("PV1 a stamped Playground model run is in the Feed's set (galleryOf), with a character or without", [galleryOf([playRun]).length, galleryOf([{ ...playRun, characterId: "c1" }]).length], [1, 1]);
 }
 
 // ── (wd) WD1 (2026-11-06): who started it — the lightbox's "By" row, team mode only ─────────────────────────────────
