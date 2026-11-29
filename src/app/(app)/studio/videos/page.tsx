@@ -8,6 +8,7 @@ import "@/components/playground/playground.css";
 import "@/components/lightbox/lightbox.css";
 import "@/components/blueprints/blueprints.css";
 import "@/components/studio/play/play.css";
+import "@/components/studio/play/videoPicker.css";
 
 export default function VideosStudio() {
   // which models are video ones (the catalog's kind), so every try and page lands in its own Studio

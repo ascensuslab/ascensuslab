@@ -1,0 +1,53 @@
+/* Video Studio's engine picker (VP1, 2026-11-29; components/studio/play/VideoModelPicker.tsx). Built on Blueprints' menu
+   pieces (.bp-menu, .bp-msearch, .bp-mrow, .bp-mgrp — blueprints.css) and the DS1 kit (docs/DESIGN.md): the popup glass,
+   radius 8; rows radius 5; the marks radius 4; the chips are labels, radius 3, 18 high. Tokens only. */
+
+/* the trigger: "Engine" over the name, a chevron */
+.st-model .vp-trigger{gap:9px}
+.vp-trigger .k{font-size:11px;font-weight:500;color:var(--m-mute);line-height:1.2}
+.vp-trigger .n .v{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.vp-tch{flex:none;width:24px;height:24px;display:flex;align-items:center;justify-content:center;color:var(--m-mute)}
+.vp-trigger[aria-expanded="true"] .vp-tch svg{transform:rotate(180deg)}
+
+/* a family's mark: the logo on a small tile, or its initials */
+.vp-mark{flex:none;box-sizing:border-box;border-radius:var(--r-icon);background:var(--m-tile);box-shadow:inset 0 0 0 1px var(--m-edge);
+  display:flex;align-items:center;justify-content:center;color:var(--m-mute);overflow:hidden}
+.vp-mark img{display:block;object-fit:contain}
+html[data-theme="dark"] .vp-mark img.mono{filter:invert(1)}
+.vp-mark .mg{font-size:9.5px;font-weight:600;letter-spacing:.02em;color:var(--m-ink)}
+.vp-trigger .vp-mark{border-radius:var(--r-ctl)}
+.vp-trigger .vp-mark .mg{font-size:11px}
+
+/* the panel: two columns on desktop (the list · the family's versions), each scrolling on its own */
+.bp-menu.vp-pop{width:720px;max-width:calc(100vw - 16px);min-width:0;height:min(520px,70vh);max-height:none;padding:0;overflow:hidden}
+.vp-pop .bp-msearch{position:static;margin:0;flex:none}
+.vp-cols{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.vp-col{min-height:0;overflow:auto;padding:0 4px 4px;display:flex;flex-direction:column}
+.vp-flat{flex:1}
+.vp-side{box-shadow:inset 1px 0 0 var(--m-edge)}
+.vp-sidehd{flex:none;display:flex;align-items:center;gap:10px;padding:10px 10px 6px}
+.vp-sidehd .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.vp-sidehd .n{font-size:13.5px;font-weight:600}
+.vp-sidehd .s{font-size:11.5px;color:var(--m-mute)}
+
+/* rows */
+.bp-menu .vp-fam,.bp-menu .vp-ver{gap:10px}
+.bp-menu .vp-fam.lit{background:var(--m-sel)}
+.vp-go{flex:none;width:14px;display:flex;justify-content:center;color:var(--m-mute)}
+.vp-fam .vp-go svg{transform:rotate(-90deg)}
+.bp-menu .vp-back{min-height:36px;color:var(--m-mute);font-weight:500}
+.vp-back .vp-go svg{transform:rotate(90deg)}
+.vp-chips{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:0}
+.vp-chips .md{font-size:11.5px;font-weight:400;color:var(--m-mute);margin-right:2px}
+.bp-menu .vp-ver.on .vp-chips{font-weight:500}
+.vp-chip{height:18px;padding:0 5px;box-sizing:border-box;border-radius:var(--r-thumb);box-shadow:inset 0 0 0 1px var(--m-edge-2);
+  font-size:10.5px;font-weight:500;line-height:18px;color:var(--m-ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.vp-chip.audio{color:var(--m-mute)}
+
+/* the phone: one column; the family opens in place of the list */
+@media (max-width:700px){
+  .bp-menu.vp-pop{height:min(620px,calc(100dvh - 120px))}
+  .vp-cols{grid-template-columns:minmax(0,1fr)}
+  .vp-pop .bp-msearch input{font-size:16px}
+  .bp-menu .vp-back{min-height:44px}
+}

@@ -52,3 +52,8 @@ elevenlabs → elevenlabs · zai → zai · inclusionai → ling-color · kwaipi
 reka → reka · relace → relace · dots-studio → dotsstudio · wan (the Wan models, catalogView's isWanId) → wan.png. The app's own models (ascensus-lab) carry the app's mark,
 `public/brand/mark.svg`. Any other developer gets a monogram (its initials in a thin ring) drawn by the script.
 Providers (the corner disc): Atlas Cloud → atlascloud · OpenRouter → openrouter · RunPod → runpod.
+
+## Video Studio's model picker (VP1, 2026-11-29)
+`public/studio/marks/` serves byte-for-byte copies of ten of these files, renamed without `-color`, as the 24 px family
+marks of Video Studio's picker (`src/lib/models/videoPicker.ts` `RULES`): alibaba · bfl · google · kling · lightricks ·
+minimax · nvidia · pixverse · tencent · vidu (+ the door's `seedance.svg` and `wan.png`). Same licence, same use.
