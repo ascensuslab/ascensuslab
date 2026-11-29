@@ -1,7 +1,7 @@
 // ST1 · the Studio page's pure logic (src/lib/studio/play.ts) and its "Open in Studio" (studio/fromRow.ts): the draft
 // read back, pictures added once and capped, the run's stamp written and read back, a try opened again (from its stamp,
 // else from what the model got), and which page a result opens in. No network, no React.
-import { LIKE_PICTURE, NOTE_HEAD, characterOfMedia, readTemplateCharacters, readTemplateEngines, readTemplateKind, templatesByEngine, readTemplateRef, studioKindOf, STUDIO_PATH, templateRefusal, templateTries, templatesFor, triesByTemplate, studioDefaults, followsPicture, nearestShape, newDraft, openedDraft, picNumbers, ratioOf, readDraft, readStudioStamp, sentSettings, stampOf, studioNoteOf, withPicture, type StudioPic } from "@/lib/studio/play";
+import { LIKE_PICTURE, NOTE_HEAD, characterOfMedia, readTemplateCharacters, readTemplateEngines, readTemplateKind, templatesByEngine, readTemplateRef, studioKindOf, STUDIO_PATH, templateRefusal, templateTries, templatesFor, triesByTemplate, studioDefaults, followsPicture, nearestShape, SHAPE_ORDER, SHAPE_USES, shapeKeyOf, shapeRank, startShapeOf, newDraft, openedDraft, picNumbers, ratioOf, readDraft, readStudioStamp, sentSettings, stampOf, studioNoteOf, withPicture, type StudioPic } from "@/lib/studio/play";
 import { buildInputs, placeMedia } from "@/lib/blueprints/model";
 import type { FieldSpec } from "@/lib/models/types";
 import { madeInTargetOf, studioPageTargetOf, studioTargetOf } from "@/components/studio/fromRow";
@@ -91,6 +91,30 @@ check("sent: unset size follows picture 1; a hand-set one stays; waiting while p
   { settings: { size: "1584*2816" }, waiting: false },
   { settings: { size: "1536*1536", seed: 7 }, waiting: false },
   { settings: {}, waiting: true },
+  { settings: {}, waiting: false },
+]);
+// AR1 · most-used first, the tips, where the Studios start
+check("AR1 the two orders", [SHAPE_ORDER.image, SHAPE_ORDER.video], [["3:4", "9:16", "4:5", "1:1", "2:3", "auto"], ["9:16", "3:4", "1:1", "16:9", "auto"]]);
+check("AR1 an option's key: a size reads as its ratio, auto / adaptive as auto, the rest none", [shapeKeyOf("1584*2816"), shapeKeyOf("3:4"), shapeKeyOf("4:1"), shapeKeyOf("adaptive"), shapeKeyOf("auto"), shapeKeyOf("custom")], ["9:16", "3:4", "4:1", "auto", "auto", null]);
+const allRatios = ["auto", "1:1", "3:2", "2:3", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9", "4:1", "1:4", "8:1", "1:8"];
+const byRank = (kind: "image" | "video") => allRatios.map((v, i) => ({ v, i, r: shapeRank(shapeKeyOf(v), kind) })).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.v);
+check("AR1 pictures: 3:4, 9:16, 4:5, 1:1, 2:3, auto, then today's order", byRank("image"), ["3:4", "9:16", "4:5", "1:1", "2:3", "auto", "3:2", "4:3", "5:4", "16:9", "21:9", "4:1", "1:4", "8:1", "1:8"]);
+check("AR1 videos: 9:16, 3:4, 1:1, 16:9, auto, then today's order", byRank("video"), ["9:16", "3:4", "1:1", "16:9", "auto", "3:2", "2:3", "4:3", "4:5", "5:4", "21:9", "4:1", "1:4", "8:1", "1:8"]);
+check("AR1 every tile has its use", allRatios.map((v) => SHAPE_USES[shapeKeyOf(v)!] ?? null).filter((x) => !x), []);
+check("AR1 start: Seedream pictures 1776*2368 (3:4), Nano 3:4 / 9:16, Wan 9:16, none for a model without it, none without a kind", [
+  startShapeOf(seedreamSize, "image"), startShapeOf(nanoAspect, "image"), startShapeOf(nanoAspect, "video"), startShapeOf(wanRatio, "video"), startShapeOf(wanRatio, "image"), startShapeOf(seedreamSize, undefined),
+], ["1776*2368", "3:4", "9:16", "9:16", undefined, undefined]);
+check("AR1 sent with a start: unset → the start shape; a hand-set one and Like picture 1 stay; no start shape → as before", [
+  sentSettings([seedreamSize], {}, { w: 720, h: 1280 }, "image"),
+  sentSettings([seedreamSize], { size: "1536*1536" }, { w: 720, h: 1280 }, "image"),
+  sentSettings([seedreamSize], { size: LIKE_PICTURE }, { w: 720, h: 1280 }, "image"),
+  sentSettings([wanRatio], {}, null, "video"),
+  sentSettings([wanRatio], {}, null, "image"),
+], [
+  { settings: { size: "1776*2368" }, waiting: false },
+  { settings: { size: "1536*1536" }, waiting: false },
+  { settings: { size: "1584*2816" }, waiting: false },
+  { settings: { ratio: "9:16" }, waiting: false },
   { settings: {}, waiting: false },
 ]);
 const F = (o: Partial<FieldSpec>) => ({ kind: "uploads", label: o.name, ...o }) as FieldSpec;

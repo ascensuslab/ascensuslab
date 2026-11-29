@@ -480,7 +480,7 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
                     return (
                       <div key={f.name} className="bp-shape" data-field={f.name}>
                         <span className="l">{(f.label || f.name).charAt(0).toUpperCase() + (f.label || f.name).slice(1)}</span>
-                        <ShapePicker field={f} value={s.settings[f.name] as StudioValue | undefined} first={firstSize} onPick={(x) => patchAll({ settings: { ...s.settings, [f.name]: x } })} />
+                        <ShapePicker field={f} value={s.settings[f.name] as StudioValue | undefined} first={firstSize} kind={step.kind} onPick={(x) => patchAll({ settings: { ...s.settings, [f.name]: x } })} />
                       </div>
                     );
                   const v = String(s.settings[f.name] ?? (f.default as string | number | undefined) ?? "");

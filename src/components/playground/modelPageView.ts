@@ -57,6 +57,7 @@ export const PG_COPY = {
   runs: "Runs",
   runsMeta: (n: number) => (n > 0 ? `${n} with this version` : "none yet"),
   allInHistory: "All in History",
+  allRuns: "All runs",
   /** a try's own run in History (its workflow run — /history/<run id>) */
   openInHistory: "Open in History",
   open: (id: string) => `Open ${id}`,
@@ -72,6 +73,8 @@ export const PG_COPY = {
 export const UPSCALE_TARGET = "byteplus/video/upscaler";
 export const I2V_TARGET = "alibaba/wan-3.0-prime/image-to-video";
 export const HISTORY_HREF = "/history";
+/** every Playground run, all models (RunsPage) */
+export const RUNS_HREF = "/playground/runs";
 
 // ── the inputs panel ─────────────────────────────────────────────────────────────────────────────────────────────────
 export type MediaKind = "video" | "image" | "audio" | "any";

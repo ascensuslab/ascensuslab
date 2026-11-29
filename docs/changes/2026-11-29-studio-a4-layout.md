@@ -64,3 +64,19 @@ steps on the left, the try at its true ratio with what it was sent with on the r
 - The reel's frame / clip flow end to end (it needs the server).
 - The toast host (no app shell on the walk page).
 - A logged-in walk (no walk account on this Mac).
+
+## SL1b · The try panel's order (2026-11-29, agency agent)
+
+**Ask (Adam):** with a long prompt the panel had to be scrolled to reach the pictures, the engine and Use again.
+**Now:** the panel reads, top down, **Use again** (full width, the panel's main button, still the quiet style), **Engine · character**
+("Engine" when the try had no character), **Sent with it**, then **Prompt**. The first three never shrink; the prompt takes the
+height left and scrolls inside its own box (a thin ring, `overscroll-behavior: contain`), with a **Copy** button beside its label
+("Copied" for 1.4 s). The panel stays the picture's height; a short prompt keeps its box at its own size. Phone (≤ 700): the panel
+sits under the picture in the same order, the prompt box capped at `min(220px, 32vh)`. Files: `StudioPlay.tsx` (the panel),
+`play.css` (the SL1 block).
+**Gates:** tsc 0 · lint 0 errors (45 warnings, none new) · wan:golden 7/7 · studio:play-golden 47/47 · edit:golden 25/25 (no repin) ·
+build clean.
+**Walk:** the real StudioPlay on a throwaway public page with stand-in reads (writes refused), a 2,100-character prompt and 3 sent
+pictures, Image and Video Studio, 1440 light + dark and 390 light: Use again, Engine · character and the 3 thumbnails in view with no
+panel scroll (panel 535 px = the picture area), the prompt box scrolls on its own, Copy → Copied; 0 console errors, no horizontal
+scroll. The page was deleted afterwards and never committed. **Not verified:** a logged-in walk; the clipboard's content itself.

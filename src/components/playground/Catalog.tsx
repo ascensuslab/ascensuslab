@@ -5,8 +5,8 @@
 // docs/changes/2026-11-29-playground-families.md; the families and their order: lib/models/families.ts).
 // Desktop: the Filters rail (220 px glass: Input Text · Image · Video · Audio; Output Image · Video · Audio · Text; "Used
 // in my workflows"; Provider (one row per provider, with counts); while any language model is in play "Language models"
-// (JSON answers · Free); "Clear"), the title row ("Models" + "889 models · showing N in F families", then on the right the
-// view switch and "Search models"), then the families in one of two views the user picks (remembered on this device):
+// (JSON answers · Free); "Clear"), the title row ("Models" + "889 models · showing N in F families", then on the right
+// "Your runs" (/playground/runs — every Playground run), the view switch and "Search models"), then the families in one of two views the user picks (remembered on this device):
 //   A · Families list   — one row per family (its mark, name, "<maker> · N versions", "Newest <version>" + its price and
 //                         date, the output kinds, a chevron); a row opens in place on its versions, newest first (name +
 //                         New, the date, input → output, the price + the provider's badge, ★, Try); 12 shown, then
@@ -44,6 +44,7 @@ import {
   type OutType,
 } from "@/components/playground/catalogView";
 import { PROVIDERS, PROVIDER_LIST, type ProviderId } from "@/lib/providers";
+import { RUNS_HREF } from "@/components/playground/modelPageView";
 import { dayLabel, groupFamilies, isFeatured, isRecent, type FamilyBlock, type ModelFamily } from "@/lib/models/families";
 import { monogram } from "@/lib/models/videoPicker";
 import { useAccountOutputs, useCatalogLists, useUsedCounts } from "@/components/playground/usePlaygroundData";
@@ -580,6 +581,9 @@ export function CatalogView(p: CatalogViewProps) {
         </div>
         <div className="pg-ptools">
           {search}
+          <Link href={RUNS_HREF} className="pg-qbtn pg-runsl">
+            {CAT_COPY.yourRuns}
+          </Link>
           {sw}
         </div>
         {body}
@@ -661,6 +665,9 @@ export function CatalogView(p: CatalogViewProps) {
           <span className="t">{CAT_COPY.title}</span>
           <span className="meta">{meta}</span>
           <span className="sp" />
+          <Link href={RUNS_HREF} className="pg-qbtn pg-runsl">
+            {CAT_COPY.yourRuns}
+          </Link>
           {sw}
           {search}
         </div>

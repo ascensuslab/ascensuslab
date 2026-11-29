@@ -513,7 +513,7 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
   const a = render("Catalog A", el(CatalogView, base));
   check("PG1 A: the title row \"Models\" + \"507 models · showing 507 in N families\"", text(a).includes(`Models507 models · showing 507 in ${FAMS.length} families`), true);
   check("PG1 A: the title row — Models · the meta · the switch on the right (Families list on); no search box without onQuery", [
-    /<div class="pg-title"><span class="t">Models<\/span><span class="meta">[^<]*<\/span><span class="sp"><\/span><div class="hl-segc pg-vsw" role="group" aria-label="View">/.test(a),
+    /<div class="pg-title"><span class="t">Models<\/span><span class="meta">[^<]*<\/span><span class="sp"><\/span><a class="pg-qbtn pg-runsl" href="\/playground\/runs">Your runs<\/a><div class="hl-segc pg-vsw" role="group" aria-label="View">/.test(a),
     [...a.matchAll(/<button type="button"(?: class="on")? aria-pressed="(true|false)" aria-label="([^"]+)" title="[^"]+" data-view="([a-z]+)"/g)].map((m) => [m[3], m[2], m[1]]),
     count(a, /<input/),
   ], [true, [["families", "Families list", "true"], ["sections", "Family sections", "false"]], 0]);
@@ -573,7 +573,7 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
   const frow = ph.split('class="pg-frow"')[1]?.split('class="pg-pmeta"')[0] ?? "";
   check("phone: the toggles row (Input 4 · Output 4 — PV1: + Text · Used), counts, no Clear while nothing is on", [count(ph, 'role="group" aria-label="Filters"'), count(frow, /<button type="button" aria-pressed="false"/), text(ph).includes("Clear"), text(ph).includes("Text190")], [1, 9, false, true]);
   check("PG1 phone: the meta, then the tools row — the 36 px switch (no search without onQuery); one column, no inline columns", [
-    text(ph).includes(`507 models · showing 507 in ${FAMS.length} families`), /<div class="pg-ptools"><div class="hl-segc pg-vsw s36" role="group" aria-label="View">/.test(ph), count(ph, "grid-template-columns"), count(ph, 'class="pg-fhead"'),
+    text(ph).includes(`507 models · showing 507 in ${FAMS.length} families`), /<div class="pg-ptools"><a class="pg-qbtn pg-runsl" href="\/playground\/runs">Your runs<\/a><div class="hl-segc pg-vsw s36" role="group" aria-label="View">/.test(ph), count(ph, "grid-template-columns"), count(ph, 'class="pg-fhead"'),
   ], [true, true, 0, FAMS.length]);
   const ph2 = render("Catalog phone filtered", el(CatalogView, { ...base, phone: true, filters: { ...cat.NO_FILTERS, ins: ["Video"] } }));
   check("phone: a toggle on (--m-btn), the meta, Clear shown", [count(ph2, 'aria-pressed="true" class="on"'), text(ph2).includes("507 models · showing 78 in "), text(ph2).includes("Clear")], [1, true, true]);
@@ -665,7 +665,8 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
   check("panel: the Settings rows in order", [...panel.matchAll(/<div class="pg-row[^"]*" data-field="([a-z_]+)"/g)].map((m) => m[1]), ["resolution", "duration", "ratio", "audio", "enable_thinking", "link", "seed"]);
   check("panel: Sound On / Off, On lit; the menus show the current value", [count(panel, '<div class="pg-seg" role="group" aria-label="Sound"><button type="button" aria-pressed="true" class="on">On</button><button type="button" aria-pressed="false">Off</button></div>'), [...panel.matchAll(/aria-haspopup="listbox" aria-expanded="false" aria-label="([A-Za-z]+)"><span>([^<]+)<\/span>/g)].map((m) => [m[1], m[2]])], [1, [["Resolution", "1080p"], ["Duration", "5 s"]]]);
   // PS1 (2026-11-27): a size / aspect ratio / ratio is shape rectangles with the ratio, not a menu of raw values
-  check("panel: the Ratio as shapes (adaptive dashed, then each ratio), adaptive lit", [count(panel, '<div class="st-shapes" role="group" aria-label="Ratio">'), [...panel.matchAll(/<span class="lb">([^<]+)<\/span>/g)].map((m) => m[1]), count(panel, /<button type="button" class="on" aria-pressed="true"[^>]*><span class="rc" aria-hidden="true"><span class="d"/)], [1, ["adaptive", "16:9", "4:3", "1:1", "3:4", "9:16"], 1]);
+  // AR1 (2026-11-29): a video model's shapes most-used first — 9:16, 3:4, 1:1, 16:9, auto (adaptive), then the rest
+  check("panel: the Ratio as shapes (video: most-used first, adaptive dashed), adaptive lit", [count(panel, '<div class="st-shapes" role="group" aria-label="Ratio">'), [...panel.matchAll(/<span class="lb">([^<]+)<\/span>/g)].map((m) => m[1]), count(panel, /<button type="button" class="on" aria-pressed="true"[^>]*><span class="rc" aria-hidden="true"><span class="d"/)], [1, ["9:16", "3:4", "1:1", "16:9", "adaptive", "4:3"], 1]);
   check("panel: the Seed — \"Random\" + the dice", [count(panel, 'placeholder="Random"'), count(panel, 'aria-label="New seed"'), text(panel).includes("Same seed, same settings: the same result")], [1, 1, true]);
   const phonePanel = render("InputsPanel Wan ref phone", el(InputsPanel, { ...props, phone: true }));
   check("phone panel: 6 rows, the \"Settings\" label, native pickers for the long enums", [count(phonePanel, 'rows="6"'), count(phonePanel, '<div class="pg-slab">Settings</div>'), count(phonePanel, '<select class="pg-select"')], [1, 1, 2]);
@@ -958,7 +959,7 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
   const atlasOnly = render("Catalog one catalog, Atlas Cloud only", el(CatalogView, { ...ub, filters: { ...cat.NO_FILTERS, providers: ["atlas"] } }));
   check("K4 the rail: the Provider filter on Atlas Cloud alone → \"Language models\" hides; the meta counts what shows; no chat family", [text(atlasOnly).includes("Language models"), text(atlasOnly).includes("883 models · showing 507 in "), count(atlasOnly, 'data-provider="openrouter" title="Served by OpenRouter">OpenRouter</span>')], [false, true, 0]);
   check("PG1 K4 the title row: the switch, then the search box (desktop) — \"Search models\"", [
-    /<span class="sp"><\/span><div class="hl-segc pg-vsw" role="group" aria-label="View">[\s\S]*?<\/div><label class="pg-search"><svg[^>]*><path[^>]*><\/path><\/svg><input type="search" placeholder="Search models" title="Name, id or developer" aria-label="Search models"[^>]*value=""\/><\/label><\/div>/.test(g),
+    /<span class="sp"><\/span><a class="pg-qbtn pg-runsl" href="\/playground\/runs">Your runs<\/a><div class="hl-segc pg-vsw" role="group" aria-label="View">[\s\S]*?<\/div><label class="pg-search"><svg[^>]*><path[^>]*><\/path><\/svg><input type="search" placeholder="Search models" title="Name, id or developer" aria-label="Search models"[^>]*value=""\/><\/label><\/div>/.test(g),
     count(g, '<input type="search"'),
   ], [true, 1]);
   check("PG1 K4 the families: the media ones, then the chat makers by their newest release (newest first), each version a chat model's", [
@@ -985,7 +986,7 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
   check("K4 a word that matches nothing: the box stays (the word can be taken back), no family, Clear", [count(nothingQ, 'class="pg-search"'), count(nothingQ, 'class="pg-fhead"'), count(nothingQ, 'class="pg-qbtn"')], [1, 0, 1]);
   const ph = render("Catalog one catalog phone", el(CatalogView, { ...ub, phone: true }));
   check("K4 phone: the toggles row adds the providers and the language models' two; PG1 the search + the switch under the meta",
-    [count(ph, /<button type="button" aria-pressed="false" data-provider="(atlas|openrouter|runpod)">/), text(ph).includes("ProviderAtlas Cloud507OpenRouter375RunPod1Language modelsJSON answers330Free19"), /<div class="pg-ptools"><label class="pg-search">[\s\S]*?<\/label><div class="hl-segc pg-vsw s36"/.test(ph)], [3, true, true]);
+    [count(ph, /<button type="button" aria-pressed="false" data-provider="(atlas|openrouter|runpod)">/), text(ph).includes("ProviderAtlas Cloud507OpenRouter375RunPod1Language modelsJSON answers330Free19"), /<div class="pg-ptools"><label class="pg-search">[\s\S]*?<\/label><a class="pg-qbtn pg-runsl" href="\/playground\/runs">Your runs<\/a><div class="hl-segc pg-vsw s36"/.test(ph)], [3, true, true]);
   check("K4 the copy (PV1)", [cat.CAT_COPY.provider, cat.CAT_COPY.providerTitle("OpenRouter"), cat.CAT_COPY.llms, cat.CAT_COPY.json, cat.CAT_COPY.free, cat.CAT_COPY.search, cat.CAT_COPY.searchHint],
     ["Provider", "Served by OpenRouter", "Language models", "JSON answers", "Free", "Search models", "Name, id or developer"]);
 }

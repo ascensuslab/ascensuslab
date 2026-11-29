@@ -10,6 +10,9 @@
 //   - a running swap (Qwen 2.1): a 2 px bar along the bottom edge filling by the worker's percent (progressView.progressOf;
 //     the shimmer while the prompt is written), the words in the tooltip. Wan's running tiles: no bar (no real number).
 //   - sections (By run / By day): the heading "Run fde5" + its facts.
+//   - FT1 (2026-11-29): a finished output that carries `by` (team mode) wears Saved's "who · when" tag bottom-left
+//     (TileTag, .tr-sv without the bookmark), on the length's line when both fit, else just above it; hidden on a tile
+//     too narrow for the day (feed.css, a container query on the tile).
 //   - Select mode (Trending's tile parts, trending.css): a pickable output wears the checkbox and, selected, the 2 px ink
 //     ring; a click toggles its ROW (feedItems toggleRow) instead of opening the lightbox; a running output drops to .45
 //     and cannot be picked until it settles.
@@ -36,6 +39,7 @@
 import { memo, useState } from "react";
 import { holdAction, paintAction, usePaint, useHold, type Paint } from "@/lib/ui/useHold";
 import VideoStill from "@/components/ui/VideoStill";
+import TileTag from "@/components/ui/TileTag";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { isSwapJob } from "@/lib/jobs";
 import { progressLine, progressOf } from "@/lib/progressView";
@@ -206,6 +210,7 @@ export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, sel
       )}
       {it.status === "failed" && <span className="fd-fail">{TILE_COPY.failed}</span>}
       {done && it.video && seconds > 0 && <span className="fd-dur">{fmtClock(seconds)}</span>}
+      {done && it.by && <TileTag tag={it.by} className={`tr-sv fd-by${it.video && seconds > 0 ? " d" : ""}`} />}
       {box && <span className="tr-chk hov" aria-hidden="true" data-pickbox title={TILE_COPY.select} />}
       {pickable && (
         <span className={`tr-chk${on ? " on" : ""}`} aria-hidden="true">

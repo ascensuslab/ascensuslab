@@ -251,18 +251,78 @@ export const isShapeField = (f: Field): boolean => SHAPE_FIELDS.includes(f.name)
 /** whether it reads "Like picture 1" when unset: a shape setting whose default does not adapt */
 export const followsPicture = (f: Field): boolean => isShapeField(f) && !ADAPTS_RE.test(String(f.default ?? ""));
 
+// AR1 (2026-11-29, Adam: "most-used first", a hover tip on each tile, 3:4 / 9:16 to start): the shapes the agency uses
+// most come first — pictures 3:4, 9:16, 4:5, 1:1, 2:3, auto; videos 9:16, 3:4, 1:1, 16:9, auto — then the rest in the
+// model's own order. The first of each list is where the Studio starts when the shape is not set by hand.
+export type ShapeKind = "image" | "video";
+/** the most-used shapes, first to last ("auto" = an option the engine picks by itself, e.g. auto / adaptive) */
+export const SHAPE_ORDER: Readonly<Record<ShapeKind, readonly string[]>> = {
+  image: ["3:4", "9:16", "4:5", "1:1", "2:3", "auto"],
+  video: ["9:16", "3:4", "1:1", "16:9", "auto"],
+};
+/** a tile's short use, by ratio */
+export const SHAPE_USES: Readonly<Record<string, string>> = {
+  "3:4": "Carousels and feed posts",
+  "9:16": "Stories, Reels and TikTok",
+  "4:5": "Instagram feed, tall",
+  "1:1": "Square posts and profile pictures",
+  "2:3": "Tall photo, Pinterest",
+  "3:2": "Classic landscape photo",
+  "4:3": "Landscape, classic camera",
+  "5:4": "Feed, slightly wide",
+  "16:9": "YouTube and widescreen",
+  "21:9": "Cinematic banner",
+  "4:1": "Wide banner",
+  "8:1": "Wide banner",
+  "1:4": "Tall strip",
+  "1:8": "Tall strip",
+  auto: "The engine picks",
+};
+const ENGINE_PICKS_RE = /^(auto|adaptive)$/i;
+/** an option's key in SHAPE_ORDER / SHAPE_USES: its ratio ("9:16" for 1584*2816), "auto" for auto / adaptive, else null. Pure. */
+export function shapeKeyOf(v: unknown): string | null {
+  const s = shapeOf(v);
+  if (s) return ratioOf(s.w, s.h);
+  return ENGINE_PICKS_RE.test(String(v).trim()) ? "auto" : null;
+}
+/** where a shape sits in the picker: its place in the kind's most-used list, else after them all. Pure. */
+export const shapeRank = (key: string | null, kind: ShapeKind | undefined): number => {
+  const i = kind && key ? SHAPE_ORDER[kind].indexOf(key) : -1;
+  return i < 0 ? Infinity : i;
+};
+/** the shape a Studio starts on when it is not set by hand: the largest option of the kind's first shape (3:4 for
+ *  pictures, 9:16 for videos); undefined = the model has none (its own default stands). Pure. */
+export function startShapeOf(f: Field, kind: ShapeKind | undefined): StudioValue | undefined {
+  if (!kind || !isShapeField(f)) return undefined;
+  const want = SHAPE_ORDER[kind][0];
+  let best: Opt | null = null;
+  for (const o of f.options ?? []) {
+    const s = shapeOf(o.value);
+    if (!s || ratioOf(s.w, s.h) !== want) continue;
+    if (!best || s.w * s.h > shapeOf(best.value)!.w * shapeOf(best.value)!.h) best = o;
+  }
+  return best ? best.value : undefined;
+}
+
 /** the settings as sent: the hand-set ones; "Like picture 1" (set, or the default of a shape setting that follows the
  *  picture) turned into the nearest option — dropped when there is no picture, `waiting` while picture 1's size is still
- *  being read. `first`: picture 1's size — undefined = still reading, null = no picture. Pure. */
+ *  being read. `first`: picture 1's size — undefined = still reading, null = no picture. `start` (AR1, the Studios
+ *  only): an unset shape starts on the kind's first shape when the model has it (startShapeOf). Pure. */
 export function sentSettings(
   fields: readonly Field[],
   set: Readonly<Record<string, StudioValue>>,
   first: { w: number; h: number } | null | undefined,
+  start?: ShapeKind,
 ): { settings: Record<string, StudioValue>; waiting: boolean } {
   const out: Record<string, StudioValue> = { ...set };
   let waiting = false;
   for (const f of fields) {
     if (!isShapeField(f)) continue;
+    const begin = set[f.name] === undefined ? startShapeOf(f, start) : undefined;
+    if (begin !== undefined) {
+      out[f.name] = begin;
+      continue;
+    }
     const v = set[f.name] ?? (followsPicture(f) ? LIKE_PICTURE : undefined);
     if (v !== LIKE_PICTURE) continue;
     delete out[f.name];

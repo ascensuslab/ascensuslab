@@ -10,17 +10,15 @@ import { failed, requireActiveUser } from "@/lib/apiRoute";
 // The one write (service role, so the WHERE is the whole guard):
 //   update generations set dismissed_at = now()
 //   where user_id = <the session's user> and status = 'failed' and dismissed_at is null
-//     and (mode in ('video', 'upscale') or (mode = 'model' and params->run->>kind in ('video', 'image') [and character_id is not null]))
+//     and (mode in ('video', 'upscale') or (mode = 'model' and params->run->>kind in ('video', 'image')))
 //     [and (character_id = X or params->characterIds @> '["X"]' or params->run->>characterId = X)]
 // user_id comes from the session cookie, never the body; the body can only NARROW the set. Failed model runs match what
 // the feed shows (jobs.ts isFeedRun), so the count and the toast agree. A sound is never listed, so never cleared.
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** the rows "Clear failed" may touch (PostgREST or()): the bespoke videos, and the model runs the feed shows (video or
- *  image about a character) — the Studio's set */
-const CLEARABLE_FEED = "mode.in.(video,upscale),and(mode.eq.model,params->run->>kind.in.(video,image),character_id.not.is.null)";
-/** a character page's set: the same kinds; the character filter narrows it (an old run names X only in params.run) */
-const CLEARABLE_FOR_CHARACTER = "mode.in.(video,upscale),and(mode.eq.model,params->run->>kind.in.(video,image))";
+/** the rows "Clear failed" may touch (PostgREST or()): the bespoke videos, and the model runs the feed shows (a video or
+ *  a picture, a character's or not); a character page's filter narrows it (an old run names X only in params.run) */
+const CLEARABLE_FEED = "mode.in.(video,upscale),and(mode.eq.model,params->run->>kind.in.(video,image))";
 
 export async function POST(req: NextRequest) {
   try {
@@ -42,7 +40,7 @@ export async function POST(req: NextRequest) {
       .eq("status", "failed")
       // only what the Studio feed and the character pages list, so the link's count and the toast agree (on a character page
       // the character filter below narrows it)
-      .or(characterId ? CLEARABLE_FOR_CHARACTER : CLEARABLE_FEED)
+      .or(CLEARABLE_FEED)
       .is("dismissed_at", null);
     // two or() filters AND together in PostgREST (History's applyGenFilter relies on it too)
     if (characterId) {

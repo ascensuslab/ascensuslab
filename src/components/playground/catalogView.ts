@@ -36,6 +36,7 @@ import { nameTwins, versionOfEntry, type EntryVersion } from "@/lib/models/famil
 // ── the copy ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 export const CAT_COPY = {
   title: "Models",
+  yourRuns: "Your runs",
   filters: "Filters",
   clear: "Clear",
   input: "Input",

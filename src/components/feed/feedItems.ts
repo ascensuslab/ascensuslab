@@ -21,7 +21,8 @@
 // - A finished swap picture carries its RAW decode (`raw`: jobs.ts rawSwapImages, paired 1:1 with the graded images)
 //   and its LbItem carries it with the LUT strength: the lightbox's "Raw" toggle.
 // - In TEAM MODE an opened output's last Info row is "By | daniel · 5 Nov" (docs/TEAM.md "Who did it") — starterOf +
-//   team.ts whoRowOf, handed to lightboxItemsOf as `byOf`. Never on a tile, in a section's title or its facts.
+//   team.ts whoRowOf, handed to lightboxItemsOf as `byOf`. FT1 (2026-11-29, Adam): the finished tiles wear the same
+//   name and day as a small tag (withByTags / byTagOf — Saved's tag), team mode only; never a section's title or facts.
 
 import { isSwapJob, isUpscaleRow, isVideoJob, type Job } from "@/lib/jobs";
 import { readRunParams, isModelRunRow } from "@/lib/models/types";
@@ -33,8 +34,10 @@ import { outputDisplayId, runShortId, type DisplayRun } from "@/lib/displayIds";
 import { characterAvatar, type CharacterWithAssets } from "@/lib/characters";
 import { posterUrlOf } from "@/lib/poster";
 import { withWhoRow, type LbItem, type LbRow, type LbSource } from "@/components/lightbox/lightboxModel";
-import { TEAM_COPY } from "@/lib/team";
+import { TEAM_COPY, savedOnDate } from "@/lib/team";
+import type { TileTagValue } from "@/components/ui/TileTag";
 import { studioTargetOf } from "@/components/studio/fromRow";
+import { runHref } from "@/components/models/modelsView";
 import { imageEditNameOf, isImageEditRef } from "@/lib/imageEdit/models";
 import { queuedKeyOf, queuedViewOf, rowRunKeyOf, type QueuedCard, type QueuedView } from "@/components/feed/queuedRuns";
 
@@ -157,6 +160,8 @@ export type FeedItem = {
   queued?: QueuedView;
   /** a finished swap picture's RAW decode (the LUT off — the original raw_<k>.png); null = none (see rawOf) */
   raw: string | null;
+  /** FT1: who made it and when, the tile's tag ("daniel · 26 Nov" — team mode only, withByTags); absent = none */
+  by?: TileTagValue | null;
 };
 
 /** The Feed's set: galleryOf + the upscales + the carousel slides. */
@@ -631,6 +636,23 @@ export function starterOf(it: Pick<FeedItem, "job" | "run">, runs: FeedRuns, row
   return by ? { by, at: Number.isFinite(it.job.startedAt) && it.job.startedAt > 0 ? new Date(it.job.startedAt).toISOString() : null } : null;
 }
 
+/** FT1: the tile's "who · when" tag — the same name and day as the opened output's "By" row (whoRowOf: `name` = the
+ *  seed's name for the starter, null = no tag), the tooltip its words ("By daniel · 5 Nov") */
+export function byTagOf(name: string | null, at: string | null | undefined): TileTagValue | null {
+  if (!name) return null;
+  const date = savedOnDate(at);
+  return { name, date, tip: `${TEAM_COPY.by} ${date ? `${name} · ${date}` : name}` };
+}
+
+/** FT1: the finished outputs with their tag (`tagOf` — FeedNext's starterOf + saverName, team mode only); an item
+ *  without one is handed back as it is (no `by` key) */
+export function withByTags(items: readonly FeedItem[], tagOf: (it: FeedItem) => TileTagValue | null): FeedItem[] {
+  return items.map((it) => {
+    const by = it.status === "done" && it.url ? tagOf(it) : null;
+    return by ? { ...it, by } : it;
+  });
+}
+
 /** The lightbox's items for the page's walk, each with its facts line (the runs read off `all`, the whole feed). `byOf`
  *  = the output's "By" value ("daniel · 5 Nov" — team mode only; FeedNext's starterOf + team.ts whoRowOf), its last Info
  *  row; absent or null = no row (an individual account). */
@@ -664,11 +686,18 @@ export function lightboxItemOf(it: FeedItem): LbItem {
     ...(it.raw ? { raw: it.raw, lut: swapOf(it.job)?.lutStrength ?? null } : {}),
   };
 }
-/** the output's row → Open in the Studio (a Qwen swap, a one-person Wan video, a carousel slide), else null */
+/** Open in the Playground — a model run no other page opens again (2026-11-29: Playground pictures are in the Feed) */
+export const PLAYGROUND_OPEN = {
+  label: "Open in Playground",
+  hint: "Opens this model in the Playground with the pictures, prompt and settings this run was made with. Nothing is spent until you press Run.",
+} as const;
+/** the output's row → Open in the Studio (a Qwen swap, a one-person Wan video, a carousel slide), else, for a model
+ *  run, Open in Playground (modelsView.runHref), else null */
 export function studioOf(it: FeedItem): { href: string; hint: string; label?: string } | null {
   const j = it.job;
   const t = studioTargetOf({ id: j.dbId ?? j.id, status: j.status, mode: j.mode ?? null, model: j.model ?? null, prompt: j.prompt, params: j.params ?? null, character_id: j.characterId ?? null }, { workflowRef: it.workflowRef });
-  return t ? { href: t.href, hint: t.hint, ...(t.label ? { label: t.label } : {}) } : null;
+  if (t) return { href: t.href, hint: t.hint, ...(t.label ? { label: t.label } : {}) };
+  return j.dbId && isModelRunRow(j) ? { href: runHref(j.dbId), hint: PLAYGROUND_OPEN.hint, label: PLAYGROUND_OPEN.label } : null;
 }
 
 // ── Select mode and the Trash ────────────────────────────────────────────────────────────────────────────────────────

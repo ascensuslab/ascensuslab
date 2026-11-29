@@ -112,6 +112,10 @@
 //       the markup: the desktop's rail row (data-who), the phone details sheet's line under the facts ("By daniel · 5 Nov"),
 //       none outside team mode; the tiles never carry it; FeedNext's wiring (the runs read's started_by + created_at with the
 //       42703 fallback, the stored entries before WD1 read again, the team-mode-only rows read, byOf only in team mode)
+//   (ft) FT1 (2026-11-29 — Adam: "who made it and when" on the tiles): byTagOf = the By row's name and day ("adam · 8 Oct",
+//       the tooltip "By adam · 8 Oct"); withByTags puts it on the FINISHED outputs only (a running / failed / queued one
+//       and an item whose tagOf answers null stay the same object); the tile draws Saved's tag (TileTag, `tr-sv fd-by`,
+//       `d` beside a video's length) only for an item that carries one — the grid without tags is byte for byte as before
 //                                                                         npm run feed:ui-golden   (exit 0 = N/N OK)
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -137,6 +141,8 @@ import {
   rawOf,
   sectionsOf,
   starterOf,
+  byTagOf,
+  withByTags,
   tileFlex,
   type FeedItem,
   type FeedRuns,
@@ -1837,11 +1843,11 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
 }
 
 // ── PV1 (2026-10-30): a Playground Run is a one-step workflow run — its model row carries the workflow stamp but no
-//    character, so it is never a Feed tile (jobs.ts isFeedRun), while the same row with a character is ───────────────────
+//    character; since 2026-11-29 it is a Feed tile all the same (jobs.ts isFeedRun), as the same row with a character is ──
 {
   const RUNP = "c0ffee00-0000-4000-8000-000000000001";
   const playRun = row("c0ffee00-1111-4000-8000-000000000001", 50, { ...stamp(RUNP, "run"), run: { model: "alibaba/wan-3.0-prime/reference-to-video", name: "Wan", kind: "video", task: "reference-to-video", endpoint: "generateVideo", resultPath: "prediction", inputs: {}, estimate: { usd: 0.3, row: "", unit: "", units: 1, estimated: true, text: "" }, note: null, characterId: null, vertical: [] } }, { mode: "model", model: "alibaba/wan-3.0-prime/reference-to-video", kind: "video", characterId: null });
-  check("PV1 a stamped Playground model run without a character stays out of the Feed's set (galleryOf); with one it is a feed run", [galleryOf([playRun]).length, galleryOf([{ ...playRun, characterId: "c1" }]).length], [0, 1]);
+  check("PV1 a stamped Playground model run is in the Feed's set (galleryOf), with a character or without", [galleryOf([playRun]).length, galleryOf([{ ...playRun, characterId: "c1" }]).length], [1, 1]);
 }
 
 // ── (wd) WD1 (2026-11-06): who started it — the lightbox's "By" row, team mode only ─────────────────────────────────
@@ -1911,6 +1917,33 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     /\.from\("generations"\)\.select\("id, started_by"\)\.in\("id", [^)]*\)\)\.not\("started_by", "is", null\)/.test(next),
     /lightboxItemsOf\([^\n]*, all, team\.mode \? byOf : undefined\)/.test(next), /return s \? whoRowOf\(team\.mode, s\.by, people, s\.at\) : null;/.test(next),
   ], [true, true, true, true, true, true, true]);
+}
+
+// ── (ft) FT1 (2026-11-29): who made it and when, Saved's tag on the finished tiles (team mode — FeedNext) ──────────────
+{
+  const all = feedItemsOf(JOBS, RUNS, []);
+  check("(ft) byTagOf: the name and the By row's day, the tooltip in words; no name → null", [
+    byTagOf("adam", "2026-10-08T12:00:00.000Z"), byTagOf("daniel", null), byTagOf(null, "2026-10-08T12:00:00.000Z"),
+  ], [{ name: "adam", date: "8 Oct", tip: "By adam · 8 Oct" }, { name: "daniel", date: "", tip: "By daniel" }, null]);
+  const tag = byTagOf("adam", "2026-11-26T10:00:00.000Z")!;
+  const tagged = withByTags(all, () => tag);
+  check("(ft) withByTags: only the finished outputs with a file take the tag; the others, and a null tagOf, hand back the same item", [
+    tagged.filter((it) => it.by).length === all.filter((it) => it.status === "done" && it.url).length,
+    tagged.every((it, i) => (it.by ? it.status === "done" && !!it.url : it === all[i])),
+    withByTags(all, () => null).every((it, i) => it === all[i]),
+  ], [true, true, true]);
+  const plain = renderToStaticMarkup(h(FeedGrid, { sections: sectionsOf(all, "all", NOW), shape: "rows", size: 2 }));
+  const withTag = renderToStaticMarkup(h(FeedGrid, { sections: sectionsOf(tagged, "all", NOW), shape: "rows", size: 2 }));
+  const nTags = tagged.filter((it) => it.by).length;
+  const nVid = tagged.filter((it) => it.by && it.video && it.seconds > 0).length;
+  check("(ft) the tile: Saved's tag (tr-sv fd-by — `d` beside a video's length) on each tagged output, the name + \"· 26 Nov\", the tooltip; the grid without tags unchanged", [
+    count(withTag, 'class="tr-sv fd-by'), count(withTag, 'class="tr-sv fd-by d"'), count(withTag, /<span class="nm">adam<\/span><span class="dt">· (<!-- -->)?26 Nov<\/span>/g),
+    count(withTag, 'title="By adam · 26 Nov" aria-label="By adam · 26 Nov"'), count(plain, "fd-by"), nTags > 0, nVid > 0,
+  ], [nTags, nVid, nTags, nTags, 0, true, true]);
+  const fg = readFileSync("src/components/feed/FeedNext.tsx", "utf8");
+  check("(ft) FeedNext: the tags only in team mode, from the By row's own reads (starterOf + saverName — no new query)", [
+    /if \(!team\.mode\) return items;\s*return withByTags\(items, \(it\) => \{\s*const s = starterOf\(it, runs, rowsBy\);\s*return s \? byTagOf\(saverName\(team\.mode, s\.by, people\), s\.at\) : null;/.test(fg),
+  ], [true]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

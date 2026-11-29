@@ -37,7 +37,7 @@ import {
 
 export type InputsPanelProps = {
   /** the fields the form is made from (a media model's schema; a chat model's — the llm node's ports for it) */
-  model: Pick<CatalogModel, "fields">;
+  model: Pick<CatalogModel, "fields"> & { kind?: string };
   values: FormValues;
   phone: boolean;
   /** files being uploaded, per media group key */
@@ -257,7 +257,7 @@ function Menu({ row, onPick }: { row: SettingRow; onPick: (v: string | number | 
 }
 
 /** one Settings row — the Playground's, and the Studio's (the same control for the same field) */
-export function Setting({ row, value, phone, onValue }: { row: SettingRow; value: FieldValue | undefined; phone: boolean; onValue: (v: FieldValue) => void }) {
+export function Setting({ row, value, phone, onValue, kind }: { row: SettingRow; value: FieldValue | undefined; phone: boolean; onValue: (v: FieldValue) => void; kind?: string }) {
   const f = row.field;
   // a size / aspect ratio / ratio with shape options: rectangles with the ratio ("16:9"), the pixel sizes of one shape
   // under them (PS1 — "always show the format in normal size like 16:9 etc... automatically for all models")
@@ -265,7 +265,7 @@ export function Setting({ row, value, phone, onValue }: { row: SettingRow; value
     return (
       <div className="pg-row block" data-field={f.name}>
         <span className="l">{row.label}</span>
-        <ShapePicker field={f} value={value === null || value === "" || Array.isArray(value) ? undefined : value} first={null} noPicture onPick={onValue} />
+        <ShapePicker field={f} value={value === null || value === "" || Array.isArray(value) ? undefined : value} first={null} noPicture kind={kind === "video" || kind === "image" ? kind : undefined} onPick={onValue} />
       </div>
     );
   }
@@ -414,7 +414,7 @@ export default function InputsPanel({ model, values, phone, uploading, onValue, 
           {phone && <div className="pg-slab">{PG_COPY.settings}</div>}
           <div className="rows">
             {panel.settings.map((row) => (
-              <Setting key={row.field.name} row={row} value={values[row.field.name]} phone={phone} onValue={(v) => onValue(row.field.name, v)} />
+              <Setting key={row.field.name} row={row} value={values[row.field.name]} phone={phone} kind={model.kind} onValue={(v) => onValue(row.field.name, v)} />
             ))}
             {panel.seed && <SeedSetting field={panel.seed} value={values[panel.seed.name]} phone={phone} onValue={(v) => onValue(panel.seed!.name, v)} />}
           </div>

@@ -350,10 +350,18 @@ html[data-theme="dark"] .st-engmk.mono{filter:invert(1)}
 .st-fit{flex:1;align-self:stretch;min-width:0;container-type:size;display:flex;align-items:center;justify-content:center}
 .bp-media.st-true{height:auto;max-width:none;width:min(100cqw,calc(100cqh * var(--ar)));aspect-ratio:var(--ar);background:var(--m-tile)}
 .st-info{flex:none;width:300px;min-height:0;overflow:auto;box-sizing:border-box;padding:16px;box-shadow:inset 1px 0 0 var(--m-edge);display:flex;flex-direction:column;gap:16px}
+/* SL1b: Use again, the engine and the pictures never shrink (always in view); the prompt takes the height left and
+   scrolls inside its own box, so the panel never grows past the picture */
+.st-info>*{flex:none}
+.st-info>.st-infoprsec{flex:0 1 auto;min-height:96px}
+.st-infohd{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:var(--h-ctl)}
+.st-copy{flex:none;gap:4px}
 .st-infosec{display:flex;flex-direction:column;gap:6px;min-width:0}
 .st-infosec .k{font-size:11px;font-weight:600;color:var(--m-mute)}
 .st-infosec .v{font-size:13px}
-.st-infoprompt{margin:0;font-size:13px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.st-infoprompt{margin:0;font-size:13px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;flex:0 1 auto;min-height:0;overflow:auto;
+  padding:8px 10px;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--m-edge);overscroll-behavior:contain}
+.st-infoprompt:focus-visible{outline:none;box-shadow:inset 0 0 0 1px var(--m-edge-2)}
 .st-infoprompt .at{color:var(--m-blue);font-weight:500}
 .st-infoprompt .none{color:var(--m-mute)}
 .st-infopics{display:flex;flex-wrap:wrap;gap:6px}
@@ -361,7 +369,7 @@ html[data-theme="dark"] .st-engmk.mono{filter:invert(1)}
 .st-infopics .th img,.st-infopics .th video,.st-s3pics .th img,.st-s3pics .th video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .st-infopics .n,.st-s3pics .n{position:absolute;left:3px;top:3px;min-width:14px;height:14px;padding:0 3px;box-sizing:border-box;border-radius:var(--r-thumb);
   background:rgba(0,0,0,.6);color:#fff;font-size:10px;font-weight:600;line-height:14px;text-align:center;font-variant-numeric:tabular-nums}
-.st-again{align-self:flex-start}
+.st-again{align-self:stretch;justify-content:center}
 .st-infoskel{display:flex;flex-direction:column;gap:10px}
 .st-infoskel .rs-skel{position:relative;display:block;height:14px;border-radius:var(--r-thumb)}
 .st-infoskel .rs-skel:last-child{width:60%}
@@ -375,6 +383,8 @@ html[data-theme="dark"] .st-engmk.mono{filter:invert(1)}
   .st-fit{flex:none;width:100%;height:56vh}
   .st-view>.stage>.bp-media.wait{height:56vh}
   .st-info{width:auto;padding:12px;gap:12px;box-shadow:inset 0 1px 0 var(--m-edge)}
+  .st-info>.st-infoprsec{min-height:0}
+  .st-infoprompt{max-height:min(220px,32vh)}
   .bp-foot.st-s3{padding:10px 12px 12px;gap:8px}
   /* the pinned step stays short: the pictures sent as small faces in its title row, no @ hint, a 3-line prompt */
   .st-s3pics{display:flex;align-items:center;gap:4px;min-width:0;overflow:hidden}
