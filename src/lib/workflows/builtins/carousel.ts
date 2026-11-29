@@ -21,7 +21,7 @@ export const definition: WorkflowDefinition = {
     { key: "faceAssetId", type: "asset", widget: "face", label: "Face", note: "★ default when empty" },
     {
       key: "plan", type: "json", widget: "plan", label: "Plan", default: { styles: ["now", "big", "moment", "pro"], perStyle: 2 },
-      note: "styles now ≤ 2 · big · moment · pro, each × 1–6 (perStyle, or counts per style)",
+      note: "styles now ≤ 2 · big · moment · pro · angle · spot · prop, each × 1–6 (perStyle, or counts per style)",
     },
   ],
   steps: [

@@ -1,0 +1,134 @@
+/* The Carousel (CR1, 2026-11-29; CR1c "good clear UX"): the Image Studio's page (blueprints.css + play.css, loaded with
+   it) in its A4 layout (SL1: the numbered steps, .st-step / .st-sthd / .st-s1 / .st-addtabs / .st-addgrid / .st-s3 in
+   play.css) with the Carousel's own pieces — the fixed engine card, her face tiles, the chosen photo card, the four
+   styles pinned in step 3, the output card's big 3:4 slide, the strip, the actions, the pose line, the sets.
+   DS1 tokens only (docs/DESIGN.md): corners --r-*, heights --h-*, colours --m-*. */
+
+/* the bar: the title, then the buttons on the right (no engine to pick: the Carousel's models are fixed) */
+.st-bar.sc-bar{grid-template-columns:auto minmax(0,1fr)}
+
+/* step 1: her card and the engine, side by side; her face pictures under them (★ = her default) */
+.st-s1.sc-s1{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.sc-engine{display:flex;align-items:center;box-sizing:border-box;min-width:0;cursor:default}
+.sc-engine:hover{background:transparent}
+.sc-engine .k{font-size:11px;font-weight:500;color:var(--m-mute);line-height:1.2}
+.sc-face{width:56px}
+.sc-face .star{position:absolute;left:4px;bottom:4px;height:16px;padding:0 4px;border-radius:var(--r-thumb);background:rgba(0,0,0,.6);color:#fff;font-size:10px;line-height:16px}
+
+/* step 2: the chosen photo as a card (or the dashed drop card), then the tabs over one grid */
+.sc-chosen{display:flex;align-items:center;gap:12px;min-width:0;padding:8px;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--m-edge-2);text-align:left}
+.sc-chosen .th{position:relative;flex:none;width:54px;height:72px;border-radius:var(--r-thumb);overflow:hidden;background:var(--m-tile);display:flex;align-items:center;justify-content:center}
+.sc-chosen .th img{width:100%;height:100%;object-fit:cover;display:block}
+.sc-chosen .th .pg-bar{position:absolute;left:0;right:0;bottom:0;border-radius:0}
+.sc-chosen .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.sc-chosen .n{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sc-chosen .s{font-size:12px;color:var(--m-mute);line-height:1.35}
+.sc-chosen.empty{box-shadow:none;border:1px dashed var(--m-faint);cursor:pointer;width:100%;box-sizing:border-box}
+.sc-chosen.empty:hover{background:var(--m-glass-2)}
+.sc-chosen.empty .th{background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge);color:var(--m-ink)}
+.sc-grid .st-pt .nm{font-size:11px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sc-grid .st-pt:disabled{opacity:.5;cursor:default}
+.sc-grid .st-pt .ck:not(.on){display:none}
+.st-addline .sp{flex:1}
+.sc-up{display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:16px;border-radius:var(--r-ctl);border:1px dashed var(--m-faint)}
+.sc-up .c{font-size:12.5px;color:var(--m-mute)}
+.sc-up .b{display:flex;gap:8px}
+
+/* step 3: the styles in two groups (her pose · the scene), a row each — the box, the name and what it means, − n + */
+.st-step[data-section="slides"] .st-sthd .c{font-size:12px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.st-step[data-section="slides"] .st-sthd .sp{flex:1}
+.sc-styles{display:flex;flex-direction:column;gap:2px}
+.sc-styles.lock{opacity:.55;pointer-events:none}
+.sc-style{display:flex;align-items:center;gap:8px;min-width:0}
+.sc-style.off .n,.sc-style.off .h,.sc-style.off .sc-step{opacity:.45}
+.sc-check{flex:1;min-width:0;height:30px;padding:0 6px 0 4px;margin-left:-4px;border-radius:var(--r-ctl);display:flex;align-items:center;gap:8px;text-align:left}
+.sc-check:hover{background:var(--m-glass-2)}
+.sc-check .n{flex:none;width:58px;font-size:13px;font-weight:600}
+.sc-check .h{flex:1;min-width:0;font-size:12px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sc-box{width:16px;height:16px;flex:none;box-sizing:border-box;border-radius:var(--r-icon);background:var(--m-btn);color:var(--m-on-btn);display:flex;align-items:center;justify-content:center}
+.sc-box.off{background:transparent;box-shadow:inset 0 0 0 1.5px var(--m-faint)}
+.sc-step{height:var(--h-ctl-sm);flex:none;display:flex;align-items:center;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+.sc-step button{width:24px;height:100%;font-size:15px}
+.sc-step button.fade{opacity:.3;cursor:default}
+.sc-step .v{min-width:16px;text-align:center;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.sc .lnk:disabled{opacity:.4}
+.sc-foot .est,.sc-refused{min-width:0;font-size:12px;line-height:1.35;color:var(--m-mute)}
+.sc-refused{color:var(--m-red)}
+.sc-fix{font-weight:600;text-decoration:underline;text-underline-offset:2px}
+
+/* the output card: the header (what is shown, its place "3 / 8", the set's bar), the big slide, the strip, the actions */
+.sc-out:focus{outline:none}
+.sc-out>.hd{position:relative}
+.sc-out>.hd .pos{flex:none;font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums}
+.sc-out>.hd>.pg-bar{position:absolute;left:0;right:0;bottom:0}
+.sc-out>.stage.sc-stage{padding:14px 16px 10px;align-items:stretch}
+.sc-out>.stage.sc-drop{margin:12px;border-radius:var(--r-ctl);border:1px dashed var(--m-faint)}
+.sc-out>.stage.sc-drop.over{outline-offset:-2px}
+.sc-bigwrap{flex:1;min-width:0;min-height:160px;container-type:size;display:flex;align-items:center;justify-content:center}
+.sc-big{position:relative;height:min(100cqh,calc(100cqw * 4 / 3),1200px);aspect-ratio:3/4;flex:none;box-sizing:border-box;border-radius:var(--r-media);overflow:hidden;
+  background:var(--m-tile);box-shadow:var(--m-shadow);touch-action:pan-y;-webkit-user-select:none;user-select:none}
+.sc-big img{width:100%;height:100%;object-fit:contain;display:block;background-position:center;background-size:contain;background-repeat:no-repeat}
+.sc-big.open{cursor:zoom-in}
+.sc-big .tl{position:absolute;left:8px;top:7px;color:#fff;font-size:11px;font-weight:600;text-shadow:0 1px 2px rgba(0,0,0,.6);white-space:nowrap;pointer-events:none}
+.sc-big.making{box-shadow:none}
+.sc-big.making img{object-fit:cover;opacity:.45}
+.sc-big .pg-bar{position:absolute;left:0;right:0;bottom:0;border-radius:0}
+.sc-big.wait{background:transparent;box-shadow:none;border:1px dashed var(--m-faint)}
+.sc-big.bad{background:color-mix(in srgb,var(--m-red) 8%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--m-red) 40%,transparent)}
+.sc-big.wait .tl,.sc-big.bad .tl{color:var(--m-mute);text-shadow:none}
+.sc-big .w{position:absolute;left:12px;right:12px;bottom:12px;font-size:12.5px;line-height:1.45;color:var(--m-red)}
+.sc-nav{position:absolute;top:50%;width:32px;height:32px;margin-top:-16px;border-radius:var(--r-ctl);background:rgba(0,0,0,.28);color:#fff!important;
+  display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .15s ease}
+.sc-nav.l{left:8px}
+.sc-nav.r{right:8px}
+.sc-nav:hover{background:rgba(0,0,0,.45)}
+.sc-big:hover .sc-nav,.sc-nav:focus-visible{opacity:1}
+@media (hover:none){.sc-nav{opacity:1}}
+.sc-strip{flex:none;display:flex;gap:4px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;padding:0 16px 12px;scrollbar-width:none}
+.sc-strip::-webkit-scrollbar{display:none}
+.sc-strip>:first-child{margin-left:auto}
+.sc-strip>:last-child{margin-right:auto}
+.sc-th{position:relative;width:48px;height:64px;flex:none;box-sizing:border-box;border-radius:var(--r-thumb);overflow:hidden;background:var(--m-tile)}
+.sc-th img{width:100%;height:100%;object-fit:cover;display:block}
+.sc-th:hover img{filter:brightness(.9)}
+.sc-th.photo img{object-position:50% 30%}
+.sc-th.making img{opacity:.45}
+.sc-th.wait{background:transparent;border:1px dashed var(--m-faint)}
+.sc-th.bad{background:color-mix(in srgb,var(--m-red) 8%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--m-red) 40%,transparent)}
+.sc-th .pg-bar{position:absolute;left:0;right:0;bottom:0;border-radius:0}
+.sc-th .tg{position:absolute;left:0;right:0;bottom:3px;text-align:center;color:#fff;font-size:10px;font-weight:600;line-height:1;text-shadow:0 1px 2px rgba(0,0,0,.6);pointer-events:none}
+.sc-th.on::after{content:"";position:absolute;inset:0;border-radius:var(--r-thumb);box-shadow:inset 0 0 0 2px var(--m-ink);pointer-events:none}
+.sc .sc-th:focus-visible{box-shadow:none;outline:2px solid var(--m-ink);outline-offset:-5px}
+.sc-acts{flex:none;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;padding:10px 16px;box-shadow:inset 0 1px 0 var(--m-edge)}
+.sc-acts .g{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+.sc-acts .g+.g{padding-left:8px;box-shadow:inset 1px 0 0 var(--m-edge-2)}
+.sc-out>.ft.sc-pose{display:flex;align-items:baseline;gap:10px}
+.sc-pose .k{flex:none;font-weight:600;color:var(--m-mute)}
+.sc-pose .t{color:var(--m-ink)}
+.sc-pose .t.mute{color:var(--m-mute)}
+.sc-pose .t.red{color:var(--m-red)}
+.sc-out>.ft.sc-under{display:flex;align-items:center;gap:8px}
+.sc-out>.ft.sc-under.err{color:var(--m-red)}
+.sc-opened .bp-err b{font-weight:600}
+
+/* the sets: the tries strip's tiles at 3:4 */
+.sc-set{aspect-ratio:3/4}
+.sc-set .pg-bar{position:absolute;left:0;right:0;bottom:0;border-radius:0}
+
+@media (max-width:700px){
+  .sc-out>.stage.sc-stage{height:62vh;padding:12px 12px 8px}
+  .sc-big .tl{font-size:12px}
+  .sc-nav{width:36px;height:36px;margin-top:-18px}
+  .sc-strip{padding:0 12px 10px}
+  .sc-th{width:42px;height:56px}
+  .sc-acts{padding:10px 12px}
+  .sc-acts .g+.g{padding-left:0;box-shadow:none}
+  .sc-acts .bp-hbtn{height:36px;font-size:13.5px}
+  .sc-face{width:64px}
+  .sc-check{height:36px}
+  .sc-check .h{display:none}
+  .sc-step{height:32px}
+  .sc-step button{width:34px;font-size:17px}
+  .sc-styles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px;row-gap:2px}
+  .sc-check .n{width:auto}
+}

@@ -11,6 +11,10 @@ export default (inputs) => {
   const BASE_FACE = "A single photo from the same photoshoot as image 1. Image roles: image 1 is the base photo being edited — reproduce image 1's exact scene, location, outfit, lighting and color grading. Image 2 is strictly a face identity reference, showing her face from several angles and expressions: use it only to make the person's face match that identity, and completely ignore its backgrounds, clothing, poses, lighting, framing and grid layout. Nothing from image 2 other than the face identity may appear in the output. Keep her body exactly as it is in image 1: her body shape and proportions — breast size, waist, hip width and butt size — must match image 1 exactly and must not be reduced or reshaped; take no body proportions from image 2, only the face. Only the body proportions stay fixed — the pose, arms, hands and head angle change as described for this photo below. Show the person from image 1 with her face exactly matching the identity in image 2, a natural, candid variation as if taken moments before or after image 1. Same background and color grading as image 1, no borders, no text.";
   // §2b — face hidden: the photo only (carousel_prompts.py SINGLE_HIDDEN), verbatim
   const BASE_HIDDEN = "A single photo from the same photoshoot as image 1. Image roles: image 1 is the base photo being edited — reproduce image 1's exact scene, location, outfit, lighting and color grading. Keep her body exactly as it is in image 1: her body shape and proportions — breast size, waist, hip width and butt size — must match image 1 exactly and must not be reduced or reshaped. Only the body proportions stay fixed — the pose, arms, hands and head angle change as described for this photo below. Show the person from image 1, a natural, candid variation as if taken moments before or after image 1. Same background and color grading as image 1, no borders, no text.";
+  // §2c (SC1) — a scene style: the same shoot from another camera position, with / without the face reference, verbatim
+  const BASE_SCENE_FACE = "A new photo from the same photoshoot as image 1: the same woman in the same location, wearing the same outfit, with the same hair and makeup, in the same light and color grading, taken a little later from a different camera position. Image roles: image 1 is the photoshoot's reference: take the location and every object in it, the outfit, the light and the color grading from image 1, but not its camera angle, her place in the room or her pose. Image 2 is strictly a face identity reference, showing her face from several angles and expressions: use it only to make her face match that identity wherever it shows, and completely ignore its backgrounds, clothing, poses, lighting, framing and grid layout. Nothing from image 2 other than the face identity may appear in the output. Keep her body exactly as it is in image 1: her body shape and proportions — breast size, waist, hip width and butt size — must match image 1 exactly and must not be reduced or reshaped; take no body proportions from image 2, only the face. The camera position, her place in the location and her pose change as described below. It must look like a real, unedited photo from the same shoot: no other people, no new location, no borders, no text.";
+  const BASE_SCENE = "A new photo from the same photoshoot as image 1: the same woman in the same location, wearing the same outfit, with the same hair and makeup, in the same light and color grading, taken a little later from a different camera position. Image roles: image 1 is the photoshoot's reference: take the location and every object in it, the outfit, the light and the color grading from image 1, but not its camera angle, her place in the room or her pose. Keep her body exactly as it is in image 1: her body shape and proportions — breast size, waist, hip width and butt size — must match image 1 exactly and must not be reduced or reshaped. The camera position, her place in the location and her pose change as described below. It must look like a real, unedited photo from the same shoot: no other people, no new location, no borders, no text.";
+  const SCENE_STYLES = ["angle", "spot", "prop"];
   const FACE_VISIBLE = ["full", "partial", "hidden"];
 
   const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
@@ -77,6 +81,13 @@ export default (inputs) => {
     s.push(`The change in this photo: ${rstripDots(sentence)}.`);
     return { prompt: (useRef ? BASE_FACE : BASE_HIDDEN) + "\n\n" + s.join(" "), useRef };
   };
+  /** prompts.ts buildScenePrompt (SC1): §2c, a blank line, the photo's facts and the new photo */
+  const buildScenePrompt = (a, sentence, hasFace) => {
+    const s = [`Image 1: ${a.shot ?? "photo"}, ${rstripDots(a.framing ?? "")}.`];
+    s.push("Keep her outfit, hair, jewellery and the location exactly as in image 1.");
+    s.push(`The new photo: ${rstripDots(sentence)}.`);
+    return { prompt: (hasFace ? BASE_SCENE_FACE : BASE_SCENE) + "\n\n" + s.join(" "), useRef: hasFace };
+  };
 
   const styles = Array.isArray(inputs.styles) ? inputs.styles : [];
   const read = checkReading(inputs.answer, styles);
@@ -92,11 +103,12 @@ export default (inputs) => {
     if (sentence === null) {
       return { idx: sl.idx, style: sl.style, n: sl.n, sentence: null, prompt: null, images: null, analysisUsd: null, error: `The reader gave ${posesGiven(analysis, poses, sl.style)} poses for ${sl.style}` };
     }
-    const { prompt } = buildSlidePrompt(analysis, sentence);
+    const scene = SCENE_STYLES.includes(sl.style);
+    const { prompt } = scene ? buildScenePrompt(analysis, sentence, !!face) : buildSlidePrompt(analysis, sentence);
     return {
       idx: sl.idx, style: sl.style, n: sl.n, sentence, prompt,
-      // the face reference only when the face shows (the Carousel bar's rule)
-      images: useRef && face ? [photo, face] : [photo],
+      // the face reference only when the face shows (the Carousel bar's rule); a scene slide always takes it (SC1)
+      images: (useRef || scene) && face ? [photo, face] : [photo],
       // the reading's cost rides on the first slide's row only
       analysisUsd: sl.idx === 1 ? spent : null,
     };

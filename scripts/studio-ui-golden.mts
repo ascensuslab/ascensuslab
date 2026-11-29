@@ -284,8 +284,8 @@ section("SR1 the front door (tiles · Continue · Recent runs), the mode row");
     /const pushed = !!pushedProps && !pushedProps\.tab;/.test(readFileSync("src/components/shell/AppShell.tsx", "utf8")),
   ], [["Wan 3.0 Prime", "/studio", true, "Seedance 2.5"], true, true, 0, true]);
   const pageSrc = readFileSync("src/components/studio/StudioPage.tsx", "utf8");
-  check("SR1 the wiring: the [mode] route 404s anything but the four; the door redirects a legacy address; Seedance begins as <user>|seedance and useStudio's keyOf maps it to .seedance; VideoMode mounts only once the store holds that draft; VideoMode gets `model`; the phone strip is a pushed one back to the door", [
-    /if \(!isStudioPath\(mode\)\) notFound\(\);/.test(readFileSync("src/app/(app)/studio/[mode]/page.tsx", "utf8")), /legacyStudioHref\(/.test(readFileSync("src/app/(app)/studio/page.tsx", "utf8")),
+  check("SR1 the wiring: the [mode] route 404s anything but the three (CR1: /studio/carousel is its own page); the door redirects a legacy address; Seedance begins as <user>|seedance and useStudio's keyOf maps it to .seedance; VideoMode mounts only once the store holds that draft; VideoMode gets `model`; the phone strip is a pushed one back to the door", [
+    /if \(!isStudioPath\(mode\) \|\| mode === "carousel"\) notFound\(\);/.test(readFileSync("src/app/(app)/studio/[mode]/page.tsx", "utf8")), /legacyStudioHref\(/.test(readFileSync("src/app/(app)/studio/page.tsx", "utf8")),
     /const videoUser = path === "seedance" \? `\$\{user\}\|seedance` : user;/.test(pageSrc) && /St\.begin\(videoUser, q\)/.test(pageSrc) && /const videoReady = s\.user === videoUser;/.test(pageSrc), /user\.endsWith\("\|seedance"\) \? `rs\.studio\.v1\.\$\{user\.slice\(0, -"\|seedance"\.length\)\}\.seedance`/.test(readFileSync("src/components/studio/useStudio.ts", "utf8")),
     /videoReady \? <VideoMode key=\{path\} phone=\{phone\} model=\{model\} \/> : null/.test(pageSrc), /title: MODE_NAMES\[path\], back: "\/studio"/.test(pageSrc), /ModeSwitch|useStripSwitch/.test(pageSrc),
   ], [true, true, true, true, true, true, false]);
@@ -741,7 +741,8 @@ section("R the Carousel (ST2 — CHANGES §7, §9; carousel-plan.json, prices.md
   const priceOfState = (p: typeof D) => CV.carouselPriceOf({ n: CV.plannedOf(CV.planOf(p)).length, hasPhoto: true });
   check("R the plan's rules → the count and Run's estimate: carousel-plan.json's three examples (8 → ≈ $0.23, 11 → ≈ $0.31, 20 → ≈ $0.56)",
     [D, ex2, ex3].map((p) => [priceOfState(p).n, priceOfState(p).runPrice]), PLANJ.examples.map((e: { slides: number; run: string }) => [e.slides, e.run]));
-  check("R the styles, their meanings and caps are carousel-plan.json's", CV.tilesOf(D).map((t) => [t.style, t.name, t.meaning, t.n]), PLANJ.styles.map((s: { key: string; name: string; meaning: string }) => [s.key, s.name, s.meaning, 2]));
+  // SC1 (2026-11-29) repinned: the four pose styles are carousel-plan.json's; the three scene styles follow, off by default
+  check("R the styles, their meanings and caps are carousel-plan.json's; then the scene styles (SC1), off by default", [CV.tilesOf(D).slice(0, 4).map((t) => [t.style, t.name, t.meaning, t.n]), CV.tilesOf(D).slice(4).map((t) => [t.style, t.on, t.n])], [PLANJ.styles.map((s: { key: string; name: string; meaning: string }) => [s.key, s.name, s.meaning, 2]), [["angle", false, 2], ["spot", false, 2], ["prop", false, 2]]]);
   check("R the plan the run takes (types.ts's shape): default = { all four, perStyle 2 }; a tile's own count only where it differs; every tile off = none", [
     CV.planOf(D), CV.planOf(ex2), CV.planOf(CV.togglePlan(D, "now")), CV.planOf(["now", "big", "moment", "pro"].reduce((p, s) => CV.togglePlan(p, s as "now"), D)),
   ], [
@@ -749,7 +750,7 @@ section("R the Carousel (ST2 — CHANGES §7, §9; carousel-plan.json, prices.md
   ]);
   check("R Now runs 1–2, the others 1–6 (max 20); − fades at 1, + at the cap", [
     step(D, "now", 1, 3).counts.now, step(D, "big", 1, 9).counts.big, step(D, "pro", -1, 5).counts.pro, CV.tilesOf(D).map((t) => [t.canDec, t.canInc]), CV.tilesOf(step(D, "big", -1, 1)).find((t) => t.style === "big")?.canDec, CV.plannedOf(CV.planOf(ex3)).length,
-  ], [2, 6, 1, [[true, false], [true, true], [true, true], [true, true]], false, 20]);
+  ], [2, 6, 1, [[true, false], [true, true], [true, true], [true, true], [true, true], [true, true], [true, true]], false, 20]);
   check("R the price strings (prices.md): the breakdown; no photo; no style (not drawn); the tooltip says the read is app-paid", [
     priceOfState(D).breakdown, CV.carouselPriceOf({ n: 8, hasPhoto: false }).breakdown, CV.carouselPriceOf({ n: 0, hasPhoto: true }).breakdown, CV.carouselPriceOf({ n: 8, hasPhoto: true }).tip,
     CV.carouselPriceOf({ n: 8, hasPhoto: true, rate: 0.028 }).runPrice, CV.slideRateFromEstimate({ steps: [{ key: "read", kind: "llm", usd: 0.0009 }, { key: "edit", kind: "model", usd: 0.224 }] }, 8),
@@ -841,65 +842,54 @@ section("R the Carousel (ST2 — CHANGES §7, §9; carousel-plan.json, prices.md
   const photo = { url: PH, source: "history" as const, id: "abc#1", title: "Elena/Valentine", runId: "3c900000-0000-4000-8000-000000000001", characterId: ELENA };
   const cstate = (d: Record<string, unknown> = {}, s: Record<string, unknown> = {}) =>
     CT.set((x) => ({ ...x, user: null, photoBusy: false, photoError: null, askCharacter: false, runs: {}, rates: {}, ...s, draft: { ...CT.empty(), ...d } as never }));
-  const crender = (name: string, phone = false, pane0: "inputs" | "plan" | "stage" = "inputs") => {
-    const html = renderToStaticMarkup(h(CarouselMode as never, { phone, pane0 } as never));
+  // CR1 (2026-11-29) repinned: one page in the Image Studio's look (the bar, the side with Run at its foot, the output
+  // card, the sets) on every width — the three panes and the phone's tabs are gone. CR1b repinned: no engine box in the
+  // bar; the photo + Trending's newest posts in one row; the styles as 2 × 2 cards; the foot's short count line. CR1c
+  // repinned: the Studio's A4 steps — 1 her card + the fixed engine card, 2 the photo card + Trending · My results ·
+  // Upload, 3 the styles as rows pinned with Run
+  const crender = (name: string, phone = false) => {
+    const html = renderToStaticMarkup(h(CarouselMode as never, { phone } as never));
     RENDERS.push({ name, html });
     return html;
   };
   cstate();
   const empty = crender("carousel empty");
-  // round 11 (SR2 follow-up — RULE-actions): `Pick ▾`, no "…"
-  check("R empty: Photo Pick / No photo yet; Plan · 8 slides + Default · 4 × 2; the poses' line; \"Pick a photo to see the price.\" with Run off; Drop a photo here + Upload · Library · History · Trending", [
-    /data-change-photo="true">Pick<svg/.test(empty), text(empty).includes("No photo yetUpload · Library · History · a Trending post"), /data-plan-count="true">8 slides</.test(empty), />Default · 4 × 2</.test(empty),
-    text(empty).includes("Written when you run: Gemini 3.8 Flash reads the photo"), /data-price="true">Pick a photo to see the price\.</.test(empty), /aria-disabled="true"[^>]*data-run="true"/.test(empty),
-    text(empty).includes("Drop a photo hereOne photo becomes a set of her, seconds before and after it.UploadLibraryHistoryTrending"),
-  ], [true, true, true, true, true, true, true, true]);
+  check("R empty (CR1c): the bar (Carousel · Image Studio, no engine picker); the three steps (the engine shown fixed); the dashed photo card + the tabs; Slides · 8 slides + Default · 4 × 2; \"Pick a photo to see the price.\" with Run off; the output's drop box with Pick a photo; no sets yet", [
+    /<div class="bp-title"><span class="t">Carousel<\/span><\/div>/.test(empty), text(empty).includes("1CharacterCharacterNobodyEngineNano Banana 22Photo"), /href="\/studio\/images">Image Studio</.test(empty),
+    text(empty).includes("Drop a photo hereor pick one belowPick a photoTrendingMy resultsUploadNewest carousel postsBrowse all"), /data-plan-count="true">8 slides</.test(empty), />Default · 4 × 2</.test(empty),
+    /data-price="true"[^>]*>Pick a photo to see the price\.</.test(empty), /disabled=""[^>]*data-run="true"/.test(empty),
+    text(empty).includes("Drop a photo hereOne photo becomes a set of her, seconds before and after it.Pick a photo"), /class="bp-main empty"/.test(empty), /data-session/.test(empty), /data-start-over/.test(empty),
+  ], [true, true, true, true, true, true, true, true, true, true, false, false]);
   cstate({ photo, characterId: ELENA });
   const filled = crender("carousel filled");
-  // CS1 (2026-10-25) repinned: the 8 dashed slots are the strip's thumbs now (the old 3-column grid is gone)
-  check("R filled: the photo's lines, her face thumbs (★ first and ringed, 40 wide, no +), the four tiles (checkbox on, name, cap, meaning, Poses − 2 +), 8 dashed slots in the strip, the breakdown + Run ≈ $0.23", [
-    text(filled).includes("Elena/ValentineFrom History · run 3c90The original rides with the set as its first picture."), [...filled.matchAll(/data-face="(\w+)"/g)].map((m) => m[1]), /class="sv-th on" style="width:40px" data-face="f23"/.test(filled), /data-more/.test(filled),
-    [...filled.matchAll(/class="sc-tile" data-tile="(\w+)" data-on="true"/g)].length, text(filled).includes("Nowup to 2A small change: the same moment, a breath later.Poses−2+"), /aria-disabled="true" class="fade"[^>]*data-inc="now"/.test(filled),
-    [...filled.matchAll(/class="sc-th wait"[^>]*data-state="waiting"/g)].length, /data-price="true">8 slides × \$0\.028 · Nano Banana 2 · on your key</.test(filled), /aria-disabled="false"[^>]*data-run="true">[\s\S]*?Run<span class="p">≈ \$0\.23<\/span>/.test(filled),
-    text(filled).includes("Her face pictures only. Sent only when her face shows in the photo."),
-  ], [true, ["f23", "f44"], true, false, 4, true, true, 8, true, true, true]);
+  check("R filled: the photo's card (name, where from, it rides), her face tiles (★ first and ringed), the four style rows (box on, name, meaning, − 2 +), 8 dashed slots in the strip, the count line (the breakdown its title) + Run ≈ $0.23", [
+    text(filled).includes("2PhotoElena/ValentineFrom History · run 3c90The original rides with the set as its first picture.Change it"), [...filled.matchAll(/data-face="(\w+)"/g)].map((m) => m[1]), /class="st-qt sc-face on" data-face="f23"/.test(filled),
+    [...filled.matchAll(/class="sc-style on" data-tile="(\w+)" data-on="true"/g)].length, text(filled).includes("NowThe same moment, a breath later.−2+"), /aria-disabled="true" class="fade"[^>]*data-inc="now"/.test(filled),
+    [...filled.matchAll(/class="sc-th wait"[^>]*data-state="waiting"/g)].length, /data-price="true" title="8 slides × \$0\.028 · Nano Banana 2 · on your key">8 slides · Nano Banana 2</.test(filled), /class="bp-gen"[^>]*data-run="true">[\s\S]*?Run<span class="pr">≈ \$0\.23<\/span><span class="k">⌘↵<\/span>/.test(filled),
+    /class="st-glabel" title="sent only when her face shows in the photo">Face</.test(filled), /disabled=""[^>]*data-run="true"/.test(filled),
+  ], [true, ["f23", "f44"], true, 4, true, true, 8, true, true, true, false]);
   cstate({ photo, characterId: ELENA, plan: CV.togglePlan(D, "big") });
   const offT = crender("carousel a tile off");
-  check("R a tile off: transparent (class off), its box empty, the count and the price follow (6 slides, ≈ $0.17)", [/class="sc-tile off" data-tile="big" data-on="false"/.test(offT), /aria-checked="false" aria-label="Big" class="sc-box off"[^>]*><\/button>/.test(offT), /data-plan-count="true">6 slides</.test(offT), /Run<span class="p">≈ \$0\.17<\/span>/.test(offT)], [true, true, true, true]);
+  check("R a style off: its row faded (class off), its box empty, the count and the price follow (6 slides, ≈ $0.17)", [/class="sc-style off" data-tile="big" data-on="false"/.test(offT), /aria-checked="false" class="sc-check" data-toggle="big"><span class="sc-box off"><\/span><span class="n">Big<\/span><span class="h">[^<]+<\/span><\/button>/.test(offT), /data-plan-count="true">6 slides</.test(offT), /Run<span class="pr">≈ \$0\.17<\/span>/.test(offT)], [true, true, true, true]);
   cstate({ photo, characterId: ELENA, runId: RUNC }, { runs: { [RUNC]: { startedAt: t0, view: view(3, { running: [3, 4] }), sent: null, inSession: true, characterName: "Elena/Valentine" } } });
   const crun = crender("carousel running");
-  // CS1 repinned: the states are read off the strip (the photo first), not the old grid
-  check("R running: the stage's sub, the strip's slots made / sweeping after the photo, Making 4 of 8 (off, a spinner), the plan locked, the session strip's stack (its count, a spinner)", [
-    text(crun).includes("Stagerun 8d2a · Nano Banana 2 · 3 of 8"), [...crun.matchAll(/class="sc-th [^"]*"[^>]*data-state="(\w+)"/g)].map((m) => m[1]).join(), /aria-disabled="true"[^>]*data-run="true"><span class="sv-spin on"[^>]*><\/span>Making 4 of 8<\/button>/.test(crun),
-    /class="sc-tiles lock"/.test(crun), /class="t stack on run"[^>]*>[\s\S]*?<span class="c">8<\/span>/.test(crun), text(crun).includes("This session · 1 run · 1 running"),
+  check("R running: the output's sub, the strip's slots made / sweeping after the photo, Making 4 of 8 (off, a spinner), the plan locked, the sets (its count, its bar)", [
+    text(crun).includes("Outputrun 8d2a · Nano Banana 2 · 3 of 8"), [...crun.matchAll(/class="sc-th [^"]*"[^>]*data-state="(\w+)"/g)].map((m) => m[1]).join(), /disabled=""[^>]*data-run="true"><span class="sv-spin on"[^>]*><\/span>Making 4 of 8<\/button>/.test(crun),
+    /class="sc-styles lock" aria-disabled="true"/.test(crun), /class="bp-try sc-set on run"[^>]*>[\s\S]*?<span class="no">8<\/span>/.test(crun), text(crun).includes("Your setsThis session · 1 run · 1 running"),
   ], [true, "photo,made,made,made,making,making,waiting,waiting,waiting", true, true, true, true]);
-  const crunP = crender("carousel running phone stage", true, "stage");
-  check("PG Carousel running 3 of 8: the header's 2 px bar at 38 (ink on edge, labelled \"3 of 8 slides\") on desktop and the phone's Stage tab; the stack tile's bar on media", [
-    /<div class="sv-shd">[\s\S]*?<span class="pg-bar" role="progressbar"[^>]*aria-valuenow="38" aria-label="3 of 8 slides" data-pct="38"><span style="width:38%"><\/span><\/span><\/div>/.test(crun),
-    /<div class="hd">[\s\S]*?<span class="pg-bar"[^>]*data-pct="38">/.test(crunP), /class="t stack on run"[\s\S]*?<span class="pg-bar media"[^>]*data-pct="38">/.test(crun),
-  ], [true, true, true]);
+  check("PG Carousel running 3 of 8: the output header's 2 px bar at 38 (labelled \"3 of 8 slides\"); the set tile's bar on media", [
+    /<div class="hd">[\s\S]*?<span class="pg-bar" role="progressbar"[^>]*aria-valuenow="38" aria-label="3 of 8 slides" data-pct="38"><span style="width:38%"><\/span><\/span><\/div>/.test(crun),
+    /class="bp-try sc-set on run"[\s\S]*?<span class="pg-bar media"[^>]*data-pct="38">/.test(crun),
+  ], [true, true]);
   cstate({ photo, characterId: ELENA, runId: RUNC }, { runs: { [RUNC]: { startedAt: t0, view: view(8, { status: "done", declined: 5 }), sent: null, inSession: true, characterName: "Elena/Valentine" } } });
   const cdone = crender("carousel done");
-  // CS1 repinned: the declined slot is a red thumb in the strip (its words in the tooltip); its Retry sits under the big
-  // slide when that slide is the big one (section CS1)
-  check("R done + declined: The set + its sub, the red thumb (\"moment · 2 · Declined by Nano Banana 2\"), Download all · Open in History · Reuse, Run again ≈ $0.23, the red pose line", [
+  check("R done + declined: The set + its sub, the red thumb (\"moment · 2 · Declined by Nano Banana 2\"), Download all · Open in History · Reuse, Run again ≈ $0.23, the first slide's pose under it", [
     text(cdone).includes("The setElena/Valentine · run 8d2a · 7 of 8 slides · $0.20"), /class="sc-th bad" title="moment · 2 · Declined by Nano Banana 2" aria-label="moment · 2" data-entry="moment · 2" data-state="declined"><\/button>/.test(cdone),
-    text(cdone).includes("Download allOpen in HistoryReuse"), /data-run="true">[\s\S]*?Run again<span class="p">≈ \$0\.23<\/span>/.test(cdone), /class="t red">Pulls a sleeve over her hand and looks down\. — declined, retry to try again</.test(cdone),
+    text(cdone).includes("Download allOpen in HistoryReuse"), /data-run="true">[\s\S]*?Run again<span class="pr">≈ \$0\.23<\/span>/.test(cdone), /class="ft sc-pose" data-pose="now · 1"><span class="k">Pose<\/span><span class="t ink">/.test(cdone),
     /href="\/history\/8d2a0000-0000-4000-8000-0000000000c1"/.test(cdone),
   ], [true, true, true, true, true, true]);
-  cstate({ photo, characterId: ELENA });
-  const pplan = crender("carousel phone plan", true, "plan");
-  check("R the phone's Plan tab (§9): Inputs ∣ Plan ∣ Stage (Plan lit), \"8 slides\" + Default · 4 × 2, four rows with the 44 targets (a 22 px box) and the 44 stepper, the phone's meanings, the poses line; the action bar: the breakdown + Run ≈ $0.23", [
-    [...pplan.matchAll(/data-pane="(\w+)">(\w+)/g)].map((m) => m[2]).join(), /aria-selected="true" class="on" data-pane="plan"/.test(pplan), [...pplan.matchAll(/class="box44"/g)].length, [...pplan.matchAll(/class="sc-box big"/g)].length, [...pplan.matchAll(/class="sc-pstep"/g)].length,
-    text(pplan).includes("NowThe same moment, a breath later."), text(pplan).includes("MomentWhat she does a few seconds later."), text(pplan).includes("The poses are written when you run (Gemini 3.8 Flash, ≈ $0.004, on your key) and show under each slide on the Stage."),
-    /data-action-bar="true"><span class="hl-glass up"[^>]*><\/span><span class="sc-pprice" data-price="true">8 slides × \$0\.028 · Nano Banana 2 · on your key<\/span><button[^>]*class="sv-prun sc"/.test(pplan), /Run<span class="p">≈ \$0\.23<\/span>/.test(pplan),
-  ], ["Inputs,Plan,Stage", true, 4, 4, 4, true, true, true, true, true]);
-  cstate({ photo, characterId: ELENA, runId: RUNC }, { runs: { [RUNC]: { startedAt: t0, view: view(8, { status: "done", declined: 5 }), sent: null, inSession: true, characterName: "Elena/Valentine" } } });
-  const pstage = crender("carousel phone stage", true, "stage");
-  // CS1 repinned: the big slide (the set's first), then the strip with the photo first (the old 3-column grid is gone)
-  check("R the phone's Stage: the big slide, then the strip with the photo first; Download all · History · Reuse; then the poses", [
-    /<div class="sc-bigwrap phone"><div class="sc-big made open" data-big="now · 1"[\s\S]*?<div class="sc-strip phone"[^>]*><button[^>]*class="sc-th photo"/.test(pstage), text(pstage).includes("Download allHistoryReuse"), text(pstage).includes("The poses · Gemini 3.8 Flash"), text(pstage).includes("The setrun 8d2a · 7 of 8 slides · $0.20"),
-  ], [true, true, true, true]);
+  const cphone = crender("carousel phone done", true);
+  check("R the phone: the same page (one column by the stylesheet — no tabs, no action bar of its own)", [/data-pane=|data-action-bar|sv-ptabs/.test(cphone), /class="bp st sc"/.test(cphone), /<\/aside><main class="bp-main">/.test(cphone)], [false, true, true]);
   const cwords = JSON.stringify(CV.CAROUSEL_COPY) + JSON.stringify(CV.STYLE_COPY);
   check("R every step names its model; no host name; free never shown in the Carousel's words", [/atlas|openrouter|runpod/i.test(cwords), /\$0(\.0+)?(?![.\d])/.test(cwords), /\bfree\b/i.test(cwords)], [false, false, false]);
   check("R the docs: STUDIO.md has the Carousel; CAROUSELS.md points at the Studio", [/^## Carousel/m.test(readFileSync("docs/STUDIO.md", "utf8")), /Studio/.test(readFileSync("docs/CAROUSELS.md", "utf8"))], [true, true]);
@@ -971,9 +961,9 @@ section("R the Carousel (ST2 — CHANGES §7, §9; carousel-plan.json, prices.md
     ["Elena/Valentine · Nano Banana 2", "3:4", "8d2a · now · 1", `${PH}.slide-0.jpg`, PH, [{ label: "Run", value: "8d2a" }, { label: "Slide", value: "now · 1 · 1 of 8" }]], true,
   ]);
 
-  // the stage rendered
+  // the stage rendered (CR1 repinned: the output card of the Image Studio's look; the phone is the same markup)
   const srender = (name: string, phone: boolean, stage0?: string) => {
-    const html = renderToStaticMarkup(h(CarouselMode as never, { phone, pane0: "stage", stage0 } as never));
+    const html = renderToStaticMarkup(h(CarouselMode as never, { phone, stage0 } as never));
     RENDERS.push({ name, html });
     return html;
   };
@@ -986,12 +976,13 @@ section("R the Carousel (ST2 — CHANGES §7, §9; carousel-plan.json, prices.md
   const sd = srender("carousel cs1 done", false);
   check("CS1 a finished set opens on its first slide BIG: the original over its 400 thumb (a click opens it), the ink ring on its thumb, \"1 / 8\" in the header, both arrows (the photo before it), Open · Download | Download all · Open in History · Reuse", [
     bigOf(sd), /<img src="https:\/\/storage\.realstagram\.ai\/uploads\/u\/photo\.jpg\.slide-0\.jpg" alt="" draggable="false" style="background-image:url\(&quot;https:\/\/storage\.realstagram\.ai\/cdn-cgi\/image\/width=400,[^"]*slide-0\.jpg&quot;\)"\/>/.test(sd),
-    ringOf(sd), posOf(sd), navOf(sd), actsOf(sd), /<div class="sv-shd"><span class="t">The set<\/span><span class="s">Elena\/Valentine · run 8d2a · 7 of 8 slides · \$0\.20<\/span><span class="pos" data-pos="true">1 \/ 8<\/span>/.test(sd),
+    ringOf(sd), posOf(sd), navOf(sd), actsOf(sd), /<div class="hd"><b>The set<\/b><span class="st">Elena\/Valentine · run 8d2a · 7 of 8 slides · \$0\.20<\/span><span class="sp"><\/span><span class="pos" data-pos="true">1 \/ 8<\/span>/.test(sd),
   ], [["made open", "now · 1", "made"], true, ["now · 1"], "1 / 8", "prev,next", "OpenDownloadDownload allOpen in HistoryReuse", true]);
   const sdec = srender("carousel cs1 declined picked", false, "moment · 2");
-  check("CS1 the declined slide picked: big and red with its words, \"6 / 8\", its Retry · $0.028 (the existing per-slide retry) before the set's actions; no Open / Download (no picture)", [
-    bigOf(sdec), /<div class="sc-big bad"[^>]*><span class="w">Declined by Nano Banana 2<\/span><span class="tl">moment · 2<\/span>/.test(sdec), posOf(sdec), ringOf(sdec), actsOf(sdec), /data-retry="moment · 2">Retry · \$0\.028</.test(sdec),
-  ], [["bad", "moment · 2", "declined"], true, "6 / 8", ["moment · 2"], "Retry · $0.028Download allOpen in HistoryReuse", true]);
+  check("CS1 the declined slide picked: big and red with its words, \"6 / 8\", its Retry · $0.028 (the existing per-slide retry) before the set's actions; no Open / Download (no picture); its pose in red", [
+    bigOf(sdec), /<div class="sc-big bad"[^>]*><span class="w">Declined by Nano Banana 2<\/span><span class="tl">moment · 2<\/span>/.test(sdec), posOf(sdec), ringOf(sdec), actsOf(sdec), /data-retry="moment · 2">[\s\S]*?Retry · \$0\.028</.test(sdec),
+    /class="t red">Pulls a sleeve over her hand and looks down\. — declined, retry to try again</.test(sdec),
+  ], [["bad", "moment · 2", "declined"], true, "6 / 8", ["moment · 2"], "Retry · $0.028Download allOpen in HistoryReuse", true, true]);
   const sph = srender("carousel cs1 photo picked", false, "photo");
   const slast = srender("carousel cs1 last picked", false, "pro · 2");
   check("CS1 the photo picked: big, labelled \"Photo\", \"Photo\" in the header, no ← arrow; the last slide: \"8 / 8\", no → arrow", [
@@ -1000,28 +991,20 @@ section("R the Carousel (ST2 — CHANGES §7, §9; carousel-plan.json, prices.md
   cstate({ photo, characterId: ELENA, runId: RUNC }, { runs: { [RUNC]: { startedAt: t0, view: timed(3, [6, 8, 7], { running: [3, 4] }), sent: null, inSession: true, characterName: "Elena/Valentine" } } });
   const smk = srender("carousel cs1 making", false);
   const smk2 = srender("carousel cs1 making picked", false, "big · 2");
-  check("CS1 while made: the NEWEST landed slide is big (now · 2, \"2 / 8\"); a slide being made = the photo dimmed with the sweep bar (thumb and big), one not started = dashed; no set actions yet; the leave line", [
+  check("CS1 while made: the NEWEST landed slide is big (now · 2, \"2 / 8\"); a slide being made = the photo dimmed with the sweep bar (thumb and big), one not started = dashed; no set actions yet; the slide being made shows its pose (mute)", [
     bigOf(smk), posOf(smk), /class="sc-th making" title="big · 2" aria-label="big · 2" data-entry="big · 2" data-state="making"><img src="[^"]*width=200[^"]*photo\.jpg"[^>]*\/><span class="pg-bar media sweep"/.test(smk),
     /class="sc-th wait" title="moment · 2" aria-label="moment · 2" data-entry="moment · 2" data-state="waiting"><\/button>/.test(smk), /data-set-acts/.test(smk),
-    bigOf(smk2), /<div class="sc-big making"[^>]*><img src="[^"]*width=400[^"]*photo\.jpg"[^>]*\/><span class="pg-bar media sweep"/.test(smk2), text(smk).includes("You can leave the page: the set lands in Feed and History too."),
+    bigOf(smk2), /<div class="sc-big making"[^>]*><img src="[^"]*width=400[^"]*photo\.jpg"[^>]*\/><span class="pg-bar media sweep"/.test(smk2), /class="ft sc-pose" data-pose="big · 2"><span class="k">Pose<\/span><span class="t mute">/.test(smk2),
   ], [["made open", "now · 2", "made"], "2 / 8", true, true, false, ["making", "big · 2", "making"], true, true]);
   cstate({ photo, characterId: ELENA });
   const sfill = srender("carousel cs1 filled", false);
-  check("CS1 before Run: the photo big (\"Photo\"), the strip = the photo + 8 dashed slots, Open · Download for the photo, the hint", [
-    bigOf(sfill), posOf(sfill), ringOf(sfill), [...sfill.matchAll(/class="sc-th wait"/g)].length, actsOf(sfill), text(sfill).includes("Change the plan and the slots and the price follow."),
+  check("CS1 before Run: the photo big (\"Photo\"), the strip = the photo + 8 dashed slots, Open · Download for the photo, the slides' landing line", [
+    bigOf(sfill), posOf(sfill), ringOf(sfill), [...sfill.matchAll(/class="sc-th wait"/g)].length, actsOf(sfill), text(sfill).includes("8 slides land next to the original"),
   ], [["photo open", "photo", "photo"], "Photo", ["photo"], 8, "OpenDownload", true]);
-  cstate({ photo, characterId: ELENA, runId: RUNC }, { runs: { [RUNC]: { startedAt: t0, view: view(8, { status: "done", declined: 5 }), sent: null, inSession: true, characterName: "Elena/Valentine" } } });
-  const pdone = srender("carousel cs1 phone done", true);
-  const pdec = srender("carousel cs1 phone declined", true, "moment · 2");
-  check("CS1 the phone's Stage: \"1 / 8\" in the header, the big slide with both arrows, the strip (56 — the phone's class), Open · Download (44, two) over Download all · History · Reuse; a declined one: its Retry alone; then the poses", [
-    /<div class="hd"><span class="t">The set<\/span><span class="s">run 8d2a · 7 of 8 slides · \$0\.20<\/span><span class="pos" data-pos="true">1 \/ 8<\/span>/.test(pdone), navOf(pdone), /class="sc-strip phone"/.test(pdone),
-    text(/<div class="sc-pacts" data-slide-acts="true">([\s\S]*?)<\/div>/.exec(pdone)?.[1] ?? ""), /<\/div><div class="sv-acts phone" data-set-acts="true">/.test(pdone),
-    text(/<div class="sc-pacts one" data-slide-acts="true">([\s\S]*?)<\/div>/.exec(pdec)?.[1] ?? ""), text(pdone).includes("The poses · Gemini 3.8 Flash"),
-  ], [true, "prev,next", true, "OpenDownload", true, "Retry · $0.028", true]);
-  const ccss = readFileSync("src/components/studio/studio.css", "utf8");
-  check("CS1 the sizes: the big slide = the largest 3:4 the pane allows (a size container; ≤ 1200), the strip's thumbs 48 × 64 (42 × 56 on the phone), the Feed's ink ring; the old grid's rules gone", [
-    /\.sc-bigwrap\{[^}]*container-type:size/.test(ccss), /\.sc-big\{[^}]*height:min\(100cqh,calc\(100cqw \* 4 \/ 3\),1200px\);aspect-ratio:3\/4/.test(ccss), /\.sc-th\{[^}]*width:48px;height:64px/.test(ccss), /\.sc-strip\.phone \.sc-th\{width:42px;height:56px\}/.test(ccss),
-    /\.sc-th\.on::after\{[^}]*box-shadow:inset 0 0 0 2px var\(--m-ink\)/.test(ccss), /\.sc-(orig|grid|slot|pgrid|set)\b/.test(ccss),
+  const ccss = readFileSync("src/components/studio/carousel.css", "utf8");
+  check("CS1 the sizes: the big slide = the largest 3:4 the card allows (a size container; ≤ 1200), the strip's thumbs 48 × 64 (42 × 56 on the phone), the Feed's ink ring; the old carousel rules gone from studio.css", [
+    /\.sc-bigwrap\{[^}]*container-type:size/.test(ccss), /\.sc-big\{[^}]*height:min\(100cqh,calc\(100cqw \* 4 \/ 3\),1200px\);aspect-ratio:3\/4/.test(ccss), /\.sc-th\{[^}]*width:48px;height:64px/.test(ccss), /\.sc-th\{width:42px;height:56px\}/.test(ccss),
+    /\.sc-th\.on::after\{[^}]*box-shadow:inset 0 0 0 2px var\(--m-ink\)/.test(ccss), /\.sc-(big|strip|th|tile|tiles|prow)\b/.test(readFileSync("src/components/studio/studio.css", "utf8")),
   ], [true, true, true, true, true, false]);
   check("CS1 the docs: STUDIO.md's Carousel has the stage paragraph (CS1); REPORT.md names it", [/CS1/.test(readFileSync("docs/STUDIO.md", "utf8")), /CS1/.test(readFileSync("REPORT.md", "utf8"))], [true, true]);
   CT.set((x) => ({ ...x, draft: CT.empty() as never, runs: {} }));
@@ -1684,7 +1667,7 @@ section("OS Open in the Studio (OS1 — the references, the settings and the pro
   check("OS Carousel from a slide: the photo, her, her face, the plan (Big · Pro × 2); from a carousel run: its inputs; the line says the slides are made again", [
     [cv.photo.url, cv.characterId, cv.faceAssetId, cv.plan.on, cv.plan.counts.big], [cvr.photo.url === cv.photo.url, cvr.plan.on.now, cvr.plan.counts.now, cvr.opened.href],
     (() => { const l = FR.openedLineOf(cv.opened, { sig: "" }); return `${l.lead}${l.run}${l.tail}${SV.STUDIO_COPY.openRun}`; })(),
-  ], [[slide.params.carousel.photoUrl, ANNA, "233a86bc-1839-4b94-9f48-32ed9e332e70", { now: false, big: true, moment: false, pro: true }, 2], [true, true, 1, "/history/8d2a0000-0000-4000-8000-0000000000aa"],
+  ], [[slide.params.carousel.photoUrl, ANNA, "233a86bc-1839-4b94-9f48-32ed9e332e70", { now: false, big: true, moment: false, pro: true, angle: false, spot: false, prop: false }, 2], [true, true, 1, "/history/8d2a0000-0000-4000-8000-0000000000aa"],
     `Opened from run ${slide.id.slice(0, 4)} · the photo, the plan and her face · the slides are made again, not the poses · Open the run`]);
   Car.carouselTestHooks.set((x) => ({ ...x, user: null, photoBusy: false, photoError: null, askCharacter: false, runs: {}, rates: {}, opening: null, openError: null, draft: { ...Car.carouselTestHooks.empty(), ...cv, handoff: `from:${slide.id}` } as never }));
   const ch = renderToStaticMarkup(h(CarouselMode as never, { phone: false } as never));
@@ -1696,8 +1679,8 @@ section("OS Open in the Studio (OS1 — the references, the settings and the pro
   const src = (f: string) => readFileSync(`src/components/studio/${f}`, "utf8");
   check("OS the wiring: each mode's begin() opens ?from= (a fresh draft keyed from:<id>); Start over drops it; the loader only reads (the row under RLS, the run view) — no POST", [
     ["useStudio.ts", "useImage.ts", "useCarousel.ts"].map((f) => /const fromKey = p\.from \? `from:\$\{p\.from\}` : null;/.test(src(f)) && /void openFrom\(p\.from!, fromKey\)/.test(src(f))),
-    (src("StudioPage.tsx").match(/params\.from\) router\.replace/g) ?? []).length, /method: "POST"|runWorkflow|postJson/.test(src("openFrom.ts")),
-  ], [[true, true, true], 3, false]);
+    (src("StudioPage.tsx").match(/params\.from\) router\.replace/g) ?? []).length, /if \(search\) router\.replace\("\/studio\/carousel"\)/.test(src("CarouselMode.tsx")), /method: "POST"|runWorkflow|postJson/.test(src("openFrom.ts")),
+  ], [[true, true, true], 2, true, false]);
 }
 
 // ── EX1 (was AR1) ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -2417,10 +2400,10 @@ section("SR2 Wan 3.0's inputs: her pictures open, the numbering, the payload, th
       SV.refusalOf({ label: CVf.CAROUSEL_COPY.model } as never, { hasKey: true, balance: null, usd: 0.23, missing: ["openrouter"], modelNamed: true }), SV.modelKeyRefusal("Qwen 2.1", []),
     ], [nk("Qwen 2.1"), nk("Qwen 2.1").text, { kind: "nokey", text: nk("Nano Banana 2").text, action: "Connect it on Settings", href: "/settings#keys" }, nk("Nano Banana 2"), null]);
     check("SR2 follow-up: RULE-actions — no \"…\" on a Studio label (`Pick`, `Library`, Image's Clothing `Pick`, Carousel's `Pick`, the slot's +N words); the files call no provider-named refusal", [
-      SV.STUDIO_COPY.pickClip, SV.STUDIO_COPY.library, SV.STUDIO_COPY.moreLabel(0), IVf.IMAGE_COPY.clothingModes.pick, CVf.CAROUSEL_COPY.pick,
+      SV.STUDIO_COPY.pickClip, SV.STUDIO_COPY.library, SV.STUDIO_COPY.moreLabel(0), IVf.IMAGE_COPY.clothingModes.pick, CVf.CAROUSEL_COPY.pickPhoto,
       ["ImageMode.tsx", "CarouselMode.tsx", "imageView.ts", "carouselView.ts"].some((f) => /providerKeyRefusal\(/.test(readFileSync(`src/components/studio/${f}`, "utf8"))),
       /modelNamed: true/.test(readFileSync("src/components/studio/CarouselMode.tsx", "utf8")),
-    ], ["Pick", "Library", "Library · Upload", "Pick", "Pick", false, true]);
+    ], ["Pick", "Library", "Library · Upload", "Pick", "Pick a photo", false, true]);
   }
   // the drafts per mode (round 11 — Fable's asks with SR1): an old Seedance draft in `.video` moves once to `.seedance` (a
   // newer one there wins) and Wan starts empty; an edit just before a hop wan → seedance lands under Wan's key (begin()

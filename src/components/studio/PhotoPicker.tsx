@@ -25,11 +25,12 @@ import { IMAGE_COPY } from "@/components/studio/imageView";
 import type { TrendingItem, TrendingListAnswer } from "@/lib/trending/types";
 
 type Source = (typeof CAROUSEL_COPY.sources)[number];
-type Tile = { id: string; thumb: string; title: string; photo?: StudioPhoto; post?: { id: string; index: number } };
+/** a picker tile; a Trending one carries its post and picture (copied onto our storage when used) */
+export type Tile = { id: string; thumb: string; title: string; photo?: StudioPhoto; post?: { id: string; index: number } };
 
 const isVideoUrl = (u: string) => /\.(mp4|mov|webm|m4v)(\?|$)/i.test(u);
 
-async function readHistoryPhotos(): Promise<Tile[]> {
+export async function readHistoryPhotos(): Promise<Tile[]> {
   const { data, error } = await createClient().from("generations").select(ROW_COLUMNS).eq("status", "completed").order("created_at", { ascending: false }).limit(60);
   if (error) throw new Error(error.message);
   const out: Tile[] = [];
@@ -50,7 +51,7 @@ async function readHistoryPhotos(): Promise<Tile[]> {
   }
   return out;
 }
-async function readTrendingPosts(): Promise<Tile[]> {
+export async function readTrendingPosts(): Promise<Tile[]> {
   const res = await fetch("/api/trending?type=carousel&limit=24", { cache: "no-store" });
   const b = (await res.json().catch(() => null)) as (TrendingListAnswer & { error?: string }) | null;
   if (!res.ok || !b || !Array.isArray(b.items)) throw new Error(b?.error ?? `HTTP ${res.status}`);
@@ -71,9 +72,13 @@ const TARGETS = {
   image: { take: (p: StudioPhoto) => Im.takePhoto(p), takeTrending: Im.takeTrending, upload: Im.uploadPhoto, foot: IMAGE_COPY.pickerFoot },
 } as const;
 
-export default function PhotoPicker({ phone, anchor, current, onClose, target = "carousel" }: { phone: boolean; anchor: DOMRect | null; current: string | null; onClose: () => void; target?: keyof typeof TARGETS }) {
+export default function PhotoPicker({ phone, anchor, current, onClose, target = "carousel", source = "History" }: {
+  phone: boolean; anchor: DOMRect | null; current: string | null; onClose: () => void; target?: keyof typeof TARGETS;
+  /** the tab it opens on */
+  source?: Source;
+}) {
   const T = TARGETS[target];
-  const [src, setSrc] = useState<Source>("History");
+  const [src, setSrc] = useState<Source>(source);
   const [tiles, setTiles] = useState<Partial<Record<Source, Tile[]>>>({});
   const [error, setError] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null);
