@@ -1,0 +1,123 @@
+/* The Carousel (CR1, 2026-11-29): the Image Studio's page (blueprints.css + play.css, loaded with it) with the
+   Carousel's own pieces — the fixed engine in the bar, the photo, her face tiles, the four styles as rows with a count,
+   the output card's big 3:4 slide, the strip of the photo and every slot, the actions row, the pose line, the sets.
+   DS1 tokens only (docs/DESIGN.md): corners --r-*, heights --h-*, colours --m-*. */
+
+/* the engine: the Image Studio's engine box, fixed (not a menu) */
+.sc-engine{display:flex;align-items:center;gap:9px;cursor:default}
+.sc-engine:hover{background:transparent}
+
+/* the photo */
+.sc-src{display:flex;gap:12px;align-items:center}
+.sc-srctile{position:relative;width:92px;flex:none;border-radius:var(--r-thumb);overflow:hidden;background:var(--m-tile);box-shadow:inset 0 0 0 1px var(--m-edge)}
+.sc-srctile::before{content:"";display:block;padding-top:133.333%}
+.sc-srctile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 30%;display:block}
+.sc-srctile:hover img{filter:brightness(.92)}
+.sc-src .meta{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.sc-src .meta .h{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sc-src .meta .m{font-size:12px;line-height:1.4;color:var(--m-mute)}
+.sc-pickphoto{min-height:140px;box-sizing:border-box;padding:16px;border-radius:var(--r-ctl);border:1px dashed var(--m-faint);display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:5px;text-align:center;font-size:12px;color:var(--m-mute)}
+.sc-pickphoto:hover{background:var(--m-glass-2)}
+.sc-pickphoto .ic{width:36px;height:36px;margin-bottom:3px;border-radius:var(--r-ctl);background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge);display:flex;
+  align-items:center;justify-content:center;color:var(--m-ink)}
+.sc-pickphoto b{font-size:13px;font-weight:600;color:var(--m-ink)}
+
+/* her face: the Studio's quick tiles; ★ = her default */
+.sc-gnote{font-weight:400}
+.sc-face{width:72px}
+.sc-face .star{position:absolute;left:4px;bottom:4px;height:16px;padding:0 4px;border-radius:var(--r-thumb);background:rgba(0,0,0,.6);color:#fff;font-size:10px;line-height:16px}
+
+/* the slides: one row a style — the box, its name and meaning, its count; locked while the set is made */
+.sc-plan.lock{opacity:.55;pointer-events:none}
+.sc-style{gap:8px;padding:6px 0}
+.sc-style.off .lb,.sc-style.off .sc-step{opacity:.4}
+.sc-style .cap{margin-left:4px;font-size:11.5px;font-weight:400;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.sc-check{width:var(--h-ctl);height:var(--h-ctl);flex:none;margin-left:-6px;display:flex;align-items:center;justify-content:center}
+.sc-box{width:16px;height:16px;box-sizing:border-box;border-radius:var(--r-icon);background:var(--m-btn);color:var(--m-on-btn);display:flex;align-items:center;justify-content:center}
+.sc-box.off{background:transparent;box-shadow:inset 0 0 0 1.5px var(--m-faint)}
+.sc-step{height:var(--h-ctl-sm);flex:none;display:flex;align-items:center;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+.sc-step button{width:28px;height:100%;font-size:15px}
+.sc-step button.fade{opacity:.3;cursor:default}
+.sc-step .v{min-width:18px;text-align:center;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.sc .lnk:disabled{opacity:.4}
+
+/* the foot: the price (or why it cannot run), Run */
+.sc-foot .est,.sc-refused{min-width:0;font-size:12px;line-height:1.35}
+.sc-fix{font-weight:600;text-decoration:underline;text-underline-offset:2px}
+
+/* the output card: the header (what is shown, its place "3 / 8", the set's bar), the big slide, the strip, the actions */
+.sc-out:focus{outline:none}
+.sc-out>.hd{position:relative}
+.sc-out>.hd .pos{flex:none;font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums}
+.sc-out>.hd>.pg-bar{position:absolute;left:0;right:0;bottom:0}
+.sc-out>.stage.sc-stage{padding:14px 16px 10px;align-items:stretch}
+.sc-out>.stage.sc-drop{margin:12px;border-radius:var(--r-ctl);border:1px dashed var(--m-faint)}
+.sc-out>.stage.sc-drop.over{outline-offset:-2px}
+.sc-bigwrap{flex:1;min-width:0;min-height:160px;container-type:size;display:flex;align-items:center;justify-content:center}
+.sc-big{position:relative;height:min(100cqh,calc(100cqw * 4 / 3),1200px);aspect-ratio:3/4;flex:none;box-sizing:border-box;border-radius:var(--r-media);overflow:hidden;
+  background:var(--m-tile);box-shadow:var(--m-shadow);touch-action:pan-y;-webkit-user-select:none;user-select:none}
+.sc-big img{width:100%;height:100%;object-fit:contain;display:block;background-position:center;background-size:contain;background-repeat:no-repeat}
+.sc-big.open{cursor:zoom-in}
+.sc-big .tl{position:absolute;left:8px;top:7px;color:#fff;font-size:11px;font-weight:600;text-shadow:0 1px 2px rgba(0,0,0,.6);white-space:nowrap;pointer-events:none}
+.sc-big.making{box-shadow:none}
+.sc-big.making img{object-fit:cover;opacity:.45}
+.sc-big .pg-bar{position:absolute;left:0;right:0;bottom:0;border-radius:0}
+.sc-big.wait{background:transparent;box-shadow:none;border:1px dashed var(--m-faint)}
+.sc-big.bad{background:color-mix(in srgb,var(--m-red) 8%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--m-red) 40%,transparent)}
+.sc-big.wait .tl,.sc-big.bad .tl{color:var(--m-mute);text-shadow:none}
+.sc-big .w{position:absolute;left:12px;right:12px;bottom:12px;font-size:12.5px;line-height:1.45;color:var(--m-red)}
+.sc-nav{position:absolute;top:50%;width:32px;height:32px;margin-top:-16px;border-radius:var(--r-ctl);background:rgba(0,0,0,.28);color:#fff!important;
+  display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .15s ease}
+.sc-nav.l{left:8px}
+.sc-nav.r{right:8px}
+.sc-nav:hover{background:rgba(0,0,0,.45)}
+.sc-big:hover .sc-nav,.sc-nav:focus-visible{opacity:1}
+@media (hover:none){.sc-nav{opacity:1}}
+.sc-strip{flex:none;display:flex;gap:4px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;padding:0 16px 12px;scrollbar-width:none}
+.sc-strip::-webkit-scrollbar{display:none}
+.sc-strip>:first-child{margin-left:auto}
+.sc-strip>:last-child{margin-right:auto}
+.sc-th{position:relative;width:48px;height:64px;flex:none;box-sizing:border-box;border-radius:var(--r-thumb);overflow:hidden;background:var(--m-tile)}
+.sc-th img{width:100%;height:100%;object-fit:cover;display:block}
+.sc-th:hover img{filter:brightness(.9)}
+.sc-th.photo img{object-position:50% 30%}
+.sc-th.making img{opacity:.45}
+.sc-th.wait{background:transparent;border:1px dashed var(--m-faint)}
+.sc-th.bad{background:color-mix(in srgb,var(--m-red) 8%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--m-red) 40%,transparent)}
+.sc-th .pg-bar{position:absolute;left:0;right:0;bottom:0;border-radius:0}
+.sc-th .tg{position:absolute;left:0;right:0;bottom:3px;text-align:center;color:#fff;font-size:10px;font-weight:600;line-height:1;text-shadow:0 1px 2px rgba(0,0,0,.6);pointer-events:none}
+.sc-th.on::after{content:"";position:absolute;inset:0;border-radius:var(--r-thumb);box-shadow:inset 0 0 0 2px var(--m-ink);pointer-events:none}
+.sc .sc-th:focus-visible{box-shadow:none;outline:2px solid var(--m-ink);outline-offset:-5px}
+.sc-acts{flex:none;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;padding:10px 16px;box-shadow:inset 0 1px 0 var(--m-edge)}
+.sc-acts .g{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+.sc-acts .g+.g{padding-left:8px;box-shadow:inset 1px 0 0 var(--m-edge-2)}
+.sc-out>.ft.sc-pose{display:flex;align-items:baseline;gap:10px}
+.sc-pose .k{flex:none;font-weight:600;color:var(--m-mute)}
+.sc-pose .t{color:var(--m-ink)}
+.sc-pose .t.mute{color:var(--m-mute)}
+.sc-pose .t.red{color:var(--m-red)}
+.sc-out>.ft.sc-under{display:flex;align-items:center;gap:8px}
+.sc-out>.ft.sc-under.err{color:var(--m-red)}
+.sc-opened .bp-err b{font-weight:600}
+
+/* the sets: the tries strip's tiles at 3:4 */
+.sc-set{aspect-ratio:3/4}
+.sc-set .pg-bar{position:absolute;left:0;right:0;bottom:0;border-radius:0}
+
+@media (max-width:700px){
+  .sc-engine .nt{display:none}
+  .sc-out>.stage.sc-stage{height:62vh;padding:12px 12px 8px}
+  .sc-big .tl{font-size:12px}
+  .sc-nav{width:36px;height:36px;margin-top:-18px}
+  .sc-strip{padding:0 12px 10px}
+  .sc-th{width:42px;height:56px}
+  .sc-acts{padding:10px 12px}
+  .sc-acts .g+.g{padding-left:0;box-shadow:none}
+  .sc-acts .bp-hbtn{height:36px;font-size:13.5px}
+  .sc-face{width:84px}
+  .sc-check{width:40px;height:40px;margin-left:-12px}
+  .sc-step{height:36px}
+  .sc-step button{width:40px;font-size:17px}
+  .sc-style .h{font-size:12.5px}
+}

@@ -131,6 +131,10 @@ and the Model section are gone (the mode IS the model). The spec is the designer
 → the studio routes + Run's body as a dry run) · `shell:golden` · the walk `design/showcase/hairline-st1-walk.mjs`.
 
 ## Carousel (slice ST2, 2026-10-17 — CHANGES §7, §9; brief, notes and patch: `opus5-changes/2026-10-17-studio/st2/`)
+**CR1 (2026-11-29, `docs/changes/2026-11-29-carousel-redesign.md`):** the page is now the Image Studio's look at its own
+route `/studio/carousel` (bar with the fixed engine · the side with Photo, Character, Slides and Run at its foot · the output
+card with the big slide, the strip, the actions and the pose · Your sets); the three panes and the phone tabs below are
+history, the behaviour they describe is unchanged.
 One photo + one character → N slides of her, seconds before or after the photo. Code: `CarouselMode.tsx` (the panes),
 `useCarousel.ts` (the store + the calls; the draft per user in `rs.studio.v1.<user>.carousel`), `carouselView.ts` (every
 string and rule — pure), `PhotoPicker.tsx` (the clip picker's frame with 3:4 tiles).
