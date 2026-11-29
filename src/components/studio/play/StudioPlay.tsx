@@ -277,7 +277,7 @@ export default function StudioPlay({ studio, videoModels }: {
   );
   const formValues = useMemo<Record<string, FieldValue>>(() => (model ? { ...initialValues(model.fields), ...studioDefaults(model.fields), ...settings } : {}), [model, settings]);
   const panel = model ? panelOf(model, formValues) : null;
-  const sent = model ? sentSettings(model.fields, settings, firstSize) : { settings: {}, waiting: false };
+  const sent = model ? sentSettings(model.fields, settings, firstSize, kind) : { settings: {}, waiting: false };
   const built = model && draft ? buildStudioInputs(model.fields, draft.prompt, sent.settings, media) : null;
 
   // the price of one try, read again a moment after the inputs change (free)
@@ -754,7 +754,7 @@ export default function StudioPlay({ studio, videoModels }: {
                         isShapeField(row.field) ? (
                           <div key={row.field.name} className="pg-row block" data-field={row.field.name}>
                             <span className="l">{row.label}</span>
-                            <ShapePicker field={row.field} value={settings[row.field.name]} first={firstSize} onPick={(v) => setSetting(row.field.name, v)} />
+                            <ShapePicker field={row.field} value={settings[row.field.name]} first={firstSize} kind={kind} start onPick={(v) => setSetting(row.field.name, v)} />
                           </div>
                         ) : (
                           <Setting key={row.field.name} row={row} value={formValues[row.field.name]} phone={phone} onValue={(v) => setSetting(row.field.name, v)} />

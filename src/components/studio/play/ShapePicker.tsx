@@ -8,12 +8,39 @@
 // normal size like 16:9 etc... automatically for all models?"): the Playground uses it too, through InputsPanel's
 // Setting, with `noPicture` (no "Picture 1": there the model's own default stands).
 
+// AR1 (2026-11-29, Adam): the most-used shapes first by kind (play.ts SHAPE_ORDER — "Picture 1" sits just before auto),
+// a hover tip on each tile (the ratio, its use, the sizes; a mouse only — a touch never shows one, so a tap selects on
+// the first touch), and with `start` (the Studios) an unset shape starts on 3:4 for pictures, 9:16 for videos.
+
+import { useEffect, useState, type FocusEvent, type PointerEvent } from "react";
+import { createPortal } from "react-dom";
 import type { FieldSpec } from "@/lib/models/types";
-import { LIKE_PICTURE, followsPicture, nearestShape, ratioOf, shapeOf, type StudioValue } from "@/lib/studio/play";
+import {
+  LIKE_PICTURE, SHAPE_USES, followsPicture, nearestShape, ratioOf, shapeKeyOf, shapeOf, shapeRank, startShapeOf, type ShapeKind, type StudioValue,
+} from "@/lib/studio/play";
 import { Seg } from "@/components/blueprints/bits";
 
 type Opt = { value: string | number; label: string };
-type Group = { key: string; label: string; r: number | null; opts: Opt[] };
+type Group = { key: string; label: string; r: number | null; opts: Opt[]; use: string | null; at: number };
+type Tip = { id: string; head: string; use: string | null; sizes: string | null; x: number; top: number; bottom: number };
+
+/** the tile's tip, on the popup glass, portalled to <body> above the tile (below it when there is no room); it never
+ *  takes a pointer */
+function TipPop({ tip }: { tip: Tip }) {
+  const [el, setEl] = useState<HTMLDivElement | null>(null);
+  const h = el?.offsetHeight ?? 0;
+  const w = el?.offsetWidth ?? 0;
+  const above = tip.top - h - 6 >= 8;
+  const left = Math.max(8, Math.min(window.innerWidth - w - 8, tip.x - w / 2));
+  return createPortal(
+    <div ref={setEl} id={tip.id} role="tooltip" className="hl-pop st-tip" style={{ left, top: above ? tip.top - h - 6 : tip.bottom + 6, visibility: el ? "visible" : "hidden" }}>
+      <b>{tip.head}</b>
+      {tip.use ? <span>{tip.use}</span> : null}
+      {tip.sizes ? <span className="z">{tip.sizes}</span> : null}
+    </div>,
+    document.body,
+  );
+}
 
 const BOX = 26;
 function Rect({ r, dashed }: { r: number | null; dashed?: boolean }) {
@@ -26,6 +53,8 @@ function Rect({ r, dashed }: { r: number | null; dashed?: boolean }) {
   );
 }
 
+const SHAPE_ORDER_AUTO = (kind: ShapeKind) => shapeRank("auto", kind);
+
 const area = (o: Opt) => {
   const s = shapeOf(o.value);
   return s ? s.w * s.h : 0;
@@ -35,8 +64,12 @@ const sizeLabel = (o: Opt) => {
   return s && String(o.value).match(/[*x×]/) ? `${s.w}×${s.h}` : o.label;
 };
 
-export default function ShapePicker({ field, value, first, onPick, noPicture }: {
+export default function ShapePicker({ field, value, first, onPick, noPicture, kind, start }: {
   field: FieldSpec;
+  /** pictures or videos: the most-used shapes of that kind first (none = the model's own order) */
+  kind?: ShapeKind;
+  /** unset starts on the kind's first shape when the model has it (the Studios; sentSettings' `start` alike) */
+  start?: boolean;
   /** no "Picture 1" choice: unset = the model's own default (the Playground) */
   noPicture?: boolean;
   /** the hand-set value (undefined = the default) */
@@ -52,29 +85,75 @@ export default function ShapePicker({ field, value, first, onPick, noPicture }: 
     const key = s ? ratioOf(s.w, s.h) : `v:${o.value}`;
     const g = groups.find((x) => x.key === key);
     if (g) g.opts.push(o);
-    else groups.push({ key, label: s ? key : o.label, r: s ? s.r : null, opts: [o] });
+    else {
+      const k = shapeKeyOf(o.value);
+      groups.push({ key, label: s ? key : o.label, r: s ? s.r : null, opts: [o], use: k ? (SHAPE_USES[k] ?? null) : null, at: shapeRank(k, kind) });
+    }
   }
   for (const g of groups) g.opts.sort((a, b) => area(b) - area(a));
+  groups.sort((a, b) => a.at - b.at); // stable: the rest keep the model's order
 
   const follows = !noPicture && followsPicture(field);
-  const cur = value ?? (follows ? LIKE_PICTURE : (field.default as StudioValue | undefined));
+  const begin = start && value === undefined ? startShapeOf(field, kind) : undefined;
+  const cur = value ?? begin ?? (follows ? LIKE_PICTURE : (field.default as StudioValue | undefined));
   const like = cur === LIKE_PICTURE;
   const resolved = like && first ? nearestShape(opts, first.w, first.h) : null;
   const curOpt = like ? resolved : (opts.find((o) => String(o.value) === String(cur)) ?? null);
   const curGroup = curOpt ? groups.find((g) => g.opts.includes(curOpt)) : undefined;
   const firstR = first ? first.w / first.h : null;
+  // "Picture 1" goes after the most-used ratios, just before auto (first when there is no kind)
+  const autoAt = kind ? SHAPE_ORDER_AUTO(kind) : -1;
+  const picAt = kind ? groups.findIndex((g) => g.at >= autoAt) : 0;
+
+  const [tip, setTip] = useState<Tip | null>(null);
+  useEffect(() => {
+    if (!tip) return;
+    const off = () => setTip(null);
+    window.addEventListener("scroll", off, true);
+    window.addEventListener("resize", off);
+    return () => {
+      window.removeEventListener("scroll", off, true);
+      window.removeEventListener("resize", off);
+    };
+  }, [tip]);
+  const tipId = `st-tip-${field.name}`;
+  const tipProps = (key: string, head: string, use: string | null, sizes: string | null) => {
+    const show = (el: HTMLElement) => {
+      const r = el.getBoundingClientRect();
+      setTip({ id: `${tipId}-${key}`, head, use, sizes, x: r.left + r.width / 2, top: r.top, bottom: r.bottom });
+    };
+    return {
+      "aria-describedby": tip?.id === `${tipId}-${key}` ? tip.id : undefined,
+      // a mouse only: a touch or a pen never opens a tip, so nothing covers the next tap
+      onPointerEnter: (e: PointerEvent<HTMLButtonElement>) => {
+        if (e.pointerType === "mouse") show(e.currentTarget);
+      },
+      onPointerLeave: () => setTip(null),
+      onFocus: (e: FocusEvent<HTMLButtonElement>) => {
+        if (e.currentTarget.matches(":focus-visible")) show(e.currentTarget);
+      },
+      onBlur: () => setTip(null),
+    };
+  };
+  const picTile = follows ? (
+    <button
+      key="picture-1"
+      type="button"
+      className={like ? "on" : undefined}
+      aria-pressed={like}
+      onClick={() => onPick(LIKE_PICTURE)}
+      {...tipProps("picture-1", "Picture 1", "The shape of picture 1", null)}
+    >
+      <Rect r={firstR ?? 0.75} dashed />
+      <span className="lb">Picture 1</span>
+      <span className="sb">{first ? ratioOf(first.w, first.h) : first === null ? "no picture" : "…"}</span>
+    </button>
+  ) : null;
 
   return (
     <div className="st-shape">
       <div className="st-shapes" role="group" aria-label={field.label}>
-        {follows ? (
-          <button type="button" className={like ? "on" : undefined} aria-pressed={like} onClick={() => onPick(LIKE_PICTURE)} title="The shape of picture 1">
-            <Rect r={firstR ?? 0.75} dashed />
-            <span className="lb">Picture 1</span>
-            <span className="sb">{first ? ratioOf(first.w, first.h) : first === null ? "no picture" : "…"}</span>
-          </button>
-        ) : null}
-        {groups.map((g) => {
+        {groups.map((g, i) => {
           const on = !like && !!curGroup && curGroup.key === g.key;
           const pick = () => {
             if (on) return;
@@ -82,14 +161,18 @@ export default function ShapePicker({ field, value, first, onPick, noPicture }: 
             const rank = curGroup && !like ? Math.max(0, curGroup.opts.indexOf(curOpt!)) : 0;
             onPick(g.opts[Math.min(rank, g.opts.length - 1)].value);
           };
-          return (
-            <button key={g.key} type="button" className={on ? "on" : undefined} aria-pressed={on} onClick={pick} title={g.opts.map(sizeLabel).join(" · ")}>
+          const sizes = g.opts.map(sizeLabel).join(" · ");
+          return [
+            i === picAt ? picTile : null,
+            <button key={g.key} type="button" className={on ? "on" : undefined} aria-pressed={on} onClick={pick} {...tipProps(g.key, g.label, g.use, sizes !== g.label ? sizes : null)}>
               <Rect r={g.r} dashed={g.r === null} />
               <span className="lb">{g.label}</span>
-            </button>
-          );
+            </button>,
+          ];
         })}
+        {picAt < 0 ? picTile : null}
       </div>
+      {tip ? <TipPop key={tip.id} tip={tip} /> : null}
       {like && resolved ? <div className="st-shapenote">Like picture 1: {sizeLabel(resolved)}</div> : null}
       {!like && curGroup && curGroup.opts.length > 1 ? (
         <div className="st-shapesize">

@@ -515,7 +515,7 @@ export default function EditPage() {
                       isShapeField(row.field) ? (
                         <div key={row.field.name} className="pg-row block" data-field={row.field.name}>
                           <span className="l">{row.label}</span>
-                          <ShapePicker field={row.field} value={settings[row.field.name]} first={firstSize} onPick={(x) => setSetting(row.field.name, x)} />
+                          <ShapePicker field={row.field} value={settings[row.field.name]} first={firstSize} kind="image" onPick={(x) => setSetting(row.field.name, x)} />
                         </div>
                       ) : (
                         <Setting key={row.field.name} row={row} value={formValues[row.field.name]} phone={phone} onValue={(x) => setSetting(row.field.name, x)} />

@@ -508,6 +508,11 @@ video.pg-stm{object-fit:contain;background:#000}
 .st-shapes button.on .rc>span{opacity:1}
 .st-shapes .lb{font-size:11.5px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 .st-shapes .sb{font-size:10.5px;color:var(--m-mute);margin-top:-3px;white-space:nowrap}
+/* AR1: a tile's hover tip (the ratio, its use, the sizes) — a mouse only, never takes a pointer, above the tile */
+.st-tip{position:fixed;z-index:70;pointer-events:none;max-width:220px;box-sizing:border-box;padding:6px 9px;border-radius:var(--r-pop);
+  display:flex;flex-direction:column;gap:1px;color:var(--m-ink);font-size:11.5px;line-height:1.35}
+.st-tip b{font-weight:600;font-variant-numeric:tabular-nums}
+.st-tip .z{color:var(--m-mute);font-size:10.5px;font-variant-numeric:tabular-nums}
 .st-shapenote{margin-top:8px;font-size:11.5px;color:var(--m-mute)}
 .st-shapesize{margin-top:8px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .st-shapesize .l{font-size:12px;color:var(--m-mute)}
