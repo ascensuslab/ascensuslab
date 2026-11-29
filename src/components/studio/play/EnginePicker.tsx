@@ -9,11 +9,11 @@
 // /api/models/specs; an unknown fact has no chip), then its list price (PR2: "$0.061–0.25/s", "$0.034/image" — the
 // catalog's price tiers, lib/models/pickerPrice.ts; no price, no chip). EV1 (2026-11-29): a family lists each MODEL
 // once (lib/models/engineVariants.ts) — "Nano Banana 2.1", not four rows of it; its variants (Edit, References, the Dev
-// builds) open in a third column on desktop (hover, or the "n ›" button) and in place of the list on the phone. The
-// "Recommended" tag marks the variant with the best quality for the lowest price. EV2: the ★ — the team's favourites, the
-// same list as the Playground's (useModelFavourites; one list per account, so the whole team sees it); only an owner
-// stars or unstars (the others see the filled ★). Favourites are listed first ("Favourites"), and a click on a model
-// picks the variant in use, else its favourite, else the recommended one. Typing
+// builds) open in a third column on desktop (hover, or the "n ›" button) and in place of the list on the phone. EV2: the
+// ★ — the team's favourites, the same list as the Playground's (useModelFavourites; one list per account, so the whole
+// team sees it); only an owner stars or unstars (the others see the filled ★). Favourites are listed first
+// ("Favourites"), and a click on a model picks the variant in use, else its starred one, else a quiet default (EV1's
+// rule, unlabelled — EV3, Bartolic: the owner's ★ is the only mark). Typing
 // turns the panel into one flat list of every variant. Edit and Blueprints keep Blueprints' ModelMenu.
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -22,7 +22,7 @@ import { cachedFetch } from "@/lib/clientCache";
 import type { CatalogEntry, ModelListAnswer } from "@/lib/models/types";
 import { familyLine, monogram, versionMatches, type FamilyGroup, type VideoFamily, type VideoVersion } from "@/lib/models/videoPicker";
 import { ENGINE_KITS, type EngineKind, type EngineKit, type EngineSpecsAnswer } from "@/lib/models/enginePicker";
-import { modelsOf, preferredIds, variantLabels, type EngineModel } from "@/lib/models/engineVariants";
+import { modelsOf, variantLabels, type EngineModel } from "@/lib/models/engineVariants";
 import { useModelFavourites } from "@/components/playground/useFavourites";
 import Star from "@/components/playground/Star";
 import { STAR_PATH } from "@/components/playground/catalogView";
@@ -86,12 +86,6 @@ function Row({ main, acts, lit = false, onEnter, onLeave }: { main: ReactNode; a
   );
 }
 
-const REC_TITLE = "Recommended: the best quality for the lowest price";
-const Rec = () => (
-  <span className="vp-rec" title={REC_TITLE}>
-    Recommended
-  </span>
-);
 
 export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind; value: string; onPick: (id: string) => void }) {
   const kit = ENGINE_KITS[kind];
@@ -137,7 +131,6 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
   const drilled = phone ? groupOf(drill) : null;
   const fav = useModelFavourites();
   const owner = useTeam().role === "owner";
-  const recs = useMemo(() => preferredIds(versions), [versions]);
   /** the favourites this Studio lists, the order starred */
   const favs = useMemo(() => (fav.ids ?? []).map((id) => byId.get(id)).filter((v): v is VideoVersion => v !== undefined), [fav.ids, byId]);
   const sideGroup = phone ? drilled : side;
@@ -183,7 +176,6 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
   };
   const chipRow = (v: VideoVersion, tag: string) => (
     <span className="vp-chips">
-      {recs.has(v.id) ? <Rec /> : null}
       {tag ? <span className="md">{tag}</span> : null}
       {chipsOf(v).map((c) => (
         <span key={c.key} className={`vp-chip ${c.key}`} title={c.title}>
@@ -294,7 +286,7 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
     return (
       <>
         {m.variants.map((v) => versionRow(v, false, labels.get(v.id) ?? v.mode))}
-        <p className="vp-note">Recommended: the best quality for the lowest price.{owner ? " ★ makes one a team favourite: listed first here and in the Playground, for everyone." : ""}</p>
+        {owner ? <p className="vp-note">★ makes one a team favourite: picked when you click the model, listed first here and in the Playground, for everyone.</p> : null}
       </>
     );
   };

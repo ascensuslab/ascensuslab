@@ -2,12 +2,12 @@
 // no React, no network; the picker (components/studio/play/EnginePicker.tsx) reads it for both Studios.
 //
 // A family's versions often repeat one model: "Nano Banana 2.1" is four versions (Edit, References, and the Dev build of
-// each). Here those collapse into one `EngineModel` whose `variants` are the versions, and one of them is `preferred` (★):
-// the best quality for the lowest price — the one a click on the model picks. Every variant stays pickable (Bartolic
-// 2026-11-29: "keep all of them in studio but just mark which one is preferred with a star").
+// each). Here those collapse into one `EngineModel` whose `variants` are the versions, and one of them is `preferred`: the
+// quiet default a click on the model picks when no owner starred one (EV3, Bartolic 2026-11-29: no automatic label — the
+// owner's ★, the team favourites, is the only mark and wins over this). Every variant stays pickable.
 //   the model    — the version's id without its developer mark and its mode segment ("google/nano-banana-2/edit-developer"
 //                  and "google/nano-banana-2/reference-to-image" → "google/nano-banana-2")
-//   the ★        — a daily model (DAILY_MODELS: the team's own picks) when the model has one; else the Dev build where the
+//   the default  — a daily model (DAILY_MODELS: the team's own picks) when the model has one; else the Dev build where the
 //                  Atlas check of 2026-11-29 found it makes the same output with the same settings for less
 //                  (DEV_SAME_QUALITY), else the plain build; within that, the first mode (Edit before References)
 
@@ -18,14 +18,14 @@ export type EngineModel = {
   key: string;
   /** the plain build's name ("Nano Banana 2.1", "Grok Imagine Image 2.0") */
   name: string;
-  /** ★ first, then by mode (Edit, References, …), the plain build before its Dev build */
+  /** the default first, then by mode (Edit, References, …), the plain build before its Dev build */
   variants: VideoVersion[];
   preferred: VideoVersion;
 };
 
 /** the models whose Dev build matches the plain one (same settings, same output, a lower price): the Atlas schemas and
  *  prices checked 2026-11-29 (project file atlas-proof/atlas-dev-vs-normal-report.html). GPT Image 2.5 Sunburst / Flare
- *  are left out on purpose: their Dev builds have no quality setting. A model not named here keeps its plain build ★. */
+ *  are left out on purpose: their Dev builds have no quality setting. A model not named here defaults to its plain build. */
 const DEV_SAME_QUALITY: readonly RegExp[] = [/^google\/nano-banana/, /^openai\/gpt-image-2$/, /^xai\/grok-imagine-image-2\.0$/];
 
 const DAILY_IDS: ReadonlySet<string> = new Set([...DAILY_MODELS.image, ...DAILY_MODELS.video].map((m) => m.id));
@@ -81,7 +81,3 @@ export function variantLabels(m: EngineModel): Map<string, string> {
   for (const v of m.variants) seen.set(base(v), (seen.get(base(v)) ?? 0) + 1);
   return new Map(m.variants.map((v) => [v.id, (seen.get(base(v)) ?? 0) > 1 ? v.name : base(v)] as const));
 }
-
-/** every ★ variant's id among these versions, for models with a choice (Search marks them too) */
-export const preferredIds = (versions: VideoVersion[]): Set<string> =>
-  new Set(modelsOf(versions).flatMap((m) => (m.variants.length > 1 ? [m.preferred.id] : [])));
