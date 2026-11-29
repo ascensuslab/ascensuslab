@@ -1,5 +1,6 @@
 // Video Studio's model picker (VP1, 2026-11-29) — its pure parts. No React, no network: the picker
-// (components/studio/play/VideoModelPicker.tsx) and the specs route (/api/models/specs, lib/models/videoSpecs.ts) read these.
+// (components/studio/play/EnginePicker.tsx, through lib/models/enginePicker.ts' video kit) and the specs route
+// (/api/models/specs, lib/models/pickerSpecs.ts) read these. Image Studio's counterpart: imagePicker.ts (IP1).
 //   the set      — takesPictures: the video models the Studio lists (the daily ones + image-to-video / reference-to-video)
 //   the families — VIDEO_FAMILIES (curated: name, maker, mark), familyOf (curated, else a fallback from the catalog's own
 //                  family / vendor), versionOf (the short name + how the pictures are used), groupFamilies

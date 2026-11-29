@@ -57,3 +57,8 @@ Providers (the corner disc): Atlas Cloud → atlascloud · OpenRouter → openro
 `public/studio/marks/` serves byte-for-byte copies of ten of these files, renamed without `-color`, as the 24 px family
 marks of Video Studio's picker (`src/lib/models/videoPicker.ts` `RULES`): alibaba · bfl · google · kling · lightricks ·
 minimax · nvidia · pixverse · tencent · vidu (+ the door's `seedance.svg` and `wan.png`). Same licence, same use.
+
+## Image Studio's model picker (IP1, 2026-11-29)
+Five more byte-for-byte copies in `public/studio/marks/`, renamed without `-color`, as the family marks of the image picker
+(`src/lib/models/imagePicker.ts` `RULES`): openai · xai (one-colour, inverted in dark) · qwen · microsoft · luma. Same
+licence, same use.

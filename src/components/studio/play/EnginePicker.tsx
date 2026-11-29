@@ -1,30 +1,20 @@
 "use client";
 
-// Video Studio's engine picker (VP1, 2026-11-29) — two levels. The trigger: "Engine" over the model's name. The panel:
-// a search field, Featured (two curated family rows, Seedance then Wan — VP1b), then All models by the other families
-// (mark, name, "<maker> · n versions", a check on the current one's family, a chevron); reference-to-video versions only. A family's versions open BESIDE the list on desktop (hover or click) and
-// in place of it on the phone (a Back row). Each version carries chips read from its own inputs (resolution range,
-// length range, Audio — /api/models/specs; an unknown fact has no chip). Typing turns the panel into one flat list.
-// Image Studio, Edit and Blueprints keep Blueprints' ModelMenu.
+// The Studio's engine picker (VP1 video, IP1 image, 2026-11-29) — two levels, one component, a kit per kind
+// (lib/models/enginePicker.ts). The trigger: "Engine" over the model's name. The panel: a search field, Featured (family
+// rows: video = Seedance then Wan, VP1b; image = the daily image models' families, IP1), then All models by the other
+// families (mark, name, "<maker> · n versions", a check on the current one's family, a chevron). A family's versions open
+// BESIDE the list on desktop (hover or click) and in place of it on the phone (a Back row). Each version carries chips
+// read from its own inputs (video: resolution range, length range, Audio; image: output size range, reference pictures —
+// /api/models/specs; an unknown fact has no chip). Typing turns the panel into one flat list. Edit and Blueprints keep
+// Blueprints' ModelMenu.
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { DAILY_MODELS, modelLabel } from "@/lib/blueprints";
+import { modelLabel } from "@/lib/blueprints";
 import { cachedFetch } from "@/lib/clientCache";
 import type { CatalogEntry, ModelListAnswer } from "@/lib/models/types";
-import {
-  chipsOf,
-  familyLine,
-  groupFamilies,
-  monogram,
-  splitFeatured,
-  takesPictures,
-  versionMatches,
-  type FamilyGroup,
-  type ModelSpecsAnswer,
-  type VideoFamily,
-  type VideoSpec,
-  type VideoVersion,
-} from "@/lib/models/videoPicker";
+import { familyLine, monogram, versionMatches, type FamilyGroup, type VideoFamily, type VideoVersion } from "@/lib/models/videoPicker";
+import { ENGINE_KITS, type EngineKind, type EngineKit, type EngineSpecsAnswer } from "@/lib/models/enginePicker";
 import { useIsPhone } from "@/lib/useIsPhone";
 import AnchoredPop from "@/components/ui/AnchoredPop";
 import { Icon } from "@/components/blueprints/bits";
@@ -35,30 +25,30 @@ const SPECS_TTL = 60 * 60_000;
  *  must not switch it) */
 const HOVER_MS = 140;
 
-const readList = () =>
+const readList = (kit: EngineKit) =>
   cachedFetch(
-    "models:list:video:picker",
+    kit.listKey,
     async () => {
-      const res = await fetch("/api/models?all=1&kind=video", { cache: "no-store" });
+      const res = await fetch(`/api/models?all=1&kind=${kit.kind}`, { cache: "no-store" });
       const b = (await res.json().catch(() => null)) as ModelListAnswer | null;
       if (!res.ok || !b?.models) throw new Error(`HTTP ${res.status}`);
-      return b.models.filter(takesPictures);
+      return b.models.filter(kit.listed);
     },
     { ttlMs: LIST_TTL },
   );
-const readSpecs = () =>
+const readSpecs = (kit: EngineKit) =>
   cachedFetch(
-    "models:specs:video",
+    kit.specsKey,
     async () => {
-      const res = await fetch("/api/models/specs?kind=video");
-      const b = (await res.json().catch(() => null)) as ModelSpecsAnswer | null;
+      const res = await fetch(`/api/models/specs?kind=${kit.kind}`);
+      const b = (await res.json().catch(() => null)) as EngineSpecsAnswer | null;
       if (!res.ok || !b?.specs) throw new Error(`HTTP ${res.status}`);
       return b.specs;
     },
     { ttlMs: SPECS_TTL },
   );
 
-function Mark({ family, size = 24 }: { family: VideoFamily | null; size?: number }) {
+function Mark({ family, size = 24, icon = "film" }: { family: VideoFamily | null; size?: number; icon?: EngineKit["icon"] }) {
   return (
     <span className="vp-mark" style={{ width: size, height: size }} aria-hidden>
       {family?.mark ? (
@@ -67,13 +57,14 @@ function Mark({ family, size = 24 }: { family: VideoFamily | null; size?: number
       ) : family ? (
         <span className="mg">{monogram(family.name)}</span>
       ) : (
-        Icon.film(Math.round(size * 0.6))
+        Icon[icon](Math.round(size * 0.6))
       )}
     </span>
   );
 }
 
-export default function VideoModelPicker({ value, onPick }: { value: string; onPick: (id: string) => void }) {
+export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind; value: string; onPick: (id: string) => void }) {
+  const kit = ENGINE_KITS[kind];
   const btn = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const hover = useRef<number | null>(null);
@@ -81,34 +72,34 @@ export default function VideoModelPicker({ value, onPick }: { value: string; onP
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [all, setAll] = useState<CatalogEntry[] | null>(null);
-  const [specs, setSpecs] = useState<Record<string, VideoSpec> | null>(null);
+  const [specs, setSpecs] = useState<Record<string, unknown> | null>(null);
   /** desktop: the family whose versions sit beside the list · phone: the family opened in place of the list */
   const [active, setActive] = useState<string | null>(null);
   const [drill, setDrill] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
-    readList()
+    readList(kit)
       .then((l) => live && setAll(l))
       .catch(() => live && setAll([]));
-    readSpecs()
+    readSpecs(kit)
       .then((s) => live && setSpecs(s))
       .catch(() => live && setSpecs({}));
     return () => {
       live = false;
     };
-  }, []);
+  }, [kit]);
   useEffect(() => () => {
     if (hover.current) window.clearTimeout(hover.current);
   }, []);
 
-  const groups = useMemo(() => groupFamilies(all ?? []), [all]);
-  const byId = useMemo(() => new Map(groups.flatMap((g) => g.versions.map((v) => [v.id, v] as const))), [groups]);
+  const { groups, versions } = useMemo(() => kit.build(all ?? []), [kit, all]);
+  const byId = useMemo(() => new Map(versions.map((v) => [v.id, v] as const)), [versions]);
   const cur = byId.get(value) ?? null;
-  const curName = cur?.name ?? DAILY_MODELS.video.find((m) => m.id === value)?.label ?? modelLabel(value);
-  const { featured, rest } = useMemo(() => splitFeatured(groups), [groups]);
+  const curName = cur?.name ?? kit.dailyLabel(value) ?? modelLabel(value);
+  const { featured, rest } = useMemo(() => kit.split(groups), [kit, groups]);
   const needle = q.trim();
-  const found = needle ? groups.flatMap((g) => g.versions).filter((v) => versionMatches(v, needle)) : [];
+  const found = needle ? versions.filter((v) => versionMatches(v, needle)) : [];
   const groupOf = (key: string | null): FamilyGroup | null => groups.find((g) => g.family.key === key) ?? null;
   const side = groupOf(active) ?? groupOf(cur?.family.key ?? null) ?? featured[0] ?? groups[0] ?? null;
   const drilled = phone ? groupOf(drill) : null;
@@ -140,7 +131,7 @@ export default function VideoModelPicker({ value, onPick }: { value: string; onP
   };
 
   const versionRow = (v: VideoVersion, withMark = false) => {
-    const chips = chipsOf(specs?.[v.id]);
+    const chips = kit.chips(specs?.[v.id]);
     const on = v.id === value;
     return (
       <button
@@ -235,7 +226,7 @@ export default function VideoModelPicker({ value, onPick }: { value: string; onP
           {rest.length ? <div className="bp-mgrp">All models</div> : null}
           {rest.map(familyRow)}
           {loading}
-          {all !== null && !groups.length ? <div className="bp-mnone">No video models to show</div> : null}
+          {all !== null && !groups.length ? <div className="bp-mnone">{kit.empty}</div> : null}
         </div>
         {!phone && side ? (
           <div className="vp-col vp-side" role="listbox" aria-label={side.family.name}>
@@ -264,7 +255,7 @@ export default function VideoModelPicker({ value, onPick }: { value: string; onP
         aria-label={`Engine: ${curName}. Change engine`}
         onClick={toggle}
       >
-        <Mark family={cur?.family ?? null} size={30} />
+        <Mark family={cur?.family ?? null} size={30} icon={kit.icon} />
         <span className="tx">
           <span className="k">Engine</span>
           <span className="n">

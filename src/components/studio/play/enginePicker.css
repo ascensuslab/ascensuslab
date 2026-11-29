@@ -1,4 +1,4 @@
-/* Video Studio's engine picker (VP1, 2026-11-29; components/studio/play/VideoModelPicker.tsx). Built on Blueprints' menu
+/* The Studio's engine picker, video (VP1) and image (IP1), 2026-11-29; components/studio/play/EnginePicker.tsx. Built on Blueprints' menu
    pieces (.bp-menu, .bp-msearch, .bp-mrow, .bp-mgrp — blueprints.css) and the DS1 kit (docs/DESIGN.md): the popup glass,
    radius 8; rows radius 5; the marks radius 4; the chips are labels, radius 3, 18 high. Tokens only. */
 

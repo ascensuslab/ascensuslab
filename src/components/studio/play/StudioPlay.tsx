@@ -32,8 +32,7 @@ import { toast } from "@/components/ui/feedback";
 import { lowResOk } from "@/components/ui/lowResConfirm";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { DownloadButton, Icon, Seg, ago, clock } from "@/components/blueprints/bits";
-import ModelMenu from "@/components/blueprints/ModelMenu";
-import VideoModelPicker from "./VideoModelPicker";
+import EnginePicker from "./EnginePicker";
 import { familyOf } from "@/lib/models/videoPicker";
 import PromptBox, { promptRefs } from "@/components/blueprints/PromptBox";
 import { useTries } from "@/components/blueprints/useTries";
@@ -477,7 +476,7 @@ export default function StudioPlay({ studio, videoModels }: {
           <span className="t">{studio === "video" ? "Video Studio" : "Image Studio"}</span>
         </div>
         <div className="st-model">
-          {studio === "video" ? <VideoModelPicker value={draft.model} onPick={pickModel} /> : <ModelMenu kind={studio} value={draft.model} onPick={pickModel} />}
+          <EnginePicker kind={studio} value={draft.model} onPick={pickModel} />
         </div>
         <div className="bp-next">
           {twin ? (
