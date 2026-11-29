@@ -37,17 +37,34 @@ export const CAROUSEL_COPY = {
   // the page (CR1)
   title: "Carousel",
   imageStudio: "Image Studio",
+  // the three steps (CR1c: the Studio's A4 layout — SL1)
+  stepCharacter: "Character",
+  engine: "Engine",
+  engineTip: "Every slide is made by Nano Banana 2; Gemini 3.8 Flash reads the photo and writes the poses",
   // the photo
   photo: "Photo",
-  photoHint: "drop one, pick one, or tap a Trending post",
+  photoEmpty: "Drop a photo here",
+  photoEmptyLine: "or pick one below",
+  pickFrom: "Pick a photo",
+  changeFrom: "Change it",
+  tabs: [
+    ["trending", "Trending"],
+    ["history", "My results"],
+    ["upload", "Upload"],
+  ] as const,
+  trendingLine: "Newest carousel posts",
+  historyLine: "Your newest pictures",
+  noHistory: "No finished pictures yet.",
+  uploadLine: "A picture from your computer, or one from the Library",
+  chooseFile: "Choose a file",
+  library: "Library",
   browseAll: "Browse all",
   noTrending: "No carousel posts in Trending yet.",
   dropUse: "Drop to use this photo",
   dropInstead: "Drop to use this photo instead",
   pickPhoto: "Pick a photo",
-  change: "Change",
-  noPhoto: "Drop or pick",
-  noPhotoLine: "Upload · Library · History · a Trending post",
+  /** the door's Continue row */
+  noPhoto: "No photo yet",
   rides: "The original rides with the set as its first picture.",
   /** not drawn: the photo on its way in (a Trending post is copied onto our storage first) */
   bringing: "Bringing the photo in…",

@@ -1,10 +1,11 @@
 "use client";
 
 // The Carousel (/studio/carousel; CR1, 2026-11-29 — Bartolic: "remake the carousel UI … more in line with the other pages
-// in studio"; CR1b: "make it cleaner"): the Image Studio's page (Blueprints' look: blueprints.css + the Studio's
-// play.css) with Carousel's controls. The bar: the title, Start over and the way to the Image Studio. The left side
-// scrolls: her (the character chips) and her face, the photo (dropped, picked, or one of Trending's newest posts in the
-// same row), the slides (the four styles as cards, each on / off with its own count); Run with the price at its foot.
+// in studio"; CR1c: "it needs to be good clear UX"): the Image Studio's page (Blueprints' look: blueprints.css + the
+// Studio's play.css) in its A4 layout (SL1): three numbered steps on the left — 1 her (the character card and menu)
+// beside the fixed engine, then her face; 2 the photo (the chosen one as a card, then Trending · My results · Upload over
+// one grid, a tap uses it; the step takes a drop); 3 the slides, pinned at the foot (the four styles, each on / off with
+// its count) with Run and its price. The bar: the title, Start over and the way to the Image Studio.
 // The right side: the output
 // card — ONE big slide (the photo, or the selected slide at the largest 3:4 the card allows), the strip of the photo and
 // every slot under it, that slide's and the set's actions, its pose — and this session's sets below it. The phone: one
@@ -24,7 +25,6 @@ import { useAmbient } from "@/components/shell/Ambient";
 import { useAccount } from "@/components/shell/AppShell";
 import { useKeyBalance } from "@/components/playground/usePlaygroundData";
 import { toast } from "@/components/ui/feedback";
-import { CharacterChips } from "@/components/ui/CharacterChips";
 import { DropHint, useMediaDrop } from "@/components/ui/useMediaDrop";
 import { Icon } from "@/components/blueprints/bits";
 import { downloadUrl } from "@/lib/download";
@@ -37,7 +37,10 @@ import {
   pickFocus, planOf, plannedOf, positionOf, posesOf, setZipFiles, slideQuotedFromEstimate, slideRateFromEstimate, stageFocusOf, stepKeyOf, tilesOf,
   type CarouselRun, type StageFocus, type StripEntry, type TileView,
 } from "@/components/studio/carouselView";
-import PhotoPicker, { readTrendingPosts, type Tile } from "@/components/studio/PhotoPicker";
+import PhotoPicker, { readHistoryPhotos, readTrendingPosts, type Tile } from "@/components/studio/PhotoPicker";
+import CharacterMenu from "@/components/studio/play/CharacterMenu";
+import { openLibrary } from "@/components/library";
+import { displayNameOf } from "@/lib/wardrobeDescribe";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { progressOf } from "@/lib/progressView";
 import * as St from "@/components/studio/useStudio";
@@ -109,22 +112,38 @@ function usePhotoDrop() {
   return useMediaDrop({ accept: "image", onPics: ([p]) => p && Car.takePhoto({ url: p.url, source: "upload", id: null, title: p.label }) });
 }
 
-// ── the side: her, the photo (Trending one tap away), the slides ────────────────────────────────────────────────────
-/** every character listed as a chip (one tap picks her), then her face pictures as tiles: ★ first, the chosen ringed */
-function CharacterSection({ v }: { v: V }) {
+// ── the side: three numbered steps (the Studio's A4 layout, SL1) ───────────────────────────────────────────────────
+function StepHead({ no, title, children }: { no: number; title: string; children?: React.ReactNode }) {
+  return (
+    <div className="st-sthd">
+      <span className="st-no">{no}</span>
+      <b>{title}</b>
+      {children}
+    </div>
+  );
+}
+
+/** step 1: her (the Studio's character card and menu) beside the engine (fixed: shown, not picked), then her face
+ *  pictures as tiles: ★ first, the chosen ringed */
+function CharacterStep({ v }: { v: V }) {
   const thumbs = faceThumbsOf(v.faces, v.d.faceAssetId);
   return (
-    <section className="bp-sec" data-section="character">
-      <div className="hd">
-        <span className="l">{STUDIO_COPY.character}</span>
+    <section className="bp-sec st-step" data-section="character">
+      <StepHead no={1} title={CAROUSEL_COPY.stepCharacter} />
+      <div className="st-s1 sc-s1">
+        <div className="st-char">
+          {/* the Carousel needs her: "Nobody" keeps the one picked */}
+          <CharacterMenu characters={v.vs.characters} value={v.d.characterId} onPick={(id) => id && Car.chooseCharacter(id)} />
+        </div>
+        <div className="bp-model sc-engine" title={CAROUSEL_COPY.engineTip} data-engine>
+          <span className="tx">
+            <span className="k">{CAROUSEL_COPY.engine}</span>
+            <span className="n">{CAROUSEL_COPY.model}</span>
+          </span>
+        </div>
       </div>
-      {v.vs.charError && !v.vs.characters ? (
-        <span className="bp-err">{v.vs.charError}</span>
-      ) : v.vs.characters && !v.vs.characters.length ? (
-        <span className="bp-note">{STUDIO_COPY.noCharacters}</span>
-      ) : (
-        <CharacterChips characters={v.vs.characters} selected={v.d.characterId} onPick={Car.chooseCharacter} />
-      )}
+      {v.vs.charError && !v.vs.characters ? <span className="bp-err">{v.vs.charError}</span> : null}
+      {v.vs.characters && !v.vs.characters.length ? <span className="bp-note">{STUDIO_COPY.noCharacters}</span> : null}
       {v.c && (
         <div className="st-group">
           <div className="st-glabel" title={CAROUSEL_COPY.faceLine}>
@@ -156,102 +175,164 @@ function CharacterSection({ v }: { v: V }) {
   );
 }
 
-/** the newest Trending carousel posts, one tile each (its first photo; copied onto our storage, free, when used); read
- *  once per visit */
-let trendingCache: Promise<Tile[]> | null = null;
-function useTrendingPosts(): Tile[] | null {
-  const [posts, setPosts] = useState<Tile[] | null>(null);
-  useEffect(() => {
-    let on = true;
-    trendingCache ??= readTrendingPosts().catch(() => ((trendingCache = null), []));
-    void trendingCache.then((all) => {
+/** a tab's tiles, read once per visit (the module keeps them): Trending's newest carousel posts (one tile a post, its
+ *  first photo; copied onto our storage, free, when used), or the account's newest finished pictures */
+type PhotoTab = (typeof CAROUSEL_COPY.tabs)[number][0];
+const GRID = 12;
+const tileCache: Partial<Record<PhotoTab, Promise<Tile[]>>> = {};
+const readTiles: Record<Exclude<PhotoTab, "upload">, () => Promise<Tile[]>> = {
+  trending: () =>
+    readTrendingPosts().then((all) => {
       const seen = new Set<string>();
-      const first = all.filter((t) => t.post && !seen.has(t.post.id) && !!seen.add(t.post.id));
-      if (on) setPosts(first.slice(0, TRENDING_ROW));
-    });
+      return all.filter((t) => t.post && !seen.has(t.post.id) && !!seen.add(t.post.id));
+    }),
+  history: readHistoryPhotos,
+};
+function useTiles(tab: PhotoTab): Tile[] | null {
+  const [got, setGot] = useState<{ tab: PhotoTab; tiles: Tile[] } | null>(null);
+  useEffect(() => {
+    if (tab === "upload") return;
+    let on = true;
+    const p = (tileCache[tab] ??= readTiles[tab]().catch(() => (delete tileCache[tab], [])));
+    void p.then((tiles) => on && setGot({ tab, tiles: tiles.slice(0, GRID) }));
     return () => {
       on = false;
     };
-  }, []);
-  return posts;
+  }, [tab]);
+  return got?.tab === tab ? got.tiles : null;
 }
-const TRENDING_ROW = 12;
 
-/** the photo the set is made from, in one row: the photo (a tap changes it; empty = the drop / pick tile), then
- *  Trending's newest posts (a tap uses that post's first photo); the whole section takes a dropped picture */
-function PhotoSection({ v, onPick, onBrowse }: { v: V; onPick: (a: HTMLElement | null) => void; onBrowse: (a: HTMLElement | null) => void }) {
+/** step 2: the photo the set is made from — the chosen one as a card (or the drop card), then where photos come from:
+ *  Trending · My results · Upload over one grid (a tap uses it); Browse all opens the full picker on that tab. The whole
+ *  step takes a dropped picture. */
+function PhotoStep({ v, onBrowse }: { v: V; onBrowse: (a: HTMLElement | null, src: "Trending" | "History") => void }) {
   const p = v.d.photo;
   const lines = p ? photoLinesOf(p) : null;
   // a History picture is named after her (the characters may land after the photo did)
   const who = p?.source === "history" ? (St.characterOf(p.characterId ?? null)?.name ?? null) : null;
-  const posts = useTrendingPosts();
-  const shownPost = p?.source === "trending" ? (p.id ?? "").split("#")[0] : null;
+  const [tab, setTab] = useState<PhotoTab>("trending");
+  const tiles = useTiles(tab);
   const drop = usePhotoDrop();
+  const file = useRef<HTMLInputElement>(null);
+  const busy = v.s.photoBusy || v.running;
+  const shownPost = p?.source === "trending" ? (p.id ?? "").split("#")[0] : null;
+  const isOn = (t: Tile) => (t.post ? t.post.id === shownPost : !!p && t.photo?.url === p.url);
+  const use = (t: Tile) => {
+    if (t.photo) Car.takePhoto(t.photo);
+    else if (t.post) void Car.takeTrending(t.post.id, t.post.index);
+  };
+  const library = () =>
+    openLibrary({
+      for: CAROUSEL_COPY.photo,
+      current: p?.url ?? null,
+      none: false,
+      onPick: (item) => item && Car.takePhoto({ url: item.url, source: "library", id: item.id, title: displayNameOf(item) }),
+    });
   return (
-    <section className={`bp-sec bp-dropzone${drop.over ? " over" : ""}`} data-section="photo" data-photo={p?.id ?? undefined} {...drop.bind}>
+    <section className={`bp-sec st-step bp-dropzone${drop.over ? " over" : ""}`} data-section="photo" data-photo={p?.id ?? undefined} {...drop.bind}>
       <DropHint drop={drop} label={p ? CAROUSEL_COPY.dropInstead : CAROUSEL_COPY.dropUse} />
-      <div className="hd">
-        <span className="l">{CAROUSEL_COPY.photo}</span>
-        <span className="c">{lines ? (who ? `${who} · ${lines.meta}` : lines.meta) : CAROUSEL_COPY.photoHint}</span>
-        <button type="button" className="lnk" onClick={(e) => onBrowse(e.currentTarget)} data-browse>
-          {CAROUSEL_COPY.browseAll}
+      <StepHead no={2} title={CAROUSEL_COPY.photo} />
+      {p ? (
+        <div className="sc-chosen" title={CAROUSEL_COPY.rides} data-chosen>
+          <span className="th">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={thumbUrl(p.url, 200)} alt="" onError={thumbFallback} draggable={false} />
+            {v.s.photoBusy && <ProgressBar pct={null} sweep media />}
+          </span>
+          <span className="tx">
+            <span className="n">{who ?? lines?.title}</span>
+            <span className="s">{lines?.meta}</span>
+            <span className="s">{CAROUSEL_COPY.rides}</span>
+          </span>
+        </div>
+      ) : (
+        <button type="button" className="sc-chosen empty" onClick={() => file.current?.click()} disabled={v.s.photoBusy} data-pick-photo>
+          <span className="th">{v.s.photoBusy ? <Spin on /> : Icon.plus(16)}</span>
+          <span className="tx">
+            <span className="n">{v.s.photoBusy ? CAROUSEL_COPY.bringing : CAROUSEL_COPY.photoEmpty}</span>
+            <span className="s">{CAROUSEL_COPY.photoEmptyLine}</span>
+          </span>
         </button>
-      </div>
-      <div className="st-row sc-photos">
-        {p ? (
-          <button type="button" className="st-qt sc-photo-on on" onClick={(e) => onPick(e.currentTarget)} title={`${who ?? lines?.title ?? ""} · ${CAROUSEL_COPY.rides}`} data-change-photo>
-            <span className="m">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={thumbUrl(p.url, 400)} alt="" onError={thumbFallback} draggable={false} />
-              {v.s.photoBusy && <ProgressBar pct={null} sweep media />}
-            </span>
-            <span className="nm">{CAROUSEL_COPY.change}</span>
-          </button>
-        ) : (
-          <button type="button" className="st-qt sc-pickphoto" onClick={(e) => onPick(e.currentTarget)} title={CAROUSEL_COPY.noPhotoLine} data-pick-photo>
-            <span className="m">
-              <span className="ic">{v.s.photoBusy ? <Spin /> : Icon.plus(16)}</span>
-              <span className="t">{v.s.photoBusy ? CAROUSEL_COPY.bringing : CAROUSEL_COPY.noPhoto}</span>
-            </span>
-            <span className="nm">{CAROUSEL_COPY.pickPhoto}</span>
-          </button>
-        )}
-        <span className="sc-div" aria-hidden />
-        {posts === null
-          ? Array.from({ length: 4 }, (_, i) => (
-              <span key={i} className="st-qt sc-post">
-                <span className="m">
-                  <span className="rs-skel" />
-                </span>
-              </span>
-            ))
-          : posts.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                className={`st-qt sc-post${t.post?.id === shownPost ? " on" : ""}`}
-                title={t.title}
-                disabled={v.s.photoBusy || v.running}
-                onClick={() => t.post && void Car.takeTrending(t.post.id, t.post.index)}
-                data-post={t.post?.id}
-              >
-                <span className="m">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={thumbUrl(t.thumb, 200)} alt="" loading="lazy" onError={thumbFallback} draggable={false} />
-                </span>
-                <span className="nm">{t.title.split(" · ")[0]}</span>
-              </button>
-            ))}
-      </div>
-      {posts && !posts.length ? <div className="bp-note">{CAROUSEL_COPY.noTrending}</div> : null}
+      )}
       {v.s.photoError && <span className="bp-err">{CAROUSEL_COPY.photoFailed(v.s.photoError)}</span>}
+      <div className="hd st-addhd">
+        <span className="l">{p ? CAROUSEL_COPY.changeFrom : CAROUSEL_COPY.pickFrom}</span>
+      </div>
+      <div className="st-tabs st-addtabs" role="tablist" aria-label={CAROUSEL_COPY.pickFrom}>
+        {CAROUSEL_COPY.tabs.map(([key, label]) => (
+          <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? "on" : undefined} onClick={() => setTab(key)} data-tab={key}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="st-addbody" role="tabpanel">
+        {tab === "upload" ? (
+          <div className="sc-up">
+            <span className="c">{CAROUSEL_COPY.uploadLine}</span>
+            <span className="b">
+              <button type="button" className="bp-hbtn" onClick={() => file.current?.click()} disabled={v.s.photoBusy} data-upload-choose>
+                {Icon.plus(12)}
+                {CAROUSEL_COPY.chooseFile}
+              </button>
+              <button type="button" className="bp-hbtn" onClick={library} data-open-library>
+                {CAROUSEL_COPY.library}
+              </button>
+            </span>
+          </div>
+        ) : (
+          <>
+            <div className="st-addline">
+              <span className="c">{tab === "trending" ? CAROUSEL_COPY.trendingLine : CAROUSEL_COPY.historyLine}</span>
+              <span className="sp" />
+              <button type="button" className="lnk" onClick={(e) => onBrowse(e.currentTarget, tab === "trending" ? "Trending" : "History")} data-browse>
+                {CAROUSEL_COPY.browseAll}
+              </button>
+            </div>
+            <div className="st-addgrid sc-grid" data-grid={tab}>
+              {tiles === null
+                ? Array.from({ length: 8 }, (_, i) => (
+                    <span key={i} className="st-pt">
+                      <span className="m">
+                        <span className="rs-skel" />
+                      </span>
+                    </span>
+                  ))
+                : tiles.map((t) => {
+                    const on = isOn(t);
+                    return (
+                      <button key={t.id} type="button" className={`st-pt${on ? " on" : ""}`} aria-pressed={on} title={t.title} disabled={busy} onClick={() => use(t)} data-tile={t.id}>
+                        <span className="m">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={thumbUrl(t.thumb, 200)} alt="" loading="lazy" onError={thumbFallback} draggable={false} />
+                          <span className={`ck${on ? " on" : ""}`}>{on ? Icon.check(11) : null}</span>
+                        </span>
+                        <span className="nm">{t.title.split(" · ")[0]}</span>
+                      </button>
+                    );
+                  })}
+            </div>
+            {tiles && !tiles.length ? <div className="bp-note">{tab === "trending" ? CAROUSEL_COPY.noTrending : CAROUSEL_COPY.noHistory}</div> : null}
+          </>
+        )}
+      </div>
+      <input
+        ref={file}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (f) Car.uploadPhoto(f);
+        }}
+      />
     </section>
   );
 }
 
 function Stepper({ t }: { t: TileView }) {
   return (
-    <div className="sc-step" onClick={(e) => e.stopPropagation()}>
+    <div className="sc-step">
       <button type="button" aria-label={`${t.name}: ${CAROUSEL_COPY.fewer}`} aria-disabled={!t.canDec} className={t.canDec ? undefined : "fade"} onClick={() => t.canDec && Car.stepStyle(t.style, -1)} data-dec={t.style}>
         −
       </button>
@@ -262,35 +343,6 @@ function Stepper({ t }: { t: TileView }) {
         +
       </button>
     </div>
-  );
-}
-/** the four styles as cards, two a row: the box and the name turn it on / off, the count beside, what it means under;
- *  locked while the set is made */
-function SlidesSection({ v }: { v: V }) {
-  return (
-    <section className="bp-sec" data-section="slides">
-      <div className="hd">
-        <span className="l">{CAROUSEL_COPY.plan}</span>
-        <span className="c" data-plan-count>
-          {CAROUSEL_COPY.count(v.planned.length)}
-        </span>
-        <button type="button" className="lnk" disabled={v.running} onClick={Car.resetPlan} data-plan-reset>
-          {CAROUSEL_COPY.reset}
-        </button>
-      </div>
-      <div className={`sc-styles${v.running ? " lock" : ""}`} aria-disabled={v.running || undefined}>
-        {tilesOf(v.d.plan).map((t) => (
-          <div key={t.style} className={`sc-style${t.on ? " on" : " off"}`} data-tile={t.style} data-on={t.on} title={t.meaning}>
-            <button type="button" role="checkbox" aria-checked={t.on} className="sc-check" onClick={() => Car.toggleStyle(t.style)} data-toggle={t.style}>
-              <span className={`sc-box${t.on ? "" : " off"}`}>{t.on && Icon.check(10)}</span>
-              <span className="n">{t.name}</span>
-            </button>
-            <Stepper t={t} />
-            <span className="h">{t.phone}</span>
-          </div>
-        ))}
-      </div>
-    </section>
   );
 }
 
@@ -314,30 +366,54 @@ function OpenedBlock({ v }: { v: V }) {
   );
 }
 
-/** the side's foot: the price (or why it cannot run) and Run with its estimate, ⌘↵ */
-function Foot({ v }: { v: V }) {
+/** step 3, pinned at the side's foot: the four styles (a row each: the box, the name and what it means, − n +; locked
+ *  while the set is made), then the count line (or why it cannot run) and Run with its estimate, ⌘↵ */
+function SlidesStep({ v }: { v: V }) {
   const label = v.running ? (v.stage.making ?? STUDIO_COPY.runningBtn) : v.run ? CAROUSEL_COPY.runAgain : CAROUSEL_COPY.run;
   return (
-    <div className="bp-foot st-foot sc-foot">
-      {v.refusal ? (
-        <span className="sc-refused bp-err" data-refused={v.refusal.kind}>
-          {v.refusal.text}{" "}
-          <Link href={v.refusal.href} className="sc-fix">
-            {v.refusal.action}
-          </Link>
+    <div className="bp-foot st-foot st-s3 sc-s3" data-section="slides">
+      <StepHead no={3} title={CAROUSEL_COPY.plan}>
+        <span className="c" data-plan-count>
+          {CAROUSEL_COPY.count(v.planned.length)}
         </span>
-      ) : (
-        <span className="est" data-price title={v.price.breakdown}>
-          {v.price.runPrice ? CAROUSEL_COPY.footLine(v.planned.length) : v.price.breakdown}
-        </span>
-      )}
-      <span className="sp" />
-      <button type="button" className="bp-gen" disabled={!v.canRun} title={v.price.tip} onClick={() => v.canRun && void Car.run()} data-run>
-        {v.running ? <Spin on /> : Icon.play(12)}
-        {label}
-        {!v.running && v.price.runPrice && <span className="pr">{v.price.runPrice}</span>}
-        {!v.running && <span className="k">⌘↵</span>}
-      </button>
+        <span className="sp" />
+        <button type="button" className="lnk" disabled={v.running} onClick={Car.resetPlan} data-plan-reset>
+          {CAROUSEL_COPY.reset}
+        </button>
+      </StepHead>
+      <div className={`sc-styles${v.running ? " lock" : ""}`} aria-disabled={v.running || undefined}>
+        {tilesOf(v.d.plan).map((t) => (
+          <div key={t.style} className={`sc-style${t.on ? " on" : " off"}`} data-tile={t.style} data-on={t.on} title={t.meaning}>
+            <button type="button" role="checkbox" aria-checked={t.on} className="sc-check" onClick={() => Car.toggleStyle(t.style)} data-toggle={t.style}>
+              <span className={`sc-box${t.on ? "" : " off"}`}>{t.on && Icon.check(10)}</span>
+              <span className="n">{t.name}</span>
+              <span className="h">{t.phone}</span>
+            </button>
+            <Stepper t={t} />
+          </div>
+        ))}
+      </div>
+      <div className="st-gen">
+        {v.refusal ? (
+          <span className="sc-refused bp-err" data-refused={v.refusal.kind}>
+            {v.refusal.text}{" "}
+            <Link href={v.refusal.href} className="sc-fix">
+              {v.refusal.action}
+            </Link>
+          </span>
+        ) : (
+          <span className="est" data-price title={v.price.breakdown}>
+            {v.price.runPrice ? CAROUSEL_COPY.footLine(v.planned.length) : v.price.breakdown}
+          </span>
+        )}
+        <span className="sp" />
+        <button type="button" className="bp-gen" disabled={!v.canRun} title={v.price.tip} onClick={() => v.canRun && void Car.run()} data-run>
+          {v.running ? <Spin on /> : Icon.play(12)}
+          {label}
+          {!v.running && v.price.runPrice && <span className="pr">{v.price.runPrice}</span>}
+          {!v.running && <span className="k">⌘↵</span>}
+        </button>
+      </div>
     </div>
   );
 }
@@ -700,9 +776,9 @@ export default function CarouselMode({ phone: phoneProp, stage0, onStartOver }: 
   const phone = phoneProp ?? isPhone;
   const v = useCar();
   useAmbient(v.d.photo?.url ?? null);
-  const [picker, setPicker] = useState<{ anchor: DOMRect | null; src?: "Trending" } | null>(null);
+  const [picker, setPicker] = useState<{ anchor: DOMRect | null; src?: "Trending" | "History" } | null>(null);
   const openPicker = useCallback((a: HTMLElement | null) => setPicker({ anchor: phone ? null : (a?.getBoundingClientRect() ?? null) }), [phone]);
-  const openTrending = useCallback((a: HTMLElement | null) => setPicker({ anchor: phone ? null : (a?.getBoundingClientRect() ?? null), src: "Trending" }), [phone]);
+  const openBrowse = useCallback((a: HTMLElement | null, src: "Trending" | "History") => setPicker({ anchor: phone ? null : (a?.getBoundingClientRect() ?? null), src }), [phone]);
   // ⌘⏎ runs (the Run tooltip)
   const runRef = useRef<() => void>(() => {});
   const { canRun } = v;
@@ -758,11 +834,10 @@ export default function CarouselMode({ phone: phoneProp, stage0, onStartOver }: 
           <span className="bp-glass side" aria-hidden />
           <div className="bp-scroll">
             <OpenedBlock v={v} />
-            <CharacterSection v={v} />
-            <PhotoSection v={v} onPick={openPicker} onBrowse={openTrending} />
-            <SlidesSection v={v} />
+            <CharacterStep v={v} />
+            <PhotoStep v={v} onBrowse={openBrowse} />
           </div>
-          <Foot v={v} />
+          <SlidesStep v={v} />
         </aside>
         <main className={`bp-main${v.stage.kind === "drop" ? " empty" : ""}`}>
           <Output v={v} f={f} onPick={openPicker} onOpen={setLb} onPhotoAr={setPhotoAr} onKey={onStageKey} />

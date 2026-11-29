@@ -35,6 +35,19 @@ phone tabs and their copy gone), `StudioPage.tsx` + `studio/[mode]/page.tsx` (no
 - Slides: the four styles as a 2 × 2 grid of cards (box + name, − n +, the short meaning; the full meaning on hover).
 - The foot: "8 slides · Nano Banana 2" (the full breakdown on hover) and Run ≈ price.
 
+**CR1c (the same day, after Daniel: "nah it needs to be good clear UX please").** The side follows the Image and
+Video Studio's new A4 layout (SL1, `docs/changes/2026-11-29-studio-a4-layout.md`), so the three pages work the same way:
+- **1 · Character:** the Studio's Character card and menu (`play/CharacterMenu.tsx`: search, faces, a tick) beside a fixed
+  Engine card (Nano Banana 2; the tooltip names Gemini 3.8 Flash for the poses); her face tiles under them. "Nobody" keeps
+  the one picked (the Carousel needs her). The chips (CC1) give way here as they did in SL1.
+- **2 · Photo:** the chosen photo as a card (thumb, name, where from, "the original rides with the set"), or a dashed
+  "Drop a photo here" card that opens the file chooser; then "Pick a photo" / "Change it" with the tabs Trending ·
+  My results · Upload over one 4-column grid (a tap uses it; Browse all opens the full picker on that tab; Upload has
+  Choose a file + Library). The whole step takes a drop. `readHistoryPhotos` exported from PhotoPicker.
+- **3 · Slides,** pinned at the foot: the four styles as rows (box · name · what it means · − n +; two columns on the
+  phone), Default · 4 × 2, then the count line and Run ≈ price (⌘↵).
+- `CAROUSEL_COPY.noPhoto` is back to "No photo yet" (the door's Continue row reads it; CR1b had changed it by mistake).
+
 **Checked:** tsc 0 · lint 0 errors · `npm run build` clean · wan:golden 7/7 · quote:golden 80/80 · studio:ui-golden: the
 Carousel checks green (the run needs `design/` reference files; with placeholders only the 4 checks that read them fail,
 the same 4 as before the change) · renders of empty / filled / making / done at 1440 and 390, light and dark.

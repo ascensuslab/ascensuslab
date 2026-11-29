@@ -1,40 +1,50 @@
-/* The Carousel (CR1, 2026-11-29; CR1b "make it cleaner"): the Image Studio's page (blueprints.css + play.css, loaded
-   with it) with the Carousel's own pieces — her face tiles, Trending's newest posts, the photo, the four styles as cards,
-   the output card's big 3:4 slide, the strip of the photo and every slot, the actions row, the pose line, the sets.
+/* The Carousel (CR1, 2026-11-29; CR1c "good clear UX"): the Image Studio's page (blueprints.css + play.css, loaded with
+   it) in its A4 layout (SL1: the numbered steps, .st-step / .st-sthd / .st-s1 / .st-addtabs / .st-addgrid / .st-s3 in
+   play.css) with the Carousel's own pieces — the fixed engine card, her face tiles, the chosen photo card, the four
+   styles pinned in step 3, the output card's big 3:4 slide, the strip, the actions, the pose line, the sets.
    DS1 tokens only (docs/DESIGN.md): corners --r-*, heights --h-*, colours --m-*. */
 
 /* the bar: the title, then the buttons on the right (no engine to pick: the Carousel's models are fixed) */
 .st-bar.sc-bar{grid-template-columns:auto minmax(0,1fr)}
 
-/* the photo row: the photo (ringed) or the dashed pick tile, a hairline, then Trending's newest posts */
-.sc-photos{align-items:flex-start}
-.sc-photo-on,.sc-pickphoto{width:96px}
-.sc-photo-on .pg-bar{position:absolute;left:0;right:0;bottom:0;border-radius:0}
-.sc-pickphoto .m{background:transparent;box-shadow:none;border:1px dashed var(--m-faint);box-sizing:border-box}
-.sc-pickphoto:hover .m{background:var(--m-glass-2)}
-.sc-pickphoto .ic{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);width:32px;height:32px;border-radius:var(--r-ctl);background:var(--m-glass-2);
-  box-shadow:inset 0 0 0 1px var(--m-edge);display:flex;align-items:center;justify-content:center;color:var(--m-ink)}
-.sc-pickphoto .t{position:absolute;left:4px;right:4px;top:62%;text-align:center;font-size:11.5px;font-weight:600;color:var(--m-ink)}
-.sc-pickphoto .nm{color:var(--m-ink);font-weight:500}
-.sc-div{flex:none;width:1px;align-self:stretch;margin:0 2px 18px;background:var(--m-edge-2)}
-
-/* Trending's newest posts and her face: the Studio's quick tiles; ★ = her default */
-.sc-post{width:72px}
-.sc-post:disabled{opacity:.5}
-.sc-face{width:64px}
+/* step 1: her card and the engine, side by side; her face pictures under them (★ = her default) */
+.st-s1.sc-s1{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.sc-engine{display:flex;align-items:center;box-sizing:border-box;min-width:0;cursor:default}
+.sc-engine:hover{background:transparent}
+.sc-engine .k{font-size:11px;font-weight:500;color:var(--m-mute);line-height:1.2}
+.sc-face{width:56px}
 .sc-face .star{position:absolute;left:4px;bottom:4px;height:16px;padding:0 4px;border-radius:var(--r-thumb);background:rgba(0,0,0,.6);color:#fff;font-size:10px;line-height:16px}
 
-/* the slides: four cards, two a row — the box and the name toggle it, the count on the right, what it means under */
-.sc-styles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+/* step 2: the chosen photo as a card (or the dashed drop card), then the tabs over one grid */
+.sc-chosen{display:flex;align-items:center;gap:12px;min-width:0;padding:8px;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--m-edge-2);text-align:left}
+.sc-chosen .th{position:relative;flex:none;width:54px;height:72px;border-radius:var(--r-thumb);overflow:hidden;background:var(--m-tile);display:flex;align-items:center;justify-content:center}
+.sc-chosen .th img{width:100%;height:100%;object-fit:cover;display:block}
+.sc-chosen .th .pg-bar{position:absolute;left:0;right:0;bottom:0;border-radius:0}
+.sc-chosen .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.sc-chosen .n{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sc-chosen .s{font-size:12px;color:var(--m-mute);line-height:1.35}
+.sc-chosen.empty{box-shadow:none;border:1px dashed var(--m-faint);cursor:pointer;width:100%;box-sizing:border-box}
+.sc-chosen.empty:hover{background:var(--m-glass-2)}
+.sc-chosen.empty .th{background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge);color:var(--m-ink)}
+.sc-grid .st-pt .nm{font-size:11px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sc-grid .st-pt:disabled{opacity:.5;cursor:default}
+.sc-grid .st-pt .ck:not(.on){display:none}
+.st-addline .sp{flex:1}
+.sc-up{display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:16px;border-radius:var(--r-ctl);border:1px dashed var(--m-faint)}
+.sc-up .c{font-size:12.5px;color:var(--m-mute)}
+.sc-up .b{display:flex;gap:8px}
+
+/* step 3, pinned: the four styles, a row each — the box, the name and what it means, − n + */
+.sc-s3 .st-sthd .c{font-size:12px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.sc-s3 .st-sthd .sp{flex:1}
+.sc-styles{display:flex;flex-direction:column;gap:2px}
 .sc-styles.lock{opacity:.55;pointer-events:none}
-.sc-style{min-width:0;box-sizing:border-box;padding:8px 8px 9px 6px;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--m-edge-2);display:grid;
-  grid-template-columns:minmax(0,1fr) auto;align-items:center;row-gap:4px}
-.sc-style.on{background:var(--m-glass-2)}
-.sc-style.off .h,.sc-style.off .sc-step,.sc-style.off .n{opacity:.45}
-.sc-style .h{grid-column:1/-1;padding-left:6px;font-size:11.5px;line-height:1.35;color:var(--m-mute)}
-.sc-check{height:var(--h-ctl-sm);min-width:0;padding:0 6px 0 4px;border-radius:var(--r-ctl);display:flex;align-items:center;gap:8px;justify-self:start}
+.sc-style{display:flex;align-items:center;gap:8px;min-width:0}
+.sc-style.off .n,.sc-style.off .h,.sc-style.off .sc-step{opacity:.45}
+.sc-check{flex:1;min-width:0;height:30px;padding:0 6px 0 4px;margin-left:-4px;border-radius:var(--r-ctl);display:flex;align-items:center;gap:8px;text-align:left}
 .sc-check:hover{background:var(--m-glass-2)}
-.sc-check .n{font-size:13px;font-weight:600}
+.sc-check .n{flex:none;width:58px;font-size:13px;font-weight:600}
+.sc-check .h{flex:1;min-width:0;font-size:12px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sc-box{width:16px;height:16px;flex:none;box-sizing:border-box;border-radius:var(--r-icon);background:var(--m-btn);color:var(--m-on-btn);display:flex;align-items:center;justify-content:center}
 .sc-box.off{background:transparent;box-shadow:inset 0 0 0 1.5px var(--m-faint)}
 .sc-step{height:var(--h-ctl-sm);flex:none;display:flex;align-items:center;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--m-edge-2)}
@@ -42,9 +52,8 @@
 .sc-step button.fade{opacity:.3;cursor:default}
 .sc-step .v{min-width:16px;text-align:center;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
 .sc .lnk:disabled{opacity:.4}
-
-/* the foot: the price (or why it cannot run), Run */
-.sc-foot .est,.sc-refused{min-width:0;font-size:12px;line-height:1.35}
+.sc-s3 .est,.sc-refused{min-width:0;font-size:12px;line-height:1.35;color:var(--m-mute)}
+.sc-refused{color:var(--m-red)}
 .sc-fix{font-weight:600;text-decoration:underline;text-underline-offset:2px}
 
 /* the output card: the header (what is shown, its place "3 / 8", the set's bar), the big slide, the strip, the actions */
@@ -115,11 +124,11 @@
   .sc-acts{padding:10px 12px}
   .sc-acts .g+.g{padding-left:0;box-shadow:none}
   .sc-acts .bp-hbtn{height:36px;font-size:13.5px}
-  .sc-face{width:76px}
-  .sc-post{width:80px}
-  .sc-photo-on,.sc-pickphoto{width:96px}
-  .sc-check{height:40px}
-  .sc-step{height:36px}
+  .sc-face{width:64px}
+  .sc-check{height:36px}
+  .sc-check .h{display:none}
+  .sc-step{height:32px}
   .sc-step button{width:34px;font-size:17px}
-  .sc-style .h{font-size:12.5px}
+  .sc-styles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px;row-gap:2px}
+  .sc-check .n{width:auto}
 }

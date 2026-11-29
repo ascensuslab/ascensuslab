@@ -30,7 +30,7 @@ export type Tile = { id: string; thumb: string; title: string; photo?: StudioPho
 
 const isVideoUrl = (u: string) => /\.(mp4|mov|webm|m4v)(\?|$)/i.test(u);
 
-async function readHistoryPhotos(): Promise<Tile[]> {
+export async function readHistoryPhotos(): Promise<Tile[]> {
   const { data, error } = await createClient().from("generations").select(ROW_COLUMNS).eq("status", "completed").order("created_at", { ascending: false }).limit(60);
   if (error) throw new Error(error.message);
   const out: Tile[] = [];
