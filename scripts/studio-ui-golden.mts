@@ -741,7 +741,8 @@ section("R the Carousel (ST2 — CHANGES §7, §9; carousel-plan.json, prices.md
   const priceOfState = (p: typeof D) => CV.carouselPriceOf({ n: CV.plannedOf(CV.planOf(p)).length, hasPhoto: true });
   check("R the plan's rules → the count and Run's estimate: carousel-plan.json's three examples (8 → ≈ $0.23, 11 → ≈ $0.31, 20 → ≈ $0.56)",
     [D, ex2, ex3].map((p) => [priceOfState(p).n, priceOfState(p).runPrice]), PLANJ.examples.map((e: { slides: number; run: string }) => [e.slides, e.run]));
-  check("R the styles, their meanings and caps are carousel-plan.json's", CV.tilesOf(D).map((t) => [t.style, t.name, t.meaning, t.n]), PLANJ.styles.map((s: { key: string; name: string; meaning: string }) => [s.key, s.name, s.meaning, 2]));
+  // SC1 (2026-11-29) repinned: the four pose styles are carousel-plan.json's; the three scene styles follow, off by default
+  check("R the styles, their meanings and caps are carousel-plan.json's; then the scene styles (SC1), off by default", [CV.tilesOf(D).slice(0, 4).map((t) => [t.style, t.name, t.meaning, t.n]), CV.tilesOf(D).slice(4).map((t) => [t.style, t.on, t.n])], [PLANJ.styles.map((s: { key: string; name: string; meaning: string }) => [s.key, s.name, s.meaning, 2]), [["angle", false, 2], ["spot", false, 2], ["prop", false, 2]]]);
   check("R the plan the run takes (types.ts's shape): default = { all four, perStyle 2 }; a tile's own count only where it differs; every tile off = none", [
     CV.planOf(D), CV.planOf(ex2), CV.planOf(CV.togglePlan(D, "now")), CV.planOf(["now", "big", "moment", "pro"].reduce((p, s) => CV.togglePlan(p, s as "now"), D)),
   ], [
@@ -749,7 +750,7 @@ section("R the Carousel (ST2 — CHANGES §7, §9; carousel-plan.json, prices.md
   ]);
   check("R Now runs 1–2, the others 1–6 (max 20); − fades at 1, + at the cap", [
     step(D, "now", 1, 3).counts.now, step(D, "big", 1, 9).counts.big, step(D, "pro", -1, 5).counts.pro, CV.tilesOf(D).map((t) => [t.canDec, t.canInc]), CV.tilesOf(step(D, "big", -1, 1)).find((t) => t.style === "big")?.canDec, CV.plannedOf(CV.planOf(ex3)).length,
-  ], [2, 6, 1, [[true, false], [true, true], [true, true], [true, true]], false, 20]);
+  ], [2, 6, 1, [[true, false], [true, true], [true, true], [true, true], [true, true], [true, true], [true, true]], false, 20]);
   check("R the price strings (prices.md): the breakdown; no photo; no style (not drawn); the tooltip says the read is app-paid", [
     priceOfState(D).breakdown, CV.carouselPriceOf({ n: 8, hasPhoto: false }).breakdown, CV.carouselPriceOf({ n: 0, hasPhoto: true }).breakdown, CV.carouselPriceOf({ n: 8, hasPhoto: true }).tip,
     CV.carouselPriceOf({ n: 8, hasPhoto: true, rate: 0.028 }).runPrice, CV.slideRateFromEstimate({ steps: [{ key: "read", kind: "llm", usd: 0.0009 }, { key: "edit", kind: "model", usd: 0.224 }] }, 8),
@@ -1666,7 +1667,7 @@ section("OS Open in the Studio (OS1 — the references, the settings and the pro
   check("OS Carousel from a slide: the photo, her, her face, the plan (Big · Pro × 2); from a carousel run: its inputs; the line says the slides are made again", [
     [cv.photo.url, cv.characterId, cv.faceAssetId, cv.plan.on, cv.plan.counts.big], [cvr.photo.url === cv.photo.url, cvr.plan.on.now, cvr.plan.counts.now, cvr.opened.href],
     (() => { const l = FR.openedLineOf(cv.opened, { sig: "" }); return `${l.lead}${l.run}${l.tail}${SV.STUDIO_COPY.openRun}`; })(),
-  ], [[slide.params.carousel.photoUrl, ANNA, "233a86bc-1839-4b94-9f48-32ed9e332e70", { now: false, big: true, moment: false, pro: true }, 2], [true, true, 1, "/history/8d2a0000-0000-4000-8000-0000000000aa"],
+  ], [[slide.params.carousel.photoUrl, ANNA, "233a86bc-1839-4b94-9f48-32ed9e332e70", { now: false, big: true, moment: false, pro: true, angle: false, spot: false, prop: false }, 2], [true, true, 1, "/history/8d2a0000-0000-4000-8000-0000000000aa"],
     `Opened from run ${slide.id.slice(0, 4)} · the photo, the plan and her face · the slides are made again, not the poses · Open the run`]);
   Car.carouselTestHooks.set((x) => ({ ...x, user: null, photoBusy: false, photoError: null, askCharacter: false, runs: {}, rates: {}, opening: null, openError: null, draft: { ...Car.carouselTestHooks.empty(), ...cv, handoff: `from:${slide.id}` } as never }));
   const ch = renderToStaticMarkup(h(CarouselMode as never, { phone: false } as never));

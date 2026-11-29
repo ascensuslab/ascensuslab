@@ -3,7 +3,7 @@
 // batches (`bulk`). docs/CAROUSELS.md is the recipe.
 //
 // Refusals, before anything is written, in this order:
-//   400 the body (ids = unique UUIDs, one per slide of the plan; photoUrl; characterId; styles 1–4 distinct known;
+//   400 the body (ids = unique UUIDs, one per slide of the plan; photoUrl; characterId; styles 1–7 distinct known;
 //   perStyle 1–6; counts optional, 1–6) · 400 the photo is not one of the account's own files or is a video · 404 the
 //   character · 400 the face picture is not the character's / none · 428 no_atlas_key · 428 no_openrouter_key (the
 //   reader runs on the user's own OpenRouter key) · 409 the same photo + character already in flight.
@@ -44,6 +44,7 @@ import {
   CAROUSEL_MODE,
   CAROUSEL_USD_PER_SLIDE,
   copyPlan,
+  isSceneStyle,
   planSlides,
   readCount,
   readPlan,
@@ -64,7 +65,7 @@ const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.i
 
 export const CAROUSEL_WORDS = {
   body: "Send the carousel as { ids, photoUrl, characterId, faceAssetId?, styles, perStyle }.",
-  plan: "Pick 1–4 different styles (now, big, moment, pro) and 1–6 poses per style.",
+  plan: "Pick 1–7 different styles (now, big, moment, pro, angle, spot, prop) and 1–6 poses per style.",
   ids: "Send one unique id (a UUID) per slide of the plan.",
   photo: "photoUrl must be one of your own files.",
   notPicture: "The photo must be a picture, not a video.",
@@ -369,7 +370,8 @@ export async function startCarousel(
         faceVisible: analysis.face_visible,
         shot: analysis.shot,
         sentence: sentences[i],
-        useRef,
+        // a scene slide (SC1) always takes the face reference
+        useRef: useRef || isSceneStyle(slides[i].style),
         analysis: readingOf(analysis),
         keep: [...analysis.keep],
         ...(inputs ? { inputs } : {}),
@@ -377,14 +379,14 @@ export async function startCarousel(
       return { ...p, carousel, ...(i === 0 ? { analysisUsd, analysisModel } : {}) };
     };
 
-    // ── 3. the uploads: the photo once; the face reference only when the face shows ──
+    // ── 3. the uploads: the photo once; the face reference only when the face shows, or a scene slide needs it (SC1) ──
     let inputs: { photo: string; face?: string };
     try {
       if (left() < 30_000) throw new Error(CAROUSEL_WORDS.stopped);
       const up = await uploadPicture(key, photo, "The photo", "photo", Math.min(120_000, left() - 15_000));
       if (!up.ok) throw new Error(up.keyStatus ? keyRefusedWords(keyInfo.name, up.keyStatus) : up.error);
       inputs = { photo: up.url };
-      if (useRef) {
+      if (useRef || slides.some((s) => isSceneStyle(s.style))) {
         const fu = await uploadPicture(key, face.url, "The face picture", "face", Math.min(120_000, left() - 15_000));
         if (!fu.ok) throw new Error(fu.keyStatus ? keyRefusedWords(keyInfo.name, fu.keyStatus) : fu.error);
         inputs.face = fu.url;
@@ -414,7 +416,8 @@ export async function startCarousel(
         if (left() < 15_000) return failOne(i, CAROUSEL_WORDS.stopped, p);
         const sentence = sentences[i];
         if (!sentence) return failOne(i, fewPoses(posesGiven(analysis, poses, s.style), s.style), p);
-        const { prompt } = buildSlidePrompt(analysis, sentence);
+        const scene = isSceneStyle(s.style);
+        const { prompt } = buildSlidePrompt(analysis, sentence, s.style, !!inputs.face);
         const { data: upd, error: updErr } = await admin
           .from("generations")
           .update({ prompt, params: p })
@@ -425,7 +428,8 @@ export async function startCarousel(
         if (!upd?.length) return; // no longer pending (failed by the orphan rule, removed): never paid for
         const sub = await submitNanoEdit(key, {
           prompt,
-          images: useRef && inputs.face ? [inputs.photo, inputs.face] : [inputs.photo],
+          // the face reference when her face shows; a scene slide always takes it (SC1: a new angle may show it)
+          images: (useRef || scene) && inputs.face ? [inputs.photo, inputs.face] : [inputs.photo],
           webhookUrl,
           timeoutMs: Math.max(5_000, Math.min(60_000, left())),
         });

@@ -19,6 +19,8 @@ import {
   ANALYSE,
   BASE_FACE,
   BASE_HIDDEN,
+  BASE_SCENE,
+  BASE_SCENE_FACE,
   analysisJsonSchema,
   buildSlidePrompt,
   mergedPrompt,
@@ -93,6 +95,20 @@ function block(heading: string): string {
     mergedPrompt(["pro", "big"], 1).slice(ANALYSE.length),
     "\n\nAlso add the key \"poses\" to the same JSON object: pose instructions for the new photos in 2 styles, 1 per style (all must differ from each other and from the photo). Each is one sentence describing her body, arms, hands and head, specific enough to draw. Same rules as above: she stays in the same spot, the camera and framing stay, she keeps holding what she holds, and if her face is not visible she never turns toward the camera.\n- \"pro\": the next pose a confident model would strike for Instagram in this exact spot — posed, flattering, deliberate (e.g. hand on hip with shoulders angled, chin slightly down eyes up, weight on one leg with knee bent)\n- \"big\": a clearly visible pose change — different arm and hand positions, head turn or tilt, body angle or weight shift (e.g. free hand runs through her hair, head turned to look out of frame, hip pushed out, arm across her body)\n\"poses\": {\"pro\": [\"...\"], \"big\": [\"...\"]}",
   );
+}
+
+// ---- (1c) SC1 (2026-11-29): the scene styles = the doc's §1c / §2c / §2d blocks; a plan without them reads as before
+{
+  check("§1c: mergedPrompt(big, angle, spot, prop × 2) after ANALYSE = the doc's §1c block", mergedPrompt(["big", "angle", "spot", "prop"], 2).slice(ANALYSE.length + 2), block("## §1c"));
+  check("§2c: BASE_SCENE_FACE = the doc's §2c block", BASE_SCENE_FACE, block("## §2c"));
+  check("§2d: BASE_SCENE = the doc's §2d block", BASE_SCENE, block("### §2d"));
+  check("§1c: the scene styles go after the pose styles, whatever the order given", mergedPrompt(["angle", "big"], 1).indexOf('- "big"') < mergedPrompt(["angle", "big"], 1).indexOf('- "angle"'), true);
+  const a = { shot: "photo taken by someone else", face_visible: "hidden", face_notes: "turned away", holding: "phone", framing: "full body, mid distance", keep: ["hand on hip"], left_panel: "x", right_panel: "y" } as const;
+  const sp = buildSlidePrompt(a as never, "Camera from directly above; she lies back in the tub.", "angle");
+  check("§3c: a scene slide = §2c + the short paragraph, the face reference sent even when the face is hidden", [sp.useRef, sp.prompt],
+    [true, BASE_SCENE_FACE + "\n\nImage 1: photo taken by someone else, full body, mid distance. Keep her outfit, hair, jewellery and the location exactly as in image 1. The new photo: Camera from directly above; she lies back in the tub."]);
+  check("§3c: no face picture → §2d, no reference", buildSlidePrompt(a as never, "x", "spot", false).prompt.startsWith(BASE_SCENE + "\n\n"), true);
+  check("§3: a pose slide is unchanged by the style argument", buildSlidePrompt(a as never, "x", "big").prompt, buildSlidePrompt(a as never, "x").prompt);
 }
 
 // ---- (2) the doc's full example (photo 026-1, slide "moment 1")
@@ -174,7 +190,7 @@ const A = sample.analysis;
     "now_1", "now_2", "big_1", "big_2", "moment_1", "moment_2", "pro_1", "pro_2",
   ]);
   check("plan: DEFAULT_PLAN = all four × 2", DEFAULT_PLAN, { styles: ["now", "big", "moment", "pro"], perStyle: 2 });
-  check("plan: CAROUSEL_STYLES order", CAROUSEL_STYLES, ["now", "big", "moment", "pro"]);
+  check("plan: CAROUSEL_STYLES order (SC1: + the scene styles)", CAROUSEL_STYLES, ["now", "big", "moment", "pro", "angle", "spot", "prop"]);
   check("plan: now × 6 → 2 (now is capped)", planSlides({ styles: ["now"], perStyle: 6 }).map(slideName), ["now_1", "now_2"]);
   check("plan: now × 1 → 1", slideCount({ styles: ["now"], perStyle: 1 }), 1);
   const pm = planSlides({ styles: ["pro", "moment"], perStyle: 6 }).map(slideName);
@@ -210,7 +226,7 @@ const A = sample.analysis;
     "now_1", "now_2", "moment_1", "moment_2", "moment_3", "moment_4", "pro_1",
   ]);
   check("counts: slideCount = 7, the estimate 7 × $0.028", [slideCount(P), near(estCarouselUsd(P), 0.196), near(estCarouselUsd(P, 3), 0.588)], [7, true, true]);
-  check("counts: countFor — own count, else perStyle; big (not chosen) = perStyle", CAROUSEL_STYLES.map((s) => countFor(P, s)), [2, 2, 4, 1]);
+  check("counts: countFor — own count, else perStyle; big (not chosen) = perStyle", CAROUSEL_STYLES.map((s) => countFor(P, s)), [2, 2, 4, 1, 2, 2, 2]);
   check("counts: countFor caps now at 2 and clamps 1–6", [
     countFor({ styles: ["now"], perStyle: 2, counts: { now: 5 } }, "now"),
     countFor({ styles: ["big"], perStyle: 6, counts: { big: 9 } }, "big"),
@@ -224,7 +240,7 @@ const A = sample.analysis;
     readCount({ styles: ["now", "big"], perStyle: 1, counts: { now: 2 } }),
     readCount({ styles: ["big", "pro"], perStyle: 3, counts: { big: 6, moment: 6 } }),
   ], [2, 5, 1, 6]);
-  check("counts: the max plan is still MAX_CAROUSEL_SLIDES", slideCount({ styles: [...CAROUSEL_STYLES], perStyle: 1, counts: { now: 2, big: 6, moment: 6, pro: 6 } }), MAX_CAROUSEL_SLIDES);
+  check("counts: the max plan is still MAX_CAROUSEL_SLIDES", slideCount({ styles: [...CAROUSEL_STYLES], perStyle: 1, counts: { now: 2, big: 6, moment: 6, pro: 6, angle: 6, spot: 6, prop: 6 } }), MAX_CAROUSEL_SLIDES);
   check("counts: readPlan keeps valid counts (a style not chosen allowed)", readPlan({ styles: ["now", "moment", "pro"], perStyle: 2, counts: { moment: 4, pro: 1, big: 3 } }),
     { styles: ["now", "moment", "pro"], perStyle: 2, counts: { moment: 4, pro: 1, big: 3 } });
   check("counts: readPlan — absent / null / {} → the old shape", [
@@ -247,14 +263,14 @@ const A = sample.analysis;
   ], [{ styles: ["now", "pro"], perStyle: 2, counts: { now: 1, pro: 6 } }, { styles: ["big"], perStyle: 3 }, { styles: ["now", "big", "moment", "pro"], perStyle: 2 }]);
   check("counts: planSummary — one shared count", [
     planSummary(DEFAULT_PLAN),
-    planSummary({ styles: [...CAROUSEL_STYLES], perStyle: 3 }),
+    planSummary({ styles: ["now", "big", "moment", "pro"], perStyle: 3 }),
     planSummary({ styles: ["now"], perStyle: 6 }),
     planSummary({ styles: ["big", "pro"], perStyle: 2, counts: { big: 4, pro: 4 } }),
     planSummary({ styles: ["now", "big"], perStyle: 2, counts: { big: 1, now: 1 } }),
     planSummary({ styles: [], perStyle: 2 }),
   ], ["now · big · moment · pro × 2", "now · big · moment · pro × 3", "now × 2", "big · pro × 4", "now · big × 1", "no style picked"]);
   check("counts: planSummary — different counts, one per style", [
-    planSummary({ styles: [...CAROUSEL_STYLES], perStyle: 2, counts: { big: 1, moment: 4, pro: 3 } }),
+    planSummary({ styles: ["now", "big", "moment", "pro"], perStyle: 2, counts: { big: 1, moment: 4, pro: 3 } }),
     planSummary(P),
     planSummary({ styles: ["now", "big"], perStyle: 3, counts: { now: 1 } }),
   ], ["now 2 · big 1 · moment 4 · pro 3", "now 2 · moment 4 · pro 1", "now 1 · big 3"]);
@@ -600,9 +616,9 @@ delete process.env.CLOUDFLARE_R2_PUBLIC_URL;
   {
     const cases: [string, Obj | null | string, number, string | RegExp, (() => void)?, (() => void)?][] = [
       ["not an object", "x", 400, /Send the carousel/],
-      ["an unknown style", bodyOf({ styles: ["list"] }), 400, /Pick 1–4/],
-      ["perStyle 7", bodyOf({ perStyle: 7 }), 400, /Pick 1–4/],
-      ["duplicate styles", bodyOf({ styles: ["big", "big"] }), 400, /Pick 1–4/],
+      ["an unknown style", bodyOf({ styles: ["list"] }), 400, /Pick 1–7/],
+      ["perStyle 7", bodyOf({ perStyle: 7 }), 400, /Pick 1–7/],
+      ["duplicate styles", bodyOf({ styles: ["big", "big"] }), 400, /Pick 1–7/],
       ["ids ≠ the plan's count", bodyOf({ ids: ids(7) }), 400, /one unique id/],
       ["a repeated id", (() => { const x = ids(8); x[7] = x[0]; return bodyOf({ ids: x }); })(), 400, /one unique id/],
       ["another user's photo (before the character)", bodyOf({ photoUrl: `${S}/uploads/${OTHER}/p.jpg`, characterId: OTHER }), 400, /own files/],
@@ -832,7 +848,7 @@ delete process.env.CLOUDFLARE_R2_PUBLIC_URL;
     ok("(8e) ids ≠ the counted plan's 7 → 400, nothing sent", !refused.ok && refused.status === 400 && /one unique id/.test(refused.error) && atlasCalls() === 0, refused);
     reset();
     const bad = await startCarousel(admin(freshDb()), UID, { body: bodyOf({ ...PLAN_D, ids: ids(7), counts: { moment: 7 } }) });
-    ok("(8e) a count of 7 → 400 'Pick 1–4…'", !bad.ok && bad.status === 400 && /Pick 1–4/.test(bad.error), bad);
+    ok("(8e) a count of 7 → 400 'Pick 1–7…'", !bad.ok && bad.status === 400 && /Pick 1–7/.test(bad.error), bad);
     reset();
     const four = { moment: ["m1", "m2", "m3", "m4"], pro: ["p1", "p2", "p3", "p4"] };
     orAnswer = orOk(reading({}, four));

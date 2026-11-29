@@ -327,8 +327,8 @@ const paidOrWrite = () => log.some((l) => l.startsWith("start:") || l.startsWith
     /A carousel = one photo/.test(desc) && desc.includes("A small change: a hand moves, a slight head tilt.") && desc.includes("A clearly visible pose change: arms, head, body angle.") &&
     desc.includes("What she does a few seconds later: laughs, fixes her hair.") && desc.includes("The next pose a confident model would strike."));
   check("B …now ≤ 2, the default 8 ≈ $0.23 on the owner's key, the face rule, 1–2 min out of order",
-    desc.includes("now gives at most 2 slides") && desc.includes("all four styles × 2 = 8 slides ≈ $0.23") && desc.includes("own key)") &&
-    desc.includes("the reading decides") && desc.includes("the reference is not sent when the face is hidden") && desc.includes("≈ 1–2 min each and finish out of order"));
+    desc.includes("now gives at most 2 slides") && desc.includes("the four pose styles × 2 = 8 slides ≈ $0.23") && desc.includes("three scene styles (angle, spot, prop") && desc.includes("own key)") &&
+    desc.includes("the reading decides") && desc.includes("the reference is not sent when the face is hidden") && desc.includes("a scene style always sends it") && desc.includes("≈ 1–2 min each and finish out of order"));
   check("B …the paste-ready example", desc.includes('"make a carousel of this photo for Elena, moment and pro, 3 each"') && desc.includes('styles: ["moment", "pro"], per_style: 3'));
   check("B generate_carousel: photo_url + character_id required", eq([...(g.inputSchema.required ?? [])].sort(), ["character_id", "photo_url"]));
   const pc = tools.find((t) => t.name === "plan_carousel")!;
@@ -346,7 +346,7 @@ const paidOrWrite = () => log.some((l) => l.startsWith("start:") || l.startsWith
   const p6 = await h.call("plan_carousel", { styles: ["moment", "pro"], per_style: 3, photos: 6 });
   check("B plan_carousel moment+pro × 3 for 6 photos: per photo $0.172, total $1.032", sc(p6).slide_count === 6 && eq(sc(p6).total, { key_usd: 1.008, reading_usd: 0.024, total_usd: 1.032 }), JSON.stringify(sc(p6).total));
   const pb = await h.call("plan_carousel", { styles: ["now", "now"] });
-  check("B plan_carousel with a duplicated style → refused in words", pb.isError === true && /Pick 1–4 different styles/.test(text(pb)), text(pb));
+  check("B plan_carousel with a duplicated style → refused in words", pb.isError === true && /Pick 1–7 different styles/.test(text(pb)), text(pb));
   const pn = await h.call("plan_carousel", { styles: ["now"], counts: { now: 3 } });
   check("B counts.now 3 → refused by the schema (now ≤ 2)", pn.isError === true, text(pn));
   await h.close();

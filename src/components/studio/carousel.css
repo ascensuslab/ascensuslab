@@ -34,9 +34,9 @@
 .sc-up .c{font-size:12.5px;color:var(--m-mute)}
 .sc-up .b{display:flex;gap:8px}
 
-/* step 3, pinned: the four styles, a row each — the box, the name and what it means, − n + */
-.sc-s3 .st-sthd .c{font-size:12px;color:var(--m-mute);font-variant-numeric:tabular-nums}
-.sc-s3 .st-sthd .sp{flex:1}
+/* step 3: the styles in two groups (her pose · the scene), a row each — the box, the name and what it means, − n + */
+.st-step[data-section="slides"] .st-sthd .c{font-size:12px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.st-step[data-section="slides"] .st-sthd .sp{flex:1}
 .sc-styles{display:flex;flex-direction:column;gap:2px}
 .sc-styles.lock{opacity:.55;pointer-events:none}
 .sc-style{display:flex;align-items:center;gap:8px;min-width:0}
@@ -52,7 +52,7 @@
 .sc-step button.fade{opacity:.3;cursor:default}
 .sc-step .v{min-width:16px;text-align:center;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
 .sc .lnk:disabled{opacity:.4}
-.sc-s3 .est,.sc-refused{min-width:0;font-size:12px;line-height:1.35;color:var(--m-mute)}
+.sc-foot .est,.sc-refused{min-width:0;font-size:12px;line-height:1.35;color:var(--m-mute)}
 .sc-refused{color:var(--m-red)}
 .sc-fix{font-weight:600;text-decoration:underline;text-underline-offset:2px}
 

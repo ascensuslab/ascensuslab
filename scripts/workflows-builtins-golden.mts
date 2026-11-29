@@ -501,7 +501,7 @@ const { CAROUSEL_WORDS } = await import("@/lib/carousel/start");
     check(`X reading · ${JSON.stringify(plan)}: = readPhoto()'s request (mergedPrompt, the photo at ${READ_EDGE}, the strict schema) + planSlides() in order`, same(got, want), { got: JSON.stringify(got).slice(0, 300) });
   }
   const badPlans: unknown[] = [null, {}, { styles: [], perStyle: 2 }, { styles: ["now", "now"], perStyle: 2 }, { styles: ["big"], perStyle: 7 }, { styles: ["wow"], perStyle: 2 }, { styles: ["big"], perStyle: 2, counts: { big: 9 } }];
-  check("X reading refuses every plan readPlan() refuses, in the bar's words (\"Pick 1–4 different styles …\")",
+  check("X reading refuses every plan readPlan() refuses, in the bar's words (\"Pick 1–7 different styles …\")",
     badPlans.every((plan) => CT.readPlan(plan) === null && sx("carousel/reading", { plan, photo: PHOTO }).error === CAROUSEL_WORDS.plan));
   check("X reading refuses a video as the photo (\"The photo must be a picture, not a video.\")", sx("carousel/reading", { plan: CT.DEFAULT_PLAN, photo: "https://storage.example/u/x.mp4" }).error === CAROUSEL_WORDS.notPicture);
 
@@ -520,6 +520,25 @@ const { CAROUSEL_WORDS } = await import("@/lib/carousel/start");
     const got = sx("carousel/plan", { answer, styles: reading.styles, slides: reading.slides, photo: PHOTO, face: FACE, usd: 0.004 });
     check(`X plan · 026-1, the face ${fv}: each slide = buildSlidePrompt(the reading, poseSentence(its style, n)); its pictures (${useRef ? "the photo, then the face" : "the photo alone"}); the reading's cost on slide 1 only; the analysis = checkReading()'s`,
       same(got.slides, want) && same(got.analysis, read.analysis) && same(got.poses, read.poses) && got.useRef === useRef, { got: JSON.stringify(got.slides?.[0]).slice(0, 300) });
+  }
+  // SC1: a scene slide = prompts.ts buildSlidePrompt(…, its style, hasFace) — §2c with the face even when the face is hidden
+  {
+    const plan = { styles: ["big", "angle", "prop"], perStyle: 1 };
+    const rd = sx("carousel/reading", { plan, photo: PHOTO });
+    const lines = { big: ["She turns."], angle: ["Camera from directly above; she lies back in the tub."], prop: ["She holds up a handful of foam."] };
+    for (const face of [FACE, null]) {
+      const answer = { ...sample.analysis, face_visible: "hidden", poses: lines };
+      const read = checkReading(answer, rd.styles);
+      if (!read.ok) throw new Error(read.error);
+      const want = CT.planSlides(CT.readPlan(plan)!).map((sl, i) => {
+        const sentence = CP.poseSentence(read.analysis, read.poses, sl.style, sl.n)!;
+        const scene = sl.style !== "big";
+        return { idx: i + 1, style: sl.style, n: sl.n, sentence, prompt: CP.buildSlidePrompt(read.analysis, sentence, sl.style, !!face).prompt, images: scene && face ? [PHOTO, face] : [PHOTO], analysisUsd: i === 0 ? 0.004 : null };
+      });
+      const got = sx("carousel/plan", { answer, styles: rd.styles, slides: rd.slides, photo: PHOTO, face, usd: 0.004 });
+      check(`X plan · SC1 scene slides, the face hidden, ${face ? "a face picture" : "no face picture"}: big = §2b (no reference), angle / prop = ${face ? "§2c + the face" : "§2d, the photo alone"}`,
+        same(got.slides, want), { got: JSON.stringify(got.slides?.[1]).slice(0, 300) });
+    }
   }
   const few = { ...sample.analysis, poses: { ...sample.poses, big: [(sample.poses.big as string[])[0]], pro: [] } };
   const fewGot = sx("carousel/plan", { answer: few, styles: reading.styles, slides: reading.slides, photo: PHOTO, face: FACE, usd: 0 });
@@ -562,7 +581,7 @@ const PINS: Record<BuiltinSlug, string> = {
   video: "0bd4edabb36cc0956b11e9d616de71041337fc775292252c40e8fc23d147a8ea", // WL1 (2026-11-04): the words say "Wan 3.0 Prime" — the name "Video · Wan 3.0 Prime", the video step's title, the description's "the Wan 3.0 Prime model"; version 5 kept (was 2e74b9fc… — PK1's). PK1 (2026-10-30): the analyze note "· app" → "· your key" (one word; was 43c1cf97… — EX2's). EX2 (2026-10-25): version 5 — the who step's `extrasAsProps` (her extras = the job's first props), the characters / props notes, the description (was fb35f71a… — V1's version 4, one Gemini call)
   image: "477edcb4dcc9593e92a593fdfde8d801a44dff7bc9e2ac3cf8b996b81d5a321b", // EX1 (2026-10-25): version 5 — the slots are positions, her extras (`extraAssets` → the who step's `extras`), the message's kinds / herExtras / extras out, the gpu step's extras from it, AR1's solo / full gone (was 5e0eb717… — AR1's version 4; before it 22d1f136…)
   upscale: "f4c492532608716f6999f4cb61693d688797734266055647fa72fe04a8947376",
-  carousel: "c0e21ec69293aeb0dfc229461359cbcea4c10ff47d72fb3f11353c872d462699",
+  carousel: "b107c78a1a10c46c2225da62cbdb1b3130e59816d7184b59c40f8fc59ca3f2ef", // SC1 (2026-11-29): the scene styles (angle · spot · prop) — the plan note, the reading and plan scripts (their words, SCENE_RULES, §2c); version 3 kept (was c0e21ec6…)
   seedance: "dfca3518f0374340f2c4b86efbccfdf65bbfeaf1e760c45c7c9ca12716d64394", // EX2 (2026-10-25): version 2 — the plan step's `extras` (← the who step's; after the outfit, named by their labels, ≤ SEEDANCE_MAX_IMAGES), the characters note, the description (was 305213db… — SD1's version 1)
   "image-edit": "0b17edae1cf1174420e88c69d17271f0bd882e6e7c03ddf3f4dd1e843a805c7e", // EX1 (2026-10-25): version 2 — the slots are positions, her extras, the message's kinds / herExtras / cross, AR1's solo / full gone (was ec59dc86… — AR2's version 1: Nano Banana 2 · Grok Imagine Image 2.0 · GPT Image 2)
 };
@@ -1018,7 +1037,8 @@ for (const slug of T.BUILTIN_SLUGS) {
     // V1 (2026-10-14): one Gemini call
     "video.analyze": ["note"],
     "upscale.resolution": ["default"],
-    "carousel.plan": ["default"],
+    // SC1 (2026-11-29): the note names the three scene styles (angle · spot · prop)
+    "carousel.plan": ["default", "note"],
     "image.megapixels": ["default", "note"],
     "image.prompt": ["maxLength"],
     // EX1 (2026-10-25): a slot is a position — the picture per slot, any of hers

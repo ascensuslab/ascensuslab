@@ -32,6 +32,10 @@ export const STYLE_COPY: Record<CarouselStyle, { name: string; meaning: string; 
   big: { name: "Big", meaning: "A clearly visible pose change.", phone: "A clearly visible pose change.", cap: "1–6" },
   moment: { name: "Moment", meaning: "What she naturally does a few seconds later.", phone: "What she does a few seconds later.", cap: "1–6" },
   pro: { name: "Pro", meaning: "The next pose a confident model would strike.", phone: "The next pose a confident model would strike.", cap: "1–6" },
+  // SC1: the scene styles — the same shoot, the camera and her place in it move
+  angle: { name: "Angle", meaning: "The same moment from another camera angle: from above, low, from the side, closer.", phone: "Another camera angle on the same moment.", cap: "1–6" },
+  spot: { name: "Spot", meaning: "She moves to another place in the same room and poses there.", phone: "Another place in the same room.", cap: "1–6" },
+  prop: { name: "Prop", meaning: "She uses something from the scene: the foam, a towel, a glass.", phone: "She uses something from the scene.", cap: "1–6" },
 };
 export const CAROUSEL_COPY = {
   // the page (CR1)
@@ -99,6 +103,10 @@ export const CAROUSEL_COPY = {
   footLine: (n: number) => `${n === 1 ? "1 slide" : `${n} slides`} · Nano Banana 2`,
   // the plan
   plan: "Slides",
+  poseGroup: "Her pose",
+  poseTip: "The camera and her place stay; she moves",
+  sceneGroup: "The scene",
+  sceneTip: "The same shoot and place; the camera and her spot in it move",
   count: (n: number) => (n === 1 ? "1 slide" : `${n} slides`),
   reset: "Default · 4 × 2",
   fewer: "One fewer",
@@ -181,7 +189,10 @@ export const CAROUSEL_COPY = {
 // ── the plan ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 /** the tiles' state: which styles are on, and each tile's stepper (kept while a tile is off) */
 export type PlanState = { on: Record<CarouselStyle, boolean>; counts: Record<CarouselStyle, number> };
-export const DEFAULT_PLAN_STATE: PlanState = { on: { now: true, big: true, moment: true, pro: true }, counts: { now: 2, big: 2, moment: 2, pro: 2 } };
+export const DEFAULT_PLAN_STATE: PlanState = {
+  on: { now: true, big: true, moment: true, pro: true, angle: false, spot: false, prop: false },
+  counts: { now: 2, big: 2, moment: 2, pro: 2, angle: 2, spot: 2, prop: 2 },
+};
 export const capOf = (s: CarouselStyle): number => (s === "now" ? NOW_MAX : PER_STYLE.max);
 const clamp = (s: CarouselStyle, n: number): number => Math.min(capOf(s), Math.max(PER_STYLE.min, Math.round(Number.isFinite(n) ? n : PER_STYLE.min)));
 export const copyPlanState = (p: PlanState): PlanState => ({ on: { ...p.on }, counts: { ...p.counts } });

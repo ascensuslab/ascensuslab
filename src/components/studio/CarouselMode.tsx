@@ -4,8 +4,8 @@
 // in studio"; CR1c: "it needs to be good clear UX"): the Image Studio's page (Blueprints' look: blueprints.css + the
 // Studio's play.css) in its A4 layout (SL1): three numbered steps on the left — 1 her (the character card and menu)
 // beside the fixed engine, then her face; 2 the photo (the chosen one as a card, then Trending · My results · Upload over
-// one grid, a tap uses it; the step takes a drop); 3 the slides, pinned at the foot (the four styles, each on / off with
-// its count) with Run and its price. The bar: the title, Start over and the way to the Image Studio.
+// one grid, a tap uses it; the step takes a drop); 3 the slides (her pose: now · big · moment · pro; the scene, SC1:
+// angle · spot · prop — each on / off with its count); Run and its price pinned at the foot. The bar: the title, Start over and the way to the Image Studio.
 // The right side: the output
 // card — ONE big slide (the photo, or the selected slide at the largest 3:4 the card allows), the strip of the photo and
 // every slot under it, that slide's and the set's actions, its pose — and this session's sets below it. The phone: one
@@ -43,6 +43,7 @@ import { openLibrary } from "@/components/library";
 import { displayNameOf } from "@/lib/wardrobeDescribe";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { progressOf } from "@/lib/progressView";
+import { isSceneStyle } from "@/lib/carousel/types";
 import * as St from "@/components/studio/useStudio";
 import * as Car from "@/components/studio/useCarousel";
 import OpenedStatus from "@/components/studio/OpenedStatus";
@@ -178,7 +179,7 @@ function CharacterStep({ v }: { v: V }) {
 /** a tab's tiles, read once per visit (the module keeps them): Trending's newest carousel posts (one tile a post, its
  *  first photo; copied onto our storage, free, when used), or the account's newest finished pictures */
 type PhotoTab = (typeof CAROUSEL_COPY.tabs)[number][0];
-const GRID = 12;
+const GRID = 8;
 const tileCache: Partial<Record<PhotoTab, Promise<Tile[]>>> = {};
 const readTiles: Record<Exclude<PhotoTab, "upload">, () => Promise<Tile[]>> = {
   trending: () =>
@@ -366,12 +367,34 @@ function OpenedBlock({ v }: { v: V }) {
   );
 }
 
-/** step 3, pinned at the side's foot: the four styles (a row each: the box, the name and what it means, − n +; locked
- *  while the set is made), then the count line (or why it cannot run) and Run with its estimate, ⌘↵ */
+/** step 3: the seven styles in two groups — her pose (the camera and her place stay) and the scene (SC1: the same
+ *  shoot, the camera and her place in it move) — a row each: the box, the name and what it means, − n +; locked while
+ *  the set is made */
 function SlidesStep({ v }: { v: V }) {
-  const label = v.running ? (v.stage.making ?? STUDIO_COPY.runningBtn) : v.run ? CAROUSEL_COPY.runAgain : CAROUSEL_COPY.run;
+  const tiles = tilesOf(v.d.plan);
+  const group = (scene: boolean) => (
+    <div className="st-group">
+      <div className="st-glabel" title={scene ? CAROUSEL_COPY.sceneTip : CAROUSEL_COPY.poseTip}>
+        {scene ? CAROUSEL_COPY.sceneGroup : CAROUSEL_COPY.poseGroup}
+      </div>
+      <div className={`sc-styles${v.running ? " lock" : ""}`} aria-disabled={v.running || undefined} data-group={scene ? "scene" : "pose"}>
+        {tiles
+          .filter((t) => isSceneStyle(t.style) === scene)
+          .map((t) => (
+            <div key={t.style} className={`sc-style${t.on ? " on" : " off"}`} data-tile={t.style} data-on={t.on} title={t.meaning}>
+              <button type="button" role="checkbox" aria-checked={t.on} className="sc-check" onClick={() => Car.toggleStyle(t.style)} data-toggle={t.style}>
+                <span className={`sc-box${t.on ? "" : " off"}`}>{t.on && Icon.check(10)}</span>
+                <span className="n">{t.name}</span>
+                <span className="h">{t.phone}</span>
+              </button>
+              <Stepper t={t} />
+            </div>
+          ))}
+      </div>
+    </div>
+  );
   return (
-    <div className="bp-foot st-foot st-s3 sc-s3" data-section="slides">
+    <section className="bp-sec st-step" data-section="slides">
       <StepHead no={3} title={CAROUSEL_COPY.plan}>
         <span className="c" data-plan-count>
           {CAROUSEL_COPY.count(v.planned.length)}
@@ -381,39 +404,36 @@ function SlidesStep({ v }: { v: V }) {
           {CAROUSEL_COPY.reset}
         </button>
       </StepHead>
-      <div className={`sc-styles${v.running ? " lock" : ""}`} aria-disabled={v.running || undefined}>
-        {tilesOf(v.d.plan).map((t) => (
-          <div key={t.style} className={`sc-style${t.on ? " on" : " off"}`} data-tile={t.style} data-on={t.on} title={t.meaning}>
-            <button type="button" role="checkbox" aria-checked={t.on} className="sc-check" onClick={() => Car.toggleStyle(t.style)} data-toggle={t.style}>
-              <span className={`sc-box${t.on ? "" : " off"}`}>{t.on && Icon.check(10)}</span>
-              <span className="n">{t.name}</span>
-              <span className="h">{t.phone}</span>
-            </button>
-            <Stepper t={t} />
-          </div>
-        ))}
-      </div>
-      <div className="st-gen">
-        {v.refusal ? (
-          <span className="sc-refused bp-err" data-refused={v.refusal.kind}>
-            {v.refusal.text}{" "}
-            <Link href={v.refusal.href} className="sc-fix">
-              {v.refusal.action}
-            </Link>
-          </span>
-        ) : (
-          <span className="est" data-price title={v.price.breakdown}>
-            {v.price.runPrice ? CAROUSEL_COPY.footLine(v.planned.length) : v.price.breakdown}
-          </span>
-        )}
-        <span className="sp" />
-        <button type="button" className="bp-gen" disabled={!v.canRun} title={v.price.tip} onClick={() => v.canRun && void Car.run()} data-run>
-          {v.running ? <Spin on /> : Icon.play(12)}
-          {label}
-          {!v.running && v.price.runPrice && <span className="pr">{v.price.runPrice}</span>}
-          {!v.running && <span className="k">⌘↵</span>}
-        </button>
-      </div>
+      {group(false)}
+      {group(true)}
+    </section>
+  );
+}
+
+/** the side's foot, pinned: the count line (or why it cannot run) and Run with its estimate, ⌘↵ */
+function Foot({ v }: { v: V }) {
+  const label = v.running ? (v.stage.making ?? STUDIO_COPY.runningBtn) : v.run ? CAROUSEL_COPY.runAgain : CAROUSEL_COPY.run;
+  return (
+    <div className="bp-foot st-foot sc-foot">
+      {v.refusal ? (
+        <span className="sc-refused bp-err" data-refused={v.refusal.kind}>
+          {v.refusal.text}{" "}
+          <Link href={v.refusal.href} className="sc-fix">
+            {v.refusal.action}
+          </Link>
+        </span>
+      ) : (
+        <span className="est" data-price title={v.price.breakdown}>
+          {v.price.runPrice ? CAROUSEL_COPY.footLine(v.planned.length) : v.price.breakdown}
+        </span>
+      )}
+      <span className="sp" />
+      <button type="button" className="bp-gen" disabled={!v.canRun} title={v.price.tip} onClick={() => v.canRun && void Car.run()} data-run>
+        {v.running ? <Spin on /> : Icon.play(12)}
+        {label}
+        {!v.running && v.price.runPrice && <span className="pr">{v.price.runPrice}</span>}
+        {!v.running && <span className="k">⌘↵</span>}
+      </button>
     </div>
   );
 }
@@ -836,8 +856,9 @@ export default function CarouselMode({ phone: phoneProp, stage0, onStartOver }: 
             <OpenedBlock v={v} />
             <CharacterStep v={v} />
             <PhotoStep v={v} onBrowse={openBrowse} />
+            <SlidesStep v={v} />
           </div>
-          <SlidesStep v={v} />
+          <Foot v={v} />
         </aside>
         <main className={`bp-main${v.stage.kind === "drop" ? " empty" : ""}`}>
           <Output v={v} f={f} onPick={openPicker} onOpen={setLb} onPhotoAr={setPhotoAr} onKey={onStageKey} />

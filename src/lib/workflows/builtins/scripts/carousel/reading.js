@@ -31,19 +31,26 @@ in the frame. No new objects, no new people.`;
   const GEMINI_STYLES = {
     "big": "a clearly visible pose change — different arm and hand positions, head turn or tilt, body angle or weight shift (e.g. free hand runs through her hair, head turned to look out of frame, hip pushed out, arm across her body)",
     "moment": "what she naturally does a few seconds later — a candid action, not a pose (e.g. laughs and looks down, fixes a strand of hair, glances at her phone screen, turns her head toward a sound, adjusts her top's strap)",
-    "pro": "the next pose a confident model would strike for Instagram in this exact spot — posed, flattering, deliberate (e.g. hand on hip with shoulders angled, chin slightly down eyes up, weight on one leg with knee bent)"
+    "pro": "the next pose a confident model would strike for Instagram in this exact spot — posed, flattering, deliberate (e.g. hand on hip with shoulders angled, chin slightly down eyes up, weight on one leg with knee bent)",
+    // SC1 (2026-11-29): the scene styles — the same shoot, the camera and her place in it move
+    "angle": "the same moment shot by a photographer from a clearly different camera position — e.g. from directly above, from a low angle, from the side, from behind, or much closer on her face or body; her pose adjusts naturally to the new view (say where the camera is, how close, and her pose)",
+    "spot": "she moves to a different place in this same location and poses there — e.g. sits on the edge of the tub, lies back in it, kneels in it, stands beside it, leans on the wall or the counter; only furniture and surfaces that are in the photo or plainly belong to this room (say where she is, her pose, and where the camera is)",
+    "prop": "she uses or plays with something that belongs in this scene — e.g. holds up a handful of bath foam, wraps a towel around her shoulders, sips from a glass, pulls a curtain aside, sits on the chair in the corner; only something that is in the photo or that this kind of place naturally has (say what she uses and how, her pose, and where the camera is)"
   };
+  // SC1: the scene styles' rules (prompts.ts SCENE_RULES), verbatim
+  const SCENE_RULES = "The scene styles below are different: it is the same photoshoot in the same location — the same room and its objects, the same outfit, hair, makeup and light — but the camera may move anywhere in the room and she may move within it, like the next shots of a real photo set. Never add other people, never change the location or her outfit. Each scene instruction is one or two sentences: where the camera is (angle and distance), where she is in the location, what she holds or uses, and her body, arms, hands and head.";
+  const SCENE_STYLES = ["angle", "spot", "prop"];
   const SCHEMA_NAME = "carousel_reading";
   const READ_EDGE = 1536; // the photo's long side as the reader gets it
-  const STYLES = ["now", "big", "moment", "pro"];
+  const STYLES = ["now", "big", "moment", "pro", "angle", "spot", "prop"];
   const NOW_MAX = 2; // `now` = the reading's two small changes
   const PER_STYLE = { min: 1, max: 6 };
-  const PLAN_WORDS = "Pick 1–4 different styles (now, big, moment, pro) and 1–6 poses per style.";
+  const PLAN_WORDS = "Pick 1–7 different styles (now, big, moment, pro, angle, spot, prop) and 1–6 poses per style.";
 
   const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
   const isStyle = (v) => typeof v === "string" && STYLES.includes(v);
   const isPerStyle = (n) => typeof n === "number" && Number.isInteger(n) && n >= PER_STYLE.min && n <= PER_STYLE.max;
-  /** readPlan(): styles 1–4 distinct known ones, perStyle 1–6, counts (optional) known styles → 1–6 */
+  /** readPlan(): styles 1–7 distinct known ones, perStyle 1–6, counts (optional) known styles → 1–6 */
   const readPlan = (v) => {
     if (!isObj(v)) return null;
     const { styles, perStyle, counts } = v;
@@ -72,6 +79,34 @@ in the frame. No new objects, no new people.`;
   /** make_carousels.py merged_prompt: ANALYSE + the pose instructions for the chosen styles, n per style */
   const mergedPrompt = (styles, n) => {
     if (!styles.length) return ANALYSE;
+    // SC1: a plan with scene styles lists them after the pose styles, under SCENE_RULES
+    const scene = styles.filter((s) => SCENE_STYLES.includes(s));
+    if (scene.length) {
+      const pose = styles.filter((s) => !SCENE_STYLES.includes(s));
+      const line = (s) => `- "${s}": ${GEMINI_STYLES[s]}`;
+      const example = [...pose, ...scene].map((s) => `"${s}": [` + Array(Math.max(0, n)).fill('"..."').join(", ") + "]").join(", ");
+      return (
+        ANALYSE +
+        "\n\n" +
+        `Also add the key "poses" to the same JSON object: instructions for the new photos in ` +
+        `${styles.length} style${styles.length > 1 ? "s" : ""}, ${n} per style (all must differ from each other and ` +
+        "from the photo)." +
+        (pose.length
+          ? " For the pose styles, each is one sentence describing her body, arms, hands and head, specific enough to " +
+            "draw. Same rules as above: she stays in the same spot, the camera and framing stay, she keeps holding what " +
+            "she holds, and if her face is not visible she never turns toward the camera.\n" +
+            pose.map(line).join("\n")
+          : "") +
+        "\n" +
+        SCENE_RULES +
+        "\n" +
+        scene.map(line).join("\n") +
+        "\n" +
+        '"poses": {' +
+        example +
+        "}"
+      );
+    }
     const lines = styles.map((s) => `- "${s}": ${GEMINI_STYLES[s]}`).join("\n");
     const example = styles.map((s) => `"${s}": [` + Array(Math.max(0, n)).fill('"..."').join(", ") + "]").join(", ");
     return (
