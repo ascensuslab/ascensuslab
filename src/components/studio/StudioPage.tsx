@@ -1,7 +1,7 @@
 "use client";
 
 // The Studio — one mode's screen. The front door at /studio is where a mode is picked, and the mode IS the model. The
-// route (src/app/(app)/studio/[mode]/page.tsx) hands the path: wan | seedance | image | carousel. Under the strip: the
+// route (src/app/(app)/studio/[mode]/page.tsx) hands the path: wan | seedance | image (the Carousel has its own page since CR1: studio/carousel/page.tsx). Under the strip: the
 // mode row (52 high: `‹ Studio` back to the door · a divider · the mode's name as the h1 · the source line — where the
 // clip / the photo came from, else the mode's one line · Start over, hidden when the page is empty), then the three
 // flush panes (inputs 360 ∣ the middle 540 ∣ the stage). Wan 3.0 and Seedance 2.5 both draw <VideoMode/> with `model`
@@ -27,10 +27,8 @@ import { BULK_COPY, STUDIO_COPY, bulkOpenHref, bulkReelNavOf, bulkSourceLineOf, 
 import type { StudioKey } from "@/components/studio/prepareView";
 import { MODE_NAMES, MODE_ROW_COPY, studioUserOf } from "@/components/studio/door/doorView";
 import * as St from "@/components/studio/useStudio";
-import * as Car from "@/components/studio/useCarousel";
 import { carouselSourceLineOf } from "@/components/studio/carouselView";
 import VideoMode from "@/components/studio/VideoMode";
-import CarouselMode from "@/components/studio/CarouselMode";
 import * as Im from "@/components/studio/useImage";
 import ImageMode from "@/components/studio/ImageMode";
 import BulkMode from "@/components/studio/bulk/BulkMode";
@@ -134,8 +132,7 @@ export default function StudioPage({ path }: { path: StudioPath }) {
   useEffect(() => {
     const q = search ? `?${search}` : "";
     if (mode === "video") St.begin(videoUser, q);
-    else if (mode === "image") Im.begin(user, q);
-    else Car.begin(user, q);
+    else Im.begin(user, q);
   }, [user, videoUser, search, mode]);
   const s = St.useStudioStore();
   const d = s.draft;
@@ -145,8 +142,6 @@ export default function StudioPage({ path }: { path: StudioPath }) {
   // the Wan draft is a bulk (`?reels=` — the table; `?open=3` — a reel on the single screen)
   const bulk = videoReady && path === "wan" ? s.bulk : null;
   const c = St.characterOf(d.characterId);
-  const cs = Car.useCarouselStore();
-  const cd = cs.draft;
   const is = Im.useImageStore();
   const id = is.draft;
   useViewTools(
@@ -163,18 +158,12 @@ export default function StudioPage({ path }: { path: StudioPath }) {
       if (params.photo || params.for || params.from) router.replace(modeHref(path));
       return;
     }
-    if (mode === "carousel") {
-      Car.startOver();
-      if (params.photo || params.for || params.from) router.replace(modeHref(path));
-      return;
-    }
     St.startOver();
     if (params.reel || params.reels || params.open || params.for || params.from) router.replace(modeHref(path));
   }, [mode, path, params, router]);
   const empty =
     mode === "video" ? !bulk && !d.clip && !d.prompt && !d.characterId && !s.clipBusy
-    : mode === "image" ? !id.photo && !id.prompt && !id.characterId && !id.runId && !is.photoBusy
-    : !cd.photo && !cd.characterId && !cd.runId && !cs.photoBusy;
+    : !id.photo && !id.prompt && !id.characterId && !id.runId && !is.photoBusy;
   // a reel opened from the bulk — the mode row's way back and way through
   const view = bulk ? s.view : null;
   const reel = useMemo<ModeRowReel | null>(() => {
@@ -194,12 +183,11 @@ export default function StudioPage({ path }: { path: StudioPath }) {
   const source =
     bulk ? bulkSourceLineOf(bulk, s.view, St.characterOf(bulk.shared.characterId)?.name ?? null)
     : mode === "video" ? sourceLineOf(d.clip, c?.name ?? null)
-    : mode === "image" ? carouselSourceLineOf(id.photo, St.characterOf(id.characterId)?.name ?? null)
-    : carouselSourceLineOf(cd.photo, St.characterOf(cd.characterId)?.name ?? null);
+    : carouselSourceLineOf(id.photo, St.characterOf(id.characterId)?.name ?? null);
   return (
     <div className={`sv${phone ? " phone" : ""}`} data-mode={mode} data-path={path}>
       {!phone && <ModeRow path={path} source={source} empty={empty} onStartOver={startOver} tag={bulk && s.view === null ? MODE_ROW_COPY.bulk : null} reel={reel} />}
-      {mode === "video" ? (bulk ? <BulkMode phone={phone} path={`/studio/${path}`} search={search} /> : videoReady ? <VideoMode key={path} phone={phone} model={model} /> : null) : mode === "image" ? <ImageMode phone={phone} /> : <CarouselMode phone={phone} />}
+      {mode === "video" ? (bulk ? <BulkMode phone={phone} path={`/studio/${path}`} search={search} /> : videoReady ? <VideoMode key={path} phone={phone} model={model} /> : null) : <ImageMode phone={phone} />}
     </div>
   );
 }
