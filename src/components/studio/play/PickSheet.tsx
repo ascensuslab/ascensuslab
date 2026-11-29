@@ -460,7 +460,7 @@ const RECENT_UPLOADS = 60;
 /** Upload: the drop box, then the pictures uploaded lately (UR3, Bartolic: "so if we wanna add a same image it will
  *  work") — every picture uploaded into an input is filed in the Library's references (lib/uploadClient), newest first.
  *  A tap adds the stored file again, nothing is uploaded twice. Videos are not filed, so they are not listed. */
-function UploadTab({ drop, takesVideo, tile }: { drop: MediaDrop; takesVideo: boolean; tile: (p: StudioPic) => React.ReactNode }) {
+export function UploadTab({ drop, takesVideo, tile }: { drop: MediaDrop; takesVideo: boolean; tile: (p: StudioPic) => React.ReactNode }) {
   const file = useRef<HTMLInputElement>(null);
   const [recent, setRecent] = useState<WardrobeItem[] | null>(null);
   // read again once a drop's uploads are in (the Library's cache is dropped by each new picture)

@@ -1,0 +1,66 @@
+# SL1 · Studio layout A4: Image Studio + Video Studio (2026-11-29, agency agent)
+
+**Claim:** `src/components/studio/play/StudioPlay.tsx`, `src/components/studio/play/CharacterMenu.tsx` (new),
+`src/components/studio/play/PickSheet.tsx` (only `UploadTab` exported), `src/components/studio/play/play.css` (the SL1 block).
+
+**Ask (Adam + Daniel):** reorganise `/studio/images` and `/studio/videos` to the approved mockup "A4": three numbered
+steps on the left, the try at its true ratio with what it was sent with on the right.
+
+**Left column**
+- **1 · Engine and character.** The engine picker (unchanged) left the title row. Next to it, a Character card
+  (her face, "Character", her name) opens a menu on the popup glass (AnchoredPop + `.bp-menu`, as the engine picker).
+  The menu has a search, every character (face, name, ✓ on the current one) and "Nobody". It replaces the chips,
+  and there is no native select.
+- **2 · Pictures / Media.** First comes the tray, "Sent with the prompt · n of N · in this order". It keeps the numbered
+  thumbnails, ×, the + slot and Clear; the + slot still opens the full sheet. Under it, "Add pictures" has the tabs
+  Her photos · Templates · Trending · Upload over one grid. A tap adds the picture to the tray or takes it out. The whole
+  step is still the drop zone.
+- **3 · Prompt.** Pinned at the bottom of the column. It holds the Template menu (TE1/TE2, unchanged) in the step's header,
+  the prompt box, the Settings (folded, with a one-line summary such as "1k · default · default"), then Tries and Generate.
+
+**Video Studio sources (nothing removed)**
+- **Her photos / Templates:** her reference pictures, in tabs.
+- **Trending tab:** "For <agency>" (or Newest) reels. A tap opens the existing sheet on that reel to take a frame, or
+  the reel itself as a video reference (trimmed to `REF_VIDEO_MAX_S`, as before). "Browse all" opens the sheet's
+  Trending tab.
+- **Upload tab:** the sheet's own Upload tab (pictures and videos, the library's references folder).
+- **Saved, Characters, Library, My results:** in step 2, behind the tray's + slot (the full sheet, as before).
+- Studio has no audio source.
+
+**Right side**
+- The try card's header, the "Next" row and the "Your tries" strip are unchanged.
+- The media shows at its true ratio: a size container plus `aspect-ratio`, with no letterbox bars.
+- A side panel shows, once the try has ended:
+  - the prompt used (`@ImageN` in blue; it scrolls when long);
+  - the numbered "Sent with it" thumbnails;
+  - "Engine": the model · her name;
+  - **Use again.**
+- The panel reads the run's stamp with `getRun` once per try.
+- **Use again** calls `openedDraft` (the same restore as the strip tap and `?open=`). It puts back the engine, the
+  character (when the stamp has one), the tray, the prompt and the settings. For a run without a stamp, the try's model
+  id is the fallback. Nothing is sent; a toast says so.
+
+**Phone (390)**
+- Stacked: the try first (the panel under the picture), then steps 1 and 2.
+- Step 3 stays pinned and compact: the tray's thumbs sit in its header, the @ hint is hidden and the prompt box is shorter.
+
+**Gates**
+- `npx tsc --noEmit` 0 · `npm run lint` 0 errors (45 warnings; none new in these files).
+- `wan:golden` 7/7 · `studio:play-golden` 40/40 · `edit:golden` 25/25 (no repin).
+- `npm run build` clean (node 22).
+
+**Walk**
+- The real StudioPlay was mounted on a throwaway public page with stand-in answers for every read; writes were refused.
+  The page was deleted afterwards and never committed.
+- Checked at 1440 light + dark and at 390 light:
+  - the character menu (open, search, pick, Nobody);
+  - the 4 tabs, adding to the tray, Clear;
+  - Settings open and folded;
+  - Use again;
+  - a Trending reel opening the sheet.
+- No console errors and no horizontal scroll. Generate was never pressed.
+
+**Not verified**
+- The reel's frame / clip flow end to end (it needs the server).
+- The toast host (no app shell on the walk page).
+- A logged-in walk (no walk account on this Mac).

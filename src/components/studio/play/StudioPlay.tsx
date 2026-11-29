@@ -7,7 +7,7 @@
 // the try on show and every Studio try below it. A Generate is the Playground's one-step run with the page stamped on
 // it (src/lib/studio/play.ts), so its results show "Open in Studio" and open here again (?open=<run>).
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { modelLabel } from "@/lib/blueprints";
@@ -37,7 +37,8 @@ import { familyOf } from "@/lib/models/videoPicker";
 import { imageFamilyOf } from "@/lib/models/imagePicker";
 import PromptBox, { promptRefs } from "@/components/blueprints/PromptBox";
 import { useTries } from "@/components/blueprints/useTries";
-import PickSheet, { readTrendingReels, type PickTab, type ReelItem } from "./PickSheet";
+import PickSheet, { UploadTab, readTrendingReels, type PickTab, type ReelItem } from "./PickSheet";
+import CharacterMenu from "./CharacterMenu";
 import { useStudioRuns } from "./useStudioRuns";
 import { useTemplates } from "./useTemplates";
 import TemplatePicker from "./TemplatePicker";
@@ -46,7 +47,6 @@ import type { LbItem } from "@/components/lightbox/lightboxModel";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { useMediaSize } from "./useMediaSize";
 import { DropHint, useMediaDrop } from "@/components/ui/useMediaDrop";
-import { CharacterChips } from "@/components/ui/CharacterChips";
 import { moved, useReorder } from "@/components/ui/useReorder";
 import ShapePicker from "./ShapePicker";
 import { Media, buildStudioInputs, money, useNow } from "./shared";
@@ -96,6 +96,11 @@ function takesOf(fields: readonly FieldSpec[], media: readonly { url: string; ki
       ? `${media.length}${t.reduce<number | null>((a, f) => (a === null || of(f) === null ? null : a + of(f)!), 0) !== null ? ` of ${t.reduce((a, f) => a + (of(f) ?? 0), 0)}` : ""}`
       : t.map((f) => `${word(f)} ${n(f.name)}${of(f) !== null ? ` of ${of(f)}` : ""}`).join(" · ");
   return { video: t.some((f) => f.accept === undefined || f.accept === "any" || f.accept === "video"), any: t.length > 0, line };
+}
+
+/** a try's prompt with its @Image1 / @Video1 names marked (the side panel) */
+function promptParts(text: string) {
+  return text.split(/(@(?:Image|Video|Audio)\d+)/g).map((part, i) => (i % 2 ? <span key={i} className="at">{part}</span> : part));
 }
 
 export default function StudioPlay({ studio, videoModels }: {
@@ -456,6 +461,43 @@ export default function StudioPlay({ studio, videoModels }: {
     toast({ kind: "ok", title: "Video Studio: Wan 3.0 Prime, with this picture first", detail: "Write the video's prompt, then Generate." });
   };
 
+  // SL1 (layout A4): the try on show at its own shape — its size read once (as the "Like picture 1" setting reads one)
+  const shownKind = v?.kind ?? "image";
+  const shownMedia = useMemo(() => (shownUrl ? [{ url: shownUrl, kind: shownKind }] : []), [shownUrl, shownKind]);
+  const shownSizes = useMediaSize(shownMedia);
+  const shownSize = shownUrl ? shownSizes.get(shownUrl) : null;
+  const shownAr = shownSize ? shownSize.w / shownSize.h : shownKind === "video" ? 9 / 16 : 3 / 4;
+  // SL1: the try's own inputs for its side panel (the prompt, what was sent with it, the engine and her) — the run's stamp,
+  // read once a try has ended; "Use again" puts them back in the three steps (as a tap on a try does, UR2)
+  const [usedBy, setUsedBy] = useState<Record<string, { view: { studio?: unknown; inputs?: unknown }; model: string } | "none">>({});
+  const shownId = shown?.id ?? null;
+  const shownModel = shown?.model ?? "";
+  const shownEnded = v?.status === "done" || v?.status === "failed";
+  const shownRead = shownId ? usedBy[shownId] : undefined;
+  useEffect(() => {
+    if (!shownId || !shownEnded || shownRead) return;
+    let live = true;
+    getRun(shownId)
+      .then((rv) => live && setUsedBy((m) => ({ ...m, [shownId]: { view: { studio: rv.studio, inputs: rv.inputs }, model: shownModel } })))
+      .catch(() => live && setUsedBy((m) => ({ ...m, [shownId]: "none" })));
+    return () => {
+      live = false;
+    };
+  }, [shownId, shownEnded, shownModel, shownRead]);
+  const shownUsed = shownRead && shownRead !== "none" ? openedDraft({ ...shownRead.view, model: shownRead.model, characterId: null }, newDraft()) : null;
+  /** "Add pictures": the tab on show (null = hers when she is picked, else Trending) */
+  const [addTab, setAddTab] = useState<"her" | "tpl" | "trending" | "upload" | null>(null);
+  const [setsOpen, setSetsOpen] = useState(false);
+  const useAgain = () => {
+    if (!shown || !draft || !shownRead || shownRead === "none") return;
+    const d = openedDraft({ ...shownRead.view, model: shownRead.model, characterId: null }, draft);
+    if (!d) return toast({ kind: "err", title: "Its inputs were not read", detail: "That try does not hold what was sent." });
+    tapped.current = shown.id;
+    setDraftState(d);
+    setAddTab(null);
+    toast({ kind: "ok", title: `Try ${shownNo} is back in the steps`, detail: "Its engine, character, pictures, prompt and settings. Nothing is spent until you press Generate." });
+  };
+
   if (!draft) return <div className="bp st" />;
 
   const refs = promptRefs(used, kind);
@@ -468,6 +510,27 @@ export default function StudioPlay({ studio, videoModels }: {
   const usedNums = picNumbers(used);
   const picNums = pics.map((p) => (p.off ? "" : usedNums[used.indexOf(p)]));
   const offCount = pics.length - used.length;
+  // SL1: the Add tab on show — hers once she is picked, else Trending
+  const tab = addTab ?? (character ? "her" : "trending");
+  /** a tile of the Add grid: a tap puts it in (or takes it out of) "Sent with the prompt" */
+  const tile = (pic: StudioPic) => {
+    const on = has(pic.url);
+    return (
+      <button key={pic.url} type="button" className={`st-pt${on ? " on" : ""}`} onClick={() => togglePic(pic)} aria-pressed={on} title={`${pic.label}${on ? " · in" : ""}`}>
+        <span className="m">
+          <Media url={pic.url} kind={pic.kind} />
+          <span className={`ck${on ? " on" : ""}`}>{on ? Icon.check(11) : null}</span>
+        </span>
+      </button>
+    );
+  };
+  // the folded Settings row names the chosen options (resolution, length…), at most three
+  const setsLine = (panel?.settings ?? [])
+    .filter((r) => !isShapeField(r.field) && r.field.options?.length)
+    .map((r) => r.field.options!.find((o) => String(o.value) === String(formValues[r.field.name]))?.label ?? "")
+    .filter(Boolean)
+    .slice(0, 3)
+    .join(" · ");
 
   return (
     <div className="bp st">
@@ -475,9 +538,6 @@ export default function StudioPlay({ studio, videoModels }: {
         <span className="bp-glass" aria-hidden />
         <div className="bp-title">
           <span className="t">{studio === "video" ? "Video Studio" : "Image Studio"}</span>
-        </div>
-        <div className="st-model">
-          <EnginePicker kind={studio} value={draft.model} onPick={pickModel} />
         </div>
         <div className="bp-next">
           {twin ? (
@@ -496,83 +556,39 @@ export default function StudioPlay({ studio, videoModels }: {
           <div className="bp-scroll">
             {infoErr ? <div className="bp-err">{infoErr}</div> : null}
             {model?.unsupported ? <div className="bp-err">This model cannot run here: {model.unsupported}</div> : null}
-            <section className="bp-sec">
-              <div className="hd">
-                <span className="l">Character</span>
-                <span className="c">a tap adds her picture</span>
-                {draft.characterId ? (
-                  <button type="button" className="lnk" onClick={() => setDraft((d) => ({ ...d, characterId: null }))}>
-                    Nobody
-                  </button>
-                ) : null}
+            {/* SL1 · step 1: the engine and her, side by side */}
+            <section className="bp-sec st-step">
+              <div className="st-sthd">
+                <span className="st-no">1</span>
+                <b>Engine and character</b>
               </div>
-              <CharacterChips characters={characters} selected={draft.characterId} onPick={(id) => setDraft((d) => ({ ...d, characterId: d.characterId === id ? null : id }))} />
-              {character ? (
-                herPics.pictures.length || herPics.templates.length ? (
-                  <>
-                    {(
-                      [
-                        ["Pictures", herPics.pictures],
-                        ["Templates", herPics.templates],
-                      ] as const
-                    ).map(([group, pics]) =>
-                      pics.length ? (
-                        <div key={group} className="st-group">
-                          <div className="st-glabel">{group}</div>
-                          <div className={group === "Templates" ? "st-row tpl" : "st-row"}>
-                            {pics.map((p) => {
-                              const on = has(p.url);
-                              return (
-                                <button key={p.url} type="button" className={`st-qt${on ? " on" : ""}`} onClick={() => togglePic({ url: p.url, kind: kindOfUrl(p.url), label: p.label, from: character.name })} aria-pressed={on} title={`${p.label}${on ? " · in" : ""}`}>
-                                  <span className="m">
-                                    <Media url={p.url} kind={kindOfUrl(p.url)} />
-                                    <span className={`ck${on ? " on" : ""}`}>{on ? Icon.check(10) : Icon.plus(10)}</span>
-                                  </span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      ) : null,
-                    )}
-                  </>
-                ) : (
-                  <div className="bp-note">{character.name} has no reference pictures yet (Characters › {character.name}).</div>
-                )
-              ) : null}
-            </section>
-            <section className="bp-sec">
-              <div className="hd">
-                <span className="l">From Trending</span>
-                <span className="c">{agencyName && trendReels?.length ? `for ${agencyName}` : "newest"}</span>
-                <button type="button" className="lnk" onClick={() => setSheet({ tab: "trending", reel: null })}>
-                  Browse all
-                </button>
-              </div>
-              <div className="st-row">
-                {trendReels === null
-                  ? Array.from({ length: 6 }, (_, i) => (
-                      <span key={i} className="st-qt reel">
-                        <span className="m">
-                          <span className="rs-skel" />
-                        </span>
-                      </span>
-                    ))
-                  : trendReels.map((r) => (
-                      <button key={r.id} type="button" className="st-qt reel" onClick={() => setSheet({ tab: "trending", reel: r })} title={`@${r.handle} — pick a frame`}>
-                        <span className="m">{r.poster ? <img src={r.poster} alt="" loading="lazy" /> : null}</span>
-                        <span className="nm">@{r.handle}</span>
-                      </button>
-                    ))}
-                {trendReels && !trendReels.length ? <div className="bp-note">No reels in Trending yet.</div> : null}
+              <div className="st-s1">
+                <div className="st-model">
+                  <EnginePicker kind={studio} value={draft.model} onPick={pickModel} />
+                </div>
+                <div className="st-char">
+                  <CharacterMenu
+                    characters={characters}
+                    value={draft.characterId}
+                    onPick={(id) => {
+                      setDraft((d) => ({ ...d, characterId: id }));
+                      setAddTab(null);
+                    }}
+                  />
+                </div>
               </div>
             </section>
-            <section className={`bp-sec bp-dropzone${drop.over ? " over" : ""}`} {...drop.bind}>
+            {/* SL1 · step 2: what is sent with the prompt first, then where pictures come from (one grid under four tabs) */}
+            <section className={`bp-sec st-step bp-dropzone${drop.over ? " over" : ""}`} {...drop.bind}>
               <DropHint drop={drop} />
+              <div className="st-sthd">
+                <span className="st-no">2</span>
+                <b>{takes.video ? "Media" : "Pictures"}</b>
+              </div>
               <div className="hd">
-                <span className="l">{takes.video ? "Media" : "Pictures"}</span>
+                <span className="l">Sent with the prompt</span>
                 <span className="c">
-                  {takes.line} · sent in this order{offCount ? ` · ${offCount} left out` : ""}
+                  {takes.line} · in this order{offCount ? ` · ${offCount} left out` : ""}
                 </span>
                 {pics.length ? (
                   <button type="button" className="lnk" onClick={() => setDraft((d) => ({ ...d, pictures: [] }))}>
@@ -580,7 +596,7 @@ export default function StudioPlay({ studio, videoModels }: {
                   </button>
                 ) : null}
               </div>
-              <div className="bp-pics">
+              <div className="bp-pics st-tray">
                 {pics.map((p, i) => {
                   const num = picNums[i];
                   return (
@@ -624,7 +640,7 @@ export default function StudioPlay({ studio, videoModels }: {
                 })}
                 {takes.any ? (
                   <div className="bp-pic add">
-                    <button type="button" className="th" onClick={() => setSheet({ tab: "trending", reel: null })} aria-label={takes.video ? "Add media" : "Add a picture"}>
+                    <button type="button" className="th" onClick={() => setSheet({ tab: "trending", reel: null })} aria-label={takes.video ? "Add media from everywhere" : "Add a picture from everywhere"} title="Trending, Saved, Characters, Library, My results, Upload">
                       {Icon.plus(18)}
                     </button>
                   </div>
@@ -632,12 +648,84 @@ export default function StudioPlay({ studio, videoModels }: {
               </div>
               {!takes.any && model ? <div className="bp-note">{model.name} takes no pictures: the prompt only.</div> : null}
               {built && !built.ok && pics.length && draft.prompt.trim() ? <div className="bp-err">{built.error}</div> : null}
-            </section>
-            <section className="bp-sec">
-              <div className="hd">
-                <span className="l">Prompt</span>
-                <span className="c">sent exactly as typed{refs.length ? " · @ names a picture" : ""}</span>
+              <div className="hd st-addhd">
+                <span className="l">{takes.video ? "Add media" : "Add pictures"}</span>
               </div>
+              <div className="st-tabs st-addtabs" role="tablist" aria-label={takes.video ? "Add media" : "Add pictures"}>
+                {(
+                  [
+                    ["her", "Her photos", character ? herPics.pictures.length : null],
+                    ["tpl", "Templates", character ? herPics.templates.length : null],
+                    ["trending", "Trending", null],
+                    ["upload", "Upload", null],
+                  ] as const
+                ).map(([key, label, n]) => (
+                  <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? "on" : undefined} onClick={() => setAddTab(key)}>
+                    {label}
+                    {n ? <span className="ct">{n}</span> : null}
+                  </button>
+                ))}
+              </div>
+              <div className="st-addbody" role="tabpanel">
+                {tab === "her" || tab === "tpl" ? (
+                  !character ? (
+                    <div className="bp-note">Pick her in step 1 to see her {tab === "her" ? "photos" : "templates"}.</div>
+                  ) : (tab === "her" ? herPics.pictures : herPics.templates).length ? (
+                    <div className={`st-addgrid${tab === "tpl" ? " tpl" : ""}`}>
+                      {(tab === "her" ? herPics.pictures : herPics.templates).map((p) => tile({ url: p.url, kind: kindOfUrl(p.url), label: p.label, from: character.name }))}
+                    </div>
+                  ) : (
+                    <div className="bp-note">
+                      {character.name} has no {tab === "her" ? "reference pictures" : "templates"} yet (Characters › {character.name}).
+                    </div>
+                  )
+                ) : tab === "trending" ? (
+                  <>
+                    <div className="st-addline">
+                      <span className="c">{agencyName && trendReels?.length ? `For ${agencyName}` : "Newest"}</span>
+                      <button type="button" className="lnk" onClick={() => setSheet({ tab: "trending", reel: null })}>
+                        Browse all
+                      </button>
+                    </div>
+                    <div className="st-addgrid reels">
+                      {trendReels === null
+                        ? Array.from({ length: 8 }, (_, i) => (
+                            <span key={i} className="st-reel">
+                              <span className="rs-skel" />
+                            </span>
+                          ))
+                        : trendReels.map((r) => (
+                            <button key={r.id} type="button" className="st-reel" onClick={() => setSheet({ tab: "trending", reel: r })} title={`@${r.handle} — pick a frame${takes.video ? " or the reel" : ""}`}>
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              {r.poster ? <img src={r.poster} alt="" loading="lazy" /> : null}
+                              <span className="h">@{r.handle}</span>
+                            </button>
+                          ))}
+                    </div>
+                    {trendReels && !trendReels.length ? <div className="bp-note">No reels in Trending yet.</div> : null}
+                  </>
+                ) : (
+                  <UploadTab drop={drop} takesVideo={takes.video} tile={tile} />
+                )}
+              </div>
+            </section>
+          </div>
+          {/* SL1 · step 3, pinned: the prompt (its template menu), the settings folded, the tries and Generate */}
+          <div className="bp-foot st-foot st-s3">
+            <div className="st-sthd">
+              <span className="st-no">3</span>
+              <b>Prompt</b>
+              {used.length ? (
+                <span className="st-s3pics" aria-label={`Sent with the prompt: ${used.length}`}>
+                  <span className="c">Sent with the prompt · {used.length}</span>
+                  {used.slice(0, 4).map((p, i) => (
+                    <span key={p.url} className="th">
+                      <Media url={p.url} kind={p.kind} />
+                      <span className="n">{usedNums[i]}</span>
+                    </span>
+                  ))}
+                </span>
+              ) : null}
               <TemplatePicker
                 list={templates.list}
                 value={draft.template}
@@ -650,43 +738,47 @@ export default function StudioPlay({ studio, videoModels }: {
                 onSave={templates.save}
                 onRemove={templates.remove}
               />
-              <PromptBox value={draft.prompt} onChange={(x) => setDraft((d) => ({ ...d, prompt: x }))} refs={refs} rows={8} />
-            </section>
+            </div>
+            <PromptBox value={draft.prompt} onChange={(x) => setDraft((d) => ({ ...d, prompt: x }))} refs={refs} rows={4} />
             {panel && (panel.settings.length || panel.seed) ? (
-              <section className="bp-sec">
-                <div className="hd">
+              <div className={`st-sets${setsOpen ? " open" : ""}`}>
+                <button type="button" className="st-setsbtn" aria-expanded={setsOpen} onClick={() => setSetsOpen((o) => !o)}>
                   <span className="l">Settings</span>
-                </div>
-                <div className="pg-settings st-settings">
-                  <div className="rows">
-                    {panel.settings.map((row) =>
-                      isShapeField(row.field) ? (
-                        <div key={row.field.name} className="pg-row block" data-field={row.field.name}>
-                          <span className="l">{row.label}</span>
-                          <ShapePicker field={row.field} value={settings[row.field.name]} first={firstSize} onPick={(v) => setSetting(row.field.name, v)} />
-                        </div>
-                      ) : (
-                        <Setting key={row.field.name} row={row} value={formValues[row.field.name]} phone={phone} onValue={(v) => setSetting(row.field.name, v)} />
-                      ),
-                    )}
-                    {panel.seed ? <SeedSetting field={panel.seed} value={formValues[panel.seed.name]} phone={phone} onValue={(v) => setSetting(panel.seed!.name, v)} /> : null}
+                  <span className="c">{setsLine}</span>
+                  <span className="ch">{Icon.chevron(12)}</span>
+                </button>
+                {setsOpen ? (
+                  <div className="pg-settings st-settings">
+                    <div className="rows">
+                      {panel.settings.map((row) =>
+                        isShapeField(row.field) ? (
+                          <div key={row.field.name} className="pg-row block" data-field={row.field.name}>
+                            <span className="l">{row.label}</span>
+                            <ShapePicker field={row.field} value={settings[row.field.name]} first={firstSize} onPick={(v) => setSetting(row.field.name, v)} />
+                          </div>
+                        ) : (
+                          <Setting key={row.field.name} row={row} value={formValues[row.field.name]} phone={phone} onValue={(v) => setSetting(row.field.name, v)} />
+                        ),
+                      )}
+                      {panel.seed ? <SeedSetting field={panel.seed} value={formValues[panel.seed.name]} phone={phone} onValue={(v) => setSetting(panel.seed!.name, v)} /> : null}
+                    </div>
                   </div>
-                </div>
-              </section>
+                ) : null}
+              </div>
             ) : null}
-          </div>
-          <div className="bp-foot st-foot">
-            <span className="st-tries">
-              <span className="l">Tries</span>
-              <Seg label="Tries per press" value={String(draft.tries)} options={TRIES.map((n) => ({ value: String(n), label: String(n) }))} onPick={(x) => setDraft((d) => ({ ...d, tries: Number(x) }))} />
-            </span>
-            <span className="sp" />
-            <button type="button" className="bp-gen" onClick={() => void generate()} disabled={!model || sending > 0} title={perTry !== null ? `${upTo || "≈ "}${money(perTry)} a try${upTo ? " (Smart length: at most this)" : ""}, on your Atlas key` : "On your Atlas key"}>
-              {Icon.spark(14)}
-              {sending > 0 ? "Sending…" : "Generate"}
-              {total !== null ? <span className="pr">{upTo}{money(total)}</span> : null}
-              <span className="k">⌘↵</span>
-            </button>
+            <div className="st-gen">
+              <span className="st-tries">
+                <span className="l">Tries</span>
+                <Seg label="Tries per press" value={String(draft.tries)} options={TRIES.map((n) => ({ value: String(n), label: String(n) }))} onPick={(x) => setDraft((d) => ({ ...d, tries: Number(x) }))} />
+              </span>
+              <span className="sp" />
+              <button type="button" className="bp-gen" onClick={() => void generate()} disabled={!model || sending > 0} title={perTry !== null ? `${upTo || "≈ "}${money(perTry)} a try${upTo ? " (Smart length: at most this)" : ""}, on your Atlas key` : "On your Atlas key"}>
+                {Icon.spark(14)}
+                {sending > 0 ? "Sending…" : "Generate"}
+                {total !== null ? <span className="pr">{upTo}{money(total)}</span> : null}
+                <span className="k">⌘↵</span>
+              </button>
+            </div>
           </div>
         </aside>
         <main className={`bp-main${list.length ? "" : " empty"}`}>
@@ -715,37 +807,84 @@ export default function StudioPlay({ studio, videoModels }: {
                 </>
               )}
             </div>
-            <div className="stage">
-              {!shown ? (
-                <div className="bp-emptyout">
-                  <span className="ic">{kind === "video" ? Icon.film(26) : Icon.image(26)}</span>
-                  <b>Nothing generated yet</b>
-                  <span>Pick a model, tap her pictures or a Trending reel, write the prompt, then Generate. Every try stays below.</span>
-                </div>
-              ) : shownUrl && v ? (
-                <span className={`bp-media${v.kind === "video" ? " vid" : ""}`}>
-                  <Media url={shownUrl} kind={v.kind} big />
-                </span>
-              ) : (
-                <div className={`bp-media wait${shownErr ? " bad" : ""}`}>
-                  {shownErr ? (
-                    <span className="fail">
-                      <b>Failed</b>
-                      <span>{shownErr}</span>
+            <div className={`st-view${shown && shownEnded ? " with-info" : ""}`}>
+              <div className="stage">
+                {!shown ? (
+                  <div className="bp-emptyout">
+                    <span className="ic">{kind === "video" ? Icon.film(26) : Icon.image(26)}</span>
+                    <b>Nothing generated yet</b>
+                    <span>Pick the engine and her, add pictures, write the prompt, then Generate. Every try stays below.</span>
+                  </div>
+                ) : shownUrl && v ? (
+                  <div className="st-fit">
+                    <span className={`bp-media st-true${v.kind === "video" ? " vid" : ""}`} style={{ "--ar": String(shownAr) } as CSSProperties}>
+                      <Media url={shownUrl} kind={v.kind} big />
                     </span>
+                  </div>
+                ) : (
+                  <div className={`bp-media wait${shownErr ? " bad" : ""}`}>
+                    {shownErr ? (
+                      <span className="fail">
+                        <b>Failed</b>
+                        <span>{shownErr}</span>
+                      </span>
+                    ) : (
+                      <>
+                        <span className="rs-skel" />
+                        <span className="word">
+                          Generating <span className="num">{clock(Math.max(0, now - shown.at) / 1000)}</span>
+                        </span>
+                        <span className="bar">
+                          <ProgressBar pct={null} sweep label="Generating" />
+                        </span>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+              {shown && shownEnded ? (
+                <aside className="st-info" aria-label={`Try ${shownNo}: what was sent`}>
+                  {shownRead === undefined ? (
+                    <div className="st-infoskel">
+                      <span className="rs-skel" />
+                      <span className="rs-skel" />
+                      <span className="rs-skel" />
+                    </div>
+                  ) : !shownUsed ? (
+                    <div className="bp-note">What this try was sent with could not be read.</div>
                   ) : (
                     <>
-                      <span className="rs-skel" />
-                      <span className="word">
-                        Generating <span className="num">{clock(Math.max(0, now - shown.at) / 1000)}</span>
-                      </span>
-                      <span className="bar">
-                        <ProgressBar pct={null} sweep label="Generating" />
-                      </span>
+                      <div className="st-infosec">
+                        <span className="k">Prompt</span>
+                        <p className="st-infoprompt">{shownUsed.prompt.trim() ? promptParts(shownUsed.prompt) : <span className="none">No prompt</span>}</p>
+                      </div>
+                      {usedPictures(shownUsed.pictures).length ? (
+                        <div className="st-infosec">
+                          <span className="k">Sent with it</span>
+                          <span className="st-infopics">
+                            {usedPictures(shownUsed.pictures).map((p, i) => (
+                              <span key={p.url} className="th" title={`${p.label}${p.from ? ` · ${p.from}` : ""}`}>
+                                <Media url={p.url} kind={p.kind} />
+                                <span className="n">{i + 1}</span>
+                              </span>
+                            ))}
+                          </span>
+                        </div>
+                      ) : null}
+                      <div className="st-infosec">
+                        <span className="k">Engine</span>
+                        <span className="v">
+                          {modelLabel(shownUsed.model)}
+                          {shownUsed.characterId ? ` · ${characters?.find((c) => c.id === shownUsed.characterId)?.name ?? "her"}` : ""}
+                        </span>
+                      </div>
+                      <button type="button" className="bp-hbtn st-again" onClick={useAgain} title="Put this try's engine, character, pictures, prompt and settings back in the steps">
+                        {Icon.undo(12)} Use again
+                      </button>
                     </>
                   )}
-                </div>
-              )}
+                </aside>
+              ) : null}
             </div>
             {shownUrl && v ? (
               <div className="ft st-next">
