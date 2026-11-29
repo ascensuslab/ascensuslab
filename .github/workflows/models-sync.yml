@@ -1,0 +1,118 @@
+# Models catalog sync (MS1, 2026-11-29 — docs/changes/2026-11-29-models-auto-sync.md, docs/MODELS.md §3 A). Adam: a model the
+# provider adds must reach the Playground and Image / Video Studio without anyone running `npm run models:sync` by hand.
+#   1. `npm run models:sync` — the provider's two public lists + its static schema files (free, read-only, no key).
+#   2. Nothing changed (the snapshot's models are the same — `syncedAt` alone does not count — and the curated schema /
+#      example fixtures are byte-identical) → nothing is committed, the run is green.
+#   3. Something changed → the gates: tsc + the goldens that read the catalog (the curated drift gate is models:golden's
+#      and the sync's own exit code) + wan:golden. Any red → nothing is committed, the run FAILS (GitHub mails the owners)
+#      and prints the drift report.
+#   4. Green → a bot commit on main ("models · catalog sync <date>: +N new, −M removed"), `git pull --rebase` first, never
+#      --force; then the deploy: a push made with this run's GITHUB_TOKEN starts no workflow (GitHub's rule), so the job
+#      dispatches deploy.yml itself (`gh workflow run` — workflow_dispatch is the one event GITHUB_TOKEN may start; deploy.yml
+#      already has the trigger, unchanged). The snapshot is bundled at build: a model is live once that deploy is green.
+name: Models catalog sync
+
+on:
+  schedule:
+    - cron: "23 5 * * *" # daily, 05:23 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: models-sync
+  cancel-in-progress: false # two syncs never overlap; a second one waits
+
+permissions:
+  contents: write # the bot commit
+  actions: write # dispatch deploy.yml
+
+jobs:
+  sync:
+    name: Sync the models catalog
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Sync (the provider's public lists — free, read-only)
+        run: |
+          set -o pipefail
+          npm run -s models:sync 2>&1 | tee "$RUNNER_TEMP/drift-report.txt"
+
+      - name: Did the catalog change?
+        id: diff
+        run: |
+          SNAP=src/lib/models/catalog.snapshot.json
+          git show "HEAD:$SNAP" > "$RUNNER_TEMP/prev-snapshot.json"
+          node --input-type=module - "$RUNNER_TEMP/prev-snapshot.json" "$SNAP" >> "$GITHUB_OUTPUT" <<'EOF'
+          import { readFileSync } from "node:fs";
+          const [prev, next] = process.argv.slice(2).map((f) => JSON.parse(readFileSync(f, "utf8")).models);
+          const was = new Map(prev.map((m) => [m.id, JSON.stringify(m)]));
+          const now = new Map(next.map((m) => [m.id, JSON.stringify(m)]));
+          const added = [...now.keys()].filter((id) => !was.has(id));
+          const removed = [...was.keys()].filter((id) => !now.has(id));
+          const changed = [...now.keys()].filter((id) => was.has(id) && was.get(id) !== now.get(id));
+          console.log(`added=${added.length}`);
+          console.log(`removed=${removed.length}`);
+          console.log(`changed=${changed.length}`);
+          console.log(`models=${added.length + removed.length + changed.length > 0}`);
+          console.error(`added: ${added.join(", ") || "—"}\nremoved: ${removed.join(", ") || "—"}\nchanged: ${changed.length}`);
+          EOF
+          FIXTURES=$(git status --porcelain -- scripts/fixtures/models/schemas scripts/fixtures/models/examples | wc -l | tr -d ' ')
+          echo "fixtures=$FIXTURES" >> "$GITHUB_OUTPUT"
+          if [ "$(grep '^models=' "$GITHUB_OUTPUT" | tail -1)" = "models=true" ] || [ "$FIXTURES" != "0" ]; then
+            echo "commit=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "commit=false" >> "$GITHUB_OUTPUT"
+            echo "Models sync: nothing new — nothing committed" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Gates (tsc · the catalog goldens · wan:golden)
+        if: steps.diff.outputs.commit == 'true'
+        run: |
+          npx tsc --noEmit
+          for g in models:golden models:page-golden models:run-golden mcp:models-golden quote:golden search:golden \
+                   brand:golden blueprints:golden workflows:catalog-golden workflows:nodes-golden wan:golden; do
+            echo "::group::$g"; npm run -s "$g"; echo "::endgroup::"
+          done
+
+      - name: Commit + push (bot)
+        if: steps.diff.outputs.commit == 'true'
+        env:
+          ADDED: ${{ steps.diff.outputs.added }}
+          REMOVED: ${{ steps.diff.outputs.removed }}
+          CHANGED: ${{ steps.diff.outputs.changed }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- src/lib/models/catalog.snapshot.json scripts/fixtures/models/schemas scripts/fixtures/models/examples
+          MSG="models · catalog sync $(date -u +%F): +${ADDED} new, −${REMOVED} removed"
+          if [ "$CHANGED" != "0" ]; then MSG="$MSG, ${CHANGED} updated"; fi
+          git commit -q -m "$MSG" -m "$(sed -n '/^models added since/,/^price changes/p' "$RUNNER_TEMP/drift-report.txt")" -m "By .github/workflows/models-sync.yml (run ${GITHUB_RUN_ID})."
+          git pull --rebase origin main
+          git push origin HEAD:main
+          { echo "Models sync: committed $(git rev-parse --short HEAD) — $MSG"; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Deploy (dispatch deploy.yml — a GITHUB_TOKEN push starts no workflow)
+        if: steps.diff.outputs.commit == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh workflow run deploy.yml --ref main
+          echo "Deploy: deploy.yml dispatched on main" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: The drift report (a red run)
+        if: failure()
+        run: |
+          echo "::error::models sync: nothing committed — a gate or the sync failed (the drift report follows)"
+          cat "$RUNNER_TEMP/drift-report.txt" 2>/dev/null || echo "(no drift report: the sync did not run)"

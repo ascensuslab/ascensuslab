@@ -37,6 +37,15 @@ answer types.
   `{ syncedAt, models[] }`, save the curated models' schemas under `scripts/fixtures/models/schemas/`, print the
   drift report (ids in one list only, renamed models, curated ids gone, price changes, new/removed inputs, unknown
   `x-ui-component`s).
+  **Automatic since MS1 (2026-11-29, `.github/workflows/models-sync.yml`)**: the Action runs this sync daily at 05:23 UTC
+  (and on `workflow_dispatch`). Only when a model's record changed (`syncedAt` alone does not count) or a curated schema /
+  example fixture changed does it run the gates (tsc, models / models:page / models:run / mcp:models / quote / search /
+  brand / blueprints / workflows:catalog / workflows:nodes goldens, wan:golden); green → a bot commit on `main`
+  ("models · catalog sync <date>: +N new, −M removed[, K updated]") and it dispatches `deploy.yml` (a `GITHUB_TOKEN` push
+  starts no workflow); red → nothing committed, the run fails (mail to the owners) with the drift report. The snapshot is
+  bundled at build, so a new model is live once that deploy is green. `models:page-golden` pins its counts on a FROZEN copy
+  (`scripts/fixtures/models/page-golden.snapshot.json`, the 2026-11-27 snapshot, 507 models), not the live one; the live
+  one is `models:golden`'s (the drift gate, its shape, the counts read from it). `docs/changes/2026-11-29-models-auto-sync.md`.
 - `listCatalog({ all?, vertical?, kind?, query? })` → curated by default, in curated order · `getCatalogEntry(id)` ·
   `getModel(id)` (entry + schema normalised + example inputs; schema/example/readme fetched lazily, 10 s timeout,
   24 h in-process cache) · `getModelReadme(id)` (≤ 2,000 chars).

@@ -64,6 +64,25 @@ import { createElement as h, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { CatalogEntry, CatalogModel, ModelEstimate, RunParams } from "@/lib/models/types";
 import type { Job } from "@/lib/jobs";
+import * as nodeModule from "node:module";
+
+// MS1 (2026-11-29): this golden pins the page over a FROZEN catalog (scripts/fixtures/models/page-golden.snapshot.json =
+// the 2026-11-27 snapshot, 507 media models), not the live src/lib/models/catalog.snapshot.json — the daily models-sync
+// Action rewrites the live one whenever the provider adds a model, and every count below (507 · 883 · the filter counts)
+// would turn red each time. Every import of the live snapshot (catalog.ts's included) resolves to the frozen copy. The live
+// snapshot is models:golden's (the drift gate, its shape). Refresh the frozen copy = copy the live one + repin, on purpose.
+const FROZEN_SNAPSHOT = new URL("./fixtures/models/page-golden.snapshot.json", import.meta.url).href;
+// module.registerHooks (Node ≥ 22.15; covers import and require) — typed here: the repo's @types/node predates it
+type Resolved = { url: string } & Record<string, unknown>;
+type ResolveHook = (specifier: string, context: unknown, next: (specifier: string, context: unknown) => Resolved) => Resolved;
+const registerHooks = (nodeModule as unknown as { registerHooks?: (hooks: { resolve: ResolveHook }) => void }).registerHooks;
+if (!registerHooks) throw new Error("models page golden: node:module registerHooks is missing — run it on Node ≥ 22.15");
+registerHooks({
+  resolve(specifier, context, next) {
+    const r = next(specifier, context);
+    return r.url.endsWith("/src/lib/models/catalog.snapshot.json") ? { ...r, url: FROZEN_SNAPSHOT } : r;
+  },
+});
 
 process.env.CLOUDFLARE_R2_PUBLIC_URL = "https://storage.realstagram.ai";
 globalThis.fetch = (async (input: RequestInfo | URL) => {

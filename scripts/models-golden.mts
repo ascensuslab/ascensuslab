@@ -19,7 +19,7 @@
 //   D  the catalog: listCatalog (curated in order, all, kind, tools, vertical, query), the drift gate (every
 //      curated id is in the snapshot), the snapshot's shape, getModel's fixture fallback + cache, the readme cut
 //   E  PV1 (2026-10-30 — one catalog over the providers, src/lib/models/unified.ts): `provider: "atlas"` on every media
-//      entry (set at load; the snapshot file without it), listUnified (the curated default 100 + 7 + 1, all 507 + 375 + 1 —
+//      entry (set at load; the snapshot file without it), listUnified (the curated default 100 + 7 + 1, all = the snapshot's + 375 + 1 —
 //      the llm node's listable models, the 10 image-output ones of the 385 never listed —, the order media → chat models
 //      → workers, the keys unique, each row's provider = providerOfKey(its key), providers / kind / vertical / query),
 //      readProvidersParam, the adapters (llmEntryOf on Gemini 3.8 Flash, gpuEntryOf on qwen21-bfs), getUnifiedEntry × 3 +
@@ -528,8 +528,9 @@ const snapIds = new Set(snapshot.models.map((m) => m.id));
       eq(def.filter((e) => e.kind === "llm").map((e) => (e as { modelId: string }).modelId), listLlmModels().map((m) => m.id)), `${def.length}`);
   const all = uni.listUnified({ all: true });
   const listable = llmSnap.models.filter((m) => !m.imageOutput && m.modalities.output.includes("text")).length;
-  check("E listUnified({ all }): 507 + every listable chat model (375 — the 385 less the 10 that make pictures) + 1 = 883",
-    all.length === 507 + 375 + 1 && listable === 375 && llmSnap.models.length === 385 && all.filter((e) => e.kind === "llm").length === listLlmModels({ all: true }).length, `${all.length} (${listable})`);
+  // MS1 (2026-11-29): the media count is the live snapshot's (the daily models-sync Action adds models); was 507 + 375 + 1 = 883
+  check(`E listUnified({ all }): the snapshot's ${snapshot.models.length} + every listable chat model (375 — the 385 less the 10 that make pictures) + 1 = ${snapshot.models.length + 376}`,
+    all.length === snapshot.models.length + 375 + 1 && listable === 375 && llmSnap.models.length === 385 && all.filter((e) => e.kind === "llm").length === listLlmModels({ all: true }).length, `${all.length} (${listable})`);
   check("E the keys are unique across the providers (a media id · llm:<id> · worker:<id>)", new Set(all.map((e) => e.id)).size === all.length);
   check("E every row carries its provider = providerOfKey(its key)", all.every((e) => !!e.provider && e.provider === providerOfKey(e.id)), all.filter((e) => e.provider !== providerOfKey(e.id)).slice(0, 3).map((e) => e.id).join(", "));
   check("E providers: openrouter → the 7 (all → 375) · runpod → 1 · atlas → listCatalog · \"all\" = absent",
