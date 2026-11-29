@@ -86,9 +86,15 @@ span.vp-fav{cursor:default}
 }
 @media (hover:none){button.vp-fav{opacity:1}}
 
-/* EV4: the manager view (the team favourites only) is one column; an owner's view toggle sits above the search */
+/* EV4/EV5: the short menu (the team favourites only) is one column; "Show all models" is a switch in the panel's foot */
 .bp-menu.vp-pop.one{width:460px}
-.vp-view{flex:none;display:flex;align-items:center;gap:10px;padding:8px 8px 6px}
-.vp-view .bp-seg button{border:0;background:none;color:inherit;font:inherit;cursor:pointer}
-.vp-view .bp-seg button.on{background:var(--m-glass-3)}
-.vp-viewnote{min-width:0;font-size:11.5px;color:var(--m-mute)}
+.vp-all{flex:none;display:flex;align-items:center;gap:8px;padding:9px 12px;box-shadow:inset 0 1px 0 var(--m-edge);
+  font-size:12.5px;font-weight:500;cursor:pointer;user-select:none}
+.vp-all input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.vp-switch{flex:none;position:relative;width:28px;height:16px;border-radius:8px;background:var(--m-edge-2);transition:background .15s}
+.vp-switch::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:var(--m-solid);
+  box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .15s}
+.vp-all input:checked + .vp-switch{background:var(--m-btn)}
+.vp-all input:checked + .vp-switch::after{transform:translateX(12px);background:var(--m-on-btn)}
+.vp-all input:focus-visible + .vp-switch{outline:2px solid var(--m-blue);outline-offset:2px}
+@media (max-width:700px){.vp-all{min-height:44px;font-size:14px}}
