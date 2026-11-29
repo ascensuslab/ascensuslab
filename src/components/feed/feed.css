@@ -47,6 +47,12 @@
 .fd-dur{position:absolute;right:8px;bottom:7px;font-size:11px;font-weight:600;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.55);
   font-variant-numeric:tabular-nums;pointer-events:none}
 .fd-tile:focus-visible{outline:2px solid var(--m-ink);outline-offset:-2px}
+/* FT1 (2026-11-29): who made it and when — Saved's tag (trending.css .tr-sv: 16 high, radius 3, 10 / 700 on white, the
+   day grey; a long name gives way, the day stays) without its bookmark, bottom-left on the length's line (their centres
+   level). A video tile too narrow for both: the tag sits just above the length; a tile too narrow for the day: none. */
+.fd-tile{container-type:inline-size}
+.fd-tile .fd-by{left:8px;bottom:6px;max-width:calc(100% - 16px);padding:0 5px}
+.fd-tile .fd-by.d{max-width:calc(100% - 50px)}
 
 /* FQ1 (2026-10-25): a queued card — a run with no row yet (feed/queuedRuns.ts): its input picture blurred as a running
    tile's and dimmed .45; none → the output's glyph (the Playground tile's) on the ground ("bare"); the foot line one
@@ -154,6 +160,8 @@
   .fd-head .t{font-size:15px}
   .fd-head .f{font-size:12.5px;white-space:normal}
   .fd-dur{right:5px;bottom:4px;font-size:10.5px}
+  .fd-tile .fd-by{left:5px;bottom:3px;max-width:calc(100% - 10px)}
+  .fd-tile .fd-by.d{max-width:calc(100% - 40px)}
   .fd-fail{left:6px;bottom:5px;font-size:11px}
   .fd-qline{left:6px;right:6px;bottom:5px;font-size:11px}
   .fd-tile.running .fd-media{filter:blur(10px) saturate(.6) brightness(.7)}
@@ -165,3 +173,19 @@
 /* DL1 (2026-10-27): the phone's Download — a 48 × 48 icon in the bottom action bar beside its primary (the Feed, the
    Trash, Saved — Saved's .svd-ib look; feed.css is on both pages) */
 .tr-abar .clr.dl-ib{width:48px;padding:0;display:flex;align-items:center;justify-content:center}
+
+/* FT1: the tag by the tile's own width (the size control / the pinch): a video's tag above the length when both do not
+   fit on one line; none when the day does not fit */
+@media (min-width:701px){
+  @container (max-width:139px){
+    .fd-tile .fd-by.d{bottom:24px;max-width:calc(100% - 16px)}
+  }
+}
+@media (max-width:700px){
+  @container (max-width:129px){
+    .fd-tile .fd-by.d{bottom:19px;max-width:calc(100% - 10px)}
+  }
+}
+@container (max-width:83px){
+  .fd-tile .fd-by{display:none}
+}

@@ -37,7 +37,8 @@
 //   batch paints as one group from the snapshot on. It also takes who started the run and when (started_by, created_at —
 //   a database without the column answers 42703: read again without it). In TEAM MODE the finished rows no run stands
 //   for are read once more for their own started_by (useFeedRowStarters). The lightbox's last Info row is then "By |
-//   daniel · 5 Nov" (docs/TEAM.md); never on a tile.
+//   daniel · 5 Nov" (docs/TEAM.md); FT1 (2026-11-29): the finished tiles wear the same name and day as Saved's small
+//   tag bottom-left (withByTags — team mode only; no extra read).
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
@@ -62,6 +63,8 @@ import {
   setRow,
   starterOf,
   toggleRow,
+  byTagOf,
+  withByTags,
   type FeedItem,
   type FeedOrder,
   type FeedRunInfo,
@@ -92,7 +95,7 @@ import { ACT_COPY } from "@/components/history/HistoryViews";
 import { thumbUrl } from "@/lib/thumb";
 import { useIsPhone } from "@/lib/useIsPhone";
 import type { Job } from "@/lib/jobs";
-import { missingColumn, peopleNames, whoRowOf } from "@/lib/team";
+import { missingColumn, peopleNames, saverName, whoRowOf } from "@/lib/team";
 import { useTeam } from "@/lib/useTeam";
 import { feedEntryId } from "@/lib/trash/model";
 import { offerUndo } from "@/lib/trash/undo";
@@ -344,7 +347,15 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   const [statuses, setStatuses] = useState<ReadonlySet<FeedStatus>>(() => new Set());
   const [openKey, setOpenKey] = useState<string | null>(null);
 
-  const all = useMemo(() => feedItemsOf(jobs, runs, characters, queued, queuedParents), [jobs, runs, characters, queued, queuedParents]);
+  // FT1: in team mode a finished tile wears who made it and when (the By row's name and day — Saved's tag)
+  const all = useMemo(() => {
+    const items = feedItemsOf(jobs, runs, characters, queued, queuedParents);
+    if (!team.mode) return items;
+    return withByTags(items, (it) => {
+      const s = starterOf(it, runs, rowsBy);
+      return s ? byTagOf(saverName(team.mode, s.by, people), s.at) : null;
+    });
+  }, [jobs, runs, characters, queued, queuedParents, team.mode, rowsBy, people]);
   // the picked set as filterItems matches it (a character id from the link → her name)
   const pickedNames = useMemo(() => pickedNamesOf(picked, characters), [picked, characters]);
   const shown = useMemo(() => filterItems(all, pickedNames, statuses), [all, pickedNames, statuses]);

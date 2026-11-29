@@ -35,6 +35,7 @@
 
 import { useRef, useState } from "react";
 import VideoStill from "@/components/ui/VideoStill";
+import TileTag from "@/components/ui/TileTag";
 import { HOLD_MS, holdAction, paintAction, usePaint, useHold, type HoldPointer, type Paint } from "@/lib/ui/useHold";
 import { audibleOf, useAppVolume } from "@/lib/ui/volume";
 import { PLATFORM_PATH, regionTag, SPEAKER_PATH, TR_COPY, type Platform, type ReelTile } from "@/components/trending/trendingModel";
@@ -244,13 +245,7 @@ export function ReelTileView({ t, id, media, square, phone, open, library, selec
             <PlatformGlyph platform={t.platform} size={15} />
           </span>
         )}
-        {t.savedBy && (
-          <span className={`tr-sv${mark ? " m" : ""}`} title={t.savedBy.tip} aria-label={t.savedBy.tip}>
-            <Svg d={BOOKMARK_PATH} size={10} sw={2.6} />
-            <span className="nm">{t.savedBy.name}</span>
-            {t.savedBy.date && <span className="dt">· {t.savedBy.date}</span>}
-          </span>
-        )}
+        {t.savedBy && <TileTag tag={t.savedBy} className={`tr-sv${mark ? " m" : ""}`} icon={<Svg d={BOOKMARK_PATH} size={10} sw={2.6} />} />}
         {mark?.kind === "done" && (
           <span className="tr-mark done" title={mark.tip}>
             <Svg d={TICK} size={9} sw={3.4} />
