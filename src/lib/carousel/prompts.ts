@@ -4,7 +4,7 @@
 //   make_carousels.py    GEMINI_STYLES · merged_prompt · pose_sentence · slide_prompt
 // Gemini never writes the slide prompt: it supplies the photo's facts and the pose sentences; the
 // fixed base (§2 / §2b) + the §3 paragraph are filled here, one prompt per slide.
-import type { CarouselStyle, FaceVisible } from "./types";
+import { isSceneStyle, type CarouselStyle, type FaceVisible } from "./types";
 
 export type PoseStyle = Exclude<CarouselStyle, "now">;
 
@@ -44,13 +44,65 @@ export const GEMINI_STYLES: Record<PoseStyle, string> = {
     "the next pose a confident model would strike for Instagram in this exact spot — posed, flattering, " +
     "deliberate (e.g. hand on hip with shoulders angled, chin slightly down eyes up, weight on one leg with " +
     "knee bent)",
+  // SC1 (2026-11-29): the scene styles — the same shoot, the camera and her place in it move (not A/B tested yet)
+  angle:
+    "the same moment shot by a photographer from a clearly different camera position — e.g. from directly above, " +
+    "from a low angle, from the side, from behind, or much closer on her face or body; her pose adjusts naturally to " +
+    "the new view (say where the camera is, how close, and her pose)",
+  spot:
+    "she moves to a different place in this same location and poses there — e.g. sits on the edge of the tub, lies " +
+    "back in it, kneels in it, stands beside it, leans on the wall or the counter; only furniture and surfaces that " +
+    "are in the photo or plainly belong to this room (say where she is, her pose, and where the camera is)",
+  prop:
+    "she uses or plays with something that belongs in this scene — e.g. holds up a handful of bath foam, wraps a " +
+    "towel around her shoulders, sips from a glass, pulls a curtain aside, sits on the chair in the corner; only " +
+    "something that is in the photo or that this kind of place naturally has (say what she uses and how, her pose, " +
+    "and where the camera is)",
 };
 export const isPoseStyle = (s: CarouselStyle): s is PoseStyle => s !== "now";
 
+/** SC1: the scene styles' rules, after the pose styles' lines — they lift the "same spot, same camera" rule for the
+ *  scene styles alone. */
+export const SCENE_RULES =
+  "The scene styles below are different: it is the same photoshoot in the same location — the same room and its " +
+  "objects, the same outfit, hair, makeup and light — but the camera may move anywhere in the room and she may move " +
+  "within it, like the next shots of a real photo set. Never add other people, never change the location or her " +
+  "outfit. Each scene instruction is one or two sentences: where the camera is (angle and distance), where she is in " +
+  "the location, what she holds or uses, and her body, arms, hands and head.";
+
 /** The ONE reading request: ANALYSE + the pose instructions for the chosen styles, n per style
- *  (make_carousels.py merged_prompt). No styles (a `now`-only plan) → ANALYSE alone. */
+ *  (make_carousels.py merged_prompt). No styles (a `now`-only plan) → ANALYSE alone. A plan with scene styles (SC1)
+ *  lists them after the pose styles, under SCENE_RULES; a plan without them reads exactly as before. */
 export function mergedPrompt(styles: PoseStyle[], n: number): string {
   if (!styles.length) return ANALYSE;
+  const scene = styles.filter((s) => isSceneStyle(s));
+  if (scene.length) {
+    const pose = styles.filter((s) => !isSceneStyle(s));
+    const ordered = [...pose, ...scene];
+    const line = (s: PoseStyle) => `- "${s}": ${GEMINI_STYLES[s]}`;
+    const example = ordered.map((s) => `"${s}": [` + Array<string>(Math.max(0, n)).fill('"..."').join(", ") + "]").join(", ");
+    return (
+      ANALYSE +
+      "\n\n" +
+      `Also add the key "poses" to the same JSON object: instructions for the new photos in ` +
+      `${styles.length} style${styles.length > 1 ? "s" : ""}, ${n} per style (all must differ from each other and ` +
+      "from the photo)." +
+      (pose.length
+        ? " For the pose styles, each is one sentence describing her body, arms, hands and head, specific enough to " +
+          "draw. Same rules as above: she stays in the same spot, the camera and framing stay, she keeps holding what " +
+          "she holds, and if her face is not visible she never turns toward the camera.\n" +
+          pose.map(line).join("\n")
+        : "") +
+      "\n" +
+      SCENE_RULES +
+      "\n" +
+      scene.map(line).join("\n") +
+      "\n" +
+      '"poses": {' +
+      example +
+      "}"
+    );
+  }
   const lines = styles.map((s) => `- "${s}": ${GEMINI_STYLES[s]}`).join("\n");
   const example = styles.map((s) => `"${s}": [` + Array<string>(Math.max(0, n)).fill('"..."').join(", ") + "]").join(", ");
   return (
@@ -91,6 +143,31 @@ export const BASE_HIDDEN =
   "head angle change as described for this photo below. Show the person from image 1, a natural, candid variation " +
   "as if taken moments before or after image 1. Same background and color grading as image 1, no borders, no text.";
 
+/** §2c (SC1) — a scene style: the same shoot from another camera position, her face reference always sent (a new angle
+ *  may show the face the photo hid). */
+export const BASE_SCENE_FACE =
+  "A new photo from the same photoshoot as image 1: the same woman in the same location, wearing the same outfit, with " +
+  "the same hair and makeup, in the same light and color grading, taken a little later from a different camera " +
+  "position. Image roles: image 1 is the photoshoot's reference: take the location and every object in it, the " +
+  "outfit, the light and the color grading from image 1, but not its camera angle, her place in the room or her pose. " +
+  "Image 2 is strictly a face identity reference, showing her face from several angles and expressions: use it only " +
+  "to make her face match that identity wherever it shows, and completely ignore its backgrounds, clothing, poses, " +
+  "lighting, framing and grid layout. Nothing from image 2 other than the face identity may appear in the output. " +
+  "Keep her body exactly as it is in image 1: her body shape and proportions — breast size, waist, hip width and butt " +
+  "size — must match image 1 exactly and must not be reduced or reshaped; take no body proportions from image 2, only " +
+  "the face. The camera position, her place in the location and her pose change as described below. It must look " +
+  "like a real, unedited photo from the same shoot: no other people, no new location, no borders, no text.";
+/** §2c without a face reference (she has no face picture): the photo only. */
+export const BASE_SCENE =
+  "A new photo from the same photoshoot as image 1: the same woman in the same location, wearing the same outfit, with " +
+  "the same hair and makeup, in the same light and color grading, taken a little later from a different camera " +
+  "position. Image roles: image 1 is the photoshoot's reference: take the location and every object in it, the " +
+  "outfit, the light and the color grading from image 1, but not its camera angle, her place in the room or her pose. " +
+  "Keep her body exactly as it is in image 1: her body shape and proportions — breast size, waist, hip width and butt " +
+  "size — must match image 1 exactly and must not be reduced or reshaped. The camera position, her place in the " +
+  "location and her pose change as described below. It must look like a real, unedited photo from the same shoot: no " +
+  "other people, no new location, no borders, no text.";
+
 /** The reader's answer (§1's JSON fields). `poses` comes separately (Poses). */
 export type Analysis = {
   shot: string;
@@ -122,7 +199,8 @@ const rstripDots = (s: string) => s.replace(/\.+$/, "");
 /** One slide's prompt (make_carousels.py slide_prompt = build_single(dict(a, left_panel=sentence), 1)):
  *  the base (§2 when the face shows — full | partial — else §2b), a blank line, the §3 paragraph.
  *  `useRef` = the face reference goes with it as image 2. */
-export function buildSlidePrompt(a: Analysis, sentence: string): { prompt: string; useRef: boolean } {
+export function buildSlidePrompt(a: Analysis, sentence: string, style?: CarouselStyle, hasFace = true): { prompt: string; useRef: boolean } {
+  if (style && isSceneStyle(style)) return buildScenePrompt(a, sentence, hasFace);
   const useRef = a.face_visible === "full" || a.face_visible === "partial";
   const s: string[] = [`This photo: ${a.shot ?? "photo"}, ${rstripDots(a.framing ?? "")}.`];
   const holding = (a.holding ?? "").trim();
@@ -142,6 +220,15 @@ export function buildSlidePrompt(a: Analysis, sentence: string): { prompt: strin
   }
   s.push(`The change in this photo: ${rstripDots(sentence)}.`);
   return { prompt: (useRef ? BASE_FACE : BASE_HIDDEN) + "\n\n" + s.join(" "), useRef };
+}
+
+/** SC1 — a scene slide's prompt: §2c (with the face reference when she has one), a blank line, the photo's facts (no
+ *  "keep" details or "holds it the same way": the pose and the camera are meant to change) and the new photo. */
+export function buildScenePrompt(a: Analysis, sentence: string, hasFace = true): { prompt: string; useRef: boolean } {
+  const s: string[] = [`Image 1: ${a.shot ?? "photo"}, ${rstripDots(a.framing ?? "")}.`];
+  s.push("Keep her outfit, hair, jewellery and the location exactly as in image 1.");
+  s.push(`The new photo: ${rstripDots(sentence)}.`);
+  return { prompt: (hasFace ? BASE_SCENE_FACE : BASE_SCENE) + "\n\n" + s.join(" "), useRef: hasFace };
 }
 
 /** The `response_format` name for the reading (chatJson's JsonSchemaFormat.name). */

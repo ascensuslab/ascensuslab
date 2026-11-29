@@ -42,10 +42,10 @@
 
 import vm from "node:vm";
 import { UPSCALE_MODEL, nanoEditRequestBody, upscaleRequestBody } from "@/lib/atlas";
-import { ANALYSIS_SCHEMA_NAME, ANALYSE, BASE_FACE, BASE_HIDDEN, GEMINI_STYLES, analysisJsonSchema, isPoseStyle, mergedPrompt } from "@/lib/carousel/prompts";
+import { ANALYSIS_SCHEMA_NAME, ANALYSE, BASE_FACE, BASE_HIDDEN, BASE_SCENE, BASE_SCENE_FACE, GEMINI_STYLES, SCENE_RULES, analysisJsonSchema, isPoseStyle, mergedPrompt } from "@/lib/carousel/prompts";
 import { READ_EDGE, READ_TEMPERATURE } from "@/lib/carousel/read";
 import { CAROUSEL_SUBMIT_PARALLEL, CAROUSEL_WORDS } from "@/lib/carousel/start";
-import { CAROUSEL_STYLES, DEFAULT_PLAN, FACE_VISIBLE, NANO_EDIT_MODEL, NOW_MAX, PER_STYLE, readCount, readPlan } from "@/lib/carousel/types";
+import { CAROUSEL_STYLES, DEFAULT_PLAN, FACE_VISIBLE, NANO_EDIT_MODEL, NOW_MAX, PER_STYLE, SCENE_STYLES, readCount, readPlan } from "@/lib/carousel/types";
 import { MODELS } from "@/lib/llm-models";
 import { getCatalogEntry } from "@/lib/models/catalog";
 import { UPSCALE_RESOLUTIONS } from "@/lib/pricing";
@@ -299,6 +299,12 @@ const SCRIPT_CONSTANTS: readonly { key: ScriptKey; name: string; want: unknown }
   { key: "carousel/plan", name: "BASE_FACE", want: BASE_FACE },
   { key: "carousel/plan", name: "BASE_HIDDEN", want: BASE_HIDDEN },
   { key: "carousel/plan", name: "FACE_VISIBLE", want: FACE_VISIBLE },
+  // SC1: the scene styles' words = prompts.ts's
+  { key: "carousel/reading", name: "SCENE_RULES", want: SCENE_RULES },
+  { key: "carousel/reading", name: "SCENE_STYLES", want: SCENE_STYLES },
+  { key: "carousel/plan", name: "BASE_SCENE_FACE", want: BASE_SCENE_FACE },
+  { key: "carousel/plan", name: "BASE_SCENE", want: BASE_SCENE },
+  { key: "carousel/plan", name: "SCENE_STYLES", want: SCENE_STYLES },
   // EX2: the Seedance plan's picture cap = the model's (builtins/seedance.ts)
   { key: "seedance/plan", name: "MAX_IMAGES", want: SEEDANCE_MAX_IMAGES },
 ];
@@ -687,6 +693,16 @@ export function builtinLimitProblems(defs: Defs = BUILTINS): string[] {
       expect(p, "carousel.steps.reading (the default plan) → parts", out.parts, [{ text: mergedPrompt(styles, n) }, { file: "https://storage.example/photo.jpg", kind: "image", image: { edge: READ_EDGE } }]);
     } catch (e) {
       p.push(`carousel.steps.reading does not run on the default plan: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    // SC1: every style on (the scene styles too) = readPhoto's request
+    const all = { styles: [...CAROUSEL_STYLES], perStyle: 2 };
+    try {
+      const out = runScriptCode(reading.with.code, { plan: all, photo: "https://storage.example/photo.jpg" });
+      const st = all.styles.filter(isPoseStyle);
+      expect(p, "carousel.steps.reading (every style) → text", out.text, mergedPrompt(st, 2));
+      expect(p, "carousel.steps.reading (every style) → response_format", out.response_format, format(ANALYSIS_SCHEMA_NAME, analysisJsonSchema(st, 2)));
+    } catch (e) {
+      p.push(`carousel.steps.reading does not run on every style: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
   // the scripts: each step's code is a script of the bundle, and every text / number it carries = the code's

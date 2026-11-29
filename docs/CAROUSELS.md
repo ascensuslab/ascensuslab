@@ -34,6 +34,20 @@ pose; "now" gives at most 2). Default: all four × 2 = **8 slides per photo ≈ 
 (A fixed "list" style — the same hand-written poses for every photo of a shot type — was tested and dropped: it
 repeated across a batch.)
 
+## The three scene styles (SC1, 2026-11-29)
+Bartolic: "more modes that will also change the environment … not the actual complete change ofc but like a different
+angle a different prop in the same scene". The same shoot, the same location, outfit, hair and light — the camera and
+her place in the room move, like the next frames of a real photo set. Not A/B tested yet; off in the default plan.
+
+| Style | What the slide's instruction asks for | Source |
+|---|---|---|
+| **angle** | the same moment from a clearly different camera position — above, low, side, behind, closer | Gemini `poses.angle` |
+| **spot** | she moves to another place in the same location (on the tub's edge, in it, beside it, by the wall) | Gemini `poses.spot` |
+| **prop** | she uses something that belongs in the scene (bath foam, a towel, a glass, a chair) | Gemini `poses.prop` |
+
+A scene slide always goes with her face reference (a new angle may show the face the photo hid) and uses the §2c base
+(§2d when she has no face picture) and the short §3c paragraph — no "keep" details, no "holds it the same way".
+
 Example — photo 026-1 (leaning on a car, taken by someone else):
 - **now:** she relaxes her pout into a soft closed-mouth smile while keeping her chin on her arms
 - **moment:** She lowers her eyes and chuckles, head dropping slightly toward her arms.
@@ -123,6 +137,32 @@ Her face in image 1: {face_notes}; show her face only as much as image 1 does.
   — face hidden instead: Her face is not visible in image 1 ({face_notes}) and stays hidden: she does not
     turn toward the camera and no face is shown or invented.
 The change in this photo: {the pose sentence for this slide}.
+```
+
+## §1c Gemini — the part after ANALYSE when scene styles are on (verbatim, big + angle + spot + prop, 2 each)
+```
+Also add the key "poses" to the same JSON object: instructions for the new photos in 4 styles, 2 per style (all must differ from each other and from the photo). For the pose styles, each is one sentence describing her body, arms, hands and head, specific enough to draw. Same rules as above: she stays in the same spot, the camera and framing stay, she keeps holding what she holds, and if her face is not visible she never turns toward the camera.
+- "big": a clearly visible pose change — different arm and hand positions, head turn or tilt, body angle or weight shift (e.g. free hand runs through her hair, head turned to look out of frame, hip pushed out, arm across her body)
+The scene styles below are different: it is the same photoshoot in the same location — the same room and its objects, the same outfit, hair, makeup and light — but the camera may move anywhere in the room and she may move within it, like the next shots of a real photo set. Never add other people, never change the location or her outfit. Each scene instruction is one or two sentences: where the camera is (angle and distance), where she is in the location, what she holds or uses, and her body, arms, hands and head.
+- "angle": the same moment shot by a photographer from a clearly different camera position — e.g. from directly above, from a low angle, from the side, from behind, or much closer on her face or body; her pose adjusts naturally to the new view (say where the camera is, how close, and her pose)
+- "spot": she moves to a different place in this same location and poses there — e.g. sits on the edge of the tub, lies back in it, kneels in it, stands beside it, leans on the wall or the counter; only furniture and surfaces that are in the photo or plainly belong to this room (say where she is, her pose, and where the camera is)
+- "prop": she uses or plays with something that belongs in this scene — e.g. holds up a handful of bath foam, wraps a towel around her shoulders, sips from a glass, pulls a curtain aside, sits on the chair in the corner; only something that is in the photo or that this kind of place naturally has (say what she uses and how, her pose, and where the camera is)
+"poses": {"big": ["...", "..."], "angle": ["...", "..."], "spot": ["...", "..."], "prop": ["...", "..."]}
+```
+
+## §2c Base prompt — a scene style (photo + face reference)
+```
+A new photo from the same photoshoot as image 1: the same woman in the same location, wearing the same outfit, with the same hair and makeup, in the same light and color grading, taken a little later from a different camera position. Image roles: image 1 is the photoshoot's reference: take the location and every object in it, the outfit, the light and the color grading from image 1, but not its camera angle, her place in the room or her pose. Image 2 is strictly a face identity reference, showing her face from several angles and expressions: use it only to make her face match that identity wherever it shows, and completely ignore its backgrounds, clothing, poses, lighting, framing and grid layout. Nothing from image 2 other than the face identity may appear in the output. Keep her body exactly as it is in image 1: her body shape and proportions — breast size, waist, hip width and butt size — must match image 1 exactly and must not be reduced or reshaped; take no body proportions from image 2, only the face. The camera position, her place in the location and her pose change as described below. It must look like a real, unedited photo from the same shoot: no other people, no new location, no borders, no text.
+```
+
+### §2d Base prompt — a scene style, she has no face picture (photo only)
+```
+A new photo from the same photoshoot as image 1: the same woman in the same location, wearing the same outfit, with the same hair and makeup, in the same light and color grading, taken a little later from a different camera position. Image roles: image 1 is the photoshoot's reference: take the location and every object in it, the outfit, the light and the color grading from image 1, but not its camera angle, her place in the room or her pose. Keep her body exactly as it is in image 1: her body shape and proportions — breast size, waist, hip width and butt size — must match image 1 exactly and must not be reduced or reshaped. The camera position, her place in the location and her pose change as described below. It must look like a real, unedited photo from the same shoot: no other people, no new location, no borders, no text.
+```
+
+## §3c Scene paragraph (added after §2c / §2d, blank line between)
+```
+Image 1: {shot}, {framing}. Keep her outfit, hair, jewellery and the location exactly as in image 1. The new photo: {the scene instruction for this slide}.
 ```
 
 ### Full example (photo 026-1, slide "moment 1")

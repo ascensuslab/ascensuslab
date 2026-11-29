@@ -9,7 +9,7 @@
 //   - what Run sends: ONE run of builtin:carousel — { photo, characterId, faceAssetId, plan }; what a slide's Retry sends:
 //     ONE model run of Nano Banana 2 (POST /api/models/run) with the plan step's prompt and pictures for that slide and the
 //     edit step's own fixed fields (pinned against the definition in the golden)
-//   - the session strip's stacks, the phone's tabs
+//   - the session's sets (stacks)
 //   - the stage as ONE big slide + a strip of the others (the photo first, then every slot in order), which one is big
 //     (the photo until the first slide lands, then the newest while the set is made; a click is kept), the "3 / 8" words,
 //     the lightbox's items (the photo + the made slides)
@@ -32,16 +32,44 @@ export const STYLE_COPY: Record<CarouselStyle, { name: string; meaning: string; 
   big: { name: "Big", meaning: "A clearly visible pose change.", phone: "A clearly visible pose change.", cap: "1–6" },
   moment: { name: "Moment", meaning: "What she naturally does a few seconds later.", phone: "What she does a few seconds later.", cap: "1–6" },
   pro: { name: "Pro", meaning: "The next pose a confident model would strike.", phone: "The next pose a confident model would strike.", cap: "1–6" },
+  // SC1: the scene styles — the same shoot, the camera and her place in it move
+  angle: { name: "Angle", meaning: "The same moment from another camera angle: from above, low, from the side, closer.", phone: "Another camera angle on the same moment.", cap: "1–6" },
+  spot: { name: "Spot", meaning: "She moves to another place in the same room and poses there.", phone: "Another place in the same room.", cap: "1–6" },
+  prop: { name: "Prop", meaning: "She uses something from the scene: the foam, a towel, a glass.", phone: "She uses something from the scene.", cap: "1–6" },
 };
 export const CAROUSEL_COPY = {
+  // the page (CR1)
+  title: "Carousel",
+  imageStudio: "Image Studio",
+  // the three steps (CR1c: the Studio's A4 layout — SL1)
+  stepCharacter: "Character",
+  engine: "Engine",
+  engineTip: "Every slide is made by Nano Banana 2; Gemini 3.8 Flash reads the photo and writes the poses",
   // the photo
   photo: "Photo",
-  change: "Change",
-  pick: "Pick", // no "…" in labels
+  photoEmpty: "Drop a photo here",
+  photoEmptyLine: "or pick one below",
+  pickFrom: "Pick a photo",
+  changeFrom: "Change it",
+  tabs: [
+    ["trending", "Trending"],
+    ["history", "My results"],
+    ["upload", "Upload"],
+  ] as const,
+  trendingLine: "Newest carousel posts",
+  historyLine: "Your newest pictures",
+  noHistory: "No finished pictures yet.",
+  uploadLine: "A picture from your computer, or one from the Library",
+  chooseFile: "Choose a file",
+  library: "Library",
+  browseAll: "Browse all",
+  noTrending: "No carousel posts in Trending yet.",
+  dropUse: "Drop to use this photo",
+  dropInstead: "Drop to use this photo instead",
+  pickPhoto: "Pick a photo",
+  /** the door's Continue row */
   noPhoto: "No photo yet",
-  noPhotoLine: "Upload · Library · History · a Trending post",
   rides: "The original rides with the set as its first picture.",
-  ridesPhone: "Rides with the set as its first picture.",
   /** not drawn: the photo on its way in (a Trending post is copied onto our storage first) */
   bringing: "Bringing the photo in…",
   /** not drawn */
@@ -65,31 +93,30 @@ export const CAROUSEL_COPY = {
   fromUpload: (forName: string | null) => `Uploaded${forName ? ` · for ${forName}` : ""}`,
   // the face
   face: "Face",
-  faceLine: "Her face pictures only. Sent only when her face shows in the photo.",
-  faceLinePhone: "Sent only when her face shows in the photo.",
+  faceLine: "sent only when her face shows in the photo",
   /** not drawn */
   noFace: "She has no face picture yet — add one on Characters.",
   starTip: (name: string, star: boolean) => `${name}${star ? " · ★ her default" : ""}`,
-  how: "How it's made",
-  how1: "Gemini 3.8 Flash reads the photo once and writes one pose per slide. Nano Banana 2 makes each slide: her, a few seconds before or after the photo, same place, same light.",
-  how2: "Slides come out 3:4 at 896 × 1200. A face that isn't in the photo stays out of the slides.",
-  howPhone: "Gemini 3.8 Flash reads the photo once and writes a pose per slide; Nano Banana 2 makes each slide, 3:4 at 896 × 1200.",
+  /** not drawn: how a set is made */
+  how: "Gemini 3.8 Flash reads the photo once and writes one pose per slide. Nano Banana 2 makes each slide: her, a few seconds before or after the photo, same place, same light.",
+  /** the foot: the count and the model (the full breakdown is its tooltip) */
+  footLine: (n: number) => `${n === 1 ? "1 slide" : `${n} slides`} · Nano Banana 2`,
   // the plan
-  plan: "Plan",
+  plan: "Slides",
+  poseGroup: "Her pose",
+  poseTip: "The camera and her place stay; she moves",
+  sceneGroup: "The scene",
+  sceneTip: "The same shoot and place; the camera and her spot in it move",
   count: (n: number) => (n === 1 ? "1 slide" : `${n} slides`),
   reset: "Default · 4 × 2",
-  poses: "Poses",
   fewer: "One fewer",
   more: "One more",
   // the poses
-  thePoses: "The poses",
   posesWait: "Written when you run: Gemini 3.8 Flash reads the photo and writes one line per slide (≈ $0.004, on your key). They show here, next to their slide.",
-  posesWaitPhone: "The poses are written when you run (Gemini 3.8 Flash, ≈ $0.004, on your key) and show under each slide on the Stage.",
   /** not drawn: the read still going */
   posesReading: "Gemini 3.8 Flash is reading the photo…",
   posesSubRead: (run: string) => `Gemini 3.8 Flash · read · run ${run}`,
   posesSubDone: (n: number) => `${n} lines · Gemini 3.8 Flash`,
-  posesPhone: "The poses · Gemini 3.8 Flash",
   declinedPose: " — declined, retry to try again",
   /** not drawn: a slide that failed for another reason */
   failedPose: " — not made, retry to try again",
@@ -106,7 +133,10 @@ export const CAROUSEL_COPY = {
   making: (k: number, n: number) => `Making ${k} of ${n}`,
   runTip: (n: number, rate: string) => `Run · ⌘⏎ — ${n} × ${rate} on your key, plus the read ≈ $0.004 (Gemini 3.8 Flash, on your key)`,
   // the stage
-  stage: "Stage",
+  stage: "Output",
+  outputIdle: "No set yet",
+  pose: "Pose",
+  sets: "Your sets",
   theSet: "The set",
   landSub: (n: number) => `${n} ${n === 1 ? "slide lands" : "slides land"} next to the original`,
   landSubPhone: (n: number) => `${n} ${n === 1 ? "slide lands" : "slides land"} here`,
@@ -139,7 +169,6 @@ export const CAROUSEL_COPY = {
   retryTip: (label: string) => `Makes ${label} alone again: one Nano Banana 2 run with the same prompt and pictures · $0.028 on your key`,
   downloadAll: "Download all",
   openHistory: "Open in History",
-  history: "History",
   reuse: "Reuse",
   reuseTip: "Put this run's inputs back on the page",
   dropTitle: "Drop a photo here",
@@ -153,9 +182,6 @@ export const CAROUSEL_COPY = {
   /** not drawn */
   pickerEmpty: { Upload: "Drop a photo here, or choose one.", Library: "Your Library opens in its own window: pick a picture there.", History: "No pictures in History yet.", Trending: "No carousel posts in Trending right now." } as Record<string, string>,
   libraryOpen: "Open the Library",
-  // the phone
-  paneLabel: "Studio panes",
-  panes: { inputs: "Inputs", plan: "Plan", stage: "Stage" },
   // refused (the carousel's model)
   model: "Nano Banana 2",
 } as const;
@@ -163,7 +189,10 @@ export const CAROUSEL_COPY = {
 // ── the plan ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 /** the tiles' state: which styles are on, and each tile's stepper (kept while a tile is off) */
 export type PlanState = { on: Record<CarouselStyle, boolean>; counts: Record<CarouselStyle, number> };
-export const DEFAULT_PLAN_STATE: PlanState = { on: { now: true, big: true, moment: true, pro: true }, counts: { now: 2, big: 2, moment: 2, pro: 2 } };
+export const DEFAULT_PLAN_STATE: PlanState = {
+  on: { now: true, big: true, moment: true, pro: true, angle: false, spot: false, prop: false },
+  counts: { now: 2, big: 2, moment: 2, pro: 2, angle: 2, spot: 2, prop: 2 },
+};
 export const capOf = (s: CarouselStyle): number => (s === "now" ? NOW_MAX : PER_STYLE.max);
 const clamp = (s: CarouselStyle, n: number): number => Math.min(capOf(s), Math.max(PER_STYLE.min, Math.round(Number.isFinite(n) ? n : PER_STYLE.min)));
 export const copyPlanState = (p: PlanState): PlanState => ({ on: { ...p.on }, counts: { ...p.counts } });
@@ -665,9 +694,3 @@ export function carouselSessionOf(runs: readonly SessionRun[], currentId: string
   };
 }
 
-// ── the phone ────────────────────────────────────────────────────────────────────────────────────────────────────────
-export type CarouselPane = "inputs" | "plan" | "stage";
-export const CAROUSEL_PANES: readonly CarouselPane[] = ["inputs", "plan", "stage"];
-export function carouselTabsOf(active: CarouselPane, stageNews: boolean): { key: CarouselPane; label: string; on: boolean; dot: boolean }[] {
-  return CAROUSEL_PANES.map((k) => ({ key: k, label: CAROUSEL_COPY.panes[k], on: k === active, dot: k === "stage" && stageNews && active !== "stage" }));
-}

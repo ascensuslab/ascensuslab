@@ -109,16 +109,21 @@ const STYLE_LINES: Record<CarouselStyle, string> = {
   big: "A clearly visible pose change: arms, head, body angle.",
   moment: "What she does a few seconds later: laughs, fixes her hair.",
   pro: "The next pose a confident model would strike.",
+  angle: "The same moment from another camera angle: above, low, side, closer.",
+  spot: "She moves to another place in the same room and poses there.",
+  prop: "She uses something from the scene: the foam, a towel, a glass.",
 };
 const STYLES_TEXT = CAROUSEL_STYLES.map((s) => `${s} = "${STYLE_LINES[s]}"`).join("; ");
 /** The one-paragraph primer every carousel tool's description starts from. */
 export const CAROUSEL_PRIMER =
   "A carousel = one photo of a person turned into several new pictures of one of the owner's characters, each a different " +
-  `pose in the same scene (an Instagram carousel). Four pose styles: ${STYLES_TEXT} (now gives at most ${NOW_MAX} slides). ` +
-  `Default plan: all four styles × 2 = 8 slides ≈ $0.23 (Nano Banana 2 edit, $${CAROUSEL_USD_PER_SLIDE} a slide on the owner's own ` +
+  `pose in the same scene (an Instagram carousel). Seven styles — four pose styles (now, big, moment, pro: the camera and her ` +
+  `place stay) and three scene styles (angle, spot, prop: the same shoot, the camera and her place in it move): ${STYLES_TEXT} ` +
+  `(now gives at most ${NOW_MAX} slides). ` +
+  `Default plan: the four pose styles × 2 = 8 slides ≈ $0.23 (Nano Banana 2 edit, $${CAROUSEL_USD_PER_SLIDE} a slide on the owner's own ` +
   `key) + ≈ $${CAROUSEL_READ_USD} a photo for the reading (one Gemini call, the app's key). The face rule: the reading decides — ` +
   "the character's face picture is sent along only when the photo's face shows (full or partial); the reference is not sent when the " +
-  "face is hidden. Slides take ≈ 1–2 min each and finish out of order.";
+  "face is hidden; a scene style always sends it (a new angle may show her face). Slides take ≈ 1–2 min each and finish out of order.";
 
 // ── the plan (pure) ──
 const STY = CAROUSEL_STYLES as unknown as [CarouselStyle, ...CarouselStyle[]];

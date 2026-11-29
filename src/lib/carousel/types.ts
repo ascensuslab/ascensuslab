@@ -5,9 +5,15 @@
 // the styles were given, each named `<style>_<n>`. A plan may carry one count per style (`counts`); `perStyle` stays the
 // default for a style without its own count, so a plan without `counts` reads the same.
 
-export type CarouselStyle = "now" | "big" | "moment" | "pro";
-/** The order in the bar and in a plan (the script's default `--styles now,big,moment,pro`). */
-export const CAROUSEL_STYLES: readonly CarouselStyle[] = ["now", "big", "moment", "pro"];
+/** The pose styles (now · big · moment · pro: she moves, the camera and her place stay) and, since SC1 (2026-11-29 —
+ *  Bartolic: "more modes that will also change the environment … a different angle, a different prop in the same
+ *  scene"), the scene styles (angle · spot · prop: the same shoot, the camera and her place in it move). */
+export type CarouselStyle = "now" | "big" | "moment" | "pro" | "angle" | "spot" | "prop";
+/** The order in the bar and in a plan (the script's default `--styles now,big,moment,pro`, then the scene styles). */
+export const CAROUSEL_STYLES: readonly CarouselStyle[] = ["now", "big", "moment", "pro", "angle", "spot", "prop"];
+/** The scene styles (SC1): the camera and her place in the location may move; always sent with her face reference. */
+export const SCENE_STYLES: readonly CarouselStyle[] = ["angle", "spot", "prop"];
+export const isSceneStyle = (s: CarouselStyle): boolean => (SCENE_STYLES as readonly string[]).includes(s);
 export const isCarouselStyle = (v: unknown): v is CarouselStyle =>
   typeof v === "string" && (CAROUSEL_STYLES as readonly string[]).includes(v);
 
@@ -18,10 +24,10 @@ export const PER_STYLE = { min: 1, max: 6 } as const;
 export type CarouselCounts = Partial<Record<CarouselStyle, number>>;
 /** `perStyle` = the default poses per style; `counts[style]` (when set) = that style's own count. */
 export type CarouselPlan = { styles: CarouselStyle[]; perStyle: number; counts?: CarouselCounts };
-/** All four × 2 = 8 slides per photo. */
-export const DEFAULT_PLAN: CarouselPlan = { styles: [...CAROUSEL_STYLES], perStyle: 2 };
-/** 3 styles × 6 + now × 2. */
-export const MAX_CAROUSEL_SLIDES = 20;
+/** The four pose styles × 2 = 8 slides per photo (the scene styles start off). */
+export const DEFAULT_PLAN: CarouselPlan = { styles: ["now", "big", "moment", "pro"], perStyle: 2 };
+/** 6 styles × 6 + now × 2. */
+export const MAX_CAROUSEL_SLIDES = 38;
 /** Photos per batch; the Studio sends one photo per carousel. */
 export const MAX_CAROUSEL_PHOTOS = 50;
 
@@ -92,7 +98,7 @@ export const slideName = (s: PlannedSlide): string => `${s.style}_${s.n}`;
 /** The designer's copy: "moment 1". */
 export const slideLabel = (s: PlannedSlide): string => `${s.style} ${s.n}`;
 
-/** A request body's plan: `styles` 1–4 distinct known styles, `perStyle` an integer 1–6, `counts` (optional;
+/** A request body's plan: `styles` 1–7 distinct known styles, `perStyle` an integer 1–6, `counts` (optional;
  *  null = absent) an object of known styles → integers 1–6 (`now` above 2 is capped by countFor); null otherwise. */
 export function readPlan(v: unknown): CarouselPlan | null {
   if (!isObj(v)) return null;
