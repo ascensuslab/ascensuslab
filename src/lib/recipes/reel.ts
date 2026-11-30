@@ -117,6 +117,8 @@ export const reel: Recipe = {
   name: "Reel · depth swap",
   settings: SETTINGS,
   outline: { slug: "reel", version: 1 },
+  // its ffmpeg steps re-encode the whole reel (often 1080×1920): 1 GB, not the default's 0.5 GB (RL1b)
+  machine: "small-2x",
   async run({ input, node, code, map, skip }) {
     const look = readLook(input("look"));
     const characterId = input("characterId");

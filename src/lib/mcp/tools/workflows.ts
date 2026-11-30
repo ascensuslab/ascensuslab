@@ -1345,7 +1345,7 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
     }
     let woken = false;
     try {
-      const w = await d.wakeRun(run.id, ctx.userId);
+      const w = await d.wakeRun(run.id, ctx.userId, null, (await worker()).runMachine(run.params));
       woken = w.mode === "self" || (w.mode === "trigger" && w.ok);
     } catch (e) {
       console.error(`mcp run_workflow: the wake failed: ${wordsOf(e)}`); // the run exists and is due: the tick wakes it

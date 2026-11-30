@@ -87,7 +87,7 @@ import type * as Store from "@/lib/workflows/store";
 import type * as Tick from "@/lib/workflows/tick";
 import type * as Validate from "@/lib/workflows/validate";
 import type * as Worker from "@/lib/workflows/worker";
-import { WORKER_NOT_READY, wakeTaken, workerReady } from "@/lib/workflows/worker";
+import { WORKER_NOT_READY, runMachine, wakeTaken, workerReady } from "@/lib/workflows/worker";
 import type * as OpenRuns from "@/lib/workflows/openRuns";
 import { OPEN_IDS_MAX } from "@/components/feed/queuedRuns";
 import { PROVIDERS, noKeysText, providerOf, providersOf, providersOfRun, type ProviderId } from "@/lib/providers";
@@ -873,7 +873,7 @@ async function startRun(
   });
 
   // ── 3. the run's task takes it; a wake that failed is logged (the run is due: the minute tick wakes it) ──
-  const woke = await d.wakeRun(run.id, user.id);
+  const woke = await d.wakeRun(run.id, user.id, null, runMachine(run.params));
   const woken = wakeTaken(woke);
   if (!woken) console.error(`workflows run ${run.id}: the wake failed: ${clean(woke.mode === "trigger" && !woke.ok ? woke.error : "no task")}`);
   const view = (await readView(d, admin, user.id, run.id)) ?? cleanView(await d.runView(run, [], run.items ? [] : undefined));

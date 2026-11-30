@@ -158,6 +158,7 @@ export async function createRun(admin: SupabaseClient, input: CreateRunInput): P
     ...input.params,
     ...(input.characterId ? { characterId: input.characterId } : {}),
     recipe: recipe.slug,
+    ...(recipe.machine ? { machine: recipe.machine } : {}),
   };
   const estimatedUsd = Number.isFinite(input.estimate.usd) ? round6(Math.max(0, input.estimate.usd)) : 0;
   const base = {

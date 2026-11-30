@@ -40,7 +40,7 @@ import {
   type WorkflowStepRow,
 } from "./types";
 import type { ResolveScope } from "./resolve";
-import { wakeRun } from "./worker";
+import { runMachine, wakeRun } from "./worker";
 
 // ── the dependencies ─────────────────────────────────────────────────────────────────────────────────────────
 export type { ResolveScope };
@@ -434,10 +434,10 @@ export async function refreshRunTotals(admin: SupabaseClient, runId: string, now
 
 /** A live run is due now: next_wake_at = now and its task woken (a finished / paused one is left alone). */
 export async function pokeRun(admin: SupabaseClient, runId: string, nowMs = Date.now()): Promise<void> {
-  const { data, error } = await admin.from("workflow_runs").update({ next_wake_at: iso(nowMs) }).eq("id", runId).in("status", ["queued", "running"]).select("id, user_id");
+  const { data, error } = await admin.from("workflow_runs").update({ next_wake_at: iso(nowMs) }).eq("id", runId).in("status", ["queued", "running"]).select("id, user_id, params");
   if (error) console.error(`workflow run ${runId}: poke failed: ${error.message}`);
-  const row = ((data ?? []) as { user_id?: string }[])[0];
-  if (row?.user_id) await wakeRun(runId, row.user_id);
+  const row = ((data ?? []) as { user_id?: string; params?: unknown }[])[0];
+  if (row?.user_id) await wakeRun(runId, row.user_id, null, runMachine(row.params));
 }
 
 /** The character pictures a PAID step sends — the `references` output of the run's first finished

@@ -18,12 +18,20 @@ import { basename, extname, resolve } from "node:path";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TYPES: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp" };
 
+/** one value as dotenv reads it: quoted = what is inside the quotes; unquoted = up to an inline " # comment", trimmed */
+export function envValue(raw: string): string {
+  const v = raw.trim();
+  const q = /^(['"])(.*?)\1/.exec(v);
+  if (q) return q[2];
+  return v.replace(/\s+#.*$/, "").trim();
+}
+
 function loadEnv(file: string): void {
   if (!existsSync(file)) return;
   for (const line of readFileSync(file, "utf8").split("\n")) {
-    const m = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/.exec(line);
+    const m = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$/.exec(line);
     if (!m || process.env[m[1]] !== undefined) continue;
-    process.env[m[1]] = m[2].replace(/^(['"])(.*)\1$/, "$2");
+    process.env[m[1]] = envValue(m[2]);
   }
 }
 
@@ -56,7 +64,7 @@ async function main(): Promise<void> {
   if (!reels.length) throw new Error("Name at least one reel (its URL on our storage).");
 
   // the modules after the settings (some read them as they load)
-  const [{ createAdminClient }, { putBytesToR2 }, { reelWorkflow }, { REEL_GATES }, { presetValuesFor }, { estimateRun }, { registry }, { createRun }, { wakeRun, wakeTaken, workerReady }, { missingProviderKey }, { providersOfRun }] = await Promise.all([
+  const [{ createAdminClient }, { putBytesToR2, R2_PUBLIC }, { reelWorkflow }, { REEL_GATES }, { presetValuesFor }, { estimateRun }, { registry }, { createRun }, { wakeRun, wakeTaken, workerReady, runMachine }, { missingProviderKey }, { providersOfRun }] = await Promise.all([
     import("@/lib/supabase/server"), import("@/lib/r2"), import("@/lib/reels/workflow"), import("@/lib/reels/definition"),
     import("@/lib/workflows/presets"), import("@/lib/workflows/estimate"), import("@/lib/workflows/nodes"), import("@/lib/workflows/store"),
     import("@/lib/workflows/worker"), import("@/lib/providerKeyStore"), import("@/lib/providers"),
@@ -65,7 +73,7 @@ async function main(): Promise<void> {
   const def = wf.definition;
   const admin = createAdminClient();
 
-  // a picture: a URL as it is, a file put on our storage (on --go; the dry run shows where it would go)
+  // a picture: a URL as it is, a file put on our storage (on --go; the dry run checks the values with the URL it will get)
   const picture = async (v: string, what: string): Promise<string> => {
     if (/^https:\/\//.test(v)) return v;
     const path = resolve(v);
@@ -74,7 +82,10 @@ async function main(): Promise<void> {
     const bytes = readFileSync(path);
     const name = basename(path).replace(/[^A-Za-z0-9._-]+/g, "-").slice(-80);
     const key = `uploads/${userId}/reel-refs/${createHash("sha256").update(bytes).digest("hex").slice(0, 8)}-${name}`;
-    if (!go) return `(would upload ${name} → ${key})`;
+    if (!go) {
+      console.log(`  would upload ${name} → ${key}`);
+      return `${R2_PUBLIC()}/${key}`;
+    }
     return (await putBytesToR2(key, bytes, type)).url;
   };
   const face = await picture(str("face"), "--face");
@@ -114,13 +125,15 @@ async function main(): Promise<void> {
       params: { source: "reels", note: `reel ${basename(new URL(clip).pathname)}`, characterId },
       stopAfter, estimate: est,
     });
-    const woke = await wakeRun(run.id, userId);
+    const woke = await wakeRun(run.id, userId, null, runMachine(run.params));
     console.log(`✓ ${clip} → run ${run.id} — up to $${est.usd.toFixed(2)}${wakeTaken(woke) ? "" : " (the wake failed: the minute tick takes it)"}`);
   }
   console.log(`${go ? "started" : "would start"}: up to $${total.toFixed(2)} in all`);
 }
 
-main().catch((e) => {
-  console.error(e instanceof Error ? e.message : String(e));
-  process.exit(1);
-});
+if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename)) {
+  main().catch((e) => {
+    console.error(e instanceof Error ? e.message : String(e));
+    process.exit(1);
+  });
+}
