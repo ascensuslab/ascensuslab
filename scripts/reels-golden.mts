@@ -10,6 +10,9 @@
 //   P  the take: a person's pick, else Neon's (counted over the takes it was sent), else the first that came back
 //   E  the launcher (scripts/reels-run.mts): its settings loader (inline comments and quotes as dotenv reads them), a
 //      reel's label, the estimate counted up to --stop-after
+//   R  the Reels page (RP1): a card's stage and pictures from its run (the outfit kept wins; a "Left out" error is its own
+//      stage), the counts, the prices (the judge left out of a reel's; Wan by the clips' seconds), the outfit's prompt
+//      (the reel's swap prompt + one sentence; a picture rides as Image 5), the outfit workflow validates, the hand-off
 //   npm run reels:golden        exit 0 = all passed; otherwise the failures, exit 1
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -21,6 +24,10 @@ import { captionBox, descCheck, motionCheck, pickTake, sceneCheck } from "@/lib/
 import { RECIPES, recipeForNewRun } from "@/lib/recipes";
 import { blurFilter, boxIn } from "@/lib/workflows/nodes/media";
 import { registry } from "@/lib/workflows/nodes";
+import { moneyWords, reelPricesOf } from "@/lib/reels/estimate";
+import { OUTFIT_MAX, outfitPrompt } from "@/lib/reels/outfit";
+import { batchLine, cardOf, cleanReason, readHandOff, readyForVideo, skipped, toCheck, videoPrice, type OutfitTry, type RunLite, type StepLite } from "@/lib/reels/pageModel";
+import { reelOutfitWorkflow } from "@/lib/reels/workflow";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const fx = (f: string) => readFileSync(join(here, "fixtures/reels/DUGb_lpjdil", f), "utf8");
@@ -120,6 +127,42 @@ const cut = upTo(EST, ORDER, "cutout");
 ok(cut.usd === 0.3 && cut.llmUsd === 0.2 && Math.abs(cut.paidUsd - 0.1) < 1e-9 && cut.steps.length === 5 && !cut.steps.some((x) => x.key === "video"), `E the estimate until the cut-out: $${cut.usd}`);
 ok(upTo(EST, ORDER, null) === EST && upTo(EST, ORDER, "nope") === EST, "E no stop: the whole estimate");
 ok(reelWorkflow().definition.steps.some((x) => x.key === "cutout") && keys.indexOf("cutout") < keys.indexOf("video"), "E the cut-out comes before Wan (--stop-after cutout renders nothing)");
+
+// ── R ── the Reels page
+{
+  const U = (n: string) => `https://storage.ascensuslab.com/w/${n}.jpg`;
+  const run = (over: Partial<RunLite> = {}): RunLite => ({ id: "r1", parentId: "b1", status: "paused", error: null, label: "DffDBMBI21b · @madison", resolution: "480p", reels: null, spent: 0.16, ...over });
+  const done = (key: string, outputs: Record<string, unknown>): StepLite => ({ key, status: "done", outputs, error: null });
+  const STEPS: StepLite[] = [done("keyframe", { url: U("kf") }), done("depth", { url: U("depth") }), done("picked", { url: U("swap") }), done("cutout", { url: U("cut") }), done("sceneCheck", { clipSeconds: 9 })];
+  const c = cardOf(run(), STEPS, []);
+  ok(c.stage === "check" && c.check === null && c.keyframe === U("kf") && c.swap === U("swap") && c.cutout === U("cut") && c.firstCutout === U("cut") && c.seconds === 9 && c.use === null, `R a reel paused after its cut-out is to check: ${JSON.stringify(c)}`);
+  ok(cardOf(run(), STEPS.filter((x) => x.key !== "cutout"), []).stage === "working", "R paused before the cut-out = still working");
+  ok(cardOf(run({ status: "queued" }), [], []).stage === "waiting" && cardOf(run({ status: "running" }), STEPS, []).stage === "rendering" && cardOf(run({ status: "done" }), [...STEPS, done("video", { url: "https://storage.ascensuslab.com/w/v.mp4" })], []).video === "https://storage.ascensuslab.com/w/v.mp4", "R queued = waiting, running after the cut-out = rendering, done = its video");
+  const left = cardOf(run({ status: "failed", error: 'Step "sceneCheck": Left out: two people in the reel' }), [], []);
+  ok(left.stage === "left-out" && left.error === "two people in the reel", `R a "Left out" reel is its own stage, its reason plain: ${left.error}`);
+  ok(cardOf(run({ status: "failed", error: "Atlas said no" }), [], []).stage === "failed" && cleanReason('Step "describe": Neon\'s answer is too short') !== null, "R any other failure = failed");
+  const tries: OutfitTry[] = [{ id: "o1", outfit: "a red dress", picture: null, status: "done", swap: U("o1s"), cutout: U("o1c"), error: null, at: "" }, { id: "o2", outfit: "jeans", picture: null, status: "running", swap: null, cutout: null, error: null, at: "" }];
+  const kept = cardOf(run({ reels: { check: "ok", use: "o1" } }), STEPS, tries);
+  ok(kept.swap === U("o1s") && kept.cutout === U("o1c") && kept.firstCutout === U("cut") && kept.use === "o1" && kept.check === "ok", "R the outfit kept is what the card (and the video) uses; the first stays");
+  ok(cardOf(run({ reels: { use: "o2" } }), STEPS, tries).use === null, "R an outfit not finished is never in use");
+  const applied = cardOf(run(), [...STEPS.filter((x) => x.key !== "picked" && x.key !== "cutout"), done("picked", { url: U("o1s"), first: U("swap") }), done("cutout", { url: U("o1c"), first: U("cut") })], []);
+  ok(applied.firstSwap === U("swap") && applied.firstCutout === U("cut") && applied.cutout === U("o1c"), "R once put in at Make videos, the reel's own swap and cut-out stay readable as first");
+  const cards = [cardOf(run({ reels: { check: "ok", use: "o1" } }), STEPS, [tries[0]]), cardOf(run({ id: "r2", reels: { check: "skip" } }), STEPS, []), { ...c, id: "r4" }, cardOf(run({ id: "r3", reels: { check: "ok" } }), STEPS, [tries[1]])];
+  ok(toCheck(cards).length === 1 && readyForVideo(cards).map((x) => x.id).join() === "r1" && skipped(cards).length === 1, "R the counts: to check, ready (no outfit still being made), skipped");
+  ok(batchLine(cards) === "1 to check · 2 OK · 1 skipped", `R the batch's line: ${batchLine(cards)}`);
+  const P = reelPricesOf(["trim", "scene", "swaps", "judge", "cutout", "video"], { "480p": { steps: [{ key: "scene", usd: 0.03 }, { key: "swaps", usd: 0.034 }, { key: "judge", usd: 0.02 }, { key: "cutout", usd: 0.02 }, { key: "video", usd: 0.84 }] }, "720p": { steps: [{ key: "video", usd: 1.68 }] } }, 14);
+  ok(P.cutout === 0.084 && P.outfit === 0.054 && P.perSecond["480p"] === 0.06 && P.perSecond["720p"] === 0.12, `R the prices (no judge with one take): ${JSON.stringify(P)}`);
+  ok(Math.abs(videoPrice([kept, { ...c, seconds: null }], "720p", P, 14) - (9 + 14) * 0.12) < 1e-9, "R Wan's price = the clips' seconds (unknown = the longest) × the price a second");
+  ok(moneyWords(0.084) === "8¢" && moneyWords(0.001) === "1¢" && moneyWords(2.76) === "$2.76" && moneyWords(0) === "$0", "R money in words");
+  const SP = "Image 1 is a depth map. Her outfit is a grey hoodie. no text.";
+  ok(outfitPrompt(SP, "  a red  dress. ", false) === `${SP} Her outfit: a red dress. She wears this outfit instead of the clothes described above.`, "R the outfit's words added to the reel's own swap prompt");
+  ok(outfitPrompt(SP, "", true).endsWith("Image 5 shows only the outfit she wears: she wears it instead of the clothes described above, and nothing else of Image 5 appears.") && outfitPrompt(SP, "the jeans", true).includes("she wears (the jeans):"), "R an outfit picture is Image 5");
+  ok(OUTFIT_MAX === 300, "R the outfit's words: at most 300");
+  const ow = reelOutfitWorkflow();
+  ok(ow.definition.steps.map((x) => x.key).join() === "swap,cutout" && !!RECIPES["reel-outfit"] && recipeForNewRun({ id: null, slug: "reel-outfit", version: 1 }) === RECIPES["reel-outfit"], "R the outfit workflow: a swap then a cut-out, its recipe registered");
+  const h = readHandOff("?reels=ig:a,ig:b,ig:a&for=c1");
+  ok(h?.ids.join() === "ig:a,ig:b" && h.forId === "c1" && readHandOff("?x=1") === null, "R the hand-off: the reels once each, the character");
+}
 
 if (fails.length) {
   console.log(`reels golden: ${pass} passed, ${fails.length} FAILED`);

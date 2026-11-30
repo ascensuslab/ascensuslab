@@ -129,6 +129,8 @@ async function readWorkflowRuns(sb: Supabase, limit: number): Promise<{ runs: Wf
     // BP9: a Blueprints try (its note) opens in Blueprints; the model its stamp names
     ...(isObj(r.params) && typeof r.params.note === "string" ? { note: r.params.note } : {}),
     ...(isObj(r.params) && typeof r.params.model === "string" ? { stampModel: r.params.model } : {}),
+    // RP1: a Reels batch says what it waits on
+    ...(isObj(r.params) && typeof r.params.source === "string" ? { source: r.params.source } : {}),
     created_at: String(r.created_at),
     started_at: (r.started_at as string | null) ?? null,
     ...(typeof r.started_by === "string" && r.started_by ? { startedBy: r.started_by } : {}),

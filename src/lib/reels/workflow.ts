@@ -7,6 +7,7 @@ import { registry } from "@/lib/workflows/nodes";
 import type { WorkflowDefinition } from "@/lib/workflows/types";
 import { validateDefinition } from "@/lib/workflows/validate";
 import { definition } from "./definition";
+import { outfitDefinition } from "./outfit";
 
 export type ReelWorkflow = { id: null; slug: string; name: string; version: number; definition: WorkflowDefinition };
 
@@ -28,4 +29,18 @@ export function reelWorkflow(): ReelWorkflow {
   const def = deepFreeze(r.definition);
   cached = { id: null, slug: def.slug ?? "reel", name: def.name, version: def.version, definition: def };
   return cached;
+}
+
+// RP1 (2026-11-30): "Reel · change outfit" (src/lib/reels/outfit.ts), validated the same way; its recipe is
+// src/lib/recipes/reelOutfit.ts (slug "reel-outfit")
+let outfitCached: ReelWorkflow | null = null;
+
+/** the validated outfit outline (throws with its errors when it is not valid) */
+export function reelOutfitWorkflow(): ReelWorkflow {
+  if (outfitCached) return outfitCached;
+  const r = validateDefinition(outfitDefinition, registry);
+  if (!r.ok) throw new Error(`The outfit workflow is not valid: ${r.errors.map((e) => `${e.path}: ${e.message}`).join("; ")}`);
+  const def = deepFreeze(r.definition);
+  outfitCached = { id: null, slug: def.slug ?? "reel-outfit", name: def.name, version: def.version, definition: def };
+  return outfitCached;
 }

@@ -91,6 +91,7 @@ import { WORKER_NOT_READY, runMachine, wakeTaken, workerReady } from "@/lib/work
 import type * as OpenRuns from "@/lib/workflows/openRuns";
 import { OPEN_IDS_MAX } from "@/components/feed/queuedRuns";
 import { PROVIDERS, noKeysText, providerOf, providersOf, providersOfRun, type ProviderId } from "@/lib/providers";
+import { upTo } from "@/lib/reels/estimate";
 import { actorOf, type TeamRole } from "@/lib/team";
 import type { CapRefusal } from "@/lib/memberCap";
 
@@ -656,7 +657,15 @@ const RUN_SHAPE = "Send the run as { inputs?, items?, concurrency?, presetId?, c
 /** what a run row's params say about who started it (RunParamsMeta): the run route's "studio"; PV1 (2026-10-30) — an
  *  unsaved definition from the Playground: "playground" + the model it stands for and the provider that serves it (the
  *  Playground's LLM strip reads its runs by them; History and a run's details name the provider) */
-export type RunStartMeta = { source: string; model?: string; provider?: ProviderId; blueprint?: Record<string, unknown>; studio?: Record<string, unknown> };
+export type RunStartMeta = {
+  source: string; model?: string; provider?: ProviderId; blueprint?: Record<string, unknown>; studio?: Record<string, unknown>;
+  /** RP1: a batch's per-item labels (the child's params.label) */
+  itemMeta?: { label: string; keys: string[] }[];
+  /** RP1: the estimate (the cap, the stamp, the answer) counted only up to stopAfter — the Reels page's cut-outs */
+  capAtStop?: boolean;
+  /** RP1: more of the run's params (the Reels page's `reels`) */
+  params?: Record<string, unknown>;
+};
 /** BP9: a Blueprints try's step context, kept on the run (params.blueprint) — an object of at most this many characters;
  *  ST1: a Studio try's page (params.studio) likewise */
 const BLUEPRINT_MAX = 24_000;
@@ -731,6 +740,22 @@ export function runDefinitionRoute(req: Request, given?: Given): Promise<Respons
       ...(isObj(stCtx) ? { studio: stCtx } : {}),
     };
     return startRun(d, user, admin, { body, ref: "", find: async () => found, meta });
+  });
+}
+
+/** RP1 (2026-11-30): the Reels page's runs — a system workflow that is not a built-in (the reel, the outfit change:
+ *  src/lib/reels/workflow.ts) run through THE ORDER (the keys, the member's cap, the worker), as the launcher's rows are
+ *  made. `body` is the run route's ({ inputs, items?, concurrency?, stopAfter?, characterId?, note?, dryRun? }); the
+ *  caller (src/lib/reels/server.ts) built it from checked values. */
+export function startSystemRun(
+  workflow: { slug: string; name: string; version: number; definition: WorkflowDefinition },
+  body: Obj,
+  meta: RunStartMeta,
+  given?: Given,
+): Promise<Response> {
+  return session(given, async (d, user, admin) => {
+    const found: Found = { ref: workflow.slug, id: null, slug: workflow.slug, name: workflow.name, version: workflow.version, definition: workflow.definition, row: null };
+    return startRun(d, user, admin, { body, ref: workflow.slug, find: async () => found, meta });
   });
 }
 
@@ -819,7 +844,8 @@ async function startRun(
   }
   // QP1: the price list's estimate, then each paid model step quoted on the user's own key (the stamped
   // cost.estimatedUsd is the quoted sum)
-  const est = await d.quoteRun(admin, user.id, await d.estimateRun(def, values, itemValues, registry), { def, inputs: values, items: itemValues });
+  const quoted = await d.quoteRun(admin, user.id, await d.estimateRun(def, values, itemValues, registry), { def, inputs: values, items: itemValues });
+  const est = meta.capAtStop && stopAfter ? upTo(quoted, def.steps.map((s) => s.key), stopAfter) : quoted;
   const workflow = { ref: found.id ?? found.slug, name: found.name, version: found.version };
   // PK1 (2026-10-30): every provider the run will bill (the EXPANDED steps that surely run — providersOfRun) needs the
   // user's own key: the dry run names what is missing, a run answers 428 before any row exists
@@ -860,6 +886,7 @@ async function startRun(
     workflow: { id: found.id, slug: found.slug, name: found.name, version: found.version, definition: def },
     inputs: values,
     ...(itemValues.length ? { items: itemValues } : {}),
+    ...(itemValues.length && meta.itemMeta?.length === itemValues.length ? { itemMeta: meta.itemMeta } : {}),
     ...(typeof c === "number" ? { concurrency: c } : {}),
     presetId: preset?.id ?? null,
     characterId,
@@ -867,6 +894,7 @@ async function startRun(
     params: {
       source: meta.source, note: note || null, characterId,
       ...(meta.model ? { model: meta.model } : {}), ...(meta.provider ? { provider: meta.provider } : {}), ...(meta.blueprint ? { blueprint: meta.blueprint } : {}), ...(meta.studio ? { studio: meta.studio } : {}),
+      ...(meta.params ?? {}),
     },
     stopAfter,
     estimate: est,

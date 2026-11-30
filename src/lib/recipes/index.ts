@@ -7,6 +7,7 @@ import { image } from "./image";
 import { imageEdit } from "./imageEdit";
 import { one } from "./one";
 import { reel } from "./reel";
+import { reelOutfit } from "./reelOutfit";
 import type { Recipe } from "./runtime";
 import { seedance } from "./seedance";
 import { upscale } from "./upscale";
@@ -14,7 +15,7 @@ import { video } from "./video";
 
 /** by slug — the built-ins' slugs, + `one` */
 export const RECIPES: Readonly<Record<string, Recipe>> = {
-  video, image, "image-edit": imageEdit, carousel, upscale, seedance, reel, one,
+  video, image, "image-edit": imageEdit, carousel, upscale, seedance, reel, "reel-outfit": reelOutfit, one,
 };
 
 /** an unsaved definition the `one` recipe runs: one step, keyed "run", with no `when` and no `map` */

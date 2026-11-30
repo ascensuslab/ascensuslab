@@ -68,6 +68,12 @@ export const APP_WORDS: Readonly<Record<string, string>> = {
   "POST /api/studio/templates": "Saved a template",
   "DELETE /api/studio/templates": "Deleted a template",
   "POST /api/blueprints/frame": "Took a frame",
+  // RP1 (2026-11-30): the Reels page
+  "PUT /api/reels/setup": "Set her reel pictures",
+  "POST /api/reels/start": "Made reel cut-outs",
+  "POST /api/reels/check": "Checked a reel",
+  "POST /api/reels/outfit": "Changed a reel's outfit",
+  "POST /api/reels/videos": "Made reel videos",
   "POST /api/trending/mark": "Marked done",
   "POST /api/trending/copy": "Copied a reel",
   "POST /api/trending/copy-run": "Started a copy",
