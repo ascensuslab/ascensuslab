@@ -9,8 +9,8 @@
 // CS1 (2026-11-30, Bartolic: "Character swap"): Image Studio's combos (src/lib/studio/combos.ts). With one picked, step 2
 // starts with the picture to reproduce (Neon and the depth model read it; the main model never gets it) and the depth map
 // (Image 1, locked first), then her pictures (from her Reels setup when she has one); a new step 3 "Meta prompt" (a meta
-// template, the text, "Write the prompt": one run of the depth model + Neon, polled — the depth map in the tray, Neon's
-// answer editable); step 4 the prompt, whose {{neon}} slot is filled with Neon's answer when sent. Generate is the main
+// template, the text, "Write the prompt": two one-step runs started at once, the depth model's and Neon's, each polled on
+// its own — the depth map in the tray the moment it is back, Neon's answer editable when it is); step 4 the prompt, whose {{neon}} slot is filled with Neon's answer when sent. Generate is the main
 // model's as before, with [depth map, her pictures] and the filled prompt; its stamp keeps the combo.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
@@ -23,14 +23,16 @@ import { panelOf } from "@/components/playground/modelPageView";
 import { Setting } from "@/components/playground/InputsPanel";
 import { characterAvatar, fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
 import { readModelInfo } from "@/lib/models/readInfo";
-import type { FieldSpec, ModelInfoAnswer } from "@/lib/models/types";
+import type { CatalogModel, FieldSpec, ModelInfoAnswer } from "@/lib/models/types";
 import { runShortId } from "@/lib/displayIds";
 import {
   TRIES, autoDurationOf, withAutoDuration, triesByTemplate, characterOfMedia, isShapeField, kindOfUrl, newDraft, openedDraft, picNumbers, readDraft, SMART_DURATION, ratioOf, sentSettings, stampOf, studioAuto, studioDefaults, studioShown, studioShownSettings, studioNoteOf, picUsed, usedPictures, withPicture, LAST_STUDIO_KEY, STUDIO_DEFAULT_MODEL, STUDIO_PATH, studioKindOf,
-  comboOn, comboSent, depthPic, prepStampOf, withCombo, withEngine,
-  type ComboState, type ComboWritten, type StudioDraft, type StudioKind, type StudioPic,
+  comboOn, comboSent, depthPic, prepStampOf, readPrepStamp, withCombo, withEngine,
+  type ComboJob, type ComboState, type ComboWritten, type StudioDraft, type StudioKind, type StudioPic,
 } from "@/lib/studio/play";
-import { CHARACTER_SWAP, COMBOS, NEON_SLOT, comboOf, prepDefinition, prepInputs, prepNoteOf, prepResultOf, wordCount } from "@/lib/studio/combos";
+import {
+  CHARACTER_SWAP, COMBOS, NEON_SLOT, NEON_WRITE_USD, PREP_PARTS, comboOf, depthDefinition, depthInputs, neonDefinition, neonInputs, prepNoteOf, prepResultOf, prepUsdOf, wordCount, type PrepPart,
+} from "@/lib/studio/combos";
 import { invalidate } from "@/lib/clientCache";
 import type { ProviderId } from "@/lib/providers";
 import { studioFieldsOf } from "@/lib/studio/freeSize";
@@ -78,6 +80,8 @@ const fitKind = (d0: StudioDraft, k: StudioKind, vids?: ReadonlySet<string>): St
 };
 /** CS1: the labels of her Reels pictures, in the recipe's order (face, bust grey, body circle grey) */
 const REELS_LABELS = ["Face", "Bust", "Body"];
+/** CS1b: one run of a write changed (the other kept) */
+const withJob = (w: ComboWritten, part: PrepPart, j: Partial<ComboJob>): ComboWritten => (w.jobs[part] ? { ...w, jobs: { ...w.jobs, [part]: { ...w.jobs[part]!, ...j } } } : w);
 function loadDraft(k: StudioKind, vids?: ReadonlySet<string>): StudioDraft {
   try {
     const raw = window.localStorage.getItem(storeKey(k)) ?? window.localStorage.getItem(OLD_STORE_KEY);
@@ -193,6 +197,12 @@ export default function StudioPlay({ studio, videoModels }: {
           return;
         }
         setDraftState(d);
+        // CS1: a "Write the prompt" run is not a try — the page opens on Character swap with its picture, meta prompt,
+        // depth map and Neon's answer (the other run of the write is read on)
+        if (readPrepStamp(v.studio)) {
+          toast({ kind: "ok", title: "Opened Character swap", detail: "The picture to reproduce, the meta prompt, the depth map and Neon's answer. Nothing is spent until you press Generate." });
+          return;
+        }
         setSel(runId);
         toast({ kind: "ok", title: `Opened try ${runShortId(runId)}`, detail: "Its model, prompt, pictures and settings. Nothing is spent until you press Generate." });
       })
@@ -454,100 +464,155 @@ export default function StudioPlay({ studio, videoModels }: {
       .catch(() => undefined);
   }, [comboId, charId, noHers, setDraft]);
 
-  // ── CS1 · step 3: "Write the prompt" = one run of the depth model + Neon on the picture to reproduce ──
+  // ── CS1 · step 3: "Write the prompt" = two runs started at the same moment (CS1b, Bartolic: "run in parallel", "this
+  // must be immediate"): the depth model's one-step run and Neon's — the Playground's own path, each read on its own ──
   const meta = on?.s.meta ?? "";
   const written = on?.s.written ?? null;
-  // its price before the press: the same run's dry run (free), read again a moment after the meta prompt changes
-  const prepKey = on && source && meta.trim() ? JSON.stringify({ definition: prepDefinition(on.c), inputs: prepInputs(source.url, meta), dryRun: true }) : "";
-  const [prepPrice, setPrepPrice] = useState<{ key: string; usd: number | null } | null>(null);
+  // the depth model as the app runs it (its fields make the depth run's definition and inputs)
+  const depthId = on?.c.depth ?? null;
+  const [depthModel, setDepthModel] = useState<CatalogModel | null>(null);
   useEffect(() => {
-    if (!prepKey) return;
+    if (!depthId) return;
+    let live = true;
+    readModelInfo(depthId)
+      .then((a) => live && setDepthModel(a.model))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [depthId]);
+  const depthM = depthModel && depthModel.id === depthId ? depthModel : null;
+  // the price before the press: the depth run's dry run (free) + Neon's measured line (combos.ts NEON_WRITE_USD — the
+  // quote's LLM rule misses the reasoning)
+  const depthIn = depthM && source ? depthInputs(depthM, source.url) : null;
+  const depthKey = depthM && depthIn ? JSON.stringify({ definition: depthDefinition(depthM), inputs: depthIn, dryRun: true }) : "";
+  const [depthPrice, setDepthPrice] = useState<{ key: string; usd: number | null } | null>(null);
+  useEffect(() => {
+    if (!depthKey) return;
     let live = true;
     const t = setTimeout(() => {
-      runDefinition(JSON.parse(prepKey))
+      runDefinition(JSON.parse(depthKey))
         .then((a) => {
           const usd = (a as DryRunAnswer).estimate?.usd;
-          if (live) setPrepPrice({ key: prepKey, usd: typeof usd === "number" && usd > 0 ? usd : null });
+          if (live) setDepthPrice({ key: depthKey, usd: typeof usd === "number" && usd > 0 ? usd : null });
         })
-        .catch(() => live && setPrepPrice({ key: prepKey, usd: null }));
+        .catch(() => live && setDepthPrice({ key: depthKey, usd: null }));
     }, 600);
     return () => {
       live = false;
       clearTimeout(t);
     };
-  }, [prepKey]);
-  const prepUsd = prepPrice && prepPrice.key === prepKey ? prepPrice.usd : null;
-  /** the last write, changed — only while it is still the one with this run id */
-  const patchWritten = useCallback(
-    (run: string, f: (w: ComboWritten) => ComboWritten) => setCombo((c) => (c.written && c.written.run === run ? { ...c, written: f(c.written) } : c)),
+  }, [depthKey]);
+  const depthUsd = depthPrice && depthPrice.key === depthKey ? depthPrice.usd : null;
+  /** the Write button's figure: both runs (Neon measured + the depth quote); `writeAt` = when the running ones started */
+  const writeUsd = prepUsdOf(PREP_PARTS, depthUsd);
+  const writeAt = written ? Math.max(0, ...PREP_PARTS.map((p) => (written.jobs[p]?.state === "working" ? (written.jobs[p]?.at ?? 0) : 0))) : 0;
+  /** one run of the write, changed — only while it is still the one with this id */
+  const patchJob = useCallback(
+    (part: PrepPart, run: string, f: (w: ComboWritten) => ComboWritten) => setCombo((c) => (c.written && c.written.jobs[part]?.run === run ? { ...c, written: f(c.written) } : c)),
     [setCombo],
   );
-  const writePrompt = async () => {
-    if (!draft || !on || on.working) return;
+  /** both runs (a write, or Write again: both replaced), or one alone (the one that failed) */
+  const writePrompt = async (parts: readonly PrepPart[] = PREP_PARTS) => {
+    if (!draft || !on || parts.some((p) => on.busy[p])) return;
     if (!source) return toast({ kind: "err", title: "Not sent", detail: "Pick the picture to reproduce first (step 2)." });
-    if (!meta.trim()) return toast({ kind: "err", title: "Not sent", detail: "The meta prompt is empty." });
-    const id = crypto.randomUUID();
-    // a write again on the same picture keeps the last depth map and answer on show until the new ones are in
+    if (parts.includes("neon") && !meta.trim()) return toast({ kind: "err", title: "Not sent", detail: "The meta prompt is empty." });
+    let dm = depthM;
+    if (parts.includes("depth") && !dm) {
+      try {
+        dm = (await readModelInfo(on.c.depth)).model;
+      } catch {
+        return toast({ kind: "err", title: "Not sent", detail: "The depth model could not be read. Try again in a moment." });
+      }
+    }
+    const dIn = dm ? depthInputs(dm, source.url) : null;
+    if (parts.includes("depth") && (!dm || !dIn)) return toast({ kind: "err", title: "Not sent", detail: "The depth model takes no picture here." });
+    // the parts written now start working (their old value goes: a new write replaces it); the other part stays
     const prev = written && written.source === source.url ? written : null;
-    setCombo((c) => ({ ...c, written: { source: source.url, run: id, at: Date.now(), state: "working", error: null, depth: prev?.depth ?? null, answer: prev?.answer ?? null } }));
+    const at = Date.now();
+    const jobs: Record<PrepPart, ComboJob | null> = { depth: prev?.jobs.depth ?? null, neon: prev?.jobs.neon ?? null };
+    for (const p of parts) jobs[p] = { run: crypto.randomUUID(), at, state: "working", error: null };
+    setCombo((c) => ({
+      ...c,
+      written: { source: source.url, depth: parts.includes("depth") ? null : (prev?.depth ?? null), answer: parts.includes("neon") ? null : (prev?.answer ?? null), jobs },
+    }));
     const guess = characterOfMedia([source.url, ...used.map((p) => p.url)]);
     const who = draft.characterId ?? (guess && characters?.some((c) => c.id === guess) ? guess : null);
-    try {
-      const out = (await runDefinition({
-        definition: prepDefinition(on.c),
-        inputs: prepInputs(source.url, meta),
-        id,
-        ...(who ? { characterId: who } : {}),
-        note: prepNoteOf(on.c),
-        studio: prepStampOf(on.c, source, meta, on.s.metaTemplate) as unknown as Record<string, unknown>,
-      })) as RunStartAnswer;
-      if (out.status === "failed" || out.status === "cancelled") {
-        const r = prepResultOf(out);
-        patchWritten(id, (w) => ({ ...w, state: "failed", error: r.error }));
+    const start = async (p: PrepPart) => {
+      const id = jobs[p]!.run;
+      const pair = jobs[p === "depth" ? "neon" : "depth"]?.run || null;
+      try {
+        const out = (await runDefinition({
+          definition: p === "depth" ? depthDefinition(dm!) : neonDefinition(on.c),
+          inputs: p === "depth" ? dIn! : neonInputs(source.url, meta),
+          id,
+          ...(who ? { characterId: who } : {}),
+          note: prepNoteOf(on.c, p),
+          stamp: p === "depth" ? { model: on.c.depth, provider: "atlas" } : { model: on.c.neon, provider: "openrouter" },
+          studio: prepStampOf(on.c, p, pair, source, meta, on.s.metaTemplate) as unknown as Record<string, unknown>,
+        })) as RunStartAnswer;
+        if (out.status === "failed" || out.status === "cancelled") {
+          const r = prepResultOf(p, out);
+          patchJob(p, id, (w) => withJob(w, p, { state: "failed", error: r.error }));
+        }
+      } catch (e) {
+        if (e instanceof WorkflowsApiError && e.status === 428) openProviderKeyDialog((e.missing?.[0] as ProviderId | undefined) ?? (p === "depth" ? "atlas" : "openrouter"));
+        patchJob(p, id, (w) => withJob(w, p, { state: "failed", error: e instanceof Error ? e.message : String(e) }));
       }
-    } catch (e) {
-      if (e instanceof WorkflowsApiError && e.status === 428) openProviderKeyDialog((e.missing?.[0] as ProviderId | undefined) ?? "openrouter");
-      patchWritten(id, (w) => ({ ...w, state: "failed", error: e instanceof Error ? e.message : String(e) }));
-    }
+    };
+    // both at the same moment
+    await Promise.all(parts.map(start));
   };
-  // the write's run, read every few seconds until it ends: the depth map as soon as its step is done, then Neon's answer
-  const pollRun = written?.state === "working" ? written.run : null;
-  const pollAt = written?.at ?? 0;
+  // each running part read every two seconds until it ends: the depth map the moment its run is done, Neon's answer the
+  // moment its run is
+  const pollKey = written
+    ? PREP_PARTS.flatMap((p) => {
+        const j = written.jobs[p];
+        return j && j.state === "working" && j.run ? [`${p}|${j.run}|${j.at}`] : [];
+      }).join(",")
+    : "";
   useEffect(() => {
-    if (!pollRun) return;
+    if (!pollKey) return;
     let live = true;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    const left = pollKey.split(",").map((x) => {
+      const [part, run, at] = x.split("|");
+      return { part: part as PrepPart, run, at: Number(at) || 0 };
+    });
     const look = async () => {
-      let ended = false;
-      try {
-        invalidate(WF_KEYS.run(pollRun));
-        const v = await getRun(pollRun);
-        if (!live) return;
-        const r = prepResultOf(v);
-        ended = r.state !== "working";
-        patchWritten(pollRun, (w) =>
-          r.state === "working"
-            ? r.depth && r.depth !== w.depth ? { ...w, depth: r.depth } : w
-            : r.state === "done"
-              ? { ...w, state: "done", error: null, depth: r.depth, answer: r.answer }
-              : { ...w, state: "failed", error: r.error },
-        );
-        if (r.state === "done") toast({ kind: "ok", title: "Neon wrote the prompt", detail: "The depth map is Image 1. Read Neon's answer, then Generate." });
-      } catch (e) {
-        // the run's row is written by the press: a moment of "not found" first is normal; for a minute, it is gone
-        if (e instanceof WorkflowsApiError && e.status === 404 && Date.now() - pollAt > 60_000) {
-          ended = true;
-          patchWritten(pollRun, (w) => ({ ...w, state: "failed", error: "The run was not found." }));
-        }
-      }
-      if (live && !ended) timer = setTimeout(() => void look(), 3000);
+      await Promise.all(
+        [...left].map(async (j) => {
+          let ended = false;
+          try {
+            invalidate(WF_KEYS.run(j.run));
+            const v = await getRun(j.run);
+            if (!live) return;
+            const r = prepResultOf(j.part, v);
+            if (r.state === "working") return;
+            ended = true;
+            patchJob(j.part, j.run, (w) => ({
+              ...withJob(w, j.part, { state: r.state, error: r.error }),
+              ...(r.state === "done" ? (j.part === "depth" ? { depth: r.value } : { answer: r.value }) : {}),
+            }));
+            if (r.state === "done" && j.part === "neon") toast({ kind: "ok", title: "Neon wrote the prompt", detail: "It fills the prompt's {{neon}} (step 4). Read it, then Generate." });
+          } catch (e) {
+            // the run's row is written by the press: a moment of "not found" first is normal; for a minute, it is gone
+            if (live && e instanceof WorkflowsApiError && e.status === 404 && (j.at === 0 || Date.now() - j.at > 60_000)) {
+              ended = true;
+              patchJob(j.part, j.run, (w) => withJob(w, j.part, { state: "failed", error: "The run was not found." }));
+            }
+          }
+          if (ended) left.splice(left.indexOf(j), 1);
+        }),
+      );
+      if (live && left.length) timer = setTimeout(() => void look(), 2000);
     };
-    timer = setTimeout(() => void look(), 2000);
+    timer = setTimeout(() => void look(), 1500);
     return () => {
       live = false;
       if (timer) clearTimeout(timer);
     };
-  }, [pollRun, pollAt, patchWritten]);
+  }, [pollKey, patchJob]);
   const setSetting = (name: string, v: FieldValue) =>
     setDraft((d) => {
       const cur = { ...(d.settings[d.model] ?? {}) };
@@ -646,7 +711,8 @@ export default function StudioPlay({ studio, videoModels }: {
   const v = shown ? tries.byId[shown.id] : undefined;
   const shownErr = shown ? (errs[shown.id] ?? (v?.status === "failed" ? v.error : null)) : null;
   const working = list.some((t) => !errs[t.id] && tries.byId[t.id]?.status !== "done" && tries.byId[t.id]?.status !== "failed");
-  const now = useNow(working);
+  // the clock runs while a try runs, or (CS1) while a write's runs do
+  const now = useNow(working || !!on?.working);
   const shownNo = shown ? list.length - list.indexOf(shown) : 0;
   const shownUrl = v?.status === "done" ? v.url : null;
   useAmbient(shownUrl && v?.kind === "image" ? thumbUrl(shownUrl, 400) : pics[0] && pics[0].kind === "image" ? thumbUrl(pics[0].url, 400) : null);
@@ -853,10 +919,10 @@ export default function StudioPlay({ studio, videoModels }: {
                           <button type="button" className="st-big" onClick={() => setLb(on.depth)} aria-label="See the depth map bigger" title="See it bigger">
                             <Media url={on.depth} kind="image" />
                           </button>
-                        ) : on.working ? (
+                        ) : on.busy.depth ? (
                           <span className="rs-skel" />
                         ) : (
-                          <span className="st-wait">Step 3</span>
+                          <span className={`st-wait${on.fails.depth ? " bad" : ""}`}>{on.fails.depth ? "Failed" : "Step 3"}</span>
                         )}
                         <span className="n">1</span>
                         <span className="n st-cap">Depth map</span>
@@ -997,7 +1063,7 @@ export default function StudioPlay({ studio, videoModels }: {
                 </div>
                 <div className="st-metaby">
                   <span>
-                    <b>{on.c.neonName}</b> reads the picture to reproduce with it and writes the prompt; the depth map is made in the same run.
+                    <b>{on.c.neonName}</b> reads the picture to reproduce with it and writes the prompt; the depth map is made at the same moment, in its own run.
                   </span>
                   {meta !== on.c.meta ? (
                     <button type="button" className="lnk" onClick={() => setCombo((c) => ({ ...c, meta: on.c.meta, metaTemplate: null }))} title={`Put ${on.c.name}'s own meta prompt back`}>
@@ -1018,28 +1084,52 @@ export default function StudioPlay({ studio, videoModels }: {
                   placeholder="What Neon is asked to write, looking at the picture to reproduce."
                 />
                 <div className="st-writerow">
-                  {on.answer && !on.working ? <span className="c">Written {written ? ago(written.at, now) : ""}</span> : <span className="c">{source ? "One run: the depth map, then Neon." : "Pick the picture to reproduce first (step 2)."}</span>}
+                  <span className="c">
+                    {!source ? (
+                      "Pick the picture to reproduce first (step 2)."
+                    ) : !written || written.source !== source.url ? (
+                      "Two runs at once: the depth map and Neon."
+                    ) : (
+                      <>
+                        <span className={on.fails.depth ? "bad" : undefined}>Depth map {on.busy.depth ? "…" : on.depth ? "✓" : on.fails.depth ? "failed" : "–"}</span>
+                        {" · "}
+                        <span className={on.fails.neon ? "bad" : undefined}>Neon {on.busy.neon ? "…" : on.answer !== null ? "✓" : on.fails.neon ? "failed" : "–"}</span>
+                      </>
+                    )}
+                  </span>
                   <span className="sp" />
                   <button
                     type="button"
                     className="bp-gen st-write"
                     onClick={() => void writePrompt()}
                     disabled={on.working || !source || !meta.trim()}
-                    title={prepUsd !== null ? `≈ ${money(prepUsd)}: the depth map on your Atlas key, Neon on your OpenRouter key` : "The depth map on your Atlas key, Neon on your OpenRouter key"}
+                    title={`${writeUsd !== null ? `≈ ${money(writeUsd)}: ` : ""}Neon ≈ ${money(NEON_WRITE_USD)} (measured on a real call: the picture, this meta prompt, reasoning) on your OpenRouter key + the depth map${depthUsd !== null ? ` ${money(depthUsd)}` : ""} on your Atlas key — both start at once`}
                   >
                     {Icon.spark(14)}
-                    {on.working ? `Writing · ${clock(Math.max(0, now - (written?.at ?? now)) / 1000)}` : on.answer ? "Write again" : "Write the prompt"}
-                    {prepUsd !== null && !on.working ? <span className="pr">≈ {money(prepUsd)}</span> : null}
+                    {on.working ? `Writing${writeAt ? ` · ${clock(Math.max(0, now - writeAt) / 1000)}` : "…"}` : on.answer !== null || on.depth ? "Write again" : "Write the prompt"}
+                    {writeUsd !== null && !on.working ? <span className="pr">≈ {money(writeUsd)}</span> : null}
                   </button>
                 </div>
-                {on.failed ? <div className="bp-err">{on.failed}</div> : null}
-                {on.answer !== null || on.working ? (
+                {PREP_PARTS.map((p) =>
+                  on.fails[p] ? (
+                    <div key={p} className="bp-err st-prepfail">
+                      <span>
+                        {p === "depth" ? "The depth map failed" : "Neon failed"}: {on.fails[p]}
+                      </span>
+                      <button type="button" className="lnk" onClick={() => void writePrompt([p])} disabled={on.busy[p]}>
+                        {p === "depth" ? "Make it again" : "Ask Neon again"}
+                        {prepUsdOf([p], depthUsd) !== null ? ` · ≈ ${money(prepUsdOf([p], depthUsd)!)}` : ""}
+                      </button>
+                    </div>
+                  ) : null,
+                )}
+                {on.answer !== null || on.busy.neon ? (
                   <div className="st-answer">
                     <div className="hd">
                       <span className="l">Neon&apos;s answer</span>
-                      <span className="c">{on.working && !on.answer ? "writing…" : `${wordCount(on.answer)} words · goes in the prompt's ${NEON_SLOT}`}</span>
+                      <span className="c">{on.busy.neon && on.answer === null ? "writing…" : `${wordCount(on.answer)} words · goes in the prompt's ${NEON_SLOT}`}</span>
                     </div>
-                    {on.working && !on.answer ? (
+                    {on.busy.neon && on.answer === null ? (
                       <div className="st-answerskel" aria-label="Neon is writing">
                         <span className="rs-skel" />
                         <span className="rs-skel" />
@@ -1053,7 +1143,7 @@ export default function StudioPlay({ studio, videoModels }: {
                           const x = e.target.value;
                           setCombo((c) => (c.written ? { ...c, written: { ...c.written, answer: x } } : c));
                         }}
-                        readOnly={on.working}
+                        readOnly={on.busy.neon}
                         rows={6}
                         aria-label="Neon's answer"
                       />
@@ -1104,7 +1194,7 @@ export default function StudioPlay({ studio, videoModels }: {
                 {cs.slot.has ? (
                   <>
                     <code>{NEON_SLOT}</code>
-                    <span>{cs.slot.missing ? (on?.working ? "= Neon's answer, still writing" : "= Neon's answer: write the prompt first (step 3)") : `= Neon's answer, ${wordCount(cs.answer)} words`}</span>
+                    <span>{cs.slot.missing ? (on?.busy.neon ? "= Neon's answer, still writing" : on?.fails.neon ? "= Neon's answer: Neon failed, ask again (step 3)" : "= Neon's answer: write the prompt first (step 3)") : `= Neon's answer, ${wordCount(cs.answer)} words`}</span>
                   </>
                 ) : (
                   <>

@@ -241,11 +241,6 @@ const NODES: NodeDef[] = [
     onSettle: async (r: SettledRow[]) => (r[0].status === "completed" ? { ok: true as const, outputs: { video: r[0].image_urls?.[0] ?? "v" } } : { ok: false as const, error: "failed" }),
   }),
 ];
-// CS1: stand-ins for a model call and an LLM call (a bundle's kinds), free, each echoing its input
-NODES.push(
-  mk("model", { inputs: [field("image")], outputs: [{ key: "url", type: "image" }], start: async (ctx, inp) => (started.push(`model:${ctx.runId}`), { ok: true, outputs: { url: `${inp.image}#depth` } }) }),
-  mk("llm", { inputs: [field("text")], outputs: [{ key: "text", type: "text" }], start: async (ctx, inp) => (started.push(`llm:${ctx.runId}`), { ok: true, outputs: { text: `${inp.text}!` } }) }),
-);
 const REGISTRY: NodeRegistry = Object.fromEntries(NODES.map((n) => [n.kind, n]));
 rows.setRunnerDefaults({ registry: REGISTRY, now: () => clock.t, ownerIds: async (_a, id) => [id] });
 
@@ -268,13 +263,6 @@ const CHAIN: WorkflowDefinition = {
 const EST = { usd: 0, llmUsd: 0, paidUsd: 0, estimated: false, items: 1, steps: [], text: "" };
 
 type Wf = { id: string | null; slug: string | null; name: string; version: number; definition: WorkflowDefinition };
-/** CS1: a bundle — a model step and an llm step side by side, each reading the run's inputs only (Image Studio's
- *  "Write the prompt": the depth map and Neon's answer in one run) */
-const BUNDLE: WorkflowDefinition = {
-  name: "Bundle", version: 1, inputs: [{ key: "text", type: "text" }],
-  steps: [{ key: "depth", kind: "model", with: { image: "$inputs.text" } }, { key: "describe", kind: "llm", with: { text: "$inputs.text" } }],
-  outputs: [{ key: "depth", from: "$steps.depth.outputs.url" }, { key: "text", from: "$steps.describe.outputs.text" }],
-} as unknown as WorkflowDefinition;
 const unsaved = (def: WorkflowDefinition): Wf => ({ id: null, slug: null, name: def.name, version: def.version, definition: def });
 async function mkRun(db: FakeDb, wf: Wf, o: { items?: Obj[]; itemMeta?: Any; concurrency?: number; userId?: string; inputs?: Obj; stopAfter?: string } = {}): Promise<WorkflowRunRow> {
   return store.createRun(admin(db), {
@@ -581,28 +569,11 @@ reset();
   check("a built-in at another version → refused", eq(await refused({ id: null, slug: "builtin:video", name: video.name, version: video.version + 1, definition: video }), want));
   check("an unsaved definition of two steps → refused", eq(await refused(unsaved(CHAIN)), want));
   check("an unsaved one-step definition whose step is not keyed \"run\" → refused", eq(await refused(unsaved({ ...ONE_ECHO, steps: [{ ...ONE_ECHO.steps[0], key: "x" }] } as WorkflowDefinition)), want));
-  check("CS1 an unsaved bundle of a model and an llm step side by side → one", runRow(db, (await mkRun(db, unsaved(BUNDLE), { inputs: { text: "p" } })).id).params.recipe === "one");
-  check("CS1 a bundle whose second step reads the first → refused (a chain)", eq(await refused(unsaved({ ...BUNDLE, steps: [BUNDLE.steps[0], { ...BUNDLE.steps[1], with: { text: "$steps.depth.outputs.url" } }] } as WorkflowDefinition)), want));
-  check("CS1 a bundle with a step of another kind → refused", eq(await refused(unsaved({ ...BUNDLE, steps: [BUNDLE.steps[0], { ...BUNDLE.steps[1], kind: "t.echo" }] } as WorkflowDefinition)), want));
   const parent = await mkRun(db, unsaved(ONE_ECHO), { items: [{ text: "1" }, { text: "2" }] });
   const kids = db.tables.workflow_runs.filter((r) => r.parent_run_id === parent.id);
   check("a batch: the parent and every item carry the recipe; the items wait (next_wake_at null), the parent is due",
     runRow(db, parent.id).params.recipe === "one" && kids.length === 2 && kids.every((k) => k.params.recipe === "one" && k.next_wake_at === null) && runRow(db, parent.id).next_wake_at === iso(T0));
   check("no lease is written (lease_token null)", db.tables.workflow_runs.every((r) => r.lease_token === null));
-}
-
-reset();
-{
-  // CS1: the bundle runs through the `one` recipe — its steps one after the other, each from the run's inputs
-  const db = new FakeDb();
-  const run = await mkRun(db, unsaved(BUNDLE), { inputs: { text: "pic" } });
-  const out = await runTask(run.id, UID, taskDeps(db, "task_bundle").deps);
-  const row = runRow(db, run.id);
-  const st = stepsOf(db, run.id);
-  check("CS1 a bundle runs: recipe one, done, depth then describe (each once), the run's outputs from both steps",
-    eq(out, { recipe: "one", outcome: "done" }) && eq(started, [`model:${run.id}`, `llm:${run.id}`]) && row.status === "done" && row.outputs?.depth === "pic#depth" && row.outputs?.text === "pic!" &&
-      st.length === 2 && st.every((x) => x.status === "done"),
-    { out, started, status: row.status, outputs: row.outputs, steps: st.map((x) => [x.key, x.status]) });
 }
 
 // ═══ F — the settle hook and the poke ═════════════════════════════════════════════════════════════════════════

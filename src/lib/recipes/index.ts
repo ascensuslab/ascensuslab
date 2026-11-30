@@ -1,10 +1,7 @@
 // The recipes (docs/RECIPES.md): a content strategy as code, run by src/lib/recipes/runtime.ts in the Trigger.dev task.
 // Every run is a recipe's run: store.ts createRun stamps params.recipe (a built-in → its recipe; an unsaved one-step run,
-// the Playground's model and LLM pages → `one`; CS1, 2026-11-30: an unsaved bundle of 2–4 model / llm steps side by side
-// — Image Studio's "Write the prompt", the depth map and Neon's answer in one run — → `one` too) and refuses a workflow no
-// recipe runs (a chain of steps reading each other is still refused).
+// the Playground's model and LLM pages → `one`) and refuses a workflow no recipe runs.
 import type { WorkflowDefinition } from "@/lib/workflows/types";
-import { refsIn } from "@/lib/workflows/resolve";
 import { carousel } from "./carousel";
 import { image } from "./image";
 import { imageEdit } from "./imageEdit";
@@ -20,19 +17,9 @@ export const RECIPES: Readonly<Record<string, Recipe>> = {
   video, image, "image-edit": imageEdit, carousel, upscale, seedance, reel, one,
 };
 
-/** the kinds a bundle's steps may be (CS1): a model call and an LLM call */
-const BUNDLE_KINDS: ReadonlySet<string> = new Set(["model", "llm"]);
-/** a bundle's most steps (CS1) */
-export const BUNDLE_MAX_STEPS = 4;
-/** an unsaved definition the `one` recipe runs: one step keyed "run" (the Playground's), or (CS1) a bundle of 2 to
- *  BUNDLE_MAX_STEPS model / llm steps that each read the run's inputs only (no step reads another's outputs); no step
- *  with `when` or `map` */
-const isOneStep = (def: WorkflowDefinition) => {
-  const steps = def.steps;
-  if (!steps.length || steps.some((s) => s.when !== undefined || s.map !== undefined)) return false;
-  if (steps.length === 1) return steps[0].key === "run";
-  return steps.length <= BUNDLE_MAX_STEPS && steps.every((s) => BUNDLE_KINDS.has(s.kind) && !refsIn(s.with ?? {}).some((r) => r.ref.startsWith("$steps")));
-};
+/** an unsaved definition the `one` recipe runs: one step, keyed "run", with no `when` and no `map` */
+const isOneStep = (def: WorkflowDefinition) =>
+  def.steps.length === 1 && def.steps[0].key === "run" && def.steps[0].when === undefined && def.steps[0].map === undefined;
 
 /** The recipe a NEW run of this workflow takes (each item's, in a batch, and the batch's own): a built-in
  *  (`builtin:<slug>`, no saved id) whose definition is the version the recipe was written against, or an unsaved

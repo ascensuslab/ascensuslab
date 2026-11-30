@@ -427,6 +427,11 @@ html.st-resizing,html.st-resizing *{cursor:ns-resize !important;user-select:none
 .st-writerow .c{min-width:0;font-size:11.5px;color:var(--m-mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .st-writerow .sp{flex:1}
 .bp-gen.st-write{flex:none;font-variant-numeric:tabular-nums}
+/* CS1b: the two runs' states in the row, a failed one with its own "again" */
+.st-writerow .c .bad,.st-lead .st-wait.bad{color:var(--m-red)}
+.bp-err.st-prepfail{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px}
+.bp-err.st-prepfail>span{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.bp-err.st-prepfail .lnk{flex:none;font-size:12px}
 .st-answer{display:flex;flex-direction:column;gap:6px}
 .st-answer>.hd{display:flex;align-items:baseline;gap:6px;min-width:0}
 .st-answer>.hd .l{font-size:12px;font-weight:600}

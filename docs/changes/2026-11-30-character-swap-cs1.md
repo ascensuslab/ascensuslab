@@ -22,18 +22,18 @@ answer>)`.
    then hers (2, 3, 4 …; reorder and untick as before). With her Reels setup (`workflow_presets` "reels:setup") and none
    of hers in yet, the tray fills with face, bust grey, body circle grey (new `GET /api/reels/setup?character=`).
 3. **Meta prompt (new).** A meta template menu, the meta prompt box, a line naming Neon, and **Write the prompt ·
-   ≈ $0.02** (the price is the same run's dry run, which is free). The press starts ONE run (`runDefinition`) of a two-step
-   definition, `prepDefinition`: the depth model on the picture, and an `llm` step (Neon: the picture first, edge 1600,
-   then the meta prompt, reasoning on). The page polls `getRun`: the depth map shows in the tray as soon as its step is
-   done, then **Neon's answer** (word count, editable; Write again replaces it). The run's stamp is `page: "prep"`, so it
-   never lists as a try; its note is "Studio · Character swap · Neon's prompt".
+   ≈ $0.065**. The press starts TWO runs at the same moment (CS1b, below): the depth model's and Neon's (the picture
+   first, edge 1600, then the meta prompt, reasoning on). Each is polled on its own: the depth map shows in the tray when
+   its run is done, **Neon's answer** (word count, editable) when Neon's is. Write again replaces both. Each run's stamp
+   is `page: "prep"`, so it never lists as a try; the notes are "Studio · Character swap · depth map" / "… · Neon's
+   prompt".
 4. **Prompt.** Today's box and templates. Under it: `{{neon}} = Neon's answer, N words`, or "write the prompt first
    (step 3)"; with no slot, "Neon's answer is not sent" plus *Use the Character swap prompt*. What is sent is the
    prompt with the slot filled.
 5. **Generate** (path unchanged): one Seedream run per try, images [depth map, hers in use, in order], the filled prompt;
    every try of the press reuses the same depth map and answer (no new Neon call). The stamp (`params.studio.combo`)
    keeps the combo id, the picture to reproduce, the depth map, the meta template and meta prompt, Neon's answer and the
-   write's run, so *Open in Studio* (`?open=`) restores the whole page; opening the write's run does too. The note reads
+   write's two runs, so *Open in Studio* (`?open=`) restores the whole page; opening either run of the write does too. The note reads
    "Studio · Character swap …". The try's side panel shows "Character swap · Seedream 5.5", the picture to reproduce,
    and what Seedream got (the depth map first, the prompt filled).
 
@@ -43,16 +43,13 @@ them; no prompt menu ever lists one (`fitsKind`: a kind-less template is never m
 under **Meta prompts**; their tries are the Character swap tries written with them, and they have no Studio or Engine
 chips. No migration.
 
-**Server changes (two, small).** (1) `src/lib/recipes/index.ts` + `one.ts`: an unsaved definition of 2–4 `model` /
-`llm` steps that each read only the run's inputs (none reads another's outputs; no `when` / `map`) now takes the `one`
-recipe, which runs its steps one after the other. Before, only a single step keyed "run" did, so the run-definition
-handler refused the two-step definition (400 "This workflow has no recipe."). Chains and other kinds are still
-refused. (2) `GET /api/reels/setup?character=<id>` reads her setup (`setupOf`), read only.
+**Server change (one, read only).** `GET /api/reels/setup?character=<id>` reads her setup (`setupOf`). The runs of a
+write are the Playground's own one-step runs; the recipes are untouched (CS1b took back the first version's bundle).
 
 **Files.** New: `src/lib/studio/combos.ts`, this page. Changed: `src/lib/studio/{play,templateKind,templates}.ts`,
 `src/components/studio/play/{StudioPlay,EnginePicker,TemplatePicker,TemplatesPage}.tsx`, `useTemplates.ts`,
-`play.css`, `enginePicker.css`, `src/lib/recipes/{index,one}.ts`, `src/app/api/reels/setup/route.ts`, the templates
-route's comment, `scripts/{studio-play,workflows-worker}-golden.mts`, `docs/{STUDIO,CODE_MAP,CHANGELOG}.md`. No wording in
+`play.css`, `enginePicker.css`, `src/app/api/reels/setup/route.ts`, the templates route's comment,
+`scripts/studio-play-golden.mts`, `docs/{STUDIO,CODE_MAP,CHANGELOG}.md`. No wording in
 `src/lib/wan/**` or `src/lib/reels/prompts.ts` changed. Old drafts in browser storage load as before (`combo` is
 optional).
 
@@ -68,3 +65,49 @@ page mounted in an esbuild harness with every call mocked (no paid call, nothing
 filled, the two template menus apart, the Templates page's Meta prompts section. 0 console errors, no page wider than
 the screen. The harness found that the client dropped the "meta" kind (`useTemplates` tidy), and that the Templates
 page's row strip widened the page at 390 (now `minmax(0,1fr)`); both are fixed.
+
+## CS1b · the write in parallel, and its honest price (same day, a follow-up commit)
+
+**Ask (Bartolic, today):** *"run in parallel"*, *"this must be immediate"*. The first version ran the depth map and Neon
+as one bundle on the `one` recipe, one step after the other, because Trigger's wait must never sit inside a
+`Promise.all` on the worker. CS1b drops the bundle and its server change (`src/lib/recipes/{index,one}.ts` and the four
+bundle checks in `workflows-worker-golden` are back as they were, 82/82).
+
+**Two ordinary runs, started together from the page.** "Write the prompt" makes two one-step definitions, the
+Playground's own path (`src/lib/workflows/oneStep.ts`), and starts both in one `Promise.all` in the browser:
+- **the depth map** = `depthDefinition(model)` = `modelDefinition(model, { advanced: true })`, inputs from the model's
+  picture field (`depthInputs`; the model's fields come from `/api/models/info`, read once), stamped for Atlas;
+- **Neon** = `neonDefinition(combo)` = `llmDefinition` on `parts` (json) + `reasoning` (boolean), inputs
+  `{ parts: [{ file: picture, kind: "image", image: { edge: 1600 } }, { text: meta }], reasoning: true }`, stamped for
+  OpenRouter.
+
+Each run carries `params.studio` = `{ v: 1, page: "prep", part, pair: <the other run's id>, combo, source, meta,
+metaTemplate }`, so neither lists as a try. The draft's `written` keeps both: `jobs: { depth, neon }`, each `{ run, at,
+state, error }`. The page polls each running job every 2 s; the depth map lands in the tray the moment its run is done,
+and Neon's answer when its run is done. The row reads "Depth map ✓ · Neon …". A failed run says which ("Depth map failed"
+/ "Neon failed: <why>") and offers *Make it again* or *Ask Neon again*, which starts that one run alone. Generate says what
+is missing in the same terms. Open in Studio on a try (whose stamp keeps `runs: { depth, neon }`) or on either run
+restores the page; opened from one run, the other (its `pair`) is read on. A 428 (no key) opens that provider's key
+dialog.
+
+**The honest price.** The dry run said ≈ $0.023; OpenRouter charged $0.062619 for the locked run's Neon call (carousel test
+2, source 2, step "describe" in `src/lib/tutorials/carouselSwap.ts`). Why the quote misses it
+(`src/lib/workflows/llmEstimate.ts`): it counts ⌈chars / 4⌉ + 1,000 tokens a picture in, and `maxTokens ?? 1,024` out,
+with no term for reasoning, which Neon bills as completion tokens. For this call that is 1,247 in + 1,024 out at $3 / $15
+per M = $0.019. The real charge, if the input was about as quoted, is ≈ 3,900 completion tokens: the ~180-word answer
+(≈ 250) plus ≈ 3,650 tokens of reasoning (fewer if the picture cost more than 1,000 tokens in). The quote cannot know reasoning tokens before the call, so Neon's line is now the
+measured cost (`NEON_WRITE_USD` in `src/lib/studio/combos.ts`, with a comment naming the run it comes from), shown with
+"≈". The depth map keeps its own dry-run quote ($0.002). **The button reads "Write the prompt ≈ $0.065"**; the retry
+links read "≈ $0.063" (Neon) and "≈ $0.002" (the depth map). The quote rule itself is unchanged (other LLM steps, the
+Playground and workflows quote as before).
+
+**Gates (CS1b).** tsc 0 · lint 0 errors · wan:golden 7/7 · reels:golden 103/103 · studio:play-golden 122/122 (the
+write's checks rewritten: both definitions and their inputs, both take `one` unchanged, the notes, a run read back per
+part, the price = the measured describe call + the depth quote and the rule ≈ 3× under it, the prep stamp's part and
+pair, Open in Studio from either run, each run busy / failed on its own and what Generate says, readDraft with junk
+jobs) · workflows:worker:golden 82/82 (the bundle checks gone with the bundle) · the others as in CS1 · build clean.
+The walk (the esbuild harness, every call mocked): Write pressed at 1440 light + dark; both runs started in the same
+millisecond (pages "prep", parts depth + neon, each naming the other); the depth map in the tray while Neon was still
+writing ("Depth map ✓ · Neon … · Writing 0:01"), then Neon's answer; one dry run only (the depth model); Neon failed
+→ "Ask Neon again · ≈ $0.063" starts Neon's run alone; at 390 the same. 0 console errors, no page wider than the
+screen.

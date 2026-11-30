@@ -653,18 +653,25 @@ combo = one more entry in `COMBOS`). Character swap = the carousel picture swap:
 with the meta prompt, Depth Anything V2 makes its depth map, Seedream 5.5 edit makes her in it. With the combo on the
 page has four steps: 1 Engine and character (the combo's main model's settings, price and Generate) · 2 Pictures (**To
 reproduce** first, never sent to the main model; then **Depth map** = Image 1, locked; then hers, prefilled from her
-Reels setup) · 3 **Meta prompt** (its own template menu, the box, "Write the prompt · ≈ price" = one run of
-`prepDefinition` = the depth step + the llm step; Neon's answer, editable) · 4 Prompt (`{{neon}}` = Neon's answer; what is
-sent is the slot filled).
+Reels setup) · 3 **Meta prompt** (its own template menu, the box, "Write the prompt · ≈ price" = two runs started at the
+same moment, CS1b; Neon's answer, editable) · 4 Prompt (`{{neon}}` = Neon's answer; what is sent is the slot filled).
 - **The draft** (`studio-play:v1:image`) carries `combo` = `{ id, source, meta, metaTemplate, written }` (`written` = the
-  last write: its picture, run, state, depth map, answer; it counts only while its picture is still the one to
-  reproduce). Optional, so older drafts read back as they were (`readDraft`). A plain engine picked turns the combo off
+  last write: its picture, the depth map, the answer, and `jobs` = `{ depth, neon }`, each `{ run, at, state, error }`;
+  it counts only while its picture is still the one to reproduce). Optional, so older drafts read back as they were (`readDraft`). A plain engine picked turns the combo off
   and keeps it (`withEngine`).
-- **The stamp** of a combo try adds `combo` = `{ id, source, depth, meta, metaTemplate, answer, run }`; `prompt` stays as
-  typed (with `{{neon}}`), the filled one is the run's input (`stampSent` rebuilds it). The write's own run is stamped
-  `{ v: 1, page: "prep", combo, source, meta, metaTemplate }`, so it is never a try; `openedDraft` restores the page
-  from either.
+- **The stamp** of a combo try adds `combo` = `{ id, source, depth, meta, metaTemplate, answer, runs: { depth, neon } }`;
+  `prompt` stays as typed (with `{{neon}}`), the filled one is the run's input (`stampSent` rebuilds it). Each run of a
+  write is stamped `{ v: 1, page: "prep", part: "depth" | "neon", pair: <the other run's id>, combo, source, meta,
+  metaTemplate }`, so it is never a try; `openedDraft` restores the page from a try or from either run (the other run,
+  its `pair`, is read on).
 - **Meta prompt templates** = `values.kind` "meta" in the prompt templates' store: only step 3's menu lists them, the
   prompt menus never (`fitsKind`); /studio/templates lists them under "Meta prompts".
-- **The run.** The `one` recipe runs an unsaved bundle of 2–4 independent `model` / `llm` steps one after the other
-  (`src/lib/recipes/index.ts` `isOneStep`); a chain is still refused.
+- **The write (CS1b): two runs, in parallel.** "Write the prompt" starts, at the same moment from the page, the depth
+  model's one-step run (`depthDefinition` = the Playground's `modelDefinition`, its picture field from the model's info)
+  and Neon's (`neonDefinition` = `llmDefinition` on `parts` [the picture at edge 1600, the meta prompt] + `reasoning`
+  on). Both take the `one` recipe as they are; no server change. Each is polled on its own: the depth map lands in the
+  tray when its run is done, Neon's answer when Neon's is. A failed run says which ("Depth map failed" / "Neon failed")
+  and is started again alone (*Make it again* / *Ask Neon again*); Write again replaces both.
+- **The price on Write** = Neon's line + the depth run's dry run ($0.002). Neon's line is the MEASURED cost of the
+  locked run's describe call ($0.062619, `NEON_WRITE_USD`, carousel test 2 in `src/lib/tutorials/carouselSwap.ts`),
+  because the quote's LLM rule has no reasoning term and says $0.019 for this call. The button reads "≈ $0.065".
