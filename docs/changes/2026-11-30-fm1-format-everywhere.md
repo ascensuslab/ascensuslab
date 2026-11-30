@@ -31,14 +31,15 @@ list of "W*H" values, one per (format, class) the model's own rules allow, so Sh
   (the schema's own "common sizes") · Qwen 3.0 / 3.0 Pro edit 1K 1088*1440 only (both readings cap a side at 1440;
   only 1:1 reaches 2K, 1440*1440) · Qwen 3.0 t2i 2K 1536*2048 · 1K 880*1184. No 4K for Flux 2 / Qwen (their max is 2K-class).
 - Wan 2.7 / 2.7 Pro image-edit (size = 1K / 2K only, the output follows picture 1's format): a muted note under the
-  segment, "Format follows picture 1". Nothing else changes for them.
+  segment, "Format follows picture 1". Nothing else changes for them. **Superseded by FM2** (the note is gone; they get
+  the format tiles + 1K / 2K, sent as "W*H": `2026-11-30-fm2-wan27-format.md`).
 - Price: the estimate is read from the very inputs Generate sends (unchanged path). Past tries: SZ1 reads "1248*1648" as
   2K, pixels in the tip.
 
 **Test switch (commit FM1-test, on top).** `localStorage["rs.studio.wan27fmt"] === "1"` (read in try/catch; anything
 else = exactly the above): Wan 2.7 / 2.7 Pro image-edit get the format tiles + 1K / 2K and send `size` as "W*H" under
 Alibaba's upstream rule — total pixels 768*768–2048*2048, ratio 1:8–8:1, sides ×16 (3:4: 2K 1776*2352, 1K 880*1184).
-To be confirmed by one real run (Adam); then promoted (flag removed) or reverted (one commit).
+To be confirmed by one real run (Adam); then promoted (flag removed) or reverted (one commit). Promoted: FM2.
 
 **Scope.** `StudioPlay` (`/studio/images`) only. Playground, Edit, Blueprints, Carousel unchanged (they keep Atlas's
 raw field). Stored rows never rewritten; an old try's "1024*1024" still sends as it was (no tile lit).

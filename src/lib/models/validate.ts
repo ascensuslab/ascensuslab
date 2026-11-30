@@ -33,7 +33,7 @@
 
 import { MEDIA_FAMILIES, mediaTypeRefusal } from "@/lib/mediaTypes";
 import { ownStoragePathError } from "@/lib/upscaleStart";
-import { WAN27_RULE, wan27FollowsPicture } from "@/lib/studio/freeSize";
+import { WAN27_RULE, isWan27ImageEdit } from "@/lib/studio/freeSize";
 import type { CatalogModel, FieldSpec, ModelEstimate, PriceRow } from "./types";
 
 type Obj = Record<string, unknown>;
@@ -81,11 +81,12 @@ const listOf = (opts: NonNullable<FieldSpec["options"]>) => {
 
 /** The caller's inputs → the provider's body, or every reason it cannot be sent. `opts.ownerIds` = the account's
  *  owner-id set the file values are checked against (storageOwners.ts); absent = userId alone. */
-// FM1-test (temporary): Wan 2.7 / 2.7 Pro image-edit's `size` also takes a pixel size "W*H" (Alibaba's upstream rule:
-// total pixels 768*768–2048*2048, ratio 1:8–8:1) on top of Atlas's "1K" / "2K", so the Studio's test switch
-// (lib/studio/freeSize WAN27_FMT_KEY) reaches Atlas. Every other model and field: the enum only. Remove or promote with it.
+// FM2: Wan 2.7 / 2.7 Pro image-edit's `size` also takes a pixel size "W*H" (Alibaba's upstream rule: total pixels
+// 768*768–2048*2048, ratio 1:8–8:1) on top of Atlas's "1K" / "2K" — what the Image Studio sends (lib/studio/freeSize
+// WAN27_RULE). Verified on Atlas 2026-11-30 with wan-2.7-pro image-edit "1536*2720" (a 1536×2720 picture back); plain
+// wan-2.7 image-edit not tested, same upstream rule. Every other model and field: the enum only.
 export function wan27PixelSize(modelId: string | undefined, field: string, v: unknown): boolean {
-  if (field !== "size" || !modelId || !wan27FollowsPicture(modelId) || typeof v !== "string") return false;
+  if (field !== "size" || !modelId || !isWan27ImageEdit(modelId) || typeof v !== "string") return false;
   const m = /^(\d+)\*(\d+)$/.exec(v);
   if (!m) return false;
   const w = Number(m[1]);
