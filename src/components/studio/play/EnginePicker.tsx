@@ -18,6 +18,8 @@
 // only (one list, Search within it), plus the engine in use when it is not one of them; with nothing starred it is the
 // full menu. "Show all models" (off by default, for everyone; only owners star) turns the full menu on. Typing
 // turns the panel into one flat list of every variant. Edit and Blueprints keep Blueprints' ModelMenu.
+// CS1 (2026-11-30, Bartolic: "Character swap"): Image Studio passes its combos (lib/studio/combos.ts) — engines made of
+// more than one model — listed first under "Combos" in every menu (and in Search); the trigger names the combo.
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { modelLabel } from "@/lib/blueprints";
@@ -31,6 +33,7 @@ import Star from "@/components/playground/Star";
 import { STAR_PATH } from "@/components/playground/catalogView";
 import { useTeam } from "@/lib/useTeam";
 import { useIsPhone } from "@/lib/useIsPhone";
+import type { StudioCombo } from "@/lib/studio/combos";
 import AnchoredPop from "@/components/ui/AnchoredPop";
 import { Icon } from "@/components/blueprints/bits";
 
@@ -63,6 +66,20 @@ const readSpecs = (kit: EngineKit) =>
     { ttlMs: SPECS_TTL },
   );
 
+/** a combo's mark: stacked layers (no maker's logo — it is several models) */
+function ComboMark({ size = 24 }: { size?: number }) {
+  const n = Math.round(size * 0.6);
+  return (
+    <span className="vp-mark vp-combomk" style={{ width: size, height: size }} aria-hidden>
+      <svg width={n} height={n} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+        <path d="M12 4l8 4-8 4-8-4z" />
+        <path d="M4 12l8 4 8-4" />
+        <path d="M4 16l8 4 8-4" />
+      </svg>
+    </span>
+  );
+}
+
 function Mark({ family, size = 24, icon = "film" }: { family: VideoFamily | null; size?: number; icon?: EngineKit["icon"] }) {
   return (
     <span className="vp-mark" style={{ width: size, height: size }} aria-hidden>
@@ -90,7 +107,14 @@ function Row({ main, acts, lit = false, onEnter, onLeave }: { main: ReactNode; a
 }
 
 
-export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind; value: string; onPick: (id: string) => void }) {
+export default function EnginePicker({ kind, value, onPick, combos = [] }: {
+  kind: EngineKind;
+  /** a model id, or a combo's id (CS1) */
+  value: string;
+  onPick: (id: string) => void;
+  /** CS1: the combos listed first (Image Studio's) */
+  combos?: readonly StudioCombo[];
+}) {
   const kit = ENGINE_KITS[kind];
   const btn = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -127,7 +151,8 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
   const { groups, versions } = useMemo(() => kit.build(all ?? []), [kit, all]);
   const byId = useMemo(() => new Map(versions.map((v) => [v.id, v] as const)), [versions]);
   const cur = byId.get(value) ?? null;
-  const curName = cur?.name ?? kit.dailyLabel(value) ?? modelLabel(value);
+  const combo = combos.find((c) => c.id === value) ?? null;
+  const curName = combo?.name ?? cur?.name ?? kit.dailyLabel(value) ?? modelLabel(value);
   const { featured, rest } = useMemo(() => kit.split(groups), [kit, groups]);
   const needle = q.trim();
   const found = needle ? versions.filter((v) => versionMatches(v, needle)) : [];
@@ -145,6 +170,8 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
   const hit = (v: VideoVersion) => !needle || versionMatches(v, needle);
   const shortList = shortMenu ? favs.filter(hit) : [];
   const inUse = shortMenu && cur && !favs.some((v) => v.id === cur.id) && hit(cur) ? cur : null;
+  /** CS1: the combos the panel lists (Search within them) */
+  const comboList = combos.filter((c) => !needle || `${c.name} ${c.line}`.toLowerCase().includes(needle.toLowerCase()));
   const sideGroup = phone ? drilled : side;
   // a family's models: a handful of rows, rebuilt per render (cheap); the React Compiler memoizes the component
   const models = sideGroup ? modelsOf(sideGroup.versions) : [];
@@ -303,6 +330,27 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
       </>
     );
   };
+  /** CS1: a combo as a row — its mark, its name, "Combo" and what it is made of */
+  const comboRow = (c: StudioCombo) => {
+    const on = c.id === value;
+    const main = (
+      <button type="button" role="option" aria-selected={on} className={`bp-mrow vp-ver vp-combo${on ? " on" : ""}`} title={`${c.name}: ${c.line}`} onClick={() => pick(c.id)}>
+        <ComboMark />
+        <span className="tx">
+          <span className="n">{c.name}</span>
+          <span className="vp-chips">
+            <span className="md">Combo</span>
+            <span className="vp-chip">{c.line}</span>
+          </span>
+        </span>
+        <span className="ck">{on ? Icon.check(13) : null}</span>
+      </button>
+    );
+    return <Row key={c.id} main={main} acts={[]} onEnter={() => later(() => setVariantsOf(null))} onLeave={restOff} />;
+  };
+  const comboRows = comboList.length
+    ? [<div key="combos:hd" className="bp-mgrp">Combos</div>, ...comboList.map(comboRow)]
+    : [];
   const familyRow = (g: FamilyGroup) => {
     const mine = cur?.family.key === g.family.key;
     const lit = !phone && side?.family.key === g.family.key;
@@ -336,20 +384,22 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
   if (shortMenu) {
     body = (
       <div className="vp-col vp-flat" role="listbox" aria-label="Team favourites">
+        {comboRows}
         {shortList.length ? <div className="bp-mgrp">Team favourites</div> : null}
         {shortList.map((v) => versionRow(v, true))}
         {inUse ? <div className="bp-mgrp">In use</div> : null}
         {inUse ? versionRow(inUse, true) : null}
-        {!shortList.length && !inUse ? <div className="bp-mnone">Nothing matches “{needle}”</div> : null}
+        {!shortList.length && !inUse && !comboList.length ? <div className="bp-mnone">Nothing matches “{needle}”</div> : null}
       </div>
     );
   } else if (needle) {
     body = (
       <div className="vp-col vp-flat" role="listbox" aria-label="Models">
+        {comboRows}
         {found.length ? <div className="bp-mgrp">{found.length === 1 ? "1 model" : `${found.length} models`}</div> : null}
         {found.map((v) => versionRow(v, true))}
         {loading}
-        {all !== null && !found.length ? <div className="bp-mnone">Nothing matches “{needle}”</div> : null}
+        {all !== null && !found.length && !comboList.length ? <div className="bp-mnone">Nothing matches “{needle}”</div> : null}
       </div>
     );
   } else if (drilled && opened) {
@@ -384,6 +434,7 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
     body = (
       <div className={`vp-cols${opened ? " three" : ""}`}>
         <div className="vp-col" role="listbox" aria-label="Models">
+          {comboRows}
           {favs.length ? <div className="bp-mgrp">Favourites</div> : null}
           {favs.map((v) => versionRow(v, true))}
           {featured.length ? <div className="bp-mgrp">Featured</div> : null}
@@ -426,12 +477,12 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
         aria-label={`Engine: ${curName}. Change engine`}
         onClick={toggle}
       >
-        <Mark family={cur?.family ?? null} size={30} icon={kit.icon} />
+        {combo ? <ComboMark size={30} /> : <Mark family={cur?.family ?? null} size={30} icon={kit.icon} />}
         <span className="tx">
           <span className="k">Engine</span>
           <span className="n">
             <span className="v">{curName}</span>
-            {cur ? <span className="nt">{cur.mode}</span> : null}
+            {combo ? <span className="nt">Combo</span> : cur ? <span className="nt">{cur.mode}</span> : null}
           </span>
         </span>
         <span className="vp-tch">{Icon.chevron(12)}</span>

@@ -6,7 +6,7 @@
 //   saveTemplate(admin, account, { id?, name, prompt, characters?, engines?, kind? }) → the template (id = update that one; ST2c:
 //       characters = the character tags; TE1: engines = the video engine families — each left out on an update = kept as
 //       it was; an update merges into the row's values, so no other key is lost; TE2: kind = "image" | "video", the
-//       Studio it belongs in — null clears it (both Studios), left out on an update = kept)
+//       Studio it belongs in — null clears it (both Studios), left out on an update = kept; CS1: "meta" = a meta prompt)
 //   deleteTemplate(admin, account, id)              → whether one was deleted
 
 import { randomUUID } from "node:crypto";
@@ -53,7 +53,7 @@ export async function saveTemplate(admin: SupabaseClient, account: string, input
   if (refused) throw new TemplateRefusal(refused);
   if (input.characters !== undefined && !Array.isArray(input.characters)) throw new TemplateRefusal("characters is a list of character ids.");
   if (input.engines !== undefined && !Array.isArray(input.engines)) throw new TemplateRefusal("engines is a list of engine families.");
-  if (input.kind !== undefined && input.kind !== null && !readTemplateKind(input.kind)) throw new TemplateRefusal('kind is "image", "video" or null.');
+  if (input.kind !== undefined && input.kind !== null && !readTemplateKind(input.kind)) throw new TemplateRefusal('kind is "image", "video", "meta" or null.');
   // TE2: undefined = keep (an update) / none (a new one); null = none (both Studios)
   const kind = input.kind === undefined ? undefined : readTemplateKind(input.kind);
   const characters = input.characters === undefined ? null : readTemplateCharacters(input.characters);

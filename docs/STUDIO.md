@@ -646,3 +646,25 @@ round: Video's Model seg. Code: `src/lib/imageEdit/models.ts` (the three models'
 - Gates: `studio:ui-golden` AR2 (the table = the fixtures' schemas, the tags, the price words, the bodies, the store, the stage,
   the renders, OS1); `workflows:builtins-golden` AR2; `workflows:routes-golden` IM AR2; `quote:golden` D (Image · Edit); the
   walk `design/showcase/ar2-walk.mjs` (36 checks: daniel at 1440 light + dark and 390; the edit dry runs mocked in the page).
+
+## Character swap (CS1, 2026-11-30 — `docs/changes/2026-11-30-character-swap-cs1.md`)
+Image Studio's first **combo**: an engine made of more than one model (`src/lib/studio/combos.ts`, plain data; another
+combo = one more entry in `COMBOS`). Character swap = the carousel picture swap: Neon describes the picture to reproduce
+with the meta prompt, Depth Anything V2 makes its depth map, Seedream 5.5 edit makes her in it. With the combo on the
+page has four steps: 1 Engine and character (the combo's main model's settings, price and Generate) · 2 Pictures (**To
+reproduce** first, never sent to the main model; then **Depth map** = Image 1, locked; then hers, prefilled from her
+Reels setup) · 3 **Meta prompt** (its own template menu, the box, "Write the prompt · ≈ price" = one run of
+`prepDefinition` = the depth step + the llm step; Neon's answer, editable) · 4 Prompt (`{{neon}}` = Neon's answer; what is
+sent is the slot filled).
+- **The draft** (`studio-play:v1:image`) carries `combo` = `{ id, source, meta, metaTemplate, written }` (`written` = the
+  last write: its picture, run, state, depth map, answer; it counts only while its picture is still the one to
+  reproduce). Optional, so older drafts read back as they were (`readDraft`). A plain engine picked turns the combo off
+  and keeps it (`withEngine`).
+- **The stamp** of a combo try adds `combo` = `{ id, source, depth, meta, metaTemplate, answer, run }`; `prompt` stays as
+  typed (with `{{neon}}`), the filled one is the run's input (`stampSent` rebuilds it). The write's own run is stamped
+  `{ v: 1, page: "prep", combo, source, meta, metaTemplate }`, so it is never a try; `openedDraft` restores the page
+  from either.
+- **Meta prompt templates** = `values.kind` "meta" in the prompt templates' store: only step 3's menu lists them, the
+  prompt menus never (`fitsKind`); /studio/templates lists them under "Meta prompts".
+- **The run.** The `one` recipe runs an unsaved bundle of 2–4 independent `model` / `llm` steps one after the other
+  (`src/lib/recipes/index.ts` `isOneStep`); a chain is still refused.

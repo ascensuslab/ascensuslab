@@ -6,6 +6,12 @@
 // sent exactly as typed (@ names a picture), the model's settings, the tries per press and Generate. The right side:
 // the try on show and every Studio try below it. A Generate is the Playground's one-step run with the page stamped on
 // it (src/lib/studio/play.ts), so its results show "Open in Studio" and open here again (?open=<run>).
+// CS1 (2026-11-30, Bartolic: "Character swap"): Image Studio's combos (src/lib/studio/combos.ts). With one picked, step 2
+// starts with the picture to reproduce (Neon and the depth model read it; the main model never gets it) and the depth map
+// (Image 1, locked first), then her pictures (from her Reels setup when she has one); a new step 3 "Meta prompt" (a meta
+// template, the text, "Write the prompt": one run of the depth model + Neon, polled — the depth map in the tray, Neon's
+// answer editable); step 4 the prompt, whose {{neon}} slot is filled with Neon's answer when sent. Generate is the main
+// model's as before, with [depth map, her pictures] and the filled prompt; its stamp keeps the combo.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
@@ -21,11 +27,15 @@ import type { FieldSpec, ModelInfoAnswer } from "@/lib/models/types";
 import { runShortId } from "@/lib/displayIds";
 import {
   TRIES, autoDurationOf, withAutoDuration, triesByTemplate, characterOfMedia, isShapeField, kindOfUrl, newDraft, openedDraft, picNumbers, readDraft, SMART_DURATION, ratioOf, sentSettings, stampOf, studioAuto, studioDefaults, studioShown, studioShownSettings, studioNoteOf, picUsed, usedPictures, withPicture, LAST_STUDIO_KEY, STUDIO_DEFAULT_MODEL, STUDIO_PATH, studioKindOf,
-  type StudioDraft, type StudioKind, type StudioPic,
+  comboOn, comboSent, depthPic, prepStampOf, withCombo, withEngine,
+  type ComboState, type ComboWritten, type StudioDraft, type StudioKind, type StudioPic,
 } from "@/lib/studio/play";
+import { CHARACTER_SWAP, COMBOS, NEON_SLOT, comboOf, prepDefinition, prepInputs, prepNoteOf, prepResultOf, wordCount } from "@/lib/studio/combos";
+import { invalidate } from "@/lib/clientCache";
+import type { ProviderId } from "@/lib/providers";
 import { studioFieldsOf } from "@/lib/studio/freeSize";
 import { thumbUrl } from "@/lib/thumb";
-import { WorkflowsApiError, getRun, runDefinition, type RunStartAnswer } from "@/lib/workflows/client";
+import { WF_KEYS, WorkflowsApiError, getRun, runDefinition, type DryRunAnswer, type RunStartAnswer } from "@/lib/workflows/client";
 import { modelDefinition } from "@/lib/workflows/oneStep";
 import { useAmbient } from "@/components/shell/Ambient";
 import { openProviderKeyDialog } from "@/components/shell/KeyMeta";
@@ -61,8 +71,13 @@ const WAN_PRIME = "alibaba/wan-3.0-prime/reference-to-video";
 const TRENDING_ROW = 12;
 
 /** a page in the right Studio: a model of the other kind → this Studio's own; no videos in the picture Studio */
-const fitKind = (d: StudioDraft, k: StudioKind, vids?: ReadonlySet<string>): StudioDraft =>
-  studioKindOf(d.model, vids) === k ? d : { ...d, model: STUDIO_DEFAULT_MODEL[k], pictures: k === "image" ? d.pictures.filter((p) => p.kind === "image") : d.pictures };
+const fitKind = (d0: StudioDraft, k: StudioKind, vids?: ReadonlySet<string>): StudioDraft => {
+  // CS1: combos are Image Studio's
+  const d = k === "video" && d0.combo?.id ? { ...d0, combo: { ...d0.combo, id: null } } : d0;
+  return studioKindOf(d.model, vids) === k ? d : { ...d, model: STUDIO_DEFAULT_MODEL[k], pictures: k === "image" ? d.pictures.filter((p) => p.kind === "image") : d.pictures };
+};
+/** CS1: the labels of her Reels pictures, in the recipe's order (face, bust grey, body circle grey) */
+const REELS_LABELS = ["Face", "Bust", "Body"];
 function loadDraft(k: StudioKind, vids?: ReadonlySet<string>): StudioDraft {
   try {
     const raw = window.localStorage.getItem(storeKey(k)) ?? window.localStorage.getItem(OLD_STORE_KEY);
@@ -122,7 +137,8 @@ export default function StudioPlay({ studio, videoModels }: {
   const [info, setInfo] = useState<{ id: string; a: ModelInfoAnswer | null; err: string | null } | null>(null);
   const [estimate, setEstimate] = useState<number | null>(null);
   const [sending, setSending] = useState(0);
-  const [sheet, setSheet] = useState<{ tab: PickTab; reel: ReelItem | null } | null>(null);
+  /** the Add sheet; `source` (CS1) = it picks the picture to reproduce */
+  const [sheet, setSheet] = useState<{ tab: PickTab; reel: ReelItem | null; source?: boolean } | null>(null);
   const [trending, setTrending] = useState<{ key: string; reels: ReelItem[] } | null>(null);
   const [sel, setSel] = useState<string | null>(null);
   const [errs, setErrs] = useState<Record<string, string>>({});
@@ -167,7 +183,7 @@ export default function StudioPlay({ studio, videoModels }: {
     let moved = false;
     getRun(runId)
       .then((v) => {
-        const d = openedDraft({ studio: v.studio, inputs: v.inputs, model, characterId: null }, base);
+        const d = openedDraft({ studio: v.studio, inputs: v.inputs, model, characterId: null, run: { id: runId, status: v.status, error: v.error, outputs: v.outputs, steps: v.steps } }, base);
         if (!d) throw new Error("That try does not hold what was sent.");
         // a try of the other kind opens in the other Studio
         const k = studioKindOf(d.model, vids);
@@ -192,10 +208,19 @@ export default function StudioPlay({ studio, videoModels }: {
     queueMicrotask(() => {
       setWantTpl(null);
       if (!t) return toast({ kind: "err", title: "That template is gone", detail: "It was deleted." });
+      // CS1: a meta prompt goes to Character swap's step 3 (Image Studio)
+      if (t.kind === "meta") {
+        if (studio !== "image") return toast({ kind: "err", title: "A meta prompt is for Image Studio", detail: "Open it from Image Studio's Character swap." });
+        setDraft((d) => {
+          const d1 = comboOn(d) ? d : withCombo(d, CHARACTER_SWAP);
+          return { ...d1, combo: { ...d1.combo!, metaTemplate: { id: t.id, name: t.name }, meta: t.prompt } };
+        });
+        return toast({ kind: "ok", title: `Meta prompt “${t.name}”`, detail: "In step 3. Pick the picture to reproduce, then Write the prompt." });
+      }
       setDraft((d) => ({ ...d, template: { id: t.id, name: t.name }, prompt: t.prompt }));
       toast({ kind: "ok", title: `Template “${t.name}”`, detail: "Its prompt is in the box. Pick the pictures, then Generate." });
     });
-  }, [wantTpl, draft, templates.list, setDraft]);
+  }, [wantTpl, draft, templates.list, setDraft, studio]);
 
   useEffect(() => {
     fetchCharacters()
@@ -245,29 +270,45 @@ export default function StudioPlay({ studio, videoModels }: {
   const settings = useMemo(() => (draft && model ? studioShownSettings(model.fields, draft.settings[model.id] ?? {}, kind) : {}), [draft, model, kind]);
   // the pictures the try sends: the page keeps the ones left out (UR1), the model never gets them
   const used = useMemo(() => usedPictures(pics), [pics]);
-  const media = useMemo(() => used.map((p) => ({ url: p.url, kind: p.kind })), [used]);
-  const takes = model ? takesOf(model.fields, media) : { video: false, any: true, line: String(media.length) };
+  // CS1: the combo on (Image Studio), the picture to reproduce, and what a try sends — the depth map first (Image 1),
+  // then her pictures in use, the prompt with Neon's answer in its {{neon}} slot
+  const on = draft && studio === "image" ? comboOn(draft) : null;
+  const cs = draft && studio === "image" ? comboSent(draft) : null;
+  const source = on?.s.source ?? null;
+  /** Image 1's place while a combo is on: the depth map, else (for the count and the price only) the picture it will be
+   *  made from */
+  const leadUrl = on ? (on.depth ?? source?.url ?? null) : null;
+  const sendPics = useMemo(() => (leadUrl ? [depthPic(leadUrl), ...used] : used), [leadUrl, used]);
+  const media = useMemo(() => sendPics.map((p) => ({ url: p.url, kind: p.kind })), [sendPics]);
+  /** for the count only: Image 1's place is kept even before there is a picture to reproduce */
+  const countMedia = on && !leadUrl ? [{ url: "combo:depth", kind: "image" as const }, ...media] : media;
+  const takes = model ? takesOf(model.fields, countMedia) : { video: false, any: true, line: String(countMedia.length) };
   // the model's own settings, as the Playground shows them (panelOf); a shape setting "Like picture 1" reads its shape
-  const allMedia = useMemo(() => pics.map((p) => ({ url: p.url, kind: p.kind })), [pics]);
+  const allMedia = useMemo(() => [...(source ? [source] : []), ...pics].map((p) => ({ url: p.url, kind: p.kind })), [pics, source]);
   const sizes = useMediaSize(allMedia);
-  const firstPic = used.find((p) => p.kind === "image");
+  // CS1: picture 1 is the depth map, the picture to reproduce's shape
+  const firstPic = source ?? used.find((p) => p.kind === "image");
   const firstSizeRead = firstPic ? sizes.get(firstPic.url) : null;
   const firstSize = firstSizeRead === undefined ? undefined : firstSizeRead ? { w: firstSizeRead.w, h: firstSizeRead.h } : null;
   // a reference opened big (Bartolic: "when we click on reference it should display bigger") — THE lightbox, ← → through
   // the references in their order
   const [lb, setLb] = useState<string | null>(null);
+  // CS1: the picture to reproduce and the depth map open big too, first
+  const depthUrl = on?.depth ?? null;
+  const lbPics = useMemo(() => [...(source ? [{ ...source, label: "Picture to reproduce" }] : []), ...(depthUrl ? [depthPic(depthUrl)] : []), ...pics], [source, depthUrl, pics]);
   const lbItems = useMemo<LbItem[]>(
     () =>
-      pics.map((p, i) => {
+      lbPics.map((p, i) => {
         const s = sizes.get(p.url);
         const ar = s ? s.w / s.h : p.kind === "video" ? 9 / 16 : 3 / 4;
+        const lead = source && i === 0 ? "Picture to reproduce" : depthUrl && p.url === depthUrl ? "Depth map" : null;
         return {
           key: p.url,
           url: p.url,
           video: p.kind === "video",
           ar,
           ratio: s ? ratioOf(s.w, s.h) : "",
-          id: `Reference ${i + 1}`,
+          id: lead ?? `Reference ${i + 1 - (source ? 1 : 0) - (depthUrl ? 1 : 0)}`,
           name: p.label || p.from,
           sub: p.from,
           seconds: s?.seconds ?? 0,
@@ -280,7 +321,7 @@ export default function StudioPlay({ studio, videoModels }: {
       }),
     // sizes: the shared map, read again on each render the reads cause
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [pics, sizes, sizes.size],
+    [lbPics, sizes, sizes.size],
   );
   // DU1: the Duration's "Auto" = the reference video's length (@Video1, read from the file's metadata in the browser)
   const refVideo = used.find((p) => p.kind === "video");
@@ -294,7 +335,7 @@ export default function StudioPlay({ studio, videoModels }: {
   const panel = panel0 ? { ...panel0, settings: withAutoDuration(panel0.settings.filter((r) => studioShown(r.field, kind)), dur) } : null;
   const sent0 = model ? sentSettings(model.fields, dur.sent, firstSize, kind) : { settings: {}, waiting: false };
   const sent = model ? { ...sent0, settings: studioAuto(model.fields, sent0.settings, kind) } : sent0;
-  const built = model && draft ? buildStudioInputs(model.fields, draft.prompt, sent.settings, media) : null;
+  const built = model && draft ? buildStudioInputs(model.fields, cs ? cs.prompt : draft.prompt, sent.settings, media) : null;
 
   // the price of one try, read again a moment after the inputs change (free)
   const builtKey = built?.ok && model && !dur.waiting ? JSON.stringify({ model: model.id, inputs: built.inputs }) : "";
@@ -317,13 +358,17 @@ export default function StudioPlay({ studio, videoModels }: {
   }, [builtKey]);
 
   // ── pictures ──
-  const has = useCallback((url: string) => pics.some((p) => p.url === url), [pics]);
-  /** why one more of this kind does not fit the model (null = it does) */
+  const has = useCallback((url: string) => pics.some((p) => p.url === url) || source?.url === url, [pics, source]);
+  /** why one more of this kind does not fit the model (null = it does); CS1: with a combo on, Image 1 is the depth map */
   const noRoom = (list: readonly StudioPic[]): string | null => {
     if (!model) return null;
-    const p = placeMedia(model.fields, usedPictures(list).map((x) => ({ url: x.url, kind: x.kind })), false);
+    const p = placeMedia(model.fields, [...(on ? [{ url: "combo:depth", kind: "image" as const }] : []), ...usedPictures(list).map((x) => ({ url: x.url, kind: x.kind }))], false);
     return p.ok ? null : p.error;
   };
+  /** CS1: the combo's state changed (nothing when no combo is on) */
+  const setCombo = useCallback((f: (c: ComboState) => ComboState) => setDraft((d) => (d.combo ? { ...d, combo: f(d.combo) } : d)), [setDraft]);
+  /** CS1: the picture to reproduce (null = none); a picture only, never left out */
+  const setSource = (pic: StudioPic | null) => setCombo((c) => ({ ...c, source: pic && pic.kind === "image" ? picUsed(pic, true) : null }));
   // pictures the model has no room for are still added, left out (UR1: "I could have 10 references but only use 2")
   const placed = (cur: readonly StudioPic[], list: readonly StudioPic[], first: boolean) => {
     let next = [...cur];
@@ -337,7 +382,16 @@ export default function StudioPlay({ studio, videoModels }: {
     }
     return { next, changed: next.length !== cur.length, why, out };
   };
-  const addAll = (list: readonly StudioPic[], first = false) => {
+  const addAll = (list0: readonly StudioPic[], first = false) => {
+    // CS1: with a combo on and no picture to reproduce yet, the first picture picked is it
+    let list = list0;
+    if (on && !source) {
+      const head = list0.find((p) => p.kind === "image");
+      if (head) {
+        setSource(head);
+        list = list0.filter((p) => p.url !== head.url);
+      }
+    }
     const r = placed(draft?.pictures ?? [], list, first);
     if (!r.changed) return;
     if (r.why) toast({ kind: "ok", title: r.out > 1 ? `${r.out} added, left out` : "Added, left out", detail: `${model?.name ?? "This model"}: ${r.why} Tick one to use it.` });
@@ -354,6 +408,7 @@ export default function StudioPlay({ studio, videoModels }: {
     setDraft((d) => ({ ...d, pictures: d.pictures.map((p) => (p.url === url ? picUsed(p, on) : p)) }));
   };
   const togglePic = (pic: StudioPic) => {
+    if (source?.url === pic.url) return setSource(null);
     if (has(pic.url)) return setDraft((d) => ({ ...d, pictures: d.pictures.filter((p) => p.url !== pic.url) }));
     add(pic, false);
   };
@@ -363,7 +418,136 @@ export default function StudioPlay({ studio, videoModels }: {
   const movePic = (from: number, to: number) => setDraft((d) => ({ ...d, pictures: moved(d.pictures, from, to) }));
   const reorder = useReorder(movePic);
 
-  const pickModel = (id: string) => setDraft((d) => ({ ...d, model: id }));
+  // CS1: a combo picked turns it on with its main model (an empty prompt / meta prompt gets the combo's own words); a
+  // plain engine turns it off and keeps it for later
+  const pickModel = (id: string) => {
+    const c = comboOf(id);
+    if (c) {
+      setDraft((d) => withCombo(d, c));
+      setAddTab(null);
+      return;
+    }
+    setDraft((d) => withEngine(d, id));
+  };
+
+  // CS1: her pictures from her Reels setup (face, bust grey, body circle grey — the recipe's order) when a combo is on,
+  // she is picked and none of hers are in yet; asked once per character
+  const comboId = on?.c.id ?? null;
+  const charId = draft?.characterId ?? null;
+  const noHers = !pics.length;
+  const askedSetup = useRef<string | null>(null);
+  useEffect(() => {
+    if (!comboId || !charId || !noHers) return;
+    const key = `${comboId}:${charId}`;
+    if (askedSetup.current === key) return;
+    askedSetup.current = key;
+    fetch(`/api/reels/setup?character=${encodeURIComponent(charId)}`, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((b: { setup?: { face?: unknown; bodyRefs?: unknown } | null } | null) => {
+        const s0 = b?.setup;
+        const urls = s0 ? [s0.face, ...(Array.isArray(s0.bodyRefs) ? s0.bodyRefs : [])].filter((u): u is string => typeof u === "string" && /^https?:\/\//.test(u)) : [];
+        if (!urls.length) return;
+        const list: StudioPic[] = urls.map((url, i) => ({ url, kind: "image", label: REELS_LABELS[i] ?? `Body ${i}`, from: "Reels setup" }));
+        setDraft((d) => (d.pictures.length || d.characterId !== charId ? d : { ...d, pictures: list }));
+        toast({ kind: "ok", title: "Her Reels pictures are in", detail: `${list.map((p) => p.label).join(", ")}, in the recipe's order. Reorder or untick as you like.` });
+      })
+      .catch(() => undefined);
+  }, [comboId, charId, noHers, setDraft]);
+
+  // ── CS1 · step 3: "Write the prompt" = one run of the depth model + Neon on the picture to reproduce ──
+  const meta = on?.s.meta ?? "";
+  const written = on?.s.written ?? null;
+  // its price before the press: the same run's dry run (free), read again a moment after the meta prompt changes
+  const prepKey = on && source && meta.trim() ? JSON.stringify({ definition: prepDefinition(on.c), inputs: prepInputs(source.url, meta), dryRun: true }) : "";
+  const [prepPrice, setPrepPrice] = useState<{ key: string; usd: number | null } | null>(null);
+  useEffect(() => {
+    if (!prepKey) return;
+    let live = true;
+    const t = setTimeout(() => {
+      runDefinition(JSON.parse(prepKey))
+        .then((a) => {
+          const usd = (a as DryRunAnswer).estimate?.usd;
+          if (live) setPrepPrice({ key: prepKey, usd: typeof usd === "number" && usd > 0 ? usd : null });
+        })
+        .catch(() => live && setPrepPrice({ key: prepKey, usd: null }));
+    }, 600);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [prepKey]);
+  const prepUsd = prepPrice && prepPrice.key === prepKey ? prepPrice.usd : null;
+  /** the last write, changed — only while it is still the one with this run id */
+  const patchWritten = useCallback(
+    (run: string, f: (w: ComboWritten) => ComboWritten) => setCombo((c) => (c.written && c.written.run === run ? { ...c, written: f(c.written) } : c)),
+    [setCombo],
+  );
+  const writePrompt = async () => {
+    if (!draft || !on || on.working) return;
+    if (!source) return toast({ kind: "err", title: "Not sent", detail: "Pick the picture to reproduce first (step 2)." });
+    if (!meta.trim()) return toast({ kind: "err", title: "Not sent", detail: "The meta prompt is empty." });
+    const id = crypto.randomUUID();
+    // a write again on the same picture keeps the last depth map and answer on show until the new ones are in
+    const prev = written && written.source === source.url ? written : null;
+    setCombo((c) => ({ ...c, written: { source: source.url, run: id, at: Date.now(), state: "working", error: null, depth: prev?.depth ?? null, answer: prev?.answer ?? null } }));
+    const guess = characterOfMedia([source.url, ...used.map((p) => p.url)]);
+    const who = draft.characterId ?? (guess && characters?.some((c) => c.id === guess) ? guess : null);
+    try {
+      const out = (await runDefinition({
+        definition: prepDefinition(on.c),
+        inputs: prepInputs(source.url, meta),
+        id,
+        ...(who ? { characterId: who } : {}),
+        note: prepNoteOf(on.c),
+        studio: prepStampOf(on.c, source, meta, on.s.metaTemplate) as unknown as Record<string, unknown>,
+      })) as RunStartAnswer;
+      if (out.status === "failed" || out.status === "cancelled") {
+        const r = prepResultOf(out);
+        patchWritten(id, (w) => ({ ...w, state: "failed", error: r.error }));
+      }
+    } catch (e) {
+      if (e instanceof WorkflowsApiError && e.status === 428) openProviderKeyDialog((e.missing?.[0] as ProviderId | undefined) ?? "openrouter");
+      patchWritten(id, (w) => ({ ...w, state: "failed", error: e instanceof Error ? e.message : String(e) }));
+    }
+  };
+  // the write's run, read every few seconds until it ends: the depth map as soon as its step is done, then Neon's answer
+  const pollRun = written?.state === "working" ? written.run : null;
+  const pollAt = written?.at ?? 0;
+  useEffect(() => {
+    if (!pollRun) return;
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const look = async () => {
+      let ended = false;
+      try {
+        invalidate(WF_KEYS.run(pollRun));
+        const v = await getRun(pollRun);
+        if (!live) return;
+        const r = prepResultOf(v);
+        ended = r.state !== "working";
+        patchWritten(pollRun, (w) =>
+          r.state === "working"
+            ? r.depth && r.depth !== w.depth ? { ...w, depth: r.depth } : w
+            : r.state === "done"
+              ? { ...w, state: "done", error: null, depth: r.depth, answer: r.answer }
+              : { ...w, state: "failed", error: r.error },
+        );
+        if (r.state === "done") toast({ kind: "ok", title: "Neon wrote the prompt", detail: "The depth map is Image 1. Read Neon's answer, then Generate." });
+      } catch (e) {
+        // the run's row is written by the press: a moment of "not found" first is normal; for a minute, it is gone
+        if (e instanceof WorkflowsApiError && e.status === 404 && Date.now() - pollAt > 60_000) {
+          ended = true;
+          patchWritten(pollRun, (w) => ({ ...w, state: "failed", error: "The run was not found." }));
+        }
+      }
+      if (live && !ended) timer = setTimeout(() => void look(), 3000);
+    };
+    timer = setTimeout(() => void look(), 2000);
+    return () => {
+      live = false;
+      if (timer) clearTimeout(timer);
+    };
+  }, [pollRun, pollAt, patchWritten]);
   const setSetting = (name: string, v: FieldValue) =>
     setDraft((d) => {
       const cur = { ...(d.settings[d.model] ?? {}) };
@@ -378,7 +562,9 @@ export default function StudioPlay({ studio, videoModels }: {
     if (!model) return toast({ kind: "err", title: infoErr ?? "The model is still loading." });
     if (sent.waiting) return toast({ kind: "err", title: "Not sent", detail: "Reading picture 1's size. Try again in a moment." });
     if (dur.waiting) return toast({ kind: "err", title: "Not sent", detail: "Reading the video's length. Try again in a moment." });
-    const b = buildStudioInputs(model.fields, draft.prompt, sent.settings, media);
+    // CS1: a combo try needs its depth map and Neon's answer (every try of the press reuses them)
+    if (cs?.why) return toast({ kind: "err", title: "Not sent", detail: cs.why });
+    const b = buildStudioInputs(model.fields, cs ? cs.prompt : draft.prompt, sent.settings, media);
     if (!b.ok) return toast({ kind: "err", title: "Not sent", detail: b.error });
     if (!(await lowResOk(model.fields, b.inputs, setSetting))) return;
     // the character: her chip, else the one whose pictures these are (so the try is hers in the Feed)
@@ -397,7 +583,7 @@ export default function StudioPlay({ studio, videoModels }: {
           inputs: b.inputs,
           id,
           ...(who ? { characterId: who } : {}),
-          note: studioNoteOf(model.name, draft.template?.name),
+          note: studioNoteOf(on ? on.c.name : model.name, draft.template?.name),
           stamp: { model: model.id, provider: "atlas" },
           studio: stamp as unknown as Record<string, unknown>,
         })) as RunStartAnswer;
@@ -502,6 +688,9 @@ export default function StudioPlay({ studio, videoModels }: {
     };
   }, [shownId, shownEnded, shownModel, shownRead]);
   const shownUsed = shownRead && shownRead !== "none" ? openedDraft({ ...shownRead.view, model: shownRead.model, characterId: null }, newDraft()) : null;
+  // CS1: a Character swap try got the depth map first and the prompt with Neon's answer in it
+  const shownCombo = shownUsed ? comboSent(shownUsed) : null;
+  const shownSent = shownUsed ? { pictures: shownCombo ? shownCombo.pictures : usedPictures(shownUsed.pictures), prompt: shownCombo ? shownCombo.prompt : shownUsed.prompt } : null;
   // SL1b: "Copy" on the side panel's prompt — the try it was pressed on, so "Copied" leaves with it
   const [copiedTry, setCopiedTry] = useState<string | null>(null);
   const copiedT = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -532,26 +721,31 @@ export default function StudioPlay({ studio, videoModels }: {
 
   if (!draft) return <div className="bp st" />;
 
-  const refs = promptRefs(used, kind);
+  // CS1: with a combo on the @ names count the depth map as image 1 (its stand-in left out of the list until it exists)
+  const refs = on ? promptRefs([{ url: on.depth ?? "", kind: "image", label: "Depth map" }, ...used], kind).filter((r) => r.url) : promptRefs(used, kind);
   const perTry = estimate;
   const total = perTry !== null ? perTry * draft.tries : null;
   // Smart duration: the model picks the length, so the estimate is the most a try can cost
   const upTo = Number(formValues.duration) === SMART_DURATION ? "≤ " : "";
   const twin = wanTwin(draft.model);
   // the numbers (and the prompt's @ names) count only the pictures sent; one left out shows none
-  const usedNums = picNumbers(used);
+  // CS1: with a combo on, hers count from 2 (the depth map is 1)
+  const usedNums = on ? picNumbers([{ kind: "image" }, ...used]).slice(1) : picNumbers(used);
   const picNums = pics.map((p) => (p.off ? "" : usedNums[used.indexOf(p)]));
+  const sendNums = picNumbers(sendPics);
   const offCount = pics.length - used.length;
   // SL1: the Add tab on show — hers once she is picked, else Trending
-  const tab = addTab ?? (character ? "her" : "trending");
+  // CS1: with a combo on and no picture to reproduce, Trending first (a frame is the usual one)
+  const wantSource = !!on && !source;
+  const tab = addTab ?? (character && !wantSource ? "her" : "trending");
   /** a tile of the Add grid: a tap puts it in (or takes it out of) "Sent with the prompt" */
   const tile = (pic: StudioPic) => {
-    const on = has(pic.url);
+    const isIn = has(pic.url);
     return (
-      <button key={pic.url} type="button" className={`st-pt${on ? " on" : ""}`} onClick={() => togglePic(pic)} aria-pressed={on} title={`${pic.label}${on ? " · in" : ""}`}>
+      <button key={pic.url} type="button" className={`st-pt${isIn ? " on" : ""}`} onClick={() => togglePic(pic)} aria-pressed={isIn} title={`${pic.label}${isIn ? " · in" : ""}`}>
         <span className="m">
           <Media url={pic.url} kind={pic.kind} />
-          <span className={`ck${on ? " on" : ""}`}>{on ? Icon.check(11) : null}</span>
+          <span className={`ck${isIn ? " on" : ""}`}>{isIn ? Icon.check(11) : null}</span>
         </span>
       </button>
     );
@@ -596,7 +790,7 @@ export default function StudioPlay({ studio, videoModels }: {
               </div>
               <div className="st-s1">
                 <div className="st-model">
-                  <EnginePicker kind={studio} value={draft.model} onPick={pickModel} />
+                  <EnginePicker kind={studio} value={on ? on.c.id : draft.model} onPick={pickModel} combos={studio === "image" ? COMBOS : undefined} />
                 </div>
                 <div className="st-char">
                   <CharacterMenu
@@ -629,6 +823,47 @@ export default function StudioPlay({ studio, videoModels }: {
                 ) : null}
               </div>
               <div className="bp-pics st-tray">
+                {on ? (
+                  <>
+                    {/* CS1: the picture to reproduce (Neon and the depth model read it; the main model never gets it) */}
+                    {source ? (
+                      <div className="bp-pic st-pic st-lead src" title="The picture to reproduce · not sent to the engine">
+                        <div className="th">
+                          <button type="button" className="st-big" onClick={() => setLb(source.url)} aria-label="See the picture to reproduce bigger" title="See it bigger">
+                            <Media url={source.url} kind="image" />
+                          </button>
+                          <span className="n st-cap">To reproduce</span>
+                        </div>
+                        <button type="button" className="rm" onClick={() => setSource(null)} aria-label="Remove the picture to reproduce">
+                          {Icon.x(9)}
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="bp-pic add st-lead">
+                        <button type="button" className="th" onClick={() => setSheet({ tab: "trending", reel: null, source: true })} aria-label="Pick the picture to reproduce" title="Trending, Saved, Characters, Library, My results, Upload">
+                          {Icon.plus(18)}
+                          <span className="st-capin">To reproduce</span>
+                        </button>
+                      </div>
+                    )}
+                    {/* CS1: the depth map, Image 1, locked first */}
+                    <div className="bp-pic st-pic st-lead" title={on.depth ? "Depth map · image 1, always first" : "The depth map comes from step 3"}>
+                      <div className="th">
+                        {on.depth ? (
+                          <button type="button" className="st-big" onClick={() => setLb(on.depth)} aria-label="See the depth map bigger" title="See it bigger">
+                            <Media url={on.depth} kind="image" />
+                          </button>
+                        ) : on.working ? (
+                          <span className="rs-skel" />
+                        ) : (
+                          <span className="st-wait">Step 3</span>
+                        )}
+                        <span className="n">1</span>
+                        <span className="n st-cap">Depth map</span>
+                      </div>
+                    </div>
+                  </>
+                ) : null}
                 {pics.map((p, i) => {
                   const num = picNums[i];
                   return (
@@ -672,13 +907,14 @@ export default function StudioPlay({ studio, videoModels }: {
                 })}
                 {takes.any ? (
                   <div className="bp-pic add">
-                    <button type="button" className="th" onClick={() => setSheet({ tab: "trending", reel: null })} aria-label={takes.video ? "Add media from everywhere" : "Add a picture from everywhere"} title="Trending, Saved, Characters, Library, My results, Upload">
+                    <button type="button" className="th" onClick={() => setSheet({ tab: "trending", reel: null, source: wantSource })} aria-label={takes.video ? "Add media from everywhere" : "Add a picture from everywhere"} title="Trending, Saved, Characters, Library, My results, Upload">
                       {Icon.plus(18)}
                     </button>
                   </div>
                 ) : null}
               </div>
               {!takes.any && model ? <div className="bp-note">{model.name} takes no pictures: the prompt only.</div> : null}
+              {on && !source ? <div className="bp-note">Pick the picture to reproduce first: Neon and the depth map read it, the engine never gets it.</div> : null}
               {built && !built.ok && pics.length && draft.prompt.trim() ? <div className="bp-err">{built.error}</div> : null}
               <div className="hd st-addhd">
                 <span className="l">{takes.video ? "Add media" : "Add pictures"}</span>
@@ -715,7 +951,7 @@ export default function StudioPlay({ studio, videoModels }: {
                   <>
                     <div className="st-addline">
                       <span className="c">{agencyName && trendReels?.length ? `For ${agencyName}` : "Newest"}</span>
-                      <button type="button" className="lnk" onClick={() => setSheet({ tab: "trending", reel: null })}>
+                      <button type="button" className="lnk" onClick={() => setSheet({ tab: "trending", reel: null, source: wantSource })}>
                         Browse all
                       </button>
                     </div>
@@ -727,7 +963,7 @@ export default function StudioPlay({ studio, videoModels }: {
                             </span>
                           ))
                         : trendReels.map((r) => (
-                            <button key={r.id} type="button" className="st-reel" onClick={() => setSheet({ tab: "trending", reel: r })} title={`@${r.handle} — pick a frame${takes.video ? " or the reel" : ""}`}>
+                            <button key={r.id} type="button" className="st-reel" onClick={() => setSheet({ tab: "trending", reel: r, source: wantSource })} title={wantSource ? `@${r.handle} — pick the frame to reproduce` : `@${r.handle} — pick a frame${takes.video ? " or the reel" : ""}`}>
                               {/* eslint-disable-next-line @next/next/no-img-element */}
                               {r.poster ? <img src={r.poster} alt="" loading="lazy" /> : null}
                               <span className="h">@{r.handle}</span>
@@ -741,6 +977,91 @@ export default function StudioPlay({ studio, videoModels }: {
                 )}
               </div>
             </section>
+            {/* CS1 · step 3 (a combo on): the meta prompt Neon reads the picture with, "Write the prompt", Neon's answer */}
+            {on ? (
+              <section className="bp-sec st-step st-meta">
+                <div className="st-sthd">
+                  <span className="st-no">3</span>
+                  <b>Meta prompt</b>
+                  <TemplatePicker
+                    list={templates.list}
+                    value={on.s.metaTemplate}
+                    prompt={meta}
+                    characters={tagChars}
+                    characterId={draft.characterId}
+                    kind="meta"
+                    onPick={(t, keep) => setCombo((c) => ({ ...c, metaTemplate: t ? { id: t.id, name: t.name } : null, meta: t && !keep ? t.prompt : c.meta }))}
+                    onSave={templates.save}
+                    onRemove={templates.remove}
+                  />
+                </div>
+                <div className="st-metaby">
+                  <span>
+                    <b>{on.c.neonName}</b> reads the picture to reproduce with it and writes the prompt; the depth map is made in the same run.
+                  </span>
+                  {meta !== on.c.meta ? (
+                    <button type="button" className="lnk" onClick={() => setCombo((c) => ({ ...c, meta: on.c.meta, metaTemplate: null }))} title={`Put ${on.c.name}'s own meta prompt back`}>
+                      Default
+                    </button>
+                  ) : null}
+                </div>
+                <textarea
+                  className="bp-prompt st-metabox"
+                  value={meta}
+                  onChange={(e) => {
+                    const x = e.target.value;
+                    setCombo((c) => ({ ...c, meta: x }));
+                  }}
+                  rows={5}
+                  spellCheck={false}
+                  aria-label="Meta prompt"
+                  placeholder="What Neon is asked to write, looking at the picture to reproduce."
+                />
+                <div className="st-writerow">
+                  {on.answer && !on.working ? <span className="c">Written {written ? ago(written.at, now) : ""}</span> : <span className="c">{source ? "One run: the depth map, then Neon." : "Pick the picture to reproduce first (step 2)."}</span>}
+                  <span className="sp" />
+                  <button
+                    type="button"
+                    className="bp-gen st-write"
+                    onClick={() => void writePrompt()}
+                    disabled={on.working || !source || !meta.trim()}
+                    title={prepUsd !== null ? `≈ ${money(prepUsd)}: the depth map on your Atlas key, Neon on your OpenRouter key` : "The depth map on your Atlas key, Neon on your OpenRouter key"}
+                  >
+                    {Icon.spark(14)}
+                    {on.working ? `Writing · ${clock(Math.max(0, now - (written?.at ?? now)) / 1000)}` : on.answer ? "Write again" : "Write the prompt"}
+                    {prepUsd !== null && !on.working ? <span className="pr">≈ {money(prepUsd)}</span> : null}
+                  </button>
+                </div>
+                {on.failed ? <div className="bp-err">{on.failed}</div> : null}
+                {on.answer !== null || on.working ? (
+                  <div className="st-answer">
+                    <div className="hd">
+                      <span className="l">Neon&apos;s answer</span>
+                      <span className="c">{on.working && !on.answer ? "writing…" : `${wordCount(on.answer)} words · goes in the prompt's ${NEON_SLOT}`}</span>
+                    </div>
+                    {on.working && !on.answer ? (
+                      <div className="st-answerskel" aria-label="Neon is writing">
+                        <span className="rs-skel" />
+                        <span className="rs-skel" />
+                        <span className="rs-skel" />
+                      </div>
+                    ) : (
+                      <textarea
+                        className="bp-prompt st-answerbox"
+                        value={on.answer ?? ""}
+                        onChange={(e) => {
+                          const x = e.target.value;
+                          setCombo((c) => (c.written ? { ...c, written: { ...c.written, answer: x } } : c));
+                        }}
+                        readOnly={on.working}
+                        rows={6}
+                        aria-label="Neon's answer"
+                      />
+                    )}
+                  </div>
+                ) : null}
+              </section>
+            ) : null}
           </div>
           {/* SL1 · step 3, pinned: the prompt (its template menu), the settings folded, the tries and Generate */}
           <div ref={s3.ref} className={`bp-foot st-foot st-s3${s3.grown ? " grown" : ""}`} style={s3.style}>
@@ -750,15 +1071,15 @@ export default function StudioPlay({ studio, videoModels }: {
               </div>
             ) : null}
             <div className="st-sthd">
-              <span className="st-no">3</span>
+              <span className="st-no">{on ? 4 : 3}</span>
               <b>Prompt</b>
-              {used.length ? (
-                <span className="st-s3pics" aria-label={`Sent with the prompt: ${used.length}`}>
-                  <span className="c">Sent with the prompt · {used.length}</span>
-                  {used.slice(0, 4).map((p, i) => (
+              {sendPics.length ? (
+                <span className="st-s3pics" aria-label={`Sent with the prompt: ${sendPics.length}`}>
+                  <span className="c">Sent with the prompt · {sendPics.length}</span>
+                  {sendPics.slice(0, 4).map((p, i) => (
                     <span key={p.url} className="th">
                       <Media url={p.url} kind={p.kind} />
-                      <span className="n">{usedNums[i]}</span>
+                      <span className="n">{sendNums[i]}</span>
                     </span>
                   ))}
                 </span>
@@ -777,6 +1098,26 @@ export default function StudioPlay({ studio, videoModels }: {
               />
             </div>
             <PromptBox value={draft.prompt} onChange={(x) => setDraft((d) => ({ ...d, prompt: x }))} refs={refs} rows={4} />
+            {/* CS1: what the prompt's {{neon}} is filled with, as sent */}
+            {cs ? (
+              <div className={`st-slot${cs.slot.has && !cs.slot.missing ? " ok" : ""}`}>
+                {cs.slot.has ? (
+                  <>
+                    <code>{NEON_SLOT}</code>
+                    <span>{cs.slot.missing ? (on?.working ? "= Neon's answer, still writing" : "= Neon's answer: write the prompt first (step 3)") : `= Neon's answer, ${wordCount(cs.answer)} words`}</span>
+                  </>
+                ) : (
+                  <>
+                    <span>
+                      No <code>{NEON_SLOT}</code> in the prompt: Neon&apos;s answer is not sent.
+                    </span>
+                    <button type="button" className="lnk" onClick={() => setDraft((d) => ({ ...d, prompt: on?.c.prompt ?? d.prompt, template: null }))} title="Put the combo's own prompt in the box (it holds the slot)">
+                      Use the {on?.c.name ?? "combo"} prompt
+                    </button>
+                  </>
+                )}
+              </div>
+            ) : null}
             {panel && panel.settings.length ? (
               <div className={`st-sets${setsOpen ? " open" : ""}`}>
                 <button type="button" className="st-setsbtn" aria-expanded={setsOpen} onClick={() => setSetsOpen((o) => !o)}>
@@ -886,7 +1227,7 @@ export default function StudioPlay({ studio, videoModels }: {
                       <span className="rs-skel" />
                       <span className="rs-skel" />
                     </div>
-                  ) : !shownUsed ? (
+                  ) : !shownUsed || !shownSent ? (
                     <div className="bp-note">What this try was sent with could not be read.</div>
                   ) : (
                     <>
@@ -897,15 +1238,26 @@ export default function StudioPlay({ studio, videoModels }: {
                       <div className="st-infosec">
                         <span className="k">{shownUsed.characterId ? "Engine · character" : "Engine"}</span>
                         <span className="v">
+                          {shownCombo ? `${comboOf(shownUsed.combo?.id)?.name ?? "Combo"} · ` : ""}
                           {modelLabel(shownUsed.model)}
                           {shownUsed.characterId ? ` · ${characters?.find((c) => c.id === shownUsed.characterId)?.name ?? "her"}` : ""}
                         </span>
                       </div>
-                      {usedPictures(shownUsed.pictures).length ? (
+                      {shownCombo && shownUsed.combo?.source ? (
+                        <div className="st-infosec">
+                          <span className="k">Picture to reproduce</span>
+                          <span className="st-infopics">
+                            <span className="th" title={`${shownUsed.combo.source.label} · read by Neon and the depth model, not sent`}>
+                              <Media url={shownUsed.combo.source.url} kind="image" />
+                            </span>
+                          </span>
+                        </div>
+                      ) : null}
+                      {shownSent.pictures.length ? (
                         <div className="st-infosec">
                           <span className="k">Sent with it</span>
                           <span className="st-infopics">
-                            {usedPictures(shownUsed.pictures).map((p, i) => (
+                            {shownSent.pictures.map((p, i) => (
                               <span key={p.url} className="th" title={`${p.label}${p.from ? ` · ${p.from}` : ""}`}>
                                 <Media url={p.url} kind={p.kind} />
                                 <span className="n">{i + 1}</span>
@@ -917,8 +1269,8 @@ export default function StudioPlay({ studio, videoModels }: {
                       <div className="st-infosec st-infoprsec">
                         <span className="st-infohd">
                           <span className="k">Prompt</span>
-                          {shownUsed.prompt.trim() ? (
-                            <button type="button" className="bp-hbtn st-copy" onClick={() => copyPrompt(shown.id, shownUsed.prompt)} title="Copy this try's prompt">
+                          {shownSent.prompt.trim() ? (
+                            <button type="button" className="bp-hbtn st-copy" onClick={() => copyPrompt(shown.id, shownSent.prompt)} title="Copy this try's prompt">
                               {copiedTry === shown.id ? (
                                 <>
                                   {Icon.check(11)} Copied
@@ -930,7 +1282,7 @@ export default function StudioPlay({ studio, videoModels }: {
                           ) : null}
                         </span>
                         <p className="st-infoprompt" tabIndex={0}>
-                          {shownUsed.prompt.trim() ? promptParts(shownUsed.prompt) : <span className="none">No prompt</span>}
+                          {shownSent.prompt.trim() ? promptParts(shownSent.prompt) : <span className="none">No prompt</span>}
                         </p>
                       </div>
                     </>
@@ -1006,7 +1358,22 @@ export default function StudioPlay({ studio, videoModels }: {
         </main>
       </div>
       <Lightbox items={lbItems} openKey={lb} onOpen={setLb} />
-      {sheet ? (
+      {sheet?.source ? (
+        // CS1: the sheet picks the picture to reproduce — one picture, the sheet closes
+        <PickSheet
+          start={sheet.tab}
+          reel={sheet.reel}
+          characters={characters}
+          characterId={draft.characterId}
+          agencyName={agencyName}
+          takesVideo={false}
+          has={(url) => source?.url === url}
+          onToggle={(p) => (setSource(source?.url === p.url ? null : p), setSheet(null))}
+          onAdd={(p) => (setSource(p), setSheet(null))}
+          onDropped={(ps) => (ps[0] ? setSource(ps[0]) : undefined, setSheet(null))}
+          onClose={() => setSheet(null)}
+        />
+      ) : sheet ? (
         <PickSheet
           start={sheet.tab}
           reel={sheet.reel}

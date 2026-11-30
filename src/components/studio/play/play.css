@@ -229,7 +229,7 @@ a.bp-hbtn.st-use:hover{background:var(--m-btn);opacity:.9}
 .st-tplsnone{padding:24px 12px;display:flex;flex-direction:column;gap:6px;font-size:12.5px;color:var(--m-mute)}
 .st-tplsnone b{color:var(--m-ink);font-size:13.5px}
 @media (max-width:760px){
-  .st-tplsbody{grid-template-columns:1fr}
+  .st-tplsbody{grid-template-columns:minmax(0,1fr)} /* CS1: the row of templates scrolls inside the page, never widens it */
   .st-tplslist{box-shadow:inset 0 -1px 0 var(--m-edge);overflow:visible;padding:8px 16px;gap:0} /* DS1: on the 16 px gutter, as the page under it */
   .st-tplsrow{flex:none;max-width:220px;padding:6px 10px;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--m-edge-2)}
   .st-tplsrow.on{box-shadow:inset 0 0 0 1.5px var(--m-ink)}
@@ -406,4 +406,44 @@ html.st-resizing,html.st-resizing *{cursor:ns-resize !important;user-select:none
   .st-s3grip{display:none}
   .st-s3 .bp-prompt{height:76px;min-height:56px;max-height:24vh;font-size:16px}
   .st-sets .st-settings{max-height:40vh}
+}
+
+/* CS1 · Character swap (2026-11-30, Bartolic): with the combo on, the picture to reproduce and the depth map lead the
+   tray (the depth map = image 1, locked first; the picture is read by Neon and the depth model, never sent); step 3 Meta
+   prompt (its template menu, the box, "Write the prompt", Neon's answer); step 4's {{neon}} line. Tokens only. */
+.st-lead .st-cap{top:auto;bottom:4px;max-width:calc(100% - 8px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none}
+.st-lead.src .th{box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+.bp-pic.add.st-lead .th{flex-direction:column;gap:4px}
+.st-lead .st-capin{font-size:11px;font-weight:600;color:var(--m-mute)}
+.st-lead .st-wait{font-size:11px;font-weight:500;color:var(--m-mute)}
+.st-lead .th>.rs-skel{position:absolute;inset:0;border-radius:inherit}
+.st-meta .st-sthd .st-tpl{margin:0 0 0 auto;justify-content:flex-end;min-width:0}
+.st-metaby{display:flex;align-items:baseline;gap:8px;font-size:12px;line-height:1.45;color:var(--m-mute)}
+.st-metaby b{font-weight:600;color:var(--m-ink)}
+.st-metaby>span{flex:1;min-width:0}
+.st-metaby .lnk{flex:none}
+.bp-prompt.st-metabox{min-height:96px;max-height:40vh;resize:vertical}
+.st-writerow{display:flex;align-items:center;gap:10px;min-width:0}
+.st-writerow .c{min-width:0;font-size:11.5px;color:var(--m-mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st-writerow .sp{flex:1}
+.bp-gen.st-write{flex:none;font-variant-numeric:tabular-nums}
+.st-answer{display:flex;flex-direction:column;gap:6px}
+.st-answer>.hd{display:flex;align-items:baseline;gap:6px;min-width:0}
+.st-answer>.hd .l{font-size:12px;font-weight:600}
+.st-answer>.hd .c{min-width:0;font-size:11.5px;color:var(--m-mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
+.bp-prompt.st-answerbox{min-height:120px;max-height:44vh;resize:vertical}
+.st-answerskel{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+.st-answerskel .rs-skel{position:relative;display:block;height:12px;border-radius:var(--r-thumb)}
+.st-answerskel .rs-skel:last-child{width:55%}
+.st-slot{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 6px;font-size:11.5px;line-height:1.45;color:var(--m-mute)}
+.st-slot code{font:inherit;font-weight:600;color:var(--m-ink);font-variant-numeric:tabular-nums}
+.st-slot.ok code{color:var(--m-blue)}
+.st-slot .lnk{font-size:11.5px}
+/* the Templates page: the meta prompts' own section */
+.st-tplsgrp{padding:10px 10px 4px;font-size:11px;font-weight:600;color:var(--m-mute)}
+.st-tplsgrp:first-child{padding-top:2px}
+@media (max-width:700px){
+  .st-tplsgrp{flex:none;align-self:center;padding:0 2px 0 4px}
+  .st-metaby{flex-wrap:wrap}
+  .bp-prompt.st-metabox,.bp-prompt.st-answerbox{font-size:16px}
 }

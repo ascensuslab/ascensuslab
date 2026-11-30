@@ -15,7 +15,9 @@
 // (`kind`, templateKind.ts). With `kind` the menu lists only that Studio's templates (and the kind-less ones that fit it)
 // and a new one is stamped with it; Image Studio passes its image family as `engine`, so it gets the same "For <engine>"
 // / "Other engines" menu, the tags read in the image families. Edit passes kind "image" and no engine (grouping as before);
-// Blueprints passes neither (everything, nothing stamped).
+// Blueprints passes neither (everything but the meta prompts, nothing stamped).
+// CS1 (2026-11-30): kind "meta" = Image Studio's Meta prompt step (Character swap): its menu lists the meta prompts only,
+// a new one is saved as one, and its words say "meta prompt"; no prompt menu ever lists a meta prompt.
 
 import Link from "next/link";
 import { useRef, useState } from "react";
@@ -153,8 +155,11 @@ export default function TemplatePicker({ list: all, value, prompt, characters, c
   const tagKind: TemplateKind | null = kind && typeof engine === "string" ? kind : null;
   const video = !!tagKind;
   const engFam = tagKind ? engineFamily(tagKind, engine as string) : null;
-  // TE2: only this Studio's templates (the one picked stays findable through `cur` below even if it is another kind's)
-  const list = all && kind ? all.filter((t) => fitsKind(t, kind)) : all;
+  // TE2: only this Studio's templates (the one picked stays findable through `cur` below even if it is another kind's);
+  // CS1: no kind = every prompt template, never a meta prompt
+  const list = all && kind ? all.filter((t) => fitsKind(t, kind)) : all ? all.filter((t) => t.kind !== "meta") : all;
+  /** CS1: the Meta prompt step's menu */
+  const meta = kind === "meta";
   const [sure, setSure] = useState<string | null>(null);
   /** the template being edited: the name typed and its tags */
   const [ren, setRen] = useState<{ id: string; name: string; characters: string[]; engines: string[] } | null>(null);
@@ -187,7 +192,7 @@ export default function TemplatePicker({ list: all, value, prompt, characters, c
       if (!cur) return;
       const t = await onSave({ id: cur.id, name: cur.name, prompt });
       onPick(t);
-      toast({ kind: "ok", title: `“${t.name}” updated`, detail: "The template now holds this prompt." });
+      toast({ kind: "ok", title: `“${t.name}” updated`, detail: `The template now holds this ${meta ? "meta prompt" : "prompt"}.` });
     });
   const rename = () =>
     run(async () => {
@@ -216,7 +221,7 @@ export default function TemplatePicker({ list: all, value, prompt, characters, c
       ? [{ label: `For ${engFam?.name ?? "this engine"}`, list: byEngine.here, empty: `None for ${engFam?.name ?? "this engine"} yet: save one, or the pencil tags one.` }]
       : who
         ? [{ label: `For ${who.name}`, list: hers, empty: "None tagged with her yet: the pencil tags one." }, ...(rest.length ? [{ label: "Other templates", list: rest }] : [])]
-        : [{ label: "Templates", list: rest }];
+        : [{ label: meta ? "Meta prompts" : "Templates", list: rest }];
   const other = byEngine?.other ?? [];
   const edit = (t: StudioTemplate) => (
     <div key={t.id} className="st-tpledit">
@@ -291,7 +296,7 @@ export default function TemplatePicker({ list: all, value, prompt, characters, c
           setOpen((o) => !o);
           setSure(null);
         }}
-        title="Prompt templates"
+        title={meta ? "Meta prompt templates" : "Prompt templates"}
       >
         <span className="l">Template</span>
         <span className="v">{value ? value.name : "None"}</span>
@@ -312,7 +317,7 @@ export default function TemplatePicker({ list: all, value, prompt, characters, c
           <span className="m">deleted</span>
         </span>
       ) : null}
-      <AnchoredPop anchor={btn} open={open} onClose={() => (setOpen(false), setNaming(null), setSure(null), setRen(null))} align="left" className="bp-menu st-tplmenu" label="Prompt templates">
+      <AnchoredPop anchor={btn} open={open} onClose={() => (setOpen(false), setNaming(null), setSure(null), setRen(null))} align="left" className="bp-menu st-tplmenu" label={meta ? "Meta prompt templates" : "Prompt templates"}>
         <button type="button" className={!value ? "on" : undefined} onClick={() => (onPick(null), setOpen(false))}>
           <span className="v">No template</span>
           <span className="ck">{!value ? Icon.check(12) : null}</span>
@@ -335,9 +340,9 @@ export default function TemplatePicker({ list: all, value, prompt, characters, c
         ) : null}
         {showOther ? other.map((t) => row(t)) : null}
         {naming === null ? (
-          <button type="button" className="st-tpladd" disabled={!prompt.trim()} onClick={() => (setNaming(""), setNewTags(who ? [who.id] : []), setNewEngines(video && engine ? [engine] : []))} title={prompt.trim() ? "Keep the prompt in the box as a template" : "Write a prompt first"}>
+          <button type="button" className="st-tpladd" disabled={!prompt.trim()} onClick={() => (setNaming(""), setNewTags(who ? [who.id] : []), setNewEngines(video && engine ? [engine] : []))} title={prompt.trim() ? `Keep the ${meta ? "meta prompt" : "prompt"} in the box as a template` : `Write a ${meta ? "meta prompt" : "prompt"} first`}>
             {Icon.plus(12)}
-            <span className="v">Save this prompt as a template</span>
+            <span className="v">{meta ? "Save this meta prompt as a template" : "Save this prompt as a template"}</span>
           </button>
         ) : (
           <form
