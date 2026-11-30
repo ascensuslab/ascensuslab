@@ -153,7 +153,7 @@ function mergeEntry(c: Obj): CatalogEntry | null {
     developer: id.includes("developer"),
     // QP1 (2026-10-21): the price as src/lib/models/pricingList.ts builds it — the daily task (src/trigger/modelPrices.ts)
     // builds the same into the model_prices table
-    price: priceFromRecord(p),
+    price: priceFromRecord(p, c),
     schemaUrl: str(c.schema),
     exampleUrl: str(c.example) || null,
     readmeUrl: str(c.readme) || null,

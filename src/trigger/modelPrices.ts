@@ -17,7 +17,7 @@
  */
 import { logger, schedules } from "@trigger.dev/sdk";
 import { createAdminClient } from "@/lib/supabase/server";
-import { fetchPricingList, priceDrift, priceFromRecord } from "@/lib/models/pricingList";
+import { fetchCatalogPrices, fetchPricingList, priceDrift, priceFromRecord } from "@/lib/models/pricingList";
 import type { ModelPrice } from "@/lib/models/types";
 
 /** the upsert's page (PostgREST takes a long body; 100 rows of ≈ 2 KB each stay well under its limits) */
@@ -44,6 +44,10 @@ export const modelPricesDaily = schedules.task({
       logger.error("model-prices-daily: the pricing list could not be read — nothing written", { why: list.why });
       return { ok: false, error: list.why, read: 0, written: 0, changed: [], drift: [] };
     }
+    // PR3b: the public catalog's base prices, for the records whose tiers give no figure; unreadable → those keep only
+    // the list's own tiers today (logged)
+    const cat = await fetchCatalogPrices({ timeoutMs: 30_000 });
+    if (!cat.ok) logger.warn("model-prices-daily: the catalog could not be read — no base prices today", { why: cat.why });
     const admin = createAdminClient();
     // the rows it replaces (the drift's "before")
     const before = new Map<string, { price: ModelPrice; version: string | null }>();
@@ -60,7 +64,7 @@ export const modelPricesDaily = schedules.task({
       .map((p) => {
         const id = typeof p.id === "string" ? p.id.trim() : "";
         if (!id || p.type === "chat") return null;
-        const price = priceFromRecord(p);
+        const price = priceFromRecord(p, cat.ok ? cat.byId.get(id) : undefined);
         return { model_id: id, price, price_version: price.priceVersion ?? null, synced_at: at };
       })
       .filter((r): r is NonNullable<typeof r> => !!r);

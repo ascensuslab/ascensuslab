@@ -21,6 +21,10 @@
 //         2. no figure at all: every tier is $0 / "Calculated from inputs" and the list says so ("Calculated from request
 //            parameters", or a tier `requiresQuote`) → `quote`: the chip reads "priced at run", no number (Vega Video,
 //            MiniMax H3 Max / Fast / Developer, Bach 1.0 Pro). A record with no tier at all → none.
+//       PR3b (2026-11-30): those 10 now carry the figures the provider publishes outside the tiers (pricingList.ts
+//       publishedRows: the raw per-second block, else the catalog's "Starting from" base price), read as ordinary tiers
+//       above. A tier the list words as a floor ("Minimum price (480P …)", "Starting price (per second)") sets `floor`:
+//       the chip reads "from $X/s".
 //   priceChipOf(p) → { key: "price", label, title } | null — the chip.
 
 import { readHeight } from "@/lib/models/videoPicker";
@@ -40,6 +44,8 @@ export type PickerPrice = {
   est?: true;
   up?: number;
   extras?: true;
+  /** PR3b: every tier is the list's minimum / starting price — the chip reads "from" */
+  floor?: true;
   /** PR2b: the figures come from tiers the list marks "/MP" but labels "Per image" — read as a flat price per image */
   mpLabel?: true;
 };
@@ -56,6 +62,8 @@ const UNITS: Record<"video" | "image", { unit: PickerPrice["unit"]; words: strin
     { unit: "run", words: ["/ run"] },
   ],
 };
+/** PR3b: a tier the list words as a floor, not a rate */
+const FLOOR = /^(minimum|starting) price\b/i;
 /** a line that prices an extra on top of the output, not the output itself */
 const ADD_ON = /\bfor the input|additional|prompt expansion/i;
 
@@ -133,6 +141,7 @@ function rowsPriceOf(price: Pick<ModelPrice, "rows"> | null | undefined, kind: "
     const out: PickerPrice = { min: Math.min(...usd), max: Math.max(...usd), unit };
     if (tiers.some((r) => r.estimated || /estimated/i.test(r.unit))) out.est = true;
     if (extras) out.extras = true;
+    if (tiers.every((r) => FLOOR.test(r.label))) out.floor = true;
     if (native.length && ups.length) {
       const up = Math.max(...ups.map((r) => r.usd));
       if (up > out.max) out.up = up;
@@ -168,6 +177,11 @@ export function priceChipOf(p: PickerPrice | undefined): PriceChip | null {
     const label = `from ${p.mpLabel ? "≈" : ""}$${a}${ul}`;
     const title = [`From ${p.est ? "about " : ""}$${a} ${uw}, plus extras billed on top`, ...(mp ? [mp] : []), est];
     return { key: "price", label, title: title.join(" · ") };
+  }
+  // PR3b: the list's minimum / starting price — "from", the dearer settings unknown
+  if (p.floor) {
+    const title = [`From ${p.est ? "about " : ""}$${a} ${uw}, more at higher settings`, est];
+    return { key: "price", label: `from $${a}${ul}`, title: title.join(" · ") };
   }
   const fig = a === b ? `$${a}` : `$${a}–${b}`;
   const label = `${p.est ? "≈" : ""}${fig}${ul}`;

@@ -7,6 +7,16 @@
 //       estimated, quoteDefaults, requiresQuote), category, label, lowestText, discount, explanation[] (billing_explanation
 //       lines), pricingMode, requiresQuote (requires_runtime_quote), pricingParams, priceVersion. The provider's name
 //       scrubbed from every text (scrubProvider). Pure.
+//   PR3b (2026-11-30, Adam: "every version must give an idea of the price"): a record whose tiers carry no figure (only
+//       "Calculated from inputs" $0) keeps the figures the provider publishes elsewhere as ordinary extra tiers, after
+//       the list's own: 1. the record's raw `pricing` block, per second by resolution (Bach 1.0 Pro "Per second (1080p)"
+//       $0.12 · 4k $0.24; MiniMax H3 Max "Minimum price (480P output per second)"; H3 Developer) → unit "/s",
+//       quoteDefaults { resolution }; 2. else the public CATALOG record's base price (`price.actual.base_price`, the
+//       model page's "Starting from …" — Vega Video, H3 Fast) → one "Starting price" tier "/s". Both `estimated` (the
+//       record is quoted at run). The $0 tier stays first, so an estimate that no setting selects stays "priced when it
+//       runs". Same rows in the snapshot (the sync passes the catalog record) and the daily task (fetchCatalogPrices).
+//   fetchCatalogPrices({ timeoutMs? }) → { ok, byId } — the public catalog's records by model id (free, keyless; the
+//       same GET /api/v1/models the sync reads). Never throws.
 //   priceDrift(before, after) → the lines the daily task logs: a changed price_version, a tier's price or unit, a tier
 //       new or gone, the billing category. Pure.
 
@@ -40,6 +50,25 @@ export async function fetchPricingList(opts: { timeoutMs?: number } = {}): Promi
   }
 }
 
+export const CATALOG_LIST_URL = "https://api.atlascloud.ai/api/v1/models";
+
+/** PR3b: the public catalog's records by model id, for their base price (no key). Never throws. */
+export async function fetchCatalogPrices(opts: { timeoutMs?: number } = {}): Promise<{ ok: true; byId: Map<string, Obj> } | { ok: false; why: string }> {
+  try {
+    const res = await fetch(CATALOG_LIST_URL, {
+      headers: { "User-Agent": ATLAS_UA, Accept: "application/json" },
+      cache: "no-store",
+      signal: AbortSignal.timeout(opts.timeoutMs ?? 20_000),
+    });
+    if (!res.ok) return { ok: false, why: `HTTP ${res.status}` };
+    const json: unknown = await res.json();
+    const data = isObj(json) && Array.isArray(json.data) ? json.data.filter(isObj) : null;
+    return data ? { ok: true, byId: new Map(data.map((c) => [str(c.model), c])) } : { ok: false, why: "no data array in the answer" };
+  } catch (e) {
+    return { ok: false, why: e instanceof Error ? e.message : String(e) };
+  }
+}
+
 const num0 = (v: unknown): number => {
   const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN;
   return Number.isFinite(n) ? n : 0;
@@ -50,10 +79,47 @@ const hasPrice = (v: unknown) => (typeof v === "number" || (typeof v === "string
 export const explanationOf = (p: Obj | undefined): string[] =>
   isObj(p?.billing_explanation) ? strs((p!.billing_explanation as Obj).lines).map((l) => scrubProvider(l)).filter(Boolean) : [];
 
+const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
+const isSecond = (u: unknown) => /^(s|sec|second)s?$/i.test(str(u).trim());
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** PR3b: the figures published outside the tiers, for a record whose tiers carry none (see the header). Pure. */
+function publishedRows(p: Obj | undefined, cat: Obj | undefined, listRows: PriceRow[]): PriceRow[] {
+  if (listRows.some((r) => r.usd > 0)) return [];
+  const discount = Number(p?.discount);
+  const off = Number.isFinite(discount) && discount > 0 && discount <= 1 ? discount : 1;
+  const discountText = listRows.find((r) => r.discountText)?.discountText ?? "";
+  const raw = isObj(p?.pricing) ? (p!.pricing as Obj) : null;
+  const res = raw && Array.isArray(raw.resolutions) ? raw.resolutions.filter(isObj) : [];
+  const fromRaw: PriceRow[] = res
+    .filter((r) => isSecond(r.unit ?? raw?.unit) && num0(r.video) > 0)
+    .map((r) => {
+      const usd = num0(r.video);
+      const resolution = str(r.resolution).trim();
+      return {
+        label: cap(scrubProvider(str(r.description).trim() || `Per second (${resolution})`)),
+        unit: "/s",
+        usd,
+        officialUsd: round6(usd / off),
+        discountText,
+        estimated: true,
+        quoteDefaults: resolution ? { resolution } : null,
+      };
+    });
+  if (fromRaw.length) return fromRaw;
+  const cp = isObj(cat?.price) ? (cat!.price as Obj) : null;
+  const actual = cp && isObj(cp.actual) ? (cp.actual as Obj) : null;
+  const origin = cp && isObj(cp.origin) ? (cp.origin as Obj) : null;
+  const usd = num0(actual?.base_price);
+  if (!actual || !(usd > 0) || !isSecond(actual.unit)) return [];
+  const official = num0(origin?.base_price);
+  return [{ label: "Starting price (per second)", unit: "/s", usd, officialUsd: official > 0 ? official : usd, discountText, estimated: true, quoteDefaults: null }];
+}
+
 /** One pricing record → our ModelPrice (see the header). `p` absent → the "unknown" price the sync gives a catalog-only
- *  model. Pure. */
-export function priceFromRecord(p: Obj | undefined): ModelPrice {
-  const rows: PriceRow[] = (p && Array.isArray(p.price_rows) ? (p.price_rows as unknown[]) : []).filter(isObj).map((r) => ({
+ *  model. `cat` = the public catalog's record of the same model (PR3b: its base price when the tiers give none). Pure. */
+export function priceFromRecord(p: Obj | undefined, cat?: Obj): ModelPrice {
+  const listRows: PriceRow[] = (p && Array.isArray(p.price_rows) ? (p.price_rows as unknown[]) : []).filter(isObj).map((r) => ({
     label: scrubProvider(str(r.model_label) || str(r.row_id)),
     unit: str(r.billing_unit),
     usd: num0(r.our_price),
@@ -63,6 +129,7 @@ export function priceFromRecord(p: Obj | undefined): ModelPrice {
     quoteDefaults: isObj(r.quote_defaults) ? r.quote_defaults : null,
     ...(typeof r.requires_quote === "boolean" ? { requiresQuote: r.requires_quote } : {}),
   }));
+  const rows = p ? [...listRows, ...publishedRows(p, cat, listRows)] : listRows;
   const discount = Number(p?.discount);
   const explanation = explanationOf(p);
   const params = strs(p?.pricing_params);
