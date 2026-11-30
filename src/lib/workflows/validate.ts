@@ -676,7 +676,8 @@ function sampleErrors(
       // null = an optional input left empty (or a sub-workflow's unset input): not given, the node's default applies
       if (v !== undefined && v !== null) given[f.name] = v;
     }
-    const model = { fields } as unknown as CatalogModel;
+    // FM1-test (temporary): the model's id, so validateInputs' Wan 2.7 image-edit pixel-size allowance applies here too
+    const model = { ...(typeof w.model === "string" ? { id: w.model } : {}), fields } as unknown as CatalogModel;
     const res = validateInputs(model, given, { userId: userId ?? "", ...(userId && ownerIds ? { ownerIds } : {}) });
     if (res.ok) return;
     for (const msg of res.errors) {

@@ -33,6 +33,7 @@
 
 import { MEDIA_FAMILIES, mediaTypeRefusal } from "@/lib/mediaTypes";
 import { ownStoragePathError } from "@/lib/upscaleStart";
+import { WAN27_RULE, wan27FollowsPicture } from "@/lib/studio/freeSize";
 import type { CatalogModel, FieldSpec, ModelEstimate, PriceRow } from "./types";
 
 type Obj = Record<string, unknown>;
@@ -80,6 +81,21 @@ const listOf = (opts: NonNullable<FieldSpec["options"]>) => {
 
 /** The caller's inputs → the provider's body, or every reason it cannot be sent. `opts.ownerIds` = the account's
  *  owner-id set the file values are checked against (storageOwners.ts); absent = userId alone. */
+// FM1-test (temporary): Wan 2.7 / 2.7 Pro image-edit's `size` also takes a pixel size "W*H" (Alibaba's upstream rule:
+// total pixels 768*768–2048*2048, ratio 1:8–8:1) on top of Atlas's "1K" / "2K", so the Studio's test switch
+// (lib/studio/freeSize WAN27_FMT_KEY) reaches Atlas. Every other model and field: the enum only. Remove or promote with it.
+export function wan27PixelSize(modelId: string | undefined, field: string, v: unknown): boolean {
+  if (field !== "size" || !modelId || !wan27FollowsPicture(modelId) || typeof v !== "string") return false;
+  const m = /^(\d+)\*(\d+)$/.exec(v);
+  if (!m) return false;
+  const w = Number(m[1]);
+  const h = Number(m[2]);
+  if (!w || !h) return false;
+  const area = w * h;
+  const r = w / h;
+  return area >= WAN27_RULE.area[0] && area <= WAN27_RULE.area[1] && r >= WAN27_RULE.ratio[0] && r <= WAN27_RULE.ratio[1];
+}
+
 export function validateInputs(model: CatalogModel, inputs: unknown, opts: { userId: string; ownerIds?: readonly string[] }): ValidateResult {
   const errors: string[] = [];
   const uploads: UploadRef[] = [];
@@ -195,7 +211,7 @@ export function validateInputs(model: CatalogModel, inputs: unknown, opts: { use
         const opts = f.options ?? [];
         // the one coercion: "10" for a numeric select whose enum holds 10
         if (typeof v === "string" && v.trim() !== "" && opts.some((o) => typeof o.value === "number" && o.value === Number(v))) v = Number(v);
-        if (!opts.some((o) => o.value === v)) errors.push(`${q} must be one of: ${listOf(opts)}`);
+        if (!opts.some((o) => o.value === v) && !wan27PixelSize(model.id, f.name, v)) errors.push(`${q} must be one of: ${listOf(opts)}`);
         else given.set(f.name, v);
         break;
       }

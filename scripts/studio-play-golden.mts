@@ -17,7 +17,7 @@ import { madeInTargetOf, studioPageTargetOf, studioTargetOf } from "@/components
 import { familyByKey, familyOf } from "@/lib/models/videoPicker";
 import { imageFamilyByKey, imageFamilyOf, imageVersionOf } from "@/lib/models/imagePicker";
 import { modelKeyOf, modelsOf, variantLabels } from "@/lib/models/engineVariants";
-import type { CatalogEntry } from "@/lib/models/types";
+import type { CatalogEntry, CatalogModel } from "@/lib/models/types";
 import { engineChoicesFor, engineFamily, fitsKind, templateKindOf } from "@/lib/studio/templateKind";
 import { FREE_SHAPES, WAN27_RULE, freeSizeRule, obeys, studioFieldsOf, wan27FollowsPicture, wan27FormatOn } from "@/lib/studio/freeSize";
 import { classicLabels, offeredSizeField, showsOddSize } from "@/lib/models/sizeClass";
@@ -440,6 +440,27 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
       "alibaba/wan-2.7-pro/image-edit": ["2K 1776*2352", "1K 880*1184"],
     }]);
     check("FM1-test the switch reads false outside a browser", wan27FormatOn(), false);
+    // FM1-test2 (temporary): the Lab's own input check lets Wan 2.7 / 2.7 Pro image-edit's "W*H" through to Atlas
+    const { validateInputs } = await import("@/lib/models/validate");
+    const sizeErrs = (id: string, fields: FieldSpec[], size: string) => {
+      const r = validateInputs({ id, fields } as unknown as CatalogModel, { size }, { userId: "u" });
+      return r.ok ? [] : r.errors.filter((e) => e.startsWith('"size"'));
+    };
+    const pro = "alibaba/wan-2.7-pro/image-edit";
+    const verdicts = (id: string, fields: FieldSpec[], sizes: string[]) => sizes.map((z) => `${z}:${sizeErrs(id, fields, z).length ? "no" : "ok"}`);
+    const other = snap.models.find((e) => !wan27FollowsPicture(e.id) && (() => {
+      try {
+        const f = normalizeSchema(e, JSON.parse(readFileSync(`${dir}/${e.id.replaceAll("/", "-")}.json`, "utf8"))).fields.find((x) => x.name === "size");
+        return f?.kind === "select" && !!f.options?.length;
+      } catch {
+        return false;
+      }
+    })())!;
+    check("FM1-test2 validateInputs: Wan 2.7 Pro image-edit takes 1K / 2K / 1536*2720, refuses 4K / 100*100 / 4096*4096 / abc; another model's enum size still refuses 1536*2720", [
+      verdicts(pro, wanRaw(pro), ["1K", "2K", "1536*2720", "4K", "100*100", "4096*4096", "abc"]),
+      verdicts("alibaba/wan-2.7/image-edit", wanRaw("alibaba/wan-2.7/image-edit"), ["1536*2720"]),
+      verdicts(other.id, normalizeSchema(other, JSON.parse(readFileSync(`${dir}/${other.id.replaceAll("/", "-")}.json`, "utf8"))).fields, ["1536*2720"]),
+    ], [["1K:ok", "2K:ok", "1536*2720:ok", "4K:no", "100*100:no", "4096*4096:no", "abc:no"], ["1536*2720:ok"], ["1536*2720:no"]]);
   }
 }
 
