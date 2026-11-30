@@ -354,6 +354,76 @@ export function studioDefaults(fields: readonly { name: string; hidden?: boolean
   return d ? { duration: SMART_DURATION } : {};
 }
 
+// ── DU1 (2026-11-30, Adam): "Auto" duration = the reference video's length ─────────────────────────────────────────
+// With a reference video (@Video1) and a duration setting, the Duration menu offers "Auto": the allowed length nearest the
+// video's real one (clamped to the model's range; a tie takes the longer). It is the starting value while the user has not
+// picked a length for the try; a length picked by hand stays. What is sent is always the resolved number. Smart (−1, the
+// model picks the length) is another option and is never an Auto candidate.
+/** "Auto" — a duration's value meaning "the reference video's length" (never sent) */
+export const LIKE_VIDEO = "like-video";
+type DurationField = { name: string; hidden?: boolean; options?: Opt[] };
+/** the lengths a duration offers as options, in order: its numeric options above 0 (Smart left out); [] = none (no
+ *  duration, or one typed as a number — no menu to put "Auto" in). Pure. */
+export function durationLengths(f: DurationField): number[] {
+  const opts = (f.options ?? []).map((o) => Number(o.value)).filter((n) => Number.isFinite(n) && n > 0);
+  return [...new Set(opts)].sort((a, b) => a - b);
+}
+/** the allowed length nearest `seconds` (a tie → the longer); null when the field has none. Pure. */
+export function nearestLength(lengths: readonly number[], seconds: number): number | null {
+  let best: number | null = null;
+  for (const n of lengths) if (best === null || Math.abs(n - seconds) < Math.abs(best - seconds) || (Math.abs(n - seconds) === Math.abs(best - seconds) && n > best)) best = n;
+  return best;
+}
+export type AutoDuration = {
+  /** the menu offers "Auto" (a duration with length options + a reference video whose length is known or being read) */
+  offered: boolean;
+  /** "Auto" is the value in force (picked, or the starting value) */
+  on: boolean;
+  /** the length Auto sends; null while the video's length is still being read (or Auto is not offered) */
+  seconds: number | null;
+  /** Auto is on and the length is still being read: Generate waits */
+  waiting: boolean;
+  /** the settings the menu shows: a stale Auto dropped (→ the model's default), Auto put in as the starting value */
+  shown: Record<string, StudioValue>;
+  /** the settings as sent: Auto → its resolved number (left out while waiting) */
+  sent: Record<string, StudioValue>;
+};
+/** the Duration's "Auto". `video`: false = no reference video, undefined = its length is still being read, null = it could
+ *  not be read, a number = its seconds. Pure. */
+export function autoDurationOf(fields: readonly DurationField[], set: Readonly<Record<string, StudioValue>>, video: number | null | undefined | false): AutoDuration {
+  const f = fields.find((x) => x.name === "duration" && !x.hidden);
+  const lengths = f ? durationLengths(f) : [];
+  const offered = !!f && lengths.length > 0 && video !== false && video !== null;
+  const own = set.duration;
+  const on = offered && (own === undefined || own === LIKE_VIDEO);
+  const seconds = offered && typeof video === "number" ? nearestLength(lengths, video) : null;
+  const shown: Record<string, StudioValue> = { ...set };
+  const sent: Record<string, StudioValue> = { ...set };
+  if (own === LIKE_VIDEO && !offered) {
+    delete shown.duration;
+    delete sent.duration;
+  }
+  if (on) {
+    shown.duration = LIKE_VIDEO;
+    if (seconds === null) delete sent.duration;
+    else sent.duration = seconds;
+  }
+  return { offered, on, seconds, waiting: on && seconds === null, shown, sent };
+}
+/** the "Auto" option's label: "Auto · 9 s", "Auto" alone while the length is read. Pure. */
+export function autoDurationLabel(a: Pick<AutoDuration, "seconds">): string {
+  return a.seconds === null ? "Auto" : `Auto · ${a.seconds} s`;
+}
+/** the Studio's Duration options: "Auto" first when offered (and the only one on while it is), and Smart (−1) named
+ *  "Smart" — the schema labels it "-1" — so the two never read alike. Pure. */
+export function withAutoDuration<O extends { value: string | number | boolean; label: string; on: boolean; title?: string }, R extends { field: { name: string }; options: O[] }>(rows: readonly R[], a: AutoDuration): R[] {
+  return rows.map((r) => {
+    if (r.field.name !== "duration") return r;
+    const own = r.options.map((o) => (o.value === SMART_DURATION ? { ...o, label: "Smart", title: "The model picks the length" } : o)).map((o) => (a.on ? { ...o, on: false } : o));
+    return { ...r, options: a.offered ? [{ value: LIKE_VIDEO, label: autoDurationLabel(a), title: "The reference video's length", on: a.on } as O, ...own] : own };
+  });
+}
+
 // ── prompt templates (ST2, 2026-11-26 — Bartolic: "a way to add prompt templates … they can even be edited a little
 // bit as long as that prompt template is selected and we can add and delete any amount of prompt templates, and then
 // it should be able to see what kind of prompt templates were outputed") ────────────────────────────────────────────

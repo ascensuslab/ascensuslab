@@ -20,7 +20,7 @@ import { readModelInfo } from "@/lib/models/readInfo";
 import type { FieldSpec, ModelInfoAnswer } from "@/lib/models/types";
 import { runShortId } from "@/lib/displayIds";
 import {
-  TRIES, triesByTemplate, characterOfMedia, isShapeField, kindOfUrl, newDraft, openedDraft, picNumbers, readDraft, SMART_DURATION, ratioOf, sentSettings, stampOf, studioAuto, studioDefaults, studioShown, studioShownSettings, studioNoteOf, picUsed, usedPictures, withPicture, LAST_STUDIO_KEY, STUDIO_DEFAULT_MODEL, STUDIO_PATH, studioKindOf,
+  TRIES, autoDurationOf, withAutoDuration, triesByTemplate, characterOfMedia, isShapeField, kindOfUrl, newDraft, openedDraft, picNumbers, readDraft, SMART_DURATION, ratioOf, sentSettings, stampOf, studioAuto, studioDefaults, studioShown, studioShownSettings, studioNoteOf, picUsed, usedPictures, withPicture, LAST_STUDIO_KEY, STUDIO_DEFAULT_MODEL, STUDIO_PATH, studioKindOf,
   type StudioDraft, type StudioKind, type StudioPic,
 } from "@/lib/studio/play";
 import { studioFieldsOf } from "@/lib/studio/freeSize";
@@ -282,17 +282,22 @@ export default function StudioPlay({ studio, videoModels }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [pics, sizes, sizes.size],
   );
-  const formValues = useMemo<Record<string, FieldValue>>(() => (model ? { ...initialValues(model.fields), ...studioDefaults(model.fields), ...settings } : {}), [model, settings]);
+  // DU1: the Duration's "Auto" = the reference video's length (@Video1, read from the file's metadata in the browser)
+  const refVideo = used.find((p) => p.kind === "video");
+  const refRead = refVideo ? sizes.get(refVideo.url) : undefined;
+  const refSeconds: number | null | undefined | false = !refVideo ? false : refRead === undefined ? undefined : (refRead?.seconds ?? null);
+  const dur = useMemo(() => autoDurationOf(model?.kind === "video" ? model.fields : [], settings, refSeconds), [model, settings, refSeconds]);
+  const formValues = useMemo<Record<string, FieldValue>>(() => (model ? { ...initialValues(model.fields), ...studioDefaults(model.fields), ...dur.shown } : {}), [model, dur.shown]);
   const panel0 = model ? panelOf(model, formValues) : null;
   // ST1: the Studio shows only the shape and the resolution (Image) / resolution, length, shape, sound (Video); the rest is
   // set by the rule table at send time (studioAuto) — the price below is read from the very inputs Generate sends
-  const panel = panel0 ? { ...panel0, settings: panel0.settings.filter((r) => studioShown(r.field, kind)) } : null;
-  const sent0 = model ? sentSettings(model.fields, settings, firstSize, kind) : { settings: {}, waiting: false };
+  const panel = panel0 ? { ...panel0, settings: withAutoDuration(panel0.settings.filter((r) => studioShown(r.field, kind)), dur) } : null;
+  const sent0 = model ? sentSettings(model.fields, dur.sent, firstSize, kind) : { settings: {}, waiting: false };
   const sent = model ? { ...sent0, settings: studioAuto(model.fields, sent0.settings, kind) } : sent0;
   const built = model && draft ? buildStudioInputs(model.fields, draft.prompt, sent.settings, media) : null;
 
   // the price of one try, read again a moment after the inputs change (free)
-  const builtKey = built?.ok && model ? JSON.stringify({ model: model.id, inputs: built.inputs }) : "";
+  const builtKey = built?.ok && model && !dur.waiting ? JSON.stringify({ model: model.id, inputs: built.inputs }) : "";
   useEffect(() => {
     if (!builtKey) {
       queueMicrotask(() => setEstimate(null));
@@ -372,6 +377,7 @@ export default function StudioPlay({ studio, videoModels }: {
     if (!draft || sending) return;
     if (!model) return toast({ kind: "err", title: infoErr ?? "The model is still loading." });
     if (sent.waiting) return toast({ kind: "err", title: "Not sent", detail: "Reading picture 1's size. Try again in a moment." });
+    if (dur.waiting) return toast({ kind: "err", title: "Not sent", detail: "Reading the video's length. Try again in a moment." });
     const b = buildStudioInputs(model.fields, draft.prompt, sent.settings, media);
     if (!b.ok) return toast({ kind: "err", title: "Not sent", detail: b.error });
     if (!(await lowResOk(model.fields, b.inputs, setSetting))) return;

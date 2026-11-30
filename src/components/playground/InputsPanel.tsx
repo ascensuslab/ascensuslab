@@ -196,14 +196,17 @@ function Group({ g, uploading, onFiles, onUrl, onRemove, onBadUrl }: {
  *  placed fixed under the button (the panel's body scrolls — a menu inside it would be clipped) */
 function Menu({ row, onPick }: { row: SettingRow; onPick: (v: string | number | boolean) => void }) {
   const btn = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState<{ top: number; right: number; up: boolean } | null>(null);
   const cur = row.options.find((o) => o.on);
   useEffect(() => {
     if (!at) return;
     const close = () => setAt(null);
-    // a scroll closes it (the list is placed fixed) — but not the one that brought the button into view as it opened
+    // a scroll of the page behind closes it (the list is placed fixed) — but not the one that brought the button into view
+    // as it opened, and never the list's own scroll (DU1: a long Duration list is scrolled to its last lengths)
     const since = Date.now();
-    const onScroll = () => {
+    const onScroll = (e: Event) => {
+      if (e.target instanceof Node && list.current?.contains(e.target)) return;
       if (Date.now() - since > 250) close();
     };
     const onKey = (e: KeyboardEvent) => {
@@ -243,6 +246,7 @@ function Menu({ row, onPick }: { row: SettingRow; onPick: (v: string | number | 
       </button>
       {at && (
         <div
+          ref={list}
           className="pg-menu hl-pop"
           role="listbox"
           aria-label={row.label}

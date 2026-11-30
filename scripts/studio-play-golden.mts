@@ -9,7 +9,7 @@ import { takesPictures } from "@/lib/models/videoPicker";
 import { initialValues } from "@/components/models/modelsView";
 import { panelOf } from "@/components/playground/modelPageView";
 import { buildStudioInputs } from "@/components/studio/play/shared";
-import { isShapeField, studioAuto, studioShown, studioShownSettings } from "@/lib/studio/play";
+import { LIKE_VIDEO, autoDurationLabel, autoDurationOf, durationLengths, withAutoDuration, isShapeField, nearestLength, studioAuto, studioShown, studioShownSettings } from "@/lib/studio/play";
 import { buildInputs, placeMedia } from "@/lib/blueprints/model";
 import type { FieldSpec, PriceRow } from "@/lib/models/types";
 import { pickerPriceOf, priceChipOf } from "@/lib/models/pickerPrice";
@@ -151,6 +151,42 @@ check("ST1e: a duration with Smart (-1) starts on Smart; one without, and no dur
   studioDefaults([{ name: "duration", options: [{ value: 5, label: "5 s" }, { value: 10, label: "10 s" }] }]),
   studioDefaults([{ name: "size", options: [] }]),
 ], [{ duration: -1 }, {}, {}]);
+// DU1: the Duration's "Auto" = the reference video's length, the allowed length nearest it (a tie → the longer)
+{
+  const dur4to15 = { name: "duration", options: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map((n) => ({ value: n, label: `${n} s` })) };
+  const smart = { name: "duration", options: [{ value: -1, label: "Smart" }, ...dur4to15.options] };
+  const pick = (a: ReturnType<typeof autoDurationOf>) => ({ offered: a.offered, on: a.on, seconds: a.seconds, waiting: a.waiting, label: autoDurationLabel(a), shown: a.shown.duration ?? null, sent: a.sent.duration ?? null });
+  check("DU1: Auto → the nearest allowed length, clamped (9.4 s → 9, 22 s → 15, 2 s → 4)", [9.4, 22, 2].map((v) => pick(autoDurationOf([dur4to15], {}, v))), [
+    { offered: true, on: true, seconds: 9, waiting: false, label: "Auto · 9 s", shown: LIKE_VIDEO, sent: 9 },
+    { offered: true, on: true, seconds: 15, waiting: false, label: "Auto · 15 s", shown: LIKE_VIDEO, sent: 15 },
+    { offered: true, on: true, seconds: 4, waiting: false, label: "Auto · 4 s", shown: LIKE_VIDEO, sent: 4 },
+  ]);
+  check("DU1: a tie takes the longer (7 s on 4 / 6 / 8 / 10 → 8; 9.5 s on 4–15 → 10)", [
+    nearestLength([4, 6, 8, 10], 7), autoDurationOf([dur4to15], {}, 9.5).seconds,
+  ], [8, 10]);
+  check("DU1: still reading → \"Auto\" alone, Generate waits, nothing sent for the duration", pick(autoDurationOf([dur4to15], {}, undefined)), { offered: true, on: true, seconds: null, waiting: true, label: "Auto", shown: LIKE_VIDEO, sent: null });
+  check("DU1: a length picked by hand stays (Auto offered, not on); Auto picked by hand stays on", [
+    pick(autoDurationOf([dur4to15], { duration: 6 }, 9.4)), pick(autoDurationOf([dur4to15], { duration: LIKE_VIDEO }, 9.4)),
+  ], [
+    { offered: true, on: false, seconds: 9, waiting: false, label: "Auto · 9 s", shown: 6, sent: 6 },
+    { offered: true, on: true, seconds: 9, waiting: false, label: "Auto · 9 s", shown: LIKE_VIDEO, sent: 9 },
+  ]);
+  check("DU1: no reference video (or an unreadable one) → no Auto; a stored Auto falls back to the model's default (left out)", [
+    pick(autoDurationOf([dur4to15], {}, false)), pick(autoDurationOf([dur4to15], { duration: LIKE_VIDEO }, false)), pick(autoDurationOf([dur4to15], { duration: LIKE_VIDEO }, null)),
+  ], [
+    { offered: false, on: false, seconds: null, waiting: false, label: "Auto", shown: null, sent: null },
+    { offered: false, on: false, seconds: null, waiting: false, label: "Auto", shown: null, sent: null },
+    { offered: false, on: false, seconds: null, waiting: false, label: "Auto", shown: null, sent: null },
+  ]);
+  check("DU1: a model without a duration setting (or a hidden one, or one typed as a number) → no Auto", [
+    autoDurationOf([{ name: "resolution", options: [{ value: "720p", label: "720p" }] }], {}, 9.4).offered,
+    autoDurationOf([{ ...dur4to15, hidden: true }], {}, 9.4).offered,
+    autoDurationOf([{ name: "duration" }], {}, 9.4).offered,
+  ], [false, false, false]);
+  check("DU1: Smart (-1) is never an Auto candidate; Auto starts over Smart with a video, Smart picked by hand stays", [
+    durationLengths(smart)[0], pick(autoDurationOf([smart], {}, 0.5)).sent, pick(autoDurationOf([smart], { duration: -1 }, 9.4)).sent,
+  ], [4, 4, -1]);
+}
 const ACC = "561c2781-1ac1-4914-8501-82ccb4669f37", VAL = "22c3723c-eb50-47ec-9d88-a4d26c81e7aa", ARIA = "5f2aa9bc-399b-4e0b-a563-0819c914d363";
 const ch = (who: string, f: string) => `https://storage.ascensuslab.com/characters/${ACC}/${who}/templates/${f}`;
 check("ST1g: the character a try is about — one character's pictures (a reel and an outfit beside them) → her; none or two → nobody", [
@@ -321,6 +357,20 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
     for (const media of tries.slice(1)) if (!b.ok) b = buildStudioInputs(fields, "x", sent, media);
     return { kind, shown, body: b.ok ? b.inputs : ({ error: b.error } as Record<string, unknown>) };
   };
+  // DU1: on Seedance 2.0 reference-to-video (Smart + 4–15 s), a 9.4 s @Video1 → the panel's Duration and the sent body
+  // (= the estimate's inputs, builtKey) carry 9, never the word
+  {
+    const id = "bytedance/seedance-2.0/reference-to-video";
+    const { kind, fields } = studio.get(id)!;
+    const a = autoDurationOf(fields, {}, 9.4);
+    const values = { ...initialValues(fields), ...studioDefaults(fields), ...a.shown };
+    const row = withAutoDuration(panelOf({ fields, kind }, values).settings, a).find((r) => r.field.name === "duration")!;
+    const sent = studioAuto(fields, sentSettings(fields, a.sent, null, kind).settings, kind);
+    const b = buildStudioInputs(fields, "x", sent, [{ url: `${S}/a.jpg`, kind: "image" }, { url: `${S}/v.mp4`, kind: "video" }]);
+    check("DU1 Seedance 2.0 r2v: Auto on a 9.4 s video → \"Auto · 9 s\" first and the only one on, Smart after it, the body (and so the estimate) sends duration 9", [
+      a.on, row.options.filter((o) => o.on).map((o) => o.label), row.options[1].label, b.ok ? b.inputs.duration : b.error,
+    ], [true, ["Auto · 9 s"], "Smart", 9]);
+  }
   const bad: string[] = [];
   const ruleBad: string[] = [];
   for (const [id, { kind, fields }] of studio) {
