@@ -8,6 +8,7 @@
 //   S  the scene check (usable / people / face → "Left out: …"; t inside the clip; whole seconds 2–14), the caption box
 //      (Neon's fractions → one padded box in pixels), the media node's box + blur filter (= the batch's for its box)
 //   P  the take: a person's pick, else Neon's (counted over the takes it was sent), else the first that came back
+//   E  the launcher's settings loader (scripts/reels-run.mts envValue): inline comments and quotes as dotenv reads them
 //   npm run reels:golden        exit 0 = all passed; otherwise the failures, exit 1
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -100,6 +101,11 @@ ok(pickTake({ urls: [null, "https://s/2.png", "https://s/3.png"], judge: '{"take
 ok(pickTake({ urls: U, judge: "no idea", sent: [1, 2] }).by === "first", "P no verdict: the first take");
 ok(pickTake({ urls: [null, "https://s/2.png"], judge: null, sent: [2], pick: 1 }).take === 2, "P a pick of a failed take: the first that came back");
 throws(() => pickTake({ urls: [null, null], sent: [] }), /Every swap take failed/, "P every take failed");
+
+// ── E (the launcher's settings: .env.local's inline comments are not part of a value) ──
+const { envValue } = (await import(new URL("./reels-run.mts", import.meta.url).href)) as { envValue: (raw: string) => string };
+ok(envValue(" abc123 # the service key") === "abc123" && envValue('"a # b"  # note') === "a # b" && envValue("'x'") === "x", "E inline comments and quotes");
+ok(envValue("https://x.example/a#b") === "https://x.example/a#b" && envValue("") === "", "E a # inside a value stays");
 
 if (fails.length) {
   console.log(`reels golden: ${pass} passed, ${fails.length} FAILED`);
