@@ -5,10 +5,12 @@
 //   → descCheck → clip (ffmpeg, captions blurred) → motion (Neon, second by second) → motionCheck ‖ gate 1: the source
 //   → depth (Depth Anything V2) → swapPrompt → swaps (Seedream 5.5, one per take) → judge (Neon picks the take)
 //                                                                                     ‖ gate 2: pick a take
-//   → picked → cutout (Bria RMBG 2.0) → videoPrompt → video (Wan 3.0 Prime) → export (ffmpeg, the 1×4)
+//   → picked → cutout (Bria RMBG 2.0) → [backed] → videoPrompt → video (Wan 3.0 Prime) → export (ffmpeg, the 1×4)
+// backing "room" (RL2): after depth, plate (Seedream 5.5 erases the woman from the keyframe) → plateCheck (Neon: any
+// person?) → plateOk; after the cut-out, backed (ffmpeg's sharp: the cut-out laid on the plate, one opaque PNG = @Image1)
 // One click = no gates: Neon's scene verdict approves the source, Neon's judge picks the take. With review on, the run
 // is made with stop_after = REEL_GATES.source and continued with stop_after = REEL_GATES.pick (a person's `pick` wins).
-import { NEON_MOTION, NEON_SCENE } from "@/lib/reels/prompts";
+import { NEON_MOTION, NEON_PERSON, NEON_SCENE } from "@/lib/reels/prompts";
 import type { StepSpec, WorkflowDefinition } from "@/lib/workflows/types";
 
 export const REEL_NEON = "google/gemini-4-neon";
@@ -49,6 +51,7 @@ export const definition: WorkflowDefinition = {
     { key: "resolution", type: "select", widget: "cells", label: "Resolution", options: ["480p", "720p"], default: "480p" },
     { key: "takes", type: "number", widget: "number", label: "Swap takes", min: 1, max: 4, default: 2 },
     { key: "pick", type: "number", widget: "number", label: "Take in use", min: 1, max: 4, required: false, note: "set at the second gate" },
+    { key: "backing", type: "select", widget: "cells", label: "Her backing", options: ["cutout", "room"], default: "cutout", note: "cutout = Bria's cut-out as it comes · room = laid on the reel's own room, the woman erased" },
   ],
   steps: [
     { key: "trim", kind: "media", title: "Trim the reel", with: { op: "trim", video: "$inputs.clip", seconds: REEL_MAX_SECONDS }, retry: RETRY },
@@ -73,6 +76,14 @@ export const definition: WorkflowDefinition = {
     },
     script("motionCheck", "Check the motion script", ["text"], ["motion"]),
     { key: "depth", kind: "model", title: "Depth Anything V2", with: { model: REEL_DEPTH }, retry: RETRY, timeoutS: 1800 },
+    // backing "room": the reel's own room without the woman, checked empty by Neon (skipped for "cutout")
+    { key: "plate", kind: "model", title: "Seedream 5.5 · the empty room", with: { model: REEL_SWAP }, retry: RETRY, timeoutS: 1800 },
+    {
+      key: "plateCheck", kind: "llm", title: "Neon checks the room is empty",
+      with: { model: REEL_NEON, parts: [{ text: NEON_PERSON }, { file: "$steps.plate.outputs.url", kind: "image" }] },
+      retry: RETRY, timeoutS: 300,
+    },
+    script("plateOk", "The room is empty", ["answer"], ["empty"]),
     script("swapPrompt", "Write the swap prompt", ["look", "description", "takes"], ["prompt", "takes"]),
     // a refused or failed take is left out (null), not the reel: the reel fails only when every take did (`picked`)
     { key: "swaps", kind: "model", title: "Seedream 5.5", map: "$steps.swapPrompt.outputs.takes", concurrency: 4, with: { model: REEL_SWAP }, retry: RETRY, timeoutS: 1800, onError: "skip" },
@@ -83,7 +94,8 @@ export const definition: WorkflowDefinition = {
     },
     script("picked", "The take in use", ["pick", "urls", "judge", "sent"], ["url", "take", "by"]),
     { key: "cutout", kind: "model", title: "Bria RMBG 2.0", with: { model: REEL_CUTOUT }, retry: RETRY, timeoutS: 1800 },
-    script("videoPrompt", "Write the video prompt", ["look", "motion"], ["prompt"]),
+    { key: "backed", kind: "media", title: "Her on the empty room", with: { op: "backing" }, retry: RETRY },
+    script("videoPrompt", "Write the video prompt", ["look", "motion", "backing"], ["prompt"]),
     {
       key: "video", kind: "model", title: "Wan 3.0 Prime",
       // the estimate: the resolution asked, at the longest clip (the clip's own length is known only at the run)

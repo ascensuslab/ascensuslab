@@ -57,7 +57,24 @@ export const swapPrompt = (look: ReelLook, description: string) =>
 export const VIDEO_LOCK = "MOTION CONTROL: @Video1 is the motion reference and the video copies it 1 to 1, frame by frame, from its first frame to its last. The video starts exactly like the first frame of @Video1 (the same camera position, angle, framing and what part of her is in view), not like @Image1; @Image1 only shows how she looks and what she wears. The camera moves exactly as in @Video1 at the same moments: the same pans, tilts, push-ins, pull-backs, orbits, rolls and handheld shake. She does only what the woman in @Video1 does, at the same moments, with the same pose, the same body position and the same gestures. One continuous shot: no cuts, no new places, no new actions, no new poses; she never stands up, sits down, walks or turns unless the woman in @Video1 does. The video ends when @Video1 ends.";
 const VIDEO_SCRIPT_JOINT = "\nWhat happens in @Video1, second by second (copy exactly):\n";
 
-export const videoPrompt = (look: ReelLook, motion: string) =>
+/** RL2 (2026-11-30): what @Image1 stands on. "cutout" = Bria's cut-out as it comes (the approved batch's: its
+ *  see-through pixels still hold the swap's room, and Wan reads only the colour); "room" = the cut-out laid on the
+ *  reel's own room with the woman erased (the plate), one opaque picture. */
+export const REEL_BACKINGS = ["cutout", "room"] as const;
+export type ReelBacking = (typeof REEL_BACKINGS)[number];
+export const readBacking = (v: unknown): ReelBacking => (v === "room" ? "room" : "cutout");
+
+/** the plate: Seedream 5.5 erases the woman from the reel's keyframe (the keyframe is the only picture) */
+export const PLATE_PROMPT = "Remove the woman completely. Show the same empty room behind her: the same walls, furniture, objects, colours, light and camera framing. Change nothing else. No people.";
+/** Neon checks the plate: the room is empty */
+export const NEON_PERSON = "Is there any person, or any part of a person, in this picture? Reply with only yes or no.";
+
+const IMAGE1_PLACE: Record<ReelBacking, string> = {
+  cutout: "@Image1 is a cut-out of her on a transparent background: it shows only her and her clothes, never the place.",
+  room: "@Image1 shows only her and her clothes, placed in the empty room of @Video1; take the place from @Video1.",
+};
+
+export const videoPrompt = (look: ReelLook, motion: string, backing: ReelBacking = "cutout") =>
   VIDEO_LOCK + VIDEO_SCRIPT_JOINT + motion.trim() + "\n" + [
     "Reference the video. Replace the woman in @Video1 with the woman in @Image1, exactly as she looks in @Image1: her face, hair, body shape and the outfit she wears. Replace only the person and her clothes; keep the action, the movement trajectory, the camera, the background layout and the sound of @Video1 completely unchanged.",
     `Her face is locked to @Image1 and @Image2, 1 to 1. @Image3 shows that same face with other expressions; her expressions follow the woman in @Video1. Her hair is ${look.hairVideo}.`,
@@ -67,7 +84,7 @@ export const videoPrompt = (look: ReelLook, motion: string) =>
     `Tattoos: ${look.tattoos}; every tattoo of the woman in @Video1 is removed.`,
     "Her outfit is complete from every angle, also from the side and from behind.",
     "Strictly keep her face, hair, body and outfit the same from the first frame to the last.",
-    "@Image1 is a cut-out of her on a transparent background: it shows only her and her clothes, never the place. The place is exactly the place of @Video1: the same room, walls, furniture, objects, colours and light in every frame. Do not restyle, redecorate or change the background.",
+    IMAGE1_PLACE[backing] + " The place is exactly the place of @Video1: the same room, walls, furniture, objects, colours and light in every frame. Do not restyle, redecorate or change the background.",
     "No captions, text, logos or writing anywhere in the video.",
     "The blurred patches in @Video1 are removed captions: never show them, never show any text; show the scene clean and sharp there.",
     look.age,

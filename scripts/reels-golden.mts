@@ -8,17 +8,19 @@
 //   S  the scene check (usable / people / face → "Left out: …"; t inside the clip; whole seconds 2–14), the caption box
 //      (Neon's fractions → one padded box in pixels), the media node's box + blur filter (= the batch's for its box)
 //   P  the take: a person's pick, else Neon's (counted over the takes it was sent), else the first that came back
+//   B  backing "room" (RL2): Neon's plate check, the cut-out laid on the room (one opaque PNG; the hidden pixels gone)
 //   E  the launcher's settings loader (scripts/reels-run.mts envValue): inline comments and quotes as dotenv reads them
 //   npm run reels:golden        exit 0 = all passed; otherwise the failures, exit 1
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ARIA_LOOK, readLook, swapPrompt, videoPrompt, neonJudge } from "@/lib/reels/prompts";
+import { ARIA_LOOK, PLATE_PROMPT, readBacking, readLook, swapPrompt, videoPrompt, neonJudge } from "@/lib/reels/prompts";
 import { REEL_CUTOUT, REEL_DEPTH, REEL_NEON, REEL_SWAP, REEL_VIDEO, REEL_GATES } from "@/lib/reels/definition";
 import { reelWorkflow } from "@/lib/reels/workflow";
-import { captionBox, descCheck, motionCheck, pickTake, sceneCheck } from "@/lib/recipes/reel";
+import { captionBox, descCheck, motionCheck, pickTake, plateOk, sceneCheck } from "@/lib/recipes/reel";
 import { RECIPES, recipeForNewRun } from "@/lib/recipes";
-import { blurFilter, boxIn } from "@/lib/workflows/nodes/media";
+import sharp from "sharp";
+import { backingPng, blurFilter, boxIn } from "@/lib/workflows/nodes/media";
 import { registry } from "@/lib/workflows/nodes";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
@@ -39,7 +41,7 @@ const throws = (fn: () => unknown, re: RegExp, what: string) => {
 const wf = reelWorkflow();
 const def = wf.definition;
 const keys = def.steps.map((s) => s.key);
-const CALLED = ["trim", "scene", "sceneCheck", "keyframe", "describe", "descCheck", "clip", "motion", "motionCheck", "depth", "swapPrompt", "swaps", "judge", "picked", "cutout", "videoPrompt", "video", "export"];
+const CALLED = ["trim", "scene", "sceneCheck", "keyframe", "describe", "descCheck", "clip", "motion", "motionCheck", "depth", "plate", "plateCheck", "plateOk", "swapPrompt", "swaps", "judge", "picked", "cutout", "backed", "videoPrompt", "video", "export"];
 ok(JSON.stringify(keys) === JSON.stringify(CALLED), `O the steps in order: ${keys.join(", ")}`);
 ok(wf.id === null && wf.slug === "reel" && wf.version === 1, "O { id: null, slug: reel, version 1 }");
 ok(recipeForNewRun(wf) === RECIPES.reel, "O recipeForNewRun maps the outline to the reel recipe");
@@ -52,6 +54,8 @@ for (const s of def.steps) {
 }
 const modelOf = (k: string) => def.steps.find((s) => s.key === k)?.with.model;
 ok(modelOf("scene") === REEL_NEON && modelOf("describe") === REEL_NEON && modelOf("motion") === REEL_NEON && modelOf("judge") === REEL_NEON, "O Neon on every read");
+ok(modelOf("plate") === REEL_SWAP && modelOf("plateCheck") === REEL_NEON, "O the plate: Seedream, checked by Neon");
+ok(def.inputs.find((i) => i.key === "backing")?.default === "cutout", "O the backing: the approved cut-out unless asked");
 ok(modelOf("depth") === REEL_DEPTH && modelOf("swaps") === REEL_SWAP && modelOf("cutout") === REEL_CUTOUT && modelOf("video") === REEL_VIDEO, "O the Atlas models");
 ok(keys.includes(REEL_GATES.source) && keys.includes(REEL_GATES.pick), "O the gates are steps");
 ok(def.inputs.find((i) => i.key === "resolution")?.default === "480p", "O 480p unless asked");
@@ -68,6 +72,13 @@ ok(other.hairVideo === "short and red, in every frame", "W a hair line without i
 const v2 = videoPrompt(other, motion);
 ok(v2.includes("Her hair is short and red, in every frame.") && v2.includes("Tattoos: a small rose on her left wrist;") && !v2.includes("dark black"), "W another look: its own words only");
 ok(v2.replace("short and red, in every frame", ARIA_LOOK.hairVideo).replace("a small rose on her left wrist", ARIA_LOOK.tattoos) === fx("video-prompt.txt"), "W another look: nothing else changes");
+const OLD_LINE = "@Image1 is a cut-out of her on a transparent background: it shows only her and her clothes, never the place.";
+const ROOM_LINE = "@Image1 shows only her and her clothes, placed in the empty room of @Video1; take the place from @Video1.";
+const vRoom = videoPrompt(ARIA_LOOK, motion, "room");
+ok(videoPrompt(ARIA_LOOK, motion, "cutout") === fx("video-prompt.txt") && fx("video-prompt.txt").includes(OLD_LINE), "W backing cutout = the batch's prompt");
+ok(vRoom.includes(ROOM_LINE + " The place is exactly the place of @Video1:") && !vRoom.includes("transparent") && vRoom.replace(ROOM_LINE, OLD_LINE) === fx("video-prompt.txt"), "W backing room: only @Image1's line changes");
+ok(readBacking("room") === "room" && readBacking(undefined) === "cutout" && readBacking("white") === "cutout", "W readBacking");
+ok(PLATE_PROMPT.startsWith("Remove the woman completely.") && PLATE_PROMPT.endsWith("No people."), "W the plate prompt");
 ok(neonJudge(ARIA_LOOK, 2).includes("Images 3 to 4 are 2 takes") && neonJudge(ARIA_LOOK, 3).includes("Images 3 to 5 are 3 takes"), "W the judge counts the takes sent");
 ok(motionCheck({ text: motion }).motion === motion.trim(), "W the batch's motion script passes the check");
 throws(() => motionCheck({ text: "0.0-1.0 s: she waves." }), /Overall:/, "W a motion script without Overall:");
@@ -102,6 +113,33 @@ ok(pickTake({ urls: [null, "https://s/2.png", "https://s/3.png"], judge: '{"take
 ok(pickTake({ urls: U, judge: "no idea", sent: [1, 2] }).by === "first", "P no verdict: the first take");
 ok(pickTake({ urls: [null, "https://s/2.png"], judge: null, sent: [2], pick: 1 }).take === 2, "P a pick of a failed take: the first that came back");
 throws(() => pickTake({ urls: [null, null], sent: [] }), /Every swap take failed/, "P every take failed");
+
+// ── B (backing room: the plate check, the cut-out laid on the room) ──
+ok(plateOk({ answer: "No" }).empty === true && plateOk({ answer: " no." }).empty === true, "B Neon says no person: the room passes");
+throws(() => plateOk({ answer: "Yes, a woman on the left" }), /^Left out: Neon still sees a person/, "B a person in the plate");
+throws(() => plateOk({ answer: "" }), /^Left out/, "B no answer");
+{
+  // a 40×80 cut-out: a red 20×40 block, opaque in the middle, half see-through at its edge column; see-through
+  // pixels hold a hidden "room" (green) as Bria's do. The plate: a blue 80×160 picture (2×, so it is scaled down).
+  const W = 40, H = 80, px = Buffer.alloc(W * H * 4);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = (y * W + x) * 4, inside = x >= 10 && x < 30 && y >= 20 && y < 60, edge = inside && x === 10;
+    px.set(inside ? [255, 0, 0, edge ? 128 : 255] : [0, 255, 0, 0], i);
+  }
+  const cut = await sharp(px, { raw: { width: W, height: H, channels: 4 } }).png().toBuffer();
+  const room = await sharp({ create: { width: 80, height: 160, channels: 3, background: { r: 0, g: 0, b: 255 } } }).png().toBuffer();
+  const out = await backingPng(cut, room);
+  const raw = await sharp(out.bytes).raw().toBuffer({ resolveWithObject: true });
+  const at = (x: number, y: number) => Array.from(raw.data.subarray((y * W + x) * raw.info.channels, (y * W + x) * raw.info.channels + 3));
+  ok(out.width === W && out.height === H && raw.info.channels === 3, `B one opaque picture at the cut-out's size (${out.width}×${out.height}, ${raw.info.channels} channels)`);
+  ok(JSON.stringify(at(0, 0)) === "[0,0,255]" && JSON.stringify(at(39, 79)) === "[0,0,255]", `B outside her: the room, never the hidden pixels (${at(0, 0)})`);
+  ok(JSON.stringify(at(20, 40)) === "[255,0,0]", `B her: as cut (${at(20, 40)})`);
+  const e = at(10, 40);
+  ok(e[0] > 100 && e[0] < 160 && e[1] === 0 && e[2] > 100 && e[2] < 160, `B her soft edge blends into the room (${e})`);
+  let refused = false;
+  try { await backingPng(room, room); } catch (err) { refused = /no see-through/.test(String(err)); }
+  ok(refused, "B a picture without alpha is refused");
+}
 
 // ── E (the launcher's settings: .env.local's inline comments are not part of a value) ──
 const { envValue } = (await import(new URL("./reels-run.mts", import.meta.url).href)) as { envValue: (raw: string) => string };

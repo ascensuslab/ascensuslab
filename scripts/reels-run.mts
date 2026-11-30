@@ -3,7 +3,7 @@
 // and Atlas (nothing on the machine that runs this: it writes the rows and sends the wakes). The operator's click until
 // the Reels page has its button. Service role: it writes for the account named, as the run route would.
 //   npx tsx scripts/reels-run.mts --user <uuid> --face <url|file> --expressions <url|file> --body <url|file>,<url|file>
-//        [--character <uuid>] [--look <file.json>] [--resolution 480p|720p] [--takes 2] [--review] [--go] <reel url> …
+//        [--character <uuid>] [--look <file.json>] [--resolution 480p|720p] [--takes 2] [--backing cutout|room] [--review] [--go] <reel url> …
 // Without --go: a dry run — the values checked, the estimate, the account's keys; nothing is written or uploaded.
 // With --go: a picture given as a file is put on our storage first (uploads/<user>/reel-refs/<sha8>-<name>: the same
 // bytes, the same key), then each run is made (createRun) and woken (wakeRun → the worker's task). --review makes the
@@ -97,12 +97,13 @@ async function main(): Promise<void> {
     face, expressions, bodyRefs,
     resolution: str("resolution") || "480p",
     takes: str("takes") ? Number(str("takes")) : 2,
+    backing: str("backing") || "cutout",
     ...(characterId ? { characterId } : {}),
     ...(look ? { look } : {}),
   };
   const stopAfter = flags.review === true ? REEL_GATES.source : null;
   const missing = await missingProviderKey(admin, userId, providersOfRun(def.steps, shared, []));
-  console.log(`reel workflow v${wf.version} · ${reels.length} reel(s) · ${shared.resolution} · ${shared.takes} take(s) · ${stopAfter ? `pauses after ${stopAfter}` : "one click"}`);
+  console.log(`reel workflow v${wf.version} · ${reels.length} reel(s) · ${shared.resolution} · ${shared.takes} take(s) · backing ${shared.backing} · ${stopAfter ? `pauses after ${stopAfter}` : "one click"}`);
   console.log(`keys: ${missing.length ? `MISSING ${missing.join(", ")}` : "the account has every provider's key"}`);
   if (go && missing.length) throw new Error("Not run: the account is missing a provider key.");
   if (go && !workerReady()) throw new Error("Not run: no TRIGGER_SECRET_KEY (the worker cannot be woken).");

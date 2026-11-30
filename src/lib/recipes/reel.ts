@@ -6,7 +6,7 @@
 // review on, the run pauses after the motion script (approve the source) and after Neon's pick (change the take). The words are src/lib/reels/prompts.ts; the outline (steps, retries,
 // timeouts, inputs) is src/lib/reels/definition.ts. Every request is stored on its step, so a run says exactly
 // what went in, and a new run with the same inputs makes the same video.
-import { NEON_MOTION, NEON_SCENE, neonDescribe, neonJudge, readLook, swapPrompt, videoPrompt } from "@/lib/reels/prompts";
+import { NEON_MOTION, NEON_PERSON, NEON_SCENE, PLATE_PROMPT, neonDescribe, neonJudge, readBacking, readLook, swapPrompt, videoPrompt } from "@/lib/reels/prompts";
 import {
   REEL_CUTOUT, REEL_DEPTH, REEL_GATES, REEL_MAX_SECONDS, REEL_NEON, REEL_SWAP, REEL_VIDEO,
 } from "@/lib/reels/definition";
@@ -36,6 +36,13 @@ const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.i
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x) : []);
+
+/** Neon's answer on the plate: "no" (no person) passes; anything else leaves the reel out. Pure. */
+export function plateOk(i: { answer?: unknown }): Obj {
+  const a = str(i.answer).trim().toLowerCase().replace(/[^a-z]/g, " ").trim();
+  if (/^no\b/.test(a)) return { empty: true };
+  throw new Error(`Left out: Neon still sees a person in the empty room ("${str(i.answer).trim().slice(0, 40)}").`);
+}
 
 /** Neon's scene answer → the JSON object in it (it may wrap it in text or a code fence). Pure. */
 export function sceneJson(text: string): Obj | null {
@@ -150,6 +157,19 @@ export const reel: Recipe = {
     // ── the swap: depth map + takes, Neon picks one (only the video is filed under her character: the depth map, the
     // takes and the cut-out are working files, kept on the run's steps) ──
     const depth = await node("depth", { model: SETTINGS.depthModel, image: keyframe.url });
+    // backing "room" (RL2): the reel's own room with the woman erased, checked empty, before any take is paid for
+    const backing = readBacking(input("backing"));
+    let plateUrl: unknown = null;
+    if (backing === "room") {
+      const plate = await node("plate", { model: SETTINGS.swapModel, reference_images: [keyframe.url], prompt: PLATE_PROMPT, size: SETTINGS.swapSize });
+      const seen = await node("plateCheck", { model: SETTINGS.neon, parts: [{ text: NEON_PERSON }, { file: plate.url, kind: "image" }] });
+      await code("plateOk", plateOk, { answer: seen.text });
+      plateUrl = plate.url;
+    } else {
+      await skip("plate");
+      await skip("plateCheck");
+      await skip("plateOk");
+    }
     const takes = Math.max(1, Math.min(4, Math.round(num(input("takes")) ?? 2)));
     const sp = await code("swapPrompt", (i: { look: unknown; description: unknown; takes: unknown }) => ({
       prompt: swapPrompt(readLook(i.look), str(i.description)),
@@ -182,15 +202,19 @@ export const reel: Recipe = {
     // ── the video ──
     const picked = await code("picked", pickTake, { pick: input("pick"), urls, judge: judge.text ?? null, sent });
     const cutout = await node("cutout", { model: SETTINGS.cutoutModel, image: picked.url });
-    const vp = await code("videoPrompt", (i: { look: unknown; motion: unknown }) => ({ prompt: videoPrompt(readLook(i.look), str(i.motion)) }), {
-      look, motion: mo.motion,
+    // @Image1: the cut-out as it comes, or laid on the empty room (one opaque picture)
+    let image1 = cutout.url;
+    if (backing === "room") image1 = (await node("backed", { op: "backing", swap: cutout.url, plate: plateUrl })).url;
+    else await skip("backed");
+    const vp = await code("videoPrompt", (i: { look: unknown; motion: unknown; backing: unknown }) => ({ prompt: videoPrompt(readLook(i.look), str(i.motion), readBacking(i.backing)) }), {
+      look, motion: mo.motion, backing,
     });
     const resolution = input("resolution") === "720p" ? "720p" : "480p";
     const video = await node("video", {
       model: SETTINGS.videoModel,
       prompt: vp.prompt,
       refers: [
-        { url: cutout.url, type: "image" },
+        { url: image1, type: "image" },
         { url: face, type: "image" },
         { url: input("expressions"), type: "image" },
         { url: clipUrl, type: "video" },
@@ -209,6 +233,8 @@ export const reel: Recipe = {
       export: exported.url ?? null,
       keyframe: keyframe.url ?? null,
       swap: picked.url ?? null,
+      image1: image1 ?? null,
+      backing,
       take: picked.take ?? null,
       pickedBy: picked.by ?? null,
       clip: clipUrl,
