@@ -84,8 +84,18 @@ export function wakeBucket(at: number | null | undefined, now: number = deps().n
 }
 export const wakeKey = (runId: string, at: number | null | undefined, now?: number): string => `${runId}:${wakeBucket(at, now)}`;
 
-/** Wake the run's task at `at` (epoch ms; absent / past = now). See the header. Never throws. */
-export async function wakeRun(runId: string, userId: string, at?: number | null): Promise<WakeResult> {
+/** RL1 (2026-11-30): the machines a run's task may ask for (Trigger.dev's presets; the task's own default is small-1x) */
+export const RUN_MACHINES = ["small-1x", "small-2x", "medium-1x", "medium-2x"] as const;
+export type RunMachine = (typeof RUN_MACHINES)[number];
+/** the machine a run's params ask for (params.machine, set at createRun from its recipe), else undefined = the default */
+export function runMachine(params: unknown): RunMachine | undefined {
+  const m = params && typeof params === "object" ? (params as { machine?: unknown }).machine : undefined;
+  return (RUN_MACHINES as readonly unknown[]).includes(m) ? (m as RunMachine) : undefined;
+}
+
+/** Wake the run's task at `at` (epoch ms; absent / past = now). See the header. Never throws. `machine`: the run's
+ *  (runMachine(run.params)) — every wake of a run asks for the same one; absent = the task's default. */
+export async function wakeRun(runId: string, userId: string, at?: number | null, machine?: RunMachine): Promise<WakeResult> {
   if (workerRunId() === runId) return { mode: "self" };
   const d = deps();
   const now = d.now();
@@ -98,6 +108,7 @@ export async function wakeRun(runId: string, userId: string, at?: number | null)
       // one account cannot take every slot (the task's concurrency is per key — src/trigger/workflowRun.ts)
       concurrencyKey: userId,
       ...(later ? { delay: new Date(at) } : {}),
+      ...(machine ? { machine } : {}),
       tags: [`run_${runId}`],
     });
     return { mode: "trigger", ok: true, key, id: h.id };

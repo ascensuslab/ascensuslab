@@ -5,7 +5,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { batchStatus, batchTotals, readChildren, readRun } from "@/lib/workflows/rows";
 import { isTerminalRun, type WorkflowRunRow } from "@/lib/workflows/types";
-import { claimRun, ownerOf, wakeRun } from "@/lib/workflows/worker";
+import { claimRun, ownerOf, runMachine, wakeRun } from "@/lib/workflows/worker";
 
 /** how often the parent looks at its children between pokes */
 export const BATCH_POLL_MS = 30_000;
@@ -49,7 +49,7 @@ export async function runBatch(first: WorkflowRunRow, d: BatchDeps): Promise<Bat
         d.log(`batch ${run.id}: item ${kid.item_index} was not admitted: ${error.message}`);
         continue;
       }
-      if ((data ?? []).length) await wakeRun(kid.id, kid.user_id);
+      if ((data ?? []).length) await wakeRun(kid.id, kid.user_id, null, runMachine(kid.params));
     }
     if (take.length) kids = await readChildren(admin, run.id);
 

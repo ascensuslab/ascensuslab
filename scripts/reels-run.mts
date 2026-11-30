@@ -64,7 +64,7 @@ async function main(): Promise<void> {
   if (!reels.length) throw new Error("Name at least one reel (its URL on our storage).");
 
   // the modules after the settings (some read them as they load)
-  const [{ createAdminClient }, { putBytesToR2, R2_PUBLIC }, { reelWorkflow }, { REEL_GATES }, { presetValuesFor }, { estimateRun }, { registry }, { createRun }, { wakeRun, wakeTaken, workerReady }, { missingProviderKey }, { providersOfRun }] = await Promise.all([
+  const [{ createAdminClient }, { putBytesToR2, R2_PUBLIC }, { reelWorkflow }, { REEL_GATES }, { presetValuesFor }, { estimateRun }, { registry }, { createRun }, { wakeRun, wakeTaken, workerReady, runMachine }, { missingProviderKey }, { providersOfRun }] = await Promise.all([
     import("@/lib/supabase/server"), import("@/lib/r2"), import("@/lib/reels/workflow"), import("@/lib/reels/definition"),
     import("@/lib/workflows/presets"), import("@/lib/workflows/estimate"), import("@/lib/workflows/nodes"), import("@/lib/workflows/store"),
     import("@/lib/workflows/worker"), import("@/lib/providerKeyStore"), import("@/lib/providers"),
@@ -125,7 +125,7 @@ async function main(): Promise<void> {
       params: { source: "reels", note: `reel ${basename(new URL(clip).pathname)}`, characterId },
       stopAfter, estimate: est,
     });
-    const woke = await wakeRun(run.id, userId);
+    const woke = await wakeRun(run.id, userId, null, runMachine(run.params));
     console.log(`✓ ${clip} → run ${run.id} — up to $${est.usd.toFixed(2)}${wakeTaken(woke) ? "" : " (the wake failed: the minute tick takes it)"}`);
   }
   console.log(`${go ? "started" : "would start"}: up to $${total.toFixed(2)} in all`);

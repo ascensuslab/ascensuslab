@@ -15,7 +15,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { readWorkflowParams, type SettledRow, type WorkflowStepRow } from "./types";
 import { linkedIds, normStep, pokeRun, readRun, refreshRunTotals, resolveRunnerDeps, settleStep, type RunnerDeps } from "./rows";
-import { wakeRun } from "./worker";
+import { runMachine, wakeRun } from "./worker";
 
 type Obj = Record<string, unknown>;
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -60,7 +60,7 @@ export async function onGenerationSettled(
     const deps = await resolveRunnerDeps(opts.deps);
     const out = await settleStep(admin, run, step, deps);
     if (out === "pending" || out === "noop" || out === "lost") return;
-    if (run.status === "queued" || run.status === "running") await wakeRun(run.id, run.user_id);
+    if (run.status === "queued" || run.status === "running") await wakeRun(run.id, run.user_id, null, runMachine(run.params));
     else await refreshRunTotals(admin, run.id);
   } catch (e) {
     console.error(`workflow settle hook (${opts.source}) for row ${row.id}:`, errText(e));

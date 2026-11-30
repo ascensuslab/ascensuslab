@@ -355,6 +355,10 @@ check("wakeBucket / wakeKey", worker.wakeBucket(T0 + 61_000, T0) === MIN + 1 && 
 clock.t = T0 + 60_000;
 await worker.wakeRun(RUN, UID);
 check("the next minute → a new key", calls[4].options.idempotencyKey === `${RUN}:${MIN + 1}`);
+check("RL1b: no machine → none asked (the task's default)", calls.every((c) => c.options.machine === undefined), calls.map((c) => c.options.machine));
+await worker.wakeRun(RUN, UID, null, "small-2x");
+check("RL1b: the run's machine → asked for on its wake", calls[5].options.machine === "small-2x", calls[5].options);
+check("RL1b: runMachine = params.machine when it is a preset, else none", worker.runMachine({ machine: "small-2x" }) === "small-2x" && worker.runMachine({ machine: "huge" }) === undefined && worker.runMachine(null) === undefined && worker.runMachine({}) === undefined);
 clock.t = T0;
 failTrigger = () => true;
 let threw = false;

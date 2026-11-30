@@ -15,7 +15,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isTerminalRun, WORKFLOW_WORDS, type RunStatus, type WorkflowRunRow } from "./types";
 import { batchStatus, batchTotals, costOf, linkedIds, pokeRun, readChildren, readRun, readSteps, stepCounts } from "./rows";
-import { wakeRun } from "./worker";
+import { runMachine, wakeRun } from "./worker";
 
 export type CancelResult = { ok: true; sent: number } | { ok: false; status: number; error: string };
 export type ContinueResult = { ok: true; status: RunStatus } | { ok: false; status: number; error: string };
@@ -139,8 +139,8 @@ export async function continueRun(
     const after = await readRun(admin, run.id);
     return { ok: false, status: 409, error: `This run is ${after?.status ?? "gone"}, not paused — there is nothing to continue.` };
   }
-  for (const kid of continued) await wakeRun(kid.id, kid.user_id);
-  await wakeRun(run.id, run.user_id);
+  for (const kid of continued) await wakeRun(kid.id, kid.user_id, null, runMachine(kid.params));
+  await wakeRun(run.id, run.user_id, null, runMachine(run.params));
   // a batch whose items all ran on: its status comes from them
   const status = run.items ? batchStatus(await readChildren(admin, run.id)).status : "running";
   return { ok: true, status };

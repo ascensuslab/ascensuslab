@@ -23,6 +23,7 @@
 // A step whose outline says `onError: "skip"` answers {} when it fails (what reads it gets nulls); any other failure
 // ends the run with the step's words.
 // Each step's kind, title, retry and timeout come from the run's definition snapshot (the outline History shows).
+import type { RunMachine } from "@/lib/workflows/worker";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cleanNote } from "@/lib/jobNotes";
 import {
@@ -105,6 +106,8 @@ export type Recipe = {
   outline: { slug: string; version: number };
   /** its SETTINGS block (the models and the values you change most) — list_recipes shows it */
   settings: Readonly<Record<string, unknown>>;
+  /** RL1: the Trigger.dev machine its task needs (worker.ts RUN_MACHINES); absent = the task's default (small-1x) */
+  machine?: RunMachine;
   run: (ctx: RecipeCtx) => Promise<Obj>;
 };
 

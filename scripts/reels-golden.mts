@@ -55,6 +55,7 @@ ok(modelOf("scene") === REEL_NEON && modelOf("describe") === REEL_NEON && modelO
 ok(modelOf("depth") === REEL_DEPTH && modelOf("swaps") === REEL_SWAP && modelOf("cutout") === REEL_CUTOUT && modelOf("video") === REEL_VIDEO, "O the Atlas models");
 ok(keys.includes(REEL_GATES.source) && keys.includes(REEL_GATES.pick), "O the gates are steps");
 ok(def.inputs.find((i) => i.key === "resolution")?.default === "480p", "O 480p unless asked");
+ok(RECIPES.reel.machine === "small-2x", "O a reel run asks for the 1 GB machine (its ffmpeg encodes)");
 
 // ── W ──
 const desc = fx("desc.txt");

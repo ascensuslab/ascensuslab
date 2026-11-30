@@ -54,8 +54,15 @@ export function blurFilter(b: Box): string {
 const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const lastLine = (s: string) => s.trim().split("\n").pop() ?? "";
 
+/** RL1b (2026-11-30): the worker's machine is small (0.5 GB on the default small-1x), and ffmpeg's default threads per
+ *  core (a decoder, the filters and x264's lookahead) took a 1080×1920 trim to ≈ 630 MB → TASK_PROCESS_OOM_KILLED.
+ *  One decoder thread (before each -i), one filter thread, two encoder threads and a 20-frame lookahead: ≈ 330 MB, the
+ *  same file size at the same crf (measured on a 14 s 1080×1920 reel). */
+const DEC = ["-threads", "1"];
+const X264 = ["-threads", "2", "-x264-params", "rc-lookahead=20:sync-lookahead=0"];
+
 async function ff(args: string[], what: string): Promise<void> {
-  const r = await runFfmpeg(["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-protocol_whitelist", "file", ...args], FFMPEG_MS);
+  const r = await runFfmpeg(["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-protocol_whitelist", "file", "-filter_threads", "1", "-filter_complex_threads", "1", ...args], FFMPEG_MS);
   if (r.timedOut) throw new Error(`${what} took more than ${FFMPEG_MS / 60_000} minutes.`);
   if (r.code !== 0) throw new Error(`${what} failed: ${lastLine(r.stderr) || `exit ${r.code}`}`);
 }
@@ -108,7 +115,7 @@ export const mediaNode: NodeDef = {
         await downloadOwnMedia(own(w.video, "The reel"), src, MAX_CLIP_BYTES, "The reel");
         const at = typeof w.at === "number" && w.at >= 0 ? w.at : 0;
         const out = join(tmp, "frame.png");
-        await ff(["-ss", at.toFixed(3), "-f", DEMUXER[await clipKind(src)], "-i", src, "-frames:v", "1", "-c:v", "png", out], "Taking the frame");
+        await ff(["-ss", at.toFixed(3), ...DEC, "-f", DEMUXER[await clipKind(src)], "-i", src, "-frames:v", "1", "-c:v", "png", out], "Taking the frame");
         const put = await putBytesToR2(key("png"), await readFile(out), "image/png");
         return { ok: true, outputs: { url: put.url, seconds: null, width: null, height: null } };
       }
@@ -120,8 +127,8 @@ export const mediaNode: NodeDef = {
         const n = Math.max(1, Math.min(want, Math.floor(probe.seconds) || 1));
         const box = probe.width && probe.height ? boxIn(w.box, probe.width, probe.height) : null;
         const out = join(tmp, "clip.mp4");
-        const enc = ["-c:v", "libx264", "-crf", "16", "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart"];
-        const input = ["-f", DEMUXER[await clipKind(src)], "-i", src, "-t", String(n)];
+        const enc = ["-c:v", "libx264", "-crf", "16", ...X264, "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart"];
+        const input = [...DEC, "-f", DEMUXER[await clipKind(src)], "-i", src, "-t", String(n)];
         await ff(box ? [...input, "-filter_complex", blurFilter(box), "-map", "[v]", "-map", "0:a?", ...enc, out] : [...input, ...enc, out], "Trimming the reel");
         const after = await probeClip(out);
         const put = await putBytesToR2(key("mp4"), await readFile(out), "video/mp4");
@@ -142,11 +149,11 @@ export const mediaNode: NodeDef = {
       const fc = `[0:v]${fit}[a];[1:v]${fit}[b];[2:v]${fit}[c];[3:v]${fit}[d];[a][b][c][d]hstack=inputs=4[v]`;
       const out = join(tmp, "export.mp4");
       await ff([
-        "-f", DEMUXER[await clipKind(files.clip)], "-i", files.clip,
-        "-f", "image2", "-loop", "1", "-i", depthPng, "-f", "image2", "-loop", "1", "-i", swapPng,
-        "-f", DEMUXER[await clipKind(files.video)], "-i", files.video,
+        ...DEC, "-f", DEMUXER[await clipKind(files.clip)], "-i", files.clip,
+        ...DEC, "-f", "image2", "-loop", "1", "-i", depthPng, ...DEC, "-f", "image2", "-loop", "1", "-i", swapPng,
+        ...DEC, "-f", DEMUXER[await clipKind(files.video)], "-i", files.video,
         "-filter_complex", fc, "-map", "[v]", "-map", "3:a?", "-t", len.toFixed(3),
-        "-c:v", "libx264", "-crf", "23", "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", out,
+        "-c:v", "libx264", "-crf", "23", "-preset", "medium", ...X264, "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", out,
       ], "The 1×4 export");
       const after = await probeClip(out);
       const put = await putBytesToR2(key("mp4"), await readFile(out), "video/mp4");

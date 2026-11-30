@@ -30,6 +30,9 @@ export const workflowRun = task({
   concurrency: { perKey: 10, total: 20 },
   // the compute between waits is short; the waits are not compute
   maxDuration: 3600,
+  // RL1 (2026-11-30): the config's default retries, and a run whose task ran out of memory (an ffmpeg encode on the
+  // small-1x default) tries again on a bigger machine; a recipe that needs more from the start says so (Recipe.machine)
+  retry: { maxAttempts: 3, minTimeoutInMs: 1000, maxTimeoutInMs: 10000, factor: 2, randomize: true, outOfMemory: { machine: "medium-1x" } },
   run: async (payload: WakePayload, { ctx }): Promise<{ runId: string; recipe: string | null; outcome: RecipeOutcome | "old-engine" }> => {
     const out = await runTask(payload.runId, payload.userId, {
       admin: createAdminClient(),

@@ -303,6 +303,9 @@ export type RunParamsMeta = {
   /** the recipe that runs this run (src/lib/recipes/), e.g. "video" — set at createRun on every run; absent = a run
    *  of the old engine (ended: WORKFLOW_WORDS.oldEngine) */
   recipe?: string;
+  /** RL1 (2026-11-30): the Trigger.dev machine the run's task needs, when its recipe says one (Recipe.machine — the reel
+   *  recipe's ffmpeg encodes outgrow the task's default small-1x); every wake asks for it (worker.ts runMachine) */
+  machine?: string;
   /** BP9 (2026-11-26): a Blueprints try — the step as it was set (blueprint, step, reel, frame, character, outfit, the
    *  pictures ticked, the settings, the earlier steps' tries in use), so the page can open it again as it was. Opaque
    *  here; src/lib/blueprints/model.ts reads it. */

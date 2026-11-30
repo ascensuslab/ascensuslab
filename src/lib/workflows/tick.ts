@@ -18,7 +18,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { WorkflowRunRow } from "./types";
 import { endOldEngineRun, isOldEngineRun } from "./cancel";
 import { stuckRuns } from "./stuck";
-import { wakeRun, wakeTaken } from "./worker";
+import { runMachine, wakeRun, wakeTaken } from "./worker";
 import { expireClaims, linkedIds, normRun, readSteps, resolveRunnerDeps, settleLinkedSteps, type RunnerDeps } from "./rows";
 
 type SettleRow = { id: string; user_id: string; provider_job_id: string | null; status: string; r2_prefix: string | null; created_at: string; params: unknown };
@@ -104,7 +104,7 @@ export async function tickRuns(admin: SupabaseClient, opts: TickOpts): Promise<T
     out.runs++;
     try {
       if (await isOldEngineRun(admin, run)) continue;
-      const w = await wakeRun(run.id, run.user_id);
+      const w = await wakeRun(run.id, run.user_id, null, runMachine(run.params));
       if (wakeTaken(w)) {
         out.woken++;
         console.info(`workflow tick: run ${run.id} was stuck (due ${run.next_wake_at}) — woken`);

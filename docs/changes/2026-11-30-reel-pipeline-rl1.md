@@ -31,3 +31,23 @@ only) + `nodes/index.ts`; `src/lib/wan/media.ts` (exports for it); `src/lib/reel
 `workflows:golden` stops at C6 deletePreset (`admin.rpc is not a function`) — the same on a clean checkout of main.
 
 **Migration?** None.
+
+## RL1b · the launcher, and the worker's memory (2026-11-30)
+
+**The launcher** (`scripts/reels-run.mts`): `.env.local`'s inline ` # comments` are no longer read as part of a value
+(`envValue`, dotenv's rule; the service key arrived garbled), and a dry run with local pictures checks the URL they will
+get instead of failing the storage check.
+
+**The first 720p test stopped at step 1** (both reels, 2026-11-30 07:21Z): the trim's task was `TASK_PROCESS_OOM_KILLED`
+four times, before anything paid ran ($0). ffmpeg's default threads per core (decoder, filters, x264's 40-frame
+lookahead) took a 1080×1920 trim to ≈ 630 MB on the task's default small-1x (0.5 GB). Three fixes:
+- `nodes/media.ts`: one decoder thread before each `-i`, one filter thread, x264 on 2 threads with a 20-frame lookahead
+  (≈ 330 MB for that trim, the same file size at the same crf; the 1×4 export ≈ 240 MB, a frame ≈ 100 MB).
+- `Recipe.machine` (the reel recipe: `small-2x`, 1 GB) → `params.machine` at createRun → every wake asks for it
+  (`wakeRun(…, machine)`, `runMachine(run.params)` at each caller: the run route, MCP run_workflow, the settle hook,
+  pokeRun, continue, the tick, a batch's admits, the launcher). Other runs keep the default.
+- `src/trigger/workflowRun.ts`: the config's default retries spelled out, plus `outOfMemory: { machine: "medium-1x" }`
+  (a run that still runs out of memory tries again on 2 GB).
+
+**Gates.** tsc 0 · lint 0 errors · wan:golden 7/7 · reels:golden 86/86 · worker 82 (+3: the machine asked for, none by
+default, runMachine) · nodes 287 · parity 536 · builtins 320 · routes 237 · presets 131 · catalog 55 · mcp:workflows 142.
