@@ -11,7 +11,7 @@
 
 import type { CatalogEntry, CatalogModel, FieldSpec, ModelEstimate, PriceRow } from "@/lib/models/types";
 import { readRunParams } from "@/lib/models/types";
-import { classicLabels, classicText, isSizeField, offeredSizeValue, sizeKindOf } from "@/lib/models/sizeClass";
+import { classicLabels, classicText, isSizeField, offeredSizeValue, sizeKindOf, type SizeMode } from "@/lib/models/sizeClass";
 
 /** a price tier's name as people read it (SZ1): a size inside it its class ("Low · 1024×1536" → "Low · 1K", "768P" →
  *  "720p") on a picture or video model; anything else as written */
@@ -248,16 +248,30 @@ export function controlOf(f: FieldSpec): Control {
 /** the fields the form shows (hidden ones never) */
 export const visibleFields = (fields: readonly FieldSpec[]): FieldSpec[] => fields.filter((f) => !f.hidden);
 
+/** a size option's place in its field's options (the same object first, else the same value) — -1 when not a size field */
+const sizeAt = (f: FieldSpec, o: { value: string | number; label: string }): number => {
+  if (!isSizeField(f.name) || !f.options?.length) return -1;
+  const i = f.options.indexOf(o as (typeof f.options)[number]);
+  return i >= 0 ? i : f.options.findIndex((x) => String(x.value) === String(o.value));
+};
+
 /** an option's label: the schema's, a numeric duration gets " s" ("5 s"; "Smart" stays); a size or resolution its
- *  class (SZ1: "2K", "720p" — lib/models/sizeClass; `kind` = the model's, else read from the options) */
-export function optionLabel(f: FieldSpec, o: { value: string | number; label: string }, kind?: string | null): string {
+ *  class (SZ1: "2K", "720p" — lib/models/sizeClass; `kind` = the model's, else read from the options). SZ1c: `mode`
+ *  "playground" — an upscale reads "1080p upscale" (its method in optionDetail) */
+export function optionLabel(f: FieldSpec, o: { value: string | number; label: string }, kind?: string | null, mode: SizeMode = "studio"): string {
   if (f.name === "duration" && typeof o.value === "number" && o.value > 0 && /^\d+$/.test(o.label)) return `${o.label} s`;
-  if (isSizeField(f.name) && f.options?.length) {
-    const i = f.options.indexOf(o as (typeof f.options)[number]);
-    const at = i >= 0 ? i : f.options.findIndex((x) => String(x.value) === String(o.value));
-    if (at >= 0) return classicLabels(f.options, sizeKindOf(f.options, kind), f.name)[at].label;
-  }
+  const at = sizeAt(f, o);
+  if (at >= 0) return classicLabels(f.options!, sizeKindOf(f.options, kind), f.name, mode)[at].label;
   return o.label;
+}
+
+/** SZ1c: what tells a Playground size option from a twin of the same label, shown small beside it — the pixels
+ *  ("1536²", "1728×2304"), the model's own name ("768P"), an upscale's method ("ESR 60fps"); null when none is needed
+ *  (and always in the Studios) */
+export function optionDetail(f: FieldSpec, o: { value: string | number; label: string }, kind?: string | null, mode: SizeMode = "studio"): string | null {
+  if (mode !== "playground") return null;
+  const at = sizeAt(f, o);
+  return at >= 0 ? (classicLabels(f.options!, sizeKindOf(f.options, kind), f.name, mode)[at].detail ?? null) : null;
 }
 
 /** an option's hover tip: what the model calls it, when its label is a size class ("2160×2880 px", "768P") — else null */
@@ -364,8 +378,9 @@ export function mediaKindOf(url: string): "image" | "video" | "audio" | null {
 /** the form → the run's inputs: empty values are left out (the server then uses its defaults, or says "required");
  *  `bad` = a local word for a value that cannot be read (left out too). SZ1b: with the model's `kind` (the Playground),
  *  a size the form does not offer (an in-between one: a saved try's, the model's default) is sent as the kept one of
- *  its class — what the control shows selected; without it values go as they are. */
-export function inputsOf(fields: readonly FieldSpec[], values: FormValues, kind?: string | null): { inputs: Record<string, unknown>; bad: Record<string, string> } {
+ *  its class — what the control shows selected; without it values go as they are. SZ1c: `mode` "playground" (the
+ *  Playground offers every option) sends exactly the option picked. */
+export function inputsOf(fields: readonly FieldSpec[], values: FormValues, kind?: string | null, mode: SizeMode = "studio"): { inputs: Record<string, unknown>; bad: Record<string, string> } {
   const inputs: Record<string, unknown> = {};
   const bad: Record<string, string> = {};
   for (const f of visibleFields(fields)) {
@@ -389,7 +404,7 @@ export function inputsOf(fields: readonly FieldSpec[], values: FormValues, kind?
       case "seg":
       case "dropdown": {
         if (v === "" || v === null || v === undefined || typeof v === "boolean" || Array.isArray(v)) break;
-        const w = kind ? offeredSizeValue(f, v, kind) : v;
+        const w = kind ? offeredSizeValue(f, v, kind, mode) : v;
         const opt = (f.options ?? []).find((o) => String(o.value) === String(w));
         inputs[f.name] = opt ? opt.value : v;
         break;

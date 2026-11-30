@@ -24,6 +24,7 @@ import { isOwnStorageUrl } from "@/lib/media";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import type { CatalogModel, FieldSpec } from "@/lib/models/types";
 import type { FieldValue, FormValues } from "@/components/models/modelsView";
+import type { SizeMode } from "@/lib/models/sizeClass";
 import {
   PG_COPY,
   diceSeed,
@@ -32,8 +33,19 @@ import {
   seedDigits,
   seedShown,
   type MediaGroup,
+  type SettingOption,
   type SettingRow,
 } from "@/components/playground/modelPageView";
+
+/** SZ1c: an option's label with what tells it from a twin (the Playground's sizes) small beside it */
+const OptText = ({ o }: { o: Pick<SettingOption, "label" | "detail"> }) => (
+  <>
+    {o.label}
+    {o.detail ? <span className="pg-dt">{o.detail}</span> : null}
+  </>
+);
+/** the same as plain text (a native picker's option) */
+const optText = (o: Pick<SettingOption, "label" | "detail">) => (o.detail ? `${o.label} · ${o.detail}` : o.label);
 
 export type InputsPanelProps = {
   /** the fields the form is made from (a media model's schema; a chat model's — the llm node's ports for it) */
@@ -223,7 +235,7 @@ function Menu({ row, onPick }: { row: SettingRow; onPick: (v: string | number | 
   return (
     <>
       <button ref={btn} type="button" className="pg-mbtn" aria-haspopup="listbox" aria-expanded={!!at} aria-label={row.label} onClick={() => (at ? setAt(null) : open())}>
-        <span>{cur?.label ?? "—"}</span>
+        <span>{cur ? <OptText o={cur} /> : "—"}</span>
         <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
           <path d="M6 9l6 6 6-6" />
         </svg>
@@ -248,7 +260,7 @@ function Menu({ row, onPick }: { row: SettingRow; onPick: (v: string | number | 
                 setAt(null);
               }}
             >
-              {o.label}
+              <OptText o={o} />
             </button>
           ))}
         </div>
@@ -257,8 +269,9 @@ function Menu({ row, onPick }: { row: SettingRow; onPick: (v: string | number | 
   );
 }
 
-/** one Settings row — the Playground's, and the Studio's (the same control for the same field) */
-export function Setting({ row, value, phone, onValue, kind }: { row: SettingRow; value: FieldValue | undefined; phone: boolean; onValue: (v: FieldValue) => void; kind?: string }) {
+/** one Settings row — the Playground's, and the Studio's (the same control for the same field). `mode` (SZ1c) = whose size
+ *  rule a shape setting follows: "studio" (the default) or "playground" (every option of the schema) */
+export function Setting({ row, value, phone, onValue, kind, mode = "studio" }: { row: SettingRow; value: FieldValue | undefined; phone: boolean; onValue: (v: FieldValue) => void; kind?: string; mode?: SizeMode }) {
   const f = row.field;
   // a size / aspect ratio / ratio with shape options: rectangles with the ratio ("16:9"), the pixel sizes of one shape
   // under them (PS1 — "always show the format in normal size like 16:9 etc... automatically for all models")
@@ -266,7 +279,7 @@ export function Setting({ row, value, phone, onValue, kind }: { row: SettingRow;
     return (
       <div className="pg-row block" data-field={f.name}>
         <span className="l">{row.label}</span>
-        <ShapePicker field={f} value={value === null || value === "" || Array.isArray(value) ? undefined : value} first={null} noPicture kind={kind === "video" || kind === "image" ? kind : undefined} onPick={onValue} />
+        <ShapePicker field={f} value={value === null || value === "" || Array.isArray(value) ? undefined : value} first={null} noPicture kind={kind === "video" || kind === "image" ? kind : undefined} mode={mode} onPick={onValue} />
       </div>
     );
   }
@@ -277,7 +290,7 @@ export function Setting({ row, value, phone, onValue, kind }: { row: SettingRow;
       <div className="pg-seg" role="group" aria-label={row.label}>
         {row.options.map((o) => (
           <button key={String(o.value)} type="button" aria-pressed={o.on} className={o.on ? "on" : undefined} title={o.title} onClick={() => pick(o.value)}>
-            {o.label}
+            <OptText o={o} />
           </button>
         ))}
       </div>
@@ -296,7 +309,7 @@ export function Setting({ row, value, phone, onValue, kind }: { row: SettingRow;
         {!row.options.some((o) => o.on) && <option value="">—</option>}
         {row.options.map((o) => (
           <option key={String(o.value)} value={String(o.value)}>
-            {o.label}
+            {optText(o)}
           </option>
         ))}
       </select>
@@ -376,7 +389,7 @@ export function SeedSetting({ field, value, phone, onValue }: { field: FieldSpec
 
 /** The panel's body (the page puts the footer under it on desktop; the phone's Reset is in the strip, Run in the bar). */
 export default function InputsPanel({ model, values, phone, uploading, onValue, onFiles, onUrl, onRemove, onBadUrl }: InputsPanelProps) {
-  const panel = panelOf(model, values);
+  const panel = panelOf(model, values, "playground"); // SZ1c: the Playground offers every option of the schema
   const p = panel.prompt;
   const text = p && typeof values[p.name] === "string" ? (values[p.name] as string) : "";
   return (
@@ -415,7 +428,7 @@ export default function InputsPanel({ model, values, phone, uploading, onValue, 
           {phone && <div className="pg-slab">{PG_COPY.settings}</div>}
           <div className="rows">
             {panel.settings.map((row) => (
-              <Setting key={row.field.name} row={row} value={values[row.field.name]} phone={phone} kind={model.kind} onValue={(v) => onValue(row.field.name, v)} />
+              <Setting key={row.field.name} row={row} value={values[row.field.name]} phone={phone} kind={model.kind} mode="playground" onValue={(v) => onValue(row.field.name, v)} />
             ))}
             {panel.seed && <SeedSetting field={panel.seed} value={values[panel.seed.name]} phone={phone} onValue={(v) => onValue(panel.seed!.name, v)} />}
           </div>

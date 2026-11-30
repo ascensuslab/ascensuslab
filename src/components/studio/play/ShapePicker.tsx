@@ -19,7 +19,7 @@ import {
   LIKE_PICTURE, SHAPE_USES, followsPicture, nearestShape, ratioOf, shapeKeyOf, shapeOf, shapeRank, startShapeOf, type ShapeKind, type StudioValue,
 } from "@/lib/studio/play";
 import { Seg } from "@/components/blueprints/bits";
-import { classicLabels, offeredSizeField, offeredSizeValue, sizeKindOf, type SizeKind } from "@/lib/models/sizeClass";
+import { classicLabels, offeredSizeField, offeredSizeValue, sizeKindOf, type SizeKind, type SizeMode } from "@/lib/models/sizeClass";
 
 type Opt = { value: string | number; label: string };
 type Group = { key: string; label: string; r: number | null; opts: Opt[]; use: string | null; at: number };
@@ -63,20 +63,23 @@ const area = (o: Opt) => {
 // SZ1 (2026-11-30, Adam: classic resolution names only): a size reads its class — pictures 1K / 2K / 4K, videos 480p …
 // 4K (lib/models/sizeClass) — the pixels only in its tooltip. SZ1b (Adam: "garde le vrai 2K"): one size per class in a
 // shape — the in-between ones are not offered (offeredSizeField), and a value pointing at one (an old try, a template,
-// the model's default) shows and selects the kept one of its class
-type Shown = { label: string; title: string | null };
-const shownOf = (opts: readonly Opt[], kind: SizeKind, field: string): Map<Opt, Shown> => {
-  const ls = classicLabels(opts, kind, field);
+// the model's default) shows and selects the kept one of its class. SZ1c (`mode` "playground"): every option of the
+// schema, a twin of the same label told apart by its detail, small beside it ("2K" "1536²"), an upscale "1080p upscale" "ESR"
+type Shown = { label: string; title: string | null; detail?: string };
+const shownOf = (opts: readonly Opt[], kind: SizeKind, field: string, mode: SizeMode): Map<Opt, Shown> => {
+  const ls = classicLabels(opts, kind, field, mode);
   return new Map(opts.map((o, i) => [o, ls[i]]));
 };
+/** a size as plain text, its detail after a dot ("2K · 1536²") */
+const plain = (x: Shown) => (x.detail ? `${x.label} · ${x.detail}` : x.label);
 /** a tile tip's sizes: "4K (2160×2880) · 1K (768×1024)" */
 const tipSizes = (opts: readonly Opt[], shown: Map<Opt, Shown>) =>
   opts.map((o) => {
     const x = shown.get(o)!;
-    return x.title ? `${x.label} (${x.title.replace(/ px$/, "")})` : x.label;
+    return x.title ? `${plain(x)} (${x.title.replace(/ px$/, "")})` : plain(x);
   }).join(" · ");
 
-export default function ShapePicker({ field, value, first, onPick, noPicture, kind, start }: {
+export default function ShapePicker({ field, value, first, onPick, noPicture, kind, start, mode = "studio" }: {
   field: FieldSpec;
   /** pictures or videos: the most-used shapes of that kind first (none = the model's own order) */
   kind?: ShapeKind;
@@ -84,13 +87,16 @@ export default function ShapePicker({ field, value, first, onPick, noPicture, ki
   start?: boolean;
   /** no "Picture 1" choice: unset = the model's own default (the Playground) */
   noPicture?: boolean;
+  /** SZ1c: whose size rule — "studio" (SZ1b: one true size per class in a shape, the default) or "playground" (every
+   *  size of the schema, twins told apart) */
+  mode?: SizeMode;
   /** the hand-set value (undefined = the default) */
   value: StudioValue | undefined;
   /** picture 1's size (undefined = still reading, null = no picture) */
   first: { w: number; h: number } | null | undefined;
   onPick: (v: StudioValue) => void;
 }) {
-  const offered = offeredSizeField(field, kind);
+  const offered = offeredSizeField(field, kind, mode);
   const opts: Opt[] = offered.options ?? [];
   const groups: Group[] = [];
   for (const o of opts) {
@@ -107,16 +113,19 @@ export default function ShapePicker({ field, value, first, onPick, noPicture, ki
   const sizeKind = sizeKindOf(opts, kind);
   // a shape's sizes told apart within the shape; a tile that is not a shape ("1.5K", "auto") reads as the list's
   const shown = new Map<Opt, Shown>();
-  for (const g of groups) if (g.r !== null) for (const [o, x] of shownOf(g.opts, sizeKind, field.name)) shown.set(o, x);
+  for (const g of groups) if (g.r !== null) for (const [o, x] of shownOf(g.opts, sizeKind, field.name, mode)) shown.set(o, x);
   const loose = groups.filter((g) => g.r === null).flatMap((g) => g.opts);
-  for (const [o, x] of shownOf(loose, sizeKind, field.name)) shown.set(o, x);
-  for (const g of groups) if (g.r === null) g.label = shown.get(g.opts[0])!.label;
-  const sizeLabel = (o: Opt) => shown.get(o)?.label ?? o.label;
+  for (const [o, x] of shownOf(loose, sizeKind, field.name, mode)) shown.set(o, x);
+  for (const g of groups) if (g.r === null) g.label = plain(shown.get(g.opts[0])!);
+  const sizeLabel = (o: Opt) => {
+    const x = shown.get(o);
+    return x ? plain(x) : o.label;
+  };
   groups.sort((a, b) => a.at - b.at); // stable: the rest keep the model's order
 
   const follows = !noPicture && followsPicture(field);
   const begin = start && value === undefined ? startShapeOf(offered, kind) : undefined;
-  const cur = offeredSizeValue(field, value ?? begin ?? (follows ? LIKE_PICTURE : (field.default as StudioValue | undefined)), kind);
+  const cur = offeredSizeValue(field, value ?? begin ?? (follows ? LIKE_PICTURE : (field.default as StudioValue | undefined)), kind, mode);
   const like = cur === LIKE_PICTURE;
   const resolved = like && first ? nearestShape(opts, first.w, first.h) : null;
   const curOpt = like ? resolved : (opts.find((o) => String(o.value) === String(cur)) ?? null);
@@ -206,7 +215,8 @@ export default function ShapePicker({ field, value, first, onPick, noPicture, ki
             <div className="pg-seg" role="group" aria-label={`${field.label} size`}>
               {curGroup.opts.map((o) => (
                 <button key={String(o.value)} type="button" aria-pressed={o === curOpt} className={o === curOpt ? "on" : undefined} title={shown.get(o)?.title ?? undefined} onClick={() => onPick(o.value)}>
-                  {sizeLabel(o)}
+                  {shown.get(o)?.label ?? o.label}
+                  {shown.get(o)?.detail ? <span className="pg-dt">{shown.get(o)!.detail}</span> : null}
                 </button>
               ))}
             </div>

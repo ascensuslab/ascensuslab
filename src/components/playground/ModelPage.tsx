@@ -372,7 +372,7 @@ export default function ModelPage({ entry, versions, forLine = null }: { entry: 
   const onRemove = (g: MediaGroup, index: number) => model && setValues(model, (cur) => ({ ...cur, [g.field.name]: withRemoved(g, cur[g.field.name], index) }));
   const busy = Object.values(uploading).some((n) => n > 0);
 
-  const { inputs } = useMemo(() => (model ? inputsOf(model.fields, values, model.kind) : { inputs: {} as Record<string, unknown> }), [model, values]);
+  const { inputs } = useMemo(() => (model ? inputsOf(model.fields, values, model.kind, "playground") : { inputs: {} as Record<string, unknown> }), [model, values]);
   const missing = useMemo(() => (model ? missingOf(model.fields, values) : []), [model, values]);
   const reasons = blockedReasons({ picked: true, unsupported: !!model?.unsupported, missing, uploading: busy, keySaved });
 

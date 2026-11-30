@@ -13,13 +13,18 @@
 //      2K = 2048²; a 4K class of ≈ 8.3 MP frames: the largest), videos the largest (MiniMax 768P kept, read "720p", tip
 //      "768P · 1366×768"; 720P hidden), hidden values mapped to the
 //      kept one for display, selection and sending (ShapePicker's / panelOf's value, sentSettings, inputsOf)
+//   E  SZ1c (Adam: "all the upscale options etc. must stay visible in the Playground") — `mode` "playground": every saved
+//      schema's size field offers ALL its options (count = the schema's), every label + detail is unique in its list and
+//      in each shape, no main label shows pixels or an odd name, a value is selected and sent as it is; Seedream 5.5 Edit
+//      1:1 "2K 2048² · 2K 1536² · 1K", Seedance 2.5's 12 options, MiniMax 720P · 768P, the upscaler's 240p–540p. The
+//      Studios' rule (A–D) is unchanged: "studio" is the default everywhere.
 //   npm run size:golden    exit 0 = all passed; otherwise the failures, exit 1
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { classicLabels, classicSize, classicText, imageClassOf, isSizeField, keptSizeValue, offeredSizeField, offeredSizeValue, showsOddSize, shownSizeOptions, sizeChoices, sizeKindOf, videoClassOf, type SizeKind } from "@/lib/models/sizeClass";
 import { normalizeSchema } from "@/lib/models/schema";
 import { imageChipsOf, imageSpecOf } from "@/lib/models/imagePicker";
 import { chipsOf, specOf } from "@/lib/models/videoPicker";
-import { inputsOf, optionLabel, tierText } from "@/components/models/modelsView";
+import { inputsOf, optionDetail, optionLabel, tierText } from "@/components/models/modelsView";
 import { panelOf } from "@/components/playground/modelPageView";
 import { EDIT_MODELS } from "@/lib/imageEdit/models";
 import { ratioOf, sentSettings, shapeOf, startShapeOf } from "@/lib/studio/play";
@@ -132,6 +137,9 @@ const upOffered: string[] = [];
 const upHidden = new Map<string, string[]>();
 const lostPairs = new Set<string>();
 let hiddenOpts = 0;
+const pgLost: string[] = [];
+const pgTwins: string[] = [];
+let pgOptions = 0;
 let options = 0;
 let sizeModels = 0;
 for (const dir of dirs) {
@@ -204,12 +212,49 @@ for (const dir of dirs) {
         if (a && b && (a.base !== b.base || a.ratio !== b.ratio || a.suffix !== b.suffix)) twice.push(`${m.id} ${f.name}=${String(o.value)} → ${String(f.options![keptAt[i]].value)} (another class or shape)`);
       });
     }
+    // SZ1c · the Playground: every option offered (the field, panelOf's row, the shape picker), each told apart
+    for (const f of fields) {
+      if (!isSizeField(f.name) || !f.options?.length) continue;
+      const k = sizeKindOf(f.options, m.kind);
+      const pgField = offeredSizeField(f, m.kind, "playground");
+      const row = panelOf({ fields: [f], kind: m.kind }, {}, "playground").settings.find((r) => r.field.name === f.name);
+      pgOptions += f.options.length;
+      if (pgField !== f || (row && row.options.length !== f.options.length)) pgLost.push(`${m.id} ${f.name}: ${f.options.length} → ${pgField.options?.length} / row ${row?.options.length}`);
+      const flat = f.options.map((o) => {
+        const label = optionLabel(f, o, m.kind, "playground");
+        if (showsOddSize(label)) odd.push(`${m.id} ${f.name}=${String(o.value)} (Playground) → "${label}"`);
+        return `${label}|${optionDetail(f, o, m.kind, "playground") ?? ""}`;
+      });
+      if (new Set(flat).size !== flat.length) pgTwins.push(`${m.id} ${f.name} (list): ${flat.join(" · ")}`);
+      const groups = new Map<string, typeof f.options>();
+      for (const o of f.options) {
+        const z = shapeOf(o.value);
+        const key = z ? ratioOf(z.w, z.h) : "loose";
+        groups.set(key, [...(groups.get(key) ?? []), o]);
+      }
+      for (const [key, g] of groups) {
+        const ls = classicLabels(g, k, f.name, "playground");
+        ls.forEach((x, i) => {
+          if (showsOddSize(x.label)) odd.push(`${m.id} ${f.name}=${String(g[i].value)} (Playground shape picker) → "${x.label}"`);
+        });
+        const names = ls.map((x) => `${x.label}|${x.detail ?? ""}`);
+        if (new Set(names).size !== names.length) pgTwins.push(`${m.id} ${f.name} ${key}: ${names.join(" · ")}`);
+      }
+      for (const o of f.options) {
+        if (offeredSizeValue(f, o.value, m.kind, "playground") !== o.value) pgLost.push(`${m.id} ${f.name}=${String(o.value)} is not selected as itself`);
+        const sent = inputsOf([f], { [f.name]: o.value }, m.kind, "playground").inputs[f.name];
+        if (sent !== o.value) pgLost.push(`${m.id} ${f.name}=${String(o.value)} is sent as ${String(sent)}`);
+      }
+    }
     if (any) sizeModels++;
   }
 }
 check("C no displayed size anywhere still shows pixels, an odd name or a +", odd.slice(0, 20), []);
 check("C SZ1b every (model, shape) offers at most one option per class, and a hidden one maps into its own shape and class (an upscale: to a native one)", twice.slice(0, 20), []);
 check("C SZ1b no upscale option is offered by a model that has native resolutions (only a dedicated upscaler keeps them)", upOffered.slice(0, 20), []);
+check("E SZ1c the Playground offers every option of every saved schema's size field (the field, panelOf's row), and selects / sends each as itself", pgLost.slice(0, 20), []);
+check("E SZ1c in the Playground no two options read the same (label + detail), in the list or in a shape", pgTwins.slice(0, 20), []);
+console.log(`size-class golden: SZ1c — the Playground offers all ${pgOptions} size / resolution options of the saved schemas`);
 console.log(`size-class golden: SZ1b — upscales hidden on ${upHidden.size} models (${[...upHidden.values()].reduce((a, v) => a + v.length, 0)} options)`);
 if (process.env.SIZE_LOST) console.log([...upHidden].map(([id, v]) => `${id}: ${v.join(" ")}`).sort().join("\n"));
 console.log(`size-class golden: SZ1b — ${lostPairs.size} (model, shape) pairs lost an option (${hiddenOpts} options hidden) over the saved schemas`);
@@ -260,6 +305,31 @@ check("D upscales (Higgsfield's way): Seedance 2.5 offers 480p · 720p · 1080p 
 check("D a flat list of several shapes loses nothing (1K · 1:1, 1K · 4:3 are not twins); non-sizes always offered", [
   gpt.options.length, shownSizeOptions(["1024x1024", "1024x768", "auto"].map((value) => ({ value })), "image").length, keptSizeValue([{ value: "auto" }], "auto", "image"),
 ], [14, 3, "auto"]);
+// ── E · SZ1c, the Playground: every option ──
+const pgShown = (opts: readonly { value: unknown; label: string }[], kind: SizeKind, field: string) => classicLabels(opts, kind, field, "playground").map((x) => (x.detail ? `${x.label} [${x.detail}]` : x.label));
+const pgShape = (f: FieldSpec, ratio: string) => (offeredSizeField(f, "image", "playground").options ?? []).filter((o) => { const z = shapeOf(o.value); return !!z && ratioOf(z.w, z.h) === ratio; });
+check("E Seedream 5.5 Edit in the Playground: all 24 options; 1:1 reads 2K [2048²] · 2K [1536²] · 1K; 3:4 2K [1776×2368] · 2K [1344×1792] · 1K; the default and a saved 1536² stay themselves", [
+  offeredSizeField(seedSize, "image", "playground").options!.length, pgShown(pgShape(seedSize, "1:1"), "image", "size"), pgShown(pgShape(seedSize, "3:4"), "image", "size"),
+  offeredSizeField(seedSize, "image", "playground").default, offeredSizeValue(seedSize, "1536*1536", "image", "playground"), inputsOf([seedSize], { size: "1536*1536" }, "image", "playground").inputs,
+], [24, ["2K [2048²]", "2K [1536²]", "1K"], ["2K [1776×2368]", "2K [1344×1792]", "1K"], "2048*2048", "1536*1536", { size: "1536*1536" }]);
+const sdL = sd.map((o) => ({ ...o, label: String(o.value) }));
+check("E Seedance 2.5 in the Playground: all 12 options, the upscales read as such with the model's method", pgShown(sdL, "video", "resolution"), [
+  "480p", "720p", "720p upscale [SR]", "720p upscale [ESR]", "1080p", "1080p upscale [SR]", "1080p upscale [ESR]", "1080p upscale [ESR 60fps]", "1440p upscale [SR]", "1440p upscale [ESR]", "4K upscale [ESR]", "4K",
+]);
+const mmPg = (v: string) => panelOf({ fields: [mm], kind: "video" }, { resolution: v }, "playground").settings[0].options;
+check("E MiniMax in the Playground: 480p · 720p [720P] · 720p [768P] · 1440p upscale [SR] · 4K upscale [SR]; a saved 720P selects 720P and is sent as 720P; a 4k-sr as 4k-sr", [
+  mmPg("768P").map((o) => (o.detail ? `${o.label} [${o.detail}]` : o.label)), mmPg("720P").filter((o) => o.on).map((o) => String(o.value)),
+  inputsOf([mm], { resolution: "720P" }, "video", "playground").inputs, inputsOf([mm], { resolution: "4k-sr" }, "video", "playground").inputs, offeredSizeField(mm, "video", "playground").default,
+], [["480p", "720p [720P]", "720p [768P]", "1440p upscale [SR]", "4K upscale [SR]"], ["720P"], { resolution: "720P" }, { resolution: "4k-sr" }, "768P"]);
+check("E the upscaler's plain targets in the Playground: 240p–540p all offered, told apart by their own name", pgShown(["240p", "360p", "480p", "540p", "720p", "1080p"].map((v) => ({ value: v, label: v })), "video", "target_resolution"), [
+  "480p [240p]", "480p [360p]", "480p [480p]", "480p [540p]", "720p", "1080p",
+]);
+check("E the Studios keep SZ1b (the default mode): Seedream 16 options, MiniMax 480p · 720p, no detail", [
+  offeredSizeField(seedSize, "image").options!.length, mmPanel("768P").map((o) => o.label), mmPanel("768P").some((o) => o.detail), optionDetail(mm, mm.options![1], "video"),
+], [16, ["480p", "720p"], false, null]);
+check("E still alike after the detail: the value as written; a K name's detail its square", [
+  pgShown(["1080p-sr", "1080P-SR", "1080p"].map((v) => ({ value: v, label: v })), "video", "resolution"), pgShown(["1.5K", "2K", "1K"].map((v) => ({ value: v, label: v })), "image", "resolution"),
+], [["1080p upscale [1080p-sr]", "1080p upscale [1080P-SR]", "1080p"], ["2K [1536²]", "2K [2048²]", "1K"]]);
 console.log(`size-class golden: coverage — ${media.length} picture / video models in the snapshot: ${tierNames} price tier names, ${tierValues} tier size values over ${tierModels.size} models; ${schemaModels} saved schemas (${dirs.join(" + ")}): ${options} size / resolution options over ${sizeModels} models`);
 if (notSizes.size) console.log(`size-class golden: left as written (not sizes): ${[...notSizes].sort().join(" · ")}`);
 console.log(`size-class golden: ${pass}/${pass + fail}`);

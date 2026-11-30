@@ -28,8 +28,22 @@
 //   a tie keeps the larger, then the model's first. "One shape":
 //   options with the same ratio (pixel sizes), or all the options without a ratio (K names, p names) together; an upscale
 //   (" upscaled") or a frame rate (" · 60 fps") is its own class.
+//
+// SZ1c (2026-11-30, Adam: "all the upscale options etc. must stay visible in the Playground; the Playground must be very
+// close to Atlas, with more flexibility in settings"): SZ1b is the STUDIOS' rule (Image / Video Studio, Edit, Blueprints).
+// The Playground offers EVERY option the schema has — the in-between sizes, the upscales, MiniMax's 720P and 768P — and
+// sends exactly the one picked. The switch is one argument, `mode: SizeMode` ("studio", the default | "playground"), on
+// sizeChoices and everything built on it; no second copy of the rule. Labels stay SZ1's classes; in the Playground an
+// option whose label another option of its shape shares gets a short `detail` (shown small beside it):
+//   pictures — the pixels: "2K" · "2048²" / "2K" · "1536²"; not square "2K" · "1728×2304" (a K name: its square)
+//   videos   — the model's own name for twins: "720p" · "720P" / "720p" · "768P"; pixel sizes: "1280×720"
+//   upscales — always read as one, with the model's method: "1080p upscale" · "SR" / "ESR" / "ESR 60fps"
+// Still alike after that (never in the catalog): the detail is the value as written.
 
 export type SizeKind = "image" | "video";
+/** SZ1c: where a size choice is offered — "studio" (Image / Video Studio, Edit, Blueprints: SZ1b, one true option per
+ *  class, no upscale) or "playground" (every option of the schema, each told apart) */
+export type SizeMode = "studio" | "playground";
 
 export const IMAGE_CLASSES = ["1K", "2K", "4K", "8K"] as const;
 export const VIDEO_CLASSES = ["480p", "720p", "1080p", "1440p", "4K", "8K"] as const;
@@ -145,9 +159,14 @@ export function classicText(text: string, kind: SizeKind): string {
  *  ("1K · 1:1", "1K · 4:3"), the pixels in `title`; an option that is not a size keeps its label, with any size inside it
  *  rewritten (classicText) — `title` null when nothing changed. Never a "+": two of one class in one shape are not both
  *  offered (SZ1b — shownSizeOptions); a hidden one reads its class like the kept one. */
-export function classicLabels(options: readonly { value: unknown; label: string }[], kind: SizeKind, field?: string): { label: string; title: string | null }[] {
+export function classicLabels(
+  options: readonly { value: unknown; label: string }[],
+  kind: SizeKind,
+  field?: string,
+  mode: SizeMode = "studio",
+): { label: string; title: string | null; detail?: string }[] {
   const read = options.map((o) => classicSize(o.value, kind, field));
-  const out = options.map((o, i) => {
+  const out: { label: string; title: string | null; detail?: string }[] = options.map((o, i) => {
     const c = read[i];
     if (c) return { label: c.label, title: c.title === c.label ? null : c.title };
     const t = classicText(o.label, kind);
@@ -169,7 +188,50 @@ export function classicLabels(options: readonly { value: unknown; label: string 
     for (const i of at) if (read[i]!.ratio) shaped.add(i);
   }
   for (const i of shaped) out[i] = { ...out[i], label: `${read[i]!.base}${read[i]!.suffix} · ${read[i]!.ratio}` };
+  if (mode === "playground") playgroundDetails(options, read, out, kind, field);
   return out;
+}
+
+/** SZ1c: an upscale's method as the model names it — "1080p-esr & 60fps" → "ESR 60fps", "4k-SR" → "SR" */
+const upMethod = (raw: string): string => {
+  const m = /(e?sr)\b/i.exec(raw)?.[1]?.toUpperCase() ?? "";
+  const fps = /(\d{2,3})\s*fps/i.exec(raw)?.[1];
+  return `${m}${fps ? ` ${fps}fps` : ""}`.trim();
+};
+/** SZ1c: what tells one option from a twin of the same label — a picture's pixels ("1536²", "1728×2304"; a K name its
+ *  square), a video's own name as written ("768P", "2K") or its pixels ("1280×720") */
+function twinDetail(v: unknown, kind: SizeKind, field?: string): string {
+  const r = readSize(v, kind, field);
+  const raw = String(v).trim();
+  if (!r) return raw;
+  if ("w" in r) return r.w === r.h ? `${r.w}²` : `${r.w}×${r.h}`;
+  if ("k" in r) return `${Math.round(r.k * 1024)}²`;
+  return raw;
+}
+/** SZ1c (the Playground: every option offered): an upscale reads "<class> upscale" with its method as the detail; two or
+ *  more options with one label get each their detail; still alike, the value as written. In place. */
+function playgroundDetails(
+  options: readonly { value: unknown }[],
+  read: readonly (ClassicSize | null)[],
+  out: { label: string; title: string | null; detail?: string }[],
+  kind: SizeKind,
+  field?: string,
+): void {
+  read.forEach((c, i) => {
+    if (!c?.suffix.startsWith(" upscaled")) return;
+    out[i] = { ...out[i], label: `${c.base} upscale`, detail: upMethod(String(options[i].value)) || String(options[i].value).trim() };
+  });
+  const dupes = (keyOf: (i: number) => string) => {
+    const by = new Map<string, number[]>();
+    out.forEach((_, i) => {
+      if (!read[i]) return;
+      const k = keyOf(i);
+      by.set(k, [...(by.get(k) ?? []), i]);
+    });
+    return [...by.values()].filter((at) => at.length > 1);
+  };
+  for (const at of dupes((i) => `${out[i].label}|${out[i].detail ?? ""}`)) for (const i of at) if (out[i].detail === undefined) out[i] = { ...out[i], detail: twinDetail(options[i].value, kind, field) };
+  for (const at of dupes((i) => `${out[i].label}|${out[i].detail ?? ""}`)) for (const i of at) out[i] = { ...out[i], detail: String(options[i].value).trim() };
 }
 
 const TRUE_IMAGE_MP: Readonly<Record<string, number>> = { "1K": 1024 ** 2 / 1e6, "2K": 2048 ** 2 / 1e6, "4K": 4096 ** 2 / 1e6, "8K": 8192 ** 2 / 1e6 };
@@ -178,9 +240,11 @@ const TRUE_VIDEO_H: Readonly<Record<string, number>> = { "480p": 480, "720p": 72
 /** SZ1b: which options are offered — one per class in one shape, the true one, no upscale (see the header) — and, for each option,
  *  the index of the option offered in its place (itself when it is offered; an option that is not a size is always
  *  offered). Pure. */
-export function sizeChoices(options: readonly { value: unknown }[], kind: SizeKind, field?: string): { shown: boolean[]; keptAt: number[] } {
-  const read = options.map((o) => classicSize(o.value, kind, field));
+export function sizeChoices(options: readonly { value: unknown }[], kind: SizeKind, field?: string, mode: SizeMode = "studio"): { shown: boolean[]; keptAt: number[] } {
   const keptAt = options.map((_, i) => i);
+  // SZ1c: the Playground offers every option of the schema — nothing hidden, every value its own
+  if (mode === "playground") return { shown: keptAt.map(() => true), keptAt };
+  const read = options.map((o) => classicSize(o.value, kind, field));
   const by = new Map<string, number[]>();
   read.forEach((c, i) => {
     if (!c) return;
@@ -216,18 +280,18 @@ export function sizeChoices(options: readonly { value: unknown }[], kind: SizeKi
 }
 
 /** SZ1b: the options offered (the hidden in-between sizes left out), in their own order. Pure. */
-export function shownSizeOptions<T extends { value: unknown }>(options: readonly T[], kind: SizeKind, field?: string): T[] {
-  const { shown } = sizeChoices(options, kind, field);
+export function shownSizeOptions<T extends { value: unknown }>(options: readonly T[], kind: SizeKind, field?: string, mode: SizeMode = "studio"): T[] {
+  const { shown } = sizeChoices(options, kind, field, mode);
   return options.filter((_, i) => shown[i]);
 }
 
 /** SZ1b: a value as offered — a hidden option's value becomes the kept option's of its class (as that option's own
  *  value, so a number stays a number); anything else is returned as it is. Pure. */
-export function keptSizeValue<V>(options: readonly { value: unknown }[], v: V, kind: SizeKind, field?: string): V {
+export function keptSizeValue<V>(options: readonly { value: unknown }[], v: V, kind: SizeKind, field?: string, mode: SizeMode = "studio"): V {
   if (v === undefined || v === null || v === "") return v;
   const at = options.findIndex((o) => String(o.value) === String(v));
   if (at < 0) return v;
-  const { keptAt } = sizeChoices(options, kind, field);
+  const { keptAt } = sizeChoices(options, kind, field, mode);
   return keptAt[at] === at ? v : (options[keptAt[at]].value as V);
 }
 
@@ -256,18 +320,18 @@ type SizeFieldLike = { name: string; default?: unknown; options?: readonly { val
 
 /** SZ1b: a setting as offered — a size / resolution field with its in-between sizes hidden and its default the kept
  *  one; any other field (or one with nothing hidden) is returned as it is. `kind` = the model's ("image" / "video"),
- *  else read from the options. Pure. */
-export function offeredSizeField<F extends SizeFieldLike>(f: F, kind?: string | null): F {
+ *  else read from the options. SZ1c: `mode` "playground" hides nothing (the field as it is). Pure. */
+export function offeredSizeField<F extends SizeFieldLike>(f: F, kind?: string | null, mode: SizeMode = "studio"): F {
   if (!isSizeField(f.name) || !f.options?.length) return f;
   const k = sizeKindOf(f.options, kind);
-  const options = shownSizeOptions(f.options, k, f.name);
+  const options = shownSizeOptions(f.options, k, f.name, mode);
   if (options.length === f.options.length) return f;
   return { ...f, options, default: keptSizeValue(f.options, f.default, k, f.name) };
 }
 
 /** SZ1b: a setting's value as offered — a hidden size becomes the kept one of its class (a saved try, a template, a
  *  default: the stored value itself is never rewritten); anything else as it is. Pure. */
-export function offeredSizeValue<V>(f: SizeFieldLike, v: V, kind?: string | null): V {
+export function offeredSizeValue<V>(f: SizeFieldLike, v: V, kind?: string | null, mode: SizeMode = "studio"): V {
   if (!isSizeField(f.name) || !f.options?.length) return v;
-  return keptSizeValue(f.options, v, sizeKindOf(f.options, kind), f.name);
+  return keptSizeValue(f.options, v, sizeKindOf(f.options, kind), f.name, mode);
 }
