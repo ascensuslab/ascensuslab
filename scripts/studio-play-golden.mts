@@ -243,6 +243,26 @@ check("PR2 the chip's tooltip names the upscaled top and an estimate", [
   priceChipOf(pickerPriceOf({ rows: [tier("480P", 0.04, "/s"), tier("4K", 0.16, "/s"), tier("4K-ESR", 0.59168, "/s")] }, "video"))?.title,
   priceChipOf(pickerPriceOf({ rows: [tier("480p", 0.14, "/s (estimated)", { estimated: true })] }, "video"))?.title,
 ], ["$0.04–0.16 per second, by the settings picked · upscaled up to $0.59/s · list price", "About $0.14 per second · list price, estimated: the exact price is shown before it runs"]);
+// PR2b · "/MP" tiers labelled "Per image, …" (GPT Image 2.5 Dev builds): a flat price per image, the unit mislabelled
+const GPT_MP = [
+  tier("Per image, 1K (total pixels <= 2 MP)", 0.03, "/MP", { estimated: true }),
+  tier("Per image, 2K (total pixels <= 5 MP)", 0.05, "/MP", { estimated: true }),
+  tier("Per image, 4K (total pixels <= 8.29 MP)", 0.08, "/MP", { estimated: true }),
+];
+check("PR2b \"Per image\" /MP chips: GPT Image 2.5 Dev tiers, one tier, per-image tiers win, before per-run, extras, other /MP out, video ignores /MP", [
+  chip(GPT_MP, "image"),
+  chip([GPT_MP[1]], "image"),
+  chip([tier("Square · 576×576", 0.00912384, "/pic"), tier("Square HD 2K · 2048×2048", 0.11534336, "/pic"), tier("Per image, 1K", 0.5, "/MP")], "image"),
+  chip([tier("Base", 0.05, "/task"), tier("Per image, 1K", 0.03, "/MP")], "image"),
+  chip([...GPT_MP, tier("Price for the input image", 0.008, "/pic")], "image"),
+  chip([tier("Generated image", 0.05, "/MP"), tier("Custom size · per megapixel", 0.0275, "/MP"), tier("Output, up to 4 MP", 0.01, "/MP")], "image"),
+  chip(GPT_MP, "video"),
+], ["≈$0.03–0.08/image", "≈$0.05/image", "$0.0091–0.12/image", "≈$0.03/image", "from ≈$0.03/image", null, null]);
+check("PR2b the chip's tooltip says how the /MP list was read", [
+  priceChipOf(pickerPriceOf({ rows: GPT_MP }, "image"))?.title,
+], [
+  "About $0.03–0.08 per image, by the settings picked · list says /MP, read as a flat price per image · list price, estimated: the exact price is shown before it runs",
+]);
 // EV1 · the engine menu's models and variants (lib/models/engineVariants.ts): one row per model, its default variant
 check("EV1 a model's key: the developer mark and the mode segment dropped; a model-named last segment kept", [
   modelKeyOf("google/nano-banana-2/edit-developer"), modelKeyOf("google/nano-banana-2.1-developer/reference-to-image"), modelKeyOf("xai/grok-imagine-image-2.0-developer/edit"),
