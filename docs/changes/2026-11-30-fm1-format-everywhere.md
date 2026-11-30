@@ -37,7 +37,7 @@ list of "W*H" values, one per (format, class) the model's own rules allow, so Sh
 
 **Test switch (commit FM1-test, on top).** `localStorage["rs.studio.wan27fmt"] === "1"` (read in try/catch; anything
 else = exactly the above): Wan 2.7 / 2.7 Pro image-edit get the format tiles + 1K / 2K and send `size` as "W*H" under
-Alibaba's upstream rule — total pixels 768*768–2048*2048, ratio 1:8–8:1, sides ×16 (3:4: 2K 1760*2352, 1K 880*1184).
+Alibaba's upstream rule — total pixels 768*768–2048*2048, ratio 1:8–8:1, sides ×16 (3:4: 2K 1776*2352, 1K 880*1184).
 To be confirmed by one real run (Adam); then promoted (flag removed) or reverted (one commit).
 
 **Scope.** `StudioPlay` (`/studio/images`) only. Playground, Edit, Blueprints, Carousel unchanged (they keep Atlas's

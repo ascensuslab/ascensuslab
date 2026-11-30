@@ -9,7 +9,7 @@ import { takesPictures } from "@/lib/models/videoPicker";
 import { initialValues } from "@/components/models/modelsView";
 import { panelOf } from "@/components/playground/modelPageView";
 import { buildStudioInputs } from "@/components/studio/play/shared";
-import { studioAuto, studioShown, studioShownSettings } from "@/lib/studio/play";
+import { isShapeField, studioAuto, studioShown, studioShownSettings } from "@/lib/studio/play";
 import { buildInputs, placeMedia } from "@/lib/blueprints/model";
 import type { FieldSpec, PriceRow } from "@/lib/models/types";
 import { pickerPriceOf, priceChipOf } from "@/lib/models/pickerPrice";
@@ -19,7 +19,7 @@ import { imageFamilyByKey, imageFamilyOf, imageVersionOf } from "@/lib/models/im
 import { modelKeyOf, modelsOf, variantLabels } from "@/lib/models/engineVariants";
 import type { CatalogEntry } from "@/lib/models/types";
 import { engineChoicesFor, engineFamily, fitsKind, templateKindOf } from "@/lib/studio/templateKind";
-import { FREE_SHAPES, freeSizeRule, obeys, studioFieldsOf, wan27FollowsPicture } from "@/lib/studio/freeSize";
+import { FREE_SHAPES, WAN27_RULE, freeSizeRule, obeys, studioFieldsOf, wan27FollowsPicture, wan27FormatOn } from "@/lib/studio/freeSize";
 import { classicLabels, offeredSizeField, showsOddSize } from "@/lib/models/sizeClass";
 
 let pass = 0;
@@ -415,6 +415,31 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
       studio.get("alibaba/wan-2.7/image-edit")!.fields.find((f) => f.name === "size")!.options!.map((o) => o.value), pick("alibaba/wan-2.7/image-edit", ["size"]), pick("alibaba/wan-2.7-pro/image-edit", ["size"], { size: "1K" }),
       [wan27FollowsPicture("alibaba/wan-2.7/image-edit"), wan27FollowsPicture("alibaba/wan-2.7-pro/image-edit"), wan27FollowsPicture("alibaba/wan-2.7/text-to-image"), wan27FollowsPicture("qwen-image-3.0/edit")],
     ], [["1K", "2K"], { size: "2K" }, { size: "1K" }, [true, true, false, false]]);
+    // ── FM1-test: the Wan 2.7 image-edit format switch ──
+    const wanRaw = (id: string) => normalizeSchema(snap.models.find((e) => e.id === id)!, JSON.parse(readFileSync(`${dir}/${id.replaceAll("/", "-")}.json`, "utf8"))).fields;
+    const wanBad: string[] = [];
+    const wan34: Record<string, string[]> = {};
+    for (const id of ["alibaba/wan-2.7/image-edit", "alibaba/wan-2.7-pro/image-edit"]) {
+      const off = studioFieldsOf(id, wanRaw(id), "image", false).find((f) => f.name === "size")!;
+      if (JSON.stringify(off.options?.map((o) => o.value)) !== JSON.stringify(["1K", "2K"])) wanBad.push(`${id}: off changed`);
+      const fields = studioFieldsOf(id, wanRaw(id), "image", true);
+      const f = fields.find((x) => x.name === "size")!;
+      if (!isShapeField(f)) wanBad.push(`${id}: no tiles`);
+      for (const o of f.options ?? []) {
+        const m = /^(\d+)\*(\d+)$/.exec(String(o.value));
+        if (!m || !obeys(WAN27_RULE, Number(m[1]), Number(m[2]))) { wanBad.push(`${id} ${o.value}`); continue; }
+        const [l] = classicLabels([{ value: o.value, label: o.label }], "image", "size");
+        if (!["1K", "2K"].includes(l.label)) wanBad.push(`${id} ${o.value}: ${l.label}`);
+        if (ratioOf(Number(m[1]), Number(m[2])) === "3:4") (wan34[id] ??= []).push(`${l.label} ${o.value}`);
+      }
+      const sent = studioAuto(fields, sentSettings(fields, {}, null, "image").settings, "image");
+      if (sent.size !== f.options?.[0]?.value) wanBad.push(`${id}: sent ${String(sent.size)}`);
+    }
+    check("FM1-test Wan 2.7 / 2.7 Pro with the switch: tiles + 1K/2K, every W*H inside 768²–2048², ×16; unset sends 3:4 2K; without it 1K/2K as before", [wanBad, wan34], [[], {
+      "alibaba/wan-2.7/image-edit": ["2K 1776*2352", "1K 880*1184"],
+      "alibaba/wan-2.7-pro/image-edit": ["2K 1776*2352", "1K 880*1184"],
+    }]);
+    check("FM1-test the switch reads false outside a browser", wan27FormatOn(), false);
   }
 }
 

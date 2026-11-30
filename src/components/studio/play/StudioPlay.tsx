@@ -23,7 +23,7 @@ import {
   TRIES, triesByTemplate, characterOfMedia, isShapeField, kindOfUrl, newDraft, openedDraft, picNumbers, readDraft, SMART_DURATION, ratioOf, sentSettings, stampOf, studioAuto, studioDefaults, studioShown, studioShownSettings, studioNoteOf, picUsed, usedPictures, withPicture, LAST_STUDIO_KEY, STUDIO_DEFAULT_MODEL, STUDIO_PATH, studioKindOf,
   type StudioDraft, type StudioKind, type StudioPic,
 } from "@/lib/studio/play";
-import { studioFieldsOf, wan27FollowsPicture } from "@/lib/studio/freeSize";
+import { studioFieldsOf, wan27FollowsPicture, wan27FormatOn } from "@/lib/studio/freeSize";
 import { thumbUrl } from "@/lib/thumb";
 import { WorkflowsApiError, getRun, runDefinition, type RunStartAnswer } from "@/lib/workflows/client";
 import { modelDefinition } from "@/lib/workflows/oneStep";
@@ -216,7 +216,9 @@ export default function StudioPlay({ studio, videoModels }: {
   }, [modelId]);
   const model0 = info && info.id === modelId ? info.a?.model ?? null : null;
   // FM1: a free-text size ("W*H") becomes the Studio's formats × 1K / 2K / 4K (lib/studio/freeSize); the Playground keeps the raw field
-  const model = useMemo(() => (model0 ? { ...model0, fields: studioFieldsOf(model0.id, model0.fields, model0.kind === "video" ? "video" : "image") } : null), [model0]);
+  // FM1-test: the Wan 2.7 image-edit format switch (localStorage, read once; the model loads client-side, so no hydration gap)
+  const [wan27fmt] = useState(wan27FormatOn);
+  const model = useMemo(() => (model0 ? { ...model0, fields: studioFieldsOf(model0.id, model0.fields, model0.kind === "video" ? "video" : "image", wan27fmt) } : null), [model0, wan27fmt]);
   const infoErr = info && info.id === modelId ? info.err : null;
 
   const character = characters?.find((c) => c.id === draft?.characterId) ?? null;

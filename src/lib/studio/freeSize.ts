@@ -145,10 +145,28 @@ export function studioSizeField(modelId: string, f: FieldSpec, rule: FreeSizeRul
   return { ...f, kind: "select", options, default: options[0].value };
 }
 
-/** FM1: the Image Studio's view of a model's fields (free sizes become lists); a video model's fields as they are. Pure. */
-export function studioFieldsOf(modelId: string, fields: readonly FieldSpec[], kind: "image" | "video"): FieldSpec[] {
-  return kind === "image" ? fields.map((f) => studioSizeField(modelId, f)) : [...fields];
+/** FM1: the Image Studio's view of a model's fields (free sizes become lists); a video model's fields as they are.
+ *  `wan27fmt` (FM1-test): Wan 2.7 / 2.7 Pro image-edit's size as formats × 1K / 2K under WAN27_RULE. Pure. */
+export function studioFieldsOf(modelId: string, fields: readonly FieldSpec[], kind: "image" | "video", wan27fmt = false): FieldSpec[] {
+  if (kind !== "image") return [...fields];
+  const wan = wan27fmt && wan27FollowsPicture(modelId);
+  return fields.map((f) => (wan && f.name === "size" ? studioSizeField(modelId, f, WAN27_RULE) : studioSizeField(modelId, f)));
 }
 
 /** Wan 2.7 / 2.7 Pro image-edit: 1K / 2K only, the format follows picture 1 (the Studio notes it under the size) */
 export const wan27FollowsPicture = (modelId: string): boolean => /^alibaba\/wan-2\.7(-pro)?\/image-edit$/.test(modelId);
+
+// ── FM1-test (2026-11-30, a TEMPORARY switch until one real run confirms it — then promoted or reverted) ──
+// With localStorage["rs.studio.wan27fmt"] === "1", Wan 2.7 / 2.7 Pro image-edit offer the format tiles + 1K / 2K and
+// send `size` as "W*H" under Alibaba's upstream rule (not in Atlas's schema, which lists only "1K" / "2K"): total pixels
+// 768*768–2048*2048, ratio 1:8–8:1, sides multiples of 16. Without the switch: FM1 exactly (1K / 2K, the note).
+export const WAN27_FMT_KEY = "rs.studio.wan27fmt";
+export const WAN27_RULE: FreeSizeRule = { sep: "*", step: 16, side: [1, Infinity], area: [768 * 768, 2048 * 2048], ratio: [1 / 8, 8] };
+/** the test switch, read once (false on the server, or when storage throws) */
+export function wan27FormatOn(): boolean {
+  try {
+    return typeof window !== "undefined" && window.localStorage.getItem(WAN27_FMT_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
