@@ -4,8 +4,10 @@
 // prompts and references and every step and every model every parameter"). One approved run, step by step: what went
 // in (the pictures in the order they were sent), the model and every setting, the prompt word for word, and what came
 // out. Read-only: nothing here runs or spends. The data: src/lib/tutorials/*.ts.
-// Desktop: the title row, then the steps' index on the left and one scrolling column (the result, her pictures, then a
-// panel per step). Phone (≤ 700): the strip names the page; the index is left out and the steps stack.
+// Every tutorial on ONE page, one after the other (Bartolic, 2026-11-30: "this needs to all be displayed on one page no
+// switching tabs"). Desktop: the title row, then the index on the left (a group per tutorial, a jump to each step) and
+// one scrolling column (per tutorial: the result and her pictures, then a panel per step). Phone (≤ 700): the strip
+// names the page; the index is left out and everything stacks.
 
 import { useRef, useState, type ReactNode } from "react";
 import { TUTORIALS } from "@/lib/tutorials";
@@ -19,54 +21,54 @@ const sizeOf = (m: TutMedia) =>
   [m.w && m.h ? `${m.w}×${m.h}` : "", m.seconds ? `${m.seconds.toFixed(1)} s` : "", m.fps ? `${m.fps} fps` : ""].filter(Boolean).join(" · ");
 
 export default function TutorialsPage() {
-  const [id, setId] = useState(TUTORIALS[0]?.id ?? "");
-  const t = TUTORIALS.find((x) => x.id === id) ?? TUTORIALS[0];
   const main = useRef<HTMLElement>(null);
-  const [at, setAt] = useState("result");
-  if (!t) return null;
+  const first = TUTORIALS[0];
+  const [at, setAt] = useState(first ? `${first.id}:result` : "");
+  if (!first) return null;
   const go = (key: string) => {
     setAt(key);
     main.current?.querySelector(`[data-sec="${key}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
+  const steps = TUTORIALS.reduce((n, t) => n + t.steps.length, 0);
   return (
     <div className="tu">
       <header className="tu-head">
         <h1 className="t">Tutorials</h1>
-        <span className="meta">{`${t.example.reel} · ${t.example.handle} · ${t.example.date}`}</span>
+        <span className="meta">{`${TUTORIALS.map((t) => t.name).join(" · ")} · ${steps} steps`}</span>
         <span className="sp" />
-        {TUTORIALS.length > 1 ? (
-          <div className="tu-seg" role="radiogroup" aria-label="Tutorial">
-            {TUTORIALS.map((x) => (
-              <button key={x.id} type="button" role="radio" aria-checked={x.id === t.id} className={x.id === t.id ? "on" : undefined} onClick={() => setId(x.id)}>
-                {x.name}
-              </button>
-            ))}
-          </div>
-        ) : null}
       </header>
       <div className="tu-body">
         <nav className="tu-side" aria-label="Steps">
-          <button type="button" className={at === "result" ? "on" : ""} onClick={() => go("result")}>
-            <span className="n">{Icon.reel(12)}</span>
-            <span className="tx">
-              <span className="l">The result</span>
-              <span className="s">Reel, video, her pictures</span>
-            </span>
-          </button>
-          {t.steps.map((s, i) => (
-            <button key={s.key} type="button" className={at === s.key ? "on" : ""} onClick={() => go(s.key)}>
-              <span className="n">{i + 1}</span>
-              <span className="tx">
-                <span className="l">{s.title}</span>
-                <span className="s">{s.model ? s.model.name : s.tool}</span>
-              </span>
-            </button>
+          {TUTORIALS.map((t) => (
+            <div key={t.id} className="grp">
+              <div className="gl">{t.name}</div>
+              <button type="button" className={at === `${t.id}:result` ? "on" : ""} onClick={() => go(`${t.id}:result`)}>
+                <span className="n">{Icon.reel(12)}</span>
+                <span className="tx">
+                  <span className="l">The result</span>
+                  <span className="s">{`${t.source.kind === "video" ? "Reel" : "Picture"}, result, her pictures`}</span>
+                </span>
+              </button>
+              {t.steps.map((s, i) => (
+                <button key={s.key} type="button" className={at === `${t.id}:${s.key}` ? "on" : ""} onClick={() => go(`${t.id}:${s.key}`)}>
+                  <span className="n">{i + 1}</span>
+                  <span className="tx">
+                    <span className="l">{s.title}</span>
+                    <span className="s">{s.model ? s.model.name : s.tool}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
           ))}
         </nav>
         <main className="tu-main" ref={main}>
-          <Result t={t} />
-          {t.steps.map((s, i) => (
-            <StepView key={s.key} step={s} n={i + 1} />
+          {TUTORIALS.map((t) => (
+            <div key={t.id} className="tu-one">
+              <Result t={t} />
+              {t.steps.map((s, i) => (
+                <StepView key={s.key} tid={t.id} step={s} n={i + 1} />
+              ))}
+            </div>
           ))}
         </main>
       </div>
@@ -77,7 +79,7 @@ export default function TutorialsPage() {
 // ── the top: the reel, the video, her pictures, the totals ─────────────────────────────────────────────────────────
 function Result({ t }: { t: Tutorial }) {
   return (
-    <section className="tu-sec" data-sec="result">
+    <section className="tu-sec tu-top" data-sec={`${t.id}:result`}>
       <div className="tu-sec-h">
         <h2>{t.name}</h2>
         <span className="sp" />
@@ -94,19 +96,19 @@ function Result({ t }: { t: Tutorial }) {
           <Media key={m.url} m={m} />
         ))}
       </div>
-      <p className="tu-line">{`Run ${t.example.run}`}</p>
+      <p className="tu-line">{`${t.example.reel} · ${t.example.handle} · ${t.example.date} · run ${t.example.run}`}</p>
     </section>
   );
 }
 
 // ── one step ───────────────────────────────────────────────────────────────────────────────────────────────────────
-function StepView({ step, n }: { step: TutStep; n: number }) {
+function StepView({ tid, step, n }: { tid: string; step: TutStep; n: number }) {
   const media = (xs: TutItem[]) => xs.filter((x): x is TutMedia => x.kind !== "text");
   const texts = (xs: TutItem[]) => xs.filter((x): x is TutText => x.kind === "text");
   const inM = media(step.inputs);
   const outM = media(step.outputs);
   return (
-    <section className="tu-sec tu-step" data-sec={step.key}>
+    <section className="tu-sec tu-step" data-sec={`${tid}:${step.key}`}>
       <div className="tu-sec-h">
         <span className="num">{n}</span>
         <h2>{step.title}</h2>

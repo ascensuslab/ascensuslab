@@ -1,8 +1,9 @@
 /* Tutorials (TU1). Loaded by src/app/(app)/tutorials/page.tsx only. Tokens: src/app/hairline.css; the kit: docs/DESIGN.md
    (the title row, glass panels, 28 px quiet controls, radius 3 tiles, no hex colours).
-   Desktop: the title row (Tutorials · the example), then the steps' index on the left (one sidebar) and one scrolling
-   column of glass panels: the result (reel → video, her pictures), then a panel a step (In → Out, the model and its
-   settings beside the prompt, By hand). Phone (≤ 700): the strip names the page, the index is left out, all stacks.
+   Every tutorial on one page, one after the other (no switch). Desktop: the title row, then the index on the left (a
+   group per tutorial) and one scrolling column of glass panels: per tutorial the result (source → result, her pictures),
+   then a panel a step (In → Out, the model and its settings beside the prompt, By hand). Phone (≤ 700): the strip names
+   the page, the index is left out, all stacks.
    ORDER MATTERS in every backdrop pair: -webkit-backdrop-filter FIRST (hairline.css). */
 
 .tu{position:absolute;inset:0;display:flex;flex-direction:column;color:var(--m-ink);font-family:var(--font-ui);font-size:13px;line-height:normal}
@@ -18,9 +19,6 @@
   backdrop-filter:blur(30px) saturate(1.8);pointer-events:none}
 .tu-head .t{margin:0;font-size:20px;font-weight:600;letter-spacing:-0.015em;white-space:nowrap}
 .tu-head .meta{font-size:12.5px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-.tu-seg{height:var(--h-ctl);flex:none;padding:2px;box-sizing:border-box;border-radius:var(--r-ctl);background:var(--m-sel);display:flex;font-size:12px}
-.tu-seg button{padding:0 10px;border-radius:var(--r-icon);font-weight:500;white-space:nowrap}
-.tu-seg button.on{background:var(--m-glass-3);box-shadow:0 1px 2px rgba(0,0,0,.15);font-weight:600}
 
 /* ═══ the index | the column ═══ */
 .tu-body{flex:1;min-height:0;display:flex}
@@ -28,6 +26,9 @@
   box-shadow:inset -1px 0 0 var(--m-edge)}
 .tu-side::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--m-glass);-webkit-backdrop-filter:blur(30px) saturate(1.8);
   backdrop-filter:blur(30px) saturate(1.8);pointer-events:none}
+.tu-side .grp{display:flex;flex-direction:column;gap:2px}
+.tu-side .grp+.grp{margin-top:12px;padding-top:8px;box-shadow:inset 0 1px 0 var(--m-edge)}
+.tu-side .gl{padding:6px 8px 4px;font-size:12px;font-weight:600;color:var(--m-mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tu-side button{min-height:44px;flex:none;padding:6px 8px;border-radius:var(--r-row);display:flex;align-items:center;gap:9px;text-align:left}
 .tu-side button:hover{background:var(--m-glass-2)}
 .tu-side button.on{background:var(--m-sel)}
@@ -40,6 +41,10 @@
 
 .tu-main{flex:1;min-width:0;overflow:auto;padding:16px 16px 64px;box-sizing:border-box;display:flex;flex-direction:column;gap:16px}
 .tu-main>*{width:100%;max-width:1180px;margin-left:auto;margin-right:auto;box-sizing:border-box}
+/* one tutorial: its result, then its steps; the next tutorial follows on the same page */
+.tu-one{display:flex;flex-direction:column;gap:16px;min-width:0}
+.tu-one+.tu-one{margin-top:24px}
+.tu-top .tu-sec-h h2{font-size:17px}
 
 /* ═══ a panel ═══ */
 .tu-sec{position:relative;isolation:isolate;border-radius:var(--r-ctl);padding:14px 16px 16px;box-shadow:inset 0 0 0 1px var(--m-edge);display:flex;flex-direction:column;gap:10px;
@@ -63,6 +68,8 @@
 /* In → Out */
 .tu-flow{display:flex;align-items:flex-start;gap:12px;min-width:0}
 .tu-flow>.col{flex:0 1 auto;min-width:0;display:flex;flex-direction:column;gap:8px}
+/* a column that holds a long text (a prompt, Neon's answer, her look) takes its share of the width, never a sliver */
+.tu-flow>.col:has(>.tu-text){flex:1 1 280px}
 .tu-flow>.arr{margin-top:84px}
 .tu-strip{display:flex;flex-wrap:wrap;gap:8px}
 
@@ -111,10 +118,11 @@
 
 /* ═══ the phone ═══ */
 @media (max-width:700px){
-  .tu-head .t,.tu-head .meta{display:none}
-  .tu-head:not(:has(.tu-seg)){display:none}
+  .tu-head{display:none}
   .tu-side{display:none}
   .tu-main{padding:12px 12px 48px;gap:12px}
+  .tu-one{gap:12px}
+  .tu-one+.tu-one{margin-top:20px}
   .tu-sec{padding:12px}
   .tu-pair .tu-media{width:auto;flex:1}
   .tu-flow{flex-direction:column;align-items:stretch}
