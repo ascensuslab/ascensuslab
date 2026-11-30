@@ -2,6 +2,14 @@
 // read back, pictures added once and capped, the run's stamp written and read back, a try opened again (from its stamp,
 // else from what the model got), and which page a result opens in. No network, no React.
 import { LIKE_PICTURE, NOTE_HEAD, characterOfMedia, readTemplateCharacters, readTemplateEngines, readTemplateKind, templatesByEngine, readTemplateRef, studioKindOf, STUDIO_PATH, templateRefusal, templateTries, templatesFor, triesByTemplate, studioDefaults, followsPicture, nearestShape, SHAPE_ORDER, SHAPE_USES, shapeKeyOf, shapeRank, startShapeOf, newDraft, openedDraft, picNumbers, ratioOf, readDraft, readStudioStamp, sentSettings, stampOf, studioNoteOf, withPicture, type StudioPic } from "@/lib/studio/play";
+import { readdirSync, readFileSync } from "node:fs";
+import { normalizeSchema } from "@/lib/models/schema";
+import { imageListed } from "@/lib/models/imagePicker";
+import { takesPictures } from "@/lib/models/videoPicker";
+import { initialValues } from "@/components/models/modelsView";
+import { panelOf } from "@/components/playground/modelPageView";
+import { buildStudioInputs } from "@/components/studio/play/shared";
+import { studioAuto, studioShown, studioShownSettings } from "@/lib/studio/play";
 import { buildInputs, placeMedia } from "@/lib/blueprints/model";
 import type { FieldSpec, PriceRow } from "@/lib/models/types";
 import { pickerPriceOf, priceChipOf } from "@/lib/models/pickerPrice";
@@ -284,5 +292,64 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
   ["GPT Image 2.6 Sunburst", "openai/gpt-image-2.6-sunburst/edit", ["Edit"]],
   ["Seedream 5.5", "bytedance/seedream-v5.5/edit", ["Edit", "Layers"]],
 ]);
+
+// ── ST1 (2026-11-30, Adam: "only what Higgsfield shows, everything else automatic, best quality") — every Studio model in
+// the saved schemas: the Settings fold shows only the allowed settings, and the payload follows the rule table ──
+{
+  const snap = JSON.parse(readFileSync("src/lib/models/catalog.snapshot.json", "utf8")) as { models: CatalogEntry[] };
+  const dir = "scripts/fixtures/models/schemas";
+  const ALLOWED = { image: ["size", "aspect_ratio", "ratio", "resolution"], video: ["resolution", "duration", "aspect_ratio", "ratio", "size", "generate_audio", "audio", "sound"] };
+  const studio = new Map<string, { kind: "image" | "video"; fields: FieldSpec[] }>();
+  for (const file of readdirSync(dir)) {
+    const m = snap.models.find((e) => `${e.id.replaceAll("/", "-")}.json` === file);
+    if (!m || !(imageListed(m) || takesPictures(m))) continue;
+    studio.set(m.id, { kind: m.kind === "video" ? "video" : "image", fields: normalizeSchema(m, JSON.parse(readFileSync(`${dir}/${file}`, "utf8"))).fields });
+  }
+  /** what the Studio shows and sends for a model, `saved` = the page's (or an old try's) settings for it — as StudioPlay does */
+  const studioOf = (id: string, saved: Record<string, string | number | boolean> = {}) => {
+    const { kind, fields } = studio.get(id)!;
+    const set = studioShownSettings(fields, saved, kind);
+    const values = { ...initialValues(fields), ...studioDefaults(fields), ...set };
+    const shown = panelOf({ fields, kind }, values).settings.filter((r) => studioShown(r.field, kind)).map((r) => r.field.name);
+    const sent = studioAuto(fields, sentSettings(fields, set, null, kind).settings, kind);
+    const tries: { url: string; kind: "image" | "video" }[][] = [[{ url: `${S}/a.jpg`, kind: "image" }], [{ url: `${S}/v.mp4`, kind: "video" }], [{ url: `${S}/a.jpg`, kind: "image" }, { url: `${S}/v.mp4`, kind: "video" }], []];
+    let b = buildStudioInputs(fields, "x", sent, tries[0]);
+    for (const media of tries.slice(1)) if (!b.ok) b = buildStudioInputs(fields, "x", sent, media);
+    return { kind, shown, body: b.ok ? b.inputs : ({ error: b.error } as Record<string, unknown>) };
+  };
+  const bad: string[] = [];
+  const ruleBad: string[] = [];
+  for (const [id, { kind, fields }] of studio) {
+    const r = studioOf(id);
+    for (const n of r.shown) if (!ALLOWED[kind].includes(n)) bad.push(`${id} ${n}`);
+    if ("error" in r.body) { ruleBad.push(`${id}: ${String(r.body.error)}`); continue; }
+    const vis = fields.filter((f) => !f.hidden);
+    for (const f of vis) {
+      if (ALLOWED[kind].includes(f.name)) continue;
+      const v = r.body[f.name];
+      if (/^(n|num_images|number_of_images|batch_size|max_images)$/.test(f.name) && v !== 1) ruleBad.push(`${id} ${f.name}=${String(v)}`);
+      if (f.name === "watermark" && v !== false) ruleBad.push(`${id} watermark=${String(v)}`);
+      if (f.name === "seed" && v !== undefined && v !== -1) ruleBad.push(`${id} seed=${String(v)}`);
+      if (f.name === "output_format" && kind === "image" && f.options?.some((o) => o.value === "png") && v !== "png") ruleBad.push(`${id} output_format=${String(v)}`);
+    }
+  }
+  check(`ST1 every Studio model (${studio.size} in the saved schemas): the fold shows only the allowed settings`, bad, []);
+  check("ST1 every Studio model: one picture per request, no watermark, a random seed, PNG pictures", ruleBad, []);
+  const pick = (id: string, keys: string[], saved?: Record<string, string | number | boolean>) => {
+    const b = studioOf(id, saved).body;
+    return Object.fromEntries(keys.map((k) => [k, b[k] ?? null]));
+  };
+  check("ST1 Wan 2.7 Pro image: the fold = Size only; n 1, thinking on, seed random", [studioOf("alibaba/wan-2.7-pro/image-edit").shown, pick("alibaba/wan-2.7-pro/image-edit", ["n", "thinking_mode", "seed"])], [["size"], { n: 1, thinking_mode: true, seed: -1 }]);
+  check("ST1 GPT Image 2: quality high, PNG; GPT Image 2.6: quality max", [pick("openai/gpt-image-2-developer/edit", ["quality", "output_format"]), pick("openai/gpt-image-2.6-sunburst/edit", ["quality", "n"])], [{ quality: "high", output_format: "png" }, { quality: "max", n: 1 }]);
+  check("ST1 Nano Banana 2.1: thinking high, its pictures read in high detail, web search as before (off)", pick("google/nano-banana-2.1-developer/edit", ["thinking_level", "media_resolution", "enable_web_search"]), { thinking_level: "high", media_resolution: "high", enable_web_search: false });
+  check("ST1 Seedream 5.5: the background stays the model's (auto); Seedream 5.0 Pro's prompt-thinking keeps its default", [pick("bytedance/seedream-v5.5/edit", ["background", "output_format"]), pick("bytedance/seedream-v5.0-pro/edit", ["thinking", "output_format"])], [{ background: "auto", output_format: "png" }, { thinking: "enabled", output_format: "png" }]);
+  check("ST1 Seedance 2.0: bitrate high, no watermark; Seedance 2.5: no watermark, no draft, mp4", [pick("bytedance/seedance-2.0/reference-to-video", ["bitrate_mode", "watermark"]), pick("bytedance/seedance-2.5/reference-to-video", ["watermark", "draft", "output_format"])], [{ bitrate_mode: "high", watermark: false }, { watermark: false, draft: false, output_format: "mp4" }]);
+  check("ST1 Seedance 2.5's fold: resolution, length, shape, sound", studioOf("bytedance/seedance-2.5/reference-to-video").shown.sort(), ["aspect_ratio", "ratio", "duration", "generate_audio", "resolution"].filter((n) => studio.get("bytedance/seedance-2.5/reference-to-video")!.fields.some((f) => f.name === n && !f.hidden)).sort());
+  check("ST1 Wan 3.0's thinking (it parses files, \"not recommended\" without one) keeps each model's default", [pick("alibaba/wan-3.0/reference-to-video", ["enable_thinking"]), pick("alibaba/wan-3.0-prime/reference-to-video", ["enable_thinking"])], [{ enable_thinking: false }, { enable_thinking: true }]);
+  check("ST1 Qwen 3.0's seed (no random value) is not sent (was 0, a fixed seed); Grok: one picture, its best quality (medium)", [pick("qwen-image-3.0/edit", ["seed", "n"]), pick("xai/grok-imagine-image-2.0/edit", ["num_images", "quality"])], [{ seed: null, n: 1 }, { num_images: 1, quality: "medium" }]);
+  check("ST1 a stale saved value for a hidden setting is ignored, a shown one is kept", pick("alibaba/wan-2.7-pro/image-edit", ["n", "thinking_mode", "seed", "size"], { n: 4, thinking_mode: false, seed: 7, size: "2048*2048" }), { n: 1, thinking_mode: true, seed: -1, size: "2048*2048" });
+  check("ST1 GPT Image 2 with a saved quality low and JPEG: high and PNG", pick("openai/gpt-image-2-developer/edit", ["quality", "output_format"], { quality: "low", output_format: "jpeg" }), { quality: "high", output_format: "png" });
+}
+
 console.log(`studio-play golden: ${pass}/${pass + fail}`);
 if (fail) process.exit(1);

@@ -14,13 +14,13 @@ import { modelLabel } from "@/lib/blueprints";
 import { characterPictureGroups, mediaFieldsOf, placeMedia } from "@/lib/blueprints/model";
 import { initialValues, type FieldValue } from "@/components/models/modelsView";
 import { panelOf } from "@/components/playground/modelPageView";
-import { SeedSetting, Setting } from "@/components/playground/InputsPanel";
+import { Setting } from "@/components/playground/InputsPanel";
 import { characterAvatar, fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
 import { readModelInfo } from "@/lib/models/readInfo";
 import type { FieldSpec, ModelInfoAnswer } from "@/lib/models/types";
 import { runShortId } from "@/lib/displayIds";
 import {
-  TRIES, triesByTemplate, characterOfMedia, isShapeField, kindOfUrl, newDraft, openedDraft, picNumbers, readDraft, SMART_DURATION, ratioOf, sentSettings, stampOf, studioDefaults, studioNoteOf, picUsed, usedPictures, withPicture, LAST_STUDIO_KEY, STUDIO_DEFAULT_MODEL, STUDIO_PATH, studioKindOf,
+  TRIES, triesByTemplate, characterOfMedia, isShapeField, kindOfUrl, newDraft, openedDraft, picNumbers, readDraft, SMART_DURATION, ratioOf, sentSettings, stampOf, studioAuto, studioDefaults, studioShown, studioShownSettings, studioNoteOf, picUsed, usedPictures, withPicture, LAST_STUDIO_KEY, STUDIO_DEFAULT_MODEL, STUDIO_PATH, studioKindOf,
   type StudioDraft, type StudioKind, type StudioPic,
 } from "@/lib/studio/play";
 import { thumbUrl } from "@/lib/thumb";
@@ -236,8 +236,9 @@ export default function StudioPlay({ studio, videoModels }: {
   const trendReels = trending && trending.key === trendKey ? trending.reels : null;
 
   const pics = useMemo(() => draft?.pictures ?? [], [draft?.pictures]);
-  const settings = useMemo(() => (draft && model ? (draft.settings[model.id] ?? {}) : {}), [draft, model]);
   const kind: "image" | "video" = model?.kind === "video" ? "video" : "image";
+  // ST1: only the shown settings are restored (a saved value for a hidden one — an old try, a template — is ignored)
+  const settings = useMemo(() => (draft && model ? studioShownSettings(model.fields, draft.settings[model.id] ?? {}, kind) : {}), [draft, model, kind]);
   // the pictures the try sends: the page keeps the ones left out (UR1), the model never gets them
   const used = useMemo(() => usedPictures(pics), [pics]);
   const media = useMemo(() => used.map((p) => ({ url: p.url, kind: p.kind })), [used]);
@@ -278,8 +279,12 @@ export default function StudioPlay({ studio, videoModels }: {
     [pics, sizes, sizes.size],
   );
   const formValues = useMemo<Record<string, FieldValue>>(() => (model ? { ...initialValues(model.fields), ...studioDefaults(model.fields), ...settings } : {}), [model, settings]);
-  const panel = model ? panelOf(model, formValues) : null;
-  const sent = model ? sentSettings(model.fields, settings, firstSize, kind) : { settings: {}, waiting: false };
+  const panel0 = model ? panelOf(model, formValues) : null;
+  // ST1: the Studio shows only the shape and the resolution (Image) / resolution, length, shape, sound (Video); the rest is
+  // set by the rule table at send time (studioAuto) — the price below is read from the very inputs Generate sends
+  const panel = panel0 ? { ...panel0, settings: panel0.settings.filter((r) => studioShown(r.field, kind)) } : null;
+  const sent0 = model ? sentSettings(model.fields, settings, firstSize, kind) : { settings: {}, waiting: false };
+  const sent = model ? { ...sent0, settings: studioAuto(model.fields, sent0.settings, kind) } : sent0;
   const built = model && draft ? buildStudioInputs(model.fields, draft.prompt, sent.settings, media) : null;
 
   // the price of one try, read again a moment after the inputs change (free)
@@ -762,7 +767,7 @@ export default function StudioPlay({ studio, videoModels }: {
               />
             </div>
             <PromptBox value={draft.prompt} onChange={(x) => setDraft((d) => ({ ...d, prompt: x }))} refs={refs} rows={4} />
-            {panel && (panel.settings.length || panel.seed) ? (
+            {panel && panel.settings.length ? (
               <div className={`st-sets${setsOpen ? " open" : ""}`}>
                 <button type="button" className="st-setsbtn" aria-expanded={setsOpen} onClick={() => setSetsOpen((o) => !o)}>
                   <span className="l">Settings</span>
@@ -782,7 +787,6 @@ export default function StudioPlay({ studio, videoModels }: {
                           <Setting key={row.field.name} row={row} value={formValues[row.field.name]} phone={phone} onValue={(v) => setSetting(row.field.name, v)} />
                         ),
                       )}
-                      {panel.seed ? <SeedSetting field={panel.seed} value={formValues[panel.seed.name]} phone={phone} onValue={(v) => setSetting(panel.seed!.name, v)} /> : null}
                     </div>
                   </div>
                 ) : null}

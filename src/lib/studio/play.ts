@@ -466,3 +466,80 @@ export function triesByTemplate<T extends { template: StudioTemplateRef | null }
   }
   return { none, by: [...by.values()] };
 }
+
+// ── ST1 (2026-11-30, Adam: "only what Higgsfield shows, everything else set automatically for the best quality") ────
+// The Studios show only the shape and the resolution (Image) / resolution, length, shape and sound (Video); every other
+// setting of the model is chosen here, at send time, by one rule table (docs/changes/2026-11-30-st1-studio-simple-settings.md).
+// A value saved for a hidden setting (an old try's "Use again", a template, the remembered page) is ignored: the table wins.
+
+type AutoField = { name: string; kind?: string; description?: string; default?: unknown; options?: Opt[]; min?: number; hidden?: boolean };
+
+/** the settings each Studio shows (by the input's name): Image = the shape + the resolution class; Video = resolution,
+ *  length, shape and the sound on/off */
+export const STUDIO_SHOWN: Readonly<Record<StudioKind, readonly string[]>> = {
+  image: ["size", "aspect_ratio", "ratio", "resolution"],
+  video: ["resolution", "duration", "aspect_ratio", "ratio", "size", "generate_audio", "audio", "sound"],
+};
+/** whether a setting is shown in the Studio of that kind. Pure. */
+export const studioShown = (f: { name: string }, kind: StudioKind): boolean => STUDIO_SHOWN[kind].includes(f.name);
+
+/** quality ladders, lowest → highest ("auto" / "default" are not on it) */
+const LADDER = ["minimal", "low", "standard", "medium", "high", "xhigh", "max"];
+const LADDER_NAMES = /^(quality|thinking|thinking_mode|enable_thinking|thinking_level|bitrate|bitrate_mode|input_fidelity|media_resolution)$/;
+/** a ladder is climbed only when the model's own schema says the higher step makes a better result; a "thinking" that
+ *  parses files (Wan 3.0's enable_thinking: "Not recommended when no file/link is provided") or optimizes the prompt
+ *  (Seedream 5.0 Pro's) keeps its default */
+const BETTER_RE = /higher[- ]quality|improves? quality|preserves more detail|crisper|quality tier|quality of the generated/i;
+const NOT_RE = /not recommended/i;
+const COUNT_NAMES = /^(n|num_images|number_of_images|batch_size|max_images)$/;
+
+/** a hidden setting's value by the rule table; undefined = the model's default as the Studio sends it today (not set
+ *  here); "" = not sent at all. Pure. */
+export function autoValueOf(f: AutoField, kind: StudioKind): StudioValue | undefined {
+  const opts = f.options ?? [];
+  const has = (v: string | number) => opts.find((o) => String(o.value).toLowerCase() === String(v).toLowerCase())?.value;
+  // 1. quality ladders → the top step
+  if (LADDER_NAMES.test(f.name) && BETTER_RE.test(f.description ?? "") && !NOT_RE.test(f.description ?? "")) {
+    if (f.kind === "boolean") return true;
+    const on = has("enabled");
+    if (on !== undefined) return on;
+    let best: Opt | null = null;
+    for (const o of opts) {
+      const i = LADDER.indexOf(String(o.value).toLowerCase());
+      if (i >= 0 && (!best || i > LADDER.indexOf(String(best.value).toLowerCase()))) best = o;
+    }
+    return best ? best.value : undefined;
+  }
+  // 2. pictures per request → 1 (Tries already makes more runs)
+  if (COUNT_NAMES.test(f.name)) return opts.length ? (has(1) ?? undefined) : 1;
+  // 3. the seed → random: the model's own "random" value (-1), else not sent
+  if (f.name === "seed") return f.default === -1 || (typeof f.min === "number" && f.min <= -1) ? -1 : "";
+  // 4. no watermark
+  if (f.name === "watermark") return f.kind === "boolean" ? false : undefined;
+  // 5. pictures as PNG (lossless) when offered
+  if (f.name === "output_format") return kind === "image" ? has("png") : undefined;
+  // 6. the rest: the model default as sent today
+  return undefined;
+}
+
+/** the settings a Studio try sends: the shown ones as set (`sent` — sentSettings' answer over the shown settings), every
+ *  hidden one by the rule table (a stale saved value dropped). Pure. */
+export function studioAuto(fields: readonly AutoField[], sent: Readonly<Record<string, StudioValue>>, kind: StudioKind): Record<string, StudioValue> {
+  const out: Record<string, StudioValue> = {};
+  for (const [k, v] of Object.entries(sent)) {
+    const f = fields.find((x) => x.name === k);
+    if (!f || studioShown(f, kind)) out[k] = v;
+  }
+  for (const f of fields) {
+    if (f.hidden || studioShown(f, kind)) continue;
+    const v = autoValueOf(f, kind);
+    if (v !== undefined) out[f.name] = v;
+  }
+  return out;
+}
+
+/** a page's saved settings with the hidden ones left out (what the Studio restores: "Use again", a template, the page).
+ *  Pure. */
+export function studioShownSettings(fields: readonly { name: string }[], set: Readonly<Record<string, StudioValue>>, kind: StudioKind): Record<string, StudioValue> {
+  return Object.fromEntries(Object.entries(set).filter(([k]) => { const f = fields.find((x) => x.name === k); return !f || studioShown(f, kind); }));
+}
