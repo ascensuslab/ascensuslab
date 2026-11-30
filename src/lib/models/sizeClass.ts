@@ -11,7 +11,23 @@
 //              < 3240 → 4K, above → 8K. A p name counts as its height ("768P" → 720p, "540p" → 480p, "2K" → 1440p).
 //              An upscale option ("1080p-esr", "4k-sr") reads "1080p upscaled"; "& 60fps" adds " · 60 fps".
 //   same class twice in one list: in different shapes the shape tells them apart ("1K · 1:1", "1K · 3:4"); in one shape
-//   (Seedream's 2048² and 1536² are both 2K) the larger gets a "+" ("2K", "2K+").
+//   only one is offered (SZ1b below) — never a "+".
+//
+// SZ1b (2026-11-30, Adam: "garde le vrai 2K"): when several options of ONE shape fall in one class, only the true one for
+// that class is offered, the in-between ones are hidden (display only: stored values are never rewritten — a saved
+// value, template or default that points at a hidden option reads, selects and is sent as the kept one).
+//   pictures — kept = the option nearest the class's canonical size in megapixels, on a log scale: 1K = 1024² (1.05 MP),
+//              2K = 2048² (4.19 MP), 4K = 4096² (16.8 MP), 8K = 8192². So when every option of the class sits below the
+//              canonical size (a 4K class of ≈ 8.3 MP 3840×2160-ish frames) the largest is kept, and above it the smallest.
+//              Seedream 5.5 Edit 1:1 2048² · 1536² · 1024² → 2K (2048²) · 1K (1024²).
+//   videos   — kept = the LARGEST option of the class (by its 16:9 height; Adam, SZ1b amended): MiniMax 720P · 768P →
+//              768P, read "720p" (tip "768P · 1366×768"; 720P hidden); the upscaler's 240p–540p → 540p.
+//   upscales — never offered among a model's resolutions (Adam: "do it like Higgsfield": upscaling is the Upscale tool):
+//              an upscale option ("720p-sr", "1080p-esr & 60fps", "4k-sr") is hidden and maps to the native option of
+//              its class, else the highest native one (MiniMax 4k-sr → 768P). A list with no native option keeps all.
+//   a tie keeps the larger, then the model's first. "One shape":
+//   options with the same ratio (pixel sizes), or all the options without a ratio (K names, p names) together; an upscale
+//   (" upscaled") or a frame rate (" · 60 fps") is its own class.
 
 export type SizeKind = "image" | "video";
 
@@ -62,7 +78,9 @@ function readSize(v: unknown, kind: SizeKind, field?: string): Read | null {
   return null;
 }
 
-export type ClassicSize = { label: string; title: string; base: string; suffix: string; rank: number; px: number; ratio?: string };
+export type ClassicSize = { label: string; title: string; base: string; suffix: string; rank: number; px: number; ratio?: string;
+  /** SZ1b: how far it is from its class's true size — pictures in megapixels, videos as a 16:9 height */
+  measure: number };
 
 const RATIOS: [number, number][] = [[1, 1], [4, 5], [5, 4], [3, 4], [4, 3], [2, 3], [3, 2], [9, 16], [16, 9], [21, 9], [9, 21], [1, 2], [2, 1]];
 /** a frame's ratio as people say it ("3:4"; 2560×1088 → "21:9"); else its numbers reduced */
@@ -84,20 +102,22 @@ export function classicSize(v: unknown, kind: SizeKind, field?: string): Classic
     if (kind === "video") {
       const h = Math.sqrt((r.w * r.h * 9) / 16);
       const b = band(VIDEO_CLASSES, VIDEO_H, h, false);
-      return { label: b.label, title: `${r.w}×${r.h} px`, base: b.label, suffix: "", rank: b.rank, px: r.w * r.h, ratio: ratioWord(r.w, r.h) };
+      return { label: b.label, title: `${r.w}×${r.h} px`, base: b.label, suffix: "", rank: b.rank, px: r.w * r.h, ratio: ratioWord(r.w, r.h), measure: h };
     }
     const b = band(IMAGE_CLASSES, IMAGE_MP, (r.w * r.h) / 1e6, true);
-    return { label: b.label, title: `${r.w}×${r.h} px`, base: b.label, suffix: "", rank: b.rank, px: r.w * r.h, ratio: ratioWord(r.w, r.h) };
+    return { label: b.label, title: `${r.w}×${r.h} px`, base: b.label, suffix: "", rank: b.rank, px: r.w * r.h, ratio: ratioWord(r.w, r.h), measure: (r.w * r.h) / 1e6 };
   }
   if ("k" in r) {
     const px = Math.round(r.k * 1024) ** 2;
     const b = band(IMAGE_CLASSES, IMAGE_MP, px / 1e6, true);
-    return { label: b.label, title: raw.toUpperCase() === b.label ? b.label : raw, base: b.label, suffix: "", rank: b.rank, px };
+    return { label: b.label, title: raw.toUpperCase() === b.label ? b.label : raw, base: b.label, suffix: "", rank: b.rank, px, measure: px / 1e6 };
   }
   const b = band(VIDEO_CLASSES, VIDEO_H, r.p, false);
   const suffix = `${r.up ? " upscaled" : ""}${r.fps ? ` · ${r.fps} fps` : ""}`;
   const label = `${b.label}${suffix}`;
-  return { label, title: raw.toLowerCase() === label.toLowerCase() ? label : raw, base: b.label, suffix, rank: b.rank + (r.up ? 0.5 : 0), px: r.p };
+  // SZ1b: an odd plain p name's tip adds its 16:9 frame ("768P · 1366×768"); an upscale's stays as the model writes it
+  const frame = !suffix && r.p !== Number(b.label.replace(/p$/, "")) ? ` · ${Math.round((r.p * 16) / 9 / 2) * 2}×${r.p}` : "";
+  return { label, title: raw.toLowerCase() === label.toLowerCase() ? label : `${raw}${frame}`, base: b.label, suffix, rank: b.rank + (r.up ? 0.5 : 0), px: r.p, measure: r.p };
 }
 
 const PX_TOKEN = /\(?\b(\d{3,5})\s*[x*×]\s*(\d{3,5})\b\)?/g;
@@ -121,9 +141,10 @@ export function classicText(text: string, kind: SizeKind): string {
   return out;
 }
 
-/** a list of options as people read them: each size its class, two of one class told apart by "+" on the larger
- *  ("2K", "2K+"), the pixels in `title`; an option that is not a size keeps its label, with any size inside it
- *  rewritten (classicText) — `title` null when nothing changed */
+/** a list of options as people read them: each size its class, one class in several shapes told apart by the shape
+ *  ("1K · 1:1", "1K · 4:3"), the pixels in `title`; an option that is not a size keeps its label, with any size inside it
+ *  rewritten (classicText) — `title` null when nothing changed. Never a "+": two of one class in one shape are not both
+ *  offered (SZ1b — shownSizeOptions); a hidden one reads its class like the kept one. */
 export function classicLabels(options: readonly { value: unknown; label: string }[], kind: SizeKind, field?: string): { label: string; title: string | null }[] {
   const read = options.map((o) => classicSize(o.value, kind, field));
   const out = options.map((o, i) => {
@@ -147,17 +168,67 @@ export function classicLabels(options: readonly { value: unknown; label: string 
     if (new Set(at.map((i) => read[i]!.ratio ?? "")).size < 2) continue;
     for (const i of at) if (read[i]!.ratio) shaped.add(i);
   }
-  const head = (i: number) => `${read[i]!.base}`;
-  const tail = (i: number) => `${read[i]!.suffix}${shaped.has(i) ? ` · ${read[i]!.ratio}` : ""}`;
-  for (const i of shaped) out[i] = { ...out[i], label: head(i) + tail(i) };
-  // still two of one name (one shape, two sizes of one class): "+" on the larger ("2K", "2K+")
-  for (const at of groupBy((c, i) => c.base + c.suffix + (shaped.has(i) ? ` · ${c.ratio}` : ""))) {
-    const order = [...at].sort((a, b) => read[a]!.px - read[b]!.px);
-    order.forEach((i, n) => {
-      out[i] = { ...out[i], label: `${head(i)}${"+".repeat(n)}${tail(i)}` };
+  for (const i of shaped) out[i] = { ...out[i], label: `${read[i]!.base}${read[i]!.suffix} · ${read[i]!.ratio}` };
+  return out;
+}
+
+const TRUE_IMAGE_MP: Readonly<Record<string, number>> = { "1K": 1024 ** 2 / 1e6, "2K": 2048 ** 2 / 1e6, "4K": 4096 ** 2 / 1e6, "8K": 8192 ** 2 / 1e6 };
+const TRUE_VIDEO_H: Readonly<Record<string, number>> = { "480p": 480, "720p": 720, "1080p": 1080, "1440p": 1440, "4K": 2160, "8K": 4320 };
+
+/** SZ1b: which options are offered — one per class in one shape, the true one, no upscale (see the header) — and, for each option,
+ *  the index of the option offered in its place (itself when it is offered; an option that is not a size is always
+ *  offered). Pure. */
+export function sizeChoices(options: readonly { value: unknown }[], kind: SizeKind, field?: string): { shown: boolean[]; keptAt: number[] } {
+  const read = options.map((o) => classicSize(o.value, kind, field));
+  const keptAt = options.map((_, i) => i);
+  const by = new Map<string, number[]>();
+  read.forEach((c, i) => {
+    if (!c) return;
+    const k = `${c.ratio ?? ""}|${c.base}${c.suffix}`;
+    by.set(k, [...(by.get(k) ?? []), i]);
+  });
+  for (const at of by.values()) {
+    if (at.length < 2) continue;
+    const want = (kind === "video" ? TRUE_VIDEO_H : TRUE_IMAGE_MP)[read[at[0]]!.base];
+    if (!want) continue;
+    // pictures: nearest the true size; videos: the largest (Adam: MiniMax keeps 768P) — so a video's distance is minus its height
+    const off = (i: number) => (kind === "video" ? -read[i]!.measure : Math.abs(Math.log(read[i]!.measure / want)));
+    let best = at[0];
+    for (const i of at.slice(1)) {
+      const d = off(i) - off(best);
+      if (d < -1e-9 || (Math.abs(d) <= 1e-9 && read[i]!.measure > read[best]!.measure)) best = i;
+    }
+    for (const i of at) keptAt[i] = best;
+  }
+  // SZ1b (Adam: "do it like Higgsfield" — upscaling is its own tool, never a resolution choice): an upscale option
+  // ("1080p-esr", "4k-sr", "1080p-esr & 60fps") is not offered when the list has native ones; it maps to the native one
+  // of its class, else the highest native one. A list of upscales only (a dedicated upscaler) keeps them all.
+  const isUp = (i: number) => !!read[i]?.suffix.startsWith(" upscaled");
+  const natives = read.map((_, i) => i).filter((i) => read[i] && !isUp(i) && keptAt[i] === i);
+  if (natives.length) {
+    const top = natives.reduce((a, i) => (read[i]!.measure > read[a]!.measure ? i : a));
+    read.forEach((c, i) => {
+      if (!c || !isUp(i)) return;
+      keptAt[i] = natives.find((n) => read[n]!.base === c.base) ?? top;
     });
   }
-  return out;
+  return { shown: keptAt.map((k, i) => k === i), keptAt };
+}
+
+/** SZ1b: the options offered (the hidden in-between sizes left out), in their own order. Pure. */
+export function shownSizeOptions<T extends { value: unknown }>(options: readonly T[], kind: SizeKind, field?: string): T[] {
+  const { shown } = sizeChoices(options, kind, field);
+  return options.filter((_, i) => shown[i]);
+}
+
+/** SZ1b: a value as offered — a hidden option's value becomes the kept option's of its class (as that option's own
+ *  value, so a number stays a number); anything else is returned as it is. Pure. */
+export function keptSizeValue<V>(options: readonly { value: unknown }[], v: V, kind: SizeKind, field?: string): V {
+  if (v === undefined || v === null || v === "") return v;
+  const at = options.findIndex((o) => String(o.value) === String(v));
+  if (at < 0) return v;
+  const { keptAt } = sizeChoices(options, kind, field);
+  return keptAt[at] === at ? v : (options[keptAt[at]].value as V);
 }
 
 /** a field whose options are sizes or resolutions ("size", "resolution", "image_size", "target_resolution", a video's
@@ -168,14 +239,35 @@ export const isSizeField = (name: string): boolean => /size|resolution|^quality$
 export const sizeKindOf = (options: readonly { value: unknown }[] | undefined, kind?: string | null): SizeKind =>
   kind === "video" ? "video" : kind === "image" ? "image" : (options ?? []).some((o) => typeof o.value === "string" && /^\d{3,4}p/i.test(o.value.trim())) ? "video" : "image";
 
-/** true when a label a person reads still shows a raw size: pixels ("2160×2880") or a name outside the classic set
- *  ("768P", "1.5K", "540p", "3K") — the golden's test */
+/** true when a label a person reads still shows a raw size: pixels ("2160×2880"), a name outside the classic set
+ *  ("768P", "1.5K", "540p", "3K") or SZ1's old "+" ("2K+") — the golden's test */
 export function showsOddSize(label: string): boolean {
   if (/\b\d{3,5}\s*[x*×]\s*\d{3,5}\b/.test(label)) return true;
+  if (/\d[kKpP]\++/.test(label)) return true; // SZ1b: "2K+" / "720p+" are never shown
   for (const m of label.matchAll(/\b(\d+(?:\.\d+)?)([kKpP])\b/g)) {
     const name = m[2].toLowerCase() === "k" ? `${m[1]}K` : `${m[1]}p`;
     if (!(IMAGE_CLASSES as readonly string[]).includes(name) && !(VIDEO_CLASSES as readonly string[]).includes(name)) return true;
     if (m[2] === "k" || m[2] === "P") return true; // "4k", "720P": the classic name is written one way
   }
   return false;
+}
+
+type SizeFieldLike = { name: string; default?: unknown; options?: readonly { value: unknown }[] };
+
+/** SZ1b: a setting as offered — a size / resolution field with its in-between sizes hidden and its default the kept
+ *  one; any other field (or one with nothing hidden) is returned as it is. `kind` = the model's ("image" / "video"),
+ *  else read from the options. Pure. */
+export function offeredSizeField<F extends SizeFieldLike>(f: F, kind?: string | null): F {
+  if (!isSizeField(f.name) || !f.options?.length) return f;
+  const k = sizeKindOf(f.options, kind);
+  const options = shownSizeOptions(f.options, k, f.name);
+  if (options.length === f.options.length) return f;
+  return { ...f, options, default: keptSizeValue(f.options, f.default, k, f.name) };
+}
+
+/** SZ1b: a setting's value as offered — a hidden size becomes the kept one of its class (a saved try, a template, a
+ *  default: the stored value itself is never rewritten); anything else as it is. Pure. */
+export function offeredSizeValue<V>(f: SizeFieldLike, v: V, kind?: string | null): V {
+  if (!isSizeField(f.name) || !f.options?.length) return v;
+  return keptSizeValue(f.options, v, sizeKindOf(f.options, kind), f.name);
 }

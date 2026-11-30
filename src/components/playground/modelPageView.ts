@@ -19,6 +19,7 @@
 import type { CatalogModel, FieldSpec, ModelEstimate, PriceRow } from "@/lib/models/types";
 import { readRunParams } from "@/lib/models/types";
 import { workflowRunOf, type Job } from "@/lib/jobs";
+import { offeredSizeField, offeredSizeValue } from "@/lib/models/sizeClass";
 import { fmtCost, fmtRate, mediaKindOf, optionLabel, optionTitle, visibleFields, controlOf, type FieldValue, type FormValues } from "@/components/models/modelsView";
 import { runShortId } from "@/lib/displayIds";
 
@@ -144,9 +145,11 @@ function optionsOf(f: FieldSpec, cur: FieldValue | undefined, kind?: string | nu
       { value: false, label: PG_COPY.off, on: !v },
     ];
   }
-  return (f.options ?? []).map((o) => {
+  // SZ1b: one size per class in a shape — the in-between ones are not offered; a value on one selects the kept one
+  const at = offeredSizeValue(f, cur, kind);
+  return (offeredSizeField(f, kind).options ?? []).map((o) => {
     const title = optionTitle(f, o, kind);
-    return { value: o.value, label: optionLabel(f, o, kind), on: cur !== null && cur !== undefined && cur !== "" && String(cur) === String(o.value), ...(title ? { title } : {}) };
+    return { value: o.value, label: optionLabel(f, o, kind), on: at !== null && at !== undefined && at !== "" && String(at) === String(o.value), ...(title ? { title } : {}) };
   });
 }
 
@@ -191,12 +194,12 @@ export function panelOf(model: Pick<CatalogModel, "fields"> & { kind?: string | 
   const rest = vis.filter((f) => f !== prompt && f !== seed && !isMedia(f));
   const ordered = [...rest.filter((f) => !f.advanced), ...rest.filter((f) => f.advanced)];
   const settings: SettingRow[] = ordered.map((f) => {
-    const ctl = controlOf(f);
+    const ctl = controlOf(offeredSizeField(f, model.kind)); // SZ1b: a segment or a menu by the options offered
     const cur = values[f.name];
     let control: SettingControl;
     if (ctl === "toggle") control = "seg";
     else if (ctl === "seg" || ctl === "dropdown") {
-      const chars = (f.options ?? []).reduce((a, o) => a + shortLabel(optionLabel(f, o, model.kind)).length, 0);
+      const chars = (offeredSizeField(f, model.kind).options ?? []).reduce((a, o) => a + shortLabel(optionLabel(f, o, model.kind)).length, 0);
       control = ctl === "seg" && chars <= SEG_CHARS ? "seg" : "menu";
     } else if (ctl === "number" || ctl === "slider") control = "number";
     else if (ctl === "line") control = "line";

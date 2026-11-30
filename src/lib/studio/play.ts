@@ -4,6 +4,8 @@
 // it was set (params.studio, this file's stamp) and the note "Studio · <model>", so its results open here again
 // ("Open in Studio", studio/fromRow.ts). Pure: no fetch, no React.
 
+import { offeredSizeField, offeredSizeValue } from "@/lib/models/sizeClass";
+
 /** a picture (or a reference video) as the model gets it, with where it came from. `off` (UR1, the page's pictures
  *  only): kept in the page's pictures but left out of the try — not sent, not numbered, not in a run's stamp. */
 export type StudioPic = { url: string; kind: "image" | "video"; label: string; from: string; off?: true };
@@ -307,23 +309,33 @@ export function startShapeOf(f: Field, kind: ShapeKind | undefined): StudioValue
 /** the settings as sent: the hand-set ones; "Like picture 1" (set, or the default of a shape setting that follows the
  *  picture) turned into the nearest option — dropped when there is no picture, `waiting` while picture 1's size is still
  *  being read. `first`: picture 1's size — undefined = still reading, null = no picture. `start` (AR1, the Studios
- *  only): an unset shape starts on the kind's first shape when the model has it (startShapeOf). Pure. */
+ *  only): an unset shape starts on the kind's first shape when the model has it (startShapeOf). SZ1b: only the sizes
+ *  offered are ever sent (lib/models/sizeClass — one per class in a shape): a hand-set hidden size (an old try, a
+ *  template) goes as the kept one of its class, an unset size whose default is hidden goes as the kept one, and "Like
+ *  picture 1" / the start shape pick among the offered sizes. `kind` = the model's (default: `start`). Pure. */
 export function sentSettings(
   fields: readonly Field[],
   set: Readonly<Record<string, StudioValue>>,
   first: { w: number; h: number } | null | undefined,
   start?: ShapeKind,
+  kind: ShapeKind | undefined = start,
 ): { settings: Record<string, StudioValue>; waiting: boolean } {
   const out: Record<string, StudioValue> = { ...set };
   let waiting = false;
-  for (const f of fields) {
-    if (!isShapeField(f)) continue;
-    const begin = set[f.name] === undefined ? startShapeOf(f, start) : undefined;
+  for (const f0 of fields) {
+    const f = offeredSizeField(f0, kind);
+    const own = set[f.name] === undefined ? undefined : offeredSizeValue(f0, set[f.name], kind);
+    if (own !== undefined) out[f.name] = own;
+    if (!isShapeField(f)) {
+      if (own === undefined && f !== f0 && f.default !== f0.default && (typeof f.default === "string" || typeof f.default === "number")) out[f.name] = f.default;
+      continue;
+    }
+    const begin = own === undefined ? startShapeOf(f, start) : undefined;
     if (begin !== undefined) {
       out[f.name] = begin;
       continue;
     }
-    const v = set[f.name] ?? (followsPicture(f) ? LIKE_PICTURE : undefined);
+    const v = own ?? (followsPicture(f) ? LIKE_PICTURE : undefined);
     if (v !== LIKE_PICTURE) continue;
     delete out[f.name];
     if (first === undefined) waiting = true;

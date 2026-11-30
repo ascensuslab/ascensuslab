@@ -19,7 +19,7 @@ import {
   LIKE_PICTURE, SHAPE_USES, followsPicture, nearestShape, ratioOf, shapeKeyOf, shapeOf, shapeRank, startShapeOf, type ShapeKind, type StudioValue,
 } from "@/lib/studio/play";
 import { Seg } from "@/components/blueprints/bits";
-import { classicLabels, sizeKindOf, type SizeKind } from "@/lib/models/sizeClass";
+import { classicLabels, offeredSizeField, offeredSizeValue, sizeKindOf, type SizeKind } from "@/lib/models/sizeClass";
 
 type Opt = { value: string | number; label: string };
 type Group = { key: string; label: string; r: number | null; opts: Opt[]; use: string | null; at: number };
@@ -61,7 +61,9 @@ const area = (o: Opt) => {
   return s ? s.w * s.h : 0;
 };
 // SZ1 (2026-11-30, Adam: classic resolution names only): a size reads its class — pictures 1K / 2K / 4K, videos 480p …
-// 4K (lib/models/sizeClass) — the pixels only in its tooltip; two of one class in a shape: "2K", "2K+"
+// 4K (lib/models/sizeClass) — the pixels only in its tooltip. SZ1b (Adam: "garde le vrai 2K"): one size per class in a
+// shape — the in-between ones are not offered (offeredSizeField), and a value pointing at one (an old try, a template,
+// the model's default) shows and selects the kept one of its class
 type Shown = { label: string; title: string | null };
 const shownOf = (opts: readonly Opt[], kind: SizeKind, field: string): Map<Opt, Shown> => {
   const ls = classicLabels(opts, kind, field);
@@ -88,7 +90,8 @@ export default function ShapePicker({ field, value, first, onPick, noPicture, ki
   first: { w: number; h: number } | null | undefined;
   onPick: (v: StudioValue) => void;
 }) {
-  const opts: Opt[] = field.options ?? [];
+  const offered = offeredSizeField(field, kind);
+  const opts: Opt[] = offered.options ?? [];
   const groups: Group[] = [];
   for (const o of opts) {
     const s = shapeOf(o.value);
@@ -112,8 +115,8 @@ export default function ShapePicker({ field, value, first, onPick, noPicture, ki
   groups.sort((a, b) => a.at - b.at); // stable: the rest keep the model's order
 
   const follows = !noPicture && followsPicture(field);
-  const begin = start && value === undefined ? startShapeOf(field, kind) : undefined;
-  const cur = value ?? begin ?? (follows ? LIKE_PICTURE : (field.default as StudioValue | undefined));
+  const begin = start && value === undefined ? startShapeOf(offered, kind) : undefined;
+  const cur = offeredSizeValue(field, value ?? begin ?? (follows ? LIKE_PICTURE : (field.default as StudioValue | undefined)), kind);
   const like = cur === LIKE_PICTURE;
   const resolved = like && first ? nearestShape(opts, first.w, first.h) : null;
   const curOpt = like ? resolved : (opts.find((o) => String(o.value) === String(cur)) ?? null);

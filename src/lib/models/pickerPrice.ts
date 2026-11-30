@@ -110,7 +110,7 @@ export function priceChipOf(p: PickerPrice | undefined): PriceChip | null {
   const label = `${p.est ? "≈" : ""}${fig}${UNIT_LABEL[p.unit]}`;
   const parts = [`${p.est ? "About " : ""}${fig} ${UNIT_WORDS[p.unit]}${a === b ? "" : ", by the settings picked"}`];
   if (mp) parts.push(mp);
-  if (p.up) parts.push(`upscaled up to $${chipUsd(p.up)}${UNIT_LABEL[p.unit]}`);
+  // SZ1b (Adam: "do it like Higgsfield"): upscale tiers are not offered in a model's settings — no longer named here
   parts.push(est);
   return { key: "price", label, title: parts.join(" · ") };
 }

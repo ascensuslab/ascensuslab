@@ -11,7 +11,7 @@
 
 import type { CatalogEntry, CatalogModel, FieldSpec, ModelEstimate, PriceRow } from "@/lib/models/types";
 import { readRunParams } from "@/lib/models/types";
-import { classicLabels, classicText, isSizeField, sizeKindOf } from "@/lib/models/sizeClass";
+import { classicLabels, classicText, isSizeField, offeredSizeValue, sizeKindOf } from "@/lib/models/sizeClass";
 
 /** a price tier's name as people read it (SZ1): a size inside it its class ("Low · 1024×1536" → "Low · 1K", "768P" →
  *  "720p") on a picture or video model; anything else as written */
@@ -362,8 +362,10 @@ export function mediaKindOf(url: string): "image" | "video" | "audio" | null {
 }
 
 /** the form → the run's inputs: empty values are left out (the server then uses its defaults, or says "required");
- *  `bad` = a local word for a value that cannot be read (left out too) */
-export function inputsOf(fields: readonly FieldSpec[], values: FormValues): { inputs: Record<string, unknown>; bad: Record<string, string> } {
+ *  `bad` = a local word for a value that cannot be read (left out too). SZ1b: with the model's `kind` (the Playground),
+ *  a size the form does not offer (an in-between one: a saved try's, the model's default) is sent as the kept one of
+ *  its class — what the control shows selected; without it values go as they are. */
+export function inputsOf(fields: readonly FieldSpec[], values: FormValues, kind?: string | null): { inputs: Record<string, unknown>; bad: Record<string, string> } {
   const inputs: Record<string, unknown> = {};
   const bad: Record<string, string> = {};
   for (const f of visibleFields(fields)) {
@@ -387,7 +389,8 @@ export function inputsOf(fields: readonly FieldSpec[], values: FormValues): { in
       case "seg":
       case "dropdown": {
         if (v === "" || v === null || v === undefined || typeof v === "boolean" || Array.isArray(v)) break;
-        const opt = (f.options ?? []).find((o) => String(o.value) === String(v));
+        const w = kind ? offeredSizeValue(f, v, kind) : v;
+        const opt = (f.options ?? []).find((o) => String(o.value) === String(w));
         inputs[f.name] = opt ? opt.value : v;
         break;
       }

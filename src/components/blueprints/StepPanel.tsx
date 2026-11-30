@@ -27,6 +27,7 @@ import { lowResOk } from "@/components/ui/lowResConfirm";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { DownloadButton, Icon, Menu, Seg, ago, clock, type MenuOption } from "./bits";
 import { optionLabel, optionTitle, type ModelEstimateAnswer } from "@/components/models/modelsView";
+import { offeredSizeField, offeredSizeValue } from "@/lib/models/sizeClass";
 import ModelMenu from "./ModelMenu";
 import PromptBox, { promptRefs } from "./PromptBox";
 import type { TryView } from "./useTries";
@@ -106,7 +107,7 @@ async function sendTry(o: {
   // a shape setting on "Like picture 1" (the Studio's rule) → the option nearest picture 1's shape, read now
   const firstFile = files[0];
   const firstSize = firstFile ? await readMediaSize(firstFile.url, firstFile.kind) : null;
-  const settings = sentSettings(info.model.fields, s.settings, firstSize ? { w: firstSize.w, h: firstSize.h } : null).settings;
+  const settings = sentSettings(info.model.fields, s.settings, firstSize ? { w: firstSize.w, h: firstSize.h } : null, undefined, step.kind).settings;
   const inputs = buildInputs(info.model.fields, { prompt: s.prompt, settings: settings as RunStep["settings"] }, files, reelSeconds);
   if (!inputs.ok) throw new Error(inputs.error);
   const id = crypto.randomUUID();
@@ -239,7 +240,7 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
   // the prompt: sent exactly as it stands in the box
   const sent = s.prompt;
   const edited = s.prompt !== step.prompt;
-  const shownFields = info ? sentSettings(info.model.fields, s.settings, firstSize).settings : s.settings;
+  const shownFields = info ? sentSettings(info.model.fields, s.settings, firstSize, undefined, step.kind).settings : s.settings;
   const built = info ? buildInputs(info.model.fields, { prompt: sent, settings: shownFields as RunStep["settings"] }, media, reelSeconds) : null;
 
   // the price, read again a moment after the inputs change
@@ -483,10 +484,11 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
                         <ShapePicker field={f} value={s.settings[f.name] as StudioValue | undefined} first={firstSize} kind={step.kind} onPick={(x) => patchAll({ settings: { ...s.settings, [f.name]: x } })} />
                       </div>
                     );
-                  const v = String(s.settings[f.name] ?? (f.default as string | number | undefined) ?? "");
+                  // SZ1b: one size per class — the in-between ones are not offered; a value on one shows the kept one
+                  const v = String(offeredSizeValue(f, s.settings[f.name] ?? (f.default as string | number | undefined), step.kind) ?? "");
                   const opts: MenuOption[] = [
                     ...(f.name === "duration" ? [{ value: "reel", label: `Reel length${reelSeconds ? ` · ${Math.round(reelSeconds)} s` : ""}` }] : []),
-                    ...(f.options ?? []).map((o) => ({ value: String(o.value), label: optionLabel(f, o, step.kind), title: optionTitle(f, o, step.kind) ?? undefined })),
+                    ...(offeredSizeField(f, step.kind).options ?? []).map((o) => ({ value: String(o.value), label: optionLabel(f, o, step.kind), title: optionTitle(f, o, step.kind) ?? undefined })),
                   ];
                   const set = (x: string) => patchAll({ settings: { ...s.settings, [f.name]: x } });
                   const label = f.label || f.name;

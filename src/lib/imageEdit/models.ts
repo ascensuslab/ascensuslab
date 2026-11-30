@@ -14,7 +14,7 @@
 // The settings shown are the ones a picture's look depends on (aspect ratio / size / quality / resolution); every other
 // schema field stays at its default.
 
-import { classicLabels } from "@/lib/models/sizeClass";
+import { classicLabels, shownSizeOptions } from "@/lib/models/sizeClass";
 
 export type EditModelKey = "nano" | "grok" | "gpt";
 /** how the prompt names the pictures: plain words ("the first picture") — or the schema's own tokens (Grok: <IMAGE_0>) */
@@ -57,8 +57,9 @@ const cap = (v: string) => v.charAt(0).toUpperCase() + v.slice(1);
 /** SZ1 (2026-11-30, Adam: classic resolution names only): a pixel size reads its class and shape ("1K · 1:1", "4K · 3:4"
  *  — lib/models/sizeClass); the value sent stays the pixels */
 const sized = (values: readonly string[]): EditOption[] => {
-  const ls = classicLabels(values.map((v) => ({ value: v, label: v })), "image", "size");
-  return values.map((v, i) => ({ value: v, label: ls[i].label }));
+  const kept = shownSizeOptions(values.map((v) => ({ value: v, label: v })), "image", "size"); // SZ1b: one per class in a shape
+  const ls = classicLabels(kept, "image", "size");
+  return kept.map((o, i) => ({ value: o.value, label: ls[i].label }));
 };
 /** the workflow's own cap on a typed prompt (= builtin:image's `prompt` maxLength) */
 export const EDIT_PROMPT_MAX = 20000;

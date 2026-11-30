@@ -596,7 +596,7 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
   const p0 = pg.panelOf(WAN, v0);
   check("Wan ref: the Prompt is the schema's prompt (required)", [p0.prompt?.name, p0.prompt?.required], ["prompt", true]);
   check("Wan ref: the media groups — refers split into Video + Images; the document slot", p0.media.map((g) => [g.label, g.kind, g.count, g.full]), [["Video", "video", "", false], ["Images", "image", "", false], ["File", "any", "", false]]);
-  check("Wan ref: the Settings rows from its schema (a menu for the long enums, On / Off for the switches)", p0.settings.map((r) => [r.label, r.control, r.options.length]), [["Resolution", "menu", 7], ["Duration", "menu", 30], ["Ratio", "menu", 6], ["Sound", "seg", 2], ["Enable thinking", "seg", 2], ["Link", "line", 0]]);
+  check("Wan ref: the Settings rows from its schema (a menu for the long enums, On / Off for the switches; SZ1b: Resolution offers its 3 native sizes, the 4 upscales hidden)", p0.settings.map((r) => [r.label, r.control, r.options.length]), [["Resolution", "seg", 3], ["Duration", "menu", 30], ["Ratio", "menu", 6], ["Sound", "seg", 2], ["Enable thinking", "seg", 2], ["Link", "line", 0]]);
   check("Wan ref: the defaults lit (1080p · 5 s · adaptive · Sound On)", p0.settings.slice(0, 4).map((r) => r.options.find((o) => o.on)?.label), ["1080p", "5 s", "adaptive", "On"]);
   check("Wan ref: Duration's hint; the others none", p0.settings.map((r) => r.hint), ["", "Smart = the model picks the length", "", "", "", ""]);
   check("Wan ref: the Seed (the dice)", p0.seed?.name, "seed");
@@ -663,13 +663,13 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
   check("panel: a file uploading is an empty tile (no spinner, no %)", [count(panel, 'class="pg-th image up"'), count(panel, /spinner|%<\/span>/)], [1, 0]);
   check("panel: the dashed add tiles", count(panel, /class="pg-add (video|image|any)"/), 3);
   check("panel: the Settings rows in order", [...panel.matchAll(/<div class="pg-row[^"]*" data-field="([a-z_]+)"/g)].map((m) => m[1]), ["resolution", "duration", "ratio", "audio", "enable_thinking", "link", "seed"]);
-  check("panel: Sound On / Off, On lit; the menus show the current value", [count(panel, '<div class="pg-seg" role="group" aria-label="Sound"><button type="button" aria-pressed="true" class="on">On</button><button type="button" aria-pressed="false">Off</button></div>'), [...panel.matchAll(/aria-haspopup="listbox" aria-expanded="false" aria-label="([A-Za-z]+)"><span>([^<]+)<\/span>/g)].map((m) => [m[1], m[2]])], [1, [["Resolution", "1080p"], ["Duration", "5 s"]]]);
+  check("panel: Sound On / Off, On lit; the menus show the current value (SZ1b: Resolution is a segment of its 3 native sizes now)", [count(panel, '<div class="pg-seg" role="group" aria-label="Sound"><button type="button" aria-pressed="true" class="on">On</button><button type="button" aria-pressed="false">Off</button></div>'), [...panel.matchAll(/aria-haspopup="listbox" aria-expanded="false" aria-label="([A-Za-z]+)"><span>([^<]+)<\/span>/g)].map((m) => [m[1], m[2]])], [1, [["Duration", "5 s"]]]);
   // PS1 (2026-11-27): a size / aspect ratio / ratio is shape rectangles with the ratio, not a menu of raw values
   // AR1 (2026-11-29): a video model's shapes most-used first — 9:16, 3:4, 1:1, 16:9, auto (adaptive), then the rest
   check("panel: the Ratio as shapes (video: most-used first, adaptive dashed), adaptive lit", [count(panel, '<div class="st-shapes" role="group" aria-label="Ratio">'), [...panel.matchAll(/<span class="lb">([^<]+)<\/span>/g)].map((m) => m[1]), count(panel, /<button type="button" class="on" aria-pressed="true"[^>]*><span class="rc" aria-hidden="true"><span class="d"/)], [1, ["9:16", "3:4", "1:1", "16:9", "adaptive", "4:3"], 1]);
   check("panel: the Seed — \"Random\" + the dice", [count(panel, 'placeholder="Random"'), count(panel, 'aria-label="New seed"'), text(panel).includes("Same seed, same settings: the same result")], [1, 1, true]);
   const phonePanel = render("InputsPanel Wan ref phone", el(InputsPanel, { ...props, phone: true }));
-  check("phone panel: 6 rows, the \"Settings\" label, native pickers for the long enums", [count(phonePanel, 'rows="6"'), count(phonePanel, '<div class="pg-slab">Settings</div>'), count(phonePanel, '<select class="pg-select"')], [1, 1, 2]);
+  check("phone panel: 6 rows, the \"Settings\" label, native pickers for the long enums (SZ1b: Resolution, 3 native sizes, is a segment)", [count(phonePanel, 'rows="6"'), count(phonePanel, '<div class="pg-slab">Settings</div>'), count(phonePanel, '<select class="pg-select"')], [1, 1, 1]);
 }
 
 // ── J · AR4 (2026-10-24): favourites first, the important set, Others; the twins' "for" line ───────────────────────────

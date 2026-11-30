@@ -134,7 +134,9 @@ export function chipsOf(spec: VideoSpec | undefined): Chip[] {
     const lo = heightLabel(min);
     const hi = heightLabel(max);
     const label = lo === hi ? hi : `${lo}–${hi}`;
-    out.push({ key: "res", label, title: `Resolution ${label}${up ? ` · upscaled up to ${heightLabel(up)}` : ""}` });
+    // SZ1b (Adam: "do it like Higgsfield"): upscales are not offered in a model's settings, so the tip no longer names them
+    void up;
+    out.push({ key: "res", label, title: `Resolution ${label}` });
   }
   if (spec.dur) {
     const { min, max } = spec.dur;

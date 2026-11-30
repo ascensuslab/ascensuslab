@@ -159,7 +159,7 @@ export default function EditPage() {
   const settings = useMemo(() => (draft && model ? (draft.settings[model.id] ?? {}) : {}), [draft, model]);
   const formValues = useMemo<Record<string, FieldValue>>(() => (model ? { ...initialValues(model.fields), ...studioDefaults(model.fields), ...settings } : {}), [model, settings]);
   const panel = model ? panelOf(model, formValues) : null;
-  const sent = model ? sentSettings(model.fields, settings, firstSize) : { settings: {}, waiting: false };
+  const sent = model ? sentSettings(model.fields, settings, firstSize, undefined, "image") : { settings: {}, waiting: false };
   const built = model && draft ? buildStudioInputs(model.fields, draft.prompt, sent.settings, media) : null;
   /** how many pictures the model takes in all (Seedream 5.5: 10) */
   const maxPics = model ? (mediaFieldsOf(model.fields).reduce((a, f) => a + (f.kind === "upload" ? 1 : (f.maxItems ?? 10)), 0) || 1) : 10;

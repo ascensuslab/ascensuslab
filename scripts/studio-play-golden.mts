@@ -85,14 +85,16 @@ check("a reel frame (720×1280) → the largest 9:16 size; a square → 2048*204
   nearestShape(sizeOpts, 720, 1280)?.value, nearestShape(sizeOpts, 1000, 1000)?.value, nearestShape(nanoAspect.options!, 1080, 1920)?.value,
 ], ["1584*2816", "2048*2048", "9:16"]);
 check("which shape settings follow picture 1: Seedream's size and Nano's aspect yes, Wan's adaptive ratio no", [followsPicture(seedreamSize), followsPicture(nanoAspect), followsPicture(wanRatio)], [true, true, false]);
-check("sent: unset size follows picture 1; a hand-set one stays; waiting while picture 1 is read; dropped with no picture", [
+check("sent: unset size follows picture 1; a hand-set one stays (SZ1b: a hidden in-between one, 1536², goes as its class's kept 2048²); waiting while picture 1 is read; dropped with no picture", [
   sentSettings([seedreamSize], {}, { w: 720, h: 1280 }),
   sentSettings([seedreamSize], { size: "1536*1536", seed: 7 }, { w: 720, h: 1280 }),
+  sentSettings([seedreamSize], { size: "800*1424", seed: 7 }, { w: 720, h: 1280 }),
   sentSettings([seedreamSize, wanRatio], { size: LIKE_PICTURE }, undefined),
   sentSettings([seedreamSize, wanRatio], {}, null),
 ], [
   { settings: { size: "1584*2816" }, waiting: false },
-  { settings: { size: "1536*1536", seed: 7 }, waiting: false },
+  { settings: { size: "2048*2048", seed: 7 }, waiting: false },
+  { settings: { size: "800*1424", seed: 7 }, waiting: false },
   { settings: {}, waiting: true },
   { settings: {}, waiting: false },
 ]);
@@ -107,7 +109,7 @@ check("AR1 every tile has its use", allRatios.map((v) => SHAPE_USES[shapeKeyOf(v
 check("AR1 start: Seedream pictures 1776*2368 (3:4), Nano 3:4 / 9:16, Wan 9:16, none for a model without it, none without a kind", [
   startShapeOf(seedreamSize, "image"), startShapeOf(nanoAspect, "image"), startShapeOf(nanoAspect, "video"), startShapeOf(wanRatio, "video"), startShapeOf(wanRatio, "image"), startShapeOf(seedreamSize, undefined),
 ], ["1776*2368", "3:4", "9:16", "9:16", undefined, undefined]);
-check("AR1 sent with a start: unset → the start shape; a hand-set one and Like picture 1 stay; no start shape → as before", [
+check("AR1 sent with a start: unset → the start shape; a hand-set one (SZ1b: 1536² → the kept 2048²) and Like picture 1 stay; no start shape → as before", [
   sentSettings([seedreamSize], {}, { w: 720, h: 1280 }, "image"),
   sentSettings([seedreamSize], { size: "1536*1536" }, { w: 720, h: 1280 }, "image"),
   sentSettings([seedreamSize], { size: LIKE_PICTURE }, { w: 720, h: 1280 }, "image"),
@@ -115,7 +117,7 @@ check("AR1 sent with a start: unset → the start shape; a hand-set one and Like
   sentSettings([wanRatio], {}, null, "image"),
 ], [
   { settings: { size: "1776*2368" }, waiting: false },
-  { settings: { size: "1536*1536" }, waiting: false },
+  { settings: { size: "2048*2048" }, waiting: false },
   { settings: { size: "1584*2816" }, waiting: false },
   { settings: { ratio: "9:16" }, waiting: false },
   { settings: {}, waiting: false },
@@ -242,7 +244,7 @@ check("PR2 price chips: Wan (upscaled tiers out), sound on/off, estimated, per v
 check("PR2 the chip's tooltip names the upscaled top and an estimate", [
   priceChipOf(pickerPriceOf({ rows: [tier("480P", 0.04, "/s"), tier("4K", 0.16, "/s"), tier("4K-ESR", 0.59168, "/s")] }, "video"))?.title,
   priceChipOf(pickerPriceOf({ rows: [tier("480p", 0.14, "/s (estimated)", { estimated: true })] }, "video"))?.title,
-], ["$0.04–0.16 per second, by the settings picked · upscaled up to $0.59/s · list price", "About $0.14 per second · list price, estimated: the exact price is shown before it runs"]);
+], ["$0.04–0.16 per second, by the settings picked · list price", "About $0.14 per second · list price, estimated: the exact price is shown before it runs"]);
 // PR2b · "/MP" tiers labelled "Per image, …" (GPT Image 2.5 Dev builds): a flat price per image, the unit mislabelled
 const GPT_MP = [
   tier("Per image, 1K (total pixels <= 2 MP)", 0.03, "/MP", { estimated: true }),
