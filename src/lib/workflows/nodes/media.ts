@@ -1,0 +1,161 @@
+// Workflows node `media` (RL1, 2026-11-30) — instant, free: the plain ffmpeg work a reel recipe needs, on the worker
+// (Trigger.dev ships ffmpeg), so nothing runs on anyone's computer. One of three `op`s, each reading only our own
+// storage (the account's files or a shared trending copy) and writing its result next to the user's uploads:
+//   trim    the reel's first `seconds` (whole seconds, ≤ 30) as an MP4 (H.264 CRF 16 + AAC); with `box` {x, y, w, h}
+//           (pixels) that area is blurred (the burned-in captions: a box blur sized to the box, as the batch did)
+//   frame   one still at `at` seconds, lossless PNG at full size (the swap's input: never scaled)
+//   export  the 1×4 review video: [clip | depth | swap | video], each fitted into 480×854, as long as `video`
+// Outputs: url (the file on our storage), seconds / width / height (a trim's or an export's, measured after).
+// The temp folder is always removed. A file that is not ours, or not a video / picture, is refused in plain words.
+
+import { readFile } from "node:fs/promises";
+import sharp from "sharp";
+import { join } from "node:path";
+import { ownerSetOf } from "@/lib/storageOwners";
+import { putBytesToR2 } from "@/lib/r2";
+import { ownStoragePathError } from "@/lib/upscaleStart";
+import {
+  DEMUXER, MAX_CLIP_BYTES, MAX_PICTURE_BYTES, WanMediaError, clipKind, downloadOwnMedia, dropTempDir, makeTempDir, probeClip, runFfmpeg,
+} from "@/lib/wan/media";
+import type { NodeDef, NodeInput, NodeStartResult } from "@/lib/workflows/types";
+
+const F = (name: string, kind: NodeInput["kind"], label: string, description: string, more: Partial<NodeInput> = {}): NodeInput =>
+  ({ name, label, description, kind, required: false, ...more });
+
+export const MEDIA_OPS = ["trim", "frame", "export"] as const;
+export type MediaOp = (typeof MEDIA_OPS)[number];
+const FFMPEG_MS = 240_000;
+const PANEL = { w: 480, h: 854 } as const;
+
+export type Box = { x: number; y: number; w: number; h: number };
+
+/** a box inside a W×H picture, even-sized (x264 wants even crops), or null when it is missing / empty. Pure. */
+export function boxIn(v: unknown, W: number, H: number): Box | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  const n = (k: string) => (typeof o[k] === "number" && Number.isFinite(o[k]) ? Math.round(o[k] as number) : NaN);
+  let x = Math.max(0, n("x")), y = Math.max(0, n("y"));
+  const x1 = Math.min(W, x + n("w")), y1 = Math.min(H, y + n("h"));
+  if (![x, y, x1, y1].every(Number.isFinite)) return null;
+  const w = Math.floor((x1 - x) / 2) * 2, h = Math.floor((y1 - y) / 2) * 2;
+  if (w < 8 || h < 8) return null;
+  x = Math.min(x, W - w);
+  y = Math.min(y, H - h);
+  return { x, y, w, h };
+}
+
+/** the trim's filter: the box blurred in place (the batch's radii: luma h/4 in 2–16, chroma h/8 in 1–8). Pure. */
+export function blurFilter(b: Box): string {
+  const lr = Math.max(2, Math.min(16, Math.floor(b.h / 4)));
+  const cr = Math.max(1, Math.min(8, Math.floor(b.h / 8)));
+  return `[0:v]split[a][b];[b]crop=${b.w}:${b.h}:${b.x}:${b.y},boxblur=lr=${lr}:lp=3:cr=${cr}:cp=3[bl];[a][bl]overlay=${b.x}:${b.y}[v]`;
+}
+
+const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const lastLine = (s: string) => s.trim().split("\n").pop() ?? "";
+
+async function ff(args: string[], what: string): Promise<void> {
+  const r = await runFfmpeg(["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-protocol_whitelist", "file", ...args], FFMPEG_MS);
+  if (r.timedOut) throw new Error(`${what} took more than ${FFMPEG_MS / 60_000} minutes.`);
+  if (r.code !== 0) throw new Error(`${what} failed: ${lastLine(r.stderr) || `exit ${r.code}`}`);
+}
+
+export const mediaNode: NodeDef = {
+  kind: "media",
+  title: "Media",
+  description: "ffmpeg on the worker: trim a reel (optionally blurring its captions), take one frame, or lay out the 1×4 review video.",
+  paid: false,
+  timeoutS: 300,
+  maxTimeoutS: 900,
+  retryable: true,
+  inputs: [
+    F("op", "select", "What", "trim · frame · export", { required: true, options: MEDIA_OPS.map((o) => ({ value: o, label: o })), widget: "select" }),
+    F("video", "upload", "Video", "trim / frame: the reel · export: the finished video", { accept: "video", widget: "clip" }),
+    F("seconds", "number", "Seconds", "trim: how much of the reel, from 0 s (whole seconds)", { nullable: true, min: 1, max: 30, widget: "number" }),
+    F("at", "number", "At", "frame: the second to take", { nullable: true, min: 0, max: 600, widget: "number" }),
+    F("box", "json", "Blur box", "trim: { x, y, w, h } in pixels — this area is blurred", { nullable: true, widget: "json" }),
+    F("clip", "upload", "Clip", "export: the clip as sent", { accept: "video", widget: "clip" }),
+    F("depth", "upload", "Depth map", "export", { accept: "image", widget: "upload" }),
+    F("swap", "upload", "Swap", "export", { accept: "image", widget: "upload" }),
+  ],
+  outputs: [
+    { key: "url", type: "file", description: "the result on our storage" },
+    { key: "seconds", type: "number", description: "a video result's length" },
+    { key: "width", type: "number", description: "its width" },
+    { key: "height", type: "number", description: "its height" },
+    { key: "cut", type: "number", description: "trim: the whole seconds kept" },
+    { key: "source", type: "number", description: "trim: the reel's own length" },
+    { key: "box", type: "json", description: "trim: the area blurred, in pixels (null = none)" },
+  ],
+  estimate: () => ({ usd: 0, estimated: false, text: "free", paidBy: "none" }),
+  start: async (ctx, w): Promise<NodeStartResult> => {
+    const op = w.op as MediaOp;
+    if (!MEDIA_OPS.includes(op)) return { ok: false, status: 400, error: `op must be one of ${MEDIA_OPS.join(", ")}.` };
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(ctx.userId)) return { ok: false, status: 400, error: "bad user id" };
+    const owners = ownerSetOf(ctx);
+    const own = (v: unknown, what: string): string => {
+      const url = typeof v === "string" ? v.trim() : "";
+      if (!url) throw new WanMediaError(`${what} is missing.`);
+      if (ownStoragePathError(url, owners)) throw new WanMediaError(`${what} must be one of your files on our storage.`);
+      return url;
+    };
+    const key = (ext: string) => `uploads/${ctx.userId}/reel-${ctx.runId.slice(0, 8)}-${ctx.stepKey}-${ctx.attempt}.${ext}`;
+    let tmp: string | null = null;
+    try {
+      tmp = await makeTempDir();
+      if (op === "frame") {
+        const src = join(tmp, "in");
+        await downloadOwnMedia(own(w.video, "The reel"), src, MAX_CLIP_BYTES, "The reel");
+        const at = typeof w.at === "number" && w.at >= 0 ? w.at : 0;
+        const out = join(tmp, "frame.png");
+        await ff(["-ss", at.toFixed(3), "-f", DEMUXER[await clipKind(src)], "-i", src, "-frames:v", "1", "-c:v", "png", out], "Taking the frame");
+        const put = await putBytesToR2(key("png"), await readFile(out), "image/png");
+        return { ok: true, outputs: { url: put.url, seconds: null, width: null, height: null } };
+      }
+      if (op === "trim") {
+        const src = join(tmp, "in");
+        await downloadOwnMedia(own(w.video, "The reel"), src, MAX_CLIP_BYTES, "The reel");
+        const probe = await probeClip(src);
+        const want = typeof w.seconds === "number" && w.seconds > 0 ? Math.floor(w.seconds) : 30;
+        const n = Math.max(1, Math.min(want, Math.floor(probe.seconds) || 1));
+        const box = probe.width && probe.height ? boxIn(w.box, probe.width, probe.height) : null;
+        const out = join(tmp, "clip.mp4");
+        const enc = ["-c:v", "libx264", "-crf", "16", "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart"];
+        const input = ["-f", DEMUXER[await clipKind(src)], "-i", src, "-t", String(n)];
+        await ff(box ? [...input, "-filter_complex", blurFilter(box), "-map", "[v]", "-map", "0:a?", ...enc, out] : [...input, ...enc, out], "Trimming the reel");
+        const after = await probeClip(out);
+        const put = await putBytesToR2(key("mp4"), await readFile(out), "video/mp4");
+        return { ok: true, outputs: { url: put.url, seconds: after.seconds, width: after.width, height: after.height, cut: n, source: probe.seconds, box } };
+      }
+      // export: [clip | depth | swap | video]
+      const files = { clip: join(tmp, "clip"), depth: join(tmp, "depth"), swap: join(tmp, "swap"), video: join(tmp, "video") };
+      await downloadOwnMedia(own(w.clip, "The clip"), files.clip, MAX_CLIP_BYTES, "The clip");
+      await downloadOwnMedia(own(w.depth, "The depth map"), files.depth, MAX_PICTURE_BYTES, "The depth map");
+      await downloadOwnMedia(own(w.swap, "The swap"), files.swap, MAX_PICTURE_BYTES, "The swap");
+      await downloadOwnMedia(own(w.video, "The video"), files.video, MAX_CLIP_BYTES, "The video");
+      // the pictures as plain PNGs, so ffmpeg reads them with a named demuxer (never one guessed from the content)
+      const depthPng = join(tmp, "depth.png"), swapPng = join(tmp, "swap.png");
+      await sharp(files.depth).png().toFile(depthPng);
+      await sharp(files.swap).png().toFile(swapPng);
+      const len = (await probeClip(files.video)).seconds;
+      const fit = `scale=${PANEL.w}:${PANEL.h}:force_original_aspect_ratio=decrease,pad=${PANEL.w}:${PANEL.h}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,fps=30`;
+      const fc = `[0:v]${fit}[a];[1:v]${fit}[b];[2:v]${fit}[c];[3:v]${fit}[d];[a][b][c][d]hstack=inputs=4[v]`;
+      const out = join(tmp, "export.mp4");
+      await ff([
+        "-f", DEMUXER[await clipKind(files.clip)], "-i", files.clip,
+        "-f", "image2", "-loop", "1", "-i", depthPng, "-f", "image2", "-loop", "1", "-i", swapPng,
+        "-f", DEMUXER[await clipKind(files.video)], "-i", files.video,
+        "-filter_complex", fc, "-map", "[v]", "-map", "3:a?", "-t", len.toFixed(3),
+        "-c:v", "libx264", "-crf", "23", "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", out,
+      ], "The 1×4 export");
+      const after = await probeClip(out);
+      const put = await putBytesToR2(key("mp4"), await readFile(out), "video/mp4");
+      return { ok: true, outputs: { url: put.url, seconds: after.seconds, width: after.width, height: after.height } };
+    } catch (e) {
+      if (e instanceof WanMediaError) return { ok: false, status: 400, error: e.message };
+      return { ok: false, status: 500, error: words(e), transient: true };
+    } finally {
+      await dropTempDir(tmp);
+    }
+  },
+};

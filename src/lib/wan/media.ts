@@ -120,13 +120,13 @@ export async function downloadOwnMedia(
 }
 
 // ── ffmpeg ──
-type ClipKind = "mp4" | "webm";
+export type ClipKind = "mp4" | "webm";
 // the demuxer is forced — ffmpeg must never pick one from the content (see the header)
-const DEMUXER: Record<ClipKind, string> = { mp4: "mov,mp4,m4a,3gp,3g2,mj2", webm: "matroska,webm" };
+export const DEMUXER: Record<ClipKind, string> = { mp4: "mov,mp4,m4a,3gp,3g2,mj2", webm: "matroska,webm" };
 // ISO-BMFF (MP4 / MOV / M4V): a box type at bytes 4–8; old QuickTime files may not start with ftyp
 const ISO_BOXES = new Set(["ftyp", "moov", "mdat", "wide", "free", "skip", "pnot"]);
 
-async function clipKind(path: string): Promise<ClipKind> {
+export async function clipKind(path: string): Promise<ClipKind> {
   const fh = await open(path, "r");
   try {
     const head = Buffer.alloc(12);
@@ -139,10 +139,10 @@ async function clipKind(path: string): Promise<ClipKind> {
   throw new WanMediaError("The clip must be an MP4, MOV or WebM video.");
 }
 
-type FfmpegRun = { code: number | null; stderr: string; timedOut: boolean };
+export type FfmpegRun = { code: number | null; stderr: string; timedOut: boolean };
 
 /** spawn pattern: stderr kept (its first 64 KB), SIGKILL on timeout. */
-function runFfmpeg(args: string[], timeoutMs: number): Promise<FfmpegRun> {
+export function runFfmpeg(args: string[], timeoutMs: number): Promise<FfmpegRun> {
   if (!ffmpegPath) return Promise.reject(new Error("ffmpeg binary unavailable"));
   return new Promise((resolve, reject) => {
     const p = spawn(ffmpegPath as string, args, { stdio: ["ignore", "ignore", "pipe"] });

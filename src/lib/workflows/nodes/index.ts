@@ -14,12 +14,13 @@ import type { NodeDef, NodeRegistry } from "@/lib/workflows/types";
 import { characterNode } from "./character";
 import { llmNode } from "./llm";
 import { measureNode } from "./measure";
+import { mediaNode } from "./media";
 import { modelNode } from "./model";
 import { runpodNode } from "./runpod";
 import { scriptNode } from "./script";
 import { templateNode } from "./template";
 
-const NODES: readonly NodeDef[] = [llmNode, templateNode, scriptNode, measureNode, characterNode, modelNode, runpodNode];
+const NODES: readonly NodeDef[] = [llmNode, templateNode, scriptNode, measureNode, mediaNode, characterNode, modelNode, runpodNode];
 
 export const registry: NodeRegistry = Object.freeze(Object.fromEntries(NODES.map((n) => [n.kind, n])));
 

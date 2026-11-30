@@ -1145,8 +1145,9 @@ check("the Video template is the raw one, ONE Gemini call: measure → character
     ["measure", "who", "whoMessage", "analysis", "checkWho", "merge", "settings", "prompt", "video"].every((k) => stepOf(seed.db, id, k).status === "done" && stepOf(seed.db, id, k).attempt === 1),
     { status: done.status, llm: log.llm.length, submits: log.submits.length });
 }
+// RL1 (2026-11-30): the reel recipe runs its own outline (src/lib/reels/workflow.ts), not a built-in — reels:golden checks it
 check("every built-in recipe runs its built-in's outline (slug + version); a new run of builtin:<slug> takes it (each item's in a batch) — not a saved copy, not another version; an unsaved one-step definition takes `one`",
-  Object.values(RECIPES).filter((r) => r.slug !== "one").length === Object.keys(BUILTINS).length &&
+  Object.values(RECIPES).filter((r) => r.slug !== "one" && r.slug !== "reel").length === Object.keys(BUILTINS).length &&
   Object.entries(BUILTINS).every(([k, d]) => RECIPES[k]?.outline.slug === d.slug && RECIPES[k].outline.version === d.version &&
     recipeForNewRun({ id: null, slug: `builtin:${d.slug}`, version: d.version }) === RECIPES[k]) &&
   recipeForNewRun({ id: idOf("99999999", 1), slug: "video", version: BUILTINS.video.version }) === null &&

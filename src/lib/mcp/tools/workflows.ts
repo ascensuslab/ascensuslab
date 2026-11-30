@@ -67,6 +67,7 @@ import { DEFAULT_LLM, getLlmModel } from "@/lib/workflows/llmCatalog";
 import { ITEM_LABEL_MAX } from "@/lib/workflows/store";
 import {
   BUILTIN_PREFIX,
+  BUILTIN_SLUGS,
   RUN_STATUSES,
   WORKFLOW_LIMITS,
   WORKFLOW_WORDS,
@@ -1773,8 +1774,10 @@ export function registerWorkflows(server: McpServer, ctx: McpCtx, deps: Partial<
     async () =>
       answerW("list_recipes", async () => {
         const [{ RECIPES }, b] = await Promise.all([import("@/lib/recipes"), (await D()).builtins()]);
+        // the Studio's recipes: each runs a built-in (run_recipe = run_workflow builtin:<recipe>); the one-step recipe and
+        // the reel recipe (RL1: its own outline, made by the reel launcher — src/lib/reels/workflow.ts) are not listed
         const recipes = Object.values(RECIPES)
-          .filter((r) => r.slug !== "one")
+          .filter((r) => (BUILTIN_SLUGS as readonly string[]).includes(r.outline.slug))
           .map((r) => {
             const def = (b as Record<string, WorkflowDefinition>)[r.outline.slug];
             return {
