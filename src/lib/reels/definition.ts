@@ -6,7 +6,9 @@
 //   → depth (Depth Anything V2) → swapPrompt → swaps (Seedream 5.5, one per take) → judge (Neon picks the take)
 //                                                                                     ‖ gate 2: pick a take
 //   → picked → cutout (Bria RMBG 2.0) → videoPrompt → video (Wan 3.0 Prime) → export (ffmpeg, the 1×4)
-// One click = no gates: Neon's scene verdict approves the source, Neon's judge picks the take. With review on, the run
+// ONE take by default (RL1d, Bartolic 09:32Z: "three calls and one [Seedream] swap"): three Neon calls a reel (scene,
+// describe, motion), the approved Mac recipe's three; the judge runs only when a run asks for 2+ takes.
+// One click = no gates: Neon's scene verdict approves the source, Neon's judge picks the take (2+ takes). With review on, the run
 // is made with stop_after = REEL_GATES.source and continued with stop_after = REEL_GATES.pick (a person's `pick` wins).
 import { NEON_MOTION, NEON_SCENE } from "@/lib/reels/prompts";
 import type { StepSpec, WorkflowDefinition } from "@/lib/workflows/types";
@@ -38,7 +40,7 @@ export const definition: WorkflowDefinition = {
   name: "Reel · depth swap",
   slug: "reel",
   version: 1,
-  description: "A reel and her pictures → her in the reel: Neon reads it, a depth-map swap (2 takes), a cut-out, then Wan 3.0 Prime copies the reel's motion. One click: Neon approves the source and picks the take; with review on, the run pauses at both.",
+  description: "A reel and her pictures → her in the reel: Neon reads it (3 calls), a depth-map swap (1 take unless asked; with 2+ Neon picks one), a cut-out, then Wan 3.0 Prime copies the reel's motion. One click: Neon approves the source; with review on, the run pauses after the source and after the pick.",
   inputs: [
     { key: "clip", type: "video", widget: "clip", label: "Reel", required: true, note: "the reel on our storage (a Saved or Trending copy)" },
     { key: "characterId", type: "character", widget: "character", label: "Character", required: false },
@@ -47,7 +49,7 @@ export const definition: WorkflowDefinition = {
     { key: "bodyRefs", type: "list", item: "image", widget: "refs-grid", maxItems: 4, label: "Body", required: true, note: "her body: bust and full body, clothes greyed, face covered" },
     { key: "look", type: "json", widget: "json", label: "Her look", required: false, note: "hair, figure, tattoos, age line, how Neon writes her (src/lib/reels/prompts.ts ReelLook)" },
     { key: "resolution", type: "select", widget: "cells", label: "Resolution", options: ["480p", "720p"], default: "480p" },
-    { key: "takes", type: "number", widget: "number", label: "Swap takes", min: 1, max: 4, default: 2 },
+    { key: "takes", type: "number", widget: "number", label: "Swap takes", min: 1, max: 4, default: 1 },
     { key: "pick", type: "number", widget: "number", label: "Take in use", min: 1, max: 4, required: false, note: "set at the second gate" },
   ],
   steps: [

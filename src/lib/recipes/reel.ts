@@ -150,10 +150,10 @@ export const reel: Recipe = {
     // ── the swap: depth map + takes, Neon picks one (only the video is filed under her character: the depth map, the
     // takes and the cut-out are working files, kept on the run's steps) ──
     const depth = await node("depth", { model: SETTINGS.depthModel, image: keyframe.url });
-    const takes = Math.max(1, Math.min(4, Math.round(num(input("takes")) ?? 2)));
+    const takes = Math.max(1, Math.min(4, Math.round(num(input("takes")) ?? 1)));
     const sp = await code("swapPrompt", (i: { look: unknown; description: unknown; takes: unknown }) => ({
       prompt: swapPrompt(readLook(i.look), str(i.description)),
-      takes: Array.from({ length: Math.max(1, Math.min(4, Math.round(num(i.takes) ?? 2))) }, (_, k) => k + 1),
+      takes: Array.from({ length: Math.max(1, Math.min(4, Math.round(num(i.takes) ?? 1))) }, (_, k) => k + 1),
     }), { look, description: desc.description, takes });
     const swaps = await map<number>("swaps", sp.takes, () => ({
       model: SETTINGS.swapModel,
@@ -162,7 +162,8 @@ export const reel: Recipe = {
       size: SETTINGS.swapSize,
     }));
     const urls = Array.isArray(swaps.url) ? swaps.url : [];
-    // the takes that came back, by their own number (a refused take is left out of what Neon sees)
+    // the takes that came back, by their own number (a refused take is left out of what Neon sees). One take (the default
+    // since RL1d) = no judge: three Neon calls a reel, the approved recipe's three.
     const sent = urls.flatMap((u, k) => (typeof u === "string" && u ? [k + 1] : []));
     // review on: the run pauses after the judge to change the take (stop_after = REEL_GATES.pick)
     let judge: Obj = {};

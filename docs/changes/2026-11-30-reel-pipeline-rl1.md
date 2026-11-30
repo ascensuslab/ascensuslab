@@ -62,3 +62,20 @@ them, so the minute tick never re-wakes 90 waiting runs) and `--reels-file` (one
 `<post id> · @<account>`. The approved test's per-reel cost before Wan: ≈ $0.23 (Neon ≈ $0.12, Seedream 2 takes
 $0.083, Bria $0.02, depth $0.002). Continuing the paused batch (or one child) renders Wan for what was approved.
 Gates: tsc 0 · lint 0 errors · reels:golden 90/90. Scripts only: the app and the worker are unchanged.
+
+## RL1d · one take, three Neon calls (2026-11-30)
+Bartolic stopped the 100-reel batch at 09:28Z on seeing 4 Neon calls a reel ("I was thinking we have 1 neon call"),
+then 09:31–09:32Z: "3 neon calls per reel is okay, but where is the fourth one?" … "we won't need the fourth one … we're
+just gonna make one image, not two … Three calls and one [Seedream] swap." The fourth was RL1's judge (Neon picking
+between 2 takes; on the Mac, Claude picked by eye, so the approved recipe never had it).
+- `takes` defaults to **1** (outline input, the recipe's fallback, the launcher's `--takes`). With one take the recipe
+  already skips the judge, so a reel is the approved recipe's three Neon calls (scene, describe, motion), the depth map,
+  one Seedream swap and one cut-out. A run may still ask for 2+ takes (then Neon picks one, as before).
+- Measured on the stopped batch (medians over the 22 reels that reached the cut-out, no retries): Neon scene 20.5 s
+  $0.020 · describe 37.6 s $0.059 · motion 21.8 s $0.028 · judge 15.7 s $0.026 · trim 21 s · depth 48 s · swaps 110 s
+  (2 takes in parallel) · cut-out 40 s (Bria RMBG 2.0 on Atlas). A reel up to the cut-out ≈ $0.24 with 2 takes → ≈ $0.18
+  with 1 (no judge, one Seedream take).
+- The batch e81d07c0: 22 paused at the cut-out, 77 queued children cancelled before they started ($0), 1 left out
+  (DdrSHBihIOY, 2 people); $5.27 in all ($2.96 Neon, $2.31 image models). The "24 at a time" change (maxConcurrency, worker perKey, the column's check) was
+  written but parked unpushed when he stopped the batch.
+Gates: tsc 0 · lint 0 errors · reels:golden 91/91 · wan:golden 7/7 · build clean.
