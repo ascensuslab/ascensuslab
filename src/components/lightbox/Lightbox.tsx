@@ -584,7 +584,7 @@ export default function Lightbox({
           {(trend ? making.rows : view.info).map((r) => (
             <div className="kv" key={r.label} {...(r.who ? { "data-who": "" } : {})}>
               <span className="l">{r.label}</span>
-              <span className="v" title={r.value}>
+              <span className="v" title={r.title ?? r.value}>
                 {r.value}
               </span>
             </div>

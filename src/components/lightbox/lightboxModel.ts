@@ -18,6 +18,8 @@ export type LbRow = {
   value: string;
   /** the phone shows this glyph (a 24 px stroke path) in place of the value — Trending's Platform row */
   glyph?: string;
+  /** the desktop's hover tip in place of the value (SZ1: the Output row's pixels behind its class) */
+  title?: string;
   /** a who-did-it row ("By" / "Added by" — team mode only, team.ts whoRowOf): the desktop draws it as the last Info row,
    *  the phone's details sheet as a line under the facts */
   who?: true;

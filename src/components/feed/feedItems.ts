@@ -26,6 +26,7 @@
 
 import { isSwapJob, isUpscaleRow, isVideoJob, type Job } from "@/lib/jobs";
 import { readRunParams, isModelRunRow } from "@/lib/models/types";
+import { imageClassOf, videoClassOf } from "@/lib/models/sizeClass";
 import { galleryOf, clipOf, feedRunOf, groupRuns, lengthOf, modelNameOf, subjectsOf, swapOf, type RunParents } from "@/components/feed/jobsView";
 import { carouselOf, groupCarousels, isCarouselJob } from "@/components/carousel/carouselJobs";
 import { isWanRow, rowUsd, wanAnalysisUsd, wanAtlasUsd } from "@/lib/useSpend";
@@ -591,7 +592,7 @@ export function sourcesOf(it: FeedItem): LbSource[] {
   return out;
 }
 
-/** The Info rows (Run, Date, Output, Length, Cost, File): Run only when the output has one; Output "480 × 854 · 9:16"
+/** The Info rows (Run, Date, Output, Length, Cost, File): Run only when the output has one; Output "480p · 9:16" (SZ1)
  *  (the size when the row has it); Length a video's ("—" for a picture); Cost "≈ $0.78 · your key" (the key's part,
  *  else the app's — never a zero). */
 export function infoOf(it: FeedItem): LbRow[] {
@@ -602,7 +603,9 @@ export function infoOf(it: FeedItem): LbRow[] {
   rows.push({ label: "Date", value: shortDay(j.startedAt) });
   const w = pos(p.width);
   const h = pos(p.height);
-  rows.push({ label: "Output", value: [w && h ? `${Math.round(w)} × ${Math.round(h)}` : "", it.ratio].filter(Boolean).join(" · ") });
+  // SZ1: the size as its class ("720p", "2K"), the pixels in the hover tip
+  const cls = w && h ? (it.video ? videoClassOf(w, h) : imageClassOf(w, h)) : "";
+  rows.push({ label: "Output", value: [cls, it.ratio].filter(Boolean).join(" · "), ...(w && h ? { title: `${Math.round(w)} × ${Math.round(h)} px` } : {}) });
   rows.push({ label: "Length", value: it.video ? (it.seconds > 0 ? fmtClock(it.seconds) : "—") : "—" });
   const row = { mode: j.mode ?? null, prompt: j.prompt, params: j.params ?? null, image_urls: j.images ?? null };
   const outputs = Math.max(1, (j.images ?? []).length);

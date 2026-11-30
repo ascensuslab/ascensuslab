@@ -19,7 +19,7 @@
 import type { CatalogModel, FieldSpec, ModelEstimate, PriceRow } from "@/lib/models/types";
 import { readRunParams } from "@/lib/models/types";
 import { workflowRunOf, type Job } from "@/lib/jobs";
-import { fmtCost, fmtRate, mediaKindOf, optionLabel, visibleFields, controlOf, type FieldValue, type FormValues } from "@/components/models/modelsView";
+import { fmtCost, fmtRate, mediaKindOf, optionLabel, optionTitle, visibleFields, controlOf, type FieldValue, type FormValues } from "@/components/models/modelsView";
 import { runShortId } from "@/lib/displayIds";
 
 // ── the copy ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -95,7 +95,7 @@ export type MediaGroup = {
   accept: string;
 };
 export type SettingControl = "seg" | "menu" | "number" | "line" | "text" | "json";
-export type SettingOption = { value: string | number | boolean; label: string; on: boolean };
+export type SettingOption = { value: string | number | boolean; label: string; on: boolean; /** the hover tip: the model's own name for a size class (SZ1) */ title?: string };
 export type SettingRow = {
   field: FieldSpec;
   label: string;
@@ -136,7 +136,7 @@ export const SEG_CHARS = 28;
 /** the hint under a Duration that offers the model's own length (the schema's −1 "Smart") */
 const SMART_HINT = "Smart = the model picks the length";
 
-function optionsOf(f: FieldSpec, cur: FieldValue | undefined): SettingOption[] {
+function optionsOf(f: FieldSpec, cur: FieldValue | undefined, kind?: string | null): SettingOption[] {
   if (f.kind === "boolean") {
     const v = cur === true;
     return [
@@ -144,13 +144,16 @@ function optionsOf(f: FieldSpec, cur: FieldValue | undefined): SettingOption[] {
       { value: false, label: PG_COPY.off, on: !v },
     ];
   }
-  return (f.options ?? []).map((o) => ({ value: o.value, label: optionLabel(f, o), on: cur !== null && cur !== undefined && cur !== "" && String(cur) === String(o.value) }));
+  return (f.options ?? []).map((o) => {
+    const title = optionTitle(f, o, kind);
+    return { value: o.value, label: optionLabel(f, o, kind), on: cur !== null && cur !== undefined && cur !== "" && String(cur) === String(o.value), ...(title ? { title } : {}) };
+  });
 }
 
 /** The inputs panel from the schema and the values (hidden fields never; the Prompt first; then the media groups in the
  *  schema's order; then every other field as a Settings row — the plain ones first, the schema's advanced ones after;
  *  the Seed last). */
-export function panelOf(model: Pick<CatalogModel, "fields">, values: FormValues): Panel {
+export function panelOf(model: Pick<CatalogModel, "fields"> & { kind?: string | null }, values: FormValues): Panel {
   const vis = visibleFields(model.fields);
   const prompt = promptFieldOf(model.fields);
   const seed = vis.find(isSeed) ?? null;
@@ -193,13 +196,13 @@ export function panelOf(model: Pick<CatalogModel, "fields">, values: FormValues)
     let control: SettingControl;
     if (ctl === "toggle") control = "seg";
     else if (ctl === "seg" || ctl === "dropdown") {
-      const chars = (f.options ?? []).reduce((a, o) => a + shortLabel(optionLabel(f, o)).length, 0);
+      const chars = (f.options ?? []).reduce((a, o) => a + shortLabel(optionLabel(f, o, model.kind)).length, 0);
       control = ctl === "seg" && chars <= SEG_CHARS ? "seg" : "menu";
     } else if (ctl === "number" || ctl === "slider") control = "number";
     else if (ctl === "line") control = "line";
     else if (ctl === "textarea") control = "text";
     else control = "json";
-    const options = control === "seg" || control === "menu" ? optionsOf(f, cur) : [];
+    const options = control === "seg" || control === "menu" ? optionsOf(f, cur, model.kind) : [];
     const segOptions = control === "seg" ? options.map((o) => ({ ...o, label: shortLabel(o.label) })) : options;
     const smart = f.name === "duration" && (f.options ?? []).some((o) => o.value === -1);
     return { field: f, label: settingLabel(f), hint: smart ? SMART_HINT : "", control, options: segOptions };

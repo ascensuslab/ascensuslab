@@ -7,6 +7,7 @@
 
 import { EXTRA_ROLE, extraLabelOf, type CharacterAsset, type CharacterRole, type CharacterWithAssets, type JobRole } from "@/lib/characters";
 import { runShortId } from "@/lib/displayIds";
+import { classicText } from "@/lib/models/sizeClass";
 import { ITEM_ID_RE } from "@/lib/trending/shape";
 import { WAN_USD_PER_SECOND } from "@/lib/pricing";
 import { posterUrlOf } from "@/lib/poster";
@@ -1504,7 +1505,7 @@ export function stageLightboxItemsOf(o: { run: StageRun | null; clip: { url: str
     const rm = studioModelOf(o.run.model);
     out.push({
       key: "out", url: o.run.video, video: true, ar: 9 / 16, ratio: "9:16", id: runShortId(o.run.runId), name: `${o.name || o.run.characterName}${rm ? ` · ${rm.label}` : ""}`,
-      seconds: o.run.seconds, sources: clipSrc, info: [{ label: "Run", value: runShortId(o.run.runId) }, { label: "Resolution", value: o.run.resolution }],
+      seconds: o.run.seconds, sources: clipSrc, info: [{ label: "Run", value: runShortId(o.run.runId) }, { label: "Resolution", value: classicText(o.run.resolution, "video") }],
       file: { type: ext(o.run.video), bytes: null }, thumb: o.run.video,
     });
   }

@@ -18,6 +18,7 @@
 // A step's details name who served it — an LLM step's model row "Gemini 3.8 Flash · OpenRouter", a paid step's
 // "Provider · Atlas Cloud" (RunPod for the GPU worker); the step list's kinds and the headers keep the model names only.
 
+import { classicSize, imageClassOf, isSizeField, videoClassOf } from "@/lib/models/sizeClass";
 import { callView, type CallView } from "@/components/runs/callView";
 import {
   FREE_KINDS,
@@ -212,6 +213,13 @@ export const humanize = (key: string): string => {
 };
 const labelOf = (key: string) => LABEL[key] ?? humanize(key);
 const SECONDS_KEYS = new Set(["maxSeconds", "seconds", "duration"]);
+/** SZ1: an object's width × height as its class — a clip's ("720p") when the object names a length, else a picture's ("2K") */
+function sizeWordOf(o: Obj): string {
+  const w = Number(o.width);
+  const h = Number(o.height);
+  const video = Object.keys(o).some((k) => SECONDS_KEYS.has(k) || k === "fps" || k === "frames");
+  return video ? videoClassOf(w, h) : imageClassOf(w, h);
+}
 function scalarWord(key: string, v: unknown): string {
   if (typeof v === "boolean") return v ? "on" : "off";
   if (typeof v === "number") {
@@ -220,6 +228,8 @@ function scalarWord(key: string, v: unknown): string {
     return String(v);
   }
   if (v === null || v === undefined || v === "") return key === "seed" ? "random" : "none";
+  // SZ1: a size or resolution value reads its class ("1080p", "2K"); a p name is a clip's, pixels a picture's
+  if (typeof v === "string" && isSizeField(key)) return classicSize(v, /^\d{3,4}p/i.test(v.trim()) ? "video" : "image", key)?.label ?? String(v);
   return String(v);
 }
 const isScalar = (v: unknown) => v === null || ["string", "number", "boolean"].includes(typeof v);
@@ -240,7 +250,8 @@ function valueBlocks(o: Obj, names: FileNames, opts: { filesTitle?: string; prom
     const v = o[k];
     if (v === undefined) continue;
     if (hasSize && (k === "width" || k === "height")) {
-      if (k === "width") rows.push({ k: "Size", v: `${o.width} × ${o.height}` });
+      // SZ1: the size as its class ("1080p" for a clip — the object names a length — else "2K")
+      if (k === "width") rows.push({ k: "Size", v: sizeWordOf(o) });
       continue;
     }
     if (isMediaValue(v)) {

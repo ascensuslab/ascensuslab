@@ -33,7 +33,7 @@ export const Icon = {
   reel: (s = 22) => svg(s, <><rect x="6" y="3" width="12" height="18" rx="2" /><path d="M10.5 9.5v5l4-2.5z" /></>),
 };
 
-export type MenuOption = { value: string; label: string; note?: string; indent?: number };
+export type MenuOption = { value: string; label: string; note?: string; indent?: number; /** the hover tip (Seg) */ title?: string };
 
 /** a choice on a 28 px outlined button; the list opens on the popup glass under it */
 export function Menu({ value, options, onPick, label, placeholder = "Choose…", wide, strong }: {
@@ -92,7 +92,7 @@ export function Seg({ value, options, onPick, label }: { value: string; options:
   return (
     <div className="bp-seg" role="radiogroup" aria-label={label}>
       {options.map((o) => (
-        <button key={o.value} type="button" role="radio" aria-checked={o.value === value} className={o.value === value ? "on" : undefined} onClick={() => onPick(o.value)}>
+        <button key={o.value} type="button" role="radio" aria-checked={o.value === value} className={o.value === value ? "on" : undefined} title={o.title} onClick={() => onPick(o.value)}>
           {o.label}
         </button>
       ))}

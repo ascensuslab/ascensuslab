@@ -2064,12 +2064,12 @@ section("AR2 the model switch (Qwen 2.1 · Nano Banana 2 · Grok Imagine Image 2
   ]);
 
   // the settings and the price (QP1's words)
-  check("AR2 the settings rows = the schema's: Nano Ratio (Auto first — no default) · Resolution 1K; Grok Ratio Auto · Resolution · Quality Medium; GPT Size 1024 × 1024 · Quality Medium; a change is marked", [
+  check("AR2 the settings rows = the schema's: Nano Ratio (Auto first — no default) · Resolution 1K; Grok Ratio Auto · Resolution · Quality Medium; GPT Size 1K · 2:3 (SZ1: class · shape) · Quality Medium; a change is marked", [
     IV.editSettingRows(NANO, {}).map((r) => [r.label, r.value, r.current, r.options.length, r.edited]), IV.editSettingRows(GROK, { quality: "low" }).map((r) => [r.label, r.value, r.edited]),
     IV.editSettingRows(GPT, { size: "1024x1536" }).map((r) => [r.label, r.value, r.edited]), IV.editChoiceOf(""), EM.editSettingsBody(NANO, { aspect_ratio: null, resolution: "2k" }),
   ], [
     [["Ratio", "Auto", "", 11, false], ["Resolution", "1K", "1k", 3, false]], [["Ratio", "Auto", false], ["Resolution", "1K", false], ["Quality", "Low", true]],
-    [["Size", "1024 × 1536", true], ["Quality", "Medium", false]], null, { resolution: "2k" },
+    [["Size", "1K · 2:3", true], ["Quality", "Medium", false]], null, { resolution: "2k" },
   ]);
   const price = (m: typeof NANO, quote: { usd: number; quoted: boolean; estimated: boolean } | null, o: Record<string, unknown> = {}) =>
     IV.editPriceOf({ m, chosen: {}, hasPhoto: true, hasPrompt: true, pictures: 4, quote, ...o } as never);
@@ -2082,7 +2082,7 @@ section("AR2 the model switch (Qwen 2.1 · Nano Banana 2 · Grok Imagine Image 2
     price(NANO, null, { hasPhoto: false }).breakdown, price(NANO, { usd: 0.028, quoted: true, estimated: false }, { hasPrompt: false }).breakdown,
   ], [
     ["1K · Nano Banana 2 · quoted on your key $0.028", "$0.03", true], ["1K · Nano Banana 2 · $0.028 · estimated", "≈ $0.03", false],
-    ["1024 × 1024 · Medium · GPT Image 2 · quoted on your key ≈ $0.0288", "≈ $0.03"],
+    ["1K · 1:1 · Medium · GPT Image 2 · quoted on your key ≈ $0.0288", "≈ $0.03"],
     ["1K · Medium · Grok Imagine Image 2.0 · quoted on your key $0.07 + 4 pictures × $0.01", "$0.11", 0.11],
     "Pick a photo to see the price.", "1K · Nano Banana 2 · quoted on your key $0.028 · Run needs a prompt",
   ]);

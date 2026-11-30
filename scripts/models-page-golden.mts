@@ -245,12 +245,12 @@ const KEY_WORDS = "No Atlas Cloud key saved · add one in Settings › Keys";
 
   const vk = { ...view.initialValues(KLING.fields), image: `${S}/uploads/${USER}/face.png` };
   const ek = estimateUsd(KLING, view.inputsOf(KLING.fields, vk).inputs);
-  check("costView: Kling 1080P · sound on · 5 s", view.costView(KLING, ek, vk), { big: "$0.71", note: "1080P · Sound enabled · $0.143 / s × 5 s" });
+  check("costView (SZ1: the tier as 1080p): Kling 1080P · sound on · 5 s", view.costView(KLING, ek, vk), { big: "$0.71", note: "1080p · Sound enabled · $0.143 / s × 5 s" });
   const vk2 = { ...vk, sound: false, duration: 10 };
-  check("costView: sound off, 10 s", view.costView(KLING, estimateUsd(KLING, view.inputsOf(KLING.fields, vk2).inputs), vk2), { big: "$0.95", note: "1080P · Sound disabled · $0.0952 / s × 10 s" });
+  check("costView: sound off, 10 s", view.costView(KLING, estimateUsd(KLING, view.inputsOf(KLING.fields, vk2).inputs), vk2), { big: "$0.95", note: "1080p · Sound disabled · $0.0952 / s × 10 s" });
   const vw = { ...view.initialValues(WAN.fields), prompt: "go", duration: -1 };
   const ew = estimateUsd(WAN, view.inputsOf(WAN.fields, vw).inputs);
-  check("costView: a smart length → \"≤ \" (never \"≤ ≈ \"), the longest it may run", view.costView(WAN, ew, vw), { big: "≤ $7.56", note: "1080P · $0.252 / s × smart length (up to 30 s)" });
+  check("costView: a smart length → \"≤ \" (never \"≤ ≈ \"), the longest it may run", view.costView(WAN, ew, vw), { big: "≤ $7.56", note: "1080p · $0.252 / s × smart length (up to 30 s)" });
   const ve = { ...view.initialValues(ELEVEN.fields), text: "y".repeat(412) };
   const ee = estimateUsd(ELEVEN, view.inputsOf(ELEVEN.fields, ve).inputs);
   check("costView: an estimated tier → \"≈ \", characters counted", view.costView(ELEVEN, ee, ve), { big: "≈ $0.10", note: "Per 1k characters, for display only · $0.10 / 1K chars × 412 chars" });
@@ -259,15 +259,15 @@ const KEY_WORDS = "No Atlas Cloud key saved · add one in Settings › Keys";
   // QP1 (2026-10-21): a QUOTED estimate (the estimate route asked the provider on the user's key): the rate is the quote's,
   // the note says "quoted on your key" (and "estimated from the clip" when the quote is partial)
   const kq: ModelEstimate = { ...ek, usd: 0.6435, quoted: true, discount: 0.9, estimated: false };
-  check("costView (QP1): quoted — the account's own rate and \"· quoted on your key\"", view.costView(KLING, kq, vk), { big: "$0.64", note: "1080P · Sound enabled · $0.129 / s × 5 s · quoted on your key" });
-  check("costView (QP1): a partial quote → ≈ and \"estimated from the clip\"", view.costView(KLING, { ...kq, estimated: true, partial: true }, vk), { big: "≈ $0.64", note: "1080P · Sound enabled · $0.129 / s × 5 s · quoted on your key · estimated from the clip" });
-  check("costView (QP1): quoted: false → the list's words as before", view.costView(KLING, { ...ek, quoted: false }, vk), { big: "$0.71", note: "1080P · Sound enabled · $0.143 / s × 5 s" });
+  check("costView (QP1): quoted — the account's own rate and \"· quoted on your key\"", view.costView(KLING, kq, vk), { big: "$0.64", note: "1080p · Sound enabled · $0.129 / s × 5 s · quoted on your key" });
+  check("costView (QP1): a partial quote → ≈ and \"estimated from the clip\"", view.costView(KLING, { ...kq, estimated: true, partial: true }, vk), { big: "≈ $0.64", note: "1080p · Sound enabled · $0.129 / s × 5 s · quoted on your key · estimated from the clip" });
+  check("costView (QP1): quoted: false → the list's words as before", view.costView(KLING, { ...ek, quoted: false }, vk), { big: "$0.71", note: "1080p · Sound enabled · $0.143 / s × 5 s" });
   const free: ModelEstimate = { usd: 0, row: "Calculated from inputs", unit: "/song", units: 1, estimated: true, text: "" };
   check("costView: a tier without a price → \"per run\"", view.costView(KLING, free, {}), { big: "per run", note: "Calculated from inputs · priced when it runs" });
   check("costView: nothing yet → \"—\"", [view.costView(null, ek, {}), view.costView(KLING, null, {})], [{ big: "—", note: "" }, { big: "—", note: "" }]);
 
   const tiers = view.tierRows(KLING, ek);
-  check("tiers: \"4 price tiers\", one lit (the estimate's row)", [view.tierHead(tiers.length), tiers.filter((t) => t.on).map((t) => t.label)], ["4 price tiers", ["1080P · Sound enabled"]]);
+  check("tiers: \"4 price tiers\", one lit (the estimate's row)", [view.tierHead(tiers.length), tiers.filter((t) => t.on).map((t) => t.label)], ["4 price tiers", ["1080p · Sound enabled"]]);
   check("tiers: their prices", tiers.map((t) => t.price), ["$0.0952 / s", "$0.143 / s", "$0.135 / s", "$0.203 / s"]);
   check("tiers: one tier → \"Price\"", view.tierHead(1), "Price");
   check("tiers: an estimated tier says so on hover", view.tierRows(ELEVEN, ee)[0].full, "Per 1k characters, for display only · estimated");

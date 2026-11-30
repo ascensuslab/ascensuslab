@@ -8,6 +8,7 @@
 // Every chip is read from the model's own inputs (or, for the resolution alone, its price tiers when no input names it);
 // a value we cannot read is left out, never guessed.
 
+import { videoClassOfHeight } from "@/lib/models/sizeClass";
 import { DAILY_MODELS } from "@/lib/blueprints";
 import type { CatalogEntry, FieldSpec, ModelPrice } from "@/lib/models/types";
 import { modelKeyOf } from "@/lib/models/engineVariants";
@@ -58,8 +59,9 @@ export function readHeight(v: unknown): { h: number; up: boolean } | null {
   return { h, up: /(^|[^a-z])e?sr\b/.test(m[2]) };
 }
 
-/** a height as people write it: 2160 → "4K", 1440 → "2K" when the model called it that, else "1080p" */
-export const heightLabel = (h: number, k2 = false): string => (h >= 4320 ? "8K" : h >= 2160 ? "4K" : h === 1440 && k2 ? "2K" : `${h}p`);
+/** a height as people read it — SZ1: the classic name only (480p / 720p / 1080p / 1440p / 4K / 8K; "768P" → 720p,
+ *  "2K" → 1440p — lib/models/sizeClass). The spec's `k2` no longer changes the name. */
+export const heightLabel = (h: number): string => videoClassOfHeight(h);
 
 const RES_FIELDS = ["resolution", "quality"];
 const AUDIO_FIELDS = ["generate_audio", "audio", "sound"];
@@ -129,9 +131,10 @@ export function chipsOf(spec: VideoSpec | undefined): Chip[] {
   const out: Chip[] = [];
   if (spec.res) {
     const { min, max, up } = spec.res;
-    const k2 = spec.res.k2 === true;
-    const label = min === max ? heightLabel(max, k2) : `${heightLabel(min, k2)}–${heightLabel(max, k2)}`;
-    out.push({ key: "res", label, title: `Resolution ${label}${up ? ` · upscaled up to ${heightLabel(up, k2)}` : ""}` });
+    const lo = heightLabel(min);
+    const hi = heightLabel(max);
+    const label = lo === hi ? hi : `${lo}–${hi}`;
+    out.push({ key: "res", label, title: `Resolution ${label}${up ? ` · upscaled up to ${heightLabel(up)}` : ""}` });
   }
   if (spec.dur) {
     const { min, max } = spec.dur;

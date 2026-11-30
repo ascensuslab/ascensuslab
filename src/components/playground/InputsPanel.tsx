@@ -242,6 +242,7 @@ function Menu({ row, onPick }: { row: SettingRow; onPick: (v: string | number | 
               role="option"
               aria-selected={o.on}
               className={o.on ? "on" : undefined}
+              title={o.title}
               onClick={() => {
                 onPick(o.value);
                 setAt(null);
@@ -275,7 +276,7 @@ export function Setting({ row, value, phone, onValue, kind }: { row: SettingRow;
     control = (
       <div className="pg-seg" role="group" aria-label={row.label}>
         {row.options.map((o) => (
-          <button key={String(o.value)} type="button" aria-pressed={o.on} className={o.on ? "on" : undefined} onClick={() => pick(o.value)}>
+          <button key={String(o.value)} type="button" aria-pressed={o.on} className={o.on ? "on" : undefined} title={o.title} onClick={() => pick(o.value)}>
             {o.label}
           </button>
         ))}

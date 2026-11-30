@@ -14,6 +14,8 @@
 // The settings shown are the ones a picture's look depends on (aspect ratio / size / quality / resolution); every other
 // schema field stays at its default.
 
+import { classicLabels } from "@/lib/models/sizeClass";
+
 export type EditModelKey = "nano" | "grok" | "gpt";
 /** how the prompt names the pictures: plain words ("the first picture") — or the schema's own tokens (Grok: <IMAGE_0>) */
 export type EditNaming = "ordinal" | "grok";
@@ -52,7 +54,12 @@ export type EditModel = {
 const opts = (values: readonly string[], label: (v: string) => string = (v) => v): EditOption[] => values.map((v) => ({ value: v, label: label(v) }));
 const upper = (v: string) => v.toUpperCase();
 const cap = (v: string) => v.charAt(0).toUpperCase() + v.slice(1);
-const times = (v: string) => v.replace("x", " × ");
+/** SZ1 (2026-11-30, Adam: classic resolution names only): a pixel size reads its class and shape ("1K · 1:1", "4K · 3:4"
+ *  — lib/models/sizeClass); the value sent stays the pixels */
+const sized = (values: readonly string[]): EditOption[] => {
+  const ls = classicLabels(values.map((v) => ({ value: v, label: v })), "image", "size");
+  return values.map((v, i) => ({ value: v, label: ls[i].label }));
+};
 /** the workflow's own cap on a typed prompt (= builtin:image's `prompt` maxLength) */
 export const EDIT_PROMPT_MAX = 20000;
 
@@ -100,7 +107,7 @@ export const EDIT_MODELS: readonly EditModel[] = [
     settings: [
       {
         key: "size", label: "Size",
-        options: opts(["1024x1024", "1024x768", "768x1024", "1024x1536", "1536x1024", "2048x2048", "2048x1152", "1152x2048", "2560x1088", "1088x2560", "2880x2160", "2160x2880", "3840x2160", "2160x3840"], times),
+        options: sized(["1024x1024", "1024x768", "768x1024", "1024x1536", "1536x1024", "2048x2048", "2048x1152", "1152x2048", "2560x1088", "1088x2560", "2880x2160", "2160x2880", "3840x2160", "2160x3840"]),
         default: "1024x1024",
       },
       { key: "quality", label: "Quality", options: opts(["low", "medium", "high"], cap), default: "medium" },

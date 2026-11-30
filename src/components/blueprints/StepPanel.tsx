@@ -26,7 +26,7 @@ import { toast } from "@/components/ui/feedback";
 import { lowResOk } from "@/components/ui/lowResConfirm";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { DownloadButton, Icon, Menu, Seg, ago, clock, type MenuOption } from "./bits";
-import type { ModelEstimateAnswer } from "@/components/models/modelsView";
+import { optionLabel, optionTitle, type ModelEstimateAnswer } from "@/components/models/modelsView";
 import ModelMenu from "./ModelMenu";
 import PromptBox, { promptRefs } from "./PromptBox";
 import type { TryView } from "./useTries";
@@ -486,7 +486,7 @@ export default function StepPanel({ bp, step, run, setRun, character, tries, ref
                   const v = String(s.settings[f.name] ?? (f.default as string | number | undefined) ?? "");
                   const opts: MenuOption[] = [
                     ...(f.name === "duration" ? [{ value: "reel", label: `Reel length${reelSeconds ? ` · ${Math.round(reelSeconds)} s` : ""}` }] : []),
-                    ...(f.options ?? []).map((o) => ({ value: String(o.value), label: o.label })),
+                    ...(f.options ?? []).map((o) => ({ value: String(o.value), label: optionLabel(f, o, step.kind), title: optionTitle(f, o, step.kind) ?? undefined })),
                   ];
                   const set = (x: string) => patchAll({ settings: { ...s.settings, [f.name]: x } });
                   const label = f.label || f.name;

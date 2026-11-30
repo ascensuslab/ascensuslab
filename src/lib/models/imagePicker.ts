@@ -10,6 +10,7 @@
 // Every chip is read from the model's own inputs (or, for the size alone, its price tiers when no input names it); a
 // value we cannot read is left out, never guessed.
 
+import { classicSize, type ClassicSize } from "@/lib/models/sizeClass";
 import { DAILY_MODELS } from "@/lib/blueprints";
 import { mediaFieldsOf } from "@/lib/blueprints/model";
 import type { CatalogEntry, FieldSpec, ModelPrice } from "@/lib/models/types";
@@ -197,11 +198,11 @@ export function splitImageFeatured(groups: ImageGroup[]): { featured: ImageGroup
 
 // ── the chips ──
 
-/** what a picture model's inputs say: `size` = the output's long side in pixels, min–max of the native options (`k` when
- *  every option was named in K: "1k", "2K"); `refs` = how many pictures the Studio can send it (its picture fields: a list's
- *  maxItems, 1 per single slot) */
+/** what a picture model's inputs say: `size` = the output's size classes, smallest–largest of the options (SZ1: 1K / 2K /
+ *  4K / 8K by megapixels — lib/models/sizeClass); `refs` = how many pictures the Studio can send it (its picture fields: a
+ *  list's maxItems, 1 per single slot) */
 export type ImageSpec = {
-  size?: { min: number; max: number; k?: true };
+  size?: { min: string; max: string };
   refs?: { min: number; max: number };
 };
 
@@ -222,25 +223,20 @@ export function readEdge(v: unknown): { px: number; named: boolean } | null {
   return null;
 }
 
-/** a long side as people write it: 1024 → "1K", 1536 → "1.5K", 3840 → "4K" (to the nearest half K); under 1,000 → "768 px" */
-export const edgeLabel = (px: number): string => (px < 1000 ? `${px} px` : `${Math.round((px / 1024) * 2) / 2}K`);
 
 const SIZE_FIELDS = ["resolution", "size"];
 const valuesOf = (f: FieldSpec): unknown[] => (f.forced !== undefined ? [f.forced] : (f.options ?? []).map((o) => o.value));
 
 function sizeOf(values: unknown[]): ImageSpec["size"] {
-  let min = Infinity;
-  let max = -Infinity;
-  let named = true;
+  let min: ClassicSize | null = null;
+  let max: ClassicSize | null = null;
   for (const v of values) {
-    const r = readEdge(v);
-    if (!r) continue;
-    min = Math.min(min, r.px);
-    max = Math.max(max, r.px);
-    if (!r.named) named = false;
+    const c = classicSize(v, "image");
+    if (!c) continue;
+    if (!min || c.rank < min.rank) min = c;
+    if (!max || c.rank > max.rank) max = c;
   }
-  if (!Number.isFinite(min)) return undefined;
-  return { min, max, ...(named ? { k: true as const } : {}) };
+  return min && max ? { min: min.base, max: max.base } : undefined;
 }
 
 /** The chips' facts from a picture model's normalised input fields (+ its price tiers for the size when no input names one). */
@@ -269,15 +265,14 @@ export type ImageSpecsAnswer = { specs: Record<string, ImageSpec> };
 
 export type ImageChip = { key: "size" | "refs"; label: string; title: string };
 
-/** the version row's chips: "1K–4K" · "up to 14 refs" (absent facts → no chip) */
+/** the version row's chips: "1K–4K" (SZ1: classes only) · "up to 14 refs" (absent facts → no chip) */
 export function imageChipsOf(spec: ImageSpec | undefined): ImageChip[] {
   if (!spec) return [];
   const out: ImageChip[] = [];
   if (spec.size) {
     const { min, max } = spec.size;
-    const label = min === max ? edgeLabel(max) : `${edgeLabel(min)}–${edgeLabel(max)}`;
-    const px = spec.size.k ? "" : ` · ${min === max ? max : `${min}–${max}`} px on the long side`;
-    out.push({ key: "size", label, title: `Output ${label}${px}` });
+    const label = min === max ? max : `${min}–${max}`;
+    out.push({ key: "size", label, title: `Output ${label}` });
   }
   if (spec.refs) {
     const { min, max } = spec.refs;

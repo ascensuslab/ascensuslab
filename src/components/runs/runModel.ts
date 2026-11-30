@@ -19,6 +19,7 @@
 
 import type { RunCost, RunStatus, StepStatus, StepView, WorkflowDefinition } from "@/lib/workflows/types";
 import { callView, scriptIo, type CallView, type JsonBox } from "@/components/runs/callView";
+import { classicSize, isSizeField } from "@/lib/models/sizeClass";
 
 export type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -846,7 +847,8 @@ export function settingsLine(def: WorkflowDefinition | null, values: Obj): strin
   for (const i of def?.inputs ?? []) {
     const v = values[i.key] !== undefined ? values[i.key] : i.default;
     if (i.type === "select") {
-      if (v !== undefined && v !== null && v !== "") choices.push(String(v));
+      // SZ1: a size or resolution reads its class ("768P" → "720p", "2160x2880" → "4K")
+      if (v !== undefined && v !== null && v !== "") choices.push(isSizeField(i.key) ? (classicSize(v, /^\d{3,4}p/i.test(String(v).trim()) ? "video" : "image", i.key)?.label ?? String(v)) : String(v));
     } else if (i.type === "boolean") {
       const on = v === true;
       if (!on && i.default !== true) continue;

@@ -569,7 +569,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   ]);
   const w = lightboxItemOf(ITEMS[3]);
   check("(l) a bar row: no Run row, the size, no workflow link", [w.info.map((r) => `${r.label}: ${r.value}`), w.link], [
-    ["Date: 8 Oct", "Output: 1280 × 720 · 16:9", "Length: 0:14", "Cost: ≈ $1.71 · your key", "File: output_0.mp4"],
+    ["Date: 8 Oct", "Output: 720p · 16:9", "Length: 0:14", "Cost: ≈ $1.71 · your key", "File: output_0.mp4"],
     null,
   ]);
   const p = lightboxItemOf(ITEMS[5]);

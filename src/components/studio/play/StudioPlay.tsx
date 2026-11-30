@@ -544,7 +544,7 @@ export default function StudioPlay({ studio, videoModels }: {
   // the folded Settings row names the chosen options (resolution, length…), at most three
   const setsLine = (panel?.settings ?? [])
     .filter((r) => !isShapeField(r.field) && r.field.options?.length)
-    .map((r) => r.field.options!.find((o) => String(o.value) === String(formValues[r.field.name]))?.label ?? "")
+    .map((r) => r.options.find((o) => String(o.value) === String(formValues[r.field.name]))?.label ?? "") // SZ1: the row's labels (a size reads its class)
     .filter(Boolean)
     .slice(0, 3)
     .join(" · ");

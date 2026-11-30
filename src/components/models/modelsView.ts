@@ -11,6 +11,11 @@
 
 import type { CatalogEntry, CatalogModel, FieldSpec, ModelEstimate, PriceRow } from "@/lib/models/types";
 import { readRunParams } from "@/lib/models/types";
+import { classicLabels, classicText, isSizeField, sizeKindOf } from "@/lib/models/sizeClass";
+
+/** a price tier's name as people read it (SZ1): a size inside it its class ("Low · 1024×1536" → "Low · 1K", "768P" →
+ *  "720p") on a picture or video model; anything else as written */
+export const tierText = (label: string, kind: string | null | undefined): string => (kind === "image" || kind === "video" ? classicText(label, kind) : label);
 import type { Job } from "@/lib/jobs";
 
 // ── the copy ──
@@ -243,10 +248,23 @@ export function controlOf(f: FieldSpec): Control {
 /** the fields the form shows (hidden ones never) */
 export const visibleFields = (fields: readonly FieldSpec[]): FieldSpec[] => fields.filter((f) => !f.hidden);
 
-/** an option's label: the schema's, a numeric duration gets " s" ("5 s"; "Smart" stays) */
-export function optionLabel(f: FieldSpec, o: { value: string | number; label: string }): string {
+/** an option's label: the schema's, a numeric duration gets " s" ("5 s"; "Smart" stays); a size or resolution its
+ *  class (SZ1: "2K", "720p" — lib/models/sizeClass; `kind` = the model's, else read from the options) */
+export function optionLabel(f: FieldSpec, o: { value: string | number; label: string }, kind?: string | null): string {
   if (f.name === "duration" && typeof o.value === "number" && o.value > 0 && /^\d+$/.test(o.label)) return `${o.label} s`;
+  if (isSizeField(f.name) && f.options?.length) {
+    const i = f.options.indexOf(o as (typeof f.options)[number]);
+    const at = i >= 0 ? i : f.options.findIndex((x) => String(x.value) === String(o.value));
+    if (at >= 0) return classicLabels(f.options, sizeKindOf(f.options, kind), f.name)[at].label;
+  }
   return o.label;
+}
+
+/** an option's hover tip: what the model calls it, when its label is a size class ("2160×2880 px", "768P") — else null */
+export function optionTitle(f: FieldSpec, o: { value: string | number; label: string }, kind?: string | null): string | null {
+  if (!isSizeField(f.name) || !f.options?.length) return null;
+  const at = f.options.findIndex((x) => String(x.value) === String(o.value));
+  return at >= 0 ? classicLabels(f.options, sizeKindOf(f.options, kind), f.name)[at].title : null;
 }
 
 const json = (v: unknown) => JSON.stringify(v, null, 2);
@@ -501,7 +519,7 @@ const countWord = (n: number) => (Number.isInteger(n) ? n.toLocaleString("en-US"
  *  priced when it runs". No model or no answer yet: "—". */
 export function costView(model: CatalogModel | null, estimate: ModelEstimate | null | undefined, values: FormValues): { big: string; note: string } {
   if (!model || !estimate) return { big: "—", note: "" };
-  if (!(estimate.usd > 0)) return { big: "per run", note: `${estimate.row || "No listed price"} · priced when it runs` };
+  if (!(estimate.usd > 0)) return { big: "per run", note: `${estimate.row ? tierText(estimate.row, model.kind) : "No listed price"} · priced when it runs` };
   const smart = durationOf(model, values) === -1;
   const big = `${smart ? "≤ " : estimate.estimated ? "≈ " : ""}${fmtCost(estimate.usd)}`;
   const row: PriceRow | undefined = model.price.rows.find((r) => r.label === estimate.row);
@@ -519,19 +537,19 @@ export function costView(model: CatalogModel | null, estimate: ModelEstimate | n
   else if (unit === "/mp") qty = `${countWord(estimate.units)} MP`;
   const rateText = `${fmtRate(rate)} ${unitWord(row?.unit ?? estimate.unit)}${qty ? ` × ${qty}` : ""}`;
   const quoted = estimate.quoted ? (estimate.partial ? "quoted on your key · estimated from the clip" : "quoted on your key") : null;
-  return { big, note: [estimate.row || null, rateText, quoted].filter(Boolean).join(" · ") };
+  return { big, note: [estimate.row ? tierText(estimate.row, model.kind) : null, rateText, quoted].filter(Boolean).join(" · ") };
 }
 
 export type TierRow = { label: string; full: string; price: string; on: boolean };
 /** the price tiers, the estimate's one on (the first row of that label) */
-export function tierRows(model: Pick<CatalogModel, "price"> | null, estimate: ModelEstimate | null | undefined): TierRow[] {
+export function tierRows(model: (Pick<CatalogModel, "price"> & { kind?: string | null }) | null, estimate: ModelEstimate | null | undefined): TierRow[] {
   if (!model) return [];
   let lit = false;
   return model.price.rows.map((r) => {
     const on = !lit && !!estimate && r.label === estimate.row;
     if (on) lit = true;
     return {
-      label: r.label,
+      label: tierText(r.label, model.kind),
       full: r.label + (r.estimated ? " · estimated" : ""),
       price: r.usd > 0 ? `${fmtRate(r.usd)} ${unitWord(r.unit)}` : "per run",
       on,

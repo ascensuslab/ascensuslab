@@ -19,6 +19,7 @@ import {
   LIKE_PICTURE, SHAPE_USES, followsPicture, nearestShape, ratioOf, shapeKeyOf, shapeOf, shapeRank, startShapeOf, type ShapeKind, type StudioValue,
 } from "@/lib/studio/play";
 import { Seg } from "@/components/blueprints/bits";
+import { classicLabels, sizeKindOf, type SizeKind } from "@/lib/models/sizeClass";
 
 type Opt = { value: string | number; label: string };
 type Group = { key: string; label: string; r: number | null; opts: Opt[]; use: string | null; at: number };
@@ -59,10 +60,19 @@ const area = (o: Opt) => {
   const s = shapeOf(o.value);
   return s ? s.w * s.h : 0;
 };
-const sizeLabel = (o: Opt) => {
-  const s = shapeOf(o.value);
-  return s && String(o.value).match(/[*x×]/) ? `${s.w}×${s.h}` : o.label;
+// SZ1 (2026-11-30, Adam: classic resolution names only): a size reads its class — pictures 1K / 2K / 4K, videos 480p …
+// 4K (lib/models/sizeClass) — the pixels only in its tooltip; two of one class in a shape: "2K", "2K+"
+type Shown = { label: string; title: string | null };
+const shownOf = (opts: readonly Opt[], kind: SizeKind, field: string): Map<Opt, Shown> => {
+  const ls = classicLabels(opts, kind, field);
+  return new Map(opts.map((o, i) => [o, ls[i]]));
 };
+/** a tile tip's sizes: "4K (2160×2880) · 1K (768×1024)" */
+const tipSizes = (opts: readonly Opt[], shown: Map<Opt, Shown>) =>
+  opts.map((o) => {
+    const x = shown.get(o)!;
+    return x.title ? `${x.label} (${x.title.replace(/ px$/, "")})` : x.label;
+  }).join(" · ");
 
 export default function ShapePicker({ field, value, first, onPick, noPicture, kind, start }: {
   field: FieldSpec;
@@ -91,6 +101,14 @@ export default function ShapePicker({ field, value, first, onPick, noPicture, ki
     }
   }
   for (const g of groups) g.opts.sort((a, b) => area(b) - area(a));
+  const sizeKind = sizeKindOf(opts, kind);
+  // a shape's sizes told apart within the shape; a tile that is not a shape ("1.5K", "auto") reads as the list's
+  const shown = new Map<Opt, Shown>();
+  for (const g of groups) if (g.r !== null) for (const [o, x] of shownOf(g.opts, sizeKind, field.name)) shown.set(o, x);
+  const loose = groups.filter((g) => g.r === null).flatMap((g) => g.opts);
+  for (const [o, x] of shownOf(loose, sizeKind, field.name)) shown.set(o, x);
+  for (const g of groups) if (g.r === null) g.label = shown.get(g.opts[0])!.label;
+  const sizeLabel = (o: Opt) => shown.get(o)?.label ?? o.label;
   groups.sort((a, b) => a.at - b.at); // stable: the rest keep the model's order
 
   const follows = !noPicture && followsPicture(field);
@@ -161,7 +179,7 @@ export default function ShapePicker({ field, value, first, onPick, noPicture, ki
             const rank = curGroup && !like ? Math.max(0, curGroup.opts.indexOf(curOpt!)) : 0;
             onPick(g.opts[Math.min(rank, g.opts.length - 1)].value);
           };
-          const sizes = g.opts.map(sizeLabel).join(" · ");
+          const sizes = tipSizes(g.opts, shown);
           return [
             i === picAt ? picTile : null,
             <button key={g.key} type="button" className={on ? "on" : undefined} aria-pressed={on} onClick={pick} {...tipProps(g.key, g.label, g.use, sizes !== g.label ? sizes : null)}>
@@ -173,20 +191,24 @@ export default function ShapePicker({ field, value, first, onPick, noPicture, ki
         {picAt < 0 ? picTile : null}
       </div>
       {tip ? <TipPop key={tip.id} tip={tip} /> : null}
-      {like && resolved ? <div className="st-shapenote">Like picture 1: {sizeLabel(resolved)}</div> : null}
+      {like && resolved ? (
+        <div className="st-shapenote" title={shown.get(resolved)?.title ?? undefined}>
+          Like picture 1: {sizeLabel(resolved)}
+        </div>
+      ) : null}
       {!like && curGroup && curGroup.opts.length > 1 ? (
         <div className="st-shapesize">
           <span className="l">Size</span>
           {noPicture ? (
             <div className="pg-seg" role="group" aria-label={`${field.label} size`}>
               {curGroup.opts.map((o) => (
-                <button key={String(o.value)} type="button" aria-pressed={o === curOpt} className={o === curOpt ? "on" : undefined} onClick={() => onPick(o.value)}>
+                <button key={String(o.value)} type="button" aria-pressed={o === curOpt} className={o === curOpt ? "on" : undefined} title={shown.get(o)?.title ?? undefined} onClick={() => onPick(o.value)}>
                   {sizeLabel(o)}
                 </button>
               ))}
             </div>
           ) : (
-            <Seg label={`${field.label} size`} value={String(curOpt!.value)} options={curGroup.opts.map((o) => ({ value: String(o.value), label: sizeLabel(o) }))} onPick={(x) => onPick(curGroup.opts.find((o) => String(o.value) === x)!.value)} />
+            <Seg label={`${field.label} size`} value={String(curOpt!.value)} options={curGroup.opts.map((o) => ({ value: String(o.value), label: sizeLabel(o), title: shown.get(o)?.title ?? undefined }))} onPick={(x) => onPick(curGroup.opts.find((o) => String(o.value) === x)!.value)} />
           )}
         </div>
       ) : null}
