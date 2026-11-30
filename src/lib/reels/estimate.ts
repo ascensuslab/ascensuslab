@@ -1,7 +1,6 @@
 // The reel's money, pure (RL1c → RP1, 2026-11-30). `upTo` counts an estimate only up to the step a run stops after (the
 // launcher's and the Reels page's "up to the cut-out"); `reelPricesOf` reads the three figures the Reels page shows
-// from the reel workflow's estimate: a reel up to its cut-out, a change of outfit (one Seedream swap + one cut-out),
-// and Wan 3.0 Prime per second at 480p and 720p (the estimate prices the video at the longest clip, REEL_MAX_SECONDS).
+// from the reel workflow's estimate: a reel up to its cut-out and Wan 3.0 Prime per second at 480p and 720p (the estimate prices the video at the longest clip, REEL_MAX_SECONDS).
 
 /** the estimate counted only up to `stopAfter` (the steps after it never run before the run is continued). Pure. */
 export function upTo<E extends { usd: number; llmUsd: number; paidUsd: number; steps: { key: string; usd: number; kind: string }[]; text: string }>(est: E, order: string[], stopAfter: string | null): E {
@@ -23,8 +22,6 @@ export const REEL_RESOLUTIONS: readonly ReelResolution[] = ["480p", "720p"];
 export type ReelPrices = {
   /** one reel, from the trim to the cut-out (three Neon calls, the depth map, one swap, the cut-out) */
   cutout: number;
-  /** a change of outfit: one Seedream swap + one cut-out */
-  outfit: number;
   /** Wan 3.0 Prime, per second of the clip */
   perSecond: Record<ReelResolution, number>;
 };
@@ -42,7 +39,6 @@ export function reelPricesOf(order: string[], byRes: Record<ReelResolution, { st
   const perSecond = (steps: StepEst[]) => r6(usdOf(steps, (k) => k === "video") / Math.max(1, maxSeconds));
   return {
     cutout: usdOf(s480, (k) => before.has(k)),
-    outfit: usdOf(s480, (k) => k === "swaps" || k === "cutout"),
     perSecond: { "480p": perSecond(s480), "720p": perSecond(byRes["720p"].steps) },
   };
 }

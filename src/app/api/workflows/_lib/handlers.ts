@@ -743,7 +743,7 @@ export function runDefinitionRoute(req: Request, given?: Given): Promise<Respons
   });
 }
 
-/** RP1 (2026-11-30): the Reels page's runs — a system workflow that is not a built-in (the reel, the outfit change:
+/** RP1 (2026-11-30): the Reels page's runs — a system workflow that is not a built-in (the reel:
  *  src/lib/reels/workflow.ts) run through THE ORDER (the keys, the member's cap, the worker), as the launcher's rows are
  *  made. `body` is the run route's ({ inputs, items?, concurrency?, stopAfter?, characterId?, note?, dryRun? }); the
  *  caller (src/lib/reels/server.ts) built it from checked values. */

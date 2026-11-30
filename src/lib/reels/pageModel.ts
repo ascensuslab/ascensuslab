@@ -4,7 +4,7 @@
 // page shows. The server (src/lib/reels/server.ts) builds the answer with `cardOf`; the page (components/reels) reads it.
 //   1 Start: a character with her four reel pictures (set once) + reels → "Make cut-outs" (a batch of the reel workflow,
 //     one take, three Neon calls, paused after the cut-out; the price shown first).
-//   2 Check: each reel's frame | swap | cut-out → OK / Skip, or a new swap with other clothes (Change outfit).
+//   2 Check: each reel's frame | swap | cut-out → OK / Skip.
 //   3 Videos: the OK'd reels → Wan 3.0 Prime at 480p or 720p, the price first; the videos on the page.
 import type { ReelPrices, ReelResolution } from "./estimate";
 
@@ -20,23 +20,11 @@ export type SetupOrigin = "saved" | "last-run";
 
 export type CheckVerdict = "ok" | "skip";
 
-/** an outfit change of one reel (its own run) */
-export type OutfitTry = {
-  id: string;
-  outfit: string;
-  picture: string | null;
-  status: string;
-  swap: string | null;
-  cutout: string | null;
-  error: string | null;
-  at: string;
-};
-
 /** where a reel stands, in the page's words */
 export type CardStage =
   | "waiting" // queued: the batch admits it when a place frees up
   | "working" // up to the cut-out
-  | "check" // paused at the cut-out: OK / Skip / Change outfit
+  | "check" // paused at the cut-out: OK / Skip
   | "rendering" // continued: Wan is making the video
   | "done" // the video is there
   | "left-out" // Neon said the reel can't be used (2 people, from behind …)
@@ -55,20 +43,14 @@ export type ReelCard = {
   error: string | null;
   keyframe: string | null;
   depth: string | null;
-  /** the swap and the cut-out the video will use (the reel's own, or the outfit kept) */
+  /** the swap and the cut-out the video will use */
   swap: string | null;
   cutout: string | null;
-  /** the reel's own swap and cut-out (before any outfit change) */
-  firstSwap: string | null;
-  firstCutout: string | null;
   video: string | null;
   /** the clip's whole seconds (Wan's duration) */
   seconds: number | null;
   resolution: ReelResolution;
   check: CheckVerdict | null;
-  /** the outfit run in use (null = her first swap) */
-  use: string | null;
-  outfits: OutfitTry[];
   /** what the reel has spent so far, USD */
   spent: number;
 };
@@ -136,27 +118,20 @@ export function cleanReason(e: string | null): string | null {
   return t || null;
 }
 
-/** the reels part of a run's params: { check, use, outfits: [...ids] } */
-export function reelsParams(v: unknown): { check: CheckVerdict | null; use: string | null } {
+/** the reels part of a run's params: { check } */
+export function reelsParams(v: unknown): { check: CheckVerdict | null } {
   const p = isObj(v) ? v : {};
-  const check = p.check === "ok" || p.check === "skip" ? p.check : null;
-  return { check, use: str(p.use) };
+  return { check: p.check === "ok" || p.check === "skip" ? p.check : null };
 }
 
 /** one reel's card. Pure. */
-export function cardOf(run: RunLite, steps: readonly StepLite[], outfits: readonly OutfitTry[]): ReelCard {
+export function cardOf(run: RunLite, steps: readonly StepLite[]): ReelCard {
   const by = new Map(steps.map((s) => [s.key, s]));
   const out = (k: string, f = "url") => {
     const s = by.get(k);
     return s && s.status === "done" && isObj(s.outputs) ? str(s.outputs[f]) : null;
   };
   const p = reelsParams(run.reels);
-  // the picked step and the cut-out keep the reel's own as `first` once an outfit was put in (server.ts applyOutfit)
-  const pickedOut = by.get("picked")?.outputs ?? null;
-  const cutOut = by.get("cutout")?.outputs ?? null;
-  const firstSwap = (isObj(pickedOut) && str(pickedOut.first)) || out("picked");
-  const firstCutout = (isObj(cutOut) && str(cutOut.first)) || out("cutout");
-  const used = p.use ? outfits.find((o) => o.id === p.use && o.status === "done" && o.swap && o.cutout) ?? null : null;
   const cutDone = by.get("cutout")?.status === "done";
   const video = out("video", "video") ?? out("video");
   const running = steps.find((s) => s.status === "running") ?? null;
@@ -179,16 +154,12 @@ export function cardOf(run: RunLite, steps: readonly StepLite[], outfits: readon
     error: stage === "left-out" || stage === "failed" ? cleanReason(run.error) : null,
     keyframe: out("keyframe"),
     depth: out("depth"),
-    swap: used ? used.swap : out("picked"),
-    cutout: used ? used.cutout : out("cutout"),
-    firstSwap,
-    firstCutout,
+    swap: out("picked"),
+    cutout: out("cutout"),
     video,
     seconds: isObj(sc) ? num(sc.clipSeconds) : null,
     resolution: run.resolution === "720p" ? "720p" : "480p",
     check: p.check,
-    use: used ? used.id : null,
-    outfits: [...outfits],
     spent: run.spent,
   };
 }
@@ -196,9 +167,8 @@ export function cardOf(run: RunLite, steps: readonly StepLite[], outfits: readon
 // ── what the page counts and prices ─────────────────────────────────────────────────────────────────────────────
 /** the cards waiting on the person: at the cut-out with no verdict yet */
 export const toCheck = (cards: readonly ReelCard[]) => cards.filter((c) => c.stage === "check" && c.check === null);
-/** the cards that go to video on the next press: OK'd at the cut-out, no outfit still being made */
-export const readyForVideo = (cards: readonly ReelCard[]) =>
-  cards.filter((c) => c.stage === "check" && c.check === "ok" && !c.outfits.some((o) => o.status === "queued" || o.status === "running"));
+/** the cards that go to video on the next press: OK'd at the cut-out */
+export const readyForVideo = (cards: readonly ReelCard[]) => cards.filter((c) => c.stage === "check" && c.check === "ok");
 /** the skipped ones the next press closes */
 export const skipped = (cards: readonly ReelCard[]) => cards.filter((c) => c.stage === "check" && c.check === "skip");
 

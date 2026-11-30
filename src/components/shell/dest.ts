@@ -2,7 +2,7 @@
 // THE CONTRACT:
 // - STRIP_GROUPS = the strip's five TOP tabs, in order: **Feed** (a plain tab → /feed) · **Create** (a group in two
 //   sections — SP1, 2026-11-27, Bartolic: "When you go to Create, you either want to do Image or Video": **Image** (Image
-//   Studio · Edit · Carousel) and **Video** (Video Studio · Reels · Blueprints — RP1); the menu lists the two, a hover on one opens its
+//   Studio · Edit · Carousel) and **Video** (Video Studio · Reels · Tutorials · Blueprints — RP1, TU1); the menu lists the two, a hover on one opens its
 //   pages beside it) · **Media** · **Playground** (a plain tab → /playground, between Media and Trending Hub) · · **Media** (a group: Characters · Saved · Library · History) · **Trending Hub** (a plain tab →
 //   /trending). A group's items ARE the STRIP_TABS entries (STRIP_TABS is the flat list of the eight pages — the palette
 //   and the goldens read it; destOf maps a path to one).
@@ -26,7 +26,7 @@
 
 import { BRAND } from "@/lib/brand";
 
-export type StripDest = "feed" | "studio" | "studio-video" | "edit" | "carousel" | "playground" | "blueprints" | "reels" | "characters" | "trending" | "saved" | "library" | "history" | "trash";
+export type StripDest = "feed" | "studio" | "studio-video" | "edit" | "carousel" | "playground" | "blueprints" | "reels" | "tutorials" | "characters" | "trending" | "saved" | "library" | "history" | "trash";
 
 /** One page of the strip (a plain tab's page, or an item of a group). */
 export type StripTab = { dest: StripDest; label: string; href: string };
@@ -45,6 +45,8 @@ export const STRIP_TABS: StripTab[] = [
   { dest: "blueprints", label: "Blueprints", href: "/blueprints" }, // the test page (2026-11-24, docs/BLUEPRINTS.md)
   // RP1 (2026-11-30 — Bartolic: "everything needs to be in one place easy to use"): the reel recipe for the managers
   { dest: "reels", label: "Reels", href: "/reels" },
+  // TU1 (2026-11-30 — Bartolic: "showcase the full aria video pipeline with full example exact input/outputs"): the recipes, by hand
+  { dest: "tutorials", label: "Tutorials", href: "/tutorials" },
   { dest: "characters", label: "Characters", href: "/characters" },
   { dest: "trending", label: "Trending Hub", href: "/trending" },
   { dest: "saved", label: "Saved", href: "/saved" },
@@ -96,7 +98,7 @@ const groupOfSections = (sections: StripSection[]) => ({ sections, ...groupOfIte
 /** Create's two parts (SP1): what you make — a picture or a video — and the pages for it */
 export const CREATE_SECTIONS: StripSection[] = [
   { key: "image", label: "Image", items: [tab("studio"), tab("edit"), tab("carousel")] },
-  { key: "video", label: "Video", items: [tab("studio-video"), tab("reels"), tab("blueprints")] },
+  { key: "video", label: "Video", items: [tab("studio-video"), tab("reels"), tab("tutorials"), tab("blueprints")] },
 ];
 /** the part of Create a page sits in (null = none) */
 export const sectionOf = (dest: StripDest | null): StripSection | null => CREATE_SECTIONS.find((x) => x.items.some((t) => t.dest === dest)) ?? null;
@@ -159,6 +161,7 @@ export function destOf(path: string): StripDest | null {
   if (under(p, "/models") || under(p, "/playground")) return "playground";
   if (under(p, "/blueprints")) return "blueprints";
   if (under(p, "/reels")) return "reels";
+  if (under(p, "/tutorials")) return "tutorials";
   if (under(p, "/characters")) return "characters";
   if (under(p, "/trending")) return "trending";
   if (under(p, "/saved")) return "saved";

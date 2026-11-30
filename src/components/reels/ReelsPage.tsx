@@ -3,15 +3,14 @@
 // Reels (RP1, 2026-11-30 — Bartolic: "everything needs to be in one place easy to use", for the managers): the approved
 // reel recipe on one page. 1 Start: her four reel pictures (set once) + reels from a Saved folder (or Saved / Trending's
 // selection) → Make cut-outs (one batch, one swap take, three Neon calls, paused after the cut-out; the price on the
-// button). 2 Check: each reel's frame | swap | cut-out → OK / Skip, or Change outfit (a new swap with other clothes, a
-// real generation). 3 Videos: the OK'd reels → Wan 3.0 Prime at 480p or 720p (the price on the button), the videos on
+// button). 2 Check: each reel's frame | swap | cut-out → OK / Skip (a reel to redo is skipped; nothing changes on its
+// own). 3 Videos: the OK'd reels → Wan 3.0 Prime at 480p or 720p (the price on the button), the videos on
 // their cards. The rules: src/lib/reels/pageModel.ts; the server: src/lib/reels/server.ts and /api/reels/*.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { characterAvatar, fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
 import { REEL_MAX_SECONDS } from "@/lib/reels/definition";
 import { REEL_RESOLUTIONS, moneyWords, type ReelResolution } from "@/lib/reels/estimate";
-import { OUTFIT_MAX } from "@/lib/reels/outfit";
 import {
   batchLine, readHandOff, readyForVideo, skipped, toCheck, videoPrice,
   type ReelBatch, type ReelCard, type ReelSetup, type ReelsAnswer,
@@ -139,7 +138,7 @@ export default function ReelsPage() {
   }, [chars, data, charId]);
 
   // live: every 8 s while something is being made, else every minute
-  const live = !!data?.batches.some((b) => b.cards.some((c) => c.stage === "waiting" || c.stage === "working" || c.stage === "rendering" || c.outfits.some((o) => o.status === "queued" || o.status === "running")));
+  const live = !!data?.batches.some((b) => b.cards.some((c) => c.stage === "waiting" || c.stage === "working" || c.stage === "rendering"));
   useEffect(() => {
     const t = window.setInterval(() => {
       if (document.visibilityState === "visible") void load();
@@ -502,7 +501,7 @@ function BatchView({ batch, prices, onChanged }: { batch: ReelBatch; prices: Non
       </div>
       {cards.length ? (
         <div className="rl-grid">
-          {cards.map((c) => <CardView key={c.id} card={c} prices={prices} onChanged={onChanged} />)}
+          {cards.map((c) => <CardView key={c.id} card={c} onChanged={onChanged} />)}
         </div>
       ) : (
         <p className="rl-note pad">Nothing here.</p>
@@ -512,10 +511,8 @@ function BatchView({ batch, prices, onChanged }: { batch: ReelBatch; prices: Non
 }
 
 // ── one reel ────────────────────────────────────────────────────────────────────────────────────────────────────
-function CardView({ card, prices, onChanged }: { card: ReelCard; prices: NonNullable<ReelsAnswer["prices"]>; onChanged: () => Promise<void> }) {
+function CardView({ card, onChanged }: { card: ReelCard; onChanged: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
-  const [outfitOpen, setOutfitOpen] = useState(false);
-  const outfitBtn = useRef<HTMLButtonElement>(null);
 
   const post = async (body: Record<string, unknown>) => {
     setBusy(true);
@@ -528,7 +525,6 @@ function CardView({ card, prices, onChanged }: { card: ReelCard; prices: NonNull
       setBusy(false);
     }
   };
-  const making = card.outfits.some((o) => o.status === "queued" || o.status === "running");
   const atCheck = card.stage === "check";
   const cls = `rl-card s-${card.stage}${card.check ? ` v-${card.check}` : ""}`;
 
@@ -547,7 +543,7 @@ function CardView({ card, prices, onChanged }: { card: ReelCard; prices: NonNull
     body = (
       <div className="rl-pics">
         <Pic url={card.keyframe} label="Reel" />
-        <Pic url={card.swap} label={card.use ? "New outfit" : "Swap"} />
+        <Pic url={card.swap} label="Swap" />
         <Pic url={card.cutout} label="Cut-out" checker />
       </div>
     );
@@ -575,39 +571,16 @@ function CardView({ card, prices, onChanged }: { card: ReelCard; prices: NonNull
       {body}
       {card.error ? <p className="rl-why">{card.error}</p> : null}
 
-      {card.outfits.length && atCheck ? (
-        <div className="rl-outfits" aria-label="Outfits">
-          <button type="button" className={`o${card.use === null ? " on" : ""}`} onClick={() => void post({ verdict: card.check, use: null })} disabled={busy} title="Her first swap">
-            {card.firstCutout ? <img src={thumbUrl(card.firstCutout, 200)} alt="" onError={thumbFallback} /> : null}
-            <span>First</span>
-          </button>
-          {card.outfits.map((o, i) => (
-            <button key={o.id} type="button" className={`o${card.use === o.id ? " on" : ""}${o.status !== "done" ? " wait" : ""}`} title={o.error ?? o.outfit}
-              disabled={busy || o.status !== "done" || !o.cutout} onClick={() => void post({ verdict: card.check, use: o.id })}>
-              {o.cutout ? <img src={thumbUrl(o.cutout, 200)} alt="" onError={thumbFallback} /> : null}
-              <span>{o.status === "done" ? `Outfit ${i + 1}` : o.status === "failed" ? "Failed" : "Making"}</span>
-            </button>
-          ))}
-        </div>
-      ) : null}
-
       {atCheck ? (
         <div className="rl-acts">
           {card.check === null ? (
             <>
-              <button type="button" className="rl-quiet ok" disabled={busy || making} onClick={() => void post({ verdict: "ok" })}>OK</button>
+              <button type="button" className="rl-quiet ok" disabled={busy} onClick={() => void post({ verdict: "ok" })}>OK</button>
               <button type="button" className="rl-quiet" disabled={busy} onClick={() => void post({ verdict: "skip" })}>Skip</button>
             </>
           ) : (
             <button type="button" className="rl-quiet" disabled={busy} onClick={() => void post({ verdict: null })}>Undo {card.check === "ok" ? "OK" : "Skip"}</button>
           )}
-          <span className="sp" />
-          <button ref={outfitBtn} type="button" className="rl-quiet" aria-expanded={outfitOpen} disabled={busy || making} onClick={() => setOutfitOpen((o) => !o)}>
-            {making ? "Making outfit" : "Change outfit"}
-          </button>
-          <AnchoredPop anchor={outfitBtn} open={outfitOpen} onClose={() => setOutfitOpen(false)} align="right" className="rl-outfit-pop" role="dialog" label="Change outfit">
-            <OutfitForm card={card} price={prices.outfit} onDone={async () => { setOutfitOpen(false); await onChanged(); }} />
-          </AnchoredPop>
         </div>
       ) : null}
 
@@ -617,59 +590,5 @@ function CardView({ card, prices, onChanged }: { card: ReelCard; prices: NonNull
         </div>
       ) : null}
     </article>
-  );
-}
-
-function OutfitForm({ card, price, onDone }: { card: ReelCard; price: number; onDone: () => Promise<void> }) {
-  const [text, setText] = useState("");
-  const [picture, setPicture] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const file = useRef<HTMLInputElement>(null);
-  const go = async () => {
-    setBusy(true);
-    try {
-      await api("/api/reels/outfit", { method: "POST", body: JSON.stringify({ run: card.id, outfit: text, ...(picture ? { picture } : {}) }) });
-      toast({ kind: "ok", title: "New outfit started", detail: "A new swap and cut-out, about 2 minutes. Pick the one you want on the card." });
-      await onDone();
-    } catch (e) {
-      toast({ kind: "err", title: "Not started", detail: e instanceof Error ? e.message : String(e) });
-    } finally {
-      setBusy(false);
-    }
-  };
-  const onFile = async (files: FileList | null) => {
-    const f = files?.[0];
-    if (!f) return;
-    setBusy(true);
-    try {
-      const [pic] = await uploadPics([f]);
-      if (pic) setPicture(pic.url);
-    } finally {
-      setBusy(false);
-      if (file.current) file.current.value = "";
-    }
-  };
-  return (
-    <div className="rl-outfit">
-      <div className="h">Change outfit</div>
-      <label className="rl-lab" htmlFor={`of-${card.id}`}>What she wears</label>
-      <textarea id={`of-${card.id}`} rows={3} maxLength={OUTFIT_MAX} value={text} placeholder="a white fitted tank top and light blue low-rise jeans" onChange={(e) => setText(e.target.value)} />
-      <div className="row">
-        {picture ? (
-          <span className="pic">
-            <img src={thumbUrl(picture, 200)} alt="Outfit" onError={thumbFallback} />
-            <button type="button" className="x" aria-label="Remove the outfit picture" title="Remove" onClick={() => setPicture(null)}>×</button>
-          </span>
-        ) : (
-          <button type="button" className="rl-quiet sm" onClick={() => file.current?.click()} disabled={busy}>Add an outfit picture</button>
-        )}
-        <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => void onFile(e.target.files)} />
-        <span className="sp" />
-        <button type="button" className="rl-main sm" disabled={busy || (!text.trim() && !picture)} onClick={go}>
-          New swap <span className="price">{moneyWords(price)}</span>
-        </button>
-      </div>
-      <p className="rl-note">The same frame and pose, a real new swap with these clothes, then a new cut-out.</p>
-    </div>
   );
 }

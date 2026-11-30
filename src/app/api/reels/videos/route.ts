@@ -8,8 +8,7 @@ import { bodyOf, json, reelsFail } from "../_lib";
 
 // Reels · Make videos (RP1, 2026-11-30): POST { batch, resolution: "480p" | "720p", runs?: [<reel run id>], dryRun? }
 //   → { started, closed, failed, usd } (dryRun: { count, skip, usd } and nothing done).
-// The batch's reels OK'd at the check (or those of `runs`) go on to Wan 3.0 Prime at that resolution, each with the
-// swap kept (an outfit change put in); the skipped ones are closed (cancelled: nothing more is spent). The price = the
+// The batch's reels OK'd at the check (or those of `runs`) go on to Wan 3.0 Prime at that resolution; the skipped ones are closed (cancelled: nothing more is spent). The price = the
 // clips' whole seconds × Wan's price a second; a member's daily cap counts it. Paid: the price is on the page's button.
 
 export const maxDuration = 120;
