@@ -51,3 +51,14 @@ lookahead) took a 1080×1920 trim to ≈ 630 MB on the task's default small-1x (
 
 **Gates.** tsc 0 · lint 0 errors · wan:golden 7/7 · reels:golden 86/86 · worker 82 (+3: the machine asked for, none by
 default, runMachine) · nodes 287 · parity 536 · builtins 320 · routes 237 · presets 131 · catalog 55 · mcp:workflows 142.
+
+## RL1c · the launcher runs 100 reels as one batch, swaps only (2026-11-30)
+
+Bartolic, after the 2-reel test: *"looks good for aria i think we can go with 100 reels tbh, go ahead and make them
+just the swaps now please"*. `scripts/reels-run.mts` gains `--stop-after <step>` (each run pauses after that step;
+`cutout` = everything up to Bria's cut-out, nothing of Wan; the estimate counts only those steps), `--batch
+[--concurrency 8]` (ONE batch run, a child per reel, ≤ 100, ≤ 8 at a time: queued children wait for the batch to admit
+them, so the minute tick never re-wakes 90 waiting runs) and `--reels-file` (one URL per line). Each child is labelled
+`<post id> · @<account>`. The approved test's per-reel cost before Wan: ≈ $0.23 (Neon ≈ $0.12, Seedream 2 takes
+$0.083, Bria $0.02, depth $0.002). Continuing the paused batch (or one child) renders Wan for what was approved.
+Gates: tsc 0 · lint 0 errors · reels:golden 90/90. Scripts only: the app and the worker are unchanged.

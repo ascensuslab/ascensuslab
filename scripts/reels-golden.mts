@@ -8,7 +8,8 @@
 //   S  the scene check (usable / people / face → "Left out: …"; t inside the clip; whole seconds 2–14), the caption box
 //      (Neon's fractions → one padded box in pixels), the media node's box + blur filter (= the batch's for its box)
 //   P  the take: a person's pick, else Neon's (counted over the takes it was sent), else the first that came back
-//   E  the launcher's settings loader (scripts/reels-run.mts envValue): inline comments and quotes as dotenv reads them
+//   E  the launcher (scripts/reels-run.mts): its settings loader (inline comments and quotes as dotenv reads them), a
+//      reel's label, the estimate counted up to --stop-after
 //   npm run reels:golden        exit 0 = all passed; otherwise the failures, exit 1
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -107,6 +108,17 @@ throws(() => pickTake({ urls: [null, null], sent: [] }), /Every swap take failed
 const { envValue } = (await import(new URL("./reels-run.mts", import.meta.url).href)) as { envValue: (raw: string) => string };
 ok(envValue(" abc123 # the service key") === "abc123" && envValue('"a # b"  # note') === "a # b" && envValue("'x'") === "x", "E inline comments and quotes");
 ok(envValue("https://x.example/a#b") === "https://x.example/a#b" && envValue("") === "", "E a # inside a value stays");
+const { reelLabel, upTo } = (await import(new URL("./reels-run.mts", import.meta.url).href)) as {
+  reelLabel: (u: string) => string;
+  upTo: <E extends { usd: number; llmUsd: number; paidUsd: number; steps: { key: string; usd: number; kind: string }[]; text: string }>(e: E, order: string[], stop: string | null) => E;
+};
+ok(reelLabel("https://storage.ascensuslab.com/trends/profiles/instagram_hyerks/DUGb_lpjdil.mp4") === "DUGb_lpjdil · @hyerks" && reelLabel("https://storage.ascensuslab.com/trends/profiles/tiktok_more.alisaa/7706070901078478102.mp4") === "7706070901078478102 · @more.alisaa", "E a reel's label: its id and account");
+const EST = { usd: 2.5, llmUsd: 0.2, paidUsd: 2.3, text: "", steps: [{ key: "trim", kind: "media", usd: 0 }, { key: "scene", kind: "llm", usd: 0.1 }, { key: "swaps", kind: "model", usd: 0.08 }, { key: "cutout", kind: "model", usd: 0.02 }, { key: "judge", kind: "llm", usd: 0.1 }, { key: "video", kind: "model", usd: 2.2 }] };
+const ORDER = ["trim", "scene", "swaps", "judge", "cutout", "video"];
+const cut = upTo(EST, ORDER, "cutout");
+ok(cut.usd === 0.3 && cut.llmUsd === 0.2 && Math.abs(cut.paidUsd - 0.1) < 1e-9 && cut.steps.length === 5 && !cut.steps.some((x) => x.key === "video"), `E the estimate until the cut-out: $${cut.usd}`);
+ok(upTo(EST, ORDER, null) === EST && upTo(EST, ORDER, "nope") === EST, "E no stop: the whole estimate");
+ok(reelWorkflow().definition.steps.some((x) => x.key === "cutout") && keys.indexOf("cutout") < keys.indexOf("video"), "E the cut-out comes before Wan (--stop-after cutout renders nothing)");
 
 if (fails.length) {
   console.log(`reels golden: ${pass} passed, ${fails.length} FAILED`);
