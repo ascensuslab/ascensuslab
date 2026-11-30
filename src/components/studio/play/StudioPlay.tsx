@@ -7,7 +7,7 @@
 // the try on show and every Studio try below it. A Generate is the Playground's one-step run with the page stamped on
 // it (src/lib/studio/play.ts), so its results show "Open in Studio" and open here again (?open=<run>).
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { modelLabel } from "@/lib/blueprints";
@@ -23,6 +23,7 @@ import {
   TRIES, triesByTemplate, characterOfMedia, isShapeField, kindOfUrl, newDraft, openedDraft, picNumbers, readDraft, SMART_DURATION, ratioOf, sentSettings, stampOf, studioAuto, studioDefaults, studioShown, studioShownSettings, studioNoteOf, picUsed, usedPictures, withPicture, LAST_STUDIO_KEY, STUDIO_DEFAULT_MODEL, STUDIO_PATH, studioKindOf,
   type StudioDraft, type StudioKind, type StudioPic,
 } from "@/lib/studio/play";
+import { studioFieldsOf, wan27FollowsPicture } from "@/lib/studio/freeSize";
 import { thumbUrl } from "@/lib/thumb";
 import { WorkflowsApiError, getRun, runDefinition, type RunStartAnswer } from "@/lib/workflows/client";
 import { modelDefinition } from "@/lib/workflows/oneStep";
@@ -213,7 +214,9 @@ export default function StudioPlay({ studio, videoModels }: {
       live = false;
     };
   }, [modelId]);
-  const model = info && info.id === modelId ? info.a?.model ?? null : null;
+  const model0 = info && info.id === modelId ? info.a?.model ?? null : null;
+  // FM1: a free-text size ("W*H") becomes the Studio's formats × 1K / 2K / 4K (lib/studio/freeSize); the Playground keeps the raw field
+  const model = useMemo(() => (model0 ? { ...model0, fields: studioFieldsOf(model0.id, model0.fields, model0.kind === "video" ? "video" : "image") } : null), [model0]);
   const infoErr = info && info.id === modelId ? info.err : null;
 
   const character = characters?.find((c) => c.id === draft?.characterId) ?? null;
@@ -784,7 +787,10 @@ export default function StudioPlay({ studio, videoModels }: {
                             <ShapePicker field={row.field} value={settings[row.field.name]} first={firstSize} kind={kind} start onPick={(v) => setSetting(row.field.name, v)} />
                           </div>
                         ) : (
-                          <Setting key={row.field.name} row={row} value={formValues[row.field.name]} phone={phone} onValue={(v) => setSetting(row.field.name, v)} />
+                          <Fragment key={row.field.name}>
+                            <Setting row={row} value={formValues[row.field.name]} phone={phone} onValue={(v) => setSetting(row.field.name, v)} />
+                            {row.field.name === "size" && model && wan27FollowsPicture(model.id) ? <div className="st-shapenote st-fmtnote">Format follows picture 1</div> : null}
+                          </Fragment>
                         ),
                       )}
                     </div>

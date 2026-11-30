@@ -19,6 +19,8 @@ import { imageFamilyByKey, imageFamilyOf, imageVersionOf } from "@/lib/models/im
 import { modelKeyOf, modelsOf, variantLabels } from "@/lib/models/engineVariants";
 import type { CatalogEntry } from "@/lib/models/types";
 import { engineChoicesFor, engineFamily, fitsKind, templateKindOf } from "@/lib/studio/templateKind";
+import { FREE_SHAPES, freeSizeRule, obeys, studioFieldsOf, wan27FollowsPicture } from "@/lib/studio/freeSize";
+import { classicLabels, offeredSizeField, showsOddSize } from "@/lib/models/sizeClass";
 
 let pass = 0;
 let fail = 0;
@@ -303,7 +305,9 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
   for (const file of readdirSync(dir)) {
     const m = snap.models.find((e) => `${e.id.replaceAll("/", "-")}.json` === file);
     if (!m || !(imageListed(m) || takesPictures(m))) continue;
-    studio.set(m.id, { kind: m.kind === "video" ? "video" : "image", fields: normalizeSchema(m, JSON.parse(readFileSync(`${dir}/${file}`, "utf8"))).fields });
+    const k = m.kind === "video" ? "video" : "image";
+    // FM1: the Studio's view — a free-text size becomes its formats × classes (lib/studio/freeSize)
+    studio.set(m.id, { kind: k, fields: studioFieldsOf(m.id, normalizeSchema(m, JSON.parse(readFileSync(`${dir}/${file}`, "utf8"))).fields, k) });
   }
   /** what the Studio shows and sends for a model, `saved` = the page's (or an old try's) settings for it — as StudioPlay does */
   const studioOf = (id: string, saved: Record<string, string | number | boolean> = {}) => {
@@ -349,6 +353,69 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
   check("ST1 Qwen 3.0's seed (no random value) is not sent (was 0, a fixed seed); Grok: one picture, its best quality (medium)", [pick("qwen-image-3.0/edit", ["seed", "n"]), pick("xai/grok-imagine-image-2.0/edit", ["num_images", "quality"])], [{ seed: null, n: 1 }, { num_images: 1, quality: "medium" }]);
   check("ST1 a stale saved value for a hidden setting is ignored, a shown one is kept", pick("alibaba/wan-2.7-pro/image-edit", ["n", "thinking_mode", "seed", "size"], { n: 4, thinking_mode: false, seed: 7, size: "2048*2048" }), { n: 1, thinking_mode: true, seed: -1, size: "2048*2048" });
   check("ST1 GPT Image 2 with a saved quality low and JPEG: high and PNG", pick("openai/gpt-image-2-developer/edit", ["quality", "output_format"], { quality: "low", output_format: "jpeg" }), { quality: "high", output_format: "png" });
+
+  // ── FM1 (2026-11-30, Adam: every Image Studio model offers a format AND a size) — the free-text sizes ──
+  {
+    const raw = (id: string) => normalizeSchema(snap.models.find((e) => e.id === id)!, JSON.parse(readFileSync(`${dir}/${id.replaceAll("/", "-")}.json`, "utf8"))).fields.find((f) => f.name === "size")!;
+    const FREE = ["black-forest-labs/flux-2-pro/edit", "black-forest-labs/flux-2-pro/text-to-image", "minimax/h3-image-developer/edit", "minimax/h3-image-developer/text-to-image", "qwen-image-3.0/edit", "qwen-image-3.0/text-to-image", "qwen-image-3.0-pro/edit"];
+    const rules = Object.fromEntries(FREE.map((id) => [id, freeSizeRule(id, raw(id))]));
+    check("FM1 each free size's rules, as its schema states them (Flux: sides 256–2048 from the raw min/max; MiniMax: ×32, area 655,360–20,000,000, 1:3–3:1, sides 480–7712; Qwen 3.0 512*512–1440*1440 read BOTH ways: sides 512–1440 AND pixel count 512²–1440²; t2i …2048)", FREE.map((id) => {
+      const r = rules[id]!;
+      return [id, r.sep, r.step, r.side[0], r.side[1] === Infinity ? null : r.side[1], r.area[0], r.area[1] === Infinity ? null : r.area[1], +r.ratio[0].toFixed(4), r.ratio[1] === Infinity ? null : r.ratio[1]];
+    }), [
+      ["black-forest-labs/flux-2-pro/edit", "*", 16, 256, 2048, 1, null, 0, null],
+      ["black-forest-labs/flux-2-pro/text-to-image", "*", 16, 256, 2048, 1, null, 0, null],
+      ["minimax/h3-image-developer/edit", "*", 32, 480, 7712, 655360, 20000000, 0.3333, 3],
+      ["minimax/h3-image-developer/text-to-image", "*", 32, 480, 7712, 655360, 20000000, 0.3333, 3],
+      ["qwen-image-3.0/edit", "*", 16, 512, 1440, 262144, 2073600, 0, null],
+      ["qwen-image-3.0/text-to-image", "*", 16, 512, 2048, 262144, 4194304, 0, null],
+      ["qwen-image-3.0-pro/edit", "*", 16, 512, 1440, 262144, 2073600, 0, null],
+    ]);
+    const bad: string[] = [];
+    const by34: Record<string, string[]> = {};
+    for (const id of FREE) {
+      const f = studioFieldsOf(id, [raw(id)], "image")[0];
+      if (!f.options?.length) { bad.push(`${id}: no options`); continue; }
+      if (offeredSizeField(f, "image").options!.length !== f.options.length) bad.push(`${id}: SZ1b hides some`);
+      const seen = new Set<string>();
+      for (const o of f.options) {
+        const m = /^(\d+)\*(\d+)$/.exec(String(o.value));
+        if (!m) { bad.push(`${id} ${o.value}: not W*H`); continue; }
+        const w = Number(m[1]), h = Number(m[2]);
+        if (!obeys(rules[id]!, w, h)) bad.push(`${id} ${o.value}: breaks the schema`);
+        const key = ratioOf(w, h);
+        if (!FREE_SHAPES.some(([a, b]) => ratioOf(a, b) === key)) bad.push(`${id} ${o.value}: odd format ${key}`);
+        const [l] = classicLabels([{ value: o.value, label: o.label }], "image", "size");
+        if (!["1K", "2K", "4K"].includes(l.label) || showsOddSize(l.label)) bad.push(`${id} ${o.value}: label ${l.label}`);
+        if (seen.has(`${key}|${l.label}`)) bad.push(`${id} ${o.value}: twice ${key} ${l.label}`);
+        seen.add(`${key}|${l.label}`);
+        if (key === "3:4") (by34[id] ??= []).push(`${l.label} ${o.value}`);
+      }
+      if (f.default !== f.options[0].value || ratioOf(...(String(f.default).split("*").map(Number) as [number, number])) !== "3:4") bad.push(`${id}: default ${String(f.default)}`);
+    }
+    check("FM1 every (format, class) offered for a free size is W*H inside its schema's rules, reads 1K/2K/4K, one per class in a format", bad, []);
+    check("FM1 3:4 at each class (high → low)", by34, {
+      "black-forest-labs/flux-2-pro/edit": ["2K 1536*2048", "1K 880*1184"],
+      "black-forest-labs/flux-2-pro/text-to-image": ["2K 1536*2048", "1K 880*1184"],
+      "minimax/h3-image-developer/edit": ["4K 3552*4736", "2K 1760*2368", "1K 896*1184"],
+      "minimax/h3-image-developer/text-to-image": ["4K 3552*4736", "2K 1760*2368", "1K 896*1184"],
+      "qwen-image-3.0/edit": ["1K 1088*1440"],
+      "qwen-image-3.0/text-to-image": ["2K 1536*2048", "1K 880*1184"],
+      "qwen-image-3.0-pro/edit": ["1K 1088*1440"],
+    });
+    check("FM1 Qwen 3.0 / 3.0 Pro edit: every size valid under both readings of 512*512–1440*1440 (each side AND the pixel count); a format with only 1K gets its largest size", ["qwen-image-3.0/edit", "qwen-image-3.0-pro/edit"].map((id) => studioFieldsOf(id, [raw(id)], "image")[0].options!.map((o) => String(o.value)).filter((v) => { const [w, h] = v.split("*").map(Number); return !(w >= 512 && h >= 512 && w <= 1440 && h <= 1440 && w * h >= 512 * 512 && w * h <= 1440 * 1440); })), [[], []]);
+    check("FM1 the formats offered, in the Studio's order (Qwen 3.0 edit)", [...new Set(studioFieldsOf("qwen-image-3.0/edit", [raw("qwen-image-3.0/edit")], "image")[0].options!.map((o) => { const [w, h] = String(o.value).split("*").map(Number); return ratioOf(w, h); }))], ["3:4", "9:16", "1:1", "2:3", "4:3", "3:2", "16:9"]);
+    check("FM1 the Studio's fold for a free size: Size only; unset it sends 3:4 at the top class; a picked one as picked; picture 1 (1080×1920) → 9:16 at the top class", [
+      studioOf("qwen-image-3.0/edit").shown, pick("qwen-image-3.0/edit", ["size"]), pick("minimax/h3-image-developer/edit", ["size"]), pick("black-forest-labs/flux-2-pro/edit", ["size"]),
+      pick("minimax/h3-image-developer/edit", ["size"], { size: "2720*1536" }),
+      sentSettings(studio.get("minimax/h3-image-developer/edit")!.fields, { size: LIKE_PICTURE }, { w: 1080, h: 1920 }, "image").settings.size,
+    ], [["size"], { size: "1088*1440" }, { size: "3552*4736" }, { size: "1536*2048" }, { size: "2720*1536" }, "3072*5472"]);
+    check("FM1 the Playground's field is untouched (studioFieldsOf only in the Studio); a video model's fields as they are", [raw("qwen-image-3.0/edit").kind, raw("qwen-image-3.0/edit").options ?? null, studioFieldsOf("x/v", [raw("qwen-image-3.0/edit")], "video")[0].options ?? null], ["text", null, null]);
+    check("FM1 Wan 2.7 / 2.7 Pro image-edit: still 1K / 2K, sent exactly as before (default 2K, a picked 1K); the note's switch", [
+      studio.get("alibaba/wan-2.7/image-edit")!.fields.find((f) => f.name === "size")!.options!.map((o) => o.value), pick("alibaba/wan-2.7/image-edit", ["size"]), pick("alibaba/wan-2.7-pro/image-edit", ["size"], { size: "1K" }),
+      [wan27FollowsPicture("alibaba/wan-2.7/image-edit"), wan27FollowsPicture("alibaba/wan-2.7-pro/image-edit"), wan27FollowsPicture("alibaba/wan-2.7/text-to-image"), wan27FollowsPicture("qwen-image-3.0/edit")],
+    ], [["1K", "2K"], { size: "2K" }, { size: "1K" }, [true, true, false, false]]);
+  }
 }
 
 console.log(`studio-play golden: ${pass}/${pass + fail}`);
