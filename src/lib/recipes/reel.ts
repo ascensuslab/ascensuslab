@@ -202,9 +202,9 @@ export const reel: Recipe = {
     // ── the video ──
     const picked = await code("picked", pickTake, { pick: input("pick"), urls, judge: judge.text ?? null, sent });
     const cutout = await node("cutout", { model: SETTINGS.cutoutModel, image: picked.url });
-    // @Image1: the cut-out as it comes, or laid on the empty room (one opaque picture)
+    // @Image1: the cut-out as it comes, or laid on the empty room / plain white (one opaque picture)
     let image1 = cutout.url;
-    if (backing === "room") image1 = (await node("backed", { op: "backing", swap: cutout.url, plate: plateUrl })).url;
+    if (backing !== "cutout") image1 = (await node("backed", { op: "backing", swap: cutout.url, plate: backing === "room" ? plateUrl : null })).url;
     else await skip("backed");
     const vp = await code("videoPrompt", (i: { look: unknown; motion: unknown; backing: unknown }) => ({ prompt: videoPrompt(readLook(i.look), str(i.motion), readBacking(i.backing)) }), {
       look, motion: mo.motion, backing,

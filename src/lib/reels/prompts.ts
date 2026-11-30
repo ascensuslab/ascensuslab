@@ -59,19 +59,20 @@ const VIDEO_SCRIPT_JOINT = "\nWhat happens in @Video1, second by second (copy ex
 
 /** RL2 (2026-11-30): what @Image1 stands on. "cutout" = Bria's cut-out as it comes (the approved batch's: its
  *  see-through pixels still hold the swap's room, and Wan reads only the colour); "room" = the cut-out laid on the
- *  reel's own room with the woman erased (the plate), one opaque picture. */
-export const REEL_BACKINGS = ["cutout", "room"] as const;
+ *  reel's own room with the woman erased (the plate); "white" = laid on plain white. Both are one opaque picture. */
+export const REEL_BACKINGS = ["cutout", "room", "white"] as const;
 export type ReelBacking = (typeof REEL_BACKINGS)[number];
-export const readBacking = (v: unknown): ReelBacking => (v === "room" ? "room" : "cutout");
+export const readBacking = (v: unknown): ReelBacking => ((REEL_BACKINGS as readonly unknown[]).includes(v) ? (v as ReelBacking) : "cutout");
 
 /** the plate: Seedream 5.5 erases the woman from the reel's keyframe (the keyframe is the only picture) */
-export const PLATE_PROMPT = "Remove the woman completely. Show the same empty room behind her: the same walls, furniture, objects, colours, light and camera framing. Change nothing else. No people.";
+export const PLATE_PROMPT = "Remove the woman completely, and any captions, stickers or text. Show the same empty room behind her: the same walls, furniture, objects, colours, light and camera framing. Change nothing else. No people.";
 /** Neon checks the plate: the room is empty */
 export const NEON_PERSON = "Is there any person, or any part of a person, in this picture? Reply with only yes or no.";
 
 const IMAGE1_PLACE: Record<ReelBacking, string> = {
   cutout: "@Image1 is a cut-out of her on a transparent background: it shows only her and her clothes, never the place.",
   room: "@Image1 shows only her and her clothes, placed in the empty room of @Video1; take the place from @Video1.",
+  white: "@Image1 is a cut-out of her on a plain white background: it shows only her and her clothes, never the place.",
 };
 
 export const videoPrompt = (look: ReelLook, motion: string, backing: ReelBacking = "cutout") =>

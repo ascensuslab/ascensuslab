@@ -6,7 +6,8 @@
 //   frame   one still at `at` seconds, lossless PNG at full size (the swap's input: never scaled)
 //   export  the 1×4 review video: [clip | depth | swap | video], each fitted into 480×854, as long as `video`
 //   backing (RL2) the cut-out (`swap`: a PNG with alpha) laid on `plate` (the empty room, scaled to cover the cut-out's
-//           size), soft edges kept, as one opaque PNG: nothing hidden under see-through pixels (Wan reads colour only)
+//           size) or, without a plate, on plain white; soft edges kept, one opaque PNG: nothing hidden under
+//           see-through pixels (Wan reads colour only)
 // Outputs: url (the file on our storage), seconds / width / height (a trim's or an export's, measured after).
 // The temp folder is always removed. A file that is not ours, or not a video / picture, is refused in plain words.
 
@@ -53,14 +54,16 @@ export function blurFilter(b: Box): string {
   return `[0:v]split[a][b];[b]crop=${b.w}:${b.h}:${b.x}:${b.y},boxblur=lr=${lr}:lp=3:cr=${cr}:cp=3[bl];[a][bl]overlay=${b.x}:${b.y}[v]`;
 }
 
-/** the cut-out laid on the room: the room scaled to cover the cut-out's size (centred), the cut-out on top by its alpha
- *  (soft edges kept), then flattened = an opaque RGB PNG. A cut-out without alpha is refused (it would hide the room). */
-export async function backingPng(cutout: Buffer, room: Buffer): Promise<{ bytes: Buffer; width: number; height: number }> {
+/** the cut-out laid on the room (null = plain white): the room scaled to cover the cut-out's size (centred), the cut-out
+ *  on top by its alpha (soft edges kept), then flattened = an opaque RGB PNG. A cut-out without alpha is refused. */
+export async function backingPng(cutout: Buffer, room: Buffer | null): Promise<{ bytes: Buffer; width: number; height: number }> {
   const meta = await sharp(cutout).metadata();
   const width = meta.width ?? 0, height = meta.height ?? 0;
   if (!width || !height) throw new WanMediaError("The cut-out is not a picture.");
   if (!meta.hasAlpha) throw new WanMediaError("The cut-out has no see-through part: there is nothing to lay on the room.");
-  const plate = await sharp(room).resize(width, height, { fit: "cover", position: "centre" }).removeAlpha().png().toBuffer();
+  const plate = room
+    ? await sharp(room).resize(width, height, { fit: "cover", position: "centre" }).removeAlpha().png().toBuffer()
+    : await sharp({ create: { width, height, channels: 3, background: { r: 255, g: 255, b: 255 } } }).png().toBuffer();
   const laid = await sharp(plate).composite([{ input: cutout, blend: "over" }]).png().toBuffer();
   const bytes = await sharp(laid).removeAlpha().png().toBuffer();
   return { bytes, width, height };
@@ -99,7 +102,7 @@ export const mediaNode: NodeDef = {
     F("clip", "upload", "Clip", "export: the clip as sent", { accept: "video", widget: "clip" }),
     F("depth", "upload", "Depth map", "export", { accept: "image", widget: "upload" }),
     F("swap", "upload", "Swap", "export: the swap · backing: the cut-out", { accept: "image", widget: "upload" }),
-    F("plate", "upload", "Empty room", "backing: the room the cut-out is laid on", { accept: "image", widget: "upload" }),
+    F("plate", "upload", "Empty room", "backing: the room the cut-out is laid on (none = plain white)", { accept: "image", widget: "upload" }),
   ],
   outputs: [
     { key: "url", type: "file", description: "the result on our storage" },
@@ -153,8 +156,9 @@ export const mediaNode: NodeDef = {
       if (op === "backing") {
         const cut = join(tmp, "cut"), room = join(tmp, "room");
         await downloadOwnMedia(own(w.swap, "The cut-out"), cut, MAX_PICTURE_BYTES, "The cut-out");
-        await downloadOwnMedia(own(w.plate, "The empty room"), room, MAX_PICTURE_BYTES, "The empty room");
-        const png = await backingPng(await readFile(cut), await readFile(room));
+        const plate = typeof w.plate === "string" && w.plate.trim() ? w.plate : null;
+        if (plate) await downloadOwnMedia(own(plate, "The empty room"), room, MAX_PICTURE_BYTES, "The empty room");
+        const png = await backingPng(await readFile(cut), plate ? await readFile(room) : null);
         const put = await putBytesToR2(key("png"), png.bytes, "image/png");
         return { ok: true, outputs: { url: put.url, seconds: null, width: png.width, height: png.height } };
       }

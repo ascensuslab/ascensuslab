@@ -77,8 +77,10 @@ const ROOM_LINE = "@Image1 shows only her and her clothes, placed in the empty r
 const vRoom = videoPrompt(ARIA_LOOK, motion, "room");
 ok(videoPrompt(ARIA_LOOK, motion, "cutout") === fx("video-prompt.txt") && fx("video-prompt.txt").includes(OLD_LINE), "W backing cutout = the batch's prompt");
 ok(vRoom.includes(ROOM_LINE + " The place is exactly the place of @Video1:") && !vRoom.includes("transparent") && vRoom.replace(ROOM_LINE, OLD_LINE) === fx("video-prompt.txt"), "W backing room: only @Image1's line changes");
-ok(readBacking("room") === "room" && readBacking(undefined) === "cutout" && readBacking("white") === "cutout", "W readBacking");
-ok(PLATE_PROMPT.startsWith("Remove the woman completely.") && PLATE_PROMPT.endsWith("No people."), "W the plate prompt");
+const WHITE_LINE = "@Image1 is a cut-out of her on a plain white background: it shows only her and her clothes, never the place.";
+ok(videoPrompt(ARIA_LOOK, motion, "white").replace(WHITE_LINE, OLD_LINE) === fx("video-prompt.txt") && videoPrompt(ARIA_LOOK, motion, "white").includes(WHITE_LINE + " The place is exactly"), "W backing white: only @Image1's line changes");
+ok(readBacking("room") === "room" && readBacking("white") === "white" && readBacking(undefined) === "cutout" && readBacking("grey") === "cutout", "W readBacking");
+ok(PLATE_PROMPT === "Remove the woman completely, and any captions, stickers or text. Show the same empty room behind her: the same walls, furniture, objects, colours, light and camera framing. Change nothing else. No people.", "W the plate prompt (= the Mac's)");
 ok(neonJudge(ARIA_LOOK, 2).includes("Images 3 to 4 are 2 takes") && neonJudge(ARIA_LOOK, 3).includes("Images 3 to 5 are 3 takes"), "W the judge counts the takes sent");
 ok(motionCheck({ text: motion }).motion === motion.trim(), "W the batch's motion script passes the check");
 throws(() => motionCheck({ text: "0.0-1.0 s: she waves." }), /Overall:/, "W a motion script without Overall:");
@@ -136,6 +138,8 @@ throws(() => plateOk({ answer: "" }), /^Left out/, "B no answer");
   ok(JSON.stringify(at(20, 40)) === "[255,0,0]", `B her: as cut (${at(20, 40)})`);
   const e = at(10, 40);
   ok(e[0] > 100 && e[0] < 160 && e[1] === 0 && e[2] > 100 && e[2] < 160, `B her soft edge blends into the room (${e})`);
+  const white = await sharp((await backingPng(cut, null)).bytes).raw().toBuffer({ resolveWithObject: true });
+  ok(white.info.channels === 3 && JSON.stringify(Array.from(white.data.subarray(0, 3))) === "[255,255,255]" && white.data[(40 * W + 20) * 3] === 255 && white.data[(40 * W + 20) * 3 + 1] === 0, "B backing white: outside her plain white, her as cut");
   let refused = false;
   try { await backingPng(room, room); } catch (err) { refused = /no see-through/.test(String(err)); }
   ok(refused, "B a picture without alpha is refused");

@@ -7,7 +7,8 @@
 //                                                                                     ‖ gate 2: pick a take
 //   → picked → cutout (Bria RMBG 2.0) → [backed] → videoPrompt → video (Wan 3.0 Prime) → export (ffmpeg, the 1×4)
 // backing "room" (RL2): after depth, plate (Seedream 5.5 erases the woman from the keyframe) → plateCheck (Neon: any
-// person?) → plateOk; after the cut-out, backed (ffmpeg's sharp: the cut-out laid on the plate, one opaque PNG = @Image1)
+// person?) → plateOk; after the cut-out, backed (sharp: the cut-out laid on the plate, one opaque PNG = @Image1);
+// backing "white": no plate, backed lays the cut-out on plain white
 // One click = no gates: Neon's scene verdict approves the source, Neon's judge picks the take. With review on, the run
 // is made with stop_after = REEL_GATES.source and continued with stop_after = REEL_GATES.pick (a person's `pick` wins).
 import { NEON_MOTION, NEON_PERSON, NEON_SCENE } from "@/lib/reels/prompts";
@@ -51,7 +52,7 @@ export const definition: WorkflowDefinition = {
     { key: "resolution", type: "select", widget: "cells", label: "Resolution", options: ["480p", "720p"], default: "480p" },
     { key: "takes", type: "number", widget: "number", label: "Swap takes", min: 1, max: 4, default: 2 },
     { key: "pick", type: "number", widget: "number", label: "Take in use", min: 1, max: 4, required: false, note: "set at the second gate" },
-    { key: "backing", type: "select", widget: "cells", label: "Her backing", options: ["cutout", "room"], default: "cutout", note: "cutout = Bria's cut-out as it comes · room = laid on the reel's own room, the woman erased" },
+    { key: "backing", type: "select", widget: "cells", label: "Her backing", options: ["cutout", "room", "white"], default: "cutout", note: "cutout = Bria's cut-out as it comes · room = laid on the reel's own room, the woman erased · white = laid on plain white" },
   ],
   steps: [
     { key: "trim", kind: "media", title: "Trim the reel", with: { op: "trim", video: "$inputs.clip", seconds: REEL_MAX_SECONDS }, retry: RETRY },
@@ -94,7 +95,7 @@ export const definition: WorkflowDefinition = {
     },
     script("picked", "The take in use", ["pick", "urls", "judge", "sent"], ["url", "take", "by"]),
     { key: "cutout", kind: "model", title: "Bria RMBG 2.0", with: { model: REEL_CUTOUT }, retry: RETRY, timeoutS: 1800 },
-    { key: "backed", kind: "media", title: "Her on the empty room", with: { op: "backing" }, retry: RETRY },
+    { key: "backed", kind: "media", title: "Her on her backing", with: { op: "backing" }, retry: RETRY },
     script("videoPrompt", "Write the video prompt", ["look", "motion", "backing"], ["prompt"]),
     {
       key: "video", kind: "model", title: "Wan 3.0 Prime",
