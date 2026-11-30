@@ -1,7 +1,7 @@
 // ST1 · the Studio page's pure logic (src/lib/studio/play.ts) and its "Open in Studio" (studio/fromRow.ts): the draft
 // read back, pictures added once and capped, the run's stamp written and read back, a try opened again (from its stamp,
 // else from what the model got), and which page a result opens in. No network, no React.
-import { LIKE_PICTURE, NOTE_HEAD, characterOfMedia, readTemplateCharacters, readTemplateEngines, readTemplateKind, templatesByEngine, readTemplateRef, studioKindOf, STUDIO_PATH, templateRefusal, templateTries, templatesFor, triesByTemplate, studioDefaults, followsPicture, nearestShape, SHAPE_ORDER, SHAPE_USES, shapeKeyOf, shapeRank, startShapeOf, newDraft, openedDraft, picNumbers, ratioOf, readDraft, readStudioStamp, sentSettings, stampOf, studioNoteOf, withPicture, type StudioPic } from "@/lib/studio/play";
+import { LIKE_PICTURE, NOTE_HEAD, characterOfMedia, readTemplateCharacters, readTemplateEngines, readTemplateKind, templatesByEngine, readTemplateRef, studioKindOf, STUDIO_PATH, templateRefusal, templateTries, templatesFor, triesByTemplate, studioDefaults, followsPicture, nearestShape, SHAPE_ORDER, SHAPE_USES, orderShapeTiles, shapeKeyOf, shapeOf, shapeRank, startShapeOf, newDraft, openedDraft, picNumbers, ratioOf, readDraft, readStudioStamp, sentSettings, stampOf, studioNoteOf, withPicture, type StudioPic } from "@/lib/studio/play";
 import { readdirSync, readFileSync } from "node:fs";
 import { normalizeSchema } from "@/lib/models/schema";
 import { imageListed } from "@/lib/models/imagePicker";
@@ -109,12 +109,36 @@ check("sent: unset size follows picture 1; a hand-set one stays (SZ1b: a hidden 
   { settings: {}, waiting: false },
 ]);
 // AR1 · most-used first, the tips, where the Studios start
-check("AR1 the two orders", [SHAPE_ORDER.image, SHAPE_ORDER.video], [["3:4", "9:16", "4:5", "1:1", "2:3", "auto"], ["9:16", "3:4", "1:1", "16:9", "auto"]]);
+// AR2 repin: "auto" left the lists (it is always first now); the lists' first is still the start shape
+check("AR1 the two orders", [SHAPE_ORDER.image, SHAPE_ORDER.video], [["3:4", "9:16", "4:5", "1:1", "2:3"], ["9:16", "3:4", "1:1", "16:9"]]);
 check("AR1 an option's key: a size reads as its ratio, auto / adaptive as auto, the rest none", [shapeKeyOf("1584*2816"), shapeKeyOf("3:4"), shapeKeyOf("4:1"), shapeKeyOf("adaptive"), shapeKeyOf("auto"), shapeKeyOf("custom")], ["9:16", "3:4", "4:1", "auto", "auto", null]);
 const allRatios = ["auto", "1:1", "3:2", "2:3", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9", "4:1", "1:4", "8:1", "1:8"];
 const byRank = (kind: "image" | "video") => allRatios.map((v, i) => ({ v, i, r: shapeRank(shapeKeyOf(v), kind) })).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.v);
-check("AR1 pictures: 3:4, 9:16, 4:5, 1:1, 2:3, auto, then today's order", byRank("image"), ["3:4", "9:16", "4:5", "1:1", "2:3", "auto", "3:2", "4:3", "5:4", "16:9", "21:9", "4:1", "1:4", "8:1", "1:8"]);
-check("AR1 videos: 9:16, 3:4, 1:1, 16:9, auto, then today's order", byRank("video"), ["9:16", "3:4", "1:1", "16:9", "auto", "3:2", "2:3", "4:3", "4:5", "5:4", "21:9", "4:1", "1:4", "8:1", "1:8"]);
+// AR2 repin (Adam 2026-11-30: adaptive always first, then the order defined): auto moved from after the most-used to first
+check("AR1/AR2 pictures: auto, 3:4, 9:16, 4:5, 1:1, 2:3, then today's order", byRank("image"), ["auto", "3:4", "9:16", "4:5", "1:1", "2:3", "3:2", "4:3", "5:4", "16:9", "21:9", "4:1", "1:4", "8:1", "1:8"]);
+check("AR1/AR2 videos: auto, 9:16, 3:4, 1:1, 16:9, then today's order", byRank("video"), ["auto", "9:16", "3:4", "1:1", "16:9", "3:2", "2:3", "4:3", "4:5", "5:4", "21:9", "4:1", "1:4", "8:1", "1:8"]);
+// AR2 · the picker's tiles as ShapePicker lays them out (one tile per shape, "Picture 1" when the setting follows picture 1)
+const tilesOf = (f: FieldSpec, kind: "image" | "video" | undefined, noPicture = false) => {
+  const groups: { key: string; at: number }[] = [];
+  for (const o of f.options ?? []) {
+    const sh = shapeOf(o.value);
+    const key = sh ? ratioOf(sh.w, sh.h) : String(o.value);
+    if (!groups.some((g) => g.key === key)) groups.push({ key, at: shapeRank(shapeKeyOf(o.value), kind) });
+  }
+  return orderShapeTiles(groups, kind, !noPicture && followsPicture(f)).map((t) => (t === "picture-1" ? "Picture 1" : t.key));
+};
+const opt = (vs: string[]) => vs.map((v) => ({ value: v, label: v }));
+const wanVideoRatio = { name: "ratio", kind: "select", label: "Ratio", default: "adaptive", options: opt(["16:9", "9:16", "1:1", "adaptive", "21:9", "3:4", "4:3"]) } as FieldSpec;
+const autoImage = { name: "aspect_ratio", kind: "select", label: "Aspect ratio", default: "auto", options: opt(["1:1", "16:9", "auto", "9:16", "3:4", "4:3", "2:3"]) } as FieldSpec;
+const autoAndPicture = { name: "aspect_ratio", kind: "select", label: "Aspect ratio", default: "1:1", options: opt(["1:1", "16:9", "auto", "9:16", "3:4", "4:3"]) } as FieldSpec;
+check("AR2 video with adaptive: adaptive, 9:16, 3:4, 1:1, 16:9, then the model's order", tilesOf(wanVideoRatio, "video"), ["adaptive", "9:16", "3:4", "1:1", "16:9", "21:9", "4:3"]);
+check("AR2 picture with auto (its default adapts, no Picture 1): auto, 3:4, 9:16, 1:1, 2:3, then the rest", tilesOf(autoImage, "image"), ["auto", "3:4", "9:16", "1:1", "2:3", "16:9", "4:3"]);
+check("AR2 picture with Picture 1 (Seedream, no auto): Picture 1 first, then the most-used, then the rest", tilesOf(seedreamSize, "image"), ["Picture 1", ...tilesOf(seedreamSize, "image", true)]);
+check("AR2 Seedream's shapes after Picture 1, unchanged", tilesOf(seedreamSize, "image", true).slice(0, 2), ["3:4", "9:16"]);
+check("AR2 both auto and Picture 1: auto, Picture 1, then the most-used", tilesOf(autoAndPicture, "image"), ["auto", "Picture 1", "3:4", "9:16", "1:1", "16:9", "4:3"]);
+check("AR2 neither (no auto, no Picture 1 — the Playground): unchanged, the most-used then the model's order", tilesOf(nanoAspect, "image", true), ["3:4", "9:16", "1:1", "16:9"]);
+check("AR2 no kind: the model's own order, Picture 1 first as before", [tilesOf(wanRatio, undefined), tilesOf(seedreamSize, undefined)[0]], [["adaptive", "16:9", "9:16"], "Picture 1"]);
+check("AR2 the start shape unchanged: 3:4 pictures, 9:16 videos (auto first does not move it)", [startShapeOf(autoImage, "image"), startShapeOf(wanVideoRatio, "video"), startShapeOf(autoAndPicture, "image")], ["3:4", "9:16", "3:4"]);
 check("AR1 every tile has its use", allRatios.map((v) => SHAPE_USES[shapeKeyOf(v)!] ?? null).filter((x) => !x), []);
 check("AR1 start: Seedream pictures 1776*2368 (3:4), Nano 3:4 / 9:16, Wan 9:16, none for a model without it, none without a kind", [
   startShapeOf(seedreamSize, "image"), startShapeOf(nanoAspect, "image"), startShapeOf(nanoAspect, "video"), startShapeOf(wanRatio, "video"), startShapeOf(wanRatio, "image"), startShapeOf(seedreamSize, undefined),

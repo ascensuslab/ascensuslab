@@ -8,7 +8,8 @@
 // normal size like 16:9 etc... automatically for all models?"): the Playground uses it too, through InputsPanel's
 // Setting, with `noPicture` (no "Picture 1": there the model's own default stands).
 
-// AR1 (2026-11-29, Adam): the most-used shapes first by kind (play.ts SHAPE_ORDER — "Picture 1" sits just before auto),
+// AR1 (2026-11-29, Adam): the most-used shapes first by kind (play.ts SHAPE_ORDER; AR2 2026-11-30: auto / adaptive
+// first, then "Picture 1", then the most-used — play.ts orderShapeTiles),
 // a hover tip on each tile (the ratio, its use, the sizes; a mouse only — a touch never shows one, so a tap selects on
 // the first touch), and with `start` (the Studios) an unset shape starts on 3:4 for pictures, 9:16 for videos.
 
@@ -16,7 +17,7 @@ import { useEffect, useState, type FocusEvent, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import type { FieldSpec } from "@/lib/models/types";
 import {
-  LIKE_PICTURE, SHAPE_USES, followsPicture, nearestShape, ratioOf, shapeKeyOf, shapeOf, shapeRank, startShapeOf, type ShapeKind, type StudioValue,
+  LIKE_PICTURE, SHAPE_USES, followsPicture, nearestShape, orderShapeTiles, ratioOf, shapeKeyOf, shapeOf, shapeRank, startShapeOf, type ShapeKind, type StudioValue,
 } from "@/lib/studio/play";
 import { Seg } from "@/components/blueprints/bits";
 import { classicLabels, offeredSizeField, offeredSizeValue, sizeKindOf, type SizeKind, type SizeMode } from "@/lib/models/sizeClass";
@@ -53,8 +54,6 @@ function Rect({ r, dashed }: { r: number | null; dashed?: boolean }) {
     </span>
   );
 }
-
-const SHAPE_ORDER_AUTO = (kind: ShapeKind) => shapeRank("auto", kind);
 
 const area = (o: Opt) => {
   const s = shapeOf(o.value);
@@ -121,8 +120,6 @@ export default function ShapePicker({ field, value, first, onPick, noPicture, ki
     const x = shown.get(o);
     return x ? plain(x) : o.label;
   };
-  groups.sort((a, b) => a.at - b.at); // stable: the rest keep the model's order
-
   const follows = !noPicture && followsPicture(field);
   const begin = start && value === undefined ? startShapeOf(offered, kind) : undefined;
   const cur = offeredSizeValue(field, value ?? begin ?? (follows ? LIKE_PICTURE : (field.default as StudioValue | undefined)), kind, mode);
@@ -131,9 +128,8 @@ export default function ShapePicker({ field, value, first, onPick, noPicture, ki
   const curOpt = like ? resolved : (opts.find((o) => String(o.value) === String(cur)) ?? null);
   const curGroup = curOpt ? groups.find((g) => g.opts.includes(curOpt)) : undefined;
   const firstR = first ? first.w / first.h : null;
-  // "Picture 1" goes after the most-used ratios, just before auto (first when there is no kind)
-  const autoAt = kind ? SHAPE_ORDER_AUTO(kind) : -1;
-  const picAt = kind ? groups.findIndex((g) => g.at >= autoAt) : 0;
+  // AR2: auto / adaptive first, then "Picture 1", then the most-used, then the rest in the model's order
+  const tiles = orderShapeTiles(groups, kind, follows);
 
   const [tip, setTip] = useState<Tip | null>(null);
   useEffect(() => {
@@ -183,7 +179,8 @@ export default function ShapePicker({ field, value, first, onPick, noPicture, ki
   return (
     <div className="st-shape">
       <div className="st-shapes" role="group" aria-label={field.label}>
-        {groups.map((g, i) => {
+        {tiles.map((g) => {
+          if (g === "picture-1") return picTile;
           const on = !like && !!curGroup && curGroup.key === g.key;
           const pick = () => {
             if (on) return;
@@ -192,15 +189,13 @@ export default function ShapePicker({ field, value, first, onPick, noPicture, ki
             onPick(g.opts[Math.min(rank, g.opts.length - 1)].value);
           };
           const sizes = tipSizes(g.opts, shown);
-          return [
-            i === picAt ? picTile : null,
+          return (
             <button key={g.key} type="button" className={on ? "on" : undefined} aria-pressed={on} onClick={pick} {...tipProps(g.key, g.label, g.use, sizes !== g.label ? sizes : null)}>
               <Rect r={g.r} dashed={g.r === null} />
               <span className="lb">{g.label}</span>
-            </button>,
-          ];
+            </button>
+          );
         })}
-        {picAt < 0 ? picTile : null}
       </div>
       {tip ? <TipPop key={tip.id} tip={tip} /> : null}
       {like && resolved ? (

@@ -254,13 +254,16 @@ export const isShapeField = (f: Field): boolean => SHAPE_FIELDS.includes(f.name)
 export const followsPicture = (f: Field): boolean => isShapeField(f) && !ADAPTS_RE.test(String(f.default ?? ""));
 
 // AR1 (2026-11-29, Adam: "most-used first", a hover tip on each tile, 3:4 / 9:16 to start): the shapes the agency uses
-// most come first — pictures 3:4, 9:16, 4:5, 1:1, 2:3, auto; videos 9:16, 3:4, 1:1, 16:9, auto — then the rest in the
+// most come first — pictures 3:4, 9:16, 4:5, 1:1, 2:3; videos 9:16, 3:4, 1:1, 16:9 (auto first since AR2) — then the rest in the
 // model's own order. The first of each list is where the Studio starts when the shape is not set by hand.
 export type ShapeKind = "image" | "video";
 /** the most-used shapes, first to last ("auto" = an option the engine picks by itself, e.g. auto / adaptive) */
+// AR2 (2026-11-30, Adam: "la version adaptive doit toujours être en première, et ensuite on suit l'ordre qu'on a
+// défini"): the tile the engine picks (auto / adaptive) always comes first, then "Picture 1", then the list below and
+// the rest — so "auto" left the list; the list's first is still where the Studio starts (3:4 pictures, 9:16 videos).
 export const SHAPE_ORDER: Readonly<Record<ShapeKind, readonly string[]>> = {
-  image: ["3:4", "9:16", "4:5", "1:1", "2:3", "auto"],
-  video: ["9:16", "3:4", "1:1", "16:9", "auto"],
+  image: ["3:4", "9:16", "4:5", "1:1", "2:3"],
+  video: ["9:16", "3:4", "1:1", "16:9"],
 };
 /** a tile's short use, by ratio */
 export const SHAPE_USES: Readonly<Record<string, string>> = {
@@ -287,11 +290,22 @@ export function shapeKeyOf(v: unknown): string | null {
   if (s) return ratioOf(s.w, s.h);
   return ENGINE_PICKS_RE.test(String(v).trim()) ? "auto" : null;
 }
-/** where a shape sits in the picker: its place in the kind's most-used list, else after them all. Pure. */
+/** where a shape sits in the picker: the engine-picks tile ("auto") before all (AR2), then its place in the kind's
+ *  most-used list, else after them all; no kind = the model's own order. Pure. */
 export const shapeRank = (key: string | null, kind: ShapeKind | undefined): number => {
+  if (kind && key === "auto") return -1;
   const i = kind && key ? SHAPE_ORDER[kind].indexOf(key) : -1;
   return i < 0 ? Infinity : i;
 };
+/** the picker's tiles in order (AR2): `tiles` sorted by rank (stable: the rest keep the model's order), "Picture 1"
+ *  (when the setting follows picture 1) right after the engine-picks tile — first when there is none or no kind. Pure. */
+export function orderShapeTiles<T extends { at: number }>(tiles: readonly T[], kind: ShapeKind | undefined, picture: boolean): (T | "picture-1")[] {
+  const out: (T | "picture-1")[] = [...tiles].sort((a, b) => a.at - b.at);
+  if (!picture) return out;
+  const at = kind ? out.findIndex((t) => t !== "picture-1" && t.at >= 0) : 0;
+  out.splice(at < 0 ? out.length : at, 0, "picture-1");
+  return out;
+}
 /** the shape a Studio starts on when it is not set by hand: the largest option of the kind's first shape (3:4 for
  *  pictures, 9:16 for videos); undefined = the model has none (its own default stands). Pure. */
 export function startShapeOf(f: Field, kind: ShapeKind | undefined): StudioValue | undefined {
