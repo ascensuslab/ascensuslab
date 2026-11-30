@@ -81,6 +81,7 @@
     "blueprints:golden": "tsx scripts/blueprints-golden.mts",
     "studio:play-golden": "tsx scripts/studio-play-golden.mts",
     "size:golden": "tsx scripts/size-class-golden.mts",
+    "setting-help:golden": "tsx scripts/setting-help-golden.mts",
     "edit:golden": "tsx scripts/edit-golden.mts",
     "mcp:saved-golden": "tsx scripts/mcp-saved-golden.mts",
     "progress:golden": "tsx scripts/progress-golden.mts",

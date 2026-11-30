@@ -517,6 +517,14 @@ video.pg-stm{object-fit:contain;background:#000}
   display:flex;flex-direction:column;gap:1px;color:var(--m-ink);font-size:11.5px;line-height:1.35}
 .st-tip b{font-weight:600;font-variant-numeric:tabular-nums}
 .st-tip .z{color:var(--m-mute);font-size:10.5px;font-variant-numeric:tabular-nums}
+/* HP1: a setting's label that explains itself — a dotted underline is the cue; its tip is the shape tile's (.st-tip),
+   a little wider for a sentence or two */
+.pg-help{align-self:flex-start;max-width:100%;cursor:help;text-decoration:underline dotted var(--m-mute);text-decoration-thickness:1px;
+  text-underline-offset:3px;border-radius:var(--r-icon);outline:none}
+.pg-help:hover,.pg-help[aria-expanded="true"]{text-decoration-color:var(--m-ink)}
+.pg-help:focus-visible{box-shadow:0 0 0 2px var(--m-edge-2)}
+.pg-help-tip{max-width:260px;gap:2px}
+.pg-help-tip span{color:var(--m-ink)}
 .st-shapenote{margin-top:8px;font-size:11.5px;color:var(--m-mute)}
 .st-shapesize{margin-top:8px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .st-shapesize .l{font-size:12px;color:var(--m-mute)}

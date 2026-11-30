@@ -19,6 +19,7 @@ import { useEffect, useRef, useState, type DragEvent } from "react";
 import { BRAND } from "@/lib/brand";
 import { isShapeField } from "@/lib/studio/play";
 import ShapePicker from "@/components/studio/play/ShapePicker";
+import HelpLabel from "@/components/playground/SettingHelp";
 import VideoStill from "@/components/ui/VideoStill";
 import { isOwnStorageUrl } from "@/lib/media";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -271,14 +272,16 @@ function Menu({ row, onPick }: { row: SettingRow; onPick: (v: string | number | 
 
 /** one Settings row — the Playground's, and the Studio's (the same control for the same field). `mode` (SZ1c) = whose size
  *  rule a shape setting follows: "studio" (the default) or "playground" (every option of the schema) */
-export function Setting({ row, value, phone, onValue, kind, mode = "studio" }: { row: SettingRow; value: FieldValue | undefined; phone: boolean; onValue: (v: FieldValue) => void; kind?: string; mode?: SizeMode }) {
+export function Setting({ row, value, phone, onValue, kind, mode = "studio", help = mode === "playground" }: { row: SettingRow; value: FieldValue | undefined; phone: boolean; onValue: (v: FieldValue) => void; kind?: string; mode?: SizeMode; help?: boolean }) {
   const f = row.field;
+  // HP1: in the Playground the label explains the setting (hover, focus, tap) — settingHelp's glossary, else the schema's
+  const label = help ? <HelpLabel name={f.name} label={row.label} description={f.description} /> : <span className="l">{row.label}</span>;
   // a size / aspect ratio / ratio with shape options: rectangles with the ratio ("16:9"), the pixel sizes of one shape
   // under them (PS1 — "always show the format in normal size like 16:9 etc... automatically for all models")
   if (isShapeField(f)) {
     return (
       <div className="pg-row block" data-field={f.name}>
-        <span className="l">{row.label}</span>
+        {label}
         <ShapePicker field={f} value={value === null || value === "" || Array.isArray(value) ? undefined : value} first={null} noPicture kind={kind === "video" || kind === "image" ? kind : undefined} mode={mode} onPick={onValue} />
       </div>
     );
@@ -337,7 +340,7 @@ export function Setting({ row, value, phone, onValue, kind, mode = "studio" }: {
   if (row.control === "text" || row.control === "json") {
     return (
       <div className="pg-row block" data-field={f.name}>
-        <span className="l">{row.label}</span>
+        {label}
         <textarea
           className={`pg-ta${row.control === "json" ? " mono" : ""}`}
           rows={3}
@@ -352,7 +355,7 @@ export function Setting({ row, value, phone, onValue, kind, mode = "studio" }: {
   return (
     <div className="pg-row" data-field={f.name}>
       <div className="lb">
-        <span className="l">{row.label}</span>
+        {label}
         {row.hint && <span className="h">{row.hint}</span>}
       </div>
       {control}
@@ -361,11 +364,11 @@ export function Setting({ row, value, phone, onValue, kind, mode = "studio" }: {
 }
 
 /** the Seed row — "Random" + the dice */
-export function SeedSetting({ field, value, phone, onValue }: { field: FieldSpec; value: FieldValue | undefined; phone: boolean; onValue: (v: FieldValue) => void }) {
+export function SeedSetting({ field, value, phone, onValue, help = false }: { field: FieldSpec; value: FieldValue | undefined; phone: boolean; onValue: (v: FieldValue) => void; help?: boolean }) {
   return (
     <div className="pg-row seed" data-field={field.name}>
       <div className="lb">
-        <span className="l">{PG_COPY.seed}</span>
+        {help ? <HelpLabel name={field.name} label={PG_COPY.seed} description={field.description} /> : <span className="l">{PG_COPY.seed}</span>}
         <span className="h">{PG_COPY.seedHint}</span>
       </div>
       <input
@@ -430,7 +433,7 @@ export default function InputsPanel({ model, values, phone, uploading, onValue, 
             {panel.settings.map((row) => (
               <Setting key={row.field.name} row={row} value={values[row.field.name]} phone={phone} kind={model.kind} mode="playground" onValue={(v) => onValue(row.field.name, v)} />
             ))}
-            {panel.seed && <SeedSetting field={panel.seed} value={values[panel.seed.name]} phone={phone} onValue={(v) => onValue(panel.seed!.name, v)} />}
+            {panel.seed && <SeedSetting field={panel.seed} value={values[panel.seed.name]} phone={phone} help onValue={(v) => onValue(panel.seed!.name, v)} />}
           </div>
         </div>
       )}
