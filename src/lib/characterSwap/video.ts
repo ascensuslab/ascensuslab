@@ -11,6 +11,7 @@
 
 import { readLook, neonDescribe } from "@/lib/reels/prompts";
 import type { StudioPic, StudioStamp } from "@/lib/studio/play";
+import { pickAsset, type CharacterWithAssets } from "@/lib/characters";
 import { herMissing, swapTryOf, usd, type HerThree, type SwapReuse, type SwapTryView } from "@/lib/studio/characterSwap";
 import type { RunView, StepView } from "@/lib/workflows/types";
 import { SWAP_VIDEO_REFUSAL } from "@/lib/studio/source";
@@ -67,6 +68,25 @@ export const reelOf = (pics: readonly StudioPic[]): StudioPic | null => pics.fin
 /** what the place takes (the drop contract): a reel. Pure. */
 export const swapVideoAccepts = (item: { kind: "image" | "video" }): boolean => item.kind === "video";
 export const NOT_A_REEL = SWAP_VIDEO_REFUSAL;
+/** her picture for Wan's @Image3 (the owner, 12-01 14:10Z: "my models have no expression pictures yet??" — Generate was
+ *  off for every character without one): her Expressions picture, else her Faces template (the 2×2 of her face her
+ *  reference set makes — the rule Blueprints had, blueprintMode/pictures.ts reelPictures), else her face again. `from`
+ *  says which; the bar's note says it when it is not her own. No new wording: the video prompt is the approved one. */
+export function expressionsOf(c: CharacterWithAssets | null, face: string | null): { url: string | null; from: "expressions" | "faces" | "face" | null } {
+  const own = c ? (pickAsset(c, "expressions")?.asset.url ?? null) : null;
+  if (own) return { url: own, from: "expressions" };
+  const sheet = typeof c?.templates?.faces === "string" && c.templates.faces ? c.templates.faces : null;
+  if (sheet) return { url: sheet, from: "faces" };
+  return face ? { url: face, from: "face" } : { url: null, from: null };
+}
+/** the bar's note when her own Expressions picture is not there (null = it is) */
+export function expressionsNote(from: ReturnType<typeof expressionsOf>["from"], name: string | null): string | null {
+  const who = name ?? "She";
+  if (from === "faces") return `${who} has no Expressions picture: her Faces sheet goes to Wan in its place.`;
+  if (from === "face") return `${who} has no Expressions picture: her face goes to Wan in its place.`;
+  return null;
+}
+
 /** why Generate is off (null = it can go) */
 export function videoBlocked(reel: StudioPic | null, characterId: string | null, her: HerThree, expressions: string | null, name: string | null): string | null {
   if (!reel) return "Add the reel to reproduce";

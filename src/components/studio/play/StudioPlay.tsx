@@ -777,6 +777,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               tries={draft.tries}
               onTries={(n) => setDraft((d) => ({ ...d, tries: n }))}
               price={vswap.price}
+              note={vswap.expNote}
               blocked={vswap.blocked}
               sending={vswap.sending}
               onGenerate={() => void generate()}

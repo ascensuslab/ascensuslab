@@ -6,11 +6,11 @@
 // and its tries read back from their runs (every 4 s while one works; a run stopped at the swap rests until continued).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { pickAsset, type CharacterWithAssets } from "@/lib/characters";
+import type { CharacterWithAssets } from "@/lib/characters";
 import { herThree, type HerThree } from "@/lib/studio/characterSwap";
 import { picUsed, readStudioStamp, type StudioDraft, type StudioPic } from "@/lib/studio/play";
 import {
-  CHARACTER_SWAP_VIDEO, NOT_A_REEL, SWAP_VIDEO_NAME, generateUsd, readVideoStamp, readVideoSwapSettings, reelOf, stopKey, swapVideoAccepts, videoBlocked, videoSwapBody,
+  CHARACTER_SWAP_VIDEO, NOT_A_REEL, SWAP_VIDEO_NAME, expressionsNote, expressionsOf, generateUsd, readVideoStamp, readVideoSwapSettings, reelOf, stopKey, swapVideoAccepts, videoBlocked, videoSwapBody,
   type VideoNext, type VideoQuality,
 } from "@/lib/characterSwap/video";
 import { getRun, continueRun, WorkflowsApiError } from "@/lib/workflows/client";
@@ -139,7 +139,10 @@ export function useSwapVideo({ on, draft, setDraft, character, herSwap, add, dro
   const reelSeconds = !reel ? null : read === undefined ? undefined : (read?.seconds ?? null);
   // CSW2: her pictures picked in Her photos for this bar replace hers (the character keeps them)
   const her = useMemo(() => ({ ...herThree(character), ...herSwap }), [character, herSwap]);
-  const expressions = useMemo(() => (character ? (pickAsset(character, "expressions")?.asset.url ?? null) : null), [character]);
+  // her Expressions picture, else her Faces sheet, else her face (expressionsOf): Generate is no longer off without one
+  const exp = useMemo(() => expressionsOf(character, her.face), [character, her.face]);
+  const expressions = exp.url;
+  const expNote = expressionsNote(exp.from, character?.name ?? null);
   const seconds = reel ? (reelSeconds ?? null) : null;
   const tries = draft?.tries ?? 1;
   const blocked = videoBlocked(reel, draft?.characterId ?? null, her, expressions, character?.name ?? null) ?? (reelSeconds === undefined ? "Reading the reel's length…" : null);
@@ -244,5 +247,5 @@ export function useSwapVideo({ on, draft, setDraft, character, herSwap, add, dro
     setDraft((d) => ({ ...d, model: id, pictures: [picUsed(pic, true), ...d.pictures.filter((p) => p.url !== url)] }));
   };
 
-  return { on, views, openTool, settings, setQuality, stop, setStop, reel, removeReel, her, expressions, seconds, blocked, price, sending, generate, again, keep, accepts, receive };
+  return { on, views, openTool, settings, setQuality, stop, setStop, reel, removeReel, her, expressions, expNote, seconds, blocked, price, sending, generate, again, keep, accepts, receive };
 }

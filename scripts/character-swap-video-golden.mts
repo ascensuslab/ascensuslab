@@ -24,7 +24,7 @@ import { REEL_CUTOUT, REEL_DEPTH, REEL_NEON, REEL_SWAP, REEL_VIDEO } from "@/lib
 import { ARIA_LOOK, NEON_MOTION, NEON_SCENE, neonDescribe, swapPrompt, videoPrompt } from "@/lib/reels/prompts";
 import {
   CHARACTER_SWAP_VIDEO, VIDEO_PRICES, clock, generateUsd, makeVideoUsd, readVideoStamp, reelOf, swapPartUsd, swapVideoAccepts, toSwapUsd,
-  videoBlocked, videoNext, videoSwapBody, videoTryOf, wanUsd,
+  expressionsNote, expressionsOf, videoBlocked, videoNext, videoSwapBody, videoTryOf, wanUsd,
 } from "@/lib/characterSwap/video";
 import { keptParams } from "@/lib/characterSwap/videoKeep";
 import { usd } from "@/lib/studio/characterSwap";
@@ -162,6 +162,19 @@ ok(JSON.stringify(readVideoStamp(again.studio)) === JSON.stringify({ stop: false
 ok(readVideoStamp({ model: "x" }) === null, "B a plain try has no video stamp");
 ok(videoBlocked(null, "c", her, "E", "Aria") === "Add the reel to reproduce" && videoBlocked(reel, null, her, "E", "Aria") === "Pick her", "B Generate off: no reel, no her");
 ok(videoBlocked(reel, "c", her, null, "Aria") === "Aria has no expressions picture yet (Characters)" && videoBlocked(reel, "c", her, "E", "Aria") === null, "B her pictures (the expressions one too)");
+// the owner, 12-01 14:10Z ("my models have no expression pictures yet??"): her Expressions picture, else her Faces sheet,
+// else her face — Generate is no longer off for a character without one; the bar's note says what goes in its place
+{
+  const asset = (role: string, url: string) => ({ id: url, character_id: "c", role, url, name: null, width: null, height: null, is_default: true, sort: 0, created_at: "2026-12-01T00:00:00Z" });
+  const ch = (assets: Record<string, unknown[]>, templates: Record<string, string> | null) => ({ id: "c", name: "Anna", assets, templates }) as unknown as Parameters<typeof expressionsOf>[0];
+  const own = expressionsOf(ch({ expressions: [asset("expressions", S("exp.png"))] }, { faces: S("faces.png") }), S("face.png"));
+  const sheet = expressionsOf(ch({}, { faces: S("faces.png") }), S("face.png"));
+  const face = expressionsOf(ch({}, null), S("face.png"));
+  ok(own.url === S("exp.png") && own.from === "expressions" && sheet.url === S("faces.png") && sheet.from === "faces" && face.url === S("face.png") && face.from === "face" && expressionsOf(null, null).url === null,
+    `B @Image3: her Expressions picture, else her Faces sheet, else her face (${own.from} · ${sheet.from} · ${face.from})`);
+  ok(expressionsNote("expressions", "Anna") === null && expressionsNote("faces", "Anna") === "Anna has no Expressions picture: her Faces sheet goes to Wan in its place." && expressionsNote("face", null) === "She has no Expressions picture: her face goes to Wan in its place.",
+    "B the bar's note when it is not her own");
+}
 ok(swapVideoAccepts({ kind: "video" }) && !swapVideoAccepts({ kind: "image" }), "B the place takes a reel, not a picture");
 ok(reelOf([{ url: "p", kind: "image", label: "", from: "" }, { url: "v", kind: "video", label: "", from: "", off: true }, { url: "w", kind: "video", label: "", from: "" }])?.url === "w", "B the reel in use");
 

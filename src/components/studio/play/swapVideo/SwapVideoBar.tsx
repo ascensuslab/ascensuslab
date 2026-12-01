@@ -25,7 +25,9 @@ export function TickBox({ on, onChange, label }: { on: boolean; onChange: (v: bo
 }
 
 /** the foot: Quality, the tick box, Tries, Generate */
-export function SwapVideoFoot({ quality, onQuality, stop, onStop, tries, onTries, price, blocked, sending, onGenerate }: {
+export function SwapVideoFoot({ quality, onQuality, stop, onStop, tries, onTries, price, blocked, sending, onGenerate, note }: {
+  /** a soft note over the button (her Expressions picture not there: what goes in its place) */
+  note?: string | null;
   quality: VideoQuality;
   onQuality: (q: VideoQuality) => void;
   stop: boolean;
@@ -45,6 +47,7 @@ export function SwapVideoFoot({ quality, onQuality, stop, onStop, tries, onTries
         <Seg label="Quality" value={quality} options={VIDEO_QUALITIES.map((q) => ({ value: q, label: q }))} onPick={(q) => onQuality(q as VideoQuality)} />
       </div>
       <TickBox on={stop} onChange={onStop} label="Stop at the swap to check" />
+      {note ? <p className="csv-note">{note}</p> : null}
       <div className="st-gen">
         <span className="st-tries">
           <span className="l">Tries</span>
