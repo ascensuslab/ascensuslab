@@ -59,7 +59,8 @@ import { useTeam } from "@/lib/useTeam";
 import { moved } from "@/components/ui/useReorder";
 import ShapePicker from "./ShapePicker";
 import { Media, buildStudioInputs, money, useNow } from "./shared";
-import { SwapBlock, SwapFoot } from "./swap/SwapBar";
+import { SwapFoot } from "./swap/SwapBar";
+import { SwapPics, useHerDrops } from "./swap/SwapPics";
 import { ToolIcon } from "./toolIcons";
 import SwapTry from "./swap/SwapTry";
 import { useSwapPress } from "./swap/useSwapPress";
@@ -67,7 +68,7 @@ import { useSwapViews } from "./swap/useSwapViews";
 // CSW4: Character swap in the Video Studio (swapVideo/)
 import { isCharacterSwapVideo } from "@/lib/characterSwap/video";
 import { useSwapVideo } from "./swapVideo/useSwapVideo";
-import { SwapVideoBlock, SwapVideoFoot } from "./swapVideo/SwapVideoBar";
+import { SwapVideoFoot } from "./swapVideo/SwapVideoBar";
 import SwapVideoTry, { SwapVideoTile } from "./swapVideo/SwapVideoTry";
 import type { StudioTry } from "./useStudioRuns";
 import { tagsOf, toModelPrompt } from "@/lib/studio/tags";
@@ -305,6 +306,15 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const tagChars = useMemo(() => (characters ?? []).map((c) => ({ id: c.id, name: c.name, avatar: characterAvatar(c) })), [characters]);
   // CSW2: her pictures picked in Her photos for this bar (the character keeps hers)
   const herOver = useMemo(() => (herSwap.cid && herSwap.cid === draft?.characterId ? herSwap.pics : {}), [herSwap, draft?.characterId]);
+  /** CSW8: one of her three for this bar — a picture (Her photos, a drop on her tile), null (taken out), undefined (hers back) */
+  const setHer = (k: keyof HerThree, v: string | null | undefined) =>
+    setHerSwap((h) => {
+      const cid = draft?.characterId ?? null;
+      const pics = { ...(h.cid === cid ? h.pics : {}) };
+      if (v === undefined) delete pics[k];
+      else pics[k] = v;
+      return { cid, pics };
+    });
 
   const pics = useMemo(() => draft?.pictures ?? [], [draft?.pictures]);
   const kind: "image" | "video" = model?.kind === "video" ? "video" : "image";
@@ -440,8 +450,16 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const reelReady = useBarPlace(videoSwapOn ? { id: "swap-reel", order: 0, accepts: reelAccepts(SWAP_VIDEO_REFUSAL), put: (p) => void vswap.receive(p), maxSeconds: SWAP_VIDEO_MAX_SECONDS } : null);
   const modelPlace: BarPlace | null = !swapOn && !videoSwapOn && !toolOn && draft ? { id: "model-pictures", order: 0, accepts: modelAccepts({ name: model?.name ?? "This model", any: takes.any, video: takes.video }), put: (p) => add(p, false), maxSeconds: REF_VIDEO_MAX_S } : null;
   const modelReady = useBarPlace(modelPlace);
+  // CSW8: a drag let go on one of her three in Character swap's bar replaces it
+  const herReady = useHerDrops((swapOn || videoSwapOn) && !!character, (k, url) => setHer(k, url));
   const setSwapSettings = (x: SwapSettings) => setDraft((d) => ({ ...d, settings: { ...d.settings, [CHARACTER_SWAP]: { quality: x.quality, shape: x.shape, match: x.match } } }));
   const movePic = (from: number, to: number) => setDraft((d) => ({ ...d, pictures: moved(d.pictures, from, to) }));
+  // CSW8: a Frame tag in the bar — the frame picker on its reel; the frame picked replaces the picture where it is (its tick kept)
+  const reFrame = (pic: StudioPic): (() => void) | null => {
+    const known = tools.frameReel(pic);
+    if (!known) return null;
+    return () => bar.pickFrame(known.reel, known.at, (f) => setDraft((d) => ({ ...d, pictures: d.pictures.map((p) => (p.url === pic.url ? (p.off ? { ...f, off: true } : f) : p)) })));
+  };
 
   const pickModel = (id: string) => setDraft((d) => ({ ...d, model: id }));
   const setSetting = (name: string, v: FieldValue) =>
@@ -696,33 +714,24 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 </div>
               </div>
             </section>
-            {videoSwapOn ? (
-              <SwapVideoBlock
-                reel={vswap.reel}
-                seconds={vswap.seconds}
-                her={vswap.her}
-                ready={reelReady}
+            {videoSwapOn || swapOn ? (
+              /* CSW8 · Character swap's pictures: the plain model's panel — the picture (or the reel) to reproduce, her face, bust, body */
+              <SwapPics
+                video={videoSwapOn}
+                place={videoSwapOn ? vswap.reel : swap.place}
+                seconds={videoSwapOn ? vswap.seconds : null}
+                her={videoSwapOn ? vswap.her : swap.her}
+                swapped={herOver}
+                herFor={side.herFor}
+                ready={videoSwapOn ? reelReady : swapReady}
+                herOver={herReady}
                 onAdd={side.showLast}
-                onRemove={vswap.removeReel}
+                onOpen={setLb}
+                onRemove={videoSwapOn ? vswap.removeReel : () => swap.place && togglePic(swap.place)}
+                onFrame={!videoSwapOn && swap.place ? reFrame(swap.place) : null}
                 onPickHer={character ? null : () => charMenu.current?.open()}
                 onHer={side.pickHer}
-                herFor={side.herFor}
-                swapped={herOver}
-                onHerBack={(k) => setHerSwap((h) => ({ cid: h.cid, pics: { ...h.pics, [k]: undefined } }))}
-              />
-            ) : swapOn ? (
-              <SwapBlock
-                place={swap.place}
-                her={swap.her}
-                ready={swapReady}
-                onAdd={side.showLast}
-                onRemove={() => swap.place && togglePic(swap.place)}
-                onFrame={swap.place ? tools.anotherFrame(swap.place) : null}
-                onPickHer={character ? null : () => charMenu.current?.open()}
-                onHer={side.pickHer}
-                herFor={side.herFor}
-                swapped={herOver}
-                onHerBack={(k) => setHerSwap((h) => ({ cid: h.cid, pics: { ...h.pics, [k]: undefined } }))}
+                onHerSet={setHer}
               />
             ) : toolOn ? (
               <ToolBlock t={tools} onAdd={side.showLast} onOpen={setLb} seconds={(url) => sizes.get(url)?.seconds ?? null} />
@@ -742,6 +751,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                   onMove={movePic}
                   onAdd={side.showLast}
                   onOpen={setLb}
+                  onFrame={reFrame}
                   onClear={pics.length ? () => setDraft((d) => ({ ...d, pictures: [] })) : null}
                 />
                 {!takes.any && model ? <div className="bp-note">{model.name} takes no pictures: the prompt only.</div> : null}
@@ -1133,7 +1143,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
           onPickHer={() => charMenu.current?.open()}
           herFor={side.herFor}
           onHer={(k, url) => {
-            setHerSwap((h) => ({ cid: draft.characterId, pics: { ...(h.cid === draft.characterId ? h.pics : {}), [k]: url } }));
+            setHer(k, url);
             side.doneHer();
           }}
           onHerCancel={side.doneHer}

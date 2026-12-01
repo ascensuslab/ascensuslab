@@ -11,7 +11,7 @@
 
 import { readLook, neonDescribe } from "@/lib/reels/prompts";
 import type { StudioPic, StudioStamp } from "@/lib/studio/play";
-import { swapTryOf, usd, type HerThree, type SwapReuse, type SwapTryView } from "@/lib/studio/characterSwap";
+import { herMissing, swapTryOf, usd, type HerThree, type SwapReuse, type SwapTryView } from "@/lib/studio/characterSwap";
 import type { RunView, StepView } from "@/lib/workflows/types";
 import { SWAP_VIDEO_REFUSAL } from "@/lib/studio/source";
 import { SWAP_VIDEO_CUTOUTS, SWAP_VIDEO_GATE, SWAP_VIDEO_MAX_SECONDS, isCutoutKey, type CutoutKey } from "./videoDefinition";
@@ -72,8 +72,8 @@ export function videoBlocked(reel: StudioPic | null, characterId: string | null,
   if (!reel) return "Add the reel to reproduce";
   if (!characterId) return "Pick her";
   const miss = (["face", "bust", "body"] as const).filter((k) => !her[k]);
-  if (!expressions) miss.push("expressions" as never);
-  if (miss.length) return `${name ?? "She"} has no ${miss.join(" or ")} picture yet (Characters)`;
+  if (miss.length) return herMissing(miss);
+  if (!expressions) return `${name ?? "She"} has no expressions picture yet (Characters)`;
   return null;
 }
 

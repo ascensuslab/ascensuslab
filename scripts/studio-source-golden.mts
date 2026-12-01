@@ -70,6 +70,9 @@ const r3 = firstPlace([places[1]], "picture");
 eq("P none takes it: the first refusal", r3.place ? null : r3.why, SWAP_VIDEO_REFUSAL);
 const r4 = firstPlace([], "picture");
 eq("P no place at all", r4.place ? null : r4.why, "Nothing in this bar takes it.");
+// CSW8: her three in Character swap's bar are aimed places — only a drag let go on their tile lands there
+const r5 = firstPlace([{ id: "swap-her-face", order: 0, aimed: true, accepts: swapPic, put }, places[0]], "picture");
+eq("P an aimed place is never the first place", r5.place?.id ?? null, "later");
 
 // W
 eq("W frame tag", frameTag(4), "Frame 0:04.00");
@@ -98,6 +101,10 @@ eq("S the Kind group", pane.includes('aria-label="Kind"'), true);
 eq("S no Add pictures tabs in the bar", ["st-addtabs", "st-addhd", "UploadTab", "PickSheet"].filter((w) => play.includes(w)), []);
 eq("S Generate brings Output back", (play.match(/side\.showOutput\(\)/g) ?? []).length >= 2, true);
 eq("S the places are registered", play.includes('id: "swap-picture"') && play.includes('id: "model-pictures"'), true);
+// CSW8: a drag lands on the aimed tile under it; a reel where only pictures go opens the frame picker
+eq("S an aimed drop", bar.includes("data-bar-place") && /land\(item, aimAt\(ev\.clientX, ev\.clientY\)\)/.test(bar), true);
+eq("S a reel where only pictures go: the frame picker", /pick\.as === "picture" && shapeOf\(item\) === "reel"/.test(bar) && bar.includes("<FramePick"), true);
+eq("S a Frame tag opens the picker in place (not the Keyframe engine)", play.includes("bar.pickFrame(") && !play.includes("anotherFrame"), true);
 
 console.log(`studio-source golden: ${pass}/${pass + fails.length}`);
 for (const f of fails) console.log(`  FAIL ${f}`);

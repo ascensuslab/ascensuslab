@@ -64,7 +64,7 @@ export type KeptView = {
   bar: number;
   /** Your tries narrowed to one template ("none" = made without one); null = all */
   tplShow: string | null;
-  /** her three replaced for Character swap's bar (per character, as the page holds them) */
+  /** her three replaced for Character swap's bar (per character, as the page holds them; null = taken out) */
   her: { cid: string | null; pics: Partial<HerThree> };
   /** Keyframe's playhead, seconds */
   at: number;
@@ -87,7 +87,14 @@ export function readKeptView(v: unknown): KeptView {
   if (isObj(v.places)) for (const f of FEEDS) if (px(v.places[f])) places[f] = px(v.places[f]);
   const her = isObj(v.her) ? v.her : {};
   const herPics: Partial<HerThree> = {};
-  if (isObj(her.pics)) for (const k of ["face", "bust", "body"] as const) if (url(her.pics[k])) herPics[k] = url(her.pics[k]);
+  // CSW8: null = taken out of the bar (her own is not sent)
+  if (isObj(her.pics)) {
+    const pics = her.pics;
+    for (const k of ["face", "bust", "body"] as const) {
+      if (url(pics[k])) herPics[k] = url(pics[k]);
+      else if (pics[k] === null) herPics[k] = null;
+    }
+  }
   const cid = typeof her.cid === "string" && ID_RE.test(her.cid) ? her.cid.toLowerCase() : null;
   return {
     v: 1,

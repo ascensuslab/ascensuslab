@@ -12,7 +12,7 @@
 // brings the old text back) · Depth map / Cut-out (that tool with the picture in).
 // CSW2 × CSW3: the tool's place is a bar place (lib/studio/source.ts, `useBarPlace`): Keyframe takes a reel, Cut-out and
 // Depth map a picture (a reel or a carousel gives the picture its tile shows), Neon pictures or a reel. A frame keeps its
-// reel (./frameSource.ts): its tag's "Pick another frame" opens Keyframe on that reel, at that time.
+// reel (./frameSource.ts): its tag's "Pick another frame" opens the bar's frame picker on that reel, at that time (CSW8).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/components/ui/feedback";
@@ -293,16 +293,12 @@ export function useTools(o: {
     if (v?.status !== "done" || !v.url || !v.input) return null;
     return { url: v.url, kind: "image", label: v.input.tool === "depth" ? "Depth map" : "Cut-out", from: no ? `Try ${no}` : TOOL_NAME[v.input.tool === "depth" ? "depth" : "cutout"] };
   };
-  /** a "Frame …" picture whose reel is known → its tag's "Pick another frame" (Keyframe on that reel, at that time) */
-  const anotherFrame = (pic: StudioPic): (() => void) | null => {
+  /** a "Frame …" picture's reel and time, when known (CSW8: its tag's "Pick another frame" opens the bar's frame picker
+   *  on that reel, at that time) */
+  const frameReel = (pic: StudioPic): FrameReel | null => {
     if (!/^Frame\b/.test(pic.label)) return null;
     const f = frames.find((x) => x.url === pic.url);
-    const known: FrameReel | null = f ? { reel: { url: f.reel.url, kind: "video", label: f.reel.label, from: f.reel.from }, at: f.time } : reelOfFrame(pic.url);
-    if (!known) return null;
-    return () => {
-      setReel(known.reel, known.at);
-      setDraft((d) => ({ ...d, model: toolId("keyframe") }));
-    };
+    return f ? { reel: { url: f.reel.url, kind: "video", label: f.reel.label, from: f.reel.from }, at: f.time } : reelOfFrame(pic.url);
   };
   const openTool = (k: ToolKey, pic: StudioPic) => {
     if (k === "keyframe") setReel(pic);
@@ -317,7 +313,7 @@ export function useTools(o: {
     model, estimate, press, blocked, price,
     views, viewOf, frameTries, frameById, errs,
     marked: undo?.words ?? null, undoPrompt, clearMark: () => setUndo(null),
-    useInSwap, useAsPicture, useAsPrompt, openTool, picOf, anotherFrame,
+    useInSwap, useAsPicture, useAsPrompt, openTool, picOf, frameReel,
   };
 }
 export type ToolsApi = ReturnType<typeof useTools>;
