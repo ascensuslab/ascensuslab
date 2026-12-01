@@ -12,6 +12,8 @@ import "@/components/studio/play/enginePicker.css";
 import "@/components/studio/play/composer/composer.css";
 import "@/components/studio/play/tools/tools.css";
 import "@/components/studio/play/swap/swap.css";
+// CB2: the Carousel engine (the Nano Banana carousel)
+import "@/components/studio/play/carousel/carousel.css";
 // DT1: the Draw tool's surface
 import "@/components/studio/play/draw/draw.css";
 

@@ -1271,12 +1271,14 @@ section("OS Open in the Studio (OS1 — the references, the settings and the pro
   // round 11 (SR1, 2026-10-31) REPIN: the addresses are the mode's path (/studio/image|wan|carousel?from=) — here, below and in AR2 OS1
   // CB1 REPIN (2026-12-01): a slide (an old carousel row, or a builtin:carousel run's) opens nothing — the Carousel page was
   // removed (the owner chose Drop it, 12-01 15:15Z); it was /studio/carousel?from=<row> / ?from=<run>
-  check("OS which outputs open: a Qwen swap → Image; a Wan workflow row → Video; an old Wan bar row → Video; a slide → none (CB1); hidden: an upscale, Seedance, another model's raw run, two people, a swap that never got its prompt", [
+  // CB2 REPIN (2026-12-01): a builtin:carousel run's slide opens the Image Studio's Carousel engine by its run
+  // (/studio/images?open=<run>); an old carousel row with no run still opens nothing
+  check("OS which outputs open: a Qwen swap → Image; a Wan workflow row → Video; an old Wan bar row → Video; an old slide → none; a builtin:carousel slide → the Carousel engine by its run (CB2); hidden: an upscale, Seedance, another model's raw run, two people, a swap that never got its prompt", [
     FR.rowKindOf(QW), FR.rowKindOf(WW), FR.rowKindOf(WB), FR.rowKindOf(slide),
     FR.studioTargetOf(QW)?.href, FR.studioTargetOf(WW)?.href, FR.studioTargetOf(WB)?.href, FR.studioTargetOf(slide)?.href, FR.studioTargetOf(wfSlide, { workflowRef: "builtin:carousel" })?.href,
     [upscale, seedance, nano, twoPeople, oneClickFailed].map((r) => FR.studioTargetOf(r as never)), FR.studioTargetOf(wfSlide),
   ], ["swap", "wanRun", "wanBar", "carousel",
-    `/studio/image?from=${QW.id}`, `/studio/wan?from=${WW.id}`, `/studio/wan?from=${WB.id}`, undefined, undefined,
+    `/studio/image?from=${QW.id}`, `/studio/wan?from=${WW.id}`, `/studio/wan?from=${WB.id}`, undefined, "/studio/images?open=8d2a0000-0000-4000-8000-0000000000aa",
     [null, null, null, null, null], null]);
   check("OS History's run rows: a finished one-off run of Image / Video / Carousel opens by its run id; a batch, Seedance, Upscale, a saved workflow do not; ?from= reads back", [
     FR.studioTargetOfRun({ id: "e3040213-de1e-4eeb-900f-f599672da154", slug: "builtin:video", batch: false })?.href, FR.studioTargetOfRun({ id: "e3040213-de1e-4eeb-900f-f599672da154", slug: "builtin:image", batch: false })?.mode,
@@ -1381,9 +1383,12 @@ section("OS Open in the Studio (OS1 — the references, the settings and the pro
   T.set((x) => ({ ...x, opening: null, openError: null, draft: T.empty("wan") as never }));
 
   // CB1 REPIN (2026-12-01): a carousel slide no longer opens in the Studio (the Carousel page was removed): no target
-  check("OS Carousel: a slide row and a builtin:carousel run have no Studio to open in (CB1)", [
-    FR.studioTargetOf(slide as never), FR.studioTargetOfRun({ id: "8d2a0000-0000-4000-8000-0000000000aa", slug: "builtin:carousel", batch: false }),
-  ], [null, null]);
+  // CB2 REPIN (2026-12-01): a builtin:carousel run opens the Image Studio's Carousel engine (?open=<run>); an old slide row
+  // with no run still has none; a batch none
+  check("OS Carousel: an old slide row has no Studio to open in; a builtin:carousel run → the Image Studio's Carousel engine (CB2); a batch none", [
+    FR.studioTargetOf(slide as never), FR.studioTargetOfRun({ id: "8d2a0000-0000-4000-8000-0000000000AA", slug: "builtin:carousel", batch: false }),
+    FR.studioTargetOfRun({ id: "8d2a0000-0000-4000-8000-0000000000aa", slug: "builtin:carousel", batch: true }),
+  ], [null, { mode: "image", from: "8d2a0000-0000-4000-8000-0000000000aa", href: "/studio/images?open=8d2a0000-0000-4000-8000-0000000000aa", hint: FR.CAROUSEL_OPEN.hint, label: "Open in Studio" }, null]);
 
   // the files: the address hand-off wired in each mode, Start over drops ?from=, the loader reads only
   const src = (f: string) => readFileSync(`src/components/studio/${f}`, "utf8");

@@ -9,13 +9,16 @@
 // price as rows, and the line. CSW3: the tools are picks of the Image Studio (lib/studio/tools.ts, play/tools/); in the
 // Video Studio they are listed with "In the Image Studio". CSW4: Character swap in the Video Studio is its own engine
 // (lib/characterSwap/video.ts): "Her, in your reel", its pane lists the five steps with their prices.
-// CB1 (2026-12-01, the owner: "move the carousel to a engine inside image studio"): Carousel, right after Character swap
-// in the Image Studio — "Her, in a whole carousel", ≈ one swap a slide; its pane is Character swap's with its own head
-// and line (One press: one swap per slide, kept as one carousel).
+// CB2 (2026-12-01, the owner: "It was supposed to be Nanobanana 2.0 dev with my specific prompts"): Carousel, right after
+// Character swap in the Image Studio — "Her positions from one picture", ≈ $0.028 a slide; its pane says what one press
+// runs (the read, ≈ $0.004, then one Nano Banana 2 edit per slide) and what goes in (a picture of her: a Character swap
+// result or one of her pictures). CB1's Carousel (one swap per slide) is gone.
 
 import type { ReactNode } from "react";
 import { BrandMark } from "@/components/shell/BrandMark";
 import { CAROUSEL_ENGINE, CAROUSEL_NAME, CHARACTER_SWAP, SWAP_NAME, SWAP_PRICES, swapPressUsd, usd } from "@/lib/studio/characterSwap";
+import { CAROUSEL_READ_MODEL, CAROUSEL_SLIDE_MODEL, CAROUSEL_WORDS, STYLE_COPY } from "@/lib/studio/carouselEngine";
+import { CAROUSEL_READ_USD, CAROUSEL_STYLES, CAROUSEL_USD_PER_SLIDE } from "@/lib/carousel/types";
 import { CAROUSEL_SWAP } from "@/lib/tutorials/carouselSwap";
 import { TOOL_NAME, toolId } from "@/lib/studio/tools";
 import { CHARACTER_SWAP_VIDEO, VIDEO_PRICES, swapPartUsd } from "@/lib/characterSwap/video";
@@ -37,13 +40,13 @@ export function ExtraMark({ row, size = 24 }: { row: Pick<ExtraRow, "custom" | "
 export const CustomMark = ({ size = 24 }: { size?: number }) => <ExtraMark row={{ custom: true, icon: null }} size={size} />;
 
 const TOOLS_WHERE = "In the Image Studio";
-/** Custom: Character swap — the picture engine in the Image Studio, the reel engine in the Video Studio (CSW4); CB1: the
- *  Carousel after it in the Image Studio */
+/** Custom: Character swap — the picture engine in the Image Studio, the reel engine in the Video Studio (CSW4); CB2: the
+ *  Carousel (the Nano Banana carousel) after it in the Image Studio */
 export const customRows = (kind: EngineKindOf): ExtraRow[] =>
   kind === "image"
     ? [
         { id: CHARACTER_SWAP, name: SWAP_NAME, tag: "Her, in your picture", price: `≈ ${usd(swapPressUsd(1))}`, icon: null, custom: true, ready: true },
-        { id: CAROUSEL_ENGINE, name: CAROUSEL_NAME, tag: "Her, in a whole carousel", price: `≈ ${usd(swapPressUsd(1))} a slide`, icon: null, custom: true, ready: true },
+        { id: CAROUSEL_ENGINE, name: CAROUSEL_NAME, tag: CAROUSEL_WORDS.tag, price: CAROUSEL_WORDS.price, icon: null, custom: true, ready: true },
       ]
     : [{ id: CHARACTER_SWAP_VIDEO, name: SWAP_NAME, tag: "Her, in your reel", price: "≈ $1.60 an 11 s reel", icon: null, custom: true, ready: true }];
 /** Tools: picks of the Image Studio (CSW3); in the Video Studio listed, not pickable, with the chip "Image Studio" */
@@ -103,8 +106,8 @@ const STEPS: Record<EngineKindOf, { icon: ReactNode; name: string; model: string
   ],
 };
 
-/** Character swap's detail in the right pane (README 3), in the pane's own look; CB1: the Carousel's (`carousel`) */
-export function SwapDetail({ kind, carousel = false }: { kind: EngineKindOf; carousel?: boolean }) {
+/** Character swap's detail in the right pane (README 3), in the pane's own look */
+export function SwapDetail({ kind }: { kind: EngineKindOf }) {
   const pic = (url: string, label: string) => (
     <span className="cs-ex">
       {/* eslint-disable-next-line @next/next/no-img-element -- a small fixed example */}
@@ -117,8 +120,8 @@ export function SwapDetail({ kind, carousel = false }: { kind: EngineKindOf; car
       <div className="vp-sidehd">
         <CustomMark />
         <span className="tx">
-          <span className="n">{carousel ? CAROUSEL_NAME : SWAP_NAME}</span>
-          <span className="s">{kind === "image" ? `≈ ${usd(swapPressUsd(1))} a ${carousel ? "slide" : "picture"}` : "≈ $1.60 an 11 s reel"}</span>
+          <span className="n">{SWAP_NAME}</span>
+          <span className="s">{kind === "image" ? `≈ ${usd(swapPressUsd(1))} a picture` : "≈ $1.60 an 11 s reel"}</span>
         </span>
       </div>
       <div className="cs-exrow" aria-label="An example: yours, then her">
@@ -128,7 +131,7 @@ export function SwapDetail({ kind, carousel = false }: { kind: EngineKindOf; car
         </span>
         {pic(CAROUSEL_SWAP.result.url, "Her")}
       </div>
-      <div className="bp-mgrp">{carousel ? "Each slide runs" : "One press runs"}</div>
+      <div className="bp-mgrp">One press runs</div>
       {STEPS[kind].map((x) => (
         <div key={x.name} className="bp-mrow vp-ver cs-step">
           <ExtraMark row={{ custom: false, icon: x.icon }} />
@@ -142,10 +145,49 @@ export function SwapDetail({ kind, carousel = false }: { kind: EngineKindOf; car
         </div>
       ))}
       <p className="vp-note">
-        {carousel
-          ? "One press: one swap per slide, kept as one carousel. Download it as one set, or put its slides back in the bar."
-          : kind === "image" ? "Every step stays in the try. Open one, change it, swap again." : "Every step stays in the try. Stop at the swap to check it, or run straight through."}
+        {kind === "image" ? "Every step stays in the try. Open one, change it, swap again." : "Every step stays in the try. Stop at the swap to check it, or run straight through."}
       </p>
+    </>
+  );
+}
+
+/** CB2: the Carousel's detail in the right pane — what goes in, what one press runs (the read once, then one Nano Banana 2
+ *  edit per slide), the positions it offers */
+export function CarouselDetail() {
+  return (
+    <>
+      <div className="vp-sidehd">
+        <CustomMark />
+        <span className="tx">
+          <span className="n">{CAROUSEL_NAME}</span>
+          <span className="s">{CAROUSEL_WORDS.price}</span>
+        </span>
+      </div>
+      <p className="vp-note cb-in">{CAROUSEL_WORDS.paneLine}</p>
+      <div className="bp-mgrp">One press runs</div>
+      <div className="bp-mrow vp-ver cs-step">
+        <ExtraMark row={{ custom: false, icon: Icon.spark(13) }} />
+        <span className="tx">
+          <span className="n">The reading · once</span>
+          <span className="vp-chips">
+            <span className="md">{CAROUSEL_READ_MODEL}</span>
+            <span className="vp-chip price">≈ ${CAROUSEL_READ_USD}</span>
+          </span>
+        </span>
+      </div>
+      <div className="bp-mrow vp-ver cs-step">
+        <ExtraMark row={{ custom: false, icon: Icon.image(14) }} />
+        <span className="tx">
+          <span className="n">One edit per slide</span>
+          <span className="vp-chips">
+            <span className="md">{CAROUSEL_SLIDE_MODEL} · 1K · 3:4</span>
+            <span className="vp-chip price">${CAROUSEL_USD_PER_SLIDE} a slide</span>
+          </span>
+        </span>
+      </div>
+      <div className="bp-mgrp">Positions</div>
+      <p className="vp-note cb-pnote">{CAROUSEL_STYLES.map((s) => STYLE_COPY[s].name).join(" · ")}. Each on or off with its count; 8 slides by default.</p>
+      <p className="vp-note">{CAROUSEL_WORDS.paneHow}</p>
     </>
   );
 }

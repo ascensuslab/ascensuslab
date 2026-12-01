@@ -97,7 +97,8 @@ export const getNodeShapes = (sel: { model?: string; worker?: string }) => {
 };
 
 // ── runs ────────────────────────────────────────────────────────────────────────────────────────────────────
-export type RunBody = { inputs?: Obj; items?: Obj[]; concurrency?: number; presetId?: string; characterId?: string | null; note?: string; stopAfter?: string; dryRun?: boolean; id?: string };
+/** CB2: `studio` = the Image Studio page that started it (params.studio — the Carousel engine's try) */
+export type RunBody = { inputs?: Obj; items?: Obj[]; concurrency?: number; presetId?: string; characterId?: string | null; note?: string; stopAfter?: string; dryRun?: boolean; id?: string; studio?: Obj };
 export type DryRunAnswer = { dryRun: true; workflow: Obj; inputs: Obj; items?: Obj[]; order: string[]; steps: Obj[]; estimate: { usd: number; llmUsd: number; paidUsd: number; estimated: boolean; items: number; steps: Obj[]; text: string } };
 /** `children` = a batch's item count (the run view lists them) */
 export type RunStartAnswer = { id: string; status: string; workflow: Obj; steps: Obj[]; counts: Obj; children?: number; estimate: Obj; woken: boolean };

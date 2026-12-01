@@ -14,7 +14,8 @@
 //   GET    /api/workflows/[id]                builtin:<slug> · an id · a slug → { ref, …, definition, steps, order, estimate, problems }
 //                                             (a system one: + the note SYSTEM_WORDS.readOnly)
 //   POST   /api/workflows/[id]/run            builtin:<slug> only (any other ref → 400 SAVED_NO_RUN); the order below →
-//                                             { id, status, workflow, steps, counts, estimate, woken }
+//                                             { id, status, workflow, steps, counts, estimate, woken }; CB2: an
+//                                             optional `studio` (the Image Studio's Carousel page) → params.studio
 //   POST   /api/workflows/run-definition      PV1 (2026-10-30): { definition, inputs?, id?, note?, characterId?, dryRun?, stamp?:
 //                                             { model, provider } } → the same order on an UNSAVED definition (no id, no
 //                                             slug — the MCP's run_workflow { definition } recipe), params { source:
@@ -685,7 +686,14 @@ export function runWorkflowRoute(req: Request, ctx?: ParamsCtx, given?: Given): 
     if (!isBuiltinRef(ref)) return refuse(400, SAVED_NO_RUN);
     const body = await readBody(req);
     if (!body) return refuse(400, RUN_SHAPE);
-    return startRun(d, user, admin, { body, ref, find: () => findWorkflow(d, admin, user.id, ref), meta: { source: "studio" } });
+    // CB2 (2026-12-01): the Image Studio's Carousel engine sends its page (`studio`, as run-definition and the swap route
+    // take it): kept on the run as params.studio, so the run is a try of the Studio. Without it, as before.
+    const stCtx = body.studio;
+    if (stCtx !== undefined && stCtx !== null && (!isObj(stCtx) || JSON.stringify(stCtx).length > BLUEPRINT_MAX)) {
+      return refuse(400, `studio is the Studio page as it was set: an object of at most ${BLUEPRINT_MAX} characters. Nothing was run.`);
+    }
+    const meta: RunStartMeta = { source: "studio", ...(isObj(stCtx) ? { studio: stCtx } : {}) };
+    return startRun(d, user, admin, { body, ref, find: () => findWorkflow(d, admin, user.id, ref), meta });
   });
 }
 
