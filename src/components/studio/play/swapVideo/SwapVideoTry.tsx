@@ -34,7 +34,6 @@ export type SwapVideoTryProps = {
   view: RunView | undefined;
   characterName: string | null;
   when: string;
-  onUseAgain: () => void;
   onCancel: () => void;
   /** the black button: the run continued, or a new try with what it reuses */
   onNext: (next: VideoNext) => Promise<void>;
@@ -459,9 +458,6 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
       <div className="st-view with-info">
         <div className="stage">{stage}</div>
         <aside className="st-info cs-side" aria-label={`Try ${p.no}: its steps`}>
-          <button type="button" className="bp-hbtn st-again" onClick={p.onUseAgain} title="Put the reel, her three and the quality back in the bar">
-            {Icon.undo(12)} Use again
-          </button>
           <div className="cs-steps">
             {inner ? (
               <>
