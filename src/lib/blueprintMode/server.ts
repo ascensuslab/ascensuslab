@@ -6,13 +6,12 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getCharacterForUser } from "@/lib/charactersServer";
-import { pickAsset, type CharacterWithAssets } from "@/lib/characters";
-import { REEL_SWAP, REEL_VIDEO } from "@/lib/reels/definition";
 import { continueItems } from "@/lib/workflows/cancel";
 import { estimateRun } from "@/lib/workflows/estimate";
 import { registry } from "@/lib/workflows/nodes";
 import { readChildren, readRun } from "@/lib/workflows/rows";
 import type { WorkflowDefinition, WorkflowRunRow } from "@/lib/workflows/types";
+import { hasValue, missingFor, missingWords, pictureInputs } from "./pictures";
 import { blueprintOf, checkBefore, checksOf, pressStop, stopOf, type BlueprintSpec } from "./spec";
 import { runnable, type BatchRead, type BatchSummary, type ReelRead, type RunState, type StepRead, type StepState } from "./view";
 
@@ -43,27 +42,39 @@ export function settingsOf(spec: BlueprintSpec, given: unknown): Record<string, 
   return Object.fromEntries(spec.settings.map((s) => [s.key, typeof g[s.key] === "string" && s.options.includes(g[s.key] as string) ? (g[s.key] as string) : s.default]));
 }
 
-// ── what a batch shares: the character's pictures for the reel recipe ──
+// ── what a batch shares: her pictures (pictures.ts) ──
 
-/** the reel recipe's pictures of her: the face (★ for the swap), the expressions (for Wan), up to 4 body pictures */
-export function reelPictures(c: CharacterWithAssets): { face: string; expressions: string; bodyRefs: string[] } | { missing: string } {
-  const face = pickAsset(c, "face", { model: REEL_SWAP })?.asset.url ?? null;
-  const expressions = pickAsset(c, "expressions", { model: REEL_VIDEO })?.asset.url ?? null;
-  const body = [...(c.assets.body ?? [])].sort((a, b) => Number(b.is_default) - Number(a.is_default) || a.sort - b.sort).slice(0, 4).map((a) => a.url);
-  if (!face) return { missing: `${c.name} has no face picture.` };
-  if (!expressions) return { missing: `${c.name} has no expressions picture (Wan takes it with her face).` };
-  if (!body.length) return { missing: `${c.name} has no body picture.` };
-  return { face, expressions, bodyRefs: body };
-}
-
-/** the shared inputs of a batch of this blueprint for this character (the reels are the items) */
+/** the shared inputs of a batch of this blueprint for this character (the reels are the items). Her pictures go in as
+ *  she has them, a missing one null: a press asks only for the pictures its steps send (ensurePictures). */
 export async function batchInputs(admin: SupabaseClient, userId: string, spec: BlueprintSpec, characterId: string, settings: Record<string, string>): Promise<Obj> {
   const c = await getCharacterForUser(admin, userId, characterId);
   if (!c) throw new BatchRefusal("No character with that id.", 404);
   if (spec.workflow !== "reel") throw new BatchRefusal(`The blueprint "${spec.name}" cannot start yet.`);
-  const pics = reelPictures(c);
-  if ("missing" in pics) throw new BatchRefusal(`${pics.missing} Add it in Characters first.`);
-  return { ...pics, characterId: c.id, resolution: settings.resolution ?? "480p", takes: 1 };
+  return { ...pictureInputs(spec, c), characterId: c.id, resolution: settings.resolution ?? "480p", takes: 1 };
+}
+
+/** before a press of `check`: the pictures its steps send. One the batch started without is taken from her pictures now
+ *  (written on the batch and every reel); one she still has none of refuses the press, in words that say what to add. */
+export async function ensurePictures(admin: SupabaseClient, userId: string, run: WorkflowRunRow, spec: BlueprintSpec, check: string): Promise<void> {
+  const inputs = isObj(run.inputs) ? run.inputs : {};
+  const missing = missingFor(spec, check, inputs);
+  if (!missing.length) return;
+  const label = checksOf(spec).find((c) => c.key === check)?.label ?? check;
+  const characterId = str(inputs.characterId) ?? str(isObj(run.params) ? run.params.characterId : null);
+  const c = characterId ? await getCharacterForUser(admin, userId, characterId) : null;
+  if (!c) throw new BatchRefusal(`This batch's character is gone, and ${label} needs her pictures. Nothing was run.`, 409);
+  const now = pictureInputs(spec, c);
+  const still = missing.filter((m) => !hasValue(now[m.key]));
+  if (still.length) throw new BatchRefusal(missingWords(c.name, label, still), 409);
+  const patch = Object.fromEntries(missing.map((m) => [m.key, now[m.key]]));
+  const at = new Date().toISOString();
+  const { error } = await admin.from("workflow_runs").update({ inputs: { ...inputs, ...patch }, updated_at: at }).eq("id", run.id).eq("user_id", userId);
+  if (error) throw new Error(`batch pictures: ${error.message}`);
+  for (const kid of await readChildren(admin, run.id)) {
+    const ki = isObj(kid.inputs) ? kid.inputs : {};
+    const { error: e2 } = await admin.from("workflow_runs").update({ inputs: { ...ki, ...patch }, updated_at: at }).eq("id", kid.id).eq("user_id", userId);
+    if (e2) throw new Error(`batch pictures: ${e2.message}`);
+  }
 }
 
 // ── prices ──
@@ -215,6 +226,7 @@ export async function runCheck(admin: SupabaseClient, userId: string, batchId: s
   const go = reelIds.filter((id) => may.has(id));
   const notOk = reelIds.filter((id) => !may.has(id)).map((id) => ({ id, why: "Not OK'd at the check before, or not waiting there." }));
   if (!go.length) return { continued: [], left: notOk };
+  await ensurePictures(admin, userId, run, spec, check);
   const r = await continueItems(admin, userId, run.id, go, pressStop(spec, check));
   if (!r.ok) throw new BatchRefusal(r.error, r.status);
   return { continued: r.continued, left: [...notOk, ...r.left] };

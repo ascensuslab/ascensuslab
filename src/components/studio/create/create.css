@@ -78,7 +78,7 @@
 .cs-pick .vp-trigger .k{display:none}
 .cs-pick .vp-trigger .tx{display:flex;flex-direction:column;align-items:flex-start;min-width:0}
 .cs-pick .vp-trigger .n{display:contents}
-.cs-pick .vp-trigger .v{max-width:100%;white-space:nowrap}
+.cs-pick .vp-trigger .v{max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.25;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .cs-pick .vp-trigger .nt{height:auto;padding:0;background:none;box-shadow:none;font-size:11px;font-weight:500;color:var(--m-mute);line-height:1.3}
 .cs-sets{display:flex;flex-direction:column;gap:10px}
 .cs-sets .pg-row{min-height:28px;margin:0;display:grid;grid-template-columns:64px minmax(0,1fr);align-items:center;gap:8px 8px;box-shadow:none}
@@ -93,8 +93,9 @@
 .cs-sets .pg-mbtn{width:100%;max-width:none;justify-content:space-between}
 /* the shape: one segmented row (the most-used shapes, "+N" for the rest); its size row under it, the same anatomy */
 .cs-sets .st-shape{display:contents}
-.cs-sets .st-shapes{display:flex;gap:0;height:28px;padding:2px;box-sizing:border-box;border-radius:6px;background:var(--m-sel)}
-.cs-sets .st-shapes button{flex:auto;width:auto;min-width:0;height:24px;padding:0 4px;border-radius:4px;display:flex;align-items:center;justify-content:center;color:var(--m-mute)}
+/* one line of tiles while folded (3 + the chosen one + "+N"); every shape (+N pressed) wraps onto more lines of equal cells */
+.cs-sets .st-shapes{display:grid;grid-template-columns:repeat(auto-fit,minmax(34px,1fr));grid-auto-rows:24px;gap:2px 0;padding:2px;box-sizing:border-box;border-radius:6px;background:var(--m-sel)}
+.cs-sets .st-shapes button{width:auto;min-width:0;height:24px;padding:0 4px;border-radius:4px;display:flex;align-items:center;justify-content:center;color:var(--m-mute)}
 .cs-sets .st-shapes button.on{background:var(--m-glass-3);color:var(--m-ink);box-shadow:0 1px 2px rgba(0,0,0,.15)}
 .cs-sets .st-shapes .rc,.cs-sets .st-shapes .sb{display:none}
 .cs-sets .st-shapes .lb{font-size:12px;font-weight:500}

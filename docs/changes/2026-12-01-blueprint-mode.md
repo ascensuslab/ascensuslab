@@ -65,3 +65,20 @@ the cloud). Walk (a fake signed-in user, the batch routes mocked with sample bat
 nothing pressed that runs): 1440 light + dark and 390 — a new batch, at the swap check (a tick → "9 of 10 OK", "Run for
 9"), at the video check (a failed reel with its reason, a reel left out, two running), the batch pick; 0 console errors
 from the page.
+
+## CS4c — her pictures, asked per press (2026-12-01, live fix)
+Bartolic pressed Frame's Run for a batch for Katzu and got "Katzu has no expressions picture (Wan takes it with her face).
+Add it in Characters first. Nothing was run." — "so wdym we need specific type of pictures to be available first … this
+should be more clear to me". The batch start refused because her expressions picture was missing, although only the Video
+step sends it.
+- **Each press asks only for what it sends.** `CheckGroup.pictures` names the batch inputs a check's steps send (Swap: face +
+  bodyRefs; Video: face + expressions; Frame and Cut-out none). A batch starts with whatever she has (null / [] for the
+  rest); `ensurePictures` (server.ts) runs at each press: a missing input is looked up again in her current pictures (she
+  may have added it since), patched into the parent's and every child's inputs, or the press refuses with
+  `missingWords` (what, which step sends it, "Add it on her Characters page, then press Run again. Nothing was run.").
+- **Expressions = her Expressions picture, else her Faces template** (`characters.templates.faces`, the 2×2 her reference
+  set makes). Single expression slots (14–18, stored as extras) are not read.
+- **The page shows her pictures** (`HerPictures`): under the character pick (draft) and at the top of a started batch —
+  thumbs per input, which step sends it, "Faces template" when it came from there, "missing" in red, and "Add on her page".
+  A row whose press would refuse says "Needs her expressions picture · Add on her page" and its Run is off.
+- `src/lib/blueprintMode/pictures.ts` is pure (the page and the server read the same rules); blueprint-mode golden 30/30.
