@@ -7,7 +7,8 @@
 // - Stopped at the swap: the cut-out on the checkerboard, its row's blue dot; "Cut out with" (Bria RMBG 2.0 · Midjourney
 //   V8.2); Next: "Check the swap and its cut-out" · Again · Open in Cut-out · the black Make the video (its run continued).
 // - Swap ›: its four steps in the same column under a back row "All steps"; the Image Studio's step behaviour there.
-// - Done: the video plays (▶ "0:03 / 0:08", a 2 px line); "Sent with it"; Next: Make it again · the black Keep.
+// - Done: the video plays (▶ "0:03 / 0:08", a 2 px line); "Sent with it"; no Next row (12-01, the owner: its two
+//   buttons were "useless" and "redundant" — a changed step makes it again).
 // - A change is a draft on this try: the Next row says what runs again and what it costs (videoNext); the black button
 //   makes a new try that reuses what was paid. Running: the frame at half opacity with the share of steps done, the
 //   running step's amber dot, Cancel. Failed: the red dot and its reason; "Try it again" reuses every finished step.
@@ -37,7 +38,6 @@ export type SwapVideoTryProps = {
   onCancel: () => void;
   /** the black button: the run continued, or a new try with what it reuses */
   onNext: (next: VideoNext) => Promise<void>;
-  onKeep: (kept: boolean) => Promise<void>;
   /** a tool opened with this picture in ("cutout", "keyframe"); null = that tool is not on this page yet */
   onOpenTool: (tool: "cutout" | "keyframe", url: string) => void;
 };
@@ -415,17 +415,6 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
         {button(next)}
       </div>
     );
-  } else if (next && made) {
-    nextRow = (
-      <div className="ft st-next cs-next">
-        <span className="m">Next</span>
-        {button(next, false)}
-        <span className="sp" />
-        <button type="button" className={`bp-gen cs-go${t.kept ? " csv-kept" : ""}`} onClick={() => void p.onKeep(!t.kept)} aria-pressed={t.kept} title={t.kept ? "Kept — press to take the mark off" : "Keep this video"}>
-          {t.kept ? <span className="cs-dot ok" /> : Icon.check(13)} {t.kept ? "Kept" : "Keep"}
-        </button>
-      </div>
-    );
   } else if (next) {
     nextRow = (
       <div className="ft st-next cs-next">
@@ -445,7 +434,6 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
         <span className="st">
           Character swap{p.characterName ? ` · ${p.characterName}` : ""} · {p.when}
         </span>
-        {t.kept ? <span className="cs-dot ok" title="Kept" /> : null}
         <span className="sp" />
         {running ? (
           <button type="button" className="bp-hbtn" onClick={p.onCancel}>
@@ -496,7 +484,7 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
 }
 
 /** a tile of Your tries: the video (▶ top left), the cut-out on the checkerboard with a blue dot while it waits, the frame
- *  at half opacity with the share done while it runs; a kept one has a green dot */
+ *  at half opacity with the share done while it runs */
 export function SwapVideoTile({ view, no, on, onClick }: { view: RunView | undefined; no: number; on: boolean; onClick: () => void }) {
   const t = useMemo(() => (view ? videoTryOf(view) : null), [view]);
   const state = !t ? "working" : t.status === "done" ? "done" : t.status === "failed" || t.status === "cancelled" ? "failed" : t.status === "stopped" ? "done" : "working";
@@ -527,7 +515,7 @@ export function SwapVideoTile({ view, no, on, onClick }: { view: RunView | undef
       ) : (
         <span className="rs-skel" />
       )}
-      {t?.status === "stopped" ? <span className="cs-dot csv-tdot" title="To check" /> : t?.kept ? <span className="cs-dot ok csv-tdot" title="Kept" /> : null}
+      {t?.status === "stopped" ? <span className="cs-dot csv-tdot" title="To check" /> : null}
       <span className="no">{no}</span>
     </button>
     </DragTile>

@@ -209,18 +209,6 @@ export function useSwapVideo({ on, draft, setDraft, character, herSwap, add, dro
     );
   };
 
-  /** Keep: the try marked kept (its stamp); the view read again */
-  const keep = async (runId: string, kept: boolean) => {
-    try {
-      const res = await fetch("/api/studio/swap/video/keep", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: runId, kept }) });
-      const b = (await res.json().catch(() => null)) as { error?: string } | null;
-      if (!res.ok) throw new Error(b?.error ?? `HTTP ${res.status}`);
-      const v = await getRun(runId);
-      views.set(v);
-    } catch (e) {
-      toast({ kind: "err", title: kept ? "Not kept" : "Not changed", detail: e instanceof Error ? e.message : String(e) });
-    }
-  };
 
   /** the place's drop contract (what it takes; an item put in — a reel first and sent, the page's other files kept; a
    *  picture is refused with the words) */
@@ -247,5 +235,5 @@ export function useSwapVideo({ on, draft, setDraft, character, herSwap, add, dro
     setDraft((d) => ({ ...d, model: id, pictures: [picUsed(pic, true), ...d.pictures.filter((p) => p.url !== url)] }));
   };
 
-  return { on, views, openTool, settings, setQuality, stop, setStop, reel, removeReel, her, expressions, expNote, seconds, blocked, price, sending, generate, again, keep, accepts, receive };
+  return { on, views, openTool, settings, setQuality, stop, setStop, reel, removeReel, her, expressions, expNote, seconds, blocked, price, sending, generate, again, accepts, receive };
 }
