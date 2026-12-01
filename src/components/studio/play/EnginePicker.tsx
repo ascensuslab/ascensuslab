@@ -18,6 +18,11 @@
 // only (one list, Search within it), plus the engine in use when it is not one of them; with nothing starred it is the
 // full menu. "Show all models" (off by default, for everyone; only owners star) turns the full menu on. Typing
 // turns the panel into one flat list of every variant. Edit and Blueprints keep Blueprints' ModelMenu.
+// CSW1 (2026-12-01, the Character swap handoff, in this menu's own look — Bartolic: "the engine visual should stay the
+// same"): a Custom section on top (Character swap: the app's mark on a black tile) and a Tools section after the
+// favourites (Keyframe · Cut-out · Depth map · Prompt (Neon), listed, picked from the next slice), rows built like the
+// model rows (engineCustom.tsx). Character swap's detail fills the right pane when it is hovered or in use. Search finds
+// them too.
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { modelLabel } from "@/lib/blueprints";
@@ -33,12 +38,16 @@ import { useTeam } from "@/lib/useTeam";
 import { useIsPhone } from "@/lib/useIsPhone";
 import AnchoredPop from "@/components/ui/AnchoredPop";
 import { Icon } from "@/components/blueprints/bits";
+import { isCharacterSwap, SWAP_NAME } from "@/lib/studio/characterSwap";
+import { CustomMark, ExtraRowView, SwapDetail, customRows, extraMatches, toolRows, type ExtraRow } from "./engineCustom";
 
 const LIST_TTL = 10 * 60_000;
 const SPECS_TTL = 60 * 60_000;
 /** how long the pointer rests on a family row before its versions take the side (moving across rows to reach the side
  *  must not switch it) */
 const HOVER_MS = 140;
+/** the right pane's key for Character swap's detail (never a family's) */
+const DETAIL_SWAP = "custom:detail";
 
 const readList = (kit: EngineKit) =>
   cachedFetch(
@@ -125,14 +134,19 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
   }, []);
 
   const { groups, versions } = useMemo(() => kit.build(all ?? []), [kit, all]);
+  const customs = useMemo(() => customRows(kind), [kind]);
+  const tools = useMemo(() => toolRows(), []);
+  const custom = isCharacterSwap(value);
   const byId = useMemo(() => new Map(versions.map((v) => [v.id, v] as const)), [versions]);
   const cur = byId.get(value) ?? null;
-  const curName = cur?.name ?? kit.dailyLabel(value) ?? modelLabel(value);
+  const curName = custom ? SWAP_NAME : (cur?.name ?? kit.dailyLabel(value) ?? modelLabel(value));
   const { featured, rest } = useMemo(() => kit.split(groups), [kit, groups]);
   const needle = q.trim();
   const found = needle ? versions.filter((v) => versionMatches(v, needle)) : [];
   const groupOf = (key: string | null): FamilyGroup | null => groups.find((g) => g.family.key === key) ?? null;
-  const side = groupOf(active) ?? groupOf(cur?.family.key ?? null) ?? featured[0] ?? groups[0] ?? null;
+  /** the right pane: Character swap's detail when it is hovered, or in use and no family is hovered */
+  const swapPane = active === DETAIL_SWAP || (custom && !groupOf(active));
+  const side = swapPane ? null : (groupOf(active) ?? groupOf(cur?.family.key ?? null) ?? featured[0] ?? groups[0] ?? null);
   const drilled = phone ? groupOf(drill) : null;
   const fav = useModelFavourites();
   const owner = useTeam().role === "owner";
@@ -155,7 +169,7 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
     setQ("");
     setDrill(null);
     setVariantsOf(null);
-    setActive(cur?.family.key ?? null);
+    setActive(custom ? DETAIL_SWAP : (cur?.family.key ?? null));
     if (!phone) requestAnimationFrame(() => search.current?.focus());
   };
   const close = () => {
@@ -331,25 +345,44 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
     );
   };
 
+  /** a Custom or Tools row; hovering Character swap shows its detail, a tool leaves the pane as it was */
+  const extraRow = (r: ExtraRow) => (
+    <Row
+      key={r.id}
+      main={<ExtraRowView row={r} on={value === r.id} onPick={() => pick(r.id)} />}
+      acts={[]}
+      onEnter={r.id === customs[0]?.id ? () => later(() => setActive(DETAIL_SWAP)) : () => later(() => setVariantsOf(null))}
+      onLeave={restOff}
+    />
+  );
+  const hitX = (r: ExtraRow) => !needle || extraMatches(r, needle);
+  const customList = customs.filter(hitX);
+  const toolList = tools.filter(hitX);
+  const customSec = customList.length ? [<div key="h-custom" className="bp-mgrp">Custom</div>, ...customList.map(extraRow)] : null;
+  const toolSec = toolList.length ? [<div key="h-tools" className="bp-mgrp">Tools</div>, ...toolList.map(extraRow)] : null;
   const loading = all === null ? <div className="bp-mnone">Loading the model list…</div> : null;
   let body;
   if (shortMenu) {
     body = (
       <div className="vp-col vp-flat" role="listbox" aria-label="Team favourites">
+        {customSec}
         {shortList.length ? <div className="bp-mgrp">Team favourites</div> : null}
         {shortList.map((v) => versionRow(v, true))}
         {inUse ? <div className="bp-mgrp">In use</div> : null}
         {inUse ? versionRow(inUse, true) : null}
-        {!shortList.length && !inUse ? <div className="bp-mnone">Nothing matches “{needle}”</div> : null}
+        {toolSec}
+        {!shortList.length && !inUse && !customSec && !toolSec ? <div className="bp-mnone">Nothing matches “{needle}”</div> : null}
       </div>
     );
   } else if (needle) {
     body = (
       <div className="vp-col vp-flat" role="listbox" aria-label="Models">
+        {customSec}
         {found.length ? <div className="bp-mgrp">{found.length === 1 ? "1 model" : `${found.length} models`}</div> : null}
         {found.map((v) => versionRow(v, true))}
+        {toolSec}
         {loading}
-        {all !== null && !found.length ? <div className="bp-mnone">Nothing matches “{needle}”</div> : null}
+        {all !== null && !found.length && !customSec && !toolSec ? <div className="bp-mnone">Nothing matches “{needle}”</div> : null}
       </div>
     );
   } else if (drilled && opened) {
@@ -384,8 +417,10 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
     body = (
       <div className={`vp-cols${opened ? " three" : ""}`}>
         <div className="vp-col" role="listbox" aria-label="Models">
+          {customSec}
           {favs.length ? <div className="bp-mgrp">Favourites</div> : null}
           {favs.map((v) => versionRow(v, true))}
+          {toolSec}
           {featured.length ? <div className="bp-mgrp">Featured</div> : null}
           {featured.map(familyRow)}
           {rest.length ? <div className="bp-mgrp">All models</div> : null}
@@ -393,7 +428,11 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
           {loading}
           {all !== null && !groups.length ? <div className="bp-mnone">{kit.empty}</div> : null}
         </div>
-        {!phone && side ? (
+        {!phone && swapPane ? (
+          <div className="vp-col vp-side" aria-label={`${SWAP_NAME}: what one press runs`}>
+            <SwapDetail kind={kind} />
+          </div>
+        ) : !phone && side ? (
           <div className="vp-col vp-side" role="listbox" aria-label={side.family.name}>
             <div className="vp-sidehd">
               <Mark family={side.family} />
@@ -426,12 +465,12 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
         aria-label={`Engine: ${curName}. Change engine`}
         onClick={toggle}
       >
-        <Mark family={cur?.family ?? null} size={30} icon={kit.icon} />
+        {custom ? <CustomMark size={30} /> : <Mark family={cur?.family ?? null} size={30} icon={kit.icon} />}
         <span className="tx">
           <span className="k">Engine</span>
           <span className="n">
             <span className="v">{curName}</span>
-            {cur ? <span className="nt">{cur.mode}</span> : null}
+            {cur && !custom ? <span className="nt">{cur.mode}</span> : null}
           </span>
         </span>
         <span className="vp-tch">{Icon.chevron(12)}</span>
@@ -442,7 +481,7 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
             <circle cx="11" cy="11" r="6.5" />
             <path d="M16 16l4.5 4.5" />
           </svg>
-          <input ref={search} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search models" aria-label="Search models" />
+          <input ref={search} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search models and tools" aria-label="Search models and tools" />
         </label>
         {body}
         {favs.length ? (

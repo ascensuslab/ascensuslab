@@ -19,7 +19,10 @@
 //                                             { model, provider } } → the same order on an UNSAVED definition (no id, no
 //                                             slug — the MCP's run_workflow { definition } recipe), params { source:
 //                                             "playground", model, provider }: the Playground's Run (a one-step workflow)
-//   GET    /api/workflows/runs                ?status=running,queued &limit=20 → { runs, count } (a batch once)
+//   POST   /api/studio/swap                   CSW1 (2026-12-01, runSystemRoute): { inputs, id?, note?, characterId?, dryRun?,
+//                                             studio? } → the same order on a SYSTEM workflow (no row; its recipe by slug:
+//                                             Character swap), params { source: "studio", model: <the engine's id>, studio }
+//   GET    /api/workflows/runs               ?status=running,queued &limit=20 → { runs, count } (a batch once)
 //                                             FQ1 (2026-10-25): ?open=1 and / or &ids=<run ids> → the Feed's queued cards in
 //                                             words { runs, defs, skip } (openRuns.ts; queuedRuns.ts OpenAnswer)
 //   GET    /api/workflows/runs/[id]           a live run gets the tick's look (tickRuns, this run: stuck → woken), then its RunView
@@ -731,6 +734,25 @@ export function runDefinitionRoute(req: Request, given?: Given): Promise<Respons
       ...(isObj(stCtx) ? { studio: stCtx } : {}),
     };
     return startRun(d, user, admin, { body, ref: "", find: async () => found, meta });
+  });
+}
+
+/** POST a SYSTEM workflow (an outline written as code — src/lib/workflows/system.ts; CSW1: the Studio's Character swap)
+ *  through THE ORDER: { inputs, id?, note?, characterId?, dryRun?, studio? } → as run-definition, the workflow { id: null,
+ *  slug } (its recipe by slug), params { source: "studio", model: <the engine's id>, studio } with a Studio page, else
+ *  "playground". The route that calls it names the workflow; nothing in the body can. */
+export function runSystemRoute(req: Request, workflow: { slug: string; name: string; version: number; definition: WorkflowDefinition }, engine: string, given?: Given): Promise<Response> {
+  return session(given, async (d, user, admin) => {
+    const body = await readBody(req);
+    if (!body) return refuse(400, `Send { inputs, id?, note?, characterId?, dryRun?, studio? } — the ${workflow.name} values.`);
+    if (body.definition !== undefined || body.presetId !== undefined) return refuse(400, `${workflow.name} runs its own workflow: send its values as inputs. Nothing was run.`);
+    const stCtx = body.studio;
+    if (stCtx !== undefined && stCtx !== null && (!isObj(stCtx) || JSON.stringify(stCtx).length > BLUEPRINT_MAX)) {
+      return refuse(400, `studio is the Studio page as it was set: an object of at most ${BLUEPRINT_MAX} characters. Nothing was run.`);
+    }
+    const found: Found = { ref: workflow.slug, id: null, slug: workflow.slug, name: workflow.name, version: workflow.version, definition: workflow.definition, row: null };
+    const meta: RunStartMeta = { source: isObj(stCtx) ? "studio" : "playground", model: engine, ...(isObj(stCtx) ? { studio: stCtx } : {}) };
+    return startRun(d, user, admin, { body, ref: workflow.slug, find: async () => found, meta });
   });
 }
 

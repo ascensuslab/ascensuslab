@@ -8,10 +8,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { originalOfStamp } from "@/lib/edit/edit";
 import { readTemplateRef, type StudioTemplateRef } from "@/lib/studio/play";
+import { readSwapStamp } from "@/lib/studio/characterSwap";
 
 /** `template` = the prompt template the try was written from (its stamp), else null; `original` = the picture an Edit
- *  try started from (its stamp), else null */
-export type StudioTry = { id: string; at: number; model: string; template: StudioTemplateRef | null; original: string | null };
+ *  try started from (its stamp), else null; `takes` = a Character swap press's tries (one run, one try per take — CSW1) */
+export type StudioTry = { id: string; at: number; model: string; template: StudioTemplateRef | null; original: string | null; takes?: number };
 export type TriesPage = "studio" | "edit";
 const LIMIT = 40;
 
@@ -30,7 +31,8 @@ async function selectTries(page: TriesPage): Promise<StudioTry[]> {
   if (error) throw new Error(error.message);
   return ((data ?? []) as Row[]).map((r) => {
     const m = r.params?.studio?.model ?? r.params?.model;
-    return { id: r.id, at: Date.parse(r.created_at) || Date.now(), model: typeof m === "string" ? m : "", template: readTemplateRef(r.params?.studio?.template), original: originalOfStamp(r.params?.studio) };
+    const swap = readSwapStamp(r.params?.studio);
+    return { id: r.id, at: Date.parse(r.created_at) || Date.now(), model: typeof m === "string" ? m : "", template: readTemplateRef(r.params?.studio?.template), original: originalOfStamp(r.params?.studio), ...(swap ? { takes: swap.tries } : {}) };
   });
 }
 

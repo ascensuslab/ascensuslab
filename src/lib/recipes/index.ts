@@ -3,6 +3,7 @@
 // the Playground's model and LLM pages → `one`) and refuses a workflow no recipe runs.
 import type { WorkflowDefinition } from "@/lib/workflows/types";
 import { carousel } from "./carousel";
+import { characterSwap } from "./characterSwap";
 import { image } from "./image";
 import { imageEdit } from "./imageEdit";
 import { one } from "./one";
@@ -14,7 +15,7 @@ import { video } from "./video";
 
 /** by slug — the built-ins' slugs, + `one` */
 export const RECIPES: Readonly<Record<string, Recipe>> = {
-  video, image, "image-edit": imageEdit, carousel, upscale, seedance, reel, one,
+  video, image, "image-edit": imageEdit, carousel, upscale, seedance, reel, "character-swap": characterSwap, one,
 };
 
 /** an unsaved definition the `one` recipe runs: one step, keyed "run", with no `when` and no `map` */
