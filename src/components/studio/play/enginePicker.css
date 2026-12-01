@@ -98,3 +98,20 @@ span.vp-fav{cursor:default}
 .vp-all input:checked + .vp-switch::after{transform:translateX(12px);background:var(--m-on-btn)}
 .vp-all input:focus-visible + .vp-switch{outline:2px solid var(--m-blue);outline-offset:2px}
 @media (max-width:700px){.vp-all{min-height:44px;font-size:14px}}
+
+/* CSW1 (2026-12-01): Custom and Tools in the menu's own look — the icon slot carries the app's mark on a black tile (a
+   custom engine) or a line icon on the mark's tile (a tool); a tool listed but not picked yet is quiet. Character swap's
+   detail in the right pane: the example (Yours → Her) under the pane's header, then its steps as the pane's rows. */
+.vp-mark.cs-own{background:var(--m-btn);box-shadow:none;color:var(--m-on-btn)}
+.vp-mark.cs-tool{color:var(--m-ink)}
+.bp-menu .vp-ver.cs-soon{cursor:default}
+.bp-menu .vp-ver.cs-soon:hover{background:none}
+.bp-menu .vp-ver.cs-soon .n{color:var(--m-mute)}
+.bp-menu .cs-step{display:flex;align-items:center;gap:10px;border-radius:var(--r-row);font-size:12.5px;text-align:left;cursor:default}
+.bp-menu .cs-step:hover{background:none}
+.cs-exrow{flex:none;display:flex;align-items:center;gap:10px;padding:4px 10px 8px}
+.cs-ex{position:relative;width:88px;aspect-ratio:9/16;border-radius:var(--r-thumb);overflow:hidden;background:var(--m-tile);flex:none}
+.cs-ex img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.cs-ex .t{position:absolute;left:4px;top:4px;height:16px;padding:0 5px;border-radius:var(--r-thumb);background:rgba(0,0,0,.6);color:#fff;font-size:10.5px;font-weight:600;line-height:16px}
+.cs-exgo{display:flex;color:var(--m-mute)}
+.cs-exgo svg{transform:rotate(-90deg)}

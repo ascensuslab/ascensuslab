@@ -4,8 +4,9 @@
 // chips. The card: her face, "Character", her name, a chevron; it opens a menu on the popup glass (AnchoredPop + Blueprints'
 // .bp-menu / .bp-msearch / .bp-mrow, as the engine picker): a search, every character (face + name, a tick on the current
 // one), then "Nobody". A pick sets her (the page then shows her pictures); "Nobody" clears. Look: `.st-char*` in play.css.
+// CSW1 (2026-12-01): `ref` opens it from elsewhere (Character swap's empty places for her pictures ask for her).
 
-import { useMemo, useRef, useState } from "react";
+import { useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import { characterAvatar, type CharacterWithAssets } from "@/lib/characters";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { useIsPhone } from "@/lib/useIsPhone";
@@ -21,12 +22,15 @@ function Face({ url, size }: { url: string | null; size: number }) {
   );
 }
 
-export default function CharacterMenu({ characters, value, onPick }: {
+export type CharacterMenuHandle = { open: () => void };
+
+export default function CharacterMenu({ characters, value, onPick, ref }: {
   /** null = still loading */
   characters: CharacterWithAssets[] | null;
   value: string | null;
   /** her id, or null for Nobody */
   onPick: (id: string | null) => void;
+  ref?: Ref<CharacterMenuHandle>;
 }) {
   const btn = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -46,6 +50,7 @@ export default function CharacterMenu({ characters, value, onPick }: {
     setOpen(false);
     setQ("");
   };
+  useImperativeHandle(ref, () => ({ open: () => !open && toggle() }));
   const pick = (id: string | null) => {
     onPick(id);
     close();

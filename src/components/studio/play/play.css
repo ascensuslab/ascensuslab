@@ -407,3 +407,18 @@ html.st-resizing,html.st-resizing *{cursor:ns-resize !important;user-select:none
   .st-s3 .bp-prompt{height:76px;min-height:56px;max-height:24vh;font-size:16px}
   .st-sets .st-settings{max-height:40vh}
 }
+
+/* CSW1 (2026-12-01, the Character swap handoff, section 1): the Studio's bar is three stacked blocks 16 apart with no
+   titles (each keeps its aria-label); Your tries is 172 high — its header 42 (the template filter in it), tiles 9:16, 6
+   apart. Scoped to the Image and Video Studio (.st-play). */
+.st-play .bp-scroll{gap:16px}
+.st-play .bp-runs{height:172px;box-sizing:border-box}
+.st-play .bp-runs .hd{height:42px;min-width:0}
+.st-play .bp-runs .st-tplfilter{min-width:0;padding:0;margin-left:6px}
+.st-play .bp-strip{flex:1;min-height:0;gap:6px;padding:0 16px 14px}
+.st-play .bp-try{height:100%}
+@media (max-width:700px){
+  .st-play .bp-runs{height:auto}
+  .st-play .bp-strip{flex:none}
+  .st-play .bp-try{height:104px}
+}

@@ -6,6 +6,8 @@
 // Nano read plain "image N"). ↑ ↓ to move, Enter or Tab to put it in, Esc to close. The tags are the same numbers as
 // the tiles above, i.e. exactly what is sent. The list is placed fixed (under the box, or over it near the screen's
 // bottom) so a scrolling side panel never clips it.
+// CSW1 (2026-12-01): the Studio drops the line under the box (`hint` false: the tags are on the pictures) and gives the
+// empty box its words (`placeholder`).
 
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -29,11 +31,15 @@ function atBefore(text: string, caret: number): { start: number; q: string } | n
   return m ? { start: caret - m[2].length - 1, q: m[2].toLowerCase() } : null;
 }
 
-export default function PromptBox({ value, onChange, refs, rows = 11 }: {
+export default function PromptBox({ value, onChange, refs, rows = 11, hint = true, placeholder }: {
   value: string;
   onChange: (v: string) => void;
   refs: readonly PromptRef[];
   rows?: number;
+  /** the "Type @ to reference a picture: …" line under the box (default on) */
+  hint?: boolean;
+  /** the empty box's words */
+  placeholder?: string;
 }) {
   const box = useRef<HTMLTextAreaElement>(null);
   const [at, setAt] = useState<{ start: number; q: string } | null>(null);
@@ -75,6 +81,7 @@ export default function PromptBox({ value, onChange, refs, rows = 11 }: {
         className="bp-prompt"
         value={value}
         rows={rows}
+        placeholder={placeholder}
         spellCheck={false}
         aria-label="Prompt"
         aria-autocomplete="list"
@@ -120,7 +127,7 @@ export default function PromptBox({ value, onChange, refs, rows = 11 }: {
           ))}
         </div>
       ) : null}
-      {refs.length ? (
+      {hint && refs.length ? (
         <div className="bp-athint">
           Type @ to reference a picture:{" "}
           {refs.map((r, i) => (

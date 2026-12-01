@@ -9,6 +9,7 @@ import "@/components/lightbox/lightbox.css";
 import "@/components/blueprints/blueprints.css";
 import "@/components/studio/play/play.css";
 import "@/components/studio/play/enginePicker.css";
+import "@/components/studio/play/swap/swap.css";
 
 export default function ImagesStudio() {
   // which models are video ones (the catalog's kind), so every try and page lands in its own Studio

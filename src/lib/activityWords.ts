@@ -46,6 +46,7 @@ export const APP_WORDS: Readonly<Record<string, string>> = {
   "DELETE /api/characters/assets": "Removed a character's picture",
   "POST /api/studio/prepare": "Prepared a run",
   "POST /api/studio/clip": "Copied a reel into the Studio",
+  "POST /api/studio/swap": "Started a Character swap", // CSW1 (2026-12-01)
   "POST /api/workflows/:id/run": "Started a run",
   "POST /api/workflows/run-definition": "Started a run",
   "POST /api/workflows/runs/:id/continue": "Continued a run",

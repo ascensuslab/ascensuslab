@@ -6,6 +6,9 @@
 // sent exactly as typed (@ names a picture), the model's settings, the tries per press and Generate. The right side:
 // the try on show and every Studio try below it. A Generate is the Playground's one-step run with the page stamped on
 // it (src/lib/studio/play.ts), so its results show "Open in Studio" and open here again (?open=<run>).
+// CSW1 (2026-12-01, the Character swap handoff): no numbered headings in the bar (each block keeps its aria-label), no
+// line under the prompt; Character swap is an engine (lib/studio/characterSwap.ts): its own block and foot in the bar
+// (swap/SwapBar.tsx), its tries one per take of its run, shown with their steps (swap/SwapTry.tsx).
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
@@ -25,7 +28,9 @@ import {
 } from "@/lib/studio/play";
 import { studioFieldsOf } from "@/lib/studio/freeSize";
 import { thumbUrl } from "@/lib/thumb";
-import { WorkflowsApiError, getRun, runDefinition, type RunStartAnswer } from "@/lib/workflows/client";
+import { WorkflowsApiError, cancelRun, getRun, runDefinition, type RunStartAnswer } from "@/lib/workflows/client";
+import { CHARACTER_SWAP, SWAP_NAME, isCharacterSwap, swapTryOf, type SwapReuse, type SwapSettings } from "@/lib/studio/characterSwap";
+import type { RunView } from "@/lib/workflows/types";
 import { modelDefinition } from "@/lib/workflows/oneStep";
 import { useAmbient } from "@/components/shell/Ambient";
 import { openProviderKeyDialog } from "@/components/shell/KeyMeta";
@@ -39,7 +44,7 @@ import { imageFamilyOf } from "@/lib/models/imagePicker";
 import PromptBox, { promptRefs } from "@/components/blueprints/PromptBox";
 import { useTries } from "@/components/blueprints/useTries";
 import PickSheet, { UploadTab, readTrendingReels, type PickTab, type ReelItem } from "./PickSheet";
-import CharacterMenu from "./CharacterMenu";
+import CharacterMenu, { type CharacterMenuHandle } from "./CharacterMenu";
 import { useStudioRuns } from "./useStudioRuns";
 import { useTemplates } from "./useTemplates";
 import TemplatePicker from "./TemplatePicker";
@@ -53,6 +58,24 @@ import { DropHint, useMediaDrop } from "@/components/ui/useMediaDrop";
 import { moved, useReorder } from "@/components/ui/useReorder";
 import ShapePicker from "./ShapePicker";
 import { Media, buildStudioInputs, money, useNow } from "./shared";
+import { SwapBlock, SwapFoot } from "./swap/SwapBar";
+import SwapTry from "./swap/SwapTry";
+import { useSwapPress } from "./swap/useSwapPress";
+import { useSwapViews } from "./swap/useSwapViews";
+import type { StudioTry } from "./useStudioRuns";
+
+/** a tile of Your tries: a try, or one take of a Character swap run (`<run>#<take>`, take from 1) */
+type Tile = StudioTry & { key: string; take: number | null };
+const tilesOf = (list: readonly StudioTry[]): Tile[] =>
+  list.flatMap((t): Tile[] =>
+    isCharacterSwap(t.model)
+      ? // newest first: the run's last take on top, so take 1 has the lowest number
+        Array.from({ length: Math.max(1, t.takes ?? 1) }, (_, k) => ({ ...t, key: `${t.id}#${k + 1}`, take: k + 1 })).reverse()
+      : [{ ...t, key: t.id, take: null }],
+  );
+const runEnded = (v: RunView | undefined) => v?.status === "done" || v?.status === "failed" || v?.status === "cancelled";
+/** a tile's label in the strip and on the try ("Character swap", else the model's) */
+const engineLabel = (id: string) => (isCharacterSwap(id) ? SWAP_NAME : modelLabel(id));
 
 // SP1: each Studio keeps its own page between visits; the one Studio's page from before the split seeds both
 const storeKey = (k: StudioKind) => `studio-play:v1:${k}`;
@@ -130,7 +153,10 @@ export default function StudioPlay({ studio, videoModels }: {
   const templates = useTemplates();
   /** "Your tries" narrowed to one template ("none" = made without one); null = all */
   const [tplShow, setTplShow] = useState<string | null>(null);
-  const tries = useTries(useMemo(() => runs.tries.map((t) => t.id), [runs.tries]));
+  const tries = useTries(useMemo(() => runs.tries.filter((t) => !isCharacterSwap(t.model)).map((t) => t.id), [runs.tries]));
+  // CSW1: a Character swap try is read from its run's steps (what went in and out of each)
+  const swapRuns = useSwapViews(useMemo(() => runs.tries.filter((t) => isCharacterSwap(t.model)).map((t) => t.id), [runs.tries]));
+  const charMenu = useRef<CharacterMenuHandle>(null);
 
   // the page as left last time, or a try opened again (?open=<run>), or a template picked from the Templates page
   // (?template=<id>, ST2b — applied once the list is read)
@@ -203,7 +229,9 @@ export default function StudioPlay({ studio, videoModels }: {
       .catch(() => setCharacters([]));
   }, []);
 
-  const modelId = draft?.model ?? null;
+  const swapOn = isCharacterSwap(draft?.model);
+  // Character swap is no catalog model: nothing to read for it
+  const modelId = draft && !swapOn ? draft.model : null;
   useEffect(() => {
     if (!modelId) return;
     let live = true;
@@ -253,6 +281,8 @@ export default function StudioPlay({ studio, videoModels }: {
   const firstPic = used.find((p) => p.kind === "image");
   const firstSizeRead = firstPic ? sizes.get(firstPic.url) : null;
   const firstSize = firstSizeRead === undefined ? undefined : firstSizeRead ? { w: firstSizeRead.w, h: firstSizeRead.h } : null;
+  // CSW1: Character swap's press (its place is the first picture sent: firstSize is its size)
+  const swap = useSwapPress({ on: swapOn, draft, character, placeSize: firstSize, add: runs.add, select: setSel });
   // a reference opened big (Bartolic: "when we click on reference it should display bigger") — THE lightbox, ← → through
   // the references in their order
   const [lb, setLb] = useState<string | null>(null);
@@ -359,7 +389,10 @@ export default function StudioPlay({ studio, videoModels }: {
   };
   const addFirst = (pic: StudioPic) => add(pic, true);
   // pictures (and videos, when the model takes one) dropped on the Pictures area: as Add › Upload
-  const drop = useMediaDrop({ accept: takes.video ? "media" : "image", off: !takes.any, onPics: (ps) => addAll(ps) });
+  const drop = useMediaDrop({ accept: !swapOn && takes.video ? "media" : "image", off: !swapOn && !takes.any, onPics: (ps) => (swapOn ? ps[0] && setPlace(ps[0]) : addAll(ps)) });
+  // CSW1: Character swap's picture to reproduce — first and sent; the page's other pictures stay (left as they were)
+  const setPlace = (pic: StudioPic) => setDraft((d) => ({ ...d, pictures: [picUsed(pic, true), ...d.pictures.filter((p) => p.url !== pic.url)] }));
+  const setSwapSettings = (x: SwapSettings) => setDraft((d) => ({ ...d, settings: { ...d.settings, [CHARACTER_SWAP]: { quality: x.quality, shape: x.shape } } }));
   const movePic = (from: number, to: number) => setDraft((d) => ({ ...d, pictures: moved(d.pictures, from, to) }));
   const reorder = useReorder(movePic);
 
@@ -374,6 +407,7 @@ export default function StudioPlay({ studio, videoModels }: {
 
   // ── Generate: one run per try ──
   const generate = async () => {
+    if (swapOn) return void swap.generate();
     if (!draft || sending) return;
     if (!model) return toast({ kind: "err", title: infoErr ?? "The model is still loading." });
     if (sent.waiting) return toast({ kind: "err", title: "Not sent", detail: "Reading picture 1's size. Try again in a moment." });
@@ -437,46 +471,68 @@ export default function StudioPlay({ studio, videoModels }: {
   // AND puts its inputs back — its model, its pictures in their order, its prompt as typed, its settings (its stamp,
   // as ?open= does). The number of tries stays the page's. A later tap wins over a slower earlier read.
   const tapped = useRef<string | null>(null);
-  const backTo = (runId: string, no: number) => {
-    setSel(runId);
-    tapped.current = runId;
-    getRun(runId)
+  const backTo = (t: Tile, no: number) => {
+    setSel(t.key);
+    tapped.current = t.key;
+    getRun(t.id)
       .then((v) => {
-        if (tapped.current !== runId) return;
+        if (tapped.current !== t.key) return;
         const d = draft && openedDraft({ studio: v.studio, inputs: v.inputs, model: null, characterId: null }, draft);
         if (!d) throw new Error("That try does not hold what was sent.");
         setDraftState(d);
-        toast({ kind: "ok", title: `Try ${no}'s inputs are back`, detail: "Its pictures, prompt and settings. Nothing is spent until you press Generate." });
+        const what = t.take !== null ? "Its picture, her and the settings." : "Its pictures, prompt and settings.";
+        toast({ kind: "ok", title: `Try ${no}'s inputs are back`, detail: `${what} Nothing is spent until you press Generate.` });
       })
       .catch((e: unknown) => toast({ kind: "err", title: "Its inputs were not read", detail: e instanceof Error ? e.message : String(e) }));
   };
   // SP1: this Studio's tries only (a picture model's in the Image Studio, a video model's in the Video Studio)
-  const list = useMemo(() => runs.tries.filter((t) => studioKindOf(t.model, vids) === studio), [runs.tries, studio, vids]);
+  const list = useMemo(() => tilesOf(runs.tries.filter((t) => studioKindOf(t.model, vids) === studio)), [runs.tries, studio, vids]);
   // ST2: the tries per template ("see what kind of prompt templates were outputed") — the strip can show one's alone
   const byTpl = triesByTemplate(list);
   const tplOn = tplShow && (tplShow === "none" ? byTpl.none > 0 : byTpl.by.some((g) => g.id === tplShow)) ? tplShow : null;
   const strip = tplOn ? list.filter((t) => (tplOn === "none" ? !t.template : t.template?.id === tplOn)) : list;
-  const shown = list.find((t) => t.id === sel) ?? list[0] ?? null;
-  const v = shown ? tries.byId[shown.id] : undefined;
+  // a run opened by its id (?open=) shows its first take
+  const shown = list.find((t) => t.key === sel) ?? list.find((t) => t.key === `${sel}#1`) ?? list[0] ?? null;
+  const v = shown && shown.take === null ? tries.byId[shown.id] : undefined;
+  const swapView = shown && shown.take !== null ? swapRuns.byId[shown.id] : undefined;
   const shownErr = shown ? (errs[shown.id] ?? (v?.status === "failed" ? v.error : null)) : null;
-  const working = list.some((t) => !errs[t.id] && tries.byId[t.id]?.status !== "done" && tries.byId[t.id]?.status !== "failed");
+  const working = list.some((t) => (t.take !== null ? !runEnded(swapRuns.byId[t.id]) : !errs[t.id] && tries.byId[t.id]?.status !== "done" && tries.byId[t.id]?.status !== "failed"));
   const now = useNow(working);
   const shownNo = shown ? list.length - list.indexOf(shown) : 0;
   const shownUrl = v?.status === "done" ? v.url : null;
-  useAmbient(shownUrl && v?.kind === "image" ? thumbUrl(shownUrl, 400) : pics[0] && pics[0].kind === "image" ? thumbUrl(pics[0].url, 400) : null);
+  // a Character swap try: its steps, read from its run (the strip's tiles too)
+  const swapTiles = useMemo(() => {
+    const out: Record<string, ReturnType<typeof swapTryOf>> = {};
+    for (const t of list) if (t.take !== null && swapRuns.byId[t.id]) out[t.key] = swapTryOf(swapRuns.byId[t.id], t.take, null);
+    return out;
+  }, [list, swapRuns.byId]);
+  const swapState = shown ? swapTiles[shown.key]?.status : undefined;
+  const swapResult = shown ? (swapTiles[shown.key]?.result ?? null) : null;
+  const ambientUrl = shownUrl && v?.kind === "image" ? shownUrl : (swapResult ?? (pics[0]?.kind === "image" ? pics[0].url : null));
+  useAmbient(ambientUrl ? thumbUrl(ambientUrl, 400) : null);
 
-  const useAsPicture = () => {
-    if (!shownUrl || !shown) return;
-    togglePic({ url: shownUrl, kind: kindOfUrl(shownUrl), label: `Try ${shownNo}`, from: modelLabel(shown.model) });
-  };
-  const makeVideo = () => {
-    if (!shownUrl || !shown) return;
+  const asPicture = (url: string, label: string, from: string) => togglePic({ url, kind: kindOfUrl(url), label, from });
+  const makeVideo = (url: string, label: string, from: string) => {
     // SP1: in the Video Studio, this picture first
     const vd = loadDraft("video", vids);
-    saveDraft("video", { ...vd, model: WAN_PRIME, pictures: [{ url: shownUrl, kind: "image" as const, label: `Try ${shownNo}`, from: modelLabel(shown.model) }, ...vd.pictures.filter((p) => p.url !== shownUrl && p.kind === "image")].slice(0, 4) });
+    saveDraft("video", { ...vd, model: WAN_PRIME, pictures: [{ url, kind: "image" as const, label, from }, ...vd.pictures.filter((p) => p.url !== url && p.kind === "image")].slice(0, 4) });
     router.push(STUDIO_PATH.video);
     toast({ kind: "ok", title: "Video Studio: Wan 3.0 Prime, with this picture first", detail: "Write the video's prompt, then Generate." });
   };
+  // CSW1: a Character swap try's own buttons — Use again (its picture, her and the settings back in the bar), Cancel,
+  // Swap again (a new try from this one's run)
+  const swapUseAgain = (view: RunView, no: number) => {
+    if (!draft) return;
+    const d = openedDraft({ studio: view.studio, inputs: view.inputs, model: null, characterId: null }, draft);
+    if (!d) return toast({ kind: "err", title: "Its inputs were not read", detail: "That try does not hold what was sent." });
+    setDraftState(d);
+    toast({ kind: "ok", title: `Try ${no} is back in the bar`, detail: "Its picture, her and the settings. Nothing is spent until you press Generate." });
+  };
+  const swapCancel = (runId: string) =>
+    void cancelRun(runId)
+      .catch((e: unknown) => toast({ kind: "err", title: "Not cancelled", detail: e instanceof Error ? e.message : String(e) }))
+      .finally(swapRuns.refresh);
+  const swapAgain = (view: RunView, take: number, no: number) => (reuse: SwapReuse) => swap.swapAgain(view, take, no, reuse);
 
   // SL1 (layout A4): the try on show at its own shape — its size read once (as the "Like picture 1" setting reads one)
   const shownKind = v?.kind ?? "image";
@@ -530,7 +586,7 @@ export default function StudioPlay({ studio, videoModels }: {
     toast({ kind: "ok", title: `Try ${shownNo} is back in the steps`, detail: "Its engine, character, pictures, prompt and settings. Nothing is spent until you press Generate." });
   };
 
-  if (!draft) return <div className="bp st" />;
+  if (!draft) return <div className="bp st st-play" />;
 
   const refs = promptRefs(used, kind);
   const perTry = estimate;
@@ -565,7 +621,7 @@ export default function StudioPlay({ studio, videoModels }: {
     .join(" · ");
 
   return (
-    <div className="bp st">
+    <div className="bp st st-play">
       <header className="bp-bar st-bar">
         <span className="bp-glass" aria-hidden />
         <div className="bp-title">
@@ -588,18 +644,15 @@ export default function StudioPlay({ studio, videoModels }: {
           <div className="bp-scroll">
             {infoErr ? <div className="bp-err">{infoErr}</div> : null}
             {model?.unsupported ? <div className="bp-err">This model cannot run here: {model.unsupported}</div> : null}
-            {/* SL1 · step 1: the engine and her, side by side */}
-            <section className="bp-sec st-step">
-              <div className="st-sthd">
-                <span className="st-no">1</span>
-                <b>Engine and character</b>
-              </div>
+            {/* SL1 · the engine and her, side by side (CSW1: no numbered headings; each block keeps its name for screen readers) */}
+            <section className="bp-sec st-step" aria-label="Engine and character">
               <div className="st-s1">
                 <div className="st-model">
                   <EnginePicker kind={studio} value={draft.model} onPick={pickModel} />
                 </div>
                 <div className="st-char">
                   <CharacterMenu
+                    ref={charMenu}
                     characters={characters}
                     value={draft.characterId}
                     onPick={(id) => {
@@ -610,13 +663,19 @@ export default function StudioPlay({ studio, videoModels }: {
                 </div>
               </div>
             </section>
-            {/* SL1 · step 2: what is sent with the prompt first, then where pictures come from (one grid under four tabs) */}
-            <section className={`bp-sec st-step bp-dropzone${drop.over ? " over" : ""}`} {...drop.bind}>
+            {swapOn ? (
+              <SwapBlock
+                place={swap.place}
+                her={swap.her}
+                drop={drop}
+                onAdd={() => setSheet({ tab: "trending", reel: null })}
+                onRemove={() => swap.place && togglePic(swap.place)}
+                onPickHer={character ? null : () => charMenu.current?.open()}
+              />
+            ) : (
+            /* SL1 · what is sent with the prompt first, then where pictures come from (one grid under four tabs) */
+            <section className={`bp-sec st-step bp-dropzone${drop.over ? " over" : ""}`} aria-label={takes.video ? "Media" : "Pictures"} {...drop.bind}>
               <DropHint drop={drop} />
-              <div className="st-sthd">
-                <span className="st-no">2</span>
-                <b>{takes.video ? "Media" : "Pictures"}</b>
-              </div>
               <div className="hd">
                 <span className="l">Sent with the prompt</span>
                 <span className="c">
@@ -741,17 +800,29 @@ export default function StudioPlay({ studio, videoModels }: {
                 )}
               </div>
             </section>
+            )}
           </div>
-          {/* SL1 · step 3, pinned: the prompt (its template menu), the settings folded, the tries and Generate */}
-          <div ref={s3.ref} className={`bp-foot st-foot st-s3${s3.grown ? " grown" : ""}`} style={s3.style}>
+          {swapOn ? (
+            <SwapFoot
+              settings={swap.settings}
+              qualities={swap.qualities}
+              onSettings={setSwapSettings}
+              tries={draft.tries}
+              onTries={(n) => setDraft((d) => ({ ...d, tries: n }))}
+              price={swap.price}
+              blocked={swap.blocked}
+              sending={swap.sending}
+              onGenerate={() => void generate()}
+            />
+          ) : (
+          /* SL1 · pinned: the prompt (its template menu), the settings folded, the tries and Generate */
+          <div ref={s3.ref} className={`bp-foot st-foot st-s3${s3.grown ? " grown" : ""}`} style={s3.style} aria-label="Prompt, settings and Generate">
             {s3.handle ? (
               <div className="st-s3grip" role="separator" aria-orientation="horizontal" aria-label="Resize the prompt" title="Drag to make the prompt taller · double-click for the default" tabIndex={0} {...s3.handle}>
                 <span aria-hidden />
               </div>
             ) : null}
             <div className="st-sthd">
-              <span className="st-no">3</span>
-              <b>Prompt</b>
               {used.length ? (
                 <span className="st-s3pics" aria-label={`Sent with the prompt: ${used.length}`}>
                   <span className="c">Sent with the prompt · {used.length}</span>
@@ -776,7 +847,7 @@ export default function StudioPlay({ studio, videoModels }: {
                 onRemove={templates.remove}
               />
             </div>
-            <PromptBox value={draft.prompt} onChange={(x) => setDraft((d) => ({ ...d, prompt: x }))} refs={refs} rows={4} />
+            <PromptBox value={draft.prompt} onChange={(x) => setDraft((d) => ({ ...d, prompt: x }))} refs={refs} rows={4} hint={false} placeholder="Write the prompt. Type @ to tag a picture." />
             {panel && panel.settings.length ? (
               <div className={`st-sets${setsOpen ? " open" : ""}`}>
                 <button type="button" className="st-setsbtn" aria-expanded={setsOpen} onClick={() => setSetsOpen((o) => !o)}>
@@ -816,187 +887,237 @@ export default function StudioPlay({ studio, videoModels }: {
               </button>
             </div>
           </div>
+          )}
         </aside>
         <main className={`bp-main${list.length ? "" : " empty"}`}>
           <div className="bp-out">
-            <div className="hd">
-              {shown ? (
-                <>
-                  <b>Try {shownNo}</b>
-                  <span className="st">
-                    {modelLabel(shown.model)}{shown.template ? ` · ${shown.template.name}` : ""} · {shownErr ? "failed" : v?.status === "done" ? ago(shown.at, now) : `generating · ${clock(Math.max(0, now - shown.at) / 1000)}`}
-                  </span>
-                  <span className="sp" />
-                  {shownUrl ? (
-                    <>
-                      <DownloadButton url={shownUrl} />
-                      <a className="bp-hbtn" href={shownUrl} target="_blank" rel="noreferrer">
-                        {Icon.open(12)} Original
-                      </a>
-                    </>
-                  ) : null}
-                </>
-              ) : (
-                <>
-                  <b>Output</b>
-                  <span className="st">No tries yet</span>
-                </>
-              )}
-            </div>
-            <div className={`st-view${shown && shownEnded ? " with-info" : ""}`}>
-              <div className="stage">
-                {!shown ? (
-                  <div className="bp-emptyout">
-                    <span className="ic">{kind === "video" ? Icon.film(26) : Icon.image(26)}</span>
-                    <b>Nothing generated yet</b>
-                    <span>Pick the engine and her, add pictures, write the prompt, then Generate. Every try stays below.</span>
-                  </div>
-                ) : shownUrl && v ? (
-                  <div className="st-fit">
-                    <span className={`bp-media st-true${v.kind === "video" ? " vid" : ""}`} style={{ "--ar": String(shownAr) } as CSSProperties}>
-                      <Media url={shownUrl} kind={v.kind} big />
+            {shown && shown.take !== null ? (
+              <SwapTry
+                key={shown.key}
+                no={shownNo}
+                take={shown.take}
+                view={swapView}
+                characterName={characters?.find((c) => c.id === swapView?.inputs.characterId)?.name ?? null}
+                when={swapState === "done" ? ago(shown.at, now) : swapState === "failed" || swapState === "cancelled" ? swapState : `generating · ${clock(Math.max(0, now - shown.at) / 1000)}`}
+                inPictures={has}
+                onUseAgain={() => swapView && swapUseAgain(swapView, shownNo)}
+                onUseAsPicture={(url) => asPicture(url, `Try ${shownNo}`, SWAP_NAME)}
+                onMakeVideo={(url) => makeVideo(url, `Try ${shownNo}`, SWAP_NAME)}
+                onSwapAgain={swapView ? swapAgain(swapView, shown.take, shownNo) : async () => {}}
+                onCancel={() => swapCancel(shown.id)}
+              />
+            ) : (
+              <>
+              <div className="hd">
+                {shown ? (
+                  <>
+                    <b>Try {shownNo}</b>
+                    <span className="st">
+                      {engineLabel(shown.model)}{shown.template ? ` · ${shown.template.name}` : ""} · {shownErr ? "failed" : v?.status === "done" ? ago(shown.at, now) : `generating · ${clock(Math.max(0, now - shown.at) / 1000)}`}
                     </span>
-                  </div>
-                ) : (
-                  <div className={`bp-media wait${shownErr ? " bad" : ""}`}>
-                    {shownErr ? (
-                      <span className="fail">
-                        <b>Failed</b>
-                        <span>{shownErr}</span>
-                      </span>
-                    ) : (
+                    <span className="sp" />
+                    {shownUrl ? (
                       <>
-                        <span className="rs-skel" />
-                        <span className="word">
-                          Generating <span className="num">{clock(Math.max(0, now - shown.at) / 1000)}</span>
-                        </span>
-                        <span className="bar">
-                          <ProgressBar pct={null} sweep label="Generating" />
-                        </span>
+                        <DownloadButton url={shownUrl} />
+                        <a className="bp-hbtn" href={shownUrl} target="_blank" rel="noreferrer">
+                          {Icon.open(12)} Original
+                        </a>
                       </>
-                    )}
-                  </div>
+                    ) : null}
+                  </>
+                ) : (
+                  <>
+                    <b>Output</b>
+                    <span className="st">No tries yet</span>
+                  </>
                 )}
               </div>
-              {shown && shownEnded ? (
-                <aside className="st-info" aria-label={`Try ${shownNo}: what was sent`}>
-                  {shownRead === undefined ? (
-                    <div className="st-infoskel">
-                      <span className="rs-skel" />
-                      <span className="rs-skel" />
-                      <span className="rs-skel" />
+              <div className={`st-view${shown && shownEnded ? " with-info" : ""}`}>
+                <div className="stage">
+                  {!shown ? (
+                    <div className="bp-emptyout">
+                      <span className="ic">{kind === "video" ? Icon.film(26) : Icon.image(26)}</span>
+                      <b>Nothing generated yet</b>
+                      <span>{swapOn ? "Pick the engine and her, give it a picture, then Generate." : "Pick the engine and her, add pictures, write the prompt, then Generate. Every try stays below."}</span>
                     </div>
-                  ) : !shownUsed ? (
-                    <div className="bp-note">What this try was sent with could not be read.</div>
+                  ) : shownUrl && v ? (
+                    <div className="st-fit">
+                      <span className={`bp-media st-true${v.kind === "video" ? " vid" : ""}`} style={{ "--ar": String(shownAr) } as CSSProperties}>
+                        <Media url={shownUrl} kind={v.kind} big />
+                      </span>
+                    </div>
                   ) : (
-                    <>
-                      {/* SL1b: Use again, the engine and the pictures stay on top; the prompt takes what is left and scrolls in its box */}
-                      <button type="button" className="bp-hbtn st-again" onClick={useAgain} title="Put this try's engine, character, pictures, prompt and settings back in the steps">
-                        {Icon.undo(12)} Use again
-                      </button>
-                      <div className="st-infosec">
-                        <span className="k">{shownUsed.characterId ? "Engine · character" : "Engine"}</span>
-                        <span className="v">
-                          {modelLabel(shownUsed.model)}
-                          {shownUsed.characterId ? ` · ${characters?.find((c) => c.id === shownUsed.characterId)?.name ?? "her"}` : ""}
+                    <div className={`bp-media wait${shownErr ? " bad" : ""}`}>
+                      {shownErr ? (
+                        <span className="fail">
+                          <b>Failed</b>
+                          <span>{shownErr}</span>
                         </span>
+                      ) : (
+                        <>
+                          <span className="rs-skel" />
+                          <span className="word">
+                            Generating <span className="num">{clock(Math.max(0, now - shown.at) / 1000)}</span>
+                          </span>
+                          <span className="bar">
+                            <ProgressBar pct={null} sweep label="Generating" />
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+                {shown && shownEnded ? (
+                  <aside className="st-info" aria-label={`Try ${shownNo}: what was sent`}>
+                    {shownRead === undefined ? (
+                      <div className="st-infoskel">
+                        <span className="rs-skel" />
+                        <span className="rs-skel" />
+                        <span className="rs-skel" />
                       </div>
-                      {usedPictures(shownUsed.pictures).length ? (
+                    ) : !shownUsed ? (
+                      <div className="bp-note">What this try was sent with could not be read.</div>
+                    ) : (
+                      <>
+                        {/* SL1b: Use again, the engine and the pictures stay on top; the prompt takes what is left and scrolls in its box */}
+                        <button type="button" className="bp-hbtn st-again" onClick={useAgain} title="Put this try's engine, character, pictures, prompt and settings back in the steps">
+                          {Icon.undo(12)} Use again
+                        </button>
                         <div className="st-infosec">
-                          <span className="k">Sent with it</span>
-                          <span className="st-infopics">
-                            {usedPictures(shownUsed.pictures).map((p, i) => (
-                              <span key={p.url} className="th" title={`${p.label}${p.from ? ` · ${p.from}` : ""}`}>
-                                <Media url={p.url} kind={p.kind} />
-                                <span className="n">{i + 1}</span>
-                              </span>
-                            ))}
+                          <span className="k">{shownUsed.characterId ? "Engine · character" : "Engine"}</span>
+                          <span className="v">
+                            {modelLabel(shownUsed.model)}
+                            {shownUsed.characterId ? ` · ${characters?.find((c) => c.id === shownUsed.characterId)?.name ?? "her"}` : ""}
                           </span>
                         </div>
-                      ) : null}
-                      <div className="st-infosec st-infoprsec">
-                        <span className="st-infohd">
-                          <span className="k">Prompt</span>
-                          {shownUsed.prompt.trim() ? (
-                            <button type="button" className="bp-hbtn st-copy" onClick={() => copyPrompt(shown.id, shownUsed.prompt)} title="Copy this try's prompt">
-                              {copiedTry === shown.id ? (
-                                <>
-                                  {Icon.check(11)} Copied
-                                </>
-                              ) : (
-                                "Copy"
-                              )}
-                            </button>
-                          ) : null}
-                        </span>
-                        <p className="st-infoprompt" tabIndex={0}>
-                          {shownUsed.prompt.trim() ? promptParts(shownUsed.prompt) : <span className="none">No prompt</span>}
-                        </p>
-                      </div>
-                    </>
-                  )}
-                </aside>
-              ) : null}
-            </div>
-            {shownUrl && v ? (
-              <div className="ft st-next">
-                <span className="m">Next</span>
-                <button type="button" className="bp-hbtn" onClick={useAsPicture}>
-                  {has(shownUrl) ? (
-                    <>
-                      {Icon.check(12)} In the pictures
-                    </>
-                  ) : (
-                    <>
-                      {Icon.plus(12)} Use as a picture
-                    </>
-                  )}
-                </button>
-                {v.kind === "image" ? (
-                  <button type="button" className="bp-hbtn" onClick={makeVideo}>
-                    {Icon.film(13)} Make a video with Wan 3.0 Prime
-                  </button>
+                        {usedPictures(shownUsed.pictures).length ? (
+                          <div className="st-infosec">
+                            <span className="k">Sent with it</span>
+                            <span className="st-infopics">
+                              {usedPictures(shownUsed.pictures).map((p, i) => (
+                                <span key={p.url} className="th" title={`${p.label}${p.from ? ` · ${p.from}` : ""}`}>
+                                  <Media url={p.url} kind={p.kind} />
+                                  <span className="n">{i + 1}</span>
+                                </span>
+                              ))}
+                            </span>
+                          </div>
+                        ) : null}
+                        <div className="st-infosec st-infoprsec">
+                          <span className="st-infohd">
+                            <span className="k">Prompt</span>
+                            {shownUsed.prompt.trim() ? (
+                              <button type="button" className="bp-hbtn st-copy" onClick={() => copyPrompt(shown.id, shownUsed.prompt)} title="Copy this try's prompt">
+                                {copiedTry === shown.id ? (
+                                  <>
+                                    {Icon.check(11)} Copied
+                                  </>
+                                ) : (
+                                  "Copy"
+                                )}
+                              </button>
+                            ) : null}
+                          </span>
+                          <p className="st-infoprompt" tabIndex={0}>
+                            {shownUsed.prompt.trim() ? promptParts(shownUsed.prompt) : <span className="none">No prompt</span>}
+                          </p>
+                        </div>
+                      </>
+                    )}
+                  </aside>
                 ) : null}
               </div>
-            ) : null}
+              {shownUrl && v ? (
+                <div className="ft st-next">
+                  <span className="m">Next</span>
+                  <button type="button" className="bp-hbtn" onClick={() => asPicture(shownUrl, `Try ${shownNo}`, modelLabel(shown!.model))}>
+                    {has(shownUrl) ? (
+                      <>
+                        {Icon.check(12)} In the pictures
+                      </>
+                    ) : (
+                      <>
+                        {Icon.plus(12)} Use as a picture
+                      </>
+                    )}
+                  </button>
+                  {v.kind === "image" ? (
+                    <button type="button" className="bp-hbtn" onClick={() => makeVideo(shownUrl, `Try ${shownNo}`, modelLabel(shown!.model))}>
+                      {Icon.film(13)} Make a video with Wan 3.0 Prime
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+              </>
+            )}
           </div>
           {list.length ? (
-            <div className="bp-runs">
+            // CSW1: 172 px high, the template filter in the header row
+            <div className="bp-runs" aria-label="Your tries">
               <div className="hd">
                 <b>Your tries</b>
                 <span className="m">{tplOn ? `${strip.length} of ${list.length}` : list.length}</span>
+                {byTpl.by.length ? (
+                  <div className="st-tplfilter" role="group" aria-label="Tries by template">
+                    <button type="button" className={!tplOn ? "on" : undefined} aria-pressed={!tplOn} onClick={() => setTplShow(null)}>
+                      All <span className="n">{list.length}</span>
+                    </button>
+                    {byTpl.by.map((g) => (
+                      <button key={g.id} type="button" className={tplOn === g.id ? "on" : undefined} aria-pressed={tplOn === g.id} onClick={() => setTplShow(tplOn === g.id ? null : g.id)} title={`The tries made from “${templates.list?.find((t) => t.id === g.id)?.name ?? g.name}”`}>
+                        {templates.list?.find((t) => t.id === g.id)?.name ?? g.name} <span className="n">{g.n}</span>
+                      </button>
+                    ))}
+                    {byTpl.none ? (
+                      <button type="button" className={tplOn === "none" ? "on" : undefined} aria-pressed={tplOn === "none"} onClick={() => setTplShow(tplOn === "none" ? null : "none")}>
+                        No template <span className="n">{byTpl.none}</span>
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
                 <span className="sp" />
                 <Link className="lnk" href="/history">
                   All in History
                 </Link>
               </div>
-              {byTpl.by.length ? (
-                <div className="st-tplfilter" role="group" aria-label="Tries by template">
-                  <button type="button" className={!tplOn ? "on" : undefined} aria-pressed={!tplOn} onClick={() => setTplShow(null)}>
-                    All <span className="n">{list.length}</span>
-                  </button>
-                  {byTpl.by.map((g) => (
-                    <button key={g.id} type="button" className={tplOn === g.id ? "on" : undefined} aria-pressed={tplOn === g.id} onClick={() => setTplShow(tplOn === g.id ? null : g.id)} title={`The tries made from “${templates.list?.find((t) => t.id === g.id)?.name ?? g.name}”`}>
-                      {templates.list?.find((t) => t.id === g.id)?.name ?? g.name} <span className="n">{g.n}</span>
-                    </button>
-                  ))}
-                  {byTpl.none ? (
-                    <button type="button" className={tplOn === "none" ? "on" : undefined} aria-pressed={tplOn === "none"} onClick={() => setTplShow(tplOn === "none" ? null : "none")}>
-                      No template <span className="n">{byTpl.none}</span>
-                    </button>
-                  ) : null}
-                </div>
-              ) : null}
               <div className="bp-strip">
                 {strip.map((t) => {
-                  const i = list.indexOf(t);
+                  const no = list.length - list.indexOf(t);
+                  const on = shown?.key === t.key;
+                  const title = `Try ${no} · ${engineLabel(t.model)}${t.template ? ` · ${t.template.name}` : ""}`;
+                  if (t.take !== null) {
+                    // a Character swap try: its result; running, the picture given at half opacity with the share of steps done
+                    const sw = swapTiles[t.key];
+                    const state = sw?.status === "done" ? "done" : sw?.status === "failed" || sw?.status === "cancelled" ? "failed" : "working";
+                    const place = sw?.steps[0].url ?? null;
+                    return (
+                      <button key={t.key} type="button" className={`bp-try ${state}${on ? " on" : ""}`} onClick={() => backTo(t, no)} title={title}>
+                        {state === "done" && sw?.result ? (
+                          <Media url={sw.result} kind="image" />
+                        ) : state === "failed" ? (
+                          <span className="x">Failed</span>
+                        ) : place ? (
+                          <>
+                            <span className="cs-tryw">
+                              <Media url={place} kind="image" />
+                            </span>
+                            <span className="cs-bar" aria-hidden>
+                              <span style={{ width: `${Math.round((sw?.progress ?? 0) * 100)}%` }} />
+                            </span>
+                          </>
+                        ) : (
+                          <span className="rs-skel" />
+                        )}
+                        <span className="no">{no}</span>
+                      </button>
+                    );
+                  }
                   const tv = tries.byId[t.id];
                   const err = errs[t.id] ?? (tv?.status === "failed" ? tv.error : null);
                   const state = err ? "failed" : tv?.status === "done" && tv.url ? "done" : "working";
                   return (
-                    <button key={t.id} type="button" className={`bp-try ${state}${shown && t.id === shown.id ? " on" : ""}`} onClick={() => backTo(t.id, list.length - i)} title={`Try ${list.length - i} · ${modelLabel(t.model)}${t.template ? ` · ${t.template.name}` : ""}`}>
+                    <button key={t.key} type="button" className={`bp-try ${state}${on ? " on" : ""}`} onClick={() => backTo(t, no)} title={title}>
                       {state === "done" ? <Media url={tv!.url!} kind={tv!.kind} /> : state === "working" ? <span className="rs-skel" /> : <span className="x">Failed</span>}
-                      <span className="no">{list.length - i}</span>
+                      <span className="no">{no}</span>
                     </button>
                   );
                 })}
@@ -1013,11 +1134,12 @@ export default function StudioPlay({ studio, videoModels }: {
           characters={characters}
           characterId={draft.characterId}
           agencyName={agencyName}
-          takesVideo={takes.video}
-          has={has}
-          onToggle={togglePic}
-          onAdd={addFirst}
-          onDropped={addAll}
+          takesVideo={!swapOn && takes.video}
+          has={swapOn ? (url) => swap.place?.url === url : has}
+          // CSW1: for Character swap a pick is the picture to reproduce (the sheet closes on it)
+          onToggle={swapOn ? (p) => (setPlace(p), setSheet(null)) : togglePic}
+          onAdd={swapOn ? (p) => (setPlace(p), setSheet(null)) : addFirst}
+          onDropped={swapOn ? (ps) => ps[0] && (setPlace(ps[0]), setSheet(null)) : addAll}
           onClose={() => setSheet(null)}
         />
       ) : null}

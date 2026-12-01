@@ -1,0 +1,66 @@
+"use client";
+
+// Character swap's tries, read back (CSW1): each press is one run whose steps say everything the try shows (the run view,
+// GET /api/workflows/runs/<id> — its steps with what went in and what came out). A run still working is read again every
+// 4 s; a finished one once. `start` sends a press or a Swap again (POST /api/studio/swap); a missing key opens its dialog.
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { getRun, WorkflowsApiError } from "@/lib/workflows/client";
+import { invalidate } from "@/lib/clientCache";
+import { openProviderKeyDialog } from "@/components/shell/KeyMeta";
+import type { RunView } from "@/lib/workflows/types";
+import type { ProviderId } from "@/lib/providers";
+
+const POLL_MS = 4_000;
+const ended = (v: RunView | undefined) => v?.status === "done" || v?.status === "failed" || v?.status === "cancelled";
+
+export function useSwapViews(ids: readonly string[]): { byId: Record<string, RunView>; refresh: () => void } {
+  const [byId, setById] = useState<Record<string, RunView>>({});
+  const seen = useRef<Record<string, RunView>>({});
+  const [tick, setTick] = useState(0);
+  const refresh = useCallback(() => setTick((t) => t + 1), []);
+  const key = ids.join(",");
+  useEffect(() => {
+    const list = key ? key.split(",") : [];
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const round = async () => {
+      const want = list.filter((id) => !ended(seen.current[id]));
+      if (!want.length) return;
+      const got = await Promise.all(want.map((id) => getRun(id).catch(() => null)));
+      if (!live) return;
+      const next: Record<string, RunView> = {};
+      got.forEach((v, i) => v && (next[want[i]] = v));
+      seen.current = { ...seen.current, ...next };
+      setById((m) => ({ ...m, ...next }));
+      if (want.some((id) => !ended(seen.current[id]))) {
+        invalidate("wf:run:");
+        timer = setTimeout(() => void round(), POLL_MS);
+      }
+    };
+    void round();
+    return () => {
+      live = false;
+      if (timer) clearTimeout(timer);
+    };
+  }, [key, tick]);
+  return { byId, refresh };
+}
+
+/** POST /api/studio/swap → null when the run is on its way, else why not (a missing key opens its dialog) */
+export async function startSwap(body: Record<string, unknown>): Promise<string | null> {
+  try {
+    const res = await fetch("/api/studio/swap", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const b = (await res.json().catch(() => null)) as { error?: string; missing?: unknown; status?: string; steps?: { error?: string | null }[] } | null;
+    if (!res.ok) {
+      const missing = Array.isArray(b?.missing) ? (b.missing.filter((x) => typeof x === "string") as ProviderId[]) : [];
+      if (res.status === 428 && missing[0]) openProviderKeyDialog(missing[0]);
+      throw new WorkflowsApiError(res.status, b?.error ?? `HTTP ${res.status}`);
+    }
+    invalidate("wf:runs");
+    if (b?.status === "failed" || b?.status === "cancelled") return b.steps?.find((x) => x.error)?.error ?? "The run failed.";
+    return null;
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
+}

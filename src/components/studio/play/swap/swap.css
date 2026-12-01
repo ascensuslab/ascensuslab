@@ -1,0 +1,107 @@
+/* Character swap in the Image Studio (CSW1, 2026-12-01 — the handoff's sections 4 and 9; sizes from its CHANGES "Sizes
+   (1440 × 900)"). The bar's block (the picture's place 9:16 + her three 3:4), its folded settings; the try's step rows,
+   the words on the stage (what changed marked with --m-mark), "Sent with it", the Next row's draft line; running = the
+   picture at half opacity with a 2 px bar, the running step's amber dot, a failed step's red one. Tokens only
+   (docs/DESIGN.md). Loaded by the Image Studio's page. */
+
+/* ── the bar ── */
+.cs-block{display:grid;grid-template-columns:minmax(0,1fr) 130px;gap:16px;align-items:start}
+.cs-place{position:relative;aspect-ratio:9/16;min-width:0}
+.cs-in{position:absolute;inset:0;border-radius:var(--r-ctl);overflow:hidden;background:var(--m-tile);box-shadow:inset 0 0 0 1px var(--m-edge)}
+.cs-in img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
+.cs-rm{appearance:none;position:absolute;right:8px;top:8px;width:22px;height:22px;padding:0;border:0;border-radius:var(--r-icon);background:rgba(0,0,0,.6);
+  color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.cs-rm:hover{background:rgba(0,0,0,.78)}
+.cs-tag{position:absolute;left:8px;bottom:8px;height:20px;max-width:calc(100% - 16px);box-sizing:border-box;padding:0 7px 0 5px;border-radius:var(--r-thumb);
+  background:rgba(0,0,0,.6);color:#fff;font-size:11px;font-weight:600;display:flex;align-items:center;gap:4px;white-space:nowrap;overflow:hidden;
+  font-variant-numeric:tabular-nums}
+.cs-empty{appearance:none;position:absolute;inset:0;width:100%;margin:0;padding:16px;border:1px dashed var(--m-edge-2);border-radius:var(--r-ctl);background:transparent;
+  font:inherit;color:var(--m-mute);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;cursor:pointer}
+.cs-empty:hover{background:var(--m-glass-2)}
+.cs-empty .ic{width:56px;height:56px;border-radius:var(--r-pop);background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge-2);display:flex;align-items:center;
+  justify-content:center;color:var(--m-ink)}
+.cs-empty b{font-size:14.5px;font-weight:600;color:var(--m-ink)}
+.cs-empty>span:last-child{font-size:12.5px;margin-top:-8px}
+.cs-block.over .cs-empty{border-color:transparent;background:var(--m-glass-2);box-shadow:inset 0 0 0 1.5px var(--m-ink);color:var(--m-ink)}
+.cs-her{display:flex;flex-direction:column;gap:8px;min-width:0}
+.cs-hp{appearance:none;position:relative;display:block;width:100%;aspect-ratio:3/4;margin:0;padding:0;border:0;border-radius:var(--r-thumb);overflow:hidden;
+  background:var(--m-tile);box-shadow:var(--m-lift);font:inherit}
+.cs-hp img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 20%;display:block}
+.cs-hp.none{background:transparent;box-shadow:none;border:1px dashed var(--m-edge-2);color:var(--m-mute);font-size:12px;display:flex;align-items:center;justify-content:center}
+.cs-hp.none:not(:disabled){cursor:pointer}
+.cs-hp.none:not(:disabled):hover{color:var(--m-ink);background:var(--m-glass-2)}
+.cs-hp.none:disabled{cursor:default;border-color:var(--m-edge)}
+/* the foot: padding 16, rows 12 apart; settings rows 28 high, the label 64 wide, the segmented control fills the rest */
+.bp-foot.cs-foot{gap:12px;padding:16px}
+.cs-sets{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.cs-setr{display:flex;align-items:center;gap:8px;min-width:0}
+.cs-setr .l{width:64px;flex:none;font-size:12.5px;color:var(--m-mute)}
+.cs-setr .bp-seg{flex:1;min-width:0}
+.cs-setr .bp-seg button{flex:1;min-width:0;padding:0 6px}
+.cs-foot .bp-gen{max-width:232px}
+
+/* ── the try ── */
+.st-info.cs-side{width:299px;padding:15px;gap:14px}
+.cs-steps{display:flex;flex-direction:column;gap:2px;margin:0 -7px}
+.cs-shd{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 7px 4px}
+.cs-shd .k{font-size:11px;font-weight:600;color:var(--m-mute)}
+.cs-shd .v{font-size:12px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.cs-stp{appearance:none;border:0;margin:0;background:none;font:inherit;color:inherit;text-align:left;display:grid;grid-template-columns:27px minmax(0,1fr) auto;
+  align-items:center;column-gap:10px;height:44px;padding:0 7px;border-radius:var(--r-row);cursor:pointer}
+.cs-stp:hover{background:var(--m-glass-2)}
+.cs-stp.on{background:var(--m-sel)}
+.cs-stp .th{position:relative;width:27px;height:36px;border-radius:var(--r-thumb);overflow:hidden;background:var(--m-tile);display:flex;align-items:center;justify-content:center;color:var(--m-mute)}
+.cs-stp .th img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.cs-stp .th .tx{display:flex}
+.cs-stp .w{min-width:0;display:flex;flex-direction:column;gap:1px}
+.cs-stp .w b{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cs-stp .w span{font-size:11.5px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.cs-stp .w span.bad{color:var(--m-red)}
+.cs-stp.wait .w b{color:var(--m-mute);font-weight:500}
+.cs-dot{width:8px;height:8px;flex:none;border-radius:50%;background:var(--m-blue)}
+.cs-dot.run{background:var(--m-amber)}
+.cs-dot.bad{background:var(--m-red)}
+/* running: the picture given at half opacity, a 2 px bar along its bottom filled by the share of steps done */
+.cs-pic.wait img{opacity:.5}
+.cs-bar{position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--m-edge-2)}
+.cs-bar>span{display:block;height:100%;background:var(--m-ink);transition:width .3s}
+.bp-try .cs-tryw{position:absolute;inset:0;opacity:.5}
+/* words on the stage (Neon's paragraph, the prompt): 14 / 1.6, padding 14 × 16, radius 6; a change marked under the text */
+.cs-wstage{align-self:stretch;flex:1;min-width:0;display:flex;flex-direction:column;gap:12px}
+.cs-whd,.cs-wft{flex:none;display:flex;align-items:center;gap:8px;min-width:0}
+.cs-whd b{font-size:13.5px;font-weight:600}
+.cs-whd .m,.cs-wft .m{font-size:12px;color:var(--m-mute)}
+.cs-whd .sp,.cs-wft .sp{flex:1}
+.cs-words{position:relative;flex:1;min-height:160px;border-radius:var(--r-ctl);background:var(--m-glass-3);box-shadow:inset 0 0 0 1px var(--m-edge-2);overflow:hidden}
+.cs-wback,.cs-wtext{position:absolute;inset:0;box-sizing:border-box;margin:0;padding:14px 16px;border:0;font:inherit;font-size:14px;line-height:1.6;letter-spacing:normal;
+  white-space:pre-wrap;overflow-wrap:break-word;scrollbar-gutter:stable}
+.cs-wback{color:transparent;overflow:hidden;pointer-events:none}
+.cs-wback mark{background:var(--m-mark);color:transparent;border-radius:2px}
+.cs-wtext{background:transparent;color:var(--m-ink);resize:none;outline:none;overflow:auto}
+.cs-wtext:focus-visible{box-shadow:inset 0 0 0 1.5px var(--m-ink);border-radius:var(--r-ctl)}
+/* what went into the picked step */
+.cs-sentn{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cs-sentn .th,.st-infopics.cs-sent .th{position:relative;flex:none;width:46px;height:61px;border-radius:var(--r-thumb);overflow:hidden;background:var(--m-tile)}
+.cs-sentn .th img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.cs-sentn .n,.st-infopics.cs-sent .n{position:absolute;left:3px;top:3px;min-width:14px;height:15px;padding:0 3px;box-sizing:border-box;border-radius:var(--r-thumb);
+  background:rgba(0,0,0,.6);color:#fff;font-size:10px;font-weight:600;line-height:15px;text-align:center;font-variant-numeric:tabular-nums}
+.st-infopics.cs-sent{gap:6px;flex-wrap:nowrap}
+.cs-look{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:var(--r-icon);background:color-mix(in srgb,var(--m-blue) 12%,transparent);
+  color:var(--m-blue);font-size:12px;font-weight:600;white-space:nowrap}
+.cs-btns{display:flex;gap:6px}
+.st-again.on{background:var(--m-sel);box-shadow:inset 0 0 0 1px var(--m-ink)}
+.bp-hbtn .pr{font-weight:500;opacity:.7}
+/* the Next row while a step is changed or failed: what runs again, Put it back, the black button with its price */
+.cs-next{flex-wrap:nowrap}
+.cs-next .sp{flex:1}
+.cs-what{min-width:0;font-size:12.5px;color:var(--m-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cs-what.bad{color:var(--m-red)}
+.bp-gen.cs-go{flex:none}
+
+@media (max-width:700px){
+  .cs-block{grid-template-columns:minmax(0,1fr) 96px;gap:10px}
+  .st-info.cs-side{width:auto;padding:12px;gap:12px}
+  .cs-next{flex-wrap:wrap}
+  .cs-what{flex-basis:100%;white-space:normal}
+  .cs-words{min-height:260px}
+}
