@@ -9,11 +9,16 @@
 // per try (Neon and the depth map once), shown as 2 or 4 tries.
 // A changed step is a draft on its try (SwapEdit); "Swap again" is a new run given what it reuses (the depth map, Neon's
 // paragraph or the whole prompt): the steps it is given are skipped, so nothing already paid runs twice.
+// CSW6 (2026-12-01): the bar's "Match" (Body = the owner's template B, the default; Pose = template A) is one of the
+// engine's settings (kept in the draft, stamped, restored by Use again, sent as the run's `match`); a Body match try
+// has a fifth step, "Room only" (SAM 3's mask + the room-only depth map), and Neon's row names the match and, when she
+// has no look of her own, that Aria's was used.
 
 import { pickAsset, type CharacterWithAssets } from "@/lib/characters";
 import { SWAP_MODEL, SWAP_NEON } from "@/lib/characterSwap/definition";
+import type { StoredLook } from "@/lib/characterSwap/look";
+import { MATCHES, MATCH_DEFAULT, MATCH_WORDS, USER_MESSAGE, neonFields, neonSystem, readMatch, type SwapMatch } from "@/lib/characterSwap/templates";
 import { imageClassOf } from "@/lib/models/sizeClass";
-import { readLook, neonDescribe } from "@/lib/reels/prompts";
 import { nearestShape, ratioOf, shapeOf, usedPictures, type StudioDraft, type StudioPic, type StudioStamp, type StudioValue } from "@/lib/studio/play";
 import type { RunView, StepView, WorkflowDefinition } from "@/lib/workflows/types";
 
@@ -23,13 +28,17 @@ export const SWAP_NAME = "Character swap";
 export const isCharacterSwap = (id: string | null | undefined): boolean => id === CHARACTER_SWAP;
 
 // ── prices (README 10: one Neon call ≈ $0.05, Depth Anything V2 $0.002, Seedream 5.5 Edit as sent $0.054 — the
-// carousel test of 2026-11-30 paid $0.0626, $0.002 and $0.0536). Neon is paid by the word: a sum with it is "≈". ──
-export const SWAP_PRICES = { neon: 0.05, depth: 0.002, swap: 0.054 } as const;
-/** one press: Neon and the depth map once, the swap per try. Pure. */
-export const swapPressUsd = (tries: number, swapUsd: number = SWAP_PRICES.swap): number => SWAP_PRICES.neon + SWAP_PRICES.depth + Math.max(1, tries) * swapUsd;
-/** "$0.054" · "$0.002" · "$0.11" · "$1.60": cents from a dime up, a tenth of a cent below it (the handoff's figures). Pure. */
+// carousel test of 2026-11-30 paid $0.0626, $0.002 and $0.0536; SAM 3 $0.0055 a picture, the catalog's list price, as
+// room-batch15 paid; the room-only map is made on the worker, free). Neon is paid by the word: a sum with it is "≈". ──
+export const SWAP_PRICES = { neon: 0.05, depth: 0.002, sam: 0.0055, swap: 0.054 } as const;
+/** one press: Neon, the depth map (and, for Body match, SAM 3) once, the swap per try. Pure. */
+export const swapPressUsd = (tries: number, match: SwapMatch = MATCH_DEFAULT): number =>
+  SWAP_PRICES.neon + SWAP_PRICES.depth + (match === "body" ? SWAP_PRICES.sam : 0) + Math.max(1, tries) * SWAP_PRICES.swap;
+/** "$0.054" · "$0.002" · "$0.11" · "$1.60": cents from a dime up, a tenth of a cent below it (the handoff's figures);
+ *  under a cent, to the hundredth of a cent ("$0.0055", SAM 3). Pure. */
 export function usd(v: number): string {
   if (v >= 0.1) return `$${v.toFixed(2)}`;
+  if (v > 0 && v < 0.01) return `$${v.toFixed(4).replace(/0+$/, "")}`;
   return `$${v.toFixed(3).replace(/0$/, "")}`;
 }
 
@@ -44,21 +53,23 @@ export const SWAP_SHAPES = [
   { value: "1:1", label: "1:1" },
 ] as const;
 export type SwapShape = (typeof SWAP_SHAPES)[number]["value"];
-export type SwapSettings = { quality: SwapQuality; shape: SwapShape };
-export const SWAP_DEFAULTS: SwapSettings = { quality: "2K", shape: "picture" };
+export type SwapSettings = { quality: SwapQuality; shape: SwapShape; match: SwapMatch };
+export const SWAP_DEFAULTS: SwapSettings = { quality: "2K", shape: "picture", match: MATCH_DEFAULT };
+/** the bar's Match row: Body · Pose */
+export const SWAP_MATCHES = MATCHES.map((m) => ({ value: m, label: MATCH_WORDS[m].seg, hint: MATCH_WORDS[m].hint }));
 
 export function readSwapSettings(v: Record<string, StudioValue> | undefined): SwapSettings {
   const q = SWAP_QUALITIES.find((x) => x === v?.quality);
   const s = SWAP_SHAPES.find((x) => x.value === v?.shape)?.value;
-  return { quality: q ?? SWAP_DEFAULTS.quality, shape: s ?? SWAP_DEFAULTS.shape };
+  return { quality: q ?? SWAP_DEFAULTS.quality, shape: s ?? SWAP_DEFAULTS.shape, match: readMatch(v?.match, SWAP_DEFAULTS.match) };
 }
 /** the folded Settings row: "2K · the picture's shape" · "2K · 9:16" */
-export const swapSettingsLine = (s: SwapSettings): string => `${s.quality} · ${s.shape === "picture" ? "the picture's shape" : s.shape}`;
+export const swapSettingsLine = (s: Pick<SwapSettings, "quality" | "shape">): string => `${s.quality} · ${s.shape === "picture" ? "the picture's shape" : s.shape}`;
 
 /** Seedream's size for the settings, from its own size options ("W*H", the model's schema): the largest option of the
  *  quality in the shape asked, or nearest the picture's shape; null = Seedream offers none (or the picture's size is
  *  not read yet). Pure. */
-export function swapSize(options: readonly { value: string | number; label: string }[], s: SwapSettings, picture: { w: number; h: number } | null = null): string | null {
+export function swapSize(options: readonly { value: string | number; label: string }[], s: Pick<SwapSettings, "quality" | "shape">, picture: { w: number; h: number } | null = null): string | null {
   const ofClass = options.filter((o) => {
     const sh = shapeOf(o.value);
     return sh && imageClassOf(sh.w, sh.h) === s.quality;
@@ -106,7 +117,8 @@ export const swapPlace = (d: Pick<StudioDraft, "pictures">): StudioPic | null =>
 
 // ── the run ──
 /** what a Swap again reuses from the try it starts from (absent = that step runs) */
-export type SwapReuse = { depth?: string; paragraph?: string; prompt?: string };
+export type SwapReuse = { depth?: string; mask?: string; room?: string; paragraph?: string; prompt?: string };
+const REUSE_KEYS: readonly (keyof SwapReuse)[] = ["depth", "mask", "room", "paragraph", "prompt"];
 /** params.studio.swap: the press (tries; the try it was swapped again from and what it reused) */
 export type SwapStampPart = { tries: number; from?: { runId: string; take: number; no: number } | null; reused?: (keyof SwapReuse)[] };
 export type SwapRequest = {
@@ -117,15 +129,15 @@ export type SwapRequest = {
   size: string;
   tries: number;
   settings: SwapSettings;
-  /** her look for Neon and the prompt; absent = the recipe's (the first character's) */
-  look?: Record<string, string> | null;
+  /** her look (the character's settings.look) for the prompt; absent = Aria's */
+  look?: StoredLook | null;
   reuse?: SwapReuse;
   from?: SwapStampPart["from"];
 };
 /** the POST /api/studio/swap body: the inputs, her, the note, the Studio's stamp. Pure. */
 export function swapBody(r: SwapRequest): { id: string; inputs: Record<string, unknown>; characterId: string; note: string; studio: StudioStamp & { swap: SwapStampPart } } {
   const reuse = r.reuse ?? {};
-  const reused = (Object.keys(reuse) as (keyof SwapReuse)[]).filter((k) => !!reuse[k]);
+  const reused = REUSE_KEYS.filter((k) => !!reuse[k]);
   return {
     id: r.id,
     characterId: r.characterId,
@@ -135,6 +147,7 @@ export function swapBody(r: SwapRequest): { id: string; inputs: Record<string, u
       characterId: r.characterId,
       face: r.her.face,
       bodyRefs: [r.her.bust, r.her.body].filter(Boolean),
+      match: r.settings.match,
       size: r.size,
       takes: r.tries,
       ...(r.look ? { look: r.look } : {}),
@@ -145,7 +158,7 @@ export function swapBody(r: SwapRequest): { id: string; inputs: Record<string, u
       model: CHARACTER_SWAP,
       prompt: "",
       pictures: [{ url: r.place.url, kind: "image", label: r.place.label, from: r.place.from }],
-      settings: { quality: r.settings.quality, shape: r.settings.shape },
+      settings: { quality: r.settings.quality, shape: r.settings.shape, match: r.settings.match },
       characterId: r.characterId,
       template: null,
       edited: false,
@@ -161,18 +174,20 @@ export function readSwapStamp(v: unknown): SwapStampPart | null {
   const tries = typeof o.tries === "number" && Number.isInteger(o.tries) ? Math.max(1, Math.min(4, o.tries)) : 1;
   const f = o.from && typeof o.from === "object" ? (o.from as Record<string, unknown>) : null;
   const from = f && typeof f.runId === "string" ? { runId: f.runId, take: Number(f.take) || 1, no: Number(f.no) || 0 } : null;
-  const reused = Array.isArray(o.reused) ? o.reused.filter((k): k is keyof SwapReuse => k === "depth" || k === "paragraph" || k === "prompt") : [];
+  const reused = Array.isArray(o.reused) ? o.reused.filter((k): k is keyof SwapReuse => (REUSE_KEYS as readonly unknown[]).includes(k)) : [];
   return { tries, from, reused };
 }
 
-// ── a try read back: its four steps ──
-export type SwapStepKey = "source" | "depth" | "paragraph" | "swap";
+// ── a try read back: its steps (four; five with Body match's Room only) ──
+export type SwapStepKey = "source" | "depth" | "room" | "paragraph" | "swap";
 export type SwapStepState = "done" | "running" | "waiting" | "failed" | "reused";
 export type SwapStep = {
   key: SwapStepKey;
   name: string;
   /** the line under the name: "Depth Anything V2 · $0.002", or the reason it failed */
   line: string;
+  /** a second line, when there is something to say beside it (Neon's: Aria's look was used) */
+  note: string | null;
   state: SwapStepState;
   /** a picture step's picture */
   url: string | null;
@@ -182,6 +197,7 @@ export type SwapStep = {
 };
 export type SwapTryView = {
   status: "running" | "done" | "failed" | "cancelled";
+  match: SwapMatch;
   steps: SwapStep[];
   /** what the try cost: the shared steps + this try's swap */
   total: number;
@@ -190,19 +206,29 @@ export type SwapTryView = {
   failed: { step: SwapStep; reason: string } | null;
   /** the picture made, else null */
   result: string | null;
-  /** what went to Seedream, in order: [depth, face, bust, body] */
+  /** what went to Seedream, in order: [depth map or room-only map, face, bust, body]; "" = not made yet (the others keep their numbers) */
   sent: string[];
+  /** Body match: SAM 3's mask of the woman (the room-only map's other input) */
+  mask: string | null;
   prompt: string;
-  /** what Neon was asked (its prompt with her look) */
+  /** what Neon was asked: the user message, its system prompt, and the pictures it saw ([picture] or [picture, bust,
+   *  body]) */
   asked: string;
+  system: string;
+  neonSaw: string[];
+  /** Neon's call as it was sent (Write again sends it again) */
+  neon: Record<string, unknown>;
+  /** the run had no look of hers: Aria's was used */
+  ariaLook: boolean;
   paragraph: string;
 };
 
-const NAMES: Record<SwapStepKey, string> = { source: "To reproduce", depth: "Depth map", paragraph: "Neon's paragraph", swap: "Swap" };
+const NAMES: Record<SwapStepKey, string> = { source: "To reproduce", depth: "Depth map", room: "Room only", paragraph: "Neon's paragraph", swap: "Swap" };
 export const SWAP_STEP_NAMES = NAMES;
+/** the try's words when she has no look of her own */
+export const ARIA_LOOK_NOTE = "(Aria's look: set hers on her page)";
 const isObjV = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const s = (v: unknown): string => (typeof v === "string" ? v : "");
-const wordsOf = (t: string) => (t.trim() ? t.trim().split(/\s+/).length : 0);
 
 /** "A frame from Trending" · "A slide from Trending" · "Uploaded" · "Try 4" — where the picture came from (its stamp). Pure. */
 export function sourceLine(p: Pick<StudioPic, "label" | "from"> | null): string {
@@ -216,16 +242,27 @@ export function sourceLine(p: Pick<StudioPic, "label" | "from"> | null): string 
 const stateOf = (st: StepView | undefined): SwapStepState =>
   !st ? "waiting" : st.status === "done" ? "done" : st.status === "failed" || st.status === "cancelled" ? "failed" : st.status === "running" ? "running" : st.status === "skipped" ? "reused" : "waiting";
 
+/** a run's match: its input, else Pose (a run of version 1, before the templates, had none — its words were A's). Pure. */
+export const runMatch = (inputs: Record<string, unknown>): SwapMatch => readMatch(inputs.match, "pose");
+
 /** a run of Character swap, at one take (1-based), as the try's steps. `source` = its picture's stamp. Pure. */
 export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "error">, take: number, source: Pick<StudioPic, "label" | "from"> | null): SwapTryView {
   const step = (key: string) => view.steps.find((x) => x.key === key && x.mapIndex === null);
   const child = view.steps.find((x) => x.key === "swaps" && x.mapIndex === take - 1);
   const inputs = isObjV(view.inputs) ? view.inputs : {};
   const ended = view.status === "done" || view.status === "failed" || view.status === "cancelled";
+  const match = runMatch(inputs);
+  const body = match === "body";
+  const bodyRefs = (Array.isArray(inputs.bodyRefs) ? inputs.bodyRefs : []).map(s).filter(Boolean);
 
   const depthStep = step("depth");
   const depthGiven = s(inputs.depth);
   const depthUrl = s(depthStep?.outputs?.url) || depthGiven || null;
+  const maskStep = step("mask");
+  const roomStep = step("room");
+  const roomGiven = depthGiven ? s(inputs.room) : "";
+  const maskUrl = s(maskStep?.outputs?.url) || s(inputs.mask) || null;
+  const roomUrl = s(roomStep?.outputs?.url) || roomGiven || null;
   const describe = step("describe");
   const para = step("paragraph");
   const paraGiven = s(inputs.paragraph);
@@ -235,6 +272,10 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
 
   const waitingAfterEnd = (st: SwapStepState): SwapStepState => (ended && (st === "waiting" || st === "running") ? "failed" : st);
   const depthState = depthGiven && depthStep?.status !== "done" ? "reused" : waitingAfterEnd(stateOf(depthStep));
+  // Room only = SAM 3's mask, then the fill: failed when either did, done with the map, running from the mask on
+  const m = stateOf(maskStep), r = stateOf(roomStep);
+  const roomState: SwapStepState = roomGiven && roomStep?.status !== "done" ? "reused"
+    : waitingAfterEnd(m === "failed" || r === "failed" ? "failed" : r === "done" ? "done" : m === "running" || r === "running" || m === "done" || m === "reused" ? "running" : "waiting");
   const paraState: SwapStepState = paraGiven || promptGiven ? "reused" : describe?.status === "done" && para?.status === "failed" ? "failed" : waitingAfterEnd(stateOf(describe));
   // the swap: its own try's step, else (not started yet) the map step's state
   const swapState = child ? waitingAfterEnd(stateOf(child)) : waitingAfterEnd(stateOf(step("swaps")) === "running" ? "running" : "waiting");
@@ -243,38 +284,54 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
   const line = (state: SwapStepState, ok: string, st: StepView | undefined, reused: string) =>
     state === "failed" ? reason(st) : state === "reused" ? reused : state === "running" ? "Running" : state === "waiting" ? "Waiting" : ok;
   const depthUsd = depthStep?.status === "done" ? depthStep.usd || SWAP_PRICES.depth : 0;
+  const maskUsd = maskStep?.status === "done" ? maskStep.usd || SWAP_PRICES.sam : 0;
   const neonUsd = describe?.status === "done" ? describe.usd || SWAP_PRICES.neon : 0;
   const swapUsd = child?.status === "done" ? child.usd || SWAP_PRICES.swap : 0;
-  const words = wordsOf(paragraph);
+  // a run without `match` (made before the templates, or the video swap — the reel's words): its row reads as before
+  const templated = typeof inputs.match === "string";
+  const neonName = templated ? `Gemini 4 Neon · ${MATCH_WORDS[match].name}` : "Gemini 4 Neon";
+  const ariaLook = templated && !isObjV(inputs.look) && !promptGiven;
 
   const steps: SwapStep[] = [
-    { key: "source", name: NAMES.source, line: sourceLine(source), state: "done", url: s(inputs.place) || null, text: null, usd: 0 },
-    { key: "depth", name: NAMES.depth, line: line(depthState, `Depth Anything V2 · ${usd(depthUsd || SWAP_PRICES.depth)}`, depthStep, "Depth Anything V2 · reused"), state: depthState, url: depthUrl, text: null, usd: depthUsd },
+    { key: "source", name: NAMES.source, line: sourceLine(source), note: null, state: "done", url: s(inputs.place) || null, text: null, usd: 0 },
+    { key: "depth", name: NAMES.depth, line: line(depthState, `Depth Anything V2 · ${usd(depthUsd || SWAP_PRICES.depth)}`, depthStep, "Depth Anything V2 · reused"), note: null, state: depthState, url: depthUrl, text: null, usd: depthUsd },
+    ...(body
+      ? [{ key: "room" as const, name: NAMES.room, line: line(roomState, `SAM 3 · ${usd(maskUsd || SWAP_PRICES.sam)}`, m === "failed" ? maskStep : roomStep, "SAM 3 · reused"), note: null, state: roomState, url: roomUrl, text: null, usd: maskUsd }]
+      : []),
     {
       key: "paragraph", name: NAMES.paragraph,
-      line: line(paraState, `Gemini 4 Neon · ≈ ${usd(neonUsd || SWAP_PRICES.neon)} · ${words} words`, para?.status === "failed" ? para : describe, promptGiven ? "Not used: the prompt was written by hand" : `Gemini 4 Neon · reused · ${words} words`),
+      line: line(paraState, `${neonName} · ≈ ${usd(neonUsd || SWAP_PRICES.neon)}`, para?.status === "failed" ? para : describe, promptGiven ? "Not used: the prompt was written by hand" : `${neonName} · reused`),
+      note: ariaLook ? ARIA_LOOK_NOTE : null,
       state: paraState, url: null, text: paragraph || null, usd: neonUsd,
     },
-    { key: "swap", name: NAMES.swap, line: line(swapState, `Seedream 5.5 Edit · ${usd(swapUsd || SWAP_PRICES.swap)}`, child ?? step("swaps"), ""), state: swapState, url: swapUrl, text: null, usd: swapUsd },
+    { key: "swap", name: NAMES.swap, line: line(swapState, `Seedream 5.5 Edit · ${usd(swapUsd || SWAP_PRICES.swap)}`, child ?? step("swaps"), ""), note: null, state: swapState, url: swapUrl, text: null, usd: swapUsd },
   ];
   const failedStep = steps.find((x) => x.state === "failed") ?? null;
   const counted = steps.slice(1);
   const progress = counted.filter((x) => x.state === "done" || x.state === "reused").length / counted.length;
-  const sentRaw = isObjV(child?.inputs) && Array.isArray(child.inputs.reference_images) ? child.inputs.reference_images : [depthUrl, inputs.face, ...(Array.isArray(inputs.bodyRefs) ? inputs.bodyRefs : [])];
-  const askedParts = isObjV(describe?.inputs) && Array.isArray(describe.inputs.parts) ? describe.inputs.parts : [];
-  const asked = s(isObjV(askedParts[0]) ? askedParts[0].text : "") || neonDescribe(readLook(inputs.look));
+  const sentRaw = isObjV(child?.inputs) && Array.isArray(child.inputs.reference_images) ? child.inputs.reference_images : [body ? roomUrl : depthUrl, inputs.face, ...bodyRefs];
+  // Neon's call as sent (a version-1 run's had no system prompt: the template's stands in for Write again)
+  const neon = isObjV(describe?.inputs) && typeof describe.inputs.system === "string" ? describe.inputs : neonFields(match, s(inputs.place), bodyRefs);
+  const parts = Array.isArray(neon.parts) ? neon.parts.filter(isObjV) : [];
+  const asked = parts.map((p) => s(p.text)).filter(Boolean).join("\n") || USER_MESSAGE;
   const prompt = s(isObjV(child?.inputs) ? child.inputs.prompt : "") || s(step("swapPrompt")?.outputs?.prompt) || promptGiven;
   const status = view.status === "cancelled" ? "cancelled" : swapUrl && swapState === "done" ? "done" : failedStep || view.status === "failed" ? "failed" : "running";
   return {
     status,
+    match,
     steps,
-    total: depthUsd + neonUsd + swapUsd,
+    total: depthUsd + maskUsd + neonUsd + swapUsd,
     progress,
-    failed: failedStep ? { step: failedStep, reason: failedStep.line } : status === "failed" ? { step: steps[3], reason: view.error ?? "The run failed." } : null,
+    failed: failedStep ? { step: failedStep, reason: failedStep.line } : status === "failed" ? { step: steps[steps.length - 1], reason: view.error ?? "The run failed." } : null,
     result: status === "done" ? swapUrl : null,
-    sent: sentRaw.map(s).filter(Boolean),
+    sent: sentRaw.map(s),
+    mask: maskUrl,
     prompt,
     asked,
+    system: s(neon.system) || neonSystem(match),
+    neonSaw: parts.map((p) => s(p.file)).filter(Boolean),
+    neon,
+    ariaLook,
     paragraph,
   };
 }
@@ -282,22 +339,46 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
 // ── changing a step: a draft on the try (README 4, "Changing a step") ──
 /** what was changed on a try: Neon's words, the prompt as written, or the depth map to make again */
 export type SwapEdit = { paragraph?: string; prompt?: string; depthAgain?: true };
+const stepOf = (t: Pick<SwapTryView, "steps">, k: SwapStepKey) => t.steps.find((x) => x.key === k);
 /** the edit's Next row: what changed, what runs again and what it costs; null = nothing changed. Pure. */
-export function swapChange(edit: SwapEdit, t: Pick<SwapTryView, "paragraph" | "prompt">): { line: string; usd: number; button: string } | null {
+export function swapChange(edit: SwapEdit, t: Pick<SwapTryView, "paragraph" | "prompt" | "match">): { line: string; usd: number; button: string } | null {
   const para = edit.paragraph !== undefined && edit.paragraph.trim() !== t.paragraph.trim();
   const prompt = edit.prompt !== undefined && edit.prompt.trim() !== t.prompt.trim();
-  if (edit.depthAgain) return { line: "Depth map to make again. The depth map and the swap run again.", usd: SWAP_PRICES.depth + SWAP_PRICES.swap, button: "Swap again" };
+  if (edit.depthAgain) {
+    const line = t.match === "body" ? "Depth map to make again. The depth map, the room-only map and the swap run again." : "Depth map to make again. The depth map and the swap run again.";
+    return { line, usd: SWAP_PRICES.depth + SWAP_PRICES.swap, button: "Swap again" };
+  }
   if (prompt) return { line: "The prompt changed. Only the swap runs again.", usd: SWAP_PRICES.swap, button: "Swap again" };
   if (para) return { line: "Neon's paragraph changed. Only the swap runs again.", usd: SWAP_PRICES.swap, button: "Swap again" };
   return null;
 }
-/** what a Swap again reuses: the try's depth map unless it is made again; the changed prompt, else the (changed or kept)
- *  paragraph. Pure. */
-export function swapReuse(edit: SwapEdit, t: Pick<SwapTryView, "paragraph" | "prompt" | "steps">): SwapReuse {
-  const depth = t.steps.find((x) => x.key === "depth")?.url ?? undefined;
+/** what a Swap again reuses: the try's depth map (and room-only map) unless it is made again, SAM 3's mask always; the
+ *  changed prompt, else the (changed or kept) paragraph. Pure. */
+export function swapReuse(edit: SwapEdit, t: Pick<SwapTryView, "paragraph" | "prompt" | "steps" | "mask">): SwapReuse {
+  const depth = stepOf(t, "depth")?.url ?? undefined;
+  const room = stepOf(t, "room")?.url ?? undefined;
   const prompt = edit.prompt !== undefined && edit.prompt.trim() !== t.prompt.trim() ? edit.prompt.trim() : undefined;
   const paragraph = prompt ? undefined : (edit.paragraph ?? t.paragraph).trim() || undefined;
-  return { ...(depth && !edit.depthAgain ? { depth } : {}), ...(paragraph ? { paragraph } : {}), ...(prompt ? { prompt } : {}) };
+  return {
+    ...(depth && !edit.depthAgain ? { depth } : {}),
+    ...(t.mask ? { mask: t.mask } : {}),
+    ...(room && depth && !edit.depthAgain ? { room } : {}),
+    ...(paragraph ? { paragraph } : {}),
+    ...(prompt ? { prompt } : {}),
+  };
+}
+/** a failed or cancelled try's "Try it again": what finished is reused, the rest runs; its price. Pure. */
+export function swapRetry(t: Pick<SwapTryView, "steps" | "paragraph" | "mask" | "match">): { reuse: SwapReuse; usd: number } {
+  const ok = (k: SwapStepKey) => {
+    const st = stepOf(t, k)?.state;
+    return st === "done" || st === "reused";
+  };
+  const depth = ok("depth") ? stepOf(t, "depth")?.url ?? undefined : undefined;
+  const room = depth && ok("room") ? stepOf(t, "room")?.url ?? undefined : undefined;
+  const paragraph = t.paragraph && stepOf(t, "paragraph")?.state !== "failed" ? t.paragraph : undefined;
+  const reuse: SwapReuse = { ...(depth ? { depth } : {}), ...(t.mask ? { mask: t.mask } : {}), ...(room ? { room } : {}), ...(paragraph ? { paragraph } : {}) };
+  const usdOf = (depth ? 0 : SWAP_PRICES.depth) + (t.match === "body" && !t.mask ? SWAP_PRICES.sam : 0) + (paragraph ? 0 : SWAP_PRICES.neon) + SWAP_PRICES.swap;
+  return { reuse, usd: usdOf };
 }
 /** the words that differ from the original, as [same, changed] runs — the marked words on the stage. Pure. */
 export function markedRuns(before: string, after: string): { text: string; changed: boolean }[] {
@@ -315,14 +396,31 @@ export function markedRuns(before: string, after: string): { text: string; chang
   return out.filter((r) => r.text);
 }
 
-/** Write again (README 4): Neon alone, asked what the try's Neon was asked, on the same picture — a one-step run (the
- *  `one` recipe; History shows its request and answer). Its words replace the paragraph in the try's draft. Pure. */
-export function writeAgainDefinition(asked: string, place: string): WorkflowDefinition {
+/** Write again for a run written with the reel's words (the video swap, CSW4): Neon alone with what it was asked and the
+ *  picture, as the reel's describe step sends it (no system prompt, reasoning on). Pure. */
+export function writeAgainAskedDefinition(asked: string, place: string): WorkflowDefinition {
   return {
     name: `${SWAP_NAME} · Neon's paragraph`,
     version: 1,
     inputs: [],
     steps: [{ key: "run", kind: "llm", title: "LLM · Gemini 4 Neon", with: { model: SWAP_NEON, parts: [{ text: asked }, { file: place, kind: "image" }], reasoning: true }, retry: { on: "transient", times: 1 }, timeoutS: 300 }],
+    outputs: [{ key: "text", from: "$steps.run.outputs.text" }],
+  };
+}
+
+/** Write again (README 4): Neon alone, sent exactly what the try's Neon was sent (CSW6: the template's system prompt,
+ *  the picture — and her bust and body for Body match — and the user message) — a one-step run (the `one` recipe;
+ *  History shows its request and answer). Its words replace the paragraph in the try's draft. `asked` (a Template
+ *  picked on Neon's paragraph, CSW3's menu) replaces only what Neon is asked — the text part; the match's system prompt,
+ *  its pictures and its settings stay, so a Body match still writes HER body. Pure. */
+export function writeAgainDefinition(neon: Record<string, unknown>, asked: string | null = null): WorkflowDefinition {
+  const parts = Array.isArray(neon.parts) ? neon.parts : [];
+  const call = asked?.trim() ? { ...neon, parts: [...parts.filter((x) => !(isObjV(x) && typeof x.text === "string")), { text: asked }] } : { ...neon };
+  return {
+    name: `${SWAP_NAME} · Neon's paragraph`,
+    version: 1,
+    inputs: [],
+    steps: [{ key: "run", kind: "llm", title: "LLM · Gemini 4 Neon", with: call, retry: { on: "transient", times: 1 }, timeoutS: 300 }],
     outputs: [{ key: "text", from: "$steps.run.outputs.text" }],
   };
 }

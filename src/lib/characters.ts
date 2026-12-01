@@ -30,6 +30,7 @@ import { apiCall, type ApiMethod } from "@/lib/apiCall";
 import { cachedFetch, invalidate } from "@/lib/clientCache";
 import { wardrobePic, type WardrobeItem } from "@/lib/wardrobe";
 import type { BodyLook } from "@/lib/bodyLook";
+import type { StoredLook } from "@/lib/characterSwap/look";
 import { offerUndo } from "@/lib/trash/undo";
 
 /** A character picture's KIND (character_assets.role). Four kinds only — a new kind of picture is an `extra` with a
@@ -64,8 +65,9 @@ export const SLOT_HOLDS_STAR: Readonly<Record<"face" | "body", string>> = {
   body: "Slot 08 holds her main body: put the picture in 08 instead (the ★ follows the slot).",
 };
 /** A character's defaults for her videos. `body`: her saved look (bodyLook.ts), prefilled wherever a run starts with
- *  her; absent / null = picture only (a writer's null clears it). */
-export type CharacterSettings = { resolution?: WanResolution; ratio?: WanRatio; describe?: boolean; body?: BodyLook | null };
+ *  her; absent / null = picture only (a writer's null clears it). `look` (CSW6): her words in the Character swap prompt
+ *  (characterSwap/look.ts — hair, figure, …); absent = Aria's; a writer's null clears it. */
+export type CharacterSettings = { resolution?: WanResolution; ratio?: WanRatio; describe?: boolean; body?: BodyLook | null; look?: StoredLook | null };
 export type Character = {
   id: string;
   user_id: string;

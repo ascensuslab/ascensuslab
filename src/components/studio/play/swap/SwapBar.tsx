@@ -8,11 +8,14 @@
 // it, "Drop it here"); a click on it empty shows the right side's last source; a click on one of her three opens Her
 // photos, and the one picked there replaces it for this bar only (the character does not change). CSW3: a "Frame …" tag
 // whose reel is known is a button — Pick another frame opens Keyframe on that reel, at that time.
+// CSW6: the foot's first row, "Match" Body · Pose (the owner's templates B and A; Body the default), with its hint —
+// a setting of the engine like Quality and Shape (kept, stamped, restored by Use again), priced in Generate.
 
 import { useState } from "react";
 import { Icon, Seg } from "@/components/blueprints/bits";
 import { TRIES, type StudioPic } from "@/lib/studio/play";
-import { HER_LABELS, SWAP_SHAPES, swapSettingsLine, usd, type HerThree, type SwapQuality, type SwapSettings } from "@/lib/studio/characterSwap";
+import { HER_LABELS, SWAP_MATCHES, SWAP_SHAPES, swapSettingsLine, usd, type HerThree, type SwapQuality, type SwapSettings } from "@/lib/studio/characterSwap";
+import { readMatch } from "@/lib/characterSwap/templates";
 import { Media } from "../shared";
 import { ToolIcon } from "../toolIcons";
 import { DropHere } from "../source/useBar";
@@ -91,7 +94,7 @@ export function SwapBlock({ place, her, ready, onAdd, onRemove, onFrame, onPickH
   );
 }
 
-/** the foot: Settings folded, Tries, Generate */
+/** the foot: Match, Settings folded, Tries, Generate */
 export function SwapFoot({ settings, qualities, onSettings, tries, onTries, price, blocked, sending, onGenerate }: {
   settings: SwapSettings;
   qualities: readonly SwapQuality[];
@@ -105,7 +108,12 @@ export function SwapFoot({ settings, qualities, onSettings, tries, onTries, pric
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="bp-foot st-foot st-s3 cs-foot" aria-label="Settings, tries and Generate">
+    <div className="bp-foot st-foot st-s3 cs-foot" aria-label="Match, settings, tries and Generate">
+      <div className="cs-match">
+        <span className="l">Match</span>
+        <Seg label="Match" value={settings.match} options={SWAP_MATCHES.map((m) => ({ value: m.value, label: m.label, title: m.hint }))} onPick={(m) => onSettings({ ...settings, match: readMatch(m) })} />
+        <span className="h">{SWAP_MATCHES.find((m) => m.value === settings.match)?.hint}</span>
+      </div>
       <div className={`st-sets${open ? " open" : ""}`}>
         <button type="button" className="st-setsbtn" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
           <span className="l">Settings</span>

@@ -40,6 +40,7 @@ import {
 } from "@/lib/characters";
 import { BODY_SLOT, FACE_SLOT, SLOT_COUNT, isSlot, nextSlotLabel, slotDef, slotIsDefault, slotRole, slotTitle } from "@/lib/characterSlots";
 import { checkBodyLook, readBodyLook, type BodyLook } from "@/lib/bodyLook";
+import { checkLook, readStoredLook } from "@/lib/characterSwap/look";
 import { isOwnStorageUrl } from "@/lib/media";
 import { probePicture, type PictureFacts } from "@/lib/picturePreflight";
 import { isUnderStoragePrefix } from "@/lib/storagePath";
@@ -153,6 +154,8 @@ function readSettings(v: unknown): CharacterSettings {
   if (typeof o.describe === "boolean") out.describe = o.describe;
   const body = readBodyLook(o.body); // her saved look (bodyLook.ts) — absent = picture only
   if (body) out.body = body;
+  const look = readStoredLook(o.look); // CSW6: her words in the Character swap prompt — absent = Aria's
+  if (look) out.look = look;
   return out;
 }
 
@@ -450,6 +453,13 @@ export function readCharacterFields(body: Obj, creating: boolean): CharacterFiel
       settings.body = b.look;
     }
     if (s.body === null) settings.body = null;
+    // CSW6: her look (the Character swap prompt's words) — the same rule: given = checked; null = cleared; absent = kept
+    if (s.look !== undefined && s.look !== null) {
+      const l = checkLook(s.look);
+      if (!l.ok) return { error: l.error };
+      settings.look = l.look;
+    }
+    if (s.look === null) settings.look = null;
     out.settings = settings;
   }
   return out;
@@ -490,13 +500,18 @@ export async function updateCharacter(
     if (!item) return { ok: false, status: 400, error: NOT_AN_OUTFIT };
     outfit.default_outfit_id = item.id;
   }
-  // settings without a body keep the stored look (a writer of the video settings never wipes it); `body: null` clears it
+  // settings without a body keep the stored look (a writer of the video settings never wipes it); `body: null` clears it.
+  // CSW6: the same for `look` (her words in the Character swap prompt — the character page's Her look writes it)
   let write: CharacterFields = fields;
-  if (fields.settings && fields.settings.body === undefined) {
+  if (fields.settings && (fields.settings.body === undefined || fields.settings.look === undefined)) {
     const { data: cur, error: curErr } = await admin.from("characters").select("settings").eq("id", id).eq("user_id", userId).maybeSingle();
     if (curErr) throw charactersDbError(curErr);
-    const stored = readSettings((cur as { settings?: unknown } | null)?.settings).body;
-    if (stored) write = { ...fields, settings: { ...fields.settings, body: stored } };
+    const stored = readSettings((cur as { settings?: unknown } | null)?.settings);
+    const keep = {
+      ...(fields.settings.body === undefined && stored.body ? { body: stored.body } : {}),
+      ...(fields.settings.look === undefined && stored.look ? { look: stored.look } : {}),
+    };
+    if (Object.keys(keep).length) write = { ...fields, settings: { ...fields.settings, ...keep } };
   }
   const { data, error } = await admin
     .from("characters")

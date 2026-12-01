@@ -5,6 +5,8 @@
 //           (pixels) that area is blurred (the burned-in captions: a box blur sized to the box, as the batch did)
 //   frame   one still at `at` seconds, lossless PNG at full size (the swap's input: never scaled)
 //   export  the 1×4 review video: [clip | depth | swap | video], each fitted into 480×854, as long as `video`
+//   room    (CSW6) the room-only depth map: `depth` with the woman of `mask` (SAM 3's, white = her) filled from the room
+//           around her — src/lib/characterSwap/roomDepth.ts on raw pixels (sharp decodes), a grey PNG
 // Outputs: url (the file on our storage), seconds / width / height (a trim's or an export's, measured after).
 // The temp folder is always removed. A file that is not ours, or not a video / picture, is refused in plain words.
 
@@ -14,6 +16,7 @@ import { join } from "node:path";
 import { ownerSetOf } from "@/lib/storageOwners";
 import { putBytesToR2 } from "@/lib/r2";
 import { ownStoragePathError } from "@/lib/upscaleStart";
+import { roomDepthPng } from "@/lib/characterSwap/roomDepthFile";
 import {
   DEMUXER, MAX_CLIP_BYTES, MAX_PICTURE_BYTES, WanMediaError, clipKind, downloadOwnMedia, dropTempDir, makeTempDir, probeClip, runFfmpeg,
 } from "@/lib/wan/media";
@@ -22,7 +25,7 @@ import type { NodeDef, NodeInput, NodeStartResult } from "@/lib/workflows/types"
 const F = (name: string, kind: NodeInput["kind"], label: string, description: string, more: Partial<NodeInput> = {}): NodeInput =>
   ({ name, label, description, kind, required: false, ...more });
 
-export const MEDIA_OPS = ["trim", "frame", "export"] as const;
+export const MEDIA_OPS = ["trim", "frame", "export", "room"] as const;
 export type MediaOp = (typeof MEDIA_OPS)[number];
 const FFMPEG_MS = 240_000;
 const PANEL = { w: 480, h: 854 } as const;
@@ -70,19 +73,20 @@ async function ff(args: string[], what: string): Promise<void> {
 export const mediaNode: NodeDef = {
   kind: "media",
   title: "Media",
-  description: "ffmpeg on the worker: trim a reel (optionally blurring its captions), take one frame, or lay out the 1×4 review video.",
+  description: "ffmpeg on the worker: trim a reel (optionally blurring its captions), take one frame, or lay out the 1×4 review video; or the room-only depth map (a depth map with the woman of a mask filled from the room).",
   paid: false,
   timeoutS: 300,
   maxTimeoutS: 900,
   retryable: true,
   inputs: [
-    F("op", "select", "What", "trim · frame · export", { required: true, options: MEDIA_OPS.map((o) => ({ value: o, label: o })), widget: "select" }),
+    F("op", "select", "What", "trim · frame · export · room", { required: true, options: MEDIA_OPS.map((o) => ({ value: o, label: o })), widget: "select" }),
     F("video", "upload", "Video", "trim / frame: the reel · export: the finished video", { accept: "video", widget: "clip" }),
     F("seconds", "number", "Seconds", "trim: how much of the reel, from 0 s (whole seconds)", { nullable: true, min: 1, max: 30, widget: "number" }),
     F("at", "number", "At", "frame: the second to take", { nullable: true, min: 0, max: 600, widget: "number" }),
     F("box", "json", "Blur box", "trim: { x, y, w, h } in pixels — this area is blurred", { nullable: true, widget: "json" }),
     F("clip", "upload", "Clip", "export: the clip as sent", { accept: "video", widget: "clip" }),
-    F("depth", "upload", "Depth map", "export", { accept: "image", widget: "upload" }),
+    F("depth", "upload", "Depth map", "export · room", { accept: "image", widget: "upload" }),
+    F("mask", "upload", "Mask", "room: the woman's mask (white = her)", { accept: "image", widget: "upload" }),
     F("swap", "upload", "Swap", "export", { accept: "image", widget: "upload" }),
   ],
   outputs: [
@@ -118,6 +122,14 @@ export const mediaNode: NodeDef = {
         await ff(["-ss", at.toFixed(3), ...DEC, "-f", DEMUXER[await clipKind(src)], "-i", src, "-frames:v", "1", "-c:v", "png", out], "Taking the frame");
         const put = await putBytesToR2(key("png"), await readFile(out), "image/png");
         return { ok: true, outputs: { url: put.url, seconds: null, width: null, height: null } };
+      }
+      if (op === "room") {
+        const depth = join(tmp, "depth"), mask = join(tmp, "mask");
+        await downloadOwnMedia(own(w.depth, "The depth map"), depth, MAX_PICTURE_BYTES, "The depth map");
+        await downloadOwnMedia(own(w.mask, "The mask"), mask, MAX_PICTURE_BYTES, "The mask");
+        const room = await roomDepthPng(depth, mask);
+        const put = await putBytesToR2(key("png"), room.png, "image/png");
+        return { ok: true, outputs: { url: put.url, seconds: null, width: room.width, height: room.height } };
       }
       if (op === "trim") {
         const src = join(tmp, "in");

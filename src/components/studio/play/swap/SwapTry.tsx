@@ -10,13 +10,17 @@
 // Next row's "Try it again" runs only what did not finish.
 // CSW3: the Template menu on Neon's paragraph (the helper templates: what Write again asks) and on the prompt (the
 // Studio's prompt templates: the prompt's draft), tools/TemplateMenu.tsx.
+// CSW6: a Body match try has a fifth step, Room only (SAM 3's mask and the room-only depth map, shown on the stage and
+// what it was made from beside it); Neon's row names the match and, when she has no look of her own, says Aria's was
+// used; "Sent to Neon" shows the pictures it saw and the template's words; Write again sends Neon's call as it was — a Template
+// picked (CSW3's menu) replaces only what Neon is asked; the match's instructions and pictures stay.
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { DownloadButton, Icon } from "@/components/blueprints/bits";
 import { toast } from "@/components/ui/feedback";
 import { readStudioStamp } from "@/lib/studio/play";
 import {
-  CHARACTER_SWAP, SWAP_PRICES, markedRuns, swapChange, swapReuse, swapTryOf, usd, writeAgainDefinition,
+  CHARACTER_SWAP, SWAP_PRICES, markedRuns, swapChange, swapRetry, swapReuse, swapTryOf, usd, writeAgainDefinition,
   type SwapEdit, type SwapReuse, type SwapStep, type SwapStepKey,
 } from "@/lib/studio/characterSwap";
 import type { RunView } from "@/lib/workflows/types";
@@ -106,6 +110,7 @@ export function StepRow({ s, on, onPick }: { s: SwapStep; on: boolean; onPick: (
       <span className="w">
         <b>{s.name}</b>
         <span className={s.state === "failed" ? "bad" : undefined}>{s.line}</span>
+        {s.note ? <span className="note">{s.note}</span> : null}
       </span>
       {dot ? <span className={`cs-dot ${dot}`} title={dot === "run" ? "Running" : "Failed"} /> : null}
     </button>
@@ -155,6 +160,13 @@ export default function SwapTry(p: SwapTryProps) {
   }
 
   const place = t.steps[0].url;
+  const room = t.steps.find((x) => x.key === "room") ?? null;
+  const thumb = (url: string, n: number, title: string) => (
+    <span key={`${url}-${n}`} className="th" title={title}>
+      <Media url={url} kind="image" />
+      <span className="n">{n}</span>
+    </span>
+  );
   const running = t.status === "running";
   const change = swapChange(edit, t);
   const paragraph = edit.paragraph ?? t.paragraph;
@@ -174,7 +186,7 @@ export default function SwapTry(p: SwapTryProps) {
     if (!place || writing) return;
     const id = crypto.randomUUID();
     setWriting(id);
-    const why = await startCall({ id, definition: writeAgainDefinition(asked?.text ?? t.asked, place), inputs: {}, note: "Studio · Character swap · Neon's paragraph again", studio: { v: 1, page: "swap-step", model: CHARACTER_SWAP } }, "openrouter");
+    const why = await startCall({ id, definition: writeAgainDefinition(t.neon, asked?.text ?? null), inputs: {}, note: "Studio · Character swap · Neon's paragraph again", studio: { v: 1, page: "swap-step", model: CHARACTER_SWAP } }, "openrouter");
     if (why) {
       setWriting(null);
       return toast({ kind: "err", title: "Not written", detail: why });
@@ -238,6 +250,7 @@ export default function SwapTry(p: SwapTryProps) {
   else if (pick === "swap" && promptOnStage) stage = wordsStage("prompt");
   else if (pick === "source") stage = pictureStage(place, "The picture to reproduce");
   else if (pick === "depth") stage = pictureStage(t.steps[1].url, "The depth map");
+  else if (pick === "room") stage = pictureStage(room?.url ?? null, "The room-only depth map", running && room?.state !== "done");
   else if (pick === "paragraph") stage = pictureStage(place, "The picture to reproduce", running);
   else stage = t.result ? pictureStage(t.result, `${p.characterName ?? "Her"}, remade from the picture`) : pictureStage(place, "The picture to reproduce", running);
 
@@ -251,19 +264,25 @@ export default function SwapTry(p: SwapTryProps) {
         </button>
       </div>
     );
+  } else if (pick === "room" && room) {
+    below = (
+      <div className="st-infosec">
+        <span className="k">Made from</span>
+        <span className="cs-sentn">
+          {[t.steps[1].url, t.mask].map((u, i) => (u ? thumb(u, i + 1, ["The depth map", "SAM 3: the woman"][i]) : null))}
+        </span>
+        <span className="cs-how">SAM 3 finds the woman; her area, a little wider, is filled from the room around it. Seedream gets this map, so her own body fills the room.</span>
+      </div>
+    );
   } else if (pick === "paragraph") {
+    const saw = t.neonSaw.length ? t.neonSaw : place ? [place] : [];
     below = (
       <>
         <div className="st-infosec">
           <span className="k">Sent to Neon</span>
           <span className="cs-sentn">
-            {place ? (
-              <span className="th">
-                <Media url={place} kind="image" />
-                <span className="n">1</span>
-              </span>
-            ) : null}
-            <span className="cs-look">{p.characterName ? `${p.characterName}'s look` : "Her look"}</span>
+            {saw.map((u, i) => thumb(u, i + 1, ["The picture", "Her bust, grey", "Her body, grey"][i] ?? ""))}
+            <span className="cs-look">{t.match === "body" ? "Body match" : "Pose match"}</span>
           </span>
         </div>
         <div className="st-infosec st-infoprsec">
@@ -272,21 +291,22 @@ export default function SwapTry(p: SwapTryProps) {
             {asked?.text ?? t.asked}
           </p>
         </div>
+        <div className="st-infosec st-infoprsec">
+          <span className="k">Its instructions</span>
+          <p className="st-infoprompt cs-system" tabIndex={0}>
+            {t.system}
+          </p>
+        </div>
       </>
     );
   } else if (pick === "swap") {
     below = (
       <>
-        {t.sent.length ? (
+        {t.sent.some(Boolean) ? (
           <div className="st-infosec">
             <span className="k">Sent with it</span>
             <span className="st-infopics cs-sent">
-              {t.sent.map((u, i) => (
-                <span key={`${u}-${i}`} className="th" title={["The depth map", "Her face", "Her bust, grey", "Her body, grey"][i] ?? ""}>
-                  <Media url={u} kind="image" />
-                  <span className="n">{i + 1}</span>
-                </span>
-              ))}
+              {t.sent.map((u, i) => (u ? thumb(u, i + 1, [t.match === "body" ? "The room-only depth map" : "The depth map", "Her face", "Her bust, grey", "Her body, grey"][i] ?? "") : null))}
             </span>
           </div>
         ) : null}
@@ -328,8 +348,7 @@ export default function SwapTry(p: SwapTryProps) {
       </div>
     );
   } else if (t.status === "failed" || t.status === "cancelled") {
-    const kept = { ...(t.steps[1].state === "done" || t.steps[1].state === "reused" ? { depth: t.steps[1].url ?? undefined } : {}), ...(t.paragraph && t.steps[2].state !== "failed" ? { paragraph: t.paragraph } : {}) };
-    const cost = (kept.depth ? 0 : SWAP_PRICES.depth) + (kept.paragraph ? 0 : SWAP_PRICES.neon) + SWAP_PRICES.swap;
+    const { reuse: kept, usd: cost } = swapRetry(t);
     next = (
       <div className="ft st-next cs-next">
         <span className="cs-what bad">{t.failed ? `${t.failed.step.name} failed: ${t.failed.reason}` : "Cancelled."}</span>
@@ -390,7 +409,7 @@ export default function SwapTry(p: SwapTryProps) {
           </button>
           <div className="cs-steps">
             <div className="cs-shd">
-              <span className="k">4 steps</span>
+              <span className="k">{t.steps.length} steps</span>
               {t.total ? <span className="v">{`≈ ${usd(t.total)}${running ? " so far" : ""}`}</span> : null}
             </div>
             {t.steps.map((s) => (

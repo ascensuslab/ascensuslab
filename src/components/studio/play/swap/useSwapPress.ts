@@ -2,7 +2,8 @@
 
 // Character swap's presses (CSW1): Generate (one run, its tries as one swap step per try) and Swap again (a new try of
 // one take that reuses what the try it came from already paid for). Seedream's own size options (its schema, read once)
-// give the size the settings ask for; the price is the press's (≈, since Neon is in it).
+// give the size the settings ask for; the price is the press's (≈, since Neon is in it). CSW6: her look (the character's
+// settings.look) goes with the press; none = Aria's, which the try then says.
 
 import { useEffect, useMemo, useState } from "react";
 import { readModelInfo } from "@/lib/models/readInfo";
@@ -14,6 +15,8 @@ import {
 import type { StudioDraft, StudioPic } from "@/lib/studio/play";
 import { readStudioStamp } from "@/lib/studio/play";
 import type { CharacterWithAssets } from "@/lib/characters";
+import { readStoredLook } from "@/lib/characterSwap/look";
+import { runMatch } from "@/lib/studio/characterSwap";
 import type { RunView } from "@/lib/workflows/types";
 import { toast } from "@/components/ui/feedback";
 import type { StudioTry } from "../useStudioRuns";
@@ -67,7 +70,8 @@ export function useSwapPress({ on, draft, character, herSwap, placeSize, add, se
     if (blocked) return toast({ kind: "err", title: "Not sent", detail: blocked });
     setSending(true);
     try {
-      await send(swapBody({ id: crypto.randomUUID(), place: place!, characterId: draft.characterId!, her, size: size!, tries, settings }), tries);
+      const look = readStoredLook(character?.settings?.look);
+      await send(swapBody({ id: crypto.randomUUID(), place: place!, characterId: draft.characterId!, her, size: size!, tries, settings, look }), tries);
     } finally {
       setSending(false);
     }
@@ -90,8 +94,9 @@ export function useSwapPress({ on, draft, character, herSwap, placeSize, add, se
         her: { face: i.face, bust: body[0] ?? null, body: body[1] ?? null },
         size: i.size,
         tries: 1,
-        settings: readSwapSettings(st?.settings),
-        look: i.look && typeof i.look === "object" ? (i.look as Record<string, string>) : null,
+        // the run's own match (a run of version 1 had none: Pose)
+        settings: { ...readSwapSettings(st?.settings), match: runMatch(i) },
+        look: readStoredLook(i.look),
         reuse,
         from: { runId: view.id, take, no },
       }),
@@ -99,5 +104,5 @@ export function useSwapPress({ on, draft, character, herSwap, placeSize, add, se
     );
   };
 
-  return { settings, qualities, place, her, size, price: swapPressUsd(tries), blocked, sending, generate, swapAgain };
+  return { settings, qualities, place, her, size, price: swapPressUsd(tries, settings.match), blocked, sending, generate, swapAgain };
 }
