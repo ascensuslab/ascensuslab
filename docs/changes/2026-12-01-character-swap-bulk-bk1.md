@@ -51,3 +51,7 @@ the same on main) · `npm run build` clean. Walk (fake Supabase, every press ans
 light + dark, 390; 0 console errors.
 
 **Migration.** None.
+
+**Follow-up (12-01 ~14:55Z).** While the Character swap bar holds several reels or pictures, a tap on a try only shows it:
+the bar keeps them all (checking tries one by one after a bulk press would otherwise empty the bar). With one or none, a
+tap puts the try's inputs back as UR2 says. `bulkBar` in StudioPlay; golden check K in character-swap-video (143).

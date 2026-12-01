@@ -583,9 +583,13 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // AND puts its inputs back — its model, its pictures in their order, its prompt as typed, its settings (its stamp,
   // as ?open= does). The number of tries stays the page's. A later tap wins over a slower earlier read.
   const tapped = useRef<string | null>(null);
+  // BK1 follow-up (12-01): while the Character swap bar holds several reels or pictures (a bulk press), a tap only shows
+  // the try and the bar keeps them all; with one or none, a tap puts the try's inputs back as above
+  const bulkBar = (swapOn && swap.places.length > 1) || (videoSwapOn && vswap.reels.length > 1);
   const backTo = (t: Tile, no: number) => {
     setSel(t.key);
     tapped.current = t.key;
+    if (bulkBar) return;
     getRun(t.id)
       .then((v) => {
         if (tapped.current !== t.key) return;
