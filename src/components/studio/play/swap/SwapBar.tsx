@@ -16,13 +16,14 @@ import { HelpTip } from "@/components/playground/SettingHelp";
 
 /** the ⓘ beside Match (the owner, 12-01 13:27Z: "an info element … on hover, it says exactly the issues with both, so why
  *  there is body, why there's pose"; 13:29Z: not "squeezed" — her body "can match" the other woman's; Body's point is
- *  that the model never sees the other woman's body) */
+ *  that the model never sees the other woman's body; 13:33Z: "a very slight silhouette of the pose" — the room-only
+ *  map's fill keeps a faint trace of where she stood) */
 const MATCH_INFO = (
   <>
     <span>
-      <b>Body</b> (the default): the original woman is cut out, so Seedream only gets the room. Her own pictures are the
-      only body the model sees, which keeps her shape truer to her. The pose is rebuilt from the description and can
-      drift a little.
+      <b>Body</b> (the default): the original woman is cut out, so Seedream only gets the room and a very slight
+      silhouette of the pose. Her own pictures are the only body the model sees, which keeps her shape truer to her. The
+      pose can drift a little.
     </span>
     <span>
       <b>Pose</b>: Seedream gets the full outline of the original picture, including the original woman. Pose and
