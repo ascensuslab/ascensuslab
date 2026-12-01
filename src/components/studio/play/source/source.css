@@ -6,14 +6,14 @@
 
 .st-play [hidden]{display:none!important}
 
-/* ── the title row: the switch at the left edge of the right side, Upload at the right before Carousel / Prime | Normal ── */
+/* ── the title row: the switch from the left edge of the right side, wide (the owner, 12-01 14:23Z: "a lot more width"),
+   its tabs sharing it; Carousel / Prime | Normal after it (Upload is gone) ── */
 .st-play .st-bar{grid-template-columns:464px minmax(0,1fr);gap:16px}
 .st-play .st-bar .bp-next{justify-content:flex-start;gap:10px}
-.st-play .st-bar .bp-next>.sp{flex:1}
-.src-switch button{padding:0 12px;font-size:12.5px}
+.st-play .st-bar .bp-next>.src-switch{flex:1 1 auto;min-width:0}
+.src-switch button{flex:1;padding:0 12px;font-size:12.5px}
 .src-switch button:not(.on){color:var(--m-mute)}
 .src-switch button:not(.on):hover{color:var(--m-ink)}
-.src-upload{gap:6px}
 
 /* ── the feed, in Output's place, edge to edge ── */
 .src-pane{flex:1;min-width:0;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column}

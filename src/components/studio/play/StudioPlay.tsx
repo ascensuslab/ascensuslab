@@ -83,7 +83,7 @@ import { SWAP_VIDEO_REFUSAL, modelAccepts, pictureAccepts, reelAccepts, type Bar
 import { SWAP_VIDEO_MAX_SECONDS } from "@/lib/characterSwap/videoDefinition";
 import type { HerThree } from "@/lib/studio/characterSwap";
 import { BarProvider, useBar, useBarPlace } from "./source/useBar";
-import { SourceSwitch, UploadButton, useRightSide } from "./source/SourceSwitch";
+import { SourceSwitch, useRightSide } from "./source/SourceSwitch";
 import SourcePane, { DragTile, type SourceKeep } from "./source/SourcePane";
 import { posterUrlOf } from "@/lib/poster";
 // CSW7: her pictures follow her; the work kept per Studio and account (keep/)
@@ -600,15 +600,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     router.push(STUDIO_PATH.video);
     toast({ kind: "ok", title: "Video Studio: Wan 3.0 Prime, with this picture first", detail: "Write the video's prompt, then Generate." });
   };
-  // CSW1: a Character swap try's own buttons — Use again (its picture, her and the settings back in the bar), Cancel,
-  // Swap again (a new try from this one's run)
-  const swapUseAgain = (view: RunView, no: number) => {
-    if (!draft) return;
-    const d = openedDraft({ studio: view.studio, inputs: view.inputs, model: null, characterId: null }, draft);
-    if (!d) return toast({ kind: "err", title: "Its inputs were not read", detail: "That try does not hold what was sent." });
-    setDraftState(d);
-    toast({ kind: "ok", title: `Try ${no} is back in the bar`, detail: "Its picture, her and the settings. Nothing is spent until you press Generate." });
-  };
+  // CSW1: a Character swap try's own buttons — Cancel, Swap again (a new try from this one's run). Its Use again is gone
+  // (the owner, 12-01 14:23Z: "kinda useless"): a tap on the try puts its picture, her and the settings back (UR2)
   const swapCancel = (runId: string) =>
     void cancelRun(runId)
       .catch((e: unknown) => toast({ kind: "err", title: "Not cancelled", detail: e instanceof Error ? e.message : String(e) }))
@@ -684,10 +677,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
           <span className="t">{studio === "video" ? "Video Studio" : "Image Studio"}</span>
         </div>
         <div className="bp-next">
-          {/* CSW2: what the right side shows, at its left edge; Upload before Carousel / Prime | Normal */}
+          {/* CSW2: what the right side shows, at its left edge, wide (the owner, 12-01 14:23Z: "a lot more width"); then
+              Carousel / Prime | Normal. Upload is gone ("useless"): a file dropped on the bar still lands */}
           <SourceSwitch value={side.on} onPick={side.show} />
-          <span className="sp" />
-          <UploadButton />
           {twin ? (
             <Seg label="Wan 3.0 Prime or Wan 3.0" value={draft.model.includes("/wan-3.0-prime/") ? "prime" : "normal"} options={[{ value: "prime", label: "Prime" }, { value: "normal", label: "Normal" }]} onPick={(x) => pickModel(twin[x === "prime" ? 0 : 1])} />
           ) : null}
@@ -877,7 +869,6 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 view={vswap.views.byId[shown.id]}
                 characterName={characters?.find((c) => c.id === vswap.views.byId[shown.id]?.inputs.characterId)?.name ?? null}
                 when={vswap.views.byId[shown.id]?.status === "running" || vswap.views.byId[shown.id]?.status === "queued" || !vswap.views.byId[shown.id] ? `generating · ${clock(Math.max(0, now - shown.at) / 1000)}` : ago(shown.at, now)}
-                onUseAgain={() => vswap.views.byId[shown.id] && swapUseAgain(vswap.views.byId[shown.id], shownNo)}
                 onCancel={() => void cancelRun(shown.id).catch((e: unknown) => toast({ kind: "err", title: "Not cancelled", detail: e instanceof Error ? e.message : String(e) })).finally(() => vswap.views.refresh(shown.id))}
                 onNext={(n) => (vswap.views.byId[shown.id] ? vswap.again(vswap.views.byId[shown.id], shownNo, n) : Promise.resolve())}
                 onKeep={(k) => vswap.keep(shown.id, k)}
@@ -892,7 +883,6 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 characterName={characters?.find((c) => c.id === swapView?.inputs.characterId)?.name ?? null}
                 when={swapState === "done" ? ago(shown.at, now) : swapState === "failed" || swapState === "cancelled" ? swapState : `generating · ${clock(Math.max(0, now - shown.at) / 1000)}`}
                 inPictures={has}
-                onUseAgain={() => swapView && swapUseAgain(swapView, shownNo)}
                 onUseAsPicture={(url) => asPicture(url, `Try ${shownNo}`, SWAP_NAME)}
                 onMakeVideo={(url) => makeVideo(url, `Try ${shownNo}`, SWAP_NAME)}
                 onSwapAgain={swapView ? swapAgain(swapView, shown.take, shownNo) : async () => {}}

@@ -93,7 +93,8 @@ const sw = read("src/components/studio/play/source/SourceSwitch.tsx");
 const pane = read("src/components/studio/play/source/SourcePane.tsx");
 const bar = read("src/components/studio/play/source/useBar.tsx");
 eq("S the switch's group", sw.includes('aria-label="The right side shows"'), true);
-eq("S Upload in the title row", play.includes("<UploadButton />") && sw.includes("Upload"), true);
+// the owner, 12-01 14:23Z: Upload "useless" (a file dropped on the bar still lands); the switch "a lot more width"
+eq("S no Upload in the title row; the switch spans the row", !play.includes("UploadButton") && !sw.includes("UploadButton") && /\.bp-next>\.src-switch\{flex:1 1 auto/.test(readFileSync("src/components/studio/play/source/source.css", "utf8")), true);
 eq("S Drop it here", bar.includes("Drop it here"), true);
 eq("S + is named", pane.includes('"Put it in the bar"'), true);
 eq("S the feed's hint", pane.includes("Drag one into the bar, or press + on it"), true);

@@ -45,7 +45,6 @@ export type SwapTryProps = {
   characterName: string | null;
   when: string;
   inPictures: (url: string) => boolean;
-  onUseAgain: () => void;
   onUseAsPicture: (url: string) => void;
   onMakeVideo: (url: string) => void;
   /** a new try with what it reuses; the words for its toast */
@@ -404,9 +403,6 @@ export default function SwapTry(p: SwapTryProps) {
       <div className="st-view with-info">
         <div className="stage">{stage}</div>
         <aside className="st-info cs-side" aria-label={`Try ${p.no}: its steps`}>
-          <button type="button" className="bp-hbtn st-again" onClick={p.onUseAgain} title="Put the picture, her three and the settings back in the bar">
-            {Icon.undo(12)} Use again
-          </button>
           <div className="cs-steps">
             <div className="cs-shd">
               <span className="k">{t.steps.length} steps</span>
