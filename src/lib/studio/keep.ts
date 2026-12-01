@@ -45,8 +45,10 @@ export function readAdopt(store: Store, key: string, legacy: readonly string[] =
 
 export type Feed = Exclude<SourceKey, "output">;
 export const FEEDS: readonly Feed[] = ["trending", "saved", "her", "templates"];
-export const TRENDING_STATUS = ["all", "todo", "done"] as const;
-export type TrendingStatus = (typeof TRENDING_STATUS)[number];
+/** ST1: the Trending Hub's query in the Studio (its filters and view, as /trending puts them in its URL), at most this long */
+export const TRQ_MAX = 2000;
+/** a kept Hub query, checked: a query string's own characters only, no "?" in front ("" = the Studio's first one) */
+export const readTrq = (v: unknown): string => (typeof v === "string" && v.length <= TRQ_MAX && /^[\w%.~*'()!:,;=&+@-]*$/.test(v) ? v : "");
 
 /** the Studio's view as left (see the header) */
 export type KeptView = {
@@ -57,8 +59,9 @@ export type KeptView = {
   side: SourceKey;
   /** each feed's scroll place (px from its top) */
   places: Partial<Record<Feed, number>>;
-  /** Trending's "Which" and Saved's folder ("" = every folder) */
-  trending: TrendingStatus;
+  /** ST1: the Trending Hub's query (its view and filters; "" = the Studio's first one — an older view's "Which" is
+   *  dropped) and Saved's folder ("" = every folder) */
+  trq: string;
   folder: string;
   /** the bar's scroll place */
   bar: number;
@@ -70,7 +73,7 @@ export type KeptView = {
   at: number;
 };
 
-export const newKeptView = (): KeptView => ({ v: 1, sel: null, side: "output", places: {}, trending: "all", folder: "", bar: 0, tplShow: null, her: { cid: null, pics: {} }, at: 0 });
+export const newKeptView = (): KeptView => ({ v: 1, sel: null, side: "output", places: {}, trq: "", folder: "", bar: 0, tplShow: null, her: { cid: null, pics: {} }, at: 0 });
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -101,7 +104,7 @@ export function readKeptView(v: unknown): KeptView {
     sel: typeof v.sel === "string" && KEY_RE.test(v.sel) ? v.sel : null,
     side: isSourceKey(v.side) ? v.side : d.side,
     places,
-    trending: TRENDING_STATUS.includes(v.trending as TrendingStatus) ? (v.trending as TrendingStatus) : d.trending,
+    trq: readTrq(v.trq),
     folder: typeof v.folder === "string" && (v.folder === "" || KEY_RE.test(v.folder)) ? v.folder : d.folder,
     bar: px(v.bar),
     tplShow: v.tplShow === "none" || (typeof v.tplShow === "string" && ID_RE.test(v.tplShow)) ? (v.tplShow as string) : null,

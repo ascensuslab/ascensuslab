@@ -117,7 +117,7 @@ export function useKeptView(studio: StudioKind, who: string, now: Tracked) {
     bar: { ref: barRef, onScroll: onBarScroll },
     /** a feed's scroll place */
     place: useCallback((f: Feed, top: number) => save({ places: { ...cur.current.places, [f]: Math.max(0, Math.round(top)) } }), [save]),
-    /** Trending's "Which", Saved's folder */
-    filter: useCallback((p: Partial<Pick<KeptView, "trending" | "folder">>) => save(p), [save]),
+    /** the Trending Hub's query (ST1), Saved's folder */
+    filter: useCallback((p: Partial<Pick<KeptView, "trq" | "folder">>) => save(p), [save]),
   };
 }

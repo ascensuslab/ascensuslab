@@ -448,7 +448,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const swapReady = useBarPlace(swapPlaceOn ? { id: "swap-picture", order: 0, accepts: pictureAccepts(), put: setPlace } : null);
   // CSW4: the video swap's reel place (a picture is refused with its sentence; a longer reel lands as its first seconds)
   const reelReady = useBarPlace(videoSwapOn ? { id: "swap-reel", order: 0, accepts: reelAccepts(SWAP_VIDEO_REFUSAL), put: (p) => void vswap.receive(p), maxSeconds: SWAP_VIDEO_MAX_SECONDS } : null);
-  const modelPlace: BarPlace | null = !swapOn && !videoSwapOn && !toolOn && draft ? { id: "model-pictures", order: 0, accepts: modelAccepts({ name: model?.name ?? "This model", any: takes.any, video: takes.video }), put: (p) => add(p, false), maxSeconds: REF_VIDEO_MAX_S } : null;
+  const modelPlace: BarPlace | null = !swapOn && !videoSwapOn && !toolOn && draft ? { id: "model-pictures", order: 0, accepts: modelAccepts({ name: model?.name ?? "This model", any: takes.any, video: takes.video }), put: (p) => add(p, false), maxSeconds: REF_VIDEO_MAX_S, many: true } : null;
   const modelReady = useBarPlace(modelPlace);
   // CSW8: a drag let go on one of her three in Character swap's bar replaces it
   const herReady = useHerDrops((swapOn || videoSwapOn) && !!character, (k, url) => setHer(k, url));

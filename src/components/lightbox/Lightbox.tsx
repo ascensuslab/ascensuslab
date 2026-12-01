@@ -18,7 +18,7 @@
 //     Space on the stage are the lightbox's and never reach a control behind it. A window over the lightbox (the Library,
 //     a menu, the Save picker, the confirm dialog) owns its keys.
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { audibleOf, followVolume, toggleVolumeMuted, useAppVolume } from "@/lib/ui/volume";
 import Link from "next/link";
 import VideoStill from "@/components/ui/VideoStill";
@@ -222,6 +222,7 @@ export default function Lightbox({
   saved,
   rawOpen = false,
   originalOpen = false,
+  actions,
 }: {
   /** the page's outputs in its own order and filters (finished ones) */
   items: readonly LbItem[];
@@ -239,6 +240,8 @@ export default function Lightbox({
   rawOpen?: boolean;
   /** a reference's Original shown on first render (tests only; a fresh open starts on the no-background copy) */
   originalOpen?: boolean;
+  /** ST1: the page's own buttons in the top row, for the item on show (the Studio's Trending: Put in the bar; desktop) */
+  actions?: (item: LbItem) => ReactNode;
 }) {
   const phone = useIsPhone();
   const index = openKey ? items.findIndex((x) => x.key === openKey) : -1;
@@ -480,6 +483,7 @@ export default function Lightbox({
               {LB_COPY.sideBySide}
             </button>
           )}
+          {actions?.(item)}
           <button type="button" className={`lb-btn${showPanel ? " on" : ""}`} title={LB_COPY.tipDetails} aria-label={LB_COPY.details} aria-pressed={showPanel} disabled={sheetOn} onClick={() => setPanel(!panel)}>
             <Svg size={15} d={I_INFO} />
           </button>

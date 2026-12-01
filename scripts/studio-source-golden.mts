@@ -97,7 +97,15 @@ eq("S Upload in the title row", play.includes("<UploadButton />") && sw.includes
 eq("S Drop it here", bar.includes("Drop it here"), true);
 eq("S + is named", pane.includes('"Put it in the bar"'), true);
 eq("S the feed's hint", pane.includes("Drag one into the bar, or press + on it"), true);
-eq("S the Kind group", pane.includes('aria-label="Kind"'), true);
+// ST1 REPIN (2026-12-01, Bartolic: "So I can basically browse the Trending hub there in full capabilities"): the old
+// feed's Kind group went with it — Trending is the Hub itself (its Type control), embedded, its tiles into the bar
+const hubSrc = read("src/components/studio/play/source/trending/TrendingSource.tsx");
+const page = read("src/components/trending/TrendingPage.tsx");
+eq("S Trending is the Hub, embedded", [pane.includes("<TrendingSource studio={studio} keep={keep} />"), hubSrc.includes("<TrendingHub q={q} embed={embed} />"), !pane.includes('aria-label="Kind"')], [true, true, true]);
+eq("S the Hub's query: the URL on /trending, the Studio's own state embedded", [/return <TrendingHub q=\{q\} \/>;/.test(page), /window\.history\.replaceState\(null, "", to\(n\)\)/.test(page), !/window\.history\.replaceState/.test(page.slice(page.indexOf("export function TrendingHub")))], [true, true, true]);
+eq("S no page shell in the Studio", /\{!embed && <HubShell /.test(page), true);
+eq("S a library's Posts a tile per slide in the Studio", /\(!!embed && view === "library" && libKind === "posts"\)/.test(page), true);
+eq("S a tile, the lightbox's slide and Select's set go into the bar", [/useDragItem\(drop, `trh:\$\{item\.id\}#\$\{slide\}`/.test(hubSrc), hubSrc.includes('"Put in the bar"'), /putAll: \(picks\) => void landAll\(/.test(hubSrc), /actions=\{lbActions\}/.test(page)], [true, true, true, true]);
 eq("S no Add pictures tabs in the bar", ["st-addtabs", "st-addhd", "UploadTab", "PickSheet"].filter((w) => play.includes(w)), []);
 eq("S Generate brings Output back", (play.match(/side\.showOutput\(\)/g) ?? []).length >= 2, true);
 eq("S the places are registered", play.includes('id: "swap-picture"') && play.includes('id: "model-pictures"'), true);
@@ -105,6 +113,17 @@ eq("S the places are registered", play.includes('id: "swap-picture"') && play.in
 eq("S an aimed drop", bar.includes("data-bar-place") && /land\(item, aimAt\(ev\.clientX, ev\.clientY\)\)/.test(bar), true);
 eq("S a reel where only pictures go: the frame picker", /pick\.as === "picture" && shapeOf\(item\) === "reel"/.test(bar) && bar.includes("<FramePick"), true);
 eq("S a Frame tag opens the picker in place (not the Keyframe engine)", play.includes("bar.pickFrame(") && !play.includes("anotherFrame"), true);
+
+// ST1: the first query per Studio, the old kind read once; a slide as the bar takes it (its post's id, its index)
+{
+  const { firstTrq } = await import("@/components/studio/play/source/trending/model");
+  eq("W the Hub's first query per Studio", [firstTrq("image", ""), firstTrq("video", ""), firstTrq("video", "", "carousel"), firstTrq("image", "", "reel"), firstTrq("image", "view=profiles")], ["type=carousels", "", "type=carousels", "", "view=profiles"]);
+  const { dropOfItem, stillOf } = await import("@/components/studio/play/source/trending/model");
+  const m = (n: number, kind: "image" | "video") => ({ kind, url: `https://storage.ascensuslab.com/trending/p/${n}.${kind === "video" ? "mp4" : "jpg"}`, poster_url: kind === "video" ? `https://storage.ascensuslab.com/trending/p/${n}.poster.jpg` : null, width: 1080, height: 1350, duration_seconds: kind === "video" ? 6 : null, bytes: null, content_type: null });
+  const post = { id: "-100:42", type: "carousel", author_handle: "@nora", media: Array.from({ length: 10 }, (_, i) => m(i, i === 4 ? "video" : "image")) } as unknown as Parameters<typeof dropOfItem>[0];
+  eq("W slide 3 of 10 as the bar takes it", dropOfItem(post, 2), { id: "-100:42", slide: 2, kind: "image", handle: "nora", poster: null, seconds: null, slides: 10 });
+  eq("W a video slide: its poster lifts", [dropOfItem(post, 4)?.kind, stillOf(post, 4), stillOf(post, 2), dropOfItem(post, 10)], ["video", "https://storage.ascensuslab.com/trending/p/4.poster.jpg", "https://storage.ascensuslab.com/trending/p/2.jpg", null]);
+}
 
 console.log(`studio-source golden: ${pass}/${pass + fails.length}`);
 for (const f of fails) console.log(`  FAIL ${f}`);

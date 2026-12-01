@@ -37,7 +37,8 @@ type BarApi = {
   /** desktop files over the bar */
   filesOver: boolean;
   places: React.RefObject<Map<string, BarPlace>>;
-  land: (item: BarItem, at?: string | null) => void;
+  land: (item: BarItem, at?: string | null) => Promise<void>;
+  landAll: (items: readonly BarItem[]) => Promise<void>;
   pickFrame: (reel: StudioPic, at: number, put: (frame: StudioPic) => void) => void;
   begin: (key: string, item: BarItem, still: string | null, e: RPointerEvent<HTMLElement>) => void;
   /** a click right after a drag is not a click */
@@ -72,27 +73,40 @@ export function BarProvider({ phone, children }: { phone: boolean; children: Rea
   const [framing, setFraming] = useState<FrameAsk | null>(null);
   const pickFrame = useCallback((reel: StudioPic, at: number, put: (frame: StudioPic) => void) => setFraming({ reel, at, again: true, put }), []);
 
-  const land = useCallback((item: BarItem, at?: string | null) => {
+  // (ST1: settles once it is in the bar, refused or failed — Put N in the bar lands one after the other)
+  const land = useCallback((item: BarItem, at?: string | null): Promise<void> => {
     const aimed = at ? places.current.get(at) : undefined;
     const took = aimed?.accepts(shapeOf(item));
     const pick = aimed && took?.ok ? { place: aimed, as: took.as } : firstPlace([...places.current.values()], shapeOf(item));
-    if (!pick.place) return toast({ kind: "err", title: "Not put in the bar", detail: pick.why });
+    if (!pick.place) return (toast({ kind: "err", title: "Not put in the bar", detail: pick.why }), Promise.resolve());
     const place = pick.place;
     // a picture already on our storage, taken as it is, lands at once; the rest is brought over first
-    if (item.from === "pic" && (pick.as === "as-is" || item.pic.kind === "image")) return place.put(item.pic);
+    if (item.from === "pic" && (pick.as === "as-is" || item.pic.kind === "image")) return (place.put(item.pic), Promise.resolve());
     setLanding((n) => n + 1);
     // CSW8: a reel where only pictures go — the frame picker on it
     const put = (pic: StudioPic) => places.current.get(place.id)?.put(pic);
     if (pick.as === "picture" && shapeOf(item) === "reel")
-      return void reelOfItem(item)
+      return reelOfItem(item)
         .then((reel) => setFraming({ reel, at: 0, again: false, put }))
         .catch((e: unknown) => toast({ kind: "err", title: "Not put in the bar", detail: e instanceof Error ? e.message : String(e) }))
         .finally(() => setLanding((n) => n - 1));
-    landOf(item, pick.as, place.maxSeconds)
+    return landOf(item, pick.as, place.maxSeconds)
       .then(put)
       .catch((e: unknown) => toast({ kind: "err", title: "Not put in the bar", detail: e instanceof Error ? e.message : String(e) }))
       .finally(() => setLanding((n) => n - 1));
   }, []);
+  /** ST1: several at once (Trending's Select mode in the Studio), in their order, one after the other — all of them where
+   *  the first lands in a place that takes several (`BarPlace.many`), else the first alone */
+  const landAll = useCallback(
+    async (items: readonly BarItem[]) => {
+      if (!items.length) return;
+      const first = firstPlace([...places.current.values()], shapeOf(items[0]));
+      const list = first.place && !first.place.many ? items.slice(0, 1) : items;
+      for (const it of list) await land(it);
+      if (list.length < items.length) toast({ kind: "ok", title: "The first one went in", detail: "This bar takes one picture there." });
+    },
+    [land],
+  );
 
   // files from the desktop, anywhere on the bar (and Upload's picker): uploaded, then each lands
   const drop = useMediaDrop({ accept: "media", onPics: (ps) => ps.forEach((pic) => land({ from: "pic", pic })) });
@@ -148,8 +162,8 @@ export function BarProvider({ phone, children }: { phone: boolean; children: Rea
     bar.current = el;
   }, []);
   const api = useMemo<BarApi>(
-    () => ({ dragging, aim, filesOver: drop.over, places, land, pickFrame, begin, swallow: () => justDragged.current, drop, setBar, landing, phone }),
-    [dragging, aim, drop, land, pickFrame, begin, setBar, landing, phone],
+    () => ({ dragging, aim, filesOver: drop.over, places, land, landAll, pickFrame, begin, swallow: () => justDragged.current, drop, setBar, landing, phone }),
+    [dragging, aim, drop, land, landAll, pickFrame, begin, setBar, landing, phone],
   );
   return (
     <Ctx.Provider value={api}>
@@ -173,6 +187,8 @@ export function useBar() {
   const api = useApi();
   return {
     land: api.land,
+    /** ST1: several, in order (all where the place takes several, else the first) */
+    landAll: api.landAll,
     /** CSW8: the frame picker on a reel (a Frame tag's: the frame picked replaces its picture) */
     pickFrame: api.pickFrame,
     /** spread on the bar's element: it is where a drag lands, and files dropped on it are uploaded */

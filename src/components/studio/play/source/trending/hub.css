@@ -1,0 +1,42 @@
+/* ST1 (2026-12-01) — the Trending Hub as the Studio's right side (TrendingSource.tsx). The Hub's page layout is fixed to
+   the window; here it is a part of the pane: its header rows sticky at the pane's top on the feed bar's glass (CSW2's
+   .src-fbar), the filter row wrapping to fit, the grid in the pane's flow (the pane scrolls, CSW7 keeps its place).
+   + on a tile as the other feeds' (26, --r-icon, --m-btn, bottom right; hover / focus; always on the phone); the tile
+   being dragged at 30 %. Tokens only (docs/DESIGN.md). */
+
+.sth{display:flex;flex-direction:column;min-width:0}
+.sth .tr-heads{position:sticky;top:0;left:auto;right:auto;height:auto;z-index:5;background:var(--m-panel);
+  -webkit-backdrop-filter:blur(30px) saturate(1.8);backdrop-filter:blur(30px) saturate(1.8);box-shadow:inset 0 -1px 0 var(--m-edge)}
+.sth .tr-h1{height:44px;padding:0 16px;gap:10px}
+.sth .tr-h2{height:auto;min-height:40px;padding:4px 16px 8px;flex-wrap:wrap;row-gap:6px}
+.sth .tr-meta{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.sth .tr-scroll{position:static;overflow:visible;padding:2px 2px 24px}
+.sth .tr-more{height:1px}
+.sth .tr-crumb{overflow:hidden}
+.sth .tr-crumb .h{overflow:hidden;text-overflow:ellipsis}
+/* Select mode: Put N in the bar beside the set bar, one group, on its own line when the row is too narrow */
+.sth .tr-h1:has(.sth-sel){height:auto;min-height:44px;flex-wrap:wrap;padding:6px 16px;row-gap:6px}
+.sth .sth-sel{margin-left:auto;display:flex;align-items:center;gap:8px;flex:none}
+.sth .sth-sel .tr-acts{margin-left:0}
+
+/* the lightbox: Put in the bar for the slide on show; no "Do manually in the Studio" (you are in it) */
+.sth .lb-btn.sth-lbput{width:auto;padding:0 10px;gap:6px;display:flex;align-items:center;font-size:12.5px;font-weight:600;white-space:nowrap}
+.sth [data-do-manually],.sth [data-do-manually]+.mk-man-hint{display:none}
+
+/* a tile: drags into the bar; +. Its own layer (z-index 0): its badges and + stay under the sticky rows above it (the
+   Hub's header here, the Studio's top bar on the phone) */
+.sth-drag{position:relative;z-index:0;display:block;cursor:grab}
+.sth-drag.lifted{opacity:.3}
+.sth .sth-use{appearance:none;position:absolute;z-index:6;right:6px;bottom:6px;width:26px;height:26px;padding:0;border:0;border-radius:var(--r-icon);
+  background:var(--m-btn);color:var(--m-on-btn);display:flex;align-items:center;justify-content:center;cursor:pointer;opacity:0;transition:opacity .12s}
+.sth-drag:has(.tr-mark) .sth-use{bottom:32px}
+.sth-drag:hover .sth-use,.sth-drag:focus-within .sth-use{opacity:1}
+.sth .sth-use:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
+
+@media (max-width:700px){
+  .sth .tr-sub{position:sticky;top:0;left:auto;right:auto;z-index:5}
+  .sth .tr-h1{padding:0 10px}
+  .sth .tr-scroll{position:static;padding:0 0 24px}
+  .sth .sth-use{opacity:1}
+  .sth-drag{cursor:pointer}
+}

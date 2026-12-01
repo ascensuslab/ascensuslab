@@ -37,7 +37,7 @@
 // every other slide as a bare tile with its `{n}/{N}`; a slide opens the lightbox at itself (key `<id>#<n>`, 0-based).
 // The phone: one strip scrolls sideways.
 
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import VideoStill from "@/components/ui/VideoStill";
 import TileTag from "@/components/ui/TileTag";
 import { HOLD_MS, holdAction, paintAction, usePaint, useHold, type HoldPointer, type Paint } from "@/lib/ui/useHold";
@@ -88,9 +88,16 @@ export type TileProps = {
   canPick?: boolean;
   /** the grid's paint (TrendingReels' usePaint — null: a drag does nothing) */
   paint?: Paint | null;
+  /** ST1: the media wrapped by the page that hosts the grid (the Studio: a drag into its bar, +); absent = as it is */
+  wrapMedia?: WrapMedia;
 };
+/** ST1: a tile's media (its <button>) wrapped by the host, by the tile's id */
+export type WrapMedia = (id: string, media: ReactNode) => ReactNode;
+function MediaWrap({ wrap, id, children }: { wrap?: WrapMedia; id: string; children: ReactNode }) {
+  return <>{wrap ? wrap(id, children) : children}</>;
+}
 
-export function ReelTileView({ t, id, media, square, phone, open, library, select = false, selected = false, onOpen, onToggle, onHold, onDownload, onDragStart, canPick, paint = null }: TileProps) {
+export function ReelTileView({ t, id, media, square, phone, open, library, select = false, selected = false, onOpen, onToggle, onHold, onDownload, onDragStart, canPick, paint = null, wrapMedia }: TileProps) {
   const sound = audibleOf(useAppVolume());
   const [hover, setHover] = useState(false);
   const [audible, setAudible] = useState(false);
@@ -155,6 +162,7 @@ export function ReelTileView({ t, id, media, square, phone, open, library, selec
       }
       onMouseLeave={phone ? undefined : () => setHover(false)}
     >
+      <MediaWrap wrap={wrapMedia} id={id}>
       <button
         type="button"
         className={`tr-tile${open && !select ? " open" : ""}${on ? " on" : ""}`}
@@ -267,6 +275,7 @@ export function ReelTileView({ t, id, media, square, phone, open, library, selec
         )}
         {on && <span className="tr-ring" aria-hidden="true" />}
       </button>
+      </MediaWrap>
       {library ? (
         <div className="tr-under">
           <span className="cap2">{t.caption}</span>
@@ -341,7 +350,7 @@ export type GridRow = { id: string; t: ReelTile; media: TileProps["media"]; pick
 /** the tile's media under the pointer (its data-id — the line under the media is not the tile) */
 const tileIdOf = (el: Element): string | null => el.closest(".tr-tile[data-id]")?.getAttribute("data-id") ?? null;
 
-export default function TrendingReels({ rows, cols, shape, phone, openKey, library = false, select = false, selected, onOpen, onToggle, onHold, onPaint, onDownload, onDragStart, strips = false, openSlideKey = null, onOpenSlide }: {
+export default function TrendingReels({ rows, cols, shape, phone, openKey, library = false, select = false, selected, onOpen, onToggle, onHold, onPaint, onDownload, onDragStart, strips = false, openSlideKey = null, onOpenSlide, wrapMedia }: {
   rows: readonly GridRow[];
   /** each row as a strip of all its slides (the Trending tab's Carousels) */
   strips?: boolean;
@@ -367,6 +376,8 @@ export default function TrendingReels({ rows, cols, shape, phone, openKey, libra
   onDownload?: (id: string) => void;
   /** the Saved tab's drag onto a folder */
   onDragStart?: TileProps["onDragStart"];
+  /** ST1: each tile's media wrapped by the host (the Studio's drag into the bar, +) */
+  wrapMedia?: WrapMedia;
 }) {
   // the paint — over this grid's tiles Select may pick (the tile's own rule: `pick`, else not a carousel)
   const byId = new Map(rows.map((r) => [r.id, r] as const));
@@ -396,6 +407,7 @@ export default function TrendingReels({ rows, cols, shape, phone, openKey, libra
       onDragStart={onDragStart}
       canPick={r.pick}
       paint={paint}
+      wrapMedia={wrapMedia}
     />
   );
   const colStyle = phone ? undefined : { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` };
