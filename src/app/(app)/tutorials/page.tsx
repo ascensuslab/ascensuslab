@@ -1,11 +1,9 @@
-"use client";
+// /tutorials — the Tutorials page was removed on 2026-12-01 (the owner: "ok remove tutorials too now", after Blueprints).
+// The address goes on (307) to the Video Studio. The carousel recipe's data stays in src/lib/tutorials/carouselSwap.ts
+// (the Engine menu's Character swap example and the character-swap golden read it).
 
-// Tutorials (TU1, 2026-11-30): the recipes shown on one real run, step by step. The page is
-// src/components/tutorials/TutorialsPage.tsx. Shell + auth live in (app)/layout.tsx.
-
-import TutorialsPage from "@/components/tutorials/TutorialsPage";
-import "@/components/tutorials/tutorials.css";
+import { redirect } from "next/navigation";
 
 export default function Tutorials() {
-  return <TutorialsPage />;
+  redirect("/studio/videos");
 }
