@@ -79,7 +79,7 @@ eq("W frame tag", frameTag(4), "Frame 0:04.00");
 eq("W frame at 0", frameTag(0), "Frame 0:00.00");
 eq("W frame, time unknown", frameTag(null), "Frame");
 eq("W frame past a minute", frameTag(63.5), "Frame 1:03.50");
-eq("W slide tag", slideTag(0, 7), "Slide 1 of 7");
+eq("W slide tag (short, so it fits a 4-across bar: \"Slide 3 of 1…\" was cut)", slideTag(0, 7), "Slide 1/7");
 eq("W slide, count unknown", slideTag(2, null), "Slide 3");
 eq("W tag read back", [placeTag("Frame 0:04.00"), placeTag("Slide 1 of 7"), placeTag("Reel")], ["Frame 0:04.00", "Slide 1 of 7", null]);
 eq("W reel length", [reelLength(10), reelLength(9.6), reelLength(75), reelLength(null), reelLength(0)], ["0:10", "0:10", "1:15", null, null]);

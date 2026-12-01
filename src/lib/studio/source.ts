@@ -109,7 +109,7 @@ const clock = (s: number) => {
 /** the tag of a reel's frame: "Frame 0:04.00", or "Frame" when the time is not known */
 export const frameTag = (at: number | null): string => (at === null || !Number.isFinite(at) ? "Frame" : `Frame ${clock(at)}`);
 /** the tag of a carousel's slide: "Slide 1 of 7" (0-based in, 1-based out) */
-export const slideTag = (slide: number, slides: number | null): string => (slides && slides > 1 ? `Slide ${slide + 1} of ${slides}` : `Slide ${slide + 1}`);
+export const slideTag = (slide: number, slides: number | null): string => (slides && slides > 1 ? `Slide ${slide + 1}/${slides}` : `Slide ${slide + 1}`);
 /** a picture's tag shown on its place (a reel's frame, a carousel's slide), else null */
 export const placeTag = (label: string): string | null => (/^(Frame|Slide)\b/.test(label) ? label : null);
 /** a reel's length on its tile: "0:10" */
