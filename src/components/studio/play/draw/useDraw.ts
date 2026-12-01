@@ -3,13 +3,13 @@
 // The Draw tool's state (DT1, 2026-12-01; lib/studio/draw.ts is the shape): the picture and its marks kept per Studio
 // and account (CSW7: the Feed and back, or a reload, puts them back), the picture's bar place (CSW2: a drop, + on a tile,
 // a try dragged in, an upload; a reel gives a frame through CSW8's picker — `pictureAccepts`), and Save: the marked
-// copy at the picture's full size (the Edit page's markedFile) uploaded to our storage — free, no run — a try kept in
+// copy at the picture's full size (./render.ts markedFile) uploaded to our storage — free, no run — a try kept in
 // the browser like Keyframe's frames, numbered with the rest.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/components/ui/feedback";
-import type { Mark } from "@/lib/edit/edit";
-import { markedFile } from "@/components/edit/render";
+import type { Mark } from "@/lib/studio/marks";
+import { markedFile } from "./render";
 import { uploadFile } from "@/lib/uploadClient";
 import { DRAW_TRIES_MAX, NEW_DRAW, drawOn, readDrawDraft, readDrawTries, type DrawDraft, type DrawTry } from "@/lib/studio/draw";
 import type { StudioKind, StudioPic } from "@/lib/studio/play";

@@ -30,7 +30,8 @@
 //      one hidden, the account's own kept); the tool is "Prompt"; the Engine menu lists Tools after the models (12-01 12:57Z)
 //   DT the Draw tool (DT1, the owner 13:04Z): a fifth tool "Draw" (Free, Save), pickable in the Image Studio, listed in
 //      the Video Studio; its draft (the picture and its marks) and its tries read back (kept in the browser like
-//      Keyframe's, whose key is unchanged); the bar reuses the Edit page's MarkCanvas and markedFile; its try's Next row
+//      Keyframe's, whose key is unchanged); the bar is the drawing surface (MarkCanvas, markedFile — the removed Edit
+//      page's, now draw/); its try's Next row (lib/studio/marks.ts: scripts/draw-golden.mts)
 //   npm run character-swap:golden        exit 0 = all passed; otherwise the failures, exit 1
 import { definition, SWAP_DEPTH, SWAP_MODEL, SWAP_NEON, SWAP_SAM } from "@/lib/characterSwap/definition";
 import { ARIA_SWAP_LOOK, LOOK_KEYS, SEED_LOOKS, checkLook, lookOf, readStoredLook } from "@/lib/characterSwap/look";
@@ -453,7 +454,7 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: url \? \(\) => 
   ok(/`studio-tools:draw:v1:\$\{k\}`/.test(useDraw) && /`studio-tools:draws:v1:\$\{k\}`/.test(useDraw) && /readKept\(DRAFT_KEY\(studio\), who\)/.test(useDraw), "DT Draw's draft and tries kept per Studio and account (CSW7), keys of its own");
   ok(/uploadFile\(await markedFile\(input\.url, marks\), \{ library: false \}\)/.test(useDraw) && /accepts: pictureAccepts\(\)/.test(useDraw) && /key === "draw"\s*\? draw\.place/.test(tools) && /if \(key === "draw"\) return void draw\.save\(\);/.test(tools), "DT Save = the marked copy at full size, uploaded (free); its place is a picture place (a reel: the frame picker)");
   const block = readFileSync("src/components/studio/play/draw/DrawBlock.tsx", "utf8");
-  ok(/import MarkCanvas, \{ type Placed \} from "@\/components\/edit\/MarkCanvas";/.test(block) && /<MarkCanvas\b/.test(block) && /<DrawBlock draw=\{t\.draw\}/.test(readFileSync("src/components/studio/play/tools/ToolBar.tsx", "utf8")), "DT the bar reuses the Edit page's drawing surface");
+  ok(/import MarkCanvas, \{ type Placed \} from "\.\/MarkCanvas";/.test(block) && /<MarkCanvas\b/.test(block) && /<DrawBlock draw=\{t\.draw\}/.test(readFileSync("src/components/studio/play/tools/ToolBar.tsx", "utf8")), "DT the bar is the drawing surface (moved from the removed Edit page, draw/MarkCanvas.tsx)");
   const tryView = readFileSync("src/components/studio/play/tools/ToolTry.tsx", "utf8");
   ok(["Use in Character swap", "Use as a picture", "Cut-out", "Depth map", "Make a video", "Draw on it again"].every((w) => tryView.includes(`"${w}"`)) && /t\.openTool\("draw", dp\)/.test(tryView), "DT a Draw try's Next row");
   ok(/\.\.\.tools\.frameTries, \.\.\.tools\.draw\.tries\]/.test(page), "DT Draw's tries are numbered with the rest");

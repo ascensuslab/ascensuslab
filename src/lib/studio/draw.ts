@@ -1,11 +1,11 @@
 // The Draw tool (DT1, 2026-12-01 — Bartolic: "put the image in and draw on it with different shapes and anything, and
-// then just save it as output"): a picture in the bar, the Edit page's marks drawn on it (lib/edit/edit.ts — Box,
-// Circle, Arrow, Brush, Text, a picture on top), Save = the marked copy at the picture's full size uploaded to our
-// storage (components/edit/render.ts markedFile). Free and no run, so, like Keyframe's frames, its tries are kept in the
+// then just save it as output"): a picture in the bar, marks drawn on it (lib/studio/marks.ts — Box, Circle, Arrow, Pen,
+// Text, a picture on top), Save = the marked copy at the picture's full size uploaded to our storage
+// (components/studio/play/draw/render.ts markedFile). Free and no run, so, like Keyframe's frames, its tries are kept in the
 // browser per Studio and account, numbered with the rest. What is being drawn (the picture and its marks) is kept too
 // (CSW7). Pure.
 
-import { readMarks, type Mark } from "@/lib/edit/edit";
+import { readMarks, type Mark } from "@/lib/studio/marks";
 import type { StudioPic } from "@/lib/studio/play";
 
 // ── what is being drawn ──

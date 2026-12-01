@@ -1,14 +1,12 @@
-"use client";
+// /edit — the Edit page was removed by DT1 (2026-12-01, the owner: "remove the old one completely and just make the
+// draw … these tools are just intermediate steps"): drawing on a picture is the Image Studio's Draw tool. The address
+// goes on: /edit → the Image Studio with Draw picked (?tool=draw); /edit?open=<run> (an old Edit try's link) → the Image
+// Studio opening that try (its stamp is the Studio's shape: its model, pictures, prompt and settings).
 
-// The Edit page: a picture, marks drawn on it, one prompt, an image-edit model (src/components/edit/EditPage.tsx;
-// docs/changes/2026-11-27-edit-page.md). ?open=<run> opens an Edit try again. Shell + auth live in (app)/layout.tsx.
+import { redirect } from "next/navigation";
 
-import EditPage from "@/components/edit/EditPage";
-import "@/components/playground/playground.css";
-import "@/components/blueprints/blueprints.css";
-import "@/components/studio/play/play.css";
-import "@/components/edit/edit.css";
-
-export default function Edit() {
-  return <EditPage />;
+export default async function Edit({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const q = await searchParams;
+  const open = typeof q.open === "string" && /^[0-9a-f-]{36}$/i.test(q.open) ? q.open.toLowerCase() : null;
+  redirect(open ? `/studio/images?open=${open}` : "/studio/images?tool=draw");
 }

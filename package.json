@@ -90,7 +90,7 @@
     "size:golden": "tsx scripts/size-class-golden.mts",
     "price:golden": "tsx scripts/picker-price-golden.mts",
     "setting-help:golden": "tsx scripts/setting-help-golden.mts",
-    "edit:golden": "tsx scripts/edit-golden.mts",
+    "draw:golden": "tsx scripts/draw-golden.mts",
     "mcp:saved-golden": "tsx scripts/mcp-saved-golden.mts",
     "progress:golden": "tsx scripts/progress-golden.mts",
     "hardening:golden": "tsx scripts/hardening-golden.mts",

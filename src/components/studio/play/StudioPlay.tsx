@@ -72,7 +72,7 @@ import { SwapVideoFoot } from "./swapVideo/SwapVideoBar";
 import SwapVideoTry, { SwapVideoTile } from "./swapVideo/SwapVideoTry";
 import type { StudioTry } from "./useStudioRuns";
 import { tagsOf, toModelPrompt } from "@/lib/studio/tags";
-import { TOOL_NAME as TOOL_NAMES, isBrowserTool, isToolEngine, toolKeyOf } from "@/lib/studio/tools";
+import { TOOL_NAME as TOOL_NAMES, isBrowserTool, isToolEngine, toolId, toolKeyOf } from "@/lib/studio/tools";
 import PicsPanel from "./composer/PicsPanel";
 import TagPrompt from "./composer/TagPrompt";
 import { useTools } from "./tools/useTools";
@@ -201,8 +201,11 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     let open: string | null = null;
     let model: string | null = null;
     let tpl: string | null = null;
+    // DT1: ?tool=draw picks a tool (the Image Studio's; /edit comes here with Draw)
+    let tool: ReturnType<typeof toolKeyOf> = null;
     try {
       const q = new URLSearchParams(window.location.search);
+      tool = studio === "image" ? toolKeyOf(`tool:${q.get("tool") ?? ""}`) : null;
       const id = (q.get("open") ?? "").trim();
       open = /^[0-9a-f-]{36}$/i.test(id) ? id.toLowerCase() : null;
       model = q.get("model");
@@ -211,7 +214,11 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     } catch {
       open = null;
     }
-    queueMicrotask(() => setDraftState(base));
+    queueMicrotask(() => setDraftState(tool && !open ? { ...base, model: toolId(tool) } : base));
+    if (tool && !open) {
+      router.replace(BASE);
+      return;
+    }
     if (tpl && !open) {
       const want = tpl;
       queueMicrotask(() => setWantTpl(want));

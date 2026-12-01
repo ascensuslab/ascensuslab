@@ -1,7 +1,8 @@
 // The strip's tabs, strings and the route → tab rule. Pure, shared by the desktop strip (Strip.tsx) and the phone kit.
 // THE CONTRACT:
 // - STRIP_GROUPS = the strip's five TOP tabs, in order (NV3, 2026-12-01): **Trending Hub** (a plain tab → /trending,
-//   the app's home, HOME_HREF) · **Studio** (a group in two sections: **Image** — Image Studio · Edit — and **Video** —
+//   the app's home, HOME_HREF) · **Studio** (a group in two sections: **Image** — Image Studio (DT1: the Edit page is gone;
+//   drawing is the Image Studio's Draw tool) — and **Video** —
 //   Video Studio · Blueprints · Tutorials; the menu lists the two, a hover on one opens its pages beside it, the row
 //   itself goes to its Studio) · **Carousels** (a plain tab → /studio/carousel) · **Media** (a group: Characters · Saved ·
 //   Library · History · All generations = the Feed, /feed · Trash) · **Playground** (a plain tab → /playground). A
@@ -27,7 +28,7 @@
 
 import { BRAND } from "@/lib/brand";
 
-export type StripDest = "feed" | "studio" | "studio-video" | "edit" | "carousel" | "playground" | "blueprints" | "tutorials" | "characters" | "trending" | "saved" | "library" | "history" | "trash";
+export type StripDest = "feed" | "studio" | "studio-video" | "carousel" | "playground" | "blueprints" | "tutorials" | "characters" | "trending" | "saved" | "library" | "history" | "trash";
 
 /** One page of the strip (a plain tab's page, or an item of a group). */
 export type StripTab = { dest: StripDest; label: string; href: string };
@@ -42,7 +43,6 @@ export const STRIP_TABS: StripTab[] = [
   // organized better"): the same Studio page, one for picture models and one for video models
   { dest: "studio", label: "Image Studio", href: "/studio/images" },
   { dest: "studio-video", label: "Video Studio", href: "/studio/videos" },
-  { dest: "edit", label: "Edit", href: "/edit" }, // a picture, marks drawn on it, one prompt (docs/changes/2026-11-27-edit-page.md)
   { dest: "carousel", label: "Carousels", href: "/studio/carousel" }, // its own top tab (NV3); the old Studio's carousel mode, kept (ST1b, 2026-11-26)
   { dest: "playground", label: "Playground", href: "/playground" }, // /models redirects here
   { dest: "blueprints", label: "Blueprints", href: "/blueprints" }, // the video recipe on many reels (CSW5, 2026-12-01)
@@ -98,7 +98,7 @@ const groupOfSections = (sections: StripSection[]) => ({ sections, ...groupOfIte
 /** the Studio's two parts (SP1; NV3: "just image and video under studio"): the menu lists Image and Video, each row goes
  *  to its Studio; the other pages of a part open beside it */
 export const STUDIO_SECTIONS: StripSection[] = [
-  { key: "image", label: "Image", items: [tab("studio"), tab("edit")] },
+  { key: "image", label: "Image", items: [tab("studio")] },
   { key: "video", label: "Video", items: [tab("studio-video"), tab("blueprints"), tab("tutorials")] },
 ];
 /** the part of Create a page sits in (null = none) */
@@ -163,7 +163,6 @@ export function destOf(path: string): StripDest | null {
   if (under(p, "/studio/carousel")) return "carousel";
   if (under(p, "/studio/videos")) return "studio-video";
   if (under(p, "/studio")) return "studio";
-  if (under(p, "/edit")) return "edit";
   if (under(p, "/models") || under(p, "/playground")) return "playground";
   if (under(p, "/blueprints")) return "blueprints";
   if (under(p, "/tutorials")) return "tutorials";

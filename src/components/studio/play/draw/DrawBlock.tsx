@@ -2,13 +2,13 @@
 
 // Draw's bar (DT1, 2026-12-01 — Bartolic: "you have a very small amount of space, but I think it's good enough"): with no
 // picture, the tool's dashed place (a drop, + on a tile, a try dragged in, Upload; a click shows the right side's last
-// source); with one, the Edit page's drawing surface as big as the bar allows (components/edit/MarkCanvas.tsx, no copy:
-// Move, Box, Circle, Arrow, Brush, Text, Picture on top; any colour, three widths, Undo · Redo · Clear, and Remove the
-// picture), its tools in one compact strip (draw.css). A picture dropped from the desktop on the picture goes on top of
-// it, as on the Edit page (not into the bar's place); "Picture" uploads one and puts it on top.
+// source); with one, the drawing surface as big as the bar allows (./MarkCanvas.tsx: Move, Box, Circle, Arrow, Pen,
+// Text, Picture on top; any colour, three widths, Undo · Redo · Clear, and Remove the picture; every mark an object),
+// its tools in one strip of icons (draw.css). A picture dropped from the desktop on the picture goes on top of it (not
+// into the bar's place); "Picture" uploads one and puts it on top.
 
 import { useRef, useState, type DragEvent, type ReactNode } from "react";
-import MarkCanvas, { type Placed } from "@/components/edit/MarkCanvas";
+import MarkCanvas, { type Placed } from "./MarkCanvas";
 import { Icon } from "@/components/blueprints/bits";
 import { toast } from "@/components/ui/feedback";
 import { uploadPics } from "@/components/ui/useMediaDrop";
@@ -79,7 +79,7 @@ export function DrawBlock({ draw, ready, empty }: { draw: DrawApi; ready: boolea
   return (
     <section className="bp-sec st-step dr-block src-place" aria-label="The picture, to draw on">
       <DropHere on={ready} />
-      <div className="dr-surface" onDragOver={kept} onDrop={kept}>
+      <div className="dr-box" onDragOver={kept} onDrop={kept}>
         <MarkCanvas
           url={input.url}
           marks={draw.dd.marks}
@@ -87,7 +87,6 @@ export function DrawBlock({ draw, ready, empty }: { draw: DrawApi; ready: boolea
           onPickPicture={onPickPicture}
           onDropPictures={onDropPictures}
           adding={adding > 0}
-          empty={null}
           actions={
             <button type="button" className="bp-hbtn dr-rm" onClick={() => draw.setInput(null)} title="Take the picture out (its marks go with it)" aria-label="Remove the picture">
               {Icon.x(9)}
