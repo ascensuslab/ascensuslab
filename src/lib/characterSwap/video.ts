@@ -243,6 +243,8 @@ export type VideoTryView = {
   failed: { step: VideoStep; reason: string } | null;
   quality: VideoQuality;
   cutoutKey: CutoutKey;
+  /** its outline has the cleanCut step (made after 12-01 ~14:53Z): continued, Wan gets the clean cut-out */
+  clean: boolean;
   /** the clip's seconds (the run's read, else the bar's), null = not known yet */
   seconds: number | null;
   /** the keyframe's time, seconds; null = not read yet */
@@ -399,6 +401,7 @@ export function videoTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "
     failed: failedStep ? { step: failedStep, reason: failedStep.line } : status === "failed" ? { step: steps[4], reason: view.error ?? "The run failed." } : null,
     quality,
     cutoutKey,
+    clean: !!step("cleanCut"),
     seconds,
     at,
     reel: s(inputs.reel),
@@ -505,7 +508,8 @@ export function videoNext(t: VideoTryView, edit: VideoEdit): VideoNext | null {
   }
   if (t.status === "stopped") {
     // Make the video: the run goes on past its stop; another quality = a new try that reuses everything to the cut-out
-    const same = quality === t.quality;
+    // a try made before the clean cut-out existed is made as a new try (the same paid steps reused) so Wan gets it clean
+    const same = quality === t.quality && t.clean;
     return out({ button: "Make the video", usd: makeVideoUsd(secs ?? 0, quality), approx: true, stop: false, reuse: upToCut, resume: same, line: "Check the swap and its cut-out" });
   }
   // a finished video has no Next of its own (the owner, 12-01 14:28Z: "make it again is kinda redundant … the keep button

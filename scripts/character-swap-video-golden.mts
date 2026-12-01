@@ -189,6 +189,7 @@ const upToCut = (): StepView[] => [
   stepV("describe", "done", { text: PARA }, { usd: 0.05 }), stepV("paragraph", "done", { paragraph: PARA }), stepV("swapPrompt", "done", { prompt: swapPrompt(ARIA_LOOK, PARA), takes: [1] }),
   stepV("swaps", "done"), { ...stepV("swaps", "done", { url: S("swap.png") }, { usd: 0.054 }), mapIndex: 0 }, stepV("swapCheck", "done", { urls: [S("swap.png")], count: 1 }),
   stepV("cutout", "done", { url: S("cut.png") }, { usd: 0.02 }),
+  stepV("cleanCut", "pending"),
 ];
 const run = (status: RunView["status"], steps: StepView[], stop = true): Pick<RunView, "status" | "steps" | "inputs" | "error" | "stopAfter" | "studio"> => ({
   status, steps, inputs: body.inputs, error: status === "failed" ? "The run failed." : null, stopAfter: stop && status === "paused" ? "cutout" : null,
@@ -220,6 +221,9 @@ ok(reusedV.steps[1].state === "reused" && reusedV.steps[1].line === "Character s
 // ── C: the black button ──
 const n0 = videoNext(stopped, {})!;
 ok(n0.button === "Make the video" && usd(n0.usd) === "$1.06" && n0.approx && n0.resume, `C Make the video ≈ ${usd(n0.usd)}: the run continued`);
+const oldTry = videoTryOf(run("paused", upToCut().filter((x) => x.key !== "cleanCut")));
+const nOld = videoNext(oldTry, {})!;
+ok(!oldTry.clean && nOld.button === "Make the video" && !nOld.resume && nOld.reuse.cutout === S("cut.png") && nOld.reuse.swap === S("swap.png"), "C a try made before the clean cut-out: a new try reusing everything, so Wan gets it clean");
 const nq = videoNext(stopped, { quality: "480p" })!;
 ok(nq.button === "Make the video" && !nq.resume && usd(nq.usd) === "$0.54" && nq.reuse.cutout === S("cut.png") && nq.quality === "480p" && !nq.stop, `C another quality: a new try reusing up to the cut-out, ≈ ${usd(nq.usd)}`);
 const nk = videoNext(stopped, { keyframe: { url: S("kf2.png"), at: 3.2 } })!;

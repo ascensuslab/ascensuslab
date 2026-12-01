@@ -85,6 +85,8 @@ export const definition: WorkflowDefinition = {
     },
     script("picked", "The take in use", ["pick", "urls", "judge", "sent"], ["url", "take", "by"]),
     { key: "cutout", kind: "model", title: "Bria RMBG 2.0", with: { model: REEL_CUTOUT }, retry: RETRY, timeoutS: 1800 },
+    // 12-01 (the owner: "a lot better"): the room Bria leaves under the see-through part erased to white before Wan
+    { key: "cleanCut", kind: "media", title: "Erase the hidden room", with: { op: "clean" }, retry: RETRY, timeoutS: 300 },
     script("videoPrompt", "Write the video prompt", ["look", "motion"], ["prompt"]),
     {
       key: "video", kind: "model", title: "Wan 3.0 Prime",

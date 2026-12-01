@@ -40,7 +40,7 @@ const throws = (fn: () => unknown, re: RegExp, what: string) => {
 const wf = reelWorkflow();
 const def = wf.definition;
 const keys = def.steps.map((s) => s.key);
-const CALLED = ["trim", "scene", "sceneCheck", "keyframe", "describe", "descCheck", "clip", "motion", "motionCheck", "depth", "swapPrompt", "swaps", "judge", "picked", "cutout", "videoPrompt", "video", "export"];
+const CALLED = ["trim", "scene", "sceneCheck", "keyframe", "describe", "descCheck", "clip", "motion", "motionCheck", "depth", "swapPrompt", "swaps", "judge", "picked", "cutout", "cleanCut", "videoPrompt", "video", "export"];
 ok(JSON.stringify(keys) === JSON.stringify(CALLED), `O the steps in order: ${keys.join(", ")}`);
 ok(wf.id === null && wf.slug === "reel" && wf.version === 1, "O { id: null, slug: reel, version 1 }");
 ok(recipeForNewRun(wf) === RECIPES.reel, "O recipeForNewRun maps the outline to the reel recipe");
