@@ -27,7 +27,7 @@ import { toast } from "@/components/ui/feedback";
 import AddTrendsDialog, { ADD_COPY } from "@/components/trending/AddTrendsDialog";
 import { SAVED_COPY } from "@/lib/saved/model";
 import { downloadUrl } from "@/lib/download";
-import type { TrendingCopiedFile, TrendingMedia, TrendingProfile } from "@/lib/trending/types";
+import type { TrendingCopiedFile, TrendingProfile } from "@/lib/trending/types";
 import { FilterTool, ShapeZoomTools, SoundTool, ViewToolsView, VtDivider, useViewTools } from "@/components/shell/ViewTools";
 import { useHideTabBar } from "@/components/shell/phoneSlots";
 import { selectModeOn } from "@/lib/ui/useHold";
@@ -96,6 +96,8 @@ import {
   regionsOf,
   selectAllOf,
   setBarOf,
+  slideRowsOf,
+  lbKeyOfRow,
   setIdsText,
   shortName,
   regionFlag,
@@ -253,6 +255,11 @@ export default function TrendingPage() {
   // (the React compiler memoizes these — manual useMemo here could not be preserved)
   const shown: ReelRow[] = view === "library" ? libRows(rows, { ...url.lib, character: libCharId }, libChar) : filterRows(rows, url.tr, trChar);
   const char = view === "library" ? libChar : trChar;
+  // the Trending tab's Carousels: every slide its own tile, picked by itself (`<id>#<n>`) — the grid's rows and the pool
+  // Select looks a tile up in
+  const slideView = view === "reels" && url.tr.type === "carousel";
+  const gridRows = slideView ? slideRowsOf(shown) : shown;
+  const pool = slideView ? slideRowsOf(rows) : rows;
 
   // ── Select mode ──
   // a library selects on its Reels and its Posts (one selection — the key ignores the tab); Highlights: no mode
@@ -271,8 +278,8 @@ export default function TrendingPage() {
   const [panel, setPanel] = useState<"open" | "collapsed" | null>(null);
   const panelOpen = selOn && panel === "open";
   // the picked rows as loaded now (fresh marks), else as picked (a reloaded list)
-  const rowIds = new Set(rows.map((r) => r.item.id));
-  const bar = setBarOf(selected, picks ? [...rows, ...[...picks.values()].filter((r) => !rowIds.has(r.item.id))] : [], shown, pick);
+  const rowIds = new Set(pool.map((r) => r.item.id));
+  const bar = setBarOf(selected, picks ? [...pool, ...[...picks.values()].filter((r) => !rowIds.has(r.item.id))] : [], gridRows, pick);
   // Recreate takes a library's posts (Qwen 2.1 — its own sheet, priced there); the panel takes the whole set
   const rset = recreateSetOf(libSel ? bar.rows : []);
   const shape = setShapeOf(bar.rows);
@@ -302,7 +309,7 @@ export default function TrendingPage() {
     if (!selOn) clearInputs("set");
   }, [selOn]);
   const onToggle = (id: string) => {
-    const r = rows.find((x) => x.item.id === id);
+    const r = pool.find((x) => x.item.id === id);
     setSelState((s) => {
       if (!s || !r) return s;
       const ids = toggleOf(new Set(s.picks.keys()), id);
@@ -314,7 +321,7 @@ export default function TrendingPage() {
   };
   // a hold on a pickable tile — the mode on, that tile picked (false: not taken, the release clicks as usual)
   const holdSelect = (id: string) => {
-    const r = rows.find((x) => x.item.id === id);
+    const r = pool.find((x) => x.item.id === id);
     if (!selKey || !r || !pick(r)) return false;
     setOpenKey(null);
     setRecreateOpen(false);
@@ -324,7 +331,7 @@ export default function TrendingPage() {
   // a paint over a tile — set in or out (the mode is on: the paint's first tile went through the hold's own action;
   // a paint that empties the set ends it)
   const paintPick = (id: string, value: boolean) => {
-    const r = rows.find((x) => x.item.id === id);
+    const r = pool.find((x) => x.item.id === id);
     if (!r || !pick(r)) return;
     setSelState((s) => {
       if (!s || s.key !== selKey) return s;
@@ -335,9 +342,9 @@ export default function TrendingPage() {
   const selectAll = () =>
     setSelState((s) => {
       if (!s) return s;
-      const ids = selectAllOf(new Set(s.picks.keys()), shown, pick);
+      const ids = selectAllOf(new Set(s.picks.keys()), gridRows, pick);
       const m = new Map(s.picks);
-      for (const r of shown) if (ids.has(r.item.id) && !m.has(r.item.id)) m.set(r.item.id, r);
+      for (const r of gridRows) if (ids.has(r.item.id) && !m.has(r.item.id)) m.set(r.item.id, r);
       return { ...s, picks: m };
     });
   // Clear empties the set — and the empty set leaves the mode
@@ -372,15 +379,14 @@ export default function TrendingPage() {
   // the phone: the tab bar hides while the mode's action bar is up
   useHideTabBar(phone && selOn);
 
-  const mediaOf = (m: TrendingMedia | undefined): GridRow["media"] => (m ? { kind: m.kind, url: m.url, poster_url: m.poster_url } : null);
-  const tiles: GridRow[] = shown.map((r) => ({
+  const tiles: GridRow[] = gridRows.map((r) => ({
     id: r.item.id,
     t: tileOf(r, char, chars, { phone, library: view === "library" }),
-    media: mediaOf(r.item.media[0]),
+    media: r.item.media[0] ? { kind: r.item.media[0].kind, url: r.item.media[0].url, poster_url: r.item.media[0].poster_url } : null,
     pick: pick(r),
-    // a carousel steps through all its slides in its tile
-    ...(r.item.type === "carousel" && r.item.media.length > 1 ? { slides: r.item.media.map(mediaOf) } : {}),
   }));
+  // the open lightbox item → its tile (a slide's tile in the slide view)
+  const openTile = openKey ? (slideView ? (gridRows.find((r) => lbKeyOfRow(r) === openKey)?.item.id ?? null) : openKey.split("#")[0]) : null;
   const todoN = view === "library" ? rows.filter((r) => statusOfRow(r, libChar) === "todo").length : todoCount(rows, url.tr, trChar);
   const counts = countsOf(rows, now);
   const regions = useMemo(() => regionsOf([...(meta?.countries ?? []), ...rows.map((r) => r.item.country)]), [rows, meta]);
@@ -564,9 +570,9 @@ export default function TrendingPage() {
   // the open tile scrolls into view as the lightbox steps
   const scroller = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
-    if (!openKey) return;
-    scroller.current?.querySelector(`.tr-tile[data-id="${CSS.escape(openKey.split("#")[0])}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [openKey]);
+    if (!openTile) return;
+    scroller.current?.querySelector(`.tr-tile[data-id="${CSS.escape(openTile)}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [openTile]);
 
   // ── the controls ──
   const statusOpts = (n: number): SegOpt[] => STATUS_ORDER.map((s) => ({ key: s, label: s === "todo" ? TR_COPY.todo : s === "done" ? TR_COPY.done : TR_COPY.all, count: s === "todo" ? n : null }));
@@ -706,7 +712,7 @@ export default function TrendingPage() {
       </>
     );
   // the set's items for Download (a post: every file) and the tools (a library adds Recreate)
-  const dlItems = bar.rows.map((r) => ({ id: r.item.id, post: r.item.type === "carousel", files: r.item.media.length }));
+  const dlItems = bar.rows.map((r) => (r.slideOf ? { id: r.slideOf.post, post: true, files: 1, slide: r.slideOf.index } : { id: r.item.id, post: r.item.type === "carousel", files: r.item.media.length }));
   const toolsOf = (ph: boolean) => (
     <ToolsTrending
       phone={ph}
@@ -991,12 +997,11 @@ export default function TrendingPage() {
         cols={cols}
         shape={phone ? "rows" : prefs.shape}
         phone={phone}
-        openKey={openKey ? openKey.split("#")[0] : null}
+        openKey={openTile}
         library={view === "library"}
         select={selOn}
         selected={selected}
-        onOpen={setOpenKey}
-        onOpenAt={setOpenKey}
+        onOpen={(id) => setOpenKey(slideView ? lbKeyOfRow(gridRows.find((r) => r.item.id === id) ?? rows[0]!) : id)}
         onToggle={onToggle}
         onHold={selKey ? holdSelect : undefined}
         onPaint={selKey ? paintPick : undefined}

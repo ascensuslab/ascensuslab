@@ -5,14 +5,19 @@
 **First take (PR #83, replaced):** one full-width strip per carousel with every slide laid out. Bartolic, same day: it
 split the page — "before it was better, where it was more like the feed". Back to the even grid.
 
-**TC1b (this).** The Trending page keeps its uniform grid, one tile per carousel. The tile steps through all the slides
-in place: ‹ › on hover (desktop), a sideways swipe (phone), ← → on a focused tile; the corner reads `n/N` for the slide
-shown and a row of dots sits at the foot. A click opens the lightbox at the slide shown (key `<id>#<n>`, the key the
-lightbox already used).
+**TC1b (PR #94, replaced):** the even grid, one tile per carousel stepping through its slides. Bartolic: "there's no
+point in fitting them all into one little square" — every slide must be seen at once and be selectable in bulk.
 
-**Where.** `TrendingReels.tsx` (`ReelTileView`'s `slides` + `onOpenAt`, `GridRow.slides`), `TrendingPage.tsx` (every
-carousel row passes all its media), `trending.css` (`.tr-step`, `.tr-dots`), `trendingModel.ts` (`prevSlide` /
-`nextSlide`). Saved passes no `slides`: unchanged. The Studio's Trending tab can reuse the same tile by passing `slides`.
+**TC1c (this).** The Trending tab's Carousels: every slide is its own tile in the same even grid (a carousel spans as
+many cells as it has slides, in order, each tile with its `n/N`, the handle and Open original). Select picks single
+slides: a slide row's id is the picture's address `<id>#<n>` (1-based, Saved's `pictureRef`), so Save to, Copy ids and
+the set count take it as it is; Download fetches only that file (`DownloadItem.slide`). A click opens the lightbox at
+that slide. Reels, a profile's library and Saved are unchanged.
 
-**Checked.** tsc 0, eslint 0, `next build` clean; a client render of the grid with sample pictures (next ×2 → 3/10,
-prev → 2/10, a click opens `<id>#1`, ← → step), 1440 light / dark and 390. The cloud can't reach production data.
+**Where.** `trendingModel.ts` (`slideRowsOf`, `lbKeyOfRow`, `ReelRow.slideOf`, `tileOf`'s corner), `TrendingPage.tsx`
+(`slideView`, `gridRows` / `pool` for the grid and Select), `TrendingSelect.tsx` (`DownloadItem.slide`). The in-tile
+stepping of #94 is removed (`TrendingReels.tsx`, `trending.css` back as before).
+
+**Checked.** tsc 0, eslint 0, `next build` clean, trending goldens green (ui 278, store 208, copy 94, mirror 102); a
+render of the grid with sample pictures in Select mode (21 slide tiles from 5 carousels, 4 slides picked → the set
+`post0#2 post0#4 post2#1 post2#7`), 1440 and 390. The cloud can't reach production data.

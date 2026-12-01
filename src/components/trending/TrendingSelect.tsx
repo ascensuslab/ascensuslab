@@ -305,7 +305,8 @@ const fileNameOf = (f: TrendingCopiedItemFile): string => {
   return `${f.name || "trending"}.${ext.toLowerCase()}`;
 };
 /** a set's item for the download: a reel (its video) or a post (every file — `files` = how many) */
-export type DownloadItem = { id: string; post: boolean; files: number };
+/** `slide`: one picture of a post (0-based) — only that file */
+export type DownloadItem = { id: string; post: boolean; files: number; slide?: number };
 /** the copy route's calls: ≤ 8 items and ≤ 60 files each (the route's caps are 50 / 60) */
 export function downloadChunksOf(items: readonly DownloadItem[]): DownloadItem[][] {
   const out: DownloadItem[][] = [];
@@ -339,7 +340,7 @@ export function useTrendingDownload(): { download: (items: readonly DownloadItem
     try {
       const files: TrendingCopiedItemFile[] = [];
       for (const part of downloadChunksOf(items)) {
-        const res = await fetch("/api/trending/copy", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: part.map((it) => ({ id: it.id, media: it.post ? "all" : [0] })) }) });
+        const res = await fetch("/api/trending/copy", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: part.map((it) => ({ id: it.id, media: it.slide !== undefined ? [it.slide] : it.post ? "all" : [0] })) }) });
         const d = (await res.json().catch(() => null)) as { files?: TrendingCopiedItemFile[]; error?: unknown } | null;
         if (!res.ok || !Array.isArray(d?.files)) throw new Error(typeof d?.error === "string" ? d.error : `the copy failed (HTTP ${res.status})`);
         files.push(...d.files);

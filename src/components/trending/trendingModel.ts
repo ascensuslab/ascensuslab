@@ -78,8 +78,7 @@ export const TR_COPY = {
   queued: "Queued",
   queuedTip: (run: string, name: string | null) => (name ? `Queued in run ${run}, for ${name}` : `Queued in run ${run}`),
   openOriginal: "Open original",
-  prevSlide: "Previous slide",
-  nextSlide: "Next slide",
+  openSlide: (n: number, total: number) => `Open slide ${n} of ${total}`,
   downloadOriginal: "Download original",
   openTile: (handle: string) => `Open ${handle}`,
   forTip: (name: string) => `For ${name}`,
@@ -335,7 +334,22 @@ export type ReelRow = {
   mine: MarkLite[];
   /** views when the feed carries them (it does not today — the lightbox then leaves the row out) */
   views: number | null;
+  /** one slide of a carousel as its own row (slideRowsOf): the post's id, the slide's 0-based index, the post's count */
+  slideOf?: { post: string; index: number; of: number };
 };
+
+/** Trending's Carousels: every slide its own tile — a carousel becomes one row per slide, the row's item id the
+ *  picture's address `<id>#<n>` (1-based, Saved's pictureRef: Select, Save to, Copy ids take it as it is), its media
+ *  that one slide, `slideOf` where it came from. A reel (or a one-slide post) passes through. */
+export function slideRowsOf(rows: readonly ReelRow[]): ReelRow[] {
+  return rows.flatMap((r) =>
+    r.item.type === "carousel" && r.item.media.length > 1
+      ? r.item.media.map((m, i) => ({ ...r, item: { ...r.item, id: pictureRef(r.item.id, i), media: [m] }, slideOf: { post: r.item.id, index: i, of: r.item.media.length } }))
+      : [r],
+  );
+}
+/** a slide row's lightbox key — the walk's `<id>` / `<id>#<index>` (0-based, lbItemOf); any other row its own id */
+export const lbKeyOfRow = (r: ReelRow): string => (r.slideOf ? (r.slideOf.index ? `${r.slideOf.post}#${r.slideOf.index}` : r.slideOf.post) : r.item.id);
 
 export function reelRowsOf(items: readonly TrendingItem[], chars: readonly OurCharacter[], profiles: readonly TrendingProfile[] | null, marks: readonly MarkLite[]): ReelRow[] {
   const index = agencyIndex(chars);
@@ -506,7 +520,7 @@ export function tileOf(r: ReelRow, c: OurCharacter | null, chars: readonly OurCh
     platform: pf,
     platformName: pf ? PLATFORM_NAME[pf] : r.item.network,
     region: r.item.country,
-    corner: carousel ? `${at + 1}/${Math.max(1, r.item.media.length)}` : typeof sec === "number" && sec > 0 ? clock(sec) : null,
+    corner: r.slideOf ? `${r.slideOf.index + 1}/${r.slideOf.of}` : carousel ? `${at + 1}/${Math.max(1, r.item.media.length)}` : typeof sec === "number" && sec > 0 ? clock(sec) : null,
     carousel,
     chip: !opts.library && r.character ? { name: opts.phone ? shortName(r.character.name) : r.character.name, avatar: r.character.avatar, tip: TR_COPY.forTip(r.character.name) } : null,
     by: opts.library ? null : addedTagOf(r.item),
