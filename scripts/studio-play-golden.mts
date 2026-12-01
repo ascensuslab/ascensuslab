@@ -21,6 +21,10 @@ import type { CatalogEntry, CatalogModel } from "@/lib/models/types";
 import { engineChoicesFor, engineFamily, fitsKind, templateKindOf } from "@/lib/studio/templateKind";
 import { FREE_SHAPES, WAN27_RULE, freeSizeRule, obeys, studioFieldsOf, isWan27ImageEdit } from "@/lib/studio/freeSize";
 import { classicLabels, offeredSizeField, showsOddSize } from "@/lib/models/sizeClass";
+import { fromOldTags, missingTags, tagsOf, toModelPrompt } from "@/lib/studio/tags";
+import { CUTOUT, DEPTH, readKeyframeDraft, readToolDraft, readToolStamp, stillPic, tenthClock, toolStampOf, KEYFRAME_STILLS } from "@/lib/studio/helperTools";
+import { BUILTINS, BUILTIN_IDS, fillTemplate, helperDefinition, helperNumbers, helperParts, helperRefusal, mergeTemplates, readHelperStamp, readHelperTemplate, readsLine } from "@/lib/studio/helper";
+import { ARIA_LOOK, NEON_MOTION, neonDescribe } from "@/lib/reels/prompts";
 
 let pass = 0;
 let fail = 0;
@@ -80,9 +84,9 @@ check("the note", [studioNoteOf("Seedream 5.5"), NOTE_HEAD], ["Studio · Seedrea
 const studioRow = { id: ROW, model: "bytedance/seedream-v5.5/edit", params: { note: "Studio · Seedream 5.5", workflow: { runId: RUN } } };
 const bpRow = { id: ROW, model: "x/y", params: { note: "Blueprint · General · Swap", workflow: { runId: RUN } } };
 check("a Studio try opens in the Studio (Open in Studio, ?open=<run>)", [studioPageTargetOf(studioRow)?.href, studioPageTargetOf(studioRow)?.label, studioTargetOf(studioRow)?.href], [`/studio?open=${RUN}`, "Open in Studio", `/studio?open=${RUN}`]);
-check("a Blueprints try still opens in Blueprints; a row with no run or another note opens in neither", [
+check("an old Blueprints try (the test page is gone: Blueprint mode, slice 4) opens nowhere; a row with no run or another note opens in neither", [
   madeInTargetOf(bpRow)?.label, studioPageTargetOf(bpRow), madeInTargetOf({ id: ROW, params: { note: "Studio · X" } }), madeInTargetOf({ id: ROW, params: { note: "Why not", workflow: { runId: RUN } } }),
-], ["Open in Blueprints", null, null, null]);
+], [null, null, null, null]);
 
 
 // ── ST1c: each model's own inputs, the shape settings ──
@@ -535,6 +539,71 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
       verdicts(other.id, normalizeSchema(other, JSON.parse(readFileSync(`${dir}/${other.id.replaceAll("/", "-")}.json`, "utf8"))).fields, ["1536*2720"]),
     ], [["1K:ok", "2K:ok", "1536*2720:ok", "4K:no", "100*100:no", "4096*4096:no", "abc:no"], ["1536*2720:ok"], ["1536*2720:no"]]);
   }
+}
+
+// ── Create · Studio (2026-12-01): positional tags, written the model's way only at send time ──
+{
+  check("tags: ticked pictures and reels numbered apart; a left-out one has none", tagsOf([{ kind: "image" }, { kind: "image", off: true }, { kind: "video" }, { kind: "image" }]), ["img1", "", "vid1", "img2"]);
+  const p = "@img1 is the depth map, @img2 her face; @vid1 the motion. Not @imgX, not email@img2s.";
+  check("tags → Seedream: Image N", toModelPrompt(p, "bytedance/seedream-v5.5/edit", "image"), "Image 1 is the depth map, Image 2 her face; Video 1 the motion. Not @imgX, not email@img2s.");
+  check("tags → Qwen: <imageN>", toModelPrompt("@img1 and @img3", "qwen/qwen-image-edit-2511", "image"), "<image1> and <image3>");
+  check("tags → Grok Imagine Image: <IMAGE_n> 0-based", toModelPrompt("@img1 and @img2", "xai/grok-imagine-image-2.0/edit", "image"), "<IMAGE_0> and <IMAGE_1>");
+  check("tags → Nano Banana / GPT Image: in words", [toModelPrompt("@img2", "google/nano-banana-2/edit", "image"), toModelPrompt("@IMG2", "openai/gpt-image-2/edit", "image")], ["image 2", "image 2"]);
+  check("tags → Wan 3.0 Prime: @Image1 / @Video1", toModelPrompt("@img1 wears it, @vid1 moves", "alibaba/wan-3.0-prime/reference-to-video", "video"), "@Image1 wears it, @Video1 moves");
+  check("an older prompt's @Image1 / @Video1 → the composer's tags", fromOldTags("@Image1 and @Video2, not @Imagery"), "@img1 and @vid2, not @Imagery");
+  check("a tag no ticked picture answers", missingTags("@img1 @img5 @vid1 @img5", ["img1", "vid1"]), ["img5"]);
+}
+
+// ── Create · Studio slice 2 (2026-12-01): the helper box's Prompt tool — the built-ins are the reel recipe's own words ──
+{
+  const bi = (id: string) => BUILTINS.find((t) => t.id === id)!;
+  check("helper: Describe the frame, with her look (no note) = the reel recipe's Neon describe, byte for byte", fillTemplate(bi(BUILTIN_IDS.describe).text, { look: ARIA_LOOK.describe, note: "" }), neonDescribe(ARIA_LOOK));
+  check("helper: Motion script (no note) = the reel recipe's NEON_MOTION, byte for byte", fillTemplate(bi(BUILTIN_IDS.motion).text, { look: ARIA_LOOK.describe, note: "" }), NEON_MOTION);
+  check("helper: a note goes in before the last sentence", fillTemplate("Describe @1. {{note}} Reply with only the paragraph.", { look: "x", note: " Keep the LEDs. " }), "Describe [1]. Keep the LEDs. Reply with only the paragraph.");
+  check("helper: @N → [N], her look in words", fillTemplate("Watch @1, wear @2; she is {{look}}.", { look: "a woman", note: "" }), "Watch [1], wear [2]; she is a woman.");
+  check("helper: numbers count the ticked tiles only", helperNumbers([{}, { off: true }, {}]), ["1", "", "2"]);
+  check("helper: one file goes in as the recipe sends it; several are labelled [N]", [
+    helperParts("t", [{ url: "u1", kind: "image" }]),
+    helperParts("t", [{ url: "u1", kind: "video" }, { url: "u2", kind: "image", off: true }, { url: "u3", kind: "image" }]),
+  ], [[{ text: "t" }, { file: "u1", kind: "image" }], [{ text: "t" }, { text: "[1]" }, { file: "u1", kind: "video" }, { text: "[2]" }, { file: "u3", kind: "image" }]]);
+  const def = helperDefinition({ modelId: "google/gemini-4-neon", name: "Gemini 4 Neon" }, [{ text: "t" }, { file: "u1", kind: "video" }]);
+  check("helper: one llm step, reasoning on, a reel up to 30 s", [def.steps.length, def.steps[0].kind, (def.steps[0].with as { reasoning?: boolean }).reasoning, (def.steps[0].with as { maxSeconds?: number }).maxSeconds], [1, "llm", true, 30]);
+  check("helper: refusals (no pictures / no reels / one reel)", [
+    helperRefusal({ name: "G", vision: true, video: false }, [{ kind: "video" }]),
+    helperRefusal({ name: "G", vision: true, video: true }, [{ kind: "video" }, { kind: "video" }]),
+    helperRefusal({ name: "G", vision: true, video: false }, [{ kind: "video", off: true }, { kind: "image" }]),
+  ], ["G can't watch reels: untick them to use it", "One reel per call: untick one", null]);
+  check("helper: reads lines", [readsLine([{ label: "a", optional: false, kind: "image" }]), readsLine([{ label: "a", optional: false, kind: "video" }, { label: "b", optional: true, kind: "image" }])], ["Reads a picture", "Reads up to 2 pictures or reels"]);
+  const copy = readHelperTemplate("t1", "Mine", { builtin: "describe-frame", text: "x", needs: [] }, null);
+  const merged = mergeTemplates([copy, readHelperTemplate("t2", "Other", { text: "y" }, null)]);
+  check("helper: an account's copy of a built-in takes its place; its own come after", [merged.length, merged[0].id, merged.at(-1)!.id], [BUILTINS.length + 1, "t1", "t2"]);
+  check("helper: a stamp read back (junk pictures dropped)", readHelperStamp({ v: 1, model: "m", templateId: "builtin:describe-frame", text: "t", note: "", look: "l", pictures: [{ url: "https://a/b.png", kind: "image" }, { url: "nope" }], templateName: "D", answer: "A", runId: "r1" }), { v: 1, model: "m", templateId: "builtin:describe-frame", text: "t", note: "", look: "l", pictures: [{ url: "https://a/b.png", kind: "image", label: "", from: "" }], templateName: "D", answer: "A", runId: "r1" });
+}
+
+// ── Create · Studio slice 3 (2026-12-01): the helper's Keyframe, Cut-out and Depth ──
+{
+  const U = "https://storage.example/a.png";
+  check("tools: a cut-out's stamp reads back as written; the Prompt tool's, another tool's or junk → null", [
+    JSON.stringify(readToolStamp(JSON.parse(JSON.stringify(toolStampOf(CUTOUT, "bria/rmbg-2.0/remove-background", U))))) === JSON.stringify(toolStampOf(CUTOUT, "bria/rmbg-2.0/remove-background", U)),
+    readToolStamp({ v: 1, page: "helper", helper: {} }),
+    readToolStamp({ v: 1, page: "helper", tool: "blur", model: "m", input: { url: U } }),
+    readToolStamp({ v: 1, page: "helper", tool: "depth", model: "m", input: { url: "nope" } }),
+    readToolStamp(null),
+  ], [true, null, null, null, null]);
+  check("tools: the defaults are Bria RMBG 2.0 and Depth Anything V2 (Atlas)", [CUTOUT.models[0].id, DEPTH.models[0].id], ["bria/rmbg-2.0/remove-background", "depth-anything/depth-anything-v2/depth-estimation"]);
+  check("tools: a stored draft reads back; a model it does not offer → its first; junk → a fresh one", [
+    readToolDraft(CUTOUT, { v: 1, model: "midjourney/v8.2/remove-background", input: { url: U, label: "Swap", from: "Results" } }),
+    readToolDraft(DEPTH, { v: 1, model: "bria/rmbg-2.0/remove-background", input: { url: "nope" } }),
+    readToolDraft(CUTOUT, "x"),
+  ], [
+    { v: 1, model: "midjourney/v8.2/remove-background", input: { url: U, kind: "image", label: "Swap", from: "Results" } },
+    { v: 1, model: DEPTH.models[0].id, input: null },
+    { v: 1, model: CUTOUT.models[0].id, input: null },
+  ]);
+  const many = Array.from({ length: 15 }, (_, i) => ({ url: `https://storage.example/f${i}.png`, at: i / 2 }));
+  const kd = readKeyframeDraft({ v: 1, reel: { url: "https://storage.example/r.mp4", label: "Reel" }, stills: [...many, { url: "nope", at: 1 }, { url: U, at: -1 }] });
+  check("tools: Keyframe's tray keeps the last 12 good stills; the reel is a video", [kd.stills.length, kd.stills[0].url, kd.reel?.kind, KEYFRAME_STILLS], [12, "https://storage.example/f3.png", "video", 12]);
+  check("tools: the time to a tenth; a still as a picture", [tenthClock(4), tenthClock(0.04), tenthClock(65.25), stillPic({ url: U, at: 4 })], ["0:04.0", "0:00.0", "1:05.3", { url: U, kind: "image", label: "Frame 0:04.0", from: "Keyframe" }]);
 }
 
 console.log(`studio-play golden: ${pass}/${pass + fail}`);

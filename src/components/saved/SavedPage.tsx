@@ -74,7 +74,7 @@ import "@/components/saved/saved.css";
 
 // Trending's grid preferences (one grid, one choice): the shape, the size (the sound is the app's — volume.ts)
 /** Select's black button: the set's reels to Blueprints (BP9 — it was the Studio panel) */
-const BP_DO = { label: "Open in Blueprints", tip: "Its reels go to Blueprints as a batch: pick each frame, then Generate all, step by step" } as const;
+const BP_DO = { label: "Open in Blueprints", tip: "Its reels go to Blueprint mode as a new batch: Run for all, then OK each step before the next" } as const;
 const SHAPE_KEY = "rs.trending.shape";
 const COLS_KEY = "rs.trending.cols";
 const SUB_KEY = "rs.saved.subfolders";
@@ -271,7 +271,7 @@ export default function SavedPage() {
     if (!reelIds.length) return;
     const forId = saveCharacterOf(bar.rows.map((r) => r.character?.id ?? null), char?.id ?? null);
     endSelect();
-    router.push(`/blueprints?reels=${reelIds.map(encodeURIComponent).join(",")}${forId ? `&for=${encodeURIComponent(forId)}` : ""}`);
+    router.push(`/studio/blueprint?reels=${reelIds.map(encodeURIComponent).join(",")}${forId ? `&for=${encodeURIComponent(forId)}` : ""}`);
   };
   const endSelect = () => {
     setPicks(null);

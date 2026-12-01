@@ -1,9 +1,8 @@
 // The strip's tabs, strings and the route → tab rule. Pure, shared by the desktop strip (Strip.tsx) and the phone kit.
 // THE CONTRACT:
-// - STRIP_GROUPS = the strip's five TOP tabs, in order: **Feed** (a plain tab → /feed) · **Create** (a group in two
-//   sections — SP1, 2026-11-27, Bartolic: "When you go to Create, you either want to do Image or Video": **Image** (Image
-//   Studio · Edit · Carousel) and **Video** (Video Studio · Blueprints); the menu lists the two, a hover on one opens its
-//   pages beside it) · **Media** · **Playground** (a plain tab → /playground, between Media and Trending Hub) · · **Media** (a group: Characters · Saved · Library · History) · **Trending Hub** (a plain tab →
+// - STRIP_GROUPS = the strip's five TOP tabs, in order: **Feed** (a plain tab → /feed) · **Create** (a group: Studio · Edit ·
+//   Carousel · Blueprints — 2026-12-01, the designer's handoff: one Studio holds pictures and videos) · **Media** (a group:
+//   Characters · Saved · Library · History · Trash) · **Playground** (a plain tab → /playground) · **Trending Hub** (a plain tab →
 //   /trending). A group's items ARE the STRIP_TABS entries (STRIP_TABS is the flat list of the eight pages — the palette
 //   and the goldens read it; destOf maps a path to one).
 // - groupOf(dest) = the top tab that holds the page ("feed" · "create" · "media" · "trending"; null = none — `/`, Costs,
@@ -26,7 +25,7 @@
 
 import { BRAND } from "@/lib/brand";
 
-export type StripDest = "feed" | "studio" | "studio-video" | "edit" | "carousel" | "playground" | "blueprints" | "characters" | "trending" | "saved" | "library" | "history" | "trash";
+export type StripDest = "feed" | "studio" | "edit" | "carousel" | "playground" | "blueprints" | "characters" | "trending" | "saved" | "library" | "history" | "trash";
 
 /** One page of the strip (a plain tab's page, or an item of a group). */
 export type StripTab = { dest: StripDest; label: string; href: string };
@@ -35,14 +34,13 @@ export type StripTab = { dest: StripDest; label: string; href: string };
  *  draws STRIP_GROUPS; this list is the pages' one source (their labels and hrefs) — the palette and the goldens read it. */
 export const STRIP_TABS: StripTab[] = [
   { dest: "feed", label: "Feed", href: "/feed" },
-  // SP1 (2026-11-27 — Bartolic: "studio for video and studio for images seperately, same app same everything just
-  // organized better"): the same Studio page, one for picture models and one for video models
-  { dest: "studio", label: "Image Studio", href: "/studio/images" },
-  { dest: "studio-video", label: "Video Studio", href: "/studio/videos" },
+  // Create · Studio (2026-12-01, the designer's handoff): one Studio for pictures and videos (Image | Video on the page;
+  // /studio opens the kind used last)
+  { dest: "studio", label: "Studio", href: "/studio" },
   { dest: "edit", label: "Edit", href: "/edit" }, // a picture, marks drawn on it, one prompt (docs/changes/2026-11-27-edit-page.md)
   { dest: "carousel", label: "Carousel", href: "/studio/carousel" }, // the old Studio's carousel mode, kept (ST1b, 2026-11-26)
   { dest: "playground", label: "Playground", href: "/playground" }, // /models redirects here
-  { dest: "blueprints", label: "Blueprints", href: "/blueprints" }, // the test page (2026-11-24, docs/BLUEPRINTS.md)
+  { dest: "blueprints", label: "Blueprints", href: "/studio/blueprint" }, // Blueprint mode (Create · Studio's third tab, 2026-12-01 — it lights Studio); /blueprints leads there
   { dest: "characters", label: "Characters", href: "/characters" },
   { dest: "trending", label: "Trending Hub", href: "/trending" },
   { dest: "saved", label: "Saved", href: "/saved" },
@@ -56,10 +54,6 @@ const tab = (dest: StripDest): StripTab => STRIP_TABS.find((t) => t.dest === des
 /** a top tab's key — the plain tabs are named after their page, the groups after what they hold. */
 export type StripGroupKey = "feed" | "create" | "media" | "playground" | "trending";
 
-/** a part of a group's menu (Create's Image and Video): a row that opens its pages beside it; the row itself goes to
- *  its first page */
-export type StripSection = { key: "image" | "video"; label: string; items: StripTab[] };
-
 /** a top tab — a plain one (`href`, its one page) or a group (`items`, its pages in the menu's order). */
 export type StripTop = {
   key: StripGroupKey;
@@ -68,8 +62,6 @@ export type StripTop = {
   dests: StripDest[];
   /** the hairline glyph — a stroke path in a 24-unit box (no fill), as TabBar's icons */
   mark: string;
-  /** a group in parts (Create: Image · Video); its `items` are the parts' pages in order */
-  sections?: StripSection[];
 } & ({ href: string; items?: undefined } | { items: StripTab[]; href?: undefined });
 
 /** The top tabs' marks (24-unit box; stroked, never filled). */
@@ -89,20 +81,10 @@ export const STRIP_MARKS = {
 } as const;
 
 const groupOfItems = (items: StripTab[]) => ({ items, dests: items.map((t) => t.dest) });
-const groupOfSections = (sections: StripSection[]) => ({ sections, ...groupOfItems(sections.flatMap((x) => x.items)) });
-
-/** Create's two parts (SP1): what you make — a picture or a video — and the pages for it */
-export const CREATE_SECTIONS: StripSection[] = [
-  { key: "image", label: "Image", items: [tab("studio"), tab("edit"), tab("carousel")] },
-  { key: "video", label: "Video", items: [tab("studio-video"), tab("blueprints")] },
-];
-/** the part of Create a page sits in (null = none) */
-export const sectionOf = (dest: StripDest | null): StripSection | null => CREATE_SECTIONS.find((x) => x.items.some((t) => t.dest === dest)) ?? null;
-
 /** the strip's five top tabs, in order — Feed · Create · Media · Playground · Trending Hub. */
 export const STRIP_GROUPS: StripTop[] = [
   { key: "feed", label: tab("feed").label, href: tab("feed").href, dests: ["feed"], mark: STRIP_MARKS.feed },
-  { key: "create", label: "Create", ...groupOfSections(CREATE_SECTIONS), mark: STRIP_MARKS.create },
+  { key: "create", label: "Create", ...groupOfItems([tab("studio"), tab("edit"), tab("carousel"), tab("blueprints")]), mark: STRIP_MARKS.create },
   { key: "media", label: "Media", ...groupOfItems([tab("characters"), tab("saved"), tab("library"), tab("history"), tab("trash")]), mark: STRIP_MARKS.media },
   { key: "playground", label: tab("playground").label, href: tab("playground").href, dests: ["playground"], mark: STRIP_MARKS.playground },
   { key: "trending", label: tab("trending").label, href: tab("trending").href, dests: ["trending"], mark: STRIP_MARKS.trending },
@@ -151,7 +133,6 @@ export function destOf(path: string): StripDest | null {
   const p = path.split("?")[0].split("#")[0] || "/";
   if (under(p, "/feed")) return "feed";
   if (under(p, "/studio/carousel")) return "carousel";
-  if (under(p, "/studio/videos")) return "studio-video";
   if (under(p, "/studio")) return "studio";
   if (under(p, "/edit")) return "edit";
   if (under(p, "/models") || under(p, "/playground")) return "playground";

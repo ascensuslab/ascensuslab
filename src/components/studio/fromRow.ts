@@ -158,21 +158,6 @@ export function rowKindOf(r: FromRow): RowKind | null {
 }
 
 export type StudioTarget = { mode: StudioMode; from: string; href: string; hint: string; label?: string };
-/** BP9 (2026-11-26, Bartolic: "it still opens it in the old studio, we need to remove that"): a Blueprints try (its row's
- *  note "Blueprint · …") opens in Blueprints, every step as it was set */
-export const BLUEPRINT_OPEN = {
-  label: "Open in Blueprints",
-  hint: "Opens Blueprints on this reel with every step as it was set: the reel, the frame, her pictures, the prompt as sent, the model and the results in use. Nothing is spent until you press Generate.",
-} as const;
-export function blueprintTargetOf(r: FromRow | null | undefined): StudioTarget | null {
-  if (!r) return null;
-  const p = paramsOf(r);
-  const runId = workflowRunOf(p);
-  // the origin: the row's note (every Blueprints try has it; the run itself also says params.source "blueprint")
-  if (!runId || !str(p.note).startsWith("Blueprint · ")) return null;
-  const href = `/blueprints?open=${runId}${r.model ? `&model=${encodeURIComponent(r.model)}` : ""}`;
-  return { mode: "video", from: runId, href, hint: BLUEPRINT_OPEN.hint, label: BLUEPRINT_OPEN.label };
-}
 /** ST1 (2026-11-26, Bartolic: "open in blueprints/open in studio depending on how a reel got generated"): a Studio try
  *  (its row's note "Studio · <model>") opens in the Studio with its model, prompt, pictures and settings */
 export const STUDIO_OPEN = {
@@ -200,7 +185,7 @@ export function editPageTargetOf(r: FromRow | null | undefined): StudioTarget | 
 }
 /** where a result was made, when that page opens it again: Blueprints, the Studio or the Edit page (null: none — an
  *  older row) */
-export const madeInTargetOf = (r: FromRow | null | undefined): StudioTarget | null => blueprintTargetOf(r) ?? studioPageTargetOf(r) ?? editPageTargetOf(r);
+export const madeInTargetOf = (r: FromRow | null | undefined): StudioTarget | null => studioPageTargetOf(r) ?? editPageTargetOf(r);
 /** /studio/<path>?from=<id> (the mode's path — Video → /studio/wan) */
 export const studioFromHref = (mode: StudioMode, from: string): string => `${modeHref(mode)}?from=${encodeURIComponent(from)}`;
 /** the lightbox's / History's row: an output's row → the Studio's address, or null (hidden). A carousel slide a workflow

@@ -125,7 +125,7 @@ import "@/components/trending/panel/panel.css";
 
 const SHAPE_KEY = "rs.trending.shape";
 /** Select's black button: the set's reels to Blueprints (it was the Studio panel; Saved keeps that) */
-const BP_DO = { label: "Open in Blueprints", tip: "Its reels go to Blueprints as a batch: pick each frame, then Generate all, step by step" } as const;
+const BP_DO = { label: "Open in Blueprints", tip: "Its reels go to Blueprint mode as a new batch: Run for all, then OK each step before the next" } as const;
 const COLS_KEY = "rs.trending.cols";
 const CHAR_KEY = "rs.trending.character";
 /** the Trending tab is read whole up to this many reels; a profile's library this many, then on scroll */
@@ -290,7 +290,7 @@ export default function TrendingPage() {
     setSelState(null);
     setRecreateOpen(false);
     setPanel(null);
-    router.push(`/blueprints?reels=${reelIds.map(encodeURIComponent).join(",")}${forId ? `&for=${encodeURIComponent(forId)}` : ""}`);
+    router.push(`/studio/blueprint?reels=${reelIds.map(encodeURIComponent).join(",")}${forId ? `&for=${encodeURIComponent(forId)}` : ""}`);
   };
   const endSelect = () => {
     setSelState(null);

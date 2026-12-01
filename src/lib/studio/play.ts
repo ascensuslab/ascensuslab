@@ -4,6 +4,7 @@
 // it was set (params.studio, this file's stamp) and the note "Studio · <model>", so its results open here again
 // ("Open in Studio", studio/fromRow.ts). Pure: no fetch, no React.
 
+import { readHelperStamp, type HelperStamp } from "@/lib/studio/helper";
 import { offeredSizeField, offeredSizeValue } from "@/lib/models/sizeClass";
 
 /** a picture (or a reference video) as the model gets it, with where it came from. `off` (UR1, the page's pictures
@@ -39,6 +40,8 @@ export type StudioStamp = {
   /** ST2: the template the prompt came from, and whether the prompt was edited from it */
   template: StudioTemplateRef | null;
   edited: boolean;
+  /** Create · Studio slice 2: the helper box's part (the Prompt tool as it was, and the answer it gave) — absent = none */
+  helper?: HelperStamp;
 };
 
 export const DEFAULT_MODEL = "bytedance/seedream-v5.5/edit";
@@ -152,7 +155,8 @@ export const stampOf = (d: StudioDraft, templatePrompt?: string | null): StudioS
 export function readStudioStamp(v: unknown): StudioStamp | null {
   if (!isObj(v) || v.v !== 1 || !str(v.model) || typeof v.prompt !== "string") return null;
   const template = readTemplateRef(v.template);
-  return { v: 1, model: str(v.model), prompt: v.prompt, pictures: readPics(v.pictures), settings: readSettings(v.settings), characterId: str(v.characterId) || null, template, edited: !!template && v.edited === true };
+  const helper = readHelperStamp(v.helper);
+  return { v: 1, model: str(v.model), prompt: v.prompt, pictures: readPics(v.pictures), settings: readSettings(v.settings), characterId: str(v.characterId) || null, template, edited: !!template && v.edited === true, ...(helper ? { helper } : {}) };
 }
 
 const CHARACTER_PATH = /\/characters\/[0-9a-f-]{36}\/([0-9a-f-]{36})\//i;

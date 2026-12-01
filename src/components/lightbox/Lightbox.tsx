@@ -599,7 +599,23 @@ export default function Lightbox({
           {/* Save to… (a pointer, nothing spent); the Saved tab's In: · Move to… · Remove from folder */}
           {trend && saved && <SaveToRow key={`sv:${item.key}`} itemId={item.post?.id ?? item.id} picture={item.post ?? null} characterId={making.forChar?.id ?? characterHint} onSaved={saved.onSaved} />}
           {trend && saved?.inOf && <SavedInRows key={`in:${item.id}`} itemId={item.id} ctx={saved} />}
-          <button type="button" className={`dl${trend && making.ready ? " ol" : ""}`} onClick={download}>
+          {/* the Studio: Use these inputs — the one black button; it closes the lightbox and fills the composer */}
+          {!trend && item.studio?.onUse && (
+            <button
+              type="button"
+              className="dl"
+              title={item.studio.hint}
+              onClick={() => {
+                item.studio?.onUse?.();
+                onOpen(null);
+              }}
+              data-use-inputs
+            >
+              <SlidersGlyph size={13} />
+              {item.studio.label ?? OPEN_COPY.row}
+            </button>
+          )}
+          <button type="button" className={`dl${(trend && making.ready) || item.studio?.onUse ? " ol" : ""}`} onClick={download}>
             <Svg size={12} d={I_DOWN} sw={2.2} />
             {LB_COPY.download}
             <span className="m">{fileMetaOf(view.file)}</span>
@@ -628,7 +644,7 @@ export default function Lightbox({
               </Link>
             ))}
           {/* Open in the Studio — the references, the settings and the prompt exactly as sent; nothing spent */}
-          {!trend && item.studio && (
+          {!trend && item.studio && !item.studio.onUse && (
             <>
               <Link href={item.studio.href} className="dl ol mk-man" title={item.studio.hint} data-open-studio>
                 <SlidersGlyph size={13} />
