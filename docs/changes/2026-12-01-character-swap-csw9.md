@@ -11,8 +11,9 @@ woman's body, not that Neon describes her.
   names the missing one ("Body"), and the click/drop titles still say which is which. `composer/PicsPanel.tsx` draws no
   tag pill when a slot's tag is empty and it has no length.
 - An ⓘ after the Match switch (`swap/SwapBar.tsx` MATCH_INFO). Hover, keyboard focus or a tap shows "Body or Pose?":
-  Body (the default): the original woman is cut out, Seedream gets only the room, her own pictures are the only body the
-  model sees, so her shape stays truer; the pose is rebuilt from the description and can drift a little. Pose: Seedream
+  Body (the default): the original woman is cut out, Seedream gets only the room and a very slight silhouette of the
+  pose (13:33Z; true: the room-only map's fill keeps a faint trace of where she stood), her own pictures are the only
+  body the model sees, so her shape stays truer; the pose can drift a little. Pose: Seedream
   gets the full outline including the original woman; pose and framing exact, but her body can end up matching the
   original woman's. "When the exact pose matters most, try Pose." No "Both" button (not asked for).
 - The tip is the Playground's setting help, generalised: `playground/SettingHelp.tsx` now exports `HelpTip` (any cue,
