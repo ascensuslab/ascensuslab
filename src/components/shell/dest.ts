@@ -1,15 +1,16 @@
 // The strip's tabs, strings and the route → tab rule. Pure, shared by the desktop strip (Strip.tsx) and the phone kit.
 // THE CONTRACT:
-// - STRIP_GROUPS = the strip's five TOP tabs, in order (NV3, 2026-12-01): **Trending Hub** (a plain tab → /trending,
+// - STRIP_GROUPS = the strip's four TOP tabs, in order (NV3, 2026-12-01; CB1 the same day): **Trending Hub** (a plain tab → /trending,
 //   the app's home, HOME_HREF) · **Studio** (a group in two sections: **Image** — Image Studio (DT1: the Edit page is gone;
 //   drawing is the Image Studio's Draw tool) — and **Video** —
 //   Video Studio (BK1: Blueprints removed — /blueprints redirects to the Video Studio's Character swap; Tutorials removed 12-01,
 //   /tutorials redirects to the Video Studio); the menu lists the two, a hover on one opens its pages beside it, the row
-//   itself goes to its Studio) · **Carousels** (a plain tab → /studio/carousel) · **Media** (a group: Characters · Saved ·
+//   itself goes to its Studio) · **Media** (a group: Characters · Saved ·
 //   Library · History · All generations = the Feed, /feed · Trash) · **Playground** (a plain tab → /playground). A
 //   group's items ARE the STRIP_TABS entries (STRIP_TABS is the flat list of the pages — the goldens read it; destOf
-//   maps a path to one).
-// - groupOf(dest) = the top tab that holds the page ("trending" · "studio" · "carousel" · "media" · "playground"; null = none — `/`, Costs,
+//   maps a path to one). CB1 (2026-12-01, the owner: "move the carousel to a engine inside image studio"): the Carousels
+//   tab is gone — the Carousel is an engine of the Image Studio; /studio/carousel redirects there (and lights Studio).
+// - groupOf(dest) = the top tab that holds the page ("trending" · "studio" · "media" · "playground"; null = none — `/`, Costs,
 //   Settings). groupTitleOf(dest) = what that top tab reads on the page: "Media · Library" inside a group, the plain label
 //   for a plain tab ("" for none). GROUP_SEP is the " · " between the two.
 // - Each top tab carries a `mark`: one hairline glyph, a stroke path in the phone bar's 24-unit box (no fill; currentColor,
@@ -22,14 +23,14 @@
 //   travels into it); a click / Enter / Space toggles it (the keyboard and touch path), ↓ opens it on the first item, ↑ / ↓ /
 //   Home / End move inside, Escape, a click outside, focus leaving and a navigation close it. Its items are links
 //   (role="menuitem", `data-tab=<dest>`, aria-current + lit on the current page).
-// - The phone (TabBar.tsx): the bar = the same five; phoneTabOf(dest) = groupOf(dest)
+// - The phone (TabBar.tsx): the bar = the same four; phoneTabOf(dest) = groupOf(dest)
 //   (none on a pushed screen); a tap on Studio or Media opens a bottom sheet with the group's pages (the current one ticked;
 //   a tap navigates and closes). The root strip's title is the page's own name
 //   (rootTitleOf). The Library is a tab root under Media (the account menu's Library row stays).
 
 import { BRAND } from "@/lib/brand";
 
-export type StripDest = "feed" | "studio" | "studio-video" | "carousel" | "playground" | "characters" | "trending" | "saved" | "library" | "history" | "trash";
+export type StripDest = "feed" | "studio" | "studio-video" | "playground" | "characters" | "trending" | "saved" | "library" | "history" | "trash";
 
 /** One page of the strip (a plain tab's page, or an item of a group). */
 export type StripTab = { dest: StripDest; label: string; href: string };
@@ -44,7 +45,6 @@ export const STRIP_TABS: StripTab[] = [
   // organized better"): the same Studio page, one for picture models and one for video models
   { dest: "studio", label: "Image Studio", href: "/studio/images" },
   { dest: "studio-video", label: "Video Studio", href: "/studio/videos" },
-  { dest: "carousel", label: "Carousels", href: "/studio/carousel" }, // its own top tab (NV3); the old Studio's carousel mode, kept (ST1b, 2026-11-26)
   { dest: "playground", label: "Playground", href: "/playground" }, // /models redirects here
   { dest: "characters", label: "Characters", href: "/characters" },
   { dest: "trending", label: "Trending Hub", href: "/trending" },
@@ -57,7 +57,7 @@ export const STRIP_TABS: StripTab[] = [
 const tab = (dest: StripDest): StripTab => STRIP_TABS.find((t) => t.dest === dest)!;
 
 /** a top tab's key — the plain tabs are named after their page, the groups after what they hold. */
-export type StripGroupKey = "trending" | "studio" | "carousel" | "media" | "playground";
+export type StripGroupKey = "trending" | "studio" | "media" | "playground";
 
 /** a part of a group's menu (Create's Image and Video): a row that opens its pages beside it; the row itself goes to
  *  its first page */
@@ -81,8 +81,6 @@ export const STRIP_MARKS = {
   // polylines written as path arcs and lines); our stroke 1.6 instead of Lucide's 2.
   /** lucide `square-plus` — a plus in a rounded square (the Studio) */
   studio: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M8 12h8 M12 8v8",
-  /** lucide `gallery-horizontal` — a card between two edges (Carousels) */
-  carousel: "M2 3v18 M8 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M22 3v18",
   /** lucide `image` — a frame, a sun, a hill */
   media: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M9 7a2 2 0 1 1 0 4a2 2 0 1 1 0-4z M21 15l-3.086-3.086a2 2 0 0 0-2.828 0L6 21",
   /** lucide `flask-conical` — the Playground's flask */
@@ -103,13 +101,13 @@ export const STUDIO_SECTIONS: StripSection[] = [
 /** the part of Create a page sits in (null = none) */
 export const sectionOf = (dest: StripDest | null): StripSection | null => STUDIO_SECTIONS.find((x) => x.items.some((t) => t.dest === dest)) ?? null;
 
-/** the strip's five top tabs, in order — Trending Hub · Studio · Carousels · Media · Playground (NV3, 2026-12-01 —
- *  Bartolic: "move carousels into their own specific tab, put all generations under media … create, you can just put
- *  studio … It just has image and video"). All generations (the Feed) sits in Media next to History. */
+/** the strip's four top tabs, in order — Trending Hub · Studio · Media · Playground (NV3, 2026-12-01 — Bartolic: "put all
+ *  generations under media … create, you can just put studio … It just has image and video"; CB1 the same day: the
+ *  Carousels tab removed, the Carousel is an engine of the Image Studio). All generations (the Feed) sits in Media next
+ *  to History. */
 export const STRIP_GROUPS: StripTop[] = [
   { key: "trending", label: tab("trending").label, href: tab("trending").href, dests: ["trending"], mark: STRIP_MARKS.trending },
   { key: "studio", label: "Studio", ...groupOfSections(STUDIO_SECTIONS), mark: STRIP_MARKS.studio },
-  { key: "carousel", label: tab("carousel").label, href: tab("carousel").href, dests: ["carousel"], mark: STRIP_MARKS.carousel },
   { key: "media", label: "Media", ...groupOfItems([tab("characters"), tab("saved"), tab("library"), tab("history"), tab("feed"), tab("trash")]), mark: STRIP_MARKS.media },
   { key: "playground", label: tab("playground").label, href: tab("playground").href, dests: ["playground"], mark: STRIP_MARKS.playground },
 ];
@@ -159,7 +157,6 @@ const under = (path: string, base: string) => path === base || path.startsWith(`
 export function destOf(path: string): StripDest | null {
   const p = path.split("?")[0].split("#")[0] || "/";
   if (under(p, "/feed")) return "feed";
-  if (under(p, "/studio/carousel")) return "carousel";
   if (under(p, "/studio/videos")) return "studio-video";
   if (under(p, "/studio")) return "studio";
   if (under(p, "/models") || under(p, "/playground")) return "playground";

@@ -7,17 +7,20 @@
 // page fast): the strip pages further back — `older()` reads the next LIMIT runs before the oldest read (a keyset on
 // created_at, the same query), `more` = there may be older ones; a run opened by its id (?open=) is put in the strip
 // (`open`) even when it is older than what was read, so its step view and buttons show.
+// CB1 (2026-12-01): a Carousel press's runs carry their set (params.studio.carousel → `set`), read with the rest.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { originalOfStamp } from "@/lib/edit/edit";
 import { readTemplateRef, type StudioTemplateRef } from "@/lib/studio/play";
 import { readSwapStamp } from "@/lib/studio/characterSwap";
+import { readCarouselStamp, type CarouselStamp } from "@/lib/studio/carouselEngine";
 import { toolId, toolOfStamp, type ToolKey } from "@/lib/studio/tools";
 
 /** `template` = the prompt template the try was written from (its stamp), else null; `original` = the picture an Edit
- *  try started from (its stamp), else null; `takes` = a Character swap press's tries (one run, one try per take — CSW1) */
-export type StudioTry = { id: string; at: number; model: string; template: StudioTemplateRef | null; original: string | null; takes?: number; tool?: ToolKey };
+ *  try started from (its stamp), else null; `takes` = a Character swap press's tries (one run, one try per take — CSW1);
+ *  `set` = CB1: the Carousel set the run is a slide of (params.studio.carousel) */
+export type StudioTry = { id: string; at: number; model: string; template: StudioTemplateRef | null; original: string | null; takes?: number; tool?: ToolKey; set?: CarouselStamp };
 export type TriesPage = "studio" | "edit";
 const LIMIT = 40;
 
@@ -29,9 +32,10 @@ export function tryOfRun(id: string, createdAt: string, params: Params): StudioT
   const at = Date.parse(createdAt) || Date.now();
   const m = params?.studio?.model ?? params?.model;
   const swap = readSwapStamp(params?.studio);
+  const set = readCarouselStamp(params?.studio);
   const tool = toolOfStamp(params?.studio);
   if (tool) return { id, at, model: toolId(tool), template: null, original: null, tool };
-  return { id, at, model: typeof m === "string" ? m : "", template: readTemplateRef(params?.studio?.template), original: originalOfStamp(params?.studio), ...(swap ? { takes: swap.tries } : {}) };
+  return { id, at, model: typeof m === "string" ? m : "", template: readTemplateRef(params?.studio?.template), original: originalOfStamp(params?.studio), ...(swap ? { takes: swap.tries } : {}), ...(set ? { set } : {}) };
 }
 
 /** a page of tries, newest first; `before` = the created_at the page starts under (null = the newest) */

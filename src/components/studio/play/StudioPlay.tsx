@@ -13,6 +13,11 @@
 // its one button fills the foot, what it makes is a try of Your tries with a Next row that sends it on); a plain model's
 // bar is this morning's composer stood up in it (composer/: the pictures grid with tags, the prompt with tag chips, the
 // Template menu as wide as the bar, the settings as open rows). "Add pictures" and its tabs leave the bar.
+// CB1 (2026-12-01, the owner: "i think we should move the carousel to a engine inside image studio"): the Carousel engine
+// (lib/studio/carouselEngine.ts) = Character swap in bulk over a carousel's slides, its runs one set: the bar's place holds
+// the slides in order, each slide's try is tagged "S i/n" in the strip, a slide's try opens the set in its side column
+// (swap/CarouselSet.tsx); ?engine=carousel&carousel=<Trending id>&for= hands a post's slides over. The header's Carousel
+// link is gone (the Carousels page was removed; /studio/carousel comes here).
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
@@ -27,13 +32,15 @@ import { readModelInfo } from "@/lib/models/readInfo";
 import type { FieldSpec, ModelInfoAnswer } from "@/lib/models/types";
 import { runShortId } from "@/lib/displayIds";
 import {
-  TRIES, REF_VIDEO_MAX_S, autoDurationOf, withAutoDuration, triesByTemplate, characterOfMedia, isShapeField, kindOfUrl, newDraft, openedDraft, readDraft, SMART_DURATION, ratioOf, sentSettings, stampOf, studioAuto, studioDefaults, studioShown, studioShownSettings, studioNoteOf, picUsed, usedPictures, withPicture, LAST_STUDIO_KEY, STUDIO_DEFAULT_MODEL, STUDIO_PATH, studioKindOf,
+  TRIES, REF_VIDEO_MAX_S, readStudioStamp, autoDurationOf, withAutoDuration, triesByTemplate, characterOfMedia, isShapeField, kindOfUrl, newDraft, openedDraft, readDraft, SMART_DURATION, ratioOf, sentSettings, stampOf, studioAuto, studioDefaults, studioShown, studioShownSettings, studioNoteOf, picUsed, usedPictures, withPicture, LAST_STUDIO_KEY, STUDIO_DEFAULT_MODEL, STUDIO_PATH, studioKindOf,
   type StudioDraft, type StudioKind, type StudioPic,
 } from "@/lib/studio/play";
 import { studioFieldsOf } from "@/lib/studio/freeSize";
 import { thumbUrl } from "@/lib/thumb";
 import { WorkflowsApiError, cancelRun, getRun, runDefinition, type RunStartAnswer } from "@/lib/workflows/client";
-import { CHARACTER_SWAP, SWAP_BULK_MAX, SWAP_NAME, isCharacterSwap, swapTryOf, usd, type SwapReuse, type SwapSettings } from "@/lib/studio/characterSwap";
+import { CAROUSEL_ENGINE, CAROUSEL_NAME, CHARACTER_SWAP, SWAP_BULK_MAX, SWAP_NAME, countOf, isCarouselEngine, isCharacterSwap, swapEngineName, swapTryOf, usd, type SwapReuse, type SwapSettings } from "@/lib/studio/characterSwap";
+import { carouselSetOf, handedCarousel, slideRunOf, slidesOfCopy, stripSlideTag, type CarouselSet } from "@/lib/studio/carouselEngine";
+import { CarouselSection, type SetSlideView } from "./swap/CarouselSet";
 import type { RunView } from "@/lib/workflows/types";
 import { modelDefinition } from "@/lib/workflows/oneStep";
 import { useAmbient } from "@/components/shell/Ambient";
@@ -101,7 +108,7 @@ const tilesOf = (list: readonly StudioTry[]): Tile[] =>
   );
 const runEnded = (v: RunView | undefined) => v?.status === "done" || v?.status === "failed" || v?.status === "cancelled";
 /** a tile's label in the strip and on the try ("Character swap", else the model's) */
-const engineLabel = (id: string) => (isCharacterSwap(id) ? SWAP_NAME : toolKeyOf(id) ? (TOOL_NAMES[toolKeyOf(id)!] ?? id) : modelLabel(id));
+const engineLabel = (id: string) => (isCharacterSwap(id) ? swapEngineName(id) : toolKeyOf(id) ? (TOOL_NAMES[toolKeyOf(id)!] ?? id) : modelLabel(id));
 
 // SP1: each Studio keeps its own page between visits; the one Studio's page from before the split seeds both
 // CSW7: per account too (keep/useKept.ts; a page kept before that is taken over once)
@@ -194,6 +201,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const [wantTpl, setWantTpl] = useState<string | null>(null);
   // BK1: Trending reels handed over (?reels=), put in Character swap's place once it is there
   const [wantReels, setWantReels] = useState<string[] | null>(null);
+  // CB1: a Trending carousel handed over (?carousel=), its slides put in the Carousel's place once it is there
+  const [wantCarousel, setWantCarousel] = useState<string | null>(null);
+  const [handing, setHanding] = useState(false);
   useEffect(() => {
     const base = loadDraft(studio, who, vids);
     try {
@@ -211,11 +221,15 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     let engine: string | null = null;
     let reels: string[] = [];
     let forId: string | null = null;
+    // CB1: ?engine=carousel picks the Carousel (the Image Studio's; /studio/carousel comes here), ?carousel=<Trending id> its slides
+    let carouselId: string | null = null;
     try {
       const q = new URLSearchParams(window.location.search);
       tool = studio === "image" ? toolKeyOf(`tool:${q.get("tool") ?? ""}`) : null;
-      engine = q.get("engine") === "character-swap" ? (studio === "video" ? CHARACTER_SWAP_VIDEO : CHARACTER_SWAP) : null;
+      const eng = q.get("engine");
+      engine = eng === "character-swap" ? (studio === "video" ? CHARACTER_SWAP_VIDEO : CHARACTER_SWAP) : eng === "carousel" && studio === "image" ? CAROUSEL_ENGINE : null;
       reels = engine && studio === "video" ? handedReels(q.get("reels")) : [];
+      carouselId = engine === CAROUSEL_ENGINE ? handedCarousel(q.get("carousel")) : null;
       const f = (q.get("for") ?? "").trim();
       forId = engine && /^[0-9a-f-]{36}$/i.test(f) ? f.toLowerCase() : null;
       const id = (q.get("open") ?? "").trim();
@@ -232,6 +246,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     if ((tool || engine) && !open) {
       const want = reels;
       if (want.length) queueMicrotask(() => setWantReels(want));
+      const post = carouselId;
+      if (post) queueMicrotask(() => setWantCarousel(post));
       router.replace(BASE);
       return;
     }
@@ -288,6 +304,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   }, []);
 
   const swapOn = isCharacterSwap(draft?.model);
+  // CB1: the Carousel (Character swap over a carousel's slides, its runs one set)
+  const carouselOn = isCarouselEngine(draft?.model);
   // CSW3: a tool in the bar (tools/useTools.ts)
   const toolOn = isToolEngine(draft?.model);
   const tools = useTools({ studio, draft, setDraft, characters, tries: runs.tries, add: runs.add, select: setSel });
@@ -492,9 +510,35 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     queueMicrotask(() => setWantReels(null));
     void landAll(items);
   }, [wantReels, videoSwapOn, landAll]);
+  // CB1: a Trending carousel handed over (?carousel=): the whole post copied over (free; the originals), its pictures put
+  // in the place in the post's order (they replace what was there: this is the carousel to make), at most SWAP_BULK_MAX
+  useEffect(() => {
+    if (!wantCarousel || !carouselOn) return;
+    const id = wantCarousel;
+    queueMicrotask(() => {
+      setWantCarousel(null);
+      setHanding(true);
+    });
+    fetch("/api/trending/copy", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, media: "all" }) })
+      .then(async (res) => {
+        const b = (await res.json().catch(() => null)) as { files?: { url?: unknown; kind?: unknown }[]; error?: unknown } | null;
+        if (!res.ok) throw new Error(typeof b?.error === "string" ? b.error : `HTTP ${res.status}`);
+        const { pics, left } = slidesOfCopy(b?.files ?? [], SWAP_BULK_MAX);
+        if (!pics.length) throw new Error("That post has no pictures.");
+        setDraft((d) => ({ ...d, model: CAROUSEL_ENGINE, pictures: pics.map((p) => picUsed(p, true)) }));
+        toast({
+          kind: "ok",
+          title: `${countOf(pics.length, "slide")} in the bar`,
+          detail: left ? `The first ${SWAP_BULK_MAX}: ${CAROUSEL_NAME} takes at most ${SWAP_BULK_MAX} at once.` : "In the post's order. Nothing is spent until you press Generate.",
+        });
+      })
+      .catch((e: unknown) => toast({ kind: "err", title: "The carousel was not brought over", detail: e instanceof Error ? e.message : String(e) }))
+      .finally(() => setHanding(false));
+  }, [wantCarousel, carouselOn, setDraft]);
   // CSW8: a drag let go on one of her three in Character swap's bar replaces it
   const herReady = useHerDrops((swapOn || videoSwapOn) && !!character, (k, url) => setHer(k, url));
-  const setSwapSettings = (x: SwapSettings) => setDraft((d) => ({ ...d, settings: { ...d.settings, [CHARACTER_SWAP]: { quality: x.quality, shape: x.shape, match: x.match } } }));
+  // CB1: under the engine's own id (Character swap's, or the Carousel's)
+  const setSwapSettings = (x: SwapSettings) => setDraft((d) => ({ ...d, settings: { ...d.settings, [swap.engine]: { quality: x.quality, shape: x.shape, match: x.match } } }));
   const movePic = (from: number, to: number) => setDraft((d) => ({ ...d, pictures: moved(d.pictures, from, to) }));
   // CSW8: a Frame tag in the bar — the frame picker on its reel; the frame picked replaces the picture where it is (its tick kept)
   const reFrame = (pic: StudioPic): (() => void) | null => {
@@ -589,7 +633,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const backTo = (t: Tile, no: number) => {
     setSel(t.key);
     tapped.current = t.key;
-    if (bulkBar) return;
+    // CB1: a slide of a carousel only shows (its set's "Again with these slides" puts the whole carousel back)
+    if (bulkBar || t.set) return;
     getRun(t.id)
       .then((v) => {
         if (tapped.current !== t.key) return;
@@ -697,6 +742,52 @@ function StudioPage({ studio, videoModels }: StudioProps) {
 
   if (!draft) return <div className="bp st st-play" />;
 
+  // CB1: the try on show is a slide of a carousel — its set in slide order (take 1 of each slide, or the take on show)
+  const slideDone = (runId: string) => swapTiles[`${runId}#1`]?.status === "done";
+  /** the set's source slides back in the bar, in order, on the Carousel engine (her and the settings of its runs) */
+  const againSet = (set: CarouselSet) => {
+    const back: StudioPic[] = [];
+    let first: RunView | null = null;
+    for (const s of set.slides) {
+      const v = s.runs[0] ? swapRuns.byId[s.runs[0]] : undefined;
+      if (!v) continue;
+      first ??= v;
+      const pic = readStudioStamp(v.studio)?.pictures[0] ?? (typeof v.inputs.place === "string" ? { url: v.inputs.place, kind: "image" as const, label: "", from: "" } : null);
+      if (pic && !back.some((p) => p.url === pic.url)) back.push(pic);
+    }
+    if (!first || !back.length) return toast({ kind: "err", title: "Its slides were not read yet", detail: "Wait a moment, then press it again." });
+    const d = openedDraft({ studio: first.studio, inputs: first.inputs, model: null, characterId: null }, draft) ?? draft;
+    tapped.current = null;
+    setDraftState({ ...d, model: CAROUSEL_ENGINE, pictures: back.map((p) => picUsed(p, true)) });
+    toast({
+      kind: "ok",
+      title: `${countOf(back.length, "slide")} back in the bar`,
+      detail: `${back.length < set.of ? `${back.length} of ${set.of}: the others are not loaded yet. ` : ""}In slide order, on the Carousel engine. Nothing is spent until you press Generate.`,
+    });
+  };
+  const shownSet = shown?.set ? carouselSetOf(runs.tries, shown.set.set) : null;
+  const setSection =
+    shown && shownSet ? (
+      <CarouselSection
+        set={shownSet.set}
+        of={shownSet.of}
+        loaded={shownSet.loaded}
+        more={runs.more}
+        reading={runs.reading}
+        onOlder={runs.older}
+        onShow={setSel}
+        onAgain={() => againSet(shownSet)}
+        slides={shownSet.slides.map((s): SetSlideView => {
+          const runId = slideRunOf(s, shown.id, slideDone);
+          if (!runId) return { slide: s.slide, key: null, state: "missing", url: null, result: null, on: false };
+          const key = runId === shown.id ? shown.key : `${runId}#1`;
+          const tv = swapTiles[key];
+          const state = tv?.status === "done" ? "done" : tv?.status === "failed" || tv?.status === "cancelled" ? "failed" : "working";
+          return { slide: s.slide, key, state, url: tv?.result ?? tv?.steps[0].url ?? null, result: tv?.result ?? null, on: key === shown.key };
+        })}
+      />
+    ) : null;
+
   // CSW3: the prompt's tag chips — each ticked picture's tag (img1…, vid1…) and what is in that place now
   const tagList = tagsOf(pics);
   const tagRefs = pics.flatMap((p, i) => (tagList[i] ? [{ tag: tagList[i], url: p.url, kind: p.kind }] : []));
@@ -722,17 +813,12 @@ function StudioPage({ studio, videoModels }: StudioProps) {
           {twin ? (
             <Seg label="Wan 3.0 Prime or Wan 3.0" value={draft.model.includes("/wan-3.0-prime/") ? "prime" : "normal"} options={[{ value: "prime", label: "Prime" }, { value: "normal", label: "Normal" }]} onPick={(x) => pickModel(twin[x === "prime" ? 0 : 1])} />
           ) : null}
-          {studio === "image" ? (
-            <Link className="bp-go ghost" href="/studio/carousel" title="Carousel: a photo post made again, slide by slide">
-              Carousel
-            </Link>
-          ) : null}
         </div>
       </header>
       <div className="bp-body">
         <aside className="bp-side" aria-label="What to make" {...bar.barProps}>
           <span className="bp-glass side" aria-hidden />
-          {bar.busy ? <span className="src-busy">Bringing it over…</span> : null}
+          {bar.busy || handing ? <span className="src-busy">Bringing it over…</span> : null}
           <div className="bp-scroll" {...kv.bar}>
             {infoErr ? <div className="bp-err">{infoErr}</div> : null}
             {model?.unsupported ? <div className="bp-err">This model cannot run here: {model.unsupported}</div> : null}
@@ -756,6 +842,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               /* CSW8 · Character swap's pictures: the plain model's panel — the picture (or the reel) to reproduce, her face, bust, body */
               <SwapPics
                 video={videoSwapOn}
+                slides={carouselOn}
                 herName={character?.name ?? null}
                 items={videoSwapOn ? vswap.reels : swap.places}
                 seconds={(url) => (videoSwapOn ? (vswap.secondsOf(url) ?? null) : null)}
@@ -929,6 +1016,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 onMakeVideo={(url) => makeVideo(url, `Try ${shownNo}`, SWAP_NAME)}
                 onSwapAgain={swapView ? swapAgain(swapView, shown.take, shownNo) : async () => {}}
                 onCancel={() => swapCancel(shown.id)}
+                name={shown.set ? `${CAROUSEL_NAME} · slide ${shown.set.slide}/${shown.set.of}` : swapEngineName(shown.model)}
+                set={setSection}
               />
             ) : (
               <>
@@ -962,7 +1051,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                     <div className="bp-emptyout">
                       <span className="ic">{kind === "video" ? Icon.film(26) : Icon.image(26)}</span>
                       <b>Nothing generated yet</b>
-                      <span>{swapOn ? "Pick the engine and her, give it a picture, then Generate." : "Pick the engine and her, add pictures, write the prompt, then Generate. Every try stays below."}</span>
+                      <span>{carouselOn ? "Pick her, put a carousel's slides in the bar, then Generate." : swapOn ? "Pick the engine and her, give it a picture, then Generate." : "Pick the engine and her, add pictures, write the prompt, then Generate. Every try stays below."}</span>
                     </div>
                   ) : shownUrl && v ? (
                     <div className="st-fit">
@@ -1125,7 +1214,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 {strip.map((t) => {
                   const no = list.length - list.indexOf(t);
                   const on = shown?.key === t.key;
-                  const title = `Try ${no} · ${engineLabel(t.model)}${t.template ? ` · ${t.template.name}` : ""}`;
+                  const title = `Try ${no} · ${engineLabel(t.model)}${t.set ? ` · slide ${t.set.slide}/${t.set.of}` : ""}${t.template ? ` · ${t.template.name}` : ""}`;
                   if (t.tool) {
                     const tv = isBrowserTool(t.tool) ? null : tools.viewOf(t.id);
                     const state = tv?.status === "failed" ? "failed" : isBrowserTool(t.tool) || tv?.status === "done" ? "done" : "working";
@@ -1165,6 +1254,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                         ) : (
                           <span className="rs-skel" />
                         )}
+                        {/* CB1: a slide of a carousel, its place in the set */}
+                        {t.set ? <span className="cs-stag">{stripSlideTag(t.set)}</span> : null}
                         <span className="no">{no}</span>
                       </button>
                       </DragTile>

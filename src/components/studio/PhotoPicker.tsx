@@ -19,7 +19,6 @@ import Sheet from "@/components/shell/Sheet";
 import { CAROUSEL_COPY, type StudioPhoto } from "@/components/studio/carouselView";
 import { STUDIO_COPY } from "@/components/studio/studioView";
 import * as St from "@/components/studio/useStudio";
-import * as Car from "@/components/studio/useCarousel";
 import * as Im from "@/components/studio/useImage";
 import { IMAGE_COPY } from "@/components/studio/imageView";
 import type { TrendingItem, TrendingListAnswer } from "@/lib/trending/types";
@@ -66,13 +65,12 @@ export async function readTrendingPosts(): Promise<Tile[]> {
   return out;
 }
 
-/** the store a picked photo goes to: Carousel's, or the Image mode's (the same picker, its own footer) */
+/** the store a picked photo goes to: the Image mode's (CB1, 2026-12-01: the Carousel page, its other user, was removed) */
 const TARGETS = {
-  carousel: { take: Car.takePhoto, takeTrending: Car.takeTrending, upload: Car.uploadPhoto, foot: CAROUSEL_COPY.pickerFoot },
   image: { take: (p: StudioPhoto) => Im.takePhoto(p), takeTrending: Im.takeTrending, upload: Im.uploadPhoto, foot: IMAGE_COPY.pickerFoot },
 } as const;
 
-export default function PhotoPicker({ phone, anchor, current, onClose, target = "carousel", source = "History" }: {
+export default function PhotoPicker({ phone, anchor, current, onClose, target = "image", source = "History" }: {
   phone: boolean; anchor: DOMRect | null; current: string | null; onClose: () => void; target?: keyof typeof TARGETS;
   /** the tab it opens on */
   source?: Source;

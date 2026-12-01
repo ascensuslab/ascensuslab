@@ -26,7 +26,17 @@ import type { RunView, StepView, WorkflowDefinition } from "@/lib/workflows/type
 /** the engine's id in the Studio's draft and stamps (no model of the catalog has a "custom:" id) */
 export const CHARACTER_SWAP = "custom:character-swap";
 export const SWAP_NAME = "Character swap";
-export const isCharacterSwap = (id: string | null | undefined): boolean => id === CHARACTER_SWAP;
+// CB1 (2026-12-01, the owner: "i think we should move the carousel to a engine inside image studio"): Carousel = Character
+// swap in bulk over a carousel's slides, its runs stamped as ONE set (params.studio.carousel, lib/studio/carouselEngine.ts).
+// It runs exactly Character swap's recipe and route per slide, so every place that means "the picture Character swap"
+// takes both ids (isCharacterSwap); isCarouselEngine tells the Carousel apart.
+export const CAROUSEL_ENGINE = "custom:carousel";
+export const CAROUSEL_NAME = "Carousel";
+export const isCarouselEngine = (id: string | null | undefined): boolean => id === CAROUSEL_ENGINE;
+/** the picture Character swap's recipe: Character swap itself, or the Carousel (one swap per slide) */
+export const isCharacterSwap = (id: string | null | undefined): boolean => id === CHARACTER_SWAP || id === CAROUSEL_ENGINE;
+/** the engine's name ("Character swap" · "Carousel") */
+export const swapEngineName = (id: string | null | undefined): string => (isCarouselEngine(id) ? CAROUSEL_NAME : SWAP_NAME);
 
 // ── prices (README 10: one Neon call ≈ $0.05, Depth Anything V2 $0.002, Seedream 5.5 Edit as sent $0.054 — the
 // carousel test of 2026-11-30 paid $0.0626, $0.002 and $0.0536; SAM 3 $0.0055 a picture, the catalog's list price, as
@@ -128,7 +138,7 @@ export const swapPlaces = (d: Pick<StudioDraft, "pictures">): StudioPic[] => use
 /** a bulk press's price: one press per picture, summed. Pure. */
 export const bulkSwapUsd = (pictures: number, tries: number, match: SwapMatch = MATCH_DEFAULT): number => Math.max(0, pictures) * swapPressUsd(tries, match);
 /** the words when the place is full ("Character swap takes at most 20 pictures at once") */
-export const bulkFull = (what: "pictures" | "reels"): string => `${SWAP_NAME} takes at most ${SWAP_BULK_MAX} ${what} at once. Remove one first.`;
+export const bulkFull = (what: "pictures" | "reels" | "slides", name: string = SWAP_NAME): string => `${name} takes at most ${SWAP_BULK_MAX} ${what} at once. Remove one first.`;
 /** "1 picture" · "3 reels" · "6 tries" */
 export const countOf = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 /** Generate's words: "Generate", "Generate 6" when a press makes several tries; on its way "Sending 3/6". Pure. */
@@ -164,15 +174,23 @@ export type SwapRequest = {
   look?: StoredLook | null;
   reuse?: SwapReuse;
   from?: SwapStampPart["from"];
+  /** CB1: the engine the stamp names (Character swap's, or the Carousel's); absent = Character swap */
+  engine?: string;
+  /** CB1: a Carousel press — the set this run is a slide of (params.studio.carousel) */
+  carousel?: CarouselStamp | null;
 };
+/** CB1: params.studio.carousel — the set a Carousel press's runs share, this run's slide (1-based) and how many */
+export type CarouselStamp = { set: string; slide: number; of: number };
 /** the POST /api/studio/swap body: the inputs, her, the note, the Studio's stamp. Pure. */
-export function swapBody(r: SwapRequest): { id: string; inputs: Record<string, unknown>; characterId: string; note: string; studio: StudioStamp & { swap: SwapStampPart } } {
+export function swapBody(r: SwapRequest): { id: string; inputs: Record<string, unknown>; characterId: string; note: string; studio: StudioStamp & { swap: SwapStampPart; carousel?: CarouselStamp } } {
   const reuse = r.reuse ?? {};
   const reused = REUSE_KEYS.filter((k) => !!reuse[k]);
+  const engine = r.engine && isCharacterSwap(r.engine) ? r.engine : CHARACTER_SWAP;
+  const slide = r.carousel ? ` · slide ${r.carousel.slide} of ${r.carousel.of}` : "";
   return {
     id: r.id,
     characterId: r.characterId,
-    note: `Studio · ${SWAP_NAME}${r.from ? ` · again from try ${r.from.no}` : ""}`,
+    note: `Studio · ${swapEngineName(engine)}${slide}${r.from ? ` · again from try ${r.from.no}` : ""}`,
     inputs: {
       place: r.place.url,
       characterId: r.characterId,
@@ -186,7 +204,7 @@ export function swapBody(r: SwapRequest): { id: string; inputs: Record<string, u
     },
     studio: {
       v: 1,
-      model: CHARACTER_SWAP,
+      model: engine,
       prompt: "",
       pictures: [{ url: r.place.url, kind: "image", label: r.place.label, from: r.place.from }],
       settings: { quality: r.settings.quality, shape: r.settings.shape, match: r.settings.match },
@@ -194,6 +212,7 @@ export function swapBody(r: SwapRequest): { id: string; inputs: Record<string, u
       template: null,
       edited: false,
       swap: { tries: r.tries, ...(r.from ? { from: r.from } : {}), ...(reused.length ? { reused } : {}) },
+      ...(r.carousel ? { carousel: r.carousel } : {}),
     },
   };
 }

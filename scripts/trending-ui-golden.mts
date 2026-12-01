@@ -987,12 +987,13 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   ], ["wan", "wan", "wan", "carousel", null, "Open in the Studio", null]);
 
   // §4.5 Open in the Studio
-  check("(r) §4.5 Open: Wan 3.0 → the reels in the set's order, for, src (the bulk); one reel → the single screen; Image → the first photo (its address); Carousel → the first post", [
+  // CB1 REPIN (2026-12-01): Carousel → the Image Studio's Carousel engine with the post's slides (the Carousels page was removed)
+  check("(r) §4.5 Open: Wan 3.0 → the reels in the set's order, for, src (the bulk); one reel → the single screen; Image → the first photo (its address); Carousel → the first post on the Image Studio's Carousel engine", [
     PM.openHrefOf(PM.setShapeOf(reels(3)), "wan", "c-elena", "trending"), PM.openHrefOf(mix, "wan", "c-elena", "saved"), PM.openHrefOf(PM.setShapeOf(reels(1)), "wan", "c-elena", "trending"),
     PM.openHrefOf(PM.setShapeOf(pics(2)), "image", "c-isa", "saved"), PM.openHrefOf(PM.setShapeOf(posts(2)), "carousel", null, "saved"), PM.openHrefOf(s7, "seedance", null, "trending"),
   ], [
     "/studio/wan?reels=-200%3A0,-200%3A1,-200%3A2&for=c-elena&src=trending", "/studio/wan?reels=-200%3A0,-200%3A1,-200%3A2,-200%3A3,-200%3A4&for=c-elena&src=saved", "/studio/wan?reel=-200%3A0&for=c-elena",
-    "/studio/image?photo=trending%3A-300%3A50%231&for=c-isa", "/studio/carousel?photo=trending%3A-300%3A0", null,
+    "/studio/image?photo=trending%3A-300%3A50%231&for=c-isa", "/studio/images?engine=carousel&carousel=-300%3A0", null,
   ]);
   check("(r) For's default (the Copy sheet's rule): a pick of ours → the shared For → the filter → the last used → the first", [
     PM.panelCharacterOf({ picked: "c-isa", forIds: ["c-elena"], hint: null, last: null, ids: ["c-elena", "c-isa"] }),

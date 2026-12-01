@@ -53,7 +53,6 @@ const { registry } = await import("@/lib/workflows/nodes");
 const { BUILTINS } = await import("@/lib/workflows/builtins");
 const WQ = await import("@/lib/workflows/quote");
 const SV = { ...(await import("@/components/studio/studioView")), ...(await import("@/components/studio/prepareView")) };
-const CV = await import("@/components/studio/carouselView");
 const PV = await import("@/components/run/popoverView");
 const RS = await import("@/components/run/runSheetView");
 const MV = await import("@/components/models/modelsView");
@@ -194,7 +193,7 @@ const carQuoted = await WQ.quoteSteps(carEst, { key: "k", keyId: "kid", def: car
 const edit = carQuoted.steps.find((s) => s.key === "edit")!;
 check("D Carousel: one quote for the slide (its priced fields), × 8 slides = $0.224", asked.length === 1 && asked[0].model === NANO && edit.usd === 0.224 && edit.quoted === true, { asked, edit });
 check("D Carousel: the words end \"· quoted on your key $0.028 × 8\"", edit.text.endsWith("· quoted on your key $0.028 × 8"), edit.text);
-check("D Carousel: the Studio reads $0.028 a slide and quoted", CV.slideRateFromEstimate(carQuoted, 8) === 0.028 && CV.slideQuotedFromEstimate(carQuoted) === true);
+// CB1 (2026-12-01): "the Studio reads $0.028 a slide" went with the Carousel page (removed; the MCP's quote above stays)
 
 asked.length = 0;
 const noModel = { ...sdEst, steps: sdEst.steps.filter((s) => s.kind !== "model") };
@@ -296,9 +295,7 @@ check("F Studio · Seedance (partial): 720p · quoted on your key ≈ $1.27 · 7
 const fp = SV.priceOf(wanModel, { clipSeconds: 10, settings: { ...st(wanModel, "720p"), duration: "auto" }, rate: null, hasPrompt: true, quote: wanQuote });
 check("F Studio first paint (no dry run yet): the fallback rate, the old words (never \"quoted\")", fp.breakdown === "720p · 10 s × $0.126 · on your key" && !fp.quoted, fp.breakdown);
 check("F Studio · a prompt missing still says so", SV.priceOf(wanModel, { clipSeconds: 10, settings: { ...st(wanModel, "720p"), duration: "auto" }, rate: 0.126, hasPrompt: false, quote: wanQuote }).breakdown.endsWith("· Run needs a prompt"));
-const cp = CV.carouselPriceOf({ n: 8, hasPhoto: true, rate: 0.028, quoted: true });
-check("F Carousel: 8 slides × $0.028 · Nano Banana 2 · quoted on your key, Run ≈ $0.23", cp.breakdown === "8 slides × $0.028 · Nano Banana 2 · quoted on your key" && cp.runPrice === "≈ $0.23", cp);
-check("F Carousel unquoted: the old words", CV.carouselPriceOf({ n: 8, hasPhoto: true, rate: 0.028 }).breakdown === "8 slides × $0.028 · Nano Banana 2 · on your key");
+// CB1 (2026-12-01): the Carousel page's price row (carouselPriceOf) went with the page
 const lines = PV.estimateLines(wanQuoted.steps as Any, [{ key: "video", kind: "model", name: "Wan 3.0 Prime", bySeconds: true }], 2, [10, 12]);
 check("F Run popover: \"Wan 3.0 Prime · 22 s × $0.126 · quoted on your key\" $2.77", lines.lines[0]?.label === "Wan 3.0 Prime · 22 s × $0.126 · quoted on your key" && lines.lines[0].amount === "$2.77" && lines.lines[0].quoted === true, lines.lines);
 const unq = PV.estimateLines(wanEst.steps as Any, [{ key: "video", kind: "model", name: "Wan 3.0 Prime", bySeconds: true }], 1, [10]);
@@ -310,7 +307,7 @@ check("F run sheet: the note says \"quoted on your key\"", cv.note === "720p · 
 const mModel = { ...pseudo(WAN), fields: [{ name: "duration", kind: "select", default: 5 }] } as Any;
 const mv = MV.costView(mModel, wanQ, { duration: 10 } as Any);
 check("F Models page: the note ends \"· quoted on your key\", the big figure exact", mv.big === "$1.26" && mv.note.endsWith("· quoted on your key"), mv);
-const words = [wp.breakdown, wp.tip, sp.breakdown, sp.tip, cp.breakdown, cp.tip, lines.lines[0]?.label, cv.note, mv.note, sdQuoted.text, wanQuoted.text, edit.text];
+const words = [wp.breakdown, wp.tip, sp.breakdown, sp.tip, lines.lines[0]?.label, cv.note, mv.note, sdQuoted.text, wanQuoted.text, edit.text];
 check("F no word of F names the provider", !words.some((w) => PROVIDER.test(String(w ?? ""))), words);
 
 console.log(`${pass}/${pass + fails.length} quote checks OK`);

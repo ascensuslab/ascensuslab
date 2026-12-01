@@ -4,9 +4,9 @@
 // scripts/studio-ui-golden.mts pins it on three REAL rows (scripts/fixtures/studio/).
 //   - studioTargetOf(row): which outputs open in the Studio, and where — a Qwen 2.1 swap → Image; a Wan 3.0 video (an old
 //     bar row: params.job + params.uploads; a workflow's model row: params.run with the workflow stamp / its references)
-//     → Video, one person only; a carousel slide → Carousel (the photo, the plan, her face — the slides are made again);
+//     → Video, one person only; a carousel slide → null (CB1, 2026-12-01: the Carousel page was removed);
 //     anything else (an upscale, Seedance, a raw run of another model, a row that holds no prompt) → null (the row hidden)
-//   - imageFromRow / videoFromRow / carouselFromRow: the row (+ its run view when it has one) → the draft's fields,
+//   - imageFromRow / videoFromRow: the row (+ its run view when it has one) → the draft's fields,
 //     EXACTLY what the model received: the same picture per slot (by URL — a picture no longer in her set still shows,
 //     marked "from the run"), the same clothing / outfit or none, the extras / props with their labels, the settings
 //     (the exact seed), the prompt byte for byte as sent (sentPromptOf). A fact the row does not hold is left empty and
@@ -23,12 +23,11 @@
 //                            step), the prompt, the model's settings)
 
 import { runShortId } from "@/lib/displayIds";
-import { readPlan, type CarouselPlan } from "@/lib/carousel/types";
 import { EXTRA_ROLE, allAssetsOf, extraLabelOf, type CharacterAsset, type CharacterRole, type CharacterWithAssets } from "@/lib/characters";
 import { pickOfAsset, ROLES, type Picks, type RolePick } from "@/components/studio/prepareView";
 import { modeHref, type Background, type Prop, type Settings, type StudioClip, type StudioMode } from "@/components/studio/studioView";
 import type { Clothing, Extra, HerExtra, ImageSettings } from "@/components/studio/imageView";
-import { planStateOf, type PlanState, type StudioPhoto } from "@/components/studio/carouselView";
+import type { StudioPhoto } from "@/components/studio/carouselView";
 import { editModelOf, type EditModelKey } from "@/lib/imageEdit/models";
 import { isEditNote } from "@/lib/edit/edit";
 import { isStudioNote } from "@/lib/studio/play";
@@ -213,9 +212,11 @@ export function studioTargetOf(r: FromRow | null | undefined, o: { workflowRef?:
   if (made) return made;
   const p = paramsOf(r);
   const runId = workflowRunOf(p);
-  if (builtinOf(o.workflowRef) === "carousel" && runId) return target("carousel", runId);
+  // CB1 (2026-12-01): a carousel slide (builtin:carousel, or an older carousel row) has no Studio to open in any more —
+  // the one-photo Carousel page was removed (the owner chose Drop it, 12-01 15:15Z); History's run page still shows the set
+  if (builtinOf(o.workflowRef) === "carousel" && runId) return null;
   const kind = rowKindOf(r);
-  if (!kind) return null;
+  if (!kind || kind === "carousel") return null;
   if (kind === "edit") {
     const m = editModelOf(str((p.run as Obj).model));
     return { ...target("image", r.id.toLowerCase()), hint: OPEN_COPY.hintEdit(m?.label ?? "the model") };
@@ -227,7 +228,8 @@ const target = (mode: StudioMode, from: string): StudioTarget => ({ mode, from, 
 export function studioTargetOfRun(o: { id: string; slug: string | null; batch: boolean }): StudioTarget | null {
   if (o.batch || !UUID_RE.test(o.id)) return null;
   const b = builtinOf(o.slug);
-  const mode: StudioMode | null = b === "image" || b === "image-edit" ? "image" : b === "video" ? "video" : b === "carousel" ? "carousel" : null;
+  // CB1: a builtin:carousel run has none (the Carousel page was removed)
+  const mode: StudioMode | null = b === "image" || b === "image-edit" ? "image" : b === "video" ? "video" : null;
   return mode ? target(mode, o.id.toLowerCase()) : null;
 }
 
@@ -550,50 +552,6 @@ export function videoFromRow(r: FromRow, view: FromView | null, c: CharacterWith
   return { ...out, opened: { rowId: r.id.toLowerCase(), runId, href: openedHrefOf(runId, !!wfRun), kind, prompt, sig, notes, characterName: c?.name ?? name } };
 }
 
-// ── Carousel (a slide: the photo, the plan, her face — the slides are made again, not the poses) ─────────────────────
-export type CarouselFromRow = { photo: StudioPhoto; characterId: string | null; faceAssetId: string | null; plan: PlanState; opened: Opened };
-/** a carousel slide row (params.carousel), or a carousel workflow run's view (its inputs) */
-export function carouselFromRow(r: FromRow | null, view: FromView | null, c: CharacterWithAssets | null): CarouselFromRow | { error: string } {
-  let photoUrl = "";
-  let characterId: string | null = null;
-  let face: string | null = null;
-  let plan: CarouselPlan | null = null;
-  let runId = "";
-  let workflow = false;
-  let name = "";
-  const vin = view && isObj(view.inputs) ? view.inputs : null;
-  if (vin && builtinOf(view?.workflow?.slug) === "carousel") {
-    photoUrl = str(vin.photo);
-    characterId = str(vin.characterId) || null;
-    face = str(vin.faceAssetId) || null;
-    plan = readPlan(vin.plan);
-    runId = view!.id;
-    workflow = true;
-  } else if (r) {
-    const p = paramsOf(r);
-    const car = isObj(p.carousel) ? p.carousel : null;
-    if (!car) {
-      const k = rowKindOf(r);
-      return { error: k ? OPEN_COPY.wrongMode(MODE_WORD[MODE_OF[k]]) : OPEN_COPY.cannot };
-    }
-    photoUrl = str(car.photoUrl);
-    characterId = r.character_id ?? null;
-    face = str(car.faceAssetId) || null;
-    plan = readPlan(car.plan);
-    name = str(car.characterName);
-    const wf = workflowRunOf(p);
-    runId = wf ?? r.id.toLowerCase(); // an old slide row: the row itself (History opens it by its id)
-    workflow = !!wf;
-  }
-  if (!photoUrl) return { error: OPEN_COPY.cannot };
-  const notes: string[] = [];
-  if (!c) notes.push(OPEN_COPY.charGone(name));
-  const photo: StudioPhoto = { url: photoUrl, source: "history", id: null, title: c?.name ?? name, runId, characterId };
-  return {
-    photo, characterId, faceAssetId: face, plan: planStateOf(plan),
-    opened: { rowId: r?.id ?? null, runId, href: openedHrefOf(runId, workflow), kind: "carousel", prompt: "", sig: "", notes, characterName: c?.name ?? name },
-  };
-}
 
 /** a run view → the row of its paid step (the model / gpu step's generation — the newest attempt), else null */
 export function paidRowOfView(view: FromView): string | null {

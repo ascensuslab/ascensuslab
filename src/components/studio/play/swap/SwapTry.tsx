@@ -14,8 +14,10 @@
 // what it was made from beside it); Neon's row names the match and, when she has no look of her own, says Aria's was
 // used; "Sent to Neon" shows the pictures it saw and the template's words; Write again sends Neon's call as it was — a Template
 // picked (CSW3's menu) replaces only what Neon is asked; the match's instructions and pictures stay.
+// CB1 (2026-12-01): a slide of a Carousel press — the header names the engine and the slide ("Carousel · slide 2/5"), and
+// the side column opens with the set (`set`: ./CarouselSet.tsx).
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { DownloadButton, Icon } from "@/components/blueprints/bits";
 import { toast } from "@/components/ui/feedback";
 import { readStudioStamp } from "@/lib/studio/play";
@@ -50,6 +52,10 @@ export type SwapTryProps = {
   /** a new try with what it reuses; the words for its toast */
   onSwapAgain: (reuse: SwapReuse) => Promise<void>;
   onCancel: () => void;
+  /** CB1: the engine's words in the header ("Character swap", "Carousel · slide 2/5") */
+  name?: string;
+  /** CB1: the Carousel section on top of the side column (a slide of a set) */
+  set?: ReactNode;
 };
 
 /** a text on the stage, editable, the words that differ from the try's marked (--m-mark): a highlighted copy under a
@@ -145,7 +151,7 @@ export default function SwapTry(p: SwapTryProps) {
       <>
         <div className="hd">
           <b>Try {p.no}</b>
-          <span className="st">Character swap · {p.when}</span>
+          <span className="st">{p.name ?? "Character swap"} · {p.when}</span>
         </div>
         <div className="st-view">
           <div className="stage">
@@ -384,7 +390,7 @@ export default function SwapTry(p: SwapTryProps) {
       <div className="hd">
         <b>Try {p.no}</b>
         <span className="st">
-          Character swap{p.characterName ? ` · ${p.characterName}` : ""} · {p.when}
+          {p.name ?? "Character swap"}{p.characterName ? ` · ${p.characterName}` : ""} · {p.when}
         </span>
         <span className="sp" />
         {running ? (
@@ -403,6 +409,7 @@ export default function SwapTry(p: SwapTryProps) {
       <div className="st-view with-info">
         <div className="stage">{stage}</div>
         <aside className="st-info cs-side" aria-label={`Try ${p.no}: its steps`}>
+          {p.set ?? null}
           <div className="cs-steps">
             <div className="cs-shd">
               <span className="k">{t.steps.length} steps</span>
