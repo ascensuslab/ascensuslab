@@ -1,0 +1,42 @@
+// A Trending reel or picture brought into the Studio's bar (2026-12-01 — Bartolic: "drag and drop straight up from
+// trending"; kept from the rolled-back Create · Studio patch, used by CSW2's sources). The agency's files are on its
+// storage, and the models only get ours, so a drop (or + on a tile) copies it over first. Nothing is spent. CLIENT:
+//   a reel    → POST /api/studio/clip { reel_id } (the store's shared copy when there is one, as the Add sheet does);
+//               longer than `maxSeconds` → POST /api/video/trim (a copy of its first seconds; the reel stays whole)
+//   a picture → POST /api/trending/copy { id, media: [slide] } (the original, byte for byte; reused when there)
+
+import { slideTag, type TrendingDrop } from "@/lib/studio/source";
+import type { StudioPic } from "@/lib/studio/play";
+
+async function post<T>(url: string, body: unknown, what: string): Promise<T> {
+  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const b = (await res.json().catch(() => null)) as (T & { error?: unknown }) | null;
+  if (!res.ok || !b) throw new Error(`${what}: ${typeof b?.error === "string" ? b.error : `HTTP ${res.status}`}`);
+  return b;
+}
+
+/** the words a brought-over picture carries (its label and where from) */
+export function trendingPicWords(t: Pick<TrendingDrop, "kind" | "slide" | "handle" | "slides">, trimmedTo: number | null = null): { label: string; from: string } {
+  const from = t.handle ? `@${t.handle}` : "Trending";
+  if (t.kind === "video") return { label: trimmedTo ? `Reel · first ${trimmedTo} s` : "Reel", from };
+  return { label: t.slides && t.slides > 1 ? slideTag(t.slide, t.slides) : t.slide > 0 ? `Slide ${t.slide + 1}` : "Picture", from };
+}
+
+/** the reel or picture, now on our storage, as a picture of the page */
+export async function bringTrending(t: TrendingDrop, opts: { maxSeconds?: number | undefined } = {}): Promise<StudioPic> {
+  if (t.kind === "video") {
+    const clip = await post<{ url?: string; seconds?: number }>("/api/studio/clip", { reel_id: t.id }, "The reel could not be brought over");
+    if (!clip.url) throw new Error("The reel could not be brought over.");
+    const max = opts.maxSeconds;
+    if (max && (clip.seconds ?? 0) > max) {
+      const cut = await post<{ url?: string }>("/api/video/trim", { url: clip.url, start: 0, seconds: max }, `The reel could not be cut to ${max} s`);
+      if (!cut.url) throw new Error(`The reel could not be cut to ${max} s.`);
+      return { url: cut.url, kind: "video", ...trendingPicWords(t, max) };
+    }
+    return { url: clip.url, kind: "video", ...trendingPicWords(t) };
+  }
+  const d = await post<{ files?: { url?: string }[] }>("/api/trending/copy", { id: t.id, media: [t.slide] }, "The picture could not be brought over");
+  const url = d.files?.[0]?.url;
+  if (!url) throw new Error("The picture could not be brought over.");
+  return { url, kind: "image", ...trendingPicWords(t) };
+}

@@ -9,7 +9,7 @@ import { readModelInfo } from "@/lib/models/readInfo";
 import { SWAP_MODEL } from "@/lib/characterSwap/definition";
 import {
   CHARACTER_SWAP, herThree, readSwapSettings, swapBlocked, swapBody, swapPlace, swapPressUsd, swapQualitiesOf, swapSize,
-  type SwapQuality, type SwapReuse,
+  type HerThree, type SwapQuality, type SwapReuse,
 } from "@/lib/studio/characterSwap";
 import type { StudioDraft, StudioPic } from "@/lib/studio/play";
 import { readStudioStamp } from "@/lib/studio/play";
@@ -21,10 +21,12 @@ import { startSwap } from "./useSwapViews";
 
 type Opt = { value: string | number; label: string };
 
-export function useSwapPress({ on, draft, character, placeSize, add, select }: {
+export function useSwapPress({ on, draft, character, herSwap, placeSize, add, select }: {
   on: boolean;
   draft: StudioDraft | null;
   character: CharacterWithAssets | null;
+  /** CSW2: her pictures replaced for this bar only (picked in Her photos), over the character's own */
+  herSwap?: Partial<HerThree>;
   /** the picture's size (undefined = still reading, null = none) */
   placeSize: { w: number; h: number } | null | undefined;
   add: (t: StudioTry) => void;
@@ -46,7 +48,7 @@ export function useSwapPress({ on, draft, character, placeSize, add, select }: {
   const settings = readSwapSettings(draft?.settings[CHARACTER_SWAP]);
   const qualities: SwapQuality[] = useMemo(() => (options?.length ? swapQualitiesOf(options) : ["1K", "2K", "4K"]), [options]);
   const place = draft ? swapPlace(draft) : null;
-  const her = useMemo(() => herThree(character), [character]);
+  const her = useMemo(() => ({ ...herThree(character), ...herSwap }), [character, herSwap]);
   const size = options ? swapSize(options, settings, placeSize ?? null) : null;
   const tries = draft?.tries ?? 1;
   const blocked =

@@ -1,0 +1,374 @@
+"use client";
+
+// The right side showing a source (CSW2 — the handoff's README 2, screen 01): Trending, Saved, Her photos or Templates
+// as a feed in Output's place, edge to edge — a filter row (44 px), then flush 9:16 tiles, 6 across at 1440, 2 px apart.
+// A tile drags into the bar, or + (hover / keyboard focus; always on the phone, where a tap on the tile is + too) puts
+// it there (./useBar.tsx). Each feed mounts the first time it is shown and stays, so it keeps its scroll place.
+//   Trending  — the Trending Hub's data (useTrending, the Hub's own hook): Reels | Carousels with their counts, its
+//               status as the menu (Newest = all, To do, Done; the feed has one order, newest first); Carousels in the
+//               Image Studio and Reels in the Video Studio at first, then the last choice per Studio
+//   Saved     — the Saved folders' reels, carousels and slides (the Add sheet's reader, readSavedList), a folder menu
+//   Her photos, Templates — the picked character's pictures and templates (characterPictureGroups, as the Add tabs had)
+// A click on one of her three in Character swap's bar opens Her photos to pick the one that replaces it (`herFor`).
+
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { CharacterWithAssets } from "@/lib/characters";
+import { characterPictureGroups } from "@/lib/blueprints/model";
+import { kindOfUrl, type StudioKind, type StudioPic } from "@/lib/studio/play";
+import { HER_LABELS, type HerThree } from "@/lib/studio/characterSwap";
+import { defaultTrendingKind, reelLength, type BarItem, type SourceKey, type TrendingDrop, type TrendingKind } from "@/lib/studio/source";
+import type { TrendingItem } from "@/lib/trending/types";
+import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import { useKindTotal, useTrending } from "@/components/trending/useTrending";
+import { readSavedList, useSavedTree } from "@/components/saved/useSaved";
+import { folderChoicesOf } from "@/components/saved/savedView";
+import VideoStill from "@/components/ui/VideoStill";
+import { Icon, Menu } from "@/components/blueprints/bits";
+import { toast } from "@/components/ui/feedback";
+import { useBar, useDragItem } from "./useBar";
+import "./source.css";
+
+type Feed = Exclude<SourceKey, "output">;
+
+/** a Trending item (or one of its slides) as the bar takes it */
+export function dropOfItem(it: TrendingItem, slide = 0): TrendingDrop | null {
+  const m = it.media[slide];
+  if (!m?.url) return null;
+  return {
+    id: it.id,
+    slide,
+    kind: m.kind === "video" ? "video" : "image",
+    handle: it.author_handle.replace(/^@/, ""),
+    poster: m.poster_url || null,
+    seconds: m.duration_seconds && m.duration_seconds > 0 ? m.duration_seconds : null,
+    slides: it.type === "carousel" ? it.media.length : null,
+  };
+}
+
+/** one tile of a feed: its picture (a reel's still), a word at its top right, + at its bottom right */
+function Tile({ k, item, still, video, top, label, contain, onPlus, plusLabel }: {
+  k: string;
+  item: BarItem;
+  /** the picture shown (and lifted) */
+  still: string | null;
+  /** a reel: its file (the still is its poster) */
+  video?: string | null;
+  top?: string | null;
+  label: string;
+  contain?: boolean;
+  /** + (null = puts it in the bar) */
+  onPlus?: () => void;
+  plusLabel?: string;
+}) {
+  const bar = useBar();
+  const d = useDragItem(onPlus ? null : item, k, still);
+  const plus = onPlus ?? (() => bar.land(item));
+  return (
+    <div
+      className={`src-tile${d.lifted ? " src" : ""}${contain ? " contain" : ""}`}
+      role="group"
+      aria-label={label}
+      onClick={bar.phone || onPlus ? plus : undefined}
+      {...d.props}
+    >
+      {video ? (
+        <VideoStill src={video} poster={still} thumbWidth={400} hoverPlay={false} className="src-media" />
+      ) : still ? (
+        // eslint-disable-next-line @next/next/no-img-element -- a feed's picture, lazy; never re-encoded
+        <img className="src-media" src={still} alt="" loading="lazy" decoding="async" draggable={false} onError={thumbFallback} />
+      ) : null}
+      {top ? <span className="dur">{top}</span> : null}
+      <button
+        type="button"
+        className="use"
+        aria-label={plusLabel ?? "Put it in the bar"}
+        title={plusLabel ?? "Put it in the bar"}
+        onClick={(e) => {
+          e.stopPropagation();
+          plus();
+        }}
+      >
+        {Icon.plus(14)}
+      </button>
+    </div>
+  );
+}
+
+/** a picture of ours as a tile (her photos, templates) */
+const ownStill = (url: string) => (kindOfUrl(url) === "video" ? null : thumbUrl(url, 400));
+
+function Grid({ children, more, onMore }: { children: React.ReactNode; more?: boolean; onMore?: () => void }) {
+  const end = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!more || !onMore || !end.current) return;
+    const io = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && onMore(), { rootMargin: "600px" });
+    io.observe(end.current);
+    return () => io.disconnect();
+  }, [more, onMore]);
+  return (
+    <>
+      <div className="src-grid">{children}</div>
+      {more ? <div ref={end} className="src-more" aria-hidden /> : null}
+    </>
+  );
+}
+const Skels = ({ n = 12 }: { n?: number }) => (
+  <div className="src-grid">
+    {Array.from({ length: n }, (_, i) => (
+      <span key={i} className="src-tile skel">
+        <span className="rs-skel" />
+      </span>
+    ))}
+  </div>
+);
+
+const HINT = "Drag one into the bar, or press + on it";
+const Hint = () => {
+  const bar = useBar();
+  return <span className="src-hint">{bar.phone ? "Press + to put one in the bar" : HINT}</span>;
+};
+
+// ── Trending ──
+const kindKey = (studio: StudioKind) => `studio-src:v1:${studio}:trending-kind`;
+const STATUS_OPTS = [
+  { value: "all", label: "Newest" },
+  { value: "todo", label: "To do" },
+  { value: "done", label: "Done" },
+] as const;
+type Status = (typeof STATUS_OPTS)[number]["value"];
+
+function TrendingFeed({ studio }: { studio: StudioKind }) {
+  const [kind, setKindState] = useState<TrendingKind>(() => {
+    try {
+      const v = window.localStorage.getItem(kindKey(studio));
+      return v === "reel" || v === "carousel" ? v : defaultTrendingKind(studio);
+    } catch {
+      return defaultTrendingKind(studio);
+    }
+  });
+  const setKind = (k: TrendingKind) => {
+    setKindState(k);
+    try {
+      window.localStorage.setItem(kindKey(studio), k);
+    } catch {
+      // this visit only
+    }
+  };
+  const [status, setStatus] = useState<Status>("all");
+  const filters = useMemo(() => ({ type: kind, status }), [kind, status]);
+  const feed = useTrending({ kind: "trending", filters });
+  const other = useKindTotal(kind === "reel" ? "carousel" : "reel");
+  const items = feed.items;
+  const here = items ? (feed.hasMore ? Math.max(feed.total, items.length) : items.length) : null;
+  const count = (k: TrendingKind) => (k === kind ? here : other);
+  return (
+    <>
+      <div className="src-fbar">
+        <div className="bp-seg src-kind" role="group" aria-label="Kind">
+          {(["reel", "carousel"] as const).map((k) => (
+            <button key={k} type="button" aria-pressed={k === kind} className={k === kind ? "on" : undefined} onClick={() => setKind(k)}>
+              {k === "reel" ? "Reels" : "Carousels"}
+              {count(k) !== null ? <span className="n">{count(k)!.toLocaleString("en-US")}</span> : null}
+            </button>
+          ))}
+        </div>
+        <Menu label="Which" value={status} options={STATUS_OPTS.map((o) => ({ value: o.value, label: o.label }))} onPick={(v) => setStatus(v as Status)} />
+        <span className="sp" />
+        <Hint />
+      </div>
+      {feed.error && !items ? (
+        <div className="src-note">
+          Trending could not be read: {feed.error}{" "}
+          <button type="button" className="lnk" onClick={feed.reload}>
+            Retry
+          </button>
+        </div>
+      ) : !items ? (
+        <Skels />
+      ) : !items.length ? (
+        <div className="src-note">No {kind === "reel" ? "reels" : "carousels"} in Trending {status === "all" ? "yet" : `marked ${status === "todo" ? "to do" : "done"}`}.</div>
+      ) : (
+        <Grid more={feed.hasMore} onMore={feed.loadMore}>
+          {items.map((it) => {
+            const t = dropOfItem(it);
+            if (!t) return null;
+            const m = it.media[0];
+            const len = reelLength(t.seconds);
+            return t.kind === "video" ? (
+              <Tile key={it.id} k={`tr:${it.id}`} item={{ from: "trending", t }} still={m.poster_url || null} video={m.url} top={len} label={`A trending reel${len ? `, ${len}` : ""}`} />
+            ) : (
+              <Tile key={it.id} k={`tr:${it.id}`} item={{ from: "trending", t }} still={m.url} top={t.slides && t.slides > 1 ? `${t.slides} slides` : null} label={`A trending carousel${t.slides ? `, ${t.slides} slides` : ""}`} />
+            );
+          })}
+        </Grid>
+      )}
+    </>
+  );
+}
+
+// ── Saved ──
+function SavedFeed() {
+  const tree = useSavedTree();
+  const choices = useMemo(() => folderChoicesOf(tree.folders ?? []), [tree.folders]);
+  const [folder, setFolder] = useState("");
+  const [got, setGot] = useState<{ folder: string; tiles: { key: string; t: TrendingDrop; still: string | null; video: string | null }[] } | null>(null);
+  useEffect(() => {
+    let live = true;
+    readSavedList(folder || null, true, { limit: 200 })
+      .then((a) => {
+        if (!live) return;
+        const tiles = a.entries.flatMap((e) => {
+          const t = dropOfItem(e.item, e.slide ?? 0);
+          const m = e.item.media[e.slide ?? 0];
+          if (!t || !m) return [];
+          // a slide saved alone is one picture of its post
+          const one = e.slide !== null ? { ...t, slides: e.item.media.length } : t;
+          return [{ key: `${e.item.id}:${e.slide ?? ""}`, t: one, still: m.kind === "video" ? m.poster_url || null : m.url, video: m.kind === "video" ? m.url : null }];
+        });
+        setGot({ folder, tiles });
+      })
+      .catch((e: unknown) => {
+        if (!live) return;
+        setGot({ folder, tiles: [] });
+        toast({ kind: "err", title: "Saved could not be read", detail: e instanceof Error ? e.message : String(e) });
+      });
+    return () => {
+      live = false;
+    };
+  }, [folder]);
+  const tiles = got && got.folder === folder ? got.tiles : null;
+  return (
+    <>
+      <div className="src-fbar">
+        <Menu label="Saved folder" value={folder} options={[{ value: "", label: "Every folder" }, ...choices.map((c) => ({ value: c.id, label: c.label, indent: c.level - 1 }))]} onPick={setFolder} />
+        {tiles ? <span className="src-count">{tiles.length.toLocaleString("en-US")}</span> : null}
+        <span className="sp" />
+        <Hint />
+      </div>
+      {!tiles ? (
+        <Skels />
+      ) : !tiles.length ? (
+        <div className="src-note">Nothing saved in this folder yet.</div>
+      ) : (
+        <Grid>
+          {tiles.map((x) => {
+            const len = x.t.kind === "video" ? reelLength(x.t.seconds) : null;
+            const top = len ?? (x.t.slides && x.t.slides > 1 ? (x.key.endsWith(":") ? `${x.t.slides} slides` : `${x.t.slide + 1} of ${x.t.slides}`) : null);
+            return <Tile key={x.key} k={`sv:${x.key}`} item={{ from: "trending", t: x.t }} still={x.still} video={x.video} top={top} label={x.t.kind === "video" ? `A saved reel${len ? `, ${len}` : ""}` : "A saved picture"} />;
+          })}
+        </Grid>
+      )}
+    </>
+  );
+}
+
+// ── Her photos, Templates ──
+function HerFeed({ which, character, onPickHer, herFor, onHer, onHerCancel }: {
+  which: "her" | "templates";
+  character: CharacterWithAssets | null;
+  onPickHer: () => void;
+  herFor: keyof HerThree | null;
+  onHer: (k: keyof HerThree, url: string) => void;
+  onHerCancel: () => void;
+}) {
+  const groups = useMemo(() => characterPictureGroups(character), [character]);
+  const list = which === "her" ? groups.pictures : groups.templates;
+  const picking = which === "her" ? herFor : null;
+  const word = which === "her" ? "pictures" : "templates";
+  return (
+    <>
+      <div className="src-fbar">
+        {character ? <b className="src-who">{character.name}</b> : null}
+        {character ? <span className="src-count">{list.length}</span> : null}
+        <span className="sp" />
+        {picking ? (
+          <>
+            <span className="src-hint on">Pick her {HER_LABELS[picking].name.toLowerCase()} for this bar</span>
+            <button type="button" className="bp-hbtn" onClick={onHerCancel}>
+              Cancel
+            </button>
+          </>
+        ) : (
+          <Hint />
+        )}
+      </div>
+      {!character ? (
+        <div className="src-note">
+          Pick her to see her {word}.{" "}
+          <button type="button" className="lnk" onClick={onPickHer}>
+            Pick her
+          </button>
+        </div>
+      ) : !list.length ? (
+        <div className="src-note">{character.name} has no {which === "her" ? "reference pictures" : "templates"} yet (Characters › {character.name}).</div>
+      ) : (
+        <Grid>
+          {list.map((p) => {
+            const pic: StudioPic = { url: p.url, kind: kindOfUrl(p.url), label: p.label, from: character.name };
+            return (
+              <Tile
+                key={p.url}
+                k={`${which}:${p.url}`}
+                item={{ from: "pic", pic }}
+                still={ownStill(p.url)}
+                video={pic.kind === "video" ? p.url : null}
+                label={p.label || `${character.name}'s picture`}
+                contain={which === "templates"}
+                {...(picking ? { onPlus: () => onHer(picking, p.url), plusLabel: `Use as her ${HER_LABELS[picking].name.toLowerCase()}` } : {})}
+              />
+            );
+          })}
+        </Grid>
+      )}
+    </>
+  );
+}
+
+/** a tile that is not a feed's (Your tries): drags into the bar as it is */
+export function DragTile({ item, k, still, children }: { item: BarItem | null; k: string; still: string | null; children: React.ReactNode }) {
+  const d = useDragItem(item, k, still);
+  return (
+    <span className="src-dragw" data-lifted={d.lifted || undefined} {...d.props}>
+      {children}
+    </span>
+  );
+}
+
+/** the right side when it shows a source (hidden on Output: the feeds stay, with their places) */
+export default function SourcePane({ on, studio, character, onPickHer, herFor, onHer, onHerCancel }: {
+  on: SourceKey;
+  studio: StudioKind;
+  character: CharacterWithAssets | null;
+  onPickHer: () => void;
+  herFor: keyof HerThree | null;
+  onHer: (k: keyof HerThree, url: string) => void;
+  onHerCancel: () => void;
+}) {
+  const [seen, setSeen] = useState<Feed[]>([]);
+  if (on !== "output" && !seen.includes(on)) setSeen([...seen, on]);
+  // each feed's scroll place, kept for when it shows again
+  const scroll = useRef<Partial<Record<Feed, number>>>({});
+  const box = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    if (on === "output" || !box.current) return;
+    box.current.scrollTop = scroll.current[on] ?? 0;
+  }, [on]);
+  if (!seen.length) return null;
+  const feed = (k: Feed) =>
+    k === "trending" ? <TrendingFeed studio={studio} /> : k === "saved" ? <SavedFeed /> : <HerFeed which={k} character={character} onPickHer={onPickHer} herFor={herFor} onHer={onHer} onHerCancel={onHerCancel} />;
+  return (
+    <section
+      ref={box}
+      className="src-pane"
+      hidden={on === "output"}
+      aria-label={on === "output" ? undefined : `The right side: ${on === "her" ? "her photos" : on}`}
+      onScroll={(e) => on !== "output" && (scroll.current[on] = e.currentTarget.scrollTop)}
+    >
+      {seen.map((k) => (
+        <div key={k} className="src-feed" hidden={k !== on}>
+          {feed(k)}
+        </div>
+      ))}
+    </section>
+  );
+}

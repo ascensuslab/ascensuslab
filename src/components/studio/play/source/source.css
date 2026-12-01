@@ -1,0 +1,95 @@
+/* The right side's sources and the drag into the bar (CSW2, 2026-12-01 — the Character swap handoff, README 2; sizes from
+   its CHANGES "Sizes (1440 × 900)": the switch segmented 28 at the right side's left edge; the feed's filter row 44, 6
+   columns 2 px apart, 9:16, the length 11 / 600 top right, + 26 radius 4 bottom right; the lift a 2 px ink ring, turned
+   4°, --m-float-sh, the tile left at 30 %; a place that takes it: a 1.5 px ink ring, --m-glass-2, "Drop it here").
+   Tokens only (docs/DESIGN.md). Loaded by SourcePane. */
+
+.st-play [hidden]{display:none!important}
+
+/* ── the title row: the switch at the left edge of the right side, Upload at the right before Carousel / Prime | Normal ── */
+.st-play .st-bar{grid-template-columns:464px minmax(0,1fr);gap:16px}
+.st-play .st-bar .bp-next{justify-content:flex-start;gap:10px}
+.st-play .st-bar .bp-next>.sp{flex:1}
+.src-switch button{padding:0 12px;font-size:12.5px}
+.src-switch button:not(.on){color:var(--m-mute)}
+.src-switch button:not(.on):hover{color:var(--m-ink)}
+.src-upload{gap:6px}
+
+/* ── the feed, in Output's place, edge to edge ── */
+.src-pane{flex:1;min-width:0;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column}
+.src-feed{display:flex;flex-direction:column;min-height:0}
+.src-fbar{position:sticky;top:0;z-index:2;flex:none;height:44px;display:flex;align-items:center;gap:10px;padding:0 16px;white-space:nowrap;
+  background:var(--m-panel);-webkit-backdrop-filter:blur(30px) saturate(1.8);backdrop-filter:blur(30px) saturate(1.8);box-shadow:inset 0 -1px 0 var(--m-edge)}
+.src-fbar>.sp{flex:1}
+.src-kind button{gap:6px}
+.src-kind .n{font-weight:500;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.src-hint{font-size:12px;color:var(--m-mute);overflow:hidden;text-overflow:ellipsis}
+.src-hint.on{color:var(--m-ink);font-weight:500}
+.src-who{font-size:13px;font-weight:600}
+.src-count{font-size:12px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.src-note{padding:24px 16px;font-size:12.5px;color:var(--m-mute)}
+.src-note .lnk,.src-fbar .lnk{color:var(--m-ink);font-weight:500;text-decoration:underline;text-underline-offset:2px}
+.src-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;padding:2px}
+.src-more{height:1px}
+
+.src-tile{position:relative;display:block;aspect-ratio:9/16;overflow:hidden;background:var(--m-tile);cursor:grab;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.src-tile .src-media,.src-tile .rs-vstill{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;-webkit-user-drag:none}
+.src-tile .rs-vstill img{-webkit-user-drag:none}
+.src-tile.contain .src-media{object-fit:contain}
+.src-tile.skel{cursor:default}
+.src-tile.skel .rs-skel{position:absolute;inset:0}
+.src-tile.src{opacity:.3}
+.src-tile .dur{position:absolute;z-index:1;right:7px;top:6px;color:#fff;font-size:11px;font-weight:600;font-variant-numeric:tabular-nums;text-shadow:0 1px 2px rgba(0,0,0,.55);pointer-events:none}
+.src-tile .use{appearance:none;position:absolute;z-index:1;right:6px;bottom:6px;width:26px;height:26px;padding:0;border:0;border-radius:var(--r-icon);background:var(--m-btn);
+  color:var(--m-on-btn);display:flex;align-items:center;justify-content:center;cursor:pointer;opacity:0;transition:opacity .12s}
+.src-tile:hover .use,.src-tile:focus-within .use{opacity:1}
+.src-tile:hover .src-media{filter:brightness(.94)}
+
+/* the tile being dragged, over everything */
+.src-lift{position:fixed;left:0;top:0;z-index:1000;pointer-events:none;border-radius:var(--r-thumb);overflow:hidden;background:var(--m-tile);
+  box-shadow:0 0 0 2px var(--m-ink),var(--m-float-sh);transform-origin:50% 50%}
+.src-lift img{width:100%;height:100%;object-fit:cover;display:block}
+body.src-grabbing,body.src-grabbing *{cursor:grabbing!important}
+
+/* a tile of Your tries, draggable: the wrapper takes no box */
+.src-dragw{display:contents}
+.src-dragw[data-lifted]>*{opacity:.3}
+
+/* ── a place that takes what is being dragged ── */
+.src-here{position:absolute;inset:0;z-index:4;border-radius:var(--r-ctl);background:var(--m-glass-2);box-shadow:inset 0 0 0 1.5px var(--m-ink);color:var(--m-ink);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;pointer-events:none;
+  -webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4)}
+.src-here .ic{width:56px;height:56px;border-radius:var(--r-pop);background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge-2);display:flex;align-items:center;justify-content:center}
+.src-here b{font-size:14.5px;font-weight:600}
+/* the words sit above the middle, where a lifted tile does not cover them (the board's spacer) */
+.src-here::after{content:"";flex:none;height:34%}
+.src-place{position:relative}
+.cs-block.over .cs-empty>*{opacity:0}
+.src-busy{position:absolute;z-index:6;left:50%;top:50%;transform:translate(-50%,-50%);height:var(--h-ctl);padding:0 12px;border-radius:var(--r-ctl);display:flex;
+  align-items:center;font-size:12px;font-weight:500;white-space:nowrap;background:var(--m-panel);box-shadow:inset 0 0 0 1px var(--m-edge-2),var(--m-shadow);color:var(--m-ink)}
+
+/* her three: a click picks the one that replaces it, for this bar only */
+.cs-hpb{appearance:none;position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;background:none;cursor:pointer}
+.cs-hp.pick{cursor:pointer}
+.cs-hp.pick:hover img{filter:brightness(.92)}
+.cs-hp.pick.on{box-shadow:0 0 0 2px var(--m-ink)}
+.cs-hp .back{appearance:none;position:absolute;right:5px;top:5px;width:18px;height:18px;padding:0;border:0;border-radius:var(--r-icon);background:rgba(0,0,0,.6);color:#fff;
+  display:flex;align-items:center;justify-content:center;cursor:pointer}
+.cs-hp .back:hover{background:rgba(0,0,0,.78)}
+
+/* ── the phone: the switch a row of tabs under the title; + always shown, a tap on a tile is + ── */
+@media (max-width:700px){
+  .st-play .st-bar{display:flex;flex-wrap:wrap}
+  .st-play .st-bar .bp-next{width:100%;flex-wrap:wrap;row-gap:8px}
+  .src-switch{order:-1;width:100%;overflow-x:auto;scrollbar-width:none}
+  .src-switch::-webkit-scrollbar{display:none}
+  .src-switch button{flex:1 0 auto;height:auto}
+  .st-play .st-bar .bp-next>.sp{display:none}
+  .st-play .st-bar .bp-next>.bp-go,.st-play .st-bar .bp-next>.bp-seg:not(.src-switch){flex:1;justify-content:center}
+  .src-pane{order:-1;flex:none;max-height:70vh}
+  .src-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .src-fbar{padding:0 10px;gap:8px}
+  .src-hint{display:none}
+  .src-tile{cursor:pointer}
+  .src-tile .use{opacity:1}
+}
