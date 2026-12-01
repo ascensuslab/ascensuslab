@@ -120,6 +120,30 @@
 .cs-what.bad{color:var(--m-red)}
 .bp-gen.cs-go{flex:none}
 
+/* CB1 (2026-12-01): the Carousel engine. A slide's tile in the strip carries its place in the set top left ("S 2/5", the
+   tile tags' look); a slide's try opens the set on top of its side column: the slides in order (46 × 61, the "Sent with
+   it" thumbs; running at half opacity, failed marked), the one on show ringed; Download carousel · Again with these slides */
+.bp-try .cs-stag{position:absolute;left:4px;top:4px;height:16px;padding:0 4px;border-radius:var(--r-thumb);background:rgba(0,0,0,.6);color:#fff;font-size:10px;
+  font-weight:600;line-height:16px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.cs-set{gap:8px}
+.cs-sethd{display:flex;align-items:center;gap:8px;min-width:0}
+.cs-sethd .k{font-size:12px;font-weight:600;color:var(--m-mute)}
+.cs-sethd .m,.cs-sethd .lnk{margin-left:auto;font-size:12px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.cs-sethd .lnk{appearance:none;border:0;padding:0;background:none;font:inherit;font-size:12px;cursor:pointer}
+.cs-sethd .lnk:hover{color:var(--m-ink)}
+.cs-setrow{display:flex;flex-wrap:wrap;gap:6px}
+.cs-setrow .th{appearance:none;position:relative;flex:none;width:46px;height:61px;margin:0;padding:0;border:0;border-radius:var(--r-thumb);overflow:hidden;
+  background:var(--m-tile);box-shadow:inset 0 0 0 1px var(--m-edge);font:inherit;cursor:pointer}
+.cs-setrow .th img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.cs-setrow .th:hover img{filter:brightness(.9)}
+.cs-setrow .th.working img{opacity:.5}
+.cs-setrow .th.missing{cursor:default;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+.cs-setrow .th.on{box-shadow:0 0 0 2px var(--m-ink)}
+.cs-setrow .th .x{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:var(--m-red);background:var(--m-glass-3)}
+.cs-setrow .th .n{position:absolute;left:3px;top:3px;min-width:14px;height:15px;padding:0 3px;box-sizing:border-box;border-radius:var(--r-thumb);
+  background:rgba(0,0,0,.6);color:#fff;font-size:10px;font-weight:600;line-height:15px;text-align:center;font-variant-numeric:tabular-nums}
+.cs-setact{display:flex;flex-wrap:wrap;gap:6px}
+
 @media (max-width:700px){
   .cs-block{grid-template-columns:minmax(0,1fr) 96px;gap:10px}
   .st-info.cs-side{width:auto;padding:12px;gap:12px}

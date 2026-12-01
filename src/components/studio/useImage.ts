@@ -4,7 +4,7 @@
 // the draft per user and per mode in localStorage (`rs.studio.v1.<user>.image`), the characters read once for every mode
 // (useStudio.ensureCharacters), the photo shared with Carousel (photoShare.ts).
 //   - the hand-off: /studio/image?photo={source}:{id}[&for=<character>] — the photo resolved as Carousel resolves it
-//     (useCarousel.resolvePhoto: History / Trending (a free copy) / Library / Upload); no For → her from a History
+//     (photoResolve.resolvePhoto: History / Trending (a free copy) / Library / Upload); no For → her from a History
 //     picture, else the character menu opens. A new hand-off starts a fresh draft (the settings stay).
 //   - Prepare: POST /api/studio/prepare { workflow: "builtin:image", … } with the run's id chosen here, the steps read
 //     meanwhile (GET ?run=&steps=1); 202 → GET ?run= every 3 s. The answer's prompt (the `final` step's) lands in the
@@ -43,7 +43,7 @@ import type { EditModelKey } from "@/lib/imageEdit/models";
 import { seedPhoto, sharePhoto, sharedPhotoFor } from "@/components/studio/photoShare";
 import { fetchSwapProgress } from "@/lib/useSwapProgress";
 import * as St from "@/components/studio/useStudio";
-import * as Car from "@/components/studio/useCarousel";
+import { resolvePhoto } from "@/components/studio/photoResolve";
 import { OPEN_COPY, editFromRow, imageFromRow, rowKindOf, type EditFromRow, type ImageFromRow, type Opened } from "@/components/studio/fromRow";
 const isEdit = (r: ImageFromRow | EditFromRow): r is EditFromRow => "edit" in r && typeof (r as EditFromRow).model === "string";
 import { loadFrom } from "@/components/studio/openFrom";
@@ -188,7 +188,7 @@ export function takePhoto(p: StudioPhoto, o: { shared?: boolean } = {}): void {
 async function bringPhoto(source: PhotoSource, rawId: string, why: string): Promise<void> {
   set((s) => ({ ...s, photoBusy: true, photoError: null }));
   try {
-    const photo = await Car.resolvePhoto(source, rawId);
+    const photo = await resolvePhoto(source, rawId);
     if (S.draft.handoff !== why) return;
     takePhoto(photo);
     if (!S.draft.characterId && photo.characterId && St.characterOf(photo.characterId)) chooseCharacter(photo.characterId);
@@ -208,7 +208,7 @@ export function uploadPhoto(file: File): void {
 export async function takeTrending(postId: string, index: number): Promise<void> {
   set((s) => ({ ...s, photoBusy: true, photoError: null }));
   try {
-    takePhoto(await Car.resolvePhoto("trending", `${postId}#${index + 1}`));
+    takePhoto(await resolvePhoto("trending", `${postId}#${index + 1}`));
   } catch (e) {
     set((s) => ({ ...s, photoBusy: false, photoError: e instanceof Error ? e.message : String(e) }));
   }

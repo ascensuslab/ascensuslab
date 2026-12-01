@@ -12,9 +12,12 @@
 // BK1 (2026-12-01, the owner: "remove blueprint entirely and just use that engine but in like bulk mode"): the place
 // takes several — every picture (or reel) in use is a tile of its own (its tag, ×, a reel's ▶ and length, a frame's Frame
 // tag), in order, then the dashed "Drop more pictures" / "Drop more reels" with the count ("3 reels"), then her three.
+// CB1 (2026-12-01): the Carousel engine's place holds a carousel's slides in order — the group reads "Slides", each tile
+// is tagged by its place ("Slide 2/5"), the add tile "Drop more slides".
 
 import type { StudioPic } from "@/lib/studio/play";
 import { HER_LABELS, countOf, type HerThree } from "@/lib/studio/characterSwap";
+import { placeSlideTag } from "@/lib/studio/carouselEngine";
 import { pictureAccepts, placeTag } from "@/lib/studio/source";
 import { SlotsPanel, type PicSlot, type SlotGroup } from "../composer/PicsPanel";
 import { useBarPlace } from "../source/useBar";
@@ -29,9 +32,11 @@ export function useHerDrops(on: boolean, put: (k: keyof HerThree, url: string) =
   return { face: useBarPlace(place("face")), bust: useBarPlace(place("bust")), body: useBarPlace(place("body")) };
 }
 
-export function SwapPics({ video, herName, items, seconds, max, her, swapped, herFor, ready, herOver, onAdd, onOpen, onRemove, onFrame, onPickHer, onHer, onHerSet }: {
+export function SwapPics({ video, slides = false, herName, items, seconds, max, her, swapped, herFor, ready, herOver, onAdd, onOpen, onRemove, onFrame, onPickHer, onHer, onHerSet }: {
   /** the Video Studio's: reels in the place */
   video: boolean;
+  /** CB1: the Carousel engine's: a carousel's slides in the place, in order */
+  slides?: boolean;
   /** the character's name, for her group's title */
   herName?: string | null;
   /** BK1: the pictures (or reels) in the place, in order — one run each */
@@ -64,16 +69,16 @@ export function SwapPics({ video, herName, items, seconds, max, her, swapped, he
   /** one of her three for this bar: null = taken out, undefined = hers back */
   onHerSet: (k: keyof HerThree, v: null | undefined) => void;
 }) {
-  const what = video ? "reel" : "picture";
+  const what = video ? "reel" : slides ? "slide" : "picture";
   const source = "Trending, Saved and your tries on the right: drag one in, or press + on it";
-  const placed = items.map((pic): PicSlot => {
+  const placed = items.map((pic, i): PicSlot => {
     const frame = video ? null : placeTag(pic.label);
     return {
       key: `place:${pic.url}`,
       pic,
-      tag: video ? "Reel" : (frame ?? "Picture"),
+      tag: video ? "Reel" : slides ? placeSlideTag(i, items.length) : (frame ?? "Picture"),
       seconds: video ? seconds(pic.url) : null,
-      onTag: frame ? onFrame(pic) : null,
+      onTag: frame && !slides ? onFrame(pic) : null,
       onClick: () => onOpen(pic.url),
       clickLabel: `The ${what} to reproduce${pic.from ? ` · ${pic.from}` : ""} — see it bigger`,
       empty: "",
@@ -88,7 +93,7 @@ export function SwapPics({ video, herName, items, seconds, max, her, swapped, he
     tag: "",
     onClick: onAdd,
     clickLabel: full ? `At most ${max} ${what}s at once` : source,
-    empty: items.length ? (full ? "The most at once" : `Drop more ${what}s`) : `Drop the ${what} to reproduce`,
+    empty: items.length ? (full ? "The most at once" : `Drop more ${what}s`) : slides ? "Drop the carousel's slides" : `Drop the ${what} to reproduce`,
     count: items.length ? countOf(items.length, what) : null,
     onRemove: null,
     onBack: null,
@@ -121,9 +126,9 @@ export function SwapPics({ video, herName, items, seconds, max, her, swapped, he
   const groups: SlotGroup[] = [
     {
       key: "swap",
-      title: bulk ? countOf(items.length, what) : `The ${what} to reproduce`,
-      bulk,
-      note: bulk ? "one run each" : null,
+      title: slides ? "Slides" : bulk ? countOf(items.length, what) : `The ${what} to reproduce`,
+      bulk: bulk && !slides,
+      note: slides ? (items.length ? `${countOf(items.length, what)} in order, one run each` : null) : bulk ? "one run each" : null,
       slots: [...placed, more],
     },
     { key: "her", title: herName ? `${herName}'s references` : "Her references", note: bulk ? "used in every run" : null, slots: hers },

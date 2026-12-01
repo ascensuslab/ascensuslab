@@ -443,25 +443,26 @@ section("DM slice ST1 (round 10 §8): Do manually in the Studio — the row, its
     `/studio/wan?reel=${encodeURIComponent(REEL)}&for=${ELENA}`, `/studio/wan?reel=${encodeURIComponent(REEL)}`,
     "Opens the Studio with this clip. It asks nothing here, and nothing is spent until you press Run there.",
   ]);
-  check("DM a trending carousel post → Carousel mode with its first photo (photo=trending:{id}); a reel → Video; a story / a still reel → nothing", [
+  // CB1 REPIN (2026-12-01): a post → the Image Studio's Carousel engine with the post's slides (the Carousels page was removed)
+  check("DM a trending carousel post → the Image Studio's Carousel engine with its slides (carousel={id}); a reel → Video; a story / a still reel → nothing", [
     DM.manualTargetOf({ key: "-100:77#2", video: false }, null), DM.manualRowOf({ kind: "photo", id: "-100:77" }, forEl).href,
     DM.manualTargetOf({ key: REEL, video: true }, REEL), DM.manualTargetOf({ key: "story-1", video: false }, null), DM.manualTargetOf({ key: REEL, video: true }, null),
-  ], [{ kind: "photo", id: "-100:77" }, `/studio/carousel?photo=${encodeURIComponent("trending:-100:77")}&for=${ELENA}`, { kind: "reel", id: REEL }, null, null]);
+  ], [{ kind: "photo", id: "-100:77" }, `/studio/images?engine=carousel&carousel=${encodeURIComponent("-100:77")}&for=${ELENA}`, { kind: "reel", id: REEL }, null, null]);
   // PI1 (2026-10-28 — opus5-changes/2026-10-28-saved-pictures/BRIEF.md §E): Do manually opens the slide you look at
   check("DM PI1 a post's slide (`post`) → that picture (index 0-based), the first and a single photo too; a video slide → nothing; no `post` (a highlight's story) → as before", [
     DM.manualTargetOf({ key: "-100:77#2", video: false, post: { id: "-100:77", index: 2 } }, null), DM.manualTargetOf({ key: "-100:77", video: false, post: { id: "-100:77", index: 0 } }, null),
     DM.manualTargetOf({ key: "-100:77#1", video: true, post: { id: "-100:77", index: 1 } }, null), DM.manualTargetOf({ key: "hl-1#3", video: false }, null),
   ], [{ kind: "photo", id: "-100:77", index: 2 }, { kind: "photo", id: "-100:77", index: 0 }, null, { kind: "photo", id: "hl-1" }]);
-  const SVx = await import("@/components/studio/studioView");
-  const CVx = await import("@/components/studio/carouselView");
+  // CB1 REPIN (2026-12-01): the Carousel engine takes the whole post (its slides in order), whichever picture is on show
+  const CEx = await import("@/lib/studio/carouselEngine");
   const pr = DM.manualRowOf({ kind: "photo", id: "-100:77", index: 1 }, forEl);
-  check("DM PI1 the address carries the picture, 1-based (photo=trending:<id>#2) — the Studio reads it back (media[1]); the hint names it", [
-    pr.href, SVx.readStudioParams(pr.href.slice(pr.href.indexOf("?"))).photo, CVx.splitPick(SVx.readStudioParams(pr.href.slice(pr.href.indexOf("?"))).photo!.id), pr.hint,
+  check("DM PI1 + CB1 a post's picture → the whole post on the Carousel engine (the Studio reads the id back); the hint says so", [
+    pr.href, CEx.handedCarousel(new URLSearchParams(pr.href.slice(pr.href.indexOf("?"))).get("carousel")), pr.hint,
     DM.manualRowOf({ kind: "photo", id: "-100:77", index: 0 }, null).href, DM.manualRowOf({ kind: "photo", id: "-100:77" }, null).href,
   ], [
-    `/studio/carousel?photo=${encodeURIComponent("trending:-100:77#2")}&for=${ELENA}`, { source: "trending", id: "-100:77#2" }, { id: "-100:77", n: 2 },
-    "Opens the Studio with picture 2 of this post, for Elena/Valentine. It asks nothing here, and nothing is spent until you press Run there.",
-    `/studio/carousel?photo=${encodeURIComponent("trending:-100:77#1")}`, `/studio/carousel?photo=${encodeURIComponent("trending:-100:77")}`,
+    `/studio/images?engine=carousel&carousel=${encodeURIComponent("-100:77")}&for=${ELENA}`, "-100:77",
+    "Opens the Image Studio's Carousel with this post's slides, for Elena/Valentine. It asks nothing here, and nothing is spent until you press Generate there.",
+    `/studio/images?engine=carousel&carousel=${encodeURIComponent("-100:77")}`, `/studio/images?engine=carousel&carousel=${encodeURIComponent("-100:77")}`,
   ]);
   const ph = renderToStaticMarkup(h(DM.DoManuallyPhone, { target: { kind: "reel", id: REEL }, forChar: forEl } as never));
   check("DM the phone's row: the sheet's 48 px outline (ol big), the same words and address", [/<a class="ol big mk-man"/.test(ph), />Do manually in the Studio<\/a>/.test(ph), ph.includes("/studio/wan?reel=")], [true, true, true]);

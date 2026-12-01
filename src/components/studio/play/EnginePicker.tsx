@@ -38,7 +38,7 @@ import { useTeam } from "@/lib/useTeam";
 import { useIsPhone } from "@/lib/useIsPhone";
 import AnchoredPop from "@/components/ui/AnchoredPop";
 import { Icon } from "@/components/blueprints/bits";
-import { isCharacterSwap, SWAP_NAME } from "@/lib/studio/characterSwap";
+import { CAROUSEL_ENGINE, isCarouselEngine, isCharacterSwap, swapEngineName } from "@/lib/studio/characterSwap";
 import { isCharacterSwapVideo } from "@/lib/characterSwap/video";
 import { CustomMark, ExtraMark, ExtraRowView, SwapDetail, customRows, extraMatches, toolRows, type ExtraRow } from "./engineCustom";
 
@@ -47,8 +47,9 @@ const SPECS_TTL = 60 * 60_000;
 /** how long the pointer rests on a family row before its versions take the side (moving across rows to reach the side
  *  must not switch it) */
 const HOVER_MS = 140;
-/** the right pane's key for Character swap's detail (never a family's) */
+/** the right pane's key for Character swap's detail (never a family's); CB1: the Carousel's */
 const DETAIL_SWAP = "custom:detail";
+const DETAIL_CAROUSEL = "custom:detail-carousel";
 
 const readList = (kit: EngineKit) =>
   cachedFetch(
@@ -142,13 +143,14 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
   const custom = isCharacterSwap(value) || isCharacterSwapVideo(value);
   const byId = useMemo(() => new Map(versions.map((v) => [v.id, v] as const)), [versions]);
   const cur = byId.get(value) ?? null;
-  const curName = custom ? SWAP_NAME : toolInUse ? toolInUse.name : (cur?.name ?? kit.dailyLabel(value) ?? modelLabel(value));
+  const curName = custom ? swapEngineName(value) : toolInUse ? toolInUse.name : (cur?.name ?? kit.dailyLabel(value) ?? modelLabel(value));
   const { featured, rest } = useMemo(() => kit.split(groups), [kit, groups]);
   const needle = q.trim();
   const found = needle ? versions.filter((v) => versionMatches(v, needle)) : [];
   const groupOf = (key: string | null): FamilyGroup | null => groups.find((g) => g.family.key === key) ?? null;
   /** the right pane: Character swap's detail when it is hovered, or in use and no family is hovered */
-  const swapPane = active === DETAIL_SWAP || (custom && !groupOf(active));
+  const swapPane = active === DETAIL_SWAP || active === DETAIL_CAROUSEL || (custom && !groupOf(active));
+  const carouselPane = active === DETAIL_CAROUSEL || (active !== DETAIL_SWAP && isCarouselEngine(value) && !groupOf(active));
   const side = swapPane ? null : (groupOf(active) ?? groupOf(cur?.family.key ?? null) ?? featured[0] ?? groups[0] ?? null);
   const drilled = phone ? groupOf(drill) : null;
   const fav = useModelFavourites();
@@ -172,7 +174,7 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
     setQ("");
     setDrill(null);
     setVariantsOf(null);
-    setActive(custom ? DETAIL_SWAP : (cur?.family.key ?? null));
+    setActive(custom ? (isCarouselEngine(value) ? DETAIL_CAROUSEL : DETAIL_SWAP) : (cur?.family.key ?? null));
     if (!phone) requestAnimationFrame(() => search.current?.focus());
   };
   const close = () => {
@@ -354,7 +356,7 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
       key={r.id}
       main={<ExtraRowView row={r} on={value === r.id} onPick={() => pick(r.id)} />}
       acts={[]}
-      onEnter={r.id === customs[0]?.id ? () => later(() => setActive(DETAIL_SWAP)) : () => later(() => setVariantsOf(null))}
+      onEnter={r.custom ? () => later(() => setActive(r.id === CAROUSEL_ENGINE ? DETAIL_CAROUSEL : DETAIL_SWAP)) : () => later(() => setVariantsOf(null))}
       onLeave={restOff}
     />
   );
@@ -432,8 +434,8 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
           {all !== null && !groups.length ? <div className="bp-mnone">{kit.empty}</div> : null}
         </div>
         {!phone && swapPane ? (
-          <div className="vp-col vp-side" aria-label={`${SWAP_NAME}: what one press runs`}>
-            <SwapDetail kind={kind} />
+          <div className="vp-col vp-side" aria-label={`${carouselPane ? swapEngineName(CAROUSEL_ENGINE) : swapEngineName(null)}: what one press runs`}>
+            <SwapDetail kind={kind} carousel={carouselPane} />
           </div>
         ) : !phone && side ? (
           <div className="vp-col vp-side" role="listbox" aria-label={side.family.name}>

@@ -9,10 +9,13 @@
 // price as rows, and the line. CSW3: the tools are picks of the Image Studio (lib/studio/tools.ts, play/tools/); in the
 // Video Studio they are listed with "In the Image Studio". CSW4: Character swap in the Video Studio is its own engine
 // (lib/characterSwap/video.ts): "Her, in your reel", its pane lists the five steps with their prices.
+// CB1 (2026-12-01, the owner: "move the carousel to a engine inside image studio"): Carousel, right after Character swap
+// in the Image Studio — "Her, in a whole carousel", ≈ one swap a slide; its pane is Character swap's with its own head
+// and line (One press: one swap per slide, kept as one carousel).
 
 import type { ReactNode } from "react";
 import { BrandMark } from "@/components/shell/BrandMark";
-import { CHARACTER_SWAP, SWAP_NAME, SWAP_PRICES, swapPressUsd, usd } from "@/lib/studio/characterSwap";
+import { CAROUSEL_ENGINE, CAROUSEL_NAME, CHARACTER_SWAP, SWAP_NAME, SWAP_PRICES, swapPressUsd, usd } from "@/lib/studio/characterSwap";
 import { CAROUSEL_SWAP } from "@/lib/tutorials/carouselSwap";
 import { TOOL_NAME, toolId } from "@/lib/studio/tools";
 import { CHARACTER_SWAP_VIDEO, VIDEO_PRICES, swapPartUsd } from "@/lib/characterSwap/video";
@@ -34,12 +37,15 @@ export function ExtraMark({ row, size = 24 }: { row: Pick<ExtraRow, "custom" | "
 export const CustomMark = ({ size = 24 }: { size?: number }) => <ExtraMark row={{ custom: true, icon: null }} size={size} />;
 
 const TOOLS_WHERE = "In the Image Studio";
-/** Custom: Character swap — the picture engine in the Image Studio, the reel engine in the Video Studio (CSW4) */
-export const customRows = (kind: EngineKindOf): ExtraRow[] => [
+/** Custom: Character swap — the picture engine in the Image Studio, the reel engine in the Video Studio (CSW4); CB1: the
+ *  Carousel after it in the Image Studio */
+export const customRows = (kind: EngineKindOf): ExtraRow[] =>
   kind === "image"
-    ? { id: CHARACTER_SWAP, name: SWAP_NAME, tag: "Her, in your picture", price: `≈ ${usd(swapPressUsd(1))}`, icon: null, custom: true, ready: true }
-    : { id: CHARACTER_SWAP_VIDEO, name: SWAP_NAME, tag: "Her, in your reel", price: "≈ $1.60 an 11 s reel", icon: null, custom: true, ready: true },
-];
+    ? [
+        { id: CHARACTER_SWAP, name: SWAP_NAME, tag: "Her, in your picture", price: `≈ ${usd(swapPressUsd(1))}`, icon: null, custom: true, ready: true },
+        { id: CAROUSEL_ENGINE, name: CAROUSEL_NAME, tag: "Her, in a whole carousel", price: `≈ ${usd(swapPressUsd(1))} a slide`, icon: null, custom: true, ready: true },
+      ]
+    : [{ id: CHARACTER_SWAP_VIDEO, name: SWAP_NAME, tag: "Her, in your reel", price: "≈ $1.60 an 11 s reel", icon: null, custom: true, ready: true }];
 /** Tools: picks of the Image Studio (CSW3); in the Video Studio listed, not pickable, with the chip "Image Studio" */
 export const toolRows = (kind: EngineKindOf = "image"): ExtraRow[] => {
   const ready = kind === "image";
@@ -97,8 +103,8 @@ const STEPS: Record<EngineKindOf, { icon: ReactNode; name: string; model: string
   ],
 };
 
-/** Character swap's detail in the right pane (README 3), in the pane's own look */
-export function SwapDetail({ kind }: { kind: EngineKindOf }) {
+/** Character swap's detail in the right pane (README 3), in the pane's own look; CB1: the Carousel's (`carousel`) */
+export function SwapDetail({ kind, carousel = false }: { kind: EngineKindOf; carousel?: boolean }) {
   const pic = (url: string, label: string) => (
     <span className="cs-ex">
       {/* eslint-disable-next-line @next/next/no-img-element -- a small fixed example */}
@@ -111,8 +117,8 @@ export function SwapDetail({ kind }: { kind: EngineKindOf }) {
       <div className="vp-sidehd">
         <CustomMark />
         <span className="tx">
-          <span className="n">{SWAP_NAME}</span>
-          <span className="s">{kind === "image" ? `≈ ${usd(swapPressUsd(1))} a picture` : "≈ $1.60 an 11 s reel"}</span>
+          <span className="n">{carousel ? CAROUSEL_NAME : SWAP_NAME}</span>
+          <span className="s">{kind === "image" ? `≈ ${usd(swapPressUsd(1))} a ${carousel ? "slide" : "picture"}` : "≈ $1.60 an 11 s reel"}</span>
         </span>
       </div>
       <div className="cs-exrow" aria-label="An example: yours, then her">
@@ -122,7 +128,7 @@ export function SwapDetail({ kind }: { kind: EngineKindOf }) {
         </span>
         {pic(CAROUSEL_SWAP.result.url, "Her")}
       </div>
-      <div className="bp-mgrp">One press runs</div>
+      <div className="bp-mgrp">{carousel ? "Each slide runs" : "One press runs"}</div>
       {STEPS[kind].map((x) => (
         <div key={x.name} className="bp-mrow vp-ver cs-step">
           <ExtraMark row={{ custom: false, icon: x.icon }} />
@@ -136,7 +142,9 @@ export function SwapDetail({ kind }: { kind: EngineKindOf }) {
         </div>
       ))}
       <p className="vp-note">
-        {kind === "image" ? "Every step stays in the try. Open one, change it, swap again." : "Every step stays in the try. Stop at the swap to check it, or run straight through."}
+        {carousel
+          ? "One press: one swap per slide, kept as one carousel. Download it as one set, or put its slides back in the bar."
+          : kind === "image" ? "Every step stays in the try. Open one, change it, swap again." : "Every step stays in the try. Stop at the swap to check it, or run straight through."}
       </p>
     </>
   );

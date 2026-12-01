@@ -1306,62 +1306,9 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   for (const k of ["measure", "character", "script", "model"]) delete reg[k];
 }
 
-// ── CA the Studio's Carousel through the run route (slice ST2) ─────────────────────────────────────────────────
-{
-  const CV = await import("@/components/studio/carouselView");
-  const { definition: CAR_DEF } = await import("@/lib/workflows/builtins/carousel");
-  const { estimateRun } = await import("@/lib/workflows/estimate");
-  // the real built-in and the REAL estimate (its map × `expect` = the plan's slides); the node kinds as stubs priced at
-  // the app's figures: the read ≈ $0.004 (app), one edit $0.028 (the key)
-  const free = () => ({ usd: 0, estimated: false, text: "", paidBy: "none" as const });
-  const carReg: NodeRegistry = {
-    ...REG,
-    character: node("character", false, [], [], free),
-    script: node("script", false, [], [], free),
-    llm: node("llm", false, [], [{ key: "json", type: "json" }, { key: "usd", type: "number" }], () => ({ usd: 0.004, estimated: true, text: "≈ $0.004 · app", paidBy: "app" })),
-    model: node("model", true, [], [{ key: "image", type: "image" }], () => ({ usd: 0.028, estimated: true, text: "$0.028 · your key", paidBy: "key" })),
-  };
-  H.setWorkflowRouteDeps({ ...engine, registry: () => carReg, builtins: () => ({ ...BUILTINS, carousel: CAR_DEF }), estimateRun } as Any);
-  const PHOTO = `${S}/uploads/${UID}/photos/car-selfie.jpg`;
-  const FACE_ID = "a0000000-0000-4000-8000-0000000000f1";
-  const RUN_ID = "8d2a0000-0000-4000-8000-0000000000e1";
-  const price = async (plan: Obj | null) => {
-    const rb = CV.carouselRunBodyOf({ photo: PHOTO, characterId: ELENA, faceAssetId: FACE_ID, plan: plan as Any }, RUN_ID);
-    reset();
-    const r = await read(runReq(rb.ref, { ...rb.body, dryRun: true }));
-    return { rb, r };
-  };
-  const D = CV.DEFAULT_PLAN_STATE;
-  const first = await price(CV.planOf(D));
-  const rb = first.rb;
-  let r = first.r;
-  const edit = (r.body?.estimate?.steps ?? []).find((s: Any) => s.key === "edit");
-  const readS = (r.body?.estimate?.steps ?? []).find((s: Any) => s.key === "read");
-  check("CA Run's body as the run route's dry run: builtin:carousel, the four inputs accepted as sent, nothing created",
-    rb.ref === "builtin:carousel" && r.status === 200 && r.body.dryRun === true && same(r.body.inputs, rb.body.inputs) && !has("createRun") && !has("wakeRun"), r.body);
-  check("CA the dry run prices the default plan: the edit = 8 × $0.028 = $0.224 on the key, the read ≈ $0.004 by the app, ≈ $0.228 in all",
-    edit?.usd === 0.224 && edit?.paidBy === "key" && readS?.usd === 0.004 && readS?.paidBy === "app" && r.body.estimate.paidUsd === 0.224 && r.body.estimate.llmUsd === 0.004 && r.body.estimate.usd === 0.228, r.body.estimate);
-  check("CA the page's rate from that answer = $0.028 a slide → Run ≈ $0.23 (the mock's total)", CV.slideRateFromEstimate(r.body.estimate, 8) === 0.028 && CV.carouselPriceOf({ n: 8, hasPhoto: true, rate: 0.028 }).runPrice === "≈ $0.23");
-  const ex2 = [1, 1, 1].reduce((p, _, i) => CV.stepPlan(p, (["big", "moment", "pro"] as const)[i], 1), D);
-  ({ r } = await price(CV.planOf(ex2)));
-  check("CA 11 slides (now 2 · big 3 · moment 3 · pro 3): the edit = 11 × $0.028 = $0.308; the paid + the read = $0.312 (≈ $0.31)", r.body?.estimate?.paidUsd === 0.308 && r.body?.estimate?.usd === 0.312, r.body?.estimate);
-  let ex3 = D;
-  for (const s of ["big", "moment", "pro"] as const) for (let i = 0; i < 4; i++) ex3 = CV.stepPlan(ex3, s, 1);
-  ({ r } = await price(CV.planOf(ex3)));
-  check("CA 20 slides (the max): $0.56 on the key + the read = $0.564 (≈ $0.56)", r.body?.estimate?.paidUsd === 0.56 && r.body?.estimate?.usd === 0.564, r.body?.estimate);
-  reset();
-  r = await read(runReq("builtin:carousel", { inputs: { characterId: ELENA, plan: CV.planOf(D) }, characterId: ELENA, dryRun: true }));
-  check("CA no photo → refused with the field's words (nothing created)", r.status === 400 && /photo/.test(r.body?.error ?? "") && !has("createRun"), r.body);
-  // a slide's Retry: ONE model run of Nano Banana 2 (POST /api/models/run — the Playground's core), never the workflow again
-  const ed = CAR_DEF.steps.find((s) => s.key === "edit")!;
-  const fixed = Object.fromEntries(Object.entries(ed.with).filter(([k, v]) => !["model", "prompt", "images", "characterId", "analysisUsd"].includes(k) && !(typeof v === "string" && v.startsWith("$"))));
-  const body = CV.retryBodyOf({ prompt: "A single photo … The change in this photo: Pulls a sleeve over her hand.", images: [PHOTO, `${S}/characters/${UID}/${ELENA}/face.png`], characterId: ELENA, runId: RUN_ID, label: "moment · 2" }, "a0000000-0000-4000-8000-0000000000aa");
-  check("CA a retry body: { model: the edit step's model, inputs: the slide's prompt + pictures + the edit step's fixed fields, characterId, note, id } — the run route's shape ({ model, inputs, note?, characterId?, id? })", same(body, {
-    model: ed.with.model, inputs: { prompt: "A single photo … The change in this photo: Pulls a sleeve over her hand.", images: [PHOTO, `${S}/characters/${UID}/${ELENA}/face.png`], ...fixed },
-    characterId: ELENA, note: "Retry of moment · 2 · carousel run 8d2a (the Studio)", id: "a0000000-0000-4000-8000-0000000000aa",
-  }) && Object.keys(fixed).sort().join() === "aspect_ratio,enable_web_search,resolution,seed,temperature,thinking_level,top_p", body);
-  H.setWorkflowRouteDeps(engine as Any);
-}
+// ── CA (the Studio's Carousel page through the run route, slice ST2) — removed by CB1 (2026-12-01) with the page (the owner
+// chose Drop it, 12-01 15:15Z): its body builders went with it. builtin:carousel itself stays (the MCP's generate_carousel:
+// scripts/mcp-carousel-golden.mts).
 
 // ── IM the Studio's Image mode through the run route (slice ST3) + Video's props / background (its scope extension) ──
 {

@@ -2,12 +2,13 @@
 
 // "Do manually in the Studio" — the lightbox's second making row, Trending only, under Copy this reel…. It opens
 // /studio?mode=video&reel={id}&for={character} (no For character: the Studio opens with her picker open); a post opens
-// Carousel mode with the picture you look at (/studio?mode=carousel&photo=trending:<id>#<n>, n 1-based — the Studio reads
-// media[n − 1]). Nothing is spent here.
+// the Image Studio's Carousel engine with the post's slides in its place, in order (CB1, 2026-12-01 — the Carousels page
+// was removed: /studio/images?engine=carousel&carousel=<id>&for=<character>, lib/studio/carouselEngine.ts). Nothing is
+// spent here.
 
 import Link from "next/link";
-import { STUDIO_COPY, studioCarouselHref, studioVideoHref } from "@/components/studio/studioView";
-import { pictureRef } from "@/lib/saved/model";
+import { STUDIO_COPY, studioVideoHref } from "@/components/studio/studioView";
+import { carouselHandoffHref } from "@/lib/studio/carouselEngine";
 
 /** the sliders glyph (Lightbox-Trending.dc.html) */
 export function SlidersGlyph({ size = 13 }: { size?: number }) {
@@ -22,10 +23,11 @@ export function SlidersGlyph({ size = 13 }: { size?: number }) {
 export type ManualTarget = { kind: "reel"; id: string } | { kind: "photo"; id: string; index?: number };
 /** the row's address and hint (pure; the golden reads it) */
 export function manualRowOf(t: ManualTarget, forChar: { id: string; name: string } | null): { href: string; hint: string } {
+  // CB1: the whole post, its slides in order, whichever one is on show
   if (t.kind === "photo")
     return {
-      href: studioCarouselHref("trending", t.index === undefined ? t.id : pictureRef(t.id, t.index), forChar?.id ?? null),
-      hint: STUDIO_COPY.dmHintPhoto(forChar?.name ?? null, t.index === undefined ? undefined : t.index + 1),
+      href: carouselHandoffHref(t.id, forChar?.id ?? null),
+      hint: `Opens the Image Studio's Carousel with this post's slides${forChar?.name ? `, for ${forChar.name}` : ""}. It asks nothing here, and nothing is spent until you press Generate there.`,
     };
   return { href: studioVideoHref(t.id, forChar?.id ?? null), hint: STUDIO_COPY.dmHint(forChar?.name ?? null) };
 }
