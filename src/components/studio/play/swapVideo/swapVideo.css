@@ -24,7 +24,7 @@
 .cs-dot.chk{background:var(--m-blue)}
 .cs-dot.ok{background:var(--m-green)}
 .bp-out>.hd .cs-dot{margin-left:2px}
-.csv-back{grid-template-columns:27px minmax(0,1fr);height:34px}
+.csv-back{grid-template-columns:33px minmax(0,1fr);height:38px}
 .csv-backic{display:flex;align-items:center;justify-content:center;color:var(--m-mute)}
 .csv-backic svg{transform:rotate(90deg)}
 /* the checkerboard under a cut-out (the kit's: two greys, 12 px squares) */
