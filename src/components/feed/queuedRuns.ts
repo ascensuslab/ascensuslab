@@ -7,8 +7,7 @@
 //     into its steps' words, so the browser never reads a definition: a built-in carries ≈ 100 KB of scripts) →
 //     `OpenAnswer` { runs, defs, skip }; Realtime on workflow_runs + workflow_steps patches the statuses between reads
 //     (applyRunRow / applyStepRow); a run the page does not know yet is read by id (`ids=`). useQueuedRuns holds it.
-//   - which runs show (shownQueued): queued · running · paused, not a Studio Prepare that paused (its run stops after
-//     `prompt` / `final` by design — the card leaves, as a run that ends without a row does), about a character, and no
+//   - which runs show (shownQueued): queued · running only, about a character, and no
 //     row of that run among the Feed's rows (a row carries params.workflow.runId — the child's own id for a batch item).
 //     The moment the model step's row lands the card is gone and the real running card stands in its place, under the
 //     same React key (queuedKeyOf = `run:{runId}` / `run:{runId}:{itemIndex}` — feedItems gives the run's first row's
@@ -16,7 +15,9 @@
 //   - its foot line (queuedLineOf): `Queued` before a paid step ran; the paid step that runs, by its own words and its
 //     model ("Who is who · Gemini 3.8 Flash", "Write the prompt · Gemini 3.8 Flash", "Wan 3.0"; the hosts never named); a
 //     free step (measure, character, script, template) is never named: the line keeps the last paid step that finished,
-//     else `Queued`; paused → `Waiting for your review` + Open (→ History's run). No price (free is never displayed; the
+//     else `Queued`. A paused run draws no card (NV2, 2026-12-01 — Bartolic: 65 reel runs stopped at their cut-out on
+//     11-30 sat in the Feed as "Waiting for your review" forever; a paused run waits for someone to continue it, it is
+//     not making anything — History lists it as Paused). No price (free is never displayed; the
 //     run's quote lives in History).
 //   - failed: the card leaves and ONE toast per run (a batch: per batch) `Run failed · {step label}` · Open
 //     (→ /history/<run>) — only for a run this page showed a card for; cancelled: the card leaves, no toast.
@@ -31,7 +32,6 @@ const str = (v: unknown): string => (typeof v === "string" ? v : "");
 /** The words. */
 export const QUEUED_COPY = {
   queued: "Queued",
-  paused: "Waiting for your review",
   open: "Open",
   failed: "Run failed",
 } as const;
@@ -46,9 +46,6 @@ export const isOpenRun = (s: string): s is OpenRunStatus => (OPEN_RUN_STATUSES a
 const TERMINAL = new Set(["done", "failed", "cancelled"]);
 export const isEndedRun = (s: string): boolean => TERMINAL.has(s);
 
-/** The Studio's Prepare note (src/lib/studio/prepare.ts PREPARE_NOTE — the golden pins the two equal): a run with it
- *  pauses after its prompt by design, so its card leaves when it pauses. */
-export const STUDIO_PREPARE_NOTE = "Prepared in the Studio";
 
 /** One step of a run's definition, in words (the server's — openRuns.ts compactDefinition). */
 export type OpenStep = {
@@ -83,8 +80,6 @@ export type OpenRunView = {
   createdAt: string;
   /** the character the run is about (params.characterId, else its inputs' first) */
   characterId: string | null;
-  /** a Studio Prepare (params.note) — see STUDIO_PREPARE_NOTE */
-  prepare: boolean;
   /** the run's own input picture on our storage (the clip, the photo, the post's slide 1); null = none */
   still: string | null;
   /** step key → its status (only the steps that have left `pending`; a map step: running while any child runs) */
@@ -195,7 +190,7 @@ export const openIdsOf = (state: QueuedState): string[] =>
     .map((r) => r.id);
 
 // ── what shows ──
-/** The runs that draw a card (see the header): open, not a paused Studio Prepare, about a character, no row of theirs
+/** The runs that draw a card (see the header): queued or running (never paused), about a character, no row of theirs
  *  among the Feed's rows (`jobs` — every row it holds, not only the ones it draws: a run whose row is not a Feed row
  *  shows nothing). Newest first. */
 export function shownQueued(state: QueuedState, jobs: readonly Job[]): QueuedCard[] {
@@ -205,7 +200,7 @@ export function shownQueued(state: QueuedState, jobs: readonly Job[]): QueuedCar
     if (s) withRow.add(s.runId);
   }
   return Object.values(state.runs)
-    .filter((r) => isOpenRun(r.status) && !(r.status === "paused" && r.prepare) && !!r.characterId && !withRow.has(r.id.toLowerCase()))
+    .filter((r) => (r.status === "queued" || r.status === "running") && !!r.characterId && !withRow.has(r.id.toLowerCase()))
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || (a.id < b.id ? -1 : 1))
     .map((run) => ({ run, def: state.defs[run.root] ?? null }));
 }
@@ -220,17 +215,12 @@ export function queuedParentsOf(state: QueuedState): Map<string, string> {
 
 /** A run that shows, in the card's words. */
 export type QueuedView = {
-  /** the foot line ("Queued" · "Who is who · Gemini 3.8 Flash" · "Waiting for your review") */
+  /** the foot line ("Queued" · "Who is who · Gemini 3.8 Flash") */
   line: string;
-  /** a review waits (no sweep; Open) */
-  paused: boolean;
-  /** History's run page (the batch item's own run resolves to its item there) */
-  href: string;
 };
 
 /** The card's line (see the header). */
 export function queuedLineOf(r: Pick<OpenRunView, "status" | "states">, def: OpenDef | null): string {
-  if (r.status === "paused") return QUEUED_COPY.paused;
   if (r.status !== "running" || !def) return QUEUED_COPY.queued;
   const paid = def.steps.filter((s) => s.paid);
   const running = paid.find((s) => r.states[s.key] === "running");
@@ -240,7 +230,7 @@ export function queuedLineOf(r: Pick<OpenRunView, "status" | "states">, def: Ope
 }
 
 export function queuedViewOf(r: OpenRunView, def: OpenDef | null): QueuedView {
-  return { line: queuedLineOf(r, def), paused: r.status === "paused", href: `/history/${r.id}` };
+  return { line: queuedLineOf(r, def) };
 }
 
 /** The failed step's words (the first that failed, in the definition's order — a free step too: a failure is never

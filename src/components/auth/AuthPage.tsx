@@ -23,6 +23,7 @@ import {
   type AuthErrors, type AuthFailure, type AuthView as View, type ForgotAnswer, type SignInAnswer,
 } from "@/components/auth/authCopy";
 import "@/components/auth/auth.css";
+import { HOME_HREF } from "@/components/shell/dest";
 
 type Path = "password" | "forgot";
 
@@ -79,7 +80,7 @@ export default function AuthPage() {
     const sp = new URLSearchParams(window.location.search);
     const pkce = sp.get("code");
     if (pkce && !sp.get("view")) {
-      window.location.replace(`/auth/callback?code=${encodeURIComponent(pkce)}&next=/feed`);
+      window.location.replace(`/auth/callback?code=${encodeURIComponent(pkce)}&next=${HOME_HREF}`);
       return;
     }
     const stray = strayLandingOf(window.location.hash);
@@ -127,7 +128,7 @@ export default function AuthPage() {
       // the server resolves the login and signs in (the session cookies land on its answer); the address comes back
       // only after a correct password, with the first-password flag
       const { email: to, first } = await postAuth<SignInAnswer>("/api/auth/sign-in", { login, password });
-      const next = first ? WELCOME_SENT : "/feed";
+      const next = first ? WELCOME_SENT : HOME_HREF;
       if (next === WELCOME_SENT) {
         // the first sign-in with a first password — the "choose your password" email (Supabase's recovery template,
         // → /auth/callback → /reset), then the flag off so it fires once. Best effort: neither blocks the sign-in. The browser

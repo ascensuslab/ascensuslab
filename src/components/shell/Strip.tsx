@@ -34,7 +34,7 @@ import { useIsPhone } from "@/lib/useIsPhone";
 
 // the tabs, the groups, the strings and destOf live in dest.ts (the phone kit reads them too, without importing the strip)
 export { destOf, groupOf, groupTitleOf, RUNNING_HREF, STRIP_COPY, STRIP_GROUPS, STRIP_TABS, type StripDest, type StripGroupKey } from "@/components/shell/dest";
-import { destOf, GROUP_HOVER, groupOf, groupTitleOf, RUNNING_HREF, STRIP_COPY, STRIP_GROUPS, type StripDest, type StripGroupKey, type StripTop } from "@/components/shell/dest";
+import { destOf, GROUP_HOVER, groupOf, HOME_HREF, groupTitleOf, RUNNING_HREF, STRIP_COPY, STRIP_GROUPS, type StripDest, type StripGroupKey, type StripTop } from "@/components/shell/dest";
 
 // ── the marks ──
 function Logo() {
@@ -180,7 +180,7 @@ export function StripView({ active, name, running, group = null, groupEvents = {
     <div className="hl-stripwrap">
       <header className="hl-strip">
         <span className="hl-glass" aria-hidden="true" />
-        <Link href="/feed" className="hl-logo" title={STRIP_COPY.logo} aria-label={STRIP_COPY.logo}>
+        <Link href={HOME_HREF} className="hl-logo" title={STRIP_COPY.logo} aria-label={STRIP_COPY.logo}>
           <Logo />
         </Link>
         <nav className="hl-nav" aria-label={STRIP_COPY.logo}>

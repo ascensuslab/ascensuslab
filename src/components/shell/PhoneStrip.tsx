@@ -16,7 +16,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { initialOf } from "@/components/shell/KeyMeta";
 import { SearchIcon } from "@/components/shell/Palette";
-import { RUNNING_HREF, STRIP_COPY, STRIP_TABS, type StripDest } from "@/components/shell/dest";
+import { HOME_HREF, RUNNING_HREF, STRIP_COPY, STRIP_TABS, type StripDest } from "@/components/shell/dest";
 
 export type PushedStripProps = {
   title: string;
@@ -44,8 +44,8 @@ export const PHONE_COPY = {
  *  back to the Feed. */
 export function pushedOf(path: string): PushedStripProps | null {
   const p = path.split("?")[0].split("#")[0];
-  if (p === "/credits") return { title: "Costs", back: "/feed" };
-  if (p === "/settings") return { title: "Settings", back: "/feed" };
+  if (p === "/credits") return { title: "Costs", back: HOME_HREF };
+  if (p === "/settings") return { title: "Settings", back: HOME_HREF };
   return null;
 }
 
@@ -78,7 +78,7 @@ export function PhoneStripView({ name, running, title, menuOpen = false, onSearc
     <div className="hl-pwrap">
       <header className="hl-pstrip">
         <span className="hl-glass" aria-hidden="true" />
-        <Link href="/feed" className="hl-plogo" aria-label={STRIP_COPY.logo}>
+        <Link href={HOME_HREF} className="hl-plogo" aria-label={STRIP_COPY.logo}>
           <Logo />
         </Link>
         {title}

@@ -53,6 +53,7 @@ export const RV_COPY = {
   next: "Next item",
   failed: "Failed",
   running: "Running",
+  paused: "Paused",
   copyId: "Copy id",
   copied: "Copied",
   spent: "Spent",
@@ -710,11 +711,13 @@ export function factsOf(m: RunModel, it: RunItem | null, now: number): Facts {
   };
 }
 
-/** the item's status in the bar: "Failed" (red — the only drawn case), "Running" while it works, nothing when done */
+/** the item's status in the bar: "Failed" (red — the only drawn case), "Running" while it works, "Paused" while it waits
+ *  to be continued (NV2: it said Running, with nothing running), nothing when done */
 export function itemWord(it: Pick<RunItem, "status"> | null): { word: string; red: boolean } | null {
   if (!it) return null;
   if (it.status === "failed") return { word: RV_COPY.failed, red: true };
-  if (it.status === "running" || it.status === "queued" || it.status === "paused") return { word: RV_COPY.running, red: false };
+  if (it.status === "paused") return { word: RV_COPY.paused, red: false };
+  if (it.status === "running" || it.status === "queued") return { word: RV_COPY.running, red: false };
   return null;
 }
 

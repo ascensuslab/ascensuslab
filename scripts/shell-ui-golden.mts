@@ -144,16 +144,16 @@ const itemsOf = (html: string) =>
   // TR1 REPIN (2026-11-25): Trash after History (Media › Trash — docs/TRASH.md)
   // TU1 REPIN (2026-12-01, kept through the rollback of the one-Studio redesign): Tutorials after Blueprints (Create › Video)
   check("the thirteen tabs, in order (Edit after Studio; ST1b: Carousel after Studio; BP1: Blueprints after Playground; TU1: Tutorials after Blueprints; round 10 §1: the Studio next to Feed; no Agent; SV1: Saved after Trending; LB1: Library after Saved; TR1: Trash after History; no Workflows)", STRIP_TABS.map((t) => [t.label, t.href]), [
-    ["Feed", "/feed"], ["Image Studio", "/studio/images"], ["Video Studio", "/studio/videos"], ["Edit", "/edit"], ["Carousel", "/studio/carousel"], ["Playground", "/playground"], ["Blueprints", "/blueprints"], ["Tutorials", "/tutorials"], ["Characters", "/characters"], ["Trending Hub", "/trending"], ["Saved", "/saved"], ["Library", "/library"], ["History", "/history"], ["Trash", "/trash"],
+    ["All generations", "/feed"], ["Image Studio", "/studio/images"], ["Video Studio", "/studio/videos"], ["Edit", "/edit"], ["Carousel", "/studio/carousel"], ["Playground", "/playground"], ["Blueprints", "/blueprints"], ["Tutorials", "/tutorials"], ["Characters", "/characters"], ["Trending Hub", "/trending"], ["Saved", "/saved"], ["Library", "/library"], ["History", "/history"], ["Trash", "/trash"],
   ]);
   // NV1 (2026-11-05 — Daniel: "group them together … and maybe add icons for those"): the four top tabs (dest.ts STRIP_GROUPS);
   // a group's items ARE the STRIP_TABS entries
-  check("NV1 the four top tabs, in order: Feed · Create (Studio · Playground) · Media (Characters · Saved · Library · History · Trash) · Trending Hub", STRIP_GROUPS.map((g) => [g.key, g.label, g.href ?? null, (g.items ?? []).map((t) => t.dest), g.dests]), [
-    ["feed", "Feed", "/feed", [], ["feed"]],
+  check("NV1 the four top tabs, in order: NV2: Trending Hub · Create · Media (Characters · Saved · Library · History · Trash) · Playground · All generations", STRIP_GROUPS.map((g) => [g.key, g.label, g.href ?? null, (g.items ?? []).map((t) => t.dest), g.dests]), [
+    ["trending", "Trending Hub", "/trending", [], ["trending"]],
     ["create", "Create", null, ["studio", "edit", "carousel", "studio-video", "blueprints", "tutorials"], ["studio", "edit", "carousel", "studio-video", "blueprints", "tutorials"]],
     ["media", "Media", null, ["characters", "saved", "library", "history", "trash"], ["characters", "saved", "library", "history", "trash"]],
     ["playground", "Playground", "/playground", [], ["playground"]],
-    ["trending", "Trending Hub", "/trending", [], ["trending"]],
+    ["feed", "All generations", "/feed", [], ["feed"]],
   ]);
   check("NV1 every page sits in exactly one top tab; the items are STRIP_TABS' own entries (label + href)", [
     STRIP_TABS.map((t) => STRIP_GROUPS.filter((g) => g.dests.includes(t.dest)).length),
@@ -162,7 +162,7 @@ const itemsOf = (html: string) =>
   const DESTS = ["feed", "studio", "playground", "characters", "saved", "library", "history", "trending", null];
   check("NV1 groupOf: each page → its top tab; none → null", DESTS.map((d) => groupOf(d)), ["feed", "create", "playground", "media", "media", "media", "media", "trending", null]);
   check("NV1 groupTitleOf: \"<group> · <page>\" inside a group, the plain label for Feed / Trending Hub, \"\" for none", DESTS.map((d) => groupTitleOf(d)), [
-    "Feed", "Create · Image Studio", "Playground", "Media · Characters", "Media · Saved", "Media · Library", "Media · History", "Trending Hub", "",
+    "All generations", "Create · Image Studio", "Playground", "Media · Characters", "Media · Saved", "Media · Library", "Media · History", "Trending Hub", "",
   ]);
   const base = { name: "daniel", running: 0 };
   // the lit tab per route, through destOf
@@ -175,24 +175,24 @@ const itemsOf = (html: string) =>
   // NV1 REPIN (2026-11-05): the lit tab is the page's top tab, reading "<group> · <page>" inside Create / Media (was the page's
   // own tab — "Studio", "Library", "History" …)
   check("one tab lit per route (class on + aria-current), none on / · /bulk · /credits · /settings (NV1: the group tab, \"Media · Library\")", perRoute, {
-    "/feed": "Feed", "/studio": "Create · Image Studio", "/models": "Playground", "/characters": "Media · Characters", "/trending": "Trending Hub", "/saved": "Media · Saved", "/library": "Media · Library", "/history": "Media · History",
+    "/feed": "All generations", "/studio": "Create · Image Studio", "/models": "Playground", "/characters": "Media · Characters", "/trending": "Trending Hub", "/saved": "Media · Saved", "/library": "Media · Library", "/history": "Media · History",
     "/runs/x": "Media · History", "/": null, "/bulk": null, "/credits": null, "/settings": null,
   });
   const feed = render("strip feed", StripView, { ...base, active: "feed" });
   // NV1 REPIN: four top tabs (was the nine pages); a group tab links to its first page outside it, to the current page inside
-  check("rendered tabs: labels + hrefs (NV1: four — a group links to its first page outside it)", tabsOf(feed).map((t) => [t[0], t[1]]), [["Feed", "/feed"], ["Create", "/studio/images"], ["Media", "/characters"], ["Playground", "/playground"], ["Trending Hub", "/trending"]]);
+  check("rendered tabs: labels + hrefs (NV1: four — a group links to its first page outside it)", tabsOf(feed).map((t) => [t[0], t[1]]), [["Trending Hub", "/trending"], ["Create", "/studio/images"], ["Media", "/characters"], ["Playground", "/playground"], ["All generations", "/feed"]]);
   const lib = render("strip library", StripView, { ...base, active: "library" });
-  check("NV1 inside a group: the tab reads \"Media · Library\" and links to the page; the others read their names", tabsOf(lib).map((t) => [t[0], t[1], t[2]]), [["Feed", "/feed", false], ["Create", "/studio/images", false], ["Media · Library", "/library", true], ["Playground", "/playground", false], ["Trending Hub", "/trending", false]]);
+  check("NV1 inside a group: the tab reads \"Media · Library\" and links to the page; the others read their names", tabsOf(lib).map((t) => [t[0], t[1], t[2]]), [["Trending Hub", "/trending", false], ["Create", "/studio/images", false], ["Media · Library", "/library", true], ["Playground", "/playground", false], ["All generations", "/feed", false]]);
   check("NV1 the plain tabs carry data-tab (feed, trending); the group tabs data-group + aria-haspopup=menu + aria-expanded=false; no menu while closed", [
     [...feed.matchAll(/class="hl-tab[^"]*"[^>]*data-tab="([^"]+)"/g)].map((m) => m[1]),
     [...feed.matchAll(/<a [^>]*class="hl-tab hl-group"[^>]*aria-haspopup="menu" aria-expanded="false" data-group="([^"]+)"/g)].map((m) => m[1]),
     count(feed, "hl-gmenu"), count(feed, 'role="menuitem"'), count(feed, "aria-controls"),
-  ], [["feed", "playground", "trending"], ["create", "media"], 0, 0, 0]);
+  ], [["trending", "playground", "feed"], ["create", "media"], 0, 0, 0]);
   check("NV1 a group sits in its wrapper (the hover's box — the menu opens inside it)", [...feed.matchAll(/<div class="hl-gwrap" data-gwrap="([^"]+)"><a /g)].map((m) => m[1]), ["create", "media"]);
   // the marks: one per top tab, before the word — 16 px, stroke 1.6, round caps + joins, currentColor, no fill
   const marks = [...feed.matchAll(/<a [^>]*class="hl-tab[^"]*"[^>]*><svg class="mk" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="([^"]+)"><\/path><\/svg>([^<]+)/g)].map((m) => [m[2], m[1]]);
   check("NV1 the marks: one per top tab, first in the link, 16 px / 1.6 / round, no fill — the grid, the sparkle, the picture stack, the rising line", marks, [
-    ["Feed", STRIP_MARKS.feed], ["Create", STRIP_MARKS.create], ["Media", STRIP_MARKS.media], ["Playground", STRIP_MARKS.playground], ["Trending Hub", STRIP_MARKS.trending],
+    ["Trending Hub", STRIP_MARKS.trending], ["Create", STRIP_MARKS.create], ["Media", STRIP_MARKS.media], ["Playground", STRIP_MARKS.playground], ["All generations", STRIP_MARKS.feed],
   ]);
   check("NV1 the marks are hairline paths (no fill, no circle / rect / image); Lucide's shapes since 2026-11-05 (Daniel's picks) — Feed = layout-grid, Create = square-plus, Media = image, Trending Hub = signal", [
     count(feed, 'class="mk"'), /<svg class="mk"[^>]*fill="(?!none)/.test(feed), /<svg class="mk"[^>]*>(?:(?!<\/svg>)[\s\S])*<(circle|rect|image)/.test(feed),
@@ -210,7 +210,7 @@ const itemsOf = (html: string) =>
   const cOpen = render("strip create menu from the feed", StripView, { ...base, active: "feed", group: "create" });
   check("NV1 a group opened from outside: the tab reads its name, not lit, .open; its items, none lit; Feed stays lit", [
     tabsOf(cOpen).map((t) => [t[0], t[2]]), /class="hl-tab hl-group open"[^>]*data-group="create"/.test(cOpen), itemsOf(cOpen),
-  ], [[["Feed", true], ["Create", false], ["Media", false], ["Playground", false], ["Trending Hub", false]], true, [
+  ], [[["Trending Hub", false], ["Create", false], ["Media", false], ["Playground", false], ["All generations", true]], true, [
     // SP1: Create in two parts — each part's row (to its first page), then its pages
     ["Image", "/studio/images", false, null], ["Image Studio", "/studio/images", false, "studio"], ["Edit", "/edit", false, "edit"], ["Carousel", "/studio/carousel", false, "carousel"],
     ["Video", "/studio/videos", false, null], ["Video Studio", "/studio/videos", false, "studio-video"], ["Blueprints", "/blueprints", false, "blueprints"], ["Tutorials", "/tutorials", false, "tutorials"],
@@ -250,7 +250,7 @@ const itemsOf = (html: string) =>
     text(feed).includes("Search or jump to…⌘K"),
   ], [true, true]);
   const logo = /<a ([^>]*class="hl-logo"[^>]*)>/.exec(feed)?.[1] ?? "";
-  check("the logo: → /feed, titled, the mark (the Ascensus chevron, one path, currentColor — BM1 2026-10-30)", [/href="\/feed"/.test(logo), /title="Realstagram"/.test(logo), /viewBox="0 0 32 32"[^>]*fill="currentColor"[\s\S]*?fill-rule="evenodd"/.test(feed)], [true, true, true]);
+  check("the logo: → /trending (NV2), titled, the mark (the Ascensus chevron, one path, currentColor — BM1 2026-10-30)", [/href="\/trending"/.test(logo), /title="Realstagram"/.test(logo), /viewBox="0 0 32 32"[^>]*fill="currentColor"[\s\S]*?fill-rule="evenodd"/.test(feed)], [true, true, true]);
   check("the glass is the header's first child span (the layering fix)", /<header class="hl-strip"><span class="hl-glass" aria-hidden="true"><\/span>/.test(feed), true);
   check("the account button: the initial, no ring while closed", [/<button[^>]*class="hl-me"[^>]*>D<\/button>/.test(feed), /aria-expanded="false"/.test(feed)], [true, true]);
   const open = render("strip menu open", StripView, { ...base, active: "feed", menuOpen: true });
@@ -371,7 +371,7 @@ const GROUPS: Group[] = [
   const feedSw = strip(rootTitleOf("feed"));
   const ALL = ["feed", "studio", "playground", "characters", "saved", "library", "history", "trending"];
   check("phone strip: the page's own name, 17/600, on every root (NV1 — was the Feed | Trending Hub | Saved switch on /feed · /trending · /saved)", ALL.map((d) => /<span class="hl-ptitle">([^<]+)<\/span>/.exec(strip(rootTitleOf(d)))?.[1] ?? null), [
-    "Feed", "Image Studio", "Playground", "Characters", "Saved", "Library", "History", "Trending Hub",
+    "All generations", "Image Studio", "Playground", "Characters", "Saved", "Library", "History", "Trending Hub",
   ]);
   check("phone strip: no switch by default on any root (NV1 — the Workflows | Models switch retired too; a page's own switch still replaces the title)", ALL.map((d) => count(strip(rootTitleOf(d)), "hl-segc")), [0, 0, 0, 0, 0, 0, 0, 0]);
   check("phone strip: a 17/600 title on the other roots (the Studio's default until its page puts the Video ∣ Carousel switch)", ["studio", "history", "characters", null].map((d) => { const t = strip(rootTitleOf(d)); return /<span class="hl-ptitle">([^<]+)<\/span>/.exec(t)?.[1] ?? null; }), ["Image Studio", "History", "Characters", null]);
@@ -393,11 +393,11 @@ const GROUPS: Group[] = [
   check("VT2 phone strip: no tools slot — spacer · Search · Account (the same on every tab root)", [count(feedSw, "hl-ptools"), /<span class="hl-spacer"><\/span><button type="button" class="hl-p44" aria-label="Search or jump to">[\s\S]*?<\/button><button type="button" class="hl-p44" data-account-trigger/.test(feedSw)], [0, true]);
 
   // the pushed strip
-  check("pushedOf: /credits is pushed (Costs → the Feed); the roots are not", [pushedOf("/credits"), pushedOf("/credits?x=1"), pushedOf("/feed"), pushedOf("/history")], [{ title: "Costs", back: "/feed" }, { title: "Costs", back: "/feed" }, null, null]);
+  check("pushedOf: /credits is pushed (Costs → the Feed); the roots are not", [pushedOf("/credits"), pushedOf("/credits?x=1"), pushedOf("/feed"), pushedOf("/history")], [{ title: "Costs", back: "/trending" }, { title: "Costs", back: "/trending" }, null, null]);
   // NV1 REPIN (2026-11-05): the Library is a tab root under the bar's Media tab, as Saved (LB1 pushed it from the account menu)
   check("pushedOf: /library is a tab root on the phone (NV1 — under Media, as Saved; LB1 pushed it, from the account menu)", [pushedOf("/library"), pushedOf("/library?folder=outfits"), pushedOf("/libraryx"), pushedOf("/saved")], [null, null, null, null]);
   // ST1 (2026-11-05): Settings is a pushed screen too — the account menu opens it; Back → the Feed, as Costs
-  check("pushedOf: /settings is pushed on the phone (Settings → the Feed — the account menu opens it, as Costs; ST1)", [pushedOf("/settings"), pushedOf("/settings?hub=connected#hub"), pushedOf("/settingsx")], [{ title: "Settings", back: "/feed" }, { title: "Settings", back: "/feed" }, null]);
+  check("pushedOf: /settings is pushed on the phone (Settings → the Feed — the account menu opens it, as Costs; ST1)", [pushedOf("/settings"), pushedOf("/settings?hub=connected#hub"), pushedOf("/settingsx")], [{ title: "Settings", back: "/trending" }, { title: "Settings", back: "/trending" }, null]);
   const costs = render("pushed costs", PushedStripView, { title: "Costs", back: "/feed" });
   check("pushed strip: Back (the chevron) → the fallback, the title, nothing on the right", [
     /<header class="hl-pstrip pushed"><span class="hl-glass" aria-hidden="true"><\/span>/.test(costs),
@@ -415,11 +415,11 @@ const GROUPS: Group[] = [
   const bar = render("tab bar", TabBar, { active: "media", current: "history" });
   const tabs = [...bar.matchAll(/<a ([^>]*)>[\s\S]*?<span class="l">([\s\S]*?)<\/span><\/a>/g)].map((m) => [text(m[2]), /href="([^"]+)"/.exec(m[1])?.[1], /class="on"/.test(m[1])]);
   check("tab bar: Feed · Create · Media · Trending Hub, Media lit on /history (NV1 — a group links to its current page, else its first)", tabs, [
-    ["Feed", "/feed", false], ["Create", "/studio/images", false], ["Media", "/history", true], ["Playground", "/playground", false], ["Trending Hub", "/trending", false],
+    ["Trending Hub", "/trending", false], ["Create", "/studio/images", false], ["Media", "/history", true], ["Playground", "/playground", false], ["Generations", "/feed", false],
   ]);
   check("tab bar: the strip's marks as the icons (NV1 — the grid, the sparkle, the picture stack, the rising line; the Studio's frame + play gone)", [
     [...bar.matchAll(/<path d="([^"]+)"><\/path>/g)].map((m) => m[1]), bar.includes("M3.5 5.5h17v13h-17z M10 9.25v5.5l4.75-2.75z"),
-  ], [[STRIP_MARKS.feed, STRIP_MARKS.create, STRIP_MARKS.media, STRIP_MARKS.playground, STRIP_MARKS.trending], false]);
+  ], [[STRIP_MARKS.trending, STRIP_MARKS.create, STRIP_MARKS.media, STRIP_MARKS.playground, STRIP_MARKS.feed], false]);
   check("tab bar: 22 px icons (1.7), the glass span; four columns in the CSS (NV1)", [
     count(bar, 'width="22" height="22"'), count(bar, 'stroke-width="1.7"'), /<nav class="hl-tabbar" aria-label="Tabs"><span class="hl-glass up" aria-hidden="true"><\/span>/.test(bar),
     /\.hl-tabbar\{display:grid;[^}]*grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/.test(readFileSync("src/app/hairline.css", "utf8")),
@@ -429,7 +429,7 @@ const GROUPS: Group[] = [
   check("tab bar: the Media label carries no count; Create lit on the Studio", [/<span class="l">Media<\/span>/.test(bar1), count(bar1, 'class="n"'), /<a [^>]*class="on" aria-current="page"[^>]*data-group="create"/.test(bar1)], [true, 0, true]);
   check("tab bar: the plain tabs are links with data-tab; Create / Media carry data-group + aria-haspopup=dialog + aria-expanded (NV1)", [
     [...bar.matchAll(/data-tab="([^"]+)"/g)].map((m) => m[1]), [...bar.matchAll(/aria-haspopup="dialog" aria-expanded="(true|false)" data-group="([^"]+)"/g)].map((m) => [m[2], m[1]]),
-  ], [["feed", "playground", "trending"], [["create", "false"], ["media", "false"]]]);
+  ], [["trending", "playground", "feed"], [["create", "false"], ["media", "false"]]]);
   const barS = render("tab bar sheet open", TabBarView, { active: "media", current: "library", sheet: "media" });
   check("tab bar: the open sheet's tab is aria-expanded (NV1)", [...barS.matchAll(/aria-expanded="(true|false)" data-group="([^"]+)"/g)].map((m) => [m[2], m[1]]), [["create", "false"], ["media", "true"]]);
   check("tab bar: the lit tab per route = the page's group (NV1 — Playground / Studio → Create; Characters / Saved / History → Media; a pushed screen → none)", [
@@ -438,7 +438,7 @@ const GROUPS: Group[] = [
   const none = render("tab bar none", TabBar, { active: null });
   check("tab bar: nothing lit on Costs", count(none, 'class="on"'), 0);
   check("tab bar: the Library lights Media (NV1 — a tab root now; LB1 lit none); four tabs; TAB_BAR = the strip's top tabs", [phoneTabOf("library"), phoneTabOf("library", true), tabs.length, TAB_BAR.map((t) => [t.tab, t.label, t.href ?? null])], [
-    "media", null, 5, [["feed", "Feed", "/feed"], ["create", "Create", null], ["media", "Media", null], ["playground", "Playground", "/playground"], ["trending", "Trending Hub", "/trending"]],
+    "media", null, 5, [["trending", "Trending Hub", "/trending"], ["create", "Create", null], ["media", "Media", null], ["playground", "Playground", "/playground"], ["feed", "Generations", "/feed"]],
   ]);
   // NV1: a group's sheet (a tap on Create / Media)
   const gs = render("group sheet media", GroupSheetView, { group: "media", current: "library" });

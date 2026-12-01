@@ -75,7 +75,19 @@ export const TRASH_PAGE_COPY = {
   saves: (n: number) => (n === 1 ? "1 save" : `${n} saves`),
   pictures: (n: number) => (n === 1 ? "1 picture" : `${n} pictures`),
   untitled: "Untitled",
+  // NV2 (2026-12-01 — Bartolic: "stuff in trash we don't even want to see … show the picture ID … if you want to display,
+  // it's gonna be displayed"): the page lists references; the pictures only on this toggle
+  showMedia: "Show media",
+  showMediaTip: "Show the deleted pictures (remembered on this device)",
 } as const;
+
+/** the short reference a row is listed by — the first 8 characters of its id (a Feed output: its generation's); the
+ *  full id is the row's tooltip */
+export function entryRef(e: Pick<TrashEntry, "id">): string {
+  return (generationOfEntry(e.id) ?? e.id).slice(0, 8);
+}
+/** the full id behind the reference */
+export const entryFullId = (e: Pick<TrashEntry, "id">): string => generationOfEntry(e.id) ?? e.id;
 
 /** a row's words under its picture */
 export function entryCaption(e: TrashEntry): string {

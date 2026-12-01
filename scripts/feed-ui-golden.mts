@@ -50,14 +50,14 @@
 //       only) and the character; readOpenRuns on a fake database (the batch's children, never the batch; a run about nobody
 //       skipped; an asked ended run answered; paid / failed steps only; a definition read once per instance); the route
 //       (?open=1, ?ids=, 101 ids → 400, the plain list untouched); the line (Queued → the paid step that runs → its words
-//       stay through the free steps → the model; paused → Waiting for your review); Realtime (an unknown run read by id;
+//       stay through the free steps → the model; a paused run draws none — NV2); Realtime (an unknown run read by id;
 //       a late answer never moves a step back nor reopens an ended run; a map child); the hand-over (the row lands → no
 //       card, the real card under the SAME React key, no double; a batch's landed child joins its queued sibling as the
 //       batch, By run "0 finished · 2 running", no price); the picture's fallbacks (the ★ face, the glyph); the filter
 //       (Running includes it), Select mode (not pickable), the lightbox walk and the snapshot (never); the end (failed →
 //       ONE toast `Run failed · {step}` → /history/<run>, a batch child → its batch's, one per batch; cancelled / done /
-//       handed over → none; an end the events missed comes back with the poll); paused (stays; a Studio Prepare leaves);
-//       the markup (queued + running, the line, the sweep, no <video>, no button, no $; paused: the Open link, no sweep;
+//       handed over → none; an end the events missed comes back with the poll); paused (NV2: no card);
+//       the markup (queued + running, the line, the sweep, no <video>, no button, no $;
 //       bare: the glyph; Select mode: .45, aria-disabled, no checkbox)
 //   (t) LT1 (2026-10-25): the lightbox's LUT toggle on the REAL Qwen swap row (scripts/fixtures/studio/qwen-swap.row.json —
 //       batch 2: output_0/1 graded, raw_0/1 raw, LUT 0.3): the pairing rule (jobs.ts rawSwapImages: swapOutputs' raw ones ·
@@ -1053,7 +1053,6 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     true, ["BytePlus Video Upscaler"], false, ["Read the photo · Gemini 3.8 Flash", "Nano Banana 2"],
   ]);
   check("(s) no label names a host", [vid, img, edit, sd, up, car].flatMap((d) => d.steps.map((s) => s.label)).filter((l) => /atlas|openrouter|runpod/i.test(l)), []);
-  check("(s) the Studio's Prepare note is the one the card reads (src/lib/studio/prepare.ts PREPARE_NOTE)", /export const PREPARE_NOTE = "([^"]+)";/.exec(readFileSync(new URL("../src/lib/studio/prepare.ts", import.meta.url), "utf8"))?.[1], Q.STUDIO_PREPARE_NOTE);
 
   // the picture, the character
   const OWN_CLIP = `${S}/uploads/${USER}/9-clip.mp4`;
@@ -1167,8 +1166,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     Q.queuedLineOf({ status: "running", states: { measure: "done", who: "running" } }, vid),
     Q.queuedLineOf({ status: "running", states: { analysis: "done", prompt: "running" } }, vid),
     Q.queuedLineOf({ status: "running", states: { analysis: "skipped", prompt: "done", video: "running" } }, vid),
-    Q.queuedLineOf({ status: "paused", states: { analysis: "done" } }, vid),
-  ], ["Queued", "Queued", "Who is who · Gemini 3.8 Flash", "Wan 3.0 Prime", "Waiting for your review"]);
+  ], ["Queued", "Queued", "Who is who · Gemini 3.8 Flash", "Wan 3.0 Prime"]);
 
   // Realtime
   const NEW = "e0e0e0e0-0000-4000-8000-000000000001";
@@ -1191,8 +1189,8 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const cardsBefore = Q.shownQueued(st, [ROW1].slice(0, 0));
   const before1 = feedItemsOf([], new Map(), [elena], cardsBefore.filter((c) => c.run.id === R1));
   const after1 = feedItemsOf([ROW1], new Map(), [elena], Q.shownQueued(st, [ROW1]).filter((c) => c.run.id === R1));
-  check("(s) the queued card: key = the run's, status running, its picture the clip, a video at 9:16, the character's name, no url", [before1.map((x) => [x.key, x.rk, x.status, x.still, x.video, x.ratio, x.names, x.url, x.queued?.line, x.queued?.href, x.id])], [
-    [[`run:${R1}`, `run:${R1}`, "running", OWN_CLIP, true, "9:16", ["Elena/Valentine"], null, "Wan 3.0 Prime", `/history/${R1}`, "a1a1"]],
+  check("(s) the queued card: key = the run's, status running, its picture the clip, a video at 9:16, the character's name, no url", [before1.map((x) => [x.key, x.rk, x.status, x.still, x.video, x.ratio, x.names, x.url, x.queued?.line, x.id])], [
+    [[`run:${R1}`, `run:${R1}`, "running", OWN_CLIP, true, "9:16", ["Elena/Valentine"], null, "Wan 3.0 Prime", "a1a1"]],
   ]);
   check("(s) the hand-over: the row in the Feed → no card, the real running card with the SAME React key, one tile (no double)", [after1.length, after1[0].key, after1[0].rk, after1[0].queued, after1[0].status, after1[0].id], [1, `${ROW1.id}#0`, `run:${R1}`, undefined, "running", "a1a1"]);
   check("(s) a run whose row is among the rows draws no card (even a row the Feed does not draw)", Q.shownQueued(st, [{ ...ROW1, mode: "model", params: { ...stamp(R1) } }]).map((c) => c.run.id).includes(R1), false);
@@ -1241,13 +1239,9 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("(s) an end the events missed comes back with the poll (the run asked by id): reported as ended", [missed.ended.map((x) => x.run.status), Q.failedToastOf(missed.ended[0], false)?.title], [["failed"], "Run failed · Wan 3.0 Prime"]);
   const reopened = Q.mergeAnswer(failedRow.state, { runs: [{ ...st.runs[R1], status: "running" }], defs: {}, skip: [] }).state;
   check("(s) an answer read before the end, landing after it, never opens the run again", reopened.runs[R1].status, "failed");
-  // paused: a review waits (stays) · a Studio Prepare that paused (leaves)
+  // NV2: a paused run draws no card (it waits to be continued; History lists it as Paused)
   const paused = Q.applyRunRow(st, { id: R1, status: "paused" }).state;
-  const prepPaused = { ...paused, runs: { ...paused.runs, [R1]: { ...paused.runs[R1], prepare: true } } };
-  const pausedCard = Q.shownQueued(paused, []).find((c) => c.run.id === R1)!;
-  check("(s) paused: the card stays — `Waiting for your review` · Open (→ the run); a Studio Prepare that paused leaves", [Q.queuedViewOf(pausedCard.run, pausedCard.def), Q.shownQueued(prepPaused, []).some((c) => c.run.id === R1)], [
-    { line: "Waiting for your review", paused: true, href: `/history/${R1}` }, false,
-  ]);
+  check("(s) NV2 paused: no card", Q.shownQueued(paused, []).some((c) => c.run.id === R1), false);
 
   // the markup
   const grid = (items: Any[], o: Record<string, unknown> = {}) => renderToStaticMarkup(h(FeedGrid, { sections: sectionsOf(items, "all", NOW), shape: "rows", size: 2, ...o }));
@@ -1255,11 +1249,6 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("(s) the tile: running + queued, its line, the sweep bar, the blurred still (a video still, never a <video>), no button, no price", [
     /class="fd-tile running queued"/.test(qHtml), /data-queued="1"/.test(qHtml), text(qHtml).includes("Wan 3.0 Prime"), /data-pct="sweep"/.test(qHtml), count(qHtml, "<video"), /role="button"/.test(qHtml), /\$/.test(text(qHtml)), /title="Wan 3.0 Prime"/.test(qHtml),
   ], [true, true, true, true, 0, false, false, true]);
-  const pItems = feedItemsOf([], new Map(), [elena], Q.shownQueued(paused, []).filter((c) => c.run.id === R1));
-  const pHtml = grid(pItems);
-  check("(s) paused: `Waiting for your review · Open` (a link to History's run), no sweep", [text(pHtml).replace(/\s+/g, " ").trim(), /<a href="\/history\/a1a1a1a1-0000-4000-8000-000000000001" class="fd-qopen">Open<\/a>/.test(pHtml), /data-pct="sweep"/.test(pHtml), /data-queued="paused"/.test(pHtml)], [
-    "Waiting for your review·Open", true, false, true,
-  ]);
   const bHtml = grid(feedItemsOf([], new Map(), [], [{ run: noStill, def: st.defs[R1] }]));
   check("(s) no picture: the output's glyph on the ground (bare), the bar on the ground's colours", [/class="fd-tile running queued bare"/.test(bHtml), /class="fd-qglyph"/.test(bHtml), /class="pg-bar sweep"/.test(bHtml)], [true, true, true]);
   const sHtml = grid(before1, { select: true, selectedRows: new Set(), onToggle: () => {} });

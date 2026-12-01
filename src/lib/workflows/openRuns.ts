@@ -23,7 +23,6 @@ import { namesAgree, shortModelName } from "@/lib/workflows/modelNames";
 import {
   OPEN_IDS_MAX,
   OPEN_RUN_STATUSES,
-  STUDIO_PREPARE_NOTE,
   type OpenAnswer,
   type OpenDef,
   type OpenRunView,
@@ -158,7 +157,6 @@ export function openRunViewOf(r: RunRow, steps: readonly StepRow[], keys: readon
   }
   const id = r.id.toLowerCase();
   const parent = r.parent_run_id ? r.parent_run_id.toLowerCase() : null;
-  const p = isObj(r.params) ? r.params : {};
   return {
     id,
     parent,
@@ -167,7 +165,6 @@ export function openRunViewOf(r: RunRow, steps: readonly StepRow[], keys: readon
     status: r.status,
     createdAt: r.created_at,
     characterId,
-    prepare: p.note === STUDIO_PREPARE_NOTE,
     still: stillOf(keys, inputs),
     states,
     linked,

@@ -25,6 +25,7 @@ import { balanceText, balanceTitle, loadAtlasBalancesIfStale, useAtlasBalances }
 import { toast } from "@/components/ui/feedback";
 import { TEAM_COPY, switchRowsOf, teamLineOf, type SwitchRow } from "@/lib/team";
 import { useTeam } from "@/lib/useTeam";
+import { HOME_HREF } from "@/components/shell/dest";
 
 /** The menu's strings. The key row says "Atlas key" (keys keep their stored name). */
 export const MENU_COPY = {
@@ -230,7 +231,7 @@ export default function AccountMenu({ name, email, onClose, phone = false }: {
       const j = (await r.json().catch(() => null)) as { ok?: boolean; error?: string; account?: { name?: string } } | null;
       if (r.ok && j?.ok) {
         toast({ kind: "ok", title: TEAM_COPY.switched(j.account?.name || (to === "personal" ? TEAM_COPY.personalWord : TEAM_COPY.teamWord)) });
-        window.location.assign("/feed");
+        window.location.assign(HOME_HREF);
         return;
       }
       words = j?.error || `${TEAM_COPY.couldNotSwitch} (${r.status})`;

@@ -4,8 +4,10 @@
 // good (Delete forever — owners only, POST /api/trash/purge), and the Feed's outputs in Trash (kept until restored). One section per kind; a tile is a toggle (there is nothing to open here) with the
 // same gestures as the Library, Trending and the Feed (src/lib/ui/useHold.ts): a click / tap / hold toggles, a mouse drag
 // paints across the tiles. The set bar restores the selection (POST /api/trash/restore). Reads: GET /api/trash.
+// NV2 (2026-12-01): by default no media — each deleted thing is one row (its name, its reference = the id's first 8, the
+// day it was deleted), the same gestures; "Show media" in the title row brings the picture tiles back (per device).
 
-import { useCallback, useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Ic } from "@/components/library/LibraryBody";
 import { useHideTabBar } from "@/components/shell/phoneSlots";
 import { confirm } from "@/components/ui/Dialog";
@@ -13,7 +15,7 @@ import { toast } from "@/components/ui/feedback";
 import { invalidate } from "@/lib/clientCache";
 import { CHARACTERS_KEY } from "@/lib/characters";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
-import { TRASH_PAGE_COPY as C, deletedOn, entryCaption, generationOfEntry, trashSections, type TrashEntry, type TrashEntryKind } from "@/lib/trash/model";
+import { TRASH_PAGE_COPY as C, deletedOn, entryCaption, entryFullId, entryRef, generationOfEntry, trashSections, type TrashEntry, type TrashEntryKind } from "@/lib/trash/model";
 import { paintAction, usePaint, useHold, type HoldPointer, type Paint } from "@/lib/ui/useHold";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { useTeam } from "@/lib/useTeam";
@@ -23,6 +25,39 @@ type Load = { entries: TrashEntry[]; ready: boolean } | "loading" | "failed";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const tileIdOf = (el: Element): string | null => el.closest(".trash-tile[data-id]")?.getAttribute("data-id") ?? null;
+
+/** "Show media" — per device (a viewer's convenience; off when storage is out of reach, and on the server) */
+const MEDIA_KEY = "trash:show-media";
+const MEDIA_EVENT = "trash:show-media";
+/** the toggle's value for this tab when storage is blocked */
+let mediaHere = false;
+const readMedia = (): boolean => {
+  try {
+    return localStorage.getItem(MEDIA_KEY) === "1";
+  } catch {
+    return mediaHere;
+  }
+};
+const subscribeMedia = (fn: () => void) => {
+  window.addEventListener(MEDIA_EVENT, fn);
+  window.addEventListener("storage", fn);
+  return () => {
+    window.removeEventListener(MEDIA_EVENT, fn);
+    window.removeEventListener("storage", fn);
+  };
+};
+function useShowMedia(): [boolean, (v: boolean) => void] {
+  const on = useSyncExternalStore(subscribeMedia, readMedia, () => false);
+  const set = useCallback((v: boolean) => {
+    mediaHere = v;
+    try {
+      if (v) localStorage.setItem(MEDIA_KEY, "1");
+      else localStorage.removeItem(MEDIA_KEY);
+    } catch {}
+    window.dispatchEvent(new Event(MEDIA_EVENT));
+  }, []);
+  return [on, set];
+}
 
 async function readTrash(): Promise<{ entries: TrashEntry[]; ready: boolean }> {
   const r = await fetch("/api/trash", { cache: "no-store" });
@@ -37,6 +72,7 @@ export default function TrashPage() {
   const [load, setLoad] = useState<Load>("loading");
   const [sel, setSel] = useState<Set<string>>(() => new Set());
   const [busy, setBusy] = useState(false);
+  const [media, setMedia] = useShowMedia();
 
   const refresh = useCallback(
     () =>
@@ -158,11 +194,19 @@ export default function TrashPage() {
           {s.title}
           <span className="k tnum">{s.entries.length}</span>
         </h2>
-        <div className="lib-grid trash-grid">
-          {s.entries.map((e) => (
-            <TrashTile key={e.id} e={e} on={sel.has(e.id)} phone={phone} paint={paint} onToggle={() => toggle(e.id)} />
-          ))}
-        </div>
+        {media ? (
+          <div className="lib-grid trash-grid">
+            {s.entries.map((e) => (
+              <TrashTile key={e.id} e={e} on={sel.has(e.id)} phone={phone} paint={paint} onToggle={() => toggle(e.id)} />
+            ))}
+          </div>
+        ) : (
+          <div className="trash-list" role="list">
+            {s.entries.map((e) => (
+              <TrashRow key={e.id} e={e} on={sel.has(e.id)} phone={phone} paint={paint} onToggle={() => toggle(e.id)} />
+            ))}
+          </div>
+        )}
       </section>
     ));
 
@@ -174,6 +218,9 @@ export default function TrashPage() {
           {!phone && selecting && setBar}
         </div>
         <p className="trash-sub">{typeof load === "object" && !load.ready ? C.setup : C.sub}</p>
+        <button type="button" className={`lib-btn trash-media${media ? " on" : ""}`} aria-pressed={media} title={C.showMediaTip} onClick={() => setMedia(!media)} data-show-media>
+          {C.showMedia}
+        </button>
       </div>
       <div className="trash-body">{body}</div>
       {phone && selecting && <div className="trash-pbar">{setBar}</div>}
@@ -183,34 +230,50 @@ export default function TrashPage() {
 
 /** one deleted thing: its picture (or its kind's icon), its name, how long it stays. A click / a tap / a hold toggles it; a
  *  mouse press that moves paints (this tile first, then every tile entered takes the same value). */
-function TrashTile({ e, on, phone, paint, onToggle }: { e: TrashEntry; on: boolean; phone: boolean; paint: Paint | null; onToggle: () => void }) {
+type ItemProps = { e: TrashEntry; on: boolean; phone: boolean; paint: Paint | null; onToggle: () => void };
+
+/** a row's or a tile's toggle gestures (a click / tap / hold toggles; a mouse press that moves paints) */
+function useToggleGestures({ e, on, paint, onToggle }: ItemProps) {
   const value = paintAction({ select: true, may: true, enter: true, picked: on });
   const startPaint = paint && value !== null ? (p: HoldPointer) => {
     onToggle();
     paint.start(e.id, value, p);
   } : null;
   const hold = useHold(onToggle, { paint: startPaint });
-  const caption = entryCaption(e);
-  const left = deletedOn(e.deleted_at);
-  const keys = (k: ReactKeyboardEvent<HTMLElement>) => {
+  const onKeyDown = (k: ReactKeyboardEvent<HTMLElement>) => {
     if (k.key === " " || k.key === "Enter") {
       k.preventDefault();
       onToggle();
     }
   };
+  return { role: "button", tabIndex: 0, "aria-pressed": on, "data-id": e.id, onClick: onToggle, onKeyDown, ...hold } as const;
+}
+
+/** one deleted thing without its picture: the box, its name, its reference, the day */
+function TrashRow(props: ItemProps) {
+  const { e, on, phone } = props;
+  const g = useToggleGestures(props);
+  const caption = entryCaption(e);
+  return (
+    <div role="listitem">
+      <div className={`trash-row trash-tile${on ? " on" : ""}`} title={entryFullId(e)} {...g}>
+        <span className="box">{on && Ic.tick(phone ? 13 : 12)}</span>
+        <span className="n">{caption}</span>
+        <span className="ref tnum">{entryRef(e)}</span>
+        <span className="d">{deletedOn(e.deleted_at)}</span>
+      </div>
+    </div>
+  );
+}
+
+function TrashTile(props: ItemProps) {
+  const { e, on, phone } = props;
+  const g = useToggleGestures(props);
+  const caption = entryCaption(e);
+  const left = deletedOn(e.deleted_at);
   return (
     <div className="lib-cell">
-      <div
-        role="button"
-        tabIndex={0}
-        className={`lib-tile manage trash-tile${on ? " on" : ""}`}
-        aria-pressed={on}
-        title={caption}
-        data-id={e.id}
-        onClick={onToggle}
-        onKeyDown={keys}
-        {...hold}
-      >
+      <div className={`lib-tile manage trash-tile${on ? " on" : ""}`} title={caption} {...g}>
         <span className="pic">
           {e.thumb ? (
             // eslint-disable-next-line @next/next/no-img-element

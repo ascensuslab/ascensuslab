@@ -26,8 +26,8 @@
 //     (never toggled back, each tile once); the release ends it, its click swallowed. Touch: no paint. The grid finds
 //     the tile under the pointer by its data-key.
 //   - a queued card (feed/queuedRuns.ts: a run with no row yet): the run's input picture blurred and dimmed (.45) — none:
-//     the output's glyph; its foot line (`Queued` · "Who is who · Gemini 3.8 Flash") over the sweep bar; paused: `Waiting
-//     for your review · Open`, no sweep. Never clickable, never pickable; no price. Its React key is the run's (`rk`) —
+//     the output's glyph; its foot line (`Queued` · "Who is who · Gemini 3.8 Flash") over the sweep bar (a paused run draws
+//     no card). Never clickable, never pickable; no price. Its React key is the run's (`rk`) —
 //     the real card takes it over when the run's row lands.
 // FeedTile and FeedGrid are memoized. A tile renders again only when one of its props holds something else
 // (sameTileProps: every prop by identity, and the item by what it holds — feedItemsOf rebuilds every item on each change,
@@ -46,7 +46,6 @@ import { progressLine, progressOf } from "@/lib/progressView";
 import { modelNameOf } from "@/components/feed/jobsView";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { TYPE_ICON } from "@/components/playground/catalogView";
-import { QUEUED_COPY } from "@/components/feed/queuedRuns";
 import {
   ROW_FILLER,
   ROW_H,
@@ -149,12 +148,12 @@ export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, sel
   return (
     <div
       className={`fd-tile ${it.status}${q ? ` queued${src ? "" : " bare"}` : ""}${open && !select ? " open" : ""}${select && !pickable ? " off" : ""}${on ? " on" : ""}`}
-      title={liveWords ?? (q ? (q.paused ? `${q.line} · ${QUEUED_COPY.open}` : q.line) : undefined)}
+      title={liveWords ?? q?.line}
       style={{ ...(square ? {} : { flex: tileFlex(it.ar, h) }), aspectRatio: square ? "1 / 1" : it.ar.toFixed(4) }}
       data-key={it.key}
       data-id={it.id}
       data-status={it.status}
-      data-queued={q ? (q.paused ? "paused" : "1") : undefined}
+      data-queued={q ? "1" : undefined}
       role={act ? "button" : undefined}
       tabIndex={act ? 0 : undefined}
       aria-label={pickable ? (on ? `${TILE_COPY.unselect} ${it.id}` : `${TILE_COPY.select} ${it.id}`) : done && !select ? `${TILE_COPY.open} ${it.id}` : undefined}
@@ -194,18 +193,10 @@ export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, sel
         </span>
       )}
       {live && <ProgressBar pct={live.pct} sweep={live.sweep} media label={liveWords} />}
-      {q && !q.paused && <ProgressBar pct={null} sweep media={!!src} label={q.line} />}
+      {q && <ProgressBar pct={null} sweep media={!!src} label={q.line} />}
       {q && (
         <span className="fd-qline" data-qline>
           <span className="t">{q.line}</span>
-          {q.paused && (
-            <>
-              <span aria-hidden="true">·</span>
-              <a href={q.href} className="fd-qopen" onClick={(e) => e.stopPropagation()}>
-                {QUEUED_COPY.open}
-              </a>
-            </>
-          )}
         </span>
       )}
       {it.status === "failed" && <span className="fd-fail">{TILE_COPY.failed}</span>}

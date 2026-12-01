@@ -20,9 +20,9 @@ When you move or add something a future agent would look for, fix the line here 
 - `src/app/(app)/layout.tsx` = the logged-in shell (server): user, provider-key states, team seed → `components/shell/AppShell.tsx`.
 
 ## Navigation (what the person sees → where it is)
-Top strip, `src/components/shell/dest.ts` (`STRIP_GROUPS`): **Feed** · **Create** (Image: Image Studio, Edit, Carousel · Video: Video Studio, Blueprints, Tutorials) ·
-**Media** (Characters, Saved, Library, History, Trash) · **Playground** · **Trending Hub**. Account menu (`shell/AccountMenu.tsx`): Costs
-(`/credits`), Settings, Library, theme. Not in the strip: `/runs` (redirects to /history), `/` (redirects to /feed), `/workflows` and `/workflows/*` (308 to /studio; the editor was removed 2026-11-19). `/reviews` and
+Top strip, `src/components/shell/dest.ts` (`STRIP_GROUPS`, NV2): **Trending Hub** · **Create** (Image: Image Studio, Edit, Carousel · Video: Video Studio, Blueprints, Tutorials) ·
+**Media** (Characters, Saved, Library, History, Trash) · **Playground** · **All generations** (= the Feed, `/feed`). Account menu (`shell/AccountMenu.tsx`): Costs
+(`/credits`), Settings, Library, theme. Not in the strip: `/runs` (redirects to /history), `/` (redirects to `HOME_HREF` = /trending), `/workflows` and `/workflows/*` (308 to /studio; the editor was removed 2026-11-19). `/reviews` and
 `/agent` redirect to /history (the Reviews board was removed 2026-11-19; its `reviews` table stays, unread).
 
 ## Sections
