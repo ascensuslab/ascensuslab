@@ -338,6 +338,9 @@ export async function ownsCharacter(admin: SupabaseClient, userId: string, id: s
   return !!data;
 }
 
+/** settings.retired = true: hidden from the lists (listCharactersForUser), kept for history */
+export const isRetired = (settings: unknown): boolean => !!settings && typeof settings === "object" && (settings as Record<string, unknown>).retired === true;
+
 /** The user's characters, newest first, each with its assets grouped by role and its default
  *  outfit (the outfits read in one batch). */
 export async function listCharactersForUser(admin: SupabaseClient, userId: string): Promise<CharacterWithAssets[]> {
@@ -372,6 +375,9 @@ export async function listCharactersForUser(admin: SupabaseClient, userId: strin
     if (!avatarMissing(e)) throw e;
     rows = await withSheet(CHARACTER_COLS, readAll); // no thumbnail column
   }
+  // a retired character (settings.retired = true, Bartolic 2026-12-01: the two old Arias) leaves every list and picker;
+  // her pictures, her history and a read by her id stay, and clearing the flag brings her back
+  rows = rows.filter((r) => !isRetired(r.settings));
   if (!rows.length) return [];
   // the outfits batch needs the rows; it starts now, beside the assets read still in flight
   const outfitIds = rows.map((r) => toCharacter(r).default_outfit_id).filter((x): x is string => !!x);
