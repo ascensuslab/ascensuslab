@@ -137,3 +137,19 @@
   .bm-auto{padding:4px 12px}
   .bm-out,.bm-x{opacity:1}
 }
+
+/* her pictures the blueprint sends (Reels row, or above a started batch's rows): a thumb + name + where it is needed */
+.bm-her{display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;padding:8px 12px 2px 14px;font-size:12px}
+.bm-scroll>.bm-her{padding:2px 12px 10px 14px}
+@media (max-width:700px){.bm-her,.bm-scroll>.bm-her{padding-left:12px;padding-right:8px}}
+.bm-her .k{color:var(--m-mute);font-weight:500}
+.bm-her .pc{display:inline-flex;align-items:center;gap:6px;min-width:0}
+.bm-her .th{width:24px;height:24px;border-radius:4px;object-fit:cover;background:var(--m-tile);box-shadow:inset 0 0 0 1px var(--m-edge-2);flex:none}
+.bm-her .pc .th+.th{margin-left:-14px;box-shadow:0 0 0 1.5px var(--m-solid)}
+.bm-her .pc.no .th{background:transparent;box-shadow:none;outline:1.5px dashed var(--m-red-ink);outline-offset:-1.5px}
+.bm-her .tx{display:flex;flex-direction:column;line-height:1.2}
+.bm-her .a{font-weight:600;color:var(--m-ink)}
+.bm-her .b{font-size:11px;color:var(--m-mute)}
+.bm-her .pc.no .b{color:var(--m-red-ink)}
+.bm-miss{font-size:12px;color:var(--m-red-ink);white-space:nowrap}
+.bm-miss a{color:inherit;text-decoration:underline;text-underline-offset:2px}

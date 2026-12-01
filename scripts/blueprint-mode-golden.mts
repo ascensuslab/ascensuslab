@@ -4,7 +4,8 @@
 import { definition } from "@/lib/reels/definition";
 import { REEL_BLUEPRINT as B, blueprintOf, checkBefore, checksOf, pressSteps, pressStop, stepOrder } from "@/lib/blueprintMode/spec";
 import { batchView, rowWords, runnable, type BatchRead, type ReelRead, type RowView, type StepRead } from "@/lib/blueprintMode/view";
-import { okOf, readBatchStamp, reelPictures, settingsOf, stepRead, summaryOf } from "@/lib/blueprintMode/server";
+import { okOf, readBatchStamp, settingsOf, stepRead, summaryOf } from "@/lib/blueprintMode/server";
+import { herPictures, missingFor, missingWords, pictureInputs, reelPictures } from "@/lib/blueprintMode/pictures";
 import type { CharacterWithAssets } from "@/lib/characters";
 
 let pass = 0;
@@ -92,8 +93,18 @@ check("the batch pick: where its reels wait", summaryOf(B, { id: "b1", created_a
 });
 const asset = (role: string, url: string, extra: Record<string, unknown> = {}) => ({ id: url, character_id: "c", role, url, name: null, width: 1, height: 1, is_default: false, sort: 0, created_at: "t", ...extra });
 const aria = { id: "c", name: "Aria v2", assets: { face: [asset("face", `${S}face.jpg`, { is_default: true })], expressions: [asset("expressions", `${S}ex.jpg`)], body: [asset("body", `${S}b1.jpg`, { sort: 1 }), asset("body", `${S}b2.jpg`, { sort: 0, is_default: true }), asset("body", `${S}b3.jpg`, { sort: 2 })], extra: [] } } as unknown as CharacterWithAssets;
-check("her pictures: the face, the expressions, the body pictures (★ first)", reelPictures(aria), { face: `${S}face.jpg`, expressions: `${S}ex.jpg`, bodyRefs: [`${S}b2.jpg`, `${S}b1.jpg`, `${S}b3.jpg`] });
-check("no expressions picture → named", reelPictures({ ...aria, assets: { ...aria.assets, expressions: [] } } as CharacterWithAssets), { missing: "Aria v2 has no expressions picture (Wan takes it with her face)." });
+check("her pictures: the face, the expressions, the body pictures (★ first)", reelPictures(aria), { face: `${S}face.jpg`, bodyRefs: [`${S}b2.jpg`, `${S}b1.jpg`, `${S}b3.jpg`], expressions: `${S}ex.jpg`, expressionsFrom: "expressions" });
+const noEx = { ...aria, assets: { ...aria.assets, expressions: [] } } as unknown as CharacterWithAssets;
+check("no Expressions picture: her Faces template, else none", [reelPictures({ ...noEx, templates: { faces: `${S}faces.png`, bodies: `${S}bodies.png` } } as CharacterWithAssets).expressions, reelPictures(noEx).expressions], [`${S}faces.png`, null]);
+// Bartolic, 2026-12-01: a batch refused at the Frame because Katzu had no expressions picture, which only the Video step sends
+check("each press asks only for the pictures its steps send: the Frame none, the Swap face + body, the Video face + expressions", [
+  missingFor(B, "frame", pictureInputs(B, { assets: { face: [], body: [], expressions: [], extra: [] } } as unknown as CharacterWithAssets)).map((n) => n.key),
+  missingFor(B, "swap", pictureInputs(B, noEx)).map((n) => n.key),
+  missingFor(B, "video", pictureInputs(B, noEx)).map((n) => n.key),
+  missingFor(B, "video", { face: "f", expressions: "e" }).map((n) => n.key),
+], [[], [], ["expressions"], []]);
+check("the words: what to add, which step sends it, nothing run", missingWords("Katzu", "Video", missingFor(B, "video", pictureInputs(B, noEx))), "Katzu has no Expressions picture (or Faces template) yet, and Video sends it. Add it on her Characters page, then press Run again. Nothing was run.");
+check("the page's line: each picture, where it is needed, how it was found", herPictures(B, { ...noEx, templates: { faces: `${S}faces.png` } } as CharacterWithAssets).map((p) => [p.need.key, p.urls.length, p.at, p.from]), [["face", 1, "Swap · Video", null], ["bodyRefs", 3, "Swap", null], ["expressions", 1, "Video", "Faces template"]]);
 
 console.log(`blueprint-mode golden: ${pass}/${pass + fail}`);
 if (fail) process.exit(1);

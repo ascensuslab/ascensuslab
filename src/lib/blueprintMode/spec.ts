@@ -23,6 +23,8 @@ export type CheckGroup = {
   kind: "image" | "video";
   /** the model the header names (mark + name); none = a tool of ours (the frame is cut by ffmpeg) */
   model?: { id: string; name: string };
+  /** her pictures this check's steps send (the batch's input keys, pictures.ts): asked for at its press, not before */
+  pictures?: readonly string[];
 };
 /** steps that run by themselves: a chip between the rows */
 export type ChipGroup = { type: "chip"; key: string; label: string; steps: readonly string[]; icon: ChipIcon };
@@ -58,9 +60,9 @@ export const REEL_BLUEPRINT: BlueprintSpec = {
     { type: "chip", key: "clean", label: "Clean clip", steps: ["clip"], icon: "clip" },
     { type: "chip", key: "motion", label: "Motion script", steps: ["motion", "motionCheck"], icon: "spark" },
     { type: "chip", key: "depth", label: "Depth map", steps: ["depth"], icon: "depth" },
-    { type: "check", key: "swap", label: "Swap", steps: ["swapPrompt", "swaps", "judge", "picked"], out: "picked", kind: "image", model: { id: REEL_SWAP, name: "Seedream 5.5" } },
+    { type: "check", key: "swap", label: "Swap", steps: ["swapPrompt", "swaps", "judge", "picked"], out: "picked", kind: "image", model: { id: REEL_SWAP, name: "Seedream 5.5" }, pictures: ["face", "bodyRefs"] },
     { type: "check", key: "cutout", label: "Cut-out", steps: ["cutout"], out: "cutout", kind: "image", model: { id: REEL_CUTOUT, name: "Bria RMBG 2.0" } },
-    { type: "check", key: "video", label: "Video", steps: ["videoPrompt", "video"], out: "video", kind: "video", model: { id: REEL_VIDEO, name: "Wan 3.0 Prime" } },
+    { type: "check", key: "video", label: "Video", steps: ["videoPrompt", "video"], out: "video", kind: "video", model: { id: REEL_VIDEO, name: "Wan 3.0 Prime" }, pictures: ["face", "expressions"] },
     { type: "chip", key: "export", label: "1×4 export", steps: ["export"], icon: "export" },
   ],
   settings: [{ key: "resolution", label: "Video", options: ["480p", "720p"], default: "480p" }],
