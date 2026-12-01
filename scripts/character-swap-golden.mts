@@ -198,7 +198,7 @@ ok(/export const maxDuration = 300;/.test(route) && /const \{ user, refusal \} =
   /runSystemRoute\(req, systemWorkflow\(definition\), CHARACTER_SWAP, \{ requireUser: async \(\) => user \}\)/.test(route), "S the route: the session gate, then the run route's order on the system workflow");
 ok(APP_WORDS["POST /api/studio/swap"] === "Started a Character swap", "S the route's Activity words");
 const page = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
-ok(!/className="st-no"/.test(page) && /aria-label="Engine and character"/.test(page) && /hint=\{false\} placeholder="Write the prompt\. Type @ to tag a picture\."/.test(page), "S the bar: no numbered headings, the blocks named, no line under the prompt, its placeholder");
+ok(!/className="st-no"/.test(page) && /aria-label="Engine and character"/.test(page) && /<TagPrompt[\s\S]{0,200}placeholder="Write the prompt\. Type @ to tag a picture\."/.test(page) /* CSW3 repin: the plain prompt is TagPrompt (chips, no hint line) */, "S the bar: no numbered headings, the blocks named, no line under the prompt, its placeholder");
 
 if (fails.length) {
   console.error(`character-swap golden: ${fails.length} failed, ${pass} passed`);

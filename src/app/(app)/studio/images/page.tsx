@@ -9,6 +9,8 @@ import "@/components/lightbox/lightbox.css";
 import "@/components/blueprints/blueprints.css";
 import "@/components/studio/play/play.css";
 import "@/components/studio/play/enginePicker.css";
+import "@/components/studio/play/composer/composer.css";
+import "@/components/studio/play/tools/tools.css";
 import "@/components/studio/play/swap/swap.css";
 
 export default function ImagesStudio() {

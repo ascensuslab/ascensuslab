@@ -1,0 +1,72 @@
+"use client";
+
+// The composer's prompt (Create · Studio, 2026-12-01 — handoff section 3): text with chips for the tags (ChipText). A
+// chip is a 16 px thumb + "img1"; it stands for whatever picture is in that place NOW, so its thumb follows the grid; a
+// tag no ticked picture answers is marked. Typing @ opens the @ menu: the ticked pictures, big, with their numbers, and
+// "+ Add a picture". Pasted text turns @imgN / @vidN into chips. The box grows upward with its text to about half the
+// window, then scrolls (CSS).
+
+import { useMemo } from "react";
+import { TAG_RE } from "@/lib/studio/tags";
+import { thumbUrl } from "@/lib/thumb";
+import { posterUrlOf } from "@/lib/poster";
+import ChipText, { type ChipGrammar, type ChipMenuItem } from "./ChipText";
+
+export type TagRef = { tag: string; url: string; kind: "image" | "video" };
+
+/** a picture's thumb; a reel's poster (none for a reel off our storage: the chip shows ▶) */
+export const thumbOfPic = (p: { url: string; kind: "image" | "video" }): string | null => (p.kind === "video" ? posterUrlOf(p.url) : thumbUrl(p.url, 200));
+
+/** paint a chip: its thumb (or ▶), its words, its state */
+export function paintChip(c: HTMLElement, words: string, thumb: string | null, cls: Record<string, boolean>, title: string) {
+  const img = c.querySelector("img");
+  if (img) {
+    if (thumb) img.src = thumb;
+    else img.removeAttribute("src");
+  }
+  const t = c.querySelector(".t");
+  if (t && t.textContent !== words) t.textContent = words;
+  for (const [k, on] of Object.entries(cls)) c.classList.toggle(k, on);
+  c.title = title;
+}
+
+export default function TagPrompt({ value, onChange, refs, placeholder, onAddPicture, marked, onUndo }: {
+  value: string;
+  onChange: (v: string) => void;
+  /** the ticked pictures, in order, with their tags */
+  refs: readonly TagRef[];
+  placeholder: string;
+  /** CSW3: Neon's words, marked; ⌘Z handed to the page first */
+  marked?: string | null;
+  onUndo?: () => boolean;
+  /** the @ menu's "+ Add a picture" */
+  onAddPicture: () => void;
+}) {
+  const grammar = useMemo<ChipGrammar>(
+    () => ({
+      re: TAG_RE,
+      token: (m) => `@${m[1].toLowerCase()}${Number(m[2])}`,
+      paint: (c, token) => {
+        const tag = token.slice(1);
+        const r = refs.find((x) => x.tag === tag);
+        paintChip(c, tag, r ? thumbOfPic(r) : null, { none: !r, vid: r?.kind === "video" }, r ? `${tag}: the picture in that place now` : `${tag}: no ticked picture has this number`);
+      },
+    }),
+    [refs],
+  );
+  const items = useMemo<ChipMenuItem[]>(() => refs.map((r) => ({ token: `@${r.tag}`, label: r.tag, thumb: thumbOfPic(r), video: r.kind === "video" ? r.url : null })), [refs]);
+  return (
+    <ChipText
+      value={value}
+      onChange={onChange}
+      grammar={grammar}
+      paintKey={refs}
+      items={items}
+      extra={{ label: "Add a picture", onPick: onAddPicture }}
+      placeholder={placeholder}
+      label="Prompt"
+      marked={marked}
+      onUndo={onUndo}
+    />
+  );
+}

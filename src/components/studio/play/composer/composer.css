@@ -1,0 +1,102 @@
+/* A plain model's bar (CSW3, 2026-12-01 — the Character swap handoff, section 7, screen 08; CHANGES "Sizes"): this
+   morning's composer (8fbb355 create.css) stood up in the old bar. The pictures panel: padding 8, radius 6; 4 across, 3:4,
+   8 apart, radius 3; the tag 16 high top left, Remove 18 top right, the use box 16 bottom right; the dashed place 40 high.
+   The prompt with tag chips: 13 / 1.55, padding 10 × 12, radius 6, --m-glass-3; grows upward to about half the bar.
+   Tokens only (src/app/hairline.css). */
+
+/* ── the pictures panel ── */
+.cp-panel{position:relative;padding:8px;border-radius:var(--r-ctl);background:var(--m-glass);box-shadow:inset 0 0 0 1px var(--m-edge)}
+.cp-panel.over{box-shadow:inset 0 0 0 1.5px var(--m-ink)}
+.cp-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.cp-cell{position:relative;aspect-ratio:3/4;border-radius:var(--r-thumb);overflow:hidden;background:var(--m-tile);box-shadow:var(--m-lift);cursor:grab}
+.cp-cell .m{appearance:none;display:block;width:100%;height:100%;padding:0;border:0;background:none;cursor:inherit}
+.cp-cell .m img,.cp-cell .m video{width:100%;height:100%;object-fit:cover;object-position:center 20%;display:block;pointer-events:none}
+.cp-cell.off .m{opacity:.38}
+.cp-cell.no .m{opacity:.25;filter:grayscale(1)}
+.cp-cell.lift{opacity:.5}
+.cp-cell.target{box-shadow:-3px 0 0 var(--m-ink),var(--m-lift)}
+.cp-cell .at{position:absolute;left:5px;top:5px;height:16px;padding:0 5px;border-radius:var(--r-thumb);background:rgba(0,0,0,.6);color:#fff;font-size:11px;font-weight:600;
+  display:flex;align-items:center;gap:4px;white-space:nowrap;font-variant-numeric:tabular-nums;pointer-events:none}
+.cp-cell .at .len{display:inline-flex;align-items:center;gap:2px;font-weight:500;opacity:.85}
+.cp-cell .rx{position:absolute;right:5px;top:5px;width:18px;height:18px;padding:0;border:0;border-radius:var(--r-thumb);background:rgba(0,0,0,.6);color:#fff;
+  display:flex;align-items:center;justify-content:center;cursor:pointer}
+.cp-cell .rx:hover{background:rgba(0,0,0,.78)}
+.cp-cell .ck{position:absolute;right:5px;bottom:5px;width:16px;height:16px;padding:0;border:0;border-radius:var(--r-thumb);background:#fff;color:#111;
+  box-shadow:0 1px 3px rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.cp-cell.off .ck{background:rgba(255,255,255,.55);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.95)}
+/* the last row: the dashed place (count at its right end) and Clear; or the rest of the last picture row */
+.cp-last{grid-column:1 / -1;display:flex;align-items:center;gap:8px;min-width:0}
+.cp-last.in{align-items:stretch}
+.cp-place{appearance:none;flex:1;min-width:0;height:40px;margin:0;padding:0 12px;border:1px dashed var(--m-edge-2);border-radius:var(--r-thumb);background:transparent;
+  font:inherit;font-size:13px;color:var(--m-ink);display:flex;align-items:center;gap:8px;cursor:pointer}
+.cp-place:hover{background:var(--m-glass-2)}
+.cp-place .w{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cp-place .w svg{flex:none;color:var(--m-mute)}
+.cp-place .c{flex:none;font-size:12.5px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.cp-last.in .cp-place{height:auto;min-height:40px}
+.cp-clear{flex:none;padding:0 4px}
+.cp-panel.over .cp-place{border-color:var(--m-ink)}
+
+/* ── the prompt (and Prompt (Neon)'s template): text with chips; grows upward to about half the bar, then scrolls ── */
+.cp-prompt{position:relative}
+.cp-pbox{min-height:84px;max-height:calc((100dvh - 210px) * .4);overflow:auto;border-radius:var(--r-ctl);background:var(--m-glass-3);box-shadow:inset 0 0 0 1px var(--m-edge-2);padding:10px 12px;
+  font-size:13px;line-height:1.55;color:var(--m-ink);white-space:pre-wrap;word-wrap:break-word;outline:none;cursor:text;box-sizing:border-box}
+.cp-pbox:focus{box-shadow:inset 0 0 0 1.5px var(--m-ink)}
+.cp-pbox[data-empty]::before{content:attr(data-placeholder);color:var(--m-faint);pointer-events:none}
+.st-s3.grown .cp-pbox{height:var(--st-ph);max-height:none}
+.cp-mark{background:var(--m-mark);color:inherit;border-radius:2px;padding:1px 0}
+.cp-chip{display:inline-flex;align-items:center;gap:3px;height:20px;padding:0 5px 0 2px;margin:0 1px;border-radius:var(--r-thumb);
+  background:color-mix(in srgb,var(--m-blue) 12%,transparent);color:var(--m-blue);font-size:12px;font-weight:600;vertical-align:1px;white-space:nowrap;user-select:all}
+.cp-chip img{width:16px;height:16px;border-radius:var(--r-thumb);object-fit:cover}
+.cp-chip img:not([src]){display:none}
+.cp-chip.vid:has(img:not([src]))::before{content:"▶";font-size:9px;margin:0 2px 0 3px}
+.cp-chip.none{background:var(--m-tile);color:var(--m-red)}
+/* the template's slots: a number (dark, small), her look (blue, her face), your note (yellow; dashed while empty) */
+.cp-chip.num{gap:0;height:16px;min-width:16px;padding:0 4px;justify-content:center;border-radius:var(--r-thumb);background:rgba(0,0,0,.6);color:#fff;font-size:10.5px;font-variant-numeric:tabular-nums}
+.cp-chip.num img{display:none}
+.cp-chip.num.none{background:var(--m-tile);color:var(--m-red);box-shadow:inset 0 0 0 1px var(--m-red)}
+.cp-chip.num.vid::before{display:none}
+.cp-chip.look{cursor:pointer}
+.cp-chip.note{height:auto;min-height:20px;padding:1px 5px;background:var(--m-mark);color:var(--m-ink);font-weight:500;box-shadow:inset 0 -1.5px 0 var(--m-amber);white-space:normal;cursor:pointer}
+.cp-chip.note img{display:none}
+.cp-chip.note.empty{background:transparent;color:var(--m-mute);box-shadow:inset 0 0 0 1px var(--m-edge-2);border-style:dashed}
+.cp-atmenu{z-index:30;display:flex;flex-wrap:wrap;gap:6px;padding:8px;border-radius:var(--r-pop);background:var(--m-panel);-webkit-backdrop-filter:blur(40px) saturate(1.8);
+  backdrop-filter:blur(40px) saturate(1.8);box-shadow:inset 0 0 0 1px var(--m-edge-2),var(--m-float-sh)}
+.cp-atmenu button{appearance:none;position:relative;width:60px;height:80px;padding:0;border:0;border-radius:var(--r-thumb);overflow:hidden;background:var(--m-tile);cursor:pointer;box-shadow:var(--m-lift)}
+.cp-atmenu button img,.cp-atmenu button video{width:100%;height:100%;object-fit:cover;object-position:center 20%;display:block}
+.cp-atmenu button.on{box-shadow:0 0 0 2px var(--m-ink),var(--m-lift)}
+.cp-atmenu .n{position:absolute;left:4px;top:4px;height:16px;padding:0 5px;border-radius:var(--r-thumb);background:rgba(0,0,0,.6);color:#fff;font-size:11px;font-weight:600;display:flex;align-items:center}
+.cp-atmenu .add{background:transparent;box-shadow:none;border:1px dashed var(--m-edge-2);color:var(--m-mute);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+.cp-atmenu .add .p{font-size:18px;line-height:1}
+.cp-atmenu .add .n{position:static;background:none;color:inherit;height:auto;font-weight:500;font-size:11px;text-align:center;padding:0 4px}
+
+/* ── the foot: the Template menu as wide as the bar; the model's settings as open rows (28 high, the label 64 wide) ── */
+.st-s3 .st-sthd.cp-tplrow{display:block}
+.st-s3 .st-sthd.cp-tplrow .st-tpl{width:100%;margin:0;justify-content:flex-start}
+.cp-tplrow .st-tplbtn{flex:1;min-width:0;max-width:none;justify-content:flex-start}
+.cp-tplrow .st-tplbtn .v{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cp-tplrow .st-tplbtn svg{margin-left:auto;flex:none}
+.cp-sets{display:flex;flex-direction:column;gap:8px}
+.cp-sets .pg-row{min-height:28px;margin:0;padding:0;display:grid;grid-template-columns:64px minmax(0,1fr);align-items:center;gap:8px;box-shadow:none}
+.cp-sets .pg-row>.l,.cp-sets .pg-row>.lb .l{font-size:12.5px;font-weight:400;color:var(--m-mute);white-space:nowrap}
+.cp-sets .pg-row>.lb .h{display:none}
+.cp-sets .pg-seg,.cp-sets .bp-seg{width:100%}
+.cp-sets .pg-seg button,.cp-sets .bp-seg button{flex:1;min-width:0}
+.cp-sets .pg-select,.cp-sets .pg-mbtn{width:100%;max-width:none}
+
+@media (max-width:700px){
+  .cp-pbox{max-height:28dvh;font-size:16px}
+  .cp-place{font-size:12.5px}
+}
+.cp-sets .pg-row>.l,.cp-sets .st-shapesize .l{font-size:12.5px;font-weight:400;color:var(--m-mute);white-space:nowrap}
+/* the shape: one segmented row (wrapping when a model offers many); its size row under it, the same anatomy */
+.cp-sets .pg-row.block{display:grid;padding:0;gap:6px 8px}
+.cp-sets .st-shape{display:contents}
+.cp-sets .st-shapes{display:flex;flex-wrap:wrap;gap:2px 0;padding:2px;box-sizing:border-box;border-radius:var(--r-ctl);background:var(--m-sel)}
+.cp-sets .st-shapes button{flex:1 0 auto;width:auto;min-width:34px;height:24px;margin:0;padding:0 4px;border:0;background:transparent;box-shadow:none;border-radius:var(--r-thumb);display:flex;align-items:center;justify-content:center;color:var(--m-mute)}
+.cp-sets .st-shapes button.on{background:var(--m-glass-3);color:var(--m-ink);box-shadow:0 1px 2px rgba(0,0,0,.15)}
+.cp-sets .st-shapes .rc,.cp-sets .st-shapes .sb{display:none}
+.cp-sets .st-shapes .lb{font-size:12px;font-weight:500;white-space:nowrap}
+.cp-sets .st-shapes button.on .lb{font-weight:600}
+.cp-sets .st-shapenote{grid-column:2;margin:-2px 0 0;font-size:11px}
+.cp-sets .st-shapesize{grid-column:1 / -1;margin:2px 0 0;display:grid;grid-template-columns:64px minmax(0,1fr);gap:8px;align-items:center}
