@@ -165,7 +165,13 @@ export default function MarkCanvas({ url, marks, onMarks, onPickPicture, onDropP
     setPicked(null);
   };
   /** the colour or the width: the picked mark takes it too */
+  // a colour or a width: with Move, the picked mark takes it; with a drawing tool it is the next mark's (the mark just
+  // drawn keeps its own and is let go, so a red box stays red when blue is picked for the circle after it)
   const restyle = (o: { c?: string; s?: MarkSize }) => {
+    if (tool !== "move") {
+      if (sel !== null) setPicked(null);
+      return;
+    }
     const m = sel !== null ? marks[sel] : null;
     if (!m || m.t === "image") return;
     commit(marks.map((x, i) => (i === sel ? ({ ...x, ...o } as Mark) : x)));
@@ -225,7 +231,8 @@ export default function MarkCanvas({ url, marks, onMarks, onPickPicture, onDropP
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
-      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable)) return;
+      // (the colour well takes no typing: a colour just picked, then Delete, still removes the mark)
+      if (el && ((el.tagName === "INPUT" && (el as HTMLInputElement).type !== "color") || el.tagName === "TEXTAREA" || el.isContentEditable)) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
         if (e.shiftKey) keys.current.redoOne();
@@ -267,11 +274,19 @@ export default function MarkCanvas({ url, marks, onMarks, onPickPicture, onDropP
   };
   /** about 22 screen pixels, in picture pixels: a handle's reach */
   const reach = box && nat ? (22 * nat.w) / box.w : 40;
-  /** the picked mark's × : its place and size, in picture pixels */
+  /** the picked mark's × : its place and size, in picture pixels — off a corner, on the picture, clear of every handle
+   *  (it is pressed first): top-right, top-left, bottom-right, bottom-left outside; a mark filling the picture, inside */
   const closeOf = (m: Mark) => {
     const b = markBox(m, nat!.w, nat!.h, measure);
     const r = reach / 1.7;
-    return { x: Math.max(r, Math.min(nat!.w - r, b.x + b.w + reach * 0.35)), y: Math.max(r, Math.min(nat!.h - r, b.y - reach * 0.35)), r };
+    const d = reach * 1.1;
+    const hs = handlesOf(m, nat!.w, nat!.h);
+    const spots: [number, number][] = [
+      [b.x + b.w + d, b.y - d], [b.x - d, b.y - d], [b.x + b.w + d, b.y + b.h + d], [b.x - d, b.y + b.h + d], [b.x + b.w - d, b.y + d], [b.x + d, b.y + d],
+    ];
+    const fits = ([x, y]: [number, number]) => x >= r && x <= nat!.w - r && y >= r && y <= nat!.h - r && hs.every((hh) => Math.hypot(x - hh.x, y - hh.y) > reach * 1.5);
+    const [x, y] = spots.find(fits) ?? spots[4];
+    return { x: Math.max(r, Math.min(nat!.w - r, x)), y: Math.max(r, Math.min(nat!.h - r, y)), r };
   };
   const grab = (e: ReactPointerEvent<SVGSVGElement>, i: number, how: Drag["how"], from: [number, number]) => {
     e.currentTarget.setPointerCapture(e.pointerId);
