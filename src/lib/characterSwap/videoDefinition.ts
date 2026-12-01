@@ -90,6 +90,8 @@ export const definition: WorkflowDefinition = {
     { key: "swaps", kind: "model", title: "Seedream 5.5 Edit", map: "$steps.swapPrompt.outputs.takes", concurrency: 1, with: { model: REEL_SWAP }, retry: RETRY, timeoutS: 1800, onError: "skip" },
     script("swapCheck", "The swap that came back", ["urls"], ["urls", "count"]),
     { key: "cutout", kind: "model", title: "Cut-out", with: { model: REEL_CUTOUT }, retry: RETRY, timeoutS: 1800 },
+    // 12-01: the room Bria leaves under the see-through part erased to white before Wan (media.ts `clean`; free)
+    { key: "cleanCut", kind: "media", title: "Erase the hidden room", with: { op: "clean" }, retry: RETRY, timeoutS: 300 },
     {
       key: "motion", kind: "llm", title: "Neon writes the motion script",
       with: { model: REEL_NEON, parts: [{ text: NEON_MOTION }, { file: "$steps.clip.outputs.url", kind: "video" }], reasoning: true, maxSeconds: REEL_MAX_SECONDS + 1 },

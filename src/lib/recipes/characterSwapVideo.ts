@@ -58,7 +58,7 @@ export const characterSwapVideo: Recipe = {
   outline: { slug: SWAP_VIDEO_SLUG, version: 1 },
   // its ffmpeg steps re-encode the whole reel, as the reel recipe's do: 1 GB (RL1b)
   machine: "small-2x",
-  async run({ input, node, code, map, skip }) {
+  async run({ input, node, code, map, skip, outline }) {
     const look = readLook(input("look"));
     const characterId = input("characterId") ?? null;
     const reel = input("reel");
@@ -128,6 +128,11 @@ export const characterSwapVideo: Recipe = {
     let cutoutUrl = given.cutout;
     if (given.cutout) await skip("cutout");
     else cutoutUrl = str((await node("cutout", { model: cutoutModelOf(input("cutoutModel")), image: swapUrl })).url);
+    // Wan reads only the colour, so the room Bria leaves under the transparency is erased to white first (12-01, the
+    // owner's pick); a run made before this step existed sends the cut-out as it is
+    const wanCutout = outline.steps.some((s) => s.key === "cleanCut")
+      ? str((await node("cleanCut", { op: "clean", image: cutoutUrl })).url) || cutoutUrl
+      : cutoutUrl;
 
     // ── the video: Neon's motion script from the reel, then Wan 3.0 Prime as long as the clip ──
     let motion = given.motion;
@@ -146,7 +151,7 @@ export const characterSwapVideo: Recipe = {
       model: SETTINGS.videoModel,
       prompt: vp.prompt,
       refers: [
-        { url: cutoutUrl, type: "image" },
+        { url: wanCutout, type: "image" },
         { url: face, type: "image" },
         { url: input("expressions"), type: "image" },
         { url: clipUrl, type: "video" },

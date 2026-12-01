@@ -5,6 +5,9 @@
 //           (pixels) that area is blurred (the burned-in captions: a box blur sized to the box, as the batch did)
 //   frame   one still at `at` seconds, lossless PNG at full size (the swap's input: never scaled)
 //   export  the 1×4 review video: [clip | depth | swap | video], each fitted into 480×854, as long as `video`
+//   clean   (12-01) a cut-out with the room under its see-through part erased: Bria keeps the picture's room in the
+//           colour of the transparent pixels and Wan ignores transparency, so Wan saw the room. The colour laid on white
+//           by its own alpha (soft edges blend to white), the alpha kept: the same cut-out to a viewer, plain white to Wan
 //   room    (CSW6) the room-only depth map: `depth` with the woman of `mask` (SAM 3's, white = her) filled from the room
 //           around her — src/lib/characterSwap/roomDepth.ts on raw pixels (sharp decodes), a grey PNG
 // Outputs: url (the file on our storage), seconds / width / height (a trim's or an export's, measured after).
@@ -25,7 +28,7 @@ import type { NodeDef, NodeInput, NodeStartResult } from "@/lib/workflows/types"
 const F = (name: string, kind: NodeInput["kind"], label: string, description: string, more: Partial<NodeInput> = {}): NodeInput =>
   ({ name, label, description, kind, required: false, ...more });
 
-export const MEDIA_OPS = ["trim", "frame", "export", "room"] as const;
+export const MEDIA_OPS = ["trim", "frame", "export", "room", "clean"] as const;
 export type MediaOp = (typeof MEDIA_OPS)[number];
 const FFMPEG_MS = 240_000;
 const PANEL = { w: 480, h: 854 } as const;
@@ -54,6 +57,21 @@ export function blurFilter(b: Box): string {
   return `[0:v]split[a][b];[b]crop=${b.w}:${b.h}:${b.x}:${b.y},boxblur=lr=${lr}:lp=3:cr=${cr}:cp=3[bl];[a][bl]overlay=${b.x}:${b.y}[v]`;
 }
 
+/** the cut-out at `path` with its see-through part's colour made plain white (the colour over white by its alpha), the
+ *  alpha kept — as PNG bytes with its size. A picture with no alpha comes back as it is, re-encoded as PNG. */
+export async function cleanCutoutPng(path: string): Promise<{ png: Buffer; width: number; height: number }> {
+  const meta = await sharp(path, { failOn: "none" }).metadata();
+  const width = meta.width ?? 0, height = meta.height ?? 0;
+  if (!width || !height) throw new WanMediaError("The cut-out is not a picture.");
+  const rgb = await sharp(path, { failOn: "none" }).flatten({ background: "#ffffff" }).removeAlpha().raw().toBuffer();
+  const alpha = await sharp(path, { failOn: "none" }).ensureAlpha().extractChannel(3).raw().toBuffer();
+  const png = await sharp(rgb, { raw: { width, height, channels: 3 } })
+    .joinChannel(alpha, { raw: { width, height, channels: 1 } })
+    .png()
+    .toBuffer();
+  return { png, width, height };
+}
+
 const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const lastLine = (s: string) => s.trim().split("\n").pop() ?? "";
 
@@ -79,7 +97,7 @@ export const mediaNode: NodeDef = {
   maxTimeoutS: 900,
   retryable: true,
   inputs: [
-    F("op", "select", "What", "trim · frame · export · room", { required: true, options: MEDIA_OPS.map((o) => ({ value: o, label: o })), widget: "select" }),
+    F("op", "select", "What", "trim · frame · export · room · clean", { required: true, options: MEDIA_OPS.map((o) => ({ value: o, label: o })), widget: "select" }),
     F("video", "upload", "Video", "trim / frame: the reel · export: the finished video", { accept: "video", widget: "clip" }),
     F("seconds", "number", "Seconds", "trim: how much of the reel, from 0 s (whole seconds)", { nullable: true, min: 1, max: 30, widget: "number" }),
     F("at", "number", "At", "frame: the second to take", { nullable: true, min: 0, max: 600, widget: "number" }),
@@ -88,6 +106,7 @@ export const mediaNode: NodeDef = {
     F("depth", "upload", "Depth map", "export · room", { accept: "image", widget: "upload" }),
     F("mask", "upload", "Mask", "room: the woman's mask (white = her)", { accept: "image", widget: "upload" }),
     F("swap", "upload", "Swap", "export", { accept: "image", widget: "upload" }),
+    F("image", "upload", "Cut-out", "clean: the transparent cut-out", { accept: "image", widget: "upload" }),
   ],
   outputs: [
     { key: "url", type: "file", description: "the result on our storage" },
@@ -122,6 +141,13 @@ export const mediaNode: NodeDef = {
         await ff(["-ss", at.toFixed(3), ...DEC, "-f", DEMUXER[await clipKind(src)], "-i", src, "-frames:v", "1", "-c:v", "png", out], "Taking the frame");
         const put = await putBytesToR2(key("png"), await readFile(out), "image/png");
         return { ok: true, outputs: { url: put.url, seconds: null, width: null, height: null } };
+      }
+      if (op === "clean") {
+        const src = join(tmp, "cutout");
+        await downloadOwnMedia(own(w.image, "The cut-out"), src, MAX_PICTURE_BYTES, "The cut-out");
+        const clean = await cleanCutoutPng(src);
+        const put = await putBytesToR2(key("png"), clean.png, "image/png");
+        return { ok: true, outputs: { url: put.url, seconds: null, width: clean.width, height: clean.height } };
       }
       if (op === "room") {
         const depth = join(tmp, "depth"), mask = join(tmp, "mask");
