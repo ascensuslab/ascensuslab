@@ -15,7 +15,16 @@ import { Icon } from "@/components/blueprints/bits";
 import { Media } from "@/components/studio/play/shared";
 import { fmtClock } from "@/components/feed/feedItems";
 
-export default function PicGrid({ pics, seconds, refused, drop, onTick, onRemove, onMove, onAdd, onOpen, holes = 0, cell }: {
+/** a reel's small ▶ (drawn, not a character: some fonts paint ▶ as an emoji) */
+export function PlayMark() {
+  return (
+    <svg width={6} height={7} viewBox="0 0 6 7" aria-hidden>
+      <path d="M0 0l6 3.5L0 7z" fill="currentColor" />
+    </svg>
+  );
+}
+
+export default function PicGrid({ pics, seconds, refused, drop, onTick, onRemove, onMove, onAdd, onOpen, holes = 0, cell, numbering = tagsOf }: {
   pics: readonly StudioPic[];
   /** a reel's length (its tile shows it) */
   seconds: (url: string) => number | null;
@@ -33,14 +42,16 @@ export default function PicGrid({ pics, seconds, refused, drop, onTick, onRemove
   holes?: number;
   /** the cell size (the helper's grid is bigger) */
   cell?: { w: number; h: number };
+  /** each ticked tile's number (the composer's img1 / vid1; the helper's 1, 2…) */
+  numbering?: (pics: readonly { kind: "image" | "video"; off?: boolean }[]) => string[];
 }) {
   const reorder = useReorder(onMove);
   // the numbers while a tile is dragged: as if it were dropped where it hovers
   const order = useMemo(() => (reorder.dragging !== null && reorder.target !== null ? moved(pics, reorder.dragging, reorder.target) : pics), [pics, reorder.dragging, reorder.target]);
   const tags = useMemo(() => {
-    const t = tagsOf(order);
+    const t = numbering(order);
     return new Map(order.map((p, i) => [p.url, t[i]] as const));
-  }, [order]);
+  }, [order, numbering]);
   const style = (cell ? { "--cw": `${cell.w}px`, "--ch": `${cell.h}px` } : undefined) as CSSProperties | undefined;
   return (
     <div className={`cs-grid${drop.over ? " over" : ""}`} style={style} {...drop.bind} data-pics>
@@ -72,7 +83,12 @@ export default function PicGrid({ pics, seconds, refused, drop, onTick, onRemove
             {tag ? (
               <span className="at">
                 {tag}
-                {s ? <span className="len">{fmtClock(s)}</span> : null}
+                {s ? (
+                  <span className="len">
+                    <PlayMark />
+                    {fmtClock(s)}
+                  </span>
+                ) : null}
               </span>
             ) : s ? (
               <span className="at">{fmtClock(s)}</span>

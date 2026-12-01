@@ -10,6 +10,7 @@ import "@/components/blueprints/blueprints.css";
 import "@/components/studio/play/play.css";
 import "@/components/studio/play/enginePicker.css";
 import "./create.css";
+import "./helper/helper.css";
 import CreateStudio from "./CreateStudio";
 import { listCatalog } from "@/lib/models/catalog";
 import { createAdminClient } from "@/lib/supabase/server";

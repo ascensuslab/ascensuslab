@@ -7,9 +7,11 @@
 // two addresses /studio/images and /studio/videos stay, so links keep working). A result's "Use these inputs" fills the
 // composer; "Back to your draft" undoes that once.
 //
-// Slice 1 of three: the helper box (Prompt with Neon · Keyframe · Cut-out · Depth) and the Templates dialog follow.
+// The helper box sits left of the composer (slice 2: the Prompt tool with its Templates; helper/HelperBox.tsx holds the
+// tools' list). One black button on the page: Write the prompt (prompt empty) → Copy (the answer ready, prompt empty) →
+// Generate (the prompt has text).
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import FeedNext, { type FeedStudio } from "@/components/feed/FeedNext";
 import Lightbox from "@/components/lightbox/Lightbox";
@@ -23,9 +25,12 @@ import EnginePicker from "@/components/studio/play/EnginePicker";
 import ShapePicker from "@/components/studio/play/ShapePicker";
 import PickSheet, { type PickTab } from "@/components/studio/play/PickSheet";
 import { money } from "@/components/studio/play/shared";
-import { useComposer } from "./useComposer";
+import { useComposer, type HelperLink } from "./useComposer";
 import PicGrid from "./PicGrid";
 import TagPrompt, { type TagRef } from "./TagPrompt";
+import HelperBox from "./helper/HelperBox";
+import TemplatesDialog from "./helper/TemplatesDialog";
+import { useHelper } from "./helper/useHelper";
 
 export const CREATE_COPY = {
   placeholder: "Paste Neon's answer here, or write your own. Type @ to tag a picture.",
@@ -45,10 +50,18 @@ const KINDS: { key: StudioKind; label: string }[] = [
 ];
 
 export default function CreateStudio({ studio, videoModels, trashReady }: { studio: StudioKind; videoModels: readonly string[]; trashReady: boolean }) {
-  const c = useComposer(studio, videoModels);
+  const link = useRef<HelperLink | null>(null);
+  const c = useComposer(studio, videoModels, link);
   const phone = useIsPhone();
-  const [sheet, setSheet] = useState<PickTab | null>(null);
-  const [lb, setLb] = useState<string | null>(null);
+  const h = useHelper(studio, { characters: c.characters, characterId: c.draft?.characterId ?? null, phone });
+  useEffect(() => {
+    link.current = { snapshot: () => h.snapshot(), restore: h.restore, back: h.backToDraft };
+  });
+  /** the library sheet, and whose grid it fills (the composer's or the helper's) */
+  const [sheet, setSheet] = useState<{ tab: PickTab; for: "composer" | "helper" } | null>(null);
+  const [templates, setTemplates] = useState(false);
+  /** a grid's picture seen big: whose grid, which picture */
+  const [lb, setLb] = useState<{ grid: "composer" | "helper"; url: string } | null>(null);
   const vids = useMemo(() => new Set(videoModels), [videoModels]);
 
   // the feed: this kind's Studio runs; its lightbox's first button fills the composer
@@ -71,33 +84,49 @@ export default function CreateStudio({ studio, videoModels, trashReady }: { stud
   const drop = useMediaDrop({ accept: c.takes.video ? "media" : "image", off: !c.takes.any, onPics: (ps) => c.addPics(ps) });
   const refs = useMemo<TagRef[]>(() => c.pics.flatMap((p, i) => (c.tags[i] ? [{ tag: c.tags[i], url: p.url, kind: p.kind }] : [])), [c.pics, c.tags]);
   const seconds = useCallback((url: string) => c.sizes.get(url)?.seconds ?? null, [c.sizes]);
-  // a picture of the grid seen big (the lightbox, ← → through the grid in its order)
+  // a picture of a grid seen big (the lightbox, ← → through that grid in its order)
+  const lbPics = lb?.grid === "helper" ? h.pics : c.pics;
+  const lbTags = lb?.grid === "helper" ? h.numbers : c.tags;
   const lbItems = useMemo<LbItem[]>(
     () =>
-      c.pics.map((p, i) => {
+      lbPics.map((p, i) => {
         const s = c.sizes.get(p.url);
         return {
           key: p.url, url: p.url, video: p.kind === "video", ar: s ? s.w / s.h : 9 / 16, ratio: s ? ratioOf(s.w, s.h) : "",
-          id: c.tags[i] || "Not used", name: p.label || p.from, sub: p.from, seconds: s?.seconds ?? 0, sources: [],
+          id: lbTags[i] || "Not used", name: p.label || p.from, sub: p.from, seconds: s?.seconds ?? 0, sources: [],
           info: [{ label: "From", value: p.from || "—" }], file: { type: p.kind === "video" ? "MP4" : "PNG", bytes: null }, link: null, thumb: p.url,
         };
       }),
     // sizes: the shared map, read again on each render its reads cause
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [c.pics, c.tags, c.sizes, c.sizes.size],
+    [lbPics, lbTags, c.sizes, c.sizes.size],
   );
+  const openComposerPic = useCallback((url: string) => setLb({ grid: "composer", url }), []);
+  const openHelperPic = useCallback((url: string) => setLb({ grid: "helper", url }), []);
 
   const d = c.draft;
   const model = c.model;
   const price = c.estimate !== null ? c.estimate * c.tries : null;
   const ready = !!d?.prompt.trim() && !!model && c.sending === 0;
-  const holes = Math.max(0, 9 - c.pics.length);
+  const holes = Math.max(0, (h.open ? 6 : 9) - c.pics.length);
+  // the page's one black button: the helper's while the prompt is empty
+  const helperLeads = !d?.prompt.trim();
 
   return (
     <div className="cs-root" data-studio={studio}>
       <FeedNext studio={feed} trashReady={trashReady} />
       {d ? (
-        <div className="cs-dock">
+        <div className={`cs-dock${h.open ? " helping" : ""}`}>
+          {h.draft ? (
+            <HelperBox
+              h={h}
+              primary={helperLeads}
+              onAddPicture={() => setSheet({ tab: "characters", for: "helper" })}
+              onOpenPicture={openHelperPic}
+              onTemplates={() => setTemplates(true)}
+              seconds={seconds}
+            />
+          ) : null}
           <section className="cs-box cs-composer" aria-label="Composer">
             <div className="cs-zone">
               {c.takes.any ? (
@@ -109,8 +138,8 @@ export default function CreateStudio({ studio, videoModels, trashReady }: { stud
                   onTick={c.toggleUse}
                   onRemove={c.removePic}
                   onMove={c.movePic}
-                  onAdd={() => setSheet("characters")}
-                  onOpen={setLb}
+                  onAdd={() => setSheet({ tab: "characters", for: "composer" })}
+                  onOpen={openComposerPic}
                   holes={phone ? 0 : holes}
                 />
               ) : model ? (
@@ -121,7 +150,7 @@ export default function CreateStudio({ studio, videoModels, trashReady }: { stud
                 onChange={(v) => c.setDraft((x) => ({ ...x, prompt: v }))}
                 refs={refs}
                 placeholder={studio === "video" ? CREATE_COPY.placeholderVideo : CREATE_COPY.placeholder}
-                onAddPicture={() => setSheet("characters")}
+                onAddPicture={() => setSheet({ tab: "characters", for: "composer" })}
               />
               {c.before ? (
                 <button type="button" className="cs-back" onClick={c.backToDraft}>
@@ -163,7 +192,7 @@ export default function CreateStudio({ studio, videoModels, trashReady }: { stud
               {c.built && !c.built.ok && d.prompt.trim() ? <div className="cs-err">{c.built.error}</div> : null}
               <button
                 type="button"
-                className="cs-gen"
+                className={`cs-gen${ready ? " on" : ""}`}
                 onClick={() => void c.generate()}
                 aria-disabled={!ready}
                 title={c.estimate !== null ? `${c.upTo ? "at most " : "≈ "}${money(c.estimate)} a try, on your Atlas key · ⌘↵` : "On your Atlas key · ⌘↵"}
@@ -181,22 +210,23 @@ export default function CreateStudio({ studio, videoModels, trashReady }: { stud
           </section>
         </div>
       ) : null}
-      <Lightbox items={lbItems} openKey={lb} onOpen={setLb} />
+      <Lightbox items={lbItems} openKey={lb?.url ?? null} onOpen={(url) => setLb(url && lb ? { grid: lb.grid, url } : null)} />
       {sheet && d ? (
         <PickSheet
-          start={sheet}
+          start={sheet.tab}
           reel={null}
           characters={c.characters}
           characterId={d.characterId}
           agencyName={c.characters?.find((x) => x.id === d.characterId)?.agency_names?.[0] ?? null}
-          takesVideo={c.takes.video}
-          has={c.has}
-          onToggle={c.togglePic}
-          onAdd={(p) => c.addPics([p])}
-          onDropped={(ps) => c.addPics(ps)}
+          takesVideo={sheet.for === "helper" ? true : c.takes.video}
+          has={sheet.for === "helper" ? h.has : c.has}
+          onToggle={sheet.for === "helper" ? h.togglePic : c.togglePic}
+          onAdd={(p) => (sheet.for === "helper" ? h.addPics([p]) : c.addPics([p]))}
+          onDropped={(ps) => (sheet.for === "helper" ? h.addPics(ps) : c.addPics(ps))}
           onClose={() => setSheet(null)}
         />
       ) : null}
+      {templates && h.draft ? <TemplatesDialog h={h} lookName={h.character?.name ?? "Her"} onClose={() => setTemplates(false)} /> : null}
     </div>
   );
 }

@@ -37,7 +37,8 @@
 .cs-cell.off .ck{background:rgba(255,255,255,.92);box-shadow:inset 0 0 0 1.5px rgba(0,0,0,.4)}
 .cs-cell .at{position:absolute;left:4px;bottom:4px;height:18px;padding:0 5px;border-radius:3px;background:rgba(0,0,0,.6);color:#fff;font-size:11px;font-weight:600;
   display:flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums;pointer-events:none}
-.cs-cell .at .len{font-weight:500;opacity:.85}
+.cs-cell .at{white-space:nowrap}
+.cs-cell .at .len{display:inline-flex;align-items:center;gap:2px;font-weight:500;opacity:.85}
 .cs-cell .rx{position:absolute;right:4px;top:4px;width:18px;height:18px;padding:0;border:0;border-radius:4px;background:rgba(0,0,0,.55);color:#fff;
   display:flex;align-items:center;justify-content:center;cursor:pointer;opacity:0;transition:opacity 120ms ease-out}
 .cs-cell:hover .rx,.cs-cell .rx:focus-visible{opacity:1}

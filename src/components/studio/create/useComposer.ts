@@ -4,9 +4,10 @@
 // StudioPlay before it): the draft kept per kind between visits, the model's schema read once, the pictures (ticked or
 // left out, in order), the settings the model shows, the price read from the very inputs Generate sends, and Generate =
 // the Playground's one-step run per try with the page stamped on it (src/lib/studio/play.ts). The prompt keeps the
-// positional tags (@img1 / @vid1) and is written the model's way only at send time (src/lib/studio/tags.ts).
+// positional tags (@img1 / @vid1) and is written the model's way only at send time (src/lib/studio/tags.ts). The helper
+// box rides along through `helperRef` (HelperLink): its part is stamped on a Generate and put back with a result's inputs.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useRouter } from "next/navigation";
 import { placeMedia, mediaFieldsOf } from "@/lib/blueprints/model";
 import { initialValues, type FieldValue } from "@/components/models/modelsView";
@@ -18,8 +19,9 @@ import { runShortId } from "@/lib/displayIds";
 import {
   autoDurationOf, withAutoDuration, characterOfMedia, newDraft, openedDraft, readDraft, SMART_DURATION, sentSettings, stampOf, studioAuto, studioDefaults,
   studioShown, studioShownSettings, studioNoteOf, picUsed, usedPictures, withPicture, LAST_STUDIO_KEY, STUDIO_DEFAULT_MODEL, STUDIO_PATH, studioKindOf,
-  type StudioDraft, type StudioKind, type StudioPic,
+  readStudioStamp, type StudioDraft, type StudioKind, type StudioPic, type StudioStamp,
 } from "@/lib/studio/play";
+import { readHelperStamp, type HelperStamp } from "@/lib/studio/helper";
 import { studioFieldsOf } from "@/lib/studio/freeSize";
 import { fromOldTags, missingTags, tagsOf, toModelPrompt } from "@/lib/studio/tags";
 import { WorkflowsApiError, getRun, runDefinition, type RunStartAnswer } from "@/lib/workflows/client";
@@ -65,7 +67,15 @@ function takesOf(fields: readonly FieldSpec[]): { video: boolean; any: boolean }
   return { video: t.some((f) => f.accept === undefined || f.accept === "any" || f.accept === "video"), any: t.length > 0 };
 }
 
-export function useComposer(studio: StudioKind, videoModels: readonly string[]) {
+/** the helper box as the composer sees it (CreateStudio wires useHelper in): its part of a Generate's stamp, and a
+ *  result's helper part put back (Use these inputs, a helper run opened from History) */
+export type HelperLink = {
+  snapshot: () => HelperStamp | null;
+  restore: (h: HelperStamp | null, runId?: string) => void;
+  back: () => void;
+};
+
+export function useComposer(studio: StudioKind, videoModels: readonly string[], helperRef?: RefObject<HelperLink | null>) {
   const router = useRouter();
   const vids = useMemo(() => new Set(videoModels), [videoModels]);
   const BASE = STUDIO_PATH[studio];
@@ -103,6 +113,15 @@ export function useComposer(studio: StudioKind, videoModels: readonly string[]) 
     let away = false;
     getRun(runId)
       .then((v) => {
+        // a helper call (Write the prompt) opens in the helper box
+        const st = (v as { studio?: unknown }).studio;
+        if (st && typeof st === "object" && (st as { page?: unknown }).page === "helper") {
+          const h = readHelperStamp((st as { helper?: unknown }).helper);
+          if (!h) throw new Error("That call does not hold what was sent.");
+          helperRef?.current?.restore(h, runId);
+          toast({ kind: "ok", title: `Opened call ${runShortId(runId)}`, detail: "In the helper box: its model, template, pictures and answer." });
+          return;
+        }
         const d = draftOfRun(v, base, model);
         if (!d) throw new Error("That try does not hold what was sent.");
         const k = studioKindOf(d.model, vids);
@@ -116,7 +135,7 @@ export function useComposer(studio: StudioKind, videoModels: readonly string[]) 
       })
       .catch((e: unknown) => toast({ kind: "err", title: "Not opened", detail: e instanceof Error ? e.message : String(e) }))
       .finally(() => !away && router.replace(BASE));
-  }, [router, studio, BASE, vids]);
+  }, [router, studio, BASE, vids, helperRef]);
   useEffect(() => {
     if (draft) saveDraft(studio, draft);
   }, [draft, studio]);
@@ -273,7 +292,9 @@ export function useComposer(studio: StudioKind, videoModels: readonly string[]) 
     const guess = characterOfMedia(media.map((m) => m.url));
     const who = draft.characterId ?? (guess && characters?.some((c) => c.id === guess) ? guess : null);
     setSending(tries);
-    const stamp = stampOf(draft);
+    // the helper's part goes with it when the helper wrote something
+    const hs = helperRef?.current?.snapshot() ?? null;
+    const stamp: StudioStamp = { ...stampOf(draft), ...(hs?.answer ? { helper: hs } : {}) };
     for (let i = 0; i < tries; i++) {
       const id = crypto.randomUUID();
       runs.add({ id, at: Date.now(), model: model.id, template: null, original: null });
@@ -335,13 +356,15 @@ export function useComposer(studio: StudioKind, videoModels: readonly string[]) 
         if (!d) throw new Error("That result does not hold what was sent.");
         setBefore(cur);
         setDraftState(d);
+        helperRef?.current?.restore(readStudioStamp((v as { studio?: unknown }).studio)?.helper ?? null);
       })
       .catch((e: unknown) => toast({ kind: "err", title: "Its inputs were not read", detail: e instanceof Error ? e.message : String(e) }));
-  }, []);
+  }, [helperRef]);
   const backToDraft = () => {
     if (!before) return;
     setDraftState(before);
     setBefore(null);
+    helperRef?.current?.back();
   };
 
   return {

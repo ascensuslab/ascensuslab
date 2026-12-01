@@ -22,6 +22,8 @@ import { engineChoicesFor, engineFamily, fitsKind, templateKindOf } from "@/lib/
 import { FREE_SHAPES, WAN27_RULE, freeSizeRule, obeys, studioFieldsOf, isWan27ImageEdit } from "@/lib/studio/freeSize";
 import { classicLabels, offeredSizeField, showsOddSize } from "@/lib/models/sizeClass";
 import { fromOldTags, missingTags, tagsOf, toModelPrompt } from "@/lib/studio/tags";
+import { BUILTINS, BUILTIN_IDS, fillTemplate, helperDefinition, helperNumbers, helperParts, helperRefusal, mergeTemplates, readHelperStamp, readHelperTemplate, readsLine } from "@/lib/studio/helper";
+import { ARIA_LOOK, NEON_MOTION, neonDescribe } from "@/lib/reels/prompts";
 
 let pass = 0;
 let fail = 0;
@@ -549,6 +551,32 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
   check("tags → Wan 3.0 Prime: @Image1 / @Video1", toModelPrompt("@img1 wears it, @vid1 moves", "alibaba/wan-3.0-prime/reference-to-video", "video"), "@Image1 wears it, @Video1 moves");
   check("an older prompt's @Image1 / @Video1 → the composer's tags", fromOldTags("@Image1 and @Video2, not @Imagery"), "@img1 and @vid2, not @Imagery");
   check("a tag no ticked picture answers", missingTags("@img1 @img5 @vid1 @img5", ["img1", "vid1"]), ["img5"]);
+}
+
+// ── Create · Studio slice 2 (2026-12-01): the helper box's Prompt tool — the built-ins are the reel recipe's own words ──
+{
+  const bi = (id: string) => BUILTINS.find((t) => t.id === id)!;
+  check("helper: Describe the frame, with her look (no note) = the reel recipe's Neon describe, byte for byte", fillTemplate(bi(BUILTIN_IDS.describe).text, { look: ARIA_LOOK.describe, note: "" }), neonDescribe(ARIA_LOOK));
+  check("helper: Motion script (no note) = the reel recipe's NEON_MOTION, byte for byte", fillTemplate(bi(BUILTIN_IDS.motion).text, { look: ARIA_LOOK.describe, note: "" }), NEON_MOTION);
+  check("helper: a note goes in before the last sentence", fillTemplate("Describe @1. {{note}} Reply with only the paragraph.", { look: "x", note: " Keep the LEDs. " }), "Describe [1]. Keep the LEDs. Reply with only the paragraph.");
+  check("helper: @N → [N], her look in words", fillTemplate("Watch @1, wear @2; she is {{look}}.", { look: "a woman", note: "" }), "Watch [1], wear [2]; she is a woman.");
+  check("helper: numbers count the ticked tiles only", helperNumbers([{}, { off: true }, {}]), ["1", "", "2"]);
+  check("helper: one file goes in as the recipe sends it; several are labelled [N]", [
+    helperParts("t", [{ url: "u1", kind: "image" }]),
+    helperParts("t", [{ url: "u1", kind: "video" }, { url: "u2", kind: "image", off: true }, { url: "u3", kind: "image" }]),
+  ], [[{ text: "t" }, { file: "u1", kind: "image" }], [{ text: "t" }, { text: "[1]" }, { file: "u1", kind: "video" }, { text: "[2]" }, { file: "u3", kind: "image" }]]);
+  const def = helperDefinition({ modelId: "google/gemini-4-neon", name: "Gemini 4 Neon" }, [{ text: "t" }, { file: "u1", kind: "video" }]);
+  check("helper: one llm step, reasoning on, a reel up to 30 s", [def.steps.length, def.steps[0].kind, (def.steps[0].with as { reasoning?: boolean }).reasoning, (def.steps[0].with as { maxSeconds?: number }).maxSeconds], [1, "llm", true, 30]);
+  check("helper: refusals (no pictures / no reels / one reel)", [
+    helperRefusal({ name: "G", vision: true, video: false }, [{ kind: "video" }]),
+    helperRefusal({ name: "G", vision: true, video: true }, [{ kind: "video" }, { kind: "video" }]),
+    helperRefusal({ name: "G", vision: true, video: false }, [{ kind: "video", off: true }, { kind: "image" }]),
+  ], ["G can't watch reels: untick them to use it", "One reel per call: untick one", null]);
+  check("helper: reads lines", [readsLine([{ label: "a", optional: false, kind: "image" }]), readsLine([{ label: "a", optional: false, kind: "video" }, { label: "b", optional: true, kind: "image" }])], ["Reads a picture", "Reads up to 2 pictures or reels"]);
+  const copy = readHelperTemplate("t1", "Mine", { builtin: "describe-frame", text: "x", needs: [] }, null);
+  const merged = mergeTemplates([copy, readHelperTemplate("t2", "Other", { text: "y" }, null)]);
+  check("helper: an account's copy of a built-in takes its place; its own come after", [merged.length, merged[0].id, merged.at(-1)!.id], [BUILTINS.length + 1, "t1", "t2"]);
+  check("helper: a stamp read back (junk pictures dropped)", readHelperStamp({ v: 1, model: "m", templateId: "builtin:describe-frame", text: "t", note: "", look: "l", pictures: [{ url: "https://a/b.png", kind: "image" }, { url: "nope" }], templateName: "D", answer: "A", runId: "r1" }), { v: 1, model: "m", templateId: "builtin:describe-frame", text: "t", note: "", look: "l", pictures: [{ url: "https://a/b.png", kind: "image", label: "", from: "" }], templateName: "D", answer: "A", runId: "r1" });
 }
 
 console.log(`studio-play golden: ${pass}/${pass + fail}`);
