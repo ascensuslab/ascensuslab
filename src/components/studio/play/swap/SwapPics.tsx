@@ -76,7 +76,9 @@ export function SwapPics({ video, place, seconds, her, swapped, herFor, ready, h
     return {
       key: k,
       pic: url ? { url, kind: "image", label: HER_LABELS[k].alt, from: "" } : null,
-      tag: name,
+      // the owner, 12-01 13:27Z: "face, bust, body … Just remove this tag, it's kind of a useless tag" — the empty
+      // place still says which one is missing
+      tag: "",
       onClick: onPickHer ?? (() => onHer(k)),
       clickLabel: onPickHer ? "Pick her" : `Pick her ${name.toLowerCase()} for this bar in Her photos, or drop one here`,
       empty: name,

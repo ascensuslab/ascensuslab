@@ -17,6 +17,7 @@ export const Icon = {
   chevron: (s = 12) => svg(s, <path d="M6 9l6 6 6-6" />),
   arrow: (s = 14) => svg(s, <path d="M5 12h14M13 6l6 6-6 6" />),
   check: (s = 12) => svg(s, <path d="M5 12.5l4.5 4.5L19 7.5" />),
+  info: (s = 14) => svg(s, <><circle cx="12" cy="12" r="9" /><path d="M12 11v5.5M12 7.5v.01" /></>),
   plus: (s = 16) => svg(s, <path d="M12 5v14M5 12h14" />),
   x: (s = 10) => svg(s, <path d="M6 6l12 12M18 6L6 18" />),
   spark: (s = 14) => svg(s, <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z" />),
