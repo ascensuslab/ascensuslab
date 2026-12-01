@@ -136,3 +136,7 @@ it writes (Aria's hair, describe and hairVideo; Isa's, Elena's and Katzu's hair)
 and Aria's fallback words (`ARIA_LOOK`, used by a character with no look and by the reel recipe) are unchanged. Anna and
 Valentine are not seeded (the script only matches Aria, Isa, Elena and Katzu). The golden checks the seeds against the
 templates' HEADERs with the parting taken out. The seed runs from the owner's Mac (the cloud can't reach the database).
+
+**Follow-up (the owner, 12:57Z): "put the models before the tools. My mistake. It was not a good idea to put tools first."**
+The Engine menu lists Custom, then the models (the short list's Team favourites and In use; a search's models; the full
+menu's Favourites, Featured and All models), then Tools. The golden (section H) checks that order in all three lists.
