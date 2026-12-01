@@ -6,13 +6,14 @@
 // model rows: the mark in the icon slot (a custom engine: the app's mark on a black tile; a tool: its line icon), the
 // name, a tag and a price chip. Character swap's detail sits in the right pane like a family's models: its header, one
 // real example (Yours → Her: the carousel tutorial's run of 30 Nov), "One press runs" with each step, its model and
-// price as rows, and the line. The tools are listed, not picked yet (the next slice builds them): a "Soon" chip.
-// Character swap in the Video Studio is listed the same way until its video recipe is built.
+// price as rows, and the line. CSW3: the tools are picks of the Image Studio (lib/studio/tools.ts, play/tools/); in the
+// Video Studio they are listed with "Soon", as Character swap is until its video recipe is built.
 
 import type { ReactNode } from "react";
 import { BrandMark } from "@/components/shell/BrandMark";
 import { CHARACTER_SWAP, SWAP_NAME, SWAP_PRICES, swapPressUsd, usd } from "@/lib/studio/characterSwap";
 import { CAROUSEL_SWAP } from "@/lib/tutorials/carouselSwap";
+import { TOOL_NAME, toolId } from "@/lib/studio/tools";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { Icon } from "@/components/blueprints/bits";
 import { ToolIcon } from "./toolIcons";
@@ -30,19 +31,24 @@ export function ExtraMark({ row, size = 24 }: { row: Pick<ExtraRow, "custom" | "
 }
 export const CustomMark = ({ size = 24 }: { size?: number }) => <ExtraMark row={{ custom: true, icon: null }} size={size} />;
 
-const SOON = "Comes with the tools, next";
+const TOOLS_WHERE = "In the Image Studio";
 /** Custom: Character swap — the picture engine in the Image Studio; listed, not runnable yet, in the Video Studio */
 export const customRows = (kind: EngineKindOf): ExtraRow[] => [
   kind === "image"
     ? { id: CHARACTER_SWAP, name: SWAP_NAME, tag: "Her, in your picture", price: `≈ ${usd(swapPressUsd(1))}`, icon: null, custom: true, ready: true }
     : { id: CHARACTER_SWAP, name: SWAP_NAME, tag: "Her, in your reel", price: "≈ $1.60", icon: null, custom: true, ready: false, why: "Character swap for reels comes next" },
 ];
-export const toolRows = (): ExtraRow[] => [
-  { id: "tool:keyframe", name: "Keyframe", tag: "A frame out of a reel", price: "Free", icon: ToolIcon.keyframe(14), custom: false, ready: false, why: SOON },
-  { id: "tool:cutout", name: "Cut-out", tag: "The background off", price: "$0.02", icon: ToolIcon.cutout(14), custom: false, ready: false, why: SOON },
-  { id: "tool:depth", name: "Depth map", tag: "How near each part is", price: usd(SWAP_PRICES.depth), icon: ToolIcon.depth(14), custom: false, ready: false, why: SOON },
-  { id: "tool:neon", name: "Prompt (Neon)", tag: "Writes the prompt", price: `≈ ${usd(SWAP_PRICES.neon)}`, icon: Icon.spark(13), custom: false, ready: false, why: SOON },
-];
+/** Tools: picks of the Image Studio (CSW3); listed with "Soon" in the Video Studio */
+export const toolRows = (kind: EngineKindOf = "image"): ExtraRow[] => {
+  const ready = kind === "image";
+  const why = ready ? undefined : TOOLS_WHERE;
+  return [
+    { id: toolId("keyframe"), name: TOOL_NAME.keyframe, tag: "A frame out of a reel", price: "Free", icon: ToolIcon.keyframe(14), custom: false, ready, why },
+    { id: toolId("cutout"), name: TOOL_NAME.cutout, tag: "The background off", price: "$0.02", icon: ToolIcon.cutout(14), custom: false, ready, why },
+    { id: toolId("depth"), name: TOOL_NAME.depth, tag: "How near each part is", price: usd(SWAP_PRICES.depth), icon: ToolIcon.depth(14), custom: false, ready, why },
+    { id: toolId("neon"), name: TOOL_NAME.neon, tag: "Writes the prompt", price: `≈ ${usd(SWAP_PRICES.neon)}`, icon: Icon.spark(13), custom: false, ready, why },
+  ];
+};
 export const extraMatches = (r: ExtraRow, needle: string) => `${r.name} ${r.tag}`.toLowerCase().includes(needle.toLowerCase());
 
 /** one row of Custom or Tools, as a model row: the mark · the name over its tag and chips · a tick on the current pick */

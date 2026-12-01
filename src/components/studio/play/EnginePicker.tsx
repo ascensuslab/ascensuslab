@@ -39,7 +39,7 @@ import { useIsPhone } from "@/lib/useIsPhone";
 import AnchoredPop from "@/components/ui/AnchoredPop";
 import { Icon } from "@/components/blueprints/bits";
 import { isCharacterSwap, SWAP_NAME } from "@/lib/studio/characterSwap";
-import { CustomMark, ExtraRowView, SwapDetail, customRows, extraMatches, toolRows, type ExtraRow } from "./engineCustom";
+import { CustomMark, ExtraMark, ExtraRowView, SwapDetail, customRows, extraMatches, toolRows, type ExtraRow } from "./engineCustom";
 
 const LIST_TTL = 10 * 60_000;
 const SPECS_TTL = 60 * 60_000;
@@ -135,11 +135,13 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
 
   const { groups, versions } = useMemo(() => kit.build(all ?? []), [kit, all]);
   const customs = useMemo(() => customRows(kind), [kind]);
-  const tools = useMemo(() => toolRows(), []);
+  const tools = useMemo(() => toolRows(kind), [kind]);
+  // CSW3: a tool in use (the trigger shows its mark and name)
+  const toolInUse = tools.find((r) => r.id === value) ?? null;
   const custom = isCharacterSwap(value);
   const byId = useMemo(() => new Map(versions.map((v) => [v.id, v] as const)), [versions]);
   const cur = byId.get(value) ?? null;
-  const curName = custom ? SWAP_NAME : (cur?.name ?? kit.dailyLabel(value) ?? modelLabel(value));
+  const curName = custom ? SWAP_NAME : toolInUse ? toolInUse.name : (cur?.name ?? kit.dailyLabel(value) ?? modelLabel(value));
   const { featured, rest } = useMemo(() => kit.split(groups), [kit, groups]);
   const needle = q.trim();
   const found = needle ? versions.filter((v) => versionMatches(v, needle)) : [];
@@ -465,7 +467,7 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
         aria-label={`Engine: ${curName}. Change engine`}
         onClick={toggle}
       >
-        {custom ? <CustomMark size={30} /> : <Mark family={cur?.family ?? null} size={30} icon={kit.icon} />}
+        {custom ? <CustomMark size={30} /> : toolInUse ? <ExtraMark row={toolInUse} size={30} /> : <Mark family={cur?.family ?? null} size={30} icon={kit.icon} />}
         <span className="tx">
           <span className="k">Engine</span>
           <span className="n">

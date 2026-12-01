@@ -8,6 +8,8 @@
 // again pays Neon alone and puts its words in the draft. Running: no spinner — the picture at half opacity with a bar
 // filled by the share of steps done, the running step's amber dot. Failed: the step's red dot and its reason, and the
 // Next row's "Try it again" runs only what did not finish.
+// CSW3: the Template menu on Neon's paragraph (the helper templates: what Write again asks) and on the prompt (the
+// Studio's prompt templates: the prompt's draft), tools/TemplateMenu.tsx.
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { DownloadButton, Icon } from "@/components/blueprints/bits";
@@ -22,6 +24,15 @@ import { Media } from "../shared";
 import { ToolIcon } from "../toolIcons";
 import { pollCall, startCall } from "../calls";
 import { useMediaSize } from "../useMediaSize";
+import { DEFAULT_LOOK, fillTemplate } from "@/lib/studio/helper";
+import { readJson } from "../tools/store";
+import { NeonTemplateMenu, PromptTemplateMenu } from "../tools/TemplateMenu";
+
+/** her look as Neon writes her in: the words kept for her (Prompt (Neon)'s look editor), else the recipe's */
+const lookOf = (characterId: unknown): string => {
+  const looks = readJson("studio-helper:looks:v1") as Record<string, string> | null;
+  return (typeof characterId === "string" && looks?.[characterId]) || DEFAULT_LOOK;
+};
 
 export type SwapTryProps = {
   no: number;
@@ -109,6 +120,9 @@ export default function SwapTry(p: SwapTryProps) {
   const [writing, setWriting] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
+  // CSW3: the template picked on Neon's paragraph (what Write again asks) and on the prompt
+  const [asked, setAsked] = useState<{ name: string; text: string } | null>(null);
+  const [promptTpl, setPromptTpl] = useState<string | null>(null);
   const live = useRef(true);
   useEffect(() => {
     live.current = true;
@@ -160,7 +174,7 @@ export default function SwapTry(p: SwapTryProps) {
     if (!place || writing) return;
     const id = crypto.randomUUID();
     setWriting(id);
-    const why = await startCall({ id, definition: writeAgainDefinition(t.asked, place), inputs: {}, note: "Studio · Character swap · Neon's paragraph again", studio: { v: 1, page: "swap-step", model: CHARACTER_SWAP } }, "openrouter");
+    const why = await startCall({ id, definition: writeAgainDefinition(asked?.text ?? t.asked, place), inputs: {}, note: "Studio · Character swap · Neon's paragraph again", studio: { v: 1, page: "swap-step", model: CHARACTER_SWAP } }, "openrouter");
     if (why) {
       setWriting(null);
       return toast({ kind: "err", title: "Not written", detail: why });
@@ -195,6 +209,7 @@ export default function SwapTry(p: SwapTryProps) {
           <>
             <span className="m">{paragraph.trim().split(/\s+/).filter(Boolean).length} words</span>
             <span className="sp" />
+            <NeonTemplateMenu value={asked?.name ?? null} onPick={(x) => setAsked({ name: x.name, text: fillTemplate(x.text, { look: lookOf(p.view?.inputs.characterId), note: "" }) })} />
             <button type="button" className="bp-hbtn" onClick={() => void writeAgain()} disabled={!!writing || running} title="Neon writes it again from the picture; you read it, then Swap again">
               {ToolIcon.again(12)} {writing ? "Writing…" : "Write again"} <span className="pr">≈ {usd(SWAP_PRICES.neon)}</span>
             </button>
@@ -203,6 +218,13 @@ export default function SwapTry(p: SwapTryProps) {
           <>
             <span className="m">Sent to Seedream as written</span>
             <span className="sp" />
+            <PromptTemplateMenu
+              value={promptTpl}
+              onPick={(x) => {
+                setPromptTpl(x.name);
+                setEdit((e) => ({ ...e, prompt: x.prompt }));
+              }}
+            />
             <button type="button" className="bp-hbtn" onClick={() => setPromptOnStage(false)}>
               Done
             </button>
@@ -245,9 +267,9 @@ export default function SwapTry(p: SwapTryProps) {
           </span>
         </div>
         <div className="st-infosec st-infoprsec">
-          <span className="k">It was asked</span>
+          <span className="k">{asked ? `Write again asks · ${asked.name}` : "It was asked"}</span>
           <p className="st-infoprompt" tabIndex={0}>
-            {t.asked}
+            {asked?.text ?? t.asked}
           </p>
         </div>
       </>
@@ -297,7 +319,7 @@ export default function SwapTry(p: SwapTryProps) {
       <div className="ft st-next cs-next">
         <span className="cs-what">{change.line}</span>
         <span className="sp" />
-        <button type="button" className="bp-hbtn" onClick={() => (setEdit({}), setPromptOnStage(false))}>
+        <button type="button" className="bp-hbtn" onClick={() => (setEdit({}), setPromptOnStage(false), setPromptTpl(null))}>
           Put it back
         </button>
         <button type="button" className="bp-gen cs-go" disabled={sending} onClick={() => void again(swapReuse(edit, t))}>

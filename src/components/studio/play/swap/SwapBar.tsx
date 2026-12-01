@@ -6,7 +6,8 @@
 // 2K · 4K, Shape The picture's · 9:16 · 3:4 · 1:1), Tries 1 · 2 · 4 and Generate with the press's price. No prompt, no
 // template, no Neon step in the bar. CSW2: the place is the bar's first place (source/useBar.tsx: a drag it takes lights
 // it, "Drop it here"); a click on it empty shows the right side's last source; a click on one of her three opens Her
-// photos, and the one picked there replaces it for this bar only (the character does not change).
+// photos, and the one picked there replaces it for this bar only (the character does not change). CSW3: a "Frame …" tag
+// whose reel is known is a button — Pick another frame opens Keyframe on that reel, at that time.
 
 import { useState } from "react";
 import { Icon, Seg } from "@/components/blueprints/bits";
@@ -17,13 +18,15 @@ import { ToolIcon } from "../toolIcons";
 import { DropHere } from "../source/useBar";
 
 /** the block: the place and her three */
-export function SwapBlock({ place, her, ready, onAdd, onRemove, onPickHer, onHer, herFor, swapped, onHerBack }: {
+export function SwapBlock({ place, her, ready, onAdd, onRemove, onFrame, onPickHer, onHer, herFor, swapped, onHerBack }: {
   place: StudioPic | null;
   her: HerThree;
   /** CSW2: a drag the place takes is on */
   ready: boolean;
   onAdd: () => void;
   onRemove: () => void;
+  /** CSW3: the place's frame tag pressed (Keyframe on its reel); null = its reel is not known */
+  onFrame?: (() => void) | null;
   /** no character picked: a click on her places asks for her */
   onPickHer: (() => void) | null;
   /** CSW2: a click on one of her three (Her photos opens; the one picked there replaces it) */
@@ -45,7 +48,11 @@ export function SwapBlock({ place, her, ready, onAdd, onRemove, onPickHer, onHer
             <button type="button" className="cs-rm" onClick={onRemove} aria-label="Remove the picture" title="Remove">
               {Icon.x(9)}
             </button>
-            {tag ? (
+            {tag && onFrame ? (
+              <button type="button" className="cs-tag tl-tagbtn" onClick={onFrame} title={`${tag}${place.from ? ` · ${place.from}` : ""} — pick another frame`} aria-label={`${tag}: pick another frame`}>
+                {ToolIcon.keyframe(11)} {tag}
+              </button>
+            ) : tag ? (
               <span className="cs-tag" title={place.from ? `${tag} · ${place.from}` : tag}>
                 {ToolIcon.keyframe(11)} {tag}
               </span>

@@ -6,12 +6,15 @@
 import { frameTag, type BarItem, type Landing } from "@/lib/studio/source";
 import type { StudioPic } from "@/lib/studio/play";
 import { bringTrending } from "@/lib/trending/bringOver";
+import { rememberReel } from "../tools/frameSource";
 
 /** the reel's cover frame, as a picture */
 async function coverFrame(video: StudioPic): Promise<StudioPic> {
   const res = await fetch("/api/blueprints/frame", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: video.url, at: 0 }) });
   const b = (await res.json().catch(() => null)) as { url?: string; error?: string } | null;
   if (!res.ok || !b?.url) throw new Error(`The frame could not be taken: ${b?.error ?? `HTTP ${res.status}`}`);
+  // CSW3: the frame keeps its reel (its tag's "Pick another frame" opens Keyframe on it)
+  rememberReel(b.url, video, 0);
   return { url: b.url, kind: "image", label: frameTag(0), from: video.from };
 }
 

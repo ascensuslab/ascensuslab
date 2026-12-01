@@ -9,6 +9,10 @@
 // CSW1 (2026-12-01, the Character swap handoff): no numbered headings in the bar (each block keeps its aria-label), no
 // line under the prompt; Character swap is an engine (lib/studio/characterSwap.ts): its own block and foot in the bar
 // (swap/SwapBar.tsx), its tries one per take of its run, shown with their steps (swap/SwapTry.tsx).
+// CSW3 (2026-12-01, the handoff's sections 6 and 7): the tools are engines (tools/: the bar asks for what the tool needs,
+// its one button fills the foot, what it makes is a try of Your tries with a Next row that sends it on); a plain model's
+// bar is this morning's composer stood up in it (composer/: the pictures grid with tags, the prompt with tag chips, the
+// Template menu as wide as the bar, the settings as open rows). "Add pictures" and its tabs leave the bar.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
@@ -23,7 +27,7 @@ import { readModelInfo } from "@/lib/models/readInfo";
 import type { FieldSpec, ModelInfoAnswer } from "@/lib/models/types";
 import { runShortId } from "@/lib/displayIds";
 import {
-  TRIES, REF_VIDEO_MAX_S, autoDurationOf, withAutoDuration, triesByTemplate, characterOfMedia, isShapeField, kindOfUrl, newDraft, openedDraft, picNumbers, readDraft, SMART_DURATION, ratioOf, sentSettings, stampOf, studioAuto, studioDefaults, studioShown, studioShownSettings, studioNoteOf, picUsed, usedPictures, withPicture, LAST_STUDIO_KEY, STUDIO_DEFAULT_MODEL, STUDIO_PATH, studioKindOf,
+  TRIES, REF_VIDEO_MAX_S, autoDurationOf, withAutoDuration, triesByTemplate, characterOfMedia, isShapeField, kindOfUrl, newDraft, openedDraft, readDraft, SMART_DURATION, ratioOf, sentSettings, stampOf, studioAuto, studioDefaults, studioShown, studioShownSettings, studioNoteOf, picUsed, usedPictures, withPicture, LAST_STUDIO_KEY, STUDIO_DEFAULT_MODEL, STUDIO_PATH, studioKindOf,
   type StudioDraft, type StudioKind, type StudioPic,
 } from "@/lib/studio/play";
 import { studioFieldsOf } from "@/lib/studio/freeSize";
@@ -41,7 +45,6 @@ import { DownloadButton, Icon, Seg, ago, clock } from "@/components/blueprints/b
 import EnginePicker from "./EnginePicker";
 import { familyOf } from "@/lib/models/videoPicker";
 import { imageFamilyOf } from "@/lib/models/imagePicker";
-import PromptBox, { promptRefs } from "@/components/blueprints/PromptBox";
 import { useTries } from "@/components/blueprints/useTries";
 import CharacterMenu, { type CharacterMenuHandle } from "./CharacterMenu";
 import { useStudioRuns } from "./useStudioRuns";
@@ -53,18 +56,26 @@ import { useIsPhone } from "@/lib/useIsPhone";
 import { useMediaSize } from "./useMediaSize";
 import { usePromptGrow } from "./usePromptGrow";
 import { useTeam } from "@/lib/useTeam";
-import { moved, useReorder } from "@/components/ui/useReorder";
+import { moved } from "@/components/ui/useReorder";
 import ShapePicker from "./ShapePicker";
 import { Media, buildStudioInputs, money, useNow } from "./shared";
 import { SwapBlock, SwapFoot } from "./swap/SwapBar";
+import { ToolIcon } from "./toolIcons";
 import SwapTry from "./swap/SwapTry";
 import { useSwapPress } from "./swap/useSwapPress";
 import { useSwapViews } from "./swap/useSwapViews";
 import type { StudioTry } from "./useStudioRuns";
+import { tagsOf, toModelPrompt } from "@/lib/studio/tags";
+import { TOOL_NAME as TOOL_NAMES, isToolEngine, toolKeyOf } from "@/lib/studio/tools";
+import PicsPanel from "./composer/PicsPanel";
+import TagPrompt from "./composer/TagPrompt";
+import { useTools } from "./tools/useTools";
+import { ToolBlock, ToolFoot } from "./tools/ToolBar";
+import ToolTry, { ToolTile, toolWorking } from "./tools/ToolTry";
 // CSW2: the right side's sources, the bar's places (source/)
 import { modelAccepts, pictureAccepts, type BarPlace } from "@/lib/studio/source";
 import type { HerThree } from "@/lib/studio/characterSwap";
-import { BarProvider, DropHere, useBar, useBarPlace } from "./source/useBar";
+import { BarProvider, useBar, useBarPlace } from "./source/useBar";
 import { SourceSwitch, UploadButton, useRightSide } from "./source/SourceSwitch";
 import SourcePane, { DragTile } from "./source/SourcePane";
 import { posterUrlOf } from "@/lib/poster";
@@ -80,7 +91,7 @@ const tilesOf = (list: readonly StudioTry[]): Tile[] =>
   );
 const runEnded = (v: RunView | undefined) => v?.status === "done" || v?.status === "failed" || v?.status === "cancelled";
 /** a tile's label in the strip and on the try ("Character swap", else the model's) */
-const engineLabel = (id: string) => (isCharacterSwap(id) ? SWAP_NAME : modelLabel(id));
+const engineLabel = (id: string) => (isCharacterSwap(id) ? SWAP_NAME : toolKeyOf(id) ? (TOOL_NAMES[toolKeyOf(id)!] ?? id) : modelLabel(id));
 
 // SP1: each Studio keeps its own page between visits; the one Studio's page from before the split seeds both
 const storeKey = (k: StudioKind) => `studio-play:v1:${k}`;
@@ -169,7 +180,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const templates = useTemplates();
   /** "Your tries" narrowed to one template ("none" = made without one); null = all */
   const [tplShow, setTplShow] = useState<string | null>(null);
-  const tries = useTries(useMemo(() => runs.tries.filter((t) => !isCharacterSwap(t.model)).map((t) => t.id), [runs.tries]));
+  const tries = useTries(useMemo(() => runs.tries.filter((t) => !isCharacterSwap(t.model) && !t.tool).map((t) => t.id), [runs.tries]));
   // CSW1: a Character swap try is read from its run's steps (what went in and out of each)
   const swapRuns = useSwapViews(useMemo(() => runs.tries.filter((t) => isCharacterSwap(t.model)).map((t) => t.id), [runs.tries]));
   const charMenu = useRef<CharacterMenuHandle>(null);
@@ -246,8 +257,11 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   }, []);
 
   const swapOn = isCharacterSwap(draft?.model);
-  // Character swap is no catalog model: nothing to read for it
-  const modelId = draft && !swapOn ? draft.model : null;
+  // CSW3: a tool in the bar (tools/useTools.ts)
+  const toolOn = isToolEngine(draft?.model);
+  const tools = useTools({ studio, draft, setDraft, characters, tries: runs.tries, add: runs.add, select: setSel });
+  // Character swap and the tools are no catalog models: nothing to read for them
+  const modelId = draft && !swapOn && !toolOn ? draft.model : null;
   useEffect(() => {
     if (!modelId) return;
     let live = true;
@@ -326,7 +340,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const panel = panel0 ? { ...panel0, settings: withAutoDuration(panel0.settings.filter((r) => studioShown(r.field, kind)), dur) } : null;
   const sent0 = model ? sentSettings(model.fields, dur.sent, firstSize, kind) : { settings: {}, waiting: false };
   const sent = model ? { ...sent0, settings: studioAuto(model.fields, sent0.settings, kind) } : sent0;
-  const built = model && draft ? buildStudioInputs(model.fields, draft.prompt, sent.settings, media) : null;
+  // CSW3: the prompt's tags (@img1, @vid1) written the model's way at send time (lib/studio/tags.ts)
+  const sentPrompt = model && draft ? toModelPrompt(draft.prompt, model.id, kind) : "";
+  const built = model && draft ? buildStudioInputs(model.fields, sentPrompt, sent.settings, media) : null;
 
   // the price of one try, read again a moment after the inputs change (free)
   const builtKey = built?.ok && model && !dur.waiting ? JSON.stringify({ model: model.id, inputs: built.inputs }) : "";
@@ -395,11 +411,10 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // Character swap's picture (Image Studio); else the model's pictures, up to its limits as today
   const swapPlaceOn = swapOn && studio === "image";
   const swapReady = useBarPlace(swapPlaceOn ? { id: "swap-picture", order: 0, accepts: pictureAccepts(), put: setPlace } : null);
-  const modelPlace: BarPlace | null = !swapOn && draft ? { id: "model-pictures", order: 0, accepts: modelAccepts({ name: model?.name ?? "This model", any: takes.any, video: takes.video }), put: (p) => add(p, false), maxSeconds: REF_VIDEO_MAX_S } : null;
+  const modelPlace: BarPlace | null = !swapOn && !toolOn && draft ? { id: "model-pictures", order: 0, accepts: modelAccepts({ name: model?.name ?? "This model", any: takes.any, video: takes.video }), put: (p) => add(p, false), maxSeconds: REF_VIDEO_MAX_S } : null;
   const modelReady = useBarPlace(modelPlace);
   const setSwapSettings = (x: SwapSettings) => setDraft((d) => ({ ...d, settings: { ...d.settings, [CHARACTER_SWAP]: { quality: x.quality, shape: x.shape } } }));
   const movePic = (from: number, to: number) => setDraft((d) => ({ ...d, pictures: moved(d.pictures, from, to) }));
-  const reorder = useReorder(movePic);
 
   const pickModel = (id: string) => setDraft((d) => ({ ...d, model: id }));
   const setSetting = (name: string, v: FieldValue) =>
@@ -412,13 +427,15 @@ function StudioPage({ studio, videoModels }: StudioProps) {
 
   // ── Generate: one run per try ──
   const generate = async () => {
+    // CSW3: a tool in the bar presses its own button; CSW2: a press that goes brings Output back
+    if (toolOn) return void (!tools.blocked && side.showOutput(), tools.press());
     // CSW2: a press that goes brings Output back (the source keeps its place for later)
     if (swapOn) return void (!swap.blocked && !swap.sending && side.showOutput(), swap.generate());
     if (!draft || sending) return;
     if (!model) return toast({ kind: "err", title: infoErr ?? "The model is still loading." });
     if (sent.waiting) return toast({ kind: "err", title: "Not sent", detail: "Reading picture 1's size. Try again in a moment." });
     if (dur.waiting) return toast({ kind: "err", title: "Not sent", detail: "Reading the video's length. Try again in a moment." });
-    const b = buildStudioInputs(model.fields, draft.prompt, sent.settings, media);
+    const b = buildStudioInputs(model.fields, sentPrompt, sent.settings, media);
     if (!b.ok) return toast({ kind: "err", title: "Not sent", detail: b.error });
     if (!(await lowResOk(model.fields, b.inputs, setSetting))) return;
     // the character: her chip, else the one whose pictures these are (so the try is hers in the Feed)
@@ -493,7 +510,11 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       .catch((e: unknown) => toast({ kind: "err", title: "Its inputs were not read", detail: e instanceof Error ? e.message : String(e) }));
   };
   // SP1: this Studio's tries only (a picture model's in the Image Studio, a video model's in the Video Studio)
-  const list = useMemo(() => tilesOf(runs.tries.filter((t) => studioKindOf(t.model, vids) === studio)), [runs.tries, studio, vids]);
+  // CSW3: + Keyframe's tries (free, no run: kept in the browser), numbered with the rest
+  const list = useMemo(
+    () => tilesOf([...runs.tries, ...tools.frameTries].sort((a, b) => b.at - a.at).filter((t) => studioKindOf(t.model, vids) === studio)),
+    [runs.tries, tools.frameTries, studio, vids],
+  );
   // ST2: the tries per template ("see what kind of prompt templates were outputed") — the strip can show one's alone
   const byTpl = triesByTemplate(list);
   const tplOn = tplShow && (tplShow === "none" ? byTpl.none > 0 : byTpl.by.some((g) => g.id === tplShow)) ? tplShow : null;
@@ -503,7 +524,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const v = shown && shown.take === null ? tries.byId[shown.id] : undefined;
   const swapView = shown && shown.take !== null ? swapRuns.byId[shown.id] : undefined;
   const shownErr = shown ? (errs[shown.id] ?? (v?.status === "failed" ? v.error : null)) : null;
-  const working = list.some((t) => (t.take !== null ? !runEnded(swapRuns.byId[t.id]) : !errs[t.id] && tries.byId[t.id]?.status !== "done" && tries.byId[t.id]?.status !== "failed"));
+  const working = list.some((t) => (t.tool ? toolWorking(tools, t.id, t.tool) : t.take !== null ? !runEnded(swapRuns.byId[t.id]) : !errs[t.id] && tries.byId[t.id]?.status !== "done" && tries.byId[t.id]?.status !== "failed"));
   const now = useNow(working);
   const shownNo = shown ? list.length - list.indexOf(shown) : 0;
   const shownUrl = v?.status === "done" ? v.url : null;
@@ -577,7 +598,6 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     if (copiedT.current) clearTimeout(copiedT.current);
     copiedT.current = setTimeout(() => setCopiedTry(null), 1400);
   };
-  const [setsOpen, setSetsOpen] = useState(false);
   // SL1c: step 3 taller by its top edge (desktop), kept per person and per Studio
   const me = useTeam().actor.id;
   const s3 = usePromptGrow({ on: !phone && !!draft, studio, who: me });
@@ -592,23 +612,16 @@ function StudioPage({ studio, videoModels }: StudioProps) {
 
   if (!draft) return <div className="bp st st-play" />;
 
-  const refs = promptRefs(used, kind);
+  // CSW3: the prompt's tag chips — each ticked picture's tag (img1…, vid1…) and what is in that place now
+  const tagList = tagsOf(pics);
+  const tagRefs = pics.flatMap((p, i) => (tagList[i] ? [{ tag: tagList[i], url: p.url, kind: p.kind }] : []));
+  /** a kind the model never takes: greyed with the reason */
+  const refusedPic = (p: StudioPic) => (p.kind === "video" && !takes.video ? `${model?.name ?? "This model"} takes no reels` : !takes.any ? `${model?.name ?? "This model"} takes no pictures` : null);
   const perTry = estimate;
   const total = perTry !== null ? perTry * draft.tries : null;
   // Smart duration: the model picks the length, so the estimate is the most a try can cost
   const upTo = Number(formValues.duration) === SMART_DURATION ? "≤ " : "";
   const twin = wanTwin(draft.model);
-  // the numbers (and the prompt's @ names) count only the pictures sent; one left out shows none
-  const usedNums = picNumbers(used);
-  const picNums = pics.map((p) => (p.off ? "" : usedNums[used.indexOf(p)]));
-  const offCount = pics.length - used.length;
-  // the folded Settings row names the chosen options (resolution, length…), at most three
-  const setsLine = (panel?.settings ?? [])
-    .filter((r) => !isShapeField(r.field) && r.field.options?.length)
-    .map((r) => r.options.find((o) => o.on)?.label ?? "") // SZ1: the row's labels (a size reads its class); SZ1b: the option shown selected (a hidden size → its kept one)
-    .filter(Boolean)
-    .slice(0, 3)
-    .join(" · ");
 
   return (
     <div className="bp st st-play">
@@ -662,83 +675,41 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 ready={swapReady}
                 onAdd={side.showLast}
                 onRemove={() => swap.place && togglePic(swap.place)}
+                onFrame={swap.place ? tools.anotherFrame(swap.place) : null}
                 onPickHer={character ? null : () => charMenu.current?.open()}
                 onHer={side.pickHer}
                 herFor={side.herFor}
                 swapped={herOver}
                 onHerBack={(k) => setHerSwap((h) => ({ cid: h.cid, pics: { ...h.pics, [k]: undefined } }))}
               />
+            ) : toolOn ? (
+              <ToolBlock t={tools} onAdd={side.showLast} onOpen={setLb} seconds={(url) => sizes.get(url)?.seconds ?? null} />
             ) : (
-            /* SL1 · what is sent with the prompt (CSW2: the pictures come from the right side's sources, a drag or +) */
-            <section className="bp-sec st-step src-place" aria-label={takes.video ? "Media" : "Pictures"}>
-              <DropHere on={modelReady} />
-              <div className="hd">
-                <span className="l">Sent with the prompt</span>
-                <span className="c">
-                  {takes.line} · in this order{offCount ? ` · ${offCount} left out` : ""}
-                </span>
-                {pics.length ? (
-                  <button type="button" className="lnk" onClick={() => setDraft((d) => ({ ...d, pictures: [] }))}>
-                    Clear
-                  </button>
-                ) : null}
-              </div>
-              <div className="bp-pics st-tray">
-                {pics.map((p, i) => {
-                  const num = picNums[i];
-                  return (
-                    <div
-                      key={p.url}
-                      className={`bp-pic st-pic${p.off ? " off" : ""}${reorder.dragging === i ? " moving" : ""}${reorder.target === i && reorder.dragging !== i ? " target" : ""}`}
-                      title={`${p.label} · ${p.from}${p.off ? " · left out" : ""} · drag to move it`}
-                      {...reorder.itemProps(i)}
-                    >
-                      <div className="th">
-                        <button type="button" className="st-big" onClick={() => setLb(p.url)} aria-label={`See ${p.label || "it"} bigger`} title="See it bigger">
-                          <Media url={p.url} kind={p.kind} />
-                        </button>
-                        {num ? <span className="n">{num}</span> : null}
-                        <button
-                          type="button"
-                          className={`tick${p.off ? "" : " on"}`}
-                          onClick={() => toggleUse(p.url)}
-                          aria-pressed={!p.off}
-                          aria-label={`${p.label || "This picture"}: ${p.off ? "left out, tap to use it" : "used, tap to leave it out"}`}
-                          title={p.off ? "Left out — tap to use it" : "Used — tap to leave it out"}
-                        >
-                          <span>{p.off ? null : Icon.check(10)}</span>
-                        </button>
-                      </div>
-                      <button type="button" className="rm" onClick={() => togglePic(p)} aria-label={`Remove ${p.label}`}>
-                        {Icon.x(9)}
-                      </button>
-                      {pics.length > 1 ? (
-                        <span className="mv">
-                          <button type="button" onClick={() => movePic(i, i - 1)} disabled={i === 0} aria-label="Earlier">
-                            ‹
-                          </button>
-                          <button type="button" onClick={() => movePic(i, i + 1)} disabled={i === pics.length - 1} aria-label="Later">
-                            ›
-                          </button>
-                        </span>
-                      ) : null}
-                    </div>
-                  );
-                })}
-                {takes.any ? (
-                  <div className="bp-pic add">
-                    <button type="button" className="th" onClick={side.showLast} aria-label={takes.video ? "Add media" : "Add a picture"} title="Trending, Saved, her photos and templates on the right: drag one in, or press + on it">
-                      {Icon.plus(18)}
-                    </button>
-                  </div>
-                ) : null}
-              </div>
-              {!takes.any && model ? <div className="bp-note">{model.name} takes no pictures: the prompt only.</div> : null}
-              {built && !built.ok && pics.length && draft.prompt.trim() ? <div className="bp-err">{built.error}</div> : null}
-            </section>
+              /* CSW3 · the pictures: this morning's grid in a panel (tags, Remove, the use box, drag to reorder), the dashed place */
+              <>
+                <PicsPanel
+                  pics={pics}
+                  label={takes.video ? "Pictures or a reel" : "Pictures"}
+                  place="Drop pictures here, or add"
+                  count={takes.any ? takes.line : null}
+                  refused={refusedPic}
+                  seconds={(url) => sizes.get(url)?.seconds ?? null}
+                  ready={modelReady}
+                  onTick={toggleUse}
+                  onRemove={(url) => setDraft((d) => ({ ...d, pictures: d.pictures.filter((p) => p.url !== url) }))}
+                  onMove={movePic}
+                  onAdd={side.showLast}
+                  onOpen={setLb}
+                  onClear={pics.length ? () => setDraft((d) => ({ ...d, pictures: [] })) : null}
+                />
+                {!takes.any && model ? <div className="bp-note">{model.name} takes no pictures: the prompt only.</div> : null}
+                {built && !built.ok && pics.length && draft.prompt.trim() ? <div className="bp-err">{built.error}</div> : null}
+              </>
             )}
           </div>
-          {swapOn ? (
+          {toolOn ? (
+            <ToolFoot t={tools} onAdd={side.showLast} />
+          ) : swapOn ? (
             <SwapFoot
               settings={swap.settings}
               qualities={swap.qualities}
@@ -758,18 +729,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 <span aria-hidden />
               </div>
             ) : null}
-            <div className="st-sthd">
-              {used.length ? (
-                <span className="st-s3pics" aria-label={`Sent with the prompt: ${used.length}`}>
-                  <span className="c">Sent with the prompt · {used.length}</span>
-                  {used.slice(0, 4).map((p, i) => (
-                    <span key={p.url} className="th">
-                      <Media url={p.url} kind={p.kind} />
-                      <span className="n">{usedNums[i]}</span>
-                    </span>
-                  ))}
-                </span>
-              ) : null}
+            {/* CSW3 · the Template menu as wide as the bar, the prompt with tag chips (Neon's words marked), the settings open */}
+            <div className="st-sthd cp-tplrow">
               <TemplatePicker
                 list={templates.list}
                 value={draft.template}
@@ -783,30 +744,27 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 onRemove={templates.remove}
               />
             </div>
-            <PromptBox value={draft.prompt} onChange={(x) => setDraft((d) => ({ ...d, prompt: x }))} refs={refs} rows={4} hint={false} placeholder="Write the prompt. Type @ to tag a picture." />
+            <TagPrompt
+              value={draft.prompt}
+              onChange={(x) => setDraft((d) => ({ ...d, prompt: x }))}
+              refs={tagRefs}
+              placeholder="Write the prompt. Type @ to tag a picture."
+              onAddPicture={side.showLast}
+              marked={tools.marked}
+              onUndo={tools.undoPrompt}
+            />
             {panel && panel.settings.length ? (
-              <div className={`st-sets${setsOpen ? " open" : ""}`}>
-                <button type="button" className="st-setsbtn" aria-expanded={setsOpen} onClick={() => setSetsOpen((o) => !o)}>
-                  <span className="l">Settings</span>
-                  <span className="c">{setsLine}</span>
-                  <span className="ch">{Icon.chevron(12)}</span>
-                </button>
-                {setsOpen ? (
-                  <div className="pg-settings st-settings">
-                    <div className="rows">
-                      {panel.settings.map((row) =>
-                        isShapeField(row.field) ? (
-                          <div key={row.field.name} className="pg-row block" data-field={row.field.name}>
-                            <span className="l">{row.label}</span>
-                            <ShapePicker field={row.field} value={settings[row.field.name]} first={firstSize} kind={kind} start onPick={(v) => setSetting(row.field.name, v)} />
-                          </div>
-                        ) : (
-                          <Setting key={row.field.name} row={row} value={formValues[row.field.name]} phone={phone} onValue={(v) => setSetting(row.field.name, v)} />
-                        ),
-                      )}
+              <div className="pg-settings cp-sets" aria-label="Settings">
+                {panel.settings.map((row) =>
+                  isShapeField(row.field) ? (
+                    <div key={row.field.name} className="pg-row block" data-field={row.field.name}>
+                      <span className="l">Shape</span>
+                      <ShapePicker field={row.field} value={settings[row.field.name]} first={firstSize} kind={kind} start onPick={(v) => setSetting(row.field.name, v)} />
                     </div>
-                  </div>
-                ) : null}
+                  ) : (
+                    <Setting key={row.field.name} row={row} value={formValues[row.field.name]} phone={phone} onValue={(v) => setSetting(row.field.name, v)} />
+                  ),
+                )}
               </div>
             ) : null}
             <div className="st-gen">
@@ -827,7 +785,19 @@ function StudioPage({ studio, videoModels }: StudioProps) {
         </aside>
         <main className={`bp-main${list.length ? "" : " empty"}`} hidden={side.on !== "output"}>
           <div className="bp-out">
-            {shown && shown.take !== null ? (
+            {shown && shown.tool ? (
+              <ToolTry
+                key={shown.key}
+                no={shownNo}
+                id={shown.id}
+                tool={shown.tool}
+                t={tools}
+                when={(done, failed) => (failed ? "failed" : done ? ago(shown.at, now) : `running · ${clock(Math.max(0, now - shown.at) / 1000)}`)}
+                inPictures={has}
+                onMakeVideo={(url) => makeVideo(url, `Try ${shownNo}`, engineLabel(shown.model))}
+                onChanged={() => {}}
+              />
+            ) : shown && shown.take !== null ? (
               <SwapTry
                 key={shown.key}
                 no={shownNo}
@@ -978,6 +948,11 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                     )}
                   </button>
                   {v.kind === "image" ? (
+                    <button type="button" className="bp-hbtn" onClick={() => tools.openTool("cutout", { url: shownUrl, kind: "image", label: `Try ${shownNo}`, from: modelLabel(shown!.model) })}>
+                      {ToolIcon.cutout(13)} Cut-out
+                    </button>
+                  ) : null}
+                  {v.kind === "image" ? (
                     <button type="button" className="bp-hbtn" onClick={() => makeVideo(shownUrl, `Try ${shownNo}`, modelLabel(shown!.model))}>
                       {Icon.film(13)} Make a video with Wan 3.0 Prime
                     </button>
@@ -1020,6 +995,20 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                   const no = list.length - list.indexOf(t);
                   const on = shown?.key === t.key;
                   const title = `Try ${no} · ${engineLabel(t.model)}${t.template ? ` · ${t.template.name}` : ""}`;
+                  if (t.tool) {
+                    const tv = t.tool === "keyframe" ? null : tools.viewOf(t.id);
+                    const state = tv?.status === "failed" ? "failed" : t.tool === "keyframe" || tv?.status === "done" ? "done" : "working";
+                    // CSW2 × CSW3: a finished tool try drags into the bar as its picture (Neon's words do not)
+                    const out = tools.picOf(t.id, no);
+                    return (
+                      <DragTile key={t.key} k={`try:${t.key}`} still={out ? thumbUrl(out.url, 400) : null} item={out ? { from: "pic", pic: out } : null}>
+                      <button type="button" className={`bp-try ${state}${on ? " on" : ""}`} onClick={() => setSel(t.key)} title={title} aria-label={t.tool === "neon" ? `Try ${no}, words` : `Try ${no}`}>
+                        <ToolTile id={t.id} tool={t.tool} t={tools} />
+                        <span className="no">{no}</span>
+                      </button>
+                      </DragTile>
+                    );
+                  }
                   if (t.take !== null) {
                     // a Character swap try: its result; running, the picture given at half opacity with the share of steps done
                     const sw = swapTiles[t.key];
