@@ -1,6 +1,6 @@
 "use client";
 
-// A tool try read from its run (CSW3): Cut-out and Depth map give a picture (their step's `url`), Prompt (Neon) gives
+// A tool try read from its run (CSW3): Cut-out and Depth map give a picture (their step's `url`), Prompt gives
 // words (`text`); the run's stamp says what went in (this morning's helper stamps: `input` for a picture tool, `helper`
 // for Neon — its pictures, template, model and her look). Read from the person's own rows (RLS select-own), every 2.5 s
 // while one is running.
@@ -18,7 +18,7 @@ export type ToolView = {
   error: string | null;
   /** Cut-out, Depth map: the model and the picture in */
   input: ToolStamp | null;
-  /** Prompt (Neon): what it was sent with */
+  /** Prompt: what it was sent with */
   helper: HelperStamp | null;
 };
 

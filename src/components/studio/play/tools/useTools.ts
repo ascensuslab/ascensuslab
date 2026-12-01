@@ -6,7 +6,7 @@
 //                   the browser (no run). The reel stays for the next one.
 //   Cut-out, Depth  a picture in; one model's one-step run on the person's Atlas key, stamped as this morning's helper
 //                   (params.studio = { page: "helper", tool, model, input }) — a try of this Studio's Your tries.
-//   Prompt (Neon)   this morning's useHelper (pictures and a reel, the template, her look, your note, the model).
+//   Prompt   this morning's useHelper (pictures and a reel, the template, her look, your note, the model).
 // The Next targets: Use in Character swap · Use as a picture (the plain model used last, Seedream 5.5 Edit if none; a
 // depth map first, as img1) · Use as the prompt (in the template's place for Neon's words, else the whole prompt; ⌘Z
 // brings the old text back) · Depth map / Cut-out (that tool with the picture in).
@@ -129,7 +129,7 @@ export function useTools(o: {
     return typeof m === "string" && m && !isToolEngine(m) && !isCharacterSwap(m) ? m : FALLBACK_PLAIN;
   };
 
-  // ── Prompt (Neon): this morning's helper ──
+  // ── Prompt: this morning's helper ──
   const helper = useHelper(studio, { characters: o.characters, characterId: draft?.characterId ?? null, show: () => {} });
 
   // ── Cut-out, Depth map: the model's schema, the inputs, the price ──
@@ -250,7 +250,7 @@ export function useTools(o: {
   const blocked: string | null =
     key === "keyframe" ? (!td.keyframe.reel ? "Add a reel first." : busy ? "Taking the frame…" : null)
     : imageKey ? (!imageInput ? "Add a picture first." : !model ? (info?.err ?? "The model is still loading.") : built && !built.ok ? built.error : null)
-    : key === "neon" ? (!helper.entry ? (helper.llms ? "Pick a model that sees pictures." : "The models are still loading.") : helper.refusal ?? (!helper.filled.trim() ? "The template is empty: pick one or write it." : null))
+    : key === "neon" ? (!helper.entry ? (helper.llms ? "Pick a model that sees pictures." : "The models are still loading.") : helper.refusal ?? (!helper.filled.trim() ? "The template is empty: pick one or write it." : helper.missing))
     : null;
   /** the button's price ("Free", "$0.02", "≈ $0.05") */
   const price = key === "keyframe" ? "Free" : imageKey ? usdShort(estimate ?? TOOL_PRICE[imageKey]) : key === "neon" ? `≈ ${usdShort(helper.estimate || TOOL_PRICE.neon)}` : "";

@@ -1,4 +1,4 @@
-// The helper's templates (Create · Studio slice 2, 2026-12-01): the account's own, next to the five built-ins of
+// The helper's templates (Create · Studio slice 2, 2026-12-01): the account's own, next to the built-in (CSW6: one) of
 // src/lib/studio/helper.ts. Kept in workflow_presets (no migration) as rows with workflow_slug "studio:helper" and values
 // { text, line, writes, needs, examples, builtin? } — `builtin` = the built-in this row replaces (an edit of it, or an
 // example saved on it). The account (team mode: the data owner) owns them, as the Studio's prompt templates

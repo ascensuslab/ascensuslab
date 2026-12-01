@@ -6,7 +6,7 @@
 //                   length, "Frame n of total", a frame back · play · a frame on (← → and the space bar); the filmstrip
 //                   across the bar with its playhead, drag to scrub. Take this frame · Free.
 //   Cut-out, Depth  the picture's place across the bar's width; Cut out with Bria RMBG 2.0 · Midjourney V8.2; the button.
-//   Prompt (Neon)   the pictures grid ("Drop pictures or a reel here, or add"); the Template menu over the template's
+//   Prompt   the pictures grid ("Drop pictures or a reel here, or add"); the Template menu over the template's
 //                   text (her look a chip, "+ your note"); Writes with and the model; Write ≈ $0.05.
 // CSW2 × CSW3: the tool's place is a bar place (useTools `place`): a drag it takes lights it ("Drop it here"); a click on
 // it empty shows the right side's last source.
@@ -220,7 +220,7 @@ function PictureBlock({ t, k, onAdd, onOpen }: { t: ToolsApi; k: "cutout" | "dep
   );
 }
 
-// ── Prompt (Neon) ──
+// ── Prompt ──
 function NeonBlock({ t, onAdd, onOpen, seconds }: { t: ToolsApi; onAdd: () => void; onOpen: (url: string) => void; seconds: (url: string) => number | null }) {
   const h = t.helper;
   const refused = useCallback(() => null, []);
@@ -253,7 +253,7 @@ export function ToolBlock({ t, onAdd, onOpen, seconds }: { t: ToolsApi; onAdd: (
   return null;
 }
 
-/** the template's text with her look and your note (Prompt (Neon)'s foot) */
+/** the template's text with her look and your note (Prompt's foot) */
 function NeonFoot({ t, onAdd }: { t: ToolsApi; onAdd: () => void }) {
   const h = t.helper;
   const d = h.draft;
@@ -270,6 +270,20 @@ function NeonFoot({ t, onAdd }: { t: ToolsApi; onAdd: () => void }) {
         <span className="v">{h.template?.name ?? "None"}</span>
         <span className="ch">{Icon.chevron(12)}</span>
       </button>
+      {h.inputs.length ? (
+        // CSW6: what the template takes, in order — her pictures from the character, the rest from the pictures above
+        <ol className="tl-needs" aria-label="What the template takes">
+          {h.inputs.map((x) => (
+            <li key={x.n} className={x.url ? "on" : x.optional ? "opt" : "need"}>
+              <span className="th">{x.url ? <Media url={x.url} kind="image" /> : null}</span>
+              <span className="n">
+                {x.n} · {x.label}
+              </span>
+              <span className="s">{x.url ? (x.from ? `${h.character?.name ?? "Her"}'s` : "From the pictures") : x.optional ? "Optional" : "Needed"}</span>
+            </li>
+          ))}
+        </ol>
+      ) : null}
       <div className="tl-ttext" aria-label="What the model is asked">
         <TemplateText
           value={d.text}

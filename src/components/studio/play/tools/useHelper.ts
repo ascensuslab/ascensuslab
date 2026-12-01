@@ -1,6 +1,6 @@
 "use client";
 
-// CSW3 (2026-12-01): this morning's useHelper (8fbb355) is Prompt (Neon)'s state in the Studio's bar; Write tells the
+// CSW3 (2026-12-01): this morning's useHelper (8fbb355) is Prompt's state in the Studio's bar; Write tells the
 // page its run's id at once, so the try shows in Your tries while Neon writes.
 // The helper's Prompt tool (Create · Studio slice 2, 2026-12-01 — the handoff's section 4a): its model (an OpenRouter LLM that sees pictures), its template, its own
 // pictures (numbered 1, 2…), the template's text as edited for this run, her look, your note — and the call: Write the
@@ -23,8 +23,10 @@ import type { CharacterWithAssets } from "@/lib/characters";
 import type { LlmEntry } from "@/lib/models/types";
 import {
   DEFAULT_LOOK, HELPER_LIMITS, fillTemplate, helperDefinition, helperNumbers, helperParts, helperRefusal, hiddenBuiltins, mergeTemplates, newHelperDraft, readHelperDraft,
+  recipeCall, recipeDefinition, templateInputs,
   type HelperDraft, type HelperExample, type HelperStamp, type HelperTemplate,
 } from "@/lib/studio/helper";
+import { herThree } from "@/lib/studio/characterSwap";
 
 export type HelperAnswer = { runId: string | null; status: "idle" | "writing" | "done" | "failed"; text: string; error: string | null };
 const IDLE: HelperAnswer = { runId: null, status: "idle", text: "", error: null };
@@ -135,6 +137,13 @@ export function useHelper(kind: StudioKind, ctx: { characters: CharacterWithAsse
   const guess = characterOfMedia(pics.map((p) => p.url));
   const character = ctx.characters?.find((c) => c.id === (ctx.characterId ?? guess)) ?? null;
   const lookKey = character?.id ?? "none";
+  // CSW6: the template's inputs in order — her bust / body from the character (Character swap's rule), the rest the
+  // ticked pictures; a required one missing keeps Write off with the reason
+  const her = useMemo(() => {
+    const h = herThree(character);
+    return { name: character?.name ?? null, bust: h.bust, body: h.body };
+  }, [character]);
+  const inputs = useMemo(() => templateInputs(template, pics, her), [template, pics, her]);
   useEffect(() => {
     const looks = readJson(LOOKS_KEY) as Record<string, string> | null;
     const look = looks?.[lookKey] || DEFAULT_LOOK;
@@ -151,8 +160,12 @@ export function useHelper(kind: StudioKind, ctx: { characters: CharacterWithAsse
 
   const filled = draft ? fillTemplate(draft.text, { look: draft.look, note: draft.note }) : "";
   const parts = useMemo(() => helperParts(filled, pics), [filled, pics]);
+  // CSW6: a recipe template (Swap · Body match) sends the recipe's own call — system, pictures in order, the user message
+  const call = template?.recipe && entry ? recipeCall(template, entry.modelId, inputs.list, filled) : null;
   const estimate = entry
-    ? llmEstimateUsd(entry, { user: filled, images: used.filter((p) => p.kind === "image").map((p) => p.url), video: used.filter((p) => p.kind === "video").map((p) => p.url), maxSeconds: HELPER_LIMITS.reelSeconds })
+    ? call
+      ? llmEstimateUsd(entry, { user: `${String(call.system ?? "")}\n\n${filled}`, images: inputs.list.flatMap((x) => (x.url ? [x.url] : [])), video: [], maxSeconds: HELPER_LIMITS.reelSeconds })
+      : llmEstimateUsd(entry, { user: filled, images: used.filter((p) => p.kind === "image").map((p) => p.url), video: used.filter((p) => p.kind === "video").map((p) => p.url), maxSeconds: HELPER_LIMITS.reelSeconds })
     : null;
 
   // ── the pictures (the composer's rules: ticked or not, numbered among the ticked, drag to reorder) ──
@@ -216,13 +229,15 @@ export function useHelper(kind: StudioKind, ctx: { characters: CharacterWithAsse
     if (!entry) return toast({ kind: "err", title: "Not sent", detail: llms ? "Pick a model that sees pictures." : "The models are still loading." });
     if (refusal) return toast({ kind: "err", title: "Not sent", detail: refusal });
     if (!filled.trim()) return toast({ kind: "err", title: "Not sent", detail: "The template is empty: pick one or write it." });
+    if (inputs.missing) return toast({ kind: "err", title: "Not sent", detail: inputs.missing });
+    if (template?.recipe && !call) return toast({ kind: "err", title: "Not sent", detail: "The template's pictures are not all there." });
     const runId = crypto.randomUUID();
     const pending: HelperAnswer = { runId, status: "writing", text: "", error: null };
     setAnswer(pending);
     onStart?.(runId);
     const refused = await startCall(
       {
-        definition: helperDefinition(entry, parts),
+        definition: call ? recipeDefinition(entry, call) : helperDefinition(entry, parts),
         inputs: {},
         id: runId,
         ...(character ? { characterId: character.id } : {}),
@@ -358,7 +373,7 @@ export function useHelper(kind: StudioKind, ctx: { characters: CharacterWithAsse
 
   return {
     draft, setDraft, llms, entry, templates, hidden, templatesLoaded: saved !== null, template, pics, numbers, used, refusal,
-    character, setLook, filled, estimate, answer, write, copy, clearAnswer, saveExample, saveTemplate, deleteTemplate, hideBuiltin, bringBack, pickTemplate, resetText,
+    character, setLook, filled, estimate, answer, inputs: inputs.list, missing: inputs.missing, write, copy, clearAnswer, saveExample, saveTemplate, deleteTemplate, hideBuiltin, bringBack, pickTemplate, resetText,
     addPics, toggleUse, removePic, movePic, has, togglePic, tryExample, restore, snapshot, before, backToDraft,
   };
 }

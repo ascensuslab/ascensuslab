@@ -1,6 +1,6 @@
 // The Studio's tools as engines (CSW3, 2026-12-01 — the Character swap handoff, section 6): Keyframe, Cut-out, Depth
-// map and Prompt (Neon) are picks of the Engine menu ("tool:<key>" in the page's draft). The page stays; the bar asks for
-// what the tool needs; what it makes is a try like any other. Cut-out, Depth map and Prompt (Neon) are this morning's
+// map and Prompt are picks of the Engine menu ("tool:<key>" in the page's draft). The page stays; the bar asks for
+// what the tool needs; what it makes is a try like any other. Cut-out, Depth map and Prompt are this morning's
 // helper runs (one-step runs stamped params.studio.page "helper", src/lib/studio/helperTools.ts and helper.ts); Keyframe
 // is free and makes no run (POST /api/blueprints/frame), so its tries are kept in the browser. Pure.
 
@@ -17,7 +17,7 @@ export function toolKeyOf(id: string | null | undefined): ToolKey | null {
 }
 export const isToolEngine = (id: string | null | undefined): boolean => toolKeyOf(id) !== null;
 
-export const TOOL_NAME: Readonly<Record<ToolKey, string>> = { keyframe: "Keyframe", cutout: "Cut-out", depth: "Depth map", neon: "Prompt (Neon)" };
+export const TOOL_NAME: Readonly<Record<ToolKey, string>> = { keyframe: "Keyframe", cutout: "Cut-out", depth: "Depth map", neon: "Prompt" };
 /** the picture tools' specs (this morning's: their models, the default first) */
 export const IMAGE_TOOL_SPEC: Readonly<Record<"cutout" | "depth", ImageToolSpec>> = { cutout: CUTOUT, depth: DEPTH };
 /** the price shown on the tool's button (the handoff's section 10; the app's estimate replaces it once read) */
@@ -25,7 +25,7 @@ export const TOOL_PRICE: Readonly<Record<ToolKey, number>> = { keyframe: 0, cuto
 /** the tool's one black button */
 export const TOOL_VERB: Readonly<Record<ToolKey, string>> = { keyframe: "Take this frame", cutout: "Cut out", depth: "Make the depth map", neon: "Write" };
 
-/** a run's params.studio → the tool that made it (this morning's helper stamps: tool "prompt" is Prompt (Neon)) */
+/** a run's params.studio → the tool that made it (this morning's helper stamps: tool "prompt" is Prompt) */
 export function toolOfStamp(v: unknown): ToolKey | null {
   if (!v || typeof v !== "object") return null;
   const o = v as Record<string, unknown>;

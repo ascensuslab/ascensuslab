@@ -63,6 +63,37 @@ character, not only Aria.
   owner and `--force` to overwrite a look that is already set. Command: `npx tsx scripts/seed-character-looks.mts
   [--apply]`. It was not run.
 
+**The Prompt tool (the owner, 11:44Z: "remove all those templates on the prompt engine and also add my template that
+works for the swap, and show ofc what it's expected to take, call that tool prompt without neon in front and add tools
+in front of models").**
+- **One built-in: "Swap · Body match".** It is template B's Neon call. `lib/studio/helper.ts` builds it with the recipe's
+  own `neonFields("body", picture, [bust, body])`, so there is no second copy of the words. The call has A's system
+  prompt + "\n\n" + BODY, the parts [the picture, her bust, her body, the user message], max_tokens 12000 and
+  temperature 1. Write sends that call as one llm step (`recipeCall` → `recipeDefinition`), not as one flattened text.
+  Only two things can change it:
+  - the model picked under "Writes with" (the system prompt, pictures and settings stay);
+  - the text in the box, which replaces the user message (`{{look}}` / `{{note}}` slots fill as before; B's user
+    message has none).
+  Her look does not enter Neon's call for B; it applies in Seedream's header only, as in the recipe.
+- **The slice-2 built-ins are gone.** These were Describe the frame, Remake the reel, Read the reel, Motion script and
+  Prompt from the reel.
+  - An account's saved copy of one of them (an edit, or examples saved on it) is read as hidden. The row stays, nothing
+    is deleted, and `RETIRED_BUILTINS` lists the keys.
+  - The account's own templates stay as they are.
+  - An edited copy of Swap · Body match keeps the recipe's call and its inputs; only its text is the account's.
+- **What a template takes.** A template declares its inputs in order. For this one: 1 · The picture to reproduce, 2 · Her
+  bust, 3 · Her body. They show as a small list under the Template menu in the bar (`.tl-needs`). Each row has its
+  thumbnail and where it comes from: the picture from the bar's grid; her bust and body from the character, by the
+  same `herThree` rule Character swap uses.
+  - A missing input shows as "Needed" and Write stays off, with the reason as its title: "Add the picture to
+    reproduce", "Pick her: her pictures come from the character", or "<name> has no body picture yet (Characters)".
+  - This holds for any template that declares inputs (an optional one never blocks).
+- **The name.** The tool is "Prompt" everywhere it is shown: `TOOL_NAME`, the menu row, the bar and "Made with". The
+  model line still says Gemini 4 Neon.
+- **The Engine menu** lists Tools right after Custom, before Favourites / Featured / All models: in the short list, in a
+  search and in the full menu.
+- No migration: the templates stay `workflow_presets` rows ("studio:helper").
+
 **Not built.** A fallback to Pose when SAM 3 finds no woman: the run fails on Room only with SAM's words, and Try it
 again is offered.
 
@@ -74,6 +105,9 @@ again is offered.
   `lib/workflows/nodes/media.ts` (the `room` op), `lib/studio/characterSwap.ts`, `swap/{SwapBar,SwapTry,useSwapPress}`,
   `swap.css`, `StudioPlay.tsx` (one line), `engineCustom.tsx` (one STEPS row), `lib/characters.ts`,
   `lib/charactersServer.ts`, `CharacterPage.tsx`, `characters.css`, `scripts/character-swap-golden.mts`.
+- The Prompt tool: `lib/studio/{helper,helperTemplates,tools}.ts`, `tools/{useHelper,useTools,useToolViews,ToolBar}`,
+  `tools.css`, `EnginePicker.tsx`, `engineCustom.tsx`, `composer/{ChipText,PicsPanel}` + `composer.css` (the name in
+  comments), `api/studio/helper-templates/route.ts` (comment).
 
 **Gates.**
 - tsc 0 · lint 0 errors (35 old warnings) · `npm run build` clean.
@@ -85,6 +119,11 @@ again is offered.
 - Walk: the dev server against a fake Supabase, with v2 sample runs built by the app's own request and Neon call. The
   mask and room map are stand-ins made by `roomDepthPng`. 1440 light and dark, and 390, 0 console errors; nothing paid
   was pressed. Screenshots: `/mnt/project-files/character-swap-build/slice6/`.
+- After the rebase on main and the Prompt tool: tsc 0 · lint 0 errors (35 warnings) · `npm run build` clean.
+  character-swap 173/173 (section H = the Prompt tool) · character-swap-video 121/121 · studio-play 91/91 ·
+  studio-source 38/38 · studio-keep 35/35 · reels 91/91 · wan 7/7 · price 9/9.
+  Walk: the Engine menu (Custom, Tools, Featured) and the Prompt tool, with the inputs list filled and with the picture
+  "Needed" (Write off). 0 console errors, nothing paid pressed. Shots `9-…`, `10-…`, `10b-…`.
 
 **Deploy note.** The `room` op is worker code, and the Action deploys the worker with it. A Body run started between
 the app's deploy and the worker's would fail on Room only; Try it again keeps the depth map.
