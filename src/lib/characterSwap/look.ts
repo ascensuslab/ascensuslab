@@ -83,9 +83,14 @@ const WHITE: Pick<CharacterLook, "figure" | "body" | "clothes" | "age"> = {
   clothes: "the white underwear in them is never worn and never appears",
   age: ARIA_LOOK.age,
 };
+/** The owner, 2026-12-01 12:12Z: "remove the middle parting thing from all": the seeded looks are the templates' words
+ *  without " with a middle parting" (the templates' .md files stay as tested; Aria's fallback words are unchanged). */
+const NO_PARTING = / with a middle parting/g;
+const noParting = (l: StoredLook): StoredLook =>
+  Object.fromEntries(Object.entries(l).map(([k, v]) => [k, typeof v === "string" ? v.replace(NO_PARTING, "") : v])) as StoredLook;
 export const SEED_LOOKS: Readonly<Record<"aria" | "isa" | "elena" | "katzu", StoredLook>> = {
-  aria: { ...ARIA_SWAP_LOOK },
-  isa: { hair: "long, straight and golden blonde with a middle parting, exactly as in image 2", ...WHITE },
-  elena: { hair: "long, straight and auburn copper-brown with a middle parting, exactly as in image 2", ...WHITE },
-  katzu: { hair: "long, straight, sleek and black with a middle parting, exactly as in image 2", ...WHITE },
+  aria: noParting({ ...ARIA_SWAP_LOOK }),
+  isa: { hair: "long, straight and golden blonde, exactly as in image 2", ...WHITE },
+  elena: { hair: "long, straight and auburn copper-brown, exactly as in image 2", ...WHITE },
+  katzu: { hair: "long, straight, sleek and black, exactly as in image 2", ...WHITE },
 };

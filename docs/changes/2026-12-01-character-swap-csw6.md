@@ -129,3 +129,10 @@ again is offered.
 the app's deploy and the worker's would fail on Room only; Try it again keeps the depth map.
 
 **Migration?** None: `settings.look` lives in the existing `characters.settings` jsonb.
+
+**Follow-up (the owner, 12:12Z, on the four looks to seed): "remove the middle parting thing from all and its good leave anna
+out anna needs special work".** `SEED_LOOKS` (lib/characterSwap/look.ts) drops " with a middle parting" from every field
+it writes (Aria's hair, describe and hairVideo; Isa's, Elena's and Katzu's hair). The templates' .md files stay as tested,
+and Aria's fallback words (`ARIA_LOOK`, used by a character with no look and by the reel recipe) are unchanged. Anna and
+Valentine are not seeded (the script only matches Aria, Isa, Elena and Katzu). The golden checks the seeds against the
+templates' HEADERs with the parting taken out. The seed runs from the owner's Mac (the cloud can't reach the database).
