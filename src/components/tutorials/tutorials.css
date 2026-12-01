@@ -1,0 +1,134 @@
+/* Tutorials (TU1). Loaded by src/app/(app)/tutorials/page.tsx only. Tokens: src/app/hairline.css; the kit: docs/DESIGN.md
+   (the title row, glass panels, 28 px quiet controls, radius 3 tiles, no hex colours).
+   Every tutorial on one page, one after the other (no switch). Desktop: the title row, then the index on the left (a
+   group per tutorial) and one scrolling column of glass panels: per tutorial the result (source → result, her pictures),
+   then a panel a step (In → Out, the model and its settings beside the prompt, By hand). Phone (≤ 700): the strip names
+   the page, the index is left out, all stacks.
+   ORDER MATTERS in every backdrop pair: -webkit-backdrop-filter FIRST (hairline.css). */
+
+.tu{position:absolute;inset:0;display:flex;flex-direction:column;color:var(--m-ink);font-family:var(--font-ui);font-size:13px;line-height:normal}
+:where(.tu) button{appearance:none;border:0;margin:0;padding:0;font:inherit;color:inherit;background:transparent;cursor:pointer}
+:where(.tu) a{color:inherit;text-decoration:none}
+.tu button:focus-visible,.tu a:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
+.tu .sp{flex:1}
+
+/* ═══ the title row ═══ */
+.tu-head{flex:none;position:relative;isolation:isolate;z-index:2;height:60px;display:flex;align-items:center;gap:10px;padding:0 16px;box-sizing:border-box;
+  box-shadow:inset 0 -1px 0 var(--m-edge)}
+.tu-head::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--m-glass);-webkit-backdrop-filter:blur(30px) saturate(1.8);
+  backdrop-filter:blur(30px) saturate(1.8);pointer-events:none}
+.tu-head .t{margin:0;font-size:20px;font-weight:600;letter-spacing:-0.015em;white-space:nowrap}
+.tu-head .meta{font-size:12.5px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+
+/* ═══ the index | the column ═══ */
+.tu-body{flex:1;min-height:0;display:flex}
+.tu-side{flex:none;width:248px;position:relative;isolation:isolate;overflow:auto;padding:10px 8px 24px;box-sizing:border-box;display:flex;flex-direction:column;gap:2px;
+  box-shadow:inset -1px 0 0 var(--m-edge)}
+.tu-side::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--m-glass);-webkit-backdrop-filter:blur(30px) saturate(1.8);
+  backdrop-filter:blur(30px) saturate(1.8);pointer-events:none}
+.tu-side .grp{display:flex;flex-direction:column;gap:2px}
+.tu-side .grp+.grp{margin-top:12px;padding-top:8px;box-shadow:inset 0 1px 0 var(--m-edge)}
+.tu-side .gl{padding:6px 8px 4px;font-size:12px;font-weight:600;color:var(--m-mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tu-side button{min-height:44px;flex:none;padding:6px 8px;border-radius:var(--r-row);display:flex;align-items:center;gap:9px;text-align:left}
+.tu-side button:hover{background:var(--m-glass-2)}
+.tu-side button.on{background:var(--m-sel)}
+.tu-side .n{width:20px;height:20px;flex:none;border-radius:var(--r-icon);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;
+  box-shadow:inset 0 0 0 1px var(--m-edge-2);font-variant-numeric:tabular-nums}
+.tu-side button.on .n{background:var(--m-btn);color:var(--m-on-btn);box-shadow:none}
+.tu-side .tx{min-width:0;display:flex;flex-direction:column;gap:1px}
+.tu-side .l{font-size:12.5px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tu-side .s{font-size:11.5px;color:var(--m-mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.tu-main{flex:1;min-width:0;overflow:auto;padding:16px 16px 64px;box-sizing:border-box;display:flex;flex-direction:column;gap:16px}
+.tu-main>*{width:100%;max-width:1180px;margin-left:auto;margin-right:auto;box-sizing:border-box}
+/* one tutorial: its result, then its steps; the next tutorial follows on the same page */
+.tu-one{display:flex;flex-direction:column;gap:16px;min-width:0}
+.tu-one+.tu-one{margin-top:24px}
+.tu-top .tu-sec-h h2{font-size:17px}
+
+/* ═══ a panel ═══ */
+.tu-sec{position:relative;isolation:isolate;border-radius:var(--r-ctl);padding:14px 16px 16px;box-shadow:inset 0 0 0 1px var(--m-edge);display:flex;flex-direction:column;gap:10px;
+  scroll-margin-top:16px;min-width:0}
+.tu-sec::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--m-glass);-webkit-backdrop-filter:blur(30px) saturate(1.8);
+  backdrop-filter:blur(30px) saturate(1.8);pointer-events:none}
+.tu-sec-h{display:flex;align-items:center;gap:9px;min-width:0}
+.tu-sec-h .num{width:20px;height:20px;flex:none;border-radius:var(--r-icon);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;
+  background:var(--m-btn);color:var(--m-on-btn);font-variant-numeric:tabular-nums}
+.tu-sec-h h2{margin:0;font-size:15px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tu-sec-h .meta{flex:none;font-size:12px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.tu-why{margin:0;font-size:12.5px;color:var(--m-mute);line-height:1.5;max-width:760px}
+.tu-lab{font-size:12px;font-weight:600;min-height:20px;display:flex;align-items:center}
+.tu-line{margin:0;font-size:11.5px;color:var(--m-mute);line-height:1.45;font-family:var(--font-num);overflow-wrap:anywhere}
+
+/* the reel → the video */
+.tu-pair{display:flex;align-items:center;gap:12px}
+.tu-pair .tu-media{width:min(300px,42%)}
+.tu-pair .arr,.tu-flow>.arr{flex:none;color:var(--m-mute);display:flex}
+
+/* In → Out */
+.tu-flow{display:flex;align-items:flex-start;gap:12px;min-width:0}
+.tu-flow>.col{flex:0 1 auto;min-width:0;display:flex;flex-direction:column;gap:8px}
+/* a column that holds a long text (a prompt, Neon's answer, her look) takes its share of the width, never a sliver */
+.tu-flow>.col:has(>.tu-text){flex:1 1 280px}
+.tu-flow>.arr{margin-top:84px}
+.tu-strip{display:flex;flex-wrap:wrap;gap:8px}
+
+/* a picture or a video: radius 3, the original on a click */
+.tu-media{margin:0;width:150px;min-width:0;display:flex;flex-direction:column;gap:4px}
+.tu-media.big{width:300px}
+.tu-media .box{position:relative;width:100%;aspect-ratio:9/16;border-radius:var(--r-thumb);overflow:hidden;background:var(--m-tile)}
+.tu-media .box>a{position:absolute;inset:0;display:block}
+.tu-media img,.tu-media video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
+.tu-media .box>a:hover img{filter:brightness(.94)}
+.tu-media.checker .box{background:repeating-conic-gradient(var(--m-sel) 0 25%,transparent 0 50%) 0 0/12px 12px}
+.tu-media figcaption{display:flex;flex-direction:column;gap:1px;min-width:0}
+.tu-media figcaption .l{font-size:11.5px;font-weight:500;line-height:1.35}
+.tu-media figcaption .s{font-size:10.5px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+
+/* a short line in a step's In or Out ("from step 5") */
+.tu-ref{display:flex;gap:8px;align-items:baseline;font-size:12.5px;line-height:1.45}
+.tu-ref .l{font-weight:600;font-size:12px}
+
+/* the model and its settings | the prompt */
+.tu-do{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:16px;align-items:start}
+.tu-set{min-width:0;display:flex;flex-direction:column;gap:6px}
+.tu-set dl{margin:0;display:grid;grid-template-columns:max-content minmax(0,1fr);border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--m-edge);overflow:hidden}
+.tu-set dt,.tu-set dd{margin:0;padding:7px 10px;font-size:12px;line-height:1.4;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.tu-set dt{color:var(--m-mute);white-space:nowrap}
+.tu-set dd{min-width:0;overflow-wrap:anywhere;display:flex;flex-direction:column;gap:2px}
+.tu-set code{font-family:var(--font-num);font-size:11.5px}
+.tu-set .note{font-size:11px;color:var(--m-mute)}
+
+/* a long text: the prompt, Neon's answer */
+.tu-text{min-width:0;display:flex;flex-direction:column;gap:6px}
+.tu-text .hd{display:flex;align-items:center;gap:8px;min-height:var(--h-ctl)}
+.tu-text .hd .l{font-size:12px;font-weight:600}
+.tu-text .hd .s{font-size:11.5px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.tu-text pre{margin:0;max-height:220px;overflow:auto;padding:10px 12px;border-radius:var(--r-ctl);background:var(--m-sel);font-family:var(--font-num);font-size:11.5px;
+  line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
+.tu-text.tall pre{max-height:360px}
+.tu-quiet{height:var(--h-ctl);flex:none;padding:0 10px;border-radius:var(--r-ctl);display:inline-flex;align-items:center;gap:6px;box-shadow:inset 0 0 0 1px var(--m-edge-2);
+  font-size:12.5px;font-weight:500}
+.tu-quiet:hover{background:var(--m-glass-2)}
+
+/* By hand · Check */
+.tu-hand{display:flex;gap:10px;font-size:12.5px;line-height:1.5;padding-top:8px;box-shadow:inset 0 1px 0 var(--m-edge)}
+.tu-hand+.tu-hand{padding-top:0;box-shadow:none}
+.tu-hand .k{flex:none;width:64px;font-weight:600}
+
+/* ═══ the phone ═══ */
+@media (max-width:700px){
+  .tu-head{display:none}
+  .tu-side{display:none}
+  .tu-main{padding:12px 12px 48px;gap:12px}
+  .tu-one{gap:12px}
+  .tu-one+.tu-one{margin-top:20px}
+  .tu-sec{padding:12px}
+  .tu-pair .tu-media{width:auto;flex:1}
+  .tu-flow{flex-direction:column;align-items:stretch}
+  .tu-flow>.arr{display:none}
+  .tu-media{width:calc(50% - 4px)}
+  .tu-do{grid-template-columns:minmax(0,1fr)}
+  .tu-quiet{height:36px}
+  .tu-hand .k{width:56px}
+}
