@@ -1,0 +1,104 @@
+// The right side's sources golden (CSW2, 2026-12-01) — offline, free, pure: what lands where in the Studio's bar.
+//   K  an item's shape: a picture, a reel (any video), a carousel (a slide of a post with more than one)
+//   P  the places: the first that takes it (by order), why the first refuses when none does; Character swap's picture
+//      takes a picture as it is and a reel or a carousel as the picture its tile shows; the video swap's reel refuses a
+//      picture with the handoff's sentence; a plain model as today (a reel whole when it takes a video, else its frame;
+//      nothing when it takes no files)
+//   W  the words: Frame 0:04.00 / Frame, Slide 1 of 7, the tag read back, a reel's length on its tile; Trending opens on
+//      Carousels in the Image Studio and Reels in the Video Studio
+//   S  the page's seams: the switch's group name and its five words in order, "Drop it here", + named "Put it in the bar",
+//      the feed's hint; the old "Add pictures" tabs are gone from the bar; Generate brings Output back
+//   npm run studio:source-golden        exit 0 = all passed; otherwise the failures, exit 1
+import { readFileSync } from "node:fs";
+import {
+  AS_PICTURE, SOURCES, SWAP_VIDEO_REFUSAL, TAKES, defaultTrendingKind, firstPlace, frameTag, modelAccepts, pictureAccepts, placeTag, reelAccepts,
+  reelLength, shapeOf, slideTag, type BarItem, type BarPlace, type TrendingDrop,
+} from "@/lib/studio/source";
+import type { StudioPic } from "@/lib/studio/play";
+
+let pass = 0;
+const fails: string[] = [];
+const eq = (name: string, got: unknown, want: unknown) => {
+  const a = JSON.stringify(got);
+  const b = JSON.stringify(want);
+  if (a === b) pass++;
+  else fails.push(`${name}\n    got  ${a}\n    want ${b}`);
+};
+
+const pic = (kind: "image" | "video"): StudioPic => ({ url: `https://storage.ascensuslab.com/x.${kind === "video" ? "mp4" : "png"}`, kind, label: "x", from: "" });
+const tr = (kind: "image" | "video", slides: number | null, slide = 0): TrendingDrop => ({ id: "t1", slide, kind, handle: "h", poster: null, seconds: kind === "video" ? 10 : null, slides });
+const items: Record<string, BarItem> = {
+  picture: { from: "pic", pic: pic("image") },
+  video: { from: "pic", pic: pic("video") },
+  reel: { from: "trending", t: tr("video", null) },
+  carousel: { from: "trending", t: tr("image", 7) },
+  slideAlone: { from: "trending", t: tr("image", 1) },
+};
+
+// K
+eq("K picture", shapeOf(items.picture), "picture");
+eq("K a video of ours is a reel", shapeOf(items.video), "reel");
+eq("K a trending reel", shapeOf(items.reel), "reel");
+eq("K a carousel", shapeOf(items.carousel), "carousel");
+eq("K a one-picture post", shapeOf(items.slideAlone), "picture");
+
+// P
+const swapPic = pictureAccepts();
+eq("P swap takes a picture as it is", swapPic("picture"), TAKES);
+eq("P swap takes a reel as its frame", swapPic("reel"), AS_PICTURE);
+eq("P swap takes a carousel as its slide", swapPic("carousel"), AS_PICTURE);
+const swapVideo = reelAccepts(SWAP_VIDEO_REFUSAL);
+eq("P video swap takes a reel", swapVideo("reel"), TAKES);
+eq("P video swap refuses a picture", swapVideo("picture"), { ok: false, why: "Character swap makes a video from a reel" });
+const wan = modelAccepts({ name: "Wan 3.0 Prime", any: true, video: true });
+eq("P a video model takes a reel whole", wan("reel"), TAKES);
+eq("P a video model takes a carousel's slide", wan("carousel"), AS_PICTURE);
+const seedream = modelAccepts({ name: "Seedream 5.5", any: true, video: false });
+eq("P a picture model takes a reel's frame", seedream("reel"), AS_PICTURE);
+eq("P a picture model takes a picture", seedream("picture"), TAKES);
+eq("P a model with no files refuses", modelAccepts({ name: "Text", any: false, video: false })("picture"), { ok: false, why: "Text takes no pictures: the prompt only." });
+const put = () => {};
+const places: BarPlace[] = [
+  { id: "later", order: 2, accepts: swapPic, put },
+  { id: "first", order: 1, accepts: swapVideo, put },
+];
+const r1 = firstPlace(places, "reel");
+eq("P the first place (by order) that takes it", r1.place?.id ?? null, "first");
+const r2 = firstPlace(places, "picture");
+eq("P a picture skips the reel place", [r2.place?.id ?? null, r2.place ? r2.as : null], ["later", "as-is"]);
+const r3 = firstPlace([places[1]], "picture");
+eq("P none takes it: the first refusal", r3.place ? null : r3.why, SWAP_VIDEO_REFUSAL);
+const r4 = firstPlace([], "picture");
+eq("P no place at all", r4.place ? null : r4.why, "Nothing in this bar takes it.");
+
+// W
+eq("W frame tag", frameTag(4), "Frame 0:04.00");
+eq("W frame at 0", frameTag(0), "Frame 0:00.00");
+eq("W frame, time unknown", frameTag(null), "Frame");
+eq("W frame past a minute", frameTag(63.5), "Frame 1:03.50");
+eq("W slide tag", slideTag(0, 7), "Slide 1 of 7");
+eq("W slide, count unknown", slideTag(2, null), "Slide 3");
+eq("W tag read back", [placeTag("Frame 0:04.00"), placeTag("Slide 1 of 7"), placeTag("Reel")], ["Frame 0:04.00", "Slide 1 of 7", null]);
+eq("W reel length", [reelLength(10), reelLength(9.6), reelLength(75), reelLength(null), reelLength(0)], ["0:10", "0:10", "1:15", null, null]);
+eq("W Trending opens per Studio", [defaultTrendingKind("image"), defaultTrendingKind("video")], ["carousel", "reel"]);
+eq("W the switch's words", SOURCES.map((s) => s.label), ["Output", "Trending", "Saved", "Her photos", "Templates"]);
+
+// S
+const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+const play = read("src/components/studio/play/StudioPlay.tsx");
+const sw = read("src/components/studio/play/source/SourceSwitch.tsx");
+const pane = read("src/components/studio/play/source/SourcePane.tsx");
+const bar = read("src/components/studio/play/source/useBar.tsx");
+eq("S the switch's group", sw.includes('aria-label="The right side shows"'), true);
+eq("S Upload in the title row", play.includes("<UploadButton />") && sw.includes("Upload"), true);
+eq("S Drop it here", bar.includes("Drop it here"), true);
+eq("S + is named", pane.includes('"Put it in the bar"'), true);
+eq("S the feed's hint", pane.includes("Drag one into the bar, or press + on it"), true);
+eq("S the Kind group", pane.includes('aria-label="Kind"'), true);
+eq("S no Add pictures tabs in the bar", ["st-addtabs", "st-addhd", "UploadTab", "PickSheet"].filter((w) => play.includes(w)), []);
+eq("S Generate brings Output back", (play.match(/side\.showOutput\(\)/g) ?? []).length >= 2, true);
+eq("S the places are registered", play.includes('id: "swap-picture"') && play.includes('id: "model-pictures"'), true);
+
+console.log(`studio-source golden: ${pass}/${pass + fails.length}`);
+for (const f of fails) console.log(`  FAIL ${f}`);
+process.exit(fails.length ? 1 : 0);

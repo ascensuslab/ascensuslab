@@ -4,32 +4,41 @@
 // the picture's place (9:16, the picture shown whole, Remove, its Frame / Slide tag), on the right her three pictures
 // stacked (face, bust, body: from the character); in the foot Settings folded with its values on the row (Quality 1K ·
 // 2K · 4K, Shape The picture's · 9:16 · 3:4 · 1:1), Tries 1 · 2 · 4 and Generate with the press's price. No prompt, no
-// template, no Neon step in the bar. The place takes a drop (files, a tile of your tries), or a click opens the Add
-// sheet (the right side's sources come in the next slice).
+// template, no Neon step in the bar. CSW2: the place is the bar's first place (source/useBar.tsx: a drag it takes lights
+// it, "Drop it here"); a click on it empty shows the right side's last source; a click on one of her three opens Her
+// photos, and the one picked there replaces it for this bar only (the character does not change).
 
 import { useState } from "react";
-import { DropHint, type MediaDrop } from "@/components/ui/useMediaDrop";
 import { Icon, Seg } from "@/components/blueprints/bits";
 import { TRIES, type StudioPic } from "@/lib/studio/play";
 import { HER_LABELS, SWAP_SHAPES, swapSettingsLine, usd, type HerThree, type SwapQuality, type SwapSettings } from "@/lib/studio/characterSwap";
 import { Media } from "../shared";
 import { ToolIcon } from "../toolIcons";
+import { DropHere } from "../source/useBar";
 
 /** the block: the place and her three */
-export function SwapBlock({ place, her, drop, onAdd, onRemove, onPickHer }: {
+export function SwapBlock({ place, her, ready, onAdd, onRemove, onPickHer, onHer, herFor, swapped, onHerBack }: {
   place: StudioPic | null;
   her: HerThree;
-  drop: MediaDrop;
+  /** CSW2: a drag the place takes is on */
+  ready: boolean;
   onAdd: () => void;
   onRemove: () => void;
   /** no character picked: a click on her places asks for her */
   onPickHer: (() => void) | null;
+  /** CSW2: a click on one of her three (Her photos opens; the one picked there replaces it) */
+  onHer: (k: keyof HerThree) => void;
+  /** the one being picked now */
+  herFor: keyof HerThree | null;
+  /** her pictures replaced for this bar only (each with Put hers back) */
+  swapped: Partial<HerThree>;
+  onHerBack: (k: keyof HerThree) => void;
 }) {
   const tag = place && /^(Frame|Slide)\b/.test(place.label) ? place.label : null;
   return (
-    <section className={`bp-sec cs-block bp-dropzone${drop.over ? " over" : ""}`} aria-label="The picture to reproduce, and her pictures" {...drop.bind}>
-      <DropHint drop={drop} />
+    <section className={`bp-sec cs-block${ready ? " over" : ""}`} aria-label="The picture to reproduce, and her pictures">
       <div className="cs-place">
+        <DropHere on={ready} />
         {place ? (
           <div className="cs-in">
             <Media url={place.url} kind="image" big />
@@ -53,9 +62,16 @@ export function SwapBlock({ place, her, drop, onAdd, onRemove, onPickHer }: {
       <div className="cs-her" aria-label="Her pictures, sent with it">
         {(["face", "bust", "body"] as const).map((k) =>
           her[k] ? (
-            <span key={k} className="cs-hp" title={HER_LABELS[k].alt}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={her[k]!} alt={HER_LABELS[k].alt} loading="lazy" />
+            <span key={k} className={`cs-hp pick${herFor === k ? " on" : ""}`}>
+              <button type="button" className="cs-hpb" onClick={() => onHer(k)} title="Swap this picture of her" aria-pressed={herFor === k}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={her[k]!} alt={HER_LABELS[k].alt} loading="lazy" />
+              </button>
+              {swapped[k] ? (
+                <button type="button" className="back" onClick={() => onHerBack(k)} aria-label={`Put her own ${HER_LABELS[k].name.toLowerCase()} back`} title="Put hers back">
+                  {Icon.undo(10)}
+                </button>
+              ) : null}
             </span>
           ) : (
             <button key={k} type="button" className="cs-hp none" onClick={onPickHer ?? undefined} disabled={!onPickHer} title={onPickHer ? "Pick her" : `No ${HER_LABELS[k].name.toLowerCase()} picture yet`}>

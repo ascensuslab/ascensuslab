@@ -14,7 +14,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { modelLabel } from "@/lib/blueprints";
-import { characterPictureGroups, mediaFieldsOf, placeMedia } from "@/lib/blueprints/model";
+import { mediaFieldsOf, placeMedia } from "@/lib/blueprints/model";
 import { initialValues, type FieldValue } from "@/components/models/modelsView";
 import { panelOf } from "@/components/playground/modelPageView";
 import { Setting } from "@/components/playground/InputsPanel";
@@ -23,7 +23,7 @@ import { readModelInfo } from "@/lib/models/readInfo";
 import type { FieldSpec, ModelInfoAnswer } from "@/lib/models/types";
 import { runShortId } from "@/lib/displayIds";
 import {
-  TRIES, autoDurationOf, withAutoDuration, triesByTemplate, characterOfMedia, isShapeField, kindOfUrl, newDraft, openedDraft, picNumbers, readDraft, SMART_DURATION, ratioOf, sentSettings, stampOf, studioAuto, studioDefaults, studioShown, studioShownSettings, studioNoteOf, picUsed, usedPictures, withPicture, LAST_STUDIO_KEY, STUDIO_DEFAULT_MODEL, STUDIO_PATH, studioKindOf,
+  TRIES, REF_VIDEO_MAX_S, autoDurationOf, withAutoDuration, triesByTemplate, characterOfMedia, isShapeField, kindOfUrl, newDraft, openedDraft, picNumbers, readDraft, SMART_DURATION, ratioOf, sentSettings, stampOf, studioAuto, studioDefaults, studioShown, studioShownSettings, studioNoteOf, picUsed, usedPictures, withPicture, LAST_STUDIO_KEY, STUDIO_DEFAULT_MODEL, STUDIO_PATH, studioKindOf,
   type StudioDraft, type StudioKind, type StudioPic,
 } from "@/lib/studio/play";
 import { studioFieldsOf } from "@/lib/studio/freeSize";
@@ -43,7 +43,6 @@ import { familyOf } from "@/lib/models/videoPicker";
 import { imageFamilyOf } from "@/lib/models/imagePicker";
 import PromptBox, { promptRefs } from "@/components/blueprints/PromptBox";
 import { useTries } from "@/components/blueprints/useTries";
-import PickSheet, { UploadTab, readTrendingReels, type PickTab, type ReelItem } from "./PickSheet";
 import CharacterMenu, { type CharacterMenuHandle } from "./CharacterMenu";
 import { useStudioRuns } from "./useStudioRuns";
 import { useTemplates } from "./useTemplates";
@@ -54,7 +53,6 @@ import { useIsPhone } from "@/lib/useIsPhone";
 import { useMediaSize } from "./useMediaSize";
 import { usePromptGrow } from "./usePromptGrow";
 import { useTeam } from "@/lib/useTeam";
-import { DropHint, useMediaDrop } from "@/components/ui/useMediaDrop";
 import { moved, useReorder } from "@/components/ui/useReorder";
 import ShapePicker from "./ShapePicker";
 import { Media, buildStudioInputs, money, useNow } from "./shared";
@@ -63,6 +61,13 @@ import SwapTry from "./swap/SwapTry";
 import { useSwapPress } from "./swap/useSwapPress";
 import { useSwapViews } from "./swap/useSwapViews";
 import type { StudioTry } from "./useStudioRuns";
+// CSW2: the right side's sources, the bar's places (source/)
+import { modelAccepts, pictureAccepts, type BarPlace } from "@/lib/studio/source";
+import type { HerThree } from "@/lib/studio/characterSwap";
+import { BarProvider, DropHere, useBar, useBarPlace } from "./source/useBar";
+import { SourceSwitch, UploadButton, useRightSide } from "./source/SourceSwitch";
+import SourcePane, { DragTile } from "./source/SourcePane";
+import { posterUrlOf } from "@/lib/poster";
 
 /** a tile of Your tries: a try, or one take of a Character swap run (`<run>#<take>`, take from 1) */
 type Tile = StudioTry & { key: string; take: number | null };
@@ -81,7 +86,6 @@ const engineLabel = (id: string) => (isCharacterSwap(id) ? SWAP_NAME : modelLabe
 const storeKey = (k: StudioKind) => `studio-play:v1:${k}`;
 const OLD_STORE_KEY = "studio-play:v1";
 const WAN_PRIME = "alibaba/wan-3.0-prime/reference-to-video";
-const TRENDING_ROW = 12;
 
 /** a page in the right Studio: a model of the other kind → this Studio's own; no videos in the picture Studio */
 const fitKind = (d: StudioDraft, k: StudioKind, vids?: ReadonlySet<string>): StudioDraft =>
@@ -129,12 +133,22 @@ function promptParts(text: string) {
   return text.split(/(@(?:Image|Video|Audio)\d+)/g).map((part, i) => (i % 2 ? <span key={i} className="at">{part}</span> : part));
 }
 
-export default function StudioPlay({ studio, videoModels }: {
+type StudioProps = {
   /** SP1: the picture Studio (/studio/images) or the video one (/studio/videos) — its models, its page, its tries */
   studio: StudioKind;
   /** the catalog's video model ids (which Studio a try or a page belongs in) */
   videoModels: readonly string[];
-}) {
+};
+// CSW2: the page inside the bar's provider (what is dragged, the places that take it — source/useBar.tsx)
+export default function StudioPlay(props: StudioProps) {
+  return (
+    <BarProvider phone={useIsPhone()}>
+      <StudioPage {...props} />
+    </BarProvider>
+  );
+}
+
+function StudioPage({ studio, videoModels }: StudioProps) {
   const router = useRouter();
   const vids = useMemo(() => new Set(videoModels), [videoModels]);
   const BASE = STUDIO_PATH[studio];
@@ -145,9 +159,11 @@ export default function StudioPlay({ studio, videoModels }: {
   const [info, setInfo] = useState<{ id: string; a: ModelInfoAnswer | null; err: string | null } | null>(null);
   const [estimate, setEstimate] = useState<number | null>(null);
   const [sending, setSending] = useState(0);
-  const [sheet, setSheet] = useState<{ tab: PickTab; reel: ReelItem | null } | null>(null);
-  const [trending, setTrending] = useState<{ key: string; reels: ReelItem[] } | null>(null);
   const [sel, setSel] = useState<string | null>(null);
+  // CSW2: what the right side shows (Output or a source); her pictures replaced for this bar only (per character)
+  const side = useRightSide(studio);
+  const bar = useBar();
+  const [herSwap, setHerSwap] = useState<{ cid: string | null; pics: Partial<HerThree> }>({ cid: null, pics: {} });
   const [errs, setErrs] = useState<Record<string, string>>({});
   const runs = useStudioRuns("studio");
   const templates = useTemplates();
@@ -250,22 +266,8 @@ export default function StudioPlay({ studio, videoModels }: {
 
   const character = characters?.find((c) => c.id === draft?.characterId) ?? null;
   const tagChars = useMemo(() => (characters ?? []).map((c) => ({ id: c.id, name: c.name, avatar: characterAvatar(c) })), [characters]);
-  const agencyName = character?.agency_names?.[0] ?? null;
-  const herPics = useMemo(() => characterPictureGroups(character), [character]);
-
-  // the Trending row: her reels when the agency gave her name to some, else the newest
-  const trendKey = agencyName ?? "";
-  useEffect(() => {
-    let live = true;
-    readTrendingReels(trendKey || null, TRENDING_ROW)
-      .then(async (reels) => (reels.length || !trendKey ? reels : readTrendingReels(null, TRENDING_ROW)))
-      .then((reels) => live && setTrending({ key: trendKey, reels }))
-      .catch(() => live && setTrending({ key: trendKey, reels: [] }));
-    return () => {
-      live = false;
-    };
-  }, [trendKey]);
-  const trendReels = trending && trending.key === trendKey ? trending.reels : null;
+  // CSW2: her pictures picked in Her photos for this bar (the character keeps hers)
+  const herOver = useMemo(() => (herSwap.cid && herSwap.cid === draft?.characterId ? herSwap.pics : {}), [herSwap, draft?.characterId]);
 
   const pics = useMemo(() => draft?.pictures ?? [], [draft?.pictures]);
   const kind: "image" | "video" = model?.kind === "video" ? "video" : "image";
@@ -282,7 +284,7 @@ export default function StudioPlay({ studio, videoModels }: {
   const firstSizeRead = firstPic ? sizes.get(firstPic.url) : null;
   const firstSize = firstSizeRead === undefined ? undefined : firstSizeRead ? { w: firstSizeRead.w, h: firstSizeRead.h } : null;
   // CSW1: Character swap's press (its place is the first picture sent: firstSize is its size)
-  const swap = useSwapPress({ on: swapOn, draft, character, placeSize: firstSize, add: runs.add, select: setSel });
+  const swap = useSwapPress({ on: swapOn, draft, character, herSwap: herOver, placeSize: firstSize, add: runs.add, select: setSel });
   // a reference opened big (Bartolic: "when we click on reference it should display bigger") — THE lightbox, ← → through
   // the references in their order
   const [lb, setLb] = useState<string | null>(null);
@@ -387,11 +389,14 @@ export default function StudioPlay({ studio, videoModels }: {
     if (has(pic.url)) return setDraft((d) => ({ ...d, pictures: d.pictures.filter((p) => p.url !== pic.url) }));
     add(pic, false);
   };
-  const addFirst = (pic: StudioPic) => add(pic, true);
-  // pictures (and videos, when the model takes one) dropped on the Pictures area: as Add › Upload
-  const drop = useMediaDrop({ accept: !swapOn && takes.video ? "media" : "image", off: !swapOn && !takes.any, onPics: (ps) => (swapOn ? ps[0] && setPlace(ps[0]) : addAll(ps)) });
   // CSW1: Character swap's picture to reproduce — first and sent; the page's other pictures stay (left as they were)
   const setPlace = (pic: StudioPic) => setDraft((d) => ({ ...d, pictures: [picUsed(pic, true), ...d.pictures.filter((p) => p.url !== pic.url)] }));
+  // CSW2: the bar's places — what a drag, + on a tile, Upload or a file dropped on the bar lands in (source/useBar.tsx).
+  // Character swap's picture (Image Studio); else the model's pictures, up to its limits as today
+  const swapPlaceOn = swapOn && studio === "image";
+  const swapReady = useBarPlace(swapPlaceOn ? { id: "swap-picture", order: 0, accepts: pictureAccepts(), put: setPlace } : null);
+  const modelPlace: BarPlace | null = !swapOn && draft ? { id: "model-pictures", order: 0, accepts: modelAccepts({ name: model?.name ?? "This model", any: takes.any, video: takes.video }), put: (p) => add(p, false), maxSeconds: REF_VIDEO_MAX_S } : null;
+  const modelReady = useBarPlace(modelPlace);
   const setSwapSettings = (x: SwapSettings) => setDraft((d) => ({ ...d, settings: { ...d.settings, [CHARACTER_SWAP]: { quality: x.quality, shape: x.shape } } }));
   const movePic = (from: number, to: number) => setDraft((d) => ({ ...d, pictures: moved(d.pictures, from, to) }));
   const reorder = useReorder(movePic);
@@ -407,7 +412,8 @@ export default function StudioPlay({ studio, videoModels }: {
 
   // ── Generate: one run per try ──
   const generate = async () => {
-    if (swapOn) return void swap.generate();
+    // CSW2: a press that goes brings Output back (the source keeps its place for later)
+    if (swapOn) return void (!swap.blocked && !swap.sending && side.showOutput(), swap.generate());
     if (!draft || sending) return;
     if (!model) return toast({ kind: "err", title: infoErr ?? "The model is still loading." });
     if (sent.waiting) return toast({ kind: "err", title: "Not sent", detail: "Reading picture 1's size. Try again in a moment." });
@@ -420,6 +426,7 @@ export default function StudioPlay({ studio, videoModels }: {
     const who = draft.characterId ?? (guess && characters?.some((c) => c.id === guess) ? guess : null);
     const n = draft.tries;
     setSending(n);
+    side.showOutput();
     const stamp = stampOf(draft, draft.template ? (templates.list?.find((t) => t.id === draft.template!.id)?.prompt ?? null) : null);
     for (let i = 0; i < n; i++) {
       const id = crypto.randomUUID();
@@ -570,8 +577,6 @@ export default function StudioPlay({ studio, videoModels }: {
     if (copiedT.current) clearTimeout(copiedT.current);
     copiedT.current = setTimeout(() => setCopiedTry(null), 1400);
   };
-  /** "Add pictures": the tab on show (null = hers when she is picked, else Trending) */
-  const [addTab, setAddTab] = useState<"her" | "tpl" | "trending" | "upload" | null>(null);
   const [setsOpen, setSetsOpen] = useState(false);
   // SL1c: step 3 taller by its top edge (desktop), kept per person and per Studio
   const me = useTeam().actor.id;
@@ -582,7 +587,6 @@ export default function StudioPlay({ studio, videoModels }: {
     if (!d) return toast({ kind: "err", title: "Its inputs were not read", detail: "That try does not hold what was sent." });
     tapped.current = shown.id;
     setDraftState(d);
-    setAddTab(null);
     toast({ kind: "ok", title: `Try ${shownNo} is back in the steps`, detail: "Its engine, character, pictures, prompt and settings. Nothing is spent until you press Generate." });
   };
 
@@ -598,20 +602,6 @@ export default function StudioPlay({ studio, videoModels }: {
   const usedNums = picNumbers(used);
   const picNums = pics.map((p) => (p.off ? "" : usedNums[used.indexOf(p)]));
   const offCount = pics.length - used.length;
-  // SL1: the Add tab on show — hers once she is picked, else Trending
-  const tab = addTab ?? (character ? "her" : "trending");
-  /** a tile of the Add grid: a tap puts it in (or takes it out of) "Sent with the prompt" */
-  const tile = (pic: StudioPic) => {
-    const on = has(pic.url);
-    return (
-      <button key={pic.url} type="button" className={`st-pt${on ? " on" : ""}`} onClick={() => togglePic(pic)} aria-pressed={on} title={`${pic.label}${on ? " · in" : ""}`}>
-        <span className="m">
-          <Media url={pic.url} kind={pic.kind} />
-          <span className={`ck${on ? " on" : ""}`}>{on ? Icon.check(11) : null}</span>
-        </span>
-      </button>
-    );
-  };
   // the folded Settings row names the chosen options (resolution, length…), at most three
   const setsLine = (panel?.settings ?? [])
     .filter((r) => !isShapeField(r.field) && r.field.options?.length)
@@ -628,6 +618,10 @@ export default function StudioPlay({ studio, videoModels }: {
           <span className="t">{studio === "video" ? "Video Studio" : "Image Studio"}</span>
         </div>
         <div className="bp-next">
+          {/* CSW2: what the right side shows, at its left edge; Upload before Carousel / Prime | Normal */}
+          <SourceSwitch value={side.on} onPick={side.show} />
+          <span className="sp" />
+          <UploadButton />
           {twin ? (
             <Seg label="Wan 3.0 Prime or Wan 3.0" value={draft.model.includes("/wan-3.0-prime/") ? "prime" : "normal"} options={[{ value: "prime", label: "Prime" }, { value: "normal", label: "Normal" }]} onPick={(x) => pickModel(twin[x === "prime" ? 0 : 1])} />
           ) : null}
@@ -639,8 +633,9 @@ export default function StudioPlay({ studio, videoModels }: {
         </div>
       </header>
       <div className="bp-body">
-        <aside className="bp-side">
+        <aside className="bp-side" aria-label="What to make" {...bar.barProps}>
           <span className="bp-glass side" aria-hidden />
+          {bar.busy ? <span className="src-busy">Bringing it over…</span> : null}
           <div className="bp-scroll">
             {infoErr ? <div className="bp-err">{infoErr}</div> : null}
             {model?.unsupported ? <div className="bp-err">This model cannot run here: {model.unsupported}</div> : null}
@@ -655,10 +650,7 @@ export default function StudioPlay({ studio, videoModels }: {
                     ref={charMenu}
                     characters={characters}
                     value={draft.characterId}
-                    onPick={(id) => {
-                      setDraft((d) => ({ ...d, characterId: id }));
-                      setAddTab(null);
-                    }}
+                    onPick={(id) => setDraft((d) => ({ ...d, characterId: id }))}
                   />
                 </div>
               </div>
@@ -667,15 +659,19 @@ export default function StudioPlay({ studio, videoModels }: {
               <SwapBlock
                 place={swap.place}
                 her={swap.her}
-                drop={drop}
-                onAdd={() => setSheet({ tab: "trending", reel: null })}
+                ready={swapReady}
+                onAdd={side.showLast}
                 onRemove={() => swap.place && togglePic(swap.place)}
                 onPickHer={character ? null : () => charMenu.current?.open()}
+                onHer={side.pickHer}
+                herFor={side.herFor}
+                swapped={herOver}
+                onHerBack={(k) => setHerSwap((h) => ({ cid: h.cid, pics: { ...h.pics, [k]: undefined } }))}
               />
             ) : (
-            /* SL1 · what is sent with the prompt first, then where pictures come from (one grid under four tabs) */
-            <section className={`bp-sec st-step bp-dropzone${drop.over ? " over" : ""}`} aria-label={takes.video ? "Media" : "Pictures"} {...drop.bind}>
-              <DropHint drop={drop} />
+            /* SL1 · what is sent with the prompt (CSW2: the pictures come from the right side's sources, a drag or +) */
+            <section className="bp-sec st-step src-place" aria-label={takes.video ? "Media" : "Pictures"}>
+              <DropHere on={modelReady} />
               <div className="hd">
                 <span className="l">Sent with the prompt</span>
                 <span className="c">
@@ -731,7 +727,7 @@ export default function StudioPlay({ studio, videoModels }: {
                 })}
                 {takes.any ? (
                   <div className="bp-pic add">
-                    <button type="button" className="th" onClick={() => setSheet({ tab: "trending", reel: null })} aria-label={takes.video ? "Add media from everywhere" : "Add a picture from everywhere"} title="Trending, Saved, Characters, Library, My results, Upload">
+                    <button type="button" className="th" onClick={side.showLast} aria-label={takes.video ? "Add media" : "Add a picture"} title="Trending, Saved, her photos and templates on the right: drag one in, or press + on it">
                       {Icon.plus(18)}
                     </button>
                   </div>
@@ -739,66 +735,6 @@ export default function StudioPlay({ studio, videoModels }: {
               </div>
               {!takes.any && model ? <div className="bp-note">{model.name} takes no pictures: the prompt only.</div> : null}
               {built && !built.ok && pics.length && draft.prompt.trim() ? <div className="bp-err">{built.error}</div> : null}
-              <div className="hd st-addhd">
-                <span className="l">{takes.video ? "Add media" : "Add pictures"}</span>
-              </div>
-              <div className="st-tabs st-addtabs" role="tablist" aria-label={takes.video ? "Add media" : "Add pictures"}>
-                {(
-                  [
-                    ["her", "Her photos", character ? herPics.pictures.length : null],
-                    ["tpl", "Templates", character ? herPics.templates.length : null],
-                    ["trending", "Trending", null],
-                    ["upload", "Upload", null],
-                  ] as const
-                ).map(([key, label, n]) => (
-                  <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? "on" : undefined} onClick={() => setAddTab(key)}>
-                    {label}
-                    {n ? <span className="ct">{n}</span> : null}
-                  </button>
-                ))}
-              </div>
-              <div className="st-addbody" role="tabpanel">
-                {tab === "her" || tab === "tpl" ? (
-                  !character ? (
-                    <div className="bp-note">Pick her in step 1 to see her {tab === "her" ? "photos" : "templates"}.</div>
-                  ) : (tab === "her" ? herPics.pictures : herPics.templates).length ? (
-                    <div className={`st-addgrid${tab === "tpl" ? " tpl" : ""}`}>
-                      {(tab === "her" ? herPics.pictures : herPics.templates).map((p) => tile({ url: p.url, kind: kindOfUrl(p.url), label: p.label, from: character.name }))}
-                    </div>
-                  ) : (
-                    <div className="bp-note">
-                      {character.name} has no {tab === "her" ? "reference pictures" : "templates"} yet (Characters › {character.name}).
-                    </div>
-                  )
-                ) : tab === "trending" ? (
-                  <>
-                    <div className="st-addline">
-                      <span className="c">{agencyName && trendReels?.length ? `For ${agencyName}` : "Newest"}</span>
-                      <button type="button" className="lnk" onClick={() => setSheet({ tab: "trending", reel: null })}>
-                        Browse all
-                      </button>
-                    </div>
-                    <div className="st-addgrid reels">
-                      {trendReels === null
-                        ? Array.from({ length: 8 }, (_, i) => (
-                            <span key={i} className="st-reel">
-                              <span className="rs-skel" />
-                            </span>
-                          ))
-                        : trendReels.map((r) => (
-                            <button key={r.id} type="button" className="st-reel" onClick={() => setSheet({ tab: "trending", reel: r })} title={`@${r.handle} — pick a frame${takes.video ? " or the reel" : ""}`}>
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              {r.poster ? <img src={r.poster} alt="" loading="lazy" /> : null}
-                              <span className="h">@{r.handle}</span>
-                            </button>
-                          ))}
-                    </div>
-                    {trendReels && !trendReels.length ? <div className="bp-note">No reels in Trending yet.</div> : null}
-                  </>
-                ) : (
-                  <UploadTab drop={drop} takesVideo={takes.video} tile={tile} />
-                )}
-              </div>
             </section>
             )}
           </div>
@@ -889,7 +825,7 @@ export default function StudioPlay({ studio, videoModels }: {
           </div>
           )}
         </aside>
-        <main className={`bp-main${list.length ? "" : " empty"}`}>
+        <main className={`bp-main${list.length ? "" : " empty"}`} hidden={side.on !== "output"}>
           <div className="bp-out">
             {shown && shown.take !== null ? (
               <SwapTry
@@ -1090,7 +1026,8 @@ export default function StudioPlay({ studio, videoModels }: {
                     const state = sw?.status === "done" ? "done" : sw?.status === "failed" || sw?.status === "cancelled" ? "failed" : "working";
                     const place = sw?.steps[0].url ?? null;
                     return (
-                      <button key={t.key} type="button" className={`bp-try ${state}${on ? " on" : ""}`} onClick={() => backTo(t, no)} title={title}>
+                      <DragTile key={t.key} k={`try:${t.key}`} still={sw?.result ? thumbUrl(sw.result, 400) : null} item={state === "done" && sw?.result ? { from: "pic", pic: { url: sw.result, kind: "image", label: `Try ${no}`, from: SWAP_NAME } } : null}>
+                      <button type="button" className={`bp-try ${state}${on ? " on" : ""}`} onClick={() => backTo(t, no)} title={title}>
                         {state === "done" && sw?.result ? (
                           <Media url={sw.result} kind="image" />
                         ) : state === "failed" ? (
@@ -1109,40 +1046,42 @@ export default function StudioPlay({ studio, videoModels }: {
                         )}
                         <span className="no">{no}</span>
                       </button>
+                      </DragTile>
                     );
                   }
                   const tv = tries.byId[t.id];
                   const err = errs[t.id] ?? (tv?.status === "failed" ? tv.error : null);
                   const state = err ? "failed" : tv?.status === "done" && tv.url ? "done" : "working";
+                  // CSW2: a finished try drags into the bar as a picture (or a video)
+                  const done = state === "done" && tv?.url ? { url: tv.url, kind: tv.kind } : null;
                   return (
-                    <button key={t.key} type="button" className={`bp-try ${state}${on ? " on" : ""}`} onClick={() => backTo(t, no)} title={title}>
+                    <DragTile key={t.key} k={`try:${t.key}`} still={done ? (done.kind === "image" ? thumbUrl(done.url, 400) : posterUrlOf(done.url)) : null} item={done ? { from: "pic", pic: { url: done.url, kind: done.kind, label: `Try ${no}`, from: engineLabel(t.model) } } : null}>
+                    <button type="button" className={`bp-try ${state}${on ? " on" : ""}`} onClick={() => backTo(t, no)} title={title}>
                       {state === "done" ? <Media url={tv!.url!} kind={tv!.kind} /> : state === "working" ? <span className="rs-skel" /> : <span className="x">Failed</span>}
                       <span className="no">{no}</span>
                     </button>
+                    </DragTile>
                   );
                 })}
               </div>
             </div>
           ) : null}
         </main>
+        {/* CSW2: a source in Output's place (the feeds stay mounted, with their scroll places) */}
+        <SourcePane
+          on={side.on}
+          studio={studio}
+          character={character}
+          onPickHer={() => charMenu.current?.open()}
+          herFor={side.herFor}
+          onHer={(k, url) => {
+            setHerSwap((h) => ({ cid: draft.characterId, pics: { ...(h.cid === draft.characterId ? h.pics : {}), [k]: url } }));
+            side.doneHer();
+          }}
+          onHerCancel={side.doneHer}
+        />
       </div>
       <Lightbox items={lbItems} openKey={lb} onOpen={setLb} />
-      {sheet ? (
-        <PickSheet
-          start={sheet.tab}
-          reel={sheet.reel}
-          characters={characters}
-          characterId={draft.characterId}
-          agencyName={agencyName}
-          takesVideo={!swapOn && takes.video}
-          has={swapOn ? (url) => swap.place?.url === url : has}
-          // CSW1: for Character swap a pick is the picture to reproduce (the sheet closes on it)
-          onToggle={swapOn ? (p) => (setPlace(p), setSheet(null)) : togglePic}
-          onAdd={swapOn ? (p) => (setPlace(p), setSheet(null)) : addFirst}
-          onDropped={swapOn ? (ps) => ps[0] && (setPlace(ps[0]), setSheet(null)) : addAll}
-          onClose={() => setSheet(null)}
-        />
-      ) : null}
     </div>
   );
 }
