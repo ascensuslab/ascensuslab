@@ -1,10 +1,15 @@
-// Blueprints (test): one reel through a blueprint's steps — components/blueprints/BlueprintPage.tsx, docs/BLUEPRINTS.md.
-import "@/components/playground/playground.css"; // the size rectangles (ShapePicker) in a step's settings, as on the Studio pages
-import "@/components/lightbox/lightbox.css";
-import "@/components/blueprints/blueprints.css";
-import "@/components/studio/play/play.css";
-import BlueprintPage from "@/components/blueprints/BlueprintPage";
+// The old Blueprints test page (2026-11-24) gave way to Blueprint mode (Create · Studio, 2026-12-01 — handoff 9): its
+// address now leads there, keeping a hand-off of reels (?reels=<ids>&for=<character>, Trending's and Saved's Select).
 
-export default function Page() {
-  return <BlueprintPage />;
+import { redirect } from "next/navigation";
+
+export default async function OldBlueprints({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const sp = await searchParams;
+  const q = new URLSearchParams();
+  for (const k of ["reels", "for"] as const) {
+    const v = sp[k];
+    if (typeof v === "string" && v) q.set(k, v);
+  }
+  const s = q.toString();
+  redirect(`/studio/blueprint${s ? `?${s}` : ""}`);
 }

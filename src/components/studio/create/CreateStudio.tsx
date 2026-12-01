@@ -5,7 +5,7 @@
 // composer docked at the bottom — the pictures (ticked, numbered img1 / vid1 per kind), the prompt with its tag chips,
 // and the model column (the model, its own settings, Generate with its price). Image | Video switches the kind (the
 // two addresses /studio/images and /studio/videos stay, so links keep working). A result's "Use these inputs" fills the
-// composer; "Back to your draft" undoes that once.
+// composer; "Back to your draft" undoes that once. Blueprint, the third tab, is its own page (../blueprint/).
 //
 // The helper box sits left of the composer (helper/HelperBox.tsx holds the tools' list: Prompt with its Templates,
 // Keyframe, Cut-out, Depth; helper/useHelperBox.ts their state). What a tool makes goes into the composer with + or a
@@ -13,7 +13,6 @@
 // (the prompt has text).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import FeedNext, { type FeedStudio } from "@/components/feed/FeedNext";
 import Lightbox from "@/components/lightbox/Lightbox";
 import type { LbItem } from "@/components/lightbox/lightboxModel";
@@ -21,7 +20,7 @@ import { stillPic, tenthClock, type HelperToolKey } from "@/lib/studio/helperToo
 import { Setting } from "@/components/playground/InputsPanel";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { useMediaDrop } from "@/components/ui/useMediaDrop";
-import { isShapeField, ratioOf, studioKindOf, STUDIO_PATH, TRIES, type StudioKind, type StudioPic } from "@/lib/studio/play";
+import { isShapeField, ratioOf, studioKindOf, TRIES, type StudioKind, type StudioPic } from "@/lib/studio/play";
 import { Icon } from "@/components/blueprints/bits";
 import EnginePicker from "@/components/studio/play/EnginePicker";
 import ShapePicker from "@/components/studio/play/ShapePicker";
@@ -33,6 +32,7 @@ import TagPrompt, { type TagRef } from "./TagPrompt";
 import HelperBox from "./helper/HelperBox";
 import TemplatesDialog from "./helper/TemplatesDialog";
 import { useHelperBox } from "./helper/useHelperBox";
+import StudioKinds from "./StudioKinds";
 
 export const CREATE_COPY = {
   placeholder: "Paste Neon's answer here, or write your own. Type @ to tag a picture.",
@@ -45,11 +45,6 @@ export const CREATE_COPY = {
   quality: "Quality",
   noPictures: (model: string) => `${model} takes no pictures: the prompt only.`,
 } as const;
-
-const KINDS: { key: StudioKind; label: string }[] = [
-  { key: "image", label: "Image" },
-  { key: "video", label: "Video" },
-];
 
 export default function CreateStudio({ studio, videoModels, trashReady }: { studio: StudioKind; videoModels: readonly string[]; trashReady: boolean }) {
   const link = useRef<HelperLink | null>(null);
@@ -70,18 +65,7 @@ export default function CreateStudio({ studio, videoModels, trashReady }: { stud
   // the feed: this kind's Studio runs; its lightbox's first button fills the composer
   const runIds = useMemo(() => new Set(c.runs.tries.filter((t) => studioKindOf(t.model, vids) === studio).map((t) => t.id)), [c.runs.tries, vids, studio]);
   const onUse = c.fillFromRun;
-  const head = useMemo(
-    () => (
-      <div className="cs-kinds" role="tablist" aria-label="Image or video">
-        {KINDS.map((k) => (
-          <Link key={k.key} role="tab" aria-selected={k.key === studio} className={k.key === studio ? "on" : undefined} href={STUDIO_PATH[k.key]} data-kind={k.key}>
-            {k.label}
-          </Link>
-        ))}
-      </div>
-    ),
-    [studio],
-  );
+  const head = useMemo(() => <StudioKinds on={studio} />, [studio]);
   const feed = useMemo<FeedStudio>(() => ({ kind: studio, runs: runIds, onUse, head }), [studio, runIds, onUse, head]);
 
   const drop = useMediaDrop({ accept: c.takes.video ? "media" : "image", off: !c.takes.any, onPics: (ps) => c.addPics(ps) });

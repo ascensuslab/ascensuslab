@@ -143,7 +143,7 @@ const itemsOf = (html: string) =>
   // round 11 (SR1, 2026-10-31 — CHANGES §1.1) REPIN: Workflows last; LT1 (2026-11-04, Daniel) REPIN: "Trending Hub"; LB1 (2026-11-04) REPIN: Library after Saved
   // TR1 REPIN (2026-11-25): Trash after History (Media › Trash — docs/TRASH.md)
   check("the twelve tabs, in order (Edit after Studio; ST1b: Carousel after Studio; BP1: Blueprints after Playground; round 10 §1: the Studio next to Feed; no Agent; SV1: Saved after Trending; LB1: Library after Saved; TR1: Trash after History; no Workflows)", STRIP_TABS.map((t) => [t.label, t.href]), [
-    ["Feed", "/feed"], ["Studio", "/studio"], ["Edit", "/edit"], ["Carousel", "/studio/carousel"], ["Playground", "/playground"], ["Blueprints", "/blueprints"], ["Characters", "/characters"], ["Trending Hub", "/trending"], ["Saved", "/saved"], ["Library", "/library"], ["History", "/history"], ["Trash", "/trash"],
+    ["Feed", "/feed"], ["Studio", "/studio"], ["Edit", "/edit"], ["Carousel", "/studio/carousel"], ["Playground", "/playground"], ["Blueprints", "/studio/blueprint"], ["Characters", "/characters"], ["Trending Hub", "/trending"], ["Saved", "/saved"], ["Library", "/library"], ["History", "/history"], ["Trash", "/trash"],
   ]);
   // NV1 (2026-11-05 — Daniel: "group them together … and maybe add icons for those"): the four top tabs (dest.ts STRIP_GROUPS);
   // a group's items ARE the STRIP_TABS entries
@@ -211,7 +211,7 @@ const itemsOf = (html: string) =>
     tabsOf(cOpen).map((t) => [t[0], t[2]]), /class="hl-tab hl-group open"[^>]*data-group="create"/.test(cOpen), itemsOf(cOpen),
   ], [[["Feed", true], ["Create", false], ["Media", false], ["Playground", false], ["Trending Hub", false]], true, [
     // 2026-12-01 (Create · Studio): one Studio for pictures and videos — Studio · Edit · Carousel · Blueprints
-    ["Studio", "/studio", false, "studio"], ["Edit", "/edit", false, "edit"], ["Carousel", "/studio/carousel", false, "carousel"], ["Blueprints", "/blueprints", false, "blueprints"],
+    ["Studio", "/studio", false, "studio"], ["Edit", "/edit", false, "edit"], ["Carousel", "/studio/carousel", false, "carousel"], ["Blueprints", "/studio/blueprint", false, "blueprints"],
   ]]);
   check("NV1 no menu drawn while `group` is null (the phone always passes null — the bar's sheets are its way in)", count(render("strip no group", StripView, { ...base, active: "studio", group: null }), "hl-gmenu"), 0);
   const hist = render("strip on history", StripView, { ...base, active: "history" });
