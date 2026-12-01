@@ -55,25 +55,28 @@
 .cs-info-tip>span>span b{font-weight:600}
 
 /* ── the try ── */
-.st-info.cs-side{width:299px;padding:15px;gap:14px}
+.st-info.cs-side{width:340px;padding:16px;gap:14px}
+/* 12-01, the owner: the steps "a bit bigger looking", the preview "very slightly smaller" but still big — the same for
+   every shape (the stage's padding takes a little off the height a 9:16 is bound by; a wide picture gives the width) */
+.st-view.with-info:has(>.cs-side)>.stage{padding:26px}
 .cs-steps{display:flex;flex-direction:column;gap:2px;margin:0 -7px}
 .cs-shd{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 7px 4px}
-.cs-shd .k{font-size:11px;font-weight:600;color:var(--m-mute)}
-.cs-shd .v{font-size:12px;color:var(--m-mute);font-variant-numeric:tabular-nums}
-.cs-stp{appearance:none;border:0;margin:0;background:none;font:inherit;color:inherit;text-align:left;display:grid;grid-template-columns:27px minmax(0,1fr) auto;
-  align-items:center;column-gap:10px;height:44px;padding:0 7px;border-radius:var(--r-row);cursor:pointer}
+.cs-shd .k{font-size:12px;font-weight:600;color:var(--m-mute)}
+.cs-shd .v{font-size:12.5px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.cs-stp{appearance:none;border:0;margin:0;background:none;font:inherit;color:inherit;text-align:left;display:grid;grid-template-columns:33px minmax(0,1fr) auto;
+  align-items:center;column-gap:12px;height:54px;padding:0 7px;border-radius:var(--r-row);cursor:pointer}
 .cs-stp:hover{background:var(--m-glass-2)}
 .cs-stp.on{background:var(--m-sel)}
-.cs-stp .th{position:relative;width:27px;height:36px;border-radius:var(--r-thumb);overflow:hidden;background:var(--m-tile);display:flex;align-items:center;justify-content:center;color:var(--m-mute)}
+.cs-stp .th{position:relative;width:33px;height:44px;border-radius:var(--r-thumb);overflow:hidden;background:var(--m-tile);display:flex;align-items:center;justify-content:center;color:var(--m-mute)}
 .cs-stp .th img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .cs-stp .th .tx{display:flex}
-.cs-stp .w{min-width:0;display:flex;flex-direction:column;gap:1px}
-.cs-stp .w b{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cs-stp .w span{font-size:11.5px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.cs-stp .w{min-width:0;display:flex;flex-direction:column;gap:2px}
+.cs-stp .w b{font-size:14.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cs-stp .w span{font-size:12.5px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 .cs-stp .w span.bad{color:var(--m-red)}
 .cs-stp.wait .w b{color:var(--m-mute);font-weight:500}
 /* CSW6: a step's second line (Neon's: Aria's look was used) — the row grows to hold it */
-.cs-stp:has(.note){height:auto;min-height:44px;padding-top:5px;padding-bottom:5px}
+.cs-stp:has(.note){height:auto;min-height:54px;padding-top:5px;padding-bottom:5px}
 .cs-stp .w span.note{color:var(--m-ink);font-weight:500;white-space:normal}
 .cs-dot{width:8px;height:8px;flex:none;border-radius:50%;background:var(--m-blue)}
 .cs-dot.run{background:var(--m-amber)}
@@ -120,6 +123,7 @@
 @media (max-width:700px){
   .cs-block{grid-template-columns:minmax(0,1fr) 96px;gap:10px}
   .st-info.cs-side{width:auto;padding:12px;gap:12px}
+  .st-view.with-info:has(>.cs-side)>.stage{padding:12px}
   .cs-next{flex-wrap:wrap}
   .cs-what{flex-basis:100%;white-space:normal}
   .cs-words{min-height:260px}
