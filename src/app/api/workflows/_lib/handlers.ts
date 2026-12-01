@@ -335,7 +335,10 @@ const stepsLine = (def: WorkflowDefinition, reg: NodeRegistry) =>
     })),
   }));
 
-type Found = { ref: string; id: string | null; slug: string | null; name: string; version: number; definition: WorkflowDefinition; row: WorkflowRow | null };
+/** `system`: a system workflow's outline (src/lib/workflows/system.ts — the Studio's Character swap, the Blueprints' reel):
+ *  its recipe fills the model steps' fields when the run reaches them, so it is checked as written (no exact model
+ *  ports: the outline's steps name their model and nothing else) */
+type Found = { ref: string; id: string | null; slug: string | null; name: string; version: number; definition: WorkflowDefinition; row: WorkflowRow | null; system?: true };
 
 /** an input as declared (the whole InputSpec — the Run sheet and "Run with…" read item / default / options / min / max /
  *  maxItems / roles / widget / advanced), `required` always a boolean; a built-in's words cleaned */
@@ -507,7 +510,8 @@ async function findWorkflow(d: WorkflowRouteDeps, admin: SupabaseClient, userId:
   return row ? { ref: row.id, id: row.id, slug: row.slug, name: row.name, version: row.version, definition: row.definition, row } : null;
 }
 
-/** validateDefinition with every sub-workflow the definition names read ahead (the validator's resolver is sync) */
+/** validateDefinition with every sub-workflow the definition names read ahead (the validator's resolver is sync).
+ *  `shaped` false = the static check (a system workflow's outline — Found.system) */
 async function checkDefinition(
   d: WorkflowRouteDeps,
   admin: SupabaseClient,
@@ -515,13 +519,23 @@ async function checkDefinition(
   def: unknown,
   registry: NodeRegistry,
   builtins: Store.BuiltinDefinitions,
+  shaped = true,
 ): Promise<ValidationResult> {
   const steps = isObj(def) && Array.isArray(def.steps) ? def.steps.filter(isObj) : [];
   const resolveWorkflow = steps.length
     ? await d.loadWorkflowResolver(admin, userId, { steps } as unknown as Pick<WorkflowDefinition, "steps">, builtins)
     : () => null;
   // resolveShapes (slice AD): an adaptive step is checked against its model's / worker's exact ports
-  return d.validateDefinition(def, registry, { resolveWorkflow, userId, resolveShapes: true });
+  return shaped ? d.validateDefinition(def, registry, { resolveWorkflow, userId, resolveShapes: true }) : d.validateDefinition(def, registry, { resolveWorkflow, userId });
+}
+
+/** a problem's place in words: steps[6].with.prompt → "Seedream 5.5 Edit (prompt)" (the step's title, else its key) */
+export function problemWhere(def: WorkflowDefinition, path: string): string {
+  const m = /^steps\[(\d+)\](?:\.with)?\.?(.*)$/.exec(path);
+  const step = m ? def.steps[Number(m[1])] : undefined;
+  if (!m || !step) return path;
+  const name = step.title || step.key;
+  return m[2] ? `${name} (${m[2]})` : name;
 }
 
 async function readView(d: WorkflowRouteDeps, admin: SupabaseClient, userId: string, id: string): Promise<RunView | null> {
@@ -750,7 +764,7 @@ export function runSystemRoute(req: Request, workflow: { slug: string; name: str
     if (stCtx !== undefined && stCtx !== null && (!isObj(stCtx) || JSON.stringify(stCtx).length > BLUEPRINT_MAX)) {
       return refuse(400, `studio is the Studio page as it was set: an object of at most ${BLUEPRINT_MAX} characters. Nothing was run.`);
     }
-    const found: Found = { ref: workflow.slug, id: null, slug: workflow.slug, name: workflow.name, version: workflow.version, definition: workflow.definition, row: null };
+    const found: Found = { ref: workflow.slug, id: null, slug: workflow.slug, name: workflow.name, version: workflow.version, definition: workflow.definition, row: null, system: true };
     const meta: RunStartMeta = { source: isObj(stCtx) ? "studio" : "playground", model: engine, ...(isObj(stCtx) ? { studio: stCtx } : {}) };
     return startRun(d, user, admin, { body, ref: workflow.slug, find: async () => found, meta });
   });
@@ -802,7 +816,7 @@ export function startBatchRoute(req: Request, given?: Given): Promise<Response> 
         ...(body.dryRun === true ? { dryRun: true } : {}),
       },
       ref: "",
-      find: async () => ({ ref: "", id: null, slug: wf.slug, name: wf.name, version: wf.version, definition: wf.definition, row: null }),
+      find: async () => ({ ref: "", id: null, slug: wf.slug, name: wf.name, version: wf.version, definition: wf.definition, row: null, system: true }),
       meta: { source: "batch", batch: { v: 1, blueprint: spec.id, settings } },
     });
   });
@@ -849,8 +863,11 @@ async function startRun(
     return refuse(400, `Preset "${preset.name}" is for another workflow — nothing was run.`);
   }
   const [registry, builtins] = await Promise.all([d.registry(), d.builtins()]);
-  const checked = await checkDefinition(d, admin, user.id, found.definition, registry, builtins);
-  if (!checked.ok) return refuse(400, WORKFLOW_WORDS.notValid(checked.errors.length), { errors: problemsView(checked.errors) });
+  const checked = await checkDefinition(d, admin, user.id, found.definition, registry, builtins, !found.system);
+  if (!checked.ok) {
+    const errors = problemsView(checked.errors);
+    return refuse(400, WORKFLOW_WORDS.notValidSaid(errors.map((e) => ({ where: problemWhere(found.definition, e.path), message: e.message }))), { errors });
+  }
   const def = checked.definition;
   let characterId = preset?.character_id ?? null;
   if (isUuid(body.characterId)) {

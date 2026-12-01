@@ -658,6 +658,13 @@ export type RunEstimate = {
 export const WORKFLOW_WORDS = {
   noSuchWorkflow: (ref: string) => `No workflow "${ref}". list_workflows shows the system workflows and yours.`,
   notValid: (n: number) => `The workflow is not valid — ${n} ${n === 1 ? "problem" : "problems"}; nothing was run.`,
+  /** the run routes' refusal (2026-12-01, the owner: say what the problems are, not how many): the first three, each
+   *  "where: what", then how many more */
+  notValidSaid: (problems: readonly { where: string; message: string }[]) => {
+    const shown = problems.slice(0, 3).map((p) => (p.where ? `${p.where}: ${p.message}` : p.message));
+    const more = problems.length - shown.length;
+    return `The workflow is not valid, so nothing was run. ${shown.join(" · ")}${more > 0 ? ` · and ${more} more` : ""}`;
+  },
   tooManyItems: `A run takes at most ${WORKFLOW_LIMITS.maxItems} items.`,
   cancelled: (sent: number) =>
     sent === 0

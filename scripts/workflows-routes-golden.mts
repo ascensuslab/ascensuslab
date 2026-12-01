@@ -1720,7 +1720,8 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
   }
   reset();
   r = await read(defReq({ definition: BROKEN_DEF, inputs: { topic: "x" }, stamp: STAMP }));
-  check("F′ a definition that does not validate → 400 notValid + the problems' paths, nothing created", r.status === 400 && r.body.error === T.WORKFLOW_WORDS.notValid(1) && r.body.errors[0].path === "steps[0].with.prompt" && calls.create.length === 0, r.body);
+  // 2026-12-01 (the owner: say what the problems are, not how many): the refusal names each problem, the step by its title or key
+  check("F′ a definition that does not validate → 400 with the problems said + their paths, nothing created", r.status === 400 && r.body.error === T.WORKFLOW_WORDS.notValidSaid([{ where: "write (prompt)", message: r.body.errors[0]?.message }]) && /^The workflow is not valid, so nothing was run\. write \(prompt\): /.test(r.body.error) && r.body.errors[0].path === "steps[0].with.prompt" && calls.create.length === 0, r.body);
   reset();
   r = await read(defReq({ definition: LLM_ONLY, inputs: {}, stamp: STAMP }));
   check("F′ a value missing → 400 with the path, nothing created", r.status === 400 && same(r.body.errors.map((e: Any) => e.path), ["inputs.topic"]) && calls.create.length === 0, r.body);

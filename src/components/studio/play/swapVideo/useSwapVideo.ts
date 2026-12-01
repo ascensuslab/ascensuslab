@@ -70,8 +70,9 @@ export function useSwapVideoViews(ids: readonly string[]): { byId: Record<string
   return { byId, refresh, set };
 }
 
-/** POST /api/studio/swap/video → null when the run is on its way, else why not (a missing key opens its dialog) */
-export async function startVideoSwap(body: Record<string, unknown>): Promise<string | null> {
+/** POST /api/studio/swap/video → null when the run is on its way, else why not (a missing key opens its dialog); `made` false = the
+ *  route refused it (a 4xx answer: every refusal comes before the run's row), so no run has that id */
+export async function startVideoSwap(body: Record<string, unknown>): Promise<{ why: string; made: boolean } | null> {
   try {
     const res = await fetch("/api/studio/swap/video", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const b = (await res.json().catch(() => null)) as { error?: string; missing?: unknown; status?: string; steps?: { error?: string | null }[] } | null;
@@ -81,10 +82,11 @@ export async function startVideoSwap(body: Record<string, unknown>): Promise<str
       throw new WorkflowsApiError(res.status, b?.error ?? `HTTP ${res.status}`);
     }
     invalidate("wf:runs");
-    if (b?.status === "failed" || b?.status === "cancelled") return b.steps?.find((x) => x.error)?.error ?? "The run failed.";
+    if (b?.status === "failed" || b?.status === "cancelled") return { why: b.steps?.find((x) => x.error)?.error ?? "The run failed.", made: true };
     return null;
   } catch (e) {
-    return e instanceof Error ? e.message : String(e);
+    const refused = e instanceof WorkflowsApiError && e.status >= 400 && e.status < 500;
+    return { why: e instanceof Error ? e.message : String(e), made: !refused };
   }
 }
 
@@ -96,7 +98,7 @@ const readStop = (who: string): boolean => {
   }
 };
 
-export function useSwapVideo({ on, draft, setDraft, character, herSwap, add, select, tries: runIds }: {
+export function useSwapVideo({ on, draft, setDraft, character, herSwap, add, drop, select, tries: runIds }: {
   on: boolean;
   draft: StudioDraft | null;
   setDraft: (f: (d: StudioDraft) => StudioDraft) => void;
@@ -104,6 +106,8 @@ export function useSwapVideo({ on, draft, setDraft, character, herSwap, add, sel
   /** CSW2: her pictures replaced for this bar only (picked in Her photos), over the character's own */
   herSwap?: Partial<HerThree>;
   add: (t: StudioTry) => void;
+  /** a refused press's try goes again (no run was made) */
+  drop: (id: string) => void;
   select: (key: string) => void;
   /** the page's tries of this engine (their run ids) */
   tries: readonly string[];
@@ -144,8 +148,12 @@ export function useSwapVideo({ on, draft, setDraft, character, herSwap, add, sel
   const send = async (body: ReturnType<typeof videoSwapBody>) => {
     add({ id: body.id, at: Date.now(), model: CHARACTER_SWAP_VIDEO, template: null, original: null });
     select(body.id);
-    const why = await startVideoSwap(body as unknown as Record<string, unknown>);
-    if (why) toast({ kind: "err", title: "Not sent", detail: why });
+    const no = await startVideoSwap(body as unknown as Record<string, unknown>);
+    if (!no) return true;
+    if (!no.made) drop(body.id);
+    toast({ kind: "err", title: "Not sent", detail: no.why });
+    // a refusal is the same for the next try: the press stops there
+    return no.made;
   };
 
   const generate = async () => {
@@ -154,7 +162,7 @@ export function useSwapVideo({ on, draft, setDraft, character, herSwap, add, sel
     setSending(true);
     try {
       for (let i = 0; i < tries; i++) {
-        await send(videoSwapBody({ id: crypto.randomUUID(), reel: reel!, characterId: draft.characterId!, her, expressions: expressions!, quality: settings.quality, cutout: "bria", stop, seconds }));
+        if (!(await send(videoSwapBody({ id: crypto.randomUUID(), reel: reel!, characterId: draft.characterId!, her, expressions: expressions!, quality: settings.quality, cutout: "bria", stop, seconds })))) break;
       }
     } finally {
       setSending(false);

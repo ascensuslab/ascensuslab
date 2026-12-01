@@ -24,7 +24,7 @@ import { startSwap } from "./useSwapViews";
 
 type Opt = { value: string | number; label: string };
 
-export function useSwapPress({ on, draft, character, herSwap, placeSize, add, select }: {
+export function useSwapPress({ on, draft, character, herSwap, placeSize, add, drop, select }: {
   on: boolean;
   draft: StudioDraft | null;
   character: CharacterWithAssets | null;
@@ -33,6 +33,8 @@ export function useSwapPress({ on, draft, character, herSwap, placeSize, add, se
   /** the picture's size (undefined = still reading, null = none) */
   placeSize: { w: number; h: number } | null | undefined;
   add: (t: StudioTry) => void;
+  /** a refused press's try goes again (no run was made) */
+  drop: (id: string) => void;
   select: (key: string) => void;
 }) {
   const [options, setOptions] = useState<Opt[] | null>(null);
@@ -61,8 +63,10 @@ export function useSwapPress({ on, draft, character, herSwap, placeSize, add, se
   const send = async (body: ReturnType<typeof swapBody>, takes: number) => {
     add({ id: body.id, at: Date.now(), model: CHARACTER_SWAP, template: null, original: null, takes });
     select(`${body.id}#1`);
-    const why = await startSwap(body as unknown as Record<string, unknown>);
-    if (why) toast({ kind: "err", title: "Not sent", detail: why });
+    const no = await startSwap(body as unknown as Record<string, unknown>);
+    if (!no) return;
+    if (!no.made) drop(body.id);
+    toast({ kind: "err", title: "Not sent", detail: no.why });
   };
 
   const generate = async () => {
