@@ -372,15 +372,14 @@ export default function TrendingPage() {
   // the phone: the tab bar hides while the mode's action bar is up
   useHideTabBar(phone && selOn);
 
-  // the Trending tab's Carousels show each carousel whole: a strip of every slide
-  const strips = view === "reels" && url.tr.type === "carousel";
   const mediaOf = (m: TrendingMedia | undefined): GridRow["media"] => (m ? { kind: m.kind, url: m.url, poster_url: m.poster_url } : null);
   const tiles: GridRow[] = shown.map((r) => ({
     id: r.item.id,
     t: tileOf(r, char, chars, { phone, library: view === "library" }),
     media: mediaOf(r.item.media[0]),
     pick: pick(r),
-    ...(strips && r.item.type === "carousel" ? { slides: r.item.media.slice(1).map(mediaOf) } : {}),
+    // a carousel steps through all its slides in its tile
+    ...(r.item.type === "carousel" && r.item.media.length > 1 ? { slides: r.item.media.map(mediaOf) } : {}),
   }));
   const todoN = view === "library" ? rows.filter((r) => statusOfRow(r, libChar) === "todo").length : todoCount(rows, url.tr, trChar);
   const counts = countsOf(rows, now);
@@ -566,8 +565,7 @@ export default function TrendingPage() {
   const scroller = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (!openKey) return;
-    const tileOfKey = (k: string) => scroller.current?.querySelector(`.tr-tile[data-id="${CSS.escape(k)}"]`);
-    (tileOfKey(openKey) ?? tileOfKey(openKey.split("#")[0]))?.scrollIntoView({ block: "nearest" });
+    scroller.current?.querySelector(`.tr-tile[data-id="${CSS.escape(openKey.split("#")[0])}"]`)?.scrollIntoView({ block: "nearest" });
   }, [openKey]);
 
   // ── the controls ──
@@ -994,13 +992,11 @@ export default function TrendingPage() {
         shape={phone ? "rows" : prefs.shape}
         phone={phone}
         openKey={openKey ? openKey.split("#")[0] : null}
-        strips={strips}
-        openSlideKey={openKey}
-        onOpenSlide={setOpenKey}
         library={view === "library"}
         select={selOn}
         selected={selected}
         onOpen={setOpenKey}
+        onOpenAt={setOpenKey}
         onToggle={onToggle}
         onHold={selKey ? holdSelect : undefined}
         onPaint={selKey ? paintPick : undefined}

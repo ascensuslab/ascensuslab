@@ -32,10 +32,9 @@
 // day — apart from the top tag (who added the trend to the app).
 // Saved: a reel in one of the user's Saved folders wears a small white bookmark under the duration (tooltip "Saved" /
 // "Saved in 2 folders").
-// Strips (the Trending tab's Carousels): a carousel is shown whole — one strip per carousel, the strip's own grid of the
-// page's column count, stretched to the longest carousel shown so each stays on one line): slide 1 is the usual tile (its tags, chip, marks and the line under it), then
-// every other slide as a bare tile with its `{n}/{N}`; a slide opens the lightbox at itself (key `<id>#<n>`, 0-based).
-// The phone: one strip scrolls sideways.
+// A carousel's slides (`slides`, all of them, the Trending page's carousels): the tile steps through them in place — ‹ ›
+// on hover (desktop), a sideways swipe (phone), ← → on a focused tile — with the corner reading `{n}/{N}` and a row of
+// dots at the foot; a click opens the lightbox at the slide shown (`onOpenAt`, key `<id>#<n>`, 0-based past the first).
 
 import { useRef, useState } from "react";
 import VideoStill from "@/components/ui/VideoStill";
@@ -88,10 +87,24 @@ export type TileProps = {
   canPick?: boolean;
   /** the grid's paint (TrendingReels' usePaint — null: a drag does nothing) */
   paint?: Paint | null;
+  /** a carousel's slides, the first included (2 or more: the tile steps through them) */
+  slides?: readonly TileProps["media"][];
+  /** a click on a stepped carousel opens the lightbox at the slide shown (its key; absent = onOpen) */
+  onOpenAt?: (key: string) => void;
 };
 
-export function ReelTileView({ t, id, media, square, phone, open, library, select = false, selected = false, onOpen, onToggle, onHold, onDownload, onDragStart, canPick, paint = null }: TileProps) {
+const CHEV = { prev: "M15 5l-7 7 7 7", next: "M9 5l7 7-7 7" } as const;
+
+export function ReelTileView({ t, id, media: first, square, phone, open, library, select = false, selected = false, onOpen, onToggle, onHold, onDownload, onDragStart, canPick, paint = null, slides, onOpenAt }: TileProps) {
   const sound = audibleOf(useAppVolume());
+  // a carousel's slides: the one shown (`at`), stepped in place; a swipe's click is swallowed
+  const many = slides && slides.length > 1 ? slides : null;
+  const [at, setAt] = useState(0);
+  const cur = many ? Math.min(at, many.length - 1) : 0;
+  const media = many ? (many[cur] ?? first) : first;
+  const step = (d: number) => many && setAt((cur + d + many.length) % many.length);
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const swiped = useRef(false);
   const [hover, setHover] = useState(false);
   const [audible, setAudible] = useState(false);
   const [prog, setProg] = useState(0);
@@ -164,18 +177,47 @@ export function ReelTileView({ t, id, media, square, phone, open, library, selec
         aria-pressed={pickable ? on : undefined}
         aria-disabled={select && !may ? true : undefined}
         onClick={(e) => {
+          if (swiped.current) {
+            swiped.current = false;
+            return;
+          }
+          const dir = (e.target as Element).closest?.("[data-step]")?.getAttribute("data-step");
+          if (dir) {
+            step(Number(dir));
+            return;
+          }
           if (select) {
             if (pickable) onToggle?.(id);
           } else if (pickBox && (e.target as Element).closest?.("[data-pickbox]")) onHold?.(id);
+          else if (many && onOpenAt) onOpenAt(cur ? `${id}#${cur}` : id);
           else onOpen?.(id);
         }}
         onKeyDown={
-          pickBox
+          pickBox || many
             ? (e) => {
-                // Space picks (the mode on with this tile), Enter opens
-                if (e.key === " ") {
+                // ← → step a carousel; Space picks (the mode on with this tile), Enter opens
+                if (many && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+                  e.preventDefault();
+                  step(e.key === "ArrowLeft" ? -1 : 1);
+                } else if (pickBox && e.key === " ") {
                   e.preventDefault();
                   onHold?.(id);
+                }
+              }
+            : undefined
+        }
+        onTouchStart={many ? (e) => (swipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }) : undefined}
+        onTouchEnd={
+          many
+            ? (e) => {
+                const s0 = swipe.current;
+                swipe.current = null;
+                if (!s0) return;
+                const dx = e.changedTouches[0].clientX - s0.x;
+                const dy = e.changedTouches[0].clientY - s0.y;
+                if (Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+                  swiped.current = true;
+                  step(dx < 0 ? 1 : -1);
                 }
               }
             : undefined
@@ -225,8 +267,27 @@ export function ReelTileView({ t, id, media, square, phone, open, library, selec
         {(t.corner || (playing && sound)) && (
           <span className="tr-dur">
             {playing && sound && <Svg d={audible ? SPEAKER_PATH.on : SPEAKER_PATH.off} size={13} sw={2} cls="spk" />}
-            {t.corner}
+            {many ? `${cur + 1}/${many.length}` : t.corner}
           </span>
+        )}
+        {many && (
+          <>
+            {!phone && (
+              <>
+                <span className="tr-step prev" data-step="-1" title={TR_COPY.prevSlide} aria-hidden="true">
+                  <Svg d={CHEV.prev} size={14} sw={2.4} />
+                </span>
+                <span className="tr-step next" data-step="1" title={TR_COPY.nextSlide} aria-hidden="true">
+                  <Svg d={CHEV.next} size={14} sw={2.4} />
+                </span>
+              </>
+            )}
+            <span className="tr-dots" aria-hidden="true">
+              {many.map((_, i) => (
+                <i key={i} className={i === cur ? "on" : undefined} />
+              ))}
+            </span>
+          </>
         )}
         {t.saved > 0 && (
           <span className="tr-bm" title={TR_COPY.savedTip(t.saved)} aria-label={TR_COPY.savedTip(t.saved)} data-saved-mark>
@@ -305,50 +366,14 @@ export function ReelTileView({ t, id, media, square, phone, open, library, selec
   );
 }
 
-/** one more slide of a carousel strip (a bare tile: the picture and its `{n}/{N}`); `n` = its 0-based index */
-function SlideTile({ id, n, total, media, open, off, onOpen }: { id: string; n: number; total: number; media: NonNullable<TileProps["media"]>; open: boolean; off: boolean; onOpen?: (key: string) => void }) {
-  const key = `${id}#${n}`;
-  return (
-    <div className={`tr-cell tr-slide${off ? " off" : ""}`}>
-      <button
-        type="button"
-        className={`tr-tile${open ? " open" : ""}`}
-        data-id={key}
-        style={{ aspectRatio: "3 / 4" }}
-        aria-label={TR_COPY.openSlide(n + 1, total)}
-        aria-disabled={off ? true : undefined}
-        onClick={off ? undefined : () => onOpen?.(key)}
-      >
-        {media.kind === "image" ? (
-          // eslint-disable-next-line @next/next/no-img-element -- the agency's picture, lazy; never re-encoded
-          <img className="tr-media" src={media.url} alt="" loading="lazy" decoding="async" />
-        ) : (
-          <VideoStill src={media.url} poster={media.poster_url} thumbWidth={400} className="tr-media" />
-        )}
-        <span className="tr-shade t" aria-hidden="true" />
-        <span className="tr-dur">
-          {n + 1}/{total}
-        </span>
-      </button>
-    </div>
-  );
-}
-
-/** `pick`: Select mode may pick it (absent = the tile's default rule); `slides` = a carousel's slides past the first
- *  (strips only) */
-export type GridRow = { id: string; t: ReelTile; media: TileProps["media"]; pick?: boolean; slides?: TileProps["media"][] };
+/** `pick`: Select mode may pick it (absent = the tile's default rule) */
+export type GridRow = { id: string; t: ReelTile; media: TileProps["media"]; pick?: boolean; slides?: TileProps["slides"] };
 
 /** the tile's media under the pointer (its data-id — the line under the media is not the tile) */
 const tileIdOf = (el: Element): string | null => el.closest(".tr-tile[data-id]")?.getAttribute("data-id") ?? null;
 
-export default function TrendingReels({ rows, cols, shape, phone, openKey, library = false, select = false, selected, onOpen, onToggle, onHold, onPaint, onDownload, onDragStart, strips = false, openSlideKey = null, onOpenSlide }: {
+export default function TrendingReels({ rows, cols, shape, phone, openKey, library = false, select = false, selected, onOpen, onOpenAt, onToggle, onHold, onPaint, onDownload, onDragStart }: {
   rows: readonly GridRow[];
-  /** each row as a strip of all its slides (the Trending tab's Carousels) */
-  strips?: boolean;
-  /** the lightbox's whole key (`<id>#<n>` past slide 1) — strips mark the open slide by it */
-  openSlideKey?: string | null;
-  /** a strip's slide past the first opens the lightbox at its key */
-  onOpenSlide?: (key: string) => void;
   /** the desktop's column count (9 · 8 · 7 · 6 · 5 · 4) */
   cols: number;
   shape: "rows" | "square";
@@ -359,6 +384,8 @@ export default function TrendingReels({ rows, cols, shape, phone, openKey, libra
   select?: boolean;
   selected?: ReadonlySet<string>;
   onOpen: (id: string) => void;
+  /** a stepped carousel opens the lightbox at the slide shown (its key) */
+  onOpenAt?: (key: string) => void;
   onToggle?: (id: string) => void;
   /** a hold outside Select mode (undefined = the view has no Select mode) */
   onHold?: (id: string) => boolean | void;
@@ -377,53 +404,31 @@ export default function TrendingReels({ rows, cols, shape, phone, openKey, libra
   // the phone's corner control carries Rows / Squares on Saved — the 2-up grid crops to 1:1 too (Trending's phone
   // passes rows: it has no shape tool there)
   const square = shape === "square";
-  const tile = (r: GridRow, open: boolean) => (
-    <ReelTileView
-      key={r.id}
-      t={r.t}
-      id={r.id}
-      media={r.media}
-      square={square && !strips}
-      phone={phone}
-      open={open}
-      library={library}
-      select={select}
-      selected={!!selected?.has(r.id)}
-      onOpen={onOpen}
-      onToggle={onToggle}
-      onHold={onHold}
-      onDownload={onDownload}
-      onDragStart={onDragStart}
-      canPick={r.pick}
-      paint={paint}
-    />
-  );
-  const colStyle = phone ? undefined : { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` };
-  if (strips) {
-    // one line per carousel: the columns stretch to the longest carousel shown, so every strip keeps one slide size
-    const longest = rows.reduce((n, r) => Math.max(n, (r.slides?.length ?? 0) + 1), 1);
-    const stripStyle = phone ? undefined : { gridTemplateColumns: `repeat(${Math.max(cols, longest)}, minmax(0, 1fr))` };
-    return (
-      <div className={`tr-grid tr-strips${phone ? " phone" : ""}`}>
-        {rows.map((r) => {
-          const slides = r.slides ?? [];
-          const total = slides.length + 1;
-          const off = select && !(r.pick ?? !r.t.carousel);
-          return (
-            <div key={r.id} className="tr-strip" style={stripStyle} data-strip={r.id}>
-              {tile(r, openSlideKey === r.id)}
-              {slides.map((m, i) =>
-                m?.url ? <SlideTile key={i} id={r.id} n={i + 1} total={total} media={m} open={openSlideKey === `${r.id}#${i + 1}`} off={off} onOpen={onOpenSlide} /> : null,
-              )}
-            </div>
-          );
-        })}
-      </div>
-    );
-  }
   return (
-    <div className={`tr-grid${phone ? " phone" : ""}${square ? " square" : ""}`} style={colStyle}>
-      {rows.map((r) => tile(r, r.id === openKey))}
+    <div className={`tr-grid${phone ? " phone" : ""}${square ? " square" : ""}`} style={phone ? undefined : { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+      {rows.map((r) => (
+        <ReelTileView
+          key={r.id}
+          t={r.t}
+          id={r.id}
+          media={r.media}
+          square={square}
+          phone={phone}
+          open={r.id === openKey}
+          library={library}
+          select={select}
+          selected={!!selected?.has(r.id)}
+          onOpen={onOpen}
+          onToggle={onToggle}
+          onHold={onHold}
+          onDownload={onDownload}
+          onDragStart={onDragStart}
+          canPick={r.pick}
+          paint={paint}
+          slides={r.slides}
+          onOpenAt={onOpenAt}
+        />
+      ))}
     </div>
   );
 }
