@@ -78,6 +78,7 @@ export const TR_COPY = {
   queued: "Queued",
   queuedTip: (run: string, name: string | null) => (name ? `Queued in run ${run}, for ${name}` : `Queued in run ${run}`),
   openOriginal: "Open original",
+  openSlide: (n: number, total: number) => `Open slide ${n} of ${total}`,
   downloadOriginal: "Download original",
   openTile: (handle: string) => `Open ${handle}`,
   forTip: (name: string) => `For ${name}`,
