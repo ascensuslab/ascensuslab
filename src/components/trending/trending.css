@@ -110,6 +110,15 @@
 /* SV1 (2026-10-19): the Saved bookmark — under the duration, white like the other marks on the media */
 .tr-bm{position:absolute;z-index:3;right:7px;top:28px;display:flex;color:#fff;filter:drop-shadow(0 1px 2px rgba(0,0,0,.55));pointer-events:auto}
 .tr-cell[draggable="true"]{cursor:grab}
+/* Strips (the Trending tab's Carousels): one strip per carousel, every slide shown — the strip is the page's grid, stretched
+   to the longest carousel shown (one line each); a hairline between carousels. The phone: one strip scrolls sideways, 2.3 slides in view. */
+.tr-strips{gap:0}
+.tr-strip{display:grid;gap:2px;align-items:start;padding:2px 0 4px}
+.tr-strip+.tr-strip{border-top:1px solid var(--m-edge);padding-top:6px}
+.tr-slide .tr-tile{cursor:zoom-in}
+/* a long carousel makes the slides narrow: the who-added tag keeps the name and drops the day */
+.tr-strip .tr-tile{container-type:inline-size}
+@container (max-width:175px){.tr-strip .tr-rg .by .dt{display:none}.tr-strip .tr-rg{white-space:nowrap}}
 /* Saved (team mode): who saved it and the day — bottom-left after the network glyph, the who-added tag's white with a
    bookmark so the two people read apart; a long name gives way, the date stays, the Done mark keeps its corner */
 .tr-sv{position:absolute;z-index:3;left:30px;bottom:8px;max-width:calc(100% - 38px);box-sizing:border-box;height:16px;padding:0 5px 0 4px;border-radius:3px;
@@ -416,3 +425,10 @@
 .tr-adddlg .tr-addlinks{height:132px;margin-top:14px;resize:vertical;font-size:12.5px}
 .tr-adddlg .tr-addnote{margin-top:8px;height:36px}
 .tr-adddlg p.tr-addwarn{margin-top:6px;font-size:12px;color:var(--text-3)}
+
+@media (max-width:700px){
+  .tr-grid.tr-strips.phone{grid-template-columns:minmax(0,1fr)}
+  .tr-strips.phone .tr-strip{grid-auto-flow:column;grid-auto-columns:43%;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none}
+  .tr-strips.phone .tr-strip::-webkit-scrollbar{display:none}
+  .tr-strips.phone .tr-strip>.tr-cell{scroll-snap-align:start}
+}
