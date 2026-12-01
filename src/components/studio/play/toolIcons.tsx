@@ -44,6 +44,13 @@ export const ToolIcon = {
       <path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.5v3h-3" />
     </svg>
   ),
+  /** a pen over a stroke: Draw (DT1) */
+  draw: (s = 14) => (
+    <svg width={s} height={s} viewBox="0 0 16 16" {...P} aria-hidden>
+      <path d="M10.5 2.5l3 3L6 13H3v-3z" />
+      <path d="M9 4l3 3" />
+    </svg>
+  ),
   /** two pages: copy */
   copy: (s = 14) => (
     <svg width={s} height={s} viewBox="0 0 16 16" {...P} aria-hidden>

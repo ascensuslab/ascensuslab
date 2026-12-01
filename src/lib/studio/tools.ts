@@ -2,28 +2,32 @@
 // map and Prompt are picks of the Engine menu ("tool:<key>" in the page's draft). The page stays; the bar asks for
 // what the tool needs; what it makes is a try like any other. Cut-out, Depth map and Prompt are this morning's
 // helper runs (one-step runs stamped params.studio.page "helper", src/lib/studio/helperTools.ts and helper.ts); Keyframe
-// is free and makes no run (POST /api/blueprints/frame), so its tries are kept in the browser. Pure.
+// is free and makes no run (POST /api/blueprints/frame), so its tries are kept in the browser. DT1: Draw (shapes and
+// marks on a picture, saved as a new picture: an upload, free, no run) is the fifth; its tries are kept in the browser
+// too (lib/studio/draw.ts). Pure.
 
 import { CUTOUT, DEPTH, type ImageToolSpec } from "@/lib/studio/helperTools";
 import { DEFAULT_MODEL, type StudioPic } from "@/lib/studio/play";
 
-export type ToolKey = "keyframe" | "cutout" | "depth" | "neon";
-export const TOOL_KEYS: readonly ToolKey[] = ["keyframe", "cutout", "depth", "neon"];
+export type ToolKey = "keyframe" | "cutout" | "depth" | "neon" | "draw";
+export const TOOL_KEYS: readonly ToolKey[] = ["keyframe", "cutout", "depth", "neon", "draw"];
 export const toolId = (k: ToolKey) => `tool:${k}`;
 /** the tool an engine id names ("tool:cutout" → "cutout"), else null */
 export function toolKeyOf(id: string | null | undefined): ToolKey | null {
-  const m = /^tool:(keyframe|cutout|depth|neon)$/.exec(id ?? "");
+  const m = /^tool:(keyframe|cutout|depth|neon|draw)$/.exec(id ?? "");
   return m ? (m[1] as ToolKey) : null;
 }
 export const isToolEngine = (id: string | null | undefined): boolean => toolKeyOf(id) !== null;
+/** the tools that are free and make no run: their tries are kept in the browser (Keyframe's frames, Draw's pictures) */
+export const isBrowserTool = (k: ToolKey | null | undefined): k is "keyframe" | "draw" => k === "keyframe" || k === "draw";
 
-export const TOOL_NAME: Readonly<Record<ToolKey, string>> = { keyframe: "Keyframe", cutout: "Cut-out", depth: "Depth map", neon: "Prompt" };
+export const TOOL_NAME: Readonly<Record<ToolKey, string>> = { keyframe: "Keyframe", cutout: "Cut-out", depth: "Depth map", neon: "Prompt", draw: "Draw" };
 /** the picture tools' specs (this morning's: their models, the default first) */
 export const IMAGE_TOOL_SPEC: Readonly<Record<"cutout" | "depth", ImageToolSpec>> = { cutout: CUTOUT, depth: DEPTH };
 /** the price shown on the tool's button (the handoff's section 10; the app's estimate replaces it once read) */
-export const TOOL_PRICE: Readonly<Record<ToolKey, number>> = { keyframe: 0, cutout: 0.02, depth: 0.002, neon: 0.05 };
+export const TOOL_PRICE: Readonly<Record<ToolKey, number>> = { keyframe: 0, cutout: 0.02, depth: 0.002, neon: 0.05, draw: 0 };
 /** the tool's one black button */
-export const TOOL_VERB: Readonly<Record<ToolKey, string>> = { keyframe: "Take this frame", cutout: "Cut out", depth: "Make the depth map", neon: "Write" };
+export const TOOL_VERB: Readonly<Record<ToolKey, string>> = { keyframe: "Take this frame", cutout: "Cut out", depth: "Make the depth map", neon: "Write", draw: "Save" };
 
 /** a run's params.studio → the tool that made it (this morning's helper stamps: tool "prompt" is Prompt) */
 export function toolOfStamp(v: unknown): ToolKey | null {

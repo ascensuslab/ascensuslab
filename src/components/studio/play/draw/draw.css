@@ -1,0 +1,28 @@
+/* DT1 · Draw: the Edit page's drawing surface (components/edit/edit.css, loaded with it) in the Studio's bar, as big as
+   the bar allows: the block takes the bar's height left under the engine row, the tools in one strip of icons over the
+   picture. On the phone the Edit page's own touch rows apply. Tokens only (src/app/hairline.css). */
+
+.dr-block{flex:1 1 0;min-height:440px;display:flex;flex-direction:column}
+.dr-surface{flex:1;min-height:0;display:flex;flex-direction:column;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--m-edge-2);overflow:hidden}
+.dr-surface .ed-draw{flex:1;min-height:0}
+.dr-surface .ed-tools .lb,.dr-surface .ed-tools .sp{display:none}
+.dr-surface .ed-stage{padding:10px}
+.dr-surface .ed-acts .bp-hbtn svg,.dr-surface .ed-addpic svg{flex:none}
+.dr-rm{color:var(--m-mute)}
+.dr-rm:hover{color:var(--m-ink)}
+
+@media (min-width:701px){
+  .dr-surface .ed-tools{gap:4px;padding:6px}
+  .dr-surface .ed-seg button{width:28px;padding:0}
+  .dr-surface .ed-seg.sizes button{width:24px}
+  .dr-surface .ed-color{width:var(--h-ctl);padding:0;justify-content:center}
+  .dr-surface .ed-addpic{width:var(--h-ctl);padding:0;justify-content:center}
+  .dr-surface .ed-acts{gap:2px}
+  .dr-surface .ed-acts .bp-hbtn{width:26px;padding:0;justify-content:center}
+}
+@media (max-width:700px){
+  .dr-block{flex:none;height:min(76dvh,640px);min-height:0}
+  .dr-surface .ed-tools{gap:6px;padding:8px}
+  .dr-surface .ed-addpic .lb{display:none}
+  .dr-surface .ed-addpic{width:38px;padding:0;justify-content:center}
+}

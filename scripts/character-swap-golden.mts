@@ -28,6 +28,9 @@
 //   H  the Prompt tool (the owner, 11:44Z): one built-in, "Swap · Body match" = the recipe's own Neon call (neonFields),
 //      its inputs in order (the picture, her bust, her body) and why Write is off; the slice-2 built-ins gone (a copy of
 //      one hidden, the account's own kept); the tool is "Prompt"; the Engine menu lists Tools after the models (12-01 12:57Z)
+//   DT the Draw tool (DT1, the owner 13:04Z): a fifth tool "Draw" (Free, Save), pickable in the Image Studio, listed in
+//      the Video Studio; its draft (the picture and its marks) and its tries read back (kept in the browser like
+//      Keyframe's, whose key is unchanged); the bar reuses the Edit page's MarkCanvas and markedFile; its try's Next row
 //   npm run character-swap:golden        exit 0 = all passed; otherwise the failures, exit 1
 import { definition, SWAP_DEPTH, SWAP_MODEL, SWAP_NEON, SWAP_SAM } from "@/lib/characterSwap/definition";
 import { ARIA_SWAP_LOOK, LOOK_KEYS, SEED_LOOKS, checkLook, lookOf, readStoredLook } from "@/lib/characterSwap/look";
@@ -52,7 +55,8 @@ import { newDraft, openedDraft } from "@/lib/studio/play";
 import { APP_WORDS } from "@/lib/activityWords";
 import { readFileSync } from "node:fs";
 import { BUILTINS, BUILTIN_IDS, fillTemplate, mergeTemplates, newHelperDraft, readHelperTemplate, recipeCall, recipeDefinition, templateInputs } from "@/lib/studio/helper";
-import { TOOL_NAME } from "@/lib/studio/tools";
+import { FRAME_TRIES_MAX, TOOL_KEYS, TOOL_NAME, TOOL_PRICE, TOOL_VERB, isBrowserTool, readFrameTries, toolId, toolKeyOf } from "@/lib/studio/tools";
+import { DRAW_TRIES_MAX, NEW_DRAW, drawOn, drawPic, isDrawTry, marksWord, readDrawDraft, readDrawTries } from "@/lib/studio/draw";
 
 let pass = 0;
 const fails: string[] = [];
@@ -423,6 +427,37 @@ const pics = readFileSync("src/components/studio/play/swap/SwapPics.tsx", "utf8"
 ok(/<SwapPics\b/.test(page) && !/SwapBlock|SwapVideoBlock|cs-her/.test(page + readFileSync("src/components/studio/play/swap/SwapBar.tsx", "utf8")) &&
   /<SlotsPanel label=/.test(pics) && /const HER_KEYS = \["face", "bust", "body"\] as const;/.test(pics) && /empty: `Drop the \$\{what\} to reproduce`/.test(pics), "S the bar: the pictures panel in fixed places (the picture, her face, bust, body)");
 ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: url \? \(\) => onHerSet\(k, null\)/.test(pics) && /aimed: true/.test(pics), "S her three: replaced or taken out for this bar (↶ puts hers back), a drop on her tile replaces it");
+
+// DT1 · the Draw tool
+{
+  ok(TOOL_KEYS.length === 5 && TOOL_KEYS[4] === "draw" && toolKeyOf("tool:draw") === "draw" && toolId("draw") === "tool:draw" && toolKeyOf("tool:drawing") === null, "DT Draw is the fifth tool, engine id tool:draw");
+  ok(TOOL_NAME.draw === "Draw" && TOOL_VERB.draw === "Save" && TOOL_PRICE.draw === 0, "DT its name, its button Save, free");
+  ok(isBrowserTool("draw") && isBrowserTool("keyframe") && !isBrowserTool("cutout") && !isBrowserTool("depth") && !isBrowserTool("neon") && !isBrowserTool(null), "DT Draw and Keyframe make no run: their tries are kept in the browser");
+  const custom = readFileSync("src/components/studio/play/engineCustom.tsx", "utf8");
+  ok(/\{ id: toolId\("neon"\)[^\n]*\n\s*\{ id: toolId\("draw"\), name: TOOL_NAME\.draw, tag: "Shapes and marks on a picture", price: "Free", icon: ToolIcon\.draw\(14\), custom: false, ready, why \}/.test(custom), "DT the Engine menu's Tools: Draw after Prompt, \"Shapes and marks on a picture\", Free, pickable in the Image Studio only");
+  const U = "https://storage.ascensuslab.com/uploads/u/p.jpg";
+  const box = { t: "rect", c: "#ff2d2d", s: "m", x1: 10, y1: 10, x2: 90, y2: 80 };
+  const kept = readDrawDraft({ v: 1, input: { url: U, kind: "image", label: "Slide 1 of 7", from: "Trending" }, marks: [box, { t: "rect", c: "red" }, { t: "text", c: "#000000", s: "l", x: 5, y: 5, text: "Hi" }] });
+  ok(kept.input?.url === U && kept.input.kind === "image" && kept.marks.length === 2 && kept.marks[0].t === "rect" && kept.marks[1].t === "text", "DT the draft read back: the picture and its good marks");
+  ok(JSON.stringify(readDrawDraft({ input: { url: "nope" }, marks: [box] })) === JSON.stringify(NEW_DRAW) && JSON.stringify(readDrawDraft(null)) === JSON.stringify(NEW_DRAW), "DT no picture, no marks");
+  ok(drawOn(kept, { url: U, kind: "image", label: "x", from: "y" }).marks.length === 2 && drawOn(kept, { url: U + "2", kind: "image", label: "", from: "" }).marks.length === 0 && drawOn(kept, null).input === null, "DT the same picture keeps its marks, a new one starts clean, Remove empties it");
+  const good = { id: "draw:1", at: 5, url: U, from: { url: U, label: "Slide 1 of 7", from: "Trending" }, marks: 5 };
+  const tries = readDrawTries([good, { ...good, id: "frame:1" }, { ...good, url: "x" }, { ...good, from: null }, "x"]);
+  ok(tries.length === 1 && tries[0].marks === 5 && isDrawTry("draw:1") && !isDrawTry("frame:1"), "DT its tries read back, anything else dropped");
+  ok(readDrawTries(Array.from({ length: 50 }, (_, i) => ({ ...good, id: `draw:${i}` }))).length === DRAW_TRIES_MAX && DRAW_TRIES_MAX === FRAME_TRIES_MAX, "DT 40 kept at most, as Keyframe's");
+  const dp = drawPic(good, 7);
+  ok(dp.url === U && dp.kind === "image" && dp.label === "Drawn" && dp.from === "Try 7" && drawPic(good, null).from === "Draw" && marksWord(1) === "1 mark" && marksWord(5) === "5 marks", "DT a drawn picture as a picture for the bar (no Frame tag)");
+  const tools = readFileSync("src/components/studio/play/tools/useTools.ts", "utf8");
+  const useDraw = readFileSync("src/components/studio/play/draw/useDraw.ts", "utf8");
+  ok(/const FRAMES_KEY = \(k: StudioKind\) => `studio-tools:frames:v1:\$\{k\}`;/.test(tools) && readFrameTries([{ id: "frame:1", at: 1, url: U, reel: { url: U, label: "", from: "" }, time: 4, length: 8 }]).length === 1, "DT Keyframe's stored key and frames read as before");
+  ok(/`studio-tools:draw:v1:\$\{k\}`/.test(useDraw) && /`studio-tools:draws:v1:\$\{k\}`/.test(useDraw) && /readKept\(DRAFT_KEY\(studio\), who\)/.test(useDraw), "DT Draw's draft and tries kept per Studio and account (CSW7), keys of its own");
+  ok(/uploadFile\(await markedFile\(input\.url, marks\), \{ library: false \}\)/.test(useDraw) && /accepts: pictureAccepts\(\)/.test(useDraw) && /key === "draw"\s*\? draw\.place/.test(tools) && /if \(key === "draw"\) return void draw\.save\(\);/.test(tools), "DT Save = the marked copy at full size, uploaded (free); its place is a picture place (a reel: the frame picker)");
+  const block = readFileSync("src/components/studio/play/draw/DrawBlock.tsx", "utf8");
+  ok(/import MarkCanvas, \{ type Placed \} from "@\/components\/edit\/MarkCanvas";/.test(block) && /<MarkCanvas\b/.test(block) && /<DrawBlock draw=\{t\.draw\}/.test(readFileSync("src/components/studio/play/tools/ToolBar.tsx", "utf8")), "DT the bar reuses the Edit page's drawing surface");
+  const tryView = readFileSync("src/components/studio/play/tools/ToolTry.tsx", "utf8");
+  ok(["Use in Character swap", "Use as a picture", "Cut-out", "Depth map", "Make a video", "Draw on it again"].every((w) => tryView.includes(`"${w}"`)) && /t\.openTool\("draw", dp\)/.test(tryView), "DT a Draw try's Next row");
+  ok(/\.\.\.tools\.frameTries, \.\.\.tools\.draw\.tries\]/.test(page), "DT Draw's tries are numbered with the rest");
+}
 
 if (fails.length) {
   console.error(`character-swap golden: ${fails.length} failed, ${pass} passed`);

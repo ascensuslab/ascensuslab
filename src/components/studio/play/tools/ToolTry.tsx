@@ -8,6 +8,7 @@
 //   Cut-out    Use as a picture · Make a video with Wan 3.0 Prime
 //   Depth map  Use as a picture (first, as img1)
 //   Neon       Use as the prompt
+//   Draw       Use in Character swap · Use as a picture · Cut-out · Depth map · Make a video · Draw on it again (DT1)
 // Running: no spinner — the picture given at half opacity with its 2 px bar; Neon's words come in when written.
 // Also the tile of Your tries for a tool try (a frame, a cut-out on the checkerboard, a depth map, a tile of small text).
 
@@ -15,7 +16,8 @@ import { useState, type CSSProperties, type ReactNode } from "react";
 import { DownloadButton, Icon } from "@/components/blueprints/bits";
 import { cancelRun } from "@/lib/workflows/client";
 import { toast } from "@/components/ui/feedback";
-import { IMAGE_TOOL_SPEC, TOOL_NAME, TOOL_PRICE, framePic, hundredthClock, lengthClock, wordCount, type FrameTry, type ToolKey } from "@/lib/studio/tools";
+import { IMAGE_TOOL_SPEC, TOOL_NAME, TOOL_PRICE, framePic, hundredthClock, isBrowserTool, lengthClock, wordCount, type FrameTry, type ToolKey } from "@/lib/studio/tools";
+import { drawPic, marksWord, type DrawTry } from "@/lib/studio/draw";
 import type { StudioPic } from "@/lib/studio/play";
 import { Media } from "../shared";
 import { ToolIcon } from "../toolIcons";
@@ -96,11 +98,13 @@ export default function ToolTry(p: ToolTryProps) {
   const { t, tool, no } = p;
   const [copied, setCopied] = useState(false);
   const frame: FrameTry | undefined = tool === "keyframe" ? t.frameById.get(p.id) : undefined;
-  const view: ToolView | undefined = tool === "keyframe" ? undefined : t.viewOf(p.id);
-  const done = tool === "keyframe" ? !!frame : view?.status === "done";
+  // DT1: a drawn picture, kept in the browser like a frame
+  const drawn: DrawTry | undefined = tool === "draw" ? t.draw.byId.get(p.id) : undefined;
+  const view: ToolView | undefined = isBrowserTool(tool) ? undefined : t.viewOf(p.id);
+  const done = tool === "keyframe" ? !!frame : tool === "draw" ? !!drawn : view?.status === "done";
   const failed = view?.status === "failed";
-  const running = tool !== "keyframe" && !done && !failed;
-  const result = frame?.url ?? (tool !== "neon" ? (view?.url ?? null) : null);
+  const running = !isBrowserTool(tool) && !done && !failed;
+  const result = frame?.url ?? drawn?.url ?? (tool !== "neon" ? (view?.url ?? null) : null);
   const words = tool === "neon" ? (view?.text ?? null) : null;
   const helperStamp = view?.helper ?? null;
   const name = TOOL_NAME[tool];
@@ -121,6 +125,10 @@ export default function ToolTry(p: ToolTryProps) {
     if (frame) {
       t.openTool("keyframe", { url: frame.reel.url, kind: "video", label: frame.reel.label, from: frame.reel.from });
       t.setAt(frame.time);
+    } else if (drawn) {
+      // its marks are not kept: the picture it was drawn on, to draw again
+      t.openTool("draw", { url: drawn.from.url, kind: "image", label: drawn.from.label, from: drawn.from.from });
+      return toast({ kind: "ok", title: `Try ${no}'s picture is back in Draw`, detail: "The picture it was drawn on, without the marks." });
     } else if ((tool === "cutout" || tool === "depth") && view?.input) {
       t.openTool(tool, { url: view.input.input.url, kind: "image", label: "Picture", from: `Try ${no}` });
       t.setModel(tool, view.input.model);
@@ -183,7 +191,7 @@ export default function ToolTry(p: ToolTryProps) {
   // ── the side column ──
   const modelName = (k: "cutout" | "depth") => IMAGE_TOOL_SPEC[k].models.find((m) => m.id === view?.input?.model)?.name ?? IMAGE_TOOL_SPEC[k].models[0].name;
   const madeWith =
-    tool === "keyframe" ? `${name} · free`
+    isBrowserTool(tool) ? `${name} · free`
     : tool === "neon" ? `${name} · ${t.helper.llms?.find((m) => m.modelId === helperStamp?.model)?.name ?? (helperStamp?.model === "google/gemini-4-neon" || !helperStamp ? "Gemini 4 Neon" : helperStamp.model)} · ≈ ${usdShort(TOOL_PRICE.neon)}`
     : `${name} · ${modelName(tool)} · ${usdShort(TOOL_PRICE[tool])}`;
   const lookName = t.helper.character?.name ?? "Her";
@@ -198,6 +206,11 @@ export default function ToolTry(p: ToolTryProps) {
       {frame ? (
         <Sec k="From">
           <FromPic url={frame.reel.url} kind="video" title={fromWords(frame.reel, "reel")} line={`At ${hundredthClock(frame.time)} of ${lengthClock(frame.length)}`} />
+        </Sec>
+      ) : null}
+      {drawn ? (
+        <Sec k="From">
+          <FromPic url={drawn.from.url} title={fromWords(drawn.from, "picture")} line={`${marksWord(drawn.marks)} drawn on it`} />
         </Sec>
       ) : null}
       {view?.input ? (
@@ -237,6 +250,18 @@ export default function ToolTry(p: ToolTryProps) {
         <NextBtn icon={<span className="tl-own">{ToolIcon.swap(11)}</span>} label="Use in Character swap" onClick={() => t.useInSwap(fp)} />
         <NextBtn icon={p.inPictures(fp.url) ? Icon.check(12) : Icon.plus(12)} label={p.inPictures(fp.url) ? "In the pictures" : "Use as a picture"} onClick={() => t.useAsPicture(fp, false)} />
         <NextBtn icon={ToolIcon.depth(13)} label="Depth map" onClick={() => t.openTool("depth", fp)} />
+      </>
+    );
+  } else if (done && tool === "draw" && drawn) {
+    const dp = drawPic(drawn, no);
+    next = (
+      <>
+        <NextBtn icon={<span className="tl-own">{ToolIcon.swap(11)}</span>} label="Use in Character swap" onClick={() => t.useInSwap(dp)} />
+        <NextBtn icon={p.inPictures(dp.url) ? Icon.check(12) : Icon.plus(12)} label={p.inPictures(dp.url) ? "In the pictures" : "Use as a picture"} onClick={() => t.useAsPicture(dp, false)} />
+        <NextBtn icon={ToolIcon.cutout(13)} label="Cut-out" onClick={() => t.openTool("cutout", dp)} />
+        <NextBtn icon={ToolIcon.depth(13)} label="Depth map" onClick={() => t.openTool("depth", dp)} />
+        <NextBtn icon={Icon.film(13)} label="Make a video" onClick={() => p.onMakeVideo(dp.url)} />
+        <NextBtn icon={ToolIcon.draw(13)} label="Draw on it again" onClick={() => t.openTool("draw", dp)} />
       </>
     );
   } else if (done && result && tool === "cutout") {
@@ -295,6 +320,10 @@ export function ToolTile({ id, tool, t }: { id: string; tool: ToolKey; t: ToolsA
     const f = t.frameById.get(id);
     return f ? <Media url={f.url} kind="image" /> : <span className="x">Gone</span>;
   }
+  if (tool === "draw") {
+    const d = t.draw.byId.get(id);
+    return d ? <Media url={d.url} kind="image" /> : <span className="x">Gone</span>;
+  }
   const v = t.viewOf(id);
   if (v?.status === "failed") return <span className="x">Failed</span>;
   if (tool === "neon") {
@@ -321,4 +350,4 @@ export function ToolTile({ id, tool, t }: { id: string; tool: ToolKey; t: ToolsA
   );
 }
 /** whether a tool try is still working (the page's clock ticks while one is) */
-export const toolWorking = (t: ToolsApi, id: string, tool: ToolKey): boolean => tool !== "keyframe" && t.viewOf(id)?.status !== "done" && t.viewOf(id)?.status !== "failed";
+export const toolWorking = (t: ToolsApi, id: string, tool: ToolKey): boolean => !isBrowserTool(tool) && t.viewOf(id)?.status !== "done" && t.viewOf(id)?.status !== "failed";
