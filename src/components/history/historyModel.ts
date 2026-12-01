@@ -70,8 +70,6 @@ export type HistRun = {
   live: boolean;
   /** a workflow run paused before its paid step (it waits for continue_run — the agent's): not live, its own word */
   paused?: boolean;
-  /** RP1: what a paused run waits on, when it is not the agent (a Reels batch waits on its cut-outs' check) */
-  pausedWords?: string;
   /** what it spent so far (the key + the app); 0 = shown nowhere */
   spentUsd: number;
   /** a single failed run's error, verbatim (shown inline) */
@@ -189,13 +187,10 @@ export type RowCells = {
 
 /** a paused run's state cell (the run view has the rest) */
 export const PAUSED_WORDS = "Paused · waiting for the agent";
-/** RP1 (2026-11-30): a batch started from Reels (params.source "reels") pauses at its cut-outs for a person's check on
- *  the Reels page, not for the agent (Bartolic, 11:23Z: "why are some aria reel paused waiting for agent???") */
-export const REELS_PAUSED_WORDS = "Paused at the cut-outs · check them on Reels";
 export function rowCells(r: HistRun): RowCells {
   const multi = r.items > 1;
   const total = Math.max(1, r.items);
-  const ok = r.paused ? r.pausedWords ?? PAUSED_WORDS : multi ? (r.live ? `${r.done} of ${r.items} finished` : `${r.done} finished`) : r.failed ? "Failed" : r.live ? `${r.done} of 1 finished` : "Finished";
+  const ok = r.paused ? PAUSED_WORDS : multi ? (r.live ? `${r.done} of ${r.items} finished` : `${r.done} finished`) : r.failed ? "Failed" : r.live ? `${r.done} of 1 finished` : "Finished";
   const bad = multi ? (r.failed ? `· ${r.failed} failed` : "") : r.failed && r.error ? `· ${r.error}` : "";
   const spent = money(r.spentUsd);
   return {
@@ -450,8 +445,6 @@ export type WfRunLite = {
   startedBy?: string;
   /** the handle of the agency reel its clip was copied from (reelIdOfClip, then trending_items); absent = none */
   reel?: string | null;
-  /** params.source — who started it ("reels" = the Reels page or its launcher); absent = not read */
-  source?: string;
 };
 /** a batch's child */
 export type KidLite = { id: string; parent_run_id: string; item_index: number | null; status: string; error: string | null };
@@ -579,7 +572,6 @@ export function runFromWorkflow(r: WfRunLite, kids: readonly KidLite[], gens: re
     running,
     live,
     paused,
-    ...(paused && r.source === "reels" ? { pausedWords: REELS_PAUSED_WORDS } : {}),
     spentUsd: runSpent(r.cost),
     error: !batch && r.status === "failed" ? plainError(r.error) : null,
     tiles,

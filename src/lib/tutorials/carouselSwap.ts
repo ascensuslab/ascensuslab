@@ -90,7 +90,7 @@ export const CAROUSEL_SWAP: Tutorial = {
           "text": "A handheld phone photo taken by someone else at eye level, angled straight on, frames a young adult woman in her early twenties from the hips up in an underground parking garage. She has long, straight, sleek dark black hair with a middle parting, no waves or curls, and a very large, full natural bust under her clothes, her chest covered. She wears a fitted dark gray leather strapless corset with silver studs along the neckline, front clasps, and hem, low-rise light-blue denim jeans, and an unzipped heather gray fleece hoodie slipping off both shoulders. Facing forward with her head tilted slightly right, she rests her right hand across her forehead while her left hand sits by her hip. Her expression is relaxed, with neutral eyebrows, softly closed lips, and eyes gazing directly at the camera. Behind her are a gray concrete floor, off-white concrete walls with a green stripe, a gray metal door, a utility box, and overhead pipes. Moderate, neutral overhead fluorescent lighting casts soft downward shadows under her chin and arms."
         }
       ],
-      "byHand": "Playground, Gemini Neon, attach the picture, paste the prompt.",
+      "byHand": "Studio, helper box › Prompt, Gemini 4 Neon, template \"Describe the frame, with her look\" (this prompt word for word, with no note): add the picture, Write the prompt.",
       "check": "The answer is one full paragraph; if it stops mid-sentence, run it again.",
       "usd": 0.062619,
       "note": "This test run did not log how long Neon took."
@@ -132,7 +132,7 @@ export const CAROUSEL_SWAP: Tutorial = {
           "h": 2048
         }
       ],
-      "byHand": "Playground, Depth Anything V2 on the same picture.",
+      "byHand": "Studio, helper box › Depth, Depth Anything V2: the same picture, Make the depth map.",
       "usd": 0.002,
       "took": 25.9
     },
@@ -205,7 +205,7 @@ export const CAROUSEL_SWAP: Tutorial = {
           "h": 2368
         }
       ],
-      "byHand": "Image Studio, Seedream 5.5, pictures in this order: depth map, face, bust grey, body circle grey; one take.",
+      "byHand": "Studio › Image, Seedream 5.5 (edit), pictures in this order: depth map, face, bust grey, body circle grey; one take.",
       "check": "Her face, her hair rule, the source's framing, no text.",
       "usd": 0.0536,
       "took": 41.7,

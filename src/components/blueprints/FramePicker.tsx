@@ -2,12 +2,11 @@
 
 // The Reel tab's frame picker: the reel big (a click plays / pauses), and under it a filmstrip timeline — tap or drag
 // anywhere on it to land on that moment, the playhead follows — with one-frame steps (the buttons, ← / →; Shift = 10
-// frames; Space plays). The frames already taken sit on the strip as marks. The filmstrip is drawn from a second,
-// hidden copy of the reel (seeked through once, each still painted into its own canvas: no pixels are read back, so
-// the storage needs no CORS).
+// frames; Space plays). The frames already taken sit on the strip as marks. The filmstrip: ui/useFilmstrip.ts.
 
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "./bits";
+import { useFilmstrip } from "@/components/ui/useFilmstrip";
 
 const FPS = 30;
 const TILE_W = 40;
@@ -38,57 +37,8 @@ export default function FramePicker({ url, poster, onVideo, at, setAt, marks, in
   const [dur, setDur] = useState(0);
   const [playing, setPlaying] = useState(false);
   const strip = useRef<HTMLDivElement>(null);
-  const canvases = useRef<(HTMLCanvasElement | null)[]>([]);
-  const [count, setCount] = useState(0);
+  const { count, canvasRef } = useFilmstrip(strip, url, dur, TILE_W);
   const dragging = useRef(false);
-
-  // how many stills fit the strip's width
-  useEffect(() => {
-    const el = strip.current;
-    if (!el) return;
-    const fit = () => setCount(Math.max(6, Math.min(40, Math.round(el.clientWidth / TILE_W))));
-    fit();
-    const ro = new ResizeObserver(fit);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  // the filmstrip: a hidden copy of the reel, seeked to the middle of each tile in turn
-  useEffect(() => {
-    if (!count || !dur) return;
-    let live = true;
-    const v = document.createElement("video");
-    v.muted = true;
-    v.playsInline = true;
-    v.preload = "auto";
-    v.src = url;
-    let i = 0;
-    const draw = () => {
-      if (!live) return;
-      const c = canvases.current[i];
-      if (c && v.videoWidth) {
-        const ctx = c.getContext("2d");
-        if (ctx) {
-          const w = c.width;
-          const h = c.height;
-          const s = Math.max(w / v.videoWidth, h / v.videoHeight);
-          ctx.drawImage(v, (w - v.videoWidth * s) / 2, (h - v.videoHeight * s) / 2, v.videoWidth * s, v.videoHeight * s);
-        }
-      }
-      i++;
-      if (i < count) v.currentTime = ((i + 0.5) * dur) / count;
-    };
-    v.addEventListener("seeked", draw);
-    v.addEventListener("loadeddata", () => {
-      if (live) v.currentTime = (0.5 * dur) / count;
-    }, { once: true });
-    return () => {
-      live = false;
-      v.removeEventListener("seeked", draw);
-      v.removeAttribute("src");
-      v.load();
-    };
-  }, [url, dur, count]);
 
   const seek = useCallback(
     (t: number) => {
@@ -202,9 +152,7 @@ export default function FramePicker({ url, poster, onVideo, at, setAt, marks, in
             {Array.from({ length: count }, (_, i) => (
               <canvas
                 key={`${url}-${count}-${i}`}
-                ref={(c) => {
-                  canvases.current[i] = c;
-                }}
+                ref={canvasRef(i)}
                 width={72}
                 height={128}
               />

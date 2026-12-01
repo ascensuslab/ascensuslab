@@ -8,6 +8,9 @@
 //                    meanwhile is not touched).
 //   continueRun      a run paused by `stop_after` ("see the prompts first") → running, stop_after cleared, its task
 //                    woken; a paused batch continues every paused item. A paused run of the old engine is refused.
+//   continueItems    some items of a batch, each paused by `stop_after` → running with a NEW stop_after (null = to the
+//                    end), their tasks woken, the batch running again (Blueprint mode's Run: the reels you OK'd go on
+//                    to the next check, the rest stay). An item that is not paused is left alone and named.
 //   endOldEngineRun  a run made before every run had a recipe (no params.recipe): nothing runs it any more — it is
 //                    cancelled with WORKFLOW_WORDS.oldEngine, and its steps that never sent anything with it (the
 //                    minute tick and the run's task call it).
@@ -19,6 +22,7 @@ import { runMachine, wakeRun } from "./worker";
 
 export type CancelResult = { ok: true; sent: number } | { ok: false; status: number; error: string };
 export type ContinueResult = { ok: true; status: RunStatus } | { ok: false; status: number; error: string };
+export type ContinueItemsResult = { ok: true; continued: string[]; left: { id: string; why: string }[] } | { ok: false; status: number; error: string };
 
 const NO_RUN = "No run with that id.";
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -144,4 +148,50 @@ export async function continueRun(
   // a batch whose items all ran on: its status comes from them
   const status = run.items ? batchStatus(await readChildren(admin, run.id)).status : "running";
   return { ok: true, status };
+}
+
+export async function continueItems(
+  admin: SupabaseClient,
+  userId: string,
+  parentId: string,
+  itemIds: readonly string[],
+  stopAfter: string | null,
+  opts: { now?: () => number } = {},
+): Promise<ContinueItemsResult> {
+  const now = opts.now ?? (() => Date.now());
+  const run = await readRun(admin, parentId);
+  if (!run || run.user_id !== userId || !run.items) return { ok: false, status: 404, error: "No batch with that id." };
+  if (isTerminalRun(run.status)) return { ok: false, status: 409, error: `This batch is ${run.status} — nothing more runs in it.` };
+  if (await isOldEngineRun(admin, run)) return { ok: false, status: 409, error: WORKFLOW_WORDS.oldEngine };
+  if (stopAfter !== null && !run.definition.steps.some((s) => s.key === stopAfter)) {
+    return { ok: false, status: 400, error: `No step "${stopAfter}" in this batch's workflow.` };
+  }
+  const at = iso(now());
+  const want = new Set(itemIds);
+  const continued: WorkflowRunRow[] = [];
+  const left: { id: string; why: string }[] = [];
+  for (const kid of await readChildren(admin, run.id)) {
+    if (!want.has(kid.id)) continue;
+    want.delete(kid.id);
+    if (kid.status !== "paused") {
+      left.push({ id: kid.id, why: `It is ${kid.status}, not waiting at a check.` });
+      continue;
+    }
+    const { data, error } = await admin
+      .from("workflow_runs")
+      .update({ status: "running", stop_after: stopAfter, error: null, next_wake_at: at, updated_at: at })
+      .eq("id", kid.id)
+      .eq("status", "paused")
+      .select("id");
+    if (error) throw new Error(`workflow continue item: ${error.message}`);
+    if ((data ?? []).length) continued.push(kid);
+    else left.push({ id: kid.id, why: "It changed meanwhile." });
+  }
+  for (const id of want) left.push({ id, why: "Not in this batch." });
+  if (!continued.length) return { ok: true, continued: [], left };
+  // the batch runs again (a paused parent never advances: its items' advances would not derive it)
+  await admin.from("workflow_runs").update({ status: "running", error: null, next_wake_at: at, updated_at: at }).eq("id", run.id).eq("status", "paused");
+  for (const kid of continued) await wakeRun(kid.id, kid.user_id, null, runMachine(kid.params));
+  await wakeRun(run.id, run.user_id, null, runMachine(run.params));
+  return { ok: true, continued: continued.map((k) => k.id), left };
 }

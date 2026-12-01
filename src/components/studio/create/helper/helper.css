@@ -1,0 +1,297 @@
+/* The helper box (Create · Studio slice 2, 2026-12-01 — handoff section 4, lab.css round 9, boards CB-B1/B2/B4/B5, in the
+   app's DS1 tokens). The left box of the dock: 448 px open, 196 px folded. Its buttons follow the page's rule of one black
+   button (.hb-btn.on); the rest are outlined or bare. */
+
+.cs-box.hb{flex:none;width:448px;display:flex;flex-direction:column;gap:12px;padding:14px 16px 16px;max-height:calc(100dvh - 120px);min-height:0}
+.cs-box.hb.folded{width:196px;gap:10px;padding:12px 12px 12px 14px}
+.hb-panel{min-height:0;overflow:auto;margin:0 -16px -16px;padding:0 16px 16px}
+.hb-prompt{display:flex;flex-direction:column;gap:12px}
+
+/* the top row: the tools as one segmented row (each tab takes its share), then fold */
+.hb-top{display:flex;align-items:center;gap:8px;min-width:0}
+.hb-tabs{flex:1;min-width:0;display:flex;height:28px;padding:2px;border-radius:6px;background:var(--m-sel)}
+.hb-tabs button{appearance:none;flex:auto;min-width:0;display:flex;align-items:center;justify-content:center;gap:5px;padding:0 10px;border:0;border-radius:4px;background:transparent;
+  font-size:12.5px;font-weight:500;color:var(--m-mute);white-space:nowrap;cursor:pointer}
+.hb-tabs button:hover{color:var(--m-ink)}
+.hb-tabs button svg{flex:none}
+.hb-tabs button.on{background:var(--m-glass-3);color:var(--m-ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.15)}
+.hb-ib{appearance:none;flex:none;width:28px;height:28px;padding:0;border:0;border-radius:4px;background:transparent;color:var(--m-ink);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.hb-ib:hover{background:var(--m-sel)}
+.hb-ib.up svg{transform:rotate(180deg)}
+
+/* folded: what it runs on, then its state */
+.hb-fhd{display:flex;align-items:center;gap:8px;min-height:22px;min-width:0;margin-right:-4px}
+.hb-fname{flex:1;min-width:0;font-size:13px;font-weight:600;color:var(--m-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hb-frow{display:flex;align-items:center;gap:8px;min-height:28px;min-width:0}
+.hb-frow .sp{flex:1}
+
+/* a model's mark */
+.hb-mk{width:18px;height:18px;flex:none;border-radius:4px;display:inline-flex;align-items:center;justify-content:center;background:var(--m-glass-3);
+  box-shadow:inset 0 0 0 1px var(--m-edge-2);color:var(--m-ink);font-size:8.5px;font-weight:700;letter-spacing:-.01em;line-height:1}
+
+/* the chips row: the model, the template (takes the rest) */
+.hb-chips{display:flex;align-items:center;gap:6px;min-width:0}
+.hb-chip{appearance:none;flex:none;height:26px;padding:0 8px;border:0;border-radius:6px;background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge-2);display:inline-flex;align-items:center;gap:6px;
+  font-size:12.5px;font-weight:500;color:var(--m-ink);white-space:nowrap;cursor:pointer;min-width:0}
+.hb-chip:hover{background:var(--m-glass-3)}
+.hb-chip[aria-expanded="true"]{box-shadow:inset 0 0 0 1.5px var(--m-ink)}
+.hb-chip svg{flex:none;color:var(--m-mute)}
+.hb-chip .k{color:var(--m-mute)}
+.hb-chip .v{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.hb-chip.hb-tpl{flex:1}
+.hb-chip.hb-tpl .v{flex:1;text-align:left}
+
+/* the helper's pictures: 90×160 cells */
+.cs-box.hb .cs-grid{max-height:calc(var(--ch) * 1 + 16px)}
+
+/* the template box: the text in full (scrolls past a third of the window); short once an answer shows (a click opens it) */
+.hb-ttext .cs-pbox{min-height:64px;max-height:34vh;font-size:12.5px;line-height:1.65}
+.hb-ttext.short .cs-pbox{min-height:0;max-height:64px;overflow:hidden;cursor:pointer;-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent)}
+.hb-ttext.short .cs-pbox:focus{max-height:34vh;overflow:auto;-webkit-mask-image:none;mask-image:none}
+/* the slots: a number (dark, small), her look (blue, her face), your note (yellow, underlined; dashed while empty) */
+.cs-chip.num{gap:0;height:16px;min-width:16px;padding:0 4px;justify-content:center;border-radius:3px;background:rgba(0,0,0,.6);color:#fff;font-size:10.5px;font-variant-numeric:tabular-nums;vertical-align:1px}
+.cs-chip.num img{display:none}
+.cs-chip.num.none{background:var(--m-tile);color:var(--m-red-ink);box-shadow:inset 0 0 0 1px var(--m-red-ink)}
+.cs-chip.num.vid::before{display:none}
+.cs-chip.look{cursor:pointer}
+.cs-chip.note{height:auto;min-height:20px;padding:1px 5px;background:var(--m-mark);color:var(--m-ink);font-weight:500;box-shadow:inset 0 -1.5px 0 var(--m-amber);white-space:normal;cursor:pointer}
+.cs-chip.note img{display:none}
+.cs-chip.note.empty{background:transparent;color:var(--m-mute);box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+
+/* your note and her look, written in place */
+.hb-note input,.hb-look textarea,.hb-form input,.hb-form textarea{width:100%;box-sizing:border-box;border:0;border-radius:6px;background:var(--m-glass-3);box-shadow:inset 0 0 0 1px var(--m-edge-2);
+  padding:6px 10px;font:inherit;font-size:12.5px;line-height:1.5;color:var(--m-ink);outline:none}
+.hb-note input{height:30px;background:var(--m-mark);box-shadow:inset 0 -1.5px 0 var(--m-amber)}
+.hb-note input::placeholder{color:var(--m-mute)}
+.hb-note input:placeholder-shown{background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+.hb-look{display:flex;flex-direction:column;gap:6px}
+.hb-look .k,.hb-form .k{font-size:12px;font-weight:600;color:var(--m-mute)}
+.hb-look textarea,.hb-form textarea{resize:vertical}
+.hb-note input:focus,.hb-look textarea:focus,.hb-form input:focus,.hb-form textarea:focus{box-shadow:inset 0 0 0 1.5px var(--m-ink)}
+
+/* the buttons: .hb-btn outlined (.on = the page's black one), .hb-ghost bare */
+.hb-btn{appearance:none;flex:none;height:28px;padding:0 12px;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);color:var(--m-ink);
+  font-size:12.5px;font-weight:500;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;cursor:pointer;font-variant-numeric:tabular-nums}
+.hb-btn:hover{background:var(--m-glass-2)}
+.hb-btn.on{background:var(--m-btn);color:var(--m-on-btn);box-shadow:none;font-weight:600}
+.hb-btn.on:hover{background:var(--m-btn);opacity:.9}
+.hb-btn.wide{width:100%;height:34px;font-size:13px}
+.hb-btn .pr{font-weight:500;opacity:.72}
+.hb-btn[aria-disabled="true"],.hb-btn:disabled{opacity:.38;cursor:default}
+.hb-ghost{appearance:none;flex:none;height:26px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--m-mute);font-size:12.5px;font-weight:500;
+  display:inline-flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer;font-variant-numeric:tabular-nums}
+.hb-ghost:hover{color:var(--m-ink);background:var(--m-glass-2)}
+.hb-ghost .pr{font-weight:500;opacity:.72}
+.hb-ghost:disabled{opacity:.38;cursor:default}
+.hb-ghost.sm{height:24px;font-size:12px}
+.hb-ghost.danger{color:var(--m-red-ink)}
+
+/* the state: Ready (green tick), Writing… (a spinner), Not written */
+.hb-st{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--m-ink);white-space:nowrap;min-width:0}
+.hb-st .tick{width:18px;height:18px;flex:none;border-radius:4px;background:var(--m-green);color:#fff;display:flex;align-items:center;justify-content:center}
+.hb-st.bad{color:var(--m-red-ink)}
+.hb-st.mute{font-weight:500;color:var(--m-mute);overflow:hidden;text-overflow:ellipsis}
+.hb-st .spin{width:14px;height:14px;flex:none;border-radius:50%;border:2px solid var(--m-edge-2);border-top-color:var(--m-ink);animation:hb-spin .8s linear infinite}
+@keyframes hb-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.hb-st .spin{animation-duration:2.4s}}
+
+/* the answer: it says when it is done; you copy it (never pasted for you) */
+.hb-answer{display:flex;flex-direction:column;gap:8px;padding:10px 12px 12px;border-radius:6px;background:var(--m-glass-3);box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+.hb-answer .hd{display:flex;align-items:center;gap:8px;min-height:28px}
+.hb-answer .hd .sp{flex:1}
+/* the answer: five lines, fading (a click shows all of it) */
+.hb-answer .tx{font-size:12.5px;line-height:1.55;color:var(--m-ink);white-space:pre-wrap;max-height:98px;overflow:hidden;cursor:pointer;outline:none;
+  -webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent)}
+.hb-answer .tx.all{max-height:30vh;overflow:auto;cursor:text;user-select:text;-webkit-mask-image:none;mask-image:none}
+.hb-answer .tx.cs-err{max-height:none;cursor:default;-webkit-mask-image:none;mask-image:none}
+.hb-keep{appearance:none;align-self:flex-start;height:22px;padding:0;border:0;background:none;font-size:12px;font-weight:500;color:var(--m-mute);cursor:pointer}
+.hb-keep:hover{color:var(--m-ink);text-decoration:underline}
+
+/* the model menu: one flat list, each row tick · mark · name · what it takes */
+.hb-pop{padding:6px;border-radius:8px;background:var(--m-panel);-webkit-backdrop-filter:blur(40px) saturate(1.8);backdrop-filter:blur(40px) saturate(1.8);
+  box-shadow:inset 0 0 0 1px var(--m-edge-2),var(--m-pop-sh);display:flex;flex-direction:column;gap:2px}
+.hb-llms{width:300px}
+.hb-list{display:flex;flex-direction:column;gap:2px;max-height:min(360px,50vh);overflow:auto}
+.hb-row{appearance:none;display:grid;grid-template-columns:16px 18px minmax(0,1fr) auto;align-items:center;column-gap:8px;height:36px;padding:0 8px;border:0;border-radius:5px;background:transparent;
+  font-size:13px;font-weight:500;color:var(--m-ink);text-align:left;cursor:pointer}
+.hb-row:hover{background:var(--m-glass-2)}
+.hb-row.on{background:var(--m-sel);font-weight:600}
+.hb-row.no{opacity:.42;cursor:default}
+.hb-row.no:hover{background:transparent}
+.hb-row .ck{display:flex;align-items:center;justify-content:center}
+.hb-row .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hb-row .tk{display:flex;gap:6px;color:var(--m-mute)}
+.hb-row .tk>span{display:flex}
+.hb-row.hb-all{grid-template-columns:16px minmax(0,1fr);margin-top:4px;box-shadow:0 -1px 0 var(--m-edge);border-radius:0 0 5px 5px;color:var(--m-ink)}
+.hb-search{display:flex;align-items:center;gap:8px;height:30px;padding:0 9px 0 10px;margin-bottom:4px;border-radius:6px;background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge-2);color:var(--m-mute)}
+.hb-search input{flex:1;min-width:0;height:100%;border:0;background:none;outline:none;font:inherit;font-size:12.5px;color:var(--m-ink)}
+.hb-search:focus-within{box-shadow:inset 0 0 0 1.5px var(--m-ink)}
+.hb-empty{padding:10px 8px;font-size:12.5px;color:var(--m-mute)}
+
+/* ── Templates: a dialog over a scrim (1080×680), the list left, the chosen one right ── */
+.hb-dlg-ov{position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(20,20,26,.26)}
+.hb-dlg{width:min(1080px,100%);height:min(680px,100%);display:flex;flex-direction:column;border-radius:8px;background:var(--m-panel-2);
+  -webkit-backdrop-filter:blur(40px) saturate(1.8);backdrop-filter:blur(40px) saturate(1.8);box-shadow:inset 0 0 0 1px var(--m-edge-2),var(--m-pop-sh);overflow:hidden}
+.hb-dlg-hd{flex:none;display:flex;align-items:center;gap:10px;height:56px;padding:0 12px 0 20px;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.hb-dlg-hd h2{margin:0;font-size:15px;font-weight:600;color:var(--m-ink)}
+.hb-dlg-hd .hb-search{width:260px;margin:0 0 0 8px}
+.hb-dlg-hd .sp{flex:1}
+.hb-seg{display:inline-flex;flex:none;height:28px;padding:2px;border-radius:6px;background:var(--m-sel)}
+.hb-seg button{appearance:none;border:0;margin:0;padding:0 10px;border-radius:4px;background:transparent;font-size:12.5px;font-weight:500;color:var(--m-mute);
+  display:flex;align-items:center;gap:5px;white-space:nowrap;cursor:pointer}
+.hb-seg button:hover{color:var(--m-ink)}
+.hb-seg button.on{background:var(--m-glass-3);color:var(--m-ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.15)}
+.hb-seg.sm{height:26px}
+.hb-seg.sm button{padding:0 8px;font-size:12px}
+.hb-x{appearance:none;flex:none;width:28px;height:28px;padding:0;border:0;border-radius:4px;background:transparent;color:var(--m-ink);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.hb-x:hover{background:var(--m-sel)}
+.hb-dlg-body{flex:1;min-height:0;display:grid;grid-template-columns:348px minmax(0,1fr)}
+.hb-tlist{display:flex;flex-direction:column;gap:6px;padding:12px;overflow:auto;box-shadow:inset -1px 0 0 var(--m-edge)}
+.hb-trow{appearance:none;display:grid;grid-template-columns:48px minmax(0,1fr);column-gap:12px;align-items:center;padding:8px;border:0;border-radius:6px;background:transparent;text-align:left;cursor:pointer;color:inherit}
+.hb-trow:hover{background:var(--m-glass-2)}
+.hb-trow.on{background:var(--m-glass-3);box-shadow:inset 0 0 0 1.5px var(--m-ink)}
+.hb-trow .tx{display:flex;flex-direction:column;min-width:0}
+.hb-trow .nm{font-size:13.5px;font-weight:600;color:var(--m-ink)}
+.hb-trow .ln{margin-top:3px;font-size:12px;line-height:1.4;color:var(--m-mute)}
+.hb-trow .rd{display:flex;align-items:center;gap:5px;margin-top:8px;font-size:11.5px;color:var(--m-mute)}
+.hb-tile{position:relative;flex:none;display:block;width:48px;height:86px;border-radius:3px;overflow:hidden;background:var(--m-tile);box-shadow:var(--m-lift)}
+.hb-tile img,.hb-tile video{width:100%;height:100%;object-fit:cover;object-position:center 20%;display:block}
+.hb-tile.ph{display:flex;align-items:center;justify-content:center;color:var(--m-faint);box-shadow:inset 0 0 0 1px var(--m-edge)}
+.hb-tile .at{position:absolute;left:3px;bottom:3px;height:16px;padding:0 4px;border-radius:3px;background:rgba(0,0,0,.6);color:#fff;font-size:10.5px;font-weight:600;
+  display:flex;align-items:center;gap:3px;font-variant-numeric:tabular-nums}
+.hb-tile .at{white-space:nowrap}
+.hb-tile .at .len{display:inline-flex;align-items:center;gap:2px;font-weight:500;opacity:.9}
+.hb-tdetail{display:flex;flex-direction:column;gap:12px;min-width:0;padding:18px 20px 20px;overflow:auto}
+.hb-dhd{display:flex;align-items:flex-start;gap:10px}
+.hb-dhd>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.hb-dhd h3{margin:0;font-size:15px;font-weight:600;color:var(--m-ink)}
+.hb-dhd .sub{font-size:12.5px;color:var(--m-mute)}
+.hb-needs{display:flex;flex-wrap:wrap;gap:6px}
+.hb-need{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px 0 6px;border-radius:6px;background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge-2);
+  font-size:12.5px;font-weight:500;color:var(--m-ink);white-space:nowrap}
+.hb-need .no,.hb-fneed .no{display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 4px;border-radius:3px;background:rgba(0,0,0,.6);color:#fff;
+  font-size:10.5px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1}
+.hb-need .opt{color:var(--m-mute);font-weight:400}
+.hb-sec{font-size:12px;font-weight:600;color:var(--m-mute)}
+.hb-exs{display:flex;flex-wrap:wrap;gap:6px}
+.hb-ex{appearance:none;flex:none;height:26px;padding:0 10px;border:0;border-radius:6px;background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge-2);font-size:12.5px;font-weight:500;color:var(--m-ink);cursor:pointer;white-space:nowrap}
+.hb-ex.on{background:var(--m-glass-3);box-shadow:inset 0 0 0 1.5px var(--m-ink);font-weight:600}
+.hb-excard{display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:6px;background:var(--m-glass);box-shadow:inset 0 0 0 1px var(--m-edge)}
+.hb-excard .io{display:flex;align-items:stretch;gap:12px;min-width:0}
+.hb-excard .ins{display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start;max-width:392px}
+.hb-excard .ins .hb-tile{width:72px;height:128px}
+.hb-excard .arr{flex:none;width:16px;display:flex;align-items:center;justify-content:center;color:var(--m-faint)}
+.hb-excard .out{flex:1;min-width:0;max-height:128px;overflow:hidden;font-size:12.5px;line-height:1.55;color:var(--m-ink);-webkit-mask-image:linear-gradient(#000 70%,transparent);mask-image:linear-gradient(#000 70%,transparent)}
+.hb-excard .nt{display:flex;align-items:center;gap:8px;font-size:12.5px}
+.hb-excard .nt .k,.hb-excard .nt .mute{color:var(--m-mute)}
+.hb-excard .nt .sp{flex:1}
+.hb-none{font-size:12.5px;line-height:1.5;color:var(--m-mute)}
+.hb-dtext{border-radius:6px;background:var(--m-glass-3);box-shadow:inset 0 0 0 1px var(--m-edge-2);padding:10px 12px;max-height:180px;overflow:auto}
+.hb-slots{font-size:12.5px;line-height:1.65;color:var(--m-ink);white-space:pre-wrap;word-wrap:break-word}
+.hb-dlg-ft{display:flex;align-items:center;gap:8px;margin-top:auto;padding-top:4px}
+.hb-dlg-ft .sp{flex:1}
+.hb-dlg-ft .hb-btn.on{height:34px;padding:0 14px;font-size:13px}
+.hb-dlg-ft .hb-ghost{height:28px;box-shadow:inset 0 0 0 1px var(--m-edge-2);color:var(--m-ink)}
+.hb-dlg-ft .hb-ghost.danger{box-shadow:none;color:var(--m-red-ink)}
+.hb-dhd .hb-ghost{color:var(--m-mute)}
+/* New and Edit: the form in place */
+.hb-form{flex:1;display:flex;flex-direction:column;gap:12px;min-height:0}
+.hb-form label{display:flex;flex-direction:column;gap:6px}
+.hb-form label.grow{flex:1;min-height:0}
+.hb-form label.grow textarea{flex:1;min-height:140px}
+.hb-form input{height:30px}
+.hb-fneeds{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.hb-fneed{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto;align-items:center;gap:8px;width:100%}
+.hb-fneed .opt{flex-direction:row;align-items:center;gap:5px;font-size:12px;color:var(--m-mute);white-space:nowrap;cursor:pointer}
+.hb-fneed .opt input{width:auto;height:auto;box-shadow:none;padding:0}
+
+/* phones: the helper takes the dock's width; while it is open the composer steps aside */
+@media (max-width:760px){
+  .cs-dock{flex-direction:column;align-items:stretch;gap:8px}
+  .cs-box.hb,.cs-box.hb.folded{width:auto;max-height:calc(100dvh - 190px)}
+  .cs-dock.helping .cs-composer{display:none}
+  /* the folded helper's row sits above the composer: the composer gives it its height */
+  .cs-dock .cs-composer{max-height:calc(100dvh - 254px)}
+  .cs-box.hb.folded{flex-direction:row;align-items:center;gap:10px;padding:8px 8px 8px 12px}
+  .cs-box.hb.folded .hb-fhd{flex:1;min-width:0;margin:0}
+  .cs-box.hb.folded .hb-fhd .hb-ib{order:2}
+  .cs-box.hb.folded .hb-frow{order:1;min-height:0}
+  .hb-dlg-ov{padding:0}
+  .hb-dlg{width:100%;height:100%;border-radius:0}
+  .hb-dlg-hd{flex-wrap:wrap;height:auto;padding:10px 12px}
+  .hb-dlg-hd .hb-search{order:5;width:100%;margin:0}
+  .hb-dlg-body{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,40%) minmax(0,1fr)}
+  .hb-tlist{box-shadow:inset 0 -1px 0 var(--m-edge)}
+  .hb-excard .io{flex-direction:column}
+  .hb-excard .arr{display:none}
+}
+
+/* ── the picture tools (slice 3 — handoff 4b–4d, boards CB-H1, CB-H2) ── */
+/* nothing in yet: one dashed cell to pick or drop into */
+.hb-drop{appearance:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:16px;border:1px dashed var(--m-edge-2);border-radius:6px;
+  background:transparent;color:var(--m-mute);text-align:center;cursor:pointer}
+.hb-drop:hover,.hb-drop.over{background:var(--m-glass-2);color:var(--m-ink)}
+.hb-drop .ic{display:flex;color:var(--m-ink)}
+.hb-drop .t{font-size:13px;font-weight:600;color:var(--m-ink)}
+.hb-drop .s{max-width:220px;font-size:12px;line-height:1.4}
+.hb-kfdrop{width:100%;height:256px}
+.cs-cell.over{box-shadow:0 0 0 2px var(--m-ink),var(--m-lift)}
+
+/* Keyframe: the reel big, its time, the steps, Take this frame, the tray; the filmstrip under it */
+.hb-kf{display:flex;flex-direction:column;gap:14px;outline:none}
+.hb-kfrow{display:flex;gap:16px;align-items:stretch;min-width:0}
+.hb-kfp{position:relative;flex:none;width:144px;height:256px;border-radius:4px;overflow:hidden;background:var(--m-tile);box-shadow:var(--m-lift)}
+.hb-kfp video{width:100%;height:100%;object-fit:cover;display:block;cursor:pointer}
+.hb-kfp .xp{position:absolute;right:6px;top:6px;width:24px;height:24px;padding:0;border:0;border-radius:4px;background:rgba(0,0,0,.55);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.hb-kfp.over{box-shadow:0 0 0 2px var(--m-ink),var(--m-lift)}
+.hb-kfp .xp:hover{background:rgba(0,0,0,.75)}
+.hb-kfside{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.hb-kfside .sp{flex:1}
+.hb-kft{display:flex;align-items:baseline;gap:5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.hb-kft .tc{font-size:22px;font-weight:600;letter-spacing:-.01em;color:var(--m-ink)}
+.hb-kft .of{font-size:12.5px;color:var(--m-mute)}
+.hb-ibs{display:flex;align-items:center;gap:2px;height:32px;padding:0 2px;border-radius:6px;background:var(--m-glass-3);box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+.hb-ibs .hb-ib{width:30px;height:28px}
+.hb-btn .spin{width:13px;height:13px;flex:none;border-radius:50%;border:2px solid currentColor;border-top-color:transparent;opacity:.8;animation:hb-spin .8s linear infinite}
+/* the tray: 54×96 stills, their time on them; + puts one in the composer (black), × takes it out of the tray */
+.hb-stills{display:flex;flex-wrap:wrap;gap:8px}
+.cs-cell.hb-still{--cw:54px;--ch:96px;flex:none}
+.cs-cell.hb-still .m img{object-position:center}
+.cs-cell.hb-still .at{left:3px;bottom:3px;height:16px;padding:0 4px;font-size:10px}
+.cs-cell.hb-still .rx{left:3px;right:auto;top:3px;width:16px;height:16px}
+.cs-cell .put{position:absolute;right:4px;top:4px;width:20px;height:20px;padding:0;border:0;border-radius:4px;background:var(--m-btn);color:var(--m-on-btn);
+  display:flex;align-items:center;justify-content:center;cursor:pointer}
+.cs-cell.hb-still .put{right:3px;top:3px;width:18px;height:18px}
+.cs-cell .put:hover{opacity:.88}
+/* the filmstrip: drag along it; the playhead with its grip; a dot where each still was taken */
+.hb-tline{display:flex;flex-direction:column;gap:6px}
+.hb-tstrip{position:relative;height:58px;border-radius:4px;cursor:pointer;touch-action:none;outline:none;user-select:none}
+.hb-tstrip .tiles{display:flex;height:100%;border-radius:4px;overflow:hidden;background:var(--m-tile)}
+.hb-tstrip canvas{flex:1 1 0;min-width:0;height:100%;display:block}
+.hb-tstrip .tph{position:absolute;top:-6px;bottom:-4px;width:2px;margin-left:-1px;background:var(--m-ink);pointer-events:none}
+.hb-tstrip .tph::before{content:"";position:absolute;top:0;left:-5px;width:12px;height:10px;border-radius:2px;background:var(--m-ink)}
+.hb-tstrip .mk{position:absolute;bottom:4px;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.55);pointer-events:none}
+.hb-tstrip:focus-visible{box-shadow:0 0 0 2px var(--m-ink)}
+.hb-tru{display:flex;justify-content:space-between;font-size:11.5px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+
+/* Cut-out, Depth: the picture in (numbered 1) beside what came out (green Ready; the checkerboard under a cut-out) */
+.hb-itool{display:flex;flex-direction:column;gap:12px}
+.hb-pair{display:flex;gap:12px;align-items:flex-start}
+.cs-cell.hb-big{--cw:196px;--ch:348px;flex:none}
+.cs-cell.hb-big .m img{object-position:center}
+.cs-cell.checker{background:repeating-conic-gradient(rgba(128,128,128,.24) 0 25%,transparent 0 50%) 0 0/16px 16px,var(--m-tile)}
+.cs-cell .okb{position:absolute;left:6px;top:6px;height:20px;padding:0 7px 0 5px;border-radius:4px;background:var(--m-green);color:#fff;font-size:11.5px;font-weight:600;
+  display:flex;align-items:center;gap:4px;pointer-events:none}
+.cs-cell.hb-out{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:16px;background:transparent;box-shadow:none;border:1.5px dashed var(--m-edge-2);
+  cursor:default;text-align:center}
+.cs-cell.hb-out .t{font-size:12.5px;color:var(--m-mute)}
+.cs-cell.hb-out.working{border-style:solid;border-color:var(--m-edge);background:var(--m-glass-2)}
+.cs-cell.hb-out .er{display:-webkit-box;-webkit-line-clamp:8;-webkit-box-orient:vertical;overflow:hidden;font-size:12px;line-height:1.45;color:var(--m-red-ink);word-break:break-word}
+
+@media (max-width:760px){
+  .hb-tabs button{padding:0 6px}
+  .hb-tabs button svg{display:none}
+  .hb-pair .cs-cell.hb-big{flex:1 1 0;width:auto;height:auto;aspect-ratio:196/348}
+  .hb-kfp{width:120px;height:213px}
+  .hb-kft .tc{font-size:19px}
+}

@@ -21,14 +21,10 @@ import type { CatalogEntry, CatalogModel } from "@/lib/models/types";
 import { engineChoicesFor, engineFamily, fitsKind, templateKindOf } from "@/lib/studio/templateKind";
 import { FREE_SHAPES, WAN27_RULE, freeSizeRule, obeys, studioFieldsOf, isWan27ImageEdit } from "@/lib/studio/freeSize";
 import { classicLabels, offeredSizeField, showsOddSize } from "@/lib/models/sizeClass";
-import { CHARACTER_SWAP, COMBOS, NEON_SLOT, NEON_WRITE_USD, comboOf, depthDefinition, depthInputs, fillNeon, neonDefinition, neonInputs, prepNoteOf, prepResultOf, prepUsdOf, wordCount } from "@/lib/studio/combos";
-import { CAROUSEL_SWAP } from "@/lib/tutorials/carouselSwap";
-import { estimateLlmUsd } from "@/lib/workflows/llmCatalog";
-import { comboOn, comboSent, depthPic, prepStampOf, readPrepStamp, stampSent, withCombo, withEngine, type StudioDraft } from "@/lib/studio/play";
-import { KIND_LABEL } from "@/lib/studio/templateKind";
-import { ARIA_LOOK, neonDescribe, swapPrompt } from "@/lib/reels/prompts";
-import { REEL_DEPTH, REEL_NEON, REEL_SWAP } from "@/lib/reels/definition";
-import { RECIPES, recipeForNewRun } from "@/lib/recipes";
+import { fromOldTags, missingTags, tagsOf, toModelPrompt } from "@/lib/studio/tags";
+import { CUTOUT, DEPTH, readKeyframeDraft, readToolDraft, readToolStamp, stillPic, tenthClock, toolStampOf, KEYFRAME_STILLS } from "@/lib/studio/helperTools";
+import { BUILTINS, BUILTIN_IDS, fillTemplate, helperDefinition, helperNumbers, helperParts, helperRefusal, mergeTemplates, readHelperStamp, readHelperTemplate, readsLine } from "@/lib/studio/helper";
+import { ARIA_LOOK, NEON_MOTION, neonDescribe } from "@/lib/reels/prompts";
 
 let pass = 0;
 let fail = 0;
@@ -88,9 +84,9 @@ check("the note", [studioNoteOf("Seedream 5.5"), NOTE_HEAD], ["Studio · Seedrea
 const studioRow = { id: ROW, model: "bytedance/seedream-v5.5/edit", params: { note: "Studio · Seedream 5.5", workflow: { runId: RUN } } };
 const bpRow = { id: ROW, model: "x/y", params: { note: "Blueprint · General · Swap", workflow: { runId: RUN } } };
 check("a Studio try opens in the Studio (Open in Studio, ?open=<run>)", [studioPageTargetOf(studioRow)?.href, studioPageTargetOf(studioRow)?.label, studioTargetOf(studioRow)?.href], [`/studio?open=${RUN}`, "Open in Studio", `/studio?open=${RUN}`]);
-check("a Blueprints try still opens in Blueprints; a row with no run or another note opens in neither", [
+check("an old Blueprints try (the test page is gone: Blueprint mode, slice 4) opens nowhere; a row with no run or another note opens in neither", [
   madeInTargetOf(bpRow)?.label, studioPageTargetOf(bpRow), madeInTargetOf({ id: ROW, params: { note: "Studio · X" } }), madeInTargetOf({ id: ROW, params: { note: "Why not", workflow: { runId: RUN } } }),
-], ["Open in Blueprints", null, null, null]);
+], [null, null, null, null]);
 
 
 // ── ST1c: each model's own inputs, the shape settings ──
@@ -545,167 +541,69 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
   }
 }
 
-// ── CS1 · Character swap (2026-11-30): the combo, its picture order, the {{neon}} slot, the stamp round trip ─────────
+// ── Create · Studio (2026-12-01): positional tags, written the model's way only at send time ──
 {
-  const C = CHARACTER_SWAP;
-  check("CS1 the combo's words are prompts.ts's, byte for byte (meta = neonDescribe(ARIA_LOOK), prompt = swapPrompt(ARIA_LOOK, {{neon}}))", [
-    C.meta === neonDescribe(ARIA_LOOK), C.prompt === swapPrompt(ARIA_LOOK, NEON_SLOT), C.prompt.split(NEON_SLOT).length - 1,
-  ], [true, true, 1]);
-  const ANS = "A handheld phone photo of a young adult woman in a parking garage.";
-  check("CS1 the prompt as sent = swapPrompt(ARIA_LOOK, Neon's answer), byte for byte (the answer trimmed)", [
-    fillNeon(C.prompt, ANS).text === swapPrompt(ARIA_LOOK, ANS), fillNeon(C.prompt, `  ${ANS}\n`).text === swapPrompt(ARIA_LOOK, ANS),
-  ], [true, true]);
-  check("CS1 the combo: its id, Seedream 5.5 edit as the main model, the depth model and Neon from the reel's definition; only combo:* ids", [
-    C.id, C.model === REEL_SWAP, C.depth === REEL_DEPTH, C.neon === REEL_NEON, COMBOS.map((c) => c.id), comboOf("combo:character-swap") === C, comboOf("combo:nope"), comboOf(REEL_SWAP), comboOf(null),
-  ], ["combo:character-swap", true, true, true, ["combo:character-swap"], true, null, null, null]);
-  check("CS1 {{neon}} filled: every slot, the answer trimmed; no answer = missing (the slot kept); no slot = nothing to fill", [
-    fillNeon("A {{neon}} B {{neon}}", " x "), fillNeon("A {{neon}}", "  "), fillNeon("A {{neon}}", null), fillNeon("plain", "x"),
-  ], [{ text: "A x B x", has: true, missing: false }, { text: "A {{neon}}", has: true, missing: true }, { text: "A {{neon}}", has: true, missing: true }, { text: "plain", has: false, missing: false }]);
-  check("CS1 word count", [wordCount(ANS), wordCount("  "), wordCount(null)], [13, 0, 0]);
+  check("tags: ticked pictures and reels numbered apart; a left-out one has none", tagsOf([{ kind: "image" }, { kind: "image", off: true }, { kind: "video" }, { kind: "image" }]), ["img1", "", "vid1", "img2"]);
+  const p = "@img1 is the depth map, @img2 her face; @vid1 the motion. Not @imgX, not email@img2s.";
+  check("tags → Seedream: Image N", toModelPrompt(p, "bytedance/seedream-v5.5/edit", "image"), "Image 1 is the depth map, Image 2 her face; Video 1 the motion. Not @imgX, not email@img2s.");
+  check("tags → Qwen: <imageN>", toModelPrompt("@img1 and @img3", "qwen/qwen-image-edit-2511", "image"), "<image1> and <image3>");
+  check("tags → Grok Imagine Image: <IMAGE_n> 0-based", toModelPrompt("@img1 and @img2", "xai/grok-imagine-image-2.0/edit", "image"), "<IMAGE_0> and <IMAGE_1>");
+  check("tags → Nano Banana / GPT Image: in words", [toModelPrompt("@img2", "google/nano-banana-2/edit", "image"), toModelPrompt("@IMG2", "openai/gpt-image-2/edit", "image")], ["image 2", "image 2"]);
+  check("tags → Wan 3.0 Prime: @Image1 / @Video1", toModelPrompt("@img1 wears it, @vid1 moves", "alibaba/wan-3.0-prime/reference-to-video", "video"), "@Image1 wears it, @Video1 moves");
+  check("an older prompt's @Image1 / @Video1 → the composer's tags", fromOldTags("@Image1 and @Video2, not @Imagery"), "@img1 and @vid2, not @Imagery");
+  check("a tag no ticked picture answers", missingTags("@img1 @img5 @vid1 @img5", ["img1", "vid1"]), ["img5"]);
+}
 
-  // the draft: picked, its pictures in recipe order behind the depth map
-  const src = pic("DdBd4lgiyqt-kf.jpg");
-  const face = { ...pic("face.png"), label: "Face" }, bust = { ...pic("bust.png"), label: "Bust" }, body = { ...pic("body.png"), label: "Body" };
-  const d0: StudioDraft = { ...newDraft(), prompt: "", pictures: [face, bust, body] };
-  const d1 = withCombo(d0, C);
-  check("CS1 Character swap picked on an empty page: Seedream 5.5 edit, its prompt and meta prompt in", [d1.model, d1.prompt === C.prompt, d1.combo?.meta === C.meta, d1.combo?.id, d1.combo?.source], [REEL_SWAP, true, true, C.id, null]);
-  const mine = withCombo({ ...d0, prompt: "my prompt", combo: { id: null, source: null, meta: "my meta", metaTemplate: null, written: null } }, C);
-  check("CS1 picking it never wipes text already there (prompt, meta prompt)", [mine.prompt, mine.combo?.meta], ["my prompt", "my meta"]);
-  check("CS1 not ready without the picture to reproduce, then without the depth map (the why)", [
-    comboSent(d1)?.why, comboSent({ ...d1, combo: { ...d1.combo!, source: src } })?.why,
-  ], ["Pick the picture to reproduce first (step 2).", "Write the prompt first (step 3): it makes the depth map and Neon's answer."]);
-  const DEPTH = `${S}/depth.png`;
-  const RUN = "11111111-2222-4333-8444-555555555555", RUN2 = "22222222-2222-4333-8444-555555555555";
-  type W = NonNullable<NonNullable<StudioDraft["combo"]>["written"]>;
-  type J = NonNullable<W["jobs"]["depth"]>;
-  const job = (run: string, o: Partial<J> = {}): J => ({ run, at: 1, state: "done", error: null, ...o });
-  const written = (o: Partial<W> = {}, dj: Partial<J> = {}, nj: Partial<J> = {}): W => ({ source: src.url, depth: DEPTH, answer: ANS, jobs: { depth: job(RUN, dj), neon: job(RUN2, nj) }, ...o });
-  const d2: StudioDraft = { ...d1, pictures: [face, { ...bust, off: true }, body], combo: { ...d1.combo!, source: src, written: written() } };
-  const sent2 = comboSent(d2)!;
-  check("CS1 the combo's picture order: the depth map first (Image 1), then hers in use in order (an unticked one left out); the source never", [
-    sent2.pictures.map((p) => p.url), sent2.pictures[0].label, sent2.pictures.some((p) => p.url === src.url), sent2.why, sent2.prompt === swapPrompt(ARIA_LOOK, ANS),
-  ], [[DEPTH, face.url, body.url], "Depth map", false, null, true]);
-  const wd = (w: W): StudioDraft => ({ ...d2, combo: { ...d2.combo!, written: w } });
-  check("CS1b each run on its own: the depth map in while Neon writes (not ready, the depth map shown); Neon in while the depth map runs; both running", [
-    [comboSent(wd(written({ answer: null }, {}, { state: "working" })))?.why, comboSent(wd(written({ answer: null }, {}, { state: "working" })))?.pictures[0]?.url, comboOn(wd(written({ answer: null }, {}, { state: "working" })))?.busy],
-    [comboSent(wd(written({ depth: null }, { state: "working" })))?.why, comboOn(wd(written({ depth: null }, { state: "working" })))?.answer],
-    [comboOn(wd(written({ depth: null, answer: null }, { state: "working" }, { state: "working" })))?.working, comboSent(wd(written({ depth: null, answer: null }, { state: "working" }, { state: "working" })))?.why],
+// ── Create · Studio slice 2 (2026-12-01): the helper box's Prompt tool — the built-ins are the reel recipe's own words ──
+{
+  const bi = (id: string) => BUILTINS.find((t) => t.id === id)!;
+  check("helper: Describe the frame, with her look (no note) = the reel recipe's Neon describe, byte for byte", fillTemplate(bi(BUILTIN_IDS.describe).text, { look: ARIA_LOOK.describe, note: "" }), neonDescribe(ARIA_LOOK));
+  check("helper: Motion script (no note) = the reel recipe's NEON_MOTION, byte for byte", fillTemplate(bi(BUILTIN_IDS.motion).text, { look: ARIA_LOOK.describe, note: "" }), NEON_MOTION);
+  check("helper: a note goes in before the last sentence", fillTemplate("Describe @1. {{note}} Reply with only the paragraph.", { look: "x", note: " Keep the LEDs. " }), "Describe [1]. Keep the LEDs. Reply with only the paragraph.");
+  check("helper: @N → [N], her look in words", fillTemplate("Watch @1, wear @2; she is {{look}}.", { look: "a woman", note: "" }), "Watch [1], wear [2]; she is a woman.");
+  check("helper: numbers count the ticked tiles only", helperNumbers([{}, { off: true }, {}]), ["1", "", "2"]);
+  check("helper: one file goes in as the recipe sends it; several are labelled [N]", [
+    helperParts("t", [{ url: "u1", kind: "image" }]),
+    helperParts("t", [{ url: "u1", kind: "video" }, { url: "u2", kind: "image", off: true }, { url: "u3", kind: "image" }]),
+  ], [[{ text: "t" }, { file: "u1", kind: "image" }], [{ text: "t" }, { text: "[1]" }, { file: "u1", kind: "video" }, { text: "[2]" }, { file: "u3", kind: "image" }]]);
+  const def = helperDefinition({ modelId: "google/gemini-4-neon", name: "Gemini 4 Neon" }, [{ text: "t" }, { file: "u1", kind: "video" }]);
+  check("helper: one llm step, reasoning on, a reel up to 30 s", [def.steps.length, def.steps[0].kind, (def.steps[0].with as { reasoning?: boolean }).reasoning, (def.steps[0].with as { maxSeconds?: number }).maxSeconds], [1, "llm", true, 30]);
+  check("helper: refusals (no pictures / no reels / one reel)", [
+    helperRefusal({ name: "G", vision: true, video: false }, [{ kind: "video" }]),
+    helperRefusal({ name: "G", vision: true, video: true }, [{ kind: "video" }, { kind: "video" }]),
+    helperRefusal({ name: "G", vision: true, video: false }, [{ kind: "video", off: true }, { kind: "image" }]),
+  ], ["G can't watch reels: untick them to use it", "One reel per call: untick one", null]);
+  check("helper: reads lines", [readsLine([{ label: "a", optional: false, kind: "image" }]), readsLine([{ label: "a", optional: false, kind: "video" }, { label: "b", optional: true, kind: "image" }])], ["Reads a picture", "Reads up to 2 pictures or reels"]);
+  const copy = readHelperTemplate("t1", "Mine", { builtin: "describe-frame", text: "x", needs: [] }, null);
+  const merged = mergeTemplates([copy, readHelperTemplate("t2", "Other", { text: "y" }, null)]);
+  check("helper: an account's copy of a built-in takes its place; its own come after", [merged.length, merged[0].id, merged.at(-1)!.id], [BUILTINS.length + 1, "t1", "t2"]);
+  check("helper: a stamp read back (junk pictures dropped)", readHelperStamp({ v: 1, model: "m", templateId: "builtin:describe-frame", text: "t", note: "", look: "l", pictures: [{ url: "https://a/b.png", kind: "image" }, { url: "nope" }], templateName: "D", answer: "A", runId: "r1" }), { v: 1, model: "m", templateId: "builtin:describe-frame", text: "t", note: "", look: "l", pictures: [{ url: "https://a/b.png", kind: "image", label: "", from: "" }], templateName: "D", answer: "A", runId: "r1" });
+}
+
+// ── Create · Studio slice 3 (2026-12-01): the helper's Keyframe, Cut-out and Depth ──
+{
+  const U = "https://storage.example/a.png";
+  check("tools: a cut-out's stamp reads back as written; the Prompt tool's, another tool's or junk → null", [
+    JSON.stringify(readToolStamp(JSON.parse(JSON.stringify(toolStampOf(CUTOUT, "bria/rmbg-2.0/remove-background", U))))) === JSON.stringify(toolStampOf(CUTOUT, "bria/rmbg-2.0/remove-background", U)),
+    readToolStamp({ v: 1, page: "helper", helper: {} }),
+    readToolStamp({ v: 1, page: "helper", tool: "blur", model: "m", input: { url: U } }),
+    readToolStamp({ v: 1, page: "helper", tool: "depth", model: "m", input: { url: "nope" } }),
+    readToolStamp(null),
+  ], [true, null, null, null, null]);
+  check("tools: the defaults are Bria RMBG 2.0 and Depth Anything V2 (Atlas)", [CUTOUT.models[0].id, DEPTH.models[0].id], ["bria/rmbg-2.0/remove-background", "depth-anything/depth-anything-v2/depth-estimation"]);
+  check("tools: a stored draft reads back; a model it does not offer → its first; junk → a fresh one", [
+    readToolDraft(CUTOUT, { v: 1, model: "midjourney/v8.2/remove-background", input: { url: U, label: "Swap", from: "Results" } }),
+    readToolDraft(DEPTH, { v: 1, model: "bria/rmbg-2.0/remove-background", input: { url: "nope" } }),
+    readToolDraft(CUTOUT, "x"),
   ], [
-    ["Neon is still writing the prompt.", DEPTH, { depth: false, neon: true }],
-    ["The depth map is still being made.", ANS],
-    [true, "The depth map is still being made."],
+    { v: 1, model: "midjourney/v8.2/remove-background", input: { url: U, kind: "image", label: "Swap", from: "Results" } },
+    { v: 1, model: DEPTH.models[0].id, input: null },
+    { v: 1, model: CUTOUT.models[0].id, input: null },
   ]);
-  check("CS1b a failed run says which, alone: the depth map failed (Neon's answer kept), Neon failed (the depth map kept); another picture → nothing counts", [
-    [comboOn(wd(written({ depth: null }, { state: "failed", error: "Atlas said no" })))?.fails, comboSent(wd(written({ depth: null }, { state: "failed", error: "x" })))?.why],
-    [comboOn(wd(written({ answer: null }, {}, { state: "failed", error: "no key" })))?.fails, comboSent(wd(written({ answer: null }, {}, { state: "failed", error: "x" })))?.why],
-    comboSent({ ...d2, combo: { ...d2.combo!, source: pic("other.jpg") } })?.pictures.map((p) => p.url),
-  ], [
-    [{ depth: "Atlas said no", neon: null }, "The depth map failed: make it again (step 3)."],
-    [{ depth: null, neon: "no key" }, "Neon's answer failed: ask Neon again (step 3), or type the answer."],
-    [face.url, body.url],
-  ]);
-  check("CS1 an emptied answer with {{neon}} in the prompt stops Generate; a prompt with no slot needs only the depth map", [
-    !!comboSent({ ...d2, combo: { ...d2.combo!, written: written({ answer: "   " }) } })?.why, comboSent({ ...d2, prompt: "no slot", combo: { ...d2.combo!, written: written({ answer: "  " }) } })?.why,
-  ], [true, null]);
-  const off = withEngine(d2, "google/nano-banana-pro/edit");
-  check("CS1 a plain engine turns the combo off and keeps it; picking it again comes back as it was", [
-    off.model, comboOn(off), comboSent(off), off.combo?.source?.url, withCombo(off, C).combo?.written?.answer,
-  ], ["google/nano-banana-pro/edit", null, null, src.url, ANS]);
-  check("CS1 the depth map as a picture", depthPic(DEPTH), { url: DEPTH, kind: "image", label: "Depth map", from: "Depth Anything V2" });
-
-  // readDraft: old drafts load as they were; the combo read back; junk dropped
-  const oldDraft = { v: 1, model: "bytedance/seedream-v5.5/edit", prompt: "p", pictures: [face], settings: {}, characterId: null, tries: 2, template: null };
-  check("CS1 readDraft: an old draft (no combo) reads back exactly as before, no combo key", [JSON.stringify(readDraft(oldDraft)) === JSON.stringify(readDraft({ ...oldDraft })), "combo" in readDraft(oldDraft)], [true, false]);
-  check("CS1 readDraft: the combo round trip; junk in it dropped (a bad source, a bad run id, a bad meta template)", [
-    JSON.stringify(readDraft(JSON.parse(JSON.stringify(d2))).combo) === JSON.stringify(d2.combo),
-    readDraft({ ...oldDraft, combo: "x" }).combo,
-    readDraft({ ...oldDraft, combo: { id: "combo:character-swap", source: { url: "nope" }, meta: 3, metaTemplate: { id: "x" }, written: { source: src.url, run: RUN, state: "done" } } }).combo,
-    readDraft({ ...oldDraft, combo: { ...d2.combo, written: { ...written(), jobs: { depth: { run: "not-a-uuid", state: "done" }, neon: job(RUN2) } } } }).combo?.written?.jobs,
-  ], [true, undefined, { id: "combo:character-swap", source: null, meta: "", metaTemplate: null, written: null }, { depth: null, neon: job(RUN2) }]);
-
-  // the stamp: what Generate writes, read back, opened again ("Open in Studio")
-  const TPL = { id: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", name: "Aria look" };
-  const d3: StudioDraft = { ...d2, combo: { ...d2.combo!, metaTemplate: TPL } };
-  const st = stampOf(d3);
-  const back = readStudioStamp(JSON.parse(JSON.stringify(st)));
-  check("CS1 the stamp records the combo: its id, the picture to reproduce, the depth map, the meta template and prompt, Neon's answer, the write's two runs", back?.combo, {
-    id: C.id, source: src, depth: DEPTH, meta: C.meta, metaTemplate: TPL, answer: ANS, runs: { depth: RUN, neon: RUN2 },
-  });
-  check("CS1 the stamp's prompt is as typed ({{neon}} kept); what the model got = the slot filled, the depth map first", [
-    back?.prompt === C.prompt, stampSent(back!).prompt === swapPrompt(ARIA_LOOK, ANS), stampSent(back!).pictures.map((p) => p.url),
-  ], [true, true, [DEPTH, face.url, body.url]]);
-  const reopened = openedDraft({ studio: st }, newDraft())!;
-  check("CS1 Open in Studio restores the whole page: the combo on, the source, the meta prompt and template, the depth map and Neon's answer, both runs done", [
-    reopened.model, comboOn(reopened)?.c.id, reopened.combo?.source?.url, reopened.combo?.meta === C.meta, reopened.combo?.metaTemplate, comboOn(reopened)?.depth, comboOn(reopened)?.answer, comboSent(reopened)?.why, comboSent(reopened)?.prompt === swapPrompt(ARIA_LOOK, ANS),
-    reopened.combo?.written?.jobs,
-  ], [REEL_SWAP, C.id, src.url, true, TPL, DEPTH, ANS, null, true, { depth: job(RUN, { at: 0 }), neon: job(RUN2, { at: 0 }) }]);
-  check("CS1 a plain try opened on a page with the combo on turns it off (kept); a plain stamp has no combo key", [
-    comboOn(openedDraft({ studio: stampOf(newDraft()) }, d3)!), openedDraft({ studio: stampOf(newDraft()) }, d3)?.combo?.source?.url, "combo" in stampOf(newDraft()),
-  ], [null, src.url, false]);
-  check("CS1 a combo with no picture to reproduce stamps no combo", "combo" in stampOf(d1), false);
-
-  // CS1b · "Write the prompt": two ordinary one-step runs at once (the Playground's path, recipe `one`, no server change)
-  const DM = { id: REEL_DEPTH, name: "Depth Anything V2", kind: "image" as const, fields: [{ name: "image", label: "Image", description: "", kind: "upload" as const, accept: "image" as const, required: true }] };
-  const ddef = depthDefinition(DM), ndef = neonDefinition(C);
-  check("CS1b the depth run = the depth model's one-step definition (its picture field as input); its inputs", [
-    ddef.steps.map((x) => [x.key, x.kind, x.with]), ddef.inputs.map((i) => [i.key, i.type]), ddef.outputs, depthInputs(DM, src.url), depthInputs({ fields: [] }, src.url),
-  ], [[["run", "model", { model: REEL_DEPTH, image: "$inputs.image" }]], [["image", "image"]], [{ key: "image", from: "$steps.run.outputs.image" }], { image: src.url }, null]);
-  check("CS1b Neon's run = llm · Neon's one-step definition on its parts + reasoning; the picture first (edge 1600), then the meta prompt", [
-    ndef.steps.map((x) => [x.key, x.kind, x.with]), ndef.inputs.map((i) => [i.key, i.type, !!i.required]), neonInputs(src.url, C.meta),
-  ], [
-    [["run", "llm", { model: REEL_NEON, parts: "$inputs.parts", reasoning: "$inputs.reasoning" }]],
-    [["parts", "json", true], ["reasoning", "boolean", false]],
-    { parts: [{ file: src.url, kind: "image", image: { edge: 1600 } }, { text: C.meta }], reasoning: true },
-  ]);
-  check("CS1b both runs take the `one` recipe as they are (one step keyed run) — no server change", [
-    recipeForNewRun({ id: null, slug: null, version: 1, definition: ddef }) === RECIPES.one, recipeForNewRun({ id: null, slug: null, version: 1, definition: ndef }) === RECIPES.one,
-  ], [true, true]);
-  check("CS1b the notes", [prepNoteOf(C, "depth"), prepNoteOf(C, "neon"), prepNoteOf(C, "neon").startsWith(NOTE_HEAD)], ["Studio · Character swap · depth map", "Studio · Character swap · Neon's prompt", true]);
-  const runStep = (outputs: unknown, error: string | null = null) => ({ key: "run", mapIndex: null, outputs, error });
-  check("CS1b a run read back: working; the depth map done (url, else image); Neon done (trimmed); done with nothing = failed; failed with its error", [
-    prepResultOf("depth", { status: "running", steps: [runStep(null)] }),
-    prepResultOf("depth", { status: "done", steps: [runStep({ url: DEPTH })] }),
-    prepResultOf("depth", { status: "done", outputs: { image: DEPTH }, steps: [] }),
-    prepResultOf("neon", { status: "done", steps: [runStep({ text: ` ${ANS} ` })] }),
-    prepResultOf("neon", { status: "done", outputs: { text: "" }, steps: [] }),
-    prepResultOf("depth", { status: "done", steps: [runStep({})] }),
-    prepResultOf("neon", { status: "failed", error: null, steps: [runStep(null, "OpenRouter said no")] }),
-  ], [
-    { state: "working", value: null, error: null },
-    { state: "done", value: DEPTH, error: null },
-    { state: "done", value: DEPTH, error: null },
-    { state: "done", value: ANS, error: null },
-    { state: "failed", value: null, error: "Neon gave no answer." },
-    { state: "failed", value: null, error: "No depth map came back." },
-    { state: "failed", value: null, error: "OpenRouter said no" },
-  ]);
-  // the honest price: Neon's line is the measured call (the quote's rule misses the reasoning), the depth map its quote
-  const describe = CAROUSEL_SWAP.steps.find((x) => x.key === "describe")!;
-  const ruleUsd = estimateLlmUsd(REEL_NEON, { promptChars: C.meta.length, images: 1 }).usd;
-  check("CS1b the Write button's price: Neon = the locked run's measured describe call (not the quote's rule, ≈ 3× under), + the depth quote; a part alone", [
-    NEON_WRITE_USD === describe.usd, describe.model?.id === REEL_NEON, ruleUsd < NEON_WRITE_USD / 2,
-    prepUsdOf(["depth", "neon"], 0.002), prepUsdOf(["neon"], null), prepUsdOf(["depth"], 0.002), prepUsdOf(["depth", "neon"], null),
-  ], [true, true, true, 0.064619, 0.062619, 0.002, null]);
-  const ps = prepStampOf(C, "neon", RUN, src, "my meta", TPL);
-  check("CS1b a write's run stamp (page prep: its part, the other run's id) reads back; it is never a try's stamp", [
-    readPrepStamp(JSON.parse(JSON.stringify(ps))), readStudioStamp(ps), readPrepStamp(st), readPrepStamp({ ...ps, combo: "combo:nope" }), readPrepStamp({ ...ps, part: "x" }),
-  ], [{ v: 1, page: "prep", part: "neon", pair: RUN, combo: C.id, source: src, meta: "my meta", metaTemplate: TPL }, null, null, null, null]);
-  const fromNeon = openedDraft({ studio: ps, run: { id: RUN2.toUpperCase(), status: "done", steps: [runStep({ text: ANS })] } }, newDraft())!;
-  check("CS1b Open in Studio on Neon's run: Character swap on, its picture, meta prompt and template, the answer in; the depth run (its pair) read on", [
-    fromNeon.model, comboOn(fromNeon)?.c.id, fromNeon.combo?.source?.url, fromNeon.combo?.meta, fromNeon.combo?.metaTemplate, comboOn(fromNeon)?.answer, comboOn(fromNeon)?.depth, fromNeon.combo?.written?.jobs, fromNeon.prompt === C.prompt,
-  ], [REEL_SWAP, C.id, src.url, "my meta", TPL, ANS, null, { neon: job(RUN2, { at: 0 }), depth: job(RUN, { at: 0, state: "working" }) }, true]);
-  const fromDepth = openedDraft({ studio: prepStampOf(C, "depth", RUN2, src, "m", null), run: { id: RUN, status: "done", steps: [runStep({ url: DEPTH })] } }, newDraft())!;
-  check("CS1b Open in Studio on the depth run: the depth map in, Neon's run read on; a write still running opens working", [
-    comboOn(fromDepth)?.depth, comboOn(fromDepth)?.busy, comboOn(openedDraft({ studio: ps, run: { id: RUN2, status: "running", steps: [] } }, newDraft())!)?.busy,
-  ], [DEPTH, { depth: false, neon: true }, { depth: true, neon: true }]);
-
-  // the meta kind
-  const KM = { kind: "meta" as const, engines: [] as string[] }, K0 = { kind: null, engines: [] as string[] }, KIM = { kind: "image" as const, engines: [] as string[] };
-  check("CS1 the meta kind: read back, its own Studio label; a meta prompt only in the meta menu, a kind-less one never there", [
-    readTemplateKind("meta"), templateKindOf(KM), KIND_LABEL.meta,
-    [KM, K0, KIM].map((t) => fitsKind(t, "meta")), [KM, K0, KIM].map((t) => fitsKind(t, "image")), [KM, K0, KIM].map((t) => fitsKind(t, "video")),
-    engineFamily("meta", "wan"), engineChoicesFor("meta", "wan"),
-  ], ["meta", "meta", "Meta prompt", [true, false, false], [false, true, true], [false, true, false], null, []]);
+  const many = Array.from({ length: 15 }, (_, i) => ({ url: `https://storage.example/f${i}.png`, at: i / 2 }));
+  const kd = readKeyframeDraft({ v: 1, reel: { url: "https://storage.example/r.mp4", label: "Reel" }, stills: [...many, { url: "nope", at: 1 }, { url: U, at: -1 }] });
+  check("tools: Keyframe's tray keeps the last 12 good stills; the reel is a video", [kd.stills.length, kd.stills[0].url, kd.reel?.kind, KEYFRAME_STILLS], [12, "https://storage.example/f3.png", "video", 12]);
+  check("tools: the time to a tenth; a still as a picture", [tenthClock(4), tenthClock(0.04), tenthClock(65.25), stillPic({ url: U, at: 4 })], ["0:04.0", "0:00.0", "1:05.3", { url: U, kind: "image", label: "Frame 0:04.0", from: "Keyframe" }]);
 }
 
 console.log(`studio-play golden: ${pass}/${pass + fail}`);

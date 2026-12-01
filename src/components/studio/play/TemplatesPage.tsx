@@ -13,15 +13,12 @@
 // one's "Engine" chips change them.
 // TE2 (2026-11-29, Adam): each template shows its Studio (Image / Video, templateKind.ts; a kind-less one = both) before
 // its engines; the picked one's "Studio" chips set it, and its "Engine" chips are that Studio's families.
-// CS1 (2026-11-30): the meta prompts (Image Studio's Character swap, step 3) are listed in their own "Meta prompts"
-// section; a meta prompt's tries are the Character swap tries whose prompt Neon wrote with it (the stamp's combo), and it
-// has no Studio or Engine chips (it is Image Studio's, for the combo).
 
 import Link from "next/link";
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { STUDIO_PATH, picNumbers, readStudioStamp, readTemplateRef, ratioOf, stampSent, templateTries, type StampCombo, type StudioPic, type StudioTemplate, type StudioTemplateRef } from "@/lib/studio/play";
+import { STUDIO_PATH, picNumbers, readStudioStamp, readTemplateRef, ratioOf, templateTries, type StudioPic, type StudioTemplate, type StudioTemplateRef } from "@/lib/studio/play";
 import { modelLabel } from "@/lib/blueprints";
 import { runShortId } from "@/lib/displayIds";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -43,10 +40,9 @@ import { useIsPhone } from "@/lib/useIsPhone";
 
 /** a Studio try: its template when one was picked, and its prompt (ST2c: a try with no template whose prompt is a
  *  template's word for word counts for that template too — templateTries) */
-type StudioRun = { id: string; at: number; model: string; template: StudioTemplateRef | null; prompt: string; edited: boolean; pictures: StudioPic[]; combo: StampCombo | null };
-/** a try made from a template; `same` = no template was picked, the prompt is the template's word for word; `meta` = the
- *  template is the meta prompt Neon wrote the try's prompt with (CS1) */
-type TplTry = StudioRun & { template: StudioTemplateRef; same: boolean; meta: boolean };
+type StudioRun = { id: string; at: number; model: string; template: StudioTemplateRef | null; prompt: string; edited: boolean; pictures: StudioPic[] };
+/** a try made from a template; `same` = no template was picked, the prompt is the template's word for word */
+type TplTry = StudioRun & { template: StudioTemplateRef; same: boolean };
 const MAX_TRIES = 1000;
 
 type Row = { id: string; created_at: string; studio: { model?: unknown; template?: unknown; prompt?: unknown; edited?: unknown } | null };
@@ -60,20 +56,15 @@ async function readStudioRuns(): Promise<StudioRun[]> {
     .order("created_at", { ascending: false })
     .limit(MAX_TRIES);
   if (error) throw new Error(error.message);
-  return ((data ?? []) as Row[]).map((r) => {
-    const stamp = readStudioStamp(r.studio);
-    return {
-      id: r.id,
-      at: Date.parse(r.created_at) || 0,
-      model: typeof r.studio?.model === "string" ? r.studio.model : "",
-      template: readTemplateRef(r.studio?.template),
-      prompt: typeof r.studio?.prompt === "string" ? r.studio.prompt : "",
-      edited: r.studio?.edited === true,
-      // CS1: a Character swap try's references as its model got them (the depth map first)
-      pictures: stamp ? stampSent(stamp).pictures : [],
-      combo: stamp?.combo ?? null,
-    };
-  });
+  return ((data ?? []) as Row[]).map((r) => ({
+    id: r.id,
+    at: Date.parse(r.created_at) || 0,
+    model: typeof r.studio?.model === "string" ? r.studio.model : "",
+    template: readTemplateRef(r.studio?.template),
+    prompt: typeof r.studio?.prompt === "string" ? r.studio.prompt : "",
+    edited: r.studio?.edited === true,
+    pictures: readStudioStamp(r.studio)?.pictures ?? [],
+  }));
 }
 
 const firstLine = (s: string) => s.split("\n").find((l) => l.trim())?.trim() ?? "";
@@ -145,15 +136,7 @@ export default function TemplatesPage() {
     };
   }, []);
 
-  // the prompt templates' tries, then (CS1) the meta prompts' — a Character swap try under the meta prompt it was written with
-  const all: TplTry[] | null = useMemo(() => {
-    if (!studioRuns) return null;
-    const list = templates.list ?? [];
-    const prompts = templateTries(studioRuns, list.filter((t) => t.kind !== "meta")).map((t) => ({ ...t, meta: false }));
-    const metaRuns = studioRuns.flatMap((r) => (r.combo ? [{ ...r, template: r.combo.metaTemplate, prompt: r.combo.meta, edited: false }] : []));
-    const metas = templateTries(metaRuns, list.filter((t) => t.kind === "meta")).map((t) => ({ ...t, meta: true }));
-    return [...prompts, ...metas];
-  }, [studioRuns, templates.list]);
+  const all: TplTry[] | null = useMemo(() => (studioRuns ? templateTries(studioRuns, templates.list ?? []) : null), [studioRuns, templates.list]);
   // the rows: every saved template, then a deleted one whose tries are still here (its name as stamped)
   const rows = useMemo(() => {
     const n = new Map<string, number>();
@@ -162,11 +145,9 @@ export default function TemplatesPage() {
     const gone: typeof saved = [];
     for (const t of all ?? []) {
       if (saved.some((s) => s.id === t.template.id) || gone.some((g) => g.id === t.template.id)) continue;
-      gone.push({ id: t.template.id, name: t.template.name, prompt: null, characters: [], engines: [] as string[], kind: t.meta ? "meta" : null, n: n.get(t.template.id) ?? 0, gone: true });
+      gone.push({ id: t.template.id, name: t.template.name, prompt: null, characters: [], engines: [] as string[], kind: null, n: n.get(t.template.id) ?? 0, gone: true });
     }
-    // CS1: the prompt templates first, the meta prompts after them (their own section)
-    const out = [...saved, ...gone];
-    return [...out.filter((r) => r.kind !== "meta"), ...out.filter((r) => r.kind === "meta")];
+    return [...saved, ...gone];
   }, [templates.list, all]);
   // the filter keeps the ones tagged with her (a filter on a character no template has any more = all)
   const tagged = useMemo(() => chars.filter((c) => (templates.list ?? []).some((t) => t.characters.includes(c.id))), [chars, templates.list]);
@@ -190,11 +171,11 @@ export default function TemplatesPage() {
           ratio: s ? ratioOf(s.w, s.h) : "",
           id: runShortId(t.id),
           name: modelLabel(t.model),
-          sub: `${t.meta ? "Meta prompt · " : ""}${t.template.name}${t.edited ? " · edited" : t.same ? " · same prompt" : ""}`,
+          sub: `${t.template.name}${t.edited ? " · edited" : t.same ? " · same prompt" : ""}`,
           seconds: s?.seconds ?? 0,
           sources: sourcesOf(t.pictures),
           info: [
-            { label: t.meta ? "Meta prompt" : "Template", value: `${t.template.name}${t.edited ? " (edited)" : t.same ? ` (same ${t.meta ? "meta prompt" : "prompt"}, no template picked)` : ""}` },
+            { label: "Template", value: `${t.template.name}${t.edited ? " (edited)" : t.same ? " (same prompt, no template picked)" : ""}` },
             { label: "Model", value: modelLabel(t.model) },
             { label: "Made", value: madeAt(t.at) },
           ],
@@ -321,13 +302,8 @@ export default function TemplatesPage() {
             </div>
           ) : null}
           <div className="st-tplsrows">
-            {shown.map((r, i) => (
-              <Fragment key={r.id}>
-              {/* CS1: the meta prompts' own section (headers only once there are some) */}
-              {shown.some((x) => x.kind === "meta") && (i === 0 || (r.kind === "meta") !== (shown[i - 1].kind === "meta")) ? (
-                <div className="st-tplsgrp">{r.kind === "meta" ? "Meta prompts" : "Prompt templates"}</div>
-              ) : null}
-              <button type="button" className={`st-tplsrow${cur?.id === r.id ? " on" : ""}${r.gone ? " gone" : ""}`} aria-current={cur?.id === r.id} onClick={() => choose(r.id)}>
+            {shown.map((r) => (
+              <button key={r.id} type="button" className={`st-tplsrow${cur?.id === r.id ? " on" : ""}${r.gone ? " gone" : ""}`} aria-current={cur?.id === r.id} onClick={() => choose(r.id)}>
                 <span className="tx">
                   <span className="n">{r.name}</span>
                   <span className="s">
@@ -343,7 +319,6 @@ export default function TemplatesPage() {
                 </span>
                 <span className="c">{r.n}</span>
               </button>
-              </Fragment>
             ))}
           </div>
         </nav>
@@ -410,7 +385,7 @@ export default function TemplatesPage() {
                         {Icon.x(12)} Delete
                       </button>
                     )}
-                    <Link className="bp-hbtn st-use" href={`${savedKind === "meta" ? STUDIO_PATH.image : savedKind ? STUDIO_PATH[savedKind] : "/studio"}?template=${saved.id}`}>
+                    <Link className="bp-hbtn st-use" href={`${savedKind ? STUDIO_PATH[savedKind] : "/studio"}?template=${saved.id}`}>
                       Use in Studio {Icon.arrow(12)}
                     </Link>
                   </>
@@ -432,12 +407,7 @@ export default function TemplatesPage() {
                   {!saved.characters.length ? <span className="m">any character · tap a name to tag it</span> : null}
                 </div>
               ) : null}
-              {saved && savedKind === "meta" ? (
-                <div className="st-tplstags">
-                  <span className="l">Studio</span>
-                  <span className="m">Image Studio · Character swap, step 3 (Meta prompt): Neon reads the picture to reproduce with it</span>
-                </div>
-              ) : saved ? (
+              {saved ? (
                 <div className="st-tplstags">
                   <span className="l">Studio</span>
                   <div className="st-tplchips" role="group" aria-label="Studio">
@@ -466,7 +436,7 @@ export default function TemplatesPage() {
                   {!savedKind ? <span className="m">both Studios list it · tap one to keep it there</span> : null}
                 </div>
               ) : null}
-              {saved && savedKind && savedKind !== "meta" ? (
+              {saved && savedKind ? (
                 <div className="st-tplstags">
                   <span className="l">Engine</span>
                   <EngineChips
@@ -487,7 +457,7 @@ export default function TemplatesPage() {
               {!tries.length ? (
                 <div className="st-tplsnone">
                   <b>Nothing made with it yet</b>
-                  <span>{cur.kind === "meta" ? "Character swap tries whose prompt Neon wrote with this meta prompt show here." : "Tries generated in the Studio with this template show here."}</span>
+                  <span>Tries generated in the Studio with this template show here.</span>
                 </div>
               ) : (
                 <>

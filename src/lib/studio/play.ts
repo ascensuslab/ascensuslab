@@ -2,12 +2,10 @@
 // from trending and our models"): one model, the pictures in order, one prompt sent exactly as typed, the model's
 // settings, Generate. A Generate is the Playground's one-step run (/api/workflows/run-definition) carrying the page as
 // it was set (params.studio, this file's stamp) and the note "Studio · <model>", so its results open here again
-// ("Open in Studio", studio/fromRow.ts). CS1 (2026-11-30): Image Studio's combos (lib/studio/combos.ts) — the draft's
-// `combo` (the picture to reproduce, the meta prompt, Neon's answer, the depth map), what a combo try sends (comboSent:
-// the depth map first, the prompt's {{neon}} filled) and its stamp. Pure: no fetch, no React.
+// ("Open in Studio", studio/fromRow.ts). Pure: no fetch, no React.
 
+import { readHelperStamp, type HelperStamp } from "@/lib/studio/helper";
 import { offeredSizeField, offeredSizeValue } from "@/lib/models/sizeClass";
-import { comboOf, fillNeon, isPrepPart, PREP_PAGE, prepResultOf, type PrepPart, type StudioCombo } from "@/lib/studio/combos";
 
 /** a picture (or a reference video) as the model gets it, with where it came from. `off` (UR1, the page's pictures
  *  only): kept in the page's pictures but left out of the try — not sent, not numbered, not in a run's stamp. */
@@ -29,41 +27,6 @@ export type StudioDraft = {
   tries: number;
   /** ST2: the prompt template picked (the prompt is its text, maybe edited) — null = none */
   template: StudioTemplateRef | null;
-  /** CS1: Image Studio's combo (lib/studio/combos.ts) and what it holds — absent on a page that never picked one; kept
-   *  while another engine is picked (`id` null), so going back finds it as it was */
-  combo?: ComboState;
-};
-
-/** CS1b: one of a write's two runs (the depth map's, Neon's) — its id ("" when a try's stamp did not keep it), when it
- *  started (0 = not known here), where it stands, why it failed */
-export type ComboJob = { run: string; at: number; state: "working" | "done" | "failed"; error: string | null };
-/** CS1: the last "Write the prompt" — the picture it read, the depth map and Neon's answer (editable; a new write
- *  replaces them) and (CS1b) the two runs that make them, side by side; either may be written again alone */
-export type ComboWritten = {
-  source: string;
-  depth: string | null;
-  answer: string | null;
-  jobs: Record<PrepPart, ComboJob | null>;
-};
-/** CS1: a combo on the page: which one is on (null = the plain engine), the picture to reproduce (never sent to the main
- *  model), the meta prompt and its template, the last write */
-export type ComboState = {
-  id: string | null;
-  source: StudioPic | null;
-  meta: string;
-  metaTemplate: StudioTemplateRef | null;
-  written: ComboWritten | null;
-};
-/** CS1: a try's combo as stamped — the picture to reproduce, the depth map, the meta prompt (and its template) and
- *  Neon's answer as sent, the two runs that made them (CS1b) */
-export type StampCombo = {
-  id: string;
-  source: StudioPic;
-  depth: string | null;
-  meta: string;
-  metaTemplate: StudioTemplateRef | null;
-  answer: string | null;
-  runs: Record<PrepPart, string | null>;
 };
 
 /** the run's stamp (params.studio): the page as it was for this try */
@@ -77,9 +40,8 @@ export type StudioStamp = {
   /** ST2: the template the prompt came from, and whether the prompt was edited from it */
   template: StudioTemplateRef | null;
   edited: boolean;
-  /** CS1: the combo the try was made with (`prompt` is then as typed, its {{neon}} slot unfilled; `pictures` are hers —
-   *  stampSent gives what the model got) */
-  combo?: StampCombo;
+  /** Create · Studio slice 2: the helper box's part (the Prompt tool as it was, and the answer it gave) — absent = none */
+  helper?: HelperStamp;
 };
 
 export const DEFAULT_MODEL = "bytedance/seedream-v5.5/edit";
@@ -134,13 +96,12 @@ function readSettings(v: unknown): Record<string, StudioValue> {
   return Object.fromEntries(Object.entries(v).filter(([, x]) => isValue(x))) as Record<string, StudioValue>;
 }
 
-/** the stored draft read back; anything else → a fresh one. A draft from before CS1 has no combo: none. Pure. */
+/** the stored draft read back; anything else → a fresh one. Pure. */
 export function readDraft(v: unknown): StudioDraft {
   if (!isObj(v) || v.v !== 1) return newDraft();
   const settings: StudioDraft["settings"] = {};
   if (isObj(v.settings)) for (const [k, s] of Object.entries(v.settings)) settings[k] = readSettings(s);
   const tries = TRIES.includes(v.tries as (typeof TRIES)[number]) ? (v.tries as number) : 1;
-  const combo = readComboState(v.combo);
   return {
     v: 1,
     model: str(v.model) || DEFAULT_MODEL,
@@ -150,136 +111,7 @@ export function readDraft(v: unknown): StudioDraft {
     characterId: str(v.characterId) || null,
     tries,
     template: readTemplateRef(v.template),
-    ...(combo ? { combo } : {}),
   };
-}
-
-// ── CS1 · combos (lib/studio/combos.ts): the picture to reproduce, the meta prompt, Neon's answer and the depth map ────
-const isUrl = (v: unknown): v is string => typeof v === "string" && /^https?:\/\//.test(v);
-const readPic = (v: unknown): StudioPic | null => {
-  const p = readPics([v])[0];
-  return p ? picUsed(p, true) : null;
-};
-
-/** a combo state read back (the remembered page); anything else → null. An unknown combo id reads as none on. Pure. */
-export function readComboState(v: unknown): ComboState | null {
-  if (!isObj(v)) return null;
-  const w = isObj(v.written) ? v.written : null;
-  const jobs = w && isObj(w.jobs) ? w.jobs : null;
-  const written: ComboWritten | null =
-    w && isUrl(w.source) && jobs
-      ? { source: str(w.source), depth: isUrl(w.depth) ? w.depth : null, answer: typeof w.answer === "string" ? w.answer : null, jobs: { depth: readJob(jobs.depth), neon: readJob(jobs.neon) } }
-      : null;
-  return { id: comboOf(v.id) ? str(v.id) : null, source: readPic(v.source), meta: str(v.meta), metaTemplate: readTemplateRef(v.metaTemplate), written };
-}
-function readJob(v: unknown): ComboJob | null {
-  if (!isObj(v) || !(str(v.run) === "" || UUID_RE.test(str(v.run)))) return null;
-  return {
-    run: str(v.run).toLowerCase(),
-    at: typeof v.at === "number" && Number.isFinite(v.at) ? v.at : 0,
-    state: v.state === "working" || v.state === "failed" ? v.state : "done",
-    error: str(v.error) || null,
-  };
-}
-
-/** a finished run of a write, as a try's stamp keeps it */
-const doneJob = (run: string | null): ComboJob => ({ run: run ?? "", at: 0, state: "done", error: null });
-/** a combo state with nothing in it */
-export const emptyCombo = (): ComboState => ({ id: null, source: null, meta: "", metaTemplate: null, written: null });
-
-/** the combo on the page (null = none), its state, and the last write's depth map and answer when it read the picture to
- *  reproduce now (a write for another picture does not count); per run (CS1b): `busy` = still running, `fails` = why
- *  it failed; `working` = either is running. Pure. */
-export function comboOn(d: Pick<StudioDraft, "combo">): {
-  c: StudioCombo;
-  s: ComboState;
-  depth: string | null;
-  answer: string | null;
-  working: boolean;
-  busy: Record<PrepPart, boolean>;
-  fails: Record<PrepPart, string | null>;
-} | null {
-  const s = d.combo;
-  const c = s?.id ? comboOf(s.id) : null;
-  if (!s || !c) return null;
-  const w = s.written && s.source && s.written.source === s.source.url ? s.written : null;
-  const busy = { depth: w?.jobs.depth?.state === "working", neon: w?.jobs.neon?.state === "working" };
-  const failOf = (j: ComboJob | null | undefined) => (j?.state === "failed" ? (j.error ?? "The run failed.") : null);
-  return { c, s, depth: w?.depth ?? null, answer: w?.answer ?? null, working: busy.depth || busy.neon, busy, fails: { depth: failOf(w?.jobs.depth), neon: failOf(w?.jobs.neon) } };
-}
-
-/** a depth map as a picture of the try (Image 1) */
-export const depthPic = (url: string): StudioPic => ({ url, kind: "image", label: "Depth map", from: "Depth Anything V2" });
-
-/** the combo picked: the main model, the combo on; an empty prompt / meta prompt gets the combo's own (text already
- *  there is never replaced). Pure. */
-export function withCombo(d: StudioDraft, c: StudioCombo): StudioDraft {
-  const cur = d.combo ?? emptyCombo();
-  return { ...d, model: c.model, prompt: d.prompt.trim() ? d.prompt : c.prompt, combo: { ...cur, id: c.id, meta: cur.meta.trim() ? cur.meta : c.meta } };
-}
-/** a plain engine picked: the combo off, kept as it was for later. Pure. */
-export const withEngine = (d: StudioDraft, model: string): StudioDraft => ({ ...d, model, ...(d.combo ? { combo: { ...d.combo, id: null } } : {}) });
-
-/** what a combo try sends (null = no combo on): the depth map first, then her pictures in use; the prompt with Neon's
- *  answer in its slot (`slot`); `why` = what stops a Generate. Pure. */
-export function comboSent(d: Pick<StudioDraft, "combo" | "pictures" | "prompt">): { pictures: StudioPic[]; prompt: string; why: string | null; slot: ReturnType<typeof fillNeon>; depth: string | null; answer: string | null } | null {
-  const on = comboOn(d);
-  if (!on) return null;
-  const slot = fillNeon(d.prompt, on.answer);
-  const why = !on.s.source
-    ? "Pick the picture to reproduce first (step 2)."
-    : on.busy.depth && !on.depth
-      ? "The depth map is still being made."
-      : on.busy.neon && slot.has
-        ? "Neon is still writing the prompt."
-        : !on.depth
-          ? on.fails.depth
-            ? "The depth map failed: make it again (step 3)."
-            : "Write the prompt first (step 3): it makes the depth map and Neon's answer."
-          : slot.missing
-            ? on.fails.neon
-              ? "Neon's answer failed: ask Neon again (step 3), or type the answer."
-              : "The prompt's {{neon}} has no answer to fill it: write the prompt again (step 3) or type Neon's answer."
-            : on.busy.depth
-              ? "The depth map is still being made."
-              : null;
-  return { pictures: [...(on.depth ? [depthPic(on.depth)] : []), ...usedPictures(d.pictures)], prompt: slot.text, why, slot, depth: on.depth, answer: on.answer };
-}
-
-function readStampCombo(v: unknown): StampCombo | null {
-  if (!isObj(v) || !comboOf(v.id)) return null;
-  const source = readPic(v.source);
-  if (!source) return null;
-  return {
-    id: str(v.id),
-    source,
-    depth: isUrl(v.depth) ? v.depth : null,
-    meta: str(v.meta),
-    metaTemplate: readTemplateRef(v.metaTemplate),
-    answer: typeof v.answer === "string" ? v.answer : null,
-    runs: { depth: runIdOf(isObj(v.runs) ? v.runs.depth : null), neon: runIdOf(isObj(v.runs) ? v.runs.neon : null) },
-  };
-}
-const runIdOf = (v: unknown): string | null => (UUID_RE.test(str(v)) ? str(v).toLowerCase() : null);
-
-/** what a stamped try's model got: its prompt and pictures — for a combo try the prompt with Neon's answer in its slot
- *  and the depth map first. Pure. */
-export function stampSent(s: Pick<StudioStamp, "prompt" | "pictures" | "combo">): { prompt: string; pictures: StudioPic[] } {
-  const pics = usedPictures(s.pictures);
-  if (!s.combo) return { prompt: s.prompt, pictures: pics };
-  return { prompt: fillNeon(s.prompt, s.combo.answer).text, pictures: [...(s.combo.depth ? [depthPic(s.combo.depth)] : []), ...pics] };
-}
-
-/** a "Write the prompt" run's stamp (params.studio, page "prep"): which of the two it is (CS1b), the other one's id, the
- *  combo, the picture it read, the meta prompt (both carry the whole page, so either opens it again). Pure. */
-export type PrepStamp = { v: 1; page: typeof PREP_PAGE; part: PrepPart; pair: string | null; combo: string; source: StudioPic; meta: string; metaTemplate: StudioTemplateRef | null };
-export const prepStampOf = (c: StudioCombo, part: PrepPart, pair: string | null, source: StudioPic, meta: string, metaTemplate: StudioTemplateRef | null): PrepStamp => ({
-  v: 1, page: PREP_PAGE, part, pair, combo: c.id, source, meta, metaTemplate,
-});
-export function readPrepStamp(v: unknown): PrepStamp | null {
-  if (!isObj(v) || v.v !== 1 || v.page !== PREP_PAGE || !comboOf(v.combo) || !isPrepPart(v.part)) return null;
-  const source = readPic(v.source);
-  return source ? { v: 1, page: PREP_PAGE, part: v.part, pair: runIdOf(v.pair), combo: str(v.combo), source, meta: str(v.meta), metaTemplate: readTemplateRef(v.metaTemplate) } : null;
 }
 
 /** a picture added at the end (or `first`); one already in is not added twice; null = the model is full. Pure. */
@@ -307,31 +139,24 @@ export function picNumbers(pics: readonly { kind: "image" | "video" }[]): string
   return pics.map((p) => (p.kind === "video" ? `Video ${++vid}` : String(++img)));
 }
 
-/** the press's stamp; `templatePrompt` = the picked template's saved text (edited = the prompt differs). CS1: with a
- *  combo on, its picture to reproduce, depth map, meta prompt and Neon's answer too. Pure. */
-export const stampOf = (d: StudioDraft, templatePrompt?: string | null): StudioStamp => {
-  const on = comboOn(d);
-  return {
-    v: 1,
-    model: d.model,
-    prompt: d.prompt,
-    pictures: usedPictures(d.pictures),
-    settings: d.settings[d.model] ?? {},
-    characterId: d.characterId,
-    template: d.template,
-    edited: !!d.template && typeof templatePrompt === "string" && templatePrompt !== d.prompt,
-    ...(on && on.s.source
-      ? { combo: { id: on.c.id, source: on.s.source, depth: on.depth, meta: on.s.meta, metaTemplate: on.s.metaTemplate, answer: on.answer, runs: { depth: on.s.written?.jobs.depth?.run || null, neon: on.s.written?.jobs.neon?.run || null } } }
-      : {}),
-  };
-};
+/** the press's stamp; `templatePrompt` = the picked template's saved text (edited = the prompt differs). Pure. */
+export const stampOf = (d: StudioDraft, templatePrompt?: string | null): StudioStamp => ({
+  v: 1,
+  model: d.model,
+  prompt: d.prompt,
+  pictures: usedPictures(d.pictures),
+  settings: d.settings[d.model] ?? {},
+  characterId: d.characterId,
+  template: d.template,
+  edited: !!d.template && typeof templatePrompt === "string" && templatePrompt !== d.prompt,
+});
 
 /** a run's params.studio read back; anything else → null. Pure. */
 export function readStudioStamp(v: unknown): StudioStamp | null {
   if (!isObj(v) || v.v !== 1 || !str(v.model) || typeof v.prompt !== "string") return null;
   const template = readTemplateRef(v.template);
-  const combo = readStampCombo(v.combo);
-  return { v: 1, model: str(v.model), prompt: v.prompt, pictures: readPics(v.pictures), settings: readSettings(v.settings), characterId: str(v.characterId) || null, template, edited: !!template && v.edited === true, ...(combo ? { combo } : {}) };
+  const helper = readHelperStamp(v.helper);
+  return { v: 1, model: str(v.model), prompt: v.prompt, pictures: readPics(v.pictures), settings: readSettings(v.settings), characterId: str(v.characterId) || null, template, edited: !!template && v.edited === true, ...(helper ? { helper } : {}) };
 }
 
 const CHARACTER_PATH = /\/characters\/[0-9a-f-]{36}\/([0-9a-f-]{36})\//i;
@@ -353,40 +178,10 @@ export const studioNoteOf = (modelName: string, templateName?: string | null): s
 export const isStudioNote = (note: unknown): boolean => str(note).startsWith(NOTE_HEAD);
 
 /** a try opened again: its stamp, else what the model got (the prompt, the files in the first list, the settings it
- *  took) — for a run sent before stamps. CS1: a combo try puts its combo back (on, with its picture to reproduce, meta
- *  prompt, depth map and Neon's answer); a try without one turns the page's combo off; a "Write the prompt" run (`run` =
- *  its view) opens the combo on its picture with what it wrote, the page's prompt and pictures kept. Pure. */
-export function openedDraft(
-  view: { studio?: unknown; inputs?: unknown; model?: string | null; characterId?: string | null; run?: { id: string; status?: unknown; error?: unknown; outputs?: unknown; steps?: unknown } | null },
-  base: StudioDraft,
-): StudioDraft | null {
-  const prep = readPrepStamp(view.studio);
-  const pc = prep ? comboOf(prep.combo) : null;
-  if (prep && pc) {
-    // CS1b: this run's part as it stands; the other run (its id from the stamp) is read on by the page (working until then)
-    const r = view.run ? prepResultOf(prep.part, view.run) : null;
-    const job: ComboJob | null = r && view.run ? { run: view.run.id.toLowerCase(), at: 0, state: r.state, error: r.error } : null;
-    const other: PrepPart = prep.part === "depth" ? "neon" : "depth";
-    const pair: ComboJob | null = prep.pair ? { run: prep.pair, at: 0, state: "working", error: null } : null;
-    const written: ComboWritten | null = job
-      ? { source: prep.source.url, depth: prep.part === "depth" ? r!.value : null, answer: prep.part === "neon" ? r!.value : null, jobs: { [prep.part]: job, [other]: pair } as Record<PrepPart, ComboJob | null> }
-      : null;
-    return withCombo({ ...base, combo: { ...(base.combo ?? emptyCombo()), source: prep.source, meta: prep.meta, metaTemplate: prep.metaTemplate, written } }, pc);
-  }
+ *  took) — for a run sent before stamps. Pure. */
+export function openedDraft(view: { studio?: unknown; inputs?: unknown; model?: string | null; characterId?: string | null }, base: StudioDraft): StudioDraft | null {
   const s = readStudioStamp(view.studio);
-  if (s) {
-    const combo: Pick<StudioDraft, "combo"> = s.combo
-      ? {
-          combo: {
-            id: s.combo.id, source: s.combo.source, meta: s.combo.meta, metaTemplate: s.combo.metaTemplate,
-            written: { source: s.combo.source.url, depth: s.combo.depth, answer: s.combo.answer, jobs: { depth: doneJob(s.combo.runs.depth), neon: doneJob(s.combo.runs.neon) } },
-          },
-        }
-      : base.combo
-        ? { combo: { ...base.combo, id: null } }
-        : {};
-    return { ...base, model: s.model, prompt: s.prompt, pictures: s.pictures, settings: { ...base.settings, [s.model]: s.settings }, characterId: s.characterId ?? base.characterId, template: s.template, ...combo };
-  }
+  if (s) return { ...base, model: s.model, prompt: s.prompt, pictures: s.pictures, settings: { ...base.settings, [s.model]: s.settings }, characterId: s.characterId ?? base.characterId, template: s.template };
   const inputs = isObj(view.inputs) ? view.inputs : null;
   if (!inputs || !view.model) return null;
   const prompt = str(inputs.prompt);
@@ -666,10 +461,10 @@ export type StudioTemplate = {
   kind: TemplateKind | null;
   updatedAt: string;
 };
-/** a template's media (TE2); CS1: "meta" = a meta prompt (the text Neon reads a picture with, Image Studio's combos) */
-export type TemplateKind = "image" | "video" | "meta";
-/** a template's kind read back (TE2, CS1): "image" | "video" | "meta", anything else → null. Pure. */
-export const readTemplateKind = (v: unknown): TemplateKind | null => (v === "image" || v === "video" || v === "meta" ? v : null);
+/** a template's media (TE2) */
+export type TemplateKind = "image" | "video";
+/** a template's kind read back (TE2): "image" | "video", anything else → null. Pure. */
+export const readTemplateKind = (v: unknown): TemplateKind | null => (v === "image" || v === "video" ? v : null);
 export const TEMPLATE_LIMITS = { nameMax: 80, promptMax: 20_000, count: 200, characters: 30, engines: 10 } as const;
 
 const ENGINE_KEY_RE = /^[a-z0-9](?:[a-z0-9:._ -]{0,46}[a-z0-9])?$/;

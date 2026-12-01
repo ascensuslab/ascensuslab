@@ -45,3 +45,12 @@ DgVo0cCiHSY @sonostormy): Neon describes the picture (OpenRouter) → Depth Anyt
 depth map, face 01b, bust grey and body circle grey, one take ($0.118); then Carousel on the swap. Its depth map and swap
 are new objects under `uploads/<user>/carousel-tutorial/`; the three pictures of hers are the reel's. A step column
 that holds a long text (a prompt, her look) now takes its share of the width instead of shrinking to a sliver.
+
+**TU1c · Tutorials alone, on the new Studio (2026-12-01, Bartolic picked "Tutorials only" after the new Studio went
+live).** The Studio rebuild (Create · Studio, PR #81: one Studio, the helper box, Blueprint mode) replaced what this PR
+also carried, so the PR now brings **only the Tutorials page**: the Reels page (RP1) and Character swap in the old Image
+Studio (CS1/CS1b) are dropped (Blueprint mode does the reels; the Studio's helper box does the meta prompt). Tutorials
+sits in Create, after Blueprints (`dest.ts`; shell-ui golden repinned; models-page's strip check repinned to the new
+list, the rest of its red was already on main). The By-hand lines now name the new Studio's tools: helper box › Prompt
+(its built-ins "Describe the frame, with her look" and "Motion script" are the recipe's prompts word for word with no
+note), › Keyframe, › Depth, › Cut-out; Studio › Image for the swap and Studio › Video for Wan. No values changed.

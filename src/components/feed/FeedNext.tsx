@@ -44,6 +44,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { useRouter } from "next/navigation";
 import { useFeedJobs } from "@/components/feed/useFeedJobs";
 import { feedRunOf } from "@/components/feed/jobsView";
+import type { ReactNode } from "react";
 import FeedGrid from "@/components/feed/FeedGrid";
 import FeedFilter, { FILTER_COPY, FeedFilterSheet, feedFilterCount, phoneToggle } from "@/components/feed/FeedFilter";
 import Lightbox from "@/components/lightbox/Lightbox";
@@ -301,9 +302,26 @@ const NO_ROWS: ReadonlySet<string> = new Set();
 
 
 /** The Feed's empty words. */
-export const EMPTY_COPY = { none: "Nothing yet — runs from the agent and yours land here", filtered: "Nothing here" } as const;
+export const EMPTY_COPY = { none: "Nothing yet — runs from the agent and yours land here", filtered: "Nothing here", studio: "Nothing made here yet. Add pictures, write the prompt, then Generate." } as const;
 
-export default function FeedNext({ initialCharacter = null, trashReady = false }: { initialCharacter?: string | null; trashReady?: boolean } = {}) {
+/** The Studio's feed (Create · Studio, 2026-12-01): the same grid and lightbox, narrowed to the Studio's own runs of one
+ *  kind. `head` takes the count's place (the Image | Video switch); the lightbox's first button is "Use these inputs"
+ *  (`onUse` with the output's run); a finished tile drags out as a picture (into the composer); no Select mode. */
+export type FeedStudio = {
+  kind: "image" | "video";
+  /** the Studio's run ids (its tries, newest first — useStudioRuns) */
+  runs: ReadonlySet<string>;
+  onUse: (runId: string) => void;
+  head: ReactNode;
+};
+export const STUDIO_USE = {
+  label: "Use these inputs",
+  hint: "Fills the composer with everything that made this result: its pictures in their order, the prompt, the model and its settings. Nothing is spent until you press Generate.",
+} as const;
+/** the run an output was made by (its row's stamp, else its queued card's run) */
+const runIdOf = (it: FeedItem): string | null => feedRunOf(it.job)?.runId ?? it.run?.id ?? null;
+
+export default function FeedNext({ initialCharacter = null, trashReady = false, studio = null }: { initialCharacter?: string | null; trashReady?: boolean; studio?: FeedStudio | null } = {}) {
   const router = useRouter();
   // a run whose queued card showed (no row of it here) failed → ONE toast (a batch: one per batch); cancelled: none
   const toasted = useRef<Set<string>>(new Set());
@@ -348,20 +366,33 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   const [openKey, setOpenKey] = useState<string | null>(null);
 
   // FT1: in team mode a finished tile wears who made it and when (the By row's name and day — Saved's tag)
+  const studioRuns = studio?.runs ?? null;
+  const studioKind = studio?.kind ?? null;
   const all = useMemo(() => {
-    const items = feedItemsOf(jobs, runs, characters, queued, queuedParents);
+    const every = feedItemsOf(jobs, runs, characters, queued, queuedParents);
+    const items = studioRuns ? every.filter((it) => it.video === (studioKind === "video") && studioRuns.has(runIdOf(it) ?? "")) : every;
     if (!team.mode) return items;
     return withByTags(items, (it) => {
       const s = starterOf(it, runs, rowsBy);
       return s ? byTagOf(saverName(team.mode, s.by, people), s.at) : null;
     });
-  }, [jobs, runs, characters, queued, queuedParents, team.mode, rowsBy, people]);
+  }, [jobs, runs, characters, queued, queuedParents, team.mode, rowsBy, people, studioRuns, studioKind]);
   // the picked set as filterItems matches it (a character id from the link → her name)
   const pickedNames = useMemo(() => pickedNamesOf(picked, characters), [picked, characters]);
   const shown = useMemo(() => filterItems(all, pickedNames, statuses), [all, pickedNames, statuses]);
   const sections = useMemo(() => sectionsOf(shown, order, now), [shown, order, now]);
   // the lightbox walks the page: its order and filters, the finished outputs only
-  const walk = useMemo(() => lightboxItemsOf(sections.flatMap((s) => s.items).filter((it) => it.status === "done" && it.url), all, team.mode ? byOf : undefined), [sections, all, team.mode, byOf]);
+  const onUse = studio?.onUse ?? null;
+  const walk = useMemo(() => {
+    const done = sections.flatMap((s) => s.items).filter((it) => it.status === "done" && it.url);
+    const items = lightboxItemsOf(done, all, team.mode ? byOf : undefined);
+    if (!onUse) return items;
+    // the Studio: its first button fills the composer from the output's run
+    return items.map((x, i) => {
+      const run = runIdOf(done[i]);
+      return run ? { ...x, studio: { href: "#", hint: STUDIO_USE.hint, label: STUDIO_USE.label, onUse: () => onUse(run) } } : { ...x, studio: null };
+    });
+  }, [sections, all, team.mode, byOf, onUse]);
   const filterChars = useMemo(() => filterCharactersOf(all, characters), [all, characters]);
   // the latest items for the tiles' stable handlers (see the header) — set before the browser paints
   const allRef = useRef(all);
@@ -536,7 +567,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
 
   const outputsN = shown.filter((it) => !it.queued).length;
   return (
-    <div className="fd-root" data-testid="feed" data-select={selOn ? "on" : undefined}>
+    <div className={`fd-root${studio ? " fd-studio" : ""}`} data-testid="feed" data-select={selOn ? "on" : undefined}>
       {!phone && (
         <div className="tr-root">
           <div className="fd-row" data-feed-row>
@@ -549,6 +580,8 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
                   {TRASH_COPY.move(set.n)}
                 </button>
               </SetBarFrame>
+            ) : studio ? (
+              studio.head
             ) : (
               <span className="fd-count" data-feed-count>
                 {FILTER_COPY.outputs(outputsN)}
@@ -574,6 +607,8 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
                 {TR_COPY.selectAll(set.allN)}
               </button>
             </>
+          ) : studio ? (
+            studio.head
           ) : (
             <span className="l" data-feed-count>
               {FILTER_COPY.outputs(outputsN)}
@@ -589,9 +624,9 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
       )}
       <div className="fd-scroll" data-flush="1" {...pinchHandlers}>
         {shown.length === 0 ? (
-          <div className="fd-empty">{all.length === 0 ? EMPTY_COPY.none : EMPTY_COPY.filtered}</div>
+          <div className="fd-empty">{all.length === 0 ? (studio ? EMPTY_COPY.studio : EMPTY_COPY.none) : EMPTY_COPY.filtered}</div>
         ) : (
-          <FeedGrid sections={sections} shape={shape} size={size} phone={phone} openKey={openKey} onOpen={open} select={selOn} selectedRows={sel ?? NO_ROWS} onToggle={onToggle} onHold={onHold} onPaint={onPaint} />
+          <FeedGrid sections={sections} shape={shape} size={size} phone={phone} openKey={openKey} onOpen={open} select={selOn} selectedRows={sel ?? NO_ROWS} onToggle={onToggle} onHold={studio ? undefined : onHold} onPaint={studio ? undefined : onPaint} drag={!!studio} />
         )}
         {all.length > 0 && (
           <div className="fd-more" data-testid="feed-more" ref={sentinel}>

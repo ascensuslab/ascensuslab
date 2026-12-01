@@ -9,7 +9,7 @@ import { withTrashReceipt } from "@/lib/trash/receipt";
 //   GET                          → { templates: [{ id, name, prompt, updatedAt }] } (last edited first)
 //   POST { id?, name, prompt, characters?, engines?, kind? } → { template }  (no id = a new one; id = that one updated;
 //                                  characters = the character tags, ST2c; engines = the engine families, TE1; kind =
-//                                  "image" | "video" | "meta" | null, the Studio it belongs in, TE2 (CS1: "meta" = a meta prompt) — each left out on an update = kept)
+//                                  "image" | "video" | null, the Studio it belongs in, TE2 — each left out on an update = kept)
 //   DELETE ?id=<uuid>            → { id, deleted: true } | 404
 
 const NO_STORE = { "Cache-Control": "no-store" };

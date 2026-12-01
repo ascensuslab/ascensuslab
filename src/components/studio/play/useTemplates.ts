@@ -2,10 +2,9 @@
 
 // The account's prompt templates (ST2; /api/studio/templates): read once per visit, then kept here as they are
 // added, changed and deleted. A write that fails throws its words (the caller toasts them).
-// CS1 (2026-11-30): a template's kind is read as the server keeps it — image, video or meta (a meta prompt), else none.
 
 import { useCallback, useEffect, useState } from "react";
-import { readTemplateKind, type StudioTemplate, type TemplateKind } from "@/lib/studio/play";
+import type { StudioTemplate, TemplateKind } from "@/lib/studio/play";
 import { offerUndo } from "@/lib/trash/undo";
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
@@ -16,7 +15,7 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 // a template from before ST2c / TE1 / TE2 (or a server mid-deploy) has no tags: none, no kind
-const tidy = (t: StudioTemplate): StudioTemplate => ({ ...t, characters: Array.isArray(t.characters) ? t.characters : [], engines: Array.isArray(t.engines) ? t.engines : [], kind: readTemplateKind(t.kind) });
+const tidy = (t: StudioTemplate): StudioTemplate => ({ ...t, characters: Array.isArray(t.characters) ? t.characters : [], engines: Array.isArray(t.engines) ? t.engines : [], kind: t.kind === "image" || t.kind === "video" ? t.kind : null });
 
 export function useTemplates(): {
   list: StudioTemplate[] | null;

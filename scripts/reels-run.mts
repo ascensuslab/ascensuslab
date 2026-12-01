@@ -19,7 +19,6 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, extname, resolve } from "node:path";
-import { upTo } from "@/lib/reels/estimate";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TYPES: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp" };
@@ -182,8 +181,18 @@ export function reelLabel(url: string): string {
   return m ? `${m[3]} · @${m[2]}` : basename(url).replace(/\.[a-z0-9]+$/i, "").slice(0, 80);
 }
 
-/** the estimate counted only up to `stopAfter` (moved to src/lib/reels/estimate.ts for the Reels page, RP1) */
-export { upTo };
+/** the estimate counted only up to `stopAfter` (the steps after it never run before the run is continued). Pure. */
+export function upTo<E extends { usd: number; llmUsd: number; paidUsd: number; steps: { key: string; usd: number; kind: string }[]; text: string }>(est: E, order: string[], stopAfter: string | null): E {
+  if (!stopAfter) return est;
+  const cut = order.indexOf(stopAfter);
+  if (cut < 0) return est;
+  const keep = new Set(order.slice(0, cut + 1));
+  const steps = est.steps.filter((s) => keep.has(s.key));
+  const r6 = (n: number) => Math.round(n * 1e6) / 1e6;
+  const usd = r6(steps.reduce((a, s) => a + s.usd, 0));
+  const llmUsd = r6(steps.filter((s) => s.kind === "llm").reduce((a, s) => a + s.usd, 0));
+  return { ...est, steps, usd, llmUsd, paidUsd: r6(usd - llmUsd), text: `up to $${usd.toFixed(2)} (until ${stopAfter})` };
+}
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename)) {
   main().catch((e) => {

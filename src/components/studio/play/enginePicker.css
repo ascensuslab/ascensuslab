@@ -98,7 +98,3 @@ span.vp-fav{cursor:default}
 .vp-all input:checked + .vp-switch::after{transform:translateX(12px);background:var(--m-on-btn)}
 .vp-all input:focus-visible + .vp-switch{outline:2px solid var(--m-blue);outline-offset:2px}
 @media (max-width:700px){.vp-all{min-height:44px;font-size:14px}}
-
-/* CS1: a combo (Image Studio's Character swap) — its mark is two layers on the mark's tile, first under "Combos" */
-.vp-combomk{color:var(--m-ink)}
-.vp-trigger .vp-combomk{border-radius:var(--r-ctl)}
