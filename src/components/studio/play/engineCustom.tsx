@@ -40,7 +40,7 @@ export const customRows = (kind: EngineKindOf): ExtraRow[] => [
     ? { id: CHARACTER_SWAP, name: SWAP_NAME, tag: "Her, in your picture", price: `≈ ${usd(swapPressUsd(1))}`, icon: null, custom: true, ready: true }
     : { id: CHARACTER_SWAP_VIDEO, name: SWAP_NAME, tag: "Her, in your reel", price: "≈ $1.60 an 11 s reel", icon: null, custom: true, ready: true },
 ];
-/** Tools: picks of the Image Studio (CSW3); listed with "Soon" in the Video Studio */
+/** Tools: picks of the Image Studio (CSW3); in the Video Studio listed, not pickable, with the chip "Image Studio" */
 export const toolRows = (kind: EngineKindOf = "image"): ExtraRow[] => {
   const ready = kind === "image";
   const why = ready ? undefined : TOOLS_WHERE;
@@ -71,7 +71,7 @@ export function ExtraRowView({ row, on, onPick }: { row: ExtraRow; on: boolean; 
         <span className="vp-chips">
           <span className="md">{row.tag}</span>
           <span className="vp-chip price">{row.price}</span>
-          {row.ready ? null : <span className="vp-chip">Soon</span>}
+          {row.ready ? null : <span className="vp-chip">{row.why === TOOLS_WHERE ? "Image Studio" : "Soon"}</span>}
         </span>
       </span>
       <span className="ck">{on ? Icon.check(13) : null}</span>
