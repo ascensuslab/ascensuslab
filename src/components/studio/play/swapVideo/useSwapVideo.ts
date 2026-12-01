@@ -4,13 +4,17 @@
 // Quality, the tick "Stop at the swap to check" kept per person, Tries, Generate's price), its presses (Generate = one run
 // per try; a changed step = a new try reusing what was paid; Make the video on a stopped try = its run continued; Keep),
 // and its tries read back from their runs (every 4 s while one works; a run stopped at the swap rests until continued).
+// BK1 (2026-12-01, the owner: "remove blueprint entirely and just use that engine but in like bulk mode"): the place takes
+// several reels (a drop ADDS; at most SWAP_BULK_MAX); Generate = one run per reel per try, the price summed (each reel its
+// own length); a refusal stops the rest; Continue all = each try stopped at the swap continued as its own button would.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CharacterWithAssets } from "@/lib/characters";
-import { herThree, type HerThree } from "@/lib/studio/characterSwap";
+import { SWAP_BULK_MAX, bulkFull, herThree, type HerThree } from "@/lib/studio/characterSwap";
 import { picUsed, readStudioStamp, type StudioDraft, type StudioPic } from "@/lib/studio/play";
 import {
-  CHARACTER_SWAP_VIDEO, NOT_A_REEL, SWAP_VIDEO_NAME, expressionsNote, expressionsOf, generateUsd, readVideoStamp, readVideoSwapSettings, reelOf, stopKey, swapVideoAccepts, videoBlocked, videoSwapBody,
+  CHARACTER_SWAP_VIDEO, NOT_A_REEL, SWAP_VIDEO_NAME, bulkVideoUsd, continueAllOf, expressionsNote, expressionsOf, readVideoStamp, readVideoSwapSettings, reelsOf, stopKey, swapVideoAccepts, videoBlocked,
+  videoPressBodies, videoSwapBody,
   type VideoNext, type VideoQuality,
 } from "@/lib/characterSwap/video";
 import { getRun, continueRun, WorkflowsApiError } from "@/lib/workflows/client";
@@ -115,7 +119,8 @@ export function useSwapVideo({ on, draft, setDraft, character, herSwap, add, dro
   const views = useSwapVideoViews(runIds);
   // the tick is the person's
   const who = useTeam().actor.id;
-  const [sending, setSending] = useState(false);
+  // BK1: a press of several runs says how far it is ("Sending 3/8")
+  const [sending, setSending] = useState<{ done: number; of: number } | null>(null);
   // the tick: ticked by default, kept per person (read after mount: localStorage)
   const [stop, setStopState] = useState(true);
   useEffect(() => {
@@ -132,21 +137,34 @@ export function useSwapVideo({ on, draft, setDraft, character, herSwap, add, dro
   };
 
   const settings = readVideoSwapSettings(draft?.settings[CHARACTER_SWAP_VIDEO]);
-  const reel = draft ? reelOf(draft.pictures) : null;
-  // the reel's length, read in the browser (undefined = still reading, null = not read)
-  const reelMedia = useMemo(() => (on && reel ? [{ url: reel.url, kind: "video" as const }] : []), [on, reel]);
-  const read = useMediaSize(reelMedia).get(reel?.url ?? "");
-  const reelSeconds = !reel ? null : read === undefined ? undefined : (read?.seconds ?? null);
+  // BK1: the reels in the place (every video in use, in order) — one run per reel per try
+  const pics = draft?.pictures;
+  const reels = useMemo(() => (pics ? reelsOf(pics) : []), [pics]);
+  // each reel's length, read in the browser (undefined = still reading, null = not read)
+  const reelMedia = useMemo(() => (on ? reels.map((r) => ({ url: r.url, kind: "video" as const })) : []), [on, reels]);
+  const sizes = useMediaSize(reelMedia);
+  const secondsOf = useCallback((url: string): number | null | undefined => {
+    const read = sizes.get(url);
+    return read === undefined ? undefined : (read?.seconds ?? null);
+  }, [sizes]);
+  const reading = reels.some((r) => secondsOf(r.url) === undefined);
   // CSW2: her pictures picked in Her photos for this bar replace hers (the character keeps them)
   const her = useMemo(() => ({ ...herThree(character), ...herSwap }), [character, herSwap]);
-  // her Expressions picture, else her Faces sheet, else her face (expressionsOf): Generate is no longer off without one
+  // her Expressions picture, else her Faces sheet, else her face (expressionsOf): Generate is no longer off without one;
+  // in bulk, the same one goes with every reel
   const exp = useMemo(() => expressionsOf(character, her.face), [character, her.face]);
   const expressions = exp.url;
   const expNote = expressionsNote(exp.from, character?.name ?? null);
-  const seconds = reel ? (reelSeconds ?? null) : null;
   const tries = draft?.tries ?? 1;
-  const blocked = videoBlocked(reel, draft?.characterId ?? null, her, expressions, character?.name ?? null) ?? (reelSeconds === undefined ? "Reading the reel's length…" : null);
-  const price = reel ? generateUsd({ stop, seconds, quality: settings.quality, tries }) : null;
+  const blocked = videoBlocked(reels[0] ?? null, draft?.characterId ?? null, her, expressions, character?.name ?? null) ?? (reading ? "Reading the reels' length…" : null);
+  const price = reels.length ? bulkVideoUsd({ stop, seconds: reels.map((r) => secondsOf(r.url) ?? null), quality: settings.quality, tries }) : null;
+  /** the runs a press makes (reels × tries) */
+  const runsOf = reels.length * Math.max(1, tries);
+  // the place's count, read by a drop before the page draws again (several land one after the other)
+  const inPlace = useRef<Set<string>>(new Set());
+  useLayoutEffect(() => {
+    inPlace.current = new Set(reels.map((r) => r.url));
+  }, [reels]);
 
   const send = async (body: ReturnType<typeof videoSwapBody>) => {
     add({ id: body.id, at: Date.now(), model: CHARACTER_SWAP_VIDEO, template: null, original: null });
@@ -162,14 +180,49 @@ export function useSwapVideo({ on, draft, setDraft, character, herSwap, add, dro
   const generate = async () => {
     if (!draft || sending) return;
     if (blocked) return toast({ kind: "err", title: "Not sent", detail: blocked });
-    setSending(true);
+    const bodies = videoPressBodies(
+      reels.map((reel) => ({ reel, seconds: secondsOf(reel.url) ?? null })),
+      { characterId: draft.characterId!, her, expressions: expressions!, quality: settings.quality, cutout: "bria", stop },
+      tries,
+      () => crypto.randomUUID(),
+    );
+    setSending({ done: 0, of: bodies.length });
     try {
-      for (let i = 0; i < tries; i++) {
-        if (!(await send(videoSwapBody({ id: crypto.randomUUID(), reel: reel!, characterId: draft.characterId!, her, expressions: expressions!, quality: settings.quality, cutout: "bria", stop, seconds })))) break;
+      for (const [i, body] of bodies.entries()) {
+        if (!(await send(body))) break;
+        setSending({ done: i + 1, of: bodies.length });
       }
     } finally {
-      setSending(false);
+      setSending(null);
     }
+  };
+
+  /** BK1: Continue all — every try of this engine stopped at the swap goes on as made (each its own Make the video) */
+  const [continuing, setContinuing] = useState(false);
+  const pending = continueAllOf(runIds.map((id) => views.byId[id]));
+  const continueAll = async () => {
+    if (continuing || !pending.ids.length) return;
+    setContinuing(true);
+    let not = 0;
+    let why = "";
+    try {
+      for (const id of pending.ids) {
+        try {
+          await continueRun(id);
+          views.refresh(id);
+        } catch (e) {
+          not++;
+          why ||= e instanceof Error ? e.message : String(e);
+          if (e instanceof WorkflowsApiError && e.status === 428) {
+            openProviderKeyDialog("atlas");
+            break;
+          }
+        }
+      }
+    } finally {
+      setContinuing(false);
+    }
+    if (not) toast({ kind: "err", title: `${not} not continued`, detail: why });
   };
 
   /** the black button of a try: its run continued (Make the video, nothing changed) or a new try reusing what was paid */
@@ -218,10 +271,19 @@ export function useSwapVideo({ on, draft, setDraft, character, herSwap, add, dro
       toast({ kind: "err", title: NOT_A_REEL, detail: "Drop a reel from Trending, Saved or your tries." });
       return false;
     }
-    setDraft((d) => ({ ...d, pictures: [picUsed(item, true), ...d.pictures.filter((p) => p.url !== item.url)] }));
+    // BK1: a reel ADDS to the place (after the others); one already there stays where it is; a full place says so
+    const have = inPlace.current;
+    if (!have.has(item.url) && have.size >= SWAP_BULK_MAX) {
+      toast({ kind: "err", title: "Not put in the bar", detail: bulkFull("reels") });
+      return false;
+    }
+    have.add(item.url);
+    setDraft((d) => (reelsOf(d.pictures).some((p) => p.url === item.url) ? d : { ...d, pictures: [...d.pictures.filter((p) => p.url !== item.url), picUsed(item, true)] }));
     return true;
   };
-  const removeReel = () => reel && setDraft((d) => ({ ...d, pictures: d.pictures.filter((p) => p.url !== reel.url) }));
+  /** BK1: how many more reels the place takes (Put N in the bar lands that many) */
+  const room = () => ({ left: SWAP_BULK_MAX - inPlace.current.size, why: bulkFull("reels") });
+  const removeReel = (url: string) => setDraft((d) => ({ ...d, pictures: d.pictures.filter((p) => p.url !== url) }));
   const setQuality = (q: VideoQuality) => setDraft((d) => ({ ...d, settings: { ...d.settings, [CHARACTER_SWAP_VIDEO]: { quality: q } } }));
 
   /** a tool opened with a picture in (Open in Cut-out; the Keyframe row): the tool's engine on this page, the picture first.
@@ -235,5 +297,8 @@ export function useSwapVideo({ on, draft, setDraft, character, herSwap, add, dro
     setDraft((d) => ({ ...d, model: id, pictures: [picUsed(pic, true), ...d.pictures.filter((p) => p.url !== url)] }));
   };
 
-  return { on, views, openTool, settings, setQuality, stop, setStop, reel, removeReel, her, expressions, expNote, seconds, blocked, price, sending, generate, again, accepts, receive };
+  return {
+    on, views, openTool, settings, setQuality, stop, setStop, reels, secondsOf, runs: runsOf, removeReel, her, expressions, expNote, blocked, price, sending, generate,
+    again, accepts, receive, room, pending, continuing, continueAll,
+  };
 }

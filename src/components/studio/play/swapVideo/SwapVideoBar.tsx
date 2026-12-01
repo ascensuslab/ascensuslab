@@ -8,7 +8,7 @@
 
 import { Icon, Seg } from "@/components/blueprints/bits";
 import { TRIES } from "@/lib/studio/play";
-import { usd } from "@/lib/studio/characterSwap";
+import { countOf, generateWords, usd } from "@/lib/studio/characterSwap";
 import { VIDEO_QUALITIES, type VideoQuality } from "@/lib/characterSwap/video";
 
 /** the small tick box (16 px, radius 4): --m-btn with a tick when on, a 1.5 px --m-edge-2 outline when off */
@@ -25,7 +25,7 @@ export function TickBox({ on, onChange, label }: { on: boolean; onChange: (v: bo
 }
 
 /** the foot: Quality, the tick box, Tries, Generate */
-export function SwapVideoFoot({ quality, onQuality, stop, onStop, tries, onTries, price, blocked, sending, onGenerate, note }: {
+export function SwapVideoFoot({ quality, onQuality, stop, onStop, tries, onTries, price, runs, blocked, sending, onGenerate, note }: {
   /** a soft note over the button (her Expressions picture not there: what goes in its place) */
   note?: string | null;
   quality: VideoQuality;
@@ -36,8 +36,11 @@ export function SwapVideoFoot({ quality, onQuality, stop, onStop, tries, onTries
   onTries: (n: number) => void;
   /** null = no reel (or its length not read yet): no price */
   price: number | null;
+  /** BK1: the tries a press makes (reels × tries): "Generate 6" */
+  runs: number;
   blocked: string | null;
-  sending: boolean;
+  /** a press on its way: how far ("Sending 3/6") */
+  sending: { done: number; of: number } | null;
   onGenerate: () => void;
 }) {
   return (
@@ -58,11 +61,11 @@ export function SwapVideoFoot({ quality, onQuality, stop, onStop, tries, onTries
           type="button"
           className="bp-gen"
           onClick={onGenerate}
-          disabled={!!blocked || sending}
-          title={blocked ?? (price !== null ? `≈ ${usd(price)} on your Atlas and OpenRouter keys${stop ? " — it stops at the swap for a look" : ""}` : undefined)}
+          disabled={!!blocked || !!sending}
+          title={blocked ?? (price !== null ? `≈ ${usd(price)} on your Atlas and OpenRouter keys for ${countOf(runs, "try", "tries")}${stop ? " — each stops at the swap for a look" : ""}` : undefined)}
         >
           {Icon.spark(14)}
-          {sending ? "Sending…" : "Generate"}
+          {generateWords(sending, runs)}
           {price !== null ? <span className="pr">≈ {usd(price)}</span> : null}
           <span className="k">⌘↵</span>
         </button>

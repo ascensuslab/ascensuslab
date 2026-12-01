@@ -159,10 +159,11 @@ export function rowKindOf(r: FromRow): RowKind | null {
 
 export type StudioTarget = { mode: StudioMode; from: string; href: string; hint: string; label?: string };
 /** BP9 (2026-11-26, Bartolic: "it still opens it in the old studio, we need to remove that"): a Blueprints try (its row's
- *  note "Blueprint · …") opens in Blueprints, every step as it was set */
+ *  note "Blueprint · …") opened in Blueprints. BK1 (2026-12-01): the Blueprints page is gone — such a try opens in the
+ *  Studio from its run (its model, the prompt as sent, its pictures), as a Studio try does */
 export const BLUEPRINT_OPEN = {
-  label: "Open in Blueprints",
-  hint: "Opens Blueprints on this reel with every step as it was set: the reel, the frame, her pictures, the prompt as sent, the model and the results in use. Nothing is spent until you press Generate.",
+  label: "Open in Studio",
+  hint: "Opens the Studio with this try's model, the prompt exactly as sent and its pictures. Nothing is spent until you press Generate.",
 } as const;
 export function blueprintTargetOf(r: FromRow | null | undefined): StudioTarget | null {
   if (!r) return null;
@@ -170,7 +171,7 @@ export function blueprintTargetOf(r: FromRow | null | undefined): StudioTarget |
   const runId = workflowRunOf(p);
   // the origin: the row's note (every Blueprints try has it; the run itself also says params.source "blueprint")
   if (!runId || !str(p.note).startsWith("Blueprint · ")) return null;
-  const href = `/blueprints?open=${runId}${r.model ? `&model=${encodeURIComponent(r.model)}` : ""}`;
+  const href = `/studio/videos?open=${runId}${r.model ? `&model=${encodeURIComponent(r.model)}` : ""}`;
   return { mode: "video", from: runId, href, hint: BLUEPRINT_OPEN.hint, label: BLUEPRINT_OPEN.label };
 }
 /** ST1 (2026-11-26, Bartolic: "open in blueprints/open in studio depending on how a reel got generated"): a Studio try

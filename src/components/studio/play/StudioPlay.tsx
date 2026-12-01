@@ -33,7 +33,7 @@ import {
 import { studioFieldsOf } from "@/lib/studio/freeSize";
 import { thumbUrl } from "@/lib/thumb";
 import { WorkflowsApiError, cancelRun, getRun, runDefinition, type RunStartAnswer } from "@/lib/workflows/client";
-import { CHARACTER_SWAP, SWAP_NAME, isCharacterSwap, swapTryOf, type SwapReuse, type SwapSettings } from "@/lib/studio/characterSwap";
+import { CHARACTER_SWAP, SWAP_BULK_MAX, SWAP_NAME, isCharacterSwap, swapTryOf, usd, type SwapReuse, type SwapSettings } from "@/lib/studio/characterSwap";
 import type { RunView } from "@/lib/workflows/types";
 import { modelDefinition } from "@/lib/workflows/oneStep";
 import { useAmbient } from "@/components/shell/Ambient";
@@ -47,7 +47,7 @@ import { familyOf } from "@/lib/models/videoPicker";
 import { imageFamilyOf } from "@/lib/models/imagePicker";
 import { useTries } from "@/components/blueprints/useTries";
 import CharacterMenu, { type CharacterMenuHandle } from "./CharacterMenu";
-import { useStudioRuns } from "./useStudioRuns";
+import { tryOfRun, useStudioRuns } from "./useStudioRuns";
 import { useTemplates } from "./useTemplates";
 import TemplatePicker from "./TemplatePicker";
 import Lightbox from "@/components/lightbox/Lightbox";
@@ -66,7 +66,7 @@ import SwapTry from "./swap/SwapTry";
 import { useSwapPress } from "./swap/useSwapPress";
 import { useSwapViews } from "./swap/useSwapViews";
 // CSW4: Character swap in the Video Studio (swapVideo/)
-import { isCharacterSwapVideo } from "@/lib/characterSwap/video";
+import { CHARACTER_SWAP_VIDEO, handedReels, isCharacterSwapVideo } from "@/lib/characterSwap/video";
 import { useSwapVideo } from "./swapVideo/useSwapVideo";
 import { SwapVideoFoot } from "./swapVideo/SwapVideoBar";
 import SwapVideoTry, { SwapVideoTile } from "./swapVideo/SwapVideoTry";
@@ -79,7 +79,7 @@ import { useTools } from "./tools/useTools";
 import { ToolBlock, ToolFoot } from "./tools/ToolBar";
 import ToolTry, { ToolTile, toolWorking } from "./tools/ToolTry";
 // CSW2: the right side's sources, the bar's places (source/)
-import { SWAP_VIDEO_REFUSAL, modelAccepts, pictureAccepts, reelAccepts, type BarPlace } from "@/lib/studio/source";
+import { SWAP_VIDEO_REFUSAL, modelAccepts, pictureAccepts, reelAccepts, type BarItem, type BarPlace } from "@/lib/studio/source";
 import { SWAP_VIDEO_MAX_SECONDS } from "@/lib/characterSwap/videoDefinition";
 import type { HerThree } from "@/lib/studio/characterSwap";
 import { BarProvider, useBar, useBarPlace } from "./source/useBar";
@@ -180,6 +180,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const [herSwap, setHerSwap] = useState<{ cid: string | null; pics: Partial<HerThree> }>({ cid: null, pics: {} });
   const [errs, setErrs] = useState<Record<string, string>>({});
   const runs = useStudioRuns("studio");
+  const addTry = runs.add;
   const templates = useTemplates();
   /** "Your tries" narrowed to one template ("none" = made without one); null = all */
   const [tplShow, setTplShow] = useState<string | null>(null);
@@ -191,6 +192,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // the page as left last time, or a try opened again (?open=<run>), or a template picked from the Templates page
   // (?template=<id>, ST2b — applied once the list is read)
   const [wantTpl, setWantTpl] = useState<string | null>(null);
+  // BK1: Trending reels handed over (?reels=), put in Character swap's place once it is there
+  const [wantReels, setWantReels] = useState<string[] | null>(null);
   useEffect(() => {
     const base = loadDraft(studio, who, vids);
     try {
@@ -203,9 +206,18 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     let tpl: string | null = null;
     // DT1: ?tool=draw picks a tool (the Image Studio's; /edit comes here with Draw)
     let tool: ReturnType<typeof toolKeyOf> = null;
+    // BK1: ?engine=character-swap picks Character swap (/blueprints comes here); in the Video Studio ?reels=<Trending
+    // ids> puts those reels in its place (Trending's and Saved's Select → Character swap) and ?for=<character> picks her
+    let engine: string | null = null;
+    let reels: string[] = [];
+    let forId: string | null = null;
     try {
       const q = new URLSearchParams(window.location.search);
       tool = studio === "image" ? toolKeyOf(`tool:${q.get("tool") ?? ""}`) : null;
+      engine = q.get("engine") === "character-swap" ? (studio === "video" ? CHARACTER_SWAP_VIDEO : CHARACTER_SWAP) : null;
+      reels = engine && studio === "video" ? handedReels(q.get("reels")) : [];
+      const f = (q.get("for") ?? "").trim();
+      forId = engine && /^[0-9a-f-]{36}$/i.test(f) ? f.toLowerCase() : null;
       const id = (q.get("open") ?? "").trim();
       open = /^[0-9a-f-]{36}$/i.test(id) ? id.toLowerCase() : null;
       model = q.get("model");
@@ -214,8 +226,12 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     } catch {
       open = null;
     }
-    queueMicrotask(() => setDraftState(tool && !open ? { ...base, model: toolId(tool) } : base));
-    if (tool && !open) {
+    queueMicrotask(() =>
+      setDraftState(tool && !open ? { ...base, model: toolId(tool) } : engine && !open ? { ...base, model: engine, ...(forId ? { characterId: forId } : {}) } : base),
+    );
+    if ((tool || engine) && !open) {
+      const want = reels;
+      if (want.length) queueMicrotask(() => setWantReels(want));
       router.replace(BASE);
       return;
     }
@@ -240,12 +256,17 @@ function StudioPage({ studio, videoModels }: StudioProps) {
           return;
         }
         setDraftState(d);
+        // BK1: the run is put in the strip as a try (it may be older than the tries read), so its steps and buttons show
+        if (v.studio) {
+          const t = tryOfRun(runId, v.createdAt, { studio: v.studio as { model?: unknown; template?: unknown } });
+          addTry(t.model ? t : { ...t, model: d.model });
+        }
         setSel(runId);
         toast({ kind: "ok", title: `Opened try ${runShortId(runId)}`, detail: "Its model, prompt, pictures and settings. Nothing is spent until you press Generate." });
       })
       .catch((e: unknown) => toast({ kind: "err", title: "Not opened", detail: e instanceof Error ? e.message : String(e) }))
       .finally(() => !moved && router.replace(BASE));
-  }, [router, studio, BASE, vids, who]);
+  }, [router, studio, BASE, vids, who, addTry]);
   useEffect(() => {
     if (draft) saveDraft(studio, who, draft);
   }, [draft, studio, who]);
@@ -337,8 +358,12 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const firstPic = used.find((p) => p.kind === "image");
   const firstSizeRead = firstPic ? sizes.get(firstPic.url) : null;
   const firstSize = firstSizeRead === undefined ? undefined : firstSizeRead ? { w: firstSizeRead.w, h: firstSizeRead.h } : null;
-  // CSW1: Character swap's press (its place is the first picture sent: firstSize is its size)
-  const swap = useSwapPress({ on: swapOn, draft, character, herSwap: herOver, placeSize: firstSize, add: runs.add, drop: runs.drop, select: setSel });
+  // CSW1: Character swap's press; BK1: its pictures (every one in use), each its own size
+  const sizeOf = useCallback((url: string) => {
+    const r = sizes.get(url);
+    return r === undefined ? undefined : r ? { w: r.w, h: r.h } : null;
+  }, [sizes]);
+  const swap = useSwapPress({ on: swapOn, draft, character, herSwap: herOver, sizeOf, add: runs.add, drop: runs.drop, select: setSel });
   // CSW4: Character swap in the Video Studio — its bar, its presses and its tries (one run each)
   const vswap = useSwapVideo({ on: videoSwapOn, draft, setDraft, character, herSwap: herOver, add: runs.add, drop: runs.drop, select: setSel, tries: useMemo(() => runs.tries.filter((t) => isCharacterSwapVideo(t.model)).map((t) => t.id), [runs.tries]) });
   // a reference opened big (Bartolic: "when we click on reference it should display bigger") — THE lightbox, ← → through
@@ -448,15 +473,25 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     add(pic, false);
   };
   // CSW1: Character swap's picture to reproduce — first and sent; the page's other pictures stay (left as they were)
-  const setPlace = (pic: StudioPic) => setDraft((d) => ({ ...d, pictures: [picUsed(pic, true), ...d.pictures.filter((p) => p.url !== pic.url)] }));
+  // BK1: a picture ADDS to the place (after the others; one already in use stays where it is)
+  const setPlace = (pic: StudioPic) => setDraft((d) => (d.pictures.some((p) => p.url === pic.url && !p.off) ? d : { ...d, pictures: [...d.pictures.filter((p) => p.url !== pic.url), picUsed(pic, true)] }));
   // CSW2: the bar's places — what a drag, + on a tile, Upload or a file dropped on the bar lands in (source/useBar.tsx).
   // Character swap's picture (Image Studio); else the model's pictures, up to its limits as today
   const swapPlaceOn = swapOn && studio === "image";
-  const swapReady = useBarPlace(swapPlaceOn ? { id: "swap-picture", order: 0, accepts: pictureAccepts(), put: setPlace } : null);
+  // BK1: the place takes several (Put N in the bar lands them all, up to SWAP_BULK_MAX)
+  const swapReady = useBarPlace(swapPlaceOn ? { id: "swap-picture", order: 0, accepts: pictureAccepts(), put: (p) => void swap.receive(p, setPlace), many: true, room: swap.room } : null);
   // CSW4: the video swap's reel place (a picture is refused with its sentence; a longer reel lands as its first seconds)
-  const reelReady = useBarPlace(videoSwapOn ? { id: "swap-reel", order: 0, accepts: reelAccepts(SWAP_VIDEO_REFUSAL), put: (p) => void vswap.receive(p), maxSeconds: SWAP_VIDEO_MAX_SECONDS } : null);
+  const reelReady = useBarPlace(videoSwapOn ? { id: "swap-reel", order: 0, accepts: reelAccepts(SWAP_VIDEO_REFUSAL), put: (p) => void vswap.receive(p), maxSeconds: SWAP_VIDEO_MAX_SECONDS, many: true, room: vswap.room } : null);
   const modelPlace: BarPlace | null = !swapOn && !videoSwapOn && !toolOn && draft ? { id: "model-pictures", order: 0, accepts: modelAccepts({ name: model?.name ?? "This model", any: takes.any, video: takes.video }), put: (p) => add(p, false), maxSeconds: REF_VIDEO_MAX_S, many: true } : null;
   const modelReady = useBarPlace(modelPlace);
+  // BK1: the reels handed over (?reels=) land in the reel place once it is there (as a drag would: brought over, cut to 14 s)
+  const landAll = bar.landAll;
+  useEffect(() => {
+    if (!wantReels || !videoSwapOn) return;
+    const items = wantReels.map((id): BarItem => ({ from: "trending", t: { id, slide: 0, kind: "video", handle: "", poster: null, seconds: null, slides: null } }));
+    queueMicrotask(() => setWantReels(null));
+    void landAll(items);
+  }, [wantReels, videoSwapOn, landAll]);
   // CSW8: a drag let go on one of her three in Character swap's bar replaces it
   const herReady = useHerDrops((swapOn || videoSwapOn) && !!character, (k, url) => setHer(k, url));
   const setSwapSettings = (x: SwapSettings) => setDraft((d) => ({ ...d, settings: { ...d.settings, [CHARACTER_SWAP]: { quality: x.quality, shape: x.shape, match: x.match } } }));
@@ -717,8 +752,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               /* CSW8 · Character swap's pictures: the plain model's panel — the picture (or the reel) to reproduce, her face, bust, body */
               <SwapPics
                 video={videoSwapOn}
-                place={videoSwapOn ? vswap.reel : swap.place}
-                seconds={videoSwapOn ? vswap.seconds : null}
+                items={videoSwapOn ? vswap.reels : swap.places}
+                seconds={(url) => (videoSwapOn ? (vswap.secondsOf(url) ?? null) : null)}
+                max={SWAP_BULK_MAX}
                 her={videoSwapOn ? vswap.her : swap.her}
                 swapped={herOver}
                 herFor={side.herFor}
@@ -726,8 +762,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 herOver={herReady}
                 onAdd={side.showLast}
                 onOpen={setLb}
-                onRemove={videoSwapOn ? vswap.removeReel : () => swap.place && togglePic(swap.place)}
-                onFrame={!videoSwapOn && swap.place ? reFrame(swap.place) : null}
+                onRemove={videoSwapOn ? vswap.removeReel : (url) => setDraft((d) => ({ ...d, pictures: d.pictures.filter((p) => p.url !== url) }))}
+                onFrame={reFrame}
                 onPickHer={character ? null : () => charMenu.current?.open()}
                 onHer={side.pickHer}
                 onHerSet={setHer}
@@ -769,6 +805,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               tries={draft.tries}
               onTries={(n) => setDraft((d) => ({ ...d, tries: n }))}
               price={vswap.price}
+              runs={vswap.runs}
               note={vswap.expNote}
               blocked={vswap.blocked}
               sending={vswap.sending}
@@ -782,6 +819,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               tries={draft.tries}
               onTries={(n) => setDraft((d) => ({ ...d, tries: n }))}
               price={swap.price}
+              runs={swap.tries}
               blocked={swap.blocked}
               sending={swap.sending}
               onGenerate={() => void generate()}
@@ -1061,6 +1099,19 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                   </div>
                 ) : null}
                 <span className="sp" />
+                {/* BK1: the Character swap tries stopped at the swap, all let run on at once (each its own Make the video) */}
+                {studio === "video" && vswap.pending.ids.length ? (
+                  <button
+                    type="button"
+                    className="bp-gen csv-all"
+                    onClick={() => void vswap.continueAll()}
+                    disabled={vswap.continuing}
+                    title={`Each try stopped at the swap goes on to its motion prompt and video, as made · ≈ ${usd(vswap.pending.usd)} on your Atlas and OpenRouter keys`}
+                  >
+                    {vswap.continuing ? "Continuing…" : `Continue all (${vswap.pending.ids.length})`}
+                    <span className="pr">≈ {usd(vswap.pending.usd)}</span>
+                  </button>
+                ) : null}
                 <Link className="lnk" href="/history">
                   All in History
                 </Link>
@@ -1128,6 +1179,12 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                     </DragTile>
                   );
                 })}
+                {/* BK1: older tries, a page at a time (any stopped, failed or cancelled one can be reached and continued) */}
+                {runs.more ? (
+                  <button type="button" className="bp-try st-older" onClick={runs.older} disabled={runs.reading} title="Your older tries">
+                    {runs.reading ? "Reading" : "Show older"}
+                  </button>
+                ) : null}
               </div>
             </div>
           ) : null}

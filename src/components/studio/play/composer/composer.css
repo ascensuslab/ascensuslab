@@ -54,8 +54,9 @@
   font:inherit;font-size:12px;line-height:1.35;color:var(--m-mute);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;cursor:pointer}
 .cp-slot .w:not(:disabled):hover{background:var(--m-glass-2);color:var(--m-ink)}
 .cp-slot .w:disabled{cursor:default;border-color:var(--m-edge)}
-.cp-slot:first-child .w{color:var(--m-ink)}
-.cp-slot:first-child .w svg{color:var(--m-mute)}
+.cp-slot.add .w{color:var(--m-ink)}
+.cp-slot.add .w svg{color:var(--m-mute)}
+.cp-slot .w .c{font-size:11.5px;color:var(--m-mute);font-variant-numeric:tabular-nums}
 .cp-slot.on .w{border-style:solid;border-color:var(--m-ink);color:var(--m-ink)}
 .cp-cell .src-here{border-radius:var(--r-thumb);gap:0;padding:4px;text-align:center}
 .cp-cell .src-here .ic,.cp-cell .src-here::after{display:none}

@@ -4,12 +4,15 @@
 // one take that reuses what the try it came from already paid for). Seedream's own size options (its schema, read once)
 // give the size the settings ask for; the price is the press's (≈, since Neon is in it). CSW6: her look (the character's
 // settings.look) goes with the press; none = Aria's, which the try then says.
+// BK1 (2026-12-01, the owner: "same goes for char swap in image studio, it should also be a bulk mode for that"): the
+// place takes several pictures (a drop ADDS; at most SWAP_BULK_MAX); Generate = one run per picture (its takes = Tries),
+// each at its own size ("the picture's shape" is each one's), the price summed; a refusal stops the rest.
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { readModelInfo } from "@/lib/models/readInfo";
 import { SWAP_MODEL } from "@/lib/characterSwap/definition";
 import {
-  CHARACTER_SWAP, herThree, readSwapSettings, swapBlocked, swapBody, swapPlace, swapPressUsd, swapQualitiesOf, swapSize,
+  CHARACTER_SWAP, SWAP_BULK_MAX, bulkFull, bulkSwapUsd, herThree, readSwapSettings, swapBlocked, swapBody, swapPlaces, swapPressBodies, swapQualitiesOf, swapSize,
   type HerThree, type SwapQuality, type SwapReuse,
 } from "@/lib/studio/characterSwap";
 import type { StudioDraft, StudioPic } from "@/lib/studio/play";
@@ -24,21 +27,22 @@ import { startSwap } from "./useSwapViews";
 
 type Opt = { value: string | number; label: string };
 
-export function useSwapPress({ on, draft, character, herSwap, placeSize, add, drop, select }: {
+export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop, select }: {
   on: boolean;
   draft: StudioDraft | null;
   character: CharacterWithAssets | null;
   /** CSW2: her pictures replaced for this bar only (picked in Her photos), over the character's own */
   herSwap?: Partial<HerThree>;
-  /** the picture's size (undefined = still reading, null = none) */
-  placeSize: { w: number; h: number } | null | undefined;
+  /** BK1: a picture's size (undefined = still reading, null = none) — "the picture's shape" is each picture's own */
+  sizeOf: (url: string) => { w: number; h: number } | null | undefined;
   add: (t: StudioTry) => void;
   /** a refused press's try goes again (no run was made) */
   drop: (id: string) => void;
   select: (key: string) => void;
 }) {
   const [options, setOptions] = useState<Opt[] | null>(null);
-  const [sending, setSending] = useState(false);
+  // BK1: a press of several runs says how far it is ("Sending 3/8")
+  const [sending, setSending] = useState<{ done: number; of: number } | null>(null);
   useEffect(() => {
     if (!on || options) return;
     let live = true;
@@ -52,34 +56,68 @@ export function useSwapPress({ on, draft, character, herSwap, placeSize, add, dr
 
   const settings = readSwapSettings(draft?.settings[CHARACTER_SWAP]);
   const qualities: SwapQuality[] = useMemo(() => (options?.length ? swapQualitiesOf(options) : ["1K", "2K", "4K"]), [options]);
-  const place = draft ? swapPlace(draft) : null;
+  // BK1: the pictures in the place (every picture in use, in order) — one run per picture, its takes = Tries
+  const pics = draft?.pictures;
+  const places = useMemo(() => (pics ? swapPlaces({ pictures: pics }) : []), [pics]);
   const her = useMemo(() => ({ ...herThree(character), ...herSwap }), [character, herSwap]);
-  const size = options ? swapSize(options, settings, placeSize ?? null) : null;
+  // each picture's size for Seedream ("the picture's shape" = that picture's own)
+  const sized = places.map((place) => ({ place, size: options ? swapSize(options, settings, sizeOf(place.url) ?? null) : null }));
   const tries = draft?.tries ?? 1;
+  const reading = options === null || (settings.shape === "picture" && places.some((p) => sizeOf(p.url) === undefined));
+  const unsized = sized.findIndex((x) => !x.size);
   const blocked =
-    swapBlocked(place, draft?.characterId ?? null, her, character?.name ?? null) ??
-    (options === null || (settings.shape === "picture" && placeSize === undefined) ? "Reading the sizes…" : !size ? `Seedream has no ${settings.quality} size in that shape` : null);
+    swapBlocked(places[0] ?? null, draft?.characterId ?? null, her, character?.name ?? null) ??
+    (reading ? "Reading the sizes…" : unsized >= 0 ? `Seedream has no ${settings.quality} size in that shape${places.length > 1 ? ` (picture ${unsized + 1})` : ""}` : null);
+  // the place's count, read by a drop before the page draws again (several land one after the other)
+  const inPlace = useRef<Set<string>>(new Set());
+  useLayoutEffect(() => {
+    inPlace.current = new Set(places.map((p) => p.url));
+  }, [places]);
 
-  const send = async (body: ReturnType<typeof swapBody>, takes: number) => {
+  /** one run on its way: false = refused (no run was made: its try goes, and the rest of the press stops there) */
+  const send = async (body: ReturnType<typeof swapBody>, takes: number): Promise<boolean> => {
     add({ id: body.id, at: Date.now(), model: CHARACTER_SWAP, template: null, original: null, takes });
     select(`${body.id}#1`);
     const no = await startSwap(body as unknown as Record<string, unknown>);
-    if (!no) return;
+    if (!no) return true;
     if (!no.made) drop(body.id);
     toast({ kind: "err", title: "Not sent", detail: no.why });
+    return no.made;
   };
 
   const generate = async () => {
     if (!draft || sending) return;
     if (blocked) return toast({ kind: "err", title: "Not sent", detail: blocked });
-    setSending(true);
+    const look = readStoredLook(character?.settings?.look);
+    const bodies = swapPressBodies(
+      sized.map((x) => ({ place: x.place, size: x.size! })),
+      { characterId: draft.characterId!, her, tries, settings, look },
+      () => crypto.randomUUID(),
+    );
+    setSending({ done: 0, of: bodies.length });
     try {
-      const look = readStoredLook(character?.settings?.look);
-      await send(swapBody({ id: crypto.randomUUID(), place: place!, characterId: draft.characterId!, her, size: size!, tries, settings, look }), tries);
+      for (const [i, body] of bodies.entries()) {
+        if (!(await send(body, tries))) break;
+        setSending({ done: i + 1, of: bodies.length });
+      }
     } finally {
-      setSending(false);
+      setSending(null);
     }
   };
+
+  /** BK1: the place's drop contract — a picture ADDS (after the others); one already there stays where it is; a full
+   *  place says so. `room` = how many more it takes (Put N in the bar lands that many). */
+  const receive = (pic: StudioPic, put: (pic: StudioPic) => void): boolean => {
+    const have = inPlace.current;
+    if (!have.has(pic.url) && have.size >= SWAP_BULK_MAX) {
+      toast({ kind: "err", title: "Not put in the bar", detail: bulkFull("pictures") });
+      return false;
+    }
+    have.add(pic.url);
+    put(pic);
+    return true;
+  };
+  const room = () => ({ left: SWAP_BULK_MAX - inPlace.current.size, why: bulkFull("pictures") });
 
   /** a new try from a try's run, one take, with what it reuses */
   const swapAgain = async (view: RunView, take: number, no: number, reuse: SwapReuse) => {
@@ -108,5 +146,5 @@ export function useSwapPress({ on, draft, character, herSwap, placeSize, add, dr
     );
   };
 
-  return { settings, qualities, place, her, size, price: swapPressUsd(tries, settings.match), blocked, sending, generate, swapAgain };
+  return { settings, qualities, places, her, price: bulkSwapUsd(Math.max(1, places.length), tries, settings.match), tries: places.length * Math.max(1, tries), blocked, sending, generate, swapAgain, receive, room };
 }

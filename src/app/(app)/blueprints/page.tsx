@@ -1,18 +1,18 @@
-// Blueprints (CSW5, 2026-12-01 — the character-swap handoff, README 13): the video recipe on many reels — a new batch
-// from Trending or Saved, the run with its bands and ticks at the cut-outs, the magnifying glass. ?batch=<id> opens a
-// batch. components/blueprints/BlueprintsPage.tsx; the logic is lib/blueprintMode/.
-import { Suspense } from "react";
-import "@/components/lightbox/lightbox.css";
-import "@/components/blueprints/blueprints.css";
-import "@/components/studio/play/play.css";
-import "@/components/studio/play/enginePicker.css";
-import "@/components/blueprints/bpage.css";
-import BlueprintsPage from "@/components/blueprints/BlueprintsPage";
+// /blueprints — the Blueprints page was removed by BK1 (2026-12-01, the owner: "we should be able to remove blueprint
+// entirely and just use that engine but in like bulk mode … we can just drop from the trending more videos and then it
+// runs the char swap on all"): the video recipe on many reels is the Video Studio's Character swap, which takes several
+// reels (one run per reel per try, each try with its steps; Continue all for the ones stopped at the swap). The address
+// goes on (307): /blueprints → the Video Studio with Character swap picked; an old hand-off link's ?reels=<Trending ids>
+// and ?for=<character> come along (the reels land in its place). Old batch runs (params.source "batch") still read in
+// History and the Feed.
 
-export default function Page() {
-  return (
-    <Suspense fallback={null}>
-      <BlueprintsPage />
-    </Suspense>
-  );
+import { redirect } from "next/navigation";
+
+export default async function Blueprints({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const q = await searchParams;
+  // the Video Studio reads these (StudioPlay: ?engine=, ?reels=, ?for= — the same as lib/characterSwap/video.ts swapHandoffHref)
+  const to = new URLSearchParams({ engine: "character-swap" });
+  if (typeof q.reels === "string" && q.reels.trim()) to.set("reels", q.reels.trim());
+  if (typeof q.for === "string" && /^[0-9a-f-]{36}$/i.test(q.for)) to.set("for", q.for.toLowerCase());
+  redirect(`/studio/videos?${to}`);
 }

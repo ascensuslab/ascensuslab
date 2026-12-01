@@ -129,10 +129,11 @@ import "@/components/feed/feed.css";
 import "@/components/lightbox/lightbox.css";
 import "@/components/trending/trending.css";
 import "@/components/trending/panel/panel.css";
+import { swapHandoffHref } from "@/lib/characterSwap/video";
 
 const SHAPE_KEY = "rs.trending.shape";
-/** Select's black button: the set's reels to Blueprints (it was the Studio panel; Saved keeps that) */
-const BP_DO = { label: "Open in Blueprints", tip: "Its reels go to Blueprints as a batch: pick each frame, then Generate all, step by step" } as const;
+/** Select's black button: the set's reels to the Video Studio's Character swap (BK1; it was Blueprints) */
+const SWAP_DO = { label: "Open in Character swap", tip: "Its reels go to the Video Studio's Character swap: one run per reel, each its own try, stopping at the swap to check if you like" } as const;
 const COLS_KEY = "rs.trending.cols";
 /** ST1: Select mode's action in the Studio */
 const ST_PUT = (n: number) => `Put ${n} in the bar`;
@@ -328,16 +329,16 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
     setPanel(null);
     setRecreateOpen(true);
   };
-  // the set's reels go to Blueprints (a batch there: frames, then Generate all per step); the character is the set's own
+  // BK1: the set's reels go to the Video Studio's Character swap (one run per reel); the character is the set's own
   // when every reel shares one, else the page's Character filter
   const reelIds = shape.entries.filter((e) => e.kind === "reel").map((e) => e.id);
-  const openBlueprints = () => {
+  const openSwap = () => {
     if (!reelIds.length) return;
     const forId = saveCharacterOf(bar.rows.map((r) => r.character?.id ?? null), char?.id ?? null);
     setSelState(null);
     setRecreateOpen(false);
     setPanel(null);
-    router.push(`/blueprints?reels=${reelIds.map(encodeURIComponent).join(",")}${forId ? `&for=${encodeURIComponent(forId)}` : ""}`);
+    router.push(swapHandoffHref(reelIds, forId));
   };
   const endSelect = () => {
     setSelState(null);
@@ -806,10 +807,10 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
       onClear={clearSel}
       tools={toolsOf(false)}
       canDo={reelIds.length > 0}
-      onDo={openBlueprints}
+      onDo={openSwap}
       onDone={endSelect}
-      doLabel={BP_DO.label}
-      doTip={BP_DO.tip}
+      doLabel={SWAP_DO.label}
+      doTip={SWAP_DO.tip}
     />
   );
   // the Studio: Put N in the bar beside the set bar, one group (it wraps under the row's left part in the narrow pane)
@@ -1123,7 +1124,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
           {sheetBody}
         </FilterSheetFrame>
       )}
-      {phone && selOn && <PhoneActionBar tools={toolsOf(true)} canDo={reelIds.length > 0} onDo={openBlueprints} doLabel={BP_DO.label} doTip={BP_DO.tip} />}
+      {phone && selOn && <PhoneActionBar tools={toolsOf(true)} canDo={reelIds.length > 0} onDo={openSwap} doLabel={SWAP_DO.label} doTip={SWAP_DO.tip} />}
       {selOn && setSave !== undefined && bar.rows.length > 0 && (
         <SavePicker
           mode={{ kind: "save", ids: bar.rows.map((r) => r.item.id), characterId: saveCharacterOf(bar.rows.map((r) => r.character?.id ?? null), char?.id ?? null) }}

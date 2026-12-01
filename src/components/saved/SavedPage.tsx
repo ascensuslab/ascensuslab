@@ -71,10 +71,11 @@ import "@/components/trending/trending.css";
 import "@/components/trending/panel/panel.css";
 import "@/components/library/library.css";
 import "@/components/saved/saved.css";
+import { swapHandoffHref } from "@/lib/characterSwap/video";
 
 // Trending's grid preferences (one grid, one choice): the shape, the size (the sound is the app's — volume.ts)
-/** Select's black button: the set's reels to Blueprints (BP9 — it was the Studio panel) */
-const BP_DO = { label: "Open in Blueprints", tip: "Its reels go to Blueprints as a batch: pick each frame, then Generate all, step by step" } as const;
+/** Select's black button: the set's reels to the Video Studio's Character swap (BK1; it was Blueprints, BP9) */
+const SWAP_DO = { label: "Open in Character swap", tip: "Its reels go to the Video Studio's Character swap: one run per reel, each its own try, stopping at the swap to check if you like" } as const;
 const SHAPE_KEY = "rs.trending.shape";
 const COLS_KEY = "rs.trending.cols";
 const SUB_KEY = "rs.saved.subfolders";
@@ -264,14 +265,14 @@ export default function SavedPage() {
   const total = bar.rows.length + outSet.n;
   /** what the Studio takes of the set (a reel, a post, a picture — an output is left out) */
   const shape = setShapeOf(bar.rows as EntryRow[], outSet.n);
-  // BP9 (2026-11-26): the set's reels go to Blueprints as a batch, as from Trending (the Studio panel is gone here too);
+  // BK1: the set's reels go to the Video Studio's Character swap (one run per reel), as from Trending (it was Blueprints);
   // the character is the set's own when every reel shares one, else the page's
   const reelIds = shape.entries.filter((e) => e.kind === "reel").map((e) => e.id);
-  const openBlueprints = () => {
+  const openSwap = () => {
     if (!reelIds.length) return;
     const forId = saveCharacterOf(bar.rows.map((r) => r.character?.id ?? null), char?.id ?? null);
     endSelect();
-    router.push(`/blueprints?reels=${reelIds.map(encodeURIComponent).join(",")}${forId ? `&for=${encodeURIComponent(forId)}` : ""}`);
+    router.push(swapHandoffHref(reelIds, forId));
   };
   const endSelect = () => {
     setPicks(null);
@@ -766,9 +767,9 @@ export default function SavedPage() {
       onClear={clearSel}
       tools={<ToolsSaved n={total} ids={setIdsText(bar.rows)} idsN={bar.rows.length} onMove={(a) => setMove(a)} onDownload={setDownload} busy={dl.busy} onRemove={() => void setRemove()} removeLabel={setRemoveLabel} />}
       canDo={reelIds.length > 0}
-      onDo={openBlueprints}
-      doLabel={BP_DO.label}
-      doTip={BP_DO.tip}
+      onDo={openSwap}
+      doLabel={SWAP_DO.label}
+      doTip={SWAP_DO.tip}
       onDone={endSelect}
     />
   );
@@ -975,9 +976,9 @@ export default function SavedPage() {
         <PhoneActionBar
           tools={<ToolsSaved phone n={total} ids={setIdsText(bar.rows)} idsN={bar.rows.length} onMove={() => setMove(null)} onDownload={setDownload} busy={dl.busy} onRemove={() => void setRemove()} removeLabel={setRemoveLabel} />}
           canDo={reelIds.length > 0}
-          onDo={openBlueprints}
-          doLabel={BP_DO.label}
-          doTip={BP_DO.tip}
+          onDo={openSwap}
+          doLabel={SWAP_DO.label}
+          doTip={SWAP_DO.tip}
         />
       )}
       {picker && (

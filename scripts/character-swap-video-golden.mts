@@ -267,6 +267,55 @@ ok(!/onKeep|Make it again|"Keep"|title="Kept"/.test(vtry) && !/swap\/video\/keep
 const studioPage = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
 ok(/<SwapPics\s+video=\{videoSwapOn\}/.test(studioPage) && !/SwapVideoBlock/.test(studioPage + readFileSync("src/components/studio/play/swapVideo/SwapVideoBar.tsx", "utf8")), "S the bar: the reel first in the pictures panel, then her three");
 
+
+// ── BK1 (2026-12-01, the owner: "remove blueprint entirely and just use that engine but in like bulk mode … drop from
+// the trending more videos and then it runs the char swap on all"): several reels, one run per reel per try ──
+{
+  const bk = await import("@/lib/characterSwap/video");
+  const { SWAP_BULK_MAX, countOf, generateWords } = await import("@/lib/studio/characterSwap");
+  const r1 = { ...reel, url: S("r1.mp4") };
+  const r2 = { ...reel, url: S("r2.mp4") };
+  const r3 = { ...reel, url: S("r3.mp4") };
+  const pics = [{ url: S("p.png"), kind: "image" as const, label: "", from: "" }, r1, { ...r2, off: true as const }, r2, r3];
+  ok(JSON.stringify(bk.reelsOf(pics).map((p) => p.url)) === JSON.stringify([r1.url, r2.url, r3.url]), "K the reels in the place: every video in use, in order (a left-out one and a picture are not)");
+  let n = 0;
+  const bodies = bk.videoPressBodies([{ reel: r1, seconds: 8 }, { reel: r2, seconds: 11.2 }, { reel: r3, seconds: null }], { characterId: "c", her, expressions: "E", quality: "720p", cutout: "bria", stop: true }, 2, () => `id-${++n}`);
+  ok(bodies.length === 6, `K a bulk press: one body per reel per try (3 reels × 2 tries = 6; ${bodies.length})`);
+  ok(JSON.stringify(bodies.map((b) => b.inputs.reel)) === JSON.stringify([r1.url, r1.url, r2.url, r2.url, r3.url, r3.url]), "K the reels in order, each reel's tries together");
+  ok(new Set(bodies.map((b) => b.id)).size === 6 && bodies.every((b) => b.stopAfter === "cutout"), "K each its own run id; Stop at the swap goes with every run of the press");
+  ok(bodies.every((b) => b.inputs.expressions === "E" && b.inputs.face === "F" && JSON.stringify(b.inputs.bodyRefs) === '["B1","B2"]'), "K her face, bust, body and the same expressions picture go with every reel");
+  ok(JSON.stringify(bodies.map((b) => b.studio.swapVideo.seconds)) === JSON.stringify([8, 8, 11.2, 11.2, null, null]) && bodies.every((b, i) => b.studio.pictures[0].url === b.inputs.reel && i >= 0), "K each run's stamp: its own reel and length (a tap on a try puts that one reel back)");
+  ok(JSON.stringify(bodies[0]) === JSON.stringify(videoSwapBody({ id: "id-1", reel: r1, characterId: "c", her, expressions: "E", quality: "720p", cutout: "bria", stop: true, seconds: 8 })), "K a bulk body is the one-reel body (the same route, the same workflow)");
+  // the price: each reel its own length, summed, × tries
+  const want = generateUsd({ stop: false, seconds: 8, quality: "720p", tries: 2 })! + generateUsd({ stop: false, seconds: 11.2, quality: "720p", tries: 2 })! + generateUsd({ stop: false, seconds: 5, quality: "720p", tries: 2 })!;
+  const got = bk.bulkVideoUsd({ stop: false, seconds: [8, 11.2, 5], quality: "720p", tries: 2 })!;
+  ok(Math.abs(got - want) < 1e-9 && usd(got) === "$7.40", `K the price: per reel (its own length) summed × tries — 8 s + 11 s + 5 s, 2 tries, unticked ≈ ${usd(got)}`);
+  ok(usd(bk.bulkVideoUsd({ stop: true, seconds: [8, 11.2, 5], quality: "720p", tries: 1 })!) === "$0.53" && bk.bulkVideoUsd({ stop: false, seconds: [8, null], quality: "720p", tries: 1 }) === null && bk.bulkVideoUsd({ stop: true, seconds: [], quality: "720p", tries: 1 }) === null,
+    "K ticked: 3 × ≈ $0.18 = $0.53; a reel's length not read = no price; no reel = no price");
+  ok(generateWords(null, 6) === "Generate 6" && generateWords(null, 1) === "Generate" && generateWords({ done: 2, of: 6 }, 6) === "Sending 2/6" && countOf(6, "try", "tries") === "6 tries" && countOf(1, "reel") === "1 reel" && countOf(3, "reel") === "3 reels",
+    "K Generate says how many tries a press makes; on its way how far it is; the count \"3 reels\"");
+  ok(SWAP_BULK_MAX === 20, "K the cap: 20 reels a press (× 4 tries = 80 runs)");
+  // Continue all: the tries stopped at the swap, each its own Make the video
+  const paused = { ...run("paused", [...upToCut(), stepV("motion", "pending"), stepV("motionCheck", "pending"), stepV("videoPrompt", "pending"), stepV("video", "pending")]), id: "p1" };
+  const doneV = { ...run("done", upToCut()), id: "d1" };
+  const all = bk.continueAllOf([paused, doneV, { ...paused, id: "p2" }, undefined, { ...run("running", upToCut().slice(0, 3)), id: "x" }]);
+  const each = videoNext(videoTryOf(paused), {})!;
+  ok(JSON.stringify(all.ids) === '["p1","p2"]' && each.resume && Math.abs(all.usd - 2 * each.usd) < 1e-9 && usd(all.usd) === "$2.12", `K Continue all: the paused tries only (2), each continued as its own button would — ≈ ${usd(all.usd)}`);
+  ok(bk.continueAllOf([doneV, undefined]).ids.length === 0, "K Continue all: none stopped = no button");
+  // the hand-off (Trending's and Saved's Select, the old /blueprints links)
+  ok(bk.swapHandoffHref(["a", "b"], "11111111-1111-4111-8111-111111111111") === "/studio/videos?engine=character-swap&reels=a%2Cb&for=11111111-1111-4111-8111-111111111111" && bk.swapHandoffHref([]) === "/studio/videos?engine=character-swap",
+    "K Select → Character swap: the Video Studio, the engine picked, the reels' ids, her");
+  ok(JSON.stringify(bk.handedReels(" a,b,,bad id,c ")) === '["a","b","c"]' && bk.handedReels(null).length === 0, "K the reels handed over read back (a malformed id dropped)");
+  const studioSrc = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
+  const hook = readFileSync("src/components/studio/play/swapVideo/useSwapVideo.ts", "utf8");
+  ok(/id: "swap-reel", order: 0, accepts: reelAccepts\(SWAP_VIDEO_REFUSAL\), put: \(p\) => void vswap\.receive\(p\), maxSeconds: SWAP_VIDEO_MAX_SECONDS, many: true, room: vswap\.room/.test(studioSrc),
+    "K the reel place takes several (Put N in the bar), its room the cap");
+  ok(/if \(!have\.has\(item\.url\) && have\.size >= SWAP_BULK_MAX\)/.test(hook) && /\[\.\.\.d\.pictures\.filter\(\(p\) => p\.url !== item\.url\), picUsed\(item, true\)\]/.test(hook), "K a drop ADDS a reel after the others; over the cap it is refused with a toast");
+  ok(/vswap\.pending\.ids\.length \?/.test(studioSrc) && /Continue all \(\$\{vswap\.pending\.ids\.length\}\)/.test(studioSrc) && /await continueRun\(id\);/.test(hook), "K Continue all (n) in Your tries' header calls each try's own continue");
+  ok(/engine = q\.get\("engine"\) === "character-swap"/.test(studioSrc) && /void landAll\(items\);/.test(studioSrc), "K ?engine=character-swap picks it; ?reels= land in its place");
+  const bp = readFileSync("src/app/(app)/blueprints/page.tsx", "utf8");
+  ok(/redirect\(`\/studio\/videos\?\$\{to\}`\)/.test(bp) && /engine: "character-swap"/.test(bp) && !/BlueprintsPage/.test(bp), "K /blueprints redirects to the Video Studio's Character swap (its ?reels= and ?for= along)");
+}
 if (fails.length) {
   console.error(`character-swap-video golden: ${fails.length} failed, ${pass} passed`);
   for (const f of fails) console.error(`  ✗ ${f}`);
