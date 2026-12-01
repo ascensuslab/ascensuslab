@@ -251,6 +251,10 @@ const kp = keptParams({ source: "studio", studio: body.studio }, { at: "t", by: 
 ok(JSON.stringify(kp.studio.swapVideo.kept) === JSON.stringify({ at: "t", by: "u" }) && kp.studio.swapVideo.stop === true && keptParams({ studio: { model: "x" } }, null) === null, "S Keep marks the stamp (only a Character swap video's)");
 ok(videoTryOf({ ...run("done", doneSteps), studio: kp.studio as unknown as Record<string, unknown> }).kept, "S a kept try reads kept");
 
+// CSW8 repin (the bar's block): the reel is the first place of the picture swap's panel, ▶ and its length on its tag
+const studioPage = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
+ok(/<SwapPics\s+video=\{videoSwapOn\}/.test(studioPage) && !/SwapVideoBlock/.test(studioPage + readFileSync("src/components/studio/play/swapVideo/SwapVideoBar.tsx", "utf8")), "S the bar: the reel first in the pictures panel, then her three");
+
 if (fails.length) {
   console.error(`character-swap-video golden: ${fails.length} failed, ${pass} passed`);
   for (const f of fails) console.error(`  ✗ ${f}`);

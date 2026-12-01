@@ -109,9 +109,11 @@ export function swapBlocked(place: StudioPic | null, characterId: string | null,
   if (!place) return "Add the picture to reproduce";
   if (!characterId) return "Pick her";
   const miss = (["face", "bust", "body"] as const).filter((k) => !her[k]);
-  if (miss.length) return `${name ?? "She"} has no ${miss.map((k) => HER_LABELS[k].name.toLowerCase()).join(" or ")} picture yet (Characters)`;
+  if (miss.length) return herMissing(miss);
   return null;
 }
+/** CSW8: one of her three missing (she has none, or the bar took it out) — its place in the bar picks one */
+export const herMissing = (miss: readonly (keyof HerThree)[]): string => `Add her ${miss.map((k) => HER_LABELS[k].name.toLowerCase()).join(" or ")} picture: a click on its place opens Her photos`;
 /** the picture to reproduce: the draft's first picture in use */
 export const swapPlace = (d: Pick<StudioDraft, "pictures">): StudioPic | null => usedPictures(d.pictures).find((p) => p.kind === "image") ?? null;
 

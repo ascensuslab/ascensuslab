@@ -66,6 +66,9 @@ export type BarPlace = {
   put: (pic: StudioPic) => void;
   /** a reel landing as it is: longer than this goes in as its first seconds (a copy; the reel stays whole) */
   maxSeconds?: number;
+  /** CSW8: only a drag let go over its tile lands here (the tile carries `data-bar-place` = its id) — one of her three in
+   *  Character swap's bar; never "the first place that can take it" */
+  aimed?: boolean;
 };
 export const TAKES: PlaceAnswer = { ok: true, as: "as-is" };
 export const AS_PICTURE: PlaceAnswer = { ok: true, as: "picture" };
@@ -73,7 +76,7 @@ export const refuse = (why: string): PlaceAnswer => ({ ok: false, why });
 
 /** the first place that takes the shape, else why the first one refuses it (no place: why there is none) */
 export function firstPlace(places: readonly BarPlace[], shape: ItemShape): { place: BarPlace; as: Landing } | { place: null; why: string } {
-  const sorted = [...places].sort((a, b) => a.order - b.order);
+  const sorted = places.filter((p) => !p.aimed).sort((a, b) => a.order - b.order);
   let why: string | null = null;
   for (const p of sorted) {
     const a = p.accepts(shape);

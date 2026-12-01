@@ -7,8 +7,11 @@
 // without a tag; one the model can never take is greyed with the reason. The last row: the dashed place ("Drop
 // pictures here, or add") with the count at its right end and Clear beside it — when the last row has room, the place
 // fills the rest of that row instead. A click on the place shows the right side's last source; a drag the bar takes lights it.
+// CSW8: the same tile in fixed places — `SlotsPanel` (Character swap's bar: the picture or the reel to reproduce, her
+// face, bust, body): no reorder, no use box, no last row; an empty place a dashed tile named for what goes there; ↶ at
+// the bottom right puts hers back; a drop aimed at a tile (data-bar-place) lands in it.
 
-import { useMemo, type CSSProperties } from "react";
+import { useMemo, type CSSProperties, type HTMLAttributes, type ReactNode } from "react";
 import type { StudioPic } from "@/lib/studio/play";
 import { tagsOf } from "@/lib/studio/tags";
 import { moved, useReorder } from "@/components/ui/useReorder";
@@ -17,6 +20,7 @@ import { dragPicProps } from "@/lib/mediaDrop";
 import { Icon } from "@/components/blueprints/bits";
 import { fmtClock } from "@/components/feed/feedItems";
 import { Media } from "../shared";
+import { ToolIcon } from "../toolIcons";
 
 const COLS = 4;
 
@@ -29,7 +33,48 @@ export function PlayMark() {
   );
 }
 
-export default function PicsPanel({ pics, label, place, count, refused, seconds, ready, onTick, onRemove, onMove, onAdd, onOpen, onClear, numbering = tagsOf }: {
+/** a reel's length after its tag: ▶ 0:12 */
+function Len({ s }: { s: number | null | undefined }) {
+  return s ? (
+    <span className="len">
+      <PlayMark />
+      {fmtClock(s)}
+    </span>
+  ) : null;
+}
+
+/** one tile: the picture (a click: `onOpen`), its tag top left, Remove top right, then the caller's (the use box, ↶) */
+function Tile({ pic, className, title, tag, onOpen, openLabel, openTab = false, onRemove, removeLabel, rest, children }: {
+  pic: StudioPic;
+  className: string;
+  title: string;
+  tag: ReactNode;
+  onOpen: () => void;
+  openLabel: string;
+  /** the picture's click is reached by Tab (a fixed place's pick) */
+  openTab?: boolean;
+  onRemove: (() => void) | null;
+  removeLabel: string;
+  rest?: HTMLAttributes<HTMLDivElement> & { draggable?: boolean; "data-bar-place"?: string };
+  children?: ReactNode;
+}) {
+  return (
+    <div className={`cp-cell${className}`} title={title} {...rest}>
+      <button type="button" className="m" onClick={onOpen} aria-label={openLabel} tabIndex={openTab ? undefined : -1}>
+        <Media url={pic.url} kind={pic.kind} />
+      </button>
+      {tag}
+      {onRemove ? (
+        <button type="button" className="rx" onClick={onRemove} aria-label={removeLabel} title="Remove">
+          {Icon.x(9)}
+        </button>
+      ) : null}
+      {children}
+    </div>
+  );
+}
+
+export default function PicsPanel({ pics, label, place, count, refused, seconds, ready, onTick, onRemove, onMove, onAdd, onOpen, onFrame, onClear, numbering = tagsOf }: {
   pics: readonly StudioPic[];
   /** the block's name for screen readers ("Pictures", "Pictures or a reel") */
   label: string;
@@ -49,6 +94,8 @@ export default function PicsPanel({ pics, label, place, count, refused, seconds,
   /** a click on the dashed place */
   onAdd: () => void;
   onOpen?: (url: string) => void;
+  /** CSW8: a frame whose reel is known — its tag is a button: the frame picker on that reel (null = not one) */
+  onFrame?: (p: StudioPic) => (() => void) | null;
   onClear: (() => void) | null;
   numbering?: (pics: readonly { kind: "image" | "video"; off?: boolean }[]) => string[];
 }) {
@@ -71,30 +118,32 @@ export default function PicsPanel({ pics, label, place, count, refused, seconds,
           const tag = tags.get(p.url) ?? "";
           const why = refused(p);
           const s = p.kind === "video" ? seconds(p.url) : null;
+          const reFrame = onFrame?.(p) ?? null;
           return (
-            <div
+            <Tile
               key={p.url}
-              className={`cp-cell${p.off ? " off" : ""}${why ? " no" : ""}${reorder.dragging === i ? " lift" : ""}${reorder.target === i && reorder.dragging !== i ? " target" : ""}`}
+              pic={p}
+              className={`${p.off ? " off" : ""}${why ? " no" : ""}${reorder.dragging === i ? " lift" : ""}${reorder.target === i && reorder.dragging !== i ? " target" : ""}`}
               title={why ?? `${p.label || "Picture"}${p.from ? ` · ${p.from}` : ""}${p.off ? " · left out" : ""} · drag to move it`}
-              {...reorder.itemProps(i, dragPicProps(p).onDragStart)}
+              rest={reorder.itemProps(i, dragPicProps(p).onDragStart)}
+              tag={
+                reFrame ? (
+                  <button type="button" className="at tag" onClick={reFrame} title={`${p.label} — pick another frame`} aria-label={`${tag || p.label}: pick another frame`}>
+                    {ToolIcon.keyframe(11)}
+                    {tag}
+                  </button>
+                ) : tag || s ? (
+                  <span className="at">
+                    {tag}
+                    <Len s={s} />
+                  </span>
+                ) : null
+              }
+              onOpen={() => onOpen?.(p.url)}
+              openLabel={`See ${p.label || tag || "it"} bigger`}
+              onRemove={() => onRemove(p.url)}
+              removeLabel={`Remove ${p.label || "it"}`}
             >
-              <button type="button" className="m" onClick={() => onOpen?.(p.url)} aria-label={`See ${p.label || tag || "it"} bigger`} tabIndex={-1}>
-                <Media url={p.url} kind={p.kind} />
-              </button>
-              {tag || s ? (
-                <span className="at">
-                  {tag}
-                  {s ? (
-                    <span className="len">
-                      <PlayMark />
-                      {fmtClock(s)}
-                    </span>
-                  ) : null}
-                </span>
-              ) : null}
-              <button type="button" className="rx" onClick={() => onRemove(p.url)} aria-label={`Remove ${p.label || "it"}`} title="Remove">
-                {Icon.x(9)}
-              </button>
               <button
                 type="button"
                 className={`ck${p.off ? "" : " on"}`}
@@ -105,7 +154,7 @@ export default function PicsPanel({ pics, label, place, count, refused, seconds,
               >
                 {p.off ? null : Icon.check(10)}
               </button>
-            </div>
+            </Tile>
           );
         })}
         <div className={`cp-last${inRow ? " in" : ""}`} style={style}>
@@ -121,6 +170,94 @@ export default function PicsPanel({ pics, label, place, count, refused, seconds,
             </button>
           ) : null}
         </div>
+      </div>
+    </section>
+  );
+}
+
+/** one fixed place of `SlotsPanel` */
+export type PicSlot = {
+  key: string;
+  /** what is in it (null: a dashed tile with `empty`'s words) */
+  pic: StudioPic | null;
+  /** its tag top left ("To reproduce", "Face"; a picture's Frame / Slide tag — a Frame tag shows the keyframe mark and its time) */
+  tag: string;
+  /** a reel's length after its tag */
+  seconds?: number | null;
+  /** the tag as a button (a Frame tag whose reel is known: Pick another frame) */
+  onTag?: (() => void) | null;
+  /** a click on it (a picture: see it bigger, or pick another; empty: where one comes from); null = nothing to do */
+  onClick: (() => void) | null;
+  clickLabel: string;
+  /** empty: the dashed tile's words ("Drop the picture to reproduce", "Body") */
+  empty: string;
+  onRemove: (() => void) | null;
+  /** ↶ bottom right: hers back (the bar replaced or took out hers) */
+  onBack: (() => void) | null;
+  backLabel?: string;
+  /** being picked now (Her photos open for it) */
+  on?: boolean;
+  /** a drop aimed at this tile lands in this bar place (BarPlace.aimed); `over` while a drag it takes is over it */
+  place?: string;
+  over?: boolean;
+};
+
+/** CSW8: the panel in fixed places (Character swap's bar). `ready` = the panel's own place takes the drag: "Drop it
+ *  here" on the first place */
+export function SlotsPanel({ label, slots, ready }: { label: string; slots: readonly PicSlot[]; ready: boolean }) {
+  const over = ready || slots.some((s) => s.over);
+  return (
+    <section className={`bp-sec st-step cp-panel cp-slots src-place${over ? " over" : ""}`} aria-label={label}>
+      <div className="cp-grid">
+        {slots.map((s, i) => {
+          const here = <DropHere on={i === 0 ? ready : !!s.over} />;
+          const back = s.onBack ? (
+            <button type="button" className="bk" onClick={s.onBack} aria-label={s.backLabel ?? "Put hers back"} title={s.backLabel ?? "Put hers back"}>
+              {Icon.undo(10)}
+            </button>
+          ) : null;
+          if (!s.pic)
+            return (
+              <div key={s.key} className={`cp-cell cp-slot${s.on ? " on" : ""}`} data-bar-place={s.place}>
+                <button type="button" className="w" onClick={s.onClick ?? undefined} disabled={!s.onClick} title={s.clickLabel} aria-label={`${s.empty}: ${s.clickLabel}`}>
+                  {i === 0 ? Icon.plus(14) : null}
+                  <span>{s.empty}</span>
+                </button>
+                {back}
+                {here}
+              </div>
+            );
+          return (
+            <Tile
+              key={s.key}
+              pic={s.pic}
+              className={`${s.on ? " on" : ""}${s.onClick ? "" : " still"}`}
+              title={s.clickLabel}
+              rest={s.place ? { "data-bar-place": s.place } : undefined}
+              tag={
+                s.onTag ? (
+                  <button type="button" className="at tag" onClick={s.onTag} title={`${s.tag} — pick another frame`} aria-label={`${s.tag}: pick another frame`}>
+                    {ToolIcon.keyframe(11)}
+                    {s.tag.replace(/^Frame\s*/, "")}
+                  </button>
+                ) : (
+                  <span className="at">
+                    {s.tag}
+                    <Len s={s.seconds} />
+                  </span>
+                )
+              }
+              onOpen={s.onClick ?? (() => {})}
+              openLabel={s.clickLabel}
+              openTab
+              onRemove={s.onRemove}
+              removeLabel={`Remove ${s.tag.toLowerCase()}`}
+            >
+              {back}
+              {here}
+            </Tile>
+          );
+        })}
       </div>
     </section>
   );

@@ -1,6 +1,6 @@
 // The reel a frame came from (CSW2 × CSW3, 2026-12-01): a picture tagged "Frame 0:04.00" — a reel's cover frame landed in
-// the bar (source/land.ts) or a Keyframe take — keeps its reel here, so its tag's "Pick another frame" opens Keyframe with
-// that reel at that time. Kept in the browser (the last 100), as the draft is. CLIENT.
+// the bar (source/land.ts) or a Keyframe take — keeps its reel here, so its tag's "Pick another frame" opens the bar's
+// frame picker (CSW8, frame/FramePick.tsx) on that reel at that time. Kept in the browser (the last 100), as the draft is. CLIENT.
 
 import type { StudioPic } from "@/lib/studio/play";
 import { readJson, writeJson } from "./store";

@@ -11,23 +11,21 @@
 // CSW2 × CSW3: the tool's place is a bar place (useTools `place`): a drag it takes lights it ("Drop it here"); a click on
 // it empty shows the right side's last source.
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Icon, Seg } from "@/components/blueprints/bits";
-import { useFilmstrip } from "@/components/ui/useFilmstrip";
-import { posterUrlOf } from "@/lib/poster";
 import { thumbUrl } from "@/lib/thumb";
 import { helperNumbers } from "@/lib/studio/helper";
-import { FPS, IMAGE_TOOL_SPEC, TOOL_NAME, TOOL_VERB, frameCount, frameNo, hundredthClock, lengthClock } from "@/lib/studio/tools";
+import { IMAGE_TOOL_SPEC, TOOL_NAME, TOOL_VERB } from "@/lib/studio/tools";
 import { Media } from "../shared";
 import { ToolIcon } from "../toolIcons";
 import PicsPanel from "../composer/PicsPanel";
 import { DropHere } from "../source/useBar";
+import { KeyframePlayer } from "./KeyframePlayer";
 import LlmMenu from "./LlmMenu";
 import TemplateText, { type NumberedPic } from "./TemplateText";
 import TemplatesDialog from "./TemplatesDialog";
 import type { ToolsApi } from "./useTools";
 
-const TILE_W = 34;
 export const toolIcon = (k: keyof typeof TOOL_NAME, s = 14) => (k === "keyframe" ? ToolIcon.keyframe(s) : k === "cutout" ? ToolIcon.cutout(s) : k === "depth" ? ToolIcon.depth(s) : Icon.spark(s - 1));
 
 /** an empty place: dashed, takes a drop, a click shows the right side's last source */
@@ -44,55 +42,6 @@ function EmptyPlace({ title, line, icon, onAdd, over }: { title: string; line: s
 // ── Keyframe ──
 function KeyframeBlock({ t, onAdd }: { t: ToolsApi; onAdd: () => void }) {
   const reel = t.td.keyframe.reel;
-  const video = useRef<HTMLVideoElement | null>(null);
-  const strip = useRef<HTMLDivElement>(null);
-  const [playing, setPlaying] = useState(false);
-  const dragging = useRef(false);
-  const { setAt, setLen, len } = t;
-  const { count, canvasRef } = useFilmstrip(strip, reel?.url ?? null, len, TILE_W);
-
-  const seek = useCallback(
-    (x: number) => {
-      const v = video.current;
-      if (!v || !len) return;
-      const s = Math.max(0, Math.min(len - 0.001, x));
-      v.pause();
-      v.currentTime = s;
-      setAt(s);
-    },
-    [len, setAt],
-  );
-  const step = useCallback((frames: number) => seek((video.current?.currentTime ?? 0) + frames / FPS), [seek]);
-  const toggle = useCallback(() => {
-    const v = video.current;
-    if (!v) return;
-    if (v.paused) void v.play();
-    else v.pause();
-  }, []);
-  // ← → and the space bar while the reel is in the bar (not while typing)
-  useEffect(() => {
-    if (!reel) return;
-    const onKey = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement | null;
-      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(el.tagName)) && !(el.tagName === "BUTTON" && el.closest(".tl-kf"))) return;
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-        e.preventDefault();
-        step((e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 10 : 1));
-      } else if (e.key === " ") {
-        e.preventDefault();
-        toggle();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [reel, step, toggle]);
-  const timeAt = (clientX: number) => {
-    const r = strip.current?.getBoundingClientRect();
-    return r && len ? ((clientX - r.left) / r.width) * len : 0;
-  };
-  const pct = (x: number) => `${len ? (Math.min(x, len) / len) * 100 : 0}%`;
-
   if (!reel) {
     return (
       <section className="bp-sec st-step tl-one src-place" aria-label="The reel">
@@ -103,95 +52,10 @@ function KeyframeBlock({ t, onAdd }: { t: ToolsApi; onAdd: () => void }) {
       </section>
     );
   }
-  const ticks = len ? [0, len / 4, len / 2, (3 * len) / 4] : [];
   return (
     <section className="bp-sec st-step tl-kf src-place" aria-label="The reel">
       <DropHere on={t.ready} />
-      <div className="tl-kfrow">
-        <div className="tl-kfp">
-          <video
-            ref={video}
-            key={reel.url}
-            src={reel.url}
-            poster={posterUrlOf(reel.url) ?? undefined}
-            playsInline
-            muted
-            preload="auto"
-            onClick={toggle}
-            onLoadedMetadata={(e) => {
-              const v = e.currentTarget;
-              setLen(v.duration || 0);
-              if (t.at > 0 && v.duration) v.currentTime = Math.min(t.at, v.duration - 0.001);
-            }}
-            onTimeUpdate={(e) => !dragging.current && setAt(e.currentTarget.currentTime)}
-            onSeeked={(e) => setAt(e.currentTarget.currentTime)}
-            onPlay={() => setPlaying(true)}
-            onPause={() => setPlaying(false)}
-          />
-          <button type="button" className="cs-rm" onClick={() => t.setReel(null)} aria-label="Remove the reel" title="Remove the reel">
-            {Icon.x(9)}
-          </button>
-        </div>
-        <div className="tl-kfside">
-          <span className="k">This frame</span>
-          <span className="tc">{hundredthClock(t.at)}</span>
-          <span className="of">of {lengthClock(len)}</span>
-          <span className="of">
-            Frame {frameNo(t.at)} of {frameCount(len)}
-          </span>
-          <span className="sp" />
-          <div className="tl-ibs" role="group" aria-label="Step through the reel">
-            <button type="button" onClick={() => step(-1)} aria-label="A frame back" title="A frame back (←)">
-              {Icon.prev(13)}
-            </button>
-            <button type="button" onClick={toggle} aria-label={playing ? "Pause" : "Play"} title={`${playing ? "Pause" : "Play"} (space)`}>
-              {playing ? Icon.pause(12) : Icon.play(12)}
-            </button>
-            <button type="button" onClick={() => step(1)} aria-label="A frame on" title="A frame on (→)">
-              {Icon.next(13)}
-            </button>
-          </div>
-        </div>
-      </div>
-      <div className="tl-tline">
-        <div
-          ref={strip}
-          className="tl-tstrip"
-          role="slider"
-          tabIndex={0}
-          aria-label="Scrub the reel"
-          aria-valuemin={0}
-          aria-valuemax={Math.round(len * 100) / 100}
-          aria-valuenow={Math.round(t.at * 100) / 100}
-          aria-valuetext={hundredthClock(t.at)}
-          onPointerDown={(e) => {
-            dragging.current = true;
-            e.currentTarget.setPointerCapture(e.pointerId);
-            seek(timeAt(e.clientX));
-          }}
-          onPointerMove={(e) => dragging.current && seek(timeAt(e.clientX))}
-          onPointerUp={(e) => {
-            dragging.current = false;
-            e.currentTarget.releasePointerCapture(e.pointerId);
-          }}
-          onPointerCancel={() => (dragging.current = false)}
-        >
-          <div className="tiles">
-            {Array.from({ length: count }, (_, i) => (
-              <canvas key={`${reel.url}-${count}-${i}`} ref={canvasRef(i)} width={68} height={132} />
-            ))}
-          </div>
-          <span className="tph" style={{ left: pct(t.at) }} />
-        </div>
-        <div className="tl-tru">
-          {ticks.map((x) => (
-            <span key={x} style={{ left: pct(x) } as CSSProperties}>
-              {lengthClock(x).replace(/\.\d$/, "")}
-            </span>
-          ))}
-          <span className="end">{lengthClock(len)}</span>
-        </div>
-      </div>
+      <KeyframePlayer reel={reel} at={t.at} setAt={t.setAt} len={t.len} setLen={t.setLen} onRemove={() => t.setReel(null)} />
     </section>
   );
 }

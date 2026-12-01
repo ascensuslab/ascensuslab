@@ -275,7 +275,7 @@ ok(JSON.stringify(readSwapStamp(again.studio)) === JSON.stringify({ tries: 1, fr
 ok(again.note === "Studio · Character swap · again from try 6", "B Swap again's note");
 ok(readSwapStamp({ model: "x" }) === null, "B a plain try has no swap stamp");
 ok(swapBlocked(null, "c", her, "Aria") === "Add the picture to reproduce" && swapBlocked(place, null, her, "Aria") === "Pick her", "B Generate off: no picture, no her");
-ok(swapBlocked(place, "c", { ...her, body: null }, "Aria") === "Aria has no body picture yet (Characters)" && swapBlocked(place, "c", her, "Aria") === null, "B her pictures");
+ok(swapBlocked(place, "c", { ...her, body: null }, "Aria") === "Add her body picture: a click on its place opens Her photos" && swapBlocked(place, "c", her, "Aria") === null, "B her pictures (CSW8 repin: a missing one is picked in its place — she has none, or the bar took it out)");
 const asset = (url: string, d: boolean, sort: number) => ({ url, is_default: d, sort }) as never;
 ok(JSON.stringify(herThree({ assets: { face: [asset("f", true, 0)], body: [asset("b2", false, 1), asset("b1", true, 2)], expressions: [] } as never })) === JSON.stringify({ face: "f", bust: "b1", body: "b2" }), "B her three: face ★, then her body pictures ★ first");
 
@@ -411,6 +411,13 @@ ok(/<HerLook key=\{c\.id\} c=\{c\} phone=\{phone\} onSaved=\{settle\} \/>/.test(
   const picker = readFileSync("src/components/studio/play/EnginePicker.tsx", "utf8");
   ok((picker.match(/\{customSec\}\s*\{toolSec\}/g) ?? []).length === 3, "H the Engine menu: Tools right after Custom (the short list, a search, the full menu)");
 }
+
+// CSW8 repin (the bar's block): Character swap's pictures are the plain model's panel in fixed places — the picture,
+// her face, bust, body (no 9:16 place, no her-three column)
+const pics = readFileSync("src/components/studio/play/swap/SwapPics.tsx", "utf8");
+ok(/<SwapPics\b/.test(page) && !/SwapBlock|SwapVideoBlock|cs-her/.test(page + readFileSync("src/components/studio/play/swap/SwapBar.tsx", "utf8")) &&
+  /<SlotsPanel label=/.test(pics) && /const HER_KEYS = \["face", "bust", "body"\] as const;/.test(pics) && /empty: `Drop the \$\{what\} to reproduce`/.test(pics), "S the bar: the pictures panel in fixed places (the picture, her face, bust, body)");
+ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: url \? \(\) => onHerSet\(k, null\)/.test(pics) && /aimed: true/.test(pics), "S her three: replaced or taken out for this bar (↶ puts hers back), a drop on her tile replaces it");
 
 if (fails.length) {
   console.error(`character-swap golden: ${fails.length} failed, ${pass} passed`);

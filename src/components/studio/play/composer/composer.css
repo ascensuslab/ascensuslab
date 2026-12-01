@@ -36,6 +36,30 @@
 .cp-last.in .cp-place{height:auto;min-height:40px}
 .cp-clear{flex:none;padding:0 4px}
 .cp-panel.over .cp-place{border-color:var(--m-ink)}
+/* CSW8 · fixed places (Character swap's bar): a click picks (no grab); the one being picked ringed; an empty place dashed
+   with its words; ↶ bottom right; a Frame tag a button; "Drop it here" small inside a tile */
+.cp-slots .cp-cell{cursor:default}
+.cp-slots .cp-cell .m{cursor:pointer}
+.cp-slots .cp-cell.still .m{cursor:default}
+.cp-slots .cp-cell:not(.still):hover .m img,.cp-slots .cp-cell:not(.still):hover .m video{filter:brightness(.92)}
+.cp-slots .cp-cell.on{box-shadow:0 0 0 2px var(--m-ink),var(--m-lift)}
+.cp-slots .cp-cell .at{max-width:calc(100% - 33px);overflow:hidden}
+.cp-cell button.at{appearance:none;margin:0;border:0;font:inherit;font-size:11px;font-weight:600;pointer-events:auto;cursor:pointer}
+.cp-cell button.at:hover{background:rgba(0,0,0,.78)}
+.cp-cell .bk{position:absolute;right:5px;bottom:5px;width:18px;height:18px;padding:0;border:0;border-radius:var(--r-thumb);background:rgba(0,0,0,.6);color:#fff;
+  display:flex;align-items:center;justify-content:center;cursor:pointer}
+.cp-cell .bk:hover{background:rgba(0,0,0,.78)}
+.cp-slot{background:transparent;box-shadow:none}
+.cp-slot .w{appearance:none;position:absolute;inset:0;width:100%;margin:0;padding:8px;border:1px dashed var(--m-edge-2);border-radius:var(--r-thumb);background:transparent;
+  font:inherit;font-size:12px;line-height:1.35;color:var(--m-mute);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;cursor:pointer}
+.cp-slot .w:not(:disabled):hover{background:var(--m-glass-2);color:var(--m-ink)}
+.cp-slot .w:disabled{cursor:default;border-color:var(--m-edge)}
+.cp-slot:first-child .w{color:var(--m-ink)}
+.cp-slot:first-child .w svg{color:var(--m-mute)}
+.cp-slot.on .w{border-style:solid;border-color:var(--m-ink);color:var(--m-ink)}
+.cp-cell .src-here{border-radius:var(--r-thumb);gap:0;padding:4px;text-align:center}
+.cp-cell .src-here .ic,.cp-cell .src-here::after{display:none}
+.cp-cell .src-here b{font-size:12px}
 
 /* ── the prompt (and Prompt's template): text with chips; grows upward to about half the bar, then scrolls ── */
 .cp-prompt{position:relative}

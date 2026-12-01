@@ -12,6 +12,10 @@
 //   · the bar's element spreads `barProps` (files from the desktop dropped anywhere on it are uploaded, then land).
 // Landing: the first place that takes the item's shape (`firstPlace`), the item brought over to our storage as that
 // place asked (./land.ts), then `place.put`. A refusal changes nothing and says why in the toast, in one sentence.
+// CSW8: an aimed place (BarPlace.aimed — one of her three in Character swap's bar) takes only a drag let go over its tile
+// (`data-bar-place`); while the drag is over it, it lights instead of the bar's first place. A reel landing where only
+// pictures go opens the frame picker on it (../frame/FramePick.tsx; Cancel = nothing lands), as `pickFrame` does for a
+// Frame tag in the bar.
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent } from "react";
 import { createPortal } from "react-dom";
@@ -19,17 +23,22 @@ import { firstPlace, shapeOf, type BarItem, type BarPlace, type ItemShape } from
 import { useMediaDrop, type MediaDrop } from "@/components/ui/useMediaDrop";
 import { toast } from "@/components/ui/feedback";
 import { Icon } from "@/components/blueprints/bits";
-import { landOf } from "./land";
+import { landOf, reelOfItem } from "./land";
+import type { StudioPic } from "@/lib/studio/play";
+import { FramePick, type FrameAsk } from "../frame/FramePick";
 
 /** what is being dragged: the tile's key (it dims), its shape (which places light up) */
 type Dragging = { key: string; shape: ItemShape } | null;
 
 type BarApi = {
   dragging: Dragging;
+  /** CSW8: the aimed place under the dragged tile (null = none) */
+  aim: string | null;
   /** desktop files over the bar */
   filesOver: boolean;
   places: React.RefObject<Map<string, BarPlace>>;
-  land: (item: BarItem) => void;
+  land: (item: BarItem, at?: string | null) => void;
+  pickFrame: (reel: StudioPic, at: number, put: (frame: StudioPic) => void) => void;
   begin: (key: string, item: BarItem, still: string | null, e: RPointerEvent<HTMLElement>) => void;
   /** a click right after a drag is not a click */
   swallow: () => boolean;
@@ -48,25 +57,39 @@ const useApi = (): BarApi => {
 
 /** a press moves this far before it is a drag */
 const DRAG_PX = 5;
+/** the aimed place's tile under the pointer (CSW8) */
+const aimAt = (x: number, y: number): string | null => document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-bar-place]")?.dataset.barPlace ?? null;
 
 export function BarProvider({ phone, children }: { phone: boolean; children: ReactNode }) {
   const places = useRef(new Map<string, BarPlace>());
   const bar = useRef<HTMLElement | null>(null);
   const [dragging, setDragging] = useState<Dragging>(null);
+  const [aim, setAim] = useState<string | null>(null);
   const [lift, setLift] = useState<{ still: string | null; w: number; h: number } | null>(null);
   const liftEl = useRef<HTMLDivElement | null>(null);
   const justDragged = useRef(false);
   const [landing, setLanding] = useState(0);
+  const [framing, setFraming] = useState<FrameAsk | null>(null);
+  const pickFrame = useCallback((reel: StudioPic, at: number, put: (frame: StudioPic) => void) => setFraming({ reel, at, again: true, put }), []);
 
-  const land = useCallback((item: BarItem) => {
-    const pick = firstPlace([...places.current.values()], shapeOf(item));
+  const land = useCallback((item: BarItem, at?: string | null) => {
+    const aimed = at ? places.current.get(at) : undefined;
+    const took = aimed?.accepts(shapeOf(item));
+    const pick = aimed && took?.ok ? { place: aimed, as: took.as } : firstPlace([...places.current.values()], shapeOf(item));
     if (!pick.place) return toast({ kind: "err", title: "Not put in the bar", detail: pick.why });
     const place = pick.place;
     // a picture already on our storage, taken as it is, lands at once; the rest is brought over first
     if (item.from === "pic" && (pick.as === "as-is" || item.pic.kind === "image")) return place.put(item.pic);
     setLanding((n) => n + 1);
+    // CSW8: a reel where only pictures go — the frame picker on it
+    const put = (pic: StudioPic) => places.current.get(place.id)?.put(pic);
+    if (pick.as === "picture" && shapeOf(item) === "reel")
+      return void reelOfItem(item)
+        .then((reel) => setFraming({ reel, at: 0, again: false, put }))
+        .catch((e: unknown) => toast({ kind: "err", title: "Not put in the bar", detail: e instanceof Error ? e.message : String(e) }))
+        .finally(() => setLanding((n) => n - 1));
     landOf(item, pick.as, place.maxSeconds)
-      .then((pic) => places.current.get(place.id)?.put(pic))
+      .then(put)
       .catch((e: unknown) => toast({ kind: "err", title: "Not put in the bar", detail: e instanceof Error ? e.message : String(e) }))
       .finally(() => setLanding((n) => n - 1));
   }, []);
@@ -97,6 +120,7 @@ export function BarProvider({ phone, children }: { phone: boolean; children: Rea
           document.body.classList.add("src-grabbing");
         }
         place(ev.clientX, ev.clientY);
+        setAim(aimAt(ev.clientX, ev.clientY));
       };
       const end = (ev: PointerEvent | null) => {
         window.removeEventListener("pointermove", move);
@@ -107,9 +131,10 @@ export function BarProvider({ phone, children }: { phone: boolean; children: Rea
         setTimeout(() => (justDragged.current = false), 0);
         setDragging(null);
         setLift(null);
+        setAim(null);
         document.body.classList.remove("src-grabbing");
         const b = bar.current?.getBoundingClientRect();
-        if (ev && b && ev.clientX >= b.left && ev.clientX <= b.right && ev.clientY >= b.top && ev.clientY <= b.bottom) land(item);
+        if (ev && b && ev.clientX >= b.left && ev.clientX <= b.right && ev.clientY >= b.top && ev.clientY <= b.bottom) land(item, aimAt(ev.clientX, ev.clientY));
       };
       const up = (ev: PointerEvent) => end(ev);
       const key0 = (ev: KeyboardEvent) => ev.key === "Escape" && end(null);
@@ -123,12 +148,13 @@ export function BarProvider({ phone, children }: { phone: boolean; children: Rea
     bar.current = el;
   }, []);
   const api = useMemo<BarApi>(
-    () => ({ dragging, filesOver: drop.over, places, land, begin, swallow: () => justDragged.current, drop, setBar, landing, phone }),
-    [dragging, drop, land, begin, setBar, landing, phone],
+    () => ({ dragging, aim, filesOver: drop.over, places, land, pickFrame, begin, swallow: () => justDragged.current, drop, setBar, landing, phone }),
+    [dragging, aim, drop, land, pickFrame, begin, setBar, landing, phone],
   );
   return (
     <Ctx.Provider value={api}>
       {children}
+      {framing ? <FramePick key={`${framing.reel.url}@${framing.at}`} ask={framing} onClose={() => setFraming(null)} /> : null}
       {lift
         ? createPortal(
             <div ref={liftEl} className="src-lift" style={{ width: lift.w, height: lift.h, transform: "translate(-9999px,-9999px)" }} aria-hidden>
@@ -147,6 +173,8 @@ export function useBar() {
   const api = useApi();
   return {
     land: api.land,
+    /** CSW8: the frame picker on a reel (a Frame tag's: the frame picked replaces its picture) */
+    pickFrame: api.pickFrame,
     /** spread on the bar's element: it is where a drag lands, and files dropped on it are uploaded */
     barProps: { ref: api.setBar, ...api.drop.bind },
     /** Upload's picker: the files, uploaded, then each lands */
@@ -170,7 +198,11 @@ export function useBarPlace(place: BarPlace | null): boolean {
     return () => void map.delete(id);
   }, [id, api.places]);
   const shape: ItemShape | null = api.dragging?.shape ?? (api.filesOver ? "picture" : null);
-  return !!place && shape !== null && place.accepts(shape).ok;
+  if (!place || shape === null || !place.accepts(shape).ok) return false;
+  // CSW8: an aimed place lights while the drag is over its tile; the others step back then
+  const aimed = api.aim ? api.places.current.get(api.aim) : undefined;
+  const onAimed = !!aimed?.aimed && aimed.accepts(shape).ok;
+  return place.aimed ? api.aim === place.id && onAimed : !onAimed;
 }
 
 /** a tile that drags into the bar: spread on it; `lifted` = it is the one being dragged (drawn at 30 %) */
