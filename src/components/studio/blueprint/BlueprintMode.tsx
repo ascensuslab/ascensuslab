@@ -20,6 +20,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import Link from "next/link";
 import { BLUEPRINTS, pressSteps, stopOf, type BlueprintSpec, type CheckGroup, type ChipIcon } from "@/lib/blueprintMode/spec";
 import { rowWords, stepsUsd, type BatchSummary, type ChipView, type RowView, type Tile } from "@/lib/blueprintMode/view";
+import { herPictures, missingFor, missingShort, missingWords, pictureInputs } from "@/lib/blueprintMode/pictures";
 import { characterAvatar } from "@/lib/characters";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { posterUrlOf } from "@/lib/poster";
@@ -62,6 +63,10 @@ export const BLUEPRINT_COPY = {
   copying: (n: number) => `Copying ${n} ${n === 1 ? "reel" : "reels"} to our storage…`,
   reading: "Reading the batch…",
   batchLine: (n: number, at: string) => `${n} ${n === 1 ? "reel" : "reels"} · ${at}`,
+  herPictures: (name: string) => `${name}'s pictures`,
+  sends: "What this blueprint sends of her, and at which step.",
+  missing: "missing",
+  addOnHerPage: "Add on her page",
   waits: (s: BatchSummary) =>
     [...s.waits.map((w) => `${w.n} at ${w.label}`), ...(s.running ? [`${s.running} running`] : []), ...(!s.waits.length && !s.running ? [s.status === "done" ? "Done" : s.status] : [])].join(" · "),
 } as const;
@@ -175,6 +180,7 @@ export default function BlueprintMode() {
       <div className="bm-scroll" data-flush="1">
         {draft ? <ReelsRow m={m} onAdd={() => setSheet(true)} toDraft={toDraft} /> : null}
         {draft && m.copying ? <div className="bm-note">{BLUEPRINT_COPY.copying(m.copying)}</div> : null}
+        {!draft && m.batch ? <HerPictures m={m} /> : null}
         {m.batchId && !m.batch ? <div className="bm-note">{m.missing ? <>{BLUEPRINT_COPY.noBatch} <button type="button" className="bm-lnk" onClick={() => m.openBatch(null)}>{BLUEPRINT_COPY.newBatch}</button></> : BLUEPRINT_COPY.reading}</div> : null}
         {m.view
           ? lines.map((l) =>
@@ -318,8 +324,47 @@ function ReelsRow({ m, onAdd, toDraft }: { m: BlueprintModeState; onAdd: () => v
         </button>
         {drop.over || drop.busy ? <DropHint drop={drop} /> : null}
       </div>
+      <HerPictures m={m} />
       {m.error?.at === "reels" ? <div className="bm-err">{m.error.text}</div> : null}
     </section>
+  );
+}
+
+/** her pictures the blueprint sends: each with where it is needed; a missing one dashed, with a link to her page */
+function HerPictures({ m }: { m: BlueprintModeState }) {
+  const c = m.character;
+  if (!c) return null;
+  const pics = herPictures(m.spec, c);
+  if (!pics.length) return null;
+  const gone = pics.some((p) => !p.urls.length);
+  return (
+    <div className={`bm-her${gone ? " gone" : ""}`} title={BLUEPRINT_COPY.sends} data-bm-her>
+      <span className="k">{BLUEPRINT_COPY.herPictures(c.name)}</span>
+      {pics.map((p) => (
+        <span key={p.need.key} className={`pc${p.urls.length ? "" : " no"}`} title={p.need.why} data-bm-pic={p.need.key} data-have={p.urls.length ? "1" : "0"}>
+          {p.urls.length ? (
+            p.urls.slice(0, 2).map((u) => (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img key={u} className="th" src={thumbUrl(u, 64)} onError={thumbFallback} alt="" />
+            ))
+          ) : (
+            <span className="th" />
+          )}
+          <span className="tx">
+            <span className="a">
+              {p.need.label}
+              {p.urls.length > 2 ? ` ×${p.urls.length}` : ""}
+            </span>
+            <span className="b">{p.urls.length ? [p.from, p.at].filter(Boolean).join(" · ") : `${BLUEPRINT_COPY.missing} · ${p.at ?? ""}`}</span>
+          </span>
+        </span>
+      ))}
+      {gone ? (
+        <Link className="bm-lnk" href={`/characters/${c.id}`} data-bm-her-add>
+          {BLUEPRINT_COPY.addOnHerPage}
+        </Link>
+      ) : null}
+    </div>
   );
 }
 
@@ -379,23 +424,42 @@ function Model({ c }: { c: CheckGroup }) {
   );
 }
 
+/** her pictures this check's press sends that she has none of (nothing missing while her list is still loading) */
+function missingOf(m: BlueprintModeState, check: string) {
+  return m.character ? missingFor(m.spec, check, pictureInputs(m.spec, m.character)) : [];
+}
+
 function RunButton({ r, m, next }: { r: RowView; m: BlueprintModeState; next: boolean }) {
   const n = r.run.reels.length;
   if (!n) return null;
   const her = !!m.batchId || !!m.characterId;
-  const off = !!m.busy || !her;
+  const miss = missingOf(m, r.check.key);
+  const off = !!m.busy || !her || miss.length > 0;
   return (
     <button
       type="button"
       className={`bm-run${next ? " on" : ""}`}
       aria-disabled={off || undefined}
-      title={!her ? BLUEPRINT_COPY.pickHer : undefined}
+      title={!her ? BLUEPRINT_COPY.pickHer : miss.length && m.character ? missingWords(m.character.name, r.check.label, miss) : undefined}
       onClick={off ? undefined : () => void m.press(r.check.key)}
       data-bm-run={r.check.key}
     >
       {m.busy === r.check.key ? BLUEPRINT_COPY.starting : BLUEPRINT_COPY.run(n)}
       <span className="pr">{price(r.run.usd)}</span>
     </button>
+  );
+}
+
+/** "Needs her expressions picture" where a step's Run sits, while she has none of a picture it sends */
+function MissNote({ r, m }: { r: RowView; m: BlueprintModeState }) {
+  const miss = missingOf(m, r.check.key);
+  if (!miss.length || !m.character) return null;
+  return (
+    <span className="bm-miss" title={missingWords(m.character.name, r.check.label, miss)} data-bm-miss={r.check.key}>
+      {missingShort(miss)}
+      {" · "}
+      <Link href={`/characters/${m.character.id}`}>{BLUEPRINT_COPY.addOnHerPage}</Link>
+    </span>
   );
 }
 
@@ -434,6 +498,7 @@ function CheckRow({ r, m, onOpen }: { r: RowView; m: BlueprintModeState; onOpen:
           <span className="nm">{r.check.label}</span>
           <Model c={r.check} />
           <span className="sp" />
+          <MissNote r={r} m={m} />
           {next ? null : <Each r={r} m={m} />}
           <RunButton r={r} m={m} next={next} />
         </div>
@@ -457,6 +522,7 @@ function CheckRow({ r, m, onOpen }: { r: RowView; m: BlueprintModeState; onOpen:
             {BLUEPRINT_COPY.okAll}
           </button>
         ) : null}
+        {r.run.reels.length ? <MissNote r={r} m={m} /> : null}
         <RunButton r={r} m={m} next={next} />
       </div>
       {err}
