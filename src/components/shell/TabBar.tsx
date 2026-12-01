@@ -13,7 +13,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import Sheet, { SheetView } from "@/components/shell/Sheet";
-import { groupOf, STRIP_GROUPS, type StripDest, type StripGroupKey, type StripTab } from "@/components/shell/dest";
+import { groupOf, HOME_HREF, STRIP_GROUPS, type StripDest, type StripGroupKey, type StripTab } from "@/components/shell/dest";
 
 export type PhoneTab = StripGroupKey;
 
@@ -21,7 +21,7 @@ export type PhoneTab = StripGroupKey;
  *  their marks as the 22 px icons. */
 export const TAB_BAR: { tab: PhoneTab; label: string; href?: string; items?: StripTab[]; d: string }[] = STRIP_GROUPS.map((g) => ({
   tab: g.key,
-  label: g.label,
+  label: g.short ?? g.label,
   ...(g.href ? { href: g.href } : {}),
   ...(g.items ? { items: g.items } : {}),
   d: g.mark,
@@ -110,7 +110,7 @@ export function TabBarView({ active, current = null, sheet = null, onGroup }: Ta
         );
         if (!t.items) {
           return (
-            <Link key={t.tab} href={t.href ?? "/feed"} className={on ? "on" : undefined} aria-current={on ? "page" : undefined} data-tab={t.tab}>
+            <Link key={t.tab} href={t.href ?? HOME_HREF} className={on ? "on" : undefined} aria-current={on ? "page" : undefined} data-tab={t.tab}>
               {body}
             </Link>
           );

@@ -24,7 +24,7 @@
 // - A QUEUED card per open run about a character with no row here yet (useFeedJobs → useQueuedRuns; queuedRuns.ts
 //   shownQueued) — at the top in time order, its foot line `Queued` → "{step} · {model}"; the run's row lands → the real
 //   card in its place (the same React key); failed → the card leaves and ONE toast `Run failed · {step}` · Open (a batch:
-//   one per batch), only for a run whose card showed; cancelled → it leaves, no toast; a paused review stays.
+//   one per batch), only for a run whose card showed; cancelled or paused → it leaves, no toast.
 // - Paging: a sentinel after the last section inside .fd-scroll (useMoreSentinel, 800 px below its edge) reads the next
 //   100 OLDER rows (useJobsFeed loadOlder) of what the filter asks for (olderRows olderTargetOf: the one picked character,
 //   else everything). Status = Running alone reads no older pages. /feed?character=<id> filters too (pickedNamesOf turns

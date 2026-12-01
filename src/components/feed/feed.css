@@ -62,7 +62,6 @@
 .fd-qline{position:absolute;left:9px;right:9px;bottom:8px;display:flex;align-items:baseline;gap:4px;min-width:0;font-size:11.5px;font-weight:600;
   color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.55);white-space:nowrap;line-height:1.2}
 .fd-qline .t{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.fd-qline .fd-qopen{flex:none;color:inherit;text-decoration:underline;text-underline-offset:2px}
 .fd-tile.queued.bare .fd-qline{color:var(--m-ink);text-shadow:none}
 
 /* the filter popover (FeedFilter.dc.html; radius 8, the popup glass, 296 wide). VT3 (2026-10-26): ABOVE the corner

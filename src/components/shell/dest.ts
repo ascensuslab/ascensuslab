@@ -1,11 +1,12 @@
 // The strip's tabs, strings and the route → tab rule. Pure, shared by the desktop strip (Strip.tsx) and the phone kit.
 // THE CONTRACT:
-// - STRIP_GROUPS = the strip's five TOP tabs, in order: **Feed** (a plain tab → /feed) · **Create** (a group in two
+// - STRIP_GROUPS = the strip's five TOP tabs, in order (NV2, 2026-12-01): **Trending Hub** (a plain tab → /trending, the
+//   app's home, HOME_HREF) · **Create** (a group in two
 //   sections — SP1, 2026-11-27, Bartolic: "When you go to Create, you either want to do Image or Video": **Image** (Image
 //   Studio · Edit · Carousel) and **Video** (Video Studio · Blueprints · Tutorials — TU1, kept through the 2026-12-01
 //   rollback of the one-Studio redesign); the menu lists the two, a hover on one opens its
-//   pages beside it) · **Media** · **Playground** (a plain tab → /playground, between Media and Trending Hub) · · **Media** (a group: Characters · Saved · Library · History) · **Trending Hub** (a plain tab →
-//   /trending). A group's items ARE the STRIP_TABS entries (STRIP_TABS is the flat list of the eight pages — the palette
+//   pages beside it) · **Media** (a group: Characters · Saved · Library · History · Trash) · **Playground** (a plain tab →
+//   /playground) · **All generations** (a plain tab → /feed, the old Feed). A group's items ARE the STRIP_TABS entries (STRIP_TABS is the flat list of the eight pages — the palette
 //   and the goldens read it; destOf maps a path to one).
 // - groupOf(dest) = the top tab that holds the page ("feed" · "create" · "media" · "trending"; null = none — `/`, Costs,
 //   Settings). groupTitleOf(dest) = what that top tab reads on the page: "Media · Library" inside a group, the plain label
@@ -20,7 +21,7 @@
 //   travels into it); a click / Enter / Space toggles it (the keyboard and touch path), ↓ opens it on the first item, ↑ / ↓ /
 //   Home / End move inside, Escape, a click outside, focus leaving and a navigation close it. Its items are links
 //   (role="menuitem", `data-tab=<dest>`, aria-current + lit on the current page).
-// - The phone (TabBar.tsx): the bar = the same four (Feed · Create · Media · Trending Hub); phoneTabOf(dest) = groupOf(dest)
+// - The phone (TabBar.tsx): the bar = the same five; phoneTabOf(dest) = groupOf(dest)
 //   (none on a pushed screen); a tap on Create or Media opens a bottom sheet with the group's pages (the current one ticked;
 //   a tap navigates and closes). The root strip's title is the page's own name
 //   (rootTitleOf). The Library is a tab root under Media (the account menu's Library row stays).
@@ -35,7 +36,9 @@ export type StripTab = { dest: StripDest; label: string; href: string };
 /** The pages, flat (Feed · Studio · Playground · Characters · Trending · Saved · Library · History). The strip
  *  draws STRIP_GROUPS; this list is the pages' one source (their labels and hrefs) — the palette and the goldens read it. */
 export const STRIP_TABS: StripTab[] = [
-  { dest: "feed", label: "Feed", href: "/feed" },
+  // NV2 (2026-12-01 — Bartolic: "put trending hub first … don't call it feed … all generations"): the Feed is named
+  // "All generations" and sits last; its URL stays /feed
+  { dest: "feed", label: "All generations", href: "/feed" },
   // SP1 (2026-11-27 — Bartolic: "studio for video and studio for images seperately, same app same everything just
   // organized better"): the same Studio page, one for picture models and one for video models
   { dest: "studio", label: "Image Studio", href: "/studio/images" },
@@ -70,6 +73,8 @@ export type StripTop = {
   dests: StripDest[];
   /** the hairline glyph — a stroke path in a 24-unit box (no fill), as TabBar's icons */
   mark: string;
+  /** the phone bar's word when the label does not fit a fifth of 390 px */
+  short?: string;
   /** a group in parts (Create: Image · Video); its `items` are the parts' pages in order */
   sections?: StripSection[];
 } & ({ href: string; items?: undefined } | { items: StripTab[]; href?: undefined });
@@ -101,14 +106,17 @@ export const CREATE_SECTIONS: StripSection[] = [
 /** the part of Create a page sits in (null = none) */
 export const sectionOf = (dest: StripDest | null): StripSection | null => CREATE_SECTIONS.find((x) => x.items.some((t) => t.dest === dest)) ?? null;
 
-/** the strip's five top tabs, in order — Feed · Create · Media · Playground · Trending Hub. */
+/** the strip's five top tabs, in order — Trending Hub · Create · Media · Playground · All generations (NV2). */
 export const STRIP_GROUPS: StripTop[] = [
-  { key: "feed", label: tab("feed").label, href: tab("feed").href, dests: ["feed"], mark: STRIP_MARKS.feed },
+  { key: "trending", label: tab("trending").label, href: tab("trending").href, dests: ["trending"], mark: STRIP_MARKS.trending },
   { key: "create", label: "Create", ...groupOfSections(CREATE_SECTIONS), mark: STRIP_MARKS.create },
   { key: "media", label: "Media", ...groupOfItems([tab("characters"), tab("saved"), tab("library"), tab("history"), tab("trash")]), mark: STRIP_MARKS.media },
   { key: "playground", label: tab("playground").label, href: tab("playground").href, dests: ["playground"], mark: STRIP_MARKS.playground },
-  { key: "trending", label: tab("trending").label, href: tab("trending").href, dests: ["trending"], mark: STRIP_MARKS.trending },
+  { key: "feed", label: tab("feed").label, short: "Generations", href: tab("feed").href, dests: ["feed"], mark: STRIP_MARKS.feed },
 ];
+
+/** Where the app opens: `/`, a sign-in, the logo, Costs' and Settings' back (NV2: the Trending Hub, the first tab). */
+export const HOME_HREF = "/trending";
 
 /** between a group's name and its current page ("Media · Library"). */
 export const GROUP_SEP = " · ";

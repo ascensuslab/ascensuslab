@@ -186,7 +186,7 @@ export type RowCells = {
 };
 
 /** a paused run's state cell (the run view has the rest) */
-export const PAUSED_WORDS = "Paused · waiting for the agent";
+export const PAUSED_WORDS = "Paused";
 export function rowCells(r: HistRun): RowCells {
   const multi = r.items > 1;
   const total = Math.max(1, r.items);

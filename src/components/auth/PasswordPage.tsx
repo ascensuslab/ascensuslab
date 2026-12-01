@@ -13,6 +13,7 @@ import { createClient } from "@/lib/supabase/client";
 import { PasswordView } from "@/components/auth/AuthView";
 import { authErrorLine, errorField, newPasswordLine, welcomeNameOf, type AuthErrors, type AuthFailure } from "@/components/auth/authCopy";
 import "@/components/auth/auth.css";
+import { HOME_HREF } from "@/components/shell/dest";
 
 const asFailure = (e: unknown): AuthFailure =>
   e && typeof e === "object"
@@ -29,7 +30,7 @@ export default function PasswordPage({ mode, email, name: initialName = "", sent
   const busyRef = useRef(false);
 
   const toFeed = () => {
-    router.push("/feed");
+    router.push(HOME_HREF);
     router.refresh();
   };
 

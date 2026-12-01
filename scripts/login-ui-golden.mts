@@ -253,7 +253,7 @@ const E = copy.AUTH_ERRORS;
   check("safeNext: same-site paths only, default the Feed", [
     copy.safeNext(null), copy.safeNext(""), copy.safeNext("/feed"), copy.safeNext("/runs/abc?x=1"), copy.safeNext("//evil.example"),
     copy.safeNext("https://evil.example"), copy.safeNext("/\\evil.example"), copy.safeNext("feed"),
-  ], ["/feed", "/feed", "/feed", "/runs/abc?x=1", "/feed", "/feed", "/feed", "/feed"]);
+  ], ["/trending", "/trending", "/feed", "/runs/abc?x=1", "/trending", "/trending", "/trending", "/trending"]);
   // EM1 REPIN: U7's ?view=invite is gone (→ signin); ?view=forgot is the recovery email
   check("viewFromParam: signin unless forgot (an old ?view=invite → signin)", ["forgot", "invite", "signin", "sent", null, "x"].map((v) => copy.viewFromParam(v)), ["forgot", "signin", "signin", "signin", "signin", "signin"]);
   check("looksLikeEmail", ["a@b.co", " daniel@clients.realstagram.ai ", "daniel", "a@b", "a b@c.de", ""].map((v) => copy.looksLikeEmail(v)), [true, true, false, false, false, false]);
@@ -269,7 +269,7 @@ const E = copy.AUTH_ERRORS;
     [E.needPassword, E.shortPassword, E.mismatch, null]);
   check("welcomeNameOf: folded; empty / over 40 → the line", [copy.welcomeNameOf("  Mia   K. "), copy.welcomeNameOf("  "), copy.welcomeNameOf("x".repeat(41)), copy.welcomeNameOf("x".repeat(40))],
     [{ name: "Mia K." }, { line: E.needName }, { line: E.badName }, { name: "x".repeat(40) }]);
-  check("landingNextOf: invite → /welcome, recovery → /reset, anything else → the Feed", ["invite", "recovery", "magiclink", "signup", null].map((t) => copy.landingNextOf(t)), ["/welcome", "/reset", "/feed", "/feed", "/feed"]);
+  check("landingNextOf: invite → /welcome, recovery → /reset, anything else → the Feed", ["invite", "recovery", "magiclink", "signup", null].map((t) => copy.landingNextOf(t)), ["/welcome", "/reset", "/trending", "/trending", "/trending"]);
   const HL = copy.hashLanding;
   const tok = "#access_token=AT&expires_at=1&expires_in=3600&refresh_token=RT&token_type=bearer";
   check("hashLanding: the tokens + next from the query (same-site only); none → by the link's type; an error / no tokens → /login?error=link", [
@@ -278,7 +278,7 @@ const E = copy.AUTH_ERRORS;
   ], [
     { tokens: { access_token: "AT", refresh_token: "RT" }, next: "/welcome" }, { tokens: { access_token: "AT", refresh_token: "RT" }, next: "/welcome" },
     { tokens: { access_token: "AT", refresh_token: "RT" }, next: "/reset" }, { tokens: { access_token: "AT", refresh_token: "RT" }, next: "/feed" },
-    { tokens: { access_token: "AT", refresh_token: "RT" }, next: "/feed" },
+    { tokens: { access_token: "AT", refresh_token: "RT" }, next: "/trending" },
     { go: "/login?error=link" }, { go: "/login?error=link" }, { go: "/login?error=link" },
   ]);
   check("strayLandingOf: a #fragment session on /login → /auth/confirm with it; an error fragment or none → null",
@@ -324,7 +324,7 @@ const E = copy.AUTH_ERRORS;
   ], [true, true, true, false]);
   const pp = src("src/components/auth/PasswordPage.tsx");
   check("PasswordPage: updateUser({ password, data: { display_name } }) on /welcome, ({ password }) on /reset; then the Feed",
-    /createClient\(\)\.auth\.updateUser\(displayName \? \{ password, data: \{ display_name: displayName \} \} : \{ password \}\)/.test(pp) && /router\.push\("\/feed"\);/.test(pp), true);
+    /createClient\(\)\.auth\.updateUser\(displayName \? \{ password, data: \{ display_name: displayName \} \} : \{ password \}\)/.test(pp) && /router\.push\(HOME_HREF\);/.test(pp), true);
   const ap = src("src/components/auth/AuthPage.tsx");
   // LG1 REPIN (2026-11-05): Forgot posts { login } to POST /api/auth/forgot (the server resolves the login and asks Supabase);
   // the browser's own resetPasswordForEmail stays only in the first sign-in's branch (EM2 — below)
@@ -347,7 +347,7 @@ const E = copy.AUTH_ERRORS;
   check("firstSignInNext: user_metadata.first_password === true → /welcome?sent=1; false / missing / a string / no user → the Feed", [
     FS({ user_metadata: { first_password: true } }), FS({ user_metadata: { first_password: false } }), FS({ user_metadata: {} }), FS({ user_metadata: { first_password: "true" } }),
     FS({ user_metadata: null }), FS({}), FS(null), FS(undefined),
-  ], ["/welcome?sent=1", "/feed", "/feed", "/feed", "/feed", "/feed", "/feed", "/feed"]);
+  ], ["/welcome?sent=1", "/trending", "/trending", "/trending", "/trending", "/trending", "/trending", "/trending"]);
   check("the WELCOME_SENT constant", copy.WELCOME_SENT, "/welcome?sent=1");
   const ws = renderPw("welcome sent", { mode: "welcome", name: "Nina", sent: true, email: "nina@example.com" });
   check("welcome sent: the sub names the address — \"We emailed <email> a link to choose your own password. You can also set it right here.\"; the title, the name, the fields, Later as before",
@@ -360,7 +360,7 @@ const E = copy.AUTH_ERRORS;
   // LG1 REPIN (2026-11-05): the sign-in is the server's (POST /api/auth/sign-in answers { ok, email, first } — `first` is
   // firstSignInNext on the server); the EM2 branch as before, on the address the route answered
   check("AuthPage: after POST /api/auth/sign-in, `first` (the route's firstSignInNext); ONLY on the first sign-in: resetPasswordForEmail(to, → the callback → /reset) then updateUser({ data: { first_password: false } }) — each best effort (caught, console.warn); then router.push(next)", [
-    /const \{ email: to, first \} = await postAuth<SignInAnswer>\("\/api\/auth\/sign-in", \{ login, password \}\);\n      const next = first \? WELCOME_SENT : "\/feed";\n      if \(next === WELCOME_SENT\) \{/.test(sign),
+    /const \{ email: to, first \} = await postAuth<SignInAnswer>\("\/api\/auth\/sign-in", \{ login, password \}\);\n      const next = first \? WELCOME_SENT : HOME_HREF;\n      if \(next === WELCOME_SENT\) \{/.test(sign),
     /\.resetPasswordForEmail\(to, \{ redirectTo: `\$\{window\.location\.origin\}\/auth\/callback\?next=\/reset` \}\)/.test(firstBlock),
     /\.updateUser\(\{ data: \{ first_password: false \} \}\)/.test(firstBlock),
     firstBlock.indexOf(".resetPasswordForEmail(") < firstBlock.indexOf(".updateUser("),

@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { ROW_COLUMNS, type GenRow } from "@/lib/jobs";
 import { isModelRunRow } from "@/lib/models/types";
 import { runHref } from "@/components/models/modelsView";
+import { HOME_HREF } from "@/components/shell/dest";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -28,5 +29,5 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   const sp = await searchParams;
   const reuse = typeof sp.reuse === "string" ? sp.reuse.trim().toLowerCase() : "";
   if (reuse && UUID_RE.test(reuse)) redirect((await reuseTarget(reuse)) ?? "/history");
-  redirect("/feed");
+  redirect(HOME_HREF);
 }

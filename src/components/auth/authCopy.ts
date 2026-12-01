@@ -10,6 +10,7 @@
 // lib/auth resolveLoginEmailWith); the page only checks the field is not empty.
 
 import { BRAND } from "@/lib/brand";
+import { HOME_HREF } from "@/components/shell/dest";
 
 /** the two views of /login (`/login`, `/login?view=forgot`) */
 export type AuthView = "signin" | "forgot";
@@ -159,7 +160,7 @@ export function landingError(params: URLSearchParams, hash = ""): string | null 
 
 /** The callback's `next`: a same-site path only (never `//host` or a full URL); signed in lands on the Feed. */
 export function safeNext(next: string | null | undefined): string {
-  if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return "/feed";
+  if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return HOME_HREF;
   return next;
 }
 
@@ -190,7 +191,7 @@ export function welcomeNameOf(raw: string): { name: string } | { line: string } 
 export function landingNextOf(type: string | null | undefined): string {
   if (type === "invite") return "/welcome";
   if (type === "recovery") return "/reset";
-  return "/feed";
+  return HOME_HREF;
 }
 
 /** where a password sign-in lands — the FIRST sign-in with a first password (the login the Members box made:
@@ -198,7 +199,7 @@ export function landingNextOf(type: string | null | undefined): string {
  *  first and clears the flag); anything else → the Feed */
 export const WELCOME_SENT = "/welcome?sent=1";
 export function firstSignInNext(user: { user_metadata?: Record<string, unknown> | null } | null | undefined): string {
-  return user?.user_metadata?.first_password === true ? WELCOME_SENT : "/feed";
+  return user?.user_metadata?.first_password === true ? WELCOME_SENT : HOME_HREF;
 }
 
 /** POST /api/auth/sign-in's answer once the password was right — the address the login resolved to (the page asks for
