@@ -23,7 +23,7 @@ import { FREE_SHAPES, WAN27_RULE, freeSizeRule, obeys, studioFieldsOf, isWan27Im
 import { classicLabels, offeredSizeField, showsOddSize } from "@/lib/models/sizeClass";
 import { fromOldTags, missingTags, tagsOf, toModelPrompt } from "@/lib/studio/tags";
 import { CUTOUT, DEPTH, readKeyframeDraft, readToolDraft, readToolStamp, stillPic, tenthClock, toolStampOf, KEYFRAME_STILLS } from "@/lib/studio/helperTools";
-import { BUILTINS, BUILTIN_IDS, fillTemplate, helperDefinition, helperNumbers, helperParts, helperRefusal, mergeTemplates, readHelperStamp, readHelperTemplate, readsLine } from "@/lib/studio/helper";
+import { BUILTINS, BUILTIN_IDS, fillTemplate, helperDefinition, helperNumbers, helperParts, helperRefusal, hiddenBuiltins, mergeTemplates, readHelperStamp, readHelperTemplate, readsLine } from "@/lib/studio/helper";
 import { ARIA_LOOK, NEON_MOTION, neonDescribe } from "@/lib/reels/prompts";
 
 let pass = 0;
@@ -577,6 +577,11 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
   const copy = readHelperTemplate("t1", "Mine", { builtin: "describe-frame", text: "x", needs: [] }, null);
   const merged = mergeTemplates([copy, readHelperTemplate("t2", "Other", { text: "y" }, null)]);
   check("helper: an account's copy of a built-in takes its place; its own come after", [merged.length, merged[0].id, merged.at(-1)!.id], [BUILTINS.length + 1, "t1", "t2"]);
+  // a default deleted (Bartolic, 2026-12-01: "i cant delete the default templates"): a marker row or a copy with the flag
+  const gone = [readHelperTemplate("m1", "Read the reel", { builtin: "read-reel", hidden: true, text: "" }, null), readHelperTemplate("t3", "Mine 2", { builtin: "motion-script", hidden: true, text: "z" }, null), copy];
+  const left = mergeTemplates(gone);
+  check("helper: a deleted default (marker or copy) leaves the list; Deleted defaults lists the built-in", [left.length, left.some((t) => t.builtin === "read-reel" || t.builtin === "motion-script"), left[0].id, hiddenBuiltins(gone).map((t) => t.id)], [BUILTINS.length - 2, false, "t1", ["builtin:read-reel", "builtin:motion-script"]]);
+  check("helper: the hidden flag is read only on a built-in's row", [readHelperTemplate("x", "n", { hidden: true, text: "t" }, null).hidden, readHelperTemplate("x", "n", { builtin: "read-reel", hidden: true }, null).hidden], [undefined, true]);
   check("helper: a stamp read back (junk pictures dropped)", readHelperStamp({ v: 1, model: "m", templateId: "builtin:describe-frame", text: "t", note: "", look: "l", pictures: [{ url: "https://a/b.png", kind: "image" }, { url: "nope" }], templateName: "D", answer: "A", runId: "r1" }), { v: 1, model: "m", templateId: "builtin:describe-frame", text: "t", note: "", look: "l", pictures: [{ url: "https://a/b.png", kind: "image", label: "", from: "" }], templateName: "D", answer: "A", runId: "r1" });
 }
 

@@ -127,6 +127,11 @@
 .hb-search input{flex:1;min-width:0;height:100%;border:0;background:none;outline:none;font:inherit;font-size:12.5px;color:var(--m-ink)}
 .hb-search:focus-within{box-shadow:inset 0 0 0 1.5px var(--m-ink)}
 .hb-empty{padding:10px 8px;font-size:12.5px;color:var(--m-mute)}
+/* the built-ins the account deleted, at the end of the list: each with Bring back */
+.hb-gone{margin-top:6px;padding:8px 8px 2px;box-shadow:inset 0 1px 0 var(--m-edge);display:flex;flex-direction:column;gap:2px}
+.hb-gone .k{font-size:11.5px;font-weight:600;color:var(--m-mute);padding-bottom:2px}
+.hb-gone .r{display:flex;align-items:center;gap:8px;min-height:26px}
+.hb-gone .nm{flex:1;min-width:0;font-size:12.5px;color:var(--m-mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* ── Templates: a dialog over a scrim (1080×680), the list left, the chosen one right ── */
 .hb-dlg-ov{position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(20,20,26,.26)}

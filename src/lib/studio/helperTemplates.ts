@@ -7,6 +7,9 @@
 //   saveHelperTemplate(admin, account, { id?, builtin?, name, line?, writes?, needs?, text, examples? })
 //       → the template (id = update that one; builtin with no id = the account's copy of that built-in, made or updated)
 //   deleteHelperTemplate(admin, account, id) → whether one went (into the Trash, restorable)
+//   hideBuiltin(admin, account, key) / restoreBuiltin(admin, account, key) → a built-in deleted for the account / back
+//       (Bartolic, 2026-12-01: "i cant delete the default templates"): `hidden: true` on the account's copy of it, or a
+//       marker row { builtin, hidden, text: "" } when it has none; Bring back drops the flag, or the marker row
 
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -96,4 +99,49 @@ export async function deleteHelperTemplate(admin: SupabaseClient, account: strin
   const { data, error } = await admin.from("workflow_presets").delete().eq("id", key).eq("user_id", account).eq("workflow_slug", HELPER_TEMPLATE_SLUG).select("id");
   if (error) throw dbError("helper template delete", error);
   return Array.isArray(data) && data.length === 1;
+}
+
+const builtinKey = (key: unknown): string => {
+  const k = typeof key === "string" ? key.replace(/^builtin:/, "") : "";
+  if (!BUILTINS.some((t) => t.builtin === k)) throw new HelperTemplateRefusal("No such built-in template.", 404);
+  return k;
+};
+const copyOf = async (admin: SupabaseClient, account: string, key: string): Promise<Row | null> => {
+  const { data, error } = await scoped(admin, account).eq("values->>builtin", key).limit(1);
+  if (error) throw dbError("helper template read", error);
+  return ((data ?? []) as Row[])[0] ?? null;
+};
+
+/** a built-in deleted for this account (its copy, edits and examples kept under the flag) */
+export async function hideBuiltin(admin: SupabaseClient, account: string, key: unknown): Promise<string> {
+  const k = builtinKey(key);
+  const row = await copyOf(admin, account, k);
+  const updated_at = new Date().toISOString();
+  if (row) {
+    const { error } = await admin.from("workflow_presets").update({ values: { ...(row.values ?? {}), hidden: true }, updated_at }).eq("id", row.id).eq("user_id", account);
+    if (error) throw dbError("helper template hide", error);
+    return k;
+  }
+  const name = BUILTINS.find((t) => t.builtin === k)!.name;
+  const { error } = await admin
+    .from("workflow_presets")
+    .insert({ id: randomUUID(), user_id: account, workflow_id: null, workflow_slug: HELPER_TEMPLATE_SLUG, character_id: null, created_at: updated_at, name, values: { builtin: k, hidden: true, text: "" }, updated_at });
+  if (error) throw dbError("helper template hide", error);
+  return k;
+}
+
+/** a deleted built-in back: its copy as it was, or the built-in itself (the marker row goes) */
+export async function restoreBuiltin(admin: SupabaseClient, account: string, key: unknown): Promise<string> {
+  const k = builtinKey(key);
+  const row = await copyOf(admin, account, k);
+  if (!row) return k;
+  const { hidden: _hidden, ...values } = row.values ?? {};
+  void _hidden;
+  const marker = typeof values.text !== "string" || !values.text.trim();
+  const q = marker
+    ? admin.from("workflow_presets").delete().eq("id", row.id).eq("user_id", account)
+    : admin.from("workflow_presets").update({ values, updated_at: new Date().toISOString() }).eq("id", row.id).eq("user_id", account);
+  const { error } = await q;
+  if (error) throw dbError("helper template restore", error);
+  return k;
 }

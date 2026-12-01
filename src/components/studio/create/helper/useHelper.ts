@@ -18,7 +18,7 @@ import { characterOfMedia, type StudioKind, type StudioPic } from "@/lib/studio/
 import type { CharacterWithAssets } from "@/lib/characters";
 import type { LlmEntry } from "@/lib/models/types";
 import {
-  DEFAULT_LOOK, HELPER_LIMITS, fillTemplate, helperDefinition, helperNumbers, helperParts, helperRefusal, mergeTemplates, newHelperDraft, readHelperDraft,
+  DEFAULT_LOOK, HELPER_LIMITS, fillTemplate, helperDefinition, helperNumbers, helperParts, helperRefusal, hiddenBuiltins, mergeTemplates, newHelperDraft, readHelperDraft,
   type HelperDraft, type HelperExample, type HelperStamp, type HelperTemplate,
 } from "@/lib/studio/helper";
 
@@ -115,6 +115,7 @@ export function useHelper(kind: StudioKind, ctx: { characters: CharacterWithAsse
   }, []);
 
   const templates = useMemo(() => mergeTemplates(saved ?? []), [saved]);
+  const hidden = useMemo(() => hiddenBuiltins(saved ?? []), [saved]);
   const template = templates.find((t) => t.id === draft?.templateId) ?? null;
   const entry = llms?.find((m) => m.modelId === draft?.model) ?? null;
   const pics = useMemo(() => draft?.pictures ?? [], [draft?.pictures]);
@@ -262,6 +263,36 @@ export function useHelper(kind: StudioKind, ctx: { characters: CharacterWithAsse
     setSaved((s) => (s ?? []).filter((x) => x.id !== t.id));
     return true;
   }, []);
+  /** a built-in (or the account's copy of it) deleted: hidden for the account, back with bringBack */
+  const hideBuiltin = useCallback(async (t: HelperTemplate) => {
+    if (!t.builtin) return false;
+    const r = await fetch(`/api/studio/helper-templates?builtin=${encodeURIComponent(t.builtin)}`, { method: "DELETE" });
+    if (!r.ok) {
+      const a = (await r.json().catch(() => ({}))) as { error?: string };
+      toast({ kind: "err", title: "Not deleted", detail: a.error ?? `The server answered ${r.status}.` });
+      return false;
+    }
+    savedOnce = null;
+    const key = t.builtin;
+    setSaved((s) => {
+      const list = s ?? [];
+      const copy = list.find((x) => x.builtin === key);
+      return copy ? list.map((x) => (x === copy ? { ...x, hidden: true as const } : x)) : [{ ...t, id: `hidden:${key}`, text: "", hidden: true as const }, ...list];
+    });
+    return true;
+  }, []);
+  const bringBack = useCallback(async (key: string) => {
+    const r = await fetch("/api/studio/helper-templates", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ builtin: key, hidden: false }) });
+    if (!r.ok) {
+      const a = (await r.json().catch(() => ({}))) as { error?: string };
+      toast({ kind: "err", title: "Not brought back", detail: a.error ?? `The server answered ${r.status}.` });
+      return false;
+    }
+    savedOnce = null;
+    // the marker row goes (the built-in shows), a copy loses its flag
+    setSaved((s) => (s ?? []).flatMap((x) => (x.builtin !== key || !x.hidden ? [x] : x.text.trim() ? [{ ...x, hidden: undefined }] : [])));
+    return true;
+  }, []);
   /** the answer kept as an example of use on its template */
   const saveExample = async () => {
     if (!draft || !template || answer.status !== "done") return;
@@ -314,8 +345,8 @@ export function useHelper(kind: StudioKind, ctx: { characters: CharacterWithAsse
   const clearAnswer = useCallback(() => setAnswer(IDLE), [setAnswer]);
 
   return {
-    draft, setDraft, llms, entry, templates, templatesLoaded: saved !== null, template, pics, numbers, used, refusal,
-    character, setLook, filled, estimate, answer, write, copy, clearAnswer, saveExample, saveTemplate, deleteTemplate, pickTemplate, resetText,
+    draft, setDraft, llms, entry, templates, hidden, templatesLoaded: saved !== null, template, pics, numbers, used, refusal,
+    character, setLook, filled, estimate, answer, write, copy, clearAnswer, saveExample, saveTemplate, deleteTemplate, hideBuiltin, bringBack, pickTemplate, resetText,
     addPics, toggleUse, removePic, movePic, has, togglePic, tryExample, restore, snapshot, before, backToDraft,
   };
 }
