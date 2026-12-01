@@ -53,7 +53,7 @@ export type LbItem = {
   link?: { href: string; external?: boolean } | null;
   /** Open in the Studio — the output's row opened in the Studio exactly as sent (studio/fromRow.studioTargetOf); null = the
    *  row cannot be mapped (an upscale, Seedance, another model's raw run) */
-  studio?: { href: string; hint: string; label?: string; onUse?: () => void } | null;
+  studio?: { href: string; hint: string; label?: string } | null;
   /** the phone details sheet's facts line ("7 Oct · 26 finished · 2 failed · $19.84 spent · run fde5") */
   facts?: string;
   /** the current row's thumb and the strip's (a picture's own URL or a video's — the still is derived) */

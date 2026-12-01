@@ -1,7 +1,17 @@
-// Create · Studio, pictures (2026-12-01): src/components/studio/create/CreateStudio.tsx. ?open=<run> opens a try again.
+// The Image Studio (SP1, 2026-11-27): the Studio page with the picture models only, its own page between
+// visits and its own tries (src/components/studio/play/StudioPlay.tsx). ?open=<run> opens a try again, ?template=<id>
+// picks a template. Shell + auth live in (app)/layout.tsx.
 
-import StudioRoute from "@/components/studio/create/StudioRoute";
+import StudioPlay from "@/components/studio/play/StudioPlay";
+import { listCatalog } from "@/lib/models/catalog";
+import "@/components/playground/playground.css";
+import "@/components/lightbox/lightbox.css";
+import "@/components/blueprints/blueprints.css";
+import "@/components/studio/play/play.css";
+import "@/components/studio/play/enginePicker.css";
 
 export default function ImagesStudio() {
-  return <StudioRoute studio="image" />;
+  // which models are video ones (the catalog's kind), so every try and page lands in its own Studio
+  const videoModels = listCatalog({ all: true }).filter((e) => e.kind === "video").map((e) => e.id);
+  return <StudioPlay studio="image" videoModels={videoModels} />;
 }

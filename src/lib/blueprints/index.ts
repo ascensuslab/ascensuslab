@@ -1,7 +1,19 @@
-// The short list of daily models the Studio's pickers lead with (born on the old Blueprints test page, 2026-11-24 —
-// that page gave way to Blueprint mode on 2026-12-01: src/lib/blueprintMode).
+// The blueprints the page offers, and the short list of daily models a step can switch to.
+// A new blueprint: a file next to annaWalking.ts, then one line in BLUEPRINTS.
 
-/** the models a picker leads with, by kind (the rest of the catalog follows) */
+import { ANNA_WALKING } from "./annaWalking";
+import { GENERAL } from "./general";
+import type { Blueprint } from "./types";
+
+export type { Blueprint, BlueprintStep, PictureRef } from "./types";
+
+/** the first is the default (and where reels sent from Trending go) */
+export const BLUEPRINTS: readonly Blueprint[] = [GENERAL, ANNA_WALKING];
+
+export const blueprintById = (id: string | null | undefined): Blueprint | null => BLUEPRINTS.find((b) => b.id === id) ?? null;
+
+/** the models a step's menu offers, by the step's kind (a step's own default always leads, named by its id when it is
+ *  not one of these) */
 export const DAILY_MODELS: Readonly<Record<"image" | "video", readonly { id: string; label: string }[]>> = {
   image: [
     { id: "bytedance/seedream-v5.5/edit", label: "Seedream 5.5" },

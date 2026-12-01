@@ -24,11 +24,11 @@ import FramePicker, { frameClock } from "@/components/blueprints/FramePicker";
 
 export type PickTab = "trending" | "saved" | "characters" | "library" | "results" | "upload";
 export const PICK_TABS: { key: PickTab; label: string }[] = [
+  { key: "trending", label: "Trending" },
+  { key: "saved", label: "Saved" },
   { key: "characters", label: "Characters" },
   { key: "library", label: "Library" },
-  { key: "saved", label: "Saved" },
-  { key: "trending", label: "Trending" },
-  { key: "results", label: "Your results" },
+  { key: "results", label: "My results" },
   { key: "upload", label: "Upload" },
 ];
 

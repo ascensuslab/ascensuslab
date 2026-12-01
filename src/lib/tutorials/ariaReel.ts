@@ -164,7 +164,7 @@ export const ARIA_REEL: Tutorial = {
           "json": true
         }
       ],
-      "byHand": "Studio, helper box › Prompt, Gemini 4 Neon: add the reel, put this prompt in as the template's text, Write the prompt. Or watch the reel yourself: one woman, her face seen, no cuts.",
+      "byHand": "Playground › Gemini 4 Neon: add the reel, paste this prompt, Run. Or watch the reel yourself: one woman, her face seen, no cuts.",
       "check": "usable true, people 1, face true. Anything else and the reel is left out.",
       "usd": 0.021741,
       "took": 31.5
@@ -245,7 +245,7 @@ export const ARIA_REEL: Tutorial = {
           "h": 1280
         }
       ],
-      "byHand": "Studio, helper box › Keyframe: drop the reel, go to Neon's moment (← / → step one frame), Take this frame.",
+      "byHand": "Image Studio › Add › Trending (or Saved): open the reel, drag along the strip to Neon's moment, Use this frame.",
       "took": 1.0
     },
     {
@@ -292,7 +292,7 @@ export const ARIA_REEL: Tutorial = {
           "text": "A vertical, eye-level phone photo held in front of a young adult woman in her early twenties, framed from her upper hips to above her head. She has long, straight, sleek dark black hair with a middle parting, no waves or curls, and a very large, full natural bust under her clothes, her chest covered. She wears a smooth, fitted pale yellow triangle bikini top and matching high-cut bottoms, with small hoop earrings, a beaded necklace, a black band on her right wrist, and thin bracelets on her left wrist. Facing forward with her head level, she raises both bent arms, resting her hands against the sides of her head. Her expression is neutral, with closed lips, relaxed eyebrows, and a direct gaze. Behind her is rippled greenish-tan water, a wooden dock edge on the right, a pale sandy beach with green palm trees, and a bright blue sky with white clouds. Bright, warm overhead sunlight casts soft shadows under her chin and arms."
         }
       ],
-      "byHand": "Studio, helper box › Prompt, Gemini 4 Neon, template \"Describe the frame, with her look\" (this prompt word for word, with no note): add the keyframe, Write the prompt, Copy the paragraph.",
+      "byHand": "Playground › Gemini 4 Neon: add the keyframe, paste this prompt word for word, Run, copy the paragraph.",
       "check": "One paragraph, no face or hair colour of the original woman, her look as written.",
       "usd": 0.049407,
       "took": 33.3
@@ -431,7 +431,7 @@ export const ARIA_REEL: Tutorial = {
           "text": "0.0-1.5 s: Handheld eye-level medium shot framing her from the hips up with minor sway; she stands facing the camera with a direct gaze, lowering both hands from the sides of her head down to shoulder level. She does not walk, sit, or turn away.\n1.5-3.0 s: Camera remains handheld at eye level, framing waist up without panning or orbiting; she pivots her torso clockwise to turn her back to the camera, tilting her head back and looking away while her arms lower. She stays in the same spot.\n3.0-5.5 s: Camera holds a handheld medium close-up from mid-back up; facing completely away, she raises both hands to the top of her head, resting her left hand there briefly before lowering her arms. She does not step forward or look back.\n5.5-7.5 s: Camera stays steady handheld, framing waist up with no zoom; she rotates her torso and head counterclockwise into a left three-quarter profile, looking directly at the camera with her left hand held near her chest.\n7.5-11.0 s: Camera holds steady handheld, framing waist up; she turns her head and shoulders clockwise away from the camera until her back is fully turned again, lowering her left arm slightly. She never walks out of frame, sits down, or crouches, and the camera never cuts or leaves her.\nOverall: A continuous 11-second handheld eye-level medium shot of a woman standing in place while slowly pivoting her torso, raising her hands to her head, and glancing back at the camera."
         }
       ],
-      "byHand": "Studio, helper box › Prompt, Gemini 4 Neon, template \"Motion script\" (this prompt word for word, with no note): add the clip, Write the prompt, Copy the script.",
+      "byHand": "Playground › Gemini 4 Neon: add the clip, paste this prompt word for word, Run, copy the script.",
       "check": "Beats that cover the whole clip, and an \"Overall:\" line at the end.",
       "usd": 0.0282,
       "took": 26.0
@@ -502,7 +502,7 @@ export const ARIA_REEL: Tutorial = {
           "h": 1280
         }
       ],
-      "byHand": "Studio, helper box › Depth, Depth Anything V2: the keyframe, Make the depth map. No prompt, no settings.",
+      "byHand": "Playground › Depth Anything V2: the keyframe, Run. No prompt, no settings.",
       "usd": 0.002,
       "took": 68.4
     },
@@ -617,7 +617,7 @@ export const ARIA_REEL: Tutorial = {
           "h": 2048
         }
       ],
-      "byHand": "Studio › Image, Seedream 5.5 (edit): the four pictures in this order, this prompt, size 1152×2048.",
+      "byHand": "Image Studio, Seedream 5.5 (edit): the four pictures in this order, this prompt, size 1152×2048.",
       "check": "Her face is the face picture's, her hair straight and dark, the pose and framing match the keyframe, the reel's clothes, no grey clothes.",
       "usd": 0.0832,
       "took": 72.8,
@@ -762,7 +762,7 @@ export const ARIA_REEL: Tutorial = {
           "checker": true
         }
       ],
-      "byHand": "Studio, helper box › Cut-out, Bria RMBG 2.0: the swap, Remove the background. No prompt.",
+      "byHand": "Playground › Bria RMBG 2.0: the swap, Run. No prompt.",
       "check": "All of her is kept (hands, hair ends, feet) and nothing of the room. Check every cut-out before the video.",
       "usd": 0.0198,
       "took": 64.0
@@ -879,7 +879,7 @@ export const ARIA_REEL: Tutorial = {
           "fps": 30.0
         }
       ],
-      "byHand": "Studio › Video, Wan 3.0 Prime: @Image1 the cut-out, @Image2 her face, @Image3 her expressions, @Video1 the clip; this prompt; 9:16, sound on, the clip's seconds.",
+      "byHand": "Video Studio, Wan 3.0 Prime: @Image1 the cut-out, @Image2 her face, @Image3 her expressions, @Video1 the clip; this prompt; 9:16, sound on, the clip's seconds.",
       "check": "Her face and hair hold in every frame, the motion matches the reel, no text.",
       "usd": 1.386,
       "took": 220.0

@@ -114,7 +114,34 @@ function GroupTab({ g, active, open, ev }: { g: StripTop & { items: NonNullable<
         <TabMark d={g.mark} />
         {on ? groupTitleOf(active) : g.label}
       </Link>
-      {open ? (
+      {open && g.sections ? (
+        // SP1: a group in parts (Create: Image · Video) — each part a row; a hover (or focus) on it opens its pages beside it
+        <div className="hl-gmenu hl-pop hl-gparts" id={groupMenuId(g.key)} role="menu" aria-label={g.label} data-gmenu={g.key}>
+          {g.sections.map((sec) => {
+            const here = sec.items.some((t) => t.dest === active);
+            return (
+              <div key={sec.key} className={`hl-gsec${here ? " here" : ""}`} data-gsec={sec.key}>
+                <Link href={sec.items[0].href} role="menuitem" aria-haspopup="menu" className={here ? "on" : undefined} data-sec={sec.key} onClick={ev.onPick}>
+                  <span className="n">{sec.label}</span>
+                  <svg className="cv" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                    <path d="M9 6l6 6-6 6" />
+                  </svg>
+                </Link>
+                <div className="hl-gsub hl-pop" role="menu" aria-label={sec.label}>
+                  {sec.items.map((t) => {
+                    const cur = active === t.dest;
+                    return (
+                      <Link key={t.dest} href={t.href} role="menuitem" className={cur ? "on" : undefined} aria-current={cur ? "page" : undefined} data-tab={t.dest} onClick={ev.onPick}>
+                        {t.label}
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : open ? (
         <div className="hl-gmenu hl-pop" id={groupMenuId(g.key)} role="menu" aria-label={g.label} data-gmenu={g.key}>
           {g.items.map((t) => {
             const cur = active === t.dest;

@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { kindOfUrl } from "@/lib/studio/play";
+import { kindOfUrl } from "@/lib/blueprints/model";
 
 export type TryView = { id: string; status: "working" | "done" | "failed"; url: string | null; kind: "image" | "video"; error: string | null };
 
