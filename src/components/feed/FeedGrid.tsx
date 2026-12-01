@@ -37,7 +37,6 @@
 // Pure markup from its props (the page holds the state); scripts/feed-ui-golden.mts renders it.
 
 import { memo, useState } from "react";
-import { dragPicProps } from "@/lib/mediaDrop";
 import { holdAction, paintAction, usePaint, useHold, type Paint } from "@/lib/ui/useHold";
 import VideoStill from "@/components/ui/VideoStill";
 import TileTag from "@/components/ui/TileTag";
@@ -92,8 +91,6 @@ export type FeedTileProps = {
   hoverBox?: boolean;
   /** the grid's paint (FeedGrid's usePaint — null: a drag does nothing) */
   paint?: Paint | null;
-  /** a finished output can be dragged out as a picture (the Studio: into its composer), its original file */
-  drag?: boolean;
 };
 
 /** one value of two items holds the same — the same value, or a list / a small object with the same entries */
@@ -115,7 +112,7 @@ export function sameTileProps(a: FeedTileProps, b: FeedTileProps): boolean {
   return ka.length === Object.keys(b).length && ka.every((k) => (k === "it" ? sameItem(a.it, b.it) : Object.is(a[k], b[k])));
 }
 
-export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, select = false, selected = false, onToggle, onHold, canPick = selectableItem, hoverBox = false, paint = null, drag = false }: FeedTileProps) {
+export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, select = false, selected = false, onToggle, onHold, canPick = selectableItem, hoverBox = false, paint = null }: FeedTileProps) {
   const [hover, setHover] = useState(false);
   // an old row carries no length: the file's own, once the hover video (or a poster-less probe) reads it
   const [metaLen, setMetaLen] = useState(0);
@@ -187,7 +184,6 @@ export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, sel
       onMouseEnter={done && it.video ? () => setHover(true) : undefined}
       onMouseLeave={done && it.video ? () => setHover(false) : undefined}
       {...hold}
-      {...(drag && done && it.url && !select ? dragPicProps({ url: it.url, kind: it.video ? "video" : "image", label: it.id, from: it.name || "Result" }) : {})}
     >
       {src && <Media src={src} video={done ? it.video : /\.(mp4|webm|mov)(\?|#|$)/i.test(src)} playing={done && hover} onDuration={done ? setMetaLen : undefined} />}
       {q && !src && (
@@ -249,14 +245,12 @@ export type FeedGridProps = {
   canPick?: (it: FeedItem) => boolean;
   /** a paint sets an output it enters — its row in (true) or out (false); absent = nothing paints */
   onPaint?: (key: string, value: boolean) => void;
-  /** finished outputs drag out as pictures (FeedTile's drag) */
-  drag?: boolean;
 };
 
 /** the output under the pointer (its data-key) */
 const tileKeyOf = (el: Element): string | null => el.closest(".fd-tile[data-key]")?.getAttribute("data-key") ?? null;
 
-function FeedGrid({ sections, shape, size, phone = false, openKey = null, onOpen, select = false, selectedRows, onToggle, onHold, canPick, onPaint, drag = false }: FeedGridProps) {
+function FeedGrid({ sections, shape, size, phone = false, openKey = null, onOpen, select = false, selectedRows, onToggle, onHold, canPick, onPaint }: FeedGridProps) {
   // the hover box on the desktop only (the phone enters Select mode by the hold)
   const hoverBox = !phone && !!onHold;
   // the paint — over this grid's outputs the page may pick
@@ -296,7 +290,6 @@ function FeedGrid({ sections, shape, size, phone = false, openKey = null, onOpen
                 canPick={canPick}
                 hoverBox={hoverBox}
                 paint={paint}
-                drag={drag}
               />
             ))}
             {!square && <div className="fd-filler" style={{ flex: ROW_FILLER, height: 0 }} />}

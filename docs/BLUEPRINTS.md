@@ -1,8 +1,4 @@
-# Blueprints (test page) — history
-
-> **Replaced on 2026-12-01 by Blueprint mode** (Create · Studio's third tab, `/studio/blueprint`;
-> `docs/changes/2026-12-01-blueprint-mode.md`). `/blueprints` now leads there. This page records the old test page;
-> its code is in git history before that commit.
+# Blueprints (test page)
 
 `/blueprints` (Create › Blueprints). One reel at a time through a blueprint's steps. Built 2026-11-24 to test the idea
 on one real Anna reel before the Studio is replaced; the Studio and its "send to Studio" stay untouched until then.

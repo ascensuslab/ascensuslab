@@ -78,11 +78,8 @@ const tipSizes = (opts: readonly Opt[], shown: Map<Opt, Shown>) =>
     return x.title ? `${plain(x)} (${x.title.replace(/ px$/, "")})` : plain(x);
   }).join(" · ");
 
-export default function ShapePicker({ field, value, first, onPick, noPicture, kind, start, mode = "studio", compact }: {
+export default function ShapePicker({ field, value, first, onPick, noPicture, kind, start, mode = "studio" }: {
   field: FieldSpec;
-  /** a compact row (Create · Studio's model column): the first `limit` shapes, the rest behind "+N" (the chosen one
-   *  always shows); `picture` names the first picture's tile ("img1"), `size` the size row ("Quality") */
-  compact?: { limit: number; picture: string; size: string };
   /** pictures or videos: the most-used shapes of that kind first (none = the model's own order) */
   kind?: ShapeKind;
   /** unset starts on the kind's first shape when the model has it (the Studios; sentSettings' `start` alike) */
@@ -132,10 +129,7 @@ export default function ShapePicker({ field, value, first, onPick, noPicture, ki
   const curGroup = curOpt ? groups.find((g) => g.opts.includes(curOpt)) : undefined;
   const firstR = first ? first.w / first.h : null;
   // AR2: auto / adaptive first, then "Picture 1", then the most-used, then the rest in the model's order
-  const ordered = orderShapeTiles(groups, kind, follows);
-  const [more, setMore] = useState(false);
-  const cut = !!compact && !more && ordered.length > compact.limit + 1;
-  const tiles = cut ? ordered.filter((g, i) => i < compact.limit || (g !== "picture-1" && !like && !!curGroup && curGroup.key === g.key)) : ordered;
+  const tiles = orderShapeTiles(groups, kind, follows);
 
   const [tip, setTip] = useState<Tip | null>(null);
   useEffect(() => {
@@ -177,7 +171,7 @@ export default function ShapePicker({ field, value, first, onPick, noPicture, ki
       {...tipProps("picture-1", "Picture 1", "The shape of picture 1", null)}
     >
       <Rect r={firstR ?? 0.75} dashed />
-      <span className="lb">{compact?.picture ?? "Picture 1"}</span>
+      <span className="lb">Picture 1</span>
       <span className="sb">{first ? ratioOf(first.w, first.h) : first === null ? "no picture" : "…"}</span>
     </button>
   ) : null;
@@ -202,11 +196,6 @@ export default function ShapePicker({ field, value, first, onPick, noPicture, ki
             </button>
           );
         })}
-        {cut ? (
-          <button type="button" className="more" onClick={() => setMore(true)} aria-label={`${ordered.length - tiles.length} more shapes`} title="More shapes">
-            <span className="lb">+{ordered.length - tiles.length}</span>
-          </button>
-        ) : null}
       </div>
       {tip ? <TipPop key={tip.id} tip={tip} /> : null}
       {like && resolved ? (
@@ -216,7 +205,7 @@ export default function ShapePicker({ field, value, first, onPick, noPicture, ki
       ) : null}
       {!like && curGroup && curGroup.opts.length > 1 ? (
         <div className="st-shapesize">
-          <span className="l">{compact?.size ?? "Size"}</span>
+          <span className="l">Size</span>
           {noPicture ? (
             <div className="pg-seg" role="group" aria-label={`${field.label} size`}>
               {curGroup.opts.map((o) => (

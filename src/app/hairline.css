@@ -28,7 +28,6 @@
   --m-solid:#ffffff;--m-solid-edge:rgba(0,0,0,.1);
   /* round 10 (README global change 5, ST1 2026-10-17): the text the user changed in a prompt */
   --m-mark:rgba(255,204,0,.26);
-  --m-red-ink:#c4291f;--m-green-ink:#16803f;--m-blue-ink:#2560c8;--m-slot:rgba(47,111,222,.1);--m-pop-sh:0 24px 60px -20px rgba(0,0,0,.45);
   /* Studio round 11 (CHANGES §1.2, SR2 2026-10-31): the small shadow under reference thumbnails and picture tiles */
   --m-lift:0 6px 16px -8px rgba(0,0,0,.35);
   /* Studio round 11 (CHANGES §1.2, SR3 2026-10-31): the denser panel glass — the Studio panel and its collapsed bar sit over
@@ -53,7 +52,6 @@ html[data-theme="dark"]{
   --m-shadow:0 40px 100px -30px rgba(0,0,0,.75);
   --m-solid:#2b2b30;--m-solid-edge:rgba(255,255,255,.1);
   --m-mark:rgba(255,214,10,.2);
-  --m-red-ink:#ff6961;--m-green-ink:#30d158;--m-blue-ink:#6cb2ff;--m-slot:rgba(64,156,255,.16);--m-pop-sh:0 24px 60px -20px rgba(0,0,0,.7);
   --m-lift:0 6px 16px -8px rgba(0,0,0,.6);
   --m-panel-2:rgba(34,34,40,.86);
   --m-press:rgba(255,255,255,.26);--m-float-sh:0 12px 32px -10px rgba(0,0,0,.6);
@@ -139,6 +137,18 @@ html [data-flush]::-webkit-scrollbar{display:none;width:0;height:0}
   font-weight:500;white-space:nowrap;text-decoration:none}
 .hl-strip .hl-gmenu a:hover,.hl-strip .hl-gmenu a:focus-visible{background:var(--m-glass-2);color:var(--m-ink)}
 .hl-strip .hl-gmenu a.on{background:var(--m-sel);color:var(--m-ink);font-weight:600}
+/* SP1 — Create in two parts: Image · Video; a hover (or focus) on a part opens its pages beside it */
+.hl-gparts{min-width:168px}
+.hl-gsec{position:relative}
+.hl-strip .hl-gsec>a .n{flex:1}
+.hl-strip .hl-gsec>a .cv{opacity:.55}
+.hl-strip .hl-gsec>a.on{background:transparent;font-weight:600}
+.hl-strip .hl-gsec:hover>a,.hl-strip .hl-gsec:focus-within>a{background:var(--m-glass-2);color:var(--m-ink)}
+.hl-gsub{display:none;position:absolute;left:100%;top:-6px;margin-left:6px;min-width:184px;box-sizing:border-box;padding:6px;border-radius:8px}
+.hl-gsub::before{content:"";position:absolute;left:-10px;top:0;width:10px;height:100%}
+.hl-gsec:hover>.hl-gsub,.hl-gsec:focus-within>.hl-gsub{display:flex;flex-direction:column;gap:2px}
+.hl-gsh{font-size:12px;font-weight:600;color:var(--m-mute);text-transform:none;padding:14px 8px 4px}
+.hl-gsh:first-child{padding-top:2px}
 .hl-spacer{flex:1}
 /* VT2 (round 11 §1): logo · tabs · spacer · [running] · search · account on every page — the box's left edge = the viewport
    − 352 (x 1088 at 1440); narrow desktop (open point 1): the box shrinks to 200 before the tabs touch it */
