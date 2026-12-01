@@ -11,9 +11,9 @@
 //   V  a run read back as a try: stopped at the swap (five steps, the blue dot, ≈ so far), done (the Video row's line,
 //      the total, Sent with it), running (the share of steps, the amber row), failed (the red row and its reason), reused
 //   C  a changed step (videoNext): Swap again ≈ $0.13 (a new keyframe) · $0.074 (inside the swap) · Again $0.02 · Make the
-//      video ≈ $1.06 (continued, or a new try at another quality) · Make the video again · Make it again · Try it again
+//      video ≈ $1.06 (continued, or a new try at another quality) · Make the video again · Try it again
 //   P  prices: the menu's pane, Generate ticked / unticked, 720p / 480p, no reel = no price
-//   S  the page's seams: the engine files in the Video Studio, a try opens again with its reel, the routes, Keep's mark
+//   S  the page's seams: the engine files in the Video Studio, a try opens again with its reel, the routes, no Keep (12-01)
 //   npm run character-swap-video:golden      exit 0 = all passed; otherwise the failures, exit 1
 import { definition, SWAP_VIDEO_CUTOUTS, SWAP_VIDEO_GATE, SWAP_VIDEO_SIZE } from "@/lib/characterSwap/videoDefinition";
 import { systemWorkflow } from "@/lib/workflows/system";
@@ -26,7 +26,6 @@ import {
   CHARACTER_SWAP_VIDEO, VIDEO_PRICES, clock, generateUsd, makeVideoUsd, readVideoStamp, reelOf, swapPartUsd, swapVideoAccepts, toSwapUsd,
   expressionsNote, expressionsOf, videoBlocked, videoNext, videoSwapBody, videoTryOf, wanUsd,
 } from "@/lib/characterSwap/video";
-import { keptParams } from "@/lib/characterSwap/videoKeep";
 import { usd } from "@/lib/studio/characterSwap";
 import { newDraft, openedDraft, studioKindOf } from "@/lib/studio/play";
 import { APP_WORDS } from "@/lib/activityWords";
@@ -230,8 +229,9 @@ const nc = videoNext(stopped, { cutoutAgain: true })!;
 ok(nc.button === "Again" && usd(nc.usd) === "$0.02" && nc.reuse.swap === S("swap.png") && !nc.reuse.cutout && nc.stop, "C Again $0.02: the cut-out alone");
 const nm = videoNext(stopped, { cutout: "midjourney" })!;
 ok(nm.cutout === "midjourney" && usd(nm.usd) === "$0.086", "C Cut out with Midjourney V8.2");
-const d0 = videoNext(done, {})!;
-ok(d0.button === "Make it again" && usd(d0.usd) === "$1.06" && d0.approx && !d0.reuse.motion && d0.reuse.cutout === S("cut.png"), "C Make it again ≈ $1.06 (the motion prompt and the video)");
+// the owner, 12-01 14:28Z ("make it again is kinda redundant … the keep button is kinda useless"): a finished video has no
+// Next of its own; a changed step makes it again
+ok(videoNext(done, {}) === null, "C a finished video: no Make it again (a changed step makes it again)");
 const dm = videoNext(done, { motion: "New motion.\nOverall: y" })!;
 ok(dm.button === "Make the video again" && usd(dm.usd) === "$1.01" && dm.reuse.motion === "New motion.\nOverall: y", "C a changed motion prompt: Make the video again $1.01 (Wan only)");
 const dq = videoNext(done, { quality: "480p" })!;
@@ -258,11 +258,10 @@ const opened = openedDraft({ studio: body.studio, inputs: body.inputs, model: nu
 ok(opened?.model === CHARACTER_SWAP_VIDEO && opened.pictures[0]?.url === reel.url && opened.pictures[0].kind === "video" && opened.characterId === "c" && opened.settings[CHARACTER_SWAP_VIDEO]?.quality === "720p", "S a try opens again with its reel, her and its quality");
 const route = readFileSync("src/app/api/studio/swap/video/route.ts", "utf8");
 ok(/const \{ user, refusal \} = await requireActiveUser\(\);\n  if \(!user\) return refusal;/.test(route) && /runSystemRoute\(req, systemWorkflow\(definition\), CHARACTER_SWAP_VIDEO, \{ requireUser: async \(\) => user \}\)/.test(route), "S the route: the session gate, then the run route's order");
-ok(/requireActiveUser/.test(readFileSync("src/app/api/studio/swap/video/keep/route.ts", "utf8")), "S Keep's route opens with the session gate");
-ok(APP_WORDS["POST /api/studio/swap/video"] === "Started a Character swap of a reel" && APP_WORDS["POST /api/studio/swap/video/keep"] === "Kept a Character swap video", "S the Activity words");
-const kp = keptParams({ source: "studio", studio: body.studio }, { at: "t", by: "u" }) as { studio: { swapVideo: { kept: unknown; stop: boolean } } };
-ok(JSON.stringify(kp.studio.swapVideo.kept) === JSON.stringify({ at: "t", by: "u" }) && kp.studio.swapVideo.stop === true && keptParams({ studio: { model: "x" } }, null) === null, "S Keep marks the stamp (only a Character swap video's)");
-ok(videoTryOf({ ...run("done", doneSteps), studio: kp.studio as unknown as Record<string, unknown> }).kept, "S a kept try reads kept");
+// Keep is gone (12-01 14:28Z): no route, no button, no mark
+const vtry = readFileSync("src/components/studio/play/swapVideo/SwapVideoTry.tsx", "utf8");
+ok(APP_WORDS["POST /api/studio/swap/video"] === "Started a Character swap of a reel" && APP_WORDS["POST /api/studio/swap/video/keep"] === undefined, "S the Activity words (Keep's gone)");
+ok(!/onKeep|Make it again|"Keep"|title="Kept"/.test(vtry) && !/swap\/video\/keep/.test(readFileSync("src/components/studio/play/swapVideo/useSwapVideo.ts", "utf8")), "S no Keep and no Make it again on a try");
 
 // CSW8 repin (the bar's block): the reel is the first place of the picture swap's panel, ▶ and its length on its tag
 const studioPage = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");

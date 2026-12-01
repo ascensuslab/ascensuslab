@@ -48,7 +48,6 @@ export const APP_WORDS: Readonly<Record<string, string>> = {
   "POST /api/studio/clip": "Copied a reel into the Studio",
   "POST /api/studio/swap": "Started a Character swap", // CSW1 (2026-12-01)
   "POST /api/studio/swap/video": "Started a Character swap of a reel", // CSW4 (2026-12-01)
-  "POST /api/studio/swap/video/keep": "Kept a Character swap video", // CSW4
   "POST /api/workflows/:id/run": "Started a run",
   "POST /api/workflows/run-definition": "Started a run",
   "POST /api/workflows/runs/:id/continue": "Continued a run",

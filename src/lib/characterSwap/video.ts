@@ -205,7 +205,6 @@ export type VideoTryView = {
   video: string | null;
   /** what went to Wan, in order (the cut-out, her face, her expressions, the clip) */
   sent: { url: string; kind: "image" | "video"; name: string }[];
-  kept: boolean;
   /** the try was made to stop at the swap */
   stop: boolean;
   /** what a new try may reuse from this one (the steps that finished) */
@@ -359,7 +358,6 @@ export function videoTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "
     motion: motionText,
     video: status === "done" ? videoUrl : null,
     sent,
-    kept: !!stamp?.kept,
     stop,
     reuse,
   };
@@ -460,7 +458,9 @@ export function videoNext(t: VideoTryView, edit: VideoEdit): VideoNext | null {
     const same = quality === t.quality;
     return out({ button: "Make the video", usd: makeVideoUsd(secs ?? 0, quality), approx: true, stop: false, reuse: upToCut, resume: same, line: "Check the swap and its cut-out" });
   }
-  if (made) return out({ button: "Make it again", usd: makeVideoUsd(secs ?? 0, quality), approx: true, stop: false, reuse: upToCut, line: "" });
+  // a finished video has no Next of its own (the owner, 12-01 14:28Z: "make it again is kinda redundant … the keep button
+  // is kinda useless"): a step changed on it is the way to make it again (Make the video again, Swap again, Cut out again)
+  if (made) return null;
   if (t.status === "failed" || t.status === "cancelled") {
     // Try it again: every finished step is reused; the rest runs (the stop as it was)
     const r = t.reuse;

@@ -871,7 +871,6 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 when={vswap.views.byId[shown.id]?.status === "running" || vswap.views.byId[shown.id]?.status === "queued" || !vswap.views.byId[shown.id] ? `generating · ${clock(Math.max(0, now - shown.at) / 1000)}` : ago(shown.at, now)}
                 onCancel={() => void cancelRun(shown.id).catch((e: unknown) => toast({ kind: "err", title: "Not cancelled", detail: e instanceof Error ? e.message : String(e) })).finally(() => vswap.views.refresh(shown.id))}
                 onNext={(n) => (vswap.views.byId[shown.id] ? vswap.again(vswap.views.byId[shown.id], shownNo, n) : Promise.resolve())}
-                onKeep={(k) => vswap.keep(shown.id, k)}
                 onOpenTool={vswap.openTool}
               />
             ) : shown && shown.take !== null ? (
