@@ -5,6 +5,7 @@ import { definition } from "@/lib/reels/definition";
 import { REEL_BLUEPRINT as B, bandOf, bandsOf, blueprintOf, checkBefore, checksOf, pressSteps, pressStop, spanOf, stepOrder } from "@/lib/blueprintMode/spec";
 import { againSteps, bandWords, batchView, isStale, runnable, type BandView, type BatchRead, type ReelRead, type StepRead } from "@/lib/blueprintMode/view";
 import { okOf, readBatchStamp, settingsOf, stepRead, summaryOf } from "@/lib/blueprintMode/server";
+import { SWAP_BODY_LABEL, swapBodyRefs } from "@/lib/characterSwap/herBody";
 import { herPictures, missingFor, missingForPress, missingWords, pictureInputs, reelPictures } from "@/lib/blueprintMode/pictures";
 import type { CharacterWithAssets } from "@/lib/characters";
 
@@ -106,6 +107,9 @@ check("the batch menu: her, where its reels wait", summaryOf(B, { id: "b1", crea
 const asset = (role: string, url: string, extra: Record<string, unknown> = {}) => ({ id: url, character_id: "c", role, url, name: null, width: 1, height: 1, is_default: false, sort: 0, created_at: "t", ...extra });
 const aria = { id: "c", name: "Aria v2", assets: { face: [asset("face", `${S}face.jpg`, { is_default: true })], expressions: [asset("expressions", `${S}ex.jpg`)], body: [asset("body", `${S}b1.jpg`, { sort: 1 }), asset("body", `${S}b2.jpg`, { sort: 0, is_default: true }), asset("body", `${S}b3.jpg`, { sort: 2 })], extra: [] } } as unknown as CharacterWithAssets;
 check("her pictures: the face, the expressions, the body pictures (★ first)", reelPictures(aria), { face: `${S}face.jpg`, bodyRefs: [`${S}b2.jpg`, `${S}b1.jpg`, `${S}b3.jpg`], expressions: `${S}ex.jpg`, expressionsFrom: "expressions" });
+// Bartolic, 2026-12-01: her greyed bust and body (the reel recipe's two body pictures) go first, bust then body
+const greyed = { ...aria, assets: { ...aria.assets, extra: [asset("extra", `${S}gbody.png`, { label: SWAP_BODY_LABEL }), asset("extra", `${S}other.png`, { label: "Bust-up, no face" }), asset("extra", `${S}gbust.png`, { label: " bust, CLOTHES grey " })] } } as unknown as CharacterWithAssets;
+check("her greyed bust and body first, then her body pictures ★ first; the swap's two", [reelPictures(greyed).bodyRefs, swapBodyRefs(greyed, 2), swapBodyRefs(aria, 2), swapBodyRefs(null, 2)], [[`${S}gbust.png`, `${S}gbody.png`, `${S}b2.jpg`, `${S}b1.jpg`], [`${S}gbust.png`, `${S}gbody.png`], [`${S}b2.jpg`, `${S}b1.jpg`], []]);
 const noEx = { ...aria, assets: { ...aria.assets, expressions: [] } } as unknown as CharacterWithAssets;
 check("no Expressions picture: her Faces template, else none", [reelPictures({ ...noEx, templates: { faces: `${S}faces.png`, bodies: `${S}bodies.png` } } as CharacterWithAssets).expressions, reelPictures(noEx).expressions], [`${S}faces.png`, null]);
 // Bartolic, 2026-12-01: a batch refused at the Frame because Katzu had no expressions picture, which only the Video step sends

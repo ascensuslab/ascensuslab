@@ -16,6 +16,7 @@
 
 import { pickAsset, type CharacterWithAssets } from "@/lib/characters";
 import { SWAP_MODEL, SWAP_NEON } from "@/lib/characterSwap/definition";
+import { swapBodyRefs } from "@/lib/characterSwap/herBody";
 import type { StoredLook } from "@/lib/characterSwap/look";
 import { MATCHES, MATCH_DEFAULT, MATCH_WORDS, USER_MESSAGE, neonFields, neonSystem, readMatch, type SwapMatch } from "@/lib/characterSwap/templates";
 import { imageClassOf } from "@/lib/models/sizeClass";
@@ -91,13 +92,14 @@ export const swapQualitiesOf = (options: readonly { value: string | number }[]):
   }));
 
 // ── her three pictures: face, bust, body (the reel's rule — src/lib/blueprintMode at 8fbb355 reelPictures: her face ★ for
-// Seedream, then her body pictures ★ first; the swap sends the first two: the bust and the body, clothes greyed) ──
+// Seedream, then her swap body pictures (lib/characterSwap/herBody: her greyed bust and body extras, else her body
+// pictures ★ first); the swap sends the first two: the bust and the body, clothes greyed) ──
 export type HerThree = { face: string | null; bust: string | null; body: string | null };
 export function herThree(c: Pick<CharacterWithAssets, "assets"> | null): HerThree {
   if (!c) return { face: null, bust: null, body: null };
   const face = pickAsset(c as CharacterWithAssets, "face", { model: SWAP_MODEL })?.asset.url ?? null;
-  const body = [...(c.assets?.body ?? [])].sort((a, b) => Number(b.is_default) - Number(a.is_default) || a.sort - b.sort).map((a) => a.url);
-  return { face, bust: body[0] ?? null, body: body[1] ?? null };
+  const [bust, body] = swapBodyRefs(c, 2);
+  return { face, bust: bust ?? null, body: body ?? null };
 }
 export const HER_LABELS: Readonly<Record<keyof HerThree, { alt: string; name: string }>> = {
   face: { alt: "Her face", name: "Face" },

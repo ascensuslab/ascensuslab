@@ -4,12 +4,14 @@
 // under the character pick with what is missing, where it is needed and a link to her page. Pure: the page and the
 // server read the same rules.
 //
-// The reel blueprint (src/lib/recipes/reel.ts): the swap sends her face ★ and up to four body pictures (★ first); Wan,
+// The reel blueprint (src/lib/recipes/reel.ts): the swap sends her face ★ and up to four body pictures (her greyed bust
+// and body extras first, lib/characterSwap/herBody, then her body pictures ★ first); Wan,
 // at the Video step, sends her face and her expressions picture. The expressions picture is her "Expressions" picture
 // (the one for Wan first), else her Faces template — the 2×2 of her face (soft smile, three-quarter view, both
 // profiles) her reference set makes (characterSlots SLOT_TEMPLATES "faces").
 
 import { pickAsset, type CharacterWithAssets } from "@/lib/characters";
+import { swapBodyRefs } from "@/lib/characterSwap/herBody";
 import { REEL_SWAP, REEL_VIDEO } from "@/lib/reels/definition";
 import { bandsOf, pressSteps, stopOf, type BlueprintSpec } from "./spec";
 
@@ -30,7 +32,7 @@ export function reelPictures(c: Her): { face: string | null; bodyRefs: string[];
   const face = pickAsset(c as CharacterWithAssets, "face", { model: REEL_SWAP })?.asset.url ?? null;
   const own = pickAsset(c as CharacterWithAssets, "expressions", { model: REEL_VIDEO })?.asset.url ?? null;
   const sheet = typeof c.templates?.faces === "string" && c.templates.faces ? c.templates.faces : null;
-  const bodyRefs = [...(c.assets?.body ?? [])].sort((a, b) => Number(b.is_default) - Number(a.is_default) || a.sort - b.sort).slice(0, 4).map((a) => a.url);
+  const bodyRefs = swapBodyRefs(c, 4);
   return { face, bodyRefs, expressions: own ?? sheet, expressionsFrom: own ? "expressions" : sheet ? "faces" : null };
 }
 
