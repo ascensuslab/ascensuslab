@@ -659,7 +659,7 @@ const RUN_SHAPE = "Send the run as { inputs?, items?, concurrency?, presetId?, c
 /** what a run row's params say about who started it (RunParamsMeta): the run route's "studio"; PV1 (2026-10-30) — an
  *  unsaved definition from the Playground: "playground" + the model it stands for and the provider that serves it (the
  *  Playground's LLM strip reads its runs by them; History and a run's details name the provider) */
-export type RunStartMeta = { source: string; model?: string; provider?: ProviderId; blueprint?: Record<string, unknown>; studio?: Record<string, unknown> };
+export type RunStartMeta = { source: string; model?: string; provider?: ProviderId; blueprint?: Record<string, unknown>; studio?: Record<string, unknown>; batch?: Record<string, unknown> };
 /** BP9: a Blueprints try's step context, kept on the run (params.blueprint) — an object of at most this many characters;
  *  ST1: a Studio try's page (params.studio) likewise */
 const BLUEPRINT_MAX = 24_000;
@@ -756,6 +756,58 @@ export function runSystemRoute(req: Request, workflow: { slug: string; name: str
   });
 }
 
+// ── /api/blueprints/batches (Blueprint mode, CS4) ───────────────────────────────────────────────────────────────
+const BATCH_SHAPE = "Send { blueprint, characterId, reels: [{ url, label? }], settings?, id?, dryRun? }.";
+
+/** POST /api/blueprints/batches: a blueprint on many reels with one character — THE ORDER of the run route (startRun)
+ *  with the blueprint's workflow, the character's pictures as the shared inputs and a child run per reel, each
+ *  pausing after the first check (src/lib/blueprintMode). params { source: "batch", batch: { v, blueprint, settings } }. */
+export function startBatchRoute(req: Request, given?: Given): Promise<Response> {
+  return session(given, async (d, user, admin) => {
+    const body = await readBody(req);
+    if (!body) return refuse(400, BATCH_SHAPE);
+    const [{ blueprintOf, checksOf, stopOf }, server, pictures, { reelWorkflow }] = await Promise.all([
+      import("@/lib/blueprintMode/spec"), import("@/lib/blueprintMode/server"), import("@/lib/blueprintMode/pictures"), import("@/lib/reels/workflow"),
+    ]);
+    const spec = blueprintOf(body.blueprint);
+    if (!spec) return refuse(404, `No blueprint "${String(body.blueprint ?? "")}". ${BATCH_SHAPE}`);
+    if (!isUuid(body.characterId)) return refuse(400, `characterId is a UUID. ${BATCH_SHAPE}`);
+    const reels = Array.isArray(body.reels) ? body.reels.filter(isObj) : [];
+    if (!reels.length || reels.length !== (body.reels as unknown[]).length) return refuse(400, `Put at least one reel in: ${BATCH_SHAPE}`);
+    if (reels.length > WORKFLOW_LIMITS.maxItems) return refuse(400, WORKFLOW_WORDS.tooManyItems);
+    if (reels.some((r) => typeof r.url !== "string" || !/^https:\/\//.test(r.url))) return refuse(400, "Every reel is { url } on our storage.");
+    const settings = server.settingsOf(spec, body.settings);
+    let inputs: Obj;
+    try {
+      inputs = await server.batchInputs(admin, user.id, spec, body.characterId.toLowerCase(), settings);
+    } catch (e) {
+      if (e instanceof server.BatchRefusal) return refuse(e.status, `${e.message} Nothing was run.`);
+      throw e;
+    }
+    const wf = reelWorkflow();
+    const first = checksOf(spec)[0];
+    // the first press runs every band up to the first check: her pictures they send are asked for now (CSW5)
+    const missing = pictures.missingForPress(spec, first.key, inputs);
+    if (missing.length) return refuse(409, pictures.missingWords("She", "Generate", missing));
+    return startRun(d, user, admin, {
+      body: {
+        inputs,
+        items: reels.map((r) => ({ [spec.reelInput]: r.url })),
+        itemLabels: reels.map((r) => (typeof r.label === "string" ? r.label : "")),
+        concurrency: Math.min(WORKFLOW_LIMITS.maxConcurrency, reels.length),
+        characterId: body.characterId,
+        note: `${spec.name} · ${reels.length} ${reels.length === 1 ? "reel" : "reels"}`,
+        stopAfter: stopOf(first),
+        ...(isUuid(body.id) ? { id: body.id } : {}),
+        ...(body.dryRun === true ? { dryRun: true } : {}),
+      },
+      ref: "",
+      find: async () => ({ ref: "", id: null, slug: wf.slug, name: wf.name, version: wf.version, definition: wf.definition, row: null }),
+      meta: { source: "batch", batch: { v: 1, blueprint: spec.id, settings } },
+    });
+  });
+}
+
 /** THE ORDER after the route read its body (the header): the run route's and run-definition's one path — `find` = the
  *  workflow (a saved one, a built-in, or the unsaved definition as given), `meta` = the run row's source stamp */
 async function startRun(
@@ -771,6 +823,9 @@ async function startRun(
   if (!Array.isArray(items)) return refuse(400, "items is a list of objects: [{ <input key>: value, … }, …]");
   if (items.length > WORKFLOW_LIMITS.maxItems) return refuse(400, WORKFLOW_WORDS.tooManyItems);
   if (items.some((x) => !isObj(x))) return refuse(400, "every item is an object of input values: { <input key>: value, … }");
+  // an item's label (a reel's post id and account): the child's params.label
+  const itemLabels = body.itemLabels ?? [];
+  if (!Array.isArray(itemLabels) || itemLabels.length > items.length || itemLabels.some((l) => typeof l !== "string")) return refuse(400, "itemLabels is a list of words, one per item.");
   const c = body.concurrency;
   if (c !== undefined && c !== null && !(Number.isInteger(c) && (c as number) >= 1 && (c as number) <= WORKFLOW_LIMITS.maxConcurrency)) {
     return refuse(400, `concurrency is a whole number from 1 to ${WORKFLOW_LIMITS.maxConcurrency}.`);
@@ -882,6 +937,7 @@ async function startRun(
     workflow: { id: found.id, slug: found.slug, name: found.name, version: found.version, definition: def },
     inputs: values,
     ...(itemValues.length ? { items: itemValues } : {}),
+    ...(itemValues.length && itemLabels.length ? { itemMeta: itemValues.map((it, i) => ({ label: (itemLabels[i] as string | undefined) ?? null, keys: Object.keys((items as Obj[])[i] ?? {}) })) } : {}),
     ...(typeof c === "number" ? { concurrency: c } : {}),
     presetId: preset?.id ?? null,
     characterId,
@@ -889,6 +945,7 @@ async function startRun(
     params: {
       source: meta.source, note: note || null, characterId,
       ...(meta.model ? { model: meta.model } : {}), ...(meta.provider ? { provider: meta.provider } : {}), ...(meta.blueprint ? { blueprint: meta.blueprint } : {}), ...(meta.studio ? { studio: meta.studio } : {}),
+      ...(meta.batch ? { batch: meta.batch } : {}),
     },
     stopAfter,
     estimate: est,

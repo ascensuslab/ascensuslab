@@ -43,7 +43,7 @@ export const STRIP_TABS: StripTab[] = [
   { dest: "edit", label: "Edit", href: "/edit" }, // a picture, marks drawn on it, one prompt (docs/changes/2026-11-27-edit-page.md)
   { dest: "carousel", label: "Carousel", href: "/studio/carousel" }, // the old Studio's carousel mode, kept (ST1b, 2026-11-26)
   { dest: "playground", label: "Playground", href: "/playground" }, // /models redirects here
-  { dest: "blueprints", label: "Blueprints", href: "/blueprints" }, // the test page (2026-11-24, docs/BLUEPRINTS.md)
+  { dest: "blueprints", label: "Blueprints", href: "/blueprints" }, // the video recipe on many reels (CSW5, 2026-12-01)
   { dest: "tutorials", label: "Tutorials", href: "/tutorials" }, // read-only: every real recipe, step by step, on one page (docs/changes/2026-11-30-tutorials-tu1.md)
   { dest: "characters", label: "Characters", href: "/characters" },
   { dest: "trending", label: "Trending Hub", href: "/trending" },
