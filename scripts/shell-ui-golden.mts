@@ -146,14 +146,15 @@ const itemsOf = (html: string) =>
   // DT1 REPIN (2026-12-01, the owner: "remove the old one completely and just make the draw"): no Edit page, no Edit tab
   // BK1 REPIN (2026-12-01, the owner: "remove blueprint entirely and just use that engine but in like bulk mode"): no
   // Blueprints tab (/blueprints redirects to the Video Studio's Character swap)
-  check("the twelve tabs, in order (ST1b: Carousel after Studio; BK1: no Blueprints; TU1: Tutorials after Playground; round 10 §1: the Studio next to Feed; no Agent; SV1: Saved after Trending; LB1: Library after Saved; TR1: Trash after History; no Workflows)", STRIP_TABS.map((t) => [t.label, t.href]), [
-    ["All generations", "/feed"], ["Image Studio", "/studio/images"], ["Video Studio", "/studio/videos"], ["Carousels", "/studio/carousel"], ["Playground", "/playground"], ["Tutorials", "/tutorials"], ["Characters", "/characters"], ["Trending Hub", "/trending"], ["Saved", "/saved"], ["Library", "/library"], ["History", "/history"], ["Trash", "/trash"],
+  // TU2 REPIN (2026-12-01, the owner: "ok remove tutorials too now"): no Tutorials tab (/tutorials redirects to the Video Studio)
+  check("the eleven tabs, in order (ST1b: Carousel after Studio; BK1: no Blueprints; TU2: no Tutorials; round 10 §1: the Studio next to Feed; no Agent; SV1: Saved after Trending; LB1: Library after Saved; TR1: Trash after History; no Workflows)", STRIP_TABS.map((t) => [t.label, t.href]), [
+    ["All generations", "/feed"], ["Image Studio", "/studio/images"], ["Video Studio", "/studio/videos"], ["Carousels", "/studio/carousel"], ["Playground", "/playground"], ["Characters", "/characters"], ["Trending Hub", "/trending"], ["Saved", "/saved"], ["Library", "/library"], ["History", "/history"], ["Trash", "/trash"],
   ]);
   // NV1 (2026-11-05 — Daniel: "group them together … and maybe add icons for those"): the four top tabs (dest.ts STRIP_GROUPS);
   // a group's items ARE the STRIP_TABS entries
   check("NV3 the five top tabs, in order: Trending Hub · Studio (Image · Video) · Carousels · Media (Characters · Saved · Library · History · All generations · Trash) · Playground", STRIP_GROUPS.map((g) => [g.key, g.label, g.href ?? null, (g.items ?? []).map((t) => t.dest), g.dests]), [
     ["trending", "Trending Hub", "/trending", [], ["trending"]],
-    ["studio", "Studio", null, ["studio", "studio-video", "tutorials"], ["studio", "studio-video", "tutorials"]],
+    ["studio", "Studio", null, ["studio", "studio-video"], ["studio", "studio-video"]],
     ["carousel", "Carousels", "/studio/carousel", [], ["carousel"]],
     ["media", "Media", null, ["characters", "saved", "library", "history", "feed", "trash"], ["characters", "saved", "library", "history", "feed", "trash"]],
     ["playground", "Playground", "/playground", [], ["playground"]],
@@ -161,7 +162,7 @@ const itemsOf = (html: string) =>
   check("NV1 every page sits in exactly one top tab; the items are STRIP_TABS' own entries (label + href)", [
     STRIP_TABS.map((t) => STRIP_GROUPS.filter((g) => g.dests.includes(t.dest)).length),
     STRIP_GROUPS.flatMap((g) => g.items ?? []).every((it) => STRIP_TABS.some((t) => t.dest === it.dest && t.label === it.label && t.href === it.href)),
-  ], [[1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], true]);
+  ], [[1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], true]);
   const DESTS = ["feed", "studio", "playground", "characters", "saved", "library", "history", "trending", null];
   check("NV1 groupOf: each page → its top tab; none → null", DESTS.map((d) => groupOf(d)), ["media", "studio", "playground", "media", "media", "media", "media", "trending", null]);
   check("NV1 groupTitleOf: \"<group> · <page>\" inside a group, the plain label for Feed / Trending Hub, \"\" for none", DESTS.map((d) => groupTitleOf(d)), [
@@ -214,9 +215,10 @@ const itemsOf = (html: string) =>
   check("NV1 a group opened from outside: the tab reads its name, not lit, .open; its items, none lit; Media stays lit", [
     tabsOf(cOpen).map((t) => [t[0], t[2]]), /class="hl-tab hl-group open"[^>]*data-group="studio"/.test(cOpen), itemsOf(cOpen),
   ], [[["Trending Hub", false], ["Studio", false], ["Carousels", false], ["Media · All generations", true], ["Playground", false]], true, [
-    // SP1: the Studio in two parts — each part's row (to its first page), then its pages; DT1: Image has one page, its row alone
+    // SP1: the Studio in two parts — each part's row (to its first page), then its pages; DT1: Image has one page, its row
+    // alone; TU2: so has Video
     ["Image", "/studio/images", false, null],
-    ["Video", "/studio/videos", false, null], ["Video Studio", "/studio/videos", false, "studio-video"], ["Tutorials", "/tutorials", false, "tutorials"],
+    ["Video", "/studio/videos", false, null],
   ]]);
   check("NV1 no menu drawn while `group` is null (the phone always passes null — the bar's sheets are its way in)", count(render("strip no group", StripView, { ...base, active: "studio", group: null }), "hl-gmenu"), 0);
   const hist = render("strip on history", StripView, { ...base, active: "history" });
@@ -453,7 +455,7 @@ const GROUPS: Group[] = [
   const gc = render("group sheet studio", GroupSheetView, { group: "studio", current: null });
   check("NV1 sheet: Create from outside it — Studio · Playground, none ticked; a plain tab has no rows", [
     [...gc.matchAll(/data-tab="([^"]+)"/g)].map((m) => m[1]), count(gc, 'class="on"'), count(gc, "M5 12.5l4.5 4.5L19 7.5"), count(render("group sheet carousel", GroupSheetView, { group: "carousel", current: "carousel" }), "hl-grows"),
-  ], [["studio", "studio-video", "tutorials"], 0, 0, 0]);
+  ], [["studio", "studio-video"], 0, 0, 0]);
   const hcssE = readFileSync("src/app/hairline.css", "utf8");
   check("NV1 sheet: the rows' CSS (48 px, 15 px; the current one 600)", [
     /\.hl-grows a\{min-height:48px;[^}]*font-size:15px/.test(hcssE), hcssE.includes(".hl-grows a.on{font-weight:600}"),
