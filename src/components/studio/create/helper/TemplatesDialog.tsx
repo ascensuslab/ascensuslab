@@ -6,8 +6,10 @@
 // inputs, the same numbers as the helper's tiles and the text's @1…); Examples of use (one chip each: its inputs, the
 // note it was given, what the model wrote; Try this example loads it into the helper); the text with its slots; Use this
 // template. New and Edit open the form in place. "Template" everywhere, never "meta prompt".
-// A built-in is edited into the account's copy (it replaces the built-in in the list); deleting the copy brings the
-// built-in back.
+// A built-in is edited into the account's copy (it replaces the built-in in the list); "Back to the original" drops the
+// copy. Delete (beside Edit, and in the form) works on every template (Bartolic, 2026-12-01: "i cant delete the default
+// templates"): one of the account's own goes to the Trash; a built-in (or its copy) is hidden for the account, and
+// "Deleted defaults" at the end of the list brings it back.
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -129,6 +131,16 @@ export default function TemplatesDialog({ h, onClose, lookName }: { h: HelperApi
     setSel(got.id);
     setForm(null);
   };
+  /** Delete: the account's own to the Trash; a built-in or its copy hidden (back from the list's end) */
+  const deleteCur = async (t: HelperTemplate) => {
+    setBusy(true);
+    const gone = t.builtin ? await h.hideBuiltin(t) : await h.deleteTemplate(t);
+    setBusy(false);
+    if (!gone) return;
+    setSel(null);
+    setForm(null);
+    setEx(0);
+  };
   const remove = async () => {
     if (!form?.id || form.id.startsWith("builtin:")) return;
     setBusy(true);
@@ -206,6 +218,19 @@ export default function TemplatesDialog({ h, onClose, lookName }: { h: HelperApi
               );
             })}
             {!list.length ? <div className="hb-empty">{h.templatesLoaded ? "No template has that name." : "Loading…"}</div> : null}
+            {h.hidden.length ? (
+              <div className="hb-gone">
+                <div className="k">Deleted defaults</div>
+                {h.hidden.map((t) => (
+                  <div key={t.id} className="r">
+                    <span className="nm">{t.name}</span>
+                    <button type="button" className="hb-ghost sm" onClick={() => void h.bringBack(t.builtin!).then((ok) => ok && setSel(t.id))}>
+                      {Icon.undo(11)} Bring back
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : null}
           </div>
           <div className="hb-tdetail">
             {form ? (
@@ -255,9 +280,14 @@ export default function TemplatesDialog({ h, onClose, lookName }: { h: HelperApi
                   <textarea value={form.text} maxLength={HELPER_LIMITS.text} onChange={(e) => setForm({ ...form, text: e.target.value })} rows={9} />
                 </label>
                 <div className="hb-dlg-ft">
-                  {form.id && !form.id.startsWith("builtin:") ? (
-                    <button type="button" className="hb-ghost danger" onClick={() => void remove()} disabled={busy}>
-                      {form.builtin ? "Back to the original" : "Delete"}
+                  {form.id && cur ? (
+                    <button type="button" className="hb-ghost danger" onClick={() => void deleteCur(cur)} disabled={busy}>
+                      Delete
+                    </button>
+                  ) : null}
+                  {form.id && form.builtin && !form.id.startsWith("builtin:") ? (
+                    <button type="button" className="hb-ghost" onClick={() => void remove()} disabled={busy}>
+                      Back to the original
                     </button>
                   ) : null}
                   <span className="sp" />
@@ -284,6 +314,12 @@ export default function TemplatesDialog({ h, onClose, lookName }: { h: HelperApi
                       <path d="M4 20h4L19 9l-4-4L4 16z" />
                     </svg>
                     Edit
+                  </button>
+                  <button type="button" className="hb-ghost" onClick={() => void deleteCur(cur)} disabled={busy} title={cur.builtin ? "Delete this default template (Deleted defaults, at the end of the list, brings it back)" : "Delete this template (it goes to the Trash)"}>
+                    <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                      <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+                    </svg>
+                    Delete
                   </button>
                 </div>
                 {cur.needs.length ? (

@@ -38,6 +38,8 @@ export type HelperTemplate = {
   text: string;
   examples: HelperExample[];
   updatedAt: string | null;
+  /** a built-in the account deleted (its row keeps the built-in's key; the dialog's "Bring back" undoes it) */
+  hidden?: true;
 };
 
 /** the Prompt tool as it is set (kept per Studio kind in the browser; stamped on a Generate as `helper`) */
@@ -186,10 +188,19 @@ export const BUILTINS: readonly HelperTemplate[] = [
   }),
 ];
 
-/** the dialog's list: the built-ins (each replaced by the account's copy of it, when it has one), then the account's own */
+/** the dialog's list: the built-ins (each replaced by the account's copy of it, when it has one; one the account deleted
+ *  left out), then the account's own */
 export function mergeTemplates(saved: readonly HelperTemplate[]): HelperTemplate[] {
   const copies = new Map(saved.filter((t) => t.builtin).map((t) => [t.builtin!, t] as const));
-  return [...BUILTINS.map((t) => copies.get(t.builtin!) ?? t), ...saved.filter((t) => !t.builtin || !BUILTINS.some((x) => x.builtin === t.builtin))];
+  return [
+    ...BUILTINS.map((t) => copies.get(t.builtin!) ?? t).filter((t) => !t.hidden),
+    ...saved.filter((t) => !t.hidden && (!t.builtin || !BUILTINS.some((x) => x.builtin === t.builtin))),
+  ];
+}
+/** the built-ins the account deleted (Bartolic, 2026-12-01: "i cant delete the default templates"), as the built-in */
+export function hiddenBuiltins(saved: readonly HelperTemplate[]): HelperTemplate[] {
+  const gone = new Set(saved.filter((t) => t.builtin && t.hidden).map((t) => t.builtin!));
+  return BUILTINS.filter((t) => gone.has(t.builtin!));
 }
 
 // ── reading stored values (the route, a stamp) ──────────────────────────────────────────────────────────────────────
@@ -223,7 +234,8 @@ export function readExamples(v: unknown): HelperExample[] {
 export function readHelperTemplate(id: string, name: string, values: unknown, updatedAt: string | null): HelperTemplate {
   const o = isObj(values) ? values : {};
   const builtin = typeof o.builtin === "string" && BUILTINS.some((x) => x.builtin === o.builtin) ? o.builtin : null;
-  return { id, builtin, name, line: str(o.line, HELPER_LIMITS.line), writes: str(o.writes, 80), needs: readNeeds(o.needs), text: str(o.text, HELPER_LIMITS.text), examples: readExamples(o.examples), updatedAt };
+  const hidden = builtin && o.hidden === true ? { hidden: true as const } : {};
+  return { id, builtin, name, line: str(o.line, HELPER_LIMITS.line), writes: str(o.writes, 80), needs: readNeeds(o.needs), text: str(o.text, HELPER_LIMITS.text), examples: readExamples(o.examples), updatedAt, ...hidden };
 }
 /** why a template cannot be saved (null = it can) */
 export function helperTemplateRefusal(t: { name: unknown; text: unknown }): string | null {

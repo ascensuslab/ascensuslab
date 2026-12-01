@@ -58,3 +58,17 @@ feed-ui 297/297 · history-ui 98/98 · edit 25/25 · blueprints 34/34 · workflo
 1440 light + dark and 390 on sample data (the cloud has no production access), never Write the prompt or Generate.
 
 **Migration?** None (`workflow_presets` and `workflow_runs` as they are).
+
+## CS2b — the default templates can be deleted (2026-12-01, live fix)
+Bartolic: "i cant delete the default templates". The five built-ins are code (`BUILTINS`), so there was nothing to delete;
+an edited copy of one only had "Back to the original".
+- **Delete on every template**, beside Edit in the detail and in the form. One of the account's own goes to the Trash as
+  before. A built-in, or the account's copy of it, is **hidden for the account**: `values.hidden: true` on its copy's row,
+  or a marker row `{ builtin, hidden: true, text: "" }` when it has none (no migration; same `workflow_presets` rows).
+- **Deleted defaults** at the end of the list names each hidden one with **Bring back**: the copy loses the flag (its
+  edits and examples are kept), or the marker row goes and the built-in shows again.
+- `mergeTemplates` leaves hidden ones out; `hiddenBuiltins` lists them. A helper draft still on a hidden template keeps its
+  text. Route: `DELETE ?builtin=<key>` hides, `PATCH { builtin, hidden: false }` brings back.
+- studio-play golden 117/117 (a marker and a flagged copy leave the list; the flag is read only on a built-in's row).
+  Walk at 1440 light and dark: delete the open one, the list and Deleted defaults update, Bring back selects it again.
+
