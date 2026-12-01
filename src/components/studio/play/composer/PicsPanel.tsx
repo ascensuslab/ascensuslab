@@ -210,63 +210,81 @@ export type PicSlot = {
 
 /** CSW8: the panel in fixed places (Character swap's bar). `ready` = the panel's own place takes the drag: "Drop it
  *  here" on the first place */
-export function SlotsPanel({ label, slots, ready }: { label: string; slots: readonly PicSlot[]; ready: boolean }) {
-  const over = ready || slots.some((s) => s.over);
-  const dropAt = Math.max(0, slots.findIndex((s) => s.drop));
+/** a labelled group of the panel's places (12-01, Character swap: the pictures to swap apart from her references) */
+export type SlotGroup = { key: string; title: string; note?: string | null; bulk?: boolean; slots: readonly PicSlot[] };
+
+export function SlotsPanel({ label, slots, groups, ready }: { label: string; slots?: readonly PicSlot[]; groups?: readonly SlotGroup[]; ready: boolean }) {
+  const parts: readonly SlotGroup[] = groups ?? [{ key: "all", title: "", slots: slots ?? [] }];
+  const all = parts.flatMap((g) => g.slots);
+  const over = ready || all.some((s) => s.over);
+  const dropAt = Math.max(0, all.findIndex((s) => s.drop));
+  let at = 0;
   return (
-    <section className={`bp-sec st-step cp-panel cp-slots src-place${over ? " over" : ""}`} aria-label={label}>
-      <div className="cp-grid">
-        {slots.map((s, i) => {
-          const here = <DropHere on={i === dropAt ? ready : !!s.over} />;
-          const back = s.onBack ? (
-            <button type="button" className="bk" onClick={s.onBack} aria-label={s.backLabel ?? "Put hers back"} title={s.backLabel ?? "Put hers back"}>
-              {Icon.undo(10)}
-            </button>
-          ) : null;
-          if (!s.pic)
-            return (
-              <div key={s.key} className={`cp-cell cp-slot${s.on ? " on" : ""}${s.add ? " add" : ""}`} data-bar-place={s.place}>
-                <button type="button" className="w" onClick={s.onClick ?? undefined} disabled={!s.onClick} title={s.clickLabel} aria-label={`${s.empty}: ${s.clickLabel}`}>
-                  {s.add ? Icon.plus(14) : null}
-                  <span>{s.empty}</span>
-                  {s.count ? <span className="c">{s.count}</span> : null}
+    <section className={`bp-sec st-step cp-panel cp-slots src-place${over ? " over" : ""}${groups ? " grouped" : ""}`} aria-label={label}>
+      {parts.map((g) => (
+        <div key={g.key} className="cp-group">
+          {g.title ? (
+            <div className="cp-ghd">
+              <b>{g.title}</b>
+              {g.bulk ? <span className="bulk">Bulk</span> : null}
+              {g.note ? <span className="n">{g.note}</span> : null}
+            </div>
+          ) : null}
+          <div className="cp-grid">
+            {g.slots.map((s) => {
+              const i = at++;
+              const here = <DropHere on={i === dropAt ? ready : !!s.over} />;
+              const back = s.onBack ? (
+                <button type="button" className="bk" onClick={s.onBack} aria-label={s.backLabel ?? "Put hers back"} title={s.backLabel ?? "Put hers back"}>
+                  {Icon.undo(10)}
                 </button>
-                {back}
-                {here}
-              </div>
-            );
-          return (
-            <Tile
-              key={s.key}
-              pic={s.pic}
-              className={`${s.on ? " on" : ""}${s.onClick ? "" : " still"}`}
-              title={s.clickLabel}
-              rest={s.place ? { "data-bar-place": s.place } : undefined}
-              tag={
-                s.onTag ? (
-                  <button type="button" className="at tag" onClick={s.onTag} title={`${s.tag} — pick another frame`} aria-label={`${s.tag}: pick another frame`}>
-                    {ToolIcon.keyframe(11)}
-                    {s.tag.replace(/^Frame\s*/, "")}
-                  </button>
-                ) : s.tag || s.seconds ? (
-                  <span className="at">
-                    {s.tag}
-                    <Len s={s.seconds} />
-                  </span>
-                ) : null
-              }
-              onOpen={s.onClick ?? (() => {})}
-              openLabel={s.clickLabel}
-              openTab
-              onRemove={s.onRemove}
-              removeLabel={`Remove ${s.tag.toLowerCase()}`}
-            >
-              {back}
-              {here}
-            </Tile>
-          );
-        })}
-      </div>
+              ) : null;
+              if (!s.pic)
+                return (
+                  <div key={s.key} className={`cp-cell cp-slot${s.on ? " on" : ""}${s.add ? " add" : ""}`} data-bar-place={s.place}>
+                    <button type="button" className="w" onClick={s.onClick ?? undefined} disabled={!s.onClick} title={s.clickLabel} aria-label={`${s.empty}: ${s.clickLabel}`}>
+                      {s.add ? Icon.plus(14) : null}
+                      <span>{s.empty}</span>
+                      {s.count ? <span className="c">{s.count}</span> : null}
+                    </button>
+                    {back}
+                    {here}
+                  </div>
+                );
+              return (
+                <Tile
+                  key={s.key}
+                  pic={s.pic}
+                  className={`${s.on ? " on" : ""}${s.onClick ? "" : " still"}`}
+                  title={s.clickLabel}
+                  rest={s.place ? { "data-bar-place": s.place } : undefined}
+                  tag={
+                    s.onTag ? (
+                      <button type="button" className="at tag" onClick={s.onTag} title={`${s.tag} — pick another frame`} aria-label={`${s.tag}: pick another frame`}>
+                        {ToolIcon.keyframe(11)}
+                        {s.tag.replace(/^Frame\s*/, "")}
+                      </button>
+                    ) : s.tag || s.seconds ? (
+                      <span className="at">
+                        {s.tag}
+                        <Len s={s.seconds} />
+                      </span>
+                    ) : null
+                  }
+                  onOpen={s.onClick ?? (() => {})}
+                  openLabel={s.clickLabel}
+                  openTab
+                  onRemove={s.onRemove}
+                  removeLabel={`Remove ${s.tag.toLowerCase()}`}
+                >
+                  {back}
+                  {here}
+                </Tile>
+              );
+            })}
+          </div>
+        </div>
+      ))}
     </section>
   );
 }

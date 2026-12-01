@@ -8,6 +8,12 @@
 .cp-panel{position:relative;padding:8px;border-radius:var(--r-ctl);background:var(--m-glass);box-shadow:inset 0 0 0 1px var(--m-edge)}
 .cp-panel.over{box-shadow:inset 0 0 0 1.5px var(--m-ink)}
 .cp-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+/* 12-01: a panel in groups (Character swap: the pictures to swap, then her references), a hairline between them */
+.cp-group+.cp-group{margin-top:10px;padding-top:10px;border-top:1px solid var(--m-edge)}
+.cp-ghd{display:flex;align-items:center;gap:6px;min-width:0;margin:0 0 7px;padding:0 1px;font-size:11.5px;line-height:16px;color:var(--m-mute);white-space:nowrap}
+.cp-ghd b{font-weight:600;color:var(--m-ink)}
+.cp-ghd .bulk{height:16px;padding:0 5px;border-radius:var(--r-thumb);background:var(--m-btn);color:var(--m-on-btn);font-size:10.5px;font-weight:600;display:inline-flex;align-items:center}
+.cp-ghd .n{overflow:hidden;text-overflow:ellipsis}
 .cp-cell{position:relative;aspect-ratio:3/4;border-radius:var(--r-thumb);overflow:hidden;background:var(--m-tile);box-shadow:var(--m-lift);cursor:grab}
 .cp-cell .m{appearance:none;display:block;width:100%;height:100%;padding:0;border:0;background:none;cursor:inherit}
 .cp-cell .m img,.cp-cell .m video{width:100%;height:100%;object-fit:cover;object-position:center 20%;display:block;pointer-events:none}

@@ -756,6 +756,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               /* CSW8 · Character swap's pictures: the plain model's panel — the picture (or the reel) to reproduce, her face, bust, body */
               <SwapPics
                 video={videoSwapOn}
+                herName={character?.name ?? null}
                 items={videoSwapOn ? vswap.reels : swap.places}
                 seconds={(url) => (videoSwapOn ? (vswap.secondsOf(url) ?? null) : null)}
                 max={SWAP_BULK_MAX}
