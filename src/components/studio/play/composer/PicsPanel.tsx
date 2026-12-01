@@ -240,12 +240,12 @@ export function SlotsPanel({ label, slots, ready }: { label: string; slots: read
                     {ToolIcon.keyframe(11)}
                     {s.tag.replace(/^Frame\s*/, "")}
                   </button>
-                ) : (
+                ) : s.tag || s.seconds ? (
                   <span className="at">
                     {s.tag}
                     <Len s={s.seconds} />
                   </span>
-                )
+                ) : null
               }
               onOpen={s.onClick ?? (() => {})}
               openLabel={s.clickLabel}

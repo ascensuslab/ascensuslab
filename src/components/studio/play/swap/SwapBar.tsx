@@ -12,6 +12,25 @@ import { Icon, Seg } from "@/components/blueprints/bits";
 import { TRIES } from "@/lib/studio/play";
 import { SWAP_MATCHES, SWAP_SHAPES, swapSettingsLine, usd, type SwapQuality, type SwapSettings } from "@/lib/studio/characterSwap";
 import { readMatch } from "@/lib/characterSwap/templates";
+import { HelpTip } from "@/components/playground/SettingHelp";
+
+/** the ⓘ beside Match (the owner, 12-01 13:27Z: "an info element … on hover, it says exactly the issues with both, so why
+ *  there is body, why there's pose"; 13:29Z: not "squeezed" — her body "can match" the other woman's; Body's point is
+ *  that the model never sees the other woman's body) */
+const MATCH_INFO = (
+  <>
+    <span>
+      <b>Body</b> (the default): the original woman is cut out, so Seedream only gets the room. Her own pictures are the
+      only body the model sees, which keeps her shape truer to her. The pose is rebuilt from the description and can
+      drift a little.
+    </span>
+    <span>
+      <b>Pose</b>: Seedream gets the full outline of the original picture, including the original woman. Pose and
+      framing come out exact, but her body can end up matching the original woman&apos;s instead of her own.
+    </span>
+    <span>When the exact pose matters most, try Pose.</span>
+  </>
+);
 
 /** the foot: Match, Settings folded, Tries, Generate */
 export function SwapFoot({ settings, qualities, onSettings, tries, onTries, price, blocked, sending, onGenerate }: {
@@ -31,6 +50,9 @@ export function SwapFoot({ settings, qualities, onSettings, tries, onTries, pric
       <div className="cs-match">
         <span className="l">Match</span>
         <Seg label="Match" value={settings.match} options={SWAP_MATCHES.map((m) => ({ value: m.value, label: m.label, title: m.hint }))} onPick={(m) => onSettings({ ...settings, match: readMatch(m) })} />
+        <HelpTip head="Body or Pose?" text={MATCH_INFO} className="cs-info" label="What Body and Pose do" tipClass="cs-info-tip">
+          {Icon.info(15)}
+        </HelpTip>
         <span className="h">{SWAP_MATCHES.find((m) => m.value === settings.match)?.hint}</span>
       </div>
       <div className={`st-sets${open ? " open" : ""}`}>
