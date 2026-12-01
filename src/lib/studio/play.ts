@@ -7,8 +7,13 @@
 import { offeredSizeField, offeredSizeValue } from "@/lib/models/sizeClass";
 
 /** a picture (or a reference video) as the model gets it, with where it came from. `off` (UR1, the page's pictures
- *  only): kept in the page's pictures but left out of the try — not sent, not numbered, not in a run's stamp. */
-export type StudioPic = { url: string; kind: "image" | "video"; label: string; from: string; off?: true };
+ *  only): kept in the page's pictures but left out of the try — not sent, not numbered, not in a run's stamp. `her`
+ *  (CSW7): one of a character's reference pictures — whose, and its place among hers (lib/studio/herSwitch.ts). */
+export type StudioPic = { url: string; kind: "image" | "video"; label: string; from: string; off?: true; her?: HerOrigin };
+/** CSW7: a picture that is one of her reference pictures — her id and its place among hers, as Her photos lists them
+ *  (lib/blueprints/model.ts characterPictures' refs): "slot:4" (one of the 18 slots), "template:faces" (a made sheet),
+ *  "url:<file>" (an extra). A picture without it is matched by its file against the previous character's pictures. */
+export type HerOrigin = { id: string; ref: string };
 export type StudioValue = string | number | boolean;
 /** a saved prompt template a try was written from (ST2: its id and its name when it was picked) */
 export type StudioTemplateRef = { id: string; name: string };
@@ -77,11 +82,18 @@ function readPics(v: unknown): StudioPic[] {
     if (!isObj(p) || !/^https?:\/\//.test(str(p.url))) continue;
     const url = str(p.url);
     if (out.some((x) => x.url === url)) continue;
-    out.push({ url, kind: p.kind === "video" || p.kind === "image" ? p.kind : kindOfUrl(url), label: str(p.label), from: str(p.from), ...(p.off === true ? { off: true as const } : {}) });
+    const her = readHerOrigin(p.her);
+    out.push({ url, kind: p.kind === "video" || p.kind === "image" ? p.kind : kindOfUrl(url), label: str(p.label), from: str(p.from), ...(p.off === true ? { off: true as const } : {}), ...(her ? { her } : {}) });
   }
   return out;
 }
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const HER_REF_RE = /^(?:slot:(?:[1-9]|1[0-8])|template:[a-z0-9-]{1,40}|url:https?:\/\/\S{1,1000})$/;
+/** CSW7: a picture's origin read back; anything else → undefined. Pure. */
+export function readHerOrigin(v: unknown): HerOrigin | undefined {
+  if (!isObj(v) || !UUID_RE.test(str(v.id)) || !HER_REF_RE.test(str(v.ref))) return undefined;
+  return { id: str(v.id).toLowerCase(), ref: str(v.ref) };
+}
 /** a template reference read back; anything else → null. Pure. */
 export function readTemplateRef(v: unknown): StudioTemplateRef | null {
   if (!isObj(v) || !UUID_RE.test(str(v.id)) || !str(v.name).trim()) return null;
