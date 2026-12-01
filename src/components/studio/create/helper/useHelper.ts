@@ -1,17 +1,16 @@
 "use client";
 
-// The helper box's state (Create · Studio slice 2, 2026-12-01 — the handoff's section 4): which tool shows and whether
-// the box is folded, and the Prompt tool — its model (an OpenRouter LLM that sees pictures), its template, its own
+// The helper's Prompt tool (Create · Studio slice 2, 2026-12-01 — the handoff's section 4a): its model (an OpenRouter LLM that sees pictures), its template, its own
 // pictures (numbered 1, 2…), the template's text as edited for this run, her look, your note — and the call: Write the
 // prompt = a one-step workflow run on the user's OpenRouter key (src/lib/studio/helper.ts helperDefinition), stamped
-// params.studio { page: "helper" } so it never shows in the Studio's feed; its answer is read back from the run's step
-// (polled while it works). The answer is never pasted for you: Copy.
+// params.studio { page: "helper", tool: "prompt" } so it never shows in the Studio's feed; its answer is read back from
+// the run's step (calls.ts, polled while it works). The answer is never pasted for you: Copy. The box around it (open,
+// folded, which tool) is useHelperBox.ts.
 // Kept per Studio kind in the browser (the draft, the last answer); her look per character.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createClient } from "@/lib/supabase/client";
-import { runDefinition, WorkflowsApiError, type RunStartAnswer } from "@/lib/workflows/client";
-import { openProviderKeyDialog } from "@/components/shell/KeyMeta";
+import { pollCall, startCall, type CallRead } from "./calls";
+import { readJson, writeJson } from "./store";
 import { toast } from "@/components/ui/feedback";
 import { moved } from "@/components/ui/useReorder";
 import { llmEstimateUsd } from "@/components/playground/llmPageView";
@@ -28,24 +27,8 @@ const IDLE: HelperAnswer = { runId: null, status: "idle", text: "", error: null 
 
 const DRAFT_KEY = (k: StudioKind) => `studio-helper:v1:${k}`;
 const ANSWER_KEY = (k: StudioKind) => `studio-helper:answer:v1:${k}`;
-const OPEN_KEY = "studio-helper:open";
 const LOOKS_KEY = "studio-helper:looks:v1";
-const POLL_MS = 2000;
-const POLL_LIMIT_MS = 6 * 60_000;
 
-const readJson = (key: string): unknown => {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-};
-const writeJson = (key: string, v: unknown) => {
-  try {
-    localStorage.setItem(key, JSON.stringify(v));
-  } catch {}
-};
 const readAnswer = (v: unknown): HelperAnswer => {
   const o = v && typeof v === "object" ? (v as Record<string, unknown>) : null;
   if (!o || !["writing", "done", "failed"].includes(String(o.status))) return IDLE;
@@ -79,39 +62,26 @@ const loadSaved = (): Promise<HelperTemplate[]> => {
 };
 export type TemplateSave = Partial<Pick<HelperTemplate, "id" | "builtin" | "line" | "writes" | "needs" | "examples">> & Pick<HelperTemplate, "name" | "text">;
 
-async function readRun(runId: string): Promise<HelperAnswer | null> {
-  const sb = createClient();
-  const [{ data: run }, { data: steps }] = await Promise.all([
-    sb.from("workflow_runs").select("status, error").eq("id", runId).maybeSingle(),
-    sb.from("workflow_steps").select("status, outputs, error").eq("run_id", runId),
-  ]);
-  if (!run) return null;
-  const r = run as { status: string; error: string | null };
-  const step = ((steps ?? []) as { status: string; outputs: Record<string, unknown> | null; error: string | null }[])[0];
-  if (r.status === "done") return { runId, status: "done", text: typeof step?.outputs?.text === "string" ? step.outputs.text : "", error: null };
-  if (r.status === "failed" || r.status === "cancelled") return { runId, status: "failed", text: "", error: step?.error ?? r.error ?? "The call failed." };
-  return { runId, status: "writing", text: "", error: null };
-}
+/** a settled call → the answer (null: no answer within the wait) */
+const answerOf = (runId: string, c: CallRead | null): HelperAnswer =>
+  !c ? { runId, status: "failed", text: "", error: "No answer yet. It may still come: open History to see the call." }
+  : c.status === "done" ? { runId, status: "done", text: typeof c.outputs?.text === "string" ? c.outputs.text : "", error: null }
+  : { runId, status: "failed", text: "", error: c.error ?? "The call failed." };
 
-export function useHelper(kind: StudioKind, ctx: { characters: CharacterWithAssets[] | null; characterId: string | null; phone: boolean }) {
+export function useHelper(kind: StudioKind, ctx: { characters: CharacterWithAssets[] | null; characterId: string | null; show: () => void }) {
   const [draft, setDraftState] = useState<HelperDraft | null>(null);
   const [answer, setAnswerState] = useState<HelperAnswer>(IDLE);
-  const [open, setOpenState] = useState(true);
   const [llms, setLlms] = useState<LlmEntry[] | null>(null);
   const [saved, setSaved] = useState<HelperTemplate[] | null>(null);
   /** the draft from before "Try this example" / a result's inputs (one step back) */
   const [before, setBefore] = useState<{ draft: HelperDraft; answer: HelperAnswer } | null>(null);
 
-  // the kind's draft and answer; open or folded (folded on the phone until opened)
+  // the kind's draft and answer
   useEffect(() => {
     queueMicrotask(() => {
       setDraftState(readHelperDraft(readJson(DRAFT_KEY(kind))) ?? newHelperDraft());
       setAnswerState(readAnswer(readJson(ANSWER_KEY(kind))));
-      const o = readJson(OPEN_KEY);
-      setOpenState(typeof o === "boolean" ? o : !ctx.phone);
     });
-    // ctx.phone: read once, with the kind
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind]);
   const setDraft = useCallback(
     (f: (d: HelperDraft) => HelperDraft) =>
@@ -130,10 +100,6 @@ export function useHelper(kind: StudioKind, ctx: { characters: CharacterWithAsse
     },
     [kind],
   );
-  const setOpen = useCallback((v: boolean) => {
-    setOpenState(v);
-    writeJson(OPEN_KEY, v);
-  }, []);
 
   useEffect(() => {
     let on = true;
@@ -211,24 +177,14 @@ export function useHelper(kind: StudioKind, ctx: { characters: CharacterWithAsse
   const poll = useCallback(
     (runId: string) => {
       polling.current = runId;
-      const t0 = Date.now();
-      const tick = async () => {
-        if (polling.current !== runId) return;
-        const got = await readRun(runId).catch(() => null);
-        if (polling.current !== runId) return;
-        if (got && got.status !== "writing") {
+      pollCall(
+        runId,
+        () => polling.current === runId,
+        (c) => {
           polling.current = null;
-          setAnswer(got);
-          return;
-        }
-        if (Date.now() - t0 > POLL_LIMIT_MS) {
-          polling.current = null;
-          setAnswer({ runId, status: "failed", text: "", error: "No answer yet. It may still come: open History to see the call." });
-          return;
-        }
-        setTimeout(() => void tick(), POLL_MS);
-      };
-      void tick();
+          setAnswer(answerOf(runId, c));
+        },
+      );
     },
     [setAnswer],
   );
@@ -253,8 +209,8 @@ export function useHelper(kind: StudioKind, ctx: { characters: CharacterWithAsse
     const runId = crypto.randomUUID();
     const pending: HelperAnswer = { runId, status: "writing", text: "", error: null };
     setAnswer(pending);
-    try {
-      const out = (await runDefinition({
+    const refused = await startCall(
+      {
         definition: helperDefinition(entry, parts),
         inputs: {},
         id: runId,
@@ -262,17 +218,11 @@ export function useHelper(kind: StudioKind, ctx: { characters: CharacterWithAsse
         note: `Studio · Prompt · ${entry.name}${template ? ` · ${template.name}` : ""}`.slice(0, 200),
         stamp: { model: entry.modelId, provider: "openrouter" },
         studio: { v: 1, page: "helper", tool: "prompt", helper: snapshot(pending) } as unknown as Record<string, unknown>,
-      })) as RunStartAnswer;
-      if (out.status === "failed" || out.status === "cancelled") {
-        const e = (out.steps as { error?: string | null }[]).find((x) => typeof x.error === "string" && x.error)?.error;
-        setAnswer({ runId, status: "failed", text: "", error: e ?? "The call failed." });
-        return;
-      }
-      poll(runId);
-    } catch (e) {
-      setAnswer({ runId: null, status: "failed", text: "", error: e instanceof Error ? e.message : String(e) });
-      if (e instanceof WorkflowsApiError && e.status === 428) openProviderKeyDialog("openrouter");
-    }
+      },
+      "openrouter",
+    );
+    if (refused) setAnswer({ runId, status: "failed", text: "", error: refused });
+    else poll(runId);
   };
 
   const copy = async () => {
@@ -328,9 +278,11 @@ export function useHelper(kind: StudioKind, ctx: { characters: CharacterWithAsse
       polling.current = null;
       setDraft(() => next);
       setAnswer(nextAnswer);
-      setOpen(true);
+      ctx.show();
     },
-    [draft, answer, setDraft, setAnswer, setOpen],
+    // ctx.show: the box's, stable
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [draft, answer, setDraft, setAnswer],
   );
   const tryExample = useCallback(
     (t: HelperTemplate, ex: HelperExample) =>
@@ -362,7 +314,7 @@ export function useHelper(kind: StudioKind, ctx: { characters: CharacterWithAsse
   const clearAnswer = useCallback(() => setAnswer(IDLE), [setAnswer]);
 
   return {
-    draft, setDraft, open, setOpen, llms, entry, templates, templatesLoaded: saved !== null, template, pics, numbers, used, refusal,
+    draft, setDraft, llms, entry, templates, templatesLoaded: saved !== null, template, pics, numbers, used, refusal,
     character, setLook, filled, estimate, answer, write, copy, clearAnswer, saveExample, saveTemplate, deleteTemplate, pickTemplate, resetText,
     addPics, toggleUse, removePic, movePic, has, togglePic, tryExample, restore, snapshot, before, backToDraft,
   };

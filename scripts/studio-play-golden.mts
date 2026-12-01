@@ -22,6 +22,7 @@ import { engineChoicesFor, engineFamily, fitsKind, templateKindOf } from "@/lib/
 import { FREE_SHAPES, WAN27_RULE, freeSizeRule, obeys, studioFieldsOf, isWan27ImageEdit } from "@/lib/studio/freeSize";
 import { classicLabels, offeredSizeField, showsOddSize } from "@/lib/models/sizeClass";
 import { fromOldTags, missingTags, tagsOf, toModelPrompt } from "@/lib/studio/tags";
+import { CUTOUT, DEPTH, readKeyframeDraft, readToolDraft, readToolStamp, stillPic, tenthClock, toolStampOf, KEYFRAME_STILLS } from "@/lib/studio/helperTools";
 import { BUILTINS, BUILTIN_IDS, fillTemplate, helperDefinition, helperNumbers, helperParts, helperRefusal, mergeTemplates, readHelperStamp, readHelperTemplate, readsLine } from "@/lib/studio/helper";
 import { ARIA_LOOK, NEON_MOTION, neonDescribe } from "@/lib/reels/prompts";
 
@@ -577,6 +578,32 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
   const merged = mergeTemplates([copy, readHelperTemplate("t2", "Other", { text: "y" }, null)]);
   check("helper: an account's copy of a built-in takes its place; its own come after", [merged.length, merged[0].id, merged.at(-1)!.id], [BUILTINS.length + 1, "t1", "t2"]);
   check("helper: a stamp read back (junk pictures dropped)", readHelperStamp({ v: 1, model: "m", templateId: "builtin:describe-frame", text: "t", note: "", look: "l", pictures: [{ url: "https://a/b.png", kind: "image" }, { url: "nope" }], templateName: "D", answer: "A", runId: "r1" }), { v: 1, model: "m", templateId: "builtin:describe-frame", text: "t", note: "", look: "l", pictures: [{ url: "https://a/b.png", kind: "image", label: "", from: "" }], templateName: "D", answer: "A", runId: "r1" });
+}
+
+// ── Create · Studio slice 3 (2026-12-01): the helper's Keyframe, Cut-out and Depth ──
+{
+  const U = "https://storage.example/a.png";
+  check("tools: a cut-out's stamp reads back as written; the Prompt tool's, another tool's or junk → null", [
+    JSON.stringify(readToolStamp(JSON.parse(JSON.stringify(toolStampOf(CUTOUT, "bria/rmbg-2.0/remove-background", U))))) === JSON.stringify(toolStampOf(CUTOUT, "bria/rmbg-2.0/remove-background", U)),
+    readToolStamp({ v: 1, page: "helper", helper: {} }),
+    readToolStamp({ v: 1, page: "helper", tool: "blur", model: "m", input: { url: U } }),
+    readToolStamp({ v: 1, page: "helper", tool: "depth", model: "m", input: { url: "nope" } }),
+    readToolStamp(null),
+  ], [true, null, null, null, null]);
+  check("tools: the defaults are Bria RMBG 2.0 and Depth Anything V2 (Atlas)", [CUTOUT.models[0].id, DEPTH.models[0].id], ["bria/rmbg-2.0/remove-background", "depth-anything/depth-anything-v2/depth-estimation"]);
+  check("tools: a stored draft reads back; a model it does not offer → its first; junk → a fresh one", [
+    readToolDraft(CUTOUT, { v: 1, model: "midjourney/v8.2/remove-background", input: { url: U, label: "Swap", from: "Results" } }),
+    readToolDraft(DEPTH, { v: 1, model: "bria/rmbg-2.0/remove-background", input: { url: "nope" } }),
+    readToolDraft(CUTOUT, "x"),
+  ], [
+    { v: 1, model: "midjourney/v8.2/remove-background", input: { url: U, kind: "image", label: "Swap", from: "Results" } },
+    { v: 1, model: DEPTH.models[0].id, input: null },
+    { v: 1, model: CUTOUT.models[0].id, input: null },
+  ]);
+  const many = Array.from({ length: 15 }, (_, i) => ({ url: `https://storage.example/f${i}.png`, at: i / 2 }));
+  const kd = readKeyframeDraft({ v: 1, reel: { url: "https://storage.example/r.mp4", label: "Reel" }, stills: [...many, { url: "nope", at: 1 }, { url: U, at: -1 }] });
+  check("tools: Keyframe's tray keeps the last 12 good stills; the reel is a video", [kd.stills.length, kd.stills[0].url, kd.reel?.kind, KEYFRAME_STILLS], [12, "https://storage.example/f3.png", "video", 12]);
+  check("tools: the time to a tenth; a still as a picture", [tenthClock(4), tenthClock(0.04), tenthClock(65.25), stillPic({ url: U, at: 4 })], ["0:04.0", "0:00.0", "1:05.3", { url: U, kind: "image", label: "Frame 0:04.0", from: "Keyframe" }]);
 }
 
 console.log(`studio-play golden: ${pass}/${pass + fail}`);

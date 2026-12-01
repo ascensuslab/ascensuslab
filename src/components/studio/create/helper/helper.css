@@ -13,6 +13,7 @@
 .hb-tabs button{appearance:none;flex:auto;min-width:0;display:flex;align-items:center;justify-content:center;gap:5px;padding:0 10px;border:0;border-radius:4px;background:transparent;
   font-size:12.5px;font-weight:500;color:var(--m-mute);white-space:nowrap;cursor:pointer}
 .hb-tabs button:hover{color:var(--m-ink)}
+.hb-tabs button svg{flex:none}
 .hb-tabs button.on{background:var(--m-glass-3);color:var(--m-ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.15)}
 .hb-ib{appearance:none;flex:none;width:28px;height:28px;padding:0;border:0;border-radius:4px;background:transparent;color:var(--m-ink);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
 .hb-ib:hover{background:var(--m-sel)}
@@ -223,4 +224,74 @@
   .hb-tlist{box-shadow:inset 0 -1px 0 var(--m-edge)}
   .hb-excard .io{flex-direction:column}
   .hb-excard .arr{display:none}
+}
+
+/* ── the picture tools (slice 3 — handoff 4b–4d, boards CB-H1, CB-H2) ── */
+/* nothing in yet: one dashed cell to pick or drop into */
+.hb-drop{appearance:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:16px;border:1px dashed var(--m-edge-2);border-radius:6px;
+  background:transparent;color:var(--m-mute);text-align:center;cursor:pointer}
+.hb-drop:hover,.hb-drop.over{background:var(--m-glass-2);color:var(--m-ink)}
+.hb-drop .ic{display:flex;color:var(--m-ink)}
+.hb-drop .t{font-size:13px;font-weight:600;color:var(--m-ink)}
+.hb-drop .s{max-width:220px;font-size:12px;line-height:1.4}
+.hb-kfdrop{width:100%;height:256px}
+.cs-cell.over{box-shadow:0 0 0 2px var(--m-ink),var(--m-lift)}
+
+/* Keyframe: the reel big, its time, the steps, Take this frame, the tray; the filmstrip under it */
+.hb-kf{display:flex;flex-direction:column;gap:14px;outline:none}
+.hb-kfrow{display:flex;gap:16px;align-items:stretch;min-width:0}
+.hb-kfp{position:relative;flex:none;width:144px;height:256px;border-radius:4px;overflow:hidden;background:var(--m-tile);box-shadow:var(--m-lift)}
+.hb-kfp video{width:100%;height:100%;object-fit:cover;display:block;cursor:pointer}
+.hb-kfp .xp{position:absolute;right:6px;top:6px;width:24px;height:24px;padding:0;border:0;border-radius:4px;background:rgba(0,0,0,.55);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.hb-kfp.over{box-shadow:0 0 0 2px var(--m-ink),var(--m-lift)}
+.hb-kfp .xp:hover{background:rgba(0,0,0,.75)}
+.hb-kfside{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.hb-kfside .sp{flex:1}
+.hb-kft{display:flex;align-items:baseline;gap:5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.hb-kft .tc{font-size:22px;font-weight:600;letter-spacing:-.01em;color:var(--m-ink)}
+.hb-kft .of{font-size:12.5px;color:var(--m-mute)}
+.hb-ibs{display:flex;align-items:center;gap:2px;height:32px;padding:0 2px;border-radius:6px;background:var(--m-glass-3);box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+.hb-ibs .hb-ib{width:30px;height:28px}
+.hb-btn .spin{width:13px;height:13px;flex:none;border-radius:50%;border:2px solid currentColor;border-top-color:transparent;opacity:.8;animation:hb-spin .8s linear infinite}
+/* the tray: 54×96 stills, their time on them; + puts one in the composer (black), × takes it out of the tray */
+.hb-stills{display:flex;flex-wrap:wrap;gap:8px}
+.cs-cell.hb-still{--cw:54px;--ch:96px;flex:none}
+.cs-cell.hb-still .m img{object-position:center}
+.cs-cell.hb-still .at{left:3px;bottom:3px;height:16px;padding:0 4px;font-size:10px}
+.cs-cell.hb-still .rx{left:3px;right:auto;top:3px;width:16px;height:16px}
+.cs-cell .put{position:absolute;right:4px;top:4px;width:20px;height:20px;padding:0;border:0;border-radius:4px;background:var(--m-btn);color:var(--m-on-btn);
+  display:flex;align-items:center;justify-content:center;cursor:pointer}
+.cs-cell.hb-still .put{right:3px;top:3px;width:18px;height:18px}
+.cs-cell .put:hover{opacity:.88}
+/* the filmstrip: drag along it; the playhead with its grip; a dot where each still was taken */
+.hb-tline{display:flex;flex-direction:column;gap:6px}
+.hb-tstrip{position:relative;height:58px;border-radius:4px;cursor:pointer;touch-action:none;outline:none;user-select:none}
+.hb-tstrip .tiles{display:flex;height:100%;border-radius:4px;overflow:hidden;background:var(--m-tile)}
+.hb-tstrip canvas{flex:1 1 0;min-width:0;height:100%;display:block}
+.hb-tstrip .tph{position:absolute;top:-6px;bottom:-4px;width:2px;margin-left:-1px;background:var(--m-ink);pointer-events:none}
+.hb-tstrip .tph::before{content:"";position:absolute;top:0;left:-5px;width:12px;height:10px;border-radius:2px;background:var(--m-ink)}
+.hb-tstrip .mk{position:absolute;bottom:4px;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.55);pointer-events:none}
+.hb-tstrip:focus-visible{box-shadow:0 0 0 2px var(--m-ink)}
+.hb-tru{display:flex;justify-content:space-between;font-size:11.5px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+
+/* Cut-out, Depth: the picture in (numbered 1) beside what came out (green Ready; the checkerboard under a cut-out) */
+.hb-itool{display:flex;flex-direction:column;gap:12px}
+.hb-pair{display:flex;gap:12px;align-items:flex-start}
+.cs-cell.hb-big{--cw:196px;--ch:348px;flex:none}
+.cs-cell.hb-big .m img{object-position:center}
+.cs-cell.checker{background:repeating-conic-gradient(rgba(128,128,128,.24) 0 25%,transparent 0 50%) 0 0/16px 16px,var(--m-tile)}
+.cs-cell .okb{position:absolute;left:6px;top:6px;height:20px;padding:0 7px 0 5px;border-radius:4px;background:var(--m-green);color:#fff;font-size:11.5px;font-weight:600;
+  display:flex;align-items:center;gap:4px;pointer-events:none}
+.cs-cell.hb-out{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:16px;background:transparent;box-shadow:none;border:1.5px dashed var(--m-edge-2);
+  cursor:default;text-align:center}
+.cs-cell.hb-out .t{font-size:12.5px;color:var(--m-mute)}
+.cs-cell.hb-out.working{border-style:solid;border-color:var(--m-edge);background:var(--m-glass-2)}
+.cs-cell.hb-out .er{display:-webkit-box;-webkit-line-clamp:8;-webkit-box-orient:vertical;overflow:hidden;font-size:12px;line-height:1.45;color:var(--m-red-ink);word-break:break-word}
+
+@media (max-width:760px){
+  .hb-tabs button{padding:0 6px}
+  .hb-tabs button svg{display:none}
+  .hb-pair .cs-cell.hb-big{flex:1 1 0;width:auto;height:auto;aspect-ratio:196/348}
+  .hb-kfp{width:120px;height:213px}
+  .hb-kft .tc{font-size:19px}
 }

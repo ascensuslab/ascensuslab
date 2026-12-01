@@ -399,6 +399,23 @@ export function placeMedia(fields: readonly FieldSpec[], media: readonly Media[]
   return { ok: true, into };
 }
 
+/** the files as the model's inputs (placeMedia, then each field's own shape: a single file's URL, a list of URLs, or
+ *  Wan's refers[{ url, type }]). Pure. */
+export function mediaInputs(fields: readonly FieldSpec[], media: readonly Media[]): { ok: true; inputs: Record<string, unknown> } | { ok: false; error: string } {
+  const placed = placeMedia(fields, media);
+  if (!placed.ok) return placed;
+  const inputs: Record<string, unknown> = {};
+  for (const [name, items] of Object.entries(placed.into)) {
+    const f = fields.find((x) => x.name === name)!;
+    if (f.kind === "upload") inputs[name] = items[0].url;
+    else if (f.itemObject) {
+      const { urlKey, typeKey } = f.itemObject;
+      inputs[name] = items.map((m) => (typeKey ? { [urlKey]: m.url, [typeKey]: m.kind } : { [urlKey]: m.url }));
+    } else inputs[name] = items.map((m) => m.url);
+  }
+  return { ok: true, inputs };
+}
+
 /** a step → the model's inputs: the prompt, the files in order (a list field: Seedream's images[], Wan's refers[{url,
  *  type}]; else the single file fields by what they take), the settings the model has. Pure. */
 export function buildInputs(fields: readonly FieldSpec[], step: { prompt: string; settings: Record<string, Value> }, media: readonly { url: string; kind: "image" | "video" }[], reelSeconds: number | null): BuiltInputs {
@@ -409,16 +426,9 @@ export function buildInputs(fields: readonly FieldSpec[], step: { prompt: string
   if (!step.prompt.trim()) return { ok: false, error: "Write a prompt first." };
   inputs[promptField.name] = step.prompt;
 
-  const placed = placeMedia(fields, media);
-  if (!placed.ok) return placed;
-  for (const [name, items] of Object.entries(placed.into)) {
-    const f = shown.find((x) => x.name === name)!;
-    if (f.kind === "upload") inputs[name] = items[0].url;
-    else if (f.itemObject) {
-      const { urlKey, typeKey } = f.itemObject;
-      inputs[name] = items.map((m) => (typeKey ? { [urlKey]: m.url, [typeKey]: m.kind } : { [urlKey]: m.url }));
-    } else inputs[name] = items.map((m) => m.url);
-  }
+  const files = mediaInputs(fields, media);
+  if (!files.ok) return files;
+  Object.assign(inputs, files.inputs);
 
   for (const [name, v] of Object.entries(step.settings)) {
     const f = shown.find((x) => x.name === name);

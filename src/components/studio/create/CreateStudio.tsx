@@ -7,19 +7,21 @@
 // two addresses /studio/images and /studio/videos stay, so links keep working). A result's "Use these inputs" fills the
 // composer; "Back to your draft" undoes that once.
 //
-// The helper box sits left of the composer (slice 2: the Prompt tool with its Templates; helper/HelperBox.tsx holds the
-// tools' list). One black button on the page: Write the prompt (prompt empty) → Copy (the answer ready, prompt empty) →
-// Generate (the prompt has text).
+// The helper box sits left of the composer (helper/HelperBox.tsx holds the tools' list: Prompt with its Templates,
+// Keyframe, Cut-out, Depth; helper/useHelperBox.ts their state). What a tool makes goes into the composer with + or a
+// drag. One black button on the page: the helper tool's (prompt empty; Copy once Neon's answer is ready) → Generate
+// (the prompt has text).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import FeedNext, { type FeedStudio } from "@/components/feed/FeedNext";
 import Lightbox from "@/components/lightbox/Lightbox";
 import type { LbItem } from "@/components/lightbox/lightboxModel";
+import { stillPic, tenthClock, type HelperToolKey } from "@/lib/studio/helperTools";
 import { Setting } from "@/components/playground/InputsPanel";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { useMediaDrop } from "@/components/ui/useMediaDrop";
-import { isShapeField, ratioOf, studioKindOf, STUDIO_PATH, TRIES, type StudioKind } from "@/lib/studio/play";
+import { isShapeField, ratioOf, studioKindOf, STUDIO_PATH, TRIES, type StudioKind, type StudioPic } from "@/lib/studio/play";
 import { Icon } from "@/components/blueprints/bits";
 import EnginePicker from "@/components/studio/play/EnginePicker";
 import ShapePicker from "@/components/studio/play/ShapePicker";
@@ -30,7 +32,7 @@ import PicGrid from "./PicGrid";
 import TagPrompt, { type TagRef } from "./TagPrompt";
 import HelperBox from "./helper/HelperBox";
 import TemplatesDialog from "./helper/TemplatesDialog";
-import { useHelper } from "./helper/useHelper";
+import { useHelperBox } from "./helper/useHelperBox";
 
 export const CREATE_COPY = {
   placeholder: "Paste Neon's answer here, or write your own. Type @ to tag a picture.",
@@ -53,15 +55,16 @@ export default function CreateStudio({ studio, videoModels, trashReady }: { stud
   const link = useRef<HelperLink | null>(null);
   const c = useComposer(studio, videoModels, link);
   const phone = useIsPhone();
-  const h = useHelper(studio, { characters: c.characters, characterId: c.draft?.characterId ?? null, phone });
+  const hb = useHelperBox(studio, { characters: c.characters, characterId: c.draft?.characterId ?? null, phone });
+  const h = hb.prompt;
   useEffect(() => {
-    link.current = { snapshot: () => h.snapshot(), restore: h.restore, back: h.backToDraft };
+    link.current = { snapshot: () => h.snapshot(), restore: h.restore, open: hb.openCall, back: h.backToDraft };
   });
-  /** the library sheet, and whose grid it fills (the composer's or the helper's) */
-  const [sheet, setSheet] = useState<{ tab: PickTab; for: "composer" | "helper" } | null>(null);
+  /** the library sheet, and what it fills (the composer, or a helper tool) */
+  const [sheet, setSheet] = useState<{ tab: PickTab; for: "composer" | HelperToolKey } | null>(null);
   const [templates, setTemplates] = useState(false);
-  /** a grid's picture seen big: whose grid, which picture */
-  const [lb, setLb] = useState<{ grid: "composer" | "helper"; url: string } | null>(null);
+  /** a picture seen big: whose pictures (the composer's, or a helper tool's), which one */
+  const [lb, setLb] = useState<{ grid: "composer" | HelperToolKey; url: string } | null>(null);
   const vids = useMemo(() => new Set(videoModels), [videoModels]);
 
   // the feed: this kind's Studio runs; its lightbox's first button fills the composer
@@ -84,31 +87,87 @@ export default function CreateStudio({ studio, videoModels, trashReady }: { stud
   const drop = useMediaDrop({ accept: c.takes.video ? "media" : "image", off: !c.takes.any, onPics: (ps) => c.addPics(ps) });
   const refs = useMemo<TagRef[]>(() => c.pics.flatMap((p, i) => (c.tags[i] ? [{ tag: c.tags[i], url: p.url, kind: p.kind }] : [])), [c.pics, c.tags]);
   const seconds = useCallback((url: string) => c.sizes.get(url)?.seconds ?? null, [c.sizes]);
-  // a picture of a grid seen big (the lightbox, ← → through that grid in its order)
-  const lbPics = lb?.grid === "helper" ? h.pics : c.pics;
-  const lbTags = lb?.grid === "helper" ? h.numbers : c.tags;
+  // a picture seen big (the lightbox, ← → through its grid in order): the composer's, or a helper tool's
+  const { kf, cut, depth } = hb;
+  const lbGrid = useMemo((): { pics: readonly StudioPic[]; tags: readonly string[] } => {
+    const pair = (t: typeof cut) => {
+      const list = [t.draft.input, t.resultPic].filter((p): p is StudioPic => !!p);
+      return { pics: list, tags: list.map((p) => (p === t.resultPic ? t.spec.result : "1")) };
+    };
+    switch (lb?.grid) {
+      case "prompt":
+        return { pics: h.pics, tags: h.numbers };
+      case "keyframe":
+        return { pics: kf.stills.map(stillPic), tags: kf.stills.map((s) => tenthClock(s.at)) };
+      case "cutout":
+        return pair(cut);
+      case "depth":
+        return pair(depth);
+      default:
+        return { pics: c.pics, tags: c.tags };
+    }
+  }, [lb?.grid, h.pics, h.numbers, kf.stills, cut, depth, c.pics, c.tags]);
   const lbItems = useMemo<LbItem[]>(
     () =>
-      lbPics.map((p, i) => {
+      lbGrid.pics.map((p, i) => {
         const s = c.sizes.get(p.url);
         return {
           key: p.url, url: p.url, video: p.kind === "video", ar: s ? s.w / s.h : 9 / 16, ratio: s ? ratioOf(s.w, s.h) : "",
-          id: lbTags[i] || "Not used", name: p.label || p.from, sub: p.from, seconds: s?.seconds ?? 0, sources: [],
+          id: lbGrid.tags[i] || "Not used", name: p.label || p.from, sub: p.from, seconds: s?.seconds ?? 0, sources: [],
           info: [{ label: "From", value: p.from || "—" }], file: { type: p.kind === "video" ? "MP4" : "PNG", bytes: null }, link: null, thumb: p.url,
         };
       }),
     // sizes: the shared map, read again on each render its reads cause
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [lbPics, lbTags, c.sizes, c.sizes.size],
+    [lbGrid, c.sizes, c.sizes.size],
   );
   const openComposerPic = useCallback((url: string) => setLb({ grid: "composer", url }), []);
-  const openHelperPic = useCallback((url: string) => setLb({ grid: "helper", url }), []);
+  const openToolPic = useCallback((tool: HelperToolKey, url: string) => setLb({ grid: tool, url }), []);
+  /** what a helper tool made: + puts it in the composer; its tag there once it is in */
+  const toComposer = useCallback((p: StudioPic) => c.addPics([p]), [c]);
+  const inComposer = useCallback(
+    (url: string) => {
+      const i = c.pics.findIndex((p) => p.url === url);
+      return i < 0 ? null : c.tags[i] || "Off";
+    },
+    [c.pics, c.tags],
+  );
+  // the library sheet for a helper tool: Prompt takes many; Keyframe one reel; Cut-out and Depth one picture
+  const sheetFor = (k: "composer" | HelperToolKey) => {
+    const one = (set: (p: StudioPic | null) => void, has: (url: string) => boolean) => ({
+      has,
+      onToggle: (p: StudioPic) => {
+        set(has(p.url) ? null : p);
+        setSheet(null);
+      },
+      onAdd: (p: StudioPic) => {
+        set(p);
+        setSheet(null);
+      },
+      onDropped: (ps: StudioPic[]) => {
+        if (ps[0]) set(ps[0]);
+        setSheet(null);
+      },
+    });
+    switch (k) {
+      case "prompt":
+        return { takesVideo: true, has: h.has, onToggle: h.togglePic, onAdd: (p: StudioPic) => h.addPics([p]), onDropped: h.addPics };
+      case "keyframe":
+        return { takesVideo: true, ...one(kf.setReel, kf.has) };
+      case "cutout":
+        return { takesVideo: false, ...one(cut.setInput, cut.has) };
+      case "depth":
+        return { takesVideo: false, ...one(depth.setInput, depth.has) };
+      default:
+        return { takesVideo: c.takes.video, has: c.has, onToggle: c.togglePic, onAdd: (p: StudioPic) => c.addPics([p]), onDropped: (ps: StudioPic[]) => c.addPics(ps) };
+    }
+  };
 
   const d = c.draft;
   const model = c.model;
   const price = c.estimate !== null ? c.estimate * c.tries : null;
   const ready = !!d?.prompt.trim() && !!model && c.sending === 0;
-  const holes = Math.max(0, (h.open ? 6 : 9) - c.pics.length);
+  const holes = Math.max(0, (hb.open ? 6 : 9) - c.pics.length);
   // the page's one black button: the helper's while the prompt is empty
   const helperLeads = !d?.prompt.trim();
 
@@ -116,15 +175,17 @@ export default function CreateStudio({ studio, videoModels, trashReady }: { stud
     <div className="cs-root" data-studio={studio}>
       <FeedNext studio={feed} trashReady={trashReady} />
       {d ? (
-        <div className={`cs-dock${h.open ? " helping" : ""}`}>
+        <div className={`cs-dock${hb.open ? " helping" : ""}`}>
           {h.draft ? (
             <HelperBox
-              h={h}
+              box={hb}
               primary={helperLeads}
-              onAddPicture={() => setSheet({ tab: "characters", for: "helper" })}
-              onOpenPicture={openHelperPic}
+              onPick={(tool) => setSheet({ tab: tool === "keyframe" ? "trending" : tool === "prompt" ? "characters" : "results", for: tool })}
+              onOpenPicture={openToolPic}
               onTemplates={() => setTemplates(true)}
               seconds={seconds}
+              toComposer={toComposer}
+              inComposer={inComposer}
             />
           ) : null}
           <section className="cs-box cs-composer" aria-label="Composer">
@@ -218,11 +279,7 @@ export default function CreateStudio({ studio, videoModels, trashReady }: { stud
           characters={c.characters}
           characterId={d.characterId}
           agencyName={c.characters?.find((x) => x.id === d.characterId)?.agency_names?.[0] ?? null}
-          takesVideo={sheet.for === "helper" ? true : c.takes.video}
-          has={sheet.for === "helper" ? h.has : c.has}
-          onToggle={sheet.for === "helper" ? h.togglePic : c.togglePic}
-          onAdd={(p) => (sheet.for === "helper" ? h.addPics([p]) : c.addPics([p]))}
-          onDropped={(ps) => (sheet.for === "helper" ? h.addPics(ps) : c.addPics(ps))}
+          {...sheetFor(sheet.for)}
           onClose={() => setSheet(null)}
         />
       ) : null}

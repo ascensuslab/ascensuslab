@@ -21,7 +21,7 @@ import {
   studioShown, studioShownSettings, studioNoteOf, picUsed, usedPictures, withPicture, LAST_STUDIO_KEY, STUDIO_DEFAULT_MODEL, STUDIO_PATH, studioKindOf,
   readStudioStamp, type StudioDraft, type StudioKind, type StudioPic, type StudioStamp,
 } from "@/lib/studio/play";
-import { readHelperStamp, type HelperStamp } from "@/lib/studio/helper";
+import type { HelperStamp } from "@/lib/studio/helper";
 import { studioFieldsOf } from "@/lib/studio/freeSize";
 import { fromOldTags, missingTags, tagsOf, toModelPrompt } from "@/lib/studio/tags";
 import { WorkflowsApiError, getRun, runDefinition, type RunStartAnswer } from "@/lib/workflows/client";
@@ -32,7 +32,7 @@ import { lowResOk } from "@/components/ui/lowResConfirm";
 import { moved } from "@/components/ui/useReorder";
 import { useMediaSize } from "@/components/studio/play/useMediaSize";
 import { useStudioRuns } from "@/components/studio/play/useStudioRuns";
-import { buildStudioInputs } from "@/components/studio/play/shared";
+import { buildStudioInputs, useEstimate } from "@/components/studio/play/shared";
 
 const storeKey = (k: StudioKind) => `studio-play:v1:${k}`;
 
@@ -67,11 +67,13 @@ function takesOf(fields: readonly FieldSpec[]): { video: boolean; any: boolean }
   return { video: t.some((f) => f.accept === undefined || f.accept === "any" || f.accept === "video"), any: t.length > 0 };
 }
 
-/** the helper box as the composer sees it (CreateStudio wires useHelper in): its part of a Generate's stamp, and a
- *  result's helper part put back (Use these inputs, a helper run opened from History) */
+/** the helper box as the composer sees it (CreateStudio wires useHelperBox in): the Prompt tool's part of a Generate's
+ *  stamp, a result's helper part put back (Use these inputs), and a helper run opened from History (`open` → the
+ *  toast's words) */
 export type HelperLink = {
   snapshot: () => HelperStamp | null;
-  restore: (h: HelperStamp | null, runId?: string) => void;
+  restore: (h: HelperStamp | null) => void;
+  open: (studio: Record<string, unknown>, runId: string) => string;
   back: () => void;
 };
 
@@ -85,7 +87,6 @@ export function useComposer(studio: StudioKind, videoModels: readonly string[], 
   const [before, setBefore] = useState<StudioDraft | null>(null);
   const [characters, setCharacters] = useState<CharacterWithAssets[] | null>(null);
   const [info, setInfo] = useState<{ id: string; a: ModelInfoAnswer | null; err: string | null } | null>(null);
-  const [estimate, setEstimate] = useState<number | null>(null);
   const [sending, setSending] = useState(0);
   const runs = useStudioRuns("studio");
 
@@ -113,13 +114,11 @@ export function useComposer(studio: StudioKind, videoModels: readonly string[], 
     let away = false;
     getRun(runId)
       .then((v) => {
-        // a helper call (Write the prompt) opens in the helper box
+        // a helper run (Write the prompt, a cut-out, a depth map) opens in its tool
         const st = (v as { studio?: unknown }).studio;
         if (st && typeof st === "object" && (st as { page?: unknown }).page === "helper") {
-          const h = readHelperStamp((st as { helper?: unknown }).helper);
-          if (!h) throw new Error("That call does not hold what was sent.");
-          helperRef?.current?.restore(h, runId);
-          toast({ kind: "ok", title: `Opened call ${runShortId(runId)}`, detail: "In the helper box: its model, template, pictures and answer." });
+          const said = helperRef?.current?.open(st as Record<string, unknown>, runId);
+          if (said) toast({ kind: "ok", title: `Opened ${runShortId(runId)}`, detail: said });
           return;
         }
         const d = draftOfRun(v, base, model);
@@ -256,24 +255,7 @@ export function useComposer(studio: StudioKind, videoModels: readonly string[], 
   );
 
   // the price of one try, read again a moment after the inputs change (free)
-  const builtKey = built?.ok && model && !dur.waiting ? JSON.stringify({ model: model.id, inputs: built.inputs }) : "";
-  useEffect(() => {
-    if (!builtKey) {
-      queueMicrotask(() => setEstimate(null));
-      return;
-    }
-    const t = setTimeout(async () => {
-      try {
-        const res = await fetch("/api/models/estimate", { method: "POST", headers: { "Content-Type": "application/json" }, body: builtKey });
-        const b = (await res.json().catch(() => null)) as { estimate?: { usd?: number } | null } | null;
-        const usd = b?.estimate?.usd;
-        setEstimate(typeof usd === "number" && usd > 0 ? usd : null);
-      } catch {
-        setEstimate(null);
-      }
-    }, 400);
-    return () => clearTimeout(t);
-  }, [builtKey]);
+  const estimate = useEstimate(built?.ok && model && !dur.waiting ? JSON.stringify({ model: model.id, inputs: built.inputs }) : "");
   const tries = kind === "video" ? 1 : (draft?.tries ?? 1);
   const upTo = Number(formValues.duration) === SMART_DURATION;
 
