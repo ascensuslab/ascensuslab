@@ -40,7 +40,7 @@ async function selectTries(page: TriesPage): Promise<StudioTry[]> {
   });
 }
 
-export function useStudioRuns(page: TriesPage): { tries: StudioTry[]; loaded: boolean; add: (t: StudioTry) => void } {
+export function useStudioRuns(page: TriesPage): { tries: StudioTry[]; loaded: boolean; add: (t: StudioTry) => void; drop: (id: string) => void } {
   const [read, setRead] = useState<StudioTry[]>([]);
   const [local, setLocal] = useState<StudioTry[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -55,9 +55,11 @@ export function useStudioRuns(page: TriesPage): { tries: StudioTry[]; loaded: bo
     };
   }, [page]);
   const add = useCallback((t: StudioTry) => setLocal((l) => [t, ...l]), []);
+  /** a press the server refused made no run: its try goes (it would wait as "generating" forever) */
+  const drop = useCallback((id: string) => setLocal((l) => l.filter((t) => t.id !== id)), []);
   const tries = useMemo(() => {
     const seen = new Set<string>();
     return [...local, ...read].filter((t) => (seen.has(t.id) ? false : (seen.add(t.id), true))).sort((a, b) => b.at - a.at);
   }, [local, read]);
-  return { tries, loaded, add };
+  return { tries, loaded, add, drop };
 }

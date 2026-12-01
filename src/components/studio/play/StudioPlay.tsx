@@ -331,9 +331,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const firstSizeRead = firstPic ? sizes.get(firstPic.url) : null;
   const firstSize = firstSizeRead === undefined ? undefined : firstSizeRead ? { w: firstSizeRead.w, h: firstSizeRead.h } : null;
   // CSW1: Character swap's press (its place is the first picture sent: firstSize is its size)
-  const swap = useSwapPress({ on: swapOn, draft, character, herSwap: herOver, placeSize: firstSize, add: runs.add, select: setSel });
+  const swap = useSwapPress({ on: swapOn, draft, character, herSwap: herOver, placeSize: firstSize, add: runs.add, drop: runs.drop, select: setSel });
   // CSW4: Character swap in the Video Studio — its bar, its presses and its tries (one run each)
-  const vswap = useSwapVideo({ on: videoSwapOn, draft, setDraft, character, herSwap: herOver, add: runs.add, select: setSel, tries: useMemo(() => runs.tries.filter((t) => isCharacterSwapVideo(t.model)).map((t) => t.id), [runs.tries]) });
+  const vswap = useSwapVideo({ on: videoSwapOn, draft, setDraft, character, herSwap: herOver, add: runs.add, drop: runs.drop, select: setSel, tries: useMemo(() => runs.tries.filter((t) => isCharacterSwapVideo(t.model)).map((t) => t.id), [runs.tries]) });
   // a reference opened big (Bartolic: "when we click on reference it should display bigger") — THE lightbox, ← → through
   // the references in their order
   const [lb, setLb] = useState<string | null>(null);

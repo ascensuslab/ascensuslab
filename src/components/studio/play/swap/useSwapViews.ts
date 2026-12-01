@@ -47,8 +47,9 @@ export function useSwapViews(ids: readonly string[]): { byId: Record<string, Run
   return { byId, refresh };
 }
 
-/** POST /api/studio/swap → null when the run is on its way, else why not (a missing key opens its dialog) */
-export async function startSwap(body: Record<string, unknown>): Promise<string | null> {
+/** POST /api/studio/swap → null when the run is on its way, else why not (a missing key opens its dialog); `made` false = the
+ *  route refused it (a 4xx answer: every refusal comes before the run's row), so no run has that id */
+export async function startSwap(body: Record<string, unknown>): Promise<{ why: string; made: boolean } | null> {
   try {
     const res = await fetch("/api/studio/swap", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const b = (await res.json().catch(() => null)) as { error?: string; missing?: unknown; status?: string; steps?: { error?: string | null }[] } | null;
@@ -58,9 +59,10 @@ export async function startSwap(body: Record<string, unknown>): Promise<string |
       throw new WorkflowsApiError(res.status, b?.error ?? `HTTP ${res.status}`);
     }
     invalidate("wf:runs");
-    if (b?.status === "failed" || b?.status === "cancelled") return b.steps?.find((x) => x.error)?.error ?? "The run failed.";
+    if (b?.status === "failed" || b?.status === "cancelled") return { why: b.steps?.find((x) => x.error)?.error ?? "The run failed.", made: true };
     return null;
   } catch (e) {
-    return e instanceof Error ? e.message : String(e);
+    const refused = e instanceof WorkflowsApiError && e.status >= 400 && e.status < 500;
+    return { why: e instanceof Error ? e.message : String(e), made: !refused };
   }
 }
