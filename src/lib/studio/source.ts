@@ -72,6 +72,9 @@ export type BarPlace = {
   /** ST1: it takes several (a plain model's pictures) — Trending's "Put N in the bar" lands them all here, in order;
    *  a place without it takes the first one alone */
   many?: boolean;
+  /** BK1: a place that takes several, but not without end (Character swap's pictures or reels): how many more it takes
+   *  now, and why no more — Put N in the bar lands that many and says the rest stayed out */
+  room?: () => { left: number; why: string };
 };
 export const TAKES: PlaceAnswer = { ok: true, as: "as-is" };
 export const AS_PICTURE: PlaceAnswer = { ok: true, as: "picture" };

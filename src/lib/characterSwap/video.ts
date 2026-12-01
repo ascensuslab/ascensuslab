@@ -50,6 +50,17 @@ export function generateUsd(o: { stop: boolean; seconds: number | null; quality:
   const one = toSwapUsd(o.cutout) + (o.stop ? 0 : makeVideoUsd(o.seconds, o.quality));
   return one * Math.max(1, o.tries);
 }
+/** BK1: a bulk press's price — each reel its own length, summed, × tries (null = a reel's length not read yet). Pure. */
+export function bulkVideoUsd(o: { stop: boolean; seconds: readonly (number | null)[]; quality: VideoQuality; tries: number; cutout?: CutoutKey }): number | null {
+  if (!o.seconds.length) return null;
+  let sum = 0;
+  for (const s of o.seconds) {
+    const one = generateUsd({ stop: o.stop, seconds: s, quality: o.quality, tries: o.tries, cutout: o.cutout });
+    if (one === null) return null;
+    sum += one;
+  }
+  return sum;
+}
 /** "0:08" · "0:00.50" (two decimals when asked). Pure. */
 export function clock(s: number, decimals = false): string {
   const m = Math.floor(s / 60);
@@ -65,6 +76,19 @@ export const readVideoSwapSettings = (v: Record<string, unknown> | undefined): V
 export const stopKey = (who: string) => `studio-play:v1:video:swap-stop:${who || "me"}`;
 /** the reel in the place: the draft's first video in use */
 export const reelOf = (pics: readonly StudioPic[]): StudioPic | null => pics.find((p) => !p.off && p.kind === "video") ?? null;
+/** BK1: Trending's and Saved's Select → Character swap (and the old /blueprints?reels= links): the Video Studio with the
+ *  engine picked, the reels' Trending ids and her */
+export function swapHandoffHref(reelIds: readonly string[], forId: string | null = null): string {
+  const q = new URLSearchParams({ engine: "character-swap" });
+  if (reelIds.length) q.set("reels", reelIds.join(","));
+  if (forId) q.set("for", forId);
+  return `/studio/videos?${q}`;
+}
+/** the reels handed over (?reels=): their Trending ids (at most 100 read; the place takes SWAP_BULK_MAX and says the rest stayed out). Pure. */
+export const handedReels = (v: string | null): string[] =>
+  (v ?? "").split(",").map((x) => x.trim()).filter((x) => /^[A-Za-z0-9_:.-]{1,120}$/.test(x)).slice(0, 100);
+/** BK1: the reels in the place — every video of the draft in use, in order (one run per reel per try) */
+export const reelsOf = (pics: readonly StudioPic[]): StudioPic[] => pics.filter((p) => !p.off && p.kind === "video");
 /** what the place takes (the drop contract): a reel. Pure. */
 export const swapVideoAccepts = (item: { kind: "image" | "video" }): boolean => item.kind === "video";
 export const NOT_A_REEL = SWAP_VIDEO_REFUSAL;
@@ -162,6 +186,32 @@ export function videoSwapBody(r: VideoSwapRequest): { id: string; inputs: Record
       swapVideo: { stop: r.stop, seconds: r.seconds, ...(r.from ? { from: r.from } : {}), ...(reused.length ? { reused } : {}) },
     },
   };
+}
+/** BK1: a bulk press's bodies — one run per reel per try, the reels in order, each reel's tries together (its own
+ *  length in its stamp); `id` gives each its run id. Pure. */
+export function videoPressBodies(
+  reels: readonly { reel: StudioPic; seconds: number | null }[],
+  base: Omit<VideoSwapRequest, "id" | "reel" | "seconds" | "reuse" | "from">,
+  tries: number,
+  id: () => string,
+): ReturnType<typeof videoSwapBody>[] {
+  const out: ReturnType<typeof videoSwapBody>[] = [];
+  for (const r of reels) for (let i = 0; i < Math.max(1, tries); i++) out.push(videoSwapBody({ ...base, id: id(), reel: r.reel, seconds: r.seconds }));
+  return out;
+}
+/** BK1: "Continue all" — the tries stopped at the swap, continued as made (each its own Make the video, nothing
+ *  changed): their run ids and the sum of what goes on (≈: Neon's motion prompt is in it). Pure. */
+export function continueAllOf(views: readonly (Pick<RunView, "id" | "status" | "steps" | "inputs" | "error" | "stopAfter" | "studio"> | undefined)[]): { ids: string[]; usd: number } {
+  const ids: string[] = [];
+  let sum = 0;
+  for (const v of views) {
+    if (!v || v.status !== "paused") continue;
+    const next = videoNext(videoTryOf(v), {});
+    if (!next?.resume) continue;
+    ids.push(v.id);
+    sum += next.usd;
+  }
+  return { ids, usd: sum };
 }
 /** a run's params.studio.swapVideo read back; anything else → null. Pure. */
 export function readVideoStamp(v: unknown): VideoStampPart | null {

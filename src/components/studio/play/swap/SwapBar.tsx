@@ -10,7 +10,7 @@
 import { useState } from "react";
 import { Icon, Seg } from "@/components/blueprints/bits";
 import { TRIES } from "@/lib/studio/play";
-import { SWAP_MATCHES, SWAP_SHAPES, swapSettingsLine, usd, type SwapQuality, type SwapSettings } from "@/lib/studio/characterSwap";
+import { SWAP_MATCHES, SWAP_SHAPES, countOf, generateWords, swapSettingsLine, usd, type SwapQuality, type SwapSettings } from "@/lib/studio/characterSwap";
 import { readMatch } from "@/lib/characterSwap/templates";
 import { HelpTip } from "@/components/playground/SettingHelp";
 
@@ -34,15 +34,18 @@ const MATCH_INFO = (
 );
 
 /** the foot: Match, Settings folded, Tries, Generate */
-export function SwapFoot({ settings, qualities, onSettings, tries, onTries, price, blocked, sending, onGenerate }: {
+export function SwapFoot({ settings, qualities, onSettings, tries, onTries, price, runs, blocked, sending, onGenerate }: {
   settings: SwapSettings;
   qualities: readonly SwapQuality[];
   onSettings: (s: SwapSettings) => void;
   tries: number;
   onTries: (n: number) => void;
   price: number;
+  /** BK1: the tries a press makes (pictures × tries): "Generate 8" */
+  runs: number;
   blocked: string | null;
-  sending: boolean;
+  /** a press on its way: how far ("Sending 3/4") */
+  sending: { done: number; of: number } | null;
   onGenerate: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -81,9 +84,9 @@ export function SwapFoot({ settings, qualities, onSettings, tries, onTries, pric
           <Seg label="Tries per press" value={String(tries)} options={TRIES.map((n) => ({ value: String(n), label: String(n) }))} onPick={(x) => onTries(Number(x))} />
         </span>
         <span className="sp" />
-        <button type="button" className="bp-gen" onClick={onGenerate} disabled={!!blocked || sending} title={blocked ?? `≈ ${usd(price)} on your Atlas and OpenRouter keys`}>
+        <button type="button" className="bp-gen" onClick={onGenerate} disabled={!!blocked || !!sending} title={blocked ?? `≈ ${usd(price)} on your Atlas and OpenRouter keys for ${countOf(runs, "try", "tries")}`}>
           {Icon.spark(14)}
-          {sending ? "Sending…" : "Generate"}
+          {generateWords(sending, runs)}
           <span className="pr">≈ {usd(price)}</span>
           <span className="k">⌘↵</span>
         </button>

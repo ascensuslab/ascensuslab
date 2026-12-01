@@ -426,7 +426,7 @@ ok(/<HerLook key=\{c\.id\} c=\{c\} phone=\{phone\} onSaved=\{settle\} \/>/.test(
 // her face, bust, body (no 9:16 place, no her-three column)
 const pics = readFileSync("src/components/studio/play/swap/SwapPics.tsx", "utf8");
 ok(/<SwapPics\b/.test(page) && !/SwapBlock|SwapVideoBlock|cs-her/.test(page + readFileSync("src/components/studio/play/swap/SwapBar.tsx", "utf8")) &&
-  /<SlotsPanel label=/.test(pics) && /const HER_KEYS = \["face", "bust", "body"\] as const;/.test(pics) && /empty: `Drop the \$\{what\} to reproduce`/.test(pics), "S the bar: the pictures panel in fixed places (the picture, her face, bust, body)");
+  /<SlotsPanel label=/.test(pics) && /const HER_KEYS = \["face", "bust", "body"\] as const;/.test(pics) && /`Drop the \$\{what\} to reproduce`/.test(pics), "S the bar: the pictures panel in fixed places (the picture, her face, bust, body; BK1 repin: the empty place sits in the \"Drop more\" ternary)");
 ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: url \? \(\) => onHerSet\(k, null\)/.test(pics) && /aimed: true/.test(pics), "S her three: replaced or taken out for this bar (↶ puts hers back), a drop on her tile replaces it");
 
 // DT1 · the Draw tool
@@ -460,6 +460,46 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: url \? \(\) => 
   ok(/\.\.\.tools\.frameTries, \.\.\.tools\.draw\.tries\]/.test(page), "DT Draw's tries are numbered with the rest");
 }
 
+
+// ── BK1 (2026-12-01, the owner: "same goes for char swap in image studio, it should also be a bulk mode for that"):
+// several pictures, one run per picture (its takes = Tries), each its own size ──
+{
+  const bk = await import("@/lib/studio/characterSwap");
+  const p1 = { ...place, url: S("s1.jpg"), label: "Slide 1/4" };
+  const p2 = { ...place, url: S("s2.jpg"), label: "Slide 2/4" };
+  const p3 = { ...place, url: S("s3.jpg"), label: "Slide 3/4" };
+  const p4 = { ...place, url: S("s4.jpg"), label: "Slide 4/4" };
+  const draftPics = [p1, { url: S("v.mp4"), kind: "video" as const, label: "", from: "" }, { ...p2, off: true as const }, p2, p3, p4];
+  ok(JSON.stringify(bk.swapPlaces({ pictures: draftPics }).map((p) => p.url)) === JSON.stringify([p1.url, p2.url, p3.url, p4.url]), "K the pictures in the place: every picture in use, in order (a reel and a left-out one are not)");
+  let n = 0;
+  const sizes = ["1776*2368", "1536*2730", "2048*2048", "1776*2368"];
+  const settings = { quality: "2K" as const, shape: "picture" as const, match: "body" as const };
+  const bodies = bk.swapPressBodies([p1, p2, p3, p4].map((p, i) => ({ place: p, size: sizes[i] })), { characterId: "c", her, tries: 2, settings }, () => `id-${++n}`);
+  ok(bodies.length === 4 && JSON.stringify(bodies.map((b) => b.inputs.place)) === JSON.stringify([p1.url, p2.url, p3.url, p4.url]), `K a bulk press: one run per picture, in order (4 carousel slides = 4 runs; ${bodies.length})`);
+  ok(bodies.every((b) => b.inputs.takes === 2 && b.studio.swap.tries === 2) && new Set(bodies.map((b) => b.id)).size === 4, "K each run makes Tries takes (each take its own try in the strip), each its own run id");
+  ok(JSON.stringify(bodies.map((b) => b.inputs.size)) === JSON.stringify(sizes), "K the picture's shape is each picture's own: each run its own Seedream size");
+  ok(bodies.every((b) => b.studio.pictures.length === 1 && b.studio.pictures[0].url === b.inputs.place), "K each run's stamp holds its ONE picture (Use again / a tap puts that one back)");
+  ok(JSON.stringify(bodies[1]) === JSON.stringify(swapBody({ id: "id-2", place: p2, characterId: "c", her, size: sizes[1], tries: 2, settings })), "K a bulk body is the one-picture body (the same route, the same workflow)");
+  ok(Math.abs(bk.bulkSwapUsd(4, 2, "body") - 4 * swapPressUsd(2, "body")) < 1e-9 && usd(bk.bulkSwapUsd(4, 1, "body")) === "$0.45" && usd(bk.bulkSwapUsd(4, 2, "pose")) === "$0.64", "K the price: the press's price per picture, summed (4 × Body 1 try ≈ $0.45; 4 × Pose 2 tries ≈ $0.64)");
+  ok(bk.SWAP_BULK_MAX === 20 && bk.bulkFull("pictures") === "Character swap takes at most 20 pictures at once. Remove one first.", "K the cap: 20 pictures a press; over it the drop is refused with that sentence");
+  ok(bk.countOf(4, "picture") === "4 pictures" && bk.generateWords(null, 8) === "Generate 8" && bk.generateWords({ done: 1, of: 4 }, 8) === "Sending 1/4", "K the count \"4 pictures\"; Generate 8 (4 pictures × 2 tries); Sending 1/4 (runs)");
+  const pressSrc = readFileSync("src/components/studio/play/swap/useSwapPress.ts", "utf8");
+  ok(/swapSize\(options, settings, sizeOf\(place\.url\) \?\? null\)/.test(pressSrc) && /if \(!have\.has\(pic\.url\) && have\.size >= SWAP_BULK_MAX\)/.test(pressSrc), "K the press reads each picture's size; a drop over the cap is refused");
+  ok(/id: "swap-picture", order: 0, accepts: pictureAccepts\(\), put: \(p\) => void swap\.receive\(p, setPlace\), many: true, room: swap\.room/.test(page) && /\[\.\.\.d\.pictures\.filter\(\(p\) => p\.url !== pic\.url\), picUsed\(pic, true\)\]/.test(page),
+    "K the picture place takes several (ST1's Put N in the bar lands them all): a drop ADDS after the others");
+  const bar = readFileSync("src/components/studio/play/source/useBar.tsx", "utf8");
+  ok(/const room = first\.place\?\.many \? first\.place\.room\?\.\(\) : undefined;/.test(bar) && /items\.slice\(0, Math\.max\(0, room\.left\)\)/.test(bar), "K Put N in the bar lands as many as the place has room for, and says the rest stayed out");
+  ok(/key: `place:\$\{pic\.url\}`/.test(pics) && /Drop more \$\{what\}s/.test(pics) && /count: items\.length \? countOf\(items\.length, what\) : null/.test(pics) && /onTag: frame \? onFrame\(pic\) : null/.test(pics),
+    "K the panel: a tile per picture (its Frame tag picks another frame), then \"Drop more pictures\" with the count, then her three");
+  // the strip pages back (a bulk press fills the first page fast) and ?open= puts an older run in the strip
+  const runsSrc = readFileSync("src/components/studio/play/useStudioRuns.ts", "utf8");
+  ok(/if \(before\) q = q\.lt\("created_at", before\);/.test(runsSrc) && /full: rows\.length === LIMIT/.test(runsSrc) && /\{runs\.more \? \(\s*<button type="button" className="bp-try st-older" onClick=\{runs\.older\}/.test(page),
+    "K the strip's Show older reads the next page before the oldest read (keyset on created_at)");
+  const { tryOfRun } = await import("@/components/studio/play/useStudioRuns");
+  const opened = tryOfRun("r1", "2026-11-01T10:00:00Z", { studio: { model: CHARACTER_SWAP, swap: { tries: 2 } } as never });
+  ok(/addTry\(t\.model \? t : \{ \.\.\.t, model: d\.model \}\);/.test(page) && opened.id === "r1" && opened.at === Date.parse("2026-11-01T10:00:00Z") && opened.model === CHARACTER_SWAP,
+    "K ?open=<run> puts that run in the strip as a try (its stamp's model; the opened draft's when it has none)");
+}
 if (fails.length) {
   console.error(`character-swap golden: ${fails.length} failed, ${pass} passed`);
   for (const f of fails) console.error(`  ✗ ${f}`);

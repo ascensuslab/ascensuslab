@@ -80,9 +80,9 @@ check("the note", [studioNoteOf("Seedream 5.5"), NOTE_HEAD], ["Studio · Seedrea
 const studioRow = { id: ROW, model: "bytedance/seedream-v5.5/edit", params: { note: "Studio · Seedream 5.5", workflow: { runId: RUN } } };
 const bpRow = { id: ROW, model: "x/y", params: { note: "Blueprint · General · Swap", workflow: { runId: RUN } } };
 check("a Studio try opens in the Studio (Open in Studio, ?open=<run>)", [studioPageTargetOf(studioRow)?.href, studioPageTargetOf(studioRow)?.label, studioTargetOf(studioRow)?.href], [`/studio?open=${RUN}`, "Open in Studio", `/studio?open=${RUN}`]);
-check("a Blueprints try still opens in Blueprints; a row with no run or another note opens in neither", [
+check("a Blueprints try (BK1: the page is gone) opens in the Studio from its run; a row with no run or another note opens in neither", [
   madeInTargetOf(bpRow)?.label, studioPageTargetOf(bpRow), madeInTargetOf({ id: ROW, params: { note: "Studio · X" } }), madeInTargetOf({ id: ROW, params: { note: "Why not", workflow: { runId: RUN } } }),
-], ["Open in Blueprints", null, null, null]);
+], ["Open in Studio", null, null, null]);
 
 
 // ── ST1c: each model's own inputs, the shape settings ──

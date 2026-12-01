@@ -101,9 +101,13 @@ export function BarProvider({ phone, children }: { phone: boolean; children: Rea
     async (items: readonly BarItem[]) => {
       if (!items.length) return;
       const first = firstPlace([...places.current.values()], shapeOf(items[0]));
-      const list = first.place && !first.place.many ? items.slice(0, 1) : items;
+      // BK1: a place with room for some more takes that many
+      const room = first.place?.many ? first.place.room?.() : undefined;
+      const list = first.place && !first.place.many ? items.slice(0, 1) : room ? items.slice(0, Math.max(0, room.left)) : items;
+      if (room && !list.length) return void toast({ kind: "err", title: "Not put in the bar", detail: room.why });
       for (const it of list) await land(it);
-      if (list.length < items.length) toast({ kind: "ok", title: "The first one went in", detail: "This bar takes one picture there." });
+      if (list.length < items.length)
+        toast(room ? { kind: "ok", title: `The first ${list.length} went in`, detail: room.why } : { kind: "ok", title: "The first one went in", detail: "This bar takes one picture there." });
     },
     [land],
   );

@@ -979,9 +979,9 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   const plb = src("src/components/lightbox/PhoneLightbox.tsx");
   // SR3 repin (Studio round 11, 2026-10-31): the set's Copy sheet (the reels only) is retired — the Studio panel takes the
   // set's shape (setShapeOf: a reel → Wan 3.0, a whole post → Carousel, a picture → Image; Saved's outputs counted, left out)
-  check("(m) the Saved page: one row per ENTRY (item.id = the entry's id), savedPick for the set / the hold / the paint / Select all, the set's shape (SR3) → Open in Blueprints (BP9), a picture's tile = media[slide] + its corner, the lightbox items per entry, the keys through entryOfLbKey / lbKeyOfEntry", [
+  check("(m) the Saved page: one row per ENTRY (item.id = the entry's id), savedPick for the set / the hold / the paint / Select all, the set's shape (SR3) → Open in Character swap (BK1; it was Blueprints, BP9), a picture's tile = media[slide] + its corner, the lightbox items per entry, the keys through entryOfLbKey / lbKeyOfEntry", [
     /type EntryRow = ReelRow & \{ post: string; slide: number \| null \};/.test(page), /item: id === r\.item\.id \? r\.item : \{ \.\.\.r\.item, id \}, post: r\.item\.id, slide: e\.slide/.test(page),
-    /setBarOf\(selected, [^\n]*, shown, savedPick\)/.test(page), /const shape = setShapeOf\(bar\.rows as EntryRow\[\], outSet\.n\);/.test(page), /onDo=\{openBlueprints\}/.test(page) && !/<StudioPanel\b/.test(page) /* BP9 repin: Open in Blueprints, not the Studio panel */,
+    /setBarOf\(selected, [^\n]*, shown, savedPick\)/.test(page), /const shape = setShapeOf\(bar\.rows as EntryRow\[\], outSet\.n\);/.test(page), /onDo=\{openSwap\}/.test(page) && !/<StudioPanel\b/.test(page) /* BK1 repin: Open in Character swap (BP9: not the Studio panel) */,
     /tileOf\(r, char, chars, \{ phone, slide: r\.slide \}\)/.test(page), /const m = r\.item\.media\[r\.slide \?\? 0\];/.test(page), /pick: savedPick\(r\),/.test(page),
     /lbItemsOfEntry\(real, r\.slide\)/.test(page), /onOpen=\{\(id\) => setOpenKey\(lbKeyOfEntry\(id\)\)\}/.test(page), /openKey=\{openKey \? entryOfLbKey\(openKey\) : null\}/.test(page),
     /if \(bar\.rows\.length\) await dl\.download\(bar\.rows\.map\(\(r\) => r\.item\.id\)\);/.test(page), /download\(it\.post\?\.id \?\? entryOfLbKey\(it\.key\), it\.post\?\.index \?\? 0\)/.test(page),

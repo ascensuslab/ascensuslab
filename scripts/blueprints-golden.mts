@@ -123,11 +123,11 @@ check("the last step, chosen: New reel", nextOf(bp, { ...run, tab: "video" }, ()
   check("an older try without a stamp: its step from what the model got (files in order, the prompt, the settings, its model)", [old.tab, old.steps.swap.prompt, old.steps.swap.pictures.map((p) => p.ref), old.steps.swap.settings.size, old.steps.swap.model, old.steps.swap.chosen, blueprintNoteOf("Blueprint · General · Video · @abc"), blueprintNoteOf("Playground")],
     ["swap", "P", [`url:${S}/a.png`, `url:${S}/b.png`], "1584*2816", "m9", B, { name: "General", label: "Video", handle: "abc" }, null]);
   const { blueprintTargetOf } = await import("@/components/studio/fromRow");
-  check("the Lightbox / History button: a Blueprints row → Open in Blueprints (its run, its model); another row → not this", [
+  check("the Lightbox / History button: a Blueprints row → Open in Studio (BK1: the page is gone; its run, its model); another row → not this", [
     blueprintTargetOf({ id: B, model: "m2", params: { note: "Blueprint · General · Video", workflow: { runId: B } } })?.href,
     blueprintTargetOf({ id: B, model: "m2", params: { note: "Blueprint · General · Video", workflow: { runId: B } } })?.label,
     blueprintTargetOf({ id: B, params: { note: "Something else", workflow: { runId: B } } }),
-  ], [`/blueprints?open=${B}&model=m2`, "Open in Blueprints", null]);
+  ], [`/studio/videos?open=${B}&model=m2`, "Open in Studio", null]);
 }
 check("a stored run reads back; another blueprint's or junk → null", [readRun(JSON.parse(JSON.stringify(run)), bp)?.tab, readRun({ v: 1, blueprint: "x", steps: {} }, bp), readRun("junk", bp)], ["video", null, null]);
 

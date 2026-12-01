@@ -9,9 +9,12 @@
 // last source; its Frame tag picks another frame (CSW3). Each of her three: a click opens Her photos on the right ("Pick
 // her face for this bar", CSW2), a drag let go on it replaces it (an aimed bar place, source/useBar.tsx), Remove takes it
 // out, ↶ puts hers back — for this bar only; switching her brings hers. One she has none of is a dashed tile named for it.
+// BK1 (2026-12-01, the owner: "remove blueprint entirely and just use that engine but in like bulk mode"): the place
+// takes several — every picture (or reel) in use is a tile of its own (its tag, ×, a reel's ▶ and length, a frame's Frame
+// tag), in order, then the dashed "Drop more pictures" / "Drop more reels" with the count ("3 reels"), then her three.
 
 import type { StudioPic } from "@/lib/studio/play";
-import { HER_LABELS, type HerThree } from "@/lib/studio/characterSwap";
+import { HER_LABELS, countOf, type HerThree } from "@/lib/studio/characterSwap";
 import { pictureAccepts, placeTag } from "@/lib/studio/source";
 import { SlotsPanel, type PicSlot } from "../composer/PicsPanel";
 import { useBarPlace } from "../source/useBar";
@@ -26,12 +29,15 @@ export function useHerDrops(on: boolean, put: (k: keyof HerThree, url: string) =
   return { face: useBarPlace(place("face")), bust: useBarPlace(place("bust")), body: useBarPlace(place("body")) };
 }
 
-export function SwapPics({ video, place, seconds, her, swapped, herFor, ready, herOver, onAdd, onOpen, onRemove, onFrame, onPickHer, onHer, onHerSet }: {
-  /** the Video Studio's: a reel in the place */
+export function SwapPics({ video, items, seconds, max, her, swapped, herFor, ready, herOver, onAdd, onOpen, onRemove, onFrame, onPickHer, onHer, onHerSet }: {
+  /** the Video Studio's: reels in the place */
   video: boolean;
-  place: StudioPic | null;
-  /** the reel's length */
-  seconds: number | null;
+  /** BK1: the pictures (or reels) in the place, in order — one run each */
+  items: readonly StudioPic[];
+  /** a reel's length */
+  seconds: (url: string) => number | null;
+  /** the most the place takes */
+  max: number;
   /** her three as sent (hers, over them the bar's) */
   her: HerThree;
   /** the bar's own (a picture, or null = taken out) */
@@ -46,9 +52,9 @@ export function SwapPics({ video, place, seconds, her, swapped, herFor, ready, h
   onAdd: () => void;
   /** the picture or the reel bigger */
   onOpen: (url: string) => void;
-  onRemove: () => void;
-  /** the place's Frame tag pressed (Keyframe on its reel); null = its reel is not known */
-  onFrame: (() => void) | null;
+  onRemove: (url: string) => void;
+  /** a picture's Frame tag pressed (the frame picker on its reel); null = its reel is not known */
+  onFrame: (pic: StudioPic) => (() => void) | null;
   /** no character picked: a click on her places asks for her */
   onPickHer: (() => void) | null;
   /** a click on one of her three: Her photos, the pick replaces it */
@@ -57,18 +63,35 @@ export function SwapPics({ video, place, seconds, her, swapped, herFor, ready, h
   onHerSet: (k: keyof HerThree, v: null | undefined) => void;
 }) {
   const what = video ? "reel" : "picture";
-  const frame = !video && place ? placeTag(place.label) : null;
-  const first: PicSlot = {
-    key: "place",
-    pic: place,
-    tag: video ? "Reel" : (frame ?? "Picture"),
-    seconds: video ? seconds : null,
-    onTag: frame && onFrame ? onFrame : null,
-    onClick: place ? () => onOpen(place.url) : onAdd,
-    clickLabel: place ? `The ${what} to reproduce${place.from ? ` · ${place.from}` : ""} — see it bigger` : "Trending, Saved and your tries on the right: drag one in, or press + on it",
-    empty: `Drop the ${what} to reproduce`,
-    onRemove: place ? onRemove : null,
+  const source = "Trending, Saved and your tries on the right: drag one in, or press + on it";
+  const placed = items.map((pic): PicSlot => {
+    const frame = video ? null : placeTag(pic.label);
+    return {
+      key: `place:${pic.url}`,
+      pic,
+      tag: video ? "Reel" : (frame ?? "Picture"),
+      seconds: video ? seconds(pic.url) : null,
+      onTag: frame ? onFrame(pic) : null,
+      onClick: () => onOpen(pic.url),
+      clickLabel: `The ${what} to reproduce${pic.from ? ` · ${pic.from}` : ""} — see it bigger`,
+      empty: "",
+      onRemove: () => onRemove(pic.url),
+      onBack: null,
+    };
+  });
+  const full = items.length >= max;
+  const more: PicSlot = {
+    key: "place:more",
+    pic: null,
+    tag: "",
+    onClick: onAdd,
+    clickLabel: full ? `At most ${max} ${what}s at once` : source,
+    empty: items.length ? (full ? "The most at once" : `Drop more ${what}s`) : `Drop the ${what} to reproduce`,
+    count: items.length ? countOf(items.length, what) : null,
+    onRemove: null,
     onBack: null,
+    add: true,
+    drop: true,
   };
   const hers = HER_KEYS.map((k): PicSlot => {
     const name = HER_LABELS[k].name;
@@ -90,5 +113,5 @@ export function SwapPics({ video, place, seconds, her, swapped, herFor, ready, h
       over: herOver[k],
     };
   });
-  return <SlotsPanel label={`The ${what} to reproduce, and her pictures`} slots={[first, ...hers]} ready={ready} />;
+  return <SlotsPanel label={`The ${what}s to reproduce (${countOf(items.length, what)}), and her pictures`} slots={[...placed, more, ...hers]} ready={ready} />;
 }

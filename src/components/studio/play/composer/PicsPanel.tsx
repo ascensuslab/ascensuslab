@@ -200,17 +200,24 @@ export type PicSlot = {
   /** a drop aimed at this tile lands in this bar place (BarPlace.aimed); `over` while a drag it takes is over it */
   place?: string;
   over?: boolean;
+  /** BK1: an empty place that adds (the + and the words in ink: "Drop the reel to reproduce", "Drop more reels") */
+  add?: boolean;
+  /** BK1: a small count under an empty place's words ("3 reels") */
+  count?: string | null;
+  /** BK1: the tile that says "Drop it here" while the panel's own place takes the drag (else the first) */
+  drop?: boolean;
 };
 
 /** CSW8: the panel in fixed places (Character swap's bar). `ready` = the panel's own place takes the drag: "Drop it
  *  here" on the first place */
 export function SlotsPanel({ label, slots, ready }: { label: string; slots: readonly PicSlot[]; ready: boolean }) {
   const over = ready || slots.some((s) => s.over);
+  const dropAt = Math.max(0, slots.findIndex((s) => s.drop));
   return (
     <section className={`bp-sec st-step cp-panel cp-slots src-place${over ? " over" : ""}`} aria-label={label}>
       <div className="cp-grid">
         {slots.map((s, i) => {
-          const here = <DropHere on={i === 0 ? ready : !!s.over} />;
+          const here = <DropHere on={i === dropAt ? ready : !!s.over} />;
           const back = s.onBack ? (
             <button type="button" className="bk" onClick={s.onBack} aria-label={s.backLabel ?? "Put hers back"} title={s.backLabel ?? "Put hers back"}>
               {Icon.undo(10)}
@@ -218,10 +225,11 @@ export function SlotsPanel({ label, slots, ready }: { label: string; slots: read
           ) : null;
           if (!s.pic)
             return (
-              <div key={s.key} className={`cp-cell cp-slot${s.on ? " on" : ""}`} data-bar-place={s.place}>
+              <div key={s.key} className={`cp-cell cp-slot${s.on ? " on" : ""}${s.add ? " add" : ""}`} data-bar-place={s.place}>
                 <button type="button" className="w" onClick={s.onClick ?? undefined} disabled={!s.onClick} title={s.clickLabel} aria-label={`${s.empty}: ${s.clickLabel}`}>
-                  {i === 0 ? Icon.plus(14) : null}
+                  {s.add ? Icon.plus(14) : null}
                   <span>{s.empty}</span>
+                  {s.count ? <span className="c">{s.count}</span> : null}
                 </button>
                 {back}
                 {here}

@@ -1101,14 +1101,16 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   // SR3 follow-up repin (2026-10-31): the library takes the same bar; the set Copy sheet, its price and the toast are gone
   // BP7 repin (2026-11-26, Bartolic: "from trending selection to blueprints now instead of studio"): Trending's black
   // button opens the set's reels in Blueprints as a batch; the Studio panel stays on Saved
-  check("(r) Trending (the tab AND a library): ActionSetBar + PhoneActionBar, Open in Blueprints (no Studio panel), it ends Select mode and goes to /blueprints?reels=…; a library's tools add Recreate; no set Copy sheet, no price, no Queued toast; the tab picks posts (libraryPick)", [
-    /<ActionSetBar\s/.test(tp), /<PhoneActionBar tools=\{toolsOf\(true\)\}/.test(tp), /onDo=\{openBlueprints\}/.test(tp), !/<StudioPanel\b/.test(tp) && /label: "Open in Blueprints"/.test(tp),
-    /setSelState\(null\);[\s\S]{0,80}router\.push\(`\/blueprints\?reels=/.test(tp), /\.\.\.\(libSel \? \{ recreate: \{ posts: rset\.posts\.length, onClick: openRecreate \} \} : \{\}\)/.test(tp),
+  // BK1 repin (2026-12-01, the owner: "remove blueprint entirely and just use that engine but in like bulk mode"): the
+  // set's reels go to the Video Studio's Character swap (swapHandoffHref: ?engine=character-swap&reels=…&for=…)
+  check("(r) Trending (the tab AND a library): ActionSetBar + PhoneActionBar, Open in Character swap (no Studio panel), it ends Select mode and goes to the Video Studio's Character swap with the reels; a library's tools add Recreate; no set Copy sheet, no price, no Queued toast; the tab picks posts (libraryPick)", [
+    /<ActionSetBar\s/.test(tp), /<PhoneActionBar tools=\{toolsOf\(true\)\}/.test(tp), /onDo=\{openSwap\}/.test(tp), !/<StudioPanel\b/.test(tp) && /label: "Open in Character swap"/.test(tp),
+    /setSelState\(null\);[\s\S]{0,80}router\.push\(swapHandoffHref\(reelIds, forId\)\)/.test(tp), /\.\.\.\(libSel \? \{ recreate: \{ posts: rset\.posts\.length, onClick: openRecreate \} \} : \{\}\)/.test(tp),
     /<CopySheet|useSetPrice|QueuedToast|onQueued|<SetBar\b|<PhoneSelBar\b|ruleBar/.test(tp), /const pick = libraryPick;/.test(tp), /pick: pick\(r\),/.test(tp), tp.includes('import "@/components/trending/panel/panel.css";'),
   ], [true, true, true, true, true, true, false, true, true, true]);
-  // BP9 repin (2026-11-26): Saved's black button opens the reels in Blueprints too (no Studio panel)
-  check("(r) Saved: ActionSetBar + the phone's PhoneActionBar, Open in Blueprints (no Studio panel); no set Copy sheet, no price, no Queued toast", [
-    /<ActionSetBar\s/.test(sp), /<PhoneActionBar\s/.test(sp), /onDo=\{openBlueprints\}/.test(sp) && !/<StudioPanel\b/.test(sp), /<CopySheet|useSetPrice|QueuedToast|onQueued/.test(sp), sp.includes('import "@/components/trending/panel/panel.css";'),
+  // BP9 repin (2026-11-26): Saved's black button opens the reels in Blueprints too (no Studio panel); BK1 repin: in Character swap
+  check("(r) Saved: ActionSetBar + the phone's PhoneActionBar, Open in Character swap (no Studio panel); no set Copy sheet, no price, no Queued toast", [
+    /<ActionSetBar\s/.test(sp), /<PhoneActionBar\s/.test(sp), /onDo=\{openSwap\}/.test(sp) && !/<StudioPanel\b/.test(sp) && /router\.push\(swapHandoffHref\(reelIds, forId\)\)/.test(sp), /<CopySheet|useSetPrice|QueuedToast|onQueued/.test(sp), sp.includes('import "@/components/trending/panel/panel.css";'),
   ], [true, true, true, false, true]);
 }
 

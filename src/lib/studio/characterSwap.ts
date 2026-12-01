@@ -119,6 +119,33 @@ export const herMissing = (miss: readonly (keyof HerThree)[]): string => `Add he
 /** the picture to reproduce: the draft's first picture in use */
 export const swapPlace = (d: Pick<StudioDraft, "pictures">): StudioPic | null => usedPictures(d.pictures).find((p) => p.kind === "image") ?? null;
 
+// ── BK1 (2026-12-01, the owner: "same goes for char swap in image studio, it should also be a bulk mode for that"):
+// the place takes several — every picture in use is one run (its takes = Tries), in order; the press's price summed ──
+/** the most a bulk press takes (pictures in the Image Studio, reels in the Video Studio): 20 × Tries 4 = 80 runs/takes */
+export const SWAP_BULK_MAX = 20;
+/** the pictures in the place: every picture of the draft in use, in order */
+export const swapPlaces = (d: Pick<StudioDraft, "pictures">): StudioPic[] => usedPictures(d.pictures).filter((p) => p.kind === "image");
+/** a bulk press's price: one press per picture, summed. Pure. */
+export const bulkSwapUsd = (pictures: number, tries: number, match: SwapMatch = MATCH_DEFAULT): number => Math.max(0, pictures) * swapPressUsd(tries, match);
+/** the words when the place is full ("Character swap takes at most 20 pictures at once") */
+export const bulkFull = (what: "pictures" | "reels"): string => `${SWAP_NAME} takes at most ${SWAP_BULK_MAX} ${what} at once. Remove one first.`;
+/** "1 picture" · "3 reels" · "6 tries" */
+export const countOf = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
+/** Generate's words: "Generate", "Generate 6" when a press makes several tries; on its way "Sending 3/6". Pure. */
+export function generateWords(sending: { done: number; of: number } | null, tries: number): string {
+  if (sending) return sending.of > 1 ? `Sending ${sending.done}/${sending.of}` : "Sending…";
+  return tries > 1 ? `Generate ${tries}` : "Generate";
+}
+/** a bulk press's bodies: one run per picture (its own size: "the picture's shape" is each picture's), in order; `id`
+ *  gives each its run id. Pure. */
+export function swapPressBodies(
+  places: readonly { place: StudioPic; size: string }[],
+  base: Omit<SwapRequest, "id" | "place" | "size" | "reuse" | "from">,
+  id: () => string,
+): ReturnType<typeof swapBody>[] {
+  return places.map((p) => swapBody({ ...base, id: id(), place: p.place, size: p.size }));
+}
+
 // ── the run ──
 /** what a Swap again reuses from the try it starts from (absent = that step runs) */
 export type SwapReuse = { depth?: string; mask?: string; room?: string; paragraph?: string; prompt?: string };

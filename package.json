@@ -83,7 +83,6 @@
     "backup:golden": "tsx scripts/backup-golden.mts",
     "saved:golden": "tsx scripts/saved-golden.mts",
     "blueprints:golden": "tsx scripts/blueprints-golden.mts",
-    "blueprint-mode:golden": "tsx scripts/blueprint-mode-golden.mts",
     "studio:play-golden": "tsx scripts/studio-play-golden.mts",
     "studio:source-golden": "tsx scripts/studio-source-golden.mts",
     "studio:keep-golden": "tsx scripts/studio-keep-golden.mts",

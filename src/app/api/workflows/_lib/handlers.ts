@@ -770,58 +770,6 @@ export function runSystemRoute(req: Request, workflow: { slug: string; name: str
   });
 }
 
-// ── /api/blueprints/batches (Blueprint mode, CS4) ───────────────────────────────────────────────────────────────
-const BATCH_SHAPE = "Send { blueprint, characterId, reels: [{ url, label? }], settings?, id?, dryRun? }.";
-
-/** POST /api/blueprints/batches: a blueprint on many reels with one character — THE ORDER of the run route (startRun)
- *  with the blueprint's workflow, the character's pictures as the shared inputs and a child run per reel, each
- *  pausing after the first check (src/lib/blueprintMode). params { source: "batch", batch: { v, blueprint, settings } }. */
-export function startBatchRoute(req: Request, given?: Given): Promise<Response> {
-  return session(given, async (d, user, admin) => {
-    const body = await readBody(req);
-    if (!body) return refuse(400, BATCH_SHAPE);
-    const [{ blueprintOf, checksOf, stopOf }, server, pictures, { reelWorkflow }] = await Promise.all([
-      import("@/lib/blueprintMode/spec"), import("@/lib/blueprintMode/server"), import("@/lib/blueprintMode/pictures"), import("@/lib/reels/workflow"),
-    ]);
-    const spec = blueprintOf(body.blueprint);
-    if (!spec) return refuse(404, `No blueprint "${String(body.blueprint ?? "")}". ${BATCH_SHAPE}`);
-    if (!isUuid(body.characterId)) return refuse(400, `characterId is a UUID. ${BATCH_SHAPE}`);
-    const reels = Array.isArray(body.reels) ? body.reels.filter(isObj) : [];
-    if (!reels.length || reels.length !== (body.reels as unknown[]).length) return refuse(400, `Put at least one reel in: ${BATCH_SHAPE}`);
-    if (reels.length > WORKFLOW_LIMITS.maxItems) return refuse(400, WORKFLOW_WORDS.tooManyItems);
-    if (reels.some((r) => typeof r.url !== "string" || !/^https:\/\//.test(r.url))) return refuse(400, "Every reel is { url } on our storage.");
-    const settings = server.settingsOf(spec, body.settings);
-    let inputs: Obj;
-    try {
-      inputs = await server.batchInputs(admin, user.id, spec, body.characterId.toLowerCase(), settings);
-    } catch (e) {
-      if (e instanceof server.BatchRefusal) return refuse(e.status, `${e.message} Nothing was run.`);
-      throw e;
-    }
-    const wf = reelWorkflow();
-    const first = checksOf(spec)[0];
-    // the first press runs every band up to the first check: her pictures they send are asked for now (CSW5)
-    const missing = pictures.missingForPress(spec, first.key, inputs);
-    if (missing.length) return refuse(409, pictures.missingWords("She", "Generate", missing));
-    return startRun(d, user, admin, {
-      body: {
-        inputs,
-        items: reels.map((r) => ({ [spec.reelInput]: r.url })),
-        itemLabels: reels.map((r) => (typeof r.label === "string" ? r.label : "")),
-        concurrency: Math.min(WORKFLOW_LIMITS.maxConcurrency, reels.length),
-        characterId: body.characterId,
-        note: `${spec.name} · ${reels.length} ${reels.length === 1 ? "reel" : "reels"}`,
-        stopAfter: stopOf(first),
-        ...(isUuid(body.id) ? { id: body.id } : {}),
-        ...(body.dryRun === true ? { dryRun: true } : {}),
-      },
-      ref: "",
-      find: async () => ({ ref: "", id: null, slug: wf.slug, name: wf.name, version: wf.version, definition: wf.definition, row: null, system: true }),
-      meta: { source: "batch", batch: { v: 1, blueprint: spec.id, settings } },
-    });
-  });
-}
-
 /** THE ORDER after the route read its body (the header): the run route's and run-definition's one path — `find` = the
  *  workflow (a saved one, a built-in, or the unsaved definition as given), `meta` = the run row's source stamp */
 async function startRun(
