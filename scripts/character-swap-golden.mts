@@ -27,7 +27,7 @@
 //      line under the prompt; the character settings writer keeps, checks and clears her look
 //   H  the Prompt tool (the owner, 11:44Z): one built-in, "Swap · Body match" = the recipe's own Neon call (neonFields),
 //      its inputs in order (the picture, her bust, her body) and why Write is off; the slice-2 built-ins gone (a copy of
-//      one hidden, the account's own kept); the tool is "Prompt"; the Engine menu lists Tools right after Custom
+//      one hidden, the account's own kept); the tool is "Prompt"; the Engine menu lists Tools after the models (12-01 12:57Z)
 //   npm run character-swap:golden        exit 0 = all passed; otherwise the failures, exit 1
 import { definition, SWAP_DEPTH, SWAP_MODEL, SWAP_NEON, SWAP_SAM } from "@/lib/characterSwap/definition";
 import { ARIA_SWAP_LOOK, LOOK_KEYS, SEED_LOOKS, checkLook, lookOf, readStoredLook } from "@/lib/characterSwap/look";
@@ -412,7 +412,8 @@ ok(/<HerLook key=\{c\.id\} c=\{c\} phone=\{phone\} onSaved=\{settle\} \/>/.test(
   ok(mc.id === copy.id && mc.text === "Edited ask." && mc.recipe === "swap-body" && JSON.stringify(mc.needs) === JSON.stringify(tb.needs), "H an edited copy of the built-in keeps the recipe's call and inputs");
   ok(TOOL_NAME.neon === "Prompt", "H the tool is called Prompt");
   const picker = readFileSync("src/components/studio/play/EnginePicker.tsx", "utf8");
-  ok((picker.match(/\{customSec\}\s*\{toolSec\}/g) ?? []).length === 3, "H the Engine menu: Tools right after Custom (the short list, a search, the full menu)");
+  // the owner, 12-01 12:57Z: "put the models before the tools" (CSW6's tools-first undone)
+  ok(!/\{customSec\}\s*\{toolSec\}/.test(picker) && /versionRow\(inUse, true\) : null\}\s*\{toolSec\}/.test(picker) && /found\.map\(\(v\) => versionRow\(v, true\)\)\}\s*\{toolSec\}/.test(picker) && /rest\.map\(familyRow\)\}\s*\{toolSec\}/.test(picker), "H the Engine menu: Custom, the models, then Tools (the short list, a search, the full menu)");
 }
 
 // CSW8 repin (the bar's block): Character swap's pictures are the plain model's panel in fixed places — the picture,
