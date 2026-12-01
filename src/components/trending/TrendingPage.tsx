@@ -27,7 +27,7 @@ import { toast } from "@/components/ui/feedback";
 import AddTrendsDialog, { ADD_COPY } from "@/components/trending/AddTrendsDialog";
 import { SAVED_COPY } from "@/lib/saved/model";
 import { downloadUrl } from "@/lib/download";
-import type { TrendingCopiedFile, TrendingProfile } from "@/lib/trending/types";
+import type { TrendingCopiedFile, TrendingMedia, TrendingProfile } from "@/lib/trending/types";
 import { FilterTool, ShapeZoomTools, SoundTool, ViewToolsView, VtDivider, useViewTools } from "@/components/shell/ViewTools";
 import { useHideTabBar } from "@/components/shell/phoneSlots";
 import { selectModeOn } from "@/lib/ui/useHold";
@@ -372,11 +372,15 @@ export default function TrendingPage() {
   // the phone: the tab bar hides while the mode's action bar is up
   useHideTabBar(phone && selOn);
 
+  // the Trending tab's Carousels show each carousel whole: a strip of every slide
+  const strips = view === "reels" && url.tr.type === "carousel";
+  const mediaOf = (m: TrendingMedia | undefined): GridRow["media"] => (m ? { kind: m.kind, url: m.url, poster_url: m.poster_url } : null);
   const tiles: GridRow[] = shown.map((r) => ({
     id: r.item.id,
     t: tileOf(r, char, chars, { phone, library: view === "library" }),
-    media: r.item.media[0] ? { kind: r.item.media[0].kind, url: r.item.media[0].url, poster_url: r.item.media[0].poster_url } : null,
+    media: mediaOf(r.item.media[0]),
     pick: pick(r),
+    ...(strips && r.item.type === "carousel" ? { slides: r.item.media.slice(1).map(mediaOf) } : {}),
   }));
   const todoN = view === "library" ? rows.filter((r) => statusOfRow(r, libChar) === "todo").length : todoCount(rows, url.tr, trChar);
   const counts = countsOf(rows, now);
@@ -562,7 +566,8 @@ export default function TrendingPage() {
   const scroller = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (!openKey) return;
-    scroller.current?.querySelector(`.tr-tile[data-id="${CSS.escape(openKey.split("#")[0])}"]`)?.scrollIntoView({ block: "nearest" });
+    const tileOfKey = (k: string) => scroller.current?.querySelector(`.tr-tile[data-id="${CSS.escape(k)}"]`);
+    (tileOfKey(openKey) ?? tileOfKey(openKey.split("#")[0]))?.scrollIntoView({ block: "nearest" });
   }, [openKey]);
 
   // ── the controls ──
@@ -989,6 +994,9 @@ export default function TrendingPage() {
         shape={phone ? "rows" : prefs.shape}
         phone={phone}
         openKey={openKey ? openKey.split("#")[0] : null}
+        strips={strips}
+        openSlideKey={openKey}
+        onOpenSlide={setOpenKey}
         library={view === "library"}
         select={selOn}
         selected={selected}
