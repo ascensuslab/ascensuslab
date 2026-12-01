@@ -119,7 +119,7 @@ export const reel: Recipe = {
   outline: { slug: "reel", version: 1 },
   // its ffmpeg steps re-encode the whole reel (often 1080×1920): 1 GB, not the default's 0.5 GB (RL1b)
   machine: "small-2x",
-  async run({ input, node, code, map, skip }) {
+  async run({ input, node, code, map, skip, outline }) {
     const look = readLook(input("look"));
     const characterId = input("characterId");
     const face = input("face");
@@ -183,6 +183,11 @@ export const reel: Recipe = {
     // ── the video ──
     const picked = await code("picked", pickTake, { pick: input("pick"), urls, judge: judge.text ?? null, sent });
     const cutout = await node("cutout", { model: SETTINGS.cutoutModel, image: picked.url });
+    // Wan reads only the colour: the room Bria leaves under the transparency erased to white first (12-01, the owner's
+    // pick); a run made before this step existed sends the cut-out as it is
+    const wanCutout = outline.steps.some((s) => s.key === "cleanCut")
+      ? str((await node("cleanCut", { op: "clean", image: cutout.url })).url) || str(cutout.url)
+      : str(cutout.url);
     const vp = await code("videoPrompt", (i: { look: unknown; motion: unknown }) => ({ prompt: videoPrompt(readLook(i.look), str(i.motion)) }), {
       look, motion: mo.motion,
     });
@@ -191,7 +196,7 @@ export const reel: Recipe = {
       model: SETTINGS.videoModel,
       prompt: vp.prompt,
       refers: [
-        { url: cutout.url, type: "image" },
+        { url: wanCutout, type: "image" },
         { url: face, type: "image" },
         { url: input("expressions"), type: "image" },
         { url: clipUrl, type: "video" },
