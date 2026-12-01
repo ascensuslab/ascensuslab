@@ -39,7 +39,7 @@ const ok = (cond: unknown, what: string) => (cond ? pass++ : fails.push(what));
 // ── O ──
 const wf = systemWorkflow(definition);
 const keys = wf.definition.steps.map((s) => s.key);
-const ORDER = ["trim", "scene", "sceneCheck", "keyframe", "clip", "depth", "describe", "paragraph", "swapPrompt", "swaps", "swapCheck", "cutout", "motion", "motionCheck", "videoPrompt", "video"];
+const ORDER = ["trim", "scene", "sceneCheck", "keyframe", "clip", "depth", "describe", "paragraph", "swapPrompt", "swaps", "swapCheck", "cutout", "cleanCut", "motion", "motionCheck", "videoPrompt", "video"];
 ok(JSON.stringify(keys) === JSON.stringify(ORDER), `O the steps: ${keys.join(", ")}`);
 ok(wf.id === null && wf.slug === "character-swap-video" && wf.version === 1, "O { id: null, slug: character-swap-video, version 1 }");
 ok(recipeForNewRun(wf) === RECIPES["character-swap-video"] && RECIPES["character-swap-video"] === characterSwapVideo, "O recipeForNewRun maps the outline to its recipe");
@@ -83,6 +83,7 @@ async function press(inputs: Record<string, unknown>): Promise<{ calls: Call[]; 
       if (key === "depth") return { url: S("d.png") };
       if (key === "describe") return { text: PARA };
       if (key === "cutout") return { url: S("cut.png") };
+      if (key === "cleanCut") return { url: S("clean.png") };
       if (key === "motion") return { text: MOTION };
       if (key === "video") return { video: S("v.mp4") };
       return {};
@@ -107,7 +108,7 @@ const seq = (calls: Call[]) => calls.map((c) => `${c.kind}:${c.key}`).join(" ");
 const base = { reel: S("reel.mp4"), face: "F", bodyRefs: ["B1", "B2"], expressions: "E", characterId: "c", resolution: "720p", cutoutModel: "bria" };
 {
   const { calls, out } = await press(base);
-  ok(seq(calls) === "node:trim node:scene code:sceneCheck node:keyframe node:clip node:depth node:describe code:paragraph code:swapPrompt map:swaps code:swapCheck node:cutout node:motion code:motionCheck code:videoPrompt node:video", `R straight through: ${seq(calls)}`);
+  ok(seq(calls) === "node:trim node:scene code:sceneCheck node:keyframe node:clip node:depth node:describe code:paragraph code:swapPrompt map:swaps code:swapCheck node:cutout node:cleanCut node:motion code:motionCheck code:videoPrompt node:video", `R straight through: ${seq(calls)}`);
   const f = (k: string) => calls.find((c) => c.key === k)!.fields!;
   ok(f("keyframe").at === 0.5 && f("keyframe").video === base.reel, "R the keyframe at Neon's time, from the reel");
   ok(JSON.stringify(f("clip").box) === JSON.stringify({ x: 88, y: 1324, w: 904, h: 232 }) && f("clip").seconds === 8, "R the captions blurred, the clip's whole seconds");
@@ -119,21 +120,21 @@ const base = { reel: S("reel.mp4"), face: "F", bodyRefs: ["B1", "B2"], expressio
   ok(JSON.stringify(f("motion").parts) === JSON.stringify([{ text: NEON_MOTION }, { file: S("clip.mp4"), kind: "video" }]), "R Neon's motion script from the clip");
   const v = f("video");
   ok(v.prompt === videoPrompt(ARIA_LOOK, MOTION.trim()) && v.model === REEL_VIDEO, "R the reel's video prompt with the motion script");
-  ok(JSON.stringify(v.refers) === JSON.stringify([{ url: S("cut.png"), type: "image" }, { url: "F", type: "image" }, { url: "E", type: "image" }, { url: S("clip.mp4"), type: "video" }]), "R Wan gets [cut-out, face, expressions, the clip]");
+  ok(JSON.stringify(v.refers) === JSON.stringify([{ url: S("clean.png"), type: "image" }, { url: "F", type: "image" }, { url: "E", type: "image" }, { url: S("clip.mp4"), type: "video" }]), "R Wan gets [the cleaned cut-out, face, expressions, the clip]");
   ok(v.resolution === "720p" && v.duration === 8 && v.ratio === "9:16" && v.audio === true && v.characterId === "c", "R 720p, as long as the clip, 9:16, sound, her");
   ok(out.video === S("v.mp4") && out.cutout === S("cut.png") && out.keyframe === S("kf.png") && out.motion === MOTION.trim(), "R the outputs");
 }
 const scene = { t: 0.5, clipSeconds: 8, box: null, why: "w", clip: S("clip.mp4") };
 {
   const { calls } = await press({ ...base, resolution: "480p", cutoutModel: "midjourney", scene, keyframe: S("kf.png"), swap: S("swap.png") });
-  ok(seq(calls) === "skip:trim skip:scene skip:sceneCheck skip:keyframe skip:clip skip:depth skip:describe skip:paragraph skip:swapPrompt skip:swaps skip:swapCheck node:cutout node:motion code:motionCheck code:videoPrompt node:video", `R the cut-out again: ${seq(calls)}`);
+  ok(seq(calls) === "skip:trim skip:scene skip:sceneCheck skip:keyframe skip:clip skip:depth skip:describe skip:paragraph skip:swapPrompt skip:swaps skip:swapCheck node:cutout node:cleanCut node:motion code:motionCheck code:videoPrompt node:video", `R the cut-out again: ${seq(calls)}`);
   const f = (k: string) => calls.find((c) => c.key === k)!.fields!;
   ok(f("cutout").model === "midjourney/v8.2/remove-background" && f("cutout").image === S("swap.png"), "R Midjourney V8.2 cuts the reused swap out");
   ok(f("video").resolution === "480p" && f("video").duration === 8, "R 480p, the reused clip's length");
 }
 {
   const { calls } = await press({ ...base, scene, keyframe: S("kf.png"), swap: S("swap.png"), cutout: S("cut.png"), motion: "Changed motion.\nOverall: x" });
-  ok(seq(calls) === "skip:trim skip:scene skip:sceneCheck skip:keyframe skip:clip skip:depth skip:describe skip:paragraph skip:swapPrompt skip:swaps skip:swapCheck skip:cutout skip:motion skip:motionCheck code:videoPrompt node:video", `R Make the video again: only Wan (${seq(calls)})`);
+  ok(seq(calls) === "skip:trim skip:scene skip:sceneCheck skip:keyframe skip:clip skip:depth skip:describe skip:paragraph skip:swapPrompt skip:swaps skip:swapCheck skip:cutout node:cleanCut skip:motion skip:motionCheck code:videoPrompt node:video", `R Make the video again: only Wan (${seq(calls)})`);
   ok(String(calls.find((c) => c.key === "video")!.fields!.prompt).includes("Changed motion."), "R the changed motion script in the video prompt");
 }
 {

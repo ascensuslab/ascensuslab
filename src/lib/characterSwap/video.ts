@@ -266,7 +266,7 @@ const isObjV = (v: unknown): v is Record<string, unknown> => !!v && typeof v ===
 const s = (v: unknown): string => (typeof v === "string" ? v : "");
 const n = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 /** the run's own steps in order: the share done is the real share (up to the gate when it stops there) */
-const ORDER = ["trim", "scene", "sceneCheck", "keyframe", "clip", "depth", "describe", "paragraph", "swapPrompt", "swaps", "swapCheck", "cutout", "motion", "motionCheck", "videoPrompt", "video"];
+const ORDER = ["trim", "scene", "sceneCheck", "keyframe", "clip", "depth", "describe", "paragraph", "swapPrompt", "swaps", "swapCheck", "cutout", "cleanCut", "motion", "motionCheck", "videoPrompt", "video"];
 
 /** a run of Character swap · video as the try's steps. Pure. */
 export function videoTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "error" | "stopAfter" | "studio">): VideoTryView {
