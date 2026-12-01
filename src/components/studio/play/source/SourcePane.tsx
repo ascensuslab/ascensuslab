@@ -26,9 +26,19 @@ import VideoStill from "@/components/ui/VideoStill";
 import { Icon, Menu } from "@/components/blueprints/bits";
 import { toast } from "@/components/ui/feedback";
 import { useBar, useDragItem } from "./useBar";
+import type { KeptView } from "@/lib/studio/keep";
+import { useScrollBack } from "../keep/useScrollBack";
 import "./source.css";
 
 type Feed = Exclude<SourceKey, "output">;
+/** CSW7: the feeds as left (keep/useKept.ts) — each one's scroll place, Trending's "Which", Saved's folder */
+export type SourceKeep = {
+  places: Partial<Record<Feed, number>>;
+  onPlace: (f: Feed, top: number) => void;
+  start: Pick<KeptView, "trending" | "folder">;
+  set: (p: Partial<Pick<KeptView, "trending" | "folder">>) => void;
+};
+type FeedKeep = Pick<SourceKeep, "start" | "set">;
 
 /** a Trending item (or one of its slides) as the bar takes it */
 export function dropOfItem(it: TrendingItem, slide = 0): TrendingDrop | null {
@@ -137,7 +147,7 @@ const STATUS_OPTS = [
 ] as const;
 type Status = (typeof STATUS_OPTS)[number]["value"];
 
-function TrendingFeed({ studio }: { studio: StudioKind }) {
+function TrendingFeed({ studio, keep }: { studio: StudioKind; keep?: FeedKeep }) {
   const [kind, setKindState] = useState<TrendingKind>(() => {
     try {
       const v = window.localStorage.getItem(kindKey(studio));
@@ -154,7 +164,8 @@ function TrendingFeed({ studio }: { studio: StudioKind }) {
       // this visit only
     }
   };
-  const [status, setStatus] = useState<Status>("all");
+  const [status, setStatusState] = useState<Status>(keep?.start.trending ?? "all");
+  const setStatus = (s: Status) => (setStatusState(s), keep?.set({ trending: s }));
   const filters = useMemo(() => ({ type: kind, status }), [kind, status]);
   const feed = useTrending({ kind: "trending", filters });
   const other = useKindTotal(kind === "reel" ? "carousel" : "reel");
@@ -207,10 +218,13 @@ function TrendingFeed({ studio }: { studio: StudioKind }) {
 }
 
 // ── Saved ──
-function SavedFeed() {
+function SavedFeed({ keep }: { keep?: FeedKeep }) {
   const tree = useSavedTree();
   const choices = useMemo(() => folderChoicesOf(tree.folders ?? []), [tree.folders]);
-  const [folder, setFolder] = useState("");
+  const [picked, setPicked] = useState(keep?.start.folder ?? "");
+  const setFolder = (f: string) => (setPicked(f), keep?.set({ folder: f }));
+  // CSW7: a kept folder that is gone since → every folder
+  const folder = picked && tree.folders && !choices.some((c) => c.id === picked) ? "" : picked;
   const [got, setGot] = useState<{ folder: string; tiles: { key: string; t: TrendingDrop; still: string | null; video: string | null }[] } | null>(null);
   useEffect(() => {
     let live = true;
@@ -304,7 +318,8 @@ function HerFeed({ which, character, onPickHer, herFor, onHer, onHerCancel }: {
       ) : (
         <Grid>
           {list.map((p) => {
-            const pic: StudioPic = { url: p.url, kind: kindOfUrl(p.url), label: p.label, from: character.name };
+            // CSW7: marked as hers (whose, which place) — a switch of character puts her successor's in its place
+            const pic: StudioPic = { url: p.url, kind: kindOfUrl(p.url), label: p.label, from: character.name, her: { id: character.id.toLowerCase(), ref: p.ref } };
             return (
               <Tile
                 key={p.url}
@@ -335,7 +350,7 @@ export function DragTile({ item, k, still, children }: { item: BarItem | null; k
 }
 
 /** the right side when it shows a source (hidden on Output: the feeds stay, with their places) */
-export default function SourcePane({ on, studio, character, onPickHer, herFor, onHer, onHerCancel }: {
+export default function SourcePane({ on, studio, character, onPickHer, herFor, onHer, onHerCancel, keep }: {
   on: SourceKey;
   studio: StudioKind;
   character: CharacterWithAssets | null;
@@ -343,26 +358,35 @@ export default function SourcePane({ on, studio, character, onPickHer, herFor, o
   herFor: keyof HerThree | null;
   onHer: (k: keyof HerThree, url: string) => void;
   onHerCancel: () => void;
+  /** CSW7: the feeds as left last visit (absent = none kept) */
+  keep?: SourceKeep;
 }) {
   const [seen, setSeen] = useState<Feed[]>([]);
   if (on !== "output" && !seen.includes(on)) setSeen([...seen, on]);
-  // each feed's scroll place, kept for when it shows again
+  // each feed's scroll place, kept for when it shows again (CSW7: and for the next visit — put back as its pictures arrive)
   const scroll = useRef<Partial<Record<Feed, number>>>({});
   const box = useRef<HTMLDivElement | null>(null);
+  const { apply: scrollBack, stop: scrollStop, busy: scrolling } = useScrollBack();
+  const places = keep?.places;
   useLayoutEffect(() => {
     if (on === "output" || !box.current) return;
-    box.current.scrollTop = scroll.current[on] ?? 0;
-  }, [on]);
+    scrollBack(box.current, scroll.current[on] ?? places?.[on] ?? 0);
+    return scrollStop;
+  }, [on, places, scrollBack, scrollStop]);
   if (!seen.length) return null;
   const feed = (k: Feed) =>
-    k === "trending" ? <TrendingFeed studio={studio} /> : k === "saved" ? <SavedFeed /> : <HerFeed which={k} character={character} onPickHer={onPickHer} herFor={herFor} onHer={onHer} onHerCancel={onHerCancel} />;
+    k === "trending" ? <TrendingFeed studio={studio} keep={keep} /> : k === "saved" ? <SavedFeed keep={keep} /> : <HerFeed which={k} character={character} onPickHer={onPickHer} herFor={herFor} onHer={onHer} onHerCancel={onHerCancel} />;
   return (
     <section
       ref={box}
       className="src-pane"
       hidden={on === "output"}
       aria-label={on === "output" ? undefined : `The right side: ${on === "her" ? "her photos" : on}`}
-      onScroll={(e) => on !== "output" && (scroll.current[on] = e.currentTarget.scrollTop)}
+      onScroll={(e) => {
+        if (on === "output" || scrolling()) return;
+        scroll.current[on] = e.currentTarget.scrollTop;
+        keep?.onPlace(on, e.currentTarget.scrollTop);
+      }}
     >
       {seen.map((k) => (
         <div key={k} className="src-feed" hidden={k !== on}>

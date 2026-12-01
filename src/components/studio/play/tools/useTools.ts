@@ -32,6 +32,8 @@ import { startCall } from "../calls";
 import type { StudioTry } from "../useStudioRuns";
 import { useBarPlace } from "../source/useBar";
 import { readJson, writeJson } from "./store";
+// CSW7: the tools' inputs and frames kept per account
+import { readKept, useKeeper, writeKept } from "../keep/useKept";
 import { rememberReel, reelOfFrame, type FrameReel } from "./frameSource";
 import { buildToolInputs, useEstimate } from "./toolInputs";
 import { useHelper } from "./useHelper";
@@ -85,6 +87,7 @@ export function useTools(o: {
   select: (id: string) => void;
 }) {
   const { studio, draft, setDraft, add, select } = o;
+  const who = useKeeper();
   const key = toolKeyOf(draft?.model);
   const [td, setTdState] = useState<ToolsDraft>(NEW);
   // Keyframe: where the reel is (the bar's playhead), its length, a frame being taken
@@ -94,27 +97,27 @@ export function useTools(o: {
   const [frames, setFramesState] = useState<FrameTry[]>([]);
   useEffect(() => {
     queueMicrotask(() => {
-      setTdState(readToolsDraft(readJson(DRAFT_KEY(studio))));
-      setFramesState(readFrameTries(readJson(FRAMES_KEY(studio))));
+      setTdState(readToolsDraft(readKept(DRAFT_KEY(studio), who)));
+      setFramesState(readFrameTries(readKept(FRAMES_KEY(studio), who)));
     });
-  }, [studio]);
+  }, [studio, who]);
   const setTd = useCallback(
     (f: (d: ToolsDraft) => ToolsDraft) =>
       setTdState((d) => {
         const n = f(d);
-        writeJson(DRAFT_KEY(studio), n);
+        writeKept(DRAFT_KEY(studio), who, n);
         return n;
       }),
-    [studio],
+    [studio, who],
   );
   const addFrame = useCallback(
     (f: FrameTry) =>
       setFramesState((l) => {
         const n = [f, ...l].slice(0, FRAME_TRIES_MAX);
-        writeJson(FRAMES_KEY(studio), n);
+        writeKept(FRAMES_KEY(studio), who, n);
         return n;
       }),
-    [studio],
+    [studio, who],
   );
 
   // the plain model used last (Use as a picture / as the prompt go back to it)

@@ -13,6 +13,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { pollCall, startCall, type CallRead } from "../calls";
 import { readJson, writeJson } from "./store";
+// CSW7: the draft and the last answer kept per account
+import { readKept, useKeeper, writeKept } from "../keep/useKept";
 import { toast } from "@/components/ui/feedback";
 import { moved } from "@/components/ui/useReorder";
 import { llmEstimateUsd } from "@/components/playground/llmPageView";
@@ -74,6 +76,7 @@ const answerOf = (runId: string, c: CallRead | null): HelperAnswer =>
   : { runId, status: "failed", text: "", error: c.error ?? "The call failed." };
 
 export function useHelper(kind: StudioKind, ctx: { characters: CharacterWithAssets[] | null; characterId: string | null; show: () => void }) {
+  const who = useKeeper();
   const [draft, setDraftState] = useState<HelperDraft | null>(null);
   const [answer, setAnswerState] = useState<HelperAnswer>(IDLE);
   const [llms, setLlms] = useState<LlmEntry[] | null>(null);
@@ -84,26 +87,26 @@ export function useHelper(kind: StudioKind, ctx: { characters: CharacterWithAsse
   // the kind's draft and answer
   useEffect(() => {
     queueMicrotask(() => {
-      setDraftState(readHelperDraft(readJson(DRAFT_KEY(kind))) ?? newHelperDraft());
-      setAnswerState(readAnswer(readJson(ANSWER_KEY(kind))));
+      setDraftState(readHelperDraft(readKept(DRAFT_KEY(kind), who)) ?? newHelperDraft());
+      setAnswerState(readAnswer(readKept(ANSWER_KEY(kind), who)));
     });
-  }, [kind]);
+  }, [kind, who]);
   const setDraft = useCallback(
     (f: (d: HelperDraft) => HelperDraft) =>
       setDraftState((d) => {
         if (!d) return d;
         const n = f(d);
-        writeJson(DRAFT_KEY(kind), n);
+        writeKept(DRAFT_KEY(kind), who, n);
         return n;
       }),
-    [kind],
+    [kind, who],
   );
   const setAnswer = useCallback(
     (a: HelperAnswer) => {
       setAnswerState(a);
-      writeJson(ANSWER_KEY(kind), a);
+      writeKept(ANSWER_KEY(kind), who, a);
     },
-    [kind],
+    [kind, who],
   );
 
   useEffect(() => {

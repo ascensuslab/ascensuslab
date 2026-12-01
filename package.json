@@ -85,6 +85,7 @@
     "blueprint-mode:golden": "tsx scripts/blueprint-mode-golden.mts",
     "studio:play-golden": "tsx scripts/studio-play-golden.mts",
     "studio:source-golden": "tsx scripts/studio-source-golden.mts",
+    "studio:keep-golden": "tsx scripts/studio-keep-golden.mts",
     "size:golden": "tsx scripts/size-class-golden.mts",
     "price:golden": "tsx scripts/picker-price-golden.mts",
     "setting-help:golden": "tsx scripts/setting-help-golden.mts",

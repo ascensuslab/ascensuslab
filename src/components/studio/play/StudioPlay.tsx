@@ -83,8 +83,11 @@ import { SWAP_VIDEO_MAX_SECONDS } from "@/lib/characterSwap/videoDefinition";
 import type { HerThree } from "@/lib/studio/characterSwap";
 import { BarProvider, useBar, useBarPlace } from "./source/useBar";
 import { SourceSwitch, UploadButton, useRightSide } from "./source/SourceSwitch";
-import SourcePane, { DragTile } from "./source/SourcePane";
+import SourcePane, { DragTile, type SourceKeep } from "./source/SourcePane";
 import { posterUrlOf } from "@/lib/poster";
+// CSW7: her pictures follow her; the work kept per Studio and account (keep/)
+import { followHer } from "./keep/followHer";
+import { readKept, useKeeper, useKeptView, writeKept } from "./keep/useKept";
 
 /** a tile of Your tries: a try, or one take of a Character swap run (`<run>#<take>`, take from 1) */
 type Tile = StudioTry & { key: string; take: number | null };
@@ -100,6 +103,7 @@ const runEnded = (v: RunView | undefined) => v?.status === "done" || v?.status =
 const engineLabel = (id: string) => (isCharacterSwap(id) ? SWAP_NAME : toolKeyOf(id) ? (TOOL_NAMES[toolKeyOf(id)!] ?? id) : modelLabel(id));
 
 // SP1: each Studio keeps its own page between visits; the one Studio's page from before the split seeds both
+// CSW7: per account too (keep/useKept.ts; a page kept before that is taken over once)
 const storeKey = (k: StudioKind) => `studio-play:v1:${k}`;
 const OLD_STORE_KEY = "studio-play:v1";
 const WAN_PRIME = "alibaba/wan-3.0-prime/reference-to-video";
@@ -107,21 +111,12 @@ const WAN_PRIME = "alibaba/wan-3.0-prime/reference-to-video";
 /** a page in the right Studio: a model of the other kind → this Studio's own; no videos in the picture Studio */
 const fitKind = (d: StudioDraft, k: StudioKind, vids?: ReadonlySet<string>): StudioDraft =>
   studioKindOf(d.model, vids) === k ? d : { ...d, model: STUDIO_DEFAULT_MODEL[k], pictures: k === "image" ? d.pictures.filter((p) => p.kind === "image") : d.pictures };
-function loadDraft(k: StudioKind, vids?: ReadonlySet<string>): StudioDraft {
-  try {
-    const raw = window.localStorage.getItem(storeKey(k)) ?? window.localStorage.getItem(OLD_STORE_KEY);
-    return fitKind(raw ? readDraft(JSON.parse(raw)) : newDraft(), k, vids);
-  } catch {
-    return fitKind(newDraft(), k, vids);
-  }
+function loadDraft(k: StudioKind, who: string, vids?: ReadonlySet<string>): StudioDraft {
+  const raw = readKept(storeKey(k), who, [storeKey(k), OLD_STORE_KEY]);
+  return fitKind(raw ? readDraft(raw) : newDraft(), k, vids);
 }
-function saveDraft(k: StudioKind, d: StudioDraft) {
-  try {
-    window.localStorage.setItem(storeKey(k), JSON.stringify(d));
-  } catch {
-    // a private window or full storage: the page lives for this visit only
-  }
-}
+// a private window or full storage: the page lives for this visit only
+const saveDraft = (k: StudioKind, who: string, d: StudioDraft) => writeKept(storeKey(k), who, d);
 
 /** a Wan 3.0 model → [its Prime id, its normal id] (the same task), else null */
 const wanTwin = (id: string): [string, string] | null => {
@@ -170,6 +165,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const vids = useMemo(() => new Set(videoModels), [videoModels]);
   const BASE = STUDIO_PATH[studio];
   const phone = useIsPhone();
+  const who = useKeeper();
   const [draft, setDraftState] = useState<StudioDraft | null>(null);
   const setDraft = useCallback((f: (d: StudioDraft) => StudioDraft) => setDraftState((d) => (d ? f(d) : d)), []);
   const [characters, setCharacters] = useState<CharacterWithAssets[] | null>(null);
@@ -195,7 +191,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // (?template=<id>, ST2b — applied once the list is read)
   const [wantTpl, setWantTpl] = useState<string | null>(null);
   useEffect(() => {
-    const base = loadDraft(studio, vids);
+    const base = loadDraft(studio, who, vids);
     try {
       window.localStorage.setItem(LAST_STUDIO_KEY, studio);
     } catch {
@@ -241,10 +237,10 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       })
       .catch((e: unknown) => toast({ kind: "err", title: "Not opened", detail: e instanceof Error ? e.message : String(e) }))
       .finally(() => !moved && router.replace(BASE));
-  }, [router, studio, BASE, vids]);
+  }, [router, studio, BASE, vids, who]);
   useEffect(() => {
-    if (draft) saveDraft(studio, draft);
-  }, [draft, studio]);
+    if (draft) saveDraft(studio, who, draft);
+  }, [draft, studio, who]);
   useEffect(() => {
     if (!wantTpl || !draft || templates.list === null) return;
     const t = templates.list.find((x) => x.id === wantTpl);
@@ -267,6 +263,26 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const toolOn = isToolEngine(draft?.model);
   const tools = useTools({ studio, draft, setDraft, characters, tries: runs.tries, add: runs.add, select: setSel });
   const videoSwapOn = isCharacterSwapVideo(draft?.model);
+  // CSW7: the view as left (the try on show, the right side and its feeds, the bar's scroll, …) put back once, then kept;
+  // a try opened by its link (?open=) shows on Output instead
+  const kv = useKeptView(studio, who, { sel, side: side.on, tplShow, her: herSwap, at: tools.at });
+  const { restore: restoreView } = kv;
+  const { show: showSide } = side;
+  const { setAt: setToolAt } = tools;
+  useEffect(() => {
+    const opening = new URLSearchParams(window.location.search).has("open");
+    restoreView((v) => {
+      if (!opening) {
+        setSel(v.sel);
+        showSide(v.side);
+      }
+      setTplShow(v.tplShow);
+      setHerSwap(v.her);
+      setToolAt(v.at);
+    });
+  }, [restoreView, showSide, setToolAt]);
+  const kvView = kv.view;
+  const srcKeep = useMemo<SourceKeep | undefined>(() => (kvView ? { places: kvView.places, onPlace: kv.place, start: kvView, set: kv.filter } : undefined), [kvView, kv.place, kv.filter]);
   // Character swap (picture or reel) and the tools are no catalog models: nothing to read for them
   const modelId = draft && !swapOn && !videoSwapOn && !toolOn ? draft.model : null;
   useEffect(() => {
@@ -554,8 +570,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const asPicture = (url: string, label: string, from: string) => togglePic({ url, kind: kindOfUrl(url), label, from });
   const makeVideo = (url: string, label: string, from: string) => {
     // SP1: in the Video Studio, this picture first
-    const vd = loadDraft("video", vids);
-    saveDraft("video", { ...vd, model: WAN_PRIME, pictures: [{ url, kind: "image" as const, label, from }, ...vd.pictures.filter((p) => p.url !== url && p.kind === "image")].slice(0, 4) });
+    const vd = loadDraft("video", who, vids);
+    saveDraft("video", who, { ...vd, model: WAN_PRIME, pictures: [{ url, kind: "image" as const, label, from }, ...vd.pictures.filter((p) => p.url !== url && p.kind === "image")].slice(0, 4) });
     router.push(STUDIO_PATH.video);
     toast({ kind: "ok", title: "Video Studio: Wan 3.0 Prime, with this picture first", detail: "Write the video's prompt, then Generate." });
   };
@@ -661,7 +677,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
         <aside className="bp-side" aria-label="What to make" {...bar.barProps}>
           <span className="bp-glass side" aria-hidden />
           {bar.busy ? <span className="src-busy">Bringing it over…</span> : null}
-          <div className="bp-scroll">
+          <div className="bp-scroll" {...kv.bar}>
             {infoErr ? <div className="bp-err">{infoErr}</div> : null}
             {model?.unsupported ? <div className="bp-err">This model cannot run here: {model.unsupported}</div> : null}
             {/* SL1 · the engine and her, side by side (CSW1: no numbered headings; each block keeps its name for screen readers) */}
@@ -675,7 +691,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                     ref={charMenu}
                     characters={characters}
                     value={draft.characterId}
-                    onPick={(id) => setDraft((d) => ({ ...d, characterId: id }))}
+                    onPick={(id) => followHer({ draft, setDraft, tools, characters, id })}
                   />
                 </div>
               </div>
@@ -1121,6 +1137,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
             side.doneHer();
           }}
           onHerCancel={side.doneHer}
+          keep={srcKeep}
         />
       </div>
       <Lightbox items={lbItems} openKey={lb} onOpen={setLb} />
