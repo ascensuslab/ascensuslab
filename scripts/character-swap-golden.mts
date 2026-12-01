@@ -99,10 +99,12 @@ ok(BODY_BLOCK === section(B, "BODY block (appended to the system prompt)"), "T t
 ok(neonSystem("body") === section(B, "SYSTEM PROMPT (Neon) — full, including the BODY block at the end"), "T B's system prompt = A's + \\n\\n + BODY, byte for byte");
 ok(neonSystem("pose") === SYSTEM_POSE, "T Pose's system prompt is A's");
 ok(USER_MESSAGE === section(A, "USER MESSAGE (Neon)") && USER_MESSAGE === section(B, "USER MESSAGE (Neon)"), "T the user message (A = B), byte for byte");
+// the seeded looks = the templates' HEADERs without " with a middle parting" (the owner, 12-01 12:12Z)
+const unparted = (x: string) => x.replace(/ with a middle parting/g, "");
 for (const c of ["aria", "isa", "elena", "katzu"] as const) {
   const l = lookOf(SEED_LOOKS[c]);
-  ok(poseHeader(l) === section(A, `HEADER — ${c}`), `T A's HEADER — ${c}`);
-  ok(bodyHeader(l) === section(B, `HEADER_R — ${c} (trailing space)`), `T B's HEADER_R — ${c}`);
+  ok(poseHeader(l) === unparted(section(A, `HEADER — ${c}`)), `T A's HEADER — ${c}, without the middle parting`);
+  ok(bodyHeader(l) === unparted(section(B, `HEADER_R — ${c} (trailing space)`)), `T B's HEADER_R — ${c}, without the middle parting`);
   ok(poseFooter(l) === section(A, "FOOTER (leading space)") && bodyFooter(l) === section(B, "FOOTER (leading space)"), `T the FOOTERs with ${c}'s look`);
 }
 const realR = readFileSync("scripts/fixtures/character-swap/aria-2-R-prompt.txt", "utf8");
@@ -131,7 +133,8 @@ ok(checkLook({ hair: "red", age: "" }).ok && JSON.stringify((checkLook({ hair: "
 ok((checkLook({ hair: "", body: " " }) as { look: unknown }).look === null, "L all empty = null (clears it)");
 ok(!checkLook({ eyes: "blue" }).ok && !checkLook({ hair: 3 }).ok && !checkLook("x").ok && !checkLook({ hair: "x".repeat(601) }).ok, "L refused: an unknown field, not text, not an object, too long");
 ok(LOOK_KEYS.length === 8 && JSON.stringify(Object.keys(SEED_LOOKS)) === JSON.stringify(["aria", "isa", "elena", "katzu"]), "L eight fields; four seeds");
-ok(SEED_LOOKS.isa.describe === undefined && SEED_LOOKS.aria.describe === ARIA_LOOK.describe, "L the reel-only fields are seeded for Aria alone");
+ok(SEED_LOOKS.isa.describe === undefined && SEED_LOOKS.aria.describe === unparted(ARIA_LOOK.describe) && SEED_LOOKS.aria.hairVideo === unparted(ARIA_LOOK.hairVideo), "L the reel-only fields are seeded for Aria alone (without the middle parting)");
+ok(Object.values(SEED_LOOKS).every((l) => !/parting/i.test(JSON.stringify(l))) && /middle parting/.test(ARIA_SWAP_LOOK.hair), "L no seeded look says \"middle parting\"; Aria's fallback words still do");
 const seedScript = readFileSync("scripts/seed-character-looks.mts", "utf8");
 ok(/const apply = args\.includes\("--apply"\)/.test(seedScript) && /settings: \{ \.\.\.settings, look: SEED_LOOKS\[seed\] \}/.test(seedScript) && !/\.rpc\(|alter table/i.test(seedScript), "L the seed script: a dry run unless --apply, only settings.look, no DDL");
 
