@@ -5,7 +5,8 @@
 //   popup glass); "…" (her settings in a sheet — CharacterSettings); "196 videos · last used today" + the id chip (copies
 //   the id, "Copied" 1.4 s); the Agency names row (AgencyNames).
 //   Then References (References.tsx — her sheet of 18 numbered slots, her turn, Extras), Library (LibrarySection below —
-//   her Library folder, mounted from src/components/library/CharacterFolder.tsx), Voice (VoiceSection below), Made with
+//   her Library folder, mounted from src/components/library/CharacterFolder.tsx), Her look (HerLook.tsx — CSW6: her words
+//   in the Character swap prompt, characters.settings.look), Voice (VoiceSection below), Made with
 //   {name} (MadeWith.tsx: the Feed's grid and lightbox; rows / squares · − · + in the floating control ViewTools.tsx,
 //   kept per screen in "rs.character.shape" / "rs.character.size"; "Open in the Feed").
 //   Phone: the pushed strip (Back to Characters · the name; no buttons on the right); References (her turn over the sheet
@@ -68,6 +69,7 @@ import { useIsPhone } from "@/lib/useIsPhone";
 import { voicesForNames, type AgencyVoice } from "@/lib/trending/agencyVoices";
 import AgencyNames from "./AgencyNames";
 import CharacterSettings from "./CharacterSettings";
+import HerLook from "./HerLook";
 import { CharacterPic } from "./Characters";
 import MadeWith from "./MadeWith";
 import References, { type LabelPending, type PendingUpload, type UseOption } from "./References";
@@ -738,6 +740,8 @@ export default function CharacterPage({ id }: { id: string }) {
       />
 
       <LibrarySection c={c} phone={phone} onChange={() => void reload(true)} />
+
+      <HerLook key={c.id} c={c} phone={phone} onSaved={settle} />
 
       <VoiceSection voices={myVoices} phone={phone} />
 

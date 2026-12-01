@@ -146,6 +146,23 @@
 /* ── sections ── */
 .ch-sec{padding:18px 16px 20px;display:flex;flex-direction:column;gap:14px;box-shadow:inset 0 -1px 0 var(--m-edge)}
 .ch-voice{gap:10px}
+/* CSW6 · Her look: the swap's five fields two across (one on the phone), the reel's folded, the Body match header under */
+.ch-look{gap:12px}
+.ch-look .ch-sech .sp{flex:1}
+.ch-look .ch-libadd.on{background:var(--m-btn);color:var(--m-on-btn);box-shadow:none}
+.ch-look .ch-libadd.on:hover:not(:disabled){background:var(--m-btn);opacity:.9}
+.ch-lookgrid{max-width:1080px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px}
+.ch-lookgrid.one{grid-template-columns:minmax(0,1fr)}
+.ch-lookf{display:flex;flex-direction:column;gap:5px;min-width:0}
+.ch-lookf .l,.ch-lookprev .l{font-size:11px;font-weight:600;color:var(--m-mute)}
+.ch-lookf .faint{font-weight:400;color:var(--m-faint)}
+.ch-lookf .ch-field.ta{min-height:52px;font-size:13px}
+.ch-lookf .ch-field.ta::placeholder{color:var(--m-faint)}
+.ch-lookreel{max-width:1080px}
+.ch-lookreel summary{font-size:12.5px;color:var(--m-mute);cursor:pointer}
+.ch-lookreel[open] summary{margin-bottom:10px}
+.ch-lookprev{max-width:1080px;display:flex;flex-direction:column;gap:5px}
+.ch-lookprev p{margin:0;padding:8px 10px;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--m-edge);font-size:12.5px;line-height:1.5;color:var(--m-mute)}
 .ch-sech{display:flex;align-items:baseline;gap:10px}
 .ch-sech .t{font-size:15px;font-weight:600}
 .ch-sech .s{font-size:12.5px;color:var(--m-mute)}
@@ -307,6 +324,10 @@ button.pic{cursor:pointer}
   .ch-addref{border-radius:2px;font-size:12.5px}
   .ch-sec.ch-voice{padding:16px 16px 18px;gap:12px}
   .ch-voice .ch-sech{flex-direction:column;align-items:flex-start;gap:2px}
+  /* CSW6: Her look — the title and its buttons on one row, the line under them */
+  .ch-sec.ch-look{padding:16px 16px 18px}
+  .ch-look .ch-sech{flex-wrap:wrap;align-items:center;row-gap:2px}
+  .ch-look .ch-sech .s{order:1;flex-basis:100%}
   .ch-voiceadd{height:auto;min-height:56px;padding:8px 14px;font-size:13.5px}
   .ch-voicetiles{flex-direction:column;flex-wrap:nowrap;max-width:none}
   .ch-voicetile{width:auto;padding:12px 14px 14px}

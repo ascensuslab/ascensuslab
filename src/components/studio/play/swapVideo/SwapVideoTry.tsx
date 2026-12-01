@@ -15,7 +15,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { DownloadButton, Icon, Seg } from "@/components/blueprints/bits";
 import { toast } from "@/components/ui/feedback";
-import { SWAP_PRICES, usd, writeAgainDefinition, type SwapStepKey } from "@/lib/studio/characterSwap";
+import { SWAP_PRICES, usd, writeAgainAskedDefinition, type SwapStepKey } from "@/lib/studio/characterSwap";
 import {
   CHARACTER_SWAP_VIDEO, SWAP_VIDEO_NAME, VIDEO_PRICES, VIDEO_QUALITIES, clock, priceText, videoNext, videoTryOf,
   type VideoEdit, type VideoNext, type VideoQuality, type VideoStep, type VideoStepKey, type VideoTryView,
@@ -177,7 +177,7 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
     if (!frame || writing) return;
     const id = crypto.randomUUID();
     setWriting(id);
-    const why = await startCall({ id, definition: writeAgainDefinition(t.inner.asked, frame), inputs: {}, note: "Studio · Character swap · Neon's paragraph again", studio: { v: 1, page: "swap-step", model: CHARACTER_SWAP_VIDEO } }, "openrouter");
+    const why = await startCall({ id, definition: writeAgainAskedDefinition(t.inner.asked, frame), inputs: {}, note: "Studio · Character swap · Neon's paragraph again", studio: { v: 1, page: "swap-step", model: CHARACTER_SWAP_VIDEO } }, "openrouter");
     if (why) {
       setWriting(null);
       return toast({ kind: "err", title: "Not written", detail: why });
