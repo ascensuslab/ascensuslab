@@ -16,7 +16,7 @@
 import type { StudioPic } from "@/lib/studio/play";
 import { HER_LABELS, countOf, type HerThree } from "@/lib/studio/characterSwap";
 import { pictureAccepts, placeTag } from "@/lib/studio/source";
-import { SlotsPanel, type PicSlot } from "../composer/PicsPanel";
+import { SlotsPanel, type PicSlot, type SlotGroup } from "../composer/PicsPanel";
 import { useBarPlace } from "../source/useBar";
 
 const HER_KEYS = ["face", "bust", "body"] as const;
@@ -29,9 +29,11 @@ export function useHerDrops(on: boolean, put: (k: keyof HerThree, url: string) =
   return { face: useBarPlace(place("face")), bust: useBarPlace(place("bust")), body: useBarPlace(place("body")) };
 }
 
-export function SwapPics({ video, items, seconds, max, her, swapped, herFor, ready, herOver, onAdd, onOpen, onRemove, onFrame, onPickHer, onHer, onHerSet }: {
+export function SwapPics({ video, herName, items, seconds, max, her, swapped, herFor, ready, herOver, onAdd, onOpen, onRemove, onFrame, onPickHer, onHer, onHerSet }: {
   /** the Video Studio's: reels in the place */
   video: boolean;
+  /** the character's name, for her group's title */
+  herName?: string | null;
   /** BK1: the pictures (or reels) in the place, in order — one run each */
   items: readonly StudioPic[];
   /** a reel's length */
@@ -113,5 +115,18 @@ export function SwapPics({ video, items, seconds, max, her, swapped, herFor, rea
       over: herOver[k],
     };
   });
-  return <SlotsPanel label={`The ${what}s to reproduce (${countOf(items.length, what)}), and her pictures`} slots={[...placed, more, ...hers]} ready={ready} />;
+  // 12-01, the owner: the pictures to swap and her three must not read as one generation's references — two labelled
+  // groups; several pictures are marked Bulk, one run each
+  const bulk = items.length > 1;
+  const groups: SlotGroup[] = [
+    {
+      key: "swap",
+      title: bulk ? countOf(items.length, what) : `The ${what} to reproduce`,
+      bulk,
+      note: bulk ? "one run each" : null,
+      slots: [...placed, more],
+    },
+    { key: "her", title: herName ? `${herName}'s references` : "Her references", note: bulk ? "used in every run" : null, slots: hers },
+  ];
+  return <SlotsPanel label={`The ${what}s to reproduce (${countOf(items.length, what)}), and her pictures`} groups={groups} ready={ready} />;
 }
