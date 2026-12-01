@@ -1,0 +1,458 @@
+// Character swap in the Video Studio (CSW4, 2026-12-01 — the designer's handoff, sections 3, 5, 8, 9, 10): the engine's
+// id, its prices, the bar's rules (the reel, Quality, "Stop at the swap to check"), the run it sends, and a try read back
+// as its five steps (Keyframe · Swap · Cut-out · Motion prompt · Video), Swap's four inside it (the Image Studio's, read by
+// src/lib/studio/characterSwap.ts swapTryOf), and the rule for a changed step: every later step is out of date, the black
+// button runs what is out of date and says what that costs; nothing already paid runs twice. Pure: no React, no network —
+// the Studio's components, the route and scripts/character-swap-video-golden.mts read it.
+//
+// One press = one run per try of the system workflow "Character swap · video" (videoDefinition.ts) through
+// POST /api/studio/swap/video, stamped params.studio (the Studio's StudioStamp + `swapVideo`). Ticked, the run is made
+// with stop_after = "cutout"; Make the video continues it. A changed step is a new run given what it reuses.
+
+import { readLook, neonDescribe } from "@/lib/reels/prompts";
+import type { StudioPic, StudioStamp } from "@/lib/studio/play";
+import { swapTryOf, usd, type HerThree, type SwapReuse, type SwapTryView } from "@/lib/studio/characterSwap";
+import type { RunView, StepView } from "@/lib/workflows/types";
+import { SWAP_VIDEO_REFUSAL } from "@/lib/studio/source";
+import { SWAP_VIDEO_CUTOUTS, SWAP_VIDEO_GATE, SWAP_VIDEO_MAX_SECONDS, isCutoutKey, type CutoutKey } from "./videoDefinition";
+
+/** the engine's id in the Video Studio's draft and stamps (its "-video" ending files it in the Video Studio: studioKindOf) */
+export const CHARACTER_SWAP_VIDEO = "custom:character-swap-video";
+export const SWAP_VIDEO_NAME = "Character swap";
+export const isCharacterSwapVideo = (id: string | null | undefined): boolean => id === CHARACTER_SWAP_VIDEO;
+
+// ── prices (README 10): Neon ≈ $0.05 a call, Depth Anything V2 $0.002, Seedream 5.5 Edit $0.054, Bria RMBG 2.0 $0.02
+// (Midjourney V8.2's cut-out $0.086, the catalog's), Wan 3.0 Prime $0.126 a second at 720p, $0.061 at 480p ──
+export const VIDEO_QUALITIES = ["480p", "720p"] as const;
+export type VideoQuality = (typeof VIDEO_QUALITIES)[number];
+export const isVideoQuality = (v: unknown): v is VideoQuality => v === "480p" || v === "720p";
+export const VIDEO_PRICES = {
+  neon: 0.05,
+  depth: 0.002,
+  swap: 0.054,
+  cutout: { bria: 0.02, midjourney: 0.086 } as Record<CutoutKey, number>,
+  wan: { "480p": 0.061, "720p": 0.126 } as Record<VideoQuality, number>,
+} as const;
+/** the reel's seconds as the run sends them: whole seconds, 2 to 14 (the reel recipe's sceneCheck). Pure. */
+export const clipSecondsOf = (seconds: number): number => Math.max(2, Math.min(SWAP_VIDEO_MAX_SECONDS, Math.round(seconds)));
+/** the swap of section 4 on the frame: Neon's paragraph + the depth map + Seedream (≈ $0.11) */
+export const swapPartUsd = (): number => VIDEO_PRICES.neon + VIDEO_PRICES.depth + VIDEO_PRICES.swap;
+/** Generate with the box ticked: the keyframe (Neon) + the swap + the cut-out */
+export const toSwapUsd = (cutout: CutoutKey = "bria"): number => VIDEO_PRICES.neon + swapPartUsd() + VIDEO_PRICES.cutout[cutout];
+/** the video alone: the seconds × the rate */
+export const wanUsd = (seconds: number, q: VideoQuality): number => clipSecondsOf(seconds) * VIDEO_PRICES.wan[q];
+/** Make the video: Neon's motion prompt + Wan */
+export const makeVideoUsd = (seconds: number, q: VideoQuality): number => VIDEO_PRICES.neon + wanUsd(seconds, q);
+/** Generate's price: ticked = up to the cut-out; unticked = the whole reel (null = no reel or its length not read yet). Pure. */
+export function generateUsd(o: { stop: boolean; seconds: number | null; quality: VideoQuality; tries: number; cutout?: CutoutKey }): number | null {
+  if (o.seconds === null) return null;
+  const one = toSwapUsd(o.cutout) + (o.stop ? 0 : makeVideoUsd(o.seconds, o.quality));
+  return one * Math.max(1, o.tries);
+}
+/** "0:08" · "0:00.50" (two decimals when asked). Pure. */
+export function clock(s: number, decimals = false): string {
+  const m = Math.floor(s / 60);
+  const r = s - m * 60;
+  return `${m}:${decimals ? r.toFixed(2).padStart(5, "0") : String(Math.floor(r)).padStart(2, "0")}`;
+}
+
+// ── the bar ──
+export type VideoSwapSettings = { quality: VideoQuality };
+export const VIDEO_SWAP_DEFAULTS: VideoSwapSettings = { quality: "720p" };
+export const readVideoSwapSettings = (v: Record<string, unknown> | undefined): VideoSwapSettings => ({ quality: isVideoQuality(v?.quality) ? v.quality : VIDEO_SWAP_DEFAULTS.quality });
+/** the tick, kept per person (localStorage, as the prompt's height is): its key */
+export const stopKey = (who: string) => `studio-play:v1:video:swap-stop:${who || "me"}`;
+/** the reel in the place: the draft's first video in use */
+export const reelOf = (pics: readonly StudioPic[]): StudioPic | null => pics.find((p) => !p.off && p.kind === "video") ?? null;
+/** what the place takes (the drop contract): a reel. Pure. */
+export const swapVideoAccepts = (item: { kind: "image" | "video" }): boolean => item.kind === "video";
+export const NOT_A_REEL = SWAP_VIDEO_REFUSAL;
+/** why Generate is off (null = it can go) */
+export function videoBlocked(reel: StudioPic | null, characterId: string | null, her: HerThree, expressions: string | null, name: string | null): string | null {
+  if (!reel) return "Add the reel to reproduce";
+  if (!characterId) return "Pick her";
+  const miss = (["face", "bust", "body"] as const).filter((k) => !her[k]);
+  if (!expressions) miss.push("expressions" as never);
+  if (miss.length) return `${name ?? "She"} has no ${miss.join(" or ")} picture yet (Characters)`;
+  return null;
+}
+
+// ── the run ──
+/** what a new try reuses from the try it starts from (absent = that step runs) */
+export type VideoReuse = SwapReuse & {
+  scene?: { t: number; clipSeconds: number; box: unknown; why: string; clip: string };
+  keyframe?: string;
+  keyframeAt?: number;
+  swap?: string;
+  cutout?: string;
+  motion?: string;
+};
+/** params.studio.swapVideo: the press (stopped at the swap or not; the try it came from and what it reused; Keep) */
+export type VideoStampPart = {
+  stop: boolean;
+  seconds: number | null;
+  from?: { runId: string; no: number } | null;
+  reused?: string[];
+  kept?: { at: string; by: string | null } | null;
+};
+export type VideoSwapRequest = {
+  id: string;
+  reel: StudioPic;
+  characterId: string;
+  her: HerThree;
+  expressions: string;
+  quality: VideoQuality;
+  cutout: CutoutKey;
+  stop: boolean;
+  /** the reel's length as read in the browser (the try's Video row before the run reads it) */
+  seconds: number | null;
+  look?: Record<string, string> | null;
+  reuse?: VideoReuse;
+  from?: VideoStampPart["from"];
+};
+/** the POST /api/studio/swap/video body: the inputs, her, the note, the gate, the Studio's stamp. Pure. */
+export function videoSwapBody(r: VideoSwapRequest): { id: string; inputs: Record<string, unknown>; characterId: string; note: string; stopAfter?: string; studio: StudioStamp & { swapVideo: VideoStampPart } } {
+  const reuse = r.reuse ?? {};
+  const reused = (Object.keys(reuse) as (keyof VideoReuse)[]).filter((k) => reuse[k] !== undefined && reuse[k] !== "");
+  return {
+    id: r.id,
+    characterId: r.characterId,
+    note: `Studio · ${SWAP_VIDEO_NAME} · video${r.from ? ` · again from try ${r.from.no}` : ""}`,
+    ...(r.stop ? { stopAfter: SWAP_VIDEO_GATE } : {}),
+    inputs: {
+      reel: r.reel.url,
+      characterId: r.characterId,
+      face: r.her.face,
+      bodyRefs: [r.her.bust, r.her.body].filter(Boolean),
+      expressions: r.expressions,
+      resolution: r.quality,
+      cutoutModel: r.cutout,
+      ...(r.look ? { look: r.look } : {}),
+      ...Object.fromEntries(reused.map((k) => [k, reuse[k]])),
+    },
+    studio: {
+      v: 1,
+      model: CHARACTER_SWAP_VIDEO,
+      prompt: "",
+      pictures: [{ url: r.reel.url, kind: "video", label: r.reel.label, from: r.reel.from }],
+      settings: { quality: r.quality },
+      characterId: r.characterId,
+      template: null,
+      edited: false,
+      swapVideo: { stop: r.stop, seconds: r.seconds, ...(r.from ? { from: r.from } : {}), ...(reused.length ? { reused } : {}) },
+    },
+  };
+}
+/** a run's params.studio.swapVideo read back; anything else → null. Pure. */
+export function readVideoStamp(v: unknown): VideoStampPart | null {
+  const s = v && typeof v === "object" ? (v as { swapVideo?: unknown }).swapVideo : null;
+  if (!s || typeof s !== "object") return null;
+  const o = s as Record<string, unknown>;
+  const f = o.from && typeof o.from === "object" ? (o.from as Record<string, unknown>) : null;
+  const k = o.kept && typeof o.kept === "object" ? (o.kept as Record<string, unknown>) : null;
+  return {
+    stop: o.stop === true,
+    seconds: typeof o.seconds === "number" && o.seconds > 0 ? o.seconds : null,
+    from: f && typeof f.runId === "string" ? { runId: f.runId, no: Number(f.no) || 0 } : null,
+    reused: Array.isArray(o.reused) ? o.reused.filter((x): x is string => typeof x === "string") : [],
+    kept: k && typeof k.at === "string" ? { at: k.at, by: typeof k.by === "string" ? k.by : null } : null,
+  };
+}
+
+// ── a try read back: its five steps ──
+export type VideoStepKey = "keyframe" | "swap" | "cutout" | "motion" | "video";
+export type VideoStepState = "done" | "running" | "waiting" | "failed" | "reused" | "check";
+export type VideoStep = { key: VideoStepKey; name: string; line: string; state: VideoStepState; url: string | null; text: string | null; usd: number };
+export type VideoTryView = {
+  status: "running" | "stopped" | "done" | "failed" | "cancelled";
+  steps: VideoStep[];
+  /** Swap's four steps (the Image Studio's try, on the keyframe) */
+  inner: SwapTryView;
+  total: number;
+  progress: number;
+  failed: { step: VideoStep; reason: string } | null;
+  quality: VideoQuality;
+  cutoutKey: CutoutKey;
+  /** the clip's seconds (the run's read, else the bar's), null = not known yet */
+  seconds: number | null;
+  /** the keyframe's time, seconds; null = not read yet */
+  at: number | null;
+  reel: string;
+  keyframe: string | null;
+  swap: string | null;
+  cutout: string | null;
+  motion: string;
+  video: string | null;
+  /** what went to Wan, in order (the cut-out, her face, her expressions, the clip) */
+  sent: { url: string; kind: "image" | "video"; name: string }[];
+  kept: boolean;
+  /** the try was made to stop at the swap */
+  stop: boolean;
+  /** what a new try may reuse from this one (the steps that finished) */
+  reuse: VideoReuse;
+};
+
+export const VIDEO_STEP_NAMES: Record<VideoStepKey, string> = { keyframe: "Keyframe", swap: "Swap", cutout: "Cut-out", motion: "Motion prompt", video: "Video" };
+const isObjV = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+const s = (v: unknown): string => (typeof v === "string" ? v : "");
+const n = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+/** the run's own steps in order: the share done is the real share (up to the gate when it stops there) */
+const ORDER = ["trim", "scene", "sceneCheck", "keyframe", "clip", "depth", "describe", "paragraph", "swapPrompt", "swaps", "swapCheck", "cutout", "motion", "motionCheck", "videoPrompt", "video"];
+
+/** a run of Character swap · video as the try's steps. Pure. */
+export function videoTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "error" | "stopAfter" | "studio">): VideoTryView {
+  const step = (key: string): StepView | undefined => view.steps.find((x) => x.key === key && x.mapIndex === null);
+  const inputs = isObjV(view.inputs) ? view.inputs : {};
+  const stamp = readVideoStamp(view.studio);
+  const ended = view.status === "done" || view.status === "failed" || view.status === "cancelled";
+  const paused = view.status === "paused";
+  const quality: VideoQuality = isVideoQuality(inputs.resolution) ? inputs.resolution : "720p";
+  const cutoutKey: CutoutKey = isCutoutKey(inputs.cutoutModel) ? inputs.cutoutModel : "bria";
+  const reasonOf = (st: StepView | undefined) => (st?.error ?? "").trim() || view.error || "It did not run.";
+  const st = (x: StepView | undefined): VideoStepState =>
+    !x ? "waiting" : x.status === "done" ? "done" : x.status === "skipped" ? "reused" : x.status === "running" ? "running" : x.status === "failed" || x.status === "cancelled" ? "failed" : "waiting";
+  // a run that ended: a done run's rows not run were reused; a failed one's stay waiting — only the step that failed is red
+  const afterEnd = (x: VideoStepState): VideoStepState => (ended && (x === "waiting" || x === "running") ? (view.status === "done" ? "reused" : "waiting") : x);
+  /** several run steps as one row: failed if one failed, running if one runs, done when the last is done or reused */
+  const joint = (keys: string[]): { state: VideoStepState; failed: StepView | undefined } => {
+    const rows = keys.map(step);
+    const failed = rows.find((r) => r && (r.status === "failed" || r.status === "cancelled"));
+    if (failed) return { state: "failed", failed };
+    if (rows.some((r) => r?.status === "running")) return { state: "running", failed: undefined };
+    const done = rows.every((r) => r && (r.status === "done" || r.status === "skipped"));
+    if (done) return { state: rows.every((r) => r!.status === "skipped") ? "reused" : "done", failed: undefined };
+    return { state: rows.some((r) => r && (r.status === "done" || r.status === "skipped")) ? "running" : "waiting", failed: undefined };
+  };
+
+  // the reel's read and the keyframe
+  const sceneIn = isObjV(inputs.scene) ? inputs.scene : null;
+  const scOut = step("sceneCheck")?.outputs ?? null;
+  const at = n(inputs.keyframeAt) ?? n(scOut?.t) ?? n(sceneIn?.t);
+  const clipSeconds = n(scOut?.clipSeconds) ?? n(sceneIn?.clipSeconds);
+  const seconds = clipSeconds ?? (stamp?.seconds ? clipSecondsOf(stamp.seconds) : null);
+  const clipUrl = s(step("clip")?.outputs?.url) || (step("clip")?.status === "skipped" ? s(step("trim")?.outputs?.url) : "") || s(sceneIn?.clip);
+  const keyframeUrl = s(step("keyframe")?.outputs?.url) || s(inputs.keyframe) || null;
+  const kf = s(inputs.keyframe) ? { state: "reused" as VideoStepState, failed: undefined } : sceneIn ? joint(["keyframe"]) : joint(["trim", "scene", "sceneCheck", "keyframe"]);
+  const kfState = afterEnd(kf.state);
+  const sceneUsd = step("scene")?.status === "done" ? step("scene")!.usd || VIDEO_PRICES.neon : 0;
+
+  // the swap: the Image Studio's four steps, on the keyframe
+  const swapGiven = s(inputs.swap);
+  const inner0 = swapTryOf({ status: view.status === "paused" ? "done" : view.status, steps: view.steps, inputs: { ...inputs, place: keyframeUrl ?? "" }, error: view.error }, 1, { label: at !== null ? `At ${clock(at, true)}` : "The keyframe", from: "" });
+  // a swap given back (the cut-out or the video made again): its four steps were not run here
+  const inner: SwapTryView = swapGiven
+    ? { ...inner0, status: "done", result: swapGiven, failed: null, progress: 1, steps: inner0.steps.map((x) => (x.key === "source" ? x : x.key === "swap" ? { ...x, state: "reused", url: swapGiven, line: "Seedream 5.5 Edit · reused" } : { ...x, state: "reused", line: `${x.key === "depth" ? "Depth Anything V2" : "Gemini 4 Neon"} · reused` })) }
+    : inner0;
+  const swapUrl = swapGiven || s(step("swapCheck")?.outputs?.urls && (step("swapCheck")!.outputs!.urls as unknown[]).find((u) => typeof u === "string")) || inner.result || null;
+  const sw = swapGiven ? { state: "reused" as VideoStepState, failed: undefined } : joint(["depth", "describe", "paragraph", "swapPrompt", "swaps", "swapCheck"]);
+  const swState = afterEnd(sw.state);
+  const swUsd = swapGiven ? 0 : inner.total;
+
+  // the cut-out (to check, when the run stopped there)
+  const cutStep = step("cutout");
+  const cutGiven = s(inputs.cutout);
+  const cutoutUrl = s(cutStep?.outputs?.url) || cutGiven || null;
+  let cutState = afterEnd(cutGiven ? "reused" : st(cutStep));
+  if (paused && cutoutUrl) cutState = "check";
+  const cutUsd = cutStep?.status === "done" ? cutStep.usd || VIDEO_PRICES.cutout[cutoutKey] : 0;
+
+  // the motion prompt and the video
+  const motionGiven = s(inputs.motion).trim();
+  const mo = motionGiven ? { state: "reused" as VideoStepState, failed: undefined } : joint(["motion", "motionCheck"]);
+  const moState = paused ? "waiting" : afterEnd(mo.state);
+  const motionText = s(step("motionCheck")?.outputs?.motion) || motionGiven || s(step("motion")?.outputs?.text);
+  const moUsd = step("motion")?.status === "done" ? step("motion")!.usd || VIDEO_PRICES.neon : 0;
+  const vidStep = step("video");
+  const vid = joint(["videoPrompt", "video"]);
+  const vidState = paused ? "waiting" : afterEnd(vid.state === "reused" ? "waiting" : vid.state);
+  const videoUrl = s(vidStep?.outputs?.video) || s(vidStep?.outputs?.url) || null;
+  const vidUsd = vidStep?.status === "done" ? vidStep.usd || (seconds ? wanUsd(seconds, quality) : 0) : 0;
+
+  const line = (state: VideoStepState, ok: string, failed: StepView | undefined, waiting: string, reused: string) =>
+    state === "failed" ? reasonOf(failed) : state === "reused" ? reused : state === "running" ? "Running" : state === "waiting" ? waiting : ok;
+  const len = seconds !== null ? ` · ${clock(seconds)}` : "";
+  const cutName = SWAP_VIDEO_CUTOUTS[cutoutKey].name;
+  const steps: VideoStep[] = [
+    {
+      key: "keyframe", name: VIDEO_STEP_NAMES.keyframe, state: kfState, url: keyframeUrl, text: null, usd: sceneUsd,
+      line: line(kfState, at !== null ? `At ${clock(at, true)} · picked by Neon` : "Picked by Neon", kf.failed, "Neon picks it from the reel", at !== null ? `At ${clock(at, true)} · ${s(inputs.keyframe) ? "picked by you" : "picked by Neon"}` : "Reused"),
+    },
+    { key: "swap", name: VIDEO_STEP_NAMES.swap, state: swState, url: swapUrl, text: null, usd: swUsd, line: line(swState, `${SWAP_VIDEO_NAME} · 4 steps`, sw.failed, `${SWAP_VIDEO_NAME} · 4 steps`, `${SWAP_VIDEO_NAME} · reused`) },
+    {
+      key: "cutout", name: VIDEO_STEP_NAMES.cutout, state: cutState, url: cutoutUrl, text: null, usd: cutUsd,
+      line: line(cutState === "check" ? "done" : cutState, `${cutName} · ${usd(cutUsd || VIDEO_PRICES.cutout[cutoutKey])}`, cutStep, cutName, `${cutName} · reused`),
+    },
+    {
+      key: "motion", name: VIDEO_STEP_NAMES.motion, state: moState, url: null, text: motionText || null, usd: moUsd,
+      line: line(moState, `Gemini 4 Neon · ≈ ${usd(moUsd || VIDEO_PRICES.neon)}`, mo.failed, "Neon writes it from the reel", "Gemini 4 Neon · reused"),
+    },
+    {
+      key: "video", name: VIDEO_STEP_NAMES.video, state: vidState, url: videoUrl, text: null, usd: vidUsd,
+      line: line(vidState, `Wan 3.0 Prime · ${quality}${len} · ${usd(vidUsd)}`, vid.failed ?? vidStep, `Wan 3.0 Prime · ${quality}${len}`, ""),
+    },
+  ];
+
+  // failed or cancelled with no step marked: the first row not done carries the reason (README 9)
+  if ((view.status === "failed" || view.status === "cancelled") && !steps.some((x) => x.state === "failed")) {
+    const i = steps.findIndex((x) => x.state !== "done" && x.state !== "reused");
+    if (i >= 0) steps[i] = { ...steps[i], state: "failed", line: view.status === "cancelled" ? "Cancelled" : reasonOf(undefined) };
+  }
+  const failedStep = steps.find((x) => x.state === "failed") ?? null;
+  const status: VideoTryView["status"] =
+    view.status === "cancelled" ? "cancelled" : paused ? "stopped" : view.status === "done" && videoUrl ? "done" : failedStep || view.status === "failed" ? "failed" : "running";
+  // the real share of the run's steps done (up to the gate when it stops there)
+  const stop = stamp?.stop || view.stopAfter === SWAP_VIDEO_GATE;
+  const want = stop && status !== "done" ? ORDER.slice(0, ORDER.indexOf(SWAP_VIDEO_GATE) + 1) : ORDER;
+  const doneKeys = want.filter((k) => {
+    const r = step(k);
+    return r && (r.status === "done" || r.status === "skipped");
+  });
+  const wanRefs = isObjV(vidStep?.inputs) && Array.isArray(vidStep.inputs.refers) ? (vidStep.inputs.refers as unknown[]) : null;
+  const sentNames = ["The cut-out", "Her face", "Her expressions", "The reel"];
+  const sent = wanRefs
+    ? wanRefs.flatMap((r, i) => (isObjV(r) && s(r.url) ? [{ url: s(r.url), kind: (r.type === "video" ? "video" : "image") as "image" | "video", name: sentNames[i] ?? "" }] : []))
+    : [cutoutUrl, s(inputs.face), s(inputs.expressions), clipUrl || s(inputs.reel)].flatMap((u, i) => (u ? [{ url: u, kind: (i === 3 ? "video" : "image") as "image" | "video", name: sentNames[i] }] : []));
+
+  const sceneDone = !!sceneIn || step("sceneCheck")?.status === "done";
+  const reuse: VideoReuse = {
+    ...(sceneDone && at !== null && clipSeconds !== null && clipUrl ? { scene: { t: n(sceneIn?.t) ?? n(scOut?.t) ?? at, clipSeconds, box: scOut?.box ?? sceneIn?.box ?? null, why: s(scOut?.why) || s(sceneIn?.why), clip: clipUrl } } : {}),
+    ...(keyframeUrl && (kfState === "done" || kfState === "reused") ? { keyframe: keyframeUrl, ...(n(inputs.keyframeAt) !== null ? { keyframeAt: n(inputs.keyframeAt)! } : {}) } : {}),
+    ...(swapUrl && (swState === "done" || swState === "reused") ? { swap: swapUrl } : {}),
+    ...(cutoutUrl && (cutState === "done" || cutState === "reused" || cutState === "check") ? { cutout: cutoutUrl } : {}),
+    ...(motionText && (moState === "done" || moState === "reused") ? { motion: motionText } : {}),
+  };
+  return {
+    status,
+    steps,
+    inner,
+    total: sceneUsd + swUsd + cutUsd + moUsd + vidUsd,
+    progress: doneKeys.length / want.length,
+    failed: failedStep ? { step: failedStep, reason: failedStep.line } : status === "failed" ? { step: steps[4], reason: view.error ?? "The run failed." } : null,
+    quality,
+    cutoutKey,
+    seconds,
+    at,
+    reel: s(inputs.reel),
+    keyframe: keyframeUrl,
+    swap: swapUrl,
+    cutout: cutoutUrl,
+    motion: motionText,
+    video: status === "done" ? videoUrl : null,
+    sent,
+    kept: !!stamp?.kept,
+    stop,
+    reuse,
+  };
+}
+
+// ── changing a step (README 5, "Make the video"; README 4's rule) ──
+/** what was changed on a video try: Swap's inner draft (paragraph, prompt, the depth map again), the cut-out (again, or
+ *  another model), the motion prompt, the quality */
+export type VideoEdit = {
+  /** a new keyframe, from the Keyframe tool (its time when known) */
+  keyframe?: { url: string; at: number | null };
+  paragraph?: string;
+  prompt?: string;
+  depthAgain?: true;
+  cutoutAgain?: true;
+  cutout?: CutoutKey;
+  motion?: string;
+  quality?: VideoQuality;
+};
+export type VideoNext = {
+  /** what the black button reads and costs */
+  button: string;
+  usd: number;
+  approx: boolean;
+  /** what changed, for the Next row ("Neon's paragraph changed. The swap and the cut-out run again.") */
+  line: string;
+  /** the new try's reuse, its quality and cut-out model, and whether it stops at the swap */
+  reuse: VideoReuse;
+  quality: VideoQuality;
+  cutout: CutoutKey;
+  stop: boolean;
+  /** Make the video on a stopped try with nothing changed: continue its run (no new try) */
+  resume: boolean;
+};
+
+/** the black button for a try and its draft: what is out of date, what runs, what it costs. Pure. */
+export function videoNext(t: VideoTryView, edit: VideoEdit): VideoNext | null {
+  const quality = edit.quality ?? t.quality;
+  const cutout = edit.cutout ?? t.cutoutKey;
+  const secs = t.seconds;
+  const made = t.status === "done";
+  const wan = secs !== null ? wanUsd(secs, quality) : 0;
+  const base: VideoReuse = { ...(t.reuse.scene ? { scene: t.reuse.scene } : {}), ...(t.reuse.keyframe ? { keyframe: t.reuse.keyframe, ...(t.reuse.keyframeAt !== undefined ? { keyframeAt: t.reuse.keyframeAt } : {}) } : {}) };
+  const para = edit.paragraph !== undefined && edit.paragraph.trim() !== t.inner.paragraph.trim();
+  const prompt = edit.prompt !== undefined && edit.prompt.trim() !== t.inner.prompt.trim();
+  const motion = edit.motion !== undefined && edit.motion.trim() !== t.motion.trim();
+  const out = (o: Omit<VideoNext, "quality" | "cutout" | "resume"> & { resume?: boolean }): VideoNext => ({ quality, cutout, resume: false, ...o });
+  // a new keyframe (the Keyframe tool's "Put it in Try n"): the swap on it from the start (its depth map, Neon's
+  // paragraph, Seedream) and the cut-out run again; the reel's read is kept
+  if (edit.keyframe && edit.keyframe.url !== t.keyframe) {
+    const reuse: VideoReuse = {
+      ...(t.reuse.scene ? { scene: t.reuse.scene } : {}),
+      keyframe: edit.keyframe.url,
+      ...(edit.keyframe.at !== null ? { keyframeAt: edit.keyframe.at } : {}),
+      ...(made && t.reuse.motion ? { motion: t.reuse.motion } : {}),
+    };
+    return out({
+      button: "Swap again", usd: swapPartUsd() + VIDEO_PRICES.cutout[cutout] + (made ? wan : 0), approx: true, reuse, stop: !made,
+      line: `A new keyframe. The swap and the cut-out run again${made ? ", then the video" : ""}.`,
+    });
+  }
+  // a change inside the swap: the swap and the cut-out run again (and the video, once one was made; the motion prompt is
+  // the reel's and is kept)
+  if (edit.depthAgain || para || prompt) {
+    const depth = t.inner.steps.find((x) => x.key === "depth")?.url ?? undefined;
+    const reuse: VideoReuse = {
+      ...base,
+      ...(depth && !edit.depthAgain ? { depth } : {}),
+      ...(prompt ? { prompt: edit.prompt!.trim() } : { paragraph: (edit.paragraph ?? t.inner.paragraph).trim() || undefined }),
+      ...(made && t.reuse.motion ? { motion: t.reuse.motion } : {}),
+    };
+    const what = edit.depthAgain ? "The depth map, the swap and the cut-out run again" : "The swap and the cut-out run again";
+    const usdV = (edit.depthAgain ? VIDEO_PRICES.depth : 0) + VIDEO_PRICES.swap + VIDEO_PRICES.cutout[cutout] + (made ? wan : 0);
+    return out({
+      button: "Swap again", usd: usdV, approx: false, reuse, stop: !made,
+      line: `${edit.depthAgain ? "Depth map to make again" : prompt ? "The prompt changed" : "Neon's paragraph changed"}. ${what}${made ? ", then the video" : ""}.`,
+    });
+  }
+  // the cut-out again, or with another model
+  if (edit.cutoutAgain || cutout !== t.cutoutKey) {
+    const reuse: VideoReuse = { ...base, ...(t.reuse.swap ? { swap: t.reuse.swap } : {}), ...(made && t.reuse.motion ? { motion: t.reuse.motion } : {}) };
+    return out({
+      button: made ? "Cut out again" : "Again", usd: VIDEO_PRICES.cutout[cutout] + (made ? wan : 0), approx: false, reuse, stop: !made,
+      line: `${cutout !== t.cutoutKey ? `Cut out with ${SWAP_VIDEO_CUTOUTS[cutout].name}` : "The cut-out runs again"}${made ? ", then the video" : ""}.`,
+    });
+  }
+  const upToCut: VideoReuse = { ...base, ...(t.reuse.swap ? { swap: t.reuse.swap } : {}), ...(t.reuse.cutout ? { cutout: t.reuse.cutout } : {}) };
+  // after the video exists: a changed motion prompt or quality → Make the video again (Wan only)
+  if (made && (motion || quality !== t.quality)) {
+    return out({
+      button: "Make the video again", usd: wan, approx: false, stop: false,
+      reuse: { ...upToCut, motion: motion ? edit.motion!.trim() : t.motion },
+      line: `${motion ? "The motion prompt changed" : `Quality ${quality}`}. Only the video runs again.`,
+    });
+  }
+  if (t.status === "stopped") {
+    // Make the video: the run goes on past its stop; another quality = a new try that reuses everything to the cut-out
+    const same = quality === t.quality;
+    return out({ button: "Make the video", usd: makeVideoUsd(secs ?? 0, quality), approx: true, stop: false, reuse: upToCut, resume: same, line: "Check the swap and its cut-out" });
+  }
+  if (made) return out({ button: "Make it again", usd: makeVideoUsd(secs ?? 0, quality), approx: true, stop: false, reuse: upToCut, line: "" });
+  if (t.status === "failed" || t.status === "cancelled") {
+    // Try it again: every finished step is reused; the rest runs (the stop as it was)
+    const r = t.reuse;
+    const stop = t.stop && !r.cutout;
+    const usdV = (r.scene ? 0 : VIDEO_PRICES.neon) + (r.swap ? 0 : swapPartUsd()) + (r.cutout ? 0 : VIDEO_PRICES.cutout[cutout]) + (stop ? 0 : (r.motion ? 0 : VIDEO_PRICES.neon) + wan);
+    return out({ button: "Try it again", usd: usdV, approx: !r.scene || !r.swap || (!stop && !r.motion), stop, reuse: r, line: t.failed ? `${t.failed.step.name} failed: ${t.failed.reason}` : "Cancelled." });
+  }
+  return null;
+}
+
+/** "$1.06" with its ≈ when Neon is in the sum. Pure. */
+export const priceText = (v: number, approx: boolean): string => `${approx ? "≈ " : ""}${usd(v)}`;
+
+/** what Neon was asked for the paragraph (the try's Write again), on the keyframe */
+export const askedOf = (t: VideoTryView, look: unknown): string => t.inner.asked || neonDescribe(readLook(look));

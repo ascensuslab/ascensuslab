@@ -11,6 +11,8 @@ import "@/components/studio/play/play.css";
 import "@/components/studio/play/enginePicker.css";
 import "@/components/studio/play/composer/composer.css";
 import "@/components/studio/play/tools/tools.css";
+import "@/components/studio/play/swap/swap.css";
+import "@/components/studio/play/swapVideo/swapVideo.css";
 
 export default function VideosStudio() {
   // which models are video ones (the catalog's kind), so every try and page lands in its own Studio

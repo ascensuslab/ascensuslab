@@ -4,6 +4,7 @@
 import type { WorkflowDefinition } from "@/lib/workflows/types";
 import { carousel } from "./carousel";
 import { characterSwap } from "./characterSwap";
+import { characterSwapVideo } from "./characterSwapVideo";
 import { image } from "./image";
 import { imageEdit } from "./imageEdit";
 import { one } from "./one";
@@ -15,7 +16,8 @@ import { video } from "./video";
 
 /** by slug — the built-ins' slugs, + `one` */
 export const RECIPES: Readonly<Record<string, Recipe>> = {
-  video, image, "image-edit": imageEdit, carousel, upscale, seedance, reel, "character-swap": characterSwap, one,
+  video, image, "image-edit": imageEdit, carousel, upscale, seedance, reel, "character-swap": characterSwap,
+  "character-swap-video": characterSwapVideo, one,
 };
 
 /** an unsaved definition the `one` recipe runs: one step, keyed "run", with no `when` and no `map` */

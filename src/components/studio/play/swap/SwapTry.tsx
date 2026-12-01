@@ -51,7 +51,7 @@ export type SwapTryProps = {
 
 /** a text on the stage, editable, the words that differ from the try's marked (--m-mark): a highlighted copy under a
  *  transparent textarea (same font, same box) */
-function Words({ base, value, onChange, label }: { base: string; value: string; onChange: (v: string) => void; label: string }) {
+export function Words({ base, value, onChange, label }: { base: string; value: string; onChange: (v: string) => void; label: string }) {
   const back = useRef<HTMLDivElement>(null);
   const runs = value === base ? [{ text: value, changed: false }] : markedRuns(base, value);
   return (
@@ -73,7 +73,7 @@ function Words({ base, value, onChange, label }: { base: string; value: string; 
 }
 
 /** a picture on the stage at its own shape; running, at half opacity with a 2 px bar of the steps done (no spinner) */
-function StagePic({ url, alt, progress }: { url: string | null; alt: string; progress: number | null }) {
+export function StagePic({ url, alt, progress }: { url: string | null; alt: string; progress: number | null }) {
   const media = useMemo(() => (url ? [{ url, kind: "image" as const }] : []), [url]);
   const size = useMediaSize(media).get(url ?? "");
   if (!url) {
@@ -98,7 +98,7 @@ function StagePic({ url, alt, progress }: { url: string | null; alt: string; pro
   );
 }
 
-function StepRow({ s, on, onPick }: { s: SwapStep; on: boolean; onPick: () => void }) {
+export function StepRow({ s, on, onPick }: { s: SwapStep; on: boolean; onPick: () => void }) {
   const dot = s.state === "running" ? "run" : s.state === "failed" ? "bad" : null;
   return (
     <button type="button" className={`cs-stp${on ? " on" : ""}${s.state === "waiting" ? " wait" : ""}`} onClick={onPick} aria-pressed={on}>

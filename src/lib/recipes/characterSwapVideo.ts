@@ -1,0 +1,172 @@
+// Recipe · Character swap · video (CSW4, 2026-12-01) — the Video Studio's custom engine: a reel and her pictures → her in
+// the reel. The reel recipe's pieces (src/lib/recipes/reel.ts) in the handoff's order (section 5): Neon picks the keyframe
+// (NEON_SCENE, sceneCheck) → the picture swap on that frame (Depth Anything V2, Neon's paragraph with her look, Seedream
+// 5.5 Edit with [depth map, face, bust, body] and the swap prompt — src/lib/recipes/characterSwap.ts's parts) → the
+// cut-out (Bria RMBG 2.0, or Midjourney V8.2) → [the gate: with "Stop at the swap to check" the run is made with
+// stop_after = "cutout" and continued by Make the video] → Neon's motion script from the reel (NEON_MOTION, motionCheck)
+// → Wan 3.0 Prime with [cut-out, face, expressions, the clip] and the video prompt, at the quality asked, as long as the
+// clip. The captions are blurred as the reel recipe does. The words are src/lib/reels/prompts.ts, unchanged; the outline
+// is src/lib/characterSwap/videoDefinition.ts.
+// A changed step is a new run given what it reuses (`scene`, `keyframe`, `depth`, `paragraph`, `prompt`, `swap`, `cutout`,
+// `motion`): the steps they stand for are skipped and nothing already paid runs twice.
+import { NEON_MOTION, NEON_SCENE, neonDescribe, readLook, videoPrompt } from "@/lib/reels/prompts";
+import {
+  SWAP_VIDEO_CUTOUTS, SWAP_VIDEO_GATE, SWAP_VIDEO_MAX_SECONDS, SWAP_VIDEO_NEON, SWAP_VIDEO_SIZE, SWAP_VIDEO_SLUG, SWAP_VIDEO_VIDEO, isCutoutKey,
+} from "@/lib/characterSwap/videoDefinition";
+import { SWAP_DEPTH, SWAP_MODEL } from "@/lib/characterSwap/definition";
+import { paragraphOf, promptOf, swapCheck } from "./characterSwap";
+import { motionCheck, sceneCheck } from "./reel";
+import type { Obj } from "./fields";
+import type { Recipe } from "./runtime";
+
+/** what you change most */
+export const SETTINGS = {
+  neon: SWAP_VIDEO_NEON,
+  depthModel: SWAP_DEPTH,
+  swapModel: SWAP_MODEL,
+  swapSize: SWAP_VIDEO_SIZE,
+  cutoutModels: { bria: SWAP_VIDEO_CUTOUTS.bria.id, midjourney: SWAP_VIDEO_CUTOUTS.midjourney.id },
+  videoModel: SWAP_VIDEO_VIDEO,
+  maxSeconds: SWAP_VIDEO_MAX_SECONDS,
+  neonMaxSeconds: SWAP_VIDEO_MAX_SECONDS + 1,
+  gate: SWAP_VIDEO_GATE,
+} as const;
+
+const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
+const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const str = (v: unknown): string => (typeof v === "string" ? v : "");
+const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x) : []);
+
+/** the reel's read given back (a changed step's new run): { t, clipSeconds, box, why, clip } — the clip is the reel as Neon
+ *  and Wan get it (captions blurred); null = not given or not whole. Pure. */
+export function givenScene(v: unknown): { t: number; clipSeconds: number; box: unknown; why: string; clip: string } | null {
+  if (!isObj(v)) return null;
+  const t = num(v.t);
+  const clipSeconds = num(v.clipSeconds);
+  const clip = str(v.clip);
+  if (t === null || clipSeconds === null || !clip) return null;
+  return { t, clipSeconds: Math.max(2, Math.min(SWAP_VIDEO_MAX_SECONDS, Math.round(clipSeconds))), box: v.box ?? null, why: str(v.why), clip };
+}
+
+/** the cut-out model asked ("bria" · "midjourney"), Bria when none. Pure. */
+export const cutoutModelOf = (v: unknown): string => SWAP_VIDEO_CUTOUTS[isCutoutKey(v) ? v : "bria"].id;
+
+export const characterSwapVideo: Recipe = {
+  slug: SWAP_VIDEO_SLUG,
+  name: "Character swap · video",
+  settings: SETTINGS,
+  outline: { slug: SWAP_VIDEO_SLUG, version: 1 },
+  // its ffmpeg steps re-encode the whole reel, as the reel recipe's do: 1 GB (RL1b)
+  machine: "small-2x",
+  async run({ input, node, code, map, skip }) {
+    const look = readLook(input("look"));
+    const characterId = input("characterId") ?? null;
+    const reel = input("reel");
+    const face = input("face");
+    const given = {
+      scene: givenScene(input("scene")),
+      keyframe: str(input("keyframe")),
+      depth: str(input("depth")),
+      paragraph: str(input("paragraph")).trim(),
+      prompt: str(input("prompt")).trim(),
+      swap: str(input("swap")),
+      cutout: str(input("cutout")),
+      motion: str(input("motion")).trim(),
+    };
+
+    // ── the reel's read: Neon picks the keyframe, says where the captions are; the captions blurred ──
+    let sc: Obj | null = null;
+    let trimUrl = "";
+    if (given.scene) for (const k of ["trim", "scene", "sceneCheck"]) await skip(k);
+    else {
+      const trim = await node("trim", { op: "trim", video: reel, seconds: SETTINGS.maxSeconds });
+      const scene = await node("scene", {
+        model: SETTINGS.neon, parts: [{ text: NEON_SCENE }, { file: trim.url, kind: "video" }], reasoning: true, maxSeconds: SETTINGS.neonMaxSeconds,
+      });
+      sc = await code("sceneCheck", sceneCheck, { answer: scene.text, width: trim.width, height: trim.height, seconds: trim.cut ?? trim.seconds });
+      trimUrl = str(trim.url);
+    }
+    const at = given.scene?.t ?? num(sc?.t) ?? 0;
+    const clipSeconds = given.scene?.clipSeconds ?? num(sc?.clipSeconds) ?? SETTINGS.maxSeconds;
+    let keyframeUrl = given.keyframe;
+    if (given.keyframe) await skip("keyframe");
+    else keyframeUrl = str((await node("keyframe", { op: "frame", video: reel, at })).url);
+    let clipUrl = given.scene?.clip ?? trimUrl;
+    if (sc?.box) clipUrl = str((await node("clip", { op: "trim", video: reel, seconds: sc.clipSeconds, box: sc.box })).url);
+    else await skip("clip");
+
+    // ── the picture swap on that frame (the Image Studio's Character swap, one take) ──
+    let swapUrl = given.swap;
+    if (given.swap) {
+      for (const k of ["depth", "describe", "paragraph", "swapPrompt", "swaps", "swapCheck"]) await skip(k);
+    } else {
+      let depthUrl = given.depth;
+      if (given.depth) await skip("depth");
+      else depthUrl = str((await node("depth", { model: SETTINGS.depthModel, image: keyframeUrl })).url);
+      let neonText = "";
+      if (given.paragraph || given.prompt) await skip("describe");
+      else {
+        const described = await node("describe", {
+          model: SETTINGS.neon, parts: [{ text: neonDescribe(look) }, { file: keyframeUrl, kind: "image" }], reasoning: true,
+        });
+        neonText = str(described.text);
+      }
+      const para = await code("paragraph", paragraphOf, { text: neonText, given: given.paragraph, prompt: given.prompt });
+      const sp = await code("swapPrompt", promptOf, { look, paragraph: para.paragraph, prompt: given.prompt, takes: 1 });
+      const swaps = await map<number>("swaps", sp.takes, () => ({
+        model: SETTINGS.swapModel,
+        reference_images: [depthUrl, face, ...strs(input("bodyRefs"))],
+        prompt: sp.prompt,
+        size: SETTINGS.swapSize,
+        characterId,
+      }));
+      const got = await code("swapCheck", swapCheck, { urls: swaps.url });
+      swapUrl = str((got.urls as unknown[])?.find((u) => typeof u === "string" && u));
+    }
+
+    // ── the cut-out (with the box ticked, the run stops here: stop_after = "cutout") ──
+    let cutoutUrl = given.cutout;
+    if (given.cutout) await skip("cutout");
+    else cutoutUrl = str((await node("cutout", { model: cutoutModelOf(input("cutoutModel")), image: swapUrl })).url);
+
+    // ── the video: Neon's motion script from the reel, then Wan 3.0 Prime as long as the clip ──
+    let motion = given.motion;
+    if (given.motion) {
+      await skip("motion");
+      await skip("motionCheck");
+    } else {
+      const m = await node("motion", {
+        model: SETTINGS.neon, parts: [{ text: NEON_MOTION }, { file: clipUrl, kind: "video" }], reasoning: true, maxSeconds: SETTINGS.neonMaxSeconds,
+      });
+      motion = str((await code("motionCheck", motionCheck, { text: m.text })).motion);
+    }
+    const vp = await code("videoPrompt", (i: { look: unknown; motion: unknown }) => ({ prompt: videoPrompt(readLook(i.look), str(i.motion)) }), { look, motion });
+    const resolution = input("resolution") === "480p" ? "480p" : "720p";
+    const video = await node("video", {
+      model: SETTINGS.videoModel,
+      prompt: vp.prompt,
+      refers: [
+        { url: cutoutUrl, type: "image" },
+        { url: face, type: "image" },
+        { url: input("expressions"), type: "image" },
+        { url: clipUrl, type: "video" },
+      ],
+      resolution,
+      duration: clipSeconds,
+      ratio: "9:16",
+      audio: true,
+      characterId,
+      budget: { resolution, duration: SETTINGS.maxSeconds },
+    });
+
+    return {
+      video: video.video ?? video.url ?? null,
+      keyframe: keyframeUrl || null,
+      swap: swapUrl || null,
+      cutout: cutoutUrl || null,
+      clip: clipUrl || null,
+      motion: motion || null,
+      videoPrompt: vp.prompt ?? null,
+    };
+  },
+};
