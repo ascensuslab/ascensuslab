@@ -71,7 +71,7 @@ export function MarksSvg({ marks, w, h }: { marks: readonly Mark[]; w: number; h
 /** a picture to put on the canvas: its address and size */
 export type Placed = { url: string; w: number; h: number };
 
-export default function MarkCanvas({ url, marks, onMarks, onPickPicture, onDropPictures, adding, empty }: {
+export default function MarkCanvas({ url, marks, onMarks, onPickPicture, onDropPictures, adding, empty, actions }: {
   url: string | null;
   marks: Mark[];
   onMarks: (m: Mark[]) => void;
@@ -84,6 +84,8 @@ export default function MarkCanvas({ url, marks, onMarks, onPickPicture, onDropP
   adding: boolean;
   /** what the stage shows with no picture */
   empty: ReactNode;
+  /** DT1: the host's own buttons after Undo · Redo · Clear (the Studio's Draw tool: Remove the picture) */
+  actions?: ReactNode;
 }) {
   const [tool, setTool] = useState<Tool>("rect");
   const [color, setColor] = useState<string>(DEFAULT_COLOR);
@@ -336,6 +338,7 @@ export default function MarkCanvas({ url, marks, onMarks, onPickPicture, onDropP
           <button type="button" className="bp-hbtn" onClick={clear} disabled={!marks.length} title="Remove every mark">
             {ICON.clear} <span className="lb">Clear</span>
           </button>
+          {actions}
         </div>
       </div>
       <div className={`ed-stage${over ? " over" : ""}`} ref={stage} {...dropProps}>

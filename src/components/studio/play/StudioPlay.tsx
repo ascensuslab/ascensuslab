@@ -72,7 +72,7 @@ import { SwapVideoFoot } from "./swapVideo/SwapVideoBar";
 import SwapVideoTry, { SwapVideoTile } from "./swapVideo/SwapVideoTry";
 import type { StudioTry } from "./useStudioRuns";
 import { tagsOf, toModelPrompt } from "@/lib/studio/tags";
-import { TOOL_NAME as TOOL_NAMES, isToolEngine, toolKeyOf } from "@/lib/studio/tools";
+import { TOOL_NAME as TOOL_NAMES, isBrowserTool, isToolEngine, toolKeyOf } from "@/lib/studio/tools";
 import PicsPanel from "./composer/PicsPanel";
 import TagPrompt from "./composer/TagPrompt";
 import { useTools } from "./tools/useTools";
@@ -556,10 +556,10 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       .catch((e: unknown) => toast({ kind: "err", title: "Its inputs were not read", detail: e instanceof Error ? e.message : String(e) }));
   };
   // SP1: this Studio's tries only (a picture model's in the Image Studio, a video model's in the Video Studio)
-  // CSW3: + Keyframe's tries (free, no run: kept in the browser), numbered with the rest
+  // CSW3: + Keyframe's tries (free, no run: kept in the browser), numbered with the rest; DT1: + Draw's, likewise
   const list = useMemo(
-    () => tilesOf([...runs.tries, ...tools.frameTries].sort((a, b) => b.at - a.at).filter((t) => studioKindOf(t.model, vids) === studio)),
-    [runs.tries, tools.frameTries, studio, vids],
+    () => tilesOf([...runs.tries, ...tools.frameTries, ...tools.draw.tries].sort((a, b) => b.at - a.at).filter((t) => studioKindOf(t.model, vids) === studio)),
+    [runs.tries, tools.frameTries, tools.draw.tries, studio, vids],
   );
   // ST2: the tries per template ("see what kind of prompt templates were outputed") — the strip can show one's alone
   const byTpl = triesByTemplate(list);
@@ -1074,8 +1074,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                   const on = shown?.key === t.key;
                   const title = `Try ${no} · ${engineLabel(t.model)}${t.template ? ` · ${t.template.name}` : ""}`;
                   if (t.tool) {
-                    const tv = t.tool === "keyframe" ? null : tools.viewOf(t.id);
-                    const state = tv?.status === "failed" ? "failed" : t.tool === "keyframe" || tv?.status === "done" ? "done" : "working";
+                    const tv = isBrowserTool(t.tool) ? null : tools.viewOf(t.id);
+                    const state = tv?.status === "failed" ? "failed" : isBrowserTool(t.tool) || tv?.status === "done" ? "done" : "working";
                     // CSW2 × CSW3: a finished tool try drags into the bar as its picture (Neon's words do not)
                     const out = tools.picOf(t.id, no);
                     return (

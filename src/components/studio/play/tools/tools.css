@@ -252,6 +252,8 @@
   .tl-kfrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
   .tl-kfside .tc{font-size:21px}
   .tl-oneplace{max-height:52dvh}
+  /* DT1: the foot is a column, so the phone's .bp-gen{flex:1} squeezed the tool's button to its text's height */
+  .tl-foot .tl-go{flex:none}
 }
 /* CSW3: a frame tag that opens Keyframe on its reel (Character swap's place) */
 .tl-tagbtn{appearance:none;margin:0;border:0;font:inherit;font-size:11px;font-weight:600;cursor:pointer}

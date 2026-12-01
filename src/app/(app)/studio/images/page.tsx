@@ -12,6 +12,9 @@ import "@/components/studio/play/enginePicker.css";
 import "@/components/studio/play/composer/composer.css";
 import "@/components/studio/play/tools/tools.css";
 import "@/components/studio/play/swap/swap.css";
+// DT1: the Draw tool's surface is the Edit page's
+import "@/components/edit/edit.css";
+import "@/components/studio/play/draw/draw.css";
 
 export default function ImagesStudio() {
   // which models are video ones (the catalog's kind), so every try and page lands in its own Studio
