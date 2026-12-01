@@ -424,7 +424,21 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
           {fsave && fsaved && <SaveToRow key={`so:${fsave}`} phone itemId={fsave} characterId={null} target="output" onSaved={fsaved.onSaved} />}
           {fsave && fsaved?.inOf && <SavedInRows key={`soin:${fsave}`} phone itemId={fsave} ctx={fsaved} />}
           {/* Open in the Studio (the 48 px outline row) — exactly as sent; nothing spent */}
-          {item.studio && (
+          {item.studio?.onUse ? (
+            <button
+              type="button"
+              className="ol big mk-man"
+              title={item.studio.hint}
+              onClick={() => {
+                item.studio?.onUse?.();
+                onOpen(null);
+              }}
+              data-use-inputs
+            >
+              <SlidersGlyph size={16} />
+              {item.studio.label ?? OPEN_COPY.row}
+            </button>
+          ) : item.studio && (
             <Link href={item.studio.href} className="ol big mk-man" title={item.studio.hint} data-open-studio>
               <SlidersGlyph size={16} />
               {item.studio.label ?? OPEN_COPY.row}

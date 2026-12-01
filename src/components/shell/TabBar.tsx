@@ -57,15 +57,7 @@ export function GroupRows({ group, current, onPick }: { group: PhoneTab; current
   };
   return (
     <nav className="hl-grows" aria-label={g.label} data-gsheet={g.key}>
-      {/* SP1: a group in parts (Create: Image · Video) — each part's name over its pages */}
-      {g.sections
-        ? g.sections.flatMap((sec) => [
-            <div key={`h:${sec.key}`} className="hl-gsh" data-gsec={sec.key}>
-              {sec.label}
-            </div>,
-            ...sec.items.map(row),
-          ])
-        : g.items.map(row)}
+      {g.items.map(row)}
     </nav>
   );
 }

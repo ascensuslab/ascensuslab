@@ -1,0 +1,116 @@
+/* Create · Studio (2026-12-01 — handoff/studio, lab.css rounds 4b–9 in the app's DS1 tokens). The feed is Feed's own grid
+   (feed.css); the dock floats over its foot: 24 px from the sides, 16 px from the bottom; glass boxes (radius 8). */
+
+/* the feed scrolls under the dock */
+.fd-root.fd-studio .fd-scroll{padding-bottom:var(--cs-dock-h,300px)}
+/* the view control sits on the Image | Video line, right (not at the foot, where the dock is) */
+.st-app:has(.fd-studio) .vt-float{top:52px;bottom:auto}
+
+.cs-kinds{display:inline-flex;align-items:center;height:32px;padding:2px;border-radius:6px;background:var(--m-tile);gap:2px}
+.cs-kinds a{display:flex;align-items:center;height:28px;padding:0 12px;border-radius:4px;font-size:13px;font-weight:500;color:var(--m-mute);text-decoration:none}
+.cs-kinds a:hover{color:var(--m-ink)}
+.cs-kinds a.on{background:var(--m-glass-3);color:var(--m-ink);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.1)}
+
+.cs-dock{position:fixed;left:24px;right:24px;bottom:16px;z-index:10;display:flex;align-items:flex-end;gap:12px;pointer-events:none}
+.cs-box{pointer-events:auto;position:relative;border-radius:8px;background:var(--m-panel-2);-webkit-backdrop-filter:blur(40px) saturate(1.8);backdrop-filter:blur(40px) saturate(1.8);
+  box-shadow:inset 0 0 0 1px var(--m-edge-2),0 24px 60px -26px rgba(0,0,0,.4)}
+.cs-composer{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) 264px}
+.cs-zone{display:flex;flex-direction:column;gap:12px;padding:14px 16px;min-width:0}
+.cs-model{display:flex;flex-direction:column;gap:12px;padding:14px 16px;box-shadow:inset 1px 0 0 var(--m-edge-2);min-width:0}
+.cs-model .sp{flex:1}
+.cs-note{font-size:12.5px;color:var(--m-mute)}
+.cs-err{font-size:12px;line-height:1.4;color:var(--m-red-ink)}
+
+/* the pictures grid: 72×128 cells (9:16), as many columns as fit */
+.cs-grid{position:relative;display:grid;grid-template-columns:repeat(auto-fill,var(--cw,72px));gap:8px;padding:8px;border-radius:6px;background:var(--m-tile);
+  box-shadow:inset 0 0 0 1px var(--m-edge);max-height:calc(var(--ch,128px) * 2 + 24px);overflow:auto}
+.cs-grid.over{box-shadow:inset 0 0 0 1.5px var(--m-ink)}
+.cs-cell{position:relative;display:block;width:var(--cw,72px);height:var(--ch,128px);border-radius:3px;overflow:hidden;background:var(--m-tile);box-shadow:var(--m-lift);cursor:grab}
+.cs-cell .m{appearance:none;display:block;width:100%;height:100%;padding:0;border:0;background:none;cursor:inherit}
+.cs-cell .m img,.cs-cell .m video{width:100%;height:100%;object-fit:cover;object-position:center 20%;display:block;pointer-events:none}
+.cs-cell.off .m{opacity:.35}
+.cs-cell.no .m{opacity:.25;filter:grayscale(1)}
+.cs-cell.lift{opacity:.5}
+.cs-cell.target{box-shadow:-3px 0 0 var(--m-ink),var(--m-lift)}
+.cs-cell .ck{position:absolute;left:5px;top:5px;width:18px;height:18px;padding:0;border:0;border-radius:4px;background:var(--m-btn);color:var(--m-on-btn);
+  display:flex;align-items:center;justify-content:center;cursor:pointer}
+.cs-cell.off .ck{background:rgba(255,255,255,.92);box-shadow:inset 0 0 0 1.5px rgba(0,0,0,.4)}
+.cs-cell .at{position:absolute;left:4px;bottom:4px;height:18px;padding:0 5px;border-radius:3px;background:rgba(0,0,0,.6);color:#fff;font-size:11px;font-weight:600;
+  display:flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums;pointer-events:none}
+.cs-cell .at .len{font-weight:500;opacity:.85}
+.cs-cell .rx{position:absolute;right:4px;top:4px;width:18px;height:18px;padding:0;border:0;border-radius:4px;background:rgba(0,0,0,.55);color:#fff;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;opacity:0;transition:opacity 120ms ease-out}
+.cs-cell:hover .rx,.cs-cell .rx:focus-visible{opacity:1}
+.cs-cell.add{appearance:none;padding:0;border:1px dashed var(--m-edge-2);background:transparent;box-shadow:none;color:var(--m-mute);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.cs-cell.add:hover{background:var(--m-glass-2);color:var(--m-ink)}
+.cs-cell.hole{background:transparent;box-shadow:none;border:1.5px dashed var(--m-edge-2);cursor:default}
+
+/* the prompt: chips for the tags; grows upward to about half the window, then scrolls */
+.cs-prompt{position:relative}
+.cs-pbox{min-height:76px;max-height:45vh;overflow:auto;border-radius:6px;background:var(--m-glass-3);box-shadow:inset 0 0 0 1px var(--m-edge-2);padding:10px 12px;
+  font-size:13.5px;line-height:1.7;color:var(--m-ink);white-space:pre-wrap;word-wrap:break-word;outline:none;cursor:text}
+.cs-pbox:focus{box-shadow:inset 0 0 0 1.5px var(--m-ink)}
+.cs-pbox[data-empty]::before{content:attr(data-placeholder);color:var(--m-faint);pointer-events:none}
+.cs-chip{display:inline-flex;align-items:center;gap:3px;height:20px;padding:0 5px 0 2px;margin:0 1px;border-radius:4px;background:var(--m-slot);color:var(--m-blue-ink);
+  font-size:12px;font-weight:600;vertical-align:1px;white-space:nowrap;user-select:all}
+.cs-chip img{width:16px;height:16px;border-radius:3px;object-fit:cover}
+.cs-chip img:not([src]){display:none}
+.cs-chip.vid:has(img:not([src]))::before{content:"▶";font-size:9px;margin:0 2px 0 3px}
+.cs-chip.none{background:var(--m-tile);color:var(--m-red-ink)}
+.cs-atmenu{z-index:30;display:flex;flex-wrap:wrap;gap:6px;padding:8px;border-radius:8px;background:var(--m-panel);-webkit-backdrop-filter:blur(40px) saturate(1.8);
+  backdrop-filter:blur(40px) saturate(1.8);box-shadow:inset 0 0 0 1px var(--m-edge-2),var(--m-pop-sh)}
+.cs-atmenu button{appearance:none;position:relative;width:60px;height:107px;padding:0;border:0;border-radius:3px;overflow:hidden;background:var(--m-tile);cursor:pointer;
+  box-shadow:var(--m-lift)}
+.cs-atmenu button img{width:100%;height:100%;object-fit:cover;object-position:center 20%;display:block}
+.cs-atmenu button.on{box-shadow:0 0 0 2px var(--m-ink),var(--m-lift)}
+.cs-atmenu .n{position:absolute;left:4px;bottom:4px;height:18px;padding:0 5px;border-radius:3px;background:rgba(0,0,0,.6);color:#fff;font-size:11px;font-weight:600;
+  display:flex;align-items:center}
+.cs-atmenu .add{background:transparent;box-shadow:none;border:1px dashed var(--m-edge-2);color:var(--m-mute);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+.cs-atmenu .add .p{font-size:18px;line-height:1}
+.cs-atmenu .add .n{position:static;background:none;color:inherit;height:auto;font-weight:500;font-size:11px;text-align:center;padding:0 4px}
+.cs-back{appearance:none;align-self:flex-start;display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border:0;border-radius:6px;background:var(--m-glass-2);
+  box-shadow:inset 0 0 0 1px var(--m-edge-2);font-size:12.5px;font-weight:500;color:var(--m-ink);cursor:pointer}
+
+/* the model column: the pick, its own settings as compact rows (a 64 px label, one segmented control), Generate */
+.cs-pick{min-width:0}
+/* the column is narrow: the name on its own line, the version ("Edit", "References") under it as a caption */
+.cs-pick .vp-trigger .k{display:none}
+.cs-pick .vp-trigger .tx{display:flex;flex-direction:column;align-items:flex-start;min-width:0}
+.cs-pick .vp-trigger .n{display:contents}
+.cs-pick .vp-trigger .v{max-width:100%;white-space:nowrap}
+.cs-pick .vp-trigger .nt{height:auto;padding:0;background:none;box-shadow:none;font-size:11px;font-weight:500;color:var(--m-mute);line-height:1.3}
+.cs-sets{display:flex;flex-direction:column;gap:10px}
+.cs-sets .pg-row{min-height:28px;margin:0;display:grid;grid-template-columns:64px minmax(0,1fr);align-items:center;gap:8px 8px;box-shadow:none}
+.cs-sets .pg-row>.l,.cs-sets .pg-row>.lb .l,.cs-sets .st-shapesize .l{font-size:12px;font-weight:400;color:var(--m-mute);white-space:nowrap}
+.cs-sets .pg-row>.lb{min-width:0}
+.cs-sets .pg-row>.lb .h{display:none}
+.cs-sets .pg-seg,.cs-sets .bp-seg{width:100%;height:28px}
+.cs-sets .pg-seg button,.cs-sets .bp-seg button{flex:1;min-width:0;padding:0 6px;border:0;border-radius:4px;background:transparent;color:var(--m-mute);font:inherit;font-size:12px;font-weight:500;
+  display:flex;align-items:center;justify-content:center;white-space:nowrap;cursor:pointer;font-variant-numeric:tabular-nums}
+.cs-sets .pg-seg button.on,.cs-sets .bp-seg button.on{background:var(--m-glass-3);color:var(--m-ink);box-shadow:0 1px 2px rgba(0,0,0,.15);font-weight:600}
+.cs-sets .pg-select{width:100%}
+.cs-sets .pg-mbtn{width:100%;max-width:none;justify-content:space-between}
+/* the shape: one segmented row (the most-used shapes, "+N" for the rest); its size row under it, the same anatomy */
+.cs-sets .st-shape{display:contents}
+.cs-sets .st-shapes{display:flex;gap:0;height:28px;padding:2px;box-sizing:border-box;border-radius:6px;background:var(--m-sel)}
+.cs-sets .st-shapes button{flex:auto;width:auto;min-width:0;height:24px;padding:0 4px;border-radius:4px;display:flex;align-items:center;justify-content:center;color:var(--m-mute)}
+.cs-sets .st-shapes button.on{background:var(--m-glass-3);color:var(--m-ink);box-shadow:0 1px 2px rgba(0,0,0,.15)}
+.cs-sets .st-shapes .rc,.cs-sets .st-shapes .sb{display:none}
+.cs-sets .st-shapes .lb{font-size:12px;font-weight:500}
+.cs-sets .st-shapes button.on .lb{font-weight:600}
+.cs-sets .st-shapenote{grid-column:2;margin:-2px 0 0;font-size:11px}
+.cs-sets .st-shapesize{grid-column:1 / -1;margin:2px 0 0;display:grid;grid-template-columns:64px minmax(0,1fr);gap:8px;align-items:center}
+.cs-gen{appearance:none;display:flex;align-items:center;justify-content:center;gap:8px;height:34px;padding:0 14px;border:0;border-radius:6px;background:var(--m-btn);color:var(--m-on-btn);
+  font-size:13.5px;font-weight:600;cursor:pointer}
+.cs-gen .pr{font-weight:500;opacity:.75;font-variant-numeric:tabular-nums}
+.cs-gen[aria-disabled="true"]{opacity:.38;cursor:default}
+
+@media (max-width:760px){
+  .cs-dock{left:8px;right:8px;bottom:calc(72px + env(safe-area-inset-bottom))}
+  .cs-composer{max-height:calc(100dvh - 190px);overflow:auto}
+  .cs-grid{--cw:56px;--ch:100px;grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:var(--cw);max-height:none;overflow-x:auto}
+  .cs-pbox{max-height:28dvh}
+  .cs-composer{grid-template-columns:minmax(0,1fr)}
+  .cs-model{box-shadow:inset 0 1px 0 var(--m-edge-2)}
+  .st-app:has(.fd-studio) .vt-float{display:none}
+}

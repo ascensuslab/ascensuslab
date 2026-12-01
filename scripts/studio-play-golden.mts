@@ -21,6 +21,7 @@ import type { CatalogEntry, CatalogModel } from "@/lib/models/types";
 import { engineChoicesFor, engineFamily, fitsKind, templateKindOf } from "@/lib/studio/templateKind";
 import { FREE_SHAPES, WAN27_RULE, freeSizeRule, obeys, studioFieldsOf, isWan27ImageEdit } from "@/lib/studio/freeSize";
 import { classicLabels, offeredSizeField, showsOddSize } from "@/lib/models/sizeClass";
+import { fromOldTags, missingTags, tagsOf, toModelPrompt } from "@/lib/studio/tags";
 
 let pass = 0;
 let fail = 0;
@@ -535,6 +536,19 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
       verdicts(other.id, normalizeSchema(other, JSON.parse(readFileSync(`${dir}/${other.id.replaceAll("/", "-")}.json`, "utf8"))).fields, ["1536*2720"]),
     ], [["1K:ok", "2K:ok", "1536*2720:ok", "4K:no", "100*100:no", "4096*4096:no", "abc:no"], ["1536*2720:ok"], ["1536*2720:no"]]);
   }
+}
+
+// ── Create · Studio (2026-12-01): positional tags, written the model's way only at send time ──
+{
+  check("tags: ticked pictures and reels numbered apart; a left-out one has none", tagsOf([{ kind: "image" }, { kind: "image", off: true }, { kind: "video" }, { kind: "image" }]), ["img1", "", "vid1", "img2"]);
+  const p = "@img1 is the depth map, @img2 her face; @vid1 the motion. Not @imgX, not email@img2s.";
+  check("tags → Seedream: Image N", toModelPrompt(p, "bytedance/seedream-v5.5/edit", "image"), "Image 1 is the depth map, Image 2 her face; Video 1 the motion. Not @imgX, not email@img2s.");
+  check("tags → Qwen: <imageN>", toModelPrompt("@img1 and @img3", "qwen/qwen-image-edit-2511", "image"), "<image1> and <image3>");
+  check("tags → Grok Imagine Image: <IMAGE_n> 0-based", toModelPrompt("@img1 and @img2", "xai/grok-imagine-image-2.0/edit", "image"), "<IMAGE_0> and <IMAGE_1>");
+  check("tags → Nano Banana / GPT Image: in words", [toModelPrompt("@img2", "google/nano-banana-2/edit", "image"), toModelPrompt("@IMG2", "openai/gpt-image-2/edit", "image")], ["image 2", "image 2"]);
+  check("tags → Wan 3.0 Prime: @Image1 / @Video1", toModelPrompt("@img1 wears it, @vid1 moves", "alibaba/wan-3.0-prime/reference-to-video", "video"), "@Image1 wears it, @Video1 moves");
+  check("an older prompt's @Image1 / @Video1 → the composer's tags", fromOldTags("@Image1 and @Video2, not @Imagery"), "@img1 and @vid2, not @Imagery");
+  check("a tag no ticked picture answers", missingTags("@img1 @img5 @vid1 @img5", ["img1", "vid1"]), ["img5"]);
 }
 
 console.log(`studio-play golden: ${pass}/${pass + fail}`);
