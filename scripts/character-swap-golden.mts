@@ -25,6 +25,9 @@
 //   S  the page's seams: a swap try opens again as Character swap with its picture, her and settings (match too); the
 //      route opens with the session gate and has its Activity words; the Studio drops the numbered headings and the
 //      line under the prompt; the character settings writer keeps, checks and clears her look
+//   H  the Prompt tool (the owner, 11:44Z): one built-in, "Swap · Body match" = the recipe's own Neon call (neonFields),
+//      its inputs in order (the picture, her bust, her body) and why Write is off; the slice-2 built-ins gone (a copy of
+//      one hidden, the account's own kept); the tool is "Prompt"; the Engine menu lists Tools right after Custom
 //   npm run character-swap:golden        exit 0 = all passed; otherwise the failures, exit 1
 import { definition, SWAP_DEPTH, SWAP_MODEL, SWAP_NEON, SWAP_SAM } from "@/lib/characterSwap/definition";
 import { ARIA_SWAP_LOOK, LOOK_KEYS, SEED_LOOKS, checkLook, lookOf, readStoredLook } from "@/lib/characterSwap/look";
@@ -48,6 +51,8 @@ import type { RunView, StepView, WorkflowDefinition } from "@/lib/workflows/type
 import { newDraft, openedDraft } from "@/lib/studio/play";
 import { APP_WORDS } from "@/lib/activityWords";
 import { readFileSync } from "node:fs";
+import { BUILTINS, BUILTIN_IDS, fillTemplate, mergeTemplates, newHelperDraft, readHelperTemplate, recipeCall, recipeDefinition, templateInputs } from "@/lib/studio/helper";
+import { TOOL_NAME } from "@/lib/studio/tools";
 
 let pass = 0;
 const fails: string[] = [];
@@ -373,6 +378,39 @@ ok(/match: x\.match/.test(page), "S the bar keeps the Match in the draft's setti
 }
 const charPage = readFileSync("src/components/characters/CharacterPage.tsx", "utf8");
 ok(/<HerLook key=\{c\.id\} c=\{c\} phone=\{phone\} onSaved=\{settle\} \/>/.test(charPage), "S the character page shows Her look");
+
+// ── H ──
+{
+  const [tb] = BUILTINS;
+  ok(BUILTINS.length === 1 && tb.name === "Swap · Body match" && tb.recipe === "swap-body" && tb.text === USER_MESSAGE && tb.id === BUILTIN_IDS.swapBody && newHelperDraft().templateId === tb.id && newHelperDraft().text === USER_MESSAGE,
+    "H one built-in: Swap · Body match, asking the template's user message (no second copy of its words)");
+  ok(JSON.stringify(tb.needs.map((x) => [x.label, x.from ?? null])) === JSON.stringify([["The picture to reproduce", null], ["Her bust", "bust"], ["Her body", "body"]]), "H its inputs in order: the picture, her bust, her body");
+  const her = { name: "Aria", bust: "B1", body: "B2" };
+  const pics = [{ url: place.url, kind: "image" as const }];
+  const got = templateInputs(tb, pics, her);
+  ok(JSON.stringify(got.list.map((x) => `${x.n} · ${x.label} · ${x.url}`)) === JSON.stringify([`1 · The picture to reproduce · ${place.url}`, "2 · Her bust · B1", "3 · Her body · B2"]) && got.missing === null, "H the picture from the tool's pictures, her bust and body from her");
+  ok(templateInputs(tb, [], her).missing === "Add the picture to reproduce" && templateInputs(tb, [{ ...pics[0], off: true }], her).missing === "Add the picture to reproduce", "H no picture (or unticked): Write off, with the reason");
+  ok(templateInputs(tb, pics, { ...her, body: null }).missing === "Aria has no body picture yet (Characters)" && templateInputs(tb, pics, { name: null, bust: null, body: null }).missing === "Pick her: her pictures come from the character", "H her pictures missing: Write off, with the reason");
+  ok(fillTemplate(USER_MESSAGE, { look: "x", note: "" }) === USER_MESSAGE, "H the user message goes as written (no slots)");
+  const call = recipeCall(tb, SWAP_NEON, got.list, fillTemplate(tb.text, { look: "", note: "" }))!;
+  ok(JSON.stringify(call) === JSON.stringify(neonFields("body", place.url, ["B1", "B2"])) && call.system === neonSystem("body") && call.max_tokens === 12000 && call.temperature === 1, "H the call is the recipe's own: system, picture, bust, body, the user message, its settings");
+  const other = recipeCall(tb, "x-ai/grok-4.7", got.list, "Only the outfit.")!;
+  ok(other.model === "x-ai/grok-4.7" && other.system === neonSystem("body") && JSON.stringify(other.parts) === JSON.stringify([...((neonFields("body", place.url, ["B1", "B2"]).parts as unknown[]).slice(0, -1)), { text: "Only the outfit." }]), "H another model, the text edited: only those change");
+  ok(recipeCall(tb, SWAP_NEON, templateInputs(tb, [], her).list, USER_MESSAGE) === null, "H no call without its pictures");
+  const def = recipeDefinition({ name: "Gemini 4 Neon" }, call);
+  ok(def.steps.length === 1 && def.steps[0].kind === "llm" && JSON.stringify(def.steps[0].with) === JSON.stringify(call) && def.outputs[0].from === "$steps.run.outputs.text", "H one llm step, the call as it is");
+  const retired = readHelperTemplate("11111111-1111-4111-8111-000000000001", "Describe the frame (edited)", { builtin: "describe-frame", text: "Edited." }, null);
+  const own = readHelperTemplate("11111111-1111-4111-8111-000000000002", "Mine", { text: "My own words @1." }, null);
+  const marker = readHelperTemplate("11111111-1111-4111-8111-000000000003", "Read the reel", { builtin: "read-reel", hidden: true, text: "" }, null);
+  const copy = readHelperTemplate("11111111-1111-4111-8111-000000000004", "Swap · Body match", { builtin: "swap-body-match", text: "Edited ask.", needs: [{ label: "A" }] }, null);
+  const merged = mergeTemplates([retired, own, marker]);
+  ok(retired.hidden === true && JSON.stringify(merged.map((t) => t.name)) === JSON.stringify(["Swap · Body match", "Mine"]), "H the slice-2 built-ins gone (a copy of one hidden, its marker too); the account's own kept");
+  const mc = mergeTemplates([copy])[0];
+  ok(mc.id === copy.id && mc.text === "Edited ask." && mc.recipe === "swap-body" && JSON.stringify(mc.needs) === JSON.stringify(tb.needs), "H an edited copy of the built-in keeps the recipe's call and inputs");
+  ok(TOOL_NAME.neon === "Prompt", "H the tool is called Prompt");
+  const picker = readFileSync("src/components/studio/play/EnginePicker.tsx", "utf8");
+  ok((picker.match(/\{customSec\}\s*\{toolSec\}/g) ?? []).length === 3, "H the Engine menu: Tools right after Custom (the short list, a search, the full menu)");
+}
 
 if (fails.length) {
   console.error(`character-swap golden: ${fails.length} failed, ${pass} passed`);

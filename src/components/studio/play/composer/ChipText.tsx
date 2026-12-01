@@ -1,6 +1,6 @@
 "use client";
 
-// CSW3 (2026-12-01): this morning's ChipText (8fbb355), in the old bar's prompt and Prompt (Neon)'s template; it can
+// CSW3 (2026-12-01): this morning's ChipText (8fbb355), in the old bar's prompt and Prompt's template; it can
 // show words marked (Neon's, put in the prompt) and hand ⌘Z to the page first.
 // A text box with chips (Create · Studio, 2026-12-01): the composer's prompt (@img2 chips, TagPrompt.tsx) and the
 // helper's template box (@1, her look, your note — helper/TemplateText.tsx) are both this. The value is a plain string;

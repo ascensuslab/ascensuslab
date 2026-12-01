@@ -2,7 +2,7 @@
 
 // The Engine menu's own rows (CSW1, 2026-12-01 — the Character swap handoff, section 3, in the menu's existing look:
 // Bartolic, 2026-12-01, "the engine visual should stay the same … it looks better than whats in the designer version").
-// Custom (Character swap; later more) and Tools (Keyframe · Cut-out · Depth map · Prompt (Neon)) are rows built like the
+// Custom (Character swap; later more) and Tools (Keyframe · Cut-out · Depth map · Prompt) are rows built like the
 // model rows: the mark in the icon slot (a custom engine: the app's mark on a black tile; a tool: its line icon), the
 // name, a tag and a price chip. Character swap's detail sits in the right pane like a family's models: its header, one
 // real example (Yours → Her: the carousel tutorial's run of 30 Nov), "One press runs" with each step, its model and

@@ -32,7 +32,7 @@ import { DEFAULT_LOOK, fillTemplate } from "@/lib/studio/helper";
 import { readJson } from "../tools/store";
 import { NeonTemplateMenu, PromptTemplateMenu } from "../tools/TemplateMenu";
 
-/** her look as Neon writes her in: the words kept for her (Prompt (Neon)'s look editor), else the recipe's */
+/** her look as Neon writes her in: the words kept for her (Prompt's look editor), else the recipe's */
 const lookOf = (characterId: unknown): string => {
   const looks = readJson("studio-helper:looks:v1") as Record<string, string> | null;
   return (typeof characterId === "string" && looks?.[characterId]) || DEFAULT_LOOK;

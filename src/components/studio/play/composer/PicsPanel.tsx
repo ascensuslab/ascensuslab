@@ -2,7 +2,7 @@
 
 // A plain model's pictures in the old bar (CSW3, 2026-12-01 — the Character swap handoff, section 7, screen 08; this
 // morning's composer grid of 8fbb355 stood up in it): a panel with a grid 4 across (3:4), 8 apart. Each picture: its tag
-// top left (img1…, vid1… — places among the ticked ones, pictures and reels apart; Prompt (Neon) numbers 1, 2…), Remove
+// top left (img1…, vid1… — places among the ticked ones, pictures and reels apart; Prompt numbers 1, 2…), Remove
 // top right, the use / leave-out box bottom right; drag to reorder (the tags follow live); an unticked one stays dimmed
 // without a tag; one the model can never take is greyed with the reason. The last row: the dashed place ("Drop
 // pictures here, or add") with the count at its right end and Clear beside it — when the last row has room, the place

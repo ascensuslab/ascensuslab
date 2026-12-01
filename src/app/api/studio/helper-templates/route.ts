@@ -6,7 +6,8 @@ import { withTrashReceipt } from "@/lib/trash/receipt";
 
 // The Studio helper's templates (Create · Studio slice 2; src/lib/studio/helperTemplates.ts). Session auth; the
 // account's own (team mode: the data owner's, shared by the team); service-role writes scoped to it. Never cached. The
-// five built-ins are code (src/lib/studio/helper.ts BUILTINS) and are not listed here; a row with `builtin` replaces one.
+// built-in (CSW6: one, "Swap · Body match") is code (src/lib/studio/helper.ts BUILTINS) and is not listed here; a row with
+// `builtin` replaces it.
 //   GET                → { templates: HelperTemplate[] } (last edited first)
 //   POST { id?, builtin?, name, line?, writes?, needs?, text, examples? } → { template } (no id = a new one, or the
 //                        account's copy of `builtin`; id = that one updated)

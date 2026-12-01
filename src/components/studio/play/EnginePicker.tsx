@@ -19,8 +19,8 @@
 // full menu. "Show all models" (off by default, for everyone; only owners star) turns the full menu on. Typing
 // turns the panel into one flat list of every variant. Edit and Blueprints keep Blueprints' ModelMenu.
 // CSW1 (2026-12-01, the Character swap handoff, in this menu's own look — Bartolic: "the engine visual should stay the
-// same"): a Custom section on top (Character swap: the app's mark on a black tile) and a Tools section after the
-// favourites (Keyframe · Cut-out · Depth map · Prompt (Neon), listed, picked from the next slice), rows built like the
+// same"): a Custom section on top (Character swap: the app's mark on a black tile) and a Tools section right after it
+// (Keyframe · Cut-out · Depth map · Prompt; CSW6: before the favourites and the models, the owner's order), rows built like the
 // model rows (engineCustom.tsx). Character swap's detail fills the right pane when it is hovered or in use. Search finds
 // them too.
 
@@ -369,11 +369,11 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
     body = (
       <div className="vp-col vp-flat" role="listbox" aria-label="Team favourites">
         {customSec}
+        {toolSec}
         {shortList.length ? <div className="bp-mgrp">Team favourites</div> : null}
         {shortList.map((v) => versionRow(v, true))}
         {inUse ? <div className="bp-mgrp">In use</div> : null}
         {inUse ? versionRow(inUse, true) : null}
-        {toolSec}
         {!shortList.length && !inUse && !customSec && !toolSec ? <div className="bp-mnone">Nothing matches “{needle}”</div> : null}
       </div>
     );
@@ -381,9 +381,9 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
     body = (
       <div className="vp-col vp-flat" role="listbox" aria-label="Models">
         {customSec}
+        {toolSec}
         {found.length ? <div className="bp-mgrp">{found.length === 1 ? "1 model" : `${found.length} models`}</div> : null}
         {found.map((v) => versionRow(v, true))}
-        {toolSec}
         {loading}
         {all !== null && !found.length && !customSec && !toolSec ? <div className="bp-mnone">Nothing matches “{needle}”</div> : null}
       </div>
@@ -421,9 +421,9 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
       <div className={`vp-cols${opened ? " three" : ""}`}>
         <div className="vp-col" role="listbox" aria-label="Models">
           {customSec}
+          {toolSec}
           {favs.length ? <div className="bp-mgrp">Favourites</div> : null}
           {favs.map((v) => versionRow(v, true))}
-          {toolSec}
           {featured.length ? <div className="bp-mgrp">Featured</div> : null}
           {featured.map(familyRow)}
           {rest.length ? <div className="bp-mgrp">All models</div> : null}

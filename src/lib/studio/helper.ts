@@ -11,17 +11,26 @@
 //   {{note}}    your note — the one thing people write; empty = the slot goes and the text reads as written
 // The answer is never pasted for you: Ready → Copy → paste in the composer's prompt.
 //
-// A template is the account's (workflow_presets "studio:helper", src/lib/studio/helperTemplates.ts) or one of the five
-// built-ins below; a saved row whose `builtin` names one replaces it (an edit or an example saved on a built-in).
+// A template is the account's (workflow_presets "studio:helper", src/lib/studio/helperTemplates.ts) or the built-in
+// below; a saved row whose `builtin` names one replaces it (an edit or an example saved on a built-in).
+// CSW6 (2026-12-01, the owner: "remove all those templates on the prompt engine and also add my template that works for
+// the swap, and show ofc what it's expected to take"): the five built-ins are gone (an account's copy of one is hidden
+// with it; its own templates stay) and the one built-in is "Swap · Body match" — Character swap's Neon call for template
+// B, built by the recipe's own builder (src/lib/characterSwap/templates.ts neonFields: the system prompt, the picture,
+// her bust, her body, the user message, its max_tokens and temperature), never a second copy of its words. A template
+// declares its inputs in order (`needs`); one taken `from` her (bust, body) is filled from the character, the others from
+// the tool's ticked pictures; a required one missing keeps Write off with the reason (templateInputs).
 
-import { ARIA_LOOK, NEON_MOTION, neonDescribe } from "@/lib/reels/prompts";
+import { ARIA_LOOK } from "@/lib/reels/prompts";
+import { USER_MESSAGE, neonFields } from "@/lib/characterSwap/templates";
 import { REEL_NEON } from "@/lib/reels/definition";
 import type { StudioPic } from "@/lib/studio/play";
 import type { WorkflowDefinition } from "@/lib/workflows/types";
 
 export type HelperPicKind = "image" | "video";
-/** one input a template reads: "The reel to remake", "An outfit" (optional) */
-export type HelperNeed = { label: string; optional: boolean; kind: HelperPicKind | "any" };
+/** one input a template reads: "The reel to remake", "An outfit" (optional); `from` her = filled from the character
+ *  (her bust / body picture, Character swap's rule), else the next ticked picture */
+export type HelperNeed = { label: string; optional: boolean; kind: HelperPicKind | "any"; from?: "bust" | "body" };
 /** a run kept as an example of use: its inputs, the note it was given, what the model wrote */
 export type HelperExample = { name: string; pictures: { url: string; kind: HelperPicKind }[]; note: string; answer: string; model: string };
 export type HelperTemplate = {
@@ -40,6 +49,8 @@ export type HelperTemplate = {
   updatedAt: string | null;
   /** a built-in the account deleted (its row keeps the built-in's key; the dialog's "Bring back" undoes it) */
   hidden?: true;
+  /** a built-in whose call is a recipe's (CSW6): "swap-body" = Character swap's Neon call for Body match */
+  recipe?: "swap-body";
 };
 
 /** the Prompt tool as it is set (kept per Studio kind in the browser; stamped on a Generate as `helper`) */
@@ -68,7 +79,7 @@ export const DEFAULT_LOOK = ARIA_LOOK.describe;
 /** a slot in a template's text: @1… · {{look}} · {{note}} */
 export const HELPER_TOKEN_RE = /@(\d{1,2})(?![\w])|\{\{(look|note)\}\}/g;
 
-export const newHelperDraft = (): HelperDraft => ({ v: 1, model: HELPER_DEFAULT_MODEL, templateId: BUILTIN_IDS.describe, text: BUILTINS[0].text, note: "", look: DEFAULT_LOOK, pictures: [] });
+export const newHelperDraft = (): HelperDraft => ({ v: 1, model: HELPER_DEFAULT_MODEL, templateId: BUILTIN_IDS.swapBody, text: BUILTINS[0].text, note: "", look: DEFAULT_LOOK, pictures: [] });
 
 /** the ticked pictures' numbers, in order ("1", "2"…; "" for a left-out one) */
 export function helperNumbers(pics: readonly { off?: boolean }[]): string[] {
@@ -132,69 +143,87 @@ export function helperRefusal(m: { name: string; vision: boolean; video: boolean
   return null;
 }
 
-// ── the five built-ins (the handoff's section 5: the reel recipe's own words where it has them) ─────────────────────
-const NOTE = "{{note}}";
-const lastSentence = (text: string, tail: string) => {
-  if (!text.endsWith(tail)) throw new Error(`built-in template: "${tail}" is not its end`);
-  return `${text.slice(0, -tail.length)}${NOTE} ${tail}`;
-};
-const DESCRIBE_TAIL = "Reply with only the paragraph, no headings.";
-const MOTION_TAIL = "Reply with only the script, no headings.";
-export const BUILTIN_IDS = { describe: "builtin:describe-frame", remake: "builtin:remake-reel", read: "builtin:read-reel", motion: "builtin:motion-script", fromReel: "builtin:prompt-from-reel" } as const;
+// ── the built-in (CSW6: the five of slice 2 removed on the owner's word; one left, the swap's) ──────────────────────
+export const SWAP_BODY_KEY = "swap-body-match";
+export const BUILTIN_IDS = { swapBody: `builtin:${SWAP_BODY_KEY}` } as const;
 
 const b = (key: string, t: Omit<HelperTemplate, "id" | "builtin" | "examples" | "updatedAt">): HelperTemplate => ({ id: `builtin:${key}`, builtin: key, examples: [], updatedAt: null, ...t });
 export const BUILTINS: readonly HelperTemplate[] = [
-  b("describe-frame", {
-    name: "Describe the frame, with her look",
-    line: "One paragraph that remakes this picture with her in it. For the swap.",
-    writes: "one paragraph",
-    needs: [{ label: "The frame", optional: false, kind: "image" }],
-    // the reel recipe's swap writer (neonDescribe), her look as the slot
-    text: lastSentence(neonDescribe({ ...ARIA_LOOK, describe: "{{look}}" }), DESCRIBE_TAIL),
-  }),
-  b("remake-reel", {
-    name: "Remake a reel, with other pieces",
-    line: "The reel's moment with her in it, and the outfit, place or prop you add.",
+  b(SWAP_BODY_KEY, {
+    name: "Swap · Body match",
+    line: "Neon's paragraph for Character swap's Body match (template B): the picture's scene, written with her own body.",
     writes: "one paragraph",
     needs: [
-      { label: "The reel to remake", optional: false, kind: "video" },
-      { label: "An outfit", optional: true, kind: "image" },
-      { label: "A place", optional: true, kind: "image" },
-      { label: "A prop", optional: true, kind: "image" },
+      { label: "The picture to reproduce", optional: false, kind: "image" },
+      { label: "Her bust", optional: false, kind: "image", from: "bust" },
+      { label: "Her body", optional: false, kind: "image", from: "body" },
     ],
-    text: "Watch reel @1. Write ONE paragraph (120 to 180 words) that describes its best moment so an image model can recreate it with a different woman in it: the place, the light, the camera, her pose and expression, and her clothes. Then change only what the other references show: the outfit from @2, the place from @3, the prop from @4; keep everything else from @1. Do NOT describe the original woman; instead write that she is {{look}}. {{note}} Reply with only the paragraph.",
-  }),
-  b("read-reel", {
-    name: "Read the reel",
-    line: "Finds the frame to remake, says if the reel is usable, and what must stay.",
-    writes: "five short lines",
-    needs: [{ label: "The reel", optional: false, kind: "video" }],
-    text: "Watch this reel, a phone video of one woman. Reply in five short lines: 1. the time of the best keyframe to remake (her face visible and sharp, nothing in front of her); 2. usable, yes or no, and why in a few words; 3. how many people are in it; 4. what must stay exactly the same (the place, the light, the camera, the outfit); 5. three to five subtle scene changes that keep it the same moment. {{note}} No other text.",
-  }),
-  b("motion-script", {
-    name: "Motion script",
-    line: "What she does, second by second, for the video.",
-    writes: "a motion script",
-    needs: [{ label: "The reel", optional: false, kind: "video" }],
-    // the reel recipe's motion writer (NEON_MOTION), word for word
-    text: lastSentence(NEON_MOTION, MOTION_TAIL),
-  }),
-  b("prompt-from-reel", {
-    name: "Prompt from a reel",
-    line: "A new video of the same moment, made from scratch. For Seedance 2.5.",
-    writes: "a video prompt",
-    needs: [{ label: "The reel", optional: false, kind: "video" }],
-    text: "Watch this reel, a phone video of one woman. Write a prompt for a video model that makes a NEW video of the same moment from scratch, with a different woman in it: the place, the light, the camera and how it moves, what she does second by second, her expression, and her clothes. Do NOT describe the original woman; instead write that she is {{look}}. Keep it under 200 words. {{note}} Reply with only the prompt.",
+    // what Neon is asked: the template's user message (its system prompt and pictures come from neonFields)
+    text: USER_MESSAGE,
+    recipe: "swap-body",
   }),
 ];
+/** the keys of the slice-2 built-ins, removed (CSW6): an account's copy of one is hidden with them */
+export const RETIRED_BUILTINS: readonly string[] = ["describe-frame", "remake-reel", "read-reel", "motion-script", "prompt-from-reel"];
+
+/** one input of a template as the tool holds it: its number, its label, the picture (null = not there yet) */
+export type TemplateInput = { n: number; label: string; optional: boolean; url: string | null; kind: HelperPicKind | "any"; from: "bust" | "body" | null };
+/** a template's inputs in order (CSW6): one `from` her = her bust / body picture (Character swap's herThree rule), the
+ *  others the ticked pictures in order; `missing` = why Write is off (the first required one not there), else null.
+ *  A template that declares nothing reads the ticked pictures as they are (no list, nothing missing). Pure. */
+export function templateInputs(
+  t: Pick<HelperTemplate, "needs"> | null,
+  pics: readonly { url: string; kind: HelperPicKind; off?: boolean }[],
+  her: { name: string | null; bust: string | null; body: string | null },
+): { list: TemplateInput[]; missing: string | null } {
+  const needs = t?.needs ?? [];
+  const ticked = pics.filter((p) => !p.off);
+  let next = 0;
+  const list = needs.map((x, i): TemplateInput => {
+    const url = x.from ? her[x.from] : (ticked[next++]?.url ?? null);
+    return { n: i + 1, label: x.label, optional: x.optional, url, kind: x.kind, from: x.from ?? null };
+  });
+  const gone = list.find((x) => !x.optional && !x.url);
+  const missing = !gone ? null
+    : !gone.from ? `Add ${gone.label.charAt(0).toLowerCase()}${gone.label.slice(1)}`
+    : !her.name ? "Pick her: her pictures come from the character"
+    : `${her.name} has no ${gone.from} picture yet (Characters)`;
+  return { list, missing };
+}
+
+/** a recipe template's llm call (CSW6): Character swap's own Neon call (neonFields — the system prompt, the pictures in
+ *  order, the user message, max_tokens, temperature) on the tool's model; `asked` (the template's text as edited for
+ *  this run) replaces only the user message. Pure. */
+export function recipeCall(t: Pick<HelperTemplate, "recipe">, model: string, inputs: readonly TemplateInput[], asked: string): Record<string, unknown> | null {
+  if (t.recipe !== "swap-body") return null;
+  const [place, bust, body] = inputs.map((x) => x.url);
+  if (!place || !bust || !body) return null;
+  const call = neonFields("body", place, [bust, body]);
+  const parts = (Array.isArray(call.parts) ? (call.parts as Record<string, unknown>[]) : []).map((x) => (typeof x.text === "string" ? { text: asked.trim() || x.text } : x));
+  return { ...call, model, parts };
+}
+/** the recipe call as a one-step workflow (History shows its request and answer), as helperDefinition */
+export function recipeDefinition(m: { name: string }, call: Record<string, unknown>): WorkflowDefinition {
+  return {
+    name: `Prompt · ${m.name}`.slice(0, 80),
+    version: 1,
+    inputs: [],
+    steps: [{ key: "run", kind: "llm", title: `LLM · ${m.name}`.slice(0, 80), with: { ...call }, retry: { on: "transient", times: 1 }, timeoutS: 300 }],
+    outputs: [{ key: "text", from: "$steps.run.outputs.text" }],
+  };
+}
 
 /** the dialog's list: the built-ins (each replaced by the account's copy of it, when it has one; one the account deleted
  *  left out), then the account's own */
 export function mergeTemplates(saved: readonly HelperTemplate[]): HelperTemplate[] {
   const copies = new Map(saved.filter((t) => t.builtin).map((t) => [t.builtin!, t] as const));
   return [
-    ...BUILTINS.map((t) => copies.get(t.builtin!) ?? t).filter((t) => !t.hidden),
-    ...saved.filter((t) => !t.hidden && (!t.builtin || !BUILTINS.some((x) => x.builtin === t.builtin))),
+    // a copy of a recipe built-in (an edit, an example) keeps the recipe and its inputs: the call is the recipe's
+    ...BUILTINS.map((t) => {
+      const c = copies.get(t.builtin!);
+      return c ? (t.recipe ? { ...c, recipe: t.recipe, needs: t.needs } : c) : t;
+    }).filter((t) => !t.hidden),
+    ...saved.filter((t) => !t.hidden && t.text.trim() && (!t.builtin || !BUILTINS.some((x) => x.builtin === t.builtin))),
   ];
 }
 /** the built-ins the account deleted (Bartolic, 2026-12-01: "i cant delete the default templates"), as the built-in */
@@ -215,7 +244,7 @@ export function readNeeds(v: unknown): HelperNeed[] {
   return v
     .filter(isObj)
     .slice(0, HELPER_LIMITS.pictures)
-    .map((n) => ({ label: str(n.label, 80).trim() || "A picture", optional: n.optional === true, kind: n.kind === "video" || n.kind === "image" ? n.kind : "any" }));
+    .map((n) => ({ label: str(n.label, 80).trim() || "A picture", optional: n.optional === true, kind: n.kind === "video" || n.kind === "image" ? n.kind : "any", ...(n.from === "bust" || n.from === "body" ? { from: n.from } : {}) }));
 }
 export function readExamples(v: unknown): HelperExample[] {
   if (!Array.isArray(v)) return [];
@@ -234,7 +263,9 @@ export function readExamples(v: unknown): HelperExample[] {
 export function readHelperTemplate(id: string, name: string, values: unknown, updatedAt: string | null): HelperTemplate {
   const o = isObj(values) ? values : {};
   const builtin = typeof o.builtin === "string" && BUILTINS.some((x) => x.builtin === o.builtin) ? o.builtin : null;
-  const hidden = builtin && o.hidden === true ? { hidden: true as const } : {};
+  // a copy of a removed built-in (CSW6) is hidden with it
+  const retired = typeof o.builtin === "string" && RETIRED_BUILTINS.includes(o.builtin);
+  const hidden = (builtin && o.hidden === true) || retired ? { hidden: true as const } : {};
   return { id, builtin, name, line: str(o.line, HELPER_LIMITS.line), writes: str(o.writes, 80), needs: readNeeds(o.needs), text: str(o.text, HELPER_LIMITS.text), examples: readExamples(o.examples), updatedAt, ...hidden };
 }
 /** why a template cannot be saved (null = it can) */
