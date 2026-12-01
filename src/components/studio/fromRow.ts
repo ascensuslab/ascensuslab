@@ -4,7 +4,8 @@
 // scripts/studio-ui-golden.mts pins it on three REAL rows (scripts/fixtures/studio/).
 //   - studioTargetOf(row): which outputs open in the Studio, and where — a Qwen 2.1 swap → Image; a Wan 3.0 video (an old
 //     bar row: params.job + params.uploads; a workflow's model row: params.run with the workflow stamp / its references)
-//     → Video, one person only; a carousel slide → null (CB1, 2026-12-01: the Carousel page was removed);
+//     → Video, one person only; a carousel slide (builtin:carousel) → the Image Studio's Carousel engine by its run (CB2,
+//     2026-12-01: ?open=<run> — her picture, the positions, her face);
 //     anything else (an upscale, Seedance, a raw run of another model, a row that holds no prompt) → null (the row hidden)
 //   - imageFromRow / videoFromRow: the row (+ its run view when it has one) → the draft's fields,
 //     EXACTLY what the model received: the same picture per slot (by URL — a picture no longer in her set still shows,
@@ -212,10 +213,10 @@ export function studioTargetOf(r: FromRow | null | undefined, o: { workflowRef?:
   if (made) return made;
   const p = paramsOf(r);
   const runId = workflowRunOf(p);
-  // CB1 (2026-12-01): a carousel slide (builtin:carousel, or an older carousel row) has no Studio to open in any more —
-  // the one-photo Carousel page was removed (the owner chose Drop it, 12-01 15:15Z); History's run page still shows the set
-  if (builtinOf(o.workflowRef) === "carousel" && runId) return null;
   const kind = rowKindOf(r);
+  // CB2 (2026-12-01): a carousel slide a workflow made (builtin:carousel) opens the Image Studio's Carousel engine from its
+  // run (her picture, the positions, her face); an older slide row with no run has none
+  if ((builtinOf(o.workflowRef) === "carousel" || kind === "carousel") && runId) return carouselTarget(runId);
   if (!kind || kind === "carousel") return null;
   if (kind === "edit") {
     const m = editModelOf(str((p.run as Obj).model));
@@ -224,11 +225,18 @@ export function studioTargetOf(r: FromRow | null | undefined, o: { workflowRef?:
   return target(MODE_OF[kind], r.id.toLowerCase());
 }
 const target = (mode: StudioMode, from: string): StudioTarget => ({ mode, from, href: studioFromHref(mode, from), hint: OPEN_COPY.hint[mode] });
+/** CB2: the Carousel engine's words and address for a carousel run */
+export const CAROUSEL_OPEN = {
+  label: "Open in Studio",
+  hint: "Opens the Image Studio's Carousel with this run's picture, her face and the positions. The slides are made again, not the poses. Nothing is spent until you press Generate.",
+} as const;
+const carouselTarget = (runId: string): StudioTarget => ({ mode: "image", from: runId.toLowerCase(), href: `/studio/images?open=${runId.toLowerCase()}`, hint: CAROUSEL_OPEN.hint, label: CAROUSEL_OPEN.label });
 /** History's run row: a workflow run of a built-in the Studio makes (one run, not a batch) → its address by the run id */
 export function studioTargetOfRun(o: { id: string; slug: string | null; batch: boolean }): StudioTarget | null {
   if (o.batch || !UUID_RE.test(o.id)) return null;
   const b = builtinOf(o.slug);
-  // CB1: a builtin:carousel run has none (the Carousel page was removed)
+  // CB2: a builtin:carousel run opens the Image Studio's Carousel engine
+  if (b === "carousel") return carouselTarget(o.id);
   const mode: StudioMode | null = b === "image" || b === "image-edit" ? "image" : b === "video" ? "video" : null;
   return mode ? target(mode, o.id.toLowerCase()) : null;
 }

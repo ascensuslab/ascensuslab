@@ -38,9 +38,9 @@ import { useTeam } from "@/lib/useTeam";
 import { useIsPhone } from "@/lib/useIsPhone";
 import AnchoredPop from "@/components/ui/AnchoredPop";
 import { Icon } from "@/components/blueprints/bits";
-import { CAROUSEL_ENGINE, isCarouselEngine, isCharacterSwap, swapEngineName } from "@/lib/studio/characterSwap";
+import { CAROUSEL_ENGINE, CAROUSEL_NAME, SWAP_NAME, isCarouselEngine, isCharacterSwap } from "@/lib/studio/characterSwap";
 import { isCharacterSwapVideo } from "@/lib/characterSwap/video";
-import { CustomMark, ExtraMark, ExtraRowView, SwapDetail, customRows, extraMatches, toolRows, type ExtraRow } from "./engineCustom";
+import { CarouselDetail, CustomMark, ExtraMark, ExtraRowView, SwapDetail, customRows, extraMatches, toolRows, type ExtraRow } from "./engineCustom";
 
 const LIST_TTL = 10 * 60_000;
 const SPECS_TTL = 60 * 60_000;
@@ -49,6 +49,7 @@ const SPECS_TTL = 60 * 60_000;
 const HOVER_MS = 140;
 /** the right pane's key for Character swap's detail (never a family's); CB1: the Carousel's */
 const DETAIL_SWAP = "custom:detail";
+/** CB2: the Carousel's detail (the Nano Banana carousel: the read, one edit per slide) */
 const DETAIL_CAROUSEL = "custom:detail-carousel";
 
 const readList = (kit: EngineKit) =>
@@ -140,10 +141,10 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
   const tools = useMemo(() => toolRows(kind), [kind]);
   // CSW3: a tool in use (the trigger shows its mark and name)
   const toolInUse = tools.find((r) => r.id === value) ?? null;
-  const custom = isCharacterSwap(value) || isCharacterSwapVideo(value);
+  const custom = isCharacterSwap(value) || isCharacterSwapVideo(value) || isCarouselEngine(value);
   const byId = useMemo(() => new Map(versions.map((v) => [v.id, v] as const)), [versions]);
   const cur = byId.get(value) ?? null;
-  const curName = custom ? swapEngineName(value) : toolInUse ? toolInUse.name : (cur?.name ?? kit.dailyLabel(value) ?? modelLabel(value));
+  const curName = custom ? (isCarouselEngine(value) ? CAROUSEL_NAME : SWAP_NAME) : toolInUse ? toolInUse.name : (cur?.name ?? kit.dailyLabel(value) ?? modelLabel(value));
   const { featured, rest } = useMemo(() => kit.split(groups), [kit, groups]);
   const needle = q.trim();
   const found = needle ? versions.filter((v) => versionMatches(v, needle)) : [];
@@ -434,8 +435,8 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
           {all !== null && !groups.length ? <div className="bp-mnone">{kit.empty}</div> : null}
         </div>
         {!phone && swapPane ? (
-          <div className="vp-col vp-side" aria-label={`${carouselPane ? swapEngineName(CAROUSEL_ENGINE) : swapEngineName(null)}: what one press runs`}>
-            <SwapDetail kind={kind} carousel={carouselPane} />
+          <div className="vp-col vp-side" aria-label={`${carouselPane ? CAROUSEL_NAME : SWAP_NAME}: what one press runs`}>
+            {carouselPane ? <CarouselDetail /> : <SwapDetail kind={kind} />}
           </div>
         ) : !phone && side ? (
           <div className="vp-col vp-side" role="listbox" aria-label={side.family.name}>

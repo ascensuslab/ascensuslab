@@ -1,0 +1,61 @@
+/* The Carousel engine (CB2, 2026-12-01): the Nano Banana carousel in the Image Studio. The bar reuses Character swap's
+   panel (composer.css .cp-*) for her picture and her face; the positions are CR1's rows (carousel.css at 375eb55: the
+   box, the name and what it means, − n +); the try reuses the swap try's side column (swap.css .cs-side, .cs-set*).
+   DS1 tokens only (docs/DESIGN.md): corners --r-*, heights --h-*, colours --m-*. Loaded by the Image Studio's page. */
+
+/* ── the bar: the positions ── */
+.cb-pos{gap:0}
+.cb-hd{margin-bottom:4px}
+.cb-hd .sp{flex:1}
+.cb-hd .lnk{appearance:none;border:0;padding:0;background:none;font:inherit;font-size:11.5px;color:var(--m-mute);cursor:pointer}
+.cb-hd .lnk:hover:not(:disabled){color:var(--m-ink)}
+.cb-hd .lnk:disabled{opacity:.4;cursor:default}
+.cb-group+.cb-group{margin-top:8px}
+.cb-ghd{font-size:11.5px;line-height:16px;color:var(--m-mute);margin:0 0 2px;padding:0 1px}
+.sc-styles{display:flex;flex-direction:column;gap:2px}
+.sc-style{display:flex;align-items:center;gap:8px;min-width:0}
+.sc-style.off .n,.sc-style.off .h,.sc-style.off .sc-step{opacity:.45}
+.sc-check{appearance:none;border:0;background:none;font:inherit;color:inherit;flex:1;min-width:0;height:30px;padding:0 6px 0 4px;margin-left:-4px;border-radius:var(--r-ctl);
+  display:flex;align-items:center;gap:8px;text-align:left;cursor:pointer}
+.sc-check:hover{background:var(--m-glass-2)}
+.sc-check .n{flex:none;width:58px;font-size:13px;font-weight:600}
+.sc-check .h{flex:1;min-width:0;font-size:12px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sc-box{width:16px;height:16px;flex:none;box-sizing:border-box;border-radius:var(--r-icon);background:var(--m-btn);color:var(--m-on-btn);display:flex;align-items:center;justify-content:center}
+.sc-box.off{background:transparent;box-shadow:inset 0 0 0 1.5px var(--m-faint)}
+.sc-step{height:var(--h-ctl-sm);flex:none;display:flex;align-items:center;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+.sc-step button{appearance:none;border:0;background:none;font:inherit;color:inherit;width:24px;height:100%;font-size:15px;cursor:pointer}
+.sc-step button.fade{opacity:.3;cursor:default}
+.sc-step .v{min-width:16px;text-align:center;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+
+/* ── the foot: the count line (or why it cannot go), Generate ── */
+.cb-foot .st-gen{gap:10px}
+.cb-line{min-width:0;font-size:12px;line-height:1.35;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cb-line.why{color:var(--m-ink)}
+
+/* ── the try ── */
+.cb-big{position:relative}
+.cb-tl{position:absolute;left:10px;top:9px;color:#fff;font-size:11.5px;font-weight:600;text-shadow:0 1px 2px rgba(0,0,0,.6);white-space:nowrap;pointer-events:none}
+.bp-media .cb-ghost{position:absolute;inset:0;opacity:.35}
+.bp-media .cb-ghost img{width:100%;height:100%;object-fit:cover;display:block}
+.cb-setrow .th{width:56px;height:75px}
+.cb-setrow .th .n{left:3px;right:auto;max-width:calc(100% - 6px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:9px}
+.cb-setrow .th.pic{box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+.cb-setrow .th.pic.on,.cb-setrow .th.on{box-shadow:0 0 0 2px var(--m-ink)}
+.cb-setrow .th.failed .x{font-size:9.5px}
+.cb-sentence{font-size:12.5px;line-height:1.5;color:var(--m-ink)}
+/* the Engine menu's pane: its first two notes sit under their heads (a .vp-note goes to the pane's foot by default) */
+.vp-note.cb-in{color:var(--m-ink);margin-top:0;padding-top:4px}
+.vp-note.cb-pnote{margin-top:0;padding-top:2px}
+/* a Carousel tile in Your tries: the count of slides top left */
+.bp-try .cb-count{position:absolute;left:4px;top:4px;height:16px;padding:0 4px;border-radius:var(--r-thumb);background:rgba(0,0,0,.6);color:#fff;font-size:10px;
+  font-weight:600;line-height:16px;white-space:nowrap;font-variant-numeric:tabular-nums}
+
+@media (max-width:700px){
+  .sc-check{height:36px}
+  .sc-check .h{display:none}
+  .sc-step{height:32px}
+  .sc-step button{width:34px;font-size:17px}
+  .sc-styles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px;row-gap:2px}
+  .sc-check .n{width:auto}
+  .cb-setrow .th{width:48px;height:64px}
+}

@@ -14,7 +14,7 @@
 import { selectable, TR_COPY, type ReelRow } from "@/components/trending/trendingModel";
 import { MODE_NAMES } from "@/components/studio/door/doorView";
 import { studioImageHref, studioReelsHref, studioVideoHref, type ReelsSource } from "@/components/studio/studioView";
-import { carouselHandoffHref } from "@/lib/studio/carouselEngine";
+import { swapCarouselHref } from "@/lib/studio/carouselEngine";
 
 const fmt = (n: number): string => n.toLocaleString("en-US");
 
@@ -234,8 +234,8 @@ export function openHrefOf(s: SetShape, d: PanelDest | null, characterId: string
   if (d === "image" || d === "carousel") {
     const e = s.entries.find((x) => x.kind === KIND_OF_DEST[d]);
     if (!e) return null;
-    // CB1: a post → the Image Studio's Carousel engine with its slides in order (the Carousels page was removed)
-    return d === "image" ? studioImageHref("trending", e.id, characterId) : carouselHandoffHref(e.id, characterId);
+    // CB2: a post → the Image Studio's Character swap with its slides in order (swap first, then the Carousel)
+    return d === "image" ? studioImageHref("trending", e.id, characterId) : swapCarouselHref(e.id, characterId);
   }
   return null;
 }

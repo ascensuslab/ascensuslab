@@ -7,18 +7,16 @@
 // BK1 (2026-12-01, the owner: "same goes for char swap in image studio, it should also be a bulk mode for that"): the
 // place takes several pictures (a drop ADDS; at most SWAP_BULK_MAX); Generate = one run per picture (its takes = Tries),
 // each at its own size ("the picture's shape" is each one's), the price summed; a refusal stops the rest.
-// CB1 (2026-12-01): the Carousel engine is this press over a carousel's slides — the same bodies, each stamped with ONE
-// set for the press and its slide (lib/studio/carouselEngine.ts carouselPressBodies); its settings are its own (kept
-// under its engine id, as each model's are); a Swap again of a slide stays a slide of its set.
+// CB2 (2026-12-01): CB1's Carousel press (one swap per slide) is gone — the Carousel is the Nano Banana engine
+// (play/carousel/); this press is Character swap's alone again.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { readModelInfo } from "@/lib/models/readInfo";
 import { SWAP_MODEL } from "@/lib/characterSwap/definition";
 import {
-  CAROUSEL_ENGINE, CAROUSEL_NAME, CHARACTER_SWAP, SWAP_BULK_MAX, bulkFull, bulkSwapUsd, herThree, isCarouselEngine, isCharacterSwap, readSwapSettings, swapBlocked, swapBody, swapPlaces, swapPressBodies, swapQualitiesOf, swapSize,
+  CHARACTER_SWAP, SWAP_BULK_MAX, bulkFull, bulkSwapUsd, herThree, readSwapSettings, swapBlocked, swapBody, swapPlaces, swapPressBodies, swapQualitiesOf, swapSize,
   type HerThree, type SwapQuality, type SwapReuse,
 } from "@/lib/studio/characterSwap";
-import { carouselPressBodies, readCarouselStamp } from "@/lib/studio/carouselEngine";
 import type { StudioDraft, StudioPic } from "@/lib/studio/play";
 import { readStudioStamp } from "@/lib/studio/play";
 import type { CharacterWithAssets } from "@/lib/characters";
@@ -58,10 +56,7 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
     };
   }, [on, options]);
 
-  // CB1: Character swap's or the Carousel's (each engine keeps its own settings, under its id)
-  const engine = draft && isCharacterSwap(draft.model) ? draft.model : CHARACTER_SWAP;
-  const carousel = isCarouselEngine(engine);
-  const settings = readSwapSettings(draft?.settings[engine]);
+  const settings = readSwapSettings(draft?.settings[CHARACTER_SWAP]);
   const qualities: SwapQuality[] = useMemo(() => (options?.length ? swapQualitiesOf(options) : ["1K", "2K", "4K"]), [options]);
   // BK1: the pictures in the place (every picture in use, in order) — one run per picture, its takes = Tries
   const pics = draft?.pictures;
@@ -73,7 +68,6 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
   const reading = options === null || (settings.shape === "picture" && places.some((p) => sizeOf(p.url) === undefined));
   const unsized = sized.findIndex((x) => !x.size);
   const blocked =
-    (carousel && !places.length ? "Add the carousel's slides" : null) ??
     swapBlocked(places[0] ?? null, draft?.characterId ?? null, her, character?.name ?? null) ??
     (reading ? "Reading the sizes…" : unsized >= 0 ? `Seedream has no ${settings.quality} size in that shape${places.length > 1 ? ` (picture ${unsized + 1})` : ""}` : null);
   // the place's count, read by a drop before the page draws again (several land one after the other)
@@ -84,7 +78,7 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
 
   /** one run on its way: false = refused (no run was made: its try goes, and the rest of the press stops there) */
   const send = async (body: ReturnType<typeof swapBody>, takes: number): Promise<boolean> => {
-    add({ id: body.id, at: Date.now(), model: body.studio.model, template: null, original: null, takes, ...(body.studio.carousel ? { set: body.studio.carousel } : {}) });
+    add({ id: body.id, at: Date.now(), model: CHARACTER_SWAP, template: null, original: null, takes });
     select(`${body.id}#1`);
     const no = await startSwap(body as unknown as Record<string, unknown>);
     if (!no) return true;
@@ -99,8 +93,7 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
     const look = readStoredLook(character?.settings?.look);
     const given = sized.map((x) => ({ place: x.place, size: x.size! }));
     const base = { characterId: draft.characterId!, her, tries, settings, look };
-    // CB1: a Carousel press = the same runs, one set for all of them
-    const bodies = carousel ? carouselPressBodies(given, base, () => crypto.randomUUID(), crypto.randomUUID()) : swapPressBodies(given, base, () => crypto.randomUUID());
+    const bodies = swapPressBodies(given, base, () => crypto.randomUUID());
     setSending({ done: 0, of: bodies.length });
     try {
       for (const [i, body] of bodies.entries()) {
@@ -112,7 +105,7 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
     }
   };
 
-  const full = carousel ? bulkFull("slides", CAROUSEL_NAME) : bulkFull("pictures");
+  const full = bulkFull("pictures");
   /** BK1: the place's drop contract — a picture ADDS (after the others); one already there stays where it is; a full
    *  place says so. `room` = how many more it takes (Put N in the bar lands that many). */
   const receive = (pic: StudioPic, put: (pic: StudioPic) => void): boolean => {
@@ -149,12 +142,10 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
         look: readStoredLook(i.look),
         reuse,
         from: { runId: view.id, take, no },
-        // CB1: a slide of a carousel swapped again stays that slide of its set
-        ...(isCarouselEngine(st?.model) ? { engine: CAROUSEL_ENGINE, carousel: readCarouselStamp(view.studio) } : {}),
       }),
       1,
     );
   };
 
-  return { engine, carousel, settings, qualities, places, her, price: bulkSwapUsd(Math.max(1, places.length), tries, settings.match), tries: places.length * Math.max(1, tries), blocked, sending, generate, swapAgain, receive, room };
+  return { settings, qualities, places, her, price: bulkSwapUsd(Math.max(1, places.length), tries, settings.match), tries: places.length * Math.max(1, tries), blocked, sending, generate, swapAgain, receive, room };
 }

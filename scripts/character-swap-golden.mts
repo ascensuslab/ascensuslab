@@ -32,9 +32,11 @@
 //      the Video Studio; its draft (the picture and its marks) and its tries read back (kept in the browser like
 //      Keyframe's, whose key is unchanged); the bar is the drawing surface (MarkCanvas, markedFile — the removed Edit
 //      page's, now draw/); its try's Next row (lib/studio/marks.ts: scripts/draw-golden.mts)
-//   CB the Carousel engine (CB1, 2026-12-01): its id and menu row, a press = one Character swap run per slide stamped with
-//      ONE set (params.studio.carousel), the stamp read back, the set in slide order, the zip's names, the hand-off and the
-//      /studio/carousel redirect, the top bar without Carousels, no Open in Studio for a builtin:carousel row
+//   CB the Carousel engine (CB2, 2026-12-01 — the Nano Banana carousel; CB1's swap-per-slide checks replaced): its id (not
+//      a Character swap) and menu row and pane, the positions (CR1's seven, DEFAULT_PLAN), the plan body, the bar's state
+//      kept, the blocked words, the price, the press (ONE builtin:carousel run, CR1's inputs, the Studio's stamp), a CB1
+//      run still a Character swap try, Again, the slides in plan order, the zip's names, the hand-offs (Trending →
+//      Character swap), the /studio/carousel redirect, the top bar, History's Open in Studio
 //   npm run character-swap:golden        exit 0 = all passed; otherwise the failures, exit 1
 import { definition, SWAP_DEPTH, SWAP_MODEL, SWAP_NEON, SWAP_SAM } from "@/lib/characterSwap/definition";
 import { ARIA_SWAP_LOOK, LOOK_KEYS, SEED_LOOKS, checkLook, lookOf, readStoredLook } from "@/lib/characterSwap/look";
@@ -492,7 +494,7 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: url \? \(\) => 
     "K the picture place takes several (ST1's Put N in the bar lands them all): a drop ADDS after the others");
   const bar = readFileSync("src/components/studio/play/source/useBar.tsx", "utf8");
   ok(/const room = first\.place\?\.many \? first\.place\.room\?\.\(\) : undefined;/.test(bar) && /items\.slice\(0, Math\.max\(0, room\.left\)\)/.test(bar), "K Put N in the bar lands as many as the place has room for, and says the rest stayed out");
-  ok(/key: `place:\$\{pic\.url\}`/.test(pics) && /Drop more \$\{what\}s/.test(pics) && /count: items\.length \? countOf\(items\.length, what\) : null/.test(pics) && /onTag: frame && !slides \? onFrame\(pic\) : null/.test(pics),
+  ok(/key: `place:\$\{pic\.url\}`/.test(pics) && /Drop more \$\{what\}s/.test(pics) && /count: items\.length \? countOf\(items\.length, what\) : null/.test(pics) && /onTag: frame \? onFrame\(pic\) : null/.test(pics),
     "K the panel: a tile per picture (its Frame tag picks another frame), then \"Drop more pictures\" with the count, then her three");
   // the strip pages back (a bulk press fills the first page fast) and ?open= puts an older run in the strip
   const runsSrc = readFileSync("src/components/studio/play/useStudioRuns.ts", "utf8");
@@ -503,96 +505,158 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: url \? \(\) => 
   ok(/addTry\(t\.model \? t : \{ \.\.\.t, model: d\.model \}\);/.test(page) && opened.id === "r1" && opened.at === Date.parse("2026-11-01T10:00:00Z") && opened.model === CHARACTER_SWAP,
     "K ?open=<run> puts that run in the strip as a try (its stamp's model; the opened draft's when it has none)");
 }
-// ── CB1 (2026-12-01, the owner: "i think we should move the carousel to a engine inside image studio" → "yeah lets just do
-// that"): the Carousel engine = Character swap in bulk over a carousel's slides, its runs ONE set ──
+// ── CB2 (2026-12-01, the owner: "It was supposed to be Nanobanana 2.0 dev with my specific prompts"; "after the swap, you
+// put that picture in the carousel, and then in the carousel you select different positions"; "For now, just put those
+// that we had before"): the Carousel engine = the Nano Banana carousel (builtin:carousel), one picture → her positions ──
 {
   const cs = await import("@/lib/studio/characterSwap");
   const ce = await import("@/lib/studio/carouselEngine");
+  const ct = await import("@/lib/carousel/types");
   const { tryOfRun } = await import("@/components/studio/play/useStudioRuns");
   const { customRows } = await import("@/components/studio/play/engineCustom");
+  const { carouselDraftOf, withCarousel, carouselIn } = await import("@/components/studio/play/carousel/useCarousel");
   const { destOf, STRIP_GROUPS, STRIP_TABS } = await import("@/components/shell/dest");
   const { studioTargetOf, studioTargetOfRun } = await import("@/components/studio/fromRow");
-  const SET = "0b9c2f4e-1a2b-4c3d-8e9f-001122334455";
-  // the engine: its own id, Character swap's recipe (every "picture Character swap" place takes both), its menu row
-  ok(cs.CAROUSEL_ENGINE === "custom:carousel" && cs.isCarouselEngine(cs.CAROUSEL_ENGINE) && !cs.isCarouselEngine(CHARACTER_SWAP) && cs.isCharacterSwap(cs.CAROUSEL_ENGINE) && cs.isCharacterSwap(CHARACTER_SWAP) && !cs.isCharacterSwap("custom:character-swap-video"),
-    "CB the engine: custom:carousel, a Character swap (its recipe), told apart by isCarouselEngine; the video swap is neither");
+  const { manualRowOf } = await import("@/components/trending/copy/DoManually");
+  const { definition: carouselDef } = await import("@/lib/workflows/builtins/carousel");
+  const { SETTINGS: CAROUSEL_SETTINGS } = await import("@/lib/recipes/carousel");
+  const RUN = "8d2a0000-0000-4000-8000-0000000000aa";
+  // the engine: its own id, NOT a Character swap any more
+  ok(cs.CAROUSEL_ENGINE === "custom:carousel" && cs.isCarouselEngine(cs.CAROUSEL_ENGINE) && !cs.isCharacterSwap(cs.CAROUSEL_ENGINE) && cs.isCharacterSwap(CHARACTER_SWAP) && !cs.isCarouselEngine(CHARACTER_SWAP),
+    "CB the engine: custom:carousel is the Carousel, isCharacterSwap(custom:carousel) is false again");
   const rows = customRows("image");
-  ok(JSON.stringify(rows.map((r) => [r.id, r.name, r.tag])) === JSON.stringify([[CHARACTER_SWAP, "Character swap", "Her, in your picture"], ["custom:carousel", "Carousel", "Her, in a whole carousel"]]) &&
-    rows[1].price === `≈ ${usd(swapPressUsd(1))} a slide` && customRows("video").every((r) => r.id !== "custom:carousel"),
-    "CB the Engine menu's Custom: Carousel right after Character swap, \"Her, in a whole carousel\", ≈ one swap a slide; the Image Studio's only");
-  // the press: one Character swap body per slide, in order, each stamped with the ONE set and its slide
-  const s1 = { url: "https://storage.ascensuslab.com/u/c/s1.jpg", kind: "image" as const, label: "Slide 1/3", from: "Trending" };
-  const s2 = { ...s1, url: "https://storage.ascensuslab.com/u/c/s2.png", label: "Slide 2/3" };
-  const s3 = { ...s1, url: "https://storage.ascensuslab.com/u/c/s3.jpg", label: "Slide 3/3" };
-  const herC = { face: "f", bust: "b", body: "y" };
-  const settingsC = readSwapSettings({});
-  let n = 0;
-  const bodiesC = ce.carouselPressBodies([{ place: s1, size: "1728*2304" }, { place: s2, size: "1728*2304" }, { place: s3, size: "2304*1728" }], { characterId: "c", her: herC, tries: 2, settings: settingsC }, () => `id-${++n}`, SET);
-  ok(bodiesC.length === 3 && JSON.stringify(bodiesC.map((b) => b.inputs.place)) === JSON.stringify([s1.url, s2.url, s3.url]) && JSON.stringify(bodiesC.map((b) => b.id)) === JSON.stringify(["id-1", "id-2", "id-3"]),
-    "CB a press: one run per slide, in the place's order");
-  ok(bodiesC.every((b, i) => b.studio.model === "custom:carousel" && JSON.stringify(b.studio.carousel) === JSON.stringify({ set: SET, slide: i + 1, of: 3 }) && b.studio.swap.tries === 2 && b.inputs.takes === 2),
-    "CB every run of the press: the Carousel's stamp, ONE set, its slide (1-based) of 3; its takes = Tries");
-  const plain = swapBody({ id: "id-2", place: s2, characterId: "c", her: herC, size: "1728*2304", tries: 2, settings: settingsC });
-  ok(JSON.stringify(bodiesC[1].inputs) === JSON.stringify(plain.inputs) && plain.studio.model === CHARACTER_SWAP && !("carousel" in plain.studio) && plain.note === "Studio · Character swap" && bodiesC[1].note === "Studio · Carousel · slide 2 of 3",
-    "CB a slide's inputs are Character swap's to the byte (the same route, the same workflow, no new paid step); a plain swap has no set");
-  ok(Math.abs(cs.bulkSwapUsd(3, 2, "body") - 3 * swapPressUsd(2, "body")) < 1e-9 && cs.bulkFull("slides", cs.CAROUSEL_NAME) === "Carousel takes at most 20 slides at once. Remove one first.",
-    "CB the price = per slide × slides (× tries in each press's price); at most 20 slides");
-  // the stamp read back (a pure reader; an old run without it, or a bad one, reads as no set)
-  ok(JSON.stringify(ce.readCarouselStamp({ carousel: { set: SET.toUpperCase(), slide: 2, of: 5 } })) === JSON.stringify({ set: SET, slide: 2, of: 5 }) &&
-    ce.readCarouselStamp({ model: CHARACTER_SWAP, swap: { tries: 1 } }) === null && ce.readCarouselStamp(null) === null && ce.readCarouselStamp({ carousel: { set: "x", slide: 1, of: 2 } }) === null &&
-    ce.readCarouselStamp({ carousel: { set: SET, slide: 6, of: 5 } }) === null && ce.readCarouselStamp({ carousel: { set: SET, slide: 0, of: 5 } }) === null,
-    "CB the set stamp read back: params.studio.carousel { set, slide, of }; an old run, a bad id or a slide out of range → no set");
-  const tr = tryOfRun("r2", "2026-12-01T15:00:00Z", { studio: bodiesC[1].studio as never });
-  ok(tr.model === "custom:carousel" && tr.takes === 2 && JSON.stringify(tr.set) === JSON.stringify({ set: SET, slide: 2, of: 3 }) && tryOfRun("r9", "2026-12-01T15:00:00Z", { studio: plain.studio as never }).set === undefined,
-    "CB a run read into the strip carries its set (the tile's \"S 2/3\"); a plain swap's none");
-  ok(ce.placeSlideTag(1, 5) === "Slide 2/5" && ce.stripSlideTag({ slide: 2, of: 5 }) === "S 2/5", "CB the tags: \"Slide 2/5\" in the bar (by its place), \"S 2/5\" on its tile");
-  // the set in slide order from the strip's tries (newest run of a slide first; a missing slide → k of n loaded)
-  const tries = [
-    { id: "a3", at: 30, set: { set: SET, slide: 3, of: 4 } }, { id: "a1", at: 10, set: { set: SET, slide: 1, of: 4 } }, { id: "x", at: 40, set: { set: "other", slide: 1, of: 2 } },
-    { id: "a1b", at: 50, set: { set: SET, slide: 1, of: 4 } }, { id: "p", at: 60 },
-  ];
-  const setV = ce.carouselSetOf(tries, SET)!;
-  ok(setV.of === 4 && setV.loaded === 2 && JSON.stringify(setV.slides.map((s) => s.runs)) === JSON.stringify([["a1b", "a1"], [], ["a3"], []]) && ce.carouselSetOf(tries, "none") === null,
-    "CB the set: its slides in slide order (a Swap again of a slide = its newer run), 2 of 4 loaded; another set's and a plain try left out");
-  const doneIds = new Set(["a1"]);
-  ok(ce.slideRunOf(setV.slides[0], null, (id) => doneIds.has(id)) === "a1" && ce.slideRunOf(setV.slides[0], "a1b", () => false) === "a1b" && ce.slideRunOf(setV.slides[1], null, () => true) === null && ce.slideRunOf(setV.slides[2], null, () => false) === "a3",
-    "CB a slide shows: the run on show when it is one of the slide's, else its newest made, else its newest");
-  // the zip: the made slides in slide order, slide-01.<its own extension> (the original files)
-  ok(JSON.stringify(ce.carouselZipFiles([{ slide: 3, url: "https://s/x/c.PNG?v=1" }, { slide: 1, url: "https://s/x/a.jpg" }, { slide: 10, url: "https://s/x/j.webp" }])) ===
-    JSON.stringify([{ url: "https://s/x/a.jpg", name: "slide-01.jpg" }, { url: "https://s/x/c.PNG?v=1", name: "slide-03.png" }, { url: "https://s/x/j.webp", name: "slide-10.webp" }]),
-    "CB Download carousel: slide-01.jpg, slide-03.png, slide-10.webp — in slide order, each file's own extension (never re-encoded)");
-  const zipSrc = readFileSync("src/components/studio/play/swap/CarouselSet.tsx", "utf8");
-  ok(/await zipFiles\(files, `carousel-\$\{set\.slice\(0, 8\)\}`\)/.test(zipSrc) && /const files = carouselZipFiles\(made\);/.test(zipSrc), "CB the zip goes through lib/zip's zipFiles (the files as stored)");
-  // the hand-offs and the redirect
-  ok(ce.carouselHandoffHref("-100:77", "c-elena") === "/studio/images?engine=carousel&carousel=-100%3A77&for=c-elena" && ce.carouselHandoffHref("-100:77#3") === "/studio/images?engine=carousel&carousel=-100%3A77" &&
-    ce.carouselHandoffHref(null) === "/studio/images?engine=carousel" && ce.handedCarousel("-100:77#2") === "-100:77" && ce.handedCarousel("bad id!") === null && ce.handedCarousel(null) === null,
-    "CB the hand-off: /studio/images?engine=carousel&carousel=<Trending id>&for=<her> (a picture's #n dropped: the whole post)");
-  ok(ce.carouselRedirectOf({ photo: "trending:-100:77#2", for: "4f7c1e2a-0000-4000-8000-000000000001" }) === "/studio/images?engine=carousel&carousel=-100%3A77&for=4f7c1e2a-0000-4000-8000-000000000001" &&
-    ce.carouselRedirectOf({ photo: "history:abc" }) === "/studio/images?engine=carousel" && ce.carouselRedirectOf({}) === "/studio/images?engine=carousel",
-    "CB /studio/carousel → 307 to the Carousel engine: a Trending post comes along as the carousel, `for` too; anything else lands on the empty engine");
+  ok(JSON.stringify(rows.map((r) => [r.id, r.name, r.tag, r.price])) === JSON.stringify([[CHARACTER_SWAP, "Character swap", "Her, in your picture", `≈ ${usd(swapPressUsd(1))}`], ["custom:carousel", "Carousel", "Her positions from one picture", "≈ $0.028 a slide"]]) &&
+    customRows("video").every((r) => r.id !== "custom:carousel"),
+    "CB the Engine menu's Custom: Carousel right after Character swap, \"Her positions from one picture\", ≈ $0.028 a slide; the Image Studio's only");
+  const pane = readFileSync("src/components/studio/play/engineCustom.tsx", "utf8");
+  ok(ce.CAROUSEL_WORDS.paneLine === "Put in a picture of her: a Character swap result or one of her pictures." && /export function CarouselDetail\(\)/.test(pane) && /The reading · once/.test(pane) && /One edit per slide/.test(pane),
+    "CB its pane: the picture it takes, the read once (≈ $0.004) and one Nano Banana 2 edit per slide");
+  // the positions: CR1's seven, in its order and words, DEFAULT_PLAN on start
+  const p0 = ce.DEFAULT_PLAN_STATE;
+  ok(JSON.stringify(ce.positionsOf(p0).map((x) => [x.style, x.name, x.on, x.n])) === JSON.stringify([["now", "Now", true, 2], ["big", "Big", true, 2], ["moment", "Moment", true, 2], ["pro", "Pro", true, 2], ["angle", "Angle", false, 2], ["spot", "Spot", false, 2], ["prop", "Prop", false, 2]]) &&
+    JSON.stringify(ce.planOf(p0)) === JSON.stringify(ct.DEFAULT_PLAN) && ce.slideCountOf(p0) === 8,
+    "CB the positions: now · big · moment · pro (on) · angle · spot · prop (off), × 2 — DEFAULT_PLAN, 8 slides");
+  let p1 = ce.stepPlan(ce.stepPlan(p0, "pro", 1), "now", 1);
+  p1 = ce.togglePlan(p1, "angle");
+  ok(JSON.stringify(ce.planOf(p1)) === JSON.stringify({ styles: ["now", "big", "moment", "pro", "angle"], perStyle: 2, counts: { pro: 3 } }) && ce.slideCountOf(p1) === 11 && p1.counts.now === 2,
+    "CB the plan body: pro 3 + angle on → { styles …, perStyle 2, counts { pro: 3 } }, 11 slides; now stays ≤ 2");
+  ok(ce.stepPlan(p0, "big", -1).counts.big === 1 && ce.stepPlan(ce.stepPlan(p0, "big", -1), "big", -1).counts.big === 1 && ce.planOf(CB_ALL_OFF(ce)) === null && ce.positionsOf(p0)[0].canInc === false,
+    "CB the counts: 1–6 (now ≤ 2); every style off = no plan");
+  // the page keeps it under its engine id (values only), so the other engines' pictures stay
+  const pic = { url: "https://storage.ascensuslab.com/u/x/her.jpg", kind: "image" as const, label: "Try 4", from: "Character swap" };
+  const st = { picture: pic, plan: p1, face: "f-2" };
+  const kept = ce.carouselSettingsOf(st);
+  ok(Object.values(kept).every((v) => ["string", "number", "boolean"].includes(typeof v)) && JSON.stringify(ce.carouselStateOf(kept)) === JSON.stringify(st) &&
+    JSON.stringify(ce.carouselStateOf(undefined)) === JSON.stringify(ce.emptyCarousel()),
+    "CB the bar's state kept in the page as values (her picture, the positions, her face) and read back the same");
+  const d0 = { ...newDraft(), pictures: [{ ...pic, url: "https://storage.ascensuslab.com/u/x/other.jpg" }] };
+  const d1 = withCarousel(d0, (s) => ({ ...s, picture: pic }));
+  ok(carouselIn(d1).picture?.url === pic.url && d1.pictures.length === 1 && d1.pictures[0].url.endsWith("other.jpg"), "CB her picture is the Carousel's own place (the page's other pictures stay)");
+  // blocked words
+  ok(ce.carouselBlocked({ characterId: null, picture: pic, face: "f", slides: 8 }) === "Pick her first" && ce.carouselBlocked({ characterId: "c", picture: null, face: "f", slides: 8 }) === "Put her picture in first" &&
+    ce.carouselBlocked({ characterId: "c", picture: pic, face: null, slides: 8 }) === "She has no face picture: add one on her page" && ce.carouselBlocked({ characterId: "c", picture: pic, face: "f", slides: 0 }) === "Pick at least one position" &&
+    ce.carouselBlocked({ characterId: "c", picture: pic, face: "f", slides: 8 }) === null,
+    "CB Generate blocked, with its words: no her, no picture, no face, no position");
+  // the price: the dry run's rate, else $0.028 a slide + the read ≈ $0.004
+  ok(Math.abs(ce.carouselPriceOf({ n: 8 }).usd - (8 * 0.028 + 0.004)) < 1e-9 && usd(ce.carouselPriceOf({ n: 8 }).usd) === "$0.23" && Math.abs(ce.carouselPriceOf({ n: 8, rate: 0.03 }).usd - 0.244) < 1e-9 &&
+    ce.slideRateFromEstimate({ steps: [{ key: "read", usd: 0.004 }, { key: "edit", kind: "model", usd: 0.224 }] }, 8) === 0.028,
+    "CB the price: 8 slides ≈ $0.23 (8 × $0.028 + the read); the dry run's per-slide rate when it answers");
+  // the face: ★ first, the chosen one when still hers
+  const faces = [{ id: "f-1", url: "u1", is_default: false, sort: 0 }, { id: "f-2", url: "u2", is_default: true, sort: 1 }];
+  ok(ce.faceIdOf(faces, null) === "f-2" && ce.faceIdOf(faces, "f-1") === "f-1" && ce.faceIdOf(faces, "gone") === "f-2" && ce.faceIdOf([], null) === null && ce.faceThumbsOf(faces, null)[0].id === "f-2",
+    "CB her face: her ★ default unless another of hers is picked; ★ first");
+  // the press: ONE builtin:carousel run, CR1's four inputs, the Studio's stamp
+  const plan1 = ce.planOf(p1)!;
+  const { ref, body } = ce.carouselRunBody({ picture: pic, characterId: "c-1", faceAssetId: "f-2", plan: plan1 }, RUN);
+  ok(ref === "builtin:carousel" && JSON.stringify(body.inputs) === JSON.stringify({ photo: pic.url, characterId: "c-1", faceAssetId: "f-2", plan: plan1 }) && body.characterId === "c-1" && body.id === RUN && body.note === "Studio · Carousel",
+    "CB a press: ONE run of builtin:carousel with CR1's four inputs { photo, characterId, faceAssetId, plan }");
+  ok(JSON.stringify(body.studio) === JSON.stringify({ v: 1, model: "custom:carousel", prompt: "", pictures: [pic], settings: { plan: plan1 }, characterId: "c-1", template: null, edited: false }) && !("swap" in body.studio),
+    "CB the stamp: params.studio { model custom:carousel, the picture, settings { plan } } — no swap part");
+  ok(CAROUSEL_SETTINGS.slideModel === "google/nano-banana-2/edit-developer" && CAROUSEL_SETTINGS.resolution === "1k" && CAROUSEL_SETTINGS.aspectRatio === "3:4" &&
+    carouselDef.steps.find((s) => s.key === "edit")?.with?.model === "google/nano-banana-2/edit-developer",
+    "CB the recipe and the outline untouched: Nano Banana 2 edit-developer, 1k, 3:4");
+  const route = readFileSync("src/app/api/workflows/_lib/handlers.ts", "utf8");
+  ok(/const meta: RunStartMeta = \{ source: "studio", \.\.\.\(isObj\(stCtx\) \? \{ studio: stCtx \} : \{\}\) \};\n    return startRun\(d, user, admin, \{ body, ref, find: \(\) => findWorkflow\(d, admin, user\.id, ref\), meta \}\);/.test(route),
+    "CB the existing run route keeps the Studio's page (params.studio) — no new route");
+  // the stamp read back: a Carousel try; a CB1 run (custom:carousel WITH a swap part) is a Character swap try
+  ok(ce.isCarouselRun(body.studio) && !ce.isCarouselRun({ model: "custom:carousel", swap: { tries: 1 } }) && !ce.isCarouselRun({ model: CHARACTER_SWAP }) && !ce.isCarouselRun(null),
+    "CB isCarouselRun: the Carousel's model with no swap part");
+  const tNew = tryOfRun(RUN, "2026-12-01T23:30:00Z", { studio: body.studio as never });
+  const cb1 = { v: 1, model: "custom:carousel", prompt: "", pictures: [pic], settings: {}, characterId: "c", template: null, edited: false, swap: { tries: 2 }, carousel: { set: RUN, slide: 2, of: 3 } };
+  const tOld = tryOfRun("r-cb1", "2026-12-01T15:40:00Z", { studio: cb1 as never });
+  ok(tNew.model === "custom:carousel" && tNew.takes === undefined && tOld.model === CHARACTER_SWAP && tOld.takes === 2 && !("set" in tOld),
+    "CB a Carousel run is ONE try; a CB1 run (swap-stamped) reads as a Character swap try with its takes");
+  // a run back in the bar (Again, a tap, ?open=, History's Open in Studio)
+  const back = carouselDraftOf(newDraft(), { inputs: body.inputs, studio: body.studio });
+  ok(!!back && back.model === "custom:carousel" && back.characterId === "c-1" && JSON.stringify(carouselIn(back)) === JSON.stringify({ picture: { ...pic }, plan: p1, face: "f-2" }) &&
+    carouselDraftOf(newDraft(), { inputs: { photo: "" } }) === null,
+    "CB Again: the same picture, positions and face back in the bar, on the Carousel engine");
+  const unstamped = carouselDraftOf(newDraft(), { inputs: { photo: pic.url, characterId: "c-9", plan: { styles: ["pro"], perStyle: 4 } } });
+  ok(!!unstamped && carouselIn(unstamped).plan.on.pro && !carouselIn(unstamped).plan.on.now && carouselIn(unstamped).plan.counts.pro === 4 && carouselIn(unstamped).picture?.label === "From the run",
+    "CB an older carousel run (no stamp) opens too: its picture and plan from its inputs");
+  // the run read back: slides in plan order, each tagged by its position; states
+  const plannedSlides = [{ style: "now", n: 1, sentence: "s1" }, { style: "pro", n: 2, sentence: "s2" }, { style: "angle", n: 1, sentence: "s3" }];
+  const view = {
+    status: "running", inputs: body.inputs, error: null,
+    steps: [
+      { key: "read", status: "done", mapIndex: null }, { key: "plan", status: "done", mapIndex: null, outputs: { slides: plannedSlides } },
+      { key: "edit", status: "done", mapIndex: 2, outputs: { image: "https://s/x/c.PNG?v=1" } }, { key: "edit", status: "running", mapIndex: 1 },
+      { key: "edit", status: "failed", mapIndex: 0, error: "content policy: declined" },
+    ],
+  };
+  const rv = ce.carouselRunOf(view);
+  ok(JSON.stringify(rv.slides.map((s) => [s.tag, s.state, s.url])) === JSON.stringify([["Now 1", "declined", null], ["Pro 2", "making", null], ["Angle 1", "made", "https://s/x/c.PNG?v=1"]]) && rv.made === 1 && rv.status === "running" && rv.read === "done",
+    "CB the slides in plan order (the plan step, the edit map by mapIndex), tagged \"Now 1\" · \"Pro 2\"; made / making / declined");
+  const early = ce.carouselRunOf({ status: "running", inputs: body.inputs, steps: [{ key: "read", status: "running", mapIndex: null }] });
+  ok(early.slides.length === 11 && early.slides.every((s) => s.state === "waiting") && early.read === "reading" && early.slides[8].tag === "Pro 3",
+    "CB before the plan step: the plan's slots, waiting, in order");
+  // the zip: her picture first, then the made slides in plan order (the original files)
+  ok(JSON.stringify(ce.carouselZipFiles("https://s/x/her.JPG", [{ state: "made", url: "https://s/x/a.jpg" }, { state: "failed", url: null }, { state: "made", url: "https://s/x/c.PNG?v=1" }])) ===
+    JSON.stringify([{ url: "https://s/x/her.JPG", name: "00-original.jpg" }, { url: "https://s/x/a.jpg", name: "slide-01.jpg" }, { url: "https://s/x/c.PNG?v=1", name: "slide-02.png" }]),
+    "CB Download carousel: 00-original, slide-01.jpg, slide-02.png — in plan order, each file's own extension (never re-encoded)");
+  const tryC = readFileSync("src/components/studio/play/carousel/CarouselTry.tsx", "utf8");
+  ok(/const files = carouselZipFiles\(r\.photo, r\.slides\);/.test(tryC) && /await zipFiles\(files, `carousel-try-\$\{no\}`\)/.test(tryC), "CB the zip goes through lib/zip's zipFiles (the files as stored)");
+  // the hand-offs: a Trending carousel → Character swap (swap first); /studio/carousel → 307
+  const own = (u: string) => u.startsWith("https://storage.ascensuslab.com/");
+  ok(ce.swapCarouselHref("-100:77", "c-elena") === "/studio/images?engine=character-swap&carousel=-100%3A77&for=c-elena" && ce.swapCarouselHref("-100:77#3") === "/studio/images?engine=character-swap&carousel=-100%3A77" &&
+    ce.handedCarousel("-100:77#2") === "-100:77" && ce.handedCarousel("bad id!") === null,
+    "CB a Trending carousel's \"make it with her\" → Character swap with the post's slides in order (swap first)");
+  ok(manualRowOf({ kind: "photo", id: "-100:77", index: 1 }, { id: "c-elena", name: "Elena" }).href === "/studio/images?engine=character-swap&carousel=-100%3A77&for=c-elena",
+    "CB Trending's Do manually on a post: the Character swap hand-off");
+  ok(ce.carouselRedirectOf({ photo: "trending:-100:77#2", for: "4f7c1e2a-0000-4000-8000-000000000001" }, own) === "/studio/images?engine=character-swap&carousel=-100%3A77&for=4f7c1e2a-0000-4000-8000-000000000001" &&
+    ce.carouselRedirectOf({ photo: `upload:${encodeURIComponent(pic.url)}` }, own) === `/studio/images?engine=carousel&photo=${encodeURIComponent(pic.url)}` &&
+    ce.carouselRedirectOf({ photo: "upload:https://evil.example/x.jpg" }, own) === "/studio/images?engine=carousel" &&
+    ce.carouselRedirectOf({ photo: "history:abc" }, own) === "/studio/images?engine=carousel" && ce.carouselRedirectOf({}, own) === "/studio/images?engine=carousel",
+    "CB /studio/carousel → 307: a Trending post → Character swap's hand-off; our own upload → the Carousel's place; anything else → the Carousel engine");
   const redirectSrc = readFileSync("src/app/(app)/studio/carousel/page.tsx", "utf8");
-  ok(/redirect\(carouselRedirectOf\(await searchParams\)\);/.test(redirectSrc) && !/CarouselMode/.test(redirectSrc), "CB the page is the redirect only (CR1's page removed)");
+  ok(/redirect\(carouselRedirectOf\(await searchParams, isOwnStorageUrl\)\);/.test(redirectSrc) && !/CarouselMode/.test(redirectSrc), "CB the page is the redirect only");
   const copied = ce.slidesOfCopy([{ url: "u1", kind: "image" }, { url: "v", kind: "video" }, { url: "u2", kind: "image" }, { url: "", kind: "image" }], 20);
   ok(JSON.stringify(copied.pics.map((p) => [p.url, p.label])) === JSON.stringify([["u1", "Slide 1/2"], ["u2", "Slide 2/2"]]) && copied.left === 0 &&
     ce.slidesOfCopy(Array.from({ length: 22 }, (_, i) => ({ url: `u${i}`, kind: "image" })), 20).left === 2,
-    "CB a post brought over: its pictures in order (videos left out), tagged by place, at most 20 (the rest counted)");
+    "CB a post brought over for Character swap: its pictures in order (videos left out), at most 20 (the rest counted)");
   // the page's seams
   const pageC = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
-  ok(/eng === "carousel" && studio === "image" \? CAROUSEL_ENGINE : null/.test(pageC) && /carouselId = engine === CAROUSEL_ENGINE \? handedCarousel\(q\.get\("carousel"\)\) : null;/.test(pageC) &&
-    /body: JSON\.stringify\(\{ id, media: "all" \}\)/.test(pageC) && !/href="\/studio\/carousel"/.test(pageC),
-    "CB the Image Studio: ?engine=carousel picks it, ?carousel= copies the post (free) into the place in order; the header's Carousel link is gone");
-  ok(/\{t\.set \? <span className="cs-stag">\{stripSlideTag\(t\.set\)\}<\/span> : null\}/.test(pageC) && /if \(bulkBar \|\| t\.set\) return;/.test(pageC) && /set=\{setSection\}/.test(pageC),
-    "CB the strip: a slide's tile tagged \"S i/n\"; a tap on it only shows it; its try opens the Carousel section");
-  const pressC = readFileSync("src/components/studio/play/swap/useSwapPress.ts", "utf8");
-  ok(/const bodies = carousel \? carouselPressBodies\(given, base, \(\) => crypto\.randomUUID\(\), crypto\.randomUUID\(\)\) : swapPressBodies\(given, base, \(\) => crypto\.randomUUID\(\)\);/.test(pressC) &&
-    /const settings = readSwapSettings\(draft\?\.settings\[engine\]\);/.test(pressC),
-    "CB the press: one new set per press; the Carousel keeps its own settings (under its engine id)");
-  // the strip: no Carousels tab; /studio/carousel lights the Studio; a carousel slide's row opens nothing (the page is gone)
+  ok(/eng === "carousel" && studio === "image" \? CAROUSEL_ENGINE : null/.test(pageC) && /carouselId = engine === CHARACTER_SWAP \? handedCarousel\(q\.get\("carousel"\)\) : null;/.test(pageC) &&
+    /if \(!wantCarousel \|\| !swapOn\) return;/.test(pageC) && /model: CHARACTER_SWAP, pictures: pics\.map\(\(p\) => picUsed\(p, true\)\)/.test(pageC),
+    "CB the Image Studio: ?engine=carousel picks it; ?engine=character-swap&carousel= copies the post into Character swap's place in order");
+  ok(/if \(carouselOn\) return void \(!carousel\.blocked && !carousel\.sending && side\.showOutput\(\), carousel\.generate\(\)\);/.test(pageC) &&
+    /onUseInCarousel=\{studio === "image" \? \(url\) => toCarousel\(url, `Try \$\{shownNo\}`, SWAP_NAME\) : undefined\}/.test(pageC) && (pageC.match(/Use in Carousel/g) ?? []).length >= 1 &&
+    /v\.workflow\.slug === "carousel" \|\| isCarouselRun\(v\.studio\)/.test(pageC),
+    "CB the page: Generate runs the Carousel's press; Use in Carousel on a swap try and a picture try; ?open= of a carousel run");
+  const pressS = readFileSync("src/components/studio/play/swap/useSwapPress.ts", "utf8");
+  ok(!/carouselPressBodies|CAROUSEL_ENGINE/.test(pressS) && /const settings = readSwapSettings\(draft\?\.settings\[CHARACTER_SWAP\]\);/.test(pressS), "CB CB1's swap-per-slide press is gone from Character swap");
+  // the top bar, History / the lightbox
   ok(!STRIP_TABS.some((t) => t.href === "/studio/carousel") && JSON.stringify(STRIP_GROUPS.map((g) => g.label)) === JSON.stringify(["Trending Hub", "Studio", "Media", "Playground"]) && destOf("/studio/carousel") === "studio",
     "CB the top bar: Trending Hub · Studio · Media · Playground; /studio/carousel lights Studio");
-  ok(studioTargetOfRun({ id: "8d2a0000-0000-4000-8000-0000000000aa", slug: "builtin:carousel", batch: false }) === null &&
-    studioTargetOf({ id: "8d2a0000-0000-4000-8000-0000000000ab", params: { workflow: { runId: "8d2a0000-0000-4000-8000-0000000000aa" } } } as never, { workflowRef: "builtin:carousel" }) === null,
-    "CB History / the lightbox: a builtin:carousel row or run has no Open in Studio (History's own run page still shows the set)");
+  const byRun = studioTargetOfRun({ id: RUN, slug: "builtin:carousel", batch: false });
+  const byRow = studioTargetOf({ id: "8d2a0000-0000-4000-8000-0000000000ab", params: { workflow: { runId: RUN } } } as never, { workflowRef: "builtin:carousel" });
+  ok(byRun?.href === `/studio/images?open=${RUN}` && byRow?.href === `/studio/images?open=${RUN}` && byRun?.label === "Open in Studio",
+    "CB History / the lightbox: a builtin:carousel run or slide opens the Image Studio's Carousel (?open=<run>)");
+}
+function CB_ALL_OFF(ce: typeof import("@/lib/studio/carouselEngine")) {
+  let p = ce.DEFAULT_PLAN_STATE;
+  for (const s of ["now", "big", "moment", "pro"] as const) p = ce.togglePlan(p, s);
+  return p;
 }
 if (fails.length) {
   console.error(`character-swap golden: ${fails.length} failed, ${pass} passed`);
