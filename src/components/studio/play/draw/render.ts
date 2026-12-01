@@ -1,8 +1,9 @@
-// The marked copy the model gets: the picture's own pixels with the marks and the pictures put on top painted in, as
-// a JPEG. Drawn in the browser (a canvas at the picture's size) from our storage's copies, fetched with a cache-busting
-// query so the answer carries CORS headers (lib/download.ts' recipe) and the canvas can be read back. Browser only.
+// The drawn picture (the Draw tool's Save, DT1): the picture's own pixels with the marks and the pictures put on top
+// painted in, as a JPEG — the same marks the surface shows (a pen stroke: the same smooth path, its pressure's widths).
+// Drawn in the browser (a canvas at the picture's size) from our storage's copies, fetched with a cache-busting query so
+// the answer carries CORS headers (lib/download.ts' recipe) and the canvas can be read back. Browser only.
 
-import { MARK_FONT, arrowHead, boxOf, fontOf, strokeOf, type Mark } from "@/lib/edit/edit";
+import { MARK_FONT, arrowHead, boxOf, brushPieces, fontOf, strokeOf, type Mark } from "@/lib/studio/marks";
 
 /** browsers refuse canvases past about this many pixels (iOS Safari: 4096 × 4096); a bigger picture is drawn smaller */
 const MAX_PIXELS = 16_000_000;
@@ -31,11 +32,10 @@ export function drawMarks(ctx: CanvasRenderingContext2D, marks: readonly Mark[],
     ctx.fillStyle = m.c;
     ctx.lineWidth = lw;
     if (m.t === "brush") {
-      ctx.beginPath();
-      ctx.moveTo(m.p[0], m.p[1]);
-      for (let i = 2; i + 1 < m.p.length; i += 2) ctx.lineTo(m.p[i], m.p[i + 1]);
-      if (m.p.length === 2) ctx.lineTo(m.p[0] + 0.1, m.p[1]);
-      ctx.stroke();
+      for (const piece of brushPieces(m.p, m.q, lw)) {
+        ctx.lineWidth = piece.w;
+        ctx.stroke(new Path2D(piece.d));
+      }
     } else if (m.t === "rect") {
       const b = boxOf(m);
       ctx.strokeRect(b.x, b.y, b.w, b.h);

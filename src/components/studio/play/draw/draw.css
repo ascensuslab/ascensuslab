@@ -1,28 +1,58 @@
-/* DT1 · Draw: the Edit page's drawing surface (components/edit/edit.css, loaded with it) in the Studio's bar, as big as
-   the bar allows: the block takes the bar's height left under the engine row, the tools in one strip of icons over the
-   picture. On the phone the Edit page's own touch rows apply. Tokens only (src/app/hairline.css). */
+/* DT1 · Draw: the drawing surface in the Studio's bar (its rules came from the Edit page's edit.css, which DT1 removed),
+   as big as the bar allows: the block takes the bar's height left under the engine row, the tools one strip of icons
+   over the picture. On the phone the touch sizes (36 px) and two rows. Tokens only (src/app/hairline.css). */
 
 .dr-block{flex:1 1 0;min-height:440px;display:flex;flex-direction:column}
-.dr-surface{flex:1;min-height:0;display:flex;flex-direction:column;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--m-edge-2);overflow:hidden}
-.dr-surface .ed-draw{flex:1;min-height:0}
-.dr-surface .ed-tools .lb,.dr-surface .ed-tools .sp{display:none}
-.dr-surface .ed-stage{padding:10px}
-.dr-surface .ed-acts .bp-hbtn svg,.dr-surface .ed-addpic svg{flex:none}
+.dr-box{flex:1;min-height:0;display:flex;flex-direction:column;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--m-edge-2);overflow:hidden}
+.dr-draw{flex:1;min-height:0;display:flex;flex-direction:column}
+
+/* the tools: Move · Box · Circle · Arrow · Pen · Text | Picture | the colour | three widths | Undo · Redo · Clear · × */
+.dr-tools{flex:none;display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding:6px;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.dr-seg button{width:28px;padding:0;gap:6px}
+.dr-seg button svg{flex:none}
+.dr-seg.sizes button{width:24px}
+.dr-seg .dot{display:block;border-radius:50%;background:currentColor}
+.dr-seg .dot.s{width:4px;height:4px}
+.dr-seg .dot.m{width:7px;height:7px}
+.dr-seg .dot.l{width:11px;height:11px}
+.dr-addpic{width:var(--h-ctl);padding:0;justify-content:center}
+.dr-addpic svg,.dr-acts .bp-hbtn svg{flex:none}
+/* the colour: a swatch over the browser's own colour picker (any colour) */
+.dr-color{position:relative;width:var(--h-ctl);height:var(--h-ctl);box-sizing:border-box;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--m-edge-2);display:flex;align-items:center;
+  justify-content:center;cursor:pointer}
+.dr-color:hover{background:var(--m-glass-2)}
+.dr-color .sw{width:16px;height:16px;border-radius:var(--r-icon);box-shadow:inset 0 0 0 1px rgba(0,0,0,.2),0 0 0 1px var(--m-edge-2)}
+.dr-color input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0;padding:0}
+.dr-acts{display:flex;align-items:center;gap:2px;margin-left:auto}
+.dr-acts .bp-hbtn{width:26px;padding:0;justify-content:center}
 .dr-rm{color:var(--m-mute)}
 .dr-rm:hover{color:var(--m-ink)}
 
-@media (min-width:701px){
-  .dr-surface .ed-tools{gap:4px;padding:6px}
-  .dr-surface .ed-seg button{width:28px;padding:0}
-  .dr-surface .ed-seg.sizes button{width:24px}
-  .dr-surface .ed-color{width:var(--h-ctl);padding:0;justify-content:center}
-  .dr-surface .ed-addpic{width:var(--h-ctl);padding:0;justify-content:center}
-  .dr-surface .ed-acts{gap:2px}
-  .dr-surface .ed-acts .bp-hbtn{width:26px;padding:0;justify-content:center}
-}
+/* the stage: the picture as big as fits, the marks over it */
+.dr-stage{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:10px;overflow:hidden}
+.dr-stage.over{box-shadow:inset 0 0 0 2px var(--m-ink);background:var(--m-glass-2)}
+.dr-drop{position:absolute;z-index:3;left:50%;top:14px;transform:translateX(-50%);height:var(--h-ctl);padding:0 12px;border-radius:var(--r-ctl);display:flex;align-items:center;
+  background:var(--m-btn);color:var(--m-on-btn);font-size:12.5px;font-weight:600;white-space:nowrap;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+.dr-drop.busy{top:auto;bottom:14px}
+.dr-pic{position:relative;display:block;flex:none;border-radius:var(--r-thumb);overflow:hidden;background:#000;box-shadow:var(--m-shadow);user-select:none;-webkit-user-select:none}
+.dr-pic.wait{width:min(320px,70%);aspect-ratio:3/4;background:var(--m-tile);box-shadow:inset 0 0 0 1px var(--m-edge)}
+.dr-pic.wait .rs-skel{position:absolute;inset:0}
+.dr-pic>img{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;display:block;pointer-events:none;-webkit-touch-callout:none}
+.dr-surface{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+.dr-surface.t-move{cursor:default}
+.dr-surface.t-text{cursor:text}
+.dr-typing{position:absolute;transform:translateY(-50%);min-width:140px;padding:2px 6px;border:0;outline:0;border-radius:4px;background:rgba(0,0,0,.45);
+  box-shadow:0 0 0 1px rgba(255,255,255,.6)}
+.dr-typing::placeholder{color:rgba(255,255,255,.7);font-weight:500}
+
 @media (max-width:700px){
-  .dr-block{flex:none;height:min(76dvh,640px);min-height:0}
-  .dr-surface .ed-tools{gap:6px;padding:8px}
-  .dr-surface .ed-addpic .lb{display:none}
-  .dr-surface .ed-addpic{width:38px;padding:0;justify-content:center}
+  /* between the title row and the pinned Save, so the whole picture shows while drawing */
+  .dr-block{flex:none;height:max(420px,calc(100dvh - 320px));min-height:0}
+  .dr-tools{gap:6px;padding:8px}
+  .dr-seg{height:36px}
+  .dr-seg button{width:38px}
+  .dr-seg.sizes button{width:34px}
+  .dr-addpic,.dr-color{width:38px;height:36px}
+  .dr-acts{gap:6px}
+  .dr-acts .bp-hbtn{height:36px;width:38px}
 }

@@ -186,20 +186,21 @@ export function studioPageTargetOf(r: FromRow | null | undefined): StudioTarget 
   if (!runId || !isStudioNote(p.note)) return null;
   return { mode: "image", from: runId, href: `/studio?open=${runId}`, hint: STUDIO_OPEN.hint, label: STUDIO_OPEN.label };
 }
-/** an Edit try (its row's note "Edit · <model>") opens on the Edit page with its picture, marks, prompt and settings */
+/** an Edit try (its row's note "Edit · <model>"; the Edit page was removed by DT1, 2026-12-01) opens in the Image Studio:
+ *  its stamp is the Studio's shape — the model, the pictures as sent (the marked copy first), the prompt, the settings */
 export const EDIT_OPEN = {
-  label: "Open in Edit",
-  hint: "Opens the Edit page with this try's picture, its marks, the prompt exactly as sent and its settings. Nothing is spent until you press Generate.",
+  label: "Open in Studio",
+  hint: "Opens the Image Studio with this try's model, its pictures as sent (the marked one first), the prompt exactly as sent and its settings. Nothing is spent until you press Generate.",
 } as const;
 export function editPageTargetOf(r: FromRow | null | undefined): StudioTarget | null {
   if (!r) return null;
   const p = paramsOf(r);
   const runId = workflowRunOf(p);
   if (!runId || !isEditNote(p.note)) return null;
-  return { mode: "image", from: runId, href: `/edit?open=${runId}`, hint: EDIT_OPEN.hint, label: EDIT_OPEN.label };
+  return { mode: "image", from: runId, href: `/studio/images?open=${runId}`, hint: EDIT_OPEN.hint, label: EDIT_OPEN.label };
 }
-/** where a result was made, when that page opens it again: Blueprints, the Studio or the Edit page (null: none — an
- *  older row) */
+/** where a result was made, when that page opens it again: Blueprints or the Studio (an old Edit try too) (null: none —
+ *  an older row) */
 export const madeInTargetOf = (r: FromRow | null | undefined): StudioTarget | null => blueprintTargetOf(r) ?? studioPageTargetOf(r) ?? editPageTargetOf(r);
 /** /studio/<path>?from=<id> (the mode's path — Video → /studio/wan) */
 export const studioFromHref = (mode: StudioMode, from: string): string => `${modeHref(mode)}?from=${encodeURIComponent(from)}`;

@@ -119,24 +119,30 @@ function GroupTab({ g, active, open, ev }: { g: StripTop & { items: NonNullable<
         <div className="hl-gmenu hl-pop hl-gparts" id={groupMenuId(g.key)} role="menu" aria-label={g.label} data-gmenu={g.key}>
           {g.sections.map((sec) => {
             const here = sec.items.some((t) => t.dest === active);
+            // DT1: a part with one page (Image: the Image Studio) is its row alone, no pages beside it
+            const more = sec.items.length > 1;
             return (
               <div key={sec.key} className={`hl-gsec${here ? " here" : ""}`} data-gsec={sec.key}>
-                <Link href={sec.items[0].href} role="menuitem" aria-haspopup="menu" className={here ? "on" : undefined} data-sec={sec.key} onClick={ev.onPick}>
+                <Link href={sec.items[0].href} role="menuitem" aria-haspopup={more ? "menu" : undefined} className={here ? "on" : undefined} data-sec={sec.key} onClick={ev.onPick}>
                   <span className="n">{sec.label}</span>
-                  <svg className="cv" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                    <path d="M9 6l6 6-6 6" />
-                  </svg>
+                  {more ? (
+                    <svg className="cv" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                      <path d="M9 6l6 6-6 6" />
+                    </svg>
+                  ) : null}
                 </Link>
-                <div className="hl-gsub hl-pop" role="menu" aria-label={sec.label}>
-                  {sec.items.map((t) => {
-                    const cur = active === t.dest;
-                    return (
-                      <Link key={t.dest} href={t.href} role="menuitem" className={cur ? "on" : undefined} aria-current={cur ? "page" : undefined} data-tab={t.dest} onClick={ev.onPick}>
-                        {t.label}
-                      </Link>
-                    );
-                  })}
-                </div>
+                {more ? (
+                  <div className="hl-gsub hl-pop" role="menu" aria-label={sec.label}>
+                    {sec.items.map((t) => {
+                      const cur = active === t.dest;
+                      return (
+                        <Link key={t.dest} href={t.href} role="menuitem" className={cur ? "on" : undefined} aria-current={cur ? "page" : undefined} data-tab={t.dest} onClick={ev.onPick}>
+                          {t.label}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                ) : null}
               </div>
             );
           })}
