@@ -21,7 +21,7 @@ export type PhoneTab = StripGroupKey;
  *  their marks as the 22 px icons. */
 export const TAB_BAR: { tab: PhoneTab; label: string; href?: string; items?: StripTab[]; d: string }[] = STRIP_GROUPS.map((g) => ({
   tab: g.key,
-  label: g.short ?? g.label,
+  label: g.label,
   ...(g.href ? { href: g.href } : {}),
   ...(g.items ? { items: g.items } : {}),
   d: g.mark,

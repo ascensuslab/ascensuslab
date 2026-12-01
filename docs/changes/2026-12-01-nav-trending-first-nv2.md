@@ -22,3 +22,12 @@ the Feed showed many Aria reels "Waiting for your review" that opened in History
 ## Goldens
 shell 147/147, login-ui 90/90, feed-ui, history-ui 98/98, runs-ui 131/131, wan 7/7. hardening 129/130 (J fails the same
 without this change: it needs a database).
+
+## NV3 (same day, Bartolic: "move carousels into their own specific tab, put all generations under media … create, you can just put studio … It just has image and video")
+- Strip: **Trending Hub · Studio · Carousels · Media · Playground**. Create is renamed Studio; its menu lists Image and
+  Video only (each row goes to its Studio; Edit sits beside Image, Blueprints and Tutorials beside Video, on hover / in
+  the phone sheet, so they stay reachable). Carousel is a top tab, "Carousels" (`/studio/carousel`, lucide
+  `gallery-horizontal`). All generations (`/feed`) is in Media after History: Characters · Saved · Library · History ·
+  All generations · Trash. Group keys: `trending` · `studio` · `carousel` · `media` · `playground`; the Feed's mark is
+  gone.
+- Goldens: shell 147/147, models-page 294/308 (the 14 others fail the same on main).
