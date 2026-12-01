@@ -64,6 +64,11 @@ import { ToolIcon } from "./toolIcons";
 import SwapTry from "./swap/SwapTry";
 import { useSwapPress } from "./swap/useSwapPress";
 import { useSwapViews } from "./swap/useSwapViews";
+// CSW4: Character swap in the Video Studio (swapVideo/)
+import { isCharacterSwapVideo } from "@/lib/characterSwap/video";
+import { useSwapVideo } from "./swapVideo/useSwapVideo";
+import { SwapVideoBlock, SwapVideoFoot } from "./swapVideo/SwapVideoBar";
+import SwapVideoTry, { SwapVideoTile } from "./swapVideo/SwapVideoTry";
 import type { StudioTry } from "./useStudioRuns";
 import { tagsOf, toModelPrompt } from "@/lib/studio/tags";
 import { TOOL_NAME as TOOL_NAMES, isToolEngine, toolKeyOf } from "@/lib/studio/tools";
@@ -73,7 +78,8 @@ import { useTools } from "./tools/useTools";
 import { ToolBlock, ToolFoot } from "./tools/ToolBar";
 import ToolTry, { ToolTile, toolWorking } from "./tools/ToolTry";
 // CSW2: the right side's sources, the bar's places (source/)
-import { modelAccepts, pictureAccepts, type BarPlace } from "@/lib/studio/source";
+import { SWAP_VIDEO_REFUSAL, modelAccepts, pictureAccepts, reelAccepts, type BarPlace } from "@/lib/studio/source";
+import { SWAP_VIDEO_MAX_SECONDS } from "@/lib/characterSwap/videoDefinition";
 import type { HerThree } from "@/lib/studio/characterSwap";
 import { BarProvider, useBar, useBarPlace } from "./source/useBar";
 import { SourceSwitch, UploadButton, useRightSide } from "./source/SourceSwitch";
@@ -180,7 +186,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const templates = useTemplates();
   /** "Your tries" narrowed to one template ("none" = made without one); null = all */
   const [tplShow, setTplShow] = useState<string | null>(null);
-  const tries = useTries(useMemo(() => runs.tries.filter((t) => !isCharacterSwap(t.model) && !t.tool).map((t) => t.id), [runs.tries]));
+  const tries = useTries(useMemo(() => runs.tries.filter((t) => !isCharacterSwap(t.model) && !isCharacterSwapVideo(t.model) && !t.tool).map((t) => t.id), [runs.tries]));
   // CSW1: a Character swap try is read from its run's steps (what went in and out of each)
   const swapRuns = useSwapViews(useMemo(() => runs.tries.filter((t) => isCharacterSwap(t.model)).map((t) => t.id), [runs.tries]));
   const charMenu = useRef<CharacterMenuHandle>(null);
@@ -260,8 +266,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // CSW3: a tool in the bar (tools/useTools.ts)
   const toolOn = isToolEngine(draft?.model);
   const tools = useTools({ studio, draft, setDraft, characters, tries: runs.tries, add: runs.add, select: setSel });
-  // Character swap and the tools are no catalog models: nothing to read for them
-  const modelId = draft && !swapOn && !toolOn ? draft.model : null;
+  const videoSwapOn = isCharacterSwapVideo(draft?.model);
+  // Character swap (picture or reel) and the tools are no catalog models: nothing to read for them
+  const modelId = draft && !swapOn && !videoSwapOn && !toolOn ? draft.model : null;
   useEffect(() => {
     if (!modelId) return;
     let live = true;
@@ -299,6 +306,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const firstSize = firstSizeRead === undefined ? undefined : firstSizeRead ? { w: firstSizeRead.w, h: firstSizeRead.h } : null;
   // CSW1: Character swap's press (its place is the first picture sent: firstSize is its size)
   const swap = useSwapPress({ on: swapOn, draft, character, herSwap: herOver, placeSize: firstSize, add: runs.add, select: setSel });
+  // CSW4: Character swap in the Video Studio — its bar, its presses and its tries (one run each)
+  const vswap = useSwapVideo({ on: videoSwapOn, draft, setDraft, character, herSwap: herOver, add: runs.add, select: setSel, tries: useMemo(() => runs.tries.filter((t) => isCharacterSwapVideo(t.model)).map((t) => t.id), [runs.tries]) });
   // a reference opened big (Bartolic: "when we click on reference it should display bigger") — THE lightbox, ← → through
   // the references in their order
   const [lb, setLb] = useState<string | null>(null);
@@ -411,7 +420,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // Character swap's picture (Image Studio); else the model's pictures, up to its limits as today
   const swapPlaceOn = swapOn && studio === "image";
   const swapReady = useBarPlace(swapPlaceOn ? { id: "swap-picture", order: 0, accepts: pictureAccepts(), put: setPlace } : null);
-  const modelPlace: BarPlace | null = !swapOn && !toolOn && draft ? { id: "model-pictures", order: 0, accepts: modelAccepts({ name: model?.name ?? "This model", any: takes.any, video: takes.video }), put: (p) => add(p, false), maxSeconds: REF_VIDEO_MAX_S } : null;
+  // CSW4: the video swap's reel place (a picture is refused with its sentence; a longer reel lands as its first seconds)
+  const reelReady = useBarPlace(videoSwapOn ? { id: "swap-reel", order: 0, accepts: reelAccepts(SWAP_VIDEO_REFUSAL), put: (p) => void vswap.receive(p), maxSeconds: SWAP_VIDEO_MAX_SECONDS } : null);
+  const modelPlace: BarPlace | null = !swapOn && !videoSwapOn && !toolOn && draft ? { id: "model-pictures", order: 0, accepts: modelAccepts({ name: model?.name ?? "This model", any: takes.any, video: takes.video }), put: (p) => add(p, false), maxSeconds: REF_VIDEO_MAX_S } : null;
   const modelReady = useBarPlace(modelPlace);
   const setSwapSettings = (x: SwapSettings) => setDraft((d) => ({ ...d, settings: { ...d.settings, [CHARACTER_SWAP]: { quality: x.quality, shape: x.shape } } }));
   const movePic = (from: number, to: number) => setDraft((d) => ({ ...d, pictures: moved(d.pictures, from, to) }));
@@ -431,6 +442,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     if (toolOn) return void (!tools.blocked && side.showOutput(), tools.press());
     // CSW2: a press that goes brings Output back (the source keeps its place for later)
     if (swapOn) return void (!swap.blocked && !swap.sending && side.showOutput(), swap.generate());
+    if (videoSwapOn) return void (!vswap.blocked && !vswap.sending && side.showOutput(), vswap.generate());
     if (!draft || sending) return;
     if (!model) return toast({ kind: "err", title: infoErr ?? "The model is still loading." });
     if (sent.waiting) return toast({ kind: "err", title: "Not sent", detail: "Reading picture 1's size. Try again in a moment." });
@@ -524,7 +536,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const v = shown && shown.take === null ? tries.byId[shown.id] : undefined;
   const swapView = shown && shown.take !== null ? swapRuns.byId[shown.id] : undefined;
   const shownErr = shown ? (errs[shown.id] ?? (v?.status === "failed" ? v.error : null)) : null;
-  const working = list.some((t) => (t.tool ? toolWorking(tools, t.id, t.tool) : t.take !== null ? !runEnded(swapRuns.byId[t.id]) : !errs[t.id] && tries.byId[t.id]?.status !== "done" && tries.byId[t.id]?.status !== "failed"));
+  const working = list.some((t) => (t.tool ? toolWorking(tools, t.id, t.tool) : isCharacterSwapVideo(t.model) ? !runEnded(vswap.views.byId[t.id]) && vswap.views.byId[t.id]?.status !== "paused" : t.take !== null ? !runEnded(swapRuns.byId[t.id]) : !errs[t.id] && tries.byId[t.id]?.status !== "done" && tries.byId[t.id]?.status !== "failed"));
   const now = useNow(working);
   const shownNo = shown ? list.length - list.indexOf(shown) : 0;
   const shownUrl = v?.status === "done" ? v.url : null;
@@ -668,7 +680,21 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 </div>
               </div>
             </section>
-            {swapOn ? (
+            {videoSwapOn ? (
+              <SwapVideoBlock
+                reel={vswap.reel}
+                seconds={vswap.seconds}
+                her={vswap.her}
+                ready={reelReady}
+                onAdd={side.showLast}
+                onRemove={vswap.removeReel}
+                onPickHer={character ? null : () => charMenu.current?.open()}
+                onHer={side.pickHer}
+                herFor={side.herFor}
+                swapped={herOver}
+                onHerBack={(k) => setHerSwap((h) => ({ cid: h.cid, pics: { ...h.pics, [k]: undefined } }))}
+              />
+            ) : swapOn ? (
               <SwapBlock
                 place={swap.place}
                 her={swap.her}
@@ -709,6 +735,19 @@ function StudioPage({ studio, videoModels }: StudioProps) {
           </div>
           {toolOn ? (
             <ToolFoot t={tools} onAdd={side.showLast} />
+          ) : videoSwapOn ? (
+            <SwapVideoFoot
+              quality={vswap.settings.quality}
+              onQuality={vswap.setQuality}
+              stop={vswap.stop}
+              onStop={vswap.setStop}
+              tries={draft.tries}
+              onTries={(n) => setDraft((d) => ({ ...d, tries: n }))}
+              price={vswap.price}
+              blocked={vswap.blocked}
+              sending={vswap.sending}
+              onGenerate={() => void generate()}
+            />
           ) : swapOn ? (
             <SwapFoot
               settings={swap.settings}
@@ -796,6 +835,19 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 inPictures={has}
                 onMakeVideo={(url) => makeVideo(url, `Try ${shownNo}`, engineLabel(shown.model))}
                 onChanged={() => {}}
+              />
+            ) : shown && isCharacterSwapVideo(shown.model) ? (
+              <SwapVideoTry
+                key={shown.key}
+                no={shownNo}
+                view={vswap.views.byId[shown.id]}
+                characterName={characters?.find((c) => c.id === vswap.views.byId[shown.id]?.inputs.characterId)?.name ?? null}
+                when={vswap.views.byId[shown.id]?.status === "running" || vswap.views.byId[shown.id]?.status === "queued" || !vswap.views.byId[shown.id] ? `generating · ${clock(Math.max(0, now - shown.at) / 1000)}` : ago(shown.at, now)}
+                onUseAgain={() => vswap.views.byId[shown.id] && swapUseAgain(vswap.views.byId[shown.id], shownNo)}
+                onCancel={() => void cancelRun(shown.id).catch((e: unknown) => toast({ kind: "err", title: "Not cancelled", detail: e instanceof Error ? e.message : String(e) })).finally(() => vswap.views.refresh(shown.id))}
+                onNext={(n) => (vswap.views.byId[shown.id] ? vswap.again(vswap.views.byId[shown.id], shownNo, n) : Promise.resolve())}
+                onKeep={(k) => vswap.keep(shown.id, k)}
+                onOpenTool={vswap.openTool}
               />
             ) : shown && shown.take !== null ? (
               <SwapTry
@@ -1009,6 +1061,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                       </DragTile>
                     );
                   }
+                  if (isCharacterSwapVideo(t.model)) return <SwapVideoTile key={t.key} view={vswap.views.byId[t.id]} no={no} on={on} onClick={() => backTo(t, no)} />;
                   if (t.take !== null) {
                     // a Character swap try: its result; running, the picture given at half opacity with the share of steps done
                     const sw = swapTiles[t.key];

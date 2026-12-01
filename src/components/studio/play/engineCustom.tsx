@@ -7,13 +7,15 @@
 // name, a tag and a price chip. Character swap's detail sits in the right pane like a family's models: its header, one
 // real example (Yours → Her: the carousel tutorial's run of 30 Nov), "One press runs" with each step, its model and
 // price as rows, and the line. CSW3: the tools are picks of the Image Studio (lib/studio/tools.ts, play/tools/); in the
-// Video Studio they are listed with "Soon", as Character swap is until its video recipe is built.
+// Video Studio they are listed with "In the Image Studio". CSW4: Character swap in the Video Studio is its own engine
+// (lib/characterSwap/video.ts): "Her, in your reel", its pane lists the five steps with their prices.
 
 import type { ReactNode } from "react";
 import { BrandMark } from "@/components/shell/BrandMark";
 import { CHARACTER_SWAP, SWAP_NAME, SWAP_PRICES, swapPressUsd, usd } from "@/lib/studio/characterSwap";
 import { CAROUSEL_SWAP } from "@/lib/tutorials/carouselSwap";
 import { TOOL_NAME, toolId } from "@/lib/studio/tools";
+import { CHARACTER_SWAP_VIDEO, VIDEO_PRICES, swapPartUsd } from "@/lib/characterSwap/video";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { Icon } from "@/components/blueprints/bits";
 import { ToolIcon } from "./toolIcons";
@@ -32,11 +34,11 @@ export function ExtraMark({ row, size = 24 }: { row: Pick<ExtraRow, "custom" | "
 export const CustomMark = ({ size = 24 }: { size?: number }) => <ExtraMark row={{ custom: true, icon: null }} size={size} />;
 
 const TOOLS_WHERE = "In the Image Studio";
-/** Custom: Character swap — the picture engine in the Image Studio; listed, not runnable yet, in the Video Studio */
+/** Custom: Character swap — the picture engine in the Image Studio, the reel engine in the Video Studio (CSW4) */
 export const customRows = (kind: EngineKindOf): ExtraRow[] => [
   kind === "image"
     ? { id: CHARACTER_SWAP, name: SWAP_NAME, tag: "Her, in your picture", price: `≈ ${usd(swapPressUsd(1))}`, icon: null, custom: true, ready: true }
-    : { id: CHARACTER_SWAP, name: SWAP_NAME, tag: "Her, in your reel", price: "≈ $1.60", icon: null, custom: true, ready: false, why: "Character swap for reels comes next" },
+    : { id: CHARACTER_SWAP_VIDEO, name: SWAP_NAME, tag: "Her, in your reel", price: "≈ $1.60 an 11 s reel", icon: null, custom: true, ready: true },
 ];
 /** Tools: picks of the Image Studio (CSW3); listed with "Soon" in the Video Studio */
 export const toolRows = (kind: EngineKindOf = "image"): ExtraRow[] => {
@@ -84,11 +86,11 @@ const STEPS: Record<EngineKindOf, { icon: ReactNode; name: string; model: string
     { icon: ToolIcon.swap(14), name: "Swap", model: "Seedream 5.5 Edit", price: usd(SWAP_PRICES.swap) },
   ],
   video: [
-    { icon: ToolIcon.keyframe(14), name: "Keyframe", model: "Gemini 4 Neon", price: "≈ $0.05" },
-    { icon: ToolIcon.swap(14), name: "Swap", model: SWAP_NAME, price: `≈ ${usd(swapPressUsd(1))}` },
-    { icon: ToolIcon.cutout(14), name: "Cut-out", model: "Bria RMBG 2.0", price: "$0.02" },
-    { icon: Icon.spark(13), name: "Motion prompt", model: "Gemini 4 Neon", price: "≈ $0.05" },
-    { icon: Icon.film(14), name: "Video", model: "Wan 3.0 Prime", price: "$0.126/s" },
+    { icon: ToolIcon.keyframe(14), name: "Keyframe", model: "Gemini 4 Neon", price: `≈ ${usd(VIDEO_PRICES.neon)}` },
+    { icon: ToolIcon.swap(14), name: "Swap", model: SWAP_NAME, price: `≈ ${usd(swapPartUsd())}` },
+    { icon: ToolIcon.cutout(14), name: "Cut-out", model: "Bria RMBG 2.0", price: usd(VIDEO_PRICES.cutout.bria) },
+    { icon: Icon.spark(13), name: "Motion prompt", model: "Gemini 4 Neon", price: `≈ ${usd(VIDEO_PRICES.neon)}` },
+    { icon: Icon.film(14), name: "Video", model: "Wan 3.0 Prime", price: `$${VIDEO_PRICES.wan["720p"]} a second at 720p, $${VIDEO_PRICES.wan["480p"]} at 480p` },
   ],
 };
 
@@ -131,7 +133,7 @@ export function SwapDetail({ kind }: { kind: EngineKindOf }) {
         </div>
       ))}
       <p className="vp-note">
-        {kind === "image" ? "Every step stays in the try. Open one, change it, swap again." : "Every step stays in the try. Comes to the Video Studio next."}
+        {kind === "image" ? "Every step stays in the try. Open one, change it, swap again." : "Every step stays in the try. Stop at the swap to check it, or run straight through."}
       </p>
     </>
   );

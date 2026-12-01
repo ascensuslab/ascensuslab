@@ -39,6 +39,7 @@ import { useIsPhone } from "@/lib/useIsPhone";
 import AnchoredPop from "@/components/ui/AnchoredPop";
 import { Icon } from "@/components/blueprints/bits";
 import { isCharacterSwap, SWAP_NAME } from "@/lib/studio/characterSwap";
+import { isCharacterSwapVideo } from "@/lib/characterSwap/video";
 import { CustomMark, ExtraMark, ExtraRowView, SwapDetail, customRows, extraMatches, toolRows, type ExtraRow } from "./engineCustom";
 
 const LIST_TTL = 10 * 60_000;
@@ -138,7 +139,7 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
   const tools = useMemo(() => toolRows(kind), [kind]);
   // CSW3: a tool in use (the trigger shows its mark and name)
   const toolInUse = tools.find((r) => r.id === value) ?? null;
-  const custom = isCharacterSwap(value);
+  const custom = isCharacterSwap(value) || isCharacterSwapVideo(value);
   const byId = useMemo(() => new Map(versions.map((v) => [v.id, v] as const)), [versions]);
   const cur = byId.get(value) ?? null;
   const curName = custom ? SWAP_NAME : toolInUse ? toolInUse.name : (cur?.name ?? kit.dailyLabel(value) ?? modelLabel(value));
