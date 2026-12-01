@@ -148,10 +148,15 @@ eq("K a key from before is taken over once (copied, removed)", [readAdopt(s1, "k
 eq("K the second account finds only what is left", readAdopt(s1, "k@B", ["studio-play:v1:image"]), null);
 eq("K its own key first", readAdopt(store({ "k@A": '{"own":1}', "old": '{"a":1}' }), "k@A", ["old"]), { own: 1 });
 eq("K unreadable → null", readAdopt(store({ "k@A": "{" }), "k@A"), null);
-const view = { v: 1, sel: "55555555-5555-4555-8555-555555555555#2", side: "trending", places: { trending: 2400, saved: 0, her: 310.6 }, trending: "todo", folder: "66666666-6666-4666-8666-666666666666", bar: 120, tplShow: "none", her: { cid: ELENA, pics: { face: url(ELENA, "x.png") } }, at: 4.25 };
+// ST1 REPIN (2026-12-01, Bartolic: "the Trending section should have … the full Accounts, Account Types, and Profiles"):
+// the Studio's Trending is the Hub — its kept filter is the Hub's whole query (`trq`), not the old feed's "Which"
+const view = { v: 1, sel: "55555555-5555-4555-8555-555555555555#2", side: "trending", places: { trending: 2400, saved: 0, her: 310.6 }, trq: "view=profiles&network=instagram", folder: "66666666-6666-4666-8666-666666666666", bar: 120, tplShow: "none", her: { cid: ELENA, pics: { face: url(ELENA, "x.png") } }, at: 4.25 };
 eq("K the view read back", readKeptView(JSON.parse(JSON.stringify(view))), { ...view, places: { trending: 2400, her: 311 } });
-eq("K bad parts → their defaults", readKeptView({ v: 1, sel: "<b>", side: "elsewhere", places: { trending: -4, nope: 9 }, trending: "x", folder: "a b", bar: "9", tplShow: "x", her: { cid: "x", pics: { face: url(ELENA, "x.png") } }, at: -1 }), newKeptView());
+eq("K bad parts → their defaults", readKeptView({ v: 1, sel: "<b>", side: "elsewhere", places: { trending: -4, nope: 9 }, trq: "a b<script>", folder: "a b", bar: "9", tplShow: "x", her: { cid: "x", pics: { face: url(ELENA, "x.png") } }, at: -1 }), newKeptView());
 eq("K junk → a fresh view", [readKeptView(null), readKeptView({ v: 2 })], [newKeptView(), newKeptView()]);
+// ST1: a view kept before (the old feed's "Which", no query) reads safely — the query is the Studio's first one
+eq("K an older view's Which → no query (the Studio's first)", [readKeptView({ ...view, trq: undefined, trending: "todo" }).trq, "trending" in readKeptView({ ...view, trending: "todo" })], ["", false]);
+eq("K a query too long → none", readKeptView({ ...view, trq: `type=carousels&${"tag=x&".repeat(400)}` }).trq, "");
 
 // ── S ──
 const src = (p: string) => readFileSync(new URL(`../src/${p}`, import.meta.url), "utf8");
@@ -165,7 +170,9 @@ eq("S the draft, the tools, Neon's draft and the view are kept per account", [
   /readKept\(DRAFT_KEY\(kind\), who\)/.test(src("components/studio/play/tools/useHelper.ts")),
   /useKeptView\(studio, who,/.test(play),
 ], [true, true, true, true]);
-eq("S the feeds get their places and filters back", [/keep=\{srcKeep\}/.test(play), /keep\?\.onPlace\(on,/.test(pane), /keep\?\.start\.trending/.test(pane), /keep\?\.start\.folder/.test(pane)], [true, true, true, true]);
+// ST1 REPIN: Trending's kept start is the Hub's query, read by the Hub's host (source/trending/TrendingSource.tsx)
+const hub = src("components/studio/play/source/trending/TrendingSource.tsx");
+eq("S the feeds get their places and filters back", [/keep=\{srcKeep\}/.test(play), /keep\?\.onPlace\(on,/.test(pane), /firstTrq\(studio, keep\?\.start\.trq, old\)/.test(hub) && /set\?\.\(\{ trq: n \}\)/.test(hub), /keep\?\.start\.folder/.test(pane)], [true, true, true, true]);
 
 if (fails.length) {
   console.log(fails.join("\n"));

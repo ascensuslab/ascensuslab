@@ -877,7 +877,7 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   const pg = readFileSync("src/components/trending/TrendingPage.tsx", "utf8");
   const rl = readFileSync("src/components/trending/TrendingReels.tsx", "utf8");
   check("(p) TrendingPage: the mode = this view's NON-EMPTY set; Clear = Done (the phone's too); a paint sets picks (setPickOf); the paint only where the view has the mode", [
-    /const selOn = !!selState && !!selKey && selState\.key === selKey && selectModeOn\(selState\.picks\);/.test(pg), /const clearSel = endSelect;/.test(pg), /const m = setPickOf\(s\.picks, id, r, value\);/.test(pg), /onPaint=\{selKey \? paintPick : undefined\}/.test(pg),
+    /const selOn = !!selState && !!selKey && selState\.key === selKey && selectModeOn\(selState\.picks\);/.test(pg), /const clearSel = endSelect;/.test(pg), /const m = setPickOf\(s\.picks, id, r, value\);/.test(pg), /onPaint=\{selKey && !embed \? paintPick : undefined\}/.test(pg), // ST1 REPIN (2026-12-01): not in the Studio, where a drag goes into the bar
   ], [true, true, true, true]);
   check("(p) TrendingReels: one usePaint per grid (the media under the pointer by its data-id — the line under it is not the tile); the tile paints through its hold's own action; Saved's cell refuses the browser's drag of a press on the media younger than the hold", [
     /const paint = usePaint\(onPaint, /.test(rl), /el\.closest\("\.tr-tile\[data-id\]"\)/.test(rl), /if \(held\(\) === false\) return false;\s*paint\.start\(id, value, p\);/.test(rl), /if \(pressAt\.current !== null && performance\.now\(\) - pressAt\.current < HOLD_MS\) \{\s*e\.preventDefault\(\);\s*return;\s*\}\s*onDragStart\(id, e\);/.test(rl), /closest\?\.\("\.tr-tile"\) \? performance\.now\(\) : null/.test(rl),

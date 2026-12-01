@@ -69,6 +69,9 @@ export type BarPlace = {
   /** CSW8: only a drag let go over its tile lands here (the tile carries `data-bar-place` = its id) — one of her three in
    *  Character swap's bar; never "the first place that can take it" */
   aimed?: boolean;
+  /** ST1: it takes several (a plain model's pictures) — Trending's "Put N in the bar" lands them all here, in order;
+   *  a place without it takes the first one alone */
+  many?: boolean;
 };
 export const TAKES: PlaceAnswer = { ok: true, as: "as-is" };
 export const AS_PICTURE: PlaceAnswer = { ok: true, as: "picture" };

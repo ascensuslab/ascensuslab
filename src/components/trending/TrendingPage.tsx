@@ -19,6 +19,11 @@
 // Profiles have no mode. The set bar (TrendingSelect) has Save to…, Download, Copy ids, `Do in the Studio` (opens the
 // Studio panel → /studio/wan?reels=…&for=&src=trending) and, in a library, Recreate (RecreateSheet, Qwen).
 // A save patches the loaded items' `saved` count at once (the tiles' bookmark); the next read brings it from saved_items.
+// ST1 (2026-12-01): the Hub is also the Studio's right side (`TrendingHub` with `embed`): its query (the same filters and
+// views) lives in the Studio, not the URL (`TrQuery`); no page shell there (view tools, pushed strip, tab bar, ambient);
+// a library's Posts are a tile per slide too; the host wraps each tile's media (a drag into its bar, +) and adds Put in
+// the bar to the lightbox and to Select mode; 6 across; more is read as the Studio's pane scrolls; paint is off (a drag
+// there is the bar's). /trending is unchanged.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -27,7 +32,7 @@ import { toast } from "@/components/ui/feedback";
 import AddTrendsDialog, { ADD_COPY } from "@/components/trending/AddTrendsDialog";
 import { SAVED_COPY } from "@/lib/saved/model";
 import { downloadUrl } from "@/lib/download";
-import type { TrendingCopiedFile, TrendingProfile } from "@/lib/trending/types";
+import type { TrendingCopiedFile, TrendingItem, TrendingProfile } from "@/lib/trending/types";
 import { FilterTool, ShapeZoomTools, SoundTool, ViewToolsView, VtDivider, useViewTools } from "@/components/shell/ViewTools";
 import { useHideTabBar } from "@/components/shell/phoneSlots";
 import { selectModeOn } from "@/lib/ui/useHold";
@@ -129,6 +134,8 @@ const SHAPE_KEY = "rs.trending.shape";
 /** Select's black button: the set's reels to Blueprints (it was the Studio panel; Saved keeps that) */
 const BP_DO = { label: "Open in Blueprints", tip: "Its reels go to Blueprints as a batch: pick each frame, then Generate all, step by step" } as const;
 const COLS_KEY = "rs.trending.cols";
+/** ST1: Select mode's action in the Studio */
+const ST_PUT = (n: number) => `Put ${n} in the bar`;
 const CHAR_KEY = "rs.trending.character";
 /** the Trending tab is read whole up to this many reels; a profile's library this many, then on scroll */
 const TRENDING_CAP = 1000;
@@ -148,11 +155,43 @@ type Prefs = { shape: "rows" | "square"; zoom: number; lastChar: string | null }
 type SelState = { key: string; picks: ReadonlyMap<string, ReelRow> };
 const NONE: ReadonlySet<string> = new Set();
 
+/** ST1: where the Hub's query lives — the page's URL (/trending), or the host's own state (the Studio): `replace` a
+ *  filter in place, `push` another view */
+export type TrQuery = { qs: string; replace: (q: string) => void; push: (q: string) => void };
+/** ST1: the Hub inside another page (the Studio's right side); an item and a slide (0-based) is one picture or reel */
+export type HubEmbed = {
+  /** a tile's media wrapped by the host (a drag into its bar, +) */
+  wrap: (item: TrendingItem, slide: number, media: ReactNode) => ReactNode;
+  /** the host's action in the lightbox's top row, for the slide on show */
+  lbAction?: (item: TrendingItem, slide: number) => ReactNode;
+  /** Select mode's own action there: the selected tiles, in the grid's order, into the host's bar */
+  putAll?: (picks: readonly { item: TrendingItem; slide: number }[]) => void;
+};
+/** a lightbox key → its item's id and slide (`<id>#<n>`, 0-based — lbItemOf's) */
+const keyParts = (key: string): { id: string; slide: number } => {
+  const [id, n] = key.split("#");
+  return { id, slide: Number(n) > 0 ? Number(n) : 0 };
+};
+
+/** /trending: the Hub on the page's URL — a filter rewrites it in place, a view is pushed */
 export default function TrendingPage() {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const qs = params.toString();
+  const to = (q: string) => `${pathname}${q ? `?${q}` : ""}`;
+  const q: TrQuery = {
+    qs: params.toString(),
+    // null state, as Next's docs say: a state carrying Next's own marker (__NA) is taken as Next's call and never syncs
+    // useSearchParams
+    replace: (n) => window.history.replaceState(null, "", to(n)),
+    push: (n) => router.push(to(n), { scroll: false }),
+  };
+  return <TrendingHub q={q} />;
+}
+
+export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
+  const router = useRouter();
+  const qs = q.qs;
   const phone = useIsPhone();
   const now = useNow(60_000);
 
@@ -257,7 +296,8 @@ export default function TrendingPage() {
   const char = view === "library" ? libChar : trChar;
   // the Trending tab's Carousels: every slide its own tile, picked by itself (`<id>#<n>`) — the grid's rows and the pool
   // Select looks a tile up in
-  const slideView = view === "reels" && url.tr.type === "carousel";
+  // (ST1: in the Studio a library's Posts too — every slide can go into its bar)
+  const slideView = (view === "reels" && url.tr.type === "carousel") || (!!embed && view === "library" && libKind === "posts");
   const gridRows = slideView ? slideRowsOf(shown) : shown;
   const pool = slideView ? slideRowsOf(rows) : rows;
 
@@ -376,8 +416,7 @@ export default function TrendingPage() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [selOn, sheetOn, panelOpen]);
-  // the phone: the tab bar hides while the mode's action bar is up
-  useHideTabBar(phone && selOn);
+  // the phone: the tab bar hides while the mode's action bar is up (HubShell, below — not in the Studio)
 
   const tiles: GridRow[] = gridRows.map((r) => ({
     id: r.item.id,
@@ -421,13 +460,13 @@ export default function TrendingPage() {
     if (id === url.types.type) setClosedUrlType(close ? id : null);
   };
 
-  useAmbient(rows[0]?.item.media[0]?.poster_url ?? null);
+  const ambient = rows[0]?.item.media[0]?.poster_url ?? null;
 
   /** Download original: our copy of the reel (POST /api/trending/copy — the original, byte for byte; reused when there),
    *  then the copy is downloaded; a refusal is said in a toast, nothing opens */
-  const download = useCallback(async (id: string) => {
+  const download = useCallback(async (id: string, slide = 0) => {
     try {
-      const res = await fetch("/api/trending/copy", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, media: [0] }) });
+      const res = await fetch("/api/trending/copy", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, media: [slide] }) });
       const d = (await res.json().catch(() => null)) as { files?: TrendingCopiedFile[]; error?: unknown } | null;
       const f = d?.files?.[0];
       if (!res.ok || !f?.url) throw new Error(typeof d?.error === "string" ? d.error : `the copy failed (HTTP ${res.status})`);
@@ -445,19 +484,16 @@ export default function TrendingPage() {
     if (view === "profiles") lastQs.current.profiles = qs || "view=profiles";
     if (view === "types") lastQs.current.types = qs || "view=types";
   }, [view, qs]);
-  const to = (q: string) => `${pathname}${q ? `?${q}` : ""}`;
-  const replaceQs = (q: string) => {
+  const replaceQs = (n: string) => {
     setOpenKey(null);
-    // null state, as Next's docs say: a state carrying Next's own marker (__NA) is taken as Next's call and never syncs
-    // useSearchParams
-    window.history.replaceState(null, "", to(q));
+    q.replace(n);
   };
-  const pushQs = (q: string) => {
+  const pushQs = (n: string) => {
     setOpenKey(null);
     setSheet(false);
     setQDraft(null);
     endSelect();
-    router.push(to(q), { scroll: false });
+    q.push(n);
   };
   const keepChar = (id: string | null) => {
     keep(CHAR_KEY, id ?? "all");
@@ -476,9 +512,9 @@ export default function TrendingPage() {
   };
   const setProf = (patch: Partial<ProfFilters>) => replaceQs(profSearch({ ...url.prof, ...patch }));
   const setTypes = (patch: Partial<TypeFilters>) => replaceQs(typesSearch({ ...typeF, ...patch }));
-  const setTypesQ = (q: string) => {
-    setQDraft(q);
-    window.history.replaceState(null, "", to(typesSearch({ ...typeF, q })));
+  const setTypesQ = (s: string) => {
+    setQDraft(s);
+    q.replace(typesSearch({ ...typeF, q: s }));
   };
   const setView = (v: string) => {
     if (v === "profiles" && view !== "profiles") pushQs(lastQs.current.profiles);
@@ -524,7 +560,7 @@ export default function TrendingPage() {
       {badge > 0 && <span className="bdg">{badge}</span>}
     </button>
   );
-  useViewTools(
+  const viewTools = (
     <ViewToolsView phone={phone}>
       {phone ? (
         view !== "library" && (
@@ -550,7 +586,7 @@ export default function TrendingPage() {
         </>
       )}
       <SoundTool phone={phone} />
-    </ViewToolsView>,
+    </ViewToolsView>
   );
   // a library on the phone is a pushed screen: back · @handle · "48 reels · 12 posts" · the Filter
   const reelN = shownProfile?.reel_count ?? null;
@@ -565,7 +601,6 @@ export default function TrendingPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [phone, view, profile?.handle, libStats, badge, sheet, libFrom],
   );
-  usePushedStrip(pushed);
 
   // the open tile scrolls into view as the lightbox steps
   const scroller = useRef<HTMLDivElement | null>(null);
@@ -724,6 +759,43 @@ export default function TrendingPage() {
       {...(libSel ? { recreate: { posts: rset.posts.length, onClick: openRecreate } } : {})}
     />
   );
+  // ST1: the Studio's right side — each tile's media wrapped by the host (its drag into the bar, +): a slide's tile
+  // carries its post (the whole item) and its index, a reel itself; the lightbox's slide on show the same; Select mode
+  // puts the selected tiles into the bar, in the grid's order
+  const postOf = embed ? new Map(rows.map((r) => [r.item.id, r.item] as const)) : null;
+  const gridById = embed ? new Map(gridRows.map((r) => [r.item.id, r] as const)) : null;
+  const pictureOf = (r: ReelRow | undefined): { item: TrendingItem; slide: number } | null => {
+    const item = r ? (r.slideOf ? postOf?.get(r.slideOf.post) : r.item) : null;
+    return r && item ? { item, slide: r.slideOf?.index ?? 0 } : null;
+  };
+  const wrapMedia = embed
+    ? (id: string, media: ReactNode) => {
+        const p = pictureOf(gridById?.get(id));
+        return p ? embed.wrap(p.item, p.slide, media) : media;
+      }
+    : undefined;
+  const lbActions = embed?.lbAction
+    ? (it: LbItem) => {
+        const k = keyParts(it.key);
+        const item = postOf?.get(k.id);
+        return item ? embed.lbAction?.(item, k.slide) : null;
+      }
+    : undefined;
+  const putAll = embed?.putAll;
+  const putBtn = putAll && selOn && !phone && (
+    <button
+      type="button"
+      className="tr-quiet sth-putall"
+      onClick={() => {
+        const inGrid = gridRows.filter((r) => selected.has(r.item.id));
+        const hidden = [...(picks?.values() ?? [])].filter((r) => !gridById?.has(r.item.id));
+        putAll([...inGrid, ...hidden].map(pictureOf).filter((p) => p !== null));
+        endSelect();
+      }}
+    >
+      {ST_PUT(bar.rows.length)}
+    </button>
+  );
   const setBar = selOn && !phone && (
     <ActionSetBar
       n={bar.rows.length}
@@ -739,6 +811,15 @@ export default function TrendingPage() {
       doLabel={BP_DO.label}
       doTip={BP_DO.tip}
     />
+  );
+  // the Studio: Put N in the bar beside the set bar, one group (it wraps under the row's left part in the narrow pane)
+  const acts = putBtn ? (
+    <div className="sth-sel">
+      {putBtn}
+      {setBar}
+    </div>
+  ) : (
+    setBar
   );
 
   const addBtn = view === "reels" && !selOn && (
@@ -776,7 +857,7 @@ export default function TrendingPage() {
           {reelN !== null && postN !== null && <span className="st">{TR_COPY.crumbStats(reelN, postN)}</span>}
           {shownProfile?.account_types && <TypeTags types={shownProfile.account_types} onType={openType} />}
         </nav>
-        {setBar}
+        {acts}
       </>
     ) : (
       <>
@@ -805,7 +886,7 @@ export default function TrendingPage() {
                 : ""}
         </span>
         {addBtn}
-        {setBar}
+        {acts}
       </>
     );
 
@@ -965,7 +1046,7 @@ export default function TrendingPage() {
       </>
     );
 
-  const cols = TR_COLS[prefs.zoom] ?? TR_COLS[TR_COLS_DEFAULT];
+  const cols = embed ? TR_COLS[TR_COLS_DEFAULT] : (TR_COLS[prefs.zoom] ?? TR_COLS[TR_COLS_DEFAULT]);
   const body =
     view === "profiles" ? (
       prof.error && !prof.profiles ? (
@@ -995,7 +1076,7 @@ export default function TrendingPage() {
       <TrendingReels
         rows={tiles}
         cols={cols}
-        shape={phone ? "rows" : prefs.shape}
+        shape={phone || embed ? "rows" : prefs.shape}
         phone={phone}
         openKey={openTile}
         library={view === "library"}
@@ -1004,15 +1085,28 @@ export default function TrendingPage() {
         onOpen={(id) => setOpenKey(slideView ? lbKeyOfRow(gridRows.find((r) => r.item.id === id) ?? rows[0]!) : id)}
         onToggle={onToggle}
         onHold={selKey ? holdSelect : undefined}
-        onPaint={selKey ? paintPick : undefined}
-        onDownload={(id) => void download(id)}
+        onPaint={selKey && !embed ? paintPick : undefined}
+        onDownload={(id) => {
+          // (a slide's tile — ST1's library posts in the Studio: that picture of its post)
+          const sl = gridRows.find((r) => r.item.id === id)?.slideOf;
+          void download(sl ? sl.post : id, sl?.index);
+        }}
+        wrapMedia={wrapMedia}
       />
     );
 
   return (
     <div className="tr-root" data-view={view} data-select={selOn ? "on" : undefined}>
+      {!embed && <HubShell tools={viewTools} pushed={pushed} hideTabBar={phone && selOn} ambient={ambient} />}
       {phone ? (
-        <div className={`tr-sub${view === "library" ? " lib" : ""}`}>{subBar}</div>
+        <>
+          {/* ST1: in the Studio a library's crumb stays (no pushed screen there), and the Filter sits in the bar */}
+          {embed && view === "library" && <div className="tr-h1">{row1}</div>}
+          <div className={`tr-sub${view === "library" ? " lib" : ""}`}>
+            {subBar}
+            {embed && view !== "types" && filterBtn}
+          </div>
+        </>
       ) : (
         <div className="tr-heads">
           <div className={`tr-h1${sheetOn ? " sheet" : ""}`}>{row1}</div>
@@ -1022,6 +1116,7 @@ export default function TrendingPage() {
       <div className="tr-scroll" ref={scroller} onScroll={onScroll}>
         {phone && selOn ? <PhoneSelSummary bar={bar} onSelectAll={selectAll} onDone={endSelect} /> : phone && summary && <div className="tr-count">{summary}</div>}
         {body}
+        {embed && canMore && (view === "reels" || view === "library") && <MoreWhenSeen onMore={loadMore} />}
       </div>
       {phone && sheet && (
         <FilterSheetFrame count={countText} onClose={() => setSheet(false)}>
@@ -1043,10 +1138,32 @@ export default function TrendingPage() {
         />
       )}
       {sheetOn && recreateOpen && <RecreateSheet posts={rset.posts} skipped={rset.reels} phone={phone} characterHint={char?.id ?? null} onClose={() => setRecreateOpen(false)} onRan={onRecreated} />}
-      <Lightbox items={lbItems} openKey={selOn ? null : openKey} onOpen={setOpenKey} variant="trending" onDownload={onDownload} characterHint={char?.id ?? null} saved={lbSaved} />
+      <Lightbox items={lbItems} openKey={selOn ? null : openKey} onOpen={setOpenKey} variant="trending" onDownload={onDownload} characterHint={char?.id ?? null} saved={lbSaved} actions={lbActions} />
       {addOpen && <AddTrendsDialog onClose={() => setAddOpen(false)} />}
     </div>
   );
+}
+
+/** the page's shell, on /trending only (ST1: the Studio has its own): the floating control, the phone's pushed screen
+ *  for a library, the tab bar hidden while Select's action bar is up, the ambient still */
+function HubShell({ tools, pushed, hideTabBar, ambient }: { tools: ReactNode; pushed: PushedStripProps | null; hideTabBar: boolean; ambient: string | null }) {
+  useViewTools(tools);
+  usePushedStrip(pushed);
+  useHideTabBar(hideTabBar);
+  useAmbient(ambient);
+  return null;
+}
+
+/** ST1: in the Studio the pane scrolls, not the Hub's own scroller — more is read as the grid's end comes near */
+function MoreWhenSeen({ onMore }: { onMore: () => void }) {
+  const end = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!end.current) return;
+    const io = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && onMore(), { rootMargin: "800px" });
+    io.observe(end.current);
+    return () => io.disconnect();
+  }, [onMore]);
+  return <div ref={end} className="tr-more" aria-hidden />;
 }
 
 /** Country: All · the codes (the Region control's look, "All countries") */

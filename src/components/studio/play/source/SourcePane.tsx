@@ -4,9 +4,7 @@
 // as a feed in Output's place, edge to edge — a filter row (44 px), then flush 9:16 tiles, 6 across at 1440, 2 px apart.
 // A tile drags into the bar, or + (hover / keyboard focus; always on the phone, where a tap on the tile is + too) puts
 // it there (./useBar.tsx). Each feed mounts the first time it is shown and stays, so it keeps its scroll place.
-//   Trending  — the Trending Hub's data (useTrending, the Hub's own hook): Reels | Carousels with their counts, its
-//               status as the menu (Newest = all, To do, Done; the feed has one order, newest first); Carousels in the
-//               Image Studio and Reels in the Video Studio at first, then the last choice per Studio
+//   Trending  — ST1: the Trending Hub itself, every view and filter, a carousel's slides a tile each (./trending/)
 //   Saved     — the Saved folders' reels, carousels and slides (the Add sheet's reader, readSavedList), a folder menu
 //   Her photos, Templates — the picked character's pictures and templates (characterPictureGroups, as the Add tabs had)
 // A click on one of her three in Character swap's bar opens Her photos to pick the one that replaces it (`herFor`).
@@ -16,10 +14,8 @@ import type { CharacterWithAssets } from "@/lib/characters";
 import { characterPictureGroups } from "@/lib/blueprints/model";
 import { kindOfUrl, type StudioKind, type StudioPic } from "@/lib/studio/play";
 import { HER_LABELS, type HerThree } from "@/lib/studio/characterSwap";
-import { defaultTrendingKind, reelLength, type BarItem, type SourceKey, type TrendingDrop, type TrendingKind } from "@/lib/studio/source";
-import type { TrendingItem } from "@/lib/trending/types";
+import { reelLength, type BarItem, type SourceKey, type TrendingDrop } from "@/lib/studio/source";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
-import { useKindTotal, useTrending } from "@/components/trending/useTrending";
 import { readSavedList, useSavedTree } from "@/components/saved/useSaved";
 import { folderChoicesOf } from "@/components/saved/savedView";
 import VideoStill from "@/components/ui/VideoStill";
@@ -28,32 +24,19 @@ import { toast } from "@/components/ui/feedback";
 import { useBar, useDragItem } from "./useBar";
 import type { KeptView } from "@/lib/studio/keep";
 import { useScrollBack } from "../keep/useScrollBack";
+import TrendingSource from "./trending/TrendingSource";
+import { dropOfItem } from "./trending/model";
 import "./source.css";
 
 type Feed = Exclude<SourceKey, "output">;
-/** CSW7: the feeds as left (keep/useKept.ts) — each one's scroll place, Trending's "Which", Saved's folder */
+/** CSW7: the feeds as left (keep/useKept.ts) — each one's scroll place, the Trending Hub's query (ST1), Saved's folder */
 export type SourceKeep = {
   places: Partial<Record<Feed, number>>;
   onPlace: (f: Feed, top: number) => void;
-  start: Pick<KeptView, "trending" | "folder">;
-  set: (p: Partial<Pick<KeptView, "trending" | "folder">>) => void;
+  start: Pick<KeptView, "trq" | "folder">;
+  set: (p: Partial<Pick<KeptView, "trq" | "folder">>) => void;
 };
 type FeedKeep = Pick<SourceKeep, "start" | "set">;
-
-/** a Trending item (or one of its slides) as the bar takes it */
-export function dropOfItem(it: TrendingItem, slide = 0): TrendingDrop | null {
-  const m = it.media[slide];
-  if (!m?.url) return null;
-  return {
-    id: it.id,
-    slide,
-    kind: m.kind === "video" ? "video" : "image",
-    handle: it.author_handle.replace(/^@/, ""),
-    poster: m.poster_url || null,
-    seconds: m.duration_seconds && m.duration_seconds > 0 ? m.duration_seconds : null,
-    slides: it.type === "carousel" ? it.media.length : null,
-  };
-}
 
 /** one tile of a feed: its picture (a reel's still), a word at its top right, + at its bottom right */
 function Tile({ k, item, still, video, top, label, contain, onPlus, plusLabel }: {
@@ -137,85 +120,6 @@ const Hint = () => {
   const bar = useBar();
   return <span className="src-hint">{bar.phone ? "Press + to put one in the bar" : HINT}</span>;
 };
-
-// ── Trending ──
-const kindKey = (studio: StudioKind) => `studio-src:v1:${studio}:trending-kind`;
-const STATUS_OPTS = [
-  { value: "all", label: "Newest" },
-  { value: "todo", label: "To do" },
-  { value: "done", label: "Done" },
-] as const;
-type Status = (typeof STATUS_OPTS)[number]["value"];
-
-function TrendingFeed({ studio, keep }: { studio: StudioKind; keep?: FeedKeep }) {
-  const [kind, setKindState] = useState<TrendingKind>(() => {
-    try {
-      const v = window.localStorage.getItem(kindKey(studio));
-      return v === "reel" || v === "carousel" ? v : defaultTrendingKind(studio);
-    } catch {
-      return defaultTrendingKind(studio);
-    }
-  });
-  const setKind = (k: TrendingKind) => {
-    setKindState(k);
-    try {
-      window.localStorage.setItem(kindKey(studio), k);
-    } catch {
-      // this visit only
-    }
-  };
-  const [status, setStatusState] = useState<Status>(keep?.start.trending ?? "all");
-  const setStatus = (s: Status) => (setStatusState(s), keep?.set({ trending: s }));
-  const filters = useMemo(() => ({ type: kind, status }), [kind, status]);
-  const feed = useTrending({ kind: "trending", filters });
-  const other = useKindTotal(kind === "reel" ? "carousel" : "reel");
-  const items = feed.items;
-  const here = items ? (feed.hasMore ? Math.max(feed.total, items.length) : items.length) : null;
-  const count = (k: TrendingKind) => (k === kind ? here : other);
-  return (
-    <>
-      <div className="src-fbar">
-        <div className="bp-seg src-kind" role="group" aria-label="Kind">
-          {(["reel", "carousel"] as const).map((k) => (
-            <button key={k} type="button" aria-pressed={k === kind} className={k === kind ? "on" : undefined} onClick={() => setKind(k)}>
-              {k === "reel" ? "Reels" : "Carousels"}
-              {count(k) !== null ? <span className="n">{count(k)!.toLocaleString("en-US")}</span> : null}
-            </button>
-          ))}
-        </div>
-        <Menu label="Which" value={status} options={STATUS_OPTS.map((o) => ({ value: o.value, label: o.label }))} onPick={(v) => setStatus(v as Status)} />
-        <span className="sp" />
-        <Hint />
-      </div>
-      {feed.error && !items ? (
-        <div className="src-note">
-          Trending could not be read: {feed.error}{" "}
-          <button type="button" className="lnk" onClick={feed.reload}>
-            Retry
-          </button>
-        </div>
-      ) : !items ? (
-        <Skels />
-      ) : !items.length ? (
-        <div className="src-note">No {kind === "reel" ? "reels" : "carousels"} in Trending {status === "all" ? "yet" : `marked ${status === "todo" ? "to do" : "done"}`}.</div>
-      ) : (
-        <Grid more={feed.hasMore} onMore={feed.loadMore}>
-          {items.map((it) => {
-            const t = dropOfItem(it);
-            if (!t) return null;
-            const m = it.media[0];
-            const len = reelLength(t.seconds);
-            return t.kind === "video" ? (
-              <Tile key={it.id} k={`tr:${it.id}`} item={{ from: "trending", t }} still={m.poster_url || null} video={m.url} top={len} label={`A trending reel${len ? `, ${len}` : ""}`} />
-            ) : (
-              <Tile key={it.id} k={`tr:${it.id}`} item={{ from: "trending", t }} still={m.url} top={t.slides && t.slides > 1 ? `${t.slides} slides` : null} label={`A trending carousel${t.slides ? `, ${t.slides} slides` : ""}`} />
-            );
-          })}
-        </Grid>
-      )}
-    </>
-  );
-}
 
 // ── Saved ──
 function SavedFeed({ keep }: { keep?: FeedKeep }) {
@@ -375,7 +279,7 @@ export default function SourcePane({ on, studio, character, onPickHer, herFor, o
   }, [on, places, scrollBack, scrollStop]);
   if (!seen.length) return null;
   const feed = (k: Feed) =>
-    k === "trending" ? <TrendingFeed studio={studio} keep={keep} /> : k === "saved" ? <SavedFeed keep={keep} /> : <HerFeed which={k} character={character} onPickHer={onPickHer} herFor={herFor} onHer={onHer} onHerCancel={onHerCancel} />;
+    k === "trending" ? <TrendingSource studio={studio} keep={keep} /> : k === "saved" ? <SavedFeed keep={keep} /> : <HerFeed which={k} character={character} onPickHer={onPickHer} herFor={herFor} onHer={onHer} onHerCancel={onHerCancel} />;
   return (
     <section
       ref={box}
