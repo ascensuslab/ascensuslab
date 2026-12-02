@@ -23,7 +23,7 @@
 // the tool's ticked pictures; a required one missing keeps Write off with the reason (templateInputs).
 
 import { readLook } from "@/lib/reels/prompts";
-import { USER_MESSAGE, neonFields } from "@/lib/characterSwap/templates";
+import { SYSTEM_POSE, neonFields, neonSystem } from "@/lib/characterSwap/templates";
 import { REEL_NEON } from "@/lib/reels/definition";
 import type { StudioPic } from "@/lib/studio/play";
 import type { WorkflowDefinition } from "@/lib/workflows/types";
@@ -50,8 +50,9 @@ export type HelperTemplate = {
   updatedAt: string | null;
   /** a built-in the account deleted (its row keeps the built-in's key; the dialog's "Bring back" undoes it) */
   hidden?: true;
-  /** a built-in whose call is a recipe's (CSW6): "swap-body" = Character swap's Neon call for Body match */
-  recipe?: "swap-body";
+  /** a built-in whose call is a recipe's (CSW6): Character swap's Neon call for Body / Pose match (MP2: the text is its
+   *  instructions) */
+  recipe?: "swap-body" | "swap-pose";
 };
 
 /** the Prompt tool as it is set (kept per Studio kind in the browser; stamped on a Generate as `helper`) */
@@ -74,7 +75,7 @@ export const HELPER_DEFAULT_MODEL = REEL_NEON;
 /** the short list of the model menu (the rest behind "All models"), in order */
 export const HELPER_MODELS: readonly string[] = [REEL_NEON, "google/gemini-3.8-flash", "x-ai/grok-4.7"];
 /** what one call takes (the llm node: ≤ 10 pictures, ≤ 1 clip) */
-export const HELPER_LIMITS = { pictures: 10, reels: 1, reelSeconds: 30, note: 2000, text: 8000, examples: 6, count: 100, name: 80, line: 200 } as const;
+export const HELPER_LIMITS = { pictures: 10, reels: 1, reelSeconds: 30, note: 2000, text: 30000, examples: 6, count: 100, name: 80, line: 200 } as const;
 /** her look's words for {{look}}: her page's describe, none = "" (the slot goes). Pure. */
 export const lookWords = (look: unknown): string => readLook(look).describe;
 export const DEFAULT_LOOK = "";
@@ -147,27 +148,44 @@ export function helperRefusal(m: { name: string; vision: boolean; video: boolean
 }
 
 // ── the built-in (CSW6: the five of slice 2 removed on the owner's word; one left, the swap's) ──────────────────────
-export const SWAP_BODY_KEY = "swap-body-match";
-export const BUILTIN_IDS = { swapBody: `builtin:${SWAP_BODY_KEY}` } as const;
+// MP2 (2026-12-02, the owner: "the template should actually be the instruction, the ask is very simple"): a swap
+// template is what Neon is TOLD — its instructions (the system prompt) — and the ask stays the recipe's short user
+// message. The two built-ins are the match's own instructions (neonSystem), never a second copy of their words. The
+// CSW6 built-in "swap-body-match" held the ask; it is retired (an account's copy of it — an edited ask — is hidden with
+// it, its row kept).
+export const SWAP_BODY_KEY = "swap-body-instructions";
+export const SWAP_POSE_KEY = "swap-pose-instructions";
+const OLD_SWAP_BODY_KEY = "swap-body-match";
+export const BUILTIN_IDS = { swapBody: `builtin:${SWAP_BODY_KEY}`, swapPose: `builtin:${SWAP_POSE_KEY}` } as const;
+/** the built-in template a Character swap try's meta prompt started from, by its match */
+export const swapTemplateName = (match: "body" | "pose"): string => (match === "body" ? "Swap · Body match" : "Swap · Pose match");
 
 const b = (key: string, t: Omit<HelperTemplate, "id" | "builtin" | "examples" | "updatedAt">): HelperTemplate => ({ id: `builtin:${key}`, builtin: key, examples: [], updatedAt: null, ...t });
 export const BUILTINS: readonly HelperTemplate[] = [
   b(SWAP_BODY_KEY, {
-    name: "Swap · Body match",
-    line: "The meta prompt for Character swap's Body match (template B): the picture's scene, written with her own body.",
+    name: swapTemplateName("body"),
+    line: "Character swap's Body match instructions (template B): the picture's scene, written with her own body.",
     writes: "one paragraph",
     needs: [
       { label: "The picture to reproduce", optional: false, kind: "image" },
       { label: "Her bust", optional: false, kind: "image", from: "bust" },
       { label: "Her body", optional: false, kind: "image", from: "body" },
     ],
-    // what Neon is asked: the template's user message (its system prompt and pictures come from neonFields)
-    text: USER_MESSAGE,
+    // what Neon is told: the match's system prompt (its pictures and its short ask come from neonFields)
+    text: neonSystem("body"),
     recipe: "swap-body",
+  }),
+  b(SWAP_POSE_KEY, {
+    name: swapTemplateName("pose"),
+    line: "Character swap's Pose match instructions (template A): the picture's scene as it shows it.",
+    writes: "one paragraph",
+    needs: [{ label: "The picture to reproduce", optional: false, kind: "image" }],
+    text: SYSTEM_POSE,
+    recipe: "swap-pose",
   }),
 ];
 /** the keys of the slice-2 built-ins, removed (CSW6): an account's copy of one is hidden with them */
-export const RETIRED_BUILTINS: readonly string[] = ["describe-frame", "remake-reel", "read-reel", "motion-script", "prompt-from-reel"];
+export const RETIRED_BUILTINS: readonly string[] = ["describe-frame", "remake-reel", "read-reel", "motion-script", "prompt-from-reel", OLD_SWAP_BODY_KEY];
 
 /** one input of a template as the tool holds it: its number, its label, the picture (null = not there yet) */
 export type TemplateInput = { n: number; label: string; optional: boolean; url: string | null; kind: HelperPicKind | "any"; from: "bust" | "body" | null };
@@ -195,15 +213,15 @@ export function templateInputs(
 }
 
 /** a recipe template's llm call (CSW6): Character swap's own Neon call (neonFields — the system prompt, the pictures in
- *  order, the user message, max_tokens, temperature) on the tool's model; `asked` (the template's text as edited for
- *  this run) replaces only the user message. Pure. */
-export function recipeCall(t: Pick<HelperTemplate, "recipe">, model: string, inputs: readonly TemplateInput[], asked: string): Record<string, unknown> | null {
-  if (t.recipe !== "swap-body") return null;
+ *  order, the user message, max_tokens, temperature) on the tool's model; MP2: `told` (the template's text as edited for
+ *  this run) is the system prompt — the instructions; the short ask stays the recipe's. Pure. */
+export function recipeCall(t: Pick<HelperTemplate, "recipe">, model: string, inputs: readonly TemplateInput[], told: string): Record<string, unknown> | null {
+  if (t.recipe !== "swap-body" && t.recipe !== "swap-pose") return null;
+  const match = t.recipe === "swap-body" ? "body" : "pose";
   const [place, bust, body] = inputs.map((x) => x.url);
-  if (!place || !bust || !body) return null;
-  const call = neonFields("body", place, [bust, body]);
-  const parts = (Array.isArray(call.parts) ? (call.parts as Record<string, unknown>[]) : []).map((x) => (typeof x.text === "string" ? { text: asked.trim() || x.text } : x));
-  return { ...call, model, parts };
+  if (!place || (match === "body" && (!bust || !body))) return null;
+  const call = neonFields(match, place, match === "body" ? [bust!, body!] : []);
+  return { ...call, model, system: told.trim() || call.system };
 }
 /** the recipe call as a one-step workflow (History shows its request and answer), as helperDefinition */
 export function recipeDefinition(m: { name: string }, call: Record<string, unknown>): WorkflowDefinition {
@@ -289,6 +307,10 @@ export function readHelperDraft(v: unknown): HelperDraft | null {
     .slice(0, 24)
     .map((p): StudioPic => ({ url: p.url as string, kind: kindOf(p.kind), label: str(p.label, 120), from: str(p.from, 120), ...(p.off === true ? { off: true as const } : {}) }));
   return { v: 1, model: str(v.model, 200), templateId: str(v.templateId, 80) || null, text: str(v.text, HELPER_LIMITS.text), note: str(v.note, HELPER_LIMITS.note), look: str(v.look, 2000) || DEFAULT_LOOK, pictures };
+}
+/** a kept Prompt-tool draft on the retired ask built-in (MP2) → the Body match instructions built-in and its text. Pure. */
+export function migrateHelperDraft(d: HelperDraft): HelperDraft {
+  return d.templateId === `builtin:${OLD_SWAP_BODY_KEY}` ? { ...d, templateId: BUILTIN_IDS.swapBody, text: BUILTINS[0].text } : d;
 }
 export function readHelperStamp(v: unknown): HelperStamp | null {
   const d = readHelperDraft(v);

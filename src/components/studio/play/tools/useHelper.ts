@@ -22,7 +22,7 @@ import { characterOfMedia, type StudioKind, type StudioPic } from "@/lib/studio/
 import type { CharacterWithAssets } from "@/lib/characters";
 import type { LlmEntry } from "@/lib/models/types";
 import {
-  HELPER_LIMITS, lookWords, fillTemplate, helperDefinition, helperNumbers, helperParts, helperRefusal, hiddenBuiltins, mergeTemplates, newHelperDraft, readHelperDraft,
+  HELPER_LIMITS, lookWords, fillTemplate, helperDefinition, helperNumbers, helperParts, helperRefusal, hiddenBuiltins, mergeTemplates, migrateHelperDraft, newHelperDraft, readHelperDraft,
   recipeCall, recipeDefinition, templateInputs,
   type HelperDraft, type HelperExample, type HelperStamp, type HelperTemplate,
 } from "@/lib/studio/helper";
@@ -89,7 +89,8 @@ export function useHelper(kind: StudioKind, ctx: { characters: CharacterWithAsse
   // the kind's draft and answer
   useEffect(() => {
     queueMicrotask(() => {
-      setDraftState(readHelperDraft(readKept(DRAFT_KEY(kind), who)) ?? newHelperDraft());
+      const kept = readHelperDraft(readKept(DRAFT_KEY(kind), who));
+      setDraftState(kept ? migrateHelperDraft(kept) : newHelperDraft());
       setAnswerState(readAnswer(readKept(ANSWER_KEY(kind), who)));
     });
   }, [kind, who]);
@@ -160,11 +161,12 @@ export function useHelper(kind: StudioKind, ctx: { characters: CharacterWithAsse
 
   const filled = draft ? fillTemplate(draft.text, { look: draft.look, note: draft.note }) : "";
   const parts = useMemo(() => helperParts(filled, pics), [filled, pics]);
-  // CSW6: a recipe template (Swap · Body match) sends the recipe's own call — system, pictures in order, the user message
+  // CSW6: a recipe template (Swap · Body / Pose match) sends the recipe's own call — MP2: the text as the system prompt
+  // (the instructions), the pictures in order, the recipe's short ask
   const call = template?.recipe && entry ? recipeCall(template, entry.modelId, inputs.list, filled) : null;
   const estimate = entry
     ? call
-      ? llmEstimateUsd(entry, { user: `${String(call.system ?? "")}\n\n${filled}`, images: inputs.list.flatMap((x) => (x.url ? [x.url] : [])), video: [], maxSeconds: HELPER_LIMITS.reelSeconds })
+      ? llmEstimateUsd(entry, { user: `${String(call.system ?? "")}\n\n${(call.parts as { text?: unknown }[]).map((x) => (typeof x.text === "string" ? x.text : "")).join("")}`, images: inputs.list.flatMap((x) => (x.url ? [x.url] : [])), video: [], maxSeconds: HELPER_LIMITS.reelSeconds })
       : llmEstimateUsd(entry, { user: filled, images: used.filter((p) => p.kind === "image").map((p) => p.url), video: used.filter((p) => p.kind === "video").map((p) => p.url), maxSeconds: HELPER_LIMITS.reelSeconds })
     : null;
 

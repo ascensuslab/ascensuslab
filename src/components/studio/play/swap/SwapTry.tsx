@@ -29,6 +29,7 @@ import {
   type SwapEdit, type SwapReuse, type SwapStep, type SwapStepKey,
 } from "@/lib/studio/characterSwap";
 import { MATCH_WORDS } from "@/lib/characterSwap/templates";
+import { swapTemplateName } from "@/lib/studio/helper";
 import type { RunView } from "@/lib/workflows/types";
 import { Media, zoomProps } from "../shared";
 import { ToolIcon } from "../toolIcons";
@@ -188,7 +189,7 @@ export default function SwapTry(p: SwapTryProps) {
         looks={saw.map((url, i) => ({ url, label: LOOK_LABELS[i] ?? "" }))}
         matchLine={MATCH_LINES[t.match]}
         base={base}
-        template={MATCH_WORDS[t.match].name}
+        template={swapTemplateName(t.match)}
         characterId={p.view?.inputs.characterId}
         runLook={p.view?.inputs.look}
         meta={mp.meta}

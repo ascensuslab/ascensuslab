@@ -6,7 +6,9 @@
 // prompt step shown on the STAGE as a flow, top to bottom, each block with one plain line —
 //   1 Looks at     the pictures Neon is sent, each labelled; the match in words
 //   2 Meta prompt  what Neon is told: its Instructions (the system prompt) and its Ask (the user message), large and
-//                  editable in place, the changed words marked; a Template menu replaces the Ask
+//                  editable in place, the changed words marked. MP2 (the owner: "the template should actually be the
+//                  instruction, the ask is very simple"): the Template menu sits on the Instructions and replaces
+//                  them; the Ask is the small field under them
 //   3 Result       what Neon wrote: large, editable in place, its words counted, Copy
 // A button only after a change: the meta prompt edited → Write with this (Neon alone, the same pictures; its words land
 // in the Result as a draft); the Result edited → the try's Next row (Swap again). Running: 1 and 2 shown, read only; 3
@@ -143,7 +145,7 @@ export type MetaPromptProps = {
   /** the meta prompt as the try sent it */
   base: MetaText;
   /** the template the try's words are, on the menu until another is picked ("Body match") */
-  template: string;
+  template: string | null;
   characterId: unknown;
   /** the run's look (inputs.look: hers from her page, none = absent) */
   runLook: unknown;
@@ -162,12 +164,9 @@ export type MetaPromptProps = {
 
 /** the Meta prompt step on the stage: Looks at · Meta prompt · Result */
 export function MetaPromptStep(p: MetaPromptProps) {
-  const [whole, setWhole] = useState(false);
   const busy = p.state === "running" || (p.state === "waiting" && p.live);
   const cur = metaOf(p.base, p.meta);
   const changed = keyOf(cur) !== keyOf(p.base);
-  // the instructions changed stay open (their marked words in sight)
-  const changedSystem = cur.system !== p.base.system;
   const look = lookOf(p.characterId, p.runLook);
   // the meta prompt changed: its buttons show under it, and come into sight when they sit just below the view (typing in
   // the Ask) — never a jump away from words being typed higher up (the Instructions)
@@ -197,35 +196,22 @@ export function MetaPromptStep(p: MetaPromptProps) {
         <section className="cs-blk" aria-label="Meta prompt">
           <Head no={2} title="Meta prompt" line="What Gemini 4 Neon is told to do with them" />
           <div className="cs-mpanel">
-            {p.base.system || cur.system ? (
-              <div className="cs-mpart">
-                <div className="cs-mlab">
-                  <span>Instructions</span>
-                  <span className="n">{wordCount(cur.system)} words</span>
-                  {changedSystem ? null : (
-                    <button type="button" className="lnk" aria-expanded={whole} onClick={() => setWhole((o) => !o)}>
-                      {whole ? "Show less" : "Show all"}
-                    </button>
-                  )}
-                </div>
-                {whole || changedSystem ? (
-                  <Words grow base={p.base.system} value={cur.system} readOnly={busy} label="Instructions: what Neon is told" onChange={(v) => p.onMeta((e) => ({ ...e, system: v }))} />
-                ) : (
-                  // folded: its first lines, whole on a click (then large and editable in place)
-                  <button type="button" className="cs-mpeek" onClick={() => setWhole(true)} title="Show all the instructions, to read or change them">
-                    {cur.system}
-                  </button>
-                )}
-              </div>
-            ) : null}
             <div className="cs-mpart">
               <div className="cs-mlab">
-                <span>Ask</span>
+                <span>Instructions</span>
+                <span className="n">{wordCount(cur.system)} words</span>
                 {busy ? null : (
                   <span className="ctl">
-                    <NeonTemplateMenu value={p.meta.template ?? p.template} onPick={(x) => p.onMeta((e) => ({ ...e, template: x.name, ask: fillTemplate(x.text, { look, note: "" }) }))} />
+                    <NeonTemplateMenu value={p.meta.template ?? p.template} onPick={(x) => p.onMeta((e) => ({ ...e, template: x.name, system: fillTemplate(x.text, { look, note: "" }) }))} />
                   </span>
                 )}
+              </div>
+              <Words grow base={p.base.system} value={cur.system} readOnly={busy} label="Instructions: what Neon is told" onChange={(v) => p.onMeta((e) => ({ ...e, system: v }))} />
+            </div>
+            <div className="cs-mpart cs-mask">
+              <div className="cs-mlab">
+                <span>Ask</span>
+                <span className="n">the short request sent with the pictures</span>
               </div>
               <Words grow base={p.base.ask} value={cur.ask} readOnly={busy} label="Ask: what Neon is asked" onChange={(v) => p.onMeta((e) => ({ ...e, ask: v }))} />
             </div>
