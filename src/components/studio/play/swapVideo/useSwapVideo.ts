@@ -182,7 +182,7 @@ export function useSwapVideo({ on, draft, setDraft, character, herSwap, add, dro
   const expNote = expressionsNote(exp.from, character?.name ?? null);
   const tries = draft?.tries ?? 1;
   const blocked = videoBlocked(reels[0] ?? null, draft?.characterId ?? null, her, expressions, character?.name ?? null) ?? (reading ? "Reading the reels' length…" : null);
-  const price = reels.length ? bulkVideoUsd({ stop, seconds: reels.map((r) => secondsOf(r.url) ?? null), quality: settings.quality, tries }) : null;
+  const price = reels.length ? bulkVideoUsd({ stop, seconds: reels.map((r) => secondsOf(r.url) ?? null), quality: settings.quality, tries, neonPicks: auto }) : null;
   /** the runs a press makes (reels × tries) */
   const runsOf = reels.length * Math.max(1, tries);
   // the place's count, read by a drop before the page draws again (several land one after the other)
