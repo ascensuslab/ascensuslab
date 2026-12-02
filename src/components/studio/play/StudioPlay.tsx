@@ -74,6 +74,8 @@ import { useIsPhone } from "@/lib/useIsPhone";
 import { useMediaSize } from "./useMediaSize";
 import { usePromptGrow } from "./usePromptGrow";
 import { useTeam } from "@/lib/useTeam";
+import { peopleNames, saverName } from "@/lib/team";
+import { MakerTag } from "./session/MakerTag";
 import { moved } from "@/components/ui/useReorder";
 import ShapePicker from "./ShapePicker";
 import { Media, buildStudioInputs, money, useNow, zoomProps } from "./shared";
@@ -203,7 +205,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const [errs, setErrs] = useState<Record<string, string>>({});
   // SS1: the tries of one session (a clean strip per session; the grouping only)
   const sessions = useSessions(studio, who);
-  const runs = useStudioRuns("studio", sessions.list === null ? "waiting" : sessions.filter);
+  // SS1e: who made each try (the team's person) — a try sent here is the signed-in person's
+  const team = useTeam();
+  const runs = useStudioRuns("studio", sessions.list === null ? "waiting" : sessions.filter, team.actor.id);
   const addTry = runs.add;
   const templates = useTemplates();
   /** "Your tries" narrowed to one template ("none" = made without one); null = all */
@@ -716,12 +720,15 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const list = useMemo(
     () =>
       tilesOf(
-        [...runs.tries, ...[...tools.frameTries, ...tools.draw.tries].filter((t) => !sf || inSession(t.session, sf))]
+        [...runs.tries, ...[...tools.frameTries, ...tools.draw.tries].filter((t) => !sf || inSession(t.session, sf)).map((t) => ({ ...t, by: team.actor.id }))]
           .sort((a, b) => b.at - a.at)
           .filter((t) => studioKindOf(t.model, vids) === studio),
       ),
-    [runs.tries, tools.frameTries, tools.draw.tries, studio, vids, sf],
+    [runs.tries, tools.frameTries, tools.draw.tries, studio, vids, sf, team.actor.id],
   );
+  // SS1e: the maker's name on a tile — team mode only (with one person every try is theirs)
+  const people = useMemo(() => peopleNames(team.people), [team.people]);
+  const makerOf = (t: Tile): string | null => saverName(team.mode, t.by, people);
   // ST2: the tries per template ("see what kind of prompt templates were outputed") — the strip can show one's alone
   const byTpl = triesByTemplate(list);
   const tplOn = tplShow && (tplShow === "none" ? byTpl.none > 0 : byTpl.by.some((g) => g.id === tplShow)) ? tplShow : null;
@@ -870,7 +877,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     copiedT.current = setTimeout(() => setCopiedTry(null), 1400);
   };
   // SL1c: step 3 taller by its top edge (desktop), kept per person and per Studio
-  const me = useTeam().actor.id;
+  const me = team.actor.id;
   const s3 = usePromptGrow({ on: !phone && !!draft, studio, who: me });
   const useAgain = () => {
     if (!shown || !draft || !shownRead || shownRead === "none") return;
@@ -1331,6 +1338,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                       <button type="button" className={`bp-try ${state}${on ? " on" : ""}`} onClick={() => setSel(t.key)} title={title} aria-label={t.tool === "neon" ? `Try ${no}, words` : `Try ${no}`}>
                         <ToolTile id={t.id} tool={t.tool} t={tools} />
                         <span className="no">{no}</span>
+                        <MakerTag name={makerOf(t)} />
                       </button>
                       </DragTile>
                     );
@@ -1359,11 +1367,12 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                           <span className="rs-skel" />
                         )}
                         <span className="no">{no}</span>
+                        <MakerTag name={makerOf(t)} />
                       </button>
                       </DragTile>
                     );
                   }
-                  if (isCharacterSwapVideo(t.model)) return <SwapVideoTile key={t.key} view={vswap.views.byId[t.id]} no={no} on={on} onClick={() => backTo(t)} />;
+                  if (isCharacterSwapVideo(t.model)) return <SwapVideoTile key={t.key} view={vswap.views.byId[t.id]} no={no} on={on} onClick={() => backTo(t)} maker={makerOf(t)} />;
                   if (t.take !== null) {
                     // a Character swap try: its result; running, the picture given at half opacity with the share of steps done
                     const sw = swapTiles[t.key];
@@ -1392,6 +1401,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                           <span className="rs-skel" />
                         )}
                         <span className="no">{no}</span>
+                        <MakerTag name={makerOf(t)} />
                       </button>
                       </DragTile>
                     );
@@ -1406,6 +1416,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                     <button type="button" className={`bp-try ${state}${on ? " on" : ""}`} onClick={() => backTo(t)} title={title}>
                       {state === "done" ? <Media url={tv!.url!} kind={tv!.kind} /> : state === "working" ? <span className="rs-skel" /> : <span className="x">Didn’t work</span>}
                       <span className="no">{no}</span>
+                        <MakerTag name={makerOf(t)} />
                     </button>
                     </DragTile>
                   );

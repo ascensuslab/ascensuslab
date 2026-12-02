@@ -19,6 +19,7 @@
 //   prompt · Result, large and editable; Write with this after the meta prompt changed); Swap's prompt is on the stage
 //   behind Picture | Prompt. The side column holds the step rows.
 
+import { MakerTag } from "../session/MakerTag";
 import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { DownloadButton, Icon, Seg } from "@/components/blueprints/bits";
 import { SWAP_PRICES, usd, writeAgainAskedDefinition, writeAgainDefinition, type SwapStepKey } from "@/lib/studio/characterSwap";
@@ -591,7 +592,8 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
 
 /** a tile of Your tries: the video (▶ top left), the cut-out on the checkerboard with a blue dot while it waits, the frame
  *  at half opacity with the share done while it runs */
-export function SwapVideoTile({ view, no, on, onClick }: { view: RunView | undefined; no: number; on: boolean; onClick: () => void }) {
+/** `maker` = who made it (SS1e, team mode), shown on the tile */
+export function SwapVideoTile({ view, no, on, onClick, maker = null }: { view: RunView | undefined; no: number; on: boolean; onClick: () => void; maker?: string | null }) {
   const t = useMemo(() => (view ? videoTryOf(view) : null), [view]);
   const state = !t ? "working" : t.status === "done" ? "done" : t.status === "failed" ? "failed" : t.status === "cancelled" ? "cancelled" : t.status === "stopped" || t.status === "pick" ? "done" : "working";
   const still = t?.keyframe ?? null;
@@ -635,6 +637,7 @@ export function SwapVideoTile({ view, no, on, onClick }: { view: RunView | undef
       )}
       {t?.status === "stopped" || t?.status === "pick" ? <span className="cs-dot csv-tdot" title={t.status === "pick" ? "Pick the keyframe" : "To check"} /> : null}
       <span className="no">{no}</span>
+      <MakerTag name={maker} />
     </button>
     </DragTile>
   );

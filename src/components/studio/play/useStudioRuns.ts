@@ -19,16 +19,18 @@ import { readTemplateRef, type StudioTemplateRef } from "@/lib/studio/play";
 import { CHARACTER_SWAP, isCarouselEngine, readSwapStamp } from "@/lib/studio/characterSwap";
 import { toolId, toolOfStamp, type ToolKey } from "@/lib/studio/tools";
 import { inSession, sessionOfStamp, type SessionFilter } from "@/lib/studio/session";
+import { missingColumn } from "@/lib/team";
 import { remakeOf } from "@/lib/studio/carouselSteps";
 
 /** `template` = the prompt template the try was written from (its stamp), else null; `original` = the picture an Edit
  *  try started from (its stamp), else null; `takes` = a Character swap press's tries (one run, one try per take — CSW1); `session` = the Studio session it was made in (SS1; none = from before sessions) */
-export type StudioTry = { id: string; at: number; model: string; template: StudioTemplateRef | null; original: string | null; takes?: number; tool?: ToolKey; session?: string | null };
+export type StudioTry = { id: string; at: number; model: string; template: StudioTemplateRef | null; original: string | null; takes?: number; tool?: ToolKey; session?: string | null; by?: string };
 export type TriesPage = "studio" | "edit";
 const LIMIT = 40;
 
 type Params = { model?: unknown; studio?: { model?: unknown; template?: unknown; session?: unknown } } | null;
-type Row = { id: string; created_at: string; params: Params };
+/** SS1e: `started_by` = the team's person who started it (absent: not recorded, or a database without the column) */
+type Row = { id: string; created_at: string; params: Params; started_by?: string | null };
 
 /** a run as a try of the strip: its stamp's model (a tool's id), template, original, takes. Pure. */
 export function tryOfRun(id: string, createdAt: string, params: Params): StudioTry {
@@ -45,17 +47,19 @@ export function tryOfRun(id: string, createdAt: string, params: Params): StudioT
 
 /** the rows read as the strip's tries — CB5a: a Carousel slide or grid made again (its stamp's `carousel.of`) is part of
  *  its run's try, never a try of its own (its page stamp keeps it out of the read; left out here too). Pure. */
-export const triesOfRows = (rows: readonly Row[]): StudioTry[] => rows.filter((r) => !remakeOf(r.params?.studio)).map((r) => tryOfRun(r.id, r.created_at, r.params));
+export const triesOfRows = (rows: readonly Row[]): StudioTry[] => rows.filter((r) => !remakeOf(r.params?.studio)).map((r) => (r.started_by ? { ...tryOfRun(r.id, r.created_at, r.params), by: r.started_by } : tryOfRun(r.id, r.created_at, r.params)));
 
 const SESSION_PATH = "params->studio->>session";
 /** the PostgREST filter for one session's runs (the first session: + the unstamped ones). Pure. */
 const sessionClause = (s: SessionFilter) => (s.earlier ? `or(${SESSION_PATH}.is.null,${SESSION_PATH}.eq.${s.id})` : `${SESSION_PATH}.eq.${s.id}`);
 
 /** a page of tries, newest first; `before` = the created_at the page starts under (null = the newest); `session` null = every session's */
+/** false once the database answered that started_by is not there (the page's life) */
+let byCol = true;
 async function selectTries(page: TriesPage, before: string | null, session: SessionFilter | null): Promise<{ tries: StudioTry[]; oldest: string | null; full: boolean }> {
   let q = createClient()
     .from("workflow_runs")
-    .select("id, created_at, params")
+    .select(byCol ? "id, created_at, params, started_by" : "id, created_at, params")
     .eq("params->>source", "studio")
     .not("params->studio", "is", null)
     .is("parent_run_id", null);
@@ -66,13 +70,18 @@ async function selectTries(page: TriesPage, before: string | null, session: Sess
     .or(session ? pages.map((p) => `and(${p},${sessionClause(session)})`).join(",") : pages.join(","))
     .order("created_at", { ascending: false })
     .limit(LIMIT);
+  if (error && byCol && missingColumn(error, "started_by")) {
+    byCol = false;
+    return selectTries(page, before, session);
+  }
   if (error) throw new Error(error.message);
-  const rows = (data ?? []) as Row[];
+  const rows = (data ?? []) as unknown as Row[];
   return { tries: triesOfRows(rows), oldest: rows.at(-1)?.created_at ?? null, full: rows.length === LIMIT };
 }
 
 /** `session`: the session's tries; null = every try (the sessions were not read); "waiting" = nothing read yet */
-export function useStudioRuns(page: TriesPage, session: SessionFilter | null | "waiting"): {
+/** `actor` = the signed-in person: a try sent on this visit is theirs (SS1e) */
+export function useStudioRuns(page: TriesPage, session: SessionFilter | null | "waiting", actor?: string): {
   tries: StudioTry[];
   loaded: boolean;
   add: (t: StudioTry) => void;
@@ -115,7 +124,7 @@ export function useStudioRuns(page: TriesPage, session: SessionFilter | null | "
       .finally(() => setReading(false));
   }, [page, reading, key, mineGot, sid, earlier]);
   /** a try sent now belongs to the session open (a run opened by its id is shown in it for this visit) */
-  const add = useCallback((t: StudioTry) => setLocal((l) => [{ ...t, session: t.session ?? sid }, ...l]), [sid]);
+  const add = useCallback((t: StudioTry) => setLocal((l) => [{ ...t, session: t.session ?? sid, ...(actor && !t.by ? { by: actor } : {}) }, ...l]), [sid, actor]);
   /** a press the server refused made no run: its try goes (it would wait as "generating" forever) */
   const drop = useCallback((id: string) => setLocal((l) => l.filter((t) => t.id !== id)), []);
   const tries = useMemo(() => {
