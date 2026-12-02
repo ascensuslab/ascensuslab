@@ -24,3 +24,9 @@ lines still go into Wan's prompt.
 the R sequences with mask/room, B inputs + match, prices +SAM 3, `samPrompt` sent on every try; V fixtures marked
 version 1; new VM1 checks), character-swap 289/289, system-runs 25/25, studio-play 102/102, workflows parity 549/549,
 `npm run build` clean. studio-source 48/49 fails on main too ("S an aimed drop"), not this change. No paid run.
+
+## MD1 (same day): Pose is the default everywhere
+Bartolic: "can we default to pose also please and not body". `MATCH_DEFAULT` = "pose" (the picture swap's bar, its
+workflow input's default, the video swap through `VIDEO_MATCH_DEFAULT = MATCH_DEFAULT`); the ⓘ text says so. A draft that
+already holds Body keeps it until Pose is tapped. Gates: tsc 0, lint 0 errors, wan 7/7, character-swap 292/292,
+character-swap-video 222/222, system-runs 25/25.

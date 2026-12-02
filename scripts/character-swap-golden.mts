@@ -42,6 +42,7 @@ import { definition, SWAP_DEPTH, SWAP_MODEL, SWAP_NEON, SWAP_SAM } from "@/lib/c
 import { ARIA_SWAP_LOOK, NO_SWAP_LOOK, LOOK_KEYS, SEED_LOOKS, checkLook, lookOf, readStoredLook } from "@/lib/characterSwap/look";
 import {
   BODY_BLOCK, SAM_FIELDS, SYSTEM_POSE, USER_MESSAGE, bodyFooter, bodyHeader, neonFields, neonSystem, poseFooter, poseHeader, swapPromptFor,
+  MATCH_DEFAULT,
 } from "@/lib/characterSwap/templates";
 import { ROOM, distanceSquared, roomDepth } from "@/lib/characterSwap/roomDepth";
 import { systemWorkflow } from "@/lib/workflows/system";
@@ -96,7 +97,7 @@ const modelOf = (k: string) => stepOf(k)?.with.model;
 ok(modelOf("describe") === SWAP_NEON && modelOf("depth") === SWAP_DEPTH && modelOf("mask") === SWAP_SAM && modelOf("swaps") === SWAP_MODEL, "O Neon, Depth Anything V2, SAM 3, Seedream 5.5 Edit");
 ok(SWAP_NEON === "google/gemini-4-neon" && SWAP_MODEL === "bytedance/seedream-v5.5/edit" && SWAP_SAM === "meta/sam-3/image-segmentation", "O the models' ids");
 ok(stepOf("room")?.kind === "media" && stepOf("room")?.with.op === "room" && (MEDIA_OPS as readonly string[]).includes("room"), "O Room only = the media node's room op");
-ok(wf.definition.inputs.find((i) => i.key === "match")?.default === "body", "O Match defaults to Body");
+ok(wf.definition.inputs.find((i) => i.key === "match")?.default === "pose" && MATCH_DEFAULT === "pose", "O Match defaults to Pose (MD1, 12-02)");
 
 // ── T: the templates = the .md files ──
 const section = (md: string, title: string): string => {
@@ -379,16 +380,16 @@ ok(JSON.stringify(swapReuse({ paragraph: "New." }, pose)) === JSON.stringify({ d
 ok(JSON.stringify(markedRuns("she wears a loose grey hoodie today", "she wears a loose black cotton hoodie today")) === JSON.stringify([{ text: "she wears a loose ", changed: false }, { text: "black cotton", changed: true }, { text: " hoodie today", changed: false }]), "C the marked words");
 
 // ── P ──
-ok(usd(swapPressUsd(1)) === "$0.11" && usd(swapPressUsd(2)) === "$0.17" && usd(swapPressUsd(4)) === "$0.27", "P Body ≈ $0.11 · $0.17 · $0.27");
+ok(usd(swapPressUsd(1, "body")) === "$0.11" && usd(swapPressUsd(2, "body")) === "$0.17" && usd(swapPressUsd(4, "body")) === "$0.27", "P Body ≈ $0.11 · $0.17 · $0.27");
 ok(usd(swapPressUsd(1, "pose")) === "$0.11" && usd(swapPressUsd(2, "pose")) === "$0.16" && usd(swapPressUsd(4, "pose")) === "$0.27", "P Pose ≈ $0.11 · $0.16 · $0.27");
-ok(Math.abs(swapPressUsd(1) - swapPressUsd(1, "pose") - 0.0055) < 1e-9, "P Body = Pose + SAM 3's $0.0055");
+ok(Math.abs(swapPressUsd(1, "body") - swapPressUsd(1, "pose") - 0.0055) < 1e-9, "P Body = Pose + SAM 3's $0.0055");
 ok(usd(0.054) === "$0.054" && usd(0.002) === "$0.002" && usd(0.05) === "$0.05" && usd(0.0055) === "$0.0055", "P the step prices");
 const opts = ["2048*2048", "1776*2368", "1584*2816", "1024*1024", "896*1184", "4096*4096", "3552*4736"].map((v) => ({ value: v, label: v }));
 ok(swapSize(opts, { quality: "2K", shape: "3:4" }) === "1776*2368" && swapSize(opts, { quality: "2K", shape: "9:16" }) === "1584*2816" && swapSize(opts, { quality: "1K", shape: "1:1" }) === "1024*1024", "P the size per quality and shape");
 ok(swapSize(opts, { quality: "2K", shape: "picture" }, { w: 1080, h: 1920 }) === "1584*2816" && swapSize(opts, { quality: "2K", shape: "picture" }, null) === null, "P the picture's shape");
 ok(swapSize(opts, { quality: "4K", shape: "9:16" }) === null, "P a shape the quality does not offer");
 ok(swapSettingsLine(readSwapSettings(undefined)) === "2K · the picture's shape" && swapSettingsLine(readSwapSettings({ quality: "4K", shape: "1:1" })) === "4K · 1:1", "P the folded line");
-ok(JSON.stringify(readSwapSettings(undefined).matches) === '["body"]' && JSON.stringify(readSwapSettings({ match: "pose" }).matches) === '["pose"]' && JSON.stringify(readSwapSettings({ match: "x" }).matches) === '["body"]', "P Match: Body unless Pose was picked (a draft or stamp of one match)");
+ok(JSON.stringify(readSwapSettings(undefined).matches) === '["pose"]' && JSON.stringify(readSwapSettings({ match: "body" }).matches) === '["body"]' && JSON.stringify(readSwapSettings({ match: "x" }).matches) === '["pose"]', "P Match: Pose unless Body was picked (MD1; a draft or stamp of one match)");
 ok(JSON.stringify(readSwapSettings({ matches: "pose,body" }).matches) === '["body","pose"]' && JSON.stringify(readSwapSettings({ matches: "", match: "pose" }).matches) === '["pose"]' && JSON.stringify(readSwapSettings(swapSettingsValue({ quality: "1K", shape: "1:1", matches: ["body", "pose"], stop: true }))) === JSON.stringify({ quality: "1K", shape: "1:1", matches: ["body", "pose"], stop: true }), "P MS1 Match is a set: both read back in order; the draft's value round-trips");
 ok(JSON.stringify(toggleMatch(["body"], "pose")) === '["body","pose"]' && JSON.stringify(toggleMatch(["body", "pose"], "body")) === '["pose"]' && JSON.stringify(toggleMatch(["pose"], "pose")) === '["pose"]', "P MS1 a toggle adds or removes; the last one stays on");
 // SS1 · Stop before the swap; the Swap step's pictures changed

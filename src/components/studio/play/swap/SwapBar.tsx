@@ -25,15 +25,15 @@ import { TickBox } from "../swapVideo/SwapVideoBar";
 export const matchInfo = (pair: boolean) => (
   <>
     <span>
-      <b>Body</b> (the default): the original woman is cut out, so Seedream only gets the room and a very slight
+      <b>Body</b>: the original woman is cut out, so Seedream only gets the room and a very slight
       silhouette of the pose. Her own pictures are the only body the model sees, which keeps her shape truer to her. The
       pose can drift a little.
     </span>
     <span>
-      <b>Pose</b>: Seedream gets the full outline of the original picture, including the original woman. Pose and
+      <b>Pose</b> (the default): Seedream gets the full outline of the original picture, including the original woman. Pose and
       framing come out exact, but her body can end up matching the original woman&apos;s instead of her own.
     </span>
-    <span>When the exact pose matters most, try Pose.{pair ? " Pick both to get one of each for every try." : " Both maps are made on every video try; you can switch on the try."}</span>
+    <span>When her own body shape matters most, try Body.{pair ? " Pick both to get one of each for every try." : " Both maps are made on every video try; you can switch on the try."}</span>
   </>
 );
 
