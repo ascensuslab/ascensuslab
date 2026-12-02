@@ -420,7 +420,7 @@ html.st-resizing,html.st-resizing *{cursor:ns-resize !important;user-select:none
    titles (each keeps its aria-label); Your tries is 172 high — its header 42 (the template filter in it), tiles 9:16, 6
    apart. Scoped to the Image and Video Studio (.st-play). */
 .st-play .bp-scroll{gap:16px}
-.st-play .bp-runs{height:196px;box-sizing:border-box}
+.st-play .bp-runs{height:224px;box-sizing:border-box}
 .st-play .bp-runs .hd{height:42px;min-width:0}
 .st-play .bp-runs .st-tplfilter{min-width:0;padding:0;margin-left:6px}
 .st-play .bp-strip{flex:1;min-height:0;gap:6px;padding:0 16px 14px}
@@ -456,3 +456,10 @@ html.st-resizing,html.st-resizing *{cursor:ns-resize !important;user-select:none
    its neighbours), over the picture, so every tile keeps the same box */
 .st-play .bp-strip .bp-try.on{box-shadow:inset 0 0 0 1px var(--m-edge)}
 .st-play .bp-strip .bp-try.on::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2px var(--m-ink);pointer-events:none;z-index:3}
+/* SS1e (12-02, "make the session a little bigger and show who made the images"): the strip 196 → 224, the tabs a size up;
+   the maker's name on a tile, bottom right (team mode) */
+.st-sesstab{height:30px}
+.st-sesstab>button{font-size:13.5px;padding:0 12px}
+.st-sessname{height:30px;font-size:13.5px}
+.st-sessadd{width:30px;height:30px;font-size:17px}
+.bp-try .st-maker{position:absolute;right:4px;bottom:4px;max-width:calc(100% - 30px);height:16px;padding:0 4px;box-sizing:border-box;border-radius:var(--r-thumb);background:rgba(0,0,0,.6);color:#fff;font-size:10px;font-weight:600;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;z-index:2}
