@@ -3,7 +3,7 @@
 // Pieces the Studio and the Edit page share: the run's inputs as the Playground builds them, a price, a ticking clock,
 // and a result's picture or video.
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
 import { buildInputs, type BuiltInputs } from "@/lib/blueprints/model";
 import { initialValues, inputsOf } from "@/components/models/modelsView";
 import { panelOf } from "@/components/playground/modelPageView";
@@ -38,10 +38,29 @@ export function useNow(on: boolean): number {
   return now;
 }
 
-export function Media({ url, kind, big }: { url: string; kind: "image" | "video"; big?: boolean }) {
+/** LB1 (the owner, 12-02: "Every time we wanna open a media fully, Lightbox"): what makes an output's media open THE
+ *  lightbox — a click, or Enter / Space when focused; `cursor: zoom-in` from [data-zoom] (play.css) */
+export function zoomProps(open: () => void, label: string) {
+  return {
+    role: "button" as const,
+    tabIndex: 0,
+    "aria-label": label,
+    title: "Open it big",
+    "data-zoom": "",
+    onClick: open,
+    onKeyDown: (e: KeyboardEvent) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      e.preventDefault();
+      open();
+    },
+  };
+}
+
+/** `controls` false: a big video plays as a preview (muted, looped) — its click opens the lightbox (LB1) */
+export function Media({ url, kind, big, controls = true }: { url: string; kind: "image" | "video"; big?: boolean; controls?: boolean }) {
   if (kind === "video")
     return big ? (
-      <video key={url} src={url} poster={posterUrlOf(url) ?? undefined} loop playsInline autoPlay muted controls preload="auto" />
+      <video key={url} src={url} poster={posterUrlOf(url) ?? undefined} loop playsInline autoPlay muted controls={controls} preload="auto" />
     ) : (
       <video src={`${url}#t=0.1`} poster={posterUrlOf(url) ?? undefined} muted playsInline preload="metadata" tabIndex={-1} />
     );

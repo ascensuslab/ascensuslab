@@ -360,6 +360,9 @@ html.st-resizing,html.st-resizing *{cursor:ns-resize !important;user-select:none
 .st-view>.stage{flex:1;min-width:0;min-height:0;display:flex;align-items:center;justify-content:center;padding:18px}
 .st-fit{flex:1;align-self:stretch;min-width:0;container-type:size;display:flex;align-items:center;justify-content:center}
 .bp-media.st-true{height:auto;max-width:none;width:min(100cqw,calc(100cqh * var(--ar)));aspect-ratio:var(--ar);background:var(--m-tile)}
+/* LB1: an output's media opens THE lightbox (a click, Enter / Space) */
+.bp [data-zoom],.bp [data-zoom] video,.bp [data-zoom] img{cursor:zoom-in}
+.bp [data-zoom]:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-ink)}
 .st-info{flex:none;width:300px;min-height:0;overflow:auto;box-sizing:border-box;padding:16px;box-shadow:inset 1px 0 0 var(--m-edge);display:flex;flex-direction:column;gap:16px}
 /* SL1b: Use again, the engine and the pictures never shrink (always in view); the prompt takes the height left and
    scrolls inside its own box, so the panel never grows past the picture */

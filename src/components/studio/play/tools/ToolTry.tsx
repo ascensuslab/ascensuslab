@@ -19,7 +19,7 @@ import { toast } from "@/components/ui/feedback";
 import { IMAGE_TOOL_SPEC, TOOL_NAME, TOOL_PRICE, framePic, hundredthClock, isBrowserTool, lengthClock, wordCount, type FrameTry, type ToolKey } from "@/lib/studio/tools";
 import { drawPic, marksWord, type DrawTry } from "@/lib/studio/draw";
 import type { StudioPic } from "@/lib/studio/play";
-import { Media } from "../shared";
+import { Media, zoomProps } from "../shared";
 import { ToolIcon } from "../toolIcons";
 import { useMediaSize } from "../useMediaSize";
 import { toolIcon } from "./ToolBar";
@@ -36,14 +36,16 @@ export type ToolTryProps = {
   onMakeVideo: (url: string) => void;
   /** a run's state changed here (Cancel) */
   onChanged: () => void;
+  /** LB1: its result clicked → THE lightbox */
+  onZoom?: (url: string) => void;
 };
 
 /** a picture on the stage at its own shape (the checkerboard under a cut-out); running, at half opacity with a 2 px bar */
-function StagePic({ url, checker, wait }: { url: string; checker?: boolean; wait?: boolean }) {
+function StagePic({ url, checker, wait, onZoom }: { url: string; checker?: boolean; wait?: boolean; onZoom?: (url: string) => void }) {
   const size = useMediaSize([{ url, kind: "image" }]).get(url);
   return (
     <div className="st-fit">
-      <span className={`bp-media st-true cs-pic${checker ? " tl-checker" : ""}${wait ? " wait" : ""}`} style={{ "--ar": String(size ? size.w / size.h : 9 / 16) } as CSSProperties}>
+      <span className={`bp-media st-true cs-pic${checker ? " tl-checker" : ""}${wait ? " wait" : ""}`} style={{ "--ar": String(size ? size.w / size.h : 9 / 16) } as CSSProperties} {...(onZoom ? zoomProps(() => onZoom(url), "The result") : {})}>
         <Media url={url} kind="image" big />
         {wait ? (
           <span className="cs-bar" role="progressbar" aria-label="Running" aria-valuenow={0} aria-valuemin={0} aria-valuemax={100}>
@@ -177,7 +179,7 @@ export default function ToolTry(p: ToolTryProps) {
       </div>
     );
   } else if (result) {
-    stage = <StagePic url={result} checker={tool === "cutout"} />;
+    stage = <StagePic url={result} checker={tool === "cutout"} onZoom={p.onZoom} />;
   } else if (view?.input) {
     stage = <StagePic url={view.input.input.url} wait />;
   } else {

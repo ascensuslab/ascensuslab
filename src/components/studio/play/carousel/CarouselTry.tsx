@@ -6,19 +6,18 @@
 //    no words on a tile (each tile's title carries its position and sentence); a slide being made is her picture ghosted
 //    on the skeleton; one not made is dimmed with a ×. While the run reads her picture: her picture ghosted, one word and
 //    the progress bar.
-//  - a tap on a tile → the focus view: that picture big, ‹ › on its sides, Instagram's dots under it, ← → move, Esc (or
-//    the grid button in the header) goes back to the grid with that tile ringed. A slide not made says why (the one
-//    place words stay). The Next row sends a made slide on.
-// The header: Try n · Carousel · her · when (· 3/8 while it runs; the made-with words in its title). The grid: Cancel
-// while it runs · Download (her picture + the slides as one zip of the originals: 00-original, slide-01…) · Again; the
-// focus view: the grid · Download (that file) · Original.
+//  - a tap on a made tile (or her picture) → THE lightbox (LB1, 2026-12-02 — the owner: "Every time we wanna open a
+//    media fully, Lightbox"; CB3's own focus view is gone): her picture and the made slides, ← → through them; closed,
+//    the tile last looked at is ringed and focused. A slide not made says why in its tile's title.
+// The header: Try n · Carousel · her · when (· 3/8 while it runs; the made-with words in its title); Cancel while it runs
+// · Download (her picture + the slides as one zip of the originals: 00-original, slide-01…) · Again.
 // CarouselTile: its tile in Your tries (the first made slide; while it is made, her picture at half opacity with the share
 // of slides made; the count of slides top left).
 // CB4: a run with grids shows each grid's four slides after the styles' ("Grid 1 · 1/4", the grid reading's shot as the
-// title's sentence), in the grid, the focus view and the zip alike; the made-with words name the 4K grid.
+// title's sentence), in the grid, the lightbox and the zip alike; the made-with words name the 4K grid.
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { DownloadButton, Icon } from "@/components/blueprints/bits";
+import { Icon } from "@/components/blueprints/bits";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { toast } from "@/components/ui/feedback";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -33,28 +32,6 @@ type Obj = Record<string, unknown>;
 const PICTURE = -1;
 const AR = { "--ar": String(3 / 4) } as CSSProperties;
 
-const P = { fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" } as const;
-const Glyph = {
-  grid: (s = 13) => (
-    <svg width={s} height={s} viewBox="0 0 24 24" {...P} aria-hidden>
-      <rect x="4" y="4" width="6.5" height="6.5" rx="1" />
-      <rect x="13.5" y="4" width="6.5" height="6.5" rx="1" />
-      <rect x="4" y="13.5" width="6.5" height="6.5" rx="1" />
-      <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1" />
-    </svg>
-  ),
-  prev: (s = 16) => (
-    <svg width={s} height={s} viewBox="0 0 24 24" {...P} strokeWidth={2.2} aria-hidden>
-      <path d="M15 6l-6 6 6 6" />
-    </svg>
-  ),
-  next: (s = 16) => (
-    <svg width={s} height={s} viewBox="0 0 24 24" {...P} strokeWidth={2.2} aria-hidden>
-      <path d="M9 6l6 6-6 6" />
-    </svg>
-  ),
-};
-
 /** a slide tile's words, kept off the tile: "Pro 2 — <sentence>", and why when it is not made */
 const titleOf = (s: CarouselSlide, read: CarouselRunView["read"]): string =>
   `${s.tag}${s.sentence ? ` — ${s.sentence}` : ""}${s.state === "made" ? "" : ` · ${slideWords(s, read)}`}`;
@@ -66,7 +43,7 @@ function Thumb({ url }: { url: string }) {
   return <img src={thumbUrl(url, 400)} onError={thumbFallback} alt="" loading="lazy" draggable={false} />;
 }
 
-export default function CarouselTry({ no, view, characterName, when, onAgain, onCancel }: {
+export default function CarouselTry({ no, view, characterName, when, onAgain, onCancel, onZoom, zoomed = null }: {
   no: number;
   view: RunView | undefined;
   characterName: string | null;
@@ -74,64 +51,33 @@ export default function CarouselTry({ no, view, characterName, when, onAgain, on
   /** her picture and the positions back in the bar */
   onAgain: () => void;
   onCancel: () => void;
+  /** LB1: a tile tapped → THE lightbox (the page's) at that picture */
+  onZoom?: (url: string) => void;
+  /** the picture THE lightbox shows now (its URL), null = closed — the ring follows it */
+  zoomed?: string | null;
 }) {
   const r = carouselRunOf(view as unknown as Obj | undefined);
-  /** the picture in the focus view (PICTURE or a slide's index); null = the grid */
-  const [focus, setFocus] = useState<number | null>(null);
   /** the tile last looked at: ringed in the grid */
   const [last, setLast] = useState<number | null>(null);
   const [zipping, setZipping] = useState(false);
-  const head = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
 
-  const order = [...(r.photo ? [PICTURE] : []), ...r.slides.map((s) => s.i)];
-  const at = focus !== null && order.includes(focus) ? focus : null;
-  const pos = at === null ? -1 : order.indexOf(at);
-  const slide = at !== null && at >= 0 ? r.slides[at] : null;
-  const bigUrl = at === PICTURE ? r.photo : slide?.state === "made" ? slide.url : null;
   const running = r.status === "running";
   const reading = !!view && running && (r.read === "waiting" || r.read === "reading");
   const wholeFailed = r.status === "failed" && r.made === 0 && (r.read === "failed" || !r.slides.length);
   const made = r.slides.filter((s) => s.state === "made");
   const madeWith = `Made with ${CAROUSEL_SLIDE_MODEL} · 1K · 3:4${r.grids ? ` · the grid at 4K, cut in four` : ""}${characterName ? ` · ${characterName}'s face` : ""}`;
 
-  const show = (i: number) => {
-    setFocus(i);
+  // the lightbox's picture as a tile (← → in it move the ring; React's "adjust state when a prop changes", no effect)
+  const zoomAt = !zoomed ? null : zoomed === r.photo ? PICTURE : (r.slides.find((s) => s.url === zoomed)?.i ?? null);
+  if (zoomAt !== null && zoomAt !== last) setLast(zoomAt);
+  const zoom = (i: number, url: string | null) => {
+    if (!url || !onZoom) return;
     setLast(i);
+    onZoom(url);
   };
-  const toGrid = () => setFocus(null);
-  const step = (d: -1 | 1) => {
-    const to = order[pos + d];
-    if (to !== undefined) show(to);
-  };
-
-  // the focus view's keys: ← → move, Esc back to the grid (not while typing, not on another part's button, not under a
-  // dialog)
-  const keys = useRef({ step, toGrid });
-  useEffect(() => {
-    keys.current = { step, toGrid };
-  });
-  const focused = at !== null;
-  useEffect(() => {
-    if (!focused) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
-      const el = e.target as HTMLElement | null;
-      const ours = (n: HTMLElement) => !!(head.current?.contains(n) || stageRef.current?.contains(n));
-      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || (el.tagName === "BUTTON" && !ours(el)))) return;
-      if (document.querySelector('[aria-modal="true"]')) return;
-      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-        e.preventDefault();
-        keys.current.step(e.key === "ArrowLeft" ? -1 : 1);
-      } else if (e.key === "Escape") {
-        e.preventDefault();
-        keys.current.toGrid();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [focused]);
-  // back in the grid: the tile last looked at in view, and focused
+  const focused = !!zoomed;
+  // the lightbox closed: the tile last looked at in view, and focused
   useEffect(() => {
     if (focused || last === null) return;
     const el = stageRef.current?.querySelector<HTMLElement>(`.cb-tile[data-at="${last}"]`);
@@ -154,15 +100,14 @@ export default function CarouselTry({ no, view, characterName, when, onAgain, on
     }
   };
 
-  /** one picture big in the stage (3:4): the focus view, and the run before its slides */
-  const big = (inner: ReactNode, wait: boolean, under?: ReactNode) => (
+  /** one picture big in the stage (3:4): the run before its slides */
+  const big = (inner: ReactNode, wait: boolean) => (
     <div className="stage cb-fstage" ref={stageRef}>
       <div className="st-fit">
         <span className={`bp-media st-true cb-big${wait ? " wait" : ""}`} style={AR}>
           {inner}
         </span>
       </div>
-      {under}
     </div>
   );
   /** her picture ghosted on the skeleton; the sweep while something is under way; one word only before the slides */
@@ -194,46 +139,12 @@ export default function CarouselTry({ no, view, characterName, when, onAgain, on
       true,
     );
   else if (reading) body = big(ghost("Reading", true), true);
-  else if (at !== null) {
-    const bad = !!slide && (slide.state === "failed" || slide.state === "declined");
-    const prev = order[pos - 1];
-    const next = order[pos + 1];
-    body = big(
-      <>
-        {bigUrl ? (
-          <Media url={bigUrl} kind="image" big />
-        ) : bad && slide ? (
-          <span className="fail">
-            <b>{slide.tag}</b>
-            <span>{slideWords(slide, r.read)}</span>
-          </span>
-        ) : (
-          ghost(null, slide?.state === "making")
-        )}
-        {prev !== undefined ? (
-          <button type="button" className="cb-arrow l" onClick={() => step(-1)} title="Previous" aria-label="Previous">
-            {Glyph.prev()}
-          </button>
-        ) : null}
-        {next !== undefined ? (
-          <button type="button" className="cb-arrow r" onClick={() => step(1)} title="Next" aria-label="Next">
-            {Glyph.next()}
-          </button>
-        ) : null}
-      </>,
-      !bigUrl,
-      <span className="cb-dots" role="img" aria-label={`${pos + 1} of ${order.length}`}>
-        {order.map((k, j) => (
-          <span key={k} className={j === pos ? "on" : undefined} />
-        ))}
-      </span>,
-    );
-  } else
+  else
     body = (
       <div className="stage cb-gstage" ref={stageRef}>
         <div className="cb-grid" role="group" aria-label={`Try ${no}: her picture and the slides`}>
           {r.photo ? (
-            <button type="button" data-at={PICTURE} className={`cb-tile pic${last === PICTURE ? " on" : ""}`} onClick={() => show(PICTURE)} title="Her picture" aria-label="Her picture">
+            <button type="button" data-at={PICTURE} data-zoom="" className={`cb-tile pic${last === PICTURE ? " on" : ""}`} onClick={() => zoom(PICTURE, r.photo)} title="Her picture" aria-label="Her picture">
               <Thumb url={r.photo} />
               <span className="cb-badge" aria-hidden>
                 {Icon.image(12)}
@@ -244,7 +155,7 @@ export default function CarouselTry({ no, view, characterName, when, onAgain, on
             const k = kindOf(s);
             const t = titleOf(s, r.read);
             return (
-              <button key={s.i} type="button" data-at={s.i} className={`cb-tile ${k}${last === s.i ? " on" : ""}`} onClick={() => show(s.i)} title={t} aria-label={t}>
+              <button key={s.i} type="button" data-at={s.i} {...(k === "done" && s.url ? { "data-zoom": "" } : { "aria-disabled": true })} className={`cb-tile ${k}${last === s.i ? " on" : ""}`} onClick={() => zoom(s.i, k === "done" ? s.url : null)} title={t} aria-label={t}>
                 {k === "done" && s.url ? (
                   <Thumb url={s.url} />
                 ) : k === "working" ? (
@@ -269,7 +180,7 @@ export default function CarouselTry({ no, view, characterName, when, onAgain, on
 
   return (
     <>
-      <div className="hd" ref={head}>
+      <div className="hd">
         <b>Try {no}</b>
         <span className="st" title={madeWith}>
           {CAROUSEL_NAME}
@@ -277,35 +188,17 @@ export default function CarouselTry({ no, view, characterName, when, onAgain, on
           {running && r.slides.length ? ` · ${r.made}/${r.slides.length}` : ""}
         </span>
         <span className="sp" />
-        {at === null ? (
-          <>
-            {running ? (
-              <button type="button" className="bp-hbtn cb-ic" onClick={onCancel} title="Stop this carousel: the slides already made stay" aria-label="Cancel">
-                {Icon.x(11)} <span className="w">Cancel</span>
-              </button>
-            ) : null}
-            <button type="button" className="bp-hbtn cb-ic" onClick={() => void download()} disabled={!made.length || zipping} title="Her picture and the slides, in order, as one zip" aria-label="Download">
-              {Icon.download(12)} <span className="w">{zipping ? "Zipping" : "Download"}</span>
-            </button>
-            <button type="button" className="bp-hbtn" onClick={onAgain} disabled={!view} title="Her picture and these positions back in the bar. Nothing is spent until you press Generate.">
-              {Icon.undo(12)} Again
-            </button>
-          </>
-        ) : (
-          <>
-            <button type="button" className="bp-hbtn cb-gridbtn" onClick={toGrid} title="All slides" aria-label="All slides">
-              {Glyph.grid()}
-            </button>
-            {bigUrl ? (
-              <>
-                <DownloadButton url={bigUrl} />
-                <a className="bp-hbtn" href={bigUrl} target="_blank" rel="noreferrer">
-                  {Icon.open(12)} Original
-                </a>
-              </>
-            ) : null}
-          </>
-        )}
+        {running ? (
+          <button type="button" className="bp-hbtn cb-ic" onClick={onCancel} title="Stop this carousel: the slides already made stay" aria-label="Cancel">
+            {Icon.x(11)} <span className="w">Cancel</span>
+          </button>
+        ) : null}
+        <button type="button" className="bp-hbtn cb-ic" onClick={() => void download()} disabled={!made.length || zipping} title="Her picture and the slides, in order, as one zip" aria-label="Download">
+          {Icon.download(12)} <span className="w">{zipping ? "Zipping" : "Download"}</span>
+        </button>
+        <button type="button" className="bp-hbtn" onClick={onAgain} disabled={!view} title="Her picture and these positions back in the bar. Nothing is spent until you press Generate.">
+          {Icon.undo(12)} Again
+        </button>
       </div>
       <div className="st-view">{body}</div>
     </>

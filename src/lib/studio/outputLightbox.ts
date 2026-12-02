@@ -1,0 +1,166 @@
+// LB1 · the Studio's output in THE lightbox (the owner, 2026-12-02: "Lightbox is, every time we zoom on an image, we have
+// Lightbox. Every time we wanna open a media fully, Lightbox"). Pure: the page hands each try's media here and gets the
+// lightbox's items (components/lightbox/lightboxModel.ts LbItem) in the order ← → walks them. An item's key is its
+// media's URL (what the stage's click hands up); its `url` is the ORIGINAL file (never a thumb — originals are sacred).
+//   - a plain model try: the strip's plain tries' results, in strip order ("Try 4" · the model)
+//   - a Character swap try: that try's step pictures in step order (To reproduce · Depth map · Room only · Swap)
+//   - a Character swap · video try: Keyframe · Depth map · Room only · Swap · Cut-out · the Video
+//   - a Carousel try: her picture, then the made slides in plan order ("Her picture", "Slide 3/12 · Pro 2")
+//   - a tool try: its result, "Made from" its picture
+
+import type { LbItem, LbRow, LbSource } from "@/components/lightbox/lightboxModel";
+import type { SwapTryView } from "@/lib/studio/characterSwap";
+import type { VideoTryView } from "@/lib/characterSwap/video";
+import type { CarouselRunView } from "@/lib/studio/carouselEngine";
+
+/** a media's size as read in the browser (useMediaSize); undefined / null = not read */
+export type OutSize = { w: number; h: number; seconds?: number | null } | null | undefined;
+
+/** the file's type from its name ("PNG", "MP4"); a name without one → by kind */
+export const fileTypeOf = (url: string, video: boolean): string =>
+  (url.split("#")[0].split("?")[0].match(/\.([a-z0-9]{2,5})$/i)?.[1] ?? "").toUpperCase() || (video ? "MP4" : "PNG");
+
+/** "Made" in words: "2 Dec, 14:05" */
+export const madeAt = (at: number): string => new Date(at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+type Base = { url: string; video?: boolean; id: string; name: string; sub?: string; info?: LbRow[]; sources?: LbSource[]; ar?: number };
+/** an item before its size is read: the shape guessed by kind (a picture 3:4, a video 9:16) until outSized reads it */
+function itemOf(b: Base): LbItem {
+  const video = !!b.video;
+  return {
+    key: b.url,
+    url: b.url,
+    video,
+    ar: b.ar ?? (video ? 9 / 16 : 3 / 4),
+    ratio: "",
+    id: b.id,
+    name: b.name,
+    ...(b.sub ? { sub: b.sub } : {}),
+    seconds: 0,
+    sources: b.sources ?? [],
+    info: b.info ?? [],
+    file: { type: fileTypeOf(b.url, video), bytes: null },
+    link: null,
+    thumb: b.url,
+  };
+}
+/** one item per URL (the first kept), none without a file */
+const once = (items: LbItem[]): LbItem[] => {
+  const seen = new Set<string>();
+  return items.filter((x) => !!x.url && !seen.has(x.url) && (seen.add(x.url), true));
+};
+
+/** the sizes read so far on the items: their shape, its words, a video's seconds */
+export function outSized(items: readonly LbItem[], sizeOf: (url: string) => OutSize, ratioOf: (w: number, h: number) => string): LbItem[] {
+  return items.map((x) => {
+    const s = sizeOf(x.url);
+    return s && s.w > 0 && s.h > 0 ? { ...x, ar: s.w / s.h, ratio: ratioOf(s.w, s.h), seconds: s.seconds ?? x.seconds } : x;
+  });
+}
+
+// ── a plain model try ──
+export type PlainTry = {
+  no: number;
+  url: string;
+  video: boolean;
+  /** the model's label ("Nano Banana 2") */
+  model: string;
+  at: number;
+  template?: string | null;
+  /** its prompt, when the page has read it (the try on show) */
+  prompt?: string | null;
+  /** the pictures it was sent with, when the page has read them (the try on show) */
+  sources?: { url: string; video: boolean; label: string; from: string }[];
+};
+/** the strip's plain tries (made ones, in strip order) → "Try n" · the model; Model · Template · Made · Prompt */
+export function plainTryItems(tries: readonly PlainTry[]): LbItem[] {
+  return once(
+    tries.map((t) =>
+      itemOf({
+        url: t.url,
+        video: t.video,
+        id: `Try ${t.no}`,
+        name: t.model,
+        sub: `Try ${t.no}${t.template ? ` · ${t.template}` : ""}`,
+        info: [
+          { label: "Model", value: t.model },
+          ...(t.template ? [{ label: "Template", value: t.template }] : []),
+          { label: "Made", value: madeAt(t.at) },
+          ...(t.prompt?.trim() ? [{ label: "Prompt", value: t.prompt.trim() }] : []),
+        ],
+        sources: (t.sources ?? []).map((p, i) => ({ label: `${i + 1} · ${p.label || p.from || "Picture"}`, meta: p.from, thumb: p.url, video: p.video, url: p.url })),
+      }),
+    ),
+  );
+}
+
+// ── a Character swap try, a video one, a carousel, a tool ──
+/** a step with media: its name ("Depth map"), its line ("Depth Anything V2 · $0.002") */
+export type OutStep = { name: string; line?: string; url: string | null; video?: boolean };
+/** a try's steps with media → one item each, in step order: the step's name · "Try n · <engine>"; Step · Made with */
+export function stepItems(steps: readonly OutStep[], head: { no: number; engine: string; character?: string | null }): LbItem[] {
+  const name = `Try ${head.no} · ${head.engine}`;
+  return once(
+    steps.flatMap((s) =>
+      s.url
+        ? [
+            itemOf({
+              url: s.url,
+              video: s.video,
+              id: s.name,
+              name,
+              sub: `${s.name}${head.character ? ` · ${head.character}` : ""}`,
+              info: [{ label: "Step", value: s.name }, ...(s.line ? [{ label: "Made with", value: s.line }] : []), ...(head.character ? [{ label: "Character", value: head.character }] : [])],
+            }),
+          ]
+        : [],
+    ),
+  );
+}
+
+/** a Character swap try's step pictures in step order (the Meta prompt is words: left out) */
+export const swapSteps = (t: Pick<SwapTryView, "steps">): OutStep[] => t.steps.map((s) => ({ name: s.name, line: s.line, url: s.url }));
+
+/** a Character swap · video try: Keyframe, the swap's own pictures (Depth map, Room only), Swap, Cut-out, the Video */
+export function videoSwapSteps(t: Pick<VideoTryView, "steps" | "inner">): OutStep[] {
+  const out: OutStep[] = [];
+  for (const s of t.steps) {
+    if (s.key === "swap") for (const x of t.inner.steps) if (x.key === "depth" || x.key === "room") out.push({ name: x.name, line: x.line, url: x.url });
+    if (s.key !== "motion") out.push({ name: s.name, line: s.line, url: s.url, video: s.key === "video" });
+  }
+  return out;
+}
+
+/** a Carousel try: her picture, then the made slides in plan order ("Slide 3/12 · Pro 2"); 3:4 */
+export function carouselItems(r: Pick<CarouselRunView, "photo" | "slides">, head: { no: number; engine: string; model: string; character?: string | null }): LbItem[] {
+  const name = `Try ${head.no} · ${head.engine}`;
+  const her = r.photo
+    ? [itemOf({ url: r.photo, id: "Her picture", name, sub: head.character ? `${head.character}'s picture` : "Her picture", info: [{ label: "Picture", value: "The one the slides are made from" }] })]
+    : [];
+  const slides = r.slides.flatMap((s) =>
+    s.state === "made" && s.url
+      ? [
+          itemOf({
+            url: s.url,
+            id: `Slide ${s.i + 1}/${r.slides.length} · ${s.tag}`,
+            name,
+            ar: 3 / 4,
+            sub: s.tag,
+            info: [
+              { label: "Position", value: s.tag },
+              ...(s.sentence ? [{ label: "Sentence", value: s.sentence }] : []),
+              { label: "Made with", value: s.grid ? `${head.model} · a 4K grid, cut in four` : `${head.model} · 1K · 3:4` },
+            ],
+          }),
+        ]
+      : [],
+  );
+  return once([...her, ...slides]);
+}
+
+/** a tool try's result (a frame, a drawing, a cut-out, a depth map), "Made from" the picture or reel it was made from */
+export function toolItems(t: { no: number; tool: string; url: string | null; madeWith: string; from?: { url: string; video: boolean; label: string; meta: string } | null }): LbItem[] {
+  if (!t.url) return [];
+  const from = t.from ? [{ label: t.from.label, meta: t.from.meta, thumb: t.from.url, video: t.from.video, url: t.from.url }] : [];
+  return [itemOf({ url: t.url, id: `Try ${t.no}`, name: t.tool, sub: t.madeWith, info: [{ label: "Made with", value: t.madeWith }], sources: from })];
+}
