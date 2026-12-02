@@ -486,7 +486,7 @@ export function videoNext(t: VideoTryView, edit: VideoEdit): VideoNext | null {
     const usdV = (edit.depthAgain ? VIDEO_PRICES.depth : 0) + VIDEO_PRICES.swap + VIDEO_PRICES.cutout[cutout] + (made ? wan : 0);
     return out({
       button: "Swap again", usd: usdV, approx: false, reuse, stop: !made,
-      line: `${edit.depthAgain ? "Depth map to make again" : prompt ? "The prompt changed" : "Neon's paragraph changed"}. ${what}${made ? ", then the video" : ""}.`,
+      line: `${edit.depthAgain ? "Depth map to make again" : prompt ? "The prompt changed" : "The meta prompt changed"}. ${what}${made ? ", then the video" : ""}.`,
     });
   }
   // the cut-out again, or with another model

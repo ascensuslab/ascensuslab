@@ -94,7 +94,7 @@ const STEPS: Record<EngineKindOf, { icon: ReactNode; name: string; model: string
     { icon: ToolIcon.depth(14), name: "Depth map", model: "Depth Anything V2", price: usd(SWAP_PRICES.depth) },
     // CSW6: Body match (the default) adds the room-only depth map
     { icon: ToolIcon.depth(14), name: "Room only (Body match)", model: "SAM 3", price: usd(SWAP_PRICES.sam) },
-    { icon: Icon.spark(13), name: "Neon's paragraph", model: "Gemini 4 Neon", price: `≈ ${usd(SWAP_PRICES.neon)}` },
+    { icon: Icon.spark(13), name: "Meta prompt", model: "Gemini 4 Neon", price: `≈ ${usd(SWAP_PRICES.neon)}` },
     { icon: ToolIcon.swap(14), name: "Swap", model: "Seedream 5.5 Edit", price: usd(SWAP_PRICES.swap) },
   ],
   video: [

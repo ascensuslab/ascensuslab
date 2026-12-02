@@ -229,7 +229,7 @@ ok(nq.button === "Make the video" && !nq.resume && usd(nq.usd) === "$0.54" && nq
 const nk = videoNext(stopped, { keyframe: { url: S("kf2.png"), at: 3.2 } })!;
 ok(nk.button === "Swap again" && `≈ ${usd(nk.usd)}` === "≈ $0.13" && nk.reuse.keyframe === S("kf2.png") && nk.reuse.keyframeAt === 3.2 && !!nk.reuse.scene && !nk.reuse.swap && nk.stop, "C a new keyframe: Swap again ≈ $0.13, it stops at the swap again");
 const np = videoNext(stopped, { paragraph: "Changed words." })!;
-ok(np.button === "Swap again" && usd(np.usd) === "$0.074" && !np.approx && np.reuse.paragraph === "Changed words." && np.reuse.depth === S("d.png") && np.line === "Neon's paragraph changed. The swap and the cut-out run again.", `C a change inside the swap: Swap again ${usd(np.usd)}`);
+ok(np.button === "Swap again" && usd(np.usd) === "$0.074" && !np.approx && np.reuse.paragraph === "Changed words." && np.reuse.depth === S("d.png") && np.line === "The meta prompt changed. The swap and the cut-out run again.", `C a change inside the swap: Swap again ${usd(np.usd)}`);
 const nc = videoNext(stopped, { cutoutAgain: true })!;
 ok(nc.button === "Again" && usd(nc.usd) === "$0.02" && nc.reuse.swap === S("swap.png") && !nc.reuse.cutout && nc.stop, "C Again $0.02: the cut-out alone");
 const nm = videoNext(stopped, { cutout: "midjourney" })!;

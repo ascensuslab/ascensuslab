@@ -176,7 +176,7 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
     if (!frame || writing) return;
     const id = crypto.randomUUID();
     setWriting(id);
-    const why = await startCall({ id, definition: writeAgainAskedDefinition(t.inner.asked, frame), inputs: {}, note: "Studio · Character swap · Neon's paragraph again", studio: { v: 1, page: "swap-step", model: CHARACTER_SWAP_VIDEO } }, "openrouter");
+    const why = await startCall({ id, definition: writeAgainAskedDefinition(t.inner.asked, frame), inputs: {}, note: "Studio · Character swap · Meta prompt again", studio: { v: 1, page: "swap-step", model: CHARACTER_SWAP_VIDEO } }, "openrouter");
     if (why) {
       setWriting(null);
       return toast({ kind: "err", title: "Not written", detail: why });
@@ -196,7 +196,7 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
     </div>
   );
   const words = (kind: "paragraph" | "prompt" | "motion") => {
-    const title = kind === "paragraph" ? "Neon's paragraph" : kind === "prompt" ? "Prompt" : "Motion prompt";
+    const title = kind === "paragraph" ? "Meta prompt" : kind === "prompt" ? "Prompt" : "Motion prompt";
     const value = kind === "paragraph" ? paragraph : kind === "prompt" ? prompt : motion;
     const base = kind === "paragraph" ? t.inner.paragraph : kind === "prompt" ? t.inner.prompt : t.motion;
     return (

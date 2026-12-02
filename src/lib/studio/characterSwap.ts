@@ -263,7 +263,7 @@ export type SwapTryView = {
   paragraph: string;
 };
 
-const NAMES: Record<SwapStepKey, string> = { source: "To reproduce", depth: "Depth map", room: "Room only", paragraph: "Neon's paragraph", swap: "Swap" };
+const NAMES: Record<SwapStepKey, string> = { source: "To reproduce", depth: "Depth map", room: "Room only", paragraph: "Meta prompt", swap: "Swap" };
 export const SWAP_STEP_NAMES = NAMES;
 /** the try's words when she has no look of her own */
 export const ARIA_LOOK_NOTE = "(Aria's look: set hers on her page)";
@@ -389,7 +389,7 @@ export function swapChange(edit: SwapEdit, t: Pick<SwapTryView, "paragraph" | "p
     return { line, usd: SWAP_PRICES.depth + SWAP_PRICES.swap, button: "Swap again" };
   }
   if (prompt) return { line: "The prompt changed. Only the swap runs again.", usd: SWAP_PRICES.swap, button: "Swap again" };
-  if (para) return { line: "Neon's paragraph changed. Only the swap runs again.", usd: SWAP_PRICES.swap, button: "Swap again" };
+  if (para) return { line: "The meta prompt changed. Only the swap runs again.", usd: SWAP_PRICES.swap, button: "Swap again" };
   return null;
 }
 /** what a Swap again reuses: the try's depth map (and room-only map) unless it is made again, SAM 3's mask always; the
@@ -440,7 +440,7 @@ export function markedRuns(before: string, after: string): { text: string; chang
  *  picture, as the reel's describe step sends it (no system prompt, reasoning on). Pure. */
 export function writeAgainAskedDefinition(asked: string, place: string): WorkflowDefinition {
   return {
-    name: `${SWAP_NAME} · Neon's paragraph`,
+    name: `${SWAP_NAME} · Meta prompt`,
     version: 1,
     inputs: [],
     steps: [{ key: "run", kind: "llm", title: "LLM · Gemini 4 Neon", with: { model: SWAP_NEON, parts: [{ text: asked }, { file: place, kind: "image" }], reasoning: true }, retry: { on: "transient", times: 1 }, timeoutS: 300 }],
@@ -457,7 +457,7 @@ export function writeAgainDefinition(neon: Record<string, unknown>, asked: strin
   const parts = Array.isArray(neon.parts) ? neon.parts : [];
   const call = asked?.trim() ? { ...neon, parts: [...parts.filter((x) => !(isObjV(x) && typeof x.text === "string")), { text: asked }] } : { ...neon };
   return {
-    name: `${SWAP_NAME} · Neon's paragraph`,
+    name: `${SWAP_NAME} · Meta prompt`,
     version: 1,
     inputs: [],
     steps: [{ key: "run", kind: "llm", title: "LLM · Gemini 4 Neon", with: call, retry: { on: "transient", times: 1 }, timeoutS: 300 }],

@@ -310,7 +310,7 @@ const doneSteps = [
 ];
 const t1 = swapTryOf(run("done", doneSteps), 1, place);
 ok(t1.status === "done" && t1.result === "S1" && t1.progress === 1 && t1.match === "body", "V a finished Body match try");
-ok(t1.steps.map((x) => x.name).join(" · ") === "To reproduce · Depth map · Room only · Neon's paragraph · Swap", `V the five steps: ${t1.steps.map((x) => x.name).join(" · ")}`);
+ok(t1.steps.map((x) => x.name).join(" · ") === "To reproduce · Depth map · Room only · Meta prompt · Swap", `V the five steps: ${t1.steps.map((x) => x.name).join(" · ")}`);
 ok(t1.steps[0].line === "A frame from Trending" && t1.steps[1].line === "Depth Anything V2 · $0.002" && t1.steps[2].line === "SAM 3 · $0.0055" && t1.steps[2].url === "R" && t1.steps[4].line === "Seedream 5.5 Edit · $0.054", `V the lines: ${t1.steps.map((x) => x.line).join(" | ")}`);
 ok(t1.steps[3].line === "Gemini 4 Neon · Body match · ≈ $0.054" && t1.steps[3].note === ARIA_LOOK_NOTE && ARIA_LOOK_NOTE === "(Aria's look: set hers on her page)", `V Neon's line: ${t1.steps[3].line} / ${t1.steps[3].note}`);
 ok(Math.abs(t1.total - (0.002 + 0.0055 + 0.0536 + 0.0536)) < 1e-9 && usd(t1.total) === "$0.11", "V the total");
@@ -335,7 +335,7 @@ ok(pose.match === "pose" && pose.steps.length === 4 && pose.steps[2].line === "G
 
 // ── C ──
 ok(swapChange({}, t1) === null && swapChange({ paragraph: `${tutPara} ` }, t1) === null, "C nothing changed");
-ok(swapChange({ paragraph: "New words." }, t1)?.line === "Neon's paragraph changed. Only the swap runs again." && swapChange({ paragraph: "x" }, t1)?.usd === 0.054, "C the paragraph");
+ok(swapChange({ paragraph: "New words." }, t1)?.line === "The meta prompt changed. Only the swap runs again." && swapChange({ paragraph: "x" }, t1)?.usd === 0.054, "C the paragraph");
 ok(swapChange({ prompt: "Mine." }, t1)?.line === "The prompt changed. Only the swap runs again.", "C the prompt");
 ok(Math.abs(swapChange({ depthAgain: true }, t1)!.usd - 0.056) < 1e-9 && /room-only map/.test(swapChange({ depthAgain: true }, t1)!.line) && !/room-only/.test(swapChange({ depthAgain: true }, pose)!.line), "C the depth map again (Body: the room-only map too)");
 ok(JSON.stringify(swapReuse({ paragraph: "New." }, t1)) === JSON.stringify({ depth: "D", mask: "M", room: "R", paragraph: "New." }), "C Swap again reuses the depth map, the mask and the room-only map, sends the new words");

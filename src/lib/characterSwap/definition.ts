@@ -55,7 +55,7 @@ export const definition: WorkflowDefinition = {
     { key: "depth", type: "image", widget: "upload", label: "Depth map to reuse", required: false },
     { key: "mask", type: "image", widget: "upload", label: "Mask to reuse", required: false },
     { key: "room", type: "image", widget: "upload", label: "Room-only depth map to reuse", required: false, note: "only with the depth map it was made from" },
-    { key: "paragraph", type: "text", widget: "textarea", label: "Neon's paragraph to reuse", required: false, maxLength: 8000 },
+    { key: "paragraph", type: "text", widget: "textarea", label: "Meta prompt to reuse", required: false, maxLength: 8000 },
     { key: "prompt", type: "text", widget: "textarea", label: "The swap prompt, as written", required: false, maxLength: 12000 },
   ],
   steps: [
@@ -72,7 +72,7 @@ export const definition: WorkflowDefinition = {
       },
       retry: RETRY, timeoutS: 300,
     },
-    script("paragraph", "Neon's paragraph", ["text", "given", "prompt"], ["paragraph", "from"]),
+    script("paragraph", "Meta prompt", ["text", "given", "prompt"], ["paragraph", "from"]),
     script("swapPrompt", "Write the swap prompt", ["match", "look", "paragraph", "prompt", "takes"], ["prompt", "takes"]),
     // a refused or failed take is left out (null); the run fails only when every take did (swapCheck)
     { key: "swaps", kind: "model", title: "Seedream 5.5 Edit", map: "$steps.swapPrompt.outputs.takes", concurrency: SWAP_MAX_TAKES, with: { model: SWAP_MODEL }, retry: RETRY, timeoutS: 1800, onError: "skip" },
