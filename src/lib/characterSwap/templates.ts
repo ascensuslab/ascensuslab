@@ -17,7 +17,8 @@ import type { CharacterLook } from "./look";
 
 export const MATCHES = ["body", "pose"] as const;
 export type SwapMatch = (typeof MATCHES)[number];
-export const MATCH_DEFAULT: SwapMatch = "body";
+/** MD1 (2026-12-02, the owner: "can we default to pose also please and not body"): Pose, in the picture swap and the video swap */
+export const MATCH_DEFAULT: SwapMatch = "pose";
 /** the bar's words: the segment, the try's line, the hint under the row */
 export const MATCH_WORDS: Readonly<Record<SwapMatch, { seg: string; name: string; hint: string }>> = {
   body: { seg: "Body", name: "Body match", hint: "Her own body, in the room only" },
