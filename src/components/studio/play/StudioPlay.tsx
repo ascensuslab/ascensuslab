@@ -435,6 +435,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // LB1: the output's media opened big — the same lightbox over the try on show's items (the open one's URL, held for
   // the try it was opened on: `lbOut` below); one open at a time: a reference's open closes the output's and back
   const [lbOutAt, setLbOutAt] = useState<{ url: string; on: string } | null>(null);
+  // CB5a: a Carousel try hands the items it opened over (its slides as they are in place, or one step's pictures)
+  const [carLb, setCarLb] = useState<LbItem[] | null>(null);
   const openRef = useCallback((k: string | null) => {
     setLbOutAt(null);
     setLb(k);
@@ -819,7 +821,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       if (view) outItems = stepItems(videoSwapSteps(videoTryOf(view)), { no, engine: SWAP_VIDEO_NAME, character: herNameOf(view.inputs.characterId) });
     } else if (isCarouselEngine(shown.model)) {
       const view = carouselRuns.byId[shown.id];
-      if (view) outItems = carouselItems(carouselRunOf(view as unknown as Record<string, unknown>), { no, engine: CAROUSEL_NAME, model: CAROUSEL_SLIDE_MODEL, character: herNameOf(view.inputs.characterId) });
+      if (view) outItems = carLb ?? carouselItems(carouselRunOf(view as unknown as Record<string, unknown>), { no, engine: CAROUSEL_NAME, model: CAROUSEL_SLIDE_MODEL, character: herNameOf(view.inputs.characterId) });
     } else if (shown.take !== null) {
       if (swapView) outItems = stepItems(swapSteps(swapTryOf(swapView, shown.take, readStudioStamp(swapView.studio)?.pictures[0] ?? null)), { no, engine: SWAP_NAME, character: herNameOf(swapView.inputs.characterId) });
     } else {
@@ -1114,7 +1116,10 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 when={!runEnded(carouselRuns.byId[shown.id]) ? `generating · ${clock(Math.max(0, now - shown.at) / 1000)}` : carouselRuns.byId[shown.id]?.status === "done" ? ago(shown.at, now) : (carouselRuns.byId[shown.id]?.status ?? "")}
                 onAgain={() => carouselAgain(shown.id, shownNo)}
                 onCancel={() => void cancelRun(shown.id).catch((e: unknown) => toast({ kind: "err", title: "Not cancelled", detail: e instanceof Error ? e.message : String(e) })).finally(carouselRuns.refresh)}
-                onZoom={zoomOut}
+                onZoom={(url, items) => {
+                  setCarLb(items ?? null);
+                  zoomOut(url);
+                }}
                 zoomed={lbOut}
               />
             ) : shown && shown.take !== null ? (

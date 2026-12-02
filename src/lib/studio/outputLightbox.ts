@@ -168,6 +168,13 @@ export function carouselItems(r: Pick<CarouselRunView, "photo" | "slides">, head
   return once([...her, ...slides]);
 }
 
+/** CB5a: a Carousel step's pictures (what a call was sent, a 4K grid, the cut), in the order shown ("Her face · Grid");
+ *  `madeWith` = the step's model words */
+export function carouselStepItems(pics: readonly { url: string; label: string }[], head: { no: number; engine: string; step: string; madeWith?: string | null }): LbItem[] {
+  const name = `Try ${head.no} · ${head.engine}`;
+  return once(pics.map((p) => itemOf({ url: p.url, id: `${p.label} · ${head.step}`, name, sub: p.label, info: [{ label: "Step", value: head.step }, ...(head.madeWith ? [{ label: "Made with", value: head.madeWith }] : [])] })));
+}
+
 /** a tool try's result (a frame, a drawing, a cut-out, a depth map), "Made from" the picture or reel it was made from */
 export function toolItems(t: { no: number; tool: string; url: string | null; madeWith: string; from?: { url: string; video: boolean; label: string; meta: string } | null }): LbItem[] {
   if (!t.url) return [];

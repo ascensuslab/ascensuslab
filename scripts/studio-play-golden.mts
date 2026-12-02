@@ -605,8 +605,10 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
   const vidL = readFileSync("src/components/studio/play/swapVideo/SwapVideoTry.tsx", "utf8");
   const toolL = readFileSync("src/components/studio/play/tools/ToolTry.tsx", "utf8");
   check("LB1 the page: ONE <Lightbox>, given the output's items while lbOut is set, else the references'",
-    [(pageL.match(/<Lightbox\b/g) ?? []).length, /<Lightbox items=\{lbOut \? outItems : lbItems\} openKey=\{lbOut \?\? lb\} onOpen=\{lbOut \? setLbOut : setLb\} \/>/.test(pageL), (pageL.match(/onZoom=\{zoomOut\}/g) ?? []).length],
-    [1, true, 4]);
+    [(pageL.match(/<Lightbox\b/g) ?? []).length, /<Lightbox items=\{lbOut \? outItems : lbItems\} openKey=\{lbOut \?\? lb\} onOpen=\{lbOut \? setLbOut : setLb\} \/>/.test(pageL), (pageL.match(/onZoom=\{zoomOut\}/g) ?? []).length,
+      // CB5a repin: the Carousel try hands its own items over (its slides in place, or a step's pictures), then zoomOut
+      /setCarLb\(items \?\? null\);\s*zoomOut\(url\);/.test(pageL), /outItems = carLb \?\? carouselItems\(/.test(pageL)],
+    [1, true, 3, true, true]);
   check("LB1 the plain try's stage: zoomProps → the lightbox; a video a muted preview there (no native controls)",
     /\{\.\.\.zoomProps\(\(\) => zoomOut\(shownUrl\), `Try \$\{shownNo\}`\)\}>\s*<Media url=\{shownUrl\} kind=\{v\.kind\} big controls=\{false\} \/>/.test(pageL), true);
   check("LB1 the swap / video swap / tool stages open it (StagePic onZoom; the video's click)",

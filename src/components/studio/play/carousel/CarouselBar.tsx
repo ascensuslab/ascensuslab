@@ -21,6 +21,15 @@ import { usd } from "@/lib/studio/characterSwap";
 import { SlotsPanel, type PicSlot, type SlotGroup } from "../composer/PicsPanel";
 import type { CarouselApi } from "./useCarousel";
 
+/** CB5a: the bar's bust group (the Grid on) */
+const BUST_WORDS = {
+  title: "Her bust · for the Grid",
+  note: "sent with every grid",
+  label: "Bust, clothes grey",
+  open: "Her bust picture, clothes grey — the Grid's third picture. See it bigger.",
+  none: "No grey bust picture — the Grid can't run",
+} as const;
+
 export function CarouselBlock({ c, herName, hasHer, ready, onAdd, onOpen, onPickHer, helper }: {
   c: CarouselApi;
   herName: string | null;
@@ -69,6 +78,24 @@ export function CarouselBlock({ c, herName, hasHer, ready, onAdd, onOpen, onPick
     { key: "picture", title: CAROUSEL_WORDS.picture, note: CAROUSEL_WORDS.pictureNote, slots: [place] },
     { key: "face", title: herName ? `${herName}'s face` : CAROUSEL_WORDS.face, note: CAROUSEL_WORDS.faceNote, slots: faces },
   ];
+  // CB5a (the owner: "I think we don't even have the bust photo, or maybe we do, but it doesn't show on the left that it's
+  // being used. For the grid, at least."): the Grid on → her grey bust picture, the Grid's third picture, shown here (a
+  // click: bigger); none → the slot says the Grid can't run. The Grid off → not shown.
+  if (c.grids > 0) {
+    const b = hasHer ? c.bust : null;
+    groups.push({
+      key: "bust",
+      title: BUST_WORDS.title,
+      note: b ? BUST_WORDS.note : null,
+      slots: [
+        b
+          ? { key: `bust:${b.id}`, pic: { url: b.url, kind: "image", label: BUST_WORDS.label, from: "" }, tag: "", onClick: () => onOpen(b.url), clickLabel: BUST_WORDS.open, empty: "", onRemove: null, onBack: null }
+          : hasHer
+            ? { key: "bust:none", pic: null, tag: "", onClick: null, clickLabel: CAROUSEL_WORDS.noBustBlock, empty: BUST_WORDS.none, onRemove: null, onBack: null }
+            : { key: "bust:pick", pic: null, tag: "", onClick: onPickHer, clickLabel: "Pick her", empty: "Bust", onRemove: null, onBack: null },
+      ],
+    });
+  }
   return (
     <>
       <SlotsPanel label="Her picture and her face" groups={groups} ready={ready} />
