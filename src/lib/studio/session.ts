@@ -48,6 +48,12 @@ export function nextSessionName(list: readonly { name: string }[]): string {
   while (used.has(n)) n++;
   return SESSION_WORDS.named(n);
 }
+/** the tabs' order: "Session N" by its number, then the renamed ones as made (SS1g: with the lowest free number reused,
+ *  the made order read "Session 2, Session 1, Session 4"). Pure. */
+export function sessionOrder<S extends { name: string; at: number }>(list: readonly S[]): S[] {
+  const no = (s: S) => Number(/^Session (\d+)$/.exec(s.name.trim())?.[1] ?? Infinity);
+  return [...list].sort((a, b) => no(a) - no(b) || a.at - b.at);
+}
 /** a name as kept: trimmed, capped; empty → null (refused). Pure. */
 export const cleanSessionName = (v: unknown): string | null => {
   const s = typeof v === "string" ? v.trim().replace(/\s+/g, " ").slice(0, SESSION_LIMITS.name) : "";
