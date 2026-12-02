@@ -22,8 +22,35 @@ export function trendingPicWords(t: Pick<TrendingDrop, "kind" | "slide" | "handl
   return { label: t.slides && t.slides > 1 ? slideTag(t.slide, t.slides) : t.slide > 0 ? `Slide ${t.slide + 1}` : "Picture", from };
 }
 
+/** TR1 (2026-12-02): one bring-over per reel / slide and cut length per page load — a second drop of the same one, and
+ *  `warmTrending`'s head start (Put N in the bar), reuse the first call's answer; a failure is forgotten (tried again) */
+const brought = new Map<string, Promise<StudioPic>>();
+
 /** the reel or picture, now on our storage, as a picture of the page */
-export async function bringTrending(t: TrendingDrop, opts: { maxSeconds?: number | undefined } = {}): Promise<StudioPic> {
+export function bringTrending(t: TrendingDrop, opts: { maxSeconds?: number | undefined } = {}): Promise<StudioPic> {
+  const key = `${t.kind}|${t.id}|${t.kind === "video" ? (opts.maxSeconds ?? "") : t.slide}`;
+  const had = brought.get(key);
+  if (had) return had;
+  const p = bringOnce(t, opts);
+  brought.set(key, p);
+  p.catch(() => brought.delete(key));
+  return p;
+}
+
+/** TR1: bring several over at once, at most `lanes` at a time (their answers wait in bringTrending's memo, so the bar
+ *  lands them one after the other without waiting on each copy). Never throws: a failure says so when it lands. */
+export async function warmTrending(list: readonly { t: TrendingDrop; maxSeconds?: number | undefined }[], lanes = 4): Promise<void> {
+  let next = 0;
+  const lane = async () => {
+    while (next < list.length) {
+      const { t, maxSeconds } = list[next++];
+      await bringTrending(t, { maxSeconds }).catch(() => {});
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(lanes, list.length) }, lane));
+}
+
+async function bringOnce(t: TrendingDrop, opts: { maxSeconds?: number | undefined }): Promise<StudioPic> {
   if (t.kind === "video") {
     const clip = await post<{ url?: string; seconds?: number }>("/api/studio/clip", { reel_id: t.id }, "The reel could not be brought over");
     if (!clip.url) throw new Error("The reel could not be brought over.");

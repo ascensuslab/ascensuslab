@@ -24,6 +24,7 @@ import { useMediaDrop, type MediaDrop } from "@/components/ui/useMediaDrop";
 import { toast } from "@/components/ui/feedback";
 import { Icon } from "@/components/blueprints/bits";
 import { landOf, reelOfItem } from "./land";
+import { warmTrending } from "@/lib/trending/bringOver";
 import type { StudioPic } from "@/lib/studio/play";
 import { FramePick, type FrameAsk } from "../frame/FramePick";
 
@@ -105,6 +106,16 @@ export function BarProvider({ phone, children }: { phone: boolean; children: Rea
       const room = first.place?.many ? first.place.room?.() : undefined;
       const list = first.place && !first.place.many ? items.slice(0, 1) : room ? items.slice(0, Math.max(0, room.left)) : items;
       if (room && !list.length) return void toast({ kind: "err", title: "Not put in the bar", detail: room.why });
+      // TR1: the copies (and cuts) start together, a few at a time; the bar still lands them in order, each as its own
+      // copy is ready (land → bringTrending's memo)
+      const all = [...places.current.values()];
+      void warmTrending(
+        list.flatMap((it) => {
+          if (it.from !== "trending") return [];
+          const p = firstPlace(all, shapeOf(it));
+          return p.place ? [{ t: it.t, maxSeconds: p.as === "as-is" ? p.place.maxSeconds : undefined }] : [];
+        }),
+      );
       for (const it of list) await land(it);
       if (list.length < items.length)
         toast(room ? { kind: "ok", title: `The first ${list.length} went in`, detail: room.why } : { kind: "ok", title: "The first one went in", detail: "This bar takes one picture there." });
