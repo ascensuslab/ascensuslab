@@ -81,6 +81,13 @@ const ERROR_MAX = 600;
 export const START_BUDGET_MS = 15 * 60_000;
 /** a paid step in flight: look at its row (and poll the provider) this often */
 export const PAID_POLL_MS = 60_000;
+/** 12-02: how soon to look again at a paid step that has run `ms`: a quick model (a cut-out, a depth map, SAM 3) is
+ *  done in seconds, and a missed or late webhook left it waiting out a whole PAID_POLL_MS (40–80 s for a 5 s job) —
+ *  every 3 s for its first 30 s, every 10 s to 2 min, then every minute. Pure. */
+export function paidPollMs(ms: number): number {
+  return ms < 30_000 ? 3_000 : ms < 120_000 ? 10_000 : PAID_POLL_MS;
+}
+const runningMs = (row: { started_at: string | null }, at: number): number => (row.started_at ? Math.max(0, at - Date.parse(row.started_at)) : Infinity);
 /** a step claimed by someone else, or backing off before a retry: look again this soon */
 export const BUSY_WAIT_MS = 10_000;
 /** the task's own life cap; past it the run is handed back (the minute tick wakes a new task once it is overdue) */
@@ -282,7 +289,7 @@ export async function runRecipe(recipe: Recipe, runId: string, d: RecipeDeps): P
           if (o === "pending" || o === "noop") {
             await poll(admin, r);
             const again = await rowOf(key);
-            if (again.status === "running") await d.wait(PAID_POLL_MS);
+            if (again.status === "running") await d.wait(paidPollMs(runningMs(again, now())));
           }
           continue;
         }
@@ -444,7 +451,8 @@ export async function runRecipe(recipe: Recipe, runId: string, d: RecipeDeps): P
       // in flight or backing off: the provider's answer (the hook wakes a task; this one polls for a missed one)
       await poll(admin, r);
       const again = await readSteps(admin, runId);
-      if (again.some((s) => s.key === key && s.map_index !== null && s.status === "running")) await d.wait(kids.some((k) => linkedIds(k).length) ? PAID_POLL_MS : BUSY_WAIT_MS);
+      const inFlight = again.filter((s) => s.key === key && s.map_index !== null && s.status === "running");
+      if (inFlight.length) await d.wait(kids.some((k) => linkedIds(k).length) ? paidPollMs(Math.min(...inFlight.map((s) => runningMs(s, now())))) : BUSY_WAIT_MS);
       else await d.wait(BUSY_WAIT_MS);
     }
   };
