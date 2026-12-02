@@ -19,6 +19,7 @@ import { reelLength, type BarItem, type SourceKey, type TrendingDrop } from "@/l
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { WARDROBE_KINDS, type WardrobeKind } from "@/lib/wardrobe";
 import { LIBRARY_KIND_LABEL, libraryLabel, useLibraryPicks } from "@/components/library/useLibraryPicks";
+import LibrarySearch from "@/components/library/LibrarySearch";
 import { readSavedList, useSavedTree } from "@/components/saved/useSaved";
 import { folderChoicesOf } from "@/components/saved/savedView";
 import VideoStill from "@/components/ui/VideoStill";
@@ -199,6 +200,7 @@ function LibraryFeed({ characters, character }: { characters: CharacterWithAsset
             onPick={(v) => lib.setWho(v || null)}
           />
         ) : null}
+        <LibrarySearch className="st-libsearch" q={lib.q} onQ={lib.setQ} />
         {lib.loaded ? <span className="src-count">{lib.list.length.toLocaleString("en-US")}</span> : null}
         <span className="sp" />
         <Hint />
@@ -206,7 +208,7 @@ function LibraryFeed({ characters, character }: { characters: CharacterWithAsset
       {!lib.loaded ? (
         <Skels />
       ) : !lib.list.length ? (
-        <div className="src-note">Nothing here in the Library yet.</div>
+        <div className="src-note">{lib.q.trim() ? "Nothing matches. Try another word." : "Nothing here in the Library yet."}</div>
       ) : (
         <Grid>
           {lib.list.map((it) => {

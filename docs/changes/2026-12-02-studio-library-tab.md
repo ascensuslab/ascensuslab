@@ -11,3 +11,10 @@ pictures; the Studio's character first when she has some; her clean folder first
 Add sheet and the new feed (no copy).
 
 No migration, no new route, no paid call.
+
+## SL2 · search (12-02 07:18Z)
+
+Bartolic: "I need to be able to search in the library too just like I can there." The Library tab (and the Add
+sheet's Library tab) get the Library page's search box: `libraryModel.searchPictures`, every word somewhere in the
+picture's name, tags or description, inside the open kind / whose view. The field is `components/library/LibrarySearch.tsx`
+(class `.st-libsearch`, play.css); on the phone it takes the filter row's free width.

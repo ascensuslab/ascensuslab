@@ -90,6 +90,8 @@ body.src-grabbing,body.src-grabbing *{cursor:grabbing!important}
   .src-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
   .src-fbar{padding:0 10px;gap:8px}
   .src-hint{display:none}
+  .src-fbar .st-libsearch{flex:1 1 auto;width:auto;min-width:80px}
+  .src-fbar:has(.st-libsearch)>.sp{display:none}
   .src-tile{cursor:pointer}
   .src-tile .use{opacity:1}
 }
