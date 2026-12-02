@@ -26,7 +26,7 @@ import {
 } from "@/lib/characterSwap/video";
 import { SWAP_VIDEO_CUTOUTS, type CutoutKey } from "@/lib/characterSwap/videoDefinition";
 import type { RunView } from "@/lib/workflows/types";
-import { Media } from "../shared";
+import { Media, zoomProps } from "../shared";
 import { ToolIcon } from "../toolIcons";
 import { DragTile } from "../source/SourcePane";
 import { posterUrlOf } from "@/lib/poster";
@@ -45,6 +45,8 @@ export type SwapVideoTryProps = {
   onOpenTool: (tool: "cutout" | "keyframe", url: string) => void;
   /** KP1: the keyframe picker on this try's reel (waiting: Use this frame; else Pick another frame) */
   onPick: () => void;
+  /** LB1: the stage's media clicked → THE lightbox over this try's pictures and video, at that one */
+  onZoom?: (url: string) => void;
 };
 
 /** a try's own state: picked as it stands (stopped → the cut-out, done → the video, failed → the step that failed) */
@@ -68,8 +70,9 @@ function VideoRow({ s, on, onPick, more }: { s: VideoStep; on: boolean; onPick: 
   );
 }
 
-/** the video on the stage: plays on its own; ▶ with the time played and the length at its bottom left, a 2 px line */
-function VideoStage({ url, seconds }: { url: string; seconds: number | null }) {
+/** the video on the stage: plays on its own; ▶ with the time played and the length at its bottom left, a 2 px line; a click
+ *  on it opens THE lightbox (LB1; ▶ still plays / pauses) */
+function VideoStage({ url, seconds, onZoom }: { url: string; seconds: number | null; onZoom?: (url: string) => void }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [at, setAt] = useState(0);
   const [len, setLen] = useState<number | null>(seconds);
@@ -96,7 +99,7 @@ function VideoStage({ url, seconds }: { url: string; seconds: number | null }) {
           onLoadedMetadata={(e) => Number.isFinite(e.currentTarget.duration) && setLen(e.currentTarget.duration)}
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
-          onClick={toggle}
+          {...(onZoom ? zoomProps(() => onZoom(url), "The video") : { onClick: toggle })}
         />
         <button type="button" className="cs-tag csv-time" onClick={toggle} aria-label={playing ? "Pause" : "Play"}>
           <span className="pl" aria-hidden>{playing ? "❚❚" : "▶"}</span>
@@ -198,7 +201,7 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
   // ── the stage ──
   const pic = (url: string | null, alt: string, wait = false, checker = false) => (
     <div className={checker ? "csv-checkstage" : "csv-stage"}>
-      <StagePic url={url} alt={alt} progress={wait ? t.progress : null} />
+      <StagePic url={url} alt={alt} progress={wait ? t.progress : null} onZoom={p.onZoom} />
     </div>
   );
   const words = (kind: "paragraph" | "prompt" | "motion") => {
@@ -262,7 +265,7 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
   else if (pick === "swap") stage = t.swap ? pic(t.swap, `${p.characterName ?? "Her"}, remade from the frame`) : progressFrame;
   else if (pick === "cutout") stage = t.cutout ? pic(t.cutout, "The cut-out of the swap, on a checkerboard", false, true) : progressFrame;
   else if (pick === "motion") stage = t.motion ? words("motion") : progressFrame;
-  else stage = t.video ? <VideoStage url={t.video} seconds={t.seconds} /> : t.cutout ? pic(t.cutout, "The cut-out of the swap, on a checkerboard", running, true) : progressFrame;
+  else stage = t.video ? <VideoStage url={t.video} seconds={t.seconds} onZoom={p.onZoom} /> : t.cutout ? pic(t.cutout, "The cut-out of the swap, on a checkerboard", running, true) : progressFrame;
 
   // ── what belongs to the picked step ──
   let below = null;

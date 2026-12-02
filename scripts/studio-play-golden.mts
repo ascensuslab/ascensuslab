@@ -537,5 +537,86 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
   }
 }
 
+// LB1 · the output's media in THE lightbox (the owner, 12-02: "Every time we wanna open a media fully, Lightbox")
+{
+  const ol = await import("@/lib/studio/outputLightbox");
+  const at = Date.UTC(2026, 11, 2, 9, 5);
+  // a plain try list: the strip's made tries in strip order, keyed by their file; the one on show carries its prompt and pictures
+  const plain = ol.plainTryItems([
+    { no: 3, url: `${S}/out/c.png`, video: false, model: "Nano Banana 2", at, template: "Mirror", prompt: " her in the mirror ", sources: [{ url: `${S}/in/a.jpg`, video: false, label: "Picture", from: "Trending" }] },
+    { no: 2, url: `${S}/out/b.mp4?v=1`, video: true, model: "Wan 3.0", at },
+    { no: 1, url: `${S}/out/c.png`, video: false, model: "Nano Banana 2", at },
+  ]);
+  check("LB1 plain tries: one item per file, in strip order, the original's URL as key and file, Try n · the model, its type",
+    plain.map((x) => [x.key, x.url, x.video, x.id, x.name, x.file.type, x.ar]),
+    [[`${S}/out/c.png`, `${S}/out/c.png`, false, "Try 3", "Nano Banana 2", "PNG", 3 / 4], [`${S}/out/b.mp4?v=1`, `${S}/out/b.mp4?v=1`, true, "Try 2", "Wan 3.0", "MP4", 9 / 16]]);
+  check("LB1 plain try: Model · Template · Made · Prompt; Made from = the pictures it was sent with (Side by side's original)",
+    [plain[0].info.map((r) => r.label), plain[0].info[3].value, plain[0].sources.map((s) => [s.label, s.url]), plain[1].info.map((r) => r.label), plain[1].sources.length],
+    [["Model", "Template", "Made", "Prompt"], "her in the mirror", [["1 · Picture", `${S}/in/a.jpg`]], ["Model", "Made"], 0]);
+  // a Character swap try's steps: its pictures in step order (the Meta prompt is words: left out)
+  const swapT = { steps: [
+    { name: "To reproduce", line: "A frame from Trending", url: `${S}/in/place.jpg` },
+    { name: "Depth map", line: "Depth Anything V2 · $0.002", url: `${S}/x/depth.png` },
+    { name: "Room only", line: "SAM 3 · $0.01", url: `${S}/x/room.png` },
+    { name: "Meta prompt", line: "Gemini 4 Neon", url: null },
+    { name: "Swap", line: "Seedream 5.5 Edit · $0.035", url: `${S}/x/swap.png` },
+  ] } as unknown as Parameters<typeof ol.swapSteps>[0];
+  const swapI = ol.stepItems(ol.swapSteps(swapT), { no: 7, engine: "Character swap", character: "Aria" });
+  check("LB1 a swap try's steps: To reproduce · Depth map · Room only · Swap, each 'Try n · Character swap'; Step · Made with · Character",
+    [swapI.map((x) => [x.id, x.key]), swapI[0].name, swapI[1].info.map((r) => `${r.label}=${r.value}`)],
+    [[["To reproduce", `${S}/in/place.jpg`], ["Depth map", `${S}/x/depth.png`], ["Room only", `${S}/x/room.png`], ["Swap", `${S}/x/swap.png`]], "Try 7 · Character swap", ["Step=Depth map", "Made with=Depth Anything V2 · $0.002", "Character=Aria"]]);
+  // a video swap try: Keyframe, the swap's depth map, Swap, Cut-out, the Video (the motion prompt is words)
+  const vt = {
+    steps: [
+      { key: "keyframe", name: "Keyframe", line: "At 0:03.20", url: `${S}/x/kf.png` }, { key: "swap", name: "Swap", line: "4 steps", url: `${S}/x/sw.png` },
+      { key: "cutout", name: "Cut-out", line: "Bria", url: `${S}/x/cut.png` }, { key: "motion", name: "Motion prompt", line: "Neon", url: null },
+      { key: "video", name: "Video", line: "Wan 3.0 Prime", url: `${S}/x/v.mp4` },
+    ],
+    inner: { steps: [{ key: "source", name: "To reproduce", line: "", url: `${S}/x/kf.png` }, { key: "depth", name: "Depth map", line: "", url: `${S}/x/d.png` }, { key: "paragraph", name: "Meta prompt", line: "", url: null }, { key: "swap", name: "Swap", line: "", url: `${S}/x/sw.png` }] },
+  } as unknown as Parameters<typeof ol.videoSwapSteps>[0];
+  check("LB1 a video swap try: Keyframe · Depth map · Swap · Cut-out · Video (the video a video)",
+    ol.stepItems(ol.videoSwapSteps(vt), { no: 2, engine: "Character swap" }).map((x) => [x.id, x.video]),
+    [["Keyframe", false], ["Depth map", false], ["Swap", false], ["Cut-out", false], ["Video", true]]);
+  // a carousel: her picture, then the made slides in plan order
+  const car = ol.carouselItems({ photo: `${S}/in/her.jpg`, slides: [
+    { i: 0, style: "now", n: 1, tag: "Now 1", sentence: "Standing by the window", state: "made", url: `${S}/x/s1.png`, error: null, grid: null },
+    { i: 1, style: "big", n: 1, tag: "Big 1", sentence: null, state: "failed", url: null, error: "declined", grid: null },
+    { i: 2, style: "pro", n: 2, tag: "Pro 2", sentence: null, state: "made", url: `${S}/x/s3.png`, error: null, grid: null },
+    { i: 3, style: "grid", n: 2, tag: "Grid 1 · 2/4", sentence: null, state: "made", url: `${S}/x/g2.png`, error: null, grid: { n: 1, panel: 2, reading: false } },
+  ] }, { no: 5, engine: "Carousel", model: "Nano Banana 2", character: "Aria" });
+  check("LB1 a carousel: Her picture, then the made slides in plan order — \"Slide 3/4 · Pro 2\", 3:4; Position · Sentence · Made with (a grid's slide: the 4K grid)",
+    [car.map((x) => [x.id, x.key, x.name]), car[2].ar, car[1].info.map((r) => r.label), car[2].info.map((r) => r.label), car[3].info.map((r) => r.value)],
+    [[["Her picture", `${S}/in/her.jpg`, "Try 5 · Carousel"], ["Slide 1/4 · Now 1", `${S}/x/s1.png`, "Try 5 · Carousel"], ["Slide 3/4 · Pro 2", `${S}/x/s3.png`, "Try 5 · Carousel"], ["Slide 4/4 · Grid 1 · 2/4", `${S}/x/g2.png`, "Try 5 · Carousel"]], 3 / 4,
+      ["Position", "Sentence", "Made with"], ["Position", "Made with"], ["Grid 1 · 2/4", "Nano Banana 2 · a 4K grid, cut in four"]]);
+  // a tool try: its result, Made from the picture (Side by side against it); nothing made → no item
+  const tool = ol.toolItems({ no: 4, tool: "Cut-out", url: `${S}/x/cut.png`, madeWith: "Cut-out · Bria RMBG 2.0", from: { url: `${S}/in/p.jpg`, video: false, label: "The picture", meta: "Cut-out" } });
+  check("LB1 a tool try: its result, Made from its picture; none without a result",
+    [tool.map((x) => [x.id, x.name, x.sources[0]?.url]), ol.toolItems({ no: 1, tool: "Depth map", url: null, madeWith: "Depth map" }).length],
+    [[["Try 4", "Cut-out", `${S}/in/p.jpg`]], 0]);
+  // the sizes read in the browser: the shape, its words, a video's seconds
+  const sized = ol.outSized(plain, (u) => (u.endsWith(".png") ? { w: 1080, h: 1920, seconds: null } : u.includes("b.mp4") ? { w: 720, h: 1280, seconds: 5 } : undefined), ratioOf);
+  check("LB1 outSized: the read shape and its words, a video's seconds; unread = the guess by kind",
+    [sized.map((x) => [x.ratio, Math.round(x.ar * 1000) / 1000, x.seconds]), ol.outSized(plain, () => null, ratioOf)[0].ar],
+    [[["9:16", 0.563, 0], ["9:16", 0.563, 5]], 3 / 4]);
+  // the page: one lightbox (the references' or the output's), the stage's media and the tries' stages open it
+  const pageL = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
+  const carL = readFileSync("src/components/studio/play/carousel/CarouselTry.tsx", "utf8");
+  const swapL = readFileSync("src/components/studio/play/swap/SwapTry.tsx", "utf8");
+  const vidL = readFileSync("src/components/studio/play/swapVideo/SwapVideoTry.tsx", "utf8");
+  const toolL = readFileSync("src/components/studio/play/tools/ToolTry.tsx", "utf8");
+  check("LB1 the page: ONE <Lightbox>, given the output's items while lbOut is set, else the references'",
+    [(pageL.match(/<Lightbox\b/g) ?? []).length, /<Lightbox items=\{lbOut \? outItems : lbItems\} openKey=\{lbOut \?\? lb\} onOpen=\{lbOut \? setLbOut : setLb\} \/>/.test(pageL), (pageL.match(/onZoom=\{zoomOut\}/g) ?? []).length],
+    [1, true, 4]);
+  check("LB1 the plain try's stage: zoomProps → the lightbox; a video a muted preview there (no native controls)",
+    /\{\.\.\.zoomProps\(\(\) => zoomOut\(shownUrl\), `Try \$\{shownNo\}`\)\}>\s*<Media url=\{shownUrl\} kind=\{v\.kind\} big controls=\{false\} \/>/.test(pageL), true);
+  check("LB1 the swap / video swap / tool stages open it (StagePic onZoom; the video's click)",
+    [/onZoom \? zoomProps\(\(\) => onZoom\(url\), alt\)/.test(swapL), /<StagePic url=\{url\} alt=\{alt\} progress=\{wait \? t\.progress : null\} onZoom=\{p\.onZoom\} \/>/.test(swapL),
+      /onZoom \? zoomProps\(\(\) => onZoom\(url\), "The video"\)/.test(vidL), /onZoom=\{p\.onZoom\} \/>/.test(vidL), /<StagePic url=\{result\} checker=\{tool === "cutout"\} onZoom=\{p\.onZoom\} \/>/.test(toolL)],
+    [true, true, true, true, true]);
+  check("LB1 CarouselTry: no focus viewer of its own (no ‹ › arrows, no dots, no grid button, no keys of its own); a made tile opens THE lightbox; the ring follows it",
+    [/cb-arrow|cb-dots|cb-gridbtn|setFocus|addEventListener\("keydown"/.test(carL), /onClick=\{\(\) => zoom\(s\.i, k === "done" \? s\.url : null\)\}/.test(carL), /onClick=\{\(\) => zoom\(PICTURE, r\.photo\)\}/.test(carL), /if \(zoomAt !== null && zoomAt !== last\) setLast\(zoomAt\);/.test(carL)],
+    [false, true, true, true]);
+}
+
 console.log(`studio-play golden: ${pass}/${pass + fail}`);
 if (fail) process.exit(1);
