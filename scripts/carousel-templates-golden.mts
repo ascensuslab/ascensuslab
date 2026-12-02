@@ -1,0 +1,383 @@
+// The Carousel templates golden (CB5b, 2026-12-02 — docs/changes/2026-12-02-carousel-templates-cb5b.md) — offline, free,
+// NO network, no paid call: his carousel prompts as editable templates, held to the code byte for byte.
+//   A  the built-ins: the five (Now, Big, Moment, Pro, Grid) in the bar's order, their texts DERIVED from the code's
+//      constants (the asks ARE ANALYSE / GEMINI_STYLES / GRID_READER; the picture prompts start with BASE_FACE /
+//      BASE_HIDDEN / GRID_BASE; the slots each holds; the optional parts in [ ])
+//   B  the fill = the code: the built-in picture prompts filled = buildSlidePrompt on many readings (face full / partial
+//      / hidden, holding nothing / none / "", keep empty, trailing dots, an empty shot), the grid prompt = gridPrompt;
+//      fillSlots' rules (a [ ] without a slot, a value with a slot in it, a slot of the other kind)
+//   C  the default templates = no templates: the press sends none (templatesInputOf → null, the run body as CB4's); the
+//      run's four scripts given the built-in texts explicitly build the same reading text, schema, parts and slide /
+//      grid prompts as with none
+//   D  a custom position: "Pool" (its key, its plan, its count), an edited Big — the press's `templates`, the reading
+//      (its ask joins the one reading, its key in the schema), the slides (its prompt filled), the estimate's count,
+//      the run read back ("Pool 1") and put back (Again); the input's refusals (a key, a reserved one, three texts, the
+//      sizes); the json input's size cap at the door
+//   E  the store's rules: a copy replaces its built-in, a hidden one leaves (and comes back), the own after the
+//      built-ins, a duplicate / incomplete own left out; the store on a fake workflow_presets (save a built-in's copy,
+//      a new own with its key, rename keeps the key, Back to the original, hide / bring back, delete); the keys
+//   F  the bar: its rows from the templates (an edited dot, the own after Pro, a deleted built-in gone, the Grid last),
+//      the plan from them, the page's stored state with an own position
+//   npx tsx scripts/carousel-templates-golden.mts      exit 0 = all passed; otherwise the failures, exit 1
+import { readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const T = await import("@/lib/carousel/templates");
+const P = await import("@/lib/carousel/prompts");
+const G = await import("@/lib/carousel/grid");
+const TY = await import("@/lib/carousel/types");
+const CT = await import("@/lib/studio/carouselTemplates");
+const STORE = await import("@/lib/studio/carouselTemplatesStore");
+const E = await import("@/lib/studio/carouselEngine");
+const readingJs = (await import("@/lib/workflows/builtins/scripts/carousel/reading.js")).default as (i: Obj) => Any;
+const planJs = (await import("@/lib/workflows/builtins/scripts/carousel/plan.js")).default as (i: Obj) => Any;
+const gridReadingJs = (await import("@/lib/workflows/builtins/scripts/carousel/grid-reading.js")).default as (i: Obj) => Any;
+const gridPromptJs = (await import("@/lib/workflows/builtins/scripts/carousel/grid-prompt.js")).default as (i: Obj) => Any;
+const { SCRIPTS } = await import("@/lib/workflows/builtins/scripts.generated");
+const { runScriptCode, BUILTINS } = await import("@/lib/workflows/builtins");
+const { expectCount } = await import("@/lib/workflows/estimate");
+const { presetValuesFor: validatePresetValues } = await import("@/lib/workflows/presets");
+const { SWAP_BUST_LABEL } = await import("@/lib/characterSwap/herBody");
+
+type Obj = Record<string, unknown>;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+let pass = 0;
+const fails: string[] = [];
+function check(name: string, ok: boolean, detail: unknown = ""): void {
+  const d = typeof detail === "string" ? detail : JSON.stringify(detail);
+  if (ok) pass++;
+  else fails.push(`${name}${d ? ` — ${d.slice(0, 600)}` : ""}`);
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${!ok && d ? ` — ${d.slice(0, 600)}` : ""}`);
+}
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const sample = JSON.parse(readFileSync(join(ROOT, "scripts", "fixtures", "workflows", "parity", "carousel-026-1.reading.json"), "utf8")) as { analysis: Obj; poses: Obj };
+const slotsIn = (s: string) => [...new Set([...s.matchAll(T.SLOT_RE)].map((m) => m[1]))].sort();
+
+// ── A. the built-ins, derived from the code ──────────────────────────────────────────────────────────────────────────
+const B = CT.CAROUSEL_BUILTINS;
+check("A five built-ins in the bar's order: Now, Big, Moment, Pro, Grid (ids builtin:<key>; Grid the grid kind)",
+  same(B.map((t) => [t.id, t.key, t.name, t.kind]), [["builtin:now", "now", "Now", "pose"], ["builtin:big", "big", "Big", "pose"], ["builtin:moment", "moment", "Moment", "pose"], ["builtin:pro", "pro", "Pro", "pose"], ["builtin:grid", "grid", "Grid", "grid"]]),
+  B.map((t) => [t.id, t.name]));
+check("A the asks ARE the code's: Now = ANALYSE (the reading's start), big · moment · pro = GEMINI_STYLES, Grid = GRID_READER",
+  B[0].ask === P.ANALYSE && B[1].ask === P.GEMINI_STYLES.big && B[2].ask === P.GEMINI_STYLES.moment && B[3].ask === P.GEMINI_STYLES.pro && B[4].ask === G.GRID_READER);
+check("A the lines are the bar's words (STYLE_COPY / GRID_COPY meaning)", B.every((t) => t.line === (t.kind === "grid" ? E.GRID_COPY.meaning : E.STYLE_COPY[t.key as "now"].meaning)));
+check("A the pose picture prompts start with BASE_FACE / BASE_HIDDEN and a blank line; the grid's with GRID_BASE",
+  T.POSE_PROMPT.startsWith(P.BASE_FACE + "\n\n") && T.POSE_PROMPT_NO_FACE.startsWith(P.BASE_HIDDEN + "\n\n") && T.GRID_PROMPT.startsWith(G.GRID_BASE + "\n\n"));
+check("A every pose position shares the code's two picture prompts (one copy each, derived); the Grid has no face-hidden one",
+  B.slice(0, 4).every((t) => t.prompt === T.POSE_PROMPT && t.promptNoFace === T.POSE_PROMPT_NO_FACE) && B[4].prompt === T.GRID_PROMPT && B[4].promptNoFace === "");
+check("A the slots: a pose prompt {face} {framing} {holding} {keep} {pose} {shot}; the grid's {framing} {keep} {place} {shot} {shot 1–4}",
+  same(slotsIn(T.POSE_PROMPT), ["face", "framing", "holding", "keep", "pose", "shot"]) && same(slotsIn(T.POSE_PROMPT_NO_FACE), ["face", "framing", "holding", "keep", "pose", "shot"]) &&
+  same(slotsIn(T.GRID_PROMPT), ["framing", "keep", "place", "shot", "shot 1", "shot 2", "shot 3", "shot 4"]), [slotsIn(T.POSE_PROMPT), slotsIn(T.GRID_PROMPT)]);
+check("A the optional parts in [ ]: she holds … / Keep these details … (pose); Keep these details … in every panel (grid)",
+  T.POSE_PROMPT.endsWith("This photo: {shot}, {framing}. [In image 1 she holds: {holding}; she keeps holding it the same way. ][Keep these details from image 1: {keep}. ]Her face in image 1: {face}; show her face only as much as image 1 does. The change in this photo: {pose}.") &&
+  T.POSE_PROMPT_NO_FACE.endsWith("[Keep these details from image 1: {keep}. ]Her face is not visible in image 1 ({face}) and stays hidden: she does not turn toward the camera and no face is shown or invented. The change in this photo: {pose}.") &&
+  T.GRID_PROMPT.endsWith("Image 1: {shot}, {place}, {framing}.[ Keep these details from image 1 in every panel: {keep}.]\n\nTop-left panel: {shot 1}\nTop-right panel: {shot 2}\nBottom-left panel: {shot 3}\nBottom-right panel: {shot 4}"),
+  [T.POSE_PROMPT.slice(-300), T.GRID_PROMPT.slice(-260)]);
+check("A the code's wording is untouched: mergedPrompt = mergedPromptWith with no texts (every plan shape)",
+  [[["big", "moment", "pro"], 2], [[], 2], [["pro"], 6], [["big", "angle", "spot"], 3], [["angle"], 1]].every(([s, n]) => P.mergedPrompt(s as Any, n as number) === P.mergedPromptWith(s as string[], n as number)));
+
+// ── B. the fill = the code ───────────────────────────────────────────────────────────────────────────────────────────
+const A0 = sample.analysis as Any;
+const readings: Any[] = [
+  A0,
+  { ...A0, face_visible: "partial" },
+  { ...A0, face_visible: "hidden", face_notes: "not visible, she faces the mirror away." },
+  { ...A0, holding: "phone in right hand..." },
+  { ...A0, holding: "  None " },
+  { ...A0, holding: "" },
+  { ...A0, holding: "..." },
+  { ...A0, keep: [] },
+  { ...A0, keep: ["", "hair over the left shoulder", ""] },
+  { ...A0, framing: "close arm's-length selfie, head to chest..", shot: "" },
+  { ...A0, face_notes: "", framing: "" },
+  { ...A0, keep: ["a {pose} in a value", "[sic]"], holding: "a glass of {shot}" },
+];
+const sentences = ["her free hand moves to her hair.", "she laughs and looks down", "", "hand on hip... chin down"];
+let poseOk = 0;
+let poseAll = 0;
+const poseBad: unknown[] = [];
+for (const a of readings) {
+  for (const s of sentences) {
+    poseAll++;
+    const want = P.buildSlidePrompt(a, s);
+    const got = T.slidePromptWith(a, s, "big", { v: 1, poses: { big: { prompt: T.POSE_PROMPT, promptNoFace: T.POSE_PROMPT_NO_FACE } } });
+    if (got.prompt === want.prompt && got.useRef === want.useRef) poseOk++;
+    else poseBad.push({ a: { fv: a.face_visible, holding: a.holding, keep: a.keep }, s, want: want.prompt.slice(-260), got: got.prompt.slice(-260) });
+  }
+}
+check(`B the built-in picture prompts filled = buildSlidePrompt, byte for byte (${poseAll} readings × sentences: face full / partial / hidden, holding, keep, dots, empties)`, poseOk === poseAll, poseBad.slice(0, 2));
+const gr = (o: Partial<Any> = {}): Any => ({ shot: " photo taken by someone else ", place: "beach at sunset", framing: "waist-up, eye level...", keep: [" white bikini ", "", "the pier."], shots: ["A one.", " B two ", "C three", "D four."], ...o });
+const grids = [gr(), gr({ keep: [] }), gr({ keep: ["  "] }), gr({ framing: "" }), gr({ shots: ["{place} in a shot", "b", "c", "d"] })];
+check("B the grid prompt filled = gridPrompt, byte for byte (keep, an empty keep, dots, spaces, a slot in a value)",
+  grids.every((r) => T.gridPromptWith(r, { v: 1, grid: { prompt: T.GRID_PROMPT } }) === G.gridPrompt(r)), grids.map((r) => [T.gridPromptWith(r, { v: 1, grid: { prompt: T.GRID_PROMPT } }).slice(-200), G.gridPrompt(r).slice(-200)]).filter(([x, y]) => x !== y));
+check("B fillSlots: a [ ] without a slot is plain text; a [ ] whose slot has nothing goes; a slot of the other kind stays; values are never read again",
+  T.fillSlots("A [b] {pose}[ c {keep}.] {place} {shot}", { pose: "P {shot}", keep: null, shot: "S" }) === "A [b] P {shot} {place} S" &&
+  T.fillSlots("[x {holding}]", { holding: "" }) === "x " && T.fillSlots("{shot 2}/{shot}", { shot: "a", "shot 2": "b" }) === "b/a");
+
+// ── C. the default templates = no templates ──────────────────────────────────────────────────────────────────────────
+const LIST0 = CT.mergeCarouselTemplates([]);
+const PLAN = TY.DEFAULT_PLAN;
+check("C the press with the built-ins sends no templates (templatesInputOf → null; every plan, with and without grids)",
+  [PLAN, { styles: ["pro"], perStyle: 6 }, null].every((pl) => [0, 1, 3].every((g) => CT.templatesInputOf(LIST0, pl as Any, g) === null)));
+const press = { picture: { url: "https://storage.example/p.jpg", kind: "image" as const, label: "x", from: "y" }, characterId: "c1", faceAssetId: "f1", plan: E.planOf(E.DEFAULT_PLAN_STATE), grids: 1, bust: "b1" };
+check("C the run body with no templates is CB4's (no `templates` key); with them, one more key",
+  !("templates" in E.carouselRunBody(press, "r1").body.inputs) && same(Object.keys(E.carouselRunBody({ ...press, templates: { v: 1, reading: "x" } }, "r1").body.inputs), ["photo", "characterId", "faceAssetId", "plan", "grid", "bust", "templates"]));
+/** the built-in texts sent explicitly (what a press would send if it sent everything) */
+const FULL: Any = {
+  v: 1, reading: P.ANALYSE,
+  poses: Object.fromEntries((["now", "big", "moment", "pro"] as const).map((s) => [s, { ...(s === "now" ? {} : { ask: P.GEMINI_STYLES[s] }), prompt: T.POSE_PROMPT, promptNoFace: T.POSE_PROMPT_NO_FACE }])),
+  grid: { ask: G.GRID_READER, prompt: T.GRID_PROMPT },
+};
+const PHOTO = "https://storage.example/photo.jpg";
+const FACE = "https://storage.example/face.png";
+for (const [code, tag] of [[readingJs, "module"], [(i: Obj) => runScriptCode(SCRIPTS["carousel/reading"], i), "the bundle"]] as const) {
+  const r0 = code({ plan: PLAN, photo: PHOTO });
+  const r1 = code({ plan: PLAN, photo: PHOTO, templates: FULL });
+  check(`C reading (${tag}): the built-in texts explicitly = none — text, parts, response_format, styles, slides`,
+    r0.text === r1.text && same(r0.parts, r1.parts) && same(r0.response_format, r1.response_format) && same(r0.styles, r1.styles) && same(r0.slides, r1.slides) && r0.templates === null && r1.templates !== null,
+    { t0: r0.text.length, t1: r1.text.length });
+  check(`C reading (${tag}): with none = prompts.ts (mergedPrompt + analysisJsonSchema)`, r0.text === P.mergedPrompt(["big", "moment", "pro"], 2) && same(r0.response_format.json_schema.schema, P.analysisJsonSchema(["big", "moment", "pro"], 2)));
+}
+const answer = (fv: string) => ({ ...sample.analysis, face_visible: fv, poses: sample.poses });
+for (const fv of ["full", "partial", "hidden"]) {
+  const reading = readingJs({ plan: PLAN, photo: PHOTO, templates: FULL });
+  const p0 = planJs({ answer: answer(fv), styles: reading.styles, slides: reading.slides, photo: PHOTO, face: FACE, usd: 0.004 });
+  const p1 = planJs({ answer: answer(fv), styles: reading.styles, slides: reading.slides, photo: PHOTO, face: FACE, usd: 0.004, templates: reading.templates });
+  const p2 = runScriptCode(SCRIPTS["carousel/plan"], { answer: answer(fv), styles: reading.styles, slides: reading.slides, photo: PHOTO, face: FACE, usd: 0.004, templates: reading.templates }) as Any;
+  check(`C plan (face ${fv}): the built-in texts explicitly = none — every slide's prompt and pictures, byte for byte (module and bundle)`,
+    same(p0.slides, p1.slides) && same(p0.slides, p2.slides) && p0.slides.length === 8 && p0.slides.every((s: Any) => s.prompt === P.buildSlidePrompt(answer(fv) as Any, s.sentence).prompt),
+    p0.slides.map((s: Any, i: number) => s.prompt === p1.slides[i].prompt));
+}
+{
+  const extras = [{ url: "https://storage.example/bust.png", label: SWAP_BUST_LABEL, assetId: "b" }];
+  const g0 = gridReadingJs({ photo: PHOTO, face: FACE, extras });
+  const g1 = gridReadingJs({ photo: PHOTO, face: FACE, extras, templates: FULL });
+  const ans = { shot: "mirror selfie", place: "bathroom", framing: "thigh-up.", keep: ["white towel"], shots: ["a", "b", "c", "d"] };
+  const q0 = gridPromptJs({ answer: ans, grid: 2, images: g0.images, usd: 0.004 });
+  const q1 = gridPromptJs({ answer: ans, grid: 2, images: g1.images, usd: 0.004, template: g1.template });
+  check("C the grid's scripts: the built-in texts explicitly = none — the reading's parts and format, the grid prompt (= gridPrompt), the items",
+    same(g0.parts, g1.parts) && same(g0.response_format, g1.response_format) && g0.template === null && g1.template === T.GRID_PROMPT && same(q0, q1) && q0.prompt === G.gridPrompt((G.checkGridReading(ans) as Any).reading) && g0.text === G.GRID_READER,
+    [q0.prompt.slice(-120), q1.prompt.slice(-120)]);
+}
+
+// ── D. a custom position ─────────────────────────────────────────────────────────────────────────────────────────────
+const now0 = "2026-12-02T01:00:00.000Z";
+const POOL_ASK = "she moves to the pool's edge and sits with her feet in the water (say how she sits, her arms and her head)";
+const POOL_PROMPT = "A single photo by the pool, the same woman as image 1. This photo: {shot}, {framing}. [Keep: {keep}. ]Her face: {face}. The new pose: {pose}.";
+const pool: Any = { id: randomUUID(), builtin: null, key: "pool", kind: "pose", name: "Pool", line: "She sits at the pool's edge.", ask: POOL_ASK, prompt: POOL_PROMPT, promptNoFace: POOL_PROMPT.replace("Her face: {face}.", "Her face stays hidden ({face})."), updatedAt: now0 };
+const bigCopy: Any = { ...B[1], id: randomUUID(), ask: "a much bigger pose change — she turns fully toward the window", updatedAt: now0 };
+const LIST = CT.mergeCarouselTemplates([pool, bigCopy]);
+const defs = CT.positionDefsOf(LIST);
+let st = E.copyPlanState(E.DEFAULT_PLAN_STATE);
+st = E.togglePlan(st, "pool");
+st = E.stepPlan(st, "pool", 1);
+const plan = E.planOf(st, defs)!;
+check("D the plan: Pool on (× 3) after the four, its count written (2 = none); the Grid's grids beside it",
+  same(plan, { styles: ["now", "big", "moment", "pro", "pool"], perStyle: 2, counts: { pool: 3 } }) && E.gridsOf(st, defs) === 1, plan);
+const tin = CT.templatesInputOf(LIST, plan, 1)!;
+check("D the press's templates: Big's ask (only what differs), Pool's name and three texts; no reading (Now unedited), no grid",
+  same(tin, { v: 1, poses: { big: { ask: bigCopy.ask }, pool: { name: "Pool", ask: POOL_ASK, prompt: pool.prompt, promptNoFace: pool.promptNoFace } } }), tin);
+check("D the input passes its check; its own keys = [pool]", !("error" in T.checkTemplatesInput(tin)) && same(T.ownKeysOf(tin), ["pool"]));
+const rd = readingJs({ plan, photo: PHOTO, templates: tin });
+check("D the ONE reading: Big's line is the edit, Pool's joins as a pose style (3 per style), its key in the strict schema",
+  rd.text.includes(`- "big": ${bigCopy.ask}\n`) && rd.text.includes(`- "pool": ${POOL_ASK}\n`) && rd.text.includes("in 4 styles, 3 per style") && rd.text.startsWith(P.ANALYSE) &&
+  rd.text === P.mergedPromptWith(["big", "moment", "pro", "pool"], 3, { asks: { big: bigCopy.ask, pool: POOL_ASK } }) &&
+  same(rd.response_format.json_schema.schema.properties.poses.required, ["big", "moment", "pro", "pool"]) && same(rd.slides.slice(-3).map((s: Any) => [s.style, s.n]), [["pool", 1], ["pool", 2], ["pool", 3]]) && rd.slides.length === 11,
+  rd.text.slice(-700));
+const poolAnswer = (fv: string) => ({ ...sample.analysis, face_visible: fv, poses: { ...(sample.poses as Obj), pool: ["sits on the edge, feet in the water.", "leans back on her hands", "kicks the water"] } });
+const pl = planJs({ answer: poolAnswer("full"), styles: rd.styles, slides: rd.slides, photo: PHOTO, face: FACE, usd: 0.004, templates: rd.templates });
+const poolSlide = pl.slides.find((s: Any) => s.style === "pool" && s.n === 1);
+const a1 = poolAnswer("full") as Any;
+check("D Pool's slide: its own prompt filled (the facts, keep, its sentence without the dot), her face with it; Big's slide unchanged (its prompt is the code's)",
+  poolSlide.prompt === `A single photo by the pool, the same woman as image 1. This photo: ${a1.shot}, ${a1.framing}. Keep: ${a1.keep.join("; ")}. Her face: ${a1.face_notes}. The new pose: sits on the edge, feet in the water.` &&
+  same(poolSlide.images, [PHOTO, FACE]) && pl.slides.find((s: Any) => s.style === "big").prompt === P.buildSlidePrompt(a1, (sample.poses as Any).big[0]).prompt, poolSlide.prompt);
+const plh = planJs({ answer: poolAnswer("hidden"), styles: rd.styles, slides: rd.slides, photo: PHOTO, face: FACE, usd: 0.004, templates: rd.templates });
+check("D her face hidden: Pool's face-hidden prompt, her picture only",
+  plh.slides.find((s: Any) => s.style === "pool").prompt.includes("Her face stays hidden (") && same(plh.slides.find((s: Any) => s.style === "pool").images, [PHOTO]));
+check("D the bundle = the module on the custom plan (reading and plan)",
+  same(runScriptCode(SCRIPTS["carousel/reading"], { plan, photo: PHOTO, templates: tin }), rd) &&
+  same(runScriptCode(SCRIPTS["carousel/plan"], { answer: poolAnswer("full"), styles: rd.styles, slides: rd.slides, photo: PHOTO, face: FACE, usd: 0.004, templates: rd.templates }), pl));
+check("D without the templates the plan is refused in words (pool is no style the run knows)", (() => {
+  try { readingJs({ plan, photo: PHOTO }); return false; } catch (e) { return String((e as Error).message).startsWith("Pick 1–7 different styles"); }
+})());
+const planSpec = BUILTINS.carousel.inputs.find((x) => x.key === "plan");
+check("D the estimate counts Pool's slides (expect: the plan with the run's templates) — 11; without them unknown",
+  expectCount(planSpec, plan, { plan, templates: tin }) === 11 && expectCount(planSpec, plan, { plan }) === null);
+const body = E.carouselRunBody({ ...press, plan, templates: tin }, "r2").body;
+const back = E.carouselOfRun({ inputs: body.inputs, studio: body.studio })!;
+check("D Again: the run back in the bar with Pool on × 3", same(back.state.plan.own, { pool: { on: true, n: 3 } }) && back.state.plan.on.now && back.state.plan.grids === 1, back.state.plan);
+const view = E.carouselRunOf({ status: "running", inputs: body.inputs, steps: [] } as Any);
+check("D the run read back: Pool's slides named by the run's templates (“Pool 1” … “Pool 3”), after Pro's",
+  same(view.slides.filter((s) => s.style === "pool").map((s) => s.tag), ["Pool 1", "Pool 2", "Pool 3"]) && view.slides.length === 11 + 4, view.slides.map((s) => s.tag));
+const refused = (v: unknown) => { const c = T.checkTemplatesInput(v); return "error" in c ? c.error : null; };
+const own13 = Object.fromEntries(Array.from({ length: 13 }, (_, i) => [`own${String.fromCharCode(97 + i)}`, { ask: "a", prompt: "p", promptNoFace: "q" }]));
+check("D the input's refusals, in words: a key that is no word, a reserved one, an own without its three texts, a text too long, too many own, too big; none / {} = null",
+  refused({ v: 1, poses: { "Pool!": { ask: "a", prompt: "p", promptNoFace: "q" } } })!.includes("not a position") &&
+  refused({ v: 1, poses: { grid: { ask: "a" } } })!.includes("not a position") &&
+  refused({ v: 1, poses: { pool: { ask: "a", prompt: "p" } } }) === "The position “pool” needs its three texts." &&
+  refused({ v: 1, reading: "x".repeat(8001) })!.includes("at most 8000") &&
+  refused({ v: 1, poses: own13 }) === "At most 12 positions of your own." &&
+  refused({ v: 1, grid: { prompt: "x".repeat(8000) }, reading: "y".repeat(8000), poses: Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`p${String.fromCharCode(97 + i)}`, { ask: "a".repeat(8000), prompt: "b".repeat(8000), promptNoFace: "c" }])) })!.includes("characters together") &&
+  same(T.checkTemplatesInput(null), { input: null }) && same(T.checkTemplatesInput({ v: 1 }), { input: null }));
+check("D the reading script refuses the same, in the same words (a port of checkTemplatesInput)", (() => {
+  try { readingJs({ plan: PLAN, photo: PHOTO, templates: { v: 1, poses: { pool: { ask: "a" } } } }); return false; } catch (e) { return (e as Error).message === "The position “pool” needs its three texts."; }
+})());
+const tplSpec = BUILTINS.carousel.inputs.find((x) => x.key === "templates");
+check("D the outline's `templates` input: json, optional, maxLength = TEMPLATE_LIMITS.input (the door refuses a bigger one)",
+  !!tplSpec && tplSpec.type === "json" && !tplSpec.required && tplSpec.maxLength === T.TEMPLATE_LIMITS.input);
+if (validatePresetValues) {
+  const big = { v: 1, reading: "x".repeat(130000) };
+  const r = (validatePresetValues as Any)(BUILTINS.carousel, { photo: PHOTO, characterId: randomUUID(), plan: PLAN, templates: big }, { mode: "run" });
+  check("D the door: a json input over its maxLength is refused with the size (presets checkValue)", JSON.stringify(r).includes("it takes at most 120,000"), JSON.stringify(r).slice(0, 300));
+}
+
+// ── E. the store's rules ─────────────────────────────────────────────────────────────────────────────────────────────
+const hiddenPro: Any = { ...B[3], id: randomUUID(), hidden: true, updatedAt: now0 };
+const dupe: Any = { ...pool, id: randomUUID(), name: "Pool again", updatedAt: "2026-12-02T02:00:00.000Z" };
+const broken: Any = { ...pool, id: randomUUID(), key: "half", promptNoFace: "", updatedAt: now0 };
+const M = CT.mergeCarouselTemplates([bigCopy, hiddenPro, pool, dupe, broken]);
+check("E merge: the copy replaces Big (its key and kind kept), Pro hidden leaves, the own after the pose built-ins and before the Grid, as in the bar (first of a key; an incomplete one out)",
+  same(M.map((t) => [t.key, t.id === bigCopy.id ? "copy" : t.builtin ? "builtin" : "own"]), [["now", "builtin"], ["big", "copy"], ["moment", "builtin"], ["pool", "own"], ["grid", "builtin"]]) && M[3].id === pool.id,
+  M.map((t) => [t.key, t.name]));
+check("E the deleted defaults: Pro (as the built-in)", same(CT.hiddenCarouselBuiltins([bigCopy, hiddenPro, pool]).map((t) => t.id), ["builtin:pro"]));
+check("E read a stored row: a built-in's copy takes its key and kind; an own one its stored key; a Grid copy has no face-hidden prompt; a hidden flag only on a built-in",
+  (() => {
+    const g = CT.readCarouselTemplate("x", "My grid", { builtin: "grid", ask: "a", prompt: "p", promptNoFace: "q", line: "l" }, now0);
+    const o = CT.readCarouselTemplate("y", "Pool", { key: "pool", ask: "a", prompt: "p", promptNoFace: "q", hidden: true }, now0);
+    return g.key === "grid" && g.kind === "grid" && g.promptNoFace === "" && o.key === "pool" && o.kind === "pose" && !o.hidden && o.builtin === null;
+  })());
+check("E a new position's key from its name: Pool → pool; taken → pool2; a style's name → big2; digits only → position; accents dropped",
+  CT.ownKeyFor("Pool", []) === "pool" && CT.ownKeyFor("Pool", ["pool"]) === "pool2" && CT.ownKeyFor("Big", []) === "big2" && CT.ownKeyFor("Grid", []) === "grid2" &&
+  CT.ownKeyFor("123", []) === "position" && CT.ownKeyFor("Café night", []) === "cafenight" && T.OWN_KEY_RE.test(CT.ownKeyFor("A very long name for a position here", [])));
+check("E the refusals: a name, each text, the Grid needs no face-hidden prompt",
+  CT.carouselTemplateRefusal({ name: "", ask: "a", prompt: "p", promptNoFace: "q" }) === "Give it a name." &&
+  CT.carouselTemplateRefusal({ name: "X", ask: "a", prompt: "p", promptNoFace: "" }) === "Write “The picture prompt with her face hidden”." &&
+  CT.carouselTemplateRefusal({ name: "X", kind: "grid", ask: "a", prompt: "p" }) === null &&
+  CT.carouselTemplateRefusal({ name: "X", ask: "a".repeat(8001), prompt: "p", promptNoFace: "q" })!.includes("at most 8000"));
+
+// the store on a fake workflow_presets
+type Row = Record<string, Any>;
+const at = (r: Row, c: string): unknown => (c.startsWith("values->>") ? r.values?.[c.slice(9)] ?? null : r[c]);
+class Q implements PromiseLike<{ data: unknown; error: unknown }> {
+  private op = "select";
+  private f: ((r: Row) => boolean)[] = [];
+  private payload: Any = null;
+  private one = false;
+  private lim = Infinity;
+  private ord: { c: string; asc: boolean } | null = null;
+  constructor(private db: Fake, private table: string) {}
+  select() { return this; }
+  eq(c: string, v: unknown) { this.f.push((r) => at(r, c) === v); return this; }
+  order(c: string, o?: { ascending?: boolean }) { this.ord = { c, asc: o?.ascending !== false }; return this; }
+  limit(n: number) { this.lim = n; return this; }
+  single() { this.one = true; return this; }
+  insert(r: Row) { this.op = "insert"; this.payload = r; return this; }
+  update(p: Row) { this.op = "update"; this.payload = p; return this; }
+  delete() { this.op = "delete"; return this; }
+  then<A, Bx>(ok?: ((v: { data: unknown; error: unknown }) => A | PromiseLike<A>) | null, no?: ((e: unknown) => Bx | PromiseLike<Bx>) | null) {
+    return Promise.resolve(this.run()).then(ok, no);
+  }
+  private run() {
+    const t = (this.db.rows[this.table] ??= []);
+    const c = <X,>(x: X): X => JSON.parse(JSON.stringify(x));
+    if (this.op === "insert") {
+      t.push(c(this.payload));
+      return { data: this.one ? c(this.payload) : [c(this.payload)], error: null };
+    }
+    const hit = t.filter((r) => this.f.every((f) => f(r)));
+    if (this.op === "update") {
+      for (const r of hit) Object.assign(r, c(this.payload));
+      return { data: hit.map(c), error: null };
+    }
+    if (this.op === "delete") {
+      this.db.rows[this.table] = t.filter((r) => !hit.includes(r));
+      return { data: hit.map(c), error: null };
+    }
+    let out = hit.map(c);
+    if (this.ord) out.sort((a, b) => (String(a[this.ord!.c]) < String(b[this.ord!.c]) ? -1 : 1) * (this.ord!.asc ? 1 : -1));
+    out = out.slice(0, this.lim);
+    return { data: this.one ? out[0] ?? null : out, error: null };
+  }
+}
+class Fake {
+  rows: Record<string, Row[]> = { workflow_presets: [] };
+  from(t: string) { return new Q(this, t); }
+  rpc() { return Promise.resolve({ data: null, error: { code: "PGRST202", message: "no trash here" } }); }
+}
+{
+  const db = new Fake();
+  const admin = db as Any;
+  const U = "acc-1";
+  const OTHER = "acc-2";
+  db.rows.workflow_presets.push({ id: randomUUID(), user_id: OTHER, workflow_slug: "studio:carousel", name: "Theirs", values: { key: "theirs", ask: "a", prompt: "p", promptNoFace: "q" }, updated_at: now0 });
+  db.rows.workflow_presets.push({ id: randomUUID(), user_id: U, workflow_slug: "studio:helper", name: "A helper one", values: { text: "x" }, updated_at: now0 });
+  const big1 = await STORE.saveCarouselTemplate(admin, U, { builtin: "big", name: "Big", line: "", ask: "edited big", prompt: T.POSE_PROMPT, promptNoFace: T.POSE_PROMPT_NO_FACE });
+  const big2 = await STORE.saveCarouselTemplate(admin, U, { builtin: "big", name: "Big", line: "", ask: "edited again", prompt: T.POSE_PROMPT, promptNoFace: T.POSE_PROMPT_NO_FACE });
+  const p1 = await STORE.saveCarouselTemplate(admin, U, { name: "Pool", line: "x", ask: POOL_ASK, prompt: POOL_PROMPT, promptNoFace: POOL_PROMPT });
+  const p2 = await STORE.saveCarouselTemplate(admin, U, { name: "Pool", line: "", ask: POOL_ASK, prompt: POOL_PROMPT, promptNoFace: POOL_PROMPT });
+  const p1r = await STORE.saveCarouselTemplate(admin, U, { id: p1.id, name: "By the pool", line: "x", ask: POOL_ASK, prompt: POOL_PROMPT, promptNoFace: POOL_PROMPT });
+  const mine = () => db.rows.workflow_presets.filter((r) => r.user_id === U && r.workflow_slug === "studio:carousel");
+  check("E store: a built-in's edit = ONE copy row (made, then updated); a new own position gets its key (pool, then pool2); a rename keeps the key",
+    big1.id === big2.id && big2.ask === "edited again" && big2.builtin === "big" && p1.key === "pool" && p2.key === "pool2" && p1r.key === "pool" && p1r.name === "By the pool" && mine().length === 3,
+    mine().map((r) => [r.name, r.values]));
+  const listed = await STORE.listCarouselTemplates(admin, U);
+  check("E store: the list is the account's own rows only (not another account's, not the helper's)", listed.length === 3 && listed.every((t) => t.key !== "theirs"));
+  let refusal = "";
+  try { await STORE.saveCarouselTemplate(admin, U, { builtin: "angle", name: "Angle", ask: "a", prompt: "p", promptNoFace: "q" }); } catch (e) { refusal = (e as Error).message; }
+  check("E store: no built-in Angle (the engine's five only)", refusal === "No such built-in template.");
+  await STORE.hideCarouselBuiltin(admin, U, "big");
+  await STORE.hideCarouselBuiltin(admin, U, "builtin:moment");
+  const afterHide = await STORE.listCarouselTemplates(admin, U);
+  check("E store: hide Big (its copy flagged, edits kept) and Moment (a marker row) → both leave the list, both in Deleted defaults",
+    same(CT.mergeCarouselTemplates(afterHide).map((t) => t.key), ["now", "pro", "pool", "pool2", "grid"]) && same(CT.hiddenCarouselBuiltins(afterHide).map((t) => t.key), ["big", "moment"]),
+    [CT.mergeCarouselTemplates(afterHide).map((t) => [t.key, t.createdAt, t.updatedAt]), CT.hiddenCarouselBuiltins(afterHide).map((t) => t.key)]);
+  await STORE.restoreCarouselBuiltin(admin, U, "big");
+  await STORE.restoreCarouselBuiltin(admin, U, "moment");
+  const afterBack = CT.mergeCarouselTemplates(await STORE.listCarouselTemplates(admin, U));
+  check("E store: Bring back — Big comes back as the account's copy (its edit), Moment as the built-in (the marker row gone)",
+    afterBack.find((t) => t.key === "big")!.ask === "edited again" && afterBack.find((t) => t.key === "moment")!.id === "builtin:moment" && mine().length === 3);
+  const gone = await STORE.deleteCarouselTemplate(admin, U, big1.id);
+  const gone2 = await STORE.deleteCarouselTemplate(admin, U, p2.id);
+  const theirs = db.rows.workflow_presets.find((r) => r.user_id === OTHER)!;
+  const notMine = await STORE.deleteCarouselTemplate(admin, U, theirs.id);
+  const final = CT.mergeCarouselTemplates(await STORE.listCarouselTemplates(admin, U));
+  check("E store: Back to the original (the copy deleted → the built-in Big), an own one deleted; another account's row is not ours to delete",
+    gone && gone2 && !notMine && final.find((t) => t.key === "big")!.id === "builtin:big" && same(final.map((t) => t.key), ["now", "big", "moment", "pro", "pool", "grid"]));
+}
+
+// ── F. the bar ───────────────────────────────────────────────────────────────────────────────────────────────────────
+{
+  const L = CT.mergeCarouselTemplates([bigCopy, hiddenPro, pool]);
+  const d = CT.positionDefsOf(L);
+  const rows = E.positionsOf(st, true, d);
+  check("F the rows: Now, Big (edited), Moment, Pool (yours, × 3, on), then the Grid last; Pro deleted → not offered",
+    same(rows.map((r) => [r.style, r.name, r.edited, r.own, r.grid, r.on, r.count]), [
+      ["now", "Now", false, false, false, true, "2"], ["big", "Big", true, false, false, true, "2"], ["moment", "Moment", false, false, false, true, "2"],
+      ["pool", "Pool", false, true, false, true, "3"], ["grid", "Grid", false, false, true, true, "× 1"],
+    ]), rows.map((r) => [r.style, r.name, r.edited, r.own, r.count]));
+  check("F the built-in rows keep the bar's short line; Pool's is its own line", rows[0].phone === E.STYLE_COPY.now.phone && rows[3].phone === pool.line && rows[4].phone === E.GRID_COPY.phone);
+  check("F the plan follows the rows: Pro on in the state but deleted → not sent; Pool's count; the slides (2+2+2+3) + 4",
+    same(E.planOf(st, d), { styles: ["now", "big", "moment", "pool"], perStyle: 2, counts: { pool: 3 } }) && E.slideCountOf(st, d) === 13);
+  check("F with no templates the rows are CB4's five (BUILTIN_POSITIONS = the merged built-ins' defs, the same words)",
+    same(E.positionsOf(E.DEFAULT_PLAN_STATE).map((r) => [r.style, r.name, r.phone, r.meaning]), E.positionsOf(E.DEFAULT_PLAN_STATE, true, CT.positionDefsOf(LIST0)).map((r) => [r.style, r.name, r.phone, r.meaning])) &&
+    same(E.planOf(E.DEFAULT_PLAN_STATE), E.planOf(E.DEFAULT_PLAN_STATE, CT.positionDefsOf(LIST0))));
+  const stored = E.carouselSettingsOf({ picture: null, face: null, plan: st });
+  const again = E.carouselStateOf(stored);
+  check("F the page keeps an own position (own: \"pool:1:3\") and reads it back; a page without one is as before; a bad key is dropped",
+    stored.own === "pool:1:3" && same(again.plan.own, { pool: { on: true, n: 3 } }) && !("own" in E.carouselSettingsOf({ picture: null, face: null, plan: E.DEFAULT_PLAN_STATE })) &&
+    same(E.carouselStateOf({ own: "Big!:1:2,grid:1:2,big:1:2,pool:0:9" }).plan.own, { pool: { on: false, n: 6 } }));
+  check("F Default resets the own positions off; an own position off is still the default; one on whose template is gone is too",
+    E.isDefaultPlan(E.togglePlan(E.togglePlan(E.DEFAULT_PLAN_STATE, "pool"), "pool")) && !E.isDefaultPlan(st) &&
+    !E.isDefaultPlan(E.togglePlan(E.DEFAULT_PLAN_STATE, "pool"), CT.positionDefsOf(L)) && E.isDefaultPlan(E.togglePlan(E.DEFAULT_PLAN_STATE, "pool"), CT.positionDefsOf(LIST0)));
+}
+
+console.log(`\n${pass}/${pass + fails.length} passed`);
+if (fails.length) {
+  console.log("FAILED:\n  " + fails.join("\n  "));
+  process.exit(1);
+}

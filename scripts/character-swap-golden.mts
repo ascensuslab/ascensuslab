@@ -568,8 +568,8 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: url \? \(\) => 
     JSON.stringify(ce.carouselStateOf(undefined)) === JSON.stringify(ce.emptyCarousel()) && kept.grid === true && kept.grids === 2,
     "CB the bar's state kept in the page as values (her picture, the positions, her face; CB4 the Grid and its grids) and read back the same");
   const before = ce.carouselStateOf({ styles: "now,angle,spot", now: 1, angle: 4 });
-  ok(JSON.stringify(before.plan) === JSON.stringify({ on: { now: true, big: false, moment: false, pro: false }, counts: { now: 1, big: 2, moment: 2, pro: 2 }, grid: true, grids: 1 }),
-    "CB4 a page kept before CB4: the scene styles dropped, the Grid at its default (on, × 1)");
+  ok(JSON.stringify(before.plan) === JSON.stringify({ on: { now: true, big: false, moment: false, pro: false }, counts: { now: 1, big: 2, moment: 2, pro: 2 }, grid: true, grids: 1, own: {} }),
+    "CB4 a page kept before CB4: the scene styles dropped, the Grid at its default (on, × 1); CB5b no positions of her own");
   // her bust picture (the Grid's third): her extra labelled “Bust, clothes grey”; without it the Grid's row says so
   const extras = { assets: { extra: [{ id: "x-1", url: "https://s/x/left.png", label: "Left side" }, { id: "x-2", url: "https://s/x/bust.png", label: " bust, Clothes grey " }] } };
   ok(JSON.stringify(ce.bustOf(extras)) === JSON.stringify({ id: "x-2", url: "https://s/x/bust.png" }) && ce.bustOf({ assets: { extra: [] } }) === null && ce.bustOf(null) === null &&

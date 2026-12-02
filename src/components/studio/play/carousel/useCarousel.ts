@@ -8,15 +8,21 @@
 // ONE run of builtin:carousel with the Studio's stamp (POST /api/workflows/builtin:carousel/run) — nothing else spends.
 // CB4: the Grid — its grids (four slides each) in the count, its rate from the same dry run ($0.056 at 4K until it
 // answers), her bust picture (her “Bust, clothes grey” extra) sent by its id; without it Generate says so.
+// CB5b: the positions are the Carousel templates (useCarouselTemplates — the bar's rows, the account's own positions in
+// the plan); Generate sends the chosen ones' texts that differ from the code's as the run's `templates` (none → the
+// inputs as before); until the account's templates are read, Generate waits.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CharacterWithAssets } from "@/lib/characters";
 import { planSlides } from "@/lib/carousel/types";
 import { GRID_SLIDES } from "@/lib/carousel/grid";
+import { checkTemplatesInput } from "@/lib/carousel/templates";
+import { templatesInputOf } from "@/lib/studio/carouselTemplates";
+import { useCarouselTemplates } from "./useCarouselTemplates";
 import { CAROUSEL_ENGINE, CAROUSEL_NAME } from "@/lib/studio/characterSwap";
 import {
   DEFAULT_PLAN_STATE, NO_STYLES, bustOf, carouselBlocked, carouselOfRun, carouselPriceOf, carouselRunBody, carouselSettingsOf, carouselStateOf, copyPlanState,
-  faceIdOf, gridRateFromEstimate, gridsOf, planOf, slideRateFromEstimate, stepPlan, togglePlan, type CarouselPosition, type CarouselState, type FaceAsset,
+  faceIdOf, gridRateFromEstimate, gridsOf, ownStylesOf, planOf, slideRateFromEstimate, stepPlan, togglePlan, type CarouselPosition, type CarouselState, type FaceAsset,
 } from "@/lib/studio/carouselEngine";
 import type { StudioDraft, StudioPic } from "@/lib/studio/play";
 import { WorkflowsApiError, runWorkflow } from "@/lib/workflows/client";
@@ -54,10 +60,18 @@ export function useCarousel({ on, draft, setDraft, character, add, drop, select 
   const set = useCallback((f: (s: CarouselState) => CarouselState) => setDraft((d) => withCarousel(d, f)), [setDraft]);
   const faces = useMemo((): readonly FaceAsset[] => character?.assets?.face ?? [], [character]);
   const face = faceIdOf(faces, state.face);
-  const plan = planOf(state.plan);
+  // CB5b: the positions = the templates (a deleted built-in is not sent; the account's own ride in the plan)
+  const tpl = useCarouselTemplates();
+  const plan = useMemo(() => planOf(state.plan, tpl.defs), [state.plan, tpl.defs]);
   /** the styles' slides; CB4: the grids (four slides each); n = every slide the press makes */
-  const styleSlides = plan ? planSlides(plan).length : 0;
-  const grids = gridsOf(state.plan);
+  const styleSlides = plan ? planSlides(plan, ownStylesOf(plan)).length : 0;
+  const grids = gridsOf(state.plan, tpl.defs);
+  /** the chosen templates' texts that differ from the code's (null = none: the run's inputs as before) */
+  const templates = useMemo(() => templatesInputOf(tpl.list, plan, grids), [tpl.list, plan, grids]);
+  const templatesWhy = useMemo(() => {
+    const c = checkTemplatesInput(templates);
+    return "error" in c ? c.error : null;
+  }, [templates]);
   const n = styleSlides + grids * GRID_SLIDES;
   const bust = useMemo(() => bustOf(character), [character]);
   const cid = draft?.characterId ?? null;
@@ -70,7 +84,7 @@ export function useCarousel({ on, draft, setDraft, character, add, drop, select 
     if (!rateKey || rates.has(rateKey) || !photo || !cid) return;
     const t = setTimeout(() => {
       rates.set(rateKey, null);
-      const inputs = { photo, characterId: cid, plan: plan ?? NO_STYLES, ...(grids ? { grid: grids } : {}) };
+      const inputs = { photo, characterId: cid, plan: plan ?? NO_STYLES, ...(grids ? { grid: grids } : {}), ...(templates ? { templates } : {}) };
       runWorkflow("builtin:carousel", { inputs, characterId: cid, dryRun: true })
         .then((a) => {
           const est = "estimate" in a ? (a.estimate as never) : null;
@@ -85,7 +99,8 @@ export function useCarousel({ on, draft, setDraft, character, add, drop, select 
   }, [rateKey, photo, cid, styleSlides, grids]);
   const known = rateKey ? rates.get(rateKey) : null;
   const price = carouselPriceOf({ n: styleSlides, rate: known?.slide, grids, gridRate: known?.grid });
-  const blocked = carouselBlocked({ characterId: cid, picture: state.picture, face, slides: n, grids, bust: bust?.id ?? null });
+  const blocked = carouselBlocked({ characterId: cid, picture: state.picture, face, slides: n, grids, bust: bust?.id ?? null })
+    ?? (!tpl.loaded ? "Reading your positions' templates" : templatesWhy);
   const [sending, setSending] = useState(false);
 
   /** her picture in the place (a drop replaces it) */
@@ -101,7 +116,7 @@ export function useCarousel({ on, draft, setDraft, character, add, drop, select 
     if (blocked) return toast({ kind: "err", title: "Not sent", detail: blocked });
     if (!state.picture || !cid || !face || (!plan && !grids)) return;
     const id = crypto.randomUUID();
-    const { ref, body } = carouselRunBody({ picture: state.picture, characterId: cid, faceAssetId: face, plan, grids, bust: bust?.id ?? null }, id);
+    const { ref, body } = carouselRunBody({ picture: state.picture, characterId: cid, faceAssetId: face, plan, grids, bust: bust?.id ?? null, templates }, id);
     add({ id, at: Date.now(), model: CAROUSEL_ENGINE, template: null, original: null });
     select(id);
     setSending(true);
@@ -123,6 +138,6 @@ export function useCarousel({ on, draft, setDraft, character, add, drop, select 
     toast({ kind: "ok", title: `In the ${CAROUSEL_NAME}: her picture`, detail: "Choose the positions, then Generate. Nothing is spent until you press it." });
   };
 
-  return { state, faces, face, plan, n, grids, bust, price, blocked, sending, setPicture, chooseFace, toggle, step, reset, generate, take };
+  return { state, faces, face, plan, n, grids, bust, price, blocked, sending, setPicture, chooseFace, toggle, step, reset, generate, take, tpl };
 }
 export type CarouselApi = ReturnType<typeof useCarousel>;

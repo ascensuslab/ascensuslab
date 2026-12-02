@@ -5,11 +5,16 @@
 // and one item per grid counted (1–3), each the same prompt and pictures (its own seed -1 at the call), the reading's cost
 // on grid 1 alone. A port of src/lib/carousel/grid.ts checkGridReading + gridPrompt; the paragraph and the panels' words
 // copied verbatim (the builtins golden pins them). Bundled into ../../scripts.generated.ts by `npm run workflows:scripts`.
+// CB5b (2026-12-02, the Carousel templates — src/lib/carousel/templates.ts): `template` (the pictures step's: the
+// account's grid prompt; null = his, the prompt as before, byte for byte) filled with the reading (a port of fillSlots +
+// gridSlots: {shot} {place} {framing} {keep} {shot 1}…{shot 4}; a part in [ ] goes when a slot in it has nothing).
 export default (inputs) => {
   // the grid prompt's fixed paragraph (C-grid-2x2.md "Grid prompt"), verbatim
   const BASE = "One image made of a 2x2 grid of four separate photos from the same photoshoot, four equal 3:4 panels, no borders, gaps, frames or text between or on them. All four show the same woman as in image 1, wearing the same outfit, with the same hair and makeup, in the same location and the same light and color grading as image 1; in each panel she is somewhere else in that location doing something else, shot from a clearly different camera position. Image roles: image 1 is the photoshoot's reference: take the woman, her outfit, the location and every object in it, the light and the color grading from image 1. Image 2 is strictly her face identity reference, showing her face from several angles and expressions: use it only to make her face match that identity in every panel, and completely ignore its backgrounds, clothing, poses, lighting, framing and grid layout. Image 3 is strictly a body reference of the same woman: use it only for her body shape and bust size; its grey clothes, background, pose, lighting and framing never appear in the output. Keep her face identity and her body proportions exactly the same in all four panels — breast size, waist, hip width and butt size must match images 1 and 3 and must not be reduced or reshaped. Each panel must look like a real, unedited phone photo: no other people, no text.";
   const PANELS = ["Top-left", "Top-right", "Bottom-left", "Bottom-right"];
   const GRID_MAX = 3;
+  // CB5b: the slots a picture prompt may hold (src/lib/carousel/templates.ts), verbatim
+  const SLOT_NAMES = "shot [1-4]|shot|framing|holding|keep|face|pose|place";
 
   const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
   /** grid.ts checkGridReading */
@@ -30,12 +35,36 @@ export default (inputs) => {
     return `${BASE}\n\n${image1}\n\n${panels}`;
   };
 
+  /** templates.ts fillSlots (as plan.js's) */
+  const fillSlots = (text, slots) => {
+    const SLOT_RE = new RegExp(`\\{(${SLOT_NAMES})\\}`, "g");
+    const PART_RE = new RegExp(`\\[([^[\\]]*)\\]|\\{(${SLOT_NAMES})\\}`, "g");
+    const has = (k) => Object.prototype.hasOwnProperty.call(slots, k);
+    const one = (k) => (has(k) ? (slots[k] ?? "") : `{${k}}`);
+    return text.replace(PART_RE, (m, inner, slot) => {
+      if (slot !== undefined) return one(slot);
+      const names = [...(inner ?? "").matchAll(SLOT_RE)].map((x) => x[1]);
+      if (!names.length) return m;
+      if (names.some((k) => has(k) && slots[k] === null)) return "";
+      return (inner ?? "").replace(SLOT_RE, (_x, k) => one(k));
+    });
+  };
+  /** templates.ts gridSlots: gridPrompt's values (keep null = none) */
+  const gridSlots = (r) => {
+    const keep = r.keep.map((k) => k.trim()).filter(Boolean);
+    return {
+      shot: r.shot.trim(), place: r.place.trim(), framing: rstripDots(r.framing), keep: keep.length ? rstripDots(keep.join("; ")) : null,
+      "shot 1": r.shots[0].trim(), "shot 2": r.shots[1].trim(), "shot 3": r.shots[2].trim(), "shot 4": r.shots[3].trim(),
+    };
+  };
+
   const read = check(inputs.answer);
   if (read.error) throw new Error(`Couldn't read the picture for the grid: the reading came back in the wrong shape (${read.error})`);
   const images = Array.isArray(inputs.images) ? inputs.images.filter((u) => typeof u === "string" && u) : [];
   if (images.length !== 3) throw new Error("The step needs `images`: her picture, her face and her bust picture.");
   const n = typeof inputs.grid === "number" && Number.isFinite(inputs.grid) ? Math.max(0, Math.min(GRID_MAX, Math.floor(inputs.grid))) : 0;
-  const prompt = gridPrompt(read.reading);
+  const template = typeof inputs.template === "string" && inputs.template.trim() ? inputs.template : null;
+  const prompt = template ? fillSlots(template, gridSlots(read.reading)) : gridPrompt(read.reading);
   const spent = typeof inputs.usd === "number" && Number.isFinite(inputs.usd) && inputs.usd > 0 ? inputs.usd : null;
   return {
     grids: Array.from({ length: n }, (_, i) => ({ n: i + 1, prompt, images: [...images], analysisUsd: i === 0 ? spent : null })),

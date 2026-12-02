@@ -19,12 +19,18 @@
 // Prop are not offered any more (lib/carousel, the MCP and the old runs keep them: an old run's slides still show). The
 // default: the four × 2 + one grid = 12 slides. The grid's third picture is her "Bust, clothes grey" extra: without it
 // Generate says so. The run: builtin:carousel version 4 with { grid, bust } (no grid → the four inputs as before).
+// CB5b (2026-12-02 — the owner: "if we wanted to, we could realistically edit the template and do something else"): the
+// positions are the Carousel templates (lib/studio/carouselTemplates.ts — Studio › Templates › Carousels): the built-ins
+// in their order (one the account deleted leaves the bar), the account's own after Pro (a pose position each, its key in
+// the plan, on / off with its count; PlanState.own), the Grid on its own row. The press sends the chosen templates' texts
+// that differ from the code's as the run's `templates` (lib/carousel/templates.ts); none differ → the inputs as before.
 
 import {
   CAROUSEL_READ_USD, CAROUSEL_USD_PER_SLIDE, NOW_MAX, PER_STYLE, isCarouselStyle, isDeclinedReason, planSlides, readPlan, withCount,
   type CarouselPlan, type CarouselStyle,
 } from "@/lib/carousel/types";
 import { CAROUSEL_GRID_USD, GRID_MAX, GRID_READ_USD, GRID_SLIDES } from "@/lib/carousel/grid";
+import { ownKeysOf, ownNameOf, type CarouselTemplatesInput } from "@/lib/carousel/templates";
 import { SWAP_BUST_LABEL } from "@/lib/characterSwap/herBody";
 import { CAROUSEL_ENGINE, CAROUSEL_NAME } from "@/lib/studio/characterSwap";
 import type { StudioPic, StudioValue } from "@/lib/studio/play";
@@ -53,11 +59,19 @@ export const STYLE_COPY: Readonly<Record<CarouselStyle, { name: string; meaning:
  *  keeps their names for the old runs' slides) */
 export const ENGINE_STYLES = ["now", "big", "moment", "pro"] as const satisfies readonly CarouselStyle[];
 export type EngineStyle = (typeof ENGINE_STYLES)[number];
-/** a position of the bar: one of her pose's four, or the Grid */
-export type CarouselPosition = EngineStyle | "grid";
+/** a position of the bar: one of her pose's four, the Grid, or (CB5b) an account's own position's key */
+export type CarouselPosition = EngineStyle | "grid" | (string & {});
 export const isEngineStyle = (s: unknown): s is EngineStyle => (ENGINE_STYLES as readonly unknown[]).includes(s);
 /** the Grid's words (the owner's 2×2 template) */
 export const GRID_COPY = { name: "Grid", meaning: "Four new views of the same place, from one 4K picture.", phone: "Four new views, from one 4K picture." } as const;
+/** CB5b: a row of the bar as the templates give it — a built-in (its key the style, or "grid") or the account's own
+ *  (lib/studio/carouselTemplates.ts positionDefsOf); `edited` = the account's copy replaces the built-in */
+export type PositionDef = { key: string; name: string; meaning: string; phone: string; grid: boolean; own: boolean; edited: boolean };
+/** the rows before the templates load (and with none of the account's): the four, then the Grid (CB4) */
+export const BUILTIN_POSITIONS: readonly PositionDef[] = [
+  ...ENGINE_STYLES.map((s) => ({ key: s, ...STYLE_COPY[s], grid: false, own: false, edited: false })),
+  { key: "grid", ...GRID_COPY, grid: true, own: false, edited: false },
+];
 export const CAROUSEL_WORDS = {
   name: CAROUSEL_NAME,
   /** the Engine menu's row */
@@ -84,6 +98,11 @@ export const CAROUSEL_WORDS = {
   gridSlides: (n: number) => `${n} × 4 slides`,
   /** the Grid's row when she has no bust picture */
   noBust: "Needs her “Bust, clothes grey” picture",
+  /** CB5b: the Positions header's door to the templates, and an edited built-in's mark */
+  templates: "Templates",
+  templatesTip: "The positions' prompts: what Gemini is asked and the picture prompt. Edit one, or make a new position.",
+  edited: (name: string) => `${name}: your edited copy of the template`,
+  own: (name: string) => `${name}: your own position`,
   reset: "Default · 4 × 2 + Grid",
   fewer: "One fewer",
   more: "One more",
@@ -103,34 +122,49 @@ export const CAROUSEL_WORDS = {
 } as const;
 
 // ── the positions (the plan) ─────────────────────────────────────────────────────────────────────────────────────────
-/** which of her pose's four are on, each one's count (kept while it is off); CB4: the Grid on / off and its grids (1–3) */
-export type PlanState = { on: Record<EngineStyle, boolean>; counts: Record<EngineStyle, number>; grid: boolean; grids: number };
+/** which of her pose's four are on, each one's count (kept while it is off); CB4: the Grid on / off and its grids (1–3);
+ *  CB5b: the account's own positions, by key (on / off, count; none = off, 2) */
+export type PlanState = { on: Record<EngineStyle, boolean>; counts: Record<EngineStyle, number>; grid: boolean; grids: number; own: Record<string, { on: boolean; n: number }> };
 /** CB4's default: now · big · moment · pro × 2 + one grid (4 slides) = 12 slides */
 export const DEFAULT_PLAN_STATE: PlanState = {
   on: { now: true, big: true, moment: true, pro: true },
   counts: { now: 2, big: 2, moment: 2, pro: 2 },
   grid: true,
   grids: 1,
+  own: {},
 };
 export const capOf = (s: CarouselPosition): number => (s === "grid" ? GRID_MAX : s === "now" ? NOW_MAX : PER_STYLE.max);
 const clamp = (s: CarouselPosition, n: number): number => Math.min(capOf(s), Math.max(PER_STYLE.min, Math.round(Number.isFinite(n) ? n : PER_STYLE.min)));
-export const copyPlanState = (p: PlanState): PlanState => ({ on: { ...p.on }, counts: { ...p.counts }, grid: p.grid, grids: p.grids });
+const copyOwn = (o: PlanState["own"] | undefined): PlanState["own"] => Object.fromEntries(Object.entries(o ?? {}).map(([k, v]) => [k, { ...v }]));
+export const copyPlanState = (p: PlanState): PlanState => ({ on: { ...p.on }, counts: { ...p.counts }, grid: p.grid, grids: p.grids, own: copyOwn(p.own) });
+/** an own position's state (none yet = off, 2) */
+const ownOf = (p: PlanState, k: string) => p.own?.[k] ?? { on: false, n: 2 };
 export const togglePlan = (p: PlanState, s: CarouselPosition): PlanState =>
-  s === "grid" ? { ...copyPlanState(p), grid: !p.grid } : { ...copyPlanState(p), on: { ...p.on, [s]: !p.on[s] } };
+  s === "grid" ? { ...copyPlanState(p), grid: !p.grid }
+    : isEngineStyle(s) ? { ...copyPlanState(p), on: { ...p.on, [s]: !p.on[s] } }
+      : { ...copyPlanState(p), own: { ...copyOwn(p.own), [s]: { on: !ownOf(p, s).on, n: ownOf(p, s).n } } };
 /** − / + (− fades at 1, + at the cap: a press there changes nothing) */
 export const stepPlan = (p: PlanState, s: CarouselPosition, by: 1 | -1): PlanState =>
-  s === "grid" ? { ...copyPlanState(p), grids: clamp("grid", p.grids + by) } : { ...copyPlanState(p), counts: { ...p.counts, [s]: clamp(s, p.counts[s] + by) } };
+  s === "grid" ? { ...copyPlanState(p), grids: clamp("grid", p.grids + by) }
+    : isEngineStyle(s) ? { ...copyPlanState(p), counts: { ...p.counts, [s]: clamp(s, p.counts[s] + by) } }
+      : { ...copyPlanState(p), own: { ...copyOwn(p.own), [s]: { on: ownOf(p, s).on, n: clamp(s, ownOf(p, s).n + by) } } };
 /** the plan the run takes (types.ts's shape: the styles on in the canonical order, perStyle 2, a count only where a style
- *  differs — withCount's rule); null = every style off (the Grid alone) */
-export function planOf(p: PlanState): CarouselPlan | null {
-  const styles: CarouselStyle[] = ENGINE_STYLES.filter((s) => p.on[s]);
+ *  differs — withCount's rule); null = every style off (the Grid alone). CB5b: `defs` = the bar's rows (the templates):
+ *  a built-in the account deleted is not sent; its own positions on follow, each with its count (2 = none written) */
+export function planOf(p: PlanState, defs: readonly PositionDef[] = BUILTIN_POSITIONS): CarouselPlan | null {
+  const shown = new Set(defs.map((d) => d.key));
+  const own = defs.filter((d) => d.own && ownOf(p, d.key).on).map((d) => d.key);
+  const styles: CarouselStyle[] = [...ENGINE_STYLES.filter((s) => p.on[s] && shown.has(s)), ...(own as CarouselStyle[])];
   if (!styles.length) return null;
   let plan: CarouselPlan = { styles, perStyle: 2 };
-  for (const s of styles) plan = withCount(plan, s, p.counts[s as EngineStyle]);
-  return plan;
+  for (const s of styles) if (isEngineStyle(s)) plan = withCount(plan, s, p.counts[s]);
+  const ownCounts = Object.fromEntries(own.map((k) => [k, clamp(k, ownOf(p, k).n)] as const).filter(([, n]) => n !== plan.perStyle));
+  return Object.keys(ownCounts).length ? { ...plan, counts: { ...plan.counts, ...ownCounts } } : plan;
 }
-/** the grids the run takes: 0 when the Grid is off */
-export const gridsOf = (p: PlanState): number => (p.grid ? clamp("grid", p.grids) : 0);
+/** the own positions' keys in a plan (a style the run does not know as a built-in) */
+export const ownStylesOf = (plan: CarouselPlan | null): string[] => (plan ? plan.styles.filter((s) => !isCarouselStyle(s)) : []);
+/** the grids the run takes: 0 when the Grid is off (CB5b: or deleted from the templates) */
+export const gridsOf = (p: PlanState, defs: readonly PositionDef[] = BUILTIN_POSITIONS): number => (p.grid && defs.some((d) => d.grid) ? clamp("grid", p.grids) : 0);
 /** a grid count from a run's inputs or the page (0–3; anything else 0). Pure. */
 export const gridCountOf = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.min(GRID_MAX, Math.floor(v))) : 0);
 /** the plan a press with no style sends (the Grid alone): the run's `when` skips the slides' four steps */
@@ -145,35 +179,45 @@ export function planStateOf(plan: CarouselPlan | null, grids = 0, none = false):
   if (!plan) return out;
   for (const s of ENGINE_STYLES) out.on[s] = plan.styles.includes(s);
   for (const s of plan.styles) if (isEngineStyle(s)) out.counts[s] = clamp(s, plan.counts?.[s] ?? plan.perStyle);
+  // CB5b: the account's own positions it pressed
+  for (const s of ownStylesOf(plan)) out.own[s] = { on: true, n: clamp(s, plan.counts?.[s as CarouselStyle] ?? plan.perStyle) };
   return out;
 }
-export const isDefaultPlan = (p: PlanState): boolean => JSON.stringify(p) === JSON.stringify(DEFAULT_PLAN_STATE);
+/** the own positions that are on (an off one's count is kept, but it is no change from the default; with `defs`, one
+ *  whose template is gone is none either) */
+const ownOn = (o: PlanState["own"] | undefined, defs?: readonly PositionDef[]) =>
+  Object.fromEntries(Object.entries(o ?? {}).filter(([k, v]) => v.on && (!defs || defs.some((d) => d.own && d.key === k))));
+export const isDefaultPlan = (p: PlanState, defs?: readonly PositionDef[]): boolean => JSON.stringify({ ...p, own: ownOn(p.own, defs) }) === JSON.stringify(DEFAULT_PLAN_STATE);
 /** the slides a press makes: the styles' + four per grid */
-export const slideCountOf = (p: PlanState): number => {
-  const plan = planOf(p);
-  return (plan ? planSlides(plan).length : 0) + gridsOf(p) * GRID_SLIDES;
+export const slideCountOf = (p: PlanState, defs: readonly PositionDef[] = BUILTIN_POSITIONS): number => {
+  const plan = planOf(p, defs);
+  return (plan ? planSlides(plan, ownStylesOf(plan)).length : 0) + gridsOf(p, defs) * GRID_SLIDES;
 };
 export type PositionView = {
   style: CarouselPosition; name: string; meaning: string; phone: string; on: boolean; n: number; canDec: boolean; canInc: boolean;
   /** the Grid's row */
   grid: boolean;
+  /** CB5b: the account's own position · the account's edited copy of a built-in */
+  own: boolean;
+  edited: boolean;
   /** the stepper's value: "2" (a style's slides), "× 1" (grids) */
   count: string;
   /** the Grid without her bust picture: the row's words in place of its line */
   need: string | null;
 };
-/** the five rows: her pose's four in CR1's order, then the Grid. `bust` = she has her bust picture (the Grid's third;
- *  the Grid on without it → its `need`). */
-export function positionsOf(p: PlanState, bust = true): PositionView[] {
-  return [
-    ...ENGINE_STYLES.map((s) => ({
-      style: s, ...STYLE_COPY[s], on: p.on[s], n: p.counts[s], canDec: p.counts[s] > PER_STYLE.min, canInc: p.counts[s] < capOf(s), grid: false, count: String(p.counts[s]), need: null,
-    })),
-    {
-      style: "grid" as const, ...GRID_COPY, on: p.grid, n: p.grids, canDec: p.grids > 1, canInc: p.grids < GRID_MAX, grid: true, count: CAROUSEL_WORDS.gridCount(p.grids),
-      need: bust || !p.grid ? null : CAROUSEL_WORDS.noBust,
-    },
-  ];
+/** the rows: her pose's four in CR1's order, then the Grid. `bust` = she has her bust picture (the Grid's third;
+ *  the Grid on without it → its `need`). CB5b: the rows are the templates' (`defs`: the built-ins the account keeps, by
+ *  their names — an edited one marked —, its own positions after them), the Grid's last. */
+export function positionsOf(p: PlanState, bust = true, defs: readonly PositionDef[] = BUILTIN_POSITIONS): PositionView[] {
+  const row = (d: PositionDef): PositionView => {
+    const base = { style: d.key, name: d.name, meaning: d.meaning, phone: d.phone, own: d.own, edited: d.edited };
+    if (d.grid) {
+      return { ...base, on: p.grid, n: p.grids, canDec: p.grids > 1, canInc: p.grids < GRID_MAX, grid: true, count: CAROUSEL_WORDS.gridCount(p.grids), need: bust || !p.grid ? null : CAROUSEL_WORDS.noBust };
+    }
+    const st = isEngineStyle(d.key) ? { on: p.on[d.key], n: p.counts[d.key] } : ownOf(p, d.key);
+    return { ...base, on: st.on, n: st.n, canDec: st.n > PER_STYLE.min, canInc: st.n < capOf(d.key), grid: false, count: String(st.n), need: null };
+  };
+  return [...defs.filter((d) => !d.grid).map(row), ...defs.filter((d) => d.grid).map(row)];
 }
 /** her bust picture (the Grid's third): her extra labelled “Bust, clothes grey” (no case, no outer spaces); null = none */
 export function bustOf(c: { assets?: { extra?: readonly { id: string; url: string; label?: string | null }[] } } | null | undefined): { id: string; url: string } | null {
@@ -207,6 +251,13 @@ export function carouselStateOf(v: Record<string, StudioValue> | undefined | nul
   // CB4: a page kept before the Grid has none of its keys → the default (on, one grid)
   if (typeof o.grid === "boolean") plan.grid = o.grid;
   if (typeof o.grids === "number") plan.grids = clamp("grid", o.grids);
+  // CB5b: the own positions, "pool:1:2,beach:0:3" (key : on : count)
+  if (typeof o.own === "string") {
+    for (const part of o.own.split(",")) {
+      const [k, on, n] = part.split(":");
+      if (k && /^[a-z][a-z0-9]{0,23}$/.test(k) && !isCarouselStyle(k) && k !== "grid") plan.own[k] = { on: on === "1", n: clamp(k, Number(n)) };
+    }
+  }
   return {
     picture: /^https?:\/\//.test(url) ? { url, kind: "image", label: str(o.pictureLabel), from: str(o.pictureFrom) } : null,
     plan,
@@ -219,6 +270,8 @@ export function carouselSettingsOf(s: CarouselState): Record<string, StudioValue
   for (const x of ENGINE_STYLES) out[x] = s.plan.counts[x];
   out.grid = s.plan.grid;
   out.grids = s.plan.grids;
+  const own = Object.entries(s.plan.own ?? {}).map(([k, v]) => `${k}:${v.on ? 1 : 0}:${v.n}`);
+  if (own.length) out.own = own.join(",");
   if (s.picture) Object.assign(out, { picture: s.picture.url, pictureLabel: s.picture.label, pictureFrom: s.picture.from });
   if (s.face) out.face = s.face;
   return out;
@@ -279,7 +332,11 @@ export function gridRateFromEstimate(est: Estimate, grids: number): number | nul
 }
 
 // ── the press ────────────────────────────────────────────────────────────────────────────────────────────────────────
-export type CarouselPress = { picture: StudioPic; characterId: string; faceAssetId: string; plan: CarouselPlan | null; grids?: number; bust?: string | null };
+export type CarouselPress = {
+  picture: StudioPic; characterId: string; faceAssetId: string; plan: CarouselPlan | null; grids?: number; bust?: string | null;
+  /** CB5b: the chosen templates' texts that differ from the code's (lib/studio/carouselTemplates.ts templatesInputOf); null = none */
+  templates?: CarouselTemplatesInput | null;
+};
 /** ONE run of builtin:carousel (POST /api/workflows/builtin:carousel/run): the four inputs CR1 sent, byte for byte (the
  *  picture on our storage, her, her face's ASSET id, the plan), and the Studio's stamp so it is a try of the Image Studio
  *  (params.source "studio", params.studio: model "custom:carousel", the picture, settings { plan }). CB4: with grids,
@@ -292,7 +349,10 @@ export function carouselRunBody(p: CarouselPress, id: string): {
   return {
     ref: CAROUSEL_WORKFLOW,
     body: {
-      inputs: { photo: p.picture.url, characterId: p.characterId, faceAssetId: p.faceAssetId, plan: p.plan ?? NO_STYLES, ...(grids ? { grid: grids, bust: p.bust ?? null } : {}) },
+      inputs: {
+        photo: p.picture.url, characterId: p.characterId, faceAssetId: p.faceAssetId, plan: p.plan ?? NO_STYLES, ...(grids ? { grid: grids, bust: p.bust ?? null } : {}),
+        ...(p.templates ? { templates: p.templates } : {}),
+      },
       characterId: p.characterId,
       id,
       note: `Studio · ${CAROUSEL_NAME}`,
@@ -321,7 +381,8 @@ export function carouselOfRun(view: { inputs?: unknown; studio?: unknown }): { s
   const url = str(inputs.photo);
   if (!/^https?:\/\//.test(url)) return null;
   const pic0 = Array.isArray(st.pictures) && isObj(st.pictures[0]) && str(st.pictures[0].url) === url ? (st.pictures[0] as Obj) : null;
-  const plan = readPlan(inputs.plan) ?? (isObj(st.settings) ? readPlan(st.settings.plan) : null);
+  const own = ownKeysOf(inputs.templates);
+  const plan = readPlan(inputs.plan, own) ?? (isObj(st.settings) ? readPlan(st.settings.plan, own) : null);
   // CB4: its grids (none in a run before the Grid); a run of the Grid alone sent a plan with no style
   const none = isObj(inputs.plan) && Array.isArray(inputs.plan.styles) && inputs.plan.styles.length === 0;
   return {
@@ -375,7 +436,12 @@ const GRID_BEFORE = ["gridRefs", "gridReading", "gridRead", "gridPlan"];
 export function carouselRunOf(view: Obj | null | undefined, fallback?: { photo: string | null; plan: CarouselPlan | null; grids?: number }): CarouselRunView {
   const inputs = view && isObj(view.inputs) ? view.inputs : {};
   const none = isObj(inputs.plan) && Array.isArray(inputs.plan.styles) && inputs.plan.styles.length === 0;
-  const plan = readPlan(inputs.plan) ?? (none ? null : fallback?.plan ?? null);
+  // CB5b: the account's own positions ride in the plan; their slides are named by the run's templates ("Pool 1")
+  const plan = readPlan(inputs.plan, ownKeysOf(inputs.templates)) ?? (none ? null : fallback?.plan ?? null);
+  const tagOf = (style: string, n: number) => {
+    const own = ownNameOf(inputs.templates, style);
+    return own ? `${own} ${n}` : slideTag(style, n);
+  };
   const grids = view && isObj(view.inputs) ? gridCountOf(inputs.grid) : gridCountOf(fallback?.grids);
   const steps = view && Array.isArray(view.steps) ? (view.steps as Obj[]) : [];
   const top = (k: string) => steps.find((s) => s.key === k && (s.mapIndex === null || s.mapIndex === undefined)) ?? null;
@@ -396,7 +462,7 @@ export function carouselRunOf(view: Obj | null | undefined, fallback?: { photo: 
   const planned = planStep && isObj(planStep.outputs) && Array.isArray(planStep.outputs.slides) ? (planStep.outputs.slides as Obj[]) : null;
   const base: { style: string; n: number; sentence: string | null }[] = planned
     ? planned.map((p) => ({ style: str(p.style), n: typeof p.n === "number" ? p.n : 1, sentence: typeof p.sentence === "string" && p.sentence.trim() ? p.sentence : null }))
-    : (plan ? planSlides(plan) : []).map((p) => ({ style: p.style, n: p.n, sentence: null }));
+    : (plan ? planSlides(plan, ownStylesOf(plan)) : []).map((p) => ({ style: p.style, n: p.n, sentence: null }));
   const slides: CarouselSlide[] = base.map((b, i) => {
     const it = items.get(i) ?? null;
     const st = str(it?.status);
@@ -409,7 +475,7 @@ export function carouselRunOf(view: Obj | null | undefined, fallback?: { photo: 
     else if (st === "failed" || st === "cancelled" || st === "skipped" || (st === "done" && !url)) state = isDeclinedReason(error) ? "declined" : "failed";
     else state = status === "running" ? "waiting" : "failed";
     const why = state === "failed" && !error && status === "failed" ? str(view?.error) || null : error;
-    return { i, style: b.style, n: b.n, tag: slideTag(b.style, b.n), sentence: b.sentence, state, url: state === "made" ? url : null, error: state === "made" ? null : why, grid: null };
+    return { i, style: b.style, n: b.n, tag: tagOf(b.style, b.n), sentence: b.sentence, state, url: state === "made" ? url : null, error: state === "made" ? null : why, grid: null };
   });
   // CB4: the grids' slides
   if (grids > 0) {

@@ -386,6 +386,17 @@ Every model call of a system workflow is ONE `llm` step whose fields are the req
   declined / transient once more; `when: $steps.gridPlan.outputs.grids`) → `split` · media · "Cut into 4"
   (`op: "split"`; `when: $steps.grid.outputs.image`). Every grid step `onError: skip` (the slides made stay); a step after
   one skipped is skipped by its `when`, so nothing paid follows a refusal. Outputs + `grids` · `gridSlides`.
+  **CB5b (2026-12-02, version 4 kept — the account's Carousel templates, `src/lib/carousel/templates.ts`):** input +
+  `templates` (json, optional, ≤ 120 000 characters — the door refuses a json input over its `maxLength`):
+  `{ v: 1, reading?, poses?: { <key>: { name?, ask?, prompt?, promptNoFace? } }, grid?: { ask?, prompt? } }` — only what
+  differs from the code; absent = the run exactly as before (the Studio sends none when nothing is edited; the MCP never
+  does). `reading` checks it (worded refusals, before anything paid) and builds the one reading with it (`reading` = Now's
+  ask, the reading's start; each style's `ask`; an own key — a plain lower-case word, not a style, not "grid", ≤ 12 —
+  is a style of `plan.styles`, read like a pose style), its new output `templates` → `plan` (a slide whose position has a
+  `prompt` / `promptNoFace` is filled from it: slots `{shot} {framing} {holding} {keep} {face} {pose}`, a `[ … ]` part
+  left out when a slot in it is empty; else `buildSlidePrompt`); `gridReading` reads with `grid.ask` and outputs
+  `template` (`grid.prompt` or null) → `gridPlan` (slots `{shot} {place} {framing} {keep} {shot 1}`…`{shot 4}`; else
+  `gridPrompt`). `carousel:templates-golden` holds the default texts = the code's, byte for byte.
 - **The media node** (`nodes/media.ts`, on the worker; free, no provider call; ops trim · frame · export · room · clean ·
   split). **`split`** (CB4): `grids` = a list of pictures on our storage (null = a grid not made → four nulls); each is cut
   by `lib/carousel/grid.ts gridCrops` into its four panels in slide order TL · TR · BL · BR — width floor(W/2), height

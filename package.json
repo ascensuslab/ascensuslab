@@ -39,6 +39,7 @@
     "carousel:golden": "tsx scripts/carousel-golden.mts",
     "carousel:bulk-golden": "tsx scripts/carousel-bulk-golden.mts",
     "carousel:grid-golden": "tsx scripts/carousel-grid-golden.mts",
+    "carousel:templates-golden": "tsx scripts/carousel-templates-golden.mts",
     "media:ui-golden": "tsx scripts/media-ui-golden.mts",
     "poster:golden": "tsx scripts/poster-golden.mts",
     "models:sync": "tsx scripts/models-catalog-sync.mts",

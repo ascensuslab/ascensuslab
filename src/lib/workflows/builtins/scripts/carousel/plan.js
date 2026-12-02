@@ -6,6 +6,10 @@
 // A port of src/lib/carousel/read.ts checkReading() and src/lib/carousel/prompts.ts poseSentence() +
 // buildSlidePrompt(); the two bases are copied verbatim (the builtins golden pins them). Bundled into
 // ../../scripts.generated.ts by `npm run workflows:scripts`.
+// CB5b (2026-12-02, the Carousel templates — src/lib/carousel/templates.ts): `templates` (the reading step's, checked
+// there; null = the code's texts, every prompt as before, byte for byte) — a position with its own picture prompt (her
+// face shows → `prompt`, hidden → `promptNoFace`) has it filled with this photo's facts and the slide's sentence (a port
+// of fillSlots + poseSlots: a part in [ ] goes when a slot in it has nothing); an account's own position is a pose style.
 export default (inputs) => {
   // §2 — face visible: image 1 = the photo, image 2 = the face reference (carousel_prompts.py SINGLE_FACE), verbatim
   const BASE_FACE = "A single photo from the same photoshoot as image 1. Image roles: image 1 is the base photo being edited — reproduce image 1's exact scene, location, outfit, lighting and color grading. Image 2 is strictly a face identity reference, showing her face from several angles and expressions: use it only to make the person's face match that identity, and completely ignore its backgrounds, clothing, poses, lighting, framing and grid layout. Nothing from image 2 other than the face identity may appear in the output. Keep her body exactly as it is in image 1: her body shape and proportions — breast size, waist, hip width and butt size — must match image 1 exactly and must not be reduced or reshaped; take no body proportions from image 2, only the face. Only the body proportions stay fixed — the pose, arms, hands and head angle change as described for this photo below. Show the person from image 1 with her face exactly matching the identity in image 2, a natural, candid variation as if taken moments before or after image 1. Same background and color grading as image 1, no borders, no text.";
@@ -16,6 +20,8 @@ export default (inputs) => {
   const BASE_SCENE = "A new photo from the same photoshoot as image 1: the same woman in the same location, wearing the same outfit, with the same hair and makeup, in the same light and color grading, taken a little later from a different camera position. Image roles: image 1 is the photoshoot's reference: take the location and every object in it, the outfit, the light and the color grading from image 1, but not its camera angle, her place in the room or her pose. Keep her body exactly as it is in image 1: her body shape and proportions — breast size, waist, hip width and butt size — must match image 1 exactly and must not be reduced or reshaped. The camera position, her place in the location and her pose change as described below. It must look like a real, unedited photo from the same shoot: no other people, no new location, no borders, no text.";
   const SCENE_STYLES = ["angle", "spot", "prop"];
   const FACE_VISIBLE = ["full", "partial", "hidden"];
+  // CB5b: the slots a picture prompt may hold (src/lib/carousel/templates.ts), verbatim
+  const SLOT_NAMES = "shot [1-4]|shot|framing|holding|keep|face|pose|place";
 
   const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
   const isStrList = (v) => Array.isArray(v) && v.every((x) => typeof x === "string");
@@ -81,6 +87,34 @@ export default (inputs) => {
     s.push(`The change in this photo: ${rstripDots(sentence)}.`);
     return { prompt: (useRef ? BASE_FACE : BASE_HIDDEN) + "\n\n" + s.join(" "), useRef };
   };
+  /** CB5b — templates.ts fillSlots: a [ ] part with a slot that has nothing (null) goes, else its brackets; each slot
+   *  its value; a slot this kind has not stays as written; a [ ] without a slot is plain text */
+  const fillSlots = (text, slots) => {
+    const SLOT_RE = new RegExp(`\\{(${SLOT_NAMES})\\}`, "g");
+    const PART_RE = new RegExp(`\\[([^[\\]]*)\\]|\\{(${SLOT_NAMES})\\}`, "g");
+    const has = (k) => Object.prototype.hasOwnProperty.call(slots, k);
+    const one = (k) => (has(k) ? (slots[k] ?? "") : `{${k}}`);
+    return text.replace(PART_RE, (m, inner, slot) => {
+      if (slot !== undefined) return one(slot);
+      const names = [...(inner ?? "").matchAll(SLOT_RE)].map((x) => x[1]);
+      if (!names.length) return m;
+      if (names.some((k) => has(k) && slots[k] === null)) return "";
+      return (inner ?? "").replace(SLOT_RE, (_x, k) => one(k));
+    });
+  };
+  /** templates.ts poseSlots: buildSlidePrompt's values (null = nothing: she holds nothing, no keep details) */
+  const poseSlots = (a, sentence) => {
+    const holding = (a.holding ?? "").trim();
+    const keep = (a.keep ?? []).filter((k) => typeof k === "string" && !!k);
+    return {
+      shot: a.shot ?? "photo",
+      framing: rstripDots(a.framing ?? ""),
+      holding: holding && !["nothing", "none"].includes(holding.toLowerCase()) ? rstripDots(holding) : null,
+      keep: keep.length ? keep.join("; ") : null,
+      face: rstripDots(a.face_notes ?? ""),
+      pose: rstripDots(sentence),
+    };
+  };
   /** prompts.ts buildScenePrompt (SC1): §2c, a blank line, the photo's facts and the new photo */
   const buildScenePrompt = (a, sentence, hasFace) => {
     const s = [`Image 1: ${a.shot ?? "photo"}, ${rstripDots(a.framing ?? "")}.`];
@@ -90,6 +124,7 @@ export default (inputs) => {
   };
 
   const styles = Array.isArray(inputs.styles) ? inputs.styles : [];
+  const T = isObj(inputs.templates) ? inputs.templates : null;
   const read = checkReading(inputs.answer, styles);
   if (read.error) throw new Error(`Couldn't read the photo: the reading came back in the wrong shape (${read.error})`);
   const { analysis, poses } = read;
@@ -104,7 +139,10 @@ export default (inputs) => {
       return { idx: sl.idx, style: sl.style, n: sl.n, sentence: null, prompt: null, images: null, analysisUsd: null, error: `The reader gave ${posesGiven(analysis, poses, sl.style)} poses for ${sl.style}` };
     }
     const scene = SCENE_STYLES.includes(sl.style);
-    const { prompt } = scene ? buildScenePrompt(analysis, sentence, !!face) : buildSlidePrompt(analysis, sentence);
+    // CB5b: the position's own picture prompt (her face shows → prompt, hidden → promptNoFace), else the code's
+    const own = scene ? null : (T?.poses?.[sl.style] ?? null);
+    const text = own ? (useRef ? own.prompt : own.promptNoFace) : null;
+    const { prompt } = scene ? buildScenePrompt(analysis, sentence, !!face) : text ? { prompt: fillSlots(text, poseSlots(analysis, sentence)) } : buildSlidePrompt(analysis, sentence);
     return {
       idx: sl.idx, style: sl.style, n: sl.n, sentence, prompt,
       // the face reference only when the face shows (the Carousel bar's rule); a scene slide always takes it (SC1)

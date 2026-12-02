@@ -205,9 +205,15 @@ function checkScalar(input: InputSpec, v: unknown, path: string, errors: Validat
       }
       return typeof v === "string" || typeof v === "number" ? v : bad(`${label(input)} is a choice, not ${say(v)}.`);
     }
-    default:
-      // json · trending (and a list's item of those): any JSON value
+    default: {
+      // json · trending (and a list's item of those): any JSON value — CB5b: a json input with maxLength takes at most
+      // that many characters as JSON (the Carousel's `templates`)
+      if (input.type === "json" && input.maxLength !== undefined && v !== undefined && v !== null) {
+        const n = JSON.stringify(v)?.length ?? 0;
+        if (n > input.maxLength) return bad(`${label(input)} is ${n.toLocaleString("en-US")} characters; it takes at most ${input.maxLength.toLocaleString("en-US")}.`);
+      }
       return clone(v);
+    }
   }
 }
 
