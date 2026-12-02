@@ -102,15 +102,22 @@ function Head({ no, title, line, children }: { no?: number; title: string; line:
   );
 }
 
-/** the labelled pictures a model is sent; a click opens THE lightbox at that one */
-function Pictures({ list, onZoom }: { list: readonly { url: string; label: string }[]; onZoom?: (url: string) => void }) {
+/** what a model is sent, labelled: a picture opens THE lightbox at it on a click; a clip plays in place (its controls) */
+export type LookItem = { url: string; label: string; kind?: "image" | "video" };
+function Pictures({ list, onZoom }: { list: readonly LookItem[]; onZoom?: (url: string) => void }) {
   return (
     <div className="cs-looks">
       {list.map((l, i) => (
-        <figure key={`${l.url}-${i}`} className="cs-lk">
-          <span className="pic" {...(onZoom ? zoomProps(() => onZoom(l.url), l.label) : {})}>
-            <Media url={l.url} kind="image" />
-          </span>
+        <figure key={`${l.url}-${i}`} className={`cs-lk${l.kind === "video" ? " vid" : ""}`}>
+          {l.kind === "video" ? (
+            <span className="pic">
+              <Media url={l.url} kind="video" big />
+            </span>
+          ) : (
+            <span className="pic" {...(onZoom ? zoomProps(() => onZoom(l.url), l.label) : {})}>
+              <Media url={l.url} kind="image" />
+            </span>
+          )}
           <figcaption>{l.label}</figcaption>
         </figure>
       ))}
@@ -136,8 +143,10 @@ function CopyButton({ text }: { text: string }) {
 }
 
 export type MetaPromptProps = {
-  /** the pictures Neon is sent, labelled */
-  looks: readonly { url: string; label: string }[];
+  /** what Neon is sent, labelled (pictures; the Motion prompt's clip) */
+  looks: readonly LookItem[];
+  /** the blocks' lines where they differ from the swap's (the Motion prompt: "The clip …", "Goes to Wan …") */
+  lines?: { looks?: string; result?: string };
   /** a picture clicked → THE lightbox at it */
   onZoom?: (url: string) => void;
   /** the match in plain words (null = none to say) */
@@ -186,7 +195,7 @@ export function MetaPromptStep(p: MetaPromptProps) {
     <div className="cs-flow">
       <div className="cs-flowin">
         <section className="cs-blk" aria-label="Looks at">
-          <Head no={1} title="Looks at" line="The pictures Gemini 4 Neon is sent" />
+          <Head no={1} title="Looks at" line={p.lines?.looks ?? "The pictures Gemini 4 Neon is sent"} />
           <div className="cs-lkrow">
             <Pictures list={p.looks} onZoom={p.onZoom} />
             {p.matchLine ? <p className="cs-bnote">{p.matchLine}</p> : null}
@@ -222,7 +231,7 @@ export function MetaPromptStep(p: MetaPromptProps) {
                 Put it back
               </button>
               {keyOf(cur) !== p.meta.wrote || p.writing ? (
-                <button type="button" className="bp-gen cs-write" disabled={p.writing} onClick={() => p.onWrite(cur)} title="Gemini 4 Neon writes the Result again with this meta prompt and the same pictures; you read it, then Swap again">
+                <button type="button" className="bp-gen cs-write" disabled={p.writing} onClick={() => p.onWrite(cur)} title="Gemini 4 Neon writes the Result again with this meta prompt and the same inputs; you read it, then run it again">
                   {ToolIcon.again(13)} {p.writing ? "Writing…" : "Write with this"} <span className="pr">≈ {usd(SWAP_PRICES.neon)}</span>
                 </button>
               ) : null}
@@ -231,7 +240,7 @@ export function MetaPromptStep(p: MetaPromptProps) {
         </section>
 
         <section className="cs-blk" aria-label="Result">
-          <Head no={3} title="Result" line="Goes into the Swap prompt as the scene">
+          <Head no={3} title="Result" line={p.lines?.result ?? "Goes into the Swap prompt as the scene"}>
             {hasResult && !busy ? (
               <>
                 <span className="m">{p.writing ? "Writing…" : `${wordCount(p.result.value)} words`}</span>
@@ -260,7 +269,7 @@ export function MetaPromptStep(p: MetaPromptProps) {
 /** the Swap step's prompt on the stage: what Seedream is sent, then the prompt, large and editable (edited → Swap
  *  again in the Next row); the Template menu puts a prompt template in */
 export function SwapPromptView(p: {
-  sent: readonly { url: string; label: string }[];
+  sent: readonly LookItem[];
   onZoom?: (url: string) => void;
   base: string;
   value: string;
