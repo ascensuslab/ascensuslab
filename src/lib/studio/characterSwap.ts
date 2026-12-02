@@ -383,7 +383,7 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
       : []),
     {
       key: "paragraph", name: NAMES.paragraph,
-      line: line(paraState, `${neonName} · ≈ ${usd(neonUsd || SWAP_PRICES.neon)}`, para?.status === "failed" ? para : describe, promptGiven ? "Not used: the prompt was written by hand" : `${neonName} · reused`),
+      line: line(paraState, `${neonName} · ≈ ${usd(neonUsd || SWAP_PRICES.neon)}`, para?.status === "failed" ? para : describe, promptGiven ? HAND_PROMPT_LINE : `${neonName} · reused`),
       note: noLook ? NO_LOOK_NOTE : null,
       state: paraState, url: null, text: paragraph || null, usd: neonUsd,
     },
@@ -428,7 +428,18 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
 
 // ── changing a step: a draft on the try (README 4, "Changing a step") ──
 /** what was changed on a try: Neon's words, the prompt as written, or the depth map to make again */
-export type SwapEdit = { paragraph?: string; prompt?: string; depthAgain?: true; refs?: string[] };
+export type SwapEdit = {
+  paragraph?: string;
+  prompt?: string;
+  depthAgain?: true;
+  refs?: string[];
+  /** SA1 (12-02, the owner: "how can I remake the swap?"): the same pictures and prompt, a new take — only the swap runs */
+  again?: true;
+};
+/** the paragraph step's line on a try whose prompt was written by hand (its prompt is reused as it is) */
+const HAND_PROMPT_LINE = "Not used: the prompt was written by hand";
+/** the try's prompt was written by hand (not made from Neon's paragraph). Pure. */
+export const handPrompt = (t: Pick<SwapTryView, "steps">): boolean => t.steps.some((x) => x.key === "paragraph" && x.line === HAND_PROMPT_LINE);
 /** SS1: the pictures for Seedream changed (added, replaced, removed or moved). Pure. */
 export const refsChanged = (edit: Pick<SwapEdit, "refs">, t: Pick<SwapTryView, "sent">): boolean =>
   edit.refs !== undefined && edit.refs.join("\n") !== t.sent.filter(Boolean).join("\n");
@@ -446,16 +457,21 @@ export function swapChange(edit: SwapEdit, t: Pick<SwapTryView, "paragraph" | "p
   if (refs) return { line: "The pictures changed. Only the swap runs again.", usd: SWAP_PRICES.swap, button: "Swap again" };
   if (prompt) return { line: "The prompt changed. Only the swap runs again.", usd: SWAP_PRICES.swap, button: "Swap again" };
   if (para) return { line: "The meta prompt's result changed. Only the swap runs again.", usd: SWAP_PRICES.swap, button: "Swap again" };
+  if (edit.again) return { line: "The same pictures and prompt, a new take. Only the swap runs again.", usd: SWAP_PRICES.swap, button: "Swap again" };
   return null;
 }
 /** what a Swap again reuses: the try's depth map (and room-only map) unless it is made again, SAM 3's mask always; the
  *  changed prompt, else the (changed or kept) paragraph. Pure. */
 export function swapReuse(edit: SwapEdit, t: Pick<SwapTryView, "paragraph" | "prompt" | "steps" | "mask" | "sent">): SwapReuse {
-  // SS1: the pictures as changed go as they are (a depth map made again replaces them: its new map is image 1)
-  const refs = !edit.depthAgain && refsChanged(edit, t) && edit.refs!.length ? edit.refs : undefined;
+  // SS1: the pictures as changed go as they are (a depth map made again replaces them: its new map is image 1); SA1:
+  // Swap again sends the try's own pictures as they went
+  const own = t.sent.filter(Boolean);
+  const refs = !edit.depthAgain && refsChanged(edit, t) && edit.refs!.length ? edit.refs : edit.again && !edit.depthAgain && own.length ? own : undefined;
   const depth = stepOf(t, "depth")?.url ?? undefined;
   const room = stepOf(t, "room")?.url ?? undefined;
-  const prompt = edit.prompt !== undefined && edit.prompt.trim() !== t.prompt.trim() ? edit.prompt.trim() : undefined;
+  const prompt = edit.prompt !== undefined && edit.prompt.trim() !== t.prompt.trim() ? edit.prompt.trim()
+    // SA1: a hand-written prompt goes again as it is (else it is made from the paragraph again, as it was)
+    : edit.again && handPrompt(t) && t.prompt.trim() ? t.prompt.trim() : undefined;
   const paragraph = prompt ? undefined : (edit.paragraph ?? t.paragraph).trim() || undefined;
   return {
     ...(depth && !edit.depthAgain ? { depth } : {}),

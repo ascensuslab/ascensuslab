@@ -273,6 +273,9 @@ ok(usd(stopped.total) === "$0.18" && stopped.progress === 1 && stopped.cutout ==
   ok(npar.reuse.depth === S("d.png") && npar.reuse.room === S("room.png") && npar.reuse.mask === S("m.png"), "VM1 a changed paragraph reuses both maps");
   const nd = videoNext(v2, { depthAgain: true })!;
   ok(!nd.reuse.depth && !nd.reuse.room && nd.reuse.mask === S("m.png"), "VM1 the depth map again: the room-only map made again from it, the mask reused");
+  // SA1: Swap again as it is — both maps and the paragraph reused; the swap and the cut-out run (the video once made)
+  const ns = videoNext(v2, { swapAgain: true })!;
+  ok(ns.button === "Swap again" && ns.reuse.depth === S("d.png") && ns.reuse.room === S("room.png") && !!ns.reuse.paragraph && !ns.reuse.swap && ns.stop && /new take/.test(ns.line), `SA1 Swap again as it is: ${ns.line} ${usd(ns.usd)}`);
   const vb = videoSwapBody({ id: "2", reel, characterId: "c", her, expressions: "E", quality: "720p", match: "body", cutout: "sam", stop: true, seconds: 8 });
   ok(vb.inputs.match === "body" && (vb.studio.settings as Record<string, unknown>).match === "body", "VM1 the press sends and stamps its match");
 }
@@ -285,10 +288,10 @@ ok(samV.cutout === S("clean.png") && samV.steps[2].state === "check" && samV.ste
   const asked = videoTryOf({ ...run("paused", upToCut()), inputs: { ...v1Inputs, cutoutModel: "sam", samPrompt: "man" } });
   ok(asked.samPrompt === "man", "S the try reads what SAM was asked");
   const n = videoNext(samV, { samPrompt: "  woman with the bag " })!;
-  ok(n.button === "Again" && n.samPrompt === "woman with the bag" && n.reuse.swap === S("swap.png") && !n.reuse.cutout && n.stop && n.line === "SAM 3 looks for “woman with the bag”.", `S a changed word: the cut-out again on the same swap (${n.line})`);
+  ok(n.button === "Cut out again" && n.samPrompt === "woman with the bag" && n.reuse.swap === S("swap.png") && !n.reuse.cutout && n.stop && n.line === "SAM 3 looks for “woman with the bag”.", `S a changed word: the cut-out again on the same swap (${n.line})`);
   ok(videoNext(samV, { samPrompt: "woman" })!.button === "Make the video" && videoNext(samV, { samPrompt: "  " })!.button === "Make the video", "S the same word (or none) changes nothing");
   const bs = videoNext(stopped, { samPrompt: "girl" })!;
-  ok(bs.button === "Again" && bs.cutout === "sam" && bs.samPrompt === "girl", "S a word on a Bria try: SAM 3 cuts it out again with it");
+  ok(bs.button === "Cut out again" && bs.cutout === "sam" && bs.samPrompt === "girl", "S a word on a Bria try: SAM 3 cuts it out again with it");
   const b1 = videoSwapBody({ id: "9", reel, characterId: "c", her, expressions: "E", quality: "720p", cutout: "sam", samPrompt: " man ", stop: true, seconds: 8 });
   const b2 = videoSwapBody({ id: "9", reel, characterId: "c", her, expressions: "E", quality: "720p", cutout: "bria", samPrompt: "man", stop: true, seconds: 8 });
   ok(b1.inputs.samPrompt === "man" && b2.inputs.samPrompt === "man", "S sent with every try (VM1: SAM 3 also finds her in the keyframe for the room-only map)");
@@ -350,7 +353,7 @@ ok(nk.button === "Swap again" && `≈ ${usd(nk.usd)}` === "≈ $0.12" && nk.reus
 const np = videoNext(stopped, { paragraph: "Changed words." })!;
 ok(np.button === "Swap again" && usd(np.usd) === "$0.059" && !np.approx && np.reuse.paragraph === "Changed words." && np.reuse.depth === S("d.png") && np.line === "The meta prompt's result changed. The swap and the cut-out run again.", `C a change inside the swap: Swap again ${usd(np.usd)}`); // MP1 repin
 const nc = videoNext(stopped, { cutoutAgain: true })!;
-ok(nc.button === "Again" && usd(nc.usd) === "$0.0055" && nc.cutout === "sam" && nc.reuse.swap === S("swap.png") && !nc.reuse.cutout && nc.stop && nc.line === "Cut out with SAM 3, looking for “woman”.", `C Again on a Bria try: the cut-out alone, with SAM 3 (12-02: the default): ${nc.line}`);
+ok(nc.button === "Cut out again" && usd(nc.usd) === "$0.0055" && nc.cutout === "sam" && nc.reuse.swap === S("swap.png") && !nc.reuse.cutout && nc.stop && nc.line === "Cut out with SAM 3, looking for “woman”.", `C Again on a Bria try: the cut-out alone, with SAM 3 (12-02: the default): ${nc.line}`);
 const nb = videoNext(stopped, { cutoutAgain: true, cutout: "bria" })!;
 ok(nb.cutout === "bria" && usd(nb.usd) === "$0.02" && nb.line === "The cut-out runs again.", "C Bria picked again: the cut-out again with Bria");
 ok(videoNext(stopped, { cutout: "bria" })!.button === "Make the video", "C picking the try's own model is no change");

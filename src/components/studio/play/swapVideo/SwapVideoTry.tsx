@@ -353,6 +353,13 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
     }
   }
 
+  // a step's run button (black on the Next row, plain beside a step)
+  const button = (n: VideoNext, black = true) => (
+    <button type="button" className={black ? "bp-gen cs-go" : "bp-hbtn"} disabled={sending} onClick={() => void go(n)}>
+      {n.button.startsWith("Swap") ? ToolIcon.swap(14) : n.button.startsWith("Make") ? Icon.film(13) : ToolIcon.again(13)} {sending ? "Sending…" : n.button}{" "}
+      <span className="pr">{priceText(n.usd, n.approx)}</span>
+    </button>
+  );
   // ── what belongs to the picked step ──
   let below = null;
   if (inner) {
@@ -377,12 +384,20 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
           </button>
         </div>
       );
+    } else if (innerPick === "swap" && t.inner.result && !running && !waits) {
+      // SA1 (12-02, the owner: "how can I remake the swap?"): one click, the same pictures and prompt, a new take; the
+      // cut-out runs after it (and the video, once one was made)
+      const sa = videoNext(t, { swapAgain: true });
+      below = sa ? <div className="st-infosec">{button(sa, false)}</div> : null;
     } else if (innerPick === "room") {
       below = <div className="st-infosec">{mapPick("body", t.inner.steps.find((x) => x.key === "room")?.url)}</div>;
     }
   } else if (pick === "cutout") {
+    // SA1: a plain redo beside the step (a model or SAM 3's words changed → the Next row says what runs)
+    const cutAgain = t.cutout && !running && !waits && !differs ? videoNext(t, { cutoutAgain: true }) : null;
     below = (
       <div className="st-infosec">
+        {cutAgain ? button(cutAgain, false) : null}
         <span className="k">Cut out with</span>
         <label className="csv-sel">
           <span className="mk" aria-hidden>{cutoutKey === "sam" ? "S" : cutoutKey === "bria" ? "B" : "M"}</span>
@@ -455,12 +470,8 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
   }
 
   // ── the Next row ──
-  const button = (n: VideoNext, black = true) => (
-    <button type="button" className={black ? "bp-gen cs-go" : "bp-hbtn"} disabled={sending} onClick={() => void go(n)}>
-      {n.button.startsWith("Swap") ? ToolIcon.swap(14) : n.button.startsWith("Make") ? Icon.film(13) : ToolIcon.again(13)} {sending ? "Sending…" : n.button}{" "}
-      <span className="pr">{priceText(n.usd, n.approx)}</span>
-    </button>
-  );
+  // SA1: Swap again (the same pictures and prompt, a new take) on the rows a try stops at
+  const againSwap = t.inner.result && (t.status === "stopped") ? videoNext(t, { swapAgain: true }) : null;
   let nextRow = null;
   if (waits) {
     nextRow = (
@@ -491,6 +502,7 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
           <span className="cs-dot" title="To check" />
           Check the prompt and what Wan is sent
         </span>
+        {againSwap ? button(againSwap, false) : null}
         <span className="sp" />
         {button(next)}
       </div>
@@ -503,6 +515,7 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
           <span className="cs-dot" title="To check" />
           Check the swap and its cut-out
         </span>
+        {againSwap ? button(againSwap, false) : null}
         {againCut ? button(againCut, false) : null}
         <button type="button" className="bp-hbtn" disabled={!t.cutout} onClick={() => t.cutout && p.onOpenTool("cutout", t.cutout)}>
           {ToolIcon.cutout(13)} Open in Cut-out
