@@ -353,9 +353,15 @@ export async function upsertItems(
     );
     if (error) throw dbError(error, "update");
   }
-  for (const h of handles) {
-    const { error } = await admin.from("trending_items").update({ seen_at: nowIso, deleted_at: null, profile_handle: h.handle }).eq("id", h.id);
-    if (error) throw dbError(error, "seen");
+  // the unchanged rows that take a profile's handle: one write per handle and 200 ids (a walk's page is one profile's),
+  // not one per row — the daily walk re-stamps thousands of rows and each round trip held the small database
+  const byHandle = new Map<string, string[]>();
+  for (const h of handles) byHandle.set(h.handle, [...(byHandle.get(h.handle) ?? []), h.id]);
+  for (const [handle, list] of byHandle) {
+    for (const ids of chunks(list, 200)) {
+      const { error } = await admin.from("trending_items").update({ seen_at: nowIso, deleted_at: null, profile_handle: handle }).in("id", ids);
+      if (error) throw dbError(error, "seen");
+    }
   }
   for (const ids of chunks(seenIds, 200)) {
     const { error } = await admin.from("trending_items").update({ seen_at: nowIso, deleted_at: null }).in("id", ids);
