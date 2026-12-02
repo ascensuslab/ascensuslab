@@ -15,6 +15,7 @@ import { DRAW_TRIES_MAX, NEW_DRAW, drawOn, readDrawDraft, readDrawTries, type Dr
 import type { StudioKind, StudioPic } from "@/lib/studio/play";
 import { pictureAccepts, type BarPlace } from "@/lib/studio/source";
 import { toolId } from "@/lib/studio/tools";
+import { openSession } from "@/lib/studio/session";
 import type { StudioTry } from "../useStudioRuns";
 import { readKept, writeKept } from "../keep/useKept";
 
@@ -72,7 +73,7 @@ export function useDraw(o: { studio: StudioKind; who: string; select: (id: strin
     setSaving(true);
     try {
       const url = await uploadFile(await markedFile(input.url, marks), { library: false });
-      const t: DrawTry = { id: `draw:${crypto.randomUUID()}`, at: Date.now(), url, from: { url: input.url, label: input.label, from: input.from }, marks: marks.length };
+      const t: DrawTry = { id: `draw:${crypto.randomUUID()}`, at: Date.now(), url, from: { url: input.url, label: input.label, from: input.from }, marks: marks.length, session: openSession() };
       addTry(t);
       select(t.id);
     } catch (e) {
@@ -87,7 +88,7 @@ export function useDraw(o: { studio: StudioKind; who: string; select: (id: strin
 
   const byId = useMemo(() => new Map(list.map((t) => [t.id, t] as const)), [list]);
   /** the tries as the page's tries (numbered with the rest) */
-  const tries = useMemo<StudioTry[]>(() => list.map((t) => ({ id: t.id, at: t.at, model: toolId("draw"), template: null, original: null, tool: "draw" })), [list]);
+  const tries = useMemo<StudioTry[]>(() => list.map((t) => ({ id: t.id, at: t.at, model: toolId("draw"), template: null, original: null, tool: "draw", session: t.session ?? null })), [list]);
 
   return { dd, setInput, setMarks, place, save, saving, blocked, byId, tries };
 }

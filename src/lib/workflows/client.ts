@@ -9,6 +9,7 @@ import { cachedFetch, invalidate } from "@/lib/clientCache";
 import type { InputSpec, RunCost, RunCounts, RunStatus, RunView, WorkflowDefinition } from "@/lib/workflows/types";
 import type { ProviderId } from "@/lib/providers";
 import { offerUndo } from "@/lib/trash/undo";
+import { withSession } from "@/lib/studio/session";
 
 type Obj = Record<string, unknown>;
 
@@ -102,8 +103,9 @@ export type RunBody = { inputs?: Obj; items?: Obj[]; concurrency?: number; prese
 export type DryRunAnswer = { dryRun: true; workflow: Obj; inputs: Obj; items?: Obj[]; order: string[]; steps: Obj[]; estimate: { usd: number; llmUsd: number; paidUsd: number; estimated: boolean; items: number; steps: Obj[]; text: string } };
 /** `children` = a batch's item count (the run view lists them) */
 export type RunStartAnswer = { id: string; status: string; workflow: Obj; steps: Obj[]; counts: Obj; children?: number; estimate: Obj; woken: boolean };
+// SS1: a Studio run (one with a `studio` stamp) carries the Studio session open when it is sent (lib/studio/session.ts)
 export async function runWorkflow(idOrRef: string, body: RunBody): Promise<DryRunAnswer | RunStartAnswer> {
-  const out = await call<DryRunAnswer | RunStartAnswer>(`/api/workflows/${encodeURIComponent(idOrRef)}/run`, { method: "POST", body: json(body) });
+  const out = await call<DryRunAnswer | RunStartAnswer>(`/api/workflows/${encodeURIComponent(idOrRef)}/run`, { method: "POST", body: json(withSession(body)) });
   if (!body.dryRun) { invalidate("wf:runs"); invalidate("wf:run:"); }
   return out;
 }
@@ -111,7 +113,7 @@ export async function runWorkflow(idOrRef: string, body: RunBody): Promise<DryRu
  *  POST /api/workflows/run-definition; `stamp` = the model it stands for + who serves it (params.model / .provider) */
 export type RunDefinitionBody = Omit<RunBody, "presetId"> & { definition: WorkflowDefinition; stamp?: { model: string; provider: ProviderId }; blueprint?: Record<string, unknown>; studio?: Record<string, unknown> };
 export async function runDefinition(body: RunDefinitionBody): Promise<DryRunAnswer | RunStartAnswer> {
-  const out = await call<DryRunAnswer | RunStartAnswer>("/api/workflows/run-definition", { method: "POST", body: json(body) });
+  const out = await call<DryRunAnswer | RunStartAnswer>("/api/workflows/run-definition", { method: "POST", body: json(withSession(body)) });
   if (!body.dryRun) { invalidate("wf:runs"); invalidate("wf:run:"); }
   return out;
 }

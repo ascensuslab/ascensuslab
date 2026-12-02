@@ -31,6 +31,7 @@ import {
 } from "@/lib/studio/tools";
 import { modelDefinition } from "@/lib/workflows/oneStep";
 import { startCall } from "../calls";
+import { openSession } from "@/lib/studio/session";
 import type { StudioTry } from "../useStudioRuns";
 import { useBarPlace } from "../source/useBar";
 import { readJson, writeJson } from "./store";
@@ -162,7 +163,7 @@ export function useTools(o: {
   const [errs, setErrs] = useState<Record<string, string>>({});
   const runIds = useMemo(() => o.tries.filter((t) => t.tool && t.tool !== "keyframe" && !errs[t.id]).map((t) => t.id), [o.tries, errs]);
   const views = useToolViews(runIds);
-  const frameTries = useMemo<StudioTry[]>(() => frames.map((f) => ({ id: f.id, at: f.at, model: toolId("keyframe"), template: null, original: null, tool: "keyframe" })), [frames]);
+  const frameTries = useMemo<StudioTry[]>(() => frames.map((f) => ({ id: f.id, at: f.at, model: toolId("keyframe"), template: null, original: null, tool: "keyframe", session: f.session ?? null })), [frames]);
   const frameById = useMemo(() => new Map(frames.map((f) => [f.id, f] as const)), [frames]);
   /** a tool try's state: its run read back, or the reason it was not sent */
   const viewOf = (id: string): ToolView | undefined => (errs[id] ? { id, status: "failed", url: null, text: null, error: errs[id], input: null, helper: null } : views[id]);
@@ -204,7 +205,7 @@ export function useTools(o: {
       const r = await fetch("/api/blueprints/frame", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: reel.url, at: Math.max(0, time) }) });
       const a = (await r.json().catch(() => ({}))) as { url?: string; error?: string };
       if (!r.ok || !a.url) return toast({ kind: "err", title: "No frame", detail: a.error ?? `The server answered ${r.status}.` });
-      const f: FrameTry = { id: `frame:${crypto.randomUUID()}`, at: Date.now(), url: a.url, reel: { url: reel.url, label: reel.label, from: reel.from }, time, length: len };
+      const f: FrameTry = { id: `frame:${crypto.randomUUID()}`, at: Date.now(), url: a.url, reel: { url: reel.url, label: reel.label, from: reel.from }, time, length: len, session: openSession() };
       addFrame(f);
       rememberReel(f.url, f.reel, time);
       select(f.id);

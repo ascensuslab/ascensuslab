@@ -102,6 +102,10 @@ import { posterUrlOf } from "@/lib/poster";
 // CSW7: her pictures follow her; the work kept per Studio and account (keep/)
 import { followHer } from "./keep/followHer";
 import { readKept, useKeeper, useKeptView, writeKept } from "./keep/useKept";
+// SS1: sessions — a clean strip of tries per session
+import { useSessions } from "./session/useSessions";
+import SessionTabs from "./session/SessionTabs";
+import { SESSION_WORDS, inSession } from "@/lib/studio/session";
 
 /** a tile of Your tries: a try, or one take of a Character swap run (`<run>#<take>`, take from 1) */
 type Tile = StudioTry & { key: string; take: number | null };
@@ -192,7 +196,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const bar = useBar();
   const [herSwap, setHerSwap] = useState<{ cid: string | null; pics: Partial<HerThree> }>({ cid: null, pics: {} });
   const [errs, setErrs] = useState<Record<string, string>>({});
-  const runs = useStudioRuns("studio");
+  // SS1: the tries of one session (a clean strip per session; the grouping only)
+  const sessions = useSessions(studio, who);
+  const runs = useStudioRuns("studio", sessions.list === null ? "waiting" : sessions.filter);
   const addTry = runs.add;
   const templates = useTemplates();
   /** "Your tries" narrowed to one template ("none" = made without one); null = all */
@@ -691,9 +697,16 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   };
   // SP1: this Studio's tries only (a picture model's in the Image Studio, a video model's in the Video Studio)
   // CSW3: + Keyframe's tries (free, no run: kept in the browser), numbered with the rest; DT1: + Draw's, likewise
+  // SS1: the browser's tries of the open session (the runs are read by session)
+  const sf = sessions.filter;
   const list = useMemo(
-    () => tilesOf([...runs.tries, ...tools.frameTries, ...tools.draw.tries].sort((a, b) => b.at - a.at).filter((t) => studioKindOf(t.model, vids) === studio)),
-    [runs.tries, tools.frameTries, tools.draw.tries, studio, vids],
+    () =>
+      tilesOf(
+        [...runs.tries, ...[...tools.frameTries, ...tools.draw.tries].filter((t) => !sf || inSession(t.session, sf))]
+          .sort((a, b) => b.at - a.at)
+          .filter((t) => studioKindOf(t.model, vids) === studio),
+      ),
+    [runs.tries, tools.frameTries, tools.draw.tries, studio, vids, sf],
   );
   // ST2: the tries per template ("see what kind of prompt templates were outputed") — the strip can show one's alone
   const byTpl = triesByTemplate(list);
@@ -1158,11 +1171,12 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               </>
             )}
           </div>
-          {list.length ? (
-            // CSW1: 172 px high, the template filter in the header row
+          {list.length || sessions.list?.length ? (
+            // CSW1: the template filter in the header row; SS1: the sessions as tabs there, the strip a little taller (196)
             <div className="bp-runs" aria-label="Your tries">
               <div className="hd">
                 <b>Your tries</b>
+                <SessionTabs s={sessions} />
                 <span className="m">{tplOn ? `${strip.length} of ${list.length}` : list.length}</span>
                 {byTpl.by.length ? (
                   <div className="st-tplfilter" role="group" aria-label="Tries by template">
@@ -1200,6 +1214,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 </Link>
               </div>
               <div className="bp-strip">
+                {!list.length && runs.loaded ? <p className="st-sessempty">{SESSION_WORDS.empty}</p> : null}
                 {strip.map((t) => {
                   const no = list.length - list.indexOf(t);
                   const on = shown?.key === t.key;

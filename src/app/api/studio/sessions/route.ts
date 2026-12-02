@@ -1,0 +1,67 @@
+import { NextRequest, NextResponse } from "next/server";
+import { failed, requireActiveUser } from "@/lib/apiRoute";
+import { createAdminClient } from "@/lib/supabase/server";
+import { SessionRefusal, createSession, deleteSession, listSessions, readStudioKind, renameSession } from "@/lib/studio/sessions";
+
+// The Studio's sessions (SS1; src/lib/studio/sessions.ts): a grouping of the tries, nothing more. Session auth; the
+// account's own (team mode: the data owner's); service-role writes scoped to it. Never cached.
+//   GET ?studio=image|video          → { sessions: [{ id, name, studio, earlier, at }] } (oldest first; made: the first one)
+//   POST { studio, name? }           → { session }  (a new one; name left out = "Session N")
+//   PATCH { id, name }               → { session } | 404
+//   DELETE ?id=<uuid>                → { id, deleted: true } | 404 (the grouping only: no run or picture is touched)
+
+const NO_STORE = { "Cache-Control": "no-store" };
+const bad = (error: string, status = 400) => NextResponse.json({ error }, { status, headers: NO_STORE });
+const NO_SESSION = "No such session — it may have been deleted.";
+
+export async function GET(req: NextRequest) {
+  try {
+    const { user, refusal } = await requireActiveUser();
+    if (!user) return refusal;
+    const studio = readStudioKind(req.nextUrl.searchParams.get("studio"));
+    if (!studio) return bad('Say which Studio: ?studio=image or ?studio=video.');
+    return NextResponse.json({ sessions: await listSessions(createAdminClient(), user.id, studio) }, { headers: NO_STORE });
+  } catch (err) {
+    return failed(err);
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const { user, refusal } = await requireActiveUser();
+    if (!user) return refusal;
+    const body = (await req.json().catch(() => null)) as { studio?: unknown; name?: unknown } | null;
+    const studio = readStudioKind(body?.studio);
+    if (!studio) return bad('Send { studio: "image" | "video", name? }.');
+    return NextResponse.json({ session: await createSession(createAdminClient(), user.id, studio, body?.name) }, { headers: NO_STORE });
+  } catch (err) {
+    if (err instanceof SessionRefusal) return bad(err.message, err.status);
+    return failed(err);
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  try {
+    const { user, refusal } = await requireActiveUser();
+    if (!user) return refusal;
+    const body = (await req.json().catch(() => null)) as { id?: unknown; name?: unknown } | null;
+    const session = await renameSession(createAdminClient(), user.id, body?.id, body?.name);
+    if (!session) return bad(NO_SESSION, 404);
+    return NextResponse.json({ session }, { headers: NO_STORE });
+  } catch (err) {
+    if (err instanceof SessionRefusal) return bad(err.message, err.status);
+    return failed(err);
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const { user, refusal } = await requireActiveUser();
+    if (!user) return refusal;
+    const id = (req.nextUrl.searchParams.get("id") ?? "").trim();
+    if (!(await deleteSession(createAdminClient(), user.id, id))) return bad(NO_SESSION, 404);
+    return NextResponse.json({ id: id.toLowerCase(), deleted: true }, { headers: NO_STORE });
+  } catch (err) {
+    return failed(err);
+  }
+}

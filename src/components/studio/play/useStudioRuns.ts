@@ -9,6 +9,8 @@
 // (`open`) even when it is older than what was read, so its step view and buttons show.
 // CB2 (2026-12-01): a Carousel try is one builtin:carousel run (params.studio.model "custom:carousel", no swap part); a
 // CB1 run (the same model WITH a swap stamp: one Character swap per slide) reads as the Character swap try it is.
+// SS1 (2026-12-02): one session's tries — the runs stamped with it (the first session: + the ones from before sessions);
+// a try sent on this visit belongs to the session open when it was sent; nothing is read until the sessions are.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -16,14 +18,15 @@ import { originalOfStamp } from "@/lib/edit/edit";
 import { readTemplateRef, type StudioTemplateRef } from "@/lib/studio/play";
 import { CHARACTER_SWAP, isCarouselEngine, readSwapStamp } from "@/lib/studio/characterSwap";
 import { toolId, toolOfStamp, type ToolKey } from "@/lib/studio/tools";
+import { inSession, sessionOfStamp, type SessionFilter } from "@/lib/studio/session";
 
 /** `template` = the prompt template the try was written from (its stamp), else null; `original` = the picture an Edit
- *  try started from (its stamp), else null; `takes` = a Character swap press's tries (one run, one try per take — CSW1) */
-export type StudioTry = { id: string; at: number; model: string; template: StudioTemplateRef | null; original: string | null; takes?: number; tool?: ToolKey };
+ *  try started from (its stamp), else null; `takes` = a Character swap press's tries (one run, one try per take — CSW1); `session` = the Studio session it was made in (SS1; none = from before sessions) */
+export type StudioTry = { id: string; at: number; model: string; template: StudioTemplateRef | null; original: string | null; takes?: number; tool?: ToolKey; session?: string | null };
 export type TriesPage = "studio" | "edit";
 const LIMIT = 40;
 
-type Params = { model?: unknown; studio?: { model?: unknown; template?: unknown } } | null;
+type Params = { model?: unknown; studio?: { model?: unknown; template?: unknown; session?: unknown } } | null;
 type Row = { id: string; created_at: string; params: Params };
 
 /** a run as a try of the strip: its stamp's model (a tool's id), template, original, takes. Pure. */
@@ -32,14 +35,19 @@ export function tryOfRun(id: string, createdAt: string, params: Params): StudioT
   const m = params?.studio?.model ?? params?.model;
   const swap = readSwapStamp(params?.studio);
   const tool = toolOfStamp(params?.studio);
-  if (tool) return { id, at, model: toolId(tool), template: null, original: null, tool };
+  const session = sessionOfStamp(params?.studio);
+  if (tool) return { id, at, model: toolId(tool), template: null, original: null, tool, session };
   // CB2: the swap part decides — a CB1 run ("custom:carousel" + swap) is a Character swap try
   const model = typeof m === "string" ? (swap && isCarouselEngine(m) ? CHARACTER_SWAP : m) : "";
-  return { id, at, model, template: readTemplateRef(params?.studio?.template), original: originalOfStamp(params?.studio), ...(swap ? { takes: swap.tries } : {}) };
+  return { id, at, model, template: readTemplateRef(params?.studio?.template), original: originalOfStamp(params?.studio), session, ...(swap ? { takes: swap.tries } : {}) };
 }
 
-/** a page of tries, newest first; `before` = the created_at the page starts under (null = the newest) */
-async function selectTries(page: TriesPage, before: string | null): Promise<{ tries: StudioTry[]; oldest: string | null; full: boolean }> {
+const SESSION_PATH = "params->studio->>session";
+/** the PostgREST filter for one session's runs (the first session: + the unstamped ones). Pure. */
+const sessionClause = (s: SessionFilter) => (s.earlier ? `or(${SESSION_PATH}.is.null,${SESSION_PATH}.eq.${s.id})` : `${SESSION_PATH}.eq.${s.id}`);
+
+/** a page of tries, newest first; `before` = the created_at the page starts under (null = the newest); `session` null = every session's */
+async function selectTries(page: TriesPage, before: string | null, session: SessionFilter | null): Promise<{ tries: StudioTry[]; oldest: string | null; full: boolean }> {
   let q = createClient()
     .from("workflow_runs")
     .select("id, created_at, params")
@@ -48,7 +56,9 @@ async function selectTries(page: TriesPage, before: string | null): Promise<{ tr
     .is("parent_run_id", null);
   if (before) q = q.lt("created_at", before);
   // CSW3: the tools' runs (this morning's helper stamp, page "helper") are tries of the Studio too
-  const { data, error } = await (page === "edit" ? q.eq("params->studio->>page", "edit") : q.or("params->studio->>page.is.null,params->studio->>page.eq.helper"))
+  const pages = page === "edit" ? ["params->studio->>page.eq.edit"] : ["params->studio->>page.is.null", "params->studio->>page.eq.helper"];
+  const { data, error } = await q
+    .or(session ? pages.map((p) => `and(${p},${sessionClause(session)})`).join(",") : pages.join(","))
     .order("created_at", { ascending: false })
     .limit(LIMIT);
   if (error) throw new Error(error.message);
@@ -56,7 +66,8 @@ async function selectTries(page: TriesPage, before: string | null): Promise<{ tr
   return { tries: rows.map((r) => tryOfRun(r.id, r.created_at, r.params)), oldest: rows.at(-1)?.created_at ?? null, full: rows.length === LIMIT };
 }
 
-export function useStudioRuns(page: TriesPage): {
+/** `session`: the session's tries; null = every try (the sessions were not read); "waiting" = nothing read yet */
+export function useStudioRuns(page: TriesPage, session: SessionFilter | null | "waiting"): {
   tries: StudioTry[];
   loaded: boolean;
   add: (t: StudioTry) => void;
@@ -67,42 +78,45 @@ export function useStudioRuns(page: TriesPage): {
   reading: boolean;
   older: () => void;
 } {
-  const [read, setRead] = useState<StudioTry[]>([]);
   const [local, setLocal] = useState<StudioTry[]>([]);
-  const [loaded, setLoaded] = useState(false);
-  const [cursor, setCursor] = useState<{ oldest: string | null; full: boolean }>({ oldest: null, full: false });
+  /** what was read, for the session it was read for (a switch shows nothing until its own are read) */
+  const [got, setGot] = useState<{ key: string; tries: StudioTry[]; oldest: string | null; full: boolean } | null>(null);
   const [reading, setReading] = useState(false);
+  const waiting = session === "waiting";
+  const filter = waiting ? null : session;
+  const sid = filter?.id ?? null;
+  const earlier = filter?.earlier ?? false;
+  const key = waiting ? null : `${page}:${sid ?? "all"}`;
+  const mineGot = got && got.key === key ? got : null;
+  const read = useMemo(() => mineGot?.tries ?? [], [mineGot]);
+  const loaded = !!mineGot;
   useEffect(() => {
+    if (!key) return;
     let live = true;
-    selectTries(page, null)
-      .then((p) => {
-        if (!live) return;
-        setRead(p.tries);
-        setCursor({ oldest: p.oldest, full: p.full });
-      })
-      .catch(() => {})
-      .finally(() => live && setLoaded(true));
+    selectTries(page, null, sid ? { id: sid, earlier } : null)
+      .then((p) => live && setGot({ key, ...p }))
+      .catch(() => live && setGot({ key, tries: [], oldest: null, full: false }));
     return () => {
       live = false;
     };
-  }, [page]);
+  }, [key, page, sid, earlier]);
   const older = useCallback(() => {
-    if (reading || !cursor.full || !cursor.oldest) return;
+    if (reading || !key || !mineGot?.full || !mineGot.oldest) return;
+    const from = mineGot.oldest;
     setReading(true);
-    selectTries(page, cursor.oldest)
-      .then((p) => {
-        setRead((r) => [...r, ...p.tries]);
-        setCursor({ oldest: p.oldest ?? cursor.oldest, full: p.full });
-      })
+    selectTries(page, from, sid ? { id: sid, earlier } : null)
+      .then((p) => setGot((g) => (g && g.key === key ? { key, tries: [...g.tries, ...p.tries], oldest: p.oldest ?? from, full: p.full } : g)))
       .catch(() => {})
       .finally(() => setReading(false));
-  }, [page, reading, cursor]);
-  const add = useCallback((t: StudioTry) => setLocal((l) => [t, ...l]), []);
+  }, [page, reading, key, mineGot, sid, earlier]);
+  /** a try sent now belongs to the session open (a run opened by its id is shown in it for this visit) */
+  const add = useCallback((t: StudioTry) => setLocal((l) => [{ ...t, session: t.session ?? sid }, ...l]), [sid]);
   /** a press the server refused made no run: its try goes (it would wait as "generating" forever) */
   const drop = useCallback((id: string) => setLocal((l) => l.filter((t) => t.id !== id)), []);
   const tries = useMemo(() => {
     const seen = new Set<string>();
-    return [...local, ...read].filter((t) => (seen.has(t.id) ? false : (seen.add(t.id), true))).sort((a, b) => b.at - a.at);
-  }, [local, read]);
-  return { tries, loaded, add, drop, more: cursor.full, reading, older };
+    const mine = filter ? local.filter((t) => inSession(t.session, filter)) : local;
+    return [...mine, ...read].filter((t) => (seen.has(t.id) ? false : (seen.add(t.id), true))).sort((a, b) => b.at - a.at);
+  }, [local, read, filter]);
+  return { tries, loaded, add, drop, more: !!mineGot?.full, reading, older };
 }
