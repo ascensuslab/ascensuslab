@@ -61,9 +61,6 @@
 /* the Engine menu's pane: its first two notes sit under their heads (a .vp-note goes to the pane's foot by default) */
 .vp-note.cb-in{color:var(--m-ink);margin-top:0;padding-top:4px}
 .vp-note.cb-pnote{margin-top:0;padding-top:2px}
-/* a Carousel tile in Your tries: the count of slides top left, with a stack mark (MS2: a bare number read as random) */
-.bp-try .cb-count{position:absolute;left:4px;top:4px;height:16px;padding:0 4px;display:flex;align-items:center;gap:3px;border-radius:var(--r-thumb);background:rgba(0,0,0,.6);color:#fff;font-size:10px;
-  font-weight:600;line-height:16px;white-space:nowrap;font-variant-numeric:tabular-nums}
 
 @media (max-width:700px){
   .sc-check{height:36px}

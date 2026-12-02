@@ -177,9 +177,8 @@ export function swapPressBodies(
   id: () => string,
 ): ReturnType<typeof swapBody>[] {
   const { settings, ...rest } = base;
-  const paired = settings.matches.length > 1;
   return places.flatMap((p) =>
-    settings.matches.map((match) => swapBody({ ...rest, id: id(), place: p.place, size: p.size, settings: { quality: settings.quality, shape: settings.shape, match }, paired })),
+    settings.matches.map((match) => swapBody({ ...rest, id: id(), place: p.place, size: p.size, settings: { quality: settings.quality, shape: settings.shape, match } })),
   );
 }
 
@@ -188,8 +187,7 @@ export function swapPressBodies(
 export type SwapReuse = { depth?: string; mask?: string; room?: string; paragraph?: string; prompt?: string };
 const REUSE_KEYS: readonly (keyof SwapReuse)[] = ["depth", "mask", "room", "paragraph", "prompt"];
 /** params.studio.swap: the press (tries; the try it was swapped again from and what it reused) */
-/** `paired` (MS2): the press made a Body AND a Pose run of this picture — only then do its tiles say which they are */
-export type SwapStampPart = { tries: number; from?: { runId: string; take: number; no: number } | null; reused?: (keyof SwapReuse)[]; paired?: boolean };
+export type SwapStampPart = { tries: number; from?: { runId: string; take: number; no: number } | null; reused?: (keyof SwapReuse)[] };
 export type SwapRequest = {
   id: string;
   place: StudioPic;
@@ -202,8 +200,6 @@ export type SwapRequest = {
   look?: StoredLook | null;
   reuse?: SwapReuse;
   from?: SwapStampPart["from"];
-  /** MS2: one of a Body + Pose pair (both matches picked) */
-  paired?: boolean;
 };
 /** the POST /api/studio/swap body: the inputs, her, the note, the Studio's stamp. Pure. */
 export function swapBody(r: SwapRequest): { id: string; inputs: Record<string, unknown>; characterId: string; note: string; studio: StudioStamp & { swap: SwapStampPart } } {
@@ -233,7 +229,7 @@ export function swapBody(r: SwapRequest): { id: string; inputs: Record<string, u
       characterId: r.characterId,
       template: null,
       edited: false,
-      swap: { tries: r.tries, ...(r.from ? { from: r.from } : {}), ...(reused.length ? { reused } : {}), ...(r.paired ? { paired: true } : {}) },
+      swap: { tries: r.tries, ...(r.from ? { from: r.from } : {}), ...(reused.length ? { reused } : {}) },
     },
   };
 }
@@ -246,7 +242,7 @@ export function readSwapStamp(v: unknown): SwapStampPart | null {
   const f = o.from && typeof o.from === "object" ? (o.from as Record<string, unknown>) : null;
   const from = f && typeof f.runId === "string" ? { runId: f.runId, take: Number(f.take) || 1, no: Number(f.no) || 0 } : null;
   const reused = Array.isArray(o.reused) ? o.reused.filter((k): k is keyof SwapReuse => (REUSE_KEYS as readonly unknown[]).includes(k)) : [];
-  return { tries, from, reused, ...(o.paired === true ? { paired: true } : {}) };
+  return { tries, from, reused };
 }
 
 // ── a try read back: its steps (four; five with Body match's Room only) ──
