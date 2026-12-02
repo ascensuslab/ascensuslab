@@ -94,7 +94,8 @@ export const IMAGE_FEATURED: readonly { key: string; ids: readonly string[] }[] 
 export function imageModeOf(e: Pick<CatalogEntry, "id">): string {
   const id = e.id.toLowerCase();
   if (/\/studio\//.test(id)) return "Product";
-  if (/reference-to-image/.test(id)) return "References";
+  // Nano Banana's reference-to-image makes pictures FROM A VIDEO (video_clips, required); its pictures only help
+  if (/reference-to-image/.test(id)) return "From video";
   if (/edit-sequential/.test(id)) return "Sequence";
   if (/layer-decomposition/.test(id)) return "Layers";
   if (/\/blend$/.test(id)) return "Blend";
@@ -146,7 +147,7 @@ export const versionNumber = (s: string): number => {
 const isDev = (v: ImageVersion): boolean => v.entry.developer || /developer/.test(v.id);
 /** a version's id without its developer mark: "google/nano-banana-2/edit-developer" → "google/nano-banana-2/edit" */
 const plainIdOf = (id: string): string => id.replace(/-developer(?=\/|$)/g, "");
-const MODE_ORDER = ["Edit", "References", "Sequence", "Layers", "Blend", "Style transfer", "Remove background", "Product"];
+const MODE_ORDER = ["Edit", "From video", "Sequence", "Layers", "Blend", "Style transfer", "Remove background", "Product"];
 
 export const imageVersionOf = (e: CatalogEntry): ImageVersion => {
   const family = imageFamilyOf(e);

@@ -349,7 +349,7 @@ const EV = [
 ].map(imageVersionOf);
 const evm = modelsOf(EV);
 check("EV1 models: one per model; the default = a daily pick, else Dev where it matches (Nano Banana), else plain (GPT Image 2.5); Edit first", evm.map((m) => [m.name, m.preferred.id, m.variants.map((v) => variantLabels(m).get(v.id))]), [
-  ["Nano Banana 2.1", "google/nano-banana-2.1-developer/edit", ["Edit · Dev", "Edit", "References", "References · Dev"]],
+  ["Nano Banana 2.1", "google/nano-banana-2.1-developer/edit", ["Edit · Dev", "Edit", "From video", "From video · Dev"]],
   ["GPT Image 2.5 Flare", "openai/gpt-image-2.5-flare/edit", ["Edit", "Edit · Dev"]],
   ["GPT Image 2.6 Sunburst", "openai/gpt-image-2.6-sunburst/edit", ["Edit"]],
   ["Seedream 5.5", "bytedance/seedream-v5.5/edit", ["Edit", "Layers"]],

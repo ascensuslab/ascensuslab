@@ -392,7 +392,8 @@ export function placeMedia(fields: readonly FieldSpec[], media: readonly Media[]
   }
   for (const t of required ? targets : []) {
     if (t.required && !into[t.name]?.length) {
-      if (t.kind === "uploads") return { ok: false, error: t.accept === "video" ? "Tick at least one video." : "Tick at least one picture." };
+      // a picture model can need a video too (Nano Banana "From video"): say what the model is, not only what to tick
+      if (t.kind === "uploads") return { ok: false, error: t.accept === "video" ? "This model needs a video: add one, or pick a version that works from pictures." : "Tick at least one picture." };
       return { ok: false, error: `This model needs ${t.accept === "video" ? "a video" : "a picture"} for “${t.label}”.` };
     }
   }
