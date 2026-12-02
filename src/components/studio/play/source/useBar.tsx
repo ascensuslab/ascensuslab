@@ -47,7 +47,8 @@ type BarApi = {
   drop: MediaDrop;
   /** the bar's element (where a drag lands) */
   setBar: (el: HTMLElement | null) => void;
-  landing: number;
+  /** TR2: items on their way, by the bar place they land in */
+  incoming: Readonly<Record<string, number>>;
   phone: boolean;
 };
 const Ctx = createContext<BarApi | null>(null);
@@ -70,32 +71,38 @@ export function BarProvider({ phone, children }: { phone: boolean; children: Rea
   const [lift, setLift] = useState<{ still: string | null; w: number; h: number } | null>(null);
   const liftEl = useRef<HTMLDivElement | null>(null);
   const justDragged = useRef(false);
-  const [landing, setLanding] = useState(0);
+  // TR2 (2026-12-02 — Bartolic: "Bringing it over" belongs where it is brought over): what is on its way, per place
+  const [incoming, setIncoming] = useState<Record<string, number>>({});
+  const bump = useCallback((id: string, d: number) => setIncoming((m) => ({ ...m, [id]: Math.max(0, (m[id] ?? 0) + d) })), []);
   const [framing, setFraming] = useState<FrameAsk | null>(null);
   const pickFrame = useCallback((reel: StudioPic, at: number, put: (frame: StudioPic) => void) => setFraming({ reel, at, again: true, put }), []);
 
   // (ST1: settles once it is in the bar, refused or failed — Put N in the bar lands one after the other)
-  const land = useCallback((item: BarItem, at?: string | null): Promise<void> => {
+  // `counted`: landAll counted this one in already, in that place (TR2)
+  const land = useCallback((item: BarItem, at?: string | null, counted?: string): Promise<void> => {
     const aimed = at ? places.current.get(at) : undefined;
     const took = aimed?.accepts(shapeOf(item));
     const pick = aimed && took?.ok ? { place: aimed, as: took.as } : firstPlace([...places.current.values()], shapeOf(item));
-    if (!pick.place) return (toast({ kind: "err", title: "Not put in the bar", detail: pick.why }), Promise.resolve());
+    const settle = () => counted && bump(counted, -1);
+    if (!pick.place) return (settle(), toast({ kind: "err", title: "Not put in the bar", detail: pick.why }), Promise.resolve());
     const place = pick.place;
     // a picture already on our storage, taken as it is, lands at once; the rest is brought over first
-    if (item.from === "pic" && (pick.as === "as-is" || item.pic.kind === "image")) return (place.put(item.pic), Promise.resolve());
-    setLanding((n) => n + 1);
+    if (item.from === "pic" && (pick.as === "as-is" || item.pic.kind === "image")) return (settle(), place.put(item.pic), Promise.resolve());
+    const on = counted ?? place.id;
+    if (!counted) bump(on, 1);
+    const done = () => bump(on, -1);
     // CSW8: a reel where only pictures go — the frame picker on it
     const put = (pic: StudioPic) => places.current.get(place.id)?.put(pic);
     if (pick.as === "picture" && shapeOf(item) === "reel")
       return reelOfItem(item)
         .then((reel) => setFraming({ reel, at: 0, again: false, put }))
         .catch((e: unknown) => toast({ kind: "err", title: "Not put in the bar", detail: e instanceof Error ? e.message : String(e) }))
-        .finally(() => setLanding((n) => n - 1));
+        .finally(done);
     return landOf(item, pick.as, place.maxSeconds)
       .then(put)
       .catch((e: unknown) => toast({ kind: "err", title: "Not put in the bar", detail: e instanceof Error ? e.message : String(e) }))
-      .finally(() => setLanding((n) => n - 1));
-  }, []);
+      .finally(done);
+  }, [bump]);
   /** ST1: several at once (Trending's Select mode in the Studio), in their order, one after the other — all of them where
    *  the first lands in a place that takes several (`BarPlace.many`), else the first alone */
   const landAll = useCallback(
@@ -116,11 +123,14 @@ export function BarProvider({ phone, children }: { phone: boolean; children: Rea
           return p.place ? [{ t: it.t, maxSeconds: p.as === "as-is" ? p.place.maxSeconds : undefined }] : [];
         }),
       );
-      for (const it of list) await land(it);
+      // TR2: every one counted in at once (a waiting tile each in the place), then landed in order
+      const into = first.place?.id;
+      if (into) bump(into, list.length);
+      for (const it of list) await land(it, null, into);
       if (list.length < items.length)
         toast(room ? { kind: "ok", title: `The first ${list.length} went in`, detail: room.why } : { kind: "ok", title: "The first one went in", detail: "This bar takes one picture there." });
     },
-    [land],
+    [land, bump],
   );
 
   // files from the desktop, anywhere on the bar (and Upload's picker): uploaded, then each lands
@@ -177,8 +187,8 @@ export function BarProvider({ phone, children }: { phone: boolean; children: Rea
     bar.current = el;
   }, []);
   const api = useMemo<BarApi>(
-    () => ({ dragging, aim, filesOver: drop.over, places, land, landAll, pickFrame, begin, swallow: () => justDragged.current, drop, setBar, landing, phone }),
-    [dragging, aim, drop, land, landAll, pickFrame, begin, setBar, landing, phone],
+    () => ({ dragging, aim, filesOver: drop.over, places, land, landAll, pickFrame, begin, swallow: () => justDragged.current, drop, setBar, incoming, phone }),
+    [dragging, aim, drop, land, landAll, pickFrame, begin, setBar, incoming, phone],
   );
   return (
     <Ctx.Provider value={api}>
@@ -210,10 +220,17 @@ export function useBar() {
     barProps: { ref: api.setBar, ...api.drop.bind },
     /** Upload's picker: the files, uploaded, then each lands */
     addFiles: api.drop.addFiles,
-    busy: api.landing + api.drop.busy,
+    /** something brought over that its place does not show (TR2: BarPlace.showsIncoming), or files uploading */
+    busy: api.drop.busy + Object.entries(api.incoming).reduce((n, [id, k]) => n + (api.places.current.get(id)?.showsIncoming ? 0 : k), 0),
     dragging: api.dragging !== null || api.filesOver,
     phone: api.phone,
   };
+}
+
+/** TR2: how many are on their way into this bar place (its waiting tiles) */
+export function useIncoming(id: string | null): number {
+  const api = useApi();
+  return id ? (api.incoming[id] ?? 0) : 0;
 }
 
 /** a bar block's place: registered while mounted (null = none now); true while a drag it takes is on */

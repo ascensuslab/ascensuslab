@@ -21,3 +21,9 @@ Bartolic: putting a Trending reel into the Video Studio's bar "takes longer than
 
 No cost change (no paid call involved; the trim is our own server). Not done: a cut made without a re-encode (`-c copy`)
 would be instant but cuts on keyframes, so the clip's length could change — that would change results; not taken.
+
+## TR2 · "Bringing it over" where it lands (same day)
+Bartolic: the "Bringing it over" chip sat in the middle of the bar (over her references); it belongs where the reel goes.
+`useBar` counts what is on its way per bar place (`incoming`; Put N counts all N in at once); `useIncoming(id)`; a place
+with `BarPlace.showsIncoming` (Character swap's swap-reel / swap-picture) draws a waiting tile per item after the ones in
+it ("Bringing it over…", `PicSlot.busy`), and the bar's centred chip leaves those out (uploads and other places keep it).

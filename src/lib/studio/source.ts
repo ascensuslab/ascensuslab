@@ -75,6 +75,9 @@ export type BarPlace = {
   /** BK1: a place that takes several, but not without end (Character swap's pictures or reels): how many more it takes
    *  now, and why no more — Put N in the bar lands that many and says the rest stayed out */
   room?: () => { left: number; why: string };
+  /** TR2: the place draws what is on its way (a waiting tile each, source/useBar useIncoming) — the bar's own
+   *  "Bringing it over…" leaves it out */
+  showsIncoming?: boolean;
 };
 export const TAKES: PlaceAnswer = { ok: true, as: "as-is" };
 export const AS_PICTURE: PlaceAnswer = { ok: true, as: "picture" };

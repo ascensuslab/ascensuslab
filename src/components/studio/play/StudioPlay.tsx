@@ -99,7 +99,7 @@ import ToolTry, { ToolTile, toolWorking } from "./tools/ToolTry";
 import { SWAP_VIDEO_REFUSAL, modelAccepts, pictureAccepts, reelAccepts, type BarItem, type BarPlace } from "@/lib/studio/source";
 import { SWAP_VIDEO_MAX_SECONDS } from "@/lib/characterSwap/videoDefinition";
 import type { HerThree } from "@/lib/studio/characterSwap";
-import { BarProvider, useBar, useBarPlace } from "./source/useBar";
+import { BarProvider, useBar, useBarPlace, useIncoming } from "./source/useBar";
 import { SourceSwitch, useRightSide } from "./source/SourceSwitch";
 import SourcePane, { DragTile, type SourceKeep } from "./source/SourcePane";
 import { posterUrlOf } from "@/lib/poster";
@@ -545,9 +545,10 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // Character swap's picture (Image Studio); else the model's pictures, up to its limits as today
   const swapPlaceOn = swapOn && studio === "image";
   // BK1: the place takes several (Put N in the bar lands them all, up to SWAP_BULK_MAX)
-  const swapReady = useBarPlace(swapPlaceOn ? { id: "swap-picture", order: 0, accepts: pictureAccepts(), put: (p) => void swap.receive(p, setPlace), many: true, room: swap.room } : null);
+  const swapReady = useBarPlace(swapPlaceOn ? { id: "swap-picture", order: 0, accepts: pictureAccepts(), put: (p) => void swap.receive(p, setPlace), many: true, room: swap.room, showsIncoming: true } : null);
   // CSW4: the video swap's reel place (a picture is refused with its sentence; a longer reel lands as its first seconds)
-  const reelReady = useBarPlace(videoSwapOn ? { id: "swap-reel", order: 0, accepts: reelAccepts(SWAP_VIDEO_REFUSAL), put: (p) => void vswap.receive(p), maxSeconds: SWAP_VIDEO_MAX_SECONDS, many: true, room: vswap.room } : null);
+  const incomingSwap = useIncoming(videoSwapOn ? "swap-reel" : swapPlaceOn ? "swap-picture" : null);
+  const reelReady = useBarPlace(videoSwapOn ? { id: "swap-reel", order: 0, accepts: reelAccepts(SWAP_VIDEO_REFUSAL), put: (p) => void vswap.receive(p), maxSeconds: SWAP_VIDEO_MAX_SECONDS, many: true, room: vswap.room, showsIncoming: true } : null);
   // CB2: the Carousel's ONE place (her picture: a drop or a + replaces it)
   const carouselReady = useBarPlace(carouselOn ? { id: "carousel-picture", order: 0, accepts: pictureAccepts(), put: (p) => carousel.setPicture(p) } : null);
   const modelPlace: BarPlace | null = !swapOn && !videoSwapOn && !toolOn && !carouselOn && draft ? { id: "model-pictures", order: 0, accepts: modelAccepts({ name: model?.name ?? "This model", any: takes.any, video: takes.video }), put: (p) => add(p, false), maxSeconds: REF_VIDEO_MAX_S, many: true } : null;
@@ -946,6 +947,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 swapped={herOver}
                 herFor={side.herFor}
                 ready={videoSwapOn ? reelReady : swapReady}
+                incoming={incomingSwap}
                 herOver={herReady}
                 onAdd={side.showLast}
                 onOpen={openRef}
