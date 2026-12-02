@@ -1,7 +1,7 @@
 // Video Studio's model picker (VP1, 2026-11-29) — its pure parts. No React, no network: the picker
 // (components/studio/play/EnginePicker.tsx, through lib/models/enginePicker.ts' video kit) and the specs route
 // (/api/models/specs, lib/models/pickerSpecs.ts) read these. Image Studio's counterpart: imagePicker.ts (IP1).
-//   the set      — takesPictures: the video models the Studio lists (the daily ones + image-to-video / reference-to-video)
+//   the set      — videoListed: every video model (SA1, 2026-12-02)
 //   the families — VIDEO_FAMILIES (curated: name, maker, mark), familyOf (curated, else a fallback from the catalog's own
 //                  family / vendor), versionOf (the short name + how the pictures are used), groupFamilies
 //   the chips    — specOf (a model's input fields → resolution range, duration range, sound), chipsOf (→ the labels)
@@ -13,8 +13,8 @@ import { DAILY_MODELS } from "@/lib/blueprints";
 import type { CatalogEntry, FieldSpec, ModelPrice } from "@/lib/models/types";
 import { modelKeyOf } from "@/lib/models/engineVariants";
 
-/** Featured (VP1b, Adam 2026-11-29): two curated families, Seedance then Wan, each with exactly these versions in this
- *  order (all reference-to-video) — no other version of either family is listed. Wan: "on veut garder uniquement WAN 3.0
+/** Featured (VP1b, Adam 2026-11-29): two curated families, Seedance then Wan, these versions first in this order (all
+ *  reference-to-video); since SA1 the family's other versions follow them. Wan: "on veut garder uniquement WAN 3.0
  *  et WAN 3.0 Prime", in references only. `test` runs on the id; `key` is the family's key in RULES. */
 export const FEATURED_FAMILIES: readonly { key: string; test: RegExp; ids: readonly string[] }[] = [
   {
@@ -25,16 +25,15 @@ export const FEATURED_FAMILIES: readonly { key: string; test: RegExp; ids: reado
   { key: "wan", test: /^(alibaba|atlascloud)\/wan-/i, ids: ["alibaba/wan-3.0-prime/reference-to-video", "alibaba/wan-3.0/reference-to-video"] },
 ];
 
-/** a video model the Studio lists (VP1b, Adam 2026-11-29): reference-to-video versions only — a curated Featured version
- *  (above), one of the daily models (all references), or one whose mode is "References" (`modeOf`: "reference" in the id
- *  or task reference-to-video; Wan 3.0's is filed as video-to-video). Picture, start-end, motion control, avatar,
- *  animate… are hidden; a family left with no version disappears. Blueprints' ModelMenu keeps its own wider rule. */
-export const takesPictures = (e: Pick<CatalogEntry, "id" | "kind" | "task">): boolean => {
-  if (e.kind !== "video") return false;
-  const f = FEATURED_FAMILIES.find((x) => x.test.test(e.id));
-  if (f) return f.ids.includes(e.id);
-  return DAILY_MODELS.video.some((m) => m.id === e.id) || modeOf(e) === "References";
-};
+/** a video model the Studio lists: every video model (SA1, Bartolic 2026-12-02: "all models should be displayed in the
+ *  show all models … the models we use are in favourites anyways" — overrides VP1b's references-only rule). The short
+ *  menu is the ★ favourites; "Show all models" lists the whole catalog, a model's modes (References, Picture, Text…) as
+ *  its variants (lib/models/engineVariants.ts). */
+export const videoListed = (e: Pick<CatalogEntry, "id" | "kind" | "task">): boolean => e.kind === "video" && studioRuns(e);
+
+/** a model the Studio can run: it takes a prompt — not a tool (upscaler, segmentation, clean-up: the catalog's task
+ *  "tools") and not a lip-sync (a sound in, no prompt). Shared with imagePicker's imageListed. */
+export const studioRuns = (e: Pick<CatalogEntry, "id" | "task">): boolean => e.task !== "tools" && !/lipsync/.test(e.id);
 
 // ── the chips ──
 
@@ -228,11 +227,17 @@ export function modeOf(e: Pick<CatalogEntry, "id" | "task">): string {
   if (/avatar/.test(id)) return "Avatar";
   if (/animate-mix/.test(id)) return "Character swap";
   if (/animate-move/.test(id)) return "Animate";
+  if (/extend/.test(id)) return "Extend";
+  if (/upscal/.test(id)) return "Upscale";
+  if (/lipsync|lip-sync/.test(id)) return "Lip sync";
+  if (/(?:video-)?edit|video-to-video|reframe/.test(id) || e.task === "video-to-video") return "From video";
+  if (/text-to-video|t2v/.test(id) || e.task === "text-to-video") return "Text";
+  if (/audio-to-video/.test(id) || e.task === "audio-to-video") return "Sound";
   return "Picture";
 }
 
 const MODE_WORDS =
-  /\b(image|reference|start[\s-]end(?:[\s-]frame)?|first\s*&\s*last\s*frame|keyframes)[\s-]+to[\s-]+video\b|\bi2v\b|\bmotion control\b|\bimage to animation\b|\bvideo character swap\b/gi;
+  /\b(image|reference|text|audio|video|start[\s-]end(?:[\s-]frame)?|first\s*&\s*last\s*frame|keyframes)[\s-]+to[\s-]+video\b|\bi2v\b|\bmotion control\b|\bimage to animation\b|\bvideo character swap\b/gi;
 const MAKER_PREFIX = /^(blackforestlabs|tencent wand|nvidia|luma)\s+/i;
 
 /** the version's short name: the daily label, else the catalog name without its maker prefix and its "Image-to-Video" words */
@@ -260,7 +265,7 @@ const versionNumber = (s: string): number => {
   const m = /(?:^|\s)[vqoh]?(\d+(?:\.\d+)?)(?![\d.]*[kp]\b)/i.exec(s);
   return m ? Number(m[1]) : -1;
 };
-const MODE_ORDER = ["References", "Picture", "Start and end", "Keyframes", "Motion control", "Avatar", "Character swap", "Animate"];
+const MODE_ORDER = ["References", "Picture", "Text", "Start and end", "Keyframes", "From video", "Extend", "Sound", "Motion control", "Avatar", "Character swap", "Animate", "Lip sync", "Upscale"];
 
 export const versionOf = (e: CatalogEntry): VideoVersion => {
   const family = familyOf(e);
@@ -273,7 +278,7 @@ export const versionOf = (e: CatalogEntry): VideoVersion => {
 export function groupFamilies(entries: CatalogEntry[]): FamilyGroup[] {
   const by = new Map<string, FamilyGroup>();
   for (const e of entries) {
-    if (!takesPictures(e)) continue;
+    if (!videoListed(e)) continue;
     const v = versionOf(e);
     const g = by.get(v.family.key) ?? { family: v.family, versions: [] };
     g.versions.push(v);
@@ -289,7 +294,10 @@ export function groupFamilies(entries: CatalogEntry[]): FamilyGroup[] {
         MODE_ORDER.indexOf(a.mode) - MODE_ORDER.indexOf(b.mode),
     );
     const curated = FEATURED_FAMILIES.find((f) => f.key === g.family.key);
-    if (curated) g.versions.sort((a, b) => curated.ids.indexOf(a.id) - curated.ids.indexOf(b.id));
+    if (curated) {
+      const at = (v: VideoVersion) => (curated.ids.includes(v.id) ? curated.ids.indexOf(v.id) : curated.ids.length);
+      g.versions.sort((a, b) => at(a) - at(b)); // stable: the rest keep the order above
+    }
   }
   return groups.sort((a, b) => a.family.order - b.family.order || a.family.name.localeCompare(b.family.name));
 }

@@ -5,7 +5,7 @@
 
 import { DAILY_MODELS } from "@/lib/blueprints";
 import type { CatalogEntry, FieldSpec, ModelPrice } from "@/lib/models/types";
-import { chipsOf, groupFamilies, specOf, splitFeatured, takesPictures, type FamilyGroup, type VideoSpec, type VideoVersion } from "@/lib/models/videoPicker";
+import { chipsOf, groupFamilies, specOf, splitFeatured, videoListed, type FamilyGroup, type VideoSpec, type VideoVersion } from "@/lib/models/videoPicker";
 import { groupImageFamilies, imageChipsOf, imageListed, imageSpecOf, splitImageFeatured, type ImageSpec } from "@/lib/models/imagePicker";
 import { pickerPriceOf, priceChipOf } from "@/lib/models/pickerPrice";
 
@@ -40,7 +40,7 @@ export const ENGINE_KITS: Readonly<Record<EngineKind, EngineKit>> = {
     kind: "video",
     listKey: "models:list:video:picker",
     specsKey: "models:specs:video",
-    listed: takesPictures,
+    listed: videoListed,
     build: (entries) => {
       const groups = groupFamilies(entries);
       return { groups, versions: groups.flatMap((g) => g.versions) };
