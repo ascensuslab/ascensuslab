@@ -7,7 +7,7 @@
 //   mark before the word. Feed and Trending Hub are links; Create (Studio · Playground · Workflows) and Media (Characters
 //   · Saved · Library · History) are group tabs reading "Media · Library" while one of their pages is open (lit, the inset
 //   underline), "Media" otherwise; a mouse hover opens the group's menu under it (120 ms; a leave closes it after
-//   200 ms), a click / Enter / Space toggles it, Escape / a click outside / focus leaving / a navigation close it.
+//   200 ms), a mouse click / Enter goes to the group's first page (TB1), a tap / Space toggles it, Escape / a click outside / focus leaving / a navigation close it.
 //   destOf → groupOf decides the lit one.
 // - Right group (gap 14): "{n} running" (the runs in flight; hidden at 0) → History filtered to Running, the Search field
 //   (a button → the palette; ⌘K / Ctrl-K too), the account button → the account menu. The header is the SAME on every
@@ -85,7 +85,6 @@ export const groupMenuId = (key: StripGroupKey) => `hl-gmenu-${key}`;
 /** one group tab and, while open, its menu (pure). */
 function GroupTab({ g, active, open, ev }: { g: StripTop & { items: NonNullable<StripTop["items"]> }; active: StripDest | null; open: boolean; ev: GroupEvents }) {
   const on = groupOf(active) === g.key;
-  const here = on ? g.items.find((t) => t.dest === active) : undefined;
   const mouse = (e: ReactPointerEvent) => e.pointerType === "mouse";
   return (
     <div
@@ -97,7 +96,7 @@ function GroupTab({ g, active, open, ev }: { g: StripTop & { items: NonNullable<
       onBlur={(e) => ev.onBlur?.(g.key, e)}
     >
       <Link
-        href={(here ?? g.items[0]).href}
+        href={g.items[0].href}
         className={`hl-tab hl-group${on ? " on" : ""}${open ? " open" : ""}`}
         aria-current={on ? "page" : undefined}
         aria-haspopup="menu"
@@ -105,10 +104,15 @@ function GroupTab({ g, active, open, ev }: { g: StripTop & { items: NonNullable<
         aria-controls={open ? groupMenuId(g.key) : undefined}
         data-group={g.key}
         onClick={(e: ReactMouseEvent) => {
-          // the tab never navigates (a modified click opens its page in a new tab, as a link does)
-          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-          e.preventDefault();
-          ev.onToggle?.(g.key);
+          // TB1 (2026-12-02, Bartolic: "clicking on Studio gets you on the image row"): a mouse click goes to the group's
+          // first page (Studio → Image Studio, Media → Characters), as a link; the hover keeps the menu. A touch has no
+          // hover, so a tap toggles the menu instead.
+          if ((e.nativeEvent as PointerEvent).pointerType === "touch") {
+            e.preventDefault();
+            ev.onToggle?.(g.key);
+            return;
+          }
+          ev.onPick?.();
         }}
       >
         <TabMark d={g.mark} />
@@ -422,7 +426,7 @@ function useGroupMenus(open: StripGroupKey | null, setOpen: Dispatch<SetStateAct
     onKey: (key, e) => {
       const target = e.target as HTMLElement;
       const onTab = target.matches("[data-group]");
-      if (onTab && (e.key === "Enter" || e.key === " ")) {
+      if (onTab && e.key === " ") {
         e.preventDefault();
         clear();
         if (open === key) setOpen(null);

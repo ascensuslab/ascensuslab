@@ -185,9 +185,9 @@ const itemsOf = (html: string) =>
   });
   const feed = render("strip feed", StripView, { ...base, active: "feed" });
   // NV1 REPIN: four top tabs (was the nine pages); a group tab links to its first page outside it, to the current page inside
-  check("rendered tabs: labels + hrefs (NV1: four — a group links to its first page outside it)", tabsOf(feed).map((t) => [t[0], t[1]]), [["Trending Hub", "/trending"], ["Studio", "/studio/images"], ["Media · All generations", "/feed"], ["Playground", "/playground"]]);
+  check("rendered tabs: labels + hrefs (TB1: four — a group links to its first page, always)", tabsOf(feed).map((t) => [t[0], t[1]]), [["Trending Hub", "/trending"], ["Studio", "/studio/images"], ["Media · All generations", "/characters"], ["Playground", "/playground"]]);
   const lib = render("strip library", StripView, { ...base, active: "library" });
-  check("NV1 inside a group: the tab reads \"Media · Library\" and links to the page; the others read their names", tabsOf(lib).map((t) => [t[0], t[1], t[2]]), [["Trending Hub", "/trending", false], ["Studio", "/studio/images", false], ["Media · Library", "/library", true], ["Playground", "/playground", false]]);
+  check("NV1 inside a group: the tab reads \"Media · Library\" and links to its first page (TB1); the others read their names", tabsOf(lib).map((t) => [t[0], t[1], t[2]]), [["Trending Hub", "/trending", false], ["Studio", "/studio/images", false], ["Media · Library", "/characters", true], ["Playground", "/playground", false]]);
   check("NV1 the plain tabs carry data-tab (feed, trending); the group tabs data-group + aria-haspopup=menu + aria-expanded=false; no menu while closed", [
     [...feed.matchAll(/class="hl-tab[^"]*"[^>]*data-tab="([^"]+)"/g)].map((m) => m[1]),
     [...feed.matchAll(/<a [^>]*class="hl-tab hl-group"[^>]*aria-haspopup="menu" aria-expanded="false" data-group="([^"]+)"/g)].map((m) => m[1]),
@@ -206,7 +206,7 @@ const itemsOf = (html: string) =>
   // the open menu
   const mOpen = render("strip media menu", StripView, { ...base, active: "library", group: "media" });
   check("NV1 the open menu: under the Media tab (inside its wrapper), role menu + its label + id, the tab expanded + .open + aria-controls; one menu", [
-    /<div class="hl-gwrap" data-gwrap="media"><a [^>]*class="hl-tab hl-group on open"[^>]*aria-expanded="true" aria-controls="hl-gmenu-media" data-group="media" href="\/library">[\s\S]*?<\/a><div class="hl-gmenu hl-pop" id="hl-gmenu-media" role="menu" aria-label="Media" data-gmenu="media">/.test(mOpen),
+    /<div class="hl-gwrap" data-gwrap="media"><a [^>]*class="hl-tab hl-group on open"[^>]*aria-expanded="true" aria-controls="hl-gmenu-media" data-group="media" href="\/characters">[\s\S]*?<\/a><div class="hl-gmenu hl-pop" id="hl-gmenu-media" role="menu" aria-label="Media" data-gmenu="media">/.test(mOpen),
     count(mOpen, 'role="menu"'), count(mOpen, "hl-gmenu hl-pop"),
   ], [true, 1, 1]);
   check("NV1 the menu's items: the group's pages as menuitem links with data-tab, the current one lit (class on + aria-current); no marks in the menu", [itemsOf(mOpen), /<div class="hl-gmenu[\s\S]*?<\/div>/.exec(mOpen)?.[0].includes("<svg")], [
@@ -227,17 +227,17 @@ const itemsOf = (html: string) =>
   check("no count badge on the Media tab or History (the Reviews board was removed 2026-11-19); no Agent tab", [
     count(feed, "hl-badge"), count(mOpen, "hl-badge"), count(hist, "hl-badge"), count(histOpen, "hl-badge"),
     tabsOf(hist).find((t) => t[0] === "Media · History")?.[1] ?? null, /href="\/agent"|>Agent</.test(hist),
-  ], [0, 0, 0, 0, "/history", false]);
+  ], [0, 0, 0, 0, "/characters", false]);
   // the behaviour: the hover delays, the keys' moves, the wiring in Strip.tsx
   check("NV1 the hover: opens after 120 ms, a leave closes after 200 ms (dest.ts GROUP_HOVER)", GROUP_HOVER, { open: 120, close: 200 });
   check("NV1 the keys inside a menu: ↓ / ↑ wrap, Home / End the ends; from the tab (-1) ↓ → the first, ↑ → the last; any other key → none", [
     menuMoveOf(-1, 4, "ArrowDown"), menuMoveOf(0, 4, "ArrowDown"), menuMoveOf(3, 4, "ArrowDown"), menuMoveOf(-1, 4, "ArrowUp"), menuMoveOf(0, 4, "ArrowUp"), menuMoveOf(2, 4, "Home"), menuMoveOf(1, 4, "End"), menuMoveOf(1, 4, "a"), menuMoveOf(0, 0, "ArrowDown"),
   ], [0, 1, 0, 3, 3, 0, 3, null, null]);
   const stripSrc = readFileSync("src/components/shell/Strip.tsx", "utf8");
-  check("NV1 the wiring: a MOUSE hover only (pointerType), the delays from GROUP_HOVER, a click / Enter / Space toggles (never navigates; a modified click does), Escape and a press outside close, a navigation closes", [
+  check("NV1 the wiring: a MOUSE hover only (pointerType), the delays from GROUP_HOVER, TB1: a mouse click / Enter goes to the first page, a tap / Space toggles, Escape and a press outside close, a navigation closes", [
     /e\.pointerType === "mouse"/.test(stripSrc), /setTimeout\(\(\) => show\(key\), GROUP_HOVER\.open\)/.test(stripSrc), /GROUP_HOVER\.close\)/.test(stripSrc),
-    /if \(e\.metaKey \|\| e\.ctrlKey \|\| e\.shiftKey \|\| e\.altKey \|\| e\.button !== 0\) return;\s*e\.preventDefault\(\);\s*ev\.onToggle\?\.\(g\.key\);/.test(stripSrc),
-    /e\.key === "Enter" \|\| e\.key === " "/.test(stripSrc), /if \(e\.key !== "Escape"\) return;/.test(stripSrc), /document\.addEventListener\("mousedown", onDown\)/.test(stripSrc),
+    /pointerType === "touch"\) \{\s*e\.preventDefault\(\);\s*ev\.onToggle\?\.\(g\.key\);\s*return;\s*\}\s*ev\.onPick\?\.\(\);/.test(stripSrc),
+    /onTab && e\.key === " "\)/.test(stripSrc), /if \(e\.key !== "Escape"\) return;/.test(stripSrc), /document\.addEventListener\("mousedown", onDown\)/.test(stripSrc),
     /setPalette\(false\);\s*setGroup\(null\);/.test(stripSrc),
   ], [true, true, true, true, true, true, true, true]);
   const hcssB = readFileSync("src/app/hairline.css", "utf8");

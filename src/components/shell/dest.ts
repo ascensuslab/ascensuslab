@@ -20,7 +20,8 @@
 //   (`data-group=<key>`, aria-haspopup="menu", aria-expanded) reading groupTitleOf inside the group, the group's label
 //   outside; lit (`.on`, the inset underline, aria-current) while the page is one of its items. A mouse hover opens its menu
 //   (`.hl-gmenu`, role="menu") after GROUP_HOVER.open ms and a leave closes it after GROUP_HOVER.close ms (the pointer
-//   travels into it); a click / Enter / Space toggles it (the keyboard and touch path), ↓ opens it on the first item, ↑ / ↓ /
+//   travels into it); a mouse click / Enter goes to the group's FIRST page (TB1, 2026-12-02: Studio → Image Studio, Media →
+//   Characters); a tap (touch) / Space toggles the menu, ↓ opens it on the first item, ↑ / ↓ /
 //   Home / End move inside, Escape, a click outside, focus leaving and a navigation close it. Its items are links
 //   (role="menuitem", `data-tab=<dest>`, aria-current + lit on the current page).
 // - The phone (TabBar.tsx): the bar = the same four; phoneTabOf(dest) = groupOf(dest)
