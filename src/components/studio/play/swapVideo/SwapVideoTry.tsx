@@ -242,7 +242,7 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
           looks={t.keyframe ? [{ url: t.keyframe, label: "The frame" }] : []}
           matchLine={null}
           base={{ system: t.inner.system, ask: t.inner.asked }}
-          template="Describe as her"
+          template={null}
           characterId={p.view?.inputs.characterId}
           runLook={p.view?.inputs.look}
           meta={mp.meta}

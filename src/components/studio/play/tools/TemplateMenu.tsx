@@ -3,7 +3,8 @@
 // The Template menu on a Character swap try's words (CSW3, 2026-12-01 — the handoff's section 4 table, "the Template
 // menu"): a small menu under Neon's paragraph and under the swap prompt on the stage.
 //   Neon's paragraph   this morning's helper templates (the built-ins, the account's copies and its own — GET
-//                      /api/studio/helper-templates); a pick is what Write again asks Neon, her look in its place.
+//                      /api/studio/helper-templates); MP2: a pick replaces the Meta prompt's Instructions (what Neon is
+//                      told), her look in its place.
 //   The prompt         the Studio's prompt templates (the Template menu of a plain model's bar); a pick puts its text in
 //                      the prompt's draft, marked as changed, for Swap again.
 
@@ -67,7 +68,7 @@ export function NeonTemplateMenu({ value, onPick }: { value: string | null; onPi
     };
   }, []);
   const items = list?.map((t) => ({ id: t.id, name: t.name, line: t.line, text: t.text })) ?? null;
-  return <Menu label="What Neon is asked" value={value} items={items} loading={list === null} onPick={(it) => onPick(list!.find((t) => t.id === it.id)!)} />;
+  return <Menu label="Instructions: what Neon is told" value={value} items={items} loading={list === null} onPick={(it) => onPick(list!.find((t) => t.id === it.id)!)} />;
 }
 
 /** the swap prompt: the Studio's prompt templates; a pick → its text */

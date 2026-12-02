@@ -60,7 +60,7 @@ import type { RunView, StepView, WorkflowDefinition } from "@/lib/workflows/type
 import { newDraft, openedDraft } from "@/lib/studio/play";
 import { APP_WORDS } from "@/lib/activityWords";
 import { readFileSync } from "node:fs";
-import { BUILTINS, BUILTIN_IDS, fillTemplate, mergeTemplates, newHelperDraft, readHelperTemplate, recipeCall, recipeDefinition, templateInputs } from "@/lib/studio/helper";
+import { BUILTINS, BUILTIN_IDS, fillTemplate, mergeTemplates, migrateHelperDraft, newHelperDraft, readHelperTemplate, recipeCall, recipeDefinition, templateInputs } from "@/lib/studio/helper";
 import { FRAME_TRIES_MAX, TOOL_KEYS, TOOL_NAME, TOOL_PRICE, TOOL_VERB, isBrowserTool, readFrameTries, toolId, toolKeyOf } from "@/lib/studio/tools";
 import { DRAW_TRIES_MAX, NEW_DRAW, drawOn, drawPic, isDrawTry, marksWord, readDrawDraft, readDrawTries } from "@/lib/studio/draw";
 
@@ -407,8 +407,14 @@ ok(/<HerLook key=\{c\.id\} c=\{c\} phone=\{phone\} onSaved=\{settle\} \/>/.test(
 // ── H ──
 {
   const [tb] = BUILTINS;
-  ok(BUILTINS.length === 1 && tb.name === "Swap · Body match" && tb.recipe === "swap-body" && tb.text === USER_MESSAGE && tb.id === BUILTIN_IDS.swapBody && newHelperDraft().templateId === tb.id && newHelperDraft().text === USER_MESSAGE,
-    "H one built-in: Swap · Body match, asking the template's user message (no second copy of its words)");
+  // MP2 repin (the owner, 12-02: "the template should actually be the instruction, the ask is very simple")
+  const tp = BUILTINS[1];
+  ok(BUILTINS.length === 2 && tb.name === "Swap · Body match" && tb.recipe === "swap-body" && tb.text === neonSystem("body") && tb.id === BUILTIN_IDS.swapBody && newHelperDraft().templateId === tb.id && newHelperDraft().text === neonSystem("body") &&
+    tp.name === "Swap · Pose match" && tp.recipe === "swap-pose" && tp.text === neonSystem("pose") && tp.id === BUILTIN_IDS.swapPose && tp.needs.length === 1,
+    "H two built-ins: Swap · Body match and Swap · Pose match, each the match's instructions (no second copy of their words)");
+  ok(fillTemplate(neonSystem("body"), { look: "x", note: "" }) === neonSystem("body") && fillTemplate(neonSystem("pose"), { look: "x", note: "" }) === neonSystem("pose"), "H the instructions go as written (no slots)");
+  const oldDraft = { ...newHelperDraft(), templateId: "builtin:swap-body-match", text: USER_MESSAGE };
+  ok(migrateHelperDraft(oldDraft).templateId === tb.id && migrateHelperDraft(oldDraft).text === tb.text && migrateHelperDraft(newHelperDraft()).text === tb.text, "H a kept draft on the old ask built-in moves to the instructions one");
   ok(JSON.stringify(tb.needs.map((x) => [x.label, x.from ?? null])) === JSON.stringify([["The picture to reproduce", null], ["Her bust", "bust"], ["Her body", "body"]]), "H its inputs in order: the picture, her bust, her body");
   const her = { name: "Aria", bust: "B1", body: "B2" };
   const pics = [{ url: place.url, kind: "image" as const }];
@@ -420,18 +426,21 @@ ok(/<HerLook key=\{c\.id\} c=\{c\} phone=\{phone\} onSaved=\{settle\} \/>/.test(
   const call = recipeCall(tb, SWAP_NEON, got.list, fillTemplate(tb.text, { look: "", note: "" }))!;
   ok(JSON.stringify(call) === JSON.stringify(neonFields("body", place.url, ["B1", "B2"])) && call.system === neonSystem("body") && call.max_tokens === 12000 && call.temperature === 1, "H the call is the recipe's own: system, picture, bust, body, the user message, its settings");
   const other = recipeCall(tb, "x-ai/grok-4.7", got.list, "Only the outfit.")!;
-  ok(other.model === "x-ai/grok-4.7" && other.system === neonSystem("body") && JSON.stringify(other.parts) === JSON.stringify([...((neonFields("body", place.url, ["B1", "B2"]).parts as unknown[]).slice(0, -1)), { text: "Only the outfit." }]), "H another model, the text edited: only those change");
+  ok(other.model === "x-ai/grok-4.7" && other.system === "Only the outfit." && JSON.stringify(other.parts) === JSON.stringify(neonFields("body", place.url, ["B1", "B2"]).parts), "H another model, the instructions edited: only those change (the ask stays the recipe's)");
+  const pose = recipeCall(tp, SWAP_NEON, templateInputs(tp, pics, her).list, tp.text)!;
+  ok(JSON.stringify(pose) === JSON.stringify(neonFields("pose", place.url, [])), "H Pose match: the recipe's own call, the picture alone");
   ok(recipeCall(tb, SWAP_NEON, templateInputs(tb, [], her).list, USER_MESSAGE) === null, "H no call without its pictures");
   const def = recipeDefinition({ name: "Gemini 4 Neon" }, call);
   ok(def.steps.length === 1 && def.steps[0].kind === "llm" && JSON.stringify(def.steps[0].with) === JSON.stringify(call) && def.outputs[0].from === "$steps.run.outputs.text", "H one llm step, the call as it is");
   const retired = readHelperTemplate("11111111-1111-4111-8111-000000000001", "Describe the frame (edited)", { builtin: "describe-frame", text: "Edited." }, null);
   const own = readHelperTemplate("11111111-1111-4111-8111-000000000002", "Mine", { text: "My own words @1." }, null);
   const marker = readHelperTemplate("11111111-1111-4111-8111-000000000003", "Read the reel", { builtin: "read-reel", hidden: true, text: "" }, null);
-  const copy = readHelperTemplate("11111111-1111-4111-8111-000000000004", "Swap · Body match", { builtin: "swap-body-match", text: "Edited ask.", needs: [{ label: "A" }] }, null);
-  const merged = mergeTemplates([retired, own, marker]);
-  ok(retired.hidden === true && JSON.stringify(merged.map((t) => t.name)) === JSON.stringify(["Swap · Body match", "Mine"]), "H the slice-2 built-ins gone (a copy of one hidden, its marker too); the account's own kept");
+  const oldAsk = readHelperTemplate("11111111-1111-4111-8111-000000000005", "Swap · Body match", { builtin: "swap-body-match", text: "Edited ask." }, null);
+  const copy = readHelperTemplate("11111111-1111-4111-8111-000000000004", "Swap · Body match", { builtin: "swap-body-instructions", text: "Edited instructions.", needs: [{ label: "A" }] }, null);
+  const merged = mergeTemplates([retired, own, marker, oldAsk]);
+  ok(retired.hidden === true && oldAsk.hidden === true && JSON.stringify(merged.map((t) => t.name)) === JSON.stringify(["Swap · Body match", "Swap · Pose match", "Mine"]), "H the slice-2 built-ins and the old ask built-in gone (a copy of one hidden, its marker too); the account's own kept");
   const mc = mergeTemplates([copy])[0];
-  ok(mc.id === copy.id && mc.text === "Edited ask." && mc.recipe === "swap-body" && JSON.stringify(mc.needs) === JSON.stringify(tb.needs), "H an edited copy of the built-in keeps the recipe's call and inputs");
+  ok(mc.id === copy.id && mc.text === "Edited instructions." && mc.recipe === "swap-body" && JSON.stringify(mc.needs) === JSON.stringify(tb.needs), "H an edited copy of the built-in keeps the recipe's call and inputs");
   ok(TOOL_NAME.neon === "Prompt", "H the tool is called Prompt");
   const picker = readFileSync("src/components/studio/play/EnginePicker.tsx", "utf8");
   // the owner, 12-01 12:57Z: "put the models before the tools" (CSW6's tools-first undone)
