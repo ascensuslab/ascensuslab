@@ -151,8 +151,6 @@
 .cs-mlab{display:flex;align-items:center;gap:8px;min-height:20px;padding:10px 16px 0;font-size:11.5px;font-weight:600;color:var(--m-mute)}
 .cs-mlab .n{font-weight:500;font-variant-numeric:tabular-nums}
 .cs-mlab>.ctl{margin:-4px -8px -4px auto;display:flex}
-/* the Instructions folded: their first two lines, a click shows them whole */
-  border:0;background:none;font:inherit;font-size:14px;line-height:1.6;text-align:left;white-space:pre-wrap;overflow-wrap:break-word;color:var(--m-mute);cursor:pointer}
 .cs-mpanel .cs-words{background:none;box-shadow:none;border-radius:0}
 .cs-mask .cs-wback,.cs-mask .cs-wtext{font-size:13px;color:var(--m-mute)}
 .cs-mask .cs-wback{color:transparent}
