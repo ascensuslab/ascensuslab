@@ -42,7 +42,7 @@ import { studioFieldsOf } from "@/lib/studio/freeSize";
 import { thumbUrl } from "@/lib/thumb";
 import { WorkflowsApiError, cancelRun, getRun, runDefinition, type RunStartAnswer } from "@/lib/workflows/client";
 import { MATCH_WORDS } from "@/lib/characterSwap/templates";
-import { CAROUSEL_ENGINE, CAROUSEL_NAME, CHARACTER_SWAP, SWAP_BULK_MAX, SWAP_NAME, countOf, isCarouselEngine, isCharacterSwap, swapSettingsValue, swapTryOf, usd, type SwapReuse, type SwapSettings } from "@/lib/studio/characterSwap";
+import { CAROUSEL_ENGINE, CAROUSEL_NAME, CHARACTER_SWAP, SWAP_BULK_MAX, SWAP_NAME, countOf, isCarouselEngine, isCharacterSwap, readSwapStamp, swapSettingsValue, swapTryOf, usd, type SwapReuse, type SwapSettings } from "@/lib/studio/characterSwap";
 import { CAROUSEL_SLIDE_MODEL, CAROUSEL_WORDS, carouselRunOf, carouselStateOf, carouselSettingsOf, handedCarousel, isCarouselRun, slidesOfCopy } from "@/lib/studio/carouselEngine";
 // LB1: the output's media in THE lightbox
 import { carouselItems, outSized, plainTryItems, stepItems, swapSteps, toolItems, videoSwapSteps } from "@/lib/studio/outputLightbox";
@@ -1338,7 +1338,15 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                         ) : (
                           <span className="rs-skel" />
                         )}
-                        {ct.count ? <span className="cb-count">{ct.count}</span> : null}
+                        {ct.count ? (
+                          <span className="cb-count" title={`${ct.count} slides`} aria-label={`${ct.count} slides`}>
+                            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinejoin="round" aria-hidden>
+                              <rect x="3" y="7" width="13" height="14" rx="2" />
+                              <path d="M8 3h11a2 2 0 012 2v11" />
+                            </svg>
+                            {ct.count}
+                          </span>
+                        ) : null}
                         <span className="no">{no}</span>
                       </button>
                       </DragTile>
@@ -1372,7 +1380,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                         ) : (
                           <span className="rs-skel" />
                         )}
-                        {sw ? <span className="cs-trymatch">{MATCH_WORDS[sw.match].seg}</span> : null}
+                        {sw && readSwapStamp(swapRuns.byId[t.id]?.studio)?.paired ? <span className="cs-trymatch">{MATCH_WORDS[sw.match].seg}</span> : null}
                         <span className="no">{no}</span>
                       </button>
                       </DragTile>
