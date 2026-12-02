@@ -36,7 +36,7 @@ import { ToolIcon } from "../toolIcons";
 import { DragTile } from "../source/SourcePane";
 import { posterUrlOf } from "@/lib/poster";
 import { StagePic, StepRow } from "../swap/SwapTry";
-import { MetaPromptStep, StageSwitch, SwapPromptView, sentLabels, useMetaPrompt } from "../swap/MetaPromptStep";
+import { MetaPromptStep, StageSwitch, SwapPromptView, WanPromptView, sentLabels, useMetaPrompt } from "../swap/MetaPromptStep";
 
 export type SwapVideoTryProps = {
   no: number;
@@ -149,6 +149,8 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
   const [edit, setEdit] = useState<VideoEdit>({});
   // Swap's stage: Prompt (true) or Picture
   const [promptOnStage, setPromptOnStage] = useState(false);
+  // the Video step's stage: Prompt (true) or Video
+  const [wanOnStage, setWanOnStage] = useState(false);
   const [sending, setSending] = useState(false);
   // MP1: Swap's Meta prompt draft and Write with this; the template picked on Swap's prompt
   const mp = useMetaPrompt(CHARACTER_SWAP_VIDEO);
@@ -311,7 +313,15 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
   else if (pick === "swap") stage = t.swap ? pic(t.swap, `${p.characterName ?? "Her"}, remade from the frame`) : progressFrame;
   else if (pick === "cutout") stage = t.cutout ? pic(t.cutout, "The cut-out of the swap, on a checkerboard", false, true) : progressFrame;
   else if (pick === "motion") stage = motionStage();
-  else stage = t.video ? <VideoStage url={t.video} original={t.reel || null} seconds={t.seconds} onZoom={p.onZoom} /> : t.cutout ? pic(t.cutout, "The cut-out of the swap, on a checkerboard", running, true) : progressFrame;
+  else {
+    stage = t.video ? <VideoStage url={t.video} original={t.reel || null} seconds={t.seconds} onZoom={p.onZoom} /> : t.cutout ? pic(t.cutout, "The cut-out of the swap, on a checkerboard", running, true) : progressFrame;
+    // 12-02: Video | Prompt, as the Swap step's Picture | Prompt — what Wan 3.0 Prime was sent, from the run
+    if (t.wan) {
+      const wan = t.wan;
+      if (wanOnStage) stage = <WanPromptView onZoom={p.onZoom} sent={t.sent.map((x) => ({ url: x.url, label: x.name, kind: x.kind }))} prompt={wan.prompt} settings={wan.settings} />;
+      stage = <StageSwitch first="Video" prompt={wanOnStage} onPick={setWanOnStage}>{stage}</StageSwitch>;
+    }
+  }
 
   // ── what belongs to the picked step ──
   let below = null;

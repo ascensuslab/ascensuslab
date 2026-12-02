@@ -270,6 +270,8 @@ export type VideoTryView = {
   video: string | null;
   /** what went to Wan, in order (the cut-out, her face, her expressions, the clip) */
   sent: { url: string; kind: "image" | "video"; name: string }[];
+  /** 12-02: Wan's prompt word for word and its settings, as the run sent them (null = the video step not sent yet) */
+  wan: { prompt: string; settings: { k: string; v: string }[] } | null;
   /** the try was made to stop at the swap */
   stop: boolean;
   /** what a new try may reuse from this one (the steps that finished) */
@@ -416,6 +418,22 @@ export function videoTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "
     ? wanRefs.flatMap((r, i) => (isObjV(r) && s(r.url) ? [{ url: s(r.url), kind: (r.type === "video" ? "video" : "image") as "image" | "video", name: sentNames[i] ?? "" }] : []))
     : [cutoutUrl, s(inputs.face), s(inputs.expressions), clipUrl || s(inputs.reel)].flatMap((u, i) => (u ? [{ url: u, kind: (i === 3 ? "video" : "image") as "image" | "video", name: sentNames[i] }] : []));
 
+  // what Wan was told and given, read from the video step's own request (its prompt, else the videoPrompt step's)
+  const wanIn = isObjV(vidStep?.inputs) ? vidStep.inputs : null;
+  const wanPrompt = s(wanIn?.prompt) || s(step("videoPrompt")?.outputs?.prompt);
+  const wan = wanIn && wanPrompt
+    ? {
+        prompt: wanPrompt,
+        settings: [
+          { k: "Model", v: "Wan 3.0 Prime" },
+          ...(s(wanIn.resolution) ? [{ k: "Quality", v: s(wanIn.resolution) }] : []),
+          ...(n(wanIn.duration) !== null ? [{ k: "Length", v: `${n(wanIn.duration)} s` }] : []),
+          ...(s(wanIn.ratio) ? [{ k: "Ratio", v: s(wanIn.ratio) }] : []),
+          ...(typeof wanIn.audio === "boolean" ? [{ k: "Sound", v: wanIn.audio ? "On" : "Off" }] : []),
+          ...(n(wanIn.seed) !== null ? [{ k: "Seed", v: String(n(wanIn.seed)) }] : []),
+        ],
+      }
+    : null;
   const sceneDone = !!sceneIn || step("sceneCheck")?.status === "done";
   // Neon's read that came back (paid) though its check refused the reel: a hand pick reuses it
   const sceneAnswer = !sceneDone ? s(step("scene")?.outputs?.text).trim() || s(inputs.sceneAnswer).trim() : "";
@@ -453,6 +471,7 @@ export function videoTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "
     motionClip,
     video: status === "done" ? videoUrl : null,
     sent,
+    wan,
     stop,
     reuse,
   };

@@ -447,6 +447,7 @@ ok(/<SwapPics\s+video=\{videoSwapOn\}/.test(studioPage) && !/SwapVideoBlock/.tes
   ok(!failedV.steps[1].line.startsWith("Step "), "KP a failed step's reason without the engine's prefix");
 }
 
+ok(done.wan?.prompt === "p" && done.wan.settings[0].v === "Wan 3.0 Prime" && stopped.wan === null, "V Wan's prompt read from the run (the Video step's Prompt); none before the video step");
 if (fails.length) {
   console.error(`character-swap-video golden: ${fails.length} failed, ${pass} passed`);
   for (const f of fails) console.error(`  ✗ ${f}`);
