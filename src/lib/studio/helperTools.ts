@@ -3,6 +3,7 @@
 // are one picture in, one model, one picture out — each a one-step Studio run on the person's Atlas key, stamped
 // params.studio = { v: 1, page: "helper", tool, model, input } (in History, kept out of the Studio feed). Pure.
 
+import { SAM_CUTOUT_MODEL } from "./samCutout";
 import type { StudioPic } from "@/lib/studio/play";
 
 export type HelperToolKey = "prompt" | "keyframe" | "cutout" | "depth";
@@ -28,6 +29,8 @@ export const CUTOUT: ImageToolSpec = {
   key: "cutout",
   label: "Cut-out",
   models: [
+    // 12-02 (the owner): SAM 3 + the free mask cut, first (src/lib/studio/samCutout.ts)
+    { id: SAM_CUTOUT_MODEL, name: "SAM 3" },
     { id: "bria/rmbg-2.0/remove-background", name: "Bria RMBG 2.0" },
     { id: "midjourney/v8.2/remove-background", name: "Midjourney V8.2" },
   ],
@@ -49,7 +52,7 @@ export const IMAGE_TOOLS = { cutout: CUTOUT, depth: DEPTH } as const;
 
 /** what an image tool keeps (per Studio kind, in the browser) and stamps on its run */
 export type ToolDraft = { v: 1; model: string; input: StudioPic | null };
-export type ToolStamp = { v: 1; page: "helper"; tool: "cutout" | "depth"; model: string; input: { url: string; kind: "image" } };
+export type ToolStamp = { v: 1; page: "helper"; tool: "cutout" | "depth"; model: string; input: { url: string; kind: "image" }; samPrompt?: string };
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -67,7 +70,7 @@ export function readToolDraft(spec: ImageToolSpec, v: unknown): ToolDraft {
 }
 
 /** the run's stamp */
-export const toolStampOf = (spec: ImageToolSpec, model: string, url: string): ToolStamp => ({ v: 1, page: "helper", tool: spec.key, model, input: { url, kind: "image" } });
+export const toolStampOf = (spec: ImageToolSpec, model: string, url: string, samPrompt?: string): ToolStamp => ({ v: 1, page: "helper", tool: spec.key, model, input: { url, kind: "image" }, ...(samPrompt ? { samPrompt } : {}) });
 
 /** a run's params.studio → its tool and what it ran on; null = not an image tool's run */
 export function readToolStamp(v: unknown): ToolStamp | null {
@@ -75,7 +78,8 @@ export function readToolStamp(v: unknown): ToolStamp | null {
   const model = str(v.model, 200);
   const url = isObj(v.input) && isUrl(v.input.url) ? v.input.url : null;
   if (!model || !url) return null;
-  return { v: 1, page: "helper", tool: v.tool, model, input: { url, kind: "image" } };
+  const samPrompt = str(v.samPrompt, 200).trim();
+  return { v: 1, page: "helper", tool: v.tool, model, input: { url, kind: "image" }, ...(samPrompt ? { samPrompt } : {}) };
 }
 
 /** Keyframe's tray: the stills taken (full size, on our storage), each with its time */

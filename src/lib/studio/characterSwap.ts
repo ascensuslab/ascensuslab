@@ -198,6 +198,8 @@ export type SwapRequest = {
   settings: SwapRunSettings;
   /** her look (the character's settings.look) for the prompt; absent = Aria's */
   look?: StoredLook | null;
+  /** what SAM 3 cuts out for Body match: her gender's word ("woman" / "man") */
+  samPrompt?: string;
   reuse?: SwapReuse;
   from?: SwapStampPart["from"];
 };
@@ -217,6 +219,7 @@ export function swapBody(r: SwapRequest): { id: string; inputs: Record<string, u
       match: r.settings.match,
       size: r.size,
       takes: r.tries,
+      ...(r.samPrompt?.trim() ? { samPrompt: r.samPrompt.trim().slice(0, 200) } : {}),
       ...(r.look ? { look: r.look } : {}),
       ...Object.fromEntries(reused.map((k) => [k, reuse[k]])),
     },

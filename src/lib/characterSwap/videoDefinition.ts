@@ -67,6 +67,7 @@ export const definition: WorkflowDefinition = {
     { key: "look", type: "json", widget: "json", label: "Her look", required: false, note: "how Neon writes her (src/lib/reels/prompts.ts ReelLook); none = the first character's" },
     { key: "resolution", type: "select", widget: "cells", label: "Quality", options: ["480p", "720p"], default: "720p" },
     { key: "cutoutModel", type: "select", widget: "cells", label: "Cut out with", options: ["sam", "bria", "midjourney"], default: "sam" },
+    { key: "samPrompt", type: "text", widget: "text", label: "What SAM 3 cuts out", required: false, maxLength: 200, note: "the SAM 3 cut-out's prompt; none = woman" },
     { key: "scene", type: "json", widget: "json", label: "The reel's read to reuse", required: false, note: "{ t, clipSeconds, box, why, clip }: trim, scene, sceneCheck and clip are skipped" },
     { key: "keyframe", type: "image", widget: "upload", label: "Keyframe to reuse", required: false },
     { key: "keyframeAt", type: "number", widget: "number", label: "The keyframe's time, seconds", required: false, note: "picked by hand (KP1): the frame is taken there; Neon's read then only gives the captions" },

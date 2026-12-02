@@ -13,7 +13,7 @@
 // templates: no mask or room step) carries on with Pose's steps and the reel's prompt words (no `match` reaches promptOf).
 import { SWAP_DEPTH, SWAP_MAX_TAKES, SWAP_MODEL, SWAP_NEON, SWAP_SAM, SWAP_SLUG, SWAP_VERSION } from "@/lib/characterSwap/definition";
 import { lookOf } from "@/lib/characterSwap/look";
-import { SAM_FIELDS, neonFields, readMatch, swapPromptFor } from "@/lib/characterSwap/templates";
+import { samFields, neonFields, readMatch, swapPromptFor } from "@/lib/characterSwap/templates";
 import { readLook, swapPrompt } from "@/lib/reels/prompts";
 import { descCheck } from "./reel";
 import type { Recipe } from "./runtime";
@@ -91,7 +91,7 @@ export const characterSwap: Recipe = {
       const givenRoom = givenDepth ? str(input("room")) : "";
       maskUrl = str(input("mask"));
       if (maskUrl || givenRoom) await skip("mask");
-      else maskUrl = str((await node("mask", { model: SETTINGS.maskModel, image: place, ...SAM_FIELDS })).url);
+      else maskUrl = str((await node("mask", { model: SETTINGS.maskModel, image: place, ...samFields(input("samPrompt")) })).url);
       if (givenRoom) {
         await skip("room");
         image1 = givenRoom;

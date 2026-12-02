@@ -33,6 +33,11 @@ import { newDraft, openedDraft, studioKindOf } from "@/lib/studio/play";
 import { APP_WORDS } from "@/lib/activityWords";
 import type { RunView, StepView } from "@/lib/workflows/types";
 import { readFileSync } from "node:fs";
+import { samPromptFor } from "@/lib/characterSwap/templates";
+import { SAM_CUTOUT_MODEL, samCutoutDefinition } from "@/lib/studio/samCutout";
+import { samCutout } from "@/lib/recipes/samCutout";
+import { IMAGE_TOOL_SPEC } from "@/lib/studio/tools";
+import { readToolStamp, toolStampOf } from "@/lib/studio/helperTools";
 
 let pass = 0;
 const fails: string[] = [];
@@ -214,6 +219,37 @@ ok(stopped.steps[2].state === "check" && stopped.steps[3].state === "waiting" &&
 ok(usd(stopped.total) === "$0.18" && stopped.progress === 1 && stopped.cutout === S("cut.png") && stopped.video === null, `V ≈ ${usd(stopped.total)} so far, every step up to the gate done`);
 const samV = videoTryOf({ ...run("paused", upToCut()), inputs: { ...body.inputs, cutoutModel: "sam" } });
 ok(samV.cutout === S("clean.png") && samV.steps[2].state === "check" && samV.steps[2].line.startsWith("SAM 3 · "), `V a SAM 3 try shows the cut-out, not the mask: ${samV.steps[2].line}`);
+{
+  // 12-02: what SAM 3 cuts out is editable: her gender's word by default ("person" with no character); a changed word = Cut out again
+  ok(samPromptFor("woman") === "woman" && samPromptFor("man") === "man" && samPromptFor(undefined) === "person", "S SAM 3's default: her gender's word, person with none");
+  ok(samV.samPrompt === "woman", "S a try sent before the box existed reads woman (what SAM was asked)");
+  const asked = videoTryOf({ ...run("paused", upToCut()), inputs: { ...body.inputs, cutoutModel: "sam", samPrompt: "man" } });
+  ok(asked.samPrompt === "man", "S the try reads what SAM was asked");
+  const n = videoNext(samV, { samPrompt: "  woman with the bag " })!;
+  ok(n.button === "Again" && n.samPrompt === "woman with the bag" && n.reuse.swap === S("swap.png") && !n.reuse.cutout && n.stop && n.line === "SAM 3 looks for “woman with the bag”.", `S a changed word: the cut-out again on the same swap (${n.line})`);
+  ok(videoNext(samV, { samPrompt: "woman" })!.button === "Make the video" && videoNext(samV, { samPrompt: "  " })!.button === "Make the video", "S the same word (or none) changes nothing");
+  ok(videoNext(stopped, { samPrompt: "girl" })!.button === "Make the video", "S the word means nothing to a Bria try");
+  const b1 = videoSwapBody({ id: "9", reel, characterId: "c", her, expressions: "E", quality: "720p", cutout: "sam", samPrompt: " man ", stop: true, seconds: 8 });
+  const b2 = videoSwapBody({ id: "9", reel, characterId: "c", her, expressions: "E", quality: "720p", cutout: "bria", samPrompt: "man", stop: true, seconds: 8 });
+  ok(b1.inputs.samPrompt === "man" && !("samPrompt" in b2.inputs), "S sent with SAM 3 only");
+  ok(definition.inputs.some((i) => i.key === "samPrompt" && i.required === false), "S the outline takes samPrompt");
+}
+{
+  // 12-02: SAM 3 in the Cut-out tool: its mask, then the free mask cut; the try reads the cut-out, not the mask
+  const wf = systemWorkflow(samCutoutDefinition);
+  ok(wf.slug === "sam-cutout" && RECIPES["sam-cutout"] === samCutout && recipeForNewRun({ id: null, slug: "sam-cutout", version: 1 }) === samCutout, "T the Cut-out tool's SAM 3 is its own system workflow and recipe");
+  const got: { key: string; fields: Record<string, unknown> }[] = [];
+  const inputs: Record<string, unknown> = { image: S("pic.png"), samPrompt: "man" };
+  const out = await samCutout.run({
+    input: (k: string) => inputs[k],
+    node: async (key: string, fields: Record<string, unknown>) => (got.push({ key, fields }), { url: key === "mask" ? S("mask.png") : S("cutout.png") }),
+  } as unknown as Parameters<typeof samCutout.run>[0]);
+  ok(got.map((g) => g.key).join(",") === "mask,cut" && got[0].fields.model === "meta/sam-3/image-segmentation" && got[0].fields.prompt === "man" && got[0].fields.image === S("pic.png"), "T SAM 3 on the picture, with the word typed");
+  ok(got[1].fields.op === "maskcut" && got[1].fields.image === S("pic.png") && got[1].fields.mask === S("mask.png") && out.url === S("cutout.png"), "T the mask cuts it out; the run gives the cut-out");
+  ok(IMAGE_TOOL_SPEC.cutout.models[0].id === SAM_CUTOUT_MODEL && IMAGE_TOOL_SPEC.cutout.models[0].name === "SAM 3" && IMAGE_TOOL_SPEC.cutout.models.length === 3, "T SAM 3 first in Cut out with, Bria and Midjourney still there");
+  const st = readToolStamp(toolStampOf(IMAGE_TOOL_SPEC.cutout, SAM_CUTOUT_MODEL, S("pic.png"), "man"));
+  ok(st?.samPrompt === "man" && st.model === SAM_CUTOUT_MODEL, "T the try's stamp keeps the word (Use again puts it back)");
+}
 ok(stopped.inner.steps.map((x) => x.key).join(",") === "source,depth,paragraph,swap" && stopped.inner.steps[0].line === "At 0:00.50" && stopped.inner.result === S("swap.png"), "V Swap's four steps on the keyframe");
 // MP1: Swap's Meta prompt is what the reel's describe step sent (its words with her look, the keyframe, no instructions) —
 // not the picture swap's template

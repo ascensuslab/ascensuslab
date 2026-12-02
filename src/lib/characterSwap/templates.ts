@@ -28,6 +28,14 @@ export const readMatch = (v: unknown, fallback: SwapMatch = MATCH_DEFAULT): Swap
 
 /** SAM 3 (Body match): sam.py's fields beside the picture */
 export const SAM_FIELDS = { prompt: "woman", max_masks: 1, apply_mask: false, output_format: "png" } as const;
+/** what SAM 3 looks for (12-02, the owner): editable; by default the character's gender ("woman" / "man"), "person" with
+ *  no character. Pure. */
+export const SAM_PROMPT_MAX = 200;
+export const samPromptFor = (gender: unknown): string => (gender === "man" ? "man" : gender === "woman" ? "woman" : "person");
+/** a run's samPrompt input, else "woman" (a run made before it was sent: what SAM was asked then). Pure. */
+export const samPromptOf = (v: unknown): string => (typeof v === "string" && v.trim() ? v.trim().slice(0, SAM_PROMPT_MAX) : SAM_FIELDS.prompt);
+/** SAM 3's fields for a run's samPrompt input. Pure. */
+export const samFields = (v: unknown) => ({ ...SAM_FIELDS, prompt: samPromptOf(v) });
 
 export const NEON_MAX_TOKENS = 12000;
 export const NEON_TEMPERATURE = 1;

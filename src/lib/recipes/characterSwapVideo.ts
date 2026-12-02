@@ -18,7 +18,7 @@ import {
   SWAP_VIDEO_CUTOUTS, SWAP_VIDEO_GATE, SWAP_VIDEO_MAX_SECONDS, SWAP_VIDEO_NEON, SWAP_VIDEO_SIZE, SWAP_VIDEO_SLUG, SWAP_VIDEO_VIDEO, isCutoutKey,
 } from "@/lib/characterSwap/videoDefinition";
 import { SWAP_DEPTH, SWAP_MODEL } from "@/lib/characterSwap/definition";
-import { SAM_FIELDS } from "@/lib/characterSwap/templates";
+import { samFields } from "@/lib/characterSwap/templates";
 import { paragraphOf, promptOf, swapCheck } from "./characterSwap";
 import { motionCheck, sceneCheck } from "./reel";
 import type { Obj } from "./fields";
@@ -148,7 +148,7 @@ export const characterSwapVideo: Recipe = {
     let wanCutout = "";
     if (given.cutout) await skip("cutout");
     else if (cutModel === "sam" && hasClean) {
-      const mask = str((await node("cutout", { model: cutoutModelOf(cutModel), image: swapUrl, ...SAM_FIELDS })).url);
+      const mask = str((await node("cutout", { model: cutoutModelOf(cutModel), image: swapUrl, ...samFields(input("samPrompt")) })).url);
       cutoutUrl = str((await node("cleanCut", { op: "maskcut", image: swapUrl, mask })).url);
       wanCutout = cutoutUrl;
     } else cutoutUrl = str((await node("cutout", { model: cutoutModelOf(cutModel), image: swapUrl })).url);

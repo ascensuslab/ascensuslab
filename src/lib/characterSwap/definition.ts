@@ -48,6 +48,7 @@ export const definition: WorkflowDefinition = {
     { key: "characterId", type: "character", widget: "character", label: "Character", required: false },
     { key: "face", type: "image", widget: "upload", label: "Face", required: true, note: "her face, the only face picture" },
     { key: "bodyRefs", type: "list", item: "image", widget: "refs-grid", maxItems: 2, label: "Bust and body", required: true, note: "clothes greyed, the body's face covered" },
+    { key: "samPrompt", type: "text", widget: "text", label: "What SAM 3 cuts out", required: false, maxLength: 200, note: "Body match's mask; none = woman" },
     { key: "match", type: "select", widget: "select", options: ["body", "pose"], default: "body", label: "Match", required: false, note: "body = template B (room-only depth) · pose = template A" },
     { key: "look", type: "json", widget: "json", label: "Her look", required: false, note: "her words in the prompt (characterSwap/look.ts); none = Aria's" },
     { key: "size", type: "text", widget: "text", label: "Size", required: true, note: "Seedream's W*H" },

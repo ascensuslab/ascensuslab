@@ -27,6 +27,7 @@ import {
   type VideoEdit, type VideoNext, type VideoQuality, type VideoStep, type VideoStepKey, type VideoTryView,
 } from "@/lib/characterSwap/video";
 import { SWAP_VIDEO_CUTOUTS, type CutoutKey } from "@/lib/characterSwap/videoDefinition";
+import { SAM_PROMPT_MAX } from "@/lib/characterSwap/templates";
 import type { RunView } from "@/lib/workflows/types";
 import { Media, zoomProps } from "../shared";
 import { ToolIcon } from "../toolIcons";
@@ -157,12 +158,14 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
   const made = t.status === "done";
   const quality: VideoQuality = edit.quality ?? t.quality;
   const cutoutKey: CutoutKey = edit.cutout ?? t.cutoutKey;
+  const samPrompt = edit.samPrompt ?? t.samPrompt;
   const paragraph = edit.paragraph ?? t.inner.paragraph;
   const prompt = edit.prompt ?? t.inner.prompt;
   const motion = edit.motion ?? t.motion;
   const differs =
     (!!edit.keyframe && edit.keyframe.url !== t.keyframe) || !!edit.depthAgain || (edit.paragraph !== undefined && edit.paragraph.trim() !== t.inner.paragraph.trim()) ||
     (edit.prompt !== undefined && edit.prompt.trim() !== t.inner.prompt.trim()) || cutoutKey !== t.cutoutKey ||
+    (cutoutKey === "sam" && !!edit.samPrompt?.trim() && edit.samPrompt.trim() !== t.samPrompt) ||
     (made && ((edit.motion !== undefined && edit.motion.trim() !== t.motion.trim()) || quality !== t.quality));
   const waits = t.status === "pick";
   const next = running || waits ? null : videoNext(t, edit);
@@ -303,6 +306,20 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
           </select>
           <span className="ch" aria-hidden>{Icon.chevron(12)}</span>
         </label>
+        {cutoutKey === "sam" ? (
+          <label className="csv-sam">
+            <span className="k">What SAM 3 cuts out</span>
+            <input
+              type="text"
+              value={samPrompt}
+              maxLength={SAM_PROMPT_MAX}
+              disabled={running}
+              placeholder={t.samPrompt}
+              onChange={(e) => setEdit((x) => ({ ...x, samPrompt: e.target.value }))}
+              aria-label="What SAM 3 cuts out"
+            />
+          </label>
+        ) : null}
       </div>
     );
   } else if (pick === "keyframe" && t.reel && !running && !waits) {

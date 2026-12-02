@@ -23,6 +23,9 @@ import type { ModelInfoAnswer } from "@/lib/models/types";
 import type { CharacterWithAssets } from "@/lib/characters";
 import { CHARACTER_SWAP, isCharacterSwap } from "@/lib/studio/characterSwap";
 import { toolStampOf } from "@/lib/studio/helperTools";
+import { SAM_CUTOUT_MODEL, SAM_CUTOUT_USD } from "@/lib/studio/samCutout";
+import { SAM_PROMPT_MAX, samPromptFor } from "@/lib/characterSwap/templates";
+import { startVideoSwap } from "../swapVideo/useSwapVideo";
 import { picUsed, type StudioDraft, type StudioKind, type StudioPic } from "@/lib/studio/play";
 import { modelAccepts, pictureAccepts, reelAccepts, type BarPlace } from "@/lib/studio/source";
 import {
@@ -48,7 +51,8 @@ type ImageKey = "cutout" | "depth";
 type ToolsDraft = {
   v: 1;
   keyframe: { reel: StudioPic | null };
-  cutout: { model: string; input: StudioPic | null };
+  /** samPrompt: what SAM 3 cuts out, as typed ("" / absent = her gender's word) */
+  cutout: { model: string; input: StudioPic | null; samPrompt?: string };
   depth: { model: string; input: StudioPic | null };
 };
 const NEW: ToolsDraft = {
@@ -76,7 +80,11 @@ function readToolsDraft(v: unknown): ToolsDraft {
   return {
     v: 1,
     keyframe: { reel: readPic(o.keyframe?.reel, "video") },
-    cutout: { model: model("cutout"), input: readPic(o.cutout?.input, "image") },
+    cutout: {
+      model: model("cutout"),
+      input: readPic(o.cutout?.input, "image"),
+      ...(typeof o.cutout?.samPrompt === "string" ? { samPrompt: o.cutout.samPrompt.slice(0, SAM_PROMPT_MAX) } : {}),
+    },
     depth: { model: model("depth"), input: readPic(o.depth?.input, "image") },
   };
 }
@@ -142,7 +150,12 @@ export function useTools(o: {
 
   // ── Cut-out, Depth map: the model's schema, the inputs, the price ──
   const imageKey: ImageKey | null = key === "cutout" || key === "depth" ? key : null;
-  const imageModel = imageKey ? td[imageKey].model : null;
+  // SAM 3 (12-02): its own two-step run (SAM's mask, then the free mask cut), not the one-model run
+  const sam = imageKey === "cutout" && td.cutout.model === SAM_CUTOUT_MODEL;
+  const imageModel = imageKey && !sam ? td[imageKey].model : null;
+  // what SAM 3 cuts out by default: the picked character's gender ("woman" / "man"), "person" with none
+  const samDefault = samPromptFor(o.characters?.find((c) => c.id === draft?.characterId)?.gender);
+  const samPrompt = td.cutout.samPrompt?.trim() || samDefault;
   const [info, setInfo] = useState<{ id: string; a: ModelInfoAnswer | null; err: string | null } | null>(null);
   useEffect(() => {
     if (!imageModel) return;
@@ -179,6 +192,8 @@ export function useTools(o: {
     setTd((d) => ({ ...d, [k]: { ...d[k], input: p ? { url: p.url, kind: "image", label: p.label, from: p.from } : null } }));
   }, [setTd]);
   const setModel = useCallback((k: ImageKey, id: string) => setTd((d) => ({ ...d, [k]: { ...d[k], model: id } })), [setTd]);
+  /** what SAM 3 cuts out, as typed ("" = her gender's word) */
+  const setSamPrompt = useCallback((v: string) => setTd((d) => ({ ...d, cutout: { ...d.cutout, samPrompt: v.slice(0, SAM_PROMPT_MAX) } })), [setTd]);
 
   /** the tool's place in the bar (CSW2's contract: what a drag, + on a tile, Upload or a file lands in); null = no tool */
   const place: BarPlace | null = !key
@@ -217,10 +232,27 @@ export function useTools(o: {
     }
   };
 
+  const runSam = async (input: StudioPic) => {
+    const id = crypto.randomUUID();
+    add({ id, at: Date.now(), model: toolId("cutout"), template: null, original: null, tool: "cutout" });
+    select(id);
+    const no = await startVideoSwap(
+      {
+        id,
+        inputs: { image: input.url, samPrompt },
+        note: `Studio · ${TOOL_NAME.cutout} · SAM 3 · ${samPrompt}`.slice(0, 200),
+        studio: toolStampOf(IMAGE_TOOL_SPEC.cutout, SAM_CUTOUT_MODEL, input.url, samPrompt) as unknown as Record<string, unknown>,
+      },
+      "/api/studio/cutout",
+    );
+    if (no) setErrs((m) => ({ ...m, [id]: no.why }));
+  };
+
   const runImage = async (k: ImageKey) => {
     const spec = IMAGE_TOOL_SPEC[k];
     const input = td[k].input;
     if (!input) return toast({ kind: "err", title: "Not sent", detail: "Add a picture first." });
+    if (k === "cutout" && sam) return runSam(input);
     if (!model) return toast({ kind: "err", title: "Not sent", detail: info?.err ?? "The model is still loading." });
     if (!built?.ok) return toast({ kind: "err", title: "Not sent", detail: built?.error ?? "The picture does not fit this model." });
     const id = crypto.randomUUID();
@@ -260,12 +292,12 @@ export function useTools(o: {
   /** why the button is off (null = on) */
   const blocked: string | null =
     key === "keyframe" ? (!td.keyframe.reel ? "Add a reel first." : busy ? "Taking the frame…" : null)
-    : imageKey ? (!imageInput ? "Add a picture first." : !model ? (info?.err ?? "The model is still loading.") : built && !built.ok ? built.error : null)
+    : imageKey ? (!imageInput ? "Add a picture first." : sam ? null : !model ? (info?.err ?? "The model is still loading.") : built && !built.ok ? built.error : null)
     : key === "draw" ? draw.blocked
     : key === "neon" ? (!helper.entry ? (helper.llms ? "Pick a model that sees pictures." : "The models are still loading.") : helper.refusal ?? (!helper.filled.trim() ? "The template is empty: pick one or write it." : helper.missing))
     : null;
   /** the button's price ("Free", "$0.02", "≈ $0.05") */
-  const price = key === "keyframe" || key === "draw" ? "Free" : imageKey ? usdShort(estimate ?? TOOL_PRICE[imageKey]) : key === "neon" ? `≈ ${usdShort(helper.estimate || TOOL_PRICE.neon)}` : "";
+  const price = key === "keyframe" || key === "draw" ? "Free" : imageKey ? usdShort(sam ? SAM_CUTOUT_USD : (estimate ?? TOOL_PRICE[imageKey])) : key === "neon" ? `≈ ${usdShort(helper.estimate || TOOL_PRICE.neon)}` : "";
 
   // ── where a result goes next ──
   const [undo, setUndo] = useState<{ before: string; words: string } | null>(null);
@@ -323,7 +355,7 @@ export function useTools(o: {
   };
 
   return {
-    key, td, setReel, setInput, setModel, place, ready, helper,
+    key, td, setReel, setInput, setModel, setSamPrompt, sam, samPrompt, samDefault, place, ready, helper,
     at, setAt, len, setLen, busy,
     model, estimate, press, blocked, price,
     views, viewOf, frameTries, frameById, errs, draw,

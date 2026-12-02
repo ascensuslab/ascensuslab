@@ -9,6 +9,7 @@ import { image } from "./image";
 import { imageEdit } from "./imageEdit";
 import { one } from "./one";
 import { reel } from "./reel";
+import { samCutout } from "./samCutout";
 import type { Recipe } from "./runtime";
 import { seedance } from "./seedance";
 import { upscale } from "./upscale";
@@ -17,7 +18,7 @@ import { video } from "./video";
 /** by slug — the built-ins' slugs, + `one` */
 export const RECIPES: Readonly<Record<string, Recipe>> = {
   video, image, "image-edit": imageEdit, carousel, upscale, seedance, reel, "character-swap": characterSwap,
-  "character-swap-video": characterSwapVideo, one,
+  "character-swap-video": characterSwapVideo, "sam-cutout": samCutout, one,
 };
 
 /** an unsaved definition the `one` recipe runs: one step, keyed "run", with no `when` and no `map` */
