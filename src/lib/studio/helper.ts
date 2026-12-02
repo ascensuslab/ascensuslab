@@ -151,7 +151,7 @@ const b = (key: string, t: Omit<HelperTemplate, "id" | "builtin" | "examples" | 
 export const BUILTINS: readonly HelperTemplate[] = [
   b(SWAP_BODY_KEY, {
     name: "Swap · Body match",
-    line: "Neon's paragraph for Character swap's Body match (template B): the picture's scene, written with her own body.",
+    line: "The meta prompt for Character swap's Body match (template B): the picture's scene, written with her own body.",
     writes: "one paragraph",
     needs: [
       { label: "The picture to reproduce", optional: false, kind: "image" },

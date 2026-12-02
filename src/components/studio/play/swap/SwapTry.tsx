@@ -189,7 +189,7 @@ export default function SwapTry(p: SwapTryProps) {
     if (!place || writing) return;
     const id = crypto.randomUUID();
     setWriting(id);
-    const why = await startCall({ id, definition: writeAgainDefinition(t.neon, asked?.text ?? null), inputs: {}, note: "Studio · Character swap · Neon's paragraph again", studio: { v: 1, page: "swap-step", model: CHARACTER_SWAP } }, "openrouter");
+    const why = await startCall({ id, definition: writeAgainDefinition(t.neon, asked?.text ?? null), inputs: {}, note: "Studio · Character swap · Meta prompt again", studio: { v: 1, page: "swap-step", model: CHARACTER_SWAP } }, "openrouter");
     if (why) {
       setWriting(null);
       return toast({ kind: "err", title: "Not written", detail: why });
@@ -207,7 +207,7 @@ export default function SwapTry(p: SwapTryProps) {
   const wordsStage = (kind: "paragraph" | "prompt") => (
     <div className="cs-wstage">
       <div className="cs-whd">
-        <b>{kind === "paragraph" ? "Neon's paragraph" : "Prompt"}</b>
+        <b>{kind === "paragraph" ? "Meta prompt" : "Prompt"}</b>
         <span className="m">{kind === "paragraph" ? "Gemini 4 Neon" : "Seedream 5.5 Edit"}</span>
         <span className="sp" />
         <button type="button" className="bp-hbtn" onClick={() => copy(kind, kind === "paragraph" ? paragraph : prompt)}>
@@ -215,7 +215,7 @@ export default function SwapTry(p: SwapTryProps) {
         </button>
       </div>
       {kind === "paragraph" ? (
-        <Words base={t.paragraph} value={paragraph} label="Neon's paragraph" onChange={(v) => setEdit((e) => ({ ...e, paragraph: v }))} />
+        <Words base={t.paragraph} value={paragraph} label="Meta prompt" onChange={(v) => setEdit((e) => ({ ...e, paragraph: v }))} />
       ) : (
         <Words base={t.prompt} value={prompt} label="The swap prompt" onChange={(v) => setEdit((e) => ({ ...e, prompt: v }))} />
       )}
