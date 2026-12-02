@@ -15,14 +15,14 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CharacterWithAssets } from "@/lib/characters";
 import { DEFAULT_CUTOUT } from "@/lib/characterSwap/videoDefinition";
-import { samPromptFor } from "@/lib/characterSwap/templates";
+import { samPromptFor, type SwapMatch } from "@/lib/characterSwap/templates";
 import { readStoredLook } from "@/lib/characterSwap/look";
 import { SWAP_BULK_MAX, bulkFull, herThree, type HerThree } from "@/lib/studio/characterSwap";
 import { picUsed, readStudioStamp, type StudioDraft, type StudioPic } from "@/lib/studio/play";
 import {
   CHARACTER_SWAP_VIDEO, NOT_A_REEL, SWAP_VIDEO_NAME, autoKeyframeKey, bulkVideoUsd, expressionsNote, expressionsOf, pickNext, pickedAt, priceText, readVideoStamp, readVideoSwapSettings, reelsOf, stopKey, swapVideoAccepts, videoBlocked,
   videoPressBodies, videoSwapBody, videoTryOf, waitingPicksOf,
-  type VideoNext, type VideoQuality,
+  type VideoNext, type VideoQuality, type VideoSwapSettings,
 } from "@/lib/characterSwap/video";
 import { getRun, continueRun, WorkflowsApiError } from "@/lib/workflows/client";
 import { invalidate } from "@/lib/clientCache";
@@ -221,7 +221,7 @@ export function useSwapVideo({ on, draft, setDraft, character, herSwap, add, dro
     if (!draft) return;
     const bodies = videoPressBodies(
       reels.map((reel, i) => ({ reel, seconds: secondsOf(reel.url) ?? null, keyframeAt: times ? pickedAt(times[i], secondsOf(reel.url) ?? null) : null })),
-      { characterId: draft.characterId!, her, expressions: expressions!, quality: settings.quality, cutout: DEFAULT_CUTOUT, samPrompt: samPromptFor(character?.gender), stop, look: readStoredLook(character?.settings?.look) },
+      { characterId: draft.characterId!, her, expressions: expressions!, quality: settings.quality, match: settings.match, cutout: DEFAULT_CUTOUT, samPrompt: samPromptFor(character?.gender), stop, look: readStoredLook(character?.settings?.look) },
       tries,
       () => crypto.randomUUID(),
     );
@@ -263,6 +263,7 @@ export function useSwapVideo({ on, draft, setDraft, character, herSwap, add, dro
         her: { face: i.face, bust: body[0] ?? null, body: body[1] ?? null },
         expressions: i.expressions,
         quality: next.quality,
+        match: next.match,
         cutout: next.cutout,
         samPrompt: next.samPrompt,
         stop: next.stop,
@@ -316,7 +317,10 @@ export function useSwapVideo({ on, draft, setDraft, character, herSwap, add, dro
   /** BK1: how many more reels the place takes (Put N in the bar lands that many) */
   const room = () => ({ left: SWAP_BULK_MAX - inPlace.current.size, why: bulkFull("reels") });
   const removeReel = (url: string) => setDraft((d) => ({ ...d, pictures: d.pictures.filter((p) => p.url !== url) }));
-  const setQuality = (q: VideoQuality) => setDraft((d) => ({ ...d, settings: { ...d.settings, [CHARACTER_SWAP_VIDEO]: { quality: q } } }));
+  const setVideoSettings = (x: VideoSwapSettings) => setDraft((d) => ({ ...d, settings: { ...d.settings, [CHARACTER_SWAP_VIDEO]: { quality: x.quality, match: x.match } } }));
+  const setQuality = (q: VideoQuality) => setVideoSettings({ ...settings, quality: q });
+  /** VM1: which map the swap uses (both are made; one video) */
+  const setMatch = (m: SwapMatch) => setVideoSettings({ ...settings, match: m });
 
   /** a tool opened with a picture in (Open in Cut-out; the Keyframe row): the tool's engine on this page, the picture first.
    *  The tools are picks of the Image Studio (CSW3): while the Video Studio's menu does not list one as ready, the press
@@ -330,7 +334,7 @@ export function useSwapVideo({ on, draft, setDraft, character, herSwap, add, dro
   };
 
   return {
-    on, views, openTool, settings, setQuality, stop, setStop, auto, setAuto, asking, closeAsk: () => setAsking(null), pickFor, waiting, reels, secondsOf, runs: runsOf, removeReel, her, expressions, expNote, blocked, price, sending, generate,
+    on, views, openTool, settings, setQuality, setMatch, stop, setStop, auto, setAuto, asking, closeAsk: () => setAsking(null), pickFor, waiting, reels, secondsOf, runs: runsOf, removeReel, her, expressions, expNote, blocked, price, sending, generate,
     again, accepts, receive, room, 
   };
 }

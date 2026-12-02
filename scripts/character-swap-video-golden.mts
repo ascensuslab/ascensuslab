@@ -34,7 +34,8 @@ import { newDraft, openedDraft, studioKindOf } from "@/lib/studio/play";
 import { APP_WORDS } from "@/lib/activityWords";
 import type { RunView, StepView } from "@/lib/workflows/types";
 import { readFileSync } from "node:fs";
-import { samPromptFor } from "@/lib/characterSwap/templates";
+import { neonFields, samPromptFor, swapPromptFor } from "@/lib/characterSwap/templates";
+import { lookOf } from "@/lib/characterSwap/look";
 import { SAM_CUTOUT_MODEL, samCutoutDefinition } from "@/lib/studio/samCutout";
 import { samCutout } from "@/lib/recipes/samCutout";
 import { IMAGE_TOOL_SPEC } from "@/lib/studio/tools";
@@ -47,9 +48,9 @@ const ok = (cond: unknown, what: string) => (cond ? pass++ : fails.push(what));
 // ── O ──
 const wf = systemWorkflow(definition);
 const keys = wf.definition.steps.map((s) => s.key);
-const ORDER = ["trim", "scene", "sceneCheck", "keyframe", "clip", "depth", "describe", "paragraph", "swapPrompt", "swaps", "swapCheck", "cutout", "cleanCut", "motion", "motionCheck", "videoPrompt", "video"];
+const ORDER = ["trim", "scene", "sceneCheck", "keyframe", "clip", "depth", "mask", "room", "describe", "paragraph", "swapPrompt", "swaps", "swapCheck", "cutout", "cleanCut", "motion", "motionCheck", "videoPrompt", "video"];
 ok(JSON.stringify(keys) === JSON.stringify(ORDER), `O the steps: ${keys.join(", ")}`);
-ok(wf.id === null && wf.slug === "character-swap-video" && wf.version === 1, "O { id: null, slug: character-swap-video, version 1 }");
+ok(wf.id === null && wf.slug === "character-swap-video" && wf.version === 2, "O { id: null, slug: character-swap-video, version 2 } (VM1: both maps, the picture swap's templates)");
 ok(recipeForNewRun(wf) === RECIPES["character-swap-video"] && RECIPES["character-swap-video"] === characterSwapVideo, "O recipeForNewRun maps the outline to its recipe");
 ok(characterSwapVideo.machine === "small-2x", "O the reel's machine (its ffmpeg steps)");
 for (const s of wf.definition.steps) {
@@ -60,6 +61,7 @@ for (const s of wf.definition.steps) {
 }
 const modelOf = (k: string) => wf.definition.steps.find((s) => s.key === k)?.with.model;
 ok(modelOf("scene") === REEL_NEON && modelOf("describe") === REEL_NEON && modelOf("motion") === REEL_NEON, "O Neon reads the reel, the frame and the motion");
+ok(modelOf("mask") === "meta/sam-3/image-segmentation" && wf.definition.steps.find((s) => s.key === "room")?.with.op === "room", "O VM1 SAM 3's mask and the room-only map, as the Image Studio's");
 ok(modelOf("depth") === REEL_DEPTH && modelOf("swaps") === REEL_SWAP && modelOf("cutout") === REEL_CUTOUT && modelOf("video") === REEL_VIDEO, "O Depth Anything V2, Seedream 5.5 Edit, Bria RMBG 2.0, Wan 3.0 Prime");
 ok(SWAP_VIDEO_GATE === "videoPrompt" && keys.indexOf("motion") < keys.indexOf("videoPrompt") && keys.indexOf("videoPrompt") === keys.indexOf("video") - 1, "O the gate (KP3): Wan's prompt written, right before the video");
 ok(SWAP_VIDEO_CUTOUTS.sam.id === "meta/sam-3/image-segmentation" && DEFAULT_CUTOUT === "sam", "O SAM 3 is the default cut-out (12-02)");
@@ -77,11 +79,13 @@ const MOTION = "0.0-2.0 s: the camera holds.\nOverall: one shot, 8 s.";
 const SCENE = JSON.stringify({ t: 0.5, usable: true, people: 1, face: true, why: "one woman", captions: [{ x0: 0.1, y0: 0.7, x1: 0.9, y1: 0.8 }], keep: [], changes: ["a"] });
 type Call = { kind: string; key: string; fields?: Record<string, unknown>; items?: unknown };
 const S = (n: string) => `https://storage.ascensuslab.com/${n}`;
-async function press(inputs: Record<string, unknown>): Promise<{ calls: Call[]; out: Record<string, unknown> }> {
+/** a version-1 run's outline: no mask / room step (made before VM1) */
+const V1 = { ...wf.definition, version: 1, steps: wf.definition.steps.filter((s) => s.key !== "mask" && s.key !== "room") };
+async function press(inputs: Record<string, unknown>, outline: typeof wf.definition = wf.definition): Promise<{ calls: Call[]; out: Record<string, unknown> }> {
   const calls: Call[] = [];
   const out = await characterSwapVideo.run({
     runId: "r",
-    outline: wf.definition,
+    outline,
     input: (k) => inputs[k],
     node: async (key, fields) => {
       calls.push({ kind: "node", key, fields });
@@ -90,6 +94,8 @@ async function press(inputs: Record<string, unknown>): Promise<{ calls: Call[]; 
       if (key === "keyframe") return { url: S("kf.png") };
       if (key === "clip") return { url: S("clip.mp4") };
       if (key === "depth") return { url: S("d.png") };
+      if (key === "mask") return { url: S("m.png") };
+      if (key === "room") return { url: S("room.png") };
       if (key === "describe") return { text: PARA };
       if (key === "cutout") return { url: S("cut.png") };
       if (key === "cleanCut") return { url: S("clean.png") };
@@ -116,7 +122,32 @@ async function press(inputs: Record<string, unknown>): Promise<{ calls: Call[]; 
 const seq = (calls: Call[]) => calls.map((c) => `${c.kind}:${c.key}`).join(" ");
 const base = { reel: S("reel.mp4"), face: "F", bodyRefs: ["B1", "B2"], expressions: "E", characterId: "c", resolution: "720p", cutoutModel: "bria", look: ARIA_LOOK };
 {
+  // VM1: a version-2 run, Pose (the default): both maps made, Neon with Pose's template, Seedream with the depth map
   const { calls, out } = await press(base);
+  ok(seq(calls) === "node:trim node:scene code:sceneCheck node:keyframe node:clip node:depth node:mask node:room node:describe code:paragraph code:swapPrompt map:swaps code:swapCheck node:cutout node:cleanCut node:motion code:motionCheck code:videoPrompt node:video", `R VM1 straight through: both maps: ${seq(calls)}`);
+  const f = (k: string) => calls.find((c) => c.key === k)!.fields!;
+  ok(f("mask").image === S("kf.png") && f("mask").model === "meta/sam-3/image-segmentation" && f("mask").prompt === "woman" && f("room").depth === S("d.png") && f("room").mask === S("m.png"), "R VM1 SAM 3 finds the woman in the keyframe; the room-only map from the depth map and her mask");
+  ok(JSON.stringify(f("describe")) === JSON.stringify(neonFields("pose", S("kf.png"), ["B1", "B2"])), "R VM1 Neon's call is the Image Studio's Pose match call, on the keyframe");
+  const m = calls.find((c) => c.key === "swaps")!;
+  ok(JSON.stringify(m.fields?.reference_images) === JSON.stringify([S("d.png"), "F", "B1", "B2"]) && m.fields?.prompt === swapPromptFor("pose", lookOf(ARIA_LOOK), PARA) && m.fields?.size === SWAP_VIDEO_SIZE && m.fields?.output_format === "png", "R VM1 Pose: Seedream gets the depth map and Pose's prompt — one swap");
+  ok(out.video === S("v.mp4") && calls.filter((c) => c.key === "video").length === 1, "R VM1 one video");
+}
+{
+  const { calls } = await press({ ...base, match: "body", samPrompt: "person" });
+  const f = (k: string) => calls.find((c) => c.key === k)!.fields!;
+  const m = calls.find((c) => c.key === "swaps")!;
+  ok(JSON.stringify(f("describe")) === JSON.stringify(neonFields("body", S("kf.png"), ["B1", "B2"])) && (f("describe").parts as { file?: string }[]).filter((x) => x.file).length === 3, "R VM1 Body: Neon sees the keyframe, her bust and her body (the Image Studio's Body match call)");
+  ok(JSON.stringify(m.fields?.reference_images) === JSON.stringify([S("room.png"), "F", "B1", "B2"]) && m.fields?.prompt === swapPromptFor("body", lookOf(ARIA_LOOK), PARA) && f("mask").prompt === "person", "R VM1 Body: Seedream gets the room-only map and Body's prompt; SAM 3 looks for her word");
+}
+{
+  const { calls } = await press({ ...base, match: "body", scene: { t: 0.5, clipSeconds: 8, box: null, why: "w", clip: S("clip.mp4") }, keyframe: S("kf.png"), depth: S("d.png"), mask: S("m.png"), room: S("room.png") });
+  ok(/skip:depth skip:mask skip:room node:describe/.test(seq(calls)) && JSON.stringify(calls.find((c) => c.key === "swaps")!.fields?.reference_images) === JSON.stringify([S("room.png"), "F", "B1", "B2"]), "R VM1 Use this map: both maps reused, Neon and the swap run again");
+  const { calls: again } = await press({ ...base, scene: { t: 0.5, clipSeconds: 8, box: null, why: "w", clip: S("clip.mp4") }, keyframe: S("kf.png"), mask: S("m.png"), room: S("room.png") });
+  ok(/node:depth skip:mask node:room/.test(seq(again)), "R VM1 a room-only map stands only with its depth map: the depth map again makes it again (the mask reused)");
+}
+{
+  // a version-1 run (no mask / room step): the reel's words, one depth map
+  const { calls, out } = await press(base, V1);
   ok(seq(calls) === "node:trim node:scene code:sceneCheck node:keyframe node:clip node:depth node:describe code:paragraph code:swapPrompt map:swaps code:swapCheck node:cutout node:cleanCut node:motion code:motionCheck code:videoPrompt node:video", `R straight through: ${seq(calls)}`);
   const f = (k: string) => calls.find((c) => c.key === k)!.fields!;
   ok(f("keyframe").at === 0.5 && f("keyframe").video === base.reel, "R the keyframe at Neon's time, from the reel");
@@ -153,24 +184,24 @@ const base = { reel: S("reel.mp4"), face: "F", bodyRefs: ["B1", "B2"], expressio
 const scene = { t: 0.5, clipSeconds: 8, box: null, why: "w", clip: S("clip.mp4") };
 {
   const { calls } = await press({ ...base, resolution: "480p", cutoutModel: "midjourney", scene, keyframe: S("kf.png"), swap: S("swap.png") });
-  ok(seq(calls) === "skip:trim skip:scene skip:sceneCheck skip:keyframe skip:clip skip:depth skip:describe skip:paragraph skip:swapPrompt skip:swaps skip:swapCheck node:cutout node:cleanCut node:motion code:motionCheck code:videoPrompt node:video", `R the cut-out again: ${seq(calls)}`);
+  ok(seq(calls) === "skip:trim skip:scene skip:sceneCheck skip:keyframe skip:clip skip:depth skip:mask skip:room skip:describe skip:paragraph skip:swapPrompt skip:swaps skip:swapCheck node:cutout node:cleanCut node:motion code:motionCheck code:videoPrompt node:video", `R the cut-out again: ${seq(calls)}`);
   const f = (k: string) => calls.find((c) => c.key === k)!.fields!;
   ok(f("cutout").model === "midjourney/v8.2/remove-background" && f("cutout").image === S("swap.png"), "R Midjourney V8.2 cuts the reused swap out");
   ok(f("video").resolution === "480p" && f("video").duration === 8, "R 480p, the reused clip's length");
 }
 {
   const { calls } = await press({ ...base, scene, keyframe: S("kf.png"), swap: S("swap.png"), cutout: S("cut.png"), motion: "Changed motion.\nOverall: x" });
-  ok(seq(calls) === "skip:trim skip:scene skip:sceneCheck skip:keyframe skip:clip skip:depth skip:describe skip:paragraph skip:swapPrompt skip:swaps skip:swapCheck skip:cutout node:cleanCut skip:motion skip:motionCheck code:videoPrompt node:video", `R Make the video again: only Wan (${seq(calls)})`);
+  ok(seq(calls) === "skip:trim skip:scene skip:sceneCheck skip:keyframe skip:clip skip:depth skip:mask skip:room skip:describe skip:paragraph skip:swapPrompt skip:swaps skip:swapCheck skip:cutout node:cleanCut skip:motion skip:motionCheck code:videoPrompt node:video", `R Make the video again: only Wan (${seq(calls)})`);
   ok(String(calls.find((c) => c.key === "video")!.fields!.prompt).includes("Changed motion."), "R the changed motion script in the video prompt");
 }
 {
   const { calls } = await press({ ...base, scene, keyframe: S("kf2.png"), keyframeAt: 3.2 });
-  ok(seq(calls).startsWith("skip:trim skip:scene skip:sceneCheck skip:keyframe skip:clip node:depth node:describe"), `R a new keyframe: the swap from the start on it (${seq(calls)})`);
+  ok(seq(calls).startsWith("skip:trim skip:scene skip:sceneCheck skip:keyframe skip:clip node:depth node:mask node:room node:describe"), `R a new keyframe: the swap from the start on it (${seq(calls)})`);
   ok(calls.find((c) => c.key === "depth")!.fields!.image === S("kf2.png"), "R the new keyframe's depth map");
 }
 {
-  const { calls } = await press({ ...base, scene, keyframe: S("kf.png"), depth: S("d.png"), paragraph: "Changed words." });
-  ok(seq(calls).startsWith("skip:trim skip:scene skip:sceneCheck skip:keyframe skip:clip skip:depth skip:describe code:paragraph code:swapPrompt map:swaps code:swapCheck node:cutout"), `R a changed paragraph: Seedream and the cut-out (${seq(calls)})`);
+  const { calls } = await press({ ...base, scene, keyframe: S("kf.png"), depth: S("d.png"), mask: S("m.png"), room: S("room.png"), paragraph: "Changed words." });
+  ok(seq(calls).startsWith("skip:trim skip:scene skip:sceneCheck skip:keyframe skip:clip skip:depth skip:mask skip:room skip:describe code:paragraph code:swapPrompt map:swaps code:swapCheck node:cutout"), `R a changed paragraph: Seedream and the cut-out (${seq(calls)})`);
   ok(String(calls.find((c) => c.key === "swaps")!.fields!.prompt).includes("Changed words."), "R the changed paragraph in the swap prompt");
 }
 ok(givenScene({ t: 1, clipSeconds: 30, clip: "c" })?.clipSeconds === 14 && givenScene({ t: 1 }) === null && givenScene(null) === null, "R a reel's read given back: whole or not at all, at most 14 s");
@@ -179,7 +210,7 @@ ok(givenScene({ t: 1, clipSeconds: 30, clip: "c" })?.clipSeconds === 14 && given
 const reel = { url: S("reel.mp4"), kind: "video" as const, label: "@aria · reel", from: "Trending" };
 const her = { face: "F", bust: "B1", body: "B2" };
 const body = videoSwapBody({ id: "1", reel, characterId: "c", her, expressions: "E", quality: "720p", cutout: "bria", stop: true, seconds: 8.04 });
-ok(JSON.stringify(body.inputs) === JSON.stringify({ reel: reel.url, characterId: "c", face: "F", bodyRefs: ["B1", "B2"], expressions: "E", resolution: "720p", cutoutModel: "bria" }), "B the inputs");
+ok(JSON.stringify(body.inputs) === JSON.stringify({ reel: reel.url, characterId: "c", face: "F", bodyRefs: ["B1", "B2"], expressions: "E", resolution: "720p", match: "pose", cutoutModel: "bria" }), "B the inputs (VM1: Pose unless picked)");
 ok(body.stopAfter === "videoPrompt" && videoSwapBody({ ...{ id: "1", reel, characterId: "c", her, expressions: "E", quality: "720p", cutout: "bria", seconds: 8 }, stop: false }).stopAfter === undefined, "B ticked = stopAfter videoPrompt (KP3: stop before the video); unticked = straight through");
 ok(body.studio.model === CHARACTER_SWAP_VIDEO && body.studio.pictures[0].kind === "video" && body.studio.settings.quality === "720p" && body.note === "Studio · Character swap · video", "B the stamp and the note");
 const again = videoSwapBody({ id: "2", reel, characterId: "c", her, expressions: "E", quality: "480p", cutout: "midjourney", stop: false, seconds: 8, reuse: { scene, swap: S("swap.png") }, from: { runId: "r0", no: 3 } });
@@ -217,8 +248,10 @@ const upToCut = (): StepView[] => [
   stepV("cutout", "done", { url: S("cut.png") }, { usd: 0.02 }),
   stepV("cleanCut", "done", { url: S("clean.png") }),
 ];
+// these fixtures are version-1 runs (no `match`, no mask / room step: the reel's words); VM1's version 2 is read below
+const v1Inputs = Object.fromEntries(Object.entries(body.inputs).filter(([k]) => k !== "match"));
 const run = (status: RunView["status"], steps: StepView[], stop = true): Pick<RunView, "status" | "steps" | "inputs" | "error" | "stopAfter" | "studio"> => ({
-  status, steps, inputs: body.inputs, error: status === "failed" ? "The run failed." : null, stopAfter: stop && status === "paused" ? "cutout" : null,
+  status, steps, inputs: v1Inputs, error: status === "failed" ? "The run failed." : null, stopAfter: stop && status === "paused" ? "cutout" : null,
   studio: { ...body.studio, swapVideo: { ...body.studio.swapVideo, stop } } as unknown as Record<string, unknown>,
 });
 const stopped = videoTryOf(run("paused", [...upToCut(), stepV("motion", "pending"), stepV("motionCheck", "pending"), stepV("videoPrompt", "pending"), stepV("video", "pending")]));
@@ -226,13 +259,30 @@ ok(stopped.status === "stopped" && stopped.steps.map((x) => x.name).join(" · ")
 ok(stopped.steps[0].line === "At 0:00.50 · picked by Neon" && stopped.steps[1].line === "Character swap · 4 steps" && stopped.steps[2].line === "Bria RMBG 2.0 · $0.02", `V the lines: ${stopped.steps.map((x) => x.line).join(" | ")}`);
 ok(stopped.steps[2].state === "check" && stopped.steps[3].state === "waiting" && stopped.steps[3].line === "Neon writes it from the reel" && stopped.steps[4].line === "Wan 3.0 Prime · 720p · 0:08", "V the cut-out to check; Motion prompt and Video waiting");
 ok(usd(stopped.total) === "$0.18" && stopped.progress === 1 && stopped.cutout === S("cut.png") && stopped.video === null, `V ≈ ${usd(stopped.total)} so far, every step up to the gate done`);
-const samV = videoTryOf({ ...run("paused", upToCut()), inputs: { ...body.inputs, cutoutModel: "sam" } });
+{
+  // VM1: a version-2 run (its `match`, both maps): the Room only row shows in Pose too; Use this map = a new try with the
+  // other match, both maps reused, Neon and the swap again (one swap, one video)
+  const v2Steps = upToCut().flatMap((x) => (x.key === "depth" ? [x, stepV("mask", "done", { url: S("m.png") }, { usd: 0.0055 }), stepV("room", "done", { url: S("room.png") })] : [x]));
+  const v2 = videoTryOf({ ...run("paused", [...v2Steps, stepV("motion", "pending")]), inputs: body.inputs });
+  ok(v2.bothMaps && v2.match === "pose" && v2.inner.steps.map((x) => x.key).join(",") === "source,depth,room,paragraph,swap" && v2.inner.steps[2].url === S("room.png") && v2.steps[1].line === "Character swap · Pose match", `VM1 a version-2 try: both maps shown, Pose used (${v2.steps[1].line})`);
+  const nb = videoNext(v2, { match: "body" })!;
+  ok(nb.button === "Swap again" && nb.match === "body" && nb.reuse.depth === S("d.png") && nb.reuse.mask === S("m.png") && nb.reuse.room === S("room.png") && !nb.reuse.paragraph && !nb.reuse.swap && nb.stop && usd(nb.usd) === "$0.11",
+    `VM1 Use this map (Body): both maps reused, the meta prompt, the swap and the cut-out again ≈ ${usd(nb.usd)} — ${nb.line}`);
+  ok(videoNext(v2, { match: "pose" })!.button === "Make the video" && videoNext(v2, {})!.match === "pose", "VM1 its own map changes nothing; a new try keeps the try's match");
+  const npar = videoNext(v2, { paragraph: "Changed." })!;
+  ok(npar.reuse.depth === S("d.png") && npar.reuse.room === S("room.png") && npar.reuse.mask === S("m.png"), "VM1 a changed paragraph reuses both maps");
+  const nd = videoNext(v2, { depthAgain: true })!;
+  ok(!nd.reuse.depth && !nd.reuse.room && nd.reuse.mask === S("m.png"), "VM1 the depth map again: the room-only map made again from it, the mask reused");
+  const vb = videoSwapBody({ id: "2", reel, characterId: "c", her, expressions: "E", quality: "720p", match: "body", cutout: "sam", stop: true, seconds: 8 });
+  ok(vb.inputs.match === "body" && (vb.studio.settings as Record<string, unknown>).match === "body", "VM1 the press sends and stamps its match");
+}
+const samV = videoTryOf({ ...run("paused", upToCut()), inputs: { ...v1Inputs, cutoutModel: "sam" } });
 ok(samV.cutout === S("clean.png") && samV.steps[2].state === "check" && samV.steps[2].line.startsWith("SAM 3 · "), `V a SAM 3 try shows the cut-out, not the mask: ${samV.steps[2].line}`);
 {
   // 12-02: what SAM 3 cuts out is editable: her gender's word by default ("person" with no character); a changed word = Cut out again
   ok(samPromptFor("woman") === "woman" && samPromptFor("man") === "man" && samPromptFor(undefined) === "person", "S SAM 3's default: her gender's word, person with none");
   ok(samV.samPrompt === "woman", "S a try sent before the box existed reads woman (what SAM was asked)");
-  const asked = videoTryOf({ ...run("paused", upToCut()), inputs: { ...body.inputs, cutoutModel: "sam", samPrompt: "man" } });
+  const asked = videoTryOf({ ...run("paused", upToCut()), inputs: { ...v1Inputs, cutoutModel: "sam", samPrompt: "man" } });
   ok(asked.samPrompt === "man", "S the try reads what SAM was asked");
   const n = videoNext(samV, { samPrompt: "  woman with the bag " })!;
   ok(n.button === "Again" && n.samPrompt === "woman with the bag" && n.reuse.swap === S("swap.png") && !n.reuse.cutout && n.stop && n.line === "SAM 3 looks for “woman with the bag”.", `S a changed word: the cut-out again on the same swap (${n.line})`);
@@ -241,7 +291,7 @@ ok(samV.cutout === S("clean.png") && samV.steps[2].state === "check" && samV.ste
   ok(bs.button === "Again" && bs.cutout === "sam" && bs.samPrompt === "girl", "S a word on a Bria try: SAM 3 cuts it out again with it");
   const b1 = videoSwapBody({ id: "9", reel, characterId: "c", her, expressions: "E", quality: "720p", cutout: "sam", samPrompt: " man ", stop: true, seconds: 8 });
   const b2 = videoSwapBody({ id: "9", reel, characterId: "c", her, expressions: "E", quality: "720p", cutout: "bria", samPrompt: "man", stop: true, seconds: 8 });
-  ok(b1.inputs.samPrompt === "man" && !("samPrompt" in b2.inputs), "S sent with SAM 3 only");
+  ok(b1.inputs.samPrompt === "man" && b2.inputs.samPrompt === "man", "S sent with every try (VM1: SAM 3 also finds her in the keyframe for the room-only map)");
   ok(definition.inputs.some((i) => i.key === "samPrompt" && i.required === false), "S the outline takes samPrompt");
 }
 {
@@ -296,7 +346,7 @@ ok(!oldTry.clean && nOld.button === "Make the video" && !nOld.resume && nOld.reu
 const nq = videoNext(stopped, { quality: "480p" })!;
 ok(nq.button === "Make the video" && !nq.resume && usd(nq.usd) === "$0.54" && nq.reuse.cutout === S("cut.png") && nq.quality === "480p" && !nq.stop, `C another quality: a new try reusing up to the cut-out, ≈ ${usd(nq.usd)}`);
 const nk = videoNext(stopped, { keyframe: { url: S("kf2.png"), at: 3.2 } })!;
-ok(nk.button === "Swap again" && `≈ ${usd(nk.usd)}` === "≈ $0.11" && nk.reuse.keyframe === S("kf2.png") && nk.reuse.keyframeAt === 3.2 && !!nk.reuse.scene && !nk.reuse.swap && nk.stop, "C a new keyframe: Swap again ≈ $0.11 (SAM 3 cuts it out, 12-02), it stops at the swap again");
+ok(nk.button === "Swap again" && `≈ ${usd(nk.usd)}` === "≈ $0.12" && nk.reuse.keyframe === S("kf2.png") && nk.reuse.keyframeAt === 3.2 && !!nk.reuse.scene && !nk.reuse.swap && nk.stop, "C a new keyframe: Swap again ≈ $0.12 (both maps, VM1; SAM 3 cuts it out, 12-02), it stops at the swap again");
 const np = videoNext(stopped, { paragraph: "Changed words." })!;
 ok(np.button === "Swap again" && usd(np.usd) === "$0.059" && !np.approx && np.reuse.paragraph === "Changed words." && np.reuse.depth === S("d.png") && np.line === "The meta prompt's result changed. The swap and the cut-out run again.", `C a change inside the swap: Swap again ${usd(np.usd)}`); // MP1 repin
 const nc = videoNext(stopped, { cutoutAgain: true })!;
@@ -316,14 +366,14 @@ ok(dq.button === "Make the video again" && usd(dq.usd) === "$0.49" && dq.reuse.m
 const dp = videoNext(done, { paragraph: "Changed." })!;
 ok(dp.button === "Swap again" && usd(dp.usd) === "$1.07" && dp.reuse.motion === MOTION && !dp.stop, "C a swap change after the video: swap, cut-out and the video (the reel's motion kept)");
 const f0 = videoNext(failedV, {})!;
-ok(f0.button === "Try again" && !!f0.reuse.scene && f0.reuse.keyframe === S("kf.png") && !f0.reuse.swap && f0.stop && `≈ ${usd(f0.usd)}` === "≈ $0.16", `C Try it again reuses the finished steps: ≈ ${usd(f0.usd)}`);
+ok(f0.button === "Try again" && !!f0.reuse.scene && f0.reuse.keyframe === S("kf.png") && !f0.reuse.swap && f0.stop && `≈ ${usd(f0.usd)}` === "≈ $0.17", `C Try it again reuses the finished steps: ≈ ${usd(f0.usd)}`);
 ok(videoNext(runningV, {}) === null, "C nothing while it runs");
 
 // ── P ──
-ok(usd(swapPartUsd()) === "$0.11" && usd(toSwapUsd("bria")) === "$0.18" && usd(toSwapUsd()) === "$0.16" && usd(makeVideoUsd(8, "720p")) === "$1.06" && usd(wanUsd(8, "720p")) === "$1.01", "P the parts: ≈ $0.11 swap, ≈ $0.18 to Bria's cut-out (SAM 3's ≈ $0.16), ≈ $1.06 the video, $1.01 Wan");
-ok(usd(generateUsd({ stop: true, seconds: 8, quality: "720p", tries: 1 , cutout: "bria" })!) === "$0.23" && usd(generateUsd({ stop: false, seconds: 8.04, quality: "720p", tries: 1 , cutout: "bria" })!) === "$1.23", "P Generate ticked (up to Wan's prompt) ≈ $0.23 · unticked ≈ $1.23 (8 s at 720p)");
-ok(usd(generateUsd({ stop: false, seconds: 8, quality: "480p", tries: 2 , cutout: "bria" })!) === "$1.43" && generateUsd({ stop: false, seconds: null, quality: "720p", tries: 1 }) === null, "P 480p × 2 tries; no length = no price");
-ok(usd(generateUsd({ stop: false, seconds: 11, quality: "720p", tries: 1 , cutout: "bria" })!) === "$1.61", "P an 11 s reel ≈ $1.61 (the menu's ≈ $1.60, the brief's figure)");
+ok(usd(swapPartUsd()) === "$0.11" && usd(toSwapUsd("bria")) === "$0.18" && usd(toSwapUsd()) === "$0.17" && usd(makeVideoUsd(8, "720p")) === "$1.06" && usd(wanUsd(8, "720p")) === "$1.01", "P the parts: ≈ $0.11 swap (both maps, VM1), ≈ $0.18 to Bria's cut-out (SAM 3's ≈ $0.17), ≈ $1.06 the video, $1.01 Wan");
+ok(usd(generateUsd({ stop: true, seconds: 8, quality: "720p", tries: 1 , cutout: "bria" })!) === "$0.23" && usd(generateUsd({ stop: false, seconds: 8.04, quality: "720p", tries: 1 , cutout: "bria" })!) === "$1.24", "P Generate ticked (up to Wan's prompt) ≈ $0.23 · unticked ≈ $1.24 (8 s at 720p)");
+ok(usd(generateUsd({ stop: false, seconds: 8, quality: "480p", tries: 2 , cutout: "bria" })!) === "$1.44" && generateUsd({ stop: false, seconds: null, quality: "720p", tries: 1 }) === null, "P 480p × 2 tries; no length = no price");
+ok(usd(generateUsd({ stop: false, seconds: 11, quality: "720p", tries: 1 , cutout: "bria" })!) === "$1.62", "P an 11 s reel ≈ $1.62 (the menu's ≈ $1.60, the brief's figure)");
 ok(VIDEO_PRICES.wan["720p"] === 0.126 && VIDEO_PRICES.wan["480p"] === 0.061 && VIDEO_PRICES.cutout.bria === 0.02, "P the rates");
 ok(clock(0.5, true) === "0:00.50" && clock(8) === "0:08" && clock(63.2) === "1:03", "P the clock");
 const custom = readFileSync("src/components/studio/play/engineCustom.tsx", "utf8");
@@ -366,9 +416,9 @@ ok(/<SwapPics\s+video=\{videoSwapOn\}/.test(studioPage) && !/SwapVideoBlock/.tes
   // the price: each reel its own length, summed, × tries
   const want = generateUsd({ stop: false, seconds: 8, quality: "720p", tries: 2 })! + generateUsd({ stop: false, seconds: 11.2, quality: "720p", tries: 2 })! + generateUsd({ stop: false, seconds: 5, quality: "720p", tries: 2 })!;
   const got = bk.bulkVideoUsd({ stop: false, seconds: [8, 11.2, 5], quality: "720p", tries: 2 })!;
-  ok(Math.abs(got - want) < 1e-9 && usd(got) === "$7.32", `K the price: per reel (its own length) summed × tries — 8 s + 11 s + 5 s, 2 tries, unticked ≈ ${usd(got)}`);
-  ok(usd(bk.bulkVideoUsd({ stop: true, seconds: [8, 11.2, 5], quality: "720p", tries: 1 })!) === "$0.63" && bk.bulkVideoUsd({ stop: false, seconds: [8, null], quality: "720p", tries: 1 }) === null && bk.bulkVideoUsd({ stop: true, seconds: [], quality: "720p", tries: 1 }) === null,
-    "K ticked (SAM 3, up to Wan's prompt): 3 × ≈ $0.21 = $0.63; a reel's length not read = no price; no reel = no price");
+  ok(Math.abs(got - want) < 1e-9 && usd(got) === "$7.35", `K the price: per reel (its own length) summed × tries — 8 s + 11 s + 5 s, 2 tries, unticked ≈ ${usd(got)}`);
+  ok(usd(bk.bulkVideoUsd({ stop: true, seconds: [8, 11.2, 5], quality: "720p", tries: 1 })!) === "$0.65" && bk.bulkVideoUsd({ stop: false, seconds: [8, null], quality: "720p", tries: 1 }) === null && bk.bulkVideoUsd({ stop: true, seconds: [], quality: "720p", tries: 1 }) === null,
+    "K ticked (SAM 3, up to Wan's prompt): 3 × ≈ $0.22 = $0.65; a reel's length not read = no price; no reel = no price");
   ok(generateWords(null, 6) === "Generate 6" && generateWords(null, 1) === "Generate" && generateWords({ done: 2, of: 6 }, 6) === "Sending 2/6" && countOf(6, "try", "tries") === "6 tries" && countOf(1, "reel") === "1 reel" && countOf(3, "reel") === "3 reels",
     "K Generate says how many tries a press makes; on its way how far it is; the count \"3 reels\"");
   ok(SWAP_BULK_MAX === 20, "K the cap: 20 reels a press (× 4 tries = 80 runs)");
@@ -433,7 +483,7 @@ ok(/<SwapPics\s+video=\{videoSwapOn\}/.test(studioPage) && !/SwapVideoBlock/.tes
   ok(JSON.stringify(waitingPicksOf([{ ...refused, id: "a" } as RunView, undefined])) === '["a"]', "KP the tries waiting for a pick");
   const pd = pickNext(done, 4);
   ok(pd.button === "Swap again" && !pd.stop && pd.reuse.motion === MOTION && !!pd.reuse.scene && pd.reuse.keyframeAt === 4, "KP Pick another frame on a made try: Swap again, then the video");
-  const handPicked = videoTryOf({ ...run("paused", [...upToCut(), stepV("motion", "pending")]), inputs: { ...body.inputs, keyframeAt: 0.5 } });
+  const handPicked = videoTryOf({ ...run("paused", [...upToCut(), stepV("motion", "pending")]), inputs: { ...v1Inputs, keyframeAt: 0.5 } });
   ok(handPicked.steps[0].line === "At 0:00.50 · picked by you", `KP a hand pick's line: ${handPicked.steps[0].line}`);
   ok(keyframeTrouble('Step "sceneCheck": Left out: her face is not visible at the keyframe. x') === "Neon skipped it: no clear face" && keyframeTrouble("Left out: filmed only from behind") === "Neon skipped it: filmed only from behind", "KP the plain lines");
   // a cancelled run: the rows it cancelled are not red, the first not done says Cancelled
@@ -442,7 +492,7 @@ ok(/<SwapPics\s+video=\{videoSwapOn\}/.test(studioPage) && !/SwapVideoBlock/.tes
   const cn = videoNext(cancelled, {})!;
   ok(cn.button === "Carry on" && cn.line === "Cancelled at Swap. Nothing after it ran." && cn.reuse.keyframe === S("kf.png"), `KP Carry on from where it stopped: ${cn.line}`);
   // a hand pick cancelled before its frame was taken keeps its time
-  const early = videoTryOf({ ...run("cancelled", [stepV("trim", "done", { url: S("trim.mp4") }), stepV("scene", "cancelled")]), inputs: { ...body.inputs, keyframeAt: 2.5 } });
+  const early = videoTryOf({ ...run("cancelled", [stepV("trim", "done", { url: S("trim.mp4") }), stepV("scene", "cancelled")]), inputs: { ...v1Inputs, keyframeAt: 2.5 } });
   ok(videoNext(early, {})!.reuse.keyframeAt === 2.5, "KP Carry on keeps the time picked by hand");
   ok(!failedV.steps[1].line.startsWith("Step "), "KP a failed step's reason without the engine's prefix");
 }

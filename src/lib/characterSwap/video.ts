@@ -17,8 +17,8 @@ import { herMissing, swapTryOf, usd, type HerThree, type SwapReuse, type SwapTry
 import type { RunView, StepView, WorkflowDefinition } from "@/lib/workflows/types";
 import { REEL_MAX_SECONDS, REEL_NEON } from "@/lib/reels/definition";
 import { SWAP_VIDEO_REFUSAL } from "@/lib/studio/source";
-import { DEFAULT_CUTOUT, SWAP_VIDEO_CUTOUTS, SWAP_VIDEO_GATE, SWAP_VIDEO_MAX_SECONDS, isCutoutKey, type CutoutKey } from "./videoDefinition";
-import { SAM_PROMPT_MAX, samPromptOf } from "./templates";
+import { DEFAULT_CUTOUT, SWAP_VIDEO_CUTOUTS, SWAP_VIDEO_GATE, SWAP_VIDEO_MAX_SECONDS, VIDEO_MATCH_DEFAULT, isCutoutKey, type CutoutKey } from "./videoDefinition";
+import { MATCH_WORDS, SAM_PROMPT_MAX, readMatch, samPromptOf, type SwapMatch } from "./templates";
 
 /** the engine's id in the Video Studio's draft and stamps (its "-video" ending files it in the Video Studio: studioKindOf) */
 export const CHARACTER_SWAP_VIDEO = "custom:character-swap-video";
@@ -33,14 +33,16 @@ export const isVideoQuality = (v: unknown): v is VideoQuality => v === "480p" ||
 export const VIDEO_PRICES = {
   neon: 0.05,
   depth: 0.002,
+  /** VM1: SAM 3's mask of the keyframe (the room-only map; made on every run) */
+  sam: 0.0055,
   swap: 0.054,
   cutout: { sam: 0.0055, bria: 0.02, midjourney: 0.086 } as Record<CutoutKey, number>,
   wan: { "480p": 0.061, "720p": 0.126 } as Record<VideoQuality, number>,
 } as const;
 /** the reel's seconds as the run sends them: whole seconds, 2 to 14 (the reel recipe's sceneCheck). Pure. */
 export const clipSecondsOf = (seconds: number): number => Math.max(2, Math.min(SWAP_VIDEO_MAX_SECONDS, Math.round(seconds)));
-/** the swap of section 4 on the frame: Neon's paragraph + the depth map + Seedream (≈ $0.11) */
-export const swapPartUsd = (): number => VIDEO_PRICES.neon + VIDEO_PRICES.depth + VIDEO_PRICES.swap;
+/** the swap of section 4 on the frame: Neon's paragraph + both maps (VM1: the depth map, SAM 3's room-only map) + Seedream (≈ $0.11) */
+export const swapPartUsd = (): number => VIDEO_PRICES.neon + VIDEO_PRICES.depth + VIDEO_PRICES.sam + VIDEO_PRICES.swap;
 /** Generate with the box ticked: the keyframe (Neon) + the swap + the cut-out */
 export const toSwapUsd = (cutout: CutoutKey = DEFAULT_CUTOUT): number => VIDEO_PRICES.neon + swapPartUsd() + VIDEO_PRICES.cutout[cutout];
 /** the video alone: the seconds × the rate */
@@ -73,9 +75,13 @@ export function clock(s: number, decimals = false): string {
 }
 
 // ── the bar ──
-export type VideoSwapSettings = { quality: VideoQuality };
-export const VIDEO_SWAP_DEFAULTS: VideoSwapSettings = { quality: "720p" };
-export const readVideoSwapSettings = (v: Record<string, unknown> | undefined): VideoSwapSettings => ({ quality: isVideoQuality(v?.quality) ? v.quality : VIDEO_SWAP_DEFAULTS.quality });
+/** VM1: `match` = which map (and meta prompt) the swap uses; both maps are made either way, one video */
+export type VideoSwapSettings = { quality: VideoQuality; match: SwapMatch };
+export const VIDEO_SWAP_DEFAULTS: VideoSwapSettings = { quality: "720p", match: VIDEO_MATCH_DEFAULT };
+export const readVideoSwapSettings = (v: Record<string, unknown> | undefined): VideoSwapSettings => ({
+  quality: isVideoQuality(v?.quality) ? v.quality : VIDEO_SWAP_DEFAULTS.quality,
+  match: readMatch(v?.match, VIDEO_SWAP_DEFAULTS.match),
+});
 /** the tick, kept per person (localStorage, as the prompt's height is): its key */
 export const stopKey = (who: string) => `studio-play:v1:video:swap-stop:${who || "me"}`;
 /** KP1: the tick "Neon picks the keyframe" (off by default: a press asks for each reel's keyframe first), kept per person */
@@ -160,6 +166,8 @@ export type VideoSwapRequest = {
   her: HerThree;
   expressions: string;
   quality: VideoQuality;
+  /** VM1: the map the swap uses (both are made); none = Pose */
+  match?: SwapMatch;
   cutout: CutoutKey;
   /** what SAM 3 cuts out (sent with the SAM cut-out only): her gender's word by default, edited on the try */
   samPrompt?: string;
@@ -189,8 +197,10 @@ export function videoSwapBody(r: VideoSwapRequest): { id: string; inputs: Record
       bodyRefs: [r.her.bust, r.her.body].filter(Boolean),
       expressions: r.expressions,
       resolution: r.quality,
+      match: r.match ?? VIDEO_MATCH_DEFAULT,
       cutoutModel: r.cutout,
-      ...(r.cutout === "sam" && r.samPrompt?.trim() ? { samPrompt: r.samPrompt.trim().slice(0, SAM_PROMPT_MAX) } : {}),
+      // VM1: SAM 3 also finds the woman in the keyframe for the room-only map — the same words
+      ...(r.samPrompt?.trim() ? { samPrompt: r.samPrompt.trim().slice(0, SAM_PROMPT_MAX) } : {}),
       ...(r.look ? { look: r.look } : {}),
       ...(typeof r.keyframeAt === "number" ? { keyframeAt: r.keyframeAt } : {}),
       ...Object.fromEntries(reused.map((k) => [k, reuse[k]])),
@@ -200,7 +210,7 @@ export function videoSwapBody(r: VideoSwapRequest): { id: string; inputs: Record
       model: CHARACTER_SWAP_VIDEO,
       prompt: "",
       pictures: [{ url: r.reel.url, kind: "video", label: r.reel.label, from: r.reel.from }],
-      settings: { quality: r.quality },
+      settings: { quality: r.quality, match: r.match ?? VIDEO_MATCH_DEFAULT },
       characterId: r.characterId,
       template: null,
       edited: false,
@@ -247,8 +257,12 @@ export type VideoTryView = {
   /** KP1: why the keyframe waits for a hand pick, in plain words; null = it does not */
   pick: string | null;
   steps: VideoStep[];
-  /** Swap's four steps (the Image Studio's try, on the keyframe) */
+  /** Swap's four steps (the Image Studio's try, on the keyframe; VM1: five — the Room only row — in a version-2 run) */
   inner: SwapTryView;
+  /** VM1: the map (and meta prompt) its swap used — a version-1 run's is Pose */
+  match: SwapMatch;
+  /** VM1: a version-2 run — both maps made, Body or Pose to pick on the Depth map / Room only rows */
+  bothMaps: boolean;
   total: number;
   progress: number;
   failed: { step: VideoStep; reason: string } | null;
@@ -289,7 +303,7 @@ const isObjV = (v: unknown): v is Record<string, unknown> => !!v && typeof v ===
 const s = (v: unknown): string => (typeof v === "string" ? v : "");
 const n = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 /** the run's own steps in order: the share done is the real share (up to the gate when it stops there) */
-const ORDER = ["trim", "scene", "sceneCheck", "keyframe", "clip", "depth", "describe", "paragraph", "swapPrompt", "swaps", "swapCheck", "cutout", "cleanCut", "motion", "motionCheck", "videoPrompt", "video"];
+const ORDER = ["trim", "scene", "sceneCheck", "keyframe", "clip", "depth", "mask", "room", "describe", "paragraph", "swapPrompt", "swaps", "swapCheck", "cutout", "cleanCut", "motion", "motionCheck", "videoPrompt", "video"];
 
 /** a run of Character swap · video as the try's steps. Pure. */
 export function videoTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "error" | "stopAfter" | "studio">): VideoTryView {
@@ -334,19 +348,21 @@ export function videoTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "
 
   // the swap: the Image Studio's four steps, on the keyframe
   const swapGiven = s(inputs.swap);
-  const swap0 = swapTryOf({ status: view.status === "paused" ? "done" : view.status, steps: view.steps, inputs: { ...inputs, place: keyframeUrl ?? "" }, error: view.error }, 1, { label: at !== null ? `At ${clock(at, true)}` : "The keyframe", from: "" });
-  // MP1: its Meta prompt as the reel's describe step sent it (the reel's words with her look, the frame, no instructions)
-  // — the picture swap's template stood in before, so the try showed, and wrote again with, words this run never sent
+  // VM1: a version-2 run has its `match` (Pose by default) and both maps (the Room only row shows whatever the match)
+  const v2 = typeof inputs.match === "string";
+  const swap0 = swapTryOf({ status: view.status === "paused" ? "done" : view.status, steps: view.steps, inputs: { ...inputs, place: keyframeUrl ?? "" }, error: view.error }, 1, { label: at !== null ? `At ${clock(at, true)}` : "The keyframe", from: "" }, { bothMaps: v2 });
+  // MP1: a version-1 run's Meta prompt as the reel's describe step sent it (the reel's words with her look, the frame, no
+  // instructions); a version-2 run's is the Image Studio's (the match's template, read by swapTryOf)
   const described = step("describe")?.inputs;
   const reelCall = isObjV(described) && Array.isArray(described.parts) ? described : null;
   const reelAsked = (reelCall ? (reelCall.parts as unknown[]).filter(isObjV).map((x) => s(x.text)).filter(Boolean).join("\n") : "") || neonDescribe(readLook(inputs.look));
-  const inner0: SwapTryView = { ...swap0, asked: reelAsked, system: "", neon: reelCall ?? swap0.neon, neonSaw: keyframeUrl ? [keyframeUrl] : [] };
+  const inner0: SwapTryView = v2 ? swap0 : { ...swap0, asked: reelAsked, system: "", neon: reelCall ?? swap0.neon, neonSaw: keyframeUrl ? [keyframeUrl] : [] };
   // a swap given back (the cut-out or the video made again): its four steps were not run here
   const inner: SwapTryView = swapGiven
-    ? { ...inner0, status: "done", result: swapGiven, failed: null, progress: 1, steps: inner0.steps.map((x) => (x.key === "source" ? x : x.key === "swap" ? { ...x, state: "reused", url: swapGiven, line: "Seedream 5.5 Edit · reused" } : { ...x, state: "reused", line: `${x.key === "depth" ? "Depth Anything V2" : "Gemini 4 Neon"} · reused` })) }
+    ? { ...inner0, status: "done", result: swapGiven, failed: null, progress: 1, steps: inner0.steps.map((x) => (x.key === "source" ? x : x.key === "swap" ? { ...x, state: "reused", url: swapGiven, line: "Seedream 5.5 Edit · reused" } : { ...x, state: "reused", line: `${x.key === "depth" ? "Depth Anything V2" : x.key === "room" ? "SAM 3" : "Gemini 4 Neon"} · reused` })) }
     : inner0;
   const swapUrl = swapGiven || s(step("swapCheck")?.outputs?.urls && (step("swapCheck")!.outputs!.urls as unknown[]).find((u) => typeof u === "string")) || inner.result || null;
-  const sw = swapGiven ? { state: "reused" as VideoStepState, failed: undefined } : joint(["depth", "describe", "paragraph", "swapPrompt", "swaps", "swapCheck"]);
+  const sw = swapGiven ? { state: "reused" as VideoStepState, failed: undefined } : joint(["depth", ...(v2 ? ["mask", "room"] : []), "describe", "paragraph", "swapPrompt", "swaps", "swapCheck"]);
   const swState = afterEnd(sw.state);
   const swUsd = swapGiven ? 0 : inner.total;
 
@@ -381,13 +397,14 @@ export function videoTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "
   const line = (state: VideoStepState, ok: string, failed: StepView | undefined, waiting: string, reused: string) =>
     state === "failed" ? reasonOf(failed) : state === "reused" ? reused : state === "running" ? "Running" : state === "waiting" ? waiting : ok;
   const len = seconds !== null ? ` · ${clock(seconds)}` : "";
+  const swapLine = v2 ? `${SWAP_VIDEO_NAME} · ${MATCH_WORDS[inner.match].name}` : `${SWAP_VIDEO_NAME} · 4 steps`;
   const cutName = SWAP_VIDEO_CUTOUTS[cutoutKey].name;
   const steps: VideoStep[] = [
     {
       key: "keyframe", name: VIDEO_STEP_NAMES.keyframe, state: kfState, url: keyframeUrl, text: null, usd: sceneUsd,
       line: pick ?? line(kfState, at !== null ? `At ${clock(at, true)} · ${byHand ? "picked by you" : "picked by Neon"}` : byHand ? "Picked by you" : "Picked by Neon", kf.failed, byHand && at !== null ? `At ${clock(at, true)} · picked by you` : "Neon picks it from the reel", at !== null ? `At ${clock(at, true)} · ${byHand ? "picked by you" : "picked by Neon"}` : "Reused"),
     },
-    { key: "swap", name: VIDEO_STEP_NAMES.swap, state: swState, url: swapUrl, text: null, usd: swUsd, line: line(swState, `${SWAP_VIDEO_NAME} · 4 steps`, sw.failed, `${SWAP_VIDEO_NAME} · 4 steps`, `${SWAP_VIDEO_NAME} · reused`) },
+    { key: "swap", name: VIDEO_STEP_NAMES.swap, state: swState, url: swapUrl, text: null, usd: swUsd, line: line(swState, swapLine, sw.failed, swapLine, `${SWAP_VIDEO_NAME} · reused`) },
     {
       key: "cutout", name: VIDEO_STEP_NAMES.cutout, state: cutState, url: cutoutUrl, text: null, usd: cutUsd,
       line: line(cutState === "check" ? "done" : cutState, `${cutName} · ${usd(cutUsd || VIDEO_PRICES.cutout[cutoutKey])}`, cutStep, cutName, `${cutName} · reused`),
@@ -417,7 +434,8 @@ export function videoTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "
   // the real share of the run's steps done (up to the gate when it stops there)
   const gate = view.stopAfter && ORDER.includes(view.stopAfter) ? view.stopAfter : SWAP_VIDEO_GATE;
   const stop = !!stamp?.stop || !!view.stopAfter;
-  const want = stop && status !== "done" ? ORDER.slice(0, ORDER.indexOf(gate) + 1) : ORDER;
+  const order = v2 ? ORDER : ORDER.filter((k) => k !== "mask" && k !== "room");
+  const want = stop && status !== "done" ? order.slice(0, order.indexOf(gate) + 1) : order;
   const doneKeys = want.filter((k) => {
     const r = step(k);
     return r && (r.status === "done" || r.status === "skipped");
@@ -466,6 +484,8 @@ export function videoTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "
     pick,
     steps,
     inner,
+    match: inner.match,
+    bothMaps: v2,
     total: sceneUsd + swUsd + cutUsd + moUsd + vidUsd,
     progress: doneKeys.length / want.length,
     failed: pick || view.status === "cancelled" ? null : failedStep ? { step: failedStep, reason: failedStep.line } : status === "failed" ? { step: steps[4], reason: view.error ?? "The run failed." } : null,
@@ -526,6 +546,7 @@ export function pickNext(t: VideoTryView, at: number): VideoNext {
     line: `Keyframe at ${clock(time, true)}, picked by you. The swap and the cut-out run${made || !stop ? ", then the video" : ""}.`,
     reuse,
     quality: t.quality,
+    match: t.match,
     cutout: DEFAULT_CUTOUT,
     samPrompt: t.samPrompt,
     stop,
@@ -547,6 +568,8 @@ export type VideoEdit = {
   paragraph?: string;
   prompt?: string;
   depthAgain?: true;
+  /** VM1: the other map picked (Use this map) */
+  match?: SwapMatch;
   cutoutAgain?: true;
   cutout?: CutoutKey;
   /** what SAM 3 cuts out */
@@ -567,6 +590,8 @@ export type VideoNext = {
   /** the new try's reuse, its quality and cut-out model, and whether it stops at the swap */
   reuse: VideoReuse;
   quality: VideoQuality;
+  /** VM1: the new try's match (the try's own unless the other map was picked) */
+  match: SwapMatch;
   cutout: CutoutKey;
   samPrompt: string;
   stop: boolean;
@@ -590,7 +615,17 @@ export function videoNext(t: VideoTryView, edit: VideoEdit): VideoNext | null {
   const motion = edit.motion !== undefined && edit.motion.trim() !== t.motion.trim();
   const samPrompt = edit.samPrompt?.trim().slice(0, SAM_PROMPT_MAX) || t.samPrompt;
   const samChanged = cutout === "sam" && samPrompt !== t.samPrompt;
-  const out = (o: Omit<VideoNext, "quality" | "cutout" | "samPrompt" | "resume"> & { resume?: boolean }): VideoNext => ({ quality, cutout, samPrompt, resume: false, ...o });
+  const match = edit.match ?? t.match;
+  const out = (o: Omit<VideoNext, "quality" | "cutout" | "samPrompt" | "resume" | "match"> & { resume?: boolean }): VideoNext => ({ quality, match, cutout, samPrompt, resume: false, ...o });
+  // VM1: the maps a new swap on the same keyframe reuses (the room-only map only with its depth map; the mask either way)
+  const depthOf = t.inner.steps.find((x) => x.key === "depth");
+  const roomOf = t.inner.steps.find((x) => x.key === "room");
+  const made2 = (x: typeof depthOf) => !!x?.url && (x.state === "done" || x.state === "reused");
+  const maps = (again: boolean): VideoReuse => ({
+    ...(made2(depthOf) && !again ? { depth: depthOf!.url! } : {}),
+    ...(t.bothMaps && t.inner.mask ? { mask: t.inner.mask } : {}),
+    ...(t.bothMaps && made2(depthOf) && made2(roomOf) && !again ? { room: roomOf!.url! } : {}),
+  });
   // a new keyframe (the Keyframe tool's "Put it in Try n"): the swap on it from the start (its depth map, Neon's
   // paragraph, Seedream) and the cut-out run again; the reel's read is kept
   if (edit.keyframe && edit.keyframe.url !== t.keyframe) {
@@ -605,17 +640,26 @@ export function videoNext(t: VideoTryView, edit: VideoEdit): VideoNext | null {
       line: `A new keyframe. The swap and the cut-out run again${made ? ", then the video" : ""}.`,
     });
   }
+  // VM1: the other map picked — both maps are reused; Neon writes again with that match's meta prompt (Body match: her
+  // bust and body too), then the swap and the cut-out (and the video, once one was made)
+  if (edit.match && edit.match !== t.match) {
+    const reuse: VideoReuse = { ...base, ...maps(false), ...(made && t.reuse.motion ? { motion: t.reuse.motion } : {}) };
+    return out({
+      button: "Swap again", usd: VIDEO_PRICES.neon + VIDEO_PRICES.swap + VIDEO_PRICES.cutout[cutout] + (made ? wan : 0), approx: true, reuse, stop: !made,
+      line: `${edit.match === "body" ? "The room-only map" : "The depth map"} (${MATCH_WORDS[edit.match].name}). The meta prompt, the swap and the cut-out run again${made ? ", then the video" : ""}.`,
+    });
+  }
   // a change inside the swap: the swap and the cut-out run again (and the video, once one was made; the motion prompt is
   // the reel's and is kept)
   if (edit.depthAgain || para || prompt) {
-    const depth = t.inner.steps.find((x) => x.key === "depth")?.url ?? undefined;
     const reuse: VideoReuse = {
       ...base,
-      ...(depth && !edit.depthAgain ? { depth } : {}),
+      ...maps(!!edit.depthAgain),
       ...(prompt ? { prompt: edit.prompt!.trim() } : { paragraph: (edit.paragraph ?? t.inner.paragraph).trim() || undefined }),
       ...(made && t.reuse.motion ? { motion: t.reuse.motion } : {}),
     };
     const what = edit.depthAgain ? "The depth map, the swap and the cut-out run again" : "The swap and the cut-out run again";
+    // the depth map again: the room-only map is made again from it (SAM 3's mask is reused)
     const usdV = (edit.depthAgain ? VIDEO_PRICES.depth : 0) + VIDEO_PRICES.swap + VIDEO_PRICES.cutout[cutout] + (made ? wan : 0);
     return out({
       button: "Swap again", usd: usdV, approx: false, reuse, stop: !made,

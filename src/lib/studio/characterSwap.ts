@@ -324,7 +324,9 @@ const stateOf = (st: StepView | undefined): SwapStepState =>
 export const runMatch = (inputs: Record<string, unknown>): SwapMatch => readMatch(inputs.match, "pose");
 
 /** a run of Character swap, at one take (1-based), as the try's steps. `source` = its picture's stamp. Pure. */
-export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "error">, take: number, source: Pick<StudioPic, "label" | "from"> | null): SwapTryView {
+/** `bothMaps` (VM1, the video swap): the run makes the depth map AND the room-only map whatever its match, so the Room
+ *  only row shows in Pose match too (the map the swap used is the match's) */
+export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "error">, take: number, source: Pick<StudioPic, "label" | "from"> | null, opts: { bothMaps?: boolean } = {}): SwapTryView {
   const step = (key: string) => view.steps.find((x) => x.key === key && x.mapIndex === null);
   const child = view.steps.find((x) => x.key === "swaps" && x.mapIndex === take - 1);
   const inputs = isObjV(view.inputs) ? view.inputs : {};
@@ -376,7 +378,7 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
   const steps: SwapStep[] = [
     { key: "source", name: NAMES.source, line: sourceLine(source), note: null, state: "done", url: s(inputs.place) || null, text: null, usd: 0 },
     { key: "depth", name: NAMES.depth, line: line(depthState, `Depth Anything V2 · ${usd(depthUsd || SWAP_PRICES.depth)}`, depthStep, "Depth Anything V2 · reused"), note: null, state: depthState, url: depthUrl, text: null, usd: depthUsd },
-    ...(body
+    ...(body || opts.bothMaps
       ? [{ key: "room" as const, name: NAMES.room, line: line(roomState, `SAM 3 · ${usd(maskUsd || SWAP_PRICES.sam)}`, m === "failed" ? maskStep : roomStep, "SAM 3 · reused"), note: null, state: roomState, url: roomUrl, text: null, usd: maskUsd }]
       : []),
     {

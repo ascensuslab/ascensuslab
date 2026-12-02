@@ -21,7 +21,9 @@
 
 import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { DownloadButton, Icon, Seg } from "@/components/blueprints/bits";
-import { SWAP_PRICES, usd, writeAgainAskedDefinition, type SwapStepKey } from "@/lib/studio/characterSwap";
+import { SWAP_PRICES, usd, writeAgainAskedDefinition, writeAgainDefinition, type SwapStepKey } from "@/lib/studio/characterSwap";
+import { MATCH_WORDS, type SwapMatch } from "@/lib/characterSwap/templates";
+import { swapTemplateName } from "@/lib/studio/helper";
 import { NEON_MOTION } from "@/lib/reels/prompts";
 import { MOTION_TEMPLATE_NAME } from "@/lib/studio/helper";
 import {
@@ -36,7 +38,7 @@ import { ToolIcon } from "../toolIcons";
 import { DragTile } from "../source/SourcePane";
 import { posterUrlOf } from "@/lib/poster";
 import { StagePic, StepRow } from "../swap/SwapTry";
-import { MetaPromptStep, StageSwitch, SwapPromptView, WanPromptView, sentLabels, useMetaPrompt } from "../swap/MetaPromptStep";
+import { LOOK_LABELS, MATCH_LINES, MetaPromptStep, StageSwitch, SwapPromptView, WanPromptView, sentLabels, useMetaPrompt } from "../swap/MetaPromptStep";
 
 export type SwapVideoTryProps = {
   no: number;
@@ -188,7 +190,7 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
   const prompt = edit.prompt ?? t.inner.prompt;
   const motion = edit.motion ?? t.motion;
   const differs =
-    (!!edit.keyframe && edit.keyframe.url !== t.keyframe) || !!edit.depthAgain || (edit.paragraph !== undefined && edit.paragraph.trim() !== t.inner.paragraph.trim()) ||
+    (!!edit.keyframe && edit.keyframe.url !== t.keyframe) || !!edit.depthAgain || (!!edit.match && edit.match !== t.match) || (edit.paragraph !== undefined && edit.paragraph.trim() !== t.inner.paragraph.trim()) ||
     (edit.prompt !== undefined && edit.prompt.trim() !== t.inner.prompt.trim()) || (edit.cutout !== undefined && edit.cutout !== t.cutoutKey) ||
     (cutoutKey === "sam" && !!edit.samPrompt?.trim() && edit.samPrompt.trim() !== t.samPrompt) ||
     (made && ((edit.motion !== undefined && edit.motion.trim() !== t.motion.trim()) || quality !== t.quality)) ||
@@ -212,9 +214,13 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
   };
   // Write with this: Neon alone with the meta prompt as edited, on the keyframe (the reel's describe call: reasoning on,
   // instructions only when typed); its words land in Swap's Result as the draft
+  // VM1: a version-2 try's is the Image Studio's call (the match's template, her bust and body in Body match)
   const writeWith = (m: { system: string; ask: string }) => {
     if (!t.keyframe) return;
-    void mp.write(m, writeAgainAskedDefinition(m.ask.trim() ? m.ask : t.inner.asked, t.keyframe, m.system), (text) => setEdit((e) => ({ ...e, paragraph: text })));
+    const definition = t.bothMaps
+      ? writeAgainDefinition(t.inner.neon, m.ask.trim() !== t.inner.asked.trim() ? m.ask : null, m.system.trim() !== t.inner.system.trim() ? m.system : null)
+      : writeAgainAskedDefinition(m.ask.trim() ? m.ask : t.inner.asked, t.keyframe, m.system);
+    void mp.write(m, definition, (text) => setEdit((e) => ({ ...e, paragraph: text })));
   };
 
   // ── the stage ──
@@ -277,10 +283,10 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
       stage = (
         <MetaPromptStep
           onZoom={p.onZoom}
-          looks={t.keyframe ? [{ url: t.keyframe, label: "The frame" }] : []}
-          matchLine={null}
+          looks={t.bothMaps ? t.inner.neonSaw.map((url, i) => ({ url, label: i === 0 ? "The frame" : (LOOK_LABELS[i] ?? "") })) : t.keyframe ? [{ url: t.keyframe, label: "The frame" }] : []}
+          matchLine={t.bothMaps ? MATCH_LINES[t.match] : null}
           base={{ system: t.inner.system, ask: t.inner.asked }}
-          template={null}
+          template={t.bothMaps ? swapTemplateName(t.match) : null}
           characterId={p.view?.inputs.characterId}
           runLook={p.view?.inputs.look}
           meta={mp.meta}
@@ -297,7 +303,7 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
       stage = (
         <SwapPromptView
           onZoom={p.onZoom}
-          sent={t.inner.sent.flatMap((url, i) => (url ? [{ url, label: sentLabels(false)[i] ?? "" }] : []))}
+          sent={t.inner.sent.flatMap((url, i) => (url ? [{ url, label: sentLabels(t.match === "body")[i] ?? "" }] : []))}
           base={t.inner.prompt}
           value={prompt}
           onChange={(v) => setEdit((e) => ({ ...e, prompt: v }))}
@@ -310,6 +316,7 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
       );
     } else if (innerPick === "source") stage = pic(t.keyframe, "The frame to reproduce");
     else if (innerPick === "depth") stage = pic(t.inner.steps[1].url, "The depth map");
+    else if (innerPick === "room") stage = pic(t.inner.steps.find((x) => x.key === "room")?.url ?? null, "The room-only depth map");
     else stage = t.swap ? pic(t.swap, `${p.characterName ?? "Her"}, remade from the frame`) : progressFrame;
     // Swap's swap step, its prompt written: Picture | Prompt on the stage
     if (innerPick === "swap" && t.inner.prompt) stage = <StageSwitch prompt={promptOnStage} onPick={setPromptOnStage}>{stage}</StageSwitch>;
@@ -349,14 +356,29 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
   // ── what belongs to the picked step ──
   let below = null;
   if (inner) {
+    // VM1: both maps are made; the one the swap used says so, the other can be picked (the meta prompt, the swap and the
+    // cut-out run again with it)
+    const mapPick = (m: SwapMatch, url: string | null | undefined) => {
+      if (!t.bothMaps) return null;
+      const want = edit.match ?? t.match;
+      if (t.match === m && want === m) return <span className="cs-sentn">Used for this swap · {MATCH_WORDS[m].name}</span>;
+      return (
+        <button type="button" className={`bp-hbtn st-again${want === m ? " on" : ""}`} disabled={running || !url} onClick={() => setEdit((e) => ({ ...e, match: want === m ? undefined : m }))} title={`Swap again with this map: ${MATCH_WORDS[m].name}`}>
+          {ToolIcon.again(12)} Use this map · {MATCH_WORDS[m].name}
+        </button>
+      );
+    };
     if (innerPick === "depth") {
       below = (
         <div className="st-infosec">
+          {mapPick("pose", t.inner.steps[1].url)}
           <button type="button" className={`bp-hbtn st-again${edit.depthAgain ? " on" : ""}`} disabled={running || !t.inner.steps[1].url} onClick={() => setEdit((e) => ({ ...e, depthAgain: e.depthAgain ? undefined : true }))}>
             {ToolIcon.again(12)} Again <span className="pr">{usd(SWAP_PRICES.depth)}</span>
           </button>
         </div>
       );
+    } else if (innerPick === "room") {
+      below = <div className="st-infosec">{mapPick("body", t.inner.steps.find((x) => x.key === "room")?.url)}</div>;
     }
   } else if (pick === "cutout") {
     below = (

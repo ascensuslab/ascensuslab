@@ -999,6 +999,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
             <CarouselFoot c={carousel} onGenerate={() => void generate()} />
           ) : videoSwapOn ? (
             <SwapVideoFoot
+              match={vswap.settings.match}
+              onMatch={vswap.setMatch}
               quality={vswap.settings.quality}
               onQuality={vswap.setQuality}
               stop={vswap.stop}
