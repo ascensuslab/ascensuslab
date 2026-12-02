@@ -1167,8 +1167,9 @@ check("the Video template is the raw one, ONE Gemini call: measure → character
 // RL1 (2026-11-30): the reel recipe runs its own outline (src/lib/reels/workflow.ts), not a built-in — reels:golden checks it;
 // CSW1 (2026-12-01): Character swap likewise (src/lib/characterSwap/definition.ts) — character-swap:golden checks it;
 // CSW4 (2026-12-01): Character swap · video likewise (src/lib/characterSwap/videoDefinition.ts) — character-swap-video:golden
+// 12-02: the Cut-out tool's SAM 3 likewise (src/lib/studio/samCutout.ts) — character-swap-video:golden checks it
 check("every built-in recipe runs its built-in's outline (slug + version); a new run of builtin:<slug> takes it (each item's in a batch) — not a saved copy, not another version; an unsaved one-step definition takes `one`",
-  Object.values(RECIPES).filter((r) => r.slug !== "one" && r.slug !== "reel" && r.slug !== "character-swap" && r.slug !== "character-swap-video").length === Object.keys(BUILTINS).length &&
+  Object.values(RECIPES).filter((r) => r.slug !== "one" && r.slug !== "reel" && r.slug !== "character-swap" && r.slug !== "character-swap-video" && r.slug !== "sam-cutout").length === Object.keys(BUILTINS).length &&
   Object.entries(BUILTINS).every(([k, d]) => RECIPES[k]?.outline.slug === d.slug && RECIPES[k].outline.version === d.version &&
     recipeForNewRun({ id: null, slug: `builtin:${d.slug}`, version: d.version }) === RECIPES[k]) &&
   recipeForNewRun({ id: idOf("99999999", 1), slug: "video", version: BUILTINS.video.version }) === null &&

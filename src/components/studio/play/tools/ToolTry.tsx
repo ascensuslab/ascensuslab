@@ -134,6 +134,7 @@ export default function ToolTry(p: ToolTryProps) {
     } else if ((tool === "cutout" || tool === "depth") && view?.input) {
       t.openTool(tool, { url: view.input.input.url, kind: "image", label: "Picture", from: `Try ${no}` });
       t.setModel(tool, view.input.model);
+      if (tool === "cutout" && view.input.samPrompt) t.setSamPrompt(view.input.samPrompt);
     } else if (tool === "neon" && helperStamp) {
       t.helper.restore(helperStamp);
       t.openTool("neon", helperStamp.pictures[0] ?? { url: "", kind: "image", label: "", from: "" });

@@ -15,6 +15,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CharacterWithAssets } from "@/lib/characters";
 import { DEFAULT_CUTOUT } from "@/lib/characterSwap/videoDefinition";
+import { samPromptFor } from "@/lib/characterSwap/templates";
 import { SWAP_BULK_MAX, bulkFull, herThree, type HerThree } from "@/lib/studio/characterSwap";
 import { picUsed, readStudioStamp, type StudioDraft, type StudioPic } from "@/lib/studio/play";
 import {
@@ -80,11 +81,11 @@ export function useSwapVideoViews(ids: readonly string[]): { byId: Record<string
   return { byId, refresh, set };
 }
 
-/** POST /api/studio/swap/video → null when the run is on its way, else why not (a missing key opens its dialog); `made` false = the
+/** POST /api/studio/swap/video (or another system route of the Studio: `path`) → null when the run is on its way, else why not (a missing key opens its dialog); `made` false = the
  *  route refused it (a 4xx answer: every refusal comes before the run's row), so no run has that id */
-export async function startVideoSwap(body: Record<string, unknown>): Promise<{ why: string; made: boolean } | null> {
+export async function startVideoSwap(body: Record<string, unknown>, path = "/api/studio/swap/video"): Promise<{ why: string; made: boolean } | null> {
   try {
-    const res = await fetch("/api/studio/swap/video", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(withSession(body)) });
+    const res = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(withSession(body)) });
     const b = (await res.json().catch(() => null)) as { error?: string; missing?: unknown; status?: string; steps?: { error?: string | null }[] } | null;
     if (!res.ok) {
       const missing = Array.isArray(b?.missing) ? (b.missing.filter((x) => typeof x === "string") as ProviderId[]) : [];
@@ -219,7 +220,7 @@ export function useSwapVideo({ on, draft, setDraft, character, herSwap, add, dro
     if (!draft) return;
     const bodies = videoPressBodies(
       reels.map((reel, i) => ({ reel, seconds: secondsOf(reel.url) ?? null, keyframeAt: times ? pickedAt(times[i], secondsOf(reel.url) ?? null) : null })),
-      { characterId: draft.characterId!, her, expressions: expressions!, quality: settings.quality, cutout: DEFAULT_CUTOUT, stop },
+      { characterId: draft.characterId!, her, expressions: expressions!, quality: settings.quality, cutout: DEFAULT_CUTOUT, samPrompt: samPromptFor(character?.gender), stop },
       tries,
       () => crypto.randomUUID(),
     );
@@ -262,6 +263,7 @@ export function useSwapVideo({ on, draft, setDraft, character, herSwap, add, dro
         expressions: i.expressions,
         quality: next.quality,
         cutout: next.cutout,
+        samPrompt: next.samPrompt,
         stop: next.stop,
         seconds: sv?.seconds ?? null,
         look: i.look && typeof i.look === "object" ? (i.look as Record<string, string>) : null,

@@ -16,6 +16,7 @@ import { herMissing, swapTryOf, usd, type HerThree, type SwapReuse, type SwapTry
 import type { RunView, StepView } from "@/lib/workflows/types";
 import { SWAP_VIDEO_REFUSAL } from "@/lib/studio/source";
 import { DEFAULT_CUTOUT, SWAP_VIDEO_CUTOUTS, SWAP_VIDEO_GATE, SWAP_VIDEO_MAX_SECONDS, isCutoutKey, type CutoutKey } from "./videoDefinition";
+import { SAM_PROMPT_MAX, samPromptOf } from "./templates";
 
 /** the engine's id in the Video Studio's draft and stamps (its "-video" ending files it in the Video Studio: studioKindOf) */
 export const CHARACTER_SWAP_VIDEO = "custom:character-swap-video";
@@ -154,6 +155,8 @@ export type VideoSwapRequest = {
   expressions: string;
   quality: VideoQuality;
   cutout: CutoutKey;
+  /** what SAM 3 cuts out (sent with the SAM cut-out only): her gender's word by default, edited on the try */
+  samPrompt?: string;
   stop: boolean;
   /** the reel's length as read in the browser (the try's Video row before the run reads it) */
   seconds: number | null;
@@ -180,6 +183,7 @@ export function videoSwapBody(r: VideoSwapRequest): { id: string; inputs: Record
       expressions: r.expressions,
       resolution: r.quality,
       cutoutModel: r.cutout,
+      ...(r.cutout === "sam" && r.samPrompt?.trim() ? { samPrompt: r.samPrompt.trim().slice(0, SAM_PROMPT_MAX) } : {}),
       ...(r.look ? { look: r.look } : {}),
       ...(typeof r.keyframeAt === "number" ? { keyframeAt: r.keyframeAt } : {}),
       ...Object.fromEntries(reused.map((k) => [k, reuse[k]])),
@@ -243,6 +247,8 @@ export type VideoTryView = {
   failed: { step: VideoStep; reason: string } | null;
   quality: VideoQuality;
   cutoutKey: CutoutKey;
+  /** what SAM 3 was asked to cut out ("woman" for a try sent before it was editable) */
+  samPrompt: string;
   /** its outline has the cleanCut step (made after 12-01 ~14:53Z): continued, Wan gets the clean cut-out */
   clean: boolean;
   /** the clip's seconds (the run's read, else the bar's), null = not known yet */
@@ -424,6 +430,7 @@ export function videoTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "
     failed: pick || view.status === "cancelled" ? null : failedStep ? { step: failedStep, reason: failedStep.line } : status === "failed" ? { step: steps[4], reason: view.error ?? "The run failed." } : null,
     quality,
     cutoutKey,
+    samPrompt: samPromptOf(inputs.samPrompt),
     clean: !!step("cleanCut"),
     seconds,
     at,
@@ -475,6 +482,7 @@ export function pickNext(t: VideoTryView, at: number): VideoNext {
     reuse,
     quality: t.quality,
     cutout: t.cutoutKey,
+    samPrompt: t.samPrompt,
     stop,
     resume: false,
   };
@@ -496,6 +504,8 @@ export type VideoEdit = {
   depthAgain?: true;
   cutoutAgain?: true;
   cutout?: CutoutKey;
+  /** what SAM 3 cuts out */
+  samPrompt?: string;
   motion?: string;
   quality?: VideoQuality;
 };
@@ -510,6 +520,7 @@ export type VideoNext = {
   reuse: VideoReuse;
   quality: VideoQuality;
   cutout: CutoutKey;
+  samPrompt: string;
   stop: boolean;
   /** Make the video on a stopped try with nothing changed: continue its run (no new try) */
   resume: boolean;
@@ -526,7 +537,9 @@ export function videoNext(t: VideoTryView, edit: VideoEdit): VideoNext | null {
   const para = edit.paragraph !== undefined && edit.paragraph.trim() !== t.inner.paragraph.trim();
   const prompt = edit.prompt !== undefined && edit.prompt.trim() !== t.inner.prompt.trim();
   const motion = edit.motion !== undefined && edit.motion.trim() !== t.motion.trim();
-  const out = (o: Omit<VideoNext, "quality" | "cutout" | "resume"> & { resume?: boolean }): VideoNext => ({ quality, cutout, resume: false, ...o });
+  const samPrompt = edit.samPrompt?.trim().slice(0, SAM_PROMPT_MAX) || t.samPrompt;
+  const samChanged = cutout === "sam" && samPrompt !== t.samPrompt;
+  const out = (o: Omit<VideoNext, "quality" | "cutout" | "samPrompt" | "resume"> & { resume?: boolean }): VideoNext => ({ quality, cutout, samPrompt, resume: false, ...o });
   // a new keyframe (the Keyframe tool's "Put it in Try n"): the swap on it from the start (its depth map, Neon's
   // paragraph, Seedream) and the cut-out run again; the reel's read is kept
   if (edit.keyframe && edit.keyframe.url !== t.keyframe) {
@@ -559,11 +572,11 @@ export function videoNext(t: VideoTryView, edit: VideoEdit): VideoNext | null {
     });
   }
   // the cut-out again, or with another model
-  if (edit.cutoutAgain || cutout !== t.cutoutKey) {
+  if (edit.cutoutAgain || cutout !== t.cutoutKey || samChanged) {
     const reuse: VideoReuse = { ...base, ...(t.reuse.swap ? { swap: t.reuse.swap } : {}), ...(made && t.reuse.motion ? { motion: t.reuse.motion } : {}) };
     return out({
       button: made ? "Cut out again" : "Again", usd: VIDEO_PRICES.cutout[cutout] + (made ? wan : 0), approx: false, reuse, stop: !made,
-      line: `${cutout !== t.cutoutKey ? `Cut out with ${SWAP_VIDEO_CUTOUTS[cutout].name}` : "The cut-out runs again"}${made ? ", then the video" : ""}.`,
+      line: `${cutout !== t.cutoutKey ? `Cut out with ${SWAP_VIDEO_CUTOUTS[cutout].name}${cutout === "sam" ? `, looking for “${samPrompt}”` : ""}` : samChanged ? `SAM 3 looks for “${samPrompt}”` : "The cut-out runs again"}${made ? ", then the video" : ""}.`,
     });
   }
   const upToCut: VideoReuse = { ...base, ...(t.reuse.swap ? { swap: t.reuse.swap } : {}), ...(t.reuse.cutout ? { cutout: t.reuse.cutout } : {}) };

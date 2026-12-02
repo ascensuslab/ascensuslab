@@ -12,6 +12,7 @@
 // MS1 (2026-12-02): Match is a set — a press sends one run per picture per match picked (Body and Pose both = two runs
 // a picture, each with Tries takes); Generate counts and prices them all.
 
+import { samPromptFor } from "@/lib/characterSwap/templates";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { readModelInfo } from "@/lib/models/readInfo";
 import { SWAP_MODEL } from "@/lib/characterSwap/definition";
@@ -94,7 +95,7 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
     if (blocked) return toast({ kind: "err", title: "Not sent", detail: blocked });
     const look = readStoredLook(character?.settings?.look);
     const given = sized.map((x) => ({ place: x.place, size: x.size! }));
-    const base = { characterId: draft.characterId!, her, tries, settings, look };
+    const base = { characterId: draft.characterId!, her, tries, settings, look, samPrompt: samPromptFor(character?.gender) };
     const bodies = swapPressBodies(given, base, () => crypto.randomUUID());
     setSending({ done: 0, of: bodies.length });
     try {
@@ -142,6 +143,7 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
         // the run's own match (a run of version 1 had none: Pose)
         settings: (({ quality, shape }) => ({ quality, shape, match: runMatch(i) }))(readSwapSettings(st?.settings)),
         look: readStoredLook(i.look),
+        ...(typeof i.samPrompt === "string" ? { samPrompt: i.samPrompt } : {}),
         reuse,
         from: { runId: view.id, take, no },
       }),

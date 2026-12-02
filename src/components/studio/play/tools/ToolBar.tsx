@@ -209,6 +209,19 @@ export function ToolFoot({ t, onAdd }: { t: ToolsApi; onAdd: () => void }) {
           <Seg label="Cut out with" value={t.td.cutout.model} options={IMAGE_TOOL_SPEC.cutout.models.map((m) => ({ value: m.id, label: m.name }))} onPick={(id) => t.setModel("cutout", id)} />
         </div>
       ) : null}
+      {k === "cutout" && t.sam ? (
+        <label className="tl-setr tl-sam">
+          <span className="l">What SAM 3 cuts out</span>
+          <input
+            type="text"
+            value={t.td.cutout.samPrompt ?? t.samDefault}
+            maxLength={200}
+            placeholder={t.samDefault}
+            onChange={(e) => t.setSamPrompt(e.target.value)}
+            aria-label="What SAM 3 cuts out"
+          />
+        </label>
+      ) : null}
       {k === "neon" ? <NeonFoot t={t} onAdd={onAdd} /> : null}
       <button type="button" className="bp-gen tl-go" onClick={t.press} disabled={!!t.blocked} title={t.blocked ?? (k === "keyframe" ? "The frame at full size, on our server (free)" : k === "draw" ? "The picture with its marks, at full size, on our storage (free)" : k === "neon" ? "On your OpenRouter key" : "On your Atlas key")}>
         {(k === "keyframe" && t.busy) || (k === "draw" && t.draw.saving) ? <span className="tl-spin" aria-hidden /> : toolIcon(k, 14)}

@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { readHelperStamp, type HelperStamp } from "@/lib/studio/helper";
 import { readToolStamp, type ToolStamp } from "@/lib/studio/helperTools";
+import { SAM_CUTOUT_STEP } from "@/lib/studio/samCutout";
 
 export type ToolView = {
   id: string;
@@ -24,18 +25,21 @@ export type ToolView = {
 
 const POLL_MS = 2500;
 type RunRow = { id: string; status: string; error: string | null; params: { studio?: unknown } | null };
-type StepRow = { run_id: string; status: string; outputs: Record<string, unknown> | null; error: string | null };
+type StepRow = { run_id: string; key: string; status: string; outputs: Record<string, unknown> | null; error: string | null };
 
 async function readViews(ids: readonly string[]): Promise<Record<string, ToolView>> {
   const sb = createClient();
   const [runs, steps] = await Promise.all([
     sb.from("workflow_runs").select("id, status, error, params").in("id", ids as string[]),
-    sb.from("workflow_steps").select("run_id, status, outputs, error").in("run_id", ids as string[]),
+    sb.from("workflow_steps").select("run_id, key, status, outputs, error").in("run_id", ids as string[]),
   ]);
   if (runs.error) throw new Error(runs.error.message);
   const out: Record<string, ToolView> = {};
   for (const r of (runs.data ?? []) as RunRow[]) {
-    const step = ((steps.data ?? []) as StepRow[]).find((s) => s.run_id === r.id);
+    const mine = ((steps.data ?? []) as StepRow[]).filter((s) => s.run_id === r.id);
+    // SAM 3's Cut-out (12-02) has two steps: the cut-out is the last one's (`cut`), not the mask; a failure is its step's
+    const step = mine.find((s) => s.key === SAM_CUTOUT_STEP) ?? mine[0];
+    const failed = mine.find((s) => s.status === "failed") ?? step;
     const o = step?.outputs ?? {};
     const status = r.status === "done" ? "done" : r.status === "failed" || r.status === "cancelled" ? "failed" : "running";
     out[r.id] = {
@@ -43,7 +47,7 @@ async function readViews(ids: readonly string[]): Promise<Record<string, ToolVie
       status,
       url: typeof o.url === "string" ? o.url : null,
       text: typeof o.text === "string" ? o.text.trim() : null,
-      error: status === "failed" ? (step?.error ?? r.error ?? "The run failed.") : null,
+      error: status === "failed" ? (failed?.error ?? r.error ?? "The run failed.") : null,
       input: readToolStamp(r.params?.studio),
       helper: readHelperStamp((r.params?.studio as { helper?: unknown } | undefined)?.helper),
     };
