@@ -1,6 +1,7 @@
 /* The Carousel engine (CB2, 2026-12-01): the Nano Banana carousel in the Image Studio. The bar reuses Character swap's
    panel (composer.css .cp-*) for her picture and her face; the positions are CR1's rows (carousel.css at 375eb55: the
-   box, the name and what it means, − n +); the try reuses the swap try's side column (swap.css .cs-side, .cs-set*).
+   box, the name and what it means, − n +). The try (CB3, 2026-12-02 "less text more visual"): a grid of pictures, a tap
+   → one big with ‹ › and the dots; no side column.
    DS1 tokens only (docs/DESIGN.md): corners --r-*, heights --h-*, colours --m-*. Loaded by the Image Studio's page. */
 
 /* ── the bar: the positions ── */
@@ -32,17 +33,36 @@
 .cb-line{min-width:0;font-size:12px;line-height:1.35;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cb-line.why{color:var(--m-ink)}
 
-/* ── the try ── */
+/* ── the try: the grid (her picture first, then the slides; no words on a tile), the focus view (one big, ‹ ›, the dots) ── */
+.st-view>.stage.cb-gstage{display:block;overflow-y:auto;overscroll-behavior:contain;padding:16px}
+.cb-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;max-width:978px;margin:0 auto}
+.cb-tile{appearance:none;position:relative;display:block;width:100%;aspect-ratio:3/4;margin:0;padding:0;border:0;border-radius:var(--r-thumb);overflow:hidden;
+  background:var(--m-tile);font:inherit;color:inherit;cursor:pointer}
+.cb-tile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.cb-tile:hover img{filter:brightness(.92)}
+.cb-tile.on,.bp .cb-tile.on:focus-visible{box-shadow:0 0 0 2px var(--m-ink)}
+/* her picture: a hairline and a small picture badge top left */
+.cb-tile.pic::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px var(--m-edge-2);pointer-events:none}
+.cb-tile .cb-badge{position:absolute;left:6px;top:6px;width:22px;height:22px;border-radius:var(--r-thumb);background:rgba(0,0,0,.6);color:#fff;display:flex;
+  align-items:center;justify-content:center}
+/* a slide waiting: her picture ghosted on the skeleton; being made: the sweep along its foot; not made: the empty tile, a × */
+.cb-tile.working img{opacity:.35}
+.cb-tile .cb-tbar{position:absolute;left:10px;right:10px;bottom:10px}
+.cb-tile.failed:not(.on){box-shadow:inset 0 0 0 1px var(--m-edge)}
+.cb-tile .cb-x{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--m-red);opacity:.85}
+.st-view>.stage.cb-fstage{flex-direction:column;gap:12px}
 .cb-big{position:relative}
-.cb-tl{position:absolute;left:10px;top:9px;color:#fff;font-size:11.5px;font-weight:600;text-shadow:0 1px 2px rgba(0,0,0,.6);white-space:nowrap;pointer-events:none}
 .bp-media .cb-ghost{position:absolute;inset:0;opacity:.35}
 .bp-media .cb-ghost img{width:100%;height:100%;object-fit:cover;display:block}
-.cb-setrow .th{width:56px;height:75px}
-.cb-setrow .th .n{left:3px;right:auto;max-width:calc(100% - 6px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:9px}
-.cb-setrow .th.pic{box-shadow:inset 0 0 0 1px var(--m-edge-2)}
-.cb-setrow .th.pic.on,.cb-setrow .th.on{box-shadow:0 0 0 2px var(--m-ink)}
-.cb-setrow .th.failed .x{font-size:9.5px}
-.cb-sentence{font-size:12.5px;line-height:1.5;color:var(--m-ink)}
+.cb-arrow{appearance:none;position:absolute;top:50%;z-index:1;width:32px;height:32px;margin:-16px 0 0;padding:0;border:0;border-radius:var(--r-ctl);
+  background:rgba(0,0,0,.45);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.cb-arrow:hover{background:rgba(0,0,0,.62)}
+.cb-arrow.l{left:10px}
+.cb-arrow.r{right:10px}
+.cb-dots{flex:none;display:flex;flex-wrap:wrap;justify-content:center;gap:5px;max-width:100%}
+.cb-dots>span{width:6px;height:6px;border-radius:50%;background:var(--m-faint);opacity:.5}
+.cb-dots>span.on{background:var(--m-ink);opacity:1}
+.bp-hbtn.cb-gridbtn{flex:none;width:var(--h-ctl);padding:0;justify-content:center}
 /* the Engine menu's pane: its first two notes sit under their heads (a .vp-note goes to the pane's foot by default) */
 .vp-note.cb-in{color:var(--m-ink);margin-top:0;padding-top:4px}
 .vp-note.cb-pnote{margin-top:0;padding-top:2px}
@@ -57,5 +77,12 @@
   .sc-step button{width:34px;font-size:17px}
   .sc-styles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px;row-gap:2px}
   .sc-check .n{width:auto}
-  .cb-setrow .th{width:48px;height:64px}
+  .cb-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+  .st-view>.stage.cb-gstage{padding:12px}
+  .cb-arrow{width:40px;height:40px;margin-top:-20px}
+  .cb-arrow.l{left:6px}
+  .cb-arrow.r{right:6px}
+  /* the header keeps room for its line on a phone: Cancel and Download as their icons (their titles say the words) */
+  .bp-hbtn.cb-ic{flex:none;width:var(--h-ctl);padding:0;justify-content:center}
+  .bp-hbtn.cb-ic .w{display:none}
 }
