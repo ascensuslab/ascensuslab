@@ -1,6 +1,6 @@
 // The right side's sources and the bar's places (CSW2, 2026-12-01 — the Character swap handoff, README 2). PURE.
 //
-// The right side shows Output or a source: Trending · Saved · Her photos · Templates. Something from a source (or a tile
+// The right side shows Output or a source: Trending · Saved · Library · Her photos · Templates. Something from a source (or a tile
 // of Your tries, or a file) gets into the bar by a drag or by + on its tile; it lands in the FIRST place of the bar that
 // takes it. A place is what an engine's bar puts there (Character swap's picture, a plain model's pictures, a tool's
 // input, the video swap's reel): it says, from the item's shape, whether it takes it as it is, as the picture its tile
@@ -11,11 +11,12 @@
 import type { StudioKind, StudioPic } from "@/lib/studio/play";
 
 // ── the switch ──
-export type SourceKey = "output" | "trending" | "saved" | "her" | "templates";
+export type SourceKey = "output" | "trending" | "saved" | "library" | "her" | "templates";
 export const SOURCES: readonly { key: SourceKey; label: string }[] = [
   { key: "output", label: "Output" },
   { key: "trending", label: "Trending" },
   { key: "saved", label: "Saved" },
+  { key: "library", label: "Library" },
   { key: "her", label: "Her photos" },
   { key: "templates", label: "Templates" },
 ];
