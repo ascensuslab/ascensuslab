@@ -7,6 +7,7 @@
 
 import { readMarks, type Mark } from "@/lib/studio/marks";
 import type { StudioPic } from "@/lib/studio/play";
+import { isSessionId } from "@/lib/studio/session";
 
 // ── what is being drawn ──
 export type DrawDraft = { v: 1; input: StudioPic | null; marks: Mark[] };
@@ -44,6 +45,8 @@ export type DrawTry = {
   from: { url: string; label: string; from: string };
   /** how many marks were on it */
   marks: number;
+  /** SS1: the Studio session it was saved in (none = from before sessions) */
+  session?: string | null;
 };
 export const DRAW_TRIES_MAX = 40;
 export const isDrawTry = (id: string) => id.startsWith("draw:");
@@ -56,7 +59,7 @@ export function readDrawTries(v: unknown): DrawTry[] {
       const f = isObj(t.from) ? t.from : null;
       const at = num(t.at);
       if (typeof t.id !== "string" || !isDrawTry(t.id) || !isUrl(t.url) || !f || !isUrl(f.url) || at === null) return [];
-      return [{ id: t.id, at, url: t.url, from: { url: f.url, label: str(f.label, 120), from: str(f.from, 120) }, marks: Math.round(num(t.marks) ?? 0) }];
+      return [{ id: t.id, at, url: t.url, from: { url: f.url, label: str(f.label, 120), from: str(f.from, 120) }, marks: Math.round(num(t.marks) ?? 0), session: isSessionId(t.session) ? t.session : null }];
     })
     .slice(0, DRAW_TRIES_MAX);
 }

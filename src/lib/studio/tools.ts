@@ -8,6 +8,7 @@
 
 import { CUTOUT, DEPTH, type ImageToolSpec } from "@/lib/studio/helperTools";
 import { DEFAULT_MODEL, type StudioPic } from "@/lib/studio/play";
+import { isSessionId } from "@/lib/studio/session";
 
 export type ToolKey = "keyframe" | "cutout" | "depth" | "neon" | "draw";
 export const TOOL_KEYS: readonly ToolKey[] = ["keyframe", "cutout", "depth", "neon", "draw"];
@@ -49,6 +50,8 @@ export type FrameTry = {
   /** the time in the reel, its length (s) */
   time: number;
   length: number;
+  /** SS1: the Studio session it was taken in (none = from before sessions) */
+  session?: string | null;
 };
 export const FRAME_TRIES_MAX = 40;
 export const isFrameTry = (id: string) => id.startsWith("frame:");
@@ -68,7 +71,7 @@ export function readFrameTries(v: unknown): FrameTry[] {
       const at = num(f.at);
       const time = num(f.time);
       if (typeof f.id !== "string" || !isFrameTry(f.id) || !isUrl(f.url) || !r || !isUrl(r.url) || at === null || time === null) return [];
-      return [{ id: f.id, at, url: f.url, reel: { url: r.url, label: str(r.label, 120), from: str(r.from, 120) }, time, length: num(f.length) ?? 0 }];
+      return [{ id: f.id, at, url: f.url, reel: { url: r.url, label: str(r.label, 120), from: str(r.from, 120) }, time, length: num(f.length) ?? 0, session: isSessionId(f.session) ? f.session : null }];
     })
     .slice(0, FRAME_TRIES_MAX);
 }

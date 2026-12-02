@@ -1,0 +1,67 @@
+// Studio sessions (SS1, 2026-12-02 — the owner: "a clean slate whenever you start to work … like chats in an LLM
+// chatbot, you can delete them anytime and it won't do anything"): a session groups the tries of one Studio (Image or
+// Video) so the strip shows only that session's. Purely organisation: a try is a run stamped params.studio.session
+// (the session's id), or a browser try (Keyframe, Draw) carrying `session`; deleting a session removes the grouping
+// only — every run and picture stays in History / All generations. The first session of a Studio is `earlier`: it
+// also holds the tries made before sessions (no stamp). Kept server-side in workflow_presets (lib/studio/sessions.ts).
+// Pure, plus the one piece of browser state: the open session, set by the Studio page while it is on screen, read
+// where a Studio run is sent (`withSession`) or a browser try is made (`openSession`).
+
+import type { StudioKind } from "@/lib/studio/play";
+
+export type StudioSession = {
+  id: string;
+  name: string;
+  studio: StudioKind;
+  /** the first session: it also holds the tries from before sessions */
+  earlier: boolean;
+  at: number;
+};
+/** what the strip reads: one session's tries */
+export type SessionFilter = { id: string; earlier: boolean };
+
+export const SESSION_LIMITS = { count: 60, name: 40 } as const;
+export const SESSION_WORDS = {
+  first: "Session 1",
+  named: (n: number) => `Session ${n}`,
+  add: "New session",
+  empty: "No tries in this session yet. What you make here lands here.",
+  gone: "Session deleted",
+  goneDetail: "Only the grouping went. Its tries stay in History and All generations.",
+} as const;
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const isSessionId = (v: unknown): v is string => typeof v === "string" && UUID_RE.test(v);
+
+/** a run's params.studio.session, else null. Pure. */
+export const sessionOfStamp = (studio: unknown): string | null => {
+  const s = studio && typeof studio === "object" ? (studio as { session?: unknown }).session : null;
+  return isSessionId(s) ? s.toLowerCase() : null;
+};
+/** whether a try with this session belongs in the session shown (no session = from before sessions: the first one). Pure. */
+export const inSession = (tried: string | null | undefined, f: SessionFilter): boolean => (tried ? tried === f.id : f.earlier);
+
+/** the next default name: one past the highest "Session N". Pure. */
+export function nextSessionName(list: readonly { name: string }[]): string {
+  const top = list.reduce((m, s) => Math.max(m, Number(/^Session (\d+)$/.exec(s.name.trim())?.[1] ?? 0)), 0);
+  return SESSION_WORDS.named(Math.max(top, list.length) + 1);
+}
+/** a name as kept: trimmed, capped; empty → null (refused). Pure. */
+export const cleanSessionName = (v: unknown): string | null => {
+  const s = typeof v === "string" ? v.trim().replace(/\s+/g, " ").slice(0, SESSION_LIMITS.name) : "";
+  return s || null;
+};
+
+// ── the open session (browser) ──
+let open: string | null = null;
+/** the Studio page says which session is open (null when it leaves) */
+export const setOpenSession = (id: string | null) => {
+  open = id;
+};
+export const openSession = (): string | null => open;
+/** a Studio run's body with the open session in its stamp (a body without a stamp is not a Studio try: as it is) */
+export function withSession<B extends { studio?: unknown }>(body: B): B {
+  const st = body.studio;
+  if (!open || !st || typeof st !== "object" || Array.isArray(st)) return body;
+  return { ...body, studio: { ...(st as Record<string, unknown>), session: open } };
+}

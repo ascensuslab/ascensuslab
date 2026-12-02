@@ -412,7 +412,7 @@ html.st-resizing,html.st-resizing *{cursor:ns-resize !important;user-select:none
    titles (each keeps its aria-label); Your tries is 172 high — its header 42 (the template filter in it), tiles 9:16, 6
    apart. Scoped to the Image and Video Studio (.st-play). */
 .st-play .bp-scroll{gap:16px}
-.st-play .bp-runs{height:172px;box-sizing:border-box}
+.st-play .bp-runs{height:196px;box-sizing:border-box}
 .st-play .bp-runs .hd{height:42px;min-width:0}
 .st-play .bp-runs .st-tplfilter{min-width:0;padding:0;margin-left:6px}
 .st-play .bp-strip{flex:1;min-height:0;gap:6px;padding:0 16px 14px}
@@ -426,3 +426,21 @@ html.st-resizing,html.st-resizing *{cursor:ns-resize !important;user-select:none
   .st-play .bp-strip{flex:none}
   .st-play .bp-try{height:104px}
 }
+
+/* SS1 (2026-12-02) · sessions: tabs in Your tries' header (the template filter's pills), + a new one, × on a hovered or
+   open tab, a double-click renames; an empty session says so in the strip. The strip a little taller (172 → 196). */
+.st-sess{display:flex;align-items:center;gap:4px;min-width:0;flex:0 1 auto;overflow-x:auto;scrollbar-width:none;margin-left:6px}
+.st-sess::-webkit-scrollbar{display:none}
+.st-sesstab{position:relative;flex:none;display:flex;align-items:center;height:26px;border-radius:var(--r-ctl);color:var(--m-mute)}
+.st-sesstab>button{appearance:none;border:0;margin:0;background:transparent;font:inherit;font-size:12.5px;font-weight:500;color:inherit;cursor:pointer;height:100%;padding:0 10px;border-radius:var(--r-ctl);white-space:nowrap}
+.st-sesstab:hover{color:var(--m-ink);background:var(--m-glass-2)}
+.st-sesstab.on{background:var(--m-btn);color:var(--m-on-btn)}
+.st-sesstab .x{appearance:none;border:0;background:transparent;color:inherit;cursor:pointer;display:none;width:18px;height:18px;padding:0;margin:0 4px 0 -6px;font-size:14px;line-height:1;opacity:.7}
+.st-sesstab .x:hover{opacity:1}
+.st-sesstab:hover .x,.st-sesstab.on .x{display:block}
+.st-sessname{flex:none;height:26px;box-sizing:border-box;padding:0 10px;border:0;border-radius:var(--r-ctl);font:inherit;font-size:12.5px;font-weight:500;background:var(--m-glass-2);color:var(--m-ink);box-shadow:inset 0 0 0 1px var(--m-edge-2);outline:none;min-width:6ch;max-width:24ch}
+.st-sessadd{appearance:none;flex:none;width:26px;height:26px;padding:0;margin:0;border:0;border-radius:var(--r-ctl);background:transparent;font:inherit;font-size:16px;line-height:1;color:var(--m-mute);cursor:pointer;box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+.st-sessadd:hover{color:var(--m-ink);background:var(--m-glass-2)}
+.st-sessadd:disabled{opacity:.5;cursor:default}
+.st-play .bp-runs .hd>b{flex:none}
+.st-sessempty{margin:auto 0;padding:0 2px;font-size:12.5px;color:var(--m-mute);align-self:center}

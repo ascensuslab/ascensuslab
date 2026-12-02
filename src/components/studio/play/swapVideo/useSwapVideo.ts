@@ -27,6 +27,7 @@ import type { StudioTry } from "../useStudioRuns";
 import { useMediaSize } from "../useMediaSize";
 import { toolRows } from "../engineCustom";
 import { useTeam } from "@/lib/useTeam";
+import { withSession } from "@/lib/studio/session";
 
 const POLL_MS = 4_000;
 /** a run that will not move by itself: ended, or stopped at the swap */
@@ -78,7 +79,7 @@ export function useSwapVideoViews(ids: readonly string[]): { byId: Record<string
  *  route refused it (a 4xx answer: every refusal comes before the run's row), so no run has that id */
 export async function startVideoSwap(body: Record<string, unknown>): Promise<{ why: string; made: boolean } | null> {
   try {
-    const res = await fetch("/api/studio/swap/video", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const res = await fetch("/api/studio/swap/video", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(withSession(body)) });
     const b = (await res.json().catch(() => null)) as { error?: string; missing?: unknown; status?: string; steps?: { error?: string | null }[] } | null;
     if (!res.ok) {
       const missing = Array.isArray(b?.missing) ? (b.missing.filter((x) => typeof x === "string") as ProviderId[]) : [];
