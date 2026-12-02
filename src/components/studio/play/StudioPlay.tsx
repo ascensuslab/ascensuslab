@@ -17,8 +17,8 @@
 // put that picture in the carousel, and then in the carousel you select different positions you want"): the Carousel
 // engine is the Nano Banana carousel (lib/studio/carouselEngine.ts, play/carousel/): ONE picture of her in the bar, her
 // face, the positions (CR1's seven styles and counts); one press = one builtin:carousel run, a try of the strip whose
-// slides show in plan order with the Carousel section (Download carousel, Again). "Use in Carousel" on a finished
-// Character swap or picture try puts it in the Carousel's place. A Trending carousel's hand-off (?engine=character-swap&
+// slides show in plan order with the Carousel section (Download carousel, Again). The tries' Next row (Use as a picture · Use in Carousel · Cut-out · Make a video) is
+// gone (the owner, 12-02: "nobody will use this"). A Trending carousel's hand-off (?engine=character-swap&
 // carousel=<id>&for=) puts the post's slides in Character swap's place, in order (swap first, then Carousel). CB1's
 // Carousel (one swap per slide) is gone; its runs read as Character swap tries.
 
@@ -35,7 +35,7 @@ import { readModelInfo } from "@/lib/models/readInfo";
 import type { FieldSpec, ModelInfoAnswer } from "@/lib/models/types";
 import { runShortId } from "@/lib/displayIds";
 import {
-  TRIES, REF_VIDEO_MAX_S, autoDurationOf, withAutoDuration, triesByTemplate, characterOfMedia, isShapeField, kindOfUrl, newDraft, openedDraft, readDraft, SMART_DURATION, ratioOf, sentSettings, stampOf, studioAuto, studioDefaults, studioShown, studioShownSettings, studioNoteOf, picUsed, usedPictures, withPicture, LAST_STUDIO_KEY, STUDIO_DEFAULT_MODEL, STUDIO_PATH, studioKindOf,
+  TRIES, REF_VIDEO_MAX_S, autoDurationOf, withAutoDuration, triesByTemplate, characterOfMedia, isShapeField, newDraft, openedDraft, readDraft, SMART_DURATION, ratioOf, sentSettings, stampOf, studioAuto, studioDefaults, studioShown, studioShownSettings, studioNoteOf, picUsed, usedPictures, withPicture, LAST_STUDIO_KEY, STUDIO_DEFAULT_MODEL, STUDIO_PATH, studioKindOf,
   type StudioDraft, type StudioKind, type StudioPic,
 } from "@/lib/studio/play";
 import { studioFieldsOf } from "@/lib/studio/freeSize";
@@ -75,7 +75,6 @@ import ShapePicker from "./ShapePicker";
 import { Media, buildStudioInputs, money, useNow } from "./shared";
 import { SwapFoot } from "./swap/SwapBar";
 import { SwapPics, useHerDrops } from "./swap/SwapPics";
-import { ToolIcon } from "./toolIcons";
 import SwapTry from "./swap/SwapTry";
 import { useSwapPress } from "./swap/useSwapPress";
 import { useSwapViews } from "./swap/useSwapViews";
@@ -522,10 +521,6 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     if (why) return toast({ kind: "err", title: `${model?.name ?? "This model"}: not used`, detail: `${why} Leave another one out first.` });
     setDraft((d) => ({ ...d, pictures: d.pictures.map((p) => (p.url === url ? picUsed(p, on) : p)) }));
   };
-  const togglePic = (pic: StudioPic) => {
-    if (has(pic.url)) return setDraft((d) => ({ ...d, pictures: d.pictures.filter((p) => p.url !== pic.url) }));
-    add(pic, false);
-  };
   // CSW1: Character swap's picture to reproduce — first and sent; the page's other pictures stay (left as they were)
   // BK1: a picture ADDS to the place (after the others; one already in use stays where it is)
   const setPlace = (pic: StudioPic) => setDraft((d) => (d.pictures.some((p) => p.url === pic.url && !p.off) ? d : { ...d, pictures: [...d.pictures.filter((p) => p.url !== pic.url), picUsed(pic, true)] }));
@@ -550,7 +545,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   }, [wantReels, videoSwapOn, landAll]);
   // CB2: a Trending carousel handed over (?engine=character-swap&carousel=): the whole post copied over (free; the
   // originals), its pictures put in Character swap's place in the post's order (they replace what was there), at most
-  // SWAP_BULK_MAX — one swap each; a result then goes to the Carousel (Use in Carousel)
+  // SWAP_BULK_MAX — one swap each; a result then goes to the Carousel (dropped into its place)
   useEffect(() => {
     if (!wantCarousel || !swapOn) return;
     const id = wantCarousel;
@@ -724,7 +719,6 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const ambientUrl = shownUrl && v?.kind === "image" ? shownUrl : (swapResult ?? (pics[0]?.kind === "image" ? pics[0].url : null));
   useAmbient(ambientUrl ? thumbUrl(ambientUrl, 400) : null);
 
-  const asPicture = (url: string, label: string, from: string) => togglePic({ url, kind: kindOfUrl(url), label, from });
   const makeVideo = (url: string, label: string, from: string) => {
     // SP1: in the Video Studio, this picture first
     const vd = loadDraft("video", who, vids);
@@ -799,8 +793,6 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     setDraftState(d);
     toast({ kind: "ok", title: `Try ${no}'s picture and positions are back`, detail: "On the Carousel engine. Nothing is spent until you press Generate." });
   };
-  /** CB2: "Use in Carousel" — a picture in the Carousel's place, the engine switched to it */
-  const toCarousel = (url: string, label: string, from: string) => carousel.take({ url, kind: "image", label, from });
 
   // CSW3: the prompt's tag chips — each ticked picture's tag (img1…, vid1…) and what is in that place now
   const tagList = tagsOf(pics);
@@ -1028,11 +1020,6 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 view={carouselRuns.byId[shown.id]}
                 characterName={characters?.find((c) => c.id === carouselRuns.byId[shown.id]?.inputs.characterId)?.name ?? null}
                 when={!runEnded(carouselRuns.byId[shown.id]) ? `generating · ${clock(Math.max(0, now - shown.at) / 1000)}` : carouselRuns.byId[shown.id]?.status === "done" ? ago(shown.at, now) : (carouselRuns.byId[shown.id]?.status ?? "")}
-                inPictures={has}
-                onUseAsPicture={(url, label) => asPicture(url, label, CAROUSEL_NAME)}
-                onUseInCarousel={(url, label) => toCarousel(url, label, CAROUSEL_NAME)}
-                onCutout={(url, label) => tools.openTool("cutout", { url, kind: "image", label, from: CAROUSEL_NAME })}
-                onMakeVideo={(url, label) => makeVideo(url, label, CAROUSEL_NAME)}
                 onAgain={() => carouselAgain(shown.id, shownNo)}
                 onCancel={() => void cancelRun(shown.id).catch((e: unknown) => toast({ kind: "err", title: "Not cancelled", detail: e instanceof Error ? e.message : String(e) })).finally(carouselRuns.refresh)}
               />
@@ -1044,12 +1031,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 view={swapView}
                 characterName={characters?.find((c) => c.id === swapView?.inputs.characterId)?.name ?? null}
                 when={swapState === "done" ? ago(shown.at, now) : swapState === "failed" || swapState === "cancelled" ? swapState : `generating · ${clock(Math.max(0, now - shown.at) / 1000)}`}
-                inPictures={has}
-                onUseAsPicture={(url) => asPicture(url, `Try ${shownNo}`, SWAP_NAME)}
-                onMakeVideo={(url) => makeVideo(url, `Try ${shownNo}`, SWAP_NAME)}
                 onSwapAgain={swapView ? swapAgain(swapView, shown.take, shownNo) : async () => {}}
                 onCancel={() => swapCancel(shown.id)}
-                onUseInCarousel={studio === "image" ? (url) => toCarousel(url, `Try ${shownNo}`, SWAP_NAME) : undefined}
               />
             ) : (
               <>
@@ -1172,38 +1155,6 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                   </aside>
                 ) : null}
               </div>
-              {shownUrl && v ? (
-                <div className="ft st-next">
-                  <span className="m">Next</span>
-                  <button type="button" className="bp-hbtn" onClick={() => asPicture(shownUrl, `Try ${shownNo}`, modelLabel(shown!.model))}>
-                    {has(shownUrl) ? (
-                      <>
-                        {Icon.check(12)} In the pictures
-                      </>
-                    ) : (
-                      <>
-                        {Icon.plus(12)} Use as a picture
-                      </>
-                    )}
-                  </button>
-                  {/* CB2: a picture of her into the Carousel's place */}
-                  {v.kind === "image" && studio === "image" ? (
-                    <button type="button" className="bp-hbtn" onClick={() => toCarousel(shownUrl, `Try ${shownNo}`, modelLabel(shown!.model))} title="This picture as her picture in the Carousel: her positions from it">
-                      {Icon.image(13)} Use in Carousel
-                    </button>
-                  ) : null}
-                  {v.kind === "image" ? (
-                    <button type="button" className="bp-hbtn" onClick={() => tools.openTool("cutout", { url: shownUrl, kind: "image", label: `Try ${shownNo}`, from: modelLabel(shown!.model) })}>
-                      {ToolIcon.cutout(13)} Cut-out
-                    </button>
-                  ) : null}
-                  {v.kind === "image" ? (
-                    <button type="button" className="bp-hbtn" onClick={() => makeVideo(shownUrl, `Try ${shownNo}`, modelLabel(shown!.model))}>
-                      {Icon.film(13)} Make a video with Wan 3.0 Prime
-                    </button>
-                  ) : null}
-                </div>
-              ) : null}
               </>
             )}
           </div>

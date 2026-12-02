@@ -640,9 +640,9 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: url \? \(\) => 
     /if \(!wantCarousel \|\| !swapOn\) return;/.test(pageC) && /model: CHARACTER_SWAP, pictures: pics\.map\(\(p\) => picUsed\(p, true\)\)/.test(pageC),
     "CB the Image Studio: ?engine=carousel picks it; ?engine=character-swap&carousel= copies the post into Character swap's place in order");
   ok(/if \(carouselOn\) return void \(!carousel\.blocked && !carousel\.sending && side\.showOutput\(\), carousel\.generate\(\)\);/.test(pageC) &&
-    /onUseInCarousel=\{studio === "image" \? \(url\) => toCarousel\(url, `Try \$\{shownNo\}`, SWAP_NAME\) : undefined\}/.test(pageC) && (pageC.match(/Use in Carousel/g) ?? []).length >= 1 &&
+    !/onUseInCarousel|toCarousel\(|Make a video with Wan 3\.0 Prime/.test(pageC) &&
     /v\.workflow\.slug === "carousel" \|\| isCarouselRun\(v\.studio\)/.test(pageC),
-    "CB the page: Generate runs the Carousel's press; Use in Carousel on a swap try and a picture try; ?open= of a carousel run");
+    "CB the page: Generate runs the Carousel's press; no Next row on a picture try (the owner 12-02: \"nobody will use this\"); ?open= of a carousel run");
   const pressS = readFileSync("src/components/studio/play/swap/useSwapPress.ts", "utf8");
   ok(!/carouselPressBodies|CAROUSEL_ENGINE/.test(pressS) && /const settings = readSwapSettings\(draft\?\.settings\[CHARACTER_SWAP\]\);/.test(pressS), "CB CB1's swap-per-slide press is gone from Character swap");
   // the top bar, History / the lightbox
