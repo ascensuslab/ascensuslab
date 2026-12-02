@@ -1,7 +1,7 @@
 "use client";
 
 // The title row's part over the right side (CSW2 — the handoff's README 1 "New" and 2): the switch Output · Trending ·
-// Saved · Her photos · Templates (segmented, 28 px, at the left edge of the right side; on the phone a row of tabs under
+// Saved · Library (SL1) · Her photos · Templates (segmented, 28 px, at the left edge of the right side; on the phone a row of tabs under
 // the title), wide (12-01 14:23Z, the owner: "a lot more width"; Upload is gone, "useless": a file dropped on the bar
 // still lands). `useRightSide` is what the right side shows: a
 // source stays the last one used (per Studio) for a click on an empty place; Generate brings Output back.

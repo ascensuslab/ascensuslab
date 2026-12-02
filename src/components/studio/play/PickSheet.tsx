@@ -13,7 +13,8 @@ import { createClient } from "@/lib/supabase/client";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { posterUrlOf } from "@/lib/poster";
 import type { TrendingItem, TrendingListAnswer } from "@/lib/trending/types";
-import { LIBRARY_REFERENCES, fetchWardrobe, type WardrobeItem, type WardrobeKind } from "@/lib/wardrobe";
+import { LIBRARY_REFERENCES, WARDROBE_KINDS, fetchWardrobe, type WardrobeItem } from "@/lib/wardrobe";
+import { LIBRARY_KIND_LABEL, libraryLabel, useLibraryPicks } from "@/components/library/useLibraryPicks";
 import { readSavedList, useSavedTree } from "@/components/saved/useSaved";
 import { folderChoicesOf } from "@/components/saved/savedView";
 import { toast } from "@/components/ui/feedback";
@@ -370,38 +371,15 @@ function CharactersTab({ characters, characterId, tile }: { characters: Characte
   );
 }
 
-const KIND_LABEL: Record<WardrobeKind, string> = { outfit: "Outfits", background: "Backgrounds", misc: "Props" };
-/** the Library by kind, filtered by character (Bartolic, 2026-11-26: "the outfits/clothes it should be a way to filter
- *  with the models"): Everyone, then each character with something of this kind (her count); her clean folder first */
+/** the Library by kind, filtered by character (components/library/useLibraryPicks.ts) */
 function LibraryTab({ characters, characterId, tile }: { characters: CharacterWithAssets[] | null; characterId: string | null; tile: (p: StudioPic) => React.ReactNode }) {
-  const [items, setItems] = useState<WardrobeItem[] | null>(null);
-  const [kind, setKind] = useState<WardrobeKind>("outfit");
-  /** undefined = not picked yet (the Studio's character when she has some, else everyone); null = everyone */
-  const [who, setWho] = useState<string | null | undefined>(undefined);
-  useEffect(() => {
-    fetchWardrobe()
-      .then(setItems)
-      .catch(() => setItems([]));
-  }, []);
-  const ofKind = useMemo(() => (items ?? []).filter((it) => it.kind === kind), [items, kind]);
-  const counts = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const it of ofKind) for (const c of it.characters ?? []) m.set(c, (m.get(c) ?? 0) + 1);
-    return m;
-  }, [ofKind]);
-  const people = (characters ?? []).filter((c) => counts.has(c.id));
-  const cur = who === undefined ? (characterId && counts.has(characterId) ? characterId : null) : who && counts.has(who) ? who : null;
-  const list = useMemo(() => {
-    const pick = cur ? ofKind.filter((it) => (it.characters ?? []).includes(cur)) : ofKind;
-    const rank = (it: WardrobeItem) => (cur && (it.paths?.[cur] ?? "").startsWith("clean") ? 0 : 1);
-    return [...pick].sort((a, b) => rank(a) - rank(b) || a.folder.localeCompare(b.folder) || a.sort - b.sort);
-  }, [ofKind, cur]);
+  const { loaded, kind, setKind, who: cur, setWho, people, counts, total, list } = useLibraryPicks(characters, characterId);
   return (
     <>
       <div className="st-chips">
-        {(Object.keys(KIND_LABEL) as WardrobeKind[]).map((k) => (
+        {WARDROBE_KINDS.map((k) => (
           <button key={k} type="button" className={kind === k ? "on" : undefined} onClick={() => setKind(k)}>
-            {KIND_LABEL[k]}
+            {LIBRARY_KIND_LABEL[k]}
           </button>
         ))}
       </div>
@@ -409,7 +387,7 @@ function LibraryTab({ characters, characterId, tile }: { characters: CharacterWi
         <div className="bp-chars st-libwho" role="group" aria-label="Whose">
           <button type="button" className={`bp-char${cur === null ? " on" : ""}`} onClick={() => setWho(null)} aria-pressed={cur === null}>
             <span className="nm">Everyone</span>
-            <span className="ct">{ofKind.length}</span>
+            <span className="ct">{total}</span>
           </button>
           {people.map((x) => {
             const av = characterAvatar(x);
@@ -424,9 +402,9 @@ function LibraryTab({ characters, characterId, tile }: { characters: CharacterWi
           })}
         </div>
       ) : null}
-      {items === null ? <div className="bp-note">Loading…</div> : null}
-      {items && !list.length ? <div className="bp-note">Nothing here in the Library yet.</div> : null}
-      <div className="st-grid">{list.map((it) => tile({ url: it.url, kind: "image", label: it.description || it.name || "Library picture", from: "Library" }))}</div>
+      {!loaded ? <div className="bp-note">Loading…</div> : null}
+      {loaded && !list.length ? <div className="bp-note">Nothing here in the Library yet.</div> : null}
+      <div className="st-grid">{list.map((it) => tile({ url: it.url, kind: "image", label: libraryLabel(it), from: "Library" }))}</div>
     </>
   );
 }

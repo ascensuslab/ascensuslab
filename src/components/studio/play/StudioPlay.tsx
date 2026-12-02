@@ -1424,6 +1424,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
         <SourcePane
           on={side.on}
           studio={studio}
+          characters={characters}
           character={character}
           onPickHer={() => charMenu.current?.open()}
           herFor={side.herFor}

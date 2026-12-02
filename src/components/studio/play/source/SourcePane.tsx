@@ -1,11 +1,12 @@
 "use client";
 
-// The right side showing a source (CSW2 — the handoff's README 2, screen 01): Trending, Saved, Her photos or Templates
+// The right side showing a source (CSW2 — the handoff's README 2, screen 01): Trending, Saved, Library, Her photos or Templates
 // as a feed in Output's place, edge to edge — a filter row (44 px), then flush 9:16 tiles, 6 across at 1440, 2 px apart.
 // A tile drags into the bar, or + (hover / keyboard focus; always on the phone, where a tap on the tile is + too) puts
 // it there (./useBar.tsx). Each feed mounts the first time it is shown and stays, so it keeps its scroll place.
 //   Trending  — ST1: the Trending Hub itself, every view and filter, a carousel's slides a tile each (./trending/)
 //   Saved     — the Saved folders' reels, carousels and slides (the Add sheet's reader, readSavedList), a folder menu
+//   Library   — SL1 (12-02): the Library by kind and by whose (components/library/useLibraryPicks.ts, as the Add sheet's)
 //   Her photos, Templates — the picked character's pictures and templates (characterPictureGroups, as the Add tabs had)
 // A click on one of her three in Character swap's bar opens Her photos to pick the one that replaces it (`herFor`).
 
@@ -16,6 +17,8 @@ import { kindOfUrl, type StudioKind, type StudioPic } from "@/lib/studio/play";
 import { HER_LABELS, type HerThree } from "@/lib/studio/characterSwap";
 import { reelLength, type BarItem, type SourceKey, type TrendingDrop } from "@/lib/studio/source";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import { WARDROBE_KINDS, type WardrobeKind } from "@/lib/wardrobe";
+import { LIBRARY_KIND_LABEL, libraryLabel, useLibraryPicks } from "@/components/library/useLibraryPicks";
 import { readSavedList, useSavedTree } from "@/components/saved/useSaved";
 import { folderChoicesOf } from "@/components/saved/savedView";
 import VideoStill from "@/components/ui/VideoStill";
@@ -180,6 +183,42 @@ function SavedFeed({ keep }: { keep?: FeedKeep }) {
   );
 }
 
+// ── Library ──
+const EVERYONE = "";
+function LibraryFeed({ characters, character }: { characters: CharacterWithAssets[] | null; character: CharacterWithAssets | null }) {
+  const lib = useLibraryPicks(characters, character?.id ?? null);
+  return (
+    <>
+      <div className="src-fbar">
+        <Menu label="Library kind" value={lib.kind} options={WARDROBE_KINDS.map((k) => ({ value: k, label: LIBRARY_KIND_LABEL[k] }))} onPick={(v) => lib.setKind(v as WardrobeKind)} />
+        {lib.people.length ? (
+          <Menu
+            label="Whose"
+            value={lib.who ?? EVERYONE}
+            options={[{ value: EVERYONE, label: `Everyone · ${lib.total}` }, ...lib.people.map((c) => ({ value: c.id, label: `${c.name} · ${lib.counts.get(c.id) ?? 0}` }))]}
+            onPick={(v) => lib.setWho(v || null)}
+          />
+        ) : null}
+        {lib.loaded ? <span className="src-count">{lib.list.length.toLocaleString("en-US")}</span> : null}
+        <span className="sp" />
+        <Hint />
+      </div>
+      {!lib.loaded ? (
+        <Skels />
+      ) : !lib.list.length ? (
+        <div className="src-note">Nothing here in the Library yet.</div>
+      ) : (
+        <Grid>
+          {lib.list.map((it) => {
+            const pic: StudioPic = { url: it.url, kind: kindOfUrl(it.url), label: libraryLabel(it), from: "Library" };
+            return <Tile key={it.id} k={`lib:${it.id}`} item={{ from: "pic", pic }} still={ownStill(it.url)} video={pic.kind === "video" ? it.url : null} label={pic.label} contain={it.kind !== "background"} />;
+          })}
+        </Grid>
+      )}
+    </>
+  );
+}
+
 // ── Her photos, Templates ──
 function HerFeed({ which, character, onPickHer, herFor, onHer, onHerCancel }: {
   which: "her" | "templates";
@@ -254,9 +293,11 @@ export function DragTile({ item, k, still, children }: { item: BarItem | null; k
 }
 
 /** the right side when it shows a source (hidden on Output: the feeds stay, with their places) */
-export default function SourcePane({ on, studio, character, onPickHer, herFor, onHer, onHerCancel, keep }: {
+export default function SourcePane({ on, studio, characters, character, onPickHer, herFor, onHer, onHerCancel, keep }: {
   on: SourceKey;
   studio: StudioKind;
+  /** the account's characters (the Library's "whose" filter) */
+  characters: CharacterWithAssets[] | null;
   character: CharacterWithAssets | null;
   onPickHer: () => void;
   herFor: keyof HerThree | null;
@@ -279,7 +320,13 @@ export default function SourcePane({ on, studio, character, onPickHer, herFor, o
   }, [on, places, scrollBack, scrollStop]);
   if (!seen.length) return null;
   const feed = (k: Feed) =>
-    k === "trending" ? <TrendingSource studio={studio} keep={keep} /> : k === "saved" ? <SavedFeed keep={keep} /> : <HerFeed which={k} character={character} onPickHer={onPickHer} herFor={herFor} onHer={onHer} onHerCancel={onHerCancel} />;
+    k === "trending" ? <TrendingSource studio={studio} keep={keep} /> : k === "saved" ? (
+      <SavedFeed keep={keep} />
+    ) : k === "library" ? (
+      <LibraryFeed characters={characters} character={character} />
+    ) : (
+      <HerFeed which={k} character={character} onPickHer={onPickHer} herFor={herFor} onHer={onHer} onHerCancel={onHerCancel} />
+    );
   return (
     <section
       ref={box}
