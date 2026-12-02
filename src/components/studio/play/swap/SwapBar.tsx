@@ -6,12 +6,12 @@
 // Generate with the press's price. No prompt, no template, no Neon step in the bar.
 // CSW6: the foot's first row, "Match" Body · Pose (the owner's templates B and A; Body the default), with its hint —
 // a setting of the engine like Quality and Shape (kept, stamped, restored by Use again), priced in Generate.
+// MS1 (2026-12-02): Body and Pose are each on or off (one at least): both = a Body and a Pose picture per try.
 
 import { useState } from "react";
 import { Icon, Seg } from "@/components/blueprints/bits";
 import { TRIES } from "@/lib/studio/play";
-import { SWAP_MATCHES, SWAP_SHAPES, countOf, generateWords, swapSettingsLine, usd, type SwapQuality, type SwapSettings } from "@/lib/studio/characterSwap";
-import { readMatch } from "@/lib/characterSwap/templates";
+import { SWAP_MATCHES, SWAP_SHAPES, countOf, generateWords, swapSettingsLine, toggleMatch, usd, type SwapQuality, type SwapSettings } from "@/lib/studio/characterSwap";
 import { HelpTip } from "@/components/playground/SettingHelp";
 
 /** the ⓘ beside Match (the owner, 12-01 13:27Z: "an info element … on hover, it says exactly the issues with both, so why
@@ -29,7 +29,7 @@ const MATCH_INFO = (
       <b>Pose</b>: Seedream gets the full outline of the original picture, including the original woman. Pose and
       framing come out exact, but her body can end up matching the original woman&apos;s instead of her own.
     </span>
-    <span>When the exact pose matters most, try Pose.</span>
+    <span>When the exact pose matters most, try Pose. Pick both to get one of each for every try.</span>
   </>
 );
 
@@ -53,11 +53,21 @@ export function SwapFoot({ settings, qualities, onSettings, tries, onTries, pric
     <div className="bp-foot st-foot st-s3 cs-foot" aria-label="Match, settings, tries and Generate">
       <div className="cs-match">
         <span className="l">Match</span>
-        <Seg label="Match" value={settings.match} options={SWAP_MATCHES.map((m) => ({ value: m.value, label: m.label, title: m.hint }))} onPick={(m) => onSettings({ ...settings, match: readMatch(m) })} />
+        <div className="bp-seg" role="group" aria-label="Match: Body, Pose or both">
+          {SWAP_MATCHES.map((m) => {
+            const on = settings.matches.includes(m.value);
+            const last = on && settings.matches.length === 1;
+            return (
+              <button key={m.value} type="button" aria-pressed={on} className={on ? "on" : undefined} title={last ? `${m.hint} · one match stays on` : m.hint} onClick={() => onSettings({ ...settings, matches: toggleMatch(settings.matches, m.value) })}>
+                {m.label}
+              </button>
+            );
+          })}
+        </div>
         <HelpTip head="Body or Pose?" text={MATCH_INFO} className="cs-info" label="What Body and Pose do" tipClass="cs-info-tip">
           {Icon.info(15)}
         </HelpTip>
-        <span className="h">{SWAP_MATCHES.find((m) => m.value === settings.match)?.hint}</span>
+        <span className="h">{settings.matches.length > 1 ? "One Body and one Pose picture per try" : SWAP_MATCHES.find((m) => m.value === settings.matches[0])?.hint}</span>
       </div>
       <div className={`st-sets${open ? " open" : ""}`}>
         <button type="button" className="st-setsbtn" aria-expanded={open} onClick={() => setOpen((o) => !o)}>

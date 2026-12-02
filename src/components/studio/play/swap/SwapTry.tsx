@@ -25,6 +25,7 @@ import {
   CHARACTER_SWAP, SWAP_PRICES, markedRuns, swapChange, swapRetry, swapReuse, swapTryOf, usd, writeAgainDefinition,
   type SwapEdit, type SwapReuse, type SwapStep, type SwapStepKey,
 } from "@/lib/studio/characterSwap";
+import { MATCH_WORDS } from "@/lib/characterSwap/templates";
 import type { RunView } from "@/lib/workflows/types";
 import { Media } from "../shared";
 import { ToolIcon } from "../toolIcons";
@@ -363,7 +364,7 @@ export default function SwapTry(p: SwapTryProps) {
       <div className="hd">
         <b>Try {p.no}</b>
         <span className="st">
-          Character swap{p.characterName ? ` · ${p.characterName}` : ""} · {p.when}
+          Character swap · <b className="cs-matchtag">{MATCH_WORDS[t.match].name}</b>{p.characterName ? ` · ${p.characterName}` : ""} · {p.when}
         </span>
         <span className="sp" />
         {running ? (

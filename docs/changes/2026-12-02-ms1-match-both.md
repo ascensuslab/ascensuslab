@@ -1,0 +1,20 @@
+# MS1 · Character swap: Match is Body, Pose or both (2026-12-02)
+
+**Asked (Bartolic):** "it shouldn't be a toggle, it should be selectable, like, I want both of these or not." Both with
+Tries 1 = 2 pictures (one Body, one Pose); both with Tries 2 = 4.
+
+**Built**
+- The bar's Match row: Body and Pose are each on or off (same `bp-seg` look, `aria-pressed`); the last one stays on.
+  The hint says "One Body and one Pose picture per try" when both are on.
+- `SwapSettings.matches` (a set, MATCHES order, never empty); the draft keeps it as `matches: "body,pose"`. A draft or a
+  stamp from before (one `match`) reads as that one match.
+- A press = one run per picture **per match**, each with Tries takes (picture 1 Body, picture 1 Pose, picture 2 Body…).
+  A run still has ONE match: its input, its stamp, its note ("Studio · Character swap · Body match"). Nothing changes in
+  the workflow, the route or the worker.
+- Generate counts and prices every run: pictures × matches × tries, `bulkSwapUsd(pictures, tries, matches)`.
+- Results say which is which: a "Body" / "Pose" tag on each try tile, and "Body match" / "Pose match" in the try's head.
+- Bulk: same, per dropped picture. The video swap is untouched (still Pose match only).
+
+**Gates:** tsc 0, lint 0 errors, wan:golden 7/7, character-swap golden 246/246 (repins: P Match reads, S the opened
+match + the bar's draft write, B the notes, K the bulk settings; new MS1 checks), character-swap-video 146/146,
+system-runs 25/25. No logged-in walk from the cloud container (no env); the bar was rendered on its own and checked.
