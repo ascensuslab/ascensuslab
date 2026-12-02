@@ -372,7 +372,8 @@ export function carouselRunBody(p: CarouselPress, id: string): {
 /** a run's params.studio is a Carousel try (the Nano Banana carousel): its model is the Carousel's and it carries NO
  *  swap part (CB1's one-swap-per-slide runs carry one: they are Character swap tries). Pure. */
 export function isCarouselRun(studio: unknown): boolean {
-  return isObj(studio) && studio.model === CAROUSEL_ENGINE && !isObj(studio.swap);
+  // CB5a: a slide or grid made again (its stamp's `carousel.of`) is part of its run's try, never a try of its own
+  return isObj(studio) && studio.model === CAROUSEL_ENGINE && !isObj(studio.swap) && !isObj(studio.carousel);
 }
 /** a carousel run (its view: inputs + stamp) back in the bar — her picture, the plan, her face, her. Pure. */
 export function carouselOfRun(view: { inputs?: unknown; studio?: unknown }): { state: CarouselState; characterId: string | null } | null {

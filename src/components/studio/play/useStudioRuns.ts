@@ -19,6 +19,7 @@ import { readTemplateRef, type StudioTemplateRef } from "@/lib/studio/play";
 import { CHARACTER_SWAP, isCarouselEngine, readSwapStamp } from "@/lib/studio/characterSwap";
 import { toolId, toolOfStamp, type ToolKey } from "@/lib/studio/tools";
 import { inSession, sessionOfStamp, type SessionFilter } from "@/lib/studio/session";
+import { remakeOf } from "@/lib/studio/carouselSteps";
 
 /** `template` = the prompt template the try was written from (its stamp), else null; `original` = the picture an Edit
  *  try started from (its stamp), else null; `takes` = a Character swap press's tries (one run, one try per take — CSW1); `session` = the Studio session it was made in (SS1; none = from before sessions) */
@@ -42,6 +43,10 @@ export function tryOfRun(id: string, createdAt: string, params: Params): StudioT
   return { id, at, model, template: readTemplateRef(params?.studio?.template), original: originalOfStamp(params?.studio), session, ...(swap ? { takes: swap.tries } : {}) };
 }
 
+/** the rows read as the strip's tries — CB5a: a Carousel slide or grid made again (its stamp's `carousel.of`) is part of
+ *  its run's try, never a try of its own (its page stamp keeps it out of the read; left out here too). Pure. */
+export const triesOfRows = (rows: readonly Row[]): StudioTry[] => rows.filter((r) => !remakeOf(r.params?.studio)).map((r) => tryOfRun(r.id, r.created_at, r.params));
+
 const SESSION_PATH = "params->studio->>session";
 /** the PostgREST filter for one session's runs (the first session: + the unstamped ones). Pure. */
 const sessionClause = (s: SessionFilter) => (s.earlier ? `or(${SESSION_PATH}.is.null,${SESSION_PATH}.eq.${s.id})` : `${SESSION_PATH}.eq.${s.id}`);
@@ -63,7 +68,7 @@ async function selectTries(page: TriesPage, before: string | null, session: Sess
     .limit(LIMIT);
   if (error) throw new Error(error.message);
   const rows = (data ?? []) as Row[];
-  return { tries: rows.map((r) => tryOfRun(r.id, r.created_at, r.params)), oldest: rows.at(-1)?.created_at ?? null, full: rows.length === LIMIT };
+  return { tries: triesOfRows(rows), oldest: rows.at(-1)?.created_at ?? null, full: rows.length === LIMIT };
 }
 
 /** `session`: the session's tries; null = every try (the sessions were not read); "waiting" = nothing read yet */
