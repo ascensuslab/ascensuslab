@@ -41,10 +41,12 @@ export const sessionOfStamp = (studio: unknown): string | null => {
 /** whether a try with this session belongs in the session shown (no session = from before sessions: the first one). Pure. */
 export const inSession = (tried: string | null | undefined, f: SessionFilter): boolean => (tried ? tried === f.id : f.earlier);
 
-/** the next default name: one past the highest "Session N". Pure. */
+/** the next default name: the lowest "Session N" not in use (the owner, 12-02: "the least possible number"). Pure. */
 export function nextSessionName(list: readonly { name: string }[]): string {
-  const top = list.reduce((m, s) => Math.max(m, Number(/^Session (\d+)$/.exec(s.name.trim())?.[1] ?? 0)), 0);
-  return SESSION_WORDS.named(Math.max(top, list.length) + 1);
+  const used = new Set(list.map((s) => Number(/^Session (\d+)$/.exec(s.name.trim())?.[1] ?? 0)));
+  let n = 1;
+  while (used.has(n)) n++;
+  return SESSION_WORDS.named(n);
 }
 /** a name as kept: trimmed, capped; empty → null (refused). Pure. */
 export const cleanSessionName = (v: unknown): string | null => {

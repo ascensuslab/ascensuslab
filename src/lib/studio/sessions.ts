@@ -4,7 +4,7 @@
 // session yet gets its first one (`earlier`: it holds the tries from before sessions) on its first list. Deleting a
 // session deletes that row only — no run, no picture. SERVER ONLY (the route hands in the admin client).
 //   listSessions(admin, account, studio)            → the Studio's sessions, oldest first (made: its first one)
-//   createSession(admin, account, studio, name?)    → the new session (name left out = "Session N")
+//   createSession(admin, account, studio, name?)    → the new session (name left out = the lowest free "Session N")
 //   renameSession(admin, account, id, name)         → the session renamed, else null
 //   deleteSession(admin, account, id)               → whether one went (the page keeps one: the last has no ×)
 
