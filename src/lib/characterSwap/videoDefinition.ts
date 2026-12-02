@@ -105,7 +105,7 @@ export const definition: WorkflowDefinition = {
       with: { model: REEL_NEON, parts: [{ text: NEON_SCENE }, { file: "$steps.trim.outputs.url", kind: "video" }], reasoning: true, maxSeconds: REEL_MAX_SECONDS + 1 },
       retry: RETRY, timeoutS: 300,
     },
-    script("sceneCheck", "Usable? Keyframe, captions", ["answer", "width", "height", "seconds"], ["t", "keep", "changes", "box", "clipSeconds", "why"]),
+    script("sceneCheck", "Usable? Keyframe, captions", ["answer", "width", "height", "seconds", "picked"], ["t", "keep", "changes", "box", "clipSeconds", "why"]),
     { key: "keyframe", kind: "media", title: "Take the keyframe", with: { op: "frame", video: "$inputs.reel" }, retry: RETRY },
     { key: "clip", kind: "media", title: "Blur the captions", with: { op: "trim", video: "$inputs.reel" }, retry: RETRY },
     { key: "depth", kind: "model", title: "Depth Anything V2", with: { model: REEL_DEPTH }, retry: RETRY, timeoutS: 1800 },
@@ -135,7 +135,7 @@ export const definition: WorkflowDefinition = {
       retry: RETRY, timeoutS: 300,
     },
     script("motionCheck", "Check the motion script", ["text"], ["motion"]),
-    script("videoPrompt", "Write the video prompt", ["look", "motion"], ["prompt"]),
+    script("videoPrompt", "Write the video prompt", ["look", "motion", "given", "refers"], ["prompt", "refers"]),
     {
       key: "video", kind: "model", title: "Wan 3.0 Prime",
       // the estimate: the quality asked, at the longest clip (the clip's own length is known only at the run)
