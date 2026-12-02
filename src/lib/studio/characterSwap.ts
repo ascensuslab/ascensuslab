@@ -424,7 +424,7 @@ export function swapChange(edit: SwapEdit, t: Pick<SwapTryView, "paragraph" | "p
     return { line, usd: SWAP_PRICES.depth + SWAP_PRICES.swap, button: "Swap again" };
   }
   if (prompt) return { line: "The prompt changed. Only the swap runs again.", usd: SWAP_PRICES.swap, button: "Swap again" };
-  if (para) return { line: "The meta prompt changed. Only the swap runs again.", usd: SWAP_PRICES.swap, button: "Swap again" };
+  if (para) return { line: "The meta prompt's result changed. Only the swap runs again.", usd: SWAP_PRICES.swap, button: "Swap again" };
   return null;
 }
 /** what a Swap again reuses: the try's depth map (and room-only map) unless it is made again, SAM 3's mask always; the
@@ -477,13 +477,14 @@ export function markedRuns(before: string, after: string): { text: string; chang
 }
 
 /** Write again for a run written with the reel's words (the video swap, CSW4): Neon alone with what it was asked and the
- *  picture, as the reel's describe step sends it (no system prompt, reasoning on). Pure. */
-export function writeAgainAskedDefinition(asked: string, place: string): WorkflowDefinition {
+ *  picture, as the reel's describe step sends it (no system prompt, reasoning on). MP1: `system` = instructions typed
+ *  on the try's Meta prompt (none by default; empty = none). Pure. */
+export function writeAgainAskedDefinition(asked: string, place: string, system: string | null = null): WorkflowDefinition {
   return {
     name: `${SWAP_NAME} · Meta prompt`,
     version: 1,
     inputs: [],
-    steps: [{ key: "run", kind: "llm", title: "LLM · Gemini 4 Neon", with: { model: SWAP_NEON, parts: [{ text: asked }, { file: place, kind: "image" }], reasoning: true }, retry: { on: "transient", times: 1 }, timeoutS: 300 }],
+    steps: [{ key: "run", kind: "llm", title: "LLM · Gemini 4 Neon", with: { model: SWAP_NEON, ...(system?.trim() ? { system } : {}), parts: [{ text: asked }, { file: place, kind: "image" }], reasoning: true }, retry: { on: "transient", times: 1 }, timeoutS: 300 }],
     outputs: [{ key: "text", from: "$steps.run.outputs.text" }],
   };
 }
@@ -492,10 +493,13 @@ export function writeAgainAskedDefinition(asked: string, place: string): Workflo
  *  the picture — and her bust and body for Body match — and the user message) — a one-step run (the `one` recipe;
  *  History shows its request and answer). Its words replace the paragraph in the try's draft. `asked` (a Template
  *  picked on Neon's paragraph, CSW3's menu) replaces only what Neon is asked — the text part; the match's system prompt,
- *  its pictures and its settings stay, so a Body match still writes HER body. Pure. */
-export function writeAgainDefinition(neon: Record<string, unknown>, asked: string | null = null): WorkflowDefinition {
+ *  its pictures and its settings stay, so a Body match still writes HER body. MP1 (2026-12-02, "Write with this"): the
+ *  meta prompt edited on the try — `system` replaces the instructions (null = as sent; empty = none); the pictures stay.
+ *  Pure. */
+export function writeAgainDefinition(neon: Record<string, unknown>, asked: string | null = null, system: string | null = null): WorkflowDefinition {
   const parts = Array.isArray(neon.parts) ? neon.parts : [];
-  const call = asked?.trim() ? { ...neon, parts: [...parts.filter((x) => !(isObjV(x) && typeof x.text === "string")), { text: asked }] } : { ...neon };
+  const asks = asked?.trim() ? { ...neon, parts: [...parts.filter((x) => !(isObjV(x) && typeof x.text === "string")), { text: asked }] } : { ...neon };
+  const call = system === null ? asks : system.trim() ? { ...asks, system } : Object.fromEntries(Object.entries(asks).filter(([k]) => k !== "system"));
   return {
     name: `${SWAP_NAME} · Meta prompt`,
     version: 1,

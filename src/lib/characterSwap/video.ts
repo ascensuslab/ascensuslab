@@ -313,7 +313,13 @@ export function videoTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "
 
   // the swap: the Image Studio's four steps, on the keyframe
   const swapGiven = s(inputs.swap);
-  const inner0 = swapTryOf({ status: view.status === "paused" ? "done" : view.status, steps: view.steps, inputs: { ...inputs, place: keyframeUrl ?? "" }, error: view.error }, 1, { label: at !== null ? `At ${clock(at, true)}` : "The keyframe", from: "" });
+  const swap0 = swapTryOf({ status: view.status === "paused" ? "done" : view.status, steps: view.steps, inputs: { ...inputs, place: keyframeUrl ?? "" }, error: view.error }, 1, { label: at !== null ? `At ${clock(at, true)}` : "The keyframe", from: "" });
+  // MP1: its Meta prompt as the reel's describe step sent it (the reel's words with her look, the frame, no instructions)
+  // — the picture swap's template stood in before, so the try showed, and wrote again with, words this run never sent
+  const described = step("describe")?.inputs;
+  const reelCall = isObjV(described) && Array.isArray(described.parts) ? described : null;
+  const reelAsked = (reelCall ? (reelCall.parts as unknown[]).filter(isObjV).map((x) => s(x.text)).filter(Boolean).join("\n") : "") || neonDescribe(readLook(inputs.look));
+  const inner0: SwapTryView = { ...swap0, asked: reelAsked, system: "", neon: reelCall ?? swap0.neon, neonSaw: keyframeUrl ? [keyframeUrl] : [] };
   // a swap given back (the cut-out or the video made again): its four steps were not run here
   const inner: SwapTryView = swapGiven
     ? { ...inner0, status: "done", result: swapGiven, failed: null, progress: 1, steps: inner0.steps.map((x) => (x.key === "source" ? x : x.key === "swap" ? { ...x, state: "reused", url: swapGiven, line: "Seedream 5.5 Edit · reused" } : { ...x, state: "reused", line: `${x.key === "depth" ? "Depth Anything V2" : "Gemini 4 Neon"} · reused` })) }
@@ -549,7 +555,7 @@ export function videoNext(t: VideoTryView, edit: VideoEdit): VideoNext | null {
     const usdV = (edit.depthAgain ? VIDEO_PRICES.depth : 0) + VIDEO_PRICES.swap + VIDEO_PRICES.cutout[cutout] + (made ? wan : 0);
     return out({
       button: "Swap again", usd: usdV, approx: false, reuse, stop: !made,
-      line: `${edit.depthAgain ? "Depth map to make again" : prompt ? "The prompt changed" : "The meta prompt changed"}. ${what}${made ? ", then the video" : ""}.`,
+      line: `${edit.depthAgain ? "Depth map to make again" : prompt ? "The prompt changed" : "The meta prompt's result changed"}. ${what}${made ? ", then the video" : ""}.`,
     });
   }
   // the cut-out again, or with another model

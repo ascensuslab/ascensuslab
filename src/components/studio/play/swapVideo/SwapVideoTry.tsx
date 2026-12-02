@@ -15,10 +15,12 @@
 // - KP1 (2026-12-02): Neon's keyframe pick refused (or its read failed) = no failure look: the Keyframe row's blue dot and
 //   one plain line, the later rows not started, the reel on the stage and "Pick the keyframe" (the picker; the try goes
 //   on from that frame as a new try, Neon's read reused). A try with a keyframe: "Pick another frame" (Swap again).
+// - MP1 (2026-12-02): Swap's Meta prompt is the picture try's flow on the stage (swap/MetaPromptStep: Looks at · Meta
+//   prompt · Result, large and editable; Write with this after the meta prompt changed); Swap's prompt is on the stage
+//   behind Picture | Prompt. The side column holds the step rows.
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { DownloadButton, Icon, Seg } from "@/components/blueprints/bits";
-import { toast } from "@/components/ui/feedback";
 import { SWAP_PRICES, usd, writeAgainAskedDefinition, type SwapStepKey } from "@/lib/studio/characterSwap";
 import {
   CHARACTER_SWAP_VIDEO, SWAP_VIDEO_NAME, VIDEO_PRICES, VIDEO_QUALITIES, clock, priceText, videoNext, videoTryOf,
@@ -30,8 +32,8 @@ import { Media, zoomProps } from "../shared";
 import { ToolIcon } from "../toolIcons";
 import { DragTile } from "../source/SourcePane";
 import { posterUrlOf } from "@/lib/poster";
-import { pollCall, startCall } from "../calls";
 import { StagePic, StepRow, Words } from "../swap/SwapTry";
+import { MetaPromptStep, StageSwitch, SwapPromptView, sentLabels, useMetaPrompt } from "../swap/MetaPromptStep";
 
 export type SwapVideoTryProps = {
   no: number;
@@ -119,17 +121,13 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
   const [inner, setInner] = useState(false);
   const [innerPick, setInnerPick] = useState<SwapStepKey>("swap");
   const [edit, setEdit] = useState<VideoEdit>({});
+  // Swap's stage: Prompt (true) or Picture
   const [promptOnStage, setPromptOnStage] = useState(false);
-  const [writing, setWriting] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
-  const live = useRef(true);
-  useEffect(() => {
-    live.current = true;
-    return () => {
-      live.current = false;
-    };
-  }, []);
+  // MP1: Swap's Meta prompt draft and Write with this; the template picked on Swap's prompt
+  const mp = useMetaPrompt(CHARACTER_SWAP_VIDEO);
+  const [promptTpl, setPromptTpl] = useState<string | null>(null);
   const copy = (what: string, text: string) => {
     void navigator.clipboard?.writeText(text).catch(() => {});
     setCopied(what);
@@ -168,7 +166,7 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
     (made && ((edit.motion !== undefined && edit.motion.trim() !== t.motion.trim()) || quality !== t.quality));
   const waits = t.status === "pick";
   const next = running || waits ? null : videoNext(t, edit);
-  const reset = () => (setEdit({}), setPromptOnStage(false));
+  const reset = () => (setEdit({}), mp.setMeta({}), setPromptTpl(null));
 
   const go = async (n: VideoNext | null) => {
     if (!n || sending) return;
@@ -176,26 +174,16 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
     try {
       await p.onNext(n);
       reset();
+      setPromptOnStage(false);
     } finally {
       setSending(false);
     }
   };
-  const writeAgain = async () => {
-    const frame = t.keyframe;
-    if (!frame || writing) return;
-    const id = crypto.randomUUID();
-    setWriting(id);
-    const why = await startCall({ id, definition: writeAgainAskedDefinition(t.inner.asked, frame), inputs: {}, note: "Studio · Character swap · Meta prompt again", studio: { v: 1, page: "swap-step", model: CHARACTER_SWAP_VIDEO } }, "openrouter");
-    if (why) {
-      setWriting(null);
-      return toast({ kind: "err", title: "Not written", detail: why });
-    }
-    pollCall(id, () => live.current, (c) => {
-      setWriting(null);
-      const text = typeof c?.outputs?.text === "string" ? c.outputs.text.trim() : "";
-      if (text) setEdit((e) => ({ ...e, paragraph: text }));
-      else toast({ kind: "err", title: "Not written", detail: c?.error ?? "Neon gave no words in time." });
-    });
+  // Write with this: Neon alone with the meta prompt as edited, on the keyframe (the reel's describe call: reasoning on,
+  // instructions only when typed); its words land in Swap's Result as the draft
+  const writeWith = (m: { system: string; ask: string }) => {
+    if (!t.keyframe) return;
+    void mp.write(m, writeAgainAskedDefinition(m.ask.trim() ? m.ask : t.inner.asked, t.keyframe, m.system), (text) => setEdit((e) => ({ ...e, paragraph: text })));
   };
 
   // ── the stage ──
@@ -204,37 +192,24 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
       <StagePic url={url} alt={alt} progress={wait ? t.progress : null} onZoom={p.onZoom} />
     </div>
   );
-  const words = (kind: "paragraph" | "prompt" | "motion") => {
-    const title = kind === "paragraph" ? "Meta prompt" : kind === "prompt" ? "Prompt" : "Motion prompt";
-    const value = kind === "paragraph" ? paragraph : kind === "prompt" ? prompt : motion;
-    const base = kind === "paragraph" ? t.inner.paragraph : kind === "prompt" ? t.inner.prompt : t.motion;
-    return (
-      <div className="cs-wstage">
-        <div className="cs-whd">
-          <b>{title}</b>
-          <span className="m">{kind === "prompt" ? "Seedream 5.5 Edit" : "Gemini 4 Neon"}</span>
-          <span className="sp" />
-          <button type="button" className="bp-hbtn" onClick={() => copy(kind, value)}>
-            {copied === kind ? Icon.check(11) : ToolIcon.copy(12)} {copied === kind ? "Copied" : "Copy"}
-          </button>
-        </div>
-        <Words base={base} value={value} label={title} onChange={(v) => setEdit((e) => ({ ...e, [kind]: v }))} />
-        <div className="cs-wft">
-          <span className="m">{kind === "prompt" ? "Sent to Seedream as written" : `${value.trim().split(/\s+/).filter(Boolean).length} words`}</span>
-          <span className="sp" />
-          {kind === "paragraph" ? (
-            <button type="button" className="bp-hbtn" onClick={() => void writeAgain()} disabled={!!writing || running} title="Neon writes it again from the keyframe; you read it, then Swap again">
-              {ToolIcon.again(12)} {writing ? "Writing…" : "Write again"} <span className="pr">≈ {usd(SWAP_PRICES.neon)}</span>
-            </button>
-          ) : kind === "prompt" ? (
-            <button type="button" className="bp-hbtn" onClick={() => setPromptOnStage(false)}>
-              Done
-            </button>
-          ) : null}
-        </div>
+  // the motion prompt on the stage (its own step; Swap's words are MetaPromptStep / SwapPromptView)
+  const words = () => (
+    <div className="cs-wstage">
+      <div className="cs-whd">
+        <b>Motion prompt</b>
+        <span className="m">Gemini 4 Neon</span>
+        <span className="sp" />
+        <button type="button" className="bp-hbtn" onClick={() => copy("motion", motion)}>
+          {copied === "motion" ? Icon.check(11) : ToolIcon.copy(12)} {copied === "motion" ? "Copied" : "Copy"}
+        </button>
       </div>
-    );
-  };
+      <Words base={t.motion} value={motion} label="Motion prompt" onChange={(v) => setEdit((e) => ({ ...e, motion: v }))} />
+      <div className="cs-wft">
+        <span className="m">{`${motion.trim().split(/\s+/).filter(Boolean).length} words`}</span>
+      </div>
+    </div>
+  );
+  const innerPara = t.inner.steps.find((x) => x.key === "paragraph")!;
   const progressFrame = t.keyframe ? pic(t.keyframe, "The frame to reproduce", true) : (
     <div className="st-fit csv-wait">
       <span className="bp-media st-true vid cs-pic wait" style={{ "--ar": String(9 / 16) } as CSSProperties}>
@@ -256,15 +231,47 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
   let stage;
   if (waits && !inner) stage = reelStage;
   else if (inner) {
-    if (innerPick === "paragraph" && (t.inner.paragraph || paragraph)) stage = words("paragraph");
-    else if (innerPick === "swap" && promptOnStage) stage = words("prompt");
-    else if (innerPick === "source") stage = pic(t.keyframe, "The frame to reproduce");
+    if (innerPick === "paragraph") {
+      stage = (
+        <MetaPromptStep
+          looks={t.keyframe ? [{ url: t.keyframe, label: "The frame" }] : []}
+          matchLine={null}
+          base={{ system: t.inner.system, ask: t.inner.asked }}
+          template="Describe as her"
+          characterId={p.view?.inputs.characterId}
+          meta={mp.meta}
+          onMeta={mp.setMeta}
+          writing={mp.writing}
+          onWrite={writeWith}
+          state={innerPara.state}
+          live={running}
+          line={innerPara.line}
+          result={{ base: t.inner.paragraph, value: paragraph, onChange: (v) => setEdit((e) => ({ ...e, paragraph: v })) }}
+        />
+      );
+    } else if (innerPick === "swap" && promptOnStage && t.inner.prompt) {
+      stage = (
+        <SwapPromptView
+          sent={t.inner.sent.flatMap((url, i) => (url ? [{ url, label: sentLabels(false)[i] ?? "" }] : []))}
+          base={t.inner.prompt}
+          value={prompt}
+          onChange={(v) => setEdit((e) => ({ ...e, prompt: v }))}
+          template={promptTpl}
+          onTemplate={(x) => {
+            setPromptTpl(x.name);
+            setEdit((e) => ({ ...e, prompt: x.prompt }));
+          }}
+        />
+      );
+    } else if (innerPick === "source") stage = pic(t.keyframe, "The frame to reproduce");
     else if (innerPick === "depth") stage = pic(t.inner.steps[1].url, "The depth map");
     else stage = t.swap ? pic(t.swap, `${p.characterName ?? "Her"}, remade from the frame`) : progressFrame;
+    // Swap's swap step, its prompt written: Picture | Prompt on the stage
+    if (innerPick === "swap" && t.inner.prompt) stage = <StageSwitch prompt={promptOnStage} onPick={setPromptOnStage}>{stage}</StageSwitch>;
   } else if (pick === "keyframe") stage = t.keyframe ? pic(t.keyframe, `The frame at ${t.at !== null ? clock(t.at, true) : "—"}`) : progressFrame;
   else if (pick === "swap") stage = t.swap ? pic(t.swap, `${p.characterName ?? "Her"}, remade from the frame`) : progressFrame;
   else if (pick === "cutout") stage = t.cutout ? pic(t.cutout, "The cut-out of the swap, on a checkerboard", false, true) : progressFrame;
-  else if (pick === "motion") stage = t.motion ? words("motion") : progressFrame;
+  else if (pick === "motion") stage = t.motion ? words() : progressFrame;
   else stage = t.video ? <VideoStage url={t.video} seconds={t.seconds} onZoom={p.onZoom} /> : t.cutout ? pic(t.cutout, "The cut-out of the swap, on a checkerboard", running, true) : progressFrame;
 
   // ── what belongs to the picked step ──
@@ -277,65 +284,6 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
             {ToolIcon.again(12)} Again <span className="pr">{usd(SWAP_PRICES.depth)}</span>
           </button>
         </div>
-      );
-    } else if (innerPick === "paragraph") {
-      below = (
-        <>
-          <div className="st-infosec">
-            <span className="k">Sent to Neon</span>
-            <span className="cs-sentn">
-              {t.keyframe ? (
-                <span className="th">
-                  <Media url={t.keyframe} kind="image" />
-                  <span className="n">1</span>
-                </span>
-              ) : null}
-              <span className="cs-look">{p.characterName ? `${p.characterName}'s look` : "Her look"}</span>
-            </span>
-          </div>
-          <div className="st-infosec st-infoprsec">
-            <span className="k">It was asked</span>
-            <p className="st-infoprompt" tabIndex={0}>
-              {t.inner.asked}
-            </p>
-          </div>
-        </>
-      );
-    } else if (innerPick === "swap") {
-      below = (
-        <>
-          {t.inner.sent.length ? (
-            <div className="st-infosec">
-              <span className="k">Sent with it</span>
-              <span className="st-infopics cs-sent">
-                {t.inner.sent.map((u, i) => (
-                  <span key={`${u}-${i}`} className="th" title={["The depth map", "Her face", "Her bust, grey", "Her body, grey"][i] ?? ""}>
-                    <Media url={u} kind="image" />
-                    <span className="n">{i + 1}</span>
-                  </span>
-                ))}
-              </span>
-            </div>
-          ) : null}
-          {prompt ? (
-            <div className="st-infosec st-infoprsec">
-              <span className="st-infohd">
-                <span className="k">Prompt</span>
-                <span className="cs-btns">
-                  <button type="button" className="bp-hbtn st-copy" onClick={() => setPromptOnStage((o) => !o)} disabled={running}>
-                    Edit
-                  </button>
-                  <button type="button" className="bp-hbtn st-copy" onClick={() => copy("side", prompt)}>
-                    {copied === "side" ? <>{Icon.check(11)} Copied</> : "Copy"}
-                  </button>
-                </span>
-              </span>
-              <p className="st-infoprompt" tabIndex={0}>
-                {prompt}
-              </p>
-            </div>
-          ) : null}
-        </>
       );
     }
   } else if (pick === "cutout") {
