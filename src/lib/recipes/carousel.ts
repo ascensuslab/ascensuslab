@@ -8,6 +8,9 @@
 // at 4k per grid · the grids cut into their four panels (the media node's split, on the worker). A failure there skips the
 // grid (the slides made stay). A plan with no style (Grid alone) skips the slides' four steps. A run of version 3 (no
 // grid steps in its outline) carries on as before.
+// CB5b (2026-12-02, the Carousel templates): the `templates` input to the reading script (checked there, handed to the
+// plan script) and to the grid's pictures script (its grid prompt handed to the grid prompt's script). Absent = the
+// code's texts, every request as before.
 import { GRID_ASPECT, GRID_MODEL, GRID_RESOLUTION } from "@/lib/carousel/grid";
 import { READ_TEMPERATURE } from "@/lib/carousel/read";
 import { MODELS } from "@/lib/llm-models";
@@ -60,7 +63,7 @@ export const carousel: Recipe = {
 
     let slides: unknown = null;
     if (styled) {
-      const reading = await code("reading", buildReading, { plan: input("plan"), photo: input("photo") });
+      const reading = await code("reading", buildReading, { plan: input("plan"), photo: input("photo"), templates: input("templates") ?? null });
 
       const read = await node("read", {
         model: SETTINGS.readModel, parts: reading.parts, temperature: SETTINGS.readTemperature, response_format: reading.response_format, usdOnRow: true,
@@ -68,7 +71,7 @@ export const carousel: Recipe = {
 
       const plan = await code("plan", planSlides, {
         answer: read.json, styles: reading.styles, slides: reading.slides, photo: input("photo"),
-        face: get(who.job, "characters", 0, "face", "url"), usd: read.usd,
+        face: get(who.job, "characters", 0, "face", "url"), usd: read.usd, templates: reading.templates ?? null,
       });
 
       const edit = await map<Obj>("edit", plan.slides, (slide) => ({
@@ -97,7 +100,7 @@ export const carousel: Recipe = {
         characters: [{ characterId: input("characterId"), refAssets: { face: input("faceAssetId") }, extras: [input("bust")] }],
       });
       const ask = await code("gridReading", gridReading, {
-        photo: input("photo"), face: get(refs.job, "characters", 0, "face", "url"), extras: refs.extras,
+        photo: input("photo"), face: get(refs.job, "characters", 0, "face", "url"), extras: refs.extras, templates: input("templates") ?? null,
       });
       // each step after the pictures runs on the one before it (its `when`): her bust missing → nothing paid is sent
       const read = on(ask.parts)
@@ -106,7 +109,7 @@ export const carousel: Recipe = {
         })
         : (await skip("gridRead"), {} as Obj);
       const plan = on(read.json)
-        ? await code("gridPlan", gridPrompt, { answer: read.json, grid: input("grid"), images: ask.images, usd: read.usd })
+        ? await code("gridPlan", gridPrompt, { answer: read.json, grid: input("grid"), images: ask.images, usd: read.usd, template: ask.template ?? null })
         : (await skip("gridPlan"), {} as Obj);
       const grid = !on(plan.grids) ? (await skip("grid"), {} as Obj) : await map<Obj>("grid", plan.grids, (g) => ({
         model: SETTINGS.gridModel,

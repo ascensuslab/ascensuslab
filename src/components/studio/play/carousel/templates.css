@@ -1,0 +1,43 @@
+/* CB5b (2026-12-02): the Carousel templates — the bar's "Templates" door and an edited position's dot (CarouselBar),
+   the Templates dialog's Carousels (CarouselTemplates.tsx: the list's marks and tags, a part's title with its model,
+   the slots as chips, a [ ] part lighter, the form's fields). Tokens only (docs/DESIGN.md). */
+.cb-hd .cb-tpl{margin-left:12px;color:var(--m-ink);font-weight:500}
+.sc-check .n{display:inline-flex;align-items:center;gap:5px;min-width:0}
+.sc-check .n .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cb-edited{flex:none;width:6px;height:6px;border-radius:50%;background:var(--m-blue)}
+
+/* the dialog's Carousels */
+.ct-row{grid-template-columns:32px minmax(0,1fr)}
+.ct-mk{width:32px;height:32px;border-radius:var(--r-thumb);display:flex;align-items:center;justify-content:center;color:var(--m-mute);
+  background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge)}
+.ct-row .nm{display:flex;align-items:center;gap:6px;min-width:0}
+.ct-row .rd{margin-top:6px}
+.ct-tag{flex:none;height:18px;padding:0 6px;border-radius:var(--r-thumb);background:var(--m-sel);color:var(--m-mute);font-size:10.5px;font-weight:600;
+  display:inline-flex;align-items:center}
+.ct-detail{gap:14px}
+.ct-edited{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:var(--r-ctl);background:var(--m-glass);box-shadow:inset 0 0 0 1px var(--m-edge);
+  font-size:12.5px;color:var(--m-ink)}
+.ct-edited .sp{flex:1}
+.ct-dot{flex:none;width:6px;height:6px;border-radius:50%;background:var(--m-blue)}
+.ct-part{display:flex;flex-direction:column;gap:6px;min-width:0}
+.ct-phd{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.ct-model{font-size:11.5px;font-weight:500;color:var(--m-mute)}
+.ct-note{font-size:12px;line-height:1.45;color:var(--m-mute)}
+.ct-dtext{max-height:220px}
+.ct-text .ct-slot{vertical-align:baseline}
+.ct-slot{display:inline-flex;align-items:center;height:18px;padding:0 5px;margin:0 1px;border-radius:var(--r-thumb);background:var(--m-sel);
+  box-shadow:inset 0 0 0 1px var(--m-edge-2);font-size:11.5px;font-weight:600;color:var(--m-ink);white-space:nowrap}
+.ct-opt{color:var(--m-mute)}
+.ct-opt .br{color:var(--m-faint);font-weight:600}
+.ct-form{gap:10px}
+.ct-fhd{font-size:13px;font-weight:600;color:var(--m-ink)}
+.ct-field .k{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.ct-field textarea{min-height:96px;font-size:12.5px;line-height:1.55}
+.ct-legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;color:var(--m-mute)}
+.ct-legend .k{font-weight:600;margin-right:2px}
+.ct-hint{margin-left:4px}
+.ct-body .hb-form label.grow{flex:none}
+.ct-body .hb-form{overflow:visible}
+@media (max-width:760px){
+  .ct-dtext{max-height:none}
+}

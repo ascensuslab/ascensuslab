@@ -10,6 +10,9 @@
 // copy. Delete (beside Edit, and in the form) works on every template (Bartolic, 2026-12-01: "i cant delete the default
 // templates"): one of the account's own goes to the Trash; a built-in (or its copy) is hidden for the account, and
 // "Deleted defaults" at the end of the list brings it back.
+// CB5b (2026-12-02): a fourth filter, Carousels — the Carousel engine's positions as templates (each one's "What Gemini
+// is asked" and picture prompt, with their slots; edit, new, delete, back to the original: carousel/CarouselTemplates.tsx).
+// The Carousel bar's Positions header opens the dialog on it (`start="carousel"`).
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -20,13 +23,25 @@ import { posterUrlOf } from "@/lib/poster";
 import { HELPER_LIMITS, HELPER_TOKEN_RE, readsLine, templateReads, type HelperExample, type HelperNeed, type HelperTemplate } from "@/lib/studio/helper";
 import { PlayMark } from "../composer/PicsPanel";
 import type { HelperApi } from "./useHelper";
+import CarouselTemplates from "../carousel/CarouselTemplates";
 
-type Filter = "all" | "image" | "video";
+export type TemplatesFilter = "all" | "image" | "video" | "carousel";
+type Filter = TemplatesFilter;
 const FILTERS: { key: Filter; label: string; icon: ReactNode }[] = [
   { key: "all", label: "All", icon: null },
   { key: "image", label: "Pictures", icon: Icon.image(13) },
   { key: "video", label: "Reels", icon: Icon.film(13) },
+  { key: "carousel", label: "Carousels", icon: <CarouselMark /> },
 ];
+/** the Carousels filter's mark: three slides side by side */
+export function CarouselMark({ s = 13 }: { s?: number }) {
+  return (
+    <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <rect x="7" y="4" width="10" height="16" rx="1.5" />
+      <path d="M3 6v12M21 6v12" />
+    </svg>
+  );
+}
 const KINDS: { key: HelperNeed["kind"]; label: string }[] = [
   { key: "image", label: "Picture" },
   { key: "video", label: "Reel" },
@@ -90,9 +105,19 @@ type Form = { id: string | null; builtin: string | null; name: string; line: str
 const formOf = (t: HelperTemplate | null): Form =>
   t ? { id: t.id, builtin: t.builtin, name: t.name, line: t.line, writes: t.writes, needs: t.needs.map((n) => ({ ...n })), text: t.text, examples: t.examples } : { id: null, builtin: null, name: "", line: "", writes: "one paragraph", needs: [{ label: "The picture", optional: false, kind: "image" }], text: "", examples: [] };
 
-export default function TemplatesDialog({ h, onClose, lookName }: { h: HelperApi; onClose: () => void; lookName: string }) {
+export default function TemplatesDialog({ h, onClose, lookName, start = "all", carouselSel = null }: {
+  h: HelperApi;
+  onClose: () => void;
+  lookName: string;
+  /** CB5b: the filter it opens on (the Carousel bar: "carousel") */
+  start?: Filter;
+  /** CB5b: the carousel template to show first (its key) */
+  carouselSel?: string | null;
+}) {
   const [q, setQ] = useState("");
-  const [filter, setFilter] = useState<Filter>("all");
+  const [filter, setFilter] = useState<Filter>(start);
+  /** CB5b: the carousel pane's form is open (Escape closes it first) */
+  const [cform, setCform] = useState(false);
   const [sel, setSel] = useState<string | null>(h.template?.id ?? h.templates[0]?.id ?? null);
   const [ex, setEx] = useState(0);
   const [form, setForm] = useState<Form | null>(null);
@@ -102,13 +127,15 @@ export default function TemplatesDialog({ h, onClose, lookName }: { h: HelperApi
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
+        // the carousel pane closes its own form (its Escape runs after this one)
+        if (filter === "carousel" && cform) return;
         if (form) setForm(null);
         else onClose();
       }
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [form, onClose]);
+  }, [form, onClose, filter, cform]);
 
   const list = useMemo(() => {
     const n = q.trim().toLowerCase();
@@ -180,13 +207,18 @@ export default function TemplatesDialog({ h, onClose, lookName }: { h: HelperApi
             ))}
           </div>
           <span className="sp" />
-          <button type="button" className="hb-ghost" onClick={() => setForm(formOf(null))}>
-            {Icon.plus(13)} New
-          </button>
+          {filter !== "carousel" ? (
+            <button type="button" className="hb-ghost" onClick={() => setForm(formOf(null))}>
+              {Icon.plus(13)} New
+            </button>
+          ) : null}
           <button type="button" className="hb-x" onClick={onClose} aria-label="Close">
             {Icon.x(12)}
           </button>
         </header>
+        {filter === "carousel" ? (
+          <CarouselTemplates q={q} first={carouselSel} onForm={setCform} />
+        ) : (
         <div className="hb-dlg-body">
           <div className="hb-tlist" role="listbox" aria-label="Templates">
             {list.map((t) => {
@@ -402,6 +434,7 @@ export default function TemplatesDialog({ h, onClose, lookName }: { h: HelperApi
             )}
           </div>
         </div>
+        )}
       </div>
     </div>
   );

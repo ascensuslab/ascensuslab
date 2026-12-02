@@ -49,16 +49,17 @@ export const countFor = (plan: CarouselPlan, style: CarouselStyle): number =>
   clampInt(plan.counts?.[style] ?? plan.perStyle, PER_STYLE.min, style === "now" ? NOW_MAX : PER_STYLE.max);
 
 /** The slides of a plan, in the plan's style order (duplicates and unknown styles dropped), `n` =
- *  1..countFor(plan, style) — make_carousels.py's `per` and its slide order. */
-export function planSlides(plan: CarouselPlan): PlannedSlide[] {
-  const styles = [...new Set(plan.styles.filter(isCarouselStyle))];
+ *  1..countFor(plan, style) — make_carousels.py's `per` and its slide order. CB5b: `own` = the account's own positions'
+ *  keys this run carries (lib/carousel/templates.ts), counted as pose styles. */
+export function planSlides(plan: CarouselPlan, own: readonly string[] = []): PlannedSlide[] {
+  const styles = [...new Set(plan.styles.filter((s) => isCarouselStyle(s) || own.includes(s)))];
   return styles.flatMap((style) => Array.from({ length: countFor(plan, style) }, (_, i) => ({ style, n: i + 1 })));
 }
 /** Poses the reading asks for, per pose style, in its ONE call: the largest count among the plan's pose styles
  *  (make_carousels.py: `merged_prompt(need, max(per[s] for s in need))`); each style then uses only its first
  *  countFor(plan, style). A plan without a pose style (now only) asks for none — perStyle. */
-export function readCount(plan: CarouselPlan): number {
-  const pose = [...new Set(plan.styles.filter((s) => isCarouselStyle(s) && s !== "now"))];
+export function readCount(plan: CarouselPlan, own: readonly string[] = []): number {
+  const pose = [...new Set(plan.styles.filter((s) => (isCarouselStyle(s) || own.includes(s)) && s !== "now"))];
   return pose.length ? Math.max(...pose.map((s) => countFor(plan, s))) : clampInt(plan.perStyle, PER_STYLE.min, PER_STYLE.max);
 }
 /** The plan with `style` set to `n` poses (rounded, clamped to 1–6, 1–2 for `now`). An entry equal to the default is
@@ -92,25 +93,28 @@ export function planSummary(plan: CarouselPlan): string {
     (!styles.includes("now") || countFor(plan, "now") === Math.min(NOW_MAX, shared));
   return same ? `${styles.join(" · ")} × ${shared}` : styles.map((s) => `${s} ${countFor(plan, s)}`).join(" · ");
 }
-export const slideCount = (plan: CarouselPlan): number => planSlides(plan).length;
+export const slideCount = (plan: CarouselPlan, own: readonly string[] = []): number => planSlides(plan, own).length;
 /** The script's file stem: "moment_1". */
 export const slideName = (s: PlannedSlide): string => `${s.style}_${s.n}`;
 /** The designer's copy: "moment 1". */
 export const slideLabel = (s: PlannedSlide): string => `${s.style} ${s.n}`;
 
 /** A request body's plan: `styles` 1–7 distinct known styles, `perStyle` an integer 1–6, `counts` (optional;
- *  null = absent) an object of known styles → integers 1–6 (`now` above 2 is capped by countFor); null otherwise. */
-export function readPlan(v: unknown): CarouselPlan | null {
+ *  null = absent) an object of known styles → integers 1–6 (`now` above 2 is capped by countFor); null otherwise.
+ *  CB5b: `own` = the account's own positions' keys the run carries (its `templates` input) — they ride in a plan as
+ *  styles (typed as one: a key is a plain lower-case word, lib/carousel/templates.ts OWN_KEY_RE). */
+export function readPlan(v: unknown, own: readonly string[] = []): CarouselPlan | null {
   if (!isObj(v)) return null;
   const { styles, perStyle, counts } = v;
-  if (!Array.isArray(styles) || styles.length < 1 || styles.length > CAROUSEL_STYLES.length) return null;
-  if (!styles.every(isCarouselStyle) || new Set(styles).size !== styles.length) return null;
+  const known = (x: unknown): x is CarouselStyle => isCarouselStyle(x) || (typeof x === "string" && own.includes(x));
+  if (!Array.isArray(styles) || styles.length < 1 || styles.length > CAROUSEL_STYLES.length + own.length) return null;
+  if (!styles.every(known) || new Set(styles).size !== styles.length) return null;
   if (!isPerStyle(perStyle)) return null;
   if (counts === undefined || counts === null) return { styles: [...styles], perStyle };
   if (!isObj(counts)) return null;
   const out: CarouselCounts = {};
   for (const [k, n] of Object.entries(counts)) {
-    if (!isCarouselStyle(k) || !isPerStyle(n)) return null;
+    if (!known(k) || !isPerStyle(n)) return null;
     out[k] = n;
   }
   return Object.keys(out).length ? { styles: [...styles], perStyle, counts: out } : { styles: [...styles], perStyle };

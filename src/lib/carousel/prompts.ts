@@ -74,15 +74,24 @@ export const SCENE_RULES =
  *  (make_carousels.py merged_prompt). No styles (a `now`-only plan) → ANALYSE alone. A plan with scene styles (SC1)
  *  lists them after the pose styles, under SCENE_RULES; a plan without them reads exactly as before. */
 export function mergedPrompt(styles: PoseStyle[], n: number): string {
-  if (!styles.length) return ANALYSE;
-  const scene = styles.filter((s) => isSceneStyle(s));
+  return mergedPromptWith(styles, n);
+}
+/** CB5b (the Carousel templates): mergedPrompt with the account's texts — `base` in place of ANALYSE (Now's "What Gemini
+ *  is asked"), `asks[s]` in place of GEMINI_STYLES[s]; a style not in GEMINI_STYLES (an account's own position) is read
+ *  as a pose style. With no overrides it IS mergedPrompt, byte for byte (the same code; the wording above unchanged). */
+export function mergedPromptWith(styles: readonly string[], n: number, o: { base?: string; asks?: Readonly<Record<string, string>> } = {}): string {
+  const ANALYSE_ = o.base ?? ANALYSE;
+  const askOf = (s: string): string => o.asks?.[s] ?? GEMINI_STYLES[s as PoseStyle] ?? "";
+  const isScene = (s: string) => isSceneStyle(s as CarouselStyle);
+  if (!styles.length) return ANALYSE_;
+  const scene = styles.filter((s) => isScene(s));
   if (scene.length) {
-    const pose = styles.filter((s) => !isSceneStyle(s));
+    const pose = styles.filter((s) => !isScene(s));
     const ordered = [...pose, ...scene];
-    const line = (s: PoseStyle) => `- "${s}": ${GEMINI_STYLES[s]}`;
+    const line = (s: string) => `- "${s}": ${askOf(s)}`;
     const example = ordered.map((s) => `"${s}": [` + Array<string>(Math.max(0, n)).fill('"..."').join(", ") + "]").join(", ");
     return (
-      ANALYSE +
+      ANALYSE_ +
       "\n\n" +
       `Also add the key "poses" to the same JSON object: instructions for the new photos in ` +
       `${styles.length} style${styles.length > 1 ? "s" : ""}, ${n} per style (all must differ from each other and ` +
@@ -103,10 +112,10 @@ export function mergedPrompt(styles: PoseStyle[], n: number): string {
       "}"
     );
   }
-  const lines = styles.map((s) => `- "${s}": ${GEMINI_STYLES[s]}`).join("\n");
+  const lines = styles.map((s) => `- "${s}": ${askOf(s)}`).join("\n");
   const example = styles.map((s) => `"${s}": [` + Array<string>(Math.max(0, n)).fill('"..."').join(", ") + "]").join(", ");
   return (
-    ANALYSE +
+    ANALYSE_ +
     "\n\n" +
     `Also add the key "poses" to the same JSON object: pose instructions for the new photos in ` +
     `${styles.length} style${styles.length > 1 ? "s" : ""}, ${n} per style (all must differ from each other and ` +
@@ -239,7 +248,7 @@ export const ANALYSIS_SCHEMA_NAME = "carousel_reading";
  *  the count is asked for in the prompt, not enforced: fewer poses fail only those slides) when
  *  styles is non-empty. Every object `additionalProperties: false`, every key required (strict mode);
  *  `reveal_*` nullable. `n` is unused by the schema; it is taken for symmetry with mergedPrompt. */
-export function analysisJsonSchema(styles: PoseStyle[], n: number): Record<string, unknown> {
+export function analysisJsonSchema(styles: readonly string[], n: number): Record<string, unknown> {
   void n;
   const str = { type: "string" };
   const strList = { type: "array", items: str };

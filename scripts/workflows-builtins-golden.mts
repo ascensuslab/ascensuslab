@@ -498,6 +498,8 @@ const { CAROUSEL_WORDS } = await import("@/lib/carousel/start");
       response_format: { type: "json_schema", json_schema: { name: CP.ANALYSIS_SCHEMA_NAME, strict: true, schema: CP.analysisJsonSchema(styles, n) } },
       styles,
       slides: CT.planSlides(p).map((s, i) => ({ idx: i + 1, style: s.style, n: s.n })),
+      // CB5b: the run's templates handed on (none here)
+      templates: null,
     };
     const got = sx("carousel/reading", { plan, photo: PHOTO });
     check(`X reading · ${JSON.stringify(plan)}: = readPhoto()'s request (mergedPrompt, the photo at ${READ_EDGE}, the strict schema) + planSlides() in order`, same(got, want), { got: JSON.stringify(got).slice(0, 300) });
@@ -583,7 +585,7 @@ const PINS: Record<BuiltinSlug, string> = {
   video: "0bd4edabb36cc0956b11e9d616de71041337fc775292252c40e8fc23d147a8ea", // WL1 (2026-11-04): the words say "Wan 3.0 Prime" — the name "Video · Wan 3.0 Prime", the video step's title, the description's "the Wan 3.0 Prime model"; version 5 kept (was 2e74b9fc… — PK1's). PK1 (2026-10-30): the analyze note "· app" → "· your key" (one word; was 43c1cf97… — EX2's). EX2 (2026-10-25): version 5 — the who step's `extrasAsProps` (her extras = the job's first props), the characters / props notes, the description (was fb35f71a… — V1's version 4, one Gemini call)
   image: "477edcb4dcc9593e92a593fdfde8d801a44dff7bc9e2ac3cf8b996b81d5a321b", // EX1 (2026-10-25): version 5 — the slots are positions, her extras (`extraAssets` → the who step's `extras`), the message's kinds / herExtras / extras out, the gpu step's extras from it, AR1's solo / full gone (was 5e0eb717… — AR1's version 4; before it 22d1f136…)
   upscale: "f4c492532608716f6999f4cb61693d688797734266055647fa72fe04a8947376",
-  carousel: "daf8ae285eda53c865686fdc8ce9663c04e27406fb3c806188cc3576ef309085", // 12-02: the grid steps titled plainly (Grid meta prompt · Grid · Cut into 4; was 7483db01…) — CB4 (2026-12-02): version 4 — the owner's 2×2 grid: the `grid` (0–3) and `bust` inputs, the grid's six steps (gridRefs · gridReading · gridRead · gridPlan · grid at 4k · split), `when` on both branches, the outputs grids / gridSlides (was 8513e4cd… CP1 (2026-11-29): every slide at once (edit.concurrency 38 = MAX_CAROUSEL_SLIDES; the description says so); version 3 kept (was b107c78a… SC1: the scene styles, was c0e21ec6…)
+  carousel: "25041c6f34f8ea3ec3bc44c71934a6c67026b3fb0fd5570699c1dc2a6ccd8083", // CB5b (2026-12-02): the `templates` input (json, ≤ 120 000 characters, optional — the account's Carousel templates) wired into the four scripts (reading → its output `templates` → plan; gridReading → its output `template` → gridPlan); version 4 kept (was daf8ae28… 12-02: the grid steps titled plainly (Grid meta prompt · Grid · Cut into 4; was 7483db01…) — CB4 (2026-12-02): version 4 — the owner's 2×2 grid: the `grid` (0–3) and `bust` inputs, the grid's six steps (gridRefs · gridReading · gridRead · gridPlan · grid at 4k · split), `when` on both branches, the outputs grids / gridSlides (was 8513e4cd… CP1 (2026-11-29): every slide at once (edit.concurrency 38 = MAX_CAROUSEL_SLIDES; the description says so); version 3 kept (was b107c78a… SC1: the scene styles, was c0e21ec6…))
   seedance: "dfca3518f0374340f2c4b86efbccfdf65bbfeaf1e760c45c7c9ca12716d64394", // EX2 (2026-10-25): version 2 — the plan step's `extras` (← the who step's; after the outfit, named by their labels, ≤ SEEDANCE_MAX_IMAGES), the characters note, the description (was 305213db… — SD1's version 1)
   "image-edit": "0b17edae1cf1174420e88c69d17271f0bd882e6e7c03ddf3f4dd1e843a805c7e", // EX1 (2026-10-25): version 2 — the slots are positions, her extras, the message's kinds / herExtras / cross, AR1's solo / full gone (was ec59dc86… — AR2's version 1: Nano Banana 2 · Grok Imagine Image 2.0 · GPT Image 2)
 };
@@ -850,19 +852,19 @@ for (const slug of T.BUILTIN_SLUGS) {
   const C = B.BUILTINS.carousel;
   check("W carousel who: the character's face (the picked one, else ★)", same(stepIn("carousel", "who").with, { characters: [{ characterId: "$inputs.characterId", refAssets: { face: "$inputs.faceAssetId" } }] }));
   script("carousel", "reading", "carousel/reading", {
-    inputs: [port("plan", "json"), port("photo", "image")],
-    outputs: [port("text", "text"), port("parts", "json"), port("response_format", "json"), port("styles", "json"), port("slides", "json")],
-  }, { plan: "$inputs.plan", photo: "$inputs.photo" });
+    inputs: [port("plan", "json"), port("photo", "image"), port("templates", "json", true)],
+    outputs: [port("text", "text"), port("parts", "json"), port("response_format", "json"), port("styles", "json"), port("slides", "json"), port("templates", "json")],
+  }, { plan: "$inputs.plan", photo: "$inputs.photo", templates: "$inputs.templates" });
   check("W carousel read (llm \"Read the photo\"): MODELS.carouselRead, the reading's parts (its text, then the photo at 1536), its response format, 0.4 — no system message, no reasoning (readPhoto's call); its cost on slide 1's row",
     same(stepIn("carousel", "read").with, {
       model: MODELS.carouselRead, parts: "$steps.reading.outputs.parts", temperature: READ_TEMPERATURE, response_format: "$steps.reading.outputs.response_format", usdOnRow: true,
     }));
   script("carousel", "plan", "carousel/plan", {
-    inputs: [port("answer", "json"), port("styles", "json"), port("slides", "json"), port("photo", "image"), port("face", "image", true), port("usd", "number", true)],
+    inputs: [port("answer", "json"), port("styles", "json"), port("slides", "json"), port("photo", "image"), port("face", "image", true), port("usd", "number", true), port("templates", "json", true)],
     outputs: [port("slides", "json"), port("analysis", "json"), port("poses", "json"), port("useRef", "boolean")],
   }, {
     answer: "$steps.read.outputs.json", styles: "$steps.reading.outputs.styles", slides: "$steps.reading.outputs.slides", photo: "$inputs.photo",
-    face: "$steps.who.outputs.job.characters[0].face.url", usd: "$steps.read.outputs.usd",
+    face: "$steps.who.outputs.job.characters[0].face.url", usd: "$steps.read.outputs.usd", templates: "$steps.reading.outputs.templates",
   });
   const edit = stepIn("carousel", "edit");
   check("W carousel edit: model Nano Banana 2 edit mapped over the planned slides — the prompt, the pictures, the carousel's fixed settings, the character, the reading's cost ($item: slide 1's only); every slide at once (CP1: 38), declined or out of time → once more (E1), a failed slide skipped; estimated × the plan's slides; 5400 s",
@@ -875,16 +877,16 @@ for (const slug of T.BUILTIN_SLUGS) {
   check("W carousel gridRefs (character): her, her face (the press's pick) and her bust extra (`$inputs.bust`; an empty one is no extra)",
     same(stepIn("carousel", "gridRefs").with, { characters: [{ characterId: "$inputs.characterId", refAssets: { face: "$inputs.faceAssetId" }, extras: ["$inputs.bust"] }] }));
   script("carousel", "gridReading", "carousel/grid-reading", {
-    inputs: [port("photo", "image"), port("face", "image", true), port("extras", "json", true)],
-    outputs: [port("text", "text"), port("parts", "json"), port("response_format", "json"), port("images", "json")],
-  }, { photo: "$inputs.photo", face: "$steps.gridRefs.outputs.job.characters[0].face.url", extras: "$steps.gridRefs.outputs.extras" });
+    inputs: [port("photo", "image"), port("face", "image", true), port("extras", "json", true), port("templates", "json", true)],
+    outputs: [port("text", "text"), port("parts", "json"), port("response_format", "json"), port("images", "json"), port("template", "text")],
+  }, { photo: "$inputs.photo", face: "$steps.gridRefs.outputs.job.characters[0].face.url", extras: "$steps.gridRefs.outputs.extras", templates: "$inputs.templates" });
   check("W carousel gridRead (llm): Gemini 3.8 Flash at 0.4, the script's parts and strict format, its cost on grid 1's row; once more on a transient failure",
     same(stepIn("carousel", "gridRead").with, { model: "google/gemini-3.8-flash", parts: "$steps.gridReading.outputs.parts", temperature: 0.4, response_format: "$steps.gridReading.outputs.response_format", usdOnRow: true }) &&
     same(stepIn("carousel", "gridRead").retry, { on: "transient", times: 1 }));
   script("carousel", "gridPlan", "carousel/grid-prompt", {
-    inputs: [port("answer", "json"), port("grid", "number"), port("images", "json"), port("usd", "number", true)],
+    inputs: [port("answer", "json"), port("grid", "number"), port("images", "json"), port("usd", "number", true), port("template", "text", true)],
     outputs: [port("grids", "json"), port("prompt", "text"), port("reading", "json")],
-  }, { answer: "$steps.gridRead.outputs.json", grid: "$inputs.grid", images: "$steps.gridReading.outputs.images", usd: "$steps.gridRead.outputs.usd" });
+  }, { answer: "$steps.gridRead.outputs.json", grid: "$inputs.grid", images: "$steps.gridReading.outputs.images", usd: "$steps.gridRead.outputs.usd", template: "$steps.gridReading.outputs.template" });
   const gridStep = stepIn("carousel", "grid");
   check("W carousel grid: Nano Banana 2 edit-developer mapped over the grids — the prompt, [picture, face, bust], 4k, 3:4, seed -1; ≤ 3 at once, declined or out of time → once more, a failed grid skipped; estimated × $inputs.grid; 5400 s",
     gridStep.map === "$steps.gridPlan.outputs.grids" && gridStep.expect === "$inputs.grid" && gridStep.concurrency === 3 && same(gridStep.retry, { on: ["declined", "transient"], times: 1 }) && gridStep.onError === "skip" &&
@@ -1089,7 +1091,9 @@ for (const slug of T.BUILTIN_SLUGS) {
     // EX1: her extras by id
     "image.extraAssets",
     // CB4: the Carousel's grids (0–3) and her bust extra
-    "carousel.grid", "carousel.bust"]);
+    "carousel.grid", "carousel.bust",
+    // CB5b: the account's Carousel templates
+    "carousel.templates"]);
   for (const slug of T.BUILTIN_SLUGS) {
     const ok = approved[slug];
     if (!ok) continue;
@@ -1117,7 +1121,7 @@ for (const slug of T.BUILTIN_SLUGS) {
     // EX1: + extraAssets (her extras) after refAssets
     image: ["photo", "characterId", "refAssets", "extraAssets", "outfitId", "extras", "task", "prompt", "steps", "batch", "seed", "lutStrength", "megapixels"],
     upscale: ["source", "characterId", "resolution"],
-    carousel: ["photo", "characterId", "faceAssetId", "plan", "grid", "bust"],
+    carousel: ["photo", "characterId", "faceAssetId", "plan", "grid", "bust", "templates"],
     seedance: ["clip", "characters", "voice", "voiceMode", "notes", "extra", "language", "resolution", "duration", "ratio", "promptOverride"],
     // AR2: the Image built-in's keys (no Qwen settings) + the model and its settings
     "image-edit": ["photo", "characterId", "refAssets", "extraAssets", "outfitId", "extras", "task", "prompt", "model", "settings"],

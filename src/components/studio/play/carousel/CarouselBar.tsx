@@ -8,14 +8,20 @@
 // words, each on / off with − n + (1–6, now ≤ 2), and CB4's Grid on its own row (× 1–3 grids, four slides each; without
 // her bust picture the row says so); the count of slides and "Default · 4 × 2 + Grid". Angle · Spot · Prop are not offered
 // (CB4). The foot: the count and the model, Generate with its price. No Tries (CR1 had none: one press = one carousel).
+// CB5b (2026-12-02): the Positions are the Carousel templates — the built-ins the account keeps (an edited one with a
+// small dot, its title says so), its own positions after Pro, the Grid's row last; "Templates" in the header opens the
+// Templates dialog on Carousels (on the first position).
 
+import { useState } from "react";
 import { Icon } from "@/components/blueprints/bits";
+import TemplatesDialog from "../tools/TemplatesDialog";
+import type { HelperApi } from "../tools/useHelper";
 import { CAROUSEL_WORDS, faceThumbsOf, isDefaultPlan, positionsOf, type PositionView } from "@/lib/studio/carouselEngine";
 import { usd } from "@/lib/studio/characterSwap";
 import { SlotsPanel, type PicSlot, type SlotGroup } from "../composer/PicsPanel";
 import type { CarouselApi } from "./useCarousel";
 
-export function CarouselBlock({ c, herName, hasHer, ready, onAdd, onOpen, onPickHer }: {
+export function CarouselBlock({ c, herName, hasHer, ready, onAdd, onOpen, onPickHer, helper }: {
   c: CarouselApi;
   herName: string | null;
   hasHer: boolean;
@@ -27,6 +33,8 @@ export function CarouselBlock({ c, herName, hasHer, ready, onAdd, onOpen, onPick
   onOpen: (url: string) => void;
   /** no character: a click on her face asks for her */
   onPickHer: () => void;
+  /** CB5b: the Prompt tool's helper — the Templates dialog's other filters */
+  helper?: HelperApi | null;
 }) {
   const pic = c.state.picture;
   const place: PicSlot = pic
@@ -64,7 +72,7 @@ export function CarouselBlock({ c, herName, hasHer, ready, onAdd, onOpen, onPick
   return (
     <>
       <SlotsPanel label="Her picture and her face" groups={groups} ready={ready} />
-      <Positions c={c} hasHer={hasHer} />
+      <Positions c={c} hasHer={hasHer} helper={helper ?? null} herName={herName} />
     </>
   );
 }
@@ -88,9 +96,10 @@ function Stepper({ c, t }: { c: CarouselApi; t: PositionView }) {
 
 /** the positions: her pose (the camera and her place stay), then the Grid on its own row (CB4; without her bust picture,
  *  a line under it says so) */
-function Positions({ c, hasHer }: { c: CarouselApi; hasHer: boolean }) {
-  const rows = positionsOf(c.state.plan, !hasHer || !!c.bust);
-  const need = rows[rows.length - 1].need;
+function Positions({ c, hasHer, helper, herName }: { c: CarouselApi; hasHer: boolean; helper: HelperApi | null; herName: string | null }) {
+  const rows = positionsOf(c.state.plan, !hasHer || !!c.bust, c.tpl.defs);
+  const need = rows.find((r) => r.grid)?.need ?? null;
+  const [open, setOpen] = useState<string | null>(null);
   const group = (grid: boolean) => (
     <div className="cb-group">
       <div className="cb-ghd" title={grid ? CAROUSEL_WORDS.gridTip : CAROUSEL_WORDS.poseTip}>
@@ -100,10 +109,13 @@ function Positions({ c, hasHer }: { c: CarouselApi; hasHer: boolean }) {
         {rows
           .filter((t) => t.grid === grid)
           .map((t) => (
-            <div key={t.style} className={`sc-style${t.on ? " on" : " off"}${t.need ? " need" : ""}`} data-tile={t.style} data-on={t.on} title={t.need ?? t.meaning}>
+            <div key={t.style} className={`sc-style${t.on ? " on" : " off"}${t.need ? " need" : ""}`} data-tile={t.style} data-on={t.on} title={t.need ?? (t.edited ? CAROUSEL_WORDS.edited(t.name) : t.own ? CAROUSEL_WORDS.own(t.name) : t.meaning)}>
               <button type="button" role="checkbox" aria-checked={t.on} className="sc-check" onClick={() => c.toggle(t.style)} data-toggle={t.style}>
                 <span className={`sc-box${t.on ? "" : " off"}`}>{t.on ? Icon.check(10) : null}</span>
-                <span className="n">{t.name}</span>
+                <span className="n">
+                  <span className="nm">{t.name}</span>
+                  {t.edited ? <span className="cb-edited" aria-label="edited" data-edited={t.style} /> : null}
+                </span>
                 <span className="h">{t.phone}</span>
               </button>
               <Stepper c={c} t={t} />
@@ -125,12 +137,18 @@ function Positions({ c, hasHer }: { c: CarouselApi; hasHer: boolean }) {
           {CAROUSEL_WORDS.count(c.n)}
         </span>
         <span className="sp" />
-        <button type="button" className="lnk" disabled={isDefaultPlan(c.state.plan)} onClick={c.reset} data-plan-reset>
+        <button type="button" className="lnk" disabled={isDefaultPlan(c.state.plan, c.tpl.defs)} onClick={c.reset} data-plan-reset>
           {CAROUSEL_WORDS.reset}
         </button>
+        {helper ? (
+          <button type="button" className="lnk cb-tpl" onClick={() => setOpen(rows[0]?.style ?? "now")} title={CAROUSEL_WORDS.templatesTip} data-open-templates>
+            {CAROUSEL_WORDS.templates}
+          </button>
+        ) : null}
       </div>
       {group(false)}
-      {group(true)}
+      {rows.some((r) => r.grid) ? group(true) : null}
+      {open && helper ? <TemplatesDialog h={helper} onClose={() => setOpen(null)} lookName={herName ?? "Her"} start="carousel" carouselSel={open} /> : null}
     </section>
   );
 }

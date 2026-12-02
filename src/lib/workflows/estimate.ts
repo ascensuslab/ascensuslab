@@ -19,6 +19,7 @@
 // estimateAppWorstUsd — the app's daily cap — is retired with the app keys.)
 
 import { readPlan, slideCount } from "@/lib/carousel/types";
+import { ownKeysOf } from "@/lib/carousel/templates";
 import {
   WORKFLOW_LIMITS, isLiteralWrapper, isRef, parseRef,
   type InputSpec, type NodeEstimate, type NodeRegistry, type PaidBy, type RunEstimate, type StepSpec, type WorkflowDefinition,
@@ -58,12 +59,14 @@ function partial(v: unknown, scope: ResolveScope, itemKnown: boolean): unknown {
 
 /** how many items an input's value counts for a map's `expect` (a plan → its slides, a list → its length, a number →
  *  itself; at most maxMapItems); null = cannot tell. expand.ts uses it for a literal given to a sub-workflow. */
-export function expectCount(spec: Pick<InputSpec, "type" | "widget"> | undefined, value: unknown): number | null {
+export function expectCount(spec: Pick<InputSpec, "type" | "widget"> | undefined, value: unknown, values?: Record<string, unknown>): number | null {
   if (!spec) return null;
   let n: number | null = null;
   if (spec.widget === "plan") {
-    const plan = readPlan(value);
-    n = plan ? slideCount(plan) : null;
+    // CB5b: the account's own carousel positions ride in the plan (the run's `templates` input names them)
+    const own = ownKeysOf(values?.templates);
+    const plan = readPlan(value, own);
+    n = plan ? slideCount(plan, own) : null;
   } else if (spec.type === "list") n = Array.isArray(value) ? value.length : null;
   else if (spec.type === "number") n = typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.floor(value) : null;
   return n === null ? null : Math.min(n, WORKFLOW_LIMITS.maxMapItems);
@@ -75,7 +78,7 @@ function expected(step: Pick<StepSpec, "expect">, inputs: readonly InputSpec[], 
   if (typeof step.expect !== "string") return null;
   const r = parseRef(step.expect);
   const key = r && r.root === "inputs" && r.path.length === 1 ? String(r.path[0]) : null;
-  return key ? expectCount(inputs.find((x) => x.key === key), values[key]) : null;
+  return key ? expectCount(inputs.find((x) => x.key === key), values[key], values) : null;
 }
 
 type Acc = { key: string; kind: string; usd: number; paidBy: PaidBy; texts: string[]; calls: number; skipped: number };

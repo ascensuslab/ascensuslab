@@ -933,7 +933,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
             </section>
             {carouselOn ? (
               /* CB2 · the Carousel: her picture (one place), her face, the positions */
-              <CarouselBlock c={carousel} herName={character?.name ?? null} hasHer={!!character} ready={carouselReady} onAdd={side.showLast} onOpen={openRef} onPickHer={() => charMenu.current?.open()} />
+              <CarouselBlock c={carousel} herName={character?.name ?? null} hasHer={!!character} ready={carouselReady} onAdd={side.showLast} onOpen={openRef} onPickHer={() => charMenu.current?.open()} helper={tools.helper} />
             ) : videoSwapOn || swapOn ? (
               /* CSW8 · Character swap's pictures: the plain model's panel — the picture (or the reel) to reproduce, her face, bust, body */
               <SwapPics

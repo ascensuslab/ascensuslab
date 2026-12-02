@@ -13,10 +13,17 @@
 // its four panels — a plain crop, lossless PNGs; four per grid in order). The slides' branch is skipped (`when`) for a plan with no style (Grid
 // alone). Every grid step skips on a failure (onError: skip), so the slides made stay. The slides keep 1k (one place:
 // this outline, the recipe's SETTINGS, lib/atlas nanoEditRequestBody); only the grid is 4k (src/lib/carousel/grid.ts).
+// CB5b (2026-12-02, the Carousel templates — src/lib/carousel/templates.ts; still version 4: a run without it is a run
+// as before): one more input, `templates` (json, optional, ≤ TEMPLATE_LIMITS.input characters) — the account's texts
+// for the positions it presses: Now's "What Gemini is asked" (the reading's start), a style's ask, a picture prompt with
+// its slots, the Grid's reader prompt and grid prompt, and its own positions (each a key in the plan, read like a pose
+// style). The `reading` script checks it and hands it to `plan` (its output `templates`); `gridReading` reads the
+// Grid's part and hands its prompt to `gridPlan` (its output `template`). Absent = the code's texts, byte for byte.
 import { MODELS } from "@/lib/llm-models";
 import { GRID_ASPECT, GRID_MAX, GRID_MODEL, GRID_RESOLUTION } from "@/lib/carousel/grid";
 import { READ_TEMPERATURE } from "@/lib/carousel/read";
 import { MAX_CAROUSEL_SLIDES } from "@/lib/carousel/types";
+import { TEMPLATE_LIMITS } from "@/lib/carousel/templates";
 import type { WorkflowDefinition } from "@/lib/workflows/types";
 import { SCRIPTS } from "./scripts.generated";
 
@@ -39,6 +46,10 @@ export const definition: WorkflowDefinition = {
     },
     { key: "grid", type: "number", widget: "number", label: "Grids", default: 0, min: 0, max: GRID_MAX, note: "2×2 grids at 4K, 0–3: each one call cut into four slides" },
     { key: "bust", type: "asset", widget: "extra", label: "Bust", note: "her “Bust, clothes grey” extra (an id) — the grid's third picture" },
+    {
+      key: "templates", type: "json", label: "Templates", maxLength: TEMPLATE_LIMITS.input,
+      note: "the account's texts for the positions (Studio › Templates › Carousels); empty = the built-in texts",
+    },
   ],
   steps: [
     {
@@ -51,14 +62,15 @@ export const definition: WorkflowDefinition = {
       with: {
         code: SCRIPTS["carousel/reading"],
         ports: {
-          inputs: [{ key: "plan", type: "json" }, { key: "photo", type: "image" }],
+          inputs: [{ key: "plan", type: "json" }, { key: "photo", type: "image" }, { key: "templates", type: "json", optional: true }],
           outputs: [
             { key: "text", type: "text" }, { key: "parts", type: "json" }, { key: "response_format", type: "json" },
-            { key: "styles", type: "json" }, { key: "slides", type: "json" },
+            { key: "styles", type: "json" }, { key: "slides", type: "json" }, { key: "templates", type: "json" },
           ],
         },
         plan: "$inputs.plan",
         photo: "$inputs.photo",
+        templates: "$inputs.templates",
       },
     },
     {
@@ -86,6 +98,7 @@ export const definition: WorkflowDefinition = {
             { key: "photo", type: "image" },
             { key: "face", type: "image", optional: true },
             { key: "usd", type: "number", optional: true },
+            { key: "templates", type: "json", optional: true },
           ],
           outputs: [{ key: "slides", type: "json" }, { key: "analysis", type: "json" }, { key: "poses", type: "json" }, { key: "useRef", type: "boolean" }],
         },
@@ -95,6 +108,7 @@ export const definition: WorkflowDefinition = {
         photo: "$inputs.photo",
         face: "$steps.who.outputs.job.characters[0].face.url",
         usd: "$steps.read.outputs.usd",
+        templates: "$steps.reading.outputs.templates",
       },
     },
     {
@@ -134,12 +148,19 @@ export const definition: WorkflowDefinition = {
       with: {
         code: SCRIPTS["carousel/grid-reading"],
         ports: {
-          inputs: [{ key: "photo", type: "image" }, { key: "face", type: "image", optional: true }, { key: "extras", type: "json", optional: true }],
-          outputs: [{ key: "text", type: "text" }, { key: "parts", type: "json" }, { key: "response_format", type: "json" }, { key: "images", type: "json" }],
+          inputs: [
+            { key: "photo", type: "image" }, { key: "face", type: "image", optional: true }, { key: "extras", type: "json", optional: true },
+            { key: "templates", type: "json", optional: true },
+          ],
+          outputs: [
+            { key: "text", type: "text" }, { key: "parts", type: "json" }, { key: "response_format", type: "json" }, { key: "images", type: "json" },
+            { key: "template", type: "text" },
+          ],
         },
         photo: "$inputs.photo",
         face: "$steps.gridRefs.outputs.job.characters[0].face.url",
         extras: "$steps.gridRefs.outputs.extras",
+        templates: "$inputs.templates",
       },
       onError: "skip",
     },
@@ -162,13 +183,17 @@ export const definition: WorkflowDefinition = {
       with: {
         code: SCRIPTS["carousel/grid-prompt"],
         ports: {
-          inputs: [{ key: "answer", type: "json" }, { key: "grid", type: "number" }, { key: "images", type: "json" }, { key: "usd", type: "number", optional: true }],
+          inputs: [
+            { key: "answer", type: "json" }, { key: "grid", type: "number" }, { key: "images", type: "json" }, { key: "usd", type: "number", optional: true },
+            { key: "template", type: "text", optional: true },
+          ],
           outputs: [{ key: "grids", type: "json" }, { key: "prompt", type: "text" }, { key: "reading", type: "json" }],
         },
         answer: "$steps.gridRead.outputs.json",
         grid: "$inputs.grid",
         images: "$steps.gridReading.outputs.images",
         usd: "$steps.gridRead.outputs.usd",
+        template: "$steps.gridReading.outputs.template",
       },
       onError: "skip",
     },

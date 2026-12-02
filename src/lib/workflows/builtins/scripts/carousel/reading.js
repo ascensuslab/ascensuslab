@@ -5,6 +5,10 @@
 // most 2; idx 1-based). A port of src/lib/carousel/types.ts readPlan / countFor / planSlides / readCount and
 // src/lib/carousel/prompts.ts mergedPrompt + analysisJsonSchema; ANALYSE and the styles' words are copied verbatim
 // (the builtins golden pins them). Bundled into ../../scripts.generated.ts by `npm run workflows:scripts`.
+// CB5b (2026-12-02, the Carousel templates — src/lib/carousel/templates.ts): `templates` (optional; absent = the code's
+// texts, a reading as before, byte for byte) — Now's "What Gemini is asked" as the reading's start, a style's ask in
+// place of its line, an account's own position (its key in the plan) read as a pose style; checked here (a port of
+// checkTemplatesInput: the sizes, the keys, an own position's three texts) and handed on as the output `templates`.
 export default (inputs) => {
   // the tested photo-reading prompt (carousel_prompts.py ANALYSE), verbatim
   const ANALYSE = `You prepare an AI image edit. The photo shows a young woman. An image model will turn it into a
@@ -46,15 +50,63 @@ in the frame. No new objects, no new people.`;
   const NOW_MAX = 2; // `now` = the reading's two small changes
   const PER_STYLE = { min: 1, max: 6 };
   const PLAN_WORDS = "Pick 1–7 different styles (now, big, moment, pro, angle, spot, prop) and 1–6 poses per style.";
+  // CB5b: the templates' sizes and an own position's key (src/lib/carousel/templates.ts), verbatim
+  const TEMPLATE_LIMITS = { text: 8000, name: 40, line: 200, own: 12, input: 120000 };
+  const OWN_KEY = "^[a-z][a-z0-9]{0,23}$";
 
   const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
-  const isStyle = (v) => typeof v === "string" && STYLES.includes(v);
+  /** CB5b — templates.ts checkTemplatesInput: null = none; throws the refusal in words */
+  const checkTemplates = (v) => {
+    if (v === undefined || v === null) return null;
+    if (!isObj(v)) throw new Error("The carousel templates are not an object.");
+    const size = JSON.stringify(v).length;
+    if (size > TEMPLATE_LIMITS.input) throw new Error(`The carousel templates are ${size} characters together; at most ${TEMPLATE_LIMITS.input}.`);
+    const text = (x, what) => {
+      if (x === undefined || x === null) return undefined;
+      if (typeof x !== "string" || !x.trim()) throw new Error(`${what} is empty.`);
+      if (x.length > TEMPLATE_LIMITS.text) throw new Error(`${what} is ${x.length} characters; at most ${TEMPLATE_LIMITS.text}.`);
+      return x;
+    };
+    const isOwn = (k) => new RegExp(OWN_KEY).test(k) && !STYLES.includes(k) && k !== "grid";
+    const out = { v: 1 };
+    const reading = text(v.reading, "Now's “What Gemini is asked”");
+    if (reading !== undefined) out.reading = reading;
+    if (v.poses !== undefined && v.poses !== null) {
+      if (!isObj(v.poses)) throw new Error("The carousel templates' positions are not an object.");
+      const poses = {};
+      let own = 0;
+      for (const [k, p] of Object.entries(v.poses)) {
+        const mine = isOwn(k);
+        if (!mine && !STYLES.includes(k)) throw new Error(`“${k}” is not a position the carousel can take (a plain lower-case word).`);
+        if (mine && ++own > TEMPLATE_LIMITS.own) throw new Error(`At most ${TEMPLATE_LIMITS.own} positions of your own.`);
+        if (!isObj(p)) throw new Error(`The position “${k}” is not an object.`);
+        const o = {};
+        if (p.name !== undefined && p.name !== null) {
+          if (typeof p.name !== "string" || p.name.length > TEMPLATE_LIMITS.name) throw new Error(`The position “${k}”'s name is not a name of at most ${TEMPLATE_LIMITS.name} characters.`);
+          o.name = p.name;
+        }
+        for (const f of ["ask", "prompt", "promptNoFace"]) {
+          const t = text(p[f], `The position “${k}”'s ${f === "ask" ? "“What Gemini is asked”" : f === "prompt" ? "picture prompt" : "picture prompt with her face hidden"}`);
+          if (t !== undefined) o[f] = t;
+        }
+        if (mine && (!o.ask || !o.prompt || !o.promptNoFace)) throw new Error(`The position “${k}” needs its three texts.`);
+        poses[k] = o;
+      }
+      if (Object.keys(poses).length) out.poses = poses;
+    }
+    // the Grid's texts are its own steps' (grid-reading.js)
+    return out.reading || out.poses ? out : null;
+  };
+  const T = checkTemplates(inputs.templates);
+  /** the account's own positions in this run: they ride in the plan as styles */
+  const OWN = Object.keys(T?.poses ?? {}).filter((k) => !STYLES.includes(k));
+  const isStyle = (v) => typeof v === "string" && (STYLES.includes(v) || OWN.includes(v));
   const isPerStyle = (n) => typeof n === "number" && Number.isInteger(n) && n >= PER_STYLE.min && n <= PER_STYLE.max;
   /** readPlan(): styles 1–7 distinct known ones, perStyle 1–6, counts (optional) known styles → 1–6 */
   const readPlan = (v) => {
     if (!isObj(v)) return null;
     const { styles, perStyle, counts } = v;
-    if (!Array.isArray(styles) || styles.length < 1 || styles.length > STYLES.length) return null;
+    if (!Array.isArray(styles) || styles.length < 1 || styles.length > STYLES.length + OWN.length) return null;
     if (!styles.every(isStyle) || new Set(styles).size !== styles.length) return null;
     if (!isPerStyle(perStyle)) return null;
     if (counts === undefined || counts === null) return { styles: [...styles], perStyle };
@@ -76,17 +128,20 @@ in the frame. No new objects, no new people.`;
     const pose = [...new Set(plan.styles.filter((s) => isStyle(s) && s !== "now"))];
     return pose.length ? Math.max(...pose.map((s) => countFor(plan, s))) : clampInt(plan.perStyle, PER_STYLE.min, PER_STYLE.max);
   };
-  /** make_carousels.py merged_prompt: ANALYSE + the pose instructions for the chosen styles, n per style */
+  /** make_carousels.py merged_prompt: ANALYSE + the pose instructions for the chosen styles, n per style (CB5b
+   *  prompts.ts mergedPromptWith: the templates' start and asks in place of ANALYSE and the styles' lines) */
+  const BASE = T?.reading ?? ANALYSE;
+  const askOf = (s) => (s !== "now" && T?.poses?.[s]?.ask) || GEMINI_STYLES[s] || "";
   const mergedPrompt = (styles, n) => {
-    if (!styles.length) return ANALYSE;
+    if (!styles.length) return BASE;
     // SC1: a plan with scene styles lists them after the pose styles, under SCENE_RULES
     const scene = styles.filter((s) => SCENE_STYLES.includes(s));
     if (scene.length) {
       const pose = styles.filter((s) => !SCENE_STYLES.includes(s));
-      const line = (s) => `- "${s}": ${GEMINI_STYLES[s]}`;
+      const line = (s) => `- "${s}": ${askOf(s)}`;
       const example = [...pose, ...scene].map((s) => `"${s}": [` + Array(Math.max(0, n)).fill('"..."').join(", ") + "]").join(", ");
       return (
-        ANALYSE +
+        BASE +
         "\n\n" +
         `Also add the key "poses" to the same JSON object: instructions for the new photos in ` +
         `${styles.length} style${styles.length > 1 ? "s" : ""}, ${n} per style (all must differ from each other and ` +
@@ -107,10 +162,10 @@ in the frame. No new objects, no new people.`;
         "}"
       );
     }
-    const lines = styles.map((s) => `- "${s}": ${GEMINI_STYLES[s]}`).join("\n");
+    const lines = styles.map((s) => `- "${s}": ${askOf(s)}`).join("\n");
     const example = styles.map((s) => `"${s}": [` + Array(Math.max(0, n)).fill('"..."').join(", ") + "]").join(", ");
     return (
-      ANALYSE +
+      BASE +
       "\n\n" +
       `Also add the key "poses" to the same JSON object: pose instructions for the new photos in ` +
       `${styles.length} style${styles.length > 1 ? "s" : ""}, ${n} per style (all must differ from each other and ` +
@@ -161,5 +216,7 @@ in the frame. No new objects, no new people.`;
     response_format: { type: "json_schema", json_schema: { name: SCHEMA_NAME, strict: true, schema: analysisJsonSchema(styles) } },
     styles,
     slides: planSlides(plan).map((s, i) => ({ idx: i + 1, style: s.style, n: s.n })),
+    // CB5b: the templates checked, for the plan step (null = the code's texts)
+    templates: T,
   };
 };
