@@ -43,7 +43,7 @@ import { thumbUrl } from "@/lib/thumb";
 import { WorkflowsApiError, cancelRun, continueRun, getRun, runDefinition, type RunStartAnswer } from "@/lib/workflows/client";
 import { MATCH_WORDS } from "@/lib/characterSwap/templates";
 import { CAROUSEL_ENGINE, CAROUSEL_NAME, CHARACTER_SWAP, SWAP_BULK_MAX, SWAP_NAME, countOf, isCarouselEngine, isCharacterSwap, swapSettingsValue, swapTryOf, usd, type SwapReuse, type SwapSettings } from "@/lib/studio/characterSwap";
-import { CAROUSEL_SLIDE_MODEL, CAROUSEL_WORDS, carouselRunOf, carouselStateOf, carouselSettingsOf, handedCarousel, isCarouselRun, slidesOfCopy } from "@/lib/studio/carouselEngine";
+import { CAROUSEL_SLIDE_MODEL, CAROUSEL_WORDS, carouselRunOf, carouselZipFiles, carouselStateOf, carouselSettingsOf, handedCarousel, isCarouselRun, slidesOfCopy } from "@/lib/studio/carouselEngine";
 // LB1: the output's media in THE lightbox
 import { carouselItems, outSized, plainTryItems, stepItems, swapSteps, toolItems, videoSwapSteps } from "@/lib/studio/outputLightbox";
 import { isOwnStorageUrl } from "@/lib/media";
@@ -75,7 +75,9 @@ import { useMediaSize } from "./useMediaSize";
 import { usePromptGrow } from "./usePromptGrow";
 import { useTeam } from "@/lib/useTeam";
 import { peopleNames, saverName } from "@/lib/team";
-import { MakerTag } from "./session/MakerTag";
+import { TileMarks } from "./session/TileMarks";
+import { zipFiles, namePart } from "@/lib/zip";
+import { downloadUrl } from "@/lib/download";
 import { moved } from "@/components/ui/useReorder";
 import ShapePicker from "./ShapePicker";
 import { Media, buildStudioInputs, money, useNow, zoomProps } from "./shared";
@@ -114,6 +116,8 @@ import { useSessions } from "./session/useSessions";
 import SessionTabs from "./session/SessionTabs";
 import { SESSION_WORDS, inSession } from "@/lib/studio/session";
 
+/** a try's file name in a download: "<base>.<the file's own extension>" (SS1f) */
+const fileNameOf = (url: string, base: string): string => `${base}.${(/\.([a-z0-9]{2,5})$/i.exec(decodeURIComponent(url.split(/[?#]/)[0].split("/").pop() ?? ""))?.[1] ?? "jpg").toLowerCase()}`;
 /** a tile of Your tries: a try, or one take of a Character swap run (`<run>#<take>`, take from 1) */
 type Tile = StudioTry & { key: string; take: number | null };
 const tilesOf = (list: readonly StudioTry[]): Tile[] =>
@@ -729,6 +733,56 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // SS1e: the maker's name on a tile — team mode only (with one person every try is theirs)
   const people = useMemo(() => peopleNames(team.people), [team.people]);
   const makerOf = (t: Tile): string | null => saverName(team.mode, t.by, people);
+  // SS1f ("make it selectable and downloadable"): Select in Your tries' header, a tap picks a try, Download takes the
+  // picked ones' outputs (one = the file, several = one zip); a session switch ends it
+  const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
+  const [pickedIn, setPickedIn] = useState<string | null>(null);
+  if (picked && pickedIn !== (sessions.open?.id ?? null)) {
+    setPicked(null);
+    setPickedIn(sessions.open?.id ?? null);
+  }
+  const [zipping, setZipping] = useState(false);
+  /** what a try made, as files (a carousel: its slides); nothing while it runs or when it failed */
+  const filesOf = (t: Tile): { url: string; name: string }[] => {
+    const no = list.length - list.indexOf(t);
+    const one = (url: string | null | undefined) => (url ? [{ url, name: fileNameOf(url, `try-${no}`) }] : []);
+    if (t.tool) return one(tools.picOf(t.id, no)?.url);
+    if (isCarouselEngine(t.model)) {
+      const view = carouselRuns.byId[t.id];
+      return view ? carouselZipFiles(null, carouselRunOf(view as unknown as Record<string, unknown>).slides).map((f) => ({ url: f.url, name: `try-${no}-${f.name}` })) : [];
+    }
+    if (isCharacterSwapVideo(t.model)) {
+      const view = vswap.views.byId[t.id];
+      return one(view ? videoTryOf(view).video : null);
+    }
+    if (t.take !== null) return swapTiles[t.key]?.status === "done" ? one(swapTiles[t.key]?.result) : [];
+    const tv = tries.byId[t.id];
+    return tv?.status === "done" ? one(tv.url) : [];
+  };
+  const pickTry = (key: string) =>
+    setPicked((p) => {
+      const n = new Set(p ?? []);
+      if (n.has(key)) n.delete(key);
+      else n.add(key);
+      return n;
+    });
+  const downloadPicked = async () => {
+    if (!picked?.size || zipping) return;
+    const files = strip.filter((t) => picked.has(t.key)).flatMap(filesOf);
+    if (!files.length) return toast({ kind: "err", title: "Nothing to download", detail: "The picked tries have not finished." });
+    setZipping(true);
+    try {
+      if (files.length === 1) await downloadUrl(files[0].url);
+      else {
+        const { skipped } = await zipFiles(files, `${namePart(sessions.open?.name ?? "tries") || "tries"}.zip`);
+        if (skipped) toast({ kind: "err", title: `${skipped} could not be fetched`, detail: "The rest are in the zip." });
+      }
+    } catch (e) {
+      toast({ kind: "err", title: "Not downloaded", detail: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setZipping(false);
+    }
+  };
   // ST2: the tries per template ("see what kind of prompt templates were outputed") — the strip can show one's alone
   const byTpl = triesByTemplate(list);
   const tplOn = tplShow && (tplShow === "none" ? byTpl.none > 0 : byTpl.by.some((g) => g.id === tplShow)) ? tplShow : null;
@@ -1318,11 +1372,39 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                     Pick {vswap.waiting.length} keyframes
                   </button>
                 ) : null}
+                {picked ? (
+                  <>
+                    <span className="m">{picked.size} picked</span>
+                    <button type="button" className="bp-hbtn" onClick={() => setPicked(new Set(strip.map((t) => t.key)))}>
+                      All
+                    </button>
+                    <button type="button" className="bp-hbtn" onClick={() => void downloadPicked()} disabled={!picked.size || zipping}>
+                      {Icon.download(12)} {zipping ? "Zipping…" : picked.size > 1 ? `Download ${picked.size}` : "Download"}
+                    </button>
+                    <button type="button" className="bp-hbtn" onClick={() => setPicked(null)}>
+                      Done
+                    </button>
+                  </>
+                ) : strip.length ? (
+                  <button type="button" className="bp-hbtn" onClick={() => { setPicked(new Set()); setPickedIn(sessions.open?.id ?? null); }} title="Pick tries to download them">
+                    Select
+                  </button>
+                ) : null}
                 <Link className="lnk" href="/history">
                   All in History
                 </Link>
               </div>
-              <div className="bp-strip">
+              <div
+                className={`bp-strip${picked ? " st-picking" : ""}`}
+                onClickCapture={(e) => {
+                  if (!picked) return;
+                  const key = (e.target as HTMLElement).closest(".bp-try")?.querySelector<HTMLElement>("[data-try]")?.dataset.try;
+                  if (!key) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  pickTry(key);
+                }}
+              >
                 {!list.length && runs.loaded ? <p className="st-sessempty">{SESSION_WORDS.empty}</p> : null}
                 {strip.map((t) => {
                   const no = list.length - list.indexOf(t);
@@ -1338,7 +1420,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                       <button type="button" className={`bp-try ${state}${on ? " on" : ""}`} onClick={() => setSel(t.key)} title={title} aria-label={t.tool === "neon" ? `Try ${no}, words` : `Try ${no}`}>
                         <ToolTile id={t.id} tool={t.tool} t={tools} />
                         <span className="no">{no}</span>
-                        <MakerTag name={makerOf(t)} />
+                        <TileMarks k={t.key} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} />
                       </button>
                       </DragTile>
                     );
@@ -1367,12 +1449,12 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                           <span className="rs-skel" />
                         )}
                         <span className="no">{no}</span>
-                        <MakerTag name={makerOf(t)} />
+                        <TileMarks k={t.key} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} />
                       </button>
                       </DragTile>
                     );
                   }
-                  if (isCharacterSwapVideo(t.model)) return <SwapVideoTile key={t.key} view={vswap.views.byId[t.id]} no={no} on={on} onClick={() => backTo(t)} maker={makerOf(t)} />;
+                  if (isCharacterSwapVideo(t.model)) return <SwapVideoTile key={t.key} view={vswap.views.byId[t.id]} no={no} on={on} onClick={() => backTo(t)} maker={makerOf(t)} k={t.key} picked={picked ? picked.has(t.key) : null} />;
                   if (t.take !== null) {
                     // a Character swap try: its result; running, the picture given at half opacity with the share of steps done
                     const sw = swapTiles[t.key];
@@ -1401,7 +1483,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                           <span className="rs-skel" />
                         )}
                         <span className="no">{no}</span>
-                        <MakerTag name={makerOf(t)} />
+                        <TileMarks k={t.key} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} />
                       </button>
                       </DragTile>
                     );
@@ -1416,7 +1498,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                     <button type="button" className={`bp-try ${state}${on ? " on" : ""}`} onClick={() => backTo(t)} title={title}>
                       {state === "done" ? <Media url={tv!.url!} kind={tv!.kind} /> : state === "working" ? <span className="rs-skel" /> : <span className="x">Didn’t work</span>}
                       <span className="no">{no}</span>
-                        <MakerTag name={makerOf(t)} />
+                        <TileMarks k={t.key} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} />
                     </button>
                     </DragTile>
                   );
