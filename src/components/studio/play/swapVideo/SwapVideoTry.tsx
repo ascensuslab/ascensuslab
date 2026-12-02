@@ -75,10 +75,14 @@ function VideoRow({ s, on, onPick, more }: { s: VideoStep; on: boolean; onPick: 
   );
 }
 
-/** the video on the stage: plays on its own; ▶ with the time played and the length at its bottom left, a 2 px line; a click
- *  on it opens THE lightbox (LB1; ▶ still plays / pauses) */
-function VideoStage({ url, seconds, onZoom }: { url: string; seconds: number | null; onZoom?: (url: string) => void }) {
+/** the video on the stage (12-02, the owner: "in the final step i wanna see the video side by side with original"): the
+ *  original reel on the left, the new video on the right, the same height, playing together — the new video leads, the
+ *  original follows its time (and starts over with it); ▶ with the time played and the length plays / pauses both, a 2 px
+ *  line under each; a click on either opens THE lightbox (LB1). On a phone the two stay side by side, each half the width.
+ *  No original (an old try): the new video alone, as before. */
+function VideoStage({ url, original, seconds, onZoom }: { url: string; original: string | null; seconds: number | null; onZoom?: (url: string) => void }) {
   const ref = useRef<HTMLVideoElement>(null);
+  const orig = useRef<HTMLVideoElement>(null);
   const [at, setAt] = useState(0);
   const [len, setLen] = useState<number | null>(seconds);
   const [playing, setPlaying] = useState(true);
@@ -88,9 +92,28 @@ function VideoStage({ url, seconds, onZoom }: { url: string; seconds: number | n
     if (v.paused) void v.play().catch(() => {});
     else v.pause();
   };
+  // the original follows the new video: its time (a drift over 0.15 s is corrected), play and pause
+  const follow = (lead: HTMLVideoElement) => {
+    const o = orig.current;
+    if (!o) return;
+    if (Math.abs(o.currentTime - lead.currentTime) > 0.15) o.currentTime = lead.currentTime;
+    if (lead.paused !== o.paused) void (lead.paused ? o.pause() : o.play().catch(() => {}));
+  };
   const total = len ?? seconds ?? 0;
+  const line = (
+    <span className="csv-line" aria-hidden>
+      <span style={{ width: `${total ? Math.min(100, (at / total) * 100) : 0}%` }} />
+    </span>
+  );
   return (
-    <div className="st-fit">
+    <div className={`st-fit${original ? " csv-pair" : ""}`}>
+      {original ? (
+        <span className="bp-media st-true vid csv-play" style={{ "--ar": String(9 / 16) } as CSSProperties}>
+          <video ref={orig} src={original} muted playsInline preload="auto" {...(onZoom ? zoomProps(() => onZoom(original), "The original reel") : { onClick: toggle })} />
+          <span className="cs-tag csv-side">Original</span>
+          {line}
+        </span>
+      ) : null}
       <span className="bp-media st-true vid csv-play" style={{ "--ar": String(9 / 16) } as CSSProperties}>
         <video
           ref={ref}
@@ -100,19 +123,19 @@ function VideoStage({ url, seconds, onZoom }: { url: string; seconds: number | n
           muted
           playsInline
           preload="auto"
-          onTimeUpdate={(e) => setAt(e.currentTarget.currentTime)}
+          onTimeUpdate={(e) => (setAt(e.currentTarget.currentTime), follow(e.currentTarget))}
           onLoadedMetadata={(e) => Number.isFinite(e.currentTarget.duration) && setLen(e.currentTarget.duration)}
-          onPlay={() => setPlaying(true)}
-          onPause={() => setPlaying(false)}
+          onPlay={(e) => (setPlaying(true), follow(e.currentTarget))}
+          onPause={(e) => (setPlaying(false), follow(e.currentTarget))}
+          onSeeked={(e) => follow(e.currentTarget)}
           {...(onZoom ? zoomProps(() => onZoom(url), "The video") : { onClick: toggle })}
         />
+        {original ? <span className="cs-tag csv-side">New</span> : null}
         <button type="button" className="cs-tag csv-time" onClick={toggle} aria-label={playing ? "Pause" : "Play"}>
           <span className="pl" aria-hidden>{playing ? "❚❚" : "▶"}</span>
           {clock(at)} / {clock(total)}
         </button>
-        <span className="csv-line" aria-hidden>
-          <span style={{ width: `${total ? Math.min(100, (at / total) * 100) : 0}%` }} />
-        </span>
+        {line}
       </span>
     </div>
   );
@@ -288,7 +311,7 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
   else if (pick === "swap") stage = t.swap ? pic(t.swap, `${p.characterName ?? "Her"}, remade from the frame`) : progressFrame;
   else if (pick === "cutout") stage = t.cutout ? pic(t.cutout, "The cut-out of the swap, on a checkerboard", false, true) : progressFrame;
   else if (pick === "motion") stage = motionStage();
-  else stage = t.video ? <VideoStage url={t.video} seconds={t.seconds} onZoom={p.onZoom} /> : t.cutout ? pic(t.cutout, "The cut-out of the swap, on a checkerboard", running, true) : progressFrame;
+  else stage = t.video ? <VideoStage url={t.video} original={t.reel || null} seconds={t.seconds} onZoom={p.onZoom} /> : t.cutout ? pic(t.cutout, "The cut-out of the swap, on a checkerboard", running, true) : progressFrame;
 
   // ── what belongs to the picked step ──
   let below = null;
