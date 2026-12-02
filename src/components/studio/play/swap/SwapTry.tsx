@@ -27,7 +27,7 @@ import {
 } from "@/lib/studio/characterSwap";
 import { MATCH_WORDS } from "@/lib/characterSwap/templates";
 import type { RunView } from "@/lib/workflows/types";
-import { Media } from "../shared";
+import { Media, zoomProps } from "../shared";
 import { ToolIcon } from "../toolIcons";
 import { pollCall, startCall } from "../calls";
 import { useMediaSize } from "../useMediaSize";
@@ -50,6 +50,8 @@ export type SwapTryProps = {
   /** a new try with what it reuses; the words for its toast */
   onSwapAgain: (reuse: SwapReuse) => Promise<void>;
   onCancel: () => void;
+  /** LB1: the stage's picture clicked → THE lightbox over this try's step pictures, at that one */
+  onZoom?: (url: string) => void;
 };
 
 /** a text on the stage, editable, the words that differ from the try's marked (--m-mark): a highlighted copy under a
@@ -76,7 +78,7 @@ export function Words({ base, value, onChange, label }: { base: string; value: s
 }
 
 /** a picture on the stage at its own shape; running, at half opacity with a 2 px bar of the steps done (no spinner) */
-export function StagePic({ url, alt, progress }: { url: string | null; alt: string; progress: number | null }) {
+export function StagePic({ url, alt, progress, onZoom }: { url: string | null; alt: string; progress: number | null; onZoom?: (url: string) => void }) {
   const media = useMemo(() => (url ? [{ url, kind: "image" as const }] : []), [url]);
   const size = useMediaSize(media).get(url ?? "");
   if (!url) {
@@ -89,7 +91,7 @@ export function StagePic({ url, alt, progress }: { url: string | null; alt: stri
   const pct = Math.round((progress ?? 0) * 100);
   return (
     <div className="st-fit">
-      <span className={`bp-media st-true cs-pic${progress !== null ? " wait" : ""}`} style={{ "--ar": String(size ? size.w / size.h : 9 / 16) } as CSSProperties} role="img" aria-label={alt}>
+      <span className={`bp-media st-true cs-pic${progress !== null ? " wait" : ""}`} style={{ "--ar": String(size ? size.w / size.h : 9 / 16) } as CSSProperties} {...(onZoom ? zoomProps(() => onZoom(url), alt) : { role: "img", "aria-label": alt })}>
         <Media url={url} kind="image" big />
         {progress !== null ? (
           <span className="cs-bar" role="progressbar" aria-label="Steps done" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
@@ -199,7 +201,7 @@ export default function SwapTry(p: SwapTryProps) {
   };
 
   // ── the stage ──
-  const pictureStage = (url: string | null, alt: string, wait = false) => <StagePic url={url} alt={alt} progress={wait ? t.progress : null} />;
+  const pictureStage = (url: string | null, alt: string, wait = false) => <StagePic url={url} alt={alt} progress={wait ? t.progress : null} onZoom={p.onZoom} />;
   const wordsStage = (kind: "paragraph" | "prompt") => (
     <div className="cs-wstage">
       <div className="cs-whd">

@@ -35,7 +35,7 @@
 .cb-line{min-width:0;font-size:12px;line-height:1.35;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cb-line.why{color:var(--m-ink)}
 
-/* ── the try: the grid (her picture first, then the slides; no words on a tile), the focus view (one big, ‹ ›, the dots) ── */
+/* ── the try: the grid (her picture first, then the slides; no words on a tile); a tap opens THE lightbox (LB1) ── */
 .st-view>.stage.cb-gstage{display:block;overflow-y:auto;overscroll-behavior:contain;padding:16px}
 .cb-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;max-width:978px;margin:0 auto}
 .cb-tile{appearance:none;position:relative;display:block;width:100%;aspect-ratio:3/4;margin:0;padding:0;border:0;border-radius:var(--r-thumb);overflow:hidden;
@@ -56,15 +56,8 @@
 .cb-big{position:relative}
 .bp-media .cb-ghost{position:absolute;inset:0;opacity:.35}
 .bp-media .cb-ghost img{width:100%;height:100%;object-fit:cover;display:block}
-.cb-arrow{appearance:none;position:absolute;top:50%;z-index:1;width:32px;height:32px;margin:-16px 0 0;padding:0;border:0;border-radius:var(--r-ctl);
-  background:rgba(0,0,0,.45);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
-.cb-arrow:hover{background:rgba(0,0,0,.62)}
-.cb-arrow.l{left:10px}
-.cb-arrow.r{right:10px}
-.cb-dots{flex:none;display:flex;flex-wrap:wrap;justify-content:center;gap:5px;max-width:100%}
-.cb-dots>span{width:6px;height:6px;border-radius:50%;background:var(--m-faint);opacity:.5}
-.cb-dots>span.on{background:var(--m-ink);opacity:1}
-.bp-hbtn.cb-gridbtn{flex:none;width:var(--h-ctl);padding:0;justify-content:center}
+/* LB1: a tile not made opens nothing (its title says why) */
+.cb-tile[aria-disabled="true"]{cursor:default}
 /* the Engine menu's pane: its first two notes sit under their heads (a .vp-note goes to the pane's foot by default) */
 .vp-note.cb-in{color:var(--m-ink);margin-top:0;padding-top:4px}
 .vp-note.cb-pnote{margin-top:0;padding-top:2px}
@@ -81,9 +74,6 @@
   .sc-check .n{width:auto}
   .cb-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
   .st-view>.stage.cb-gstage{padding:12px}
-  .cb-arrow{width:40px;height:40px;margin-top:-20px}
-  .cb-arrow.l{left:6px}
-  .cb-arrow.r{right:6px}
   /* the header keeps room for its line on a phone: Cancel and Download as their icons (their titles say the words) */
   .bp-hbtn.cb-ic{flex:none;width:var(--h-ctl);padding:0;justify-content:center}
   .bp-hbtn.cb-ic .w{display:none}

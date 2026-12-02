@@ -379,11 +379,11 @@ Every model call of a system workflow is ONE `llm` step whose fields are the req
   `when: $inputs.plan.styles` (a plan with no style = the Grid alone); then the grid's branch — `gridRefs` · character ·
   "Her bust picture" (her face + `extras: [$inputs.bust]`; `when: $inputs.grid`) → `gridReading` · script · "The grid's
   pictures and reading" (the reader prompt + the photo at 1536, strict `grid_reading`, the pictures [photo, face, bust];
-  no bust → refused with words; `when: $inputs.grid`) → `gridRead` · llm · "Read for the grid" (Gemini 3.8 Flash, 0.4,
+  no bust → refused with words; `when: $inputs.grid`) → `gridRead` · llm · "Grid meta prompt" (Gemini 3.8 Flash, 0.4,
   usdOnRow; `when: $steps.gridReading.outputs.parts`) → `gridPlan` · script · "Write the grid's prompt" (the grid prompt
   filled in, one item per grid; outputs `grids` · `prompt` · `reading` — the run view's; `when: $steps.gridRead.outputs.json`)
-  → `grid` · model · "Nano Banana 2 · 4K grid" (map over the grids, `expect: $inputs.grid`, 4k, 3:4, seed −1, ≤ 3 at once,
-  declined / transient once more; `when: $steps.gridPlan.outputs.grids`) → `split` · media · "Cut the grids into four"
+  → `grid` · model · "Grid" (map over the grids, `expect: $inputs.grid`, 4k, 3:4, seed −1, ≤ 3 at once,
+  declined / transient once more; `when: $steps.gridPlan.outputs.grids`) → `split` · media · "Cut into 4"
   (`op: "split"`; `when: $steps.grid.outputs.image`). Every grid step `onError: skip` (the slides made stay); a step after
   one skipped is skipped by its `when`, so nothing paid follows a refusal. Outputs + `grids` · `gridSlides`.
 - **The media node** (`nodes/media.ts`, on the worker; free, no provider call; ops trim · frame · export · room · clean ·

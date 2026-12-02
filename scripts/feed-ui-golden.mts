@@ -1050,7 +1050,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const up = O.compactDefinition(BUILTINS.upscale as Any, "builtin:upscale", {});
   const car = O.compactDefinition(BUILTINS.carousel as Any, "builtin:carousel", {});
   check("(s) Upscale and Carousel: their model steps by their own titles (they name the model); their outputs' kinds", [up.video, up.steps.filter((s) => s.paid).map((s) => s.label), car.video, car.steps.filter((s) => s.paid).map((s) => s.label)], [
-    true, ["BytePlus Video Upscaler"], false, ["Read the photo · Gemini 3.8 Flash", "Nano Banana 2"],
+    true, ["BytePlus Video Upscaler"], false, ["Read the photo · Gemini 3.8 Flash", "Nano Banana 2", "Grid meta prompt · Gemini 3.8 Flash", "Grid · Nano Banana 2", "Cut into 4"], // CB4 (12-02): the grid's steps
   ]);
   check("(s) no label names a host", [vid, img, edit, sd, up, car].flatMap((d) => d.steps.map((s) => s.label)).filter((l) => /atlas|openrouter|runpod/i.test(l)), []);
 

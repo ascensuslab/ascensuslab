@@ -35,7 +35,7 @@ import { readModelInfo } from "@/lib/models/readInfo";
 import type { FieldSpec, ModelInfoAnswer } from "@/lib/models/types";
 import { runShortId } from "@/lib/displayIds";
 import {
-  TRIES, REF_VIDEO_MAX_S, autoDurationOf, withAutoDuration, triesByTemplate, characterOfMedia, isShapeField, newDraft, openedDraft, readDraft, SMART_DURATION, ratioOf, sentSettings, stampOf, studioAuto, studioDefaults, studioShown, studioShownSettings, studioNoteOf, picUsed, usedPictures, withPicture, LAST_STUDIO_KEY, STUDIO_DEFAULT_MODEL, STUDIO_PATH, studioKindOf,
+  TRIES, REF_VIDEO_MAX_S, autoDurationOf, withAutoDuration, triesByTemplate, characterOfMedia, isShapeField, newDraft, openedDraft, readDraft, readStudioStamp, SMART_DURATION, ratioOf, sentSettings, stampOf, studioAuto, studioDefaults, studioShown, studioShownSettings, studioNoteOf, picUsed, usedPictures, withPicture, LAST_STUDIO_KEY, STUDIO_DEFAULT_MODEL, STUDIO_PATH, studioKindOf,
   type StudioDraft, type StudioKind, type StudioPic,
 } from "@/lib/studio/play";
 import { studioFieldsOf } from "@/lib/studio/freeSize";
@@ -43,7 +43,9 @@ import { thumbUrl } from "@/lib/thumb";
 import { WorkflowsApiError, cancelRun, getRun, runDefinition, type RunStartAnswer } from "@/lib/workflows/client";
 import { MATCH_WORDS } from "@/lib/characterSwap/templates";
 import { CAROUSEL_ENGINE, CAROUSEL_NAME, CHARACTER_SWAP, SWAP_BULK_MAX, SWAP_NAME, countOf, isCarouselEngine, isCharacterSwap, swapSettingsValue, swapTryOf, usd, type SwapReuse, type SwapSettings } from "@/lib/studio/characterSwap";
-import { CAROUSEL_WORDS, carouselStateOf, carouselSettingsOf, handedCarousel, isCarouselRun, slidesOfCopy } from "@/lib/studio/carouselEngine";
+import { CAROUSEL_SLIDE_MODEL, CAROUSEL_WORDS, carouselRunOf, carouselStateOf, carouselSettingsOf, handedCarousel, isCarouselRun, slidesOfCopy } from "@/lib/studio/carouselEngine";
+// LB1: the output's media in THE lightbox
+import { carouselItems, outSized, plainTryItems, stepItems, swapSteps, toolItems, videoSwapSteps } from "@/lib/studio/outputLightbox";
 import { isOwnStorageUrl } from "@/lib/media";
 // CB2: the Carousel engine (the Nano Banana carousel)
 import { carouselDraftOf, useCarousel } from "./carousel/useCarousel";
@@ -73,21 +75,21 @@ import { usePromptGrow } from "./usePromptGrow";
 import { useTeam } from "@/lib/useTeam";
 import { moved } from "@/components/ui/useReorder";
 import ShapePicker from "./ShapePicker";
-import { Media, buildStudioInputs, money, useNow } from "./shared";
+import { Media, buildStudioInputs, money, useNow, zoomProps } from "./shared";
 import { SwapFoot } from "./swap/SwapBar";
 import { SwapPics, useHerDrops } from "./swap/SwapPics";
 import SwapTry from "./swap/SwapTry";
 import { useSwapPress } from "./swap/useSwapPress";
 import { useSwapViews } from "./swap/useSwapViews";
 // CSW4: Character swap in the Video Studio (swapVideo/)
-import { CHARACTER_SWAP_VIDEO, handedReels, isCharacterSwapVideo } from "@/lib/characterSwap/video";
+import { CHARACTER_SWAP_VIDEO, SWAP_VIDEO_NAME, handedReels, isCharacterSwapVideo, videoTryOf } from "@/lib/characterSwap/video";
 import { useSwapVideo } from "./swapVideo/useSwapVideo";
 import { SwapVideoFoot } from "./swapVideo/SwapVideoBar";
 import { KeyframeQueue } from "./swapVideo/KeyframeQueue";
 import SwapVideoTry, { SwapVideoTile } from "./swapVideo/SwapVideoTry";
 import type { StudioTry } from "./useStudioRuns";
 import { tagsOf, toModelPrompt } from "@/lib/studio/tags";
-import { TOOL_NAME as TOOL_NAMES, isBrowserTool, isToolEngine, toolId, toolKeyOf } from "@/lib/studio/tools";
+import { IMAGE_TOOL_SPEC, TOOL_NAME as TOOL_NAMES, hundredthClock, isBrowserTool, isToolEngine, toolId, toolKeyOf } from "@/lib/studio/tools";
 import PicsPanel from "./composer/PicsPanel";
 import TagPrompt from "./composer/TagPrompt";
 import { useTools } from "./tools/useTools";
@@ -430,6 +432,13 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // a reference opened big (Bartolic: "when we click on reference it should display bigger") — THE lightbox, ← → through
   // the references in their order
   const [lb, setLb] = useState<string | null>(null);
+  // LB1: the output's media opened big — the same lightbox over the try on show's items (the open one's URL, held for
+  // the try it was opened on: `lbOut` below); one open at a time: a reference's open closes the output's and back
+  const [lbOutAt, setLbOutAt] = useState<{ url: string; on: string } | null>(null);
+  const openRef = useCallback((k: string | null) => {
+    setLbOutAt(null);
+    setLb(k);
+  }, []);
   const lbItems = useMemo<LbItem[]>(
     () =>
       pics.map((p, i) => {
@@ -773,6 +782,70 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     };
   }, [shownId, shownEnded, shownModel, shownRead]);
   const shownUsed = shownRead && shownRead !== "none" ? openedDraft({ ...shownRead.view, model: shownRead.model, characterId: null }, newDraft()) : null;
+  // LB1: the lightbox's items for the try on show (built only while it is open): a plain try → the strip's plain tries
+  // (the session's strip, in its order); a Character swap try → its step pictures; a video one → its pictures and the
+  // video; a Carousel → her picture and the made slides; a tool → its result
+  // open only over the try it was opened on (another try shown → closed)
+  const lbOut = lbOutAt && shown && lbOutAt.on === shown.key ? lbOutAt.url : null;
+  const setLbOut = (url: string | null) => setLbOutAt(url && shown ? { url, on: shown.key } : null);
+  const zoomOut = (url: string) => {
+    setLb(null);
+    setLbOut(url);
+  };
+  const herNameOf = (id: unknown) => characters?.find((c) => c.id === id)?.name ?? null;
+  let outItems: LbItem[] = [];
+  if (lbOut && shown) {
+    const no = shownNo;
+    if (shown.tool) {
+      const name = TOOL_NAMES[shown.tool] ?? shown.tool;
+      const frame = shown.tool === "keyframe" ? tools.frameById.get(shown.id) : undefined;
+      const drawn = shown.tool === "draw" ? tools.draw.byId.get(shown.id) : undefined;
+      const tv = isBrowserTool(shown.tool) ? undefined : tools.viewOf(shown.id);
+      const k = shown.tool === "cutout" || shown.tool === "depth" ? shown.tool : null;
+      outItems = toolItems({
+        no,
+        tool: name,
+        url: frame?.url ?? drawn?.url ?? (tv?.status === "done" && shown.tool !== "neon" ? tv.url : null),
+        madeWith: k ? `${name} · ${IMAGE_TOOL_SPEC[k].models.find((m) => m.id === tv?.input?.model)?.name ?? IMAGE_TOOL_SPEC[k].models[0].name}` : name,
+        from: frame
+          ? { url: frame.reel.url, video: true, label: "The reel", meta: `At ${hundredthClock(frame.time)}` }
+          : drawn
+            ? { url: drawn.from.url, video: false, label: "The picture", meta: drawn.from.from || drawn.from.label }
+            : tv?.input
+              ? { url: tv.input.input.url, video: false, label: "The picture", meta: name }
+              : null,
+      });
+    } else if (isCharacterSwapVideo(shown.model)) {
+      const view = vswap.views.byId[shown.id];
+      if (view) outItems = stepItems(videoSwapSteps(videoTryOf(view)), { no, engine: SWAP_VIDEO_NAME, character: herNameOf(view.inputs.characterId) });
+    } else if (isCarouselEngine(shown.model)) {
+      const view = carouselRuns.byId[shown.id];
+      if (view) outItems = carouselItems(carouselRunOf(view as unknown as Record<string, unknown>), { no, engine: CAROUSEL_NAME, model: CAROUSEL_SLIDE_MODEL, character: herNameOf(view.inputs.characterId) });
+    } else if (shown.take !== null) {
+      if (swapView) outItems = stepItems(swapSteps(swapTryOf(swapView, shown.take, readStudioStamp(swapView.studio)?.pictures[0] ?? null)), { no, engine: SWAP_NAME, character: herNameOf(swapView.inputs.characterId) });
+    } else {
+      outItems = plainTryItems(
+        strip.flatMap((t) => {
+          const tv = !t.tool && t.take === null && !isCarouselEngine(t.model) && !isCharacterSwapVideo(t.model) ? tries.byId[t.id] : undefined;
+          if (tv?.status !== "done" || !tv.url) return [];
+          const mine = t.key === shown.key && shownUsed ? shownUsed : null;
+          return [{
+            no: list.length - list.indexOf(t),
+            url: tv.url,
+            video: tv.kind === "video",
+            model: engineLabel(t.model),
+            at: t.at,
+            template: t.template?.name ?? null,
+            prompt: mine?.prompt ?? null,
+            sources: mine ? usedPictures(mine.pictures).map((p) => ({ url: p.url, video: p.kind === "video", label: p.label, from: p.from })) : [],
+          }];
+        }),
+      );
+    }
+  }
+  // their sizes, read while the lightbox is open (a picture through its 400 px thumb, a video's metadata)
+  const outSizes = useMediaSize(outItems.map((x) => ({ url: x.url, kind: x.video ? ("video" as const) : ("image" as const) })));
+  outItems = outSized(outItems, (url) => outSizes.get(url), ratioOf);
   // SL1b: "Copy" on the side panel's prompt — the try it was pressed on, so "Copied" leaves with it
   const [copiedTry, setCopiedTry] = useState<string | null>(null);
   const copiedT = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -861,7 +934,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
             </section>
             {carouselOn ? (
               /* CB2 · the Carousel: her picture (one place), her face, the positions */
-              <CarouselBlock c={carousel} herName={character?.name ?? null} hasHer={!!character} ready={carouselReady} onAdd={side.showLast} onOpen={setLb} onPickHer={() => charMenu.current?.open()} />
+              <CarouselBlock c={carousel} herName={character?.name ?? null} hasHer={!!character} ready={carouselReady} onAdd={side.showLast} onOpen={openRef} onPickHer={() => charMenu.current?.open()} />
             ) : videoSwapOn || swapOn ? (
               /* CSW8 · Character swap's pictures: the plain model's panel — the picture (or the reel) to reproduce, her face, bust, body */
               <SwapPics
@@ -876,7 +949,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 ready={videoSwapOn ? reelReady : swapReady}
                 herOver={herReady}
                 onAdd={side.showLast}
-                onOpen={setLb}
+                onOpen={openRef}
                 onRemove={videoSwapOn ? vswap.removeReel : (url) => setDraft((d) => ({ ...d, pictures: d.pictures.filter((p) => p.url !== url) }))}
                 onFrame={reFrame}
                 onPickHer={character ? null : () => charMenu.current?.open()}
@@ -884,7 +957,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 onHerSet={setHer}
               />
             ) : toolOn ? (
-              <ToolBlock t={tools} onAdd={side.showLast} onOpen={setLb} seconds={(url) => sizes.get(url)?.seconds ?? null} />
+              <ToolBlock t={tools} onAdd={side.showLast} onOpen={openRef} seconds={(url) => sizes.get(url)?.seconds ?? null} />
             ) : (
               /* CSW3 · the pictures: this morning's grid in a panel (tags, Remove, the use box, drag to reorder), the dashed place */
               <>
@@ -900,7 +973,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                   onRemove={(url) => setDraft((d) => ({ ...d, pictures: d.pictures.filter((p) => p.url !== url) }))}
                   onMove={movePic}
                   onAdd={side.showLast}
-                  onOpen={setLb}
+                  onOpen={openRef}
                   onFrame={reFrame}
                   onClear={pics.length ? () => setDraft((d) => ({ ...d, pictures: [] })) : null}
                 />
@@ -1018,6 +1091,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 inPictures={has}
                 onMakeVideo={(url) => makeVideo(url, `Try ${shownNo}`, engineLabel(shown.model))}
                 onChanged={() => {}}
+                onZoom={zoomOut}
               />
             ) : shown && isCharacterSwapVideo(shown.model) ? (
               <SwapVideoTry
@@ -1030,6 +1104,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 onNext={(n) => (vswap.views.byId[shown.id] ? vswap.again(vswap.views.byId[shown.id], shownNo, n) : Promise.resolve())}
                 onOpenTool={vswap.openTool}
                 onPick={() => vswap.views.byId[shown.id] && vswap.pickFor([{ view: vswap.views.byId[shown.id], no: shownNo }])}
+                onZoom={zoomOut}
               />
             ) : shown && isCarouselEngine(shown.model) ? (
               <CarouselTry
@@ -1040,6 +1115,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 when={!runEnded(carouselRuns.byId[shown.id]) ? `generating · ${clock(Math.max(0, now - shown.at) / 1000)}` : carouselRuns.byId[shown.id]?.status === "done" ? ago(shown.at, now) : (carouselRuns.byId[shown.id]?.status ?? "")}
                 onAgain={() => carouselAgain(shown.id, shownNo)}
                 onCancel={() => void cancelRun(shown.id).catch((e: unknown) => toast({ kind: "err", title: "Not cancelled", detail: e instanceof Error ? e.message : String(e) })).finally(carouselRuns.refresh)}
+                onZoom={zoomOut}
+                zoomed={lbOut}
               />
             ) : shown && shown.take !== null ? (
               <SwapTry
@@ -1051,6 +1128,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 when={swapState === "done" ? ago(shown.at, now) : swapState === "failed" || swapState === "cancelled" ? swapState : `generating · ${clock(Math.max(0, now - shown.at) / 1000)}`}
                 onSwapAgain={swapView ? swapAgain(swapView, shown.take, shownNo) : async () => {}}
                 onCancel={() => swapCancel(shown.id)}
+                onZoom={zoomOut}
               />
             ) : (
               <>
@@ -1088,8 +1166,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                     </div>
                   ) : shownUrl && v ? (
                     <div className="st-fit">
-                      <span className={`bp-media st-true${v.kind === "video" ? " vid" : ""}`} style={{ "--ar": String(shownAr) } as CSSProperties}>
-                        <Media url={shownUrl} kind={v.kind} big />
+                      {/* LB1: a click (Enter) opens it in THE lightbox; a video plays here as a muted preview, its sound and controls there */}
+                      <span className={`bp-media st-true${v.kind === "video" ? " vid" : ""}`} style={{ "--ar": String(shownAr) } as CSSProperties} {...zoomProps(() => zoomOut(shownUrl), `Try ${shownNo}`)}>
+                        <Media url={shownUrl} kind={v.kind} big controls={false} />
                       </span>
                     </div>
                   ) : (
@@ -1348,7 +1427,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
           keep={srcKeep}
         />
       </div>
-      <Lightbox items={lbItems} openKey={lb} onOpen={setLb} />
+      {/* one lightbox: the references' (lb) or the output's (lbOut, LB1) */}
+      <Lightbox items={lbOut ? outItems : lbItems} openKey={lbOut ?? lb} onOpen={lbOut ? setLbOut : setLb} />
       {vswap.asking ? <KeyframeQueue ask={vswap.asking} onClose={vswap.closeAsk} /> : null}
     </div>
   );
