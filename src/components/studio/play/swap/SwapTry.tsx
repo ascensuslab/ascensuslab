@@ -46,14 +46,9 @@ export type SwapTryProps = {
   view: RunView | undefined;
   characterName: string | null;
   when: string;
-  inPictures: (url: string) => boolean;
-  onUseAsPicture: (url: string) => void;
-  onMakeVideo: (url: string) => void;
   /** a new try with what it reuses; the words for its toast */
   onSwapAgain: (reuse: SwapReuse) => Promise<void>;
   onCancel: () => void;
-  /** CB2: the result as her picture in the Carousel engine */
-  onUseInCarousel?: (url: string) => void;
 };
 
 /** a text on the stage, editable, the words that differ from the try's marked (--m-mark): a highlighted copy under a
@@ -358,31 +353,6 @@ export default function SwapTry(p: SwapTryProps) {
         <span className="sp" />
         <button type="button" className="bp-gen cs-go" disabled={sending || !place} onClick={() => void again(kept)}>
           {ToolIcon.again(13)} {sending ? "Sending…" : "Try it again"} <span className="pr">{kept.paragraph ? "" : "≈ "}{usd(cost)}</span>
-        </button>
-      </div>
-    );
-  } else if (t.result) {
-    next = (
-      <div className="ft st-next">
-        <span className="m">Next</span>
-        <button type="button" className="bp-hbtn" onClick={() => p.onUseAsPicture(t.result!)}>
-          {p.inPictures(t.result) ? (
-            <>
-              {Icon.check(12)} In the pictures
-            </>
-          ) : (
-            <>
-              {Icon.plus(12)} Use as a picture
-            </>
-          )}
-        </button>
-        {p.onUseInCarousel ? (
-          <button type="button" className="bp-hbtn" onClick={() => p.onUseInCarousel?.(t.result!)} title="This result as her picture in the Carousel: her positions from it">
-            {Icon.image(13)} Use in Carousel
-          </button>
-        ) : null}
-        <button type="button" className="bp-hbtn" onClick={() => p.onMakeVideo(t.result!)}>
-          {Icon.film(13)} Make a video with Wan 3.0 Prime
         </button>
       </div>
     );

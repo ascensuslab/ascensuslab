@@ -25,7 +25,6 @@ import { CAROUSEL_NAME } from "@/lib/studio/characterSwap";
 import { CAROUSEL_SLIDE_MODEL, carouselRunOf, carouselZipFiles, slideWords, type CarouselRunView, type CarouselSlide } from "@/lib/studio/carouselEngine";
 import type { RunView } from "@/lib/workflows/types";
 import { Media } from "../shared";
-import { ToolIcon } from "../toolIcons";
 
 type Obj = Record<string, unknown>;
 /** her picture's place in the order (the slides are 0…n-1) */
@@ -65,16 +64,11 @@ function Thumb({ url }: { url: string }) {
   return <img src={thumbUrl(url, 400)} onError={thumbFallback} alt="" loading="lazy" draggable={false} />;
 }
 
-export default function CarouselTry({ no, view, characterName, when, inPictures, onUseAsPicture, onUseInCarousel, onCutout, onMakeVideo, onAgain, onCancel }: {
+export default function CarouselTry({ no, view, characterName, when, onAgain, onCancel }: {
   no: number;
   view: RunView | undefined;
   characterName: string | null;
   when: string;
-  inPictures: (url: string) => boolean;
-  onUseAsPicture: (url: string, label: string) => void;
-  onUseInCarousel: (url: string, label: string) => void;
-  onCutout: (url: string, label: string) => void;
-  onMakeVideo: (url: string, label: string) => void;
   /** her picture and the positions back in the bar */
   onAgain: () => void;
   onCancel: () => void;
@@ -96,7 +90,6 @@ export default function CarouselTry({ no, view, characterName, when, inPictures,
   const running = r.status === "running";
   const reading = !!view && running && (r.read === "waiting" || r.read === "reading");
   const wholeFailed = r.status === "failed" && r.made === 0 && (r.read === "failed" || !r.slides.length);
-  const label = slide ? `Try ${no} · ${slide.tag}` : `Try ${no}`;
   const made = r.slides.filter((s) => s.state === "made");
   const madeWith = `Made with ${CAROUSEL_SLIDE_MODEL} · 1K · 3:4${characterName ? ` · ${characterName}'s face` : ""}`;
 
@@ -313,31 +306,6 @@ export default function CarouselTry({ no, view, characterName, when, inPictures,
         )}
       </div>
       <div className="st-view">{body}</div>
-      {bigUrl && at !== null && at !== PICTURE ? (
-        <div className="ft st-next">
-          <span className="m">Next</span>
-          <button type="button" className="bp-hbtn" onClick={() => onUseAsPicture(bigUrl, label)}>
-            {inPictures(bigUrl) ? (
-              <>
-                {Icon.check(12)} In the pictures
-              </>
-            ) : (
-              <>
-                {Icon.plus(12)} Use as a picture
-              </>
-            )}
-          </button>
-          <button type="button" className="bp-hbtn" onClick={() => onUseInCarousel(bigUrl, label)} title="This slide in the Carousel's place: her positions from it">
-            {Icon.image(13)} Use in Carousel
-          </button>
-          <button type="button" className="bp-hbtn" onClick={() => onCutout(bigUrl, label)}>
-            {ToolIcon.cutout(13)} Cut-out
-          </button>
-          <button type="button" className="bp-hbtn" onClick={() => onMakeVideo(bigUrl, label)}>
-            {Icon.film(13)} Make a video with Wan 3.0 Prime
-          </button>
-        </div>
-      ) : null}
     </>
   );
 }
