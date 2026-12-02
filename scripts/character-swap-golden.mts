@@ -492,6 +492,7 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: url \? \(\) => 
   n = 0;
   const both = bk.swapPressBodies([p1, p2].map((p, i) => ({ place: p, size: sizes[i] })), { characterId: "c", her, tries: 2, settings: { ...settings, matches: ["body", "pose"] } }, () => `b-${++n}`);
   ok(JSON.stringify(both.map((b) => [b.inputs.place, b.inputs.match, b.studio.settings.match, b.inputs.takes])) === JSON.stringify([[p1.url, "body", "body", 2], [p1.url, "pose", "pose", 2], [p2.url, "body", "body", 2], [p2.url, "pose", "pose", 2]]), "K MS1 both: a Body run and a Pose run per picture, each with Tries takes (2 pictures × 2 matches × 2 tries = 8)");
+  ok(both.every((b) => b.studio.swap.paired === true && readSwapStamp(b.studio)?.paired === true) && bodies.every((b) => !("paired" in b.studio.swap) && !readSwapStamp(b.studio)?.paired), "K MS2 a Body + Pose press stamps its runs paired (their tiles say Body / Pose); one match does not");
   ok(Math.abs(bk.bulkSwapUsd(2, 2, ["body", "pose"]) - 2 * (swapPressUsd(2, "body") + swapPressUsd(2, "pose"))) < 1e-9, "K MS1 both: the press's price sums every run");
   ok(bk.SWAP_BULK_MAX === 20 && bk.bulkFull("pictures") === "Character swap takes at most 20 pictures at once. Remove one first.", "K the cap: 20 pictures a press; over it the drop is refused with that sentence");
   ok(bk.countOf(4, "picture") === "4 pictures" && bk.generateWords(null, 8) === "Generate 8" && bk.generateWords({ done: 1, of: 4 }, 8) === "Sending 1/4", "K the count \"4 pictures\"; Generate 8 (4 pictures × 2 tries); Sending 1/4 (runs)");

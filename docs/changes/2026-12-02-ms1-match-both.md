@@ -18,3 +18,8 @@ Tries 1 = 2 pictures (one Body, one Pose); both with Tries 2 = 4.
 **Gates:** tsc 0, lint 0 errors, wan:golden 7/7, character-swap golden 246/246 (repins: P Match reads, S the opened
 match + the bar's draft write, B the notes, K the bulk settings; new MS1 checks), character-swap-video 146/146,
 system-runs 25/25. No logged-in walk from the cloud container (no env); the bar was rendered on its own and checked.
+
+## MS2 (same day): tags only where they tell something
+Bartolic on the strip: every tile said "Body" and one said "12". Now a run is stamped `swap.paired` when its press made
+both matches, and only those tiles carry the Body / Pose tag (the try's head still names its match). The "12" was the
+Carousel try's slide count (CB2): it now has a small stack mark and the title "12 slides".
