@@ -7,14 +7,18 @@
 // BK1 (2026-12-01, the owner: "remove blueprint entirely and just use that engine but in like bulk mode"): the place takes
 // several reels (a drop ADDS; at most SWAP_BULK_MAX); Generate = one run per reel per try, the price summed (each reel its
 // own length); a refusal stops the rest; Continue all = each try stopped at the swap continued as its own button would.
+// KP1 (2026-12-02, the owner: "by default it should prompt u to select keyframe when u run the videos"): Generate first
+// asks for each reel's keyframe (KeyframeQueue: one reel after the other, Enter takes the frame), then sends the runs
+// with those times; the tick "Neon picks the keyframe" (off by default, kept per person) sends them straight away. A try
+// whose Neon pick was refused waits at its Keyframe step for a hand pick (one, or "Pick N keyframes" for all of them).
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CharacterWithAssets } from "@/lib/characters";
 import { SWAP_BULK_MAX, bulkFull, herThree, type HerThree } from "@/lib/studio/characterSwap";
 import { picUsed, readStudioStamp, type StudioDraft, type StudioPic } from "@/lib/studio/play";
 import {
-  CHARACTER_SWAP_VIDEO, NOT_A_REEL, SWAP_VIDEO_NAME, bulkVideoUsd, continueAllOf, expressionsNote, expressionsOf, readVideoStamp, readVideoSwapSettings, reelsOf, stopKey, swapVideoAccepts, videoBlocked,
-  videoPressBodies, videoSwapBody,
+  CHARACTER_SWAP_VIDEO, NOT_A_REEL, SWAP_VIDEO_NAME, autoKeyframeKey, bulkVideoUsd, continueAllOf, expressionsNote, expressionsOf, pickNext, pickedAt, priceText, readVideoStamp, readVideoSwapSettings, reelsOf, stopKey, swapVideoAccepts, videoBlocked,
+  videoPressBodies, videoSwapBody, videoTryOf, waitingPicksOf,
   type VideoNext, type VideoQuality,
 } from "@/lib/characterSwap/video";
 import { getRun, continueRun, WorkflowsApiError } from "@/lib/workflows/client";
@@ -95,12 +99,29 @@ export async function startVideoSwap(body: Record<string, unknown>): Promise<{ w
   }
 }
 
-const readStop = (who: string): boolean => {
+/** a tick kept per person: its value, else the default (a private window: the default) */
+const readTick = (key: string, dflt: boolean): boolean => {
   try {
-    return window.localStorage.getItem(stopKey(who)) !== "0";
+    const v = window.localStorage.getItem(key);
+    return v === null ? dflt : v === "1";
   } catch {
-    return true;
+    return dflt;
   }
+};
+const writeTick = (key: string, v: boolean) => {
+  try {
+    window.localStorage.setItem(key, v ? "1" : "0");
+  } catch {
+    /* a private window: for this visit only */
+  }
+};
+
+/** KP1: what the keyframe picker asks for — the reels in order, where each starts, and what its last button does */
+export type KeyframeAsk = {
+  items: { key: string; reel: StudioPic; seconds: number | null; at: number }[];
+  /** the last button's words and price ("Generate 5 · ≈ $1.06") */
+  go: { label: string; price: string | null };
+  done: (times: number[]) => void;
 };
 
 export function useSwapVideo({ on, draft, setDraft, character, herSwap, add, drop, select, tries: runIds }: {
@@ -124,18 +145,18 @@ export function useSwapVideo({ on, draft, setDraft, character, herSwap, add, dro
   const [sending, setSending] = useState<{ done: number; of: number } | null>(null);
   // the tick: ticked by default, kept per person (read after mount: localStorage)
   const [stop, setStopState] = useState(true);
+  // KP1: "Neon picks the keyframe": off by default (a press asks for each reel's keyframe first)
+  const [auto, setAutoState] = useState(false);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- a read of localStorage after mount (and per person)
-    setStopState(readStop(who));
+    setStopState(readTick(stopKey(who), true));
+    setAutoState(readTick(autoKeyframeKey(who), false));
   }, [who]);
-  const setStop = (v: boolean) => {
-    setStopState(v);
-    try {
-      window.localStorage.setItem(stopKey(who), v ? "1" : "0");
-    } catch {
-      /* a private window: for this visit only */
-    }
-  };
+  const setStop = (v: boolean) => (setStopState(v), writeTick(stopKey(who), v));
+  const setAuto = (v: boolean) => (setAutoState(v), writeTick(autoKeyframeKey(who), v));
+  // KP1: the keyframe picker open (null = closed), and the times picked on this visit per reel (it opens on them again)
+  const [asking, setAsking] = useState<KeyframeAsk | null>(null);
+  const picked = useRef<Map<string, number>>(new Map());
 
   const settings = readVideoSwapSettings(draft?.settings[CHARACTER_SWAP_VIDEO]);
   // BK1: the reels in the place (every video in use, in order) — one run per reel per try
@@ -179,10 +200,24 @@ export function useSwapVideo({ on, draft, setDraft, character, herSwap, add, dro
   };
 
   const generate = async () => {
-    if (!draft || sending) return;
+    if (!draft || sending || asking) return;
     if (blocked) return toast({ kind: "err", title: "Not sent", detail: blocked });
+    if (auto) return press(null);
+    // KP1: each reel's keyframe first, then the runs
+    setAsking({
+      items: reels.map((reel) => ({ key: reel.url, reel, seconds: secondsOf(reel.url) ?? null, at: picked.current.get(reel.url) ?? 0 })),
+      go: { label: `Generate${runsOf > 1 ? ` ${runsOf}` : ""}`, price: price !== null ? priceText(price, true) : null },
+      done: (times) => {
+        reels.forEach((r, i) => picked.current.set(r.url, times[i]));
+        void press(times);
+      },
+    });
+  };
+  /** the runs of a press: one per reel per try, each reel's keyframe picked by hand (`times`, in the reels' order) or by Neon (null) */
+  const press = async (times: number[] | null) => {
+    if (!draft) return;
     const bodies = videoPressBodies(
-      reels.map((reel) => ({ reel, seconds: secondsOf(reel.url) ?? null })),
+      reels.map((reel, i) => ({ reel, seconds: secondsOf(reel.url) ?? null, keyframeAt: times ? pickedAt(times[i], secondsOf(reel.url) ?? null) : null })),
       { characterId: draft.characterId!, her, expressions: expressions!, quality: settings.quality, cutout: "bria", stop },
       tries,
       () => crypto.randomUUID(),
@@ -264,6 +299,26 @@ export function useSwapVideo({ on, draft, setDraft, character, herSwap, add, dro
   };
 
 
+  /** KP1: a hand pick for tries — waiting at their Keyframe step (Use this frame: the try goes on from there) or a finished
+   *  one's Pick another frame (Swap again); each a new try from it, Neon's read reused (pickNext) */
+  const pickFor = (list: { view: RunView; no: number }[]) => {
+    const tries = list.map((x) => ({ ...x, t: videoTryOf(x.view) })).filter((x) => x.t.reel);
+    if (!tries.length) return;
+    const sum = tries.reduce((a, x) => a + pickNext(x.t, 0).usd, 0);
+    const one = pickNext(tries[0].t, 0);
+    setAsking({
+      items: tries.map((x) => ({ key: x.view.id, reel: { url: x.t.reel, kind: "video", label: `Try ${x.no}`, from: SWAP_VIDEO_NAME }, seconds: x.t.seconds, at: x.t.at ?? 0 })),
+      go: { label: tries.length > 1 ? `Go on with ${tries.length}` : one.button, price: priceText(sum, true) },
+      done: (times) => {
+        void (async () => {
+          for (const [i, x] of tries.entries()) await again(x.view, x.no, pickNext(x.t, times[i]));
+        })();
+      },
+    });
+  };
+  /** KP1: the tries of this engine waiting for a keyframe picked by hand */
+  const waiting = waitingPicksOf(runIds.map((id) => views.byId[id]));
+
   /** the place's drop contract (what it takes; an item put in — a reel first and sent, the page's other files kept; a
    *  picture is refused with the words) */
   const accepts = swapVideoAccepts;
@@ -299,7 +354,7 @@ export function useSwapVideo({ on, draft, setDraft, character, herSwap, add, dro
   };
 
   return {
-    on, views, openTool, settings, setQuality, stop, setStop, reels, secondsOf, runs: runsOf, removeReel, her, expressions, expNote, blocked, price, sending, generate,
+    on, views, openTool, settings, setQuality, stop, setStop, auto, setAuto, asking, closeAsk: () => setAsking(null), pickFor, waiting, reels, secondsOf, runs: runsOf, removeReel, her, expressions, expNote, blocked, price, sending, generate,
     again, accepts, receive, room, pending, continuing, continueAll,
   };
 }

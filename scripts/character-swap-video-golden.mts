@@ -25,7 +25,9 @@ import { ARIA_LOOK, NEON_MOTION, NEON_SCENE, neonDescribe, swapPrompt, videoProm
 import {
   CHARACTER_SWAP_VIDEO, VIDEO_PRICES, clock, generateUsd, makeVideoUsd, readVideoStamp, reelOf, swapPartUsd, swapVideoAccepts, toSwapUsd,
   expressionsNote, expressionsOf, videoBlocked, videoNext, videoSwapBody, videoTryOf, wanUsd,
+  keyframeTrouble, pickNext, pickedAt, videoPressBodies, waitingPicksOf,
 } from "@/lib/characterSwap/video";
+import { sceneCheck } from "@/lib/recipes/reel";
 import { usd } from "@/lib/studio/characterSwap";
 import { newDraft, openedDraft, studioKindOf } from "@/lib/studio/play";
 import { APP_WORDS } from "@/lib/activityWords";
@@ -324,6 +326,58 @@ ok(/<SwapPics\s+video=\{videoSwapOn\}/.test(studioPage) && !/SwapVideoBlock/.tes
   const bp = readFileSync("src/app/(app)/blueprints/page.tsx", "utf8");
   ok(/redirect\(`\/studio\/videos\?\$\{to\}`\)/.test(bp) && /engine: "character-swap"/.test(bp) && !/BlueprintsPage/.test(bp), "K /blueprints redirects to the Video Studio's Character swap (its ?reels= and ?for= along)");
 }
+// ── KP1: the keyframe picked by hand (default), Neon's pick refused = wait at Keyframe ──
+{
+  // the recipe: a time picked by hand — Neon still reads the captions, its verdict is not checked, the frame at that time
+  const ELEVEN = JSON.stringify({ t: 2, usable: false, people: 11, face: true, why: "a crowd", captions: [{ x0: 0.1, y0: 0.7, x1: 0.9, y1: 0.8 }] });
+  const r = sceneCheck({ answer: ELEVEN, width: 1080, height: 1920, seconds: 8.04, picked: 3.256 });
+  ok(r.t === 3.26 && JSON.stringify(r.box) === JSON.stringify({ x: 88, y: 1324, w: 904, h: 232 }), "KP sceneCheck with a hand pick: its time, Neon's captions, no refusal");
+  ok(sceneCheck({ answer: "no json", seconds: 8, picked: 1 }).box === null, "KP a hand pick with Neon's answer unreadable: no blur, no refusal");
+  let threw = "";
+  try {
+    sceneCheck({ answer: ELEVEN.replace("\"usable\":false", "\"usable\":true"), seconds: 8 });
+  } catch (e) {
+    threw = (e as Error).message;
+  }
+  ok(threw === "Left out: Neon counted 11 people. a crowd", "KP Neon's own pick still refuses a crowd");
+  const { calls } = await press({ ...base, keyframeAt: 3.5 });
+  ok(seq(calls).startsWith("node:trim node:scene code:sceneCheck node:keyframe node:clip node:depth"), `KP a hand pick: one Neon read for the captions (${seq(calls)})`);
+  ok(calls.find((c) => c.key === "keyframe")!.fields!.at === 3.5 && calls.find((c) => c.key === "sceneCheck")!.fields!.picked === 3.5, "KP the frame taken at the time picked");
+  const reused = await press({ ...base, keyframeAt: 20, sceneAnswer: ELEVEN });
+  ok(seq(reused.calls).startsWith("node:trim skip:scene code:sceneCheck node:keyframe"), `KP Neon's read given back: the scene call not paid again (${seq(reused.calls)})`);
+  ok(reused.calls.find((c) => c.key === "keyframe")!.fields!.at === 7.9, "KP a time past the clip: inside it");
+  const withScene = await press({ ...base, scene, keyframeAt: 2.2 });
+  ok(withScene.calls.find((c) => c.key === "keyframe")!.fields!.at === 2.2, "KP another frame on a read reel: the time picked over the read's");
+
+  // the press: each reel's time in its inputs
+  const bodies = videoPressBodies([{ reel, seconds: 8, keyframeAt: 1.5 }, { reel: { ...reel, url: S("r2.mp4") }, seconds: 9, keyframeAt: null }], { characterId: "c", her, expressions: "E", quality: "720p", cutout: "bria", stop: true }, 1, () => "x");
+  ok(bodies[0].inputs.keyframeAt === 1.5 && bodies[1].inputs.keyframeAt === undefined, "KP the press: a reel's hand pick in its inputs, Neon's none");
+  ok(pickedAt(20, 30) === 13.9 && pickedAt(1.234, 8) === 1.23 && pickedAt(-1, 8) === 0, "KP a picked time kept inside what the run uses");
+
+  // a run whose Neon pick was refused: wait at Keyframe, no red anywhere
+  const refused = run("failed", [
+    stepV("trim", "done", { url: S("trim.mp4") }), stepV("scene", "done", { text: ELEVEN }, { usd: 0.05 }),
+    stepV("sceneCheck", "failed", null, { error: "Left out: Neon counted 11 people. Front-facing view with sharp face." }),
+    ...["keyframe", "clip", "depth", "describe", "paragraph", "swapPrompt", "swaps", "swapCheck", "cutout", "cleanCut", "motion", "motionCheck", "videoPrompt", "video"].map((k) => stepV(k, "cancelled", null, { error: 'Step "sceneCheck": Left out: Neon counted 11 people.' })),
+  ]);
+  const w = videoTryOf(refused);
+  ok(w.status === "pick" && w.failed === null && w.steps[0].state === "pick" && w.steps.slice(1).every((x) => x.state === "waiting"), `KP refused: Keyframe waits for a pick, the rest not started (${w.steps.map((x) => x.state).join(",")})`);
+  ok(w.pick === "Neon saw 11 people in this reel, so it did not pick a keyframe." && w.steps[0].line === w.pick, `KP one plain line: ${w.pick}`);
+  ok(w.reuse.sceneAnswer === ELEVEN && !w.reuse.scene, "KP Neon's paid read kept for the hand pick");
+  ok(videoNext(w, {}) === null, "KP no Try it again on a refused pick");
+  const pn = pickNext(w, 3.2);
+  ok(pn.button === "Use this frame" && pn.reuse.keyframeAt === 3.2 && pn.reuse.sceneAnswer === ELEVEN && pn.stop && usd(pn.usd) === usd(swapPartUsd() + VIDEO_PRICES.cutout.bria), `KP Use this frame: the swap and the cut-out, Neon's read reused, ≈ ${usd(pn.usd)}`);
+  ok(JSON.stringify(waitingPicksOf([{ ...refused, id: "a" } as RunView, undefined])) === '["a"]', "KP the tries waiting for a pick");
+  const pd = pickNext(done, 4);
+  ok(pd.button === "Swap again" && !pd.stop && pd.reuse.motion === MOTION && !!pd.reuse.scene && pd.reuse.keyframeAt === 4, "KP Pick another frame on a made try: Swap again, then the video");
+  const handPicked = videoTryOf({ ...run("paused", [...upToCut(), stepV("motion", "pending")]), inputs: { ...body.inputs, keyframeAt: 0.5 } });
+  ok(handPicked.steps[0].line === "At 0:00.50 · picked by you", `KP a hand pick's line: ${handPicked.steps[0].line}`);
+  ok(keyframeTrouble('Step "sceneCheck": Left out: her face is not visible at the keyframe. x') === "Neon found no moment where her face is clear." && keyframeTrouble("Left out: filmed only from behind") === "Neon left this reel out: filmed only from behind.", "KP the plain lines");
+  // a cancelled run: the rows it cancelled are not red, the first not done says Cancelled
+  const cancelled = videoTryOf(run("cancelled", [...upToCut().slice(0, 5), ...upToCut().slice(5).map((x) => ({ ...x, status: "cancelled" as const, outputs: null }))]));
+  ok(cancelled.steps.filter((x) => x.state === "failed").length === 1 && cancelled.steps[1].line === "Cancelled", `KP Cancel: one row says so (${cancelled.steps.map((x) => x.state).join(",")})`);
+}
+
 if (fails.length) {
   console.error(`character-swap-video golden: ${fails.length} failed, ${pass} passed`);
   for (const f of fails) console.error(`  ✗ ${f}`);

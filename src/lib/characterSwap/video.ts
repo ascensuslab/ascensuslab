@@ -74,6 +74,11 @@ export const VIDEO_SWAP_DEFAULTS: VideoSwapSettings = { quality: "720p" };
 export const readVideoSwapSettings = (v: Record<string, unknown> | undefined): VideoSwapSettings => ({ quality: isVideoQuality(v?.quality) ? v.quality : VIDEO_SWAP_DEFAULTS.quality });
 /** the tick, kept per person (localStorage, as the prompt's height is): its key */
 export const stopKey = (who: string) => `studio-play:v1:video:swap-stop:${who || "me"}`;
+/** KP1: the tick "Neon picks the keyframe" (off by default: a press asks for each reel's keyframe first), kept per person */
+export const autoKeyframeKey = (who: string) => `studio-play:v1:video:swap-neon-keyframe:${who || "me"}`;
+/** KP1: a time picked by hand, inside what the run uses of the reel (its first SWAP_VIDEO_MAX_SECONDS, to a hundredth). Pure. */
+export const pickedAt = (at: number, seconds: number | null): number =>
+  Math.round(Math.max(0, Math.min(at, clipSecondsOf(seconds ?? SWAP_VIDEO_MAX_SECONDS) - 0.1)) * 100) / 100;
 /** the reel in the place: the draft's first video in use */
 export const reelOf = (pics: readonly StudioPic[]): StudioPic | null => pics.find((p) => !p.off && p.kind === "video") ?? null;
 /** BK1: Trending's and Saved's Select → Character swap (and the old /blueprints?reels= links): the Video Studio with the
@@ -125,6 +130,8 @@ export function videoBlocked(reel: StudioPic | null, characterId: string | null,
 /** what a new try reuses from the try it starts from (absent = that step runs) */
 export type VideoReuse = SwapReuse & {
   scene?: { t: number; clipSeconds: number; box: unknown; why: string; clip: string };
+  /** KP1: Neon's read of the reel as it answered (a try whose Neon pick was refused): the scene call is not paid again */
+  sceneAnswer?: string;
   keyframe?: string;
   keyframeAt?: number;
   swap?: string;
@@ -150,6 +157,8 @@ export type VideoSwapRequest = {
   stop: boolean;
   /** the reel's length as read in the browser (the try's Video row before the run reads it) */
   seconds: number | null;
+  /** KP1: the keyframe's time picked by hand (absent = Neon picks it) */
+  keyframeAt?: number | null;
   look?: Record<string, string> | null;
   reuse?: VideoReuse;
   from?: VideoStampPart["from"];
@@ -172,6 +181,7 @@ export function videoSwapBody(r: VideoSwapRequest): { id: string; inputs: Record
       resolution: r.quality,
       cutoutModel: r.cutout,
       ...(r.look ? { look: r.look } : {}),
+      ...(typeof r.keyframeAt === "number" ? { keyframeAt: r.keyframeAt } : {}),
       ...Object.fromEntries(reused.map((k) => [k, reuse[k]])),
     },
     studio: {
@@ -190,13 +200,13 @@ export function videoSwapBody(r: VideoSwapRequest): { id: string; inputs: Record
 /** BK1: a bulk press's bodies — one run per reel per try, the reels in order, each reel's tries together (its own
  *  length in its stamp); `id` gives each its run id. Pure. */
 export function videoPressBodies(
-  reels: readonly { reel: StudioPic; seconds: number | null }[],
+  reels: readonly { reel: StudioPic; seconds: number | null; keyframeAt?: number | null }[],
   base: Omit<VideoSwapRequest, "id" | "reel" | "seconds" | "reuse" | "from">,
   tries: number,
   id: () => string,
 ): ReturnType<typeof videoSwapBody>[] {
   const out: ReturnType<typeof videoSwapBody>[] = [];
-  for (const r of reels) for (let i = 0; i < Math.max(1, tries); i++) out.push(videoSwapBody({ ...base, id: id(), reel: r.reel, seconds: r.seconds }));
+  for (const r of reels) for (let i = 0; i < Math.max(1, tries); i++) out.push(videoSwapBody({ ...base, id: id(), reel: r.reel, seconds: r.seconds, keyframeAt: r.keyframeAt ?? null }));
   return out;
 }
 /** BK1: "Continue all" — the tries stopped at the swap, continued as made (each its own Make the video, nothing
@@ -231,10 +241,14 @@ export function readVideoStamp(v: unknown): VideoStampPart | null {
 
 // ── a try read back: its five steps ──
 export type VideoStepKey = "keyframe" | "swap" | "cutout" | "motion" | "video";
-export type VideoStepState = "done" | "running" | "waiting" | "failed" | "reused" | "check";
+export type VideoStepState = "done" | "running" | "waiting" | "failed" | "reused" | "check" | "pick";
 export type VideoStep = { key: VideoStepKey; name: string; line: string; state: VideoStepState; url: string | null; text: string | null; usd: number };
 export type VideoTryView = {
-  status: "running" | "stopped" | "done" | "failed" | "cancelled";
+  /** KP1 "pick": the run ended at the Keyframe step (Neon's pick refused, or its read failed) — it waits for a keyframe
+   *  picked by hand; the later steps are not started, not failed */
+  status: "running" | "stopped" | "pick" | "done" | "failed" | "cancelled";
+  /** KP1: why the keyframe waits for a hand pick, in plain words; null = it does not */
+  pick: string | null;
   steps: VideoStep[];
   /** Swap's four steps (the Image Studio's try, on the keyframe) */
   inner: SwapTryView;
@@ -280,14 +294,15 @@ export function videoTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "
   const quality: VideoQuality = isVideoQuality(inputs.resolution) ? inputs.resolution : "720p";
   const cutoutKey: CutoutKey = isCutoutKey(inputs.cutoutModel) ? inputs.cutoutModel : "bria";
   const reasonOf = (st: StepView | undefined) => (st?.error ?? "").trim() || view.error || "It did not run.";
+  // only the step that failed is red: the rows the run cancelled after it (a failure, or Cancel) were not started
   const st = (x: StepView | undefined): VideoStepState =>
-    !x ? "waiting" : x.status === "done" ? "done" : x.status === "skipped" ? "reused" : x.status === "running" ? "running" : x.status === "failed" || x.status === "cancelled" ? "failed" : "waiting";
+    !x ? "waiting" : x.status === "done" ? "done" : x.status === "skipped" ? "reused" : x.status === "running" ? "running" : x.status === "failed" ? "failed" : "waiting";
   // a run that ended: a done run's rows not run were reused; a failed one's stay waiting — only the step that failed is red
   const afterEnd = (x: VideoStepState): VideoStepState => (ended && (x === "waiting" || x === "running") ? (view.status === "done" ? "reused" : "waiting") : x);
   /** several run steps as one row: failed if one failed, running if one runs, done when the last is done or reused */
   const joint = (keys: string[]): { state: VideoStepState; failed: StepView | undefined } => {
     const rows = keys.map(step);
-    const failed = rows.find((r) => r && (r.status === "failed" || r.status === "cancelled"));
+    const failed = rows.find((r) => r && r.status === "failed");
     if (failed) return { state: "failed", failed };
     if (rows.some((r) => r?.status === "running")) return { state: "running", failed: undefined };
     const done = rows.every((r) => r && (r.status === "done" || r.status === "skipped"));
@@ -304,7 +319,10 @@ export function videoTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "
   const clipUrl = s(step("clip")?.outputs?.url) || (step("clip")?.status === "skipped" ? s(step("trim")?.outputs?.url) : "") || s(sceneIn?.clip);
   const keyframeUrl = s(step("keyframe")?.outputs?.url) || s(inputs.keyframe) || null;
   const kf = s(inputs.keyframe) ? { state: "reused" as VideoStepState, failed: undefined } : sceneIn ? joint(["keyframe"]) : joint(["trim", "scene", "sceneCheck", "keyframe"]);
-  const kfState = afterEnd(kf.state);
+  // KP1: the Keyframe step failed (Neon refused the reel, or its read did not come back) → it waits for a hand pick
+  const pick = view.status === "failed" && kf.state === "failed" ? keyframeTrouble(reasonOf(kf.failed)) : null;
+  const kfState = pick ? "pick" : afterEnd(kf.state);
+  const byHand = n(inputs.keyframeAt) !== null || !!s(inputs.keyframe);
   const sceneUsd = step("scene")?.status === "done" ? step("scene")!.usd || VIDEO_PRICES.neon : 0;
 
   // the swap: the Image Studio's four steps, on the keyframe
@@ -346,7 +364,7 @@ export function videoTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "
   const steps: VideoStep[] = [
     {
       key: "keyframe", name: VIDEO_STEP_NAMES.keyframe, state: kfState, url: keyframeUrl, text: null, usd: sceneUsd,
-      line: line(kfState, at !== null ? `At ${clock(at, true)} · picked by Neon` : "Picked by Neon", kf.failed, "Neon picks it from the reel", at !== null ? `At ${clock(at, true)} · ${s(inputs.keyframe) ? "picked by you" : "picked by Neon"}` : "Reused"),
+      line: pick ?? line(kfState, at !== null ? `At ${clock(at, true)} · ${byHand ? "picked by you" : "picked by Neon"}` : byHand ? "Picked by you" : "Picked by Neon", kf.failed, byHand && at !== null ? `At ${clock(at, true)} · picked by you` : "Neon picks it from the reel", at !== null ? `At ${clock(at, true)} · ${byHand ? "picked by you" : "picked by Neon"}` : "Reused"),
     },
     { key: "swap", name: VIDEO_STEP_NAMES.swap, state: swState, url: swapUrl, text: null, usd: swUsd, line: line(swState, `${SWAP_VIDEO_NAME} · 4 steps`, sw.failed, `${SWAP_VIDEO_NAME} · 4 steps`, `${SWAP_VIDEO_NAME} · reused`) },
     {
@@ -364,13 +382,13 @@ export function videoTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "
   ];
 
   // failed or cancelled with no step marked: the first row not done carries the reason (README 9)
-  if ((view.status === "failed" || view.status === "cancelled") && !steps.some((x) => x.state === "failed")) {
+  if ((view.status === "failed" || view.status === "cancelled") && !pick && !steps.some((x) => x.state === "failed")) {
     const i = steps.findIndex((x) => x.state !== "done" && x.state !== "reused");
     if (i >= 0) steps[i] = { ...steps[i], state: "failed", line: view.status === "cancelled" ? "Cancelled" : reasonOf(undefined) };
   }
   const failedStep = steps.find((x) => x.state === "failed") ?? null;
   const status: VideoTryView["status"] =
-    view.status === "cancelled" ? "cancelled" : paused ? "stopped" : view.status === "done" && videoUrl ? "done" : failedStep || view.status === "failed" ? "failed" : "running";
+    view.status === "cancelled" ? "cancelled" : paused ? "stopped" : pick ? "pick" : view.status === "done" && videoUrl ? "done" : failedStep || view.status === "failed" ? "failed" : "running";
   // the real share of the run's steps done (up to the gate when it stops there)
   const stop = stamp?.stop || view.stopAfter === SWAP_VIDEO_GATE;
   const want = stop && status !== "done" ? ORDER.slice(0, ORDER.indexOf(SWAP_VIDEO_GATE) + 1) : ORDER;
@@ -385,8 +403,11 @@ export function videoTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "
     : [cutoutUrl, s(inputs.face), s(inputs.expressions), clipUrl || s(inputs.reel)].flatMap((u, i) => (u ? [{ url: u, kind: (i === 3 ? "video" : "image") as "image" | "video", name: sentNames[i] }] : []));
 
   const sceneDone = !!sceneIn || step("sceneCheck")?.status === "done";
+  // Neon's read that came back (paid) though its check refused the reel: a hand pick reuses it
+  const sceneAnswer = !sceneDone ? s(step("scene")?.outputs?.text).trim() || s(inputs.sceneAnswer).trim() : "";
   const reuse: VideoReuse = {
     ...(sceneDone && at !== null && clipSeconds !== null && clipUrl ? { scene: { t: n(sceneIn?.t) ?? n(scOut?.t) ?? at, clipSeconds, box: scOut?.box ?? sceneIn?.box ?? null, why: s(scOut?.why) || s(sceneIn?.why), clip: clipUrl } } : {}),
+    ...(sceneAnswer ? { sceneAnswer } : {}),
     ...(keyframeUrl && (kfState === "done" || kfState === "reused") ? { keyframe: keyframeUrl, ...(n(inputs.keyframeAt) !== null ? { keyframeAt: n(inputs.keyframeAt)! } : {}) } : {}),
     ...(swapUrl && (swState === "done" || swState === "reused") ? { swap: swapUrl } : {}),
     ...(cutoutUrl && (cutState === "done" || cutState === "reused" || cutState === "check") ? { cutout: cutoutUrl } : {}),
@@ -394,11 +415,12 @@ export function videoTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "
   };
   return {
     status,
+    pick,
     steps,
     inner,
     total: sceneUsd + swUsd + cutUsd + moUsd + vidUsd,
     progress: doneKeys.length / want.length,
-    failed: failedStep ? { step: failedStep, reason: failedStep.line } : status === "failed" ? { step: steps[4], reason: view.error ?? "The run failed." } : null,
+    failed: pick ? null : failedStep ? { step: failedStep, reason: failedStep.line } : status === "failed" ? { step: steps[4], reason: view.error ?? "The run failed." } : null,
     quality,
     cutoutKey,
     clean: !!step("cleanCut"),
@@ -414,6 +436,51 @@ export function videoTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "
     stop,
     reuse,
   };
+}
+
+// ── KP1: the keyframe picked by hand ──
+/** why the Keyframe step waits for a hand pick, in plain words (the run's own reason is Neon's verdict, or a step's
+ *  error with its "Step "sceneCheck": " prefix). Pure. */
+export function keyframeTrouble(reason: string): string {
+  const r = reason.replace(/^Step "[^"]*":\s*/, "").trim();
+  const people = /Neon counted (\d+) people/.exec(r);
+  if (people) return `Neon saw ${people[1]} people in this reel, so it did not pick a keyframe.`;
+  if (/face is not visible/.test(r)) return "Neon found no moment where her face is clear.";
+  if (/had no JSON/.test(r)) return "Neon's answer could not be read.";
+  const left = /^Left out:\s*(.+)$/.exec(r);
+  if (left) return `Neon left this reel out: ${left[1].replace(/\.$/, "")}.`;
+  return `Neon could not pick a keyframe (${r.length > 90 ? `${r.slice(0, 87)}…` : r || "no reason given"}).`;
+}
+
+/** the black button for a keyframe picked by hand on a try: waiting for it (KP1 "pick": Use this frame — the try goes on
+ *  from there, Neon's read reused) or Pick another frame on a finished one (Swap again: the swap and the cut-out run
+ *  again, then the video once one was made). Pure. */
+export function pickNext(t: VideoTryView, at: number): VideoNext {
+  const made = t.status === "done";
+  const waiting = t.status === "pick";
+  const time = pickedAt(at, t.seconds);
+  const read: VideoReuse = t.reuse.scene ? { scene: t.reuse.scene } : t.reuse.sceneAnswer ? { sceneAnswer: t.reuse.sceneAnswer } : {};
+  const reuse: VideoReuse = { ...read, keyframeAt: time, ...(made && t.reuse.motion ? { motion: t.reuse.motion } : {}) };
+  // waiting: the stop as the try was made; another frame on a try not made yet stops at the swap again
+  const stop = made ? false : waiting ? t.stop : true;
+  const wan = t.seconds !== null ? wanUsd(t.seconds, t.quality) : 0;
+  const usdV = (read.scene || read.sceneAnswer ? 0 : VIDEO_PRICES.neon) + swapPartUsd() + VIDEO_PRICES.cutout[t.cutoutKey] + (made ? wan : stop ? 0 : VIDEO_PRICES.neon + wan);
+  return {
+    button: waiting ? "Use this frame" : "Swap again",
+    usd: usdV,
+    approx: true,
+    line: `Keyframe at ${clock(time, true)}, picked by you. The swap and the cut-out run${made || !stop ? ", then the video" : ""}.`,
+    reuse,
+    quality: t.quality,
+    cutout: t.cutoutKey,
+    stop,
+    resume: false,
+  };
+}
+
+/** KP1: the tries waiting for a keyframe picked by hand (bulk: "Pick N keyframes"), in the order given. Pure. */
+export function waitingPicksOf(views: readonly (Pick<RunView, "id" | "status" | "steps" | "inputs" | "error" | "stopAfter" | "studio"> | undefined)[]): string[] {
+  return views.flatMap((v) => (v && v.status === "failed" && videoTryOf(v).status === "pick" ? [v.id] : []));
 }
 
 // ── changing a step (README 5, "Make the video"; README 4's rule) ──

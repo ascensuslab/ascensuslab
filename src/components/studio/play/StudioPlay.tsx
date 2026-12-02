@@ -83,6 +83,7 @@ import { useSwapViews } from "./swap/useSwapViews";
 import { CHARACTER_SWAP_VIDEO, handedReels, isCharacterSwapVideo } from "@/lib/characterSwap/video";
 import { useSwapVideo } from "./swapVideo/useSwapVideo";
 import { SwapVideoFoot } from "./swapVideo/SwapVideoBar";
+import { KeyframeQueue } from "./swapVideo/KeyframeQueue";
 import SwapVideoTry, { SwapVideoTile } from "./swapVideo/SwapVideoTry";
 import type { StudioTry } from "./useStudioRuns";
 import { tagsOf, toModelPrompt } from "@/lib/studio/tags";
@@ -918,6 +919,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               onQuality={vswap.setQuality}
               stop={vswap.stop}
               onStop={vswap.setStop}
+              auto={vswap.auto}
+              onAuto={vswap.setAuto}
               tries={draft.tries}
               onTries={(n) => setDraft((d) => ({ ...d, tries: n }))}
               price={vswap.price}
@@ -1026,6 +1029,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 onCancel={() => void cancelRun(shown.id).catch((e: unknown) => toast({ kind: "err", title: "Not cancelled", detail: e instanceof Error ? e.message : String(e) })).finally(() => vswap.views.refresh(shown.id))}
                 onNext={(n) => (vswap.views.byId[shown.id] ? vswap.again(vswap.views.byId[shown.id], shownNo, n) : Promise.resolve())}
                 onOpenTool={vswap.openTool}
+                onPick={() => vswap.views.byId[shown.id] && vswap.pickFor([{ view: vswap.views.byId[shown.id], no: shownNo }])}
               />
             ) : shown && isCarouselEngine(shown.model) ? (
               <CarouselTry
@@ -1197,6 +1201,17 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                   </div>
                 ) : null}
                 <span className="sp" />
+                {/* KP1: the Character swap tries waiting for a keyframe picked by hand (Neon's pick refused), all in one picker */}
+                {studio === "video" && vswap.waiting.length > 1 ? (
+                  <button
+                    type="button"
+                    className="bp-hbtn csv-all"
+                    onClick={() => vswap.pickFor(vswap.waiting.flatMap((id) => (vswap.views.byId[id] ? [{ view: vswap.views.byId[id], no: list.length - list.findIndex((t) => t.id === id) }] : [])))}
+                    title="Each try whose keyframe Neon did not pick: pick it, one after the other; each goes on from there"
+                  >
+                    Pick {vswap.waiting.length} keyframes
+                  </button>
+                ) : null}
                 {/* BK1: the Character swap tries stopped at the swap, all let run on at once (each its own Make the video) */}
                 {studio === "video" && vswap.pending.ids.length ? (
                   <button
@@ -1334,6 +1349,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
         />
       </div>
       <Lightbox items={lbItems} openKey={lb} onOpen={setLb} />
+      {vswap.asking ? <KeyframeQueue ask={vswap.asking} onClose={vswap.closeAsk} /> : null}
     </div>
   );
 }

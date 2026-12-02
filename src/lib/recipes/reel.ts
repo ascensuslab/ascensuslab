@@ -63,22 +63,27 @@ export function captionBox(captions: unknown, W: number, H: number, pad: number)
   return x1 - x0 >= 8 && y1 - y0 >= 8 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
 }
 
-/** the scene check: usable, one person, her face seen — else the run ends with Neon's reason ("Left out: …") */
-export function sceneCheck(i: { answer?: unknown; width?: unknown; height?: unknown; seconds?: unknown }): Obj {
+/** the scene check: usable, one person, her face seen — else the run ends with Neon's reason ("Left out: …").
+ *  KP1 (12-02): `picked` = the keyframe's time picked by hand — the person decided, so Neon's verdict (usable, people,
+ *  face) and its time are not checked; only its caption areas are read (an answer without JSON = no blur). Pure. */
+export function sceneCheck(i: { answer?: unknown; width?: unknown; height?: unknown; seconds?: unknown; picked?: unknown }): Obj {
+  const picked = num(i.picked);
   const sc = sceneJson(str(i.answer));
-  if (!sc) throw new Error("Left out: Neon's answer had no JSON in it.");
-  const why = str(sc.why) || "no reason given";
-  const people = num(sc.people) ?? 1;
-  if (sc.usable !== true) throw new Error(`Left out: ${why}`);
-  if (people > 1) throw new Error(`Left out: Neon counted ${people} people. ${why}`);
-  if (sc.face === false) throw new Error(`Left out: her face is not visible at the keyframe. ${why}`);
+  if (!sc && picked === null) throw new Error("Left out: Neon's answer had no JSON in it.");
+  const why = str(sc?.why) || (picked !== null ? "picked by hand" : "no reason given");
+  if (picked === null && sc) {
+    const people = num(sc.people) ?? 1;
+    if (sc.usable !== true) throw new Error(`Left out: ${why}`);
+    if (people > 1) throw new Error(`Left out: Neon counted ${people} people. ${why}`);
+    if (sc.face === false) throw new Error(`Left out: her face is not visible at the keyframe. ${why}`);
+  }
   const clipSeconds = Math.max(2, Math.min(SETTINGS.maxSeconds, Math.round(num(i.seconds) ?? SETTINGS.maxSeconds)));
-  const t = Math.max(0, Math.min(clipSeconds - 0.1, num(sc.t) ?? 0));
+  const t = Math.max(0, Math.min(clipSeconds - 0.1, picked ?? num(sc?.t) ?? 0));
   return {
     t: Math.round(t * 100) / 100,
-    keep: strs(sc.keep),
-    changes: strs(sc.changes),
-    box: captionBox(sc.captions, num(i.width) ?? 0, num(i.height) ?? 0, SETTINGS.captionPad),
+    keep: strs(sc?.keep),
+    changes: strs(sc?.changes),
+    box: captionBox(sc?.captions, num(i.width) ?? 0, num(i.height) ?? 0, SETTINGS.captionPad),
     clipSeconds,
     why,
   };

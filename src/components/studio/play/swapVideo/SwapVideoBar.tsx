@@ -4,7 +4,8 @@
 // the picture swap's pictures with the reel first (CSW8: swap/SwapPics.tsx — ▶ and its length on its tag, Remove;
 // empty: "Drop the reel to reproduce"), then her three; in the foot Quality 480p | 720p, under it the small tick box
 // "Stop at the swap to check" (ticked by default, kept per person), then Tries and Generate with the price both set:
-// ticked = up to the cut-out, unticked = the whole reel; no reel = the button off, no price.
+// ticked = up to the cut-out, unticked = the whole reel; no reel = the button off, no price. KP1: under it the tick
+// "Neon picks the keyframe" (off by default: Generate asks for each reel's keyframe first).
 
 import { Icon, Seg } from "@/components/blueprints/bits";
 import { TRIES } from "@/lib/studio/play";
@@ -25,13 +26,16 @@ export function TickBox({ on, onChange, label }: { on: boolean; onChange: (v: bo
 }
 
 /** the foot: Quality, the tick box, Tries, Generate */
-export function SwapVideoFoot({ quality, onQuality, stop, onStop, tries, onTries, price, runs, blocked, sending, onGenerate, note }: {
+export function SwapVideoFoot({ quality, onQuality, stop, onStop, auto, onAuto, tries, onTries, price, runs, blocked, sending, onGenerate, note }: {
   /** a soft note over the button (her Expressions picture not there: what goes in its place) */
   note?: string | null;
   quality: VideoQuality;
   onQuality: (q: VideoQuality) => void;
   stop: boolean;
   onStop: (v: boolean) => void;
+  /** KP1: "Neon picks the keyframe" (off = Generate asks for each reel's keyframe first) */
+  auto: boolean;
+  onAuto: (v: boolean) => void;
   tries: number;
   onTries: (n: number) => void;
   /** null = no reel (or its length not read yet): no price */
@@ -50,6 +54,7 @@ export function SwapVideoFoot({ quality, onQuality, stop, onStop, tries, onTries
         <Seg label="Quality" value={quality} options={VIDEO_QUALITIES.map((q) => ({ value: q, label: q }))} onPick={(q) => onQuality(q as VideoQuality)} />
       </div>
       <TickBox on={stop} onChange={onStop} label="Stop at the swap to check" />
+      <TickBox on={auto} onChange={onAuto} label="Neon picks the keyframe" />
       {note ? <p className="csv-note">{note}</p> : null}
       <div className="st-gen">
         <span className="st-tries">
@@ -62,7 +67,7 @@ export function SwapVideoFoot({ quality, onQuality, stop, onStop, tries, onTries
           className="bp-gen"
           onClick={onGenerate}
           disabled={!!blocked || !!sending}
-          title={blocked ?? (price !== null ? `≈ ${usd(price)} on your Atlas and OpenRouter keys for ${countOf(runs, "try", "tries")}${stop ? " — each stops at the swap for a look" : ""}` : undefined)}
+          title={blocked ?? (price !== null ? `≈ ${usd(price)} on your Atlas and OpenRouter keys for ${countOf(runs, "try", "tries")}${auto ? "" : " — you pick each reel's keyframe first"}${stop ? " — each stops at the swap for a look" : ""}` : undefined)}
         >
           {Icon.spark(14)}
           {generateWords(sending, runs)}
