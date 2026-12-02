@@ -6,7 +6,7 @@ import { SessionRefusal, createSession, deleteSession, listSessions, readStudioK
 // The Studio's sessions (SS1; src/lib/studio/sessions.ts): a grouping of the tries, nothing more. Session auth; the
 // account's own (team mode: the data owner's); service-role writes scoped to it. Never cached.
 //   GET ?studio=image|video          → { sessions: [{ id, name, studio, earlier, at }] } (oldest first; made: the first one)
-//   POST { studio, name? }           → { session }  (a new one; name left out = "Session N")
+//   POST { studio, name?, id? }      → { session }  (a new one; name left out = the lowest free "Session N"; id = the page's)
 //   PATCH { id, name }               → { session } | 404
 //   DELETE ?id=<uuid>                → { id, deleted: true } | 404 (the grouping only: no run or picture is touched)
 
@@ -30,10 +30,10 @@ export async function POST(req: NextRequest) {
   try {
     const { user, refusal } = await requireActiveUser();
     if (!user) return refusal;
-    const body = (await req.json().catch(() => null)) as { studio?: unknown; name?: unknown } | null;
+    const body = (await req.json().catch(() => null)) as { studio?: unknown; name?: unknown; id?: unknown } | null;
     const studio = readStudioKind(body?.studio);
     if (!studio) return bad('Send { studio: "image" | "video", name? }.');
-    return NextResponse.json({ session: await createSession(createAdminClient(), user.id, studio, body?.name) }, { headers: NO_STORE });
+    return NextResponse.json({ session: await createSession(createAdminClient(), user.id, studio, body?.name, body?.id) }, { headers: NO_STORE });
   } catch (err) {
     if (err instanceof SessionRefusal) return bad(err.message, err.status);
     return failed(err);

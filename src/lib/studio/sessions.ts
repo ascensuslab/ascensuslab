@@ -4,7 +4,8 @@
 // session yet gets its first one (`earlier`: it holds the tries from before sessions) on its first list. Deleting a
 // session deletes that row only — no run, no picture. SERVER ONLY (the route hands in the admin client).
 //   listSessions(admin, account, studio)            → the Studio's sessions, oldest first (made: its first one)
-//   createSession(admin, account, studio, name?)    → the new session (name left out = the lowest free "Session N")
+//   createSession(admin, account, studio, name?, id?) → the new session (name left out = the lowest free "Session N";
+//       id = the page's own, so its tab shows at once and the save goes on behind it)
 //   renameSession(admin, account, id, name)         → the session renamed, else null
 //   deleteSession(admin, account, id)               → whether one went (the page keeps one: the last has no ×)
 
@@ -46,11 +47,11 @@ const rowsOf = async (admin: SupabaseClient, account: string, studio: StudioKind
   return ((data ?? []) as Row[]).map(view);
 };
 
-async function insert(admin: SupabaseClient, account: string, studio: StudioKind, name: string, earlier: boolean): Promise<StudioSession> {
+async function insert(admin: SupabaseClient, account: string, studio: StudioKind, name: string, earlier: boolean, id: string = randomUUID()): Promise<StudioSession> {
   const at = new Date().toISOString();
   const { data, error } = await admin
     .from("workflow_presets")
-    .insert({ id: randomUUID(), user_id: account, workflow_id: null, workflow_slug: SESSION_SLUG, character_id: null, name, values: { studio, ...(earlier ? { earlier: true } : {}) }, created_at: at, updated_at: at })
+    .insert({ id: id.toLowerCase(), user_id: account, workflow_id: null, workflow_slug: SESSION_SLUG, character_id: null, name, values: { studio, ...(earlier ? { earlier: true } : {}) }, created_at: at, updated_at: at })
     .select(COLUMNS)
     .single();
   if (error || !data) throw dbError("studio session insert", error);
@@ -65,10 +66,11 @@ export async function listSessions(admin: SupabaseClient, account: string, studi
   return [await insert(admin, account, studio, SESSION_WORDS.first, true)];
 }
 
-export async function createSession(admin: SupabaseClient, account: string, studio: StudioKind, name?: unknown): Promise<StudioSession> {
+export async function createSession(admin: SupabaseClient, account: string, studio: StudioKind, name?: unknown, id?: unknown): Promise<StudioSession> {
   const list = await rowsOf(admin, account, studio);
   if (list.length >= SESSION_LIMITS.count) throw new SessionRefusal(`Up to ${SESSION_LIMITS.count} sessions — delete one first.`);
-  return insert(admin, account, studio, cleanSessionName(name) ?? nextSessionName(list), false);
+  if (id !== undefined && !isSessionId(id)) throw new SessionRefusal("id is a UUID.");
+  return insert(admin, account, studio, cleanSessionName(name) ?? nextSessionName(list), false, id);
 }
 
 export async function renameSession(admin: SupabaseClient, account: string, id: unknown, name: unknown): Promise<StudioSession | null> {
