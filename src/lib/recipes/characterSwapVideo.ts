@@ -13,12 +13,16 @@
 // alone = the time picked by hand — the frame is taken there and Neon's read only says where the captions are (its
 // verdict is not checked: the person chose); `sceneAnswer` = Neon's read of the reel given back (a try whose Neon pick
 // was refused, picked by hand after): the scene call is skipped, so it is not paid twice.
+// VM1 (2026-12-02, version 2): the swap on the keyframe is the Image Studio's Character swap step for step — both maps are
+// made (the depth map; SAM 3's mask and the room-only map), Neon gets the match's template (neonFields: Body match adds
+// her bust and body), the swap prompt is the match's (promptOf with `match`), Seedream gets the match's map. One swap,
+// one video: the other map is there to pick on the try. A version-1 run keeps the reel's words and its one depth map.
 import { NEON_MOTION, NEON_SCENE, neonDescribe, readLook, videoPrompt } from "@/lib/reels/prompts";
 import {
-  SWAP_VIDEO_CUTOUTS, SWAP_VIDEO_GATE, SWAP_VIDEO_MAX_SECONDS, SWAP_VIDEO_NEON, SWAP_VIDEO_SIZE, SWAP_VIDEO_SLUG, SWAP_VIDEO_VIDEO, isCutoutKey,
+  SWAP_VIDEO_CUTOUTS, SWAP_VIDEO_GATE, SWAP_VIDEO_MAX_SECONDS, SWAP_VIDEO_NEON, SWAP_VIDEO_SIZE, SWAP_VIDEO_SLUG, SWAP_VIDEO_VERSION, SWAP_VIDEO_VIDEO, VIDEO_MATCH_DEFAULT, isCutoutKey,
 } from "@/lib/characterSwap/videoDefinition";
-import { SWAP_DEPTH, SWAP_MODEL } from "@/lib/characterSwap/definition";
-import { samFields } from "@/lib/characterSwap/templates";
+import { SWAP_DEPTH, SWAP_MODEL, SWAP_SAM } from "@/lib/characterSwap/definition";
+import { neonFields, readMatch, samFields } from "@/lib/characterSwap/templates";
 import { paragraphOf, promptOf, swapCheck } from "./characterSwap";
 import { motionCheck, sceneCheck } from "./reel";
 import type { Obj } from "./fields";
@@ -28,6 +32,7 @@ import type { Recipe } from "./runtime";
 export const SETTINGS = {
   neon: SWAP_VIDEO_NEON,
   depthModel: SWAP_DEPTH,
+  maskModel: SWAP_SAM,
   swapModel: SWAP_MODEL,
   swapSize: SWAP_VIDEO_SIZE,
   cutoutModels: { bria: SWAP_VIDEO_CUTOUTS.bria.id, midjourney: SWAP_VIDEO_CUTOUTS.midjourney.id },
@@ -67,11 +72,15 @@ export const characterSwapVideo: Recipe = {
   slug: SWAP_VIDEO_SLUG,
   name: "Character swap · video",
   settings: SETTINGS,
-  outline: { slug: SWAP_VIDEO_SLUG, version: 1 },
+  outline: { slug: SWAP_VIDEO_SLUG, version: SWAP_VIDEO_VERSION },
   // its ffmpeg steps re-encode the whole reel, as the reel recipe's do: 1 GB (RL1b)
   machine: "small-2x",
   async run({ input, node, code, map, skip, outline }) {
     const look = readLook(input("look"));
+    // VM1: version 2 makes both maps and runs the picture swap's templates; version 1 (no mask / room step) the reel's words
+    const v2 = outline.steps.some((s) => s.key === "mask") && outline.steps.some((s) => s.key === "room");
+    const match = readMatch(input("match"), VIDEO_MATCH_DEFAULT);
+    const bodyRefs = strs(input("bodyRefs"));
     const characterId = input("characterId") ?? null;
     const reel = input("reel");
     const face = input("face");
@@ -81,6 +90,8 @@ export const characterSwapVideo: Recipe = {
       sceneAnswer: str(input("sceneAnswer")).trim(),
       keyframe: str(input("keyframe")),
       depth: str(input("depth")),
+      mask: str(input("mask")),
+      room: str(input("room")),
       paragraph: str(input("paragraph")).trim(),
       prompt: str(input("prompt")).trim(),
       swap: str(input("swap")),
@@ -120,13 +131,26 @@ export const characterSwapVideo: Recipe = {
     // ── the picture swap on that frame (the Image Studio's Character swap, one take) ──
     let swapUrl = given.swap;
     if (given.swap) {
-      for (const k of ["depth", "describe", "paragraph", "swapPrompt", "swaps", "swapCheck"]) await skip(k);
+      for (const k of ["depth", ...(v2 ? ["mask", "room"] : []), "describe", "paragraph", "swapPrompt", "swaps", "swapCheck"]) await skip(k);
     } else {
       let depthUrl = given.depth;
       if (given.depth) await skip("depth");
       else depthUrl = str((await node("depth", { model: SETTINGS.depthModel, image: keyframeUrl })).url);
+      // VM1: both maps, always — the room-only map stands only with the depth map it was made from
+      let roomUrl = "";
+      if (v2) {
+        const givenRoom = given.depth ? given.room : "";
+        let maskUrl = given.mask;
+        if (maskUrl || givenRoom) await skip("mask");
+        else maskUrl = str((await node("mask", { model: SETTINGS.maskModel, image: keyframeUrl, ...samFields(input("samPrompt")) })).url);
+        if (givenRoom) {
+          await skip("room");
+          roomUrl = givenRoom;
+        } else roomUrl = str((await node("room", { op: "room", depth: depthUrl, mask: maskUrl })).url);
+      }
       let neonText = "";
       if (given.paragraph || given.prompt) await skip("describe");
+      else if (v2) neonText = str((await node("describe", neonFields(match, keyframeUrl, bodyRefs))).text);
       else {
         const described = await node("describe", {
           model: SETTINGS.neon, parts: [{ text: neonDescribe(look) }, { file: keyframeUrl, kind: "image" }], reasoning: true,
@@ -134,12 +158,14 @@ export const characterSwapVideo: Recipe = {
         neonText = str(described.text);
       }
       const para = await code("paragraph", paragraphOf, { text: neonText, given: given.paragraph, prompt: given.prompt });
-      const sp = await code("swapPrompt", promptOf, { look, paragraph: para.paragraph, prompt: given.prompt, takes: 1 });
+      // version 2: the match's prompt (its look is the character's, as the Image Studio's); version 1: the reel's words
+      const sp = await code("swapPrompt", promptOf, { ...(v2 ? { match } : {}), look: v2 ? input("look") ?? null : look, paragraph: para.paragraph, prompt: given.prompt, takes: 1 });
       const swaps = await map<number>("swaps", sp.takes, () => ({
         model: SETTINGS.swapModel,
-        reference_images: [depthUrl, face, ...strs(input("bodyRefs"))],
+        reference_images: [v2 && match === "body" ? roomUrl : depthUrl, face, ...bodyRefs],
         prompt: sp.prompt,
         size: SETTINGS.swapSize,
+        ...(v2 ? { output_format: "png" } : {}),
         characterId,
       }));
       const got = await code("swapCheck", swapCheck, { urls: swaps.url });

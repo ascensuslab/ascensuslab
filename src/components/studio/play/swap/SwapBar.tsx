@@ -21,7 +21,8 @@ import { TickBox } from "../swapVideo/SwapVideoBar";
  *  there is body, why there's pose"; 13:29Z: not "squeezed" — her body "can match" the other woman's; Body's point is
  *  that the model never sees the other woman's body; 13:33Z: "a very slight silhouette of the pose" — the room-only
  *  map's fill keeps a faint trace of where she stood) */
-const MATCH_INFO = (
+/** `pair`: the picture swap's last line (both = one of each per try); the video swap makes one video */
+export const matchInfo = (pair: boolean) => (
   <>
     <span>
       <b>Body</b> (the default): the original woman is cut out, so Seedream only gets the room and a very slight
@@ -32,7 +33,7 @@ const MATCH_INFO = (
       <b>Pose</b>: Seedream gets the full outline of the original picture, including the original woman. Pose and
       framing come out exact, but her body can end up matching the original woman&apos;s instead of her own.
     </span>
-    <span>When the exact pose matters most, try Pose. Pick both to get one of each for every try.</span>
+    <span>When the exact pose matters most, try Pose.{pair ? " Pick both to get one of each for every try." : " Both maps are made on every video try; you can switch on the try."}</span>
   </>
 );
 
@@ -67,7 +68,7 @@ export function SwapFoot({ settings, qualities, onSettings, tries, onTries, pric
             );
           })}
         </div>
-        <HelpTip head="Body or Pose?" text={MATCH_INFO} className="cs-info" label="What Body and Pose do" tipClass="cs-info-tip">
+        <HelpTip head="Body or Pose?" text={matchInfo(true)} className="cs-info" label="What Body and Pose do" tipClass="cs-info-tip">
           {Icon.info(15)}
         </HelpTip>
         <span className="h">{settings.matches.length > 1 ? "One Body and one Pose picture per try" : SWAP_MATCHES.find((m) => m.value === settings.matches[0])?.hint}</span>

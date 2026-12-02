@@ -6,11 +6,16 @@
 // "Stop before the video" (KP3, 12-02; was "Stop at the swap to check"; ticked by default, kept per person), then Tries and Generate with the price both set:
 // ticked = up to the cut-out, unticked = the whole reel; no reel = the button off, no price. KP1: under it the tick
 // "Neon picks the keyframe" (off by default: Generate asks for each reel's keyframe first).
+// VM1 (2026-12-02): the first row, "Match" Body · Pose (one of them; Pose the default) — the run makes both maps, the swap
+// and the video use this one; the other can be picked on the try.
 
 import { Icon, Seg } from "@/components/blueprints/bits";
 import { TRIES } from "@/lib/studio/play";
-import { countOf, generateWords, usd } from "@/lib/studio/characterSwap";
+import { SWAP_MATCHES, countOf, generateWords, usd } from "@/lib/studio/characterSwap";
 import { VIDEO_QUALITIES, type VideoQuality } from "@/lib/characterSwap/video";
+import { readMatch, type SwapMatch } from "@/lib/characterSwap/templates";
+import { HelpTip } from "@/components/playground/SettingHelp";
+import { matchInfo } from "../swap/SwapBar";
 
 /** the small tick box (16 px, radius 4): --m-btn with a tick when on, a 1.5 px --m-edge-2 outline when off */
 export function TickBox({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
@@ -25,10 +30,13 @@ export function TickBox({ on, onChange, label }: { on: boolean; onChange: (v: bo
   );
 }
 
-/** the foot: Quality, the tick box, Tries, Generate */
-export function SwapVideoFoot({ quality, onQuality, stop, onStop, auto, onAuto, tries, onTries, price, runs, blocked, sending, onGenerate, note }: {
+/** the foot: Match, Quality, the tick box, Tries, Generate */
+export function SwapVideoFoot({ match, onMatch, quality, onQuality, stop, onStop, auto, onAuto, tries, onTries, price, runs, blocked, sending, onGenerate, note }: {
   /** a soft note over the button (her Expressions picture not there: what goes in its place) */
   note?: string | null;
+  /** VM1: which map the swap uses (both are made) */
+  match: SwapMatch;
+  onMatch: (m: SwapMatch) => void;
   quality: VideoQuality;
   onQuality: (q: VideoQuality) => void;
   stop: boolean;
@@ -48,7 +56,15 @@ export function SwapVideoFoot({ quality, onQuality, stop, onStop, auto, onAuto, 
   onGenerate: () => void;
 }) {
   return (
-    <div className="bp-foot st-foot st-s3 cs-foot csv-foot" aria-label="Quality, the stop, tries and Generate">
+    <div className="bp-foot st-foot st-s3 cs-foot csv-foot" aria-label="Match, quality, the stop, tries and Generate">
+      <div className="cs-match">
+        <span className="l">Match</span>
+        <Seg label="Match" value={match} options={SWAP_MATCHES.map((m) => ({ value: m.value, label: m.label, title: m.hint }))} onPick={(m) => onMatch(readMatch(m))} />
+        <HelpTip head="Body or Pose?" text={matchInfo(false)} className="cs-info" label="What Body and Pose do" tipClass="cs-info-tip">
+          {Icon.info(15)}
+        </HelpTip>
+        <span className="h">Both maps are made; one swap, one video</span>
+      </div>
       <div className="cs-setr">
         <span className="l">Quality</span>
         <Seg label="Quality" value={quality} options={VIDEO_QUALITIES.map((q) => ({ value: q, label: q }))} onPick={(q) => onQuality(q as VideoQuality)} />
