@@ -22,7 +22,7 @@
 // declares its inputs in order (`needs`); one taken `from` her (bust, body) is filled from the character, the others from
 // the tool's ticked pictures; a required one missing keeps Write off with the reason (templateInputs).
 
-import { readLook } from "@/lib/reels/prompts";
+import { NEON_MOTION, readLook } from "@/lib/reels/prompts";
 import { SYSTEM_POSE, neonFields, neonSystem } from "@/lib/characterSwap/templates";
 import { REEL_NEON } from "@/lib/reels/definition";
 import type { StudioPic } from "@/lib/studio/play";
@@ -155,8 +155,11 @@ export function helperRefusal(m: { name: string; vision: boolean; video: boolean
 // it, its row kept).
 export const SWAP_BODY_KEY = "swap-body-instructions";
 export const SWAP_POSE_KEY = "swap-pose-instructions";
+/** MO2: the video swap's motion script (the reel recipe's NEON_MOTION) — "motion-script" was a retired slice-2 key */
+export const MOTION_KEY = "motion-script-neon";
+export const MOTION_TEMPLATE_NAME = "Motion script";
 const OLD_SWAP_BODY_KEY = "swap-body-match";
-export const BUILTIN_IDS = { swapBody: `builtin:${SWAP_BODY_KEY}`, swapPose: `builtin:${SWAP_POSE_KEY}` } as const;
+export const BUILTIN_IDS = { swapBody: `builtin:${SWAP_BODY_KEY}`, swapPose: `builtin:${SWAP_POSE_KEY}`, motion: `builtin:${MOTION_KEY}` } as const;
 /** the built-in template a Character swap try's meta prompt started from, by its match */
 export const swapTemplateName = (match: "body" | "pose"): string => (match === "body" ? "Swap · Body match" : "Swap · Pose match");
 
@@ -182,6 +185,13 @@ export const BUILTINS: readonly HelperTemplate[] = [
     needs: [{ label: "The picture to reproduce", optional: false, kind: "image" }],
     text: SYSTEM_POSE,
     recipe: "swap-pose",
+  }),
+  b(MOTION_KEY, {
+    name: MOTION_TEMPLATE_NAME,
+    line: "The video swap's motion prompt: a second-by-second motion script of the reel, for Wan.",
+    writes: "a motion script",
+    needs: [{ label: "The reel", optional: false, kind: "video" }],
+    text: NEON_MOTION,
   }),
 ];
 /** the keys of the slice-2 built-ins, removed (CSW6): an account's copy of one is hidden with them */

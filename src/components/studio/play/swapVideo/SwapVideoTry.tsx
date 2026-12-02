@@ -22,8 +22,10 @@
 import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { DownloadButton, Icon, Seg } from "@/components/blueprints/bits";
 import { SWAP_PRICES, usd, writeAgainAskedDefinition, type SwapStepKey } from "@/lib/studio/characterSwap";
+import { NEON_MOTION } from "@/lib/reels/prompts";
+import { MOTION_TEMPLATE_NAME } from "@/lib/studio/helper";
 import {
-  CHARACTER_SWAP_VIDEO, SWAP_VIDEO_NAME, VIDEO_PRICES, VIDEO_QUALITIES, clock, priceText, videoNext, videoTryOf,
+  CHARACTER_SWAP_VIDEO, SWAP_VIDEO_NAME, VIDEO_PRICES, VIDEO_QUALITIES, clock, motionAgainDefinition, priceText, videoNext, videoTryOf,
   type VideoEdit, type VideoNext, type VideoQuality, type VideoStep, type VideoStepKey, type VideoTryView,
 } from "@/lib/characterSwap/video";
 import { DEFAULT_CUTOUT, SWAP_VIDEO_CUTOUTS, type CutoutKey } from "@/lib/characterSwap/videoDefinition";
@@ -33,7 +35,7 @@ import { Media, zoomProps } from "../shared";
 import { ToolIcon } from "../toolIcons";
 import { DragTile } from "../source/SourcePane";
 import { posterUrlOf } from "@/lib/poster";
-import { StagePic, StepRow, Words } from "../swap/SwapTry";
+import { StagePic, StepRow } from "../swap/SwapTry";
 import { MetaPromptStep, StageSwitch, SwapPromptView, sentLabels, useMetaPrompt } from "../swap/MetaPromptStep";
 
 export type SwapVideoTryProps = {
@@ -125,15 +127,11 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
   // Swap's stage: Prompt (true) or Picture
   const [promptOnStage, setPromptOnStage] = useState(false);
   const [sending, setSending] = useState(false);
-  const [copied, setCopied] = useState<string | null>(null);
   // MP1: Swap's Meta prompt draft and Write with this; the template picked on Swap's prompt
   const mp = useMetaPrompt(CHARACTER_SWAP_VIDEO);
+  // MO2: the Motion prompt's own meta prompt draft and Write with this
+  const mo = useMetaPrompt(CHARACTER_SWAP_VIDEO);
   const [promptTpl, setPromptTpl] = useState<string | null>(null);
-  const copy = (what: string, text: string) => {
-    void navigator.clipboard?.writeText(text).catch(() => {});
-    setCopied(what);
-    setTimeout(() => setCopied((c) => (c === what ? null : c)), 1400);
-  };
 
   if (!t) {
     return (
@@ -170,7 +168,7 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
     (made && ((edit.motion !== undefined && edit.motion.trim() !== t.motion.trim()) || quality !== t.quality));
   const waits = t.status === "pick";
   const next = running || waits ? null : videoNext(t, edit);
-  const reset = () => (setEdit({}), mp.setMeta({}), setPromptTpl(null));
+  const reset = () => (setEdit({}), mp.setMeta({}), mo.setMeta({}), setPromptTpl(null));
 
   const go = async (n: VideoNext | null) => {
     if (!n || sending) return;
@@ -196,26 +194,33 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
       <StagePic url={url} alt={alt} progress={wait ? t.progress : null} onZoom={p.onZoom} />
     </div>
   );
-  // the motion prompt on the stage (its own step; Swap's words are MetaPromptStep / SwapPromptView)
-  const words = () => (
-    <div className="cs-wstage">
-      <div className="cs-whd">
-        <b>Motion prompt</b>
-        <span className="m">Gemini 4 Neon</span>
-        <span className="sp" />
-        <button type="button" className="bp-hbtn" onClick={() => copy("motion", motion)}>
-          {copied === "motion" ? Icon.check(11) : ToolIcon.copy(12)} {copied === "motion" ? "Copied" : "Copy"}
-        </button>
-      </div>
-      <Words base={t.motion} value={motion} label="Motion prompt" onChange={(v) => setEdit((e) => ({ ...e, motion: v }))} />
-      <div className="cs-wft">
-        <span className="m">{`${motion.trim().split(/\s+/).filter(Boolean).length} words`}</span>
-      </div>
-      <details className="cs-asked">
-        <summary>What Neon was asked</summary>
-        <pre>{t.motionAsked}</pre>
-      </details>
-    </div>
+  // MO2: the Motion prompt as the Meta prompt step (Looks at the clip · Meta prompt · Result = the motion script).
+  // The step has no system prompt: its text is the Instructions, the Ask empty; Write with this sends them as the run's
+  // motion step does; the script edited → the Next row's Make the video again
+  const motionStep = t.steps.find((x) => x.key === "motion")!;
+  const writeMotion = (m: { system: string; ask: string }) => {
+    if (!t.motionClip) return;
+    void mo.write(m, motionAgainDefinition(m.system, m.ask, t.motionClip), (text) => setEdit((e) => ({ ...e, motion: text })));
+  };
+  const motionStage = () => (
+    <MetaPromptStep
+      onZoom={p.onZoom}
+      looks={t.motionClip ? [{ url: t.motionClip, label: "The reel's clip", kind: "video" }] : []}
+      lines={{ looks: "The clip Gemini 4 Neon watches", result: "Goes to Wan as the motion, second by second" }}
+      matchLine={null}
+      base={{ system: t.motionAsked, ask: "" }}
+      template={t.motionAsked === NEON_MOTION ? MOTION_TEMPLATE_NAME : null}
+      characterId={p.view?.inputs.characterId}
+      runLook={p.view?.inputs.look}
+      meta={mo.meta}
+      onMeta={mo.setMeta}
+      writing={mo.writing}
+      onWrite={writeMotion}
+      state={motionStep.state === "check" ? "done" : motionStep.state === "pick" ? "waiting" : motionStep.state}
+      live={running}
+      line={motionStep.line}
+      result={{ base: t.motion, value: motion, onChange: (v) => setEdit((e) => ({ ...e, motion: v })) }}
+    />
   );
   const innerPara = t.inner.steps.find((x) => x.key === "paragraph")!;
   const progressFrame = t.keyframe ? pic(t.keyframe, "The frame to reproduce", true) : (
@@ -282,7 +287,7 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
   } else if (pick === "keyframe") stage = t.keyframe ? pic(t.keyframe, `The frame at ${t.at !== null ? clock(t.at, true) : "—"}`) : progressFrame;
   else if (pick === "swap") stage = t.swap ? pic(t.swap, `${p.characterName ?? "Her"}, remade from the frame`) : progressFrame;
   else if (pick === "cutout") stage = t.cutout ? pic(t.cutout, "The cut-out of the swap, on a checkerboard", false, true) : progressFrame;
-  else if (pick === "motion") stage = t.motion ? words() : progressFrame;
+  else if (pick === "motion") stage = motionStage();
   else stage = t.video ? <VideoStage url={t.video} seconds={t.seconds} onZoom={p.onZoom} /> : t.cutout ? pic(t.cutout, "The cut-out of the swap, on a checkerboard", running, true) : progressFrame;
 
   // ── what belongs to the picked step ──

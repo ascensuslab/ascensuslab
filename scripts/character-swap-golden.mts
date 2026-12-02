@@ -49,7 +49,9 @@ import { registry } from "@/lib/workflows/nodes";
 import { MEDIA_OPS } from "@/lib/workflows/nodes/media";
 import { RECIPES, recipeForNewRun } from "@/lib/recipes";
 import { characterSwap, paragraphOf, promptOf, swapCheck } from "@/lib/recipes/characterSwap";
-import { ARIA_LOOK, swapPrompt } from "@/lib/reels/prompts";
+import { ARIA_LOOK, NEON_MOTION, swapPrompt } from "@/lib/reels/prompts";
+import { motionAgainDefinition } from "@/lib/characterSwap/video";
+import { definition as videoSwapDefinition } from "@/lib/characterSwap/videoDefinition";
 import { CAROUSEL_SWAP } from "@/lib/tutorials/carouselSwap";
 import {
   NO_LOOK_NOTE, CHARACTER_SWAP, herThree, markedRuns, readSwapSettings, readSwapStamp, swapBlocked, swapBody, swapChange, swapPressUsd, swapMatchesUsd, swapSettingsValue, toggleMatch,
@@ -409,9 +411,10 @@ ok(/<HerLook key=\{c\.id\} c=\{c\} phone=\{phone\} onSaved=\{settle\} \/>/.test(
   const [tb] = BUILTINS;
   // MP2 repin (the owner, 12-02: "the template should actually be the instruction, the ask is very simple")
   const tp = BUILTINS[1];
-  ok(BUILTINS.length === 2 && tb.name === "Swap · Body match" && tb.recipe === "swap-body" && tb.text === neonSystem("body") && tb.id === BUILTIN_IDS.swapBody && newHelperDraft().templateId === tb.id && newHelperDraft().text === neonSystem("body") &&
+  const tm = BUILTINS[2];
+  ok(BUILTINS.length === 3 && tm.name === "Motion script" && tm.text === NEON_MOTION && !tm.recipe && tm.needs[0]?.kind === "video" && tm.id === BUILTIN_IDS.motion && tb.name === "Swap · Body match" && tb.recipe === "swap-body" && tb.text === neonSystem("body") && tb.id === BUILTIN_IDS.swapBody && newHelperDraft().templateId === tb.id && newHelperDraft().text === neonSystem("body") &&
     tp.name === "Swap · Pose match" && tp.recipe === "swap-pose" && tp.text === neonSystem("pose") && tp.id === BUILTIN_IDS.swapPose && tp.needs.length === 1,
-    "H two built-ins: Swap · Body match and Swap · Pose match, each the match's instructions (no second copy of their words)");
+    "H three built-ins: Swap · Body match and Swap · Pose match (each the match's instructions) and Motion script (MO2: the reel's NEON_MOTION), no second copy of their words");
   ok(fillTemplate(neonSystem("body"), { look: "x", note: "" }) === neonSystem("body") && fillTemplate(neonSystem("pose"), { look: "x", note: "" }) === neonSystem("pose"), "H the instructions go as written (no slots)");
   const oldDraft = { ...newHelperDraft(), templateId: "builtin:swap-body-match", text: USER_MESSAGE };
   ok(migrateHelperDraft(oldDraft).templateId === tb.id && migrateHelperDraft(oldDraft).text === tb.text && migrateHelperDraft(newHelperDraft()).text === tb.text, "H a kept draft on the old ask built-in moves to the instructions one");
@@ -438,10 +441,16 @@ ok(/<HerLook key=\{c\.id\} c=\{c\} phone=\{phone\} onSaved=\{settle\} \/>/.test(
   const oldAsk = readHelperTemplate("11111111-1111-4111-8111-000000000005", "Swap · Body match", { builtin: "swap-body-match", text: "Edited ask." }, null);
   const copy = readHelperTemplate("11111111-1111-4111-8111-000000000004", "Swap · Body match", { builtin: "swap-body-instructions", text: "Edited instructions.", needs: [{ label: "A" }] }, null);
   const merged = mergeTemplates([retired, own, marker, oldAsk]);
-  ok(retired.hidden === true && oldAsk.hidden === true && JSON.stringify(merged.map((t) => t.name)) === JSON.stringify(["Swap · Body match", "Swap · Pose match", "Mine"]), "H the slice-2 built-ins and the old ask built-in gone (a copy of one hidden, its marker too); the account's own kept");
+  ok(retired.hidden === true && oldAsk.hidden === true && JSON.stringify(merged.map((t) => t.name)) === JSON.stringify(["Swap · Body match", "Swap · Pose match", "Motion script", "Mine"]), "H the slice-2 built-ins and the old ask built-in gone (a copy of one hidden, its marker too); the account's own kept");
   const mc = mergeTemplates([copy])[0];
   ok(mc.id === copy.id && mc.text === "Edited instructions." && mc.recipe === "swap-body" && JSON.stringify(mc.needs) === JSON.stringify(tb.needs), "H an edited copy of the built-in keeps the recipe's call and inputs");
   ok(TOOL_NAME.neon === "Prompt", "H the tool is called Prompt");
+  // MO2: Write with this on the Motion prompt, unchanged = the run's own motion call on the clip; an Ask goes after
+  const runMotion = videoSwapDefinition.steps.find((x) => x.key === "motion")!.with as Record<string, unknown>;
+  const again = motionAgainDefinition(NEON_MOTION, "", "https://s/clip.mp4").steps[0].with as Record<string, unknown>;
+  ok(JSON.stringify(again) === JSON.stringify({ ...runMotion, parts: [{ text: NEON_MOTION }, { file: "https://s/clip.mp4", kind: "video" }] }) &&
+    JSON.stringify((motionAgainDefinition("I", "A", "c").steps[0].with as { parts: unknown }).parts) === JSON.stringify([{ text: "I" }, { text: "A" }, { file: "c", kind: "video" }]),
+    "MO2 the motion's Write with this: the run's own call on the clip (the Instructions, then an Ask when written)");
   const picker = readFileSync("src/components/studio/play/EnginePicker.tsx", "utf8");
   // the owner, 12-01 12:57Z: "put the models before the tools" (CSW6's tools-first undone)
   ok(!/\{customSec\}\s*\{toolSec\}/.test(picker) && /versionRow\(inUse, true\) : null\}\s*\{toolSec\}/.test(picker) && /found\.map\(\(v\) => versionRow\(v, true\)\)\}\s*\{toolSec\}/.test(picker) && /rest\.map\(familyRow\)\}\s*\{toolSec\}/.test(picker), "H the Engine menu: Custom, the models, then Tools (the short list, a search, the full menu)");

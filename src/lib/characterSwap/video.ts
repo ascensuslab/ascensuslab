@@ -14,7 +14,8 @@ import type { StoredLook } from "./look";
 import type { StudioPic, StudioStamp } from "@/lib/studio/play";
 import { pickAsset, type CharacterWithAssets } from "@/lib/characters";
 import { herMissing, swapTryOf, usd, type HerThree, type SwapReuse, type SwapTryView } from "@/lib/studio/characterSwap";
-import type { RunView, StepView } from "@/lib/workflows/types";
+import type { RunView, StepView, WorkflowDefinition } from "@/lib/workflows/types";
+import { REEL_MAX_SECONDS, REEL_NEON } from "@/lib/reels/definition";
 import { SWAP_VIDEO_REFUSAL } from "@/lib/studio/source";
 import { DEFAULT_CUTOUT, SWAP_VIDEO_CUTOUTS, SWAP_VIDEO_GATE, SWAP_VIDEO_MAX_SECONDS, isCutoutKey, type CutoutKey } from "./videoDefinition";
 import { SAM_PROMPT_MAX, samPromptOf } from "./templates";
@@ -264,6 +265,8 @@ export type VideoTryView = {
   motion: string;
   /** what Neon was asked for the motion script (the motion step's call as sent, else today's NEON_MOTION) */
   motionAsked: string;
+  /** the clip Neon watched for the motion script (its call's video, else the run's clip); null = not cut yet */
+  motionClip: string | null;
   video: string | null;
   /** what went to Wan, in order (the cut-out, her face, her expressions, the clip) */
   sent: { url: string; kind: "image" | "video"; name: string }[];
@@ -355,6 +358,7 @@ export function videoTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "
   const moState = paused ? "waiting" : afterEnd(mo.state);
   const motionCall = step("motion")?.inputs;
   const motionAsked = (isObjV(motionCall) && Array.isArray(motionCall.parts) ? (motionCall.parts as unknown[]).filter(isObjV).map((x) => s(x.text)).filter(Boolean).join("\n") : "") || NEON_MOTION;
+  const motionClip = (isObjV(motionCall) && Array.isArray(motionCall.parts) ? (motionCall.parts as unknown[]).filter(isObjV).map((x) => s(x.file)).find((f) => /^https?:/.test(f)) : "") || clipUrl || null;
   const motionText = s(step("motionCheck")?.outputs?.motion) || motionGiven || s(step("motion")?.outputs?.text);
   const moUsd = step("motion")?.status === "done" ? step("motion")!.usd || VIDEO_PRICES.neon : 0;
   const vidStep = step("video");
@@ -446,6 +450,7 @@ export function videoTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "
     cutout: cutoutUrl,
     motion: motionText,
     motionAsked,
+    motionClip,
     video: status === "done" ? videoUrl : null,
     sent,
     stop,
@@ -625,3 +630,17 @@ export const priceText = (v: number, approx: boolean): string => `${approx ? "�
 
 /** what Neon was asked for the paragraph (the try's Write again), on the keyframe */
 export const askedOf = (t: VideoTryView, look: unknown): string => t.inner.asked || neonDescribe(readLook(look));
+
+/** MO2 · Write with this on the Motion prompt: Neon alone on the clip, as the run's motion step calls it (the text, the
+ *  clip, reasoning on) — the Instructions as its text, then the Ask when one is written (the step has no system prompt,
+ *  so an unchanged meta prompt is the run's own call). Pure. */
+export function motionAgainDefinition(instructions: string, ask: string, clip: string): WorkflowDefinition {
+  const parts = [{ text: instructions }, ...(ask.trim() ? [{ text: ask }] : []), { file: clip, kind: "video" }];
+  return {
+    name: "Character swap · Motion prompt",
+    version: 1,
+    inputs: [],
+    steps: [{ key: "run", kind: "llm", title: "LLM · Gemini 4 Neon", with: { model: REEL_NEON, parts, reasoning: true, maxSeconds: REEL_MAX_SECONDS + 1 }, retry: { on: "transient", times: 1 }, timeoutS: 300 }],
+    outputs: [{ key: "text", from: "$steps.run.outputs.text" }],
+  };
+}
