@@ -16,6 +16,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { CharacterWithAssets } from "@/lib/characters";
 import { DEFAULT_CUTOUT } from "@/lib/characterSwap/videoDefinition";
 import { samPromptFor } from "@/lib/characterSwap/templates";
+import { readStoredLook } from "@/lib/characterSwap/look";
 import { SWAP_BULK_MAX, bulkFull, herThree, type HerThree } from "@/lib/studio/characterSwap";
 import { picUsed, readStudioStamp, type StudioDraft, type StudioPic } from "@/lib/studio/play";
 import {
@@ -220,7 +221,7 @@ export function useSwapVideo({ on, draft, setDraft, character, herSwap, add, dro
     if (!draft) return;
     const bodies = videoPressBodies(
       reels.map((reel, i) => ({ reel, seconds: secondsOf(reel.url) ?? null, keyframeAt: times ? pickedAt(times[i], secondsOf(reel.url) ?? null) : null })),
-      { characterId: draft.characterId!, her, expressions: expressions!, quality: settings.quality, cutout: DEFAULT_CUTOUT, samPrompt: samPromptFor(character?.gender), stop },
+      { characterId: draft.characterId!, her, expressions: expressions!, quality: settings.quality, cutout: DEFAULT_CUTOUT, samPrompt: samPromptFor(character?.gender), stop, look: readStoredLook(character?.settings?.look) },
       tries,
       () => crypto.randomUUID(),
     );
@@ -266,7 +267,7 @@ export function useSwapVideo({ on, draft, setDraft, character, herSwap, add, dro
         samPrompt: next.samPrompt,
         stop: next.stop,
         seconds: sv?.seconds ?? null,
-        look: i.look && typeof i.look === "object" ? (i.look as Record<string, string>) : null,
+        look: readStoredLook(i.look),
         reuse: next.reuse,
         from: { runId: view.id, no },
       }),

@@ -16,7 +16,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon, Seg } from "@/components/blueprints/bits";
 import { toast } from "@/components/ui/feedback";
-import { DEFAULT_LOOK, fillTemplate } from "@/lib/studio/helper";
+import { fillTemplate, lookWords } from "@/lib/studio/helper";
 import { SWAP_PRICES, usd, type SwapStepState } from "@/lib/studio/characterSwap";
 import type { SwapMatch } from "@/lib/characterSwap/templates";
 import type { WorkflowDefinition } from "@/lib/workflows/types";
@@ -44,10 +44,11 @@ export const LOOK_LABELS = ["The picture", "Her bust", "Her body"] as const;
 /** the labels of what Seedream is sent, in order (the first is the room-only map for Body match) */
 export const sentLabels = (body: boolean): string[] => [body ? "The room-only depth map" : "The depth map", "Her face", "Her bust", "Her body"];
 
-/** her look as a template writes her in: the words kept for her (Prompt's look editor), else the recipe's */
-const lookOf = (characterId: unknown): string => {
+/** her look as a template writes her in: the words kept for her (Prompt's look editor), else the run's look (hers,
+ *  from her page; none = "") */
+const lookOf = (characterId: unknown, runLook: unknown): string => {
   const looks = readJson("studio-helper:looks:v1") as Record<string, string> | null;
-  return (typeof characterId === "string" && looks?.[characterId]) || DEFAULT_LOOK;
+  return (typeof characterId === "string" && looks?.[characterId]) || lookWords(runLook);
 };
 const wordCount = (s: string): number => s.trim().split(/\s+/).filter(Boolean).length;
 
@@ -144,6 +145,8 @@ export type MetaPromptProps = {
   /** the template the try's words are, on the menu until another is picked ("Body match") */
   template: string;
   characterId: unknown;
+  /** the run's look (inputs.look: hers from her page, none = absent) */
+  runLook: unknown;
   meta: MetaEdit;
   onMeta: (f: (e: MetaEdit) => MetaEdit) => void;
   writing: boolean;
@@ -165,7 +168,7 @@ export function MetaPromptStep(p: MetaPromptProps) {
   const changed = keyOf(cur) !== keyOf(p.base);
   // the instructions changed stay open (their marked words in sight)
   const changedSystem = cur.system !== p.base.system;
-  const look = lookOf(p.characterId);
+  const look = lookOf(p.characterId, p.runLook);
   // the meta prompt changed: its buttons show under it, and come into sight when they sit just below the view (typing in
   // the Ask) — never a jump away from words being typed higher up (the Instructions)
   const foot = changed && !busy;

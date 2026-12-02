@@ -243,6 +243,7 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
           base={{ system: t.inner.system, ask: t.inner.asked }}
           template="Describe as her"
           characterId={p.view?.inputs.characterId}
+          runLook={p.view?.inputs.look}
           meta={mp.meta}
           onMeta={mp.setMeta}
           writing={mp.writing}

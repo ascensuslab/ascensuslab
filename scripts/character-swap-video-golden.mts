@@ -21,7 +21,8 @@ import { registry } from "@/lib/workflows/nodes";
 import { RECIPES, recipeForNewRun } from "@/lib/recipes";
 import { characterSwapVideo, givenScene } from "@/lib/recipes/characterSwapVideo";
 import { REEL_CUTOUT, REEL_DEPTH, REEL_NEON, REEL_SWAP, REEL_VIDEO } from "@/lib/reels/definition";
-import { ARIA_LOOK, NEON_MOTION, NEON_SCENE, neonDescribe, swapPrompt, videoPrompt } from "@/lib/reels/prompts";
+import { ARIA_LOOK, NEON_MOTION, NEON_SCENE, neonDescribe, readLook, swapPrompt, videoPrompt } from "@/lib/reels/prompts";
+import { SEED_LOOKS } from "@/lib/characterSwap/look";
 import {
   CHARACTER_SWAP_VIDEO, VIDEO_PRICES, clock, generateUsd, makeVideoUsd, readVideoStamp, reelOf, swapPartUsd, swapVideoAccepts, toSwapUsd,
   expressionsNote, expressionsOf, videoBlocked, videoNext, videoSwapBody, videoTryOf, wanUsd,
@@ -113,7 +114,7 @@ async function press(inputs: Record<string, unknown>): Promise<{ calls: Call[]; 
   return { calls, out };
 }
 const seq = (calls: Call[]) => calls.map((c) => `${c.kind}:${c.key}`).join(" ");
-const base = { reel: S("reel.mp4"), face: "F", bodyRefs: ["B1", "B2"], expressions: "E", characterId: "c", resolution: "720p", cutoutModel: "bria" };
+const base = { reel: S("reel.mp4"), face: "F", bodyRefs: ["B1", "B2"], expressions: "E", characterId: "c", resolution: "720p", cutoutModel: "bria", look: ARIA_LOOK };
 {
   const { calls, out } = await press(base);
   ok(seq(calls) === "node:trim node:scene code:sceneCheck node:keyframe node:clip node:depth node:describe code:paragraph code:swapPrompt map:swaps code:swapCheck node:cutout node:cleanCut node:motion code:motionCheck code:videoPrompt node:video", `R straight through: ${seq(calls)}`);
@@ -131,6 +132,14 @@ const base = { reel: S("reel.mp4"), face: "F", bodyRefs: ["B1", "B2"], expressio
   ok(JSON.stringify(v.refers) === JSON.stringify([{ url: S("clean.png"), type: "image" }, { url: "F", type: "image" }, { url: "E", type: "image" }, { url: S("clip.mp4"), type: "video" }]), "R Wan gets [the cleaned cut-out, face, expressions, the clip]");
   ok(v.resolution === "720p" && v.duration === 8 && v.ratio === "9:16" && v.audio === true && v.characterId === "c", "R 720p, as long as the clip, 9:16, sound, her");
   ok(out.video === S("v.mp4") && out.cutout === S("cut.png") && out.keyframe === S("kf.png") && out.motion === MOTION.trim(), "R the outputs");
+}
+{
+  // 12-02: Elena's look (hair, no describe of hers) — Neon is never told Aria's hair; her own hair line in the swap and video
+  const { calls } = await press({ ...base, look: SEED_LOOKS.elena });
+  const describe = JSON.stringify(calls.find((c) => c.key === "describe")!.fields!.parts);
+  const swap = String(calls.find((c) => c.key === "swaps")!.fields?.prompt);
+  const video = String(calls.find((c) => c.key === "video")!.fields!.prompt);
+  ok(![describe, swap, video].some((x) => /dark black|sleek/.test(x.replace(PARA, ""))) && swap.includes("Her hair is long, straight and auburn copper-brown") && video.includes("Her hair is long, straight and auburn copper-brown"), "R Elena: none of Aria's words, her own hair");
 }
 {
   // 12-02: SAM 3 (the default): her mask, then the free maskcut — the cut-out Wan gets and the try shows
@@ -257,7 +266,7 @@ ok(stopped.inner.steps.map((x) => x.key).join(",") === "source,depth,paragraph,s
   const sentCall = { model: REEL_NEON, parts: [{ text: "Describe her, as sent." }, { file: S("kf.png"), kind: "image" }], reasoning: true };
   const withCall = videoTryOf(run("paused", upToCut().map((x) => (x.key === "describe" ? { ...x, inputs: sentCall } : x))));
   ok(withCall.inner.asked === "Describe her, as sent." && withCall.inner.system === "" && withCall.inner.neon === sentCall && JSON.stringify(withCall.inner.neonSaw) === JSON.stringify([S("kf.png")]), "V Swap's meta prompt: the describe step's own call");
-  ok(stopped.inner.asked === neonDescribe(ARIA_LOOK) && stopped.inner.system === "", "V … not sent yet: the reel's words with her look, no instructions");
+  ok(stopped.inner.asked === neonDescribe(readLook(undefined)) && !stopped.inner.asked.includes("dark black") && stopped.inner.system === "", "V … not sent yet: the reel's words with her look (none: no Aria words), no instructions");
 }
 ok(stopped.reuse.scene?.clip === S("trim.mp4") && stopped.reuse.keyframe === S("kf.png") && stopped.reuse.swap === S("swap.png") && stopped.reuse.cutout === S("cut.png") && !stopped.reuse.motion, "V what it can reuse (the clip = the trim when no captions)");
 const doneSteps = [...upToCut(), stepV("motion", "done", { text: MOTION }, { usd: 0.05 }), stepV("motionCheck", "done", { motion: MOTION }), stepV("videoPrompt", "done", { prompt: "p" }),

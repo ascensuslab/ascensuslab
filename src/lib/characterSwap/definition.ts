@@ -4,7 +4,7 @@
 // the Studio's try show, their kinds, retries and timeouts) and the inputs.
 // Version 2 (CSW6, 2026-12-01): the owner's two templates as the pick-one "Match" (`match`), their words in
 // templates.ts (docs/character-swap/*.md, byte for byte), her words from her look (`look` — look.ts: the character's
-// settings.look, else Aria's):
+// settings.look; none = no look words):
 //   Body (template B, the default): depth (Depth Anything V2) → mask (SAM 3, "woman") → room (the media node's room op:
 //     the room-only depth map) → describe (Neon: the picture, her bust, her body) → paragraph → swapPrompt → swaps
 //     (Seedream 5.5 Edit, [room-only depth, face, bust, body], one per try) → swapCheck
@@ -50,7 +50,7 @@ export const definition: WorkflowDefinition = {
     { key: "bodyRefs", type: "list", item: "image", widget: "refs-grid", maxItems: 2, label: "Bust and body", required: true, note: "clothes greyed, the body's face covered" },
     { key: "samPrompt", type: "text", widget: "text", label: "What SAM 3 cuts out", required: false, maxLength: 200, note: "Body match's mask; none = woman" },
     { key: "match", type: "select", widget: "select", options: ["body", "pose"], default: "body", label: "Match", required: false, note: "body = template B (room-only depth) · pose = template A" },
-    { key: "look", type: "json", widget: "json", label: "Her look", required: false, note: "her words in the prompt (characterSwap/look.ts); none = Aria's" },
+    { key: "look", type: "json", widget: "json", label: "Her look", required: false, note: "her words in the prompt (characterSwap/look.ts); none = no look words" },
     { key: "size", type: "text", widget: "text", label: "Size", required: true, note: "Seedream's W*H" },
     { key: "takes", type: "number", widget: "number", label: "Tries", min: 1, max: SWAP_MAX_TAKES, default: 1 },
     { key: "depth", type: "image", widget: "upload", label: "Depth map to reuse", required: false },

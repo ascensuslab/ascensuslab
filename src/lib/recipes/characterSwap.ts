@@ -6,7 +6,7 @@
 //     [room-only depth map, face, bust, body] and HEADER_R + "The photo: " + Neon's text + FOOTER.
 //   Pose (template A): Depth Anything V2 → Neon with the picture alone → Seedream 5.5 Edit with [depth map, face, bust,
 //     body] and HEADER + Neon's text + FOOTER.
-// Her words are her look (`look`: the character's settings.look, else Aria's). The outline is
+// Her words are her look (`look`: the character's settings.look; none = no look words). The outline is
 // src/lib/characterSwap/definition.ts. The runtime runs one step at a time (its waits are never side by side).
 // "Swap again": a new run given the depth map, the mask and room-only map, the paragraph or the whole prompt reuses
 // them — the steps they stand for are skipped and nothing already paid runs twice. A run of version 1 (before the

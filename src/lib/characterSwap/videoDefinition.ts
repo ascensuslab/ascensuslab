@@ -64,7 +64,7 @@ export const definition: WorkflowDefinition = {
     { key: "face", type: "image", widget: "upload", label: "Face", required: true, note: "her face, the only face picture" },
     { key: "bodyRefs", type: "list", item: "image", widget: "refs-grid", maxItems: 2, label: "Bust and body", required: true, note: "clothes greyed, the body's face covered" },
     { key: "expressions", type: "image", widget: "upload", label: "Expressions", required: true, note: "her face with other expressions (the video prompt's @Image3)" },
-    { key: "look", type: "json", widget: "json", label: "Her look", required: false, note: "how Neon writes her (src/lib/reels/prompts.ts ReelLook); none = the first character's" },
+    { key: "look", type: "json", widget: "json", label: "Her look", required: false, note: "how Neon writes her (src/lib/reels/prompts.ts ReelLook); none = no look words" },
     { key: "resolution", type: "select", widget: "cells", label: "Quality", options: ["480p", "720p"], default: "720p" },
     { key: "cutoutModel", type: "select", widget: "cells", label: "Cut out with", options: ["sam", "bria", "midjourney"], default: "sam" },
     { key: "samPrompt", type: "text", widget: "text", label: "What SAM 3 cuts out", required: false, maxLength: 200, note: "the SAM 3 cut-out's prompt; none = woman" },

@@ -154,7 +154,7 @@ function readSettings(v: unknown): CharacterSettings {
   if (typeof o.describe === "boolean") out.describe = o.describe;
   const body = readBodyLook(o.body); // her saved look (bodyLook.ts) — absent = picture only
   if (body) out.body = body;
-  const look = readStoredLook(o.look); // CSW6: her words in the Character swap prompt — absent = Aria's
+  const look = readStoredLook(o.look); // CSW6: her words in the Character swap prompt — absent = no look words
   if (look) out.look = look;
   return out;
 }

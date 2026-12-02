@@ -10,6 +10,7 @@
 // with stop_after = "cutout"; Make the video continues it. A changed step is a new run given what it reuses.
 
 import { readLook, neonDescribe } from "@/lib/reels/prompts";
+import type { StoredLook } from "./look";
 import type { StudioPic, StudioStamp } from "@/lib/studio/play";
 import { pickAsset, type CharacterWithAssets } from "@/lib/characters";
 import { herMissing, swapTryOf, usd, type HerThree, type SwapReuse, type SwapTryView } from "@/lib/studio/characterSwap";
@@ -162,7 +163,8 @@ export type VideoSwapRequest = {
   seconds: number | null;
   /** KP1: the keyframe's time picked by hand (absent = Neon picks it) */
   keyframeAt?: number | null;
-  look?: Record<string, string> | null;
+  /** her look (the character's settings.look, from her page); none = no look words in the prompts */
+  look?: StoredLook | null;
   reuse?: VideoReuse;
   from?: VideoStampPart["from"];
 };

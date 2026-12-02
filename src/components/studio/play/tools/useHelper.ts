@@ -22,7 +22,7 @@ import { characterOfMedia, type StudioKind, type StudioPic } from "@/lib/studio/
 import type { CharacterWithAssets } from "@/lib/characters";
 import type { LlmEntry } from "@/lib/models/types";
 import {
-  DEFAULT_LOOK, HELPER_LIMITS, fillTemplate, helperDefinition, helperNumbers, helperParts, helperRefusal, hiddenBuiltins, mergeTemplates, newHelperDraft, readHelperDraft,
+  HELPER_LIMITS, lookWords, fillTemplate, helperDefinition, helperNumbers, helperParts, helperRefusal, hiddenBuiltins, mergeTemplates, newHelperDraft, readHelperDraft,
   recipeCall, recipeDefinition, templateInputs,
   type HelperDraft, type HelperExample, type HelperStamp, type HelperTemplate,
 } from "@/lib/studio/helper";
@@ -146,9 +146,9 @@ export function useHelper(kind: StudioKind, ctx: { characters: CharacterWithAsse
   const inputs = useMemo(() => templateInputs(template, pics, her), [template, pics, her]);
   useEffect(() => {
     const looks = readJson(LOOKS_KEY) as Record<string, string> | null;
-    const look = looks?.[lookKey] || DEFAULT_LOOK;
+    const look = looks?.[lookKey] || lookWords(character?.settings?.look);
     queueMicrotask(() => setDraft((d) => (d.look === look ? d : { ...d, look })));
-  }, [lookKey, setDraft]);
+  }, [lookKey, character?.settings?.look, setDraft]);
   const setLook = useCallback(
     (look: string) => {
       const looks = (readJson(LOOKS_KEY) as Record<string, string> | null) ?? {};

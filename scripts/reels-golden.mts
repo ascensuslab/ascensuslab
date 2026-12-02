@@ -14,7 +14,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ARIA_LOOK, readLook, swapPrompt, videoPrompt, neonJudge } from "@/lib/reels/prompts";
+import { ARIA_LOOK, neonDescribe, readLook, swapPrompt, videoPrompt, neonJudge } from "@/lib/reels/prompts";
 import { REEL_CUTOUT, REEL_DEPTH, REEL_NEON, REEL_SWAP, REEL_VIDEO, REEL_GATES } from "@/lib/reels/definition";
 import { reelWorkflow } from "@/lib/reels/workflow";
 import { captionBox, descCheck, motionCheck, pickTake, sceneCheck } from "@/lib/recipes/reel";
@@ -64,12 +64,18 @@ const desc = fx("desc.txt");
 const motion = fx("motion.txt");
 ok(swapPrompt(ARIA_LOOK, desc) === fx("swap-prompt.txt"), "W the swap prompt = the batch's, byte for byte");
 ok(videoPrompt(ARIA_LOOK, motion) === fx("video-prompt.txt"), "W the video prompt = the batch's, byte for byte");
-ok(swapPrompt(readLook(undefined), desc) === fx("swap-prompt.txt") && videoPrompt(readLook({}), motion) === fx("video-prompt.txt"), "W no look = Aria's");
+{
+  // 12-02: no look = none of Aria's words (Elena's video swap got Aria's hair from the old per-field fallback)
+  const none = [swapPrompt(readLook(undefined), "The photo."), videoPrompt(readLook({}), "0.0-1.0 s: she waves. Overall: one shot."), neonDescribe(readLook(null)), neonJudge(readLook(null), 2)];
+  ok(none.every((x) => !/dark black|sleek|very large|tattoos/.test(x) && !x.includes("Her hair is")), "W no look = no Aria words, no hair line");
+  const elena = readLook({ hair: "long, straight and auburn copper-brown, exactly as in image 2", figure: "her body shape and her bust" });
+  ok(!neonDescribe(elena).includes("dark black") && neonDescribe(elena).includes("call her only a woman") && videoPrompt(elena, motion).includes("Her hair is long, straight and auburn copper-brown, exactly as in image 2, in every frame."), "W Elena's look: her hair only, Neon writes her as a woman");
+}
 const other = readLook({ hair: "short and red", tattoos: "a small rose on her left wrist" });
 ok(other.hairVideo === "short and red, in every frame", "W a hair line without its video form");
 const v2 = videoPrompt(other, motion);
 ok(v2.includes("Her hair is short and red, in every frame.") && v2.includes("Tattoos: a small rose on her left wrist;") && !v2.includes("dark black"), "W another look: its own words only");
-ok(v2.replace("short and red, in every frame", ARIA_LOOK.hairVideo).replace("a small rose on her left wrist", ARIA_LOOK.tattoos) === fx("video-prompt.txt"), "W another look: nothing else changes");
+ok(v2.replace("short and red, in every frame", ARIA_LOOK.hairVideo).replace("a small rose on her left wrist", ARIA_LOOK.tattoos).replace(/She is an adult woman\.$/, ARIA_LOOK.age) === fx("video-prompt.txt"), "W another look: nothing else changes");
 ok(neonJudge(ARIA_LOOK, 2).includes("Images 3 to 4 are 2 takes") && neonJudge(ARIA_LOOK, 3).includes("Images 3 to 5 are 3 takes"), "W the judge counts the takes sent");
 ok(motionCheck({ text: motion }).motion === motion.trim(), "W the batch's motion script passes the check");
 throws(() => motionCheck({ text: "0.0-1.0 s: she waves." }), /Overall:/, "W a motion script without Overall:");
