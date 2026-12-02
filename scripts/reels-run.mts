@@ -9,7 +9,7 @@
 // With --go: a picture given as a file is put on our storage first (uploads/<user>/reel-refs/<sha8>-<name>: the same
 // bytes, the same key), then each run is made (createRun) and woken (wakeRun → the worker's task). --review makes the
 // runs pause after the motion script (approve the source; REEL_GATES) instead of running through; --stop-after <step>
-// pauses each run after that step instead (e.g. `cutout`: everything up to Bria's cut-out, nothing of Wan), and the
+// pauses each run after that step instead (e.g. `cleanCut`: everything up to the cut-out, nothing of Wan), and the
 // estimate counts only the steps up to it. --batch makes ONE batch run with a child per reel (≤ 100), `concurrency` at a
 // time (≤ 8; the batch admits the next as one ends or pauses), instead of one run per reel. --reels-file: one reel URL
 // per line (blank lines and # comments skipped), added to those on the command line.

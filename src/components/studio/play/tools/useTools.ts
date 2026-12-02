@@ -50,6 +50,9 @@ import { drawPic } from "@/lib/studio/draw";
 type ImageKey = "cutout" | "depth";
 type ToolsDraft = {
   v: 1;
+  /** 12-02 (the owner: "make sam3 default"): kept after SAM 3 became the default; a draft kept before it (Bria
+   *  remembered) opens on SAM 3 once */
+  sam?: 1;
   keyframe: { reel: StudioPic | null };
   /** samPrompt: what SAM 3 cuts out, as typed ("" / absent = her gender's word) */
   cutout: { model: string; input: StudioPic | null; samPrompt?: string };
@@ -57,6 +60,7 @@ type ToolsDraft = {
 };
 const NEW: ToolsDraft = {
   v: 1,
+  sam: 1,
   keyframe: { reel: null },
   cutout: { model: IMAGE_TOOL_SPEC.cutout.models[0].id, input: null },
   depth: { model: IMAGE_TOOL_SPEC.depth.models[0].id, input: null },
@@ -75,10 +79,12 @@ function readToolsDraft(v: unknown): ToolsDraft {
   if (!o) return NEW;
   const model = (k: ImageKey) => {
     const m = o[k]?.model;
-    return IMAGE_TOOL_SPEC[k].models.some((x) => x.id === m) ? (m as string) : IMAGE_TOOL_SPEC[k].models[0].id;
+    const kept = k !== "cutout" || (o as { sam?: unknown }).sam === 1;
+    return kept && IMAGE_TOOL_SPEC[k].models.some((x) => x.id === m) ? (m as string) : IMAGE_TOOL_SPEC[k].models[0].id;
   };
   return {
     v: 1,
+    sam: 1,
     keyframe: { reel: readPic(o.keyframe?.reel, "video") },
     cutout: {
       model: model("cutout"),
