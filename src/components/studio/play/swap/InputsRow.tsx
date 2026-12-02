@@ -77,9 +77,10 @@ function InputTile({ place, n, item, readOnly, onZoom, onPut, onRemove, onMove }
   onRemove: () => void;
   onMove: (from: number) => void;
 }) {
-  const { over, drop } = useTileDrop(readOnly ? null : place, onPut);
-  const moving = useRef(false);
   const video = item.kind === "video";
+  // a clip (the video swap's reel) is kept as it is: no picture replaces it; it can still be removed or moved round
+  const { over, drop } = useTileDrop(readOnly || video ? null : place, onPut);
+  const moving = useRef(false);
   const onDragOver = (e: DragEvent<HTMLElement>) => {
     if (e.dataTransfer.types.includes(MOVE_TYPE)) {
       e.preventDefault();
@@ -119,9 +120,9 @@ function InputTile({ place, n, item, readOnly, onZoom, onPut, onRemove, onMove }
           <Media url={item.url} kind="image" />
         </span>
       )}
-      <span className="ir-n">Image {n}</span>
+      <span className="ir-n">{video ? "Video" : `Image ${n}`}</span>
       {readOnly ? null : (
-        <button type="button" className="ir-x" onClick={onRemove} aria-label={`Remove image ${n}`} title="Remove it">
+        <button type="button" className="ir-x" onClick={onRemove} aria-label={video ? "Remove the video" : `Remove image ${n}`} title="Remove it">
           {Icon.x(9)}
         </button>
       )}
