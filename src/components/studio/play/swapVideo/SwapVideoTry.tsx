@@ -234,6 +234,7 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
     if (innerPick === "paragraph") {
       stage = (
         <MetaPromptStep
+          onZoom={p.onZoom}
           looks={t.keyframe ? [{ url: t.keyframe, label: "The frame" }] : []}
           matchLine={null}
           base={{ system: t.inner.system, ask: t.inner.asked }}
@@ -252,6 +253,7 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
     } else if (innerPick === "swap" && promptOnStage && t.inner.prompt) {
       stage = (
         <SwapPromptView
+          onZoom={p.onZoom}
           sent={t.inner.sent.flatMap((url, i) => (url ? [{ url, label: sentLabels(false)[i] ?? "" }] : []))}
           base={t.inner.prompt}
           value={prompt}

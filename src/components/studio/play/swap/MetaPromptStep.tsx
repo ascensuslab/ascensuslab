@@ -20,7 +20,7 @@ import { DEFAULT_LOOK, fillTemplate } from "@/lib/studio/helper";
 import { SWAP_PRICES, usd, type SwapStepState } from "@/lib/studio/characterSwap";
 import type { SwapMatch } from "@/lib/characterSwap/templates";
 import type { WorkflowDefinition } from "@/lib/workflows/types";
-import { Media } from "../shared";
+import { Media, zoomProps } from "../shared";
 import { ToolIcon } from "../toolIcons";
 import { pollCall, startCall } from "../calls";
 import { readJson } from "../tools/store";
@@ -99,12 +99,13 @@ function Head({ no, title, line, children }: { no?: number; title: string; line:
   );
 }
 
-function Pictures({ list }: { list: readonly { url: string; label: string }[] }) {
+/** the labelled pictures a model is sent; a click opens THE lightbox at that one */
+function Pictures({ list, onZoom }: { list: readonly { url: string; label: string }[]; onZoom?: (url: string) => void }) {
   return (
     <div className="cs-looks">
       {list.map((l, i) => (
         <figure key={`${l.url}-${i}`} className="cs-lk">
-          <span className="pic">
+          <span className="pic" {...(onZoom ? zoomProps(() => onZoom(l.url), l.label) : {})}>
             <Media url={l.url} kind="image" />
           </span>
           <figcaption>{l.label}</figcaption>
@@ -134,6 +135,8 @@ function CopyButton({ text }: { text: string }) {
 export type MetaPromptProps = {
   /** the pictures Neon is sent, labelled */
   looks: readonly { url: string; label: string }[];
+  /** a picture clicked → THE lightbox at it */
+  onZoom?: (url: string) => void;
   /** the match in plain words (null = none to say) */
   matchLine: string | null;
   /** the meta prompt as the try sent it */
@@ -183,7 +186,7 @@ export function MetaPromptStep(p: MetaPromptProps) {
         <section className="cs-blk" aria-label="Looks at">
           <Head no={1} title="Looks at" line="The pictures Gemini 4 Neon is sent" />
           <div className="cs-lkrow">
-            <Pictures list={p.looks} />
+            <Pictures list={p.looks} onZoom={p.onZoom} />
             {p.matchLine ? <p className="cs-bnote">{p.matchLine}</p> : null}
           </div>
         </section>
@@ -269,6 +272,7 @@ export function MetaPromptStep(p: MetaPromptProps) {
  *  again in the Next row); the Template menu puts a prompt template in */
 export function SwapPromptView(p: {
   sent: readonly { url: string; label: string }[];
+  onZoom?: (url: string) => void;
   base: string;
   value: string;
   onChange: (v: string) => void;
@@ -281,7 +285,7 @@ export function SwapPromptView(p: {
         {p.sent.length ? (
           <section className="cs-blk" aria-label="Sent with it">
             <Head title="Sent with it" line="The pictures Seedream 5.5 Edit is sent" />
-            <Pictures list={p.sent} />
+            <Pictures list={p.sent} onZoom={p.onZoom} />
           </section>
         ) : null}
         <section className="cs-blk" aria-label="Prompt">

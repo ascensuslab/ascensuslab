@@ -184,6 +184,7 @@ export default function SwapTry(p: SwapTryProps) {
     const saw = t.neonSaw.length ? t.neonSaw : place ? [place] : [];
     stage = (
       <MetaPromptStep
+          onZoom={p.onZoom}
         looks={saw.map((url, i) => ({ url, label: LOOK_LABELS[i] ?? "" }))}
         matchLine={MATCH_LINES[t.match]}
         base={base}
@@ -202,6 +203,7 @@ export default function SwapTry(p: SwapTryProps) {
   } else if (pick === "swap" && promptOnStage && t.prompt) {
     stage = (
       <SwapPromptView
+          onZoom={p.onZoom}
         sent={t.sent.flatMap((url, i) => (url ? [{ url, label: sentLabels(t.match === "body")[i] ?? "" }] : []))}
         base={t.prompt}
         value={prompt}
