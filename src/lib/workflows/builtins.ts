@@ -20,7 +20,7 @@
 //   carousel  character → script{the reading: ANALYSE + the styles' words, the schema, the slides} → llm "Read the
 //             photo" → script{plan the slides: one prompt per slide, its pictures} → model{Nano Banana 2 edit, map, 4 at
 //             a time, a declined slide sent again once}; CB4 (version 4): + the 2×2 grid's branch when grids are counted —
-//             character{her bust picture} → script{the grid's pictures + reading request} → llm "Read for the grid" →
+//             character{her bust picture} → script{the grid's pictures + reading request} → llm "Grid meta prompt" →
 //             script{the grid prompt, one item per grid} → model{Nano Banana 2 at 4k, map} → media{split: four panels}
 //   E1 (2026-10-12): every llm and paid step retries ONCE on a transient failure (`retry: { on: "transient", times: 1 }`;
 //             the carousel's edits `on: ["declined", "transient"]`) — the definitions' only change since S3
