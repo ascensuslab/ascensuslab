@@ -60,7 +60,7 @@ export async function onGenerationSettled(
     const deps = await resolveRunnerDeps(opts.deps);
     const out = await settleStep(admin, run, step, deps);
     if (out === "pending" || out === "noop" || out === "lost") return;
-    if (run.status === "queued" || run.status === "running") await wakeRun(run.id, run.user_id, null, runMachine(run.params));
+    if (run.status === "queued" || run.status === "running") await wakeRun(run.id, run.user_id, null, runMachine(run.params), `settle:${step.id}:${step.attempt}`);
     else await refreshRunTotals(admin, run.id);
   } catch (e) {
     console.error(`workflow settle hook (${opts.source}) for row ${row.id}:`, errText(e));
