@@ -9,7 +9,7 @@
 // POST /api/studio/swap/video, stamped params.studio (the Studio's StudioStamp + `swapVideo`). Ticked, the run is made
 // with stop_after = "cutout"; Make the video continues it. A changed step is a new run given what it reuses.
 
-import { readLook, neonDescribe } from "@/lib/reels/prompts";
+import { NEON_MOTION, readLook, neonDescribe } from "@/lib/reels/prompts";
 import type { StoredLook } from "./look";
 import type { StudioPic, StudioStamp } from "@/lib/studio/play";
 import { pickAsset, type CharacterWithAssets } from "@/lib/characters";
@@ -262,6 +262,8 @@ export type VideoTryView = {
   swap: string | null;
   cutout: string | null;
   motion: string;
+  /** what Neon was asked for the motion script (the motion step's call as sent, else today's NEON_MOTION) */
+  motionAsked: string;
   video: string | null;
   /** what went to Wan, in order (the cut-out, her face, her expressions, the clip) */
   sent: { url: string; kind: "image" | "video"; name: string }[];
@@ -351,6 +353,8 @@ export function videoTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "
   const motionGiven = s(inputs.motion).trim();
   const mo = motionGiven ? { state: "reused" as VideoStepState, failed: undefined } : joint(["motion", "motionCheck"]);
   const moState = paused ? "waiting" : afterEnd(mo.state);
+  const motionCall = step("motion")?.inputs;
+  const motionAsked = (isObjV(motionCall) && Array.isArray(motionCall.parts) ? (motionCall.parts as unknown[]).filter(isObjV).map((x) => s(x.text)).filter(Boolean).join("\n") : "") || NEON_MOTION;
   const motionText = s(step("motionCheck")?.outputs?.motion) || motionGiven || s(step("motion")?.outputs?.text);
   const moUsd = step("motion")?.status === "done" ? step("motion")!.usd || VIDEO_PRICES.neon : 0;
   const vidStep = step("video");
@@ -441,6 +445,7 @@ export function videoTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "
     swap: swapUrl,
     cutout: cutoutUrl,
     motion: motionText,
+    motionAsked,
     video: status === "done" ? videoUrl : null,
     sent,
     stop,

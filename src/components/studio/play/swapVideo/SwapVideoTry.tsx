@@ -211,6 +211,10 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
       <div className="cs-wft">
         <span className="m">{`${motion.trim().split(/\s+/).filter(Boolean).length} words`}</span>
       </div>
+      <details className="cs-asked">
+        <summary>What Neon was asked</summary>
+        <pre>{t.motionAsked}</pre>
+      </details>
     </div>
   );
   const innerPara = t.inner.steps.find((x) => x.key === "paragraph")!;

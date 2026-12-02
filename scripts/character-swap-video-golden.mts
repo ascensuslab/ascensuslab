@@ -267,6 +267,7 @@ ok(stopped.inner.steps.map((x) => x.key).join(",") === "source,depth,paragraph,s
   const sentCall = { model: REEL_NEON, parts: [{ text: "Describe her, as sent." }, { file: S("kf.png"), kind: "image" }], reasoning: true };
   const withCall = videoTryOf(run("paused", upToCut().map((x) => (x.key === "describe" ? { ...x, inputs: sentCall } : x))));
   ok(withCall.inner.asked === "Describe her, as sent." && withCall.inner.system === "" && withCall.inner.neon === sentCall && JSON.stringify(withCall.inner.neonSaw) === JSON.stringify([S("kf.png")]), "V Swap's meta prompt: the describe step's own call");
+  ok(stopped.motionAsked === NEON_MOTION && /bounce and jiggle naturally/.test(NEON_MOTION) && /If neither is visible in the frame, leave this out\./.test(NEON_MOTION), "V the Motion prompt shows what Neon is asked (with the body-movement line)");
   ok(stopped.inner.asked === neonDescribe(readLook(undefined)) && !stopped.inner.asked.includes("dark black") && stopped.inner.system === "", "V … not sent yet: the reel's words with her look (none: no Aria words), no instructions");
 }
 ok(stopped.reuse.scene?.clip === S("trim.mp4") && stopped.reuse.keyframe === S("kf.png") && stopped.reuse.swap === S("swap.png") && stopped.reuse.cutout === S("cut.png") && !stopped.reuse.motion, "V what it can reuse (the clip = the trim when no captions)");
