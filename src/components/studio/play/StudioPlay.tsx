@@ -55,6 +55,7 @@ import type { RunView } from "@/lib/workflows/types";
 import { modelDefinition } from "@/lib/workflows/oneStep";
 import { useAmbient } from "@/components/shell/Ambient";
 import { openProviderKeyDialog } from "@/components/shell/KeyMeta";
+import { InputsPickerProvider } from "./swap/InputsRow";
 import { toast } from "@/components/ui/feedback";
 import { lowResOk } from "@/components/ui/lowResConfirm";
 import { ProgressBar } from "@/components/ui/ProgressBar";
@@ -904,6 +905,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const twin = wanTwin(draft.model);
 
   return (
+    // IR2: the tries' input rows open the Add sheet on the page's characters
+    <InputsPickerProvider characters={characters} characterId={draft.characterId ?? null}>
     <div className="bp st st-play">
       <header className="bp-bar st-bar">
         <span className="bp-glass" aria-hidden />
@@ -1436,5 +1439,6 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       <Lightbox items={lbOut ? outItems : lbItems} openKey={lbOut ?? lb} onOpen={lbOut ? setLbOut : setLb} />
       {vswap.asking ? <KeyframeQueue ask={vswap.asking} onClose={vswap.closeAsk} /> : null}
     </div>
+    </InputsPickerProvider>
   );
 }

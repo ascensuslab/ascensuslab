@@ -8,8 +8,16 @@
 //   · a picture let go on a tile replaces it: dragged from the right side (Trending, Saved, her photos, tries — an aimed
 //     bar place, source/useBar.tsx) or a file from the desktop; on the last, dashed tile it is added
 // The row only reports the new list (`onChange`); the try keeps it as a draft and sends it with its next run.
+// IR2 (the owner: "if I click on drop a picture, it should also be like a library. With my characters and everything"):
+// a click on the dashed tile opens the Add sheet (../PickSheet.tsx: her pictures and templates, the Library, your
+// results, Trending and Saved frames, Upload) — a pick is added; a tile's ↻ opens it to replace that one. The sheet
+// needs the page's characters: <InputsPickerProvider> (the Studio page) gives them.
 
-import { useRef, type DragEvent } from "react";
+import { createContext, useContext, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import type { CharacterWithAssets } from "@/lib/characters";
+import PickSheet from "../PickSheet";
+import { ToolIcon } from "../toolIcons";
 import { Icon } from "@/components/blueprints/bits";
 import { DropHint, useMediaDrop } from "@/components/ui/useMediaDrop";
 import { pictureAccepts } from "@/lib/studio/source";
@@ -19,6 +27,13 @@ import { Media, zoomProps } from "../shared";
 import { useBarPlace } from "../source/useBar";
 
 export type InputItem = { url: string; label: string; kind?: "image" | "video" };
+
+/** what the Add sheet needs from the page: its characters and the one picked */
+type PickerCtx = { characters: CharacterWithAssets[] | null; characterId: string | null };
+const Picker = createContext<PickerCtx | null>(null);
+export function InputsPickerProvider({ characters, characterId, children }: PickerCtx & { children: ReactNode }) {
+  return <Picker.Provider value={{ characters, characterId }}>{children}</Picker.Provider>;
+}
 
 /** the row's own drag (a tile moved inside it), told apart from a picture brought in */
 const MOVE_TYPE = "application/x-ascensus-inputs-row";
@@ -40,8 +55,37 @@ export function InputsRow({ id, items, onChange, onZoom, readOnly, max = 8, labe
     if (i === null) onChange([...items, ...got].slice(0, max));
     else onChange(items.map((x, k) => (k === i ? got[0] : x)));
   };
+  const picker = useContext(Picker);
+  // the Add sheet: null = closed; "add" = a pick is added (a second tap takes it out); a number = it replaces that tile
+  const [sheet, setSheet] = useState<"add" | number | null>(null);
+  const urls = new Set(items.map((x) => x.url));
   return (
     <div className={`cs-looks ir-row${readOnly ? " ro" : ""}`}>
+      {sheet !== null && picker ? createPortal(
+        // on the body: the try's glass (backdrop-filter) would hold a fixed sheet inside it
+        <PickSheet
+          start="characters"
+          reel={null}
+          characters={picker.characters}
+          characterId={picker.characterId}
+          agencyName={null}
+          takesVideo={false}
+          has={(url) => (sheet === "add" ? urls.has(url) : items[sheet]?.url === url)}
+          onToggle={(pic) => {
+            if (sheet === "add") {
+              if (urls.has(pic.url)) onChange(items.filter((x) => x.url !== pic.url));
+              else put(null, [pic]);
+            } else {
+              put(sheet, [pic]);
+              setSheet(null);
+            }
+          }}
+          onAdd={(pic) => (sheet === "add" ? put(null, [pic]) : (put(sheet, [pic]), setSheet(null)))}
+          onDropped={(pics) => (sheet === "add" ? put(null, pics) : (put(sheet, pics), setSheet(null)))}
+          onClose={() => setSheet(null)}
+        />,
+        document.body,
+      ) : null}
       {items.map((it, i) => (
         <InputTile
           key={`${i}:${it.url}`}
@@ -53,9 +97,10 @@ export function InputsRow({ id, items, onChange, onZoom, readOnly, max = 8, labe
           onPut={(pics) => put(i, pics)}
           onRemove={() => onChange(items.filter((_, k) => k !== i))}
           onMove={(from) => onChange(moveItem(items, from, i))}
+          onPick={picker ? () => setSheet(i) : null}
         />
       ))}
-      {readOnly || items.length >= max ? null : <AddTile place={`inputs:${id}:add`} onPut={(pics) => put(null, pics)} />}
+      {readOnly || items.length >= max ? null : <AddTile place={`inputs:${id}:add`} onPut={(pics) => put(null, pics)} onPick={picker ? () => setSheet("add") : null} />}
     </div>
   );
 }
@@ -67,7 +112,7 @@ function useTileDrop(place: string | null, onPut: (pics: readonly StudioPic[]) =
   return { over, drop };
 }
 
-function InputTile({ place, n, item, readOnly, onZoom, onPut, onRemove, onMove }: {
+function InputTile({ place, n, item, readOnly, onZoom, onPut, onRemove, onMove, onPick }: {
   place: string;
   n: number;
   item: InputItem;
@@ -76,6 +121,8 @@ function InputTile({ place, n, item, readOnly, onZoom, onPut, onRemove, onMove }
   onPut: (pics: readonly StudioPic[]) => void;
   onRemove: () => void;
   onMove: (from: number) => void;
+  /** ↻: the Add sheet, to replace it */
+  onPick: (() => void) | null;
 }) {
   const video = item.kind === "video";
   // a clip (the video swap's reel) is kept as it is: no picture replaces it; it can still be removed or moved round
@@ -126,20 +173,32 @@ function InputTile({ place, n, item, readOnly, onZoom, onPut, onRemove, onMove }
           {Icon.x(9)}
         </button>
       )}
+      {readOnly || video || !onPick ? null : (
+        <button type="button" className="ir-x ir-rep" onClick={onPick} aria-label={`Replace image ${n}: pick another`} title="Pick another: your characters, the Library, your results">
+          {ToolIcon.again(10)}
+        </button>
+      )}
       {over || drop.over || drop.busy ? <span className="ir-drop">{drop.busy ? "Uploading…" : "Drop to replace"}</span> : null}
       <figcaption>{item.label}</figcaption>
     </figure>
   );
 }
 
-function AddTile({ place, onPut }: { place: string; onPut: (pics: readonly StudioPic[]) => void }) {
+function AddTile({ place, onPut, onPick }: { place: string; onPut: (pics: readonly StudioPic[]) => void; onPick: (() => void) | null }) {
   const { over, drop } = useTileDrop(place, onPut);
   return (
     <figure className={`cs-lk ir-tile ir-add${over || drop.over ? " over" : ""}`} data-bar-place={place} {...drop.bind}>
-      <span className="pic">
-        {Icon.plus(14)}
-        <span>Drop a picture</span>
-      </span>
+      {onPick ? (
+        <button type="button" className="pic" onClick={onPick} title="Pick one: your characters, the Library, your results, Trending, Upload — or drop one here">
+          {Icon.plus(14)}
+          <span>Add a picture</span>
+        </button>
+      ) : (
+        <span className="pic">
+          {Icon.plus(14)}
+          <span>Drop a picture</span>
+        </span>
+      )}
       <DropHint drop={drop} label="Drop to add" />
       <figcaption>&nbsp;</figcaption>
     </figure>
