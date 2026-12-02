@@ -10,7 +10,7 @@
 //     being uploaded shows as an empty tile (counts only).
 //   Settings — 44 px rows (the phone's 56), the label 12.5 px 500 (+ the hint 11.5 px --m-mute), on the right a 28 px
 //     segmented control (36 on the phone) for a short enum and every switch, a menu for a long enum (on the popup
-//     glass, 26 px rows; the phone's native picker), a number or a text box.
+//     glass, 26 px rows; the phone's native picker), a range = a slider + its number box (DR1), a number or a text box.
 //   Seed — "Random" + the dice (a random 4-digit seed; the box keeps digits).
 // The glass sits on a child span (`.pg-glass`, z −1) so a menu opened from the panel blurs the page (a popup never sits
 // inside an element with its own backdrop blur).
@@ -29,7 +29,9 @@ import type { SizeMode } from "@/lib/models/sizeClass";
 import {
   PG_COPY,
   diceSeed,
+  isRange,
   panelOf,
+  rangeValue,
   promptCounter,
   seedDigits,
   seedShown,
@@ -323,6 +325,8 @@ export function Setting({ row, value, phone, onValue, kind, mode = "studio", hel
     ) : (
       <Menu row={row} onPick={pick} />
     );
+  } else if (row.control === "range" && isRange(f)) {
+    control = <RangeControl f={f} label={row.label} value={value} onValue={onValue} />;
   } else if (row.control === "number") {
     control = (
       <input
@@ -363,6 +367,61 @@ export function Setting({ row, value, phone, onValue, kind, mode = "studio", hel
         {row.hint && <span className="h">{row.hint}</span>}
       </div>
       {control}
+    </div>
+  );
+}
+
+/** most ticks a range shows under its track (a step each); a longer range shows none */
+const RANGE_TICKS = 40;
+
+/** DR1 — a schema range (MAGI 2's Duration 4–30, Kling 4.0's 3–30, a guidance scale): the slider, a dot per step under it
+ *  when they fit, and the number box at its right. The box takes typing; it is snapped to the step and clamped to the
+ *  range on Enter or when it loses focus, so only a value the model accepts is ever sent. */
+function RangeControl({ f, label, value, onValue }: { f: FieldSpec & { min: number; max: number }; label: string; value: FieldValue | undefined; onValue: (v: FieldValue) => void }) {
+  const cur = rangeValue(f, value, rangeValue(f, f.default, f.min));
+  const [text, setText] = useState<string | null>(null); // the box while typed in; null = shows the value
+  const step = f.step && f.step > 0 ? f.step : 1;
+  const steps = Math.round((f.max - f.min) / step);
+  const ticks = steps > 0 && steps <= RANGE_TICKS ? steps + 1 : 0;
+  const commit = () => {
+    if (text !== null) onValue(rangeValue(f, text, cur));
+    setText(null);
+  };
+  const pct = ((cur - f.min) / (f.max - f.min)) * 100;
+  return (
+    <div className="pg-range">
+      <div className="track">
+        <input
+          type="range"
+          aria-label={label}
+          min={f.min}
+          max={f.max}
+          step={step}
+          value={cur}
+          style={{ ["--pct" as string]: `${pct}%` }}
+          onChange={(e) => onValue(rangeValue(f, e.target.value, cur))}
+        />
+        {ticks > 0 && (
+          <span className="ticks" aria-hidden>
+            {Array.from({ length: ticks }, (_, i) => (
+              <i key={i} className={f.min + i * step <= cur ? "on" : undefined} />
+            ))}
+          </span>
+        )}
+      </div>
+      <input
+        className="pg-rnum"
+        inputMode="decimal"
+        aria-label={`${label}, ${f.min} to ${f.max}`}
+        title={`${f.min} – ${f.max}`}
+        value={text ?? String(cur)}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") commit();
+          else if (e.key === "Escape") setText(null);
+        }}
+      />
     </div>
   );
 }

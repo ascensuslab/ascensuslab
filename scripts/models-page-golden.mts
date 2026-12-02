@@ -1027,6 +1027,17 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
     ["user", [["images", "Pictures", "image", true], ["video", "Clip", "video", false], ["audio", "Audio", "audio", false]], [["system", "text"], ["response_format", "json"], ["maxSeconds", "number"], ["temperature", "number"], ["max_tokens", "number"], ["reasoning", "seg"]], "seed"]);
   const aionPanel = pg.panelOf({ fields: aionF }, view.initialValues(aionF));
   check("K5 panelOf on a text-only one: no media groups", [aionPanel.prompt?.name, aionPanel.media.length], ["user", 0]);
+  // DR1 (2026-12-02): a schema range is a slider + its number box, never a bare box (MAGI 2's Duration 4–30 was one)
+  const rangeSchema = (duration: Record<string, unknown>) => ({ components: { schemas: { Input: { type: "object", properties: { duration } } } }, paths: {} });
+  const magiF = normalizeSchema({ id: "sand-ai/magi-2/reference-to-video", kind: "video" }, rangeSchema({ type: "integer", default: 5, minimum: 4, maximum: 30, step: 1, "x-ui-component": "slider" })).fields.find((f) => f.name === "duration")!;
+  const vegaF = normalizeSchema({ id: "tencent/vega-video-1.0-pro/image-to-video", kind: "video" }, rangeSchema({ type: "integer", default: 5, step: 1, "x-ui-component": "slider", oneOf: [{ const: -1 }, { minimum: 4, maximum: 15 }] })).fields.find((f) => f.name === "duration")!;
+  const grokF = normalizeSchema({ id: "xai/grok-imagine-video/image-to-video", kind: "video" }, rangeSchema({ type: "integer", default: 8, minimum: 1, maximum: 15 })).fields.find((f) => f.name === "duration")!;
+  check("DR1 a range's schema: MAGI 2 4–30 · Tencent's oneOf range 4–15 · a plain min / max (Grok) — all sliders",
+    [magiF, vegaF, grokF].map((f) => [f.kind, f.min, f.max]), [["slider", 4, 30], ["slider", 4, 15], ["slider", 1, 15]]);
+  check("DR1 panelOf: a range row is \"range\"; a slider with an enum stays a menu / segment",
+    [pg.panelOf({ kind: "video", fields: [magiF] }, {}).settings[0].control, pg.panelOf({ kind: "video", fields: [{ ...magiF, options: [{ value: 5, label: "5" }, { value: 10, label: "10" }] }] }, {}).settings[0].control], ["range", "seg"]);
+  check("DR1 rangeValue: snapped to the step, clamped, the fallback for text",
+    [pg.rangeValue(magiF, 40, 5), pg.rangeValue(magiF, "2", 5), pg.rangeValue(magiF, "7.6", 5), pg.rangeValue(magiF, "abc", 5), pg.rangeValue({ min: 0, max: 1, step: 0.05 }, 0.333, 0)], [30, 4, 8, 5, 0.35]);
   const vals = { ...v0, system: "Be brief.", user: "x".repeat(400), images: [`${S}/uploads/${USER}/a.jpg`, `${S}/uploads/${USER}/b.jpg`], max_tokens: "200" };
   const want = estimateLlmCall(GEM, { promptChars: 409, images: 2, maxTokens: 200 }).usd;
   check("K5 llmEstimateLine: the node's rule on the form's values — \"≈ $… a call · on your OpenRouter key\"; a free model \"free · on your OpenRouter key\"",
