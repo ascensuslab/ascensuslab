@@ -3,9 +3,11 @@
 // source never downloads whole); the trimmed mp4 lands in uploads/{userId}/ — the original is never touched.
 // Vercel: the ~80 MB ffmpeg-static binary must be traced into each calling route (next.config
 // outputFileTracingIncludes).
-// The trimmed mp4 is put immutable (its key is new every time) and gets its still right after the put
-// (posterServer.ensurePoster, from the temp file — no second storage trip); a failed still is logged, never fails
-// the trim.
+// The trimmed mp4 is put immutable and gets its still right after the put (posterServer.ensurePoster, from the temp
+// file — no second storage trip); a failed still is logged, never fails the trim. TR1 (2026-12-02): its key is the
+// cut's own — uploads/{userId}/trim-{hash of source url · start · length}.mp4 — so the same cut asked again (a reel put
+// in the Studio's bar a second time) is a HEAD and its stored answer, not a second download + encode. Same bytes either
+// way: the cut is a pure function of the source (originals never change under a key) and the command below.
 // Security: the source must be one of THE CALLER's files (the account's owner-id set, storageOwners.ts) or a shared
 // trending copy (storagePath.isOwnStorageFile), and ffmpeg may open only http(s) (-protocol_whitelist).
 
@@ -14,7 +16,8 @@ import { readFile, stat, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import ffmpegPath from "ffmpeg-static";
-import { PutObjectCommand } from "@aws-sdk/client-s3";
+import { createHash } from "node:crypto";
+import { HeadObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { isOwnStorageUrl } from "@/lib/media";
 import { isOwnStorageFile } from "@/lib/storagePath";
 import { ensurePoster } from "@/lib/posterServer";
@@ -99,6 +102,11 @@ export async function trimClip(opts: {
   const demuxer = DEMUXER_BY_EXT[ext];
   if (!demuxer) throw new TrimError(400, "only mp4 / mov / webm can be trimmed");
 
+  // TR1: the cut's own key; a cut already made is answered from its stored copy (its measures in the object's metadata)
+  const key = trimKey(userId, url, start, dur);
+  const done = await storedTrim(key);
+  if (done) return done;
+
   const out = join(tmpdir(), `trim-${Date.now()}-${crypto.randomUUID().slice(0, 8)}.mp4`);
   try {
     // -ss before -i + re-encode = frame-accurate
@@ -163,7 +171,9 @@ export async function trimClip(opts: {
     }
 
     const bytes = await readFile(/*turbopackIgnore: true*/ out);
-    const key = `uploads/${userId}/trim-${Date.now()}-${crypto.randomUUID().slice(0, 8)}.mp4`;
+    const seconds = probe?.seconds ?? dur;
+    const width = probe?.width ?? null;
+    const height = probe?.height ?? null;
     await r2Client().send(
       new PutObjectCommand({
         Bucket: R2_BUCKET(),
@@ -171,20 +181,34 @@ export async function trimClip(opts: {
         Body: bytes,
         ContentType: "video/mp4",
         CacheControl: IMMUTABLE_CACHE,
+        Metadata: { seconds: String(seconds), width: String(width ?? ""), height: String(height ?? "") },
       }),
     );
     const trimmed = `${R2_PUBLIC()}/${key}`;
     // its still, from the temp file (before the finally removes it); a failure is tolerated
     await ensurePoster(trimmed, { localFile: out });
-    return {
-      url: trimmed,
-      seconds: probe?.seconds ?? dur,
-      width: probe?.width ?? null,
-      height: probe?.height ?? null,
-    };
+    return { url: trimmed, seconds, width, height };
   } finally {
     unlink(out).catch(() => {});
   }
+}
+
+/** TR1: the cut's key — the source, the start and the length (ms), hashed; bump `v` if the ffmpeg command changes */
+export function trimKey(userId: string, url: string, start: number, seconds: number): string {
+  const h = createHash("sha256").update(`v1|${url}|${Math.round(start * 1000)}|${Math.round(seconds * 1000)}`).digest("hex").slice(0, 24);
+  return `uploads/${userId}/trim-${h}.mp4`;
+}
+
+const num = (v: string | undefined): number | null => (v && Number.isFinite(Number(v)) ? Number(v) : null);
+
+/** TR1: the stored cut under `key` (null = not made yet, or made without its measures — it is made again) */
+async function storedTrim(key: string): Promise<TrimResult | null> {
+  const head = await r2Client()
+    .send(new HeadObjectCommand({ Bucket: R2_BUCKET(), Key: key }))
+    .catch(() => null);
+  const seconds = num(head?.Metadata?.seconds);
+  if (!head || seconds === null) return null;
+  return { url: `${R2_PUBLIC()}/${key}`, seconds, width: num(head.Metadata?.width), height: num(head.Metadata?.height) };
 }
 
 // ── /api/video/trim's body (pure; here so the route file only exports route fields) ──

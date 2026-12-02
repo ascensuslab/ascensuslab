@@ -120,7 +120,7 @@ const G = "22222222-2222-4222-8222-222222222222";
 }
 
 // ── the fake bucket + the local storage server ───────────────────────────────
-type Stored = { body: Buffer; type?: string; cache?: string };
+type Stored = { body: Buffer; type?: string; cache?: string; meta?: Record<string, string> };
 const bucket = new Map<string, Stored>();
 const sources = new Map<string, { body: Buffer; type: string }>(); // /__src/<name>: Atlas's outputs, the feed's files
 const s3log: { cmd: string; key?: string; input: Obj }[] = [];
@@ -153,10 +153,10 @@ const notFoundErr = () => Object.assign(new Error("NotFound"), { name: "NotFound
     if (fail) throw fail;
     const o = bucket.get(key!);
     if (!o) throw notFoundErr();
-    return { ContentLength: o.body.length, ContentType: o.type, CacheControl: o.cache, $metadata: { httpStatusCode: 200 } };
+    return { ContentLength: o.body.length, ContentType: o.type, CacheControl: o.cache, Metadata: o.meta, $metadata: { httpStatusCode: 200 } };
   }
   if (cmd === "PutObjectCommand") {
-    bucket.set(key!, { body: await toBuffer(input.Body), type: input.ContentType as string, cache: input.CacheControl as string | undefined });
+    bucket.set(key!, { body: await toBuffer(input.Body), type: input.ContentType as string, cache: input.CacheControl as string | undefined, meta: input.Metadata as Record<string, string> | undefined });
     events.push(`put ${key}`);
     return { ETag: '"golden"', $metadata: { httpStatusCode: 200 } };
   }
@@ -423,12 +423,16 @@ const putVideo = (key: string, body: Buffer, type = "video/mp4") => bucket.set(k
   putVideo(src, LAND);
   const t = await trimClip({ userId: U, url: `${LOCAL}/${src}`, start: 0, seconds: 1 });
   const tk = t.url.slice(LOCAL.length + 1);
-  check("E trimClip: the cut put as video/mp4, immutable", /^uploads\/[\w-]+\/trim-\d+-[0-9a-f]{8}\.mp4$/.test(tk) && puts(tk).length === 1 &&
+  check("E trimClip: the cut put as video/mp4, immutable", /^uploads\/[\w-]+\/trim-[0-9a-f]{24}\.mp4$/.test(tk) /* TR1 REPIN: the cut's own key */ && puts(tk).length === 1 &&
     puts(tk)[0].input.ContentType === "video/mp4" && puts(tk)[0].input.CacheControl === IMMUTABLE, { tk, put: puts(tk) });
   check("E trimClip: its still right after (image/jpeg, immutable), from the temp file — the cut never read back",
     isJpeg(bucket.get(`${tk}.poster.jpg`)?.body) && bucket.get(`${tk}.poster.jpg`)?.cache === IMMUTABLE && !gets.has(tk) &&
     events.indexOf(`put ${tk}`) < events.indexOf(`put ${tk}.poster.jpg`), { gets: gets.get(tk) });
   check("E trimClip: the source untouched", bucket.get(src)!.body.equals(LAND) && puts(src).length === 0);
+  // TR1: the same cut asked again = its stored copy (no second encode, no second put), the measures kept
+  const t2 = await trimClip({ userId: U, url: `${LOCAL}/${src}`, start: 0, seconds: 1 });
+  check("E trimClip (TR1): the same cut again is the stored one — same url, same measures, nothing put",
+    t2.url === t.url && t2.seconds === t.seconds && t2.width === t.width && t2.height === t.height && puts(tk).length === 1, { t, t2 });
 
   // the trending copy: dns + the feed's host stubbed; ffmpeg reads the copy from the local "storage"
   const realLookup = dns.promises.lookup;
