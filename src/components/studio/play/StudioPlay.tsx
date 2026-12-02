@@ -42,7 +42,7 @@ import { studioFieldsOf } from "@/lib/studio/freeSize";
 import { thumbUrl } from "@/lib/thumb";
 import { WorkflowsApiError, cancelRun, getRun, runDefinition, type RunStartAnswer } from "@/lib/workflows/client";
 import { MATCH_WORDS } from "@/lib/characterSwap/templates";
-import { CAROUSEL_ENGINE, CAROUSEL_NAME, CHARACTER_SWAP, SWAP_BULK_MAX, SWAP_NAME, countOf, isCarouselEngine, isCharacterSwap, readSwapStamp, swapSettingsValue, swapTryOf, usd, type SwapReuse, type SwapSettings } from "@/lib/studio/characterSwap";
+import { CAROUSEL_ENGINE, CAROUSEL_NAME, CHARACTER_SWAP, SWAP_BULK_MAX, SWAP_NAME, countOf, isCarouselEngine, isCharacterSwap, swapSettingsValue, swapTryOf, usd, type SwapReuse, type SwapSettings } from "@/lib/studio/characterSwap";
 import { CAROUSEL_SLIDE_MODEL, CAROUSEL_WORDS, carouselRunOf, carouselStateOf, carouselSettingsOf, handedCarousel, isCarouselRun, slidesOfCopy } from "@/lib/studio/carouselEngine";
 // LB1: the output's media in THE lightbox
 import { carouselItems, outSized, plainTryItems, stepItems, swapSteps, toolItems, videoSwapSteps } from "@/lib/studio/outputLightbox";
@@ -684,7 +684,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // BK1 follow-up (12-01): while the Character swap bar holds several reels or pictures (a bulk press), a tap only shows
   // the try and the bar keeps them all; with one or none, a tap puts the try's inputs back as above
   const bulkBar = (swapOn && swap.places.length > 1) || (videoSwapOn && vswap.reels.length > 1);
-  const backTo = (t: Tile, no: number) => {
+  // MS3 (Bartolic: "i dont like this popup whenever i click on something"): a tap is silent — the try shows, its inputs
+  // come back without a toast, and a try whose inputs cannot be read is still shown
+  const backTo = (t: Tile) => {
     setSel(t.key);
     tapped.current = t.key;
     if (bulkBar) return;
@@ -695,16 +697,13 @@ function StudioPage({ studio, videoModels }: StudioProps) {
         if (isCarouselEngine(t.model)) {
           const c = draft && carouselDraftOf(draft, v);
           if (!c) throw new Error("That carousel does not hold its picture.");
-          setDraftState(c);
-          return toast({ kind: "ok", title: `Try ${no}'s picture and positions are back`, detail: "Her picture, her face and the positions. Nothing is spent until you press Generate." });
+          return setDraftState(c);
         }
         const d = draft && openedDraft({ studio: v.studio, inputs: v.inputs, model: null, characterId: null }, draft);
         if (!d) throw new Error("That try does not hold what was sent.");
         setDraftState(d);
-        const what = t.take !== null ? "Its picture, her and the settings." : "Its pictures, prompt and settings.";
-        toast({ kind: "ok", title: `Try ${no}'s inputs are back`, detail: `${what} Nothing is spent until you press Generate.` });
       })
-      .catch((e: unknown) => toast({ kind: "err", title: "Its inputs were not read", detail: e instanceof Error ? e.message : String(e) }));
+      .catch(() => {});
   };
   // SP1: this Studio's tries only (a picture model's in the Image Studio, a video model's in the Video Studio)
   // CSW3: + Keyframe's tries (free, no run: kept in the browser), numbered with the rest; DT1: + Draw's, likewise
@@ -1321,7 +1320,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                     const shownState = carouselRuns.byId[t.id] ? ct.state : "working";
                     return (
                       <DragTile key={t.key} k={`try:${t.key}`} still={ct.url ? thumbUrl(ct.url, 400) : null} item={ct.url ? { from: "pic", pic: { url: ct.url, kind: "image", label: `Try ${no}`, from: CAROUSEL_NAME } } : null}>
-                      <button type="button" className={`bp-try ${shownState}${on ? " on" : ""}`} onClick={() => backTo(t, no)} title={`${title}${ct.count ? ` · ${ct.count} slides` : ""}`}>
+                      <button type="button" className={`bp-try ${shownState}${on ? " on" : ""}`} onClick={() => backTo(t)} title={`${title}${ct.count ? ` · ${ct.count} slides` : ""}`}>
                         {ct.url ? (
                           <Media url={ct.url} kind="image" />
                         ) : shownState === "failed" ? (
@@ -1338,21 +1337,12 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                         ) : (
                           <span className="rs-skel" />
                         )}
-                        {ct.count ? (
-                          <span className="cb-count" title={`${ct.count} slides`} aria-label={`${ct.count} slides`}>
-                            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinejoin="round" aria-hidden>
-                              <rect x="3" y="7" width="13" height="14" rx="2" />
-                              <path d="M8 3h11a2 2 0 012 2v11" />
-                            </svg>
-                            {ct.count}
-                          </span>
-                        ) : null}
                         <span className="no">{no}</span>
                       </button>
                       </DragTile>
                     );
                   }
-                  if (isCharacterSwapVideo(t.model)) return <SwapVideoTile key={t.key} view={vswap.views.byId[t.id]} no={no} on={on} onClick={() => backTo(t, no)} />;
+                  if (isCharacterSwapVideo(t.model)) return <SwapVideoTile key={t.key} view={vswap.views.byId[t.id]} no={no} on={on} onClick={() => backTo(t)} />;
                   if (t.take !== null) {
                     // a Character swap try: its result; running, the picture given at half opacity with the share of steps done
                     const sw = swapTiles[t.key];
@@ -1360,7 +1350,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                     const place = sw?.steps[0].url ?? null;
                     return (
                       <DragTile key={t.key} k={`try:${t.key}`} still={sw?.result ? thumbUrl(sw.result, 400) : null} item={state === "done" && sw?.result ? { from: "pic", pic: { url: sw.result, kind: "image", label: `Try ${no}`, from: SWAP_NAME } } : null}>
-                      <button type="button" className={`bp-try ${state}${on ? " on" : ""}`} onClick={() => backTo(t, no)} title={sw ? `${title} · ${MATCH_WORDS[sw.match].name}` : title}>
+                      <button type="button" className={`bp-try ${state}${on ? " on" : ""}`} onClick={() => backTo(t)} title={sw ? `${title} · ${MATCH_WORDS[sw.match].name}` : title}>
                         {state === "done" && sw?.result ? (
                           <Media url={sw.result} kind="image" />
                         ) : state === "failed" || state === "cancelled" ? (
@@ -1380,7 +1370,6 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                         ) : (
                           <span className="rs-skel" />
                         )}
-                        {sw && readSwapStamp(swapRuns.byId[t.id]?.studio)?.paired ? <span className="cs-trymatch">{MATCH_WORDS[sw.match].seg}</span> : null}
                         <span className="no">{no}</span>
                       </button>
                       </DragTile>
@@ -1393,7 +1382,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                   const done = state === "done" && tv?.url ? { url: tv.url, kind: tv.kind } : null;
                   return (
                     <DragTile key={t.key} k={`try:${t.key}`} still={done ? (done.kind === "image" ? thumbUrl(done.url, 400) : posterUrlOf(done.url)) : null} item={done ? { from: "pic", pic: { url: done.url, kind: done.kind, label: `Try ${no}`, from: engineLabel(t.model) } } : null}>
-                    <button type="button" className={`bp-try ${state}${on ? " on" : ""}`} onClick={() => backTo(t, no)} title={title}>
+                    <button type="button" className={`bp-try ${state}${on ? " on" : ""}`} onClick={() => backTo(t)} title={title}>
                       {state === "done" ? <Media url={tv!.url!} kind={tv!.kind} /> : state === "working" ? <span className="rs-skel" /> : <span className="x">Didn’t work</span>}
                       <span className="no">{no}</span>
                     </button>

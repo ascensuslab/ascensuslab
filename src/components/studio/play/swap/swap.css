@@ -153,7 +153,5 @@
   .cs-what{flex-basis:100%;white-space:normal}
   .cs-words{min-height:260px}
 }
-/* MS1: which match a try is — the tile's tag (top left, like the number below) and the head's word */
-.bp-try .cs-trymatch{position:absolute;left:4px;top:4px;height:16px;padding:0 4px;border-radius:var(--r-thumb);background:rgba(0,0,0,.6);color:#fff;font-size:10px;font-weight:600;
-  display:flex;align-items:center;line-height:1}
+/* MS1: the try head names its match */
 .cs-matchtag{font-weight:600;color:var(--m-ink)}
