@@ -444,3 +444,7 @@ html.st-resizing,html.st-resizing *{cursor:ns-resize !important;user-select:none
 .st-sessadd:disabled{opacity:.5;cursor:default}
 .st-play .bp-runs .hd>b{flex:none}
 .st-sessempty{margin:auto 0;padding:0 2px;font-size:12.5px;color:var(--m-mute);align-self:center}
+/* SS1b · the picked try's ring drawn inside the tile (an outside ring was cut at the strip's top edge and pushed into
+   its neighbours), over the picture, so every tile keeps the same box */
+.st-play .bp-strip .bp-try.on{box-shadow:inset 0 0 0 1px var(--m-edge)}
+.st-play .bp-strip .bp-try.on::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2px var(--m-ink);pointer-events:none;z-index:3}
