@@ -103,9 +103,15 @@ async function press(inputs: Record<string, unknown>, outline: typeof wf.definit
       if (key === "video") return { video: S("v.mp4") };
       return {};
     },
+    // SK2: as the worker runs a script step (runtime.ts code()): only its declared input ports go in, only its declared
+    // outputs come out — a field the recipe sends that the outline's ports lack never reaches it
     code: async (key, fn, fields) => {
-      calls.push({ kind: "code", key, fields });
-      return fn(fields);
+      const spec = outline.steps.find((x) => x.key === key) as { with?: { ports?: { inputs: { key: string }[]; outputs: { key: string }[] } } } | undefined;
+      const ports = spec?.with?.ports;
+      const given = ports ? (Object.fromEntries(ports.inputs.map((p) => [p.key, (fields as Record<string, unknown>)[p.key] ?? null])) as typeof fields) : fields;
+      calls.push({ kind: "code", key, fields: given });
+      const got = fn(given) as Record<string, unknown>;
+      return (ports ? Object.fromEntries(ports.outputs.map((p) => [p.key, got[p.key] ?? null])) : got) as ReturnType<typeof fn>;
     },
     map: async (key, items, fieldsOf) => {
       const list = items as number[];
