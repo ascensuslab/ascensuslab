@@ -475,7 +475,7 @@ export function pickNext(t: VideoTryView, at: number): VideoNext {
   // waiting: the stop as the try was made; another frame on a try not made yet stops at the swap again
   const stop = made ? false : waiting ? t.stop : true;
   const wan = t.seconds !== null ? wanUsd(t.seconds, t.quality) : 0;
-  const usdV = (read.scene || read.sceneAnswer ? 0 : VIDEO_PRICES.neon) + swapPartUsd() + VIDEO_PRICES.cutout[t.cutoutKey] + (made ? wan : stop ? 0 : VIDEO_PRICES.neon + wan);
+  const usdV = (read.scene || read.sceneAnswer ? 0 : VIDEO_PRICES.neon) + swapPartUsd() + VIDEO_PRICES.cutout[DEFAULT_CUTOUT] + (made ? wan : stop ? 0 : VIDEO_PRICES.neon + wan);
   return {
     button: waiting ? "Use this frame" : "Swap again",
     usd: usdV,
@@ -483,7 +483,7 @@ export function pickNext(t: VideoTryView, at: number): VideoNext {
     line: `Keyframe at ${clock(time, true)}, picked by you. The swap and the cut-out run${made || !stop ? ", then the video" : ""}.`,
     reuse,
     quality: t.quality,
-    cutout: t.cutoutKey,
+    cutout: DEFAULT_CUTOUT,
     samPrompt: t.samPrompt,
     stop,
     resume: false,
@@ -531,7 +531,10 @@ export type VideoNext = {
 /** the black button for a try and its draft: what is out of date, what runs, what it costs. Pure. */
 export function videoNext(t: VideoTryView, edit: VideoEdit): VideoNext | null {
   const quality = edit.quality ?? t.quality;
-  const cutout = edit.cutout ?? t.cutoutKey;
+  // 12-02 (the owner: "make sam3 default"): a cut-out made again is SAM 3's unless another model is picked — a Bria
+  // try's Cut out again too; picking the try's own model again is no change
+  const cutout = edit.cutout ?? DEFAULT_CUTOUT;
+  const cutPicked = edit.cutout !== undefined && edit.cutout !== t.cutoutKey;
   const secs = t.seconds;
   const made = t.status === "done";
   const wan = secs !== null ? wanUsd(secs, quality) : 0;
@@ -574,7 +577,7 @@ export function videoNext(t: VideoTryView, edit: VideoEdit): VideoNext | null {
     });
   }
   // the cut-out again, or with another model
-  if (edit.cutoutAgain || cutout !== t.cutoutKey || samChanged) {
+  if (edit.cutoutAgain || cutPicked || samChanged) {
     const reuse: VideoReuse = { ...base, ...(t.reuse.swap ? { swap: t.reuse.swap } : {}), ...(made && t.reuse.motion ? { motion: t.reuse.motion } : {}) };
     return out({
       button: made ? "Cut out again" : "Again", usd: VIDEO_PRICES.cutout[cutout] + (made ? wan : 0), approx: false, reuse, stop: !made,

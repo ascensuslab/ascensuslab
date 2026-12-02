@@ -17,6 +17,8 @@ export const REEL_NEON = "google/gemini-4-neon";
 export const REEL_DEPTH = "depth-anything/depth-anything-v2/depth-estimation";
 export const REEL_SWAP = "bytedance/seedream-v5.5/edit";
 export const REEL_CUTOUT = "bria/rmbg-2.0/remove-background";
+/** 12-02 (the owner: "make sam3 default"): the reel's cut-out = SAM 3's mask of her, then the free maskcut */
+export const REEL_SAM = "meta/sam-3/image-segmentation";
 export const REEL_VIDEO = "alibaba/wan-3.0-prime/reference-to-video";
 /** the longest clip: Wan's reference video takes ≤ 15 s; the recipe sends whole seconds, at most 14 (Bartolic, 11-30) */
 export const REEL_MAX_SECONDS = 14;
@@ -84,9 +86,10 @@ export const definition: WorkflowDefinition = {
       retry: RETRY, timeoutS: 300, onError: "skip",
     },
     script("picked", "The take in use", ["pick", "urls", "judge", "sent"], ["url", "take", "by"]),
-    { key: "cutout", kind: "model", title: "Bria RMBG 2.0", with: { model: REEL_CUTOUT }, retry: RETRY, timeoutS: 1800 },
-    // 12-01 (the owner: "a lot better"): the room Bria leaves under the see-through part erased to white before Wan
-    { key: "cleanCut", kind: "media", title: "Erase the hidden room", with: { op: "clean" }, retry: RETRY, timeoutS: 300 },
+    // 12-02: SAM 3's mask of her, then the cut-out from it (transparent, white under the transparency: Wan reads only the
+    // colour). A run made before (Bria in its outline) carries on with Bria, then the room erased to white (12-01)
+    { key: "cutout", kind: "model", title: "SAM 3 · her mask", with: { model: REEL_SAM }, retry: RETRY, timeoutS: 1800 },
+    { key: "cleanCut", kind: "media", title: "The cut-out for Wan", with: { op: "maskcut" }, retry: RETRY, timeoutS: 300 },
     script("videoPrompt", "Write the video prompt", ["look", "motion"], ["prompt"]),
     {
       key: "video", kind: "model", title: "Wan 3.0 Prime",

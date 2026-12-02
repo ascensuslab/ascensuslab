@@ -15,7 +15,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ARIA_LOOK, neonDescribe, readLook, swapPrompt, videoPrompt, neonJudge } from "@/lib/reels/prompts";
-import { REEL_CUTOUT, REEL_DEPTH, REEL_NEON, REEL_SWAP, REEL_VIDEO, REEL_GATES } from "@/lib/reels/definition";
+import { REEL_SAM, REEL_DEPTH, REEL_NEON, REEL_SWAP, REEL_VIDEO, REEL_GATES } from "@/lib/reels/definition";
 import { reelWorkflow } from "@/lib/reels/workflow";
 import { captionBox, descCheck, motionCheck, pickTake, sceneCheck } from "@/lib/recipes/reel";
 import { RECIPES, recipeForNewRun } from "@/lib/recipes";
@@ -53,7 +53,7 @@ for (const s of def.steps) {
 }
 const modelOf = (k: string) => def.steps.find((s) => s.key === k)?.with.model;
 ok(modelOf("scene") === REEL_NEON && modelOf("describe") === REEL_NEON && modelOf("motion") === REEL_NEON && modelOf("judge") === REEL_NEON, "O Neon on every read");
-ok(modelOf("depth") === REEL_DEPTH && modelOf("swaps") === REEL_SWAP && modelOf("cutout") === REEL_CUTOUT && modelOf("video") === REEL_VIDEO, "O the Atlas models");
+ok(modelOf("depth") === REEL_DEPTH && modelOf("swaps") === REEL_SWAP && modelOf("cutout") === REEL_SAM && modelOf("video") === REEL_VIDEO, "O the Atlas models (the cut-out: SAM 3, 12-02)");
 ok(keys.includes(REEL_GATES.source) && keys.includes(REEL_GATES.pick), "O the gates are steps");
 ok(def.inputs.find((i) => i.key === "resolution")?.default === "480p", "O 480p unless asked");
 ok(def.inputs.find((i) => i.key === "takes")?.default === 1, "O one swap take unless asked (RL1d): no judge, three Neon calls a reel");

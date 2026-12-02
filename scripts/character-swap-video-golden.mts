@@ -237,7 +237,8 @@ ok(samV.cutout === S("clean.png") && samV.steps[2].state === "check" && samV.ste
   const n = videoNext(samV, { samPrompt: "  woman with the bag " })!;
   ok(n.button === "Again" && n.samPrompt === "woman with the bag" && n.reuse.swap === S("swap.png") && !n.reuse.cutout && n.stop && n.line === "SAM 3 looks for “woman with the bag”.", `S a changed word: the cut-out again on the same swap (${n.line})`);
   ok(videoNext(samV, { samPrompt: "woman" })!.button === "Make the video" && videoNext(samV, { samPrompt: "  " })!.button === "Make the video", "S the same word (or none) changes nothing");
-  ok(videoNext(stopped, { samPrompt: "girl" })!.button === "Make the video", "S the word means nothing to a Bria try");
+  const bs = videoNext(stopped, { samPrompt: "girl" })!;
+  ok(bs.button === "Again" && bs.cutout === "sam" && bs.samPrompt === "girl", "S a word on a Bria try: SAM 3 cuts it out again with it");
   const b1 = videoSwapBody({ id: "9", reel, characterId: "c", her, expressions: "E", quality: "720p", cutout: "sam", samPrompt: " man ", stop: true, seconds: 8 });
   const b2 = videoSwapBody({ id: "9", reel, characterId: "c", her, expressions: "E", quality: "720p", cutout: "bria", samPrompt: "man", stop: true, seconds: 8 });
   ok(b1.inputs.samPrompt === "man" && !("samPrompt" in b2.inputs), "S sent with SAM 3 only");
@@ -294,11 +295,14 @@ ok(!oldTry.clean && nOld.button === "Make the video" && !nOld.resume && nOld.reu
 const nq = videoNext(stopped, { quality: "480p" })!;
 ok(nq.button === "Make the video" && !nq.resume && usd(nq.usd) === "$0.54" && nq.reuse.cutout === S("cut.png") && nq.quality === "480p" && !nq.stop, `C another quality: a new try reusing up to the cut-out, ≈ ${usd(nq.usd)}`);
 const nk = videoNext(stopped, { keyframe: { url: S("kf2.png"), at: 3.2 } })!;
-ok(nk.button === "Swap again" && `≈ ${usd(nk.usd)}` === "≈ $0.13" && nk.reuse.keyframe === S("kf2.png") && nk.reuse.keyframeAt === 3.2 && !!nk.reuse.scene && !nk.reuse.swap && nk.stop, "C a new keyframe: Swap again ≈ $0.13, it stops at the swap again");
+ok(nk.button === "Swap again" && `≈ ${usd(nk.usd)}` === "≈ $0.11" && nk.reuse.keyframe === S("kf2.png") && nk.reuse.keyframeAt === 3.2 && !!nk.reuse.scene && !nk.reuse.swap && nk.stop, "C a new keyframe: Swap again ≈ $0.11 (SAM 3 cuts it out, 12-02), it stops at the swap again");
 const np = videoNext(stopped, { paragraph: "Changed words." })!;
-ok(np.button === "Swap again" && usd(np.usd) === "$0.074" && !np.approx && np.reuse.paragraph === "Changed words." && np.reuse.depth === S("d.png") && np.line === "The meta prompt's result changed. The swap and the cut-out run again.", `C a change inside the swap: Swap again ${usd(np.usd)}`); // MP1 repin
+ok(np.button === "Swap again" && usd(np.usd) === "$0.059" && !np.approx && np.reuse.paragraph === "Changed words." && np.reuse.depth === S("d.png") && np.line === "The meta prompt's result changed. The swap and the cut-out run again.", `C a change inside the swap: Swap again ${usd(np.usd)}`); // MP1 repin
 const nc = videoNext(stopped, { cutoutAgain: true })!;
-ok(nc.button === "Again" && usd(nc.usd) === "$0.02" && nc.reuse.swap === S("swap.png") && !nc.reuse.cutout && nc.stop, "C Again $0.02: the cut-out alone");
+ok(nc.button === "Again" && usd(nc.usd) === "$0.0055" && nc.cutout === "sam" && nc.reuse.swap === S("swap.png") && !nc.reuse.cutout && nc.stop && nc.line === "Cut out with SAM 3, looking for “woman”.", `C Again on a Bria try: the cut-out alone, with SAM 3 (12-02: the default): ${nc.line}`);
+const nb = videoNext(stopped, { cutoutAgain: true, cutout: "bria" })!;
+ok(nb.cutout === "bria" && usd(nb.usd) === "$0.02" && nb.line === "The cut-out runs again.", "C Bria picked again: the cut-out again with Bria");
+ok(videoNext(stopped, { cutout: "bria" })!.button === "Make the video", "C picking the try's own model is no change");
 const nm = videoNext(stopped, { cutout: "midjourney" })!;
 ok(nm.cutout === "midjourney" && usd(nm.usd) === "$0.086", "C Cut out with Midjourney V8.2");
 // the owner, 12-01 14:28Z ("make it again is kinda redundant … the keep button is kinda useless"): a finished video has no
@@ -309,9 +313,9 @@ ok(dm.button === "Make the video again" && usd(dm.usd) === "$1.01" && dm.reuse.m
 const dq = videoNext(done, { quality: "480p" })!;
 ok(dq.button === "Make the video again" && usd(dq.usd) === "$0.49" && dq.reuse.motion === MOTION, "C another quality after the video: Wan only");
 const dp = videoNext(done, { paragraph: "Changed." })!;
-ok(dp.button === "Swap again" && usd(dp.usd) === "$1.08" && dp.reuse.motion === MOTION && !dp.stop, "C a swap change after the video: swap, cut-out and the video (the reel's motion kept)");
+ok(dp.button === "Swap again" && usd(dp.usd) === "$1.07" && dp.reuse.motion === MOTION && !dp.stop, "C a swap change after the video: swap, cut-out and the video (the reel's motion kept)");
 const f0 = videoNext(failedV, {})!;
-ok(f0.button === "Try again" && !!f0.reuse.scene && f0.reuse.keyframe === S("kf.png") && !f0.reuse.swap && f0.stop && `≈ ${usd(f0.usd)}` === "≈ $0.13", `C Try it again reuses the finished steps: ≈ ${usd(f0.usd)}`);
+ok(f0.button === "Try again" && !!f0.reuse.scene && f0.reuse.keyframe === S("kf.png") && !f0.reuse.swap && f0.stop && `≈ ${usd(f0.usd)}` === "≈ $0.11", `C Try it again reuses the finished steps: ≈ ${usd(f0.usd)}`);
 ok(videoNext(runningV, {}) === null, "C nothing while it runs");
 
 // ── P ──
@@ -424,7 +428,7 @@ ok(/<SwapPics\s+video=\{videoSwapOn\}/.test(studioPage) && !/SwapVideoBlock/.tes
   ok(w.reuse.sceneAnswer === ELEVEN && !w.reuse.scene, "KP Neon's paid read kept for the hand pick");
   ok(videoNext(w, {}) === null, "KP no Try it again on a refused pick");
   const pn = pickNext(w, 3.2);
-  ok(pn.button === "Use this frame" && pn.reuse.keyframeAt === 3.2 && pn.reuse.sceneAnswer === ELEVEN && pn.stop && usd(pn.usd) === usd(swapPartUsd() + VIDEO_PRICES.cutout.bria), `KP Use this frame: the swap and the cut-out, Neon's read reused, ≈ ${usd(pn.usd)}`);
+  ok(pn.button === "Use this frame" && pn.reuse.keyframeAt === 3.2 && pn.reuse.sceneAnswer === ELEVEN && pn.stop && usd(pn.usd) === usd(swapPartUsd() + VIDEO_PRICES.cutout.sam) && pn.cutout === "sam", `KP Use this frame: the swap and the cut-out, Neon's read reused, ≈ ${usd(pn.usd)}`);
   ok(JSON.stringify(waitingPicksOf([{ ...refused, id: "a" } as RunView, undefined])) === '["a"]', "KP the tries waiting for a pick");
   const pd = pickNext(done, 4);
   ok(pd.button === "Swap again" && !pd.stop && pd.reuse.motion === MOTION && !!pd.reuse.scene && pd.reuse.keyframeAt === 4, "KP Pick another frame on a made try: Swap again, then the video");

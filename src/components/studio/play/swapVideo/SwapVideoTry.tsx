@@ -26,7 +26,7 @@ import {
   CHARACTER_SWAP_VIDEO, SWAP_VIDEO_NAME, VIDEO_PRICES, VIDEO_QUALITIES, clock, priceText, videoNext, videoTryOf,
   type VideoEdit, type VideoNext, type VideoQuality, type VideoStep, type VideoStepKey, type VideoTryView,
 } from "@/lib/characterSwap/video";
-import { SWAP_VIDEO_CUTOUTS, type CutoutKey } from "@/lib/characterSwap/videoDefinition";
+import { DEFAULT_CUTOUT, SWAP_VIDEO_CUTOUTS, type CutoutKey } from "@/lib/characterSwap/videoDefinition";
 import { SAM_PROMPT_MAX } from "@/lib/characterSwap/templates";
 import type { RunView } from "@/lib/workflows/types";
 import { Media, zoomProps } from "../shared";
@@ -157,14 +157,15 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
   const running = t.status === "running";
   const made = t.status === "done";
   const quality: VideoQuality = edit.quality ?? t.quality;
-  const cutoutKey: CutoutKey = edit.cutout ?? t.cutoutKey;
+  // what a cut-out made again uses: SAM 3 unless another is picked (12-02); the step's line says what this try used
+  const cutoutKey: CutoutKey = edit.cutout ?? DEFAULT_CUTOUT;
   const samPrompt = edit.samPrompt ?? t.samPrompt;
   const paragraph = edit.paragraph ?? t.inner.paragraph;
   const prompt = edit.prompt ?? t.inner.prompt;
   const motion = edit.motion ?? t.motion;
   const differs =
     (!!edit.keyframe && edit.keyframe.url !== t.keyframe) || !!edit.depthAgain || (edit.paragraph !== undefined && edit.paragraph.trim() !== t.inner.paragraph.trim()) ||
-    (edit.prompt !== undefined && edit.prompt.trim() !== t.inner.prompt.trim()) || cutoutKey !== t.cutoutKey ||
+    (edit.prompt !== undefined && edit.prompt.trim() !== t.inner.prompt.trim()) || (edit.cutout !== undefined && edit.cutout !== t.cutoutKey) ||
     (cutoutKey === "sam" && !!edit.samPrompt?.trim() && edit.samPrompt.trim() !== t.samPrompt) ||
     (made && ((edit.motion !== undefined && edit.motion.trim() !== t.motion.trim()) || quality !== t.quality));
   const waits = t.status === "pick";

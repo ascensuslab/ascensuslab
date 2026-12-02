@@ -6,9 +6,10 @@
 // review on, the run pauses after the motion script (approve the source) and after Neon's pick (change the take). The words are src/lib/reels/prompts.ts; the outline (steps, retries,
 // timeouts, inputs) is src/lib/reels/definition.ts. Every request is stored on its step, so a run says exactly
 // what went in, and a new run with the same inputs makes the same video.
+import { samFields } from "@/lib/characterSwap/templates";
 import { NEON_MOTION, NEON_SCENE, neonDescribe, neonJudge, readLook, swapPrompt, videoPrompt } from "@/lib/reels/prompts";
 import {
-  REEL_CUTOUT, REEL_DEPTH, REEL_GATES, REEL_MAX_SECONDS, REEL_NEON, REEL_SWAP, REEL_VIDEO,
+  REEL_CUTOUT, REEL_DEPTH, REEL_SAM, REEL_GATES, REEL_MAX_SECONDS, REEL_NEON, REEL_SWAP, REEL_VIDEO,
 } from "@/lib/reels/definition";
 import { get, type Obj } from "./fields";
 import type { Recipe } from "./runtime";
@@ -187,12 +188,21 @@ export const reel: Recipe = {
 
     // ── the video ──
     const picked = await code("picked", pickTake, { pick: input("pick"), urls, judge: judge.text ?? null, sent });
-    const cutout = await node("cutout", { model: SETTINGS.cutoutModel, image: picked.url });
-    // Wan reads only the colour: the room Bria leaves under the transparency erased to white first (12-01, the owner's
-    // pick); a run made before this step existed sends the cut-out as it is
-    const wanCutout = outline.steps.some((s) => s.key === "cleanCut")
-      ? str((await node("cleanCut", { op: "clean", image: cutout.url })).url) || str(cutout.url)
-      : str(cutout.url);
+    // 12-02 (the owner: "make sam3 default"): SAM 3's mask of her, then the free maskcut (transparent, white under it).
+    // A run whose outline still has Bria (made before): Bria, then the room it leaves under the transparency erased to
+    // white (12-01); a run made before cleanCut existed sends Bria's cut-out as it is
+    const cutStep = outline.steps.find((s) => s.key === "cutout");
+    const viaSam = (cutStep?.with as { model?: unknown } | undefined)?.model === REEL_SAM && outline.steps.some((s) => s.key === "cleanCut");
+    let wanCutout: string;
+    if (viaSam) {
+      const mask = str((await node("cutout", { model: REEL_SAM, image: picked.url, ...samFields(input("samPrompt")) })).url);
+      wanCutout = str((await node("cleanCut", { op: "maskcut", image: picked.url, mask })).url);
+    } else {
+      const cutout = await node("cutout", { model: SETTINGS.cutoutModel, image: picked.url });
+      wanCutout = outline.steps.some((s) => s.key === "cleanCut")
+        ? str((await node("cleanCut", { op: "clean", image: cutout.url })).url) || str(cutout.url)
+        : str(cutout.url);
+    }
     const vp = await code("videoPrompt", (i: { look: unknown; motion: unknown }) => ({ prompt: videoPrompt(readLook(i.look), str(i.motion)) }), {
       look, motion: mo.motion,
     });
