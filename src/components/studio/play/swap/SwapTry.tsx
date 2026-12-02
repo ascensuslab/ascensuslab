@@ -44,6 +44,8 @@ export type SwapTryProps = {
   when: string;
   /** a new try with what it reuses; the words for its toast */
   onSwapAgain: (reuse: SwapReuse) => Promise<void>;
+  /** SS1: a try stopped before the swap, nothing changed: its run goes on (the swap runs) */
+  onContinue: () => Promise<void>;
   onCancel: () => void;
   /** LB1: the stage's picture clicked → THE lightbox over this try's step pictures, at that one */
   onZoom?: (url: string) => void;
@@ -125,6 +127,15 @@ export default function SwapTry(p: SwapTryProps) {
   // MP1: the Meta prompt's draft (its Instructions and Ask as edited, the Template picked) and Write with this
   const mp = useMetaPrompt(CHARACTER_SWAP);
   const [promptTpl, setPromptTpl] = useState<string | null>(null);
+  // SS1: a try that stops before the swap opens on the Swap step's prompt (once; then it is the person's pick)
+  const [openedStop, setOpenedStop] = useState(false);
+  if (t?.status === "stopped" && !openedStop) {
+    setOpenedStop(true);
+    setPick("swap");
+    setPromptOnStage(true);
+  }
+  // SS1: the labels of the pictures brought into the Swap step's inputs (by url)
+  const [labels, setLabels] = useState<ReadonlyMap<string, string>>(() => new Map());
 
   if (!t) {
     return (
@@ -153,6 +164,7 @@ export default function SwapTry(p: SwapTryProps) {
     </span>
   );
   const running = t.status === "running";
+  const stopped = t.status === "stopped";
   const change = swapChange(edit, t);
   const paragraph = edit.paragraph ?? t.paragraph;
   const prompt = edit.prompt ?? t.prompt;
@@ -164,6 +176,14 @@ export default function SwapTry(p: SwapTryProps) {
       await p.onSwapAgain(reuse);
       reset();
       setPromptOnStage(false);
+    } finally {
+      setSending(false);
+    }
+  };
+  const go = async () => {
+    setSending(true);
+    try {
+      await p.onContinue();
     } finally {
       setSending(false);
     }
@@ -203,17 +223,24 @@ export default function SwapTry(p: SwapTryProps) {
       />
     );
   } else if (pick === "swap" && promptOnStage && t.prompt) {
+    const own = new Map(t.sent.flatMap((url, i) => (url ? [[url, sentLabels(t.match === "body")[i] ?? ""] as const] : [])));
+    const sentItems = (edit.refs ?? t.sent.filter(Boolean)).map((url) => ({ url, label: own.get(url) ?? labels.get(url) ?? "Added", kind: "image" as const }));
     stage = (
       <SwapPromptView
           onZoom={p.onZoom}
-        sent={t.sent.flatMap((url, i) => (url ? [{ url, label: sentLabels(t.match === "body")[i] ?? "" }] : []))}
+        sent={sentItems}
+        inputs={{ id: `swap:${p.view?.id ?? p.no}:${p.take}`, readOnly: running, onChange: (items) => {
+          setLabels((m) => new Map([...m, ...items.map((x) => [x.url, x.label] as const)]));
+          setEdit((e) => ({ ...e, refs: items.map((x) => x.url) }));
+        } }}
+        note={stopped ? "Stopped before the swap. Check the pictures and the prompt, change them if you like, then Swap." : null}
         base={t.prompt}
         value={prompt}
         onChange={(v) => setEdit((e) => ({ ...e, prompt: v }))}
         template={promptTpl}
         onTemplate={(x) => {
-          setPromptTpl(x.name);
-          setEdit((e) => ({ ...e, prompt: x.prompt }));
+          setPromptTpl(x?.name ?? null);
+          setEdit((e) => ({ ...e, prompt: x?.prompt }));
         }}
       />
     );
@@ -261,6 +288,16 @@ export default function SwapTry(p: SwapTryProps) {
         </button>
       </div>
     );
+  } else if (stopped) {
+    next = (
+      <div className="ft st-next cs-next">
+        <span className="cs-what">Stopped before the swap. Change the pictures or the prompt, or swap as it is.</span>
+        <span className="sp" />
+        <button type="button" className="bp-gen cs-go" disabled={sending} onClick={() => void go()}>
+          {ToolIcon.swap(14)} {sending ? "Sending…" : "Swap"} <span className="pr">{usd(SWAP_PRICES.swap)}</span>
+        </button>
+      </div>
+    );
   } else if (t.status === "failed" || t.status === "cancelled") {
     const { reuse: kept, usd: cost } = swapRetry(t);
     next = (
@@ -282,7 +319,7 @@ export default function SwapTry(p: SwapTryProps) {
           <b className="cs-matchtag">{MATCH_WORDS[t.match].name}</b>
         </span>
         <span className="sp" />
-        {running ? (
+        {running || stopped ? (
           <button type="button" className="bp-hbtn" onClick={p.onCancel}>
             {Icon.x(9)} Cancel
           </button>

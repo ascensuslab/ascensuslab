@@ -173,7 +173,11 @@ export function BarProvider({ phone, children }: { phone: boolean; children: Rea
         setAim(null);
         document.body.classList.remove("src-grabbing");
         const b = bar.current?.getBoundingClientRect();
-        if (ev && b && ev.clientX >= b.left && ev.clientX <= b.right && ev.clientY >= b.top && ev.clientY <= b.bottom) land(item, aimAt(ev.clientX, ev.clientY));
+        if (!ev) return;
+        const at = aimAt(ev.clientX, ev.clientY);
+        // IR1: an aimed place lands wherever it is on the page (a try's inputs, outside the bar); the rest only on the bar
+        if (at && places.current.get(at)?.aimed) land(item, at);
+        else if (b && ev.clientX >= b.left && ev.clientX <= b.right && ev.clientY >= b.top && ev.clientY <= b.bottom) land(item, at);
       };
       const up = (ev: PointerEvent) => end(ev);
       const key0 = (ev: KeyboardEvent) => ev.key === "Escape" && end(null);

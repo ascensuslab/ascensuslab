@@ -28,11 +28,12 @@ import { pollCall, startCall } from "../calls";
 import { readJson } from "../tools/store";
 import { NeonTemplateMenu, PromptTemplateMenu } from "../tools/TemplateMenu";
 import { Words } from "./SwapTry";
+import { InputsRow, type InputItem } from "./InputsRow";
 
 /** the meta prompt as Neon gets it: its instructions (the system prompt; "" = none) and its ask (the user message) */
 export type MetaText = { system: string; ask: string };
 /** the meta prompt's draft on a try: the texts as edited, the template picked, and what Write with this last sent */
-export type MetaEdit = { system?: string; ask?: string; template?: string; wrote?: string };
+export type MetaEdit = { system?: string; ask?: string; template?: string | null; wrote?: string };
 export const metaOf = (base: MetaText, e: MetaEdit): MetaText => ({ system: e.system ?? base.system, ask: e.ask ?? base.ask });
 const keyOf = (m: MetaText): string => `${m.system.trim()}\u0000${m.ask.trim()}`;
 
@@ -216,7 +217,10 @@ export function MetaPromptStep(p: MetaPromptProps) {
                 <span className="n">{wordCount(cur.system)} words</span>
                 {busy ? null : (
                   <span className="ctl">
-                    <NeonTemplateMenu value={p.meta.template ?? p.template} onPick={(x) => p.onMeta((e) => ({ ...e, template: x.name, system: fillTemplate(x.text, { look, note: "" }) }))} />
+                    <NeonTemplateMenu
+                      value={p.meta.template !== undefined ? p.meta.template : p.template}
+                      onPick={(x) => p.onMeta((e) => (x ? { ...e, template: x.name, system: fillTemplate(x.text, { look, note: "" }) } : { ...e, template: null, system: undefined }))}
+                    />
                   </span>
                 )}
               </div>
@@ -276,19 +280,26 @@ export function MetaPromptStep(p: MetaPromptProps) {
 export function SwapPromptView(p: {
   sent: readonly LookItem[];
   onZoom?: (url: string) => void;
+  /** SS1: the pictures editable (InputsRow: numbered, drop to replace or add, × to remove, drag to move) — the row's
+   *  id on the page and the new list; absent = shown as they are */
+  inputs?: { id: string; onChange: (items: InputItem[]) => void; readOnly?: boolean };
   base: string;
   value: string;
   onChange: (v: string) => void;
   template: string | null;
-  onTemplate: (t: { name: string; prompt: string }) => void;
+  /** a template picked; null = None (the try's own prompt back) */
+  onTemplate: (t: { name: string; prompt: string } | null) => void;
+  /** words over the blocks (the try stopped before the swap: what to do here) */
+  note?: string | null;
 }) {
   return (
     <div className="cs-flow">
       <div className="cs-flowin">
-        {p.sent.length ? (
+        {p.note ? <p className="cs-stopnote">{p.note}</p> : null}
+        {p.sent.length || p.inputs ? (
           <section className="cs-blk" aria-label="Sent with it">
-            <Head title="Sent with it" line="The pictures Seedream 5.5 Edit is sent" />
-            <Pictures list={p.sent} onZoom={p.onZoom} />
+            <Head title="Sent with it" line={p.inputs && !p.inputs.readOnly ? "The pictures Seedream 5.5 Edit is sent, in order: the prompt's Image 1, 2 …" : "The pictures Seedream 5.5 Edit is sent"} />
+            {p.inputs ? <InputsRow id={p.inputs.id} items={p.sent} onChange={p.inputs.onChange} readOnly={p.inputs.readOnly} onZoom={p.onZoom} /> : <Pictures list={p.sent} onZoom={p.onZoom} />}
           </section>
         ) : null}
         <section className="cs-blk" aria-label="Prompt">

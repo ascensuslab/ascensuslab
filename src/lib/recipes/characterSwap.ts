@@ -78,6 +78,7 @@ export const characterSwap: Recipe = {
     const givenDepth = str(input("depth"));
     const givenParagraph = str(input("paragraph")).trim();
     const givenPrompt = str(input("prompt")).trim();
+    const givenRefs = strs(input("refs"));
 
     let depthUrl = givenDepth;
     if (givenDepth) await skip("depth");
@@ -109,7 +110,8 @@ export const characterSwap: Recipe = {
 
     const swaps = await map<number>("swaps", sp.takes, () => ({
       model: SETTINGS.swapModel,
-      reference_images: [image1, input("face"), ...bodyRefs],
+      // SS1: the pictures changed on a try go as they are, in their order
+      reference_images: givenRefs.length ? givenRefs : [image1, input("face"), ...bodyRefs],
       prompt: sp.prompt,
       size: input("size"),
       output_format: SETTINGS.swapFormat,

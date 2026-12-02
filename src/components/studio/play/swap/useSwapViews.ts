@@ -13,13 +13,17 @@ import type { ProviderId } from "@/lib/providers";
 import { withSession } from "@/lib/studio/session";
 
 const POLL_MS = 4_000;
-const ended = (v: RunView | undefined) => v?.status === "done" || v?.status === "failed" || v?.status === "cancelled";
+// SS1: a run paused before the swap rests too (no reading while it waits); refresh(id) reads it again once it goes on
+const ended = (v: RunView | undefined) => v?.status === "done" || v?.status === "failed" || v?.status === "cancelled" || v?.status === "paused";
 
-export function useSwapViews(ids: readonly string[]): { byId: Record<string, RunView>; refresh: () => void } {
+export function useSwapViews(ids: readonly string[]): { byId: Record<string, RunView>; refresh: (id?: string) => void } {
   const [byId, setById] = useState<Record<string, RunView>>({});
   const seen = useRef<Record<string, RunView>>({});
   const [tick, setTick] = useState(0);
-  const refresh = useCallback(() => setTick((t) => t + 1), []);
+  const refresh = useCallback((id?: string) => {
+    if (id) delete seen.current[id];
+    setTick((t) => t + 1);
+  }, []);
   const key = ids.join(",");
   useEffect(() => {
     const list = key ? key.split(",") : [];

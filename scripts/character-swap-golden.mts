@@ -55,8 +55,9 @@ import { definition as videoSwapDefinition } from "@/lib/characterSwap/videoDefi
 import { CAROUSEL_SWAP } from "@/lib/tutorials/carouselSwap";
 import {
   NO_LOOK_NOTE, CHARACTER_SWAP, herThree, markedRuns, readSwapSettings, readSwapStamp, swapBlocked, swapBody, swapChange, swapPressUsd, swapMatchesUsd, swapSettingsValue, toggleMatch,
-  swapRetry, swapReuse, swapSettingsLine, swapSize, swapTryOf, usd, writeAgainAskedDefinition, writeAgainDefinition,
+  swapRetry, swapReuse, swapSettingsLine, swapSize, swapTryOf, usd, writeAgainAskedDefinition, writeAgainDefinition, swapPressBodies, SWAP_STOP_AFTER, SWAP_PRICES,
 } from "@/lib/studio/characterSwap";
+import { moveItem } from "@/lib/studio/moveItem";
 import { readCharacterFields } from "@/lib/charactersServer";
 import type { RunView, StepView, WorkflowDefinition } from "@/lib/workflows/types";
 import { newDraft, openedDraft } from "@/lib/studio/play";
@@ -379,8 +380,21 @@ ok(swapSize(opts, { quality: "2K", shape: "picture" }, { w: 1080, h: 1920 }) ===
 ok(swapSize(opts, { quality: "4K", shape: "9:16" }) === null, "P a shape the quality does not offer");
 ok(swapSettingsLine(readSwapSettings(undefined)) === "2K · the picture's shape" && swapSettingsLine(readSwapSettings({ quality: "4K", shape: "1:1" })) === "4K · 1:1", "P the folded line");
 ok(JSON.stringify(readSwapSettings(undefined).matches) === '["body"]' && JSON.stringify(readSwapSettings({ match: "pose" }).matches) === '["pose"]' && JSON.stringify(readSwapSettings({ match: "x" }).matches) === '["body"]', "P Match: Body unless Pose was picked (a draft or stamp of one match)");
-ok(JSON.stringify(readSwapSettings({ matches: "pose,body" }).matches) === '["body","pose"]' && JSON.stringify(readSwapSettings({ matches: "", match: "pose" }).matches) === '["pose"]' && JSON.stringify(readSwapSettings(swapSettingsValue({ quality: "1K", shape: "1:1", matches: ["body", "pose"] }))) === JSON.stringify({ quality: "1K", shape: "1:1", matches: ["body", "pose"] }), "P MS1 Match is a set: both read back in order; the draft's value round-trips");
+ok(JSON.stringify(readSwapSettings({ matches: "pose,body" }).matches) === '["body","pose"]' && JSON.stringify(readSwapSettings({ matches: "", match: "pose" }).matches) === '["pose"]' && JSON.stringify(readSwapSettings(swapSettingsValue({ quality: "1K", shape: "1:1", matches: ["body", "pose"], stop: true }))) === JSON.stringify({ quality: "1K", shape: "1:1", matches: ["body", "pose"], stop: true }), "P MS1 Match is a set: both read back in order; the draft's value round-trips");
 ok(JSON.stringify(toggleMatch(["body"], "pose")) === '["body","pose"]' && JSON.stringify(toggleMatch(["body", "pose"], "body")) === '["pose"]' && JSON.stringify(toggleMatch(["pose"], "pose")) === '["pose"]', "P MS1 a toggle adds or removes; the last one stays on");
+// SS1 · Stop before the swap; the Swap step's pictures changed
+{
+  const stopped = swapPressBodies([{ place, size: "2048*2048" }], { characterId: "c", her: { face: "F", bust: "B", body: "D" }, tries: 1, settings: { quality: "2K", shape: "picture", matches: ["body"], stop: true } }, () => "s1")[0];
+  ok(stopped.stopAfter === SWAP_STOP_AFTER && SWAP_STOP_AFTER === "swapPrompt" && definition.steps.some((x) => x.key === SWAP_STOP_AFTER) && stopped.studio.settings.stop === true && readSwapSettings(undefined).stop === false, "SS1 Stop before the swap: the run pauses after the swap prompt (a step of the outline); off by default");
+  const tv = { paragraph: "P", prompt: "Q", match: "body" as const, sent: ["R", "F", "B", "D"], mask: "M", steps: [{ key: "depth", url: "DM" }, { key: "room", url: "R" }] } as unknown as Parameters<typeof swapReuse>[1] & Parameters<typeof swapChange>[1];
+  ok(swapChange({ refs: ["R", "F", "B", "D"] }, tv) === null && swapChange({ refs: ["R", "F", "D"] }, tv)?.line === "The pictures changed. Only the swap runs again." && swapChange({ refs: ["F", "R", "B", "D"], prompt: "Q2" }, tv)?.usd === SWAP_PRICES.swap,
+    "SS1 the pictures removed, replaced or moved: Swap again runs the swap alone");
+  ok(JSON.stringify(swapReuse({ refs: ["R", "X", "B"] }, tv).refs) === '["R","X","B"]' && swapReuse({ refs: ["R", "F", "B", "D"] }, tv).refs === undefined && swapReuse({ refs: ["X"], depthAgain: true }, tv).refs === undefined,
+    "SS1 Swap again sends the changed pictures as they are (not when the depth map is made again)");
+  const sb = swapBody({ id: "a", place, characterId: "c", her: { face: "F", bust: "B", body: "D" }, size: "1*1", tries: 1, settings: { quality: "2K", shape: "picture", match: "body" }, reuse: { refs: ["R", "X"] } });
+  ok(JSON.stringify(sb.inputs.refs) === '["R","X"]' && JSON.stringify(sb.studio.swap.reused) === '["refs"]' && definition.inputs.some((x) => x.key === "refs"), "SS1 the body carries them as `refs`, an input of the outline");
+  ok(JSON.stringify(moveItem([1, 2, 3, 4], 0, 2)) === "[2,3,1,4]" && JSON.stringify(moveItem([1, 2, 3], 2, 0)) === "[3,1,2]" && JSON.stringify(moveItem([1, 2], 5, 0)) === "[1,2]", "SS1 the inputs row: a tile moved");
+}
 ok(Math.abs(swapMatchesUsd(2, ["body", "pose"]) - swapPressUsd(2, "body") - swapPressUsd(2, "pose")) < 1e-9, "P MS1 both = a Body run and a Pose run, priced together");
 
 // ── S ──
@@ -507,7 +521,7 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: url \? \(\) => 
   ok(JSON.stringify(bk.swapPlaces({ pictures: draftPics }).map((p) => p.url)) === JSON.stringify([p1.url, p2.url, p3.url, p4.url]), "K the pictures in the place: every picture in use, in order (a reel and a left-out one are not)");
   let n = 0;
   const sizes = ["1776*2368", "1536*2730", "2048*2048", "1776*2368"];
-  const settings = { quality: "2K" as const, shape: "picture" as const, matches: ["body" as const] };
+  const settings = { quality: "2K" as const, shape: "picture" as const, matches: ["body" as const], stop: false };
   const bodies = bk.swapPressBodies([p1, p2, p3, p4].map((p, i) => ({ place: p, size: sizes[i] })), { characterId: "c", her, tries: 2, settings }, () => `id-${++n}`);
   ok(bodies.length === 4 && JSON.stringify(bodies.map((b) => b.inputs.place)) === JSON.stringify([p1.url, p2.url, p3.url, p4.url]), `K a bulk press: one run per picture, in order (4 carousel slides = 4 runs; ${bodies.length})`);
   ok(bodies.every((b) => b.inputs.takes === 2 && b.studio.swap.tries === 2) && new Set(bodies.map((b) => b.id)).size === 4, "K each run makes Tries takes (each take its own try in the strip), each its own run id");

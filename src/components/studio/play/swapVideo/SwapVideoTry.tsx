@@ -303,8 +303,8 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
           onChange={(v) => setEdit((e) => ({ ...e, prompt: v }))}
           template={promptTpl}
           onTemplate={(x) => {
-            setPromptTpl(x.name);
-            setEdit((e) => ({ ...e, prompt: x.prompt }));
+            setPromptTpl(x?.name ?? null);
+            setEdit((e) => ({ ...e, prompt: x?.prompt }));
           }}
         />
       );

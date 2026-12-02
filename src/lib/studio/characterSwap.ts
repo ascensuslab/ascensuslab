@@ -70,10 +70,13 @@ export const SWAP_SHAPES = [
 ] as const;
 export type SwapShape = (typeof SWAP_SHAPES)[number]["value"];
 /** the bar's settings: Match is a set (MS1) — Body, Pose or both, in MATCHES order, never empty */
-export type SwapSettings = { quality: SwapQuality; shape: SwapShape; matches: SwapMatch[] };
+export type SwapSettings = { quality: SwapQuality; shape: SwapShape; matches: SwapMatch[]; stop: boolean };
 /** one run's settings: its one match (what a run is sent and stamped with) */
 export type SwapRunSettings = { quality: SwapQuality; shape: SwapShape; match: SwapMatch };
-export const SWAP_DEFAULTS: SwapSettings = { quality: "2K", shape: "picture", matches: [MATCH_DEFAULT] };
+export const SWAP_DEFAULTS: SwapSettings = { quality: "2K", shape: "picture", matches: [MATCH_DEFAULT], stop: false };
+/** SS1: "Stop before the swap" — the run pauses once the swap prompt is written (the Swap step's pictures and prompt to
+ *  check and change), and goes on from there */
+export const SWAP_STOP_AFTER = "swapPrompt";
 /** the bar's Match row: Body · Pose */
 export const SWAP_MATCHES = MATCHES.map((m) => ({ value: m, label: MATCH_WORDS[m].seg, hint: MATCH_WORDS[m].hint }));
 
@@ -90,12 +93,12 @@ export function toggleMatch(matches: readonly SwapMatch[], m: SwapMatch): SwapMa
   return next.length ? MATCHES.filter((x) => next.includes(x)) : [...matches];
 }
 /** the settings as the draft keeps them */
-export const swapSettingsValue = (s: SwapSettings): Record<string, StudioValue> => ({ quality: s.quality, shape: s.shape, matches: s.matches.join(",") });
+export const swapSettingsValue = (s: SwapSettings): Record<string, StudioValue> => ({ quality: s.quality, shape: s.shape, matches: s.matches.join(","), stop: s.stop });
 
 export function readSwapSettings(v: Record<string, StudioValue> | undefined): SwapSettings {
   const q = SWAP_QUALITIES.find((x) => x === v?.quality);
   const s = SWAP_SHAPES.find((x) => x.value === v?.shape)?.value;
-  return { quality: q ?? SWAP_DEFAULTS.quality, shape: s ?? SWAP_DEFAULTS.shape, matches: readMatches(v?.matches, v?.match) };
+  return { quality: q ?? SWAP_DEFAULTS.quality, shape: s ?? SWAP_DEFAULTS.shape, matches: readMatches(v?.matches, v?.match), stop: v?.stop === true };
 }
 /** the folded Settings row: "2K · the picture's shape" · "2K · 9:16" */
 export const swapSettingsLine = (s: Pick<SwapSettings, "quality" | "shape">): string => `${s.quality} · ${s.shape === "picture" ? "the picture's shape" : s.shape}`;
@@ -178,14 +181,14 @@ export function swapPressBodies(
 ): ReturnType<typeof swapBody>[] {
   const { settings, ...rest } = base;
   return places.flatMap((p) =>
-    settings.matches.map((match) => swapBody({ ...rest, id: id(), place: p.place, size: p.size, settings: { quality: settings.quality, shape: settings.shape, match } })),
+    settings.matches.map((match) => swapBody({ ...rest, id: id(), place: p.place, size: p.size, settings: { quality: settings.quality, shape: settings.shape, match }, stop: settings.stop })),
   );
 }
 
 // ── the run ──
 /** what a Swap again reuses from the try it starts from (absent = that step runs) */
-export type SwapReuse = { depth?: string; mask?: string; room?: string; paragraph?: string; prompt?: string };
-const REUSE_KEYS: readonly (keyof SwapReuse)[] = ["depth", "mask", "room", "paragraph", "prompt"];
+export type SwapReuse = { depth?: string; mask?: string; room?: string; paragraph?: string; prompt?: string; refs?: string[] };
+const REUSE_KEYS: readonly (keyof SwapReuse)[] = ["depth", "mask", "room", "paragraph", "prompt", "refs"];
 /** params.studio.swap: the press (tries; the try it was swapped again from and what it reused) */
 export type SwapStampPart = { tries: number; from?: { runId: string; take: number; no: number } | null; reused?: (keyof SwapReuse)[] };
 export type SwapRequest = {
@@ -202,13 +205,16 @@ export type SwapRequest = {
   samPrompt?: string;
   reuse?: SwapReuse;
   from?: SwapStampPart["from"];
+  /** SS1: pause before the swap (stop_after the swap prompt) */
+  stop?: boolean;
 };
 /** the POST /api/studio/swap body: the inputs, her, the note, the Studio's stamp. Pure. */
-export function swapBody(r: SwapRequest): { id: string; inputs: Record<string, unknown>; characterId: string; note: string; studio: StudioStamp & { swap: SwapStampPart } } {
+export function swapBody(r: SwapRequest): { id: string; inputs: Record<string, unknown>; characterId: string; note: string; stopAfter?: string; studio: StudioStamp & { swap: SwapStampPart } } {
   const reuse = r.reuse ?? {};
-  const reused = REUSE_KEYS.filter((k) => !!reuse[k]);
+  const reused = REUSE_KEYS.filter((k) => (Array.isArray(reuse[k]) ? (reuse[k] as string[]).length > 0 : !!reuse[k]));
   return {
     id: r.id,
+    ...(r.stop ? { stopAfter: SWAP_STOP_AFTER } : {}),
     characterId: r.characterId,
     note: `Studio · ${SWAP_NAME} · ${MATCH_WORDS[r.settings.match].name}${r.from ? ` · again from try ${r.from.no}` : ""}`,
     inputs: {
@@ -228,7 +234,7 @@ export function swapBody(r: SwapRequest): { id: string; inputs: Record<string, u
       model: CHARACTER_SWAP,
       prompt: "",
       pictures: [{ url: r.place.url, kind: "image", label: r.place.label, from: r.place.from }],
-      settings: { quality: r.settings.quality, shape: r.settings.shape, match: r.settings.match },
+      settings: { quality: r.settings.quality, shape: r.settings.shape, match: r.settings.match, stop: !!r.stop },
       characterId: r.characterId,
       template: null,
       edited: false,
@@ -266,7 +272,8 @@ export type SwapStep = {
   usd: number;
 };
 export type SwapTryView = {
-  status: "running" | "done" | "failed" | "cancelled";
+  /** SS1 "stopped": paused before the swap (Stop before the swap), waiting for a look */
+  status: "running" | "stopped" | "done" | "failed" | "cancelled";
   match: SwapMatch;
   steps: SwapStep[];
   /** what the try cost: the shared steps + this try's swap */
@@ -323,6 +330,7 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
   const inputs = isObjV(view.inputs) ? view.inputs : {};
   const ended = view.status === "done" || view.status === "failed";
   const cancelled = view.status === "cancelled";
+  const paused = view.status === "paused";
   const match = runMatch(inputs);
   const body = match === "body";
   const bodyRefs = (Array.isArray(inputs.bodyRefs) ? inputs.bodyRefs : []).map(s).filter(Boolean);
@@ -377,7 +385,7 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
       note: noLook ? NO_LOOK_NOTE : null,
       state: paraState, url: null, text: paragraph || null, usd: neonUsd,
     },
-    { key: "swap", name: NAMES.swap, line: line(swapState, `Seedream 5.5 Edit · ${usd(swapUsd || SWAP_PRICES.swap)}`, child ?? step("swaps"), ""), note: null, state: swapState, url: swapUrl, text: null, usd: swapUsd },
+    { key: "swap", name: NAMES.swap, line: paused ? "Stopped here: check the pictures and the prompt" : line(swapState, `Seedream 5.5 Edit · ${usd(swapUsd || SWAP_PRICES.swap)}`, child ?? step("swaps"), ""), note: null, state: swapState, url: swapUrl, text: null, usd: swapUsd },
   ];
   // KP2: a cancelled try is not a failure — the first step that did not finish says "Cancelled", the rest wait
   if (cancelled) {
@@ -387,13 +395,15 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
   const failedStep = cancelled ? null : (steps.find((x) => x.state === "failed") ?? null);
   const counted = steps.slice(1);
   const progress = counted.filter((x) => x.state === "done" || x.state === "reused").length / counted.length;
-  const sentRaw = isObjV(child?.inputs) && Array.isArray(child.inputs.reference_images) ? child.inputs.reference_images : [body ? roomUrl : depthUrl, inputs.face, ...bodyRefs];
+  // SS1: the pictures given (changed on a try) go as they are
+  const sentRaw = isObjV(child?.inputs) && Array.isArray(child.inputs.reference_images) ? child.inputs.reference_images
+    : Array.isArray(inputs.refs) && inputs.refs.length ? inputs.refs : [body ? roomUrl : depthUrl, inputs.face, ...bodyRefs];
   // Neon's call as sent (a version-1 run's had no system prompt: the template's stands in for Write again)
   const neon = isObjV(describe?.inputs) && typeof describe.inputs.system === "string" ? describe.inputs : neonFields(match, s(inputs.place), bodyRefs);
   const parts = Array.isArray(neon.parts) ? neon.parts.filter(isObjV) : [];
   const asked = parts.map((p) => s(p.text)).filter(Boolean).join("\n") || USER_MESSAGE;
   const prompt = s(isObjV(child?.inputs) ? child.inputs.prompt : "") || s(step("swapPrompt")?.outputs?.prompt) || promptGiven;
-  const status = cancelled ? "cancelled" : swapUrl && swapState === "done" ? "done" : failedStep || view.status === "failed" ? "failed" : "running";
+  const status = cancelled ? "cancelled" : swapUrl && swapState === "done" ? "done" : failedStep || view.status === "failed" ? "failed" : paused ? "stopped" : "running";
   return {
     status,
     match,
@@ -416,23 +426,31 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
 
 // ── changing a step: a draft on the try (README 4, "Changing a step") ──
 /** what was changed on a try: Neon's words, the prompt as written, or the depth map to make again */
-export type SwapEdit = { paragraph?: string; prompt?: string; depthAgain?: true };
+export type SwapEdit = { paragraph?: string; prompt?: string; depthAgain?: true; refs?: string[] };
+/** SS1: the pictures for Seedream changed (added, replaced, removed or moved). Pure. */
+export const refsChanged = (edit: Pick<SwapEdit, "refs">, t: Pick<SwapTryView, "sent">): boolean =>
+  edit.refs !== undefined && edit.refs.join("\n") !== t.sent.filter(Boolean).join("\n");
 const stepOf = (t: Pick<SwapTryView, "steps">, k: SwapStepKey) => t.steps.find((x) => x.key === k);
 /** the edit's Next row: what changed, what runs again and what it costs; null = nothing changed. Pure. */
-export function swapChange(edit: SwapEdit, t: Pick<SwapTryView, "paragraph" | "prompt" | "match">): { line: string; usd: number; button: string } | null {
+export function swapChange(edit: SwapEdit, t: Pick<SwapTryView, "paragraph" | "prompt" | "match" | "sent">): { line: string; usd: number; button: string } | null {
+  const refs = refsChanged(edit, t);
   const para = edit.paragraph !== undefined && edit.paragraph.trim() !== t.paragraph.trim();
   const prompt = edit.prompt !== undefined && edit.prompt.trim() !== t.prompt.trim();
   if (edit.depthAgain) {
     const line = t.match === "body" ? "Depth map to make again. The depth map, the room-only map and the swap run again." : "Depth map to make again. The depth map and the swap run again.";
     return { line, usd: SWAP_PRICES.depth + SWAP_PRICES.swap, button: "Swap again" };
   }
+  if (prompt && refs) return { line: "The pictures and the prompt changed. Only the swap runs again.", usd: SWAP_PRICES.swap, button: "Swap again" };
+  if (refs) return { line: "The pictures changed. Only the swap runs again.", usd: SWAP_PRICES.swap, button: "Swap again" };
   if (prompt) return { line: "The prompt changed. Only the swap runs again.", usd: SWAP_PRICES.swap, button: "Swap again" };
   if (para) return { line: "The meta prompt's result changed. Only the swap runs again.", usd: SWAP_PRICES.swap, button: "Swap again" };
   return null;
 }
 /** what a Swap again reuses: the try's depth map (and room-only map) unless it is made again, SAM 3's mask always; the
  *  changed prompt, else the (changed or kept) paragraph. Pure. */
-export function swapReuse(edit: SwapEdit, t: Pick<SwapTryView, "paragraph" | "prompt" | "steps" | "mask">): SwapReuse {
+export function swapReuse(edit: SwapEdit, t: Pick<SwapTryView, "paragraph" | "prompt" | "steps" | "mask" | "sent">): SwapReuse {
+  // SS1: the pictures as changed go as they are (a depth map made again replaces them: its new map is image 1)
+  const refs = !edit.depthAgain && refsChanged(edit, t) && edit.refs!.length ? edit.refs : undefined;
   const depth = stepOf(t, "depth")?.url ?? undefined;
   const room = stepOf(t, "room")?.url ?? undefined;
   const prompt = edit.prompt !== undefined && edit.prompt.trim() !== t.prompt.trim() ? edit.prompt.trim() : undefined;
@@ -443,6 +461,7 @@ export function swapReuse(edit: SwapEdit, t: Pick<SwapTryView, "paragraph" | "pr
     ...(room && depth && !edit.depthAgain ? { room } : {}),
     ...(paragraph ? { paragraph } : {}),
     ...(prompt ? { prompt } : {}),
+    ...(refs ? { refs } : {}),
   };
 }
 /** KP2: a cancelled try's one plain line — where it stopped. Pure. */

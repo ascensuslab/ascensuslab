@@ -17,7 +17,7 @@ import { loadHelperTemplates } from "./useHelper";
 
 type Item = { id: string; name: string; line: string; text: string };
 
-function Menu({ label, value, items, loading, onPick }: { label: string; value: string | null; items: readonly Item[] | null; loading: boolean; onPick: (it: Item) => void }) {
+function Menu({ label, value, items, loading, onPick, onNone }: { label: string; value: string | null; items: readonly Item[] | null; loading: boolean; onPick: (it: Item) => void; onNone?: () => void }) {
   const btn = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   return (
@@ -29,6 +29,25 @@ function Menu({ label, value, items, loading, onPick }: { label: string; value: 
       </button>
       <AnchoredPop anchor={btn} open={open} onClose={() => setOpen(false)} className="hb-pop tl-tplpop" role="menu" label={label}>
         <div className="hb-list">
+          {onNone ? (
+            // SS1 (the owner: "when i select a template there i cant unselect it"): None = the try's own words back
+            <button
+              type="button"
+              role="menuitemradio"
+              aria-checked={value === null}
+              className={`hb-row${value === null ? " on" : ""}`}
+              onClick={() => {
+                onNone();
+                setOpen(false);
+              }}
+            >
+              <span className="ck">{value === null ? Icon.check(12) : null}</span>
+              <span className="nm">
+                None
+                <span className="ln">The try&apos;s own words</span>
+              </span>
+            </button>
+          ) : null}
           {(items ?? []).map((it) => (
             <button
               key={it.id}
@@ -56,7 +75,7 @@ function Menu({ label, value, items, loading, onPick }: { label: string; value: 
 }
 
 /** Neon's paragraph: the helper templates; a pick → its name and its text (slots as written, filled by the caller) */
-export function NeonTemplateMenu({ value, onPick }: { value: string | null; onPick: (t: HelperTemplate) => void }) {
+export function NeonTemplateMenu({ value, onPick }: { value: string | null; onPick: (t: HelperTemplate | null) => void }) {
   const [list, setList] = useState<HelperTemplate[] | null>(null);
   useEffect(() => {
     let live = true;
@@ -68,12 +87,12 @@ export function NeonTemplateMenu({ value, onPick }: { value: string | null; onPi
     };
   }, []);
   const items = list?.map((t) => ({ id: t.id, name: t.name, line: t.line, text: t.text })) ?? null;
-  return <Menu label="Instructions: what Neon is told" value={value} items={items} loading={list === null} onPick={(it) => onPick(list!.find((t) => t.id === it.id)!)} />;
+  return <Menu label="Instructions: what Neon is told" value={value} items={items} loading={list === null} onPick={(it) => onPick(list!.find((t) => t.id === it.id)!)} onNone={() => onPick(null)} />;
 }
 
 /** the swap prompt: the Studio's prompt templates; a pick → its text */
-export function PromptTemplateMenu({ value, onPick }: { value: string | null; onPick: (t: { name: string; prompt: string }) => void }) {
+export function PromptTemplateMenu({ value, onPick }: { value: string | null; onPick: (t: { name: string; prompt: string } | null) => void }) {
   const tpl = useTemplates();
   const items = tpl.list?.map((t) => ({ id: t.id, name: t.name, line: "", text: t.prompt })) ?? null;
-  return <Menu label="The prompt's template" value={value} items={items} loading={tpl.list === null} onPick={(it) => onPick({ name: it.name, prompt: it.text })} />;
+  return <Menu label="The prompt's template" value={value} items={items} loading={tpl.list === null} onPick={(it) => onPick({ name: it.name, prompt: it.text })} onNone={() => onPick(null)} />;
 }

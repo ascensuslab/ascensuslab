@@ -1,0 +1,146 @@
+"use client";
+
+// IR1 (2026-12-02, the owner on the Swap step's prompt: "especially the inputs images rn i cant edit that and i should
+// have like a drag and drop mechanic and to remove pics here like this should be editable for sure"): the pictures a
+// model is sent, in order, editable — shared by the picture swap's Swap step and the video swap's Video step.
+//   · each tile is numbered "Image n" (the prompt's "Image 1 is …"), its label under it; a click opens THE lightbox
+//   · × removes it; a tile dragged onto another moves it there (the numbers follow the order)
+//   · a picture let go on a tile replaces it: dragged from the right side (Trending, Saved, her photos, tries — an aimed
+//     bar place, source/useBar.tsx) or a file from the desktop; on the last, dashed tile it is added
+// The row only reports the new list (`onChange`); the try keeps it as a draft and sends it with its next run.
+
+import { useRef, type DragEvent } from "react";
+import { Icon } from "@/components/blueprints/bits";
+import { DropHint, useMediaDrop } from "@/components/ui/useMediaDrop";
+import { pictureAccepts } from "@/lib/studio/source";
+import { moveItem } from "@/lib/studio/moveItem";
+import type { StudioPic } from "@/lib/studio/play";
+import { Media, zoomProps } from "../shared";
+import { useBarPlace } from "../source/useBar";
+
+export type InputItem = { url: string; label: string; kind?: "image" | "video" };
+
+/** the row's own drag (a tile moved inside it), told apart from a picture brought in */
+const MOVE_TYPE = "application/x-ascensus-inputs-row";
+export function InputsRow({ id, items, onChange, onZoom, readOnly, max = 8, labelOf }: {
+  /** unique on the page (the try's): names its drop places */
+  id: string;
+  items: readonly InputItem[];
+  onChange: (items: InputItem[]) => void;
+  onZoom?: (url: string) => void;
+  readOnly?: boolean;
+  /** the most the model takes */
+  max?: number;
+  /** the label a picture brought in gets (default: where it came from) */
+  labelOf?: (pic: StudioPic) => string;
+}) {
+  const put = (i: number | null, pics: readonly StudioPic[]) => {
+    const got = pics.filter((p) => p.kind === "image").map((p): InputItem => ({ url: p.url, label: labelOf?.(p) ?? (p.from || p.label || "Added"), kind: "image" }));
+    if (!got.length) return;
+    if (i === null) onChange([...items, ...got].slice(0, max));
+    else onChange(items.map((x, k) => (k === i ? got[0] : x)));
+  };
+  return (
+    <div className={`cs-looks ir-row${readOnly ? " ro" : ""}`}>
+      {items.map((it, i) => (
+        <InputTile
+          key={`${i}:${it.url}`}
+          place={`inputs:${id}:${i}`}
+          n={i + 1}
+          item={it}
+          readOnly={readOnly}
+          onZoom={onZoom}
+          onPut={(pics) => put(i, pics)}
+          onRemove={() => onChange(items.filter((_, k) => k !== i))}
+          onMove={(from) => onChange(moveItem(items, from, i))}
+        />
+      ))}
+      {readOnly || items.length >= max ? null : <AddTile place={`inputs:${id}:add`} onPut={(pics) => put(null, pics)} />}
+    </div>
+  );
+}
+
+/** a drop place on a tile: a picture dragged from the right side (aimed) or files from the desktop */
+function useTileDrop(place: string | null, onPut: (pics: readonly StudioPic[]) => void) {
+  const over = useBarPlace(place ? { id: place, order: 9, aimed: true, accepts: pictureAccepts(), put: (p) => onPut([p]) } : null);
+  const drop = useMediaDrop({ accept: "image", onPics: (pics) => onPut(pics), off: !place });
+  return { over, drop };
+}
+
+function InputTile({ place, n, item, readOnly, onZoom, onPut, onRemove, onMove }: {
+  place: string;
+  n: number;
+  item: InputItem;
+  readOnly?: boolean;
+  onZoom?: (url: string) => void;
+  onPut: (pics: readonly StudioPic[]) => void;
+  onRemove: () => void;
+  onMove: (from: number) => void;
+}) {
+  const { over, drop } = useTileDrop(readOnly ? null : place, onPut);
+  const moving = useRef(false);
+  const video = item.kind === "video";
+  const onDragOver = (e: DragEvent<HTMLElement>) => {
+    if (e.dataTransfer.types.includes(MOVE_TYPE)) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      return;
+    }
+    drop.bind.onDragOver(e);
+  };
+  const onDrop = (e: DragEvent<HTMLElement>) => {
+    const from = e.dataTransfer.getData(MOVE_TYPE);
+    if (from) {
+      e.preventDefault();
+      onMove(Number(from) - 1);
+      return;
+    }
+    drop.bind.onDrop(e);
+  };
+  return (
+    <figure
+      className={`cs-lk ir-tile${video ? " vid" : ""}${over || drop.over ? " over" : ""}`}
+      data-bar-place={readOnly ? undefined : place}
+      draggable={!readOnly && !video}
+      onDragStart={(e) => {
+        moving.current = true;
+        e.dataTransfer.setData(MOVE_TYPE, String(n));
+        e.dataTransfer.effectAllowed = "move";
+      }}
+      onDragEnd={() => (moving.current = false)}
+      {...(readOnly ? {} : { onDragOver, onDragLeave: drop.bind.onDragLeave, onDrop })}
+    >
+      {video ? (
+        <span className="pic">
+          <Media url={item.url} kind="video" big />
+        </span>
+      ) : (
+        <span className="pic" {...(onZoom ? zoomProps(() => onZoom(item.url), `Image ${n}: ${item.label}`) : {})}>
+          <Media url={item.url} kind="image" />
+        </span>
+      )}
+      <span className="ir-n">Image {n}</span>
+      {readOnly ? null : (
+        <button type="button" className="ir-x" onClick={onRemove} aria-label={`Remove image ${n}`} title="Remove it">
+          {Icon.x(9)}
+        </button>
+      )}
+      {over || drop.over || drop.busy ? <span className="ir-drop">{drop.busy ? "Uploading…" : "Drop to replace"}</span> : null}
+      <figcaption>{item.label}</figcaption>
+    </figure>
+  );
+}
+
+function AddTile({ place, onPut }: { place: string; onPut: (pics: readonly StudioPic[]) => void }) {
+  const { over, drop } = useTileDrop(place, onPut);
+  return (
+    <figure className={`cs-lk ir-tile ir-add${over || drop.over ? " over" : ""}`} data-bar-place={place} {...drop.bind}>
+      <span className="pic">
+        {Icon.plus(14)}
+        <span>Drop a picture</span>
+      </span>
+      <DropHint drop={drop} label="Drop to add" />
+      <figcaption>&nbsp;</figcaption>
+    </figure>
+  );
+}
