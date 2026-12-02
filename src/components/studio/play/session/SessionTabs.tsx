@@ -4,7 +4,7 @@
 // renames, × deletes the grouping (its tries stay in History). The last session has no ×.
 
 import { useEffect, useRef, useState } from "react";
-import { SESSION_LIMITS, SESSION_WORDS } from "@/lib/studio/session";
+import { SESSION_LIMITS, SESSION_WORDS, sessionOrder } from "@/lib/studio/session";
 import type { Sessions } from "./useSessions";
 
 export default function SessionTabs({ s }: { s: Sessions }) {
@@ -26,7 +26,7 @@ export default function SessionTabs({ s }: { s: Sessions }) {
   const deletable = s.list.length > 1;
   return (
     <div className="st-sess" role="tablist" aria-label="Sessions" ref={row}>
-      {s.list.map((x) =>
+      {sessionOrder(s.list).map((x) =>
         editing === x.id ? (
           <input
             key={x.id}
