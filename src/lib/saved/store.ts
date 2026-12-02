@@ -1,5 +1,5 @@
-// Saved — the store (docs/SAVED.md). SERVER-ONLY. The routes (/api/saved/*) and the MCP tools
-// (src/lib/mcp/tools/saved.ts) go through these functions; the rules are model.ts's (pure). The database is reached
+// Saved — the store (docs/SAVED.md). SERVER-ONLY. The routes (/api/saved/*)
+// go through these functions; the rules are model.ts's (pure). The database is reached
 // through `SavedDb` — `dbSaved(admin)` with the service role (every call scoped to the user in code), a memory one in
 // the goldens.
 //   tree            the folders nested, with their counts (own / subtree's distinct targets) + the header's meta

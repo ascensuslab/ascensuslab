@@ -1,18 +1,13 @@
 // Golden: export with naming (Hairline E3, 2026-10-12 — docs/HAIRLINE_2026-10.md §5.5 (11); src/lib/zip.ts names,
-// src/lib/zipServer.ts the STORE zip, src/lib/mcp/tools/export.ts export_zip). Offline: the zip is written into memory and
-// read back with jszip (a real reader: CRCs, sizes, names); the tool runs over the MCP protocol on a fake database with
-// the storage write stood in.
+// src/lib/zipServer.ts the STORE zip, src/lib/exportEntries.ts the entries). Offline: the zip is written into memory and
+// read back with jszip (a real reader: CRCs, sizes, names).
 //   A  readExportPattern + exportNames (the default pattern, empty words dropping out, padding, repeats, extensions)
 //   B  writeStoreZip: the files byte for byte (STORE), UTF-8 names, an unreadable file skipped, the size cap
 //   C  exportEntries + sourceNameOf (jobs, a carousel in slide order, "<id>#n", jobs not done skipped)
-//   D  export_zip over the protocol: refusals before anything is written, the 50 cap sentence, the answer
 //   npm run export:golden
 const zip = await import("@/lib/zip");
 const zs = await import("@/lib/zipServer");
-const ex = await import("@/lib/mcp/tools/export");
-const { McpServer } = await import("@modelcontextprotocol/sdk/server/mcp.js");
-const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
-const { InMemoryTransport } = await import("@modelcontextprotocol/sdk/inMemory.js");
+const ex = await import("@/lib/exportEntries");
 const { default: JSZip } = await import("jszip");
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -31,7 +26,6 @@ function check(name: string, ok: boolean, detail?: unknown) {
 const eq = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const S = "https://storage.realstagram.ai";
 const UID = "11111111-1111-4111-8111-111111111111";
-const OTHER = "22222222-2222-4222-8222-222222222222";
 
 // ── A. the names ────────────────────────────────────────────────────────────────────────────────────────────────────
 {
@@ -125,58 +119,6 @@ const slide = (cid: string, idx: number, style: string, n: number, status = "com
     entries[1].tag === "now_1" && entries[1].source === "IMG_204" && entries[0].tag === "Elena" && entries[0].character === "Elena", entries.slice(0, 2));
   check("C skipped with the reason: the slide still running, the failed job, an output that is not there",
     eq(skipped.map((s) => s.why), ["still running", "failed — no output", "it has 2 outputs, not #9"]), skipped);
-}
-
-// ── D. export_zip over the protocol ────────────────────────────────────────────────────────────────────────────────
-{
-  const J = (n: number) => `a0000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-  const gens: Any[] = Array.from({ length: 55 }, (_, i) => row(J(i + 1)));
-  gens.push({ ...row(J(99)), user_id: OTHER });
-  for (const g of gens) g.user_id ??= UID;
-  const db: Any = {
-    writes: 0,
-    from(table: string) {
-      const filters: ((r: Any) => boolean)[] = [];
-      const q: Any = {
-        select: () => q,
-        eq: (c: string, v: unknown) => { filters.push((r) => (c.includes("->") ? r.params?.carousel?.id === v : r[c] === v)); return q; },
-        in: (c: string, vs: unknown[]) => { filters.push((r) => vs.includes(r[c])); return q; },
-        is: () => q, limit: () => q,
-        then: (ok: Any) => Promise.resolve({ data: table === "generations" ? gens.filter((r) => filters.every((f) => f(r))) : [], error: null }).then(ok),
-      };
-      return q;
-    },
-  };
-  const zipped: Any[] = [];
-  const server = new McpServer({ name: "golden", version: "0" });
-  ex.registerExport(server, { userId: UID, tokenId: "t", tokenName: "golden", admin: db, guard: {} as Any } as Any, {
-    zip: async (userId, files) => { zipped.push({ userId, files }); return { url: `${S}/exports/${userId}/x.zip`, written: files.map((f) => f.name), skipped: [], bytes: 1234 }; },
-  });
-  const [a, b] = InMemoryTransport.createLinkedPair();
-  await server.connect(a);
-  const client = new Client({ name: "c", version: "0" });
-  await client.connect(b);
-  const call = async (args: Any) => (await client.callTool({ name: "export_zip", arguments: args })) as Any;
-  const text = (r: Any) => r.content?.[0]?.text ?? "";
-  const { tools } = await client.listTools();
-  const t = tools.find((x) => x.name === "export_zip") as Any;
-  check("D tools/list: export_zip, described (the words, the 50 cap, free), every field described",
-    !!t && /\{n\} \{id\} \{source\} \{tag\}/.test(t.description) && /At most 50 files/.test(t.description) && Object.values(t.inputSchema.properties).every((p: Any) => !!p.description), t?.description);
-  const theirs = await call({ ids: [J(1), J(99)] });
-  check("D an id not the owner's → the whole call refused, nothing zipped", theirs.isError === true && /not a job or a carousel in your account: a0000000-0000-4000-8000-000000000099/.test(text(theirs)) && zipped.length === 0, text(theirs));
-  const junk = await call({ ids: ["hello"] });
-  const pat = await call({ ids: [J(1)], pattern: "{tag}" });
-  check("D a malformed id / a bad pattern → refused in words, nothing zipped", junk.isError === true && /is not a job id/.test(text(junk)) && pat.isError === true && /must hold \{n\} or \{id\}/.test(text(pat)) && zipped.length === 0,
-    [text(junk), text(pat)]);
-  const all = await call({ ids: gens.filter((g) => g.user_id === UID).map((g) => g.id), pattern: "{n}_{kind}" });
-  const s = all.structuredContent as Any;
-  check("D 55 jobs → the first 50 zipped, the cap sentence, left 5 and the rest's ids", !all.isError && zipped[0].files.length === 50 && s.count === 50 && s.left === 5 &&
-    s.note === zip.zipCapWords(55) && s.rest.length === 5 && s.url === `${S}/exports/${UID}/x.zip`, { count: s?.count, left: s?.left, note: s?.note });
-  check("D the names by the pattern ({n} padded to the zip's count)", zipped[0].files[0].name === "01_image.png" && zipped[0].files[49].name === "50_image.png", zipped[0].files.slice(0, 2));
-  check("D the answer: url, files [{name, job, url}], bytes, pattern; the user's own originals only", s.files.length === 50 && s.files[0].job === J(1) && s.bytes === 1234 && s.pattern === "{n}_{kind}" &&
-    zipped[0].userId === UID && zipped[0].files.every((f: Any) => f.url.startsWith(`${S}/generations/${UID}/`)));
-  await client.close();
-  await server.close();
 }
 
 console.log(`\n${pass} passed, ${fails.length} failed`);

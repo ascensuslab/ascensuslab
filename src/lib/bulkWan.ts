@@ -1,7 +1,6 @@
 // Wan batches (docs/CHARACTERS_BULK_WAN.md): clips × one character, each clip one Wan 3.0 video on the user's own Atlas
 // key. No app route creates them any more (old batches still read in History); what stays: the batch and item params
-// (old rows), the length rule, the plain job a clip makes (wanItemJob — the MCP's Wan job builder is pinned to it by
-// mcp-act-golden), a clip's own looks (readClipLooks / resolveClipLooks — wan-golden's per-clip block), and the
+// (old rows), the length rule, the plain job a clip makes (wanItemJob), a clip's own looks (readClipLooks / resolveClipLooks — wan-golden's per-clip block), and the
 // migration words + missing-column test the carousel batch cores share. Client-safe: types, pure helpers.
 
 import { readWanProps, type WanFile } from "@/lib/wan/request";

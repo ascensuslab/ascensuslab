@@ -1,8 +1,8 @@
-// MCP — Gemini's analysis of one Wan job's clip. SERVER ONLY: the steps /api/video/analyze runs around runAnalysis,
-// composed from the libs (src/lib/wan/** stays untouched). The clip (one of OUR storage files: media.ts checks before every
-// fetch) is downloaded once into a temp folder, measured (over 14 s → refused BEFORE any Gemini call), inlined from
-// there; pictures are fetched and shrunk per call; the folder is always removed. Spend: ≈ $0.01 (result.usd) on the
-// owner's own OpenRouter key (the caller resolves it and checks the guard first).
+// The goldens' reference for the Wan who's-who and body-size calls (workflows-nodes-golden, workflows-parity-golden):
+// Gemini's analysis of one Wan job's clip as the app made it before the workflow llm node, composed from the libs
+// (src/lib/wan/** stays untouched). The clip (one of OUR storage files: media.ts checks before every fetch) is downloaded
+// once into a temp folder, measured (over 14 s → refused BEFORE any Gemini call), inlined from there; pictures are
+// fetched and shrunk per call; the folder is always removed.
 
 import { join } from "node:path";
 import { runAnalysis, type WanMediaLoader } from "@/lib/wan/analyze";
@@ -26,7 +26,7 @@ export async function analyzeOwnClip(job: WanJob, deadlineMs: number, key: strin
     const clipPath = join(dir, "clip");
     await downloadOwnMedia(picUrl(job.clip), clipPath, MAX_CLIP_BYTES, "The clip");
     const seconds = await probeClipSeconds(clipPath);
-    if (clipIsTooLong(seconds)) throw new WanMediaError(`${clipTooLong(seconds)} (trim_clip cuts it.)`);
+    if (clipIsTooLong(seconds)) throw new WanMediaError(`${clipTooLong(seconds)}`);
     const media: WanMediaLoader = (it) => (it.kind === "video" ? prepClipFileForLlm(clipPath, dir) : prepImageForLlm(it.src, it.what));
     const result = await runAnalysis(job, seconds, { media, deadline: deadlineMs, key });
     return { result, seconds };

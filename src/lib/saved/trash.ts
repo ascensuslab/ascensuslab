@@ -1,6 +1,5 @@
 // Trash — the store (docs/SAVED.md "Trash"). SERVER-ONLY. The routes (/api/saved/trash, /api/saved/trash/restore, the
-// Saved tree's count on GET /api/saved/folders) and the MCP tools (list_feed · feed_trash · feed_restore in
-// src/lib/mcp/tools/saved.ts) go through these functions; the words and rules are trashModel.ts's.
+// Saved tree's count on GET /api/saved/folders) go through these functions; the words and rules are trashModel.ts's.
 // Nothing here deletes a row or touches a file (originals are sacred):
 //   trashRows     the owner's rows → generations.trashed_at = now + a POINTER each in the owner's Trash folder
 //                 (saved_folders.system = 'trash', made on first use — once per owner, the unique index); a row already in

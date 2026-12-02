@@ -25,8 +25,7 @@
 //   H  the account menu: "<person> · <account>" + the role in team mode; an individual account as before
 //   I  the actor-site gate: `user.actorId` appears in exactly the files NOTES.md lists (the per-person tables + the actor
 //      resolution); the stamps go through team.ts actorOf
-//   K  the keys are the OWNER's to manage: /api/account/keys' writes 403 a member in words (GET stays); the MCP's key writes
-//      refuse a member's token the same way (list / balance stay); the owner as before
+//   K  the keys are the OWNER's to manage: /api/account/keys' writes 403 a member in words (GET stays); the owner as before
 //   J  the migration: phase-by's header, one transaction, idempotent, the policies by name, acting_account_id, create_member
 //      (modelled on create_client: its checks, service_role only), claim_spend's widened lookup; the rollback keeps the data
 //   L  (TM1e, 2026-11-04 late) personal / team: the seed's workspaces (a person on one team — in personal and in the team —,
@@ -62,7 +61,7 @@
 //   N  (ST1, 2026-11-05) Settings: the Keys box for a member seat (the keys listed; no add / switch / rename / delete; the one
 //      line) and for an owner seat; the key dialog's panel for a member (the line in place of the form) and an owner (→
 //      /settings#keys); SettingsPage's boxes in order with their anchors, both layouts; Costs keeps the spend only. K (ST1
-//      REPIN): isManagerActor is the seat's role alone — an owner seat in a team manages the team's keys (route + MCP)
+//      REPIN): isManagerActor is the seat's role alone — an owner seat in a team manages the team's keys
 //   O  (LG1 §6, 2026-11-05 — Daniel: "the name should be the username that they assign it to them freely, so username can be
 //      changed in settings for your account too") Settings' "Your account": GET / PATCH /api/account/profile through the fake
 //      session — no session → 401 (the body never read); the ACTOR's row (a member seat changes their own, never the team's);
@@ -724,32 +723,6 @@ section("K the keys are the owner's to manage (Fable, 2026-11-04)");
   check("K GET (the states) stays for everyone — the gate sits in the three writes only; /api/account/key-balances (GET) untouched",
     (kr.match(/if \(isManagerActor\(user\)\) return ownerOnly\(\);/g) ?? []).length === 3 && !/isManagerActor/.test(getBody) && !/isManagerActor/.test(src("src/app/api/account/key-balances/route.ts")));
 
-  const A = await import("@/lib/mcp/tools/atlas");
-  let budgetAsked = 0;
-  const guard: Any = { budget: async () => (budgetAsked++, { paused: true, capUsd: null, spentTodayUsd: 0, inFlight: 0, maxInFlight: null }) };
-  const memberCtx: Any = { userId: OWNER, actorId: MEMBER, actorColumns: true, role: "manager", tokenId: "t", tokenName: "golden", admin: {}, guard };
-  const ownerCtx: Any = { ...memberCtx, actorId: OWNER, role: "owner" };
-  const words = async (p: Promise<unknown>) => {
-    try {
-      await p;
-      return "";
-    } catch (e) {
-      return e instanceof Error ? `${e.name}: ${e.message}` : String(e);
-    }
-  };
-  const mw = [
-    await words(A.addAtlasKeyTool(memberCtx, { key: "sk-golden-1234" })),
-    await words(A.renameAtlasKeyTool(memberCtx, { id: "k1", name: "x" })),
-    await words(A.activateAtlasKeyTool(memberCtx, { id: "k1" })),
-    await words(A.removeAtlasKeyTool(memberCtx, { id: "k1", confirm: true })),
-  ];
-  check("K the MCP's add_key / rename_key / activate_key / remove_key through a MEMBER's token → McpRefusal in the same words, before anything is read",
-    mw.every((w) => w === "McpRefusal: Only the owner manages the account's keys.") && budgetAsked === 0, { mw, budgetAsked });
-  const ow = await words(A.addAtlasKeyTool(ownerCtx, { key: "sk-golden-1234" }));
-  check("K the owner's token goes on as before (here: the switched-off agent's words — the next gate)", ow === `McpRefusal: ${A.ATLAS_PAUSED}` && budgetAsked === 1, ow);
-  const at = src("src/lib/mcp/tools/atlas.ts");
-  check("K list_keys / key_balance stay readable: the member gate is in the writes' one guard (assertNotPaused) only",
-    (at.match(/isManagerActor\(ctx\)/g) ?? []).length === 1 && /async function assertNotPaused\(ctx: McpCtx\): Promise<void> \{\n  if \(isManagerActor\(ctx\)\) throw new McpRefusal\(TEAM_COPY\.keysOwnerOnly\);/.test(at));
   // ST1 REPIN (2026-11-05 — Fable: since TM1e the team is its own account nobody signs in as, so "a person who is not the
   // account" made EVERY seat a member and even an owner seat could not add the team's keys): the seat's ROLE alone decides
   check("K isManagerActor: the role alone — member → true; an OWNER SEAT acting in another account (a team) → false; an owner of self, a person with no role (the owner of their own account), null → false",
@@ -758,7 +731,7 @@ section("K the keys are the owner's to manage (Fable, 2026-11-04)");
       !T.isManagerActor({ userId: OWNER }) && !T.isManagerActor(null) && !T.isManagerActor(undefined));
   {
     // ST1: an OWNER SEAT in a team (the team account is its own id; the person is a seat with role owner) passes the keys'
-    // gate — the route and the MCP; a MEMBER seat of the same team is refused
+    // gate (the route); a MEMBER seat of the same team is refused
     const TEAM = "55555555-5555-4555-8555-555555555555";
     const SEAT = "77777777-7777-4777-8777-777777777777";
     const teamProfiles = [
@@ -784,11 +757,6 @@ section("K the keys are the owner's to manage (Fable, 2026-11-04)");
     check("K ST1: an OWNER SEAT in a team passes the keys' gate (POST / PATCH reach the route's own 400 — no provider); a MEMBER seat of that team → 403 in words",
       seatPost.status === 400 && /which provider\?/.test(seatPost.body?.error ?? "") && seatPatch.status === 400 && seatPatch.body?.error !== T.TEAM_COPY.keysOwnerOnly &&
         memberPost.status === 403 && memberPost.body?.error === T.TEAM_COPY.keysOwnerOnly, { seatPost, seatPatch, memberPost });
-    const seatCtx: Any = { ...memberCtx, userId: TEAM, actorId: SEAT, role: "owner" };
-    const before = budgetAsked;
-    const sw = await words(A.addAtlasKeyTool(seatCtx, { key: "sk-golden-1234" }));
-    check("K ST1: an OWNER SEAT's MCP token (acting for the team) passes the member gate — the next gate answers (the switched-off agent's words)",
-      sw === `McpRefusal: ${A.ATLAS_PAUSED}` && budgetAsked === before + 1, sw);
   }
 }
 
@@ -833,6 +801,7 @@ section("I the actor-site gate");
     "src/app/api/agency/oauth/start/route.ts",
     "src/app/api/history/note/route.ts",
     "src/app/api/history/sent/route.ts",
+    "src/app/api/studio/live/route.ts", // MC1: the Studio as Claude sees it is the PERSON's own (values.actor)
     "src/app/api/trending/hub/route.ts",
     "src/app/api/trending/mark/route.ts",
     "src/app/api/workflows/_lib/handlers.ts",
@@ -857,13 +826,9 @@ section("I the actor-site gate");
     ["src/app/api/characters/route.ts", /createCharacter\(createAdminClient\(\), user\.id, fields, actorOf\(user\)\)/],
     ["src/app/api/models/run/route.ts", /const startedBy = actorOf\(user\);/],
     ["src/app/api/workflows/_lib/handlers.ts", /const startedBy = actorOf\(who\);/],
-    ["src/lib/mcp/tools/workflows.ts", /startedBy: actorOf\(ctx\)/],
-    ["src/lib/mcp/tools/models.ts", /startedBy: actorOf\(ctx\)/],
-    ["src/lib/mcp/tools/saved.ts", /const by = actorOf\(ctx\);\n  const db = \(\) => d\.saved\(ctx\.admin, \{ by \}\);/],
-    ["src/lib/mcp/tools/trending.ts", /\(deps\.marks \?\? dbMarks\)\(c\.admin, \{ by: actorOf\(c\) \}\)/],
   ];
   const missing = stamps.filter(([f, re]) => !re.test(src(f))).map(([f]) => f);
-  check("I every actor column is written through team.ts actorOf (null before phase-by): saved · folders · marks · copies · wardrobe · characters · model runs · runs (app + MCP) · the MCP's saves and marks", missing.length === 0, missing);
+  check("I every actor column is written through team.ts actorOf (null before phase-by): saved · folders · marks · copies · wardrobe · characters · model runs · runs", missing.length === 0, missing);
   check("I the stores write the columns only when given: createRun (started_by on the run and its children), dbMarks, copyRun, createCharacter",
     /const rows = by \? \[parent, \.\.\.children\]\.map\(\(r\) => \(\{ \.\.\.r, started_by: by \}\)\) : \[parent, \.\.\.children\];/.test(src("src/lib/workflows/store.ts")) &&
       /const stamp = team\.by \? \{ marked_by: team\.by \} : \{\};/.test(src("src/lib/trending/marks.ts")) && /\.\.\.\(queuedBy \? \{ queued_by: queuedBy \} : \{\}\)/.test(src("src/lib/trending/copyRun.ts")) &&
@@ -2241,9 +2206,8 @@ section("W who did it (WD1, 2026-11-06)");
     /export const ASSET_COLS_BY = `\$\{ASSET_COLS\}, added_by`;/.test(cs) && (cs.match(/withAddedBy\(\(cols\) =>/g) ?? []).length === 2 &&
       /\.\.\.\(stamp \? \{ added_by: stamp \} : \{\}\),/.test(cs) && /\.select\(`\$\{stamp \? ASSET_COLS_BY : ASSET_COLS\}\$\{slotCols\}`\)/.test(cs) && /stamp = null;\s*return insertOnce\(isDefault\);/.test(cs) &&
       /if \(ADDED_BY_PART\.test\(said\)\) return new CharactersDbError\(ADDED_BY_MIGRATION\);/.test(cs));
-  check("W the stamps go through actorOf: the assets route (the signed-in person), the MCP's character_asset_add and character_create (the token's person)",
-    /addedBy: actorOf\(user\),/.test(src("src/app/api/characters/assets/route.ts")) && /addedBy: actorOf\(ctx\),/.test(src("src/lib/mcp/tools/manage.ts")) &&
-      /createCharacter\(ctx\.admin, ctx\.userId, fields, actorOf\(ctx\)\)/.test(src("src/lib/mcp/tools/manage.ts")));
+  check("W the stamps go through actorOf: the assets route (the signed-in person)",
+    /addedBy: actorOf\(user\),/.test(src("src/app/api/characters/assets/route.ts")));
   const sql = src("supabase/phase-cd-character-assets-added-by.sql");
   const back = src("supabase/phase-cd-character-assets-added-by-rollback.sql");
   const body = sql.replace(/^--.*$/gm, "");
@@ -2398,8 +2362,8 @@ section("X the event log + Settings › Activity (WD1 parts 6 + 7, 2026-11-06)")
     ]), sink);
   check("X … the answers byte-identical to an unwrapped server (the read, the write, the refusal, the throw)", JSON.stringify(wrapped) === JSON.stringify(plain), { wrapped, plain });
   const svSrc = src("src/lib/mcp/server.ts");
-  check("X buildServer wraps registerTool once, BEFORE every group registers (the annotation decides, never the group)",
-    /logToolCalls\(server, ctx\);\n  registerBudget\(server, ctx\);/.test(svSrc) && (svSrc.match(/logToolCalls\(server, ctx\)/g) ?? []).length === 1 && /config\?\.annotations\?\.readOnlyHint === true/.test(svSrc));
+  check("X buildServer wraps registerTool once, BEFORE the tools register (the annotation decides)",
+    /logToolCalls\(server, ctx\);\n  registerStudio\(server, ctx\);/.test(svSrc) && (svSrc.match(/logToolCalls\(server, ctx\)/g) ?? []).length === 1 && /config\?\.annotations\?\.readOnlyHint === true/.test(svSrc));
   EV.setEventDeps(null);
 
   // GET /api/account/events
@@ -2452,10 +2416,6 @@ section("X the event log + Settings › Activity (WD1 parts 6 + 7, 2026-11-06)")
       "daniel · 5 Nov 14:02 · Generated a video · connector", "daniel · 5 Nov 14:02 · Added a picture to the Library · connector", "daniel · 5 Nov 14:02 · Deleted a character · connector · failed",
       "daniel · 5 Nov 14:02 · POST /api/brand-new", "someone · 5 Nov 14:02 · Added a picture to the Library", "someone · 5 Nov 14:02 · Added a picture to the Library",
     ]) && !line({}).includes(CID));
-  const built = SV.buildServer({ userId: OWNER, tokenId: "t", tokenName: "n", admin: {} as SupabaseClient, guard: {} } as never) as unknown as { _registeredTools: Record<string, { annotations?: { readOnlyHint?: boolean } }> };
-  const loggedTools = Object.entries(built._registeredTools).filter(([n, t]) => !t.annotations?.readOnlyHint && !EV.MCP_NOT_LOGGED.includes(n)).map(([n]) => n).sort();
-  check("X every MCP tool the log records has words — exactly the 84 tools minus the read-only ones and reconcile / presign_upload (50)",
-    Object.keys(built._registeredTools).length === 84 && loggedTools.length === 50 && eq(loggedTools, Object.keys(AW.MCP_WORDS).sort()), { missing: loggedTools.filter((n) => !AW.MCP_WORDS[n]), extra: Object.keys(AW.MCP_WORDS).filter((n) => !loggedTools.includes(n)) });
   // every gated write route the app has gets words (the route files read: their mutating exports, [id] / [handle] as ids)
   const routeFiles: string[] = [];
   const walkR = (dir: string) => {

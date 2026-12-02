@@ -5,14 +5,13 @@ import { TrendingSourceError } from "@/lib/trending/errors";
 import { getSource, usesStore } from "@/lib/trending/source";
 import { ITEM_ID_RE } from "@/lib/trending/shape";
 import { dbMarks } from "@/lib/trending/marks";
-import { copyItemMedia } from "@/lib/trending/copy";
-import { markDone } from "@/lib/mcp/tools/trending";
+import { markDone } from "@/lib/trending/markDone";
 import { McpRefusal } from "@/lib/mcp/types";
 import { hubCall, markTrend, storedRowWriter, type MarkAction } from "@/lib/trending/hub";
 import { isHubConnected } from "@/lib/trending/hubConnections";
 import { actorOf } from "@/lib/team";
 
-// The lightbox's For row — the MCP's own writers, called in-process:
+// The lightbox's For row (src/lib/trending/hub.ts markTrend → markDone.ts):
 //   POST { id, character_id, action: "done" | "undo" }   our Done mark for the character (source_marks + the agency's
 //                                                        models_done mirror)
 //   POST { id, action: "retire" | "unretire" }           the agency's status (done = retired for every model; todo again)
@@ -41,7 +40,6 @@ export async function POST(req: NextRequest) {
     const out = await markTrend(
       {
         source: getSource,
-        copy: copyItemMedia,
         marks: dbMarks(admin, { by: actorOf(user) }),
         markDone,
         connected: (uid) => isHubConnected(admin, uid),

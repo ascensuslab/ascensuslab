@@ -5,7 +5,7 @@
 // bits stay secret) for the Claude connector box's masked URL (Settings). Every MCP request re-reads its row, so a revoke, a
 // pause or a deactivated account takes effect on the very next request.
 // Server only (the service-role client). Every function takes the admin client last; absent = a new one
-// (scripts/mcp-golden.mts passes a fake).
+// (a golden passes a fake).
 import { createHash, randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/server";

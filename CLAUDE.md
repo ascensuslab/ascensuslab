@@ -94,7 +94,7 @@ into files).
 ## Contracts (where the detail lives)
 `docs/DESIGN.md` (the design kit — corners, heights, the title row, colours: every page, DS1) · `docs/WORKFLOWS.md` + `WORKFLOWS_RAW.md` (the engine, the nodes, the built-ins) · `docs/WORKER.md` (Trigger.dev) ·
 `docs/MODELS.md` (the model catalog, the Playground) · `docs/TRENDING.md` (Adam's feed, the store) · `docs/SAVED.md` ·
-`docs/STUDIO.md` · `docs/MCP.md` + `MCP_CHEATSHEET.md` (the connector, 84 tools) · `docs/PROVIDER_KEYS.md` (per-user keys,
+`docs/STUDIO.md` · `docs/MCP.md` (the connector: Claude sees the Studio and writes its prompt, MC1) · `docs/PROVIDER_KEYS.md` (per-user keys,
 slice PK1, live) · `docs/BRAND.md` (the brand settings, "Switching in place", "The mark") · `docs/CREDITS.md` ·
 `docs/TO_IMPLEMENT.md` (parked items) · `docs/CHANGELOG.md` · `archive/` (frozen history; never edit). Image (Qwen 2.1 swap):
 `docs/SWAP_QWEN21.md`, `docs/SWAP_PROMPT.md`; the worker repo `~/Projects/qwen21-bfs-worker`. Character reference

@@ -1,4 +1,4 @@
-// The MCP route's HTTP plumbing (src/app/api/mcp/[token]/route.ts), apart so scripts/mcp-golden.mts drives the
+// The MCP route's HTTP plumbing (src/app/api/mcp/[token]/route.ts), apart so a golden can drive the
 // same code: STATELESS Streamable HTTP — every POST gets a fresh McpServer and a fresh transport (no session id,
 // JSON answers instead of an SSE stream: nothing lingers on a Vercel function), closed once the answer is built.
 // GET (the optional server→client SSE stream) and DELETE (ending a session) have nothing to do here → 405,

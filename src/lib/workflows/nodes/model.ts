@@ -37,7 +37,7 @@ import { RUN_WORDS, startModelRun } from "@/lib/models/run";
 import { readRunParams, type CatalogModel, type ModelEstimate } from "@/lib/models/types";
 import { estimateUsd } from "@/lib/models/validate";
 import { MODEL_RUN_TIMEOUT_MS } from "@/lib/wanSettle";
-import { agentModelId, catalogModelId, noProvider } from "@/lib/mcp/tools/read";
+import { agentModelId, catalogModelId, noProvider } from "@/lib/noProvider";
 import { generationIdFor } from "@/lib/workflows/ids";
 import { isOwnStorageUrl } from "@/lib/media";
 import { posterUrlOf } from "@/lib/poster";

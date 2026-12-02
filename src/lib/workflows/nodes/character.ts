@@ -1,6 +1,6 @@
 // Workflows node `character` (docs/WORKFLOWS.md §4 NN, 2026-10-07) — instant, free, reads only: 1–3 of the user's
-// characters (+ the clip, the background, the labelled references, the texts) → the Wan job, through the SAME builder
-// the MCP's generate_video / write_video_prompt use (buildWanJob, src/lib/mcp/wanJobBuild.ts — characterToWan on the
+// characters (+ the clip, the background, the labelled references, the texts) → the Wan job, through the builder
+// (buildWanJob, src/lib/workflows/wanJobBuild.ts — characterToWan on the
 // character's ★ default face / body / expression sheet or the per-role picks, the outfit (absent = the character's
 // default, null = none), the wardrobe background, readWanProps' references, the character's saved notes / extra when
 // blank, readWanJob + checkJob). One build per person (buildWanJob takes one); the people are joined in order, the
@@ -54,7 +54,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { EXTRA_ROLE, assetById, assetByUrl, extraLabelOf, pickAsset, type AssetConsumer, type PickRule } from "@/lib/characters";
 import { charactersDbError, getCharacterForUser, readUuid } from "@/lib/charactersServer";
-import { buildWanJob, isUserFile, type WanJobInput } from "@/lib/mcp/wanJobBuild";
+import { buildWanJob, isUserFile, type WanJobInput } from "@/lib/workflows/wanJobBuild";
 import { ownerSetOf } from "@/lib/storageOwners";
 import { MAX_PEOPLE, PROP_LABEL_ERROR, checkJob, propLabelOk, uploads } from "@/lib/wan/compose";
 import { CLIP_MISSING, readWanJob } from "@/lib/wan/request";

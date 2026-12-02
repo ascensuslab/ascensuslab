@@ -483,8 +483,8 @@ let A1 = "", A2 = "", O1 = "", R1 = "", THEIRS = "";
     eq(P.providersOfRun(BUILTINS.video.steps, { analyze: false }), ["atlas"]) && eq(P.providersOfRun(BUILTINS.video.steps, { analyze: true }), ["atlas", "openrouter"]) &&
     eq(P.providersOfRun(BUILTINS.image.steps, {}), ["openrouter", "runpod"]));
 
-  // F4 the words: noKeysText, its sentence kept through the engine's scrub; the MCP's words per provider
-  const { clean } = await import("@/lib/mcp/tools/workflows");
+  // F4 the words: noKeysText, its sentence kept through the engine's scrub
+  const { clean } = await import("@/lib/noProvider");
   const one = P.noKeysText(["openrouter"]);
   const two = P.noKeysText(["runpod", "atlas"]);
   check("F4 noKeysText: one provider · several (registry order); [] → \"\"",
@@ -492,11 +492,6 @@ let A1 = "", A2 = "", O1 = "", R1 = "", THEIRS = "";
   check("F4 the engine's scrub keeps the no-key sentence and still takes the names out of everything else",
     clean(`${one} Nothing was run.`) === `${one} Nothing was run.` && clean(`${two} The Atlas Cloud call via OpenRouter on RunPod failed.`).startsWith(two) &&
     !/atlas|openrouter|runpod/i.test(clean(`${two} The Atlas Cloud call via OpenRouter on RunPod failed.`).replace(two, "")), clean(`${two} The Atlas Cloud call via OpenRouter on RunPod failed.`));
-  const KW = await import("@/lib/mcp/keyWords");
-  check("F4 the MCP's words: no_key (the media key — unnamed) · no_openrouter_key · no_runpod_key, by code or provider",
-    KW.noKeyWords("no_atlas_key") === KW.NO_ATLAS_KEY_WORDS && /^no_key: /.test(KW.NO_ATLAS_KEY_WORDS) && !/atlas/i.test(KW.NO_ATLAS_KEY_WORDS) &&
-    KW.noKeyWords("no_openrouter_key") === KW.NO_OPENROUTER_KEY_WORDS && KW.noKeyWords("runpod") === KW.NO_RUNPOD_KEY_WORDS && KW.noKeyWords("whatever") === KW.NO_ATLAS_KEY_WORDS &&
-    KW.missingKeysWords(["openrouter", "runpod"]) === `${KW.NO_OPENROUTER_KEY_WORDS}\n${KW.NO_RUNPOD_KEY_WORDS}`);
 
   // F5 the Run popover's gate (runSheetView): the providers the steps bill that have no usable key in the shell's states
   const RS = await import("@/components/run/runSheetView");
@@ -566,9 +561,9 @@ let A1 = "", A2 = "", O1 = "", R1 = "", THEIRS = "";
   walk(join(ROOT, "src"));
   const oldReads = files.filter((f) => /from\(\s*["'`]atlas_keys["'`]\s*\)|["'`]atlas_keys["'`]/.test(readFileSync(f, "utf8")));
   check("E no code in src/ names the table atlas_keys as a string (it reads provider_keys)", oldReads.length === 0, oldReads.map((f) => f.slice(ROOT.length)));
-  const FAKES = ["models-run-golden", "carousel-bulk-golden", "mcp-act-golden", "upscale-golden", "mcp-models-golden", "workflows-nodes-golden", "mcp-carousel-golden", "mcp-manage-golden", "workflows-parity-golden", "carousel-golden"];
+  const FAKES = ["models-run-golden", "carousel-bulk-golden", "upscale-golden", "workflows-nodes-golden", "workflows-parity-golden", "carousel-golden"];
   const fakeText = FAKES.map((f) => readFileSync(join(ROOT, "scripts", `${f}.mts`), "utf8"));
-  check("E the ten golden fakes: no atlas_keys left, every one keyed on provider_keys",
+  check("E the six golden fakes: no atlas_keys left, every one keyed on provider_keys",
     fakeText.every((t) => !t.includes("atlas_keys") && t.includes("provider_keys")), FAKES.filter((_, i) => fakeText[i].includes("atlas_keys")));
   check("E the seeded key rows carry a provider (atlas by default)", fakeText.filter((t) => t.includes("function keyRow")).every((t) => /provider: "atlas", name: "Test key"|provider = "atlas"/.test(t)));
   const sql = readFileSync(join(ROOT, "supabase", "phase-bs-provider-keys.sql"), "utf8");

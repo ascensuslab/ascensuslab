@@ -9,7 +9,7 @@
 //   the model a version belongs to (groupKeyOf / modelNameOf / versionLabelOf / versionsOf): "Wan 3.0 Prime" and its
 //     versions "Image to video · Reference to video · Text to video" (the catalog's twins: the same id but its last part);
 //   the id the product shows and hands to the agent (displayIdOf / entryOfDisplayId): the catalog's id, except the
-//     provider's own models, which read "<brand>/…", the spelling the agent's tools accept (src/lib/mcp/tools/read.ts
+//     provider's own models, which read "<brand>/…", the spelling the agent's tools accept (src/lib/noProvider.ts
 //     agentModelId; the provider is never named);
 //   the account's use (usedCountsOf: how many of its workflows call the model); catalogIdOfRow (which catalog model made
 //     a generations row, so the tile can show the account's own still); the filters, their counts, the order, the grid

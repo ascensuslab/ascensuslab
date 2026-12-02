@@ -9,18 +9,14 @@
 // off) — the character's `agency_names`, else its own name, matched case-insensitively against the item's models so the
 // agency's spelling is kept. The agency's answer rides in an `agency` field and never fails the call. done_for = our
 // marks ∪ the characters whose agency name (or name) is in the item's models_done.
-// The store is an interface (MarksStore) so the MCP golden runs it in memory; dbMarks(admin) is the real one.
+// The store is an interface (MarksStore) so a golden runs it in memory; dbMarks(admin) is the real one.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { HANDLE_RE, ITEM_ID_RE, NETWORK_RE } from "@/lib/trending/shape";
 import type { TrendingItem } from "@/lib/trending/types";
 
 type Obj = Record<string, unknown>;
-const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 
 export const MARKS_MIGRATION = "run supabase/phase-as-source-marks.sql";
-/** a post id as the networks spell them (Instagram shortcodes, TikTok digits, a local file's own name) */
-export const POST_ID_RE = /^[A-Za-z0-9._:-]{1,200}$/;
 
 export type MarkRow = {
   user_id: string;
@@ -36,7 +32,7 @@ export type MarkRow = {
 /** agency_names: null = the column is missing → the name stands in; [] = the agency knows it by none */
 export type MarkCharacter = { id: string; name: string; agency_names: string[] | null };
 
-/** what mark_done / unmark_done / the lists reach the table through (the golden passes an in-memory one) */
+/** what markDone (markDone.ts) and the lists reach the table through (the golden passes an in-memory one) */
 export type MarksStore = {
   /** the user's marks on any of these keys */
   read(userId: string, keys: string[]): Promise<MarkRow[]>;
@@ -46,32 +42,7 @@ export type MarksStore = {
   remove(userId: string, key: string, characterId: string): Promise<boolean>;
   /** the user's characters: id, name, agency_names (null = the column is not there yet, or none) */
   characters(userId: string): Promise<MarkCharacter[]>;
-  /** the id is one of the user's workflow runs or jobs */
-  ownsRun(userId: string, id: string): Promise<boolean>;
 };
-
-export type MarkSource =
-  | { kind: "post"; key: string; network: string; post_id: string; handle: string | null }
-  | { kind: "trending"; trending_id: string };
-
-/** the `source` argument → which source, or the refusal in words */
-export function readMarkSource(v: unknown): MarkSource | { error: string } {
-  if (!isObj(v)) return { error: "source must be { trending_id } or { handle, network, post_id }." };
-  const tid = typeof v.trending_id === "string" ? v.trending_id.trim() : "";
-  const hasPost = v.post_id !== undefined || v.network !== undefined || v.handle !== undefined;
-  if (tid && hasPost) return { error: "Give source as ONE of { trending_id } or { handle, network, post_id } — not both." };
-  if (tid) {
-    if (!ITEM_ID_RE.test(tid)) return { error: "source.trending_id is not an item id (list_trending / list_profile_library give them)." };
-    return { kind: "trending", trending_id: tid };
-  }
-  const network = typeof v.network === "string" ? v.network.trim().toLowerCase() : "";
-  const postId = typeof v.post_id === "string" ? v.post_id.trim() : "";
-  const handle = typeof v.handle === "string" ? v.handle.trim().replace(/^@/, "") : "";
-  if (!NETWORK_RE.test(network)) return { error: 'source.network must be a network name, e.g. "instagram", "tiktok" (or "local" for a file of your own).' };
-  if (!POST_ID_RE.test(postId)) return { error: "source.post_id must be the post's id (its shortcode or number; letters, digits, . _ : -; ≤ 200)." };
-  if (handle && !HANDLE_RE.test(handle)) return { error: "source.handle is not valid: letters, digits, . _ - (1–64), with or without the @." };
-  return { kind: "post", key: postKey(network, postId), network, post_id: postId, handle: handle || null };
-}
 
 export const postKey = (network: string, postId: string): string => `post:${network.toLowerCase()}:${postId}`;
 export const trendingKey = (id: string): string => `trending:${id}`;
@@ -155,7 +126,6 @@ export function agencyNameFor(c: MarkCharacter, item: Pick<TrendingItem, "models
 // ── the real store ──
 const MISSING = new Set(["42P01", "PGRST205", "42703", "PGRST204"]);
 const MARK_COLS = "user_id, source_key, character_id, handle, network, post_id, trending_id, run_id, marked_at";
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function dbError(e: { code?: string | null; message: string }): Error {
   return new Error(MISSING.has(e.code ?? "") && /source_marks/.test(e.message) ? MARKS_MIGRATION : e.message);
@@ -208,16 +178,6 @@ export function dbMarks(admin: SupabaseClient, team: { by?: string | null } = {}
         // the column there: its list ([] when null); not there: null (the name stands in)
         agency_names: "agency_names" in r ? (Array.isArray(r.agency_names) ? r.agency_names.filter((n): n is string => typeof n === "string") : []) : null,
       }));
-    },
-    async ownsRun(userId, id) {
-      if (!UUID_RE.test(id)) return false;
-      const lower = id.toLowerCase();
-      for (const table of ["workflow_runs", "generations"]) {
-        const { data, error } = await admin.from(table).select("id").eq("id", lower).eq("user_id", userId).maybeSingle();
-        if (error) throw new Error(error.message);
-        if (data) return true;
-      }
-      return false;
     },
   };
 }

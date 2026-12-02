@@ -1,4 +1,4 @@
-// The Wan job ONE MCP tool call makes, server-side: what the browser's applyCharacter (useWanVideo.ts) does in the
+// The Wan job a workflow character node makes (nodes/character.ts), server-side: what the browser's applyCharacter (useWanVideo.ts) does in the
 // Studio, on the batch-wan snapshot path (src/app/api/bulk/batch-wan/route.ts: characterToWan + the wardrobe reads +
 // readWanProps + checkJob). SERVER ONLY; reads only — nothing is written, nothing is spent.
 //
@@ -6,41 +6,39 @@
 //   • the clip: one of the user's OWN files on our storage (ownStoragePathError — <root>/<user id>/…, root ∈
 //     uploads | generations | characters | wardrobe; no query, no "..") — never a foreign URL in the job;
 //     "own" = under the account's id or one of its OWNER-ID SET (`ownerIds`, a 4th parameter from the
-//     caller's ctx — never part of WanJobInput, the MCP's args shape: storageOwners.ts); every DB read stays `userId`'s;
+//     caller — never part of WanJobInput: storageOwners.ts); every DB read stays `userId`'s;
 //   • the character: one of the user's (getCharacterForUser) → characterToWan: its ★ default face / body /
 //     expression sheet, the outfit (`outfit_id` absent = the character's default outfit, null = none, an id =
 //     a wardrobe outfit of the user's), the background (`background_id` absent / null = none, an id = a
 //     wardrobe background of the user's) — batch-wan's rules and words;
 //   • `ref_assets` {face?, body?, expressions?}: per role an id of ANY of the user's character pictures (this
 //     character's first, then one read of character_assets), or a URL of one of the user's own files (e.g. a finished
-//     generate_image output) — instead of the ★ default; a face picked for a character without one stands in for the
+//     generation) — instead of the ★ default; a face picked for a character without one stands in for the
 //     missing default;
 //   • `misc` [{url, label}] = the labelled references (props): readWanProps' rules (≤ 6, a label of 1–120
 //     characters on one line, no @) + each url one of the user's own files;
 //   • the texts as applyCharacter fills them: `notes` (for Gemini) / `extra` (appended to the prompt) blank or
 //     absent = the character's saved ones; describe = the character's saved setting;
 //   • then readWanJob (the routes' reader: own-storage URLs, lengths) and checkJob (≤ 10 pictures, …).
-// `references`: the pictures the job carries, as the row records them (params.references — get_job): Subject 1's face /
+// `references`: the pictures the job carries, as the row records them (params.references): Subject 1's face /
 // body / expression sheet { assetId (the picked id, the ★ default's, null for a picture given by URL), url }, the
 // outfit { id, name, url }, the labelled props { url, label }.
 // A role nobody picked gets pickAsset's picture for the consumer (`use`: the workflow character node passes the paid
-// step it feeds; absent = the Wan model this builder makes jobs for — the MCP's generate_video / write_video_prompt) —
+// step it feeds; absent = the Wan model, WAN_CONSUMER) —
 // the picture tagged with the model, else with "video", else the ★ default. Each reference says which picture won and
 // why: { assetId, url, for_use, rule } (rule picked · model · kind · default).
 // Every problem the caller can fix is a BLOCKER (all of them, in words — the job is not sent while there is
 // one); a database failure throws (CharactersDbError / WardrobeDbError: "run supabase/…sql").
-// The job's clip is the URL as given (trimming is the caller's: generate_video's `trim`).
+// The job's clip is the URL as given (trimming is the caller's).
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { z } from "zod";
-import { BRAND } from "@/lib/brand";
 import {
   CHARACTER_ROLES, FOR_USE_ANY, JOB_ROLES, characterToWan, defaultAsset, forUseOf, pickAsset,
   type AssetConsumer, type CharacterAsset, type CharacterWithAssets, type JobRole, type PickRule,
 } from "@/lib/characters";
 import { ASSET_COLS, charactersDbError, getCharacterForUser, readUuid } from "@/lib/charactersServer";
 import { ownStoragePathError } from "@/lib/upscaleStart";
-import { checkJob, CLIP_MAX_SECONDS, MAX_IMAGES, MAX_PROPS, MAX_PROP_LABEL } from "@/lib/wan/compose";
+import { checkJob } from "@/lib/wan/compose";
 import { CLIP_MISSING, readWanJob, readWanProps } from "@/lib/wan/request";
 import { WanJobError, hasPic, picUrl, type WanCharacter, type WanJob, type WanPic } from "@/lib/wan/types";
 import type { JobReferencePicture, JobReferences } from "@/lib/workflows/types";
@@ -251,65 +249,3 @@ export async function buildWanJob(admin: SupabaseClient, userId: string, input: 
   if (props?.length) references.props = props.map((p) => ({ url: p.url, label: p.label }));
   return { job: clean.ok ? clean.job : job, characterId: character?.id ?? "", blockers: [...new Set(blockers)], references };
 }
-
-// ── the shared input schema (generate_video here; write_video_prompt may import it) ──
-const ID = "an id (UUID)";
-export const wanJobFields = {
-  clip_url: z
-    .string()
-    .describe(
-      `The source clip whose person is replaced: an mp4 / mov / webm that is one of YOUR files on our storage `
-        + `(${BRAND.storageUrl}/uploads/<you>/…, …/generations/<you>/…, …/characters/<you>/…). A trending reel must be `
-        + `copied first: copy_trending_media returns its URL. Wan reads at most ${CLIP_MAX_SECONDS} s of clip.`,
-    ),
-  character_id: z
-    .string()
-    .describe(`The character who replaces the person in the clip: ${ID} from list_characters. Per role its picture tagged for_use with the Wan model, else "video", else its ★ default is used — unless ref_assets picks others.`),
-  outfit_id: z
-    .string()
-    .nullable()
-    .optional()
-    .describe(`Omit = the character's default outfit; null = no outfit (the clip's clothes stay); ${ID} = a wardrobe outfit (list_wardrobe kind "outfit", or one kept with save_to_wardrobe).`),
-  background_id: z
-    .string()
-    .nullable()
-    .optional()
-    .describe(`Omit or null = the clip's background stays; ${ID} = a wardrobe background (list_wardrobe kind "background").`),
-  misc: z
-    .array(
-      z.object({
-        url: z.string().describe("The picture: one of your own files — a wardrobe Misc item's url (list_wardrobe kind \"misc\"), a finished generate_image output (get_job → images), an upload."),
-        label: z.string().describe(`What it is, as the prompt names it: 1–${MAX_PROP_LABEL} characters, one line, no "@". Example: "the red Porsche".`),
-      }),
-    )
-    .optional()
-    .describe(
-      `Extra labelled reference pictures Wan keeps exactly as pictured (a car, a handbag, a product, a pose made with generate_image). `
-        + `The character's own extras (list_characters → assets.extra: a sheet, an angle, a tattoo) go here too, by their url with their label — to Wan an extra IS a labelled reference. `
-        + `At most ${MAX_PROPS}; the whole job takes at most ${MAX_IMAGES} pictures (face, body, expression sheet, outfit and background count too).`,
-    ),
-  notes: z
-    .string()
-    .optional()
-    .describe(
-      "What the Gemini analysis should make happen or keep (it writes the prompt from the owner's templates), "
-        + "e.g. \"she lifts the coffee cup with her left hand; keep the neon sign\". "
-        + "Omit or blank = the character's saved notes. At most 10,000 characters.",
-    ),
-  extra: z
-    .string()
-    .optional()
-    .describe("A short extra instruction added to the prompt as written, e.g. \"soft natural daylight\". Omit or blank = the character's saved one. At most 10,000 characters."),
-  ref_assets: z
-    .object({
-      face: z.string().optional(),
-      body: z.string().optional(),
-      expressions: z.string().optional(),
-    })
-    .optional()
-    .describe(
-      "The picture per slot (any of hers) instead of the ★ defaults: a slot is a position, not a kind — any picture of the character's (list_characters → assets: "
-        + "a face, a body, an expression sheet or one of her extras, e.g. her full sheet as the face) by its id, or the URL of one of your own files (e.g. a finished generate_image output). "
-        + "The face is required. Omit a slot = the picture tagged for_use with the Wan model, else \"video\", else its ★ default.",
-    ),
-};

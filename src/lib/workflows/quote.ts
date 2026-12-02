@@ -22,7 +22,7 @@ import type { AtlasQuote } from "@/lib/atlas";
 import { getActiveAtlasKey } from "@/lib/atlasKeyStore";
 import { quoteEstimate } from "@/lib/models/quote";
 import type { CatalogModel, ModelEstimate } from "@/lib/models/types";
-import { noProvider } from "@/lib/mcp/tools/read";
+import { noProvider } from "@/lib/noProvider";
 import { modelEstimateParts } from "./nodes/model";
 import { partialFields, runEstimateText } from "./estimate";
 import { parseRef } from "./types";

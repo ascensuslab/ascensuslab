@@ -889,7 +889,7 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
     reset();
     r = await read(runReq(ref, { inputs: { clip: CLIP, character: ELENA }, dryRun: true }));
     check(`F a saved workflow (${ref === MINE_ID ? "by id" : ref}) → 400 SAVED_NO_RUN, nothing read or created`,
-      r.status === 400 && r.body.error === "Saved workflows no longer run. Use a Studio mode or a recipe (list_recipes)." && !has("resolve:") && calls.create.length === 0, r.body);
+      r.status === 400 && r.body.error === "Saved workflows no longer run. Use a Studio mode or a recipe." && !has("resolve:") && calls.create.length === 0, r.body);
   }
 }
 
@@ -1307,8 +1307,7 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
 }
 
 // ── CA (the Studio's Carousel page through the run route, slice ST2) — removed by CB1 (2026-12-01) with the page (the owner
-// chose Drop it, 12-01 15:15Z): its body builders went with it. builtin:carousel itself stays (the MCP's generate_carousel:
-// scripts/mcp-carousel-golden.mts).
+// chose Drop it, 12-01 15:15Z): its body builders went with it. builtin:carousel itself stays.
 
 // ── IM the Studio's Image mode through the run route (slice ST3) + Video's props / background (its scope extension) ──
 {
