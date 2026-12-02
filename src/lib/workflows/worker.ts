@@ -94,12 +94,15 @@ export function runMachine(params: unknown): RunMachine | undefined {
 }
 
 /** Wake the run's task at `at` (epoch ms; absent / past = now). See the header. Never throws. `machine`: the run's
- *  (runMachine(run.params)) — every wake of a run asks for the same one; absent = the task's default. */
-export async function wakeRun(runId: string, userId: string, at?: number | null, machine?: RunMachine): Promise<WakeResult> {
+ *  (runMachine(run.params)) — every wake of a run asks for the same one; absent = the task's default. `event`: a wake
+ *  for one outside event (the settle hook: `settle:<step id>:<attempt>`) keys on that event instead of the minute — a
+ *  step that settles in the same minute as the run's last wake was otherwise swallowed by that wake's key, and the run
+ *  sat until its own 60 s poll (12-01: a 5 s cut-out took 40–80 s). */
+export async function wakeRun(runId: string, userId: string, at?: number | null, machine?: RunMachine, event?: string): Promise<WakeResult> {
   if (workerRunId() === runId) return { mode: "self" };
   const d = deps();
   const now = d.now();
-  const key = wakeKey(runId, at, now);
+  const key = event ? `${runId}:${event}` : wakeKey(runId, at, now);
   const later = typeof at === "number" && Number.isFinite(at) && at > now + 1_000;
   try {
     const h = await d.trigger(WORKER_TASK_ID, { runId, userId }, {
