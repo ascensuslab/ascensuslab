@@ -8,7 +8,7 @@
 // Version 4 (CB4, 2026-12-02 — the owner's 2×2 grid, docs/carousel/C-grid-2x2.md): two more inputs, `grid` (grids of
 // four, 0–3; 0 = none, the default) and `bust` (her "Bust, clothes grey" extra), and the grid's branch, skipped (`when`)
 // without a grid: gridRefs (character: her face and that extra) → gridReading (script: the pictures and the reading
-// request) → gridRead "Read for the grid" (llm, Gemini 3.8 Flash at 0.4, strict "grid_reading") → gridPlan (script: the
+// request) → gridRead "Grid meta prompt" (llm, Gemini 3.8 Flash at 0.4, strict "grid_reading") → gridPlan (script: the
 // grid prompt, one item per grid) → grid (model Nano Banana 2 at 4k, 3:4, map) → split (media: the grids, each cut into
 // its four panels — a plain crop, lossless PNGs; four per grid in order). The slides' branch is skipped (`when`) for a plan with no style (Grid
 // alone). Every grid step skips on a failure (onError: skip), so the slides made stay. The slides keep 1k (one place:
@@ -146,7 +146,7 @@ export const definition: WorkflowDefinition = {
     {
       // each grid step after the pictures runs on the step before it: her bust missing → the pictures step says why,
       // and the paid reading, the grid and the cut are never sent
-      key: "gridRead", kind: "llm", title: "Read for the grid", when: "$steps.gridReading.outputs.parts",
+      key: "gridRead", kind: "llm", title: "Grid meta prompt", when: "$steps.gridReading.outputs.parts",
       with: {
         model: MODELS.carouselRead,
         parts: "$steps.gridReading.outputs.parts",
@@ -173,7 +173,7 @@ export const definition: WorkflowDefinition = {
       onError: "skip",
     },
     {
-      key: "grid", kind: "model", title: "Nano Banana 2 · 4K grid", when: "$steps.gridPlan.outputs.grids",
+      key: "grid", kind: "model", title: "Grid", when: "$steps.gridPlan.outputs.grids",
       map: "$steps.gridPlan.outputs.grids",
       expect: "$inputs.grid",
       with: {
@@ -197,7 +197,7 @@ export const definition: WorkflowDefinition = {
       concurrency: GRID_MAX,
     },
     {
-      key: "split", kind: "media", title: "Cut the grids into four", when: "$steps.grid.outputs.image",
+      key: "split", kind: "media", title: "Cut into 4", when: "$steps.grid.outputs.image",
       with: { op: "split", grids: "$steps.grid.outputs.image" },
       onError: "skip",
     },
