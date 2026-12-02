@@ -60,6 +60,10 @@
   font:inherit;font-size:12px;line-height:1.35;color:var(--m-mute);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;cursor:pointer}
 .cp-slot .w:not(:disabled):hover{background:var(--m-glass-2);color:var(--m-ink)}
 .cp-slot .w:disabled{cursor:default;border-color:var(--m-edge)}
+/* TR2: a waiting tile — one on its way into the place */
+.cp-slot.busy .w{border-style:solid;border-color:var(--m-edge-2);background:var(--m-glass-2);color:var(--m-ink);animation:cp-wait 1.4s ease-in-out infinite}
+@keyframes cp-wait{50%{opacity:.55}}
+@media (prefers-reduced-motion:reduce){.cp-slot.busy .w{animation:none}}
 .cp-slot.add .w{color:var(--m-ink)}
 .cp-slot.add .w svg{color:var(--m-mute)}
 .cp-slot .w .c{font-size:11.5px;color:var(--m-mute);font-variant-numeric:tabular-nums}

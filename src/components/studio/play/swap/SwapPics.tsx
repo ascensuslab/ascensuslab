@@ -29,13 +29,15 @@ export function useHerDrops(on: boolean, put: (k: keyof HerThree, url: string) =
   return { face: useBarPlace(place("face")), bust: useBarPlace(place("bust")), body: useBarPlace(place("body")) };
 }
 
-export function SwapPics({ video, herName, items, seconds, max, her, swapped, herFor, ready, herOver, onAdd, onOpen, onRemove, onFrame, onPickHer, onHer, onHerSet }: {
+export function SwapPics({ video, herName, items, incoming = 0, seconds, max, her, swapped, herFor, ready, herOver, onAdd, onOpen, onRemove, onFrame, onPickHer, onHer, onHerSet }: {
   /** the Video Studio's: reels in the place */
   video: boolean;
   /** the character's name, for her group's title */
   herName?: string | null;
   /** BK1: the pictures (or reels) in the place, in order — one run each */
   items: readonly StudioPic[];
+  /** TR2: how many are being brought over into the place now (a waiting tile each, after the ones in it) */
+  incoming?: number;
   /** a reel's length */
   seconds: (url: string) => number | null;
   /** the most the place takes */
@@ -81,6 +83,17 @@ export function SwapPics({ video, herName, items, seconds, max, her, swapped, he
       onBack: null,
     };
   });
+  const waiting = Array.from({ length: incoming }, (_, i): PicSlot => ({
+    key: `place:incoming:${i}`,
+    pic: null,
+    tag: "",
+    onClick: null,
+    clickLabel: `Bringing the ${what} over`,
+    empty: "Bringing it over…",
+    onRemove: null,
+    onBack: null,
+    busy: true,
+  }));
   const full = items.length >= max;
   const more: PicSlot = {
     key: "place:more",
@@ -124,7 +137,7 @@ export function SwapPics({ video, herName, items, seconds, max, her, swapped, he
       title: bulk ? countOf(items.length, what) : `The ${what} to reproduce`,
       bulk,
       note: bulk ? "one run each" : null,
-      slots: [...placed, more],
+      slots: [...placed, ...waiting, more],
     },
     { key: "her", title: herName ? `${herName}'s references` : "Her references", note: bulk ? "used in every run" : null, slots: hers },
   ];

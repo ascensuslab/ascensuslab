@@ -206,6 +206,8 @@ export type PicSlot = {
   count?: string | null;
   /** BK1: the tile that says "Drop it here" while the panel's own place takes the drag (else the first) */
   drop?: boolean;
+  /** TR2: a waiting tile — one on its way into the place ("Bringing it over…") */
+  busy?: boolean;
 };
 
 /** CSW8: the panel in fixed places (Character swap's bar). `ready` = the panel's own place takes the drag: "Drop it
@@ -241,7 +243,7 @@ export function SlotsPanel({ label, slots, groups, ready }: { label: string; slo
               ) : null;
               if (!s.pic)
                 return (
-                  <div key={s.key} className={`cp-cell cp-slot${s.on ? " on" : ""}${s.add ? " add" : ""}`} data-bar-place={s.place}>
+                  <div key={s.key} className={`cp-cell cp-slot${s.on ? " on" : ""}${s.add ? " add" : ""}${s.busy ? " busy" : ""}`} aria-busy={s.busy || undefined} data-bar-place={s.place}>
                     <button type="button" className="w" onClick={s.onClick ?? undefined} disabled={!s.onClick} title={s.clickLabel} aria-label={`${s.empty}: ${s.clickLabel}`}>
                       {s.add ? Icon.plus(14) : null}
                       <span>{s.empty}</span>
