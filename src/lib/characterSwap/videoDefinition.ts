@@ -85,7 +85,7 @@ export const definition: WorkflowDefinition = {
     { key: "samPrompt", type: "text", widget: "text", label: "What SAM 3 cuts out", required: false, maxLength: 200, note: "the SAM 3 cut-out's prompt; none = woman" },
     { key: "scene", type: "json", widget: "json", label: "The reel's read to reuse", required: false, note: "{ t, clipSeconds, box, why, clip }: trim, scene, sceneCheck and clip are skipped" },
     { key: "keyframe", type: "image", widget: "upload", label: "Keyframe to reuse", required: false },
-    { key: "keyframeAt", type: "number", widget: "number", label: "The keyframe's time, seconds", required: false, note: "picked by hand (KP1): the frame is taken there; Neon's read then only gives the captions" },
+    { key: "keyframeAt", type: "number", widget: "number", label: "The keyframe's time, seconds", required: false, note: "picked by hand (KP1): the frame is taken there; no Neon call on the reel (SK1)" },
     { key: "sceneAnswer", type: "text", widget: "textarea", label: "Neon's read of the reel to reuse", required: false, maxLength: 8000, note: "its answer as it came back: the scene call is skipped" },
     { key: "depth", type: "image", widget: "upload", label: "Depth map to reuse", required: false },
     { key: "mask", type: "image", widget: "upload", label: "SAM 3's mask of the keyframe to reuse", required: false },

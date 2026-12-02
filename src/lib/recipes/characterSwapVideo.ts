@@ -108,7 +108,9 @@ export const characterSwapVideo: Recipe = {
     else {
       const trim = await node("trim", { op: "trim", video: reel, seconds: SETTINGS.maxSeconds });
       let answer = given.sceneAnswer;
-      if (answer) await skip("scene");
+      // SK1 (12-02, the owner: "i manually pick, there should never be another neon call there"): a keyframe picked by
+      // hand = no Neon call on the reel at all (sceneCheck only takes the time; no caption box without Neon's read)
+      if (answer || picked !== null) await skip("scene");
       else {
         const scene = await node("scene", {
           model: SETTINGS.neon, parts: [{ text: NEON_SCENE }, { file: trim.url, kind: "video" }], reasoning: true, maxSeconds: SETTINGS.neonMaxSeconds,

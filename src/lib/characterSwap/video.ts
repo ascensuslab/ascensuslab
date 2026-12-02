@@ -43,25 +43,25 @@ export const VIDEO_PRICES = {
 export const clipSecondsOf = (seconds: number): number => Math.max(2, Math.min(SWAP_VIDEO_MAX_SECONDS, Math.round(seconds)));
 /** the swap of section 4 on the frame: Neon's paragraph + both maps (VM1: the depth map, SAM 3's room-only map) + Seedream (≈ $0.11) */
 export const swapPartUsd = (): number => VIDEO_PRICES.neon + VIDEO_PRICES.depth + VIDEO_PRICES.sam + VIDEO_PRICES.swap;
-/** Generate with the box ticked: the keyframe (Neon) + the swap + the cut-out */
-export const toSwapUsd = (cutout: CutoutKey = DEFAULT_CUTOUT): number => VIDEO_PRICES.neon + swapPartUsd() + VIDEO_PRICES.cutout[cutout];
+/** Generate with the box ticked: the keyframe (Neon, only when Neon picks it — SK1: none for a hand pick) + the swap + the cut-out */
+export const toSwapUsd = (cutout: CutoutKey = DEFAULT_CUTOUT, neonPicks = true): number => (neonPicks ? VIDEO_PRICES.neon : 0) + swapPartUsd() + VIDEO_PRICES.cutout[cutout];
 /** the video alone: the seconds × the rate */
 export const wanUsd = (seconds: number, q: VideoQuality): number => clipSecondsOf(seconds) * VIDEO_PRICES.wan[q];
 /** Make the video: Neon's motion prompt + Wan */
 export const makeVideoUsd = (seconds: number, q: VideoQuality): number => VIDEO_PRICES.neon + wanUsd(seconds, q);
 /** Generate's price: ticked = up to the cut-out; unticked = the whole reel (null = no reel or its length not read yet). Pure. */
-export function generateUsd(o: { stop: boolean; seconds: number | null; quality: VideoQuality; tries: number; cutout?: CutoutKey }): number | null {
+export function generateUsd(o: { stop: boolean; seconds: number | null; quality: VideoQuality; tries: number; cutout?: CutoutKey; neonPicks?: boolean }): number | null {
   if (o.seconds === null) return null;
   // KP3: stopped before the video = up to Wan's prompt (Neon's motion script in it); else the whole reel
-  const one = toSwapUsd(o.cutout) + (o.stop ? VIDEO_PRICES.neon : makeVideoUsd(o.seconds, o.quality));
+  const one = toSwapUsd(o.cutout, o.neonPicks ?? true) + (o.stop ? VIDEO_PRICES.neon : makeVideoUsd(o.seconds, o.quality));
   return one * Math.max(1, o.tries);
 }
 /** BK1: a bulk press's price — each reel its own length, summed, × tries (null = a reel's length not read yet). Pure. */
-export function bulkVideoUsd(o: { stop: boolean; seconds: readonly (number | null)[]; quality: VideoQuality; tries: number; cutout?: CutoutKey }): number | null {
+export function bulkVideoUsd(o: { stop: boolean; seconds: readonly (number | null)[]; quality: VideoQuality; tries: number; cutout?: CutoutKey; neonPicks?: boolean }): number | null {
   if (!o.seconds.length) return null;
   let sum = 0;
   for (const s of o.seconds) {
-    const one = generateUsd({ stop: o.stop, seconds: s, quality: o.quality, tries: o.tries, cutout: o.cutout });
+    const one = generateUsd({ stop: o.stop, seconds: s, quality: o.quality, tries: o.tries, cutout: o.cutout, neonPicks: o.neonPicks });
     if (one === null) return null;
     sum += one;
   }
@@ -341,9 +341,10 @@ export function videoTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "
   const keyframeUrl = s(step("keyframe")?.outputs?.url) || s(inputs.keyframe) || null;
   const kf = s(inputs.keyframe) ? { state: "reused" as VideoStepState, failed: undefined } : sceneIn ? joint(["keyframe"]) : joint(["trim", "scene", "sceneCheck", "keyframe"]);
   // KP1: the Keyframe step failed (Neon refused the reel, or its read did not come back) → it waits for a hand pick
-  const pick = view.status === "failed" && kf.state === "failed" ? keyframeTrouble(reasonOf(kf.failed)) : null;
-  const kfState = pick ? "pick" : afterEnd(kf.state);
   const byHand = n(inputs.keyframeAt) !== null || !!s(inputs.keyframe);
+  // SK1: a hand-picked keyframe is never Neon's to refuse (a failure there is the frame's, shown as a failure)
+  const pick = view.status === "failed" && kf.state === "failed" && !byHand ? keyframeTrouble(reasonOf(kf.failed)) : null;
+  const kfState = pick ? "pick" : afterEnd(kf.state);
   const sceneUsd = step("scene")?.status === "done" ? step("scene")!.usd || VIDEO_PRICES.neon : 0;
 
   // the swap: the Image Studio's four steps, on the keyframe
@@ -538,7 +539,8 @@ export function pickNext(t: VideoTryView, at: number): VideoNext {
   // waiting: the stop as the try was made; another frame on a try not made yet stops at the swap again
   const stop = made ? false : waiting ? t.stop : true;
   const wan = t.seconds !== null ? wanUsd(t.seconds, t.quality) : 0;
-  const usdV = (read.scene || read.sceneAnswer ? 0 : VIDEO_PRICES.neon) + swapPartUsd() + VIDEO_PRICES.cutout[DEFAULT_CUTOUT] + (made ? wan : stop ? 0 : VIDEO_PRICES.neon + wan);
+  // SK1: a hand pick never calls Neon on the reel
+  const usdV = swapPartUsd() + VIDEO_PRICES.cutout[DEFAULT_CUTOUT] + (made ? wan : stop ? 0 : VIDEO_PRICES.neon + wan);
   return {
     button: waiting ? "Use this frame" : "Swap again",
     usd: usdV,
@@ -719,7 +721,7 @@ export function videoNext(t: VideoTryView, edit: VideoEdit): VideoNext | null {
     // Try it again: every finished step is reused; the rest runs (the stop as it was)
     const r = t.reuse;
     const stop = t.stop && !t.wan;
-    const usdV = (r.scene || r.sceneAnswer ? 0 : VIDEO_PRICES.neon) + (r.swap ? 0 : swapPartUsd()) + (r.cutout ? 0 : VIDEO_PRICES.cutout[cutout]) + (r.motion ? 0 : VIDEO_PRICES.neon) + (stop ? 0 : wan);
+    const usdV = (r.scene || r.sceneAnswer || r.keyframeAt !== undefined ? 0 : VIDEO_PRICES.neon) + (r.swap ? 0 : swapPartUsd()) + (r.cutout ? 0 : VIDEO_PRICES.cutout[cutout]) + (r.motion ? 0 : VIDEO_PRICES.neon) + (stop ? 0 : wan);
     // KP2: a cancelled try carries on from where it stopped, in plain words
     const at = t.steps.find((x) => x.line === "Cancelled");
     const line = t.status === "cancelled" ? (at ? `Cancelled at ${at.name}. Nothing after it ran.` : "Cancelled.") : t.failed ? `${t.failed.step.name} didn't work: ${t.failed.reason}` : "This try didn't work.";

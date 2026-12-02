@@ -457,7 +457,8 @@ ok(/<SwapPics\s+video=\{videoSwapOn\}/.test(studioPage) && !/SwapVideoBlock/.tes
   }
   ok(threw === "Left out: Neon counted 11 people. a crowd", "KP Neon's own pick still refuses a crowd");
   const { calls } = await press({ ...base, keyframeAt: 3.5 });
-  ok(seq(calls).startsWith("node:trim node:scene code:sceneCheck node:keyframe node:clip node:depth"), `KP a hand pick: one Neon read for the captions (${seq(calls)})`);
+  // SK1 (12-02, the owner: "i manually pick, there should never be another neon call there"): no Neon on the reel
+  ok(seq(calls).startsWith("node:trim skip:scene code:sceneCheck node:keyframe skip:clip node:depth"), `SK1 a hand pick: no Neon call on the reel (${seq(calls)})`);
   ok(calls.find((c) => c.key === "keyframe")!.fields!.at === 3.5 && calls.find((c) => c.key === "sceneCheck")!.fields!.picked === 3.5, "KP the frame taken at the time picked");
   const reused = await press({ ...base, keyframeAt: 20, sceneAnswer: ELEVEN });
   ok(seq(reused.calls).startsWith("node:trim skip:scene code:sceneCheck node:keyframe"), `KP Neon's read given back: the scene call not paid again (${seq(reused.calls)})`);
