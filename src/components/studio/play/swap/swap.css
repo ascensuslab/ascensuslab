@@ -109,9 +109,7 @@
 .st-infopics.cs-sent{gap:6px;flex-wrap:nowrap}
 .cs-look{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:var(--r-icon);background:color-mix(in srgb,var(--m-blue) 12%,transparent);
   color:var(--m-blue);font-size:12px;font-weight:600;white-space:nowrap}
-.cs-btns{display:flex;gap:6px}
 .cs-how{font-size:12px;line-height:1.45;color:var(--m-mute)}
-.st-infoprompt.cs-system{max-height:180px;font-size:12px}
 .st-again.on{background:var(--m-sel);box-shadow:inset 0 0 0 1px var(--m-ink)}
 .bp-hbtn .pr{font-weight:500;opacity:.7}
 /* the Next row while a step is changed or failed: what runs again, Put it back, the black button with its price */
@@ -120,6 +118,63 @@
 .cs-what{min-width:0;font-size:12.5px;color:var(--m-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cs-what.bad{color:var(--m-ink)}
 .bp-gen.cs-go{flex:none}
+
+/* MP1 (2026-12-02): the Meta prompt step on the stage as a flow — 1 Looks at · 2 Meta prompt · 3 Result — and the Swap
+   step's prompt (Sent with it · Prompt) behind Picture | Prompt. The column 880 wide at most, centred, scrolling inside
+   the stage; a block = its head (the step number 20 radius 4, the name 15/600, its line 12.5 mute, its controls 28 on
+   the right; its line gives way first), then its content. The words 14 / 1.6 in the kit's box (--m-glass-3, the
+   --m-edge-2 ring, radius 6), as tall as they are (Words `grow`) — the Instructions show their first lines until a
+   click (then whole); the flow scrolls into the stage's bottom padding. */
+.cs-flow{align-self:stretch;flex:1;min-width:0;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.st-view>.stage>.cs-flow{margin-bottom:-26px;padding-bottom:26px}
+.cs-flowin{max-width:880px;margin:0 auto;display:flex;flex-direction:column;gap:22px}
+.cs-blk{display:flex;flex-direction:column;gap:10px;min-width:0}
+.cs-bhd{display:flex;align-items:center;gap:8px;min-height:var(--h-ctl);min-width:0}
+.cs-bno{flex:none;width:20px;height:20px;border-radius:var(--r-icon);background:var(--m-sel);color:var(--m-ink);font-size:11px;font-weight:600;
+  display:flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
+.cs-bhd>b{flex:none;font-size:15px;font-weight:600}
+.cs-bhd>.m{flex:0 1 auto;min-width:0;font-size:12.5px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cs-bhd>.ctl{flex:none;margin-left:auto;display:flex;align-items:center;gap:8px}
+.cs-bhd>.ctl>.m{font-size:12px;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.cs-bnote{margin:0;font-size:13px;line-height:1.45;color:var(--m-ink)}
+/* Looks at / Sent with it: the pictures 110 high at their own shape, each named under it; the match in words beside */
+.cs-lkrow{display:flex;flex-wrap:wrap;align-items:center;column-gap:20px;row-gap:10px}
+.cs-lkrow>.cs-bnote{flex:1 1 180px;max-width:320px}
+.cs-looks{display:flex;flex-wrap:wrap;gap:12px}
+.cs-lk{margin:0;display:flex;flex-direction:column;gap:6px;min-width:0}
+.cs-lk .pic{display:block;height:110px;border-radius:var(--r-thumb);overflow:hidden;background:var(--m-tile);box-shadow:inset 0 0 0 1px var(--m-edge)}
+.cs-lk .pic img{display:block;height:110px;width:auto;min-width:62px;max-width:196px;object-fit:cover}
+.cs-lk figcaption{font-size:12px;color:var(--m-mute);white-space:nowrap}
+/* the meta prompt: one box, its two parts named small inside, a hairline between them */
+.cs-mpanel{border-radius:var(--r-ctl);background:var(--m-glass-3);box-shadow:inset 0 0 0 1px var(--m-edge-2);overflow:hidden}
+.cs-mpart+.cs-mpart{box-shadow:inset 0 1px 0 var(--m-edge)}
+.cs-mlab{display:flex;align-items:center;gap:8px;min-height:20px;padding:10px 16px 0;font-size:11.5px;font-weight:600;color:var(--m-mute)}
+.cs-mlab .n{font-weight:500;font-variant-numeric:tabular-nums}
+.cs-mlab .lnk{appearance:none;margin-left:auto;border:0;padding:0;background:none;font:inherit;font-weight:500;color:var(--m-mute);cursor:pointer}
+.cs-mlab .lnk:hover{color:var(--m-ink)}
+.cs-mlab>.ctl{margin:-4px -8px -4px auto;display:flex}
+/* the Instructions folded: their first two lines, a click shows them whole */
+.cs-mpeek{appearance:none;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;width:100%;box-sizing:border-box;margin:6px 0 12px;padding:0 16px;
+  border:0;background:none;font:inherit;font-size:14px;line-height:1.6;text-align:left;white-space:pre-wrap;overflow-wrap:break-word;color:var(--m-mute);cursor:pointer}
+.cs-mpeek:hover{color:var(--m-ink)}
+.cs-mpeek:focus-visible{outline:none;box-shadow:inset 0 0 0 1.5px var(--m-ink);border-radius:var(--r-ctl)}
+.cs-mpanel .cs-words{background:none;box-shadow:none;border-radius:0}
+.cs-mpanel .cs-wback,.cs-mpanel .cs-wtext{padding-top:6px}
+/* Words `grow`: the highlighted copy in the flow sets the height, the textarea over it */
+.cs-words.grow{flex:none;min-height:0}
+.cs-words.grow .cs-wback{position:relative;inset:auto;min-height:3.2em}
+.cs-words.grow .cs-wback,.cs-words.grow .cs-wtext{scrollbar-gutter:auto}
+.cs-words.grow .cs-wtext{overflow:hidden}
+.cs-wtext[readonly]{cursor:default}
+.cs-bft{display:flex;align-items:center;justify-content:flex-end;gap:8px;scroll-margin-bottom:26px}
+.bp-gen.cs-write{height:var(--h-ctl);padding:0 12px 0 10px;flex:none;font-size:12.5px;font-weight:600;gap:6px}
+.cs-res.busy{opacity:.5}
+/* the Result while Neon writes: the skeleton with its words */
+.cs-wskel{position:relative;height:140px;border-radius:var(--r-ctl);overflow:hidden;background:var(--m-glass-3);box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+.cs-wskel .t{position:absolute;left:16px;top:14px;font-size:13px;color:var(--m-mute)}
+/* the Swap step's stage: Picture | Prompt on top, the picture or the prompt under it */
+.cs-swst{align-self:stretch;flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;align-items:center;gap:14px}
+.cs-swst>.st-fit,.cs-swst>.cs-flow,.cs-swst>.bp-media.wait{align-self:stretch}
 
 /* CB1 (2026-12-01): the Carousel engine. A slide's tile in the strip carries its place in the set top left ("S 2/5", the
    tile tags' look); a slide's try opens the set on top of its side column: the slides in order (46 × 61, the "Sent with
@@ -152,6 +207,16 @@
   .cs-next{flex-wrap:wrap}
   .cs-what{flex-basis:100%;white-space:normal}
   .cs-words{min-height:260px}
+  .cs-words.grow{min-height:0}
+  .cs-flow{overflow:visible}
+  .st-view>.stage>.cs-flow{margin-bottom:0;padding-bottom:0}
+  .cs-flowin{gap:20px}
+  .cs-bhd{flex-wrap:wrap;row-gap:4px}
+  .cs-bhd>.m{flex-basis:100%;order:3;white-space:normal}
+  .cs-mpeek{font-size:16px}
+  .cs-swst>.st-fit{flex:none}
+  .cs-wback,.cs-wtext{font-size:16px}
+  .cs-lk .pic,.cs-lk .pic img{height:96px}
 }
 /* MS1: the try head names its match */
 .cs-matchtag{font-weight:600;color:var(--m-ink)}

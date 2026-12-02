@@ -16,10 +16,13 @@
 // picked (CSW3's menu) replaces only what Neon is asked; the match's instructions and pictures stay.
 // CB2 (2026-12-01, the owner: "after the swap, you put that picture in the carousel"): a finished try's Next row has Use
 // in Carousel (the Carousel engine with this result as her picture). CB1's set section is gone.
+// MP1 (2026-12-02): the Meta prompt step is a flow on the stage (MetaPromptStep: Looks at · Meta prompt · Result, all
+// large and editable; Write with this after the meta prompt changed); the Swap step's prompt is on the stage behind
+// Picture | Prompt. "Sent to Neon", "It was asked", "Its instructions", the prompt's side box and the bare Write again
+// are gone: the side column holds the step rows.
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { DownloadButton, Icon } from "@/components/blueprints/bits";
-import { toast } from "@/components/ui/feedback";
 import { readStudioStamp } from "@/lib/studio/play";
 import {
   CHARACTER_SWAP, SWAP_PRICES, cancelledLine, markedRuns, swapChange, swapRetry, swapReuse, swapTryOf, usd, writeAgainDefinition,
@@ -29,17 +32,8 @@ import { MATCH_WORDS } from "@/lib/characterSwap/templates";
 import type { RunView } from "@/lib/workflows/types";
 import { Media, zoomProps } from "../shared";
 import { ToolIcon } from "../toolIcons";
-import { pollCall, startCall } from "../calls";
 import { useMediaSize } from "../useMediaSize";
-import { DEFAULT_LOOK, fillTemplate } from "@/lib/studio/helper";
-import { readJson } from "../tools/store";
-import { NeonTemplateMenu, PromptTemplateMenu } from "../tools/TemplateMenu";
-
-/** her look as Neon writes her in: the words kept for her (Prompt's look editor), else the recipe's */
-const lookOf = (characterId: unknown): string => {
-  const looks = readJson("studio-helper:looks:v1") as Record<string, string> | null;
-  return (typeof characterId === "string" && looks?.[characterId]) || DEFAULT_LOOK;
-};
+import { LOOK_LABELS, MATCH_LINES, MetaPromptStep, StageSwitch, SwapPromptView, sentLabels, useMetaPrompt } from "./MetaPromptStep";
 
 export type SwapTryProps = {
   no: number;
@@ -55,12 +49,13 @@ export type SwapTryProps = {
 };
 
 /** a text on the stage, editable, the words that differ from the try's marked (--m-mark): a highlighted copy under a
- *  transparent textarea (same font, same box) */
-export function Words({ base, value, onChange, label }: { base: string; value: string; onChange: (v: string) => void; label: string }) {
+ *  transparent textarea (same font, same box). MP1: `grow` = as tall as its words (the highlighted copy sets the height),
+ *  `readOnly` while the step is still running */
+export function Words({ base, value, onChange, label, grow, readOnly }: { base: string; value: string; onChange: (v: string) => void; label: string; grow?: boolean; readOnly?: boolean }) {
   const back = useRef<HTMLDivElement>(null);
   const runs = value === base ? [{ text: value, changed: false }] : markedRuns(base, value);
   return (
-    <div className="cs-words">
+    <div className={`cs-words${grow ? " grow" : ""}`}>
       <div ref={back} className="cs-wback" aria-hidden>
         {runs.map((r, i) => (r.changed ? <mark key={i}>{r.text}</mark> : <span key={i}>{r.text}</span>))}
         {"\n"}
@@ -69,6 +64,7 @@ export function Words({ base, value, onChange, label }: { base: string; value: s
         className="cs-wtext"
         value={value}
         spellCheck={false}
+        readOnly={readOnly}
         aria-label={label}
         onChange={(e) => onChange(e.target.value)}
         onScroll={(e) => back.current && (back.current.scrollTop = e.currentTarget.scrollTop)}
@@ -122,25 +118,12 @@ export default function SwapTry(p: SwapTryProps) {
   const t = useMemo(() => (p.view ? swapTryOf(p.view, p.take, readStudioStamp(p.view.studio)?.pictures[0] ?? null) : null), [p.view, p.take]);
   const [pick, setPick] = useState<SwapStepKey>("swap");
   const [edit, setEdit] = useState<SwapEdit>({});
+  // the Swap step's stage: Prompt (true) or Picture
   const [promptOnStage, setPromptOnStage] = useState(false);
-  const [writing, setWriting] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
-  const [copied, setCopied] = useState<string | null>(null);
-  // CSW3: the template picked on Neon's paragraph (what Write again asks) and on the prompt
-  const [asked, setAsked] = useState<{ name: string; text: string } | null>(null);
+  // MP1: the Meta prompt's draft (its Instructions and Ask as edited, the Template picked) and Write with this
+  const mp = useMetaPrompt(CHARACTER_SWAP);
   const [promptTpl, setPromptTpl] = useState<string | null>(null);
-  const live = useRef(true);
-  useEffect(() => {
-    live.current = true;
-    return () => {
-      live.current = false;
-    };
-  }, []);
-  const copy = (what: string, text: string) => {
-    void navigator.clipboard?.writeText(text).catch(() => {});
-    setCopied(what);
-    setTimeout(() => setCopied((c) => (c === what ? null : c)), 1400);
-  };
 
   if (!t) {
     return (
@@ -172,88 +155,72 @@ export default function SwapTry(p: SwapTryProps) {
   const change = swapChange(edit, t);
   const paragraph = edit.paragraph ?? t.paragraph;
   const prompt = edit.prompt ?? t.prompt;
+  const reset = () => (setEdit({}), mp.setMeta({}), setPromptTpl(null));
 
   const again = async (reuse: SwapReuse) => {
     setSending(true);
     try {
       await p.onSwapAgain(reuse);
-      setEdit({});
+      reset();
       setPromptOnStage(false);
     } finally {
       setSending(false);
     }
   };
-  const writeAgain = async () => {
-    if (!place || writing) return;
-    const id = crypto.randomUUID();
-    setWriting(id);
-    const why = await startCall({ id, definition: writeAgainDefinition(t.neon, asked?.text ?? null), inputs: {}, note: "Studio · Character swap · Meta prompt again", studio: { v: 1, page: "swap-step", model: CHARACTER_SWAP } }, "openrouter");
-    if (why) {
-      setWriting(null);
-      return toast({ kind: "err", title: "Not written", detail: why });
-    }
-    pollCall(id, () => live.current, (c) => {
-      setWriting(null);
-      const text = typeof c?.outputs?.text === "string" ? c.outputs.text.trim() : "";
-      if (text) setEdit((e) => ({ ...e, paragraph: text }));
-      else toast({ kind: "err", title: "Not written", detail: c?.error ?? "Neon gave no words in time." });
-    });
+  // Write with this: Neon alone with the meta prompt as edited (its instructions and ask), the same pictures and
+  // settings; its words land in the Result as the draft
+  const base = { system: t.system, ask: t.asked };
+  const writeWith = (m: { system: string; ask: string }) => {
+    if (!place) return;
+    const definition = writeAgainDefinition(t.neon, m.ask.trim() !== t.asked.trim() ? m.ask : null, m.system.trim() !== t.system.trim() ? m.system : null);
+    void mp.write(m, definition, (text) => setEdit((e) => ({ ...e, paragraph: text })));
   };
+  const paraStep = t.steps.find((x) => x.key === "paragraph")!;
 
   // ── the stage ──
   const pictureStage = (url: string | null, alt: string, wait = false) => <StagePic url={url} alt={alt} progress={wait ? t.progress : null} onZoom={p.onZoom} />;
-  const wordsStage = (kind: "paragraph" | "prompt") => (
-    <div className="cs-wstage">
-      <div className="cs-whd">
-        <b>{kind === "paragraph" ? "Meta prompt" : "Prompt"}</b>
-        <span className="m">{kind === "paragraph" ? "Gemini 4 Neon" : "Seedream 5.5 Edit"}</span>
-        <span className="sp" />
-        <button type="button" className="bp-hbtn" onClick={() => copy(kind, kind === "paragraph" ? paragraph : prompt)}>
-          {copied === kind ? Icon.check(11) : ToolIcon.copy(12)} {copied === kind ? "Copied" : "Copy"}
-        </button>
-      </div>
-      {kind === "paragraph" ? (
-        <Words base={t.paragraph} value={paragraph} label="Meta prompt" onChange={(v) => setEdit((e) => ({ ...e, paragraph: v }))} />
-      ) : (
-        <Words base={t.prompt} value={prompt} label="The swap prompt" onChange={(v) => setEdit((e) => ({ ...e, prompt: v }))} />
-      )}
-      <div className="cs-wft">
-        {kind === "paragraph" ? (
-          <>
-            <span className="m">{paragraph.trim().split(/\s+/).filter(Boolean).length} words</span>
-            <span className="sp" />
-            <NeonTemplateMenu value={asked?.name ?? null} onPick={(x) => setAsked({ name: x.name, text: fillTemplate(x.text, { look: lookOf(p.view?.inputs.characterId), note: "" }) })} />
-            <button type="button" className="bp-hbtn" onClick={() => void writeAgain()} disabled={!!writing || running} title="Neon writes it again from the picture; you read it, then Swap again">
-              {ToolIcon.again(12)} {writing ? "Writing…" : "Write again"} <span className="pr">≈ {usd(SWAP_PRICES.neon)}</span>
-            </button>
-          </>
-        ) : (
-          <>
-            <span className="m">Sent to Seedream as written</span>
-            <span className="sp" />
-            <PromptTemplateMenu
-              value={promptTpl}
-              onPick={(x) => {
-                setPromptTpl(x.name);
-                setEdit((e) => ({ ...e, prompt: x.prompt }));
-              }}
-            />
-            <button type="button" className="bp-hbtn" onClick={() => setPromptOnStage(false)}>
-              Done
-            </button>
-          </>
-        )}
-      </div>
-    </div>
-  );
   let stage;
-  if (pick === "paragraph" && (t.paragraph || paragraph)) stage = wordsStage("paragraph");
-  else if (pick === "swap" && promptOnStage) stage = wordsStage("prompt");
-  else if (pick === "source") stage = pictureStage(place, "The picture to reproduce");
+  if (pick === "paragraph") {
+    const saw = t.neonSaw.length ? t.neonSaw : place ? [place] : [];
+    stage = (
+      <MetaPromptStep
+          onZoom={p.onZoom}
+        looks={saw.map((url, i) => ({ url, label: LOOK_LABELS[i] ?? "" }))}
+        matchLine={MATCH_LINES[t.match]}
+        base={base}
+        template={MATCH_WORDS[t.match].name}
+        characterId={p.view?.inputs.characterId}
+        meta={mp.meta}
+        onMeta={mp.setMeta}
+        writing={mp.writing}
+        onWrite={writeWith}
+        state={paraStep.state}
+        live={running}
+        line={paraStep.line}
+        result={{ base: t.paragraph, value: paragraph, onChange: (v) => setEdit((e) => ({ ...e, paragraph: v })) }}
+      />
+    );
+  } else if (pick === "swap" && promptOnStage && t.prompt) {
+    stage = (
+      <SwapPromptView
+          onZoom={p.onZoom}
+        sent={t.sent.flatMap((url, i) => (url ? [{ url, label: sentLabels(t.match === "body")[i] ?? "" }] : []))}
+        base={t.prompt}
+        value={prompt}
+        onChange={(v) => setEdit((e) => ({ ...e, prompt: v }))}
+        template={promptTpl}
+        onTemplate={(x) => {
+          setPromptTpl(x.name);
+          setEdit((e) => ({ ...e, prompt: x.prompt }));
+        }}
+      />
+    );
+  } else if (pick === "source") stage = pictureStage(place, "The picture to reproduce");
   else if (pick === "depth") stage = pictureStage(t.steps[1].url, "The depth map");
   else if (pick === "room") stage = pictureStage(room?.url ?? null, "The room-only depth map", running && room?.state !== "done");
-  else if (pick === "paragraph") stage = pictureStage(place, "The picture to reproduce", running);
   else stage = t.result ? pictureStage(t.result, `${p.characterName ?? "Her"}, remade from the picture`) : pictureStage(place, "The picture to reproduce", running);
+  // the Swap step, its prompt written: Picture | Prompt on the stage
+  if (pick === "swap" && t.prompt) stage = <StageSwitch prompt={promptOnStage} onPick={setPromptOnStage}>{stage}</StageSwitch>;
 
   // ── what belongs to the picked step ──
   let below = null;
@@ -275,62 +242,6 @@ export default function SwapTry(p: SwapTryProps) {
         <span className="cs-how">SAM 3 finds the woman; her area, a little wider, is filled from the room around it. Seedream gets this map, so her own body fills the room.</span>
       </div>
     );
-  } else if (pick === "paragraph") {
-    const saw = t.neonSaw.length ? t.neonSaw : place ? [place] : [];
-    below = (
-      <>
-        <div className="st-infosec">
-          <span className="k">Sent to Neon</span>
-          <span className="cs-sentn">
-            {saw.map((u, i) => thumb(u, i + 1, ["The picture", "Her bust, grey", "Her body, grey"][i] ?? ""))}
-            <span className="cs-look">{t.match === "body" ? "Body match" : "Pose match"}</span>
-          </span>
-        </div>
-        <div className="st-infosec st-infoprsec">
-          <span className="k">{asked ? `Write again asks · ${asked.name}` : "It was asked"}</span>
-          <p className="st-infoprompt" tabIndex={0}>
-            {asked?.text ?? t.asked}
-          </p>
-        </div>
-        <div className="st-infosec st-infoprsec">
-          <span className="k">Its instructions</span>
-          <p className="st-infoprompt cs-system" tabIndex={0}>
-            {t.system}
-          </p>
-        </div>
-      </>
-    );
-  } else if (pick === "swap") {
-    below = (
-      <>
-        {t.sent.some(Boolean) ? (
-          <div className="st-infosec">
-            <span className="k">Sent with it</span>
-            <span className="st-infopics cs-sent">
-              {t.sent.map((u, i) => (u ? thumb(u, i + 1, [t.match === "body" ? "The room-only depth map" : "The depth map", "Her face", "Her bust, grey", "Her body, grey"][i] ?? "") : null))}
-            </span>
-          </div>
-        ) : null}
-        {prompt ? (
-          <div className="st-infosec st-infoprsec">
-            <span className="st-infohd">
-              <span className="k">Prompt</span>
-              <span className="cs-btns">
-                <button type="button" className="bp-hbtn st-copy" onClick={() => setPromptOnStage((o) => !o)} disabled={running}>
-                  Edit
-                </button>
-                <button type="button" className="bp-hbtn st-copy" onClick={() => copy("side", prompt)}>
-                  {copied === "side" ? <>{Icon.check(11)} Copied</> : "Copy"}
-                </button>
-              </span>
-            </span>
-            <p className="st-infoprompt" tabIndex={0}>
-              {prompt}
-            </p>
-          </div>
-        ) : null}
-      </>
-    );
   }
 
   // ── the Next row ──
@@ -340,7 +251,7 @@ export default function SwapTry(p: SwapTryProps) {
       <div className="ft st-next cs-next">
         <span className="cs-what">{change.line}</span>
         <span className="sp" />
-        <button type="button" className="bp-hbtn" onClick={() => (setEdit({}), setPromptOnStage(false), setPromptTpl(null))}>
+        <button type="button" className="bp-hbtn" onClick={reset}>
           Put it back
         </button>
         <button type="button" className="bp-gen cs-go" disabled={sending} onClick={() => void again(swapReuse(edit, t))}>

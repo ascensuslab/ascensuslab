@@ -53,7 +53,7 @@ import { ARIA_LOOK, swapPrompt } from "@/lib/reels/prompts";
 import { CAROUSEL_SWAP } from "@/lib/tutorials/carouselSwap";
 import {
   ARIA_LOOK_NOTE, CHARACTER_SWAP, herThree, markedRuns, readSwapSettings, readSwapStamp, swapBlocked, swapBody, swapChange, swapPressUsd, swapMatchesUsd, swapSettingsValue, toggleMatch,
-  swapRetry, swapReuse, swapSettingsLine, swapSize, swapTryOf, usd, writeAgainDefinition,
+  swapRetry, swapReuse, swapSettingsLine, swapSize, swapTryOf, usd, writeAgainAskedDefinition, writeAgainDefinition,
 } from "@/lib/studio/characterSwap";
 import { readCharacterFields } from "@/lib/charactersServer";
 import type { RunView, StepView, WorkflowDefinition } from "@/lib/workflows/types";
@@ -335,7 +335,8 @@ ok(pose.match === "pose" && pose.steps.length === 4 && pose.steps[2].line === "G
 
 // ── C ──
 ok(swapChange({}, t1) === null && swapChange({ paragraph: `${tutPara} ` }, t1) === null, "C nothing changed");
-ok(swapChange({ paragraph: "New words." }, t1)?.line === "The meta prompt changed. Only the swap runs again." && swapChange({ paragraph: "x" }, t1)?.usd === 0.054, "C the paragraph");
+// MP1 repin: the step's blocks are Looks at · Meta prompt · Result — what Neon wrote is the meta prompt's result
+ok(swapChange({ paragraph: "New words." }, t1)?.line === "The meta prompt's result changed. Only the swap runs again." && swapChange({ paragraph: "x" }, t1)?.usd === 0.054, "C the paragraph (the meta prompt's result)");
 ok(swapChange({ prompt: "Mine." }, t1)?.line === "The prompt changed. Only the swap runs again.", "C the prompt");
 ok(Math.abs(swapChange({ depthAgain: true }, t1)!.usd - 0.056) < 1e-9 && /room-only map/.test(swapChange({ depthAgain: true }, t1)!.line) && !/room-only/.test(swapChange({ depthAgain: true }, pose)!.line), "C the depth map again (Body: the room-only map too)");
 ok(JSON.stringify(swapReuse({ paragraph: "New." }, t1)) === JSON.stringify({ depth: "D", mask: "M", room: "R", paragraph: "New." }), "C Swap again reuses the depth map, the mask and the room-only map, sends the new words");
@@ -355,6 +356,12 @@ ok(JSON.stringify(swapReuse({ paragraph: "New." }, pose)) === JSON.stringify({ d
   const tpl = writeAgainDefinition(t1.neon, "Describe the outfit only.").steps[0].with as Record<string, unknown>;
   ok(JSON.stringify(tpl) === JSON.stringify({ ...sentNeon, parts: [...(sentNeon.parts as unknown[]).slice(0, -1), { text: "Describe the outfit only." }] }) && tpl.system === neonSystem("body"), "C Write again with a Template: the asked words replaced, the match's instructions and pictures kept");
   ok(JSON.stringify(writeAgainDefinition(t1.neon, "  ").steps[0].with) === JSON.stringify(sentNeon), "C … an empty Template asks what the try asked");
+  // MP1 (2026-12-02): Write with this — the meta prompt edited on the try: its instructions go too; the pictures stay
+  const own = writeAgainDefinition(t1.neon, "Ask this.", "Be brief.").steps[0].with as Record<string, unknown>;
+  ok(JSON.stringify(own) === JSON.stringify({ ...sentNeon, system: "Be brief.", parts: [...(sentNeon.parts as unknown[]).slice(0, -1), { text: "Ask this." }] }), "C Write with this: the edited instructions and ask sent, the match's pictures and settings kept");
+  ok(JSON.stringify(writeAgainDefinition(t1.neon, null, null).steps[0].with) === JSON.stringify(sentNeon) && !("system" in (writeAgainDefinition(t1.neon, null, " ").steps[0].with as Record<string, unknown>)), "C … instructions not edited = as sent; emptied = none");
+  const reelDef = writeAgainAskedDefinition("Asked.", "K", "Rules.").steps[0].with as Record<string, unknown>;
+  ok(reelDef.system === "Rules." && JSON.stringify(reelDef.parts) === JSON.stringify([{ text: "Asked." }, { file: "K", kind: "image" }]) && !("system" in (writeAgainAskedDefinition("Asked.", "K").steps[0].with as Record<string, unknown>)), "C the reel's Write with this: instructions only when typed");
 }
 ok(JSON.stringify(markedRuns("she wears a loose grey hoodie today", "she wears a loose black cotton hoodie today")) === JSON.stringify([{ text: "she wears a loose ", changed: false }, { text: "black cotton", changed: true }, { text: " hoodie today", changed: false }]), "C the marked words");
 

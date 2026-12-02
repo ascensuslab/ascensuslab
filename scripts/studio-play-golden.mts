@@ -560,11 +560,11 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
     { name: "Room only", line: "SAM 3 · $0.01", url: `${S}/x/room.png` },
     { name: "Meta prompt", line: "Gemini 4 Neon", url: null },
     { name: "Swap", line: "Seedream 5.5 Edit · $0.035", url: `${S}/x/swap.png` },
-  ] } as unknown as Parameters<typeof ol.swapSteps>[0];
+  ], sent: [`${S}/x/room.png`, `${S}/c/face.jpg`, `${S}/c/bust.jpg`, `${S}/c/body.jpg`], neonSaw: [`${S}/in/place.jpg`, `${S}/c/bust.jpg`, `${S}/c/body.jpg`] } as unknown as Parameters<typeof ol.swapSteps>[0];
   const swapI = ol.stepItems(ol.swapSteps(swapT), { no: 7, engine: "Character swap", character: "Aria" });
-  check("LB1 a swap try's steps: To reproduce · Depth map · Room only · Swap, each 'Try n · Character swap'; Step · Made with · Character",
+  check("LB1 a swap try's steps: To reproduce · Depth map · Room only · Swap, then her face · bust · body sent (MP1: Looks at / Sent with it open here), each 'Try n · Character swap'; Step · Made with · Character",
     [swapI.map((x) => [x.id, x.key]), swapI[0].name, swapI[1].info.map((r) => `${r.label}=${r.value}`)],
-    [[["To reproduce", `${S}/in/place.jpg`], ["Depth map", `${S}/x/depth.png`], ["Room only", `${S}/x/room.png`], ["Swap", `${S}/x/swap.png`]], "Try 7 · Character swap", ["Step=Depth map", "Made with=Depth Anything V2 · $0.002", "Character=Aria"]]);
+    [[["To reproduce", `${S}/in/place.jpg`], ["Depth map", `${S}/x/depth.png`], ["Room only", `${S}/x/room.png`], ["Swap", `${S}/x/swap.png`], ["Her face", `${S}/c/face.jpg`], ["Her bust", `${S}/c/bust.jpg`], ["Her body", `${S}/c/body.jpg`]], "Try 7 · Character swap", ["Step=Depth map", "Made with=Depth Anything V2 · $0.002", "Character=Aria"]]);
   // a video swap try: Keyframe, the swap's depth map, Swap, Cut-out, the Video (the motion prompt is words)
   const vt = {
     steps: [
@@ -572,11 +572,11 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
       { key: "cutout", name: "Cut-out", line: "Bria", url: `${S}/x/cut.png` }, { key: "motion", name: "Motion prompt", line: "Neon", url: null },
       { key: "video", name: "Video", line: "Wan 3.0 Prime", url: `${S}/x/v.mp4` },
     ],
-    inner: { steps: [{ key: "source", name: "To reproduce", line: "", url: `${S}/x/kf.png` }, { key: "depth", name: "Depth map", line: "", url: `${S}/x/d.png` }, { key: "paragraph", name: "Meta prompt", line: "", url: null }, { key: "swap", name: "Swap", line: "", url: `${S}/x/sw.png` }] },
+    inner: { steps: [{ key: "source", name: "To reproduce", line: "", url: `${S}/x/kf.png` }, { key: "depth", name: "Depth map", line: "", url: `${S}/x/d.png` }, { key: "paragraph", name: "Meta prompt", line: "", url: null }, { key: "swap", name: "Swap", line: "", url: `${S}/x/sw.png` }], sent: [`${S}/x/d.png`, `${S}/c/face.jpg`, "", ""] },
   } as unknown as Parameters<typeof ol.videoSwapSteps>[0];
   check("LB1 a video swap try: Keyframe · Depth map · Swap · Cut-out · Video (the video a video)",
     ol.stepItems(ol.videoSwapSteps(vt), { no: 2, engine: "Character swap" }).map((x) => [x.id, x.video]),
-    [["Keyframe", false], ["Depth map", false], ["Swap", false], ["Cut-out", false], ["Video", true]]);
+    [["Keyframe", false], ["Depth map", false], ["Swap", false], ["Cut-out", false], ["Video", true], ["Her face", false]]);
   // a carousel: her picture, then the made slides in plan order
   const car = ol.carouselItems({ photo: `${S}/in/her.jpg`, slides: [
     { i: 0, style: "now", n: 1, tag: "Now 1", sentence: "Standing by the window", state: "made", url: `${S}/x/s1.png`, error: null, grid: null },

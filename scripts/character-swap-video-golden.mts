@@ -215,6 +215,14 @@ ok(usd(stopped.total) === "$0.18" && stopped.progress === 1 && stopped.cutout ==
 const samV = videoTryOf({ ...run("paused", upToCut()), inputs: { ...body.inputs, cutoutModel: "sam" } });
 ok(samV.cutout === S("clean.png") && samV.steps[2].state === "check" && samV.steps[2].line.startsWith("SAM 3 · "), `V a SAM 3 try shows the cut-out, not the mask: ${samV.steps[2].line}`);
 ok(stopped.inner.steps.map((x) => x.key).join(",") === "source,depth,paragraph,swap" && stopped.inner.steps[0].line === "At 0:00.50" && stopped.inner.result === S("swap.png"), "V Swap's four steps on the keyframe");
+// MP1: Swap's Meta prompt is what the reel's describe step sent (its words with her look, the keyframe, no instructions) —
+// not the picture swap's template
+{
+  const sentCall = { model: REEL_NEON, parts: [{ text: "Describe her, as sent." }, { file: S("kf.png"), kind: "image" }], reasoning: true };
+  const withCall = videoTryOf(run("paused", upToCut().map((x) => (x.key === "describe" ? { ...x, inputs: sentCall } : x))));
+  ok(withCall.inner.asked === "Describe her, as sent." && withCall.inner.system === "" && withCall.inner.neon === sentCall && JSON.stringify(withCall.inner.neonSaw) === JSON.stringify([S("kf.png")]), "V Swap's meta prompt: the describe step's own call");
+  ok(stopped.inner.asked === neonDescribe(ARIA_LOOK) && stopped.inner.system === "", "V … not sent yet: the reel's words with her look, no instructions");
+}
 ok(stopped.reuse.scene?.clip === S("trim.mp4") && stopped.reuse.keyframe === S("kf.png") && stopped.reuse.swap === S("swap.png") && stopped.reuse.cutout === S("cut.png") && !stopped.reuse.motion, "V what it can reuse (the clip = the trim when no captions)");
 const doneSteps = [...upToCut(), stepV("motion", "done", { text: MOTION }, { usd: 0.05 }), stepV("motionCheck", "done", { motion: MOTION }), stepV("videoPrompt", "done", { prompt: "p" }),
   stepV("video", "done", { video: S("v.mp4") }, { usd: 1.008, inputs: { refers: [{ url: S("cut.png"), type: "image" }, { url: "F", type: "image" }, { url: "E", type: "image" }, { url: S("trim.mp4"), type: "video" }] } })];
@@ -243,7 +251,7 @@ ok(nq.button === "Make the video" && !nq.resume && usd(nq.usd) === "$0.54" && nq
 const nk = videoNext(stopped, { keyframe: { url: S("kf2.png"), at: 3.2 } })!;
 ok(nk.button === "Swap again" && `≈ ${usd(nk.usd)}` === "≈ $0.13" && nk.reuse.keyframe === S("kf2.png") && nk.reuse.keyframeAt === 3.2 && !!nk.reuse.scene && !nk.reuse.swap && nk.stop, "C a new keyframe: Swap again ≈ $0.13, it stops at the swap again");
 const np = videoNext(stopped, { paragraph: "Changed words." })!;
-ok(np.button === "Swap again" && usd(np.usd) === "$0.074" && !np.approx && np.reuse.paragraph === "Changed words." && np.reuse.depth === S("d.png") && np.line === "The meta prompt changed. The swap and the cut-out run again.", `C a change inside the swap: Swap again ${usd(np.usd)}`);
+ok(np.button === "Swap again" && usd(np.usd) === "$0.074" && !np.approx && np.reuse.paragraph === "Changed words." && np.reuse.depth === S("d.png") && np.line === "The meta prompt's result changed. The swap and the cut-out run again.", `C a change inside the swap: Swap again ${usd(np.usd)}`); // MP1 repin
 const nc = videoNext(stopped, { cutoutAgain: true })!;
 ok(nc.button === "Again" && usd(nc.usd) === "$0.02" && nc.reuse.swap === S("swap.png") && !nc.reuse.cutout && nc.stop, "C Again $0.02: the cut-out alone");
 const nm = videoNext(stopped, { cutout: "midjourney" })!;

@@ -118,8 +118,18 @@ export function stepItems(steps: readonly OutStep[], head: { no: number; engine:
   );
 }
 
-/** a Character swap try's step pictures in step order (the Meta prompt is words: left out) */
-export const swapSteps = (t: Pick<SwapTryView, "steps">): OutStep[] => t.steps.map((s) => ({ name: s.name, line: s.line, url: s.url }));
+/** the pictures a swap's models were sent that are not step pictures of their own (her face, bust, body): after the
+ *  steps, so the Meta prompt's "Looks at" and the Swap's "Sent with it" open in the same lightbox (MP1) */
+const sentSteps = (sent: readonly string[], labels: readonly string[]): OutStep[] =>
+  sent.flatMap((url, i) => (url && labels[i] ? [{ name: labels[i], line: "Sent with the swap", url }] : []));
+const HER_SENT = ["", "Her face", "Her bust", "Her body"];
+
+/** a Character swap try's step pictures in step order (the Meta prompt is words: left out), then her pictures sent */
+export const swapSteps = (t: Pick<SwapTryView, "steps" | "sent" | "neonSaw">): OutStep[] => [
+  ...t.steps.map((s) => ({ name: s.name, line: s.line, url: s.url })),
+  ...sentSteps(t.sent, HER_SENT),
+  ...sentSteps(t.neonSaw, ["The picture", "Her bust", "Her body"]),
+];
 
 /** a Character swap · video try: Keyframe, the swap's own pictures (Depth map, Room only), Swap, Cut-out, the Video */
 export function videoSwapSteps(t: Pick<VideoTryView, "steps" | "inner">): OutStep[] {
@@ -128,7 +138,7 @@ export function videoSwapSteps(t: Pick<VideoTryView, "steps" | "inner">): OutSte
     if (s.key === "swap") for (const x of t.inner.steps) if (x.key === "depth" || x.key === "room") out.push({ name: x.name, line: x.line, url: x.url });
     if (s.key !== "motion") out.push({ name: s.name, line: s.line, url: s.url, video: s.key === "video" });
   }
-  return out;
+  return [...out, ...sentSteps(t.inner.sent, HER_SENT)];
 }
 
 /** a Carousel try: her picture, then the made slides in plan order ("Slide 3/12 · Pro 2"); 3:4 */
