@@ -298,15 +298,52 @@ export function SwapPromptView(p: {
   );
 }
 
-/** the Swap step's stage: Picture | Prompt on top, then the one picked */
-export function StageSwitch({ prompt, onPick, children }: { prompt: boolean; onPick: (prompt: boolean) => void; children: ReactNode }) {
+/** the Video step's Prompt (12-02, the owner: "in the final video i need to see also the wan 3.0 inputs … same way it does
+ *  with normal swapping"): what Wan 3.0 Prime was sent, read from the run — its pictures and clip, labelled; the prompt
+ *  word for word (read only, Copy); the settings it was given */
+export function WanPromptView(p: { sent: readonly LookItem[]; onZoom?: (url: string) => void; prompt: string; settings: readonly { k: string; v: string }[] }) {
+  return (
+    <div className="cs-flow">
+      <div className="cs-flowin">
+        {p.sent.length ? (
+          <section className="cs-blk" aria-label="Sent with it">
+            <Head title="Sent with it" line="What Wan 3.0 Prime is sent" />
+            <Pictures list={p.sent} onZoom={p.onZoom} />
+          </section>
+        ) : null}
+        <section className="cs-blk" aria-label="Prompt">
+          <Head title="Prompt" line="What Wan 3.0 Prime is told">
+            <CopyButton text={p.prompt} />
+          </Head>
+          <Words grow readOnly base={p.prompt} value={p.prompt} label="The video prompt" onChange={() => {}} />
+        </section>
+        {p.settings.length ? (
+          <section className="cs-blk" aria-label="Settings">
+            <Head title="Settings" line="What else it was given" />
+            <dl className="cs-wanset">
+              {p.settings.map((x) => (
+                <div key={x.k}>
+                  <dt>{x.k}</dt>
+                  <dd>{x.v}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/** the Swap step's stage: Picture | Prompt on top, then the one picked (the Video step: Video | Prompt — `first`) */
+export function StageSwitch({ prompt, onPick, children, first = "Picture" }: { prompt: boolean; onPick: (prompt: boolean) => void; children: ReactNode; first?: string }) {
   return (
     <div className="cs-swst">
       <Seg
         label="On the stage"
         value={prompt ? "prompt" : "picture"}
         options={[
-          { value: "picture", label: "Picture" },
+          { value: "picture", label: first },
           { value: "prompt", label: "Prompt" },
         ]}
         onPick={(v) => onPick(v === "prompt")}
