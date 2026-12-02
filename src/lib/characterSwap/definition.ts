@@ -58,6 +58,7 @@ export const definition: WorkflowDefinition = {
     { key: "room", type: "image", widget: "upload", label: "Room-only depth map to reuse", required: false, note: "only with the depth map it was made from" },
     { key: "paragraph", type: "text", widget: "textarea", label: "Meta prompt to reuse", required: false, maxLength: 8000 },
     { key: "prompt", type: "text", widget: "textarea", label: "The swap prompt, as written", required: false, maxLength: 12000 },
+    { key: "refs", type: "list", item: "image", widget: "refs-grid", maxItems: 8, label: "Seedream's pictures, as changed", required: false, note: "SS1: given = sent as they are, in order (image 1, 2 …)" },
   ],
   steps: [
     { key: "depth", kind: "model", title: "Depth Anything V2", with: { model: SWAP_DEPTH }, retry: RETRY, timeoutS: 1800 },

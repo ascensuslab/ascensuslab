@@ -40,7 +40,7 @@ import {
 } from "@/lib/studio/play";
 import { studioFieldsOf } from "@/lib/studio/freeSize";
 import { thumbUrl } from "@/lib/thumb";
-import { WorkflowsApiError, cancelRun, getRun, runDefinition, type RunStartAnswer } from "@/lib/workflows/client";
+import { WorkflowsApiError, cancelRun, continueRun, getRun, runDefinition, type RunStartAnswer } from "@/lib/workflows/client";
 import { MATCH_WORDS } from "@/lib/characterSwap/templates";
 import { CAROUSEL_ENGINE, CAROUSEL_NAME, CHARACTER_SWAP, SWAP_BULK_MAX, SWAP_NAME, countOf, isCarouselEngine, isCharacterSwap, swapSettingsValue, swapTryOf, usd, type SwapReuse, type SwapSettings } from "@/lib/studio/characterSwap";
 import { CAROUSEL_SLIDE_MODEL, CAROUSEL_WORDS, carouselRunOf, carouselStateOf, carouselSettingsOf, handedCarousel, isCarouselRun, slidesOfCopy } from "@/lib/studio/carouselEngine";
@@ -757,7 +757,15 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const swapCancel = (runId: string) =>
     void cancelRun(runId)
       .catch((e: unknown) => toast({ kind: "err", title: "Not cancelled", detail: e instanceof Error ? e.message : String(e) }))
-      .finally(swapRuns.refresh);
+      .finally(() => swapRuns.refresh(runId));
+  // SS1: a try stopped before the swap goes on as it is (its run continued: the swap runs)
+  const swapContinue = (runId: string) =>
+    continueRun(runId)
+      .then(() => swapRuns.refresh(runId))
+      .catch((e: unknown) => {
+        if (e instanceof WorkflowsApiError && e.status === 428) openProviderKeyDialog("atlas");
+        toast({ kind: "err", title: "Not continued", detail: e instanceof Error ? e.message : String(e) });
+      });
   const swapAgain = (view: RunView, take: number, no: number) => (reuse: SwapReuse) => swap.swapAgain(view, take, no, reuse);
 
   // SL1 (layout A4): the try on show at its own shape — its size read once (as the "Like picture 1" setting reads one)
@@ -1131,9 +1139,10 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 take={shown.take}
                 view={swapView}
                 characterName={characters?.find((c) => c.id === swapView?.inputs.characterId)?.name ?? null}
-                when={swapState === "done" ? ago(shown.at, now) : swapState === "failed" || swapState === "cancelled" ? swapState : `generating · ${clock(Math.max(0, now - shown.at) / 1000)}`}
+                when={swapState === "done" ? ago(shown.at, now) : swapState === "failed" || swapState === "cancelled" ? swapState : swapState === "stopped" ? "stopped before the swap" : `generating · ${clock(Math.max(0, now - shown.at) / 1000)}`}
                 onSwapAgain={swapView ? swapAgain(swapView, shown.take, shownNo) : async () => {}}
                 onCancel={() => swapCancel(shown.id)}
+                onContinue={() => swapContinue(shown.id)}
                 onZoom={zoomOut}
               />
             ) : (

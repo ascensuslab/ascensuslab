@@ -7,12 +7,15 @@
 // CSW6: the foot's first row, "Match" Body · Pose (the owner's templates B and A; Body the default), with its hint —
 // a setting of the engine like Quality and Shape (kept, stamped, restored by Use again), priced in Generate.
 // MS1 (2026-12-02): Body and Pose are each on or off (one at least): both = a Body and a Pose picture per try.
+// SS1 (2026-12-02): "Stop before the swap" — each run pauses with its swap prompt written; the try opens on the Swap
+// step's pictures and prompt, editable, and Swap goes on from there.
 
 import { useState } from "react";
 import { Icon, Seg } from "@/components/blueprints/bits";
 import { TRIES } from "@/lib/studio/play";
 import { SWAP_MATCHES, SWAP_SHAPES, countOf, generateWords, swapSettingsLine, toggleMatch, usd, type SwapQuality, type SwapSettings } from "@/lib/studio/characterSwap";
 import { HelpTip } from "@/components/playground/SettingHelp";
+import { TickBox } from "../swapVideo/SwapVideoBar";
 
 /** the ⓘ beside Match (the owner, 12-01 13:27Z: "an info element … on hover, it says exactly the issues with both, so why
  *  there is body, why there's pose"; 13:29Z: not "squeezed" — her body "can match" the other woman's; Body's point is
@@ -88,13 +91,15 @@ export function SwapFoot({ settings, qualities, onSettings, tries, onTries, pric
           </div>
         ) : null}
       </div>
+      {/* SS1 (the owner: "before the final swap happens i want it to stop there and look at the inputs and final prompt") */}
+      <TickBox on={settings.stop} onChange={(v) => onSettings({ ...settings, stop: v })} label="Stop before the swap" />
       <div className="st-gen">
         <span className="st-tries">
           <span className="l">Tries</span>
           <Seg label="Tries per press" value={String(tries)} options={TRIES.map((n) => ({ value: String(n), label: String(n) }))} onPick={(x) => onTries(Number(x))} />
         </span>
         <span className="sp" />
-        <button type="button" className="bp-gen" onClick={onGenerate} disabled={!!blocked || !!sending} title={blocked ?? `≈ ${usd(price)} on your Atlas and OpenRouter keys for ${countOf(runs, "try", "tries")}`}>
+        <button type="button" className="bp-gen" onClick={onGenerate} disabled={!!blocked || !!sending} title={blocked ?? `≈ ${usd(price)} on your Atlas and OpenRouter keys for ${countOf(runs, "try", "tries")}${settings.stop ? " — each stops before the swap for a look" : ""}`}>
           {Icon.spark(14)}
           {generateWords(sending, runs)}
           <span className="pr">≈ {usd(price)}</span>
