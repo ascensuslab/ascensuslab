@@ -50,7 +50,8 @@ export const makeVideoUsd = (seconds: number, q: VideoQuality): number => VIDEO_
 /** Generate's price: ticked = up to the cut-out; unticked = the whole reel (null = no reel or its length not read yet). Pure. */
 export function generateUsd(o: { stop: boolean; seconds: number | null; quality: VideoQuality; tries: number; cutout?: CutoutKey }): number | null {
   if (o.seconds === null) return null;
-  const one = toSwapUsd(o.cutout) + (o.stop ? 0 : makeVideoUsd(o.seconds, o.quality));
+  // KP3: stopped before the video = up to Wan's prompt (Neon's motion script in it); else the whole reel
+  const one = toSwapUsd(o.cutout) + (o.stop ? VIDEO_PRICES.neon : makeVideoUsd(o.seconds, o.quality));
   return one * Math.max(1, o.tries);
 }
 /** BK1: a bulk press's price — each reel its own length, summed, × tries (null = a reel's length not read yet). Pure. */
@@ -135,6 +136,9 @@ export type VideoReuse = SwapReuse & {
   scene?: { t: number; clipSeconds: number; box: unknown; why: string; clip: string };
   /** KP1: Neon's read of the reel as it answered (a try whose Neon pick was refused): the scene call is not paid again */
   sceneAnswer?: string;
+  /** KP3: Wan's prompt and inputs as edited before the video */
+  videoPrompt?: string;
+  wanRefs?: { url: string; type: "image" | "video" }[];
   keyframe?: string;
   keyframeAt?: number;
   swap?: string;
@@ -272,6 +276,8 @@ export type VideoTryView = {
   sent: { url: string; kind: "image" | "video"; name: string }[];
   /** 12-02: Wan's prompt word for word and its settings, as the run sent them (null = the video step not sent yet) */
   wan: { prompt: string; settings: { k: string; v: string }[] } | null;
+  /** KP3: stopped right before the video — Wan's prompt and inputs written, to check (and edit) before it runs */
+  beforeVideo: boolean;
   /** the try was made to stop at the swap */
   stop: boolean;
   /** what a new try may reuse from this one (the steps that finished) */
@@ -351,13 +357,16 @@ export function videoTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "
   const viaMask = cutoutKey === "sam" && !cutGiven;
   const cutoutUrl = (viaMask ? s(step("cleanCut")?.outputs?.url) : s(cutStep?.outputs?.url)) || cutGiven || null;
   let cutState = afterEnd(cutGiven ? "reused" : viaMask ? joint(["cutout", "cleanCut"]).state : st(cutStep));
-  if (paused && cutoutUrl) cutState = "check";
+  // KP3: stopped before the video (Wan's prompt written): the Video step is the one to check; a run stopped at the swap
+  // (made before 12-02 KP3) checks its cut-out
+  const beforeVideo = paused && step("videoPrompt")?.status === "done";
+  if (paused && !beforeVideo && cutoutUrl) cutState = "check";
   const cutUsd = cutStep?.status === "done" ? cutStep.usd || VIDEO_PRICES.cutout[cutoutKey] : 0;
 
   // the motion prompt and the video
   const motionGiven = s(inputs.motion).trim();
   const mo = motionGiven ? { state: "reused" as VideoStepState, failed: undefined } : joint(["motion", "motionCheck"]);
-  const moState = paused ? "waiting" : afterEnd(mo.state);
+  const moState = paused && !beforeVideo ? "waiting" : afterEnd(mo.state);
   const motionCall = step("motion")?.inputs;
   const motionAsked = (isObjV(motionCall) && Array.isArray(motionCall.parts) ? (motionCall.parts as unknown[]).filter(isObjV).map((x) => s(x.text)).filter(Boolean).join("\n") : "") || NEON_MOTION;
   const motionClip = (isObjV(motionCall) && Array.isArray(motionCall.parts) ? (motionCall.parts as unknown[]).filter(isObjV).map((x) => s(x.file)).find((f) => /^https?:/.test(f)) : "") || clipUrl || null;
@@ -365,7 +374,7 @@ export function videoTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "
   const moUsd = step("motion")?.status === "done" ? step("motion")!.usd || VIDEO_PRICES.neon : 0;
   const vidStep = step("video");
   const vid = joint(["videoPrompt", "video"]);
-  const vidState = paused ? "waiting" : afterEnd(vid.state === "reused" ? "waiting" : vid.state);
+  const vidState: VideoStepState = beforeVideo ? "check" : paused ? "waiting" : afterEnd(vid.state === "reused" ? "waiting" : vid.state);
   const videoUrl = s(vidStep?.outputs?.video) || s(vidStep?.outputs?.url) || null;
   const vidUsd = vidStep?.status === "done" ? vidStep.usd || (seconds ? wanUsd(seconds, quality) : 0) : 0;
 
@@ -389,7 +398,7 @@ export function videoTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "
     },
     {
       key: "video", name: VIDEO_STEP_NAMES.video, state: vidState, url: videoUrl, text: null, usd: vidUsd,
-      line: line(vidState, `Wan 3.0 Prime · ${quality}${len} · ${usd(vidUsd)}`, vid.failed ?? vidStep, `Wan 3.0 Prime · ${quality}${len}`, ""),
+      line: beforeVideo ? `Wan 3.0 Prime · ${quality}${len} · ready` : line(vidState, `Wan 3.0 Prime · ${quality}${len} · ${usd(vidUsd)}`, vid.failed ?? vidStep, `Wan 3.0 Prime · ${quality}${len}`, ""),
     },
   ];
 
@@ -406,21 +415,25 @@ export function videoTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "
   const status: VideoTryView["status"] =
     view.status === "cancelled" ? "cancelled" : paused ? "stopped" : pick ? "pick" : view.status === "done" && videoUrl ? "done" : failedStep || view.status === "failed" ? "failed" : "running";
   // the real share of the run's steps done (up to the gate when it stops there)
-  const stop = stamp?.stop || view.stopAfter === SWAP_VIDEO_GATE;
-  const want = stop && status !== "done" ? ORDER.slice(0, ORDER.indexOf(SWAP_VIDEO_GATE) + 1) : ORDER;
+  const gate = view.stopAfter && ORDER.includes(view.stopAfter) ? view.stopAfter : SWAP_VIDEO_GATE;
+  const stop = !!stamp?.stop || !!view.stopAfter;
+  const want = stop && status !== "done" ? ORDER.slice(0, ORDER.indexOf(gate) + 1) : ORDER;
   const doneKeys = want.filter((k) => {
     const r = step(k);
     return r && (r.status === "done" || r.status === "skipped");
   });
-  const wanRefs = isObjV(vidStep?.inputs) && Array.isArray(vidStep.inputs.refers) ? (vidStep.inputs.refers as unknown[]) : null;
+  // what Wan is sent: the video step's own request, else (stopped before it) what its prompt step wrote
+  const vpOut = step("videoPrompt")?.outputs ?? null;
+  const wanRefs = isObjV(vidStep?.inputs) && Array.isArray(vidStep.inputs.refers) ? (vidStep.inputs.refers as unknown[]) : Array.isArray(vpOut?.refers) ? (vpOut.refers as unknown[]) : null;
   const sentNames = ["The cut-out", "Her face", "Her expressions", "The reel"];
   const sent = wanRefs
     ? wanRefs.flatMap((r, i) => (isObjV(r) && s(r.url) ? [{ url: s(r.url), kind: (r.type === "video" ? "video" : "image") as "image" | "video", name: sentNames[i] ?? "" }] : []))
     : [cutoutUrl, s(inputs.face), s(inputs.expressions), clipUrl || s(inputs.reel)].flatMap((u, i) => (u ? [{ url: u, kind: (i === 3 ? "video" : "image") as "image" | "video", name: sentNames[i] }] : []));
 
   // what Wan was told and given, read from the video step's own request (its prompt, else the videoPrompt step's)
-  const wanIn = isObjV(vidStep?.inputs) ? vidStep.inputs : null;
-  const wanPrompt = s(wanIn?.prompt) || s(step("videoPrompt")?.outputs?.prompt);
+  // stopped before it: the settings the run will send (the quality asked, the clip's length, 9:16, sound)
+  const wanIn = isObjV(vidStep?.inputs) ? vidStep.inputs : beforeVideo ? { resolution: quality, duration: seconds, ratio: "9:16", audio: true } : null;
+  const wanPrompt = s(isObjV(vidStep?.inputs) ? vidStep.inputs.prompt : "") || s(vpOut?.prompt);
   const wan = wanIn && wanPrompt
     ? {
         prompt: wanPrompt,
@@ -472,6 +485,7 @@ export function videoTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "
     video: status === "done" ? videoUrl : null,
     sent,
     wan,
+    beforeVideo,
     stop,
     reuse,
   };
@@ -539,6 +553,9 @@ export type VideoEdit = {
   samPrompt?: string;
   motion?: string;
   quality?: VideoQuality;
+  /** KP3: Wan's prompt and inputs edited (stopped before the video, or after it to make it again) */
+  wanPrompt?: string;
+  wanRefs?: { url: string; type: "image" | "video" }[];
 };
 export type VideoNext = {
   /** what the black button reads and costs */
@@ -622,6 +639,25 @@ export function videoNext(t: VideoTryView, edit: VideoEdit): VideoNext | null {
       line: `${motion ? "The motion prompt changed" : `Quality ${quality}`}. Only the video runs again.`,
     });
   }
+  // KP3: Wan's prompt or inputs edited — a new try that reuses everything before the video and sends them as they are
+  const wanText = edit.wanPrompt !== undefined && t.wan && edit.wanPrompt.trim() !== t.wan.prompt.trim();
+  const wanList = edit.wanRefs !== undefined && JSON.stringify(edit.wanRefs) !== JSON.stringify(t.sent.map((x) => ({ url: x.url, type: x.kind })));
+  if ((made || t.beforeVideo) && (wanText || wanList)) {
+    const reuse: VideoReuse = {
+      ...upToCut,
+      ...(t.reuse.motion ? { motion: t.reuse.motion } : {}),
+      videoPrompt: (wanText ? edit.wanPrompt! : t.wan!.prompt).trim(),
+      ...(wanList ? { wanRefs: edit.wanRefs } : { wanRefs: t.sent.map((x) => ({ url: x.url, type: x.kind })) }),
+    };
+    return out({
+      button: made ? "Make the video again" : "Make the video", usd: wan, approx: false, stop: false, reuse,
+      line: `${wanText && wanList ? "The prompt and the inputs changed" : wanText ? "The prompt changed" : "The inputs changed"}. Only the video runs${made ? " again" : ""}.`,
+    });
+  }
+  if (t.status === "stopped" && t.beforeVideo) {
+    // KP3: everything up to Wan is made — Make the video continues the run (Wan only); another quality = a new try
+    return out({ button: "Make the video", usd: wan, approx: false, stop: false, reuse: { ...upToCut, ...(t.reuse.motion ? { motion: t.reuse.motion } : {}) }, resume: quality === t.quality, line: "Check the prompt and what Wan is sent" });
+  }
   if (t.status === "stopped") {
     // Make the video: the run goes on past its stop; another quality = a new try that reuses everything to the cut-out
     // a try made before the clean cut-out existed is made as a new try (the same paid steps reused) so Wan gets it clean
@@ -634,8 +670,8 @@ export function videoNext(t: VideoTryView, edit: VideoEdit): VideoNext | null {
   if (t.status === "failed" || t.status === "cancelled") {
     // Try it again: every finished step is reused; the rest runs (the stop as it was)
     const r = t.reuse;
-    const stop = t.stop && !r.cutout;
-    const usdV = (r.scene || r.sceneAnswer ? 0 : VIDEO_PRICES.neon) + (r.swap ? 0 : swapPartUsd()) + (r.cutout ? 0 : VIDEO_PRICES.cutout[cutout]) + (stop ? 0 : (r.motion ? 0 : VIDEO_PRICES.neon) + wan);
+    const stop = t.stop && !t.wan;
+    const usdV = (r.scene || r.sceneAnswer ? 0 : VIDEO_PRICES.neon) + (r.swap ? 0 : swapPartUsd()) + (r.cutout ? 0 : VIDEO_PRICES.cutout[cutout]) + (r.motion ? 0 : VIDEO_PRICES.neon) + (stop ? 0 : wan);
     // KP2: a cancelled try carries on from where it stopped, in plain words
     const at = t.steps.find((x) => x.line === "Cancelled");
     const line = t.status === "cancelled" ? (at ? `Cancelled at ${at.name}. Nothing after it ran.` : "Cancelled.") : t.failed ? `${t.failed.step.name} didn't work: ${t.failed.reason}` : "This try didn't work.";

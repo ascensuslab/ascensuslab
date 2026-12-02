@@ -220,3 +220,6 @@
 .cs-wanset>div{display:flex;flex-direction:column;gap:2px;min-width:0}
 .cs-wanset dt{font-size:11.5px;color:var(--m-mute)}
 .cs-wanset dd{margin:0;font-size:13px;color:var(--m-ink)}
+/* KP3: an input left out before the video (× on its top right corner) */
+.cs-lk{position:relative}
+.cs-lkx{position:absolute;top:4px;right:4px;width:20px;height:20px;border:0;border-radius:var(--r-icon);background:rgba(0,0,0,.6);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}

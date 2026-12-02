@@ -53,6 +53,13 @@ export function givenScene(v: unknown): { t: number; clipSeconds: number; box: u
   return { t, clipSeconds: Math.max(2, Math.min(SWAP_VIDEO_MAX_SECONDS, Math.round(clipSeconds))), box: v.box ?? null, why: str(v.why), clip };
 }
 
+/** KP3: Wan's inputs given back — [{ url, type }] with a URL each, at most 9; null = not given (or none usable). Pure. */
+export function wanRefsOf(v: unknown): { url: string; type: "image" | "video" }[] | null {
+  if (!Array.isArray(v)) return null;
+  const list = v.filter(isObj).map((x) => ({ url: str(x.url), type: x.type === "video" ? ("video" as const) : ("image" as const) })).filter((x) => /^https?:\/\//.test(x.url)).slice(0, 9);
+  return list.length ? list : null;
+}
+
 /** the cut-out model asked ("bria" · "midjourney"), Bria when none. Pure. */
 export const cutoutModelOf = (v: unknown): string => SWAP_VIDEO_CUTOUTS[isCutoutKey(v) ? v : "bria"].id;
 
@@ -79,6 +86,8 @@ export const characterSwapVideo: Recipe = {
       swap: str(input("swap")),
       cutout: str(input("cutout")),
       motion: str(input("motion")).trim(),
+      videoPrompt: str(input("videoPrompt")).trim(),
+      wanRefs: wanRefsOf(input("wanRefs")),
     };
 
     // ── the reel's read: Neon picks the keyframe, says where the captions are; the captions blurred ──
@@ -156,7 +165,7 @@ export const characterSwapVideo: Recipe = {
 
     // ── the video: Neon's motion script from the reel, then Wan 3.0 Prime as long as the clip ──
     let motion = given.motion;
-    if (given.motion) {
+    if (given.motion || given.videoPrompt) {
       await skip("motion");
       await skip("motionCheck");
     } else {
@@ -165,17 +174,24 @@ export const characterSwapVideo: Recipe = {
       });
       motion = str((await code("motionCheck", motionCheck, { text: m.text })).motion);
     }
-    const vp = await code("videoPrompt", (i: { look: unknown; motion: unknown }) => ({ prompt: videoPrompt(readLook(i.look), str(i.motion)) }), { look, motion });
+    // KP3: Wan's prompt and inputs written here (the gate "Stop before the video" pauses after this step); an edited prompt
+    // or inputs given back are sent as they are
+    const refers = given.wanRefs ?? [
+      { url: wanCutout, type: "image" },
+      { url: face, type: "image" },
+      { url: str(input("expressions")), type: "image" },
+      { url: clipUrl, type: "video" },
+    ];
+    const vp = await code(
+      "videoPrompt",
+      (i: { look: unknown; motion: unknown; given: unknown; refers: unknown }) => ({ prompt: str(i.given) || videoPrompt(readLook(i.look), str(i.motion)), refers: i.refers }),
+      { look, motion, given: given.videoPrompt, refers },
+    );
     const resolution = input("resolution") === "480p" ? "480p" : "720p";
     const video = await node("video", {
       model: SETTINGS.videoModel,
       prompt: vp.prompt,
-      refers: [
-        { url: wanCutout, type: "image" },
-        { url: face, type: "image" },
-        { url: input("expressions"), type: "image" },
-        { url: clipUrl, type: "video" },
-      ],
+      refers,
       resolution,
       duration: clipSeconds,
       ratio: "9:16",

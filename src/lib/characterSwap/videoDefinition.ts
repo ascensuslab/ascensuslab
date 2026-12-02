@@ -9,7 +9,9 @@
 //   → motion (Neon's motion script from the reel) → motionCheck → videoPrompt → video (Wan 3.0 Prime, as long as the clip)
 // KP1 (2026-12-02): the keyframe is picked by hand by default (`keyframeAt`: sceneCheck then reads only the captions);
 // "Neon picks the keyframe" ticked = Neon's pick and verdict as before.
-// The tick box ("Stop at the swap to check", ticked by default) = the run is made with stop_after = SWAP_VIDEO_GATE;
+// KP3 (2026-12-02): the tick is "Stop before the video" — the gate is videoPrompt (Wan's prompt and inputs written, Wan
+// not called); a changed prompt or inputs = a new run given `videoPrompt` and `wanRefs`.
+// The tick box (ticked by default) = the run is made with stop_after = SWAP_VIDEO_GATE;
 // "Make the video" continues it (POST /api/workflows/runs/<id>/continue). Unticked = straight through.
 // A changed step is a NEW run given what it reuses as inputs (the reel's read `scene`, the `keyframe`, the `depth` map,
 // Neon's `paragraph`, the whole `prompt`, the `swap`, the `cutout`, the `motion` script): the steps they stand for are
@@ -33,9 +35,11 @@ export type CutoutKey = keyof typeof SWAP_VIDEO_CUTOUTS;
 export const isCutoutKey = (v: unknown): v is CutoutKey => v === "sam" || v === "bria" || v === "midjourney";
 /** a new press's cut-out */
 export const DEFAULT_CUTOUT: CutoutKey = "sam";
-/** the gate: with "Stop at the swap to check" ticked, the run pauses after this step (12-02: after the free cut-out
- *  step, so SAM 3's cut-out is made before the check; runs made before stop after "cutout") */
-export const SWAP_VIDEO_GATE = "cleanCut";
+/** the gate: with "Stop before the video" ticked, the run pauses after this step — everything up to Wan is made, its
+ *  prompt and inputs written (KP3, 12-02, the owner: "before the final swap happens i want it to stop there and look at the
+ *  inputs and final prompt and then run from there"). Runs made before stop after "cleanCut" or "cutout" (the old
+ *  "Stop at the swap to check") and continue as they were. */
+export const SWAP_VIDEO_GATE = "videoPrompt";
 /** the Seedream size: the reel's (9:16, its 2k preset) */
 export const SWAP_VIDEO_SIZE = "1152*2048";
 export const SWAP_VIDEO_MAX_SECONDS = REEL_MAX_SECONDS;
@@ -78,6 +82,8 @@ export const definition: WorkflowDefinition = {
     { key: "swap", type: "image", widget: "upload", label: "Swap to reuse", required: false },
     { key: "cutout", type: "image", widget: "upload", label: "Cut-out to reuse", required: false },
     { key: "motion", type: "text", widget: "textarea", label: "Motion script to reuse", required: false, maxLength: 8000 },
+    { key: "videoPrompt", type: "text", widget: "textarea", label: "Wan's prompt, as edited", required: false, maxLength: 16000, note: "KP3: sent to Wan as written (the motion script is not written again)" },
+    { key: "wanRefs", type: "json", widget: "json", label: "Wan's inputs, as edited", required: false, note: "KP3: [{ url, type: image | video }] in order, sent to Wan as given" },
   ],
   steps: [
     { key: "trim", kind: "media", title: "Trim the reel", with: { op: "trim", video: "$inputs.reel", seconds: REEL_MAX_SECONDS }, retry: RETRY },

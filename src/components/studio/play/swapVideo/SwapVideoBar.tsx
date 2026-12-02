@@ -3,7 +3,7 @@
 // Character swap's bar in the Video Studio (CSW4, 2026-12-01 — the handoff's section 5, "The bar" and "The tick box"):
 // the picture swap's pictures with the reel first (CSW8: swap/SwapPics.tsx — ▶ and its length on its tag, Remove;
 // empty: "Drop the reel to reproduce"), then her three; in the foot Quality 480p | 720p, under it the small tick box
-// "Stop at the swap to check" (ticked by default, kept per person), then Tries and Generate with the price both set:
+// "Stop before the video" (KP3, 12-02; was "Stop at the swap to check"; ticked by default, kept per person), then Tries and Generate with the price both set:
 // ticked = up to the cut-out, unticked = the whole reel; no reel = the button off, no price. KP1: under it the tick
 // "Neon picks the keyframe" (off by default: Generate asks for each reel's keyframe first).
 
@@ -53,7 +53,7 @@ export function SwapVideoFoot({ quality, onQuality, stop, onStop, auto, onAuto, 
         <span className="l">Quality</span>
         <Seg label="Quality" value={quality} options={VIDEO_QUALITIES.map((q) => ({ value: q, label: q }))} onPick={(q) => onQuality(q as VideoQuality)} />
       </div>
-      <TickBox on={stop} onChange={onStop} label="Stop at the swap to check" />
+      <TickBox on={stop} onChange={onStop} label="Stop before the video" />
       <TickBox on={auto} onChange={onAuto} label="Neon picks the keyframe" />
       {note ? <p className="csv-note">{note}</p> : null}
       <div className="st-gen">
@@ -67,7 +67,7 @@ export function SwapVideoFoot({ quality, onQuality, stop, onStop, auto, onAuto, 
           className="bp-gen"
           onClick={onGenerate}
           disabled={!!blocked || !!sending}
-          title={blocked ?? (price !== null ? `≈ ${usd(price)} on your Atlas and OpenRouter keys for ${countOf(runs, "try", "tries")}${auto ? "" : " — you pick each reel's keyframe first"}${stop ? " — each stops at the swap for a look" : ""}` : undefined)}
+          title={blocked ?? (price !== null ? `≈ ${usd(price)} on your Atlas and OpenRouter keys for ${countOf(runs, "try", "tries")}${auto ? "" : " — you pick each reel's keyframe first"}${stop ? " — each stops before the video for a look" : ""}` : undefined)}
         >
           {Icon.spark(14)}
           {generateWords(sending, runs)}
