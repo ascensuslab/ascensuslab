@@ -1,5 +1,5 @@
 // The export ENTRIES — what a set of ids asks to be zipped, file by file. The MCP's export_zip and the session route
-// POST /api/export/zip read the same rules. PURE (the goldens run it on fake rows); server-side by use (jobView).
+// POST /api/export/zip read the same rules. PURE (the goldens run it on fake rows).
 //   exportEntries   generation rows + the ids asked (a job, a carousel, "<id>#n") → the entries (every output URL of a row,
 //                   in order, with its 1-based place in the row) + the skipped ones with why
 //   savedEntries    Saved's reels (trending items the user saved — a pointer, their files our stored copies) → the
@@ -8,15 +8,27 @@
 //                   EXPORT_PATTERN_DEFAULT), a job's tag its short id (not the character's name twice)
 import { readCarouselParams } from "@/lib/carousel/types";
 import { runShortId } from "@/lib/displayIds";
-import type { GenRow } from "@/lib/jobs";
+import { isVideoJob, rowToJob, type GenRow } from "@/lib/jobs";
 import { isOwnStorageUrl } from "@/lib/media";
-import { jobView } from "@/lib/mcp/tools/read";
+import { readRunParams } from "@/lib/models/types";
 import type { TrendingItem } from "@/lib/trending/types";
 import { EXPORT_PATTERN_DEFAULT, type ExportEntry } from "@/lib/zip";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
+
+/** a row's outputs (a swap's GRADED images; a model run's outputs) and its kind: "video" | "image" | a run's kind */
+function outputsOf(row: GenRow): { urls: string[]; kind: string } {
+  const job = rowToJob(row);
+  const p: Obj = isObj(row.params) ? row.params : {};
+  const run = readRunParams(p);
+  const swap = !run && (row.mode === "swap" || isObj(p.swap));
+  const kind = run ? run.kind : swap ? "image" : isVideoJob(job) || p.wan === true ? "video" : "image";
+  const urls = (job.images ?? run?.outputs?.map((o) => o.url) ?? []).filter((u): u is string => typeof u === "string" && !!u);
+  return { urls, kind };
+}
+const STATUS_WORD: Record<string, string> = { pending: "queued", processing: "running" };
 
 /** The file a job was made from, as a name (the clip, the photo, the canvas, an upscale's source, a run's first file):
  *  its base name without the extension; none → null. Pure. */
@@ -48,10 +60,9 @@ export function exportEntries(
   const entries: JobEntry[] = [];
   const skipped: { id: string; why: string }[] = [];
   const add = (row: GenRow, output: number | null, asked: string) => {
-    const v = jobView(row, false);
-    const urls = (Array.isArray(v.output_urls) ? v.output_urls : []).filter((u): u is string => typeof u === "string" && !!u);
+    const { urls, kind } = outputsOf(row);
     if (row.status !== "completed" || !urls.length) {
-      skipped.push({ id: asked, why: row.status === "failed" ? "failed — no output" : row.status === "completed" ? "no output" : `still ${String(v.status)}` });
+      skipped.push({ id: asked, why: row.status === "failed" ? "failed — no output" : row.status === "completed" ? "no output" : `still ${STATUS_WORD[row.status] ?? row.status}` });
       return;
     }
     const pick = output === null ? urls.map((u, i) => [u, i + 1] as const) : urls[output - 1] ? [[urls[output - 1], output] as const] : [];
@@ -69,9 +80,9 @@ export function exportEntries(
         output: k,
         id: row.id,
         source: sourceNameOf(p),
-        tag: c ? `${c.style}_${c.n}` : character || String(v.kind ?? ""),
+        tag: c ? `${c.style}_${c.n}` : character || kind,
         character,
-        kind: String(v.kind ?? ""),
+        kind,
         date: row.created_at,
       });
     }

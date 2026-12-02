@@ -8,7 +8,7 @@
 //                   params.noteBy = { by, name, at } when it was written after the creation; without it the note is the
 //                   creator's (params.via → the agent, else the user). A model run also keeps it in params.run.note
 //                   (run.ts; the note writers keep the two in step) — read as the fallback.
-// jobNotes(params) is what the "Why" fold (RailBits.WhyFold) and the MCP's jobView read: the note with its author, then
+// jobNotes(params) is what the "Why" fold (RailBits.WhyFold) reads: the note with its author, then
 // the Wan job's Notes · Extra instruction · Outfit (params.job), and a carousel slide's pose sentence ("Pose"). A model
 // run's prompt input is NOT repeated (the rail shows it). null = nothing to show.
 

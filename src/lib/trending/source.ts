@@ -44,7 +44,7 @@ export interface TrendingSource {
 }
 
 /** A followed profile's Instagram highlights. Both real sources implement it; it sits beside TrendingSource rather than
-*  in it so the MCP golden's fake TrendingSource (scripts/mcp-read-golden.mts) still type-checks. */
+*  in it so a golden's fake TrendingSource still type-checks. */
 export interface TrendingHighlightsSource {
   /** its highlights, story order inside each — null = not followed. Fresh by default (asked when a profile is opened);
   *  `maxAgeMs` lets the copy route take this server's last answer while it is that young (a "Download all" re-reads it

@@ -1,4 +1,4 @@
-// A memory SavedDb for the Saved goldens (slice SV1, 2026-10-19 — scripts/saved-golden.mts, scripts/mcp-saved-golden.mts).
+// A memory SavedDb for the Saved goldens (slice SV1, 2026-10-19 — scripts/saved-golden.mts).
 // It keeps phase-bg's rules the way the database would: one folder name per parent (case aside — the unique index), one
 // pointer per (user, folder, item) (a second insert is ignored — upsert ignoreDuplicates), a folder's delete takes its
 // pointers (the FK cascade), a pointer only to a stored item (the FK). Nothing here reaches a network.

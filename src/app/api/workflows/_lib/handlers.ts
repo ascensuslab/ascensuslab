@@ -33,7 +33,7 @@
 //   POST   /api/workflows/presets             { workflow, name, values, characterId?, id? } → the preset
 //   DELETE /api/workflows/presets/[id]        → { id, deleted }
 //
-// THE RUN'S ORDER = run_workflow's (src/lib/mcp/tools/workflows.ts runCore) less the duplicate claim and the guard (a
+// THE RUN'S ORDER = the former MCP run_workflow's (runCore) less the duplicate claim and the guard (a
 // session is not an agent token; a double click is the optional `id`, like /api/models/run → 409): reads only — the
 // preset, the workflow (resolved and validated: the run snapshots the EXPANDED definition), the character, the values
 // (presetValuesFor { mode: "run" }: the preset's, the body's over them; per item for a batch) → estimateRun → dryRun
@@ -54,8 +54,7 @@
 import { NextResponse } from "next/server";
 import { withSavedLooks, type BodyLook } from "@/lib/bodyLook";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { isProviderUrl } from "@/lib/mcp/tools/read";
-import { SAVED_NO_RUN, clean, problemsView } from "@/lib/mcp/tools/workflows";
+import { clean, isProviderUrl } from "@/lib/noProvider";
 // H2: pure (the LLM catalog's two JSON files) — the run's curated-models check
 import {
   BUILTIN_PREFIX,
@@ -226,6 +225,8 @@ export function setWorkflowRouteDeps(d: Partial<WorkflowRouteDeps> | null): void
 }
 
 // ── answers ────────────────────────────────────────────────────────────────────────────────────────────────────
+/** any ref but builtin:<slug> on the run route */
+const SAVED_NO_RUN = "Saved workflows no longer run. Use a Studio mode or a recipe.";
 const NO_STORE = { "Cache-Control": "no-store" };
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   NextResponse.json(body, { status, headers: { ...NO_STORE, ...headers } });
@@ -286,6 +287,25 @@ async function readBody(req: Request): Promise<Obj | null> {
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** One problem as words: { path, message } (validateDefinition), { field, message }, or a string — the engine's words
+ *  without the provider's name. */
+function problemText(e: unknown): string {
+  if (typeof e === "string") return clean(e);
+  if (isObj(e) && typeof e.message === "string") {
+    const where = typeof e.path === "string" && e.path ? e.path : typeof e.field === "string" && e.field ? e.field : "";
+    return clean(where ? `${where}: ${e.message}` : e.message);
+  }
+  return clean(JSON.stringify(e));
+}
+/** validateDefinition's errors as the body reads them: [{path, message}] */
+function problemsView(errors: readonly unknown[]): { path: string; message: string }[] {
+  return errors.map((e) =>
+    isObj(e) && typeof e.message === "string"
+      ? { path: typeof e.path === "string" ? e.path : typeof e.field === "string" ? e.field : "", message: clean(e.message) }
+      : { path: "", message: problemText(e) },
+  );
+}
 
 /** presetValuesFor's paths ("values.clip") as the body names them ("inputs.clip", "items[2].clip") */
 const valueProblems = (errors: readonly ValidationError[], prefix: string) =>

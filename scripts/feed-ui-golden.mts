@@ -1732,8 +1732,6 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     [["-100:1", 1, "a/0.mp4"], ["-100:2", 1, "b/0.jpg"]], ["01_anna-lush_video.mp4", "02_anna-lush_image.jpg"],
     [["-100:2#2", "not copied to our storage yet"], ["-100:9", "no file in the store"], ["-100:1#4", "it has 1 file, not #4"]],
   ]);
-  const ex = await import("@/lib/mcp/tools/export");
-  check("(x) the MCP tool reads the moved rules (the same functions)", [ex.exportEntries === EE.exportEntries, ex.sourceNameOf === EE.sourceNameOf], [true, true]);
 
   // the verbs' markup
   const noop = () => {};

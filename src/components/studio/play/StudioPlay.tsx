@@ -94,6 +94,10 @@ import { KeyframeQueue } from "./swapVideo/KeyframeQueue";
 import SwapVideoTry, { SwapVideoTile } from "./swapVideo/SwapVideoTry";
 import type { StudioTry } from "./useStudioRuns";
 import { tagsOf, toModelPrompt } from "@/lib/studio/tags";
+// MC1: the Studio as Claude sees it, and the badge beside the title
+import { useLive } from "./live/useLive";
+import { ClaudeBadge } from "./live/ClaudeBadge";
+import type { LiveState, LiveValue } from "@/lib/studio/live";
 import { IMAGE_TOOL_SPEC, TOOL_NAME as TOOL_NAMES, hundredthClock, isBrowserTool, isToolEngine, toolId, toolKeyOf } from "@/lib/studio/tools";
 import PicsPanel from "./composer/PicsPanel";
 import TagPrompt from "./composer/TagPrompt";
@@ -511,6 +515,32 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     }, 400);
     return () => clearTimeout(t);
   }, [builtKey]);
+
+  // MC1: the Studio as Claude sees it (play/live/useLive.ts) — the engine, its settings as Generate sends them, her, the
+  // ticked inputs with their tags, the prompt; Claude's prompt comes back into the box (a plain model only)
+  const liveState = useMemo<Omit<LiveState, "at"> | null>(() => {
+    if (!draft || (modelId && !model)) return null;
+    const tags = tagsOf(pics);
+    const settingsOf = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).filter((e): e is [string, LiveValue] => ["string", "number", "boolean"].includes(typeof e[1])));
+    return {
+      studio,
+      model: model && modelId ? { id: model.id, name: model.name } : null,
+      custom: modelId ? null : engineLabel(draft.model),
+      settings: model && modelId ? settingsOf(sent.settings) : {},
+      characterId: draft.characterId,
+      pics: pics.flatMap((p, i) => (tags[i] ? [{ tag: tags[i], url: p.url, kind: p.kind, label: p.label, from: p.from }] : [])),
+      leftOut: pics.length - used.length,
+      prompt: draft.prompt,
+      template: draft.template?.name ?? null,
+      tries: draft.tries,
+    };
+  }, [draft, modelId, model, pics, used, sent.settings, studio]);
+  const claude = useLive(studio, liveState, (prompt) => {
+    if (!modelId) return false;
+    setDraft((d) => ({ ...d, prompt }));
+    toast({ kind: "ok", title: "Claude wrote the prompt", detail: "It is in the box. Read it, then Generate." });
+    return true;
+  });
 
   // ── pictures ──
   const has = useCallback((url: string) => pics.some((p) => p.url === url), [pics]);
@@ -973,6 +1003,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
         <span className="bp-glass" aria-hidden />
         <div className="bp-title">
           <span className="t">{studio === "video" ? "Video Studio" : "Image Studio"}</span>
+          <ClaudeBadge link={claude} />
         </div>
         <div className="bp-next">
           {/* CSW2: what the right side shows, at its left edge, wide (the owner, 12-01 14:23Z: "a lot more width"); then

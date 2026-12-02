@@ -81,7 +81,7 @@ jobs:
         if: steps.diff.outputs.commit == 'true'
         run: |
           npx tsc --noEmit
-          for g in models:golden models:page-golden models:run-golden mcp:models-golden quote:golden search:golden \
+          for g in models:golden models:page-golden models:run-golden quote:golden search:golden \
                    brand:golden blueprints:golden workflows:catalog-golden workflows:nodes-golden wan:golden; do
             echo "::group::$g"; npm run -s "$g"; echo "::endgroup::"
           done

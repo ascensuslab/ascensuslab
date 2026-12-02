@@ -4,10 +4,10 @@
 // derivedColumnsOf) and re-derived on every labels write (wardrobeServer.writeWardrobeLabels). An upload without labels
 // has no line; an older line written from the picture is kept.
 // The sheets and the Studio name an outfit by displayNameOf (the description, else labels.name humanized, else the file
-// name). LABEL_SHAPE_WORDS is the wardrobe_label tool's shape (re-exported by mcp/tools/manage.ts). No server import:
+// name). LABEL_SHAPE_WORDS is the labels' shape. No server import:
 // the client reads displayNameOf; the golden (npm run wardrobe:labels-golden) reads all of it.
 
-/** The label shape, verbatim from the labelling run (mcp/tools/manage.ts re-exports it). */
+/** The label shape, verbatim from the labelling run. */
 export const LABEL_SHAPE_WORDS =
   '{name, category: "full outfit"|"top"|"bottom"|"swimwear"|"dress"|"accessory", folder (casual|streetwear|lounge|going-out|gym|swim|fall-winter|dress|lingerie), ' +
   'garments[], footwear, accessories[], colors[], vibe, settings[], season[], coverage, tags[] (lowercase, ≈8 per item), quality: "good"|"ok", notes, ' +

@@ -2,7 +2,7 @@
 // come from ONE module (src/lib/brand.ts), Realstagram's values by default. Offline (fetch stubbed), nothing written.
 //   A  the defaults (no brand env): BRAND = Realstagram's values, appOrigins() = www + the apex, userAgent and ATLAS_UA
 //      byte for byte as before, the model-id prefix and its legacy accept; and every reader wired to it
-//      gives today's value — crossSite's origins, the MCP server's name + instructions + the tool texts (84 tools), the
+//      gives today's value — crossSite's origins, the MCP server's name + instructions, the
 //      sign-in domain, the buckets and the storage base, the thumbs, the own-file
 //      checks, the model ids the agent / the Playground show, the strip's logo, the wordmark, the stand-in files, the
 //      Connect box's `claude mcp add` line, OpenRouter's two headers
@@ -55,7 +55,7 @@ async function probe(): Promise<Record<string, unknown>> {
   const TH = await import("@/lib/thumb");
   const ME = await import("@/lib/media");
   const SP = await import("@/lib/storagePath");
-  const RD = await import("@/lib/mcp/tools/read");
+  const RD = await import("@/lib/noProvider");
   const CV = await import("@/components/playground/catalogView");
   const DS = await import("@/components/shell/dest");
   const AC = await import("@/components/auth/authCopy");
@@ -69,7 +69,7 @@ async function probe(): Promise<Record<string, unknown>> {
   const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
   const { InMemoryTransport } = await import("@modelcontextprotocol/sdk/inMemory.js");
 
-  // the MCP server as a client sees it (the toolCount recipe: a stub context nothing is called on)
+  // the MCP server as a client sees it (a stub context nothing is called on)
   const refuse = async () => {
     throw new Error("brand golden: nothing is called");
   };
@@ -86,7 +86,6 @@ async function probe(): Promise<Record<string, unknown>> {
   const instructions = client.getInstructions();
   await client.close();
   await server.close();
-  const desc = (name: string) => tools.find((t) => t.name === name)?.description ?? "";
   const toolsJson = JSON.stringify(tools);
 
   // OpenRouter's two headers (fetch stubbed; a dummy key, nothing leaves the process)
@@ -113,13 +112,7 @@ async function probe(): Promise<Record<string, unknown>> {
     mcpInfo: info,
     instructions: T.MCP_INSTRUCTIONS,
     instructionsSeen: instructions,
-    toolCount: tools.length,
-    toolTexts: {
-      copy: desc("copy_trending_media").slice(0, 160),
-      mark: desc("mark_done").slice(0, 260),
-    },
     toolsMentionRealstagram: /realstagram/i.test(toolsJson),
-    toolsMentionStorage: toolsJson.includes(`${B.BRAND.storageUrl}/`),
     clientDomain: AU.CLIENT_EMAIL_DOMAIN,
     login: [AU.resolveLoginEmail("Alice"), AU.resolveLoginEmail("a@b.co")],
     buckets: [R2.R2_BUCKET(), R2.R2_BACKUP_BUCKET()],
@@ -157,7 +150,6 @@ function check(name: string, got: unknown, want: unknown): void {
 
 // ── A. the defaults ────────────────────────────────────────────────────────────────────────────────────────────────
 const OLD_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Realstagram/1.0";
-const OLD_INSTRUCTIONS = "You operate Realstagram for its owner through these tools. The owner's chat message is the instruction; ask before anything paid you are unsure about.";
 const S = "https://storage.realstagram.ai";
 {
   const p = await probe();
@@ -167,11 +159,8 @@ const S = "https://storage.realstagram.ai";
   check("A the model-id prefix; own = slug / legacy, not the provider's / another", [p.ownModelPrefix, p.own, p.ownRest], ["realstagram/", [true, true, false, false], ["a/b", "a/b", null]]);
   check("A storageBase() = the storage host; R2_PUBLIC the same", [p.storageBase, p.r2Public], [S, S]);
   check("A crossSite APP_ORIGINS and production's allowed origins", [p.crossSite, p.crossSiteProd], [["https://www.realstagram.ai", "https://realstagram.ai"], ["https://www.realstagram.ai", "https://realstagram.ai"]]);
-  check("A MCP: the server's name (seen by a client), the instructions (Daniel's two sentences, seen by a client)", [p.mcpName, p.mcpInfo, p.instructions, p.instructionsSeen], ["realstagram", { name: "realstagram", version: "1.0.0" }, OLD_INSTRUCTIONS, OLD_INSTRUCTIONS]);
-  check("A MCP: 84 tools", p.toolCount, 84);
-  const tt = p.toolTexts as Record<string, string>;
-  check("A MCP texts: copy_trending_media / the done mark say Realstagram", [/needed before any generate: Realstagram only uses its own files\./.test(tt.copy), /One call, kept in Realstagram \(no done\.json/.test(tt.mark)], [true, true]);
-  check("A MCP texts: the storage host is named (trim / ref_add / the Wan clip)", p.toolsMentionStorage, true);
+  // MC1 REPIN (2026-12-02): version 2.0.0 and the Studio's instructions, in the brand's name
+  check("A MCP: the server's name (seen by a client), the instructions in the brand's name (seen by a client)", [p.mcpName, p.mcpInfo, p.instructions === p.instructionsSeen, String(p.instructions).startsWith("You write prompts for Realstagram's Image Studio")], ["realstagram", { name: "realstagram", version: "2.0.0" }, true, true]);
   check("A sign-in: the client domain; a username → <name>@clients.realstagram.ai, an e-mail as is", [p.clientDomain, p.login], ["clients.realstagram.ai", ["alice@clients.realstagram.ai", "a@b.co"]]);
   check("A buckets default to realstagram / realstagram-internal", p.buckets, ["realstagram", "realstagram-internal"]);
   check("A thumbs: our host → the 200 px variant on it; a lookalike passes through", [p.thumb, p.thumbOther], [`${S}/cdn-cgi/image/width=200,quality=78,format=auto/generations/u/a.jpg`, "https://storage.realstagram.ai.evil.example/a.jpg"]);
@@ -204,10 +193,9 @@ const S = "https://storage.realstagram.ai";
   check("B userAgent (the name without its space); ATLAS_UA keeps its shape", [p.userAgent, p.atlasUa], ["AscensusLab/1.0", OLD_UA.replace("Realstagram/1.0", "AscensusLab/1.0")]);
   check("B the model-id prefix; ascensuslab/x AND realstagram/x are own; the rest of either", [p.ownModelPrefix, p.own, p.ownRest], ["ascensuslab/", [true, true, false, false], ["a/b", "a/b", null]]);
   check("B storageBase(), R2_PUBLIC", [p.storageBase, p.r2Public], [A, A]);
-  check("B MCP: the server's name, the instructions", [p.mcpName, p.mcpInfo, p.instructionsSeen], ["ascensuslab", { name: "ascensuslab", version: "1.0.0" }, OLD_INSTRUCTIONS.replace("Realstagram", "Ascensus Lab")]);
-  check("B MCP: still 84 tools", p.toolCount, 84);
-  check("B MCP texts say Ascensus Lab", [/needed before any generate: Ascensus Lab only uses its own files\./.test(p.toolTexts?.copy ?? ""), /One call, kept in Ascensus Lab \(no done\.json/.test(p.toolTexts?.mark ?? "")], [true, true]);
-  check("B the whole MCP tool list: never \"realstagram\"; the storage host is the copy's", [p.toolsMentionRealstagram, p.toolsMentionStorage], [false, true]);
+  // MC1 REPIN (2026-12-02): the connector was rebuilt as the Studio's prompt writer — version 2.0.0, its own instructions
+  check("B MCP: the server's name, the instructions", [p.mcpName, p.mcpInfo, p.instructionsSeen.startsWith("You write prompts for Ascensus Lab's Image Studio")], ["ascensuslab", { name: "ascensuslab", version: "2.0.0" }, true]);
+  check("B the whole MCP tool list: never \"realstagram\"", p.toolsMentionRealstagram, false);
   check("B sign-in: <name>@clients.ascensuslab.com", [p.clientDomain, p.login], ["clients.ascensuslab.com", ["alice@clients.ascensuslab.com", "a@b.co"]]);
   check("B buckets default to the slug's", p.buckets, ["ascensuslab", "ascensuslab-internal"]);
   check("B thumbs on the copy's host; Realstagram's host passes through", [p.thumb, p.thumbOther], [`${A}/cdn-cgi/image/width=200,quality=78,format=auto/generations/u/a.jpg`, "https://storage.realstagram.ai.evil.example/a.jpg"]);

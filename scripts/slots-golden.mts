@@ -30,7 +30,7 @@
 //   P  (INT1 repair — the INT1 review's finding 2) a replace that names a picture replaces only it: another holding the slot by
 //      then is never deleted (the new picture stays in Extras); the holder named → replaced; an empty slot → it goes in; the route
 //      and the page's wiring
-//   S  the SQL (house shape, idempotent, the checks, the index) + its rollback; the routes' and the MCP's wiring
+//   S  the SQL (house shape, idempotent, the checks, the index) + its rollback; the routes' wiring
 //   npx tsx scripts/slots-golden.mts        exit 0 = all passed; otherwise the failures, exit 1
 delete process.env.CLOUDFLARE_R2_PUBLIC_URL;
 globalThis.fetch = (async (input: unknown) => {
@@ -782,10 +782,6 @@ section("S the SQL and the wiring");
   const roles = readFileSync("src/app/api/characters/roles/route.ts", "utf8");
   check("S GET /api/characters/roles: the probe beside the extras one — slots, and slotsWords while false",
     /Promise\.all\(\[extrasApplied\(admin, user\.id\), slotsApplied\(admin, user\.id\)\]\)/.test(roles) && /\.\.\.\(slots \? \{\} : \{ slotsWords: SLOTS_MIGRATION \}\)/.test(roles));
-  const mcp = readFileSync("src/lib/mcp/tools/manage.ts", "utf8");
-  check("S the MCP: character_asset_add derives the role from the slot and hands slot / replace / nobg_url to the core (the copy in HER folder); update hands slot / nobg_url",
-    /const role = args\.role \?\? \(slot !== null \? slotRole\(slot\) : undefined\);/.test(mcp) && /characterFolderUrlError\(ownerSetOf\(ctx\), characterId\), \/\/ SL1/.test(mcp) &&
-      /\.\.\.\(args\.slot !== undefined \? \{ slot: args\.slot \} : \{\}\),/.test(mcp) && /\(cid\) => characterFolderUrlError\(ownerSetOf\(ctx\), cid\)/.test(mcp));
 }
 
 console.log(`\n${pass} passed, ${fails.length} failed`);

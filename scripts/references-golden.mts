@@ -11,7 +11,7 @@
 //   npx tsx scripts/references-golden.mts        exit 0 = all passed; otherwise the failures, exit 1
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { pickAsset, type CharacterAsset, type CharacterWithAssets } from "@/lib/characters";
-import { buildWanJob } from "@/lib/mcp/wanJobBuild";
+import { buildWanJob } from "@/lib/workflows/wanJobBuild";
 import { characterNode, consumerInDefinition, consumerOf } from "@/lib/workflows/nodes/character";
 import { BUILTINS } from "@/lib/workflows/builtins";
 

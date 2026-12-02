@@ -30,7 +30,7 @@ import {
 } from "@/components/feed/queuedRuns";
 import { getLlmModel } from "@/lib/workflows/llmCatalog";
 import { getCatalogEntry } from "@/lib/models/catalog";
-import { catalogModelId } from "@/lib/mcp/tools/read";
+import { catalogModelId } from "@/lib/noProvider";
 import { isOwnStorageUrl } from "@/lib/media";
 import type { WorkflowDefinition } from "@/lib/workflows/types";
 

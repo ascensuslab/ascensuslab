@@ -49,7 +49,7 @@ Tables are Supabase (`public.*`). "Docs" = the contract to read before a real ch
 | **Costs** `/credits` | `components/costs/CostsNext.tsx` | `lib/credits.ts`, `pricing.ts`, `useSpend.ts`, `useKeyBalances.ts` | `credits/checkout` (payments off), `account/key-balances` | `credit_transactions`, `credit_packs`, RPCs `claim_spend` / `settle_spend` / `release_spend` | CREDITS |
 | **Search** ⌘K | `components/shell/Palette.tsx`, `components/search/` | `lib/search/**` | `search` | many (read) | — |
 | **Auth** `/login` `/signup` `/reset` `/welcome` | `components/auth/*` | `lib/loginLookup.ts` (sign in by name), `firstPassword.ts` | `auth/sign-in`, `auth/forgot` | `profiles` | TEAM |
-| **MCP connector** (Claude drives the app) | — | `lib/mcp/server.ts` + `lib/mcp/tools/*.ts` (84 tools; `workflows.ts` 1 830 lines) | `mcp/[token]` | via the libs above | MCP, MCP_CHEATSHEET |
+| **MCP connector** (MC1 2026-12-02: Claude sees the Studio and writes its prompt; the 84 tools stripped) | the Studio's badge `components/studio/play/live/` (`useLive`, `ClaudeBadge`) | `lib/mcp/server.ts` + `lib/mcp/studio.ts` (`get_studio`, `write_prompt`) + `studioMedia.ts` (previews, video frames); `lib/studio/live.ts` (pure) + `liveStore.ts` | `mcp/[token]`, `studio/live` | `workflow_presets` (`studio:live`, `studio:live-write`), `api_tokens` | MCP |
 
 ## Shared pieces
 - **The design kit** (DS1): `docs/DESIGN.md` — the corners, heights, title row and colours every page uses, as tokens at

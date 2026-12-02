@@ -44,7 +44,8 @@ const MUTATING = new Set(["POST", "PATCH", "PUT", "DELETE"]);
 export const isMutating = (method: string): boolean => MUTATING.has(method.trim().toUpperCase());
 
 /** POST routes that change nothing a person did (a poll, a nudge, a preview, a check, a presign before the real write) */
-export const NOT_LOGGED: readonly string[] = ["/api/reconcile", "/api/workflows/advance", "/api/models/estimate", "/api/upload/presign"];
+export const NOT_LOGGED: readonly string[] = ["/api/reconcile", "/api/workflows/advance", "/api/models/estimate", "/api/upload/presign", "/api/studio/live"];
+// MC1: /api/studio/live = the Studio telling the connector what it has open (every change) and taking Claude's prompt — not a person's act
 /** the MCP's tools that are not read-only by annotation yet change nothing (the sync, the presign before the real write) */
 export const MCP_NOT_LOGGED: readonly string[] = ["reconcile", "presign_upload"];
 

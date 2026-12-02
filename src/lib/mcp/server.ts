@@ -1,52 +1,29 @@
 // The MCP server (docs/MCP.md): one McpServer per request (stateless, src/app/api/mcp/[token]/route.ts), its
-// instructions = MCP_INSTRUCTIONS (kept verbatim), and every tool group registered against the request's McpCtx. Each
-// group lives in its own file and exports register<Group>(server, ctx).
+// instructions = MCP_INSTRUCTIONS, and its tools registered against the request's McpCtx.
+// MC1 (2026-12-02, the owner: "strip it and start making the MCP from scratch"): the 84 tools are gone. The connector
+// is the Studio's prompt writer: Claude reads what the Image / Video Studio has open (the model, its settings, her, the
+// inputs as pictures it can see, the prompt) and writes the prompt back into the box — src/lib/mcp/studio.ts.
 // logToolCalls is the account event log's one MCP choke point (src/lib/accountEvents.ts): it wraps registerTool before the
-// groups register, and every tool that is not read-only by its annotations (annotations.readOnlyHint) logs one row per
-// call (account, person, tool name, uuid-shaped argument values, 200 / 400 refusal / 500 threw) after the answer. The
-// groups mix reads and writes, so the annotation decides, never the group.
+// tools register, and every tool that is not read-only by its annotations (annotations.readOnlyHint) logs one row per
+// call (account, person, tool name, uuid-shaped argument values, 200 / 400 refusal / 500 threw) after the answer.
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { BRAND } from "@/lib/brand";
-import { registerBudget } from "@/lib/mcp/tools/budget";
-import { registerRead } from "@/lib/mcp/tools/read";
-import { registerTrending } from "@/lib/mcp/tools/trending";
-import { registerPrompt } from "@/lib/mcp/tools/prompt";
-import { registerAct } from "@/lib/mcp/tools/act";
-import { registerManage } from "@/lib/mcp/tools/manage";
-import { registerAtlas } from "@/lib/mcp/tools/atlas";
-import { registerCarousel } from "@/lib/mcp/tools/carousel";
-import { registerModels } from "@/lib/mcp/tools/models";
-import { registerNotes } from "@/lib/mcp/tools/notes";
-import { registerWorkflows } from "@/lib/mcp/tools/workflows";
-import { registerExport } from "@/lib/mcp/tools/export";
-import { registerSaved } from "@/lib/mcp/tools/saved";
+import { registerStudio } from "@/lib/mcp/studio";
 import { MCP_INSTRUCTIONS, type McpCtx } from "@/lib/mcp/types";
 import { mcpEventOf, recordEvent } from "@/lib/accountEvents";
 
 /** the server's name a client shows: the brand's slug */
 export const MCP_SERVER_NAME = BRAND.slug;
-export const MCP_SERVER_VERSION = "1.0.0";
+export const MCP_SERVER_VERSION = "2.0.0";
 
-/** One server per request (the HTTP route). The tools' after-the-answer work runs in next/server `after()`. */
+/** One server per request (the HTTP route). */
 export function buildServer(ctx: McpCtx): McpServer {
   const server = new McpServer(
     { name: MCP_SERVER_NAME, version: MCP_SERVER_VERSION },
     { instructions: MCP_INSTRUCTIONS },
   );
   logToolCalls(server, ctx);
-  registerBudget(server, ctx);
-  registerRead(server, ctx);
-  registerTrending(server, ctx);
-  registerPrompt(server, ctx);
-  registerAct(server, ctx);
-  registerManage(server, ctx);
-  registerAtlas(server, ctx);
-  registerCarousel(server, ctx);
-  registerModels(server, ctx);
-  registerNotes(server, ctx);
-  registerWorkflows(server, ctx);
-  registerExport(server, ctx); // export_zip
-  registerSaved(server, ctx); // the Saved folders
+  registerStudio(server, ctx);
   return server;
 }
 

@@ -120,7 +120,7 @@ const O = await import("@/lib/trending/hubOauth");
 const C = await import("@/lib/trending/hubConnections");
 const Calls = await import("@/lib/trending/hubCalls");
 const Hub = await import("@/lib/trending/hub");
-const { markDone } = await import("@/lib/mcp/tools/trending");
+const { markDone } = await import("@/lib/trending/markDone");
 const { TrendingSourceError } = await import("@/lib/trending/errors");
 
 // every token text the golden hands out — none may appear in an answer, an error or a log line
@@ -643,11 +643,9 @@ const rotating: Route = (r) => {
       async upsert(row: Any) { log.marks.push(`upsert ${row.source_key} ${row.character_id}`); return { ...row, marked_at: "2026-11-01T15:00:00Z" }; },
       async remove(_u: string, key: string, cid: string) { log.marks.push(`remove ${key} ${cid}`); return true; },
       async characters() { return [{ id: ELENA, name: "Elena/Valentine", agency_names: ["elena"] }]; },
-      async ownsRun() { return false; },
     };
     const deps: Any = {
       source: () => base,
-      copy: async () => { throw new Error("no copy here"); },
       marks,
       markDone,
       connected: async () => connected,

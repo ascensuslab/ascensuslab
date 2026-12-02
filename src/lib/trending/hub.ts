@@ -19,7 +19,7 @@
 // models_done) — `optimistic` below, store mode only; the webhook's version overwrites it (its etag differs).
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { MarkDoneArgs, TrendingDeps } from "@/lib/mcp/tools/trending";
+import type { markDone } from "@/lib/trending/markDone";
 import type { MarksStore } from "@/lib/trending/marks";
 import { TrendingSourceError } from "@/lib/trending/errors";
 import type { TrendingSource } from "@/lib/trending/source";
@@ -189,11 +189,9 @@ export type MarkAction = "done" | "undo" | "retire" | "unretire";
 export type MarkDeps = {
   /** the app-key source (getSource) */
   source: (userId: string) => TrendingSource;
-  copy: TrendingDeps["copy"];
   marks: MarksStore;
-  /** the MCP's mark_done / unmark_done writer (src/lib/mcp/tools/trending.ts markDone — OUR source_marks + the agency's
-  *  done-by), called in-process */
-  markDone: (deps: TrendingDeps, marks: MarksStore, userId: string, args: MarkDoneArgs, undo: boolean) => Promise<Obj>;
+  /** the Done / Undo writer (src/lib/trending/markDone.ts — OUR source_marks + the agency's done-by) */
+  markDone: typeof markDone;
   /** a live connection? (hubConnections.isHubConnected — a failure reads as no) */
   connected: (userId: string) => Promise<boolean>;
   /** one call as the person */
@@ -217,7 +215,7 @@ export async function markTrend(deps: MarkDeps, userId: string, input: { id: str
     const result = await source(userId).setStatus(input.id, input.action === "retire" ? "done" : "todo");
     return { ok: true, result, via };
   }
-  const out = await deps.markDone({ source, copy: deps.copy }, deps.marks, userId, { source: { trending_id: input.id }, character_id: input.character_id ?? "" }, input.action === "undo");
+  const out = await deps.markDone({ source }, deps.marks, userId, { trending_id: input.id, character_id: input.character_id ?? "" }, input.action === "undo");
   return { ok: true, ...out, via };
 }
 

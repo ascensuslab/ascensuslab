@@ -1,8 +1,7 @@
 // H1 lockdown golden (opus5-changes/2026-10-24-hardening/h1) — offline, free, NO network, nothing written anywhere.
 //   A  the media allowlist (lib/mediaTypes): pictures / videos / sound taken with the server's extension; SVG, HTML,
 //      XML, JS, CSS, octet-stream, no type refused in plain words; the storable set (r2.ts's last guard)
-//   B  where it applies: the MCP presign (refusals, the TYPE's extension whatever the filename, the Content-Type
-//      SIGNED), the REST presign route's source, a model run's data: inputs (validateInputs — an "any" slot too),
+//   B  where it applies: the REST presign route's source, a model run's data: inputs (validateInputs — an "any" slot too),
 //      a mirrored provider output (mirrorFileType), r2's storableTypeOrThrow
 //   C  the cross-site rule (lib/crossSite) as a pure function: same-origin / none / no header taken; same-site,
 //      cross-site, a foreign or "null" Origin refused; GET / HEAD / OPTIONS and the machine paths exempt; the
@@ -136,29 +135,6 @@ const MT = await import("@/lib/mediaTypes");
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
 section("B where the allowlist applies");
 {
-  const { presignUpload } = await import("@/lib/mcp/presign");
-  const admin = {} as SupabaseClient;
-  const sign = async (input: Any) => {
-    try {
-      return await presignUpload(admin, ME, input);
-    } catch (e) {
-      return `ERR ${e instanceof Error ? e.message : String(e)}`;
-    }
-  };
-  ok("B MCP presign: an SVG refused in words", (await sign({ filename: "x.svg", contentType: "image/svg+xml", sizeBytes: 500 })) ===
-    "ERR SVG files are not taken — upload a PNG, JPEG or WebP.");
-  ok("B MCP presign: text/html refused", String(await sign({ filename: "x.html", contentType: "text/html", sizeBytes: 500 })).startsWith("ERR HTML files are not taken"));
-  const png = (await sign({ filename: "evil.html", contentType: "image/png", sizeBytes: 500 })) as Any;
-  ok("B MCP presign: a png named evil.html → key ends .png (the TYPE's extension, never the filename's)",
-    typeof png === "object" && new RegExp(`^uploads/${ME}/\\d{13}-[0-9a-f]{8}\\.png$`).test(png.key), png);
-  const signed = typeof png === "object" ? new URL(png.uploadUrl) : null;
-  ok("B MCP presign: the Content-Type is a SIGNED header (with content-length and host)",
-    !!signed && /(^|;)content-type(;|$)/.test(signed.searchParams.get("X-Amz-SignedHeaders") ?? "") && /content-length/.test(signed.searchParams.get("X-Amz-SignedHeaders") ?? ""),
-    signed?.searchParams.get("X-Amz-SignedHeaders"));
-  const mp4 = (await sign({ filename: "clip", contentType: "video/mp4", sizeBytes: 9 })) as Any;
-  const wav = (await sign({ filename: "take.mp3", contentType: "audio/wav", sizeBytes: 9 })) as Any;
-  ok("B MCP presign: mp4 → .mp4, a wav named take.mp3 → .wav", mp4.key?.endsWith(".mp4") && wav.key?.endsWith(".wav"), [mp4.key, wav.key]);
-
   const route = src("src/app/api/upload/presign/route.ts");
   ok("B REST presign (source): the allowlist (pictures + videos), the type's extension, the signed Content-Type, no filename read",
     /mediaTypeRefusal\(type, PRESIGN_FAMILIES\)/.test(route) && /PRESIGN_FAMILIES: readonly MediaFamily\[\] = \["image", "video"\]/.test(route) &&

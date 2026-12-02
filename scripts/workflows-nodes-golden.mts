@@ -392,7 +392,7 @@ const { validateInputs } = await import("@/lib/models/validate");
 const { wanSizes } = await import("@/lib/wan/compose");
 const { prepImageForLlm, probeClip } = await import("@/lib/wan/media");
 const { clipTooLong, CLIP_MISSING } = await import("@/lib/wan/request");
-const { buildWanJob } = await import("@/lib/mcp/wanJobBuild");
+const { buildWanJob } = await import("@/lib/workflows/wanJobBuild");
 const { ANALYSIS_SCHEMA_NAME, analysisJsonSchema, mergedPrompt } = await import("@/lib/carousel/prompts");
 const { READ_EDGE, READ_TEMPERATURE, readPhoto } = await import("@/lib/carousel/read");
 const {
@@ -401,7 +401,7 @@ const {
 } = await import("@/lib/swapPrompt");
 const { SCHEMA: WAN_SCHEMA, bodyMessageParts, bodySchema, bodySystem, whoMessageParts } = await import("@/lib/wan/analyze");
 const { ANALYZE_PROMPT } = await import("@/lib/wan/templates");
-const { analyzeOwnClip } = await import("@/lib/mcp/analyzeClip");
+const { analyzeOwnClip } = await import("./analyze-clip-ref");
 const { BFS_FULLBODY_TEMPLATE } = await import("@/lib/swap/bfsFullbodyTemplate");
 const { SWAP_LIMITS, SWAP_DEFAULTS } = await import("@/lib/swapGraph");
 const { MAX_SWAP_PROMPT_CHARS, startSwapJob } = await import("@/lib/swapStart");
@@ -1271,7 +1271,7 @@ const stampOk = (ins: Any, ctx: { workflowStamp: Obj }) => same(ins?.params?.wor
   // tier's words stay scrubbed: noProvider); the engine's routes clean it for the agent ("· your key")
   const upEst = node("model").estimate({ model: "realstagram/image-upscaler" }).text;
   check("K model: the agent's spelling of a provider model maps back (catalogModelId); the estimate names only the key it runs on (PV1: \"· your Atlas Cloud key\")",
-    / · your Atlas Cloud key$/.test(upEst) && !/atlas/i.test(upEst.replace(/ · your Atlas Cloud key$/, "")) && (await import("@/lib/mcp/tools/workflows")).clean(upEst).endsWith(" · your key"), upEst);
+    / · your Atlas Cloud key$/.test(upEst) && !/atlas/i.test(upEst.replace(/ · your Atlas Cloud key$/, "")) && (await import("@/lib/noProvider")).clean(upEst).endsWith(" · your key"), upEst);
   // RB2: the provider's content filter — at the settle (the row failed in its words) → declined; any other failure → not
   const DECL = "Content violates platform security policy and has been blocked";
   const declined = await node("model").onSettle!([{ id: ins.id, status: "failed", params: ins.params, image_urls: null, error: DECL }], ctx);
@@ -1442,7 +1442,6 @@ const stampOk = (ins: Any, ctx: { workflowStamp: Obj }) => same(ins?.params?.wor
   const { hearsAudio, audioTooLong, LLM_MAX_AUDIO_SECONDS } = await import("@/lib/workflows/nodes/llm");
   const { getCatalogEntry } = await import("@/lib/models/catalog");
   const { getLlmModel } = await import("@/lib/workflows/llmCatalog");
-  const MCPW = await import("@/lib/mcp/tools/workflows");
   const ROUTES = await import("@/app/api/workflows/_lib/handlers");
   const names = (xs: { name: string }[]) => xs.map((f) => f.name);
   const keys = (xs: { key: string }[]) => xs.map((o) => o.key);
@@ -1642,10 +1641,6 @@ const stampOk = (ins: Any, ctx: { workflowStamp: Obj }) => same(ins?.params?.wor
   } else check("AD the built-ins module loads", false, builtinsWhy);
 
   // ── the listings with the real registry ──
-  const mcpGem = await MCPW.nodesListing(registry, { model: GEM });
-  check("AD MCP list_workflows {nodes, model: Gemini 3.8 Flash}: the llm's exact ports first (images, video, audio), the model kind's problem last; scrubbed",
-    same(mcpGem.map((n) => n.kind), ["llm", "model"]) && ["images", "video", "audio"].every((n) => (mcpGem[0].inputs as Any[]).some((f) => f.name === n)) &&
-    /^No model `google\/gemini-3\.8-flash` in the catalog/.test((mcpGem[1].problems as string[])[0]) && !PROVIDER.test(JSON.stringify(mcpGem)), mcpGem.map((n) => ({ k: n.kind, p: n.problems })));
   const routeWan = await ROUTES.nodesListing(registry, { model: WAN });
   const rw = routeWan[0] as Any;
   const fld = (n: string) => rw.inputs.find((f: Any) => f.name === n);
