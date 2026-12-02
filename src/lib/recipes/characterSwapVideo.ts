@@ -18,6 +18,7 @@ import {
   SWAP_VIDEO_CUTOUTS, SWAP_VIDEO_GATE, SWAP_VIDEO_MAX_SECONDS, SWAP_VIDEO_NEON, SWAP_VIDEO_SIZE, SWAP_VIDEO_SLUG, SWAP_VIDEO_VIDEO, isCutoutKey,
 } from "@/lib/characterSwap/videoDefinition";
 import { SWAP_DEPTH, SWAP_MODEL } from "@/lib/characterSwap/definition";
+import { SAM_FIELDS } from "@/lib/characterSwap/templates";
 import { paragraphOf, promptOf, swapCheck } from "./characterSwap";
 import { motionCheck, sceneCheck } from "./reel";
 import type { Obj } from "./fields";
@@ -137,14 +138,21 @@ export const characterSwapVideo: Recipe = {
     }
 
     // ── the cut-out (with the box ticked, the run stops here: stop_after = "cutout") ──
+    // SAM 3 (12-02, the owner's pick; the default): her mask, then the free maskcut makes the cut-out — transparent,
+    // plain white under the transparency. Bria / Midjourney: their cut-out, then the room they leave in the colour of
+    // the transparent pixels erased to white (12-01) — Wan reads only the colour. A run made before cleanCut existed
+    // sends the cut-out as it is.
+    const hasClean = outline.steps.some((s) => s.key === "cleanCut");
+    const cutModel = input("cutoutModel");
     let cutoutUrl = given.cutout;
+    let wanCutout = "";
     if (given.cutout) await skip("cutout");
-    else cutoutUrl = str((await node("cutout", { model: cutoutModelOf(input("cutoutModel")), image: swapUrl })).url);
-    // Wan reads only the colour, so the room Bria leaves under the transparency is erased to white first (12-01, the
-    // owner's pick); a run made before this step existed sends the cut-out as it is
-    const wanCutout = outline.steps.some((s) => s.key === "cleanCut")
-      ? str((await node("cleanCut", { op: "clean", image: cutoutUrl })).url) || cutoutUrl
-      : cutoutUrl;
+    else if (cutModel === "sam" && hasClean) {
+      const mask = str((await node("cutout", { model: cutoutModelOf(cutModel), image: swapUrl, ...SAM_FIELDS })).url);
+      cutoutUrl = str((await node("cleanCut", { op: "maskcut", image: swapUrl, mask })).url);
+      wanCutout = cutoutUrl;
+    } else cutoutUrl = str((await node("cutout", { model: cutoutModelOf(cutModel), image: swapUrl })).url);
+    if (!wanCutout) wanCutout = hasClean ? str((await node("cleanCut", { op: "clean", image: cutoutUrl })).url) || cutoutUrl : cutoutUrl;
 
     // ── the video: Neon's motion script from the reel, then Wan 3.0 Prime as long as the clip ──
     let motion = given.motion;

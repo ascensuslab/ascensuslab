@@ -14,6 +14,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CharacterWithAssets } from "@/lib/characters";
+import { DEFAULT_CUTOUT } from "@/lib/characterSwap/videoDefinition";
 import { SWAP_BULK_MAX, bulkFull, herThree, type HerThree } from "@/lib/studio/characterSwap";
 import { picUsed, readStudioStamp, type StudioDraft, type StudioPic } from "@/lib/studio/play";
 import {
@@ -218,7 +219,7 @@ export function useSwapVideo({ on, draft, setDraft, character, herSwap, add, dro
     if (!draft) return;
     const bodies = videoPressBodies(
       reels.map((reel, i) => ({ reel, seconds: secondsOf(reel.url) ?? null, keyframeAt: times ? pickedAt(times[i], secondsOf(reel.url) ?? null) : null })),
-      { characterId: draft.characterId!, her, expressions: expressions!, quality: settings.quality, cutout: "bria", stop },
+      { characterId: draft.characterId!, her, expressions: expressions!, quality: settings.quality, cutout: DEFAULT_CUTOUT, stop },
       tries,
       () => crypto.randomUUID(),
     );

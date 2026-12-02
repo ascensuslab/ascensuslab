@@ -15,21 +15,27 @@
 // Neon's `paragraph`, the whole `prompt`, the `swap`, the `cutout`, the `motion` script): the steps they stand for are
 // skipped, so nothing already paid runs twice. The words are src/lib/reels/prompts.ts, unchanged.
 import { NEON_MOTION, NEON_SCENE } from "@/lib/reels/prompts";
+import { SWAP_SAM } from "./definition";
 import { REEL_CUTOUT, REEL_DEPTH, REEL_MAX_SECONDS, REEL_NEON, REEL_SWAP, REEL_VIDEO } from "@/lib/reels/definition";
 import type { StepSpec, WorkflowDefinition } from "@/lib/workflows/types";
 
 export const SWAP_VIDEO_SLUG = "character-swap-video";
 export const SWAP_VIDEO_NEON = REEL_NEON;
 export const SWAP_VIDEO_VIDEO = REEL_VIDEO;
-/** "Cut out with": Bria RMBG 2.0 (the reel's) or Midjourney V8.2 */
+/** "Cut out with": SAM 3 (12-02, the owner's pick, the default: her mask, then the free `maskcut`), Bria RMBG 2.0 (the
+ *  reel's) or Midjourney V8.2 */
 export const SWAP_VIDEO_CUTOUTS = {
+  sam: { id: SWAP_SAM, name: "SAM 3" },
   bria: { id: REEL_CUTOUT, name: "Bria RMBG 2.0" },
   midjourney: { id: "midjourney/v8.2/remove-background", name: "Midjourney V8.2" },
 } as const;
 export type CutoutKey = keyof typeof SWAP_VIDEO_CUTOUTS;
-export const isCutoutKey = (v: unknown): v is CutoutKey => v === "bria" || v === "midjourney";
-/** the gate: with "Stop at the swap to check" ticked, the run pauses after this step */
-export const SWAP_VIDEO_GATE = "cutout";
+export const isCutoutKey = (v: unknown): v is CutoutKey => v === "sam" || v === "bria" || v === "midjourney";
+/** a new press's cut-out */
+export const DEFAULT_CUTOUT: CutoutKey = "sam";
+/** the gate: with "Stop at the swap to check" ticked, the run pauses after this step (12-02: after the free cut-out
+ *  step, so SAM 3's cut-out is made before the check; runs made before stop after "cutout") */
+export const SWAP_VIDEO_GATE = "cleanCut";
 /** the Seedream size: the reel's (9:16, its 2k preset) */
 export const SWAP_VIDEO_SIZE = "1152*2048";
 export const SWAP_VIDEO_MAX_SECONDS = REEL_MAX_SECONDS;
@@ -60,7 +66,7 @@ export const definition: WorkflowDefinition = {
     { key: "expressions", type: "image", widget: "upload", label: "Expressions", required: true, note: "her face with other expressions (the video prompt's @Image3)" },
     { key: "look", type: "json", widget: "json", label: "Her look", required: false, note: "how Neon writes her (src/lib/reels/prompts.ts ReelLook); none = the first character's" },
     { key: "resolution", type: "select", widget: "cells", label: "Quality", options: ["480p", "720p"], default: "720p" },
-    { key: "cutoutModel", type: "select", widget: "cells", label: "Cut out with", options: ["bria", "midjourney"], default: "bria" },
+    { key: "cutoutModel", type: "select", widget: "cells", label: "Cut out with", options: ["sam", "bria", "midjourney"], default: "sam" },
     { key: "scene", type: "json", widget: "json", label: "The reel's read to reuse", required: false, note: "{ t, clipSeconds, box, why, clip }: trim, scene, sceneCheck and clip are skipped" },
     { key: "keyframe", type: "image", widget: "upload", label: "Keyframe to reuse", required: false },
     { key: "keyframeAt", type: "number", widget: "number", label: "The keyframe's time, seconds", required: false, note: "picked by hand (KP1): the frame is taken there; Neon's read then only gives the captions" },
@@ -94,7 +100,8 @@ export const definition: WorkflowDefinition = {
     script("swapCheck", "The swap that came back", ["urls"], ["urls", "count"]),
     { key: "cutout", kind: "model", title: "Cut-out", with: { model: REEL_CUTOUT }, retry: RETRY, timeoutS: 1800 },
     // 12-01: the room Bria leaves under the see-through part erased to white before Wan (media.ts `clean`; free)
-    { key: "cleanCut", kind: "media", title: "Erase the hidden room", with: { op: "clean" }, retry: RETRY, timeoutS: 300 },
+    // SAM 3: the cut-out from her mask (`maskcut`); Bria / Midjourney: the room they leave hidden erased to white (`clean`)
+    { key: "cleanCut", kind: "media", title: "The cut-out for Wan", with: { op: "clean" }, retry: RETRY, timeoutS: 300 },
     {
       key: "motion", kind: "llm", title: "Neon writes the motion script",
       with: { model: REEL_NEON, parts: [{ text: NEON_MOTION }, { file: "$steps.clip.outputs.url", kind: "video" }], reasoning: true, maxSeconds: REEL_MAX_SECONDS + 1 },

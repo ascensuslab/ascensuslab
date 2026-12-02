@@ -15,7 +15,7 @@ import { pickAsset, type CharacterWithAssets } from "@/lib/characters";
 import { herMissing, swapTryOf, usd, type HerThree, type SwapReuse, type SwapTryView } from "@/lib/studio/characterSwap";
 import type { RunView, StepView } from "@/lib/workflows/types";
 import { SWAP_VIDEO_REFUSAL } from "@/lib/studio/source";
-import { SWAP_VIDEO_CUTOUTS, SWAP_VIDEO_GATE, SWAP_VIDEO_MAX_SECONDS, isCutoutKey, type CutoutKey } from "./videoDefinition";
+import { DEFAULT_CUTOUT, SWAP_VIDEO_CUTOUTS, SWAP_VIDEO_GATE, SWAP_VIDEO_MAX_SECONDS, isCutoutKey, type CutoutKey } from "./videoDefinition";
 
 /** the engine's id in the Video Studio's draft and stamps (its "-video" ending files it in the Video Studio: studioKindOf) */
 export const CHARACTER_SWAP_VIDEO = "custom:character-swap-video";
@@ -31,7 +31,7 @@ export const VIDEO_PRICES = {
   neon: 0.05,
   depth: 0.002,
   swap: 0.054,
-  cutout: { bria: 0.02, midjourney: 0.086 } as Record<CutoutKey, number>,
+  cutout: { sam: 0.0055, bria: 0.02, midjourney: 0.086 } as Record<CutoutKey, number>,
   wan: { "480p": 0.061, "720p": 0.126 } as Record<VideoQuality, number>,
 } as const;
 /** the reel's seconds as the run sends them: whole seconds, 2 to 14 (the reel recipe's sceneCheck). Pure. */
@@ -39,7 +39,7 @@ export const clipSecondsOf = (seconds: number): number => Math.max(2, Math.min(S
 /** the swap of section 4 on the frame: Neon's paragraph + the depth map + Seedream (≈ $0.11) */
 export const swapPartUsd = (): number => VIDEO_PRICES.neon + VIDEO_PRICES.depth + VIDEO_PRICES.swap;
 /** Generate with the box ticked: the keyframe (Neon) + the swap + the cut-out */
-export const toSwapUsd = (cutout: CutoutKey = "bria"): number => VIDEO_PRICES.neon + swapPartUsd() + VIDEO_PRICES.cutout[cutout];
+export const toSwapUsd = (cutout: CutoutKey = DEFAULT_CUTOUT): number => VIDEO_PRICES.neon + swapPartUsd() + VIDEO_PRICES.cutout[cutout];
 /** the video alone: the seconds × the rate */
 export const wanUsd = (seconds: number, q: VideoQuality): number => clipSecondsOf(seconds) * VIDEO_PRICES.wan[q];
 /** Make the video: Neon's motion prompt + Wan */
@@ -340,8 +340,10 @@ export function videoTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "
   // the cut-out (to check, when the run stopped there)
   const cutStep = step("cutout");
   const cutGiven = s(inputs.cutout);
-  const cutoutUrl = s(cutStep?.outputs?.url) || cutGiven || null;
-  let cutState = afterEnd(cutGiven ? "reused" : st(cutStep));
+  // SAM 3 (12-02): its step gives her mask; the cut-out is the free maskcut after it (cleanCut), and the row is both
+  const viaMask = cutoutKey === "sam" && !cutGiven;
+  const cutoutUrl = (viaMask ? s(step("cleanCut")?.outputs?.url) : s(cutStep?.outputs?.url)) || cutGiven || null;
+  let cutState = afterEnd(cutGiven ? "reused" : viaMask ? joint(["cutout", "cleanCut"]).state : st(cutStep));
   if (paused && cutoutUrl) cutState = "check";
   const cutUsd = cutStep?.status === "done" ? cutStep.usd || VIDEO_PRICES.cutout[cutoutKey] : 0;
 

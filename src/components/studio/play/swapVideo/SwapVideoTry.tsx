@@ -343,7 +343,7 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
       <div className="st-infosec">
         <span className="k">Cut out with</span>
         <label className="csv-sel">
-          <span className="mk" aria-hidden>{cutoutKey === "bria" ? "B" : "M"}</span>
+          <span className="mk" aria-hidden>{cutoutKey === "sam" ? "S" : cutoutKey === "bria" ? "B" : "M"}</span>
           <select value={cutoutKey} disabled={running} onChange={(e) => setEdit((x) => ({ ...x, cutout: e.target.value as CutoutKey }))} aria-label="Cut out with">
             {(Object.keys(SWAP_VIDEO_CUTOUTS) as CutoutKey[]).map((k) => (
               <option key={k} value={k}>

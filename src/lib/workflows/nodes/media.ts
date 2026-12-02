@@ -8,6 +8,8 @@
 //   clean   (12-01) a cut-out with the room under its see-through part erased: Bria keeps the picture's room in the
 //           colour of the transparent pixels and Wan ignores transparency, so Wan saw the room. The colour laid on white
 //           by its own alpha (soft edges blend to white), the alpha kept: the same cut-out to a viewer, plain white to Wan
+//   maskcut (12-02) a cut-out from a picture and SAM 3's mask of her (white = her): the mask is the alpha, and under
+//           the transparent part the colour is plain white (as `clean` leaves it) — the owner's pick over Bria
 //   room    (CSW6) the room-only depth map: `depth` with the woman of `mask` (SAM 3's, white = her) filled from the room
 //           around her — src/lib/characterSwap/roomDepth.ts on raw pixels (sharp decodes), a grey PNG
 //   split   (CB4, 2026-12-02) the Carousel's 2×2 grids (`grids`, a list; an empty place = a grid not made) each cut into
@@ -34,7 +36,7 @@ import type { NodeDef, NodeInput, NodeStartResult } from "@/lib/workflows/types"
 const F = (name: string, kind: NodeInput["kind"], label: string, description: string, more: Partial<NodeInput> = {}): NodeInput =>
   ({ name, label, description, kind, required: false, ...more });
 
-export const MEDIA_OPS = ["trim", "frame", "export", "room", "clean", "split"] as const;
+export const MEDIA_OPS = ["trim", "frame", "export", "room", "clean", "split", "maskcut"] as const;
 export type MediaOp = (typeof MEDIA_OPS)[number];
 const FFMPEG_MS = 240_000;
 /** CB4: a 4K grid (3584×4800) as a PNG can pass the pictures' 32 MB — its own cap */
@@ -93,6 +95,26 @@ export async function splitGridPngs(path: string): Promise<{ pngs: Buffer[]; wid
   return { pngs, width: boxes[0].width, height: boxes[0].height };
 }
 
+/** the picture at `path` cut out by the mask at `maskPath` (white = keep; stretched to the picture's size): the mask as
+ *  the alpha, the colour laid on white by it — so the hidden part is plain white, as cleanCutoutPng leaves it. */
+export async function maskCutoutPng(path: string, maskPath: string): Promise<{ png: Buffer; width: number; height: number }> {
+  const meta = await sharp(path, { failOn: "none" }).metadata();
+  const width = meta.width ?? 0, height = meta.height ?? 0;
+  if (!width || !height) throw new WanMediaError("The picture is not a picture.");
+  const rgb = await sharp(path, { failOn: "none" }).flatten({ background: "#ffffff" }).removeAlpha().raw().toBuffer();
+  const alpha = await sharp(maskPath, { failOn: "none" }).flatten({ background: "#000000" }).resize(width, height, { fit: "fill" }).greyscale().raw().toBuffer();
+  const out = Buffer.alloc(width * height * 4);
+  for (let i = 0, j = 0; i < width * height; i++, j += 4) {
+    const a = alpha[i];
+    out[j] = Math.round((rgb[i * 3] * a + 255 * (255 - a)) / 255);
+    out[j + 1] = Math.round((rgb[i * 3 + 1] * a + 255 * (255 - a)) / 255);
+    out[j + 2] = Math.round((rgb[i * 3 + 2] * a + 255 * (255 - a)) / 255);
+    out[j + 3] = a;
+  }
+  const png = await sharp(out, { raw: { width, height, channels: 4 } }).png().toBuffer();
+  return { png, width, height };
+}
+
 const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const lastLine = (s: string) => s.trim().split("\n").pop() ?? "";
 
@@ -118,16 +140,16 @@ export const mediaNode: NodeDef = {
   maxTimeoutS: 900,
   retryable: true,
   inputs: [
-    F("op", "select", "What", "trim · frame · export · room · clean · split", { required: true, options: MEDIA_OPS.map((o) => ({ value: o, label: o })), widget: "select" }),
+    F("op", "select", "What", "trim · frame · export · room · clean · split · maskcut", { required: true, options: MEDIA_OPS.map((o) => ({ value: o, label: o })), widget: "select" }),
     F("video", "upload", "Video", "trim / frame: the reel · export: the finished video", { accept: "video", widget: "clip" }),
     F("seconds", "number", "Seconds", "trim: how much of the reel, from 0 s (whole seconds)", { nullable: true, min: 1, max: 30, widget: "number" }),
     F("at", "number", "At", "frame: the second to take", { nullable: true, min: 0, max: 600, widget: "number" }),
     F("box", "json", "Blur box", "trim: { x, y, w, h } in pixels — this area is blurred", { nullable: true, widget: "json" }),
     F("clip", "upload", "Clip", "export: the clip as sent", { accept: "video", widget: "clip" }),
     F("depth", "upload", "Depth map", "export · room", { accept: "image", widget: "upload" }),
-    F("mask", "upload", "Mask", "room: the woman's mask (white = her)", { accept: "image", widget: "upload" }),
+    F("mask", "upload", "Mask", "room · maskcut: the woman's mask (white = her)", { accept: "image", widget: "upload" }),
     F("swap", "upload", "Swap", "export", { accept: "image", widget: "upload" }),
-    F("image", "upload", "Cut-out", "clean: the transparent cut-out", { accept: "image", widget: "upload" }),
+    F("image", "upload", "Picture", "clean: the transparent cut-out · maskcut: the picture to cut her out of", { accept: "image", widget: "upload" }),
     F("grids", "json", "Grids", "split: the 2×2 grids, a list of pictures (an empty place = a grid not made)", { nullable: true, widget: "json" }),
   ],
   outputs: [
@@ -194,6 +216,14 @@ export const mediaNode: NodeDef = {
         }
         if (!size) throw new WanMediaError("No grid was made.");
         return { ok: true, outputs: { url: urls.find((u) => u) ?? null, urls, seconds: null, width: size.width, height: size.height } };
+      }
+      if (op === "maskcut") {
+        const src = join(tmp, "picture"), mask = join(tmp, "mask");
+        await downloadOwnMedia(own(w.image, "The picture"), src, MAX_PICTURE_BYTES, "The picture");
+        await downloadOwnMedia(own(w.mask, "The mask"), mask, MAX_PICTURE_BYTES, "The mask");
+        const cut = await maskCutoutPng(src, mask);
+        const put = await putBytesToR2(key("png"), cut.png, "image/png");
+        return { ok: true, outputs: { url: put.url, seconds: null, width: cut.width, height: cut.height } };
       }
       if (op === "room") {
         const depth = join(tmp, "depth"), mask = join(tmp, "mask");
