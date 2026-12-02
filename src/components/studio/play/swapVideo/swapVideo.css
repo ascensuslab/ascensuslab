@@ -84,3 +84,7 @@
 .csv-pickline{font-size:12.5px;color:var(--m-ink)}
 .csv-pickst .bp-media video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .csv-pickline{color:var(--m-mute)}
+/* the Video step: the original and the new video side by side, the same height (each at most half the stage's width) */
+.st-fit.csv-pair{gap:12px}
+.csv-pair .bp-media.st-true{width:min(calc((100cqw - 12px) / 2),calc(100cqh * var(--ar)))}
+.csv-side{top:10px;bottom:auto;left:10px;font-size:11px;font-weight:600;padding:0 7px}
