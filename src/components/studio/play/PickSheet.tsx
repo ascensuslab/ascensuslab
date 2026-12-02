@@ -15,6 +15,7 @@ import { posterUrlOf } from "@/lib/poster";
 import type { TrendingItem, TrendingListAnswer } from "@/lib/trending/types";
 import { LIBRARY_REFERENCES, WARDROBE_KINDS, fetchWardrobe, type WardrobeItem } from "@/lib/wardrobe";
 import { LIBRARY_KIND_LABEL, libraryLabel, useLibraryPicks } from "@/components/library/useLibraryPicks";
+import LibrarySearch from "@/components/library/LibrarySearch";
 import { readSavedList, useSavedTree } from "@/components/saved/useSaved";
 import { folderChoicesOf } from "@/components/saved/savedView";
 import { toast } from "@/components/ui/feedback";
@@ -373,7 +374,7 @@ function CharactersTab({ characters, characterId, tile }: { characters: Characte
 
 /** the Library by kind, filtered by character (components/library/useLibraryPicks.ts) */
 function LibraryTab({ characters, characterId, tile }: { characters: CharacterWithAssets[] | null; characterId: string | null; tile: (p: StudioPic) => React.ReactNode }) {
-  const { loaded, kind, setKind, who: cur, setWho, people, counts, total, list } = useLibraryPicks(characters, characterId);
+  const { loaded, kind, setKind, who: cur, setWho, people, counts, total, list, q, setQ } = useLibraryPicks(characters, characterId);
   return (
     <>
       <div className="st-chips">
@@ -382,6 +383,8 @@ function LibraryTab({ characters, characterId, tile }: { characters: CharacterWi
             {LIBRARY_KIND_LABEL[k]}
           </button>
         ))}
+        <span className="sp" />
+        <LibrarySearch className="st-libsearch" q={q} onQ={setQ} />
       </div>
       {people.length ? (
         <div className="bp-chars st-libwho" role="group" aria-label="Whose">
@@ -403,7 +406,7 @@ function LibraryTab({ characters, characterId, tile }: { characters: CharacterWi
         </div>
       ) : null}
       {!loaded ? <div className="bp-note">Loading…</div> : null}
-      {loaded && !list.length ? <div className="bp-note">Nothing here in the Library yet.</div> : null}
+      {loaded && !list.length ? <div className="bp-note">{q.trim() ? "Nothing matches. Try another word." : "Nothing here in the Library yet."}</div> : null}
       <div className="st-grid">{list.map((it) => tile({ url: it.url, kind: "image", label: libraryLabel(it), from: "Library" }))}</div>
     </>
   );
