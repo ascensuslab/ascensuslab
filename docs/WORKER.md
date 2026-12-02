@@ -66,7 +66,8 @@ nowhere any more and can be removed.
 
 ## Deploy (Fable)
 The engine reaches **ffmpeg** (the llm node's video frames, the measure node, the poster a Wan settle cuts —
-`posterServer.ts`) and **sharp** (the llm node's pictures). A local esbuild bundle of the task (5.9 MB, `sharp`
+`posterServer.ts`) and **sharp** (the llm node's pictures; CB4 2026-12-02: the media node's `split`, the Carousel's 4K 2×2
+grid cut into four lossless PNGs — one decode per panel, ≈ 70 MB each at 3584×4800, one at a time). A local esbuild bundle of the task (5.9 MB, `sharp`
 external) loads in plain node with no env, the registry (7 nodes), both settle modules and the hook included, and
 `ffmpeg-static` answers `FFMPEG_BIN`. The image needs both (`trigger.config.ts`):
 ```ts

@@ -697,12 +697,13 @@ section = "H";
       }
       want.push(`${slug}.${s.key}`);
       // Seedance's submit is never retried (a lost answer can still be billed)
-      const expect = slug === "carousel" && s.key === "edit" ? { on: ["declined", "transient"], times: 1 } : slug === "seedance" && s.key === "video" ? undefined : { on: "transient", times: 1 };
+      // CB4: the Carousel's grid as its edits (a declined grid sent again once)
+      const expect = slug === "carousel" && (s.key === "edit" || s.key === "grid") ? { on: ["declined", "transient"], times: 1 } : slug === "seedance" && s.key === "video" ? undefined : { on: "transient", times: 1 };
       if (!eq(s.retry, expect)) got.push(`${slug}.${s.key}: ${JSON.stringify(s.retry)}`);
     }
   }
-  check("every llm and paid step retries once on transient (the Carousel's edits: declined + transient; Seedance's submit never), no other step retries",
-    got.length === 0 && eq(want, ["video.analysis", "video.video", "image.write", "image.swap", "upscale.upscale", "carousel.read", "carousel.edit",
+  check("every llm and paid step retries once on transient (the Carousel's edits and CB4 grids: declined + transient; Seedance's submit never), no other step retries",
+    got.length === 0 && eq(want, ["video.analysis", "video.video", "image.write", "image.swap", "upscale.upscale", "carousel.read", "carousel.edit", "carousel.gridRead", "carousel.grid",
       ...["describe", "transcribeA", "transcribeB", "transcribeTiebreak", "observe", "listen", "brief", "briefRepair", "write", "video"].map((k) => `seedance.${k}`),
       "image-edit.write", "image-edit.edit"]), { want, got });
   let err: unknown = null;

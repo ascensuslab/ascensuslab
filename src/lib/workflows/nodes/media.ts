@@ -10,6 +10,11 @@
 //           by its own alpha (soft edges blend to white), the alpha kept: the same cut-out to a viewer, plain white to Wan
 //   room    (CSW6) the room-only depth map: `depth` with the woman of `mask` (SAM 3's, white = her) filled from the room
 //           around her — src/lib/characterSwap/roomDepth.ts on raw pixels (sharp decodes), a grey PNG
+//   split   (CB4, 2026-12-02) the Carousel's 2×2 grids (`grids`, a list; an empty place = a grid not made) each cut into
+//           its four panels — a plain crop, nothing else (no resize): src/lib/carousel/grid.ts gridCrops (floor(W/2) ×
+//           floor(H/2); TL · TR · BL · BR; 3584×4800 → 4 × 1792×2400), each panel a lossless PNG (its ICC profile kept);
+//           the grids themselves are never touched. Outputs `urls` (four per grid, in order; four nulls for a grid not
+//           made), `url` the first made, width / height the panel's
 // Outputs: url (the file on our storage), seconds / width / height (a trim's or an export's, measured after).
 // The temp folder is always removed. A file that is not ours, or not a video / picture, is refused in plain words.
 
@@ -20,6 +25,7 @@ import { ownerSetOf } from "@/lib/storageOwners";
 import { putBytesToR2 } from "@/lib/r2";
 import { ownStoragePathError } from "@/lib/upscaleStart";
 import { roomDepthPng } from "@/lib/characterSwap/roomDepthFile";
+import { gridCrops } from "@/lib/carousel/grid";
 import {
   DEMUXER, MAX_CLIP_BYTES, MAX_PICTURE_BYTES, WanMediaError, clipKind, downloadOwnMedia, dropTempDir, makeTempDir, probeClip, runFfmpeg,
 } from "@/lib/wan/media";
@@ -28,9 +34,13 @@ import type { NodeDef, NodeInput, NodeStartResult } from "@/lib/workflows/types"
 const F = (name: string, kind: NodeInput["kind"], label: string, description: string, more: Partial<NodeInput> = {}): NodeInput =>
   ({ name, label, description, kind, required: false, ...more });
 
-export const MEDIA_OPS = ["trim", "frame", "export", "room", "clean"] as const;
+export const MEDIA_OPS = ["trim", "frame", "export", "room", "clean", "split"] as const;
 export type MediaOp = (typeof MEDIA_OPS)[number];
 const FFMPEG_MS = 240_000;
+/** CB4: a 4K grid (3584×4800) as a PNG can pass the pictures' 32 MB — its own cap */
+const GRID_MAX_BYTES = 96 * 1024 * 1024;
+/** at most this many grids in one split (the Carousel's GRID_MAX is 3) */
+const GRID_SPLIT_MAX = 6;
 const PANEL = { w: 480, h: 854 } as const;
 
 export type Box = { x: number; y: number; w: number; h: number };
@@ -72,6 +82,17 @@ export async function cleanCutoutPng(path: string): Promise<{ png: Buffer; width
   return { png, width, height };
 }
 
+/** CB4: the 2×2 grid at `path` → its four panels (gridCrops: TL, TR, BL, BR), each a plain crop saved as a lossless PNG
+ *  (the input's ICC profile kept: no colour conversion, no resize), with the panel's size. */
+export async function splitGridPngs(path: string): Promise<{ pngs: Buffer[]; width: number; height: number }> {
+  const meta = await sharp(path, { failOn: "none" }).metadata();
+  const boxes = gridCrops(meta.width ?? 0, meta.height ?? 0);
+  if (boxes.length !== 4 || boxes[0].width < 8 || boxes[0].height < 8) throw new WanMediaError("The grid is not a picture.");
+  const pngs: Buffer[] = [];
+  for (const b of boxes) pngs.push(await sharp(path, { failOn: "none" }).extract(b).keepIccProfile().png().toBuffer());
+  return { pngs, width: boxes[0].width, height: boxes[0].height };
+}
+
 const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const lastLine = (s: string) => s.trim().split("\n").pop() ?? "";
 
@@ -91,13 +112,13 @@ async function ff(args: string[], what: string): Promise<void> {
 export const mediaNode: NodeDef = {
   kind: "media",
   title: "Media",
-  description: "ffmpeg on the worker: trim a reel (optionally blurring its captions), take one frame, or lay out the 1×4 review video; or the room-only depth map (a depth map with the woman of a mask filled from the room).",
+  description: "ffmpeg on the worker: trim a reel (optionally blurring its captions), take one frame, or lay out the 1×4 review video; or the room-only depth map (a depth map with the woman of a mask filled from the room); or a 2×2 grid cut into its four panels.",
   paid: false,
   timeoutS: 300,
   maxTimeoutS: 900,
   retryable: true,
   inputs: [
-    F("op", "select", "What", "trim · frame · export · room · clean", { required: true, options: MEDIA_OPS.map((o) => ({ value: o, label: o })), widget: "select" }),
+    F("op", "select", "What", "trim · frame · export · room · clean · split", { required: true, options: MEDIA_OPS.map((o) => ({ value: o, label: o })), widget: "select" }),
     F("video", "upload", "Video", "trim / frame: the reel · export: the finished video", { accept: "video", widget: "clip" }),
     F("seconds", "number", "Seconds", "trim: how much of the reel, from 0 s (whole seconds)", { nullable: true, min: 1, max: 30, widget: "number" }),
     F("at", "number", "At", "frame: the second to take", { nullable: true, min: 0, max: 600, widget: "number" }),
@@ -107,6 +128,7 @@ export const mediaNode: NodeDef = {
     F("mask", "upload", "Mask", "room: the woman's mask (white = her)", { accept: "image", widget: "upload" }),
     F("swap", "upload", "Swap", "export", { accept: "image", widget: "upload" }),
     F("image", "upload", "Cut-out", "clean: the transparent cut-out", { accept: "image", widget: "upload" }),
+    F("grids", "json", "Grids", "split: the 2×2 grids, a list of pictures (an empty place = a grid not made)", { nullable: true, widget: "json" }),
   ],
   outputs: [
     { key: "url", type: "file", description: "the result on our storage" },
@@ -116,6 +138,7 @@ export const mediaNode: NodeDef = {
     { key: "cut", type: "number", description: "trim: the whole seconds kept" },
     { key: "source", type: "number", description: "trim: the reel's own length" },
     { key: "box", type: "json", description: "trim: the area blurred, in pixels (null = none)" },
+    { key: "urls", type: "files", description: "split: four panels per grid on our storage, in order (top-left, top-right, bottom-left, bottom-right; four nulls for a grid not made)" },
   ],
   estimate: () => ({ usd: 0, estimated: false, text: "free", paidBy: "none" }),
   start: async (ctx, w): Promise<NodeStartResult> => {
@@ -148,6 +171,29 @@ export const mediaNode: NodeDef = {
         const clean = await cleanCutoutPng(src);
         const put = await putBytesToR2(key("png"), clean.png, "image/png");
         return { ok: true, outputs: { url: put.url, seconds: null, width: clean.width, height: clean.height } };
+      }
+      if (op === "split") {
+        // one grid at a time (the worker's memory); the run, the step, the attempt, the grid and the panel name each file
+        const grids = Array.isArray(w.grids) ? w.grids : [];
+        if (!grids.length || grids.length > GRID_SPLIT_MAX) throw new WanMediaError(`Give 1–${GRID_SPLIT_MAX} grids to cut.`);
+        const urls: (string | null)[] = [];
+        let size: { width: number; height: number } | null = null;
+        for (const [g, v] of grids.entries()) {
+          if (v === null || v === undefined || v === "") {
+            urls.push(null, null, null, null);
+            continue;
+          }
+          const src = join(tmp, `grid-${g}`);
+          await downloadOwnMedia(own(v, `Grid ${g + 1}`), src, GRID_MAX_BYTES, `Grid ${g + 1}`);
+          const cut = await splitGridPngs(src);
+          size ??= { width: cut.width, height: cut.height };
+          for (const [i, png] of cut.pngs.entries()) {
+            const put = await putBytesToR2(`uploads/${ctx.userId}/grid-${ctx.runId.slice(0, 8)}-${ctx.stepKey}-${ctx.attempt}-${g + 1}-${i + 1}.png`, png, "image/png");
+            urls.push(put.url);
+          }
+        }
+        if (!size) throw new WanMediaError("No grid was made.");
+        return { ok: true, outputs: { url: urls.find((u) => u) ?? null, urls, seconds: null, width: size.width, height: size.height } };
       }
       if (op === "room") {
         const depth = join(tmp, "depth"), mask = join(tmp, "mask");
