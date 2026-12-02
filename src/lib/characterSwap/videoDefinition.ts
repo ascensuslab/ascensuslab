@@ -7,6 +7,8 @@
 //   → depth (Depth Anything V2) → describe (Neon, the frame as her) → paragraph → swapPrompt → swaps (Seedream 5.5 Edit)
 //   → swapCheck → cutout (Bria RMBG 2.0, or Midjourney V8.2)                      ‖ the gate: "Stop at the swap to check"
 //   → motion (Neon's motion script from the reel) → motionCheck → videoPrompt → video (Wan 3.0 Prime, as long as the clip)
+// KP1 (2026-12-02): the keyframe is picked by hand by default (`keyframeAt`: sceneCheck then reads only the captions);
+// "Neon picks the keyframe" ticked = Neon's pick and verdict as before.
 // The tick box ("Stop at the swap to check", ticked by default) = the run is made with stop_after = SWAP_VIDEO_GATE;
 // "Make the video" continues it (POST /api/workflows/runs/<id>/continue). Unticked = straight through.
 // A changed step is a NEW run given what it reuses as inputs (the reel's read `scene`, the `keyframe`, the `depth` map,
@@ -61,7 +63,8 @@ export const definition: WorkflowDefinition = {
     { key: "cutoutModel", type: "select", widget: "cells", label: "Cut out with", options: ["bria", "midjourney"], default: "bria" },
     { key: "scene", type: "json", widget: "json", label: "The reel's read to reuse", required: false, note: "{ t, clipSeconds, box, why, clip }: trim, scene, sceneCheck and clip are skipped" },
     { key: "keyframe", type: "image", widget: "upload", label: "Keyframe to reuse", required: false },
-    { key: "keyframeAt", type: "number", widget: "number", label: "The keyframe's time, seconds", required: false },
+    { key: "keyframeAt", type: "number", widget: "number", label: "The keyframe's time, seconds", required: false, note: "picked by hand (KP1): the frame is taken there; Neon's read then only gives the captions" },
+    { key: "sceneAnswer", type: "text", widget: "textarea", label: "Neon's read of the reel to reuse", required: false, maxLength: 8000, note: "its answer as it came back: the scene call is skipped" },
     { key: "depth", type: "image", widget: "upload", label: "Depth map to reuse", required: false },
     { key: "paragraph", type: "text", widget: "textarea", label: "Meta prompt to reuse", required: false, maxLength: 8000 },
     { key: "prompt", type: "text", widget: "textarea", label: "The swap prompt, as written", required: false, maxLength: 12000 },

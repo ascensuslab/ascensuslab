@@ -9,6 +9,10 @@
 // is src/lib/characterSwap/videoDefinition.ts.
 // A changed step is a new run given what it reuses (`scene`, `keyframe`, `depth`, `paragraph`, `prompt`, `swap`, `cutout`,
 // `motion`): the steps they stand for are skipped and nothing already paid runs twice.
+// KP1 (2026-12-02, the owner: the keyframe is picked by hand by default; Neon picks it only when asked): `keyframeAt`
+// alone = the time picked by hand — the frame is taken there and Neon's read only says where the captions are (its
+// verdict is not checked: the person chose); `sceneAnswer` = Neon's read of the reel given back (a try whose Neon pick
+// was refused, picked by hand after): the scene call is skipped, so it is not paid twice.
 import { NEON_MOTION, NEON_SCENE, neonDescribe, readLook, videoPrompt } from "@/lib/reels/prompts";
 import {
   SWAP_VIDEO_CUTOUTS, SWAP_VIDEO_GATE, SWAP_VIDEO_MAX_SECONDS, SWAP_VIDEO_NEON, SWAP_VIDEO_SIZE, SWAP_VIDEO_SLUG, SWAP_VIDEO_VIDEO, isCutoutKey,
@@ -63,8 +67,10 @@ export const characterSwapVideo: Recipe = {
     const characterId = input("characterId") ?? null;
     const reel = input("reel");
     const face = input("face");
+    const picked = num(input("keyframeAt"));
     const given = {
       scene: givenScene(input("scene")),
+      sceneAnswer: str(input("sceneAnswer")).trim(),
       keyframe: str(input("keyframe")),
       depth: str(input("depth")),
       paragraph: str(input("paragraph")).trim(),
@@ -80,14 +86,20 @@ export const characterSwapVideo: Recipe = {
     if (given.scene) for (const k of ["trim", "scene", "sceneCheck"]) await skip(k);
     else {
       const trim = await node("trim", { op: "trim", video: reel, seconds: SETTINGS.maxSeconds });
-      const scene = await node("scene", {
-        model: SETTINGS.neon, parts: [{ text: NEON_SCENE }, { file: trim.url, kind: "video" }], reasoning: true, maxSeconds: SETTINGS.neonMaxSeconds,
-      });
-      sc = await code("sceneCheck", sceneCheck, { answer: scene.text, width: trim.width, height: trim.height, seconds: trim.cut ?? trim.seconds });
+      let answer = given.sceneAnswer;
+      if (answer) await skip("scene");
+      else {
+        const scene = await node("scene", {
+          model: SETTINGS.neon, parts: [{ text: NEON_SCENE }, { file: trim.url, kind: "video" }], reasoning: true, maxSeconds: SETTINGS.neonMaxSeconds,
+        });
+        answer = str(scene.text);
+      }
+      sc = await code("sceneCheck", sceneCheck, { answer, width: trim.width, height: trim.height, seconds: trim.cut ?? trim.seconds, ...(picked !== null ? { picked } : {}) });
       trimUrl = str(trim.url);
     }
-    const at = given.scene?.t ?? num(sc?.t) ?? 0;
     const clipSeconds = given.scene?.clipSeconds ?? num(sc?.clipSeconds) ?? SETTINGS.maxSeconds;
+    // the time picked by hand wins over Neon's (sceneCheck took it in) and over a reused read's — inside the clip
+    const at = num(sc?.t) ?? (picked !== null ? Math.max(0, Math.min(clipSeconds - 0.1, picked)) : null) ?? given.scene?.t ?? 0;
     let keyframeUrl = given.keyframe;
     if (given.keyframe) await skip("keyframe");
     else keyframeUrl = str((await node("keyframe", { op: "frame", video: reel, at })).url);
