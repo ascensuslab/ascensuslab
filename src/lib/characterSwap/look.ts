@@ -5,9 +5,10 @@
 // (grey clothes or white underwear) and the closing age line. The reel's look (src/lib/reels/prompts.ts ReelLook) is
 // the same idea, so a character's look is a ReelLook plus the two words the templates add; its reel-only fields
 // (describe, hairVideo, tattoos) are stored for the reel recipes and not read by the swap.
-// A field she has none of is Aria's (the first character the words were written for), as the reel's readLook does.
+// A field she has none of is never another character's (12-02: Elena's video swap got Aria's hair that way): her own
+// words (hair, the reel's three) are left out of the prompt, the structural ones are neutral (NO_SWAP_LOOK).
 // Pure: the routes, the Studio, the character page, the seed script and the golden read it.
-import { ARIA_LOOK, readLook, type ReelLook } from "@/lib/reels/prompts";
+import { ARIA_LOOK, NO_LOOK, readLook, type ReelLook } from "@/lib/reels/prompts";
 
 export type CharacterLook = ReelLook & {
   /** Body match: "Images 3 and 4 are <body>: her shoulders, bust, waist, hips and thighs come only from them; …" */
@@ -26,6 +27,13 @@ export const ARIA_SWAP_LOOK: CharacterLook = {
   clothes: "the grey clothes in them are never worn and never appear",
 };
 
+/** a look with no words of her own: neutral structure, nothing of hers (the hair sentence is left out) */
+export const NO_SWAP_LOOK: CharacterLook = {
+  ...NO_LOOK,
+  body: "her body",
+  clothes: "the clothes in them are never worn and never appear",
+};
+
 /** the fields, in the order the character page shows them; `swap` = the Character swap prompt reads it */
 export const LOOK_FIELDS: readonly { key: LookKey; label: string; hint: string; swap: boolean }[] = [
   { key: "hair", label: "Hair", hint: "Her hair is …", swap: true },
@@ -33,9 +41,9 @@ export const LOOK_FIELDS: readonly { key: LookKey; label: string; hint: string; 
   { key: "body", label: "Body match", hint: "Images 3 and 4 are …", swap: true },
   { key: "clothes", label: "Her body pictures", hint: "… , and the white circle only hides a face.", swap: true },
   { key: "age", label: "Age", hint: "The closing line", swap: true },
-  { key: "describe", label: "Reel: Neon writes her as", hint: "… instead write that she is …", swap: false },
-  { key: "hairVideo", label: "Reel: hair in the video", hint: "Her hair is … (the video)", swap: false },
-  { key: "tattoos", label: "Reel: tattoos", hint: "Tattoos: …", swap: false },
+  { key: "describe", label: "Video swap: Neon writes her as", hint: "… instead write that she is …", swap: false },
+  { key: "hairVideo", label: "Video swap: her hair", hint: "Her hair is … (the video)", swap: false },
+  { key: "tattoos", label: "Video swap: tattoos", hint: "Tattoos: …", swap: false },
 ];
 export const LOOK_KEYS: readonly LookKey[] = LOOK_FIELDS.map((f) => f.key);
 /** the longest a field may be */
@@ -68,10 +76,10 @@ export function checkLook(v: unknown): { ok: true; look: StoredLook | null } | {
   return { ok: true, look: readStoredLook(v) };
 }
 
-/** the look the prompts use: each field hers, else Aria's (readLook's rule, which also derives the video's hair). Pure. */
+/** the look the prompts use: each field hers, else NO_SWAP_LOOK's (readLook's rule, which also derives the video's hair). Pure. */
 export function lookOf(v: unknown): CharacterLook {
   const o = isObj(v) ? v : {};
-  const s = (k: "body" | "clothes") => (typeof o[k] === "string" && (o[k] as string).trim() ? (o[k] as string).trim() : ARIA_SWAP_LOOK[k]);
+  const s = (k: "body" | "clothes") => (typeof o[k] === "string" && (o[k] as string).trim() ? (o[k] as string).trim() : NO_SWAP_LOOK[k]);
   return { ...readLook(v), body: s("body"), clothes: s("clothes") };
 }
 
@@ -84,7 +92,7 @@ const WHITE: Pick<CharacterLook, "figure" | "body" | "clothes" | "age"> = {
   age: ARIA_LOOK.age,
 };
 /** The owner, 2026-12-01 12:12Z: "remove the middle parting thing from all": the seeded looks are the templates' words
- *  without " with a middle parting" (the templates' .md files stay as tested; Aria's fallback words are unchanged). */
+ *  without " with a middle parting" (the templates' .md files stay as tested; ARIA_SWAP_LOOK keeps them for the goldens). */
 const NO_PARTING = / with a middle parting/g;
 const noParting = (l: StoredLook): StoredLook =>
   Object.fromEntries(Object.entries(l).map(([k, v]) => [k, typeof v === "string" ? v.replace(NO_PARTING, "") : v])) as StoredLook;

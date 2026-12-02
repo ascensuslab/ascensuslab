@@ -3,7 +3,7 @@
 // Character swap's presses (CSW1): Generate (one run, its tries as one swap step per try) and Swap again (a new try of
 // one take that reuses what the try it came from already paid for). Seedream's own size options (its schema, read once)
 // give the size the settings ask for; the price is the press's (≈, since Neon is in it). CSW6: her look (the character's
-// settings.look) goes with the press; none = Aria's, which the try then says.
+// settings.look) goes with the press; none = no look words (her pictures decide), which the try then says.
 // BK1 (2026-12-01, the owner: "same goes for char swap in image studio, it should also be a bulk mode for that"): the
 // place takes several pictures (a drop ADDS; at most SWAP_BULK_MAX); Generate = one run per picture (its takes = Tries),
 // each at its own size ("the picture's shape" is each one's), the price summed; a refusal stops the rest.

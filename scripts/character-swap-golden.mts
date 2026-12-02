@@ -39,7 +39,7 @@
 //      Character swap), the /studio/carousel redirect, the top bar, History's Open in Studio
 //   npm run character-swap:golden        exit 0 = all passed; otherwise the failures, exit 1
 import { definition, SWAP_DEPTH, SWAP_MODEL, SWAP_NEON, SWAP_SAM } from "@/lib/characterSwap/definition";
-import { ARIA_SWAP_LOOK, LOOK_KEYS, SEED_LOOKS, checkLook, lookOf, readStoredLook } from "@/lib/characterSwap/look";
+import { ARIA_SWAP_LOOK, NO_SWAP_LOOK, LOOK_KEYS, SEED_LOOKS, checkLook, lookOf, readStoredLook } from "@/lib/characterSwap/look";
 import {
   BODY_BLOCK, SAM_FIELDS, SYSTEM_POSE, USER_MESSAGE, bodyFooter, bodyHeader, neonFields, neonSystem, poseFooter, poseHeader, swapPromptFor,
 } from "@/lib/characterSwap/templates";
@@ -52,7 +52,7 @@ import { characterSwap, paragraphOf, promptOf, swapCheck } from "@/lib/recipes/c
 import { ARIA_LOOK, swapPrompt } from "@/lib/reels/prompts";
 import { CAROUSEL_SWAP } from "@/lib/tutorials/carouselSwap";
 import {
-  ARIA_LOOK_NOTE, CHARACTER_SWAP, herThree, markedRuns, readSwapSettings, readSwapStamp, swapBlocked, swapBody, swapChange, swapPressUsd, swapMatchesUsd, swapSettingsValue, toggleMatch,
+  NO_LOOK_NOTE, CHARACTER_SWAP, herThree, markedRuns, readSwapSettings, readSwapStamp, swapBlocked, swapBody, swapChange, swapPressUsd, swapMatchesUsd, swapSettingsValue, toggleMatch,
   swapRetry, swapReuse, swapSettingsLine, swapSize, swapTryOf, usd, writeAgainAskedDefinition, writeAgainDefinition,
 } from "@/lib/studio/characterSwap";
 import { readCharacterFields } from "@/lib/charactersServer";
@@ -123,8 +123,8 @@ ok(realR.startsWith(bodyHeader(ARIA_SWAP_LOOK) + "The photo: ") && swapPromptFor
 const tut = CAROUSEL_SWAP.steps as unknown as { key: string; prompt?: string; outputs: { kind: string; text?: string }[] }[];
 const tutPara = (tut.find((s) => s.key === "describe")!.outputs.find((o) => o.kind === "text") as { text?: string } | undefined)?.text ?? "";
 const tutSwap = tut.find((s) => s.key === "swap") as { prompt?: string };
-ok(tutPara.length > 200 && swapPromptFor("pose", lookOf(null), tutPara) === tutSwap.prompt, "T A's prompt with Aria's look = the carousel tutorial's prompt");
-ok(swapPromptFor("pose", lookOf(null), tutPara) === swapPrompt(ARIA_LOOK, tutPara), "T … = the reel's swapPrompt for Aria (the reel's words unchanged)");
+ok(tutPara.length > 200 && swapPromptFor("pose", ARIA_SWAP_LOOK, tutPara) === tutSwap.prompt, "T A's prompt with Aria's look = the carousel tutorial's prompt");
+ok(swapPromptFor("pose", ARIA_SWAP_LOOK, tutPara) === swapPrompt(ARIA_LOOK, tutPara), "T … = the reel's swapPrompt for Aria (the reel's words unchanged)");
 {
   const nb = neonFields("body", "P", ["B1", "B2"]);
   const parts = nb.parts as Record<string, unknown>[];
@@ -138,7 +138,8 @@ ok(swapPromptFor("pose", lookOf(null), tutPara) === swapPrompt(ARIA_LOOK, tutPar
 // ── L: her look ──
 ok(readStoredLook(null) === null && readStoredLook({ hair: "  ", x: "y" }) === null, "L no look");
 ok(JSON.stringify(readStoredLook({ hair: " red ", figure: 3 })) === JSON.stringify({ hair: "red" }), "L a stored look: its text fields, trimmed");
-ok(lookOf({ hair: "red" }).hair === "red" && lookOf({ hair: "red" }).body === ARIA_SWAP_LOOK.body && lookOf(null).clothes === ARIA_SWAP_LOOK.clothes, "L a field she has none of is Aria's");
+ok(lookOf({ hair: "red" }).hair === "red" && lookOf({ hair: "red" }).body === NO_SWAP_LOOK.body && lookOf(null).clothes === NO_SWAP_LOOK.clothes && lookOf(null).hair === "", "L a field she has none of is neutral, never Aria's");
+ok(!/Her hair is|dark black|very large/.test(bodyHeader(lookOf(null)) + poseHeader(lookOf(null))) && !/dark black/.test(bodyHeader(lookOf(SEED_LOOKS.elena))), "L no look: no hair line, no Aria words");
 ok(checkLook({ hair: "red", age: "" }).ok && JSON.stringify((checkLook({ hair: "red", age: "" }) as { look: unknown }).look) === JSON.stringify({ hair: "red" }), "L checked: empty fields left out");
 ok((checkLook({ hair: "", body: " " }) as { look: unknown }).look === null, "L all empty = null (clears it)");
 ok(!checkLook({ eyes: "blue" }).ok && !checkLook({ hair: 3 }).ok && !checkLook("x").ok && !checkLook({ hair: "x".repeat(601) }).ok, "L refused: an unknown field, not text, not an object, too long");
@@ -151,7 +152,7 @@ ok(/const apply = args\.includes\("--apply"\)/.test(seedScript) && /settings: \{
 // ── W ──
 ok(JSON.stringify(promptOf({ paragraph: "x", takes: 4 }).takes) === "[1,2,3,4]" && JSON.stringify(promptOf({ paragraph: "x", takes: 9 }).takes) === "[1,2,3,4]", "W one take per try, at most 4");
 ok(promptOf({ paragraph: "x", prompt: "  My own prompt. " }).prompt === "My own prompt.", "W a prompt written by hand replaces the whole prompt");
-ok(promptOf({ paragraph: tutPara }).prompt === swapPrompt(ARIA_LOOK, tutPara) && promptOf({ match: "pose", paragraph: tutPara }).prompt === swapPromptFor("pose", ARIA_SWAP_LOOK, tutPara), "W no match = the reel's words (a version-1 run, the video swap); a match = its template");
+ok(promptOf({ paragraph: tutPara, look: ARIA_LOOK }).prompt === swapPrompt(ARIA_LOOK, tutPara) && promptOf({ match: "pose", look: ARIA_SWAP_LOOK, paragraph: tutPara }).prompt === swapPromptFor("pose", ARIA_SWAP_LOOK, tutPara), "W no match = the reel's words (a version-1 run, the video swap); a match = its template");
 ok(promptOf({ match: "body", look: SEED_LOOKS.isa, paragraph: "Words." }).prompt === `${bodyHeader(lookOf(SEED_LOOKS.isa))}The photo: Words.${bodyFooter(lookOf(SEED_LOOKS.isa))}`, "W Body with her look");
 ok(paragraphOf({ given: " Kept words. ", text: "" }).paragraph === "Kept words." && paragraphOf({ given: "k" }).from === "given", "W a paragraph given is used as given");
 ok(paragraphOf({ prompt: "p" }).from === "prompt", "W a whole prompt needs no paragraph");
@@ -206,7 +207,7 @@ const base = { place: S("p.jpg"), face: "F", bodyRefs: ["B1", "B2"], size: "1776
   ok(JSON.stringify(m.items) === "[1,2]", "R one swap per try");
   ok(JSON.stringify(m.fields?.reference_images) === JSON.stringify([S("room.png"), "F", "B1", "B2"]), "R Seedream gets [room-only map, face, bust, body]");
   ok(m.fields?.size === "1776*2368" && m.fields?.model === SWAP_MODEL && m.fields?.characterId === "c" && m.fields?.output_format === "png", "R the size, the model, her, png");
-  ok(m.fields?.prompt === swapPromptFor("body", ARIA_SWAP_LOOK, tutPara), "R the Body prompt with Neon's paragraph (no look: Aria's)");
+  ok(m.fields?.prompt === swapPromptFor("body", NO_SWAP_LOOK, tutPara), "R the Body prompt with Neon's paragraph (no look: neutral)");
   ok(Array.isArray(out.swaps) && (out.swaps as unknown[]).length === 2 && out.depth === S("d.png") && out.room === S("room.png") && out.mask === S("m.png"), "R the outputs");
 }
 {
@@ -231,7 +232,7 @@ const base = { place: S("p.jpg"), face: "F", bodyRefs: ["B1", "B2"], size: "1776
   const v1 = { ...wf.definition, version: 1, steps: wf.definition.steps.filter((s) => s.key !== "mask" && s.key !== "room") };
   const { calls } = await press({ ...base, match: undefined }, v1 as WorkflowDefinition);
   ok(seq(calls) === "node:depth node:describe code:paragraph code:swapPrompt map:swaps code:swapCheck", `R a version-1 run carries on as Pose (${seq(calls)})`);
-  ok(calls.find((c) => c.key === "swaps")!.fields?.prompt === swapPromptFor("pose", ARIA_SWAP_LOOK, tutPara), "R … with A's words");
+  ok(calls.find((c) => c.key === "swaps")!.fields?.prompt === swapPromptFor("pose", NO_SWAP_LOOK, tutPara), "R … with A's words");
 }
 
 // ── D: the room-only depth map ──
@@ -312,7 +313,7 @@ const t1 = swapTryOf(run("done", doneSteps), 1, place);
 ok(t1.status === "done" && t1.result === "S1" && t1.progress === 1 && t1.match === "body", "V a finished Body match try");
 ok(t1.steps.map((x) => x.name).join(" · ") === "To reproduce · Depth map · Room only · Meta prompt · Swap", `V the five steps: ${t1.steps.map((x) => x.name).join(" · ")}`);
 ok(t1.steps[0].line === "A frame from Trending" && t1.steps[1].line === "Depth Anything V2 · $0.002" && t1.steps[2].line === "SAM 3 · $0.0055" && t1.steps[2].url === "R" && t1.steps[4].line === "Seedream 5.5 Edit · $0.054", `V the lines: ${t1.steps.map((x) => x.line).join(" | ")}`);
-ok(t1.steps[3].line === "Gemini 4 Neon · Body match · ≈ $0.054" && t1.steps[3].note === ARIA_LOOK_NOTE && ARIA_LOOK_NOTE === "(Aria's look: set hers on her page)", `V Neon's line: ${t1.steps[3].line} / ${t1.steps[3].note}`);
+ok(t1.steps[3].line === "Gemini 4 Neon · Body match · ≈ $0.054" && t1.steps[3].note === NO_LOOK_NOTE && NO_LOOK_NOTE === "(No look words: set hers on her page)", `V Neon's line: ${t1.steps[3].line} / ${t1.steps[3].note}`);
 ok(Math.abs(t1.total - (0.002 + 0.0055 + 0.0536 + 0.0536)) < 1e-9 && usd(t1.total) === "$0.11", "V the total");
 ok(JSON.stringify(t1.sent) === JSON.stringify(["R", "F", "B1", "B2"]) && t1.prompt === "PROMPT" && t1.asked === USER_MESSAGE && t1.system === neonSystem("body") && t1.mask === "M", "V what was sent and asked");
 ok(JSON.stringify(t1.neonSaw) === JSON.stringify([place.url, "B1", "B2"]) && t1.neon === sentNeon, "V the pictures Neon saw; its call as sent");

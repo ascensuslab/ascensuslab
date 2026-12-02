@@ -58,12 +58,14 @@ export function neonFields(m: SwapMatch, place: unknown, bodyRefs: readonly stri
   };
 }
 
+/** "Her hair is …. " — none of hers: left out (her face picture decides) */
+const hairLine = (l: CharacterLook): string => (l.hair ? `Her hair is ${l.hair}. ` : "");
 /** A's HEADER (it ends with "The photo: "). Pure. */
 export const poseHeader = (l: CharacterLook): string =>
-  `Image 1 is a depth map of the photo to make (brighter = closer): she follows its pose, framing, camera angle and silhouette exactly, and the room follows its shapes. Image 2 is her face, 1 to 1, and the only face reference. Images 3 and 4 give only ${l.figure}; ${l.clothes}, and the white circle only hides a face. Her hair is ${l.hair}. The photo: `;
+  `Image 1 is a depth map of the photo to make (brighter = closer): she follows its pose, framing, camera angle and silhouette exactly, and the room follows its shapes. Image 2 is her face, 1 to 1, and the only face reference. Images 3 and 4 give only ${l.figure}; ${l.clothes}, and the white circle only hides a face. ${hairLine(l)}The photo: `;
 /** B's HEADER_R (it ends with a space; "The photo: " follows). Pure. */
 export const bodyHeader = (l: CharacterLook): string =>
-  `Image 1 is a depth map of the room only (brighter = closer): the room follows its shapes, and she is placed in it exactly as the text describes, in its pose, framing and camera angle. Image 2 is her face, 1 to 1, and the only face reference. Images 3 and 4 are ${l.body}: her shoulders, bust, waist, hips and thighs come only from them; ${l.clothes}, and the white circle only hides a face. Her hair is ${l.hair}. `;
+  `Image 1 is a depth map of the room only (brighter = closer): the room follows its shapes, and she is placed in it exactly as the text describes, in its pose, framing and camera angle. Image 2 is her face, 1 to 1, and the only face reference. Images 3 and 4 are ${l.body}: her shoulders, bust, waist, hips and thighs come only from them; ${l.clothes}, and the white circle only hides a face. ${hairLine(l)}`;
 /** the FOOTERs (each starts with a space). Pure. */
 export const poseFooter = (l: CharacterLook): string => ` ${l.age} Her chest is covered by her clothes, no cleavage. A real phone photo, no text.`;
 export const bodyFooter = (l: CharacterLook): string => ` ${l.age} Her chest is covered by her clothes. A real phone photo, no text.`;

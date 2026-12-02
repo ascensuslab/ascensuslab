@@ -196,7 +196,7 @@ export type SwapRequest = {
   size: string;
   tries: number;
   settings: SwapRunSettings;
-  /** her look (the character's settings.look) for the prompt; absent = Aria's */
+  /** her look (the character's settings.look) for the prompt; absent = no look words */
   look?: StoredLook | null;
   /** what SAM 3 cuts out for Body match: her gender's word ("woman" / "man") */
   samPrompt?: string;
@@ -288,15 +288,15 @@ export type SwapTryView = {
   neonSaw: string[];
   /** Neon's call as it was sent (Write again sends it again) */
   neon: Record<string, unknown>;
-  /** the run had no look of hers: Aria's was used */
-  ariaLook: boolean;
+  /** the run had no look of hers: no look words were sent */
+  noLook: boolean;
   paragraph: string;
 };
 
 const NAMES: Record<SwapStepKey, string> = { source: "To reproduce", depth: "Depth map", room: "Room only", paragraph: "Meta prompt", swap: "Swap" };
 export const SWAP_STEP_NAMES = NAMES;
 /** the try's words when she has no look of her own */
-export const ARIA_LOOK_NOTE = "(Aria's look: set hers on her page)";
+export const NO_LOOK_NOTE = "(No look words: set hers on her page)";
 const isObjV = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const s = (v: unknown): string => (typeof v === "string" ? v : "");
 
@@ -363,7 +363,7 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
   // a run without `match` (made before the templates, or the video swap — the reel's words): its row reads as before
   const templated = typeof inputs.match === "string";
   const neonName = templated ? `Gemini 4 Neon · ${MATCH_WORDS[match].name}` : "Gemini 4 Neon";
-  const ariaLook = templated && !isObjV(inputs.look) && !promptGiven;
+  const noLook = templated && !isObjV(inputs.look) && !promptGiven;
 
   const steps: SwapStep[] = [
     { key: "source", name: NAMES.source, line: sourceLine(source), note: null, state: "done", url: s(inputs.place) || null, text: null, usd: 0 },
@@ -374,7 +374,7 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
     {
       key: "paragraph", name: NAMES.paragraph,
       line: line(paraState, `${neonName} · ≈ ${usd(neonUsd || SWAP_PRICES.neon)}`, para?.status === "failed" ? para : describe, promptGiven ? "Not used: the prompt was written by hand" : `${neonName} · reused`),
-      note: ariaLook ? ARIA_LOOK_NOTE : null,
+      note: noLook ? NO_LOOK_NOTE : null,
       state: paraState, url: null, text: paragraph || null, usd: neonUsd,
     },
     { key: "swap", name: NAMES.swap, line: line(swapState, `Seedream 5.5 Edit · ${usd(swapUsd || SWAP_PRICES.swap)}`, child ?? step("swaps"), ""), note: null, state: swapState, url: swapUrl, text: null, usd: swapUsd },
@@ -409,7 +409,7 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
     system: s(neon.system) || neonSystem(match),
     neonSaw: parts.map((p) => s(p.file)).filter(Boolean),
     neon,
-    ariaLook,
+    noLook,
     paragraph,
   };
 }

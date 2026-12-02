@@ -11,7 +11,7 @@
 // CSW3: the Template menu on Neon's paragraph (the helper templates: what Write again asks) and on the prompt (the
 // Studio's prompt templates: the prompt's draft), tools/TemplateMenu.tsx.
 // CSW6: a Body match try has a fifth step, Room only (SAM 3's mask and the room-only depth map, shown on the stage and
-// what it was made from beside it); Neon's row names the match and, when she has no look of her own, says Aria's was
+// what it was made from beside it); Neon's row names the match and, when she has no look of her own, says none was
 // used; "Sent to Neon" shows the pictures it saw and the template's words; Write again sends Neon's call as it was — a Template
 // picked (CSW3's menu) replaces only what Neon is asked; the match's instructions and pictures stay.
 // CB2 (2026-12-01, the owner: "after the swap, you put that picture in the carousel"): a finished try's Next row has Use
@@ -190,6 +190,7 @@ export default function SwapTry(p: SwapTryProps) {
         base={base}
         template={MATCH_WORDS[t.match].name}
         characterId={p.view?.inputs.characterId}
+        runLook={p.view?.inputs.look}
         meta={mp.meta}
         onMeta={mp.setMeta}
         writing={mp.writing}

@@ -6,7 +6,8 @@
 // pictures and reels with a TEMPLATE and writes the prompt. A template's text has three kinds of slot:
 //   @1, @2…     its numbered inputs (the helper's ticked tiles, in order, pictures and reels counted together); sent as
 //               "[1]", and each file goes in labelled "[1]" (one file alone goes in unlabelled, as the recipe sends it)
-//   {{look}}    her look — how Neon writes her in ("instead write that she is …"); per character, ARIA_LOOK's words by
+//   {{look}}    her look — how Neon writes her in ("instead write that she is …"); per character, her page's words (her
+//               look's describe; none = the slot goes, never another character's words)
 //               default (the reel recipe's own default, src/lib/reels/prompts.ts readLook)
 //   {{note}}    your note — the one thing people write; empty = the slot goes and the text reads as written
 // The answer is never pasted for you: Ready → Copy → paste in the composer's prompt.
@@ -21,7 +22,7 @@
 // declares its inputs in order (`needs`); one taken `from` her (bust, body) is filled from the character, the others from
 // the tool's ticked pictures; a required one missing keeps Write off with the reason (templateInputs).
 
-import { ARIA_LOOK } from "@/lib/reels/prompts";
+import { readLook } from "@/lib/reels/prompts";
 import { USER_MESSAGE, neonFields } from "@/lib/characterSwap/templates";
 import { REEL_NEON } from "@/lib/reels/definition";
 import type { StudioPic } from "@/lib/studio/play";
@@ -74,7 +75,9 @@ export const HELPER_DEFAULT_MODEL = REEL_NEON;
 export const HELPER_MODELS: readonly string[] = [REEL_NEON, "google/gemini-3.8-flash", "x-ai/grok-4.7"];
 /** what one call takes (the llm node: ≤ 10 pictures, ≤ 1 clip) */
 export const HELPER_LIMITS = { pictures: 10, reels: 1, reelSeconds: 30, note: 2000, text: 8000, examples: 6, count: 100, name: 80, line: 200 } as const;
-export const DEFAULT_LOOK = ARIA_LOOK.describe;
+/** her look's words for {{look}}: her page's describe, none = "" (the slot goes). Pure. */
+export const lookWords = (look: unknown): string => readLook(look).describe;
+export const DEFAULT_LOOK = "";
 
 /** a slot in a template's text: @1… · {{look}} · {{note}} */
 export const HELPER_TOKEN_RE = /@(\d{1,2})(?![\w])|\{\{(look|note)\}\}/g;

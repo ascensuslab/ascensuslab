@@ -3,13 +3,13 @@
 // The character page's "Her look" section (CSW6, 2026-12-01): her words in the Character swap prompt, kept in
 // characters.settings.look (src/lib/characterSwap/look.ts). The five fields the swap reads (her hair, what her body
 // pictures give in Pose match and in Body match, what they wear, the age line) side by side, the reel's three folded
-// under "For reels"; an empty field shows Aria's words faintly (what the prompt uses without hers). Under them, the
+// under "For video swaps"; an empty field is left out of the prompt (her pictures decide; never Aria's words). Under them, the
 // Body match header as her look writes it. Save writes the look alone (PATCH /api/characters: the settings without
 // `body`, so her saved body look stays; all fields empty clears it); Put it back drops the draft.
 
 import { useMemo, useState } from "react";
 import { updateCharacter, type CharacterWithAssets } from "@/lib/characters";
-import { ARIA_SWAP_LOOK, LOOK_FIELDS, checkLook, lookOf, readStoredLook, type LookKey, type StoredLook } from "@/lib/characterSwap/look";
+import { LOOK_FIELDS, checkLook, lookOf, readStoredLook, type LookKey, type StoredLook } from "@/lib/characterSwap/look";
 import { bodyHeader } from "@/lib/characterSwap/templates";
 import { toast } from "@/components/ui/feedback";
 
@@ -46,7 +46,7 @@ export default function HerLook({ c, phone, onSaved }: { c: CharacterWithAssets;
         },
       });
       onSaved(next);
-      toast({ kind: "ok", title: checked.look ? "Her look is saved" : "Her look is cleared", detail: checked.look ? "The next Character swap writes her with it." : "The Character swap uses Aria's words for her." });
+      toast({ kind: "ok", title: checked.look ? "Her look is saved" : "Her look is cleared", detail: checked.look ? "The next Character swap writes her with it." : "The Character swap writes no look words for her: her pictures decide." });
     } catch (e) {
       toast({ kind: "err", title: "Not saved", detail: e instanceof Error ? e.message : String(e) });
     } finally {
@@ -63,7 +63,7 @@ export default function HerLook({ c, phone, onSaved }: { c: CharacterWithAssets;
         className="ch-field ta"
         rows={2}
         value={draft[f.key] ?? ""}
-        placeholder={`Aria's: ${ARIA_SWAP_LOOK[f.key]}`}
+        placeholder="Empty: left out, her pictures decide"
         spellCheck={false}
         onChange={(e) => setDraft((d) => ({ ...d, [f.key]: e.target.value }))}
       />
@@ -74,7 +74,7 @@ export default function HerLook({ c, phone, onSaved }: { c: CharacterWithAssets;
     <section className="ch-sec ch-look" aria-label="Her look" data-testid="character-look">
       <div className="ch-sech">
         <span className="t">Her look</span>
-        <span className="s">{stored ? "Her words in the Character swap prompt" : "None yet: the Character swap writes her with Aria's words"}</span>
+        <span className="s">{stored ? "Her words in the Character swap prompt" : "None yet: the Character swap writes no look words for her, her pictures decide"}</span>
         <span className="sp" />
         {dirty ? (
           <>
@@ -89,7 +89,7 @@ export default function HerLook({ c, phone, onSaved }: { c: CharacterWithAssets;
       </div>
       <div className={phone ? "ch-lookgrid one" : "ch-lookgrid"}>{LOOK_FIELDS.filter((f) => f.swap).map(field)}</div>
       <details className="ch-lookreel">
-        <summary>For reels</summary>
+        <summary>For video swaps</summary>
         <div className={phone ? "ch-lookgrid one" : "ch-lookgrid"}>{LOOK_FIELDS.filter((f) => !f.swap).map(field)}</div>
       </details>
       <div className="ch-lookprev">
