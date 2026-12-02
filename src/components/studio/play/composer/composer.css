@@ -141,3 +141,4 @@
   font-size:12px;display:flex;align-items:center;justify-content:space-between;gap:6px}
 .cp-sets .pg-mbtn:hover,.cp-sets .pg-mbtn[aria-expanded="true"]{background:var(--m-glass-2)}
 .cp-sets .pg-select,.cp-sets .pg-num,.cp-sets .pg-line{width:100%}
+.cp-sets .pg-range{width:100%}

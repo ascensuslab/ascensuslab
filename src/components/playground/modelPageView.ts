@@ -95,7 +95,8 @@ export type MediaGroup = {
   /** the file picker's accept */
   accept: string;
 };
-export type SettingControl = "seg" | "menu" | "number" | "line" | "text" | "json";
+/** "range" = a slider with its number box (DR1: a schema range, e.g. MAGI 2's Duration 4–30) */
+export type SettingControl = "seg" | "menu" | "range" | "number" | "line" | "text" | "json";
 export type SettingOption = {
   value: string | number | boolean;
   label: string;
@@ -216,7 +217,8 @@ export function panelOf(model: Pick<CatalogModel, "fields"> & { kind?: string | 
         return a + shortLabel(optionLabel(f, o, model.kind, mode)).length + (detail ? detail.length + 1 : 0);
       }, 0);
       control = ctl === "seg" && chars <= SEG_CHARS ? "seg" : "menu";
-    } else if (ctl === "number" || ctl === "slider") control = "number";
+    } else if (ctl === "slider" && isRange(f)) control = "range";
+    else if (ctl === "number" || ctl === "slider") control = "number";
     else if (ctl === "line") control = "line";
     else if (ctl === "textarea") control = "text";
     else control = "json";
@@ -226,6 +228,22 @@ export function panelOf(model: Pick<CatalogModel, "fields"> & { kind?: string | 
     return { field: f, label: settingLabel(f), hint: smart ? SMART_HINT : "", control, options: segOptions };
   });
   return { prompt, media, settings, seed };
+}
+
+/** a numeric field with a finite range a slider can span (min < max) */
+export const isRange = (f: Pick<FieldSpec, "min" | "max">): f is FieldSpec & { min: number; max: number } =>
+  typeof f.min === "number" && typeof f.max === "number" && Number.isFinite(f.min) && Number.isFinite(f.max) && f.min < f.max;
+
+/** a range's value as sent: a number, snapped to the step from min and clamped; anything unreadable → the fallback */
+export function rangeValue(f: Pick<FieldSpec, "min" | "max" | "step">, raw: unknown, fallback: number): number {
+  const min = f.min ?? -Infinity;
+  const max = f.max ?? Infinity;
+  const n = typeof raw === "number" ? raw : typeof raw === "string" && raw.trim() !== "" ? Number(raw) : NaN;
+  if (!Number.isFinite(n)) return fallback;
+  const step = f.step && f.step > 0 ? f.step : 0;
+  const snapped = step && Number.isFinite(min) ? min + Math.round((n - min) / step) * step : n;
+  const fixed = step ? Number(snapped.toFixed(Math.max(0, (String(step).split(".")[1] ?? "").length))) : snapped;
+  return Math.min(max, Math.max(min, fixed));
 }
 
 /** the Prompt's counter: "231 / 2,000" when the schema gives the box a maximum, else the count alone */

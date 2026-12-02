@@ -230,11 +230,16 @@ function toField(entryId: string, name: string, raw: Obj, required: boolean): Fi
     if (!titled && bare !== name && bare.length > 1) f.label = humanize(bare);
     return f;
   };
+  // a range given as oneOf [{ const: -1 }, { minimum, maximum }] (Tencent's "Smart duration" or 4–15) reads as its range;
+  // the const is not offered
+  const ranged = Array.isArray(p.oneOf) ? p.oneOf.filter(isObj).find((m) => num(m.minimum) !== undefined && num(m.maximum) !== undefined) : undefined;
+  const minimum = num(p.minimum) ?? num(ranged?.minimum);
+  const maximum = num(p.maximum) ?? num(ranged?.maximum);
   const asSlider = (): FieldSpec => {
     f.kind = "slider";
     const vals = (options ?? []).map((o) => o.value).filter((v): v is number => typeof v === "number");
-    const min = num(p.minimum) ?? (vals.length ? Math.min(...vals) : undefined);
-    const max = num(p.maximum) ?? (vals.length ? Math.max(...vals) : undefined);
+    const min = minimum ?? (vals.length ? Math.min(...vals) : undefined);
+    const max = maximum ?? (vals.length ? Math.max(...vals) : undefined);
     if (min !== undefined) f.min = min;
     if (max !== undefined) f.max = max;
     f.step = num(p.step) ?? (type === "integer" ? 1 : 0.01);
@@ -242,8 +247,8 @@ function toField(entryId: string, name: string, raw: Obj, required: boolean): Fi
     return f;
   };
   const asNumber = (): FieldSpec => {
-    const min = num(p.minimum);
-    const max = num(p.maximum);
+    const min = minimum;
+    const max = maximum;
     if (min !== undefined && max !== undefined) return asSlider();
     f.kind = type === "integer" ? "integer" : "number";
     if (min !== undefined) f.min = min;
