@@ -259,7 +259,7 @@ export default function TemplatesPage() {
         onClick={() => setLb(t.id)}
         title={`${modelLabel(t.model)} · ${madeAt(t.at)}${t.edited ? " · prompt edited" : ""}`}
       >
-        {state === "done" ? <Thumb url={v!.url!} kind={v!.kind} /> : state === "working" ? <span className="rs-skel" /> : <span className="x">Failed</span>}
+        {state === "done" ? <Thumb url={v!.url!} kind={v!.kind} /> : state === "working" ? <span className="rs-skel" /> : <span className="x">Didn’t work</span>}
         {small ? null : (
           <span className="cap">
             {modelLabel(t.model)}

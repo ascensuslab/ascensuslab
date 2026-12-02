@@ -258,7 +258,7 @@ ok(dq.button === "Make the video again" && usd(dq.usd) === "$0.49" && dq.reuse.m
 const dp = videoNext(done, { paragraph: "Changed." })!;
 ok(dp.button === "Swap again" && usd(dp.usd) === "$1.08" && dp.reuse.motion === MOTION && !dp.stop, "C a swap change after the video: swap, cut-out and the video (the reel's motion kept)");
 const f0 = videoNext(failedV, {})!;
-ok(f0.button === "Try it again" && !!f0.reuse.scene && f0.reuse.keyframe === S("kf.png") && !f0.reuse.swap && f0.stop && `≈ ${usd(f0.usd)}` === "≈ $0.13", `C Try it again reuses the finished steps: ≈ ${usd(f0.usd)}`);
+ok(f0.button === "Try again" && !!f0.reuse.scene && f0.reuse.keyframe === S("kf.png") && !f0.reuse.swap && f0.stop && `≈ ${usd(f0.usd)}` === "≈ $0.13", `C Try it again reuses the finished steps: ≈ ${usd(f0.usd)}`);
 ok(videoNext(runningV, {}) === null, "C nothing while it runs");
 
 // ── P ──
@@ -314,13 +314,6 @@ ok(/<SwapPics\s+video=\{videoSwapOn\}/.test(studioPage) && !/SwapVideoBlock/.tes
   ok(generateWords(null, 6) === "Generate 6" && generateWords(null, 1) === "Generate" && generateWords({ done: 2, of: 6 }, 6) === "Sending 2/6" && countOf(6, "try", "tries") === "6 tries" && countOf(1, "reel") === "1 reel" && countOf(3, "reel") === "3 reels",
     "K Generate says how many tries a press makes; on its way how far it is; the count \"3 reels\"");
   ok(SWAP_BULK_MAX === 20, "K the cap: 20 reels a press (× 4 tries = 80 runs)");
-  // Continue all: the tries stopped at the swap, each its own Make the video
-  const paused = { ...run("paused", [...upToCut(), stepV("motion", "pending"), stepV("motionCheck", "pending"), stepV("videoPrompt", "pending"), stepV("video", "pending")]), id: "p1" };
-  const doneV = { ...run("done", upToCut()), id: "d1" };
-  const all = bk.continueAllOf([paused, doneV, { ...paused, id: "p2" }, undefined, { ...run("running", upToCut().slice(0, 3)), id: "x" }]);
-  const each = videoNext(videoTryOf(paused), {})!;
-  ok(JSON.stringify(all.ids) === '["p1","p2"]' && each.resume && Math.abs(all.usd - 2 * each.usd) < 1e-9 && usd(all.usd) === "$2.12", `K Continue all: the paused tries only (2), each continued as its own button would — ≈ ${usd(all.usd)}`);
-  ok(bk.continueAllOf([doneV, undefined]).ids.length === 0, "K Continue all: none stopped = no button");
   // the hand-off (Trending's and Saved's Select, the old /blueprints links)
   ok(bk.swapHandoffHref(["a", "b"], "11111111-1111-4111-8111-111111111111") === "/studio/videos?engine=character-swap&reels=a%2Cb&for=11111111-1111-4111-8111-111111111111" && bk.swapHandoffHref([]) === "/studio/videos?engine=character-swap",
     "K Select → Character swap: the Video Studio, the engine picked, the reels' ids, her");
@@ -330,7 +323,7 @@ ok(/<SwapPics\s+video=\{videoSwapOn\}/.test(studioPage) && !/SwapVideoBlock/.tes
   ok(/id: "swap-reel", order: 0, accepts: reelAccepts\(SWAP_VIDEO_REFUSAL\), put: \(p\) => void vswap\.receive\(p\), maxSeconds: SWAP_VIDEO_MAX_SECONDS, many: true, room: vswap\.room/.test(studioSrc),
     "K the reel place takes several (Put N in the bar), its room the cap");
   ok(/if \(!have\.has\(item\.url\) && have\.size >= SWAP_BULK_MAX\)/.test(hook) && /\[\.\.\.d\.pictures\.filter\(\(p\) => p\.url !== item\.url\), picUsed\(item, true\)\]/.test(hook), "K a drop ADDS a reel after the others; over the cap it is refused with a toast");
-  ok(/vswap\.pending\.ids\.length \?/.test(studioSrc) && /Continue all \(\$\{vswap\.pending\.ids\.length\}\)/.test(studioSrc) && /await continueRun\(id\);/.test(hook), "K Continue all (n) in Your tries' header calls each try's own continue");
+  ok(!/Continue all/.test(studioSrc) && !/continueAll/.test(hook), "K Continue all is gone (12-02, the owner)");
   // CB1 REPIN (2026-12-01): ?engine= is read once into `eng` (character-swap, or the Image Studio's carousel)
   ok(/const eng = q\.get\("engine"\);\n\s+engine = eng === "character-swap"/.test(studioSrc) && /void landAll\(items\);/.test(studioSrc), "K ?engine=character-swap picks it; ?reels= land in its place");
   ok(/const bulkBar = \(swapOn && swap\.places\.length > 1\) \|\| \(videoSwapOn && vswap\.reels\.length > 1\);/.test(studioSrc) && /tapped\.current = t\.key;\n(?:\s*\/\/[^\n]*\n)?\s*if \(bulkBar(?: \|\| t\.set)?\) return;/.test(studioSrc),
@@ -374,7 +367,7 @@ ok(/<SwapPics\s+video=\{videoSwapOn\}/.test(studioPage) && !/SwapVideoBlock/.tes
   ]);
   const w = videoTryOf(refused);
   ok(w.status === "pick" && w.failed === null && w.steps[0].state === "pick" && w.steps.slice(1).every((x) => x.state === "waiting"), `KP refused: Keyframe waits for a pick, the rest not started (${w.steps.map((x) => x.state).join(",")})`);
-  ok(w.pick === "Neon saw 11 people in this reel, so it did not pick a keyframe." && w.steps[0].line === w.pick, `KP one plain line: ${w.pick}`);
+  ok(w.pick === "Neon skipped it: 11 people" && w.steps[0].line === w.pick, `KP one plain line: ${w.pick}`);
   ok(w.reuse.sceneAnswer === ELEVEN && !w.reuse.scene, "KP Neon's paid read kept for the hand pick");
   ok(videoNext(w, {}) === null, "KP no Try it again on a refused pick");
   const pn = pickNext(w, 3.2);
@@ -384,10 +377,16 @@ ok(/<SwapPics\s+video=\{videoSwapOn\}/.test(studioPage) && !/SwapVideoBlock/.tes
   ok(pd.button === "Swap again" && !pd.stop && pd.reuse.motion === MOTION && !!pd.reuse.scene && pd.reuse.keyframeAt === 4, "KP Pick another frame on a made try: Swap again, then the video");
   const handPicked = videoTryOf({ ...run("paused", [...upToCut(), stepV("motion", "pending")]), inputs: { ...body.inputs, keyframeAt: 0.5 } });
   ok(handPicked.steps[0].line === "At 0:00.50 · picked by you", `KP a hand pick's line: ${handPicked.steps[0].line}`);
-  ok(keyframeTrouble('Step "sceneCheck": Left out: her face is not visible at the keyframe. x') === "Neon found no moment where her face is clear." && keyframeTrouble("Left out: filmed only from behind") === "Neon left this reel out: filmed only from behind.", "KP the plain lines");
+  ok(keyframeTrouble('Step "sceneCheck": Left out: her face is not visible at the keyframe. x') === "Neon skipped it: no clear face" && keyframeTrouble("Left out: filmed only from behind") === "Neon skipped it: filmed only from behind", "KP the plain lines");
   // a cancelled run: the rows it cancelled are not red, the first not done says Cancelled
   const cancelled = videoTryOf(run("cancelled", [...upToCut().slice(0, 5), ...upToCut().slice(5).map((x) => ({ ...x, status: "cancelled" as const, outputs: null }))]));
-  ok(cancelled.steps.filter((x) => x.state === "failed").length === 1 && cancelled.steps[1].line === "Cancelled", `KP Cancel: one row says so (${cancelled.steps.map((x) => x.state).join(",")})`);
+  ok(cancelled.status === "cancelled" && cancelled.failed === null && !cancelled.steps.some((x) => x.state === "failed") && cancelled.steps[1].line === "Cancelled", `KP Cancel: calm, one row says so (${cancelled.steps.map((x) => x.state).join(",")})`);
+  const cn = videoNext(cancelled, {})!;
+  ok(cn.button === "Carry on" && cn.line === "Cancelled at Swap. Nothing after it ran." && cn.reuse.keyframe === S("kf.png"), `KP Carry on from where it stopped: ${cn.line}`);
+  // a hand pick cancelled before its frame was taken keeps its time
+  const early = videoTryOf({ ...run("cancelled", [stepV("trim", "done", { url: S("trim.mp4") }), stepV("scene", "cancelled")]), inputs: { ...body.inputs, keyframeAt: 2.5 } });
+  ok(videoNext(early, {})!.reuse.keyframeAt === 2.5, "KP Carry on keeps the time picked by hand");
+  ok(!failedV.steps[1].line.startsWith("Step "), "KP a failed step's reason without the engine's prefix");
 }
 
 if (fails.length) {

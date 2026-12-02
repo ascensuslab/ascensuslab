@@ -1175,7 +1175,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                     <div className={`bp-media wait${shownErr ? " bad" : ""}`}>
                       {shownErr ? (
                         <span className="fail">
-                          <b>Failed</b>
+                          <b>This try didn’t work</b>
                           <span>{shownErr}</span>
                         </span>
                       ) : (
@@ -1291,19 +1291,6 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                     Pick {vswap.waiting.length} keyframes
                   </button>
                 ) : null}
-                {/* BK1: the Character swap tries stopped at the swap, all let run on at once (each its own Make the video) */}
-                {studio === "video" && vswap.pending.ids.length ? (
-                  <button
-                    type="button"
-                    className="bp-gen csv-all"
-                    onClick={() => void vswap.continueAll()}
-                    disabled={vswap.continuing}
-                    title={`Each try stopped at the swap goes on to its motion prompt and video, as made · ≈ ${usd(vswap.pending.usd)} on your Atlas and OpenRouter keys`}
-                  >
-                    {vswap.continuing ? "Continuing…" : `Continue all (${vswap.pending.ids.length})`}
-                    <span className="pr">≈ {usd(vswap.pending.usd)}</span>
-                  </button>
-                ) : null}
                 <Link className="lnk" href="/history">
                   All in History
                 </Link>
@@ -1338,7 +1325,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                         {ct.url ? (
                           <Media url={ct.url} kind="image" />
                         ) : shownState === "failed" ? (
-                          <span className="x">Failed</span>
+                          <span className="x">Didn’t work</span>
                         ) : ct.ghost ? (
                           <>
                             <span className="cs-tryw">
@@ -1361,15 +1348,18 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                   if (t.take !== null) {
                     // a Character swap try: its result; running, the picture given at half opacity with the share of steps done
                     const sw = swapTiles[t.key];
-                    const state = sw?.status === "done" ? "done" : sw?.status === "failed" || sw?.status === "cancelled" ? "failed" : "working";
+                    const state = sw?.status === "done" ? "done" : sw?.status === "failed" ? "failed" : sw?.status === "cancelled" ? "cancelled" : "working";
                     const place = sw?.steps[0].url ?? null;
                     return (
                       <DragTile key={t.key} k={`try:${t.key}`} still={sw?.result ? thumbUrl(sw.result, 400) : null} item={state === "done" && sw?.result ? { from: "pic", pic: { url: sw.result, kind: "image", label: `Try ${no}`, from: SWAP_NAME } } : null}>
                       <button type="button" className={`bp-try ${state}${on ? " on" : ""}`} onClick={() => backTo(t, no)} title={sw ? `${title} · ${MATCH_WORDS[sw.match].name}` : title}>
                         {state === "done" && sw?.result ? (
                           <Media url={sw.result} kind="image" />
-                        ) : state === "failed" ? (
-                          <span className="x">Failed</span>
+                        ) : state === "failed" || state === "cancelled" ? (
+                          <>
+                            {place ? <span className="cs-tryw"><Media url={place} kind="image" /></span> : null}
+                            <span className="x">{state === "cancelled" ? "Cancelled" : "Didn't work"}</span>
+                          </>
                         ) : place ? (
                           <>
                             <span className="cs-tryw">
@@ -1396,7 +1386,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                   return (
                     <DragTile key={t.key} k={`try:${t.key}`} still={done ? (done.kind === "image" ? thumbUrl(done.url, 400) : posterUrlOf(done.url)) : null} item={done ? { from: "pic", pic: { url: done.url, kind: done.kind, label: `Try ${no}`, from: engineLabel(t.model) } } : null}>
                     <button type="button" className={`bp-try ${state}${on ? " on" : ""}`} onClick={() => backTo(t, no)} title={title}>
-                      {state === "done" ? <Media url={tv!.url!} kind={tv!.kind} /> : state === "working" ? <span className="rs-skel" /> : <span className="x">Failed</span>}
+                      {state === "done" ? <Media url={tv!.url!} kind={tv!.kind} /> : state === "working" ? <span className="rs-skel" /> : <span className="x">Didn’t work</span>}
                       <span className="no">{no}</span>
                     </button>
                     </DragTile>

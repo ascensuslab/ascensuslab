@@ -306,8 +306,9 @@ export function sourceLine(p: Pick<StudioPic, "label" | "from"> | null): string 
   return p.from || p.label || "The picture";
 }
 
+// a step the run cancelled (Cancel, or a failure before it) never ran: not started, not failed (KP2, 12-02)
 const stateOf = (st: StepView | undefined): SwapStepState =>
-  !st ? "waiting" : st.status === "done" ? "done" : st.status === "failed" || st.status === "cancelled" ? "failed" : st.status === "running" ? "running" : st.status === "skipped" ? "reused" : "waiting";
+  !st ? "waiting" : st.status === "done" ? "done" : st.status === "failed" ? "failed" : st.status === "running" ? "running" : st.status === "skipped" ? "reused" : "waiting";
 
 /** a run's match: its input, else Pose (a run of version 1, before the templates, had none — its words were A's). Pure. */
 export const runMatch = (inputs: Record<string, unknown>): SwapMatch => readMatch(inputs.match, "pose");
@@ -317,7 +318,8 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
   const step = (key: string) => view.steps.find((x) => x.key === key && x.mapIndex === null);
   const child = view.steps.find((x) => x.key === "swaps" && x.mapIndex === take - 1);
   const inputs = isObjV(view.inputs) ? view.inputs : {};
-  const ended = view.status === "done" || view.status === "failed" || view.status === "cancelled";
+  const ended = view.status === "done" || view.status === "failed";
+  const cancelled = view.status === "cancelled";
   const match = runMatch(inputs);
   const body = match === "body";
   const bodyRefs = (Array.isArray(inputs.bodyRefs) ? inputs.bodyRefs : []).map(s).filter(Boolean);
@@ -337,7 +339,8 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
   const paragraph = s(para?.outputs?.paragraph) || paraGiven || s(describe?.outputs?.text);
   const swapUrl = s(child?.outputs?.url) || null;
 
-  const waitingAfterEnd = (st: SwapStepState): SwapStepState => (ended && (st === "waiting" || st === "running") ? "failed" : st);
+  // a run that failed with a row left open: that row is the one that failed; a cancelled run's open rows were stopped
+  const waitingAfterEnd = (st: SwapStepState): SwapStepState => (ended && (st === "waiting" || st === "running") ? "failed" : cancelled && st === "running" ? "waiting" : st);
   const depthState = depthGiven && depthStep?.status !== "done" ? "reused" : waitingAfterEnd(stateOf(depthStep));
   // Room only = SAM 3's mask, then the fill: failed when either did, done with the map, running from the mask on
   const m = stateOf(maskStep), r = stateOf(roomStep);
@@ -347,7 +350,7 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
   // the swap: its own try's step, else (not started yet) the map step's state
   const swapState = child ? waitingAfterEnd(stateOf(child)) : waitingAfterEnd(stateOf(step("swaps")) === "running" ? "running" : "waiting");
 
-  const reason = (st: StepView | undefined) => (st?.error ?? "").trim() || view.error || "It did not run.";
+  const reason = (st: StepView | undefined) => ((st?.error ?? "").trim() || view.error || "It did not run.").replace(/^Step "[^"]*":\s*/, "");
   const line = (state: SwapStepState, ok: string, st: StepView | undefined, reused: string) =>
     state === "failed" ? reason(st) : state === "reused" ? reused : state === "running" ? "Running" : state === "waiting" ? "Waiting" : ok;
   const depthUsd = depthStep?.status === "done" ? depthStep.usd || SWAP_PRICES.depth : 0;
@@ -373,7 +376,12 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
     },
     { key: "swap", name: NAMES.swap, line: line(swapState, `Seedream 5.5 Edit · ${usd(swapUsd || SWAP_PRICES.swap)}`, child ?? step("swaps"), ""), note: null, state: swapState, url: swapUrl, text: null, usd: swapUsd },
   ];
-  const failedStep = steps.find((x) => x.state === "failed") ?? null;
+  // KP2: a cancelled try is not a failure — the first step that did not finish says "Cancelled", the rest wait
+  if (cancelled) {
+    const i = steps.findIndex((x) => x.state === "waiting");
+    if (i >= 0) steps[i] = { ...steps[i], line: "Cancelled" };
+  }
+  const failedStep = cancelled ? null : (steps.find((x) => x.state === "failed") ?? null);
   const counted = steps.slice(1);
   const progress = counted.filter((x) => x.state === "done" || x.state === "reused").length / counted.length;
   const sentRaw = isObjV(child?.inputs) && Array.isArray(child.inputs.reference_images) ? child.inputs.reference_images : [body ? roomUrl : depthUrl, inputs.face, ...bodyRefs];
@@ -382,7 +390,7 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
   const parts = Array.isArray(neon.parts) ? neon.parts.filter(isObjV) : [];
   const asked = parts.map((p) => s(p.text)).filter(Boolean).join("\n") || USER_MESSAGE;
   const prompt = s(isObjV(child?.inputs) ? child.inputs.prompt : "") || s(step("swapPrompt")?.outputs?.prompt) || promptGiven;
-  const status = view.status === "cancelled" ? "cancelled" : swapUrl && swapState === "done" ? "done" : failedStep || view.status === "failed" ? "failed" : "running";
+  const status = cancelled ? "cancelled" : swapUrl && swapState === "done" ? "done" : failedStep || view.status === "failed" ? "failed" : "running";
   return {
     status,
     match,
@@ -433,6 +441,11 @@ export function swapReuse(edit: SwapEdit, t: Pick<SwapTryView, "paragraph" | "pr
     ...(paragraph ? { paragraph } : {}),
     ...(prompt ? { prompt } : {}),
   };
+}
+/** KP2: a cancelled try's one plain line — where it stopped. Pure. */
+export function cancelledLine(t: Pick<SwapTryView, "steps">): string {
+  const at = t.steps.find((x) => x.line === "Cancelled");
+  return at ? `Cancelled at ${at.name}. Nothing after it ran.` : "Cancelled.";
 }
 /** a failed or cancelled try's "Try it again": what finished is reused, the rest runs; its price. Pure. */
 export function swapRetry(t: Pick<SwapTryView, "steps" | "paragraph" | "mask" | "match">): { reuse: SwapReuse; usd: number } {

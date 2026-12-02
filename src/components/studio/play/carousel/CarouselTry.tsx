@@ -133,7 +133,7 @@ export default function CarouselTry({ no, view, characterName, when, onAgain, on
   else if (wholeFailed)
     body = big(
       <span className="fail">
-        <b>Failed</b>
+        <b>This try didn’t work</b>
         <span>{r.error ?? (r.read === "failed" ? "The picture was not read." : "The run failed.")}</span>
       </span>,
       true,

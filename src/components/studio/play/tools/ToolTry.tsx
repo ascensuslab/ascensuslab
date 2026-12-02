@@ -147,7 +147,7 @@ export default function ToolTry(p: ToolTryProps) {
     stage = (
       <div className="bp-media wait bad">
         <span className="fail">
-          <b>Failed</b>
+          <b>This try didn’t work</b>
           <span>{view?.error ?? "The run failed."}</span>
         </span>
       </div>
@@ -327,7 +327,7 @@ export function ToolTile({ id, tool, t }: { id: string; tool: ToolKey; t: ToolsA
     return d ? <Media url={d.url} kind="image" /> : <span className="x">Gone</span>;
   }
   const v = t.viewOf(id);
-  if (v?.status === "failed") return <span className="x">Failed</span>;
+  if (v?.status === "failed") return <span className="x">Didn’t work</span>;
   if (tool === "neon") {
     return v?.text ? (
       <span className="tl-tilewords" aria-label="Words">

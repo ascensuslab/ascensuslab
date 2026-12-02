@@ -11,7 +11,7 @@
 //   buttons were "useless" and "redundant" — a changed step makes it again).
 // - A change is a draft on this try: the Next row says what runs again and what it costs (videoNext); the black button
 //   makes a new try that reuses what was paid. Running: the frame at half opacity with the share of steps done, the
-//   running step's amber dot, Cancel. Failed: the red dot and its reason; "Try it again" reuses every finished step.
+//   running step's amber dot, Cancel. Did not work (KP2: calm, no red): a grey dot and its reason; "Try again" reuses every finished step.
 // - KP1 (2026-12-02): Neon's keyframe pick refused (or its read failed) = no failure look: the Keyframe row's blue dot and
 //   one plain line, the later rows not started, the reel on the stage and "Pick the keyframe" (the picker; the try goes
 //   on from that frame as a new try, Neon's read reused). A try with a keyframe: "Pick another frame" (Swap again).
@@ -65,7 +65,7 @@ function VideoRow({ s, on, onPick, more }: { s: VideoStep; on: boolean; onPick: 
         <b>{s.name}</b>
         <span className={s.state === "failed" ? "bad" : undefined}>{s.line}</span>
       </span>
-      {dot ? <span className={`cs-dot ${dot}`} title={dot === "run" ? "Running" : dot === "bad" ? "Failed" : s.state === "pick" ? "To pick" : "To check"} /> : more ? <span className="csv-more">{Icon.chevron(13)}</span> : null}
+      {dot ? <span className={`cs-dot ${dot}`} title={dot === "run" ? "Running" : dot === "bad" ? "Didn't work" : s.state === "pick" ? "To pick" : "To check"} /> : more ? <span className="csv-more">{Icon.chevron(13)}</span> : null}
     </button>
   );
 }
@@ -236,7 +236,7 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
     );
   };
   const progressFrame = t.keyframe ? pic(t.keyframe, "The frame to reproduce", true) : (
-    <div className="csv-stage csv-wait">
+    <div className="st-fit csv-wait">
       <span className="bp-media st-true vid cs-pic wait" style={{ "--ar": String(9 / 16) } as CSSProperties}>
         {t.reel ? <Media url={t.reel} kind="video" /> : null}
         <span className="cs-bar" role="progressbar" aria-label="Steps done" aria-valuenow={Math.round(t.progress * 100)} aria-valuemin={0} aria-valuemax={100}>
@@ -247,7 +247,7 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
   );
   // KP1: the reel itself, still, while its keyframe waits for a hand pick
   const reelStage = (
-    <div className="csv-stage">
+    <div className="st-fit csv-pickst">
       <span className="bp-media st-true vid cs-pic" style={{ "--ar": String(9 / 16) } as CSSProperties}>
         {t.reel ? <Media url={t.reel} kind="video" /> : null}
       </span>
@@ -409,10 +409,7 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
   if (waits) {
     nextRow = (
       <div className="ft st-next cs-next">
-        <span className="cs-what csv-what csv-pickline">
-          <span className="cs-dot chk" title="To pick" />
-          {t.pick} Pick it yourself.
-        </span>
+        <span className="cs-what csv-pickline">Pick the keyframe to go on.</span>
         <span className="sp" />
         <button type="button" className="bp-gen cs-go" onClick={p.onPick}>
           {ToolIcon.keyframe(14)} Pick the keyframe
@@ -449,7 +446,7 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
   } else if (next) {
     nextRow = (
       <div className="ft st-next cs-next">
-        <span className="cs-what bad">{next.line}</span>
+        <span className={`cs-what${t.status === "cancelled" ? "" : " bad"}`}>{next.line}</span>
         <span className="sp" />
         {button(next)}
       </div>
@@ -462,9 +459,6 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
     <>
       <div className="hd">
         <b>Try {p.no}</b>
-        <span className="st">
-          Character swap{p.characterName ? ` · ${p.characterName}` : ""} · {p.when}
-        </span>
         <span className="sp" />
         {running ? (
           <button type="button" className="bp-hbtn" onClick={p.onCancel}>
@@ -518,7 +512,7 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
  *  at half opacity with the share done while it runs */
 export function SwapVideoTile({ view, no, on, onClick }: { view: RunView | undefined; no: number; on: boolean; onClick: () => void }) {
   const t = useMemo(() => (view ? videoTryOf(view) : null), [view]);
-  const state = !t ? "working" : t.status === "done" ? "done" : t.status === "failed" || t.status === "cancelled" ? "failed" : t.status === "stopped" || t.status === "pick" ? "done" : "working";
+  const state = !t ? "working" : t.status === "done" ? "done" : t.status === "failed" ? "failed" : t.status === "cancelled" ? "cancelled" : t.status === "stopped" || t.status === "pick" ? "done" : "working";
   const still = t?.keyframe ?? null;
   // CSW2: a finished video drags into the bar as a reel
   const done = t?.status === "done" && t.video ? t.video : null;
@@ -534,12 +528,20 @@ export function SwapVideoTile({ view, no, on, onClick }: { view: RunView | undef
         <span className="csv-checker csv-fill">
           <Media url={t.cutout} kind="image" />
         </span>
+      ) : state === "cancelled" ? (
+        <>
+          {still || t?.reel ? <span className="cs-tryw">{still ? <Media url={still} kind="image" /> : <Media url={t!.reel} kind="video" />}</span> : null}
+          <span className="x">Cancelled</span>
+        </>
       ) : t?.status === "pick" && t.reel ? (
         <span className="cs-tryw">
           <Media url={t.reel} kind="video" />
         </span>
       ) : state === "failed" ? (
-        <span className="x">Failed</span>
+        <>
+          {still || t?.reel ? <span className="cs-tryw">{still ? <Media url={still} kind="image" /> : <Media url={t!.reel} kind="video" />}</span> : null}
+          <span className="x">Didn’t work</span>
+        </>
       ) : still || t?.reel ? (
         <>
           <span className="cs-tryw">{still ? <Media url={still} kind="image" /> : <Media url={t!.reel} kind="video" />}</span>
