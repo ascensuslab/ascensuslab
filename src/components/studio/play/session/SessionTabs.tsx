@@ -66,7 +66,7 @@ export default function SessionTabs({ s }: { s: Sessions }) {
           </span>
         ),
       )}
-      <button type="button" className="st-sessadd" onClick={s.add} disabled={s.adding} aria-label={SESSION_WORDS.add} title={`${SESSION_WORDS.add}: a clean strip`}>
+      <button type="button" className="st-sessadd" onClick={s.add} aria-label={SESSION_WORDS.add} title={`${SESSION_WORDS.add}: a clean strip`}>
         +
       </button>
     </div>

@@ -3,11 +3,13 @@
 // A Studio's sessions (SS1; lib/studio/session.ts, /api/studio/sessions): read once per visit, the open one kept in
 // this browser per account (a session that went → the newest). While the page is on screen the open session is the one
 // every Studio run and browser try is stamped with (`setOpenSession`). A write that fails toasts its words.
+// SS1d: every change shows at once and saves behind — + makes the tab here (its id, the lowest free name), a rename or
+// delete of a tab still being saved waits for that save; a save that fails undoes the change on screen and says so.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/components/ui/feedback";
 import type { StudioKind } from "@/lib/studio/play";
-import { SESSION_WORDS, setOpenSession, type SessionFilter, type StudioSession } from "@/lib/studio/session";
+import { SESSION_WORDS, nextSessionName, setOpenSession, type SessionFilter, type StudioSession } from "@/lib/studio/session";
 import { readKept, writeKept } from "../keep/useKept";
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
@@ -26,7 +28,6 @@ export type Sessions = {
   filter: SessionFilter | null;
   pick: (id: string) => void;
   add: () => void;
-  adding: boolean;
   rename: (id: string, name: string) => void;
   /** the grouping only; the last one stays */
   remove: (id: string) => void;
@@ -36,7 +37,10 @@ export function useSessions(studio: StudioKind, who: string): Sessions {
   const key = `studio-session:v1:${studio}`;
   const [list, setList] = useState<StudioSession[] | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
+  /** the saves of tabs made here, still on their way */
+  const saving = useRef(new Map<string, Promise<unknown>>());
+  /** whether the tab is on the server (a tab whose save failed is gone already: nothing more to send) */
+  const saved = (id: string): Promise<boolean> => saving.current.get(id)?.then(() => true, () => false) ?? Promise.resolve(true);
   useEffect(() => {
     let live = true;
     call<{ sessions: StudioSession[] }>(`/api/studio/sessions?studio=${studio}`)
@@ -69,36 +73,53 @@ export function useSessions(studio: StudioKind, who: string): Sessions {
     [key, who],
   );
   const add = useCallback(() => {
-    if (adding) return;
-    setAdding(true);
-    call<{ session: StudioSession }>("/api/studio/sessions", { method: "POST", body: JSON.stringify({ studio }) })
-      .then((b) => {
-        setList((l) => [...(l ?? []), b.session]);
-        pick(b.session.id);
+    if (!list) return;
+    const was = open?.id ?? null;
+    const made: StudioSession = { id: crypto.randomUUID(), name: nextSessionName(list), studio, earlier: false, at: Date.now() };
+    setList((l) => [...(l ?? []), made]);
+    pick(made.id);
+    const save = call<{ session: StudioSession }>("/api/studio/sessions", { method: "POST", body: JSON.stringify({ studio, id: made.id, name: made.name }) })
+      .then((b) => setList((l) => (l ?? []).map((s) => (s.id === made.id ? b.session : s))))
+      .catch((e: unknown) => {
+        setList((l) => (l ?? []).filter((s) => s.id !== made.id));
+        if (was) pick(was);
+        failed("No new session")(e);
+        throw e;
       })
-      .catch(failed("No new session"))
-      .finally(() => setAdding(false));
-  }, [adding, studio, pick]);
+      .finally(() => saving.current.delete(made.id));
+    saving.current.set(made.id, save);
+  }, [list, open?.id, studio, pick]);
+  // a rename and a delete show at once and save behind; a save that fails puts the session back as it was
   const rename = useCallback((id: string, name: string) => {
-    call<{ session: StudioSession }>("/api/studio/sessions", { method: "PATCH", body: JSON.stringify({ id, name }) })
-      .then((b) => setList((l) => (l ?? []).map((s) => (s.id === id ? b.session : s))))
-      .catch(failed("Not renamed"));
-  }, []);
+    const before = list?.find((s) => s.id === id);
+    if (!before) return;
+    setList((l) => (l ?? []).map((s) => (s.id === id ? { ...s, name } : s)));
+    saved(id)
+      .then((on): Promise<unknown> | null => (on ? call<{ session: StudioSession }>("/api/studio/sessions", { method: "PATCH", body: JSON.stringify({ id, name }) }) : null))
+      .catch((e: unknown) => {
+        setList((l) => (l ?? []).map((s) => (s.id === id ? { ...s, name: before.name } : s)));
+        failed("Not renamed")(e);
+      });
+  }, [list]);
   const remove = useCallback(
     (id: string) => {
       if (!list || list.length < 2) return;
-      call<{ deleted: boolean }>(`/api/studio/sessions?id=${encodeURIComponent(id)}`, { method: "DELETE" })
-        .then(() => {
-          const at = list.findIndex((s) => s.id === id);
-          const rest = list.filter((s) => s.id !== id);
-          setList(rest);
-          if (open?.id === id) pick(rest[Math.min(at, rest.length - 1)].id);
-          toast({ kind: "ok", title: SESSION_WORDS.gone, detail: SESSION_WORDS.goneDetail });
-        })
-        .catch(failed("Not deleted"));
+      const at = list.findIndex((s) => s.id === id);
+      if (at < 0) return;
+      const gone = list[at];
+      const rest = list.filter((s) => s.id !== id);
+      setList(rest);
+      if (open?.id === id) pick(rest[Math.min(at, rest.length - 1)].id);
+      toast({ kind: "ok", title: SESSION_WORDS.gone, detail: SESSION_WORDS.goneDetail });
+      saved(id)
+        .then((on): Promise<unknown> | null => (on ? call<{ deleted: boolean }>(`/api/studio/sessions?id=${encodeURIComponent(id)}`, { method: "DELETE" }) : null))
+        .catch((e: unknown) => {
+          setList((l) => (l ? [...l, gone].sort((a, b) => a.at - b.at) : l));
+          failed("Not deleted")(e);
+        });
     },
     [list, open?.id, pick],
   );
   const filter = useMemo<SessionFilter | null>(() => (open ? { id: open.id, earlier: open.earlier } : null), [open]);
-  return { list, open, filter, pick, add, adding, rename, remove };
+  return { list, open, filter, pick, add, rename, remove };
 }
