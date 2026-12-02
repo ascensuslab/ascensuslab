@@ -146,7 +146,7 @@ export function SwapDetail({ kind }: { kind: EngineKindOf }) {
         </div>
       ))}
       <p className="vp-note">
-        {kind === "image" ? "Every step stays in the try. Open one, change it, swap again." : "Every step stays in the try. Stop at the swap to check it, or run straight through."}
+        {kind === "image" ? "Every step stays in the try. Open one, change it, swap again." : "Every step stays in the try. Stop before the video to check its prompt, or run straight through."}
       </p>
     </>
   );

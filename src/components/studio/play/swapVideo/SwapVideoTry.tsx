@@ -56,7 +56,7 @@ export type SwapVideoTryProps = {
 
 /** a try's own state: picked as it stands (stopped → the cut-out, done → the video, failed → the step that failed) */
 const defaultPick = (t: VideoTryView): VideoStepKey =>
-  t.status === "done" ? "video" : t.status === "stopped" ? "cutout" : (t.failed?.step.key ?? t.steps.find((x) => x.state === "running")?.key ?? "keyframe");
+  t.status === "done" || t.beforeVideo ? "video" : t.status === "stopped" ? "cutout" : (t.failed?.step.key ?? t.steps.find((x) => x.state === "running")?.key ?? "keyframe");
 
 function VideoRow({ s, on, onPick, more }: { s: VideoStep; on: boolean; onPick: () => void; more?: boolean }) {
   const dot = s.state === "running" ? "run" : s.state === "failed" ? "bad" : s.state === "check" || s.state === "pick" ? "chk" : null;
@@ -150,7 +150,8 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
   // Swap's stage: Prompt (true) or Picture
   const [promptOnStage, setPromptOnStage] = useState(false);
   // the Video step's stage: Prompt (true) or Video
-  const [wanOnStage, setWanOnStage] = useState(false);
+  // null = as the try stands (stopped before the video: Prompt; else Video)
+  const [wanPick, setWanOnStage] = useState<boolean | null>(null);
   const [sending, setSending] = useState(false);
   // MP1: Swap's Meta prompt draft and Write with this; the template picked on Swap's prompt
   const mp = useMetaPrompt(CHARACTER_SWAP_VIDEO);
@@ -190,7 +191,10 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
     (!!edit.keyframe && edit.keyframe.url !== t.keyframe) || !!edit.depthAgain || (edit.paragraph !== undefined && edit.paragraph.trim() !== t.inner.paragraph.trim()) ||
     (edit.prompt !== undefined && edit.prompt.trim() !== t.inner.prompt.trim()) || (edit.cutout !== undefined && edit.cutout !== t.cutoutKey) ||
     (cutoutKey === "sam" && !!edit.samPrompt?.trim() && edit.samPrompt.trim() !== t.samPrompt) ||
-    (made && ((edit.motion !== undefined && edit.motion.trim() !== t.motion.trim()) || quality !== t.quality));
+    (made && ((edit.motion !== undefined && edit.motion.trim() !== t.motion.trim()) || quality !== t.quality)) ||
+    // KP3: Wan's prompt or inputs edited (stopped before the video, or made)
+    (!!t.wan && edit.wanPrompt !== undefined && edit.wanPrompt.trim() !== t.wan.prompt.trim()) ||
+    (edit.wanRefs !== undefined && JSON.stringify(edit.wanRefs) !== JSON.stringify(t.sent.map((x) => ({ url: x.url, type: x.kind }))));
   const waits = t.status === "pick";
   const next = running || waits ? null : videoNext(t, edit);
   const reset = () => (setEdit({}), mp.setMeta({}), mo.setMeta({}), setPromptTpl(null));
@@ -318,7 +322,25 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
     // 12-02: Video | Prompt, as the Swap step's Picture | Prompt — what Wan 3.0 Prime was sent, from the run
     if (t.wan) {
       const wan = t.wan;
-      if (wanOnStage) stage = <WanPromptView onZoom={p.onZoom} sent={t.sent.map((x) => ({ url: x.url, label: x.name, kind: x.kind }))} prompt={wan.prompt} settings={wan.settings} />;
+      const wanOnStage = wanPick ?? t.beforeVideo;
+      // KP3: editable before the video and after it (a change = Make the video (again), Wan only); read only while it runs
+      const refs = edit.wanRefs ?? t.sent.map((x) => ({ url: x.url, type: x.kind }));
+      const names = new Map(t.sent.map((x) => [x.url, x.name]));
+      if (wanOnStage) {
+        stage = (
+          <WanPromptView
+            onZoom={p.onZoom}
+            sent={refs.map((x, i) => ({ url: x.url, label: names.get(x.url) ?? `Input ${i + 1}`, kind: x.type }))}
+            prompt={edit.wanPrompt ?? wan.prompt}
+            base={wan.prompt}
+            settings={wan.settings}
+            {...(running ? {} : {
+              onPrompt: (v: string) => setEdit((e) => ({ ...e, wanPrompt: v })),
+              onInputs: (list: { url: string; kind?: "image" | "video" }[]) => setEdit((e) => ({ ...e, wanRefs: list.map((x) => ({ url: x.url, type: x.kind === "video" ? "video" : "image" })) })),
+            })}
+          />
+        );
+      }
       stage = <StageSwitch first="Video" prompt={wanOnStage} onPick={setWanOnStage}>{stage}</StageSwitch>;
     }
   }
@@ -435,6 +457,18 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
         <button type="button" className="bp-hbtn" onClick={reset}>
           Put it back
         </button>
+        {button(next)}
+      </div>
+    );
+  } else if (next && t.status === "stopped" && t.beforeVideo) {
+    // KP3: stopped right before the video — check Wan's prompt and inputs, then Make the video (the run goes on)
+    nextRow = (
+      <div className="ft st-next cs-next">
+        <span className="cs-what csv-what">
+          <span className="cs-dot" title="To check" />
+          Check the prompt and what Wan is sent
+        </span>
+        <span className="sp" />
         {button(next)}
       </div>
     );

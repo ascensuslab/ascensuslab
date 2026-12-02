@@ -104,7 +104,7 @@ function Head({ no, title, line, children }: { no?: number; title: string; line:
 
 /** what a model is sent, labelled: a picture opens THE lightbox at it on a click; a clip plays in place (its controls) */
 export type LookItem = { url: string; label: string; kind?: "image" | "video" };
-function Pictures({ list, onZoom }: { list: readonly LookItem[]; onZoom?: (url: string) => void }) {
+function Pictures({ list, onZoom, onRemove }: { list: readonly LookItem[]; onZoom?: (url: string) => void; onRemove?: (i: number) => void }) {
   return (
     <div className="cs-looks">
       {list.map((l, i) => (
@@ -118,6 +118,11 @@ function Pictures({ list, onZoom }: { list: readonly LookItem[]; onZoom?: (url: 
               <Media url={l.url} kind="image" />
             </span>
           )}
+          {onRemove ? (
+            <button type="button" className="cs-lkx" onClick={() => onRemove(i)} aria-label={`Remove ${l.label}`} title="Leave it out">
+              {Icon.x(9)}
+            </button>
+          ) : null}
           <figcaption>{l.label}</figcaption>
         </figure>
       ))}
@@ -301,21 +306,32 @@ export function SwapPromptView(p: {
 /** the Video step's Prompt (12-02, the owner: "in the final video i need to see also the wan 3.0 inputs … same way it does
  *  with normal swapping"): what Wan 3.0 Prime was sent, read from the run — its pictures and clip, labelled; the prompt
  *  word for word (read only, Copy); the settings it was given */
-export function WanPromptView(p: { sent: readonly LookItem[]; onZoom?: (url: string) => void; prompt: string; settings: readonly { k: string; v: string }[] }) {
+export function WanPromptView(p: {
+  sent: readonly LookItem[];
+  onZoom?: (url: string) => void;
+  prompt: string;
+  /** the prompt as the run wrote it (changed words marked against it) */
+  base?: string;
+  settings: readonly { k: string; v: string }[];
+  /** KP3: editable (stopped before the video, or made): the prompt, the inputs (remove; the shared input row once it lands) */
+  onPrompt?: (v: string) => void;
+  onInputs?: (list: LookItem[]) => void;
+}) {
+  const edit = p.onInputs;
   return (
     <div className="cs-flow">
       <div className="cs-flowin">
         {p.sent.length ? (
           <section className="cs-blk" aria-label="Sent with it">
             <Head title="Sent with it" line="What Wan 3.0 Prime is sent" />
-            <Pictures list={p.sent} onZoom={p.onZoom} />
+            <Pictures list={p.sent} onZoom={p.onZoom} onRemove={edit ? (i) => edit(p.sent.filter((_, j) => j !== i)) : undefined} />
           </section>
         ) : null}
         <section className="cs-blk" aria-label="Prompt">
           <Head title="Prompt" line="What Wan 3.0 Prime is told">
             <CopyButton text={p.prompt} />
           </Head>
-          <Words grow readOnly base={p.prompt} value={p.prompt} label="The video prompt" onChange={() => {}} />
+          <Words grow readOnly={!p.onPrompt} base={p.base ?? p.prompt} value={p.prompt} label="The video prompt" onChange={p.onPrompt ?? (() => {})} />
         </section>
         {p.settings.length ? (
           <section className="cs-blk" aria-label="Settings">
