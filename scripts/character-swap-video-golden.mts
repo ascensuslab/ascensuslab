@@ -15,7 +15,7 @@
 //   P  prices: the menu's pane, Generate ticked / unticked, 720p / 480p, no reel = no price
 //   S  the page's seams: the engine files in the Video Studio, a try opens again with its reel, the routes, no Keep (12-01)
 //   npm run character-swap-video:golden      exit 0 = all passed; otherwise the failures, exit 1
-import { definition, SWAP_VIDEO_CUTOUTS, SWAP_VIDEO_GATE, SWAP_VIDEO_SIZE } from "@/lib/characterSwap/videoDefinition";
+import { DEFAULT_CUTOUT, definition, SWAP_VIDEO_CUTOUTS, SWAP_VIDEO_GATE, SWAP_VIDEO_SIZE } from "@/lib/characterSwap/videoDefinition";
 import { systemWorkflow } from "@/lib/workflows/system";
 import { registry } from "@/lib/workflows/nodes";
 import { RECIPES, recipeForNewRun } from "@/lib/recipes";
@@ -55,7 +55,8 @@ for (const s of wf.definition.steps) {
 const modelOf = (k: string) => wf.definition.steps.find((s) => s.key === k)?.with.model;
 ok(modelOf("scene") === REEL_NEON && modelOf("describe") === REEL_NEON && modelOf("motion") === REEL_NEON, "O Neon reads the reel, the frame and the motion");
 ok(modelOf("depth") === REEL_DEPTH && modelOf("swaps") === REEL_SWAP && modelOf("cutout") === REEL_CUTOUT && modelOf("video") === REEL_VIDEO, "O Depth Anything V2, Seedream 5.5 Edit, Bria RMBG 2.0, Wan 3.0 Prime");
-ok(SWAP_VIDEO_GATE === "cutout" && keys.indexOf("cutout") < keys.indexOf("motion"), "O the gate: after the cut-out, before the motion prompt");
+ok(SWAP_VIDEO_GATE === "cleanCut" && keys.indexOf("cutout") < keys.indexOf("cleanCut") && keys.indexOf("cleanCut") < keys.indexOf("motion"), "O the gate: after the cut-out for Wan, before the motion prompt");
+ok(SWAP_VIDEO_CUTOUTS.sam.id === "meta/sam-3/image-segmentation" && DEFAULT_CUTOUT === "sam", "O SAM 3 is the default cut-out (12-02)");
 ok(SWAP_VIDEO_CUTOUTS.midjourney.id === "midjourney/v8.2/remove-background", "O Midjourney V8.2 as the other cut-out");
 
 // ── W ──
@@ -126,6 +127,15 @@ const base = { reel: S("reel.mp4"), face: "F", bodyRefs: ["B1", "B2"], expressio
   ok(v.resolution === "720p" && v.duration === 8 && v.ratio === "9:16" && v.audio === true && v.characterId === "c", "R 720p, as long as the clip, 9:16, sound, her");
   ok(out.video === S("v.mp4") && out.cutout === S("cut.png") && out.keyframe === S("kf.png") && out.motion === MOTION.trim(), "R the outputs");
 }
+{
+  // 12-02: SAM 3 (the default): her mask, then the free maskcut — the cut-out Wan gets and the try shows
+  const { calls, out } = await press({ ...base, cutoutModel: "sam" });
+  const f = (k: string) => calls.find((c) => c.key === k)!.fields!;
+  ok(f("cutout").model === "meta/sam-3/image-segmentation" && f("cutout").prompt === "woman" && f("cutout").image === S("swap.png"), "R SAM 3 finds her in the swap");
+  ok(f("cleanCut").op === "maskcut" && f("cleanCut").image === S("swap.png") && f("cleanCut").mask === S("cut.png"), "R the cut-out from her mask");
+  const v = calls.find((c) => c.key === "video")!.fields!;
+  ok((v.refers as { url: string }[])[0].url === S("clean.png") && out.cutout === S("clean.png") && calls.filter((c) => c.key === "cleanCut").length === 1, "R Wan gets that cut-out; no second pass");
+}
 const scene = { t: 0.5, clipSeconds: 8, box: null, why: "w", clip: S("clip.mp4") };
 {
   const { calls } = await press({ ...base, resolution: "480p", cutoutModel: "midjourney", scene, keyframe: S("kf.png"), swap: S("swap.png") });
@@ -156,7 +166,7 @@ const reel = { url: S("reel.mp4"), kind: "video" as const, label: "@aria · reel
 const her = { face: "F", bust: "B1", body: "B2" };
 const body = videoSwapBody({ id: "1", reel, characterId: "c", her, expressions: "E", quality: "720p", cutout: "bria", stop: true, seconds: 8.04 });
 ok(JSON.stringify(body.inputs) === JSON.stringify({ reel: reel.url, characterId: "c", face: "F", bodyRefs: ["B1", "B2"], expressions: "E", resolution: "720p", cutoutModel: "bria" }), "B the inputs");
-ok(body.stopAfter === "cutout" && videoSwapBody({ ...{ id: "1", reel, characterId: "c", her, expressions: "E", quality: "720p", cutout: "bria", seconds: 8 }, stop: false }).stopAfter === undefined, "B ticked = stopAfter cutout; unticked = straight through");
+ok(body.stopAfter === "cleanCut" && videoSwapBody({ ...{ id: "1", reel, characterId: "c", her, expressions: "E", quality: "720p", cutout: "bria", seconds: 8 }, stop: false }).stopAfter === undefined, "B ticked = stopAfter cleanCut; unticked = straight through");
 ok(body.studio.model === CHARACTER_SWAP_VIDEO && body.studio.pictures[0].kind === "video" && body.studio.settings.quality === "720p" && body.note === "Studio · Character swap · video", "B the stamp and the note");
 const again = videoSwapBody({ id: "2", reel, characterId: "c", her, expressions: "E", quality: "480p", cutout: "midjourney", stop: false, seconds: 8, reuse: { scene, swap: S("swap.png") }, from: { runId: "r0", no: 3 } });
 ok(JSON.stringify(again.inputs.scene) === JSON.stringify(scene) && again.inputs.swap === S("swap.png") && again.inputs.cutout === undefined, "B a new try: what it reuses");
@@ -191,7 +201,7 @@ const upToCut = (): StepView[] => [
   stepV("describe", "done", { text: PARA }, { usd: 0.05 }), stepV("paragraph", "done", { paragraph: PARA }), stepV("swapPrompt", "done", { prompt: swapPrompt(ARIA_LOOK, PARA), takes: [1] }),
   stepV("swaps", "done"), { ...stepV("swaps", "done", { url: S("swap.png") }, { usd: 0.054 }), mapIndex: 0 }, stepV("swapCheck", "done", { urls: [S("swap.png")], count: 1 }),
   stepV("cutout", "done", { url: S("cut.png") }, { usd: 0.02 }),
-  stepV("cleanCut", "pending"),
+  stepV("cleanCut", "done", { url: S("clean.png") }),
 ];
 const run = (status: RunView["status"], steps: StepView[], stop = true): Pick<RunView, "status" | "steps" | "inputs" | "error" | "stopAfter" | "studio"> => ({
   status, steps, inputs: body.inputs, error: status === "failed" ? "The run failed." : null, stopAfter: stop && status === "paused" ? "cutout" : null,
@@ -202,6 +212,8 @@ ok(stopped.status === "stopped" && stopped.steps.map((x) => x.name).join(" · ")
 ok(stopped.steps[0].line === "At 0:00.50 · picked by Neon" && stopped.steps[1].line === "Character swap · 4 steps" && stopped.steps[2].line === "Bria RMBG 2.0 · $0.02", `V the lines: ${stopped.steps.map((x) => x.line).join(" | ")}`);
 ok(stopped.steps[2].state === "check" && stopped.steps[3].state === "waiting" && stopped.steps[3].line === "Neon writes it from the reel" && stopped.steps[4].line === "Wan 3.0 Prime · 720p · 0:08", "V the cut-out to check; Motion prompt and Video waiting");
 ok(usd(stopped.total) === "$0.18" && stopped.progress === 1 && stopped.cutout === S("cut.png") && stopped.video === null, `V ≈ ${usd(stopped.total)} so far, every step up to the gate done`);
+const samV = videoTryOf({ ...run("paused", upToCut()), inputs: { ...body.inputs, cutoutModel: "sam" } });
+ok(samV.cutout === S("clean.png") && samV.steps[2].state === "check" && samV.steps[2].line.startsWith("SAM 3 · "), `V a SAM 3 try shows the cut-out, not the mask: ${samV.steps[2].line}`);
 ok(stopped.inner.steps.map((x) => x.key).join(",") === "source,depth,paragraph,swap" && stopped.inner.steps[0].line === "At 0:00.50" && stopped.inner.result === S("swap.png"), "V Swap's four steps on the keyframe");
 ok(stopped.reuse.scene?.clip === S("trim.mp4") && stopped.reuse.keyframe === S("kf.png") && stopped.reuse.swap === S("swap.png") && stopped.reuse.cutout === S("cut.png") && !stopped.reuse.motion, "V what it can reuse (the clip = the trim when no captions)");
 const doneSteps = [...upToCut(), stepV("motion", "done", { text: MOTION }, { usd: 0.05 }), stepV("motionCheck", "done", { motion: MOTION }), stepV("videoPrompt", "done", { prompt: "p" }),
@@ -211,7 +223,7 @@ ok(done.status === "done" && done.video === S("v.mp4") && done.steps[4].line ===
 ok(usd(done.total) === "$1.23" && done.steps.every((x) => x.state === "done") && done.sent.map((x) => x.kind).join(",") === "image,image,image,video", `V the total ≈ ${usd(done.total)}; Sent with it`);
 const runningV = videoTryOf(run("running", [...upToCut().slice(0, 7).map((x, i) => (i === 6 ? { ...x, status: "running" as const, outputs: null } : x))], true));
 ok(runningV.status === "running" && runningV.steps[1].state === "running" && runningV.steps[0].state === "done" && runningV.steps[2].state === "waiting", "V running: the swap's row runs");
-ok(Math.abs(runningV.progress - 6 / 12) < 1e-9, `V the real share of the steps up to the gate: ${runningV.progress}`);
+ok(Math.abs(runningV.progress - 6 / 13) < 1e-9, `V the real share of the steps up to the gate: ${runningV.progress}`);
 const failedV = videoTryOf(run("failed", [...upToCut().slice(0, 7).map((x, i) => (i === 6 ? { ...x, status: "failed" as const, outputs: null, error: "Neon's description came back too short; run it again." } : x))]));
 ok(failedV.status === "failed" && failedV.steps[1].state === "failed" && failedV.steps[1].line.startsWith("Neon's description") && failedV.failed?.step.key === "swap", "V failed: the red row and its reason");
 ok(failedV.steps.slice(2).every((x) => x.state === "waiting") && failedV.steps[2].line === "Bria RMBG 2.0" && failedV.steps[4].line === "Wan 3.0 Prime · 720p · 0:08", `V failed: the rows after it stay waiting: ${failedV.steps.slice(2).map((x) => x.line).join(" | ")}`);
@@ -250,10 +262,10 @@ ok(f0.button === "Try it again" && !!f0.reuse.scene && f0.reuse.keyframe === S("
 ok(videoNext(runningV, {}) === null, "C nothing while it runs");
 
 // ── P ──
-ok(usd(swapPartUsd()) === "$0.11" && usd(toSwapUsd()) === "$0.18" && usd(makeVideoUsd(8, "720p")) === "$1.06" && usd(wanUsd(8, "720p")) === "$1.01", "P the parts: ≈ $0.11 swap, ≈ $0.18 to the cut-out, ≈ $1.06 the video, $1.01 Wan");
-ok(usd(generateUsd({ stop: true, seconds: 8, quality: "720p", tries: 1 })!) === "$0.18" && usd(generateUsd({ stop: false, seconds: 8.04, quality: "720p", tries: 1 })!) === "$1.23", "P Generate ticked ≈ $0.18 · unticked ≈ $1.23 (8 s at 720p)");
-ok(usd(generateUsd({ stop: false, seconds: 8, quality: "480p", tries: 2 })!) === "$1.43" && generateUsd({ stop: false, seconds: null, quality: "720p", tries: 1 }) === null, "P 480p × 2 tries; no length = no price");
-ok(usd(generateUsd({ stop: false, seconds: 11, quality: "720p", tries: 1 })!) === "$1.61", "P an 11 s reel ≈ $1.61 (the menu's ≈ $1.60, the brief's figure)");
+ok(usd(swapPartUsd()) === "$0.11" && usd(toSwapUsd("bria")) === "$0.18" && usd(toSwapUsd()) === "$0.16" && usd(makeVideoUsd(8, "720p")) === "$1.06" && usd(wanUsd(8, "720p")) === "$1.01", "P the parts: ≈ $0.11 swap, ≈ $0.18 to Bria's cut-out (SAM 3's ≈ $0.16), ≈ $1.06 the video, $1.01 Wan");
+ok(usd(generateUsd({ stop: true, seconds: 8, quality: "720p", tries: 1 , cutout: "bria" })!) === "$0.18" && usd(generateUsd({ stop: false, seconds: 8.04, quality: "720p", tries: 1 , cutout: "bria" })!) === "$1.23", "P Generate ticked ≈ $0.18 · unticked ≈ $1.23 (8 s at 720p)");
+ok(usd(generateUsd({ stop: false, seconds: 8, quality: "480p", tries: 2 , cutout: "bria" })!) === "$1.43" && generateUsd({ stop: false, seconds: null, quality: "720p", tries: 1 }) === null, "P 480p × 2 tries; no length = no price");
+ok(usd(generateUsd({ stop: false, seconds: 11, quality: "720p", tries: 1 , cutout: "bria" })!) === "$1.61", "P an 11 s reel ≈ $1.61 (the menu's ≈ $1.60, the brief's figure)");
 ok(VIDEO_PRICES.wan["720p"] === 0.126 && VIDEO_PRICES.wan["480p"] === 0.061 && VIDEO_PRICES.cutout.bria === 0.02, "P the rates");
 ok(clock(0.5, true) === "0:00.50" && clock(8) === "0:08" && clock(63.2) === "1:03", "P the clock");
 const custom = readFileSync("src/components/studio/play/engineCustom.tsx", "utf8");
@@ -289,16 +301,16 @@ ok(/<SwapPics\s+video=\{videoSwapOn\}/.test(studioPage) && !/SwapVideoBlock/.tes
   const bodies = bk.videoPressBodies([{ reel: r1, seconds: 8 }, { reel: r2, seconds: 11.2 }, { reel: r3, seconds: null }], { characterId: "c", her, expressions: "E", quality: "720p", cutout: "bria", stop: true }, 2, () => `id-${++n}`);
   ok(bodies.length === 6, `K a bulk press: one body per reel per try (3 reels × 2 tries = 6; ${bodies.length})`);
   ok(JSON.stringify(bodies.map((b) => b.inputs.reel)) === JSON.stringify([r1.url, r1.url, r2.url, r2.url, r3.url, r3.url]), "K the reels in order, each reel's tries together");
-  ok(new Set(bodies.map((b) => b.id)).size === 6 && bodies.every((b) => b.stopAfter === "cutout"), "K each its own run id; Stop at the swap goes with every run of the press");
+  ok(new Set(bodies.map((b) => b.id)).size === 6 && bodies.every((b) => b.stopAfter === "cleanCut"), "K each its own run id; Stop at the swap goes with every run of the press");
   ok(bodies.every((b) => b.inputs.expressions === "E" && b.inputs.face === "F" && JSON.stringify(b.inputs.bodyRefs) === '["B1","B2"]'), "K her face, bust, body and the same expressions picture go with every reel");
   ok(JSON.stringify(bodies.map((b) => b.studio.swapVideo.seconds)) === JSON.stringify([8, 8, 11.2, 11.2, null, null]) && bodies.every((b, i) => b.studio.pictures[0].url === b.inputs.reel && i >= 0), "K each run's stamp: its own reel and length (a tap on a try puts that one reel back)");
   ok(JSON.stringify(bodies[0]) === JSON.stringify(videoSwapBody({ id: "id-1", reel: r1, characterId: "c", her, expressions: "E", quality: "720p", cutout: "bria", stop: true, seconds: 8 })), "K a bulk body is the one-reel body (the same route, the same workflow)");
   // the price: each reel its own length, summed, × tries
   const want = generateUsd({ stop: false, seconds: 8, quality: "720p", tries: 2 })! + generateUsd({ stop: false, seconds: 11.2, quality: "720p", tries: 2 })! + generateUsd({ stop: false, seconds: 5, quality: "720p", tries: 2 })!;
   const got = bk.bulkVideoUsd({ stop: false, seconds: [8, 11.2, 5], quality: "720p", tries: 2 })!;
-  ok(Math.abs(got - want) < 1e-9 && usd(got) === "$7.40", `K the price: per reel (its own length) summed × tries — 8 s + 11 s + 5 s, 2 tries, unticked ≈ ${usd(got)}`);
-  ok(usd(bk.bulkVideoUsd({ stop: true, seconds: [8, 11.2, 5], quality: "720p", tries: 1 })!) === "$0.53" && bk.bulkVideoUsd({ stop: false, seconds: [8, null], quality: "720p", tries: 1 }) === null && bk.bulkVideoUsd({ stop: true, seconds: [], quality: "720p", tries: 1 }) === null,
-    "K ticked: 3 × ≈ $0.18 = $0.53; a reel's length not read = no price; no reel = no price");
+  ok(Math.abs(got - want) < 1e-9 && usd(got) === "$7.32", `K the price: per reel (its own length) summed × tries — 8 s + 11 s + 5 s, 2 tries, unticked ≈ ${usd(got)}`);
+  ok(usd(bk.bulkVideoUsd({ stop: true, seconds: [8, 11.2, 5], quality: "720p", tries: 1 })!) === "$0.48" && bk.bulkVideoUsd({ stop: false, seconds: [8, null], quality: "720p", tries: 1 }) === null && bk.bulkVideoUsd({ stop: true, seconds: [], quality: "720p", tries: 1 }) === null,
+    "K ticked (SAM 3): 3 × ≈ $0.16 = $0.48; a reel's length not read = no price; no reel = no price");
   ok(generateWords(null, 6) === "Generate 6" && generateWords(null, 1) === "Generate" && generateWords({ done: 2, of: 6 }, 6) === "Sending 2/6" && countOf(6, "try", "tries") === "6 tries" && countOf(1, "reel") === "1 reel" && countOf(3, "reel") === "3 reels",
     "K Generate says how many tries a press makes; on its way how far it is; the count \"3 reels\"");
   ok(SWAP_BULK_MAX === 20, "K the cap: 20 reels a press (× 4 tries = 80 runs)");
