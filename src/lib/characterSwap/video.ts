@@ -13,7 +13,7 @@ import { NEON_MOTION, readLook, neonDescribe } from "@/lib/reels/prompts";
 import type { StoredLook } from "./look";
 import type { StudioPic, StudioStamp } from "@/lib/studio/play";
 import { pickAsset, type CharacterWithAssets } from "@/lib/characters";
-import { herMissing, swapTryOf, usd, type HerThree, type SwapReuse, type SwapTryView } from "@/lib/studio/characterSwap";
+import { handPrompt, herMissing, swapTryOf, usd, type HerThree, type SwapReuse, type SwapTryView } from "@/lib/studio/characterSwap";
 import type { RunView, StepView, WorkflowDefinition } from "@/lib/workflows/types";
 import { REEL_MAX_SECONDS, REEL_NEON } from "@/lib/reels/definition";
 import { SWAP_VIDEO_REFUSAL } from "@/lib/studio/source";
@@ -568,6 +568,8 @@ export type VideoEdit = {
   paragraph?: string;
   prompt?: string;
   depthAgain?: true;
+  /** SA1: the swap again with the same pictures and prompt, a new take (the cut-out after it, the video once one was made) */
+  swapAgain?: true;
   /** VM1: the other map picked (Use this map) */
   match?: SwapMatch;
   cutoutAgain?: true;
@@ -651,11 +653,13 @@ export function videoNext(t: VideoTryView, edit: VideoEdit): VideoNext | null {
   }
   // a change inside the swap: the swap and the cut-out run again (and the video, once one was made; the motion prompt is
   // the reel's and is kept)
-  if (edit.depthAgain || para || prompt) {
+  if (edit.depthAgain || para || prompt || edit.swapAgain) {
+    // SA1: a hand-written prompt goes again as it is
+    const given = prompt ? edit.prompt!.trim() : !para && handPrompt(t.inner) && t.inner.prompt.trim() ? t.inner.prompt.trim() : null;
     const reuse: VideoReuse = {
       ...base,
       ...maps(!!edit.depthAgain),
-      ...(prompt ? { prompt: edit.prompt!.trim() } : { paragraph: (edit.paragraph ?? t.inner.paragraph).trim() || undefined }),
+      ...(given ? { prompt: given } : { paragraph: (edit.paragraph ?? t.inner.paragraph).trim() || undefined }),
       ...(made && t.reuse.motion ? { motion: t.reuse.motion } : {}),
     };
     const what = edit.depthAgain ? "The depth map, the swap and the cut-out run again" : "The swap and the cut-out run again";
@@ -663,14 +667,14 @@ export function videoNext(t: VideoTryView, edit: VideoEdit): VideoNext | null {
     const usdV = (edit.depthAgain ? VIDEO_PRICES.depth : 0) + VIDEO_PRICES.swap + VIDEO_PRICES.cutout[cutout] + (made ? wan : 0);
     return out({
       button: "Swap again", usd: usdV, approx: false, reuse, stop: !made,
-      line: `${edit.depthAgain ? "Depth map to make again" : prompt ? "The prompt changed" : "The meta prompt's result changed"}. ${what}${made ? ", then the video" : ""}.`,
+      line: `${edit.depthAgain ? "Depth map to make again" : prompt ? "The prompt changed" : para ? "The meta prompt's result changed" : "The same pictures and prompt, a new take"}. ${what}${made ? ", then the video" : ""}.`,
     });
   }
   // the cut-out again, or with another model
   if (edit.cutoutAgain || cutPicked || samChanged) {
     const reuse: VideoReuse = { ...base, ...(t.reuse.swap ? { swap: t.reuse.swap } : {}), ...(made && t.reuse.motion ? { motion: t.reuse.motion } : {}) };
     return out({
-      button: made ? "Cut out again" : "Again", usd: VIDEO_PRICES.cutout[cutout] + (made ? wan : 0), approx: false, reuse, stop: !made,
+      button: "Cut out again", usd: VIDEO_PRICES.cutout[cutout] + (made ? wan : 0), approx: false, reuse, stop: !made,
       line: `${cutout !== t.cutoutKey ? `Cut out with ${SWAP_VIDEO_CUTOUTS[cutout].name}${cutout === "sam" ? `, looking for “${samPrompt}”` : ""}` : samChanged ? `SAM 3 looks for “${samPrompt}”` : "The cut-out runs again"}${made ? ", then the video" : ""}.`,
     });
   }

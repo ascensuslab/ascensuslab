@@ -261,6 +261,15 @@ export default function SwapTry(p: SwapTryProps) {
         </button>
       </div>
     );
+  } else if (pick === "swap" && (t.result || t.status === "done") && !running && !stopped) {
+    // SA1 (12-02, the owner: "how can I remake the swap?"): one click, the same pictures and prompt, a new take
+    below = (
+      <div className="st-infosec">
+        <button type="button" className="bp-hbtn st-again" disabled={sending || !place} onClick={() => void again(swapReuse({ again: true }, t))} title="The same pictures and prompt, a new take. Only the swap runs again.">
+          {ToolIcon.swap(12)} {sending ? "Sending…" : "Swap again"} <span className="pr">{usd(SWAP_PRICES.swap)}</span>
+        </button>
+      </div>
+    );
   } else if (pick === "room" && room) {
     below = (
       <div className="st-infosec">

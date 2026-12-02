@@ -347,6 +347,15 @@ ok(JSON.stringify(swapReuse({ paragraph: "New." }, t1)) === JSON.stringify({ dep
 ok(JSON.stringify(swapReuse({ prompt: "Mine." }, t1)) === JSON.stringify({ depth: "D", mask: "M", room: "R", prompt: "Mine." }), "C a prompt by hand");
 ok(JSON.stringify(swapReuse({ depthAgain: true }, t1)) === JSON.stringify({ mask: "M", paragraph: tutPara.trim() }), "C the depth map made again: the mask kept, the room made again");
 ok(JSON.stringify(swapReuse({ paragraph: "New." }, pose)) === JSON.stringify({ depth: "D", paragraph: "New." }), "C Pose: the depth map");
+// SA1 · Swap again with nothing changed: the same pictures and prompt, a new take (the swap alone)
+{
+  const sa = swapChange({ again: true }, t1)!;
+  ok(sa.button === "Swap again" && sa.usd === SWAP_PRICES.swap && sa.line === "The same pictures and prompt, a new take. Only the swap runs again.", `SA1 Swap again as it is: ${sa.line}`);
+  const ra = swapReuse({ again: true }, t1);
+  ok(ra.depth === "D" && ra.room === "R" && ra.mask === "M" && ra.paragraph === tutPara.trim() && !ra.prompt && JSON.stringify(ra.refs) === JSON.stringify(t1.sent.filter(Boolean)), "SA1 it reuses the maps and the paragraph and sends the try's own pictures");
+  const hand = { ...t1, steps: t1.steps.map((x) => (x.key === "paragraph" ? { ...x, line: "Not used: the prompt was written by hand" } : x)) };
+  ok(swapReuse({ again: true }, hand).prompt === t1.prompt.trim() && !swapReuse({ again: true }, hand).paragraph, "SA1 a hand-written prompt goes again as it is");
+}
 {
   const r = swapRetry(samFail);
   ok(JSON.stringify(r.reuse) === JSON.stringify({ depth: "D" }) && Math.abs(r.usd - (0.0055 + 0.05 + 0.054)) < 1e-9, "C Try it again after SAM 3 failed: the depth map kept, the rest runs");
