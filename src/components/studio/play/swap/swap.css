@@ -73,14 +73,15 @@
 .cs-stp .w{min-width:0;display:flex;flex-direction:column;gap:2px}
 .cs-stp .w b{font-size:14.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cs-stp .w span{font-size:12.5px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
-.cs-stp .w span.bad{color:var(--m-red)}
+/* KP2: the step that did not work says why in the muted ink; its dot grey, not red */
+.cs-stp .w span.bad{color:var(--m-mute)}
 .cs-stp.wait .w b{color:var(--m-mute);font-weight:500}
 /* CSW6: a step's second line (Neon's: Aria's look was used) — the row grows to hold it */
 .cs-stp:has(.note){height:auto;min-height:54px;padding-top:5px;padding-bottom:5px}
 .cs-stp .w span.note{color:var(--m-ink);font-weight:500;white-space:normal}
 .cs-dot{width:8px;height:8px;flex:none;border-radius:50%;background:var(--m-blue)}
 .cs-dot.run{background:var(--m-amber)}
-.cs-dot.bad{background:var(--m-red)}
+.cs-dot.bad{background:var(--m-mute)}
 /* running: the picture given at half opacity, a 2 px bar along its bottom filled by the share of steps done */
 .cs-pic.wait img{opacity:.5}
 .cs-bar{position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--m-edge-2)}
@@ -117,7 +118,7 @@
 .cs-next{flex-wrap:nowrap}
 .cs-next .sp{flex:1}
 .cs-what{min-width:0;font-size:12.5px;color:var(--m-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cs-what.bad{color:var(--m-red)}
+.cs-what.bad{color:var(--m-ink)}
 .bp-gen.cs-go{flex:none}
 
 /* CB1 (2026-12-01): the Carousel engine. A slide's tile in the strip carries its place in the set top left ("S 2/5", the

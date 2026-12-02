@@ -213,7 +213,7 @@ button.bp-media.vid{cursor:default}
 .bp-media .word .num{font-family:var(--font-num);font-weight:500;margin-left:4px;font-variant-numeric:tabular-nums}
 .bp-media .bar{position:absolute;left:18px;right:18px;bottom:18px}
 .bp-media .fail{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:20px;text-align:center}
-.bp-media .fail b{font-size:13px;font-weight:600;color:var(--m-red)}
+.bp-media .fail b{font-size:13px;font-weight:600;color:var(--m-ink)}
 .bp-media .fail span{font-size:12px;line-height:1.45;color:var(--m-mute);display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
 .bp-emptyout{max-width:320px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;font-size:12.5px;line-height:1.5;color:var(--m-mute);text-wrap:pretty}
 .bp-emptyout .ic{width:56px;height:56px;margin-bottom:4px;border-radius:var(--r-pop);background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge);display:flex;
@@ -246,7 +246,8 @@ button.bp-media.vid{cursor:default}
   line-height:16px;font-variant-numeric:tabular-nums}
 .bp-try .inuse{position:absolute;right:4px;top:4px;width:18px;height:18px;border-radius:var(--r-icon);background:#fff;color:#111;display:flex;align-items:center;
   justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.3)}
-.bp-try.failed .x{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;color:var(--m-red)}
+/* KP2 (12-02, the owner: "more forgiving on the fail"): a try that did not work reads calm — the muted ink, no red */
+.bp-try.failed .x{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:6px;text-align:center;font-size:11px;font-weight:600;color:var(--m-mute)}
 
 /* ═══ the Reel tab ═══ */
 .bp-chars{display:flex;flex-wrap:wrap;gap:6px}
@@ -463,3 +464,5 @@ button.bp-media.vid{cursor:default}
 /* BP12: the size as rectangles (the Studio's ShapePicker) */
 .bp-shape{display:flex;flex-direction:column;gap:8px;padding:10px 0 12px;box-shadow:inset 0 -1px 0 var(--m-edge)}
 .bp-shape>.l{font-size:13px}
+/* KP2 (12-02): a cancelled try is not a failure: its picture faded, "Cancelled" in the muted ink, no red */
+.bp-try.cancelled .x,.bp-try.failed .cs-tryw+.x{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:6px;text-align:center;font-size:11px;font-weight:600;color:var(--m-ink);background:var(--m-scrim)}

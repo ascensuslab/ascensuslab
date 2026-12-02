@@ -6,7 +6,7 @@
 // and its tries read back from their runs (every 4 s while one works; a run stopped at the swap rests until continued).
 // BK1 (2026-12-01, the owner: "remove blueprint entirely and just use that engine but in like bulk mode"): the place takes
 // several reels (a drop ADDS; at most SWAP_BULK_MAX); Generate = one run per reel per try, the price summed (each reel its
-// own length); a refusal stops the rest; Continue all = each try stopped at the swap continued as its own button would.
+// own length); a refusal stops the rest. (Continue all removed 12-02, the owner: "remove that button".)
 // KP1 (2026-12-02, the owner: "by default it should prompt u to select keyframe when u run the videos"): Generate first
 // asks for each reel's keyframe (KeyframeQueue: one reel after the other, Enter takes the frame), then sends the runs
 // with those times; the tick "Neon picks the keyframe" (off by default, kept per person) sends them straight away. A try
@@ -18,7 +18,7 @@ import { DEFAULT_CUTOUT } from "@/lib/characterSwap/videoDefinition";
 import { SWAP_BULK_MAX, bulkFull, herThree, type HerThree } from "@/lib/studio/characterSwap";
 import { picUsed, readStudioStamp, type StudioDraft, type StudioPic } from "@/lib/studio/play";
 import {
-  CHARACTER_SWAP_VIDEO, NOT_A_REEL, SWAP_VIDEO_NAME, autoKeyframeKey, bulkVideoUsd, continueAllOf, expressionsNote, expressionsOf, pickNext, pickedAt, priceText, readVideoStamp, readVideoSwapSettings, reelsOf, stopKey, swapVideoAccepts, videoBlocked,
+  CHARACTER_SWAP_VIDEO, NOT_A_REEL, SWAP_VIDEO_NAME, autoKeyframeKey, bulkVideoUsd, expressionsNote, expressionsOf, pickNext, pickedAt, priceText, readVideoStamp, readVideoSwapSettings, reelsOf, stopKey, swapVideoAccepts, videoBlocked,
   videoPressBodies, videoSwapBody, videoTryOf, waitingPicksOf,
   type VideoNext, type VideoQuality,
 } from "@/lib/characterSwap/video";
@@ -234,34 +234,6 @@ export function useSwapVideo({ on, draft, setDraft, character, herSwap, add, dro
     }
   };
 
-  /** BK1: Continue all — every try of this engine stopped at the swap goes on as made (each its own Make the video) */
-  const [continuing, setContinuing] = useState(false);
-  const pending = continueAllOf(runIds.map((id) => views.byId[id]));
-  const continueAll = async () => {
-    if (continuing || !pending.ids.length) return;
-    setContinuing(true);
-    let not = 0;
-    let why = "";
-    try {
-      for (const id of pending.ids) {
-        try {
-          await continueRun(id);
-          views.refresh(id);
-        } catch (e) {
-          not++;
-          why ||= e instanceof Error ? e.message : String(e);
-          if (e instanceof WorkflowsApiError && e.status === 428) {
-            openProviderKeyDialog("atlas");
-            break;
-          }
-        }
-      }
-    } finally {
-      setContinuing(false);
-    }
-    if (not) toast({ kind: "err", title: `${not} not continued`, detail: why });
-  };
-
   /** the black button of a try: its run continued (Make the video, nothing changed) or a new try reusing what was paid */
   const again = async (view: RunView, no: number, next: VideoNext) => {
     if (next.resume) {
@@ -356,6 +328,6 @@ export function useSwapVideo({ on, draft, setDraft, character, herSwap, add, dro
 
   return {
     on, views, openTool, settings, setQuality, stop, setStop, auto, setAuto, asking, closeAsk: () => setAsking(null), pickFor, waiting, reels, secondsOf, runs: runsOf, removeReel, her, expressions, expNote, blocked, price, sending, generate,
-    again, accepts, receive, room, pending, continuing, continueAll,
+    again, accepts, receive, room, 
   };
 }

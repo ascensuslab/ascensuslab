@@ -22,7 +22,7 @@ import { DownloadButton, Icon } from "@/components/blueprints/bits";
 import { toast } from "@/components/ui/feedback";
 import { readStudioStamp } from "@/lib/studio/play";
 import {
-  CHARACTER_SWAP, SWAP_PRICES, markedRuns, swapChange, swapRetry, swapReuse, swapTryOf, usd, writeAgainDefinition,
+  CHARACTER_SWAP, SWAP_PRICES, cancelledLine, markedRuns, swapChange, swapRetry, swapReuse, swapTryOf, usd, writeAgainDefinition,
   type SwapEdit, type SwapReuse, type SwapStep, type SwapStepKey,
 } from "@/lib/studio/characterSwap";
 import { MATCH_WORDS } from "@/lib/characterSwap/templates";
@@ -113,7 +113,7 @@ export function StepRow({ s, on, onPick }: { s: SwapStep; on: boolean; onPick: (
         <span className={s.state === "failed" ? "bad" : undefined}>{s.line}</span>
         {s.note ? <span className="note">{s.note}</span> : null}
       </span>
-      {dot ? <span className={`cs-dot ${dot}`} title={dot === "run" ? "Running" : "Failed"} /> : null}
+      {dot ? <span className={`cs-dot ${dot}`} title={dot === "run" ? "Running" : "Didn't work"} /> : null}
     </button>
   );
 }
@@ -352,10 +352,10 @@ export default function SwapTry(p: SwapTryProps) {
     const { reuse: kept, usd: cost } = swapRetry(t);
     next = (
       <div className="ft st-next cs-next">
-        <span className="cs-what bad">{t.failed ? `${t.failed.step.name} failed: ${t.failed.reason}` : "Cancelled."}</span>
+        {t.status === "cancelled" ? <span className="cs-what">{cancelledLine(t)}</span> : <span className="cs-what bad">{t.failed ? `${t.failed.step.name} didn't work: ${t.failed.reason}` : "This try didn't work."}</span>}
         <span className="sp" />
         <button type="button" className="bp-gen cs-go" disabled={sending || !place} onClick={() => void again(kept)}>
-          {ToolIcon.again(13)} {sending ? "Sending…" : "Try it again"} <span className="pr">{kept.paragraph ? "" : "≈ "}{usd(cost)}</span>
+          {ToolIcon.again(13)} {sending ? "Sending…" : t.status === "cancelled" ? "Carry on" : "Try again"} <span className="pr">{kept.paragraph ? "" : "≈ "}{usd(cost)}</span>
         </button>
       </div>
     );
@@ -366,7 +366,7 @@ export default function SwapTry(p: SwapTryProps) {
       <div className="hd">
         <b>Try {p.no}</b>
         <span className="st">
-          Character swap · <b className="cs-matchtag">{MATCH_WORDS[t.match].name}</b>{p.characterName ? ` · ${p.characterName}` : ""} · {p.when}
+          <b className="cs-matchtag">{MATCH_WORDS[t.match].name}</b>
         </span>
         <span className="sp" />
         {running ? (
