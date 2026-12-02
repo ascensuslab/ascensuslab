@@ -1,8 +1,7 @@
 // Image Studio's engine picker (IP1, 2026-11-29) — its pure parts, the image counterpart of videoPicker.ts. No React, no
 // network: the picker (components/studio/play/EnginePicker.tsx, through lib/models/enginePicker.ts) and the specs route
 // (/api/models/specs?kind=image, lib/models/pickerSpecs.ts) read these.
-//   the set      — imageListed: the picture models Image Studio lists (Blueprints' ModelMenu rule: the daily image models +
-//                  every image-to-image one)
+//   the set      — imageListed: every image model (SA1, 2026-12-02)
 //   Featured     — IMAGE_FEATURED: the families of DAILY_MODELS.image, in that order, each with ALL its listed versions
 //                  (IP1b), newest release first like every family
 //   the families — imageFamilyOf (curated: name, maker, mark; else a fallback from the catalog's family / vendor)
@@ -14,16 +13,16 @@ import { classicSize, type ClassicSize } from "@/lib/models/sizeClass";
 import { DAILY_MODELS } from "@/lib/blueprints";
 import { mediaFieldsOf } from "@/lib/blueprints/model";
 import type { CatalogEntry, FieldSpec, ModelPrice } from "@/lib/models/types";
-import type { FamilyGroup, VideoFamily, VideoVersion } from "@/lib/models/videoPicker";
+import { studioRuns, type FamilyGroup, type VideoFamily, type VideoVersion } from "@/lib/models/videoPicker";
 
 /** the same shapes as the video picker's (one picker draws both) */
 export type ImageFamily = VideoFamily;
 export type ImageVersion = VideoVersion;
 export type ImageGroup = FamilyGroup;
 
-/** a picture model the Studio lists — ModelMenu's rule for images, unchanged */
-export const imageListed = (e: Pick<CatalogEntry, "id" | "kind" | "task">): boolean =>
-  e.kind === "image" && (DAILY_MODELS.image.some((m) => m.id === e.id) || e.task === "image-to-image");
+/** a picture model the Studio lists: every image model (SA1, Bartolic 2026-12-02 — "Show all models" lists the whole
+ *  catalog; the short menu is the ★ favourites). Was ModelMenu's rule (the daily ones + image-to-image). */
+export const imageListed = (e: Pick<CatalogEntry, "id" | "kind" | "task">): boolean => e.kind === "image" && studioRuns(e);
 
 // ── the families ──
 
@@ -101,11 +100,12 @@ export function imageModeOf(e: Pick<CatalogEntry, "id">): string {
   if (/\/blend$/.test(id)) return "Blend";
   if (/style-transfer/.test(id)) return "Style transfer";
   if (/remove-background/.test(id)) return "Remove background";
+  if (/text-to-image/.test(id)) return "Text";
   return "Edit";
 }
 
 const MODE_WORDS =
-  /\b(?:edit[\s-]image|image[\s-]edit|edit|sequential|layer[\s-]decomposition|reference[\s-]+to[\s-]+image|image[\s-]+to[\s-]+image|blend|style[\s-]transfer|remove[\s-]background)\b/gi;
+  /\b(?:edit[\s-]image|image[\s-]edit|edit|sequential|layer[\s-]decomposition|reference[\s-]+to[\s-]+image|(?:image|text)[\s-]+to[\s-]+image|blend|style[\s-]transfer|remove[\s-]background)\b/gi;
 const MAKER_PREFIX = /^(openai|blackforestlabs|tencent wand|microsoft|luma|minimax)\s+/i;
 
 /** the version's short name: the daily label, else the catalog name without its maker prefix and its mode words */
@@ -147,7 +147,7 @@ export const versionNumber = (s: string): number => {
 const isDev = (v: ImageVersion): boolean => v.entry.developer || /developer/.test(v.id);
 /** a version's id without its developer mark: "google/nano-banana-2/edit-developer" → "google/nano-banana-2/edit" */
 const plainIdOf = (id: string): string => id.replace(/-developer(?=\/|$)/g, "");
-const MODE_ORDER = ["Edit", "From video", "Sequence", "Layers", "Blend", "Style transfer", "Remove background", "Product"];
+const MODE_ORDER = ["Edit", "Text", "From video", "Sequence", "Layers", "Blend", "Style transfer", "Remove background", "Product"];
 
 export const imageVersionOf = (e: CatalogEntry): ImageVersion => {
   const family = imageFamilyOf(e);

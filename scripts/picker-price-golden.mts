@@ -45,7 +45,8 @@ for (const kind of ["image", "video"] as const) {
     listed++;
     const chip = kit.price(v.entry);
     if (chip?.label === "priced at run") quoted.push(v.name);
-    if (kind === "video") byName.set(v.name, chip?.label ?? "");
+    // SA1: a name's first version (References before Picture / Text), the one PR3b read
+    if (kind === "video" && !byName.has(v.name)) byName.set(v.name, chip?.label ?? "");
     if (chip?.label.trim() || NO_PRICE.has(v.id)) continue;
     const rows = (v.entry.price?.rows ?? []).map((r) => `${r.label} ${r.unit} $${r.usd}`).join(" | ") || "no tier";
     missing.push(`${kind} ${v.name} (${v.id}): ${rows} · headline "${v.entry.price?.lowestText ?? ""}"`);
@@ -100,7 +101,8 @@ const TEN: [string, string][] = [
   ["Bach 1.0 Pro", "≈$0.12–0.24/s"],
 ];
 check("C the 10 run-quoted versions show a figure", TEN.map(([n]) => [n, byName.get(n)]), TEN);
-check("C no version reads \"priced at run\" any more", quoted, []);
+// SA1 (2026-12-02): every video model is listed now; these five publish no figure anywhere, so they read "priced at run"
+check("C \"priced at run\" only on the five with no published figure (SA1)", quoted, ["Gemini Omni 1.1 Flash Video Edit", "Ray 3.2", "Ray 3.2", "Ray 3.2", "Video Extend"]);
 const RUNTIME = { row_id: "runtime", model_label: "Calculated from inputs", billing_unit: "/s", discount_text: "-5%", estimated: true, requires_quote: true };
 const rawRec = { id: "x/raw", discount: "0.95", price_rows: [RUNTIME], pricing: { video: "0.12", unit: "second", resolutions: [{ resolution: "1080p", video: "0.12", unit: "second", description: "Per second (1080p)" }, { resolution: "4k", video: "0.24", unit: "second", description: "Per second (4k)" }] } };
 const catRec = { model: "x/raw", price: { discount: "95", actual: { base_price: "0.044", unit: "second" }, origin: { base_price: "0.046", unit: "second" } } };

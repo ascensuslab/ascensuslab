@@ -5,7 +5,7 @@ import { LIKE_PICTURE, NOTE_HEAD, characterOfMedia, readTemplateCharacters, read
 import { readdirSync, readFileSync } from "node:fs";
 import { normalizeSchema } from "@/lib/models/schema";
 import { imageListed } from "@/lib/models/imagePicker";
-import { takesPictures } from "@/lib/models/videoPicker";
+import { videoListed } from "@/lib/models/videoPicker";
 import { initialValues } from "@/components/models/modelsView";
 import { panelOf } from "@/components/playground/modelPageView";
 import { buildStudioInputs } from "@/components/studio/play/shared";
@@ -364,7 +364,7 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
   const studio = new Map<string, { kind: "image" | "video"; fields: FieldSpec[] }>();
   for (const file of readdirSync(dir)) {
     const m = snap.models.find((e) => `${e.id.replaceAll("/", "-")}.json` === file);
-    if (!m || !(imageListed(m) || takesPictures(m))) continue;
+    if (!m || !(imageListed(m) || videoListed(m))) continue;
     const k = m.kind === "video" ? "video" : "image";
     // FM1: the Studio's view — a free-text size becomes its formats × classes (lib/studio/freeSize)
     studio.set(m.id, { kind: k, fields: studioFieldsOf(m.id, normalizeSchema(m, JSON.parse(readFileSync(`${dir}/${file}`, "utf8"))).fields, k) });

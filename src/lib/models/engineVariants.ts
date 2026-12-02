@@ -29,9 +29,9 @@ export type EngineModel = {
 const DEV_SAME_QUALITY: readonly RegExp[] = [/^google\/nano-banana/, /^openai\/gpt-image-2$/, /^xai\/grok-imagine-image-2\.0$/];
 
 const DAILY_IDS: ReadonlySet<string> = new Set([...DAILY_MODELS.image, ...DAILY_MODELS.video].map((m) => m.id));
-const MODE_ORDER = ["Edit", "References", "From video", "Sequence", "Layers", "Blend", "Style transfer", "Remove background", "Product"];
+const MODE_ORDER = ["Edit", "References", "Picture", "Text", "Start and end", "Keyframes", "From video", "Extend", "Sequence", "Layers", "Blend", "Style transfer", "Remove background", "Product"];
 /** a last path segment that names what the model does, not which model it is */
-const MODE_SEGMENT = /^(?:edit|edit-sequential|image-edit|reference-to-(?:image|video)|layer-decomposition|image-to-image|image-to-video|blend|style-transfer|remove-background)$/;
+const MODE_SEGMENT = /^(?:edit|edit-sequential|image-edit|reference-to-(?:image|video)|layer-decomposition|image-to-image|image-to-video|text-to-(?:image|video)|video-to-video|video-edit|edit-video|video-extend|extend-video|start-end-to-video|first-last-frame-to-video|keyframes-to-video|audio-to-video|blend|style-transfer|remove-background)$/;
 
 export const isDevBuild = (v: Pick<VideoVersion, "id" | "entry">): boolean => v.entry.developer || /developer/.test(v.id);
 
