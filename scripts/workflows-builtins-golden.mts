@@ -69,6 +69,8 @@ const { buildScriptsModule, GENERATED_FILE } = (await import(pathToFileURL(join(
 const { SCRIPTS } = await import("@/lib/workflows/builtins/scripts.generated");
 type ScriptKey = keyof typeof SCRIPTS;
 const KEYS: ScriptKey[] = [
+  // CB4 (2026-12-02): the grid's two (its pictures + reading request, its prompt)
+  "carousel/grid-prompt", "carousel/grid-reading",
   "carousel/plan", "carousel/reading",
   // AR2 (2026-10-24): Image · Edit's two
   "image-edit/final", "image-edit/message",
@@ -82,7 +84,7 @@ const KEYS: ScriptKey[] = [
   const built = buildScriptsModule();
   check("X the bundle: scripts.generated.ts = what `npm run workflows:scripts` writes from the .js sources (no drift)",
     readFileSync(GENERATED_FILE, "utf8") === built.text, "run npm run workflows:scripts");
-  check("X the bundle: the twenty scripts (AR2: + Image · Edit's two), keys sorted, = SCRIPTS", same(Object.keys(built.scripts), KEYS) && same(built.scripts, SCRIPTS), Object.keys(built.scripts));
+  check("X the bundle: the twenty-two scripts (AR2: + Image · Edit's two; CB4: + the Carousel grid's two), keys sorted, = SCRIPTS", same(Object.keys(built.scripts), KEYS) && same(built.scripts, SCRIPTS), Object.keys(built.scripts));
   const bad = KEYS.filter((k) => {
     try {
       new vm.Script(`(${SCRIPTS[k]}\n)`);
@@ -581,7 +583,7 @@ const PINS: Record<BuiltinSlug, string> = {
   video: "0bd4edabb36cc0956b11e9d616de71041337fc775292252c40e8fc23d147a8ea", // WL1 (2026-11-04): the words say "Wan 3.0 Prime" — the name "Video · Wan 3.0 Prime", the video step's title, the description's "the Wan 3.0 Prime model"; version 5 kept (was 2e74b9fc… — PK1's). PK1 (2026-10-30): the analyze note "· app" → "· your key" (one word; was 43c1cf97… — EX2's). EX2 (2026-10-25): version 5 — the who step's `extrasAsProps` (her extras = the job's first props), the characters / props notes, the description (was fb35f71a… — V1's version 4, one Gemini call)
   image: "477edcb4dcc9593e92a593fdfde8d801a44dff7bc9e2ac3cf8b996b81d5a321b", // EX1 (2026-10-25): version 5 — the slots are positions, her extras (`extraAssets` → the who step's `extras`), the message's kinds / herExtras / extras out, the gpu step's extras from it, AR1's solo / full gone (was 5e0eb717… — AR1's version 4; before it 22d1f136…)
   upscale: "f4c492532608716f6999f4cb61693d688797734266055647fa72fe04a8947376",
-  carousel: "8513e4cd5993f8924467700bf441e1f0214d05e37e9dbd345bd87f03411b0e41", // CP1 (2026-11-29): every slide at once (edit.concurrency 38 = MAX_CAROUSEL_SLIDES; the description says so); version 3 kept (was b107c78a… SC1: the scene styles, was c0e21ec6…)
+  carousel: "7483db01df040f7a67c054a4783e6dbc260469a65489165aebbad9625ef0088a", // CB4 (2026-12-02): version 4 — the owner's 2×2 grid: the `grid` (0–3) and `bust` inputs, the grid's six steps (gridRefs · gridReading · gridRead · gridPlan · grid at 4k · split), `when` on both branches, the outputs grids / gridSlides (was 8513e4cd… CP1 (2026-11-29): every slide at once (edit.concurrency 38 = MAX_CAROUSEL_SLIDES; the description says so); version 3 kept (was b107c78a… SC1: the scene styles, was c0e21ec6…)
   seedance: "dfca3518f0374340f2c4b86efbccfdf65bbfeaf1e760c45c7c9ca12716d64394", // EX2 (2026-10-25): version 2 — the plan step's `extras` (← the who step's; after the outfit, named by their labels, ≤ SEEDANCE_MAX_IMAGES), the characters note, the description (was 305213db… — SD1's version 1)
   "image-edit": "0b17edae1cf1174420e88c69d17271f0bd882e6e7c03ddf3f4dd1e843a805c7e", // EX1 (2026-10-25): version 2 — the slots are positions, her extras, the message's kinds / herExtras / cross, AR1's solo / full gone (was ec59dc86… — AR2's version 1: Nano Banana 2 · Grok Imagine Image 2.0 · GPT Image 2)
 };
@@ -608,7 +610,8 @@ function walk(v: unknown, at: string, keys: string[][], texts: string[][]): void
   }
 }
 const NAMES_RE = /atlas|runpod|run pod|openrouter|open router/i;
-const RAW_KINDS = ["llm", "script", "measure", "character", "model", "gpu"];
+// CB4: + media (the Carousel's grid cut into four on the worker — plain sharp work, no call)
+const RAW_KINDS = ["llm", "script", "measure", "character", "model", "gpu", "media"];
 // the model node reads a model's schema for its exact ports: offline here, so every fetch fails and the shape falls back
 // to the node's base (said in a note) — the script and llm shapes need no network
 const offlineFetch = globalThis.fetch;
@@ -623,9 +626,9 @@ for (const slug of T.BUILTIN_SLUGS) {
   check(`S ${slug}: validates against the real registry`, v.ok, v.ok ? "" : v.errors);
   const shaped = await validateDefinition(j, registry, { resolveShapes: true });
   check(`S ${slug}: validates with resolveShapes (the script steps' declared ports + their code compiled; the llm steps' model)`, shaped.ok, shaped.ok ? shaped.notes ?? "" : shaped.errors);
-  const wantVersion = slug === "video" ? 5 : slug === "image" ? 5 : slug === "image-edit" ? 2 : slug === "seedance" ? 2 : 3; // EX1 (2026-10-25): the Image 5, Image · Edit 2 (AR1: the Image 4; AR2: Image · Edit 1); EX2: the Video 5 (was 4), Seedance 2 (was 1)
+  const wantVersion = slug === "video" ? 5 : slug === "image" ? 5 : slug === "image-edit" ? 2 : slug === "seedance" ? 2 : slug === "carousel" ? 4 : 3; // CB4: the Carousel 4 // EX1 (2026-10-25): the Image 5, Image · Edit 2 (AR1: the Image 4; AR2: Image · Edit 1); EX2: the Video 5 (was 4), Seedance 2 (was 1)
   check(`S ${slug}: slug "${slug}", version ${wantVersion}, a name and a description`, j.slug === slug && j.version === wantVersion && typeof j.name === "string" && typeof j.description === "string");
-  check(`S ${slug}: raw — every step a node of the six (llm · script · measure · character · model · gpu); no template, no core.*`,
+  check(`S ${slug}: raw — every step a node of the seven (llm · script · measure · character · model · gpu · media); no template, no core.*`,
     ((j.steps as Obj[]) ?? []).every((st) => RAW_KINDS.includes(String(st.kind))));
   const keys: string[][] = [];
   const texts: string[][] = [];
@@ -681,12 +684,19 @@ const CHAINS: Record<BuiltinSlug, Link[]> = {
     ["measure", "measure", "Measure the clip"],
     ["upscale", "model", "BytePlus Video Upscaler", "$steps.measure.outputs.seconds"],
   ],
+  // CB4: the slides' branch runs for a plan with a style; the grid's for a grid counted, each grid step after the pictures on the step before it (her bust missing → nothing paid sent), each skipped on a failure
   carousel: [
     ["who", "character", "Character"],
-    ["reading", "script", "Build the reading"],
-    ["read", "llm", "Read the photo"],
-    ["plan", "script", "Plan the slides"],
-    ["edit", "model", "Nano Banana 2", undefined, "skip"],
+    ["reading", "script", "Build the reading", "$inputs.plan.styles"],
+    ["read", "llm", "Read the photo", "$inputs.plan.styles"],
+    ["plan", "script", "Plan the slides", "$inputs.plan.styles"],
+    ["edit", "model", "Nano Banana 2", "$inputs.plan.styles", "skip"],
+    ["gridRefs", "character", "Her bust picture", "$inputs.grid", "skip"],
+    ["gridReading", "script", "The grid's pictures and reading", "$inputs.grid", "skip"],
+    ["gridRead", "llm", "Read for the grid", "$steps.gridReading.outputs.parts", "skip"],
+    ["gridPlan", "script", "Write the grid's prompt", "$steps.gridRead.outputs.json", "skip"],
+    ["grid", "model", "Nano Banana 2 · 4K grid", "$steps.gridPlan.outputs.grids", "skip"],
+    ["split", "media", "Cut the grids into four", "$steps.grid.outputs.image", "skip"],
   ],
   // SD1 (2026-10-15): the remake workflow — perception, the two-stage writer, the patches, the checks, one Seedance run
   seedance: [
@@ -859,7 +869,29 @@ for (const slug of T.BUILTIN_SLUGS) {
     edit.map === "$steps.plan.outputs.slides" && edit.expect === "$inputs.plan" && edit.concurrency === 38 && same(edit.retry, { on: ["declined", "transient"], times: 1 }) && edit.onError === "skip" &&
     same(edit.with, { model: "google/nano-banana-2/edit-developer", prompt: "$item.prompt", images: "$item.images", resolution: "1k", aspect_ratio: "3:4", seed: -1, top_p: 0.95,
       temperature: 1, thinking_level: "default", enable_web_search: false, characterId: "$inputs.characterId", analysisUsd: "$item.analysisUsd" }) && edit.timeoutS === 5400);
-  check("W carousel outputs: the slides' pictures (in order), the original", same(C.outputs, [{ key: "slides", from: "$steps.edit.outputs.image" }, { key: "original", from: "$inputs.photo" }]));
+  check("W carousel outputs: the slides' pictures (in order), the original; CB4: the grids, the grids' slides (four per grid, in order)",
+    same(C.outputs, [{ key: "slides", from: "$steps.edit.outputs.image" }, { key: "original", from: "$inputs.photo" }, { key: "grids", from: "$steps.grid.outputs.image" }, { key: "gridSlides", from: "$steps.split.outputs.urls" }]));
+  // CB4 (2026-12-02): the grid's branch
+  check("W carousel gridRefs (character): her, her face (the press's pick) and her bust extra (`$inputs.bust`; an empty one is no extra)",
+    same(stepIn("carousel", "gridRefs").with, { characters: [{ characterId: "$inputs.characterId", refAssets: { face: "$inputs.faceAssetId" }, extras: ["$inputs.bust"] }] }));
+  script("carousel", "gridReading", "carousel/grid-reading", {
+    inputs: [port("photo", "image"), port("face", "image", true), port("extras", "json", true)],
+    outputs: [port("text", "text"), port("parts", "json"), port("response_format", "json"), port("images", "json")],
+  }, { photo: "$inputs.photo", face: "$steps.gridRefs.outputs.job.characters[0].face.url", extras: "$steps.gridRefs.outputs.extras" });
+  check("W carousel gridRead (llm): Gemini 3.8 Flash at 0.4, the script's parts and strict format, its cost on grid 1's row; once more on a transient failure",
+    same(stepIn("carousel", "gridRead").with, { model: "google/gemini-3.8-flash", parts: "$steps.gridReading.outputs.parts", temperature: 0.4, response_format: "$steps.gridReading.outputs.response_format", usdOnRow: true }) &&
+    same(stepIn("carousel", "gridRead").retry, { on: "transient", times: 1 }));
+  script("carousel", "gridPlan", "carousel/grid-prompt", {
+    inputs: [port("answer", "json"), port("grid", "number"), port("images", "json"), port("usd", "number", true)],
+    outputs: [port("grids", "json"), port("prompt", "text"), port("reading", "json")],
+  }, { answer: "$steps.gridRead.outputs.json", grid: "$inputs.grid", images: "$steps.gridReading.outputs.images", usd: "$steps.gridRead.outputs.usd" });
+  const gridStep = stepIn("carousel", "grid");
+  check("W carousel grid: Nano Banana 2 edit-developer mapped over the grids — the prompt, [picture, face, bust], 4k, 3:4, seed -1; ≤ 3 at once, declined or out of time → once more, a failed grid skipped; estimated × $inputs.grid; 5400 s",
+    gridStep.map === "$steps.gridPlan.outputs.grids" && gridStep.expect === "$inputs.grid" && gridStep.concurrency === 3 && same(gridStep.retry, { on: ["declined", "transient"], times: 1 }) && gridStep.onError === "skip" &&
+    same(gridStep.with, { model: "google/nano-banana-2/edit-developer", prompt: "$item.prompt", images: "$item.images", resolution: "4k", aspect_ratio: "3:4", seed: -1, top_p: 0.95,
+      temperature: 1, thinking_level: "default", enable_web_search: false, characterId: "$inputs.characterId", analysisUsd: "$item.analysisUsd" }) && gridStep.timeoutS === 5400);
+  check("W carousel split (media): the grids cut into four (op split), skipped on a failure",
+    same(stepIn("carousel", "split").with, { op: "split", grids: "$steps.grid.outputs.image" }) && stepIn("carousel", "split").onError === "skip" && stepIn("carousel", "split").map === undefined);
   // ── seedance (SD1) ──
   const SD = B.BUILTINS.seedance;
   check("W seedance measure: the clip, refused over 30 s (Seedance's ceiling)", same(stepIn("seedance", "measure").with, { video: "$inputs.clip", maxSeconds: 30 }));
@@ -1002,7 +1034,7 @@ for (const slug of T.BUILTIN_SLUGS) {
     T.BUILTIN_SLUGS.every((s) => B.builtinRef(s) === `builtin:${s}` && T.builtinSlugOf(B.builtinRef(s)) === s));
   const list = B.listBuiltins();
   check("A listBuiltins(): { slug, name, version (3; the Video 5 — EX2; the Image 5 — EX1; Seedance 2 — EX2; Image · Edit 2 — EX1), description, steps: kinds } per built-in, in order",
-    same(list, T.BUILTIN_SLUGS.map((slug) => ({ slug, name: B.BUILTINS[slug].name, version: slug === "image" ? 5 : slug === "video" ? 5 : slug === "image-edit" ? 2 : slug === "seedance" ? 2 : 3, description: B.BUILTINS[slug].description, steps: CHAINS[slug].map((l) => l[1]) }))), list);
+    same(list, T.BUILTIN_SLUGS.map((slug) => ({ slug, name: B.BUILTINS[slug].name, version: slug === "image" ? 5 : slug === "video" ? 5 : slug === "image-edit" ? 2 : slug === "seedance" ? 2 : slug === "carousel" ? 4 : 3, description: B.BUILTINS[slug].description, steps: CHAINS[slug].map((l) => l[1]) }))), list);
   check("A listBuiltins(): the names", same(list.map((x) => x.name), ["Video · Wan 3.0 Prime", "Image · Qwen 2.1", "Upscale · BytePlus", "Carousel · Nano Banana", "Video · Seedance 2.5", "Image · Edit"]));
   check("A SCRIPT_STEPS: every bundled script is one step of a built-in, and every script step is one bundled script",
     same(Object.keys(B.SCRIPT_STEPS).sort(), KEYS) &&
@@ -1055,7 +1087,9 @@ for (const slug of T.BUILTIN_SLUGS) {
     // V1: the one-call Video's instructions + body inputs (Daniel's saved "Wan 3.0 · one call")
     ...["instructions", "sizes", "bust", "waist", "hips", "butt", "fitLine", "naturalButt", "clingyFabric", "skinLine", "handsLine"].map((k) => `video.${k}`),
     // EX1: her extras by id
-    "image.extraAssets"]);
+    "image.extraAssets",
+    // CB4: the Carousel's grids (0–3) and her bust extra
+    "carousel.grid", "carousel.bust"]);
   for (const slug of T.BUILTIN_SLUGS) {
     const ok = approved[slug];
     if (!ok) continue;
@@ -1083,7 +1117,7 @@ for (const slug of T.BUILTIN_SLUGS) {
     // EX1: + extraAssets (her extras) after refAssets
     image: ["photo", "characterId", "refAssets", "extraAssets", "outfitId", "extras", "task", "prompt", "steps", "batch", "seed", "lutStrength", "megapixels"],
     upscale: ["source", "characterId", "resolution"],
-    carousel: ["photo", "characterId", "faceAssetId", "plan"],
+    carousel: ["photo", "characterId", "faceAssetId", "plan", "grid", "bust"],
     seedance: ["clip", "characters", "voice", "voiceMode", "notes", "extra", "language", "resolution", "duration", "ratio", "promptOverride"],
     // AR2: the Image built-in's keys (no Qwen settings) + the model and its settings
     "image-edit": ["photo", "characterId", "refAssets", "extraAssets", "outfitId", "extras", "task", "prompt", "model", "settings"],
@@ -1132,7 +1166,7 @@ for (const slug of T.BUILTIN_SLUGS) {
   }
   const by = (e: Any, k: string) => e.steps.find((s: Any) => s.key === k);
   const SCRIPT_KEYS: Record<BuiltinSlug, string[]> = {
-    video: ["whoMessage", "checkWho", "merge", "prompt", "settings"], image: ["message", "final"], upscale: [], carousel: ["reading", "plan"],
+    video: ["whoMessage", "checkWho", "merge", "prompt", "settings"], image: ["message", "final"], upscale: [], carousel: ["reading", "plan", "gridReading", "gridPlan"],
     seedance: ["plan", "transcriptAgree", "transcriptPick", "briefMessage", "briefCheck", "writeMessage", "patches", "check", "settings"],
     "image-edit": ["message", "final"],
   };
@@ -1164,6 +1198,18 @@ for (const slug of T.BUILTIN_SLUGS) {
   check(`I carousel estimate: the reading on the user's key (PK1) + the edits on the key × the plan's ${planSlidesN} slides (expect: $inputs.plan); the scripts free`,
     by(car, "read").usd > 0 && by(car, "read").paidBy === "key" && Math.abs(by(car, "edit").usd - 0.028 * planSlidesN) < 1e-9 && by(car, "edit").paidBy === "key" &&
     SCRIPT_KEYS.carousel.every((k) => by(car, k).usd === 0), car.steps);
+  // CB4: the grid's branch — skipped without a grid ($0, its `when`); with 2: its reading on the key + 2 × the 4K row ($0.056);
+  // Grid alone (a plan with no style): the slides' branch skipped
+  const GRID_KEYS = ["gridRefs", "gridReading", "gridRead", "gridPlan", "grid", "split"];
+  const skippedAll = (e: Any, keys: string[]) => keys.every((k) => by(e, k).usd === 0 && /^skipped/.test(by(e, k).text));
+  const g2 = estimateRun(B.BUILTINS.carousel, { ...SAMPLES.carousel, grid: 2 }, [], registry);
+  const g0 = estimateRun(B.BUILTINS.carousel, { ...SAMPLES.carousel, plan: { styles: [], perStyle: 2 }, grid: 1 }, [], registry);
+  check("I carousel estimate (CB4): no grid → the grid's six steps skipped, $0; grid 2 → its reading on the key + 2 × $0.056 (4k) on the key, split free; the slides as before",
+    skippedAll(car, GRID_KEYS) &&
+    by(g2, "gridRead").usd > 0 && by(g2, "gridRead").paidBy === "key" && Math.abs(by(g2, "grid").usd - 2 * 0.056) < 1e-9 && by(g2, "grid").paidBy === "key" && by(g2, "split").usd === 0 &&
+    Math.abs(by(g2, "edit").usd - by(car, "edit").usd) < 1e-9, { car: car.steps.filter((s: Any) => GRID_KEYS.includes(s.key)), g2: g2.steps });
+  check("I carousel estimate (CB4): Grid alone (a plan with no style) → the slides' reading and edits skipped ($0); one grid priced",
+    skippedAll(g0, ["reading", "read", "plan", "edit"]) && Math.abs(by(g0, "grid").usd - 0.056) < 1e-9, g0.steps);
 }
 
 // ── SD1: the Seedance estimate ──

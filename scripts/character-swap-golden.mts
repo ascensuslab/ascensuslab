@@ -536,38 +536,66 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: url \? \(\) => 
     customRows("video").every((r) => r.id !== "custom:carousel"),
     "CB the Engine menu's Custom: Carousel right after Character swap, \"Her positions from one picture\", ≈ $0.028 a slide; the Image Studio's only");
   const pane = readFileSync("src/components/studio/play/engineCustom.tsx", "utf8");
-  ok(ce.CAROUSEL_WORDS.paneLine === "Put in a picture of her: a Character swap result or one of her pictures." && /export function CarouselDetail\(\)/.test(pane) && /The reading · once/.test(pane) && /One edit per slide/.test(pane),
-    "CB its pane: the picture it takes, the read once (≈ $0.004) and one Nano Banana 2 edit per slide");
-  // the positions: CR1's seven, in its order and words, DEFAULT_PLAN on start
+  ok(ce.CAROUSEL_WORDS.paneLine === "Put in a picture of her: a Character swap result or one of her pictures." && /export function CarouselDetail\(\)/.test(pane) && /The reading · once/.test(pane) && /One edit per slide/.test(pane) &&
+    /The Grid · one picture, cut in four/.test(pane) && /\{CAROUSEL_SLIDE_MODEL\} · 4K · 3:4/.test(pane) && /12 slides by default/.test(pane),
+    "CB its pane: the picture it takes, the read once (≈ $0.004) and one Nano Banana 2 edit per slide; CB4: the Grid, one 4K picture cut in four ($0.056 a grid); 12 by default");
+  // CB4 (2026-12-02, the owner: "the Carousel engine's positions are exactly Now, Big, Moment, Pro + Grid"): her pose's
+  // four in CR1's order and words, then the Grid (× 1); Angle · Spot · Prop not offered; the default 4 × 2 + 1 grid = 12
   const p0 = ce.DEFAULT_PLAN_STATE;
-  ok(JSON.stringify(ce.positionsOf(p0).map((x) => [x.style, x.name, x.on, x.n])) === JSON.stringify([["now", "Now", true, 2], ["big", "Big", true, 2], ["moment", "Moment", true, 2], ["pro", "Pro", true, 2], ["angle", "Angle", false, 2], ["spot", "Spot", false, 2], ["prop", "Prop", false, 2]]) &&
-    JSON.stringify(ce.planOf(p0)) === JSON.stringify(ct.DEFAULT_PLAN) && ce.slideCountOf(p0) === 8,
-    "CB the positions: now · big · moment · pro (on) · angle · spot · prop (off), × 2 — DEFAULT_PLAN, 8 slides");
+  ok(JSON.stringify(ce.positionsOf(p0).map((x) => [x.style, x.name, x.on, x.n, x.count, x.grid])) ===
+    JSON.stringify([["now", "Now", true, 2, "2", false], ["big", "Big", true, 2, "2", false], ["moment", "Moment", true, 2, "2", false], ["pro", "Pro", true, 2, "2", false], ["grid", "Grid", true, 1, "× 1", true]]) &&
+    ce.positionsOf(p0)[4].meaning === "Four new views of the same place, from one 4K picture." && ce.positionsOf(p0)[4].need === null &&
+    JSON.stringify(ce.planOf(p0)) === JSON.stringify(ct.DEFAULT_PLAN) && ce.gridsOf(p0) === 1 && ce.slideCountOf(p0) === 12 && ce.CAROUSEL_WORDS.reset === "Default · 4 × 2 + Grid",
+    "CB4 the positions: now · big · moment · pro × 2 (on), then the Grid × 1 (on) — the plan DEFAULT_PLAN + one grid, 12 slides; \"Default · 4 × 2 + Grid\"");
+  ok(JSON.stringify(ce.ENGINE_STYLES) === JSON.stringify(["now", "big", "moment", "pro"]) && ce.positionsOf(p0).every((x) => !["angle", "spot", "prop"].includes(x.style)) &&
+    ce.STYLE_COPY.angle.name === "Angle" && ce.STYLE_COPY.spot.name === "Spot" && ce.STYLE_COPY.prop.name === "Prop" && ce.slideTag("angle", 1) === "Angle 1",
+    "CB4 Angle, Spot and Prop are not offered (their names kept for the old runs' slides)");
   let p1 = ce.stepPlan(ce.stepPlan(p0, "pro", 1), "now", 1);
-  p1 = ce.togglePlan(p1, "angle");
-  ok(JSON.stringify(ce.planOf(p1)) === JSON.stringify({ styles: ["now", "big", "moment", "pro", "angle"], perStyle: 2, counts: { pro: 3 } }) && ce.slideCountOf(p1) === 11 && p1.counts.now === 2,
-    "CB the plan body: pro 3 + angle on → { styles …, perStyle 2, counts { pro: 3 } }, 11 slides; now stays ≤ 2");
-  ok(ce.stepPlan(p0, "big", -1).counts.big === 1 && ce.stepPlan(ce.stepPlan(p0, "big", -1), "big", -1).counts.big === 1 && ce.planOf(CB_ALL_OFF(ce)) === null && ce.positionsOf(p0)[0].canInc === false,
-    "CB the counts: 1–6 (now ≤ 2); every style off = no plan");
+  p1 = ce.stepPlan(p1, "grid", 1);
+  ok(JSON.stringify(ce.planOf(p1)) === JSON.stringify({ styles: ["now", "big", "moment", "pro"], perStyle: 2, counts: { pro: 3 } }) && ce.gridsOf(p1) === 2 && ce.slideCountOf(p1) === 17 && p1.counts.now === 2 &&
+    ce.positionsOf(p1)[4].count === "× 2" && ce.slideCountOf(ce.togglePlan(p1, "grid")) === 9 && ce.gridsOf(ce.togglePlan(p1, "grid")) === 0,
+    "CB the plan body: pro 3 → { styles …, perStyle 2, counts { pro: 3 } }; CB4 + a second grid → 9 + 2 × 4 = 17 slides (the Grid off → 9); now stays ≤ 2");
+  const alone = CB_ALL_OFF(ce);
+  ok(ce.stepPlan(p0, "big", -1).counts.big === 1 && ce.stepPlan(ce.stepPlan(p0, "big", -1), "big", -1).counts.big === 1 && ce.planOf(alone) === null && ce.slideCountOf(alone) === 4 &&
+    ce.slideCountOf(ce.togglePlan(alone, "grid")) === 0 && ce.positionsOf(p0)[0].canInc === false &&
+    ce.stepPlan(p0, "grid", -1).grids === 1 && ce.stepPlan(ce.stepPlan(ce.stepPlan(p0, "grid", 1), "grid", 1), "grid", 1).grids === 3 && !ce.positionsOf(ce.stepPlan(ce.stepPlan(p0, "grid", 1), "grid", 1))[4].canInc,
+    "CB the counts: 1–6 (now ≤ 2), grids 1–3; every style off = no plan (the Grid alone: 4 slides; off too: none)");
   // the page keeps it under its engine id (values only), so the other engines' pictures stay
   const pic = { url: "https://storage.ascensuslab.com/u/x/her.jpg", kind: "image" as const, label: "Try 4", from: "Character swap" };
   const st = { picture: pic, plan: p1, face: "f-2" };
   const kept = ce.carouselSettingsOf(st);
   ok(Object.values(kept).every((v) => ["string", "number", "boolean"].includes(typeof v)) && JSON.stringify(ce.carouselStateOf(kept)) === JSON.stringify(st) &&
-    JSON.stringify(ce.carouselStateOf(undefined)) === JSON.stringify(ce.emptyCarousel()),
-    "CB the bar's state kept in the page as values (her picture, the positions, her face) and read back the same");
+    JSON.stringify(ce.carouselStateOf(undefined)) === JSON.stringify(ce.emptyCarousel()) && kept.grid === true && kept.grids === 2,
+    "CB the bar's state kept in the page as values (her picture, the positions, her face; CB4 the Grid and its grids) and read back the same");
+  const before = ce.carouselStateOf({ styles: "now,angle,spot", now: 1, angle: 4 });
+  ok(JSON.stringify(before.plan) === JSON.stringify({ on: { now: true, big: false, moment: false, pro: false }, counts: { now: 1, big: 2, moment: 2, pro: 2 }, grid: true, grids: 1 }),
+    "CB4 a page kept before CB4: the scene styles dropped, the Grid at its default (on, × 1)");
+  // her bust picture (the Grid's third): her extra labelled “Bust, clothes grey”; without it the Grid's row says so
+  const extras = { assets: { extra: [{ id: "x-1", url: "https://s/x/left.png", label: "Left side" }, { id: "x-2", url: "https://s/x/bust.png", label: " bust, Clothes grey " }] } };
+  ok(JSON.stringify(ce.bustOf(extras)) === JSON.stringify({ id: "x-2", url: "https://s/x/bust.png" }) && ce.bustOf({ assets: { extra: [] } }) === null && ce.bustOf(null) === null &&
+    ce.positionsOf(p0, false)[4].need === "Needs her “Bust, clothes grey” picture" && ce.positionsOf(ce.togglePlan(p0, "grid"), false)[4].need === null,
+    "CB4 her bust picture: her extra labelled “Bust, clothes grey” (no case); the Grid on without it → its row says so");
   const d0 = { ...newDraft(), pictures: [{ ...pic, url: "https://storage.ascensuslab.com/u/x/other.jpg" }] };
   const d1 = withCarousel(d0, (s) => ({ ...s, picture: pic }));
   ok(carouselIn(d1).picture?.url === pic.url && d1.pictures.length === 1 && d1.pictures[0].url.endsWith("other.jpg"), "CB her picture is the Carousel's own place (the page's other pictures stay)");
   // blocked words
   ok(ce.carouselBlocked({ characterId: null, picture: pic, face: "f", slides: 8 }) === "Pick her first" && ce.carouselBlocked({ characterId: "c", picture: null, face: "f", slides: 8 }) === "Put her picture in first" &&
     ce.carouselBlocked({ characterId: "c", picture: pic, face: null, slides: 8 }) === "She has no face picture: add one on her page" && ce.carouselBlocked({ characterId: "c", picture: pic, face: "f", slides: 0 }) === "Pick at least one position" &&
-    ce.carouselBlocked({ characterId: "c", picture: pic, face: "f", slides: 8 }) === null,
-    "CB Generate blocked, with its words: no her, no picture, no face, no position");
+    ce.carouselBlocked({ characterId: "c", picture: pic, face: "f", slides: 8 }) === null &&
+    ce.carouselBlocked({ characterId: "c", picture: pic, face: "f", slides: 12, grids: 1, bust: null }) === "The Grid needs her “Bust, clothes grey” picture: add it on her page, or turn the Grid off" &&
+    ce.carouselBlocked({ characterId: "c", picture: pic, face: "f", slides: 12, grids: 1, bust: "x-2" }) === null && ce.carouselBlocked({ characterId: "c", picture: pic, face: "f", slides: 8, grids: 0, bust: null }) === null,
+    "CB Generate blocked, with its words: no her, no picture, no face, no position; CB4 a grid without her bust picture");
   // the price: the dry run's rate, else $0.028 a slide + the read ≈ $0.004
   ok(Math.abs(ce.carouselPriceOf({ n: 8 }).usd - (8 * 0.028 + 0.004)) < 1e-9 && usd(ce.carouselPriceOf({ n: 8 }).usd) === "$0.23" && Math.abs(ce.carouselPriceOf({ n: 8, rate: 0.03 }).usd - 0.244) < 1e-9 &&
     ce.slideRateFromEstimate({ steps: [{ key: "read", usd: 0.004 }, { key: "edit", kind: "model", usd: 0.224 }] }, 8) === 0.028,
     "CB the price: 8 slides ≈ $0.23 (8 × $0.028 + the read); the dry run's per-slide rate when it answers");
+  const pd = ce.carouselPriceOf({ n: 8, grids: 1 });
+  const est = { steps: [{ key: "read", usd: 0.004 }, { key: "edit", kind: "model", usd: 0.224 }, { key: "gridRead", usd: 0.004 }, { key: "grid", kind: "model", usd: 0.112 }] };
+  ok(Math.abs(pd.usd - (8 * 0.028 + 0.004 + 0.056 + 0.004)) < 1e-9 && usd(pd.usd) === "$0.29" && pd.gridRate === 0.056 &&
+    pd.tip === "8 slides × $0.028 on your Atlas key, plus the read ≈ $0.004 (Gemini 3.8 Flash); 1 grid × $0.056 at 4K (four slides each), plus its read ≈ $0.004" &&
+    Math.abs(ce.carouselPriceOf({ n: 0, grids: 2 }).usd - (2 * 0.056 + 0.004)) < 1e-9 && ce.gridRateFromEstimate(est, 2) === 0.056 && ce.slideRateFromEstimate(est, 8) === 0.028 &&
+    Math.abs(ce.carouselPriceOf({ n: 8, grids: 1, gridRate: 0.06 }).usd - (0.228 + 0.064)) < 1e-9,
+    "CB4 the price: the default 8 + 1 grid ≈ $0.29 (+ $0.056 at 4K + its read); the Grid alone, 2 grids ≈ $0.12 (no slides' read); the dry run's grid rate when it answers");
   // the face: ★ first, the chosen one when still hers
   const faces = [{ id: "f-1", url: "u1", is_default: false, sort: 0 }, { id: "f-2", url: "u2", is_default: true, sort: 1 }];
   ok(ce.faceIdOf(faces, null) === "f-2" && ce.faceIdOf(faces, "f-1") === "f-1" && ce.faceIdOf(faces, "gone") === "f-2" && ce.faceIdOf([], null) === null && ce.faceThumbsOf(faces, null)[0].id === "f-2",
@@ -576,9 +604,16 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: url \? \(\) => 
   const plan1 = ce.planOf(p1)!;
   const { ref, body } = ce.carouselRunBody({ picture: pic, characterId: "c-1", faceAssetId: "f-2", plan: plan1 }, RUN);
   ok(ref === "builtin:carousel" && JSON.stringify(body.inputs) === JSON.stringify({ photo: pic.url, characterId: "c-1", faceAssetId: "f-2", plan: plan1 }) && body.characterId === "c-1" && body.id === RUN && body.note === "Studio · Carousel",
-    "CB a press: ONE run of builtin:carousel with CR1's four inputs { photo, characterId, faceAssetId, plan }");
+    "CB a press (no grid): ONE run of builtin:carousel with CR1's four inputs { photo, characterId, faceAssetId, plan }");
   ok(JSON.stringify(body.studio) === JSON.stringify({ v: 1, model: "custom:carousel", prompt: "", pictures: [pic], settings: { plan: plan1 }, characterId: "c-1", template: null, edited: false }) && !("swap" in body.studio),
     "CB the stamp: params.studio { model custom:carousel, the picture, settings { plan } } — no swap part");
+  const g2 = ce.carouselRunBody({ picture: pic, characterId: "c-1", faceAssetId: "f-2", plan: plan1, grids: 2, bust: "x-2" }, RUN);
+  const g0 = ce.carouselRunBody({ picture: pic, characterId: "c-1", faceAssetId: "f-2", plan: null, grids: 1, bust: "x-2" }, RUN);
+  ok(JSON.stringify(g2.body.inputs) === JSON.stringify({ photo: pic.url, characterId: "c-1", faceAssetId: "f-2", plan: plan1, grid: 2, bust: "x-2" }) &&
+    JSON.stringify((g2.body.studio as Record<string, unknown>).settings) === JSON.stringify({ plan: plan1, grid: 2 }) &&
+    JSON.stringify(g0.body.inputs) === JSON.stringify({ photo: pic.url, characterId: "c-1", faceAssetId: "f-2", plan: { styles: [], perStyle: 2 }, grid: 1, bust: "x-2" }) &&
+    carouselDef.inputs.find((i) => i.key === "grid")?.default === 0,
+    "CB4 a press with grids: + { grid: n, bust: her bust extra's id } (settings.grid too); the Grid alone sends a plan with no style (the slides' steps skipped); the workflow's grid defaults to 0");
   ok(CAROUSEL_SETTINGS.slideModel === "google/nano-banana-2/edit-developer" && CAROUSEL_SETTINGS.resolution === "1k" && CAROUSEL_SETTINGS.aspectRatio === "3:4" &&
     carouselDef.steps.find((s) => s.key === "edit")?.with?.model === "google/nano-banana-2/edit-developer",
     "CB the recipe and the outline untouched: Nano Banana 2 edit-developer, 1k, 3:4");
@@ -595,12 +630,20 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: url \? \(\) => 
     "CB a Carousel run is ONE try; a CB1 run (swap-stamped) reads as a Character swap try with its takes");
   // a run back in the bar (Again, a tap, ?open=, History's Open in Studio)
   const back = carouselDraftOf(newDraft(), { inputs: body.inputs, studio: body.studio });
-  ok(!!back && back.model === "custom:carousel" && back.characterId === "c-1" && JSON.stringify(carouselIn(back)) === JSON.stringify({ picture: { ...pic }, plan: p1, face: "f-2" }) &&
+  ok(!!back && back.model === "custom:carousel" && back.characterId === "c-1" && JSON.stringify(carouselIn(back)) === JSON.stringify({ picture: { ...pic }, plan: { ...p1, grid: false, grids: 1 }, face: "f-2" }) &&
     carouselDraftOf(newDraft(), { inputs: { photo: "" } }) === null,
-    "CB Again: the same picture, positions and face back in the bar, on the Carousel engine");
+    "CB Again: the same picture, positions and face back in the bar, on the Carousel engine (CB4: a run with no grid → the Grid off)");
   const unstamped = carouselDraftOf(newDraft(), { inputs: { photo: pic.url, characterId: "c-9", plan: { styles: ["pro"], perStyle: 4 } } });
-  ok(!!unstamped && carouselIn(unstamped).plan.on.pro && !carouselIn(unstamped).plan.on.now && carouselIn(unstamped).plan.counts.pro === 4 && carouselIn(unstamped).picture?.label === "From the run",
-    "CB an older carousel run (no stamp) opens too: its picture and plan from its inputs");
+  ok(!!unstamped && carouselIn(unstamped).plan.on.pro && !carouselIn(unstamped).plan.on.now && carouselIn(unstamped).plan.counts.pro === 4 && carouselIn(unstamped).picture?.label === "From the run" &&
+    !carouselIn(unstamped).plan.grid,
+    "CB an older carousel run (no stamp) opens too: its picture and plan from its inputs (CB4: no grid in it → the Grid off)");
+  const backG = carouselDraftOf(newDraft(), { inputs: g2.body.inputs, studio: g2.body.studio });
+  const backAlone = carouselDraftOf(newDraft(), { inputs: g0.body.inputs, studio: g0.body.studio });
+  const backScene = carouselDraftOf(newDraft(), { inputs: { photo: pic.url, characterId: "c-9", plan: { styles: ["pro", "angle", "prop"], perStyle: 3 } } });
+  ok(!!backG && JSON.stringify(carouselIn(backG).plan) === JSON.stringify(p1) && !!backAlone && JSON.stringify(carouselIn(backAlone).plan.on) === JSON.stringify({ now: false, big: false, moment: false, pro: false }) &&
+    carouselIn(backAlone).plan.grid && carouselIn(backAlone).plan.grids === 1 && !!backScene && JSON.stringify(carouselIn(backScene).plan.on) === JSON.stringify({ now: false, big: false, moment: false, pro: true }) &&
+    carouselIn(backScene).plan.counts.pro === 3,
+    "CB4 Again: a run with grids → the Grid × n back; the Grid alone → no style on; an older run with Angle / Prop → only her pose's positions back");
   // the run read back: slides in plan order, each tagged by its position; states
   const plannedSlides = [{ style: "now", n: 1, sentence: "s1" }, { style: "pro", n: 2, sentence: "s2" }, { style: "angle", n: 1, sentence: "s3" }];
   const view = {
@@ -615,8 +658,41 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: url \? \(\) => 
   ok(JSON.stringify(rv.slides.map((s) => [s.tag, s.state, s.url])) === JSON.stringify([["Now 1", "declined", null], ["Pro 2", "making", null], ["Angle 1", "made", "https://s/x/c.PNG?v=1"]]) && rv.made === 1 && rv.status === "running" && rv.read === "done",
     "CB the slides in plan order (the plan step, the edit map by mapIndex), tagged \"Now 1\" · \"Pro 2\"; made / making / declined");
   const early = ce.carouselRunOf({ status: "running", inputs: body.inputs, steps: [{ key: "read", status: "running", mapIndex: null }] });
-  ok(early.slides.length === 11 && early.slides.every((s) => s.state === "waiting") && early.read === "reading" && early.slides[8].tag === "Pro 3",
+  ok(early.slides.length === 9 && early.slides.every((s) => s.state === "waiting") && early.read === "reading" && early.slides[8].tag === "Pro 3",
     "CB before the plan step: the plan's slots, waiting, in order");
+  // CB4: the grids' slides after the styles' — "Grid 1 · 1/4" …, made from the split's urls (in panel order), their sentences
+  // the grid reading's shots; before the split: the grid's map item (making), the branch's first words (failed)
+  const shots = ["a one", "a two", "a three", "a four"];
+  const cut = ["https://s/x/g-1-1.png", "https://s/x/g-1-2.png", "https://s/x/g-1-3.png", "https://s/x/g-1-4.png", null, null, null, null];
+  const gView = (grid: unknown[], split: Record<string, unknown> | null, more: Record<string, unknown>[] = [], status = "done") => ce.carouselRunOf({
+    status, inputs: g2.body.inputs, error: null,
+    steps: [
+      { key: "read", status: "done", mapIndex: null }, { key: "plan", status: "done", mapIndex: null, outputs: { slides: [{ style: "now", n: 1, sentence: "s1" }] } },
+      { key: "edit", status: "done", mapIndex: 0, outputs: { image: "https://s/x/n1.png" } },
+      { key: "gridPlan", status: "done", mapIndex: null, outputs: { reading: { shots }, prompt: "p", grids: [] } }, ...more,
+      ...(grid as Record<string, unknown>[]), ...(split ? [{ key: "split", mapIndex: null, ...split }] : []),
+    ],
+  });
+  const gDone = gView([{ key: "grid", status: "done", mapIndex: 0, outputs: { image: "https://s/x/grid1.png" } }, { key: "grid", status: "failed", mapIndex: 1, error: "content policy: declined" }],
+    { status: "done", outputs: { urls: cut } });
+  ok(JSON.stringify(gDone.slides.map((s) => [s.tag, s.state, s.url, s.sentence])) === JSON.stringify([
+    ["Now 1", "made", "https://s/x/n1.png", "s1"],
+    ["Grid 1 · 1/4", "made", cut[0], "a one"], ["Grid 1 · 2/4", "made", cut[1], "a two"], ["Grid 1 · 3/4", "made", cut[2], "a three"], ["Grid 1 · 4/4", "made", cut[3], "a four"],
+    ["Grid 2 · 1/4", "declined", null, "a one"], ["Grid 2 · 2/4", "declined", null, "a two"], ["Grid 2 · 3/4", "declined", null, "a three"], ["Grid 2 · 4/4", "declined", null, "a four"],
+  ]) && gDone.made === 5 && gDone.grids === 2 && gDone.slides[1].grid?.n === 1 && gDone.slides[8].grid?.panel === 4,
+    "CB4 the run read back: each grid's four slides after the styles', \"Grid 1 · 1/4\" … in panel order, the split's files, the reading's shots as sentences; a declined grid's four declined");
+  const gMaking = gView([{ key: "grid", status: "running", mapIndex: 0 }], null, [], "running");
+  const gCut = gView([{ key: "grid", status: "done", mapIndex: 0, outputs: { image: "https://s/x/grid1.png" } }], { status: "running" }, [], "running");
+  const gNoBust = gView([], null, [{ key: "gridReading", status: "skipped", mapIndex: null, error: "The grid needs her “Bust, clothes grey” picture: add it to her extras on her page." }]);
+  ok(gMaking.slides.slice(1).every((s) => s.state === s.state) && gMaking.slides[1].state === "making" && gMaking.slides[5].state === "waiting" && ce.slideWords(gMaking.slides[1], gMaking.read) === "Nano Banana 2 is making its 4K grid" &&
+    gCut.slides[1].state === "making" && gNoBust.slides[1].state === "failed" && /^Not made: The grid needs her “Bust, clothes grey” picture/.test(ce.slideWords(gNoBust.slides[1], gNoBust.read)) && gNoBust.slides[0].state === "made",
+    "CB4 a grid being made or cut → its slides making (\"Nano Banana 2 is making its 4K grid\"); the branch refused (no bust) → its slides not made, with the words; the styles' slides stay");
+  const gAlone = ce.carouselRunOf({ status: "running", inputs: g0.body.inputs, steps: [{ key: "read", status: "skipped", mapIndex: null }, { key: "gridRead", status: "running", mapIndex: null }] });
+  ok(gAlone.plan === null && gAlone.slides.length === 4 && gAlone.read === "reading" && gAlone.slides.every((s) => s.state === "waiting" && s.grid?.reading) &&
+    ce.slideWords(gAlone.slides[0], gAlone.read) === "Gemini 3.8 Flash is reading the picture for the grid",
+    "CB4 the Grid alone: its reading is the run's (reading), four slides waiting");
+  ok(JSON.stringify(ce.carouselZipFiles("https://s/x/her.JPG", gDone.slides).map((f) => f.name)) === JSON.stringify(["00-original.jpg", "slide-01.png", "slide-02.png", "slide-03.png", "slide-04.png", "slide-05.png"]),
+    "CB4 the zip: the grids' slides after the styles', numbered on (slide-02 … slide-05), the cut PNGs as stored");
   // the zip: her picture first, then the made slides in plan order (the original files)
   ok(JSON.stringify(ce.carouselZipFiles("https://s/x/her.JPG", [{ state: "made", url: "https://s/x/a.jpg" }, { state: "failed", url: null }, { state: "made", url: "https://s/x/c.PNG?v=1" }])) ===
     JSON.stringify([{ url: "https://s/x/her.JPG", name: "00-original.jpg" }, { url: "https://s/x/a.jpg", name: "slide-01.jpg" }, { url: "https://s/x/c.PNG?v=1", name: "slide-02.png" }]),

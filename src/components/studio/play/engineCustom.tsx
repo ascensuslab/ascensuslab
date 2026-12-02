@@ -17,8 +17,9 @@
 import type { ReactNode } from "react";
 import { BrandMark } from "@/components/shell/BrandMark";
 import { CAROUSEL_ENGINE, CAROUSEL_NAME, CHARACTER_SWAP, SWAP_NAME, SWAP_PRICES, swapPressUsd, usd } from "@/lib/studio/characterSwap";
-import { CAROUSEL_READ_MODEL, CAROUSEL_SLIDE_MODEL, CAROUSEL_WORDS, STYLE_COPY } from "@/lib/studio/carouselEngine";
-import { CAROUSEL_READ_USD, CAROUSEL_STYLES, CAROUSEL_USD_PER_SLIDE } from "@/lib/carousel/types";
+import { CAROUSEL_READ_MODEL, CAROUSEL_SLIDE_MODEL, CAROUSEL_WORDS, ENGINE_STYLES, GRID_COPY, STYLE_COPY } from "@/lib/studio/carouselEngine";
+import { CAROUSEL_READ_USD, CAROUSEL_USD_PER_SLIDE } from "@/lib/carousel/types";
+import { CAROUSEL_GRID_USD } from "@/lib/carousel/grid";
 import { CAROUSEL_SWAP } from "@/lib/tutorials/carouselSwap";
 import { TOOL_NAME, toolId } from "@/lib/studio/tools";
 import { CHARACTER_SWAP_VIDEO, VIDEO_PRICES, swapPartUsd } from "@/lib/characterSwap/video";
@@ -152,7 +153,7 @@ export function SwapDetail({ kind }: { kind: EngineKindOf }) {
 }
 
 /** CB2: the Carousel's detail in the right pane — what goes in, what one press runs (the read once, then one Nano Banana 2
- *  edit per slide), the positions it offers */
+ *  edit per slide; CB4: the Grid — one 4K picture per grid, cut in four), the positions it offers */
 export function CarouselDetail() {
   return (
     <>
@@ -185,8 +186,20 @@ export function CarouselDetail() {
           </span>
         </span>
       </div>
+      <div className="bp-mrow vp-ver cs-step">
+        <ExtraMark row={{ custom: false, icon: Icon.image(14) }} />
+        <span className="tx">
+          <span className="n">The Grid · one picture, cut in four</span>
+          <span className="vp-chips">
+            <span className="md">{CAROUSEL_SLIDE_MODEL} · 4K · 3:4</span>
+            <span className="vp-chip price">${CAROUSEL_GRID_USD} a grid</span>
+          </span>
+        </span>
+      </div>
       <div className="bp-mgrp">Positions</div>
-      <p className="vp-note cb-pnote">{CAROUSEL_STYLES.map((s) => STYLE_COPY[s].name).join(" · ")}. Each on or off with its count; 8 slides by default.</p>
+      <p className="vp-note cb-pnote">
+        {[...ENGINE_STYLES.map((s) => STYLE_COPY[s].name), GRID_COPY.name].join(" · ")}. Each on or off with its count; 12 slides by default (a grid makes four).
+      </p>
       <p className="vp-note">{CAROUSEL_WORDS.paneHow}</p>
     </>
   );

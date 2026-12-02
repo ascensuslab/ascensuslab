@@ -5,17 +5,30 @@
 // one Nano Banana 2 edit per slide, all at once (CP1), a slide the filter declines sent again once. The scripts' code is
 // in the open (./scripts/carousel/*.js); the inputs are version 2's, key for key.
 //   who (character) → reading → read "Read the photo" (llm) → plan → edit (model Nano Banana 2, map)
+// Version 4 (CB4, 2026-12-02 — the owner's 2×2 grid, docs/carousel/C-grid-2x2.md): two more inputs, `grid` (grids of
+// four, 0–3; 0 = none, the default) and `bust` (her "Bust, clothes grey" extra), and the grid's branch, skipped (`when`)
+// without a grid: gridRefs (character: her face and that extra) → gridReading (script: the pictures and the reading
+// request) → gridRead "Read for the grid" (llm, Gemini 3.8 Flash at 0.4, strict "grid_reading") → gridPlan (script: the
+// grid prompt, one item per grid) → grid (model Nano Banana 2 at 4k, 3:4, map) → split (media: the grids, each cut into
+// its four panels — a plain crop, lossless PNGs; four per grid in order). The slides' branch is skipped (`when`) for a plan with no style (Grid
+// alone). Every grid step skips on a failure (onError: skip), so the slides made stay. The slides keep 1k (one place:
+// this outline, the recipe's SETTINGS, lib/atlas nanoEditRequestBody); only the grid is 4k (src/lib/carousel/grid.ts).
 import { MODELS } from "@/lib/llm-models";
+import { GRID_ASPECT, GRID_MAX, GRID_MODEL, GRID_RESOLUTION } from "@/lib/carousel/grid";
 import { READ_TEMPERATURE } from "@/lib/carousel/read";
 import { MAX_CAROUSEL_SLIDES } from "@/lib/carousel/types";
 import type { WorkflowDefinition } from "@/lib/workflows/types";
 import { SCRIPTS } from "./scripts.generated";
 
+/** the slides' branch runs for a plan with a style; the grid's for a grid counted (CB4) */
+const STYLED = "$inputs.plan.styles";
+const GRIDS = "$inputs.grid";
+
 export const definition: WorkflowDefinition = {
   name: "Carousel · Nano Banana",
   slug: "carousel",
-  version: 3,
-  description: "Today's Carousel bar, raw: a photo, a character's face, a plan of styles and counts — the reading request built by a script, the photo read once by Gemini 3.8 Flash (its cost on the first slide's row), one prompt per slide planned by a script, then one edit per slide on the Nano Banana 2 model, all at once (a slide its filter declines is sent again once).",
+  version: 4,
+  description: "Today's Carousel bar, raw: a photo, a character's face, a plan of styles and counts — the reading request built by a script, the photo read once by Gemini 3.8 Flash (its cost on the first slide's row), one prompt per slide planned by a script, then one edit per slide on the Nano Banana 2 model, all at once (a slide its filter declines is sent again once). With grids: the photo read once more for the owner's 2×2 grid, one Nano Banana 2 call at 4K per grid with her picture, her face and her bust picture, each grid cut into its four panels (four slides).",
   inputs: [
     { key: "photo", type: "image", widget: "photo", label: "Photo", required: true },
     { key: "characterId", type: "character", widget: "character", label: "Character", required: true, roles: ["face"] },
@@ -24,6 +37,8 @@ export const definition: WorkflowDefinition = {
       key: "plan", type: "json", widget: "plan", label: "Plan", default: { styles: ["now", "big", "moment", "pro"], perStyle: 2 },
       note: "styles now ≤ 2 · big · moment · pro · angle · spot · prop, each × 1–6 (perStyle, or counts per style)",
     },
+    { key: "grid", type: "number", widget: "number", label: "Grids", default: 0, min: 0, max: GRID_MAX, note: "2×2 grids at 4K, 0–3: each one call cut into four slides" },
+    { key: "bust", type: "asset", widget: "extra", label: "Bust", note: "her “Bust, clothes grey” extra (an id) — the grid's third picture" },
   ],
   steps: [
     {
@@ -32,6 +47,7 @@ export const definition: WorkflowDefinition = {
     },
     {
       key: "reading", kind: "script", title: "Build the reading",
+      when: STYLED,
       with: {
         code: SCRIPTS["carousel/reading"],
         ports: {
@@ -47,6 +63,7 @@ export const definition: WorkflowDefinition = {
     },
     {
       key: "read", kind: "llm", title: "Read the photo",
+      when: STYLED,
       with: {
         model: MODELS.carouselRead,
         parts: "$steps.reading.outputs.parts",
@@ -58,6 +75,7 @@ export const definition: WorkflowDefinition = {
     },
     {
       key: "plan", kind: "script", title: "Plan the slides",
+      when: STYLED,
       with: {
         code: SCRIPTS["carousel/plan"],
         ports: {
@@ -81,6 +99,7 @@ export const definition: WorkflowDefinition = {
     },
     {
       key: "edit", kind: "model", title: "Nano Banana 2",
+      when: STYLED,
       map: "$steps.plan.outputs.slides",
       expect: "$inputs.plan",
       with: {
@@ -104,9 +123,89 @@ export const definition: WorkflowDefinition = {
       // CP1 (2026-11-29, Bartolic: "it needs to run all of them at once"): every slide in flight together
       concurrency: MAX_CAROUSEL_SLIDES,
     },
+    // ── CB4: the 2×2 grid ──
+    {
+      key: "gridRefs", kind: "character", title: "Her bust picture", when: GRIDS,
+      with: { characters: [{ characterId: "$inputs.characterId", refAssets: { face: "$inputs.faceAssetId" }, extras: ["$inputs.bust"] }] },
+      onError: "skip",
+    },
+    {
+      key: "gridReading", kind: "script", title: "The grid's pictures and reading", when: GRIDS,
+      with: {
+        code: SCRIPTS["carousel/grid-reading"],
+        ports: {
+          inputs: [{ key: "photo", type: "image" }, { key: "face", type: "image", optional: true }, { key: "extras", type: "json", optional: true }],
+          outputs: [{ key: "text", type: "text" }, { key: "parts", type: "json" }, { key: "response_format", type: "json" }, { key: "images", type: "json" }],
+        },
+        photo: "$inputs.photo",
+        face: "$steps.gridRefs.outputs.job.characters[0].face.url",
+        extras: "$steps.gridRefs.outputs.extras",
+      },
+      onError: "skip",
+    },
+    {
+      // each grid step after the pictures runs on the step before it: her bust missing → the pictures step says why,
+      // and the paid reading, the grid and the cut are never sent
+      key: "gridRead", kind: "llm", title: "Read for the grid", when: "$steps.gridReading.outputs.parts",
+      with: {
+        model: MODELS.carouselRead,
+        parts: "$steps.gridReading.outputs.parts",
+        temperature: READ_TEMPERATURE,
+        response_format: "$steps.gridReading.outputs.response_format",
+        usdOnRow: true,
+      },
+      retry: { on: "transient", times: 1 },
+      onError: "skip",
+    },
+    {
+      key: "gridPlan", kind: "script", title: "Write the grid's prompt", when: "$steps.gridRead.outputs.json",
+      with: {
+        code: SCRIPTS["carousel/grid-prompt"],
+        ports: {
+          inputs: [{ key: "answer", type: "json" }, { key: "grid", type: "number" }, { key: "images", type: "json" }, { key: "usd", type: "number", optional: true }],
+          outputs: [{ key: "grids", type: "json" }, { key: "prompt", type: "text" }, { key: "reading", type: "json" }],
+        },
+        answer: "$steps.gridRead.outputs.json",
+        grid: "$inputs.grid",
+        images: "$steps.gridReading.outputs.images",
+        usd: "$steps.gridRead.outputs.usd",
+      },
+      onError: "skip",
+    },
+    {
+      key: "grid", kind: "model", title: "Nano Banana 2 · 4K grid", when: "$steps.gridPlan.outputs.grids",
+      map: "$steps.gridPlan.outputs.grids",
+      expect: "$inputs.grid",
+      with: {
+        model: GRID_MODEL,
+        prompt: "$item.prompt",
+        images: "$item.images",
+        resolution: GRID_RESOLUTION,
+        aspect_ratio: GRID_ASPECT,
+        seed: -1,
+        top_p: 0.95,
+        temperature: 1,
+        thinking_level: "default",
+        enable_web_search: false,
+        characterId: "$inputs.characterId",
+        analysisUsd: "$item.analysisUsd",
+      },
+      // as a slide: a declined or out-of-time grid sent again once; one that still fails is left out
+      retry: { on: ["declined", "transient"], times: 1 },
+      timeoutS: 5400,
+      onError: "skip",
+      concurrency: GRID_MAX,
+    },
+    {
+      key: "split", kind: "media", title: "Cut the grids into four", when: "$steps.grid.outputs.image",
+      with: { op: "split", grids: "$steps.grid.outputs.image" },
+      onError: "skip",
+    },
   ],
   outputs: [
     { key: "slides", from: "$steps.edit.outputs.image" },
     { key: "original", from: "$inputs.photo" },
+    { key: "grids", from: "$steps.grid.outputs.image" },
+    { key: "gridSlides", from: "$steps.split.outputs.urls" },
   ],
 };

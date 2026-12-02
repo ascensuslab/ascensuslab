@@ -374,6 +374,25 @@ Every model call of a system workflow is ONE `llm` step whose fields are the req
   the slides" (one prompt per slide: the fixed bases + the photo's facts + the slide's pose; which pictures each edit takes)
   → `edit` · model · "Nano Banana 2" (`google/nano-banana-2/edit-developer`, map over the slides, 4 at a time, a declined
   slide sent again once, onError skip). Outputs `slides` · `original`.
+  **CB4 (2026-12-02, version 4 — the owner's 2×2 grid, `docs/carousel/C-grid-2x2.md` = `src/lib/carousel/grid.ts`):**
+  inputs + `grid` (number 0–3, default 0) and `bust` (her "Bust, clothes grey" extra's id); the four steps above run
+  `when: $inputs.plan.styles` (a plan with no style = the Grid alone); then the grid's branch — `gridRefs` · character ·
+  "Her bust picture" (her face + `extras: [$inputs.bust]`; `when: $inputs.grid`) → `gridReading` · script · "The grid's
+  pictures and reading" (the reader prompt + the photo at 1536, strict `grid_reading`, the pictures [photo, face, bust];
+  no bust → refused with words; `when: $inputs.grid`) → `gridRead` · llm · "Read for the grid" (Gemini 3.8 Flash, 0.4,
+  usdOnRow; `when: $steps.gridReading.outputs.parts`) → `gridPlan` · script · "Write the grid's prompt" (the grid prompt
+  filled in, one item per grid; outputs `grids` · `prompt` · `reading` — the run view's; `when: $steps.gridRead.outputs.json`)
+  → `grid` · model · "Nano Banana 2 · 4K grid" (map over the grids, `expect: $inputs.grid`, 4k, 3:4, seed −1, ≤ 3 at once,
+  declined / transient once more; `when: $steps.gridPlan.outputs.grids`) → `split` · media · "Cut the grids into four"
+  (`op: "split"`; `when: $steps.grid.outputs.image`). Every grid step `onError: skip` (the slides made stay); a step after
+  one skipped is skipped by its `when`, so nothing paid follows a refusal. Outputs + `grids` · `gridSlides`.
+- **The media node** (`nodes/media.ts`, on the worker; free, no provider call; ops trim · frame · export · room · clean ·
+  split). **`split`** (CB4): `grids` = a list of pictures on our storage (null = a grid not made → four nulls); each is cut
+  by `lib/carousel/grid.ts gridCrops` into its four panels in slide order TL · TR · BL · BR — width floor(W/2), height
+  floor(H/2), the right / bottom panels flush with the far edge (an odd middle column / row left out; 3584×4800 → 4 ×
+  1792×2400) — with sharp `extract`, each saved as a **lossless PNG** (ICC profile kept, no colour conversion, no resize),
+  uploaded to `uploads/<user>/grid-<run>-<step>-<attempt>-<g>-<k>.png`. Outputs `urls` (four per grid, in order), `url`
+  (the first made), `width` / `height`. No grid made, or a picture under 16 px → fails with words.
 - **Image · Edit** (`builtin:image-edit`, version 2 since EX1 — AR2, 2026-10-24; `builtins/imageEdit.ts`): the Studio's Image mode on an
   edit model (Nano Banana 2 · Grok Imagine Image 2.0 · GPT Image 2 — `src/lib/imageEdit/models.ts`, on the user's key). Inputs
   photo · characterId · refAssets (the picture per slot — any of hers; every slot a choice, the face too: null = not sent) ·

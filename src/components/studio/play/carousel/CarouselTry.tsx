@@ -14,6 +14,8 @@
 // focus view: the grid · Download (that file) · Original.
 // CarouselTile: its tile in Your tries (the first made slide; while it is made, her picture at half opacity with the share
 // of slides made; the count of slides top left).
+// CB4: a run with grids shows each grid's four slides after the styles' ("Grid 1 · 1/4", the grid reading's shot as the
+// title's sentence), in the grid, the focus view and the zip alike; the made-with words name the 4K grid.
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { DownloadButton, Icon } from "@/components/blueprints/bits";
@@ -91,7 +93,7 @@ export default function CarouselTry({ no, view, characterName, when, onAgain, on
   const reading = !!view && running && (r.read === "waiting" || r.read === "reading");
   const wholeFailed = r.status === "failed" && r.made === 0 && (r.read === "failed" || !r.slides.length);
   const made = r.slides.filter((s) => s.state === "made");
-  const madeWith = `Made with ${CAROUSEL_SLIDE_MODEL} · 1K · 3:4${characterName ? ` · ${characterName}'s face` : ""}`;
+  const madeWith = `Made with ${CAROUSEL_SLIDE_MODEL} · 1K · 3:4${r.grids ? ` · the grid at 4K, cut in four` : ""}${characterName ? ` · ${characterName}'s face` : ""}`;
 
   const show = (i: number) => {
     setFocus(i);

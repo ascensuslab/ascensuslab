@@ -662,7 +662,16 @@ function recipeVsGraph(tag: string, dbB: FakeDb, logB: Log, dbC: FakeDb, logC: L
   const bag = (l: Log) => ["uploads", "llm", "submits", "runpod", "unknown"].map((k) => (l[k as keyof Log] as unknown[]).map((x) => JSON.stringify(norm(x, ids))).sort());
   check(`${t}: WIRE every upload, LLM request, submit and RunPod body = the graph runner's, byte for byte`, same(bag(logB), bag(logC)),
     bag(logB).map((x, i) => [x.length, bag(logC)[i].length]));
-  const steps = (db: FakeDb) => db.tables.workflow_steps.filter((x) => x.run_id === runId).sort((x, y) => (x.id < y.id ? -1 : 1)) as Any[];
+  // CB4 (2026-12-02): the graph runner's record is the Carousel's version 3; version 4 adds the grid's branch, which a run
+  // without a grid skips — its six rows (all skipped, nothing sent) are checked here and left out of the comparison
+  const added = slug === "carousel" ? CAROUSEL_GRID_STEPS : [];
+  if (added.length) {
+    const rowsAdded = dbC.tables.workflow_steps.filter((x) => x.run_id === runId && added.includes(x.key)) as Any[];
+    check(`${t}: CB4 the grid's six steps (no grid in this run) — each skipped, nothing sent, no row`,
+      rowsAdded.length === added.length && rowsAdded.every((x) => x.status === "skipped" && !x.generation_id && !x.generation_ids && x.attempt === 0),
+      rowsAdded.map((x) => [x.key, x.status, x.attempt]));
+  }
+  const steps = (db: FakeDb) => db.tables.workflow_steps.filter((x) => x.run_id === runId && !(db === dbC && added.includes(x.key))).sort((x, y) => (x.id < y.id ? -1 : 1)) as Any[];
   const declared = (row: Any, side: "inputs" | "outputs") => (row.kind === "script" ? (specOfDef(slug, row.key)?.with?.ports?.[side] ?? null)?.map((p: Any) => p.key) ?? null : null);
   const pick = (v: Any, keys: string[] | null) => (keys && isObj(v) ? Object.fromEntries(keys.map((k) => [k, v[k] ?? null])) : (v ?? null));
   const view = (row: Any) => ({
@@ -678,12 +687,22 @@ function recipeVsGraph(tag: string, dbB: FakeDb, logB: Log, dbC: FakeDb, logC: L
   const rows = (db: FakeDb) => gens(db).map((g) => norm(g, ids)).sort((x, y) => (JSON.stringify(x) < JSON.stringify(y) ? -1 : 1));
   check(`${t}: every generations row = the graph runner's (ids and times aside)`, deq(rows(dbB), rows(dbC)), { b: gens(dbB).length, c: gens(dbC).length });
   const rb = runOf(dbB, runId);
-  const rc = runOf(dbC, runId);
+  const rc0 = runOf(dbC, runId);
+  // CB4: version 4's run — minus the grid's six skipped steps in its counts, and its grid outputs (null without a grid)
+  const rc = added.length
+    ? {
+      ...rc0,
+      counts: rc0.counts ? { ...rc0.counts, steps: rc0.counts.steps - added.length, skipped: rc0.counts.skipped - added.length } : rc0.counts,
+      outputs: rc0.outputs && rc0.outputs.grids === null && rc0.outputs.gridSlides === null ? Object.fromEntries(Object.entries(rc0.outputs).filter(([k]) => k !== "grids" && k !== "gridSlides")) : rc0.outputs,
+    }
+    : rc0;
   check(`${t}: the run — ${rb.status}, the same error, outputs, step counts and cost; stamped`,
     cRun.outcome === rb.status && rc.status === rb.status && rc.error === (rb.error ? String(rb.error).replace(/^(Step "[^"]+": )Script: ([\s\S]*) \(line \d+\)$/, "$1$2") : rb.error) && deq(norm(rc.outputs, ids), norm(rb.outputs, ids)) && deq(rc.counts, rb.counts) &&
     r6(rc.cost.paidUsd) === r6(rb.cost.paidUsd) && r6(rc.cost.llmUsd) === r6(rb.cost.llmUsd) && rc.params.recipe === slug,
     { outcome: cRun.outcome, b: [rb.status, rb.error, rb.counts, rb.cost], c: [rc.status, rc.error, rc.counts, rc.cost] });
 }
+/** CB4: the Carousel's version-4 grid branch (src/lib/workflows/builtins/carousel.ts) */
+const CAROUSEL_GRID_STEPS = ["gridRefs", "gridReading", "gridRead", "gridPlan", "grid", "split"];
 const specOfDef = (slug: string, key: string) => Object.values(BUILTINS).find((d) => d.slug === slug)?.steps.find((s) => s.key === key) as Any;
 /** the provider says the row's prediction is done / failed (the Atlas webhook) — the REAL settle (and, for a stamped
  *  row, the hook) */
@@ -1714,8 +1733,9 @@ section = "C";
   await carouselCase({ name: "026-1", faceVisible: "full", declines: {} });
   await carouselCase({ name: "026-1 · the face hidden", faceVisible: "hidden", declines: {} });
   await carouselCase({ name: "026-1 · slide 1 declined once, slide 5 twice", faceVisible: "full", declines: { 1: 1, 5: 2 } });
-  check("the Carousel template is the raw one: character → script → llm → script → model (map, every slide at once — CP1, declined or out of time → once more (E1), a failed slide skipped; version 3)",
-    same(BUILTINS.carousel.steps.map((s) => s.kind), ["character", "script", "llm", "script", "model"]) && BUILTINS.carousel.version === 3 &&
+  check("the Carousel template is the raw one: character → script → llm → script → model (map, every slide at once — CP1, declined or out of time → once more (E1), a failed slide skipped); CB4 version 4: + the grid's character → script → llm → script → model → media",
+    same(BUILTINS.carousel.steps.map((s) => s.kind), ["character", "script", "llm", "script", "model", "character", "script", "llm", "script", "model", "media"]) && BUILTINS.carousel.version === 4 &&
+    same(BUILTINS.carousel.steps.slice(5).map((s) => s.key), CAROUSEL_GRID_STEPS) &&
     same(BUILTINS.carousel.steps[4].retry, { on: ["declined", "transient"], times: 1 }) && BUILTINS.carousel.steps[4].concurrency === 38 && BUILTINS.carousel.steps[4].onError === "skip");
 
   {
@@ -1904,6 +1924,146 @@ section = "R";
       kids().every((k) => k.status === "done") && parent.status === "done" && parent.counts?.itemsDone === 2 &&
       Array.isArray(parent.outputs?.items) && parent.outputs.items.length === 2 && parent.outputs.items.every((x: Any) => typeof x?.image === "string"),
       { early, outcome, seen, outs, kids: kids().map((k) => [k.status, k.error]), parent: [parent.status, parent.error, parent.outputs, parent.counts] });
+  }
+}
+
+// ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+// G. CB4 (2026-12-02) — the Carousel's 2×2 grid branch, outline ↔ recipe: no graph runner records version 4, so the
+//    recipe runs with stand-in providers (the character, the two readings, the model, the split answering from fixtures;
+//    every script REAL) and each step row's fields are held to the OUTLINE's `with` resolved on the run's own rows (its
+//    inputs, the outputs of the steps before it, a map child's $item) — what the graph runner would have sent; every
+//    `when` decides as the outline says
+// ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+section = "G";
+{
+  const { resolveValue, whenValue } = await import("@/lib/workflows/resolve");
+  const { GRID_READER, gridPrompt, checkGridReading } = await import("@/lib/carousel/grid");
+  const sample = JSON.parse(readFileSync(join(FIX, "workflows", "parity", "carousel-026-1.reading.json"), "utf8")) as { analysis: Obj; poses: Obj };
+  const GRID_ANSWER = {
+    shot: "photo taken by someone else", place: "hotel bathroom with a freestanding tub", framing: "three-quarter body, camera at chest height.",
+    keep: ["white ribbed tank top", "gold hoop earrings", "the marble counter"],
+    shots: [
+      "She sits on the edge of the tub, laughing, one hand in the water; camera low on her left, waist-up.",
+      "She leans toward the mirror fixing her lipstick; camera behind her right shoulder, chest-up close shot.",
+      "She wraps a towel round her shoulders by the window, looking back; camera at the door, three-quarter body.",
+      "Close-up: chin on her hand at the counter, a slow smile into the lens; camera at eye level, head-and-shoulders.",
+    ],
+  };
+  const FACE_G = own(`characters/${UID}/${PEOPLE[0].id}/refs/face.png`);
+  const BUST_G = own(`characters/${UID}/${PEOPLE[0].id}/refs/bust-grey.png`);
+  const PHOTO_G = own(`uploads/${UID}/her.png`);
+  const BUST_ID = idOf("b0b0b0b0", 1);
+  const llmAnswer = (text: string) => ({ ok: true as const, outputs: { text, json: JSON.parse(text), usd: 0.004, model: "google/gemini-3.8-flash", request: { stand: "in" }, response: { content: text } }, usd: 0 });
+  const standG = (bust: boolean): Any => ({
+    ...registry,
+    character: {
+      ...registry.character,
+      start: async (_c: unknown, w: Any) => ({
+        ok: true,
+        outputs: {
+          job: { characters: [{ name: "Ana", gender: "woman", face: { url: FACE_G } }] }, characterId: PEOPLE[0].id,
+          extras: bust && (w.characters?.[0]?.extras ?? []).includes(BUST_ID) ? [{ url: BUST_G, label: "Bust, clothes grey", assetId: BUST_ID }] : [],
+        },
+        usd: 0,
+      }),
+    },
+    llm: {
+      ...registry.llm,
+      start: async (_c: unknown, w: Any) =>
+        llmAnswer(JSON.stringify(w.response_format?.json_schema?.name === "grid_reading" ? GRID_ANSWER : { ...sample.analysis, face_visible: "full", poses: sample.poses })),
+    },
+    model: { ...registry.model, start: async (c: Any, w: Any) => ({ ok: true, outputs: { image: `${OUT}${c.stepKey}-${w.resolution}-${c.stepId.slice(-6)}.png` }, usd: 0 }) },
+    media: {
+      ...registry.media,
+      start: async (_c: unknown, w: Any) => ({
+        ok: true,
+        outputs: { urls: (w.grids as (string | null)[]).flatMap((g) => (g ? [1, 2, 3, 4].map((n) => `${g.replace(/\.png$/, "")}-${n}.png`) : [null, null, null, null])), width: 1792, height: 2400 },
+        usd: 0,
+      }),
+    },
+  });
+  const C = BUILTINS.carousel;
+  const PLAN_G = { styles: ["now", "pro"], perStyle: 1 };
+  /** each row's fields = the outline's `with` resolved on the run's rows (a script: its declared input ports) */
+  const fieldsHeld = (db: FakeDb, runId: string): string[] => {
+    const run = runOf(db, runId);
+    const rows = db.tables.workflow_steps.filter((x) => x.run_id === runId) as Any[];
+    const scope = { inputs: run.inputs, steps: Object.fromEntries(rows.filter((r) => r.map_index === null).map((r) => [r.key, { outputs: r.outputs ?? null }])), run: { id: runId } };
+    const bad: string[] = [];
+    for (const s of C.steps) {
+      const top = rows.find((r) => r.key === s.key && r.map_index === null);
+      const runs = s.when === undefined || whenValue(s.when, scope as Any);
+      if (!top || (top.status === "skipped") === runs) bad.push(`${s.key}: ${top?.status} though its when says ${runs}`);
+      if (!top || top.status !== "done") continue;
+      const pick = (v: Any) => (s.kind === "script" ? Object.fromEntries(((s.with.ports as Any).inputs as Any[]).map((p) => [p.key, v[p.key] ?? null])) : v);
+      if (s.map === undefined) {
+        const want = pick(resolveValue(s.with, scope as Any) as Any);
+        if (!deq(top.inputs, want)) bad.push(`${s.key}: ${JSON.stringify(top.inputs).slice(0, 160)} ≠ ${JSON.stringify(want).slice(0, 160)}`);
+        continue;
+      }
+      const items = resolveValue(s.map, scope as Any) as unknown[];
+      const kids = rows.filter((r) => r.key === s.key && r.map_index !== null).sort((a, b) => a.map_index - b.map_index);
+      if (!deq(top.inputs?.items, items) || kids.length !== items.length) bad.push(`${s.key}: the items differ`);
+      kids.forEach((k, i) => {
+        const want = resolveValue(s.with, { ...(scope as Any), item: items[i] });
+        if (!deq(k.inputs, want)) bad.push(`${s.key}[${i}]: ${JSON.stringify(k.inputs).slice(0, 160)} ≠ ${JSON.stringify(want).slice(0, 160)}`);
+      });
+    }
+    return bad;
+  };
+  const statuses = (db: FakeDb, id: string) => Object.fromEntries(C.steps.map((s) => [s.key, stepOf(db, id, s.key)?.status]));
+
+  // (1) the slides and two grids
+  {
+    const id = idOf("7ec17e07", 1);
+    const db = freshDb();
+    const r = await runRecipePath(db, "carousel", C, { photo: PHOTO_G, characterId: PEOPLE[0].id, faceAssetId: null, plan: PLAN_G, grid: 2, bust: BUST_ID }, id, async () => undefined, standG(true));
+    const run = runOf(db, id);
+    check("CB4 a plan + 2 grids: the run is done; every step of both branches done", r.outcome === "done" && run.status === "done" && Object.values(statuses(db, id)).every((x) => x === "done"),
+      { outcome: r.outcome, error: run.error, steps: statuses(db, id) });
+    const bad = fieldsHeld(db, id);
+    check("CB4 a plan + 2 grids: OUTLINE ↔ RECIPE — every step's fields (a map child's too) = the outline's `with` resolved on the run's rows; each `when` as the outline says", bad.length === 0, bad);
+    const ask = stepOf(db, id, "gridReading").outputs;
+    const read = stepOf(db, id, "gridRead");
+    check("CB4 the grid's reading: the owner's reader prompt + her picture at 1536, strict grid_reading; the pictures [her picture, her face, her bust extra]",
+      same(ask?.parts, [{ text: GRID_READER }, { file: PHOTO_G, kind: "image", image: { edge: 1536 } }]) && ask?.response_format?.json_schema?.name === "grid_reading" &&
+      same(ask?.images, [PHOTO_G, FACE_G, BUST_G]) && read.inputs?.temperature === 0.4 && read.inputs?.model === "google/gemini-3.8-flash", { ask, read: read.inputs });
+    const plan = stepOf(db, id, "gridPlan").outputs;
+    const want = gridPrompt((checkGridReading(GRID_ANSWER) as Any).reading);
+    const kids = kidsOf(db, id, "grid");
+    check("CB4 the grid's prompt (the step's output, for the run view) = grid.ts gridPrompt(the reading); one item per grid, the reading's cost on grid 1 only; each call 4k, 3:4, seed -1, the three pictures",
+      plan?.prompt === want && plan?.grids?.length === 2 && plan.grids.every((g: Any) => g.prompt === want && same(g.images, [PHOTO_G, FACE_G, BUST_G])) &&
+      plan.grids[0].analysisUsd === 0.004 && plan.grids[1].analysisUsd === null && same(plan.reading?.shots, GRID_ANSWER.shots) &&
+      kids.length === 2 && kids.every((k: Any) => k.inputs.resolution === "4k" && k.inputs.aspect_ratio === "3:4" && k.inputs.seed === -1 && k.inputs.prompt === want),
+      { plan, kids: kids.map((k: Any) => k.inputs) });
+    const edits = kidsOf(db, id, "edit");
+    check("CB4 the slides unchanged: 1k, their own prompts (2 slides: now 1, pro 1)", edits.length === 2 && edits.every((k: Any) => k.inputs.resolution === "1k" && k.inputs.prompt !== want));
+    const gridImgs = kids.map((k: Any) => k.outputs?.image);
+    check("CB4 the run's outputs: the slides, the original, the two grids, and the grids' slides (four per grid, in order)",
+      same(run.outputs?.grids, gridImgs) && run.outputs?.gridSlides?.length === 8 && run.outputs.gridSlides[0] === gridImgs[0].replace(/\.png$/, "-1.png") &&
+      run.outputs.gridSlides[7] === gridImgs[1].replace(/\.png$/, "-4.png") && run.outputs?.slides?.length === 2 && run.outputs?.original === PHOTO_G, run.outputs);
+  }
+  // (2) Grid alone (a plan with no style)
+  {
+    const id = idOf("7ec17e07", 2);
+    const db = freshDb();
+    const r = await runRecipePath(db, "carousel", C, { photo: PHOTO_G, characterId: PEOPLE[0].id, plan: { styles: [], perStyle: 2 }, grid: 1, bust: BUST_ID }, id, async () => undefined, standG(true));
+    const st = statuses(db, id);
+    check("CB4 Grid alone: the slides' reading, plan and edits skipped (their `when`), the grid's branch done; the run done with four grid slides",
+      r.outcome === "done" && ["reading", "read", "plan", "edit"].every((k) => st[k] === "skipped") && CAROUSEL_GRID_STEPS.every((k) => st[k] === "done") &&
+      runOf(db, id).outputs?.slides === null && runOf(db, id).outputs?.gridSlides?.length === 4, { st, out: runOf(db, id).outputs });
+    check("CB4 Grid alone: OUTLINE ↔ RECIPE", fieldsHeld(db, id).length === 0, fieldsHeld(db, id));
+  }
+  // (3) a grid without her bust picture: refused before the grid's reading is paid; the slides go on
+  {
+    const id = idOf("7ec17e07", 3);
+    const db = freshDb();
+    const r = await runRecipePath(db, "carousel", C, { photo: PHOTO_G, characterId: PEOPLE[0].id, plan: PLAN_G, grid: 1 }, id, async () => undefined, standG(false));
+    const st = statuses(db, id);
+    check("CB4 no bust picture: the grid's pictures step says why and skips; the paid reading and the grid are never sent (skipped); the slides made; the run done",
+      r.outcome === "done" && st.gridRefs === "done" && st.gridReading === "skipped" && /needs her “Bust, clothes grey” picture/.test(stepOf(db, id, "gridReading").error ?? "") &&
+      st.gridRead === "skipped" && stepOf(db, id, "gridRead").attempt === 0 && st.grid === "skipped" && kidsOf(db, id, "grid").length === 0 && st.split === "skipped" && st.edit === "done" &&
+      runOf(db, id).outputs?.grids === null, { st, why: stepOf(db, id, "gridReading").error, read: [stepOf(db, id, "gridRead").error, stepOf(db, id, "gridRead").attempt] });
   }
 }
 

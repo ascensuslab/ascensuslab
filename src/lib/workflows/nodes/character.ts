@@ -118,10 +118,12 @@ export function readPicks(v: unknown, fallbackId?: string | null): { ok: true; p
       pick.refAssets = r;
     }
     if (item.extras !== undefined && item.extras !== null) {
-      if (!Array.isArray(item.extras) || !item.extras.every((x) => typeof x === "string" && x.trim())) {
+      // CB4: an empty entry (an optional input left empty — the Carousel's `bust`) is no extra
+      const given = Array.isArray(item.extras) ? item.extras.filter((x) => x !== null && x !== "") : null;
+      if (!given || !given.every((x) => typeof x === "string" && x.trim())) {
         return { ok: false, error: `characters[${i}].extras must be a list of her extra pictures' ids.` };
       }
-      const ids = [...new Set((item.extras as string[]).map((x) => x.trim()))];
+      const ids = [...new Set((given as string[]).map((x) => x.trim()))];
       if (ids.length > PERSON_EXTRAS_MAX) return { ok: false, error: `characters[${i}].extras: at most ${PERSON_EXTRAS_MAX} of her extras.` };
       if (ids.length) pick.extras = ids;
     }

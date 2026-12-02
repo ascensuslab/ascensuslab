@@ -19,7 +19,9 @@
 //             hand-written prompt) → script{final prompt: the appends + the trigger + the answer} → gpu{Qwen 2.1}
 //   carousel  character → script{the reading: ANALYSE + the styles' words, the schema, the slides} → llm "Read the
 //             photo" → script{plan the slides: one prompt per slide, its pictures} → model{Nano Banana 2 edit, map, 4 at
-//             a time, a declined slide sent again once}
+//             a time, a declined slide sent again once}; CB4 (version 4): + the 2×2 grid's branch when grids are counted —
+//             character{her bust picture} → script{the grid's pictures + reading request} → llm "Read for the grid" →
+//             script{the grid prompt, one item per grid} → model{Nano Banana 2 at 4k, map} → media{split: four panels}
 //   E1 (2026-10-12): every llm and paid step retries ONCE on a transient failure (`retry: { on: "transient", times: 1 }`;
 //             the carousel's edits `on: ["declined", "transient"]`) — the definitions' only change since S3
 //   upscale   measure → model{the BytePlus upscaler} (no call to read, no logic around one)
@@ -44,6 +46,8 @@ import vm from "node:vm";
 import { UPSCALE_MODEL, nanoEditRequestBody, upscaleRequestBody } from "@/lib/atlas";
 import { ANALYSIS_SCHEMA_NAME, ANALYSE, BASE_FACE, BASE_HIDDEN, BASE_SCENE, BASE_SCENE_FACE, GEMINI_STYLES, SCENE_RULES, analysisJsonSchema, isPoseStyle, mergedPrompt } from "@/lib/carousel/prompts";
 import { READ_EDGE, READ_TEMPERATURE } from "@/lib/carousel/read";
+import { GRID_BASE, GRID_MAX, GRID_PANELS, GRID_READER, GRID_SCHEMA, GRID_SCHEMA_NAME, gridRequestBody } from "@/lib/carousel/grid";
+import { SWAP_BUST_LABEL } from "@/lib/characterSwap/herBody";
 import { CAROUSEL_WORDS } from "@/lib/carousel/start";
 import { CAROUSEL_STYLES, DEFAULT_PLAN, FACE_VISIBLE, MAX_CAROUSEL_SLIDES, NANO_EDIT_MODEL, NOW_MAX, PER_STYLE, SCENE_STYLES, readCount, readPlan } from "@/lib/carousel/types";
 import { MODELS } from "@/lib/llm-models";
@@ -116,6 +120,8 @@ export const SCRIPT_STEPS: Readonly<Record<ScriptKey, readonly [BuiltinSlug, str
   "image-edit/final": ["image-edit", "final"],
   "carousel/reading": ["carousel", "reading"],
   "carousel/plan": ["carousel", "plan"],
+  "carousel/grid-reading": ["carousel", "gridReading"],
+  "carousel/grid-prompt": ["carousel", "gridPlan"],
   "seedance/plan": ["seedance", "plan"],
   "seedance/transcript-agree": ["seedance", "transcriptAgree"],
   "seedance/transcript-pick": ["seedance", "transcriptPick"],
@@ -305,6 +311,15 @@ const SCRIPT_CONSTANTS: readonly { key: ScriptKey; name: string; want: unknown }
   { key: "carousel/plan", name: "BASE_SCENE_FACE", want: BASE_SCENE_FACE },
   { key: "carousel/plan", name: "BASE_SCENE", want: BASE_SCENE },
   { key: "carousel/plan", name: "SCENE_STYLES", want: SCENE_STYLES },
+  // CB4: the owner's 2×2 grid = src/lib/carousel/grid.ts (docs/carousel/C-grid-2x2.md)
+  { key: "carousel/grid-reading", name: "READER", want: GRID_READER },
+  { key: "carousel/grid-reading", name: "SCHEMA_NAME", want: GRID_SCHEMA_NAME },
+  { key: "carousel/grid-reading", name: "SCHEMA", want: GRID_SCHEMA },
+  { key: "carousel/grid-reading", name: "READ_EDGE", want: READ_EDGE },
+  { key: "carousel/grid-reading", name: "BUST_LABEL", want: SWAP_BUST_LABEL },
+  { key: "carousel/grid-prompt", name: "BASE", want: GRID_BASE },
+  { key: "carousel/grid-prompt", name: "PANELS", want: GRID_PANELS },
+  { key: "carousel/grid-prompt", name: "GRID_MAX", want: GRID_MAX },
   // EX2: the Seedance plan's picture cap = the model's (builtins/seedance.ts)
   { key: "seedance/plan", name: "MAX_IMAGES", want: SEEDANCE_MAX_IMAGES },
 ];
@@ -641,11 +656,27 @@ export function builtinLimitProblems(defs: Defs = BUILTINS): string[] {
     expect(p, "carousel.steps.edit.retry", edit.retry, { on: ["declined", "transient"], times: 1 });
   }
   timeoutAtLeast("carousel", "edit", MODEL_RUN_TIMEOUT_MS / 1000);
+  // CB4: the grid — the template's body (src/lib/carousel/grid.ts gridRequestBody: 4k, 3:4 …), at most GRID_MAX at once,
+  // retried and skipped as a slide is; the `grid` input 0–3 (0 = none: the grid's branch skipped)
+  const grid = stepOf("carousel", "grid");
+  if (grid) {
+    const body = gridRequestBody("", []);
+    expect(p, "carousel.steps.grid.with.model", grid.with.model, body.model);
+    for (const [k, v] of Object.entries(body).filter(([k]) => !["model", "prompt", "images", "enable_sync_mode", "enable_base64_output"].includes(k))) {
+      expect(p, `carousel.steps.grid.with.${k}`, grid.with[k], v);
+    }
+    expect(p, "carousel.steps.grid.concurrency", grid.concurrency, GRID_MAX);
+    expect(p, "carousel.steps.grid.retry", grid.retry, { on: ["declined", "transient"], times: 1 });
+    expect(p, "carousel.steps.grid.onError", grid.onError, "skip");
+  }
+  timeoutAtLeast("carousel", "grid", MODEL_RUN_TIMEOUT_MS / 1000);
+  const gridIn = inputOf("carousel", "grid");
+  if (gridIn) expect(p, "carousel.inputs.grid (type, default, min, max)", [gridIn.type, gridIn.default, gridIn.min, gridIn.max], ["number", 0, 0, GRID_MAX]);
   // E1 (2026-10-12): every llm and paid step retries ONCE on a transient failure (a timeout, an unreachable LLM, the run
   // core's "Ran out of time …" before anything was sent) — never on a refusal or a decline (the carousel's edits: above)
   for (const slug of BUILTIN_SLUGS) {
     for (const s of defs[slug].steps) {
-      if ((s.kind !== "llm" && !registry[s.kind]?.paid) || (slug === "carousel" && s.key === "edit")) continue;
+      if ((s.kind !== "llm" && !registry[s.kind]?.paid) || (slug === "carousel" && (s.key === "edit" || s.key === "grid"))) continue;
       // SD1: Seedance's submit is never retried (docs/SEEDANCE25_HANDOFF.md §3 — a lost answer can still be a billed job)
       if (slug === "seedance" && s.key === "video") continue;
       expect(p, `${slug}.steps.${s.key}.retry`, s.retry, { on: "transient", times: 1 });
@@ -680,6 +711,20 @@ export function builtinLimitProblems(defs: Defs = BUILTINS): string[] {
   if (imageMessage) expect(p, "image.steps.message.with.sheet", imageMessage.with.sheet, composeSystem(BFS_FULLBODY_TEMPLATE).system);
   // carousel/read.ts readPhoto: no system message, 0.4, no reasoning; the text and the format from the reading script
   llmStep("carousel", "read", { model: MODELS.carouselRead, system: undefined, temperature: READ_TEMPERATURE, reasoning: undefined, usdOnRow: true });
+  // CB4: the grid's reading — the same reader, its own prompt and schema (the grid-reading script; checked below)
+  llmStep("carousel", "gridRead", { model: MODELS.carouselRead, system: undefined, temperature: READ_TEMPERATURE, reasoning: undefined, usdOnRow: true });
+  const gridAsk = stepOf("carousel", "gridReading");
+  if (gridAsk && typeof gridAsk.with.code === "string") {
+    const extras = [{ url: "https://storage.example/bust.png", label: SWAP_BUST_LABEL, assetId: "b" }];
+    try {
+      const out = runScriptCode(gridAsk.with.code, { photo: "https://storage.example/photo.jpg", face: "https://storage.example/face.png", extras });
+      expect(p, "carousel.steps.gridReading → parts", out.parts, [{ text: GRID_READER }, { file: "https://storage.example/photo.jpg", kind: "image", image: { edge: READ_EDGE } }]);
+      expect(p, "carousel.steps.gridReading → response_format", out.response_format, format(GRID_SCHEMA_NAME, GRID_SCHEMA));
+      expect(p, "carousel.steps.gridReading → images", out.images, ["https://storage.example/photo.jpg", "https://storage.example/face.png", "https://storage.example/bust.png"]);
+    } catch (e) {
+      p.push(`carousel.steps.gridReading does not run: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
   // the reading script on the default plan = readPhoto's request: mergedPrompt + the photo at 1536 + the strict schema
   const reading = stepOf("carousel", "reading");
   if (reading && typeof reading.with.code === "string") {

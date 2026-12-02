@@ -13,11 +13,19 @@
 // "custom:carousel"). The try shows its slides in plan order ("Pro 2"); Download carousel zips the originals.
 // CB1 (the Character swap per slide, kept as one set) was not it: its runs (model "custom:carousel" WITH a swap stamp)
 // read as Character swap tries (isCarouselRun says no).
+// CB4 (2026-12-02 — the owner: "the Carousel engine's positions are exactly Now, Big, Moment, Pro + Grid"; "keep 1k only
+// the 2x2 is 4k"): the positions are her pose's four (now · big · moment · pro, 1k as before) and the Grid (his 2×2
+// template, lib/carousel/grid.ts: one 4K picture of four new views, cut into four slides; × 1–3 grids). Angle, Spot and
+// Prop are not offered any more (lib/carousel, the MCP and the old runs keep them: an old run's slides still show). The
+// default: the four × 2 + one grid = 12 slides. The grid's third picture is her "Bust, clothes grey" extra: without it
+// Generate says so. The run: builtin:carousel version 4 with { grid, bust } (no grid → the four inputs as before).
 
 import {
-  CAROUSEL_READ_USD, CAROUSEL_STYLES, CAROUSEL_USD_PER_SLIDE, NOW_MAX, PER_STYLE, isCarouselStyle, isDeclinedReason, planSlides, readPlan, withCount,
+  CAROUSEL_READ_USD, CAROUSEL_USD_PER_SLIDE, NOW_MAX, PER_STYLE, isCarouselStyle, isDeclinedReason, planSlides, readPlan, withCount,
   type CarouselPlan, type CarouselStyle,
 } from "@/lib/carousel/types";
+import { CAROUSEL_GRID_USD, GRID_MAX, GRID_READ_USD, GRID_SLIDES } from "@/lib/carousel/grid";
+import { SWAP_BUST_LABEL } from "@/lib/characterSwap/herBody";
 import { CAROUSEL_ENGINE, CAROUSEL_NAME } from "@/lib/studio/characterSwap";
 import type { StudioPic, StudioValue } from "@/lib/studio/play";
 
@@ -41,6 +49,15 @@ export const STYLE_COPY: Readonly<Record<CarouselStyle, { name: string; meaning:
   spot: { name: "Spot", meaning: "She moves to another place in the same room and poses there.", phone: "Another place in the same room." },
   prop: { name: "Prop", meaning: "She uses something from the scene: the foam, a towel, a glass.", phone: "She uses something from the scene." },
 };
+/** CB4: the positions the engine offers — her pose's four, in CR1's order (Angle · Spot · Prop: not offered; STYLE_COPY
+ *  keeps their names for the old runs' slides) */
+export const ENGINE_STYLES = ["now", "big", "moment", "pro"] as const satisfies readonly CarouselStyle[];
+export type EngineStyle = (typeof ENGINE_STYLES)[number];
+/** a position of the bar: one of her pose's four, or the Grid */
+export type CarouselPosition = EngineStyle | "grid";
+export const isEngineStyle = (s: unknown): s is EngineStyle => (ENGINE_STYLES as readonly unknown[]).includes(s);
+/** the Grid's words (the owner's 2×2 template) */
+export const GRID_COPY = { name: "Grid", meaning: "Four new views of the same place, from one 4K picture.", phone: "Four new views, from one 4K picture." } as const;
 export const CAROUSEL_WORDS = {
   name: CAROUSEL_NAME,
   /** the Engine menu's row */
@@ -48,7 +65,7 @@ export const CAROUSEL_WORDS = {
   price: `≈ $${CAROUSEL_USD_PER_SLIDE} a slide`,
   /** the menu's pane */
   paneLine: "Put in a picture of her: a Character swap result or one of her pictures.",
-  paneHow: "Gemini 3.8 Flash reads the picture once and writes one position per slide; Nano Banana 2 makes each slide: her, the same place and light, in that position.",
+  paneHow: "Gemini 3.8 Flash reads the picture once and writes one position per slide; Nano Banana 2 makes each slide: her, the same place and light, in that position. The Grid: Gemini reads it once more and writes four new views; Nano Banana 2 makes them as one 2×2 picture at 4K, cut into four slides.",
   /** the bar */
   picture: "Her picture",
   pictureNote: "a Character swap result or one of hers",
@@ -60,9 +77,14 @@ export const CAROUSEL_WORDS = {
   positions: "Positions",
   poseGroup: "Her pose",
   poseTip: "The camera and her place stay; she moves",
-  sceneGroup: "The scene",
-  sceneTip: "The same shoot and place; the camera and her spot in it move",
-  reset: "Default · 4 × 2",
+  /** CB4: the Grid's own row */
+  gridGroup: "The grid",
+  gridTip: "One 4K picture of four new views of the same place, cut into four slides",
+  gridCount: (n: number) => `× ${n}`,
+  gridSlides: (n: number) => `${n} × 4 slides`,
+  /** the Grid's row when she has no bust picture */
+  noBust: "Needs her “Bust, clothes grey” picture",
+  reset: "Default · 4 × 2 + Grid",
   fewer: "One fewer",
   more: "One more",
   count: (n: number) => (n === 1 ? "1 slide" : `${n} slides`),
@@ -71,58 +93,97 @@ export const CAROUSEL_WORDS = {
   noPicture: "Put her picture in first",
   noFaceBlock: "She has no face picture: add one on her page",
   noStyle: "Pick at least one position",
+  noBustBlock: `The Grid needs her “${SWAP_BUST_LABEL}” picture: add it on her page, or turn the Grid off`,
   foot: (n: number) => `${n === 1 ? "1 slide" : `${n} slides`} · ${CAROUSEL_SLIDE_MODEL}`,
   breakdown: (n: number, rate: string) => `${n} ${n === 1 ? "slide" : "slides"} × ${rate} on your Atlas key, plus the read ≈ $${CAROUSEL_READ_USD} (${CAROUSEL_READ_MODEL})`,
+  /** CB4: the grids' part of the price's words */
+  gridBreakdown: (n: number, rate: string) => `${n} ${n === 1 ? "grid" : "grids"} × ${rate} at 4K (four slides each), plus its read ≈ $${GRID_READ_USD}`,
   /** the empty Output */
   emptyOut: "Pick her, put her picture in the bar, choose the positions, then Generate.",
 } as const;
 
 // ── the positions (the plan) ─────────────────────────────────────────────────────────────────────────────────────────
-/** which styles are on, and each one's count (kept while a style is off) */
-export type PlanState = { on: Record<CarouselStyle, boolean>; counts: Record<CarouselStyle, number> };
-/** DEFAULT_PLAN: now · big · moment · pro × 2 on, the scene styles off */
+/** which of her pose's four are on, each one's count (kept while it is off); CB4: the Grid on / off and its grids (1–3) */
+export type PlanState = { on: Record<EngineStyle, boolean>; counts: Record<EngineStyle, number>; grid: boolean; grids: number };
+/** CB4's default: now · big · moment · pro × 2 + one grid (4 slides) = 12 slides */
 export const DEFAULT_PLAN_STATE: PlanState = {
-  on: { now: true, big: true, moment: true, pro: true, angle: false, spot: false, prop: false },
-  counts: { now: 2, big: 2, moment: 2, pro: 2, angle: 2, spot: 2, prop: 2 },
+  on: { now: true, big: true, moment: true, pro: true },
+  counts: { now: 2, big: 2, moment: 2, pro: 2 },
+  grid: true,
+  grids: 1,
 };
-export const capOf = (s: CarouselStyle): number => (s === "now" ? NOW_MAX : PER_STYLE.max);
-const clamp = (s: CarouselStyle, n: number): number => Math.min(capOf(s), Math.max(PER_STYLE.min, Math.round(Number.isFinite(n) ? n : PER_STYLE.min)));
-export const copyPlanState = (p: PlanState): PlanState => ({ on: { ...p.on }, counts: { ...p.counts } });
-export const togglePlan = (p: PlanState, s: CarouselStyle): PlanState => ({ on: { ...p.on, [s]: !p.on[s] }, counts: { ...p.counts } });
+export const capOf = (s: CarouselPosition): number => (s === "grid" ? GRID_MAX : s === "now" ? NOW_MAX : PER_STYLE.max);
+const clamp = (s: CarouselPosition, n: number): number => Math.min(capOf(s), Math.max(PER_STYLE.min, Math.round(Number.isFinite(n) ? n : PER_STYLE.min)));
+export const copyPlanState = (p: PlanState): PlanState => ({ on: { ...p.on }, counts: { ...p.counts }, grid: p.grid, grids: p.grids });
+export const togglePlan = (p: PlanState, s: CarouselPosition): PlanState =>
+  s === "grid" ? { ...copyPlanState(p), grid: !p.grid } : { ...copyPlanState(p), on: { ...p.on, [s]: !p.on[s] } };
 /** − / + (− fades at 1, + at the cap: a press there changes nothing) */
-export const stepPlan = (p: PlanState, s: CarouselStyle, by: 1 | -1): PlanState => ({ on: { ...p.on }, counts: { ...p.counts, [s]: clamp(s, p.counts[s] + by) } });
+export const stepPlan = (p: PlanState, s: CarouselPosition, by: 1 | -1): PlanState =>
+  s === "grid" ? { ...copyPlanState(p), grids: clamp("grid", p.grids + by) } : { ...copyPlanState(p), counts: { ...p.counts, [s]: clamp(s, p.counts[s] + by) } };
 /** the plan the run takes (types.ts's shape: the styles on in the canonical order, perStyle 2, a count only where a style
- *  differs — withCount's rule); null = every style off */
+ *  differs — withCount's rule); null = every style off (the Grid alone) */
 export function planOf(p: PlanState): CarouselPlan | null {
-  const styles = CAROUSEL_STYLES.filter((s) => p.on[s]);
+  const styles: CarouselStyle[] = ENGINE_STYLES.filter((s) => p.on[s]);
   if (!styles.length) return null;
   let plan: CarouselPlan = { styles, perStyle: 2 };
-  for (const s of styles) plan = withCount(plan, s, p.counts[s]);
+  for (const s of styles) plan = withCount(plan, s, p.counts[s as EngineStyle]);
   return plan;
 }
-/** a run's plan back into the positions — styles off keep the default count */
-export function planStateOf(plan: CarouselPlan | null): PlanState {
+/** the grids the run takes: 0 when the Grid is off */
+export const gridsOf = (p: PlanState): number => (p.grid ? clamp("grid", p.grids) : 0);
+/** a grid count from a run's inputs or the page (0–3; anything else 0). Pure. */
+export const gridCountOf = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.min(GRID_MAX, Math.floor(v))) : 0);
+/** the plan a press with no style sends (the Grid alone): the run's `when` skips the slides' four steps */
+export const NO_STYLES = { styles: [] as CarouselStyle[], perStyle: 2 };
+/** a run's plan and grids back into the positions — what is off keeps the default count; `none` = a run of the Grid
+ *  alone (every style off); the scene styles of an older run are not offered (left out) */
+export function planStateOf(plan: CarouselPlan | null, grids = 0, none = false): PlanState {
   const out = copyPlanState(DEFAULT_PLAN_STATE);
+  out.grid = grids > 0;
+  if (grids > 0) out.grids = clamp("grid", grids);
+  if (none) for (const s of ENGINE_STYLES) out.on[s] = false;
   if (!plan) return out;
-  for (const s of CAROUSEL_STYLES) out.on[s] = plan.styles.includes(s);
-  for (const s of plan.styles) out.counts[s] = clamp(s, plan.counts?.[s] ?? plan.perStyle);
+  for (const s of ENGINE_STYLES) out.on[s] = plan.styles.includes(s);
+  for (const s of plan.styles) if (isEngineStyle(s)) out.counts[s] = clamp(s, plan.counts?.[s] ?? plan.perStyle);
   return out;
 }
 export const isDefaultPlan = (p: PlanState): boolean => JSON.stringify(p) === JSON.stringify(DEFAULT_PLAN_STATE);
+/** the slides a press makes: the styles' + four per grid */
 export const slideCountOf = (p: PlanState): number => {
   const plan = planOf(p);
-  return plan ? planSlides(plan).length : 0;
+  return (plan ? planSlides(plan).length : 0) + gridsOf(p) * GRID_SLIDES;
 };
-export type PositionView = { style: CarouselStyle; name: string; meaning: string; phone: string; on: boolean; n: number; canDec: boolean; canInc: boolean; scene: boolean };
-const SCENE = new Set<CarouselStyle>(["angle", "spot", "prop"]);
-/** the seven rows in CR1's order */
-export function positionsOf(p: PlanState): PositionView[] {
-  return CAROUSEL_STYLES.map((s) => ({
-    style: s, ...STYLE_COPY[s], on: p.on[s], n: p.counts[s], canDec: p.counts[s] > PER_STYLE.min, canInc: p.counts[s] < capOf(s), scene: SCENE.has(s),
-  }));
+export type PositionView = {
+  style: CarouselPosition; name: string; meaning: string; phone: string; on: boolean; n: number; canDec: boolean; canInc: boolean;
+  /** the Grid's row */
+  grid: boolean;
+  /** the stepper's value: "2" (a style's slides), "× 1" (grids) */
+  count: string;
+  /** the Grid without her bust picture: the row's words in place of its line */
+  need: string | null;
+};
+/** the five rows: her pose's four in CR1's order, then the Grid. `bust` = she has her bust picture (the Grid's third;
+ *  the Grid on without it → its `need`). */
+export function positionsOf(p: PlanState, bust = true): PositionView[] {
+  return [
+    ...ENGINE_STYLES.map((s) => ({
+      style: s, ...STYLE_COPY[s], on: p.on[s], n: p.counts[s], canDec: p.counts[s] > PER_STYLE.min, canInc: p.counts[s] < capOf(s), grid: false, count: String(p.counts[s]), need: null,
+    })),
+    {
+      style: "grid" as const, ...GRID_COPY, on: p.grid, n: p.grids, canDec: p.grids > 1, canInc: p.grids < GRID_MAX, grid: true, count: CAROUSEL_WORDS.gridCount(p.grids),
+      need: bust || !p.grid ? null : CAROUSEL_WORDS.noBust,
+    },
+  ];
+}
+/** her bust picture (the Grid's third): her extra labelled “Bust, clothes grey” (no case, no outer spaces); null = none */
+export function bustOf(c: { assets?: { extra?: readonly { id: string; url: string; label?: string | null }[] } } | null | undefined): { id: string; url: string } | null {
+  const a = (c?.assets?.extra ?? []).find((x) => (x.label ?? "").trim().toLowerCase() === SWAP_BUST_LABEL.toLowerCase() && !!x.url);
+  return a ? { id: a.id, url: a.url } : null;
 }
 /** a slide's name: "Pro 2" */
 export const slideTag = (style: string, n: number): string => `${isCarouselStyle(style) ? STYLE_COPY[style].name : style} ${n}`;
+/** a grid's slide: "Grid 1 · 2/4" */
+export const gridSlideTag = (grid: number, panel: number): string => `${GRID_COPY.name} ${grid} · ${panel}/${GRID_SLIDES}`;
 
 // ── the engine's state in the page (draft.settings["custom:carousel"] — values only, so the stored page keeps them) ──
 export type CarouselState = {
@@ -140,9 +201,12 @@ export function carouselStateOf(v: Record<string, StudioValue> | undefined | nul
   const plan = copyPlanState(DEFAULT_PLAN_STATE);
   if (typeof o.styles === "string") {
     const on = new Set(o.styles.split(",").map((x) => x.trim()));
-    for (const s of CAROUSEL_STYLES) plan.on[s] = on.has(s);
+    for (const s of ENGINE_STYLES) plan.on[s] = on.has(s);
   }
-  for (const s of CAROUSEL_STYLES) if (typeof o[s] === "number") plan.counts[s] = clamp(s, o[s] as number);
+  for (const s of ENGINE_STYLES) if (typeof o[s] === "number") plan.counts[s] = clamp(s, o[s] as number);
+  // CB4: a page kept before the Grid has none of its keys → the default (on, one grid)
+  if (typeof o.grid === "boolean") plan.grid = o.grid;
+  if (typeof o.grids === "number") plan.grids = clamp("grid", o.grids);
   return {
     picture: /^https?:\/\//.test(url) ? { url, kind: "image", label: str(o.pictureLabel), from: str(o.pictureFrom) } : null,
     plan,
@@ -151,8 +215,10 @@ export function carouselStateOf(v: Record<string, StudioValue> | undefined | nul
 }
 /** the state → the page's stored values. Pure. */
 export function carouselSettingsOf(s: CarouselState): Record<string, StudioValue> {
-  const out: Record<string, StudioValue> = { styles: CAROUSEL_STYLES.filter((x) => s.plan.on[x]).join(",") };
-  for (const x of CAROUSEL_STYLES) out[x] = s.plan.counts[x];
+  const out: Record<string, StudioValue> = { styles: ENGINE_STYLES.filter((x) => s.plan.on[x]).join(",") };
+  for (const x of ENGINE_STYLES) out[x] = s.plan.counts[x];
+  out.grid = s.plan.grid;
+  out.grids = s.plan.grids;
   if (s.picture) Object.assign(out, { picture: s.picture.url, pictureLabel: s.picture.label, pictureFrom: s.picture.from });
   if (s.face) out.face = s.face;
   return out;
@@ -175,41 +241,58 @@ export function faceThumbsOf(faces: readonly FaceAsset[], selected: string | nul
 }
 
 // ── blocked, the price ───────────────────────────────────────────────────────────────────────────────────────────────
-/** why Generate cannot go; null = it can */
-export function carouselBlocked(o: { characterId: string | null; picture: StudioPic | null; face: string | null; slides: number }): string | null {
+/** why Generate cannot go; null = it can. `slides` = every slide the press makes (the grids' too); CB4: a grid needs her
+ *  bust picture */
+export function carouselBlocked(o: { characterId: string | null; picture: StudioPic | null; face: string | null; slides: number; grids?: number; bust?: string | null }): string | null {
   if (!o.characterId) return CAROUSEL_WORDS.noCharacter;
   if (!o.picture) return CAROUSEL_WORDS.noPicture;
   if (!o.face) return CAROUSEL_WORDS.noFaceBlock;
   if (o.slides <= 0) return CAROUSEL_WORDS.noStyle;
+  if ((o.grids ?? 0) > 0 && !o.bust) return CAROUSEL_WORDS.noBustBlock;
   return null;
 }
-/** a press's price: slides × the slide's rate (the dry run's when it answered, else $0.028) + the read ≈ $0.004
- *  (8 → ≈ $0.23). Pure. */
-export function carouselPriceOf(o: { n: number; rate?: number | null }): { usd: number; rate: number; tip: string } {
+const money = (rate: number) => `$${rate < 0.1 ? rate.toFixed(3).replace(/0$/, "") : rate.toFixed(2)}`;
+/** a press's price: the styles' slides × the slide's rate (the dry run's when it answered, else $0.028) + their read
+ *  ≈ $0.004 (8 → ≈ $0.23); CB4: + grids × the grid's rate (the dry run's, else $0.056 at 4K) + its read ≈ $0.004
+ *  (the default 8 + 1 grid → ≈ $0.29). Pure. */
+export function carouselPriceOf(o: { n: number; rate?: number | null; grids?: number; gridRate?: number | null }): { usd: number; rate: number; gridRate: number; tip: string } {
+  const n = Math.max(0, o.n);
+  const g = Math.max(0, o.grids ?? 0);
   const rate = o.rate && o.rate > 0 ? o.rate : CAROUSEL_USD_PER_SLIDE;
-  const r = `$${rate < 0.1 ? rate.toFixed(3).replace(/0$/, "") : rate.toFixed(2)}`;
-  return { usd: Math.max(0, o.n) * rate + CAROUSEL_READ_USD, rate, tip: CAROUSEL_WORDS.breakdown(Math.max(0, o.n), r) };
+  const gridRate = o.gridRate && o.gridRate > 0 ? o.gridRate : CAROUSEL_GRID_USD;
+  const usd = (n > 0 || g === 0 ? n * rate + CAROUSEL_READ_USD : 0) + (g > 0 ? g * gridRate + GRID_READ_USD : 0);
+  const tip = [n > 0 || g === 0 ? CAROUSEL_WORDS.breakdown(n, money(rate)) : "", g > 0 ? CAROUSEL_WORDS.gridBreakdown(g, money(gridRate)) : ""].filter(Boolean).join("; ");
+  return { usd, rate, gridRate, tip };
 }
+type Estimate = { steps?: readonly { key?: unknown; kind?: unknown; usd?: unknown }[] } | null | undefined;
 /** the dry run's estimate → the per-slide rate (the edit step's usd over the slides it counted); null = not known */
-export function slideRateFromEstimate(est: { steps?: readonly { key?: unknown; kind?: unknown; usd?: unknown }[] } | null | undefined, n: number): number | null {
+export function slideRateFromEstimate(est: Estimate, n: number): number | null {
   const s = (est?.steps ?? []).find((x) => x.key === "edit" || x.kind === "model");
   const usd = typeof s?.usd === "number" ? s.usd : 0;
   return n > 0 && usd > 0 ? Math.round((usd / n) * 1e6) / 1e6 : null;
 }
+/** CB4: the dry run's estimate → a grid's rate (the grid step's usd over the grids it counted); null = not known */
+export function gridRateFromEstimate(est: Estimate, grids: number): number | null {
+  const s = (est?.steps ?? []).find((x) => x.key === "grid");
+  const usd = typeof s?.usd === "number" ? s.usd : 0;
+  return grids > 0 && usd > 0 ? Math.round((usd / grids) * 1e6) / 1e6 : null;
+}
 
 // ── the press ────────────────────────────────────────────────────────────────────────────────────────────────────────
-export type CarouselPress = { picture: StudioPic; characterId: string; faceAssetId: string; plan: CarouselPlan };
+export type CarouselPress = { picture: StudioPic; characterId: string; faceAssetId: string; plan: CarouselPlan | null; grids?: number; bust?: string | null };
 /** ONE run of builtin:carousel (POST /api/workflows/builtin:carousel/run): the four inputs CR1 sent, byte for byte (the
  *  picture on our storage, her, her face's ASSET id, the plan), and the Studio's stamp so it is a try of the Image Studio
- *  (params.source "studio", params.studio: model "custom:carousel", the picture, settings { plan }). Pure. */
+ *  (params.source "studio", params.studio: model "custom:carousel", the picture, settings { plan }). CB4: with grids,
+ *  + { grid: n, bust: her bust extra's ASSET id } (and settings.grid); the Grid alone sends a plan with no style. Pure. */
 export function carouselRunBody(p: CarouselPress, id: string): {
   ref: typeof CAROUSEL_WORKFLOW;
   body: { inputs: Record<string, unknown>; characterId: string; id: string; note: string; studio: Record<string, unknown> };
 } {
+  const grids = gridCountOf(p.grids);
   return {
     ref: CAROUSEL_WORKFLOW,
     body: {
-      inputs: { photo: p.picture.url, characterId: p.characterId, faceAssetId: p.faceAssetId, plan: p.plan },
+      inputs: { photo: p.picture.url, characterId: p.characterId, faceAssetId: p.faceAssetId, plan: p.plan ?? NO_STYLES, ...(grids ? { grid: grids, bust: p.bust ?? null } : {}) },
       characterId: p.characterId,
       id,
       note: `Studio · ${CAROUSEL_NAME}`,
@@ -218,7 +301,7 @@ export function carouselRunBody(p: CarouselPress, id: string): {
         model: CAROUSEL_ENGINE,
         prompt: "",
         pictures: [{ url: p.picture.url, kind: "image", label: p.picture.label, from: p.picture.from }],
-        settings: { plan: p.plan },
+        settings: { plan: p.plan ?? NO_STYLES, ...(grids ? { grid: grids } : {}) },
         characterId: p.characterId,
         template: null,
         edited: false,
@@ -239,10 +322,12 @@ export function carouselOfRun(view: { inputs?: unknown; studio?: unknown }): { s
   if (!/^https?:\/\//.test(url)) return null;
   const pic0 = Array.isArray(st.pictures) && isObj(st.pictures[0]) && str(st.pictures[0].url) === url ? (st.pictures[0] as Obj) : null;
   const plan = readPlan(inputs.plan) ?? (isObj(st.settings) ? readPlan(st.settings.plan) : null);
+  // CB4: its grids (none in a run before the Grid); a run of the Grid alone sent a plan with no style
+  const none = isObj(inputs.plan) && Array.isArray(inputs.plan.styles) && inputs.plan.styles.length === 0;
   return {
     state: {
       picture: { url, kind: "image", label: str(pic0?.label) || "From the run", from: str(pic0?.from) || CAROUSEL_NAME },
-      plan: planStateOf(plan),
+      plan: planStateOf(plan, gridCountOf(inputs.grid), none),
       face: str(inputs.faceAssetId) || null,
     },
     characterId: str(inputs.characterId) || str(st.characterId) || null,
@@ -263,6 +348,8 @@ export type CarouselSlide = {
   /** the slide's original file (made) */
   url: string | null;
   error: string | null;
+  /** CB4: a grid's slide — its grid (1–3), its panel (1–4: TL TR BL BR), the grid's reading not done yet; null = a style's */
+  grid: { n: number; panel: number; reading: boolean } | null;
 };
 export type CarouselRunView = {
   status: "running" | "done" | "failed";
@@ -271,23 +358,37 @@ export type CarouselRunView = {
   photo: string | null;
   characterId: string | null;
   plan: CarouselPlan | null;
+  /** CB4: the grids asked (0–3); their slides follow the styles' in `slides` */
+  grids: number;
   slides: CarouselSlide[];
   made: number;
   error: string | null;
 };
 const TERMINAL = new Set(["done", "failed", "cancelled"]);
+const NOT_MADE = new Set(["failed", "cancelled", "skipped"]);
+/** the grid's branch before its calls, in order (the first that says why is why the grid's slides were not made) */
+const GRID_BEFORE = ["gridRefs", "gridReading", "gridRead", "gridPlan"];
 /** a run view (GET /api/workflows/runs/<id>) → the slides in plan order (the plan step's slides, then the `edit` map's
- *  items by mapIndex); before the plan step, the plan's slots waiting. `fallback` = what the press sent (a run not read
- *  yet). Pure. */
-export function carouselRunOf(view: Obj | null | undefined, fallback?: { photo: string | null; plan: CarouselPlan | null }): CarouselRunView {
+ *  items by mapIndex); before the plan step, the plan's slots waiting. CB4: then each grid's four slides ("Grid 1 · 1/4"
+ *  … in panel order: the `split` step's urls; before it, the `grid` map's item; the grid's reading's shots as their
+ *  sentences). `fallback` = what the press sent (a run not read yet). Pure. */
+export function carouselRunOf(view: Obj | null | undefined, fallback?: { photo: string | null; plan: CarouselPlan | null; grids?: number }): CarouselRunView {
   const inputs = view && isObj(view.inputs) ? view.inputs : {};
-  const plan = readPlan(inputs.plan) ?? fallback?.plan ?? null;
+  const none = isObj(inputs.plan) && Array.isArray(inputs.plan.styles) && inputs.plan.styles.length === 0;
+  const plan = readPlan(inputs.plan) ?? (none ? null : fallback?.plan ?? null);
+  const grids = view && isObj(view.inputs) ? gridCountOf(inputs.grid) : gridCountOf(fallback?.grids);
   const steps = view && Array.isArray(view.steps) ? (view.steps as Obj[]) : [];
   const top = (k: string) => steps.find((s) => s.key === k && (s.mapIndex === null || s.mapIndex === undefined)) ?? null;
-  const items = new Map<number, Obj>();
-  for (const s of steps) if (s.key === "edit" && typeof s.mapIndex === "number") items.set(s.mapIndex, s);
-  const readStep = top("read");
-  const planStep = top("plan");
+  const itemsOf = (k: string) => {
+    const m = new Map<number, Obj>();
+    for (const s of steps) if (s.key === k && typeof s.mapIndex === "number") m.set(s.mapIndex, s);
+    return m;
+  };
+  const items = itemsOf("edit");
+  // the Grid alone: its reading is the run's
+  const alone = !plan && grids > 0;
+  const readStep = top(alone ? "gridRead" : "read");
+  const planStep = top(alone ? "gridPlan" : "plan");
   const rs = str(readStep?.status);
   const status0 = str(view?.status);
   const status: CarouselRunView["status"] = !view ? "running" : status0 === "done" ? "done" : TERMINAL.has(status0) ? "failed" : "running";
@@ -308,29 +409,75 @@ export function carouselRunOf(view: Obj | null | undefined, fallback?: { photo: 
     else if (st === "failed" || st === "cancelled" || st === "skipped" || (st === "done" && !url)) state = isDeclinedReason(error) ? "declined" : "failed";
     else state = status === "running" ? "waiting" : "failed";
     const why = state === "failed" && !error && status === "failed" ? str(view?.error) || null : error;
-    return { i, style: b.style, n: b.n, tag: slideTag(b.style, b.n), sentence: b.sentence, state, url: state === "made" ? url : null, error: state === "made" ? null : why };
+    return { i, style: b.style, n: b.n, tag: slideTag(b.style, b.n), sentence: b.sentence, state, url: state === "made" ? url : null, error: state === "made" ? null : why, grid: null };
   });
+  // CB4: the grids' slides
+  if (grids > 0) {
+    const gridItems = itemsOf("grid");
+    const split = top("split");
+    const sst = str(split?.status);
+    const cut = split && isObj(split.outputs) && Array.isArray(split.outputs.urls) ? (split.outputs.urls as unknown[]) : null;
+    const gridPlan = top("gridPlan");
+    const reading = gridPlan && isObj(gridPlan.outputs) && isObj(gridPlan.outputs.reading) ? gridPlan.outputs.reading : null;
+    const shots = reading && Array.isArray(reading.shots) ? reading.shots : [];
+    const before = GRID_BEFORE.map(top).find((s) => s && NOT_MADE.has(str(s.status)) && typeof s.error === "string" && s.error) ?? null;
+    const readingNow = str(gridPlan?.status) !== "done";
+    for (let g = 0; g < grids; g++) {
+      const it = gridItems.get(g) ?? null;
+      const ist = str(it?.status);
+      const itErr = it && typeof it.error === "string" && it.error ? it.error : null;
+      for (let k = 0; k < GRID_SLIDES; k++) {
+        const url = cut ? str(cut[g * GRID_SLIDES + k]) : "";
+        let state: SlideState;
+        let error: string | null = null;
+        if (sst === "done" && url) state = "made";
+        else if (NOT_MADE.has(ist) || (ist === "done" && !(isObj(it?.outputs) && str((it.outputs as Obj).image)))) {
+          state = isDeclinedReason(itErr) ? "declined" : "failed";
+          error = itErr;
+        } else if (NOT_MADE.has(sst) || sst === "done") {
+          state = "failed";
+          error = split && typeof split.error === "string" && split.error ? split.error : null;
+        } else if (before) {
+          state = "failed";
+          error = String(before.error);
+        } else if (status === "running" && (ist === "running" || ist === "done" || sst === "running")) state = "making";
+        else if (status === "running") state = "waiting";
+        else {
+          state = "failed";
+          error = str(view?.error) || null;
+        }
+        const sentence = typeof shots[k] === "string" && (shots[k] as string).trim() ? (shots[k] as string) : null;
+        slides.push({
+          i: slides.length, style: "grid", n: g * GRID_SLIDES + k + 1, tag: gridSlideTag(g + 1, k + 1), sentence, state, url: state === "made" ? url : null,
+          error: state === "made" ? null : error, grid: { n: g + 1, panel: k + 1, reading: readingNow },
+        });
+      }
+    }
+  }
   return {
     status,
     read,
     photo: str(inputs.photo) || fallback?.photo || null,
     characterId: str(inputs.characterId) || null,
     plan,
+    grids,
     slides,
     made: slides.filter((s) => s.state === "made").length,
     error: view && typeof view.error === "string" && view.error ? view.error : null,
   };
 }
-/** a slide's words on the stage when it is not made */
-export function slideWords(s: Pick<CarouselSlide, "state" | "error">, read: CarouselRunView["read"]): string {
+/** a slide's words on the stage when it is not made (a grid's slide: its grid's words) */
+export function slideWords(s: Pick<CarouselSlide, "state" | "error"> & { grid?: CarouselSlide["grid"] }, read: CarouselRunView["read"]): string {
   if (s.state === "declined") return "Declined by Nano Banana 2";
   if (s.state === "failed") return s.error ? `Not made: ${s.error.replace(/[.\s]+$/, "")}.` : "Not made by Nano Banana 2";
+  if (s.grid) return s.state === "making" ? "Nano Banana 2 is making its 4K grid" : s.grid.reading ? `${CAROUSEL_READ_MODEL} is reading the picture for the grid` : "Waiting its turn";
   if (s.state === "making") return "Nano Banana 2 is making it";
   return read === "reading" || read === "waiting" ? `${CAROUSEL_READ_MODEL} is reading the picture` : "Waiting its turn";
 }
 
 /** the zip's files (CR1's setZipFiles): her picture first, untouched (00-original.<ext>), then the made slides in plan
- *  order, slide-01.<ext>… numbered as they will be posted (the original files, never re-encoded). Pure. */
+ *  order, slide-01.<ext>… numbered as they will be posted (the original files, never re-encoded; CB4: the grids' slides
+ *  after the styles', each a lossless PNG cut from its grid). Pure. */
 export function carouselZipFiles(photo: string | null, slides: readonly Pick<CarouselSlide, "state" | "url">[]): { url: string; name: string }[] {
   const ext = (u: string) => (/\.([a-z0-9]{2,5})$/i.exec(decodeURIComponent(u.split(/[?#]/)[0].split("/").pop() ?? ""))?.[1] ?? "jpg").toLowerCase();
   const out: { url: string; name: string }[] = [];

@@ -4,9 +4,10 @@
 // picture you want … then in the carousel you select different positions you want"; "For now, just put those that we had
 // before"; "very similar" to Character swap): Character swap's panel look (composer/PicsPanel SlotsPanel) — Her picture
 // (ONE place: a drop or a + replaces it; a click shows it bigger), then her face pictures (★ her default first, the one
-// that goes ringed; a tap picks another). Then Positions: CR1's seven styles in its order and words, two groups (her pose ·
-// the scene), each on / off with − n + (1–6, now ≤ 2), the count of slides and "Default · 4 × 2". The foot: the count and
-// the model, Generate with its price. No Tries (CR1 had none: one press = one carousel).
+// that goes ringed; a tap picks another). Then Positions: her pose's four (now · big · moment · pro) in CR1's order and
+// words, each on / off with − n + (1–6, now ≤ 2), and CB4's Grid on its own row (× 1–3 grids, four slides each; without
+// her bust picture the row says so); the count of slides and "Default · 4 × 2 + Grid". Angle · Spot · Prop are not offered
+// (CB4). The foot: the count and the model, Generate with its price. No Tries (CR1 had none: one press = one carousel).
 
 import { Icon } from "@/components/blueprints/bits";
 import { CAROUSEL_WORDS, faceThumbsOf, isDefaultPlan, positionsOf, type PositionView } from "@/lib/studio/carouselEngine";
@@ -63,7 +64,7 @@ export function CarouselBlock({ c, herName, hasHer, ready, onAdd, onOpen, onPick
   return (
     <>
       <SlotsPanel label="Her picture and her face" groups={groups} ready={ready} />
-      <Positions c={c} />
+      <Positions c={c} hasHer={hasHer} />
     </>
   );
 }
@@ -76,7 +77,7 @@ function Stepper({ c, t }: { c: CarouselApi; t: PositionView }) {
         −
       </button>
       <span className="v" data-count={t.style}>
-        {t.n}
+        {t.count}
       </span>
       <button type="button" aria-label={`${t.name}: ${CAROUSEL_WORDS.more}`} aria-disabled={!t.canInc} className={t.canInc ? undefined : "fade"} onClick={() => t.canInc && c.step(t.style, 1)} data-inc={t.style}>
         +
@@ -85,19 +86,21 @@ function Stepper({ c, t }: { c: CarouselApi; t: PositionView }) {
   );
 }
 
-/** the positions: CR1's two groups — her pose (the camera and her place stay) and the scene (the camera and her spot move) */
-function Positions({ c }: { c: CarouselApi }) {
-  const rows = positionsOf(c.state.plan);
-  const group = (scene: boolean) => (
+/** the positions: her pose (the camera and her place stay), then the Grid on its own row (CB4; without her bust picture,
+ *  a line under it says so) */
+function Positions({ c, hasHer }: { c: CarouselApi; hasHer: boolean }) {
+  const rows = positionsOf(c.state.plan, !hasHer || !!c.bust);
+  const need = rows[rows.length - 1].need;
+  const group = (grid: boolean) => (
     <div className="cb-group">
-      <div className="cb-ghd" title={scene ? CAROUSEL_WORDS.sceneTip : CAROUSEL_WORDS.poseTip}>
-        {scene ? CAROUSEL_WORDS.sceneGroup : CAROUSEL_WORDS.poseGroup}
+      <div className="cb-ghd" title={grid ? CAROUSEL_WORDS.gridTip : CAROUSEL_WORDS.poseTip}>
+        {grid ? CAROUSEL_WORDS.gridGroup : CAROUSEL_WORDS.poseGroup}
       </div>
-      <div className="sc-styles" data-group={scene ? "scene" : "pose"}>
+      <div className={`sc-styles${grid ? " cb-gridrow" : ""}`} data-group={grid ? "grid" : "pose"}>
         {rows
-          .filter((t) => t.scene === scene)
+          .filter((t) => t.grid === grid)
           .map((t) => (
-            <div key={t.style} className={`sc-style${t.on ? " on" : " off"}`} data-tile={t.style} data-on={t.on} title={t.meaning}>
+            <div key={t.style} className={`sc-style${t.on ? " on" : " off"}${t.need ? " need" : ""}`} data-tile={t.style} data-on={t.on} title={t.need ?? t.meaning}>
               <button type="button" role="checkbox" aria-checked={t.on} className="sc-check" onClick={() => c.toggle(t.style)} data-toggle={t.style}>
                 <span className={`sc-box${t.on ? "" : " off"}`}>{t.on ? Icon.check(10) : null}</span>
                 <span className="n">{t.name}</span>
@@ -107,6 +110,11 @@ function Positions({ c }: { c: CarouselApi }) {
             </div>
           ))}
       </div>
+      {grid && need ? (
+        <div className="cb-gnote" data-grid-need>
+          {need}
+        </div>
+      ) : null}
     </div>
   );
   return (
