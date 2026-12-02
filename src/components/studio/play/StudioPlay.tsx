@@ -41,7 +41,8 @@ import {
 import { studioFieldsOf } from "@/lib/studio/freeSize";
 import { thumbUrl } from "@/lib/thumb";
 import { WorkflowsApiError, cancelRun, getRun, runDefinition, type RunStartAnswer } from "@/lib/workflows/client";
-import { CAROUSEL_ENGINE, CAROUSEL_NAME, CHARACTER_SWAP, SWAP_BULK_MAX, SWAP_NAME, countOf, isCarouselEngine, isCharacterSwap, swapTryOf, usd, type SwapReuse, type SwapSettings } from "@/lib/studio/characterSwap";
+import { MATCH_WORDS } from "@/lib/characterSwap/templates";
+import { CAROUSEL_ENGINE, CAROUSEL_NAME, CHARACTER_SWAP, SWAP_BULK_MAX, SWAP_NAME, countOf, isCarouselEngine, isCharacterSwap, swapSettingsValue, swapTryOf, usd, type SwapReuse, type SwapSettings } from "@/lib/studio/characterSwap";
 import { CAROUSEL_WORDS, carouselStateOf, carouselSettingsOf, handedCarousel, isCarouselRun, slidesOfCopy } from "@/lib/studio/carouselEngine";
 import { isOwnStorageUrl } from "@/lib/media";
 // CB2: the Carousel engine (the Nano Banana carousel)
@@ -579,7 +580,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   }, [wantCarousel, swapOn, setDraft]);
   // CSW8: a drag let go on one of her three in Character swap's bar replaces it
   const herReady = useHerDrops((swapOn || videoSwapOn) && !!character, (k, url) => setHer(k, url));
-  const setSwapSettings = (x: SwapSettings) => setDraft((d) => ({ ...d, settings: { ...d.settings, [CHARACTER_SWAP]: { quality: x.quality, shape: x.shape, match: x.match } } }));
+  const setSwapSettings = (x: SwapSettings) => setDraft((d) => ({ ...d, settings: { ...d.settings, [CHARACTER_SWAP]: swapSettingsValue(x) } }));
   const movePic = (from: number, to: number) => setDraft((d) => ({ ...d, pictures: moved(d.pictures, from, to) }));
   // CSW8: a Frame tag in the bar — the frame picker on its reel; the frame picked replaces the picture where it is (its tick kept)
   const reFrame = (pic: StudioPic): (() => void) | null => {
@@ -1270,7 +1271,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                     const place = sw?.steps[0].url ?? null;
                     return (
                       <DragTile key={t.key} k={`try:${t.key}`} still={sw?.result ? thumbUrl(sw.result, 400) : null} item={state === "done" && sw?.result ? { from: "pic", pic: { url: sw.result, kind: "image", label: `Try ${no}`, from: SWAP_NAME } } : null}>
-                      <button type="button" className={`bp-try ${state}${on ? " on" : ""}`} onClick={() => backTo(t, no)} title={title}>
+                      <button type="button" className={`bp-try ${state}${on ? " on" : ""}`} onClick={() => backTo(t, no)} title={sw ? `${title} · ${MATCH_WORDS[sw.match].name}` : title}>
                         {state === "done" && sw?.result ? (
                           <Media url={sw.result} kind="image" />
                         ) : state === "failed" ? (
@@ -1287,6 +1288,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                         ) : (
                           <span className="rs-skel" />
                         )}
+                        {sw ? <span className="cs-trymatch">{MATCH_WORDS[sw.match].seg}</span> : null}
                         <span className="no">{no}</span>
                       </button>
                       </DragTile>

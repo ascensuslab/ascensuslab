@@ -9,6 +9,8 @@
 // each at its own size ("the picture's shape" is each one's), the price summed; a refusal stops the rest.
 // CB2 (2026-12-01): CB1's Carousel press (one swap per slide) is gone — the Carousel is the Nano Banana engine
 // (play/carousel/); this press is Character swap's alone again.
+// MS1 (2026-12-02): Match is a set — a press sends one run per picture per match picked (Body and Pose both = two runs
+// a picture, each with Tries takes); Generate counts and prices them all.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { readModelInfo } from "@/lib/models/readInfo";
@@ -138,7 +140,7 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
         size: i.size,
         tries: 1,
         // the run's own match (a run of version 1 had none: Pose)
-        settings: { ...readSwapSettings(st?.settings), match: runMatch(i) },
+        settings: (({ quality, shape }) => ({ quality, shape, match: runMatch(i) }))(readSwapSettings(st?.settings)),
         look: readStoredLook(i.look),
         reuse,
         from: { runId: view.id, take, no },
@@ -147,5 +149,10 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
     );
   };
 
-  return { settings, qualities, places, her, price: bulkSwapUsd(Math.max(1, places.length), tries, settings.match), tries: places.length * Math.max(1, tries), blocked, sending, generate, swapAgain, receive, room };
+  return {
+    settings, qualities, places, her,
+    price: bulkSwapUsd(Math.max(1, places.length), tries, settings.matches),
+    tries: places.length * settings.matches.length * Math.max(1, tries),
+    blocked, sending, generate, swapAgain, receive, room,
+  };
 }

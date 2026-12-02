@@ -13,6 +13,10 @@
 // engine's settings (kept in the draft, stamped, restored by Use again, sent as the run's `match`); a Body match try
 // has a fifth step, "Room only" (SAM 3's mask + the room-only depth map), and Neon's row names the match and, when she
 // has no look of her own, that Aria's was used.
+// MS1 (2026-12-02, the owner: "it shouldn't be a toggle, it should be selectable, like, I want both of these or not"):
+// Match is a SET — Body, Pose or both (never none). A press makes one run per picture per match (each with Tries takes),
+// so both with Tries 2 = 2 Body + 2 Pose pictures. A run still has ONE match (its input, its stamp); the bar's set lives
+// in the draft as `matches` ("body,pose").
 
 import { pickAsset, type CharacterWithAssets } from "@/lib/characters";
 import { SWAP_MODEL, SWAP_NEON } from "@/lib/characterSwap/definition";
@@ -41,9 +45,11 @@ export const isCharacterSwap = (id: string | null | undefined): boolean => id ==
 // carousel test of 2026-11-30 paid $0.0626, $0.002 and $0.0536; SAM 3 $0.0055 a picture, the catalog's list price, as
 // room-batch15 paid; the room-only map is made on the worker, free). Neon is paid by the word: a sum with it is "≈". ──
 export const SWAP_PRICES = { neon: 0.05, depth: 0.002, sam: 0.0055, swap: 0.054 } as const;
-/** one press: Neon, the depth map (and, for Body match, SAM 3) once, the swap per try. Pure. */
+/** one run: Neon, the depth map (and, for Body match, SAM 3) once, the swap per try. Pure. */
 export const swapPressUsd = (tries: number, match: SwapMatch = MATCH_DEFAULT): number =>
   SWAP_PRICES.neon + SWAP_PRICES.depth + (match === "body" ? SWAP_PRICES.sam : 0) + Math.max(1, tries) * SWAP_PRICES.swap;
+/** MS1: one picture's press = one run per match picked, summed. Pure. */
+export const swapMatchesUsd = (tries: number, matches: readonly SwapMatch[]): number => matches.reduce((sum, m) => sum + swapPressUsd(tries, m), 0);
 /** "$0.054" · "$0.002" · "$0.11" · "$1.60": cents from a dime up, a tenth of a cent below it (the handoff's figures);
  *  under a cent, to the hundredth of a cent ("$0.0055", SAM 3). Pure. */
 export function usd(v: number): string {
@@ -63,15 +69,33 @@ export const SWAP_SHAPES = [
   { value: "1:1", label: "1:1" },
 ] as const;
 export type SwapShape = (typeof SWAP_SHAPES)[number]["value"];
-export type SwapSettings = { quality: SwapQuality; shape: SwapShape; match: SwapMatch };
-export const SWAP_DEFAULTS: SwapSettings = { quality: "2K", shape: "picture", match: MATCH_DEFAULT };
+/** the bar's settings: Match is a set (MS1) — Body, Pose or both, in MATCHES order, never empty */
+export type SwapSettings = { quality: SwapQuality; shape: SwapShape; matches: SwapMatch[] };
+/** one run's settings: its one match (what a run is sent and stamped with) */
+export type SwapRunSettings = { quality: SwapQuality; shape: SwapShape; match: SwapMatch };
+export const SWAP_DEFAULTS: SwapSettings = { quality: "2K", shape: "picture", matches: [MATCH_DEFAULT] };
 /** the bar's Match row: Body · Pose */
 export const SWAP_MATCHES = MATCHES.map((m) => ({ value: m, label: MATCH_WORDS[m].seg, hint: MATCH_WORDS[m].hint }));
+
+/** the matches in a value: "body,pose" (the draft, MS1), else one `match` (a draft from before, a run's stamp), else
+ *  Body. In MATCHES order, never empty. Pure. */
+export function readMatches(matches: unknown, match?: unknown): SwapMatch[] {
+  const given = typeof matches === "string" ? matches.split(",") : [];
+  const set = MATCHES.filter((m) => given.includes(m));
+  return set.length ? set : [readMatch(match, MATCH_DEFAULT)];
+}
+/** a match switched on or off in the set; the last one stays on. Pure. */
+export function toggleMatch(matches: readonly SwapMatch[], m: SwapMatch): SwapMatch[] {
+  const next = matches.includes(m) ? matches.filter((x) => x !== m) : [...matches, m];
+  return next.length ? MATCHES.filter((x) => next.includes(x)) : [...matches];
+}
+/** the settings as the draft keeps them */
+export const swapSettingsValue = (s: SwapSettings): Record<string, StudioValue> => ({ quality: s.quality, shape: s.shape, matches: s.matches.join(",") });
 
 export function readSwapSettings(v: Record<string, StudioValue> | undefined): SwapSettings {
   const q = SWAP_QUALITIES.find((x) => x === v?.quality);
   const s = SWAP_SHAPES.find((x) => x.value === v?.shape)?.value;
-  return { quality: q ?? SWAP_DEFAULTS.quality, shape: s ?? SWAP_DEFAULTS.shape, match: readMatch(v?.match, SWAP_DEFAULTS.match) };
+  return { quality: q ?? SWAP_DEFAULTS.quality, shape: s ?? SWAP_DEFAULTS.shape, matches: readMatches(v?.matches, v?.match) };
 }
 /** the folded Settings row: "2K · the picture's shape" · "2K · 9:16" */
 export const swapSettingsLine = (s: Pick<SwapSettings, "quality" | "shape">): string => `${s.quality} · ${s.shape === "picture" ? "the picture's shape" : s.shape}`;
@@ -134,8 +158,8 @@ export const swapPlace = (d: Pick<StudioDraft, "pictures">): StudioPic | null =>
 export const SWAP_BULK_MAX = 20;
 /** the pictures in the place: every picture of the draft in use, in order */
 export const swapPlaces = (d: Pick<StudioDraft, "pictures">): StudioPic[] => usedPictures(d.pictures).filter((p) => p.kind === "image");
-/** a bulk press's price: one press per picture, summed. Pure. */
-export const bulkSwapUsd = (pictures: number, tries: number, match: SwapMatch = MATCH_DEFAULT): number => Math.max(0, pictures) * swapPressUsd(tries, match);
+/** a bulk press's price: one press per picture (a run per match), summed. Pure. */
+export const bulkSwapUsd = (pictures: number, tries: number, matches: readonly SwapMatch[] = [MATCH_DEFAULT]): number => Math.max(0, pictures) * swapMatchesUsd(tries, matches);
 /** the words when the place is full ("Character swap takes at most 20 pictures at once") */
 export const bulkFull = (what: "pictures" | "reels", name: string = SWAP_NAME): string => `${name} takes at most ${SWAP_BULK_MAX} ${what} at once. Remove one first.`;
 /** "1 picture" · "3 reels" · "6 tries" */
@@ -145,14 +169,17 @@ export function generateWords(sending: { done: number; of: number } | null, trie
   if (sending) return sending.of > 1 ? `Sending ${sending.done}/${sending.of}` : "Sending…";
   return tries > 1 ? `Generate ${tries}` : "Generate";
 }
-/** a bulk press's bodies: one run per picture (its own size: "the picture's shape" is each picture's), in order; `id`
- *  gives each its run id. Pure. */
+/** a bulk press's bodies: one run per picture per match (its own size: "the picture's shape" is each picture's), in
+ *  order — picture 1 Body, picture 1 Pose, picture 2 Body…; `id` gives each its run id. Pure. */
 export function swapPressBodies(
   places: readonly { place: StudioPic; size: string }[],
-  base: Omit<SwapRequest, "id" | "place" | "size" | "reuse" | "from">,
+  base: Omit<SwapRequest, "id" | "place" | "size" | "reuse" | "from" | "settings"> & { settings: SwapSettings },
   id: () => string,
 ): ReturnType<typeof swapBody>[] {
-  return places.map((p) => swapBody({ ...base, id: id(), place: p.place, size: p.size }));
+  const { settings, ...rest } = base;
+  return places.flatMap((p) =>
+    settings.matches.map((match) => swapBody({ ...rest, id: id(), place: p.place, size: p.size, settings: { quality: settings.quality, shape: settings.shape, match } })),
+  );
 }
 
 // ── the run ──
@@ -168,7 +195,7 @@ export type SwapRequest = {
   her: HerThree;
   size: string;
   tries: number;
-  settings: SwapSettings;
+  settings: SwapRunSettings;
   /** her look (the character's settings.look) for the prompt; absent = Aria's */
   look?: StoredLook | null;
   reuse?: SwapReuse;
@@ -181,7 +208,7 @@ export function swapBody(r: SwapRequest): { id: string; inputs: Record<string, u
   return {
     id: r.id,
     characterId: r.characterId,
-    note: `Studio · ${SWAP_NAME}${r.from ? ` · again from try ${r.from.no}` : ""}`,
+    note: `Studio · ${SWAP_NAME} · ${MATCH_WORDS[r.settings.match].name}${r.from ? ` · again from try ${r.from.no}` : ""}`,
     inputs: {
       place: r.place.url,
       characterId: r.characterId,

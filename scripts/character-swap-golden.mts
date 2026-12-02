@@ -52,7 +52,7 @@ import { characterSwap, paragraphOf, promptOf, swapCheck } from "@/lib/recipes/c
 import { ARIA_LOOK, swapPrompt } from "@/lib/reels/prompts";
 import { CAROUSEL_SWAP } from "@/lib/tutorials/carouselSwap";
 import {
-  ARIA_LOOK_NOTE, CHARACTER_SWAP, herThree, markedRuns, readSwapSettings, readSwapStamp, swapBlocked, swapBody, swapChange, swapPressUsd,
+  ARIA_LOOK_NOTE, CHARACTER_SWAP, herThree, markedRuns, readSwapSettings, readSwapStamp, swapBlocked, swapBody, swapChange, swapPressUsd, swapMatchesUsd, swapSettingsValue, toggleMatch,
   swapRetry, swapReuse, swapSettingsLine, swapSize, swapTryOf, usd, writeAgainDefinition,
 } from "@/lib/studio/characterSwap";
 import { readCharacterFields } from "@/lib/charactersServer";
@@ -279,13 +279,13 @@ const her = { face: "F", bust: "B1", body: "B2" };
 const body = swapBody({ id: "11111111-1111-4111-8111-111111111111", place, characterId: "c", her, size: "1776*2368", tries: 4, settings: { quality: "2K", shape: "picture", match: "body" } });
 ok(JSON.stringify(body.inputs) === JSON.stringify({ place: place.url, characterId: "c", face: "F", bodyRefs: ["B1", "B2"], match: "body", size: "1776*2368", takes: 4 }), "B the inputs (Match = Body)");
 ok(body.studio.model === CHARACTER_SWAP && body.studio.pictures[0].url === place.url && body.studio.settings.quality === "2K" && body.studio.settings.match === "body" && body.studio.swap.tries === 4, "B the stamp, the match in its settings");
-ok(body.note === "Studio · Character swap", "B the note");
+ok(body.note === "Studio · Character swap · Body match", "B the note names the run's match");
 const withLook = swapBody({ id: "2", place, characterId: "c", her, size: "s", tries: 1, settings: { quality: "2K", shape: "picture", match: "pose" }, look: SEED_LOOKS.isa });
 ok(withLook.inputs.match === "pose" && JSON.stringify(withLook.inputs.look) === JSON.stringify(SEED_LOOKS.isa), "B her look and Pose go with the press");
 const again = swapBody({ id: "1", place, characterId: "c", her, size: "s", tries: 1, settings: { quality: "2K", shape: "9:16", match: "body" }, reuse: { depth: "D", mask: "M", room: "R", paragraph: "P" }, from: { runId: "r0", take: 2, no: 6 } });
 ok(again.inputs.depth === "D" && again.inputs.mask === "M" && again.inputs.room === "R" && again.inputs.paragraph === "P" && again.inputs.prompt === undefined, "B Swap again: what it reuses");
 ok(JSON.stringify(readSwapStamp(again.studio)) === JSON.stringify({ tries: 1, from: { runId: "r0", take: 2, no: 6 }, reused: ["depth", "mask", "room", "paragraph"] }), "B the stamp read back");
-ok(again.note === "Studio · Character swap · again from try 6", "B Swap again's note");
+ok(again.note === "Studio · Character swap · Body match · again from try 6", "B Swap again's note");
 ok(readSwapStamp({ model: "x" }) === null, "B a plain try has no swap stamp");
 ok(swapBlocked(null, "c", her, "Aria") === "Add the picture to reproduce" && swapBlocked(place, null, her, "Aria") === "Pick her", "B Generate off: no picture, no her");
 ok(swapBlocked(place, "c", { ...her, body: null }, "Aria") === "Add her body picture: a click on its place opens Her photos" && swapBlocked(place, "c", her, "Aria") === null, "B her pictures (CSW8 repin: a missing one is picked in its place — she has none, or the bar took it out)");
@@ -368,19 +368,22 @@ ok(swapSize(opts, { quality: "2K", shape: "3:4" }) === "1776*2368" && swapSize(o
 ok(swapSize(opts, { quality: "2K", shape: "picture" }, { w: 1080, h: 1920 }) === "1584*2816" && swapSize(opts, { quality: "2K", shape: "picture" }, null) === null, "P the picture's shape");
 ok(swapSize(opts, { quality: "4K", shape: "9:16" }) === null, "P a shape the quality does not offer");
 ok(swapSettingsLine(readSwapSettings(undefined)) === "2K · the picture's shape" && swapSettingsLine(readSwapSettings({ quality: "4K", shape: "1:1" })) === "4K · 1:1", "P the folded line");
-ok(readSwapSettings(undefined).match === "body" && readSwapSettings({ match: "pose" }).match === "pose" && readSwapSettings({ match: "x" }).match === "body", "P Match: Body unless Pose was picked");
+ok(JSON.stringify(readSwapSettings(undefined).matches) === '["body"]' && JSON.stringify(readSwapSettings({ match: "pose" }).matches) === '["pose"]' && JSON.stringify(readSwapSettings({ match: "x" }).matches) === '["body"]', "P Match: Body unless Pose was picked (a draft or stamp of one match)");
+ok(JSON.stringify(readSwapSettings({ matches: "pose,body" }).matches) === '["body","pose"]' && JSON.stringify(readSwapSettings({ matches: "", match: "pose" }).matches) === '["pose"]' && JSON.stringify(readSwapSettings(swapSettingsValue({ quality: "1K", shape: "1:1", matches: ["body", "pose"] }))) === JSON.stringify({ quality: "1K", shape: "1:1", matches: ["body", "pose"] }), "P MS1 Match is a set: both read back in order; the draft's value round-trips");
+ok(JSON.stringify(toggleMatch(["body"], "pose")) === '["body","pose"]' && JSON.stringify(toggleMatch(["body", "pose"], "body")) === '["pose"]' && JSON.stringify(toggleMatch(["pose"], "pose")) === '["pose"]', "P MS1 a toggle adds or removes; the last one stays on");
+ok(Math.abs(swapMatchesUsd(2, ["body", "pose"]) - swapPressUsd(2, "body") - swapPressUsd(2, "pose")) < 1e-9, "P MS1 both = a Body run and a Pose run, priced together");
 
 // ── S ──
 const opened = openedDraft({ studio: withLook.studio, inputs: withLook.inputs, model: null, characterId: null }, { ...newDraft(), prompt: "kept?" });
 ok(opened?.model === CHARACTER_SWAP && opened.pictures.length === 1 && opened.pictures[0].url === place.url && opened.characterId === "c" &&
-  readSwapSettings(opened.settings[CHARACTER_SWAP]).quality === "2K" && readSwapSettings(opened.settings[CHARACTER_SWAP]).match === "pose" && opened.prompt === "", "S a swap try opens again: Character swap, its picture, her, its settings and its match");
+  readSwapSettings(opened.settings[CHARACTER_SWAP]).quality === "2K" && JSON.stringify(readSwapSettings(opened.settings[CHARACTER_SWAP]).matches) === '["pose"]' && opened.prompt === "", "S a swap try opens again: Character swap, its picture, her, its settings and its match");
 const route = readFileSync("src/app/api/studio/swap/route.ts", "utf8");
 ok(/export const maxDuration = 300;/.test(route) && /const \{ user, refusal \} = await requireActiveUser\(\);\n  if \(!user\) return refusal;/.test(route) &&
   /runSystemRoute\(req, systemWorkflow\(definition\), CHARACTER_SWAP, \{ requireUser: async \(\) => user \}\)/.test(route), "S the route: the session gate, then the run route's order on the system workflow");
 ok(APP_WORDS["POST /api/studio/swap"] === "Started a Character swap", "S the route's Activity words");
 const page = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
 ok(!/className="st-no"/.test(page) && /aria-label="Engine and character"/.test(page) && /<TagPrompt[\s\S]{0,200}placeholder="Write the prompt\. Type @ to tag a picture\."/.test(page) /* CSW3 repin: the plain prompt is TagPrompt (chips, no hint line) */, "S the bar: no numbered headings, the blocks named, no line under the prompt, its placeholder");
-ok(/match: x\.match/.test(page), "S the bar keeps the Match in the draft's settings");
+ok(/\[CHARACTER_SWAP\]: swapSettingsValue\(x\)/.test(page), "S the bar keeps the Match set in the draft's settings (MS1 repin)");
 {
   const f = readCharacterFields({ settings: { ratio: "9:16", look: { hair: " red ", age: "" } } }, false) as { settings?: { look?: unknown; ratio?: unknown } };
   ok(JSON.stringify(f.settings?.look) === JSON.stringify({ hair: "red" }), "S the settings writer takes her look, checked");
@@ -478,14 +481,18 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: url \? \(\) => 
   ok(JSON.stringify(bk.swapPlaces({ pictures: draftPics }).map((p) => p.url)) === JSON.stringify([p1.url, p2.url, p3.url, p4.url]), "K the pictures in the place: every picture in use, in order (a reel and a left-out one are not)");
   let n = 0;
   const sizes = ["1776*2368", "1536*2730", "2048*2048", "1776*2368"];
-  const settings = { quality: "2K" as const, shape: "picture" as const, match: "body" as const };
+  const settings = { quality: "2K" as const, shape: "picture" as const, matches: ["body" as const] };
   const bodies = bk.swapPressBodies([p1, p2, p3, p4].map((p, i) => ({ place: p, size: sizes[i] })), { characterId: "c", her, tries: 2, settings }, () => `id-${++n}`);
   ok(bodies.length === 4 && JSON.stringify(bodies.map((b) => b.inputs.place)) === JSON.stringify([p1.url, p2.url, p3.url, p4.url]), `K a bulk press: one run per picture, in order (4 carousel slides = 4 runs; ${bodies.length})`);
   ok(bodies.every((b) => b.inputs.takes === 2 && b.studio.swap.tries === 2) && new Set(bodies.map((b) => b.id)).size === 4, "K each run makes Tries takes (each take its own try in the strip), each its own run id");
   ok(JSON.stringify(bodies.map((b) => b.inputs.size)) === JSON.stringify(sizes), "K the picture's shape is each picture's own: each run its own Seedream size");
   ok(bodies.every((b) => b.studio.pictures.length === 1 && b.studio.pictures[0].url === b.inputs.place), "K each run's stamp holds its ONE picture (Use again / a tap puts that one back)");
-  ok(JSON.stringify(bodies[1]) === JSON.stringify(swapBody({ id: "id-2", place: p2, characterId: "c", her, size: sizes[1], tries: 2, settings })), "K a bulk body is the one-picture body (the same route, the same workflow)");
-  ok(Math.abs(bk.bulkSwapUsd(4, 2, "body") - 4 * swapPressUsd(2, "body")) < 1e-9 && usd(bk.bulkSwapUsd(4, 1, "body")) === "$0.45" && usd(bk.bulkSwapUsd(4, 2, "pose")) === "$0.64", "K the price: the press's price per picture, summed (4 × Body 1 try ≈ $0.45; 4 × Pose 2 tries ≈ $0.64)");
+  ok(JSON.stringify(bodies[1]) === JSON.stringify(swapBody({ id: "id-2", place: p2, characterId: "c", her, size: sizes[1], tries: 2, settings: { quality: "2K", shape: "picture", match: "body" } })), "K a bulk body is the one-picture body (the same route, the same workflow)");
+  ok(Math.abs(bk.bulkSwapUsd(4, 2, ["body"]) - 4 * swapPressUsd(2, "body")) < 1e-9 && usd(bk.bulkSwapUsd(4, 1, ["body"])) === "$0.45" && usd(bk.bulkSwapUsd(4, 2, ["pose"])) === "$0.64", "K the price: the press's price per picture, summed (4 × Body 1 try ≈ $0.45; 4 × Pose 2 tries ≈ $0.64)");
+  n = 0;
+  const both = bk.swapPressBodies([p1, p2].map((p, i) => ({ place: p, size: sizes[i] })), { characterId: "c", her, tries: 2, settings: { ...settings, matches: ["body", "pose"] } }, () => `b-${++n}`);
+  ok(JSON.stringify(both.map((b) => [b.inputs.place, b.inputs.match, b.studio.settings.match, b.inputs.takes])) === JSON.stringify([[p1.url, "body", "body", 2], [p1.url, "pose", "pose", 2], [p2.url, "body", "body", 2], [p2.url, "pose", "pose", 2]]), "K MS1 both: a Body run and a Pose run per picture, each with Tries takes (2 pictures × 2 matches × 2 tries = 8)");
+  ok(Math.abs(bk.bulkSwapUsd(2, 2, ["body", "pose"]) - 2 * (swapPressUsd(2, "body") + swapPressUsd(2, "pose"))) < 1e-9, "K MS1 both: the press's price sums every run");
   ok(bk.SWAP_BULK_MAX === 20 && bk.bulkFull("pictures") === "Character swap takes at most 20 pictures at once. Remove one first.", "K the cap: 20 pictures a press; over it the drop is refused with that sentence");
   ok(bk.countOf(4, "picture") === "4 pictures" && bk.generateWords(null, 8) === "Generate 8" && bk.generateWords({ done: 1, of: 4 }, 8) === "Sending 1/4", "K the count \"4 pictures\"; Generate 8 (4 pictures × 2 tries); Sending 1/4 (runs)");
   const pressSrc = readFileSync("src/components/studio/play/swap/useSwapPress.ts", "utf8");
