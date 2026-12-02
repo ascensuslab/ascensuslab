@@ -329,6 +329,7 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
       if (wanOnStage) {
         stage = (
           <WanPromptView
+            id={`${p.view?.id ?? p.no}`}
             onZoom={p.onZoom}
             sent={refs.map((x, i) => ({ url: x.url, label: names.get(x.url) ?? `Input ${i + 1}`, kind: x.type }))}
             prompt={edit.wanPrompt ?? wan.prompt}

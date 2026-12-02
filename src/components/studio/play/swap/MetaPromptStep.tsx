@@ -105,7 +105,7 @@ function Head({ no, title, line, children }: { no?: number; title: string; line:
 
 /** what a model is sent, labelled: a picture opens THE lightbox at it on a click; a clip plays in place (its controls) */
 export type LookItem = { url: string; label: string; kind?: "image" | "video" };
-function Pictures({ list, onZoom, onRemove }: { list: readonly LookItem[]; onZoom?: (url: string) => void; onRemove?: (i: number) => void }) {
+function Pictures({ list, onZoom }: { list: readonly LookItem[]; onZoom?: (url: string) => void }) {
   return (
     <div className="cs-looks">
       {list.map((l, i) => (
@@ -119,11 +119,6 @@ function Pictures({ list, onZoom, onRemove }: { list: readonly LookItem[]; onZoo
               <Media url={l.url} kind="image" />
             </span>
           )}
-          {onRemove ? (
-            <button type="button" className="cs-lkx" onClick={() => onRemove(i)} aria-label={`Remove ${l.label}`} title="Leave it out">
-              {Icon.x(9)}
-            </button>
-          ) : null}
           <figcaption>{l.label}</figcaption>
         </figure>
       ))}
@@ -324,18 +319,19 @@ export function WanPromptView(p: {
   /** the prompt as the run wrote it (changed words marked against it) */
   base?: string;
   settings: readonly { k: string; v: string }[];
-  /** KP3: editable (stopped before the video, or made): the prompt, the inputs (remove; the shared input row once it lands) */
+  /** KP3: editable (stopped before the video, or made): the prompt, the inputs (the shared input row: drop, replace,
+   *  reorder, remove — as the Swap step's); `id` names its drop places (the try's) */
+  id?: string;
   onPrompt?: (v: string) => void;
   onInputs?: (list: LookItem[]) => void;
 }) {
-  const edit = p.onInputs;
   return (
     <div className="cs-flow">
       <div className="cs-flowin">
-        {p.sent.length ? (
+        {p.sent.length || p.onInputs ? (
           <section className="cs-blk" aria-label="Sent with it">
             <Head title="Sent with it" line="What Wan 3.0 Prime is sent" />
-            <Pictures list={p.sent} onZoom={p.onZoom} onRemove={edit ? (i) => edit(p.sent.filter((_, j) => j !== i)) : undefined} />
+            {p.onInputs ? <InputsRow id={`wan:${p.id ?? "try"}`} items={p.sent} onChange={p.onInputs} onZoom={p.onZoom} max={9} /> : <Pictures list={p.sent} onZoom={p.onZoom} />}
           </section>
         ) : null}
         <section className="cs-blk" aria-label="Prompt">
