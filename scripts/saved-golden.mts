@@ -1118,7 +1118,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   ], [true, true, true, true, true, true, 2, true]);
 }
 
-// ── (o) SS3 (2026-12-03): the Studio's Save — each output into its character's "<her folder>/Generations" ──
+// ── (o) SS3 (2026-12-03): the Studio's Save — the folder picker on the files' rows, starting on "<her folder>/Generations" ──
 {
   check("(o) generationsPathOf: her folder by her name (case aside), else by her first name, else a new one by her name; nobody → Generations at the top", [
     M.generationsPathOf("Aria", ["aria", "Anna"]), M.generationsPathOf("Anna Lush", ["Aria", "Anna"]), M.generationsPathOf("Anna Lush", ["Anna Lush", "Anna"]),
@@ -1147,14 +1147,46 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   t3.add(U, Q(3), { image_urls: [url(3)] });
   t3.add(U, Q(4), { character_id: ARIA, image_urls: [url(4)], archived_at: "2026-12-01T00:00:00.000Z" });
   t3.add(OTHER, Q(5), { image_urls: [url(5)] });
-  const g1 = await S.saveToGenerations(m3, U, [url(1), url(2), url(9), url(3), url(4), url(5), "https://storage.ascensuslab.com/frames/x.jpg"]);
-  check("(o) saveToGenerations: Aria's into Aria / Generations (made), Anna Lush's into the Anna that is there, nobody's into Generations; a swap's two files = one row; archived, another owner's and a browser-only file = missing", [g1.saved, g1.already, g1.missing, g1.folders.map((f) => [f.path, f.saved, f.already])], [
-    3, 0, 3, [["Aria / Generations", 1, 0], ["Anna / Generations", 1, 0], ["Generations", 1, 0]],
+  t3.add(U, Q(6), { character_id: ANNA, image_urls: [url(6)] });
+  const g1 = await S.findOutputs(m3, U, [url(1), url(2), url(9), url(3), url(4), url(5), "https://storage.ascensuslab.com/frames/x.jpg"]);
+  check("(o) findOutputs: the rows in the files' order (a swap's two files = one row); archived, another owner's and a browser-only file = missing; the start folder = the character most are of, a tie → the first file's (Aria's)", [g1.rows, g1.missing, g1.home], [[Q(1), Q(2), Q(3)], 3, "Aria/Generations"]);
+  check("(o) … Anna Lush's → the Anna that is there; nobody's → Generations; two of Anna's beat one of Aria's; none found → no rows", [
+    (await S.findOutputs(m3, U, [url(9)])).home, (await S.findOutputs(m3, U, [url(3)])).home, (await S.findOutputs(m3, U, [url(1), url(2), url(6)])).home, await S.findOutputs(m3, U, [url(5)]),
+  ], ["Anna/Generations", "Generations", "Anna/Generations", { rows: [], missing: 1, home: "Generations" }]);
+  check("(o) … reads only: no folder made, nothing saved", [(await m3.folders(U)).map((f) => f.name), m3.saveRows.length], [["Anna"], 0]);
+
+  // the picker's start folder (savedView: homeAtOf / homeOpenOf / withHomeRow)
+  const fr = (id: string, parent: string | null, name: string, sort = 0): import("@/lib/saved/model").SavedFolderRow => ({ id, parent_id: parent, name, sort, created_at: "" });
+  const tree = M.buildTree([fr("a", null, "Anna"), fr("ab", "a", "best"), fr("z", null, "Zoe", 1), fr("d1", "z", "x"), fr("d2", "d1", "y"), fr("d3", "d2", "w")], []);
+  const at = (p: string | null) => V.homeAtOf(tree, p);
+  check("(o) homeAtOf: there (case aside) → its id; not there → the deepest folder that is + the names to make; none → null", [at("anna/BEST"), at("Anna/Generations"), at("Isa/Generations"), at(null), at("")], [
+    { id: "ab", parent: "ab", rest: [] }, { id: null, parent: "a", rest: ["Generations"] }, { id: null, parent: null, rest: ["Isa", "Generations"] }, null, null,
   ]);
-  const g2 = await S.saveToGenerations(m3, U, [url(1)]);
-  const tops = (await m3.folders(U)).filter((f) => !f.parent_id).map((f) => f.name).sort();
-  check("(o) … a second save = already, no second folder made; the top level holds Anna · Aria · Generations", [g2.saved, g2.already, g2.folders.map((f) => f.path), tops], [0, 1, ["Aria / Generations"], ["Anna", "Aria", "Generations"]]);
-  check("(o) … each pointer carries the row's own character", m3.saveRows.map((x) => [x.generation_id, x.character_id]).sort(), [[Q(1), ARIA], [Q(2), ANNA], [Q(3), null]]);
+  check("(o) homeOpenOf: the branch to open — a folder that is there: its ancestors; not there: the deepest that is and its ancestors", [V.homeOpenOf(tree, at("Anna/best")), V.homeOpenOf(tree, at("Anna/Generations")), V.homeOpenOf(tree, at("Zoe/x/y/Generations")), V.homeOpenOf(tree, at("Isa/Generations"))], [["a"], ["a"], ["z", "d1", "d2"], []]);
+  const shown = (rows: import("@/components/saved/savedView").PickerRow[]) => rows.map((r) => `${r.id === V.HOME_ROW ? "+" : ""}${r.name}@${r.level}`);
+  const openA = V.pickerRowsOf(tree, { open: new Set(["a"]) });
+  check("(o) withHomeRow: not there → a row where it would go (the deepest folder's first child; none → the very top, its names joined); left out while searching, when its folder is closed away, past the depth cap, or when it is there", [
+    shown(V.withHomeRow(openA, at("Anna/Generations"), "Anna/Generations", false)), shown(V.withHomeRow(openA, at("Isa/Generations"), "Isa/Generations", false)),
+    shown(V.withHomeRow(openA, at("Anna/Generations"), "Anna/Generations", true)), shown(V.withHomeRow(V.pickerRowsOf(tree, { open: new Set() }), at("Zoe/x/Generations"), "Zoe/x/Generations", false)),
+    shown(V.withHomeRow(V.pickerRowsOf(tree, { open: new Set(["z", "d1", "d2"]) }), at("Zoe/x/y/w/G"), "Zoe/x/y/w/G", false)).includes("+G@5"), shown(V.withHomeRow(openA, at("Anna/best"), "Anna/best", false)),
+  ], [
+    ["Anna@1", "+Generations@2", "best@2", "Zoe@1"], ["+Isa / Generations@1", "Anna@1", "best@2", "Zoe@1"], ["Anna@1", "best@2", "Zoe@1"], ["Anna@1", "Zoe@1"], false, ["Anna@1", "best@2", "Zoe@1"],
+  ]);
+
+  // the wiring: the Studio's Save opens THE picker; the picker makes a missing start folder on Save, then saves into it
+  const { readFileSync } = await import("node:fs");
+  const src = (f: string) => readFileSync(f, "utf8");
+  const tries = src("src/components/studio/play/session/SaveTries.tsx");
+  const pick = src("src/components/saved/SavePicker.tsx");
+  const page = src("src/components/studio/play/StudioPlay.tsx");
+  check("(o) the Studio: Save looks the files up, then the Feed's picker on their rows from her Generations folder (on <body>); the set bar's Save the same, from its button", [
+    /const found = await findSavedOutputs\(urls\);/.test(tries), /<SavePicker mode=\{\{ kind: "save", ids: \[\], characterId: null, outputs: open\.found\.rows, home: open\.found\.home \}\}/.test(tries), /createPortal\(/.test(tries),
+    /saving\.save\(pickedFiles\.map\(\(f\) => f\.url\), e\.currentTarget\.getBoundingClientRect\(\)\)/.test(page), /\{saving\.picker\}/.test(page),
+  ], [true, true, true, true, true]);
+  check("(o) the picker: picked as it opens (the start folder — HOME while it is not there), made on Save, then the save into it; the row marked New", [
+    /const sel = picked === undefined \? \(homeAt \? \(homeAt\.id \?\? HOME\) : null\) : picked;/.test(pick), /const to = sel === HOME \? await makeHome\(\) : sel!;/.test(pick),
+    /for \(const name of homeAt!\.rest\) parent = \(await createSavedFolder\(name, parent\)\)\.id;/.test(pick), /\{r\.id === HOME \? \(/.test(pick),
+  ], [true, true, true, true]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

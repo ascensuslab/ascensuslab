@@ -118,11 +118,10 @@ export const saveToFolder = (folderId: string, ids: readonly string[], character
 /** the user's own outputs (generation row ids) into a folder — the pointer carries the row's own character */
 export const saveOutputsToFolder = (folderId: string, rowIds: readonly string[]) =>
   after(call<SaveResult>("/api/saved/items", { method: "POST", body: JSON.stringify({ folder_id: folderId, generation_ids: rowIds }) }));
-/** SS3: what a save into the Generations folders did (the route's answer) */
-export type GenerationsSaveResult = { saved: number; already: number; missing: number; folders: { id: string; path: string; saved: number; already: number }[] };
-/** SS3: outputs named by their files (the Studio's tries) → each into its character's "<her folder>/Generations" */
-export const saveOutputsToGenerations = (urls: readonly string[]) =>
-  after(call<GenerationsSaveResult>("/api/saved/outputs", { method: "POST", body: JSON.stringify({ urls }) }));
+/** SS3: the Studio's outputs named by their files → their rows (the Save picker's outputs), how many files are no output
+ *  of the account's, and the folder the picker starts on ("<her folder>/Generations", a path — maybe not there yet) */
+export type OutputsFound = { rows: string[]; missing: number; home: string };
+export const findSavedOutputs = (urls: readonly string[]) => call<OutputsFound>("/api/saved/outputs", { method: "POST", body: JSON.stringify({ urls }) });
 /** the two lists of a move / a remove (`generationIds` = outputs; a list left out when empty) */
 const targets = (ids: readonly string[], generationIds: readonly string[]) => ({ ...(ids.length || !generationIds.length ? { ids } : {}), ...(generationIds.length ? { generation_ids: generationIds } : {}) });
 export const moveSavedItems = (from: string, to: string, ids: readonly string[], generationIds: readonly string[] = []) =>

@@ -96,7 +96,7 @@ import { SwapVideoFoot } from "./swapVideo/SwapVideoBar";
 import { KeyframeQueue } from "./swapVideo/KeyframeQueue";
 import SwapVideoTry, { SwapVideoTile } from "./swapVideo/SwapVideoTry";
 import type { StudioTry } from "./useStudioRuns";
-import { tagsOf, toModelPrompt } from "@/lib/studio/tags";
+import { normalizeTags, tagsOf, toModelPrompt } from "@/lib/studio/tags";
 // MC1: the Studio as Claude sees it, and the badge beside the title
 import { useLive } from "./live/useLive";
 import { ClaudeBadge } from "./live/ClaudeBadge";
@@ -355,7 +355,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     queueMicrotask(() => {
       setWantTpl(null);
       if (!t) return toast({ kind: "err", title: "That template is gone", detail: "It was deleted." });
-      setDraft((d) => ({ ...d, template: { id: t.id, name: t.name }, prompt: t.prompt }));
+      setDraft((d) => ({ ...d, template: { id: t.id, name: t.name }, prompt: normalizeTags(t.prompt) }));
       toast({ kind: "ok", title: `Template “${t.name}”`, detail: "Its prompt is in the box. Pick the pictures, then Generate." });
     });
   }, [wantTpl, draft, templates.list, setDraft]);
@@ -544,7 +544,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   }, [draft, modelId, model, pics, used, sent.settings, studio]);
   const claude = useLive(studio, liveState, (prompt) => {
     if (!modelId) return false;
-    setDraft((d) => ({ ...d, prompt }));
+    setDraft((d) => ({ ...d, prompt: normalizeTags(prompt) }));
     toast({ kind: "ok", title: "Claude wrote the prompt", detail: "It is in the box. Read it, then Generate." });
     return true;
   });
@@ -1173,7 +1173,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 characterId={draft.characterId}
                 kind={studio}
                 engine={(studio === "video" ? familyOf : imageFamilyOf)({ id: draft.model, family: model?.family ?? "", vendor: model?.vendor ?? "" }).key}
-                onPick={(t, keep) => setDraft((d) => ({ ...d, template: t ? { id: t.id, name: t.name } : null, prompt: t && !keep ? t.prompt : d.prompt }))}
+                onPick={(t, keep) => setDraft((d) => ({ ...d, template: t ? { id: t.id, name: t.name } : null, prompt: t && !keep ? normalizeTags(t.prompt) : d.prompt }))}
                 onSave={templates.save}
                 onRemove={templates.remove}
               />
@@ -1433,10 +1433,11 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                   <span className="tr-root">
                     <SetBarFrame n={picked.size} hidden={0} allN={strip.length} none="Click tries to pick them" onSelectAll={() => setPicked(new Set(strip.map((t) => t.key)))} onClear={() => setPicked(new Set())} onDone={() => setPicked(null)}>
                       <SetDownloadButton n={picked.size} busy={zipping} onClick={() => void downloadPicked()} />
-                      <button type="button" className="tr-copyset" aria-disabled={!pickedFiles.length || saving.busy} title="Save the picked tries to their character's Generations folder in Saved" onClick={!pickedFiles.length || saving.busy ? undefined : () => void saving.save(pickedFiles.map((f) => f.url))}>
+                      <button type="button" className="tr-copyset" aria-disabled={!pickedFiles.length || saving.busy} title="Save the picked tries to a folder in Saved" onClick={!pickedFiles.length || saving.busy ? undefined : (e) => void saving.save(pickedFiles.map((f) => f.url), e.currentTarget.getBoundingClientRect())}>
                         {Glyph.bookmark(13)}
-                        {saving.busy ? "Saving…" : `Save ${picked.size}`}
+                        {`Save ${picked.size}`}
                       </button>
+                      {saving.picker}
                     </SetBarFrame>
                   </span>
                 ) : (

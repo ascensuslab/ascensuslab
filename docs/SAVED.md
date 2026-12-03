@@ -227,18 +227,24 @@ tile counts the folders holding the post or any picture of it.
 
 ## Generations (SS3, 2026-12-03 — the Studio's Save)
 The owner: "in saved you have all these models, and then each model should have … a generations folder … we just put the
-outputs in there". The Image / Video Studio's `Save` (a try's header; `Save {n}` in Sessions' set bar) puts outputs into
-**`<her folder>/Generations`**: her top-level folder named as she is, else the one named by her first name ("Anna Lush" →
-an existing "Anna"), else a new one named as she is; an output with no character (or a deleted one) → `Generations` at the
-top. Missing folders are made. Pointers only (SO1's `saved_items.generation_id`, each carrying its row's character) —
-nothing copied, nothing spent; a second save is `already`. The Studio names outputs by their files, so the route resolves
-each URL to the account's own generation row (`image_urls` overlap, archived rows left out); a file that is none of
-them (Keyframe, Draw — browser files) comes back as `missing`.
-- `POST /api/saved/outputs { urls: [1–200 https URLs] }` → `{ saved, already, missing, folders: [{ id, path, saved,
-  already }] }` — `src/app/api/saved/outputs/route.ts`; `store.saveToGenerations`, `SavedDb.rowIdsOfUrls`;
-  `model.generationsPathOf`, `GENERATIONS_FOLDER`, `readGenerationsSaveBody`, `GENERATIONS_SAVE_MAX`.
-- The client: `useSaved.saveOutputsToGenerations`; the Studio's `session/SaveTries.tsx` (`SaveButton`, `useSaveTries`,
-  the toast's words `savedWords`: "Saved to Aria/Generations" · Open).
+outputs in there" — then: "you should be able to save wherever you want to". The Image / Video Studio's `Save` (a try's
+header; `Save {n}` in Sessions' set bar) opens **the Feed's folder picker** (`SavePicker`: Find a folder, the tree, New
+folder…) on the outputs' rows, starting on **`<her folder>/Generations`**: her top-level folder named as she is, else the
+one named by her first name ("Anna Lush" → an existing "Anna"), else a new one named as she is; no character (or a deleted
+one) → `Generations` at the top; several characters → the one most of them are of. Picked as it opens, its branch open;
+not there yet, it shows where it would go marked **New** and is made on Save (each missing name, `createSavedFolder`). Any
+folder can be picked instead. Pointers only (SO1's `saved_items.generation_id` via `POST /api/saved/items`, each carrying
+its row's character) — nothing copied, nothing spent; a folder already holding them says "Already here". The Studio names
+outputs by their files, so the route first resolves each URL to the account's own generation row (`image_urls` overlap,
+archived rows left out); a file that is none of them (Keyframe, Draw — browser files) is counted as `missing` and named in
+the toast.
+- `POST /api/saved/outputs { urls: [1–200 https URLs] }` → `{ rows (in the files' order), missing, home (a path) }`, reads
+  only — `src/app/api/saved/outputs/route.ts`; `store.findOutputs`, `SavedDb.rowIdsOfUrls`; `model.generationsPathOf`,
+  `GENERATIONS_FOLDER`, `readGenerationsSaveBody`, `GENERATIONS_SAVE_MAX`.
+- The picker's start folder (any save may name one, `PickerMode` save `home`): `savedView.homeAtOf` (there → its id, else
+  the deepest folder that is + the names to make), `homeOpenOf`, `withHomeRow` (`HOME_ROW`); `SAVED_COPY.homeNew` "New".
+- The client: `useSaved.findSavedOutputs`; the Studio's `session/SaveTries.tsx` (`SaveButton`, `useSaveTries` → the picker
+  on `<body>`; the toast "Saved to Isa / Generations" · Open).
 - Golden: `saved:golden` section (o).
 
 ## Saved as a source

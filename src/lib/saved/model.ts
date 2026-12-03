@@ -72,6 +72,9 @@ export const SAVED_COPY = {
   pickerMoveTitle: "Move to",
   pickerSearch: "Find a folder",
   already: "Already here",
+  /** SS3: the start folder (the Studio's "<her folder>/Generations") while it is not there yet */
+  homeNew: "New",
+  homeNewTip: "Not there yet: it is made when you save",
   savedTo: (path: string) => `Saved to ${path}`,
   /** the Feed's set bar after a save */
   savedN: (n: number, path: string) => `Saved ${n.toLocaleString("en-US")} to ${path}`,
@@ -710,8 +713,8 @@ export function readSaveBody(b: unknown): Read<{ folder_id: string; ids: string[
   if (note.length > NOTE_MAX) return { error: SAVED_ERR.noteLong(NOTE_MAX) };
   return { ok: { folder_id: b.folder_id.toLowerCase(), ...t.ok, character_id: b.character_id ? String(b.character_id).toLowerCase() : null, note: note || null } };
 }
-/** SS3 (2026-12-03): POST /api/saved/outputs { urls } — the outputs to save, named by their files (what the Studio
- *  shows), 1–GENERATIONS_SAVE_MAX https URLs */
+/** SS3 (2026-12-03): POST /api/saved/outputs { urls } — the outputs the Studio's Save picker will save, named by their
+ *  files (what the Studio shows), 1–GENERATIONS_SAVE_MAX https URLs */
 export const GENERATIONS_SAVE_MAX = 200;
 export function readGenerationsSaveBody(b: unknown): Read<{ urls: string[] }> {
   const urls = isObj(b) && Array.isArray(b.urls) ? b.urls : null;

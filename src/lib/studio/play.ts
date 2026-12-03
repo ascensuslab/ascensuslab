@@ -6,6 +6,7 @@
 
 import { offeredSizeField, offeredSizeValue } from "@/lib/models/sizeClass";
 import { readOrigin, type Origin } from "@/lib/originals";
+import { normalizeTags } from "@/lib/studio/tags";
 
 /** a picture (or a reference video) as the model gets it, with where it came from. `off` (UR1, the page's pictures
  *  only): kept in the page's pictures but left out of the try — not sent, not numbered, not in a run's stamp. `her`
@@ -151,7 +152,8 @@ export function picNumbers(pics: readonly { kind: "image" | "video" }[]): string
   return pics.map((p) => (p.kind === "video" ? `Video ${++vid}` : String(++img)));
 }
 
-/** the press's stamp; `templatePrompt` = the picked template's saved text (edited = the prompt differs). Pure. */
+/** the press's stamp; `templatePrompt` = the picked template's saved text (edited = the prompt differs from it as the box
+ *  shows it — TG1: its "image 1" is @img1 there). Pure. */
 export const stampOf = (d: StudioDraft, templatePrompt?: string | null): StudioStamp => ({
   v: 1,
   model: d.model,
@@ -160,7 +162,7 @@ export const stampOf = (d: StudioDraft, templatePrompt?: string | null): StudioS
   settings: d.settings[d.model] ?? {},
   characterId: d.characterId,
   template: d.template,
-  edited: !!d.template && typeof templatePrompt === "string" && templatePrompt !== d.prompt,
+  edited: !!d.template && typeof templatePrompt === "string" && normalizeTags(templatePrompt) !== normalizeTags(d.prompt),
 });
 
 /** a run's params.studio read back; anything else → null. Pure. */

@@ -1,55 +1,76 @@
 "use client";
 
 // SS3 (2026-12-03 — the owner: "there should be a way to put [good outputs] into the saved … each model should have
-// … a generations folder … and then we just put the outputs in there"): Save on a try (the output's header) and on the
-// picked ones (Sessions' set bar). The outputs go, by their files, into their character's "<her folder>/Generations"
-// in Saved (made when missing; docs/SAVED.md "Generations") — pointers only, nothing copied, nothing spent. The toast
-// says where, with Open.
+// … a generations folder"; then: "you should be able to save wherever you want to"): Save on a try (the output's header)
+// and on the picked ones (Sessions' set bar) opens the Feed's folder picker (SavePicker: Find a folder, the tree, New
+// folder…) on their files' rows, starting on their character's "<her folder>/Generations" (made on Save when it is not
+// there; docs/SAVED.md "Generations") — any folder can be picked instead. Pointers only, nothing copied, nothing spent.
+// The toast says where, with Open.
 
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { Glyph } from "@/components/saved/SavePicker";
-import { saveOutputsToGenerations, type GenerationsSaveResult } from "@/components/saved/useSaved";
+import SavePicker, { Glyph, type PickerDone } from "@/components/saved/SavePicker";
+import { savedHref } from "@/components/saved/SaveRows";
+import { findSavedOutputs, type OutputsFound } from "@/components/saved/useSaved";
+import { SAVED_COPY } from "@/lib/saved/model";
 import { toast } from "@/components/ui/feedback";
+import { useIsPhone } from "@/lib/useIsPhone";
 
-/** the toast's words for an answer (pure) */
-export function savedWords(r: GenerationsSaveResult): { kind: "ok" | "err"; title: string; detail?: string } {
-  const into = r.folders.map((f) => f.path).join(" · ");
-  const cant = r.missing ? `${r.missing} can’t be saved: only finished generations go to Saved.` : "";
-  if (!r.saved && !r.already) return { kind: "err", title: "Nothing saved", detail: cant || "Only finished generations go to Saved." };
-  const title = !r.saved ? `Already in ${into}` : `Saved to ${into}`;
-  const counts = [r.saved > 1 ? `${r.saved} saved` : "", r.saved && r.already ? `${r.already} already there` : ""].filter(Boolean).join(" · ");
-  const detail = [counts, cant].filter(Boolean).join(" ");
-  return { kind: "ok", title, ...(detail ? { detail } : {}) };
-}
+/** the files that are no output of the account's (a browser-only frame or drawing), in words */
+export const leftOutLine = (n: number): string =>
+  !n ? "" : n === 1 ? "1 file isn’t a finished generation, so it stays out of Saved." : `${n} files aren’t finished generations, so they stay out of Saved.`;
 
-/** save the files' outputs into their Generations folders; `busy` while it runs */
+/** Save → the picker on these files' rows; `busy` while their rows are looked up (the button waits); `picker` = the open
+ *  picker (render it anywhere: it is portalled) */
 export function useSaveTries() {
   const router = useRouter();
+  const phone = useIsPhone();
   const [busy, setBusy] = useState(false);
-  const save = async (urls: readonly string[]) => {
+  const [open, setOpen] = useState<{ at: DOMRect | null; found: OutputsFound } | null>(null);
+  const save = async (urls: readonly string[], at: DOMRect | null) => {
     if (busy || !urls.length) return;
     setBusy(true);
     try {
-      const r = await saveOutputsToGenerations(urls);
-      const w = savedWords(r);
-      const one = r.folders.length === 1 ? r.folders[0] : null;
-      toast({ ...w, ...(one && (r.saved || r.already) ? { action: { label: "Open", run: () => router.push(`/saved?folder=${encodeURIComponent(one.id)}`) } } : {}) });
+      const found = await findSavedOutputs(urls);
+      if (!found.rows.length) toast({ kind: "err", title: "Nothing to save", detail: "Only finished generations go to Saved." });
+      else setOpen({ at, found });
     } catch (e) {
       toast({ kind: "err", title: "Not saved", detail: e instanceof Error ? e.message : String(e) });
     } finally {
       setBusy(false);
     }
   };
-  return { busy, save };
+  const done = (d: PickerDone) => {
+    const left = open?.found.missing ?? 0;
+    setOpen(null);
+    const id = d.folder.id;
+    toast({
+      kind: "ok",
+      title: d.n > 1 ? SAVED_COPY.savedN(d.n, d.folder.path) : SAVED_COPY.savedTo(d.folder.path),
+      ...(left ? { detail: leftOutLine(left) } : {}),
+      ...(id ? { action: { label: SAVED_COPY.open, run: () => router.push(savedHref(id)) } } : {}),
+    });
+  };
+  // on <body>: the phone's sheet is fixed, and a try's header is no place for it
+  const picker = open
+    ? createPortal(
+        <SavePicker mode={{ kind: "save", ids: [], characterId: null, outputs: open.found.rows, home: open.found.home }} anchor={open.at} phone={phone} onClose={() => setOpen(null)} onDone={done} />,
+        document.body,
+      )
+    : null;
+  return { busy, save, picker };
 }
 
-/** the output header's Save: this try's files into her Generations folder */
+/** the output header's Save: this try's files → the picker */
 export function SaveButton({ urls }: { urls: readonly string[] }) {
   const s = useSaveTries();
   return (
-    <button type="button" className="bp-hbtn" disabled={s.busy || !urls.length} onClick={() => void s.save(urls)} title="Save to her Generations folder in Saved">
-      {Glyph.bookmark(12)} {s.busy ? "Saving…" : "Save"}
-    </button>
+    <>
+      <button type="button" className="bp-hbtn" disabled={s.busy || !urls.length} onClick={(e) => void s.save(urls, e.currentTarget.getBoundingClientRect())} title="Save to a folder in Saved">
+        {Glyph.bookmark(12)} Save
+      </button>
+      {s.picker}
+    </>
   );
 }

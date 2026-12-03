@@ -48,6 +48,7 @@ import {
   pathOf,
   renameRule,
   rowCharacterOf,
+  GENERATIONS_FOLDER,
   generationsPathOf,
   savedOrder,
   savedOutputOrder,
@@ -437,35 +438,35 @@ export function mergeSaves(a: SaveAnswer | null, b: SaveAnswer | null): SaveAnsw
   return { folder: a.folder, saved: a.saved + b.saved, already: a.already + b.already, missing: [...a.missing, ...b.missing] };
 }
 
-/** SS3 (2026-12-03): what a save into the Generations folders did — over all, and per folder (`missing` counts the
- *  files that are no output of the user's: a browser-only frame or drawing, a row archived) */
-export type GenerationsSaveAnswer = { saved: number; already: number; missing: number; folders: { id: string; path: string; saved: number; already: number }[] };
-
-/** SS3: outputs named by their files (the Studio's tries) → each row into ITS character's "<her folder>/Generations"
- *  (model.generationsPathOf; the folders made when missing) — a pointer per (folder, row), as saveOutputs: nothing is
- *  copied, a second save is `already` */
-export async function saveToGenerations(db: SavedDb, userId: string, urls: readonly string[]): Promise<GenerationsSaveAnswer> {
+/** SS3 (2026-12-03): the Studio's Save — its outputs named by their files → the user's generation rows, in the files'
+ *  order (what the Save picker saves), and the folder the picker starts on: "<her folder>/Generations"
+ *  (model.generationsPathOf) for the character most of them are of (a tie: the first file's) — the picker makes it on
+ *  Save when it is not there yet. `missing` = the files that are no output of the user's (a browser-only frame or
+ *  drawing, an archived row, another account's). Reads only. */
+export type OutputsFound = { rows: string[]; missing: number; home: string };
+export async function findOutputs(db: SavedDb, userId: string, urls: readonly string[]): Promise<OutputsFound> {
   const want = [...new Set(urls)];
   const byUrl = want.length ? await db.rowIdsOfUrls(userId, want) : new Map<string, string>();
   const ids = [...new Set(byUrl.values())];
   const [rows, names, folders] = await Promise.all([ids.length ? db.ownRows(userId, ids) : Promise.resolve([] as OwnRow[]), db.characterNames(userId), db.folders(userId)]);
+  const own = new Map(rows.map((r) => [r.id, r]));
+  const order: string[] = [];
+  let missing = 0;
+  for (const u of want) {
+    const id = byUrl.get(u);
+    if (!id || !own.has(id)) missing++;
+    else if (!order.includes(id)) order.push(id);
+  }
   const tops = folders.filter((f) => !f.parent_id).map((f) => f.name);
-  const groups = new Map<string, string[]>();
-  for (const r of rows) {
-    const c = rowCharacterOf(r);
+  const homes = new Map<string, number>();
+  for (const id of order) {
+    const c = rowCharacterOf(own.get(id)!);
     const path = generationsPathOf(c ? (names.get(c) ?? null) : null, tops);
-    groups.set(path, [...(groups.get(path) ?? []), r.id]);
+    homes.set(path, (homes.get(path) ?? 0) + 1);
   }
-  const out: GenerationsSaveAnswer = { saved: 0, already: 0, missing: want.length - byUrl.size, folders: [] };
-  for (const [path, gids] of groups) {
-    const f = await resolveFolderRef(db, userId, path, true);
-    const a = await saveOutputs(db, userId, f.id, gids);
-    out.saved += a.saved;
-    out.already += a.already;
-    out.missing += a.missing.length;
-    out.folders.push({ id: a.folder.id, path: a.folder.path, saved: a.saved, already: a.already });
-  }
-  return out;
+  // most first; equal counts keep the first file's (the sort is stable)
+  const home = [...homes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? GENERATIONS_FOLDER;
+  return { rows: order, missing, home };
 }
 
 /** the pointers of these reels / outputs in one folder (null = in every one of the user's folders — never the Trash's) —

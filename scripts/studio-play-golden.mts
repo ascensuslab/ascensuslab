@@ -620,5 +620,45 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
     [false, true, true, true]);
 }
 
+// TG1 · the tags' one way (the owner, 12-03: "one specific design … @img and then the number … if there's like at image,
+// it should be replaced automatically by this nice looking image tag"; the @ menu's arrows "lag to the left")
+{
+  const { normalizeTags, tagWordsOf, toModelPrompt } = await import("@/lib/studio/tags");
+  check("TG1 normalizeTags: people's ways (image 1, Image1, @image 1, img_2, img-5, Image #3, #img4, ＠image3), the models' (Qwen <image2>, Grok <IMAGE_0> from 0, Seedream Image 2, the video models' @Image2 / @Video1), picture / pic / photo, video / vid / clip → @img / @vid", [
+    normalizeTags("swap the girl in image 1 with Image2, the body of Image #3 and #img4"),
+    normalizeTags("@image 1 img_2 img-5 ＠image3 <image2> <IMAGE_0> <VIDEO_1> Image 2 @Image2 @Video1"),
+    normalizeTags("Picture 3, pic 4, photo 5; video 1, vid 2, clip 3"),
+  ], [
+    "swap the girl in @img1 with @img2, the body of @img3 and @img4",
+    "@img1 @img2 @img5 @img3 @img2 @img1 @vid2 @img2 @img2 @vid1",
+    "@img3, @img4, @img5; @vid1, @vid2, @vid3",
+  ]);
+  check("TG1 … a tag's own brackets go ([img1], {image 2}, {{image 3}}), parentheses and unpaired ones stay; not a place: 1080p, 3:4, a file name, IMG_1234, inside a word, a plural, a decimal, a range, an address, a line break", [
+    normalizeTags("[img1] {image 2} {{image 3}} (image 1) [image 2"),
+    normalizeTags("image 1080p, img 3:4, image1.png, IMG_1234, myimage1, images 1, image 1.5x, image 1-2, x@img1, image\n1"),
+  ], ["@img1 @img2 @img3 (@img1) [@img2", "image 1080p, img 3:4, image1.png, IMG_1234, myimage1, images 1, image 1.5x, image 1-2, x@img1, image\n1"]);
+  const mixed = "@img1 and image 2 in <image3>, then [vid1]";
+  check("TG1 … idempotent; the canonical tags as they were; then each model's way as before (Seedream Image 2, Qwen <image2>)", [
+    normalizeTags(normalizeTags(mixed)) === normalizeTags(mixed), normalizeTags("@img1 @vid2 @img12"), toModelPrompt(normalizeTags("image 2"), "bytedance/seedream-v5.5/edit", "image"), toModelPrompt(normalizeTags("image 2"), "qwen/qwen-image-edit", "image"),
+  ], [true, "@img1 @vid2 @img12", "Image 2", "<image2>"]);
+  check("TG1 tagWordsOf: the @ menu finds a picture by image / picture / pic / photo, a reel by video / clip", [tagWordsOf("img2"), tagWordsOf("vid1"), tagWordsOf("x")], [["image2", "picture2", "pic2", "photo2"], ["video1", "clip1"], []]);
+  const chip = readFileSync("src/components/studio/play/composer/ChipText.tsx", "utf8");
+  const tagp = readFileSync("src/components/studio/play/composer/TagPrompt.tsx", "utf8");
+  const pg = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
+  const tpk = readFileSync("src/components/studio/play/TemplatePicker.tsx", "utf8");
+  check("TG1 the @ menu: a key it took (the arrows, Enter, Tab, Escape, a word's end) is not looked at again on its release — the highlight stays where the arrows moved it", [
+    /const took = \(\) => \(e\.preventDefault\(\), \(menuKey\.current = true\)\);/.test(chip), /if \(e\.key === "ArrowDown" \|\| e\.key === "ArrowRight"\) return took\(\), setHi/.test(chip), /if \(e\.key === "ArrowUp" \|\| e\.key === "ArrowLeft"\) return took\(\), setHi/.test(chip),
+    /if \(menuKey\.current\) return void \(menuKey\.current = false\);/.test(chip),
+  ], [true, true, true, true]);
+  check("TG1 … a tile found by its other words; \"@image2\" typed in full, then a space or a stop → its chip; pasted text in the grammar's words (the prompt: normalizeTags)", [
+    /wordsOf\(r\)\.some\(\(w\) => w\.includes\(at\.q\)\)/.test(chip), /if \(whole\) return took\(\), put\(whole\.token, e\.key\);/.test(chip), /g\.current\.normalize \? g\.current\.normalize\(text\) : text/.test(chip),
+    /normalize: normalizeTags,/.test(tagp), /words: tagWordsOf\(r\.tag\)/.test(tagp),
+  ], [true, true, true, true, true]);
+  check("TG1 a template's text and Claude's prompt go into the box in the tags' way; \"edited\" compares the two as the box shows them", [
+    (pg.match(/normalizeTags\(t\.prompt\)/g) ?? []).length, /prompt: normalizeTags\(prompt\)/.test(pg), /normalizeTags\(cur\.prompt\) !== normalizeTags\(prompt\)/.test(tpk),
+    stampOf({ ...newDraft(), prompt: "@img1 in the rain", template: { id: "t1", name: "T" } }, "image 1 in the rain").edited, stampOf({ ...newDraft(), prompt: "@img2 in the rain", template: { id: "t1", name: "T" } }, "image 1 in the rain").edited,
+  ], [2, true, true, false, true]);
+}
+
 console.log(`studio-play golden: ${pass}/${pass + fail}`);
 if (fail) process.exit(1);

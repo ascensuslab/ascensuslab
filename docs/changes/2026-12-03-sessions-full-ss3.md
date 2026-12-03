@@ -31,23 +31,31 @@ delete and rename sessions · the template pills ("all character swap prompt, no
   Select all · Clear · Download {n} · Save {n} · Done`; unpicking the last one ends it. The phone: the set bar wraps on a
   line of its own, a tile's tag is `Try 9` (who made it is in its tooltip).
 - **Save** — a quiet `Save` beside Download in every try's header (a plain try, Character swap, its video, a Carousel's
-  slides, the Cut-out / Depth tools; not Keyframe / Draw, which are browser files) and `Save {n}` in the set bar. The
-  outputs go into **`<her folder>/Generations`** in Saved (made when missing): her top-level folder by full name, else by
-  first name ("Anna Lush" → "Anna"), else a new one with her name; no character → `Generations` at the top. Pointers only
-  (SO1's generation pointers — nothing copied, no migration, no cost); a second save says "Already in …". The toast
-  names the folder with **Open**. Files that are not the account's generations (a browser frame) are counted and named.
+  slides, the Cut-out / Depth tools; not Keyframe / Draw, which are browser files) and `Save {n}` in the set bar. It opens
+  **the Feed's folder picker** (the owner, 01:07–01:08Z: "Does it give me an option to save it in a specific folder? Can I
+  make like a new folder from here?" · "you should be able to save wherever you want to"): Find a folder, the tree, New
+  folder…, Cancel / Save — starting on **`<her folder>/Generations`** (her top-level folder by full name, else by first
+  name "Anna Lush" → "Anna", else a new one with her name; no character → `Generations` at the top), picked with its
+  branch open; when it is not there yet it shows where it would go, marked **New**, and is made on Save. Pointers only
+  (SO1's generation pointers — nothing copied, no migration, no cost); a folder already holding them says "Already here".
+  The toast names the folder with **Open**; files that are not the account's generations (a browser frame) are counted.
 
-**Server** — `POST /api/saved/outputs { urls }` (1–200 https URLs): `model.readGenerationsSaveBody`,
-`store.saveToGenerations` (URL → the account's generation row through `rowIdsOfUrls`: `image_urls` overlap, archived
-rows left out, then `ownRows` / `characterNames` / `resolveFolderRef(…, create)` / `saveOutputs` per folder),
-`model.generationsPathOf`. docs/SAVED.md "Generations (SS3)".
+**Server** — `POST /api/saved/outputs { urls }` (1–200 https URLs) reads only: `model.readGenerationsSaveBody`,
+`store.findOutputs` (URL → the account's generation row through `rowIdsOfUrls`: `image_urls` overlap, archived rows left
+out, then `ownRows` / `characterNames` / `model.generationsPathOf`) → `{ rows, missing, home }`; the picker saves through
+the existing `POST /api/saved/items`. The picker's start folder is generic (`PickerMode` save `home`, a path;
+`savedView.homeAtOf` / `homeOpenOf` / `withHomeRow`) — the Feed and Saved pass none and are unchanged. docs/SAVED.md
+"Generations (SS3)".
 
 **Preview** — before merge, on the live Image Studio in a browser (the new play.css block swapped in, the new markup
 built over the page's own, nothing saved or sent), 1440 light + dark and 390: `/mnt/project-files/tries-redesign/ss3-*.jpg`.
-It caught the squeezed grid rows and the set bar crowding the session chips (both fixed above).
+It caught the squeezed grid rows and the set bar crowding the session chips (both fixed above). The picker: the real
+`SavePicker` rendered in a page of its own (esbuild, Playwright) with the account's folder tree as read from the live
+`GET /api/saved/folders`, over the Studio shot — `ss3-save-picker.jpg`.
 
 **Gates** — tsc 0 · eslint 0 errors (the 2 StudioPlay warnings are older) · `npm run build` clean · `wan:golden` 7/7 ·
-`studio:play-golden` 102/102 · `saved:golden` 208/208 (new section (o): the path rule, the body reader, a memory
-scenario — Aria's outputs, "Anna Lush" into "Anna", no character into Generations, archived / other / browser files
-missing, a second save `already`, each pointer carrying its row's character). `studio:ui-golden` needs the untracked
+`studio:play-golden` 109/109 (TG1's 7 — `docs/changes/2026-12-03-tags-tg1.md`) · `saved:golden` 213/213 (section (o):
+the path rule, the body reader, `findOutputs` in a memory store — the rows in the files' order, archived / other / browser
+files missing, the start folder by most rows (a tie → the first file's), reads only; the picker's `homeAtOf` /
+`homeOpenOf` / `withHomeRow`; the Studio's wiring to THE picker). `studio:ui-golden` needs the untracked
 `design/` folder (not in the cloud clone).

@@ -5,9 +5,11 @@
 // tag no ticked picture answers is marked. Typing @ opens the @ menu: the ticked pictures, big, with their numbers, and
 // "+ Add a picture". Pasted text turns @imgN / @vidN into chips. The box grows upward with its text to about half the
 // window, then scrolls (CSS).
+// TG1 (2026-12-03): one way of writing a tag, @img1 / @vid1 — pasted text is read into it first ("image 1", "@image1",
+// "img 1", "<image1>"… → normalizeTags), and the @ menu finds a picture by "image", "picture", "pic", "photo" too.
 
 import { useMemo } from "react";
-import { TAG_RE } from "@/lib/studio/tags";
+import { TAG_RE, normalizeTags, tagWordsOf } from "@/lib/studio/tags";
 import { thumbUrl } from "@/lib/thumb";
 import { posterUrlOf } from "@/lib/poster";
 import ChipText, { type ChipGrammar, type ChipMenuItem } from "./ChipText";
@@ -46,6 +48,7 @@ export default function TagPrompt({ value, onChange, refs, placeholder, onAddPic
     () => ({
       re: TAG_RE,
       token: (m) => `@${m[1].toLowerCase()}${Number(m[2])}`,
+      normalize: normalizeTags,
       paint: (c, token) => {
         const tag = token.slice(1);
         const r = refs.find((x) => x.tag === tag);
@@ -54,7 +57,7 @@ export default function TagPrompt({ value, onChange, refs, placeholder, onAddPic
     }),
     [refs],
   );
-  const items = useMemo<ChipMenuItem[]>(() => refs.map((r) => ({ token: `@${r.tag}`, label: r.tag, thumb: thumbOfPic(r), video: r.kind === "video" ? r.url : null })), [refs]);
+  const items = useMemo<ChipMenuItem[]>(() => refs.map((r) => ({ token: `@${r.tag}`, label: r.tag, words: tagWordsOf(r.tag), thumb: thumbOfPic(r), video: r.kind === "video" ? r.url : null })), [refs]);
   return (
     <ChipText
       value={value}

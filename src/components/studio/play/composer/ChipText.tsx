@@ -7,6 +7,9 @@
 // a chip stands for one token of it (its `data-token`), drawn by the caller's `paint`. The DOM is rebuilt from the value
 // only when it changes from outside or after a paste, the caret kept at its place in the string. Typing @ opens the menu
 // (the caller's tiles + one extra action) above the box; Enter / Tab / arrows / Escape drive it.
+// TG1 (2026-12-03): a key the menu took is not looked at again when it is let go (the arrows' highlight went back to
+// the first tile on the key's release); a tile is found by its other words too ("@image2"); a tag typed in full, then a
+// space or a stop, becomes its chip; pasted text goes through the grammar's `normalize` ("image 1" → "@img1").
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 
@@ -17,9 +20,16 @@ export type ChipGrammar = {
   token: (m: RegExpMatchArray) => string;
   /** draw a chip for its token now (thumb, words, state classes) — called on every rebuild and when `paintKey` changes */
   paint: (chip: HTMLElement, token: string) => void;
+  /** TG1: pasted text as the tokens write it ("image 1" → "@img1"); none = as pasted */
+  normalize?: (text: string) => string;
 };
-/** the @ menu's tiles: a picture (or a reel) and the token it puts in */
-export type ChipMenuItem = { token: string; label: string; thumb: string | null; video?: string | null };
+/** the @ menu's tiles: a picture (or a reel) and the token it puts in; `words` = what else finds it ("image2") */
+export type ChipMenuItem = { token: string; label: string; thumb: string | null; video?: string | null; words?: readonly string[] };
+
+/** TG1: the words that find a tile (its label, then its other words), lower case */
+const wordsOf = (r: ChipMenuItem): string[] => [r.label, ...(r.words ?? [])].map((w) => w.toLowerCase());
+/** a key that ends a word typed after @ ("@img2 " → the chip, then the space) */
+const ENDS_WORD = /^[\s.,;:!?)\]}]$/;
 
 /** the string the box's DOM holds (a chip → its token; a line break → \n) */
 function serialize(el: Node): string {
@@ -154,12 +164,14 @@ export default function ChipText({ value, onChange, grammar, paintKey, items, ex
   const [at, setAt] = useState<{ start: number; q: string } | null>(null);
   const atNode = useRef<Text | null>(null);
   const [hi, setHi] = useState(0);
+  /** TG1: the key down now was the menu's (its release changes nothing) */
+  const menuKey = useRef(false);
   const [pos, setPos] = useState<CSSProperties | null>(null);
   const g = useRef(grammar);
   useLayoutEffect(() => {
     g.current = grammar;
   });
-  const list = at && items ? items.filter((r) => !at.q || r.label.toLowerCase().includes(at.q)) : [];
+  const list = at && items ? items.filter((r) => !at.q || wordsOf(r).some((w) => w.includes(at.q))) : [];
   const count = at && items ? list.length + (extra ? 1 : 0) : 0;
 
   // a value from outside: the DOM again from it
@@ -208,7 +220,8 @@ export default function ChipText({ value, onChange, grammar, paintKey, items, ex
     setPos({ position: "fixed", left: r.left, bottom: window.innerHeight - r.top + 6, maxWidth: Math.max(260, r.width) });
   }, [at]);
 
-  const put = (token: string) => {
+  /** the @word → the chip; `typed` = the key that ended the word (TG1), put after it instead of the gap */
+  const put = (token: string, typed?: string) => {
     const el = box.current;
     const node = atNode.current;
     if (!el || !node || !at) return;
@@ -216,13 +229,13 @@ export default function ChipText({ value, onChange, grammar, paintKey, items, ex
     const end = sel && sel.anchorNode === node ? sel.anchorOffset : at.start + 1 + at.q.length;
     const text = node.textContent ?? "";
     const rest = text.slice(end);
-    const gap = !/^[\s.,;:)]/.test(rest);
-    const after = document.createTextNode(`${gap ? " " : ""}${rest}`);
+    const lead = typed ?? (/^[\s.,;:)]/.test(rest) ? "" : " ");
+    const after = document.createTextNode(`${lead}${rest}`);
     node.textContent = text.slice(0, at.start);
     node.after(chipNode(token), after);
     paintAll(el, g.current);
     const range = document.createRange();
-    range.setStart(after, gap ? 1 : 0);
+    range.setStart(after, lead.length);
     range.collapse(true);
     sel?.removeAllRanges();
     sel?.addRange(range);
@@ -237,15 +250,19 @@ export default function ChipText({ value, onChange, grammar, paintKey, items, ex
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (onUndo && e.key.toLowerCase() === "z" && (e.metaKey || e.ctrlKey) && !e.shiftKey && onUndo()) return e.preventDefault();
     if (at && count) {
-      if (e.key === "ArrowDown" || e.key === "ArrowRight") return e.preventDefault(), setHi((h) => (h + 1) % count);
-      if (e.key === "ArrowUp" || e.key === "ArrowLeft") return e.preventDefault(), setHi((h) => (h - 1 + count) % count);
-      if (e.key === "Escape") return e.preventDefault(), setAt(null);
+      const took = () => (e.preventDefault(), (menuKey.current = true));
+      if (e.key === "ArrowDown" || e.key === "ArrowRight") return took(), setHi((h) => (h + 1) % count);
+      if (e.key === "ArrowUp" || e.key === "ArrowLeft") return took(), setHi((h) => (h - 1 + count) % count);
+      if (e.key === "Escape") return took(), setAt(null);
       if (e.key === "Enter" || e.key === "Tab") {
-        e.preventDefault();
+        took();
         if (hi < list.length) put(list[hi].token);
         else pickExtra();
         return;
       }
+      // TG1: "@img2" or "@image2" typed in full, then a space or a stop → its chip, then that key
+      const whole = at.q && ENDS_WORD.test(e.key) && !e.metaKey && !e.ctrlKey ? list.find((r) => wordsOf(r).includes(at.q)) : undefined;
+      if (whole) return took(), put(whole.token, e.key);
     }
     if (e.key === "Enter" && !e.metaKey && !e.ctrlKey) {
       // a line break as text (never a <div>), so the string is what was typed
@@ -273,6 +290,8 @@ export default function ChipText({ value, onChange, grammar, paintKey, items, ex
         }}
         onKeyDown={onKey}
         onKeyUp={(e) => {
+          // TG1: a key the menu took changes nothing on its release (the arrows' highlight stays where they moved it)
+          if (menuKey.current) return void (menuKey.current = false);
           if (!["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"].includes(e.key)) look();
         }}
         onClick={(e) => {
@@ -283,9 +302,10 @@ export default function ChipText({ value, onChange, grammar, paintKey, items, ex
         onFocus={onFocus}
         onBlur={() => setTimeout(() => setAt(null), 150)}
         onPaste={(e) => {
-          // plain text only; its tokens become chips
+          // plain text only, in the grammar's words (TG1: "image 1" → "@img1"); its tokens become chips
           e.preventDefault();
-          document.execCommand("insertText", false, e.clipboardData.getData("text/plain"));
+          const text = e.clipboardData.getData("text/plain");
+          document.execCommand("insertText", false, g.current.normalize ? g.current.normalize(text) : text);
           const el = box.current;
           if (!el) return;
           const c = caretOf(el);

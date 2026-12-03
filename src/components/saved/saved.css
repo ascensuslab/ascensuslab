@@ -102,6 +102,9 @@ span.svd-cv{cursor:default}
 .svd-picker .rw .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .svd-picker .rw .ct{flex:none;font-size:12px;color:var(--m-mute);font-variant-numeric:tabular-nums}
 .svd-picker .rw .al{flex:none;display:flex;align-items:center;gap:4px;font-size:11.5px;font-weight:600;color:var(--m-mute)}
+/* SS3: the start folder not there yet — where it would go, marked New (made on Save) */
+.svd-picker .rw .nw{flex:none;height:18px;padding:0 6px;border-radius:4px;display:flex;align-items:center;font-size:11px;font-weight:600;color:var(--m-mute);
+  box-shadow:inset 0 0 0 1px var(--m-edge-2)}
 .svd-picker .rw.off .pk{cursor:default}
 .svd-picker .rw.off .nm{color:var(--m-mute)}
 .svd-picker .em{padding:10px 8px;font-size:12.5px;color:var(--m-mute)}
