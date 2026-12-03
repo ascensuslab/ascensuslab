@@ -67,6 +67,7 @@ export const characterSwap: Recipe = {
   name: "Character swap",
   settings: SETTINGS,
   outline: { slug: SWAP_SLUG, version: SWAP_VERSION },
+  finals: ["swaps"],
   async run({ input, node, code, map, skip, outline }) {
     // version 1's outline has no mask / room step: it carries on as Pose match
     const hasRoom = outline.steps.some((s) => s.key === "room") && outline.steps.some((s) => s.key === "mask");

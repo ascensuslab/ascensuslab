@@ -46,6 +46,7 @@ export const seedance: Recipe = {
   name: "Video · Seedance 2.5",
   settings: SETTINGS,
   outline: { slug: "seedance", version: 2 },
+  finals: ["video"],
   async run({ input, node, code, skip }) {
     const L = SETTINGS.llm;
     const measure = await node("measure", { video: input("clip"), maxSeconds: S });

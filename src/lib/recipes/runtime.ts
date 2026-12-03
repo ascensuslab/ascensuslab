@@ -113,6 +113,10 @@ export type Recipe = {
   outline: { slug: string; version: number };
   /** its SETTINGS block (the models and the values you change most) — list_recipes shows it */
   settings: Readonly<Record<string, unknown>>;
+  /** FG1 (2026-12-03): the steps whose rows are its final generations — every other step's rows are steps on the way
+   *  (a depth map, a mask, a cut-out), left out of the Feed (workflows/finalSteps.ts). Absent = read from the run's
+   *  definition (the `one` recipe: its one step, when the outputs read it). */
+  finals?: readonly string[];
   /** RL1: the Trigger.dev machine its task needs (worker.ts RUN_MACHINES); absent = the task's default (small-1x) */
   machine?: RunMachine;
   run: (ctx: RecipeCtx) => Promise<Obj>;
@@ -326,7 +330,7 @@ export async function runRecipe(recipe: Recipe, runId: string, d: RecipeDeps): P
     }, t);
     if (!claimed) return; // another task took it: the loop reads it again
     const step: WorkflowStepRow = { ...row, status: "running", attempt, inputs: fields };
-    const ctx = ctxFor(admin, r, step, attempt, deps, now() + START_BUDGET_MS, note, owners);
+    const ctx = ctxFor(admin, r, step, attempt, deps, now() + START_BUDGET_MS, note, owners, recipe.finals);
     if (nd.paid) {
       const references = referencesFor(def, scopeOf(r, await readSteps(admin, r.id)), fields);
       if (references) ctx.extraParams = { ...ctx.extraParams, references };

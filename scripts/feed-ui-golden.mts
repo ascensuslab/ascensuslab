@@ -216,8 +216,9 @@ const stamp = (runId: string, key = "video", itemIndex?: number) => ({
     runId: CHILD(1),
     itemIndex: 1,
     tokenName: "mac",
+    final: null,
   });
-  check("(a) a run of the user's own: no token, no item", feedRunOf({ params: stamp(SOLO) }), { runId: SOLO, itemIndex: null, tokenName: null });
+  check("(a) a run of the user's own: no token, no item", feedRunOf({ params: stamp(SOLO) }), { runId: SOLO, itemIndex: null, tokenName: null, final: null });
   check("(a) no stamp / half a stamp / no params → null", [feedRunOf({ params: { wan: true } }), feedRunOf({ params: { workflow: { runId: SOLO } } }), feedRunOf({})], [null, null, null]);
   check("(a) a bad item index is no item", feedRunOf({ params: { workflow: { runId: SOLO, stepId: "s", key: "k", itemIndex: -1 } } })?.itemIndex, null);
 }
@@ -861,11 +862,14 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   ]);
   const its = feedItemsOf([s1, vid, s2, s0], RUNS_I, []);
   const mine = its.filter((x) => x.job.mode === "swap");
-  check("(q) the outputs: together, by item (the running child first, its place kept), the batch's ids, the run of 3", [mine.map((x) => x.id), mine.map((x) => x.status), mine.map((x) => (x.run ? `${x.run.id.slice(0, 4)}:${x.run.outputs}` : null))], [
-    ["ab3c/p-001", "ab3c/p-002", "ab3c/p-003"], ["running", "done", "done"], ["ab3c:3", "ab3c:3", "ab3c:3"],
+  // FG1 (2026-12-03): each row at its own place (the batch is known only once the runs read answers — pulling its
+  // children together then moved tiles on screen); the batch still names their run, their ids and their count
+  check("(q) the outputs: each at its row's place, the batch's ids, the run of 3", [mine.map((x) => x.id), mine.map((x) => x.status), mine.map((x) => (x.run ? `${x.run.id.slice(0, 4)}:${x.run.outputs}` : null))], [
+    ["ab3c/p-002", "ab3c/p-003", "ab3c/p-001"], ["done", "done", "running"], ["ab3c:3", "ab3c:3", "ab3c:3"],
   ]);
-  check("(q) the order: the batch at its newest row's place, before the video that landed after its first picture", its.map((x) => x.job.id.slice(-1)), ["3", "1", "2", "9"]);
-  check("(q) the name: the workflow's ('Image · Qwen 2.1'); the running tile shows the post's photo", [mine[0].name, mine[0].still], ["Image · Qwen 2.1", `${S}/trending/instagram/P0/0.jpg`]);
+  check("(q) FG1 the order: newest row first, the video between the batch's pictures, as the rows came", its.map((x) => x.job.id.slice(-1)), ["1", "9", "2", "3"]);
+  check("(q) FG1 the order is the same before the runs read answered (nothing moves when it lands)", feedItemsOf([s1, vid, s2, s0], new Map(), []).map((x) => x.job.id.slice(-1)), ["1", "9", "2", "3"]);
+  check("(q) the name: the workflow's ('Image · Qwen 2.1'); the running tile shows the post's photo", [mine[0].name, mine[2].still], ["Image · Qwen 2.1", `${S}/trending/instagram/P0/0.jpg`]);
   const byRun = sectionsOf(its, "run", NOW);
   check("(q) By run: a 'Run ab3c' section holds the three pictures", byRun.filter((x) => x.title === "Run ab3c").map((x) => x.items.length), [3]);
 }
@@ -1594,7 +1598,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const tv = src("src/components/saved/TrashView.tsx");
   const hk = src("src/lib/ui/useHold.ts");
   check("(u) FeedNext: the mode = selectModeOn(sel); Clear = Done (the phone's too); a paint sets rows (setRow); Move empties → null; the grid gets onPaint", [
-    /const selOn = selectModeOn\(sel\);/.test(next), /const clearSel = endSelect;/.test(next), /setSel\(\(s\) => \(s \? setRow\(s, it, value\) : s\)\)/.test(next), /store\.dropRows\(rows\);\s*\/\/[^\n]*\n\s*setSel\(null\);/.test(next), /onHold=\{onHold\} onPaint=\{onPaint\} \/>/.test(next), /phone \? new Set\(\) : null/.test(next),
+    /const selOn = selectModeOn\(sel\);/.test(next), /const clearSel = endSelect;/.test(next), /setSel\(\(s\) => \(s \? setRow\(s, it, value\) : s\)\)/.test(next), /store\.dropRows\(rows\);\s*\/\/[^\n]*\n\s*setSel\(null\);/.test(next), /onHold=\{onHold\} onPaint=\{onPaint\} savedIn=\{savedIn\} onQuickSave=\{onQuickSave\} \/>/.test(next), /phone \? new Set\(\) : null/.test(next),
   ], [true, true, true, true, true, false]);
   check("(u) FeedGrid: one usePaint per grid (the tile under the pointer by its data-key), handed to every tile; the tile paints through its hold's own action", [
     /const paint = usePaint\(onPaint, /.test(fg), /el\.closest\("\.fd-tile\[data-key\]"\)/.test(fg), /paint=\{paint\}/.test(fg), /if \(held\(\) === false\) return false;\s*paint\.start\(it\.key, value, p\);/.test(fg),
@@ -1691,10 +1695,10 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     /if \(res\.error && \(kind === "video" \|\| kind === "swap"\)\) res = await feedRead\(\(trash\) => page\(trash, true\), trashReady\);/.test(hook),
     /setOlderOf\(key, rows\.length < HYDRATE_LIMIT \? "done" : "more"\);/.test(hook),
   ], [true, true, true, true]);
-  check("(w) every read notes its cursor: the hydrate and reread → all|, a backfill → its kind, an older page → its key; hydrateFilter asks feedKindShape", [
-    (hook.match(/noteRows\(olderKey\(\), rows as GenRow\[\]\);/g) ?? []).length, /noteRows\(olderKey\(f\), rows as GenRow\[\]\);/.test(hook), /noteRows\(key, rows, true\);/.test(hook),
-    /feedRead\(\(trash\) => feedKindShape\(base\(trash\), f\), trashReady\)/.test(hook), /feedRead\(\(trash\) => feedKindShape\(base\(trash\), f, true\), trashReady\)/.test(hook),
-  ], [2, true, true, true, true]);
+  check("(w) every read notes its cursor: the hydrate and reread → all|, an older page → its key; FG1: no kind backfill, the floor = the target's cursor", [
+    (hook.match(/noteRows\(olderKey\(\), rows as GenRow\[\]\);/g) ?? []).length, /noteRows\(key, rows, true\);/.test(hook), /hydrateFilter/.test(hook),
+    /const floorOf = useCallback\(\(kind\?: OlderKind, characterId\?: string\): OlderCursor \| null => olderCursor\(cursors, kind, characterId\), \[cursors\]\);/.test(hook),
+  ], [2, true, false, true]);
   const scroll = next.slice(next.indexOf('<div className="fd-scroll"'), next.indexOf("{selOn && phone && ("));
   check("(w) FeedNext: the sentinel inside .fd-scroll after the grid, rooted at .fd-scroll, asking only on \"more\" (Running alone: never); \"Reading…\" while loading (History's word); filterItems on the resolved names", [
     /<FeedGrid [^\n]*\/>\s*\)\}\s*\{all\.length > 0 && !byOriginal && \(\s*<div className="fd-more" data-testid="feed-more" ref=\{sentinel\}>/.test(scroll),
@@ -1847,7 +1851,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("(y) FeedNext: the tiles' handlers keep their identity — useCallback over itemOf (a ref of `all`, set in a layout effect); open with no deps; the grid gets them", [
     /const allRef = useRef\(all\);\s*useLayoutEffect\(\(\) => \{\s*allRef\.current = all;\s*\}, \[all\]\);/.test(next), /const itemOf = useCallback\(\(key: string\) => allRef\.current\.find\(\(x\) => x\.key === key\), \[\]\);/.test(next),
     ["onToggle", "onHold", "onPaint"].every((f) => new RegExp(`const ${f} = useCallback\\(\\([^)]*\\) => \\{\\s*const it = itemOf\\(key\\);[\\s\\S]*?\\}, \\[itemOf\\]\\);`).test(next)),
-    /const open = useCallback\(\(key: string\) => \{\s*setFilterOpen\(false\);\s*setOpenKey\(key\);\s*\}, \[\]\);/.test(next), /onOpen=\{open\} select=\{selOn\} selectedRows=\{sel \?\? NO_ROWS\} onToggle=\{onToggle\} onHold=\{onHold\} onPaint=\{onPaint\} \/>/.test(next),
+    /const open = useCallback\(\(key: string\) => \{\s*setFilterOpen\(false\);\s*setOpenKey\(key\);\s*\}, \[\]\);/.test(next), /onOpen=\{open\} select=\{selOn\} selectedRows=\{sel \?\? NO_ROWS\} onToggle=\{onToggle\} onHold=\{onHold\} onPaint=\{onPaint\} savedIn=\{savedIn\} onQuickSave=\{onQuickSave\} \/>/.test(next),
     /all\.find\(\(x\) => x\.key === key\)/.test(next),
   ], [true, true, true, true, true, false]);
 }
@@ -1954,6 +1958,54 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("(ft) FeedNext: the tags only in team mode, from the By row's own reads (starterOf + saverName — no new query)", [
     /if \(!team\.mode\) return items;\s*return withByTags\(items, \(it\) => \{\s*const s = starterOf\(it, runs, rowsBy\);\s*return s \? byTagOf\(saverName\(team\.mode, s\.by, people\), s\.at\) : null;/.test(fg),
   ], [true]);
+}
+
+// ── (sv) SV1 (2026-12-03): the saved tag and the quick Save on a finished tile (FeedNext → useSavedMarks) ──────────────
+{
+  const FI = await import("@/components/feed/feedItems");
+  const SMx = (await import("@/components/feed/useSavedMarks")) as unknown as Record<string, unknown> & { default?: Record<string, unknown> };
+  const SM = (SMx.savedInOf ? SMx : SMx.default) as unknown as typeof import("@/components/feed/useSavedMarks");
+  const { savedInOf, savedTagOf, quickSaveHomeOf } = SM;
+  const Gx = (await import("@/components/feed/FeedGrid")) as unknown as Record<string, unknown> & { default?: Record<string, unknown> };
+  const sameTileProps = (Gx.sameTileProps ?? Gx.default?.sameTileProps) as (a: unknown, b: unknown) => boolean;
+  type SavedFolderNode = import("@/lib/saved/model").SavedFolderNode;
+  const node = (id: string, name: string, path: string, children: SavedFolderNode[] = []): SavedFolderNode => ({ id, parent_id: null, name, sort: 0, character_id: null, level: 1, path, own: 0, total: 0, outputs: 0, children });
+  const tree = [node("f1", "Aria", "Aria", [node("f2", "Generations", "Aria / Generations")]), node("f3", "Picks", "Picks")];
+  const marks = new Map([["r1", ["f2", "f3"]], ["r2", ["gone"]], ["r3", ["new"]]]);
+  const si = savedInOf(marks, tree, new Map([["new", "Bella / Generations"]]));
+  check("(sv) savedInOf: folder ids → their paths through the tree (sorted), a folder the tree lacks left out, a fresh one named", [
+    si.get("r1"), si.has("r2"), si.get("r3"), savedInOf(new Map(), tree).size,
+  ], [["Aria / Generations", "Picks"], false, ["Bella / Generations"], 0]);
+  check("(sv) savedTagOf: the first path +N, the tooltip every path (+ the picker's line when it is a button)", [savedTagOf(["Aria / Generations", "Picks"]), savedTagOf(["Picks"], true).tip], [
+    { name: "Aria / Generations", date: "+1", tip: "Saved in\nAria / Generations\nPicks" }, "Saved in\nPicks\nClick to save it in another folder too",
+  ]);
+  const chars = [{ id: "c1", name: "Anna Lush" }];
+  check("(sv) quickSaveHomeOf: her LINKED folder's Generations (CF1), not made yet → her name's, no character → Generations", [
+    quickSaveHomeOf({ characterId: "c1", params: null }, chars, [{ name: "Anna", character_id: "c1" }]), quickSaveHomeOf({ characterId: null, params: { characterIds: ["c1"] } }, chars, [{ name: "Anna", character_id: null }]), quickSaveHomeOf({ characterId: null, params: null }, chars, [{ name: "Anna", character_id: "c1" }]),
+  ], ["Anna/Generations", "Anna Lush/Generations", "Generations"]);
+  const done = ITEMS.filter(FI.selectableItem);
+  const one = done[0];
+  const sec = sectionsOf(done, "all", NOW);
+  const savedMap = new Map([[FI.rowIdOf(one), ["Aria / Generations"]]]);
+  const rowsOf1 = done.filter((it) => FI.rowIdOf(it) === FI.rowIdOf(one)).length;
+  const desk = renderToStaticMarkup(h(FeedGrid, { sections: sec, shape: "rows", size: 2, savedIn: savedMap, onQuickSave: () => {} }));
+  const ph = renderToStaticMarkup(h(FeedGrid, { sections: sec, shape: "rows", size: 2, phone: true, savedIn: savedMap, onQuickSave: () => {} }));
+  const selG = renderToStaticMarkup(h(FeedGrid, { sections: sec, shape: "rows", size: 2, select: true, savedIn: savedMap, onQuickSave: () => {} }));
+  const none = renderToStaticMarkup(h(FeedGrid, { sections: sec, shape: "rows", size: 2 }));
+  check("(sv) the tile: the saved tag (a button on the desktop, a span on the phone / in Select mode), the quick Save on every other finished output (desktop, outside Select mode only); none without the props", [
+    count(desk, '<button type="button" class="tr-sv fd-svd"'), count(desk, "data-quick-save"), count(ph, '<span class="tr-sv fd-svd"'), count(ph, "data-quick-save"),
+    count(selG, '<span class="tr-sv fd-svd"'), count(selG, "data-quick-save"), count(none, "fd-svd") + count(none, "data-quick-save"), rowsOf1 > 0,
+  ], [rowsOf1, done.length - rowsOf1, rowsOf1, 0, rowsOf1, 0, 0, true]);
+  const base = { it: one, shape: "rows" as const, h: 200, open: false };
+  check("(sv) sameTileProps: savedIn compared by its entries (a new list with the same paths skips the tile)", [
+    sameTileProps({ ...base, savedIn: ["a"] }, { ...base, savedIn: ["a"] }), sameTileProps({ ...base, savedIn: ["a"] }, { ...base, savedIn: ["a", "b"] }), sameTileProps({ ...base }, { ...base, savedIn: undefined }),
+  ], [true, false, false]);
+  const nx = readFileSync("src/components/feed/FeedNext.tsx", "utf8");
+  check("(sv) FeedNext: the quick Save's handler stable (itemOf), the picker with the row + her home; every save marks its rows (quick, set bar, lightbox)", [
+    /const onQuickSave = useCallback\(\(key: string, at: DOMRect\) => \{\s*const it = itemOf\(key\);[\s\S]*?\}, \[itemOf\]\);/.test(nx),
+    /mode=\{\{ kind: "save", ids: \[\], characterId: null, outputs: \[quick\.row\], home: quick\.home \}\}/.test(nx),
+    (nx.match(/savedNow\(/g) ?? []).length >= 3,
+  ], [true, true, true]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

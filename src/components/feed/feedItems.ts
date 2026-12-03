@@ -1,9 +1,11 @@
 // The Feed's model. Pure; no React. The data underneath is the live feed (useFeedJobs → useJobsFeed: the snapshot,
-// Realtime, the backfills); this file turns its rows into OUTPUTS: one tile per output, at its real shape, in the page's
+// Realtime, the older pages); this file turns its rows into OUTPUTS: one tile per output, at its real shape, in the page's
 // order, with its id, its run, its status and its words.
 //   - The set: the videos, the swap pictures, the upscales, the carousel slides and the feed runs (jobsView galleryOf +
 //     upscales + slides), newest first; a carousel's slides stay together (groupCarousels) and a workflow run's rows too
-//     (groupRuns, a batch's children through the runs read), each at its newest row's place.
+//     (groupRuns, by the run each row's own stamp names — FG1: never by a read that lands later), each at its newest
+//     row's place. FG1 (2026-12-03): only final generations — a step on the way (a depth map, a mask, a cut-out, a
+//     tool's try) is left out (feedJobsOf, jobsView isStepRow).
 //   - An output: a row's every picture (a swap ×4 = 4 tiles — 4 placeholders while it runs), a slide, a video.
 //   - Its run (the id rule, lib/displayIds.ts): the workflow run that made it (a batch's for a batch child); else a row
 //     or a carousel with several outputs is a run of its own (its first row's id); else none (a bar row of one output).
@@ -27,7 +29,7 @@
 import { isSwapJob, isUpscaleRow, isVideoJob, type Job } from "@/lib/jobs";
 import { readRunParams, isModelRunRow } from "@/lib/models/types";
 import { imageClassOf, videoClassOf } from "@/lib/models/sizeClass";
-import { galleryOf, clipOf, feedRunOf, groupRuns, lengthOf, modelNameOf, subjectsOf, swapOf, type RunParents } from "@/components/feed/jobsView";
+import { galleryOf, clipOf, feedRunOf, groupRuns, isStepRow, lengthOf, modelNameOf, subjectsOf, swapOf, type RunParents } from "@/components/feed/jobsView";
 import { carouselOf, groupCarousels, isCarouselJob } from "@/components/carousel/carouselJobs";
 import { isWanRow, rowUsd, wanAnalysisUsd, wanAtlasUsd } from "@/lib/useSpend";
 import { fmtUsdFlat, fmtUsdTiny } from "@/lib/pricing";
@@ -302,14 +304,33 @@ export function feedItemsOf(
     if (!f || j.startedAt < f.startedAt || (j.startedAt === f.startedAt && j.id < f.id)) firstOfRun.set(rk, j);
   }
   const { list: base, groups: carousels } = groupCarousels(byNewest(cards.size ? [...set, ...queued.map(queuedJobOf)] : set));
-  const { list: shown, groups: runGroups } = groupRuns(base, parents);
+  // FG1: a place never waits on a read — each run's rows together at its newest row's place, by the run the ROW names
+  // (its stamp). A batch's children are not pulled together: the batch is known only once the runs read answers, and
+  // pulling them together then moved tiles already on screen. The batch still names its outputs' run (and counts them).
+  const { list: shown, groups: runGroups } = groupRuns(base);
+  // the run an entry names: its group's, else (a swap row stands alone) a batch child's own run
+  const ownRunOf = (lead: Job): string | null => {
+    const g = runGroups.get(lead.id)?.key;
+    if (g) return g;
+    const r = carousels.has(lead.id) ? null : feedRunOf(lead)?.runId;
+    return r && parents.has(r) ? r : null;
+  };
+  const rowsOf = (lead: Job): Job[] => carousels.get(lead.id)?.slides ?? runGroups.get(lead.id)?.items ?? [lead];
+  const batchOf = (k: string): string => parents.get(k) ?? k;
+  const runOutputs = new Map<string, number>();
+  for (const lead of shown) {
+    const own = ownRunOf(lead);
+    if (own) runOutputs.set(batchOf(own), (runOutputs.get(batchOf(own)) ?? 0) + rowsOf(lead).reduce((n, j) => n + outputsOf(j).length, 0));
+  }
   const out: FeedItem[] = [];
   for (const lead of shown) {
-    const rows = carousels.get(lead.id)?.slides ?? runGroups.get(lead.id)?.items ?? [lead];
-    const runKey = runGroups.get(lead.id)?.key ?? null;
+    const rows = rowsOf(lead);
+    const own = ownRunOf(lead);
+    const runKey = own ? batchOf(own) : null;
     const flat = rows.flatMap((j) => outputsOf(j).map((url, k) => ({ j, url, k })));
-    // the run (lib/displayIds.ts): the workflow's; else several outputs = a run of their own (the first row's id)
-    const run: DisplayRun | null = runKey ? { id: runKey, outputs: flat.length } : flat.length > 1 ? { id: rows[0].id, outputs: flat.length } : null;
+    // the run (lib/displayIds.ts): the workflow's (a batch's: every child's outputs); else several outputs = a run of
+    // their own (the first row's id)
+    const run: DisplayRun | null = runKey ? { id: runKey, outputs: runOutputs.get(runKey) ?? flat.length } : flat.length > 1 ? { id: rows[0].id, outputs: flat.length } : null;
     // a workflow run's place: its item index when every row has one and one output (stable while the feed loads
     // only part of a batch), else the place in the run
     const itemIdx = runKey && rows.every((j) => feedRunOf(j)?.itemIndex != null) && flat.length === rows.length;
@@ -713,9 +734,11 @@ export function studioOf(it: FeedItem): { href: string; hint: string; label?: st
 // hidden pick stays selected: `3 selected · 1 hidden`).
 
 /** The cards the Feed shows (see the header): not failed (status "error" — a failed row), not moved to Trash here
- *  (`gone`: the rows this page moved — the route answers, Realtime follows). */
-export function feedJobsOf(jobs: readonly Job[], gone: ReadonlySet<string> = new Set()): Job[] {
-  return jobs.filter((j) => j.status !== "error" && !(j.dbId && gone.has(j.dbId)));
+ *  (`gone`: the rows this page moved — the route answers, Realtime follows), no step on the way (FG1 isStepRow: only
+ *  final generations), and no row older than `floor` (FG1: the oldest row the Feed's reads reached without a gap, in ms —
+ *  a row read out of order waits until the pages reach it instead of landing in the middle). */
+export function feedJobsOf(jobs: readonly Job[], gone: ReadonlySet<string> = new Set(), floor: number | null = null): Job[] {
+  return jobs.filter((j) => j.status !== "error" && !(j.dbId && gone.has(j.dbId)) && !isStepRow(j) && !(floor !== null && j.dbId && j.startedAt < floor));
 }
 /** the row an output is on (its generations id) */
 export const rowIdOf = (it: Pick<FeedItem, "job">): string => it.job.dbId ?? it.job.id;

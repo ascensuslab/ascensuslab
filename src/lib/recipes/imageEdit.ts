@@ -26,6 +26,7 @@ export const imageEdit: Recipe = {
   name: "Image · Edit",
   settings: SETTINGS,
   outline: { slug: "image-edit", version: 2 },
+  finals: ["edit"],
   async run({ input, node, code, skip }) {
     const who = await node("who", {
       characters: [{ characterId: input("characterId"), outfitId: input("outfitId"), refAssets: input("refAssets"), extras: input("extraAssets") }],

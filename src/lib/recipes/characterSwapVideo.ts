@@ -73,6 +73,7 @@ export const characterSwapVideo: Recipe = {
   name: "Character swap · video",
   settings: SETTINGS,
   outline: { slug: SWAP_VIDEO_SLUG, version: SWAP_VIDEO_VERSION },
+  finals: ["video"],
   // its ffmpeg steps re-encode the whole reel, as the reel recipe's do: 1 GB (RL1b)
   machine: "small-2x",
   async run({ input, node, code, map, skip, outline }) {
