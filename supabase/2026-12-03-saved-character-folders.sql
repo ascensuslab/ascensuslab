@@ -1,4 +1,5 @@
 -- FOR DANIEL TO REVIEW AND RUN (the Supabase SQL editor) — or Fable applies it on "apply"
+-- APPLIED 2026-12-03 ~02:15Z on Bartolic's "apply" (02:14Z), daily backup 01:22Z COMPLETED confirmed first; column + index + check verified.
 -- CF1 · Saved · every character owns one top-level folder (Bartolic, 2026-12-03: "whenever a new model or character is
 -- created, automatically attach it to a folder in saved tied to its name … we still have freedom to do any subfolders in
 -- there"). docs/changes/2026-12-03-character-folders-cf1.md.

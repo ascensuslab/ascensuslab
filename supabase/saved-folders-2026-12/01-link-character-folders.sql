@@ -1,4 +1,5 @@
 -- FOR DANIEL TO REVIEW AND RUN (the Supabase SQL editor) — or Fable applies it on "apply"
+-- APPLIED 2026-12-03 ~02:15Z on Bartolic's "apply" (02:14Z): the six links listed below; 6 folders linked (verified).
 -- CF1 · the production account's existing character folders linked to their characters — the list Bartolic confirmed
 -- (2026-12-03). Needs 2026-12-03-saved-character-folders.sql first. A subfolder of supabase/ on purpose: production ids,
 -- never replayed on a copy. Only folders that are free and top-level are linked; a second run changes nothing.
