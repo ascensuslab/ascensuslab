@@ -5,18 +5,34 @@
 // own size ("the picture's shape" is each original's), with her picked references and the engine's instructions; Generate
 // again = a new run of one take that reuses what the try it came from already paid for (Neon's words or the prompt).
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { swapPlaces, swapQualitiesOf, swapSize, type SwapQuality, type SwapReuse } from "@/lib/studio/characterSwap";
 import {
-  DESCRIBE_ENGINE, addRefs, clothingOf, describeBlocked, describeBody, describeInstructions, describePressUsd, describeSettingsValue, readDescribeSettings,
+  DESCRIBE_ENGINE, addRefs, clothingOf, describeBlocked, describeBody, describePressUsd, describeSystemOf, describeSettingsValue, readDescribeSettings,
   type DescribeSettings,
 } from "@/lib/studio/describeEngine";
+import { makerOf, makerRefused, ratioQualities, ratioSize } from "@/lib/describeGenerate/generators";
 import { readStudioStamp, type StudioDraft, type StudioPic } from "@/lib/studio/play";
 import type { RunView } from "@/lib/workflows/types";
 import { toast } from "@/components/ui/feedback";
 import type { StudioTry } from "../useStudioRuns";
 import { startSwap } from "../swap/useSwapViews";
 import { useSeedreamSizes } from "../swap/useSwapPress";
+
+/** DG7: his own templates (the Meta prompt menu lists them by name), read once a visit */
+export type OwnMeta = { id: string; name: string; text: string };
+let ownOnce: Promise<OwnMeta[]> | null = null;
+const loadOwn = (): Promise<OwnMeta[]> => {
+  ownOnce ??= fetch("/api/studio/helper-templates", { cache: "no-store" })
+    .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`templates: ${r.status}`))))
+    .then((a: { templates?: (OwnMeta & { hidden?: true })[] }) =>
+      (a.templates ?? []).filter((t) => !t.hidden && typeof t.id === "string" && typeof t.text === "string" && t.text.trim()).map((t) => ({ id: t.id, name: t.name, text: t.text })))
+    .catch(() => {
+      ownOnce = null;
+      return [];
+    });
+  return ownOnce;
+};
 
 export function useDescribePress({ on, draft, setDraft, sizeOf, add, drop, select }: {
   on: boolean;
@@ -27,12 +43,24 @@ export function useDescribePress({ on, draft, setDraft, sizeOf, add, drop, selec
   drop: (id: string) => void;
   select: (key: string) => void;
 }) {
-  const options = useSeedreamSizes(on);
   const [sending, setSending] = useState<{ done: number; of: number } | null>(null);
   const settings = readDescribeSettings(draft?.settings[DESCRIBE_ENGINE]);
+  // DG7: the picked picture maker; a "W*H" model's sizes come from its schema, a ratio model's from its table
+  const maker = makerOf(settings.maker);
+  const whOptions = useSeedreamSizes(on && maker.size === "wh", maker.id);
+  const wh = maker.size === "wh";
+  const options = wh ? whOptions : null;
+  const [own, setOwn] = useState<OwnMeta[]>([]);
+  useEffect(() => {
+    if (!on) return;
+    let live = true;
+    void loadOwn().then((t) => live && setOwn(t));
+    return () => { live = false; };
+  }, [on]);
   const setSettings = (f: (s: DescribeSettings) => DescribeSettings) =>
     setDraft((d) => ({ ...d, settings: { ...d.settings, [DESCRIBE_ENGINE]: describeSettingsValue(f(readDescribeSettings(d.settings[DESCRIBE_ENGINE]))) } }));
-  const qualities: SwapQuality[] = useMemo(() => (options?.length ? swapQualitiesOf(options) : ["1K", "2K", "4K"]), [options]);
+  // cheap: worked out each render (no memo: the React compiler keeps it)
+  const qualities: SwapQuality[] = !wh ? ratioQualities(maker) : whOptions?.length ? swapQualitiesOf(whOptions) : ["1K", "2K", "4K"];
   const pics = draft?.pictures;
   const places = useMemo(() => (pics ? swapPlaces({ pictures: pics }) : []), [pics]);
 
@@ -52,13 +80,17 @@ export function useDescribePress({ on, draft, setDraft, sizeOf, add, drop, selec
   };
   const removeClothing = (of: string) => setSettings((s) => { const c = { ...clothingOf(s, places) }; delete c[of]; return { ...s, clothing: c }; });
 
-  const sized = places.map((place) => ({ place, size: options ? swapSize(options, settings, sizeOf(place.url) ?? null) : null }));
+  const sized = places.map((place) => ({
+    place,
+    size: maker.size === "ratio" ? ratioSize(maker, settings, sizeOf(place.url) ?? null) : options ? swapSize(options, settings, sizeOf(place.url) ?? null) : null,
+  }));
   const tries = draft?.tries ?? 1;
-  const reading = options === null || (settings.shape === "picture" && places.some((p) => sizeOf(p.url) === undefined));
+  const reading = (wh && options === null) || (settings.shape === "picture" && places.some((p) => sizeOf(p.url) === undefined));
   const unsized = sized.findIndex((x) => !x.size);
   const blocked =
     describeBlocked(places[0] ?? null, draft?.characterId ?? null, refs) ??
-    (reading ? "Reading the sizes…" : unsized >= 0 ? `Seedream has no ${settings.quality} size in that shape${places.length > 1 ? ` (picture ${unsized + 1})` : ""}` : null);
+    makerRefused(maker, refs.length + (places.some((p) => clothing[p.url]) ? 1 : 0)) ??
+    (reading ? "Reading the sizes…" : unsized >= 0 ? `${maker.name} has no ${settings.quality} size in that shape${places.length > 1 ? ` (picture ${unsized + 1})` : ""}` : null);
 
   /** one run on its way: false = refused (no run was made: its try goes, and the rest of the press stops there) */
   const send = async (body: ReturnType<typeof describeBody>, takes: number): Promise<boolean> => {
@@ -74,9 +106,9 @@ export function useDescribePress({ on, draft, setDraft, sizeOf, add, drop, selec
   const generate = async () => {
     if (!draft || sending) return;
     if (blocked) return toast({ kind: "err", title: "Not sent", detail: blocked });
-    const system = describeInstructions(settings.neonRefs);
+    const { system, name } = describeSystemOf(settings, own);
     const bodies = sized.map((x) =>
-      describeBody({ id: crypto.randomUUID(), place: x.place, characterId: draft.characterId!, refs, system, size: x.size!, tries, settings, clothing: clothing[x.place.url] ?? null }),
+      describeBody({ id: crypto.randomUUID(), place: x.place, characterId: draft.characterId!, refs, system, metaName: name, size: x.size!, tries, settings, clothing: clothing[x.place.url] ?? null }),
     );
     setSending({ done: 0, of: bodies.length });
     try {
@@ -112,7 +144,8 @@ export function useDescribePress({ on, draft, setDraft, sizeOf, add, drop, selec
         ask: typeof i.ask === "string" ? i.ask : undefined,
         size: i.size,
         tries: 1,
-        settings: { quality: s.quality, shape: s.shape, stop: false, neonRefs: i.neonRefs === true },
+        settings: { quality: s.quality, shape: s.shape, stop: false, neonRefs: i.neonRefs === true, reader: typeof i.reader === "string" ? i.reader : "", meta: s.meta, maker: typeof i.maker === "string" ? i.maker : "" },
+        metaName: typeof i.templateName === "string" ? i.templateName : null,
         reuse: { paragraph: reuse.paragraph, prompt: reuse.prompt, refs: reuse.refs },
         from: { runId: view.id, take, no },
       }),
@@ -121,8 +154,8 @@ export function useDescribePress({ on, draft, setDraft, sizeOf, add, drop, selec
   };
 
   return {
-    settings, setSettings, qualities, places, refs, putRef, removeRef, clothing, clothingFor, setClothingFor, putClothing, removeClothing,
-    price: Math.max(1, places.length) * describePressUsd(tries),
+    settings, setSettings, own, maker, qualities, places, refs, putRef, removeRef, clothing, clothingFor, setClothingFor, putClothing, removeClothing,
+    price: Math.max(1, places.length) * describePressUsd(tries, settings.reader, settings.maker, settings.quality),
     tries: places.length * Math.max(1, tries),
     blocked, sending, generate, again,
   };

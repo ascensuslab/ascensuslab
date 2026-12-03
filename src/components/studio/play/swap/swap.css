@@ -234,3 +234,8 @@
 .cs-wanset dd{margin:0;font-size:13px;color:var(--m-ink)}
 /* KP3: an input left out before the video (× on its top right corner) */
 .cs-lk{position:relative}
+/* DG7: Describe & generate's Settings: the Describe model and Meta prompt menus (swapVideo.css .csv-sel, no mark) */
+.dg-sel{flex:1;min-width:0}
+.csv-sel.dg-sel{height:32px}
+.csv-sel.dg-sel select{padding-left:12px;font-size:13px;font-weight:500;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.dg-foot .cs-setr .l{width:96px}

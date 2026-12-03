@@ -18,6 +18,7 @@
 // so both with Tries 2 = 2 Body + 2 Pose pictures. A run still has ONE match (its input, its stamp); the bar's set lives
 // in the draft as `matches` ("body,pose").
 
+import { makerOf } from "@/lib/describeGenerate/generators";
 import { pickAsset, type CharacterWithAssets } from "@/lib/characters";
 import { SWAP_MODEL, SWAP_NEON } from "@/lib/characterSwap/definition";
 import { swapBodyRefs } from "@/lib/characterSwap/herBody";
@@ -280,6 +281,8 @@ export type SwapTryView = {
   match: SwapMatch;
   /** PR1: the name of the model that wrote (or will write) the meta prompt: DeepSeek V4.1 Flash, Gemini 4 Neon before */
   reader: string;
+  /** DG7: the picture model's name (Describe & generate: the picked one; else Seedream 5.5 Edit) */
+  maker: string;
   steps: SwapStep[];
   /** what the try cost: the shared steps + this try's swap */
   total: number;
@@ -399,7 +402,7 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
       note: noLook ? NO_LOOK_NOTE : null,
       state: paraState, url: null, text: paragraph || null, usd: neonUsd,
     },
-    { key: "swap", name: names.swap, line: paused ? "Stopped here: check the pictures and the prompt" : line(swapState, `Seedream 5.5 Edit · ${usd(swapUsd || SWAP_PRICES.swap)}`, child ?? step("swaps"), ""), note: null, state: swapState, url: swapUrl, text: null, usd: swapUsd },
+    { key: "swap", name: names.swap, line: paused ? "Stopped here: check the pictures and the prompt" : line(swapState, `${described ? makerOf(inputs.maker).name : "Seedream 5.5 Edit"} · ${usd(swapUsd || SWAP_PRICES.swap)}`, child ?? step("swaps"), ""), note: null, state: swapState, url: swapUrl, text: null, usd: swapUsd },
   ];
   // KP2: a cancelled try is not a failure — the first step that did not finish says "Cancelled", the rest wait
   if (cancelled) {
@@ -425,6 +428,7 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
     kind: described ? "describe" : "swap",
     match,
     reader,
+    maker: described ? makerOf(inputs.maker).name : "Seedream 5.5 Edit",
     steps,
     total: depthUsd + maskUsd + neonUsd + swapUsd,
     progress,

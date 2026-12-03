@@ -28,5 +28,22 @@ export const PICTURE_READER_NAME = "DeepSeek V4.1 Flash";  // its snapshot is "D
 export const PICTURE_READER_USD = 0.003;
 /** the reader before PR1 — a kept Prompt-tool draft on it moves to the picture reader (src/lib/studio/helper.ts) */
 export const PICTURE_READER_BEFORE = "google/gemini-4-neon";
+/** DG7 (2026-12-03, the owner: "instead of locking us into one model, in the settings, have which model to use … so we
+ *  can quickly test different models"): the picture readers Describe & generate may call, the default first. Each reads
+ *  pictures (the catalog's snapshot); `usd` ≈ one describe (≈ 4,800 characters of instructions + 3 pictures + 1,500
+ *  words' tokens back, the snapshot's prices, rounded up). The recipe calls only these (anything else = the default). */
+export const PICTURE_READERS = [
+  { id: MODELS.pictureReader, name: PICTURE_READER_NAME, usd: PICTURE_READER_USD },
+  { id: PICTURE_READER_BEFORE, name: "Gemini 4 Neon", usd: 0.035 },
+  { id: "google/gemini-3.8-flash", name: "Gemini 3.8 Flash", usd: 0.009 },
+  { id: "google/gemini-3.5-flash-lite", name: "Gemini 3.5 Flash Lite", usd: 0.005 },
+  { id: "x-ai/grok-4.7", name: "Grok 4.7", usd: 0.018 },
+  { id: "qwen/qwen3-vl-235b-a22b-instruct", name: "Qwen3 VL 235B", usd: 0.004 },
+  { id: "openai/gpt-6.1-sol", name: "GPT-6.1 Sol", usd: 0.024 },
+  { id: "anthropic/claude-sonnet-5.5", name: "Claude Sonnet 5.5", usd: 0.024 },
+] as const;
+export type PictureReader = (typeof PICTURE_READERS)[number];
+/** a reader of the list, else the default (null / unknown ids). Pure. */
+export const pictureReaderOf = (model: unknown): PictureReader => PICTURE_READERS.find((r) => r.id === model) ?? PICTURE_READERS[0];
 /** the name of the reader a step called (a run from before PR1 shows Neon; not called yet = today's reader). Pure. */
-export const readerNameOf = (model: unknown): string => (model === PICTURE_READER_BEFORE ? "Gemini 4 Neon" : PICTURE_READER_NAME);
+export const readerNameOf = (model: unknown): string => pictureReaderOf(model).name;
