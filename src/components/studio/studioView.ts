@@ -16,6 +16,8 @@ import { PROVIDERS, PROVIDER_IDS, type ProviderId } from "@/lib/providers";
 import { MAX_PROPS, MAX_PROP_LABEL, propLabelOk } from "@/lib/wan/compose";
 import { clock, outfitNowOf } from "@/components/trending/copy/copyModel";
 import { rateOf } from "@/components/run/popoverView";
+import { swapHandoffHref } from "@/lib/characterSwap/video";
+import { swapCarouselHref } from "@/lib/studio/carouselEngine";
 import type { OpenedLine } from "@/components/studio/fromRow";
 import type { HerExtra } from "@/components/studio/imageView";
 import {
@@ -349,23 +351,22 @@ function studioHref(path: StudioPath, q: [string, string | null | undefined][] =
   const s = q.filter((kv): kv is [string, string] => !!kv[1]).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
   return `/studio/${path}${s ? `?${s}` : ""}`;
 }
-/** /studio/wan?reel={id}&for={character} (Do manually) */
+/** Do manually: the reel in the Video Studio's Character swap (OS2, 2026-12-03: the old /studio/wan screen is gone) */
 export function studioVideoHref(reelId: string, forId?: string | null): string {
-  return studioHref("wan", [["reel", reelId], ["for", forId]]);
+  return swapHandoffHref([reelId], forId ?? null);
 }
-/** /studio/wan?reels={id,id,…}&for={character}&src=trending|saved (the panel's Open in the Studio → the bulk) */
-export function studioReelsHref(reelIds: readonly string[], forId?: string | null, src?: ReelsSource | null): string {
-  // the ids each encoded, joined by a plain comma (readable; readStudioParams splits on it)
-  const q = [reelIds.length ? `reels=${reelIds.map(encodeURIComponent).join(",")}` : "", forId ? `for=${encodeURIComponent(forId)}` : "", src ? `src=${src}` : ""].filter(Boolean).join("&");
-  return `/studio/wan${q ? `?${q}` : ""}`;
+/** the panel's Open in the Studio: the reels in the Video Studio's Character swap, in the set's order (`src` no longer
+ *  takes Trending ids, wherever the set was picked) */
+export function studioReelsHref(reelIds: readonly string[], forId?: string | null): string {
+  return swapHandoffHref(reelIds, forId ?? null);
 }
 /** /studio/carousel?photo={source}:{id} (a trending carousel post) */
 export function studioCarouselHref(source: PhotoSource, id: string, forId?: string | null): string {
   return studioHref("carousel", [["photo", `${source}:${id}`], ["for", forId]]);
 }
-/** /studio/image?photo={source}:{id}[&for={character}] (the Image mode: a Qwen 2.1 swap by hand) */
+/** a Trending photo or post by hand: the Image Studio's Character swap with its pictures (OS2: Qwen 2.1's Image mode is gone) */
 export function studioImageHref(source: PhotoSource, id: string, forId?: string | null): string {
-  return studioHref("image", [["photo", `${source}:${id}`], ["for", forId]]);
+  return source === "trending" ? swapCarouselHref(id, forId) : swapCarouselHref(null, forId);
 }
 /** a mode's screen with nothing loaded (Start over drops the hand-off) — a legacy mode lands on its path */
 export const modeHref = (mode: StudioMode | StudioPath): string => `/studio/${pathOfMode(mode)}`;

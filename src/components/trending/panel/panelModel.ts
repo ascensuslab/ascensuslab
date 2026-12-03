@@ -225,11 +225,11 @@ export function panelViewOf(s: SetShape, src: ReelsSource, picked: PanelDest | n
 
 /** where Open goes: Wan 3.0 → the set's reels in its order (several: the bulk; one: the single screen); Image /
 *  Carousel → the first photo / post (a picture's address `<id>#<n>`); null = nothing to open */
-export function openHrefOf(s: SetShape, d: PanelDest | null, characterId: string | null, src: ReelsSource): string | null {
+export function openHrefOf(s: SetShape, d: PanelDest | null, characterId: string | null): string | null {
   if (d === "wan") {
     const ids = s.entries.filter((e) => e.kind === "reel").map((e) => e.id);
     if (!ids.length) return null;
-    return ids.length === 1 ? studioVideoHref(ids[0]!, characterId) : studioReelsHref(ids, characterId, src);
+    return ids.length === 1 ? studioVideoHref(ids[0]!, characterId) : studioReelsHref(ids, characterId);
   }
   if (d === "image" || d === "carousel") {
     const e = s.entries.find((x) => x.kind === KIND_OF_DEST[d]);

@@ -145,7 +145,8 @@ check("A ?mode=video&reel=&for= → the hand-off; junk dropped; no mode + photo 
 ]);
 // round 11 (SR1, 2026-10-31) REPIN: the hrefs are the mode's path (/studio/wan · /studio/carousel), the query kept
 check("A the hrefs: Do manually's, a carousel post's, a mode's (round 11: the paths)", [SV.studioVideoHref(REEL, ELENA), SV.studioVideoHref(REEL), SV.studioCarouselHref("trending", "-100:77"), SV.modeHref("carousel")], [
-  `/studio/wan?reel=${encodeURIComponent(REEL)}&for=${ELENA}`, `/studio/wan?reel=${encodeURIComponent(REEL)}`, `/studio/carousel?photo=${encodeURIComponent("trending:-100:77")}`, "/studio/carousel",
+  // OS2 REPIN (2026-12-03): Do manually = the reel in the Video Studio's Character swap (the old /studio/wan screen is gone)
+  `/studio/videos?engine=character-swap&reels=${encodeURIComponent(REEL)}&for=${ELENA}`, `/studio/videos?engine=character-swap&reels=${encodeURIComponent(REEL)}`, `/studio/carousel?photo=${encodeURIComponent("trending:-100:77")}`, "/studio/carousel",
 ]);
 const nextCfg = readFileSync("next.config.ts", "utf8");
 // round 11 (SR1) REPIN: the Playground's old hand-off lands on /studio/wan
@@ -167,8 +168,8 @@ check("A SR1 a path's query: the path wins over a stray mode=; ?reels= (in order
   undefined,
 ]);
 check("A SR1 the bulk's address: /studio/wan?reels=<id,id>&for=&src= (the ids each encoded, a plain comma) — and it reads back", [
-  SV.studioReelsHref([REEL, "-100:2"], ELENA, "trending"), SV.studioReelsHref([REEL]), SV.readStudioParams(SV.studioReelsHref([REEL, "-100:2"], ELENA, "trending").split("?")[1], "wan").reels,
-], [`/studio/wan?reels=${encodeURIComponent(REEL)},-100%3A2&for=${ELENA}&src=trending`, `/studio/wan?reels=${encodeURIComponent(REEL)}`, [REEL, "-100:2"]]);
+  SV.studioReelsHref([REEL, "-100:2"], ELENA), SV.studioReelsHref([REEL]), SV.readStudioParams(SV.studioReelsHref([REEL, "-100:2"], ELENA).split("?")[1], "wan").reels,
+], [`/studio/videos?engine=character-swap&reels=${encodeURIComponent(`${REEL},-100:2`)}&for=${ELENA}`, `/studio/videos?engine=character-swap&reels=${encodeURIComponent(REEL)}`, [REEL, "-100:2"]]); // OS2 REPIN: Character swap's hand-off
 check("A SR1 a legacy address → its path, the other params kept (the old reader's rule: a photo with no mode → Carousel); the bare door → null", [
   SV.legacyStudioHref(`?mode=video&reel=${encodeURIComponent(REEL)}&for=${ELENA}`), SV.legacyStudioHref("?mode=carousel&photo=trending%3A-100%3A77%231"), SV.legacyStudioHref("?mode=image&from=e3040213-de1e-4eeb-900f-f599672da154"),
   SV.legacyStudioHref("?photo=history:abc"), SV.legacyStudioHref(`?for=${ELENA}`), SV.legacyStudioHref("?mode=seedance"), SV.legacyStudioHref(""), SV.legacyStudioHref("?utm=x"),

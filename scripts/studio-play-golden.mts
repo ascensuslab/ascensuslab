@@ -860,5 +860,57 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
   ], [true, true, true]);
 }
 
+// OS2 (2026-12-03): an old output opened on today's Studio (lib/studio/fromGeneration.ts) — the three REAL rows
+{
+  const G = await import("@/lib/studio/fromGeneration");
+  const { CHARACTER_SWAP } = await import("@/lib/studio/characterSwap");
+  const fx = (f: string) => JSON.parse(readFileSync(`scripts/fixtures/studio/${f}`, "utf8")) as InstanceType<typeof Object> & { id: string; params: Record<string, unknown>; character_id: string };
+  const qw = fx("qwen-swap.row.json");
+  const wb = fx("wan-bar.row.json");
+  const ww = fx("wan-workflow.row.json");
+  const base = newDraft();
+  const dq = G.draftOfGeneration(qw, base)!;
+  check("OS2 a Qwen 2.1 swap → Character swap: the swapped picture in its place, her as the character, no prompt", [dq.model, dq.pictures.map((p) => [p.url, p.kind]), dq.characterId, dq.prompt], [CHARACTER_SWAP, [[(qw.params.swap as { canvasUrl: string }).canvasUrl, "image"]], qw.character_id, ""]);
+  const db = G.draftOfGeneration(wb, base)!;
+  const ups = wb.params.uploads as { url: string; role: string }[];
+  check("OS2 an old Wan bar row → Wan 3.0 Prime: the uploads in order (the reel first), the prompt with the composer's tags, its settings", [
+    db.model, db.pictures.map((p) => [p.url, p.kind]), db.prompt.startsWith("Task: Reference @vid1. Replace only one person in @vid1") && !/@Image\d|@Video\d/.test(db.prompt), db.settings[G.WAN_PRIME], db.characterId,
+  ], [G.WAN_PRIME, ups.map((u) => [u.url, u.role === "video" ? "video" : "image"]), true, { audio: true, ratio: "adaptive", duration: 7, resolution: "480p", enable_thinking: false }, wb.character_id]);
+  const dw = G.draftOfGeneration(ww, base)!;
+  const run = ww.params.run as { model: string; inputs: { refers: { url: string; type: string }[] } };
+  check("OS2 a model run (a Wan workflow row, an imported reel's) → its model: our own copies in order (not the provider's), the sent prompt's tags, the settings it took", [
+    dw.model, dw.pictures.map((p) => [p.url, p.kind]), dw.prompt.startsWith("Create me a video same as @vid1 but replace the character with the character Anna Lush (@img1, @img2, @img3)"), dw.settings[run.model],
+  ], [run.model, run.inputs.refers.map((r) => [r.url, r.type]), true, { audio: true, ratio: "adaptive", duration: 9, resolution: "480p", enable_thinking: false }]);
+  const up = { id: "b5420746-0000-4000-8000-000000000001", mode: "upscale", params: { upscale: { sourceUrl: "x" } } };
+  const audio = { id: "b5420746-0000-4000-8000-000000000002", mode: "model", params: { run: { kind: "audio", model: "bytedance/seed-audio-1.0", inputs: { text: "hi" } } } };
+  const gpu = { id: "b5420746-0000-4000-8000-000000000003", mode: "i2i", params: { imageUrl: "https://x/y.png", steps: 8 } };
+  check("OS2 not taken: an upscale with no model, an old GPU row with nothing to show; an audio run has no Studio (no target)", [G.genShapeOf(up), G.genShapeOf({ ...gpu, params: { steps: 8 }, prompt: "[t2i] x" }), studioTargetOf(audio)], [null, null, null]);
+  const upr = { id: "b5420746-0000-4000-8000-000000000005", mode: "upscale", model: "byteplus/video/upscaler", params: { upscale: { sourceUrl: "https://storage.ascensuslab.com/v/a.mp4", resolution: "1080p" } } };
+  const kre = { id: "b5420746-0000-4000-8000-000000000006", mode: "i2i", model: "raw", prompt: "[i2i] isabelle", params: { imageUrl: "https://storage.ascensuslab.com/p/a.png", steps: 8 } };
+  const sky = { id: "b5420746-0000-4000-8000-000000000007", mode: "video", model: "sky", prompt: "she waves at image 1", params: { videoUrl: "https://storage.ascensuslab.com/v/b.mp4", imageUrl: "https://storage.ascensuslab.com/p/b.png" } };
+  const du = G.draftOfGeneration(upr, base)!;
+  const dk = G.draftOfGeneration(kre, base)!;
+  const ds = G.draftOfGeneration(sky, base)!;
+  check("OS2 an upscale → its upscaler with the source video; an old RunPod picture → the Image Studio's default with its picture (its stand-in prompt dropped); a Wan 2.2 video → Wan 3.0 Prime with the clip and picture", [
+    [du.model, du.pictures.map((p) => p.kind), du.settings[du.model], studioTargetOf(upr)?.href], [dk.model, dk.pictures.length, dk.prompt, studioTargetOf(kre)?.href], [ds.model, ds.pictures.map((p) => p.kind), ds.prompt, studioTargetOf(sky)?.href],
+  ], [
+    ["byteplus/video/upscaler", ["video"], { resolution: "1080p" }, `/studio/videos?from=${upr.id}`], ["bytedance/seedream-v5.5/edit", 1, "", `/studio/images?from=${kre.id}`], [G.WAN_PRIME, ["video", "image"], "she waves at @img1", `/studio/videos?from=${sky.id}`],
+  ]);
+  const get = (q: string) => (k: string) => new URLSearchParams(q).get(k);
+  const ID = "e3040213-de1e-4eeb-900f-f599672da154";
+  const EL = "b990f6fe-fa50-4ce7-a401-861e0102e6e4";
+  check("OS2 the old mode addresses → today's Studio: ?from= by its Studio, the reels → Character swap (video), a Trending post → Character swap (image), else the Studio", [
+    G.legacyStudioTarget("wan", get(`from=${ID}`)), G.legacyStudioTarget("image", get(`from=${ID.toUpperCase()}`)), G.legacyStudioTarget("wan", get(`reels=-100:1,-100:2&for=${EL}&src=trending`)),
+    G.legacyStudioTarget("seedance", get("reel=-100:3")), G.legacyStudioTarget("image", get(`photo=trending:-100:77&for=${EL}`)), G.legacyStudioTarget("image", get("")), G.legacyStudioTarget("wan", get("from=nope")),
+  ], [
+    `/studio/videos?from=${ID}`, `/studio/images?from=${ID}`, `/studio/videos?engine=character-swap&reels=-100%3A1%2C-100%3A2&for=${EL}`,
+    "/studio/videos?engine=character-swap&reels=-100%3A3", `/studio/images?engine=character-swap&carousel=-100%3A77&for=${EL}`, "/studio/images", "/studio/videos",
+  ]);
+  const old = { id: "b5420746-0000-4000-8000-000000000004", mode: "carousel", character_id: EL, params: { carousel: { photoUrl: "https://storage.ascensuslab.com/u/p.jpg" } } };
+  check("OS2 an old carousel slide (no run) → the Carousel engine with its picture of her; with a run → by its run", [studioTargetOf(old)?.href, studioTargetOf({ ...old, params: { ...old.params, workflow: { runId: ID } } })?.href], [
+    `/studio/images?engine=carousel&photo=${encodeURIComponent("https://storage.ascensuslab.com/u/p.jpg")}&for=${EL}`, `/studio/images?open=${ID}`,
+  ]);
+}
+
 console.log(`studio-play golden: ${pass}/${pass + fail}`);
 if (fail) process.exit(1);

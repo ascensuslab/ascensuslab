@@ -35,6 +35,9 @@ import { characterAvatar, fetchCharacters, type CharacterWithAssets } from "@/li
 import { readModelInfo } from "@/lib/models/readInfo";
 import type { FieldSpec, ModelInfoAnswer } from "@/lib/models/types";
 import { runShortId } from "@/lib/displayIds";
+import { draftOfGeneration, genRunOf, genShapeOf } from "@/lib/studio/fromGeneration";
+import { loadFrom } from "@/components/studio/openFrom";
+import { OPEN_COPY } from "@/components/studio/fromRow";
 import {
   TRIES, REF_VIDEO_MAX_S, autoDurationOf, withAutoDuration, triesByTemplate, characterOfMedia, isShapeField, newDraft, openedDraft, readDraft, readStudioStamp, SMART_DURATION, ratioOf, sentSettings, stampOf, studioAuto, studioDefaults, studioShown, studioShownSettings, studioNoteOf, picUsed, usedPictures, withPicture, LAST_STUDIO_KEY, STUDIO_DEFAULT_MODEL, STUDIO_PATH, studioKindOf,
   type StudioDraft, type StudioKind, type StudioPic,
@@ -270,6 +273,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       /* no storage */
     }
     let open: string | null = null;
+    // OS2: ?from=<row or run id> — an output made before this Studio, opened on today's model (lib/studio/fromGeneration.ts)
+    let from: string | null = null;
     let model: string | null = null;
     let tpl: string | null = null;
     // DT1: ?tool=draw picks a tool (the Image Studio's; /edit comes here with Draw)
@@ -296,6 +301,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       forId = engine && /^[0-9a-f-]{36}$/i.test(f) ? f.toLowerCase() : null;
       const id = (q.get("open") ?? "").trim();
       open = /^[0-9a-f-]{36}$/i.test(id) ? id.toLowerCase() : null;
+      const fr = (q.get("from") ?? "").trim();
+      from = /^[0-9a-f-]{36}$/i.test(fr) ? fr.toLowerCase() : null;
       model = q.get("model");
       const t = (q.get("template") ?? "").trim();
       tpl = /^[0-9a-f-]{36}$/i.test(t) ? t.toLowerCase() : null;
@@ -320,6 +327,36 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       const want = tpl;
       queueMicrotask(() => setWantTpl(want));
       router.replace(BASE);
+      return;
+    }
+    if (from && !open) {
+      const id = from;
+      let moved = false;
+      loadFrom(id)
+        .then((got) => {
+          if ("error" in got) throw new Error(got.error);
+          const d = got.row ? draftOfGeneration(got.row, base) : null;
+          if (!d) throw new Error(OPEN_COPY.cannot);
+          // a row of the other kind opens in the other Studio
+          const k = studioKindOf(d.model, vids);
+          if (k !== studio) {
+            moved = true;
+            router.replace(`${STUDIO_PATH[k]}?from=${id}`);
+            return;
+          }
+          setDraftState(d);
+          // the output in the strip as a try, so it shows: a model run's by its run (useTries reads its result row), anything
+          // else by the row itself; named by the model that made it (a Qwen swap's try is no Character swap try with steps)
+          const row = got.row!;
+          const run = genShapeOf(row) === "run" ? genRunOf(row) : null;
+          const tryId = run ?? row.id.toLowerCase();
+          addTry({ id: tryId, at: Date.now(), model: run ? d.model : row.model || d.model, template: null, original: null });
+          setSel(tryId);
+          const short = runShortId(tryId);
+          toast({ kind: "ok", title: `Opened ${short}`, detail: "Its model, prompt, pictures and settings as they are today. Nothing is spent until you press Generate." });
+        })
+        .catch((e: unknown) => toast({ kind: "err", title: "Not opened", detail: e instanceof Error ? e.message : String(e) }))
+        .finally(() => !moved && router.replace(BASE));
       return;
     }
     if (!open) return;
