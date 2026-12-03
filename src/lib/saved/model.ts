@@ -129,6 +129,9 @@ export const SAVED_ERR = {
   noteLong: (max: number) => `A note is at most ${max} characters.`,
   badBody: (shape: string) => `Send ${shape}.`,
   sameFolder: "From and to are the same folder.",
+  /** CF1: a character's folder stays at the top level while she is there (its subfolders are free) */
+  herFolderTop: (name: string) => `“${name}” is a character's folder: it stays at the top level.`,
+  herFolderDelete: (name: string) => `“${name}” is a character's folder: it is kept while the character is there (delete or empty its subfolders instead).`,
   missing: "Saved is being set up on this server (the saved_folders / saved_items tables are not there yet).",
 } as const;
 
@@ -140,12 +143,15 @@ export const MAX_IDS = 200;
 /** a path as the page shows it: "Anna / walking reels"; as the MCP takes it: "Anna/walking reels" */
 export const PATH_SHOWN = " / ";
 
-export type SavedFolderRow = { id: string; parent_id: string | null; name: string; sort: number; created_at: string; updated_at?: string };
+/** `character_id` (CF1, 2026-12-03) = the character a top-level folder belongs to — her folder (null / absent = a free one) */
+export type SavedFolderRow = { id: string; parent_id: string | null; name: string; sort: number; created_at: string; updated_at?: string; character_id?: string | null };
 export type SavedFolderNode = {
   id: string;
   parent_id: string | null;
   name: string;
   sort: number;
+  /** CF1: the character whose folder this is (top level only); null = a free folder */
+  character_id: string | null;
   /** 1 = a top-level folder … MAX_DEPTH */
   level: number;
   path: string;
@@ -310,7 +316,7 @@ export function buildTree(rows: readonly SavedFolderRow[], saves: readonly SaveT
         return k.n;
       });
     const outputs = [...all].filter(isOutputKey).length;
-    return { n: { id: r.id, parent_id: r.parent_id, name: r.name, sort: r.sort, level, path, own: items.get(r.id)?.size ?? 0, total: all.size, outputs, children }, all };
+    return { n: { id: r.id, parent_id: r.parent_id, name: r.name, sort: r.sort, character_id: (!r.parent_id && r.character_id) || null, level, path, own: items.get(r.id)?.size ?? 0, total: all.size, outputs, children }, all };
   };
   const seen = new Set<string>();
   return rows
@@ -376,6 +382,7 @@ export function renameRule(rows: readonly SavedFolderRow[], id: string, name: st
 export function moveFolderRule(rows: readonly SavedFolderRow[], id: string, parentId: string | null): string | null {
   const r = rows.find((x) => x.id === id);
   if (!r) return SAVED_ERR.noFolder;
+  if (parentId && r.character_id) return SAVED_ERR.herFolderTop(r.name);
   if (parentId && !rows.some((x) => x.id === parentId)) return SAVED_ERR.noFolder;
   if (parentId && subtreeIds(rows, id).includes(parentId)) return SAVED_ERR.intoItself;
   if (levelOf(rows, parentId) + heightOf(rows, id) > MAX_DEPTH) return SAVED_ERR.depth(MAX_DEPTH);
@@ -464,19 +471,35 @@ export function rowCharacterOf(row: Pick<GenRow, "character_id" | "params">): st
   const rc = run && typeof run === "object" ? (run as { characterId?: unknown }).characterId : null;
   return typeof rc === "string" && rc ? rc : null;
 }
-/** SS3 (2026-12-03 — the owner: "in saved you have all these models, and then each model should have … a generations
- *  folder … we just put the outputs in there"): the folder a character's saved outputs go to — "Generations" under her
- *  top-level folder: the one named as she is, else the one named by her first name ("Anna Lush" → an "Anna" that is
- *  there), else a new one named as she is; no character (or one that is gone) → "Generations" at the top. `tops` = the
- *  user's top-level folder names (case aside, as the paths). */
+/** SS3 (2026-12-03 — the owner: "each model should have … a generations folder"): the Studio's outputs of a character
+ *  are saved, by default, into "Generations" under her folder (CF1: the top-level folder linked to her —
+ *  `characterFolderPlan`); no character → "Generations" at the top. */
 export const GENERATIONS_FOLDER = "Generations";
-export function generationsPathOf(name: string | null, tops: readonly string[]): string {
-  const full = (name ?? "").replace(/\//g, " ").replace(/\s+/g, " ").trim().slice(0, NAME_MAX);
-  if (!full) return GENERATIONS_FOLDER;
-  const there = new Set(tops.map((t) => t.trim().toLowerCase()));
-  const first = full.split(" ")[0];
-  const her = there.has(full.toLowerCase()) || !there.has(first.toLowerCase()) ? full : first;
-  return `${her}/${GENERATIONS_FOLDER}`;
+export const generationsPathOf = (herFolder: string | null): string => (herFolder ? `${herFolder}/${GENERATIONS_FOLDER}` : GENERATIONS_FOLDER);
+
+/** CF1 (2026-12-03 — the owner: "whenever a new model or character is created, automatically attach it to a folder in
+ *  saved tied to its name"): what makes a character's folder when she has none — `link` a free top-level folder named
+ *  exactly as she is (case aside), else `make` one by her name ("Mia 2", "Mia 3"… when that name is another
+ *  character's folder). `name` = her name as stored. */
+export type CharacterFolderPlan = { link: string } | { make: string };
+export const folderNameOf = (name: string | null): string => (name ?? "").replace(/\//g, " ").replace(/\s+/g, " ").trim().slice(0, NAME_MAX) || "Character";
+export function characterFolderPlan(rows: readonly SavedFolderRow[], name: string | null): CharacterFolderPlan {
+  const base = folderNameOf(name);
+  const top = (n: string) => rows.find((r) => !r.parent_id && lower(r.name) === lower(n)) ?? null;
+  const same = top(base);
+  if (!same) return { make: base };
+  if (!same.character_id) return { link: same.id };
+  for (let k = 2; ; k++) {
+    const n = `${base.slice(0, NAME_MAX - String(k).length - 1)} ${k}`;
+    if (!top(n)) return { make: n };
+  }
+}
+/** CF1: her folder's name after she is renamed — her new name, or null (keep it) when another top-level folder holds it */
+export function renamedFolderOf(rows: readonly SavedFolderRow[], folderId: string, name: string | null): string | null {
+  const want = folderNameOf(name);
+  const r = rows.find((x) => x.id === folderId);
+  if (!r || r.name === want) return null;
+  return siblingClash(rows, null, want, folderId) ? null : want;
 }
 /** a video output's seconds (its settings / its run's duration), a picture 0 */
 export function outputSecondsOf(row: GenRow): number {
