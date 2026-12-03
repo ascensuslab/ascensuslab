@@ -62,6 +62,7 @@
     "library:ui-golden": "tsx scripts/library-ui-golden.mts",
     "runs:ui-golden": "tsx scripts/runs-ui-golden.mts",
     "feed:ui-golden": "tsx scripts/feed-ui-golden.mts",
+    "feed:finals-golden": "tsx scripts/feed-finals-golden.mts",
     "display-ids:golden": "tsx scripts/display-ids-golden.mts",
     "trending:ui-golden": "tsx scripts/trending-ui-golden.mts",
     "trending:store-golden": "tsx scripts/trending-store-golden.mts",

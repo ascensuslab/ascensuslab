@@ -10,6 +10,7 @@ export const samCutout: Recipe = {
   name: "Cut-out · SAM 3",
   settings: { model: SAM_CUTOUT_MODEL },
   outline: { slug: SAM_CUTOUT_SLUG, version: 1 },
+  finals: [],
   async run({ input, node }) {
     const image = input("image");
     const mask = str((await node("mask", { model: SAM_CUTOUT_MODEL, image, ...samFields(input("samPrompt")) })).url);

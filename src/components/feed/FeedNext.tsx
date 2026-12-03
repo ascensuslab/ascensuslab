@@ -1,7 +1,7 @@
 "use client";
 
 // The Feed: see everything produced, newest first; open any output. Nothing here generates.
-// The data layer: useFeedJobs (useJobsFeed — the snapshot, Realtime, the backfills — and the characters) + the runs read
+// The data layer: useFeedJobs (useJobsFeed — the snapshot, Realtime, the older pages — and the characters) + the runs read
 // below. On top:
 //   - FeedGrid: a full-bleed scroller under the glass strip; the grid's rows / squares and size persist
 //     ("rs.feed.shape" / "rs.feed.size").
@@ -320,7 +320,15 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   const store = useFeedJobs(trashReady, onRunEnded);
   // the rows this page moved to Trash (out at once; the route answers, Realtime follows)
   const [gone, setGone] = useState<ReadonlySet<string>>(NO_ROWS);
-  const jobs = useMemo(() => feedJobsOf(store.jobs, gone), [store.jobs, gone]);
+  // "Open in the Feed" from a character page lands on /feed?character=<id>: that character is the picked filter (the page
+  // reads the search param on the server and passes it in)
+  const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set(initialCharacter ? [initialCharacter] : []));
+  // what the older pages read under the filter (see the header) — and, FG1, the floor: nothing older than what those
+  // reads reached without a gap is shown, so a row read out of order never lands in the middle
+  const target = useMemo(() => olderTargetOf(picked, store.characters), [picked, store.characters]);
+  const floorAt = store.floorOf(target.kind, target.characterId)?.at ?? null;
+  const floor = floorAt ? Date.parse(floorAt) : null;
+  const jobs = useMemo(() => feedJobsOf(store.jobs, gone, floor !== null && Number.isFinite(floor) ? floor : null), [store.jobs, gone, floor]);
   // the runs that draw a queued card (no row of theirs among the rows)
   const queued = useMemo(() => shownQueued(store.queued, jobs), [store.queued, jobs]);
   const queuedParents = useMemo(() => queuedParentsOf(store.queued), [store.queued]);
@@ -342,9 +350,6 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   const [shape, size, setShape, setSize] = useFeedView();
   const [order, setOrder] = useState<FeedOrder>("all");
   const [filterOpen, setFilterOpen] = useState(false);
-  // "Open in the Feed" from a character page lands on /feed?character=<id>: that character is the picked filter (the page
-  // reads the search param on the server and passes it in)
-  const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set(initialCharacter ? [initialCharacter] : []));
   const [statuses, setStatuses] = useState<ReadonlySet<FeedStatus>>(() => new Set());
   const [openKey, setOpenKey] = useState<string | null>(null);
 
@@ -530,7 +535,6 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   const verbOff = set.n === 0 || moving;
 
   // the older pages under the filter (see the header) — the sentinel after the last section
-  const target = useMemo(() => olderTargetOf(picked, characters), [picked, characters]);
   const runningOnly = statuses.size === 1 && statuses.has("running");
   const olderState = store.olderOf(target.kind, target.characterId);
   const { loadOlder } = store;

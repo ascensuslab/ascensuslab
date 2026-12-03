@@ -53,6 +53,7 @@ export const carousel: Recipe = {
   name: "Carousel · Nano Banana",
   settings: SETTINGS,
   outline: { slug: "carousel", version: 4 },
+  finals: ["edit", "grid"],
   async run({ input, node, code, map, skip, outline }) {
     // version 3's outline has no grid branch (and its slides always run)
     const hasGrid = outline.steps.some((s) => s.key === "grid");

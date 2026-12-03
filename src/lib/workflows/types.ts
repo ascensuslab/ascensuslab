@@ -380,7 +380,9 @@ export type WorkflowStepRow = {
 
 /** `params.workflow` on every generations row a step makes (merged at the insert through the cores' extraParams;
  *  the cores' own keys win; the runner never updates a row's params — state lives on the steps) */
-export type WorkflowStamp = { runId: string; stepId: string; key: string; attempt: number; itemIndex?: number };
+/** `final` (FG1, 2026-12-03): the step makes the run's final outputs (finalSteps.ts) — false = a step on the way (a depth
+ *  map, a mask, a tool's try): the Feed leaves its rows out; absent = a row stamped before FG1 */
+export type WorkflowStamp = { runId: string; stepId: string; key: string; attempt: number; itemIndex?: number; final?: boolean };
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
@@ -392,6 +394,7 @@ export function readWorkflowParams(params: unknown): WorkflowStamp | null {
   const attempt = typeof w.attempt === "number" ? w.attempt : 1;
   const out: WorkflowStamp = { runId: w.runId, stepId: w.stepId, key: w.key, attempt };
   if (typeof w.itemIndex === "number") out.itemIndex = w.itemIndex;
+  if (typeof w.final === "boolean") out.final = w.final;
   return out;
 }
 export const isWorkflowRow = (row: { params?: unknown }): boolean => readWorkflowParams(row.params) !== null;

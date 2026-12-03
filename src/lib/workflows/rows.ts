@@ -41,6 +41,7 @@ import {
 } from "./types";
 import type { ResolveScope } from "./resolve";
 import { runMachine, wakeRun } from "./worker";
+import { isFinalStep } from "./finalSteps";
 
 // ── the dependencies ─────────────────────────────────────────────────────────────────────────────────────────
 export type { ResolveScope };
@@ -176,9 +177,13 @@ export function ctxFor(
   deadlineMs: number,
   note: string | null = cleanNote(run.params.note),
   ownerIds?: readonly string[],
+  /** FG1: the recipe's final steps (Recipe.finals); absent = read from the run's definition */
+  finals?: readonly string[],
 ): NodeCtx {
   const stamp: WorkflowStamp = { runId: run.id, stepId: step.id, key: step.key, attempt };
   if (typeof run.item_index === "number") stamp.itemIndex = run.item_index;
+  // FG1: whether its rows are the run's final outputs (a recipe's own list replaces this — recipes/runtime.ts)
+  stamp.final = isFinalStep(run, step.key, finals);
   const via = run.params.via;
   const characterId = run.params.characterId;
   return {

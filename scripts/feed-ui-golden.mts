@@ -214,8 +214,9 @@ const stamp = (runId: string, key = "video", itemIndex?: number) => ({
     runId: CHILD(1),
     itemIndex: 1,
     tokenName: "mac",
+    final: null,
   });
-  check("(a) a run of the user's own: no token, no item", feedRunOf({ params: stamp(SOLO) }), { runId: SOLO, itemIndex: null, tokenName: null });
+  check("(a) a run of the user's own: no token, no item", feedRunOf({ params: stamp(SOLO) }), { runId: SOLO, itemIndex: null, tokenName: null, final: null });
   check("(a) no stamp / half a stamp / no params → null", [feedRunOf({ params: { wan: true } }), feedRunOf({ params: { workflow: { runId: SOLO } } }), feedRunOf({})], [null, null, null]);
   check("(a) a bad item index is no item", feedRunOf({ params: { workflow: { runId: SOLO, stepId: "s", key: "k", itemIndex: -1 } } })?.itemIndex, null);
 }
@@ -839,11 +840,14 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   ]);
   const its = feedItemsOf([s1, vid, s2, s0], RUNS_I, []);
   const mine = its.filter((x) => x.job.mode === "swap");
-  check("(q) the outputs: together, by item (the running child first, its place kept), the batch's ids, the run of 3", [mine.map((x) => x.id), mine.map((x) => x.status), mine.map((x) => (x.run ? `${x.run.id.slice(0, 4)}:${x.run.outputs}` : null))], [
-    ["ab3c/p-001", "ab3c/p-002", "ab3c/p-003"], ["running", "done", "done"], ["ab3c:3", "ab3c:3", "ab3c:3"],
+  // FG1 (2026-12-03): each row at its own place (the batch is known only once the runs read answers — pulling its
+  // children together then moved tiles on screen); the batch still names their run, their ids and their count
+  check("(q) the outputs: each at its row's place, the batch's ids, the run of 3", [mine.map((x) => x.id), mine.map((x) => x.status), mine.map((x) => (x.run ? `${x.run.id.slice(0, 4)}:${x.run.outputs}` : null))], [
+    ["ab3c/p-002", "ab3c/p-003", "ab3c/p-001"], ["done", "done", "running"], ["ab3c:3", "ab3c:3", "ab3c:3"],
   ]);
-  check("(q) the order: the batch at its newest row's place, before the video that landed after its first picture", its.map((x) => x.job.id.slice(-1)), ["3", "1", "2", "9"]);
-  check("(q) the name: the workflow's ('Image · Qwen 2.1'); the running tile shows the post's photo", [mine[0].name, mine[0].still], ["Image · Qwen 2.1", `${S}/trending/instagram/P0/0.jpg`]);
+  check("(q) FG1 the order: newest row first, the video between the batch's pictures, as the rows came", its.map((x) => x.job.id.slice(-1)), ["1", "9", "2", "3"]);
+  check("(q) FG1 the order is the same before the runs read answered (nothing moves when it lands)", feedItemsOf([s1, vid, s2, s0], new Map(), []).map((x) => x.job.id.slice(-1)), ["1", "9", "2", "3"]);
+  check("(q) the name: the workflow's ('Image · Qwen 2.1'); the running tile shows the post's photo", [mine[0].name, mine[2].still], ["Image · Qwen 2.1", `${S}/trending/instagram/P0/0.jpg`]);
   const byRun = sectionsOf(its, "run", NOW);
   check("(q) By run: a 'Run ab3c' section holds the three pictures", byRun.filter((x) => x.title === "Run ab3c").map((x) => x.items.length), [3]);
 }
@@ -1669,10 +1673,10 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     /if \(res\.error && \(kind === "video" \|\| kind === "swap"\)\) res = await feedRead\(\(trash\) => page\(trash, true\), trashReady\);/.test(hook),
     /setOlderOf\(key, rows\.length < HYDRATE_LIMIT \? "done" : "more"\);/.test(hook),
   ], [true, true, true, true]);
-  check("(w) every read notes its cursor: the hydrate and reread → all|, a backfill → its kind, an older page → its key; hydrateFilter asks feedKindShape", [
-    (hook.match(/noteRows\(olderKey\(\), rows as GenRow\[\]\);/g) ?? []).length, /noteRows\(olderKey\(f\), rows as GenRow\[\]\);/.test(hook), /noteRows\(key, rows, true\);/.test(hook),
-    /feedRead\(\(trash\) => feedKindShape\(base\(trash\), f\), trashReady\)/.test(hook), /feedRead\(\(trash\) => feedKindShape\(base\(trash\), f, true\), trashReady\)/.test(hook),
-  ], [2, true, true, true, true]);
+  check("(w) every read notes its cursor: the hydrate and reread → all|, an older page → its key; FG1: no kind backfill, the floor = the target's cursor", [
+    (hook.match(/noteRows\(olderKey\(\), rows as GenRow\[\]\);/g) ?? []).length, /noteRows\(key, rows, true\);/.test(hook), /hydrateFilter/.test(hook),
+    /const floorOf = useCallback\(\(kind\?: OlderKind, characterId\?: string\): OlderCursor \| null => olderCursor\(cursors, kind, characterId\), \[cursors\]\);/.test(hook),
+  ], [2, true, false, true]);
   const scroll = next.slice(next.indexOf('<div className="fd-scroll"'), next.indexOf("{selOn && phone && ("));
   check("(w) FeedNext: the sentinel inside .fd-scroll after the grid, rooted at .fd-scroll, asking only on \"more\" (Running alone: never); \"Reading…\" while loading (History's word); filterItems on the resolved names", [
     /<FeedGrid [^\n]*\/>\s*\)\}\s*\{all\.length > 0 && !byOriginal && \(\s*<div className="fd-more" data-testid="feed-more" ref=\{sentinel\}>/.test(scroll),
