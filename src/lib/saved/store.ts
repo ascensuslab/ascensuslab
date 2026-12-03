@@ -48,6 +48,8 @@ import {
   pathOf,
   renameRule,
   rowCharacterOf,
+  GENERATIONS_FOLDER,
+  generationsPathOf,
   savedOrder,
   savedOutputOrder,
   sortEntries,
@@ -118,6 +120,9 @@ export interface SavedDb {
   ownRows(userId: string, ids: readonly string[], lean?: boolean): Promise<OwnRow[]>;
   /** the user's characters' names (id → name — the outputs' search) */
   characterNames(userId: string): Promise<Map<string, string>>;
+  /** SS3: the user's generations rows (archived ones left out) holding these files → file URL → row id (a URL no
+   *  row of theirs holds is absent) */
+  rowIdsOfUrls(userId: string, urls: readonly string[]): Promise<Map<string, string>>;
   /** is saved_items.media_index there (a pointer may name a picture) */
   picturesReady(): Promise<boolean>;
   /** ask for the copies of these reels (after the answer; never throws) */
@@ -433,6 +438,37 @@ export function mergeSaves(a: SaveAnswer | null, b: SaveAnswer | null): SaveAnsw
   return { folder: a.folder, saved: a.saved + b.saved, already: a.already + b.already, missing: [...a.missing, ...b.missing] };
 }
 
+/** SS3 (2026-12-03): the Studio's Save — its outputs named by their files → the user's generation rows, in the files'
+ *  order (what the Save picker saves), and the folder the picker starts on: "<her folder>/Generations"
+ *  (model.generationsPathOf) for the character most of them are of (a tie: the first file's) — the picker makes it on
+ *  Save when it is not there yet. `missing` = the files that are no output of the user's (a browser-only frame or
+ *  drawing, an archived row, another account's). Reads only. */
+export type OutputsFound = { rows: string[]; missing: number; home: string };
+export async function findOutputs(db: SavedDb, userId: string, urls: readonly string[]): Promise<OutputsFound> {
+  const want = [...new Set(urls)];
+  const byUrl = want.length ? await db.rowIdsOfUrls(userId, want) : new Map<string, string>();
+  const ids = [...new Set(byUrl.values())];
+  const [rows, names, folders] = await Promise.all([ids.length ? db.ownRows(userId, ids) : Promise.resolve([] as OwnRow[]), db.characterNames(userId), db.folders(userId)]);
+  const own = new Map(rows.map((r) => [r.id, r]));
+  const order: string[] = [];
+  let missing = 0;
+  for (const u of want) {
+    const id = byUrl.get(u);
+    if (!id || !own.has(id)) missing++;
+    else if (!order.includes(id)) order.push(id);
+  }
+  const tops = folders.filter((f) => !f.parent_id).map((f) => f.name);
+  const homes = new Map<string, number>();
+  for (const id of order) {
+    const c = rowCharacterOf(own.get(id)!);
+    const path = generationsPathOf(c ? (names.get(c) ?? null) : null, tops);
+    homes.set(path, (homes.get(path) ?? 0) + 1);
+  }
+  // most first; equal counts keep the first file's (the sort is stable)
+  const home = [...homes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? GENERATIONS_FOLDER;
+  return { rows: order, missing, home };
+}
+
 /** the pointers of these reels / outputs in one folder (null = in every one of the user's folders — never the Trash's) —
  *  never the reels or the rows themselves. `<id>#<n>` takes that picture's pointer only; a bare id the whole post's. */
 export async function unsave(db: SavedDb, userId: string, folderId: string | null, ids: readonly string[], generationIds: readonly string[] = []): Promise<{ removed: number }> {
@@ -725,6 +761,19 @@ export function dbSaved(admin: SupabaseClient, team: { by?: string | null; colum
       const { data, error } = await admin.from("characters").select("id, name").eq("user_id", userId).limit(1000);
       if (error) throw new Error(`characters read: ${error.message}`);
       return new Map(((data ?? []) as { id: string; name: string | null }[]).map((c) => [c.id, c.name ?? ""]));
+    },
+    async rowIdsOfUrls(userId, urls) {
+      // the array overlap (PostgREST `ov`), each URL quoted as an array literal's element
+      const lit = (part: readonly string[]) => `{${part.map((u) => `"${u.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`).join(",")}}`;
+      const pages = await eachChunk(chunks(urls, 50), async (part) => {
+        const { data, error } = await admin.from("generations").select("id, image_urls").eq("user_id", userId).is("archived_at", null).filter("image_urls", "ov", lit(part));
+        check(error, "rows by file read");
+        return (data ?? []) as { id: string; image_urls: string[] | null }[];
+      });
+      const want = new Set(urls);
+      const out = new Map<string, string>();
+      for (const r of pages.flat()) for (const u of r.image_urls ?? []) if (want.has(u) && !out.has(u)) out.set(u, r.id);
+      return out;
     },
     picturesReady() {
       return savedPicturesReady(admin);

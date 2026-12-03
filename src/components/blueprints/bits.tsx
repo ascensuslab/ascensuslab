@@ -31,6 +31,7 @@ export const Icon = {
   pause: (s = 14) => <svg width={s} height={s} viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="M6 4.5h4v15H6zM14 4.5h4v15h-4z" /></svg>,
   prev: (s = 14) => svg(s, <path d="M15 6l-6 6 6 6M6 5v14" />),
   next: (s = 14) => svg(s, <path d="M9 6l6 6-6 6M18 5v14" />),
+  grid: (s = 14) => svg(s, <><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></>),
   reel: (s = 22) => svg(s, <><rect x="6" y="3" width="12" height="18" rx="2" /><path d="M10.5 9.5v5l4-2.5z" /></>),
 };
 

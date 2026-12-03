@@ -1,6 +1,6 @@
 // Saved — the views' pure parts (docs/SAVED.md). Client-safe; the goldens render from them.
 
-import { MAX_DEPTH, flatTree, searchTree, subtreeIds, type SavedFolderNode, type SavedFolderRow } from "@/lib/saved/model";
+import { MAX_DEPTH, PATH_SHOWN, findByPath, flatTree, searchTree, splitPath, subtreeIds, type SavedFolderNode, type SavedFolderRow } from "@/lib/saved/model";
 
 export type PickerRow = { id: string; name: string; path: string; level: number; count: number; kids: boolean; open: boolean; already: boolean; disabled: boolean };
 
@@ -51,6 +51,35 @@ export function ancestorsOf(tree: readonly SavedFolderNode[], id: string | null)
     out.unshift(cur.parent_id);
   }
   return out;
+}
+
+// ── SS3 (2026-12-03): the picker's start folder (`home`, a path — the Studio's "<her folder>/Generations") ──
+/** the start folder against the tree: `id` when it is there, else the deepest folder that is (`parent`, null = none) and
+ *  the names still to make below it; null = no start folder (or a path the rules refuse) */
+export type HomeAt = { id: string | null; parent: string | null; rest: string[] };
+export function homeAtOf(tree: readonly SavedFolderNode[], home: string | null): HomeAt | null {
+  if (!home) return null;
+  const p = splitPath(home);
+  return "error" in p ? null : findByPath(rowsOfTree(tree), p.names);
+}
+/** the branch the picker opens on: the start folder's ancestors; not there yet → the deepest folder that is, and its */
+export function homeOpenOf(tree: readonly SavedFolderNode[], at: HomeAt | null): string[] {
+  if (!at) return [];
+  if (at.id) return ancestorsOf(tree, at.id);
+  return at.parent ? [...ancestorsOf(tree, at.parent), at.parent] : [];
+}
+/** the start folder's row while it is not there: its id, then the picker's rows with it where it would go — the deepest
+ *  folder there's first child (none → the very top), its missing names as its name ("Isa / Generations"). Left out while
+ *  searching, when that folder is not shown, or past the depth cap. */
+export const HOME_ROW = "__home__";
+export function withHomeRow(rows: readonly PickerRow[], at: HomeAt | null, path: string, searching: boolean): PickerRow[] {
+  if (!at || at.id || !at.rest.length || searching) return [...rows];
+  const under = at.parent ? rows.findIndex((r) => r.id === at.parent) : -1;
+  if (at.parent && under < 0) return [...rows];
+  const level = (under >= 0 ? rows[under].level : 0) + 1;
+  if (level - 1 + at.rest.length > MAX_DEPTH) return [...rows];
+  const row: PickerRow = { id: HOME_ROW, name: at.rest.join(PATH_SHOWN), path, level, count: 0, kids: false, open: false, already: false, disabled: false };
+  return [...rows.slice(0, under + 1), row, ...rows.slice(under + 1)];
 }
 
 /** a set's For character: the one every reel shares, else the hint (the page's Character), else none */

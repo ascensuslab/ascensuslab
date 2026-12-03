@@ -126,7 +126,7 @@
 .st-libwho .ct{font-size:11px;color:var(--m-mute);font-variant-numeric:tabular-nums}
 /* an added reference: a tap shows it big (the lightbox) */
 
-/* ST2 · prompt templates: the menu above the prompt, its rows (pick · delete), the edited line, "Your tries" by template */
+/* ST2 · prompt templates: the menu above the prompt, its rows (pick · delete), the edited line */
 .st-tpl{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin:0 0 8px}
 .st-tplbtn{display:flex;align-items:center;gap:6px;max-width:100%}
 .st-tplbtn .l{color:var(--m-mute);font-weight:500}
@@ -155,12 +155,6 @@
 .st-tplname input:focus{box-shadow:inset 0 0 0 1px var(--m-ink)}
 .bp-menu .st-tplname button.ok{height:var(--h-ctl);padding:0 12px;border-radius:var(--r-ctl);background:var(--m-btn);color:var(--m-on-btn);font-weight:600}
 .bp-menu .st-tplname button.ok:disabled{opacity:.4}
-.st-tplfilter{display:flex;gap:6px;overflow-x:auto;padding:0 0 8px;scrollbar-width:none}
-.st-tplfilter button{appearance:none;border:0;margin:0;background:transparent;font:inherit;color:var(--m-mute);cursor:pointer;flex:none;height:var(--h-ctl);
-  padding:0 10px;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--m-edge-2);font-size:12.5px;font-weight:500;display:flex;align-items:center;gap:6px;white-space:nowrap}
-.st-tplfilter button .n{font-variant-numeric:tabular-nums;opacity:.7}
-.st-tplfilter button:hover{color:var(--m-ink)}
-.st-tplfilter button.on{background:var(--m-btn);color:var(--m-on-btn);box-shadow:none}
 
 /* ST2b · rename in the menu, the menu's link to every template, the Templates page (/studio/templates) */
 .bp-menu a.st-tplall{height:32px;flex:none;margin-top:2px;padding:0 10px;border-radius:var(--r-row);display:flex;align-items:center;gap:8px;font-size:12.5px;
@@ -417,58 +411,90 @@ html.st-resizing,html.st-resizing *{cursor:ns-resize !important;user-select:none
 }
 
 /* CSW1 (2026-12-01, the Character swap handoff, section 1): the Studio's bar is three stacked blocks 16 apart with no
-   titles (each keeps its aria-label); Your tries is 172 high — its header 42 (the template filter in it), tiles 9:16, 6
-   apart. Scoped to the Image and Video Studio (.st-play). */
+   titles (each keeps its aria-label). Scoped to the Image and Video Studio (.st-play). */
 .st-play .bp-scroll{gap:16px}
-.st-play .bp-runs{height:224px;box-sizing:border-box}
-.st-play .bp-runs .hd{height:42px;min-width:0}
-.st-play .bp-runs .st-tplfilter{min-width:0;padding:0;margin-left:6px}
-.st-play .bp-strip{flex:1;min-height:0;gap:6px;padding:0 16px 14px}
-/* BK1 · Show older at the strip's end: a quiet tile (the ring, the mute words) as tall as a try */
+
+/* Your tries (SS1 2026-12-02 → SS3 2026-12-03): the open session's tries under one header row — the sessions as filter
+   chips (28, the ring; the open one black — DESIGN "Filter chip"), + a new one, ⋯ its Rename and Delete; the template
+   filter as one menu; on the right the count, Select and All in History, or while picking the site's set bar
+   (`{n} selected · Select all · Clear · Download · Save · Done` — the Feed's). A tile: the tick box top left (the
+   Feed's — on hover it starts picking), its white tag bottom left (`Try 9 · daniel`; the maker in team mode).
+   Desktop: the session in full (below). The phone: a row of 9:16 tiles under the output. */
+.st-play .bp-runs{box-sizing:border-box}
+.st-play .bp-runs .hd{height:48px;min-width:0;gap:8px;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.st-play .bp-runs .hd .bp-hbtn,.st-play .bp-runs .hd .bp-mbtn{flex:none}
+.st-play .bp-runs .hd .m,.st-play .bp-runs .hd .lnk{white-space:nowrap;flex:none}
+.st-play .bp-runs .tr-setbar{margin-left:0}
+.st-play .bp-strip{flex:1;min-height:0;gap:6px;padding:12px 16px 14px}
+.st-sessempty{margin:auto 0;padding:0 2px;font-size:12.5px;color:var(--m-mute);align-self:center}
+/* the sessions */
+.st-sessbar{display:flex;align-items:center;gap:6px;min-width:0;flex:0 1 auto}
+.st-sess{display:flex;align-items:center;gap:6px;min-width:0;overflow-x:auto;scrollbar-width:none}
+.st-sess::-webkit-scrollbar{display:none}
+.st-sesstab{appearance:none;border:0;margin:0;flex:none;height:var(--h-ctl);padding:0 11px;border-radius:var(--r-ctl);background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);
+  font:inherit;font-size:12.5px;font-weight:500;color:var(--m-ink);cursor:pointer;white-space:nowrap}
+.st-sesstab:hover{background:var(--m-glass-2)}
+.st-sesstab.on{background:var(--m-btn);color:var(--m-on-btn);box-shadow:none;font-weight:600}
+.st-sessname{flex:none;height:var(--h-ctl);box-sizing:border-box;padding:0 11px;border:0;border-radius:var(--r-ctl);font:inherit;font-size:12.5px;font-weight:500;background:var(--m-glass-2);
+  color:var(--m-ink);box-shadow:inset 0 0 0 1px var(--m-ink);outline:none;min-width:6ch;max-width:24ch}
+.st-sessic{appearance:none;border:0;margin:0;flex:none;width:var(--h-ctl);height:var(--h-ctl);padding:0;border-radius:var(--r-ctl);background:transparent;
+  box-shadow:inset 0 0 0 1px var(--m-edge-2);color:var(--m-mute);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.st-sessic:hover,.st-sessic[aria-expanded="true"]{background:var(--m-glass-2);color:var(--m-ink)}
+.bp-menu.st-sessmenu{min-width:200px}
+.bp-menu.st-sessmenu button:disabled{opacity:.45;cursor:default;background:transparent}
+.st-sesssure{display:flex;flex-direction:column;gap:6px;padding:8px 8px 6px;font-size:12.5px}
+.st-sesssure .q{font-weight:600}
+.st-sesssure .w{color:var(--m-mute)}
+.st-sesssure .b{display:flex;gap:6px;margin-top:4px}
+.bp-menu .st-sesssure .b button{height:var(--h-ctl);padding:0 11px;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--m-edge-2);font-weight:500}
+.bp-menu .st-sesssure .b button.bad{color:var(--m-red);box-shadow:inset 0 0 0 1px currentColor;font-weight:600}
+/* a tile */
+.st-play .bp-try{height:100%}
+.st-play .bp-try>.tr-sv{left:6px;bottom:6px;max-width:calc(100% - 12px)}
+.st-play .bp-try>.tr-chk{left:6px;top:6px}
+.st-play .bp-try>.tr-chk.hov{opacity:0;pointer-events:auto;cursor:pointer;transition:opacity 120ms ease-out}
+@media (hover:hover){.st-play .bp-try:hover>.tr-chk.hov{opacity:1}}
+@media (hover:none){.st-play .bp-try>.tr-chk.hov{display:none}}
+@media (prefers-reduced-motion:reduce){.st-play .bp-try>.tr-chk.hov{transition:none}}
+.bp-strip.st-picking .bp-try{cursor:pointer}
+/* the try on show: its ring inside the tile, over the picture (an outside ring was cut at the strip's edge); a picked one's
+   ring black as the Feed's */
+.st-play .bp-strip .bp-try.on{box-shadow:inset 0 0 0 1px var(--m-edge)}
+.st-play .bp-strip .bp-try.on::after,.st-play .bp-strip .bp-try:has(>.tr-chk.on)::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2px var(--m-ink);pointer-events:none;z-index:3}
+/* BK1 · Show older at the strip's end: a quiet tile (the ring, the mute words) */
 .st-play .bp-strip .bp-try.st-older{appearance:none;margin:0;padding:0 6px;border:0;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);font:inherit;font-size:12px;font-weight:500;color:var(--m-mute);display:flex;align-items:center;justify-content:center;text-align:center;cursor:pointer}
 .st-play .bp-strip .bp-try.st-older:hover{background:var(--m-glass-2);color:var(--m-ink)}
 .st-play .bp-strip .bp-try.st-older:disabled{cursor:default;opacity:.6}
-.st-play .bp-try{height:100%}
-@media (max-width:700px){
-  .st-play .bp-runs{height:auto}
-  .st-play .bp-strip{flex:none}
-  .st-play .bp-try{height:104px}
-}
 
-/* SS1 (2026-12-02) · sessions: tabs in Your tries' header (the template filter's pills), + a new one, × on a hovered or
-   open tab, a double-click renames; an empty session says so in the strip. The strip a little taller (172 → 196). */
-.st-sess{display:flex;align-items:center;gap:4px;min-width:0;flex:0 1 auto;overflow-x:auto;scrollbar-width:none;margin-left:6px}
-.st-sess::-webkit-scrollbar{display:none}
-.st-sesstab{position:relative;flex:none;display:flex;align-items:center;height:26px;border-radius:var(--r-ctl);color:var(--m-mute)}
-.st-sesstab>button{appearance:none;border:0;margin:0;background:transparent;font:inherit;font-size:12.5px;font-weight:500;color:inherit;cursor:pointer;height:100%;padding:0 10px;border-radius:var(--r-ctl);white-space:nowrap}
-.st-sesstab:hover{color:var(--m-ink);background:var(--m-glass-2)}
-.st-sesstab.on{background:var(--m-btn);color:var(--m-on-btn)}
-.st-sesstab .x{appearance:none;border:0;background:transparent;color:inherit;cursor:pointer;display:none;width:18px;height:18px;padding:0;margin:0 4px 0 -6px;font-size:14px;line-height:1;opacity:.7}
-.st-sesstab .x:hover{opacity:1}
-.st-sesstab:hover .x,.st-sesstab.on .x{display:block}
-.st-sessname{flex:none;height:26px;box-sizing:border-box;padding:0 10px;border:0;border-radius:var(--r-ctl);font:inherit;font-size:12.5px;font-weight:500;background:var(--m-glass-2);color:var(--m-ink);box-shadow:inset 0 0 0 1px var(--m-edge-2);outline:none;min-width:6ch;max-width:24ch}
-.st-sessadd{appearance:none;flex:none;width:26px;height:26px;padding:0;margin:0;border:0;border-radius:var(--r-ctl);background:transparent;font:inherit;font-size:16px;line-height:1;color:var(--m-mute);cursor:pointer;box-shadow:inset 0 0 0 1px var(--m-edge-2)}
-.st-sessadd:hover{color:var(--m-ink);background:var(--m-glass-2)}
-.st-sessadd:disabled{opacity:.5;cursor:default}
-.st-play .bp-runs .hd>b{flex:none}
-.st-sessempty{margin:auto 0;padding:0 2px;font-size:12.5px;color:var(--m-mute);align-self:center}
-/* SS1b · the picked try's ring drawn inside the tile (an outside ring was cut at the strip's top edge and pushed into
-   its neighbours), over the picture, so every tile keeps the same box */
-.st-play .bp-strip .bp-try.on{box-shadow:inset 0 0 0 1px var(--m-edge)}
-.st-play .bp-strip .bp-try.on::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2px var(--m-ink);pointer-events:none;z-index:3}
-/* SS1e (12-02, "make the session a little bigger and show who made the images"): the strip 196 → 224, the tabs a size up;
-   the maker's name on a tile, bottom right (team mode) */
-.st-sesstab{height:30px}
-.st-sesstab>button{font-size:13.5px;padding:0 12px}
-.st-sessname{height:30px;font-size:13.5px}
-.st-sessadd{width:30px;height:30px;font-size:17px}
-.bp-try .st-maker{position:absolute;right:4px;bottom:4px;max-width:calc(100% - 30px);height:16px;padding:0 4px;box-sizing:border-box;border-radius:var(--r-thumb);background:rgba(0,0,0,.6);color:#fff;font-size:10px;font-weight:600;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;z-index:2}
-/* SS1f · Select in Your tries: a tap picks a try (its check top right, the ring), Download takes the picked */
-.st-play .bp-runs .hd .bp-hbtn{flex:none}
-.bp-strip.st-picking .bp-try{cursor:pointer}
-.bp-try .st-pick{position:absolute;right:5px;top:5px;width:18px;height:18px;box-sizing:border-box;border-radius:50%;border:1.5px solid #fff;background:rgba(0,0,0,.35);z-index:3;box-shadow:0 0 0 1px rgba(0,0,0,.2)}
-.bp-try .st-pick.on{background:var(--m-btn) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E") center/12px no-repeat;border-color:var(--m-btn)}
-.st-play .bp-strip .bp-try:has(.st-pick.on)::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2px var(--m-btn);pointer-events:none;z-index:3}
-/* SS1g · the header keeps the session tabs readable when Select's buttons are in it (the tabs scroll, never squeeze) */
-.st-play .bp-runs .hd .st-sess{min-width:min(38%,260px)}
-.st-play .bp-runs .hd .m,.st-play .bp-runs .hd .lnk{white-space:nowrap;flex:none}
+/* SS3 · Output or Sessions, each in full (desktop): the title row's Sessions button (the free space after the title and
+   the Claude badge; pressed = black) switches the right side between the output alone and the open session alone —
+   Your tries takes the whole height, its tiles a grid that scrolls down (3:4 in the Image Studio, 9:16 in the Video
+   Studio); a tap on a try goes back to the output with it. The phone keeps the output with the strip under it (its
+   title row, and so the button, is hidden). */
+.st-sessbtn{margin-left:auto;flex:none;gap:7px}
+.st-sessbtn .m{color:var(--m-mute);font-variant-numeric:tabular-nums}
+.bp-hbtn.st-sessbtn.on{background:var(--m-btn);color:var(--m-on-btn)!important;box-shadow:none;font-weight:600}
+.st-sessbtn.on .m{color:inherit;opacity:.7;font-weight:500}
+@media (min-width:701px){
+  .st-play .bp-main:not(.st-sessfull)>.bp-runs{display:none}
+  .st-play .bp-main.st-sessfull>.bp-out{display:none}
+  .st-play .bp-main.st-sessfull>.bp-runs{flex:1;min-height:0}
+  /* the strip scrolls, so its rows are as tall as their tiles (max-content: a grid of a set height squeezes auto rows —
+     a tile clips its picture, so its minimum is 0); a tile's height is a padding box (BP5c: Safari collapses
+     aspect-ratio tiles inside a scrolling grid), Show older's too — as tall as a try */
+  .st-play .bp-main.st-sessfull .bp-strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));grid-auto-rows:max-content;align-content:start;overflow:hidden auto;gap:8px;padding:12px 16px 16px}
+  .st-play .bp-main.st-sessfull .bp-try{height:auto;width:auto;aspect-ratio:auto}
+  .st-play .bp-main.st-sessfull .bp-try::before{content:"";display:block;padding-top:133.333%}
+  .st-play .bp-main.st-sessfull[data-studio="video"] .bp-try::before{padding-top:177.778%}
+  .st-play .bp-main.st-sessfull .st-sessempty{grid-column:1/-1;margin:24px 0}
+}
+@media (max-width:700px){
+  .st-sessbtn{display:none}
+  .st-play .bp-runs{height:auto}
+  .st-play .bp-runs .hd{height:auto;min-height:48px;flex-wrap:wrap;padding-block:8px}
+  .st-play .bp-runs .tr-setbar{flex:1 1 100%;flex-wrap:wrap;row-gap:8px;min-width:0}
+  .st-play .bp-strip{flex:none}
+  .st-play .bp-try{height:150px}
+  /* a phone's tile is ~84 wide: the try's number stays, who made it is in its tooltip */
+  .st-play .bp-try>.tr-sv .dt{display:none}
+}

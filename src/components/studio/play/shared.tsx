@@ -3,14 +3,14 @@
 // Pieces the Studio and the Edit page share: the run's inputs as the Playground builds them, a price, a ticking clock,
 // and a result's picture or video.
 
-import { useEffect, useState, type KeyboardEvent } from "react";
+import { createContext, useContext, useEffect, useState, type KeyboardEvent } from "react";
 import { buildInputs, type BuiltInputs } from "@/lib/blueprints/model";
 import { initialValues, inputsOf } from "@/components/models/modelsView";
 import { panelOf } from "@/components/playground/modelPageView";
 import type { FieldSpec } from "@/lib/models/types";
 import { posterUrlOf } from "@/lib/poster";
 import { studioDefaults, type StudioValue } from "@/lib/studio/play";
-import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import { thumbFallback, thumbUrl, type ThumbWidth } from "@/lib/thumb";
 
 /** the run's inputs: the prompt and the files (each into the field that takes its kind — buildInputs) and the model's
  *  own settings sent as the Playground sends them (inputsOf over panelOf's rows) */
@@ -56,8 +56,13 @@ export function zoomProps(open: () => void, label: string) {
   };
 }
 
+/** the preview width a small picture asks for (thumbUrl): 200, or 400 where the tiles are big — the session in full
+ *  (SS3: ~175 wide, crisp on a 2× screen). Previews only: the original is never touched */
+export const ThumbWidthContext = createContext<ThumbWidth>(200);
+
 /** `controls` false: a big video plays as a preview (muted, looped) — its click opens the lightbox (LB1) */
 export function Media({ url, kind, big, controls = true }: { url: string; kind: "image" | "video"; big?: boolean; controls?: boolean }) {
+  const w = useContext(ThumbWidthContext);
   if (kind === "video")
     return big ? (
       <video key={url} src={url} poster={posterUrlOf(url) ?? undefined} loop playsInline autoPlay muted controls={controls} preload="auto" />
@@ -65,6 +70,6 @@ export function Media({ url, kind, big, controls = true }: { url: string; kind: 
       <video src={`${url}#t=0.1`} poster={posterUrlOf(url) ?? undefined} muted playsInline preload="metadata" tabIndex={-1} />
     );
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={big ? url : thumbUrl(url, 200)} onError={big ? undefined : thumbFallback} alt="" loading={big ? "eager" : "lazy"} />;
+  return <img src={big ? url : thumbUrl(url, w)} onError={big ? undefined : thumbFallback} alt="" loading={big ? "eager" : "lazy"} />;
 }
 

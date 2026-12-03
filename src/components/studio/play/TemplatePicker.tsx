@@ -25,6 +25,7 @@ import { Icon } from "@/components/blueprints/bits";
 import type { VideoFamily } from "@/lib/models/videoPicker";
 import { templatesByEngine, templatesFor, type StudioTemplate, type StudioTemplateRef, type TemplateKind } from "@/lib/studio/play";
 import { engineChoicesFor, engineFamily, fitsKind } from "@/lib/studio/templateKind";
+import { normalizeTags } from "@/lib/studio/tags";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 
 /** a character a template can be tagged with: her name and her face picture (ST2c — Bartolic: "the character icon
@@ -161,7 +162,8 @@ export default function TemplatePicker({ list: all, value, prompt, characters, c
   const [busy, setBusy] = useState(false);
   const cur = value ? (all?.find((t) => t.id === value.id) ?? null) : null;
   const gone = !!value && all !== null && !cur;
-  const edited = !!cur && cur.prompt !== prompt;
+  // TG1: the template's text as the box shows it (its "image 1" → @img1)
+  const edited = !!cur && normalizeTags(cur.prompt) !== normalizeTags(prompt);
 
   const run = async (f: () => Promise<void>) => {
     if (busy) return;

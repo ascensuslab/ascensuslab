@@ -72,6 +72,9 @@ export const SAVED_COPY = {
   pickerMoveTitle: "Move to",
   pickerSearch: "Find a folder",
   already: "Already here",
+  /** SS3: the start folder (the Studio's "<her folder>/Generations") while it is not there yet */
+  homeNew: "New",
+  homeNewTip: "Not there yet: it is made when you save",
   savedTo: (path: string) => `Saved to ${path}`,
   /** the Feed's set bar after a save */
   savedN: (n: number, path: string) => `Saved ${n.toLocaleString("en-US")} to ${path}`,
@@ -461,6 +464,20 @@ export function rowCharacterOf(row: Pick<GenRow, "character_id" | "params">): st
   const rc = run && typeof run === "object" ? (run as { characterId?: unknown }).characterId : null;
   return typeof rc === "string" && rc ? rc : null;
 }
+/** SS3 (2026-12-03 — the owner: "in saved you have all these models, and then each model should have … a generations
+ *  folder … we just put the outputs in there"): the folder a character's saved outputs go to — "Generations" under her
+ *  top-level folder: the one named as she is, else the one named by her first name ("Anna Lush" → an "Anna" that is
+ *  there), else a new one named as she is; no character (or one that is gone) → "Generations" at the top. `tops` = the
+ *  user's top-level folder names (case aside, as the paths). */
+export const GENERATIONS_FOLDER = "Generations";
+export function generationsPathOf(name: string | null, tops: readonly string[]): string {
+  const full = (name ?? "").replace(/\//g, " ").replace(/\s+/g, " ").trim().slice(0, NAME_MAX);
+  if (!full) return GENERATIONS_FOLDER;
+  const there = new Set(tops.map((t) => t.trim().toLowerCase()));
+  const first = full.split(" ")[0];
+  const her = there.has(full.toLowerCase()) || !there.has(first.toLowerCase()) ? full : first;
+  return `${her}/${GENERATIONS_FOLDER}`;
+}
 /** a video output's seconds (its settings / its run's duration), a picture 0 */
 export function outputSecondsOf(row: GenRow): number {
   const j = rowToJob(row);
@@ -695,6 +712,15 @@ export function readSaveBody(b: unknown): Read<{ folder_id: string; ids: string[
   const note = typeof b.note === "string" ? b.note.trim() : "";
   if (note.length > NOTE_MAX) return { error: SAVED_ERR.noteLong(NOTE_MAX) };
   return { ok: { folder_id: b.folder_id.toLowerCase(), ...t.ok, character_id: b.character_id ? String(b.character_id).toLowerCase() : null, note: note || null } };
+}
+/** SS3 (2026-12-03): POST /api/saved/outputs { urls } — the outputs the Studio's Save picker will save, named by their
+ *  files (what the Studio shows), 1–GENERATIONS_SAVE_MAX https URLs */
+export const GENERATIONS_SAVE_MAX = 200;
+export function readGenerationsSaveBody(b: unknown): Read<{ urls: string[] }> {
+  const urls = isObj(b) && Array.isArray(b.urls) ? b.urls : null;
+  if (!urls || !urls.length || urls.length > GENERATIONS_SAVE_MAX || !urls.every((u) => typeof u === "string" && u.length <= 2048 && /^https:\/\/\S+$/.test(u)))
+    return { error: SAVED_ERR.badBody(`{ urls: [1–${GENERATIONS_SAVE_MAX} file URLs] }`) };
+  return { ok: { urls: [...new Set(urls as string[])] } };
 }
 /** PATCH /api/saved/items { from, to, ids?, generation_ids? } — a move between folders */
 export function readMoveBody(b: unknown): Read<{ from: string; to: string; ids: string[]; generation_ids: string[] }> {

@@ -26,6 +26,7 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Icon } from "@/components/blueprints/bits";
+import { SaveButton } from "../session/SaveTries";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { toast } from "@/components/ui/feedback";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -451,6 +452,7 @@ export default function CarouselTry({ no, view, characterName, when, onAgain, on
             {Icon.x(11)} <span className="w">Cancel</span>
           </button>
         ) : null}
+        {made.length ? <SaveButton urls={made.flatMap((x) => (x.url ? [x.url] : []))} /> : null}
         <button type="button" className="bp-hbtn cb-ic" onClick={() => void download()} disabled={!made.length || zipping} title="Her picture and the slides as they are in the carousel, in order, as one zip" aria-label="Download">
           {Icon.download(12)} <span className="w">{zipping ? "Zipping" : "Download"}</span>
         </button>

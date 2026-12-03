@@ -146,6 +146,16 @@ export class MemSaved implements SavedDb {
   async characterNames(userId: string) {
     return new Map([...this.charNames].filter(([id]) => this.characters.get(id) === userId));
   }
+  /** SS3: the owner's rows (not archived) holding these files → file URL → row id */
+  async rowIdsOfUrls(userId: string, urls: readonly string[]) {
+    const want = new Set(urls);
+    const out = new Map<string, string>();
+    for (const g of this.gens.values()) {
+      if (g.user_id !== userId || g.archived_at) continue;
+      for (const u of g.image_urls ?? []) if (want.has(u) && !out.has(u)) out.set(u, g.id);
+    }
+    return out;
+  }
   async picturesReady() {
     return this.pictures;
   }
