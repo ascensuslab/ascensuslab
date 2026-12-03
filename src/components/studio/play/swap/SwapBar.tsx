@@ -13,7 +13,7 @@
 import { useState } from "react";
 import { Icon, Seg } from "@/components/blueprints/bits";
 import { TRIES } from "@/lib/studio/play";
-import { SWAP_MATCHES, SWAP_SHAPES, countOf, generateWords, swapSettingsLine, toggleMatch, usd, type SwapQuality, type SwapSettings } from "@/lib/studio/characterSwap";
+import { SWAP_MATCHES, SWAP_SHAPES, countOf, generateWords, swapSettingsLine, toggleMatch, usd, type SwapQuality, type SwapSettings, type SwapShape } from "@/lib/studio/characterSwap";
 import { HelpTip } from "@/components/playground/SettingHelp";
 import { TickBox } from "../swapVideo/SwapVideoBar";
 
@@ -37,6 +37,33 @@ export const matchInfo = (pair: boolean) => (
   </>
 );
 
+/** Settings, folded with its values on the row: Quality 1K · 2K · 4K, Shape The picture's · 9:16 · 3:4 · 1:1 (Seedream's
+ *  size — Character swap's and Describe & generate's, DG1) */
+export function SizeSettings({ value, qualities, onChange }: { value: { quality: SwapQuality; shape: SwapShape }; qualities: readonly SwapQuality[]; onChange: (v: { quality: SwapQuality; shape: SwapShape }) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className={`st-sets${open ? " open" : ""}`}>
+      <button type="button" className="st-setsbtn" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <span className="l">Settings</span>
+        <span className="c">{swapSettingsLine(value)}</span>
+        <span className="ch">{Icon.chevron(12)}</span>
+      </button>
+      {open ? (
+        <div className="cs-sets">
+          <div className="cs-setr">
+            <span className="l">Quality</span>
+            <Seg label="Quality" value={value.quality} options={qualities.map((q) => ({ value: q, label: q }))} onPick={(q) => onChange({ ...value, quality: q as SwapQuality })} />
+          </div>
+          <div className="cs-setr">
+            <span className="l">Shape</span>
+            <Seg label="Shape" value={value.shape} options={SWAP_SHAPES.map((x) => ({ value: x.value, label: x.label }))} onPick={(v) => onChange({ ...value, shape: v as SwapShape })} />
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /** the foot: Match, Settings folded, Tries, Generate */
 export function SwapFoot({ settings, qualities, onSettings, tries, onTries, price, runs, blocked, sending, onGenerate }: {
   settings: SwapSettings;
@@ -52,7 +79,6 @@ export function SwapFoot({ settings, qualities, onSettings, tries, onTries, pric
   sending: { done: number; of: number } | null;
   onGenerate: () => void;
 }) {
-  const [open, setOpen] = useState(false);
   return (
     <div className="bp-foot st-foot st-s3 cs-foot" aria-label="Match, settings, tries and Generate">
       <div className="cs-match">
@@ -73,25 +99,7 @@ export function SwapFoot({ settings, qualities, onSettings, tries, onTries, pric
         </HelpTip>
         <span className="h">{settings.matches.length > 1 ? "One Body and one Pose picture per try" : SWAP_MATCHES.find((m) => m.value === settings.matches[0])?.hint}</span>
       </div>
-      <div className={`st-sets${open ? " open" : ""}`}>
-        <button type="button" className="st-setsbtn" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-          <span className="l">Settings</span>
-          <span className="c">{swapSettingsLine(settings)}</span>
-          <span className="ch">{Icon.chevron(12)}</span>
-        </button>
-        {open ? (
-          <div className="cs-sets">
-            <div className="cs-setr">
-              <span className="l">Quality</span>
-              <Seg label="Quality" value={settings.quality} options={qualities.map((q) => ({ value: q, label: q }))} onPick={(q) => onSettings({ ...settings, quality: q as SwapQuality })} />
-            </div>
-            <div className="cs-setr">
-              <span className="l">Shape</span>
-              <Seg label="Shape" value={settings.shape} options={SWAP_SHAPES.map((x) => ({ value: x.value, label: x.label }))} onPick={(v) => onSettings({ ...settings, shape: v as SwapSettings["shape"] })} />
-            </div>
-          </div>
-        ) : null}
-      </div>
+      <SizeSettings value={settings} qualities={qualities} onChange={(v) => onSettings({ ...settings, ...v })} />
       {/* SS1 (the owner: "before the final swap happens i want it to stop there and look at the inputs and final prompt") */}
       <TickBox on={settings.stop} onChange={(v) => onSettings({ ...settings, stop: v })} label="Stop before the swap" />
       <div className="st-gen">

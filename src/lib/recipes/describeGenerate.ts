@@ -1,0 +1,74 @@
+// Recipe · Describe & generate (DG1, 2026-12-03) — the Image Studio's custom engine: one original picture → Gemini 4
+// Neon describes it with the template's instructions (`system`) and the short ask (`ask`, which names her references in
+// order) → its answer is the prompt → Seedream 5.5 Edit once per try with her picked references (`refs`, in order) and
+// that prompt. The original is never sent to Seedream. The outline is src/lib/describeGenerate/definition.ts.
+// "Generate again": a new run given the prompt (`prompt`) or Neon's words (`paragraph`) skips the describe step, and the
+// references as changed (`refs`) go as they are — nothing already paid runs twice.
+import { DESCRIBE_MAX_REFS, DESCRIBE_MAX_TAKES, DESCRIBE_MODEL, DESCRIBE_NEON, DESCRIBE_SLUG, DESCRIBE_VERSION } from "@/lib/describeGenerate/definition";
+import { NEON_EDGE, NEON_MAX_TOKENS, NEON_TEMPERATURE } from "@/lib/characterSwap/templates";
+import { paragraphOf, swapCheck } from "./characterSwap";
+import type { Recipe } from "./runtime";
+
+/** what you change most */
+export const SETTINGS = {
+  neon: DESCRIBE_NEON,
+  model: DESCRIBE_MODEL,
+  maxTakes: DESCRIBE_MAX_TAKES,
+  format: "png",
+} as const;
+
+type Obj = Record<string, unknown>;
+const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const str = (v: unknown): string => (typeof v === "string" ? v : "");
+const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x) : []);
+const takesOf = (v: unknown) => Math.max(1, Math.min(DESCRIBE_MAX_TAKES, Math.round(num(v) ?? 1)));
+
+/** Neon's call as the llm node takes it: the template's instructions, the original at its own size, the ask. Pure. */
+export function describeFields(place: unknown, system: unknown, ask: unknown): Obj {
+  const told = str(system).trim();
+  return {
+    model: SETTINGS.neon,
+    ...(told ? { system: told } : {}),
+    parts: [{ file: place, kind: "image", image: { edge: NEON_EDGE } }, { text: str(ask).trim() }],
+    max_tokens: NEON_MAX_TOKENS,
+    temperature: NEON_TEMPERATURE,
+  };
+}
+
+/** the prompt: the one written by hand, else Neon's answer as it is; one take per try. Pure. */
+export function describePromptOf(i: { paragraph?: unknown; prompt?: unknown; takes?: unknown }): Obj {
+  return {
+    prompt: str(i.prompt).trim() || str(i.paragraph).trim(),
+    takes: Array.from({ length: takesOf(i.takes) }, (_, k) => k + 1),
+  };
+}
+
+export const describeGenerate: Recipe = {
+  slug: DESCRIBE_SLUG,
+  name: "Describe & generate",
+  settings: SETTINGS,
+  outline: { slug: DESCRIBE_SLUG, version: DESCRIBE_VERSION },
+  async run({ input, node, code, map, skip }) {
+    const place = input("place");
+    const refs = strs(input("refs")).slice(0, DESCRIBE_MAX_REFS);
+    const givenParagraph = str(input("paragraph")).trim();
+    const givenPrompt = str(input("prompt")).trim();
+
+    let neonText = "";
+    if (givenParagraph || givenPrompt) await skip("describe");
+    else neonText = str((await node("describe", describeFields(place, input("system"), input("ask")))).text);
+    const para = await code("paragraph", paragraphOf, { text: neonText, given: givenParagraph, prompt: givenPrompt });
+    const sp = await code("swapPrompt", describePromptOf, { paragraph: para.paragraph, prompt: givenPrompt, takes: input("takes") });
+
+    const made = await map<number>("swaps", sp.takes, () => ({
+      model: SETTINGS.model,
+      reference_images: refs,
+      prompt: sp.prompt,
+      size: input("size"),
+      output_format: SETTINGS.format,
+      characterId: input("characterId") ?? null,
+    }));
+    const got = await code("swapCheck", swapCheck, { urls: made.url });
+    return { swaps: got.urls ?? [], paragraph: para.paragraph ?? null, prompt: sp.prompt ?? null };
+  },
+};

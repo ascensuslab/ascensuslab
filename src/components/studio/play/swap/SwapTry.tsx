@@ -31,6 +31,7 @@ import {
 } from "@/lib/studio/characterSwap";
 import { MATCH_WORDS } from "@/lib/characterSwap/templates";
 import { swapTemplateName } from "@/lib/studio/helper";
+import { DESCRIBE_ENGINE, DESCRIBE_NAME, isDescribeEngine } from "@/lib/studio/describeEngine";
 import type { RunView } from "@/lib/workflows/types";
 import { Media, zoomProps } from "../shared";
 import { ToolIcon } from "../toolIcons";
@@ -119,14 +120,16 @@ export function StepRow({ s, on, onPick }: { s: SwapStep; on: boolean; onPick: (
 }
 
 export default function SwapTry(p: SwapTryProps) {
-  const t = useMemo(() => (p.view ? swapTryOf(p.view, p.take, readStudioStamp(p.view.studio)?.pictures[0] ?? null) : null), [p.view, p.take]);
+  // DG1: a Describe & generate try is read and changed the same way (its own step names, her references, Neon's prompt)
+  const described = isDescribeEngine(readStudioStamp(p.view?.studio)?.model);
+  const t = useMemo(() => (p.view ? swapTryOf(p.view, p.take, readStudioStamp(p.view.studio)?.pictures[0] ?? null, { describe: described }) : null), [p.view, p.take, described]);
   const [pick, setPick] = useState<SwapStepKey>("swap");
   const [edit, setEdit] = useState<SwapEdit>({});
   // the Swap step's stage: Prompt (true) or Picture
   const [promptOnStage, setPromptOnStage] = useState(false);
   const [sending, setSending] = useState(false);
   // MP1: the Meta prompt's draft (its Instructions and Ask as edited, the Template picked) and Write with this
-  const mp = useMetaPrompt(CHARACTER_SWAP);
+  const mp = useMetaPrompt(described ? DESCRIBE_ENGINE : CHARACTER_SWAP);
   const [promptTpl, setPromptTpl] = useState<string | null>(null);
   // SS1: a try that stops before the swap opens on the Swap step's prompt (once; then it is the person's pick)
   const [openedStop, setOpenedStop] = useState(false);
@@ -143,7 +146,7 @@ export default function SwapTry(p: SwapTryProps) {
       <>
         <div className="hd">
           <b>Try {p.no}</b>
-          <span className="st">Character swap · {p.when}</span>
+          <span className="st">{described ? DESCRIBE_NAME : "Character swap"} · {p.when}</span>
         </div>
         <div className="st-view">
           <div className="stage">
@@ -157,6 +160,8 @@ export default function SwapTry(p: SwapTryProps) {
   }
 
   const place = t.steps[0].url;
+  const templateName = typeof p.view?.inputs.templateName === "string" ? p.view.inputs.templateName : "";
+  const refNames = (Array.isArray(p.view?.inputs.refLabels) ? p.view.inputs.refLabels : []).map((l) => (typeof l === "string" ? l : ""));
   const room = t.steps.find((x) => x.key === "room") ?? null;
   const thumb = (url: string, n: number, title: string) => (
     <span key={`${url}-${n}`} className="th" title={title}>
@@ -207,10 +212,11 @@ export default function SwapTry(p: SwapTryProps) {
     stage = (
       <MetaPromptStep
           onZoom={p.onZoom}
-        looks={saw.map((url, i) => ({ url, label: LOOK_LABELS[i] ?? "" }))}
-        matchLine={MATCH_LINES[t.match]}
+        looks={saw.map((url, i) => ({ url, label: described ? "The original" : (LOOK_LABELS[i] ?? "") }))}
+        matchLine={described ? null : MATCH_LINES[t.match]}
+        lines={described ? { looks: "The original Gemini 4 Neon describes", result: "The prompt Seedream 5.5 Edit gets, as it is" } : undefined}
         base={base}
-        template={swapTemplateName(t.match)}
+        template={described ? (templateName || null) : swapTemplateName(t.match)}
         characterId={p.view?.inputs.characterId}
         runLook={p.view?.inputs.look}
         meta={mp.meta}
@@ -224,7 +230,8 @@ export default function SwapTry(p: SwapTryProps) {
       />
     );
   } else if (pick === "swap" && promptOnStage && t.prompt) {
-    const own = new Map(t.sent.flatMap((url, i) => (url ? [[url, sentLabels(t.match === "body")[i] ?? ""] as const] : [])));
+    const names = described ? refNames : sentLabels(t.match === "body");
+    const own = new Map(t.sent.flatMap((url, i) => (url ? [[url, names[i] ?? ""] as const] : [])));
     const sentItems = (edit.refs ?? t.sent.filter(Boolean)).map((url) => ({ url, label: own.get(url) ?? labels.get(url) ?? "Added", kind: "image" as const }));
     stage = (
       <SwapPromptView
@@ -234,7 +241,7 @@ export default function SwapTry(p: SwapTryProps) {
           setLabels((m) => new Map([...m, ...items.map((x) => [x.url, x.label] as const)]));
           setEdit((e) => ({ ...e, refs: items.map((x) => x.url) }));
         } }}
-        note={stopped ? "Stopped before the swap. Check the pictures and the prompt, change them if you like, then Swap." : null}
+        note={stopped ? (described ? "Stopped before Seedream. Check her references and the prompt, change them if you like, then Generate." : "Stopped before the swap. Check the pictures and the prompt, change them if you like, then Swap.") : null}
         base={t.prompt}
         value={prompt}
         onChange={(v) => setEdit((e) => ({ ...e, prompt: v }))}
@@ -245,7 +252,7 @@ export default function SwapTry(p: SwapTryProps) {
         }}
       />
     );
-  } else if (pick === "source") stage = pictureStage(place, "The picture to reproduce");
+  } else if (pick === "source") stage = pictureStage(place, described ? "The original" : "The picture to reproduce");
   else if (pick === "depth") stage = pictureStage(t.steps[1].url, "The depth map");
   else if (pick === "room") stage = pictureStage(room?.url ?? null, "The room-only depth map", running && room?.state !== "done");
   else stage = t.result ? pictureStage(t.result, `${p.characterName ?? "Her"}, remade from the picture`) : pictureStage(place, "The picture to reproduce", running);
@@ -266,8 +273,8 @@ export default function SwapTry(p: SwapTryProps) {
     // SA1 (12-02, the owner: "how can I remake the swap?"): one click, the same pictures and prompt, a new take
     below = (
       <div className="st-infosec">
-        <button type="button" className="bp-hbtn st-again" disabled={sending || !place} onClick={() => void again(swapReuse({ again: true }, t))} title="The same pictures and prompt, a new take. Only the swap runs again.">
-          {ToolIcon.swap(12)} {sending ? "Sending…" : "Swap again"} <span className="pr">{usd(SWAP_PRICES.swap)}</span>
+        <button type="button" className="bp-hbtn st-again" disabled={sending || !place} onClick={() => void again(swapReuse({ again: true }, t))} title={`The same pictures and prompt, a new take. ${described ? "Only Seedream" : "Only the swap"} runs again.`}>
+          {ToolIcon.swap(12)} {sending ? "Sending…" : described ? "Generate again" : "Swap again"} <span className="pr">{usd(SWAP_PRICES.swap)}</span>
         </button>
       </div>
     );
@@ -301,10 +308,10 @@ export default function SwapTry(p: SwapTryProps) {
   } else if (stopped) {
     next = (
       <div className="ft st-next cs-next">
-        <span className="cs-what">Stopped before the swap. Change the pictures or the prompt, or swap as it is.</span>
+        <span className="cs-what">{described ? "Stopped before Seedream. Change her references or the prompt, or generate as it is." : "Stopped before the swap. Change the pictures or the prompt, or swap as it is."}</span>
         <span className="sp" />
         <button type="button" className="bp-gen cs-go" disabled={sending} onClick={() => void go()}>
-          {ToolIcon.swap(14)} {sending ? "Sending…" : "Swap"} <span className="pr">{usd(SWAP_PRICES.swap)}</span>
+          {ToolIcon.swap(14)} {sending ? "Sending…" : described ? "Generate" : "Swap"} <span className="pr">{usd(SWAP_PRICES.swap)}</span>
         </button>
       </div>
     );
@@ -326,7 +333,7 @@ export default function SwapTry(p: SwapTryProps) {
       <div className="hd">
         <b>Try {p.no}</b>
         <span className="st">
-          <b className="cs-matchtag">{MATCH_WORDS[t.match].name}</b>
+          <b className="cs-matchtag">{described ? (templateName || DESCRIBE_NAME) : MATCH_WORDS[t.match].name}</b>
         </span>
         <span className="sp" />
         {running || stopped ? (

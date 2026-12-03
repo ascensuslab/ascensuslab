@@ -443,7 +443,7 @@ ok(/<SwapPics\s+video=\{videoSwapOn\}/.test(studioPage) && !/SwapVideoBlock/.tes
   ok(!/Continue all/.test(studioSrc) && !/continueAll/.test(hook), "K Continue all is gone (12-02, the owner)");
   // CB1 REPIN (2026-12-01): ?engine= is read once into `eng` (character-swap, or the Image Studio's carousel)
   ok(/const eng = q\.get\("engine"\);\n\s+engine = eng === "character-swap"/.test(studioSrc) && /void landAll\(items\);/.test(studioSrc), "K ?engine=character-swap picks it; ?reels= land in its place");
-  ok(/const bulkBar = \(swapOn && swap\.places\.length > 1\) \|\| \(videoSwapOn && vswap\.reels\.length > 1\);/.test(studioSrc) && /tapped\.current = t\.key;\n(?:\s*\/\/[^\n]*\n)?\s*if \(bulkBar(?: \|\| t\.set)?\) return;/.test(studioSrc),
+  ok(/const bulkBar = \(\(swapOn \|\| describeOn\) && swap\.places\.length > 1\) \|\| \(videoSwapOn && vswap\.reels\.length > 1\);/.test(studioSrc) && /tapped\.current = t\.key;\n(?:\s*\/\/[^\n]*\n)?\s*if \(bulkBar(?: \|\| t\.set)?\) return;/.test(studioSrc),
     "K while the bar holds several reels or pictures, a tap on a try only shows it (the bar keeps them)");
   const bp = readFileSync("src/app/(app)/blueprints/page.tsx", "utf8");
   ok(/redirect\(`\/studio\/videos\?\$\{to\}`\)/.test(bp) && /engine: "character-swap"/.test(bp) && !/BlueprintsPage/.test(bp), "K /blueprints redirects to the Video Studio's Character swap (its ?reels= and ?for= along)");

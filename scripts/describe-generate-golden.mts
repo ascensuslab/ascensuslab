@@ -1,0 +1,115 @@
+// Golden · Describe & generate (DG1, 2026-12-03): the system workflow and its recipe on a fake runtime, the Studio's
+// press body and stamp, her default references, a try read back. No network, nothing paid.
+//   npm run describe:golden
+import { definition, DESCRIBE_MAX_REFS, DESCRIBE_MODEL, DESCRIBE_NEON } from "@/lib/describeGenerate/definition";
+import { DESCRIBE_INSTRUCTIONS, describeAsk } from "@/lib/describeGenerate/template";
+import { describeFields, describeGenerate, describePromptOf } from "@/lib/recipes/describeGenerate";
+import { RECIPES, recipeForNewRun } from "@/lib/recipes";
+import { systemWorkflow } from "@/lib/workflows/system";
+import { BUILTINS, BUILTIN_IDS } from "@/lib/studio/helper";
+import {
+  DESCRIBE_ENGINE, defaultRefs, describeBlocked, describeBody, describePressUsd, describeSettingsValue, readDescribeSettings, refsInUse, toggleRef,
+} from "@/lib/studio/describeEngine";
+import { readSwapStamp, swapChange, swapRetry, swapTryOf } from "@/lib/studio/characterSwap";
+import { tryOfRun } from "@/components/studio/play/useStudioRuns";
+import { openedDraft, newDraft } from "@/lib/studio/play";
+import type { CharacterWithAssets } from "@/lib/characters";
+import type { StepView } from "@/lib/workflows/types";
+
+let pass = 0;
+const fails: string[] = [];
+const ok = (cond: unknown, what: string) => (cond ? pass++ : fails.push(what));
+
+// ── the outline ──
+const wf = systemWorkflow(definition);
+ok(wf.slug === "describe-generate" && recipeForNewRun({ id: null, slug: wf.slug, version: wf.version }) === describeGenerate && RECIPES["describe-generate"] === describeGenerate, "O the outline validates; its slug maps to the recipe");
+ok(JSON.stringify(wf.definition.steps.map((s) => s.key)) === JSON.stringify(["describe", "paragraph", "swapPrompt", "swaps", "swapCheck"]), "O Character swap's step keys, no depth / mask / room");
+ok(BUILTINS.some((t) => t.id === BUILTIN_IDS.describe && t.text === DESCRIBE_INSTRUCTIONS), "O the starter instructions are a built-in helper template");
+
+// ── the recipe on a fake runtime ──
+const S = (p: string) => `https://storage.ascensuslab.com/${p}`;
+const PARA = Array.from({ length: 80 }, (_, i) => `word${i}`).join(" ");
+type Call = { kind: string; key: string; fields?: Record<string, unknown>; items?: unknown };
+async function press(inputs: Record<string, unknown>) {
+  const calls: Call[] = [];
+  const out = await describeGenerate.run({
+    runId: "r",
+    outline: wf.definition,
+    input: (k) => inputs[k],
+    node: async (key, fields) => (calls.push({ kind: "node", key, fields }), { text: PARA }),
+    code: async (key, fn, fields) => (calls.push({ kind: "code", key, fields }), fn(fields)),
+    map: async (key, items, fieldsOf) => {
+      const list = items as number[];
+      calls.push({ kind: "map", key, items: list, fields: (fieldsOf as (x: number, i: number) => Record<string, unknown>)(list[0], 0) });
+      return { url: list.map((n) => S(`g${n}.png`)) };
+    },
+    skip: async (key) => void calls.push({ kind: "skip", key }),
+  });
+  return { calls, out };
+}
+const seq = (c: Call[]) => c.map((x) => `${x.kind}:${x.key}`).join(" ");
+const base = { place: S("orig.jpg"), refs: [S("face.png"), S("bodies.png"), S("faces.png")], system: "SYS", ask: "ASK", size: "1776*2368", takes: 2, characterId: "c" };
+{
+  const { calls, out } = await press(base);
+  ok(seq(calls) === "node:describe code:paragraph code:swapPrompt map:swaps code:swapCheck", `R one press: ${seq(calls)}`);
+  ok(JSON.stringify(calls[0].fields) === JSON.stringify(describeFields(base.place, "SYS", "ASK")) && calls[0].fields?.model === DESCRIBE_NEON && calls[0].fields?.system === "SYS", "R Neon: the instructions, the original, the ask");
+  const m = calls.find((c) => c.key === "swaps")!;
+  ok(JSON.stringify(m.items) === "[1,2]" && JSON.stringify(m.fields?.reference_images) === JSON.stringify(base.refs) && m.fields?.prompt === PARA && m.fields?.model === DESCRIBE_MODEL, "R Seedream: her references alone (never the original), Neon's words as the prompt, one per try");
+  ok(!JSON.stringify(m.fields).includes("orig.jpg"), "R the original never goes to Seedream");
+  ok((out.swaps as unknown[]).length === 2 && out.prompt === PARA, "R the outputs");
+}
+{
+  const { calls } = await press({ ...base, takes: 1, prompt: "My prompt." });
+  ok(seq(calls) === "skip:describe code:paragraph code:swapPrompt map:swaps code:swapCheck" && calls.find((c) => c.key === "swaps")!.fields?.prompt === "My prompt.", "R Generate again with a prompt: Neon is skipped");
+}
+ok((describePromptOf({ paragraph: "p", takes: 9 }).takes as unknown[]).length === 4, "R at most 4 tries");
+
+// ── her references ──
+const asset = (o: Record<string, unknown>) => ({ id: String(o.url), character_id: "c", role: "extra", name: null, width: null, height: null, is_default: false, sort: 0, created_at: "", ...o });
+const her = {
+  id: "c",
+  assets: { face: [asset({ url: S("face.png"), role: "face", slot: 1, is_default: true })], body: [], expressions: [asset({ url: S("exp.png"), role: "expressions", is_default: true })], extra: [] },
+  templates: { bodies: S("bodies.png"), faces: S("faces.png") },
+} as unknown as CharacterWithAssets;
+ok(JSON.stringify(defaultRefs(her)) === JSON.stringify([S("face.png"), S("bodies.png"), S("exp.png")]), "H defaults: face front, Bodies sheet, Expressions");
+ok(JSON.stringify(defaultRefs({ ...her, assets: { ...her.assets, expressions: [] } } as CharacterWithAssets)) === JSON.stringify([S("face.png"), S("bodies.png"), S("faces.png")]), "H no Expressions picture: her Faces sheet");
+ok(JSON.stringify(refsInUse({ refs: ["x"], refsFor: "other" }, her)) === JSON.stringify(defaultRefs(her)) && JSON.stringify(refsInUse({ refs: ["x"], refsFor: "c" }, her)) === '["x"]', "H the bar's pick is hers only");
+ok(toggleRef(["a"], "a").length === 0 && toggleRef(Array.from({ length: DESCRIBE_MAX_REFS }, (_, i) => `u${i}`), "z").length === DESCRIBE_MAX_REFS, "H toggle; never more than the cap");
+ok(describeBlocked(null, "c", ["x"]) !== null && describeBlocked({ url: "u", kind: "image", label: "", from: "" }, "c", []) !== null && describeBlocked({ url: "u", kind: "image", label: "", from: "" }, "c", ["x"]) === null, "H why Generate is off");
+const st = readDescribeSettings(describeSettingsValue({ quality: "4K", shape: "3:4", stop: true, template: { id: "t1", name: "Mine" }, refs: ["https://a/1", "https://a/2"], refsFor: "c" }));
+ok(st.quality === "4K" && st.shape === "3:4" && st.stop && st.template.name === "Mine" && st.refs.length === 2 && st.refsFor === "c", "H the settings round-trip");
+
+// ── the press body and the stamp ──
+const place = { url: S("trending/instagram/abc/0.jpg"), kind: "image" as const, label: "Slide 1/3", from: "Trending" };
+const body = describeBody({ id: "11111111-1111-4111-8111-111111111111", place, characterId: "c", refs: [{ url: S("face.png"), label: "Face front" }, { url: S("bodies.png"), label: "Bodies sheet" }], system: "SYS", template: { id: "t", name: "Starter" }, size: "1776*2368", tries: 2, settings: { quality: "2K", shape: "picture", stop: true } });
+ok(body.inputs.ask === describeAsk(["Face front", "Bodies sheet"]) && /Image 2: Bodies sheet/.test(String(body.inputs.ask)), "B the ask names her references in order");
+ok(body.stopAfter === "swapPrompt" && body.studio.model === DESCRIBE_ENGINE && readSwapStamp(body.studio)?.tries === 2, "B stop before Seedream; the stamp reads as a swap try of 2");
+const tr = tryOfRun("r1", new Date().toISOString(), { studio: body.studio as never });
+ok(tr.model === DESCRIBE_ENGINE && tr.takes === 2, "B a run reads back as a Describe & generate try with its takes");
+const opened = openedDraft({ studio: body.studio }, newDraft());
+ok(opened?.model === DESCRIBE_ENGINE && readDescribeSettings(opened.settings[DESCRIBE_ENGINE]).refs.length === 2, "B a tap puts the engine, the original and her references back");
+const again = describeBody({ id: "22222222-2222-4222-8222-222222222222", place, characterId: "c", refs: [{ url: S("face.png"), label: "Face front" }], system: "SYS", template: { id: "t", name: "Starter" }, size: "1", tries: 1, settings: { quality: "2K", shape: "picture", stop: false }, reuse: { prompt: "P" }, from: { runId: "r", take: 1, no: 3 } });
+ok(again.inputs.prompt === "P" && /again from try 3/.test(again.note) && JSON.stringify(readSwapStamp(again.studio)?.reused) === '["prompt"]', "B Generate again reuses the prompt");
+ok(Math.abs(describePressUsd(2) - (0.05 + 2 * 0.054)) < 1e-9, "B the price: Neon once, Seedream per try");
+
+// ── a try read back ──
+const sv = (o: Partial<StepView> & Pick<StepView, "key" | "status">): StepView => ({ kind: "model", title: "", attempt: 1, mapIndex: null, generationId: null, generationIds: null, usd: 0, error: null, startedAt: null, finishedAt: null, outputs: null, ...o });
+const steps = [
+  sv({ key: "describe", kind: "llm", status: "done", outputs: { text: PARA }, inputs: describeFields(place.url, "SYS", body.inputs.ask) }),
+  sv({ key: "paragraph", kind: "script", status: "done", outputs: { paragraph: PARA } }),
+  sv({ key: "swapPrompt", kind: "script", status: "done", outputs: { prompt: PARA } }),
+  sv({ key: "swaps", status: "done" }),
+  sv({ key: "swaps", status: "done", mapIndex: 0, outputs: { url: S("g1.png") }, inputs: { reference_images: body.inputs.refs, prompt: PARA } }),
+];
+const t = swapTryOf({ status: "done", steps, inputs: body.inputs, error: null }, 1, place, { describe: true });
+ok(t.kind === "describe" && JSON.stringify(t.steps.map((x) => x.name)) === JSON.stringify(["Original", "Meta prompt", "Generate"]), `T three steps, no depth map: ${t.steps.map((x) => x.name)}`);
+ok(t.result === S("g1.png") && t.prompt === PARA && t.system === "SYS" && JSON.stringify(t.sent) === JSON.stringify(body.inputs.refs) && /Starter/.test(t.steps[1].line), "T the result, the prompt, the instructions, her references as sent");
+ok(swapChange({ prompt: "new" }, t)?.button === "Generate again" && /Only Seedream/.test(swapChange({ prompt: "new" }, t)!.line), "T a change: Generate again");
+ok(Math.abs(swapRetry({ ...t, steps: t.steps.map((x) => (x.key === "paragraph" ? { ...x, state: "failed" as const } : x)) }).usd - 0.104) < 1e-9, "T Try again: no depth map priced");
+
+if (fails.length) {
+  for (const f of fails) console.error(`  ✗ ${f}`);
+  console.error(`describe-generate golden: ${fails.length} failed, ${pass} passed`);
+  process.exit(1);
+}
+console.log(`describe-generate golden: ${pass}/${pass} passed`);
