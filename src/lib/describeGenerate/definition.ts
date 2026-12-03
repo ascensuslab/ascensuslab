@@ -1,0 +1,73 @@
+// The system workflow "Describe & generate" (DG1, 2026-12-03 — the owner: "basically text to image, but with original
+// image from trending or saved, that is gonna be described … describe the image and generate the image using the
+// references"): one original picture and the character's references the user picked → a completely NEW picture of her.
+// No depth map, no cut-out, no mask: Gemini 4 Neon describes the original with a pickable instructions template (the
+// Meta prompt's Instructions, MP2) and its answer IS the prompt; Seedream 5.5 Edit gets her references alone (the
+// original never goes to Seedream) and that prompt. Its recipe is src/lib/recipes/describeGenerate.ts.
+// The step keys are Character swap's (describe · paragraph · swapPrompt · swaps · swapCheck) on purpose: the Studio
+// reads a try of either with the same reader (lib/studio/characterSwap.ts swapTryOf), and "Generate again" reuses the
+// same inputs (`paragraph`, `prompt`, `refs`) the same way — the steps they stand for are skipped, nothing paid runs twice.
+import { SWAP_MODEL, SWAP_NEON } from "@/lib/characterSwap/definition";
+import type { StepSpec, WorkflowDefinition } from "@/lib/workflows/types";
+
+export const DESCRIBE_SLUG = "describe-generate";
+export const DESCRIBE_VERSION = 1;
+export const DESCRIBE_NEON = SWAP_NEON;
+export const DESCRIBE_MODEL = SWAP_MODEL;
+/** tries per press (Seedream once per try; Neon once) */
+export const DESCRIBE_MAX_TAKES = 4;
+/** her references Seedream is sent at most (Image 1 … 8) */
+export const DESCRIBE_MAX_REFS = 8;
+
+const RETRY = { on: "transient", times: 1 } as const;
+const code = "// runs in src/lib/recipes/describeGenerate.ts";
+const script = (key: string, title: string, inputs: string[], outputs: string[]): StepSpec => ({
+  key, kind: "script", title,
+  with: {
+    code,
+    ports: {
+      inputs: inputs.map((k) => ({ key: k, type: "any", optional: true })),
+      outputs: outputs.map((k) => ({ key: k, type: "any" })),
+    },
+  },
+});
+
+export const definition: WorkflowDefinition = {
+  name: "Describe & generate",
+  slug: DESCRIBE_SLUG,
+  version: DESCRIBE_VERSION,
+  description: "One original picture and her picked references → a new picture of her: Neon describes the original with the template's instructions, Seedream 5.5 Edit makes it from her references and that prompt.",
+  inputs: [
+    { key: "place", type: "image", widget: "upload", label: "The original to describe", required: true, note: "Neon sees it; Seedream never does" },
+    { key: "characterId", type: "character", widget: "character", label: "Character", required: false },
+    { key: "refs", type: "list", item: "image", widget: "refs-grid", minItems: 1, maxItems: DESCRIBE_MAX_REFS, label: "Her references", required: true, note: "sent to Seedream in order: Image 1, 2 …" },
+    { key: "refLabels", type: "list", item: "text", widget: "json", maxItems: DESCRIBE_MAX_REFS, label: "Her references' names", required: false },
+    { key: "system", type: "text", widget: "textarea", label: "Instructions", required: true, maxLength: 30000, note: "the template: what Neon is told" },
+    { key: "ask", type: "text", widget: "textarea", label: "Ask", required: true, maxLength: 4000, note: "the short request sent with the picture" },
+    { key: "templateName", type: "text", widget: "text", label: "Template", required: false, maxLength: 120 },
+    { key: "size", type: "text", widget: "text", label: "Size", required: true, note: "Seedream's W*H" },
+    { key: "takes", type: "number", widget: "number", label: "Tries", min: 1, max: DESCRIBE_MAX_TAKES, default: 1 },
+    { key: "paragraph", type: "text", widget: "textarea", label: "Neon's prompt to reuse", required: false, maxLength: 12000 },
+    { key: "prompt", type: "text", widget: "textarea", label: "The prompt, as written", required: false, maxLength: 12000 },
+  ],
+  steps: [
+    {
+      key: "describe", kind: "llm", title: "Neon describes the original",
+      with: {
+        model: DESCRIBE_NEON,
+        system: "The template's instructions ($inputs.system)",
+        parts: [{ file: "$inputs.place", kind: "image" }, { text: "The ask ($inputs.ask)" }],
+        max_tokens: 12000,
+      },
+      retry: RETRY, timeoutS: 300,
+    },
+    script("paragraph", "Meta prompt", ["text", "given", "prompt"], ["paragraph", "from"]),
+    script("swapPrompt", "The prompt", ["paragraph", "prompt", "takes"], ["prompt", "takes"]),
+    // a refused or failed take is left out (null); the run fails only when every take did (swapCheck)
+    { key: "swaps", kind: "model", title: "Seedream 5.5 Edit", map: "$steps.swapPrompt.outputs.takes", concurrency: DESCRIBE_MAX_TAKES, with: { model: DESCRIBE_MODEL }, retry: RETRY, timeoutS: 1800, onError: "skip" },
+    script("swapCheck", "The tries that came back", ["urls"], ["urls", "count"]),
+  ],
+  outputs: [
+    { key: "swaps", from: "$steps.swapCheck.outputs.urls" },
+  ],
+};

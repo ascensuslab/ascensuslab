@@ -29,6 +29,66 @@ export function useHerDrops(on: boolean, put: (k: keyof HerThree, url: string) =
   return { face: useBarPlace(place("face")), bust: useBarPlace(place("bust")), body: useBarPlace(place("body")) };
 }
 
+/** BK1: the place's tiles — every picture (or reel) in use, in order, the ones on their way, then the dashed "Drop more"
+ *  tile with the count; Character swap's and Describe & generate's (DG1) */
+export function placeSlots({ video, items, incoming = 0, seconds, max, what: whatGiven, onAdd, onOpen, onRemove, onFrame }: {
+  video: boolean;
+  items: readonly StudioPic[];
+  incoming?: number;
+  seconds: (url: string) => number | null;
+  max: number;
+  /** the tile's word for what goes in ("picture", "original") */
+  what?: string;
+  onAdd: () => void;
+  onOpen: (url: string) => void;
+  onRemove: (url: string) => void;
+  onFrame: (pic: StudioPic) => (() => void) | null;
+}): PicSlot[] {
+  const what = whatGiven ?? (video ? "reel" : "picture");
+  const source = "Trending, Saved and your tries on the right: drag one in, or press + on it";
+  const placed = items.map((pic): PicSlot => {
+    const frame = video ? null : placeTag(pic.label);
+    return {
+      key: `place:${pic.url}`,
+      pic,
+      tag: video ? "Reel" : (frame ?? (what === "picture" ? "Picture" : what.charAt(0).toUpperCase() + what.slice(1))),
+      seconds: video ? seconds(pic.url) : null,
+      onTag: frame ? onFrame(pic) : null,
+      onClick: () => onOpen(pic.url),
+      clickLabel: `The ${what} to ${what === "original" ? "describe" : "reproduce"}${pic.from ? ` · ${pic.from}` : ""} — see it bigger`,
+      empty: "",
+      onRemove: () => onRemove(pic.url),
+      onBack: null,
+    };
+  });
+  const waiting = Array.from({ length: incoming }, (_, i): PicSlot => ({
+    key: `place:incoming:${i}`,
+    pic: null,
+    tag: "",
+    onClick: null,
+    clickLabel: `Bringing the ${what} over`,
+    empty: "Bringing it over…",
+    onRemove: null,
+    onBack: null,
+    busy: true,
+  }));
+  const full = items.length >= max;
+  const more: PicSlot = {
+    key: "place:more",
+    pic: null,
+    tag: "",
+    onClick: onAdd,
+    clickLabel: full ? `At most ${max} ${what}s at once` : source,
+    empty: items.length ? (full ? "The most at once" : `Drop more ${what}s`) : what === "original" ? "Drop the original to describe" : `Drop the ${what} to reproduce`,
+    count: items.length ? countOf(items.length, what) : null,
+    onRemove: null,
+    onBack: null,
+    add: true,
+    drop: true,
+  };
+  return [...placed, ...waiting, more];
+}
+
 export function SwapPics({ video, herName, items, incoming = 0, seconds, max, her, swapped, herFor, ready, herOver, onAdd, onOpen, onRemove, onFrame, onPickHer, onHer, onHerSet }: {
   /** the Video Studio's: reels in the place */
   video: boolean;
@@ -67,47 +127,6 @@ export function SwapPics({ video, herName, items, incoming = 0, seconds, max, he
   onHerSet: (k: keyof HerThree, v: null | undefined) => void;
 }) {
   const what = video ? "reel" : "picture";
-  const source = "Trending, Saved and your tries on the right: drag one in, or press + on it";
-  const placed = items.map((pic): PicSlot => {
-    const frame = video ? null : placeTag(pic.label);
-    return {
-      key: `place:${pic.url}`,
-      pic,
-      tag: video ? "Reel" : (frame ?? "Picture"),
-      seconds: video ? seconds(pic.url) : null,
-      onTag: frame ? onFrame(pic) : null,
-      onClick: () => onOpen(pic.url),
-      clickLabel: `The ${what} to reproduce${pic.from ? ` · ${pic.from}` : ""} — see it bigger`,
-      empty: "",
-      onRemove: () => onRemove(pic.url),
-      onBack: null,
-    };
-  });
-  const waiting = Array.from({ length: incoming }, (_, i): PicSlot => ({
-    key: `place:incoming:${i}`,
-    pic: null,
-    tag: "",
-    onClick: null,
-    clickLabel: `Bringing the ${what} over`,
-    empty: "Bringing it over…",
-    onRemove: null,
-    onBack: null,
-    busy: true,
-  }));
-  const full = items.length >= max;
-  const more: PicSlot = {
-    key: "place:more",
-    pic: null,
-    tag: "",
-    onClick: onAdd,
-    clickLabel: full ? `At most ${max} ${what}s at once` : source,
-    empty: items.length ? (full ? "The most at once" : `Drop more ${what}s`) : `Drop the ${what} to reproduce`,
-    count: items.length ? countOf(items.length, what) : null,
-    onRemove: null,
-    onBack: null,
-    add: true,
-    drop: true,
-  };
   const hers = HER_KEYS.map((k): PicSlot => {
     const name = HER_LABELS[k].name;
     const url = her[k];
@@ -137,7 +156,7 @@ export function SwapPics({ video, herName, items, incoming = 0, seconds, max, he
       title: bulk ? countOf(items.length, what) : `The ${what} to reproduce`,
       bulk,
       note: bulk ? "one run each" : null,
-      slots: [...placed, ...waiting, more],
+      slots: placeSlots({ video, items, incoming, seconds, max, onAdd, onOpen, onRemove, onFrame }),
     },
     { key: "her", title: herName ? `${herName}'s references` : "Her references", note: bulk ? "used in every run" : null, slots: hers },
   ];

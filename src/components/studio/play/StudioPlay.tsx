@@ -88,6 +88,10 @@ import { SwapFoot } from "./swap/SwapBar";
 import { SwapPics, useHerDrops } from "./swap/SwapPics";
 import SwapTry from "./swap/SwapTry";
 import { useSwapPress } from "./swap/useSwapPress";
+// DG1: Describe & generate (an original described by Neon, a new picture of her from her picked references)
+import { DESCRIBE_ENGINE, DESCRIBE_NAME, DESCRIBE_WORDS, isDescribeEngine } from "@/lib/studio/describeEngine";
+import { useDescribePress } from "./describe/useDescribePress";
+import { DescribeBlock, DescribeFoot } from "./describe/DescribeBar";
 import { useSwapViews } from "./swap/useSwapViews";
 // CSW4: Character swap in the Video Studio (swapVideo/)
 import { CHARACTER_SWAP_VIDEO, SWAP_VIDEO_NAME, handedReels, isCharacterSwapVideo, videoTryOf } from "@/lib/characterSwap/video";
@@ -131,14 +135,14 @@ const fileNameOf = (url: string, base: string): string => `${base}.${(/\.([a-z0-
 type Tile = StudioTry & { key: string; take: number | null };
 const tilesOf = (list: readonly StudioTry[]): Tile[] =>
   list.flatMap((t): Tile[] =>
-    isCharacterSwap(t.model)
+    isCharacterSwap(t.model) || isDescribeEngine(t.model)
       ? // newest first: the run's last take on top, so take 1 has the lowest number
         Array.from({ length: Math.max(1, t.takes ?? 1) }, (_, k) => ({ ...t, key: `${t.id}#${k + 1}`, take: k + 1 })).reverse()
       : [{ ...t, key: t.id, take: null }],
   );
 const runEnded = (v: RunView | undefined) => v?.status === "done" || v?.status === "failed" || v?.status === "cancelled";
 /** a tile's label in the strip and on the try ("Character swap", "Carousel", else the model's) */
-const engineLabel = (id: string) => (isCharacterSwap(id) ? SWAP_NAME : isCarouselEngine(id) ? CAROUSEL_NAME : toolKeyOf(id) ? (TOOL_NAMES[toolKeyOf(id)!] ?? id) : modelLabel(id));
+const engineLabel = (id: string) => (isCharacterSwap(id) ? SWAP_NAME : isDescribeEngine(id) ? DESCRIBE_NAME : isCarouselEngine(id) ? CAROUSEL_NAME : toolKeyOf(id) ? (TOOL_NAMES[toolKeyOf(id)!] ?? id) : modelLabel(id));
 
 // SP1: each Studio keeps its own page between visits; the one Studio's page from before the split seeds both
 // CSW7: per account too (keep/useKept.ts; a page kept before that is taken over once)
@@ -227,9 +231,10 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const templates = useTemplates();
   /** "Your tries" narrowed to one template ("none" = made without one); null = all */
   const [tplShow, setTplShow] = useState<string | null>(null);
-  const tries = useTries(useMemo(() => runs.tries.filter((t) => !isCharacterSwap(t.model) && !isCharacterSwapVideo(t.model) && !isCarouselEngine(t.model) && !t.tool).map((t) => t.id), [runs.tries]));
+  const tries = useTries(useMemo(() => runs.tries.filter((t) => !isCharacterSwap(t.model) && !isDescribeEngine(t.model) && !isCharacterSwapVideo(t.model) && !isCarouselEngine(t.model) && !t.tool).map((t) => t.id), [runs.tries]));
   // CSW1: a Character swap try is read from its run's steps (what went in and out of each)
-  const swapRuns = useSwapViews(useMemo(() => runs.tries.filter((t) => isCharacterSwap(t.model)).map((t) => t.id), [runs.tries]));
+  // DG1: Describe & generate's runs are read as Character swap's (the same steps)
+  const swapRuns = useSwapViews(useMemo(() => runs.tries.filter((t) => isCharacterSwap(t.model) || isDescribeEngine(t.model)).map((t) => t.id), [runs.tries]));
   // CB2: a Carousel try is read from its run's steps (the plan step's slides, the edit map's items) — the same reader
   const carouselRuns = useSwapViews(useMemo(() => runs.tries.filter((t) => isCarouselEngine(t.model)).map((t) => t.id), [runs.tries]));
   const charMenu = useRef<CharacterMenuHandle>(null);
@@ -268,7 +273,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       const q = new URLSearchParams(window.location.search);
       tool = studio === "image" ? toolKeyOf(`tool:${q.get("tool") ?? ""}`) : null;
       const eng = q.get("engine");
-      engine = eng === "character-swap" ? (studio === "video" ? CHARACTER_SWAP_VIDEO : CHARACTER_SWAP) : eng === "carousel" && studio === "image" ? CAROUSEL_ENGINE : null;
+      engine = eng === "character-swap" ? (studio === "video" ? CHARACTER_SWAP_VIDEO : CHARACTER_SWAP) : eng === "carousel" && studio === "image" ? CAROUSEL_ENGINE : eng === "describe" && studio === "image" ? DESCRIBE_ENGINE : null;
       reels = engine && studio === "video" ? handedReels(q.get("reels")) : [];
       carouselId = engine === CHARACTER_SWAP ? handedCarousel(q.get("carousel")) : null;
       const ph = (q.get("photo") ?? "").trim();
@@ -373,6 +378,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const toolOn = isToolEngine(draft?.model);
   const tools = useTools({ studio, draft, setDraft, characters, tries: runs.tries, add: runs.add, select: setSel });
   const videoSwapOn = isCharacterSwapVideo(draft?.model);
+  const describeOn = isDescribeEngine(draft?.model);
   // CSW7: the view as left (the try on show, the right side and its feeds, the bar's scroll, …) put back once, then kept;
   // a try opened by its link (?open=) shows on Output instead
   const kv = useKeptView(studio, who, { sel, side: side.on, tplShow, her: herSwap, at: tools.at });
@@ -394,7 +400,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const kvView = kv.view;
   const srcKeep = useMemo<SourceKeep | undefined>(() => (kvView ? { places: kvView.places, onPlace: kv.place, start: kvView, set: kv.filter } : undefined), [kvView, kv.place, kv.filter]);
   // Character swap (picture or reel) and the tools are no catalog models: nothing to read for them
-  const modelId = draft && !swapOn && !videoSwapOn && !toolOn && !carouselOn ? draft.model : null;
+  const modelId = draft && !swapOn && !videoSwapOn && !toolOn && !carouselOn && !describeOn ? draft.model : null;
   useEffect(() => {
     if (!modelId) return;
     let live = true;
@@ -445,6 +451,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     return r === undefined ? undefined : r ? { w: r.w, h: r.h } : null;
   }, [sizes]);
   const swap = useSwapPress({ on: swapOn, draft, character, herSwap: herOver, sizeOf, add: runs.add, drop: runs.drop, select: setSel });
+  // DG1: Describe & generate's bar and presses (its place is Character swap's: swap.receive / swap.room)
+  const describe = useDescribePress({ on: describeOn, draft, setDraft, character, sizeOf, add: runs.add, drop: runs.drop, select: setSel });
   // CB2: the Carousel's bar and press
   const carousel = useCarousel({ on: carouselOn, draft, setDraft, character, add: runs.add, drop: runs.drop, select: setSel });
   // CSW4: Character swap in the Video Studio — its bar, its presses and its tries (one run each)
@@ -591,7 +599,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const setPlace = (pic: StudioPic) => setDraft((d) => (d.pictures.some((p) => p.url === pic.url && !p.off) ? d : { ...d, pictures: [...d.pictures.filter((p) => p.url !== pic.url), picUsed(pic, true)] }));
   // CSW2: the bar's places — what a drag, + on a tile, Upload or a file dropped on the bar lands in (source/useBar.tsx).
   // Character swap's picture (Image Studio); else the model's pictures, up to its limits as today
-  const swapPlaceOn = swapOn && studio === "image";
+  const swapPlaceOn = (swapOn || describeOn) && studio === "image";
   // BK1: the place takes several (Put N in the bar lands them all, up to SWAP_BULK_MAX)
   const swapReady = useBarPlace(swapPlaceOn ? { id: "swap-picture", order: 0, accepts: pictureAccepts(), put: (p) => void swap.receive(p, setPlace), many: true, room: swap.room, showsIncoming: true } : null);
   // CSW4: the video swap's reel place (a picture is refused with its sentence; a longer reel lands as its first seconds)
@@ -599,7 +607,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const reelReady = useBarPlace(videoSwapOn ? { id: "swap-reel", order: 0, accepts: reelAccepts(SWAP_VIDEO_REFUSAL), put: (p) => void vswap.receive(p), maxSeconds: SWAP_VIDEO_MAX_SECONDS, many: true, room: vswap.room, showsIncoming: true } : null);
   // CB2: the Carousel's ONE place (her picture: a drop or a + replaces it)
   const carouselReady = useBarPlace(carouselOn ? { id: "carousel-picture", order: 0, accepts: pictureAccepts(), put: (p) => carousel.setPicture(p) } : null);
-  const modelPlace: BarPlace | null = !swapOn && !videoSwapOn && !toolOn && !carouselOn && draft ? { id: "model-pictures", order: 0, accepts: modelAccepts({ name: model?.name ?? "This model", any: takes.any, video: takes.video }), put: (p) => add(p, false), maxSeconds: REF_VIDEO_MAX_S, many: true } : null;
+  const modelPlace: BarPlace | null = !swapOn && !describeOn && !videoSwapOn && !toolOn && !carouselOn && draft ? { id: "model-pictures", order: 0, accepts: modelAccepts({ name: model?.name ?? "This model", any: takes.any, video: takes.video }), put: (p) => add(p, false), maxSeconds: REF_VIDEO_MAX_S, many: true } : null;
   const modelReady = useBarPlace(modelPlace);
   // BK1: the reels handed over (?reels=) land in the reel place once it is there (as a drag would: brought over, cut to 14 s)
   const landAll = bar.landAll;
@@ -663,6 +671,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     if (toolOn) return void (!tools.blocked && side.showOutput(), tools.press());
     // CSW2: a press that goes brings Output back (the source keeps its place for later)
     if (swapOn) return void (!swap.blocked && !swap.sending && side.showOutput(), swap.generate());
+    if (describeOn) return void (!describe.blocked && !describe.sending && side.showOutput(), describe.generate());
     // CB2: the Carousel's one run
     if (carouselOn) return void (!carousel.blocked && !carousel.sending && side.showOutput(), carousel.generate());
     if (videoSwapOn) return void (!vswap.blocked && !vswap.sending && side.showOutput(), vswap.generate());
@@ -732,7 +741,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const tapped = useRef<string | null>(null);
   // BK1 follow-up (12-01): while the Character swap bar holds several reels or pictures (a bulk press), a tap only shows
   // the try and the bar keeps them all; with one or none, a tap puts the try's inputs back as above
-  const bulkBar = (swapOn && swap.places.length > 1) || (videoSwapOn && vswap.reels.length > 1);
+  const bulkBar = ((swapOn || describeOn) && swap.places.length > 1) || (videoSwapOn && vswap.reels.length > 1);
   // MS3 (Bartolic: "i dont like this popup whenever i click on something"): a tap is silent — the try shows, its inputs
   // come back without a toast, and a try whose inputs cannot be read is still shown
   const backTo = (t: Tile) => {
@@ -846,7 +855,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // a Character swap try: its steps, read from its run (the strip's tiles too)
   const swapTiles = useMemo(() => {
     const out: Record<string, ReturnType<typeof swapTryOf>> = {};
-    for (const t of list) if (t.take !== null && swapRuns.byId[t.id]) out[t.key] = swapTryOf(swapRuns.byId[t.id], t.take, null);
+    for (const t of list) if (t.take !== null && swapRuns.byId[t.id]) out[t.key] = swapTryOf(swapRuns.byId[t.id], t.take, null, { describe: isDescribeEngine(t.model) });
     return out;
   }, [list, swapRuns.byId]);
   const swapState = shown ? swapTiles[shown.key]?.status : undefined;
@@ -875,7 +884,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
         if (e instanceof WorkflowsApiError && e.status === 428) openProviderKeyDialog("atlas");
         toast({ kind: "err", title: "Not continued", detail: e instanceof Error ? e.message : String(e) });
       });
-  const swapAgain = (view: RunView, take: number, no: number) => (reuse: SwapReuse) => swap.swapAgain(view, take, no, reuse);
+  const swapAgain = (view: RunView, take: number, no: number) => (reuse: SwapReuse) =>
+    isDescribeEngine(readStudioStamp(view.studio)?.model) ? describe.again(view, take, no, reuse) : swap.swapAgain(view, take, no, reuse);
 
   // SL1 (layout A4): the try on show at its own shape — its size read once (as the "Like picture 1" setting reads one)
   const shownKind = v?.kind ?? "image";
@@ -941,7 +951,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       const view = carouselRuns.byId[shown.id];
       if (view) outItems = carLb ?? carouselItems(carouselRunOf(view as unknown as Record<string, unknown>), { no, engine: CAROUSEL_NAME, model: CAROUSEL_SLIDE_MODEL, character: herNameOf(view.inputs.characterId) });
     } else if (shown.take !== null) {
-      if (swapView) outItems = stepItems(swapSteps(swapTryOf(swapView, shown.take, readStudioStamp(swapView.studio)?.pictures[0] ?? null)), { no, engine: SWAP_NAME, character: herNameOf(swapView.inputs.characterId) });
+      const described = isDescribeEngine(shown.model);
+      if (swapView) outItems = stepItems(swapSteps(swapTryOf(swapView, shown.take, readStudioStamp(swapView.studio)?.pictures[0] ?? null, { describe: described })), { no, engine: described ? DESCRIBE_NAME : SWAP_NAME, character: herNameOf(swapView.inputs.characterId) });
     } else {
       outItems = plainTryItems(
         strip.flatMap((t) => {
@@ -1072,6 +1083,20 @@ function StudioPage({ studio, videoModels }: StudioProps) {
             {carouselOn ? (
               /* CB2 · the Carousel: her picture (one place), her face, the positions */
               <CarouselBlock c={carousel} herName={character?.name ?? null} hasHer={!!character} ready={carouselReady} onAdd={side.showLast} onOpen={openRef} onPickHer={() => charMenu.current?.open()} helper={tools.helper} />
+            ) : describeOn ? (
+              /* DG1 · Describe & generate: the original(s) to describe (Character swap's place), her references to pick */
+              <DescribeBlock
+                d={describe}
+                herName={character?.name ?? null}
+                hasHer={!!character}
+                ready={swapReady}
+                incoming={incomingSwap}
+                onAdd={side.showLast}
+                onOpen={openRef}
+                onRemove={(url) => setDraft((d) => ({ ...d, pictures: d.pictures.filter((p) => p.url !== url) }))}
+                onFrame={reFrame}
+                onPickHer={() => charMenu.current?.open()}
+              />
             ) : videoSwapOn || swapOn ? (
               /* CSW8 · Character swap's pictures: the plain model's panel — the picture (or the reel) to reproduce, her face, bust, body */
               <SwapPics
@@ -1124,6 +1149,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
             <ToolFoot t={tools} onAdd={side.showLast} />
           ) : carouselOn ? (
             <CarouselFoot c={carousel} onGenerate={() => void generate()} />
+          ) : describeOn ? (
+            <DescribeFoot d={describe} tries={draft.tries} onTries={(n) => setDraft((d) => ({ ...d, tries: n }))} helper={tools.helper} herName={character?.name ?? null} onGenerate={() => void generate()} />
           ) : videoSwapOn ? (
             <SwapVideoFoot
               match={vswap.settings.match}
@@ -1268,7 +1295,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 take={shown.take}
                 view={swapView}
                 characterName={characters?.find((c) => c.id === swapView?.inputs.characterId)?.name ?? null}
-                when={swapState === "done" ? ago(shown.at, now) : swapState === "failed" || swapState === "cancelled" ? swapState : swapState === "stopped" ? "stopped before the swap" : `generating · ${clock(Math.max(0, now - shown.at) / 1000)}`}
+                when={swapState === "done" ? ago(shown.at, now) : swapState === "failed" || swapState === "cancelled" ? swapState : swapState === "stopped" ? (isDescribeEngine(shown.model) ? "stopped before Seedream" : "stopped before the swap") : `generating · ${clock(Math.max(0, now - shown.at) / 1000)}`}
                 onSwapAgain={swapView ? swapAgain(swapView, shown.take, shownNo) : async () => {}}
                 onCancel={() => swapCancel(shown.id)}
                 onContinue={() => swapContinue(shown.id)}
@@ -1307,7 +1334,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                     <div className="bp-emptyout">
                       <span className="ic">{kind === "video" ? Icon.film(26) : Icon.image(26)}</span>
                       <b>Nothing generated yet</b>
-                      <span>{carouselOn ? CAROUSEL_WORDS.emptyOut : swapOn ? "Pick the engine and her, give it a picture, then Generate." : "Pick the engine and her, add pictures, write the prompt, then Generate. Every try stays below."}</span>
+                      <span>{carouselOn ? CAROUSEL_WORDS.emptyOut : describeOn ? DESCRIBE_WORDS.empty : swapOn ? "Pick the engine and her, give it a picture, then Generate." : "Pick the engine and her, add pictures, write the prompt, then Generate. Every try stays below."}</span>
                     </div>
                   ) : shownUrl && v ? (
                     <div className="st-fit">

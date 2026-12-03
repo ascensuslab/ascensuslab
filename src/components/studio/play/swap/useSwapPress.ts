@@ -32,6 +32,23 @@ import { startSwap } from "./useSwapViews";
 
 type Opt = { value: string | number; label: string };
 
+/** Seedream 5.5 Edit's own size options (its schema, read once the engine is on): null = still reading. Character swap
+ *  and Describe & generate (DG1) pick their size from them. */
+export function useSeedreamSizes(on: boolean): Opt[] | null {
+  const [options, setOptions] = useState<Opt[] | null>(null);
+  useEffect(() => {
+    if (!on || options) return;
+    let live = true;
+    readModelInfo(SWAP_MODEL)
+      .then((a) => live && setOptions((a?.model?.fields.find((f) => f.name === "size")?.options ?? []) as Opt[]))
+      .catch(() => live && setOptions([]));
+    return () => {
+      live = false;
+    };
+  }, [on, options]);
+  return options;
+}
+
 export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop, select }: {
   on: boolean;
   draft: StudioDraft | null;
@@ -45,19 +62,9 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
   drop: (id: string) => void;
   select: (key: string) => void;
 }) {
-  const [options, setOptions] = useState<Opt[] | null>(null);
+  const options = useSeedreamSizes(on);
   // BK1: a press of several runs says how far it is ("Sending 3/8")
   const [sending, setSending] = useState<{ done: number; of: number } | null>(null);
-  useEffect(() => {
-    if (!on || options) return;
-    let live = true;
-    readModelInfo(SWAP_MODEL)
-      .then((a) => live && setOptions((a?.model?.fields.find((f) => f.name === "size")?.options ?? []) as Opt[]))
-      .catch(() => live && setOptions([]));
-    return () => {
-      live = false;
-    };
-  }, [on, options]);
 
   const settings = readSwapSettings(draft?.settings[CHARACTER_SWAP]);
   const qualities: SwapQuality[] = useMemo(() => (options?.length ? swapQualitiesOf(options) : ["1K", "2K", "4K"]), [options]);

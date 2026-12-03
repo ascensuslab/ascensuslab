@@ -38,9 +38,10 @@ import { useTeam } from "@/lib/useTeam";
 import { useIsPhone } from "@/lib/useIsPhone";
 import AnchoredPop from "@/components/ui/AnchoredPop";
 import { Icon } from "@/components/blueprints/bits";
-import { CAROUSEL_ENGINE, CAROUSEL_NAME, SWAP_NAME, isCarouselEngine, isCharacterSwap } from "@/lib/studio/characterSwap";
+import { CAROUSEL_NAME, SWAP_NAME, isCarouselEngine, isCharacterSwap } from "@/lib/studio/characterSwap";
 import { isCharacterSwapVideo } from "@/lib/characterSwap/video";
-import { CarouselDetail, CustomMark, ExtraMark, ExtraRowView, SwapDetail, customRows, extraMatches, toolRows, type ExtraRow } from "./engineCustom";
+import { CarouselDetail, CustomMark, DescribeDetail, ExtraMark, ExtraRowView, SwapDetail, customRows, extraMatches, toolRows, type ExtraRow } from "./engineCustom";
+import { DESCRIBE_NAME, isDescribeEngine } from "@/lib/studio/describeEngine";
 
 const LIST_TTL = 10 * 60_000;
 const SPECS_TTL = 60 * 60_000;
@@ -51,6 +52,11 @@ const HOVER_MS = 140;
 const DETAIL_SWAP = "custom:detail";
 /** CB2: the Carousel's detail (the Nano Banana carousel: the read, one edit per slide) */
 const DETAIL_CAROUSEL = "custom:detail-carousel";
+/** DG1: Describe & generate's detail */
+const DETAIL_DESCRIBE = "custom:detail-describe";
+const DETAILS: readonly string[] = [DETAIL_SWAP, DETAIL_CAROUSEL, DETAIL_DESCRIBE];
+/** the detail pane of a custom engine */
+const detailOf = (id: string): string => (isCarouselEngine(id) ? DETAIL_CAROUSEL : isDescribeEngine(id) ? DETAIL_DESCRIBE : DETAIL_SWAP);
 
 const readList = (kit: EngineKit) =>
   cachedFetch(
@@ -141,17 +147,18 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
   const tools = useMemo(() => toolRows(kind), [kind]);
   // CSW3: a tool in use (the trigger shows its mark and name)
   const toolInUse = tools.find((r) => r.id === value) ?? null;
-  const custom = isCharacterSwap(value) || isCharacterSwapVideo(value) || isCarouselEngine(value);
+  const custom = isCharacterSwap(value) || isCharacterSwapVideo(value) || isCarouselEngine(value) || isDescribeEngine(value);
   const byId = useMemo(() => new Map(versions.map((v) => [v.id, v] as const)), [versions]);
   const cur = byId.get(value) ?? null;
-  const curName = custom ? (isCarouselEngine(value) ? CAROUSEL_NAME : SWAP_NAME) : toolInUse ? toolInUse.name : (cur?.name ?? kit.dailyLabel(value) ?? modelLabel(value));
+  const curName = custom ? (isCarouselEngine(value) ? CAROUSEL_NAME : isDescribeEngine(value) ? DESCRIBE_NAME : SWAP_NAME) : toolInUse ? toolInUse.name : (cur?.name ?? kit.dailyLabel(value) ?? modelLabel(value));
   const { featured, rest } = useMemo(() => kit.split(groups), [kit, groups]);
   const needle = q.trim();
   const found = needle ? versions.filter((v) => versionMatches(v, needle)) : [];
   const groupOf = (key: string | null): FamilyGroup | null => groups.find((g) => g.family.key === key) ?? null;
   /** the right pane: Character swap's detail when it is hovered, or in use and no family is hovered */
-  const swapPane = active === DETAIL_SWAP || active === DETAIL_CAROUSEL || (custom && !groupOf(active));
-  const carouselPane = active === DETAIL_CAROUSEL || (active !== DETAIL_SWAP && isCarouselEngine(value) && !groupOf(active));
+  const swapPane = DETAILS.includes(active ?? "") || (custom && !groupOf(active));
+  /** which custom engine's detail: the hovered one, else the one in use */
+  const pane = active && DETAILS.includes(active) ? active : detailOf(value);
   const side = swapPane ? null : (groupOf(active) ?? groupOf(cur?.family.key ?? null) ?? featured[0] ?? groups[0] ?? null);
   const drilled = phone ? groupOf(drill) : null;
   const fav = useModelFavourites();
@@ -175,7 +182,7 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
     setQ("");
     setDrill(null);
     setVariantsOf(null);
-    setActive(custom ? (isCarouselEngine(value) ? DETAIL_CAROUSEL : DETAIL_SWAP) : (cur?.family.key ?? null));
+    setActive(custom ? detailOf(value) : (cur?.family.key ?? null));
     if (!phone) requestAnimationFrame(() => search.current?.focus());
   };
   const close = () => {
@@ -357,7 +364,7 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
       key={r.id}
       main={<ExtraRowView row={r} on={value === r.id} onPick={() => pick(r.id)} />}
       acts={[]}
-      onEnter={r.custom ? () => later(() => setActive(r.id === CAROUSEL_ENGINE ? DETAIL_CAROUSEL : DETAIL_SWAP)) : () => later(() => setVariantsOf(null))}
+      onEnter={r.custom ? () => later(() => setActive(detailOf(r.id))) : () => later(() => setVariantsOf(null))}
       onLeave={restOff}
     />
   );
@@ -435,8 +442,8 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
           {all !== null && !groups.length ? <div className="bp-mnone">{kit.empty}</div> : null}
         </div>
         {!phone && swapPane ? (
-          <div className="vp-col vp-side" aria-label={`${carouselPane ? CAROUSEL_NAME : SWAP_NAME}: what one press runs`}>
-            {carouselPane ? <CarouselDetail /> : <SwapDetail kind={kind} />}
+          <div className="vp-col vp-side" aria-label={`${pane === DETAIL_CAROUSEL ? CAROUSEL_NAME : pane === DETAIL_DESCRIBE ? DESCRIBE_NAME : SWAP_NAME}: what one press runs`}>
+            {pane === DETAIL_CAROUSEL ? <CarouselDetail /> : pane === DETAIL_DESCRIBE ? <DescribeDetail /> : <SwapDetail kind={kind} />}
           </div>
         ) : !phone && side ? (
           <div className="vp-col vp-side" role="listbox" aria-label={side.family.name}>

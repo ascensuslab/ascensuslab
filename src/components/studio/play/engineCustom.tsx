@@ -21,6 +21,7 @@ import { CAROUSEL_READ_MODEL, CAROUSEL_SLIDE_MODEL, CAROUSEL_WORDS, ENGINE_STYLE
 import { CAROUSEL_READ_USD, CAROUSEL_USD_PER_SLIDE } from "@/lib/carousel/types";
 import { CAROUSEL_GRID_USD } from "@/lib/carousel/grid";
 import { CAROUSEL_SWAP } from "@/lib/tutorials/carouselSwap";
+import { DESCRIBE_ENGINE, DESCRIBE_NAME, DESCRIBE_PRICES, DESCRIBE_WORDS, describePressUsd } from "@/lib/studio/describeEngine";
 import { TOOL_NAME, toolId } from "@/lib/studio/tools";
 import { CHARACTER_SWAP_VIDEO, VIDEO_PRICES, swapPartUsd } from "@/lib/characterSwap/video";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -48,6 +49,8 @@ export const customRows = (kind: EngineKindOf): ExtraRow[] =>
     ? [
         { id: CHARACTER_SWAP, name: SWAP_NAME, tag: "Her, in your picture", price: `≈ ${usd(swapPressUsd(1))}`, icon: null, custom: true, ready: true },
         { id: CAROUSEL_ENGINE, name: CAROUSEL_NAME, tag: CAROUSEL_WORDS.tag, price: CAROUSEL_WORDS.price, icon: null, custom: true, ready: true },
+        // DG1: Describe & generate, after the Carousel
+        { id: DESCRIBE_ENGINE, name: DESCRIBE_NAME, tag: DESCRIBE_WORDS.tag, price: `≈ ${usd(describePressUsd(1))}`, icon: null, custom: true, ready: true },
       ]
     : [{ id: CHARACTER_SWAP_VIDEO, name: SWAP_NAME, tag: "Her, in your reel", price: "≈ $1.60 an 11 s reel", icon: null, custom: true, ready: true }];
 /** Tools: picks of the Image Studio (CSW3); in the Video Studio listed, not pickable, with the chip "Image Studio" */
@@ -201,6 +204,38 @@ export function CarouselDetail() {
         {[...ENGINE_STYLES.map((s) => STYLE_COPY[s].name), GRID_COPY.name].join(" · ")}. Each on or off with its count; 12 slides by default (a grid makes four).
       </p>
       <p className="vp-note">{CAROUSEL_WORDS.paneHow}</p>
+    </>
+  );
+}
+
+/** DG1: Describe & generate's detail in the right pane — what goes in, what one press runs (Neon once, Seedream per try) */
+export function DescribeDetail() {
+  const row = (icon: ReactNode, name: string, model: string, price: string) => (
+    <div className="bp-mrow vp-ver cs-step">
+      <ExtraMark row={{ custom: false, icon }} />
+      <span className="tx">
+        <span className="n">{name}</span>
+        <span className="vp-chips">
+          <span className="md">{model}</span>
+          <span className="vp-chip price">{price}</span>
+        </span>
+      </span>
+    </div>
+  );
+  return (
+    <>
+      <div className="vp-sidehd">
+        <CustomMark />
+        <span className="tx">
+          <span className="n">{DESCRIBE_NAME}</span>
+          <span className="s">≈ {usd(describePressUsd(1))} a picture</span>
+        </span>
+      </div>
+      <p className="vp-note cb-in">{DESCRIBE_WORDS.pane}</p>
+      <div className="bp-mgrp">One press runs</div>
+      {row(Icon.spark(13), "Meta prompt · describes the original", "Gemini 4 Neon", `≈ ${usd(DESCRIBE_PRICES.neon)}`)}
+      {row(Icon.image(14), "Generate · her references and that prompt", "Seedream 5.5 Edit", `${usd(DESCRIBE_PRICES.make)} a try`)}
+      <p className="vp-note">Every step stays in the try. Change the instructions, the prompt or her references there, and generate again.</p>
     </>
   );
 }

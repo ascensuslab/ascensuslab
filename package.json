@@ -17,6 +17,7 @@
     "originals:golden": "tsx scripts/originals-golden.mts",
     "reels:golden": "tsx scripts/reels-golden.mts",
     "character-swap:golden": "tsx scripts/character-swap-golden.mts",
+    "describe:golden": "tsx scripts/describe-generate-golden.mts",
     "character-swap-video:golden": "tsx scripts/character-swap-video-golden.mts",
     "system-runs:golden": "tsx scripts/system-runs-golden.mts",
     "quote:golden": "tsx scripts/quote-golden.mts",
