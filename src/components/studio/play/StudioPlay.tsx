@@ -472,9 +472,22 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     setLbOutAt(null);
     setLb(k);
   }, []);
+  // DG6 (the owner: "Lightbox doesn't work on character references"): Describe & generate's references and clothing live
+  // in its settings, not in the bar's pictures — they join the lightbox's list so a click on them opens it too
+  const dRefs = describe.refs;
+  const dCloth = describe.clothing;
+  const lbPics = useMemo<StudioPic[]>(() => {
+    if (!describeOn) return pics;
+    const extra: StudioPic[] = [
+      ...dRefs.map((r) => ({ url: r.url, kind: "image" as const, label: r.label, from: "Reference" })),
+      ...Object.values(dCloth).map((c) => ({ url: c.url, kind: "image" as const, label: c.label, from: "Clothing" })),
+    ];
+    const have = new Set(pics.map((p) => p.url));
+    return [...pics, ...extra.filter((p) => !have.has(p.url) && (have.add(p.url), true))];
+  }, [describeOn, pics, dRefs, dCloth]);
   const lbItems = useMemo<LbItem[]>(
     () =>
-      pics.map((p, i) => {
+      lbPics.map((p, i) => {
         const s = sizes.get(p.url);
         const ar = s ? s.w / s.h : p.kind === "video" ? 9 / 16 : 3 / 4;
         return {
@@ -496,7 +509,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       }),
     // sizes: the shared map, read again on each render the reads cause
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [pics, sizes, sizes.size],
+    [lbPics, sizes, sizes.size],
   );
   // DU1: the Duration's "Auto" = the reference video's length (@Video1, read from the file's metadata in the browser)
   const refVideo = used.find((p) => p.kind === "video");
