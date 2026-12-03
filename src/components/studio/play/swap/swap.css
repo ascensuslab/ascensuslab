@@ -239,3 +239,6 @@
 .csv-sel.dg-sel{height:32px}
 .csv-sel.dg-sel select{padding-left:12px;font-size:13px;font-weight:500;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
 .dg-foot .cs-setr .l{width:96px}
+/* PF1 (2026-12-03, the owner: "the images are not filling up the container … it looks half empty"): a tile is as wide as
+   its picture; a caption longer than the picture no longer widens the tile (it ends in "…", the full name on hover) */
+.ir-tile:not(.ir-add) figcaption{width:0;min-width:100%;overflow:hidden;text-overflow:ellipsis}
