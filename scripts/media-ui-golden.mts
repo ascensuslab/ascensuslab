@@ -89,6 +89,14 @@ check("steps: an explicit poster on ours, video ours → it, bare, then the ensu
   { kind: "ensure" },
   { kind: "probe" },
 ]);
+// SB2b: a Trending reel on ours is in no one's folder — the poster route only refuses it (403, a console error)
+const TREND = `${S}/trends/media/-1004285810078_7760.mp4`;
+check("steps: a Trending reel on ours → its still, bare, then the probe (never the ensure route)", stillSteps(TREND, undefined, 64), [
+  { kind: "img", url: `${S}/cdn-cgi/image/width=64,quality=78,format=auto/trends/media/-1004285810078_7760.mp4.poster.jpg` },
+  { kind: "img", url: `${TREND}.poster.jpg` },
+  { kind: "probe" },
+]);
+check("steps: a Trending copy in her own folder keeps the ensure route", stillSteps(`${S}/uploads/${USER}/trending/C1/0.mp4`, undefined, 64).map((x) => x.kind), ["img", "img", "ensure", "probe"]);
 check("probe: theirs → #t=0.5", probeSrc(FOREIGN), `${FOREIGN}#t=0.5`);
 check("probe: ours with a fragment → replaced", probeSrc(`${OWN}#t=0.1`), `${OWN}#t=0.5`);
 check("probe: at 0.1", probeSrc(OWN, 0.1), `${OWN}#t=0.1`);

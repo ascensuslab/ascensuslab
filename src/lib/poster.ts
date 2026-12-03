@@ -5,6 +5,7 @@
 // edge-cached) and never open the mp4 until someone hovers or opens it. Pure and client-safe; the ffmpeg side lives in
 // src/lib/posterServer.ts.
 
+import { storageBase } from "@/lib/brand";
 import { isOwnStorageUrl } from "@/lib/media";
 
 export const POSTER_SUFFIX = ".poster.jpg";
@@ -27,6 +28,18 @@ export function posterUrlOf(videoUrl: string | null | undefined): string | null 
 }
 
 export const isPosterUrl = (url: string): boolean => url.endsWith(POSTER_SUFFIX);
+
+/** The folders whose second segment is the owner's user id (GET /api/media/poster's owner rule, posterServer.keyOwner). */
+export const USER_ROOTS: readonly string[] = ["uploads", "characters", "generations", "wardrobe"];
+
+/** A video on OUR storage inside someone's folder (`<USER_ROOTS>/<id>/…`): the only kind the poster route can make a
+ *  still for. Trending's reels (`trends/…`, `trending/…`) are in no one's folder, so the route only ever refuses them
+ *  (403, a console error) and the still goes straight to the probe. Pure. */
+export function inUserFolder(videoUrl: string | null | undefined): boolean {
+  if (!posterUrlOf(videoUrl)) return false;
+  const parts = (videoUrl as string).slice(storageBase().length + 1).split(/[?#]/)[0].split("/");
+  return parts.length >= 3 && USER_ROOTS.includes(parts[0]) && !!parts[1];
+}
 
 /** The video a still belongs to (the inverse of posterUrlOf / posterKeyOf). */
 export const videoOfPoster = (posterUrlOrKey: string): string =>
