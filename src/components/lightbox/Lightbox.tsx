@@ -566,7 +566,7 @@ export default function Lightbox({
               {item.sources.map((s) => {
                 const inner = (
                   <>
-                    {s.thumb ? <Thumb url={s.thumb} video={!!s.video} width={64} className="th" /> : <span className="th" />}
+                    {s.thumb ? <Thumb url={s.thumb} video={!!s.video} poster={s.poster ?? undefined} width={64} className="th" /> : <span className="th" />}
                     <div className="tx">
                       <span className="a">{s.label}</span>
                       <span className="b">{s.meta}</span>

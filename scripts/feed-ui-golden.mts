@@ -694,6 +694,16 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   ], [[false, true], [false, false]]);
   const pairNone = renderToStaticMarkup(h(Lightbox, { items: [pairItem, { ...noUrl, pair: true }], openKey: "k7", onOpen: () => {} }));
   check("(m) SB1 a pair needs its original: one whose original has no file stays single (no button, no pair)", [count(pairNone, "data-sbs"), count(pairNone, "data-compare"), count(pairNone, "<video")], [0, 0, 1]);
+  // SB1b: a source's own still (`poster` — the Studio's reel → its Keyframe): the Details row's thumb draws it, never the
+  // reel's missing <key>.poster.jpg (whose chain ended in the poster route's 403 for a Trending copy)
+  const kfStill = `${ST}/characters/${U}/kf.png`;
+  const stillItem = vid(1, { pair: true, sources: [{ label: "Original", meta: "The reel it was made from", thumb: clipUrl, video: true, url: clipUrl, poster: kfStill }] });
+  const rowOf = (html: string) => html.slice(html.indexOf('class="src"'), html.indexOf("</a>", html.indexOf('class="src"')));
+  const stillRow = rowOf(renderToStaticMarkup(h(Lightbox, { items: [stillItem], openKey: "k1", onOpen: () => {} })));
+  const ownRow = rowOf(renderToStaticMarkup(h(Lightbox, { items: [vid(1)], openKey: "k1", onOpen: () => {} })));
+  check("(m) SB1b the Made from row: a source's own still when it has one (its picture resized), else the clip's poster by convention", [
+    stillRow.includes("kf.png"), stillRow.includes(".poster.jpg"), ownRow.includes(".poster.jpg"),
+  ], [true, false, true]);
   const pairPhone = renderToStaticMarkup(h(PhoneLightbox, { items: [pairItem], index: 0, onOpen: () => {}, onCompare: () => {}, compare: compareOnOf(null, pairItem, true) }));
   check("(m) SB1 the phone: the pair in the media area, Side by side ✓", [count(pairPhone, 'class="lb-cmp phone"'), abar(pairPhone)], [1, ["Details", "Side by side ✓"]]);
 }

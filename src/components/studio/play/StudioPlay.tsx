@@ -143,7 +143,9 @@ const tilesOf = (list: readonly StudioTry[]): Tile[] =>
   );
 const runEnded = (v: RunView | undefined) => v?.status === "done" || v?.status === "failed" || v?.status === "cancelled";
 /** a tile's label in the strip and on the try ("Character swap", "Carousel", else the model's) */
-const engineLabel = (id: string) => (isCharacterSwap(id) ? SWAP_NAME : isDescribeEngine(id) ? DESCRIBE_NAME : isCarouselEngine(id) ? CAROUSEL_NAME : toolKeyOf(id) ? (TOOL_NAMES[toolKeyOf(id)!] ?? id) : modelLabel(id));
+// SB1b: the video Character swap too — without it the Video Studio's live state went out with custom "" and every PUT
+// was refused (400 "model or custom: the engine that is open.": a console error per change, Claude saw a stale Studio)
+const engineLabel = (id: string) => (isCharacterSwap(id) ? SWAP_NAME : isCharacterSwapVideo(id) ? SWAP_VIDEO_NAME : isDescribeEngine(id) ? DESCRIBE_NAME : isCarouselEngine(id) ? CAROUSEL_NAME : toolKeyOf(id) ? (TOOL_NAMES[toolKeyOf(id)!] ?? id) : modelLabel(id));
 
 // SP1: each Studio keeps its own page between visits; the one Studio's page from before the split seeds both
 // CSW7: per account too (keep/useKept.ts; a page kept before that is taken over once)
