@@ -34,8 +34,8 @@
 .fd-more{flex:none;padding:12px 14px;color:var(--m-mute);font-size:12.5px}
 .fd-more:empty{height:0;padding:0;margin-top:-2px}
 
-/* the tile (README "Tile"): radius 2, --m-tile behind, the media cover */
-.fd-tile{position:relative;min-width:0;overflow:hidden;border-radius:2px;background:var(--m-tile);cursor:default;outline-offset:-2px}
+/* the tile (README "Tile"): square corners (Trending's, 2026-12-03 — a hover video never rounds them), --m-tile behind, the media cover */
+.fd-tile{position:relative;min-width:0;overflow:hidden;border-radius:0;background:var(--m-tile);cursor:default;outline-offset:-2px}
 .fd-tile.done{cursor:pointer}
 .fd-tile.open{outline:2px solid var(--m-ink);outline-offset:-2px}
 .fd-tile .fd-media,.fd-tile .fd-media>*{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
