@@ -21,6 +21,13 @@ import { toast } from "@/components/ui/feedback";
 import { downloadUrl } from "@/lib/download";
 import { TRASH_COPY } from "@/lib/saved/trashModel";
 import type { TrendingCopiedItemFile } from "@/lib/trending/types";
+import { CMP_COPY, I_COMPARE } from "@/components/lightbox/compareModel";
+
+/** the tools pill's Compare (CP1): the set side by side in the Lightbox (CompareLightbox.tsx); `n` = what it shows, off below 2 */
+export type CompareTool = { n: number; onClick: () => void };
+function CompareToolButton({ c, phone }: { c: CompareTool; phone: boolean }) {
+  return <ToolButton icon="compare" label={c.n < 2 ? CMP_COPY.buttonTipFew : `${CMP_COPY.button} ${c.n}`} disabled={c.n < 2} phone={phone} onClick={c.onClick} data="data-set-compare" />;
+}
 
 /** Copy ids: the set's ids to the clipboard, one a line; the label reads "Copied" for 1.4 s (the lightbox's Copy id
 *  pattern) */
@@ -144,6 +151,8 @@ const RULE_ICONS = {
   tick: "M5 12.5l4.5 4.5L19 7.5",
   /** the Recreate glyph (a frame, a horizon) — Qwen 2.1 for a library's posts */
   recreate: "M4 5h16v14H4z M4 16l4.5-4.5 4 4 2.5-2.5L20 18",
+  /** four tiles (Compare — the set side by side in the Lightbox) */
+  compare: I_COMPARE,
 } as const;
 export type RuleIcon = keyof typeof RULE_ICONS;
 
@@ -194,7 +203,7 @@ export function CopyIdsTool({ ids, n, phone = false }: { ids: string; n: number;
 
 /** Trending's tools: Save to a collection · Download n originals · Copy n ids (+ a profile's library: Recreate n posts
 *  with Qwen — RecreateSheet; on the phone it takes Copy ids' room) */
-export function ToolsTrending({ n, ids, onSave, onDownload, busy, recreate, phone = false }: {
+export function ToolsTrending({ n, ids, onSave, onDownload, busy, recreate, compare, phone = false }: {
   n: number;
   ids: string;
   /** desktop: the picker under the button (its rect); the phone: the picker as a sheet (null) */
@@ -203,12 +212,14 @@ export function ToolsTrending({ n, ids, onSave, onDownload, busy, recreate, phon
   busy: boolean;
   /** a library's posts (`posts` = how many the set holds) */
   recreate?: { posts: number; onClick: () => void };
+  compare?: CompareTool;
   phone?: boolean;
 }) {
   return (
     <>
       <ToolButton icon="save" label={PANEL_COPY.saveTo} disabled={n === 0} phone={phone} onClick={(e) => onSave(phone ? null : e.currentTarget.getBoundingClientRect())} data="data-set-save" />
       <ToolButton icon="download" label={PANEL_COPY.download(n)} disabled={n === 0} busy={busy} phone={phone} onClick={onDownload} data="data-set-download" />
+      {compare && <CompareToolButton c={compare} phone={phone} />}
       {!(phone && recreate) && <CopyIdsTool ids={ids} n={n} phone={phone} />}
       {recreate && <ToolButton icon="recreate" label={PANEL_COPY.recreate(recreate.posts)} disabled={recreate.posts === 0} phone={phone} onClick={recreate.onClick} data="data-recreate-set" />}
     </>
@@ -218,7 +229,7 @@ export function ToolsTrending({ n, ids, onSave, onDownload, busy, recreate, phon
 /** Saved's tools: Move to a collection · Download n originals · Copy n ids · Remove n from this collection (All saved:
 *  from Saved). `n` = the whole set (the reels and the outputs); `idsN` = what Copy ids takes (the entries' ids). The
 *  phone leaves Copy ids out (Move and Remove take its room at 390). */
-export function ToolsSaved({ n, ids, idsN, onMove, onDownload, busy, onRemove, removeLabel, phone = false }: {
+export function ToolsSaved({ n, ids, idsN, onMove, onDownload, busy, onRemove, removeLabel, compare, phone = false }: {
   n: number;
   ids: string;
   idsN: number;
@@ -227,12 +238,14 @@ export function ToolsSaved({ n, ids, idsN, onMove, onDownload, busy, onRemove, r
   busy: boolean;
   onRemove: () => void;
   removeLabel: string;
+  compare?: CompareTool;
   phone?: boolean;
 }) {
   return (
     <>
       <ToolButton icon="move" label={PANEL_COPY.moveTo} disabled={n === 0} phone={phone} onClick={(e) => onMove(phone ? null : e.currentTarget.getBoundingClientRect())} data="data-set-move" />
       <ToolButton icon="download" label={PANEL_COPY.download(n)} disabled={n === 0} busy={busy} phone={phone} onClick={onDownload} data="data-set-download" />
+      {compare && <CompareToolButton c={compare} phone={phone} />}
       {!phone && <CopyIdsTool ids={ids} n={idsN} />}
       <ToolButton icon="remove" label={removeLabel} disabled={n === 0} phone={phone} onClick={onRemove} data="data-set-remove" />
     </>

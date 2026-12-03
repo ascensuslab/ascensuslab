@@ -8,14 +8,15 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import FeedGrid from "@/components/feed/FeedGrid";
-import { DEFAULT_SIZE, feedItemsOf, feedSelOf, restorableItem, sectionsOf, selectAllRows, setRow, toggleRow, type FeedRuns, type FeedShape } from "@/components/feed/feedItems";
+import { DEFAULT_SIZE, feedItemsOf, feedSelOf, lightboxItemsOf, restorableItem, rowIdOf, sectionsOf, selectAllRows, setRow, toggleRow, type FeedRuns, type FeedShape } from "@/components/feed/feedItems";
 import { PhoneSelBarFrame, PhoneSelSummaryFrame, SetBarFrame } from "@/components/trending/TrendingSelect";
 import { toast } from "@/components/ui/feedback";
 import { mergeRows } from "@/lib/jobs";
 import { TRASH_COPY, TRASH_ERR } from "@/lib/saved/trashModel";
 import { Glyph } from "@/components/saved/SavePicker";
 import { SavedApiError, readTrash, restoreFromTrash, type TrashRowView } from "@/components/saved/useSaved";
-import { PhoneSetDownloadButton, SetDownloadButton } from "@/components/saved/SetButtons";
+import { PhoneSetCompareButton, PhoneSetDownloadButton, SetCompareButton, SetDownloadButton } from "@/components/saved/SetButtons";
+import CompareLightbox from "@/components/lightbox/CompareLightbox";
 import { useDownloadSet } from "@/components/feed/useDownloadSet";
 
 const NO_RUNS: FeedRuns = new Map();
@@ -60,6 +61,10 @@ export function useTrashView({ on, phone, shape }: { on: boolean; phone: boolean
   const sections = useMemo(() => sectionsOf(items, "all", 0), [items]);
   const [sel, setSel] = useState<ReadonlySet<string>>(NO_ROWS);
   const set = feedSelOf(sel, items, items, restorableItem);
+  // CP1: Compare — the picked outputs (their files) side by side in the Lightbox
+  const [comparing, setComparing] = useState(false);
+  if (comparing && sel.size === 0) setComparing(false);
+  const compareItems = useMemo(() => (sel.size ? lightboxItemsOf(items.filter((it) => it.status === "done" && it.url && sel.has(rowIdOf(it))), items) : []), [sel, items]);
   const [busy, setBusy] = useState(false);
   const off = set.n === 0 || busy;
   const dl = useDownloadSet();
@@ -113,6 +118,7 @@ export function useTrashView({ on, phone, shape }: { on: boolean; phone: boolean
   ) : state.rows ? (
     <div className="svd-trash-grid" data-trash-grid>
       <FeedGrid sections={sections} shape={shape} size={DEFAULT_SIZE} phone={phone} select selectedRows={sel} onToggle={onToggle} canPick={restorableItem} onPaint={onPaint} />
+      {comparing && compareItems.length > 0 && <CompareLightbox items={compareItems} onClose={() => setComparing(false)} />}
     </div>
   ) : null;
 
@@ -130,6 +136,7 @@ export function useTrashView({ on, phone, shape }: { on: boolean; phone: boolean
         <SetBarFrame n={set.n} hidden={0} allN={set.allN} none={TRASH_COPY.selectNone} onSelectAll={selectAll} onClear={clear}>
           <SetDownloadButton n={set.n} busy={dl.busy} onClick={download} />
           {verb("tr-copyset", 14)}
+          <SetCompareButton n={compareItems.length} onClick={() => setComparing(true)} />
         </SetBarFrame>
       ) : null,
     phoneSummary: ready && phone ? <PhoneSelSummaryFrame n={set.n} hidden={0} allN={set.allN} none={TRASH_COPY.selectNonePhone} onSelectAll={selectAll} /> : null,
@@ -138,6 +145,7 @@ export function useTrashView({ on, phone, shape }: { on: boolean; phone: boolean
         <PhoneSelBarFrame n={set.n} onClear={clear}>
           <PhoneSetDownloadButton n={set.n} busy={dl.busy} label={TRASH_COPY.download(set.n)} onClick={download} />
           {verb("pri", 16)}
+          <PhoneSetCompareButton n={compareItems.length} onClick={() => setComparing(true)} />
         </PhoneSelBarFrame>
       ) : null,
     countText: state.rows && !state.setup ? TRASH_COPY.meta(state.rows.length) : "",

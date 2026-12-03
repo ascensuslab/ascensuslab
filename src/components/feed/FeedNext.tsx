@@ -54,6 +54,7 @@ import FeedGrid from "@/components/feed/FeedGrid";
 import OriginalsView from "@/components/originals/OriginalsView";
 import FeedFilter, { FILTER_COPY, FeedFilterSheet, feedFilterCount, phoneToggle } from "@/components/feed/FeedFilter";
 import Lightbox from "@/components/lightbox/Lightbox";
+import CompareLightbox from "@/components/lightbox/CompareLightbox";
 import {
   DEFAULT_SIZE,
   ambientOf,
@@ -88,7 +89,7 @@ import { TR_COPY } from "@/components/trending/trendingModel";
 import { moveToTrash, useSavedTree } from "@/components/saved/useSaved";
 import { quickSaveHomeOf, savedInOf, useSavedMarks } from "@/components/feed/useSavedMarks";
 import SavePicker, { Glyph } from "@/components/saved/SavePicker";
-import { PhoneSetDownloadButton, PhoneSetSaveButton, SetDownloadButton, SetSaveButton } from "@/components/saved/SetButtons";
+import { PhoneSetCompareButton, PhoneSetDownloadButton, PhoneSetSaveButton, SetCompareButton, SetDownloadButton, SetSaveButton } from "@/components/saved/SetButtons";
 import { savedHref, type LbSaved } from "@/components/saved/SaveRows";
 import { SAVED_COPY } from "@/lib/saved/model";
 import { leftOutWords } from "@/lib/downloadSet";
@@ -369,6 +370,14 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
     if (it) setSel((s) => (s ? setRow(s, it, value) : s));
   }, [itemOf]);
   const selectAll = () => setSel((s) => (s ? selectAllRows(s, shown) : s));
+  // CP1: Compare — the selected outputs the page shows, side by side in the Lightbox (Select mode stays on)
+  const [comparing, setComparing] = useState(false);
+  if (comparing && !selOn) setComparing(false);
+  const compareItems = useMemo(() => {
+    if (!sel) return [];
+    const rowOf = new Map(all.map((it) => [it.key, rowIdOf(it)] as const));
+    return walk.filter((x) => sel.has(rowOf.get(x.key) ?? ""));
+  }, [sel, walk, all]);
   // Clear empties the set — and the empty set leaves the mode
   const clearSel = endSelect;
   // Esc leaves the mode (the open Filter takes its own Esc first)
@@ -515,6 +524,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
                   {Glyph.trash(14)}
                   {TRASH_COPY.move(set.n)}
                 </button>
+                <SetCompareButton n={compareItems.length} onClick={() => setComparing(true)} />
               </SetBarFrame>
             ) : (
               <span className="fd-count" data-feed-count>
@@ -577,6 +587,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
               {Glyph.trash(16)}
               <span className="t">{TRASH_COPY.move(set.n)}</span>
             </button>
+            <PhoneSetCompareButton n={compareItems.length} onClick={() => setComparing(true)} />
           </PhoneSelBarFrame>
         </div>
       )}
@@ -616,6 +627,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
         <SavePicker mode={{ kind: "save", ids: [], characterId: null, outputs: [quick.row], home: quick.home }} anchor={quick.at} phone={phone} onClose={() => setQuick(null)} onDone={onQuickSaved} />
       )}
       <Lightbox items={walk} openKey={selOn ? null : openKey} onOpen={setOpenKey} saved={lbSaved} />
+      {comparing && selOn && compareItems.length > 0 && <CompareLightbox items={compareItems} onClose={() => setComparing(false)} saved={lbSaved} />}
     </div>
   );
 }

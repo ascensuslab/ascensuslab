@@ -22,7 +22,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import Lightbox from "@/components/lightbox/Lightbox";
+import Lightbox, { type LbItem } from "@/components/lightbox/Lightbox";
+import CompareLightbox, { type CompareKind } from "@/components/lightbox/CompareLightbox";
 import { toast } from "@/components/ui/feedback";
 import { downloadUrl } from "@/lib/download";
 import { useIsPhone } from "@/lib/useIsPhone";
@@ -622,21 +623,20 @@ export default function SavedPage() {
       pick: savedPick(r),
     };
   });
-  const lbItems = shown
-    .filter((r) => r.item.media[r.slide ?? 0]?.url)
-    .flatMap((r) => {
-      const s0 = byId.get(r.item.id)?.saves[0];
-      const where = s0?.folder ?? null;
-      const n = r.item.type === "carousel" ? r.item.media.length : 1;
-      // the items carry the post's own id (`post`, Do manually, Save to…); a picture's id = its address (lbItemsOfEntry)
-      const real = r.slide === null ? r : { ...r, item: { ...r.item, id: r.post } };
-      return lbItemsOfEntry(real, r.slide).map((x) => {
-        const i = x.post?.index ?? 0;
-        // + " · Saved by Daniel · 4 Nov" in team mode (metaOf)
-        const sub = metaOf(where ? (n > 1 ? `${where} · ${i + 1}/${n}` : where) : null, s0);
-        return sub ? { ...x, sub } : x;
-      });
+  const lbOfRow = (r: (typeof shown)[number]): LbItem[] => {
+    const s0 = byId.get(r.item.id)?.saves[0];
+    const where = s0?.folder ?? null;
+    const n = r.item.type === "carousel" ? r.item.media.length : 1;
+    // the items carry the post's own id (`post`, Do manually, Save to…); a picture's id = its address (lbItemsOfEntry)
+    const real = r.slide === null ? r : { ...r, item: { ...r.item, id: r.post } };
+    return lbItemsOfEntry(real, r.slide).map((x) => {
+      const i = x.post?.index ?? 0;
+      // + " · Saved by Daniel · 4 Nov" in team mode (metaOf)
+      const sub = metaOf(where ? (n > 1 ? `${where} · ${i + 1}/${n}` : where) : null, s0);
+      return sub ? { ...x, sub } : x;
     });
+  };
+  const lbItems = shown.filter((r) => r.item.media[r.slide ?? 0]?.url).flatMap(lbOfRow);
   const openEntry = openKey ? byId.get(entryOfLbKey(openKey)) : undefined;
   const lbHint = openEntry?.saves[0]?.character_id ?? char?.id ?? null;
   // the outputs' walk (the finished ones, in the block's order), each with its folder as the second line
@@ -646,6 +646,23 @@ export default function SavedPage() {
     const sub = metaOf(s0?.folder ?? null, s0);
     return sub ? { ...x, sub } : x;
   });
+  // CP1: Compare — the set's reels and pictures, then its outputs, side by side in the Lightbox (each opens in its own
+  // kind's Lightbox: a reel as Trending's, an output as the Feed's)
+  const [comparing, setComparing] = useState(false);
+  if (comparing && !selOn) setComparing(false);
+  const compareItems = [
+    ...shown.filter((r) => selected.has(r.item.id) && r.item.media[r.slide ?? 0]?.url).flatMap(lbOfRow),
+    ...outLb.filter((x) => {
+      const it = outItems.find((o) => o.key === x.key);
+      return !!it && outSel.has(rowIdOf(it));
+    }),
+  ];
+  const outKeys = new Set(outLb.map((x) => x.key));
+  const compareKindOf = (x: LbItem): CompareKind =>
+    outKeys.has(x.key)
+      ? { kind: "output", props: { saved: lbOutSaved } }
+      : { kind: "reel", props: { variant: "trending", onDownload: (it) => download(it.post?.id ?? entryOfLbKey(it.key), it.post?.index ?? 0), characterHint: byId.get(entryOfLbKey(x.key))?.saves[0]?.character_id ?? char?.id ?? null, saved: lbSaved } };
+  const compareTool = { n: compareItems.length, onClick: () => setComparing(true) };
   // Download original: the post's picture on show (a picture entry's own; a reel / the tile's button its first)
   const download = useCallback(async (id: string, index = 0) => {
     try {
@@ -788,7 +805,7 @@ export default function SavedPage() {
       title={countWordsOf(shape)}
       onSelectAll={selectAll}
       onClear={clearSel}
-      tools={<ToolsSaved n={total} ids={setIdsText(bar.rows)} idsN={bar.rows.length} onMove={(a) => setMove(a)} onDownload={setDownload} busy={dl.busy} onRemove={() => void setRemove()} removeLabel={setRemoveLabel} />}
+      tools={<ToolsSaved n={total} ids={setIdsText(bar.rows)} idsN={bar.rows.length} onMove={(a) => setMove(a)} onDownload={setDownload} busy={dl.busy} onRemove={() => void setRemove()} removeLabel={setRemoveLabel} compare={compareTool} />}
       canDo={reelIds.length > 0}
       onDo={openSwap}
       doLabel={SWAP_DO.label}
@@ -999,7 +1016,7 @@ export default function SavedPage() {
       {phone && trashView && trash.phoneBar}
       {phone && selOn && (
         <PhoneActionBar
-          tools={<ToolsSaved phone n={total} ids={setIdsText(bar.rows)} idsN={bar.rows.length} onMove={() => setMove(null)} onDownload={setDownload} busy={dl.busy} onRemove={() => void setRemove()} removeLabel={setRemoveLabel} />}
+          tools={<ToolsSaved phone n={total} ids={setIdsText(bar.rows)} idsN={bar.rows.length} onMove={() => setMove(null)} onDownload={setDownload} busy={dl.busy} onRemove={() => void setRemove()} removeLabel={setRemoveLabel} compare={compareTool} />}
           canDo={reelIds.length > 0}
           onDo={openSwap}
           doLabel={SWAP_DO.label}
@@ -1027,6 +1044,7 @@ export default function SavedPage() {
       <Lightbox items={lbItems} openKey={selOn ? null : openKey} onOpen={setOpenKey} variant="trending" onDownload={(it) => download(it.post?.id ?? entryOfLbKey(it.key), it.post?.index ?? 0)} characterHint={lbHint} saved={lbSaved} />
       {/* the outputs' lightbox (the Feed's; one openKey — the keys never clash) */}
       <Lightbox items={outLb} openKey={selOn ? null : openKey} onOpen={setOpenKey} saved={lbOutSaved} />
+      {comparing && compareItems.length > 0 && <CompareLightbox items={compareItems} onClose={() => setComparing(false)} kindOf={compareKindOf} />}
     </div>
   );
 }

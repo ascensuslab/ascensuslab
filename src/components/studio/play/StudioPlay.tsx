@@ -50,7 +50,7 @@ import { CAROUSEL_ENGINE, CAROUSEL_NAME, CHARACTER_SWAP, SWAP_BULK_MAX, SWAP_NAM
 import { CAROUSEL_SLIDE_MODEL, CAROUSEL_WORDS, carouselRunOf, carouselZipFiles, carouselStateOf, carouselSettingsOf, handedCarousel, isCarouselRun, slidesOfCopy } from "@/lib/studio/carouselEngine";
 // LB1: the output's media in THE lightbox
 import { carouselItems, originalIndexOf, outSized, plainTryItems, stepItems, swapSteps, toolItems, videoSwapSteps } from "@/lib/studio/outputLightbox";
-import { isOwnStorageUrl } from "@/lib/media";
+import { VIDEO_URL_RE, isOwnStorageUrl } from "@/lib/media";
 // CB2: the Carousel engine (the Nano Banana carousel)
 import { carouselDraftOf, useCarousel } from "./carousel/useCarousel";
 import { CarouselBlock, CarouselFoot } from "./carousel/CarouselBar";
@@ -65,7 +65,7 @@ import { lowResOk } from "@/components/ui/lowResConfirm";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { DownloadButton, Icon, Menu, Seg, ago, clock } from "@/components/blueprints/bits";
 import { SetBarFrame } from "@/components/trending/TrendingSelect";
-import { SetDownloadButton } from "@/components/saved/SetButtons";
+import { SetCompareButton, SetDownloadButton } from "@/components/saved/SetButtons";
 import { Glyph } from "@/components/saved/SavePicker";
 import EnginePicker from "./EnginePicker";
 import { familyOf } from "@/lib/models/videoPicker";
@@ -76,6 +76,8 @@ import { tryOfRun, useStudioRuns } from "./useStudioRuns";
 import { useTemplates } from "./useTemplates";
 import TemplatePicker from "./TemplatePicker";
 import Lightbox from "@/components/lightbox/Lightbox";
+import CompareLightbox from "@/components/lightbox/CompareLightbox";
+import { plainLbItem } from "@/components/lightbox/compareModel";
 import type { LbItem } from "@/components/lightbox/lightboxModel";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { useMediaSize } from "./useMediaSize";
@@ -950,6 +952,10 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const strip = tplOn ? list.filter((t) => (tplOn === "none" ? !t.template : t.template?.id === tplOn)) : list;
   // SS1f / SS3: the picked tries' files (Download, Save)
   const pickedFiles = picked ? strip.filter((t) => picked.has(t.key)).flatMap(filesOf) : [];
+  // CP1: Compare — the picked tries' files side by side in the Lightbox (a carousel try = its slides)
+  const [comparing, setComparing] = useState(false);
+  if (comparing && !picked) setComparing(false);
+  const compareItems = comparing ? pickedFiles.map((f) => plainLbItem({ key: f.url, url: f.url, video: VIDEO_URL_RE.test(f.url), name: f.name })) : [];
   // SV2: the tiles' saved tags (All generations' — the folders holding each try's files; shown right after a Save)
   const stripFiles = strip.flatMap((t) => filesOf(t).map((f) => f.url));
   const savedOfFiles = useSavedFiles(stripFiles);
@@ -1610,6 +1616,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                         {Glyph.bookmark(13)}
                         {`Save ${picked.size}`}
                       </button>
+                      <SetCompareButton n={pickedFiles.length} onClick={() => setComparing(true)} />
                       {saving.picker}
                     </SetBarFrame>
                   </span>
@@ -1776,6 +1783,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       </div>
       {/* one lightbox: the references' (lb) or the output's (lbOut, LB1) */}
       <Lightbox items={lbOut ? outItems : lbItems} openKey={lbOut ?? lb} onOpen={lbOut ? setLbOut : setLb} />
+      {picked && compareItems.length > 0 ? <CompareLightbox items={compareItems} onClose={() => setComparing(false)} /> : null}
       {vswap.asking ? <KeyframeQueue ask={vswap.asking} onClose={vswap.closeAsk} /> : null}
     </div>
     </InputsPickerProvider>
