@@ -96,7 +96,7 @@ import { OPEN_IDS_MAX } from "@/components/feed/queuedRuns";
 import { PROVIDERS, noKeysText, providerOf, providersOf, providersOfRun, type ProviderId } from "@/lib/providers";
 import { actorOf, type TeamRole } from "@/lib/team";
 import type { CapRefusal } from "@/lib/memberCap";
-import { originalsOf } from "@/lib/originals";
+import { MAX_ORIGINALS, agencyFilesOf, originalsOf } from "@/lib/originals";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -139,6 +139,8 @@ export type WorkflowRouteDeps = {
   resolveWorkflowRef: typeof Store.resolveWorkflowRef;
   loadWorkflowResolver: typeof Store.loadWorkflowResolver;
   createRun: typeof Store.createRun;
+  /** OG1c: the Trending originals these agency files (`trends/…`) are, as "<item id>#<n>" (originalsServer.ts — never throws) */
+  originalsOfFiles: (admin: SupabaseClient, urls: readonly string[]) => Promise<string[]>;
   getRun: typeof Store.getRun;
   listRuns: typeof Store.listRuns;
   getSteps: typeof Store.getSteps;
@@ -192,6 +194,7 @@ const DEFAULTS: WorkflowRouteDeps = {
   resolveWorkflowRef: async (...a) => (await store()).resolveWorkflowRef(...a),
   loadWorkflowResolver: async (...a) => (await store()).loadWorkflowResolver(...a),
   createRun: async (...a) => (await store()).createRun(...a),
+  originalsOfFiles: async (...a) => (await import("@/lib/originalsServer")).originalsOfFiles(...a),
   getRun: async (...a) => (await store()).getRun(...a),
   listRuns: async (...a) => (await store()).listRuns(...a),
   getSteps: async (...a) => (await store()).getSteps(...a),
@@ -925,7 +928,7 @@ async function startRun(
 
   // ── 2. the run (its row is the first write) ──
   // OG1: the Trending originals it was given (its inputs' copies, its Studio page's pictures) — the tiles' use counts
-  const originals = originalsOf(values, itemValues, meta.studio);
+  const originals = [...new Set([...originalsOf(values, itemValues, meta.studio), ...(await d.originalsOfFiles(admin, agencyFilesOf(values, itemValues, meta.studio)))])].slice(0, MAX_ORIGINALS);
   const run = await d.createRun(admin, {
     ...(isUuid(body.id) ? { id: body.id.toLowerCase() } : {}),
     ...(startedBy ? { startedBy } : {}),
