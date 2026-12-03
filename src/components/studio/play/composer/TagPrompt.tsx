@@ -10,21 +10,32 @@
 
 import { useMemo } from "react";
 import { TAG_RE, normalizeTags, tagWordsOf } from "@/lib/studio/tags";
-import { thumbUrl } from "@/lib/thumb";
-import { posterUrlOf } from "@/lib/poster";
 import ChipText, { type ChipGrammar, type ChipMenuItem } from "./ChipText";
+import { liveStill, markDeadStill, stillList, stillsOfPic } from "./stills";
 
-export type TagRef = { tag: string; url: string; kind: "image" | "video" };
+/** a ticked picture's tag; `poster` = a reel's own still when it is not `<file>.poster.jpg` (StudioPic.poster) */
+export type TagRef = { tag: string; url: string; kind: "image" | "video"; poster?: string };
 
-/** a picture's thumb; a reel's poster (none for a reel off our storage: the chip shows ▶) */
-export const thumbOfPic = (p: { url: string; kind: "image" | "video" }): string | null => (p.kind === "video" ? posterUrlOf(p.url) : thumbUrl(p.url, 200));
+/** VT1: a picture's or a reel's stills, best first (stills.ts); none = a reel off our storage (the video icon) */
+export const thumbOfPic = stillsOfPic;
 
-/** paint a chip: its thumb (or ▶), its words, its state */
-export function paintChip(c: HTMLElement, words: string, thumb: string | null, cls: Record<string, boolean>, title: string) {
+/** paint a chip: its still (the first that loads — never a broken picture; a reel with none shows the video icon), its
+ *  words, its state */
+export function paintChip(c: HTMLElement, words: string, thumb: string | readonly string[] | null, cls: Record<string, boolean>, title: string) {
   const img = c.querySelector("img");
   if (img) {
-    if (thumb) img.src = thumb;
-    else img.removeAttribute("src");
+    const stills = stillList(thumb);
+    const live = liveStill(stills);
+    if (live) {
+      if (img.getAttribute("src") !== live) img.src = live;
+      img.onerror = () => {
+        markDeadStill(live);
+        paintChip(c, words, stills, cls, title);
+      };
+    } else {
+      img.onerror = null;
+      img.removeAttribute("src");
+    }
   }
   const t = c.querySelector(".t");
   if (t && t.textContent !== words) t.textContent = words;

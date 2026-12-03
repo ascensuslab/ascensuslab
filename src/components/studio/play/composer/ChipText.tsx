@@ -12,6 +12,7 @@
 // space or a stop, becomes its chip; pasted text goes through the grammar's `normalize` ("image 1" → "@img1").
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { liveStill, markDeadStill, stillList } from "./stills";
 
 export type ChipGrammar = {
   /** the tokens (global): every match becomes a chip */
@@ -23,8 +24,10 @@ export type ChipGrammar = {
   /** TG1: pasted text as the tokens write it ("image 1" → "@img1"); none = as pasted */
   normalize?: (text: string) => string;
 };
-/** the @ menu's tiles: a picture (or a reel) and the token it puts in; `words` = what else finds it ("image2") */
-export type ChipMenuItem = { token: string; label: string; thumb: string | null; video?: string | null; words?: readonly string[] };
+/** the @ menu's tiles: a picture (or a reel) and the token it puts in; `words` = what else finds it ("image2"); `thumb` =
+ *  its stills, tried in turn (stills.ts); `video` = set for a reel, which shows the video icon when it has no still that
+ *  loads (the video itself is never read for a tile, VT1) */
+export type ChipMenuItem = { token: string; label: string; thumb: string | readonly string[] | null; video?: string | null; words?: readonly string[] };
 
 /** TG1: the words that find a tile (its label, then its other words), lower case */
 const wordsOf = (r: ChipMenuItem): string[] => [r.label, ...(r.words ?? [])].map((w) => w.toLowerCase());
@@ -134,6 +137,26 @@ function atBefore(): { node: Text; start: number; q: string } | null {
   const node = sel.anchorNode as Text;
   const m = /(^|[\s(“"'])@(\w*)$/.exec((node.textContent ?? "").slice(0, sel.anchorOffset));
   return m ? { node, start: sel.anchorOffset - m[2].length - 1, q: m[2].toLowerCase() } : null;
+}
+
+/** VT1: an @ menu tile's picture — its stills in turn (never a broken picture); a reel with none that loads → the video
+ *  icon, as on its chip (no frame is read from the video) */
+function MenuStill({ thumb, video }: { thumb: string | readonly string[] | null; video: string | null }) {
+  const [, again] = useState(0);
+  const live = liveStill(stillList(thumb));
+  if (live)
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={live}
+        alt=""
+        onError={() => {
+          markDeadStill(live);
+          again((n) => n + 1);
+        }}
+      />
+    );
+  return video ? <span className="cp-vicon" aria-hidden="true" /> : null;
 }
 
 export default function ChipText({ value, onChange, grammar, paintKey, items, extra, placeholder, label, className, onChipClick, onFocus, marked = null, onUndo }: {
@@ -321,12 +344,7 @@ export default function ChipText({ value, onChange, grammar, paintKey, items, ex
         <div className="cp-atmenu" role="listbox" aria-label={label} style={pos} onMouseDown={(e) => e.preventDefault()}>
           {list.map((r, i) => (
             <button key={r.token} type="button" role="option" aria-selected={i === hi} className={i === hi ? "on" : undefined} onMouseEnter={() => setHi(i)} onClick={() => put(r.token)}>
-              {r.thumb ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={r.thumb} alt="" />
-              ) : r.video ? (
-                <video src={`${r.video}#t=0.1`} muted playsInline preload="metadata" />
-              ) : null}
+              <MenuStill thumb={r.thumb} video={r.video ?? null} />
               <span className="n">{r.label}</span>
             </button>
           ))}

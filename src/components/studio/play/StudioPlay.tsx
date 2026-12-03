@@ -1106,7 +1106,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
 
   // CSW3: the prompt's tag chips — each ticked picture's tag (img1…, vid1…) and what is in that place now
   const tagList = tagsOf(pics);
-  const tagRefs = pics.flatMap((p, i) => (tagList[i] ? [{ tag: tagList[i], url: p.url, kind: p.kind }] : []));
+  const tagRefs = pics.flatMap((p, i) => (tagList[i] ? [{ tag: tagList[i], url: p.url, kind: p.kind, ...(p.poster ? { poster: p.poster } : {}) }] : []));
   /** a kind the model never takes: greyed with the reason */
   const refusedPic = (p: StudioPic) => (p.kind === "video" && !takes.video ? `${model?.name ?? "This model"} takes no reels` : !takes.any ? `${model?.name ?? "This model"} takes no pictures` : null);
   const perTry = estimate;

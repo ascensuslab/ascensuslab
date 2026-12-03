@@ -129,7 +129,7 @@ function NeonFoot({ t, onAdd }: { t: ToolsApi; onAdd: () => void }) {
   const d = h.draft;
   const [edit, setEdit] = useState<"note" | "look" | null>(null);
   const [dialog, setDialog] = useState(false);
-  const refs = useMemo<NumberedPic[]>(() => h.pics.flatMap((p, i) => (h.numbers[i] ? [{ n: h.numbers[i], url: p.url, kind: p.kind }] : [])), [h.pics, h.numbers]);
+  const refs = useMemo<NumberedPic[]>(() => h.pics.flatMap((p, i) => (h.numbers[i] ? [{ n: h.numbers[i], url: p.url, kind: p.kind, ...(p.poster ? { poster: p.poster } : {}) }] : [])), [h.pics, h.numbers]);
   const face = h.character?.assets.face?.[0]?.url ?? h.character?.avatar_url ?? null;
   const look = useMemo(() => ({ name: h.character?.name ?? "Her", words: d?.look ?? "", thumb: face ? thumbUrl(face, 64) : null }), [h.character?.name, d?.look, face]);
   if (!d) return null;
