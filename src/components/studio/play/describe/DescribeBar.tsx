@@ -96,7 +96,7 @@ export function DescribeFoot({ d, tries, onTries, helper, herName, onGenerate }:
   const s = d.settings;
   return (
     <div className="bp-foot st-foot st-s3 cs-foot dg-foot" aria-label="Instructions, settings, tries and Generate">
-      <div className="cs-match dg-tpl">
+      <div className="cs-match dg-tpl" title="What Gemini 4 Neon is told when it describes the original">
         <span className="l">Instructions</span>
         <NeonTemplateMenu pickOnly value={s.template.name} onPick={(t) => d.setSettings((x) => ({ ...x, template: t ? { id: t.id, name: t.name } : DESCRIBE_TEMPLATE_DEFAULT }))} />
         {helper ? (
@@ -104,7 +104,6 @@ export function DescribeFoot({ d, tries, onTries, helper, herName, onGenerate }:
             Templates
           </button>
         ) : null}
-        <span className="h">What Gemini 4 Neon is told when it describes the original</span>
       </div>
       <SizeSettings value={s} qualities={d.qualities} onChange={(v) => d.setSettings((x) => ({ ...x, ...v }))} />
       <TickBox on={s.stop} onChange={(v) => d.setSettings((x) => ({ ...x, stop: v }))} label="Stop before generating" />
