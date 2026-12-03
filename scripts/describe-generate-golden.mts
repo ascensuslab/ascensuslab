@@ -2,13 +2,13 @@
 // press body and stamp, her default references, a try read back. No network, nothing paid.
 //   npm run describe:golden
 import { definition, DESCRIBE_MAX_REFS, DESCRIBE_MODEL, DESCRIBE_NEON } from "@/lib/describeGenerate/definition";
-import { DESCRIBE_INSTRUCTIONS, DESCRIBE_REFS_INSTRUCTIONS, describeAsk } from "@/lib/describeGenerate/template";
+import { DESCRIBE_INSTRUCTIONS, DESCRIBE_REFS_INSTRUCTIONS, clothingLine, describeAsk } from "@/lib/describeGenerate/template";
 import { describeFields, describeGenerate, describePromptOf } from "@/lib/recipes/describeGenerate";
 import { RECIPES, recipeForNewRun } from "@/lib/recipes";
 import { systemWorkflow } from "@/lib/workflows/system";
 import { BUILTINS, BUILTIN_IDS } from "@/lib/studio/helper";
 import {
-  DESCRIBE_DEFAULTS, DESCRIBE_ENGINE, DESCRIBE_REFS_TEMPLATE, addRefs, pickTemplate, describeBlocked, describeBody, describePressUsd, describeSettingsValue, isReferencePic, readDescribeSettings,
+  CLOTHING_LABEL, DESCRIBE_DEFAULTS, DESCRIBE_ENGINE, DESCRIBE_REFS_TEMPLATE, DESCRIBE_TEMPLATE_DEFAULT, addRefs, clothingOf, pickTemplate, describeBlocked, describeBody, describePressUsd, describeSettingsValue, isReferencePic, readDescribeSettings,
 } from "@/lib/studio/describeEngine";
 import { readSwapStamp, swapChange, swapRetry, swapTryOf } from "@/lib/studio/characterSwap";
 import { tryOfRun } from "@/components/studio/play/useStudioRuns";
@@ -70,8 +70,8 @@ ok(JSON.stringify(addRefs([R("a")], [R("b"), R("a")]).map((r) => r.url)) === '["
 ok(addRefs(Array.from({ length: DESCRIBE_MAX_REFS }, (_, i) => R(`u${i}`)), [R("z")]).length === DESCRIBE_MAX_REFS, "H never more than the cap");
 ok(isReferencePic({ kind: "image", from: "Library" }) && isReferencePic({ kind: "image", from: "Aria", her: { id: "c", ref: "face" } } as never) && !isReferencePic({ kind: "image", from: "Trending" }) && !isReferencePic({ kind: "image", from: "Saved" }), "H the Library and hers go to the references; Trending and Saved to describe");
 ok(describeBlocked(null, "c", ["x"]) !== null && describeBlocked({ url: "u", kind: "image", label: "", from: "" }, "c", []) === "Add at least one reference" && describeBlocked({ url: "u", kind: "image", label: "", from: "" }, "c", ["x"]) === null, "H why Generate is off");
-const st = readDescribeSettings(describeSettingsValue({ quality: "4K", shape: "3:4", stop: true, template: { id: "t1", name: "Mine" }, neonRefs: true, refs: [{ url: "https://a/1", label: "Face\tfront" }, { url: "https://a/2", label: "Bodies sheet" }] }));
-ok(st.quality === "4K" && st.shape === "3:4" && st.stop && st.template.name === "Mine" && st.refs.length === 2 && st.refs[0].label === "Face front" && st.refs[1].url === "https://a/2" && st.neonRefs, "H the settings round-trip (the references with their names)");
+const st = readDescribeSettings(describeSettingsValue({ quality: "4K", shape: "3:4", stop: true, template: { id: "t1", name: "Mine" }, neonRefs: true, refs: [{ url: "https://a/1", label: "Face\tfront" }, { url: "https://a/2", label: "Bodies sheet" }], clothing: { "https://o/1": { url: "https://c/1", label: "Skirt" } } }));
+ok(st.quality === "4K" && st.shape === "3:4" && st.stop && st.template.name === "Mine" && st.refs.length === 2 && st.refs[0].label === "Face front" && st.refs[1].url === "https://a/2" && st.neonRefs && st.clothing["https://o/1"]?.url === "https://c/1", "H the settings round-trip (the references with their names)");
 ok(readDescribeSettings({ refs: "https://a/1\nhttps://a/2" }).refs[1].url === "https://a/2", "H an older draft's references (no names) still read");
 
 // ── DG3: Neon also sees her references ──
@@ -86,6 +86,25 @@ ok(pickTemplate(DESCRIBE_DEFAULTS, DESCRIBE_REFS_TEMPLATE).neonRefs && !pickTemp
   ok(JSON.stringify((calls[0].fields?.parts as { file?: string }[]).map((p) => p.file ?? "text")) === JSON.stringify([base.place, ...base.refs, "text"]), "N the run sends her references to Neon when asked");
   const { calls: c2 } = await press(base);
   ok((c2[0].fields?.parts as unknown[]).length === 2, "N off: Neon sees the original alone (one call either way)");
+}
+
+// ── DG4: clothing per picture ──
+{
+  const cl = { url: S("skirt.png"), label: "Skirt" };
+  const refs2 = [{ url: S("face.png"), label: "Face front" }, { url: S("bodies.png"), label: "Bodies sheet" }];
+  const cb = describeBody({ id: "44444444-4444-4444-8444-444444444444", place: { url: "u", kind: "image", label: "", from: "" }, characterId: "c", refs: refs2, system: "SYS", template: DESCRIBE_TEMPLATE_DEFAULT, size: "1", tries: 1, settings: { quality: "2K", shape: "picture", stop: false, neonRefs: false }, clothing: cl });
+  ok(JSON.stringify(cb.inputs.refs) === JSON.stringify([S("face.png"), S("bodies.png"), S("skirt.png")]) && (cb.inputs.refLabels as string[])[2] === CLOTHING_LABEL && cb.inputs.clothing === S("skirt.png"), "C the clothing is Seedream's last reference, named");
+  ok(String(cb.inputs.ask).endsWith(clothingLine(3)) && /Image 3/.test(clothingLine(3)) && /never describe the clothes from the photo/.test(clothingLine(3)), "C the ask tells Neon the last picture is her outfit, as Seedream's Image 3");
+  const again2 = describeBody({ id: "55555555-5555-4555-8555-555555555555", place: { url: "u", kind: "image", label: "", from: "" }, characterId: "c", refs: refs2, system: "SYS", template: DESCRIBE_TEMPLATE_DEFAULT, size: "1", tries: 1, settings: { quality: "2K", shape: "picture", stop: false, neonRefs: false }, clothing: cl, reuse: { refs: [S("face.png"), S("skirt.png")] } });
+  ok(JSON.stringify(again2.inputs.refs) === JSON.stringify([S("face.png"), S("skirt.png")]), "C a Generate again keeps the clothing once, last");
+  const none = describeBody({ id: "66666666-6666-4666-8666-666666666666", place: { url: "u", kind: "image", label: "", from: "" }, characterId: "c", refs: refs2, system: "SYS", template: DESCRIBE_TEMPLATE_DEFAULT, size: "1", tries: 1, settings: { quality: "2K", shape: "picture", stop: false, neonRefs: false } });
+  ok(!("clothing" in none.inputs) && (none.inputs.refs as string[]).length === 2 && !/outfit she must wear/.test(String(none.inputs.ask)), "C no clothing: exactly as before");
+  const { calls } = await press({ ...base, refs: [...base.refs, S("skirt.png")], clothing: S("skirt.png") });
+  ok(JSON.stringify((calls[0].fields?.parts as { file?: string }[]).map((p) => p.file ?? "text")) === JSON.stringify([base.place, S("skirt.png"), "text"]), "C Neon sees the original, then the clothing");
+  ok(JSON.stringify(calls.find((c) => c.key === "swaps")!.fields?.reference_images) === JSON.stringify([...base.refs, S("skirt.png")]), "C Seedream gets her references, then the clothing");
+  const { calls: c3 } = await press({ ...base, refs: [...base.refs, S("skirt.png")], clothing: S("skirt.png"), neonRefs: true });
+  ok(JSON.stringify((c3[0].fields?.parts as { file?: string }[]).map((p) => p.file ?? "text")) === JSON.stringify([base.place, ...base.refs, S("skirt.png"), "text"]), "C with Neon seeing the references: the clothing still last");
+  ok(JSON.stringify(Object.keys(clothingOf({ clothing: { a: cl, b: cl } }, [{ url: "b" }]))) === '["b"]', "C clothing only for the pictures still in the bar");
 }
 
 // ── the press body and the stamp ──

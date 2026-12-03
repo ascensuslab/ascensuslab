@@ -38,6 +38,8 @@ export const describePressUsd = (tries: number): number => DESCRIBE_PRICES.neon 
 export type HerRef = { url: string; label: string };
 /** an item that goes to the references field when it is not aimed at a field: a picture from the Library or one of
  *  hers (Her photos, Templates); everything else (Trending, Saved, tries, uploads) is an original to describe. Pure. */
+/** DG4: the clothing's name in the ask, Seedream's list and the try */
+export const CLOTHING_LABEL = "Outfit (she wears it)";
 export const isReferencePic = (p: Pick<StudioPic, "from" | "her" | "kind">): boolean => p.kind === "image" && (!!p.her || p.from === "Library");
 /** pictures added at the end of the field (one already in it stays where it is); never more than DESCRIBE_MAX_REFS. Pure. */
 export function addRefs(refs: readonly HerRef[], add: readonly HerRef[]): HerRef[] {
@@ -58,9 +60,11 @@ export type DescribeSettings = {
   neonRefs: boolean;
   /** the references field, in order (Seedream's Image 1, 2 …) */
   refs: HerRef[];
+  /** DG4: the clothing per picture to describe, by the picture's url (none = that picture runs as it is) */
+  clothing: Record<string, HerRef>;
 };
 export const DESCRIBE_TEMPLATE_DEFAULT = { id: BUILTIN_IDS.describe, name: DESCRIBE_TEMPLATE_NAME } as const;
-export const DESCRIBE_DEFAULTS: DescribeSettings = { quality: "2K", shape: "picture", stop: false, template: DESCRIBE_TEMPLATE_DEFAULT, neonRefs: false, refs: [] };
+export const DESCRIBE_DEFAULTS: DescribeSettings = { quality: "2K", shape: "picture", stop: false, template: DESCRIBE_TEMPLATE_DEFAULT, neonRefs: false, refs: [], clothing: {} };
 /** DG3: a template picked — the instructions, and whether Neon sees her references (A: off, C: on; any other
  *  template keeps the bar's choice). Pure. */
 export function pickTemplate(s: DescribeSettings, t: { id: string; name: string } | null): DescribeSettings {
@@ -86,12 +90,27 @@ export function readDescribeSettings(v: Record<string, StudioValue> | undefined)
     template: tid && tname ? { id: tid, name: tname } : DESCRIBE_TEMPLATE_DEFAULT,
     neonRefs: v?.neonRefs === true,
     refs,
+    clothing: readClothing(v?.clothing),
   };
 }
 /** the settings as the draft keeps them (primitives) */
 export const describeSettingsValue = (s: DescribeSettings): Record<string, StudioValue> => ({
   quality: s.quality, shape: s.shape, stop: s.stop, templateId: s.template.id, templateName: s.template.name, neonRefs: s.neonRefs, refs: s.refs.map((r) => `${r.url}\t${r.label.replace(/[\t\n]/g, " ")}`).join("\n"),
+  clothing: Object.entries(s.clothing).map(([of, c]) => `${of}\t${c.url}\t${c.label.replace(/[\t\n]/g, " ")}`).join("\n"),
 });
+/** DG4: the clothing as kept, one line each "picture<TAB>clothing<TAB>label". Pure. */
+function readClothing(v: unknown): Record<string, HerRef> {
+  const out: Record<string, HerRef> = {};
+  if (typeof v !== "string") return out;
+  for (const l of v.split("\n")) {
+    const [of, url, label] = l.split("\t");
+    if (/^https?:\/\//.test(of ?? "") && /^https?:\/\//.test(url ?? "")) out[of] = { url, label: label || "Clothing" };
+  }
+  return out;
+}
+/** DG4: the clothing kept only for the pictures still in the bar. Pure. */
+export const clothingOf = (s: Pick<DescribeSettings, "clothing">, places: readonly { url: string }[]): Record<string, HerRef> =>
+  Object.fromEntries(places.flatMap((p) => (s.clothing[p.url] ? [[p.url, s.clothing[p.url]] as const] : [])));
 /** why Generate is off (null = it can go) */
 export function describeBlocked(place: StudioPic | null, characterId: string | null, refs: readonly unknown[]): string | null {
   if (!place) return "Add the original to describe";
@@ -117,14 +136,18 @@ export type DescribeRequest = {
   from?: SwapStampPart["from"];
   /** a Generate again keeps what Neon was asked */
   ask?: string;
+  /** DG4: the outfit she wears in this picture (Neon sees it last; Seedream's last reference) */
+  clothing?: HerRef | null;
 };
 /** the POST /api/studio/describe body: the inputs, her, the note, the Studio's stamp (with `swap`: the try reads as a
  *  Character swap try). Pure. */
 export function describeBody(r: DescribeRequest): { id: string; inputs: Record<string, unknown>; characterId: string; note: string; stopAfter?: string; studio: StudioStamp & { swap: SwapStampPart } } {
   const reuse = r.reuse ?? {};
   const reused = (["paragraph", "prompt", "refs"] as const).filter((k) => (k === "refs" ? !!reuse.refs?.length : !!reuse[k]));
-  const refUrls = reuse.refs?.length ? reuse.refs.slice(0, DESCRIBE_MAX_REFS) : r.refs.map((x) => x.url);
-  const labels = refUrls.map((u) => r.refs.find((x) => x.url === u)?.label ?? "Her picture");
+  const cloth = r.clothing ?? null;
+  const own = (reuse.refs?.length ? [...reuse.refs] : r.refs.map((x) => x.url)).filter((u) => u !== cloth?.url).slice(0, DESCRIBE_MAX_REFS);
+  const refUrls = cloth ? [...own, cloth.url] : own;
+  const labels = refUrls.map((u) => (u === cloth?.url ? CLOTHING_LABEL : (r.refs.find((x) => x.url === u)?.label ?? "Her picture")));
   return {
     id: r.id,
     ...(r.settings.stop ? { stopAfter: SWAP_STOP_AFTER } : {}),
@@ -136,8 +159,9 @@ export function describeBody(r: DescribeRequest): { id: string; inputs: Record<s
       refs: refUrls,
       refLabels: labels,
       system: r.system,
-      ask: r.ask ?? describeAsk(labels, r.settings.neonRefs),
+      ask: r.ask ?? describeAsk(labels, r.settings.neonRefs, !!cloth),
       ...(r.settings.neonRefs ? { neonRefs: true } : {}),
+      ...(cloth ? { clothing: cloth.url } : {}),
       templateName: r.template.name.slice(0, 120),
       size: r.size,
       takes: Math.max(1, Math.min(DESCRIBE_MAX_TAKES, r.tries)),
@@ -149,7 +173,7 @@ export function describeBody(r: DescribeRequest): { id: string; inputs: Record<s
       model: DESCRIBE_ENGINE,
       prompt: "",
       pictures: [{ url: r.place.url, kind: "image", label: r.place.label, from: r.place.from, ...(r.place.origin ? { origin: r.place.origin } : {}) }],
-      settings: describeSettingsValue({ ...r.settings, template: r.template, refs: [...r.refs] }),
+      settings: describeSettingsValue({ ...r.settings, template: r.template, refs: [...r.refs], clothing: cloth ? { [r.place.url]: cloth } : {} }),
       characterId: r.characterId,
       template: null,
       edited: false,

@@ -63,8 +63,9 @@ export type BarPlace = {
   /** the bar's order: the lower first ("the first place that can take it") */
   order: number;
   accepts: (shape: ItemShape) => PlaceAnswer;
-  /** the item, on our storage now, as the place asked */
-  put: (pic: StudioPic) => void;
+  /** the item, on our storage now, as the place asked; `at` = the aimed spot it was let go over (DG4: "place#spot"),
+   *  null when it was not aimed */
+  put: (pic: StudioPic, at?: string | null) => void;
   /** a reel landing as it is: longer than this goes in as its first seconds (a copy; the reel stays whole) */
   maxSeconds?: number;
   /** CSW8: only a drag let go over its tile lands here (the tile carries `data-bar-place` = its id) — one of her three in

@@ -58,6 +58,11 @@ const useApi = (): BarApi => {
   return api;
 };
 
+/** DG4: an aimed tile's `data-bar-place` may name a spot inside its place ("describe-clothing#2"): the place is the part
+ *  before "#", and its `put` gets the whole name */
+const placeIdOf = (at: string): string => at.split("#")[0];
+const placeAt = (map: Map<string, BarPlace>, at: string | null | undefined): BarPlace | undefined => (at ? (map.get(at) ?? map.get(placeIdOf(at))) : undefined);
+
 /** a press moves this far before it is a drag */
 const DRAG_PX = 5;
 /** the aimed place's tile under the pointer (CSW8) */
@@ -80,7 +85,7 @@ export function BarProvider({ phone, children }: { phone: boolean; children: Rea
   // (ST1: settles once it is in the bar, refused or failed — Put N in the bar lands one after the other)
   // `counted`: landAll counted this one in already, in that place (TR2)
   const land = useCallback((item: BarItem, at?: string | null, counted?: string): Promise<void> => {
-    const aimed = at ? places.current.get(at) : undefined;
+    const aimed = placeAt(places.current, at);
     const took = aimed?.accepts(shapeOf(item));
     // DG2: not aimed at a place that takes it — a place that prefers the item (its accepts still decides), else the first
     const preferred = aimed && took?.ok ? undefined : [...places.current.values()].find((p) => p.prefers?.(item) && p.accepts(shapeOf(item)).ok);
@@ -90,12 +95,12 @@ export function BarProvider({ phone, children }: { phone: boolean; children: Rea
     if (!pick.place) return (settle(), toast({ kind: "err", title: "Not put in the bar", detail: pick.why }), Promise.resolve());
     const place = pick.place;
     // a picture already on our storage, taken as it is, lands at once; the rest is brought over first
-    if (item.from === "pic" && (pick.as === "as-is" || item.pic.kind === "image")) return (settle(), place.put(item.pic), Promise.resolve());
+    if (item.from === "pic" && (pick.as === "as-is" || item.pic.kind === "image")) return (settle(), place.put(item.pic, aimed === place ? at : null), Promise.resolve());
     const on = counted ?? place.id;
     if (!counted) bump(on, 1);
     const done = () => bump(on, -1);
     // CSW8: a reel where only pictures go — the frame picker on it
-    const put = (pic: StudioPic) => places.current.get(place.id)?.put(pic);
+    const put = (pic: StudioPic) => places.current.get(place.id)?.put(pic, aimed === place ? at : null);
     if (pick.as === "picture" && shapeOf(item) === "reel")
       return reelOfItem(item)
         .then((reel) => setFraming({ reel, at: 0, again: false, put }))
@@ -179,7 +184,7 @@ export function BarProvider({ phone, children }: { phone: boolean; children: Rea
         if (!ev) return;
         const at = aimAt(ev.clientX, ev.clientY);
         // IR1: an aimed place lands wherever it is on the page (a try's inputs, outside the bar); the rest only on the bar
-        if (at && places.current.get(at)?.aimed) land(item, at);
+        if (placeAt(places.current, at)?.aimed) land(item, at);
         else if (b && ev.clientX >= b.left && ev.clientX <= b.right && ev.clientY >= b.top && ev.clientY <= b.bottom) land(item, at);
       };
       const up = (ev: PointerEvent) => end(ev);
@@ -255,9 +260,14 @@ export function useBarPlace(place: BarPlace | null): boolean {
   const shape: ItemShape | null = api.dragging?.shape ?? (api.filesOver ? "picture" : null);
   if (!place || shape === null || !place.accepts(shape).ok) return false;
   // CSW8: an aimed place lights while the drag is over its tile; the others step back then
-  const aimed = api.aim ? api.places.current.get(api.aim) : undefined;
+  const aimed = placeAt(api.places.current, api.aim);
   const onAimed = !!aimed?.aimed && aimed.accepts(shape).ok;
-  return place.aimed ? api.aim === place.id && onAimed : !onAimed;
+  return place.aimed ? aimed === place && onAimed : !onAimed;
+}
+
+/** DG4: the aimed spot under the dragged tile, whole ("describe-clothing#2"; null = none) */
+export function useBarAim(): string | null {
+  return useApi().aim;
 }
 
 /** a tile that drags into the bar: spread on it; `lifted` = it is the one being dragged (drawn at 30 %) */

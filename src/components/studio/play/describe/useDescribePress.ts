@@ -10,7 +10,7 @@ import type { CharacterWithAssets } from "@/lib/characters";
 import { BUILTINS, BUILTIN_IDS, fillTemplate, lookWords } from "@/lib/studio/helper";
 import { swapPlaces, swapQualitiesOf, swapSize, type SwapQuality, type SwapReuse } from "@/lib/studio/characterSwap";
 import {
-  DESCRIBE_ENGINE, addRefs, describeBlocked, describeBody, describePressUsd, describeSettingsValue, readDescribeSettings,
+  DESCRIBE_ENGINE, addRefs, clothingOf, describeBlocked, describeBody, describePressUsd, describeSettingsValue, readDescribeSettings,
   type DescribeSettings,
 } from "@/lib/studio/describeEngine";
 import { readStudioStamp, type StudioDraft, type StudioPic } from "@/lib/studio/play";
@@ -53,6 +53,16 @@ export function useDescribePress({ on, draft, setDraft, character, sizeOf, add, 
   const putRef = (pic: StudioPic) => setSettings((s) => ({ ...s, refs: addRefs(s.refs, [{ url: pic.url, label: pic.label || "Reference" }]) }));
   const removeRef = (url: string) => setSettings((s) => ({ ...s, refs: s.refs.filter((r) => r.url !== url) }));
 
+  // DG4: the clothing per picture (by the picture's url), only for the pictures still in the bar; `clothingFor` = the
+  // picture whose slot was clicked (the next + on the right lands there)
+  const clothing = clothingOf(settings, places);
+  const [clothingFor, setClothingFor] = useState<string | null>(null);
+  const putClothing = (of: string, pic: StudioPic) => {
+    setSettings((s) => ({ ...s, clothing: { ...clothingOf(s, places), [of]: { url: pic.url, label: pic.label || "Clothing" } } }));
+    setClothingFor(null);
+  };
+  const removeClothing = (of: string) => setSettings((s) => { const c = { ...clothingOf(s, places) }; delete c[of]; return { ...s, clothing: c }; });
+
   const sized = places.map((place) => ({ place, size: options ? swapSize(options, settings, sizeOf(place.url) ?? null) : null }));
   const tries = draft?.tries ?? 1;
   const reading = options === null || (settings.shape === "picture" && places.some((p) => sizeOf(p.url) === undefined));
@@ -77,7 +87,7 @@ export function useDescribePress({ on, draft, setDraft, character, sizeOf, add, 
     if (blocked) return toast({ kind: "err", title: "Not sent", detail: blocked });
     const system = await instructionsOf(settings.template.id, lookWords(character?.settings?.look));
     const bodies = sized.map((x) =>
-      describeBody({ id: crypto.randomUUID(), place: x.place, characterId: draft.characterId!, refs, system, template: settings.template, size: x.size!, tries, settings }),
+      describeBody({ id: crypto.randomUUID(), place: x.place, characterId: draft.characterId!, refs, system, template: settings.template, size: x.size!, tries, settings, clothing: clothing[x.place.url] ?? null }),
     );
     setSending({ done: 0, of: bodies.length });
     try {
@@ -99,6 +109,7 @@ export function useDescribePress({ on, draft, setDraft, character, sizeOf, add, 
     const cid = typeof i.characterId === "string" ? i.characterId : (st?.characterId ?? null);
     const urls = (Array.isArray(i.refs) ? i.refs : []).filter((u): u is string => typeof u === "string");
     const labels = (Array.isArray(i.refLabels) ? i.refLabels : []).map((l) => (typeof l === "string" ? l : "Her picture"));
+    const cloth = typeof i.clothing === "string" && i.clothing ? { url: i.clothing, label: labels[urls.indexOf(i.clothing)] ?? "Clothing" } : null;
     if (!pic || !cid || typeof i.size !== "string" || !urls.length) return toast({ kind: "err", title: "Not sent", detail: "That try does not hold what was sent." });
     const s = readDescribeSettings(st?.settings);
     await send(
@@ -106,7 +117,8 @@ export function useDescribePress({ on, draft, setDraft, character, sizeOf, add, 
         id: crypto.randomUUID(),
         place: pic,
         characterId: cid,
-        refs: urls.map((url, k) => ({ url, label: labels[k] ?? "Her picture" })),
+        refs: urls.flatMap((url, k) => (url === cloth?.url ? [] : [{ url, label: labels[k] ?? "Her picture" }])),
+        clothing: cloth,
         system: typeof i.system === "string" ? i.system : "",
         ask: typeof i.ask === "string" ? i.ask : undefined,
         template: { id: s.template.id, name: typeof i.templateName === "string" && i.templateName ? i.templateName : s.template.name },
@@ -121,7 +133,7 @@ export function useDescribePress({ on, draft, setDraft, character, sizeOf, add, 
   };
 
   return {
-    settings, setSettings, qualities, places, refs, putRef, removeRef,
+    settings, setSettings, qualities, places, refs, putRef, removeRef, clothing, clothingFor, setClothingFor, putClothing, removeClothing,
     price: Math.max(1, places.length) * describePressUsd(tries),
     tries: places.length * Math.max(1, tries),
     blocked, sending, generate, again,

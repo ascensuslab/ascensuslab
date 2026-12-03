@@ -12,9 +12,15 @@ export const DESCRIBE_REFS_INSTRUCTIONS = "You are a photo director writing ONE 
 
 /** what Neon is asked (the user message): the original goes with it; her references are named in order. `seesRefs`
  *  (DG3): her references go to Neon too, after the original — the ask says which picture is which. */
-export const describeAsk = (labels: readonly string[], seesRefs = false): string =>
+export const describeAsk = (labels: readonly string[], seesRefs = false, clothing = false): string =>
   [
     "Write the prompt for this photo.",
     labels.length ? `The reference pictures Seedream gets, in order:\n${labels.map((l, i) => `Image ${i + 1}: ${l}`).join("\n")}` : "",
     seesRefs && labels.length ? "The first picture is the photo to describe. The pictures after it are her references, Image 1, Image 2 … in the order listed." : "",
+    clothing && labels.length ? clothingLine(labels.length) : "",
   ].filter(Boolean).join("\n\n");
+
+/** DG4 (2026-12-03, the owner: "neon must see the clothing and the intention to neon must also be clear"): the clothing
+ *  picture is the LAST picture Neon sees and Seedream's last reference (`n` = its Image number) */
+export const clothingLine = (n: number): string =>
+  `The last picture you are shown is the outfit she must wear instead of the outfit in the photo (Seedream gets it as Image ${n}). Say in the identity part that Image ${n} is her outfit and she wears exactly it. Describe this outfit in full detail in the outfit paragraph, fitted to her pose, and never describe the clothes from the photo. Everything else (the pose, the place, the light, the camera) still comes from the photo.`;

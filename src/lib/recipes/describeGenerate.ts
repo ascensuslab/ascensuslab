@@ -53,13 +53,16 @@ export const describeGenerate: Recipe = {
   finals: ["swaps"],
   async run({ input, node, code, map, skip }) {
     const place = input("place");
-    const refs = strs(input("refs")).slice(0, DESCRIBE_MAX_REFS);
+    // DG4: the clothing (optional) is already the last of `refs` for Seedream; Neon sees it after everything else
+    const refs = strs(input("refs")).slice(0, DESCRIBE_MAX_REFS + 1);
+    const clothing = str(input("clothing")).trim();
+    const herRefs = clothing ? refs.filter((u) => u !== clothing) : refs;
     const givenParagraph = str(input("paragraph")).trim();
     const givenPrompt = str(input("prompt")).trim();
 
     let neonText = "";
     if (givenParagraph || givenPrompt) await skip("describe");
-    else neonText = str((await node("describe", describeFields(place, input("system"), input("ask"), input("neonRefs") === true ? refs : []))).text);
+    else neonText = str((await node("describe", describeFields(place, input("system"), input("ask"), [...(input("neonRefs") === true ? herRefs : []), ...(clothing ? [clothing] : [])]))).text);
     const para = await code("paragraph", paragraphOf, { text: neonText, given: givenParagraph, prompt: givenPrompt });
     const sp = await code("swapPrompt", describePromptOf, { paragraph: para.paragraph, prompt: givenPrompt, takes: input("takes") });
 
