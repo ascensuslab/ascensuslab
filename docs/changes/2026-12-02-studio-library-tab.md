@@ -18,3 +18,11 @@ Bartolic: "I need to be able to search in the library too just like I can there.
 sheet's Library tab) get the Library page's search box: `libraryModel.searchPictures`, every word somewhere in the
 picture's name, tags or description, inside the open kind / whose view. The field is `components/library/LibrarySearch.tsx`
 (class `.st-libsearch`, play.css); on the phone it takes the filter row's free width.
+
+## SL3 · clean only (12-03 01:50Z)
+
+Bartolic: "in the Studio library, there should only be clean images that are displayed, not the raw variants." The
+Studio's Library tab and the Add sheet's Library tab (one hook, `useLibraryPicks`) now list only pictures that sit in a
+character's **Clean** (or a folder under it — the link's `paths` root). Raw links and pictures linked to nobody stay on the
+Library page and are not shown in the Studio. "Everyone" = every clean picture; a character = her Clean; the counts count
+clean only. Empty line: "No clean pictures here yet." No migration, no route change, no paid call.

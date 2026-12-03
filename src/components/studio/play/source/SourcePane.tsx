@@ -225,7 +225,7 @@ function LibraryFeed({ characters, character }: { characters: CharacterWithAsset
       {!lib.loaded ? (
         <Skels />
       ) : !lib.list.length ? (
-        <div className="src-note">{lib.q.trim() ? "Nothing matches. Try another word." : "Nothing here in the Library yet."}</div>
+        <div className="src-note">{lib.q.trim() ? "Nothing matches. Try another word." : "No clean pictures here yet."}</div>
       ) : (
         <Grid>
           {lib.list.map((it) => {

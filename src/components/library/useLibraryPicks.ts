@@ -5,11 +5,16 @@
 // then each character with something of this kind (her count); her clean folder first; the Library page's search
 // (libraryModel.searchPictures: every word somewhere in the name, tags or description) inside that view. Shared by the Add sheet's
 // Library tab (studio/play/PickSheet.tsx) and the Studio's Library source (studio/play/source/SourcePane.tsx).
+// SL3 (Bartolic, 2026-12-03: "only clean images … not the raw variants"): the Studio's Library is CLEAN only — a picture
+// shows when it sits in a character's Clean (or a folder under it); Raw links and unlinked pictures stay on the Library page.
 
 import { useEffect, useMemo, useState } from "react";
 import type { CharacterWithAssets } from "@/lib/characters";
-import { fetchWardrobe, type WardrobeItem, type WardrobeKind } from "@/lib/wardrobe";
+import { fetchWardrobe, linkRootOf, type WardrobeItem, type WardrobeKind } from "@/lib/wardrobe";
 import { LIB_COPY, searchPictures } from "./libraryModel";
+
+/** the characters whose Clean this picture sits in (her Raw never counts) */
+const cleanFor = (it: WardrobeItem): string[] => (it.characters ?? []).filter((c) => it.paths?.[c] != null && linkRootOf(it.paths[c]) === "clean");
 
 export const LIBRARY_KIND_LABEL: Readonly<Record<WardrobeKind, string>> = { outfit: "Outfits", background: "Backgrounds", misc: "Props" };
 
@@ -28,20 +33,20 @@ export function useLibraryPicks(characters: readonly CharacterWithAssets[] | nul
       live = false;
     };
   }, []);
-  const ofKind = useMemo(() => (items ?? []).filter((it) => it.kind === kind), [items, kind]);
+  const clean = useMemo(() => (items ?? []).flatMap((it) => (it.kind === kind ? [{ it, who: cleanFor(it) }] : [])).filter((x) => x.who.length), [items, kind]);
+  const ofKind = useMemo(() => clean.map((x) => x.it), [clean]);
   const counts = useMemo(() => {
     const m = new Map<string, number>();
-    for (const it of ofKind) for (const c of it.characters ?? []) m.set(c, (m.get(c) ?? 0) + 1);
+    for (const x of clean) for (const c of x.who) m.set(c, (m.get(c) ?? 0) + 1);
     return m;
-  }, [ofKind]);
+  }, [clean]);
   const people = useMemo(() => (characters ?? []).filter((c) => counts.has(c.id)), [characters, counts]);
   const cur = who === undefined ? (characterId && counts.has(characterId) ? characterId : null) : who && counts.has(who) ? who : null;
   const list = useMemo(() => {
-    const pick = cur ? ofKind.filter((it) => (it.characters ?? []).includes(cur)) : ofKind;
-    const rank = (it: WardrobeItem) => (cur && (it.paths?.[cur] ?? "").startsWith("clean") ? 0 : 1);
-    const view = [...pick].sort((a, b) => rank(a) - rank(b) || a.folder.localeCompare(b.folder) || a.sort - b.sort);
+    const pick = cur ? clean.filter((x) => x.who.includes(cur)).map((x) => x.it) : ofKind;
+    const view = [...pick].sort((a, b) => a.folder.localeCompare(b.folder) || a.sort - b.sort);
     return searchPictures(view, q) ?? view;
-  }, [ofKind, cur, q]);
+  }, [clean, ofKind, cur, q]);
   return {
     /** null = still reading */
     loaded: items !== null,
@@ -56,7 +61,7 @@ export function useLibraryPicks(characters: readonly CharacterWithAssets[] | nul
     /** the search box's words ("" = no search) */
     q,
     setQ,
-    /** how many of this kind in all */
+    /** how many clean pictures of this kind in all */
     total: ofKind.length,
     list,
   };
