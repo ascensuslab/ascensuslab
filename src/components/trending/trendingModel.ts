@@ -44,6 +44,7 @@ export const TR_COPY = {
   allCharacters: "All characters",
   characterTip: "Character · drives Status and the Done mark",
   addedBy: "Added by",
+  addedToTrending: "Added to the Trending Hub by",
   addedByTip: "Who submitted the trend",
   anyone: "Anyone",
   followedProfiles: "Followed profiles",
@@ -491,8 +492,9 @@ export type ReelTile = {
   /** our character's chip (Trending only — the library is one profile, one character) */
   chip: { name: string; avatar: string | null; tip: string } | null;
   /** who added the trend and when, the small tag right of the region code ("Adam" · "@handle", "27 Nov"; the tip is the
-   *  full label) — Trending and Saved, not a profile's library */
-  by: { name: string; date: string; tip: string } | null;
+   *  full label) — Trending and Saved, not a profile's library; `trending` = the Trending mark before the name (Saved:
+   *  the person who brought the reel into the Trending Hub, beside the bookmark tag of who saved it; Bartolic 2026-12-03) */
+  by: { name: string; date: string; tip: string; trending?: boolean } | null;
   /** Saved only: who saved it into the folder and when (team mode), a bookmark tag bottom-left beside the network glyph —
    *  a different fact from `by` (who brought the trend into the app) */
   savedBy?: { name: string; date: string; tip: string } | null;
@@ -695,10 +697,10 @@ export function addedTagOf(it: Pick<TrendingItem, "added_by" | "created_at">): {
 
 /** Saved's top tag: only a PERSON who brought the trend into the app, name only — a followed profile's pull ("Followed ·
  *  27 Oct") says nothing there, and the one date on a Saved tile is the save's (savedTagOf; Bartolic 2026-11-28) */
-export function savedAddedTagOf(it: Pick<TrendingItem, "added_by" | "created_at">): { name: string; date: string; tip: string } | null {
+export function savedAddedTagOf(it: Pick<TrendingItem, "added_by" | "created_at">): NonNullable<ReelTile["by"]> | null {
   const a = addedByOf(it);
   if (!a || /^profile:/i.test(a.key) || /^followed\b/i.test(a.label)) return null;
-  return { name: a.label.split(/\s+/)[0], date: "", tip: `${TR_COPY.addedBy}: ${a.label}` };
+  return { name: a.label.split(/\s+/)[0], date: "", tip: `${TR_COPY.addedToTrending}: ${a.label}`, trending: true };
 }
 /** Saved's "who saved it" tag: the saver's name and the day of the save; null = no saver known (team mode off, or a save
  *  made before saves were signed) */
