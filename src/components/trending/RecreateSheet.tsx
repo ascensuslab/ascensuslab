@@ -328,7 +328,7 @@ export function RecreateSheetView({ phone, posts, skipped, chars, charId, onPick
             </button>
           </div>
           <div className="cs-body">{body}</div>
-          <div className="cs-foot">{foot}</div>
+          <div className="cs-sheetfoot">{foot}</div>
         </section>
       </div>
     );
@@ -345,7 +345,7 @@ export function RecreateSheetView({ phone, posts, skipped, chars, charId, onPick
         </div>
       </div>
       <div className="cs-body">{body}</div>
-      <div className="cs-foot">{foot}</div>
+      <div className="cs-sheetfoot">{foot}</div>
     </aside>
   );
 }

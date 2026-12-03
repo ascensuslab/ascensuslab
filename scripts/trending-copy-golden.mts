@@ -540,5 +540,48 @@ const words = JSON.stringify(C) + [C.titleSet(2), C.copies(2, "1 s"), C.over("$1
 check("Z no host name in any word of the sheet", /atlas|openrouter|runpod/i.test(words), false);
 check("Z no \"$0.00\" anywhere", words.includes("$0.00"), false);
 
+// ── S ── the sheet's look travels with it (2026-12-03: the Studio's Trending tab opened the lightbox's Copy sheet bare —
+// copySheet.css was loaded by the Trending and Saved pages only — and the sheet's .cs-in / .cs-foot were also the
+// Character swap's class names, so loading the sheet's look in the Studio would have squashed the swap's boxes)
+section("S the Copy sheet's stylesheet: on every page with a Trending lightbox, its names its own");
+{
+  const { readFileSync, existsSync, readdirSync, statSync } = await import("node:fs");
+  const { dirname, join, normalize } = await import("node:path");
+  const pages: string[] = [];
+  const walk = (d: string) => { for (const n of readdirSync(d)) { const f = join(d, n); if (statSync(f).isDirectory()) walk(f); else if (n === "page.tsx") pages.push(f); } };
+  walk("src/app");
+  const resolve = (from: string, spec: string): string | null => {
+    const base = spec.startsWith("@/") ? join("src", spec.slice(2)) : spec.startsWith(".") ? normalize(join(dirname(from), spec)) : null;
+    if (!base) return null;
+    for (const f of [base, `${base}.tsx`, `${base}.ts`, join(base, "index.tsx"), join(base, "index.ts")]) if (existsSync(f) && statSync(f).isFile()) return f;
+    return null;
+  };
+  const IMPORT_RE = /^\s*(?:import|export)\s+(?!type\s)(?:[^'";]*?\s+from\s+)?["']([^"']+)["']/gm;
+  const reach = (page: string) => {
+    const seen = new Set<string>(); const css = new Set<string>(); const todo = [page];
+    while (todo.length) {
+      const f = todo.pop()!; if (seen.has(f)) continue; seen.add(f);
+      for (const m of readFileSync(f, "utf8").matchAll(IMPORT_RE)) {
+        if (m[1].endsWith(".css")) { css.add(m[1]); continue; }
+        const to = resolve(f, m[1]); if (to && /\.tsx?$/.test(to)) todo.push(to);
+      }
+    }
+    return { seen, css };
+  };
+  // the lightbox's Trending variant (the Copy sheet, Recreate) opens from the Hub (Trending, the Studio's Trending tab) and Saved
+  const hosts = ["src/components/trending/TrendingPage.tsx", "src/components/saved/SavedPage.tsx"].map((f) => join(f));
+  const withSheet = pages.map((p) => ({ p, ...reach(p) })).filter((r) => hosts.some((h) => r.seen.has(h)));
+  check("S every page that can open the Copy sheet loads copySheet.css", withSheet.filter((r) => ![...r.css].some((c) => c.endsWith("trending/copy/copySheet.css"))).map((r) => r.p), []);
+  check("S …and they include the Image and Video Studio", ["studio/images", "studio/videos"].every((x) => withSheet.some((r) => r.p.includes(x))), true);
+  // no class of the sheet's stylesheet is also a Studio part's (a stylesheet is global once loaded: a shared name restyles both)
+  const sheetCss = readFileSync("src/components/trending/copy/copySheet.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const names = [...new Set([...sheetCss.matchAll(/\.((?:cs|rc)-[\w-]+)/g)].map((m) => m[1]))];
+  const studioFiles: string[] = [];
+  const walk2 = (d: string) => { for (const n of readdirSync(d)) { const f = join(d, n); if (statSync(f).isDirectory()) walk2(f); else if (/\.(tsx?|css)$/.test(n)) studioFiles.push(f); } };
+  walk2("src/components/studio");
+  const studioText = studioFiles.map((f) => readFileSync(f, "utf8")).join("\n");
+  check("S none of the sheet's class names is a Studio part's (it was .cs-in and .cs-foot: now .cs-input, .cs-sheetfoot)", names.filter((n) => new RegExp(`(^|[^\\w-])${n}(?![\\w-])`).test(studioText)), []);
+}
+
 console.log(`\n${pass}/${pass + fail} OK`);
 process.exit(fail ? 1 : 0);
