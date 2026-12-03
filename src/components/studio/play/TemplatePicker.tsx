@@ -160,15 +160,20 @@ export default function TemplatePicker({ list: all, value, prompt, characters, c
   /** the template being edited: the name typed and its tags */
   const [ren, setRen] = useState<{ id: string; name: string; characters: string[]; engines: string[] } | null>(null);
   const [busy, setBusy] = useState(false);
-  /** TV1: "Save to template" asks first — it replaces the template's text for every later use */
-  const [replacing, setReplacing] = useState<string | null>(null);
   const cur = value ? (all?.find((t) => t.id === value.id) ?? null) : null;
   const gone = !!value && all !== null && !cur;
   // TG1: the template's text as the box shows it (its "image 1" → @img1)
   const edited = !!cur && normalizeTags(cur.prompt) !== normalizeTags(prompt);
-  // the question holds for this template and this exact edit only (another pick or another word drops it)
-  const askKey = cur ? `${cur.id}\n${prompt}` : "";
-  const asking = edited && replacing === askKey;
+  /** TV1 (Bartolic: "save to template needs to actually save to a new template instead of overriding"): an edited
+   *  prompt is kept as a NEW template — the menu opens on the name field, the picked one's name and tags filled in.
+   *  Nothing in the Studio replaces a template's text. */
+  const saveAsNew = () => {
+    if (!cur) return;
+    setNaming(`${cur.name} 2`.slice(0, 80));
+    setNewTags(cur.characters);
+    setNewEngines(video ? cur.engines : []);
+    setOpen(true);
+  };
 
   const run = async (f: () => Promise<void>) => {
     if (busy) return;
@@ -188,21 +193,6 @@ export default function TemplatePicker({ list: all, value, prompt, characters, c
       setOpen(false);
       onPick(t);
       toast({ kind: "ok", title: `Template “${t.name}” saved` });
-    });
-  const saveBack = () =>
-    run(async () => {
-      if (!cur) return;
-      const before = cur.prompt;
-      const t = await onSave({ id: cur.id, name: cur.name, prompt });
-      setReplacing(null);
-      onPick(t);
-      // TV1: one tap puts the text it held back (the server also keeps it in the template's history)
-      toast({
-        kind: "ok",
-        title: `“${t.name}” updated`,
-        detail: "The template now holds this prompt.",
-        action: { label: "Undo", run: () => void onSave({ id: t.id, name: t.name, prompt: before }).then((back) => (onPick(back), toast({ kind: "ok", title: `“${back.name}” is back as it was` }))) },
-      });
     });
   const rename = () =>
     run(async () => {
@@ -312,21 +302,11 @@ export default function TemplatePicker({ list: all, value, prompt, characters, c
         <span className="v">{value ? value.name : "None"}</span>
         {Icon.chevron(10)}
       </button>
-      {asking && cur ? (
-        <span className="st-tplst">
-          <span className="m">Replace “{cur.name}” with this prompt?</span>
-          <button type="button" className="lnk" onClick={() => void saveBack()} disabled={busy}>
-            Replace
-          </button>
-          <button type="button" className="lnk" onClick={() => setReplacing(null)}>
-            Keep it
-          </button>
-        </span>
-      ) : edited ? (
+      {edited ? (
         <span className="st-tplst">
           <span className="m">edited</span>
-          <button type="button" className="lnk" onClick={() => setReplacing(askKey)} disabled={busy}>
-            Save to template
+          <button type="button" className="lnk" onClick={saveAsNew} disabled={busy} title="Keep this prompt as a new template (the picked one stays as it is)">
+            Save as new template
           </button>
           <button type="button" className="lnk" onClick={() => onPick(cur)}>
             Back to template
