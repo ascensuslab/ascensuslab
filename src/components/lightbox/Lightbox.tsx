@@ -7,7 +7,8 @@
 //   - Keys (capture phase — an open overlay owns the keyboard): ← / → in the page's order, i toggles the panel, esc
 //     closes, space plays / pauses; c = Side by side (or Copy this reel on Trending), l = Raw.
 //   - Side by side: when the item has an original to compare with (compareSourceOf), ComparePair.tsx replaces the
-//     player. The mode is kept while the lightbox stays open; a fresh open starts with it off.
+//     player. The viewer's choice is kept while the lightbox stays open; until there is one, the item decides — off,
+//     or on for an item the page shows as a pair (LbItem.pair, SB1: the Studio's video swap). A fresh open starts over.
 //   - Trending: the making rail (Copy this reel…, Do manually in the Studio, Save to…). The Copy sheet slides over the rail.
 //   - Raw (feed variant, an item with LbItem.raw — a swap picture before the LUT): toggles the raw file on the stage,
 //     Download and Details. Kept while open; a fresh open starts graded.
@@ -42,6 +43,7 @@ import {
   LB_COPY,
   clockOf,
   compareHeightOf,
+  compareOnOf,
   compareSourceOf,
   copyValueOf,
   fileMetaOf,
@@ -252,9 +254,10 @@ export default function Lightbox({
   // the panel: open on open (as drawn); i / Details / Hide toggle it
   const [panel, setPanel] = useState(true);
   const [copied, setCopied] = useState<string | null>(null);
-  // Side by side: what the viewer asked for, kept while the lightbox stays open; drawn only for an item with an original
-  // (`cmp` below). Reset on close, in render (React's "adjust state when a prop changes" pattern; no effect).
-  const [compareWanted, setCompareWanted] = useState(false);
+  // Side by side: what the viewer asked for, kept while the lightbox stays open (null = nothing asked yet: the item's own
+  // `pair` decides — compareOnOf); drawn only for an item with an original (`cmp` below). Reset on close, in render
+  // (React's "adjust state when a prop changes" pattern; no effect).
+  const [compareWanted, setCompareWanted] = useState<boolean | null>(null);
   const [wasOpen, setWasOpen] = useState(drawn);
   // the Copy sheet over the rail (Trending): kept across the arrows, closed with the lightbox
   const [sheet, setSheet] = useState(false);
@@ -265,7 +268,7 @@ export default function Lightbox({
   if (drawn !== wasOpen) {
     setWasOpen(drawn);
     if (!drawn) {
-      setCompareWanted(false);
+      setCompareWanted(null);
       setSheet(false);
       setRawWanted(false);
       setOrigWanted(false);
@@ -308,7 +311,7 @@ export default function Lightbox({
   const making = useMaking(item, variant === "trending", characterHint);
   const sheetOn = sheet && !!making.reel;
   const source = item && variant !== "trending" ? compareSourceOf(item) : null;
-  const cmp = compareWanted && !!source;
+  const cmp = compareOnOf(compareWanted, item, !!source);
   // the feed variant's Raw toggle, on an item with a raw only; `view` = what the stage, Download and Details show
   const hasRaw = variant === "feed" && !!item?.raw;
   const rawOn = rawWanted && hasRaw;

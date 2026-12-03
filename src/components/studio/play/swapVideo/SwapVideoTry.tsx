@@ -82,8 +82,9 @@ function VideoRow({ s, on, onPick, more }: { s: VideoStep; on: boolean; onPick: 
 /** the video on the stage (12-02, the owner: "in the final step i wanna see the video side by side with original"): the
  *  original reel on the left, the new video on the right, the same height, playing together — the new video leads, the
  *  original follows its time (and starts over with it); ▶ with the time played and the length plays / pauses both, a 2 px
- *  line under each; a click on either opens THE lightbox (LB1). On a phone the two stay side by side, each half the width.
- *  No original (an old try): the new video alone, as before. */
+ *  line under each; a click on either opens THE lightbox (LB1) on the new video, the two side by side there too (SB1: the
+ *  owner, 12-03: "when i click on lightbox we dont have side by side anymore"). On a phone the two stay side by side, each
+ *  half the width. No original (an old try): the new video alone, as before. */
 function VideoStage({ url, original, seconds, onZoom }: { url: string; original: string | null; seconds: number | null; onZoom?: (url: string) => void }) {
   const ref = useRef<HTMLVideoElement>(null);
   const orig = useRef<HTMLVideoElement>(null);
@@ -113,7 +114,7 @@ function VideoStage({ url, original, seconds, onZoom }: { url: string; original:
     <div className={`st-fit${original ? " csv-pair" : ""}`}>
       {original ? (
         <span className="bp-media st-true vid csv-play" style={{ "--ar": String(9 / 16) } as CSSProperties}>
-          <video ref={orig} src={original} muted playsInline preload="auto" {...(onZoom ? zoomProps(() => onZoom(original), "The original reel") : { onClick: toggle })} />
+          <video ref={orig} src={original} muted playsInline preload="auto" {...(onZoom ? zoomProps(() => onZoom(url), "The original and the video, side by side") : { onClick: toggle })} />
           <span className="cs-tag csv-side">Original</span>
           {line}
         </span>

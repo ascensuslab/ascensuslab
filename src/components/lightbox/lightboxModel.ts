@@ -73,6 +73,12 @@ export type LbItem = {
   post?: { id: string; index: number; of: number };
   /** a character's reference picture (her slot or her extra) — see LbReference; absent = any other picture or video */
   reference?: LbReference;
+  /** SB1: the page shows this output beside its original — the Studio's Character swap · video, the reel and the new
+   *  video (the owner, 12-03: "here we have side by side, but when i click on lightbox we dont have side by side
+   *  anymore"). Side by side opens on it until the viewer turns it off, and the two go round together as on the page:
+   *  the output loops, the original starts over with it (the new video is the reel's first seconds). Needs an original
+   *  (compareSourceOf); absent = Side by side only on the viewer's c. */
+  pair?: true;
 };
 
 /** the phone (i) sheet's actions on a reference, each the page's handler bound to that picture; absent = not offered
@@ -208,6 +214,11 @@ export function compareSourceOf(item: Pick<LbItem, "video" | "sources">): LbSour
   const s = item.sources.find((x) => (item.video ? x.video === true : !x.video) && !!x.url);
   return s && isOwnStorageUrl(s.url) ? s : null;
 }
+
+/** SB1: is Side by side drawn — `wanted` = the viewer's choice while the lightbox stays open (c, the button), null = none
+ *  yet: then the item's own `pair` decides (the Studio's video swap opens on its pair). Never without an original. */
+export const compareOnOf = (wanted: boolean | null, item: Pick<LbItem, "pair"> | undefined, hasSource: boolean): boolean =>
+  hasSource && (wanted ?? !!item?.pair);
 
 /** The tag's short name for the original: its file's name without the folder, the query or the extension
  *  ("…/uploads/u/1790457200795-e3b258df.mp4" → "1790457200795-e3b258df"); the tag ellipsises a long one. */

@@ -12,8 +12,11 @@
 //     track follow the OUTPUT, its word reads "Together" while linked, "Separate" once unlinked. ▶ there re-links them
 //     and plays both from where they are — the original re-synced to the output — or both from 0 when either has ended.
 //   - While linked: the original follows the output — on play, on pause, on every seek, and every 2 s while playing.
-//     Neither loops. The original past its end rests paused on its last frame while the output goes on; the output
-//     ending first leaves the original going on.
+//     Neither loops (a pair's output does: SB1 below). The original past its end rests paused on its last frame while
+//     the output goes on; the output ending first leaves the original going on.
+//   - SB1 · a pair (LbItem.pair — the Studio's video swap, whose new video is the reel's first seconds): they go round
+//     together as on the Studio's stage — the output loops and, while linked, the original starts over with it (on the
+//     output's seek back to 0, and on its time jumping back, in case a browser loops without a seek event).
 //   - Pictures: the same two-up with the two files (the originals, never thumbs), no controls, no bar.
 // Nothing is re-encoded: each video plays its own file from our storage (compareSourceOf only admits own-storage URLs);
 // the original's still is `<url>.poster.jpg` (posterUrlOf — never a probe of the mp4).
@@ -104,6 +107,9 @@ export default function ComparePair({ item, source, phone = false, maxH, startAt
   const [flip, setFlip] = useState(false);
   // paused until the media says it plays (the output autoplays; the original follows it)
   const [out, setOut] = useState<Clock>({ t: 0, len: item.seconds, paused: true, muted: false });
+  // SB1: a pair loops (the output's own loop; the original follows it round) — the output's last time, to see the wrap
+  const loop = !!item.pair;
+  const lastOut = useRef(0);
   const [org, setOrg] = useState<Clock>({ t: 0, len: 0, paused: true, muted: true });
   // linked: the original follows the output. The ref is what the media events read (they fire between renders).
   const [linked, setLinkedState] = useState(true);
@@ -307,9 +313,17 @@ export default function ComparePair({ item, source, phone = false, maxH, startAt
             src={item.url}
             poster={item.poster ?? posterUrlOf(item.url) ?? undefined}
             autoPlay
+            loop={loop}
             playsInline
             onClick={() => ownToggle("out")}
             {...outEv}
+            onTimeUpdate={(e) => {
+              outEv.onTimeUpdate(e);
+              // SB1: the output went round (its time jumped back) — the linked original starts over with it
+              const t = e.currentTarget.currentTime;
+              if (loop && t < lastOut.current - 0.5) follow(0);
+              lastOut.current = t;
+            }}
             onLoadedMetadata={(e) => {
               const v = e.currentTarget;
               if (Number.isFinite(v.duration)) {

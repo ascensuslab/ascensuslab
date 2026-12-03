@@ -20,7 +20,9 @@
 //       first own-storage picture, else none), the words, the top bar's button + the keys hint only with an original
 //       (never on Trending), off on open; ComparePair's markup (two players — the original muted, the output with the
 //       sound — each with its own controls, the tags, "⇄ Swap sides", the shared "Together" bar; pictures: two files, no
-//       bar); the link rules (Daniel 2026-10-13 ~07:40: togetherStartOf, followOf, linkWordOf); the phone's action bar
+//       bar); the link rules (Daniel 2026-10-13 ~07:40: togetherStartOf, followOf, linkWordOf); the phone's action bar.
+//       SB1 (2026-12-03): a pair (LbItem.pair — the Studio's video swap) opens Side by side until the viewer's c / button
+//       (compareOnOf), and its output loops (the original follows it round); every other item as before (off, no loop)
 //   (o) OS1 (2026-10-19): the lightbox's "Open in the Studio" on the three REAL rows (scripts/fixtures/studio/): present for the
 //       Qwen swap, the Wan workflow row and the old Wan bar row (their addresses), hidden for an upscale; the rail's row
 //       (desktop, under Open workflow) and the phone details sheet's; never on Trending
@@ -152,7 +154,7 @@ import { TEAM_COPY, whoRowOf } from "@/lib/team";
 import LightboxMod from "@/components/lightbox/Lightbox";
 import PhoneLightboxMod from "@/components/lightbox/PhoneLightbox";
 import ComparePairMod from "@/components/lightbox/ComparePair";
-import { LB_COPY, compareHeightOf, compareSourceOf, followOf, lbShownOf, linkWordOf, lutText, shortNameOf, togetherStartOf, withLutKey, type LbItem } from "@/components/lightbox/lightboxModel";
+import { LB_COPY, compareHeightOf, compareOnOf, compareSourceOf, followOf, lbShownOf, linkWordOf, lutText, shortNameOf, togetherStartOf, withLutKey, type LbItem } from "@/components/lightbox/lightboxModel";
 import { rawSwapImages, rowToJob, type GenRow, type Job } from "@/lib/jobs";
 import { readFileSync } from "node:fs";
 import type { CharacterWithAssets } from "@/lib/characters";
@@ -673,6 +675,26 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("(m) phone: the action bar — Details · Side by side (✓ while on); the pair in the media area; none without an original", [
     abar(pOff), count(pOff, "data-compare"), abar(pOn), count(pOn, 'class="lb-cmp phone"'), count(pOn, "<video"), abar(pNone), count(pNone, "data-compare"),
   ], [["Details", "Side by side"], 0, ["Details", "Side by side ✓"], 1, 2, null, 0]);
+  // SB1 · a pair (the Studio's video swap: the reel and the new video) opens Side by side, and goes round together
+  check("(m) SB1 compareOnOf: nothing asked yet → the item's pair decides; the viewer's choice wins while open; never without an original", [
+    compareOnOf(null, { pair: true }, true), compareOnOf(null, {}, true), compareOnOf(null, undefined, true), compareOnOf(false, { pair: true }, true),
+    compareOnOf(true, {}, true), compareOnOf(true, { pair: true }, false), compareOnOf(null, { pair: true }, false),
+  ], [true, false, false, false, true, false, false]);
+  const pairItem = vid(1, { pair: true });
+  const pairBox = renderToStaticMarkup(h(Lightbox, { items: [pairItem, noUrl], openKey: "k1", onOpen: () => {} }));
+  const pairTop = top(pairBox);
+  check("(m) SB1 a pair opens Side by side: the button on (aria-pressed), the pair drawn (two players, one shared bar), the keys with c", [
+    count(pairTop, "lb-sbs on"), count(pairTop.match(/<button [^>]*data-sbs[^>]*>/)?.[0] ?? "", 'aria-pressed="true"'), count(pairBox, "data-compare"), count(pairBox, "<video"),
+    count(pairBox, 'class="lb-shared"'), count(pairTop, ">← → · i · c · esc<"),
+  ], [1, 1, 1, 2, 1, 1]);
+  const pairVids = [...renderToStaticMarkup(h(ComparePair, { item: pairItem, source: compareSourceOf(pairItem)!, maxH: compareHeightOf(9 / 16) })).matchAll(/<video [^>]*>/g)].map((m) => m[0]);
+  check("(m) SB1 a pair goes round: the output loops (the original follows it — no loop of its own); a plain item's pair: neither loops", [
+    pairVids.map((v) => / loop=""/.test(v)), vids.map((v) => / loop=""/.test(v)),
+  ], [[false, true], [false, false]]);
+  const pairNone = renderToStaticMarkup(h(Lightbox, { items: [pairItem, { ...noUrl, pair: true }], openKey: "k7", onOpen: () => {} }));
+  check("(m) SB1 a pair needs its original: one whose original has no file stays single (no button, no pair)", [count(pairNone, "data-sbs"), count(pairNone, "data-compare"), count(pairNone, "<video")], [0, 0, 1]);
+  const pairPhone = renderToStaticMarkup(h(PhoneLightbox, { items: [pairItem], index: 0, onOpen: () => {}, onCompare: () => {}, compare: compareOnOf(null, pairItem, true) }));
+  check("(m) SB1 the phone: the pair in the media area, Side by side ✓", [count(pairPhone, 'class="lb-cmp phone"'), abar(pairPhone)], [1, ["Details", "Side by side ✓"]]);
 }
 
 // ── (o) Open in the Studio (OS1) ─────────────────────────────────────────────────────────────────────────────────
