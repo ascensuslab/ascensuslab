@@ -1204,7 +1204,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   const gone = await S.deleteFolder(m3, U, isa1.id, true);
   check("(o) CF1 her folder can't be deleted or moved under another while she is there; once she is gone it deletes as any folder", [refused, moved, gone.folders], [M.SAVED_ERR.herFolderDelete("Isabel"), M.SAVED_ERR.herFolderTop("Isabel"), 2]);
 
-  // the picker's start folder (savedView: homeAtOf / homeOpenOf / withHomeRow)
+  // the picker's start folder (savedView: homeAtOf / homeOpenOf)
   const fr = (id: string, parent: string | null, name: string, sort = 0): import("@/lib/saved/model").SavedFolderRow => ({ id, parent_id: parent, name, sort, created_at: "" });
   const tree = M.buildTree([fr("a", null, "Anna"), fr("ab", "a", "best"), fr("z", null, "Zoe", 1), fr("d1", "z", "x"), fr("d2", "d1", "y"), fr("d3", "d2", "w")], []);
   const at = (p: string | null) => V.homeAtOf(tree, p);
@@ -1212,17 +1212,6 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     { id: "ab", parent: "ab", rest: [] }, { id: null, parent: "a", rest: ["Generations"] }, { id: null, parent: null, rest: ["Isa", "Generations"] }, null, null,
   ]);
   check("(o) homeOpenOf: the branch to open — a folder that is there: its ancestors; not there: the deepest that is and its ancestors", [V.homeOpenOf(tree, at("Anna/best")), V.homeOpenOf(tree, at("Anna/Generations")), V.homeOpenOf(tree, at("Zoe/x/y/Generations")), V.homeOpenOf(tree, at("Isa/Generations"))], [["a"], ["a"], ["z", "d1", "d2"], []]);
-  const shown = (rows: import("@/components/saved/savedView").PickerRow[]) => rows.map((r) => `${r.id === V.HOME_ROW ? "+" : ""}${r.name}@${r.level}`);
-  const openA = V.pickerRowsOf(tree, { open: new Set(["a"]) });
-  check("(o) withHomeRow: not there → a row where it would go (the deepest folder's first child; none → the very top, its names joined); left out while searching, when its folder is closed away, past the depth cap, or when it is there", [
-    shown(V.withHomeRow(openA, at("Anna/Generations"), "Anna/Generations", false)), shown(V.withHomeRow(openA, at("Isa/Generations"), "Isa/Generations", false)),
-    shown(V.withHomeRow(openA, at("Anna/Generations"), "Anna/Generations", true)), shown(V.withHomeRow(V.pickerRowsOf(tree, { open: new Set() }), at("Zoe/x/Generations"), "Zoe/x/Generations", false)),
-    shown(V.withHomeRow(V.pickerRowsOf(tree, { open: new Set(["z", "d1", "d2"]) }), at("Zoe/x/y/w/G"), "Zoe/x/y/w/G", false)).includes("+G@5"), shown(V.withHomeRow(openA, at("Anna/best"), "Anna/best", false)),
-  ], [
-    ["Anna@1", "+Generations@2", "best@2", "Zoe@1"], ["+Isa / Generations@1", "Anna@1", "best@2", "Zoe@1"], ["Anna@1", "best@2", "Zoe@1"], ["Anna@1", "Zoe@1"], false, ["Anna@1", "best@2", "Zoe@1"],
-  ]);
-
-  // the wiring: the Studio's Save opens THE picker; the picker makes a missing start folder on Save, then saves into it
   const { readFileSync } = await import("node:fs");
   const src = (f: string) => readFileSync(f, "utf8");
   const tries = src("src/components/studio/play/session/SaveTries.tsx");
@@ -1232,10 +1221,9 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     /const found = await findSavedOutputs\(urls\);/.test(tries), /<SavePicker mode=\{\{ kind: "save", ids: \[\], characterId: null, outputs: open\.found\.rows, home: open\.found\.home \}\}/.test(tries), /createPortal\(/.test(tries),
     /saving\.save\(pickedFiles\.map\(\(f\) => f\.url\), e\.currentTarget\.getBoundingClientRect\(\)\)/.test(page), /\{saving\.picker\}/.test(page),
   ], [true, true, true, true, true]);
-  check("(o) the picker: picked as it opens (the start folder — HOME while it is not there), made on Save, then the save into it; the row marked New", [
-    /const sel = picked === undefined \? \(homeAt \? \(homeAt\.id \?\? HOME\) : null\) : picked;/.test(pick), /const to = sel === HOME \? await makeHome\(\) : sel!;/.test(pick),
-    /for \(const name of homeAt!\.rest\) parent = \(await createSavedFolder\(name, parent\)\)\.id;/.test(pick), /\{r\.id === HOME \? \(/.test(pick),
-  ], [true, true, true, true]);
+  check("(o) SP3 the picker: the start folder picked only when it is there; nothing is made from the picker (no New row, no New folder)", [
+    /const sel = picked === undefined \? \(homeAt\?\.id \?\? null\) : picked;/.test(pick), /createSavedFolder|withHomeRow|HOME_ROW|data-new-folder|makeHome/.test(pick),
+  ], [true, false]);
   // SC1 (2026-12-03, the owner: Select on a try in Sessions "crashes the website"): the picked tries' files are read while
   // the page draws (pickedFiles → filesOf), and a Character swap / Describe & generate try reads swapTiles — declared
   // further down, so picking one threw "Cannot access … before initialization". Everything filesOf reads comes first.

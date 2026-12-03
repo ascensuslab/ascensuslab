@@ -574,7 +574,7 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   void sel;
   const tb = strip(renderToStaticMarkup(h(ToolsTrending, { n: 1, ids: qRows[0].item.id, onSave: noop, onDownload: noop, busy: false })));
   check("(m) the set bar: Save to a collection first in the tools pill, then Download, Copy ids", [...tb.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]), ["Save to a collection", "Download 1 original", "Copy 1 id"]);
-  check("(m) Save to… disabled with nothing selected (SetButtons — the Feed's)", /aria-disabled="true"[^>]*data-set-save="true">Save to…/.test(renderToStaticMarkup(h(SB.SetSaveButton, { n: 0, onClick: noop }))), true);
+  check("(m) Save to… disabled with nothing selected (SetButtons — the Feed's)", /aria-disabled="true"[^>]*data-set-save="true"><svg[\s\S]*?<\/svg>Save to…/.test(renderToStaticMarkup(h(SB.SetSaveButton, { n: 0, onClick: noop }))), true);
   const pbar = strip(renderToStaticMarkup(h(ToolsTrending, { phone: true, n: 2, ids: "a\nb", onSave: noop, onDownload: noop, busy: false })));
   check("(m) the phone's Save to a collection: a 44 × 48 icon, labelled", /<button type="button" class="sec" aria-label="Save to a collection" title="Save to a collection" aria-disabled="false" data-set-save="true">/.test(pbar), true);
   const mv = strip(renderToStaticMarkup(h(SB.SetMoveButtons, { n: 2, onMove: noop, onRemove: noop })));
@@ -584,9 +584,9 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   // SR3 repin: Saved's phone tools leave Copy ids out (ToolsSaved — (r) pins it)
   // the picker (the phone sheet renders on the server; the desktop popover is portalled — nothing before the browser)
   const pk = renderToStaticMarkup(h(SP.default, { mode: { kind: "save", ids: ["-100:20"], characterId: null }, anchor: null, phone: true, onClose: noop, onDone: noop }));
-  check("(m) the picker (phone): 'Save to' sheet, the search 'Find a folder', New folder…, Save (disabled until a folder is picked), no price", [
+  check("(m) the picker (phone): 'Save to' sheet, the search 'Find a folder', no New folder (SP3: folders are made in Saved), Save (disabled until a folder is picked), no price", [
     /<section class="hl-sheet tall" aria-label="Save to">/.test(pk), /placeholder="Find a folder"/.test(pk), />New folder…<\/button>/.test(pk), /aria-disabled="true" data-picker-go="true">Save<\/button>/.test(pk), /\$/.test(pk),
-  ], [true, true, true, true, false]);
+  ], [true, true, false, true, false]);
   const pm = renderToStaticMarkup(h(SP.default, { mode: { kind: "move", groups: [{ from: "f1", ids: ["-100:20"] }] }, anchor: null, phone: true, onClose: noop, onDone: noop }));
   check("(m) the picker (move): 'Move to', 'Move here'", [/aria-label="Move to"/.test(pm), />Move here<\/button>/.test(pm)], [true, true]);
   check("(m) the desktop picker renders nothing on the server (portalled in the browser)", renderToStaticMarkup(h(SP.default, { mode: { kind: "save", ids: ["x"], characterId: null }, anchor: null, phone: false, onClose: noop, onDone: noop })), "");

@@ -2,26 +2,29 @@
 
 // Save to… / Move to… — the folder picker: a compact popover portalled to <body> (the phone: a tall sheet). Nothing is
 // spent. Parts: head (+ the count) · "Find a folder" search (a match shows with its ancestors) · the tree (a folder
-// already holding every item shows "Already here" and can't be picked) · New folder… inline (nested under the highlighted
-// folder, top level at the depth cap) · foot (the server's refusal · Cancel · Save / Move here).
+// already holding every item shows "Already here" and can't be picked) · foot (the server's refusal · Cancel · Save /
+// Move here). SP3 (2026-12-03 — the owner: "if we ever want to make a new folder, we're just going to go there and make a
+// new folder. When we want to save, just display the folders we already have"): no New folder here; folders are made in
+// Saved.
 // Modes: "save" (ids + the For character) · "move" (ids from a folder) · "folder" (a folder moved: + Top level; it and
 // its subfolders can't take it). A save / move may carry `outputs` (the user's own generation rows). A save from a post's
 // slide gets a This picture · Whole post switch; the ids follow it (`<id>#<n>` or `<id>`).
 // A save may name a `home` (SS3, 2026-12-03 — the Studio's "<her folder>/Generations", a path): picked when the picker
-// opens, its branch open; not there yet, it shows where it would go (marked New, the depth cap kept) and is made on Save.
+// opens, its branch open — only when it is there (SP3: a missing one is never offered nor made; its deepest existing
+// folder's branch opens, nothing picked).
 // CF1 (2026-12-03): the start folder's top folder (her folder) is shown first.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import Sheet from "@/components/shell/Sheet";
 import { Seg } from "@/components/trending/TrendingFilter";
-import { SAVED_COPY, findNode, pictureRef, type SavedFolderNode } from "@/lib/saved/model";
-import { HOME_ROW as HOME, canNest, homeAtOf, homeOpenOf, leadFirst, pickerRowsOf, withHomeRow } from "@/components/saved/savedView";
-import { createSavedFolder, moveSavedFolder, moveSavedItems, readHolding, saveOutputsToFolder, saveToFolder, useSavedTree } from "@/components/saved/useSaved";
+import { SAVED_COPY, pictureRef, type SavedFolderNode } from "@/lib/saved/model";
+import { homeAtOf, homeOpenOf, leadFirst, pickerRowsOf } from "@/components/saved/savedView";
+import { moveSavedFolder, moveSavedItems, readHolding, saveOutputsToFolder, saveToFolder, useSavedTree } from "@/components/saved/useSaved";
 
 /** move: the reels grouped by the folder each leaves; `outputs` = the user's own generation rows (beside or instead of
 *  `ids`); `slide` = a save from a post's slide (post id + 0-based picture index) — the switch decides the ids (`ids` is
-*  then ignored); `home` = the folder a save starts on, as a path (made on Save when it is not there) */
+*  then ignored); `home` = the folder a save starts on, as a path (picked when it is there — SP3: never made) */
 export type PickerMode =
   | { kind: "save"; ids: string[]; characterId: string | null; outputs?: string[]; slide?: { post: string; index: number }; home?: string }
   | { kind: "move"; groups: { from: string; ids: string[]; outputs?: string[] }[] }
@@ -114,10 +117,8 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
   // the holding read for the ids it was asked for (the switch changes them — a stale read never shows)
   const [held, setHeld] = useState<{ key: string; h: Record<string, number> }>({ key: "", h: {} });
   const holding = held.key === idsKey ? held.h : {};
-  const [naming, setNaming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const field = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (idsKey === "|") return;
@@ -135,12 +136,11 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       e.preventDefault();
       e.stopPropagation();
-      if (naming !== null) setNaming(null);
-      else onClose();
+      onClose();
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [naming, onClose]);
+  }, [onClose]);
 
   // SS3: the start folder — `id` when it is there, else the deepest folder that is (`parent`) and the names below it.
   // CF1: her folder (the start folder's top) leads the tree
@@ -149,13 +149,13 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
   const homeAt = useMemo(() => (t.folders ? homeAtOf(tree, home) : null), [t.folders, tree, home]);
   const homeOpen = useMemo<ReadonlySet<string>>(() => new Set(homeOpenOf(tree, homeAt)), [tree, homeAt]);
   const open = opened ?? homeOpen;
-  const sel = picked === undefined ? (homeAt ? (homeAt.id ?? HOME) : null) : picked;
+  // SP3 (2026-12-03 — the owner: "when we want to save, just display the folders we already have"): the start folder is
+  // picked only when it is there; a missing one is never offered (no New row, no folder made on Save)
+  const sel = picked === undefined ? (homeAt?.id ?? null) : picked;
   // the moved items' own folder is "already here" for a move
   const one = mode.kind === "move" && mode.groups.length === 1 ? mode.groups[0].from : null;
   const hold = one ? { ...holding, [one]: Math.max(holding[one] ?? 0, n) } : holding;
-  // the start folder not there yet: a row where it would go, marked New
-  const rows = withHomeRow(pickerRowsOf(tree, { q, open, holding: hold, n, exclude: mode.kind === "folder" ? mode.id : null }), homeAt, home ?? "", !!q.trim());
-  const selNode = sel && sel !== TOP && sel !== HOME ? findNode(tree, sel) : null;
+  const rows = pickerRowsOf(tree, { q, open, holding: hold, n, exclude: mode.kind === "folder" ? mode.id : null });
   const selRow = rows.find((r) => r.id === sel);
   const canAct = mode.kind === "folder" ? sel === TOP || (!!selRow && !selRow.disabled) : !!selRow && !selRow.already;
 
@@ -167,38 +167,13 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
       return n;
     });
 
-  const make = async () => {
-    const name = (naming ?? "").trim();
-    if (!name) return setNaming(null);
-    const parent = selNode && canNest(selNode) ? selNode.id : null;
-    setBusy(true);
-    setError(null);
-    try {
-      const r = await createSavedFolder(name, parent);
-      if (parent) setOpen((o) => new Set([...(o ?? homeOpen), parent]));
-      setSel(r.id);
-      setNaming(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  /** SS3: the start folder made — each missing name in turn, under the deepest folder that is there */
-  const makeHome = async (): Promise<string> => {
-    let parent = homeAt!.parent;
-    for (const name of homeAt!.rest) parent = (await createSavedFolder(name, parent)).id;
-    return parent!;
-  };
-
   const act = async () => {
     if (!canAct || busy) return;
     setBusy(true);
     setError(null);
     try {
       if (mode.kind === "save") {
-        const to = sel === HOME ? await makeHome() : sel!;
+        const to = sel!;
         // the reels with the For character; the outputs with their own
         const a = ids.length ? await saveToFolder(to, ids, mode.characterId) : null;
         const b = outs.length ? await saveOutputsToFolder(to, outs) : null;
@@ -266,11 +241,7 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
             <button type="button" role="option" aria-selected={sel === r.id} aria-disabled={r.already || r.disabled || undefined} className="pk" onClick={() => !r.disabled && setSel(r.id)}>
               {r.her ? Glyph.person(phone ? 17 : 15) : Glyph.folder(phone ? 17 : 15)}
               <span className="nm">{r.name}</span>
-              {r.id === HOME ? (
-                <span className="nw" title={SAVED_COPY.homeNewTip}>
-                  {SAVED_COPY.homeNew}
-                </span>
-              ) : r.already ? (
+              {r.already ? (
                 <span className="al">
                   {Glyph.tick(11)}
                   {SAVED_COPY.already}
@@ -282,34 +253,6 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
           </div>
         ))}
         {t.folders && rows.length === 0 && q.trim() && <span className="em">{SAVED_COPY.emptyFilter}</span>}
-        {naming === null ? (
-          mode.kind !== "folder" && (
-            <button type="button" className="nf" onClick={() => (setNaming(""), setTimeout(() => field.current?.focus(), 0))} data-new-folder>
-              {Glyph.plus(phone ? 15 : 13)}
-              {SAVED_COPY.newFolderPicker}
-              {selNode && canNest(selNode) && <span className="in">{`in ${selNode.name}`}</span>}
-            </button>
-          )
-        ) : (
-          <label className="nf field">
-            {Glyph.plus(phone ? 15 : 13)}
-            <input
-              ref={field}
-              value={naming}
-              placeholder={SAVED_COPY.newFolderField}
-              aria-label={SAVED_COPY.newFolderField}
-              maxLength={80}
-              onChange={(e) => setNaming(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  void make();
-                }
-              }}
-              data-new-folder-field
-            />
-          </label>
-        )}
       </div>
       <div className="ft">
         <span className="er" role={error ? "alert" : undefined}>

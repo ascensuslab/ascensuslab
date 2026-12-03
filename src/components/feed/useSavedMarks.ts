@@ -127,8 +127,8 @@ export function savedTagOf(paths: readonly string[], again = false): TileTagValu
 }
 
 /** the quick save's start folder (see the header): the output's character → "<her folder>/Generations" — CF1: the
- *  top-level folder linked to her (saved_folders.character_id), else (not made yet: the picker makes it on Save) her
- *  name as her folder would be named; no character → "Generations". `tree` = the Saved tree's top level. */
+ *  top-level folder linked to her (saved_folders.character_id), else her name as her folder would be named (picked only
+ *  when it is there — SP3); no character → "Generations". `tree` = the Saved tree's top level. */
 export function quickSaveHomeOf(job: Pick<Job, "characterId" | "params">, characters: readonly { id: string; name: string }[], tree: readonly Pick<SavedFolderNode, "name" | "character_id">[]): string {
   const c = rowCharacterOf({ character_id: job.characterId ?? null, params: job.params ?? null });
   if (!c) return generationsPathOf(null);

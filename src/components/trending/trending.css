@@ -160,15 +160,20 @@
 .tr-tile:not(.tr-hl *) img{-webkit-user-drag:none}
 
 /* the set bar: the right end of header row 1, gap 12 (§2) — while the sheet is open, `{n} selected` alone, left of it */
-.tr-setbar{margin-left:auto;display:flex;align-items:center;gap:12px;flex:none;font-size:12.5px}
+.tr-setbar{margin-left:auto;display:flex;align-items:center;gap:8px;flex:none;font-size:12.5px}
 .tr-h1.sheet{padding-right:456px}
 .tr-setbar .n{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
-.tr-setbar .ln{appearance:none;border:0;padding:0;background:transparent;font-size:12.5px;color:var(--m-mute);text-decoration:underline;text-underline-offset:2px;
-  cursor:pointer;white-space:nowrap;font-variant-numeric:tabular-nums}
-.tr-root .tr-setbar .ln{color:var(--m-mute)}
-.tr-setbar .ln:hover{color:var(--m-ink)}
+/* SB1 (2026-12-03 — the owner: "underlined items that are not actually buttons … make them actual buttons, maybe an icon"):
+   the bar's other verbs (Select all · Clear · Save to… · Move to… · Remove) are buttons beside the black ones — 30 high,
+   radius 6, the pill's glass + edge ring (.tr-pill), an icon, ink words */
+.tr-setbar .ln{appearance:none;height:30px;flex:none;box-sizing:border-box;padding:0 10px 0 9px;border:0;border-radius:6px;background:var(--m-glass-2);
+  box-shadow:inset 0 0 0 1px var(--m-edge-2);color:var(--m-ink);font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:6px;
+  cursor:pointer;white-space:nowrap;font-variant-numeric:tabular-nums;text-decoration:none}
+.tr-root .tr-setbar .ln{color:var(--m-ink)}
+.tr-setbar .ln svg{flex:none}
+.tr-setbar .ln:hover{background:var(--m-glass-3)}
 .tr-setbar .ln[aria-disabled="true"]{opacity:.4;cursor:default}
-.tr-setbar .ln[aria-disabled="true"]:hover{color:var(--m-mute)}
+.tr-setbar .ln[aria-disabled="true"]:hover{background:var(--m-glass-2)}
 .tr-root .tr-copyset{appearance:none;height:30px;flex:none;padding:0 10px 0 11px;border:0;border-radius:6px;background:var(--m-btn);color:var(--m-on-btn);
   font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:7px;cursor:pointer;white-space:nowrap}
 .tr-copyset .p{font-size:11.5px;font-weight:500;opacity:.65;font-variant-numeric:tabular-nums}

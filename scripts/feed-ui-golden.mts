@@ -1880,8 +1880,8 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     /aria-label="Zipping…"/.test(renderToStaticMarkup(h(SB.PhoneSetDownloadButton, { n: 3, busy: true, label: "Download 3", onClick: noop }))),
   ], [true, true]);
   const mvd = renderToStaticMarkup(h(SB.SetMoveButtons, { n: 2, onMove: noop, onRemove: noop, onDownload: noop }));
-  check("(x) Saved: Move to… · Remove · Download (the third underlined verb); without onDownload as before", [
-    [...mvd.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]), /class="ln" aria-disabled="false" title="A zip of the originals, 50 files at a time" data-set-download="true">Download</.test(mvd),
+  check("(x) Saved: Move to… · Remove · Download (SB1: each a button with its icon); without onDownload as before", [
+    [...mvd.matchAll(/<\/svg>([^<]*)<\/button>/g)].map((m) => m[1]), /class="ln" aria-disabled="false" title="A zip of the originals, 50 files at a time" data-set-download="true"><svg[^>]*><path[^>]*><\/path><\/svg>Download</.test(mvd),
     count(renderToStaticMarkup(h(SB.SetMoveButtons, { n: 2, onMove: noop, onRemove: noop })), "data-set-download"),
   ], [["Move to…", "Remove", "Download"], true, 0]);
   const pmv = renderToStaticMarkup(h(SB.PhoneSetMoveButtons, { n: 2, onMove: noop, onRemove: noop, onDownload: noop }));

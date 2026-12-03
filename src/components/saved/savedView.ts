@@ -78,19 +78,6 @@ export function homeOpenOf(tree: readonly SavedFolderNode[], at: HomeAt | null):
   if (at.id) return ancestorsOf(tree, at.id);
   return at.parent ? [...ancestorsOf(tree, at.parent), at.parent] : [];
 }
-/** the start folder's row while it is not there: its id, then the picker's rows with it where it would go — the deepest
- *  folder there's first child (none → the very top), its missing names as its name ("Isa / Generations"). Left out while
- *  searching, when that folder is not shown, or past the depth cap. */
-export const HOME_ROW = "__home__";
-export function withHomeRow(rows: readonly PickerRow[], at: HomeAt | null, path: string, searching: boolean): PickerRow[] {
-  if (!at || at.id || !at.rest.length || searching) return [...rows];
-  const under = at.parent ? rows.findIndex((r) => r.id === at.parent) : -1;
-  if (at.parent && under < 0) return [...rows];
-  const level = (under >= 0 ? rows[under].level : 0) + 1;
-  if (level - 1 + at.rest.length > MAX_DEPTH) return [...rows];
-  const row: PickerRow = { id: HOME_ROW, name: at.rest.join(PATH_SHOWN), path, level, count: 0, kids: false, open: false, already: false, disabled: false };
-  return [...rows.slice(0, under + 1), row, ...rows.slice(under + 1)];
-}
 
 /** a set's For character: the one every reel shares, else the hint (the page's Character), else none */
 export function saveCharacterOf(chars: readonly (string | null | undefined)[], hint: string | null): string | null {
