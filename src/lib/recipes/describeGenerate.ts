@@ -48,6 +48,7 @@ export const describeGenerate: Recipe = {
   name: "Describe & generate",
   settings: SETTINGS,
   outline: { slug: DESCRIBE_SLUG, version: DESCRIBE_VERSION },
+  finals: ["swaps"],
   async run({ input, node, code, map, skip }) {
     const place = input("place");
     const refs = strs(input("refs")).slice(0, DESCRIBE_MAX_REFS);

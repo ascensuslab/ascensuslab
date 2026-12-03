@@ -29,9 +29,15 @@
 //   (characterRowsFilter), through the Feed's filters, merged like every read. The cursors are the RAW created_at strings
 //   (Postgres keeps microseconds; Job's ms would lose them) + the row's id (twins share a created_at: olderThanFilter; an
 //   older page is ordered by created_at, then id). Every read notes its oldest under its key (olderKey: hydrate/reread →
-//   `all|`, a kind backfill → `<kind>|` — ordered by created_at alone, so the next page starts AT that time); a key's
+//   `all|` — ordered by created_at alone, so the next page starts AT that time); a key's
 //   cursor falls back to its kind's, then to everything's (olderCursor). `olderOf` → "more" · "loading" · "done" (a page
 //   shorter than 100 = done). One page in flight per key. The snapshot keeps only the newest ≤ 100 rows.
+// - FG1 (2026-12-03, the owner: tiles "pop out after or in the middle … it reorders the whole feed"): ONE timeline. The
+//   mount read the newest 100 of everything AND, side by side, the newest 100 of each kind (video · swap · upscale ·
+//   carousel); each kind's answer landed whenever it came and filled rows in BELOW the newest 100, between each other —
+//   the lower feed reshuffled four times. The kind backfills are gone (no filter asks for a kind any more), and the Feed
+//   shows nothing older than `floorOf` — the oldest row its reads reached without a gap — so whatever lands later goes
+//   on top (new) or at the bottom (the next older page), never in between.
 // - Cadence: while a card is active the fallback poll ticks every FALLBACK_MS (12 s) and reads ONLY the active rows by id
 //   (jobs.ts activeRowIds: ≤ 40), one tick at a time. POST /api/reconcile rides the tick only every RECONCILE_MS (60 s in
 //   production). The newest-100 select runs on mount and as `reread` (refresh, window focus ≤ once per FALLBACK_MS) —
@@ -111,7 +117,7 @@ const readRows = (ids: string[]) =>
 
 // ── the snapshot (see the header) ────────────────────────────────────────────
 
-/** The kind backfill's filter (PostgREST or()) for the Video and the Image views: the bespoke rows of that kind, and
+/** A kind's filter (PostgREST or()) for the Video and the Image views: the bespoke rows of that kind, and
  *  the model runs of that kind — the feed's runs (jobs.ts isFeedRun). */
 export const FEED_BACKFILL = {
   video: "mode.in.(video,upscale),and(mode.eq.model,params->run->>kind.eq.video)",
@@ -127,7 +133,7 @@ type KindFilterable = {
   eq: (col: string, v: string) => KindFilterable;
   in: (col: string, v: string[]) => KindFilterable;
 };
-/** The kind backfill's shape on a select (hydrateFilter and loadOlder ask the same): video / swap → FEED_BACKFILL
+/** A kind's shape on a select (loadOlder's): video / swap → FEED_BACKFILL
  *  (`old` = the shape without model runs, for a PostgREST that refused the JSON path); upscale / carousel → that mode;
  *  images → everything not a video (NULL-safe); anything else → no kind clause. */
 export function feedKindShape<Q>(q: Q, kind: string | undefined, old = false): Q {
@@ -383,33 +389,6 @@ export function useJobsFeed(trashReady = false) {
   }, [jobs, liveAs, flushSnapshot]);
   useEffect(() => flushSnapshot, [flushSnapshot]);
 
-  // Kind-aware backfill: a gallery must not depend on the kind mix of the last HYDRATE_LIMIT rows — the first ask for a
-  // kind fetches the last HYDRATE_LIMIT rows OF THAT KIND and merges them in. mode='video' is stamped on every video row;
-  // images = everything else, NULL-safe. Kinds asked: "video", "swap", "upscale", "carousel" (one row per slide). The
-  // feed's model runs (jobs.ts isFeedRun) backfill with their kind (FEED_BACKFILL — a nested and() in PostgREST's or());
-  // a PostgREST that refuses the JSON path answers an error and the kind is asked again without model runs.
-  const hydratedKinds = useRef<Set<string>>(new Set());
-  const hydrateFilter = useCallback((f: string) => {
-    if (f !== "video" && f !== "images" && f !== "swap" && f !== "upscale" && f !== "carousel") return;
-    if (hydratedKinds.current.has(f)) return;
-    hydratedKinds.current.add(f);
-    (async () => {
-      const supabase = createClient();
-      const base = (trash: boolean) =>
-        feedFilter(supabase.from("generations").select(ROW_COLUMNS).is("archived_at", null).is("dismissed_at", null), trash)
-          .order("created_at", { ascending: false })
-          .limit(HYDRATE_LIMIT);
-      let res = await feedRead((trash) => feedKindShape(base(trash), f), trashReady);
-      // without model runs when the JSON path was refused
-      if (res.error && (f === "video" || f === "swap")) res = await feedRead((trash) => feedKindShape(base(trash), f, true), trashReady);
-      const rows = res.data;
-      if (rows?.length) {
-        noteRows(olderKey(f), rows as GenRow[]);
-        setJobs((prev) => mergeRows(prev, rows as GenRow[]));
-      }
-    })();
-  }, [trashReady, noteRows]);
-
   // The newest rows, read again and merged (refresh; the window's focus).
   const reread = useCallback(async () => {
     const supabase = createClient();
@@ -447,7 +426,7 @@ export function useJobsFeed(trashReady = false) {
             .limit(HYDRATE_LIMIT);
         };
         let res = await feedRead((trash) => page(trash, false), trashReady);
-        // without model runs when the JSON path was refused — as the kind backfill
+        // without model runs when the JSON path was refused
         if (res.error && (kind === "video" || kind === "swap")) res = await feedRead((trash) => page(trash, true), trashReady);
         if (res.error || !res.data) {
           setOlderOf(key, "more");
@@ -472,6 +451,10 @@ export function useJobsFeed(trashReady = false) {
     (kind?: OlderKind, characterId?: string): OlderState => older[olderKey(kind, characterId)] ?? (olderCursor(cursors, kind, characterId) ? "more" : "done"),
     [older, cursors],
   );
+  /** FG1: the oldest row the reads of (kind, character) reached without a gap — the Feed shows nothing below it, so a
+   *  row another read brought (a Realtime update of an old row, another filter's older page) never lands in the middle
+   *  of what is shown; the next older page lowers it. null = no read has answered yet. */
+  const floorOf = useCallback((kind?: OlderKind, characterId?: string): OlderCursor | null => olderCursor(cursors, kind, characterId), [cursors]);
 
   // Slow fallback while anything is active — covers local dev (no reachable webhook) and dropped Realtime connections:
   // the active rows by id every tick; the reconcile every RECONCILE_MS; one tick at a time.
@@ -612,5 +595,5 @@ export function useJobsFeed(trashReady = false) {
   }, []);
 
   // `jobs` = what the feed shows (the state, plus the snapshot until live); setJobs / patch act on the state
-  return { jobs: shown, setJobs, patch, hydrateFilter, clearFailed, dropRows, refresh, loadOlder, olderOf };
+  return { jobs: shown, setJobs, patch, clearFailed, dropRows, refresh, loadOlder, olderOf, floorOf };
 }

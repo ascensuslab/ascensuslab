@@ -53,6 +53,21 @@
 .fd-tile{container-type:inline-size}
 .fd-tile .fd-by{left:8px;bottom:6px;max-width:calc(100% - 16px);padding:0 5px}
 .fd-tile .fd-by.d{max-width:calc(100% - 50px)}
+/* SV1 (2026-12-03): saved — the same tag (.tr-sv) with the filled bookmark, top-right (the hover box / Select's checkbox
+   holds the top-left, the length and the name tag the foot): the first folder's path (+N), the tooltip every path. On
+   the desktop outside Select mode it is a button (the folder picker — save it somewhere else too). Unsaved: the quick
+   Save there instead — a 20 × 20 white square with the bookmark outline, fading in on hover / keyboard focus like the
+   hover box; never on a touch screen or the phone. */
+.fd-tile .fd-svd{left:auto;bottom:auto;top:7px;right:7px;max-width:calc(100% - 41px);margin:0;border:0;appearance:none;font-family:inherit;text-align:left}
+button.fd-svd{cursor:pointer}
+.fd-qsave{position:absolute;z-index:3;top:7px;right:7px;width:20px;height:20px;box-sizing:border-box;margin:0;padding:0;border:0;border-radius:3px;appearance:none;
+  background:rgba(255,255,255,.94);color:#111;box-shadow:0 1px 3px rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center;cursor:pointer;
+  opacity:0;transition:opacity 120ms ease-out}
+@media (hover:hover){.fd-tile:hover>.fd-qsave{opacity:1}}
+.fd-tile:focus-visible>.fd-qsave,.fd-qsave:focus-visible{opacity:1}
+.fd-qsave:focus-visible,button.fd-svd:focus-visible{outline:2px solid var(--m-ink);outline-offset:1px}
+@media (hover:none){.fd-qsave{display:none}}
+.fd-grid.phone .fd-qsave{display:none}
 
 /* FQ1 (2026-10-25): a queued card — a run with no row yet (feed/queuedRuns.ts): its input picture blurred as a running
    tile's and dimmed .45; none → the output's glyph (the Playground tile's) on the ground ("bare"); the foot line one
@@ -161,6 +176,7 @@
   .fd-dur{right:5px;bottom:4px;font-size:10.5px}
   .fd-tile .fd-by{left:5px;bottom:3px;max-width:calc(100% - 10px)}
   .fd-tile .fd-by.d{max-width:calc(100% - 40px)}
+  .fd-tile .fd-svd{top:5px;right:5px;max-width:calc(100% - 40px)}
   .fd-fail{left:6px;bottom:5px;font-size:11px}
   .fd-qline{left:6px;right:6px;bottom:5px;font-size:11px}
   .fd-tile.running .fd-media{filter:blur(10px) saturate(.6) brightness(.7)}
@@ -187,4 +203,6 @@
 }
 @container (max-width:83px){
   .fd-tile .fd-by{display:none}
+  /* SV1: the saved tag keeps its bookmark alone */
+  .fd-tile .fd-svd .nm{display:none}
 }

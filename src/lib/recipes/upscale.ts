@@ -19,6 +19,7 @@ export const upscale: Recipe = {
   name: "Upscale · BytePlus",
   settings: SETTINGS,
   outline: { slug: "upscale", version: 3 },
+  finals: ["upscale"],
   async run({ input, node, skip }) {
     const measure = await node("measure", { video: input("source"), maxSeconds: SETTINGS.maxSeconds });
     if (!on(measure.seconds)) {

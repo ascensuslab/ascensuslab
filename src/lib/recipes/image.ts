@@ -26,6 +26,7 @@ export const image: Recipe = {
   name: "Image · Qwen 2.1",
   settings: SETTINGS,
   outline: { slug: "image", version: 5 },
+  finals: ["swap"],
   async run({ input, node, code, skip }) {
     const who = await node("who", {
       characters: [{ characterId: input("characterId"), outfitId: input("outfitId"), refAssets: input("refAssets"), extras: input("extraAssets") }],

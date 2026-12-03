@@ -1,6 +1,6 @@
 "use client";
 
-// The Feed's data: the live jobs feed (useJobsFeed: the snapshot, Realtime, the swap poll, the backfills, the older
+// The Feed's data: the live jobs feed (useJobsFeed: the snapshot, Realtime, the swap poll, the older
 // pages — loadOlder / olderOf) and the user's characters (the tiles' names and faces). Nothing here generates.
 // The open runs (useQueuedRuns — the queued cards: a run with no row yet): a run that ends (done) or made its row
 // (`linked`) while no row of it is among the rows → the rows read again (useJobsFeed refresh, ≤ once per FALLBACK_MS),
@@ -14,7 +14,7 @@ import { useJobsFeed } from "@/components/feed/useJobsFeed";
 import { useQueuedRuns } from "@/components/feed/useQueuedRuns";
 import { feedRunOf } from "@/components/feed/jobsView";
 import { isOpenRun, type EndedRun, type QueuedState } from "@/components/feed/queuedRuns";
-import type { OlderKind, OlderState, OlderTarget } from "@/components/feed/olderRows";
+import type { OlderCursor, OlderKind, OlderState, OlderTarget } from "@/components/feed/olderRows";
 
 const hasRowOf = (jobs: readonly Job[], runId: string): boolean => jobs.some((j) => feedRunOf(j)?.runId === runId);
 
@@ -29,15 +29,9 @@ export function useFeedJobs(
   queued: QueuedState;
   loadOlder: (t?: OlderTarget) => Promise<boolean>;
   olderOf: (kind?: OlderKind, characterId?: string) => OlderState;
+  floorOf: (kind?: OlderKind, characterId?: string) => OlderCursor | null;
 } {
-  const { jobs, hydrateFilter, dropRows, refresh, loadOlder, olderOf } = useJobsFeed(trashReady);
-  // every kind the Feed shows: videos, swap images, upscales, carousel slides
-  useEffect(() => {
-    hydrateFilter("video");
-    hydrateFilter("swap");
-    hydrateFilter("upscale");
-    hydrateFilter("carousel");
-  }, [hydrateFilter]);
+  const { jobs, dropRows, refresh, loadOlder, olderOf, floorOf } = useJobsFeed(trashReady);
   const [characters, setCharacters] = useState<CharacterWithAssets[]>([]);
   // the characters: on mount and whenever the window gets focus (fetchCharacters' cache answers a fresh read on focus)
   useEffect(() => {
@@ -84,5 +78,5 @@ export function useFeedJobs(
   }, [missing, refreshSoon]);
 
   // rows moved to Trash leave the Feed at once (useJobsFeed dropRows)
-  return { jobs, characters, dropRows, queued, loadOlder, olderOf };
+  return { jobs, characters, dropRows, queued, loadOlder, olderOf, floorOf };
 }

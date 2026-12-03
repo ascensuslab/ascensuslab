@@ -263,7 +263,8 @@ export function swapHealDue(
 //   modelNameOf  — the model fact in product words ("Wan 3.0" — never show a model id: "wan3").
 
 /** A row's workflow stamp as the Feed reads it. */
-export type FeedRunStamp = { runId: string; itemIndex: number | null; tokenName: string | null };
+/** `final` (FG1): false = a step on the way (a depth map, a mask, a tool's try) — not a generation; null = stamped before FG1 */
+export type FeedRunStamp = { runId: string; itemIndex: number | null; tokenName: string | null; final: boolean | null };
 /** child run id → its batch's run id (the Feed reads them: workflow_runs.parent_run_id) */
 export type RunParents = ReadonlyMap<string, string>;
 
@@ -279,8 +280,12 @@ export function feedRunOf(j: { params?: unknown }): FeedRunStamp | null {
     runId: w.runId.toLowerCase(),
     itemIndex: typeof item === "number" && Number.isInteger(item) && item >= 0 ? item : null,
     tokenName: name || null,
+    final: typeof w.final === "boolean" ? w.final : null,
   };
 }
+
+/** FG1: a row a step on the way made (its stamp says `final: false`) — the Feed shows only final generations */
+export const isStepRow = (j: { params?: unknown }): boolean => feedRunOf(j)?.final === false;
 
 /** The run a row belongs to in the Feed: its batch's (a child run's, through `parents`), else its own; null = none. */
 export function runKeyOf(j: { params?: unknown }, parents?: RunParents): string | null {
