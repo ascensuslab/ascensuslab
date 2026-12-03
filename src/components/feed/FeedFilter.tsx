@@ -1,7 +1,8 @@
 "use client";
 
 // The Feed's filter popover and the phone's filter sheet.
-//   - FeedFilter (desktop): "Show" (a 30 px segmented control: track --m-sel, the active segment --m-glass-3 + 0 1px 2px
+//   - TY1 (2026-12-03): "Type" (Images · Videos) sits under Show — chips like Status on the desktop, toggles on the phone.
+//   - FeedFilter (desktop): "Show" (a 30 px segmented control, its four options each as wide as its words: track --m-sel, the active segment --m-glass-3 + 0 1px 2px
 //     rgba(0,0,0,.15)) · "Character" (32 px rows: 20 px avatar, name, count, ✓; several at once) · "Status" (28 px chips
 //     Finished / Running; on = --m-btn). It opens from the corner control's Filter (ViewTools FilterTool, with its count
 //     badge), ABOVE the control (filterPopStyle). A click outside and Esc close it (the page owns Esc). It renders beside
@@ -17,7 +18,7 @@ import type { CSSProperties } from "react";
 import Sheet from "@/components/shell/Sheet";
 import Segmented from "@/components/shell/Segmented";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
-import type { FeedOrder, FeedShape, FeedStatus, FilterCharacter } from "@/components/feed/feedItems";
+import type { FeedKind, FeedOrder, FeedShape, FeedStatus, FilterCharacter } from "@/components/feed/feedItems";
 
 /** Every string of the tools and the popover. */
 export const FILTER_COPY = {
@@ -29,6 +30,11 @@ export const FILTER_COPY = {
   show: "Show",
   character: "Character",
   status: "Status",
+  type: "Type",
+  kinds: [
+    ["image", "Images"],
+    ["video", "Videos"],
+  ] as readonly (readonly [FeedKind, string])[],
   orders: [
     ["all", "Everything"],
     ["run", "By run"],
@@ -55,9 +61,9 @@ export const FILTER_COPY = {
   closeFilter: "Close the filter",
 } as const;
 
-/** the filters that differ from the defaults (the corner Filter's badge): Show, Character, Status — one each */
-export const feedFilterCount = (order: FeedOrder, picked: ReadonlySet<string>, statuses: ReadonlySet<FeedStatus>): number =>
-  (order !== "all" ? 1 : 0) + (picked.size > 0 ? 1 : 0) + (statuses.size > 0 ? 1 : 0);
+/** the filters that differ from the defaults (the corner Filter's badge): Show, Type, Character, Status — one each */
+export const feedFilterCount = (order: FeedOrder, picked: ReadonlySet<string>, statuses: ReadonlySet<FeedStatus>, kinds: ReadonlySet<FeedKind> = new Set()): number =>
+  (order !== "all" ? 1 : 0) + (kinds.size > 0 ? 1 : 0) + (picked.size > 0 ? 1 : 0) + (statuses.size > 0 ? 1 : 0);
 
 export type FeedFilterProps = {
   order: FeedOrder;
@@ -65,7 +71,9 @@ export type FeedFilterProps = {
   /** the picked names, lower case */
   picked: ReadonlySet<string>;
   statuses: ReadonlySet<FeedStatus>;
+  kinds: ReadonlySet<FeedKind>;
   onOrder: (o: FeedOrder) => void;
+  onKind: (k: FeedKind) => void;
   onCharacter: (name: string) => void;
   onStatus: (s: FeedStatus) => void;
   onClose: () => void;
@@ -87,7 +95,7 @@ export function filterPopStyle(anchor: { right: number; top: number } | null, vi
   };
 }
 
-export default function FeedFilter({ order, characters, picked, statuses, onOrder, onCharacter, onStatus, onClose, anchor = null }: FeedFilterProps & { anchor?: { right: number; top: number } | null }) {
+export default function FeedFilter({ order, characters, picked, statuses, kinds, onOrder, onKind, onCharacter, onStatus, onClose, anchor = null }: FeedFilterProps & { anchor?: { right: number; top: number } | null }) {
   const at = filterPopStyle(anchor, typeof window === "undefined" ? 1440 : window.innerWidth, typeof window === "undefined" ? 900 : window.innerHeight);
   return (
     <div className="fd-filtwrap" onClick={onClose} data-feed-filter>
@@ -97,6 +105,16 @@ export default function FeedFilter({ order, characters, picked, statuses, onOrde
           <div className="seg" role="radiogroup" aria-label={FILTER_COPY.show}>
             {FILTER_COPY.orders.map(([key, label]) => (
               <button key={key} type="button" role="radio" aria-checked={order === key} className={order === key ? "on" : ""} onClick={() => onOrder(key)}>
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="grp">
+          <span className="lab">{FILTER_COPY.type}</span>
+          <div className="chips">
+            {FILTER_COPY.kinds.map(([key, label]) => (
+              <button key={key} type="button" aria-pressed={kinds.has(key)} className={kinds.has(key) ? "on" : ""} onClick={() => onKind(key)}>
                 {label}
               </button>
             ))}
@@ -142,12 +160,25 @@ export type FeedFilterSheetProps = FeedFilterProps;
 
 /** The phone's filter sheet (see the header). Display: a character / status is ON when nothing is picked (all shown) or
  *  when it is picked; a tap on one while all are on keeps only the others. */
-export function FeedFilterSheet({ order, characters, picked, statuses, onOrder, onCharacter, onStatus, onClose }: FeedFilterSheetProps) {
+export function FeedFilterSheet({ order, characters, picked, statuses, kinds, onOrder, onKind, onCharacter, onStatus, onClose }: FeedFilterSheetProps) {
   return (
     <Sheet title={FILTER_COPY.sheetTitle} closeLabel={FILTER_COPY.closeFilter} onClose={onClose}>
       <div className="fd-sgrp" data-feed-filter>
         <span className="lab">{FILTER_COPY.show}</span>
         <Segmented size={36} fill label={FILTER_COPY.show} value={order} onChange={(k) => onOrder(k as FeedOrder)} items={FILTER_COPY.orders.map(([key, label]) => ({ key, label }))} />
+      </div>
+      <div className="fd-sgrp">
+        <span className="lab">{FILTER_COPY.type}</span>
+        <div className="fd-stoggles">
+          {FILTER_COPY.kinds.map(([key, label]) => {
+            const on = kinds.size === 0 || kinds.has(key);
+            return (
+              <button key={key} type="button" aria-pressed={on} className={on ? "on" : ""} onClick={() => onKind(key)}>
+                {label}
+              </button>
+            );
+          })}
+        </div>
       </div>
       {characters.length > 0 && (
         <div className="fd-sgrp chars">
