@@ -46,7 +46,7 @@ export type SourceKeep = {
 };
 type FeedKeep = Pick<SourceKeep, "start" | "set">;
 
-/** one tile of a feed: its picture (a reel's still), a word at its top right, + at its bottom right */
+/** one tile of a feed: its picture (a reel's still, its clip on hover), a word at its top right, + at its bottom right */
 function Tile({ k, item, still, video, top, label, contain, onPlus, plusLabel, badge }: {
   k: string;
   item: BarItem;
@@ -66,16 +66,20 @@ function Tile({ k, item, still, video, top, label, contain, onPlus, plusLabel, b
   const bar = useBar();
   const d = useDragItem(onPlus ? null : item, k, still);
   const plus = onPlus ?? (() => bar.land(item));
+  // a reel plays while the tile is hovered (the tile's hover, so the badge / + over it never stop it; Trending's rule)
+  const [hover, setHover] = useState(false);
   return (
     <div
       className={`src-tile${d.lifted ? " src" : ""}${contain ? " contain" : ""}`}
       role="group"
       aria-label={label}
       onClick={bar.phone || onPlus ? plus : undefined}
+      onMouseEnter={video && !bar.phone ? () => setHover(true) : undefined}
+      onMouseLeave={video && !bar.phone ? () => setHover(false) : undefined}
       {...d.props}
     >
       {video ? (
-        <VideoStill src={video} poster={still} thumbWidth={400} hoverPlay={false} className="src-media" />
+        <VideoStill src={video} poster={still} thumbWidth={400} hoverPlay={!bar.phone} playing={hover && !d.lifted} className="src-media" />
       ) : still ? (
         // eslint-disable-next-line @next/next/no-img-element -- a feed's picture, lazy; never re-encoded
         <img className="src-media" src={still} alt="" loading="lazy" decoding="async" draggable={false} onError={thumbFallback} />

@@ -22,7 +22,7 @@ Every page follows this. The rules are the designer's (Hairline, 2026-10-12 — 
 ## The kit (`src/app/hairline.css`, DS1)
 | | token | value | used for |
 |---|---|---|---|
-| corner | `--r-media` | 2 | media in a page grid, a big picture or video |
+| corner | `--r-media` | 2 | a big picture or video (a lightbox, a panel). Grid tiles (Trending, Saved, All generations) are square: 0 |
 | | `--r-thumb` | 3 | small tiles (a picture in a panel, a try in a strip, a reel in a sheet), tags and badges on media, faces ≤ 20 |
 | | `--r-icon` | 4 | small icon buttons, a segment in its track, tick boxes, Remove ×, faces 24–28, step numbers |
 | | `--r-row` | 5 | menu and list rows |
