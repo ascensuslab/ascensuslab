@@ -12,6 +12,8 @@ import "@/components/studio/play/enginePicker.css";
 import "@/components/studio/play/composer/composer.css";
 import "@/components/studio/play/tools/tools.css";
 import "@/components/studio/play/swap/swap.css";
+// the tick box (TickBox: Character swap's Stop before the swap, Describe & generate's Stop before generating)
+import "@/components/studio/play/swapVideo/swapVideo.css";
 // CB2: the Carousel engine (the Nano Banana carousel)
 import "@/components/studio/play/carousel/carousel.css";
 // DT1: the Draw tool's surface
