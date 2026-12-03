@@ -41,6 +41,13 @@ export const Glyph = {
       <path d="M3.5 6.5h6l2 2h9v10h-17z" />
     </svg>
   ),
+  /** a character's own folder (CF1) — the Library's person glyph */
+  person: (s = 15) => (
+    <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="ic">
+      <circle cx="12" cy="8.5" r="3.5" />
+      <path d="M5 19.5c1.2-3.4 3.9-5 7-5s5.8 1.6 7 5" />
+    </svg>
+  ),
   /** the bookmark (Save to…, the tile's mark) */
   bookmark: (s = 13, fill = false) => (
     <svg width={s} height={s} viewBox="0 0 24 24" fill={fill ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" aria-hidden="true">
@@ -257,7 +264,7 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
               {r.kids && Glyph.chevron(r.open)}
             </button>
             <button type="button" role="option" aria-selected={sel === r.id} aria-disabled={r.already || r.disabled || undefined} className="pk" onClick={() => !r.disabled && setSel(r.id)}>
-              {Glyph.folder(phone ? 17 : 15)}
+              {r.her ? Glyph.person(phone ? 17 : 15) : Glyph.folder(phone ? 17 : 15)}
               <span className="nm">{r.name}</span>
               {r.id === HOME ? (
                 <span className="nw" title={SAVED_COPY.homeNewTip}>

@@ -2,7 +2,8 @@
 
 import { MAX_DEPTH, PATH_SHOWN, findByPath, flatTree, searchTree, splitPath, subtreeIds, type SavedFolderNode, type SavedFolderRow } from "@/lib/saved/model";
 
-export type PickerRow = { id: string; name: string; path: string; level: number; count: number; kids: boolean; open: boolean; already: boolean; disabled: boolean };
+/** `her` = a character's own folder (CF1) — drawn with the person glyph, as the Library draws her */
+export type PickerRow = { id: string; name: string; path: string; her: boolean; level: number; count: number; kids: boolean; open: boolean; already: boolean; disabled: boolean };
 
 /** `open` = the disclosed folders (a search discloses every match's ancestors); `holding` = folder id → how many of the
  *  `n` reels it already holds; `exclude` = a folder being moved (it and its subtree can't take it) */
@@ -17,6 +18,7 @@ export function pickerRowsOf(tree: readonly SavedFolderNode[], opts: { q?: strin
     id: f.id,
     name: f.name,
     path: f.path,
+    her: !!f.character_id,
     level: f.level,
     count: f.total,
     kids: f.children.length > 0,
@@ -43,9 +45,9 @@ export const rowsOfTree = (tree: readonly SavedFolderNode[]): SavedFolderRow[] =
 export const canNest = (n: Pick<SavedFolderNode, "level"> | null): boolean => !n || n.level < MAX_DEPTH;
 
 /** `count` = the folder's saves (both kinds, its subfolders' too); `outputs` = how many of them are outputs */
-export type PaneRow = { id: string; name: string; level: number; count: number; outputs: number; kids: boolean; open: boolean };
+export type PaneRow = { id: string; name: string; her: boolean; level: number; count: number; outputs: number; kids: boolean; open: boolean };
 export function paneRowsOf(tree: readonly SavedFolderNode[], open: ReadonlySet<string>): PaneRow[] {
-  return flatTree(tree, open).map((f) => ({ id: f.id, name: f.name, level: f.level, count: f.total, outputs: f.outputs ?? 0, kids: f.children.length > 0, open: open.has(f.id) }));
+  return flatTree(tree, open).map((f) => ({ id: f.id, name: f.name, her: !!f.character_id, level: f.level, count: f.total, outputs: f.outputs ?? 0, kids: f.children.length > 0, open: open.has(f.id) }));
 }
 
 /** the ancestors of a folder (to disclose the path to it — the URL's folder opens its branch) */
@@ -86,7 +88,7 @@ export function withHomeRow(rows: readonly PickerRow[], at: HomeAt | null, path:
   if (at.parent && under < 0) return [...rows];
   const level = (under >= 0 ? rows[under].level : 0) + 1;
   if (level - 1 + at.rest.length > MAX_DEPTH) return [...rows];
-  const row: PickerRow = { id: HOME_ROW, name: at.rest.join(PATH_SHOWN), path, level, count: 0, kids: false, open: false, already: false, disabled: false };
+  const row: PickerRow = { id: HOME_ROW, name: at.rest.join(PATH_SHOWN), path, her: false, level, count: 0, kids: false, open: false, already: false, disabled: false };
   return [...rows.slice(0, under + 1), row, ...rows.slice(under + 1)];
 }
 
