@@ -9,7 +9,7 @@ delete and rename sessions · the template pills ("all character swap prompt, no
 **Built**
 - **Sessions button** (`session/SessionView.tsx`) in the title row after the Claude badge, right-aligned: `Sessions ·
   <open session> · <n>`, black when on. Desktop (≥ 701): off = the output alone fills the right side (the strip under it
-  is gone); on = the open session alone — its header and every try in a grid that scrolls (170 px minimum, 3:4 in the
+  is gone — SS4, the same day, put it back: `2026-12-03-strip-back-ss4.md`); on = the open session alone — its header and every try in a grid that scrolls (170 px minimum, 3:4 in the
   Image Studio, 9:16 in the Video Studio). A tap on a try puts it on show and goes back to the output; the Source switch
   (Output · Trending · Saved …) shows nothing pressed while the session is on, and Output turns it off. Kept per Studio
   in the browser (`studio-sessview:v1:<studio>`). The phone has no title row: the strip stays under the output (150 high).

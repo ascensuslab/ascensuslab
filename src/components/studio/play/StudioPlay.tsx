@@ -830,8 +830,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const strip = tplOn ? list.filter((t) => (tplOn === "none" ? !t.template : t.template?.id === tplOn)) : list;
   // SS1f / SS3: the picked tries' files (Download, Save)
   const pickedFiles = picked ? strip.filter((t) => picked.has(t.key)).flatMap(filesOf) : [];
-  // SS3: the right side shows either the output in full or the open session in full (the owner, 12-03: "output is
-  // fully visible then"); a tap on a try in the session puts it on show (the tile's own tap) and goes to the output
+  // SS3: the right side shows either the output (SS4: with the strip under it again — "put back the mini sessions view
+  // in the outputs") or the open session in full; a tap on a try in the session puts it on show (the tile's own tap)
+  // and goes to the output
   const sessFull = sessView.on && side.on === "output";
   // a run opened by its id (?open=) shows its first take
   const shown = list.find((t) => t.key === sel) ?? list.find((t) => t.key === `${sel}#1`) ?? list[0] ?? null;
