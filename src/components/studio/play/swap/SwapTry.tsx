@@ -43,6 +43,8 @@ export type SwapTryProps = {
   when: string;
   /** a new try with what it reuses; the words for its toast */
   onSwapAgain: (reuse: SwapReuse) => Promise<void>;
+  /** UA1: the try's inputs back in the bar (nothing runs) */
+  onUseAgain: () => void;
   /** SS1: a try stopped before the swap, nothing changed: its run goes on (the swap runs) */
   onContinue: () => Promise<void>;
   onCancel: () => void;
@@ -263,11 +265,12 @@ export default function SwapTry(p: SwapTryProps) {
       </div>
     );
   } else if (pick === "swap" && (t.result || t.status === "done") && !running && !stopped) {
-    // SA1 (12-02, the owner: "how can I remake the swap?"): one click, the same pictures and prompt, a new take
+    // UA1 (12-03, the owner: "just replace the button 'generate again' with 'use again'"): SA1's one-click new take is
+    // gone; Use again puts this try's inputs back in the bar, nothing runs
     below = (
       <div className="st-infosec">
-        <button type="button" className="bp-hbtn st-again" disabled={sending || !place} onClick={() => void again(swapReuse({ again: true }, t))} title={`The same pictures and prompt, a new take. ${described ? "Only Seedream" : "Only the swap"} runs again.`}>
-          {ToolIcon.swap(12)} {sending ? "Sending…" : described ? "Generate again" : "Swap again"} <span className="pr">{usd(SWAP_PRICES.swap)}</span>
+        <button type="button" className="bp-hbtn st-again" disabled={!place} onClick={p.onUseAgain} title="Put this try's picture, her, references and settings back in the bar. Nothing is spent until you press Generate.">
+          {Icon.undo(12)} Use again
         </button>
       </div>
     );
