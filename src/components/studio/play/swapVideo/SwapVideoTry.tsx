@@ -36,6 +36,7 @@ import type { RunView } from "@/lib/workflows/types";
 import { Media, zoomProps } from "../shared";
 import { ToolIcon } from "../toolIcons";
 import { DragTile } from "../source/SourcePane";
+import { useMediaDrag } from "../source/dragMedia";
 import { posterUrlOf } from "@/lib/poster";
 import { StagePic, StepRow } from "../swap/SwapTry";
 import { LOOK_LABELS, MATCH_LINES, MetaPromptStep, StageSwitch, SwapPromptView, WanPromptView, sentLabels, useMetaPrompt } from "../swap/MetaPromptStep";
@@ -86,6 +87,9 @@ function VideoRow({ s, on, onPick, more }: { s: VideoStep; on: boolean; onPick: 
 function VideoStage({ url, original, seconds, onZoom }: { url: string; original: string | null; seconds: number | null; onZoom?: (url: string) => void }) {
   const ref = useRef<HTMLVideoElement>(null);
   const orig = useRef<HTMLVideoElement>(null);
+  // DM1: both drag into the bar; the original as the reel the try was sent (the same Trending original)
+  const dragOrig = useMediaDrag(original, "video").props;
+  const dragNew = useMediaDrag(url, "video").props;
   const [at, setAt] = useState(0);
   const [len, setLen] = useState<number | null>(seconds);
   const [playing, setPlaying] = useState(true);
@@ -112,7 +116,7 @@ function VideoStage({ url, original, seconds, onZoom }: { url: string; original:
     <div className={`st-fit${original ? " csv-pair" : ""}`}>
       {original ? (
         <span className="bp-media st-true vid csv-play" style={{ "--ar": String(9 / 16) } as CSSProperties}>
-          <video ref={orig} src={original} muted playsInline preload="auto" {...(onZoom ? zoomProps(() => onZoom(url), "The original and the video, side by side") : { onClick: toggle })} />
+          <video ref={orig} src={original} muted playsInline preload="auto" {...dragOrig} {...(onZoom ? zoomProps(() => onZoom(url), "The original and the video, side by side") : { onClick: toggle })} />
           <span className="cs-tag csv-side">Original</span>
           {line}
         </span>
@@ -131,6 +135,7 @@ function VideoStage({ url, original, seconds, onZoom }: { url: string; original:
           onPlay={(e) => (setPlaying(true), follow(e.currentTarget))}
           onPause={(e) => (setPlaying(false), follow(e.currentTarget))}
           onSeeked={(e) => follow(e.currentTarget)}
+          {...dragNew}
           {...(onZoom ? zoomProps(() => onZoom(url), "The video") : { onClick: toggle })}
         />
         {original ? <span className="cs-tag csv-side">New</span> : null}

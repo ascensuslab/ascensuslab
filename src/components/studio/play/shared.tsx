@@ -9,7 +9,8 @@ import { initialValues, inputsOf } from "@/components/models/modelsView";
 import { panelOf } from "@/components/playground/modelPageView";
 import type { FieldSpec } from "@/lib/models/types";
 import { posterUrlOf } from "@/lib/poster";
-import { studioDefaults, type StudioValue } from "@/lib/studio/play";
+import { studioDefaults, type StudioPic, type StudioValue } from "@/lib/studio/play";
+import { useMediaDrag } from "./source/dragMedia";
 import { thumbFallback, thumbUrl, type ThumbWidth } from "@/lib/thumb";
 
 /** the run's inputs: the prompt and the files (each into the field that takes its kind — buildInputs) and the model's
@@ -60,16 +61,18 @@ export function zoomProps(open: () => void, label: string) {
  *  (SS3: ~175 wide, crisp on a 2× screen). Previews only: the original is never touched */
 export const ThumbWidthContext = createContext<ThumbWidth>(200);
 
-/** `controls` false: a big video plays as a preview (muted, looped) — its click opens the lightbox (LB1) */
-export function Media({ url, kind, big, controls = true }: { url: string; kind: "image" | "video"; big?: boolean; controls?: boolean }) {
+/** `controls` false: a big video plays as a preview (muted, looped) — its click opens the lightbox (LB1). DM1: on the
+ *  Output's side (source/dragMedia.tsx <MediaDrags>) it drags into the bar like a Trending tile; `pic` = the picture it
+ *  is, when the caller knows it (its identity: the Trending original) */
+export function Media({ url, kind, big, controls = true, pic }: { url: string; kind: "image" | "video"; big?: boolean; controls?: boolean; pic?: StudioPic | null }) {
   const w = useContext(ThumbWidthContext);
+  const drag = useMediaDrag(url, kind, pic).props;
   if (kind === "video")
     return big ? (
-      <video key={url} src={url} poster={posterUrlOf(url) ?? undefined} loop playsInline autoPlay muted controls={controls} preload="auto" />
+      <video key={url} src={url} poster={posterUrlOf(url) ?? undefined} loop playsInline autoPlay muted controls={controls} preload="auto" {...drag} />
     ) : (
-      <video src={`${url}#t=0.1`} poster={posterUrlOf(url) ?? undefined} muted playsInline preload="metadata" tabIndex={-1} />
+      <video src={`${url}#t=0.1`} poster={posterUrlOf(url) ?? undefined} muted playsInline preload="metadata" tabIndex={-1} {...drag} />
     );
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={big ? url : thumbUrl(url, w)} onError={big ? undefined : thumbFallback} alt="" loading={big ? "eager" : "lazy"} />;
+  return <img src={big ? url : thumbUrl(url, w)} onError={big ? undefined : thumbFallback} alt="" loading={big ? "eager" : "lazy"} {...drag} />;
 }
-

@@ -25,6 +25,7 @@ import { moveItem } from "@/lib/studio/moveItem";
 import type { StudioPic } from "@/lib/studio/play";
 import { Media, zoomProps } from "../shared";
 import { useBarPlace } from "../source/useBar";
+import { DragsItself } from "../source/dragMedia";
 
 export type InputItem = { url: string; label: string; kind?: "image" | "video" };
 
@@ -158,15 +159,18 @@ function InputTile({ place, n, item, readOnly, onZoom, onPut, onRemove, onMove, 
       onDragEnd={() => (moving.current = false)}
       {...(readOnly ? {} : { onDragOver, onDragLeave: drop.bind.onDragLeave, onDrop })}
     >
-      {video ? (
-        <span className="pic">
-          <Media url={item.url} kind="video" big />
-        </span>
-      ) : (
-        <span className="pic" {...(onZoom ? zoomProps(() => onZoom(item.url), `Image ${n}: ${item.label}`) : {})}>
-          <Media url={item.url} kind="image" />
-        </span>
-      )}
+      {/* DM1: a sent row's pictures drag into the bar; an editable row's tile moves inside the row instead */}
+      <DragsItself on={!readOnly}>
+        {video ? (
+          <span className="pic">
+            <Media url={item.url} kind="video" big />
+          </span>
+        ) : (
+          <span className="pic" {...(onZoom ? zoomProps(() => onZoom(item.url), `Image ${n}: ${item.label}`) : {})}>
+            <Media url={item.url} kind="image" />
+          </span>
+        )}
+      </DragsItself>
       <span className="ir-n">{video ? "Video" : `Image ${n}`}</span>
       {readOnly ? null : (
         <button type="button" className="ir-x" onClick={onRemove} aria-label={video ? "Remove the video" : `Remove image ${n}`} title="Remove it">

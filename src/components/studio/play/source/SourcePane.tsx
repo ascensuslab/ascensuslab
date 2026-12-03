@@ -26,6 +26,7 @@ import VideoStill from "@/components/ui/VideoStill";
 import { Icon, Menu } from "@/components/blueprints/bits";
 import { toast } from "@/components/ui/feedback";
 import { useBar, useDragItem } from "./useBar";
+import { DragsItself } from "./dragMedia";
 import type { KeptView } from "@/lib/studio/keep";
 import { useScrollBack } from "../keep/useScrollBack";
 import TrendingSource from "./trending/TrendingSource";
@@ -312,7 +313,7 @@ export function DragTile({ item, k, still, children }: { item: BarItem | null; k
   const d = useDragItem(item, k, still);
   return (
     <span className="src-dragw" data-lifted={d.lifted || undefined} {...d.props}>
-      {children}
+      <DragsItself>{children}</DragsItself>
     </span>
   );
 }

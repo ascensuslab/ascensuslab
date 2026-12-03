@@ -123,6 +123,7 @@ import type { HerThree } from "@/lib/studio/characterSwap";
 import { BarProvider, useBar, useBarAim, useBarPlace, useIncoming } from "./source/useBar";
 import { SourceSwitch, useRightSide } from "./source/SourceSwitch";
 import SourcePane, { DragTile, type SourceKeep } from "./source/SourcePane";
+import { MediaDrags } from "./source/dragMedia";
 import { posterUrlOf } from "@/lib/poster";
 // CSW7: her pictures follow her; the work kept per Studio and account (keep/)
 import { followHer } from "./keep/followHer";
@@ -981,6 +982,19 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     };
   }, [shownId, shownEnded, shownModel, shownRead]);
   const shownUsed = shownRead && shownRead !== "none" ? openedDraft({ ...shownRead.view, model: shownRead.model, characterId: null }, newDraft()) : null;
+  // DM1: the pictures the try on show was sent with — a step's picture dragged into the bar is that same picture (the
+  // Trending original it is), so what is made from it is linked to that original (source/dragMedia.tsx)
+  const shownPics: readonly StudioPic[] | null = !shown
+    ? null
+    : shown.tool
+      ? (() => {
+          const tv = isBrowserTool(shown.tool) ? undefined : tools.viewOf(shown.id);
+          const reel = tools.frameById.get(shown.id)?.reel;
+          if (reel) return [{ ...reel, kind: "video" as const }];
+          const inp = tv?.input?.input;
+          return inp ? [{ url: inp.url, kind: inp.kind, label: "The picture", from: TOOL_NAMES[shown.tool] ?? "", ...(inp.origin ? { origin: inp.origin } : {}) }] : null;
+        })()
+      : (readStudioStamp((isCharacterSwapVideo(shown.model) ? vswap.views.byId[shown.id] : isCarouselEngine(shown.model) ? carouselRuns.byId[shown.id] : swapView)?.studio)?.pictures ?? shownUsed?.pictures ?? null);
   // LB1: the lightbox's items for the try on show (built only while it is open): a plain try → the strip's plain tries
   // (the session's strip, in its order); a Character swap try → its step pictures; a video one → its pictures and the
   // video; a Carousel → her picture and the made slides; a tool → its result
@@ -1339,6 +1353,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
           )}
         </aside>
         <main className={`bp-main${list.length ? "" : " empty"}${sessFull ? " st-sessfull" : ""}`} data-studio={studio} hidden={side.on !== "output"}>
+          <MediaDrags pics={shownPics}>
           <div className="bp-out">
             {shown && shown.tool ? (
               <ToolTry
@@ -1486,7 +1501,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                             <span className="st-infopics">
                               {usedPictures(shownUsed.pictures).map((p, i) => (
                                 <span key={p.url} className="th" title={`${p.label}${p.from ? ` · ${p.from}` : ""}`}>
-                                  <Media url={p.url} kind={p.kind} />
+                                  <Media url={p.url} kind={p.kind} pic={p} />
                                   <span className="n">{i + 1}</span>
                                 </span>
                               ))}
@@ -1704,6 +1719,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               </div>
             </div>
           ) : null}
+          </MediaDrags>
         </main>
         {/* CSW2: a source in Output's place (the feeds stay mounted, with their scroll places) */}
         <SourcePane

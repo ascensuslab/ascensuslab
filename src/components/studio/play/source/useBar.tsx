@@ -65,6 +65,8 @@ const placeAt = (map: Map<string, BarPlace>, at: string | null | undefined): Bar
 
 /** a press moves this far before it is a drag */
 const DRAG_PX = 5;
+/** DM1: the lifted copy is at most this long on its longer side (a tile's size) */
+const LIFT_MAX = 240;
 /** the aimed place's tile under the pointer (CSW8) */
 const aimAt = (x: number, y: number): string | null => document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-bar-place]")?.dataset.barPlace ?? null;
 
@@ -152,8 +154,10 @@ export function BarProvider({ phone, children }: { phone: boolean; children: Rea
       const x0 = e.clientX;
       const y0 = e.clientY;
       // where in the tile it was held, kept while it moves
-      const dx = x0 - r.left;
-      const dy = y0 - r.top;
+      // DM1: a big picture (the Output's stage) is lifted at a tile's size, held at the same place in it
+      const k = Math.min(1, LIFT_MAX / Math.max(r.width, r.height, 1));
+      const dx = (x0 - r.left) * k;
+      const dy = (y0 - r.top) * k;
       let live = false;
       const place = (x: number, y: number) => {
         if (liftEl.current) liftEl.current.style.transform = `translate(${x - dx}px, ${y - dy}px) rotate(-4deg)`;
@@ -163,7 +167,7 @@ export function BarProvider({ phone, children }: { phone: boolean; children: Rea
           if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < DRAG_PX) return;
           live = true;
           setDragging({ key, shape: shapeOf(item) });
-          setLift({ still, w: r.width, h: r.height });
+          setLift({ still, w: r.width * k, h: r.height * k });
           document.body.classList.add("src-grabbing");
         }
         place(ev.clientX, ev.clientY);
@@ -270,17 +274,18 @@ export function useBarAim(): string | null {
   return useApi().aim;
 }
 
-/** a tile that drags into the bar: spread on it; `lifted` = it is the one being dragged (drawn at 30 %) */
+/** a tile that drags into the bar: spread on it; `lifted` = it is the one being dragged (drawn at 30 %). DM1: outside a
+ *  <BarProvider> (a page without the bar) it drags nothing */
 export function useDragItem(item: BarItem | null, key: string, still: string | null) {
-  const api = useApi();
+  const api = useContext(Ctx);
   const latest = useRef({ item, still });
   useLayoutEffect(() => {
     latest.current = { item, still };
   });
   return {
-    lifted: api.dragging?.key === key,
+    lifted: !!api && api.dragging?.key === key,
     props:
-      item && !api.phone
+      api && item && !api.phone
         ? {
             onPointerDown: (e: RPointerEvent<HTMLElement>) => latest.current.item && api.begin(key, latest.current.item, latest.current.still, e),
             onClickCapture: (e: React.MouseEvent) => {
