@@ -230,7 +230,6 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const [characters, setCharacters] = useState<CharacterWithAssets[] | null>(null);
   const [info, setInfo] = useState<{ id: string; a: ModelInfoAnswer | null; err: string | null } | null>(null);
   const [estimate, setEstimate] = useState<number | null>(null);
-  const [sending, setSending] = useState(0);
   const [sel, setSel] = useState<string | null>(null);
   // CSW2: what the right side shows (Output or a source); her pictures replaced for this bar only (per character)
   const side = useRightSide(studio);
@@ -759,17 +758,17 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       return { ...d, settings: { ...d.settings, [d.model]: cur } };
     });
 
-  // ── Generate: one run per try ──
+  // ── Generate: one run per try; GN1: never a lock — a press sends in the background and the next can follow at once ──
   const generate = async () => {
     // CSW3: a tool in the bar presses its own button; CSW2: a press that goes brings Output back
     if (toolOn) return void (!tools.blocked && side.showOutput(), tools.press());
     // CSW2: a press that goes brings Output back (the source keeps its place for later)
-    if (swapOn) return void (!swap.blocked && !swap.sending && side.showOutput(), swap.generate());
-    if (describeOn) return void (!describe.blocked && !describe.sending && side.showOutput(), describe.generate());
+    if (swapOn) return void (!swap.blocked && side.showOutput(), swap.generate());
+    if (describeOn) return void (!describe.blocked && side.showOutput(), describe.generate());
     // CB2: the Carousel's one run
-    if (carouselOn) return void (!carousel.blocked && !carousel.sending && side.showOutput(), carousel.generate());
-    if (videoSwapOn) return void (!vswap.blocked && !vswap.sending && side.showOutput(), vswap.generate());
-    if (!draft || sending) return;
+    if (carouselOn) return void (!carousel.blocked && side.showOutput(), carousel.generate());
+    if (videoSwapOn) return void (!vswap.blocked && side.showOutput(), vswap.generate());
+    if (!draft) return;
     if (!model) return toast({ kind: "err", title: infoErr ?? "The model is still loading." });
     if (sent.waiting) return toast({ kind: "err", title: "Not sent", detail: "Reading picture 1's size. Try again in a moment." });
     if (dur.waiting) return toast({ kind: "err", title: "Not sent", detail: "Reading the video's length. Try again in a moment." });
@@ -780,7 +779,6 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     const guess = characterOfMedia(media.map((m) => m.url));
     const who = draft.characterId ?? (guess && characters?.some((c) => c.id === guess) ? guess : null);
     const n = draft.tries;
-    setSending(n);
     side.showOutput();
     const stamp = stampOf(draft, draft.template ? (templates.list?.find((t) => t.id === draft.template!.id)?.prompt ?? null) : null);
     for (let i = 0; i < n; i++) {
@@ -805,11 +803,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
         if (e instanceof WorkflowsApiError && e.status === 428) openProviderKeyDialog("atlas");
         setErrs((m) => ({ ...m, [id]: e instanceof Error ? e.message : String(e) }));
         if (e instanceof WorkflowsApiError && e.status === 428) break;
-      } finally {
-        setSending((x) => Math.max(0, x - 1));
       }
     }
-    setSending(0);
     tries.refresh();
   };
   // ⌘↵ generates from anywhere on the page
@@ -819,7 +814,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // GN1: a held ⌘↵ is one press (no auto-repeat runs)
       if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+        if (e.repeat) return e.preventDefault();
         e.preventDefault();
         void genRef.current();
       }
@@ -1311,7 +1308,6 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               runs={vswap.runs}
               note={vswap.expNote}
               blocked={vswap.blocked}
-              sending={vswap.sending}
               onGenerate={() => void generate()}
             />
           ) : swapOn ? (
@@ -1324,7 +1320,6 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               price={swap.price}
               runs={swap.tries}
               blocked={swap.blocked}
-              sending={swap.sending}
               onGenerate={() => void generate()}
             />
           ) : (
@@ -1379,9 +1374,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 <Seg label="Tries per press" value={String(draft.tries)} options={TRIES.map((n) => ({ value: String(n), label: String(n) }))} onPick={(x) => setDraft((d) => ({ ...d, tries: Number(x) }))} />
               </span>
               <span className="sp" />
-              <button type="button" className="bp-gen" onClick={() => void generate()} disabled={!model || sending > 0} title={perTry !== null ? `${upTo || "≈ "}${money(perTry)} a try${upTo ? " (Smart length: at most this)" : ""}, on your Atlas key` : "On your Atlas key"}>
+              <button type="button" className="bp-gen" onClick={() => void generate()} disabled={!model} title={perTry !== null ? `${upTo || "≈ "}${money(perTry)} a try${upTo ? " (Smart length: at most this)" : ""}, on your Atlas key` : "On your Atlas key"}>
                 {Icon.spark(14)}
-                {sending > 0 ? "Sending…" : "Generate"}
+                Generate
                 {total !== null ? <span className="pr">{upTo}{money(total)}</span> : null}
                 <span className="k">⌘↵</span>
               </button>

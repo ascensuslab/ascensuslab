@@ -101,7 +101,6 @@ export function useCarousel({ on, draft, setDraft, character, add, drop, select 
   const price = carouselPriceOf({ n: styleSlides, rate: known?.slide, grids, gridRate: known?.grid });
   const blocked = carouselBlocked({ characterId: cid, picture: state.picture, face, slides: n, grids, bust: bust?.id ?? null })
     ?? (!tpl.loaded ? "Reading your positions' templates" : templatesWhy);
-  const [sending, setSending] = useState(false);
 
   /** her picture in the place (a drop replaces it) */
   const setPicture = useCallback((pic: StudioPic | null) => set((s) => ({ ...s, picture: pic ? { url: pic.url, kind: "image", label: pic.label, from: pic.from } : null })), [set]);
@@ -112,14 +111,13 @@ export function useCarousel({ on, draft, setDraft, character, add, drop, select 
 
   /** Generate: ONE run of builtin:carousel, a try of the strip (refused = its try goes) */
   const generate = async () => {
-    if (sending) return;
     if (blocked) return toast({ kind: "err", title: "Not sent", detail: blocked });
     if (!state.picture || !cid || !face || (!plan && !grids)) return;
     const id = crypto.randomUUID();
     const { ref, body } = carouselRunBody({ picture: state.picture, characterId: cid, faceAssetId: face, plan, grids, bust: bust?.id ?? null, templates }, id);
     add({ id, at: Date.now(), model: CAROUSEL_ENGINE, template: null, original: null });
     select(id);
-    setSending(true);
+    // GN1: never a lock — the run is sent in the background (its try shows at once); another press can follow
     try {
       await runWorkflow(ref, body);
     } catch (e) {
@@ -127,8 +125,6 @@ export function useCarousel({ on, draft, setDraft, character, add, drop, select 
       if (status === 428) openProviderKeyDialog(((e as WorkflowsApiError).missing?.[0] ?? "atlas") as ProviderId);
       if (status >= 400 && status < 500) drop(id);
       toast({ kind: "err", title: "Not sent", detail: e instanceof Error ? e.message : String(e) });
-    } finally {
-      setSending(false);
     }
   };
 
@@ -138,6 +134,6 @@ export function useCarousel({ on, draft, setDraft, character, add, drop, select 
     toast({ kind: "ok", title: `In the ${CAROUSEL_NAME}: her picture`, detail: "Choose the positions, then Generate. Nothing is spent until you press it." });
   };
 
-  return { state, faces, face, plan, n, grids, bust, price, blocked, sending, setPicture, chooseFace, toggle, step, reset, generate, take, tpl };
+  return { state, faces, face, plan, n, grids, bust, price, blocked, setPicture, chooseFace, toggle, step, reset, generate, take, tpl };
 }
 export type CarouselApi = ReturnType<typeof useCarousel>;

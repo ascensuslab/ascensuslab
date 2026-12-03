@@ -147,9 +147,9 @@ export function DescribeFoot({ d, tries, onTries, onGenerate }: {
           <Seg label="Tries per press" value={String(tries)} options={TRIES.map((n) => ({ value: String(n), label: String(n) }))} onPick={(x) => onTries(Number(x))} />
         </span>
         <span className="sp" />
-        <button type="button" className="bp-gen" onClick={onGenerate} disabled={!!d.blocked || !!d.sending} title={d.blocked ?? `≈ ${usd(d.price)} on your Atlas and OpenRouter keys for ${countOf(d.tries, "try", "tries")}${s.stop ? " — each stops before Seedream for a look" : ""}`}>
+        <button type="button" className="bp-gen" onClick={onGenerate} disabled={!!d.blocked} title={d.blocked ?? `≈ ${usd(d.price)} on your Atlas and OpenRouter keys for ${countOf(d.tries, "try", "tries")}${s.stop ? " — each stops before Seedream for a look" : ""}`}>
           {Icon.spark(14)}
-          {generateWords(d.sending, d.tries)}
+          {generateWords(d.tries)}
           <span className="pr">≈ {usd(d.price)}</span>
           <span className="k">⌘↵</span>
         </button>

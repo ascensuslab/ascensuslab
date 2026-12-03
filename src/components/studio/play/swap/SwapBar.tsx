@@ -65,7 +65,7 @@ export function SizeSettings({ value, qualities, onChange }: { value: { quality:
 }
 
 /** the foot: Match, Settings folded, Tries, Generate */
-export function SwapFoot({ settings, qualities, onSettings, tries, onTries, price, runs, blocked, sending, onGenerate }: {
+export function SwapFoot({ settings, qualities, onSettings, tries, onTries, price, runs, blocked, onGenerate }: {
   settings: SwapSettings;
   qualities: readonly SwapQuality[];
   onSettings: (s: SwapSettings) => void;
@@ -75,8 +75,6 @@ export function SwapFoot({ settings, qualities, onSettings, tries, onTries, pric
   /** BK1: the tries a press makes (pictures × tries): "Generate 8" */
   runs: number;
   blocked: string | null;
-  /** a press on its way: how far ("Sending 3/4") */
-  sending: { done: number; of: number } | null;
   onGenerate: () => void;
 }) {
   return (
@@ -108,9 +106,9 @@ export function SwapFoot({ settings, qualities, onSettings, tries, onTries, pric
           <Seg label="Tries per press" value={String(tries)} options={TRIES.map((n) => ({ value: String(n), label: String(n) }))} onPick={(x) => onTries(Number(x))} />
         </span>
         <span className="sp" />
-        <button type="button" className="bp-gen" onClick={onGenerate} disabled={!!blocked || !!sending} title={blocked ?? `≈ ${usd(price)} on your Atlas and OpenRouter keys for ${countOf(runs, "try", "tries")}${settings.stop ? " — each stops before the swap for a look" : ""}`}>
+        <button type="button" className="bp-gen" onClick={onGenerate} disabled={!!blocked} title={blocked ?? `≈ ${usd(price)} on your Atlas and OpenRouter keys for ${countOf(runs, "try", "tries")}${settings.stop ? " — each stops before the swap for a look" : ""}`}>
           {Icon.spark(14)}
-          {generateWords(sending, runs)}
+          {generateWords(runs)}
           <span className="pr">≈ {usd(price)}</span>
           <span className="k">⌘↵</span>
         </button>

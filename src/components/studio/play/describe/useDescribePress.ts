@@ -15,7 +15,7 @@ import { makerOf, makerRefused, ratioQualities, ratioSize } from "@/lib/describe
 import { readStudioStamp, type StudioDraft, type StudioPic } from "@/lib/studio/play";
 import type { RunView } from "@/lib/workflows/types";
 import { toast } from "@/components/ui/feedback";
-import type { StudioTry } from "../useStudioRuns";
+import type { NewTry } from "../useStudioRuns";
 import { startSwap } from "../swap/useSwapViews";
 import { useSeedreamSizes } from "../swap/useSwapPress";
 
@@ -39,11 +39,10 @@ export function useDescribePress({ on, draft, setDraft, sizeOf, add, drop, selec
   draft: StudioDraft | null;
   setDraft: (f: (d: StudioDraft) => StudioDraft) => void;
   sizeOf: (url: string) => { w: number; h: number } | null | undefined;
-  add: (t: StudioTry) => void;
+  add: (t: NewTry) => void;
   drop: (id: string) => void;
   select: (key: string) => void;
 }) {
-  const [sending, setSending] = useState<{ done: number; of: number } | null>(null);
   const settings = readDescribeSettings(draft?.settings[DESCRIBE_ENGINE]);
   // DG7: the picked picture maker; a "W*H" model's sizes come from its schema, a ratio model's from its table
   const maker = makerOf(settings.maker);
@@ -94,7 +93,7 @@ export function useDescribePress({ on, draft, setDraft, sizeOf, add, drop, selec
 
   /** one run on its way: false = refused (no run was made: its try goes, and the rest of the press stops there) */
   const send = async (body: ReturnType<typeof describeBody>, takes: number): Promise<boolean> => {
-    add({ id: body.id, at: Date.now(), model: DESCRIBE_ENGINE, template: null, original: null, takes });
+    add({ id: body.id, model: DESCRIBE_ENGINE, template: null, original: null, takes });
     select(`${body.id}#1`);
     const no = await startSwap(body as unknown as Record<string, unknown>, "/api/studio/describe");
     if (!no) return true;
@@ -104,21 +103,14 @@ export function useDescribePress({ on, draft, setDraft, sizeOf, add, drop, selec
   };
 
   const generate = async () => {
-    if (!draft || sending) return;
+    if (!draft) return;
     if (blocked) return toast({ kind: "err", title: "Not sent", detail: blocked });
     const { system, name } = describeSystemOf(settings, own);
     const bodies = sized.map((x) =>
       describeBody({ id: crypto.randomUUID(), place: x.place, characterId: draft.characterId!, refs, system, metaName: name, size: x.size!, tries, settings, clothing: clothing[x.place.url] ?? null }),
     );
-    setSending({ done: 0, of: bodies.length });
-    try {
-      for (const [i, body] of bodies.entries()) {
-        if (!(await send(body, tries))) break;
-        setSending({ done: i + 1, of: bodies.length });
-      }
-    } finally {
-      setSending(null);
-    }
+    // GN1: never a lock — each press sends in the background (its tries show at once); the next press can follow straight away
+    for (const body of bodies) if (!(await send(body, tries))) break;
   };
 
   /** a new try from a try's run, one take, with what it reuses (the instructions and ask as the run had them) */
@@ -157,6 +149,6 @@ export function useDescribePress({ on, draft, setDraft, sizeOf, add, drop, selec
     settings, setSettings, own, maker, qualities, places, refs, putRef, removeRef, clothing, clothingFor, setClothingFor, putClothing, removeClothing,
     price: Math.max(1, places.length) * describePressUsd(tries, settings.reader, settings.maker, settings.quality),
     tries: places.length * Math.max(1, tries),
-    blocked, sending, generate, again,
+    blocked, generate, again,
   };
 }

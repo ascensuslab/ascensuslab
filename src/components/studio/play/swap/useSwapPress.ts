@@ -27,7 +27,7 @@ import { readStoredLook } from "@/lib/characterSwap/look";
 import { runMatch } from "@/lib/studio/characterSwap";
 import type { RunView } from "@/lib/workflows/types";
 import { toast } from "@/components/ui/feedback";
-import type { StudioTry } from "../useStudioRuns";
+import type { NewTry } from "../useStudioRuns";
 import { startSwap } from "./useSwapViews";
 
 type Opt = { value: string | number; label: string };
@@ -59,14 +59,12 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
   herSwap?: Partial<HerThree>;
   /** BK1: a picture's size (undefined = still reading, null = none) — "the picture's shape" is each picture's own */
   sizeOf: (url: string) => { w: number; h: number } | null | undefined;
-  add: (t: StudioTry) => void;
+  add: (t: NewTry) => void;
   /** a refused press's try goes again (no run was made) */
   drop: (id: string) => void;
   select: (key: string) => void;
 }) {
   const options = useSeedreamSizes(on);
-  // BK1: a press of several runs says how far it is ("Sending 3/8")
-  const [sending, setSending] = useState<{ done: number; of: number } | null>(null);
 
   const settings = readSwapSettings(draft?.settings[CHARACTER_SWAP]);
   const qualities: SwapQuality[] = useMemo(() => (options?.length ? swapQualitiesOf(options) : ["1K", "2K", "4K"]), [options]);
@@ -90,7 +88,7 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
 
   /** one run on its way: false = refused (no run was made: its try goes, and the rest of the press stops there) */
   const send = async (body: ReturnType<typeof swapBody>, takes: number): Promise<boolean> => {
-    add({ id: body.id, at: Date.now(), model: CHARACTER_SWAP, template: null, original: null, takes });
+    add({ id: body.id, model: CHARACTER_SWAP, template: null, original: null, takes });
     select(`${body.id}#1`);
     const no = await startSwap(body as unknown as Record<string, unknown>);
     if (!no) return true;
@@ -100,21 +98,14 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
   };
 
   const generate = async () => {
-    if (!draft || sending) return;
+    if (!draft) return;
     if (blocked) return toast({ kind: "err", title: "Not sent", detail: blocked });
     const look = readStoredLook(character?.settings?.look);
     const given = sized.map((x) => ({ place: x.place, size: x.size! }));
     const base = { characterId: draft.characterId!, her, tries, settings, look, samPrompt: samPromptFor(character?.gender) };
     const bodies = swapPressBodies(given, base, () => crypto.randomUUID());
-    setSending({ done: 0, of: bodies.length });
-    try {
-      for (const [i, body] of bodies.entries()) {
-        if (!(await send(body, tries))) break;
-        setSending({ done: i + 1, of: bodies.length });
-      }
-    } finally {
-      setSending(null);
-    }
+    // GN1: never a lock — each press sends in the background (its tries show at once); the next press can follow straight away
+    for (const body of bodies) if (!(await send(body, tries))) break;
   };
 
   const full = bulkFull("pictures");
@@ -164,6 +155,6 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
     settings, qualities, places, her,
     price: bulkSwapUsd(Math.max(1, places.length), tries, settings.matches),
     tries: places.length * settings.matches.length * Math.max(1, tries),
-    blocked, sending, generate, swapAgain, receive, room,
+    blocked, generate, swapAgain, receive, room,
   };
 }
