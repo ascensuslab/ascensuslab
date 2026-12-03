@@ -26,6 +26,8 @@ import VideoStill from "@/components/ui/VideoStill";
 import PhoneLightbox from "@/components/lightbox/PhoneLightbox";
 import ComparePair from "@/components/lightbox/ComparePair";
 import RefSwitch from "@/components/lightbox/RefSwitch";
+import CompareGrid from "@/components/lightbox/CompareGrid";
+import { CMP_COPY, I_COMPARE } from "@/components/lightbox/compareModel";
 import { posterUrlOf } from "@/lib/poster";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
@@ -61,6 +63,17 @@ import {
 
 export type { LbItem, LbVariant } from "@/components/lightbox/lightboxModel";
 
+/** Compare (CP1, CompareLightbox.tsx): the items are a selection compared — `grid` = the stage shows them all
+ *  (CompareGrid.tsx) with the size control in the top bar; off = the current one alone, with Compare (g) back */
+export type LbCompare = {
+  grid: boolean;
+  onGrid: (on: boolean) => void;
+  /** compare ends (esc / × on the grid) */
+  onClose: () => void;
+  /** a shape read from a file the page had none for */
+  onShape: (key: string, ar: number) => void;
+};
+
 // ── the icons ──
 const Svg = ({ size, d, sw = 1.8, fill }: { size: number; d: string; sw?: number; fill?: boolean }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill={fill ? "currentColor" : "none"} stroke={fill ? "none" : "currentColor"} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -80,6 +93,9 @@ const I_MUTE = "M4 9.5h4l5-4v13l-5-4H4z M16.5 9.5l5 5 M21.5 9.5l-5 5";
 const I_WF = "M4 4.5h6.5v5H4z M13.5 14.5H20v5h-6.5z M7.25 9.5v4.5a3 3 0 0 0 3 3h3.25";
 const I_EXT = "M14 4h6v6 M20 4l-9 9 M18 14v6H4V6h6";
 const I_COPY = "M9 9h10v11H9z M5 15V4h10";
+const I_MINUS = "M6 12h12";
+const I_PLUS = "M12 6v12 M6 12h12";
+const I_RESTART = "M4 12a8 8 0 1 0 2.4-5.7 M4 4v4.5h4.5";
 // Side by side: two rounded rectangles side by side
 const I_SBS =
   "M4.5 4h5A1.5 1.5 0 0 1 11 5.5v13A1.5 1.5 0 0 1 9.5 20h-5A1.5 1.5 0 0 1 3 18.5v-13A1.5 1.5 0 0 1 4.5 4z M14.5 4h5A1.5 1.5 0 0 1 21 5.5v13A1.5 1.5 0 0 1 19.5 20h-5A1.5 1.5 0 0 1 13 18.5v-13A1.5 1.5 0 0 1 14.5 4z";
@@ -225,6 +241,7 @@ export default function Lightbox({
   rawOpen = false,
   originalOpen = false,
   actions,
+  compare,
 }: {
   /** the page's outputs in its own order and filters (finished ones) */
   items: readonly LbItem[];
@@ -244,6 +261,8 @@ export default function Lightbox({
   originalOpen?: boolean;
   /** ST1: the page's own buttons in the top row, for the item on show (the Studio's Trending: Put in the bar; desktop) */
   actions?: (item: LbItem) => ReactNode;
+  /** Compare's mode (see LbCompare); absent = the plain Lightbox */
+  compare?: LbCompare;
 }) {
   const phone = useIsPhone();
   const index = openKey ? items.findIndex((x) => x.key === openKey) : -1;
@@ -252,7 +271,16 @@ export default function Lightbox({
   // still holds its key; the lightbox then draws nothing and counts as closed
   const drawn = !!item;
   // the panel: open on open (as drawn); i / Details / Hide toggle it
-  const [panel, setPanel] = useState(true);
+  const [panel, setPanel] = useState(!compare);
+  // Compare's grid: per row (null = Fit), the videos playing, a restart (bumped), the count the grid used
+  const gridOn = !!compare?.grid;
+  const [cols, setCols] = useState<number | null>(null);
+  const [playing, setPlaying] = useState(true);
+  const [restart, setRestart] = useState(0);
+  const [layout, setLayout] = useState({ per: 1, max: 1 });
+  const onLayout = useCallback((l: { per: number; max: number }) => setLayout((o) => (o.per === l.per && o.max === l.max ? o : l)), []);
+  const bigger = () => setCols(Math.max(1, layout.per - 1));
+  const smaller = () => setCols(Math.min(layout.max, layout.per + 1));
   const [copied, setCopied] = useState<string | null>(null);
   // Side by side: what the viewer asked for, kept while the lightbox stays open (null = nothing asked yet: the item's own
   // `pair` decides — compareOnOf); drawn only for an item with an original (`cmp` below). Reset on close, in render
@@ -356,6 +384,16 @@ export default function Lightbox({
       // Enter / Space aimed at one of the dialog's own controls are that control's; anywhere else they are the lightbox's
       const ctl = t?.closest(CONTROL) ?? null;
       const onControl = !!ctl && !!root && root.contains(ctl);
+      if (compare && !sheetOn) {
+        // Compare: esc = back to the grid (alone) / close (on the grid); g = the grid on / off; on the grid − + space Enter
+        const k = e.key;
+        if (k === "Escape") return own(), gridOn ? compare.onClose() : compare.onGrid(true);
+        if (k === "g" || k === "G") return own(), compare.onGrid(!gridOn);
+        if (gridOn && (k === "-" || k === "_")) return own(), smaller();
+        if (gridOn && (k === "+" || k === "=")) return own(), bigger();
+        if (gridOn && k === " " && !onControl) return own(), setPlaying((p) => !p);
+        if (gridOn && k === "Enter" && !onControl) return own(), compare.onGrid(false);
+      }
       if (e.key === "Escape" && sheetOn) {
         // the sheet first: back to Details
         own();
@@ -407,11 +445,11 @@ export default function Lightbox({
     return () => window.removeEventListener("keydown", onKey, true);
     // toggleCompare reads only state listed here (item, source, cmp)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [item, index, items, onOpen, panel, source, cmp, making.ready, sheetOn, hasRaw]);
+  }, [item, index, items, onOpen, panel, source, cmp, making.ready, sheetOn, hasRaw, compare, gridOn, layout]);
 
   if (!item) return null;
   const startAt = handoff && handoff.key === item.key ? handoff.t : 0;
-  if (phone)
+  if (phone && !gridOn)
     return (
       <PhoneLightbox
         items={items}
@@ -469,42 +507,99 @@ export default function Lightbox({
     <div ref={setRoot} className={`lb-root${showPanel ? " panel" : ""}${sheetOn ? " copying" : ""}`} role="dialog" aria-modal="true" aria-label={item.id} tabIndex={-1} data-lightbox onClick={() => onOpen(null)}>
       <div className="lb-stage">
         <div className="lb-top" onClick={(e) => e.stopPropagation()}>
-          <span className="id">{item.id}</span>
-          <span className="meta">{lbMetaOf(item, index, items.length, variant)}</span>
+          {gridOn ? (
+            <>
+              <span className="id lbc-t">{CMP_COPY.title}</span>
+              <span className="meta">{CMP_COPY.count(items.length)}</span>
+            </>
+          ) : (
+            <>
+              <span className="id">{item.id}</span>
+              <span className="meta">{lbMetaOf(item, index, items.length, variant)}</span>
+            </>
+          )}
           <span className="sp" />
-          {stage.canSwitch && <RefSwitch original={!stage.cut} onOriginal={setOrigWanted} />}
-          <span className="keys">{keys}</span>
-          {hasRaw && (
+          {gridOn && (
+            <div className="lbc-size" role="group" aria-label={CMP_COPY.size}>
+              <button type="button" className={`lb-btn lbc-fit${cols === null ? " on" : ""}`} title={CMP_COPY.fitTip} aria-pressed={cols === null} onClick={() => setCols(null)} data-compare-fit>
+                {CMP_COPY.fit}
+              </button>
+              <button type="button" className="lb-btn" title={CMP_COPY.bigger} aria-label={CMP_COPY.bigger} disabled={layout.per <= 1} onClick={bigger}>
+                <Svg size={14} d={I_PLUS} sw={2} />
+              </button>
+              <input
+                type="range"
+                className="lbc-range"
+                min={1}
+                max={layout.max}
+                step={1}
+                // left = bigger (fewer per row), right = smaller
+                value={layout.max + 1 - layout.per}
+                aria-label={CMP_COPY.size}
+                aria-valuetext={CMP_COPY.perRow(layout.per)}
+                onChange={(e) => setCols(layout.max + 1 - Number(e.currentTarget.value))}
+                disabled={layout.max <= 1}
+                data-compare-size
+              />
+              <button type="button" className="lb-btn" title={CMP_COPY.smaller} aria-label={CMP_COPY.smaller} disabled={layout.per >= layout.max} onClick={smaller}>
+                <Svg size={14} d={I_MINUS} sw={2} />
+              </button>
+              <span className="per" data-compare-per>
+                {CMP_COPY.perRow(layout.per)}
+              </span>
+            </div>
+          )}
+          {gridOn && items.some((x) => x.video) && (
+            <>
+              <button type="button" className="lb-btn" title={playing ? CMP_COPY.pauseAll : CMP_COPY.playAll} aria-label={playing ? CMP_COPY.pauseAll : CMP_COPY.playAll} onClick={() => setPlaying((p) => !p)} data-compare-play>
+                <Svg size={12} d={playing ? I_PAUSE : I_PLAY} fill />
+              </button>
+              <button type="button" className="lb-btn" title={CMP_COPY.restartTip} aria-label={CMP_COPY.restart} onClick={() => (setRestart((r) => r + 1), setPlaying(true))} data-compare-restart>
+                <Svg size={15} d={I_RESTART} />
+              </button>
+            </>
+          )}
+          {!gridOn && stage.canSwitch && <RefSwitch original={!stage.cut} onOriginal={setOrigWanted} />}
+          <span className="keys">{gridOn ? CMP_COPY.keys : compare ? `${keys} · g` : keys}</span>
+          {compare && (
+            <button type="button" className={`lb-btn${gridOn ? " on" : ""}`} title={gridOn ? CMP_COPY.openCurrent : CMP_COPY.backTip} aria-label={gridOn ? CMP_COPY.openCurrent : CMP_COPY.backTip} aria-pressed={gridOn} onClick={() => compare.onGrid(!gridOn)} data-compare-toggle>
+              <Svg size={15} d={I_COMPARE} sw={1.8} />
+            </button>
+          )}
+          {hasRaw && !gridOn && (
             <button type="button" className={`lb-btn lb-raw${rawOn ? " on" : ""}`} title={LB_COPY.tipRaw} aria-pressed={rawOn} data-raw onClick={toggleRaw}>
               <RawGlyph size={15} />
               {LB_COPY.raw}
             </button>
           )}
-          {source && (
+          {source && !gridOn && (
             <button type="button" className={`lb-btn lb-sbs${cmp ? " on" : ""}`} title={LB_COPY.tipCompare} aria-pressed={cmp} data-sbs onClick={toggleCompare}>
               <Svg size={15} d={I_SBS} sw={2} />
               {LB_COPY.sideBySide}
             </button>
           )}
-          {actions?.(item)}
-          <button type="button" className={`lb-btn${showPanel ? " on" : ""}`} title={LB_COPY.tipDetails} aria-label={LB_COPY.details} aria-pressed={showPanel} disabled={sheetOn} onClick={() => setPanel(!panel)}>
+          {!gridOn && actions?.(item)}
+          <button type="button" className={`lb-btn${showPanel ? " on" : ""}${gridOn ? " lbc-ph-off" : ""}`} title={LB_COPY.tipDetails} aria-label={LB_COPY.details} aria-pressed={showPanel} disabled={sheetOn} onClick={() => setPanel(!panel)}>
             <Svg size={15} d={I_INFO} />
           </button>
           {/* a reference's buttons are named Download original · Close */}
           <button type="button" className="lb-btn" title={rf ? SLOT_COPY.downloadOriginal : LB_COPY.tipDownload} aria-label={rf ? SLOT_COPY.downloadOriginal : LB_COPY.tipDownload} onClick={download}>
             <Svg size={15} d={I_DOWN} />
           </button>
-          <button type="button" className="lb-btn" title={LB_COPY.tipClose} aria-label={rf ? LB_COPY.close : LB_COPY.tipClose} onClick={() => onOpen(null)}>
+          <button type="button" className="lb-btn" title={compare ? CMP_COPY.close : LB_COPY.tipClose} aria-label={compare ? CMP_COPY.close : rf ? LB_COPY.close : LB_COPY.tipClose} onClick={() => (compare ? compare.onClose() : onOpen(null))}>
             <Svg size={12} d={I_X} sw={2.4} />
           </button>
         </div>
-        <div className="lb-mid">
-          {many && (
+        <div className={`lb-mid${gridOn ? " lbc-mid" : ""}`}>
+          {gridOn && compare ? (
+            <CompareGrid items={items} current={item.key} cols={cols} playing={playing} restart={restart} onOpen={(k) => (onOpen(k), compare.onGrid(false))} onPick={onOpen} onShape={compare.onShape} onLayout={onLayout} />
+          ) : null}
+          {many && !gridOn && (
             <button type="button" className="lb-arrow" title={LB_COPY.tipPrev} aria-label={LB_COPY.tipPrev} disabled={index === 0} onClick={(e) => (e.stopPropagation(), step(-1))}>
               <Svg size={22} d={I_PREV} sw={1.4} />
             </button>
           )}
-          {cmp && source ? (
+          {gridOn ? null : cmp && source ? (
             <ComparePair key={item.key} item={view} source={source} maxH={compareHeightOf(item.ar)} startAt={startAt} />
           ) : (
             <div
@@ -522,7 +617,7 @@ export default function Lightbox({
               )}
             </div>
           )}
-          {many && (
+          {many && !gridOn && (
             <button type="button" className="lb-arrow" title={LB_COPY.tipNext} aria-label={LB_COPY.tipNext} disabled={index === items.length - 1} onClick={(e) => (e.stopPropagation(), step(1))}>
               <Svg size={22} d={I_NEXT} sw={1.4} />
             </button>
