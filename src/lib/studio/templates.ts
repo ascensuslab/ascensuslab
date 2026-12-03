@@ -6,7 +6,8 @@
 //   saveTemplate(admin, account, { id?, name, prompt, characters?, engines?, kind? }) → the template (id = update that one; ST2c:
 //       characters = the character tags; TE1: engines = the video engine families — each left out on an update = kept as
 //       it was; an update merges into the row's values, so no other key is lost; TE2: kind = "image" | "video", the
-//       Studio it belongs in — null clears it (both Studios), left out on an update = kept)
+//       Studio it belongs in — null clears it (both Studios), left out on an update = kept; TV1: an update that changes
+//       the text keeps the text it replaces in values.history, newest first, ≤ TEMPLATE_HISTORY)
 //   deleteTemplate(admin, account, id)              → whether one was deleted
 
 import { randomUUID } from "node:crypto";
@@ -35,6 +36,18 @@ const view = (r: Row): StudioTemplate => ({
   updatedAt: r.updated_at,
 });
 const dbError = (what: string, e: { message: string } | null) => new Error(`${what}: ${e?.message ?? "no answer"}`);
+
+/** how many earlier texts a template keeps (TV1): values.history, newest first, each { prompt, until } */
+export const TEMPLATE_HISTORY = 20;
+type Earlier = { prompt: string; until: string };
+/** the row's earlier texts after an update to `next`: the text it held goes first (with when it was last saved) when the
+ *  text changes; a rename or a tag change keeps the list as it was. Pure. */
+export function historyAfter(old: Record<string, unknown>, next: string, savedAt: string): Earlier[] {
+  const list = Array.isArray(old.history) ? (old.history as unknown[]).filter((h): h is Earlier => !!h && typeof (h as Earlier).prompt === "string" && typeof (h as Earlier).until === "string") : [];
+  const was = typeof old.prompt === "string" ? old.prompt : "";
+  if (!was || was === next) return list.slice(0, TEMPLATE_HISTORY);
+  return [{ prompt: was, until: savedAt }, ...list].slice(0, TEMPLATE_HISTORY);
+}
 
 export async function listTemplates(admin: SupabaseClient, account: string): Promise<StudioTemplate[]> {
   const { data, error } = await admin
@@ -71,6 +84,7 @@ export async function saveTemplate(admin: SupabaseClient, account: string, input
     const values: Record<string, unknown> = {
       ...old,
       prompt: input.prompt as string,
+      history: historyAfter(old, input.prompt as string, (was as Row).updated_at),
       characters: characters ?? readTemplateCharacters(old.characters),
       engines: engines ?? readTemplateEngines(old.engines),
     };
