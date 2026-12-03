@@ -6,10 +6,8 @@
 // inputs, the same numbers as the helper's tiles and the text's @1…); Examples of use (one chip each: its inputs, the
 // note it was given, what the model wrote; Try this example loads it into the helper); the text with its slots; Use this
 // template. New and Edit open the form in place. "Template" everywhere, never "meta prompt".
-// A built-in is edited into the account's copy (it replaces the built-in in the list); "Back to the original" drops the
-// copy. Delete (beside Edit, and in the form) works on every template (Bartolic, 2026-12-01: "i cant delete the default
-// templates"): one of the account's own goes to the Trash; a built-in (or its copy) is hidden for the account, and
-// "Deleted defaults" at the end of the list brings it back.
+// TM1 (2026-12-03): only the account's own templates, written by hand — no built-ins (the engines keep theirs). Delete
+// (beside Edit, and in the form) sends one to the Trash.
 // CB5b (2026-12-02): a fourth filter, Carousels — the Carousel engine's positions as templates (each one's "What Gemini
 // is asked" and picture prompt, with their slots; edit, new, delete, back to the original: carousel/CarouselTemplates.tsx).
 // The Carousel bar's Positions header opens the dialog on it (`start="carousel"`).
@@ -101,9 +99,9 @@ export function SlotText({ text, look, note }: { text: string; look: string; not
   return <div className="hb-slots">{out}</div>;
 }
 
-type Form = { id: string | null; builtin: string | null; name: string; line: string; writes: string; needs: HelperNeed[]; text: string; examples: HelperExample[] };
+type Form = { id: string | null; name: string; line: string; writes: string; needs: HelperNeed[]; text: string; examples: HelperExample[] };
 const formOf = (t: HelperTemplate | null): Form =>
-  t ? { id: t.id, builtin: t.builtin, name: t.name, line: t.line, writes: t.writes, needs: t.needs.map((n) => ({ ...n })), text: t.text, examples: t.examples } : { id: null, builtin: null, name: "", line: "", writes: "one paragraph", needs: [{ label: "The picture", optional: false, kind: "image" }], text: "", examples: [] };
+  t ? { id: t.id, name: t.name, line: t.line, writes: t.writes, needs: t.needs.map((n) => ({ ...n })), text: t.text, examples: t.examples } : { id: null, name: "", line: "", writes: "one paragraph", needs: [{ label: "The picture", optional: false, kind: "image" }], text: "", examples: [] };
 
 export default function TemplatesDialog({ h, onClose, lookName, start = "all", carouselSel = null }: {
   h: HelperApi;
@@ -152,30 +150,21 @@ export default function TemplatesDialog({ h, onClose, lookName, start = "all", c
   const save = async () => {
     if (!form) return;
     setBusy(true);
-    const got = await h.saveTemplate({ ...(form.id ? { id: form.id } : {}), ...(form.builtin ? { builtin: form.builtin } : {}), name: form.name, line: form.line, writes: form.writes, needs: form.needs, text: form.text, examples: form.examples });
+    const got = await h.saveTemplate({ ...(form.id ? { id: form.id } : {}), name: form.name, line: form.line, writes: form.writes, needs: form.needs, text: form.text, examples: form.examples });
     setBusy(false);
     if (!got) return;
     setSel(got.id);
     setForm(null);
   };
-  /** Delete: the account's own to the Trash; a built-in or its copy hidden (back from the list's end) */
+  /** Delete: to the Trash */
   const deleteCur = async (t: HelperTemplate) => {
     setBusy(true);
-    const gone = t.builtin ? await h.hideBuiltin(t) : await h.deleteTemplate(t);
+    const gone = await h.deleteTemplate(t);
     setBusy(false);
     if (!gone) return;
     setSel(null);
     setForm(null);
     setEx(0);
-  };
-  const remove = async () => {
-    if (!form?.id || form.id.startsWith("builtin:")) return;
-    setBusy(true);
-    const gone = await h.deleteTemplate({ ...(cur as HelperTemplate), id: form.id });
-    setBusy(false);
-    if (!gone) return;
-    setSel(form.builtin ? `builtin:${form.builtin}` : null);
-    setForm(null);
   };
   const removeExample = async (i: number) => {
     if (!cur) return;
@@ -250,19 +239,6 @@ export default function TemplatesDialog({ h, onClose, lookName, start = "all", c
               );
             })}
             {!list.length ? <div className="hb-empty">{h.templatesLoaded ? "No template has that name." : "Loading…"}</div> : null}
-            {h.hidden.length ? (
-              <div className="hb-gone">
-                <div className="k">Deleted defaults</div>
-                {h.hidden.map((t) => (
-                  <div key={t.id} className="r">
-                    <span className="nm">{t.name}</span>
-                    <button type="button" className="hb-ghost sm" onClick={() => void h.bringBack(t.builtin!).then((ok) => ok && setSel(t.id))}>
-                      {Icon.undo(11)} Bring back
-                    </button>
-                  </div>
-                ))}
-              </div>
-            ) : null}
           </div>
           <div className="hb-tdetail">
             {form ? (
@@ -317,11 +293,6 @@ export default function TemplatesDialog({ h, onClose, lookName, start = "all", c
                       Delete
                     </button>
                   ) : null}
-                  {form.id && form.builtin && !form.id.startsWith("builtin:") ? (
-                    <button type="button" className="hb-ghost" onClick={() => void remove()} disabled={busy}>
-                      Back to the original
-                    </button>
-                  ) : null}
                   <span className="sp" />
                   <button type="button" className="hb-ghost" onClick={() => setForm(null)} disabled={busy}>
                     Cancel
@@ -347,7 +318,7 @@ export default function TemplatesDialog({ h, onClose, lookName, start = "all", c
                     </svg>
                     Edit
                   </button>
-                  <button type="button" className="hb-ghost" onClick={() => void deleteCur(cur)} disabled={busy} title={cur.builtin ? "Delete this default template (Deleted defaults, at the end of the list, brings it back)" : "Delete this template (it goes to the Trash)"}>
+                  <button type="button" className="hb-ghost" onClick={() => void deleteCur(cur)} disabled={busy} title="Delete this template (it goes to the Trash)">
                     <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                       <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
                     </svg>

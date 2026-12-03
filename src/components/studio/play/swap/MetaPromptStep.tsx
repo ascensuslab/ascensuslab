@@ -18,22 +18,19 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon, Seg } from "@/components/blueprints/bits";
 import { toast } from "@/components/ui/feedback";
-import { fillTemplate, lookWords } from "@/lib/studio/helper";
 import { SWAP_PRICES, usd, type SwapStepState } from "@/lib/studio/characterSwap";
 import type { SwapMatch } from "@/lib/characterSwap/templates";
 import type { WorkflowDefinition } from "@/lib/workflows/types";
 import { Media, zoomProps } from "../shared";
 import { ToolIcon } from "../toolIcons";
 import { pollCall, startCall } from "../calls";
-import { readJson } from "../tools/store";
-import { NeonTemplateMenu, PromptTemplateMenu } from "../tools/TemplateMenu";
 import { Words } from "./SwapTry";
 import { InputsRow, type InputItem } from "./InputsRow";
 
 /** the meta prompt as Neon gets it: its instructions (the system prompt; "" = none) and its ask (the user message) */
 export type MetaText = { system: string; ask: string };
-/** the meta prompt's draft on a try: the texts as edited, the template picked, and what Write with this last sent */
-export type MetaEdit = { system?: string; ask?: string; template?: string | null; wrote?: string };
+/** the meta prompt's draft on a try: the texts as edited, and what Write with this last sent */
+export type MetaEdit = { system?: string; ask?: string; wrote?: string };
 export const metaOf = (base: MetaText, e: MetaEdit): MetaText => ({ system: e.system ?? base.system, ask: e.ask ?? base.ask });
 const keyOf = (m: MetaText): string => `${m.system.trim()}\u0000${m.ask.trim()}`;
 
@@ -47,12 +44,6 @@ export const LOOK_LABELS = ["The picture", "Her bust", "Her body"] as const;
 /** the labels of what Seedream is sent, in order (the first is the room-only map for Body match) */
 export const sentLabels = (body: boolean): string[] => [body ? "The room-only depth map" : "The depth map", "Her face", "Her bust", "Her body"];
 
-/** her look as a template writes her in: the words kept for her (Prompt's look editor), else the run's look (hers,
- *  from her page; none = "") */
-const lookOf = (characterId: unknown, runLook: unknown): string => {
-  const looks = readJson("studio-helper:looks:v1") as Record<string, string> | null;
-  return (typeof characterId === "string" && looks?.[characterId]) || lookWords(runLook);
-};
 const wordCount = (s: string): number => s.trim().split(/\s+/).filter(Boolean).length;
 
 /** the meta prompt's draft and Write with this: Neon alone with the edited meta prompt (the definition the try builds);
@@ -154,11 +145,6 @@ export type MetaPromptProps = {
   matchLine: string | null;
   /** the meta prompt as the try sent it */
   base: MetaText;
-  /** the template the try's words are, on the menu until another is picked ("Body match") */
-  template: string | null;
-  characterId: unknown;
-  /** the run's look (inputs.look: hers from her page, none = absent) */
-  runLook: unknown;
   meta: MetaEdit;
   onMeta: (f: (e: MetaEdit) => MetaEdit) => void;
   writing: boolean;
@@ -177,7 +163,6 @@ export function MetaPromptStep(p: MetaPromptProps) {
   const busy = p.state === "running" || (p.state === "waiting" && p.live);
   const cur = metaOf(p.base, p.meta);
   const changed = keyOf(cur) !== keyOf(p.base);
-  const look = lookOf(p.characterId, p.runLook);
   // the meta prompt changed: its buttons show under it, and come into sight when they sit just below the view (typing in
   // the Ask) — never a jump away from words being typed higher up (the Instructions)
   const foot = changed && !busy;
@@ -210,14 +195,6 @@ export function MetaPromptStep(p: MetaPromptProps) {
               <div className="cs-mlab">
                 <span>Instructions</span>
                 <span className="n">{wordCount(cur.system)} words</span>
-                {busy ? null : (
-                  <span className="ctl">
-                    <NeonTemplateMenu
-                      value={p.meta.template !== undefined ? p.meta.template : p.template}
-                      onPick={(x) => p.onMeta((e) => (x ? { ...e, template: x.name, system: fillTemplate(x.text, { look, note: "" }) } : { ...e, template: null, system: undefined }))}
-                    />
-                  </span>
-                )}
               </div>
               <Words grow base={p.base.system} value={cur.system} readOnly={busy} label="Instructions: what the model is told" onChange={(v) => p.onMeta((e) => ({ ...e, system: v }))} />
             </div>
@@ -271,7 +248,7 @@ export function MetaPromptStep(p: MetaPromptProps) {
 }
 
 /** the Swap step's prompt on the stage: what Seedream is sent, then the prompt, large and editable (edited → Swap
- *  again in the Next row); the Template menu puts a prompt template in */
+ *  again in the Next row) */
 export function SwapPromptView(p: {
   sent: readonly LookItem[];
   onZoom?: (url: string) => void;
@@ -281,9 +258,6 @@ export function SwapPromptView(p: {
   base: string;
   value: string;
   onChange: (v: string) => void;
-  template: string | null;
-  /** a template picked; null = None (the try's own prompt back) */
-  onTemplate: (t: { name: string; prompt: string } | null) => void;
   /** words over the blocks (the try stopped before the swap: what to do here) */
   note?: string | null;
 }) {
@@ -299,7 +273,6 @@ export function SwapPromptView(p: {
         ) : null}
         <section className="cs-blk" aria-label="Prompt">
           <Head title="Prompt" line="What Seedream 5.5 Edit is told">
-            <PromptTemplateMenu value={p.template} onPick={p.onTemplate} />
             <CopyButton text={p.value} />
           </Head>
           <Words grow base={p.base} value={p.value} label="The swap prompt" onChange={p.onChange} />

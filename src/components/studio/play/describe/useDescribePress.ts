@@ -2,15 +2,13 @@
 
 // Describe & generate's presses (DG1, 2026-12-03): Generate = one run per original in the bar (bulk, as Character
 // swap's BK1; the bar's place and its drop contract are Character swap's own — the same `swap-picture` place), each at its
-// own size ("the picture's shape" is each original's), with her picked references and the picked instructions; Generate
+// own size ("the picture's shape" is each original's), with her picked references and the engine's instructions; Generate
 // again = a new run of one take that reuses what the try it came from already paid for (Neon's words or the prompt).
 
 import { useMemo, useState } from "react";
-import type { CharacterWithAssets } from "@/lib/characters";
-import { BUILTINS, BUILTIN_IDS, fillTemplate, lookWords } from "@/lib/studio/helper";
 import { swapPlaces, swapQualitiesOf, swapSize, type SwapQuality, type SwapReuse } from "@/lib/studio/characterSwap";
 import {
-  DESCRIBE_ENGINE, addRefs, clothingOf, describeBlocked, describeBody, describePressUsd, describeSettingsValue, readDescribeSettings,
+  DESCRIBE_ENGINE, addRefs, clothingOf, describeBlocked, describeBody, describeInstructions, describePressUsd, describeSettingsValue, readDescribeSettings,
   type DescribeSettings,
 } from "@/lib/studio/describeEngine";
 import { readStudioStamp, type StudioDraft, type StudioPic } from "@/lib/studio/play";
@@ -19,20 +17,11 @@ import { toast } from "@/components/ui/feedback";
 import type { StudioTry } from "../useStudioRuns";
 import { startSwap } from "../swap/useSwapViews";
 import { useSeedreamSizes } from "../swap/useSwapPress";
-import { loadHelperTemplates } from "../tools/useHelper";
 
-/** the instructions as sent: the template's text (the account's copy when it has one), her look in its slot */
-async function instructionsOf(id: string, look: string): Promise<string> {
-  const list = await loadHelperTemplates().catch(() => null);
-  const t = list?.find((x) => x.id === id) ?? list?.find((x) => x.id === BUILTIN_IDS.describe) ?? BUILTINS.find((x) => x.id === BUILTIN_IDS.describe)!;
-  return fillTemplate(t.text, { look, note: "" });
-}
-
-export function useDescribePress({ on, draft, setDraft, character, sizeOf, add, drop, select }: {
+export function useDescribePress({ on, draft, setDraft, sizeOf, add, drop, select }: {
   on: boolean;
   draft: StudioDraft | null;
   setDraft: (f: (d: StudioDraft) => StudioDraft) => void;
-  character: CharacterWithAssets | null;
   sizeOf: (url: string) => { w: number; h: number } | null | undefined;
   add: (t: StudioTry) => void;
   drop: (id: string) => void;
@@ -85,9 +74,9 @@ export function useDescribePress({ on, draft, setDraft, character, sizeOf, add, 
   const generate = async () => {
     if (!draft || sending) return;
     if (blocked) return toast({ kind: "err", title: "Not sent", detail: blocked });
-    const system = await instructionsOf(settings.template.id, lookWords(character?.settings?.look));
+    const system = describeInstructions(settings.neonRefs);
     const bodies = sized.map((x) =>
-      describeBody({ id: crypto.randomUUID(), place: x.place, characterId: draft.characterId!, refs, system, template: settings.template, size: x.size!, tries, settings, clothing: clothing[x.place.url] ?? null }),
+      describeBody({ id: crypto.randomUUID(), place: x.place, characterId: draft.characterId!, refs, system, size: x.size!, tries, settings, clothing: clothing[x.place.url] ?? null }),
     );
     setSending({ done: 0, of: bodies.length });
     try {
@@ -121,7 +110,6 @@ export function useDescribePress({ on, draft, setDraft, character, sizeOf, add, 
         clothing: cloth,
         system: typeof i.system === "string" ? i.system : "",
         ask: typeof i.ask === "string" ? i.ask : undefined,
-        template: { id: s.template.id, name: typeof i.templateName === "string" && i.templateName ? i.templateName : s.template.name },
         size: i.size,
         tries: 1,
         settings: { quality: s.quality, shape: s.shape, stop: false, neonRefs: i.neonRefs === true },

@@ -22,8 +22,8 @@ import { characterOfMedia, type StudioKind, type StudioPic } from "@/lib/studio/
 import type { CharacterWithAssets } from "@/lib/characters";
 import type { LlmEntry } from "@/lib/models/types";
 import {
-  HELPER_LIMITS, lookWords, fillTemplate, helperDefinition, helperNumbers, helperParts, helperRefusal, hiddenBuiltins, mergeTemplates, migrateHelperDraft, newHelperDraft, readHelperDraft,
-  recipeCall, recipeDefinition, templateInputs,
+  HELPER_LIMITS, lookWords, fillTemplate, helperDefinition, helperNumbers, helperParts, helperRefusal, listedTemplates, migrateHelperDraft, newHelperDraft, readHelperDraft,
+  templateInputs,
   type HelperDraft, type HelperExample, type HelperStamp, type HelperTemplate,
 } from "@/lib/studio/helper";
 import { herThree } from "@/lib/studio/characterSwap";
@@ -66,10 +66,7 @@ const loadSaved = (): Promise<HelperTemplate[]> => {
     });
   return savedOnce;
 };
-/** CSW3: the helper templates as the menus list them (the built-ins, the account's copies and its own) — Character
- *  swap's Template menu on Neon's paragraph */
-export const loadHelperTemplates = (): Promise<HelperTemplate[]> => loadSaved().then(mergeTemplates);
-export type TemplateSave =Partial<Pick<HelperTemplate, "id" | "builtin" | "line" | "writes" | "needs" | "examples">> & Pick<HelperTemplate, "name" | "text">;
+export type TemplateSave = Partial<Pick<HelperTemplate, "id" | "line" | "writes" | "needs" | "examples">> & Pick<HelperTemplate, "name" | "text">;
 
 /** a settled call → the answer (null: no answer within the wait) */
 const answerOf = (runId: string, c: CallRead | null): HelperAnswer =>
@@ -125,8 +122,7 @@ export function useHelper(kind: StudioKind, ctx: { characters: CharacterWithAsse
     };
   }, []);
 
-  const templates = useMemo(() => mergeTemplates(saved ?? []), [saved]);
-  const hidden = useMemo(() => hiddenBuiltins(saved ?? []), [saved]);
+  const templates = useMemo(() => listedTemplates(saved ?? []), [saved]);
   const template = templates.find((t) => t.id === draft?.templateId) ?? null;
   const entry = llms?.find((m) => m.modelId === draft?.model) ?? null;
   const pics = useMemo(() => draft?.pictures ?? [], [draft?.pictures]);
@@ -161,13 +157,8 @@ export function useHelper(kind: StudioKind, ctx: { characters: CharacterWithAsse
 
   const filled = draft ? fillTemplate(draft.text, { look: draft.look, note: draft.note }) : "";
   const parts = useMemo(() => helperParts(filled, pics), [filled, pics]);
-  // CSW6: a recipe template (Swap · Body / Pose match) sends the recipe's own call — MP2: the text as the system prompt
-  // (the instructions), the pictures in order, the recipe's short ask
-  const call = template?.recipe && entry ? recipeCall(template, entry.modelId, inputs.list, filled) : null;
   const estimate = entry
-    ? call
-      ? llmEstimateUsd(entry, { user: `${String(call.system ?? "")}\n\n${(call.parts as { text?: unknown }[]).map((x) => (typeof x.text === "string" ? x.text : "")).join("")}`, images: inputs.list.flatMap((x) => (x.url ? [x.url] : [])), video: [], maxSeconds: HELPER_LIMITS.reelSeconds })
-      : llmEstimateUsd(entry, { user: filled, images: used.filter((p) => p.kind === "image").map((p) => p.url), video: used.filter((p) => p.kind === "video").map((p) => p.url), maxSeconds: HELPER_LIMITS.reelSeconds })
+    ? llmEstimateUsd(entry, { user: filled, images: used.filter((p) => p.kind === "image").map((p) => p.url), video: used.filter((p) => p.kind === "video").map((p) => p.url), maxSeconds: HELPER_LIMITS.reelSeconds })
     : null;
 
   // ── the pictures (the composer's rules: ticked or not, numbered among the ticked, drag to reorder) ──
@@ -232,14 +223,13 @@ export function useHelper(kind: StudioKind, ctx: { characters: CharacterWithAsse
     if (refusal) return toast({ kind: "err", title: "Not sent", detail: refusal });
     if (!filled.trim()) return toast({ kind: "err", title: "Not sent", detail: "The template is empty: pick one or write it." });
     if (inputs.missing) return toast({ kind: "err", title: "Not sent", detail: inputs.missing });
-    if (template?.recipe && !call) return toast({ kind: "err", title: "Not sent", detail: "The template's pictures are not all there." });
     const runId = crypto.randomUUID();
     const pending: HelperAnswer = { runId, status: "writing", text: "", error: null };
     setAnswer(pending);
     onStart?.(runId);
     const refused = await startCall(
       {
-        definition: call ? recipeDefinition(entry, call) : helperDefinition(entry, parts),
+        definition: helperDefinition(entry, parts),
         inputs: {},
         id: runId,
         ...(character ? { characterId: character.id } : {}),
@@ -265,10 +255,9 @@ export function useHelper(kind: StudioKind, ctx: { characters: CharacterWithAsse
     }
   };
 
-  // ── templates: save (a built-in's edit or example makes the account's copy of it), delete ──
+  // ── templates: save, delete ──
   const saveTemplate = useCallback(async (t: TemplateSave): Promise<HelperTemplate | null> => {
-    const id = t.id && !t.id.startsWith("builtin:") ? t.id : undefined;
-    const r = await fetch("/api/studio/helper-templates", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...t, id }) });
+    const r = await fetch("/api/studio/helper-templates", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(t) });
     const a = (await r.json().catch(() => ({}))) as { template?: HelperTemplate; error?: string };
     if (!r.ok || !a.template) {
       toast({ kind: "err", title: "Not saved", detail: a.error ?? `The server answered ${r.status}.` });
@@ -277,10 +266,8 @@ export function useHelper(kind: StudioKind, ctx: { characters: CharacterWithAsse
     const got = a.template;
     savedOnce = null;
     setSaved((s) => [got, ...(s ?? []).filter((x) => x.id !== got.id)]);
-    // the draft on the built-in moves to its copy
-    setDraft((d) => (d.templateId === t.id && got.id !== t.id ? { ...d, templateId: got.id } : d));
     return got;
-  }, [setDraft]);
+  }, []);
   const deleteTemplate = useCallback(async (t: HelperTemplate) => {
     const r = await fetch(`/api/studio/helper-templates?id=${encodeURIComponent(t.id)}`, { method: "DELETE" });
     if (!r.ok) {
@@ -290,36 +277,6 @@ export function useHelper(kind: StudioKind, ctx: { characters: CharacterWithAsse
     }
     savedOnce = null;
     setSaved((s) => (s ?? []).filter((x) => x.id !== t.id));
-    return true;
-  }, []);
-  /** a built-in (or the account's copy of it) deleted: hidden for the account, back with bringBack */
-  const hideBuiltin = useCallback(async (t: HelperTemplate) => {
-    if (!t.builtin) return false;
-    const r = await fetch(`/api/studio/helper-templates?builtin=${encodeURIComponent(t.builtin)}`, { method: "DELETE" });
-    if (!r.ok) {
-      const a = (await r.json().catch(() => ({}))) as { error?: string };
-      toast({ kind: "err", title: "Not deleted", detail: a.error ?? `The server answered ${r.status}.` });
-      return false;
-    }
-    savedOnce = null;
-    const key = t.builtin;
-    setSaved((s) => {
-      const list = s ?? [];
-      const copy = list.find((x) => x.builtin === key);
-      return copy ? list.map((x) => (x === copy ? { ...x, hidden: true as const } : x)) : [{ ...t, id: `hidden:${key}`, text: "", hidden: true as const }, ...list];
-    });
-    return true;
-  }, []);
-  const bringBack = useCallback(async (key: string) => {
-    const r = await fetch("/api/studio/helper-templates", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ builtin: key, hidden: false }) });
-    if (!r.ok) {
-      const a = (await r.json().catch(() => ({}))) as { error?: string };
-      toast({ kind: "err", title: "Not brought back", detail: a.error ?? `The server answered ${r.status}.` });
-      return false;
-    }
-    savedOnce = null;
-    // the marker row goes (the built-in shows), a copy loses its flag
-    setSaved((s) => (s ?? []).flatMap((x) => (x.builtin !== key || !x.hidden ? [x] : x.text.trim() ? [{ ...x, hidden: undefined }] : [])));
     return true;
   }, []);
   /** the answer kept as an example of use on its template */
@@ -374,8 +331,8 @@ export function useHelper(kind: StudioKind, ctx: { characters: CharacterWithAsse
   const clearAnswer = useCallback(() => setAnswer(IDLE), [setAnswer]);
 
   return {
-    draft, setDraft, llms, entry, templates, hidden, templatesLoaded: saved !== null, template, pics, numbers, used, refusal,
-    character, setLook, filled, estimate, answer, inputs: inputs.list, missing: inputs.missing, write, copy, clearAnswer, saveExample, saveTemplate, deleteTemplate, hideBuiltin, bringBack, pickTemplate, resetText,
+    draft, setDraft, llms, entry, templates, templatesLoaded: saved !== null, template, pics, numbers, used, refusal,
+    character, setLook, filled, estimate, answer, inputs: inputs.list, missing: inputs.missing, write, copy, clearAnswer, saveExample, saveTemplate, deleteTemplate, pickTemplate, resetText,
     addPics, toggleUse, removePic, movePic, has, togglePic, tryExample, restore, snapshot, before, backToDraft,
   };
 }

@@ -461,7 +461,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   }, [sizes]);
   const swap = useSwapPress({ on: swapOn, draft, character, herSwap: herOver, sizeOf, add: runs.add, drop: runs.drop, select: setSel });
   // DG1: Describe & generate's bar and presses (its place is Character swap's: swap.receive / swap.room)
-  const describe = useDescribePress({ on: describeOn, draft, setDraft, character, sizeOf, add: runs.add, drop: runs.drop, select: setSel });
+  const describe = useDescribePress({ on: describeOn, draft, setDraft, sizeOf, add: runs.add, drop: runs.drop, select: setSel });
   // CB2: the Carousel's bar and press
   const carousel = useCarousel({ on: carouselOn, draft, setDraft, character, add: runs.add, drop: runs.drop, select: setSel });
   // CSW4: Character swap in the Video Studio — its bar, its presses and its tries (one run each)
@@ -1212,7 +1212,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
           ) : carouselOn ? (
             <CarouselFoot c={carousel} onGenerate={() => void generate()} />
           ) : describeOn ? (
-            <DescribeFoot d={describe} tries={draft.tries} onTries={(n) => setDraft((d) => ({ ...d, tries: n }))} helper={tools.helper} herName={character?.name ?? null} onGenerate={() => void generate()} />
+            <DescribeFoot d={describe} tries={draft.tries} onTries={(n) => setDraft((d) => ({ ...d, tries: n }))} onGenerate={() => void generate()} />
           ) : videoSwapOn ? (
             <SwapVideoFoot
               match={vswap.settings.match}

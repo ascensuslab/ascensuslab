@@ -26,9 +26,6 @@ import { DownloadButton, Icon, Seg } from "@/components/blueprints/bits";
 import { SaveButton } from "../session/SaveTries";
 import { SWAP_PRICES, usd, writeAgainAskedDefinition, writeAgainDefinition, type SwapStepKey } from "@/lib/studio/characterSwap";
 import { MATCH_WORDS, type SwapMatch } from "@/lib/characterSwap/templates";
-import { swapTemplateName } from "@/lib/studio/helper";
-import { NEON_MOTION } from "@/lib/reels/prompts";
-import { MOTION_TEMPLATE_NAME } from "@/lib/studio/helper";
 import {
   CHARACTER_SWAP_VIDEO, SWAP_VIDEO_NAME, VIDEO_PRICES, VIDEO_QUALITIES, clock, motionAgainDefinition, priceText, videoNext, videoTryOf,
   type VideoEdit, type VideoNext, type VideoQuality, type VideoStep, type VideoStepKey, type VideoTryView,
@@ -159,11 +156,10 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
   // null = as the try stands (stopped before the video: Prompt; else Video)
   const [wanPick, setWanOnStage] = useState<boolean | null>(null);
   const [sending, setSending] = useState(false);
-  // MP1: Swap's Meta prompt draft and Write with this; the template picked on Swap's prompt
+  // MP1: Swap's Meta prompt draft and Write with this
   const mp = useMetaPrompt(CHARACTER_SWAP_VIDEO);
   // MO2: the Motion prompt's own meta prompt draft and Write with this
   const mo = useMetaPrompt(CHARACTER_SWAP_VIDEO);
-  const [promptTpl, setPromptTpl] = useState<string | null>(null);
 
   if (!t) {
     return (
@@ -205,7 +201,7 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
   // PR1: while the engine is off (NEON_VIDEO_OFF) an old try is there to look at; nothing on it runs again
   const nextOf = (e: VideoEdit) => (NEON_VIDEO_OFF ? null : videoNext(t, e));
   const next = running || waits ? null : nextOf(edit);
-  const reset = () => (setEdit({}), mp.setMeta({}), mo.setMeta({}), setPromptTpl(null));
+  const reset = () => (setEdit({}), mp.setMeta({}), mo.setMeta({}));
 
   const go = async (n: VideoNext | null) => {
     if (!n || sending) return;
@@ -250,9 +246,6 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
       lines={{ looks: "The clip Gemini 4 Neon watches", result: "Goes to Wan as the motion, second by second" }}
       matchLine={null}
       base={{ system: t.motionAsked, ask: "" }}
-      template={t.motionAsked === NEON_MOTION ? MOTION_TEMPLATE_NAME : null}
-      characterId={p.view?.inputs.characterId}
-      runLook={p.view?.inputs.look}
       meta={mo.meta}
       onMeta={mo.setMeta}
       writing={mo.writing}
@@ -292,9 +285,6 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
           looks={t.bothMaps ? t.inner.neonSaw.map((url, i) => ({ url, label: i === 0 ? "The frame" : (LOOK_LABELS[i] ?? "") })) : t.keyframe ? [{ url: t.keyframe, label: "The frame" }] : []}
           matchLine={t.bothMaps ? MATCH_LINES[t.match] : null}
           base={{ system: t.inner.system, ask: t.inner.asked }}
-          template={t.bothMaps ? swapTemplateName(t.match) : null}
-          characterId={p.view?.inputs.characterId}
-          runLook={p.view?.inputs.look}
           meta={mp.meta}
           onMeta={mp.setMeta}
           writing={mp.writing}
@@ -313,11 +303,6 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
           base={t.inner.prompt}
           value={prompt}
           onChange={(v) => setEdit((e) => ({ ...e, prompt: v }))}
-          template={promptTpl}
-          onTemplate={(x) => {
-            setPromptTpl(x?.name ?? null);
-            setEdit((e) => ({ ...e, prompt: x?.prompt }));
-          }}
         />
       );
     } else if (innerPick === "source") stage = pic(t.keyframe, "The frame to reproduce");

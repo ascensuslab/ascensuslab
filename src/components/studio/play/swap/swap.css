@@ -164,7 +164,6 @@
 .cs-mpart+.cs-mpart{box-shadow:inset 0 1px 0 var(--m-edge)}
 .cs-mlab{display:flex;align-items:center;gap:8px;min-height:20px;padding:10px 16px 0;font-size:11.5px;font-weight:600;color:var(--m-mute)}
 .cs-mlab .n{font-weight:500;font-variant-numeric:tabular-nums}
-.cs-mlab>.ctl{margin:-4px -8px -4px auto;display:flex}
 .cs-mpanel .cs-words{background:none;box-shadow:none;border-radius:0}
 .cs-mask .cs-wback,.cs-mask .cs-wtext{font-size:13px;color:var(--m-mute)}
 .cs-mask .cs-wback{color:transparent}

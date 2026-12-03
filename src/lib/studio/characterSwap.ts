@@ -384,7 +384,7 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
   const described = !!opts.describe;
   const names = described ? { ...NAMES, ...DESCRIBE_NAMES } : NAMES;
   const reader = readerNameOf(isObjV(describe?.inputs) ? describe.inputs.model : null);
-  const neonName = described ? `${reader} · ${s(inputs.templateName) || "Instructions"}` : templated ? `${reader} · ${MATCH_WORDS[match].name}` : reader;
+  const neonName = described ? reader : templated ? `${reader} · ${MATCH_WORDS[match].name}` : reader;
   const noLook = templated && !isObjV(inputs.look) && !promptGiven;
 
   const steps: SwapStep[] = [

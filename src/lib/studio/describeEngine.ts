@@ -11,11 +11,12 @@
 // field like it is for seedream 5.5 … one for images we wanna describe and generate with bulk and then one for model
 // references"): a plain drop field that starts empty; he fills it from the Library and Her photos. They go to Seedream in
 // the field's order, named to Neon in that order.
-// The instructions are a helper template (Templates, editable; the built-ins A and C, the owner's picks: lib/describeGenerate/template.ts).
+// The instructions are the engine's own (TM1, 2026-12-03 — the owner: templates are for manual work, "for the automatic
+// character swap, or like describe … the thing is already predefined, so there is nothing to choose"): his picks from the
+// describe test, A, or C when Neon also sees her references (lib/describeGenerate/template.ts). No template menu.
 
 import { DESCRIBE_MAX_REFS, DESCRIBE_MAX_TAKES } from "@/lib/describeGenerate/definition";
-import { describeAsk } from "@/lib/describeGenerate/template";
-import { BUILTIN_IDS, DESCRIBE_REFS_TEMPLATE_NAME, DESCRIBE_TEMPLATE_NAME } from "@/lib/studio/helper";
+import { DESCRIBE_INSTRUCTIONS, DESCRIBE_REFS_INSTRUCTIONS, describeAsk } from "@/lib/describeGenerate/template";
 import { SWAP_PRICES, SWAP_QUALITIES, SWAP_SHAPES, SWAP_STOP_AFTER, type SwapQuality, type SwapReuse, type SwapShape, type SwapStampPart } from "@/lib/studio/characterSwap";
 import type { StudioPic, StudioStamp, StudioValue } from "@/lib/studio/play";
 
@@ -25,7 +26,7 @@ export const DESCRIBE_NAME = "Describe & generate";
 export const isDescribeEngine = (id: string | null | undefined): boolean => id === DESCRIBE_ENGINE;
 export const DESCRIBE_WORDS = {
   tag: "A new picture of her from yours",
-  pane: "Two fields in the bar. To describe: a picture from Trending or Saved (or a whole carousel: one run per picture). References: drop in the ones you want from the Library or Her photos, in the order Seedream should get them. Pick the instructions. DeepSeek V4.1 Flash describes the original as the prompt; Seedream 5.5 Edit makes a new picture from her references and that prompt. The original itself is never sent to Seedream.",
+  pane: "Two fields in the bar. To describe: a picture from Trending or Saved (or a whole carousel: one run per picture). References: drop in the ones you want from the Library or Her photos, in the order Seedream should get them. DeepSeek V4.1 Flash describes the original as the prompt; Seedream 5.5 Edit makes a new picture from her references and that prompt. The original itself is never sent to Seedream.",
   empty: "Pick her, put an original in the bar, then Generate.",
 } as const;
 
@@ -54,31 +55,20 @@ export type DescribeSettings = {
   shape: SwapShape;
   /** pause once the prompt is written (the Generate step's pictures and prompt to check and change) */
   stop: boolean;
-  /** the instructions: a helper template's id and name */
-  template: { id: string; name: string };
-  /** DG3: Neon also sees her references (after the original) — picking A or C sets it to theirs */
+  /** DG3: Neon also sees her references (after the original) — its instructions are then C, else A (TM1) */
   neonRefs: boolean;
   /** the references field, in order (Seedream's Image 1, 2 …) */
   refs: HerRef[];
   /** DG4: the clothing per picture to describe, by the picture's url (none = that picture runs as it is) */
   clothing: Record<string, HerRef>;
 };
-export const DESCRIBE_TEMPLATE_DEFAULT = { id: BUILTIN_IDS.describe, name: DESCRIBE_TEMPLATE_NAME } as const;
-export const DESCRIBE_DEFAULTS: DescribeSettings = { quality: "2K", shape: "picture", stop: false, template: DESCRIBE_TEMPLATE_DEFAULT, neonRefs: false, refs: [], clothing: {} };
-/** DG3: a template picked — the instructions, and whether Neon sees her references (A: off, C: on; any other
- *  template keeps the bar's choice). Pure. */
-export function pickTemplate(s: DescribeSettings, t: { id: string; name: string } | null): DescribeSettings {
-  const template = t ?? DESCRIBE_TEMPLATE_DEFAULT;
-  const neonRefs = template.id === BUILTIN_IDS.describeRefs ? true : template.id === BUILTIN_IDS.describe ? false : s.neonRefs;
-  return { ...s, template, neonRefs };
-}
-export const DESCRIBE_REFS_TEMPLATE = { id: BUILTIN_IDS.describeRefs, name: DESCRIBE_REFS_TEMPLATE_NAME } as const;
+export const DESCRIBE_DEFAULTS: DescribeSettings = { quality: "2K", shape: "picture", stop: false, neonRefs: false, refs: [], clothing: {} };
+/** the instructions the reader is told (TM1: the engine's own): A, or C when it also sees her references. Pure. */
+export const describeInstructions = (neonRefs: boolean): string => (neonRefs ? DESCRIBE_REFS_INSTRUCTIONS : DESCRIBE_INSTRUCTIONS);
 
 export function readDescribeSettings(v: Record<string, StudioValue> | undefined): DescribeSettings {
   const q = SWAP_QUALITIES.find((x) => x === v?.quality);
   const s = SWAP_SHAPES.find((x) => x.value === v?.shape)?.value;
-  const tid = typeof v?.templateId === "string" && v.templateId ? v.templateId : null;
-  const tname = typeof v?.templateName === "string" && v.templateName ? v.templateName : null;
   // one line each, "url<TAB>label"
   const refs = typeof v?.refs === "string"
     ? v.refs.split("\n").map((l) => l.split("\t")).filter(([u]) => /^https?:\/\//.test(u)).map(([url, label]) => ({ url, label: label || "Her picture" })).slice(0, DESCRIBE_MAX_REFS)
@@ -87,7 +77,6 @@ export function readDescribeSettings(v: Record<string, StudioValue> | undefined)
     quality: q ?? DESCRIBE_DEFAULTS.quality,
     shape: s ?? DESCRIBE_DEFAULTS.shape,
     stop: v?.stop === true,
-    template: tid && tname ? { id: tid, name: tname } : DESCRIBE_TEMPLATE_DEFAULT,
     neonRefs: v?.neonRefs === true,
     refs,
     clothing: readClothing(v?.clothing),
@@ -95,7 +84,7 @@ export function readDescribeSettings(v: Record<string, StudioValue> | undefined)
 }
 /** the settings as the draft keeps them (primitives) */
 export const describeSettingsValue = (s: DescribeSettings): Record<string, StudioValue> => ({
-  quality: s.quality, shape: s.shape, stop: s.stop, templateId: s.template.id, templateName: s.template.name, neonRefs: s.neonRefs, refs: s.refs.map((r) => `${r.url}\t${r.label.replace(/[\t\n]/g, " ")}`).join("\n"),
+  quality: s.quality, shape: s.shape, stop: s.stop, neonRefs: s.neonRefs, refs: s.refs.map((r) => `${r.url}\t${r.label.replace(/[\t\n]/g, " ")}`).join("\n"),
   clothing: Object.entries(s.clothing).map(([of, c]) => `${of}\t${c.url}\t${c.label.replace(/[\t\n]/g, " ")}`).join("\n"),
 });
 /** DG4: the clothing as kept, one line each "picture<TAB>clothing<TAB>label". Pure. */
@@ -125,9 +114,8 @@ export type DescribeRequest = {
   place: StudioPic;
   characterId: string;
   refs: readonly HerRef[];
-  /** the instructions as sent (the template's text) and the template */
+  /** the instructions as sent (describeInstructions, or a try's own on Generate again) */
   system: string;
-  template: { id: string; name: string };
   size: string;
   tries: number;
   settings: Pick<DescribeSettings, "quality" | "shape" | "stop" | "neonRefs">;
@@ -152,7 +140,7 @@ export function describeBody(r: DescribeRequest): { id: string; inputs: Record<s
     id: r.id,
     ...(r.settings.stop ? { stopAfter: SWAP_STOP_AFTER } : {}),
     characterId: r.characterId,
-    note: `Studio · ${DESCRIBE_NAME} · ${r.template.name}${r.from ? ` · again from try ${r.from.no}` : ""}`,
+    note: `Studio · ${DESCRIBE_NAME}${r.from ? ` · again from try ${r.from.no}` : ""}`,
     inputs: {
       place: r.place.url,
       characterId: r.characterId,
@@ -162,7 +150,6 @@ export function describeBody(r: DescribeRequest): { id: string; inputs: Record<s
       ask: r.ask ?? describeAsk(labels, r.settings.neonRefs, !!cloth),
       ...(r.settings.neonRefs ? { neonRefs: true } : {}),
       ...(cloth ? { clothing: cloth.url } : {}),
-      templateName: r.template.name.slice(0, 120),
       size: r.size,
       takes: Math.max(1, Math.min(DESCRIBE_MAX_TAKES, r.tries)),
       ...(reuse.paragraph ? { paragraph: reuse.paragraph } : {}),
@@ -173,7 +160,7 @@ export function describeBody(r: DescribeRequest): { id: string; inputs: Record<s
       model: DESCRIBE_ENGINE,
       prompt: "",
       pictures: [{ url: r.place.url, kind: "image", label: r.place.label, from: r.place.from, ...(r.place.origin ? { origin: r.place.origin } : {}) }],
-      settings: describeSettingsValue({ ...r.settings, template: r.template, refs: [...r.refs], clothing: cloth ? { [r.place.url]: cloth } : {} }),
+      settings: describeSettingsValue({ ...r.settings, refs: [...r.refs], clothing: cloth ? { [r.place.url]: cloth } : {} }),
       characterId: r.characterId,
       template: null,
       edited: false,

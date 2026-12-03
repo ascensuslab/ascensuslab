@@ -8,12 +8,10 @@
 // again pays Neon alone and puts its words in the draft. Running: no spinner — the picture at half opacity with a bar
 // filled by the share of steps done, the running step's amber dot. Failed: the step's red dot and its reason, and the
 // Next row's "Try it again" runs only what did not finish.
-// CSW3: the Template menu on Neon's paragraph (the helper templates: what Write again asks) and on the prompt (the
-// Studio's prompt templates: the prompt's draft), tools/TemplateMenu.tsx.
+// TM1 (2026-12-03): no Template menus on the try (CSW3's are gone): the engine's words are its own, edited by hand.
 // CSW6: a Body match try has a fifth step, Room only (SAM 3's mask and the room-only depth map, shown on the stage and
 // what it was made from beside it); Neon's row names the match and, when she has no look of her own, says none was
-// used; "Sent to Neon" shows the pictures it saw and the template's words; Write again sends Neon's call as it was — a Template
-// picked (CSW3's menu) replaces only what Neon is asked; the match's instructions and pictures stay.
+// used; "Sent to Neon" shows the pictures it saw and the template's words; Write again sends Neon's call as it was.
 // CB2 (2026-12-01, the owner: "after the swap, you put that picture in the carousel"): a finished try's Next row has Use
 // in Carousel (the Carousel engine with this result as her picture). CB1's set section is gone.
 // MP1 (2026-12-02): the Meta prompt step is a flow on the stage (MetaPromptStep: Looks at · Meta prompt · Result, all
@@ -30,7 +28,6 @@ import {
   type SwapEdit, type SwapReuse, type SwapStep, type SwapStepKey,
 } from "@/lib/studio/characterSwap";
 import { MATCH_WORDS } from "@/lib/characterSwap/templates";
-import { swapTemplateName } from "@/lib/studio/helper";
 import { DESCRIBE_ENGINE, DESCRIBE_NAME, isDescribeEngine } from "@/lib/studio/describeEngine";
 import type { RunView } from "@/lib/workflows/types";
 import { Media, zoomProps } from "../shared";
@@ -130,7 +127,6 @@ export default function SwapTry(p: SwapTryProps) {
   const [sending, setSending] = useState(false);
   // MP1: the Meta prompt's draft (its Instructions and Ask as edited, the Template picked) and Write with this
   const mp = useMetaPrompt(described ? DESCRIBE_ENGINE : CHARACTER_SWAP);
-  const [promptTpl, setPromptTpl] = useState<string | null>(null);
   // SS1: a try that stops before the swap opens on the Swap step's prompt (once; then it is the person's pick)
   const [openedStop, setOpenedStop] = useState(false);
   if (t?.status === "stopped" && !openedStop) {
@@ -160,7 +156,6 @@ export default function SwapTry(p: SwapTryProps) {
   }
 
   const place = t.steps[0].url;
-  const templateName = typeof p.view?.inputs.templateName === "string" ? p.view.inputs.templateName : "";
   const refNames = (Array.isArray(p.view?.inputs.refLabels) ? p.view.inputs.refLabels : []).map((l) => (typeof l === "string" ? l : ""));
   // DG3/DG4: a picture Neon saw, named by where Seedream got it ("Image 2 · Bodies sheet", "Image 3 · Outfit …")
   const sentRefs = (Array.isArray(p.view?.inputs.refs) ? p.view.inputs.refs : []).map((u) => (typeof u === "string" ? u : ""));
@@ -180,7 +175,7 @@ export default function SwapTry(p: SwapTryProps) {
   const change = swapChange(edit, t);
   const paragraph = edit.paragraph ?? t.paragraph;
   const prompt = edit.prompt ?? t.prompt;
-  const reset = () => (setEdit({}), mp.setMeta({}), setPromptTpl(null));
+  const reset = () => (setEdit({}), mp.setMeta({}));
 
   const again = async (reuse: SwapReuse) => {
     setSending(true);
@@ -222,9 +217,6 @@ export default function SwapTry(p: SwapTryProps) {
         matchLine={described ? null : MATCH_LINES[t.match]}
         lines={described ? { looks: saw.length > 1 ? `The original and the pictures sent with it, as ${t.reader} saw them` : `The original ${t.reader} describes`, result: "The prompt Seedream 5.5 Edit gets, as it is" } : undefined}
         base={base}
-        template={described ? (templateName || null) : swapTemplateName(t.match)}
-        characterId={p.view?.inputs.characterId}
-        runLook={p.view?.inputs.look}
         meta={mp.meta}
         onMeta={mp.setMeta}
         writing={mp.writing}
@@ -251,11 +243,6 @@ export default function SwapTry(p: SwapTryProps) {
         base={t.prompt}
         value={prompt}
         onChange={(v) => setEdit((e) => ({ ...e, prompt: v }))}
-        template={promptTpl}
-        onTemplate={(x) => {
-          setPromptTpl(x?.name ?? null);
-          setEdit((e) => ({ ...e, prompt: x?.prompt }));
-        }}
       />
     );
   } else if (pick === "source") stage = pictureStage(place, described ? "The original" : "The picture to reproduce");
@@ -339,7 +326,7 @@ export default function SwapTry(p: SwapTryProps) {
       <div className="hd">
         <b>Try {p.no}</b>
         <span className="st">
-          <b className="cs-matchtag">{described ? (templateName || DESCRIBE_NAME) : MATCH_WORDS[t.match].name}</b>
+          <b className="cs-matchtag">{described ? DESCRIBE_NAME : MATCH_WORDS[t.match].name}</b>
         </span>
         <span className="sp" />
         {running || stopped ? (
