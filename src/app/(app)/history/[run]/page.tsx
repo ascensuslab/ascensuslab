@@ -8,6 +8,7 @@ import { isRunUuid, resolveRunPath } from "@/components/history/run/resolveRun";
 import "@/components/history/history.css";
 import "@/components/lightbox/lightbox.css";
 import "@/components/history/run/run.css";
+import "@/components/saved/saved.css"; // the Lightbox's and the tries' Save to… (the picker); without it a cold load draws it bare
 
 export default async function HistoryRunPage({ params }: { params: Promise<{ run: string }> }) {
   const { run } = await params;

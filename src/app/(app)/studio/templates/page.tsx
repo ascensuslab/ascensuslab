@@ -5,6 +5,7 @@ import TemplatesPage from "@/components/studio/play/TemplatesPage";
 import "@/components/lightbox/lightbox.css";
 import "@/components/blueprints/blueprints.css";
 import "@/components/studio/play/play.css";
+import "@/components/saved/saved.css"; // the Lightbox's and the tries' Save to… (the picker); without it a cold load draws it bare
 
 export default function StudioTemplates() {
   return <TemplatesPage />;
