@@ -947,7 +947,7 @@ export default function SavedPage() {
       {phone ? (
         <div className="tr-sub svd-psub">
           <button type="button" className="svd-fbtn" onClick={() => setFolderSheet(true)} data-folder-button>
-            {trashView ? Glyph.trash(16) : node ? Glyph.folder(16) : Glyph.bookmark(15)}
+            {trashView ? Glyph.trash(16) : node ? (node.character_id ? Glyph.person(16) : Glyph.folder(16)) : Glyph.bookmark(15)}
             <span className="l">{trashView ? TRASH_COPY.trash : node ? node.name : SAVED_COPY.allSaved}</span>
             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M6 9l6 6 6-6" />

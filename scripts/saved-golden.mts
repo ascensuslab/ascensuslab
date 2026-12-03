@@ -1171,6 +1171,9 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   check("(o) CF1 leadFirst: the start folder's top folder first (case aside); none / no path → as it is", [
     V.leadFirst(M.buildTree([cf("a", null, "Anna"), cf("z", null, "Zoe")], []), "zoe/Generations").map((n) => n.name), V.leadFirst(M.buildTree([cf("a", null, "Anna"), cf("z", null, "Zoe")], []), "Isa/Generations").map((n) => n.name), V.leadFirst(M.buildTree([cf("a", null, "Anna"), cf("z", null, "Zoe")], []), null).map((n) => n.name),
   ], [["Zoe", "Anna"], ["Anna", "Zoe"], ["Anna", "Zoe"]]);
+  check("(o) CF1 her flag: a character's folder is marked her in the pane and the picker (the person glyph); a free folder and a subfolder are not", [
+    V.paneRowsOf(M.buildTree(rowsCF, []), new Set(["m"])).map((r) => [r.name, !!r.her]), V.pickerRowsOf(M.buildTree(rowsCF, []), { open: new Set() }).map((r) => !!r.her),
+  ], [[["Anna", true], ["Aria", true], ["Aria 2", true], ["mia", false], ["Zoe", false]], [true, true, true, false]]);
   const ISA = "aaaaaaaa-0000-4000-8000-000000000003";
   m3.characters.set(ISA, U);
   m3.charNames.set(ISA, "Isa");
