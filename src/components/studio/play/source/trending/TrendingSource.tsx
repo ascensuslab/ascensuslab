@@ -39,10 +39,11 @@ const barItemOf = (item: TrendingItem, slide: number): BarItem | null => {
  *  showing how many times it has been used as reference"): its bottom right is the Hub's use badge now; on the desktop a
  *  tile goes into the bar by a drag, the lightbox's Put in the bar or Select's Put N in the bar. The phone (no drag, no
  *  lightbox button, no Put N) keeps its + at the bottom left. */
-function TileDrag({ item, slide, children }: { item: TrendingItem; slide: number; children: ReactNode }) {
+function TileDrag({ item, slide, select, children }: { item: TrendingItem; slide: number; select: boolean; children: ReactNode }) {
   const bar = useBar();
   const drop = barItemOf(item, slide);
-  const d = useDragItem(drop, `trh:${item.id}#${slide}`, stillOf(item, slide));
+  // DS1: in Select mode a drag paints the selection (the Hub's), never lifts the tile into the bar
+  const d = useDragItem(select ? null : drop, `trh:${item.id}#${slide}`, stillOf(item, slide));
   return (
     <div className={`sth-drag${d.lifted ? " lifted" : ""}`} {...d.props}>
       {children}
@@ -118,8 +119,8 @@ export default function TrendingSource({ studio, keep, character = null }: { stu
   const { landAll } = useBar();
   const embed = useMemo<HubEmbed>(
     () => ({
-      wrap: (item, slide, media) => (
-        <TileDrag item={item} slide={slide}>
+      wrap: (item, slide, media, select) => (
+        <TileDrag item={item} slide={slide} select={select}>
           {media}
         </TileDrag>
       ),
