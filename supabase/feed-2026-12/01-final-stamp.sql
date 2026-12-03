@@ -1,4 +1,5 @@
 -- FOR DANIEL TO REVIEW AND RUN (the Supabase SQL editor) — or Fable applies it on "apply"
+-- APPLIED 2026-12-03T02:46:47Z by Claude on the production project (ufjvirqpzggpmxshkssd), on Bartolic's "Merge and update old runs" (PR 178); backup 2026-12-03T01:22:39Z confirmed; 661 rows stamped (156 final, 505 steps).
 -- feed-2026-12 · 01 · FG1 (2026-12-03 — the owner: "all the depth maps and all the cutouts … I don't wanna see these; I just
 -- wanna see the final generation in the end", "only real gen show"): the rows made BEFORE FG1 get the stamp new rows carry
 -- (generations.params.workflow.final — src/lib/workflows/finalSteps.ts), so All generations hides their steps on the way too.
