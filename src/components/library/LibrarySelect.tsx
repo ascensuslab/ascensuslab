@@ -14,7 +14,9 @@
 //                  phone has no drag) and the menus above it. The frame hides the tab bar (useHideTabBar).
 // Clear (= Done), Done and Esc leave the mode; so does the empty set. Nothing here spends anything.
 
-import type { MouseEvent } from "react";
+import { useState, type MouseEvent } from "react";
+import CompareLightbox from "@/components/lightbox/CompareLightbox";
+import { CMP_COPY, I_COMPARE, plainLbItem } from "@/components/lightbox/compareModel";
 import { PhoneSelBarFrame, PhoneSelSummaryFrame } from "@/components/trending/TrendingSelect";
 import { TR_COPY } from "@/components/trending/trendingModel";
 import { PANEL_COPY, selLineOf } from "@/components/trending/panel/panelModel";
@@ -32,6 +34,8 @@ const PATHS = {
   move: "M3.5 7.5a2 2 0 0 1 2-2h3.8l2 2h7.2a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z M8.5 13h6.5 M12.5 10.5L15 13l-2.5 2.5",
   add: "M3.5 7.5a2 2 0 0 1 2-2h3.8l2 2h7.2a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z M12 10.5v5 M9.5 13h5",
   remove: "M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13",
+  /** four tiles (Compare) */
+  compare: I_COMPARE,
 } as const;
 type LibGlyph = keyof typeof PATHS;
 
@@ -77,8 +81,18 @@ function Tool({ icon, label, off, phone, menu, onClick, data }: {
 function Verbs({ body, phone }: { body: LibraryBody; phone: boolean }) {
   const { set, live, pageLive, charFolder, busy, menu } = body;
   const n = set.n;
+  // CP1: Compare — the selected pictures side by side in the Lightbox (the view's order)
+  const [comparing, setComparing] = useState(false);
+  const picks = body.shown.filter((it) => body.sel.has(it.id));
   return (
     <>
+      <Tool icon="compare" label={picks.length < 2 ? CMP_COPY.buttonTipFew : `${CMP_COPY.button} ${picks.length}`} off={picks.length < 2} phone={phone} onClick={() => setComparing(true)} data="data-set-compare" />
+      {comparing && picks.length > 0 && (
+        <CompareLightbox
+          items={picks.map((it) => plainLbItem({ key: it.id, url: it.url, video: false, ar: it.width && it.height ? it.width / it.height : 0, name: it.name ?? "" }))}
+          onClose={() => setComparing(false)}
+        />
+      )}
       <Tool icon="rename" label={LIB_COPY.rename} off={!live.rename || busy} phone={phone} onClick={body.startRename} data="data-set-rename" />
       {charFolder ? (
         <Tool icon="move" label={LIB_COPY.moveToN(n)} off={!live.move || busy} phone={phone} menu={menu === "move"} onClick={() => body.toggleMenu("move")} data="data-move-to" />

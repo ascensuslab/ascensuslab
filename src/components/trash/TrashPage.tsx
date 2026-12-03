@@ -20,6 +20,9 @@ import { paintAction, usePaint, useHold, type HoldPointer, type Paint } from "@/
 import { useIsPhone } from "@/lib/useIsPhone";
 import { useTeam } from "@/lib/useTeam";
 import { WARDROBE_PREFIX } from "@/lib/wardrobe";
+import CompareLightbox from "@/components/lightbox/CompareLightbox";
+import { CMP_COPY, plainLbItem } from "@/components/lightbox/compareModel";
+import { CompareGlyph } from "@/components/saved/SetButtons";
 
 type Load = { entries: TrashEntry[]; ready: boolean } | "loading" | "failed";
 
@@ -159,6 +162,11 @@ export default function TrashPage() {
   }
 
   const selecting = picked.length > 0;
+  // CP1: Compare — the picked things that have a picture, side by side in the Lightbox (a video shows its poster)
+  const [comparing, setComparing] = useState(false);
+  if (comparing && !selecting) setComparing(false);
+  const pickedSet = new Set(picked);
+  const compareItems = entries.filter((e) => pickedSet.has(e.id) && e.thumb).map((e) => plainLbItem({ key: e.id, url: e.thumb ?? "", video: false, name: entryCaption(e) }));
   // the phone's set bar takes the tab bar's place
   useHideTabBar(phone && selecting);
   const setBar = (
@@ -171,6 +179,10 @@ export default function TrashPage() {
       )}
       <button type="button" className="lib-btn" onClick={() => setSel(new Set())}>
         {C.clear}
+      </button>
+      <button type="button" className="lib-btn" disabled={compareItems.length < 2} title={compareItems.length < 2 ? CMP_COPY.buttonTipFew : CMP_COPY.buttonTip} onClick={() => setComparing(true)} data-set-compare>
+        <CompareGlyph size={13} />
+        {compareItems.length > 1 ? `${CMP_COPY.button} ${compareItems.length}` : CMP_COPY.button}
       </button>
       {owner && (
         <button type="button" className="lib-btn" disabled={busy} onClick={() => void purge(picked)} data-purge>
@@ -224,6 +236,7 @@ export default function TrashPage() {
       </div>
       <div className="trash-body">{body}</div>
       {phone && selecting && <div className="trash-pbar">{setBar}</div>}
+      {comparing && compareItems.length > 0 && <CompareLightbox items={compareItems} onClose={() => setComparing(false)} />}
     </div>
   );
 }

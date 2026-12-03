@@ -8,6 +8,14 @@ import { SAVED_COPY } from "@/lib/saved/model";
 import { TRASH_COPY } from "@/lib/saved/trashModel";
 import { Glyph } from "@/components/saved/SavePicker";
 import { RuleGlyph } from "@/components/trending/TrendingSelect";
+import { CMP_COPY, I_COMPARE } from "@/components/lightbox/compareModel";
+
+/** the compare glyph — four tiles */
+export const CompareGlyph = ({ size = 14 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d={I_COMPARE} />
+  </svg>
+);
 
 /** the download glyph — an arrow into a tray (drawn once, here) */
 export const DownloadGlyph = ({ size = 14 }: { size?: number }) => (
@@ -104,5 +112,26 @@ export function PhoneSetMoveButtons({ n, onMove, onRemove, removeLabel = SAVED_C
         {SAVED_COPY.remove}
       </button>
     </>
+  );
+}
+
+/** desktop (every set bar): `Compare {n}` — the selected items side by side in the Lightbox (CP1, CompareLightbox.tsx);
+ *  a glass button beside Save to… (SB1's .ln), off below 2 */
+export function SetCompareButton({ n, onClick }: { n: number; onClick: () => void }) {
+  const off = n < 2;
+  return (
+    <button type="button" className="ln" aria-disabled={off} title={off ? CMP_COPY.buttonTipFew : CMP_COPY.buttonTip} onClick={off ? undefined : onClick} data-set-compare>
+      <CompareGlyph size={13} />
+      {n > 1 ? `${CMP_COPY.button} ${n}` : CMP_COPY.button}
+    </button>
+  );
+}
+/** phone: the 48 × 48 icon beside the bar's primary */
+export function PhoneSetCompareButton({ n, onClick }: { n: number; onClick: () => void }) {
+  const off = n < 2;
+  return (
+    <button type="button" className="clr dl-ib" aria-disabled={off} aria-label={off ? CMP_COPY.buttonTipFew : CMP_COPY.button} onClick={off ? undefined : onClick} data-set-compare>
+      <CompareGlyph size={18} />
+    </button>
   );
 }
