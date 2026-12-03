@@ -162,6 +162,12 @@ export default function SwapTry(p: SwapTryProps) {
   const place = t.steps[0].url;
   const templateName = typeof p.view?.inputs.templateName === "string" ? p.view.inputs.templateName : "";
   const refNames = (Array.isArray(p.view?.inputs.refLabels) ? p.view.inputs.refLabels : []).map((l) => (typeof l === "string" ? l : ""));
+  // DG3/DG4: a picture Neon saw, named by where Seedream got it ("Image 2 · Bodies sheet", "Image 3 · Outfit …")
+  const sentRefs = (Array.isArray(p.view?.inputs.refs) ? p.view.inputs.refs : []).map((u) => (typeof u === "string" ? u : ""));
+  const sentName = (url: string) => {
+    const k = sentRefs.indexOf(url);
+    return k >= 0 ? `Image ${k + 1} · ${refNames[k] || "Reference"}` : "Reference";
+  };
   const room = t.steps.find((x) => x.key === "room") ?? null;
   const thumb = (url: string, n: number, title: string) => (
     <span key={`${url}-${n}`} className="th" title={title}>
@@ -212,9 +218,9 @@ export default function SwapTry(p: SwapTryProps) {
     stage = (
       <MetaPromptStep
           onZoom={p.onZoom}
-        looks={saw.map((url, i) => ({ url, label: described ? (i === 0 ? "The original" : `Image ${i} · ${refNames[i - 1] || "Reference"}`) : (LOOK_LABELS[i] ?? "") }))}
+        looks={saw.map((url, i) => ({ url, label: described ? (i === 0 ? "The original" : sentName(url)) : (LOOK_LABELS[i] ?? "") }))}
         matchLine={described ? null : MATCH_LINES[t.match]}
-        lines={described ? { looks: saw.length > 1 ? "The original and her references, as Gemini 4 Neon saw them" : "The original Gemini 4 Neon describes", result: "The prompt Seedream 5.5 Edit gets, as it is" } : undefined}
+        lines={described ? { looks: saw.length > 1 ? "The original and the pictures sent with it, as Gemini 4 Neon saw them" : "The original Gemini 4 Neon describes", result: "The prompt Seedream 5.5 Edit gets, as it is" } : undefined}
         base={base}
         template={described ? (templateName || null) : swapTemplateName(t.match)}
         characterId={p.view?.inputs.characterId}

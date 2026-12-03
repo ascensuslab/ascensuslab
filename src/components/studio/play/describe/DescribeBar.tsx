@@ -29,13 +29,21 @@ export type DescribeApi = ReturnType<typeof useDescribePress>;
 
 /** DG2: the references field's bar place (aimed: a drag let go over the field lands there) */
 export const DESCRIBE_REFS_PLACE = "describe-refs";
+/** DG4: the clothing slots' bar place; each slot is the spot "describe-clothing#<the picture's url>" */
+export const DESCRIBE_CLOTHING_PLACE = "describe-clothing";
+export const clothingSpot = (of: string) => `${DESCRIBE_CLOTHING_PLACE}#${of}`;
+export const clothingOfSpot = (at: string | null | undefined): string | null => (at?.startsWith(`${DESCRIBE_CLOTHING_PLACE}#`) ? at.slice(DESCRIBE_CLOTHING_PLACE.length + 1) : null);
 
-export function DescribeBlock({ d, ready, refsOver, incoming, onAdd, onAddRefs, onOpen, onRemove, onFrame }: {
+export function DescribeBlock({ d, ready, refsOver, clothingOver, incoming, onAdd, onAddRefs, onAddClothing, onOpen, onRemove, onFrame }: {
   d: DescribeApi;
   /** a drag the originals' place takes is on */
   ready: boolean;
   /** a drag is over the references field */
   refsOver: boolean;
+  /** DG4: the picture whose clothing slot a drag is over */
+  clothingOver: string | null;
+  /** DG4: a click on an empty clothing slot: the Library on the right, the next + lands in it */
+  onAddClothing: () => void;
   /** originals on their way into the place */
   incoming: number;
   onAdd: () => void;
@@ -74,14 +82,39 @@ export function DescribeBlock({ d, ready, refsOver, incoming, onAdd, onAddRefs, 
       over: refsOver,
     },
   ];
+  // DG4: under each picture its clothing slot (optional: empty = the picture's own outfit, as before)
+  const originals = placeSlots({ video: false, items, incoming, seconds: () => null, max: SWAP_BULK_MAX, what: "original", onAdd, onOpen, onRemove, onFrame }).map((slot) => {
+    const of = slot.pic && slot.key === `place:${slot.pic.url}` ? slot.pic.url : null;
+    if (!of) return slot;
+    const c = d.clothing[of];
+    const picking = d.clothingFor === of;
+    const under: PicSlot = c
+      ? { key: `cloth:${of}`, pic: { url: c.url, kind: "image", label: c.label, from: "" }, tag: "Clothing", onClick: () => onOpen(c.url), clickLabel: `${c.label}: she wears it in this picture — see it bigger`, empty: "", onRemove: () => d.removeClothing(of), onBack: null, place: clothingSpot(of), over: clothingOver === of }
+      : {
+          key: `cloth:${of}`,
+          pic: null,
+          tag: "",
+          onClick: () => (picking ? d.setClothingFor(null) : (d.setClothingFor(of), onAddClothing())),
+          clickLabel: picking ? "Press + on a picture on the right (Library, Saved …) — or click here to stop" : "The outfit she wears in this picture (optional): drop one here, or click, then + on the right",
+          empty: picking ? "Pick on the right" : "Clothing",
+          count: picking ? "click to stop" : "optional",
+          onRemove: null,
+          onBack: null,
+          add: !picking,
+          on: picking,
+          place: clothingSpot(of),
+          over: clothingOver === of,
+        };
+    return { ...slot, under };
+  });
   const groups: SlotGroup[] = [
     {
       key: "originals",
       title: bulk ? `To describe · ${countOf(items.length, "picture")}` : "To describe",
       bulk,
-      note: bulk ? "one run each · Seedream never sees them" : "Neon describes it · Seedream never sees it",
+      note: bulk ? "one run each · clothing optional per picture" : "Neon describes it · Seedream never sees it · clothing optional",
       place: SWAP_PLACE,
-      slots: placeSlots({ video: false, items, incoming, seconds: () => null, max: SWAP_BULK_MAX, what: "original", onAdd, onOpen, onRemove, onFrame }),
+      slots: originals,
     },
     {
       key: "refs",

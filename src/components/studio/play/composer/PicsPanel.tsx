@@ -206,6 +206,8 @@ export type PicSlot = {
   count?: string | null;
   /** BK1: the tile that says "Drop it here" while the panel's own place takes the drag (else the first) */
   drop?: boolean;
+  /** DG4: a small slot under this tile (its own place: a picture of its own, or empty and dashed) */
+  under?: PicSlot;
   /** TR2: a waiting tile — one on its way into the place ("Bringing it over…") */
   busy?: boolean;
 };
@@ -222,6 +224,55 @@ export function SlotsPanel({ label, slots, groups, ready }: { label: string; slo
   const over = ready || all.some((s) => s.over);
   const dropAt = Math.max(0, all.findIndex((s) => s.drop));
   let at = 0;
+  const cell = (s: PicSlot, here: ReactNode, extra: string) => {
+    const back = s.onBack ? (
+      <button type="button" className="bk" onClick={s.onBack} aria-label={s.backLabel ?? "Put hers back"} title={s.backLabel ?? "Put hers back"}>
+        {Icon.undo(10)}
+      </button>
+    ) : null;
+    if (!s.pic)
+      return (
+        <div key={s.key} className={`cp-cell cp-slot${extra}${s.on ? " on" : ""}${s.add ? " add" : ""}${s.busy ? " busy" : ""}`} aria-busy={s.busy || undefined} data-bar-place={s.place}>
+          <button type="button" className="w" onClick={s.onClick ?? undefined} disabled={!s.onClick} title={s.clickLabel} aria-label={`${s.empty}: ${s.clickLabel}`}>
+            {s.add ? Icon.plus(14) : null}
+            <span>{s.empty}</span>
+            {s.count ? <span className="c">{s.count}</span> : null}
+          </button>
+          {back}
+          {here}
+        </div>
+      );
+    return (
+      <Tile
+        key={s.key}
+        pic={s.pic}
+        className={`${extra}${s.on ? " on" : ""}${s.onClick ? "" : " still"}`}
+        title={s.clickLabel}
+        rest={s.place ? { "data-bar-place": s.place } : undefined}
+        tag={
+          s.onTag ? (
+            <button type="button" className="at tag" onClick={s.onTag} title={`${s.tag} — pick another frame`} aria-label={`${s.tag}: pick another frame`}>
+              {ToolIcon.keyframe(11)}
+              {s.tag.replace(/^Frame\s*/, "")}
+            </button>
+          ) : s.tag || s.seconds ? (
+            <span className="at">
+              {s.tag}
+              <Len s={s.seconds} />
+            </span>
+          ) : null
+        }
+        onOpen={s.onClick ?? (() => {})}
+        openLabel={s.clickLabel}
+        openTab
+        onRemove={s.onRemove}
+        removeLabel={`Remove ${s.tag.toLowerCase()}`}
+      >
+        {back}
+        {here}
+      </Tile>
+    );
+  };
   return (
     <section className={`bp-sec st-step cp-panel cp-slots src-place${over ? " over" : ""}${groups ? " grouped" : ""}`} aria-label={label}>
       {parts.map((g) => (
@@ -236,54 +287,14 @@ export function SlotsPanel({ label, slots, groups, ready }: { label: string; slo
           <div className="cp-grid">
             {g.slots.map((s) => {
               const i = at++;
-              const here = <DropHere on={i === dropAt ? ready : !!s.over} />;
-              const back = s.onBack ? (
-                <button type="button" className="bk" onClick={s.onBack} aria-label={s.backLabel ?? "Put hers back"} title={s.backLabel ?? "Put hers back"}>
-                  {Icon.undo(10)}
-                </button>
-              ) : null;
-              if (!s.pic)
-                return (
-                  <div key={s.key} className={`cp-cell cp-slot${s.on ? " on" : ""}${s.add ? " add" : ""}${s.busy ? " busy" : ""}`} aria-busy={s.busy || undefined} data-bar-place={s.place}>
-                    <button type="button" className="w" onClick={s.onClick ?? undefined} disabled={!s.onClick} title={s.clickLabel} aria-label={`${s.empty}: ${s.clickLabel}`}>
-                      {s.add ? Icon.plus(14) : null}
-                      <span>{s.empty}</span>
-                      {s.count ? <span className="c">{s.count}</span> : null}
-                    </button>
-                    {back}
-                    {here}
-                  </div>
-                );
-              return (
-                <Tile
-                  key={s.key}
-                  pic={s.pic}
-                  className={`${s.on ? " on" : ""}${s.onClick ? "" : " still"}`}
-                  title={s.clickLabel}
-                  rest={s.place ? { "data-bar-place": s.place } : undefined}
-                  tag={
-                    s.onTag ? (
-                      <button type="button" className="at tag" onClick={s.onTag} title={`${s.tag} — pick another frame`} aria-label={`${s.tag}: pick another frame`}>
-                        {ToolIcon.keyframe(11)}
-                        {s.tag.replace(/^Frame\s*/, "")}
-                      </button>
-                    ) : s.tag || s.seconds ? (
-                      <span className="at">
-                        {s.tag}
-                        <Len s={s.seconds} />
-                      </span>
-                    ) : null
-                  }
-                  onOpen={s.onClick ?? (() => {})}
-                  openLabel={s.clickLabel}
-                  openTab
-                  onRemove={s.onRemove}
-                  removeLabel={`Remove ${s.tag.toLowerCase()}`}
-                >
-                  {back}
-                  {here}
-                </Tile>
-              );
+              const main = cell(s, <DropHere on={i === dropAt ? ready : !!s.over} />, "");
+              // DG4: a small slot under a tile (Describe & generate's clothing per picture), its own drop place
+              return s.under ? (
+                <div key={s.key} className="cp-pair">
+                  {main}
+                  {cell(s.under, <DropHere on={!!s.under.over} />, " cp-under")}
+                </div>
+              ) : main;
             })}
           </div>
         </div>

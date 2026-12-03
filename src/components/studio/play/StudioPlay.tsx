@@ -91,7 +91,7 @@ import { useSwapPress } from "./swap/useSwapPress";
 // DG1: Describe & generate (an original described by Neon, a new picture of her from her picked references)
 import { DESCRIBE_ENGINE, DESCRIBE_NAME, DESCRIBE_WORDS, isDescribeEngine, isReferencePic } from "@/lib/studio/describeEngine";
 import { useDescribePress } from "./describe/useDescribePress";
-import { DESCRIBE_REFS_PLACE, DescribeBlock, DescribeFoot } from "./describe/DescribeBar";
+import { DESCRIBE_CLOTHING_PLACE, DESCRIBE_REFS_PLACE, DescribeBlock, DescribeFoot, clothingOfSpot } from "./describe/DescribeBar";
 import { DESCRIBE_MAX_REFS } from "@/lib/describeGenerate/definition";
 import { useSwapViews } from "./swap/useSwapViews";
 // CSW4: Character swap in the Video Studio (swapVideo/)
@@ -118,7 +118,7 @@ import ToolTry, { ToolTile, toolWorking } from "./tools/ToolTry";
 import { SWAP_PLACE, SWAP_VIDEO_REFUSAL, modelAccepts, pictureAccepts, reelAccepts, refuse, type BarItem, type BarPlace } from "@/lib/studio/source";
 import { SWAP_VIDEO_MAX_SECONDS } from "@/lib/characterSwap/videoDefinition";
 import type { HerThree } from "@/lib/studio/characterSwap";
-import { BarProvider, useBar, useBarPlace, useIncoming } from "./source/useBar";
+import { BarProvider, useBar, useBarAim, useBarPlace, useIncoming } from "./source/useBar";
 import { SourceSwitch, useRightSide } from "./source/SourceSwitch";
 import SourcePane, { DragTile, type SourceKeep } from "./source/SourcePane";
 import { posterUrlOf } from "@/lib/poster";
@@ -616,10 +616,27 @@ function StudioPage({ studio, videoModels }: StudioProps) {
           aimed: true,
           accepts: (shape) => (describe.refs.length >= DESCRIBE_MAX_REFS ? refuse(`At most ${DESCRIBE_MAX_REFS} references`) : pictureAccepts()(shape)),
           put: describe.putRef,
-          prefers: (it) => it.from === "pic" && isReferencePic(it.pic),
+          prefers: (it) => !describe.clothingFor && it.from === "pic" && isReferencePic(it.pic),
         }
       : null,
   );
+  // DG4: the clothing slots — one aimed place, a spot per picture ("describe-clothing#<url>"); a clicked slot takes the next +
+  useBarPlace(
+    describeOn && studio === "image"
+      ? {
+          id: DESCRIBE_CLOTHING_PLACE,
+          order: 2,
+          aimed: true,
+          accepts: (shape) => (describe.places.length ? pictureAccepts()(shape) : refuse("Add the picture to describe first")),
+          put: (pic, at) => {
+            const of = clothingOfSpot(at) ?? describe.clothingFor;
+            if (of && describe.places.some((p) => p.url === of)) describe.putClothing(of, pic);
+          },
+          prefers: () => !!describe.clothingFor,
+        }
+      : null,
+  );
+  const clothingOver = clothingOfSpot(useBarAim());
   const reelReady = useBarPlace(videoSwapOn ? { id: "swap-reel", order: 0, accepts: reelAccepts(SWAP_VIDEO_REFUSAL), put: (p) => void vswap.receive(p), maxSeconds: SWAP_VIDEO_MAX_SECONDS, many: true, room: vswap.room, showsIncoming: true } : null);
   // CB2: the Carousel's ONE place (her picture: a drop or a + replaces it)
   const carouselReady = useBarPlace(carouselOn ? { id: "carousel-picture", order: 0, accepts: pictureAccepts(), put: (p) => carousel.setPicture(p) } : null);
@@ -1127,6 +1144,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 d={describe}
                 ready={swapReady}
                 refsOver={refsOver}
+                clothingOver={clothingOver}
+                onAddClothing={() => side.show("library")}
                 incoming={incomingSwap}
                 onAdd={side.showLast}
                 onAddRefs={() => side.show("her")}
