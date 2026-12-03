@@ -466,17 +466,19 @@ html.st-resizing,html.st-resizing *{cursor:ns-resize !important;user-select:none
 .st-play .bp-strip .bp-try.st-older:hover{background:var(--m-glass-2);color:var(--m-ink)}
 .st-play .bp-strip .bp-try.st-older:disabled{cursor:default;opacity:.6}
 
-/* SS3 · Output or Sessions, each in full (desktop): the title row's Sessions button (the free space after the title and
-   the Claude badge; pressed = black) switches the right side between the output alone and the open session alone —
-   Your tries takes the whole height, its tiles a grid that scrolls down (3:4 in the Image Studio, 9:16 in the Video
-   Studio); a tap on a try goes back to the output with it. The phone keeps the output with the strip under it (its
+/* SS3 · Output or Sessions (desktop): the title row's Sessions button (the free space after the title and the Claude
+   badge; pressed = black) switches the right side between the output with its strip under it and the open session in
+   full — Your tries takes the whole height, its tiles a grid that scrolls down (3:4 in the Image Studio, 9:16 in the
+   Video Studio); a tap on a try goes back to the output with it. SS4 (12-03, the owner: "put back the mini sessions view
+   in the outputs. but keep the sessions tab so we can better organize and rename sessions there"): the strip is back
+   under the output, SS2's height (260–340, with the window). The phone keeps the output with the strip under it (its
    title row, and so the button, is hidden). */
 .st-sessbtn{margin-left:auto;flex:none;gap:7px}
 .st-sessbtn .m{color:var(--m-mute);font-variant-numeric:tabular-nums}
 .bp-hbtn.st-sessbtn.on{background:var(--m-btn);color:var(--m-on-btn)!important;box-shadow:none;font-weight:600}
 .st-sessbtn.on .m{color:inherit;opacity:.7;font-weight:500}
 @media (min-width:701px){
-  .st-play .bp-main:not(.st-sessfull)>.bp-runs{display:none}
+  .st-play .bp-main:not(.st-sessfull)>.bp-runs{height:clamp(260px,36vh,340px)}
   .st-play .bp-main.st-sessfull>.bp-out{display:none}
   .st-play .bp-main.st-sessfull>.bp-runs{flex:1;min-height:0}
   /* the strip scrolls, so its rows are as tall as their tiles (max-content: a grid of a set height squeezes auto rows —
