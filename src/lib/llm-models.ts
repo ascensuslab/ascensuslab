@@ -46,4 +46,5 @@ export type PictureReader = (typeof PICTURE_READERS)[number];
 /** a reader of the list, else the default (null / unknown ids). Pure. */
 export const pictureReaderOf = (model: unknown): PictureReader => PICTURE_READERS.find((r) => r.id === model) ?? PICTURE_READERS[0];
 /** the name of the reader a step called (a run from before PR1 shows Neon; not called yet = today's reader). Pure. */
-export const readerNameOf = (model: unknown): string => pictureReaderOf(model).name;
+export const readerNameOf = (model: unknown): string =>
+  typeof model === "string" && model && !PICTURE_READERS.some((r) => r.id === model) ? (model.split("/").pop() ?? model) : pictureReaderOf(model).name;
