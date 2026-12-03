@@ -83,6 +83,7 @@ import { TileMarks } from "./session/TileMarks";
 import { zipFiles, namePart } from "@/lib/zip";
 import { downloadUrl } from "@/lib/download";
 import { moved } from "@/components/ui/useReorder";
+import { useAreaPaint } from "@/lib/ui/useHold";
 import ShapePicker from "./ShapePicker";
 import { Media, ThumbWidthContext, buildStudioInputs, money, useNow, zoomProps } from "./shared";
 import { SwapFoot } from "./swap/SwapBar";
@@ -202,6 +203,9 @@ type StudioProps = {
   videoModels: readonly string[];
 };
 // CSW2: the page inside the bar's provider (what is dragged, the places that take it — source/useBar.tsx)
+/** the try a tile in Your tries shows (TileMarks' `data-try`) — null: not a try */
+const tryKeyOf = (el: Element): string | null => el.closest(".bp-try")?.querySelector<HTMLElement>("[data-try]")?.dataset.try ?? null;
+
 export default function StudioPlay(props: StudioProps) {
   return (
     <BarProvider phone={useIsPhone()}>
@@ -866,6 +870,17 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       else n.add(key);
       return n.size ? n : null;
     });
+  // DS1: Select's drag — a mouse press on a try that moves sets it and every try it then crosses (the Feed's paint,
+  // useHold.ts useAreaPaint); while picking the press is the strip's, so it never drags a try into the bar
+  const paintTry = (key: string, value: boolean) =>
+    setPicked((p) => {
+      if (!p || p.has(key) === value) return p;
+      const n = new Set(p);
+      if (value) n.add(key);
+      else n.delete(key);
+      return n.size ? n : null;
+    });
+  const stripPaint = useAreaPaint({ on: !!picked, keyOf: tryKeyOf, isPicked: (k) => !!picked?.has(k), apply: paintTry });
   // SS3: Save takes the same files into Saved (each into its character's Generations folder)
   const saving = useSaveTries();
   const downloadPicked = async () => {
@@ -1559,10 +1574,14 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               </div>
               <div
                 className={`bp-strip${picked ? " st-picking" : ""}`}
+                {...stripPaint}
                 onClickCapture={(e) => {
+                  // the click that ends a drag-select is not a pick
+                  stripPaint.onClickCapture(e);
+                  if (e.isPropagationStopped()) return;
                   // SS3: a tile's tick box (on hover) starts picking with it; while picking, a tap anywhere on a tile picks
                   const at = e.target as HTMLElement;
-                  const key = at.closest(".bp-try")?.querySelector<HTMLElement>("[data-try]")?.dataset.try;
+                  const key = tryKeyOf(at);
                   if (!key || (!picked && !at.closest("[data-pick]"))) return;
                   e.preventDefault();
                   e.stopPropagation();

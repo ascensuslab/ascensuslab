@@ -19,7 +19,7 @@
 // The machines (holdMachine, paintMachine) are pure — timers come in as a scheduler — so scripts/feed-ui-golden.mts
 // drives them with a fake clock.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 
 /** how long a press must stay put to be a hold */
@@ -321,4 +321,85 @@ export function usePaint(apply: ((key: string, value: boolean) => void) | null |
   useEffect(() => () => ctl.stop(), [ctl]);
   const [api] = useState<Paint>(() => ({ start: ctl.start }));
   return apply ? api : null;
+}
+
+/** Select mode's drag on a whole AREA of tiles (the Studio's tries — a strip of tiles of many kinds, no per-tile hold):
+ *  the same paint as the grids' (usePaint), wired once on the container. While `on` (Select is on):
+ *    - a MOUSE press on a tile (`keyOf` names it) that moves past HOLD_MOVE px sets that tile to the opposite of its state
+ *      (`isPicked`) and every tile the pointer then enters to the same value (`apply`; each once per paint);
+ *    - the press is the area's: the tiles' own pointer handlers (a drag into the Studio's bar) never see it, and the
+ *      browser's image drag and text selection are refused;
+ *    - the click that ends a paint is swallowed (`onClickCapture` — call it first from the container's own click capture).
+ *  Off: inert (the tiles' own drags work as before). Touch / pen: inert (a drag scrolls); their taps stay the page's. */
+export type AreaPaintHandlers = {
+  onPointerDownCapture: (e: ReactPointerEvent<HTMLElement>) => void;
+  onPointerMoveCapture: (e: ReactPointerEvent<HTMLElement>) => void;
+  onPointerUpCapture: (e: ReactPointerEvent<HTMLElement>) => void;
+  onMouseDownCapture: (e: ReactMouseEvent<HTMLElement>) => void;
+  onDragStartCapture: (e: { preventDefault(): void }) => void;
+  onClickCapture: (e: ReactMouseEvent<HTMLElement>) => void;
+};
+export function useAreaPaint({ on, keyOf, isPicked, apply }: {
+  on: boolean;
+  keyOf: (el: Element) => string | null;
+  isPicked: (key: string) => boolean;
+  apply: (key: string, value: boolean) => void;
+}): AreaPaintHandlers {
+  const paint = usePaint(on ? apply : null, () => true, keyOf);
+  // the latest props (read when the pointer moves, never during render)
+  const ref = useRef({ on, keyOf, isPicked, apply, paint });
+  useEffect(() => {
+    ref.current = { on, keyOf, isPicked, apply, paint };
+  });
+  const [handlers] = useState<AreaPaintHandlers>(() => {
+    const latest = () => ref.current;
+    let press: { id: number; key: string; x: number; y: number } | null = null;
+    let swallow = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const tileOf = (t: EventTarget | null) => (t instanceof Element ? latest().keyOf(t) : null);
+    const mine = (e: { pointerType?: string; button: number; isPrimary?: boolean; target: EventTarget | null }) =>
+      latest().on && e.pointerType === "mouse" && e.button === 0 && e.isPrimary !== false && !!tileOf(e.target);
+    return {
+      onPointerDownCapture: (e) => {
+        swallow = false;
+        if (timer) clearTimeout(timer);
+        press = null;
+        if (!mine(e)) return;
+        press = { id: e.pointerId, key: tileOf(e.target)!, x: e.clientX, y: e.clientY };
+        e.stopPropagation();
+      },
+      onPointerMoveCapture: (e) => {
+        const { on: live, paint: area, isPicked: picked, apply: set } = latest();
+        if (!press || e.pointerId !== press.id || !live || !area) return;
+        if ((e.buttons & 1) === 0) return void (press = null);
+        if (Math.hypot(e.clientX - press.x, e.clientY - press.y) <= HOLD_MOVE) return;
+        const { key } = press;
+        press = null;
+        const value = !picked(key);
+        set(key, value);
+        area.start(key, value, e);
+        swallow = true;
+      },
+      onPointerUpCapture: () => {
+        press = null;
+        if (!swallow) return;
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => (swallow = false), HOLD_CLICK_MS);
+      },
+      onMouseDownCapture: (e) => {
+        // no text selection while a paint may start (the focus a press gives is not needed: Select's tiles toggle on click)
+        if (latest().on && e.button === 0 && tileOf(e.target)) e.preventDefault();
+      },
+      onDragStartCapture: (e) => {
+        if (latest().on) e.preventDefault();
+      },
+      onClickCapture: (e) => {
+        if (!swallow) return;
+        swallow = false;
+        e.preventDefault();
+        e.stopPropagation();
+      },
+    };
+  });
+  return handlers;
 }

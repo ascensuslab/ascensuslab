@@ -22,8 +22,9 @@
 // ST1 (2026-12-01): the Hub is also the Studio's right side (`TrendingHub` with `embed`): its query (the same filters and
 // views) lives in the Studio, not the URL (`TrQuery`); no page shell there (view tools, pushed strip, tab bar, ambient);
 // a library's Posts are a tile per slide too; the host wraps each tile's media (a drag into its bar, +) and adds Put in
-// the bar to the lightbox and to Select mode; 6 across; more is read as the Studio's pane scrolls; paint is off (a drag
-// there is the bar's). /trending is unchanged.
+// the bar to the lightbox and to Select mode; 6 across; more is read as the Studio's pane scrolls. Outside Select a drag
+// there is the bar's; in Select mode it paints like /trending (DS1: the host's drag is off while `select`). /trending is
+// unchanged.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -164,8 +165,9 @@ const NONE: ReadonlySet<string> = new Set();
 export type TrQuery = { qs: string; replace: (q: string) => void; push: (q: string) => void };
 /** ST1: the Hub inside another page (the Studio's right side); an item and a slide (0-based) is one picture or reel */
 export type HubEmbed = {
-  /** a tile's media wrapped by the host (a drag into its bar, +) */
-  wrap: (item: TrendingItem, slide: number, media: ReactNode) => ReactNode;
+  /** a tile's media wrapped by the host (a drag into its bar, +); `select`: Select mode is on — a drag paints the
+   *  selection then, so the host's own drag must stay off */
+  wrap: (item: TrendingItem, slide: number, media: ReactNode, select: boolean) => ReactNode;
   /** the host's action in the lightbox's top row, for the slide on show */
   lbAction?: (item: TrendingItem, slide: number) => ReactNode;
   /** Select mode's own action there: the selected tiles, in the grid's order, into the host's bar */
@@ -788,7 +790,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
     const hers = her ? runsFor(uses, runs, her.id) : [];
     return (
       <div className="og-wrap">
-        {embed ? embed.wrap(p.item, p.slide, media) : media}
+        {embed ? embed.wrap(p.item, p.slide, media, selOn) : media}
         {her && <DoneTag name={her.name} n={hers.length} onOpen={() => ogBox.open({ item: p.item, n, runs: hers })} />}
         <UsesBadge n={runs.length} onOpen={() => ogBox.open({ item: p.item, n, runs })} />
       </div>
@@ -1105,7 +1107,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
         onOpen={(id) => setOpenKey(slideView ? lbKeyOfRow(gridRows.find((r) => r.item.id === id) ?? rows[0]!) : id)}
         onToggle={onToggle}
         onHold={selKey ? holdSelect : undefined}
-        onPaint={selKey && !embed ? paintPick : undefined}
+        onPaint={selKey && (!embed || selOn) ? paintPick : undefined}
         onDownload={(id) => {
           // (a slide's tile — ST1's library posts in the Studio: that picture of its post)
           const sl = gridRows.find((r) => r.item.id === id)?.slideOf;
