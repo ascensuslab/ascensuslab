@@ -40,6 +40,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import VideoStill from "@/components/ui/VideoStill";
 import TileTag from "@/components/ui/TileTag";
+import { STRIP_MARKS } from "@/components/shell/dest";
 import { HOLD_MS, holdAction, paintAction, usePaint, useHold, type HoldPointer, type Paint } from "@/lib/ui/useHold";
 import { audibleOf, useAppVolume } from "@/lib/ui/volume";
 import { PLATFORM_PATH, regionTag, SPEAKER_PATH, TR_COPY, type Platform, type ReelTile } from "@/components/trending/trendingModel";
@@ -223,7 +224,8 @@ export function ReelTileView({ t, id, media, square, phone, open, library, selec
           <span className="tr-rg">
             {t.region && regionTag(t.region)}
             {t.by && (
-              <span className="by" title={t.by.tip}>
+              <span className={`by${t.by.trending ? " tg" : ""}`} title={t.by.tip}>
+                {t.by.trending && <Svg d={STRIP_MARKS.trending} size={10} sw={2.6} />}
                 <span className="nm">{t.by.name}</span>
                 {t.by.date && <span className="dt">· {t.by.date}</span>}
               </span>

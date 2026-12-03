@@ -100,6 +100,9 @@
   box-shadow:0 1px 3px rgba(0,0,0,.3);font-size:10px;font-weight:700;letter-spacing:0;text-shadow:none;line-height:16px;white-space:nowrap;display:flex;gap:3px;pointer-events:auto}
 .tr-rg .by .nm{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .tr-rg .by .dt{flex:none;font-weight:600;color:#555}
+/* Saved: the Trending mark before the adder's name, drawn like the bookmark tag's (.tr-sv) */
+.tr-rg .by.tg{align-items:center;padding-left:4px}
+.tr-rg .by.tg svg{flex:none}
 .tr-dur{right:8px;top:8px;font-size:11px;font-weight:600;text-shadow:0 1px 2px rgba(0,0,0,.55);display:flex;align-items:center;gap:5px;
   font-variant-numeric:tabular-nums;pointer-events:none}
 .tr-dur .spk{filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
