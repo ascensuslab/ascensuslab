@@ -112,6 +112,8 @@ export type SettingRow = {
   hint: string;
   control: SettingControl;
   options: SettingOption[];
+  /** AD1 (the Studio only): a range Duration's Auto button — the reference video's length (lib/studio/play.ts) */
+  auto?: { on: boolean; seconds: number | null };
 };
 export type Panel = { prompt: FieldSpec | null; media: MediaGroup[]; settings: SettingRow[]; seed: FieldSpec | null };
 

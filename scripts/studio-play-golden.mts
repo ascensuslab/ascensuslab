@@ -9,7 +9,7 @@ import { videoListed } from "@/lib/models/videoPicker";
 import { initialValues } from "@/components/models/modelsView";
 import { panelOf } from "@/components/playground/modelPageView";
 import { buildStudioInputs } from "@/components/studio/play/shared";
-import { LIKE_VIDEO, autoDurationLabel, autoDurationOf, durationLengths, withAutoDuration, isShapeField, nearestLength, studioAuto, studioShown, studioShownSettings } from "@/lib/studio/play";
+import { LIKE_VIDEO, autoDurationLabel, autoDurationOf, durationLengths, durationRange, rangeLength, withAutoDuration, isShapeField, nearestLength, studioAuto, studioShown, studioShownSettings } from "@/lib/studio/play";
 import { buildInputs, placeMedia } from "@/lib/blueprints/model";
 import type { FieldSpec, PriceRow } from "@/lib/models/types";
 import { pickerPriceOf, priceChipOf } from "@/lib/models/pickerPrice";
@@ -207,6 +207,14 @@ check("ST1e: a duration with Smart (-1) starts on Smart; one without, and no dur
     autoDurationOf([{ ...dur4to15, hidden: true }], {}, 9.4).offered,
     autoDurationOf([{ name: "duration" }], {}, 9.4).offered,
   ], [false, false, false]);
+  // AD1: a duration given as a range (DR1's slider) offers Auto too — the length snapped to the step, clamped
+  const range4to30 = { name: "duration", min: 4, max: 30, step: 1 };
+  check("AD1: a range Duration → Auto (9.4 s → 9, 9.5 s → 10, 2 s → 4, 40 s → 30; step 0.5: 9.3 → 9.5)", [
+    pick(autoDurationOf([range4to30], {}, 9.4)), [9.5, 2, 40].map((v) => autoDurationOf([range4to30], {}, v).seconds), rangeLength({ min: 1, max: 10, step: 0.5 }, 9.3),
+  ], [{ offered: true, on: true, seconds: 9, waiting: false, label: "Auto · 9 s", shown: LIKE_VIDEO, sent: 9 }, [10, 4, 30], 9.5]);
+  check("AD1: a range picked by hand stays; no video → no Auto; a list of lengths is not a range", [
+    pick(autoDurationOf([range4to30], { duration: 12 }, 9.4)).sent, autoDurationOf([range4to30], {}, false).offered, durationRange(dur4to15), durationRange(range4to30),
+  ], [12, false, null, { min: 4, max: 30, step: 1 }]);
   check("DU1: Smart (-1) is never an Auto candidate; Auto starts over Smart with a video, Smart picked by hand stays", [
     durationLengths(smart)[0], pick(autoDurationOf([smart], {}, 0.5)).sent, pick(autoDurationOf([smart], { duration: -1 }, 9.4)).sent,
   ], [4, 4, -1]);
@@ -394,6 +402,22 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
     check("DU1 Seedance 2.0 r2v: Auto on a 9.4 s video → \"Auto · 9 s\" first and the only one on, Smart after it, the body (and so the estimate) sends duration 9", [
       a.on, row.options.filter((o) => o.on).map((o) => o.label), row.options[1].label, b.ok ? b.inputs.duration : b.error,
     ], [true, ["Auto · 9 s"], "Smart", 9]);
+  }
+  // AD1: on a real range Duration (MAGI 2 / Kling 4.0…), a 9.4 s @Video1 → the row's Auto button on at 9, the body sends 9
+  {
+    const hit = [...studio].find(([, m]) => m.kind === "video" && m.fields.some((f) => f.name === "duration" && !f.hidden && durationRange(f)));
+    if (!hit) check("AD1: the catalog has a range Duration", false, true);
+    else {
+      const [id, { kind, fields }] = hit;
+      const a = autoDurationOf(fields, {}, 9.4);
+      const values = { ...initialValues(fields), ...studioDefaults(fields), ...a.shown };
+      const row = withAutoDuration(panelOf({ fields, kind }, values).settings, a).find((r) => r.field.name === "duration")!;
+      const sent = studioAuto(fields, sentSettings(fields, a.sent, null, kind).settings, kind);
+      const want = rangeLength(durationRange(fields.find((f) => f.name === "duration")!)!, 9.4);
+      const tries: { url: string; kind: "image" | "video" }[][] = [[{ url: `${S}/v.mp4`, kind: "video" }], [{ url: `${S}/a.jpg`, kind: "image" }], [{ url: `${S}/a.jpg`, kind: "image" }, { url: `${S}/v.mp4`, kind: "video" }], []];
+      const b = tries.map((m) => buildStudioInputs(fields, "x", sent, m)).find((x) => x.ok);
+      check(`AD1 ${id}: a range Duration's Auto → the slider's button on, the body sends ${want}`, [row.control, row.auto, b?.ok ? b.inputs.duration : "no body"], ["range", { on: true, seconds: want }, want]);
+    }
   }
   const bad: string[] = [];
   const ruleBad: string[] = [];
