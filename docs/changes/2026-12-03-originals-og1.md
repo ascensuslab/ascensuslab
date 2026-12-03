@@ -35,3 +35,12 @@ one-off SQL over the copies' keys in old runs' inputs — frames and cuts of old
 Gates: tsc 0, lint 0 errors, originals 17/17 (new), wan 7/7, feed-ui 294/294 (two strings + one regex repinned for
 "By original"), trending-ui 278/278, hub 134/134, saved 203/203, character-swap 292/292, character-swap-video 222/222,
 studio-play 102/102, studio-keep 37/37, draw 28/28. studio-source 47/49 and workflows' trash rpc stub fail on main too.
+
+## OG1b + OG2 (same day)
+- **Fix (OG1b):** Telegram items' ids carry ":" ("-1004285810078:7712"); our storage keys write it "_", so a run counted
+  under "-1004285810078_7712" and the tile never matched. The counts now match on the stored form (`segId`), and
+  `/api/originals` finds the real id of a stored-form one (LIKE, "_" = any one character).
+- **Done by her (OG2, the owner: "if I have Valentine selected … it should already show a tag … done by Valentine … it
+  won't show for the old models"):** in the Studio's Trending and Saved, a tile with outputs made for the character picked
+  shows "✓ <her name>" at its bottom left (other characters never shown); a click opens only her outputs. The uses now also
+  read each run's `params.characterId`.

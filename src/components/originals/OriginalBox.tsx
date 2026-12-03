@@ -95,3 +95,29 @@ export function UsesBadge({ n, onOpen, className = "" }: { n: number; onOpen: ()
     </button>
   );
 }
+
+/** OG2 (2026-12-03 — the owner: "if I have Valentine selected, and a specific Reel or Image has already been done by
+ *  Valentine, it should already show a tag … done by Valentine"): the Studio's Trending and Saved tiles, for the character
+ *  picked in the Studio only (never a list of everyone's); nothing when she has none. A click opens her outputs. */
+export function DoneTag({ name, n, onOpen }: { name: string; n: number; onOpen: () => void }) {
+  if (n <= 0) return null;
+  const tip = `Done by ${name}${n > 1 ? ` · ${n} times` : ""} · show what was made for her`;
+  return (
+    <button
+      type="button"
+      className="og-done"
+      title={tip}
+      aria-label={tip}
+      data-og-done={n}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onOpen();
+      }}
+    >
+      {Icon.check(11)}
+      <span>{name}</span>
+    </button>
+  );
+}

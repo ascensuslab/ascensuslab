@@ -9,13 +9,14 @@
 // slide gets a This picture · Whole post switch; the ids follow it (`<id>#<n>` or `<id>`).
 // A save may name a `home` (SS3, 2026-12-03 — the Studio's "<her folder>/Generations", a path): picked when the picker
 // opens, its branch open; not there yet, it shows where it would go (marked New, the depth cap kept) and is made on Save.
+// CF1 (2026-12-03): the start folder's top folder (her folder) is shown first.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Sheet from "@/components/shell/Sheet";
 import { Seg } from "@/components/trending/TrendingFilter";
 import { SAVED_COPY, findNode, pictureRef, type SavedFolderNode } from "@/lib/saved/model";
-import { HOME_ROW as HOME, canNest, homeAtOf, homeOpenOf, pickerRowsOf, withHomeRow } from "@/components/saved/savedView";
+import { HOME_ROW as HOME, canNest, homeAtOf, homeOpenOf, leadFirst, pickerRowsOf, withHomeRow } from "@/components/saved/savedView";
 import { createSavedFolder, moveSavedFolder, moveSavedItems, readHolding, saveOutputsToFolder, saveToFolder, useSavedTree } from "@/components/saved/useSaved";
 
 /** move: the reels grouped by the folder each leaves; `outputs` = the user's own generation rows (beside or instead of
@@ -134,9 +135,10 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [naming, onClose]);
 
-  const tree: SavedFolderNode[] = useMemo(() => t.folders ?? [], [t.folders]);
-  // SS3: the start folder — `id` when it is there, else the deepest folder that is (`parent`) and the names below it
+  // SS3: the start folder — `id` when it is there, else the deepest folder that is (`parent`) and the names below it.
+  // CF1: her folder (the start folder's top) leads the tree
   const home = mode.kind === "save" ? (mode.home ?? null) : null;
+  const tree: SavedFolderNode[] = useMemo(() => leadFirst(t.folders ?? [], home), [t.folders, home]);
   const homeAt = useMemo(() => (t.folders ? homeAtOf(tree, home) : null), [t.folders, tree, home]);
   const homeOpen = useMemo<ReadonlySet<string>>(() => new Set(homeOpenOf(tree, homeAt)), [tree, homeAt]);
   const open = opened ?? homeOpen;

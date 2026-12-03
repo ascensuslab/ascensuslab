@@ -1,6 +1,6 @@
 // Originals golden (OG1, 2026-12-03 — src/lib/originals.ts): which Trending originals a run names, and the tiles'
 // counts. Offline, pure.                                                   npm run originals:golden   (exit 0 = all passed)
-import { MAX_ORIGINALS, originKey, originOfUrl, originalsOf, readOriginKey, runsOf, usedOriginals, usesOf } from "@/lib/originals";
+import { MAX_ORIGINALS, runsFor, segId, originKey, originOfUrl, originalsOf, readOriginKey, runsOf, usedOriginals, usesOf } from "@/lib/originals";
 
 let fail = 0;
 const eq = (name: string, got: unknown, want: unknown) => {
@@ -59,6 +59,21 @@ eq("a post's runs (any picture, once)", runsOf(u, "POST1", null), ["r2", "r1"]);
 eq("a reel's runs", runsOf(u, "REEL1", 0), ["r4", "r1"]);
 eq("never used", runsOf(u, "NOPE", 0), []);
 eq("used originals, newest use first", usedOriginals(u).map((x) => [x.key, x.runs]), [["REEL1#0", 2], ["POST1#0", 1], ["POST1#2", 2]]);
+
+// a Telegram id ("-100…:7712") — storage keys write it "-100…_7712": the copy's key and the picture's origin meet
+const tg = "-1004285810078:7712";
+eq("segId", segId(tg), "-1004285810078_7712");
+const tgRun = originalsOf({ reel: "https://storage.ascensuslab.com/trending/telegram/-1004285810078_7712/0.mp4" }, [], { pictures: [{ url: "x", origin: { id: tg, n: 0 } }] });
+const tu = usesOf([{ id: "t1", at: "2026-12-03T01:00:00Z", originals: tgRun }, { id: "t2", at: "2026-12-03T02:00:00Z", originals: ["-1004285810078_7712#0"] }]);
+eq("a Telegram reel's tile counts both runs, once each", [runsOf(tu, tg, 0), runsOf(tu, tg, null)], [["t2", "t1"], ["t2", "t1"]]);
+
+// OG2: done by the character picked — only her runs
+const cu = usesOf([
+  { id: "c1", at: "2026-12-03T01:00:00Z", originals: ["R#0"], character: "val" },
+  { id: "c2", at: "2026-12-03T02:00:00Z", originals: ["R#0"], character: "aria" },
+  { id: "c3", at: "2026-12-03T03:00:00Z", originals: ["R#0"], character: null },
+]);
+eq("done by her: her runs only; none picked = none", [runsFor(cu, runsOf(cu, "R", 0), "val"), runsFor(cu, runsOf(cu, "R", 0), "elena"), runsFor(cu, runsOf(cu, "R", 0), null)], [["c1"], [], []]);
 
 console.log(fail ? `\n${fail} failed` : "\nall passed");
 process.exit(fail ? 1 : 0);

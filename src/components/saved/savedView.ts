@@ -26,8 +26,16 @@ export function pickerRowsOf(tree: readonly SavedFolderNode[], opts: { q?: strin
   }));
 }
 
+/** CF1 (2026-12-03): the top folder a path starts in ("Anna/Generations" → Anna, case aside) moved first; no such
+ *  folder, or no path → the tree as it is */
+export function leadFirst(tree: readonly SavedFolderNode[], path: string | null): SavedFolderNode[] {
+  const top = (path ?? "").split("/")[0].trim().toLowerCase();
+  const i = top ? tree.findIndex((n) => n.name.trim().toLowerCase() === top) : -1;
+  return i <= 0 ? [...tree] : [tree[i], ...tree.slice(0, i), ...tree.slice(i + 1)];
+}
+
 /** a node back to a row (the model's rules take rows) */
-export const rowOf = (n: SavedFolderNode): SavedFolderRow => ({ id: n.id, parent_id: n.parent_id, name: n.name, sort: n.sort, created_at: "" });
+export const rowOf = (n: SavedFolderNode): SavedFolderRow => ({ id: n.id, parent_id: n.parent_id, name: n.name, sort: n.sort, created_at: "", character_id: n.character_id });
 /** every node of the tree as rows */
 export const rowsOfTree = (tree: readonly SavedFolderNode[]): SavedFolderRow[] => flatTree(tree).map(rowOf);
 
