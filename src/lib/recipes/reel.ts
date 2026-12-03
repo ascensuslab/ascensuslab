@@ -9,7 +9,7 @@
 import { samFields } from "@/lib/characterSwap/templates";
 import { NEON_MOTION, NEON_SCENE, neonDescribe, neonJudge, readLook, swapPrompt, videoPrompt } from "@/lib/reels/prompts";
 import {
-  REEL_CUTOUT, REEL_DEPTH, REEL_SAM, REEL_GATES, REEL_MAX_SECONDS, REEL_NEON, REEL_SWAP, REEL_VIDEO,
+  NEON_VIDEO_OFF, REEL_CUTOUT, REEL_DEPTH, REEL_SAM, REEL_GATES, REEL_MAX_SECONDS, REEL_NEON, REEL_SWAP, REEL_VIDEO,
 } from "@/lib/reels/definition";
 import { get, type Obj } from "./fields";
 import type { Recipe } from "./runtime";
@@ -126,6 +126,8 @@ export const reel: Recipe = {
   finals: ["video"],
   // its ffmpeg steps re-encode the whole reel (often 1080×1920): 1 GB, not the default's 0.5 GB (RL1b)
   machine: "small-2x",
+  // PR1: off while Neon may not watch reels (src/lib/reels/definition.ts)
+  off: () => NEON_VIDEO_OFF,
   async run({ input, node, code, map, skip, outline }) {
     const look = readLook(input("look"));
     const characterId = input("characterId");

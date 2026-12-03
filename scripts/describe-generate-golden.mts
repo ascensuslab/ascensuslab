@@ -118,7 +118,7 @@ const opened = openedDraft({ studio: body.studio }, newDraft());
 ok(opened?.model === DESCRIBE_ENGINE && readDescribeSettings(opened.settings[DESCRIBE_ENGINE]).refs.length === 2, "B a tap puts the engine, the original and her references back");
 const again = describeBody({ id: "22222222-2222-4222-8222-222222222222", place, characterId: "c", refs: [{ url: S("face.png"), label: "Face front" }], system: "SYS", template: { id: "t", name: "Starter" }, size: "1", tries: 1, settings: { quality: "2K", shape: "picture", stop: false, neonRefs: false }, reuse: { prompt: "P" }, from: { runId: "r", take: 1, no: 3 } });
 ok(again.inputs.prompt === "P" && /again from try 3/.test(again.note) && JSON.stringify(readSwapStamp(again.studio)?.reused) === '["prompt"]', "B Generate again reuses the prompt");
-ok(Math.abs(describePressUsd(2) - (0.05 + 2 * 0.054)) < 1e-9, "B the price: Neon once, Seedream per try");
+ok(Math.abs(describePressUsd(2) - (0.003 + 2 * 0.054)) < 1e-9, "B the price: Neon once, Seedream per try");
 
 // ── a try read back ──
 const sv = (o: Partial<StepView> & Pick<StepView, "key" | "status">): StepView => ({ kind: "model", title: "", attempt: 1, mapIndex: null, generationId: null, generationIds: null, usd: 0, error: null, startedAt: null, finishedAt: null, outputs: null, ...o });
@@ -133,7 +133,7 @@ const t = swapTryOf({ status: "done", steps, inputs: body.inputs, error: null },
 ok(t.kind === "describe" && JSON.stringify(t.steps.map((x) => x.name)) === JSON.stringify(["Original", "Meta prompt", "Generate"]), `T three steps, no depth map: ${t.steps.map((x) => x.name)}`);
 ok(t.result === S("g1.png") && t.prompt === PARA && t.system === "SYS" && JSON.stringify(t.sent) === JSON.stringify(body.inputs.refs) && /Starter/.test(t.steps[1].line), "T the result, the prompt, the instructions, her references as sent");
 ok(swapChange({ prompt: "new" }, t)?.button === "Generate again" && /Only Seedream/.test(swapChange({ prompt: "new" }, t)!.line), "T a change: Generate again");
-ok(Math.abs(swapRetry({ ...t, steps: t.steps.map((x) => (x.key === "paragraph" ? { ...x, state: "failed" as const } : x)) }).usd - 0.104) < 1e-9, "T Try again: no depth map priced");
+ok(Math.abs(swapRetry({ ...t, steps: t.steps.map((x) => (x.key === "paragraph" ? { ...x, state: "failed" as const } : x)) }).usd - 0.057) < 1e-9, "T Try again: no depth map priced");
 
 if (fails.length) {
   for (const f of fails) console.error(`  ✗ ${f}`);

@@ -184,7 +184,7 @@ function NeonFoot({ t, onAdd }: { t: ToolsApi; onAdd: () => void }) {
       ) : null}
       {edit === "look" ? (
         <label className="hb-look">
-          <span className="k">How Neon writes her in{h.character ? ` · ${h.character.name}` : ""}</span>
+          <span className="k">How the model writes her in{h.character ? ` · ${h.character.name}` : ""}</span>
           <textarea autoFocus value={d.look} rows={3} onChange={(e) => h.setLook(e.target.value)} onBlur={() => setEdit(null)} aria-label="Her look" />
         </label>
       ) : null}

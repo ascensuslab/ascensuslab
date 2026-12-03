@@ -86,7 +86,7 @@ export function useMetaPrompt(model: string) {
       setWriting(false);
       const text = typeof c?.outputs?.text === "string" ? c.outputs.text.trim() : "";
       if (text) onText(text);
-      else fail(c?.error ?? "Neon gave no words in time.");
+      else fail(c?.error ?? "The model gave no words in time.");
     });
   };
   return { meta, setMeta, writing, write };
@@ -196,7 +196,7 @@ export function MetaPromptStep(p: MetaPromptProps) {
     <div className="cs-flow">
       <div className="cs-flowin">
         <section className="cs-blk" aria-label="Looks at">
-          <Head no={1} title="Looks at" line={p.lines?.looks ?? "The pictures Gemini 4 Neon is sent"} />
+          <Head no={1} title="Looks at" line={p.lines?.looks ?? "The pictures the model is sent"} />
           <div className="cs-lkrow">
             <Pictures list={p.looks} onZoom={p.onZoom} />
             {p.matchLine ? <p className="cs-bnote">{p.matchLine}</p> : null}
@@ -204,7 +204,7 @@ export function MetaPromptStep(p: MetaPromptProps) {
         </section>
 
         <section className="cs-blk" aria-label="Meta prompt">
-          <Head no={2} title="Meta prompt" line="What Gemini 4 Neon is told to do with them" />
+          <Head no={2} title="Meta prompt" line="What the model is told to do with them" />
           <div className="cs-mpanel">
             <div className="cs-mpart">
               <div className="cs-mlab">
@@ -219,14 +219,14 @@ export function MetaPromptStep(p: MetaPromptProps) {
                   </span>
                 )}
               </div>
-              <Words grow base={p.base.system} value={cur.system} readOnly={busy} label="Instructions: what Neon is told" onChange={(v) => p.onMeta((e) => ({ ...e, system: v }))} />
+              <Words grow base={p.base.system} value={cur.system} readOnly={busy} label="Instructions: what the model is told" onChange={(v) => p.onMeta((e) => ({ ...e, system: v }))} />
             </div>
             <div className="cs-mpart cs-mask">
               <div className="cs-mlab">
                 <span>Ask</span>
                 <span className="n">the short request sent with the pictures</span>
               </div>
-              <Words grow base={p.base.ask} value={cur.ask} readOnly={busy} label="Ask: what Neon is asked" onChange={(v) => p.onMeta((e) => ({ ...e, ask: v }))} />
+              <Words grow base={p.base.ask} value={cur.ask} readOnly={busy} label="Ask: what the model is asked" onChange={(v) => p.onMeta((e) => ({ ...e, ask: v }))} />
             </div>
           </div>
           {foot ? (
@@ -235,7 +235,7 @@ export function MetaPromptStep(p: MetaPromptProps) {
                 Put it back
               </button>
               {keyOf(cur) !== p.meta.wrote || p.writing ? (
-                <button type="button" className="bp-gen cs-write" disabled={p.writing} onClick={() => p.onWrite(cur)} title="Gemini 4 Neon writes the Result again with this meta prompt and the same inputs; you read it, then run it again">
+                <button type="button" className="bp-gen cs-write" disabled={p.writing} onClick={() => p.onWrite(cur)} title="The model writes the Result again with this meta prompt and the same inputs; you read it, then run it again">
                   {ToolIcon.again(13)} {p.writing ? "Writing…" : "Write with this"} <span className="pr">≈ {usd(SWAP_PRICES.neon)}</span>
                 </button>
               ) : null}
@@ -259,7 +259,7 @@ export function MetaPromptStep(p: MetaPromptProps) {
             </div>
           ) : hasResult ? (
             <div className={`cs-res${p.writing ? " busy" : ""}`}>
-              <Words grow base={p.result.base} value={p.result.value} readOnly={p.writing} label="Result: what Neon wrote" onChange={p.result.onChange} />
+              <Words grow base={p.result.base} value={p.result.value} readOnly={p.writing} label="Result: what the model wrote" onChange={p.result.onChange} />
             </div>
           ) : (
             <p className="cs-bnote">{p.line}</p>

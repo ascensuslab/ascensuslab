@@ -2,7 +2,7 @@
 // React, no network, no server module — the helper's hooks, the templates route and scripts/studio-play-golden.mts read
 // it.
 //
-// The Prompt tool: an OpenRouter LLM (Gemini 4 Neon by default — the reel recipe's writer) reads the helper's own
+// The Prompt tool: an OpenRouter LLM (the picture reader by default, MODELS.pictureReader — PR1) reads the helper's own
 // pictures and reels with a TEMPLATE and writes the prompt. A template's text has three kinds of slot:
 //   @1, @2…     its numbered inputs (the helper's ticked tiles, in order, pictures and reels counted together); sent as
 //               "[1]", and each file goes in labelled "[1]" (one file alone goes in unlabelled, as the recipe sends it)
@@ -24,7 +24,7 @@
 
 import { NEON_MOTION, readLook } from "@/lib/reels/prompts";
 import { SYSTEM_POSE, neonFields, neonSystem } from "@/lib/characterSwap/templates";
-import { REEL_NEON } from "@/lib/reels/definition";
+import { MODELS, PICTURE_READER_BEFORE } from "@/lib/llm-models";
 import { DESCRIBE_INSTRUCTIONS, DESCRIBE_REFS_INSTRUCTIONS } from "@/lib/describeGenerate/template";
 import type { StudioPic } from "@/lib/studio/play";
 import type { WorkflowDefinition } from "@/lib/workflows/types";
@@ -72,9 +72,10 @@ export type HelperDraft = {
 /** the helper's part of a result (params.studio.helper): the draft + the answer it gave */
 export type HelperStamp = HelperDraft & { templateName: string | null; answer: string | null; runId: string | null };
 
-export const HELPER_DEFAULT_MODEL = REEL_NEON;
+/** PR1 (12-03): the picture reader (DeepSeek V4.1 Flash; Gemini 4 Neon before) */
+export const HELPER_DEFAULT_MODEL = MODELS.pictureReader;
 /** the short list of the model menu (the rest behind "All models"), in order */
-export const HELPER_MODELS: readonly string[] = [REEL_NEON, "google/gemini-3.8-flash", "x-ai/grok-4.7"];
+export const HELPER_MODELS: readonly string[] = [MODELS.pictureReader, "google/gemini-3.8-flash", "x-ai/grok-4.7"];
 /** what one call takes (the llm node: ≤ 10 pictures, ≤ 1 clip) */
 export const HELPER_LIMITS = { pictures: 10, reels: 1, reelSeconds: 30, note: 2000, text: 30000, examples: 6, count: 100, name: 80, line: 200 } as const;
 /** her look's words for {{look}}: her page's describe, none = "" (the slot goes). Pure. */
@@ -210,7 +211,7 @@ export const BUILTINS: readonly HelperTemplate[] = [
   }),
   b(DESCRIBE_REFS_KEY, {
     name: DESCRIBE_REFS_TEMPLATE_NAME,
-    line: "Describe & generate: the a192 style, with Neon also seeing her references (after the original) so the words suit her.",
+    line: "Describe & generate: the a192 style, with DeepSeek also seeing her references (after the original) so the words suit her.",
     writes: "the whole prompt",
     needs: [
       { label: "The original to describe", optional: false, kind: "image" },
@@ -343,9 +344,11 @@ export function readHelperDraft(v: unknown): HelperDraft | null {
     .map((p): StudioPic => ({ url: p.url as string, kind: kindOf(p.kind), label: str(p.label, 120), from: str(p.from, 120), ...(p.off === true ? { off: true as const } : {}) }));
   return { v: 1, model: str(v.model, 200), templateId: str(v.templateId, 80) || null, text: str(v.text, HELPER_LIMITS.text), note: str(v.note, HELPER_LIMITS.note), look: str(v.look, 2000) || DEFAULT_LOOK, pictures };
 }
-/** a kept Prompt-tool draft on the retired ask built-in (MP2) → the Body match instructions built-in and its text. Pure. */
+/** a kept Prompt-tool draft on the retired ask built-in (MP2) → the Body match instructions built-in and its text; one
+ *  on Gemini 4 Neon, the default before PR1 → the picture reader. Pure. */
 export function migrateHelperDraft(d: HelperDraft): HelperDraft {
-  return d.templateId === `builtin:${OLD_SWAP_BODY_KEY}` ? { ...d, templateId: BUILTIN_IDS.swapBody, text: BUILTINS[0].text } : d;
+  const m = d.model === PICTURE_READER_BEFORE ? { ...d, model: HELPER_DEFAULT_MODEL } : d;
+  return m.templateId === `builtin:${OLD_SWAP_BODY_KEY}` ? { ...m, templateId: BUILTIN_IDS.swapBody, text: BUILTINS[0].text } : m;
 }
 export function readHelperStamp(v: unknown): HelperStamp | null {
   const d = readHelperDraft(v);

@@ -4,6 +4,6 @@
  { "id": "anthropic/claude-sonnet-5.5", "vision": true, "video": false },
  { "id": "anthropic/claude-opus-5.5", "vision": true, "video": false },
  { "id": "openai/gpt-6.1-sol", "vision": true, "video": false },
- { "id": "deepseek/deepseek-v4.1-flash", "vision": true, "video": false },
+ { "id": "deepseek/deepseek-v4.1-flash-1017", "note": "The picture reader (PR1, 12-03): pictures, no video.", "vision": true, "video": false },
  { "id": "qwen/qwen3-vl-235b-a22b-instruct", "vision": true, "video": false }
 ]

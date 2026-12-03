@@ -88,7 +88,7 @@ export function NeonTemplateMenu({ value, onPick, pickOnly }: { value: string | 
     };
   }, []);
   const items = list?.map((t) => ({ id: t.id, name: t.name, line: t.line, text: t.text })) ?? null;
-  return <Menu label="Instructions: what Neon is told" value={value} items={items} loading={list === null} onPick={(it) => onPick(list!.find((t) => t.id === it.id)!)} onNone={pickOnly ? undefined : () => onPick(null)} />;
+  return <Menu label="Instructions: what the model is told" value={value} items={items} loading={list === null} onPick={(it) => onPick(list!.find((t) => t.id === it.id)!)} onNone={pickOnly ? undefined : () => onPick(null)} />;
 }
 
 /** the swap prompt: the Studio's prompt templates; a pick → its text */

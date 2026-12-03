@@ -220,7 +220,7 @@ export default function SwapTry(p: SwapTryProps) {
           onZoom={p.onZoom}
         looks={saw.map((url, i) => ({ url, label: described ? (i === 0 ? "The original" : sentName(url)) : (LOOK_LABELS[i] ?? "") }))}
         matchLine={described ? null : MATCH_LINES[t.match]}
-        lines={described ? { looks: saw.length > 1 ? "The original and the pictures sent with it, as Gemini 4 Neon saw them" : "The original Gemini 4 Neon describes", result: "The prompt Seedream 5.5 Edit gets, as it is" } : undefined}
+        lines={described ? { looks: saw.length > 1 ? `The original and the pictures sent with it, as ${t.reader} saw them` : `The original ${t.reader} describes`, result: "The prompt Seedream 5.5 Edit gets, as it is" } : undefined}
         base={base}
         template={described ? (templateName || null) : swapTemplateName(t.match)}
         characterId={p.view?.inputs.characterId}

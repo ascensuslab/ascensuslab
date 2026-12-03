@@ -25,7 +25,7 @@ export const DESCRIBE_NAME = "Describe & generate";
 export const isDescribeEngine = (id: string | null | undefined): boolean => id === DESCRIBE_ENGINE;
 export const DESCRIBE_WORDS = {
   tag: "A new picture of her from yours",
-  pane: "Two fields in the bar. To describe: a picture from Trending or Saved (or a whole carousel: one run per picture). References: drop in the ones you want from the Library or Her photos, in the order Seedream should get them. Pick the instructions. Gemini 4 Neon describes the original as the prompt; Seedream 5.5 Edit makes a new picture from her references and that prompt. The original itself is never sent to Seedream.",
+  pane: "Two fields in the bar. To describe: a picture from Trending or Saved (or a whole carousel: one run per picture). References: drop in the ones you want from the Library or Her photos, in the order Seedream should get them. Pick the instructions. DeepSeek V4.1 Flash describes the original as the prompt; Seedream 5.5 Edit makes a new picture from her references and that prompt. The original itself is never sent to Seedream.",
   empty: "Pick her, put an original in the bar, then Generate.",
 } as const;
 

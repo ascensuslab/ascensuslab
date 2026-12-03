@@ -60,7 +60,8 @@ for (const s of wf.definition.steps) {
   ok((s.onError === "skip") === (s.key === "swaps"), `O ${s.key}: onError ${s.onError ?? "fail"}`);
 }
 const modelOf = (k: string) => wf.definition.steps.find((s) => s.key === k)?.with.model;
-ok(modelOf("scene") === REEL_NEON && modelOf("describe") === REEL_NEON && modelOf("motion") === REEL_NEON, "O Neon reads the reel, the frame and the motion");
+// PR1: the frame's describe is the picture reader's (DeepSeek); the reel and the motion stay Neon's (the engine is off)
+ok(modelOf("scene") === REEL_NEON && modelOf("describe") === "deepseek/deepseek-v4.1-flash-1017" && modelOf("motion") === REEL_NEON, "O Neon reads the reel and the motion, DeepSeek the frame");
 ok(modelOf("mask") === "meta/sam-3/image-segmentation" && wf.definition.steps.find((s) => s.key === "room")?.with.op === "room", "O VM1 SAM 3's mask and the room-only map, as the Image Studio's");
 ok(modelOf("depth") === REEL_DEPTH && modelOf("swaps") === REEL_SWAP && modelOf("cutout") === REEL_CUTOUT && modelOf("video") === REEL_VIDEO, "O Depth Anything V2, Seedream 5.5 Edit, Bria RMBG 2.0, Wan 3.0 Prime");
 ok(SWAP_VIDEO_GATE === "videoPrompt" && keys.indexOf("motion") < keys.indexOf("videoPrompt") && keys.indexOf("videoPrompt") === keys.indexOf("video") - 1, "O the gate (KP3): Wan's prompt written, right before the video");
@@ -386,7 +387,19 @@ ok(usd(generateUsd({ stop: false, seconds: 11, quality: "720p", tries: 1 , cutou
 ok(VIDEO_PRICES.wan["720p"] === 0.126 && VIDEO_PRICES.wan["480p"] === 0.061 && VIDEO_PRICES.cutout.bria === 0.02, "P the rates");
 ok(clock(0.5, true) === "0:00.50" && clock(8) === "0:08" && clock(63.2) === "1:03", "P the clock");
 const custom = readFileSync("src/components/studio/play/engineCustom.tsx", "utf8");
-ok(/tag: "Her, in your reel", price: "≈ \$1\.60 an 11 s reel", icon: null, custom: true, ready: true/.test(custom) && /a second at 720p/.test(custom) && /at 480p/.test(custom), "P the menu's row and pane");
+ok(/tag: "Her, in your reel", price: "≈ \$1\.60 an 11 s reel", icon: null, custom: true,/.test(custom) && /a second at 720p/.test(custom) && /at 480p/.test(custom), "P the menu's row and pane");
+// PR1 (12-03): while NEON_VIDEO_OFF is set the row is listed, not pickable, chip "Unavailable"; the recipe and the reel
+// recipe say why they may not run; the route refuses a new run
+{
+  const { customRows } = await import("@/components/studio/play/engineCustom");
+  const { NEON_VIDEO_OFF } = await import("@/lib/reels/definition");
+  const { reel } = await import("@/lib/recipes/reel");
+  const row = customRows("video")[0];
+  const route = readFileSync("src/app/api/studio/swap/video/route.ts", "utf8");
+  ok(!!NEON_VIDEO_OFF && !row.ready && row.chip === "Unavailable" && row.why === NEON_VIDEO_OFF && characterSwapVideo.off?.() === NEON_VIDEO_OFF && reel.off?.() === NEON_VIDEO_OFF &&
+    /if \(NEON_VIDEO_OFF\) return Response\.json\(\{ error: NEON_VIDEO_OFF \}, \{ status: 409 \}\)/.test(route),
+    "PR1 the engine is off: Unavailable in the menu, both recipes off, the route refuses");
+}
 
 // ── S ──
 ok(studioKindOf(CHARACTER_SWAP_VIDEO) === "video", "S the engine files in the Video Studio");

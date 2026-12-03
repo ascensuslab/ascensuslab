@@ -12,6 +12,7 @@
 // Running: no spinner — the picture given at half opacity with its 2 px bar; Neon's words come in when written.
 // Also the tile of Your tries for a tool try (a frame, a cut-out on the checkerboard, a depth map, a tile of small text).
 
+import { MODELS, PICTURE_READER_BEFORE, PICTURE_READER_NAME, readerNameOf } from "@/lib/llm-models";
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { DownloadButton, Icon } from "@/components/blueprints/bits";
 import { SaveButton } from "../session/SaveTries";
@@ -158,7 +159,7 @@ export default function ToolTry(p: ToolTryProps) {
     stage = (
       <div className="cs-wstage tl-answer">
         <div className="cs-whd">
-          <b>Neon&apos;s answer</b>
+          <b>The answer</b>
           <span className="m">{words ? `${wordCount(words)} words` : "Writing…"}</span>
           <span className="sp" />
           {words ? (
@@ -172,7 +173,7 @@ export default function ToolTry(p: ToolTryProps) {
             {words}
           </div>
         ) : (
-          <div className="tl-words wait" aria-label="Neon is writing">
+          <div className="tl-words wait" aria-label="Writing">
             <span className="rs-skel" />
             <span className="rs-skel" />
             <span className="rs-skel" />
@@ -196,7 +197,7 @@ export default function ToolTry(p: ToolTryProps) {
   const modelName = (k: "cutout" | "depth") => IMAGE_TOOL_SPEC[k].models.find((m) => m.id === view?.input?.model)?.name ?? IMAGE_TOOL_SPEC[k].models[0].name;
   const madeWith =
     isBrowserTool(tool) ? `${name} · free`
-    : tool === "neon" ? `${name} · ${t.helper.llms?.find((m) => m.modelId === helperStamp?.model)?.name ?? (helperStamp?.model === "google/gemini-4-neon" || !helperStamp ? "Gemini 4 Neon" : helperStamp.model)} · ≈ ${usdShort(TOOL_PRICE.neon)}`
+    : tool === "neon" ? `${name} · ${t.helper.llms?.find((m) => m.modelId === helperStamp?.model)?.name ?? (!helperStamp ? PICTURE_READER_NAME : helperStamp.model === PICTURE_READER_BEFORE || helperStamp.model === MODELS.pictureReader ? readerNameOf(helperStamp.model) : helperStamp.model)} · ≈ ${usdShort(TOOL_PRICE.neon)}`
     : `${name} · ${modelName(tool)} · ${usdShort(TOOL_PRICE[tool])}`;
   const lookName = t.helper.character?.name ?? "Her";
   const side = (

@@ -327,7 +327,7 @@ export function useTools(o: {
     const prompt = promptWithWords(draft.prompt, words, undo?.words ?? null);
     setUndo({ before: draft.prompt, words: words.trim() });
     setDraft((d) => ({ ...d, model: m, prompt }));
-    toast({ kind: "ok", title: "Neon's words are in the prompt", detail: "Marked in the text. ⌘Z brings the old text back." });
+    toast({ kind: "ok", title: "The words are in the prompt", detail: "Marked in the text. ⌘Z brings the old text back." });
   };
   const undoPrompt = () => {
     if (!undo) return false;

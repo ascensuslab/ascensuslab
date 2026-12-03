@@ -6,6 +6,7 @@
 // marks on a picture, saved as a new picture: an upload, free, no run) is the fifth; its tries are kept in the browser
 // too (lib/studio/draw.ts). Pure.
 
+import { PICTURE_READER_USD } from "@/lib/llm-models";
 import { CUTOUT, DEPTH, type ImageToolSpec } from "@/lib/studio/helperTools";
 import { DEFAULT_MODEL, type StudioPic } from "@/lib/studio/play";
 import { isSessionId } from "@/lib/studio/session";
@@ -27,7 +28,7 @@ export const TOOL_NAME: Readonly<Record<ToolKey, string>> = { keyframe: "Keyfram
 /** the picture tools' specs (this morning's: their models, the default first) */
 export const IMAGE_TOOL_SPEC: Readonly<Record<"cutout" | "depth", ImageToolSpec>> = { cutout: CUTOUT, depth: DEPTH };
 /** the price shown on the tool's button (the handoff's section 10; the app's estimate replaces it once read) */
-export const TOOL_PRICE: Readonly<Record<ToolKey, number>> = { keyframe: 0, cutout: 0.02, depth: 0.002, neon: 0.05, draw: 0 };
+export const TOOL_PRICE: Readonly<Record<ToolKey, number>> = { keyframe: 0, cutout: 0.02, depth: 0.002, neon: PICTURE_READER_USD, draw: 0 };
 /** the tool's one black button */
 export const TOOL_VERB: Readonly<Record<ToolKey, string>> = { keyframe: "Take this frame", cutout: "Cut out", depth: "Make the depth map", neon: "Write", draw: "Save" };
 
