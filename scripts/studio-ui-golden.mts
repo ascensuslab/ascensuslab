@@ -1513,7 +1513,7 @@ section("EX1 the slots are positions; her extras");
     /data-qwen-note/.test(nano), /data-face-needed/.test(nano), [...phone.matchAll(/data-slot="(\w+)" data-on="(\d)"/g)].map((m) => `${m[1]}:${m[2]}`),
   ], [false, false, ["face:1", "body:0", "expressions:1"]]);
 
-  // OS1: a row's pictures restore the positions and her extras; an AR1 row's sheet opens as her extra (+ the note)
+  // OS2: a row's pictures restore the positions and her extras; an AR1 row's sheet opens as her extra (+ the note)
   const QW = JSON.parse(readFileSync("scripts/fixtures/studio/qwen-swap.row.json", "utf8"));
   const r1 = JSON.parse(JSON.stringify(QW));
   r1.params.swap.refs.head = `${S3}/xf.png`;
@@ -1524,7 +1524,7 @@ section("EX1 the slots are positions; her extras");
   r2.params.swap.refs.solo = `${S3}/xs.png`;
   r2.params.swap.refs.clothing = "https://storage.realstagram.ai/wardrobe/u/outfit.png";
   const im2 = FR.imageFromRow(r2, ELENA_X as never) as Exclude<ReturnType<typeof FR.imageFromRow>, { error: string }>;
-  check("EX1 OS1: her full sheet in the Face slot comes back as her picture (by id); her Tattoo extra toggled on, the hand-added hat a plain extra; an AR1 row's solo sheet → her \"Solo sheet\" extra on, with the note when the clothing went", [
+  check("EX1 OS2: her full sheet in the Face slot comes back as her picture (by id); her Tattoo extra toggled on, the hand-added hat a plain extra; an AR1 row's solo sheet → her \"Solo sheet\" extra on, with the note when the clothing went", [
     im1.picks.face?.assetId, im1.herExtras.map((x) => x.label), im1.extras.map((x) => x.url.split("/").pop()), FR.openedLineOf(im1.opened, { prompt: im1.prompt, sig: FR.openedSigImage(im1) }).exact,
     FR.openedLineOf(im1.opened, { prompt: im1.prompt, sig: FR.openedSigImage({ ...im1, herExtras: [] }) }).exact, im2.herExtras.map((x) => x.label), im2.opened.notes.includes(FR.OPEN_COPY.sheetMoved),
   ], ["xf", ["Tattoo"], ["hat.png"], true, false, ["Solo sheet"], true]);
@@ -1672,7 +1672,7 @@ section("EX2 Video: the slots are positions; her extras (Wan: the first props; S
     /data-extras-none="true">None of hers yet: a sheet, an angle, a tattoo — add them on her page\. <a class="sv-link inl" href="\/characters\/b990f6fe-fa50-4ce7-a401-861e0102e6e4">Her page<\/a>/.test(none),
   ], [true, true]);
 
-  // OS1: a Wan row whose first props are her extras → toggled on; the rest stay props (so the numbering opens as it ran)
+  // OS2: a Wan row whose first props are her extras → toggled on; the rest stay props (so the numbering opens as it ran)
   const WW = JSON.parse(readFileSync("scripts/fixtures/studio/wan-workflow.row.json", "utf8"));
   const WV = JSON.parse(readFileSync("scripts/fixtures/studio/wan-workflow.view.json", "utf8"));
   const ANNA = "bb767d08-7ecf-48e6-995b-06ff2ac7f056";
@@ -1699,7 +1699,7 @@ section("EX2 Video: the slots are positions; her extras (Wan: the first props; S
   [ups[k - 1], ups[k]] = [ups[k], ups[k - 1]];
   v2.inputs.characters = [{ ...(v2.inputs.characters?.[0] ?? {}), extras: ["a7000000-0000-4000-8000-0000000000a7"] }];
   const opened = FR.videoFromRow(r2, v2, ANNA_X as never) as Exclude<ReturnType<typeof FR.videoFromRow>, { error: string }>;
-  check("EX2 OS1: a Wan row whose FIRST prop is her extra → it opens toggled on (by the entry's id), the upload stays a prop after it; the real row (her tattoo second, after an upload) keeps both as props — the @ numbering opens exactly as it ran; the line `exactly as sent`, `edited since` once untoggled", [
+  check("EX2 OS2: a Wan row whose FIRST prop is her extra → it opens toggled on (by the entry's id), the upload stays a prop after it; the real row (her tattoo second, after an upload) keeps both as props — the @ numbering opens exactly as it ran; the line `exactly as sent`, `edited since` once untoggled", [
     opened.herExtras.map((x) => [x.assetId, x.label]), opened.props.map((p) => p.url.split("/").pop()), asRan.herExtras.length, asRan.props.length,
     FR.openedLineOf(opened.opened, { prompt: opened.prompt, sig: FR.openedSigVideo({ ...opened, outfitUrl: opened.outfit.byHand?.url ?? null }) }).exact,
     FR.openedLineOf(opened.opened, { prompt: opened.prompt, sig: FR.openedSigVideo({ ...opened, outfitUrl: opened.outfit.byHand?.url ?? null, herExtras: [] }) }).exact,
@@ -1887,7 +1887,7 @@ section("AR2 the model switch (Qwen 2.1 · Nano Banana 2 · Grok Imagine Image 2
     /aria-disabled="true"[^>]*data-prepare/.test(ghtml),
   ], [true, true, true]);
 
-  // OS1: an edit model's row → Image on that model
+  // OS2: an edit model's row → Image on that model
   const RID = "9e1d0000-0000-4000-8000-000000000003";
   const WRUN = "4b6e0000-0000-4000-8000-000000000004";
   const face = `${S3}/f23.png`;
@@ -1905,7 +1905,7 @@ section("AR2 the model switch (Qwen 2.1 · Nano Banana 2 · Grok Imagine Image 2
   const view = { id: WRUN, workflow: { slug: "builtin:image-edit" }, inputs: { photo: PH, characterId: ELENA, task: "keep the car", model: "openai/gpt-image-2-developer/edit" },
     steps: [{ key: "message", kind: "script", status: "done", outputs: { roles: ["photo", "face", "body", "extra"], images: list, image_urls: null } }] };
   const ed = FR.editFromRow(editRow as never, view as never, ELENA_C as never) as Exclude<ReturnType<typeof FR.editFromRow>, { error: string }>;
-  check("AR2 OS1: an edit model's row (a builtin:image-edit run) → Image on GPT Image 2: the pictures by the run's roles (the photo, her face and body by her ids, the extra), the prompt exactly as sent, its settings, the notes from the run; the address and its hint", [
+  check("AR2 OS2: an edit model's row (a builtin:image-edit run) → Image on GPT Image 2: the pictures by the run's roles (the photo, her face and body by her ids, the extra), the prompt exactly as sent, its settings, the notes from the run; the address and its hint", [
     FR.rowKindOf(editRow as never), ed.model, ed.photo.url, (["face", "body", "expressions"] as const).map((r) => ed.picks[r]?.assetId ?? (ed.picks[r] === null ? "out" : "?")),
     ed.extras.map((x) => x.url), ed.clothing.mode, ed.prompt, ed.edit, ed.task, ed.opened.kind, FR.openedLineOf(ed.opened, { prompt: ed.prompt, sig: FR.openedSigImage({ ...ed, edit: { gpt: ed.edit } }) }).exact,
     FR.studioTargetOf(editRow as never)?.href, FR.studioTargetOf(editRow as never)?.hint, FR.studioTargetOfRun({ id: WRUN, slug: "builtin:image-edit", batch: false })?.href,

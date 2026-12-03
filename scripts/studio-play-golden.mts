@@ -685,8 +685,8 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
       [pt[0].sources.map((x) => x.original ?? false), lbm.compareSourceOf(pt[0])?.url, lbm.compareSourceOf({ ...pt[0], sources: pt[0].sources.map((x) => ({ ...x, original: undefined })) })?.url],
       [[false, true], `${O}/trends/media/p_s3.jpg`, `${O}/c/face.jpg`]);
     const playSrc = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
-    check("SB2 the Studio: every plain try read so far is Made from what it was sent (usedOf), the try the lightbox walks onto is read (getRun), its original by originalIndexOf",
-      [/const mine = t\.key === shown\.key && shownUsed \? shownUsed : usedOf\(t\.id, t\.model\);/.test(playSrc), /getRun\(lbTryId\)/.test(playSrc), /const at = originalIndexOf\(pics, tv\.kind === "video"\);/.test(playSrc)],
+    check("SB2 the Studio: every plain try read so far is Made from what it was sent (usedOf), the try the lightbox walks onto is read (readTryInputs, OS2), its original by originalIndexOf",
+      [/const mine = t\.key === shown\.key && shownUsed \? shownUsed : usedOf\(t\.id, t\.model\);/.test(playSrc), /readTryInputs\(lbTryId\)/.test(playSrc), /const at = originalIndexOf\(pics, tv\.kind === "video"\);/.test(playSrc)],
       [true, true, true]);
   }
   // a carousel: her picture, then the made slides in plan order

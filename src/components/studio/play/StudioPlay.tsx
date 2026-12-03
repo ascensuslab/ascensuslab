@@ -70,6 +70,7 @@ import { imageFamilyOf } from "@/lib/models/imagePicker";
 import { useTries } from "@/components/blueprints/useTries";
 import CharacterMenu, { type CharacterMenuHandle } from "./CharacterMenu";
 import { tryOfRun, useStudioRuns } from "./useStudioRuns";
+import { readOpen, readTryInputs } from "./openAny";
 import { useTemplates } from "./useTemplates";
 import TemplatePicker from "./TemplatePicker";
 import Lightbox from "@/components/lightbox/Lightbox";
@@ -322,13 +323,15 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       return;
     }
     if (!open) return;
-    const runId = open;
     let moved = false;
-    getRun(runId)
-      .then((v) => {
+    // OS2: the id is a run's or an output row's; a run the Studio made opens from its stamp, anything older from its row
+    readOpen(open)
+      .then((o) => {
+        const runId = o.tryId;
+        const v = o.kind === "run" ? o.view : null;
         // CB2: a carousel run (the Studio's Carousel, or an older one: History's Open in Studio) — her picture, the
         // positions, her face back on the Carousel engine; the run a try of the strip
-        if (v.workflow.slug === "carousel" || isCarouselRun(v.studio)) {
+        if (v && (v.workflow.slug === "carousel" || isCarouselRun(v.studio))) {
           // the Carousel is the Image Studio's
           if (studio !== "image") {
             moved = true;
@@ -343,21 +346,22 @@ function StudioPage({ studio, videoModels }: StudioProps) {
           toast({ kind: "ok", title: `Opened carousel ${runShortId(runId)}`, detail: "Her picture, her face and the positions. Nothing is spent until you press Generate." });
           return;
         }
-        const d = openedDraft({ studio: v.studio, inputs: v.inputs, model, characterId: null }, base);
+        const d = v ? openedDraft({ studio: v.studio, inputs: v.inputs, model, characterId: null }, base) : o.kind === "row" ? openedDraft({ studio: o.stamp }, base) : null;
         if (!d) throw new Error("That try does not hold what was sent.");
         // a try of the other kind opens in the other Studio
         const k = studioKindOf(d.model, vids);
         if (k !== studio) {
           moved = true;
-          router.replace(`${STUDIO_PATH[k]}?open=${runId}${model ? `&model=${encodeURIComponent(model)}` : ""}`);
+          router.replace(`${STUDIO_PATH[k]}?open=${open}${model ? `&model=${encodeURIComponent(model)}` : ""}`);
           return;
         }
         setDraftState(d);
-        // BK1: the run is put in the strip as a try (it may be older than the tries read), so its steps and buttons show
-        if (v.studio) {
+        // BK1: the run is put in the strip as a try (it may be older than the tries read), so its steps and buttons show;
+        // OS2: an older output too — its run, or the row itself when no run made it
+        if (v?.studio) {
           const t = tryOfRun(runId, v.createdAt, { studio: v.studio as { model?: unknown; template?: unknown } });
           addTry(t.model ? t : { ...t, model: d.model });
-        }
+        } else addTry({ id: runId, at: Date.parse(o.at) || Date.now(), model: d.model, template: null, original: null });
         setSel(runId);
         toast({ kind: "ok", title: `Opened try ${runShortId(runId)}`, detail: "Its model, prompt, pictures and settings. Nothing is spent until you press Generate." });
       })
@@ -804,18 +808,23 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     setSel(t.key);
     tapped.current = t.key;
     if (bulkBar) return;
-    getRun(t.id)
-      .then((v) => {
-        if (tapped.current !== t.key) return;
-        // CB2: a Carousel try — her picture, her face and the positions back on the Carousel engine
-        if (isCarouselEngine(t.model)) {
+    // CB2: a Carousel try — her picture, her face and the positions back on the Carousel engine
+    if (isCarouselEngine(t.model)) {
+      getRun(t.id)
+        .then((v) => {
+          if (tapped.current !== t.key) return;
           const c = draft && carouselDraftOf(draft, v);
-          if (!c) throw new Error("That carousel does not hold its picture.");
-          return setDraftState(c);
-        }
-        const d = draft && openedDraft({ studio: v.studio, inputs: v.inputs, model: null, characterId: null }, draft);
-        if (!d) throw new Error("That try does not hold what was sent.");
-        setDraftState(d);
+          if (c) setDraftState(c);
+        })
+        .catch(() => {});
+      return;
+    }
+    // OS2: a Studio try's stamp, or an older output's row read as one
+    readTryInputs(t.id)
+      .then((view) => {
+        if (tapped.current !== t.key) return;
+        const d = draft && openedDraft({ ...view, model: null, characterId: null }, draft);
+        if (d) setDraftState(d);
       })
       .catch(() => {});
   };
@@ -973,8 +982,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   useEffect(() => {
     if (!shownId || !shownEnded || shownRead) return;
     let live = true;
-    getRun(shownId)
-      .then((rv) => live && setUsedBy((m) => ({ ...m, [shownId]: { view: { studio: rv.studio, inputs: rv.inputs }, model: shownModel } })))
+    readTryInputs(shownId)
+      .then((view) => live && setUsedBy((m) => ({ ...m, [shownId]: { view, model: shownModel } })))
       .catch(() => live && setUsedBy((m) => ({ ...m, [shownId]: "none" })));
     return () => {
       live = false;
@@ -999,8 +1008,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   useEffect(() => {
     if (!lbTryId) return;
     let live = true;
-    getRun(lbTryId)
-      .then((rv) => live && setUsedBy((m) => ({ ...m, [lbTryId]: { view: { studio: rv.studio, inputs: rv.inputs }, model: lbTryModel } })))
+    readTryInputs(lbTryId)
+      .then((view) => live && setUsedBy((m) => ({ ...m, [lbTryId]: { view, model: lbTryModel } })))
       .catch(() => live && setUsedBy((m) => ({ ...m, [lbTryId]: "none" })));
     return () => {
       live = false;

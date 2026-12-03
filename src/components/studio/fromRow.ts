@@ -31,7 +31,8 @@ import type { Clothing, Extra, HerExtra, ImageSettings } from "@/components/stud
 import type { StudioPhoto } from "@/components/studio/carouselView";
 import { editModelOf, type EditModelKey } from "@/lib/imageEdit/models";
 import { isEditNote } from "@/lib/edit/edit";
-import { isStudioNote } from "@/lib/studio/play";
+import { STUDIO_DEFAULT_MODEL, STUDIO_PATH, isStudioNote, studioKindOf } from "@/lib/studio/play";
+import { stampOfRow } from "@/lib/studio/rowStamp";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -205,6 +206,18 @@ export function editPageTargetOf(r: FromRow | null | undefined): StudioTarget | 
 export const madeInTargetOf = (r: FromRow | null | undefined): StudioTarget | null => blueprintTargetOf(r) ?? studioPageTargetOf(r) ?? editPageTargetOf(r);
 /** /studio/<path>?from=<id> (the mode's path — Video → /studio/wan) */
 export const studioFromHref = (mode: StudioMode, from: string): string => `${modeHref(mode)}?from=${encodeURIComponent(from)}`;
+/** OS2 (2026-12-03, Bartolic: "old generations … open an old, ruined version of the old Studio"): every output opens in
+ *  the one Studio (/studio/images · /studio/videos) by `?open=<id>` — a Studio try by its run (its stamp), anything older
+ *  by its row, read as a stamp (lib/studio/rowStamp.ts: the model, the prompt, the pictures, the settings). The old modes'
+ *  `?from=` is no longer linked. */
+export const OPEN_ANY = {
+  label: "Open in Studio",
+  hint: "Opens the Studio with this output's model, its prompt as sent, its pictures and its settings. Nothing is spent until you press Generate.",
+} as const;
+const openTarget = (id: string, model: string): StudioTarget => {
+  const kind = studioKindOf(model);
+  return { mode: kind === "video" ? "video" : "image", from: id, href: `${STUDIO_PATH[kind]}?open=${id}`, hint: OPEN_ANY.hint, label: OPEN_ANY.label };
+};
 /** the lightbox's / History's row: an output's row → the Studio's address, or null (hidden). A carousel slide a workflow
  *  made opens from its run (`workflowRef` = the run's workflow: its inputs hold the photo, the plan and her face). */
 export function studioTargetOf(r: FromRow | null | undefined, o: { workflowRef?: string | null } = {}): StudioTarget | null {
@@ -213,32 +226,27 @@ export function studioTargetOf(r: FromRow | null | undefined, o: { workflowRef?:
   if (made) return made;
   const p = paramsOf(r);
   const runId = workflowRunOf(p);
-  const kind = rowKindOf(r);
   // CB2 (2026-12-01): a carousel slide a workflow made (builtin:carousel) opens the Image Studio's Carousel engine from its
-  // run (her picture, the positions, her face); an older slide row with no run has none
-  if ((builtinOf(o.workflowRef) === "carousel" || kind === "carousel") && runId) return carouselTarget(runId);
-  if (!kind || kind === "carousel") return null;
-  if (kind === "edit") {
-    const m = editModelOf(str((p.run as Obj).model));
-    return { ...target("image", r.id.toLowerCase()), hint: OPEN_COPY.hintEdit(m?.label ?? "the model") };
-  }
-  return target(MODE_OF[kind], r.id.toLowerCase());
+  // run (her picture, the positions, her face)
+  if ((builtinOf(o.workflowRef) === "carousel" || (isObj(p.carousel) && str(p.carousel.photoUrl))) && runId) return carouselTarget(runId);
+  const s = stampOfRow(r);
+  return s ? openTarget(r.id.toLowerCase(), s.model) : null;
 }
-const target = (mode: StudioMode, from: string): StudioTarget => ({ mode, from, href: studioFromHref(mode, from), hint: OPEN_COPY.hint[mode] });
 /** CB2: the Carousel engine's words and address for a carousel run */
 export const CAROUSEL_OPEN = {
   label: "Open in Studio",
   hint: "Opens the Image Studio's Carousel with this run's picture, her face and the positions. The slides are made again, not the poses. Nothing is spent until you press Generate.",
 } as const;
 const carouselTarget = (runId: string): StudioTarget => ({ mode: "image", from: runId.toLowerCase(), href: `/studio/images?open=${runId.toLowerCase()}`, hint: CAROUSEL_OPEN.hint, label: CAROUSEL_OPEN.label });
-/** History's run row: a workflow run of a built-in the Studio makes (one run, not a batch) → its address by the run id */
+/** History's run row: one run (not a batch) → the Studio by the run id (its final row read as a stamp, OS2); the Studio
+ *  it lands in is the model's (the page moves to the other Studio when the run's model is the other kind) */
 export function studioTargetOfRun(o: { id: string; slug: string | null; batch: boolean }): StudioTarget | null {
   if (o.batch || !UUID_RE.test(o.id)) return null;
   const b = builtinOf(o.slug);
   // CB2: a builtin:carousel run opens the Image Studio's Carousel engine
   if (b === "carousel") return carouselTarget(o.id);
-  const mode: StudioMode | null = b === "image" || b === "image-edit" ? "image" : b === "video" ? "video" : null;
-  return mode ? target(mode, o.id.toLowerCase()) : null;
+  const image = b === "image" || b === "image-edit" || /swap(?!-video)|describe|edit/.test(str(o.slug));
+  return openTarget(o.id.toLowerCase(), image ? STUDIO_DEFAULT_MODEL.image : STUDIO_DEFAULT_MODEL.video);
 }
 
 // ── the status line ──────────────────────────────────────────────────────────────────────────────────────────────────

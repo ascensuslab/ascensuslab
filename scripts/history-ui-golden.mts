@@ -377,18 +377,18 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
   const wanBar = runFromBar([wb], barMoney, IDX);
   check("OS a finished one-off Image run (41d2) opens by its run id; a batch (fde5, c1e4), a failed run with nothing made (de89), an old image row, a bar row without what was sent (375d) do not; the REAL Qwen swap row and Wan bar row do (by the row's id)", [
     q41.studio?.href, [fde5.studio, c1e4.studio, de89.studio, oldImg.studio, bar.studio], swapRun.studio?.href, wanBar.studio?.href,
-  ], [`/studio/image?from=${Q41D}`, [null, null, null, null, null], `/studio/image?from=${qw.id}`, `/studio/wan?from=${wb.id}`]); // round 11 (SR1) REPIN: the paths
-  check("OS the lightbox items carry it (each output of the run)", [lbItemsOf(swapRun).map((x) => x.studio?.href), lbItemsOf(q41).length, lbItemsOf(q41).every((x) => x.studio?.href === q41.studio?.href)], [[`/studio/image?from=${qw.id}`, `/studio/image?from=${qw.id}`], 4, true]);
+  ], [`/studio/images?open=${Q41D}`, [null, null, null, null, null], `/studio/images?open=${qw.id}`, `/studio/videos?open=${wb.id}`]); // OS2 (2026-12-03) REPIN: every output opens in the one Studio by ?open=
+  check("OS the lightbox items carry it (each output of the run)", [lbItemsOf(swapRun).map((x) => x.studio?.href), lbItemsOf(q41).length, lbItemsOf(q41).every((x) => x.studio?.href === q41.studio?.href)], [[`/studio/images?open=${qw.id}`, `/studio/images?open=${qw.id}`], 4, true]);
   const a: Views.ViewActions = { expanded: new Set([swapRun.id]), copied: null, onToggle: () => {}, onCopy: () => {}, onDownload: () => {}, onOpenTile: () => {} };
   const secs = sectionsOf([swapRun, q41, fde5], NOW);
   const list = renderToStaticMarkup(withRouter(h(Views.HistoryList, { sections: secs, a })));
   check("OS the List: a 28 px sliders action after Open workflow (titled with its hint) on the runs it opens; an empty place on the others (the column keeps its width)", [
-    count(list, 'data-act="studio"'), new RegExp(`<a class="hh-ib" title="Open in the Studio — Opens Image[^"]*" aria-label="Open in the Studio" data-act="studio" href="/studio/image\\?from=${qw.id}">`).test(list) || list.includes(`href="/studio/image?from=${qw.id}"`), count(list, 'class="hh-ib nost"'),
+    count(list, 'data-act="studio"'), new RegExp(`<a class="hh-ib" title="Open in the Studio — Opens Image[^"]*" aria-label="Open in the Studio" data-act="studio" href="/studio/image\\?from=${qw.id}">`).test(list) || list.includes(`href="/studio/images?open=${qw.id}"`), count(list, 'class="hh-ib nost"'),
   ], [2, true, 1]);
   const board = renderToStaticMarkup(withRouter(h(Views.HistoryBoard, { days: boardDaysOf([swapRun, fde5], NOW), a })));
   check("OS the Board: an opened card's buttons end with Studio", [count(board, 'data-act="studio"'), /data-act="studio"[^>]*>Studio</.test(board)], [1, true]);
   const phone = renderToStaticMarkup(withRouter(h(Views.PhoneHistoryList, { sections: secs, a })));
-  check("OS the phone: an opened row's 44 px `Open in the Studio` under its actions (no Open workflow among them)", [count(phone, 'class="hp-studio"'), /class="hp-studio"[\s\S]*?data-act="studio"[^>]*>[\s\S]*?Open in the Studio</.test(phone), count(phone, 'class="hp-ab"')], [1, true, 3]);
+  check("OS the phone: an opened row's 44 px `Open in the Studio` under its actions (no Open workflow among them)", [count(phone, 'class="hp-studio"'), /class="hp-studio"[\s\S]*?data-act="studio"[^>]*>[\s\S]*?Open in (?:the )?Studio</.test(phone), count(phone, 'class="hp-ab"')], [1, true, 3]);
   const rv = readFileSync("src/components/history/run/RunView.tsx", "utf8");
   check("OS the run view: the item's `Open in the Studio` (desktop's bar + the phone's row) for a finished item of a built-in the Studio makes, by the item's own run", [
     // BP9 repin (2026-11-26): a Blueprints try's item opens in Blueprints first (its note), else the Studio's target
