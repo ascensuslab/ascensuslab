@@ -20,7 +20,7 @@
 // entry: the rest loads first (pages of LIST_MAX). A write's re-read keeps the loaded window (up to LIST_MAX) so the grid
 // does not shrink under the reader.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Lightbox from "@/components/lightbox/Lightbox";
 import { toast } from "@/components/ui/feedback";
@@ -48,6 +48,9 @@ import { useTrashView } from "@/components/saved/TrashView";
 import { useDownloadSet } from "@/components/feed/useDownloadSet";
 import { TRASH_COPY } from "@/lib/saved/trashModel";
 import FeedGrid from "@/components/feed/FeedGrid";
+import { useOriginalUses } from "@/components/originals/useOriginalUses";
+import { UsesBadge, useOriginalBox } from "@/components/originals/OriginalBox";
+import { runsOf } from "@/lib/originals";
 import { feedItemsOf, feedSelOf, lightboxItemsOf, rowIdOf, selectAllRows, selectableItem, setRow, toggleRow, type FeedItem, type FeedRuns } from "@/components/feed/feedItems";
 import { mergeRows } from "@/lib/jobs";
 import { saverName, saverRowOf, savedMetaOf } from "@/lib/team";
@@ -225,6 +228,22 @@ export default function SavedPage() {
   const items = useMemo(() => [...new Map((entries ?? []).map((e) => [e.item.id, e.item])).values()], [entries]);
   // the entries by their id (`<id>` / `<id>#<n>`)
   const byId = useMemo(() => new Map((entries ?? []).map((e) => [entryIdOf(e), e])), [entries]);
+  // OG1: a save is a Trending item — its tile carries the use badge (a whole post counts any of its pictures); a click
+  // opens the original and what was made from it
+  const uses = useOriginalUses();
+  const ogBox = useOriginalBox();
+  const ogWrap = (id: string, media: ReactNode) => {
+    const e = byId.get(id);
+    if (!e) return media;
+    const n = e.slide !== null ? e.slide : e.item.type === "carousel" && e.item.media.length > 1 ? null : 0;
+    const runs = runsOf(uses, e.item.id, n);
+    return (
+      <div className="og-wrap">
+        {media}
+        <UsesBadge n={runs.length} onOpen={() => ogBox.open({ item: e.item, n, runs })} />
+      </div>
+    );
+  };
   // one row per entry; a reel's For = the character it was saved for, else its own mapped one (Trending's rule)
   const rows: EntryRow[] = useMemo(() => {
     const base = new Map(reelRowsOf(items, chars, prof.profiles, marks).map((r) => [r.item.id, r]));
@@ -871,8 +890,10 @@ export default function SavedPage() {
             void download(r?.post ?? id, r?.slide ?? 0);
           }}
           onDragStart={phone ? undefined : onDragStart}
+          wrapMedia={ogWrap}
         />
       )}
+      {ogBox.node}
       {/* the next page's sentinel — under the reels while their list goes on, else under the outputs */}
       {hasMore && reelsMore && sentinelEl}
       {/* the folder's own outputs, under its reels (the Feed's tiles; skipped when none) */}

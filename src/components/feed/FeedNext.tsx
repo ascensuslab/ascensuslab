@@ -45,6 +45,7 @@ import { useRouter } from "next/navigation";
 import { useFeedJobs } from "@/components/feed/useFeedJobs";
 import { feedRunOf } from "@/components/feed/jobsView";
 import FeedGrid from "@/components/feed/FeedGrid";
+import OriginalsView from "@/components/originals/OriginalsView";
 import FeedFilter, { FILTER_COPY, FeedFilterSheet, feedFilterCount, phoneToggle } from "@/components/feed/FeedFilter";
 import Lightbox from "@/components/lightbox/Lightbox";
 import {
@@ -359,7 +360,9 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   // the picked set as filterItems matches it (a character id from the link → her name)
   const pickedNames = useMemo(() => pickedNamesOf(picked, characters), [picked, characters]);
   const shown = useMemo(() => filterItems(all, pickedNames, statuses), [all, pickedNames, statuses]);
-  const sections = useMemo(() => sectionsOf(shown, order, now), [shown, order, now]);
+  // OG1: By original draws its own view (the originals, then one's outputs); the grid's sections stay as Everything
+  const byOriginal = order === "original";
+  const sections = useMemo(() => sectionsOf(shown, byOriginal ? "all" : order, now), [shown, order, byOriginal, now]);
   // the lightbox walks the page: its order and filters, the finished outputs only
   const walk = useMemo(() => lightboxItemsOf(sections.flatMap((s) => s.items).filter((it) => it.status === "done" && it.url), all, team.mode ? byOf : undefined), [sections, all, team.mode, byOf]);
   const filterChars = useMemo(() => filterCharactersOf(all, characters), [all, characters]);
@@ -588,12 +591,14 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
         </div>
       )}
       <div className="fd-scroll" data-flush="1" {...pinchHandlers}>
-        {shown.length === 0 ? (
+        {byOriginal ? (
+          <OriginalsView shape={shape} size={size} phone={phone} />
+        ) : shown.length === 0 ? (
           <div className="fd-empty">{all.length === 0 ? EMPTY_COPY.none : EMPTY_COPY.filtered}</div>
         ) : (
           <FeedGrid sections={sections} shape={shape} size={size} phone={phone} openKey={openKey} onOpen={open} select={selOn} selectedRows={sel ?? NO_ROWS} onToggle={onToggle} onHold={onHold} onPaint={onPaint} />
         )}
-        {all.length > 0 && (
+        {all.length > 0 && !byOriginal && (
           <div className="fd-more" data-testid="feed-more" ref={sentinel}>
             {olderState === "loading" && !runningOnly ? ACT_COPY.loadingOlder : null}
           </div>

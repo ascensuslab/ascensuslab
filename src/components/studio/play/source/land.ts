@@ -17,7 +17,7 @@ export async function frameAt(video: StudioPic, at: number): Promise<StudioPic> 
   const b = (await res.json().catch(() => null)) as { url?: string; error?: string } | null;
   if (!res.ok || !b?.url) throw new Error(`The frame could not be taken: ${b?.error ?? `HTTP ${res.status}`}`);
   rememberReel(b.url, video, t);
-  return { url: b.url, kind: "image", label: frameTag(t), from: video.from };
+  return { url: b.url, kind: "image", label: frameTag(t), from: video.from, ...(video.origin ? { origin: video.origin } : {}) };
 }
 const coverFrame = (video: StudioPic) => frameAt(video, 0);
 

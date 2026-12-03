@@ -9,6 +9,7 @@
 import { CUTOUT, DEPTH, type ImageToolSpec } from "@/lib/studio/helperTools";
 import { DEFAULT_MODEL, type StudioPic } from "@/lib/studio/play";
 import { isSessionId } from "@/lib/studio/session";
+import { readOrigin, type Origin } from "@/lib/originals";
 
 export type ToolKey = "keyframe" | "cutout" | "depth" | "neon" | "draw";
 export const TOOL_KEYS: readonly ToolKey[] = ["keyframe", "cutout", "depth", "neon", "draw"];
@@ -46,7 +47,8 @@ export type FrameTry = {
   at: number;
   /** the frame, full size, on our storage */
   url: string;
-  reel: { url: string; label: string; from: string };
+  /** OG1: `origin` = the Trending original the reel is (its frame counts against it) */
+  reel: { url: string; label: string; from: string; origin?: Origin };
   /** the time in the reel, its length (s) */
   time: number;
   length: number;
@@ -71,7 +73,7 @@ export function readFrameTries(v: unknown): FrameTry[] {
       const at = num(f.at);
       const time = num(f.time);
       if (typeof f.id !== "string" || !isFrameTry(f.id) || !isUrl(f.url) || !r || !isUrl(r.url) || at === null || time === null) return [];
-      return [{ id: f.id, at, url: f.url, reel: { url: r.url, label: str(r.label, 120), from: str(r.from, 120) }, time, length: num(f.length) ?? 0, session: isSessionId(f.session) ? f.session : null }];
+      return [{ id: f.id, at, url: f.url, reel: { url: r.url, label: str(r.label, 120), from: str(r.from, 120), ...originOf(r.origin) }, time, length: num(f.length) ?? 0, session: isSessionId(f.session) ? f.session : null }];
     })
     .slice(0, FRAME_TRIES_MAX);
 }
@@ -94,7 +96,12 @@ export const frameNo = (t: number) => Math.floor(Math.max(0, t) * FPS + 1e-6);
 export const frameCount = (len: number) => Math.max(1, Math.round(len * FPS));
 
 /** a frame as a picture for the bar */
-export const framePic = (f: FrameTry, no: number | null): StudioPic => ({ url: f.url, kind: "image", label: `Frame ${hundredthClock(f.time)}`, from: no ? `Try ${no}` : "Keyframe" });
+export const framePic = (f: FrameTry, no: number | null): StudioPic => ({ url: f.url, kind: "image", label: `Frame ${hundredthClock(f.time)}`, from: no ? `Try ${no}` : "Keyframe", ...originOf(f.reel.origin) });
+/** OG1: a picture's `origin` as a spread — `{ origin }` when it is one, else nothing */
+export const originOf = (v: unknown): { origin?: Origin } => {
+  const origin = readOrigin(v);
+  return origin ? { origin } : {};
+};
 
 // ── where a result goes next ──
 /** the plain model used last (Use as a picture, Use as the prompt) — Seedream 5.5 Edit if none */

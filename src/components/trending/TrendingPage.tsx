@@ -130,6 +130,9 @@ import "@/components/lightbox/lightbox.css";
 import "@/components/trending/trending.css";
 import "@/components/trending/panel/panel.css";
 import { swapHandoffHref } from "@/lib/characterSwap/video";
+import { useOriginalUses } from "@/components/originals/useOriginalUses";
+import { UsesBadge, useOriginalBox } from "@/components/originals/OriginalBox";
+import { runsOf } from "@/lib/originals";
 
 const SHAPE_KEY = "rs.trending.shape";
 /** Select's black button: the set's reels to the Video Studio's Character swap (BK1; it was Blueprints) */
@@ -195,6 +198,8 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   const qs = q.qs;
   const phone = useIsPhone();
   const now = useNow(60_000);
+  const uses = useOriginalUses();
+  const ogBox = useOriginalBox();
 
   // the per-browser choices (read after mount — the server and the hydration pass draw the defaults)
   const [prefs, setPrefs] = useState<Prefs>({ shape: "rows", zoom: TR_COLS_DEFAULT, lastChar: null });
@@ -763,22 +768,31 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   // ST1: the Studio's right side — each tile's media wrapped by the host (its drag into the bar, +): a slide's tile
   // carries its post (the whole item) and its index, a reel itself; the lightbox's slide on show the same; Select mode
   // puts the selected tiles into the bar, in the grid's order
-  const postOf = embed ? new Map(rows.map((r) => [r.item.id, r.item] as const)) : null;
-  const gridById = embed ? new Map(gridRows.map((r) => [r.item.id, r] as const)) : null;
+  const postOf = new Map(rows.map((r) => [r.item.id, r.item] as const));
+  const gridById = new Map(gridRows.map((r) => [r.item.id, r] as const));
   const pictureOf = (r: ReelRow | undefined): { item: TrendingItem; slide: number } | null => {
-    const item = r ? (r.slideOf ? postOf?.get(r.slideOf.post) : r.item) : null;
+    const item = r ? (r.slideOf ? postOf.get(r.slideOf.post) : r.item) : null;
     return r && item ? { item, slide: r.slideOf?.index ?? 0 } : null;
   };
-  const wrapMedia = embed
-    ? (id: string, media: ReactNode) => {
-        const p = pictureOf(gridById?.get(id));
-        return p ? embed.wrap(p.item, p.slide, media) : media;
-      }
-    : undefined;
+  // OG1: every tile's media carries its use badge (how many runs used it as a reference; none = no badge) — a click
+  // opens the original and what was made from it. A whole post's tile counts any of its pictures.
+  const wrapMedia = (id: string, media: ReactNode) => {
+    const r = gridById.get(id);
+    const p = pictureOf(r);
+    if (!r || !p) return media;
+    const n = !r.slideOf && p.item.type === "carousel" && p.item.media.length > 1 ? null : p.slide;
+    const runs = runsOf(uses, p.item.id, n);
+    return (
+      <div className="og-wrap">
+        {embed ? embed.wrap(p.item, p.slide, media) : media}
+        <UsesBadge n={runs.length} onOpen={() => ogBox.open({ item: p.item, n, runs })} />
+      </div>
+    );
+  };
   const lbActions = embed?.lbAction
     ? (it: LbItem) => {
         const k = keyParts(it.key);
-        const item = postOf?.get(k.id);
+        const item = postOf.get(k.id);
         return item ? embed.lbAction?.(item, k.slide) : null;
       }
     : undefined;
@@ -789,7 +803,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
       className="tr-quiet sth-putall"
       onClick={() => {
         const inGrid = gridRows.filter((r) => selected.has(r.item.id));
-        const hidden = [...(picks?.values() ?? [])].filter((r) => !gridById?.has(r.item.id));
+        const hidden = [...(picks?.values() ?? [])].filter((r) => !gridById.has(r.item.id));
         putAll([...inGrid, ...hidden].map(pictureOf).filter((p) => p !== null));
         endSelect();
       }}
@@ -1139,6 +1153,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
         />
       )}
       {sheetOn && recreateOpen && <RecreateSheet posts={rset.posts} skipped={rset.reels} phone={phone} characterHint={char?.id ?? null} onClose={() => setRecreateOpen(false)} onRan={onRecreated} />}
+      {ogBox.node}
       <Lightbox items={lbItems} openKey={selOn ? null : openKey} onOpen={setOpenKey} variant="trending" onDownload={onDownload} characterHint={char?.id ?? null} saved={lbSaved} actions={lbActions} />
       {addOpen && <AddTrendsDialog onClose={() => setAddOpen(false)} />}
     </div>

@@ -5,11 +5,13 @@
 // ("Open in Studio", studio/fromRow.ts). Pure: no fetch, no React.
 
 import { offeredSizeField, offeredSizeValue } from "@/lib/models/sizeClass";
+import { readOrigin, type Origin } from "@/lib/originals";
 
 /** a picture (or a reference video) as the model gets it, with where it came from. `off` (UR1, the page's pictures
  *  only): kept in the page's pictures but left out of the try — not sent, not numbered, not in a run's stamp. `her`
- *  (CSW7): one of a character's reference pictures — whose, and its place among hers (lib/studio/herSwitch.ts). */
-export type StudioPic = { url: string; kind: "image" | "video"; label: string; from: string; off?: true; her?: HerOrigin };
+ *  (CSW7): one of a character's reference pictures — whose, and its place among hers (lib/studio/herSwitch.ts). `origin`
+ *  (OG1): the Trending original it is, or was made from (a reel's frame, a cut) — lib/originals.ts. */
+export type StudioPic = { url: string; kind: "image" | "video"; label: string; from: string; off?: true; her?: HerOrigin; origin?: Origin };
 /** CSW7: a picture that is one of her reference pictures — her id and its place among hers, as Her photos lists them
  *  (lib/blueprints/model.ts characterPictures' refs): "slot:4" (one of the 18 slots), "template:faces" (a made sheet),
  *  "url:<file>" (an extra). A picture without it is matched by its file against the previous character's pictures. */
@@ -83,7 +85,8 @@ function readPics(v: unknown): StudioPic[] {
     const url = str(p.url);
     if (out.some((x) => x.url === url)) continue;
     const her = readHerOrigin(p.her);
-    out.push({ url, kind: p.kind === "video" || p.kind === "image" ? p.kind : kindOfUrl(url), label: str(p.label), from: str(p.from), ...(p.off === true ? { off: true as const } : {}), ...(her ? { her } : {}) });
+    const origin = readOrigin(p.origin);
+    out.push({ url, kind: p.kind === "video" || p.kind === "image" ? p.kind : kindOfUrl(url), label: str(p.label), from: str(p.from), ...(p.off === true ? { off: true as const } : {}), ...(her ? { her } : {}), ...(origin ? { origin } : {}) });
   }
   return out;
 }

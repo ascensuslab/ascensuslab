@@ -1,7 +1,7 @@
 /* ST1 (2026-12-01) — the Trending Hub as the Studio's right side (TrendingSource.tsx). The Hub's page layout is fixed to
    the window; here it is a part of the pane: its header rows sticky at the pane's top on the feed bar's glass (CSW2's
    .src-fbar), the filter row wrapping to fit, the grid in the pane's flow (the pane scrolls, CSW7 keeps its place).
-   + on a tile as the other feeds' (26, --r-icon, --m-btn, bottom right; hover / focus; always on the phone); the tile
+   + on a tile on the phone only (26, --r-icon, --m-btn, bottom left — OG1: the bottom right is the use badge); the tile
    being dragged at 30 %. Tokens only (docs/DESIGN.md). */
 
 .sth{display:flex;flex-direction:column;min-width:0}
@@ -37,6 +37,6 @@
   .sth .tr-sub{position:sticky;top:0;left:auto;right:auto;z-index:5}
   .sth .tr-h1{padding:0 10px}
   .sth .tr-scroll{position:static;padding:0 0 24px}
-  .sth .sth-use{opacity:1}
+  .sth .sth-use{opacity:1;right:auto;left:6px}
   .sth-drag{cursor:pointer}
 }

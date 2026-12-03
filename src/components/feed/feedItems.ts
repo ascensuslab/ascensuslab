@@ -64,7 +64,8 @@ export const ROW_H_PHONE = [75, 101, 132, 170, 214] as const;
 export const SQUARE_N_PHONE = [6, 5, 4, 3, 2] as const;
 export const DEFAULT_SIZE = 2;
 export type FeedShape = "rows" | "square";
-export type FeedOrder = "all" | "run" | "day";
+/** OG1: "original" = All generations · By original (originals/OriginalsView.tsx draws in place of the grid) */
+export type FeedOrder = "all" | "run" | "day" | "original";
 export type FeedStatus = "done" | "running" | "failed";
 
 /** A tile's flex in the justified rows: `<ar> 1 <ar × H>px`. */

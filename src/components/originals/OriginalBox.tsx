@@ -1,0 +1,97 @@
+"use client";
+
+// OG1 (2026-12-03): an original's use badge and what it opens. The badge (a spark + the number of runs that used it as a
+// reference; nothing when none did) sits at a tile's bottom right — the Trending Hub, the Studio's Trending and Saved,
+// the Saved page. A click opens THE Lightbox (the owner's rule: every full open of media is the Lightbox) on the original,
+// its rail walking on through everything made from it, newest first.
+
+import { useCallback, useState, type ReactNode } from "react";
+import Lightbox from "@/components/lightbox/Lightbox";
+import type { LbItem } from "@/components/lightbox/lightboxModel";
+import { Icon } from "@/components/blueprints/bits";
+import { lbItemOf, type ReelRow } from "@/components/trending/trendingModel";
+import { feedItemsOf, lightboxItemsOf, type FeedItem } from "@/components/feed/feedItems";
+import { feedFilter, feedRead } from "@/components/feed/useJobsFeed";
+import { toast } from "@/components/ui/feedback";
+import { createClient } from "@/lib/supabase/client";
+import { ROW_COLUMNS, rowToJob, type GenRow } from "@/lib/jobs";
+import { usedTip } from "@/lib/originals";
+import type { TrendingItem } from "@/lib/trending/types";
+import "./originals.css";
+
+const CHUNK = 100;
+/** at most this many outputs are shown for one original */
+const MAX_OUTPUTS = 600;
+
+/** the finished outputs of these runs (and of their batches' children), newest first */
+export async function outputsOfRuns(runIds: readonly string[]): Promise<FeedItem[]> {
+  if (!runIds.length) return [];
+  const sb = createClient();
+  const ids = [...runIds];
+  for (let i = 0; i < runIds.length; i += CHUNK) {
+    const { data } = await sb.from("workflow_runs").select("id").in("parent_run_id", runIds.slice(i, i + CHUNK));
+    for (const r of (data ?? []) as { id: string }[]) ids.push(r.id);
+  }
+  const rows: GenRow[] = [];
+  for (let i = 0; i < ids.length && rows.length < MAX_OUTPUTS; i += CHUNK) {
+    const part = ids.slice(i, i + CHUNK);
+    const res = await feedRead((trash) =>
+      feedFilter(sb.from("generations").select(ROW_COLUMNS).is("archived_at", null).is("dismissed_at", null), trash)
+        .in("params->workflow->>runId", part)
+        .order("created_at", { ascending: false })
+        .limit(MAX_OUTPUTS),
+    );
+    if (res.error) throw new Error(res.error.message);
+    rows.push(...((res.data ?? []) as GenRow[]));
+  }
+  const items = feedItemsOf(rows.map(rowToJob), new Map());
+  return items.filter((it) => it.status === "done" && !!it.url).sort((a, b) => b.at - a.at);
+}
+
+/** a Trending item as the Lightbox's original (a reel, or the post's pictures — `n` one of them, null all) */
+export function originalLbItems(item: TrendingItem, n: number | null): LbItem[] {
+  const row: ReelRow = { item, character: null, recreated: { done: false, run: null }, mine: [], views: null };
+  const at = (i: number) => ({ ...lbItemOf(row, undefined, i), key: `og:${item.id}#${i}`, sub: "Original · Trending Hub" });
+  if (n !== null) return [at(item.media[n] ? n : 0)];
+  return item.media.map((_, i) => at(i));
+}
+
+export type OriginalTarget = { item: TrendingItem; n: number | null; runs: readonly string[] };
+
+/** the original's Lightbox: `open(target)` reads its outputs and opens on it; `node` is drawn by the host once */
+export function useOriginalBox(): { open: (t: OriginalTarget) => void; node: ReactNode } {
+  const [items, setItems] = useState<LbItem[]>([]);
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const open = useCallback((t: OriginalTarget) => {
+    const head = originalLbItems(t.item, t.n);
+    setItems(head);
+    setOpenKey(head[0]?.key ?? null);
+    outputsOfRuns(t.runs)
+      .then((outs) => setItems([...head, ...lightboxItemsOf(outs, outs)]))
+      .catch((e: unknown) => toast({ kind: "err", title: "What was made from it could not be read", detail: e instanceof Error ? e.message : String(e) }));
+  }, []);
+  return { open, node: <Lightbox items={items} openKey={openKey} onOpen={setOpenKey} /> };
+}
+
+/** the badge: nothing when it was never used */
+export function UsesBadge({ n, onOpen, className = "" }: { n: number; onOpen: () => void; className?: string }) {
+  if (n <= 0) return null;
+  return (
+    <button
+      type="button"
+      className={`og-uses ${className}`.trim()}
+      title={usedTip(n)}
+      aria-label={usedTip(n)}
+      data-og-uses={n}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onOpen();
+      }}
+    >
+      {Icon.spark(12)}
+      <span>{n}</span>
+    </button>
+  );
+}
