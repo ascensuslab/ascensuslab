@@ -83,7 +83,7 @@ button.fd-svd{cursor:pointer}
    control — right-aligned to it, 8 px over its top (the page passes the place from the control's rect; the fallback is
    the corner's: right 16, bottom 16 + 36 + 8), its height the room under the header */
 .fd-filtwrap{position:fixed;inset:0;z-index:30}
-.fd-filter{position:absolute;right:16px;bottom:60px;width:296px;box-sizing:border-box;padding:14px;border-radius:8px;background:var(--m-panel);
+.fd-filter{position:absolute;right:16px;bottom:60px;width:320px;box-sizing:border-box;padding:14px;border-radius:8px;background:var(--m-panel);
   -webkit-backdrop-filter:blur(40px) saturate(1.8);backdrop-filter:blur(40px) saturate(1.8);
   box-shadow:inset 0 0 0 1px var(--m-edge-2),0 24px 60px -20px rgba(0,0,0,.5);display:flex;flex-direction:column;gap:16px;
   color:var(--m-ink);font-family:var(--font-ui);font-size:13px;line-height:normal;max-height:calc(100vh - 116px);overflow:auto}
@@ -92,9 +92,9 @@ button.fd-svd{cursor:pointer}
 .fd-filter .grp.chars{gap:2px}
 .fd-filter .lab{font-size:11.5px;font-weight:600;color:var(--m-mute)}
 .fd-filter .grp.chars .lab{padding-bottom:5px}
-.fd-filter .seg{height:30px;padding:2px;box-sizing:border-box;border-radius:5px;background:var(--m-sel);display:grid;grid-template-columns:repeat(3,1fr);
+.fd-filter .seg{height:30px;padding:2px;box-sizing:border-box;border-radius:5px;background:var(--m-sel);display:flex;
   font-size:12.5px}
-.fd-filter .seg button{border-radius:3px;display:flex;align-items:center;justify-content:center;font-weight:500;font-size:12.5px}
+.fd-filter .seg button{flex:1 1 auto;padding:0 8px;white-space:nowrap;border-radius:3px;display:flex;align-items:center;justify-content:center;font-weight:500;font-size:12.5px}
 .fd-filter .seg button.on{background:var(--m-glass-3);box-shadow:0 1px 2px rgba(0,0,0,.15);font-weight:600}
 .fd-filter .ch{height:32px;padding:0 6px;margin:0 -6px;border-radius:var(--r-row);display:flex;align-items:center;gap:9px;text-align:left}
 .fd-filter .ch:hover{background:var(--m-glass-2)}
