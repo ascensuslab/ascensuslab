@@ -12,7 +12,7 @@
 //   npm run studio:keep-golden        exit 0 = all passed; otherwise the failures, exit 1
 import { readFileSync } from "node:fs";
 import type { CharacterAsset, CharacterRole } from "@/lib/characters";
-import { herSwitchWords, roleOfSlot, switchHerPictures, type Her } from "@/lib/studio/herSwitch";
+import { herSwitchWords, roleOfSlot, switchHerPictures, switchHerRefs, type Her } from "@/lib/studio/herSwitch";
 import { keeperOf, keptKey, newKeptView, readAdopt, readKeptView } from "@/lib/studio/keep";
 import { newDraft, readDraft, type StudioDraft, type StudioPic } from "@/lib/studio/play";
 
@@ -116,6 +116,11 @@ const elenaFace = hers(ELENA, "s1.png", "slot:1");
 const r6 = switchHerPictures([bellaFace, elenaFace, hers(ARIA, "s1.png", "slot:1")], aria, elena);
 eq("H Bella's stays, Elena's own stays, Aria's face takes Elena's next face", [r6.pics[0] === bellaFace, r6.pics[1] === elenaFace, r6.pics[2]?.her?.ref], [true, true, "slot:3"]);
 eq("H no change of character, or none → as they are", [switchHerPictures(bar, aria, aria).pics, switchHerPictures(bar, null, elena).pics, switchHerPictures(bar, aria, null).pics].map((x) => x.length === bar.length && x.every((p, i) => p === bar[i])), [true, true, true]);
+
+// RS1: a references field kept as { url, label } (Describe & generate) — matched by file; hers follow, the rest stay
+const refsR = switchHerRefs([{ url: url(ARIA, "s1.png"), label: "Face front" }, { url: frame.url, label: "Frame" }, { url: url(ARIA, "s14.png"), label: "Soft smile" }], aria, bella);
+eq("H refs field: face → Bella's, a frame stays, no expressions → out", [refsR.refs.map((r) => r.url), refsR.replaced, refsR.out.length], [[url(BELLA, "s1.png"), frame.url], 1, 1]);
+eq("H refs field: empty stays empty", switchHerRefs([], aria, elena).refs, []);
 
 // ── D ──
 const draft: StudioDraft = {

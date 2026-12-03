@@ -124,6 +124,14 @@ export function switchHerPictures(pics: readonly StudioPic[], prev: Her | null, 
   return { pics: kept, replaced, out };
 }
 
+/** a references field kept as { url, label } (Describe & generate's References, RS1 2026-12-03 — Bartolic: "when we
+ *  switch models, the references that are there should switch automatically … if a reference is for one model and the
+ *  other one is missing, then just don't use that"): the same matching as the bar's pictures, by file. Pure. */
+export function switchHerRefs<R extends { url: string; label: string }>(refs: readonly R[], prev: Her | null, next: Her | null): { refs: { url: string; label: string }[] } & Omit<HerSwitch, "pics"> {
+  const r = switchHerPictures(refs.map((x) => ({ url: x.url, kind: "image" as const, label: x.label, from: "" })), prev, next);
+  return { refs: r.pics.map((p) => ({ url: p.url, label: p.label })), replaced: r.replaced, out: r.out };
+}
+
 /** the toast after a switch: the pictures taken out ("Elena has no Expressions picture: it was taken out."), else the
  *  ones replaced; null = none of hers was in the bar. Pure. */
 export function herSwitchWords(r: Pick<HerSwitch, "replaced" | "out">, prevName: string, nextName: string): { title: string; detail?: string } | null {
