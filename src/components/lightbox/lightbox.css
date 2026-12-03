@@ -293,3 +293,38 @@
   font-size:15px;color:var(--m-ink);text-align:left;cursor:pointer}
 .plb-root .plb-sheet .act:active{background:var(--m-glass-2)}
 .plb-root .plb-sheet .act.bad{color:var(--m-red)}
+
+/* Compare (CP1, CompareLightbox.tsx): the selected items in one grid over the app — the top strip (Compare · n items ·
+   Fit · + slider − · "4 per row" · play all · from the start · keys · ×), then the tiles at one height, each contained on
+   black, a number top-left and the name on hover */
+.lbc-root{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;background:var(--m-scrim);-webkit-backdrop-filter:blur(28px) saturate(1.3);
+  backdrop-filter:blur(28px) saturate(1.3);color:var(--m-ink);font-family:var(--font-ui);font-size:13px;line-height:normal;outline:none}
+.lbc-root[hidden]{display:none}
+.lbc-root button{appearance:none;font:inherit;color:inherit}
+.lbc-top{height:44px;flex:none;display:flex;align-items:center;gap:8px;padding:0 8px 0 16px;box-sizing:border-box;
+  background:var(--m-glass-2);box-shadow:inset 0 -1px 0 var(--m-edge-2);white-space:nowrap;min-width:0}
+.lbc-top .t{font-size:13px;font-weight:600;flex:none}
+.lbc-top .meta{font-size:12.5px;color:var(--m-mute);flex:none}
+.lbc-top .sp{flex:1}
+.lbc-top .keys{font-family:var(--font-num);font-size:11px;color:var(--m-mute);padding:0 4px}
+.lbc-top .lb-btn:disabled{opacity:.35;cursor:default;background:transparent}
+.lbc-size{display:flex;align-items:center;gap:2px;padding-right:6px;margin-right:2px;box-shadow:inset -1px 0 0 var(--m-edge-2)}
+.lbc-size .lbc-fit{width:auto;padding:0 9px;font-size:12.5px;font-weight:500}
+.lbc-size .per{font-family:var(--font-num);font-size:11.5px;color:var(--m-mute);min-width:62px;padding-left:4px}
+.lbc-range{width:120px;margin:0 4px;accent-color:var(--m-btn);cursor:pointer}
+.lbc-grid{flex:1;min-height:0;overflow:auto;display:grid;align-content:start;padding:12px;box-sizing:border-box}
+.lbc-grid.fit{align-content:center}
+.lbc-tile{position:relative;min-width:0;padding:0;border:0;border-radius:6px;overflow:hidden;background:#000;cursor:zoom-in}
+.lbc-tile>img,.lbc-tile>video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;background:#000}
+.lbc-tile .no{position:absolute;left:6px;top:6px;min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:9px;
+  background:rgba(0,0,0,.55);color:#fff;font-family:var(--font-num);font-size:11px;font-weight:600;line-height:18px;text-align:center}
+.lbc-tile .nm{position:absolute;left:0;right:0;bottom:0;padding:18px 8px 6px;background:linear-gradient(to top,rgba(0,0,0,.6),transparent);
+  color:#fff;font-size:11.5px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0;transition:opacity .15s ease}
+.lbc-tile:hover .nm,.lbc-tile:focus-visible .nm{opacity:1}
+.lbc-root :focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
+@media (max-width:700px){
+  .lbc-top{padding:0 4px 0 12px;gap:4px}
+  .lbc-top .meta{display:none}
+  .lbc-size .per{min-width:0}
+  .lbc-grid{padding:8px}
+}

@@ -29,6 +29,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Lightbox, { type LbItem } from "@/components/lightbox/Lightbox";
+import CompareLightbox from "@/components/lightbox/CompareLightbox";
 import { toast } from "@/components/ui/feedback";
 import AddTrendsDialog, { ADD_COPY } from "@/components/trending/AddTrendsDialog";
 import { SAVED_COPY } from "@/lib/saved/model";
@@ -758,6 +759,18 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
     );
   // the set's items for Download (a post: every file) and the tools (a library adds Recreate)
   const dlItems = bar.rows.map((r) => (r.slideOf ? { id: r.slideOf.post, post: true, files: 1, slide: r.slideOf.index } : { id: r.item.id, post: r.item.type === "carousel", files: r.item.media.length }));
+  // CP1: Compare — the set's pictures and reels side by side in the Lightbox (a whole post = every slide)
+  const [comparing, setComparing] = useState(false);
+  if (comparing && !selOn) setComparing(false);
+  const rowOfPost = new Map(rows.map((r) => [r.item.id, r] as const));
+  const compareItems = bar.rows
+    .flatMap((r) => {
+      const post = r.slideOf ? rowOfPost.get(r.slideOf.post) : null;
+      if (r.slideOf) return [post ? lbItemOf(post, tagName, r.slideOf.index) : lbItemOf(r, tagName)];
+      return r.item.type === "carousel" && r.item.media.length > 1 ? r.item.media.map((_, i) => lbItemOf(r, tagName, i)) : [lbItemOf(r, tagName)];
+    })
+    .filter((x) => x.url);
+  const compareTool = { n: compareItems.length, onClick: () => setComparing(true) };
   const toolsOf = (ph: boolean) => (
     <ToolsTrending
       phone={ph}
@@ -766,6 +779,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
       onSave={(a) => setSetSave(a)}
       onDownload={() => void tdl.download(dlItems)}
       busy={tdl.busy}
+      compare={compareTool}
       {...(libSel ? { recreate: { posts: rset.posts.length, onClick: openRecreate } } : {})}
     />
   );
@@ -1162,6 +1176,9 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
       {sheetOn && recreateOpen && <RecreateSheet posts={rset.posts} skipped={rset.reels} phone={phone} characterHint={char?.id ?? null} onClose={() => setRecreateOpen(false)} onRan={onRecreated} />}
       {ogBox.node}
       <Lightbox items={lbItems} openKey={selOn ? null : openKey} onOpen={setOpenKey} variant="trending" onDownload={onDownload} characterHint={char?.id ?? null} saved={lbSaved} actions={lbActions} />
+      {comparing && compareItems.length > 0 && (
+        <CompareLightbox items={compareItems} onClose={() => setComparing(false)} variant="trending" onDownload={onDownload} characterHint={char?.id ?? null} saved={lbSaved} actions={lbActions} />
+      )}
       {addOpen && <AddTrendsDialog onClose={() => setAddOpen(false)} />}
     </div>
   );
