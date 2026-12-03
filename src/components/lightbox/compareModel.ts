@@ -76,8 +76,10 @@ export const CMP_COPY = {
   pauseAll: "Pause all",
   restart: "From the start",
   restartTip: "Start every video again, together",
-  keys: "− + · space · esc",
-  close: "Close compare (esc)",
+  keys: "← → · − + · g · space · esc",
+  close: "Close compare",
+  backTip: "Back to compare (g)",
+  openCurrent: "Open the current one alone (g)",
   openTip: "Open this one alone (esc comes back here)",
   /** the set bar's button */
   button: "Compare",
