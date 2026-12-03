@@ -363,7 +363,7 @@ export default function CopySheet({
           </label>
           <input
             id="cs-note"
-            className="cs-in"
+            className="cs-input"
             type="text"
             maxLength={1000}
             value={notes[r0.id] ?? ""}
@@ -393,7 +393,7 @@ export default function CopySheet({
             </button>
           </div>
           <div className="cs-body">{body}</div>
-          <div className="cs-foot">{footerPart}</div>
+          <div className="cs-sheetfoot">{footerPart}</div>
         </section>
       </div>
     );
@@ -410,7 +410,7 @@ export default function CopySheet({
         </div>
       </div>
       <div className="cs-body">{body}</div>
-      <div className="cs-foot">{footerPart}</div>
+      <div className="cs-sheetfoot">{footerPart}</div>
     </aside>
   );
 }

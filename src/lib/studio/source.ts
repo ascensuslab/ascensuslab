@@ -79,6 +79,9 @@ export type BarPlace = {
   /** TR2: the place draws what is on its way (a waiting tile each, source/useBar useIncoming) — the bar's own
    *  "Bringing it over…" leaves it out */
   showsIncoming?: boolean;
+  /** DG2: an item not aimed at any place lands here first when this says so (Describe & generate's references field
+   *  takes the Library's pictures and hers; everything else goes to the first place as usual) */
+  prefers?: (item: BarItem) => boolean;
 };
 export const TAKES: PlaceAnswer = { ok: true, as: "as-is" };
 export const AS_PICTURE: PlaceAnswer = { ok: true, as: "picture" };
@@ -97,6 +100,8 @@ export function firstPlace(places: readonly BarPlace[], shape: ItemShape): { pla
 }
 
 // ── the places the Studio's engines put there ──
+/** Character swap's (and Describe & generate's) pictures place */
+export const SWAP_PLACE = "swap-picture";
 /** one picture (Character swap · picture, Cut-out, Depth map): a reel or a carousel gives the picture its tile shows */
 export const pictureAccepts = (): ((shape: ItemShape) => PlaceAnswer) => (shape) => (shape === "picture" ? TAKES : AS_PICTURE);
 /** one reel (Character swap · video, Keyframe): a picture is refused with `why` */

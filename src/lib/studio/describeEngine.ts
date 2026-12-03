@@ -7,12 +7,12 @@
 // One press = one run of the system workflow "Describe & generate" (lib/describeGenerate/definition.ts) per original in
 // the bar (bulk, as Character swap: BK1), through POST /api/studio/describe, stamped params.studio (the Studio's stamp +
 // `swap`, so the try is read, listed and changed exactly as a Character swap try — the step keys are the same).
-// Her references are the user's pick among all of hers (default: her face front, her Bodies sheet, her Expressions
-// picture or else her Faces sheet — the a192 set); they go to Seedream in the order picked, named to Neon in that order.
+// Her references (DG2, 2026-12-03 — the owner: "the references shouldnt already be there it should just be like a drop
+// field like it is for seedream 5.5 … one for images we wanna describe and generate with bulk and then one for model
+// references"): a plain drop field that starts empty; he fills it from the Library and Her photos. They go to Seedream in
+// the field's order, named to Neon in that order.
 // The instructions are a helper template (Templates, editable; the built-in starter lib/describeGenerate/template.ts).
 
-import type { CharacterWithAssets } from "@/lib/characters";
-import { characterPictures } from "@/lib/blueprints/model";
 import { DESCRIBE_MAX_REFS, DESCRIBE_MAX_TAKES } from "@/lib/describeGenerate/definition";
 import { describeAsk } from "@/lib/describeGenerate/template";
 import { BUILTIN_IDS, DESCRIBE_TEMPLATE_NAME } from "@/lib/studio/helper";
@@ -25,7 +25,7 @@ export const DESCRIBE_NAME = "Describe & generate";
 export const isDescribeEngine = (id: string | null | undefined): boolean => id === DESCRIBE_ENGINE;
 export const DESCRIBE_WORDS = {
   tag: "A new picture of her from yours",
-  pane: "Put an original from Trending or Saved in the bar (or a whole carousel: one run per picture), pick which of her references go in, pick the instructions. Gemini 4 Neon describes the original as the prompt; Seedream 5.5 Edit makes a new picture from her references and that prompt. The original itself is never sent to Seedream.",
+  pane: "Two fields in the bar. To describe: a picture from Trending or Saved (or a whole carousel: one run per picture). References: drop in the ones you want from the Library or Her photos, in the order Seedream should get them. Pick the instructions. Gemini 4 Neon describes the original as the prompt; Seedream 5.5 Edit makes a new picture from her references and that prompt. The original itself is never sent to Seedream.",
   empty: "Pick her, put an original in the bar, then Generate.",
 } as const;
 
@@ -36,25 +36,15 @@ export const describePressUsd = (tries: number): number => DESCRIBE_PRICES.neon 
 
 // ── her references ──
 export type HerRef = { url: string; label: string };
-/** every picture of hers she can send, in Her photos' order (her slots, her other pictures, her sheets). Pure. */
-export function herRefOptions(c: Pick<CharacterWithAssets, "assets" | "templates"> | null): HerRef[] {
-  const list = characterPictures(c).map((p) => ({ url: p.url, label: p.label }));
-  // her Expressions picture (a role of its own, not a slot) named as such
-  const exp = c?.assets?.expressions?.map((a) => a.url) ?? [];
-  return list.map((r) => (exp.includes(r.url) && r.label === "Her picture" ? { ...r, label: "Expressions" } : r));
+/** an item that goes to the references field when it is not aimed at a field: a picture from the Library or one of
+ *  hers (Her photos, Templates); everything else (Trending, Saved, tries, uploads) is an original to describe. Pure. */
+export const isReferencePic = (p: Pick<StudioPic, "from" | "her" | "kind">): boolean => p.kind === "image" && (!!p.her || p.from === "Library");
+/** pictures added at the end of the field (one already in it stays where it is); never more than DESCRIBE_MAX_REFS. Pure. */
+export function addRefs(refs: readonly HerRef[], add: readonly HerRef[]): HerRef[] {
+  const out = [...refs];
+  for (const r of add) if (out.length < DESCRIBE_MAX_REFS && !out.some((x) => x.url === r.url)) out.push(r);
+  return out;
 }
-/** the default pick (the a192 set): her face front, her Bodies sheet, her Expressions picture else her Faces sheet —
- *  those she has. Pure. */
-export function defaultRefs(c: Pick<CharacterWithAssets, "assets" | "templates"> | null): string[] {
-  if (!c) return [];
-  const all = Object.values(c.assets ?? {}).flat();
-  const face = all.find((a) => a.slot === 1)?.url ?? [...(c.assets?.face ?? [])].sort((a, b) => Number(b.is_default) - Number(a.is_default) || a.sort - b.sort)[0]?.url ?? null;
-  const bodies = c.templates?.bodies ?? null;
-  const expressions = [...(c.assets?.expressions ?? [])].sort((a, b) => Number(b.is_default) - Number(a.is_default) || a.sort - b.sort)[0]?.url ?? c.templates?.faces ?? null;
-  return [...new Set([face, bodies, expressions].filter((u): u is string => !!u))];
-}
-/** a reference's name, for the bar, Neon's ask and the try ("Face front", "Bodies sheet"). Pure. */
-export const refLabel = (url: string, options: readonly HerRef[]): string => options.find((o) => o.url === url)?.label ?? "Her picture";
 
 // ── the settings (kept in the draft under the engine's id) ──
 export type DescribeSettings = {
@@ -64,46 +54,38 @@ export type DescribeSettings = {
   stop: boolean;
   /** the instructions: a helper template's id and name */
   template: { id: string; name: string };
-  /** her references picked for this bar, in order; `refsFor` = whose (another character's pick is not hers: defaults) */
-  refs: string[];
-  refsFor: string | null;
+  /** the references field, in order (Seedream's Image 1, 2 …) */
+  refs: HerRef[];
 };
 export const DESCRIBE_TEMPLATE_DEFAULT = { id: BUILTIN_IDS.describe, name: DESCRIBE_TEMPLATE_NAME } as const;
-export const DESCRIBE_DEFAULTS: DescribeSettings = { quality: "2K", shape: "picture", stop: false, template: DESCRIBE_TEMPLATE_DEFAULT, refs: [], refsFor: null };
+export const DESCRIBE_DEFAULTS: DescribeSettings = { quality: "2K", shape: "picture", stop: false, template: DESCRIBE_TEMPLATE_DEFAULT, refs: [] };
 
 export function readDescribeSettings(v: Record<string, StudioValue> | undefined): DescribeSettings {
   const q = SWAP_QUALITIES.find((x) => x === v?.quality);
   const s = SWAP_SHAPES.find((x) => x.value === v?.shape)?.value;
   const tid = typeof v?.templateId === "string" && v.templateId ? v.templateId : null;
   const tname = typeof v?.templateName === "string" && v.templateName ? v.templateName : null;
-  const refs = typeof v?.refs === "string" ? v.refs.split("\n").filter((u) => /^https?:\/\//.test(u)).slice(0, DESCRIBE_MAX_REFS) : [];
+  // one line each, "url<TAB>label"
+  const refs = typeof v?.refs === "string"
+    ? v.refs.split("\n").map((l) => l.split("\t")).filter(([u]) => /^https?:\/\//.test(u)).map(([url, label]) => ({ url, label: label || "Her picture" })).slice(0, DESCRIBE_MAX_REFS)
+    : [];
   return {
     quality: q ?? DESCRIBE_DEFAULTS.quality,
     shape: s ?? DESCRIBE_DEFAULTS.shape,
     stop: v?.stop === true,
     template: tid && tname ? { id: tid, name: tname } : DESCRIBE_TEMPLATE_DEFAULT,
     refs,
-    refsFor: typeof v?.refsFor === "string" && v.refsFor ? v.refsFor : null,
   };
 }
 /** the settings as the draft keeps them (primitives) */
 export const describeSettingsValue = (s: DescribeSettings): Record<string, StudioValue> => ({
-  quality: s.quality, shape: s.shape, stop: s.stop, templateId: s.template.id, templateName: s.template.name, refs: s.refs.join("\n"), refsFor: s.refsFor ?? "",
+  quality: s.quality, shape: s.shape, stop: s.stop, templateId: s.template.id, templateName: s.template.name, refs: s.refs.map((r) => `${r.url}\t${r.label.replace(/[\t\n]/g, " ")}`).join("\n"),
 });
-/** her references in use: the bar's pick when it is hers, else her defaults. Pure. */
-export const refsInUse = (s: Pick<DescribeSettings, "refs" | "refsFor">, c: Pick<CharacterWithAssets, "id" | "assets" | "templates"> | null): string[] =>
-  !c ? [] : s.refsFor === c.id ? s.refs : defaultRefs(c);
-/** a reference switched on (added last) or off; never more than DESCRIBE_MAX_REFS. Pure. */
-export function toggleRef(refs: readonly string[], url: string): string[] {
-  if (refs.includes(url)) return refs.filter((u) => u !== url);
-  return refs.length >= DESCRIBE_MAX_REFS ? [...refs] : [...refs, url];
-}
-
 /** why Generate is off (null = it can go) */
-export function describeBlocked(place: StudioPic | null, characterId: string | null, refs: readonly string[]): string | null {
+export function describeBlocked(place: StudioPic | null, characterId: string | null, refs: readonly unknown[]): string | null {
   if (!place) return "Add the original to describe";
   if (!characterId) return "Pick her";
-  if (!refs.length) return "Pick at least one of her references";
+  if (!refs.length) return "Add at least one reference";
   return null;
 }
 
@@ -155,7 +137,7 @@ export function describeBody(r: DescribeRequest): { id: string; inputs: Record<s
       model: DESCRIBE_ENGINE,
       prompt: "",
       pictures: [{ url: r.place.url, kind: "image", label: r.place.label, from: r.place.from, ...(r.place.origin ? { origin: r.place.origin } : {}) }],
-      settings: describeSettingsValue({ ...r.settings, template: r.template, refs: r.refs.map((x) => x.url), refsFor: r.characterId }),
+      settings: describeSettingsValue({ ...r.settings, template: r.template, refs: [...r.refs] }),
       characterId: r.characterId,
       template: null,
       edited: false,

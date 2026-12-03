@@ -229,8 +229,8 @@ tile counts the folders holding the post or any picture of it.
 The owner: "in saved you have all these models, and then each model should have … a generations folder … we just put the
 outputs in there" — then: "you should be able to save wherever you want to". The Image / Video Studio's `Save` (a try's
 header; `Save {n}` in Sessions' set bar) opens **the Feed's folder picker** (`SavePicker`: Find a folder, the tree, New
-folder…) on the outputs' rows, starting on **`<her folder>/Generations`**: her top-level folder named as she is, else the
-one named by her first name ("Anna Lush" → an existing "Anna"), else a new one named as she is; no character (or a deleted
+folder…) on the outputs' rows, starting on **`<her folder>/Generations`** — her folder is the one linked to her (CF1,
+"Her folder" below; made and linked by the lookup when she has none), shown first in the tree; no character (or a deleted
 one) → `Generations` at the top; several characters → the one most of them are of. Picked as it opens, its branch open;
 not there yet, it shows where it would go marked **New** and is made on Save (each missing name, `createSavedFolder`). Any
 folder can be picked instead. Pointers only (SO1's `saved_items.generation_id` via `POST /api/saved/items`, each carrying
@@ -246,6 +246,24 @@ the toast.
 - The client: `useSaved.findSavedOutputs`; the Studio's `session/SaveTries.tsx` (`SaveButton`, `useSaveTries` → the picker
   on `<body>`; the toast "Saved to Isa / Generations" · Open).
 - Golden: `saved:golden` section (o).
+
+## Her folder (CF1, 2026-12-03 — every character owns one top-level folder)
+The owner: "whenever a new model or character is created, automatically attach it to a folder in saved tied to its name …
+we still have freedom to do any subfolders in there". `saved_folders.character_id` (`supabase/2026-12-03-saved-character-folders.sql`:
+no FK on purpose — a character in the Trash keeps her id and gets her folder back on restore; one folder per character,
+a partial unique index; only a top-level folder carries one, a check). Production's six links (Anna → Anna Lush, Aria →
+the new Aria, Elena, Isa, Katzu, Valentine) were confirmed by the owner: `supabase/saved-folders-2026-12/01-link-character-folders.sql`.
+- **Made**: `charactersServer.createCharacter` → `store.characterFolder` — a free top-level folder named exactly as she is
+  (case aside) is linked, else one is made by her name ("Mia 2"… when that name is another character's folder;
+  `model.characterFolderPlan`). Never fails the character's own write; a folder not made then is made by the Studio's
+  next Save of her outputs.
+- **Renamed**: renaming her renames her folder (`renameCharacterFolder`, `model.renamedFolderOf`), kept as it is when another
+  top-level folder holds the new name. Renaming the folder itself is free; the link holds.
+- **Retired / deleted**: nothing happens to the folder or its saves. While she is there her folder can't be deleted or
+  moved under another (`SAVED_ERR.herFolderDelete` / `herFolderTop`); once she is deleted it is an ordinary folder.
+- Subfolders inside it are free, as everywhere. Free top-level folders stay as they are.
+- The Studio's Save picker: `savedView.leadFirst` puts the start folder's top folder (hers) first.
+- Golden: `saved:golden` section (o), the CF1 checks.
 
 ## Saved as a source
 - The Studio's clip picker: Trending · **Saved** · Library · History · Upload — the folder menu over the grid (a folder

@@ -82,7 +82,10 @@ export function BarProvider({ phone, children }: { phone: boolean; children: Rea
   const land = useCallback((item: BarItem, at?: string | null, counted?: string): Promise<void> => {
     const aimed = at ? places.current.get(at) : undefined;
     const took = aimed?.accepts(shapeOf(item));
-    const pick = aimed && took?.ok ? { place: aimed, as: took.as } : firstPlace([...places.current.values()], shapeOf(item));
+    // DG2: not aimed at a place that takes it — a place that prefers the item (its accepts still decides), else the first
+    const preferred = aimed && took?.ok ? undefined : [...places.current.values()].find((p) => p.prefers?.(item) && p.accepts(shapeOf(item)).ok);
+    const took2 = preferred?.accepts(shapeOf(item));
+    const pick = aimed && took?.ok ? { place: aimed, as: took.as } : preferred && took2?.ok ? { place: preferred, as: took2.as } : firstPlace([...places.current.values()], shapeOf(item));
     const settle = () => counted && bump(counted, -1);
     if (!pick.place) return (settle(), toast({ kind: "err", title: "Not put in the bar", detail: pick.why }), Promise.resolve());
     const place = pick.place;

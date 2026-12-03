@@ -52,17 +52,18 @@ export class MemSaved implements SavedDb {
     // the owner's own folders (the system Trash stays out — dbSaved's `system is null`)
     return this.folderRows.filter((f) => f.user_id === userId && !f.system).map(({ user_id: _u, system: _s, ...r }) => (void _u, void _s, r));
   }
-  async insertFolder(userId: string, row: { parent_id: string | null; name: string }) {
+  async insertFolder(userId: string, row: { parent_id: string | null; name: string; character_id?: string }) {
     const clash = this.folderRows.some((f) => f.user_id === userId && !f.system && (f.parent_id ?? null) === (row.parent_id ?? null) && f.name.toLowerCase() === row.name.toLowerCase());
-    if (clash) throw new SavedRefusal(SAVED_ERR.clash(row.name), 409);
+    // saved_folders_character_idx: one folder per character
+    if (clash || (row.character_id && this.folderRows.some((f) => f.character_id === row.character_id))) throw new SavedRefusal(SAVED_ERR.clash(row.name), 409);
     const at = this.now();
-    const rec: FolderRec = { id: this.id("f0f0f0f0"), user_id: userId, parent_id: row.parent_id, name: row.name, sort: 0, created_at: at, updated_at: at };
+    const rec: FolderRec = { id: this.id("f0f0f0f0"), user_id: userId, parent_id: row.parent_id, name: row.name, sort: 0, created_at: at, updated_at: at, ...(row.character_id ? { character_id: row.character_id } : {}) };
     this.folderRows.push(rec);
     const { user_id: _u, ...out } = rec;
     void _u;
     return out;
   }
-  async updateFolder(userId: string, id: string, patch: { name?: string; parent_id?: string | null }) {
+  async updateFolder(userId: string, id: string, patch: { name?: string; parent_id?: string | null; character_id?: string }) {
     const f = this.folderRows.find((x) => x.user_id === userId && x.id === id);
     if (!f) return;
     const name = patch.name ?? f.name;
@@ -70,7 +71,8 @@ export class MemSaved implements SavedDb {
     if (this.folderRows.some((x) => x.user_id === userId && !x.system && x.id !== id && (x.parent_id ?? null) === (parent ?? null) && x.name.toLowerCase() === name.toLowerCase())) {
       throw new SavedRefusal(SAVED_ERR.clash(name), 409);
     }
-    Object.assign(f, { name, parent_id: parent, updated_at: this.now() });
+    if (patch.character_id && this.folderRows.some((x) => x.id !== id && x.character_id === patch.character_id)) throw new SavedRefusal(SAVED_ERR.clash(name), 409);
+    Object.assign(f, { name, parent_id: parent, updated_at: this.now(), ...(patch.character_id ? { character_id: patch.character_id } : {}) });
   }
   async deleteFolders(userId: string, ids: readonly string[]) {
     const gone = new Set(ids);

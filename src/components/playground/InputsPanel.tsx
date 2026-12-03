@@ -17,7 +17,7 @@
 
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { BRAND } from "@/lib/brand";
-import { isShapeField } from "@/lib/studio/play";
+import { LIKE_VIDEO, isShapeField, type RangeAuto } from "@/lib/studio/play";
 import ShapePicker from "@/components/studio/play/ShapePicker";
 import HelpLabel from "@/components/playground/SettingHelp";
 import VideoStill from "@/components/ui/VideoStill";
@@ -326,7 +326,7 @@ export function Setting({ row, value, phone, onValue, kind, mode = "studio", hel
       <Menu row={row} onPick={pick} />
     );
   } else if (row.control === "range" && isRange(f)) {
-    control = <RangeControl f={f} label={row.label} value={value} onValue={onValue} />;
+    control = <RangeControl f={f} label={row.label} value={value} auto={row.auto} onValue={onValue} />;
   } else if (row.control === "number") {
     control = (
       <input
@@ -377,8 +377,11 @@ const RANGE_TICKS = 40;
 /** DR1 — a schema range (MAGI 2's Duration 4–30, Kling 4.0's 3–30, a guidance scale): the slider, a dot per step under it
  *  when they fit, and the number box at its right. The box takes typing; it is snapped to the step and clamped to the
  *  range on Enter or when it loses focus, so only a value the model accepts is ever sent. */
-function RangeControl({ f, label, value, onValue }: { f: FieldSpec & { min: number; max: number }; label: string; value: FieldValue | undefined; onValue: (v: FieldValue) => void }) {
-  const cur = rangeValue(f, value, rangeValue(f, f.default, f.min));
+function RangeControl({ f, label, value, auto, onValue }: { f: FieldSpec & { min: number; max: number }; label: string; value: FieldValue | undefined; auto?: RangeAuto; onValue: (v: FieldValue) => void }) {
+  const fallback = rangeValue(f, f.default, f.min);
+  // AD1: while Auto is on, the slider and the box show the length Auto sends (the reference video's, snapped and clamped)
+  const autoOn = !!auto?.on;
+  const cur = autoOn && auto?.seconds != null ? auto.seconds : rangeValue(f, value, fallback);
   const [text, setText] = useState<string | null>(null); // the box while typed in; null = shows the value
   const step = f.step && f.step > 0 ? f.step : 1;
   const steps = Math.round((f.max - f.min) / step);
@@ -389,7 +392,19 @@ function RangeControl({ f, label, value, onValue }: { f: FieldSpec & { min: numb
   };
   const pct = ((cur - f.min) / (f.max - f.min)) * 100;
   return (
-    <div className="pg-range">
+    <div className={`pg-range${auto ? " with-auto" : ""}${autoOn ? " auto-on" : ""}`}>
+      {auto && (
+        <button
+          type="button"
+          className={`pg-rauto${autoOn ? " on" : ""}`}
+          aria-pressed={autoOn}
+          title={autoOn ? "The reference video's length. Tap to set it by hand." : "Use the reference video's length"}
+          // off → keeps the length Auto had, as a hand-picked one
+          onClick={() => onValue(autoOn ? cur : LIKE_VIDEO)}
+        >
+          Auto
+        </button>
+      )}
       <div className="track">
         <input
           type="range"
@@ -414,7 +429,7 @@ function RangeControl({ f, label, value, onValue }: { f: FieldSpec & { min: numb
         inputMode="decimal"
         aria-label={`${label}, ${f.min} to ${f.max}`}
         title={`${f.min} – ${f.max}`}
-        value={text ?? String(cur)}
+        value={text ?? (autoOn && auto?.seconds == null ? "…" : String(cur))}
         onChange={(e) => setText(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => {

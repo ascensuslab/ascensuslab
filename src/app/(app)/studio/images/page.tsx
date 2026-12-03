@@ -12,11 +12,14 @@ import "@/components/studio/play/enginePicker.css";
 import "@/components/studio/play/composer/composer.css";
 import "@/components/studio/play/tools/tools.css";
 import "@/components/studio/play/swap/swap.css";
+// the tick box (TickBox: Character swap's Stop before the swap, Describe & generate's Stop before generating)
+import "@/components/studio/play/swapVideo/swapVideo.css";
 // CB2: the Carousel engine (the Nano Banana carousel)
 import "@/components/studio/play/carousel/carousel.css";
 // DT1: the Draw tool's surface
 import "@/components/studio/play/draw/draw.css";
 import "@/components/saved/saved.css"; // the Lightbox's and the tries' Save to… (the picker); without it a cold load draws it bare
+import "@/components/trending/copy/copySheet.css"; // the Trending tab's lightbox: its Copy sheet and Recreate (TrendingHub embedded)
 
 export default function ImagesStudio() {
   // which models are video ones (the catalog's kind), so every try and page lands in its own Studio

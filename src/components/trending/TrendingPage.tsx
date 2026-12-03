@@ -131,8 +131,8 @@ import "@/components/trending/trending.css";
 import "@/components/trending/panel/panel.css";
 import { swapHandoffHref } from "@/lib/characterSwap/video";
 import { useOriginalUses } from "@/components/originals/useOriginalUses";
-import { UsesBadge, useOriginalBox } from "@/components/originals/OriginalBox";
-import { runsOf } from "@/lib/originals";
+import { DoneTag, UsesBadge, useOriginalBox } from "@/components/originals/OriginalBox";
+import { runsFor, runsOf } from "@/lib/originals";
 
 const SHAPE_KEY = "rs.trending.shape";
 /** Select's black button: the set's reels to the Video Studio's Character swap (BK1; it was Blueprints) */
@@ -170,6 +170,8 @@ export type HubEmbed = {
   lbAction?: (item: TrendingItem, slide: number) => ReactNode;
   /** Select mode's own action there: the selected tiles, in the grid's order, into the host's bar */
   putAll?: (picks: readonly { item: TrendingItem; slide: number }[]) => void;
+  /** OG2: the character picked in the host (the Studio) — a tile she has outputs from says "Done by <her>" */
+  character?: { id: string; name: string } | null;
 };
 /** a lightbox key → its item's id and slide (`<id>#<n>`, 0-based — lbItemOf's) */
 const keyParts = (key: string): { id: string; slide: number } => {
@@ -782,9 +784,12 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
     if (!r || !p) return media;
     const n = !r.slideOf && p.item.type === "carousel" && p.item.media.length > 1 ? null : p.slide;
     const runs = runsOf(uses, p.item.id, n);
+    const her = embed?.character ?? null;
+    const hers = her ? runsFor(uses, runs, her.id) : [];
     return (
       <div className="og-wrap">
         {embed ? embed.wrap(p.item, p.slide, media) : media}
+        {her && <DoneTag name={her.name} n={hers.length} onOpen={() => ogBox.open({ item: p.item, n, runs: hers })} />}
         <UsesBadge n={runs.length} onOpen={() => ogBox.open({ item: p.item, n, runs })} />
       </div>
     );

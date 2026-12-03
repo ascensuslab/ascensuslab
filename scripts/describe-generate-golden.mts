@@ -8,12 +8,11 @@ import { RECIPES, recipeForNewRun } from "@/lib/recipes";
 import { systemWorkflow } from "@/lib/workflows/system";
 import { BUILTINS, BUILTIN_IDS } from "@/lib/studio/helper";
 import {
-  DESCRIBE_ENGINE, defaultRefs, describeBlocked, describeBody, describePressUsd, describeSettingsValue, readDescribeSettings, refsInUse, toggleRef,
+  DESCRIBE_DEFAULTS, DESCRIBE_ENGINE, addRefs, describeBlocked, describeBody, describePressUsd, describeSettingsValue, isReferencePic, readDescribeSettings,
 } from "@/lib/studio/describeEngine";
 import { readSwapStamp, swapChange, swapRetry, swapTryOf } from "@/lib/studio/characterSwap";
 import { tryOfRun } from "@/components/studio/play/useStudioRuns";
 import { openedDraft, newDraft } from "@/lib/studio/play";
-import type { CharacterWithAssets } from "@/lib/characters";
 import type { StepView } from "@/lib/workflows/types";
 
 let pass = 0;
@@ -64,20 +63,16 @@ const base = { place: S("orig.jpg"), refs: [S("face.png"), S("bodies.png"), S("f
 }
 ok((describePromptOf({ paragraph: "p", takes: 9 }).takes as unknown[]).length === 4, "R at most 4 tries");
 
-// ── her references ──
-const asset = (o: Record<string, unknown>) => ({ id: String(o.url), character_id: "c", role: "extra", name: null, width: null, height: null, is_default: false, sort: 0, created_at: "", ...o });
-const her = {
-  id: "c",
-  assets: { face: [asset({ url: S("face.png"), role: "face", slot: 1, is_default: true })], body: [], expressions: [asset({ url: S("exp.png"), role: "expressions", is_default: true })], extra: [] },
-  templates: { bodies: S("bodies.png"), faces: S("faces.png") },
-} as unknown as CharacterWithAssets;
-ok(JSON.stringify(defaultRefs(her)) === JSON.stringify([S("face.png"), S("bodies.png"), S("exp.png")]), "H defaults: face front, Bodies sheet, Expressions");
-ok(JSON.stringify(defaultRefs({ ...her, assets: { ...her.assets, expressions: [] } } as CharacterWithAssets)) === JSON.stringify([S("face.png"), S("bodies.png"), S("faces.png")]), "H no Expressions picture: her Faces sheet");
-ok(JSON.stringify(refsInUse({ refs: ["x"], refsFor: "other" }, her)) === JSON.stringify(defaultRefs(her)) && JSON.stringify(refsInUse({ refs: ["x"], refsFor: "c" }, her)) === '["x"]', "H the bar's pick is hers only");
-ok(toggleRef(["a"], "a").length === 0 && toggleRef(Array.from({ length: DESCRIBE_MAX_REFS }, (_, i) => `u${i}`), "z").length === DESCRIBE_MAX_REFS, "H toggle; never more than the cap");
-ok(describeBlocked(null, "c", ["x"]) !== null && describeBlocked({ url: "u", kind: "image", label: "", from: "" }, "c", []) !== null && describeBlocked({ url: "u", kind: "image", label: "", from: "" }, "c", ["x"]) === null, "H why Generate is off");
-const st = readDescribeSettings(describeSettingsValue({ quality: "4K", shape: "3:4", stop: true, template: { id: "t1", name: "Mine" }, refs: ["https://a/1", "https://a/2"], refsFor: "c" }));
-ok(st.quality === "4K" && st.shape === "3:4" && st.stop && st.template.name === "Mine" && st.refs.length === 2 && st.refsFor === "c", "H the settings round-trip");
+// ── the references field (DG2: a plain drop field, empty until he fills it) ──
+ok(DESCRIBE_DEFAULTS.refs.length === 0 && readDescribeSettings(undefined).refs.length === 0, "H the references field starts empty");
+const R = (u: string) => ({ url: u, label: u });
+ok(JSON.stringify(addRefs([R("a")], [R("b"), R("a")]).map((r) => r.url)) === '["a","b"]', "H added at the end; one already in stays where it is");
+ok(addRefs(Array.from({ length: DESCRIBE_MAX_REFS }, (_, i) => R(`u${i}`)), [R("z")]).length === DESCRIBE_MAX_REFS, "H never more than the cap");
+ok(isReferencePic({ kind: "image", from: "Library" }) && isReferencePic({ kind: "image", from: "Aria", her: { id: "c", ref: "face" } } as never) && !isReferencePic({ kind: "image", from: "Trending" }) && !isReferencePic({ kind: "image", from: "Saved" }), "H the Library and hers go to the references; Trending and Saved to describe");
+ok(describeBlocked(null, "c", ["x"]) !== null && describeBlocked({ url: "u", kind: "image", label: "", from: "" }, "c", []) === "Add at least one reference" && describeBlocked({ url: "u", kind: "image", label: "", from: "" }, "c", ["x"]) === null, "H why Generate is off");
+const st = readDescribeSettings(describeSettingsValue({ quality: "4K", shape: "3:4", stop: true, template: { id: "t1", name: "Mine" }, refs: [{ url: "https://a/1", label: "Face\tfront" }, { url: "https://a/2", label: "Bodies sheet" }] }));
+ok(st.quality === "4K" && st.shape === "3:4" && st.stop && st.template.name === "Mine" && st.refs.length === 2 && st.refs[0].label === "Face front" && st.refs[1].url === "https://a/2", "H the settings round-trip (the references with their names)");
+ok(readDescribeSettings({ refs: "https://a/1\nhttps://a/2" }).refs[1].url === "https://a/2", "H an older draft's references (no names) still read");
 
 // ── the press body and the stamp ──
 const place = { url: S("trending/instagram/abc/0.jpg"), kind: "image" as const, label: "Slide 1/3", from: "Trending" };

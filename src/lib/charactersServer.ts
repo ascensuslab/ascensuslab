@@ -48,6 +48,7 @@ import { WAN_RATIOS, WAN_RESOLUTIONS } from "@/lib/wan/settings";
 import type { WanGender } from "@/lib/wan/types";
 import type { WardrobeItem } from "@/lib/wardrobe";
 import { trashDelete } from "@/lib/trash/store";
+import { characterFolder, dbSaved, renameCharacterFolder } from "@/lib/saved/store";
 import {
   WARDROBE_MIGRATION,
   getWardrobeItemForUser,
@@ -480,7 +481,20 @@ export async function createCharacter(admin: SupabaseClient, userId: string, fie
     .select(CHARACTER_COLS)
     .single();
   if (error) throw charactersDbError(error);
-  return { ...toCharacter(data as Obj), assets: emptyAssets(), default_outfit: null };
+  const character = toCharacter(data as Obj);
+  // CF1: her folder in Saved, linked to her
+  await herFolder("made", () => characterFolder(dbSaved(admin, { by: createdBy }), userId, character));
+  return { ...character, assets: emptyAssets(), default_outfit: null };
+}
+
+/** CF1 (docs/SAVED.md "Her folder"): her Saved folder kept with her — never fails the character's own write (a folder
+ *  that could not be made now is made by the Studio's next Save of her outputs) */
+async function herFolder(what: string, work: () => Promise<unknown>): Promise<void> {
+  try {
+    await work();
+  } catch (e) {
+    console.error(`[characters] her Saved folder not ${what}:`, e instanceof Error ? e.message : e);
+  }
 }
 
 type Refused = { ok: false; status: 400 | 404 | 409; error: string };
@@ -540,6 +554,8 @@ export async function updateCharacter(
   if (!data) return { ok: false, status: 404, error: "character not found" };
   const character = await getCharacterForUser(admin, userId, id);
   if (!character) return { ok: false, status: 404, error: "character not found" }; // deleted in between
+  // CF1: renamed → her Saved folder follows her name
+  if (fields.name !== undefined) await herFolder("renamed", () => renameCharacterFolder(dbSaved(admin), userId, character));
   return { ok: true, character };
 }
 

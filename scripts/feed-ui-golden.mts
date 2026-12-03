@@ -1947,7 +1947,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const Gx = (await import("@/components/feed/FeedGrid")) as unknown as Record<string, unknown> & { default?: Record<string, unknown> };
   const sameTileProps = (Gx.sameTileProps ?? Gx.default?.sameTileProps) as (a: unknown, b: unknown) => boolean;
   type SavedFolderNode = import("@/lib/saved/model").SavedFolderNode;
-  const node = (id: string, name: string, path: string, children: SavedFolderNode[] = []): SavedFolderNode => ({ id, parent_id: null, name, sort: 0, level: 1, path, own: 0, total: 0, outputs: 0, children });
+  const node = (id: string, name: string, path: string, children: SavedFolderNode[] = []): SavedFolderNode => ({ id, parent_id: null, name, sort: 0, character_id: null, level: 1, path, own: 0, total: 0, outputs: 0, children });
   const tree = [node("f1", "Aria", "Aria", [node("f2", "Generations", "Aria / Generations")]), node("f3", "Picks", "Picks")];
   const marks = new Map([["r1", ["f2", "f3"]], ["r2", ["gone"]], ["r3", ["new"]]]);
   const si = savedInOf(marks, tree, new Map([["new", "Bella / Generations"]]));
@@ -1958,8 +1958,8 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     { name: "Aria / Generations", date: "+1", tip: "Saved in\nAria / Generations\nPicks" }, "Saved in\nPicks\nClick to save it in another folder too",
   ]);
   const chars = [{ id: "c1", name: "Anna Lush" }];
-  check("(sv) quickSaveHomeOf: her Generations (SS3's generationsPathOf), no character → Generations", [
-    quickSaveHomeOf({ characterId: "c1", params: null }, chars, ["Anna"]), quickSaveHomeOf({ characterId: null, params: { characterIds: ["c1"] } }, chars, []), quickSaveHomeOf({ characterId: null, params: null }, chars, ["Anna"]),
+  check("(sv) quickSaveHomeOf: her LINKED folder's Generations (CF1), not made yet → her name's, no character → Generations", [
+    quickSaveHomeOf({ characterId: "c1", params: null }, chars, [{ name: "Anna", character_id: "c1" }]), quickSaveHomeOf({ characterId: null, params: { characterIds: ["c1"] } }, chars, [{ name: "Anna", character_id: null }]), quickSaveHomeOf({ characterId: null, params: null }, chars, [{ name: "Anna", character_id: "c1" }]),
   ], ["Anna/Generations", "Anna Lush/Generations", "Generations"]);
   const done = ITEMS.filter(FI.selectableItem);
   const one = done[0];

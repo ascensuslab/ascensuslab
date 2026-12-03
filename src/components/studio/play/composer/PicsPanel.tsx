@@ -213,7 +213,8 @@ export type PicSlot = {
 /** CSW8: the panel in fixed places (Character swap's bar). `ready` = the panel's own place takes the drag: "Drop it
  *  here" on the first place */
 /** a labelled group of the panel's places (12-01, Character swap: the pictures to swap apart from her references) */
-export type SlotGroup = { key: string; title: string; note?: string | null; bulk?: boolean; slots: readonly PicSlot[] };
+/** `place`: DG2 — a drag let go anywhere over the group lands in that bar place (an aimed place, or the bar's own) */
+export type SlotGroup = { key: string; title: string; note?: string | null; bulk?: boolean; place?: string; slots: readonly PicSlot[] };
 
 export function SlotsPanel({ label, slots, groups, ready }: { label: string; slots?: readonly PicSlot[]; groups?: readonly SlotGroup[]; ready: boolean }) {
   const parts: readonly SlotGroup[] = groups ?? [{ key: "all", title: "", slots: slots ?? [] }];
@@ -224,7 +225,7 @@ export function SlotsPanel({ label, slots, groups, ready }: { label: string; slo
   return (
     <section className={`bp-sec st-step cp-panel cp-slots src-place${over ? " over" : ""}${groups ? " grouped" : ""}`} aria-label={label}>
       {parts.map((g) => (
-        <div key={g.key} className="cp-group">
+        <div key={g.key} className="cp-group" data-bar-place={g.place}>
           {g.title ? (
             <div className="cp-ghd">
               <b>{g.title}</b>

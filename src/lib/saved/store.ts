@@ -48,8 +48,9 @@ import {
   pathOf,
   renameRule,
   rowCharacterOf,
-  GENERATIONS_FOLDER,
+  characterFolderPlan,
   generationsPathOf,
+  renamedFolderOf,
   savedOrder,
   savedOutputOrder,
   sortEntries,
@@ -94,8 +95,8 @@ export class SavedRefusal extends Error {
 /** what the store reaches the database through (the goldens pass a memory one) */
 export interface SavedDb {
   folders(userId: string): Promise<SavedFolderRow[]>;
-  insertFolder(userId: string, row: { parent_id: string | null; name: string }): Promise<SavedFolderRow>;
-  updateFolder(userId: string, id: string, patch: { name?: string; parent_id?: string | null }): Promise<void>;
+  insertFolder(userId: string, row: { parent_id: string | null; name: string; character_id?: string }): Promise<SavedFolderRow>;
+  updateFolder(userId: string, id: string, patch: { name?: string; parent_id?: string | null; character_id?: string }): Promise<void>;
   /** deletes the folders (their pointers go with them — the FK cascades). `trash` (a user's delete): the subtree goes to the
    *  Trash as one row (src/lib/trash/store.ts — `top` is the folder deleted, `label` its path) */
   deleteFolders(userId: string, ids: readonly string[], trash?: { top: string; label: string }): Promise<void>;
@@ -339,7 +340,8 @@ export async function moveFolder(db: SavedDb, userId: string, id: string, parent
 
 /** the folder and its subfolders; holding saves → refused unless `force` (then only the pointers go) */
 export async function deleteFolder(db: SavedDb, userId: string, id: string, force = false): Promise<{ folders: number; unsaved: number }> {
-  const { rows } = await folderOf(db, userId, id);
+  const { row, rows } = await folderOf(db, userId, id);
+  if (row.character_id && (await db.characterNames(userId)).has(row.character_id)) throw new SavedRefusal(SAVED_ERR.herFolderDelete(row.name), 409);
   const ids = subtreeIds(rows, id);
   const saves = await db.saves(userId, { folderIds: ids });
   if (saves.length && !force) {
@@ -439,16 +441,16 @@ export function mergeSaves(a: SaveAnswer | null, b: SaveAnswer | null): SaveAnsw
 }
 
 /** SS3 (2026-12-03): the Studio's Save — its outputs named by their files → the user's generation rows, in the files'
- *  order (what the Save picker saves), and the folder the picker starts on: "<her folder>/Generations"
- *  (model.generationsPathOf) for the character most of them are of (a tie: the first file's) — the picker makes it on
- *  Save when it is not there yet. `missing` = the files that are no output of the user's (a browser-only frame or
- *  drawing, an archived row, another account's). Reads only. */
+ *  order (what the Save picker saves), and the folder the picker starts on: "<her folder>/Generations" for the character
+ *  most of them are of (a tie: the first file's) — CF1: her folder is the one linked to her (`characterFolder`, made and
+ *  linked here when she has none); "Generations" is made by the picker on Save when it is not there yet. `missing` = the
+ *  files that are no output of the user's (a browser-only frame or drawing, an archived row, another account's). */
 export type OutputsFound = { rows: string[]; missing: number; home: string };
 export async function findOutputs(db: SavedDb, userId: string, urls: readonly string[]): Promise<OutputsFound> {
   const want = [...new Set(urls)];
   const byUrl = want.length ? await db.rowIdsOfUrls(userId, want) : new Map<string, string>();
   const ids = [...new Set(byUrl.values())];
-  const [rows, names, folders] = await Promise.all([ids.length ? db.ownRows(userId, ids) : Promise.resolve([] as OwnRow[]), db.characterNames(userId), db.folders(userId)]);
+  const [rows, names] = await Promise.all([ids.length ? db.ownRows(userId, ids) : Promise.resolve([] as OwnRow[]), db.characterNames(userId)]);
   const own = new Map(rows.map((r) => [r.id, r]));
   const order: string[] = [];
   let missing = 0;
@@ -457,16 +459,50 @@ export async function findOutputs(db: SavedDb, userId: string, urls: readonly st
     if (!id || !own.has(id)) missing++;
     else if (!order.includes(id)) order.push(id);
   }
-  const tops = folders.filter((f) => !f.parent_id).map((f) => f.name);
-  const homes = new Map<string, number>();
+  // her: the character most of them are of (one that is there); equal counts keep the first file's (the sort is stable)
+  const counts = new Map<string, number>();
   for (const id of order) {
     const c = rowCharacterOf(own.get(id)!);
-    const path = generationsPathOf(c ? (names.get(c) ?? null) : null, tops);
-    homes.set(path, (homes.get(path) ?? 0) + 1);
+    if (c && names.has(c)) counts.set(c, (counts.get(c) ?? 0) + 1);
   }
-  // most first; equal counts keep the first file's (the sort is stable)
-  const home = [...homes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? GENERATIONS_FOLDER;
-  return { rows: order, missing, home };
+  const her = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  const folder = her ? await characterFolder(db, userId, { id: her, name: names.get(her) ?? null }) : null;
+  return { rows: order, missing, home: generationsPathOf(folder?.name ?? null) };
+}
+
+// ── CF1 · her folder (2026-12-03: every character owns one top-level folder, linked by her id; docs/SAVED.md) ──
+/** the character's folder — the top-level one linked to her; when she has none: a free top-level folder named as she is
+ *  is linked, else one is made (model.characterFolderPlan). Two callers racing: the loser reads the winner's. */
+export async function characterFolder(db: SavedDb, userId: string, her: { id: string; name: string | null }): Promise<{ id: string; name: string }> {
+  for (let attempt = 0; ; attempt++) {
+    const rows = await db.folders(userId);
+    const mine = rows.find((r) => r.character_id === her.id && !r.parent_id);
+    if (mine) return { id: mine.id, name: mine.name };
+    const plan = characterFolderPlan(rows, her.name);
+    try {
+      if ("link" in plan) {
+        await db.updateFolder(userId, plan.link, { character_id: her.id });
+        return { id: plan.link, name: rows.find((r) => r.id === plan.link)!.name };
+      }
+      const row = await db.insertFolder(userId, { parent_id: null, name: plan.make, character_id: her.id });
+      return { id: row.id, name: row.name };
+    } catch (e) {
+      // a clash (her link or the name taken in between): read again, once
+      if (attempt > 0 || !(e instanceof SavedRefusal)) throw e;
+    }
+  }
+}
+/** CF1: a character renamed → her folder takes her new name (kept as it is when another top-level folder holds that
+ *  name); she has no folder yet → one is made */
+export async function renameCharacterFolder(db: SavedDb, userId: string, her: { id: string; name: string | null }): Promise<void> {
+  const rows = await db.folders(userId);
+  const mine = rows.find((r) => r.character_id === her.id && !r.parent_id);
+  if (!mine) {
+    await characterFolder(db, userId, her);
+    return;
+  }
+  const name = renamedFolderOf(rows, mine.id, her.name);
+  if (name) await db.updateFolder(userId, mine.id, { name });
 }
 
 /** the pointers of these reels / outputs in one folder (null = in every one of the user's folders — never the Trash's) —
@@ -531,7 +567,7 @@ function check(e: PgErr, what: string): void {
 const SAVE_COLS = "id, folder_id, item_id, generation_id, character_id, note, sort, created_at";
 /** the column the pictures need (read only once the probe saw it) */
 const MEDIA_COL = "media_index";
-const FOLDER_COLS = "id, parent_id, name, sort, created_at, updated_at";
+const FOLDER_COLS = "id, parent_id, name, sort, created_at, updated_at, character_id";
 /** the `system` column was missing at this time (ms) — the folder reads skip its filter for a minute (one refused
 *  read a minute per instance until the migration is applied; server-side, never in a browser) */
 let noSystemColumnAt = 0;
@@ -617,7 +653,7 @@ export function dbSaved(admin: SupabaseClient, team: { by?: string | null; colum
       return out;
     },
     async insertFolder(userId, row) {
-      const { data, error } = await admin.from("saved_folders").insert({ user_id: userId, parent_id: row.parent_id, name: row.name, ...madeBy }).select(FOLDER_COLS).single();
+      const { data, error } = await admin.from("saved_folders").insert({ user_id: userId, parent_id: row.parent_id, name: row.name, ...(row.character_id ? { character_id: row.character_id } : {}), ...madeBy }).select(FOLDER_COLS).single();
       if (error?.code === "23505") throw new SavedRefusal(SAVED_ERR.clash(row.name), 409);
       check(error, "folder write");
       return data as SavedFolderRow;

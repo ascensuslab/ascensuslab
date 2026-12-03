@@ -404,7 +404,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
     [addMark, refreshMarks],
   );
   // the quick Save's start folder reads these (the handler stays stable)
-  const tops = useMemo(() => (tree.folders ?? []).map((f) => f.name), [tree.folders]);
+  const tops = useMemo(() => tree.folders ?? [], [tree.folders]);
   const homeCtx = useRef({ characters, tops });
   useLayoutEffect(() => {
     homeCtx.current = { characters, tops };

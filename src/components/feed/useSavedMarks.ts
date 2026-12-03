@@ -9,12 +9,12 @@
 //     the tree's re-read lands.
 //   - savedTagOf: the tile's tag (TileTag's words) — the first path (+N more), the tooltip every path.
 //   - quickSaveHomeOf: the folder the tile's quick Save starts on — the Studio's Save's (SS3): "<her folder>/Generations"
-//     for the character the output was made with, else "Generations". The ONE place the Feed asks for it (a folder
-//     linked to a character by saved_folders.character_id may change generationsPathOf's signature: change it here).
+//     for the character the output was made with — her folder = the one linked to her (CF1, saved_folders.character_id)
+//     — else "Generations". The ONE place the Feed asks for it.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { generationsPathOf, isUuid, rowCharacterOf, type SavedFolderNode } from "@/lib/saved/model";
+import { folderNameOf, generationsPathOf, isUuid, rowCharacterOf, type SavedFolderNode } from "@/lib/saved/model";
 import type { TileTagValue } from "@/components/ui/TileTag";
 import type { Job } from "@/lib/jobs";
 
@@ -126,10 +126,14 @@ export function savedTagOf(paths: readonly string[], again = false): TileTagValu
   return { name: paths[0] ?? "", date: more, tip: `${SAVED_MARK_COPY.savedIn}\n${paths.join("\n")}${again ? `\n${SAVED_MARK_COPY.again}` : ""}` };
 }
 
-/** the quick save's start folder (see the header): the output's character → "<her folder>/Generations", else
- *  "Generations"; `tops` = the user's top-level folder names */
-export function quickSaveHomeOf(job: Pick<Job, "characterId" | "params">, characters: readonly { id: string; name: string }[], tops: readonly string[]): string {
+/** the quick save's start folder (see the header): the output's character → "<her folder>/Generations" — CF1: the
+ *  top-level folder linked to her (saved_folders.character_id), else (not made yet: the picker makes it on Save) her
+ *  name as her folder would be named; no character → "Generations". `tree` = the Saved tree's top level. */
+export function quickSaveHomeOf(job: Pick<Job, "characterId" | "params">, characters: readonly { id: string; name: string }[], tree: readonly Pick<SavedFolderNode, "name" | "character_id">[]): string {
   const c = rowCharacterOf({ character_id: job.characterId ?? null, params: job.params ?? null });
-  const name = c ? (characters.find((x) => x.id === c)?.name ?? null) : null;
-  return generationsPathOf(name, tops);
+  if (!c) return generationsPathOf(null);
+  const linked = tree.find((f) => f.character_id === c);
+  if (linked) return generationsPathOf(linked.name);
+  const her = characters.find((x) => x.id === c);
+  return generationsPathOf(her ? folderNameOf(her.name) : null);
 }

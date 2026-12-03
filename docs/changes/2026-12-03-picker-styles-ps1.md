@@ -24,4 +24,5 @@ and every page's imports against the shared parts: the Lightbox has lightbox.css
 Trending hub its trending.css, History its history.css; the Library window loads its own (`openLibrary`). The other gap
 found is older and not in this fix: the Studio's Trending tab can open the lightbox's Copy sheet, whose look
 (`trending/copy/copySheet.css`) only Trending and Saved load — and copySheet.css's unscoped `.cs-in` / `.cs-foot` would
-also hit the Character swap's boxes, which use the same names, so it needs scoping first.
+also hit the Character swap's boxes, which use the same names, so it needs scoping first (done the same day: PS2,
+`2026-12-03-copy-sheet-styles-ps2.md`).

@@ -12,9 +12,9 @@ after the save, the toast and the tag at once. Clicking the saved tag opens the 
   `refresh(rows)` / `add(rows, folderId)` after a save. Pure: `savedInOf` (folder ids → paths through the Saved tree,
   sorted; a folder not in the tree is left out; a folder just made is named from the save's answer until the tree's
   re-read), `savedTagOf` (the first path +N; the tooltip "Saved in" + every path), `quickSaveHomeOf` — the ONE place the
-  Feed asks for the start folder (`rowCharacterOf` → her name → `generationsPathOf`, the Studio's Save's SS3 folder;
-  no character → "Generations"). When folders are linked to characters (`saved_folders.character_id`, PR #172), change
-  only this function.
+  Feed asks for the start folder: "<her folder>/Generations", her folder = the top-level folder linked to her (CF1,
+  `saved_folders.character_id`; not made yet → her name's, made by the picker on Save), the Studio's Save's start;
+  no character → "Generations".
 - `FeedGrid` / `FeedTile`: `savedIn` (the row's paths; `sameTileProps` compares it by its entries, so unchanged tiles
   still skip) and `onQuickSave(key, rect)` (desktop only, never in Select mode). The saved tag = `TileTag`
   `tr-sv fd-svd` with `Glyph.bookmark(10, true)`; it is a button when the quick Save is on (`TileTag onPress`, new: the
