@@ -212,9 +212,9 @@ export default function SwapTry(p: SwapTryProps) {
     stage = (
       <MetaPromptStep
           onZoom={p.onZoom}
-        looks={saw.map((url, i) => ({ url, label: described ? "The original" : (LOOK_LABELS[i] ?? "") }))}
+        looks={saw.map((url, i) => ({ url, label: described ? (i === 0 ? "The original" : `Image ${i} · ${refNames[i - 1] || "Reference"}`) : (LOOK_LABELS[i] ?? "") }))}
         matchLine={described ? null : MATCH_LINES[t.match]}
-        lines={described ? { looks: "The original Gemini 4 Neon describes", result: "The prompt Seedream 5.5 Edit gets, as it is" } : undefined}
+        lines={described ? { looks: saw.length > 1 ? "The original and her references, as Gemini 4 Neon saw them" : "The original Gemini 4 Neon describes", result: "The prompt Seedream 5.5 Edit gets, as it is" } : undefined}
         base={base}
         template={described ? (templateName || null) : swapTemplateName(t.match)}
         characterId={p.view?.inputs.characterId}

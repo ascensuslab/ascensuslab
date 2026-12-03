@@ -25,7 +25,7 @@
 import { NEON_MOTION, readLook } from "@/lib/reels/prompts";
 import { SYSTEM_POSE, neonFields, neonSystem } from "@/lib/characterSwap/templates";
 import { REEL_NEON } from "@/lib/reels/definition";
-import { DESCRIBE_INSTRUCTIONS } from "@/lib/describeGenerate/template";
+import { DESCRIBE_INSTRUCTIONS, DESCRIBE_REFS_INSTRUCTIONS } from "@/lib/describeGenerate/template";
 import type { StudioPic } from "@/lib/studio/play";
 import type { WorkflowDefinition } from "@/lib/workflows/types";
 
@@ -159,11 +159,15 @@ export const SWAP_POSE_KEY = "swap-pose-instructions";
 /** MO2: the video swap's motion script (the reel recipe's NEON_MOTION) — "motion-script" was a retired slice-2 key */
 export const MOTION_KEY = "motion-script-neon";
 export const MOTION_TEMPLATE_NAME = "Motion script";
-/** DG1: Describe & generate's starter instructions (Claude's, not the owner's: lib/describeGenerate/template.ts) */
+/** Describe & generate's instructions, the owner's picks (DG3: A the default, C when Neon also sees her references;
+ *  lib/describeGenerate/template.ts) */
 export const DESCRIBE_KEY = "describe-instructions";
-export const DESCRIBE_TEMPLATE_NAME = "Describe · candid photo (starter)";
+export const DESCRIBE_TEMPLATE_NAME = "Describe · a192 style";
+/** DG3: C — Neon also sees her references */
+export const DESCRIBE_REFS_KEY = "describe-refs-instructions";
+export const DESCRIBE_REFS_TEMPLATE_NAME = "Describe · a192 style, sees her references";
 const OLD_SWAP_BODY_KEY = "swap-body-match";
-export const BUILTIN_IDS = { swapBody: `builtin:${SWAP_BODY_KEY}`, swapPose: `builtin:${SWAP_POSE_KEY}`, motion: `builtin:${MOTION_KEY}`, describe: `builtin:${DESCRIBE_KEY}` } as const;
+export const BUILTIN_IDS = { swapBody: `builtin:${SWAP_BODY_KEY}`, swapPose: `builtin:${SWAP_POSE_KEY}`, motion: `builtin:${MOTION_KEY}`, describe: `builtin:${DESCRIBE_KEY}`, describeRefs: `builtin:${DESCRIBE_REFS_KEY}` } as const;
 /** the built-in template a Character swap try's meta prompt started from, by its match */
 export const swapTemplateName = (match: "body" | "pose"): string => (match === "body" ? "Swap · Body match" : "Swap · Pose match");
 
@@ -199,10 +203,20 @@ export const BUILTINS: readonly HelperTemplate[] = [
   }),
   b(DESCRIBE_KEY, {
     name: DESCRIBE_TEMPLATE_NAME,
-    line: "Describe & generate: the original described as a full Seedream prompt, a candid phone photo with her references. A starter: edit it or add your own.",
+    line: "Describe & generate (the default): the original described as a full Seedream prompt in the a192 style: identity, a precise, flattering pose, outfit, background, light, camera.",
     writes: "the whole prompt",
     needs: [{ label: "The original to describe", optional: false, kind: "image" }],
     text: DESCRIBE_INSTRUCTIONS,
+  }),
+  b(DESCRIBE_REFS_KEY, {
+    name: DESCRIBE_REFS_TEMPLATE_NAME,
+    line: "Describe & generate: the a192 style, with Neon also seeing her references (after the original) so the words suit her.",
+    writes: "the whole prompt",
+    needs: [
+      { label: "The original to describe", optional: false, kind: "image" },
+      { label: "Her references", optional: false, kind: "image" },
+    ],
+    text: DESCRIBE_REFS_INSTRUCTIONS,
   }),
 ];
 /** the keys of the slice-2 built-ins, removed (CSW6): an account's copy of one is hidden with them */

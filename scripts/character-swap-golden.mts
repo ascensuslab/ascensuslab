@@ -436,9 +436,9 @@ ok(/<HerLook key=\{c\.id\} c=\{c\} phone=\{phone\} onSaved=\{settle\} \/>/.test(
   // MP2 repin (the owner, 12-02: "the template should actually be the instruction, the ask is very simple")
   const tp = BUILTINS[1];
   const tm = BUILTINS[2];
-  ok(BUILTINS.length === 4 && BUILTINS[3].id === BUILTIN_IDS.describe && tm.name === "Motion script" && tm.text === NEON_MOTION && !tm.recipe && tm.needs[0]?.kind === "video" && tm.id === BUILTIN_IDS.motion && tb.name === "Swap · Body match" && tb.recipe === "swap-body" && tb.text === neonSystem("body") && tb.id === BUILTIN_IDS.swapBody && newHelperDraft().templateId === tb.id && newHelperDraft().text === neonSystem("body") &&
+  ok(BUILTINS.length === 5 && BUILTINS[3].id === BUILTIN_IDS.describe && BUILTINS[4].id === BUILTIN_IDS.describeRefs && tm.name === "Motion script" && tm.text === NEON_MOTION && !tm.recipe && tm.needs[0]?.kind === "video" && tm.id === BUILTIN_IDS.motion && tb.name === "Swap · Body match" && tb.recipe === "swap-body" && tb.text === neonSystem("body") && tb.id === BUILTIN_IDS.swapBody && newHelperDraft().templateId === tb.id && newHelperDraft().text === neonSystem("body") &&
     tp.name === "Swap · Pose match" && tp.recipe === "swap-pose" && tp.text === neonSystem("pose") && tp.id === BUILTIN_IDS.swapPose && tp.needs.length === 1,
-    "H four built-ins (DG1 repin: + Describe · candid photo): Swap · Body match and Swap · Pose match (each the match's instructions) and Motion script (MO2: the reel's NEON_MOTION), no second copy of their words");
+    "H five built-ins (DG1 repin: + Describe; DG3: + Describe, sees her references): Swap · Body match and Swap · Pose match (each the match's instructions) and Motion script (MO2: the reel's NEON_MOTION), no second copy of their words");
   ok(fillTemplate(neonSystem("body"), { look: "x", note: "" }) === neonSystem("body") && fillTemplate(neonSystem("pose"), { look: "x", note: "" }) === neonSystem("pose"), "H the instructions go as written (no slots)");
   const oldDraft = { ...newHelperDraft(), templateId: "builtin:swap-body-match", text: USER_MESSAGE };
   ok(migrateHelperDraft(oldDraft).templateId === tb.id && migrateHelperDraft(oldDraft).text === tb.text && migrateHelperDraft(newHelperDraft()).text === tb.text, "H a kept draft on the old ask built-in moves to the instructions one");
@@ -465,7 +465,7 @@ ok(/<HerLook key=\{c\.id\} c=\{c\} phone=\{phone\} onSaved=\{settle\} \/>/.test(
   const oldAsk = readHelperTemplate("11111111-1111-4111-8111-000000000005", "Swap · Body match", { builtin: "swap-body-match", text: "Edited ask." }, null);
   const copy = readHelperTemplate("11111111-1111-4111-8111-000000000004", "Swap · Body match", { builtin: "swap-body-instructions", text: "Edited instructions.", needs: [{ label: "A" }] }, null);
   const merged = mergeTemplates([retired, own, marker, oldAsk]);
-  ok(retired.hidden === true && oldAsk.hidden === true && JSON.stringify(merged.map((t) => t.name)) === JSON.stringify(["Swap · Body match", "Swap · Pose match", "Motion script", "Describe · candid photo (starter)", "Mine"]), "H the slice-2 built-ins and the old ask built-in gone (a copy of one hidden, its marker too); the account's own kept");
+  ok(retired.hidden === true && oldAsk.hidden === true && JSON.stringify(merged.map((t) => t.name)) === JSON.stringify(["Swap · Body match", "Swap · Pose match", "Motion script", "Describe · a192 style", "Describe · a192 style, sees her references", "Mine"]), "H the slice-2 built-ins and the old ask built-in gone (a copy of one hidden, its marker too); the account's own kept");
   const mc = mergeTemplates([copy])[0];
   ok(mc.id === copy.id && mc.text === "Edited instructions." && mc.recipe === "swap-body" && JSON.stringify(mc.needs) === JSON.stringify(tb.needs), "H an edited copy of the built-in keeps the recipe's call and inputs");
   ok(TOOL_NAME.neon === "Prompt", "H the tool is called Prompt");

@@ -2,13 +2,13 @@
 // press body and stamp, her default references, a try read back. No network, nothing paid.
 //   npm run describe:golden
 import { definition, DESCRIBE_MAX_REFS, DESCRIBE_MODEL, DESCRIBE_NEON } from "@/lib/describeGenerate/definition";
-import { DESCRIBE_INSTRUCTIONS, describeAsk } from "@/lib/describeGenerate/template";
+import { DESCRIBE_INSTRUCTIONS, DESCRIBE_REFS_INSTRUCTIONS, describeAsk } from "@/lib/describeGenerate/template";
 import { describeFields, describeGenerate, describePromptOf } from "@/lib/recipes/describeGenerate";
 import { RECIPES, recipeForNewRun } from "@/lib/recipes";
 import { systemWorkflow } from "@/lib/workflows/system";
 import { BUILTINS, BUILTIN_IDS } from "@/lib/studio/helper";
 import {
-  DESCRIBE_DEFAULTS, DESCRIBE_ENGINE, addRefs, describeBlocked, describeBody, describePressUsd, describeSettingsValue, isReferencePic, readDescribeSettings,
+  DESCRIBE_DEFAULTS, DESCRIBE_ENGINE, DESCRIBE_REFS_TEMPLATE, addRefs, pickTemplate, describeBlocked, describeBody, describePressUsd, describeSettingsValue, isReferencePic, readDescribeSettings,
 } from "@/lib/studio/describeEngine";
 import { readSwapStamp, swapChange, swapRetry, swapTryOf } from "@/lib/studio/characterSwap";
 import { tryOfRun } from "@/components/studio/play/useStudioRuns";
@@ -70,20 +70,34 @@ ok(JSON.stringify(addRefs([R("a")], [R("b"), R("a")]).map((r) => r.url)) === '["
 ok(addRefs(Array.from({ length: DESCRIBE_MAX_REFS }, (_, i) => R(`u${i}`)), [R("z")]).length === DESCRIBE_MAX_REFS, "H never more than the cap");
 ok(isReferencePic({ kind: "image", from: "Library" }) && isReferencePic({ kind: "image", from: "Aria", her: { id: "c", ref: "face" } } as never) && !isReferencePic({ kind: "image", from: "Trending" }) && !isReferencePic({ kind: "image", from: "Saved" }), "H the Library and hers go to the references; Trending and Saved to describe");
 ok(describeBlocked(null, "c", ["x"]) !== null && describeBlocked({ url: "u", kind: "image", label: "", from: "" }, "c", []) === "Add at least one reference" && describeBlocked({ url: "u", kind: "image", label: "", from: "" }, "c", ["x"]) === null, "H why Generate is off");
-const st = readDescribeSettings(describeSettingsValue({ quality: "4K", shape: "3:4", stop: true, template: { id: "t1", name: "Mine" }, refs: [{ url: "https://a/1", label: "Face\tfront" }, { url: "https://a/2", label: "Bodies sheet" }] }));
-ok(st.quality === "4K" && st.shape === "3:4" && st.stop && st.template.name === "Mine" && st.refs.length === 2 && st.refs[0].label === "Face front" && st.refs[1].url === "https://a/2", "H the settings round-trip (the references with their names)");
+const st = readDescribeSettings(describeSettingsValue({ quality: "4K", shape: "3:4", stop: true, template: { id: "t1", name: "Mine" }, neonRefs: true, refs: [{ url: "https://a/1", label: "Face\tfront" }, { url: "https://a/2", label: "Bodies sheet" }] }));
+ok(st.quality === "4K" && st.shape === "3:4" && st.stop && st.template.name === "Mine" && st.refs.length === 2 && st.refs[0].label === "Face front" && st.refs[1].url === "https://a/2" && st.neonRefs, "H the settings round-trip (the references with their names)");
 ok(readDescribeSettings({ refs: "https://a/1\nhttps://a/2" }).refs[1].url === "https://a/2", "H an older draft's references (no names) still read");
+
+// ── DG3: Neon also sees her references ──
+ok(BUILTINS.some((t) => t.id === BUILTIN_IDS.describeRefs && t.text === DESCRIBE_REFS_INSTRUCTIONS), "N the with-references starter is a built-in");
+ok(pickTemplate(DESCRIBE_DEFAULTS, DESCRIBE_REFS_TEMPLATE).neonRefs && !pickTemplate({ ...DESCRIBE_DEFAULTS, neonRefs: true }, null).neonRefs && pickTemplate({ ...DESCRIBE_DEFAULTS, neonRefs: true }, { id: "mine", name: "Mine" }).neonRefs, "N the starters set it; his own templates keep the bar's choice");
+{
+  const f = describeFields("O", "SYS", "ASK", ["R1", "R2"]);
+  ok(JSON.stringify((f.parts as { file?: string }[]).map((p) => p.file ?? "text")) === '["O","R1","R2","text"]', "N Neon sees the original first, then her references in order");
+  const nb = describeBody({ id: "33333333-3333-4333-8333-333333333333", place: { url: "u", kind: "image", label: "", from: "" }, characterId: "c", refs: [{ url: S("face.png"), label: "Face front" }, { url: S("bodies.png"), label: "Bodies sheet" }], system: "SYS", template: DESCRIBE_REFS_TEMPLATE, size: "1", tries: 1, settings: { quality: "2K", shape: "picture", stop: false, neonRefs: true } });
+  ok(nb.inputs.neonRefs === true && String(nb.inputs.ask) === `${describeAsk(["Face front", "Bodies sheet"])}\n\nThe first picture is the photo to describe. The pictures after it are her references, Image 1, Image 2 … in the order listed.`, "N the ask says which picture is which");
+  const { calls } = await press({ ...base, neonRefs: true });
+  ok(JSON.stringify((calls[0].fields?.parts as { file?: string }[]).map((p) => p.file ?? "text")) === JSON.stringify([base.place, ...base.refs, "text"]), "N the run sends her references to Neon when asked");
+  const { calls: c2 } = await press(base);
+  ok((c2[0].fields?.parts as unknown[]).length === 2, "N off: Neon sees the original alone (one call either way)");
+}
 
 // ── the press body and the stamp ──
 const place = { url: S("trending/instagram/abc/0.jpg"), kind: "image" as const, label: "Slide 1/3", from: "Trending" };
-const body = describeBody({ id: "11111111-1111-4111-8111-111111111111", place, characterId: "c", refs: [{ url: S("face.png"), label: "Face front" }, { url: S("bodies.png"), label: "Bodies sheet" }], system: "SYS", template: { id: "t", name: "Starter" }, size: "1776*2368", tries: 2, settings: { quality: "2K", shape: "picture", stop: true } });
+const body = describeBody({ id: "11111111-1111-4111-8111-111111111111", place, characterId: "c", refs: [{ url: S("face.png"), label: "Face front" }, { url: S("bodies.png"), label: "Bodies sheet" }], system: "SYS", template: { id: "t", name: "Starter" }, size: "1776*2368", tries: 2, settings: { quality: "2K", shape: "picture", stop: true, neonRefs: false } });
 ok(body.inputs.ask === describeAsk(["Face front", "Bodies sheet"]) && /Image 2: Bodies sheet/.test(String(body.inputs.ask)), "B the ask names her references in order");
 ok(body.stopAfter === "swapPrompt" && body.studio.model === DESCRIBE_ENGINE && readSwapStamp(body.studio)?.tries === 2, "B stop before Seedream; the stamp reads as a swap try of 2");
 const tr = tryOfRun("r1", new Date().toISOString(), { studio: body.studio as never });
 ok(tr.model === DESCRIBE_ENGINE && tr.takes === 2, "B a run reads back as a Describe & generate try with its takes");
 const opened = openedDraft({ studio: body.studio }, newDraft());
 ok(opened?.model === DESCRIBE_ENGINE && readDescribeSettings(opened.settings[DESCRIBE_ENGINE]).refs.length === 2, "B a tap puts the engine, the original and her references back");
-const again = describeBody({ id: "22222222-2222-4222-8222-222222222222", place, characterId: "c", refs: [{ url: S("face.png"), label: "Face front" }], system: "SYS", template: { id: "t", name: "Starter" }, size: "1", tries: 1, settings: { quality: "2K", shape: "picture", stop: false }, reuse: { prompt: "P" }, from: { runId: "r", take: 1, no: 3 } });
+const again = describeBody({ id: "22222222-2222-4222-8222-222222222222", place, characterId: "c", refs: [{ url: S("face.png"), label: "Face front" }], system: "SYS", template: { id: "t", name: "Starter" }, size: "1", tries: 1, settings: { quality: "2K", shape: "picture", stop: false, neonRefs: false }, reuse: { prompt: "P" }, from: { runId: "r", take: 1, no: 3 } });
 ok(again.inputs.prompt === "P" && /again from try 3/.test(again.note) && JSON.stringify(readSwapStamp(again.studio)?.reused) === '["prompt"]', "B Generate again reuses the prompt");
 ok(Math.abs(describePressUsd(2) - (0.05 + 2 * 0.054)) < 1e-9, "B the price: Neon once, Seedream per try");
 
