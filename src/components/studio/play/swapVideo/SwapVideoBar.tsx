@@ -31,7 +31,7 @@ export function TickBox({ on, onChange, label }: { on: boolean; onChange: (v: bo
 }
 
 /** the foot: Match, Quality, the tick box, Tries, Generate */
-export function SwapVideoFoot({ match, onMatch, quality, onQuality, stop, onStop, auto, onAuto, tries, onTries, price, runs, blocked, sending, onGenerate, note }: {
+export function SwapVideoFoot({ match, onMatch, quality, onQuality, stop, onStop, auto, onAuto, tries, onTries, price, runs, blocked, onGenerate, note }: {
   /** a soft note over the button (her Expressions picture not there: what goes in its place) */
   note?: string | null;
   /** VM1: which map the swap uses (both are made) */
@@ -51,8 +51,6 @@ export function SwapVideoFoot({ match, onMatch, quality, onQuality, stop, onStop
   /** BK1: the tries a press makes (reels × tries): "Generate 6" */
   runs: number;
   blocked: string | null;
-  /** a press on its way: how far ("Sending 3/6") */
-  sending: { done: number; of: number } | null;
   onGenerate: () => void;
 }) {
   return (
@@ -82,11 +80,11 @@ export function SwapVideoFoot({ match, onMatch, quality, onQuality, stop, onStop
           type="button"
           className="bp-gen"
           onClick={onGenerate}
-          disabled={!!blocked || !!sending}
+          disabled={!!blocked}
           title={blocked ?? (price !== null ? `≈ ${usd(price)} on your Atlas and OpenRouter keys for ${countOf(runs, "try", "tries")}${auto ? "" : " — you pick each reel's keyframe first"}${stop ? " — each stops before the video for a look" : ""}` : undefined)}
         >
           {Icon.spark(14)}
-          {generateWords(sending, runs)}
+          {generateWords(runs)}
           {price !== null ? <span className="pr">≈ {usd(price)}</span> : null}
           <span className="k">⌘↵</span>
         </button>

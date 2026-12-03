@@ -441,7 +441,7 @@ ok(/<SwapPics\s+video=\{videoSwapOn\}/.test(studioPage) && !/SwapVideoBlock/.tes
   ok(Math.abs(got - want) < 1e-9 && usd(got) === "$7.35", `K the price: per reel (its own length) summed × tries — 8 s + 11 s + 5 s, 2 tries, unticked ≈ ${usd(got)}`);
   ok(usd(bk.bulkVideoUsd({ stop: true, seconds: [8, 11.2, 5], quality: "720p", tries: 1 })!) === "$0.65" && bk.bulkVideoUsd({ stop: false, seconds: [8, null], quality: "720p", tries: 1 }) === null && bk.bulkVideoUsd({ stop: true, seconds: [], quality: "720p", tries: 1 }) === null,
     "K ticked (SAM 3, up to Wan's prompt): 3 × ≈ $0.22 = $0.65; a reel's length not read = no price; no reel = no price");
-  ok(generateWords(null, 6) === "Generate 6" && generateWords(null, 1) === "Generate" && generateWords({ done: 2, of: 6 }, 6) === "Sending 2/6" && countOf(6, "try", "tries") === "6 tries" && countOf(1, "reel") === "1 reel" && countOf(3, "reel") === "3 reels",
+  ok(generateWords(6) === "Generate 6" && generateWords(1) === "Generate" && countOf(6, "try", "tries") === "6 tries" && countOf(1, "reel") === "1 reel" && countOf(3, "reel") === "3 reels",
     "K Generate says how many tries a press makes; on its way how far it is; the count \"3 reels\"");
   ok(SWAP_BULK_MAX === 20, "K the cap: 20 reels a press (× 4 tries = 80 runs)");
   // the hand-off (Trending's and Saved's Select, the old /blueprints links)

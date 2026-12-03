@@ -144,8 +144,6 @@ export function useSwapVideo({ on, draft, setDraft, character, herSwap, add, dro
   const views = useSwapVideoViews(runIds);
   // the tick is the person's
   const who = useTeam().actor.id;
-  // BK1: a press of several runs says how far it is ("Sending 3/8")
-  const [sending, setSending] = useState<{ done: number; of: number } | null>(null);
   // the tick: ticked by default, kept per person (read after mount: localStorage)
   const [stop, setStopState] = useState(true);
   // KP1: "Neon picks the keyframe": off by default (a press asks for each reel's keyframe first)
@@ -203,7 +201,7 @@ export function useSwapVideo({ on, draft, setDraft, character, herSwap, add, dro
   };
 
   const generate = async () => {
-    if (!draft || sending || asking) return;
+    if (!draft || asking) return;
     if (blocked) return toast({ kind: "err", title: "Not sent", detail: blocked });
     if (auto) return press(null);
     // KP1: each reel's keyframe first, then the runs
@@ -225,15 +223,8 @@ export function useSwapVideo({ on, draft, setDraft, character, herSwap, add, dro
       tries,
       () => crypto.randomUUID(),
     );
-    setSending({ done: 0, of: bodies.length });
-    try {
-      for (const [i, body] of bodies.entries()) {
-        if (!(await send(body))) break;
-        setSending({ done: i + 1, of: bodies.length });
-      }
-    } finally {
-      setSending(null);
-    }
+    // GN1: never a lock — each press sends in the background (its tries show at once); the next press can follow straight away
+    for (const body of bodies) if (!(await send(body))) break;
   };
 
   /** the black button of a try: its run continued (Make the video, nothing changed) or a new try reusing what was paid */
@@ -334,7 +325,7 @@ export function useSwapVideo({ on, draft, setDraft, character, herSwap, add, dro
   };
 
   return {
-    on, views, openTool, settings, setQuality, setMatch, stop, setStop, auto, setAuto, asking, closeAsk: () => setAsking(null), pickFor, waiting, reels, secondsOf, runs: runsOf, removeReel, her, expressions, expNote, blocked, price, sending, generate,
+    on, views, openTool, settings, setQuality, setMatch, stop, setStop, auto, setAuto, asking, closeAsk: () => setAsking(null), pickFor, waiting, reels, secondsOf, runs: runsOf, removeReel, her, expressions, expNote, blocked, price, generate,
     again, accepts, receive, room, 
   };
 }

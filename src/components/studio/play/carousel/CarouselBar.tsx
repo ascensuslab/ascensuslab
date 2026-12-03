@@ -189,9 +189,9 @@ export function CarouselFoot({ c, onGenerate }: { c: CarouselApi; onGenerate: ()
           {c.blocked ?? CAROUSEL_WORDS.foot(c.n)}
         </span>
         <span className="sp" />
-        <button type="button" className="bp-gen" onClick={onGenerate} disabled={!!c.blocked || c.sending} title={c.blocked ?? `${c.price.tip}`} data-run>
+        <button type="button" className="bp-gen" onClick={onGenerate} disabled={!!c.blocked} title={c.blocked ?? `${c.price.tip}`} data-run>
           {Icon.spark(14)}
-          {c.sending ? "Sending…" : "Generate"}
+          Generate
           {c.n > 0 ? <span className="pr">≈ {usd(c.price.usd)}</span> : null}
           <span className="k">⌘↵</span>
         </button>

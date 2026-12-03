@@ -170,8 +170,7 @@ export const bulkFull = (what: "pictures" | "reels", name: string = SWAP_NAME): 
 /** "1 picture" · "3 reels" · "6 tries" */
 export const countOf = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 /** Generate's words: "Generate", "Generate 6" when a press makes several tries; on its way "Sending 3/6". Pure. */
-export function generateWords(sending: { done: number; of: number } | null, tries: number): string {
-  if (sending) return sending.of > 1 ? `Sending ${sending.done}/${sending.of}` : "Sending…";
+export function generateWords(tries: number): string {
   return tries > 1 ? `Generate ${tries}` : "Generate";
 }
 /** a bulk press's bodies: one run per picture per match (its own size: "the picture's shape" is each picture's), in

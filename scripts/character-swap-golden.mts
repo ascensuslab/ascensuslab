@@ -530,7 +530,7 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: url \? \(\) => 
   ok(JSON.stringify(both.map((b) => [b.inputs.place, b.inputs.match, b.studio.settings.match, b.inputs.takes])) === JSON.stringify([[p1.url, "body", "body", 2], [p1.url, "pose", "pose", 2], [p2.url, "body", "body", 2], [p2.url, "pose", "pose", 2]]), "K MS1 both: a Body run and a Pose run per picture, each with Tries takes (2 pictures × 2 matches × 2 tries = 8)");
   ok(Math.abs(bk.bulkSwapUsd(2, 2, ["body", "pose"]) - 2 * (swapPressUsd(2, "body") + swapPressUsd(2, "pose"))) < 1e-9, "K MS1 both: the press's price sums every run");
   ok(bk.SWAP_BULK_MAX === 20 && bk.bulkFull("pictures") === "Character swap takes at most 20 pictures at once. Remove one first.", "K the cap: 20 pictures a press; over it the drop is refused with that sentence");
-  ok(bk.countOf(4, "picture") === "4 pictures" && bk.generateWords(null, 8) === "Generate 8" && bk.generateWords({ done: 1, of: 4 }, 8) === "Sending 1/4", "K the count \"4 pictures\"; Generate 8 (4 pictures × 2 tries); Sending 1/4 (runs)");
+  ok(bk.countOf(4, "picture") === "4 pictures" && bk.generateWords(8) === "Generate 8", "K the count \"4 pictures\"; Generate 8 (4 pictures × 2 tries; GN1: never a Sending lock)");
   const pressSrc = readFileSync("src/components/studio/play/swap/useSwapPress.ts", "utf8");
   ok(/swapSize\(options, settings, sizeOf\(place\.url\) \?\? null\)/.test(pressSrc) && /if \(!have\.has\(pic\.url\) && have\.size >= SWAP_BULK_MAX\)/.test(pressSrc), "K the press reads each picture's size; a drop over the cap is refused");
   ok(/id: SWAP_PLACE, order: 0, accepts: pictureAccepts\(\), put: \(p\) => void swap\.receive\(p, setPlace\), many: true, room: swap\.room/.test(page) && /\[\.\.\.d\.pictures\.filter\(\(p\) => p\.url !== pic\.url\), picUsed\(pic, true\)\]/.test(page),
@@ -758,7 +758,7 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: url \? \(\) => 
   ok(/eng === "carousel" && studio === "image" \? CAROUSEL_ENGINE : eng === "describe" && studio === "image" \? DESCRIBE_ENGINE : null/.test(pageC) && /carouselId = engine === CHARACTER_SWAP \? handedCarousel\(q\.get\("carousel"\)\) : null;/.test(pageC) &&
     /if \(!wantCarousel \|\| !swapOn\) return;/.test(pageC) && /model: CHARACTER_SWAP, pictures: pics\.map\(\(p\) => picUsed\(p, true\)\)/.test(pageC),
     "CB the Image Studio: ?engine=carousel picks it; ?engine=character-swap&carousel= copies the post into Character swap's place in order");
-  ok(/if \(carouselOn\) return void \(!carousel\.blocked && !carousel\.sending && side\.showOutput\(\), carousel\.generate\(\)\);/.test(pageC) &&
+  ok(/if \(carouselOn\) return void \(!carousel\.blocked && side\.showOutput\(\), carousel\.generate\(\)\);/.test(pageC) &&
     !/onUseInCarousel|toCarousel\(|Make a video with Wan 3\.0 Prime/.test(pageC) &&
     /v\.workflow\.slug === "carousel" \|\| isCarouselRun\(v\.studio\)/.test(pageC),
     "CB the page: Generate runs the Carousel's press; no Next row on a picture try (the owner 12-02: \"nobody will use this\"); ?open= of a carousel run");
