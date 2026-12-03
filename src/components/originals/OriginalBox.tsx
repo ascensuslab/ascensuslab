@@ -10,7 +10,7 @@ import Lightbox from "@/components/lightbox/Lightbox";
 import type { LbItem } from "@/components/lightbox/lightboxModel";
 import { Icon } from "@/components/blueprints/bits";
 import { lbItemOf, type ReelRow } from "@/components/trending/trendingModel";
-import { feedItemsOf, lightboxItemsOf, type FeedItem } from "@/components/feed/feedItems";
+import { feedItemsOf, lightboxItemsOf, type FeedItem, type ItemFrom } from "@/components/feed/feedItems";
 import { feedFilter, feedRead } from "@/components/feed/useJobsFeed";
 import { toast } from "@/components/ui/feedback";
 import { createClient } from "@/lib/supabase/client";
@@ -23,8 +23,24 @@ const CHUNK = 100;
 /** at most this many outputs are shown for one original */
 const MAX_OUTPUTS = 600;
 
-/** the finished outputs of these runs (and of their batches' children), newest first */
-export async function outputsOfRuns(runIds: readonly string[]): Promise<FeedItem[]> {
+/** SB2: the original as the Made from row of what was made from it — a reel, or the picture `n` (a whole post: its one
+ *  picture, else none — which picture each output took is not known here) */
+export function originalFromOf(item: TrendingItem, n: number | null): ItemFrom | null {
+  const m = n !== null ? item.media[n] : item.media.length === 1 ? item.media[0] : undefined;
+  if (!m?.url) return null;
+  const video = m.kind === "video";
+  return { url: m.url, video, label: "Original", meta: video ? "The reel it was made from" : "The picture it was made from" };
+}
+
+/** SB2: outputs made from an original, Made from it — an output of its kind (a video beside the reel, a picture beside
+ *  the picture); one that knows its own keeps it */
+export const madeFrom = (items: readonly FeedItem[], from: ItemFrom | null): FeedItem[] =>
+  items.map((it) => (from && !it.from && from.video === it.video ? { ...it, from } : it));
+
+/** the finished outputs of these runs (and of their batches' children), newest first; `from` = the original they were
+ *  made from (SB2: Made from it, Side by side with it — an output of its kind: a video beside the reel, a picture beside
+ *  the picture) */
+export async function outputsOfRuns(runIds: readonly string[], from: ItemFrom | null = null): Promise<FeedItem[]> {
   if (!runIds.length) return [];
   const sb = createClient();
   const ids = [...runIds];
@@ -45,7 +61,7 @@ export async function outputsOfRuns(runIds: readonly string[]): Promise<FeedItem
     rows.push(...((res.data ?? []) as GenRow[]));
   }
   const items = feedItemsOf(rows.map(rowToJob), new Map());
-  return items.filter((it) => it.status === "done" && !!it.url).sort((a, b) => b.at - a.at);
+  return madeFrom(items.filter((it) => it.status === "done" && !!it.url), from).sort((a, b) => b.at - a.at);
 }
 
 /** a Trending item as the Lightbox's original (a reel, or the post's pictures — `n` one of them, null all) */
@@ -66,7 +82,7 @@ export function useOriginalBox(): { open: (t: OriginalTarget) => void; node: Rea
     const head = originalLbItems(t.item, t.n);
     setItems(head);
     setOpenKey(head[0]?.key ?? null);
-    outputsOfRuns(t.runs)
+    outputsOfRuns(t.runs, originalFromOf(t.item, t.n))
       .then((outs) => setItems([...head, ...lightboxItemsOf(outs, outs)]))
       .catch((e: unknown) => toast({ kind: "err", title: "What was made from it could not be read", detail: e instanceof Error ? e.message : String(e) }));
   }, []);

@@ -146,9 +146,15 @@ import {
   byTagOf,
   withByTags,
   tileFlex,
+  sourcesOf,
+  runMediaOf,
+  runFromOf,
+  fromOfRun,
+  withRunFrom,
   type FeedItem,
   type FeedRuns,
   type FeedStatus,
+  type ItemFrom,
 } from "@/components/feed/feedItems";
 import { TEAM_COPY, whoRowOf } from "@/lib/team";
 import LightboxMod from "@/components/lightbox/Lightbox";
@@ -706,6 +712,94 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   ], [true, false, true]);
   const pairPhone = renderToStaticMarkup(h(PhoneLightbox, { items: [pairItem], index: 0, onOpen: () => {}, onCompare: () => {}, compare: compareOnOf(null, pairItem, true) }));
   check("(m) SB1 the phone: the pair in the media area, Side by side ✓", [count(pairPhone, 'class="lb-cmp phone"'), abar(pairPhone)], [1, ["Details", "Side by side ✓"]]);
+}
+
+// ── (m2) SB2 · every generation Made from its original — Side by side plays it (2026-12-03, the owner: "this should be
+// in any new generation that is generated; it should have side-by-side view from that original content") ───────────
+{
+  const P = (path: string) => `${S}/${path}`;
+  const place = P("trends/media/-100_3676_s1.jpg");
+  const reel = P("trends/media/-100_7876.mp4");
+  const photo = P(`characters/${USER}/c1/her.png`);
+  check("(m2) runFromOf: a run's place, else its photo, else its reel — a web address only", [
+    runFromOf({ place, photo, reel }), runFromOf({ photo, reel }), runFromOf({ reel }), runFromOf({ place: "", photo }), runFromOf({ place: "a picture" }), runFromOf({}), runFromOf({ place: 4 }),
+  ], [place, photo, reel, photo, null, null, null]);
+  check("(m2) fromOfRun: the Made from row's words — a swap's \"The picture it reproduces\", a Carousel's \"Her picture\", a reel, else \"The picture it was made from\"; nothing known → null", [
+    fromOfRun({ from: place, slug: "character-swap" }), fromOfRun({ from: photo, slug: "builtin:carousel" }), fromOfRun({ from: place, slug: "describe-generate" }),
+    fromOfRun({ from: reel, slug: "character-swap-video" }), fromOfRun({ from: null, slug: "character-swap" }), fromOfRun(undefined),
+  ], [
+    { url: place, video: false, label: "Original", meta: "The picture it reproduces" }, { url: photo, video: false, label: "Her picture", meta: "The picture the slides are made from" },
+    { url: place, video: false, label: "Original", meta: "The picture it was made from" }, { url: reel, video: true, label: "Original", meta: "The reel it was made from" }, null, null,
+  ]);
+  const ins = { prompt: "her in the mirror", reference_images: [P("a.jpg"), P("b.png")], reference_videos: [reel], reference_audios: [P("v.mp3")], refers: [{ url: P("c.jpg"), type: "image" }], mask_url: P("m.png"), size: "2K" };
+  check("(m2) runMediaOf: with plain addresses — every file in the inputs' order (a video by its ending, a sound left out); without — the { url, type } entries only", [
+    runMediaOf(ins, true).map((m) => `${m.type}:${m.url.slice(S.length + 1)}`), runMediaOf(ins, false).map((m) => `${m.type}:${m.url.slice(S.length + 1)}`),
+  ], [["image:a.jpg", "image:b.png", "video:trends/media/-100_7876.mp4", "image:c.jpg", "image:m.png"], ["image:c.jpg"]]);
+  // a model's row as the Feed reads it
+  const runParams = (model: string, kind: "image" | "video", inputs: Record<string, unknown>, key?: string, extra: Record<string, unknown> = {}) => ({
+    run: { model, kind, endpoint: kind === "video" ? "generateVideo" : "generateImage", inputs, estimate: { usd: 0.03 } },
+    ...(key ? { workflow: { runId: "aaaa0000-5b20-4000-8000-000000000001", stepId: "s-1", key, attempt: 1 } } : {}),
+    ...extra,
+  });
+  const fItem = (params: Record<string, unknown>, video: boolean, from?: ItemFrom): FeedItem => ({
+    key: "g#0", job: row("g", 1, {}, { mode: "model", params, images: [video ? P("o/x.mp4") : P("o/x.png")] }), k: 0, url: video ? P("o/x.mp4") : P("o/x.png"), video, still: null, ar: 1, ratio: "",
+    status: "done", seconds: 0, run: null, n: 1, id: "x", names: ["Aria"], at: 1, name: "", workflowRef: null, raw: null, ...(from ? { from } : {}),
+  });
+  const rows = (it: FeedItem) => sourcesOf(it).map((x) => `${x.label}|${(x.url ?? "").slice(S.length + 1)}|${x.original ? "orig" : ""}`);
+  const cmp = (it: FeedItem) => compareSourceOf({ video: it.video, sources: sourcesOf(it) })?.url?.slice(S.length + 1) ?? null;
+  const swapFrom = fromOfRun({ from: place, slug: "character-swap" })!;
+  const swapRow = runParams("bytedance/seedream-v5.5/edit", "image", { reference_images: [P("x/depth.png"), P("c/face.jpg"), P("c/bust.jpg"), P("c/body.jpg")] }, "swaps");
+  check("(m2) a Character swap's picture: Made from the picture to reproduce (its run's place — Original, the original), not its depth map or her pictures; Side by side = that picture; its run not read yet → as before (nothing)", [
+    rows(fItem(swapRow, false, swapFrom)), cmp(fItem(swapRow, false, swapFrom)), rows(fItem(swapRow, false)), cmp(fItem(swapRow, false)),
+  ], [["Original|trends/media/-100_3676_s1.jpg|orig"], "trends/media/-100_3676_s1.jpg", [], null]);
+  const editRow = runParams("bytedance/seedream-v5.5/edit", "image", { prompt: "x", reference_images: [P(`characters/${USER}/c1/face.jpg`), P("trends/media/-100_6774_s3.jpg"), P(`wardrobe/${USER}/outfit/1.png`)] }, "run");
+  const editNoTrend = runParams("qwen-image-3.0/edit", "image", { reference_image_urls: [P(`characters/${USER}/c1/face.jpg`), P(`wardrobe/${USER}/outfit/1.png`)] }, "run");
+  check("(m2) a Studio / Playground picture edit (plain addresses): Made from every picture it was sent (Picture n · @Image n), the Trending one the original — Side by side plays it wherever it stands; none from Trending → the first, as before", [
+    rows(fItem(editRow, false)), cmp(fItem(editRow, false)), cmp(fItem(editNoTrend, false)),
+  ], [[`Picture 1|characters/${USER}/c1/face.jpg|`, "Picture 2|trends/media/-100_6774_s3.jpg|orig", `Picture 3|wardrobe/${USER}/outfit/1.png|`], "trends/media/-100_6774_s3.jpg", `characters/${USER}/c1/face.jpg`]);
+  const magi = runParams("sand-ai/magi-2/reference-to-video", "video", { duration: 5, reference_images: [P(`characters/${USER}/c1/face.jpg`)], reference_videos: [reel] }, "run");
+  check("(m2) MAGI-2 (a reel in reference_videos): Made from the reel (the Clip, the original) and her picture; Side by side = the reel", [rows(fItem(magi, true)), cmp(fItem(magi, true))],
+    [["Clip|trends/media/-100_7876.mp4|orig", `Picture 1|characters/${USER}/c1/face.jpg|`], "trends/media/-100_7876.mp4"]);
+  const slideFrom = fromOfRun({ from: photo, slug: "builtin:carousel" })!;
+  const slide = runParams("google/nano-banana-2/edit-developer", "image", { images: [photo, P(`characters/${USER}/c1/face.jpg`)] }, "edit", { references: { face: { url: P(`characters/${USER}/c1/face.jpg`) } } });
+  check("(m2) a Carousel slide: Made from her picture (its run's photo — the original) before her face; Side by side = her picture, not the face (was: the face)", [
+    rows(fItem(slide, false, slideFrom)), cmp(fItem(slide, false, slideFrom)), cmp(fItem(slide, false)),
+  ], [[`Her picture|characters/${USER}/c1/her.png|orig`, `Face|characters/${USER}/c1/face.jpg|`], `characters/${USER}/c1/her.png`, `characters/${USER}/c1/face.jpg`]);
+  const trim = P(`uploads/${USER}/reel-dfe3b5f2-trim-1.mp4`);
+  const vswap = runParams("alibaba/wan-3.0-prime/reference-to-video", "video", { refers: [{ url: P(`uploads/${USER}/reel-dfe3b5f2-cut.png`), type: "image" }, { url: trim, type: "video" }] }, "video");
+  const vFrom = fromOfRun({ from: reel, slug: "character-swap-video" })!;
+  check("(m2) a video swap's video: its Clip (the reel as sent — its first seconds) stays the original, no second row for the whole reel; Side by side = the Clip", [
+    rows(fItem(vswap, true, vFrom)), cmp(fItem(vswap, true, vFrom)),
+  ], [[`Clip|uploads/${USER}/reel-dfe3b5f2-trim-1.mp4|orig`, `Picture 1|uploads/${USER}/reel-dfe3b5f2-cut.png|`], `uploads/${USER}/reel-dfe3b5f2-trim-1.mp4`]);
+  const both = runParams("bytedance/seedream-v5.5/edit", "image", { reference_images: [place, P(`characters/${USER}/c1/face.jpg`)] }, "run");
+  check("(m2) an original that is already one of the rows: that row marked, never twice", rows(fItem(both, false, swapFrom)), [`Picture 1|trends/media/-100_3676_s1.jpg|orig`, `Picture 2|characters/${USER}/c1/face.jpg|`]);
+  // the run's original onto the items: feedItemsOf (the Feed, Made with) and withRunFrom (Saved)
+  const runs: FeedRuns = new Map([["aaaa0000-5b20-4000-8000-000000000001", { parent: null, workflowId: null, slug: "character-swap", name: "Character swap", startedBy: null, at: null, from: place }]]);
+  const job = row("aaaa0000-5b20-4000-8000-0000000000a1", 5, {}, { mode: "model", params: swapRow, images: [P("o/s.png")] });
+  const fed = feedItemsOf([job], runs);
+  const fedNone = feedItemsOf([job], new Map());
+  check("(m2) feedItemsOf: an output carries its run's original (with its words); no runs read → none", [fed.map((x) => x.from), fedNone.map((x) => x.from ?? null)], [[swapFrom], [null]]);
+  const own: ItemFrom = { url: P("own.png"), video: false, label: "Original", meta: "The picture it was made from" };
+  check("(m2) withRunFrom (Saved): the run's original added; an item that has one keeps it; no runs → the items as they are", [
+    withRunFrom(fedNone, runs).map((x) => x.from), withRunFrom([{ ...fedNone[0], from: own }], runs).map((x) => x.from), withRunFrom(fedNone, new Map()).map((x) => x.from ?? null),
+  ], [[swapFrom], [own], [null]]);
+  // the wiring: the runs read takes the three inputs; Saved and Made with share it; the original's box
+  const runsRead = readFileSync("src/components/feed/useFeedRuns.ts", "utf8");
+  const saved = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
+  const made = readFileSync("src/components/characters/MadeWith.tsx", "utf8");
+  const box = readFileSync("src/components/originals/OriginalBox.tsx", "utf8");
+  const ogView = readFileSync("src/components/originals/OriginalsView.tsx", "utf8");
+  check("(m2) the wiring: the runs read takes place / photo / reel (inputs->>…) as `from`; Saved's lightbox and Made with read the runs; an original's box marks what was made from it", [
+    /place:inputs->>place, photo:inputs->>photo, reel:inputs->>reel/.test(runsRead), /from: runFromOf\(r\),/.test(runsRead),
+    /const outRuns = useFeedRuns\(outJobs\);/.test(saved), /lightboxItemsOf\(withRunFrom\(outItems\.filter\(/.test(saved), /from "@\/components\/feed\/useFeedRuns"/.test(made),
+    /outputsOfRuns\(t\.runs, originalFromOf\(t\.item, t\.n\)\)/.test(box), /lightboxItemsOf\(madeFrom\(made, from\), made\)/.test(ogView),
+  ], [true, true, true, true, true, true, true]);
+  // the lightbox: Side by side plays the marked original even when it is not the first of its kind
+  const marked = { video: false, sources: [{ label: "Face", meta: "", thumb: P("f.jpg"), url: P("f.jpg") }, { label: "Original", meta: "", thumb: place, url: place, original: true as const }] };
+  check("(m2) compareSourceOf: the marked original first (of the output's kind, on our storage); unmarked → the first of the kind, as before; a marked one of the other kind is passed over", [
+    compareSourceOf(marked)?.url, compareSourceOf({ video: false, sources: marked.sources.map((x) => ({ ...x, original: undefined })) })?.url,
+    compareSourceOf({ video: true, sources: [{ label: "Original", meta: "", thumb: place, url: place, original: true as const }, { label: "Clip", meta: "", thumb: reel, url: reel, video: true }] })?.url,
+  ], [place, P("f.jpg"), reel]);
 }
 
 // ── (o) Open in the Studio (OS1) ─────────────────────────────────────────────────────────────────────────────────
@@ -1935,9 +2029,12 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("(wd) never on a tile, a section's title or its facts: the grid names nobody", [text(grid).includes("daniel"), text(grid).includes("adam"), /\bBy\b/.test(text(grid))], [false, false, false]);
   // FeedNext's wiring
   const next = readFileSync("src/components/feed/FeedNext.tsx", "utf8");
+  // SB2: the runs read lives in useFeedRuns.ts (Made with and Saved share it) — REPINNED from FeedNext.tsx; a stored
+  // entry without `from` is read again too
+  const runsRead = readFileSync("src/components/feed/useFeedRuns.ts", "utf8");
   check("(wd) FeedNext: the runs read takes started_by + created_at (42703 → read again without, for the page's life); a stored entry without startedBy is read again; the rows read is team mode only and asks only rows that carry one; byOf only in team mode", [
-    /const RUN_COLS_BY = `\$\{RUN_COLS_BASE\}, started_by, created_at`;/.test(next), /if \(error && runsByCol && missingColumn\(error, "started_by"\)\) \{\s*runsByCol = false;/.test(next),
-    /typeof o\.name === "string" && "startedBy" in o;/.test(next), /const rowsBy = useFeedRowStarters\(jobs, team\.mode\);/.test(next),
+    /const RUN_COLS_BY = `\$\{RUN_COLS_BASE\}, started_by, created_at`;/.test(runsRead), /if \(error && runsByCol && missingColumn\(error, "started_by"\)\) \{\s*runsByCol = false;/.test(runsRead),
+    /typeof o\.name === "string" && "startedBy" in o && "from" in o;/.test(runsRead), /const rowsBy = useFeedRowStarters\(jobs, team\.mode\);/.test(next),
     /\.from\("generations"\)\.select\("id, started_by"\)\.in\("id", [^)]*\)\)\.not\("started_by", "is", null\)/.test(next),
     /lightboxItemsOf\([^\n]*, all, team\.mode \? byOf : undefined\)/.test(next), /return s \? whoRowOf\(team\.mode, s\.by, people, s\.at\) : null;/.test(next),
   ], [true, true, true, true, true, true, true]);

@@ -2,14 +2,22 @@
 // Lightbox. Every time we wanna open a media fully, Lightbox"). Pure: the page hands each try's media here and gets the
 // lightbox's items (components/lightbox/lightboxModel.ts LbItem) in the order ← → walks them. An item's key is its
 // media's URL (what the stage's click hands up); its `url` is the ORIGINAL file (never a thumb — originals are sacred).
-//   - a plain model try: the strip's plain tries' results, in strip order ("Try 4" · the model)
-//   - a Character swap try: that try's step pictures in step order (To reproduce · Depth map · Room only · Swap)
+//   - a plain model try: the strip's plain tries' results, in strip order ("Try 4" · the model), each "Made from" what it
+//     was sent once its run is read — a Trending picture or reel among them its original (SB2)
+//   - a Character swap try: that try's step pictures in step order (To reproduce · Depth map · Room only · Swap), the
+//     made ones "Made from" the picture to reproduce (SB2)
 //   - a Character swap · video try: Keyframe · Depth map · Room only · Swap · Cut-out · the Video — the Video "Made from"
-//     the reel and opened beside it (SB1: Side by side on open, the two going round together, as the stage shows them)
-//   - a Carousel try: her picture, then the made slides in plan order ("Her picture", "Slide 3/12 · Pro 2")
+//     the reel and opened beside it (SB1: Side by side on open, the two going round together, as the stage shows them);
+//     the swap's pictures made from the Keyframe, the Cut-out from the Swap (SB2)
+//   - a Carousel try: her picture, then the made slides in plan order ("Her picture", "Slide 3/12 · Pro 2"), each slide
+//     "Made from" her picture (SB2)
 //   - a tool try: its result, "Made from" its picture
+// SB2 (2026-12-03, the owner: "this should be in any new generation … it should have side-by-side view from that
+// original content"): every made picture or video carries the content it was made from (LbSource.original), so the
+// lightbox's Side by side (c) shows the two; only the video swap opens on the pair (what its page shows).
 
 import type { LbItem, LbRow, LbSource } from "@/components/lightbox/lightboxModel";
+import { isTrendingFile } from "@/lib/media";
 import type { SwapTryView } from "@/lib/studio/characterSwap";
 import type { VideoTryView } from "@/lib/characterSwap/video";
 import type { CarouselRunView } from "@/lib/studio/carouselEngine";
@@ -70,9 +78,19 @@ export type PlainTry = {
   template?: string | null;
   /** its prompt, when the page has read it (the try on show) */
   prompt?: string | null;
-  /** the pictures it was sent with, when the page has read them (the try on show) */
-  sources?: { url: string; video: boolean; label: string; from: string }[];
+  /** the pictures it was sent with, when the page has read them (its run's stamp); `original` = the content it was made
+   *  from (SB2: a Trending picture or reel among them) */
+  sources?: { url: string; video: boolean; label: string; from: string; original?: boolean }[];
 };
+/** SB2: which of a try's pictures is the content it was made from — of the output's kind (a video → a reel), a Trending
+ *  one first (its origin, its file, where it came from), else the first that is not one of her own references; -1 =
+ *  none (Side by side then takes the first of the output's kind, as before) */
+export function originalIndexOf(pics: readonly { url: string; kind: "image" | "video"; from: string; her?: unknown; origin?: unknown }[], video: boolean): number {
+  const ofKind = (p: (typeof pics)[number]) => (p.kind === "video") === video;
+  const trending = pics.findIndex((p) => ofKind(p) && (!!p.origin || isTrendingFile(p.url) || /trending/i.test(p.from)));
+  return trending >= 0 ? trending : pics.findIndex((p) => ofKind(p) && !p.her);
+}
+
 /** the strip's plain tries (made ones, in strip order) → "Try n" · the model; Model · Template · Made · Prompt */
 export function plainTryItems(tries: readonly PlainTry[]): LbItem[] {
   return once(
@@ -89,22 +107,41 @@ export function plainTryItems(tries: readonly PlainTry[]): LbItem[] {
           { label: "Made", value: madeAt(t.at) },
           ...(t.prompt?.trim() ? [{ label: "Prompt", value: t.prompt.trim() }] : []),
         ],
-        sources: (t.sources ?? []).map((p, i) => ({ label: `${i + 1} · ${p.label || p.from || "Picture"}`, meta: p.from, thumb: p.url, video: p.video, url: p.url })),
+        sources: (t.sources ?? []).map((p, i) => ({ label: `${i + 1} · ${p.label || p.from || "Picture"}`, meta: p.from, thumb: p.url, video: p.video, url: p.url, ...(p.original ? { original: true as const } : {}) })),
       }),
     ),
   );
 }
 
 // ── a Character swap try, a video one, a carousel, a tool ──
-/** a step with media: its name ("Depth map"), its line ("Depth Anything V2 · $0.002"); `original` = the file the stage
- *  shows it beside (SB1: the video swap's reel) — "Made from" it, and the lightbox opens the two side by side;
- *  `originalStill` = a picture of it for the Made from row's thumb (SB1b: the reel's Keyframe) */
-export type OutStep = { name: string; line?: string; url: string | null; video?: boolean; original?: string | null; originalStill?: string | null };
+/** a step with media: its name ("Depth map"), its line ("Depth Anything V2 · $0.002"); `original` = the file it was made
+ *  from (SB2) — "Made from" it, Side by side shows the two; `from` = that row's words (default ORIGINAL_SOURCE's);
+ *  `pair` = the stage shows it beside its original (SB1: the video swap's reel) — the lightbox opens the two side by
+ *  side; `originalStill` = a picture of a video original for the Made from row's thumb (SB1b: the reel's Keyframe) */
+export type OutStep = {
+  name: string;
+  line?: string;
+  url: string | null;
+  video?: boolean;
+  original?: string | null;
+  originalVideo?: boolean;
+  from?: { label: string; meta: string };
+  pair?: true;
+  originalStill?: string | null;
+};
 
 /** SB1: the original's "Made from" row (Side by side plays it: compareSourceOf) */
 export const ORIGINAL_SOURCE = { label: "Original", meta: "The reel it was made from" } as const;
+/** SB2: the other steps' Made from rows */
+export const FROM_WORDS = {
+  reproduce: { label: "Original", meta: "The picture it reproduces" },
+  described: { label: "Original", meta: "The picture it was made from" },
+  keyframe: { label: "Keyframe", meta: "The reel's frame it was made from" },
+  swap: { label: "Swap", meta: "The picture it was cut from" },
+  her: { label: "Her picture", meta: "The picture the slides are made from" },
+} as const;
 /** a try's steps with media → one item each, in step order: the step's name · "Try n · <engine>"; Step · Made with; a
- *  step with an original: Made from it, and a pair (LbItem.pair: Side by side on open) */
+ *  step with an original: Made from it (SB2), a pair when the stage shows the two (LbItem.pair: Side by side on open) */
 export function stepItems(steps: readonly OutStep[], head: { no: number; engine: string; character?: string | null }): LbItem[] {
   const name = `Try ${head.no} · ${head.engine}`;
   return once(
@@ -118,8 +155,11 @@ export function stepItems(steps: readonly OutStep[], head: { no: number; engine:
         sub: `${s.name}${head.character ? ` · ${head.character}` : ""}`,
         info: [{ label: "Step", value: s.name }, ...(s.line ? [{ label: "Made with", value: s.line }] : []), ...(head.character ? [{ label: "Character", value: head.character }] : [])],
       });
-      const still = s.original && s.originalStill ? { poster: s.originalStill } : {};
-      return [s.original ? { ...item, sources: [{ ...ORIGINAL_SOURCE, thumb: s.original, video: !!s.video, url: s.original, ...still }], pair: true as const } : item];
+      if (!s.original) return [item];
+      const video = s.originalVideo ?? !!s.video;
+      const still = video && s.originalStill ? { poster: s.originalStill } : {};
+      const source: LbSource = { ...(s.from ?? ORIGINAL_SOURCE), thumb: s.original, video, url: s.original, ...still, original: true };
+      return [{ ...item, sources: [source], ...(s.pair ? { pair: true as const } : {}) }];
     }),
   );
 }
@@ -130,21 +170,31 @@ const sentSteps = (sent: readonly string[], labels: readonly string[]): OutStep[
   sent.flatMap((url, i) => (url && labels[i] ? [{ name: labels[i], line: "Sent with the swap", url }] : []));
 const HER_SENT = ["", "Her face", "Her bust", "Her body"];
 
-/** a Character swap try's step pictures in step order (the Meta prompt is words: left out), then her pictures sent */
-export const swapSteps = (t: Pick<SwapTryView, "steps" | "sent" | "neonSaw">): OutStep[] => [
-  ...t.steps.map((s) => ({ name: s.name, line: s.line, url: s.url })),
-  ...sentSteps(t.sent, HER_SENT),
-  ...sentSteps(t.neonSaw, ["The picture", "Her bust", "Her body"]),
-];
+/** a Character swap try's step pictures in step order (the Meta prompt is words: left out), then her pictures sent; the
+ *  made ones (Depth map, Room only, Swap — Describe & generate's Generate) "Made from" the picture to reproduce (SB2) */
+export const swapSteps = (t: Pick<SwapTryView, "steps" | "sent" | "neonSaw"> & { kind?: SwapTryView["kind"] }): OutStep[] => {
+  const place = t.steps.find((s) => s.key === "source")?.url ?? null;
+  const from = t.kind === "describe" ? FROM_WORDS.described : FROM_WORDS.reproduce;
+  return [
+    ...t.steps.map((s) => ({ name: s.name, line: s.line, url: s.url, ...(s.key !== "source" && place ? { original: place, originalVideo: false, from } : {}) })),
+    ...sentSteps(t.sent, HER_SENT),
+    ...sentSteps(t.neonSaw, ["The picture", "Her bust", "Her body"]),
+  ];
+};
 
 /** a Character swap · video try: Keyframe, the swap's own pictures (Depth map, Room only), Swap, Cut-out, the Video —
- *  the Video beside the reel it was made from (SB1; an old try without its reel: alone), the Keyframe its still (SB1b) */
+ *  the Video beside the reel it was made from (SB1; an old try without its reel: alone), the Keyframe its still (SB1b);
+ *  the swap's pictures "Made from" the Keyframe, the Cut-out from the Swap (SB2) */
 export function videoSwapSteps(t: Pick<VideoTryView, "steps" | "inner" | "reel">): OutStep[] {
   const out: OutStep[] = [];
   const keyframe = t.steps.find((s) => s.key === "keyframe")?.url ?? null;
+  const swap = t.steps.find((s) => s.key === "swap")?.url ?? null;
+  const fromKeyframe = keyframe ? { original: keyframe, originalVideo: false, from: FROM_WORDS.keyframe } : {};
   for (const s of t.steps) {
-    if (s.key === "swap") for (const x of t.inner.steps) if (x.key === "depth" || x.key === "room") out.push({ name: x.name, line: x.line, url: x.url });
-    if (s.key === "video") out.push({ name: s.name, line: s.line, url: s.url, video: true, original: t.reel || null, originalStill: keyframe });
+    if (s.key === "swap") for (const x of t.inner.steps) if (x.key === "depth" || x.key === "room") out.push({ name: x.name, line: x.line, url: x.url, ...fromKeyframe });
+    if (s.key === "video") out.push({ name: s.name, line: s.line, url: s.url, video: true, ...(t.reel ? { original: t.reel, originalVideo: true, pair: true as const } : {}), originalStill: keyframe });
+    else if (s.key === "swap") out.push({ name: s.name, line: s.line, url: s.url, video: false, ...fromKeyframe });
+    else if (s.key === "cutout") out.push({ name: s.name, line: s.line, url: s.url, video: false, ...(swap ? { original: swap, originalVideo: false, from: FROM_WORDS.swap } : {}) });
     else if (s.key !== "motion") out.push({ name: s.name, line: s.line, url: s.url, video: false });
   }
   return [...out, ...sentSteps(t.inner.sent, HER_SENT)];
@@ -170,6 +220,8 @@ export function carouselItems(r: Pick<CarouselRunView, "photo" | "slides">, head
               ...(s.sentence ? [{ label: "Sentence", value: s.sentence }] : []),
               { label: "Made with", value: s.grid ? `${head.model} · a 4K grid, cut in four` : `${head.model} · 1K · 3:4` },
             ],
+            // SB2: Made from her picture (Side by side shows the slide beside it)
+            ...(r.photo ? { sources: [{ ...FROM_WORDS.her, thumb: r.photo, video: false, url: r.photo, original: true as const }] } : {}),
           }),
         ]
       : [],

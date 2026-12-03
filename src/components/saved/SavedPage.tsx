@@ -51,7 +51,8 @@ import FeedGrid from "@/components/feed/FeedGrid";
 import { useOriginalUses } from "@/components/originals/useOriginalUses";
 import { UsesBadge, useOriginalBox } from "@/components/originals/OriginalBox";
 import { runsOf } from "@/lib/originals";
-import { feedItemsOf, feedSelOf, lightboxItemsOf, rowIdOf, selectAllRows, selectableItem, setRow, toggleRow, type FeedItem, type FeedRuns } from "@/components/feed/feedItems";
+import { feedItemsOf, feedSelOf, lightboxItemsOf, rowIdOf, selectAllRows, selectableItem, setRow, toggleRow, withRunFrom, type FeedItem, type FeedRuns } from "@/components/feed/feedItems";
+import { useFeedRuns } from "@/components/feed/useFeedRuns";
 import { mergeRows } from "@/lib/jobs";
 import { saverName, saverRowOf, savedMetaOf } from "@/lib/team";
 import { useTeam } from "@/lib/useTeam";
@@ -266,6 +267,9 @@ export default function SavedPage() {
   const shownOutputs = useMemo(() => (outputs ? sortOutputs(filterOutputs(outputs, url, charNames), url.sort) : []), [outputs, url, charNames]);
   const outItems = useMemo(() => tilesOf(shownOutputs), [shownOutputs]);
   const outAll = useMemo(() => tilesOf(outputs ?? []), [outputs]);
+  // SB2: the outputs' runs (the Feed's read, shared) — what each was made from, for the lightbox's Side by side
+  const outJobs = useMemo(() => outAll.map((it) => it.job), [outAll]);
+  const outRuns = useFeedRuns(outJobs);
 
   // ── Select mode (Trending's) ──
   const [picks, setPicks] = useState<ReadonlyMap<string, ReelRow> | null>(null);
@@ -636,7 +640,7 @@ export default function SavedPage() {
   const openEntry = openKey ? byId.get(entryOfLbKey(openKey)) : undefined;
   const lbHint = openEntry?.saves[0]?.character_id ?? char?.id ?? null;
   // the outputs' walk (the finished ones, in the block's order), each with its folder as the second line
-  const outLb = lightboxItemsOf(outItems.filter((it) => it.status === "done" && it.url), outItems).map((x) => {
+  const outLb = lightboxItemsOf(withRunFrom(outItems.filter((it) => it.status === "done" && it.url), outRuns), outItems).map((x) => {
     const s0 = outByRow.get(x.key.split("#")[0])?.saves[0];
     // the folder + " · Saved by Daniel · 4 Nov" in team mode (metaOf)
     const sub = metaOf(s0?.folder ?? null, s0);

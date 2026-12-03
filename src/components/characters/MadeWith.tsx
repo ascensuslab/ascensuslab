@@ -14,7 +14,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { FeedTile } from "@/components/feed/FeedGrid";
-import { useFeedRuns } from "@/components/feed/FeedNext";
+import { useFeedRuns } from "@/components/feed/useFeedRuns";
 import { ROW_FILLER, feedItemsOf, lightboxItemsOf, type FeedShape } from "@/components/feed/feedItems";
 import Lightbox from "@/components/lightbox/Lightbox";
 import Portal from "./Portal";

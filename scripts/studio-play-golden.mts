@@ -609,11 +609,13 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
   const vItems = ol.stepItems(ol.videoSwapSteps(vtReel), { no: 19, engine: "Character swap", character: "Aria" });
   const lbm = await import("@/components/lightbox/lightboxModel");
   const vVideo = vItems.find((x) => x.id === "Video")!;
-  check("SB1 the video swap's Video: Made from the reel (Original · its words, a video, its file), a pair; Side by side's original = the reel; every other step single, Made from nothing",
+  // REPINNED by SB2 (12-03): the other steps stay single (no pair) but are Made from what they were made from — the
+  // swap's pictures from the Keyframe, the Cut-out from the Swap (was: Made from nothing)
+  check("SB1 the video swap's Video: Made from the reel (Original · its words, a video, its file), a pair; Side by side's original = the reel; every other step single (SB2: Depth map and Swap Made from the Keyframe, Cut-out from the Swap)",
     [vVideo.sources.map((x) => [x.label, x.meta, x.video, x.url]), vVideo.pair, lbm.compareSourceOf(vVideo)?.url, lbm.compareOnOf(null, vVideo, true),
       vItems.filter((x) => x.id !== "Video").map((x) => [x.id, x.pair ?? null, x.sources.length])],
     [[["Original", "The reel it was made from", true, reelUrl]], true, reelUrl, true,
-      [["Keyframe", null, 0], ["Depth map", null, 0], ["Swap", null, 0], ["Cut-out", null, 0], ["Her face", null, 0]]]);
+      [["Keyframe", null, 0], ["Depth map", null, 1], ["Swap", null, 1], ["Cut-out", null, 1], ["Her face", null, 0]]]);
   const noKf = { ...vtReel, steps: (vtReel.steps as unknown as { key: string }[]).filter((x) => x.key !== "keyframe") } as unknown as typeof vtReel;
   const noKfSrc = ol.stepItems(ol.videoSwapSteps(noKf), { no: 2, engine: "Character swap" }).find((x) => x.id === "Video")?.sources[0];
   check("SB1b the reel's Made from thumb: its Keyframe as the still (a Trending copy has no poster of its own and the poster route refuses it — a console error per open); no Keyframe → its own, as before",
@@ -633,6 +635,60 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
     [ol.stepItems(ol.videoSwapSteps(vt), { no: 2, engine: "Character swap" }).map((x) => [x.id, x.pair ?? null, x.sources.length]).find((x) => x[0] === "Video"),
       ol.stepItems(ol.videoSwapSteps({ ...vtReel, reel: "" }), { no: 2, engine: "Character swap" }).find((x) => x.id === "Video")?.pair ?? null],
     [["Video", null, 0], null]);
+  // ── SB2 (12-03, the owner: "this should be in any new generation … it should have side-by-side view from that original
+  // content"): every made picture is Made from what it was made from (LbSource.original — Side by side plays it) ──
+  {
+    // Side by side plays files on OUR storage only: the fixtures whose compare is checked live there
+    const O = (await import("@/lib/brand")).storageBase();
+    const keyed = { kind: "swap", steps: [
+      { key: "source", name: "To reproduce", line: "A frame from Trending", url: `${O}/in/place.jpg` },
+      { key: "depth", name: "Depth map", line: "Depth Anything V2 · $0.002", url: `${O}/x/depth.png` },
+      { key: "room", name: "Room only", line: "SAM 3 · $0.01", url: `${O}/x/room.png` },
+      { key: "paragraph", name: "Meta prompt", line: "Gemini 4 Neon", url: null },
+      { key: "swap", name: "Swap", line: "Seedream 5.5 Edit · $0.035", url: `${O}/x/swap.png` },
+    ], sent: [`${O}/x/room.png`, `${O}/c/face.jpg`, "", ""], neonSaw: [] } as unknown as Parameters<typeof ol.swapSteps>[0];
+    const si = ol.stepItems(ol.swapSteps(keyed), { no: 7, engine: "Character swap", character: "Aria" });
+    const sw = si.find((x) => x.id === "Swap")!;
+    check("SB2 a Character swap try: Swap, Depth map, Room only Made from the picture to reproduce (Original · \"The picture it reproduces\", the original), never a pair; To reproduce and her pictures from nothing; Side by side = the picture",
+      [si.map((x) => [x.id, x.sources.map((y) => `${y.label}|${y.meta}|${y.url}|${y.original ?? false}|${y.video ?? false}`).join(), x.pair ?? null]), lbm.compareSourceOf(sw)?.url, lbm.compareOnOf(null, sw, true)],
+      [[["To reproduce", "", null], ["Depth map", `Original|The picture it reproduces|${O}/in/place.jpg|true|false`, null], ["Room only", `Original|The picture it reproduces|${O}/in/place.jpg|true|false`, null],
+        ["Swap", `Original|The picture it reproduces|${O}/in/place.jpg|true|false`, null], ["Her face", "", null]], `${O}/in/place.jpg`, false]);
+    const desc = ol.stepItems(ol.swapSteps({ ...keyed, kind: "describe" } as typeof keyed), { no: 8, engine: "Describe & generate" });
+    check("SB2 Describe & generate: its picture Made from the original (\"The picture it was made from\")", desc.find((x) => x.id === "Swap")?.sources.map((y) => [y.label, y.meta, y.url]), [["Original", "The picture it was made from", `${O}/in/place.jpg`]]);
+    const noPlace = ol.stepItems(ol.swapSteps({ ...keyed, steps: (keyed.steps as unknown as { key: string }[]).filter((x) => x.key !== "source") } as unknown as typeof keyed), { no: 9, engine: "Character swap" });
+    check("SB2 a swap try without its picture: as before (Made from nothing)", noPlace.map((x) => x.sources.length), [0, 0, 0, 0]);
+    const vs = ol.stepItems(ol.videoSwapSteps(vtReel), { no: 19, engine: "Character swap" });
+    const vtO = JSON.parse(JSON.stringify(vtReel).split(S).join(O)) as typeof vtReel;
+    const vsO = ol.stepItems(ol.videoSwapSteps(vtO), { no: 19, engine: "Character swap" });
+    check("SB2 the video swap's pictures: Depth map and Swap Made from the Keyframe (\"The reel's frame it was made from\"), the Cut-out from the Swap; Side by side for the Swap = the Keyframe; the Video still the reel's pair",
+      [vs.map((x) => [x.id, x.sources.map((y) => `${y.label}|${y.url}|${y.original ?? false}`).join()]), lbm.compareSourceOf(vsO.find((x) => x.id === "Swap")!)?.url, vs.find((x) => x.id === "Video")?.pair, vs.find((x) => x.id === "Swap")?.sources[0].meta],
+      [[["Keyframe", ""], ["Depth map", `Keyframe|${S}/x/kf.png|true`], ["Swap", `Keyframe|${S}/x/kf.png|true`], ["Cut-out", `Swap|${S}/x/sw.png|true`], ["Video", `Original|${reelUrl}|true`], ["Her face", ""]], `${O}/x/kf.png`, true, "The reel's frame it was made from"]);
+    // a plain try: the original among what it was sent — a Trending one first (its origin, its file, where it came from),
+    // else the first that is not hers; of the output's kind
+    const P = (url: string, from: string, extra: Record<string, unknown> = {}) => ({ url, kind: (/\.mp4$/.test(url) ? "video" : "image") as "image" | "video", label: "", from, ...extra });
+    check("SB2 originalIndexOf: a Trending picture first (by origin · its file on OUR storage under trends/, trending/ or uploads/<u>/trending/ · from \"Trending\"), else the first not hers; a video output → a video; none → -1",
+      [ol.originalIndexOf([P(`${O}/c/face.jpg`, "Her photos"), P(`${O}/trends/media/p_s3.jpg`, "")], false),
+        ol.originalIndexOf([P(`${O}/c/face.jpg`, "Her photos"), P(`${O}/trending/instagram/abc/3.jpg`, "")], false),
+        ol.originalIndexOf([P(`${O}/c/face.jpg`, "Her photos"), P(`${O}/uploads/u-1/trending/abc/0.jpg`, "")], false),
+        ol.originalIndexOf([P(`${O}/c/face.jpg`, "Her photos"), P(`https://elsewhere.example/trends/media/p.jpg`, "")], false),
+        ol.originalIndexOf([P(`${S}/c/face.jpg`, "Her photos"), P(`${S}/uploads/u/frame.png`, "", { origin: { id: "x", n: 0 } })], false),
+        ol.originalIndexOf([P(`${S}/c/face.jpg`, "Her photos"), P(`${S}/uploads/u/p.png`, "A slide from Trending")], false),
+        ol.originalIndexOf([P(`${S}/c/face.jpg`, "Her photos", { her: { id: "a", ref: "slot:1" } }), P(`${S}/uploads/u/up.png`, "Uploaded")], false),
+        ol.originalIndexOf([P(`${S}/c/face.jpg`, "Her photos", { her: { id: "a", ref: "slot:1" } })], false),
+        ol.originalIndexOf([P(`${S}/trends/media/p.jpg`, ""), P(`${S}/trends/media/r.mp4`, "")], true),
+        ol.originalIndexOf([P(`${S}/trends/media/p.jpg`, "")], true)],
+      [1, 1, 1, 0, 1, 1, 1, -1, 1, -1]);
+    const pt = ol.plainTryItems([{ no: 4, url: `${O}/out/x.png`, video: false, model: "Seedream 5.5 Edit", at: 0, sources: [
+      { url: `${O}/c/face.jpg`, video: false, label: "Face", from: "Her photos" }, { url: `${O}/trends/media/p_s3.jpg`, video: false, label: "Frame", from: "Trending", original: true },
+    ] }]);
+    check("SB2 a plain try: its original marked, Side by side plays it even when it is not the first picture (unmarked: the first, as before)",
+      [pt[0].sources.map((x) => x.original ?? false), lbm.compareSourceOf(pt[0])?.url, lbm.compareSourceOf({ ...pt[0], sources: pt[0].sources.map((x) => ({ ...x, original: undefined })) })?.url],
+      [[false, true], `${O}/trends/media/p_s3.jpg`, `${O}/c/face.jpg`]);
+    const playSrc = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
+    check("SB2 the Studio: every plain try read so far is Made from what it was sent (usedOf), the try the lightbox walks onto is read (getRun), its original by originalIndexOf",
+      [/const mine = t\.key === shown\.key && shownUsed \? shownUsed : usedOf\(t\.id, t\.model\);/.test(playSrc), /getRun\(lbTryId\)/.test(playSrc), /const at = originalIndexOf\(pics, tv\.kind === "video"\);/.test(playSrc)],
+      [true, true, true]);
+  }
   // a carousel: her picture, then the made slides in plan order
   const car = ol.carouselItems({ photo: `${S}/in/her.jpg`, slides: [
     { i: 0, style: "now", n: 1, tag: "Now 1", sentence: "Standing by the window", state: "made", url: `${S}/x/s1.png`, error: null, grid: null },
@@ -644,6 +700,10 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
     [car.map((x) => [x.id, x.key, x.name]), car[2].ar, car[1].info.map((r) => r.label), car[2].info.map((r) => r.label), car[3].info.map((r) => r.value)],
     [[["Her picture", `${S}/in/her.jpg`, "Try 5 · Carousel"], ["Slide 1/4 · Now 1", `${S}/x/s1.png`, "Try 5 · Carousel"], ["Slide 3/4 · Pro 2", `${S}/x/s3.png`, "Try 5 · Carousel"], ["Slide 4/4 · Grid 1 · 2/4", `${S}/x/g2.png`, "Try 5 · Carousel"]], 3 / 4,
       ["Position", "Sentence", "Made with"], ["Position", "Made with"], ["Grid 1 · 2/4", "Nano Banana 2 · a 4K grid, cut in four"]]);
+  check("SB2 a carousel's slides: Made from her picture (\"Her picture\" · \"The picture the slides are made from\", the original) — Side by side = her picture; her picture itself from nothing",
+    [car.map((x) => x.sources.map((y) => `${y.label}|${y.meta}|${y.url}|${y.original ?? false}`).join()),
+      (await import("@/components/lightbox/lightboxModel")).compareSourceOf(ol.carouselItems({ photo: `${reelUrl.replace(/\/trends\/r1\.mp4$/, "")}/in/her.jpg`, slides: [{ i: 0, style: "now", n: 1, tag: "Now 1", sentence: null, state: "made", url: `${reelUrl.replace(/\/trends\/r1\.mp4$/, "")}/x/s1.png`, error: null, grid: null }] }, { no: 5, engine: "Carousel", model: "Nano Banana 2" })[1])?.url],
+    [["", `Her picture|The picture the slides are made from|${S}/in/her.jpg|true`, `Her picture|The picture the slides are made from|${S}/in/her.jpg|true`, `Her picture|The picture the slides are made from|${S}/in/her.jpg|true`], `${reelUrl.replace(/\/trends\/r1\.mp4$/, "")}/in/her.jpg`]);
   // a tool try: its result, Made from the picture (Side by side against it); nothing made → no item
   const tool = ol.toolItems({ no: 4, tool: "Cut-out", url: `${S}/x/cut.png`, madeWith: "Cut-out · Bria RMBG 2.0", from: { url: `${S}/in/p.jpg`, video: false, label: "The picture", meta: "Cut-out" } });
   check("LB1 a tool try: its result, Made from its picture; none without a result",

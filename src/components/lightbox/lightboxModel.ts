@@ -13,7 +13,17 @@ export type LbVariant = "feed" | "trending";
  *  `url` = the ORIGINAL file — the row links to it full size in a new tab when set. `poster` = a video's still when its
  *  own `<key>.poster.jpg` may not exist (SB1b: the Studio's reel → its Keyframe, a frame of it on our storage — a
  *  Trending copy has no poster of its own, and the poster route refuses a key that is not the viewer's); absent = its own. */
-export type LbSource = { label: string; meta: string; thumb: string | null; video?: boolean; url?: string | null; poster?: string | null };
+export type LbSource = {
+  label: string;
+  meta: string;
+  thumb: string | null;
+  video?: boolean;
+  url?: string | null;
+  poster?: string | null;
+  /** SB2: the content the output was made from — the picture a swap reproduces, the reel, a carousel's picture, a Trending
+   *  picture an edit was sent — the one Side by side plays (compareSourceOf), whatever its place in the list */
+  original?: true;
+};
 /** An Info / Reel row (28 px): the label in --m-mute, the value on the right (≤ 160 px, ellipsis). */
 export type LbRow = {
   label: string;
@@ -209,11 +219,14 @@ export const LB_COPY = {
   views: (v: string) => `${v} views`,
 } as const;
 
-/** The original to show beside the output (Side by side): a video output → the first "Made from" source that is a video
- *  with a file (the Clip); a picture output → the first picture source with a file. Only a file on OUR storage plays
- *  (isOwnStorageUrl); anything else → null (no button, no key). Trending reels carry no sources, so they never compare. */
+/** The original to show beside the output (Side by side): the source marked as THE original (SB2 — the picture a swap
+ *  reproduces, the reel, …) when it is of the output's kind, else a video output → the first "Made from" source that is
+ *  a video with a file (the Clip); a picture output → the first picture source with a file. Only a file on OUR storage
+ *  plays (isOwnStorageUrl); anything else → null (no button, no key). Trending reels carry no sources, so they never
+ *  compare. */
 export function compareSourceOf(item: Pick<LbItem, "video" | "sources">): LbSource | null {
-  const s = item.sources.find((x) => (item.video ? x.video === true : !x.video) && !!x.url);
+  const kind = (x: LbSource) => (item.video ? x.video === true : !x.video) && !!x.url;
+  const s = item.sources.find((x) => x.original && kind(x)) ?? item.sources.find(kind);
   return s && isOwnStorageUrl(s.url) ? s : null;
 }
 

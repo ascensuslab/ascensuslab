@@ -36,6 +36,7 @@ import { fmtUsdFlat, fmtUsdTiny } from "@/lib/pricing";
 import { outputDisplayId, runShortId, type DisplayRun } from "@/lib/displayIds";
 import { characterAvatar, type CharacterWithAssets } from "@/lib/characters";
 import { posterUrlOf } from "@/lib/poster";
+import { isTrendingFile } from "@/lib/media";
 import { withWhoRow, type LbItem, type LbRow, type LbSource } from "@/components/lightbox/lightboxModel";
 import { TEAM_COPY, savedOnDate } from "@/lib/team";
 import type { TileTagValue } from "@/components/ui/TileTag";
@@ -117,8 +118,19 @@ export type FeedRunInfo = {
   startedBy?: string | null;
   /** when it was started (workflow_runs.created_at) — the By row's day */
   at?: string | null;
+  /** SB2: what its outputs were made from (runFromOf: its `place`, `photo` or `reel` input); null = nothing known (a
+   *  model's own run: its row says what it was sent); absent = read without it */
+  from?: string | null;
 };
 export type FeedRuns = ReadonlyMap<string, FeedRunInfo>;
+
+/** SB2 (2026-12-03): what a run's outputs were made from — the picture a Character swap reproduces and Describe &
+ *  generate describes (`place`), a Carousel's picture of her (`photo`), the reel a video swap remakes (`reel`) — as the
+ *  runs read takes them (inputs->>place …); only a web address counts. Pure. */
+export function runFromOf(r: { place?: unknown; photo?: unknown; reel?: unknown }): string | null {
+  for (const v of [r.place, r.photo, r.reel]) if (typeof v === "string" && /^https?:\/\//.test(v) && v.length <= 2048) return v;
+  return null;
+}
 /** child run → its batch (groupRuns' `parents`) */
 export function parentsOf(runs: FeedRuns): RunParents {
   const m = new Map<string, string>();
@@ -166,7 +178,11 @@ export type FeedItem = {
   raw: string | null;
   /** FT1: who made it and when, the tile's tag ("daniel · 26 Nov" — team mode only, withByTags); absent = none */
   by?: TileTagValue | null;
+  /** SB2: what its run made it from (FeedRunInfo.from, with the words of its Made from row); absent = not known */
+  from?: ItemFrom;
 };
+/** SB2: an output's original as its run names it — the lightbox's Made from row (Side by side plays it) */
+export type ItemFrom = { url: string; video: boolean; label: string; meta: string };
 
 /** The Feed's set: galleryOf + the upscales + the carousel slides. */
 export function feedSetOf(jobs: readonly Job[]): Job[] {
@@ -278,6 +294,31 @@ export function queuedJobOf(c: QueuedCard): Job {
   };
 }
 
+const VIDEO_FILE_RE = /\.(mp4|mov|webm|m4v)(?:[?#]|$)/i;
+const AUDIO_FILE_RE = /\.(mp3|wav|m4a|aac|ogg|flac)(?:[?#]|$)/i;
+/** SB2: a run's original with its Made from words — a Carousel's "Her picture", a swap's "The picture it reproduces",
+ *  a reel, else "The picture it was made from". Pure. */
+export function fromOfRun(info: Pick<FeedRunInfo, "from" | "slug"> | undefined): ItemFrom | null {
+  const url = info?.from;
+  if (!url) return null;
+  const video = VIDEO_FILE_RE.test(url);
+  const slug = (info.slug ?? "").replace(/^builtin:/, "");
+  if (video) return { url, video, label: "Original", meta: "The reel it was made from" };
+  if (slug === "carousel") return { url, video, label: "Her picture", meta: "The picture the slides are made from" };
+  return { url, video, label: "Original", meta: slug === "character-swap" ? "The picture it reproduces" : "The picture it was made from" };
+}
+
+/** SB2: the items' run originals, for a page that keeps its tiles the rows' own (Saved: feedItemsOf without the runs) and
+ *  reads the runs for this alone; an item that has one keeps it. Pure. */
+export function withRunFrom(items: readonly FeedItem[], runs: FeedRuns): FeedItem[] {
+  if (!runs.size) return [...items];
+  return items.map((it) => {
+    if (it.from) return it;
+    const f = fromOfRun(runs.get(feedRunOf(it.job)?.runId ?? ""));
+    return f ? { ...it, from: f } : it;
+  });
+}
+
 /** Every output of the feed, in the page's order (see the header); `queued` = the runs that draw a queued card
  *  (queuedRuns.ts shownQueued); `knownParents` = the batch of every child the open runs know (queuedParentsOf). */
 export function feedItemsOf(
@@ -368,6 +409,7 @@ export function feedItemsOf(
         return;
       }
       const rk = k === 0 ? rowRunKeyOf(j) : null;
+      const from = fromOfRun(runs.get(feedRunOf(j)?.runId ?? ""));
       out.push({
         key: `${j.id}#${k}`,
         job: j,
@@ -388,6 +430,7 @@ export function feedItemsOf(
         workflowRef: workflowRefOf(j, runs, runKey),
         ...(rk && firstOfRun.get(rk) === j ? { rk } : {}),
         raw: url ? rawOf(j, k) : null,
+        ...(from ? { from } : {}),
       });
     });
   }
@@ -542,18 +585,71 @@ const fileNameOf = (url: string): string => decodeURIComponent(url.split("#")[0]
 const extOf = (url: string): string => (fileNameOf(url).split(".").pop() ?? "").toUpperCase();
 const picOf = (v: unknown): { url: string; name: string } => (typeof v === "string" ? { url: v, name: "" } : { url: str(obj(v).url), name: str(obj(v).name) });
 
+/** SB2: the files a model's run was sent, in the order of its inputs — `{ url, type }` entries (Wan's reference-to-video
+ *  list) always; with `strings`, also plain web addresses, alone or in a list (Seedream's `reference_images`, Qwen's
+ *  `reference_image_urls`, MAGI-2's `reference_videos`), a video by its file's ending, a sound left out. Pure. */
+export function runMediaOf(inputs: Readonly<Record<string, unknown>>, strings: boolean): { url: string; type: "image" | "video" }[] {
+  const out: { url: string; type: "image" | "video" }[] = [];
+  const add = (v: unknown) => {
+    if (typeof v === "string") {
+      if (!strings || !/^https?:\/\//.test(v) || AUDIO_FILE_RE.test(v)) return;
+      out.push({ url: v, type: VIDEO_FILE_RE.test(v) ? "video" : "image" });
+      return;
+    }
+    const o = obj(v);
+    if ((o.type === "image" || o.type === "video") && str(o.url)) out.push({ url: str(o.url), type: o.type });
+  };
+  for (const v of Object.values(inputs)) {
+    if (Array.isArray(v)) v.forEach(add);
+    else add(v);
+  }
+  return out;
+}
 /** "Made from": the clip (a Wan row's, an upscale's source, a run's video input) with its name and the output's length,
  *  the photo (a swap's canvas, a carousel's), then Subject 1's face (params.references, else the job's) with the
- *  character's name. Nothing known → [] (the section is left out). */
+ *  character's name. Nothing known → [] (the section is left out). SB2: the files a model's own run was sent (a Studio
+ *  try, a Playground run: its `{ url, type }` entries and its plain web addresses — runMediaOf), and the original marked
+ *  (withOriginal: Side by side plays it). */
 export function sourcesOf(it: FeedItem): LbSource[] {
+  return withOriginal(it, listedSourcesOf(it));
+}
+
+/** SB2: the content the output was made from, marked `original` (compareSourceOf plays it): its run's (FeedItem.from — a
+ *  swap's picture to reproduce, a Carousel's picture of her, the reel) — that row when the list has its file, else a row
+ *  of its own first; a video made from a reel keeps its Clip (the reel as it was sent: a swap's first seconds). Else a
+ *  video's Clip, a swap's / carousel's Photo, the first Trending file of the output's kind. Nothing → the list as it is
+ *  (Side by side takes the first of the output's kind). Pure. */
+export function withOriginal(it: Pick<FeedItem, "video" | "from">, list: LbSource[]): LbSource[] {
+  const ofKind = (x: LbSource) => !!x.url && (it.video ? x.video === true : !x.video);
+  const mark = (i: number) => list.map((x, k) => (k === i ? { ...x, original: true as const } : x));
+  const f = it.from;
+  if (f) {
+    const clip = it.video && f.video ? list.findIndex((x) => x.label === "Clip" && ofKind(x)) : -1;
+    if (clip >= 0) return mark(clip);
+    const at = list.findIndex((x) => x.url === f.url);
+    if (at >= 0) return mark(at);
+    return [{ label: f.label, meta: f.meta, thumb: f.url, ...(f.video ? { video: true } : {}), url: f.url, original: true }, ...list];
+  }
+  let i = it.video ? list.findIndex((x) => x.label === "Clip" && ofKind(x)) : -1;
+  if (i < 0) i = list.findIndex((x) => x.label === "Photo" && ofKind(x));
+  if (i < 0) i = list.findIndex((x) => ofKind(x) && isTrendingFile(x.url));
+  return i >= 0 ? mark(i) : list;
+}
+
+function listedSourcesOf(it: FeedItem): LbSource[] {
   const j = it.job;
   const p = obj(j.params);
   const out: LbSource[] = [];
   const job = obj(p.job);
   const run = readRunParams(j.params);
   const clip = picOf(job.clip);
-  // a run's clip: the first { url, type: "video" } among its inputs (Wan's reference-to-video list)
-  const runClip = run ? Object.values(run.inputs).flatMap((v) => (Array.isArray(v) ? v : [v])).map(obj).find((v) => v.type === "video") : undefined;
+  // SB2: a model's own run (a Studio try, a Playground run, a step "run": no recipe around it) lists its plain web
+  // addresses too; a recipe's step lists only its { url, type } entries (a swap's depth map and her pictures are not
+  // what it was made from — its run's original is: withOriginal)
+  const stepKey = str(obj(p.workflow).key);
+  const media = run ? runMediaOf(run.inputs, !stepKey || stepKey === "run") : [];
+  // a run's clip: the first video among its inputs (Wan's reference-to-video list, MAGI-2's reference_videos)
+  const runClip = media.find((v) => v.type === "video");
   const clipUrl = clip.url || clipOf(j) || str(runClip?.url);
   if (clipUrl) {
     const name = clip.name || fileNameOf(clipUrl);
@@ -581,8 +677,7 @@ export function sourcesOf(it: FeedItem): LbSource[] {
   // a raw model-node row: the request's pictures in @-order — `run.inputs.refers[]` ({ url, type }) or any image list
   // among the inputs; the role is known only when the row carries params.references, else "Picture n"
   if (run) {
-    const lists = Object.values(run.inputs).filter(Array.isArray) as unknown[][];
-    const pics = lists.flatMap((l) => l.map(obj)).filter((v) => v.type === "image" && str(v.url));
+    const pics = media.filter((v) => v.type === "image");
     if (pics.length > 0) {
       const who = str(obj(p.run).characterName) || it.names[0] || "";
       const byUrl = new Map<string, string>();
