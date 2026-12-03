@@ -87,7 +87,7 @@ function LbPut({ item, slide }: { item: TrendingItem; slide: number }) {
   );
 }
 
-export default function TrendingSource({ studio, keep }: { studio: StudioKind; keep?: TrendingKeep }) {
+export default function TrendingSource({ studio, keep, character = null }: { studio: StudioKind; keep?: TrendingKeep; character?: { id: string; name: string } | null }) {
   const [qs, setQs] = useState(() => {
     let old: string | null = null;
     try {
@@ -125,8 +125,9 @@ export default function TrendingSource({ studio, keep }: { studio: StudioKind; k
       ),
       lbAction: (item, slide) => <LbPut key={`${item.id}#${slide}`} item={item} slide={slide} />,
       putAll: (picks) => void landAll(picks.map((p) => barItemOf(p.item, p.slide)).filter((x) => x !== null)),
+      character,
     }),
-    [landAll],
+    [landAll, character],
   );
   return (
     <div ref={box} className="sth">

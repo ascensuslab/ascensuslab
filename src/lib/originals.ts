@@ -20,6 +20,12 @@ const ID_RE = /^(?=.*[A-Za-z0-9])[A-Za-z0-9._:-]{1,200}$/;
 /** a Trending copy's key on our storage — the store's or a user's (lib/trending/copy.ts sharedItemKey / userKey) */
 const COPY_KEY_RE = /^https:\/\/storage\.[a-z0-9.-]+\/(?:trending\/[A-Za-z0-9_-]{1,80}|uploads\/[A-Za-z0-9_-]{1,80}\/trending)\/([A-Za-z0-9_-]{1,80})\/(\d{1,3})\.[A-Za-z0-9]{2,5}(?:[?#].*)?$/;
 
+/** an item id as our storage keys write it (lib/trending/copy.ts storageSegment: any character but A–Z a–z 0–9 _ - → "_",
+ *  80 at most) — a copy's key gives only this ("-100428:77" → "-100428_77"), so the counts match on it */
+export const segId = (id: string): string => id.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 80) || "x";
+/** a key in the counts: the id as storage writes it */
+const countKey = (o: Origin): string => `${segId(o.id)}#${o.n}`;
+
 /** an original's key: "<item id>#<n>", n 0-based (a reel: 0) */
 export const originKey = (o: Origin): string => `${o.id}#${o.n}`;
 /** a key read back; anything else → null */
@@ -72,16 +78,20 @@ export function originalsOf(...values: unknown[]): string[] {
 
 // ── the counts (the browser: every run of the account that names an original) ──
 
-export type UseRow = { id: string; at: string; originals: unknown };
+/** `character` = the run's character (params.characterId), null = none */
+export type UseRow = { id: string; at: string; originals: unknown; character?: string | null };
+/** every key and id in the counts is the stored form (segId) — look them up through runsOf */
 export type OriginalUses = {
-  /** "<id>#<n>" → its runs, newest first */
+  /** "<segId>#<n>" → its runs, newest first */
   byKey: ReadonlyMap<string, readonly string[]>;
   /** an item id → the runs that used any of its files, newest first */
   byItem: ReadonlyMap<string, readonly string[]>;
-  /** "<id>#<n>" → its newest use (ISO) */
+  /** OG2: a run → its character id (runs with one only) */
+  charOf: ReadonlyMap<string, string>;
+  /** "<segId>#<n>" → its newest use (ISO) */
   last: ReadonlyMap<string, string>;
 };
-export const NO_USES: OriginalUses = { byKey: new Map(), byItem: new Map(), last: new Map() };
+export const NO_USES: OriginalUses = { byKey: new Map(), byItem: new Map(), charOf: new Map(), last: new Map() };
 
 /** the rows (any order) → the uses. Pure. */
 export function usesOf(rows: readonly UseRow[]): OriginalUses {
@@ -89,28 +99,34 @@ export function usesOf(rows: readonly UseRow[]): OriginalUses {
   const byKey = new Map<string, string[]>();
   const byItem = new Map<string, string[]>();
   const last = new Map<string, string>();
+  const charOf = new Map<string, string>();
   for (const r of sorted) {
+    if (typeof r.character === "string" && r.character) charOf.set(r.id, r.character);
     if (!Array.isArray(r.originals)) continue;
     const items = new Set<string>();
     for (const k of r.originals) {
       const o = readOriginKey(k);
       if (!o) continue;
-      const key = originKey(o);
+      const key = countKey(o);
       const list = byKey.get(key) ?? [];
       if (!list.includes(r.id)) list.push(r.id);
       byKey.set(key, list);
       if (!last.has(key)) last.set(key, r.at);
-      items.add(o.id);
+      items.add(segId(o.id));
     }
     for (const id of items) byItem.set(id, [...(byItem.get(id) ?? []), r.id]);
   }
-  return { byKey, byItem, last };
+  return { byKey, byItem, charOf, last };
 }
 
 /** the runs that used a tile's original: a picture or a reel (n), or a whole post (n null — any of its pictures) */
-export const runsOf = (u: OriginalUses, id: string, n: number | null): readonly string[] => (n === null ? u.byItem.get(id) : u.byKey.get(originKey({ id, n }))) ?? [];
+export const runsOf = (u: OriginalUses, id: string, n: number | null): readonly string[] => (n === null ? u.byItem.get(segId(id)) : u.byKey.get(countKey({ id, n }))) ?? [];
 
-/** the originals used, newest use first (the All generations "By original" view) */
+/** OG2: of those runs, the ones made for this character (the Studio's "Done by <her>") */
+export const runsFor = (u: OriginalUses, runs: readonly string[], characterId: string | null | undefined): readonly string[] =>
+  characterId ? runs.filter((r) => u.charOf.get(r) === characterId) : [];
+
+/** the originals used, newest use first (the All generations "By original" view); `origin.id` is the stored form */
 export const usedOriginals = (u: OriginalUses): { key: string; origin: Origin; runs: number; last: string }[] =>
   [...u.byKey.entries()]
     .map(([key, runs]) => ({ key, origin: readOriginKey(key) as Origin, runs: runs.length, last: u.last.get(key) ?? "" }))

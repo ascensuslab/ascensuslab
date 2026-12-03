@@ -13,7 +13,7 @@ import { lightboxItemsOf, sectionsOf, type FeedItem, type FeedShape } from "@/co
 import { toast } from "@/components/ui/feedback";
 import VideoStill from "@/components/ui/VideoStill";
 import { stillOf } from "@/components/studio/play/source/trending/model";
-import { NO_USES, usedOriginals, type Origin } from "@/lib/originals";
+import { NO_USES, segId, usedOriginals, type Origin } from "@/lib/originals";
 import type { TrendingItem } from "@/lib/trending/types";
 import { useOriginalUses } from "./useOriginalUses";
 import { UsesBadge, originalLbItems, outputsOfRuns } from "./OriginalBox";
@@ -29,13 +29,14 @@ const COPY = {
 };
 const ITEMS_PAGE = 200;
 
+/** the items, keyed by their stored form (segId — the uses' ids) */
 async function readItems(ids: readonly string[]): Promise<Map<string, TrendingItem>> {
   const out = new Map<string, TrendingItem>();
   for (let i = 0; i < ids.length; i += ITEMS_PAGE) {
     const res = await fetch(`/api/originals?ids=${encodeURIComponent(ids.slice(i, i + ITEMS_PAGE).join(","))}`, { cache: "no-store" });
     const b = (await res.json().catch(() => null)) as { items?: TrendingItem[]; error?: string } | null;
     if (!res.ok || !b?.items) throw new Error(b?.error ?? `HTTP ${res.status}`);
-    for (const it of b.items) out.set(it.id, it);
+    for (const it of b.items) out.set(segId(it.id), it);
   }
   return out;
 }
