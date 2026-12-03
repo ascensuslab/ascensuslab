@@ -41,7 +41,6 @@ export const SAVED_COPY = {
   newFolder: "+ New folder",
   newFolderPlain: "New folder",
   newFolderField: "Folder name",
-  newFolderPicker: "New folder…",
   newSubfolder: "New subfolder",
   rename: "Rename",
   moveTo: "Move to…",
@@ -72,9 +71,6 @@ export const SAVED_COPY = {
   pickerMoveTitle: "Move to",
   pickerSearch: "Find a folder",
   already: "Already here",
-  /** SS3: the start folder (the Studio's "<her folder>/Generations") while it is not there yet */
-  homeNew: "New",
-  homeNewTip: "Not there yet: it is made when you save",
   savedTo: (path: string) => `Saved to ${path}`,
   /** the Feed's set bar after a save */
   savedN: (n: number, path: string) => `Saved ${n.toLocaleString("en-US")} to ${path}`,

@@ -7,6 +7,7 @@
 import { SAVED_COPY } from "@/lib/saved/model";
 import { TRASH_COPY } from "@/lib/saved/trashModel";
 import { Glyph } from "@/components/saved/SavePicker";
+import { RuleGlyph } from "@/components/trending/TrendingSelect";
 
 /** the download glyph — an arrow into a tray (drawn once, here) */
 export const DownloadGlyph = ({ size = 14 }: { size?: number }) => (
@@ -41,6 +42,7 @@ export function PhoneSetDownloadButton({ n, busy, label, onClick }: { n: number;
 export function SetSaveButton({ n, onClick }: { n: number; onClick: (r: DOMRect) => void }) {
   return (
     <button type="button" className="ln" aria-disabled={n === 0} title={SAVED_COPY.saveToTip} onClick={n ? (e) => onClick(e.currentTarget.getBoundingClientRect()) : undefined} data-set-save>
+      {Glyph.bookmark(13)}
       {SAVED_COPY.saveTo}
     </button>
   );
@@ -67,13 +69,16 @@ export function SetMoveButtons({ n, onMove, onRemove, removeLabel = SAVED_COPY.r
   return (
     <>
       <button type="button" className="ln" aria-disabled={n === 0} onClick={n ? (e) => onMove(e.currentTarget.getBoundingClientRect()) : undefined} data-set-move>
+        <RuleGlyph name="move" size={14} />
         {SAVED_COPY.moveTo}
       </button>
       <button type="button" className="ln" aria-disabled={n === 0} onClick={n ? onRemove : undefined} data-set-remove>
+        <RuleGlyph name="remove" size={14} />
         {removeLabel}
       </button>
       {onDownload && (
         <button type="button" className="ln" aria-disabled={dlOff} title={TRASH_COPY.downloadTip} onClick={dlOff ? undefined : onDownload} data-set-download>
+          <RuleGlyph name="download" size={14} />
           {busy ? TRASH_COPY.zipping : SAVED_COPY.download}
         </button>
       )}

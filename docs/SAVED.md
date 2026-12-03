@@ -216,7 +216,8 @@ toast); the Feed's set bar gets `Save to…` between Download and Move to Trash 
 the set's finished rows, then the toast `Saved {n} to Anna / best` · Open; Select mode stays on. The picker's head counts
 each kind (`2 outputs`), "Already here" counts both. History's lightbox: not in this slice. The picker (`src/components/saved/SavePicker.tsx`; desktop a popover on the
 popup glass, the phone a tall sheet): Find a folder, the tree with counts, "Already here" (a check) where every reel already
-sits, `New folder…` inline (nested under the highlighted folder), Save. No price anywhere. The For character of the
+sits, Save. **SP3 (2026-12-03):** the picker only lists folders that exist — no New folder in it and no suggested
+"Generations" row; folders are made in Saved. No price anywhere. The For character of the
 lightbox (or the set's shared one, else the page's Character) rides on the save. After a save: `Saved to Anna / walking
 reels · Open` in the rail (the set bar: a toast with Open), no navigation; the tile's bookmark shows at once ("Saved",
 "Saved in 2 folders"). **PI1:** on a post's slide (every slide of a carousel — a single photo too) the picker carries a
@@ -242,7 +243,7 @@ the toast.
   only — `src/app/api/saved/outputs/route.ts`; `store.findOutputs`, `SavedDb.rowIdsOfUrls`; `model.generationsPathOf`,
   `GENERATIONS_FOLDER`, `readGenerationsSaveBody`, `GENERATIONS_SAVE_MAX`.
 - The picker's start folder (any save may name one, `PickerMode` save `home`): `savedView.homeAtOf` (there → its id, else
-  the deepest folder that is + the names to make), `homeOpenOf`, `withHomeRow` (`HOME_ROW`); `SAVED_COPY.homeNew` "New".
+  the deepest folder that is), `homeOpenOf`. SP3: picked only when it exists; otherwise its branch opens with nothing picked.
 - The client: `useSaved.findSavedOutputs`; the Studio's `session/SaveTries.tsx` (`SaveButton`, `useSaveTries` → the picker
   on `<body>`; the toast "Saved to Isa / Generations" · Open).
 - Golden: `saved:golden` section (o).

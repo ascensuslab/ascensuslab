@@ -2,9 +2,9 @@
 
 // SS3 (2026-12-03 — the owner: "there should be a way to put [good outputs] into the saved … each model should have
 // … a generations folder"; then: "you should be able to save wherever you want to"): Save on a try (the output's header)
-// and on the picked ones (Sessions' set bar) opens the Feed's folder picker (SavePicker: Find a folder, the tree, New
-// folder…) on their files' rows, starting on their character's "<her folder>/Generations" (made on Save when it is not
-// there; docs/SAVED.md "Generations") — any folder can be picked instead. Pointers only, nothing copied, nothing spent.
+// and on the picked ones (Sessions' set bar) opens the Feed's folder picker (SavePicker: Find a folder, the tree) on
+// their files' rows, starting on their character's "<her folder>/Generations" when it is there (SP3: never made from the
+// picker; docs/SAVED.md "Generations") — any folder can be picked instead. Pointers only, nothing copied, nothing spent.
 // The toast says where, with Open.
 
 import { useState } from "react";

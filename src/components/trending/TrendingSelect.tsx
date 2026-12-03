@@ -69,9 +69,11 @@ export function SetBarFrame({ n, hidden, allN, none = TR_COPY.selectNone, sheetO
       {!sheetOpen && (
         <>
           <button type="button" className="ln" aria-disabled={allN === 0} onClick={allN ? onSelectAll : undefined} data-select-all>
+            <RuleGlyph name="selectAll" size={14} />
             {TR_COPY.selectAll(allN)}
           </button>
           <button type="button" className="ln" aria-disabled={n === 0} onClick={n ? onClear : undefined} data-clear>
+            <RuleGlyph name="clear" size={12} sw={2} />
             {TR_COPY.clear}
           </button>
           {children}
@@ -145,7 +147,7 @@ const RULE_ICONS = {
 } as const;
 export type RuleIcon = keyof typeof RULE_ICONS;
 
-function RuleGlyph({ name, size = 16, sw = 1.8 }: { name: RuleIcon; size?: number; sw?: number }) {
+export function RuleGlyph({ name, size = 16, sw = 1.8 }: { name: RuleIcon; size?: number; sw?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d={RULE_ICONS[name]} />
