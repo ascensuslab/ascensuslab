@@ -31,8 +31,8 @@ import { useScrollBack } from "../keep/useScrollBack";
 import TrendingSource from "./trending/TrendingSource";
 import { dropOfItem } from "./trending/model";
 import { useOriginalUses } from "@/components/originals/useOriginalUses";
-import { UsesBadge, useOriginalBox } from "@/components/originals/OriginalBox";
-import { runsOf } from "@/lib/originals";
+import { DoneTag, UsesBadge, useOriginalBox } from "@/components/originals/OriginalBox";
+import { runsFor, runsOf } from "@/lib/originals";
 import type { TrendingItem } from "@/lib/trending/types";
 import "./source.css";
 
@@ -136,7 +136,7 @@ const Hint = () => {
 };
 
 // ── Saved ──
-function SavedFeed({ keep }: { keep?: FeedKeep }) {
+function SavedFeed({ keep, her }: { keep?: FeedKeep; her: { id: string; name: string } | null }) {
   const tree = useSavedTree();
   const choices = useMemo(() => folderChoicesOf(tree.folders ?? []), [tree.folders]);
   const [picked, setPicked] = useState(keep?.start.folder ?? "");
@@ -191,7 +191,13 @@ function SavedFeed({ keep }: { keep?: FeedKeep }) {
             const len = x.t.kind === "video" ? reelLength(x.t.seconds) : null;
             const top = len ?? (x.t.slides && x.t.slides > 1 ? (x.key.endsWith(":") ? `${x.t.slides} slides` : `${x.t.slide + 1} of ${x.t.slides}`) : null);
             const runs = runsOf(uses, x.item.id, x.n);
-            const badge = <UsesBadge n={runs.length} onOpen={() => ogBox.open({ item: x.item, n: x.n, runs })} />;
+            const hers = her ? runsFor(uses, runs, her.id) : [];
+            const badge = (
+              <>
+                {her && <DoneTag name={her.name} n={hers.length} onOpen={() => ogBox.open({ item: x.item, n: x.n, runs: hers })} />}
+                <UsesBadge n={runs.length} onOpen={() => ogBox.open({ item: x.item, n: x.n, runs })} />
+              </>
+            );
             return <Tile key={x.key} k={`sv:${x.key}`} item={{ from: "trending", t: x.t }} still={x.still} video={x.video} top={top} label={x.t.kind === "video" ? `A saved reel${len ? `, ${len}` : ""}` : "A saved picture"} badge={badge} />;
           })}
         </Grid>
@@ -337,10 +343,12 @@ export default function SourcePane({ on, studio, characters, character, onPickHe
     scrollBack(box.current, scroll.current[on] ?? places?.[on] ?? 0);
     return scrollStop;
   }, [on, places, scrollBack, scrollStop]);
+  // OG2: the character picked — the Trending / Saved tiles she has outputs from say so
+  const her = useMemo(() => (character ? { id: character.id, name: character.name } : null), [character]);
   if (!seen.length) return null;
   const feed = (k: Feed) =>
-    k === "trending" ? <TrendingSource studio={studio} keep={keep} /> : k === "saved" ? (
-      <SavedFeed keep={keep} />
+    k === "trending" ? <TrendingSource studio={studio} keep={keep} character={her} /> : k === "saved" ? (
+      <SavedFeed keep={keep} her={her} />
     ) : k === "library" ? (
       <LibraryFeed characters={characters} character={character} />
     ) : (

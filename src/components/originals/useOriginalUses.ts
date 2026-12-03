@@ -32,14 +32,14 @@ async function readAll(): Promise<void> {
   for (let from = 0; from < MAX_ROWS; from += PAGE) {
     const { data, error } = await sb
       .from("workflow_runs")
-      .select("id, created_at, originals:params->originals")
+      .select("id, created_at, originals:params->originals, character:params->>characterId")
       .not("params->originals", "is", null)
       .is("parent_run_id", null)
       .order("created_at", { ascending: false })
       .range(from, from + PAGE - 1);
     if (error) throw new Error(error.message);
-    const page = (data ?? []) as unknown as { id: string; created_at: string; originals: unknown }[];
-    for (const r of page) got.push({ id: r.id, at: r.created_at, originals: r.originals });
+    const page = (data ?? []) as unknown as { id: string; created_at: string; originals: unknown; character: string | null }[];
+    for (const r of page) got.push({ id: r.id, at: r.created_at, originals: r.originals, character: r.character });
     if (page.length < PAGE) break;
   }
   rows.clear();
@@ -65,7 +65,7 @@ const subscribe = (l: () => void) => {
 const snapshot = () => uses;
 const serverSnapshot = () => NO_USES;
 
-type RunEvent = { id: string; created_at?: string; parent_run_id?: string | null; params?: { originals?: unknown } | null };
+type RunEvent = { id: string; created_at?: string; parent_run_id?: string | null; params?: { originals?: unknown; characterId?: unknown } | null };
 
 /** the uses (empty until read) */
 export function useOriginalUses(): OriginalUses {
@@ -87,7 +87,8 @@ export function useOriginalUses(): OriginalUses {
     (r) => {
       const o = r.params?.originals;
       if (r.parent_run_id || !Array.isArray(o) || rows.has(r.id)) return;
-      rows.set(r.id, { id: r.id, at: r.created_at ?? new Date().toISOString(), originals: o });
+      const character = typeof r.params?.characterId === "string" ? r.params.characterId : null;
+      rows.set(r.id, { id: r.id, at: r.created_at ?? new Date().toISOString(), originals: o, character });
       changed();
     },
     () => {},
