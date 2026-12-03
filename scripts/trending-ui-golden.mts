@@ -983,18 +983,20 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
     ["1 post from Saved", "carousel", "Open 1 in the Studio", "Opens Carousel with the post. The settings are set there, it shows its price, and nothing runs until you press Run.", "Carousel · 1 post"],
   ]);
   check("(r) the picked destination: kept when it can be picked; a greyed one (Seedance, a stale pick) → the set's default; outputs only → none, Open off", [
-    PM.destOf(s7, "wan"), PM.destOf(s7, "seedance"), PM.destOf(s7, "carousel"), PM.destOf(pm, "wan"), PM.destOf(outs, "wan"), PM.panelViewOf(outs, "saved", null).openLabel, PM.openHrefOf(outs, null, null, "saved"),
+    PM.destOf(s7, "wan"), PM.destOf(s7, "seedance"), PM.destOf(s7, "carousel"), PM.destOf(pm, "wan"), PM.destOf(outs, "wan"), PM.panelViewOf(outs, "saved", null).openLabel, PM.openHrefOf(outs, null, null),
   ], ["wan", "wan", "wan", "carousel", null, "Open in the Studio", null]);
 
   // §4.5 Open in the Studio
   // CB1 REPIN (2026-12-01): Carousel → the Image Studio's Carousel engine with the post's slides (the Carousels page was removed)
   // CB2 REPIN (2026-12-01): Carousel → the Image Studio's Character swap with the post's slides (swap first, then the Carousel)
   check("(r) §4.5 Open: Wan 3.0 → the reels in the set's order, for, src (the bulk); one reel → the single screen; Image → the first photo (its address); Carousel → the first post on the Image Studio's Character swap", [
-    PM.openHrefOf(PM.setShapeOf(reels(3)), "wan", "c-elena", "trending"), PM.openHrefOf(mix, "wan", "c-elena", "saved"), PM.openHrefOf(PM.setShapeOf(reels(1)), "wan", "c-elena", "trending"),
-    PM.openHrefOf(PM.setShapeOf(pics(2)), "image", "c-isa", "saved"), PM.openHrefOf(PM.setShapeOf(posts(2)), "carousel", null, "saved"), PM.openHrefOf(s7, "seedance", null, "trending"),
+    PM.openHrefOf(PM.setShapeOf(reels(3)), "wan", "c-elena"), PM.openHrefOf(mix, "wan", "c-elena"), PM.openHrefOf(PM.setShapeOf(reels(1)), "wan", "c-elena"),
+    PM.openHrefOf(PM.setShapeOf(pics(2)), "image", "c-isa"), PM.openHrefOf(PM.setShapeOf(posts(2)), "carousel", null), PM.openHrefOf(s7, "seedance", null),
   ], [
-    "/studio/wan?reels=-200%3A0,-200%3A1,-200%3A2&for=c-elena&src=trending", "/studio/wan?reels=-200%3A0,-200%3A1,-200%3A2,-200%3A3,-200%3A4&for=c-elena&src=saved", "/studio/wan?reel=-200%3A0&for=c-elena",
-    "/studio/image?photo=trending%3A-300%3A50%231&for=c-isa", "/studio/images?engine=character-swap&carousel=-300%3A0", null,
+    // OS2 REPIN (2026-12-03): the old /studio/wan · /studio/image screens are gone — reels → the Video Studio's Character swap,
+    // a photo → the Image Studio's Character swap with its post
+    "/studio/videos?engine=character-swap&reels=-200%3A0%2C-200%3A1%2C-200%3A2&for=c-elena", "/studio/videos?engine=character-swap&reels=-200%3A0%2C-200%3A1%2C-200%3A2%2C-200%3A3%2C-200%3A4&for=c-elena", "/studio/videos?engine=character-swap&reels=-200%3A0&for=c-elena",
+    "/studio/images?engine=character-swap&carousel=-300%3A50&for=c-isa", "/studio/images?engine=character-swap&carousel=-300%3A0", null,
   ]);
   check("(r) For's default (the Copy sheet's rule): a pick of ours → the shared For → the filter → the last used → the first", [
     PM.panelCharacterOf({ picked: "c-isa", forIds: ["c-elena"], hint: null, last: null, ids: ["c-elena", "c-isa"] }),
