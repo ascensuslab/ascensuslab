@@ -10,8 +10,10 @@ import { isOwnStorageUrl } from "@/lib/media";
 export type LbVariant = "feed" | "trending";
 
 /** A "Made from" row (44 px): a 28 px thumb, the label ("Clip", "Face") and its meta ("clip01.mp4 · 0:12").
- *  `url` = the ORIGINAL file — the row links to it full size in a new tab when set. */
-export type LbSource = { label: string; meta: string; thumb: string | null; video?: boolean; url?: string | null };
+ *  `url` = the ORIGINAL file — the row links to it full size in a new tab when set. `poster` = a video's still when its
+ *  own `<key>.poster.jpg` may not exist (SB1b: the Studio's reel → its Keyframe, a frame of it on our storage — a
+ *  Trending copy has no poster of its own, and the poster route refuses a key that is not the viewer's); absent = its own. */
+export type LbSource = { label: string; meta: string; thumb: string | null; video?: boolean; url?: string | null; poster?: string | null };
 /** An Info / Reel row (28 px): the label in --m-mute, the value on the right (≤ 160 px, ellipsis). */
 export type LbRow = {
   label: string;

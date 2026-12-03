@@ -614,6 +614,21 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
       vItems.filter((x) => x.id !== "Video").map((x) => [x.id, x.pair ?? null, x.sources.length])],
     [[["Original", "The reel it was made from", true, reelUrl]], true, reelUrl, true,
       [["Keyframe", null, 0], ["Depth map", null, 0], ["Swap", null, 0], ["Cut-out", null, 0], ["Her face", null, 0]]]);
+  const noKf = { ...vtReel, steps: (vtReel.steps as unknown as { key: string }[]).filter((x) => x.key !== "keyframe") } as unknown as typeof vtReel;
+  const noKfSrc = ol.stepItems(ol.videoSwapSteps(noKf), { no: 2, engine: "Character swap" }).find((x) => x.id === "Video")?.sources[0];
+  check("SB1b the reel's Made from thumb: its Keyframe as the still (a Trending copy has no poster of its own and the poster route refuses it — a console error per open); no Keyframe → its own, as before",
+    [vVideo.sources[0].poster, noKfSrc?.url === reelUrl, !!noKfSrc && "poster" in noKfSrc],
+    [`${S}/x/kf.png`, true, false]);
+  // SB1b: the Video Studio's live state names the video Character swap (modelLabel gave "" for its custom: id → the PUT's
+  // custom was "" → 400 "model or custom: the engine that is open." on every change; Claude's get_studio went stale)
+  {
+    const live = await import("@/lib/studio/live");
+    const playSrc = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
+    const base = { studio: "video", model: null, settings: {}, characterId: null, pics: [], leftOut: 0, prompt: "", template: null, tries: [] };
+    check("SB1b the live state: the video Character swap is named (StudioPlay engineLabel), so its PUT is taken; an empty custom is still refused",
+      [/isCharacterSwap\(id\) \? SWAP_NAME : isCharacterSwapVideo\(id\) \? SWAP_VIDEO_NAME :/.test(playSrc), live.readLiveState({ ...base, custom: "Character swap" }, Date.now()).ok, live.readLiveState({ ...base, custom: "" }, Date.now()).ok],
+      [true, true, false]);
+  }
   check("SB1 an old try without its reel: the Video alone (no Made from, no pair) — as before",
     [ol.stepItems(ol.videoSwapSteps(vt), { no: 2, engine: "Character swap" }).map((x) => [x.id, x.pair ?? null, x.sources.length]).find((x) => x[0] === "Video"),
       ol.stepItems(ol.videoSwapSteps({ ...vtReel, reel: "" }), { no: 2, engine: "Character swap" }).find((x) => x.id === "Video")?.pair ?? null],
