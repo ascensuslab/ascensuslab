@@ -1189,5 +1189,38 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   ], [true, true, true, true]);
 }
 
+// (p) the stylesheet travels with the picker (2026-12-03: the Studio's Save drew the picker bare — saved.css was imported
+// by some pages only, and a cold load of the Image / Video Studio, the Templates page or History had none): every page
+// whose static imports reach SavePicker (the tries' Save, the Lightbox's Save to…) loads saved.css somewhere in them
+{
+  const { readFileSync, existsSync, readdirSync, statSync } = await import("node:fs");
+  const { dirname, join, normalize } = await import("node:path");
+  const pages: string[] = [];
+  const walk = (d: string) => { for (const n of readdirSync(d)) { const f = join(d, n); if (statSync(f).isDirectory()) walk(f); else if (n === "page.tsx") pages.push(f); } };
+  walk("src/app");
+  const resolve = (from: string, spec: string): string | null => {
+    const base = spec.startsWith("@/") ? join("src", spec.slice(2)) : spec.startsWith(".") ? normalize(join(dirname(from), spec)) : null;
+    if (!base) return null;
+    for (const f of [base, `${base}.tsx`, `${base}.ts`, join(base, "index.tsx"), join(base, "index.ts")]) if (existsSync(f) && statSync(f).isFile()) return f;
+    return null;
+  };
+  const IMPORT_RE = /^\s*(?:import|export)\s+(?!type\s)(?:[^'";]*?\s+from\s+)?["']([^"']+)["']/gm;
+  const reach = (page: string) => {
+    const seen = new Set<string>(); const css = new Set<string>(); const todo = [page];
+    while (todo.length) {
+      const f = todo.pop()!; if (seen.has(f)) continue; seen.add(f);
+      for (const m of readFileSync(f, "utf8").matchAll(IMPORT_RE)) {
+        const spec = m[1];
+        if (spec.endsWith(".css")) { css.add(spec.replace(/^.*\/components\//, "")); continue; }
+        const to = resolve(f, spec); if (to && /\.(tsx?|mts)$/.test(to)) todo.push(to);
+      }
+    }
+    return { seen, css };
+  };
+  const opens = pages.map((p) => ({ p, ...reach(p) })).filter((r) => r.seen.has(join("src/components/saved/SavePicker.tsx")));
+  check("(p) every page that can open the picker loads saved.css (a cold load draws it styled)", opens.filter((r) => ![...r.css].some((c) => c.endsWith("saved/saved.css"))).map((r) => r.p), []);
+  check("(p) …and they are the pages expected (the Studio's three, History's three, Feed, Trending, Saved, a character, the old Studio modes)", opens.length >= 11, true);
+}
+
 console.log(`${pass}/${pass + fail} OK`);
 if (fail) process.exit(1);
