@@ -1955,7 +1955,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     si.get("r1"), si.has("r2"), si.get("r3"), savedInOf(new Map(), tree).size,
   ], [["Aria / Generations", "Picks"], false, ["Bella / Generations"], 0]);
   check("(sv) savedTagOf: the first path +N, the tooltip every path (+ the picker's line when it is a button)", [savedTagOf(["Aria / Generations", "Picks"]), savedTagOf(["Picks"], true).tip], [
-    { name: "Aria / Generations +1", date: "", tip: "Saved in\nAria / Generations\nPicks" }, "Saved in\nPicks\nClick to save it in another folder too",
+    { name: "Aria / Generations", date: "+1", tip: "Saved in\nAria / Generations\nPicks" }, "Saved in\nPicks\nClick to save it in another folder too",
   ]);
   const chars = [{ id: "c1", name: "Anna Lush" }];
   check("(sv) quickSaveHomeOf: her Generations (SS3's generationsPathOf), no character → Generations", [

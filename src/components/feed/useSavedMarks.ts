@@ -121,8 +121,9 @@ export function savedInOf(marks: SavedMarks, folders: readonly SavedFolderNode[]
 
 /** the tile's saved tag — the first path (+N more); the tooltip names every path (`again`: the tag opens the picker) */
 export function savedTagOf(paths: readonly string[], again = false): TileTagValue {
-  const more = paths.length > 1 ? ` +${paths.length - 1}` : "";
-  return { name: `${paths[0] ?? ""}${more}`, date: "", tip: `${SAVED_MARK_COPY.savedIn}\n${paths.join("\n")}${again ? `\n${SAVED_MARK_COPY.again}` : ""}` };
+  // the "+N" in the tag's fixed part: a long path's ellipsis never hides that there are more
+  const more = paths.length > 1 ? `+${paths.length - 1}` : "";
+  return { name: paths[0] ?? "", date: more, tip: `${SAVED_MARK_COPY.savedIn}\n${paths.join("\n")}${again ? `\n${SAVED_MARK_COPY.again}` : ""}` };
 }
 
 /** the quick save's start folder (see the header): the output's character → "<her folder>/Generations", else
