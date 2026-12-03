@@ -9,6 +9,7 @@
 //   The foot            Instructions = the template Neon is told (the helper templates; Templates edits them), Settings
 //                       folded (Quality, Shape), Stop before generating, Tries, Generate with the press's price
 
+import { PICTURE_READER_NAME } from "@/lib/llm-models";
 import { useState } from "react";
 import { Icon, Seg } from "@/components/blueprints/bits";
 import { TRIES, type StudioPic } from "@/lib/studio/play";
@@ -115,7 +116,7 @@ export function DescribeBlock({ d, ready, refsOver, clothingOver, incoming, onAd
       key: "originals",
       title: bulk ? `To describe · ${countOf(items.length, "picture")}` : "To describe",
       bulk,
-      note: bulk ? "one run each · clothing optional per picture" : "Neon describes it · Seedream never sees it · clothing optional",
+      note: bulk ? "one run each · clothing optional per picture" : "DeepSeek describes it · Seedream never sees it · clothing optional",
       place: SWAP_PLACE,
       slots: originals,
     },
@@ -143,17 +144,17 @@ export function DescribeFoot({ d, tries, onTries, helper, herName, onGenerate }:
   const s = d.settings;
   return (
     <div className="bp-foot st-foot st-s3 cs-foot dg-foot" aria-label="Instructions, settings, tries and Generate">
-      <div className="cs-match dg-tpl" title="What Gemini 4 Neon is told when it describes the original">
+      <div className="cs-match dg-tpl" title={`What ${PICTURE_READER_NAME} is told when it describes the original`}>
         <span className="l">Instructions</span>
         <NeonTemplateMenu pickOnly value={s.template.name} onPick={(t) => d.setSettings((x) => pickTemplate(x, t ? { id: t.id, name: t.name } : null))} />
         {helper ? (
-          <button type="button" className="bp-hbtn" onClick={() => setEditing(true)} title="See, edit or add the instructions Neon is told">
+          <button type="button" className="bp-hbtn" onClick={() => setEditing(true)} title="See, edit or add the instructions DeepSeek is told">
             Templates
           </button>
         ) : null}
       </div>
       {/* DG5: its own row (beside the template it pushed Templates past the bar's edge) */}
-      <TickBox on={s.neonRefs} onChange={(v) => d.setSettings((x) => ({ ...x, neonRefs: v }))} label="Neon sees the references" />
+      <TickBox on={s.neonRefs} onChange={(v) => d.setSettings((x) => ({ ...x, neonRefs: v }))} label="DeepSeek sees the references" />
       <SizeSettings value={s} qualities={d.qualities} onChange={(v) => d.setSettings((x) => ({ ...x, ...v }))} />
       <TickBox on={s.stop} onChange={(v) => d.setSettings((x) => ({ ...x, stop: v }))} label="Stop before generating" />
       <div className="st-gen">

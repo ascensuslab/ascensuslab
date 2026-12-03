@@ -14,6 +14,12 @@ import { NEON_MOTION, NEON_SCENE } from "@/lib/reels/prompts";
 import type { StepSpec, WorkflowDefinition } from "@/lib/workflows/types";
 
 export const REEL_NEON = "google/gemini-4-neon";
+/** PR1 (2026-12-03, the owner: "make the whole engine unavailable … ppl can still do videos normally with other
+ *  models"): the recipes that need Neon to WATCH a reel — this one and the Video Studio's Character swap — are off for
+ *  Neon's cost (no other model on OpenRouter reads video as well for less). Set to null to turn them back on. While
+ *  set: the Video Studio lists Character swap as unavailable and moves a page off it, its route refuses a new run, and
+ *  both recipes refuse to run (a continued, retried or paused run included), so nothing calls Neon on a video. */
+export const NEON_VIDEO_OFF: string | null = "Unavailable for now: it needs Gemini 4 Neon to watch the reel, which is switched off for its cost. Make videos with the other video models.";
 export const REEL_DEPTH = "depth-anything/depth-anything-v2/depth-estimation";
 export const REEL_SWAP = "bytedance/seedream-v5.5/edit";
 export const REEL_CUTOUT = "bria/rmbg-2.0/remove-background";

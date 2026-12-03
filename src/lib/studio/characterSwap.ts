@@ -23,6 +23,7 @@ import { SWAP_MODEL, SWAP_NEON } from "@/lib/characterSwap/definition";
 import { swapBodyRefs } from "@/lib/characterSwap/herBody";
 import type { StoredLook } from "@/lib/characterSwap/look";
 import { MATCHES, MATCH_DEFAULT, MATCH_WORDS, USER_MESSAGE, neonFields, neonSystem, readMatch, type SwapMatch } from "@/lib/characterSwap/templates";
+import { PICTURE_READER_NAME, PICTURE_READER_USD, readerNameOf } from "@/lib/llm-models";
 import { imageClassOf } from "@/lib/models/sizeClass";
 import { nearestShape, ratioOf, shapeOf, usedPictures, type StudioDraft, type StudioPic, type StudioStamp, type StudioValue } from "@/lib/studio/play";
 import type { RunView, StepView, WorkflowDefinition } from "@/lib/workflows/types";
@@ -44,7 +45,7 @@ export const isCharacterSwap = (id: string | null | undefined): boolean => id ==
 // ── prices (README 10: one Neon call ≈ $0.05, Depth Anything V2 $0.002, Seedream 5.5 Edit as sent $0.054 — the
 // carousel test of 2026-11-30 paid $0.0626, $0.002 and $0.0536; SAM 3 $0.0055 a picture, the catalog's list price, as
 // room-batch15 paid; the room-only map is made on the worker, free). Neon is paid by the word: a sum with it is "≈". ──
-export const SWAP_PRICES = { neon: 0.05, depth: 0.002, sam: 0.0055, swap: 0.054 } as const;
+export const SWAP_PRICES = { neon: PICTURE_READER_USD, depth: 0.002, sam: 0.0055, swap: 0.054 } as const;
 /** one run: Neon, the depth map (and, for Body match, SAM 3) once, the swap per try. Pure. */
 export const swapPressUsd = (tries: number, match: SwapMatch = MATCH_DEFAULT): number =>
   SWAP_PRICES.neon + SWAP_PRICES.depth + (match === "body" ? SWAP_PRICES.sam : 0) + Math.max(1, tries) * SWAP_PRICES.swap;
@@ -277,6 +278,8 @@ export type SwapTryView = {
   /** DG1: "describe" = a Describe & generate try (no depth map: Neon's words are the prompt, her references the pictures) */
   kind: "swap" | "describe";
   match: SwapMatch;
+  /** PR1: the name of the model that wrote (or will write) the meta prompt: DeepSeek V4.1 Flash, Gemini 4 Neon before */
+  reader: string;
   steps: SwapStep[];
   /** what the try cost: the shared steps + this try's swap */
   total: number;
@@ -380,7 +383,8 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
   const templated = typeof inputs.match === "string";
   const described = !!opts.describe;
   const names = described ? { ...NAMES, ...DESCRIBE_NAMES } : NAMES;
-  const neonName = described ? `Gemini 4 Neon · ${s(inputs.templateName) || "Instructions"}` : templated ? `Gemini 4 Neon · ${MATCH_WORDS[match].name}` : "Gemini 4 Neon";
+  const reader = readerNameOf(isObjV(describe?.inputs) ? describe.inputs.model : null);
+  const neonName = described ? `${reader} · ${s(inputs.templateName) || "Instructions"}` : templated ? `${reader} · ${MATCH_WORDS[match].name}` : reader;
   const noLook = templated && !isObjV(inputs.look) && !promptGiven;
 
   const steps: SwapStep[] = [
@@ -420,6 +424,7 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
     status,
     kind: described ? "describe" : "swap",
     match,
+    reader,
     steps,
     total: depthUsd + maskUsd + neonUsd + swapUsd,
     progress,
@@ -539,7 +544,7 @@ export function writeAgainAskedDefinition(asked: string, place: string, system: 
     name: `${SWAP_NAME} · Meta prompt`,
     version: 1,
     inputs: [],
-    steps: [{ key: "run", kind: "llm", title: "LLM · Gemini 4 Neon", with: { model: SWAP_NEON, ...(system?.trim() ? { system } : {}), parts: [{ text: asked }, { file: place, kind: "image" }], reasoning: true }, retry: { on: "transient", times: 1 }, timeoutS: 300 }],
+    steps: [{ key: "run", kind: "llm", title: `LLM · ${PICTURE_READER_NAME}`, with: { model: SWAP_NEON, ...(system?.trim() ? { system } : {}), parts: [{ text: asked }, { file: place, kind: "image" }], reasoning: true }, retry: { on: "transient", times: 1 }, timeoutS: 300 }],
     outputs: [{ key: "text", from: "$steps.run.outputs.text" }],
   };
 }
@@ -550,8 +555,9 @@ export function writeAgainAskedDefinition(asked: string, place: string, system: 
  *  picked on Neon's paragraph, CSW3's menu) replaces only what Neon is asked — the text part; the match's system prompt,
  *  its pictures and its settings stay, so a Body match still writes HER body. MP1 (2026-12-02, "Write with this"): the
  *  meta prompt edited on the try — `system` replaces the instructions (null = as sent; empty = none); the pictures stay.
- *  Pure. */
-export function writeAgainDefinition(neon: Record<string, unknown>, asked: string | null = null, system: string | null = null): WorkflowDefinition {
+ *  PR1: always on today's picture reader (a try written by Neon is written again by DeepSeek). Pure. */
+export function writeAgainDefinition(sent: Record<string, unknown>, asked: string | null = null, system: string | null = null): WorkflowDefinition {
+  const neon: Record<string, unknown> = { ...sent, model: SWAP_NEON };
   const parts = Array.isArray(neon.parts) ? neon.parts : [];
   const asks = asked?.trim() ? { ...neon, parts: [...parts.filter((x) => !(isObjV(x) && typeof x.text === "string")), { text: asked }] } : { ...neon };
   const call = system === null ? asks : system.trim() ? { ...asks, system } : Object.fromEntries(Object.entries(asks).filter(([k]) => k !== "system"));
@@ -559,7 +565,7 @@ export function writeAgainDefinition(neon: Record<string, unknown>, asked: strin
     name: `${SWAP_NAME} · Meta prompt`,
     version: 1,
     inputs: [],
-    steps: [{ key: "run", kind: "llm", title: "LLM · Gemini 4 Neon", with: call, retry: { on: "transient", times: 1 }, timeoutS: 300 }],
+    steps: [{ key: "run", kind: "llm", title: `LLM · ${PICTURE_READER_NAME}`, with: call, retry: { on: "transient", times: 1 }, timeoutS: 300 }],
     outputs: [{ key: "text", from: "$steps.run.outputs.text" }],
   };
 }

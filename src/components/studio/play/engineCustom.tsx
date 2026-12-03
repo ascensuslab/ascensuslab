@@ -14,6 +14,8 @@
 // runs (the read, ≈ $0.004, then one Nano Banana 2 edit per slide) and what goes in (a picture of her: a Character swap
 // result or one of her pictures). CB1's Carousel (one swap per slide) is gone.
 
+import { PICTURE_READER_NAME } from "@/lib/llm-models";
+import { NEON_VIDEO_OFF } from "@/lib/reels/definition";
 import type { ReactNode } from "react";
 import { BrandMark } from "@/components/shell/BrandMark";
 import { CAROUSEL_ENGINE, CAROUSEL_NAME, CHARACTER_SWAP, SWAP_NAME, SWAP_PRICES, swapPressUsd, usd } from "@/lib/studio/characterSwap";
@@ -29,7 +31,8 @@ import { Icon } from "@/components/blueprints/bits";
 import { ToolIcon } from "./toolIcons";
 
 export type EngineKindOf = "image" | "video";
-export type ExtraRow = { id: string; name: string; tag: string; price: string; icon: ReactNode; custom: boolean; ready: boolean; why?: string };
+/** `chip`: what a row that is not ready says ("Soon" when none) */
+export type ExtraRow = { id: string; name: string; tag: string; price: string; icon: ReactNode; custom: boolean; ready: boolean; why?: string; chip?: string };
 
 /** the icon slot of a menu row (the provider marks' tile): the app's mark on black, or a tool's line icon */
 export function ExtraMark({ row, size = 24 }: { row: Pick<ExtraRow, "custom" | "icon">; size?: number }) {
@@ -52,7 +55,11 @@ export const customRows = (kind: EngineKindOf): ExtraRow[] =>
         // DG1: Describe & generate, after the Carousel
         { id: DESCRIBE_ENGINE, name: DESCRIBE_NAME, tag: DESCRIBE_WORDS.tag, price: `≈ ${usd(describePressUsd(1))}`, icon: null, custom: true, ready: true },
       ]
-    : [{ id: CHARACTER_SWAP_VIDEO, name: SWAP_NAME, tag: "Her, in your reel", price: "≈ $1.60 an 11 s reel", icon: null, custom: true, ready: true }];
+    : [{
+        id: CHARACTER_SWAP_VIDEO, name: SWAP_NAME, tag: "Her, in your reel", price: "≈ $1.60 an 11 s reel", icon: null, custom: true,
+        // PR1: off while Neon may not watch reels (the other video models stay)
+        ...(NEON_VIDEO_OFF ? { ready: false, why: NEON_VIDEO_OFF, chip: "Unavailable" } : { ready: true }),
+      }];
 /** Tools: picks of the Image Studio (CSW3); in the Video Studio listed, not pickable, with the chip "Image Studio" */
 export const toolRows = (kind: EngineKindOf = "image"): ExtraRow[] => {
   const ready = kind === "image";
@@ -85,7 +92,7 @@ export function ExtraRowView({ row, on, onPick }: { row: ExtraRow; on: boolean; 
         <span className="vp-chips">
           <span className="md">{row.tag}</span>
           <span className="vp-chip price">{row.price}</span>
-          {row.ready ? null : <span className="vp-chip">{row.why === TOOLS_WHERE ? "Image Studio" : "Soon"}</span>}
+          {row.ready ? null : <span className="vp-chip">{row.why === TOOLS_WHERE ? "Image Studio" : (row.chip ?? "Soon")}</span>}
         </span>
       </span>
       <span className="ck">{on ? Icon.check(13) : null}</span>
@@ -98,7 +105,7 @@ const STEPS: Record<EngineKindOf, { icon: ReactNode; name: string; model: string
     { icon: ToolIcon.depth(14), name: "Depth map", model: "Depth Anything V2", price: usd(SWAP_PRICES.depth) },
     // CSW6: Body match (the default) adds the room-only depth map
     { icon: ToolIcon.depth(14), name: "Room only (Body match)", model: "SAM 3", price: usd(SWAP_PRICES.sam) },
-    { icon: Icon.spark(13), name: "Meta prompt", model: "Gemini 4 Neon", price: `≈ ${usd(SWAP_PRICES.neon)}` },
+    { icon: Icon.spark(13), name: "Meta prompt", model: PICTURE_READER_NAME, price: `≈ ${usd(SWAP_PRICES.neon)}` },
     { icon: ToolIcon.swap(14), name: "Swap", model: "Seedream 5.5 Edit", price: usd(SWAP_PRICES.swap) },
   ],
   video: [
@@ -233,7 +240,7 @@ export function DescribeDetail() {
       </div>
       <p className="vp-note cb-in">{DESCRIBE_WORDS.pane}</p>
       <div className="bp-mgrp">One press runs</div>
-      {row(Icon.spark(13), "Meta prompt · describes the original", "Gemini 4 Neon", `≈ ${usd(DESCRIBE_PRICES.neon)}`)}
+      {row(Icon.spark(13), "Meta prompt · describes the original", PICTURE_READER_NAME, `≈ ${usd(DESCRIBE_PRICES.neon)}`)}
       {row(Icon.image(14), "Generate · her references and that prompt", "Seedream 5.5 Edit", `${usd(DESCRIBE_PRICES.make)} a try`)}
       <p className="vp-note">Every step stays in the try. Change the instructions, the prompt or her references there, and generate again.</p>
     </>

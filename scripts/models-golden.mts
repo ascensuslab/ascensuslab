@@ -543,12 +543,12 @@ const snapIds = new Set(snapshot.models.map((m) => m.id));
   const all = uni.listUnified({ all: true });
   const listable = llmSnap.models.filter((m) => !m.imageOutput && m.modalities.output.includes("text")).length;
   // MS1 (2026-11-29): the media count is the live snapshot's (the daily models-sync Action adds models); was 507 + 375 + 1 = 883
-  check(`E listUnified({ all }): the snapshot's ${snapshot.models.length} + every listable chat model (375 — the 385 less the 10 that make pictures) + 1 = ${snapshot.models.length + 376}`,
-    all.length === snapshot.models.length + 375 + 1 && listable === 375 && llmSnap.models.length === 385 && all.filter((e) => e.kind === "llm").length === listLlmModels({ all: true }).length, `${all.length} (${listable})`);
+  check(`E listUnified({ all }): the snapshot's ${snapshot.models.length} + every listable chat model (377 — the 387 less the 10 that make pictures) + 1 = ${snapshot.models.length + 378}`,
+    all.length === snapshot.models.length + 377 + 1 && listable === 377 && llmSnap.models.length === 387 && all.filter((e) => e.kind === "llm").length === listLlmModels({ all: true }).length, `${all.length} (${listable})`);
   check("E the keys are unique across the providers (a media id · llm:<id> · worker:<id>)", new Set(all.map((e) => e.id)).size === all.length);
   check("E every row carries its provider = providerOfKey(its key)", all.every((e) => !!e.provider && e.provider === providerOfKey(e.id)), all.filter((e) => e.provider !== providerOfKey(e.id)).slice(0, 3).map((e) => e.id).join(", "));
-  check("E providers: openrouter → the 7 (all → 375) · runpod → 1 · atlas → listCatalog · \"all\" = absent",
-    uni.listUnified({ providers: ["openrouter"] }).length === 7 && uni.listUnified({ providers: ["openrouter"], all: true }).length === 375 &&
+  check("E providers: openrouter → the 7 (all → 377) · runpod → 1 · atlas → listCatalog · \"all\" = absent",
+    uni.listUnified({ providers: ["openrouter"] }).length === 7 && uni.listUnified({ providers: ["openrouter"], all: true }).length === 377 &&
       uni.listUnified({ providers: ["runpod"] }).length === 1 && eq(uni.listUnified({ providers: ["atlas"] }).map((e) => e.id), media.map((e) => e.id)) &&
       uni.listUnified({ providers: "all" }).length === def.length);
   check("E kind: llm → the chat models only · gpu → the worker · video → media videos only · tools → the media task",

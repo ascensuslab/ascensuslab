@@ -19,6 +19,7 @@
 //   prompt · Result, large and editable; Write with this after the meta prompt changed); Swap's prompt is on the stage
 //   behind Picture | Prompt. The side column holds the step rows.
 
+import { NEON_VIDEO_OFF } from "@/lib/reels/definition";
 import { TileMarks } from "../session/TileMarks";
 import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { DownloadButton, Icon, Seg } from "@/components/blueprints/bits";
@@ -201,7 +202,9 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
     (!!t.wan && edit.wanPrompt !== undefined && edit.wanPrompt.trim() !== t.wan.prompt.trim()) ||
     (edit.wanRefs !== undefined && JSON.stringify(edit.wanRefs) !== JSON.stringify(t.sent.map((x) => ({ url: x.url, type: x.kind }))));
   const waits = t.status === "pick";
-  const next = running || waits ? null : videoNext(t, edit);
+  // PR1: while the engine is off (NEON_VIDEO_OFF) an old try is there to look at; nothing on it runs again
+  const nextOf = (e: VideoEdit) => (NEON_VIDEO_OFF ? null : videoNext(t, e));
+  const next = running || waits ? null : nextOf(edit);
   const reset = () => (setEdit({}), mp.setMeta({}), mo.setMeta({}), setPromptTpl(null));
 
   const go = async (n: VideoNext | null) => {
@@ -390,14 +393,14 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
     } else if (innerPick === "swap" && t.inner.result && !running && !waits) {
       // SA1 (12-02, the owner: "how can I remake the swap?"): one click, the same pictures and prompt, a new take; the
       // cut-out runs after it (and the video, once one was made)
-      const sa = videoNext(t, { swapAgain: true });
+      const sa = nextOf({ swapAgain: true });
       below = sa ? <div className="st-infosec">{button(sa, false)}</div> : null;
     } else if (innerPick === "room") {
       below = <div className="st-infosec">{mapPick("body", t.inner.steps.find((x) => x.key === "room")?.url)}</div>;
     }
   } else if (pick === "cutout") {
     // SA1: a plain redo beside the step (a model or SAM 3's words changed → the Next row says what runs)
-    const cutAgain = t.cutout && !running && !waits && !differs ? videoNext(t, { cutoutAgain: true }) : null;
+    const cutAgain = t.cutout && !running && !waits && !differs ? nextOf({ cutoutAgain: true }) : null;
     below = (
       <div className="st-infosec">
         {cutAgain ? button(cutAgain, false) : null}
@@ -474,7 +477,7 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
 
   // ── the Next row ──
   // SA1: Swap again (the same pictures and prompt, a new take) on the rows a try stops at
-  const againSwap = t.inner.result && (t.status === "stopped") ? videoNext(t, { swapAgain: true }) : null;
+  const againSwap = t.inner.result && (t.status === "stopped") ? nextOf({ swapAgain: true }) : null;
   let nextRow = null;
   if (waits) {
     nextRow = (
@@ -511,7 +514,7 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
       </div>
     );
   } else if (next && t.status === "stopped") {
-    const againCut = videoNext(t, { cutoutAgain: true });
+    const againCut = nextOf({ cutoutAgain: true });
     nextRow = (
       <div className="ft st-next cs-next">
         <span className="cs-what csv-what">

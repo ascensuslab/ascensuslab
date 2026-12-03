@@ -22,6 +22,7 @@ import {
   SWAP_VIDEO_CUTOUTS, SWAP_VIDEO_GATE, SWAP_VIDEO_MAX_SECONDS, SWAP_VIDEO_NEON, SWAP_VIDEO_SIZE, SWAP_VIDEO_SLUG, SWAP_VIDEO_VERSION, SWAP_VIDEO_VIDEO, VIDEO_MATCH_DEFAULT, isCutoutKey,
 } from "@/lib/characterSwap/videoDefinition";
 import { SWAP_DEPTH, SWAP_MODEL, SWAP_SAM } from "@/lib/characterSwap/definition";
+import { NEON_VIDEO_OFF } from "@/lib/reels/definition";
 import { neonFields, readMatch, samFields } from "@/lib/characterSwap/templates";
 import { paragraphOf, promptOf, swapCheck } from "./characterSwap";
 import { motionCheck, sceneCheck } from "./reel";
@@ -76,6 +77,8 @@ export const characterSwapVideo: Recipe = {
   finals: ["video"],
   // its ffmpeg steps re-encode the whole reel, as the reel recipe's do: 1 GB (RL1b)
   machine: "small-2x",
+  // PR1: off while Neon may not watch reels (src/lib/reels/definition.ts)
+  off: () => NEON_VIDEO_OFF,
   async run({ input, node, code, map, skip, outline }) {
     const look = readLook(input("look"));
     // VM1: version 2 makes both maps and runs the picture swap's templates; version 1 (no mask / room step) the reel's words

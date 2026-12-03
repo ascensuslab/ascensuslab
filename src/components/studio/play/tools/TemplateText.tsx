@@ -20,7 +20,7 @@ export function helperGrammar(refs: readonly NumberedPic[], look: { name: string
     re: HELPER_TOKEN_RE,
     token: tokenOf,
     paint: (c, token) => {
-      if (token === "{{look}}") return paintChip(c, `${look.name}'s look`, look.thumb, { look: true }, `Her look, as Neon writes her in: “${look.words}” · click to change it`);
+      if (token === "{{look}}") return paintChip(c, `${look.name}'s look`, look.thumb, { look: true }, `Her look, as the model writes her in: “${look.words}” · click to change it`);
       if (token === "{{note}}") return paintChip(c, note.trim() || "+ your note", null, { note: true, empty: !note.trim() }, note.trim() ? "Your note · click to change it" : "Your note: the one thing you write · click to write it");
       const n = token.slice(1);
       const r = refs.find((x) => x.n === n);
@@ -52,7 +52,7 @@ export default function TemplateText({ value, onChange, refs, look, note, onLook
       paintKey={grammar}
       items={items}
       extra={{ label: "Add a picture", onPick: onAddPicture }}
-      placeholder="Pick a template, or write what Neon should do. @1 is the first picture, {{look}} her look, {{note}} your note."
+      placeholder="Pick a template, or write what the model should do. @1 is the first picture, {{look}} her look, {{note}} your note."
       label="Template"
       className={`hb-ttext${short ? " short" : ""}`}
       onChipClick={(t) => (t === "{{look}}" ? onLook() : t === "{{note}}" ? onNote() : undefined)}

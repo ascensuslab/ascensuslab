@@ -21,7 +21,7 @@
 //      the match and Aria's-look note, running / failed / reused, the progress, what Neon saw
 //   C  a changed step: the Next row's words and price, what Swap again reuses (mask and room-only map too), Try it again,
 //      the marked words, Write again sends Neon's call as it was
-//   P  prices and sizes: Body ≈ $0.11 · $0.17 · $0.27, Pose ≈ $0.11 · $0.16 · $0.27; Seedream's size per quality and shape
+//   P  prices and sizes: Body ≈ $0.065 · $0.12 · $0.23, Pose ≈ $0.059 · $0.11 · $0.22 (PR1); Seedream's size per quality and shape
 //   S  the page's seams: a swap try opens again as Character swap with its picture, her and settings (match too); the
 //      route opens with the session gate and has its Activity words; the Studio drops the numbered headings and the
 //      line under the prompt; the character settings writer keeps, checks and clears her look
@@ -95,7 +95,7 @@ for (const s of wf.definition.steps) {
 const stepOf = (k: string) => wf.definition.steps.find((s) => s.key === k);
 const modelOf = (k: string) => stepOf(k)?.with.model;
 ok(modelOf("describe") === SWAP_NEON && modelOf("depth") === SWAP_DEPTH && modelOf("mask") === SWAP_SAM && modelOf("swaps") === SWAP_MODEL, "O Neon, Depth Anything V2, SAM 3, Seedream 5.5 Edit");
-ok(SWAP_NEON === "google/gemini-4-neon" && SWAP_MODEL === "bytedance/seedream-v5.5/edit" && SWAP_SAM === "meta/sam-3/image-segmentation", "O the models' ids");
+ok(SWAP_NEON === "deepseek/deepseek-v4.1-flash-1017" && SWAP_MODEL === "bytedance/seedream-v5.5/edit" && SWAP_SAM === "meta/sam-3/image-segmentation", "O the models' ids");
 ok(stepOf("room")?.kind === "media" && stepOf("room")?.with.op === "room" && (MEDIA_OPS as readonly string[]).includes("room"), "O Room only = the media node's room op");
 ok(wf.definition.inputs.find((i) => i.key === "match")?.default === "pose" && MATCH_DEFAULT === "pose", "O Match defaults to Pose (MD1, 12-02)");
 
@@ -317,7 +317,7 @@ const t1 = swapTryOf(run("done", doneSteps), 1, place);
 ok(t1.status === "done" && t1.result === "S1" && t1.progress === 1 && t1.match === "body", "V a finished Body match try");
 ok(t1.steps.map((x) => x.name).join(" · ") === "To reproduce · Depth map · Room only · Meta prompt · Swap", `V the five steps: ${t1.steps.map((x) => x.name).join(" · ")}`);
 ok(t1.steps[0].line === "A frame from Trending" && t1.steps[1].line === "Depth Anything V2 · $0.002" && t1.steps[2].line === "SAM 3 · $0.0055" && t1.steps[2].url === "R" && t1.steps[4].line === "Seedream 5.5 Edit · $0.054", `V the lines: ${t1.steps.map((x) => x.line).join(" | ")}`);
-ok(t1.steps[3].line === "Gemini 4 Neon · Body match · ≈ $0.054" && t1.steps[3].note === NO_LOOK_NOTE && NO_LOOK_NOTE === "(No look words: set hers on her page)", `V Neon's line: ${t1.steps[3].line} / ${t1.steps[3].note}`);
+ok(t1.steps[3].line === "DeepSeek V4.1 Flash · Body match · ≈ $0.054" && t1.steps[3].note === NO_LOOK_NOTE && NO_LOOK_NOTE === "(No look words: set hers on her page)", `V Neon's line: ${t1.steps[3].line} / ${t1.steps[3].note}`);
 ok(Math.abs(t1.total - (0.002 + 0.0055 + 0.0536 + 0.0536)) < 1e-9 && usd(t1.total) === "$0.11", "V the total");
 ok(JSON.stringify(t1.sent) === JSON.stringify(["R", "F", "B1", "B2"]) && t1.prompt === "PROMPT" && t1.asked === USER_MESSAGE && t1.system === neonSystem("body") && t1.mask === "M", "V what was sent and asked");
 ok(JSON.stringify(t1.neonSaw) === JSON.stringify([place.url, "B1", "B2"]) && t1.neon === sentNeon, "V the pictures Neon saw; its call as sent");
@@ -330,13 +330,15 @@ ok(JSON.stringify(running.sent) === JSON.stringify(["", "F", "B1", "B2"]), "V ru
 const samFail = swapTryOf({ ...run("failed", [sv({ key: "depth", status: "done", outputs: { url: "D" } }), sv({ key: "mask", status: "failed", error: "No object matched." })]), error: "No object matched." }, 1, place);
 ok(samFail.failed?.step.key === "room" && samFail.steps[2].line === "No object matched.", "V SAM 3 failed: Room only, with its words");
 const reused = swapTryOf(run("running", [sv({ key: "depth", status: "skipped" }), sv({ key: "mask", status: "skipped" }), sv({ key: "room", status: "skipped" }), sv({ key: "describe", status: "skipped" })], { ...again.inputs }), 1, place);
-ok(reused.steps[1].state === "reused" && reused.steps[1].url === "D" && reused.steps[2].state === "reused" && reused.steps[2].url === "R" && reused.steps[3].state === "reused" && reused.steps[3].line === "Gemini 4 Neon · Body match · reused" && reused.paragraph === "P", "V Swap again's reused steps");
+ok(reused.steps[1].state === "reused" && reused.steps[1].url === "D" && reused.steps[2].state === "reused" && reused.steps[2].url === "R" && reused.steps[3].state === "reused" && reused.steps[3].line === "DeepSeek V4.1 Flash · Body match · reused" && reused.paragraph === "P", "V Swap again's reused steps");
 const dead = swapTryOf({ ...run("failed", [sv({ key: "depth", status: "failed", error: "No Atlas key." })]), error: "No Atlas key." }, 1, place);
 ok(dead.status === "failed" && dead.failed?.step.key === "depth" && dead.steps[3].state === "failed", "V a run that failed early");
 ok(swapTryOf(run("running", []), 1, { label: "Try 4", from: "Seedream" }).steps[0].line === "Try 4", "V To reproduce: a try");
 // a Pose try, and a run of version 1 (no match: Pose; Neon's call had no system prompt — the template's stands in)
+// PR1: a step whose call names no model reads as today's reader; one that names Gemini 4 Neon reads as Neon
+ok(swapTryOf(run("done", doneSteps.map((x) => (x.key === "describe" ? { ...x, inputs: { ...sentNeon, model: "google/gemini-4-neon" } } : x))), 1, place).steps[3].line === "Gemini 4 Neon · Body match · ≈ $0.054", "V a try written by Neon before PR1 still says Neon");
 const pose = swapTryOf(run("done", [doneSteps[0], sv({ key: "describe", kind: "llm", status: "done", usd: 0.043, outputs: { text: tutPara }, inputs: { parts: [{ text: "OLD" }, { file: place.url }] } }), ...doneSteps.slice(4)], { ...body.inputs, match: undefined }), 1, place);
-ok(pose.match === "pose" && pose.steps.length === 4 && pose.steps[2].line === "Gemini 4 Neon · ≈ $0.043" && pose.steps[2].note === null && JSON.stringify(pose.neon) === JSON.stringify(neonFields("pose", place.url, ["B1", "B2"])), "V a version-1 try: Pose's steps, its Neon row as before (no match named, no note); Write again sends A's call");
+ok(pose.match === "pose" && pose.steps.length === 4 && pose.steps[2].line === "DeepSeek V4.1 Flash · ≈ $0.043" && pose.steps[2].note === null && JSON.stringify(pose.neon) === JSON.stringify(neonFields("pose", place.url, ["B1", "B2"])), "V a version-1 try: Pose's steps, its Neon row as before (no match named, no note); Write again sends A's call");
 
 // ── C ──
 ok(swapChange({}, t1) === null && swapChange({ paragraph: `${tutPara} ` }, t1) === null, "C nothing changed");
@@ -359,7 +361,7 @@ ok(JSON.stringify(swapReuse({ paragraph: "New." }, pose)) === JSON.stringify({ d
 }
 {
   const r = swapRetry(samFail);
-  ok(JSON.stringify(r.reuse) === JSON.stringify({ depth: "D" }) && Math.abs(r.usd - (0.0055 + 0.05 + 0.054)) < 1e-9, "C Try it again after SAM 3 failed: the depth map kept, the rest runs");
+  ok(JSON.stringify(r.reuse) === JSON.stringify({ depth: "D" }) && Math.abs(r.usd - (0.0055 + 0.003 + 0.054)) < 1e-9, "C Try it again after SAM 3 failed: the depth map kept, the rest runs");
   ok(JSON.stringify(swapRetry(t2).reuse) === JSON.stringify({ depth: "D", mask: "M", room: "R", paragraph: tutPara }) && swapRetry(t2).usd === 0.054, "C Try it again after the swap failed: only the swap");
 }
 {
@@ -380,8 +382,9 @@ ok(JSON.stringify(swapReuse({ paragraph: "New." }, pose)) === JSON.stringify({ d
 ok(JSON.stringify(markedRuns("she wears a loose grey hoodie today", "she wears a loose black cotton hoodie today")) === JSON.stringify([{ text: "she wears a loose ", changed: false }, { text: "black cotton", changed: true }, { text: " hoodie today", changed: false }]), "C the marked words");
 
 // ── P ──
-ok(usd(swapPressUsd(1, "body")) === "$0.11" && usd(swapPressUsd(2, "body")) === "$0.17" && usd(swapPressUsd(4, "body")) === "$0.27", "P Body ≈ $0.11 · $0.17 · $0.27");
-ok(usd(swapPressUsd(1, "pose")) === "$0.11" && usd(swapPressUsd(2, "pose")) === "$0.16" && usd(swapPressUsd(4, "pose")) === "$0.27", "P Pose ≈ $0.11 · $0.16 · $0.27");
+// PR1 (12-03): the meta prompt on DeepSeek V4.1 Flash ≈ $0.003 (Neon's was ≈ $0.05)
+ok(usd(swapPressUsd(1, "body")) === "$0.065" && usd(swapPressUsd(2, "body")) === "$0.12" && usd(swapPressUsd(4, "body")) === "$0.23", "P Body ≈ $0.065 · $0.12 · $0.23");
+ok(usd(swapPressUsd(1, "pose")) === "$0.059" && usd(swapPressUsd(2, "pose")) === "$0.11" && usd(swapPressUsd(4, "pose")) === "$0.22", "P Pose ≈ $0.059 · $0.11 · $0.22");
 ok(Math.abs(swapPressUsd(1, "body") - swapPressUsd(1, "pose") - 0.0055) < 1e-9, "P Body = Pose + SAM 3's $0.0055");
 ok(usd(0.054) === "$0.054" && usd(0.002) === "$0.002" && usd(0.05) === "$0.05" && usd(0.0055) === "$0.0055", "P the step prices");
 const opts = ["2048*2048", "1776*2368", "1584*2816", "1024*1024", "896*1184", "4096*4096", "3552*4736"].map((v) => ({ value: v, label: v }));
@@ -538,7 +541,7 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: url \? \(\) => 
   ok(JSON.stringify(bodies.map((b) => b.inputs.size)) === JSON.stringify(sizes), "K the picture's shape is each picture's own: each run its own Seedream size");
   ok(bodies.every((b) => b.studio.pictures.length === 1 && b.studio.pictures[0].url === b.inputs.place), "K each run's stamp holds its ONE picture (Use again / a tap puts that one back)");
   ok(JSON.stringify(bodies[1]) === JSON.stringify(swapBody({ id: "id-2", place: p2, characterId: "c", her, size: sizes[1], tries: 2, settings: { quality: "2K", shape: "picture", match: "body" } })), "K a bulk body is the one-picture body (the same route, the same workflow)");
-  ok(Math.abs(bk.bulkSwapUsd(4, 2, ["body"]) - 4 * swapPressUsd(2, "body")) < 1e-9 && usd(bk.bulkSwapUsd(4, 1, ["body"])) === "$0.45" && usd(bk.bulkSwapUsd(4, 2, ["pose"])) === "$0.64", "K the price: the press's price per picture, summed (4 × Body 1 try ≈ $0.45; 4 × Pose 2 tries ≈ $0.64)");
+  ok(Math.abs(bk.bulkSwapUsd(4, 2, ["body"]) - 4 * swapPressUsd(2, "body")) < 1e-9 && usd(bk.bulkSwapUsd(4, 1, ["body"])) === "$0.26" && usd(bk.bulkSwapUsd(4, 2, ["pose"])) === "$0.45", "K the price: the press's price per picture, summed (4 × Body 1 try ≈ $0.26; 4 × Pose 2 tries ≈ $0.45)");
   n = 0;
   const both = bk.swapPressBodies([p1, p2].map((p, i) => ({ place: p, size: sizes[i] })), { characterId: "c", her, tries: 2, settings: { ...settings, matches: ["body", "pose"] } }, () => `b-${++n}`);
   ok(JSON.stringify(both.map((b) => [b.inputs.place, b.inputs.match, b.studio.settings.match, b.inputs.takes])) === JSON.stringify([[p1.url, "body", "body", 2], [p1.url, "pose", "pose", 2], [p2.url, "body", "body", 2], [p2.url, "pose", "pose", 2]]), "K MS1 both: a Body run and a Pose run per picture, each with Tries takes (2 pictures × 2 matches × 2 tries = 8)");
@@ -582,7 +585,7 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: url \? \(\) => 
   ok(cs.CAROUSEL_ENGINE === "custom:carousel" && cs.isCarouselEngine(cs.CAROUSEL_ENGINE) && !cs.isCharacterSwap(cs.CAROUSEL_ENGINE) && cs.isCharacterSwap(CHARACTER_SWAP) && !cs.isCarouselEngine(CHARACTER_SWAP),
     "CB the engine: custom:carousel is the Carousel, isCharacterSwap(custom:carousel) is false again");
   const rows = customRows("image");
-  ok(JSON.stringify(rows.map((r) => [r.id, r.name, r.tag, r.price])) === JSON.stringify([[CHARACTER_SWAP, "Character swap", "Her, in your picture", `≈ ${usd(swapPressUsd(1))}`], ["custom:carousel", "Carousel", "Her positions from one picture", "≈ $0.028 a slide"], ["custom:describe", "Describe & generate", "A new picture of her from yours", `≈ ${usd(0.05 + 0.054)}`]]) &&
+  ok(JSON.stringify(rows.map((r) => [r.id, r.name, r.tag, r.price])) === JSON.stringify([[CHARACTER_SWAP, "Character swap", "Her, in your picture", `≈ ${usd(swapPressUsd(1))}`], ["custom:carousel", "Carousel", "Her positions from one picture", "≈ $0.028 a slide"], ["custom:describe", "Describe & generate", "A new picture of her from yours", `≈ ${usd(0.003 + 0.054)}`]]) &&
     customRows("video").every((r) => r.id !== "custom:carousel"),
     "CB the Engine menu's Custom: Carousel right after Character swap, \"Her positions from one picture\", ≈ $0.028 a slide; the Image Studio's only");
   const pane = readFileSync("src/components/studio/play/engineCustom.tsx", "utf8");

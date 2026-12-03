@@ -12,11 +12,13 @@
 // "Swap again" (a changed step on a try) is a NEW run of the same workflow with what it reuses as inputs — the depth map
 // (`depth`), the mask and the room-only map (`mask`, `room`), Neon's paragraph (`paragraph`) or the whole prompt
 // (`prompt`): the steps they replace are skipped, so nothing already paid runs twice.
-import { REEL_DEPTH, REEL_NEON, REEL_SWAP } from "@/lib/reels/definition";
+import { REEL_DEPTH, REEL_SWAP } from "@/lib/reels/definition";
+import { MODELS } from "@/lib/llm-models";
 import type { StepSpec, WorkflowDefinition } from "@/lib/workflows/types";
 
 export const SWAP_SLUG = "character-swap";
-export const SWAP_NEON = REEL_NEON;
+/** the meta prompt's reader (PR1, 12-03: DeepSeek V4.1 Flash, was Gemini 4 Neon; the name SWAP_NEON stays for its many readers) */
+export const SWAP_NEON = MODELS.pictureReader;
 export const SWAP_DEPTH = REEL_DEPTH;
 export const SWAP_MODEL = REEL_SWAP;
 /** SAM 3 image segmentation (Body match: the woman's mask) */
@@ -42,7 +44,7 @@ export const definition: WorkflowDefinition = {
   name: "Character swap",
   slug: SWAP_SLUG,
   version: SWAP_VERSION,
-  description: "One picture and her three pictures → her in that picture, by the owner's templates: Body match (SAM 3 and the room-only depth map; Neon sees her body) or Pose match (the depth map). Swap again reuses the steps it is given.",
+  description: "One picture and her three pictures → her in that picture, by the owner's templates: Body match (SAM 3 and the room-only depth map; DeepSeek sees her body) or Pose match (the depth map). Swap again reuses the steps it is given.",
   inputs: [
     { key: "place", type: "image", widget: "upload", label: "The picture to reproduce", required: true },
     { key: "characterId", type: "character", widget: "character", label: "Character", required: false },
@@ -65,7 +67,7 @@ export const definition: WorkflowDefinition = {
     { key: "mask", kind: "model", title: "SAM 3 · the woman", with: { model: SWAP_SAM }, retry: RETRY, timeoutS: 1800 },
     { key: "room", kind: "media", title: "Room only", with: { op: "room" }, retry: RETRY, timeoutS: 300 },
     {
-      key: "describe", kind: "llm", title: "Neon describes the picture",
+      key: "describe", kind: "llm", title: "DeepSeek describes the picture",
       with: {
         model: SWAP_NEON,
         system: "The template's system prompt (src/lib/characterSwap/templates.ts)",

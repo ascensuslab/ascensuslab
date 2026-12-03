@@ -119,6 +119,9 @@ export type Recipe = {
   finals?: readonly string[];
   /** RL1: the Trigger.dev machine its task needs (worker.ts RUN_MACHINES); absent = the task's default (small-1x) */
   machine?: RunMachine;
+  /** PR1 (2026-12-03): why it may not run right now (null = it may) — the run then fails with these words before any
+   *  step, whether it is new, continued, retried or woken from a pause */
+  off?: () => string | null;
   run: (ctx: RecipeCtx) => Promise<Obj>;
 };
 
@@ -128,6 +131,7 @@ class StepFailed extends Error {
     super(words);
   }
 }
+class RecipeOffError extends Error {}
 class Stop extends Error {
   constructor(readonly why: "paused" | "ended" | "superseded" | "capped", readonly key?: string) {
     super(why);
@@ -541,7 +545,9 @@ export async function runRecipe(recipe: Recipe, runId: string, d: RecipeDeps): P
   let status: RunStatus;
   let error: string | null = null;
   let outputs: Obj | null = null;
+  const off = recipe.off?.() ?? null;
   try {
+    if (off) throw new RecipeOffError(off);
     outputs = json(await runAsWorker(runId, () => recipe.run(ctx)));
     status = "done";
   } catch (e) {
@@ -555,6 +561,9 @@ export async function runRecipe(recipe: Recipe, runId: string, d: RecipeDeps): P
     } else if (e instanceof StepFailed) {
       status = "failed";
       error = runErrorOf(e.key, e.words);
+    } else if (e instanceof RecipeOffError) {
+      status = "failed";
+      error = e.message;
     } else throw e;
   }
   const end = now();

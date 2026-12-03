@@ -22,7 +22,8 @@
 // carousel=<id>&for=) puts the post's slides in Character swap's place, in order (swap first, then Carousel). CB1's
 // Carousel (one swap per slide) is gone; its runs read as Character swap tries.
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { NEON_VIDEO_OFF } from "@/lib/reels/definition";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type SetStateAction } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { modelLabel } from "@/lib/blueprints";
@@ -156,6 +157,10 @@ const WAN_PRIME = "alibaba/wan-3.0-prime/reference-to-video";
 /** a page in the right Studio: a model of the other kind → this Studio's own; no videos in the picture Studio */
 const fitKind = (d: StudioDraft, k: StudioKind, vids?: ReadonlySet<string>): StudioDraft =>
   studioKindOf(d.model, vids) === k ? d : { ...d, model: STUDIO_DEFAULT_MODEL[k], pictures: k === "image" ? d.pictures.filter((p) => p.kind === "image") : d.pictures };
+/** PR1: while the video Character swap is off (NEON_VIDEO_OFF), a page never stays on it — a kept page, an old try opened
+ *  or used again, a hand-off link: the Video Studio's own model instead (the page's reels stay in its settings) */
+const engineOn = (d: StudioDraft | null): StudioDraft | null =>
+  d && NEON_VIDEO_OFF && isCharacterSwapVideo(d.model) ? { ...d, model: STUDIO_DEFAULT_MODEL.video } : d;
 function loadDraft(k: StudioKind, who: string, vids?: ReadonlySet<string>): StudioDraft {
   const raw = readKept(storeKey(k), who, [storeKey(k), OLD_STORE_KEY]);
   return fitKind(raw ? readDraft(raw) : newDraft(), k, vids);
@@ -211,8 +216,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const BASE = STUDIO_PATH[studio];
   const phone = useIsPhone();
   const who = useKeeper();
-  const [draft, setDraftState] = useState<StudioDraft | null>(null);
-  const setDraft = useCallback((f: (d: StudioDraft) => StudioDraft) => setDraftState((d) => (d ? f(d) : d)), []);
+  const [draft, setDraftRaw] = useState<StudioDraft | null>(null);
+  const setDraftState = useCallback((v: SetStateAction<StudioDraft | null>) => setDraftRaw((d) => engineOn(typeof v === "function" ? v(d) : v)), []);
+  const setDraft = useCallback((f: (d: StudioDraft) => StudioDraft) => setDraftState((d) => (d ? f(d) : d)), [setDraftState]);
   const [characters, setCharacters] = useState<CharacterWithAssets[] | null>(null);
   const [info, setInfo] = useState<{ id: string; a: ModelInfoAnswer | null; err: string | null } | null>(null);
   const [estimate, setEstimate] = useState<number | null>(null);
