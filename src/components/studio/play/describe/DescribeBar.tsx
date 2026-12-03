@@ -138,6 +138,7 @@ export function DescribeFoot({ d, tries, onTries, onGenerate }: {
   return (
     <div className="bp-foot st-foot st-s3 cs-foot dg-foot" aria-label="Settings, tries and Generate">
       <TickBox on={s.neonRefs} onChange={(v) => d.setSettings((x) => ({ ...x, neonRefs: v }))} label={`${pictureReaderOf(s.reader).name} sees the references`} />
+      <DescribePicks d={d} />
       <DescribeSets d={d} />
       <TickBox on={s.stop} onChange={(v) => d.setSettings((x) => ({ ...x, stop: v }))} label="Stop before generating" />
       <div className="st-gen">
@@ -157,22 +158,16 @@ export function DescribeFoot({ d, tries, onTries, onGenerate }: {
   );
 }
 
-/** DG7: the meta prompt's short name for the Settings line */
-const metaShort = (s: DescribeSettings, own: DescribeApi["own"]): string =>
-  s.meta === "A" || s.meta === "C" ? s.meta : s.meta.startsWith("own:") ? (own.find((t) => ownMeta(t.id) === s.meta)?.name ?? "Auto") : "Auto";
-
 /** Settings, folded: Quality and Shape (Character swap's), DG7's Describe model (with ≈ a call) and Meta prompt */
 function DescribeSets({ d }: { d: DescribeApi }) {
   const [open, setOpen] = useState(false);
   const s = d.settings;
   const set = (v: Partial<DescribeSettings>) => d.setSettings((x) => ({ ...x, ...v }));
-  const reader = pictureReaderOf(s.reader);
-  const ownGone = s.meta.startsWith("own:") && !d.own.some((t) => ownMeta(t.id) === s.meta);
   return (
     <div className={`st-sets${open ? " open" : ""}`}>
       <button type="button" className="st-setsbtn" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         <span className="l">Settings</span>
-        <span className="c">{`${swapSettingsLine(s)} · ${reader.name} · ${metaShort(s, d.own)} · ${d.maker.name}`}</span>
+        <span className="c">{swapSettingsLine(s)}</span>
         <span className="ch">{Icon.chevron(12)}</span>
       </button>
       {open ? (
@@ -185,52 +180,65 @@ function DescribeSets({ d }: { d: DescribeApi }) {
             <span className="l">Shape</span>
             <Seg label="Shape" value={s.shape} options={SWAP_SHAPES.map((x) => ({ value: x.value, label: x.label }))} onPick={(v) => set({ shape: v as SwapShape })} />
           </div>
-          <div className="cs-setr dg-setr">
-            <span className="l">Describe with</span>
-            <label className="csv-sel dg-sel">
-              <select value={reader.id} onChange={(e) => set({ reader: e.target.value === PICTURE_READERS[0].id ? "" : e.target.value })} aria-label="Describe model">
-                {PICTURE_READERS.map((r, k) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name} · ≈ {usd(r.usd)}{k === 0 ? " · default" : ""}
-                  </option>
-                ))}
-              </select>
-              <span className="ch" aria-hidden>{Icon.chevron(12)}</span>
-            </label>
-          </div>
-          <div className="cs-setr dg-setr">
-            <span className="l">Meta prompt</span>
-            <label className="csv-sel dg-sel">
-              <select value={ownGone ? "" : s.meta} onChange={(e) => set({ meta: e.target.value })} aria-label="Meta prompt">
-                {DESCRIBE_METAS.map((m) => (
-                  <option key={m.value} value={m.value}>{m.label}</option>
-                ))}
-                {d.own.length ? (
-                  <optgroup label="Your templates">
-                    {d.own.map((t) => (
-                      <option key={t.id} value={ownMeta(t.id)}>{t.name}</option>
-                    ))}
-                  </optgroup>
-                ) : null}
-              </select>
-              <span className="ch" aria-hidden>{Icon.chevron(12)}</span>
-            </label>
-          </div>
-          <div className="cs-setr dg-setr">
-            <span className="l">Generate with</span>
-            <label className="csv-sel dg-sel">
-              <select value={d.maker.id} onChange={(e) => set({ maker: e.target.value === MAKER_DEFAULT.id ? "" : e.target.value })} aria-label="Generation model">
-                {MAKERS.map((m, k) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name} · ≈ {usd(makerUsd(m, s.quality))}{m.max < DESCRIBE_MAX_REFS + 1 ? ` · ${m.max} pictures max` : ""}{k === 0 ? " · default" : ""}
-                  </option>
-                ))}
-              </select>
-              <span className="ch" aria-hidden>{Icon.chevron(12)}</span>
-            </label>
-          </div>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/** DG7b (the owner, 12-03: the pickers folded in Settings were "still nothing"): the three model menus always in view,
+ *  Describe with · Meta prompt · Generate with */
+function DescribePicks({ d }: { d: DescribeApi }) {
+  const s = d.settings;
+  const set = (v: Partial<DescribeSettings>) => d.setSettings((x) => ({ ...x, ...v }));
+  const reader = pictureReaderOf(s.reader);
+  const ownGone = s.meta.startsWith("own:") && !d.own.some((t) => ownMeta(t.id) === s.meta);
+  return (
+    <div className="cs-sets dg-picks" aria-label="Models and meta prompt">
+      <div className="cs-setr dg-setr">
+        <span className="l">Describe with</span>
+        <label className="csv-sel dg-sel">
+          <select value={reader.id} onChange={(e) => set({ reader: e.target.value === PICTURE_READERS[0].id ? "" : e.target.value })} aria-label="Describe model">
+            {PICTURE_READERS.map((r, k) => (
+              <option key={r.id} value={r.id}>
+                {r.name} · ≈ {usd(r.usd)}{k === 0 ? " · default" : ""}
+              </option>
+            ))}
+          </select>
+          <span className="ch" aria-hidden>{Icon.chevron(12)}</span>
+        </label>
+      </div>
+      <div className="cs-setr dg-setr">
+        <span className="l">Meta prompt</span>
+        <label className="csv-sel dg-sel">
+          <select value={ownGone ? "" : s.meta} onChange={(e) => set({ meta: e.target.value })} aria-label="Meta prompt">
+            {DESCRIBE_METAS.map((m) => (
+              <option key={m.value} value={m.value}>{m.label}</option>
+            ))}
+            {d.own.length ? (
+              <optgroup label="Your templates">
+                {d.own.map((t) => (
+                  <option key={t.id} value={ownMeta(t.id)}>{t.name}</option>
+                ))}
+              </optgroup>
+            ) : null}
+          </select>
+          <span className="ch" aria-hidden>{Icon.chevron(12)}</span>
+        </label>
+      </div>
+      <div className="cs-setr dg-setr">
+        <span className="l">Generate with</span>
+        <label className="csv-sel dg-sel">
+          <select value={d.maker.id} onChange={(e) => set({ maker: e.target.value === MAKER_DEFAULT.id ? "" : e.target.value })} aria-label="Generation model">
+            {MAKERS.map((m, k) => (
+              <option key={m.id} value={m.id}>
+                {m.name} · ≈ {usd(makerUsd(m, s.quality))}{m.max < DESCRIBE_MAX_REFS + 1 ? ` · ${m.max} pictures max` : ""}{k === 0 ? " · default" : ""}
+              </option>
+            ))}
+          </select>
+          <span className="ch" aria-hidden>{Icon.chevron(12)}</span>
+        </label>
+      </div>
     </div>
   );
 }
