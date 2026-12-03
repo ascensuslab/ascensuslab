@@ -52,6 +52,16 @@ const { MemSaved, memItem } = await import("./saved-memdb");
 
 let pass = 0;
 let fail = 0;
+/** SC1: the Studio's component-level consts that filesOf reads but that are declared after pickedFiles (read at draw time) */
+function lateForFiles(page: string): { late: string[]; readsSwap: boolean } {
+  const from = page.indexOf("\n  const filesOf = ");
+  const body = page.slice(from, page.indexOf("\n  };\n", from));
+  const pickedAt = page.indexOf("\n  const pickedFiles = ");
+  const late = [...page.matchAll(/\n  const (\w+) = /g)]
+    .filter((m) => m.index! > pickedAt && new RegExp(`(?<![\\w.$])${m[1]}(?![\\w$])`).test(body))
+    .map((m) => m[1]);
+  return { late: from < 0 || pickedAt < 0 ? ["(filesOf / pickedFiles not found)"] : late, readsSwap: body.includes("swapTiles[") };
+}
 function check(name: string, got: unknown, want: unknown) {
   const g = JSON.stringify(got);
   const w = JSON.stringify(want);
@@ -1226,6 +1236,10 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     /const sel = picked === undefined \? \(homeAt \? \(homeAt\.id \?\? HOME\) : null\) : picked;/.test(pick), /const to = sel === HOME \? await makeHome\(\) : sel!;/.test(pick),
     /for \(const name of homeAt!\.rest\) parent = \(await createSavedFolder\(name, parent\)\)\.id;/.test(pick), /\{r\.id === HOME \? \(/.test(pick),
   ], [true, true, true, true]);
+  // SC1 (2026-12-03, the owner: Select on a try in Sessions "crashes the website"): the picked tries' files are read while
+  // the page draws (pickedFiles → filesOf), and a Character swap / Describe & generate try reads swapTiles — declared
+  // further down, so picking one threw "Cannot access … before initialization". Everything filesOf reads comes first.
+  check("(o) SC1: everything filesOf reads is declared before the picked tries' files are read as the page draws", lateForFiles(page), { late: [], readsSwap: true });
 }
 
 // (p) the stylesheet travels with the picker (2026-12-03: the Studio's Save drew the picker bare — saved.css was imported
