@@ -547,7 +547,7 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: url \? \(\) => 
   ok(bk.countOf(4, "picture") === "4 pictures" && bk.generateWords(null, 8) === "Generate 8" && bk.generateWords({ done: 1, of: 4 }, 8) === "Sending 1/4", "K the count \"4 pictures\"; Generate 8 (4 pictures × 2 tries); Sending 1/4 (runs)");
   const pressSrc = readFileSync("src/components/studio/play/swap/useSwapPress.ts", "utf8");
   ok(/swapSize\(options, settings, sizeOf\(place\.url\) \?\? null\)/.test(pressSrc) && /if \(!have\.has\(pic\.url\) && have\.size >= SWAP_BULK_MAX\)/.test(pressSrc), "K the press reads each picture's size; a drop over the cap is refused");
-  ok(/id: "swap-picture", order: 0, accepts: pictureAccepts\(\), put: \(p\) => void swap\.receive\(p, setPlace\), many: true, room: swap\.room/.test(page) && /\[\.\.\.d\.pictures\.filter\(\(p\) => p\.url !== pic\.url\), picUsed\(pic, true\)\]/.test(page),
+  ok(/id: SWAP_PLACE, order: 0, accepts: pictureAccepts\(\), put: \(p\) => void swap\.receive\(p, setPlace\), many: true, room: swap\.room/.test(page) && /\[\.\.\.d\.pictures\.filter\(\(p\) => p\.url !== pic\.url\), picUsed\(pic, true\)\]/.test(page),
     "K the picture place takes several (ST1's Put N in the bar lands them all): a drop ADDS after the others");
   const bar = readFileSync("src/components/studio/play/source/useBar.tsx", "utf8");
   ok(/const room = first\.place\?\.many \? first\.place\.room\?\.\(\) : undefined;/.test(bar) && /items\.slice\(0, Math\.max\(0, room\.left\)\)/.test(bar), "K Put N in the bar lands as many as the place has room for, and says the rest stayed out");

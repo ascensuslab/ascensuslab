@@ -1,11 +1,11 @@
 "use client";
 
 // Describe & generate's bar (DG1, 2026-12-03), in Character swap's look (composer/PicsPanel SlotsPanel; the foot's rows):
-//   The original(s)     Character swap's place (BK1): a drop or + ADDS; several = one run each, marked Bulk
-//   Her references      every picture of hers; a tap puts it in or takes it out (the owner: "these references, we should
-//                       have freedom on which to pick"); the picked ones come first, ringed and numbered — Seedream's
-//                       Image 1, 2 … in that order; "Her defaults" puts the a192 set back (face front, Bodies sheet,
-//                       Expressions or Faces sheet)
+//   The originals       Character swap's place (BK1): a drop or + ADDS; several = one run each, marked Bulk
+//   References          DG2 (the owner: "there should be like 2 drop fields one for images we wanna describe and generate
+//                       with bulk and then one for model references, we dont need the model references to be present"):
+//                       a plain drop field like a model's, empty until he fills it — a drag let go over it, or + on a
+//                       Library picture or one of Her photos; numbered in order = Seedream's Image 1, 2 …; × takes one out
 //   The foot            Instructions = the template Neon is told (the helper templates; Templates edits them), Settings
 //                       folded (Quality, Shape), Stop before generating, Tries, Generate with the press's price
 
@@ -15,6 +15,7 @@ import { TRIES, type StudioPic } from "@/lib/studio/play";
 import { SWAP_BULK_MAX, countOf, generateWords, usd } from "@/lib/studio/characterSwap";
 import { DESCRIBE_MAX_REFS } from "@/lib/describeGenerate/definition";
 import { DESCRIBE_TEMPLATE_DEFAULT } from "@/lib/studio/describeEngine";
+import { SWAP_PLACE } from "@/lib/studio/source";
 import { SlotsPanel, type PicSlot, type SlotGroup } from "../composer/PicsPanel";
 import { placeSlots } from "../swap/SwapPics";
 import { SizeSettings } from "../swap/SwapBar";
@@ -26,61 +27,71 @@ import type { useDescribePress } from "./useDescribePress";
 
 export type DescribeApi = ReturnType<typeof useDescribePress>;
 
-export function DescribeBlock({ d, herName, hasHer, ready, incoming, onAdd, onOpen, onRemove, onFrame, onPickHer }: {
+/** DG2: the references field's bar place (aimed: a drag let go over the field lands there) */
+export const DESCRIBE_REFS_PLACE = "describe-refs";
+
+export function DescribeBlock({ d, ready, refsOver, incoming, onAdd, onAddRefs, onOpen, onRemove, onFrame }: {
   d: DescribeApi;
-  herName: string | null;
-  hasHer: boolean;
-  /** a drag the place takes is on */
+  /** a drag the originals' place takes is on */
   ready: boolean;
+  /** a drag is over the references field */
+  refsOver: boolean;
   /** originals on their way into the place */
   incoming: number;
   onAdd: () => void;
+  /** a click on the empty references tile: Her photos on the right */
+  onAddRefs: () => void;
   onOpen: (url: string) => void;
   onRemove: (url: string) => void;
   onFrame: (pic: StudioPic) => (() => void) | null;
-  onPickHer: () => void;
 }) {
   const items = d.places;
   const bulk = items.length > 1;
-  const pickedAt = new Map(d.refs.map((r, i) => [r.url, i + 1] as const));
   const full = d.refs.length >= DESCRIBE_MAX_REFS;
-  // the picked first (in their order: Image 1, 2 …), then the rest of hers
-  const order = [...d.refs.map((r) => d.choices.find((c) => c.url === r.url) ?? r), ...d.choices.filter((c) => !pickedAt.has(c.url))];
-  const hers: PicSlot[] = !hasHer
-    ? [{ key: "ref:pick", pic: null, tag: "", onClick: onPickHer, clickLabel: "Pick her", empty: "Pick her", onRemove: null, onBack: null }]
-    : !order.length
-      ? [{ key: "ref:none", pic: null, tag: "", onClick: null, clickLabel: "She has no pictures yet (Characters)", empty: "No pictures yet", onRemove: null, onBack: null }]
-      : order.map((r): PicSlot => {
-          const n = pickedAt.get(r.url);
-          return {
-            key: `ref:${r.url}`,
-            pic: { url: r.url, kind: "image", label: r.label, from: "" },
-            tag: n ? `${n} · ${r.label}` : "",
-            onClick: n || !full ? () => d.toggle(r.url) : null,
-            clickLabel: n ? `${r.label}: Image ${n} for Seedream — tap to leave it out` : full ? `At most ${DESCRIBE_MAX_REFS} references` : `${r.label} — tap to send it`,
-            empty: "",
-            onRemove: n ? () => d.toggle(r.url) : null,
-            onBack: null,
-            on: !!n,
-          };
-        });
-  if (hasHer && d.custom) hers.push({ key: "ref:defaults", pic: null, tag: "", onClick: d.reset, clickLabel: "Her default references back: face front, Bodies sheet, Expressions", empty: "Her defaults", onRemove: null, onBack: null });
+  const refs: PicSlot[] = [
+    ...d.refs.map((r, i): PicSlot => ({
+      key: `ref:${r.url}`,
+      pic: { url: r.url, kind: "image", label: r.label, from: "" },
+      tag: `${i + 1} · ${r.label}`,
+      onClick: () => onOpen(r.url),
+      clickLabel: `${r.label}: Image ${i + 1} for Seedream — see it bigger`,
+      empty: "",
+      onRemove: () => d.removeRef(r.url),
+      onBack: null,
+    })),
+    {
+      key: "ref:more",
+      pic: null,
+      tag: "",
+      onClick: onAddRefs,
+      clickLabel: full ? `At most ${DESCRIBE_MAX_REFS} references` : "The Library and Her photos on the right: drag one here, or press + on it",
+      empty: full ? "The most at once" : "Drop references here, or add",
+      count: `${d.refs.length} of ${DESCRIBE_MAX_REFS}`,
+      onRemove: null,
+      onBack: null,
+      add: true,
+      place: DESCRIBE_REFS_PLACE,
+      over: refsOver,
+    },
+  ];
   const groups: SlotGroup[] = [
     {
       key: "originals",
-      title: bulk ? countOf(items.length, "original") : "The original to describe",
+      title: bulk ? `To describe · ${countOf(items.length, "picture")}` : "To describe",
       bulk,
-      note: bulk ? "one run each" : "Neon describes it; Seedream never sees it",
+      note: bulk ? "one run each · Seedream never sees them" : "Neon describes it · Seedream never sees it",
+      place: SWAP_PLACE,
       slots: placeSlots({ video: false, items, incoming, seconds: () => null, max: SWAP_BULK_MAX, what: "original", onAdd, onOpen, onRemove, onFrame }),
     },
     {
-      key: "her",
-      title: herName ? `${herName}'s references` : "Her references",
-      note: hasHer ? `${d.refs.length} picked · sent in this order${bulk ? " to every run" : ""}` : null,
-      slots: hers,
+      key: "refs",
+      title: "References",
+      note: d.refs.length ? `sent to Seedream in this order${bulk ? " for every picture" : ""}` : "from the Library or Her photos",
+      place: DESCRIBE_REFS_PLACE,
+      slots: refs,
     },
   ];
-  return <SlotsPanel label={`The originals to describe (${countOf(items.length, "original")}), and her references`} groups={groups} ready={ready} />;
+  return <SlotsPanel label={`The pictures to describe (${countOf(items.length, "picture")}), and the references`} groups={groups} ready={ready} />;
 }
 
 export function DescribeFoot({ d, tries, onTries, helper, herName, onGenerate }: {
