@@ -144,8 +144,8 @@
 .cp-sets .pg-range{width:100%}
 /* DG4 · a small slot under a tile (Describe & generate's clothing per picture): the tile, then its slot, one column */
 .cp-pair{display:flex;flex-direction:column;gap:6px;min-width:0}
-.cp-cell.cp-under{aspect-ratio:auto;height:64px}
+/* DG5 (the owner: "maybe half the size of the original slide. Don't make it full slide"): the slot is half a tile high;
+   a clothing picture shown whole */
+.cp-cell.cp-under{aspect-ratio:3/2}
 .cp-cell.cp-under .m img{object-fit:contain;object-position:center;background:#fff}
-.cp-slot.cp-under .w{padding:4px;gap:2px;font-size:11.5px}
-.cp-slot.cp-under .w .c{font-size:10.5px}
 .cp-slot.cp-under.on .w{border-style:solid;border-color:var(--m-ink);color:var(--m-ink)}
