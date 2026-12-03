@@ -8,10 +8,10 @@ import { RECIPES, recipeForNewRun } from "@/lib/recipes";
 import { systemWorkflow } from "@/lib/workflows/system";
 import { getLlmModel } from "@/lib/workflows/llmCatalog";
 import { PICTURE_READERS, readerNameOf } from "@/lib/llm-models";
-import { MAKERS, MAKER_DEFAULT, makerFields, makerOf, makerRefused, ratioSize } from "@/lib/describeGenerate/generators";
+import { MAKERS, MAKER_DEFAULT, makerFields, makerForRun, makerFromModel, makerOf, makerRefused, makerSpecOf, makerUsd, ratioSize } from "@/lib/describeGenerate/generators";
 import { readFileSync } from "node:fs";
 import {
-  CLOTHING_LABEL, DESCRIBE_DEFAULTS, DESCRIBE_ENGINE, DESCRIBE_PRICES, addRefs, describeSystemOf, clothingOf, describeInstructions, describeBlocked, describeBody, describePressUsd, describeSettingsValue, isReferencePic, readDescribeSettings,
+  CLOTHING_LABEL, DESCRIBE_DEFAULTS, DESCRIBE_ENGINE, DESCRIBE_PRICES, addRefs, describeSystemOf, readerUsdOf, clothingOf, describeInstructions, describeBlocked, describeBody, describePressUsd, describeSettingsValue, isReferencePic, readDescribeSettings,
 } from "@/lib/studio/describeEngine";
 import { readSwapStamp, swapChange, swapRetry, swapTryOf } from "@/lib/studio/characterSwap";
 import { tryOfRun } from "@/components/studio/play/useStudioRuns";
@@ -140,12 +140,12 @@ ok(Math.abs(swapRetry({ ...t, steps: t.steps.map((x) => (x.key === "paragraph" ?
 // ── DG7: the Describe model and the Meta prompt in Settings ──
 {
   const S0 = readDescribeSettings(undefined);
-  ok(S0.reader === "" && S0.meta === "" && !("reader" in describeSettingsValue(S0)) && !("meta" in describeSettingsValue(S0)), "M the defaults: the default reader, Auto (nothing kept)");
+  ok(S0.reader === "" && S0.meta === "A" && !("reader" in describeSettingsValue(S0)) && !("meta" in describeSettingsValue(S0)), "M the defaults: the default reader, A (nothing kept)");
   const kept = readDescribeSettings(describeSettingsValue({ ...S0, reader: "x-ai/grok-4.7", meta: "own:abc-1" }));
   ok(kept.reader === "x-ai/grok-4.7" && kept.meta === "own:abc-1", "M the reader and the meta prompt round-trip");
-  ok(readDescribeSettings({ reader: "evil/model", meta: "Z" }).reader === "" && readDescribeSettings({ reader: PICTURE_READERS[0].id }).reader === "" && readDescribeSettings({ meta: "Z" }).meta === "", "M an unknown reader or meta prompt = the default");
+  ok(readDescribeSettings({ reader: "not a model", meta: "Z" }).reader === "" && readDescribeSettings({ reader: PICTURE_READERS[0].id }).reader === "" && readDescribeSettings({ reader: "qwen/qwen3-vl-8b" }).reader === "qwen/qwen3-vl-8b" && readDescribeSettings({ meta: "Z" }).meta === "A", "M DG7c: any model id is kept (the recipe checks it); a bad meta prompt = A");
   const own = [{ id: "abc-1", name: "Mine", text: "MY SYS" }];
-  ok(describeSystemOf({ meta: "", neonRefs: false }, own).system === DESCRIBE_INSTRUCTIONS && describeSystemOf({ meta: "", neonRefs: true }, own).system === DESCRIBE_REFS_INSTRUCTIONS && describeSystemOf({ meta: "", neonRefs: true }, own).name === null, "M Auto = A, or C with the tick, as before");
+  ok(describeSystemOf({ meta: "", neonRefs: false }, own).system === DESCRIBE_INSTRUCTIONS && describeSystemOf({ meta: "", neonRefs: true }, own).system === DESCRIBE_REFS_INSTRUCTIONS && describeSystemOf({ meta: "", neonRefs: true }, own).name === "C", "M an older draft without a meta prompt: A, or C when it saw the references");
   ok(describeSystemOf({ meta: "C", neonRefs: false }, own).system === DESCRIBE_REFS_INSTRUCTIONS && describeSystemOf({ meta: "A", neonRefs: true }, own).system === DESCRIBE_INSTRUCTIONS, "M A or C picked = that one, whatever the tick");
   ok(describeSystemOf({ meta: "own:abc-1", neonRefs: false }, own).system === "MY SYS" && describeSystemOf({ meta: "own:abc-1", neonRefs: false }, own).name === "Mine" && describeSystemOf({ meta: "own:gone", neonRefs: false }, own).system === DESCRIBE_INSTRUCTIONS, "M his template = its instructions; a gone one = Auto");
   const base = { id: "44444444-4444-4444-8444-444444444444", place: { url: "u", kind: "image" as const, label: "", from: "" }, characterId: "c", refs: [{ url: S("face.png"), label: "Face front" }], system: "SYS", size: "1", tries: 1 };
@@ -153,18 +153,18 @@ ok(Math.abs(swapRetry({ ...t, steps: t.steps.map((x) => (x.key === "paragraph" ?
   ok(!("reader" in dflt.inputs) && !("templateName" in dflt.inputs), "M the default press sends what it sent before (no reader, no name)");
   const picked = describeBody({ ...base, metaName: "Mine", settings: { quality: "2K", shape: "picture", stop: false, neonRefs: false, reader: "google/gemini-4-neon" } });
   ok(picked.inputs.reader === "google/gemini-4-neon" && picked.inputs.templateName === "Mine", "M a picked reader and meta prompt go with the run");
-  ok(describeFields("O", "SYS", "ASK", [], "x-ai/grok-4.7").model === "x-ai/grok-4.7" && describeFields("O", "SYS", "ASK", [], "evil/model").model === PICTURE_READERS[0].id && describeFields("O", "SYS", "ASK").model === DESCRIBE_NEON, "M the recipe calls the picked reader, only one of the list");
+  ok(describeFields("O", "SYS", "ASK", [], "x-ai/grok-4.7").model === "x-ai/grok-4.7" && describeFields("O", "SYS", "ASK", [], "evil/model").model === PICTURE_READERS[0].id && describeFields("O", "SYS", "ASK", [], "qwen/qwen3-vl-235b-a22b-instruct").model === "qwen/qwen3-vl-235b-a22b-instruct" && describeFields("O", "SYS", "ASK", [], "deepseek/deepseek-chat").model === PICTURE_READERS[0].id && describeFields("O", "SYS", "ASK").model === DESCRIBE_NEON, "M DG7c: the recipe calls any catalog model that sees pictures, else the default");
   ok(PICTURE_READERS.every((r) => getLlmModel(r.id)?.vision === true), "M every reader of the list reads pictures (the catalog)");
-  ok(Math.abs(describePressUsd(1, "google/gemini-4-neon") - (0.035 + DESCRIBE_PRICES.make)) < 1e-9 && describePressUsd(1) === describePressUsd(1, ""), "M the price follows the reader");
-  ok(readerNameOf("x-ai/grok-4.7") === "Grok 4.7" && readerNameOf(null) === PICTURE_READERS[0].name && readerNameOf("google/gemini-4-neon") === "Gemini 4 Neon", "M the try names the reader it called");
+  ok(Math.abs(describePressUsd(1, readerUsdOf("google/gemini-4-neon")) - (0.035 + DESCRIBE_PRICES.make)) < 1e-9 && describePressUsd(1) === describePressUsd(1, readerUsdOf("")) && Math.abs(readerUsdOf("some/vision", { prompt: 1, completion: 2 }) - (4200 + 3000) / 1e6) < 1e-12, "M the price follows the reader (any reader: its own prices)");
+  ok(readerNameOf("x-ai/grok-4.7") === "Grok 4.7" && readerNameOf(null) === PICTURE_READERS[0].name && readerNameOf("google/gemini-4-neon") === "Gemini 4 Neon" && readerNameOf("qwen/qwen3-vl-8b") === "qwen3-vl-8b", "M the try names the reader it called");
   const wfReader = wf.definition.inputs.find((i) => i.key === "reader");
-  ok(wfReader?.type === "select" && JSON.stringify(wfReader.options) === JSON.stringify(PICTURE_READERS.map((r) => r.id)), "M the outline's reader input lists the readers");
+  ok(wfReader?.type === "text", "M DG7c: the outline's reader is any model id (the recipe keeps only one that sees pictures)");
 }
 
 // ── DG7: the generation model ──
 {
   const S0 = readDescribeSettings(undefined);
-  ok(S0.maker === "" && !("maker" in describeSettingsValue(S0)) && readDescribeSettings({ maker: "evil/x" }).maker === "" && readDescribeSettings(describeSettingsValue({ ...S0, maker: "google/nano-banana-2/edit-developer" })).maker === "google/nano-banana-2/edit-developer", "G the maker: default kept as nothing, a picked one round-trips, an unknown one = the default");
+  ok(S0.maker === "" && !("maker" in describeSettingsValue(S0)) && readDescribeSettings({ maker: "not a model" }).maker === "" && readDescribeSettings(describeSettingsValue({ ...S0, maker: "google/nano-banana-2/edit-developer" })).maker === "google/nano-banana-2/edit-developer", "G the maker: default kept as nothing, a picked one round-trips, a non-id = the default");
   const was = { model: "bytedance/seedream-v5.5/edit", reference_images: ["a", "b"], prompt: "P", size: "1776*2368", output_format: "png", characterId: "c" };
   ok(JSON.stringify(makerFields(MAKER_DEFAULT, { refs: ["a", "b"], prompt: "P", size: "1776*2368", characterId: "c" })) === JSON.stringify(was), "G Seedream 5.5 Edit's fields are exactly the ones of before");
   const nb = makerFields(makerOf("google/nano-banana-pro/edit-developer"), { refs: ["a", "b"], prompt: "P", size: "3:4@2k", characterId: "c" });
@@ -182,9 +182,18 @@ ok(Math.abs(swapRetry({ ...t, steps: t.steps.map((x) => (x.key === "paragraph" ?
     ok(text.includes(`"${m.images}"`) && (m.size === "wh" ? text.includes('"size"') : text.includes('"aspect_ratio"') && text.includes('"resolution"')), `G ${m.name}: its schema has ${m.images} and its size fields`);
   }
   const pb = describeBody({ id: "55555555-5555-4555-8555-555555555555", place: { url: "u", kind: "image", label: "", from: "" }, characterId: "c", refs: [{ url: S("face.png"), label: "Face front" }], system: "SYS", size: "3:4@2k", tries: 1, settings: { quality: "2K", shape: "picture", stop: false, neonRefs: false, maker: "google/nano-banana-2/edit-developer" } });
-  ok(pb.inputs.maker === "google/nano-banana-2/edit-developer" && Math.abs(describePressUsd(1, "", "google/nano-banana-2/edit-developer", "2K") - (DESCRIBE_PRICES.neon + 0.042)) < 1e-9, "G a picked maker goes with the run and prices the press");
+  ok(pb.inputs.maker === "google/nano-banana-2/edit-developer" && Math.abs(describePressUsd(1, readerUsdOf(""), makerUsd(makerOf("google/nano-banana-2/edit-developer"), "2K")) - (DESCRIBE_PRICES.neon + 0.042)) < 1e-9, "G a picked maker goes with the run and prices the press");
   const wfMaker = wf.definition.inputs.find((i) => i.key === "maker");
-  ok(wfMaker?.type === "select" && wfMaker.default === MAKER_DEFAULT.id, "G the outline's maker input, Seedream 5.5 Edit by default");
+  ok(wfMaker?.type === "text" && wf.definition.inputs.some((i) => i.key === "makerSpec"), "G DG7c: the outline's maker is any model, its fields in makerSpec");
+  // DG7c: any model that takes her pictures, read from its schema
+  const nb21 = makerFromModel({ id: "google/nano-banana-2.1-developer/edit", name: "Nano Banana 2.1 Dev", fields: [{ name: "prompt", kind: "textarea" }, { name: "reference_images", kind: "uploads", accept: "image", maxItems: 14 }, { name: "aspect_ratio", kind: "select", options: [{ value: "auto" }, { value: "3:4" }, { value: "9:16" }] }, { name: "resolution", kind: "select", options: [{ value: "1k" }, { value: "2k" }] }], price: { rows: [{ usd: 0.03 }] } });
+  ok(nb21?.size === "ratio" && nb21.images === "reference_images" && nb21.max === 14 && JSON.stringify(nb21.ratios) === '["3:4","9:16"]' && nb21.usd["2K"] === 0.03, "G a model outside the table: its pictures field, cap, ratios and price from its schema");
+  ok(makerFromModel({ id: "x/t2i", name: "T2I", fields: [{ name: "prompt", kind: "textarea" }, { name: "size", kind: "select", options: [{ value: "1024*1024" }] }] }) === null, "G a model that takes no pictures is refused");
+  const run = makerForRun("google/nano-banana-2.1-developer/edit", makerSpecOf(nb21!));
+  const rf = makerFields(run, { refs: ["a", "b"], prompt: "P", size: "3:4@2k", characterId: null });
+  ok(JSON.stringify(rf.reference_images) === '["a","b"]' && rf.aspect_ratio === "3:4" && rf.resolution === "2k" && makerForRun("bad id", "x|1|wh").id === MAKER_DEFAULT.id, "G the recipe builds its fields from the spec; a bad id = the default");
+  // DG7c: the meta prompt is the one control for whether the reader sees her references
+  ok(readDescribeSettings(undefined).meta === "A" && !readDescribeSettings(undefined).neonRefs && readDescribeSettings({ neonRefs: true }).meta === "C" && readDescribeSettings({ meta: "C" }).neonRefs && readDescribeSettings({ meta: "own:t1" }).neonRefs && !readDescribeSettings({ meta: "A", neonRefs: true }).neonRefs, "G the meta prompt decides: A = the photo only, C and his templates see her references; an old ticked draft reads as C");
 }
 
 if (fails.length) {

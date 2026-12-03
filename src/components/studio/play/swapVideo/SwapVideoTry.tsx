@@ -36,6 +36,7 @@ import type { RunView } from "@/lib/workflows/types";
 import { Media, zoomProps } from "../shared";
 import { ToolIcon } from "../toolIcons";
 import { DragTile } from "../source/SourcePane";
+import { useMediaDrag } from "../source/dragMedia";
 import { posterUrlOf } from "@/lib/poster";
 import { StagePic, StepRow } from "../swap/SwapTry";
 import { LOOK_LABELS, MATCH_LINES, MetaPromptStep, StageSwitch, SwapPromptView, WanPromptView, sentLabels, useMetaPrompt } from "../swap/MetaPromptStep";
@@ -86,6 +87,9 @@ function VideoRow({ s, on, onPick, more }: { s: VideoStep; on: boolean; onPick: 
 function VideoStage({ url, original, seconds, onZoom }: { url: string; original: string | null; seconds: number | null; onZoom?: (url: string) => void }) {
   const ref = useRef<HTMLVideoElement>(null);
   const orig = useRef<HTMLVideoElement>(null);
+  // DM1: both drag into the bar; the original as the reel the try was sent (the same Trending original)
+  const dragOrig = useMediaDrag(original, "video").props;
+  const dragNew = useMediaDrag(url, "video").props;
   const [at, setAt] = useState(0);
   const [len, setLen] = useState<number | null>(seconds);
   const [playing, setPlaying] = useState(true);
@@ -112,7 +116,7 @@ function VideoStage({ url, original, seconds, onZoom }: { url: string; original:
     <div className={`st-fit${original ? " csv-pair" : ""}`}>
       {original ? (
         <span className="bp-media st-true vid csv-play" style={{ "--ar": String(9 / 16) } as CSSProperties}>
-          <video ref={orig} src={original} muted playsInline preload="auto" {...(onZoom ? zoomProps(() => onZoom(url), "The original and the video, side by side") : { onClick: toggle })} />
+          <video ref={orig} src={original} muted playsInline preload="auto" {...dragOrig} {...(onZoom ? zoomProps(() => onZoom(url), "The original and the video, side by side") : { onClick: toggle })} />
           <span className="cs-tag csv-side">Original</span>
           {line}
         </span>
@@ -131,6 +135,7 @@ function VideoStage({ url, original, seconds, onZoom }: { url: string; original:
           onPlay={(e) => (setPlaying(true), follow(e.currentTarget))}
           onPause={(e) => (setPlaying(false), follow(e.currentTarget))}
           onSeeked={(e) => follow(e.currentTarget)}
+          {...dragNew}
           {...(onZoom ? zoomProps(() => onZoom(url), "The video") : { onClick: toggle })}
         />
         {original ? <span className="cs-tag csv-side">New</span> : null}
@@ -586,7 +591,7 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
 /** a tile of Your tries: the video (▶ top left), the cut-out on the checkerboard with a blue dot while it waits, the frame
  *  at half opacity with the share done while it runs */
 /** `maker` = who made it (SS1e, team mode); `k` + `picked` = its key and whether it is picked (SS1f; null = not picking) */
-export function SwapVideoTile({ view, no, on, onClick, maker = null, k, picked = null }: { view: RunView | undefined; no: number; on: boolean; onClick: () => void; maker?: string | null; k: string; picked?: boolean | null }) {
+export function SwapVideoTile({ view, no, on, onClick, maker = null, k, picked = null, saved }: { view: RunView | undefined; no: number; on: boolean; onClick: () => void; maker?: string | null; k: string; picked?: boolean | null; saved?: readonly string[] }) {
   const t = useMemo(() => (view ? videoTryOf(view) : null), [view]);
   const state = !t ? "working" : t.status === "done" ? "done" : t.status === "failed" ? "failed" : t.status === "cancelled" ? "cancelled" : t.status === "stopped" || t.status === "pick" ? "done" : "working";
   const still = t?.keyframe ?? null;
@@ -629,7 +634,7 @@ export function SwapVideoTile({ view, no, on, onClick, maker = null, k, picked =
         <span className="rs-skel" />
       )}
       {t?.status === "stopped" || t?.status === "pick" ? <span className="cs-dot csv-tdot" title={t.status === "pick" ? "Pick the keyframe" : "To check"} /> : null}
-      <TileMarks k={k} no={no} maker={maker} picked={picked} />
+      <TileMarks k={k} no={no} maker={maker} picked={picked} saved={saved} />
     </button>
     </DragTile>
   );

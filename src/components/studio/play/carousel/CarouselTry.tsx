@@ -44,6 +44,7 @@ import { Media } from "../shared";
 import { StagePic } from "../swap/SwapTry";
 import { AskStage, EditText, Pic, PromptRow, SentPics, StepsColumn, TakesMark } from "./CarouselSteps";
 import { useRemakes } from "./useRemakes";
+import { useMediaDrag } from "../source/dragMedia";
 
 type Obj = Record<string, unknown>;
 /** her picture's place in the order (the slides are 0…n-1) */
@@ -60,7 +61,13 @@ const slotOfSlide = (s: CarouselSlide): string => (s.grid ? `g${s.grid.n - 1}` :
 /** a grid tile's picture: a preview (the original stays for the big view, the download and the hand-offs) */
 function Thumb({ url }: { url: string }) {
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={thumbUrl(url, 400)} onError={thumbFallback} alt="" loading="lazy" draggable={false} />;
+  return <img src={thumbUrl(url, 400)} onError={thumbFallback} alt="" loading="lazy" draggable={false} {...useMediaDrag(url, "image").props} />;
+}
+
+/** the 4K grid as it came (the original file, never a preview) — DM1: it drags into the bar too */
+function Full({ url }: { url: string }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={url} alt="" draggable={false} {...useMediaDrag(url, "image").props} />;
 }
 
 export default function CarouselTry({ no, view, characterName, when, onAgain, onCancel, onZoom, zoomed = null }: {
@@ -338,8 +345,7 @@ export default function CarouselTry({ no, view, characterName, when, onAgain, on
               {url ? (
                 <button type="button" className="cb-grid4k" data-zoom="" onClick={() => zp(url, [{ url, label: `${c.tag} · 4K` }])} aria-label={`${c.tag}, the 4K picture — open it big`}>
                   {/* the original file, never a preview: the 4K picture as it came */}
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={url} alt="" draggable={false} />
+                  <Full url={url} />
                 </button>
               ) : (
                 <p className={`cb-bnote${c.state === "failed" ? " bad" : ""}`}>{c.state === "failed" ? (c.error ?? "Not made") : `${CAROUSEL_SLIDE_MODEL} is making it`}</p>

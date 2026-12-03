@@ -55,6 +55,10 @@ body.src-grabbing,body.src-grabbing *{cursor:grabbing!important}
 .src-dragw{display:contents}
 .src-dragw[data-lifted]>*{opacity:.3}
 
+/* DM1: a picture or video of the Output, draggable into the bar like a Trending tile (source/dragMedia.tsx) */
+[data-drags]{cursor:grab}
+[data-drags][data-lifted]{opacity:.3}
+
 /* ── a place that takes what is being dragged ── */
 .src-here{position:absolute;inset:0;z-index:4;border-radius:var(--r-ctl);background:var(--m-glass-2);box-shadow:inset 0 0 0 1.5px var(--m-ink);color:var(--m-ink);
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;pointer-events:none;

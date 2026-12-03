@@ -8,8 +8,6 @@
 // reads a try of either with the same reader (lib/studio/characterSwap.ts swapTryOf), and "Generate again" reuses the
 // same inputs (`paragraph`, `prompt`, `refs`) the same way — the steps they stand for are skipped, nothing paid runs twice.
 import { SWAP_MODEL, SWAP_NEON } from "@/lib/characterSwap/definition";
-import { PICTURE_READERS } from "@/lib/llm-models";
-import { MAKERS } from "./generators";
 import type { StepSpec, WorkflowDefinition } from "@/lib/workflows/types";
 
 export const DESCRIBE_SLUG = "describe-generate";
@@ -47,8 +45,9 @@ export const definition: WorkflowDefinition = {
     { key: "system", type: "text", widget: "textarea", label: "Instructions", required: true, maxLength: 30000, note: "the template: what Neon is told" },
     { key: "ask", type: "text", widget: "textarea", label: "Ask", required: true, maxLength: 4000, note: "the short request sent with the picture" },
     { key: "neonRefs", type: "boolean", widget: "checkbox", label: "DeepSeek also sees her references", required: false, default: false, note: "DG3: after the original, in order" },
-    { key: "reader", type: "select", widget: "select", options: PICTURE_READERS.map((r) => r.id), label: "Describe model", required: false, default: DESCRIBE_NEON, note: "DG7: the picture reader that writes the prompt" },
-    { key: "maker", type: "select", widget: "select", options: MAKERS.map((m) => m.id), label: "Generation model", required: false, default: SWAP_MODEL, note: "DG7: the picture model that makes the new picture" },
+    { key: "reader", type: "text", widget: "text", label: "Describe model", required: false, maxLength: 120, note: "DG7: any OpenRouter model that sees pictures; empty = the default" },
+    { key: "maker", type: "text", widget: "text", label: "Generation model", required: false, maxLength: 160, note: "DG7: a picture model that takes her pictures; empty = Seedream 5.5 Edit" },
+    { key: "makerSpec", type: "text", widget: "text", label: "Its fields", required: false, maxLength: 80, note: "DG7c: images field|max|wh or ratio, read from its schema" },
     { key: "clothing", type: "image", widget: "upload", label: "Clothing", required: false, note: "DG4: the outfit she wears instead of the original's; Neon sees it last, Seedream gets it as the last reference" },
     { key: "templateName", type: "text", widget: "text", label: "Template", required: false, maxLength: 120 },
     { key: "size", type: "text", widget: "text", label: "Size", required: true, note: "Seedream / GPT Image: W*H of its sizes; Nano Banana / Grok: ratio@resolution (DG7)" },

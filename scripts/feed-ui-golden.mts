@@ -153,6 +153,7 @@ import {
   withRunFrom,
   type FeedItem,
   type FeedRuns,
+  type FeedKind,
   type FeedStatus,
   type ItemFrom,
 } from "@/components/feed/feedItems";
@@ -445,6 +446,11 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("(j) no filter: everything", filterItems(ITEMS, new Set(), new Set()).length, 8);
   check("(j) a character (lower case, any subject)", filterItems(ITEMS, new Set(["aria"]), new Set()).map((x) => x.id), ["41d2/p-001", "41d2/p-002", "5f13"]);
   check("(j) statuses (several at once)", filterItems(ITEMS, new Set(), new Set(["running", "failed"])).map((x) => x.id), ["c1e4/c-003", "de89"]);
+  check("(j) TY1 Type: videos only / images only / both = everything", [
+    filterItems(ITEMS, new Set(), new Set(), new Set<FeedKind>(["video"])).every((x) => x.video),
+    filterItems(ITEMS, new Set(), new Set(), new Set<FeedKind>(["image"])).some((x) => x.video),
+    filterItems(ITEMS, new Set(), new Set(), new Set<FeedKind>(["image", "video"])).length,
+  ], [true, false, 8]);
   check("(j) both", filterItems(ITEMS, new Set(["elena/valentine"]), new Set(["done"])).map((x) => x.id), ["c1e4/c-001", "c1e4/c-002", "a7f0"]);
   check("(j) the Character rows: the names the outputs carry, their counts", filterCharactersOf(ITEMS, []).map((c) => [c.name, c.n, c.avatar]), [
     ["Elena/Valentine", 5, null],
@@ -489,7 +495,9 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
       characters: filterCharactersOf(ITEMS, []),
       picked: new Set(["aria"]),
       statuses: new Set<FeedStatus>(["running"]),
+      kinds: new Set<FeedKind>(),
       onOrder: () => {},
+      onKind: () => {},
       onCharacter: () => {},
       onStatus: () => {},
       onClose: () => {},
@@ -501,6 +509,9 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     "By run",
     "By day",
     "By original",
+    "Type",
+    "Images",
+    "Videos",
     "Character",
     "Elena/Valentine",
     "Aria",
@@ -529,7 +540,9 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
         characters: filterCharactersOf(ITEMS, []),
         picked,
         statuses: st,
+        kinds: new Set<FeedKind>(),
         onOrder: () => {},
+        onKind: () => {},
         onCharacter: () => {},
         onStatus: () => {},
         onClose: () => {},
@@ -539,11 +552,11 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   // VT2 (repinned: round 11 §4 — Rows / Squares left the sheet for the corner control, − / + left the phone (open point 2),
   // the sheet keeps the pinch line — the pinch is built on the Feed's grid, FeedNext)
   check("(k) the phone filter sheet's words, in order (the shell's Sheet: Filter + Done; VT2: no Shape; the pinch line last)", text(sheet.replace(/></g, ">|<")).split("|").filter((x) => x.trim()), [
-    "Filter", "Done", "Show", "Everything", "By run", "By day", "By original", "Character", "Elena/Valentine", "5", "Aria", "3", "Status", "Finished", "Running", "Pinch the grid to make the tiles bigger or smaller.",
+    "Filter", "Done", "Show", "Everything", "By run", "By day", "By original", "Type", "Images", "Videos", "Character", "Elena/Valentine", "5", "Aria", "3", "Status", "Finished", "Running", "Pinch the grid to make the tiles bigger or smaller.",
   ]);
   check("(k) VT2 the sheet: the scrim's name; no − / +, no Rows / Squares; the pinch line", [count(sheet, 'aria-label="Close the filter"'), count(sheet, 'aria-label="Smaller"'), count(sheet, 'aria-label="Bigger"'), count(sheet, ">Rows<"), count(sheet, 'class="fd-pinch" data-pinch="true">Pinch the grid to make the tiles bigger or smaller.<')], [1, 0, 0, 0, 1]);
   check("(k) the sheet: Everything lit, 36 px segmented, full width (VT2: one — Show)", [count(sheet, 'class="on" aria-pressed="true">Everything<'), count(sheet, "hl-segc s36 fill")], [1, 1]);
-  check("(k) as drawn: everything on when nothing is picked (two ticks, two toggles on — AR5: Finished · Running)", [count(sheet, 'class="fd-sch" aria-pressed="true"'), count(sheet, "M5 12.5l4.5 4.5L19 7.5"), count(sheet, 'aria-pressed="true" class="on">')], [2, 2, 2]);
+  check("(k) as drawn: everything on when nothing is picked (two ticks, four toggles on — TY1 Images · Videos, AR5 Finished · Running)", [count(sheet, 'class="fd-sch" aria-pressed="true"'), count(sheet, "M5 12.5l4.5 4.5L19 7.5"), count(sheet, 'aria-pressed="true" class="on">')], [2, 2, 4]);
   const some = sheetOf(new Set(["aria"]), new Set<FeedStatus>(["running"]));
   check("(k) one picked: Aria ticked, Elena not; Running on only", [count(some, "M5 12.5l4.5 4.5L19 7.5"), count(some, 'aria-pressed="true" class="on">Running<'), count(some, 'aria-pressed="false" class="">Finished<')], [1, 1, 1]);
   check("(k) phoneToggle: from all on, a tap keeps the others; all back on → none (everything)", [
@@ -810,21 +823,21 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const its = feedItemsOf([...rows, up].map((r) => rowToJob(r)), new Map(), []);
   const byRow = (id: string) => its.find((x) => (x.job.dbId ?? x.job.id) === id)!;
   const st = (id: string) => lightboxItemOf(byRow(id)).studio;
-  check("(o) the item's studio: the Qwen swap → Image, the Wan workflow row → Video, the old Wan bar row → Video (by the row's id); an upscale → none", [
-    st(rows[0].id)?.href, st(rows[1].id)?.href, st(rows[2].id)?.href, st(up.id), st(rows[0].id)?.hint.startsWith("Opens Image with the photo"),
-  ], [`/studio/image?from=${rows[0].id}`, `/studio/wan?from=${rows[1].id}`, `/studio/wan?from=${rows[2].id}`, null, true]); // round 11 (SR1) REPIN: the paths
+  check("(o) the item's studio: the Qwen swap → Image, the Wan workflow row → Video, the old Wan bar row → Video (by the row's id); an upscale → Video (OS2)", [
+    st(rows[0].id)?.href, st(rows[1].id)?.href, st(rows[2].id)?.href, st(up.id)?.href, st(rows[0].id)?.hint.startsWith("Opens Character swap"),
+  ], [`/studio/images?from=${rows[0].id}`, `/studio/videos?from=${rows[1].id}`, `/studio/videos?from=${rows[2].id}`, `/studio/videos?from=${up.id}`, true]); // OS2: an upscale opens its upscaler with the source video // OS2 REPIN (2026-12-03): today's Studio by ?from=, a Qwen swap on Character swap
   const items = [lightboxItemOf(byRow(rows[0].id)), lightboxItemOf(byRow(up.id))];
   const rail = (html: string) => html.slice(html.indexOf("<aside"), html.indexOf("</aside>"));
   const a = rail(renderToStaticMarkup(h(Lightbox, { items, openKey: items[0].key, onOpen: () => {} })));
   const b = rail(renderToStaticMarkup(h(Lightbox, { items, openKey: items[1].key, onOpen: () => {} })));
   const t = rail(renderToStaticMarkup(h(Lightbox, { items, openKey: items[0].key, onOpen: () => {}, variant: "trending" })));
-  check("(o) the rail: `Open in the Studio` (outline, the sliders glyph, its hint in the title) after Download, before Copy id; hidden for the upscale; never on Trending", [
-    count(a, "data-open-studio"), new RegExp(`<a class="dl ol mk-man" title="Opens Image[^"]*" href="/studio/image\\?from=${rows[0].id}" data-open-studio="true"><svg`).test(a) || new RegExp(`href="/studio/image\\?from=${rows[0].id}"`).test(a),
-    a.indexOf("data-open-studio") > a.indexOf(">Download") && a.indexOf("data-open-studio") < a.indexOf("data-copy"), text(a).includes("Open in the Studio"), count(b, "data-open-studio"), count(t, "data-open-studio"),
-  ], [1, true, true, true, 0, 0]);
+  check("(o) the rail: `Open in the Studio` (outline, the sliders glyph, its hint in the title) after Download, before Copy id; the upscale has it too (OS2); never on Trending", [
+    count(a, "data-open-studio"), new RegExp(`<a class="dl ol mk-man" title="Opens Character swap[^"]*" href="/studio/images\\?from=${rows[0].id}" data-open-studio="true"><svg`).test(a) || new RegExp(`href="/studio/images\\?from=${rows[0].id}"`).test(a),
+    a.indexOf("data-open-studio") > a.indexOf(">Download") && a.indexOf("data-open-studio") < a.indexOf("data-copy"), text(a).includes("Open in Studio") /* OS2 REPIN: the label */, count(b, "data-open-studio"), count(t, "data-open-studio"),
+  ], [1, true, true, true, 1, 0]); // OS2 REPIN: the upscale opens too
   const p1 = renderToStaticMarkup(h(PhoneLightbox, { items, index: 0, onOpen: () => {}, infoOpen: true }));
   const p2 = renderToStaticMarkup(h(PhoneLightbox, { items, index: 1, onOpen: () => {}, infoOpen: true }));
-  check("(o) the phone details sheet: the 48 px outline row under Download (none for the upscale)", [count(p1, 'class="ol big mk-man"'), /data-open-studio/.test(p1) && text(p1).includes("Open in the Studio"), count(p2, "data-open-studio")], [1, true, 0]);
+  check("(o) the phone details sheet: the 48 px outline row under Download (the upscale too, OS2)", [count(p1, 'class="ol big mk-man"'), /data-open-studio/.test(p1) && text(p1).includes("Open in Studio"), count(p2, "data-open-studio")], [1, true, 1]); // OS2 REPIN: the upscale opens too
 }
 
 // ── (n) the live progress (PG1) ──────────────────────────────────────────────────────────────────────────────────
@@ -1724,8 +1737,8 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("(v) VT3 the popover's place: the control's rect (the clicked button's .vt) when it opens", /const r = e\.currentTarget\.closest\("\.vt"\)\?\.getBoundingClientRect\(\);\s*setFilterAt\(r \? \{ right: r\.right, top: r\.top \} : null\);/.test(next), true);
   const row = next.slice(next.indexOf('<div className="fd-row" data-feed-row>'), next.indexOf("{phone && (\n        <div className=\"fd-pbar\""));
   check("(v) VT3 the row: `{n} outputs` (or the set bar) · spacer · Done in the mode — no Filter", [row.includes("data-feed-count"), row.includes("<SetBarFrame"), row.includes("data-select-done"), /Filter|filterBtn|fd-fbtn/.test(row)], [true, true, true, false]);
-  check("(v) VT3 feed.css: no .fd-fbtn rule; the popover's fallback right 16 / bottom 60, its height 100vh − 116", [
-    css.includes(".fd-fbtn"), /\.fd-filter\{position:absolute;right:16px;bottom:60px;width:296px;/.test(css), css.includes("max-height:calc(100vh - 116px)"), /\.fd-filter\{[^}]*top:/.test(css),
+  check("(v) VT3 feed.css: no .fd-fbtn rule; the popover's fallback right 16 / bottom 60 (TY1: 320 wide, the four Show options on one line), its height 100vh − 116", [
+    css.includes(".fd-fbtn"), /\.fd-filter\{position:absolute;right:16px;bottom:60px;width:320px;/.test(css), css.includes("max-height:calc(100vh - 116px)"), /\.fd-filter\{[^}]*top:/.test(css),
   ], [false, true, true, false]);
 }
 
@@ -1807,7 +1820,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("(w) FeedNext: the sentinel inside .fd-scroll after the grid, rooted at .fd-scroll, asking only on \"more\" (Running alone: never); \"Reading…\" while loading (History's word); filterItems on the resolved names", [
     /<FeedGrid [^\n]*\/>\s*\)\}\s*\{all\.length > 0 && !byOriginal && \(\s*<div className="fd-more" data-testid="feed-more" ref=\{sentinel\}>/.test(scroll),
     /useMoreSentinel\("\.fd-scroll", !runningOnly && olderState === "more", readOlder\)/.test(next), /olderState === "loading" && !runningOnly \? ACT_COPY\.loadingOlder : null/.test(next),
-    /filterItems\(all, pickedNames, statuses\)/.test(next), /\.fd-more:empty\{height:0;padding:0;margin-top:-2px\}/.test(css),
+    /filterItems\(all, pickedNames, statuses, kinds\)/.test(next), /\.fd-more:empty\{height:0;padding:0;margin-top:-2px\}/.test(css),
   ], [true, true, true, true, true]);
 }
 

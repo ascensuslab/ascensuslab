@@ -192,7 +192,7 @@ export default function StudioPanel({ shape, src, forIds, hint = null, collapsed
   }, [key, inp]);
   const v = panelViewOf(shape, src, inp.dest);
   const charId = panelCharacterOf({ picked: inp.charPicked, forIds, hint, last: lastUsed.character(), ids: (chars ?? []).map((c) => c.id) });
-  const href = openHrefOf(shape, v.dest, charId, src);
+  const href = openHrefOf(shape, v.dest, charId);
   const open = () => {
     if (!href) return;
     if (charId) lastUsed.keep("character", charId);

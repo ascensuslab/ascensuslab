@@ -70,6 +70,8 @@ export type FeedShape = "rows" | "square";
 /** OG1: "original" = All generations · By original (originals/OriginalsView.tsx draws in place of the grid) */
 export type FeedOrder = "all" | "run" | "day" | "original";
 export type FeedStatus = "done" | "running" | "failed";
+/** TY1: the Type filter — a picture or a video output */
+export type FeedKind = "image" | "video";
 
 /** A tile's flex in the justified rows: `<ar> 1 <ar × H>px`. */
 export const tileFlex = (ar: number, h: number): string => `${ar.toFixed(4)} 1 ${Math.round(ar * h)}px`;
@@ -438,9 +440,17 @@ export function feedItemsOf(
 }
 
 // ── the filter (empty = everything) ──
-export function filterItems(items: readonly FeedItem[], characters: ReadonlySet<string>, statuses: ReadonlySet<FeedStatus>): FeedItem[] {
+export function filterItems(
+  items: readonly FeedItem[],
+  characters: ReadonlySet<string>,
+  statuses: ReadonlySet<FeedStatus>,
+  kinds: ReadonlySet<FeedKind> = new Set(),
+): FeedItem[] {
   return items.filter(
-    (it) => (statuses.size === 0 || statuses.has(it.status)) && (characters.size === 0 || it.names.some((n) => characters.has(n.toLowerCase()))),
+    (it) =>
+      (statuses.size === 0 || statuses.has(it.status)) &&
+      (kinds.size === 0 || kinds.has(it.video ? "video" : "image")) &&
+      (characters.size === 0 || it.names.some((n) => characters.has(n.toLowerCase()))),
   );
 }
 

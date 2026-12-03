@@ -76,6 +76,7 @@ import {
   type FeedItem,
   type FeedOrder,
   type FeedShape,
+  type FeedKind,
   type FeedStatus,
 } from "@/components/feed/feedItems";
 import { FilterTool, ShapeZoomTools, SoundTool, ViewToolsView, VtDivider, useViewTools } from "@/components/shell/ViewTools";
@@ -206,6 +207,8 @@ const PINCH_STEP = 1.25;
 
 /** the Status toggles (a failed row never shows in the Feed — Finished · Running) */
 const ALL_STATUSES: readonly FeedStatus[] = ["done", "running"];
+/** the Type toggles (TY1) */
+const ALL_KINDS: readonly FeedKind[] = ["image", "video"];
 const NO_ROWS: ReadonlySet<string> = new Set();
 
 
@@ -260,6 +263,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   const [order, setOrder] = useState<FeedOrder>("all");
   const [filterOpen, setFilterOpen] = useState(false);
   const [statuses, setStatuses] = useState<ReadonlySet<FeedStatus>>(() => new Set());
+  const [kinds, setKinds] = useState<ReadonlySet<FeedKind>>(() => new Set());
   const [openKey, setOpenKey] = useState<string | null>(null);
 
   // FT1: in team mode a finished tile wears who made it and when (the By row's name and day — Saved's tag)
@@ -273,7 +277,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   }, [jobs, runs, characters, queued, queuedParents, team.mode, rowsBy, people]);
   // the picked set as filterItems matches it (a character id from the link → her name)
   const pickedNames = useMemo(() => pickedNamesOf(picked, characters), [picked, characters]);
-  const shown = useMemo(() => filterItems(all, pickedNames, statuses), [all, pickedNames, statuses]);
+  const shown = useMemo(() => filterItems(all, pickedNames, statuses, kinds), [all, pickedNames, statuses, kinds]);
   // OG1: By original draws its own view (the originals, then one's outputs); the grid's sections stay as Everything
   const byOriginal = order === "original";
   const sections = useMemo(() => sectionsOf(shown, byOriginal ? "all" : order, now), [shown, order, byOriginal, now]);
@@ -459,7 +463,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
     setFilterOpen((o) => !o);
   };
   // the floating control — Filter · | · shape · − · + · | · sound (the phone: Filter · | · Rows/Squares · | · sound)
-  const fCount = feedFilterCount(order, pickedNames, statuses);
+  const fCount = feedFilterCount(order, pickedNames, statuses, kinds);
   const flipShape = () => setShape(shape === "rows" ? "square" : "rows");
   useViewTools(
     <ViewToolsView phone={phone}>
@@ -594,7 +598,9 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
             characters={filterChars}
             picked={pickedNames}
             statuses={statuses}
+            kinds={kinds}
             onOrder={setOrder}
+            onKind={(k) => setKinds((p) => phoneToggle(p, k, ALL_KINDS))}
             onCharacter={(name) => setPicked((p) => phoneToggle(pickedNamesOf(p, characters), name.toLowerCase(), filterChars.map((c) => c.name.toLowerCase())))}
             onStatus={(s) => setStatuses((p) => phoneToggle(p, s, ALL_STATUSES))}
             onClose={() => setFilterOpen(false)}
@@ -605,7 +611,9 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
             characters={filterChars}
             picked={pickedNames}
             statuses={statuses}
+            kinds={kinds}
             onOrder={setOrder}
+            onKind={(k) => setKinds((p) => toggled(p, k))}
             onCharacter={(name) => setPicked((p) => toggled(pickedNamesOf(p, characters), name.toLowerCase()))}
             onStatus={(s) => setStatuses((p) => toggled(p, s))}
             onClose={() => setFilterOpen(false)}

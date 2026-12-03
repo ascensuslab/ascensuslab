@@ -25,6 +25,8 @@ import { remakeOf } from "@/lib/studio/carouselSteps";
 /** `template` = the prompt template the try was written from (its stamp), else null; `original` = the picture an Edit
  *  try started from (its stamp), else null; `takes` = a Character swap press's tries (one run, one try per take — CSW1); `session` = the Studio session it was made in (SS1; none = from before sessions) */
 export type StudioTry = { id: string; at: number; model: string; template: StudioTemplateRef | null; original: string | null; takes?: number; tool?: ToolKey; session?: string | null; by?: string };
+/** a try as a press adds it (its time stamped on add when left out) */
+export type NewTry = Omit<StudioTry, "at"> & { at?: number };
 export type TriesPage = "studio" | "edit";
 const LIMIT = 40;
 
@@ -84,7 +86,7 @@ async function selectTries(page: TriesPage, before: string | null, session: Sess
 export function useStudioRuns(page: TriesPage, session: SessionFilter | null | "waiting", actor?: string): {
   tries: StudioTry[];
   loaded: boolean;
-  add: (t: StudioTry) => void;
+  add: (t: NewTry) => void;
   drop: (id: string) => void;
   /** BK1: older ones may be there (the last page read was full) */
   more: boolean;
@@ -123,8 +125,12 @@ export function useStudioRuns(page: TriesPage, session: SessionFilter | null | "
       .catch(() => {})
       .finally(() => setReading(false));
   }, [page, reading, key, mineGot, sid, earlier]);
-  /** a try sent now belongs to the session open (a run opened by its id is shown in it for this visit) */
-  const add = useCallback((t: StudioTry) => setLocal((l) => [{ ...t, session: t.session ?? sid, ...(actor && !t.by ? { by: actor } : {}) }, ...l]), [sid, actor]);
+  /** a try sent now belongs to the session open (a run opened by its id is shown in it for this visit); `at` = now
+   *  unless given (stamped here, at the press, never during render) */
+  const add = useCallback((t: NewTry) => {
+    const at = t.at ?? Date.now();
+    setLocal((l) => [{ ...t, at, session: t.session ?? sid, ...(actor && !t.by ? { by: actor } : {}) }, ...l]);
+  }, [sid, actor]);
   /** a press the server refused made no run: its try goes (it would wait as "generating" forever) */
   const drop = useCallback((id: string) => setLocal((l) => l.filter((t) => t.id !== id)), []);
   const tries = useMemo(() => {

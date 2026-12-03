@@ -11,12 +11,16 @@
 //   - quickSaveHomeOf: the folder the tile's quick Save starts on — the Studio's Save's (SS3): "<her folder>/Generations"
 //     for the character the output was made with — her folder = the one linked to her (CF1, saved_folders.character_id)
 //     — else "Generations". The ONE place the Feed asks for it.
+// SV2 (2026-12-03, the owner: the Studio's session tiles should show the same Saved tag): `useSavedFiles` — the same
+//   marks for outputs known by their files (the Studio's tries); every reader re-reads after a save anywhere on the page
+//   (useSaved.onOutputsChanged), so a tag shows right after Save, no reload.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { folderNameOf, generationsPathOf, isUuid, rowCharacterOf, type SavedFolderNode } from "@/lib/saved/model";
 import type { TileTagValue } from "@/components/ui/TileTag";
 import type { Job } from "@/lib/jobs";
+import { onOutputsChanged, useSavedTree } from "@/components/saved/useSaved";
 
 /** row id → the ids of the folders that hold it (absent = none) */
 export type SavedMarks = ReadonlyMap<string, readonly string[]>;
@@ -95,7 +99,63 @@ export function useSavedMarks(rowIds: readonly string[]): { marks: SavedMarks; r
       return next;
     });
   }, []);
+  // SV2: a save / move / remove anywhere on the page (the Lightbox, the Studio's Save, the Feed's) reads its rows again
+  useEffect(() => onOutputsChanged((rows) => refresh(rows.filter((r) => asked.current.has(r)))), [refresh]);
   return { marks, refresh, add };
+}
+
+// ── SV2 (2026-12-03): the Studio's tries — their outputs are known by their files, not their rows ──
+/** files as a Postgres array literal, each quoted (a URL may hold a comma) — the store's rowIdsOfUrls does the same */
+const arrayLiteral = (files: readonly string[]) => `{${files.map((u) => `"${u.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`).join(",")}}`;
+async function readRowsOfFiles(urls: readonly string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const want = new Set(urls);
+  for (let i = 0; i < urls.length; i += 50) {
+    const { data, error } = await createClient().from("generations").select("id, image_urls").is("archived_at", null).filter("image_urls", "ov", arrayLiteral(urls.slice(i, i + 50)));
+    if (error) throw error;
+    for (const r of (data ?? []) as { id: string; image_urls: string[] | null }[]) for (const u of r.image_urls ?? []) if (want.has(u) && !out.has(u)) out.set(u, r.id);
+  }
+  return out;
+}
+
+/** the saved paths of outputs named by their FILES (the Studio's tries — the Feed's tag, SV1): each file's row is read
+ *  once it is found (a file not found yet — its row not written — is asked again when the files change or a save
+ *  happens), then its marks as useSavedMarks reads them. Returns files → their folders' paths (sorted; [] = not saved). */
+export function useSavedFiles(urls: readonly string[]): (files: readonly string[]) => readonly string[] {
+  const [rowOf, setRowOf] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const known = useRef(rowOf);
+  useLayoutEffect(() => {
+    known.current = rowOf;
+  }, [rowOf]);
+  const want = useMemo(() => [...new Set(urls.filter((u) => /^https?:\/\//.test(u)))].sort().join("\n"), [urls]);
+  const look = useCallback((files: readonly string[]) => {
+    const todo = files.filter((u) => !known.current.has(u));
+    if (!todo.length) return;
+    readRowsOfFiles(todo)
+      .then((got) => {
+        if (got.size) setRowOf((m) => new Map([...m, ...got]));
+      })
+      .catch(() => {
+        // a failed read: those tiles wear no tag
+      });
+  }, []);
+  useEffect(() => {
+    if (want) look(want.split("\n"));
+  }, [want, look]);
+  // a save of a file whose row was not found yet (a try that just finished): look for it again
+  useEffect(() => onOutputsChanged(() => want && look(want.split("\n"))), [want, look]);
+  const rows = useMemo(() => [...new Set(rowOf.values())], [rowOf]);
+  const { marks } = useSavedMarks(rows);
+  const tree = useSavedTree();
+  const savedIn = useMemo(() => savedInOf(marks, tree.folders), [marks, tree.folders]);
+  return useCallback(
+    (files: readonly string[]) => {
+      const paths = new Set<string>();
+      for (const f of files) for (const p of savedIn.get(rowOf.get(f) ?? "") ?? []) paths.add(p);
+      return [...paths].sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" }));
+    },
+    [savedIn, rowOf],
+  );
 }
 
 /** every folder of the tree → its path */

@@ -90,7 +90,7 @@ export function makerFields(m: Maker, r: { refs: readonly string[]; prompt: unkn
     if (ratio) sized.aspect_ratio = ratio;
     if (res) sized.resolution = res;
   } else sized.size = size;
-  if (m === MAKER_DEFAULT) {
+  if (m.id === MAKER_DEFAULT.id) {
     // key order as before: model, reference_images, prompt, size, output_format, characterId
     return { model: m.id, [m.images]: r.refs.slice(0, m.max), prompt: r.prompt, size, ...m.fixed, characterId: r.characterId ?? null };
   }
@@ -101,3 +101,42 @@ export function makerFields(m: Maker, r: { refs: readonly string[]; prompt: unkn
 export function makerRefused(m: Maker, pictures: number): string | null {
   return pictures > m.max ? `${m.name} takes at most ${m.max} pictures (her references and the outfit): ${pictures} are set` : null;
 }
+
+// ── DG7c (the owner, 12-03: "it should show more models … all the favorite models we have added"): any picture model
+//    that takes reference pictures, read from its own schema (the Studio's model info) ──
+type FieldLike = { name: string; kind: string; accept?: string; maxItems?: number; hidden?: true; options?: { value: string | number }[] };
+type ModelLike = { id: string; name: string; fields: readonly FieldLike[]; price?: { rows?: readonly { usd: number }[] } | null };
+/** a model's maker spec from its schema; null = it takes no list of pictures or has no size we can set. A model of
+ *  MAKERS keeps its table entry. Pure. */
+export function makerFromModel(m: ModelLike): Maker | null {
+  const known = MAKERS.find((x) => x.id === m.id);
+  if (known) return known;
+  const shown = m.fields.filter((f) => !f.hidden);
+  const pics = shown.find((f) => f.kind === "uploads" && (f.accept === undefined || f.accept === "image" || f.accept === "any"));
+  if (!pics) return null;
+  const opts = (name: string) => (shown.find((f) => f.name === name)?.options ?? []).map((o) => String(o.value));
+  const sizes = opts("size").filter((v) => ratioNum(v) !== null && /[*x×]/i.test(v));
+  const ratios = opts("aspect_ratio").filter((v) => ratioNum(v) !== null);
+  const resolutions = opts("resolution").map((v) => v.toLowerCase()).filter((v) => /^[124]k$/.test(v));
+  const low = Math.min(...(m.price?.rows ?? []).map((r) => r.usd).filter((u) => u > 0));
+  const usd = Number.isFinite(low) ? { "1K": low, "2K": low, "4K": low } : {};
+  const base = { id: m.id, name: m.name, images: pics.name, max: pics.maxItems ?? 10, usd, fixed: {} };
+  if (sizes.length) return { ...base, size: "wh" };
+  if (ratios.length) return { ...base, size: "ratio", ratios, resolutions: resolutions.length ? resolutions : ["1k"] };
+  return null;
+}
+/** a picked model that is not in MAKERS, as the run carries it: "id|images field|max|wh or ratio". Pure. */
+export const makerSpecOf = (m: Maker): string => `${m.images}|${m.max}|${m.size}`;
+/** the recipe's maker: one of MAKERS, else the picked model with the spec the Studio read from its schema (`spec`);
+ *  no valid spec = the default. Pure. */
+export function makerForRun(id: unknown, spec: unknown): Maker {
+  const known = MAKERS.find((m) => m.id === id);
+  if (known) return known;
+  const [images, max, size] = typeof spec === "string" ? spec.split("|") : [];
+  if (typeof id !== "string" || !/^[\w.-]+\/[\w./-]+$/.test(id) || !/^\w{1,40}$/.test(images ?? "") || !(size === "wh" || size === "ratio")) return MAKER_DEFAULT;
+  return { id, name: id, images, max: Math.max(1, Math.min(16, Number(max) || 10)), size, usd: {}, fixed: {} };
+}
+/** the name a try shows for the model it called: the table's, else the id's model part ("nano-banana-2.1-developer
+ *  edit"); none = the default. Pure. */
+export const makerNameOf = (id: unknown): string =>
+  typeof id === "string" && id ? (MAKERS.find((m) => m.id === id)?.name ?? id.split("/").slice(1).join(" ").replace(/-/g, " ")) : MAKER_DEFAULT.name;

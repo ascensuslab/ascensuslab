@@ -9,11 +9,14 @@
 //   The foot            The reader sees the references, Settings folded (Quality, Shape, and DG7's Describe model and
 //                       Meta prompt), Stop before generating, Tries, Generate with the press's price
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import AnchoredPop from "@/components/ui/AnchoredPop";
+import EnginePicker from "../EnginePicker";
+import LlmMenu from "../tools/LlmMenu";
 import { Icon, Seg } from "@/components/blueprints/bits";
-import { PICTURE_READERS, pictureReaderOf } from "@/lib/llm-models";
+import { PICTURE_READERS, readerNameOf } from "@/lib/llm-models";
 import { DESCRIBE_METAS, ownMeta, type DescribeSettings } from "@/lib/studio/describeEngine";
-import { MAKERS, MAKER_DEFAULT, makerUsd } from "@/lib/describeGenerate/generators";
+import { MAKER_DEFAULT } from "@/lib/describeGenerate/generators";
 import { TRIES, type StudioPic } from "@/lib/studio/play";
 import { SWAP_BULK_MAX, SWAP_SHAPES, countOf, generateWords, swapSettingsLine, usd, type SwapQuality, type SwapShape } from "@/lib/studio/characterSwap";
 import { DESCRIBE_MAX_REFS } from "@/lib/describeGenerate/definition";
@@ -113,7 +116,7 @@ export function DescribeBlock({ d, ready, refsOver, clothingOver, incoming, onAd
       key: "originals",
       title: bulk ? `To describe · ${countOf(items.length, "picture")}` : "To describe",
       bulk,
-      note: bulk ? "one run each · clothing optional per picture" : `${pictureReaderOf(d.settings.reader).name} describes it · ${d.maker.name} never sees it · clothing optional`,
+      note: bulk ? "one run each · clothing optional per picture" : `${readerNameOf(d.settings.reader || null)} describes it · ${d.maker.name} never sees it · clothing optional`,
       place: SWAP_PLACE,
       slots: originals,
     },
@@ -137,7 +140,7 @@ export function DescribeFoot({ d, tries, onTries, onGenerate }: {
   const s = d.settings;
   return (
     <div className="bp-foot st-foot st-s3 cs-foot dg-foot" aria-label="Settings, tries and Generate">
-      <TickBox on={s.neonRefs} onChange={(v) => d.setSettings((x) => ({ ...x, neonRefs: v }))} label={`${pictureReaderOf(s.reader).name} sees the references`} />
+      <DescribePicks d={d} />
       <DescribeSets d={d} />
       <TickBox on={s.stop} onChange={(v) => d.setSettings((x) => ({ ...x, stop: v }))} label="Stop before generating" />
       <div className="st-gen">
@@ -146,9 +149,9 @@ export function DescribeFoot({ d, tries, onTries, onGenerate }: {
           <Seg label="Tries per press" value={String(tries)} options={TRIES.map((n) => ({ value: String(n), label: String(n) }))} onPick={(x) => onTries(Number(x))} />
         </span>
         <span className="sp" />
-        <button type="button" className="bp-gen" onClick={onGenerate} disabled={!!d.blocked || !!d.sending} title={d.blocked ?? `≈ ${usd(d.price)} on your Atlas and OpenRouter keys for ${countOf(d.tries, "try", "tries")}${s.stop ? " — each stops before Seedream for a look" : ""}`}>
+        <button type="button" className="bp-gen" onClick={onGenerate} disabled={!!d.blocked} title={d.blocked ?? `≈ ${usd(d.price)} on your Atlas and OpenRouter keys for ${countOf(d.tries, "try", "tries")}${s.stop ? " — each stops before Seedream for a look" : ""}`}>
           {Icon.spark(14)}
-          {generateWords(d.sending, d.tries)}
+          {generateWords(d.tries)}
           <span className="pr">≈ {usd(d.price)}</span>
           <span className="k">⌘↵</span>
         </button>
@@ -157,22 +160,16 @@ export function DescribeFoot({ d, tries, onTries, onGenerate }: {
   );
 }
 
-/** DG7: the meta prompt's short name for the Settings line */
-const metaShort = (s: DescribeSettings, own: DescribeApi["own"]): string =>
-  s.meta === "A" || s.meta === "C" ? s.meta : s.meta.startsWith("own:") ? (own.find((t) => ownMeta(t.id) === s.meta)?.name ?? "Auto") : "Auto";
-
 /** Settings, folded: Quality and Shape (Character swap's), DG7's Describe model (with ≈ a call) and Meta prompt */
 function DescribeSets({ d }: { d: DescribeApi }) {
   const [open, setOpen] = useState(false);
   const s = d.settings;
   const set = (v: Partial<DescribeSettings>) => d.setSettings((x) => ({ ...x, ...v }));
-  const reader = pictureReaderOf(s.reader);
-  const ownGone = s.meta.startsWith("own:") && !d.own.some((t) => ownMeta(t.id) === s.meta);
   return (
     <div className={`st-sets${open ? " open" : ""}`}>
       <button type="button" className="st-setsbtn" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         <span className="l">Settings</span>
-        <span className="c">{`${swapSettingsLine(s)} · ${reader.name} · ${metaShort(s, d.own)} · ${d.maker.name}`}</span>
+        <span className="c">{swapSettingsLine(s)}</span>
         <span className="ch">{Icon.chevron(12)}</span>
       </button>
       {open ? (
@@ -185,52 +182,74 @@ function DescribeSets({ d }: { d: DescribeApi }) {
             <span className="l">Shape</span>
             <Seg label="Shape" value={s.shape} options={SWAP_SHAPES.map((x) => ({ value: x.value, label: x.label }))} onPick={(v) => set({ shape: v as SwapShape })} />
           </div>
-          <div className="cs-setr dg-setr">
-            <span className="l">Describe with</span>
-            <label className="csv-sel dg-sel">
-              <select value={reader.id} onChange={(e) => set({ reader: e.target.value === PICTURE_READERS[0].id ? "" : e.target.value })} aria-label="Describe model">
-                {PICTURE_READERS.map((r, k) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name} · ≈ {usd(r.usd)}{k === 0 ? " · default" : ""}
-                  </option>
-                ))}
-              </select>
-              <span className="ch" aria-hidden>{Icon.chevron(12)}</span>
-            </label>
-          </div>
-          <div className="cs-setr dg-setr">
-            <span className="l">Meta prompt</span>
-            <label className="csv-sel dg-sel">
-              <select value={ownGone ? "" : s.meta} onChange={(e) => set({ meta: e.target.value })} aria-label="Meta prompt">
-                {DESCRIBE_METAS.map((m) => (
-                  <option key={m.value} value={m.value}>{m.label}</option>
-                ))}
-                {d.own.length ? (
-                  <optgroup label="Your templates">
-                    {d.own.map((t) => (
-                      <option key={t.id} value={ownMeta(t.id)}>{t.name}</option>
-                    ))}
-                  </optgroup>
-                ) : null}
-              </select>
-              <span className="ch" aria-hidden>{Icon.chevron(12)}</span>
-            </label>
-          </div>
-          <div className="cs-setr dg-setr">
-            <span className="l">Generate with</span>
-            <label className="csv-sel dg-sel">
-              <select value={d.maker.id} onChange={(e) => set({ maker: e.target.value === MAKER_DEFAULT.id ? "" : e.target.value })} aria-label="Generation model">
-                {MAKERS.map((m, k) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name} · ≈ {usd(makerUsd(m, s.quality))}{m.max < DESCRIBE_MAX_REFS + 1 ? ` · ${m.max} pictures max` : ""}{k === 0 ? " · default" : ""}
-                  </option>
-                ))}
-              </select>
-              <span className="ch" aria-hidden>{Icon.chevron(12)}</span>
-            </label>
-          </div>
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** DG7c (the owner, 12-03: "I really don't like that … custom selection … more models … I still don't see the option
+ *  to choose the meta prompt … only one way to select this"): the app's own pickers, always in view —
+ *    Describe with   the Prompt tool's model menu (LlmMenu): the short list + "All models" (every one that sees pictures)
+ *    Meta prompt     A (the photo only) · C (sees her references) · his own templates: the ONE control for whether the
+ *                    reader sees her references (the old tick is gone)
+ *    Generate with   the Studio's Engine picker, models only: the team's ★ favourites first, "Show all models", only
+ *                    models that take her pictures (image-to-image) */
+function DescribePicks({ d }: { d: DescribeApi }) {
+  const s = d.settings;
+  const set = (v: Partial<DescribeSettings>) => d.setSettings((x) => ({ ...x, ...v }));
+  const readerId = s.reader || PICTURE_READERS[0].id;
+  return (
+    <div className="cs-sets dg-picks" aria-label="Models and meta prompt">
+      <div className="cs-setr dg-setr">
+        <span className="l">Describe with</span>
+        <span className="dg-ctl">
+          <LlmMenu llms={d.llms} value={readerId} pics={[{ kind: "image" }]} onPick={(id) => set({ reader: id === PICTURE_READERS[0].id ? "" : id })} />
+          <span className="dg-usd">≈ {usd(d.readerUsd)}</span>
+        </span>
+      </div>
+      <div className="cs-setr dg-setr">
+        <span className="l">Meta prompt</span>
+        <span className="dg-ctl">
+          <MetaMenu value={s.meta} own={d.own} onPick={(meta) => set({ meta })} />
+        </span>
+      </div>
+      <div className="dg-engine">
+        <EnginePicker kind="image" modelsOnly task="image-to-image" label="Generate with" value={d.maker.id} onPick={(id) => set({ maker: id === MAKER_DEFAULT.id ? "" : id })} />
+      </div>
+    </div>
+  );
+}
+
+/** the Meta prompt menu, in the Prompt tool's chip-and-list look */
+function MetaMenu({ value, own, onPick }: { value: string; own: DescribeApi["own"]; onPick: (meta: string) => void }) {
+  const btn = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const builtIn = DESCRIBE_METAS.find((m) => m.value === value);
+  const mine = own.find((t) => ownMeta(t.id) === value);
+  const name = builtIn?.label ?? mine?.name ?? (value.startsWith("own:") ? "A template (loading…)" : "A · the photo only");
+  const row = (v: string, label: string, line: string) => (
+    <button key={v} type="button" role="menuitemradio" aria-checked={v === value} className={`hb-row dg-mrow${v === value ? " on" : ""}`} onClick={() => { onPick(v); setOpen(false); }}>
+      <span className="ck">{v === value ? Icon.check(12) : null}</span>
+      <span className="nm">
+        {label}
+        <span className="ln">{line}</span>
+      </span>
+    </button>
+  );
+  return (
+    <>
+      <button ref={btn} type="button" className="hb-chip hb-model dg-meta" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <span className="v">{name}</span>
+        {Icon.chevron(11)}
+      </button>
+      <AnchoredPop anchor={btn} open={open} onClose={() => setOpen(false)} className="hb-pop hb-llms dg-metas" role="menu" label="Meta prompt">
+        <div className="hb-list">
+          {DESCRIBE_METAS.map((m) => row(m.value, m.label, m.line))}
+          {own.length ? <div className="bp-mgrp">Your templates · the reader sees her references</div> : null}
+          {own.map((t) => row(ownMeta(t.id), t.name, "Your instructions"))}
+        </div>
+      </AnchoredPop>
+    </>
   );
 }

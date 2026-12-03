@@ -35,6 +35,9 @@ import { characterAvatar, fetchCharacters, type CharacterWithAssets } from "@/li
 import { readModelInfo } from "@/lib/models/readInfo";
 import type { FieldSpec, ModelInfoAnswer } from "@/lib/models/types";
 import { runShortId } from "@/lib/displayIds";
+import { draftOfGeneration, genRunOf, genShapeOf } from "@/lib/studio/fromGeneration";
+import { loadFrom } from "@/components/studio/openFrom";
+import { OPEN_COPY } from "@/components/studio/fromRow";
 import {
   TRIES, REF_VIDEO_MAX_S, autoDurationOf, withAutoDuration, triesByTemplate, characterOfMedia, isShapeField, newDraft, openedDraft, readDraft, readStudioStamp, SMART_DURATION, ratioOf, sentSettings, stampOf, studioAuto, studioDefaults, studioShown, studioShownSettings, studioNoteOf, picUsed, usedPictures, withPicture, LAST_STUDIO_KEY, STUDIO_DEFAULT_MODEL, STUDIO_PATH, studioKindOf,
   type StudioDraft, type StudioKind, type StudioPic,
@@ -111,6 +114,7 @@ import { useLive } from "./live/useLive";
 import { ClaudeBadge } from "./live/ClaudeBadge";
 import { SessionsButton, useSessionView } from "./session/SessionView";
 import { SaveButton, useSaveTries } from "./session/SaveTries";
+import { useSavedFiles } from "@/components/feed/useSavedMarks";
 import type { LiveState, LiveValue } from "@/lib/studio/live";
 import { IMAGE_TOOL_SPEC, TOOL_NAME as TOOL_NAMES, hundredthClock, isBrowserTool, isToolEngine, toolId, toolKeyOf } from "@/lib/studio/tools";
 import PicsPanel from "./composer/PicsPanel";
@@ -125,6 +129,7 @@ import type { HerThree } from "@/lib/studio/characterSwap";
 import { BarProvider, useBar, useBarAim, useBarPlace, useIncoming } from "./source/useBar";
 import { SourceSwitch, useRightSide } from "./source/SourceSwitch";
 import SourcePane, { DragTile, type SourceKeep } from "./source/SourcePane";
+import { MediaDrags } from "./source/dragMedia";
 import { posterUrlOf } from "@/lib/poster";
 // CSW7: her pictures follow her; the work kept per Studio and account (keep/)
 import { followHer } from "./keep/followHer";
@@ -228,7 +233,6 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const [characters, setCharacters] = useState<CharacterWithAssets[] | null>(null);
   const [info, setInfo] = useState<{ id: string; a: ModelInfoAnswer | null; err: string | null } | null>(null);
   const [estimate, setEstimate] = useState<number | null>(null);
-  const [sending, setSending] = useState(0);
   const [sel, setSel] = useState<string | null>(null);
   // CSW2: what the right side shows (Output or a source); her pictures replaced for this bar only (per character)
   const side = useRightSide(studio);
@@ -271,6 +275,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       /* no storage */
     }
     let open: string | null = null;
+    // OS2: ?from=<row or run id> — an output made before this Studio, opened on today's model (lib/studio/fromGeneration.ts)
+    let from: string | null = null;
     let model: string | null = null;
     let tpl: string | null = null;
     // DT1: ?tool=draw picks a tool (the Image Studio's; /edit comes here with Draw)
@@ -297,6 +303,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       forId = engine && /^[0-9a-f-]{36}$/i.test(f) ? f.toLowerCase() : null;
       const id = (q.get("open") ?? "").trim();
       open = /^[0-9a-f-]{36}$/i.test(id) ? id.toLowerCase() : null;
+      const fr = (q.get("from") ?? "").trim();
+      from = /^[0-9a-f-]{36}$/i.test(fr) ? fr.toLowerCase() : null;
       model = q.get("model");
       const t = (q.get("template") ?? "").trim();
       tpl = /^[0-9a-f-]{36}$/i.test(t) ? t.toLowerCase() : null;
@@ -321,6 +329,36 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       const want = tpl;
       queueMicrotask(() => setWantTpl(want));
       router.replace(BASE);
+      return;
+    }
+    if (from && !open) {
+      const id = from;
+      let moved = false;
+      loadFrom(id)
+        .then((got) => {
+          if ("error" in got) throw new Error(got.error);
+          const d = got.row ? draftOfGeneration(got.row, base) : null;
+          if (!d) throw new Error(OPEN_COPY.cannot);
+          // a row of the other kind opens in the other Studio
+          const k = studioKindOf(d.model, vids);
+          if (k !== studio) {
+            moved = true;
+            router.replace(`${STUDIO_PATH[k]}?from=${id}`);
+            return;
+          }
+          setDraftState(d);
+          // the output in the strip as a try, so it shows: a model run's by its run (useTries reads its result row), anything
+          // else by the row itself; named by the model that made it (a Qwen swap's try is no Character swap try with steps)
+          const row = got.row!;
+          const run = genShapeOf(row) === "run" ? genRunOf(row) : null;
+          const tryId = run ?? row.id.toLowerCase();
+          addTry({ id: tryId, at: Date.now(), model: run ? d.model : row.model || d.model, template: null, original: null });
+          setSel(tryId);
+          const short = runShortId(tryId);
+          toast({ kind: "ok", title: `Opened ${short}`, detail: "Its model, prompt, pictures and settings as they are today. Nothing is spent until you press Generate." });
+        })
+        .catch((e: unknown) => toast({ kind: "err", title: "Not opened", detail: e instanceof Error ? e.message : String(e) }))
+        .finally(() => !moved && router.replace(BASE));
       return;
     }
     if (!open) return;
@@ -723,17 +761,17 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       return { ...d, settings: { ...d.settings, [d.model]: cur } };
     });
 
-  // ── Generate: one run per try ──
+  // ── Generate: one run per try; GN1: never a lock — a press sends in the background and the next can follow at once ──
   const generate = async () => {
     // CSW3: a tool in the bar presses its own button; CSW2: a press that goes brings Output back
     if (toolOn) return void (!tools.blocked && side.showOutput(), tools.press());
     // CSW2: a press that goes brings Output back (the source keeps its place for later)
-    if (swapOn) return void (!swap.blocked && !swap.sending && side.showOutput(), swap.generate());
-    if (describeOn) return void (!describe.blocked && !describe.sending && side.showOutput(), describe.generate());
+    if (swapOn) return void (!swap.blocked && side.showOutput(), swap.generate());
+    if (describeOn) return void (!describe.blocked && side.showOutput(), describe.generate());
     // CB2: the Carousel's one run
-    if (carouselOn) return void (!carousel.blocked && !carousel.sending && side.showOutput(), carousel.generate());
-    if (videoSwapOn) return void (!vswap.blocked && !vswap.sending && side.showOutput(), vswap.generate());
-    if (!draft || sending) return;
+    if (carouselOn) return void (!carousel.blocked && side.showOutput(), carousel.generate());
+    if (videoSwapOn) return void (!vswap.blocked && side.showOutput(), vswap.generate());
+    if (!draft) return;
     if (!model) return toast({ kind: "err", title: infoErr ?? "The model is still loading." });
     if (sent.waiting) return toast({ kind: "err", title: "Not sent", detail: "Reading picture 1's size. Try again in a moment." });
     if (dur.waiting) return toast({ kind: "err", title: "Not sent", detail: "Reading the video's length. Try again in a moment." });
@@ -744,7 +782,6 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     const guess = characterOfMedia(media.map((m) => m.url));
     const who = draft.characterId ?? (guess && characters?.some((c) => c.id === guess) ? guess : null);
     const n = draft.tries;
-    setSending(n);
     side.showOutput();
     const stamp = stampOf(draft, draft.template ? (templates.list?.find((t) => t.id === draft.template!.id)?.prompt ?? null) : null);
     for (let i = 0; i < n; i++) {
@@ -769,11 +806,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
         if (e instanceof WorkflowsApiError && e.status === 428) openProviderKeyDialog("atlas");
         setErrs((m) => ({ ...m, [id]: e instanceof Error ? e.message : String(e) }));
         if (e instanceof WorkflowsApiError && e.status === 428) break;
-      } finally {
-        setSending((x) => Math.max(0, x - 1));
       }
     }
-    setSending(0);
     tries.refresh();
   };
   // ⌘↵ generates from anywhere on the page
@@ -783,7 +817,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // GN1: a held ⌘↵ is one press (no auto-repeat runs)
       if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+        if (e.repeat) return e.preventDefault();
         e.preventDefault();
         void genRef.current();
       }
@@ -920,6 +956,10 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const [comparing, setComparing] = useState(false);
   if (comparing && !picked) setComparing(false);
   const compareItems = comparing ? pickedFiles.map((f) => plainLbItem({ key: f.url, url: f.url, video: VIDEO_URL_RE.test(f.url), name: f.name })) : [];
+  // SV2: the tiles' saved tags (All generations' — the folders holding each try's files; shown right after a Save)
+  const stripFiles = strip.flatMap((t) => filesOf(t).map((f) => f.url));
+  const savedOfFiles = useSavedFiles(stripFiles);
+  const savedOf = (t: Tile) => savedOfFiles(filesOf(t).map((f) => f.url));
   // SS3: the right side shows either the output (SS4: with the strip under it again — "put back the mini sessions view
   // in the outputs") or the open session in full; a tap on a try in the session puts it on show (the tile's own tap)
   // and goes to the output
@@ -987,6 +1027,19 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     };
   }, [shownId, shownEnded, shownModel, shownRead]);
   const shownUsed = shownRead && shownRead !== "none" ? openedDraft({ ...shownRead.view, model: shownRead.model, characterId: null }, newDraft()) : null;
+  // DM1: the pictures the try on show was sent with — a step's picture dragged into the bar is that same picture (the
+  // Trending original it is), so what is made from it is linked to that original (source/dragMedia.tsx)
+  const shownPics: readonly StudioPic[] | null = !shown
+    ? null
+    : shown.tool
+      ? (() => {
+          const tv = isBrowserTool(shown.tool) ? undefined : tools.viewOf(shown.id);
+          const reel = tools.frameById.get(shown.id)?.reel;
+          if (reel) return [{ ...reel, kind: "video" as const }];
+          const inp = tv?.input?.input;
+          return inp ? [{ url: inp.url, kind: inp.kind, label: "The picture", from: TOOL_NAMES[shown.tool] ?? "", ...(inp.origin ? { origin: inp.origin } : {}) }] : null;
+        })()
+      : (readStudioStamp((isCharacterSwapVideo(shown.model) ? vswap.views.byId[shown.id] : isCarouselEngine(shown.model) ? carouselRuns.byId[shown.id] : swapView)?.studio)?.pictures ?? shownUsed?.pictures ?? null);
   // LB1: the lightbox's items for the try on show (built only while it is open): a plain try → the strip's plain tries
   // (the session's strip, in its order); a Character swap try → its step pictures; a video one → its pictures and the
   // video; a Carousel → her picture and the made slides; a tool → its result
@@ -1266,7 +1319,6 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               runs={vswap.runs}
               note={vswap.expNote}
               blocked={vswap.blocked}
-              sending={vswap.sending}
               onGenerate={() => void generate()}
             />
           ) : swapOn ? (
@@ -1279,7 +1331,6 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               price={swap.price}
               runs={swap.tries}
               blocked={swap.blocked}
-              sending={swap.sending}
               onGenerate={() => void generate()}
             />
           ) : (
@@ -1334,9 +1385,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 <Seg label="Tries per press" value={String(draft.tries)} options={TRIES.map((n) => ({ value: String(n), label: String(n) }))} onPick={(x) => setDraft((d) => ({ ...d, tries: Number(x) }))} />
               </span>
               <span className="sp" />
-              <button type="button" className="bp-gen" onClick={() => void generate()} disabled={!model || sending > 0} title={perTry !== null ? `${upTo || "≈ "}${money(perTry)} a try${upTo ? " (Smart length: at most this)" : ""}, on your Atlas key` : "On your Atlas key"}>
+              <button type="button" className="bp-gen" onClick={() => void generate()} disabled={!model} title={perTry !== null ? `${upTo || "≈ "}${money(perTry)} a try${upTo ? " (Smart length: at most this)" : ""}, on your Atlas key` : "On your Atlas key"}>
                 {Icon.spark(14)}
-                {sending > 0 ? "Sending…" : "Generate"}
+                Generate
                 {total !== null ? <span className="pr">{upTo}{money(total)}</span> : null}
                 <span className="k">⌘↵</span>
               </button>
@@ -1345,6 +1396,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
           )}
         </aside>
         <main className={`bp-main${list.length ? "" : " empty"}${sessFull ? " st-sessfull" : ""}`} data-studio={studio} hidden={side.on !== "output"}>
+          <MediaDrags pics={shownPics}>
           <div className="bp-out">
             {shown && shown.tool ? (
               <ToolTry
@@ -1492,7 +1544,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                             <span className="st-infopics">
                               {usedPictures(shownUsed.pictures).map((p, i) => (
                                 <span key={p.url} className="th" title={`${p.label}${p.from ? ` · ${p.from}` : ""}`}>
-                                  <Media url={p.url} kind={p.kind} />
+                                  <Media url={p.url} kind={p.kind} pic={p} />
                                   <span className="n">{i + 1}</span>
                                 </span>
                               ))}
@@ -1621,7 +1673,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                       <DragTile key={t.key} k={`try:${t.key}`} still={out ? thumbUrl(out.url, 400) : null} item={out ? { from: "pic", pic: out } : null}>
                       <button type="button" className={`bp-try ${state}${on ? " on" : ""}`} onClick={() => setSel(t.key)} title={title} aria-label={t.tool === "neon" ? `Try ${no}, words` : `Try ${no}`}>
                         <ToolTile id={t.id} tool={t.tool} t={tools} />
-                        <TileMarks k={t.key} no={no} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} />
+                        <TileMarks k={t.key} no={no} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} />
                       </button>
                       </DragTile>
                     );
@@ -1649,12 +1701,12 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                         ) : (
                           <span className="rs-skel" />
                         )}
-                        <TileMarks k={t.key} no={no} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} />
+                        <TileMarks k={t.key} no={no} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} />
                       </button>
                       </DragTile>
                     );
                   }
-                  if (isCharacterSwapVideo(t.model)) return <SwapVideoTile key={t.key} view={vswap.views.byId[t.id]} no={no} on={on} onClick={() => backTo(t)} maker={makerOf(t)} k={t.key} picked={picked ? picked.has(t.key) : null} />;
+                  if (isCharacterSwapVideo(t.model)) return <SwapVideoTile key={t.key} view={vswap.views.byId[t.id]} no={no} on={on} onClick={() => backTo(t)} maker={makerOf(t)} k={t.key} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} />;
                   if (t.take !== null) {
                     // a Character swap try: its result; running, the picture given at half opacity with the share of steps done
                     const sw = swapTiles[t.key];
@@ -1682,7 +1734,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                         ) : (
                           <span className="rs-skel" />
                         )}
-                        <TileMarks k={t.key} no={no} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} />
+                        <TileMarks k={t.key} no={no} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} />
                       </button>
                       </DragTile>
                     );
@@ -1696,7 +1748,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                     <DragTile key={t.key} k={`try:${t.key}`} still={done ? (done.kind === "image" ? thumbUrl(done.url, 400) : posterUrlOf(done.url)) : null} item={done ? { from: "pic", pic: { url: done.url, kind: done.kind, label: `Try ${no}`, from: engineLabel(t.model) } } : null}>
                     <button type="button" className={`bp-try ${state}${on ? " on" : ""}`} onClick={() => backTo(t)} title={title}>
                       {state === "done" ? <Media url={tv!.url!} kind={tv!.kind} /> : state === "working" ? <span className="rs-skel" /> : <span className="x">Didn’t work</span>}
-                        <TileMarks k={t.key} no={no} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} />
+                        <TileMarks k={t.key} no={no} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} />
                     </button>
                     </DragTile>
                   );
@@ -1711,6 +1763,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               </div>
             </div>
           ) : null}
+          </MediaDrags>
         </main>
         {/* CSW2: a source in Output's place (the feeds stay mounted, with their scroll places) */}
         <SourcePane

@@ -8,14 +8,17 @@
 import { useEffect, useMemo, useState } from "react";
 import { swapPlaces, swapQualitiesOf, swapSize, type SwapQuality, type SwapReuse } from "@/lib/studio/characterSwap";
 import {
-  DESCRIBE_ENGINE, addRefs, clothingOf, describeBlocked, describeBody, describePressUsd, describeSystemOf, describeSettingsValue, readDescribeSettings,
+  DESCRIBE_ENGINE, addRefs, clothingOf, describeBlocked, describeBody, describePressUsd, describeSystemOf, describeSettingsValue, readDescribeSettings, readerUsdOf,
   type DescribeSettings,
 } from "@/lib/studio/describeEngine";
-import { makerOf, makerRefused, ratioQualities, ratioSize } from "@/lib/describeGenerate/generators";
+import { MAKERS, makerFromModel, makerOf, makerRefused, makerSpecOf, makerUsd, ratioQualities, ratioSize, type Maker } from "@/lib/describeGenerate/generators";
+import { readModelInfo } from "@/lib/models/readInfo";
+import { PICTURE_READERS } from "@/lib/llm-models";
+import type { LlmEntry } from "@/lib/models/types";
 import { readStudioStamp, type StudioDraft, type StudioPic } from "@/lib/studio/play";
 import type { RunView } from "@/lib/workflows/types";
 import { toast } from "@/components/ui/feedback";
-import type { StudioTry } from "../useStudioRuns";
+import type { NewTry } from "../useStudioRuns";
 import { startSwap } from "../swap/useSwapViews";
 import { useSeedreamSizes } from "../swap/useSwapPress";
 
@@ -34,19 +37,54 @@ const loadOwn = (): Promise<OwnMeta[]> => {
   return ownOnce;
 };
 
+/** DG7c: the OpenRouter models that see pictures (the Describe with menu's list), read once a visit */
+let llmsOnce: Promise<LlmEntry[]> | null = null;
+const loadLlms = (): Promise<LlmEntry[]> => {
+  llmsOnce ??= fetch("/api/models?providers=openrouter&kind=llm&all=1", { cache: "no-store" })
+    .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`models: ${r.status}`))))
+    .then((a: { models?: LlmEntry[] }) => (a.models ?? []).filter((m) => m.kind === "llm" && m.vision))
+    .catch(() => {
+      llmsOnce = null;
+      return [];
+    });
+  return llmsOnce;
+};
+
 export function useDescribePress({ on, draft, setDraft, sizeOf, add, drop, select }: {
   on: boolean;
   draft: StudioDraft | null;
   setDraft: (f: (d: StudioDraft) => StudioDraft) => void;
   sizeOf: (url: string) => { w: number; h: number } | null | undefined;
-  add: (t: StudioTry) => void;
+  add: (t: NewTry) => void;
   drop: (id: string) => void;
   select: (key: string) => void;
 }) {
-  const [sending, setSending] = useState<{ done: number; of: number } | null>(null);
   const settings = readDescribeSettings(draft?.settings[DESCRIBE_ENGINE]);
-  // DG7: the picked picture maker; a "W*H" model's sizes come from its schema, a ratio model's from its table
-  const maker = makerOf(settings.maker);
+  // DG7: the picked picture maker; a "W*H" model's sizes come from its schema, a ratio model's from its table. DG7c: a
+  // model outside the table (any favourite that takes her pictures) is read from its own schema
+  const pickedId = settings.maker || MAKERS[0].id;
+  const tabled = MAKERS.some((m) => m.id === pickedId);
+  const [read, setRead] = useState<{ id: string; maker: Maker | null } | null>(null);
+  useEffect(() => {
+    if (!on || tabled || read?.id === pickedId) return;
+    let live = true;
+    readModelInfo(pickedId)
+      .then((a) => live && setRead({ id: pickedId, maker: makerFromModel(a.model) }))
+      .catch(() => live && setRead({ id: pickedId, maker: null }));
+    return () => { live = false; };
+  }, [on, tabled, pickedId, read?.id]);
+  const readMaker = !tabled && read?.id === pickedId ? read.maker : undefined;
+  const maker: Maker = tabled ? makerOf(pickedId) : (readMaker ?? { ...makerOf(""), id: pickedId, name: pickedId.split("/").slice(1).join(" ") });
+  const makerWhy = tabled ? null : readMaker === undefined ? "Reading the model…" : readMaker === null ? "That model takes no reference pictures: pick another in Generate with" : null;
+  const [llms, setLlms] = useState<LlmEntry[] | null>(null);
+  useEffect(() => {
+    if (!on) return;
+    let live = true;
+    void loadLlms().then((l) => live && setLlms(l));
+    return () => { live = false; };
+  }, [on]);
+  const readerId = settings.reader || PICTURE_READERS[0].id;
+  const readerUsd = readerUsdOf(readerId, llms?.find((m) => m.modelId === readerId)?.pricing ?? null);
   const whOptions = useSeedreamSizes(on && maker.size === "wh", maker.id);
   const wh = maker.size === "wh";
   const options = wh ? whOptions : null;
@@ -89,12 +127,13 @@ export function useDescribePress({ on, draft, setDraft, sizeOf, add, drop, selec
   const unsized = sized.findIndex((x) => !x.size);
   const blocked =
     describeBlocked(places[0] ?? null, draft?.characterId ?? null, refs) ??
+    makerWhy ??
     makerRefused(maker, refs.length + (places.some((p) => clothing[p.url]) ? 1 : 0)) ??
     (reading ? "Reading the sizes…" : unsized >= 0 ? `${maker.name} has no ${settings.quality} size in that shape${places.length > 1 ? ` (picture ${unsized + 1})` : ""}` : null);
 
   /** one run on its way: false = refused (no run was made: its try goes, and the rest of the press stops there) */
   const send = async (body: ReturnType<typeof describeBody>, takes: number): Promise<boolean> => {
-    add({ id: body.id, at: Date.now(), model: DESCRIBE_ENGINE, template: null, original: null, takes });
+    add({ id: body.id, model: DESCRIBE_ENGINE, template: null, original: null, takes });
     select(`${body.id}#1`);
     const no = await startSwap(body as unknown as Record<string, unknown>, "/api/studio/describe");
     if (!no) return true;
@@ -104,21 +143,14 @@ export function useDescribePress({ on, draft, setDraft, sizeOf, add, drop, selec
   };
 
   const generate = async () => {
-    if (!draft || sending) return;
+    if (!draft) return;
     if (blocked) return toast({ kind: "err", title: "Not sent", detail: blocked });
     const { system, name } = describeSystemOf(settings, own);
     const bodies = sized.map((x) =>
-      describeBody({ id: crypto.randomUUID(), place: x.place, characterId: draft.characterId!, refs, system, metaName: name, size: x.size!, tries, settings, clothing: clothing[x.place.url] ?? null }),
+      describeBody({ id: crypto.randomUUID(), place: x.place, characterId: draft.characterId!, refs, system, metaName: name, makerSpec: tabled ? undefined : makerSpecOf(maker), size: x.size!, tries, settings, clothing: clothing[x.place.url] ?? null }),
     );
-    setSending({ done: 0, of: bodies.length });
-    try {
-      for (const [i, body] of bodies.entries()) {
-        if (!(await send(body, tries))) break;
-        setSending({ done: i + 1, of: bodies.length });
-      }
-    } finally {
-      setSending(null);
-    }
+    // GN1: never a lock — each press sends in the background (its tries show at once); the next press can follow straight away
+    for (const body of bodies) if (!(await send(body, tries))) break;
   };
 
   /** a new try from a try's run, one take, with what it reuses (the instructions and ask as the run had them) */
@@ -146,6 +178,7 @@ export function useDescribePress({ on, draft, setDraft, sizeOf, add, drop, selec
         tries: 1,
         settings: { quality: s.quality, shape: s.shape, stop: false, neonRefs: i.neonRefs === true, reader: typeof i.reader === "string" ? i.reader : "", meta: s.meta, maker: typeof i.maker === "string" ? i.maker : "" },
         metaName: typeof i.templateName === "string" ? i.templateName : null,
+        makerSpec: typeof i.makerSpec === "string" ? i.makerSpec : undefined,
         reuse: { paragraph: reuse.paragraph, prompt: reuse.prompt, refs: reuse.refs },
         from: { runId: view.id, take, no },
       }),
@@ -154,9 +187,9 @@ export function useDescribePress({ on, draft, setDraft, sizeOf, add, drop, selec
   };
 
   return {
-    settings, setSettings, own, maker, qualities, places, refs, putRef, removeRef, clothing, clothingFor, setClothingFor, putClothing, removeClothing,
-    price: Math.max(1, places.length) * describePressUsd(tries, settings.reader, settings.maker, settings.quality),
+    settings, setSettings, own, maker, llms, readerUsd, qualities, places, refs, putRef, removeRef, clothing, clothingFor, setClothingFor, putClothing, removeClothing,
+    price: Math.max(1, places.length) * describePressUsd(tries, readerUsd, makerUsd(maker, settings.quality)),
     tries: places.length * Math.max(1, tries),
-    blocked, sending, generate, again,
+    blocked, generate, again,
   };
 }

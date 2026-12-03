@@ -22,11 +22,12 @@ import { markedRuns, usd } from "@/lib/studio/characterSwap";
 import { CAROUSEL_READ_MODEL, CAROUSEL_SLIDE_MODEL } from "@/lib/studio/carouselEngine";
 import { REMAKE_PRICE, priceWords, type CbAsk, type CbCall, type CbPic, type CbStep, type CbStepKey, type PlainReading, type Take } from "@/lib/studio/carouselSteps";
 import { ToolIcon } from "../toolIcons";
+import { useMediaDrag } from "../source/dragMedia";
 
 /** a picture: a preview at `w` (the original stays for the lightbox) */
 export function Pic({ url, w = 400 }: { url: string; w?: ThumbWidth }) {
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={thumbUrl(url, w)} onError={thumbFallback} alt="" loading="lazy" draggable={false} />;
+  return <img src={thumbUrl(url, w)} onError={thumbFallback} alt="" loading="lazy" draggable={false} {...useMediaDrag(url, "image").props} />;
 }
 
 // ── the side column ──────────────────────────────────────────────────────────────────────────────────────────────────

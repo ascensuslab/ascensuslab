@@ -108,7 +108,17 @@ function Row({ main, acts, lit = false, onEnter, onLeave }: { main: ReactNode; a
 }
 
 
-export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind; value: string; onPick: (id: string) => void }) {
+export default function EnginePicker({ kind, value, onPick, modelsOnly = false, label = "Engine", task }: {
+  kind: EngineKind;
+  value: string;
+  onPick: (id: string) => void;
+  /** DG7c: the models alone (no Custom, no Tools) — Describe & generate's Generate with */
+  modelsOnly?: boolean;
+  /** the trigger's small label ("Engine") */
+  label?: string;
+  /** DG7c: only models of this catalog task are listed ("image-to-image": the ones that take her pictures) */
+  task?: string;
+}) {
   const kit = ENGINE_KITS[kind];
   const btn = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -142,9 +152,9 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
     if (hover.current) window.clearTimeout(hover.current);
   }, []);
 
-  const { groups, versions } = useMemo(() => kit.build(all ?? []), [kit, all]);
-  const customs = useMemo(() => customRows(kind), [kind]);
-  const tools = useMemo(() => toolRows(kind), [kind]);
+  const { groups, versions } = useMemo(() => kit.build((all ?? []).filter((e) => !task || e.task === task)), [kit, all, task]);
+  const customs = useMemo(() => (modelsOnly ? [] : customRows(kind)), [kind, modelsOnly]);
+  const tools = useMemo(() => (modelsOnly ? [] : toolRows(kind)), [kind, modelsOnly]);
   // CSW3: a tool in use (the trigger shows its mark and name)
   const toolInUse = tools.find((r) => r.id === value) ?? null;
   const custom = isCharacterSwap(value) || isCharacterSwapVideo(value) || isCarouselEngine(value) || isDescribeEngine(value);
@@ -480,7 +490,7 @@ export default function EnginePicker({ kind, value, onPick }: { kind: EngineKind
       >
         {custom ? <CustomMark size={30} /> : toolInUse ? <ExtraMark row={toolInUse} size={30} /> : <Mark family={cur?.family ?? null} size={30} icon={kit.icon} />}
         <span className="tx">
-          <span className="k">Engine</span>
+          <span className="k">{label}</span>
           <span className="n">
             <span className="v">{curName}</span>
             {cur && !custom ? <span className="nt">{cur.mode}</span> : null}
