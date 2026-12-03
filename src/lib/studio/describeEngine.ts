@@ -15,7 +15,7 @@
 
 import { DESCRIBE_MAX_REFS, DESCRIBE_MAX_TAKES } from "@/lib/describeGenerate/definition";
 import { describeAsk } from "@/lib/describeGenerate/template";
-import { BUILTIN_IDS, DESCRIBE_TEMPLATE_NAME } from "@/lib/studio/helper";
+import { BUILTIN_IDS, DESCRIBE_REFS_TEMPLATE_NAME, DESCRIBE_TEMPLATE_NAME } from "@/lib/studio/helper";
 import { SWAP_PRICES, SWAP_QUALITIES, SWAP_SHAPES, SWAP_STOP_AFTER, type SwapQuality, type SwapReuse, type SwapShape, type SwapStampPart } from "@/lib/studio/characterSwap";
 import type { StudioPic, StudioStamp, StudioValue } from "@/lib/studio/play";
 
@@ -54,11 +54,21 @@ export type DescribeSettings = {
   stop: boolean;
   /** the instructions: a helper template's id and name */
   template: { id: string; name: string };
+  /** DG3: Neon also sees her references (after the original) — picking a starter sets it to that starter's */
+  neonRefs: boolean;
   /** the references field, in order (Seedream's Image 1, 2 …) */
   refs: HerRef[];
 };
 export const DESCRIBE_TEMPLATE_DEFAULT = { id: BUILTIN_IDS.describe, name: DESCRIBE_TEMPLATE_NAME } as const;
-export const DESCRIBE_DEFAULTS: DescribeSettings = { quality: "2K", shape: "picture", stop: false, template: DESCRIBE_TEMPLATE_DEFAULT, refs: [] };
+export const DESCRIBE_DEFAULTS: DescribeSettings = { quality: "2K", shape: "picture", stop: false, template: DESCRIBE_TEMPLATE_DEFAULT, neonRefs: false, refs: [] };
+/** DG3: a template picked — the instructions, and whether Neon sees her references (the two starters say; any other
+ *  template keeps the bar's choice). Pure. */
+export function pickTemplate(s: DescribeSettings, t: { id: string; name: string } | null): DescribeSettings {
+  const template = t ?? DESCRIBE_TEMPLATE_DEFAULT;
+  const neonRefs = template.id === BUILTIN_IDS.describeRefs ? true : template.id === BUILTIN_IDS.describe ? false : s.neonRefs;
+  return { ...s, template, neonRefs };
+}
+export const DESCRIBE_REFS_TEMPLATE = { id: BUILTIN_IDS.describeRefs, name: DESCRIBE_REFS_TEMPLATE_NAME } as const;
 
 export function readDescribeSettings(v: Record<string, StudioValue> | undefined): DescribeSettings {
   const q = SWAP_QUALITIES.find((x) => x === v?.quality);
@@ -74,12 +84,13 @@ export function readDescribeSettings(v: Record<string, StudioValue> | undefined)
     shape: s ?? DESCRIBE_DEFAULTS.shape,
     stop: v?.stop === true,
     template: tid && tname ? { id: tid, name: tname } : DESCRIBE_TEMPLATE_DEFAULT,
+    neonRefs: v?.neonRefs === true,
     refs,
   };
 }
 /** the settings as the draft keeps them (primitives) */
 export const describeSettingsValue = (s: DescribeSettings): Record<string, StudioValue> => ({
-  quality: s.quality, shape: s.shape, stop: s.stop, templateId: s.template.id, templateName: s.template.name, refs: s.refs.map((r) => `${r.url}\t${r.label.replace(/[\t\n]/g, " ")}`).join("\n"),
+  quality: s.quality, shape: s.shape, stop: s.stop, templateId: s.template.id, templateName: s.template.name, neonRefs: s.neonRefs, refs: s.refs.map((r) => `${r.url}\t${r.label.replace(/[\t\n]/g, " ")}`).join("\n"),
 });
 /** why Generate is off (null = it can go) */
 export function describeBlocked(place: StudioPic | null, characterId: string | null, refs: readonly unknown[]): string | null {
@@ -100,7 +111,7 @@ export type DescribeRequest = {
   template: { id: string; name: string };
   size: string;
   tries: number;
-  settings: Pick<DescribeSettings, "quality" | "shape" | "stop">;
+  settings: Pick<DescribeSettings, "quality" | "shape" | "stop" | "neonRefs">;
   /** what a Generate again reuses (the prompt, Neon's words, the pictures as changed) */
   reuse?: Pick<SwapReuse, "paragraph" | "prompt" | "refs">;
   from?: SwapStampPart["from"];
@@ -125,7 +136,8 @@ export function describeBody(r: DescribeRequest): { id: string; inputs: Record<s
       refs: refUrls,
       refLabels: labels,
       system: r.system,
-      ask: r.ask ?? describeAsk(labels),
+      ask: r.ask ?? describeAsk(labels, r.settings.neonRefs),
+      ...(r.settings.neonRefs ? { neonRefs: true } : {}),
       templateName: r.template.name.slice(0, 120),
       size: r.size,
       takes: Math.max(1, Math.min(DESCRIBE_MAX_TAKES, r.tries)),

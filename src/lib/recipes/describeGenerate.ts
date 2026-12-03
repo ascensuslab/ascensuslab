@@ -23,13 +23,15 @@ const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x) : []);
 const takesOf = (v: unknown) => Math.max(1, Math.min(DESCRIBE_MAX_TAKES, Math.round(num(v) ?? 1)));
 
-/** Neon's call as the llm node takes it: the template's instructions, the original at its own size, the ask. Pure. */
-export function describeFields(place: unknown, system: unknown, ask: unknown): Obj {
+/** Neon's call as the llm node takes it: the template's instructions, the original at its own size, (DG3) her references
+ *  after it when Neon sees them, the ask. Pure. */
+export function describeFields(place: unknown, system: unknown, ask: unknown, refs: readonly string[] = []): Obj {
   const told = str(system).trim();
+  const pic = (file: unknown) => ({ file, kind: "image", image: { edge: NEON_EDGE } });
   return {
     model: SETTINGS.neon,
     ...(told ? { system: told } : {}),
-    parts: [{ file: place, kind: "image", image: { edge: NEON_EDGE } }, { text: str(ask).trim() }],
+    parts: [pic(place), ...refs.map(pic), { text: str(ask).trim() }],
     max_tokens: NEON_MAX_TOKENS,
     temperature: NEON_TEMPERATURE,
   };
@@ -57,7 +59,7 @@ export const describeGenerate: Recipe = {
 
     let neonText = "";
     if (givenParagraph || givenPrompt) await skip("describe");
-    else neonText = str((await node("describe", describeFields(place, input("system"), input("ask")))).text);
+    else neonText = str((await node("describe", describeFields(place, input("system"), input("ask"), input("neonRefs") === true ? refs : []))).text);
     const para = await code("paragraph", paragraphOf, { text: neonText, given: givenParagraph, prompt: givenPrompt });
     const sp = await code("swapPrompt", describePromptOf, { paragraph: para.paragraph, prompt: givenPrompt, takes: input("takes") });
 

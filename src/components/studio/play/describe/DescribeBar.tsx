@@ -14,7 +14,7 @@ import { Icon, Seg } from "@/components/blueprints/bits";
 import { TRIES, type StudioPic } from "@/lib/studio/play";
 import { SWAP_BULK_MAX, countOf, generateWords, usd } from "@/lib/studio/characterSwap";
 import { DESCRIBE_MAX_REFS } from "@/lib/describeGenerate/definition";
-import { DESCRIBE_TEMPLATE_DEFAULT } from "@/lib/studio/describeEngine";
+import { pickTemplate } from "@/lib/studio/describeEngine";
 import { SWAP_PLACE } from "@/lib/studio/source";
 import { SlotsPanel, type PicSlot, type SlotGroup } from "../composer/PicsPanel";
 import { placeSlots } from "../swap/SwapPics";
@@ -109,7 +109,8 @@ export function DescribeFoot({ d, tries, onTries, helper, herName, onGenerate }:
     <div className="bp-foot st-foot st-s3 cs-foot dg-foot" aria-label="Instructions, settings, tries and Generate">
       <div className="cs-match dg-tpl" title="What Gemini 4 Neon is told when it describes the original">
         <span className="l">Instructions</span>
-        <NeonTemplateMenu pickOnly value={s.template.name} onPick={(t) => d.setSettings((x) => ({ ...x, template: t ? { id: t.id, name: t.name } : DESCRIBE_TEMPLATE_DEFAULT }))} />
+        <NeonTemplateMenu pickOnly value={s.template.name} onPick={(t) => d.setSettings((x) => pickTemplate(x, t ? { id: t.id, name: t.name } : null))} />
+        <TickBox on={s.neonRefs} onChange={(v) => d.setSettings((x) => ({ ...x, neonRefs: v }))} label="Neon sees the references" />
         {helper ? (
           <button type="button" className="bp-hbtn" onClick={() => setEditing(true)} title="See, edit or add the instructions Neon is told">
             Templates
