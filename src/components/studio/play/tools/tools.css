@@ -245,12 +245,6 @@
   -webkit-mask-image:linear-gradient(#000 70%,transparent);mask-image:linear-gradient(#000 70%,transparent)}
 .tl-tilewords.wait{display:flex;align-items:center;justify-content:center;color:var(--m-faint);-webkit-mask-image:none;mask-image:none}
 
-/* ── Character swap's try: the Template menu on Neon's paragraph and on the prompt ── */
-.tl-tpl{position:relative}
-.tl-tplpop{width:320px}
-.tl-tplpop .hb-row{grid-template-columns:16px minmax(0,1fr);height:auto;min-height:36px;padding:6px 8px}
-.tl-tplpop .hb-row .ln{display:block;font-size:11.5px;font-weight:400;color:var(--m-mute);white-space:normal}
-
 @media (max-width:700px){
   .tl-kfrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
   .tl-kfside .tc{font-size:21px}

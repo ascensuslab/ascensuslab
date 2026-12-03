@@ -6,24 +6,18 @@
 //                       with bulk and then one for model references, we dont need the model references to be present"):
 //                       a plain drop field like a model's, empty until he fills it — a drag let go over it, or + on a
 //                       Library picture or one of Her photos; numbered in order = Seedream's Image 1, 2 …; × takes one out
-//   The foot            Instructions = the template Neon is told (the helper templates; Templates edits them), Settings
-//                       folded (Quality, Shape), Stop before generating, Tries, Generate with the press's price
+//   The foot            The reader sees the references (its instructions are the engine's own: TM1, no template menu),
+//                       Settings folded (Quality, Shape), Stop before generating, Tries, Generate with the press's price
 
-import { PICTURE_READER_NAME } from "@/lib/llm-models";
-import { useState } from "react";
 import { Icon, Seg } from "@/components/blueprints/bits";
 import { TRIES, type StudioPic } from "@/lib/studio/play";
 import { SWAP_BULK_MAX, countOf, generateWords, usd } from "@/lib/studio/characterSwap";
 import { DESCRIBE_MAX_REFS } from "@/lib/describeGenerate/definition";
-import { pickTemplate } from "@/lib/studio/describeEngine";
 import { SWAP_PLACE } from "@/lib/studio/source";
 import { SlotsPanel, type PicSlot, type SlotGroup } from "../composer/PicsPanel";
 import { placeSlots } from "../swap/SwapPics";
 import { SizeSettings } from "../swap/SwapBar";
 import { TickBox } from "../swapVideo/SwapVideoBar";
-import { NeonTemplateMenu } from "../tools/TemplateMenu";
-import TemplatesDialog from "../tools/TemplatesDialog";
-import type { HelperApi } from "../tools/useHelper";
 import type { useDescribePress } from "./useDescribePress";
 
 export type DescribeApi = ReturnType<typeof useDescribePress>;
@@ -131,29 +125,15 @@ export function DescribeBlock({ d, ready, refsOver, clothingOver, incoming, onAd
   return <SlotsPanel label={`The pictures to describe (${countOf(items.length, "picture")}), and the references`} groups={groups} ready={ready} />;
 }
 
-export function DescribeFoot({ d, tries, onTries, helper, herName, onGenerate }: {
+export function DescribeFoot({ d, tries, onTries, onGenerate }: {
   d: DescribeApi;
   tries: number;
   onTries: (n: number) => void;
-  /** the Templates dialog (the helper templates: Neon's instructions) */
-  helper: HelperApi | null;
-  herName: string | null;
   onGenerate: () => void;
 }) {
-  const [editing, setEditing] = useState(false);
   const s = d.settings;
   return (
-    <div className="bp-foot st-foot st-s3 cs-foot dg-foot" aria-label="Instructions, settings, tries and Generate">
-      <div className="cs-match dg-tpl" title={`What ${PICTURE_READER_NAME} is told when it describes the original`}>
-        <span className="l">Instructions</span>
-        <NeonTemplateMenu pickOnly value={s.template.name} onPick={(t) => d.setSettings((x) => pickTemplate(x, t ? { id: t.id, name: t.name } : null))} />
-        {helper ? (
-          <button type="button" className="bp-hbtn" onClick={() => setEditing(true)} title="See, edit or add the instructions DeepSeek is told">
-            Templates
-          </button>
-        ) : null}
-      </div>
-      {/* DG5: its own row (beside the template it pushed Templates past the bar's edge) */}
+    <div className="bp-foot st-foot st-s3 cs-foot dg-foot" aria-label="Settings, tries and Generate">
       <TickBox on={s.neonRefs} onChange={(v) => d.setSettings((x) => ({ ...x, neonRefs: v }))} label="DeepSeek sees the references" />
       <SizeSettings value={s} qualities={d.qualities} onChange={(v) => d.setSettings((x) => ({ ...x, ...v }))} />
       <TickBox on={s.stop} onChange={(v) => d.setSettings((x) => ({ ...x, stop: v }))} label="Stop before generating" />
@@ -170,7 +150,6 @@ export function DescribeFoot({ d, tries, onTries, helper, herName, onGenerate }:
           <span className="k">⌘↵</span>
         </button>
       </div>
-      {editing && helper ? <TemplatesDialog h={helper} onClose={() => setEditing(false)} lookName={herName ?? "Her"} /> : null}
     </div>
   );
 }
