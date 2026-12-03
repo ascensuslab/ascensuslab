@@ -62,6 +62,7 @@ import { openProviderKeyDialog } from "@/components/shell/KeyMeta";
 import { InputsPickerProvider } from "./swap/InputsRow";
 import { toast } from "@/components/ui/feedback";
 import { lowResOk } from "@/components/ui/lowResConfirm";
+import { confirm } from "@/components/ui/Dialog";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { DownloadButton, Icon, Menu, Seg, ago, clock } from "@/components/blueprints/bits";
 import { SetBarFrame } from "@/components/trending/TrendingSelect";
@@ -108,7 +109,7 @@ import { SwapVideoFoot } from "./swapVideo/SwapVideoBar";
 import { KeyframeQueue } from "./swapVideo/KeyframeQueue";
 import SwapVideoTry, { SwapVideoTile } from "./swapVideo/SwapVideoTry";
 import type { StudioTry } from "./useStudioRuns";
-import { normalizeTags, tagsOf, toModelPrompt } from "@/lib/studio/tags";
+import { missingTags, normalizeTags, tagsOf, toModelPrompt } from "@/lib/studio/tags";
 // MC1: the Studio as Claude sees it, and the badge beside the title
 import { useLive } from "./live/useLive";
 import { ClaudeBadge } from "./live/ClaudeBadge";
@@ -777,6 +778,15 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     if (dur.waiting) return toast({ kind: "err", title: "Not sent", detail: "Reading the video's length. Try again in a moment." });
     const b = buildStudioInputs(model.fields, sentPrompt, sent.settings, media);
     if (!b.ok) return toast({ kind: "err", title: "Not sent", detail: b.error });
+    // MT1 (2026-12-03): a tag the prompt names with no picture in that place (the red chip) asks before anything is sent
+    const missing = missingTags(draft.prompt, tagsOf(pics));
+    if (missing.length && !(await confirm({
+      title: "Generate anyway?",
+      body: `The prompt names ${missing.map((t) => `@${t}`).join(", ")}, but there is no reference picture for ${missing.length > 1 ? "them" : "it"}. The prompt doesn't match the references.`,
+      confirmLabel: "Generate anyway",
+      cancelLabel: "Go back",
+      danger: false,
+    }))) return;
     if (!(await lowResOk(model.fields, b.inputs, setSetting))) return;
     // the character: her chip, else the one whose pictures these are (so the try is hers in the Feed)
     const guess = characterOfMedia(media.map((m) => m.url));
