@@ -164,6 +164,16 @@ export default function TemplatePicker({ list: all, value, prompt, characters, c
   const gone = !!value && all !== null && !cur;
   // TG1: the template's text as the box shows it (its "image 1" → @img1)
   const edited = !!cur && normalizeTags(cur.prompt) !== normalizeTags(prompt);
+  /** TV1 (Bartolic: "save to template needs to actually save to a new template instead of overriding"): an edited
+   *  prompt is kept as a NEW template — the menu opens on the name field, the picked one's name and tags filled in.
+   *  Nothing in the Studio replaces a template's text. */
+  const saveAsNew = () => {
+    if (!cur) return;
+    setNaming(`${cur.name} 2`.slice(0, 80));
+    setNewTags(cur.characters);
+    setNewEngines(video ? cur.engines : []);
+    setOpen(true);
+  };
 
   const run = async (f: () => Promise<void>) => {
     if (busy) return;
@@ -183,13 +193,6 @@ export default function TemplatePicker({ list: all, value, prompt, characters, c
       setOpen(false);
       onPick(t);
       toast({ kind: "ok", title: `Template “${t.name}” saved` });
-    });
-  const saveBack = () =>
-    run(async () => {
-      if (!cur) return;
-      const t = await onSave({ id: cur.id, name: cur.name, prompt });
-      onPick(t);
-      toast({ kind: "ok", title: `“${t.name}” updated`, detail: "The template now holds this prompt." });
     });
   const rename = () =>
     run(async () => {
@@ -302,8 +305,8 @@ export default function TemplatePicker({ list: all, value, prompt, characters, c
       {edited ? (
         <span className="st-tplst">
           <span className="m">edited</span>
-          <button type="button" className="lnk" onClick={() => void saveBack()} disabled={busy}>
-            Save to template
+          <button type="button" className="lnk" onClick={saveAsNew} disabled={busy} title="Keep this prompt as a new template (the picked one stays as it is)">
+            Save as new template
           </button>
           <button type="button" className="lnk" onClick={() => onPick(cur)}>
             Back to template

@@ -6,7 +6,8 @@
 //   saveTemplate(admin, account, { id?, name, prompt, characters?, engines?, kind? }) → the template (id = update that one; ST2c:
 //       characters = the character tags; TE1: engines = the video engine families — each left out on an update = kept as
 //       it was; an update merges into the row's values, so no other key is lost; TE2: kind = "image" | "video", the
-//       Studio it belongs in — null clears it (both Studios), left out on an update = kept)
+//       Studio it belongs in — null clears it (both Studios), left out on an update = kept; TV1: an update never changes
+//       the text — a different prompt is refused (409), it is saved as a new template)
 //   deleteTemplate(admin, account, id)              → whether one was deleted
 
 import { randomUUID } from "node:crypto";
@@ -68,6 +69,9 @@ export async function saveTemplate(admin: SupabaseClient, account: string, input
     if (readErr) throw dbError("studio template read", readErr);
     if (!was) throw new TemplateRefusal("No such template — it may have been deleted.", 404);
     const old = ((was as Row).values ?? {}) as Record<string, unknown>;
+    // TV1 (Bartolic, 2026-12-03): a template's text is set when it is made — an update renames or retags it, never
+    // rewrites it (a changed prompt is a new template), so no tap can wipe a hand-written template
+    if (typeof old.prompt === "string" && old.prompt !== input.prompt) throw new TemplateRefusal("A template's text is kept as it was made — save this prompt as a new template.", 409);
     const values: Record<string, unknown> = {
       ...old,
       prompt: input.prompt as string,
