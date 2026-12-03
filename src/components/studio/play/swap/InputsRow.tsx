@@ -179,7 +179,7 @@ function InputTile({ place, n, item, readOnly, onZoom, onPut, onRemove, onMove, 
         </button>
       )}
       {over || drop.over || drop.busy ? <span className="ir-drop">{drop.busy ? "Uploading…" : "Drop to replace"}</span> : null}
-      <figcaption>{item.label}</figcaption>
+      <figcaption title={item.label}>{item.label}</figcaption>
     </figure>
   );
 }
