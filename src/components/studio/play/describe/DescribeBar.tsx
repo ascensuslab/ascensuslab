@@ -6,17 +6,20 @@
 //                       with bulk and then one for model references, we dont need the model references to be present"):
 //                       a plain drop field like a model's, empty until he fills it — a drag let go over it, or + on a
 //                       Library picture or one of Her photos; numbered in order = Seedream's Image 1, 2 …; × takes one out
-//   The foot            The reader sees the references (its instructions are the engine's own: TM1, no template menu),
-//                       Settings folded (Quality, Shape), Stop before generating, Tries, Generate with the press's price
+//   The foot            The reader sees the references, Settings folded (Quality, Shape, and DG7's Describe model and
+//                       Meta prompt), Stop before generating, Tries, Generate with the press's price
 
+import { useState } from "react";
 import { Icon, Seg } from "@/components/blueprints/bits";
+import { PICTURE_READERS, pictureReaderOf } from "@/lib/llm-models";
+import { DESCRIBE_METAS, ownMeta, type DescribeSettings } from "@/lib/studio/describeEngine";
+import { MAKERS, MAKER_DEFAULT, makerUsd } from "@/lib/describeGenerate/generators";
 import { TRIES, type StudioPic } from "@/lib/studio/play";
-import { SWAP_BULK_MAX, countOf, generateWords, usd } from "@/lib/studio/characterSwap";
+import { SWAP_BULK_MAX, SWAP_SHAPES, countOf, generateWords, swapSettingsLine, usd, type SwapQuality, type SwapShape } from "@/lib/studio/characterSwap";
 import { DESCRIBE_MAX_REFS } from "@/lib/describeGenerate/definition";
 import { SWAP_PLACE } from "@/lib/studio/source";
 import { SlotsPanel, type PicSlot, type SlotGroup } from "../composer/PicsPanel";
 import { placeSlots } from "../swap/SwapPics";
-import { SizeSettings } from "../swap/SwapBar";
 import { TickBox } from "../swapVideo/SwapVideoBar";
 import type { useDescribePress } from "./useDescribePress";
 
@@ -58,7 +61,7 @@ export function DescribeBlock({ d, ready, refsOver, clothingOver, incoming, onAd
       // DG5 (the owner: "remove the little tags … slide 1 … face front, body sheet … useless"): no tags; the order is the Seedream order
       tag: "",
       onClick: () => onOpen(r.url),
-      clickLabel: `${r.label}: Image ${i + 1} for Seedream — see it bigger`,
+      clickLabel: `${r.label}: Image ${i + 1} for ${d.maker.name} — see it bigger`,
       empty: "",
       onRemove: () => d.removeRef(r.url),
       onBack: null,
@@ -110,7 +113,7 @@ export function DescribeBlock({ d, ready, refsOver, clothingOver, incoming, onAd
       key: "originals",
       title: bulk ? `To describe · ${countOf(items.length, "picture")}` : "To describe",
       bulk,
-      note: bulk ? "one run each · clothing optional per picture" : "DeepSeek describes it · Seedream never sees it · clothing optional",
+      note: bulk ? "one run each · clothing optional per picture" : `${pictureReaderOf(d.settings.reader).name} describes it · ${d.maker.name} never sees it · clothing optional`,
       place: SWAP_PLACE,
       slots: originals,
     },
@@ -134,8 +137,8 @@ export function DescribeFoot({ d, tries, onTries, onGenerate }: {
   const s = d.settings;
   return (
     <div className="bp-foot st-foot st-s3 cs-foot dg-foot" aria-label="Settings, tries and Generate">
-      <TickBox on={s.neonRefs} onChange={(v) => d.setSettings((x) => ({ ...x, neonRefs: v }))} label="DeepSeek sees the references" />
-      <SizeSettings value={s} qualities={d.qualities} onChange={(v) => d.setSettings((x) => ({ ...x, ...v }))} />
+      <TickBox on={s.neonRefs} onChange={(v) => d.setSettings((x) => ({ ...x, neonRefs: v }))} label={`${pictureReaderOf(s.reader).name} sees the references`} />
+      <DescribeSets d={d} />
       <TickBox on={s.stop} onChange={(v) => d.setSettings((x) => ({ ...x, stop: v }))} label="Stop before generating" />
       <div className="st-gen">
         <span className="st-tries">
@@ -150,6 +153,84 @@ export function DescribeFoot({ d, tries, onTries, onGenerate }: {
           <span className="k">⌘↵</span>
         </button>
       </div>
+    </div>
+  );
+}
+
+/** DG7: the meta prompt's short name for the Settings line */
+const metaShort = (s: DescribeSettings, own: DescribeApi["own"]): string =>
+  s.meta === "A" || s.meta === "C" ? s.meta : s.meta.startsWith("own:") ? (own.find((t) => ownMeta(t.id) === s.meta)?.name ?? "Auto") : "Auto";
+
+/** Settings, folded: Quality and Shape (Character swap's), DG7's Describe model (with ≈ a call) and Meta prompt */
+function DescribeSets({ d }: { d: DescribeApi }) {
+  const [open, setOpen] = useState(false);
+  const s = d.settings;
+  const set = (v: Partial<DescribeSettings>) => d.setSettings((x) => ({ ...x, ...v }));
+  const reader = pictureReaderOf(s.reader);
+  const ownGone = s.meta.startsWith("own:") && !d.own.some((t) => ownMeta(t.id) === s.meta);
+  return (
+    <div className={`st-sets${open ? " open" : ""}`}>
+      <button type="button" className="st-setsbtn" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <span className="l">Settings</span>
+        <span className="c">{`${swapSettingsLine(s)} · ${reader.name} · ${metaShort(s, d.own)} · ${d.maker.name}`}</span>
+        <span className="ch">{Icon.chevron(12)}</span>
+      </button>
+      {open ? (
+        <div className="cs-sets">
+          <div className="cs-setr">
+            <span className="l">Quality</span>
+            <Seg label="Quality" value={s.quality} options={d.qualities.map((q) => ({ value: q, label: q }))} onPick={(q) => set({ quality: q as SwapQuality })} />
+          </div>
+          <div className="cs-setr">
+            <span className="l">Shape</span>
+            <Seg label="Shape" value={s.shape} options={SWAP_SHAPES.map((x) => ({ value: x.value, label: x.label }))} onPick={(v) => set({ shape: v as SwapShape })} />
+          </div>
+          <div className="cs-setr dg-setr">
+            <span className="l">Describe with</span>
+            <label className="csv-sel dg-sel">
+              <select value={reader.id} onChange={(e) => set({ reader: e.target.value === PICTURE_READERS[0].id ? "" : e.target.value })} aria-label="Describe model">
+                {PICTURE_READERS.map((r, k) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name} · ≈ {usd(r.usd)}{k === 0 ? " · default" : ""}
+                  </option>
+                ))}
+              </select>
+              <span className="ch" aria-hidden>{Icon.chevron(12)}</span>
+            </label>
+          </div>
+          <div className="cs-setr dg-setr">
+            <span className="l">Meta prompt</span>
+            <label className="csv-sel dg-sel">
+              <select value={ownGone ? "" : s.meta} onChange={(e) => set({ meta: e.target.value })} aria-label="Meta prompt">
+                {DESCRIBE_METAS.map((m) => (
+                  <option key={m.value} value={m.value}>{m.label}</option>
+                ))}
+                {d.own.length ? (
+                  <optgroup label="Your templates">
+                    {d.own.map((t) => (
+                      <option key={t.id} value={ownMeta(t.id)}>{t.name}</option>
+                    ))}
+                  </optgroup>
+                ) : null}
+              </select>
+              <span className="ch" aria-hidden>{Icon.chevron(12)}</span>
+            </label>
+          </div>
+          <div className="cs-setr dg-setr">
+            <span className="l">Generate with</span>
+            <label className="csv-sel dg-sel">
+              <select value={d.maker.id} onChange={(e) => set({ maker: e.target.value === MAKER_DEFAULT.id ? "" : e.target.value })} aria-label="Generation model">
+                {MAKERS.map((m, k) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name} · ≈ {usd(makerUsd(m, s.quality))}{m.max < DESCRIBE_MAX_REFS + 1 ? ` · ${m.max} pictures max` : ""}{k === 0 ? " · default" : ""}
+                  </option>
+                ))}
+              </select>
+              <span className="ch" aria-hidden>{Icon.chevron(12)}</span>
+            </label>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

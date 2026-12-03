@@ -14,11 +14,20 @@
 // The instructions are the engine's own (TM1, 2026-12-03 — the owner: templates are for manual work, "for the automatic
 // character swap, or like describe … the thing is already predefined, so there is nothing to choose"): his picks from the
 // describe test, A, or C when Neon also sees her references (lib/describeGenerate/template.ts). No template menu.
+// DG7 (2026-12-03 — the owner: "instead of locking us into one model, in the settings, have which model to use and also
+// which meta prompt to use, so we can quickly test different models"): Settings holds the Describe model (the picture
+// readers of llm-models.ts PICTURE_READERS; DeepSeek V4.1 Flash by default) and the Meta prompt (Auto = A, or C when the
+// reader sees her references, as before; or A, C, or one of his own templates' instructions by name), and (the owner:
+// "we also want the actual generation model to be on different models") the Generation model (describeGenerate/
+// generators.ts MAKERS; Seedream 5.5 Edit by default). All kept with the draft; left at the defaults, a press sends
+// exactly what it sent before.
 
 import { DESCRIBE_MAX_REFS, DESCRIBE_MAX_TAKES } from "@/lib/describeGenerate/definition";
 import { DESCRIBE_INSTRUCTIONS, DESCRIBE_REFS_INSTRUCTIONS, describeAsk } from "@/lib/describeGenerate/template";
 import { SWAP_PRICES, SWAP_QUALITIES, SWAP_SHAPES, SWAP_STOP_AFTER, type SwapQuality, type SwapReuse, type SwapShape, type SwapStampPart } from "@/lib/studio/characterSwap";
 import type { StudioPic, StudioStamp, StudioValue } from "@/lib/studio/play";
+import { PICTURE_READERS, pictureReaderOf } from "@/lib/llm-models";
+import { MAKERS, MAKER_DEFAULT, makerOf, makerUsd } from "@/lib/describeGenerate/generators";
 
 /** the engine's id in the Studio's draft and stamps */
 export const DESCRIBE_ENGINE = "custom:describe";
@@ -26,14 +35,16 @@ export const DESCRIBE_NAME = "Describe & generate";
 export const isDescribeEngine = (id: string | null | undefined): boolean => id === DESCRIBE_ENGINE;
 export const DESCRIBE_WORDS = {
   tag: "A new picture of her from yours",
-  pane: "Two fields in the bar. To describe: a picture from Trending or Saved (or a whole carousel: one run per picture). References: drop in the ones you want from the Library or Her photos, in the order Seedream should get them. DeepSeek V4.1 Flash describes the original as the prompt; Seedream 5.5 Edit makes a new picture from her references and that prompt. The original itself is never sent to Seedream.",
+  pane: "Two fields in the bar. To describe: a picture from Trending or Saved (or a whole carousel: one run per picture). References: drop in the ones you want from the Library or Her photos, in the order Seedream should get them. DeepSeek V4.1 Flash describes the original as the prompt; Seedream 5.5 Edit makes a new picture from her references and that prompt. The original itself is never sent to Seedream. Settings changes the describe model, the meta prompt and the generation model.",
   empty: "Pick her, put an original in the bar, then Generate.",
 } as const;
 
 // ── prices: one Neon call and one Seedream 5.5 Edit per try (Character swap's figures) ──
 export const DESCRIBE_PRICES = { neon: SWAP_PRICES.neon, make: SWAP_PRICES.swap } as const;
-/** one run: Neon once, Seedream per try. Pure. */
-export const describePressUsd = (tries: number): number => DESCRIBE_PRICES.neon + Math.max(1, Math.min(DESCRIBE_MAX_TAKES, tries)) * DESCRIBE_PRICES.make;
+/** one run: the reader once (DG7: the chosen one's estimate), Seedream per try. Pure. */
+export const describePressUsd = (tries: number, reader?: string, maker?: string, quality = "2K"): number =>
+  (reader ? pictureReaderOf(reader).usd : DESCRIBE_PRICES.neon) +
+  Math.max(1, Math.min(DESCRIBE_MAX_TAKES, tries)) * (maker ? makerUsd(makerOf(maker), quality) : DESCRIBE_PRICES.make);
 
 // ── her references ──
 export type HerRef = { url: string; label: string };
@@ -61,10 +72,38 @@ export type DescribeSettings = {
   refs: HerRef[];
   /** DG4: the clothing per picture to describe, by the picture's url (none = that picture runs as it is) */
   clothing: Record<string, HerRef>;
+  /** DG7: the picture reader's model id ("" = the default, PICTURE_READERS[0]) */
+  reader: string;
+  /** DG7: the meta prompt: "" = Auto (A, or C when the reader sees her references), "A", "C", or "own:<template id>" */
+  meta: string;
+  /** DG7: the picture maker's model id ("" = the default, Seedream 5.5 Edit) */
+  maker: string;
 };
-export const DESCRIBE_DEFAULTS: DescribeSettings = { quality: "2K", shape: "picture", stop: false, neonRefs: false, refs: [], clothing: {} };
+export const DESCRIBE_DEFAULTS: DescribeSettings = { quality: "2K", shape: "picture", stop: false, neonRefs: false, refs: [], clothing: {}, reader: "", meta: "", maker: "" };
 /** the instructions the reader is told (TM1: the engine's own): A, or C when it also sees her references. Pure. */
 export const describeInstructions = (neonRefs: boolean): string => (neonRefs ? DESCRIBE_REFS_INSTRUCTIONS : DESCRIBE_INSTRUCTIONS);
+
+// ── DG7: the reader and the meta prompt ──
+/** the built-in meta prompts as the Settings menu lists them */
+export const DESCRIBE_METAS = [
+  { value: "", label: "Auto (A, or C when it sees the references)" },
+  { value: "A", label: "A · the photo only" },
+  { value: "C", label: "C · sees her references" },
+] as const;
+/** one of his own templates in the menu */
+export const ownMeta = (id: string): string => `own:${id}`;
+/** a model id kept only when it is one of the readers, not the default ("" = the default). Pure. */
+const readerValue = (v: unknown): string => (typeof v === "string" && v !== PICTURE_READERS[0].id && PICTURE_READERS.some((r) => r.id === v) ? v : "");
+const makerValue = (v: unknown): string => (typeof v === "string" && v !== MAKER_DEFAULT.id && MAKERS.some((m) => m.id === v) ? v : "");
+const metaValue = (v: unknown): string => (v === "A" || v === "C" || (typeof v === "string" && /^own:[\w-]{1,64}$/.test(v)) ? v : "");
+/** what the reader is told and the meta prompt's name (null = Auto, the name stays off the run): A / C / his own
+ *  template's instructions; an own template that is gone (or not loaded yet) = Auto. Pure. */
+export function describeSystemOf(s: Pick<DescribeSettings, "meta" | "neonRefs">, own: readonly { id: string; name: string; text: string }[]): { system: string; name: string | null } {
+  if (s.meta === "A") return { system: DESCRIBE_INSTRUCTIONS, name: "A" };
+  if (s.meta === "C") return { system: DESCRIBE_REFS_INSTRUCTIONS, name: "C" };
+  const t = s.meta.startsWith("own:") ? own.find((x) => ownMeta(x.id) === s.meta && x.text.trim()) : null;
+  return t ? { system: t.text, name: t.name } : { system: describeInstructions(s.neonRefs), name: null };
+}
 
 export function readDescribeSettings(v: Record<string, StudioValue> | undefined): DescribeSettings {
   const q = SWAP_QUALITIES.find((x) => x === v?.quality);
@@ -80,12 +119,18 @@ export function readDescribeSettings(v: Record<string, StudioValue> | undefined)
     neonRefs: v?.neonRefs === true,
     refs,
     clothing: readClothing(v?.clothing),
+    reader: readerValue(v?.reader),
+    meta: metaValue(v?.meta),
+    maker: makerValue(v?.maker),
   };
 }
 /** the settings as the draft keeps them (primitives) */
 export const describeSettingsValue = (s: DescribeSettings): Record<string, StudioValue> => ({
   quality: s.quality, shape: s.shape, stop: s.stop, neonRefs: s.neonRefs, refs: s.refs.map((r) => `${r.url}\t${r.label.replace(/[\t\n]/g, " ")}`).join("\n"),
   clothing: Object.entries(s.clothing).map(([of, c]) => `${of}\t${c.url}\t${c.label.replace(/[\t\n]/g, " ")}`).join("\n"),
+  ...(s.reader ? { reader: s.reader } : {}),
+  ...(s.meta ? { meta: s.meta } : {}),
+  ...(s.maker ? { maker: s.maker } : {}),
 });
 /** DG4: the clothing as kept, one line each "picture<TAB>clothing<TAB>label". Pure. */
 function readClothing(v: unknown): Record<string, HerRef> {
@@ -118,7 +163,9 @@ export type DescribeRequest = {
   system: string;
   size: string;
   tries: number;
-  settings: Pick<DescribeSettings, "quality" | "shape" | "stop" | "neonRefs">;
+  settings: Pick<DescribeSettings, "quality" | "shape" | "stop" | "neonRefs"> & Partial<Pick<DescribeSettings, "reader" | "meta" | "maker">>;
+  /** DG7: the meta prompt's name when it is not Auto ("A", "C" or his template's) */
+  metaName?: string | null;
   /** what a Generate again reuses (the prompt, Neon's words, the pictures as changed) */
   reuse?: Pick<SwapReuse, "paragraph" | "prompt" | "refs">;
   from?: SwapStampPart["from"];
@@ -149,6 +196,9 @@ export function describeBody(r: DescribeRequest): { id: string; inputs: Record<s
       system: r.system,
       ask: r.ask ?? describeAsk(labels, r.settings.neonRefs, !!cloth),
       ...(r.settings.neonRefs ? { neonRefs: true } : {}),
+      ...(readerValue(r.settings.reader) ? { reader: r.settings.reader } : {}),
+      ...(makerValue(r.settings.maker) ? { maker: r.settings.maker } : {}),
+      ...(r.metaName ? { templateName: r.metaName.slice(0, 120) } : {}),
       ...(cloth ? { clothing: cloth.url } : {}),
       size: r.size,
       takes: Math.max(1, Math.min(DESCRIBE_MAX_TAKES, r.tries)),
@@ -160,7 +210,7 @@ export function describeBody(r: DescribeRequest): { id: string; inputs: Record<s
       model: DESCRIBE_ENGINE,
       prompt: "",
       pictures: [{ url: r.place.url, kind: "image", label: r.place.label, from: r.place.from, ...(r.place.origin ? { origin: r.place.origin } : {}) }],
-      settings: describeSettingsValue({ ...r.settings, refs: [...r.refs], clothing: cloth ? { [r.place.url]: cloth } : {} }),
+      settings: describeSettingsValue({ reader: "", meta: "", maker: "", ...r.settings, refs: [...r.refs], clothing: cloth ? { [r.place.url]: cloth } : {} }),
       characterId: r.characterId,
       template: null,
       edited: false,

@@ -6,8 +6,12 @@ import { DESCRIBE_INSTRUCTIONS, DESCRIBE_REFS_INSTRUCTIONS, clothingLine, descri
 import { describeFields, describeGenerate, describePromptOf } from "@/lib/recipes/describeGenerate";
 import { RECIPES, recipeForNewRun } from "@/lib/recipes";
 import { systemWorkflow } from "@/lib/workflows/system";
+import { getLlmModel } from "@/lib/workflows/llmCatalog";
+import { PICTURE_READERS, readerNameOf } from "@/lib/llm-models";
+import { MAKERS, MAKER_DEFAULT, makerFields, makerOf, makerRefused, ratioSize } from "@/lib/describeGenerate/generators";
+import { readFileSync } from "node:fs";
 import {
-  CLOTHING_LABEL, DESCRIBE_DEFAULTS, DESCRIBE_ENGINE, addRefs, clothingOf, describeInstructions, describeBlocked, describeBody, describePressUsd, describeSettingsValue, isReferencePic, readDescribeSettings,
+  CLOTHING_LABEL, DESCRIBE_DEFAULTS, DESCRIBE_ENGINE, DESCRIBE_PRICES, addRefs, describeSystemOf, clothingOf, describeInstructions, describeBlocked, describeBody, describePressUsd, describeSettingsValue, isReferencePic, readDescribeSettings,
 } from "@/lib/studio/describeEngine";
 import { readSwapStamp, swapChange, swapRetry, swapTryOf } from "@/lib/studio/characterSwap";
 import { tryOfRun } from "@/components/studio/play/useStudioRuns";
@@ -69,7 +73,7 @@ ok(JSON.stringify(addRefs([R("a")], [R("b"), R("a")]).map((r) => r.url)) === '["
 ok(addRefs(Array.from({ length: DESCRIBE_MAX_REFS }, (_, i) => R(`u${i}`)), [R("z")]).length === DESCRIBE_MAX_REFS, "H never more than the cap");
 ok(isReferencePic({ kind: "image", from: "Library" }) && isReferencePic({ kind: "image", from: "Aria", her: { id: "c", ref: "face" } } as never) && !isReferencePic({ kind: "image", from: "Trending" }) && !isReferencePic({ kind: "image", from: "Saved" }), "H the Library and hers go to the references; Trending and Saved to describe");
 ok(describeBlocked(null, "c", ["x"]) !== null && describeBlocked({ url: "u", kind: "image", label: "", from: "" }, "c", []) === "Add at least one reference" && describeBlocked({ url: "u", kind: "image", label: "", from: "" }, "c", ["x"]) === null, "H why Generate is off");
-const st = readDescribeSettings(describeSettingsValue({ quality: "4K", shape: "3:4", stop: true, neonRefs: true, refs: [{ url: "https://a/1", label: "Face\tfront" }, { url: "https://a/2", label: "Bodies sheet" }], clothing: { "https://o/1": { url: "https://c/1", label: "Skirt" } } }));
+const st = readDescribeSettings(describeSettingsValue({ quality: "4K", shape: "3:4", stop: true, neonRefs: true, refs: [{ url: "https://a/1", label: "Face\tfront" }, { url: "https://a/2", label: "Bodies sheet" }], clothing: { "https://o/1": { url: "https://c/1", label: "Skirt" } }, reader: "", meta: "", maker: "" }));
 ok(st.quality === "4K" && st.shape === "3:4" && st.stop && st.refs.length === 2 && st.refs[0].label === "Face front" && st.refs[1].url === "https://a/2" && st.neonRefs && st.clothing["https://o/1"]?.url === "https://c/1", "H the settings round-trip (the references with their names)");
 ok(readDescribeSettings({ refs: "https://a/1\nhttps://a/2" }).refs[1].url === "https://a/2", "H an older draft's references (no names) still read");
 
@@ -78,7 +82,7 @@ ok(readDescribeSettings({ refs: "https://a/1\nhttps://a/2" }).refs[1].url === "h
   const f = describeFields("O", "SYS", "ASK", ["R1", "R2"]);
   ok(JSON.stringify((f.parts as { file?: string }[]).map((p) => p.file ?? "text")) === '["O","R1","R2","text"]', "N Neon sees the original first, then her references in order");
   const nb = describeBody({ id: "33333333-3333-4333-8333-333333333333", place: { url: "u", kind: "image", label: "", from: "" }, characterId: "c", refs: [{ url: S("face.png"), label: "Face front" }, { url: S("bodies.png"), label: "Bodies sheet" }], system: "SYS", size: "1", tries: 1, settings: { quality: "2K", shape: "picture", stop: false, neonRefs: true } });
-  ok(nb.inputs.neonRefs === true && String(nb.inputs.ask) === `${describeAsk(["Face front", "Bodies sheet"])}\n\nThe first picture is the photo to describe. The pictures after it are her references, Image 1, Image 2 … in the order listed.`, "N the ask says which picture is which");
+  ok(nb.inputs.neonRefs === true && String(nb.inputs.ask) === `${describeAsk(["Face front", "Bodies sheet"])}\n\nThe first picture is the photo to describe. The pictures after it are her references, in the order the image model gets them (Image 1, Image 2 …).`, "N the ask says which picture is which");
   const { calls } = await press({ ...base, neonRefs: true });
   ok(JSON.stringify((calls[0].fields?.parts as { file?: string }[]).map((p) => p.file ?? "text")) === JSON.stringify([base.place, ...base.refs, "text"]), "N the run sends her references to Neon when asked");
   const { calls: c2 } = await press(base);
@@ -107,7 +111,8 @@ ok(readDescribeSettings({ refs: "https://a/1\nhttps://a/2" }).refs[1].url === "h
 // ── the press body and the stamp ──
 const place = { url: S("trending/instagram/abc/0.jpg"), kind: "image" as const, label: "Slide 1/3", from: "Trending" };
 const body = describeBody({ id: "11111111-1111-4111-8111-111111111111", place, characterId: "c", refs: [{ url: S("face.png"), label: "Face front" }, { url: S("bodies.png"), label: "Bodies sheet" }], system: "SYS", size: "1776*2368", tries: 2, settings: { quality: "2K", shape: "picture", stop: true, neonRefs: false } });
-ok(body.inputs.ask === describeAsk(["Face front", "Bodies sheet"]) && /Image 2: Bodies sheet/.test(String(body.inputs.ask)), "B the ask names her references in order");
+ok(body.inputs.ask === describeAsk(["Face front", "Bodies sheet"]) && body.inputs.ask === "Write the prompt for this photo." && !/Bodies sheet|Face front/.test(String(body.inputs.ask)), "B DG8: the ask no longer lists or names her references");
+ok(!/Seedream|Image 3 shows more|Image 2 is her body/.test(DESCRIBE_INSTRUCTIONS + DESCRIBE_REFS_INSTRUCTIONS) && /micro-expressions/.test(DESCRIBE_INSTRUCTIONS) && /Never assume how many references/.test(DESCRIBE_REFS_INSTRUCTIONS) && /Lighting:/.test(DESCRIBE_INSTRUCTIONS), "B DG8: A and C assume no reference list, name no model, keep the pose, expression and light parts");
 ok(body.stopAfter === "swapPrompt" && body.studio.model === DESCRIBE_ENGINE && readSwapStamp(body.studio)?.tries === 2, "B stop before Seedream; the stamp reads as a swap try of 2");
 const tr = tryOfRun("r1", new Date().toISOString(), { studio: body.studio as never });
 ok(tr.model === DESCRIBE_ENGINE && tr.takes === 2, "B a run reads back as a Describe & generate try with its takes");
@@ -131,6 +136,56 @@ ok(t.kind === "describe" && JSON.stringify(t.steps.map((x) => x.name)) === JSON.
 ok(t.result === S("g1.png") && t.prompt === PARA && t.system === "SYS" && JSON.stringify(t.sent) === JSON.stringify(body.inputs.refs) && !/Starter|Instructions/.test(t.steps[1].line), "T the result, the prompt, the instructions, her references as sent");
 ok(swapChange({ prompt: "new" }, t)?.button === "Generate again" && /Only Seedream/.test(swapChange({ prompt: "new" }, t)!.line), "T a change: Generate again");
 ok(Math.abs(swapRetry({ ...t, steps: t.steps.map((x) => (x.key === "paragraph" ? { ...x, state: "failed" as const } : x)) }).usd - 0.057) < 1e-9, "T Try again: no depth map priced");
+
+// ── DG7: the Describe model and the Meta prompt in Settings ──
+{
+  const S0 = readDescribeSettings(undefined);
+  ok(S0.reader === "" && S0.meta === "" && !("reader" in describeSettingsValue(S0)) && !("meta" in describeSettingsValue(S0)), "M the defaults: the default reader, Auto (nothing kept)");
+  const kept = readDescribeSettings(describeSettingsValue({ ...S0, reader: "x-ai/grok-4.7", meta: "own:abc-1" }));
+  ok(kept.reader === "x-ai/grok-4.7" && kept.meta === "own:abc-1", "M the reader and the meta prompt round-trip");
+  ok(readDescribeSettings({ reader: "evil/model", meta: "Z" }).reader === "" && readDescribeSettings({ reader: PICTURE_READERS[0].id }).reader === "" && readDescribeSettings({ meta: "Z" }).meta === "", "M an unknown reader or meta prompt = the default");
+  const own = [{ id: "abc-1", name: "Mine", text: "MY SYS" }];
+  ok(describeSystemOf({ meta: "", neonRefs: false }, own).system === DESCRIBE_INSTRUCTIONS && describeSystemOf({ meta: "", neonRefs: true }, own).system === DESCRIBE_REFS_INSTRUCTIONS && describeSystemOf({ meta: "", neonRefs: true }, own).name === null, "M Auto = A, or C with the tick, as before");
+  ok(describeSystemOf({ meta: "C", neonRefs: false }, own).system === DESCRIBE_REFS_INSTRUCTIONS && describeSystemOf({ meta: "A", neonRefs: true }, own).system === DESCRIBE_INSTRUCTIONS, "M A or C picked = that one, whatever the tick");
+  ok(describeSystemOf({ meta: "own:abc-1", neonRefs: false }, own).system === "MY SYS" && describeSystemOf({ meta: "own:abc-1", neonRefs: false }, own).name === "Mine" && describeSystemOf({ meta: "own:gone", neonRefs: false }, own).system === DESCRIBE_INSTRUCTIONS, "M his template = its instructions; a gone one = Auto");
+  const base = { id: "44444444-4444-4444-8444-444444444444", place: { url: "u", kind: "image" as const, label: "", from: "" }, characterId: "c", refs: [{ url: S("face.png"), label: "Face front" }], system: "SYS", size: "1", tries: 1 };
+  const dflt = describeBody({ ...base, settings: { quality: "2K", shape: "picture", stop: false, neonRefs: false } });
+  ok(!("reader" in dflt.inputs) && !("templateName" in dflt.inputs), "M the default press sends what it sent before (no reader, no name)");
+  const picked = describeBody({ ...base, metaName: "Mine", settings: { quality: "2K", shape: "picture", stop: false, neonRefs: false, reader: "google/gemini-4-neon" } });
+  ok(picked.inputs.reader === "google/gemini-4-neon" && picked.inputs.templateName === "Mine", "M a picked reader and meta prompt go with the run");
+  ok(describeFields("O", "SYS", "ASK", [], "x-ai/grok-4.7").model === "x-ai/grok-4.7" && describeFields("O", "SYS", "ASK", [], "evil/model").model === PICTURE_READERS[0].id && describeFields("O", "SYS", "ASK").model === DESCRIBE_NEON, "M the recipe calls the picked reader, only one of the list");
+  ok(PICTURE_READERS.every((r) => getLlmModel(r.id)?.vision === true), "M every reader of the list reads pictures (the catalog)");
+  ok(Math.abs(describePressUsd(1, "google/gemini-4-neon") - (0.035 + DESCRIBE_PRICES.make)) < 1e-9 && describePressUsd(1) === describePressUsd(1, ""), "M the price follows the reader");
+  ok(readerNameOf("x-ai/grok-4.7") === "Grok 4.7" && readerNameOf(null) === PICTURE_READERS[0].name && readerNameOf("google/gemini-4-neon") === "Gemini 4 Neon", "M the try names the reader it called");
+  const wfReader = wf.definition.inputs.find((i) => i.key === "reader");
+  ok(wfReader?.type === "select" && JSON.stringify(wfReader.options) === JSON.stringify(PICTURE_READERS.map((r) => r.id)), "M the outline's reader input lists the readers");
+}
+
+// ── DG7: the generation model ──
+{
+  const S0 = readDescribeSettings(undefined);
+  ok(S0.maker === "" && !("maker" in describeSettingsValue(S0)) && readDescribeSettings({ maker: "evil/x" }).maker === "" && readDescribeSettings(describeSettingsValue({ ...S0, maker: "google/nano-banana-2/edit-developer" })).maker === "google/nano-banana-2/edit-developer", "G the maker: default kept as nothing, a picked one round-trips, an unknown one = the default");
+  const was = { model: "bytedance/seedream-v5.5/edit", reference_images: ["a", "b"], prompt: "P", size: "1776*2368", output_format: "png", characterId: "c" };
+  ok(JSON.stringify(makerFields(MAKER_DEFAULT, { refs: ["a", "b"], prompt: "P", size: "1776*2368", characterId: "c" })) === JSON.stringify(was), "G Seedream 5.5 Edit's fields are exactly the ones of before");
+  const nb = makerFields(makerOf("google/nano-banana-pro/edit-developer"), { refs: ["a", "b"], prompt: "P", size: "3:4@2k", characterId: "c" });
+  ok(JSON.stringify(nb.images) === '["a","b"]' && nb.aspect_ratio === "3:4" && nb.resolution === "2k" && !("size" in nb) && !("reference_images" in nb), "G Nano Banana: images, aspect_ratio, resolution");
+  const gk = makerFields(makerOf("xai/grok-imagine-image-2.0-developer/edit"), { refs: ["a", "b", "c", "d"], prompt: "P", size: "9:16@1k", characterId: null });
+  ok((gk.image_urls as string[]).length === 3 && makerRefused(makerOf("xai/grok-imagine-image-2.0-developer/edit"), 4) !== null && makerRefused(MAKER_DEFAULT, 9) === null, "G a model's picture cap: refused before the press, cut in the recipe");
+  const gp = makerFields(makerOf("openai/gpt-image-2.6-sunburst/edit"), { refs: ["a"], prompt: "P", size: "1024x1536", characterId: null });
+  ok(gp.size === "1024x1536" && JSON.stringify(gp.images) === '["a"]', "G GPT Image: images and its own W x H");
+  const nano = makerOf("google/nano-banana-2/edit-developer");
+  ok(ratioSize(nano, { quality: "2K", shape: "picture" }, { w: 1080, h: 1350 }) === "4:5@2k" && ratioSize(nano, { quality: "4K", shape: "9:16" }, null) === "9:16@4k" && ratioSize(makerOf("xai/grok-imagine-image-2.0-developer/edit"), { quality: "4K", shape: "1:1" }, null) === null, "G a ratio model's size: the picture's nearest ratio at the quality; none when it lacks the quality");
+  // every maker's field names against its schema fixture (the image field, its cap, the size fields)
+  for (const m of MAKERS) {
+    const f = `scripts/fixtures/models/schemas/${m.id.replace(/\//g, "-")}.json`;
+    const text = readFileSync(f, "utf8");
+    ok(text.includes(`"${m.images}"`) && (m.size === "wh" ? text.includes('"size"') : text.includes('"aspect_ratio"') && text.includes('"resolution"')), `G ${m.name}: its schema has ${m.images} and its size fields`);
+  }
+  const pb = describeBody({ id: "55555555-5555-4555-8555-555555555555", place: { url: "u", kind: "image", label: "", from: "" }, characterId: "c", refs: [{ url: S("face.png"), label: "Face front" }], system: "SYS", size: "3:4@2k", tries: 1, settings: { quality: "2K", shape: "picture", stop: false, neonRefs: false, maker: "google/nano-banana-2/edit-developer" } });
+  ok(pb.inputs.maker === "google/nano-banana-2/edit-developer" && Math.abs(describePressUsd(1, "", "google/nano-banana-2/edit-developer", "2K") - (DESCRIBE_PRICES.neon + 0.042)) < 1e-9, "G a picked maker goes with the run and prices the press");
+  const wfMaker = wf.definition.inputs.find((i) => i.key === "maker");
+  ok(wfMaker?.type === "select" && wfMaker.default === MAKER_DEFAULT.id, "G the outline's maker input, Seedream 5.5 Edit by default");
+}
 
 if (fails.length) {
   for (const f of fails) console.error(`  ✗ ${f}`);

@@ -34,18 +34,20 @@ type Opt = { value: string | number; label: string };
 
 /** Seedream 5.5 Edit's own size options (its schema, read once the engine is on): null = still reading. Character swap
  *  and Describe & generate (DG1) pick their size from them. */
-export function useSeedreamSizes(on: boolean): Opt[] | null {
-  const [options, setOptions] = useState<Opt[] | null>(null);
+export function useSeedreamSizes(on: boolean, model: string = SWAP_MODEL): Opt[] | null {
+  // DG7: any model's sizes (Describe & generate's picked maker), read again when the model changes
+  const [got, setGot] = useState<{ model: string; options: Opt[] } | null>(null);
+  const options = got?.model === model ? got.options : null;
   useEffect(() => {
     if (!on || options) return;
     let live = true;
-    readModelInfo(SWAP_MODEL)
-      .then((a) => live && setOptions((a?.model?.fields.find((f) => f.name === "size")?.options ?? []) as Opt[]))
-      .catch(() => live && setOptions([]));
+    readModelInfo(model)
+      .then((a) => live && setGot({ model, options: (a?.model?.fields.find((f) => f.name === "size")?.options ?? []) as Opt[] }))
+      .catch(() => live && setGot({ model, options: [] }));
     return () => {
       live = false;
     };
-  }, [on, options]);
+  }, [on, options, model]);
   return options;
 }
 
