@@ -33,6 +33,7 @@ export const FILTER_COPY = {
     ["all", "Everything"],
     ["run", "By run"],
     ["day", "By day"],
+    ["original", "By original"],
   ] as readonly (readonly [FeedOrder, string])[],
   statuses: [
     ["done", "Finished"],

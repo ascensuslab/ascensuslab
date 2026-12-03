@@ -1,0 +1,96 @@
+"use client";
+
+// OG1 (2026-12-03): the account's uses of Trending originals, for the tiles' badges (Trending Hub, the Studio's Trending and
+// Saved, the Saved page) and All generations' "By original" view. One store per page load: every top-level run that names
+// an original (params.originals — lib/originals.ts), read once, again on a return to the tab (at most every 30 s), and
+// kept live by the runs' Realtime (a run sent from the Studio counts on its tile at once). Call the hook once per grid,
+// not per tile.
+
+import { useEffect, useSyncExternalStore } from "react";
+import { createClient } from "@/lib/supabase/client";
+import { useUserRowsChannel } from "@/lib/useUserRowsChannel";
+import { NO_USES, usesOf, type OriginalUses, type UseRow } from "@/lib/originals";
+
+const PAGE = 1000;
+/** at most this many runs are read (newest first) */
+const MAX_ROWS = 10_000;
+const FRESH_MS = 30_000;
+
+const rows = new Map<string, UseRow>();
+let uses: OriginalUses = NO_USES;
+let readAt = 0;
+let reading: Promise<void> | null = null;
+const listeners = new Set<() => void>();
+const changed = () => {
+  uses = usesOf([...rows.values()]);
+  for (const l of listeners) l();
+};
+
+async function readAll(): Promise<void> {
+  const sb = createClient();
+  const got: UseRow[] = [];
+  for (let from = 0; from < MAX_ROWS; from += PAGE) {
+    const { data, error } = await sb
+      .from("workflow_runs")
+      .select("id, created_at, originals:params->originals")
+      .not("params->originals", "is", null)
+      .is("parent_run_id", null)
+      .order("created_at", { ascending: false })
+      .range(from, from + PAGE - 1);
+    if (error) throw new Error(error.message);
+    const page = (data ?? []) as unknown as { id: string; created_at: string; originals: unknown }[];
+    for (const r of page) got.push({ id: r.id, at: r.created_at, originals: r.originals });
+    if (page.length < PAGE) break;
+  }
+  rows.clear();
+  for (const r of got) rows.set(r.id, r);
+  readAt = Date.now();
+  changed();
+}
+
+/** read again unless a read is under way or the last one is fresh */
+function refresh(force = false): void {
+  if (reading || (!force && Date.now() - readAt < FRESH_MS)) return;
+  reading = readAll()
+    .catch((e: unknown) => console.warn("originals: the uses could not be read", e instanceof Error ? e.message : e))
+    .finally(() => {
+      reading = null;
+    });
+}
+
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => listeners.delete(l);
+};
+const snapshot = () => uses;
+const serverSnapshot = () => NO_USES;
+
+type RunEvent = { id: string; created_at?: string; parent_run_id?: string | null; params?: { originals?: unknown } | null };
+
+/** the uses (empty until read) */
+export function useOriginalUses(): OriginalUses {
+  const u = useSyncExternalStore(subscribe, snapshot, serverSnapshot);
+  useEffect(() => {
+    refresh();
+    const onFocus = () => document.visibilityState === "visible" && refresh();
+    document.addEventListener("visibilitychange", onFocus);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      document.removeEventListener("visibilitychange", onFocus);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, []);
+  // a new run that names an original counts at once
+  useUserRowsChannel<RunEvent>(
+    "workflow_runs",
+    "originals",
+    (r) => {
+      const o = r.params?.originals;
+      if (r.parent_run_id || !Array.isArray(o) || rows.has(r.id)) return;
+      rows.set(r.id, { id: r.id, at: r.created_at ?? new Date().toISOString(), originals: o });
+      changed();
+    },
+    () => {},
+  );
+  return u;
+}

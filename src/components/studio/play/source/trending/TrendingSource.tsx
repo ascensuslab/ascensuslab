@@ -35,7 +35,10 @@ const barItemOf = (item: TrendingItem, slide: number): BarItem | null => {
   return t ? { from: "trending", t } : null;
 };
 
-/** a tile's media, draggable into the bar, with + at its bottom right */
+/** a tile's media, draggable into the bar. OG1 (2026-12-03, the owner: "instead of this little plus button … an indicator
+ *  showing how many times it has been used as reference"): its bottom right is the Hub's use badge now; on the desktop a
+ *  tile goes into the bar by a drag, the lightbox's Put in the bar or Select's Put N in the bar. The phone (no drag, no
+ *  lightbox button, no Put N) keeps its + at the bottom left. */
 function TileDrag({ item, slide, children }: { item: TrendingItem; slide: number; children: ReactNode }) {
   const bar = useBar();
   const drop = barItemOf(item, slide);
@@ -43,7 +46,7 @@ function TileDrag({ item, slide, children }: { item: TrendingItem; slide: number
   return (
     <div className={`sth-drag${d.lifted ? " lifted" : ""}`} {...d.props}>
       {children}
-      {drop ? (
+      {drop && bar.phone ? (
         <button
           type="button"
           className="sth-use"

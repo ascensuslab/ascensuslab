@@ -5,6 +5,7 @@
 
 import { SAM_CUTOUT_MODEL } from "./samCutout";
 import type { StudioPic } from "@/lib/studio/play";
+import type { Origin } from "@/lib/originals";
 
 export type HelperToolKey = "prompt" | "keyframe" | "cutout" | "depth";
 export const HELPER_TOOL_KEYS: readonly HelperToolKey[] = ["prompt", "keyframe", "cutout", "depth"];
@@ -52,7 +53,7 @@ export const IMAGE_TOOLS = { cutout: CUTOUT, depth: DEPTH } as const;
 
 /** what an image tool keeps (per Studio kind, in the browser) and stamps on its run */
 export type ToolDraft = { v: 1; model: string; input: StudioPic | null };
-export type ToolStamp = { v: 1; page: "helper"; tool: "cutout" | "depth"; model: string; input: { url: string; kind: "image" }; samPrompt?: string };
+export type ToolStamp = { v: 1; page: "helper"; tool: "cutout" | "depth"; model: string; input: { url: string; kind: "image"; origin?: Origin }; samPrompt?: string };
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -69,8 +70,10 @@ export function readToolDraft(spec: ImageToolSpec, v: unknown): ToolDraft {
   return { v: 1, model, input: i ? { url: i.url as string, kind: "image", label: str(i.label, 120), from: str(i.from, 120) } : null };
 }
 
-/** the run's stamp */
-export const toolStampOf = (spec: ImageToolSpec, model: string, url: string, samPrompt?: string): ToolStamp => ({ v: 1, page: "helper", tool: spec.key, model, input: { url, kind: "image" }, ...(samPrompt ? { samPrompt } : {}) });
+/** the run's stamp; `origin` (OG1) = the Trending original the picture is or was made from (the run counts against it) */
+export const toolStampOf = (spec: ImageToolSpec, model: string, url: string, samPrompt?: string, origin?: Origin): ToolStamp => ({
+  v: 1, page: "helper", tool: spec.key, model, input: { url, kind: "image", ...(origin ? { origin } : {}) }, ...(samPrompt ? { samPrompt } : {}),
+});
 
 /** a run's params.studio → its tool and what it ran on; null = not an image tool's run */
 export function readToolStamp(v: unknown): ToolStamp | null {

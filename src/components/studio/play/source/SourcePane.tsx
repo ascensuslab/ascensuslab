@@ -10,7 +10,7 @@
 //   Her photos, Templates — the picked character's pictures and templates (characterPictureGroups, as the Add tabs had)
 // A click on one of her three in Character swap's bar opens Her photos to pick the one that replaces it (`herFor`).
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { CharacterWithAssets } from "@/lib/characters";
 import { characterPictureGroups } from "@/lib/blueprints/model";
 import { kindOfUrl, type StudioKind, type StudioPic } from "@/lib/studio/play";
@@ -30,6 +30,10 @@ import type { KeptView } from "@/lib/studio/keep";
 import { useScrollBack } from "../keep/useScrollBack";
 import TrendingSource from "./trending/TrendingSource";
 import { dropOfItem } from "./trending/model";
+import { useOriginalUses } from "@/components/originals/useOriginalUses";
+import { UsesBadge, useOriginalBox } from "@/components/originals/OriginalBox";
+import { runsOf } from "@/lib/originals";
+import type { TrendingItem } from "@/lib/trending/types";
 import "./source.css";
 
 type Feed = Exclude<SourceKey, "output">;
@@ -43,7 +47,7 @@ export type SourceKeep = {
 type FeedKeep = Pick<SourceKeep, "start" | "set">;
 
 /** one tile of a feed: its picture (a reel's still), a word at its top right, + at its bottom right */
-function Tile({ k, item, still, video, top, label, contain, onPlus, plusLabel }: {
+function Tile({ k, item, still, video, top, label, contain, onPlus, plusLabel, badge }: {
   k: string;
   item: BarItem;
   /** the picture shown (and lifted) */
@@ -56,6 +60,8 @@ function Tile({ k, item, still, video, top, label, contain, onPlus, plusLabel }:
   /** + (null = puts it in the bar) */
   onPlus?: () => void;
   plusLabel?: string;
+  /** OG1: an original's use badge in place of + (Saved: an item from Trending — a tap still lands it on the phone) */
+  badge?: ReactNode;
 }) {
   const bar = useBar();
   const d = useDragItem(onPlus ? null : item, k, still);
@@ -75,7 +81,7 @@ function Tile({ k, item, still, video, top, label, contain, onPlus, plusLabel }:
         <img className="src-media" src={still} alt="" loading="lazy" decoding="async" draggable={false} onError={thumbFallback} />
       ) : null}
       {top ? <span className="dur">{top}</span> : null}
-      <button
+      {badge !== undefined ? badge : <button
         type="button"
         className="use"
         aria-label={plusLabel ?? "Put it in the bar"}
@@ -86,7 +92,7 @@ function Tile({ k, item, still, video, top, label, contain, onPlus, plusLabel }:
         }}
       >
         {Icon.plus(14)}
-      </button>
+      </button>}
     </div>
   );
 }
@@ -133,7 +139,10 @@ function SavedFeed({ keep }: { keep?: FeedKeep }) {
   const setFolder = (f: string) => (setPicked(f), keep?.set({ folder: f }));
   // CSW7: a kept folder that is gone since → every folder
   const folder = picked && tree.folders && !choices.some((c) => c.id === picked) ? "" : picked;
-  const [got, setGot] = useState<{ folder: string; tiles: { key: string; t: TrendingDrop; still: string | null; video: string | null }[] } | null>(null);
+  const [got, setGot] = useState<{ folder: string; tiles: { key: string; t: TrendingDrop; still: string | null; video: string | null; item: TrendingItem; n: number | null }[] } | null>(null);
+  // OG1: every save is a Trending item — its use badge where + was (a whole post counts any of its pictures)
+  const uses = useOriginalUses();
+  const ogBox = useOriginalBox();
   useEffect(() => {
     let live = true;
     readSavedList(folder || null, true, { limit: 200 })
@@ -145,7 +154,8 @@ function SavedFeed({ keep }: { keep?: FeedKeep }) {
           if (!t || !m) return [];
           // a slide saved alone is one picture of its post
           const one = e.slide !== null ? { ...t, slides: e.item.media.length } : t;
-          return [{ key: `${e.item.id}:${e.slide ?? ""}`, t: one, still: m.kind === "video" ? m.poster_url || null : m.url, video: m.kind === "video" ? m.url : null }];
+          const n = e.slide !== null ? e.slide : e.item.type === "carousel" && e.item.media.length > 1 ? null : 0;
+          return [{ key: `${e.item.id}:${e.slide ?? ""}`, t: one, still: m.kind === "video" ? m.poster_url || null : m.url, video: m.kind === "video" ? m.url : null, item: e.item, n }];
         });
         setGot({ folder, tiles });
       })
@@ -176,10 +186,13 @@ function SavedFeed({ keep }: { keep?: FeedKeep }) {
           {tiles.map((x) => {
             const len = x.t.kind === "video" ? reelLength(x.t.seconds) : null;
             const top = len ?? (x.t.slides && x.t.slides > 1 ? (x.key.endsWith(":") ? `${x.t.slides} slides` : `${x.t.slide + 1} of ${x.t.slides}`) : null);
-            return <Tile key={x.key} k={`sv:${x.key}`} item={{ from: "trending", t: x.t }} still={x.still} video={x.video} top={top} label={x.t.kind === "video" ? `A saved reel${len ? `, ${len}` : ""}` : "A saved picture"} />;
+            const runs = runsOf(uses, x.item.id, x.n);
+            const badge = <UsesBadge n={runs.length} onOpen={() => ogBox.open({ item: x.item, n: x.n, runs })} />;
+            return <Tile key={x.key} k={`sv:${x.key}`} item={{ from: "trending", t: x.t }} still={x.still} video={x.video} top={top} label={x.t.kind === "video" ? `A saved reel${len ? `, ${len}` : ""}` : "A saved picture"} badge={badge} />;
           })}
         </Grid>
       )}
+      {ogBox.node}
     </>
   );
 }

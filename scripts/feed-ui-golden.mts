@@ -491,6 +491,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     "Everything",
     "By run",
     "By day",
+    "By original",
     "Character",
     "Elena/Valentine",
     "Aria",
@@ -529,7 +530,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   // VT2 (repinned: round 11 §4 — Rows / Squares left the sheet for the corner control, − / + left the phone (open point 2),
   // the sheet keeps the pinch line — the pinch is built on the Feed's grid, FeedNext)
   check("(k) the phone filter sheet's words, in order (the shell's Sheet: Filter + Done; VT2: no Shape; the pinch line last)", text(sheet.replace(/></g, ">|<")).split("|").filter((x) => x.trim()), [
-    "Filter", "Done", "Show", "Everything", "By run", "By day", "Character", "Elena/Valentine", "5", "Aria", "3", "Status", "Finished", "Running", "Pinch the grid to make the tiles bigger or smaller.",
+    "Filter", "Done", "Show", "Everything", "By run", "By day", "By original", "Character", "Elena/Valentine", "5", "Aria", "3", "Status", "Finished", "Running", "Pinch the grid to make the tiles bigger or smaller.",
   ]);
   check("(k) VT2 the sheet: the scrim's name; no − / +, no Rows / Squares; the pinch line", [count(sheet, 'aria-label="Close the filter"'), count(sheet, 'aria-label="Smaller"'), count(sheet, 'aria-label="Bigger"'), count(sheet, ">Rows<"), count(sheet, 'class="fd-pinch" data-pinch="true">Pinch the grid to make the tiles bigger or smaller.<')], [1, 0, 0, 0, 1]);
   check("(k) the sheet: Everything lit, 36 px segmented, full width (VT2: one — Show)", [count(sheet, 'class="on" aria-pressed="true">Everything<'), count(sheet, "hl-segc s36 fill")], [1, 1]);
@@ -1674,7 +1675,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   ], [2, true, true, true, true]);
   const scroll = next.slice(next.indexOf('<div className="fd-scroll"'), next.indexOf("{selOn && phone && ("));
   check("(w) FeedNext: the sentinel inside .fd-scroll after the grid, rooted at .fd-scroll, asking only on \"more\" (Running alone: never); \"Reading…\" while loading (History's word); filterItems on the resolved names", [
-    /<FeedGrid [^\n]*\/>\s*\)\}\s*\{all\.length > 0 && \(\s*<div className="fd-more" data-testid="feed-more" ref=\{sentinel\}>/.test(scroll),
+    /<FeedGrid [^\n]*\/>\s*\)\}\s*\{all\.length > 0 && !byOriginal && \(\s*<div className="fd-more" data-testid="feed-more" ref=\{sentinel\}>/.test(scroll),
     /useMoreSentinel\("\.fd-scroll", !runningOnly && olderState === "more", readOlder\)/.test(next), /olderState === "loading" && !runningOnly \? ACT_COPY\.loadingOlder : null/.test(next),
     /filterItems\(all, pickedNames, statuses\)/.test(next), /\.fd-more:empty\{height:0;padding:0;margin-top:-2px\}/.test(css),
   ], [true, true, true, true, true]);

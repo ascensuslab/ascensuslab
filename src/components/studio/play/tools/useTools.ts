@@ -29,7 +29,7 @@ import { startVideoSwap } from "../swapVideo/useSwapVideo";
 import { picUsed, type StudioDraft, type StudioKind, type StudioPic } from "@/lib/studio/play";
 import { modelAccepts, pictureAccepts, reelAccepts, type BarPlace } from "@/lib/studio/source";
 import {
-  FALLBACK_PLAIN, FRAME_TRIES_MAX, framePic, IMAGE_TOOL_SPEC, LAST_PLAIN_KEY, TOOL_NAME, TOOL_PRICE, isToolEngine, promptWithWords, readFrameTries, toolId, toolKeyOf,
+  FALLBACK_PLAIN, FRAME_TRIES_MAX, framePic, originOf, IMAGE_TOOL_SPEC, LAST_PLAIN_KEY, TOOL_NAME, TOOL_PRICE, isToolEngine, promptWithWords, readFrameTries, toolId, toolKeyOf,
   type FrameTry, type ToolKey,
 } from "@/lib/studio/tools";
 import { modelDefinition } from "@/lib/workflows/oneStep";
@@ -72,7 +72,7 @@ const isUrl = (v: unknown): v is string => typeof v === "string" && /^https?:\/\
 function readPic(v: unknown, kind: "image" | "video"): StudioPic | null {
   const o = v && typeof v === "object" ? (v as Record<string, unknown>) : null;
   if (!o || !isUrl(o.url)) return null;
-  return { url: o.url, kind, label: typeof o.label === "string" ? o.label.slice(0, 120) : "", from: typeof o.from === "string" ? o.from.slice(0, 120) : "" };
+  return { url: o.url, kind, label: typeof o.label === "string" ? o.label.slice(0, 120) : "", from: typeof o.from === "string" ? o.from.slice(0, 120) : "", ...originOf(o.origin) };
 }
 function readToolsDraft(v: unknown): ToolsDraft {
   const o = v && typeof v === "object" ? (v as Record<string, Record<string, unknown> | undefined>) : null;
@@ -190,12 +190,12 @@ export function useTools(o: {
   // ── the bar's places ──
   const setReel = useCallback((p: StudioPic | null, at0 = 0) => {
     if (p && p.kind !== "video") return toast({ kind: "err", title: "Not added", detail: "Keyframe takes a reel. Put a picture in Cut-out or Depth map." });
-    setTd((d) => ({ ...d, keyframe: { reel: p ? { url: p.url, kind: "video", label: p.label, from: p.from } : null } }));
+    setTd((d) => ({ ...d, keyframe: { reel: p ? { url: p.url, kind: "video", label: p.label, from: p.from, ...originOf(p.origin) } : null } }));
     setAt(Math.max(0, at0));
   }, [setTd]);
   const setInput = useCallback((k: ImageKey, p: StudioPic | null) => {
     if (p && p.kind !== "image") return toast({ kind: "err", title: "Not added", detail: `${TOOL_NAME[k]} takes a picture. Take a frame of the reel in Keyframe first.` });
-    setTd((d) => ({ ...d, [k]: { ...d[k], input: p ? { url: p.url, kind: "image", label: p.label, from: p.from } : null } }));
+    setTd((d) => ({ ...d, [k]: { ...d[k], input: p ? { url: p.url, kind: "image", label: p.label, from: p.from, ...originOf(p.origin) } : null } }));
   }, [setTd]);
   const setModel = useCallback((k: ImageKey, id: string) => setTd((d) => ({ ...d, [k]: { ...d[k], model: id } })), [setTd]);
   /** what SAM 3 cuts out, as typed ("" = her gender's word) */
@@ -226,7 +226,7 @@ export function useTools(o: {
       const r = await fetch("/api/blueprints/frame", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: reel.url, at: Math.max(0, time) }) });
       const a = (await r.json().catch(() => ({}))) as { url?: string; error?: string };
       if (!r.ok || !a.url) return toast({ kind: "err", title: "No frame", detail: a.error ?? `The server answered ${r.status}.` });
-      const f: FrameTry = { id: `frame:${crypto.randomUUID()}`, at: Date.now(), url: a.url, reel: { url: reel.url, label: reel.label, from: reel.from }, time, length: len, session: openSession() };
+      const f: FrameTry = { id: `frame:${crypto.randomUUID()}`, at: Date.now(), url: a.url, reel: { url: reel.url, label: reel.label, from: reel.from, ...originOf(reel.origin) }, time, length: len, session: openSession() };
       addFrame(f);
       rememberReel(f.url, f.reel, time);
       select(f.id);
@@ -247,7 +247,7 @@ export function useTools(o: {
         id,
         inputs: { image: input.url, samPrompt },
         note: `Studio · ${TOOL_NAME.cutout} · SAM 3 · ${samPrompt}`.slice(0, 200),
-        studio: toolStampOf(IMAGE_TOOL_SPEC.cutout, SAM_CUTOUT_MODEL, input.url, samPrompt) as unknown as Record<string, unknown>,
+        studio: toolStampOf(IMAGE_TOOL_SPEC.cutout, SAM_CUTOUT_MODEL, input.url, samPrompt, input.origin) as unknown as Record<string, unknown>,
       },
       "/api/studio/cutout",
     );
@@ -272,7 +272,7 @@ export function useTools(o: {
         id,
         note: `Studio · ${TOOL_NAME[k]} · ${name}`.slice(0, 200),
         stamp: { model: model.id, provider: "atlas" },
-        studio: toolStampOf(spec, model.id, input.url) as unknown as Record<string, unknown>,
+        studio: toolStampOf(spec, model.id, input.url, undefined, input.origin) as unknown as Record<string, unknown>,
       },
       "atlas",
     );

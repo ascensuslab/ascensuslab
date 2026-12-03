@@ -96,6 +96,7 @@ import { OPEN_IDS_MAX } from "@/components/feed/queuedRuns";
 import { PROVIDERS, noKeysText, providerOf, providersOf, providersOfRun, type ProviderId } from "@/lib/providers";
 import { actorOf, type TeamRole } from "@/lib/team";
 import type { CapRefusal } from "@/lib/memberCap";
+import { originalsOf } from "@/lib/originals";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -923,6 +924,8 @@ async function startRun(
   if (!d.workerReady()) return refuse(503, WORKER_NOT_READY);
 
   // ── 2. the run (its row is the first write) ──
+  // OG1: the Trending originals it was given (its inputs' copies, its Studio page's pictures) — the tiles' use counts
+  const originals = originalsOf(values, itemValues, meta.studio);
   const run = await d.createRun(admin, {
     ...(isUuid(body.id) ? { id: body.id.toLowerCase() } : {}),
     ...(startedBy ? { startedBy } : {}),
@@ -939,6 +942,7 @@ async function startRun(
       source: meta.source, note: note || null, characterId,
       ...(meta.model ? { model: meta.model } : {}), ...(meta.provider ? { provider: meta.provider } : {}), ...(meta.blueprint ? { blueprint: meta.blueprint } : {}), ...(meta.studio ? { studio: meta.studio } : {}),
       ...(meta.batch ? { batch: meta.batch } : {}),
+      ...(originals.length ? { originals } : {}),
     },
     stopAfter,
     estimate: est,

@@ -1,0 +1,121 @@
+// Originals (OG1, 2026-12-03 — the owner: "original content is everything that comes from trending originally … we need
+// to know … if it's been used as a reference … an indicator showing how many times … click on that spot, it should show
+// this specific original content and everything that has been generated"). An ORIGINAL is a Trending item's file: a reel
+// (n = 0) or one picture of a post (n = its 0-based index). Saved holds pointers to the same items (saved_items.item_id),
+// so a save from Trending is the same original.
+//
+// A run records the originals it was given as `params.originals` (["<item id>#<n>", …], at most MAX_ORIGINALS), stamped
+// once by the run route (api/workflows/_lib/handlers.ts) from the run's inputs and its Studio page:
+//   - any file on our storage under a Trending copy's key (lib/trending/copy.ts: `trending/<network>/<id>/<n>.<ext>`, the
+//     shared store, or `uploads/<user>/trending/<id>/<n>.<ext>`, a per-user copy) — what the Studio's bring-over lands;
+//   - any picture carrying `origin: { id, n }` (StudioPic.origin) — a file made from one on the way (a reel's frame, a
+//     reel cut to its first seconds), whose own key says nothing.
+// Pure (the server's stamp, the browser's counts, the goldens: scripts/originals-golden.mts).
+
+export type Origin = { id: string; n: number };
+
+/** a run names at most this many originals (a bulk swap takes 20 reels) */
+export const MAX_ORIGINALS = 40;
+const ID_RE = /^(?=.*[A-Za-z0-9])[A-Za-z0-9._:-]{1,200}$/;
+/** a Trending copy's key on our storage — the store's or a user's (lib/trending/copy.ts sharedItemKey / userKey) */
+const COPY_KEY_RE = /^https:\/\/storage\.[a-z0-9.-]+\/(?:trending\/[A-Za-z0-9_-]{1,80}|uploads\/[A-Za-z0-9_-]{1,80}\/trending)\/([A-Za-z0-9_-]{1,80})\/(\d{1,3})\.[A-Za-z0-9]{2,5}(?:[?#].*)?$/;
+
+/** an original's key: "<item id>#<n>", n 0-based (a reel: 0) */
+export const originKey = (o: Origin): string => `${o.id}#${o.n}`;
+/** a key read back; anything else → null */
+export function readOriginKey(k: unknown): Origin | null {
+  if (typeof k !== "string") return null;
+  const at = k.lastIndexOf("#");
+  if (at <= 0) return null;
+  const id = k.slice(0, at);
+  const n = Number(k.slice(at + 1));
+  return ID_RE.test(id) && Number.isInteger(n) && n >= 0 && n < 1000 ? { id, n } : null;
+}
+/** a picture's `origin` read back; anything else → undefined */
+export function readOrigin(v: unknown): Origin | undefined {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
+  const o = v as { id?: unknown; n?: unknown };
+  return typeof o.id === "string" && ID_RE.test(o.id) && Number.isInteger(o.n) && (o.n as number) >= 0 && (o.n as number) < 1000 ? { id: o.id, n: o.n as number } : undefined;
+}
+/** the original a file on our storage is a copy of (by its key); anything else → null */
+export function originOfUrl(url: string): Origin | null {
+  const m = COPY_KEY_RE.exec(url);
+  return m ? { id: m[1], n: Number(m[2]) } : null;
+}
+
+/** every original a run's values name (its inputs, its Studio page — any depth): copies by their key, pictures by their
+ *  `origin`; each once, in the order met, at most MAX_ORIGINALS */
+export function originalsOf(...values: unknown[]): string[] {
+  const out = new Set<string>();
+  const seen = new Set<object>();
+  const walk = (v: unknown, depth: number): void => {
+    if (out.size >= MAX_ORIGINALS || depth > 12) return;
+    if (typeof v === "string") {
+      const o = v.length <= 2048 ? originOfUrl(v) : null;
+      if (o) out.add(originKey(o));
+      return;
+    }
+    if (!v || typeof v !== "object" || seen.has(v)) return;
+    seen.add(v);
+    if (Array.isArray(v)) {
+      for (const x of v) walk(x, depth + 1);
+      return;
+    }
+    const rec = v as Record<string, unknown>;
+    const o = readOrigin(rec.origin);
+    if (o) out.add(originKey(o));
+    for (const [k, x] of Object.entries(rec)) if (k !== "origin") walk(x, depth + 1);
+  };
+  for (const v of values) walk(v, 0);
+  return [...out].slice(0, MAX_ORIGINALS);
+}
+
+// ── the counts (the browser: every run of the account that names an original) ──
+
+export type UseRow = { id: string; at: string; originals: unknown };
+export type OriginalUses = {
+  /** "<id>#<n>" → its runs, newest first */
+  byKey: ReadonlyMap<string, readonly string[]>;
+  /** an item id → the runs that used any of its files, newest first */
+  byItem: ReadonlyMap<string, readonly string[]>;
+  /** "<id>#<n>" → its newest use (ISO) */
+  last: ReadonlyMap<string, string>;
+};
+export const NO_USES: OriginalUses = { byKey: new Map(), byItem: new Map(), last: new Map() };
+
+/** the rows (any order) → the uses. Pure. */
+export function usesOf(rows: readonly UseRow[]): OriginalUses {
+  const sorted = [...rows].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+  const byKey = new Map<string, string[]>();
+  const byItem = new Map<string, string[]>();
+  const last = new Map<string, string>();
+  for (const r of sorted) {
+    if (!Array.isArray(r.originals)) continue;
+    const items = new Set<string>();
+    for (const k of r.originals) {
+      const o = readOriginKey(k);
+      if (!o) continue;
+      const key = originKey(o);
+      const list = byKey.get(key) ?? [];
+      if (!list.includes(r.id)) list.push(r.id);
+      byKey.set(key, list);
+      if (!last.has(key)) last.set(key, r.at);
+      items.add(o.id);
+    }
+    for (const id of items) byItem.set(id, [...(byItem.get(id) ?? []), r.id]);
+  }
+  return { byKey, byItem, last };
+}
+
+/** the runs that used a tile's original: a picture or a reel (n), or a whole post (n null — any of its pictures) */
+export const runsOf = (u: OriginalUses, id: string, n: number | null): readonly string[] => (n === null ? u.byItem.get(id) : u.byKey.get(originKey({ id, n }))) ?? [];
+
+/** the originals used, newest use first (the All generations "By original" view) */
+export const usedOriginals = (u: OriginalUses): { key: string; origin: Origin; runs: number; last: string }[] =>
+  [...u.byKey.entries()]
+    .map(([key, runs]) => ({ key, origin: readOriginKey(key) as Origin, runs: runs.length, last: u.last.get(key) ?? "" }))
+    .filter((x) => x.origin)
+    .sort((a, b) => (a.last < b.last ? 1 : a.last > b.last ? -1 : 0));
+
+/** the badge's words: "Used 3 times as a reference" */
+export const usedTip = (n: number): string => `Used ${n === 1 ? "once" : `${n} times`} as a reference · show what was made from it`;

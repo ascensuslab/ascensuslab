@@ -14,6 +14,7 @@
     "trigger:dev": "npx trigger.dev@4.7.3 dev",
     "trigger:deploy": "npx trigger.dev@4.7.3 deploy",
     "wan:golden": "tsx scripts/wan-golden.mts",
+    "originals:golden": "tsx scripts/originals-golden.mts",
     "reels:golden": "tsx scripts/reels-golden.mts",
     "character-swap:golden": "tsx scripts/character-swap-golden.mts",
     "character-swap-video:golden": "tsx scripts/character-swap-video-golden.mts",

@@ -51,6 +51,8 @@ export async function warmTrending(list: readonly { t: TrendingDrop; maxSeconds?
 }
 
 async function bringOnce(t: TrendingDrop, opts: { maxSeconds?: number | undefined }): Promise<StudioPic> {
+  // OG1: the picture says which original it is — a run made from it (or from a frame / a cut of it) counts against it
+  const origin = { id: t.id, n: t.kind === "video" ? 0 : t.slide };
   if (t.kind === "video") {
     const clip = await post<{ url?: string; seconds?: number }>("/api/studio/clip", { reel_id: t.id }, "The reel could not be brought over");
     if (!clip.url) throw new Error("The reel could not be brought over.");
@@ -58,12 +60,12 @@ async function bringOnce(t: TrendingDrop, opts: { maxSeconds?: number | undefine
     if (max && (clip.seconds ?? 0) > max) {
       const cut = await post<{ url?: string }>("/api/video/trim", { url: clip.url, start: 0, seconds: max }, `The reel could not be cut to ${max} s`);
       if (!cut.url) throw new Error(`The reel could not be cut to ${max} s.`);
-      return { url: cut.url, kind: "video", ...trendingPicWords(t, max) };
+      return { url: cut.url, kind: "video", ...trendingPicWords(t, max), origin };
     }
-    return { url: clip.url, kind: "video", ...trendingPicWords(t) };
+    return { url: clip.url, kind: "video", ...trendingPicWords(t), origin };
   }
   const d = await post<{ files?: { url?: string }[] }>("/api/trending/copy", { id: t.id, media: [t.slide] }, "The picture could not be brought over");
   const url = d.files?.[0]?.url;
   if (!url) throw new Error("The picture could not be brought over.");
-  return { url, kind: "image", ...trendingPicWords(t) };
+  return { url, kind: "image", ...trendingPicWords(t), origin };
 }
