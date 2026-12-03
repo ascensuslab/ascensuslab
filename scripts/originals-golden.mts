@@ -1,6 +1,6 @@
 // Originals golden (OG1, 2026-12-03 — src/lib/originals.ts): which Trending originals a run names, and the tiles'
 // counts. Offline, pure.                                                   npm run originals:golden   (exit 0 = all passed)
-import { MAX_ORIGINALS, runsFor, segId, originKey, originOfUrl, originalsOf, readOriginKey, runsOf, usedOriginals, usesOf } from "@/lib/originals";
+import { MAX_ORIGINALS, agencyFilesOf, storagePathOf, runsFor, segId, originKey, originOfUrl, originalsOf, readOriginKey, runsOf, usedOriginals, usesOf } from "@/lib/originals";
 
 let fail = 0;
 const eq = (name: string, got: unknown, want: unknown) => {
@@ -74,6 +74,10 @@ const cu = usesOf([
   { id: "c3", at: "2026-12-03T03:00:00Z", originals: ["R#0"], character: null },
 ]);
 eq("done by her: her runs only; none picked = none", [runsFor(cu, runsOf(cu, "R", 0), "val"), runsFor(cu, runsOf(cu, "R", 0), "elena"), runsFor(cu, runsOf(cu, "R", 0), null)], [["c1"], [], []]);
+
+// OG1c: the agency's own files (trends/…) are found for the server's look-up, by path
+eq("agency files", agencyFilesOf({ refers: [{ url: "https://storage.ascensuslab.com/trends/media/-1004285810078_7779.mp4" }, { url: "https://storage.ascensuslab.com/characters/a/b.png" }] }, [], { pictures: [{ url: "https://storage.ascensuslab.com/trends/profiles/ig_x/posts/D_1.jpg" }] }), ["https://storage.ascensuslab.com/trends/media/-1004285810078_7779.mp4", "https://storage.ascensuslab.com/trends/profiles/ig_x/posts/D_1.jpg"]);
+eq("a path without its host", storagePathOf("https://storage.realstagram.ai/trends/media/x.mp4"), "trends/media/x.mp4");
 
 console.log(fail ? `\n${fail} failed` : "\nall passed");
 process.exit(fail ? 1 : 0);

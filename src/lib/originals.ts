@@ -76,6 +76,30 @@ export function originalsOf(...values: unknown[]): string[] {
   return [...out].slice(0, MAX_ORIGINALS);
 }
 
+/** a file of the agency's own on our storage (`trends/media/<file>`, `trends/profiles/<slug>/…` — docs/TRENDING.md "The
+ *  key rule"): a Trending item's media itself, whose name is the agency's (no item id to read) — the run route looks
+ *  these up by URL in the items' media (OG1c) */
+const AGENCY_FILE_RE = /^https:\/\/storage\.[a-z0-9.-]+\/trends\/[^\s?#"]{3,400}$/;
+/** the agency files a run's values name (any depth), each once, at most MAX_ORIGINALS */
+export function agencyFilesOf(...values: unknown[]): string[] {
+  const out = new Set<string>();
+  const seen = new Set<object>();
+  const walk = (v: unknown, depth: number): void => {
+    if (out.size >= MAX_ORIGINALS || depth > 12) return;
+    if (typeof v === "string") {
+      if (AGENCY_FILE_RE.test(v)) out.add(v);
+      return;
+    }
+    if (!v || typeof v !== "object" || seen.has(v)) return;
+    seen.add(v);
+    for (const x of Array.isArray(v) ? v : Object.values(v)) walk(x, depth + 1);
+  };
+  for (const v of values) walk(v, 0);
+  return [...out];
+}
+/** a file's path on our storage (the host left out — the bucket is served on two hosts) */
+export const storagePathOf = (url: string): string => url.replace(/^https?:\/\/[^/]+\//, "");
+
 // ── the counts (the browser: every run of the account that names an original) ──
 
 /** `character` = the run's character (params.characterId), null = none */

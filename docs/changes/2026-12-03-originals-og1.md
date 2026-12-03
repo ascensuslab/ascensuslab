@@ -44,3 +44,10 @@ studio-play 102/102, studio-keep 37/37, draw 28/28. studio-source 47/49 and work
   won't show for the old models"):** in the Studio's Trending and Saved, a tile with outputs made for the character picked
   shows "✓ <her name>" at its bottom left (other characters never shown); a click opens only her outputs. The uses now also
   read each run's `params.characterId`.
+
+## OG1c (same day)
+The agency's own files sit on our storage under `trends/…` (`trends/media/<file>`, `trends/profiles/<slug>/…`) and ARE a
+Trending item's media — their names say nothing of the item. A run that got one without a picture `origin` (an old try
+used again, a run from before OG1) was not counted. The run route now looks such files up by path in
+`trending_items.media` (`lib/originalsServer.ts`, either storage host). The 130 earlier runs of that kind were backfilled
+by SQL on the owner's word.
