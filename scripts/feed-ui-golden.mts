@@ -1572,7 +1572,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const tv = src("src/components/saved/TrashView.tsx");
   const hk = src("src/lib/ui/useHold.ts");
   check("(u) FeedNext: the mode = selectModeOn(sel); Clear = Done (the phone's too); a paint sets rows (setRow); Move empties → null; the grid gets onPaint", [
-    /const selOn = selectModeOn\(sel\);/.test(next), /const clearSel = endSelect;/.test(next), /setSel\(\(s\) => \(s \? setRow\(s, it, value\) : s\)\)/.test(next), /store\.dropRows\(rows\);\s*\/\/[^\n]*\n\s*setSel\(null\);/.test(next), /onHold=\{onHold\} onPaint=\{onPaint\} \/>/.test(next), /phone \? new Set\(\) : null/.test(next),
+    /const selOn = selectModeOn\(sel\);/.test(next), /const clearSel = endSelect;/.test(next), /setSel\(\(s\) => \(s \? setRow\(s, it, value\) : s\)\)/.test(next), /store\.dropRows\(rows\);\s*\/\/[^\n]*\n\s*setSel\(null\);/.test(next), /onHold=\{onHold\} onPaint=\{onPaint\} savedIn=\{savedIn\} onQuickSave=\{onQuickSave\} \/>/.test(next), /phone \? new Set\(\) : null/.test(next),
   ], [true, true, true, true, true, false]);
   check("(u) FeedGrid: one usePaint per grid (the tile under the pointer by its data-key), handed to every tile; the tile paints through its hold's own action", [
     /const paint = usePaint\(onPaint, /.test(fg), /el\.closest\("\.fd-tile\[data-key\]"\)/.test(fg), /paint=\{paint\}/.test(fg), /if \(held\(\) === false\) return false;\s*paint\.start\(it\.key, value, p\);/.test(fg),
@@ -1825,7 +1825,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("(y) FeedNext: the tiles' handlers keep their identity — useCallback over itemOf (a ref of `all`, set in a layout effect); open with no deps; the grid gets them", [
     /const allRef = useRef\(all\);\s*useLayoutEffect\(\(\) => \{\s*allRef\.current = all;\s*\}, \[all\]\);/.test(next), /const itemOf = useCallback\(\(key: string\) => allRef\.current\.find\(\(x\) => x\.key === key\), \[\]\);/.test(next),
     ["onToggle", "onHold", "onPaint"].every((f) => new RegExp(`const ${f} = useCallback\\(\\([^)]*\\) => \\{\\s*const it = itemOf\\(key\\);[\\s\\S]*?\\}, \\[itemOf\\]\\);`).test(next)),
-    /const open = useCallback\(\(key: string\) => \{\s*setFilterOpen\(false\);\s*setOpenKey\(key\);\s*\}, \[\]\);/.test(next), /onOpen=\{open\} select=\{selOn\} selectedRows=\{sel \?\? NO_ROWS\} onToggle=\{onToggle\} onHold=\{onHold\} onPaint=\{onPaint\} \/>/.test(next),
+    /const open = useCallback\(\(key: string\) => \{\s*setFilterOpen\(false\);\s*setOpenKey\(key\);\s*\}, \[\]\);/.test(next), /onOpen=\{open\} select=\{selOn\} selectedRows=\{sel \?\? NO_ROWS\} onToggle=\{onToggle\} onHold=\{onHold\} onPaint=\{onPaint\} savedIn=\{savedIn\} onQuickSave=\{onQuickSave\} \/>/.test(next),
     /all\.find\(\(x\) => x\.key === key\)/.test(next),
   ], [true, true, true, true, true, false]);
 }
@@ -1932,6 +1932,54 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("(ft) FeedNext: the tags only in team mode, from the By row's own reads (starterOf + saverName — no new query)", [
     /if \(!team\.mode\) return items;\s*return withByTags\(items, \(it\) => \{\s*const s = starterOf\(it, runs, rowsBy\);\s*return s \? byTagOf\(saverName\(team\.mode, s\.by, people\), s\.at\) : null;/.test(fg),
   ], [true]);
+}
+
+// ── (sv) SV1 (2026-12-03): the saved tag and the quick Save on a finished tile (FeedNext → useSavedMarks) ──────────────
+{
+  const FI = await import("@/components/feed/feedItems");
+  const SMx = (await import("@/components/feed/useSavedMarks")) as unknown as Record<string, unknown> & { default?: Record<string, unknown> };
+  const SM = (SMx.savedInOf ? SMx : SMx.default) as unknown as typeof import("@/components/feed/useSavedMarks");
+  const { savedInOf, savedTagOf, quickSaveHomeOf } = SM;
+  const Gx = (await import("@/components/feed/FeedGrid")) as unknown as Record<string, unknown> & { default?: Record<string, unknown> };
+  const sameTileProps = (Gx.sameTileProps ?? Gx.default?.sameTileProps) as (a: unknown, b: unknown) => boolean;
+  type SavedFolderNode = import("@/lib/saved/model").SavedFolderNode;
+  const node = (id: string, name: string, path: string, children: SavedFolderNode[] = []): SavedFolderNode => ({ id, parent_id: null, name, sort: 0, level: 1, path, own: 0, total: 0, outputs: 0, children });
+  const tree = [node("f1", "Aria", "Aria", [node("f2", "Generations", "Aria / Generations")]), node("f3", "Picks", "Picks")];
+  const marks = new Map([["r1", ["f2", "f3"]], ["r2", ["gone"]], ["r3", ["new"]]]);
+  const si = savedInOf(marks, tree, new Map([["new", "Bella / Generations"]]));
+  check("(sv) savedInOf: folder ids → their paths through the tree (sorted), a folder the tree lacks left out, a fresh one named", [
+    si.get("r1"), si.has("r2"), si.get("r3"), savedInOf(new Map(), tree).size,
+  ], [["Aria / Generations", "Picks"], false, ["Bella / Generations"], 0]);
+  check("(sv) savedTagOf: the first path +N, the tooltip every path (+ the picker's line when it is a button)", [savedTagOf(["Aria / Generations", "Picks"]), savedTagOf(["Picks"], true).tip], [
+    { name: "Aria / Generations +1", date: "", tip: "Saved in\nAria / Generations\nPicks" }, "Saved in\nPicks\nClick to save it in another folder too",
+  ]);
+  const chars = [{ id: "c1", name: "Anna Lush" }];
+  check("(sv) quickSaveHomeOf: her Generations (SS3's generationsPathOf), no character → Generations", [
+    quickSaveHomeOf({ characterId: "c1", params: null }, chars, ["Anna"]), quickSaveHomeOf({ characterId: null, params: { characterIds: ["c1"] } }, chars, []), quickSaveHomeOf({ characterId: null, params: null }, chars, ["Anna"]),
+  ], ["Anna/Generations", "Anna Lush/Generations", "Generations"]);
+  const done = ITEMS.filter(FI.selectableItem);
+  const one = done[0];
+  const sec = sectionsOf(done, "all", NOW);
+  const savedMap = new Map([[FI.rowIdOf(one), ["Aria / Generations"]]]);
+  const rowsOf1 = done.filter((it) => FI.rowIdOf(it) === FI.rowIdOf(one)).length;
+  const desk = renderToStaticMarkup(h(FeedGrid, { sections: sec, shape: "rows", size: 2, savedIn: savedMap, onQuickSave: () => {} }));
+  const ph = renderToStaticMarkup(h(FeedGrid, { sections: sec, shape: "rows", size: 2, phone: true, savedIn: savedMap, onQuickSave: () => {} }));
+  const selG = renderToStaticMarkup(h(FeedGrid, { sections: sec, shape: "rows", size: 2, select: true, savedIn: savedMap, onQuickSave: () => {} }));
+  const none = renderToStaticMarkup(h(FeedGrid, { sections: sec, shape: "rows", size: 2 }));
+  check("(sv) the tile: the saved tag (a button on the desktop, a span on the phone / in Select mode), the quick Save on every other finished output (desktop, outside Select mode only); none without the props", [
+    count(desk, '<button type="button" class="tr-sv fd-svd"'), count(desk, "data-quick-save"), count(ph, '<span class="tr-sv fd-svd"'), count(ph, "data-quick-save"),
+    count(selG, '<span class="tr-sv fd-svd"'), count(selG, "data-quick-save"), count(none, "fd-svd") + count(none, "data-quick-save"), rowsOf1 > 0,
+  ], [rowsOf1, done.length - rowsOf1, rowsOf1, 0, rowsOf1, 0, 0, true]);
+  const base = { it: one, shape: "rows" as const, h: 200, open: false };
+  check("(sv) sameTileProps: savedIn compared by its entries (a new list with the same paths skips the tile)", [
+    sameTileProps({ ...base, savedIn: ["a"] }, { ...base, savedIn: ["a"] }), sameTileProps({ ...base, savedIn: ["a"] }, { ...base, savedIn: ["a", "b"] }), sameTileProps({ ...base }, { ...base, savedIn: undefined }),
+  ], [true, false, false]);
+  const nx = readFileSync("src/components/feed/FeedNext.tsx", "utf8");
+  check("(sv) FeedNext: the quick Save's handler stable (itemOf), the picker with the row + her home; every save marks its rows (quick, set bar, lightbox)", [
+    /const onQuickSave = useCallback\(\(key: string, at: DOMRect\) => \{\s*const it = itemOf\(key\);[\s\S]*?\}, \[itemOf\]\);/.test(nx),
+    /mode=\{\{ kind: "save", ids: \[\], characterId: null, outputs: \[quick\.row\], home: quick\.home \}\}/.test(nx),
+    (nx.match(/savedNow\(/g) ?? []).length >= 3,
+  ], [true, true, true]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

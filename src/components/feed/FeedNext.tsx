@@ -21,6 +21,11 @@
 //   Trash · Open` (→ Saved › Trash). Without the Trash migration the route answers 503 { setup }: nothing moves. Nothing
 //   is ever deleted; Saved › Trash has Restore. Download {n} = the set's rows as a zip of the originals (useDownloadSet).
 //   Save to… keeps the mode on; only finished rows save; nothing is copied, nothing is spent.
+// - SV1 (2026-12-03): the saved marks (useSavedMarks — saved_items of the finished rows here, read once each; named
+//   through the Saved tree): a saved output wears the saved tag (its folders in the tooltip); the desktop's quick Save
+//   on a tile (its hover button, or the saved tag) opens the folder picker there, starting on the output's
+//   "<her folder>/Generations" (quickSaveHomeOf). Every save from this page (the quick Save, the set bar's, the
+//   lightbox's) marks its rows at once and reads them again.
 // - A QUEUED card per open run about a character with no row here yet (useFeedJobs → useQueuedRuns; queuedRuns.ts
 //   shownQueued) — at the top in time order, its foot line `Queued` → "{step} · {model}"; the run's row lands → the real
 //   card in its place (the same React key); failed → the card leaves and ONE toast `Run failed · {step}` · Open (a batch:
@@ -80,7 +85,8 @@ import { useHideTabBar } from "@/components/shell/phoneSlots";
 import { selectModeOn } from "@/lib/ui/useHold";
 import { PhoneSelBarFrame, SetBarFrame } from "@/components/trending/TrendingSelect";
 import { TR_COPY } from "@/components/trending/trendingModel";
-import { moveToTrash } from "@/components/saved/useSaved";
+import { moveToTrash, useSavedTree } from "@/components/saved/useSaved";
+import { quickSaveHomeOf, savedInOf, useSavedMarks } from "@/components/feed/useSavedMarks";
 import SavePicker, { Glyph } from "@/components/saved/SavePicker";
 import { PhoneSetDownloadButton, PhoneSetSaveButton, SetDownloadButton, SetSaveButton } from "@/components/saved/SetButtons";
 import { savedHref, type LbSaved } from "@/components/saved/SaveRows";
@@ -373,6 +379,32 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   }, [all]);
   const itemOf = useCallback((key: string) => allRef.current.find((x) => x.key === key), []);
 
+  // SV1: the saved marks of the finished rows here, named by the Saved tree (see the header)
+  const tree = useSavedTree();
+  const markRows = useMemo(() => all.filter(selectableItem).map(rowIdOf), [all]);
+  const { marks, refresh: refreshMarks, add: addMark } = useSavedMarks(markRows);
+  // folders this page just saved into → their paths (until the tree's re-read names them)
+  const [fresh, setFresh] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const savedIn = useMemo(() => savedInOf(marks, tree.folders, fresh), [marks, tree.folders, fresh]);
+  /** rows just saved into `folder` — marked at once, then read again */
+  const savedNow = useCallback(
+    (rows: readonly string[], folder: { id: string | null; path: string }) => {
+      const id = folder.id;
+      if (id) {
+        setFresh((f) => (f.get(id) === folder.path ? f : new Map(f).set(id, folder.path)));
+        addMark(rows, id);
+      }
+      refreshMarks(rows);
+    },
+    [addMark, refreshMarks],
+  );
+  // the quick Save's start folder reads these (the handler stays stable)
+  const tops = useMemo(() => (tree.folders ?? []).map((f) => f.name), [tree.folders]);
+  const homeCtx = useRef({ characters, tops });
+  useLayoutEffect(() => {
+    homeCtx.current = { characters, tops };
+  }, [characters, tops]);
+
   // the ambient: fixed per screen (a stable string — it never follows a hover)
   const still = ambientOf(all);
   useAmbient(still ? thumbUrl(still, 400) : null);
@@ -446,6 +478,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   const onSetSaved = (d: { folder: { id: string | null; path: string } }) => {
     setSaveAt(undefined);
     const id = d.folder.id;
+    savedNow(saveRows.rows, d.folder);
     toast({
       kind: "ok",
       title: SAVED_COPY.savedN(set.n, d.folder.path),
@@ -454,7 +487,28 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
     });
   };
   // the lightbox's Save to… (the rail's own line says where; a toast besides — nothing else moves)
-  const lbSaved: LbSaved = { target: "output", onSaved: (_ids, folder) => toast({ kind: "ok", title: SAVED_COPY.savedTo(folder.path) }) };
+  const lbSaved: LbSaved = {
+    target: "output",
+    onSaved: (ids, folder) => {
+      savedNow(ids, folder);
+      toast({ kind: "ok", title: SAVED_COPY.savedTo(folder.path) });
+    },
+  };
+  // SV1: the quick Save — one output's row into a folder (the picker at the tile's button; Select mode not entered)
+  const [quick, setQuick] = useState<{ row: string; at: DOMRect; home: string } | null>(null);
+  const onQuickSave = useCallback((key: string, at: DOMRect) => {
+    const it = itemOf(key);
+    if (!it || !selectableItem(it)) return;
+    setFilterOpen(false);
+    setQuick({ row: rowIdOf(it), at, home: quickSaveHomeOf(it.job, homeCtx.current.characters, homeCtx.current.tops) });
+  }, [itemOf]);
+  const onQuickSaved = (d: { folder: { id: string | null; path: string } }) => {
+    const row = quick?.row;
+    setQuick(null);
+    if (row) savedNow([row], d.folder);
+    const id = d.folder.id;
+    toast({ kind: "ok", title: SAVED_COPY.savedTo(d.folder.path), ...(id ? { action: { label: SAVED_COPY.open, run: () => router.push(savedHref(id)) } } : {}) });
+  };
   const move = async () => {
     const rows = set.rows;
     if (!rows.length || moving) return;
@@ -596,7 +650,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
         ) : shown.length === 0 ? (
           <div className="fd-empty">{all.length === 0 ? EMPTY_COPY.none : EMPTY_COPY.filtered}</div>
         ) : (
-          <FeedGrid sections={sections} shape={shape} size={size} phone={phone} openKey={openKey} onOpen={open} select={selOn} selectedRows={sel ?? NO_ROWS} onToggle={onToggle} onHold={onHold} onPaint={onPaint} />
+          <FeedGrid sections={sections} shape={shape} size={size} phone={phone} openKey={openKey} onOpen={open} select={selOn} selectedRows={sel ?? NO_ROWS} onToggle={onToggle} onHold={onHold} onPaint={onPaint} savedIn={savedIn} onQuickSave={onQuickSave} />
         )}
         {all.length > 0 && !byOriginal && (
           <div className="fd-more" data-testid="feed-more" ref={sentinel}>
@@ -643,6 +697,9 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
         ))}
       {selOn && saveAt !== undefined && saveRows.rows.length > 0 && (
         <SavePicker mode={{ kind: "save", ids: [], characterId: null, outputs: saveRows.rows }} anchor={saveAt} phone={phone} onClose={() => setSaveAt(undefined)} onDone={onSetSaved} />
+      )}
+      {quick && !selOn && (
+        <SavePicker mode={{ kind: "save", ids: [], characterId: null, outputs: [quick.row], home: quick.home }} anchor={quick.at} phone={phone} onClose={() => setQuick(null)} onDone={onQuickSaved} />
       )}
       <Lightbox items={walk} openKey={selOn ? null : openKey} onOpen={setOpenKey} saved={lbSaved} />
     </div>

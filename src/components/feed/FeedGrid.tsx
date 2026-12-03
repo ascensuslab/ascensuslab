@@ -25,6 +25,11 @@
 //     hold would and every pickable output the pointer then enters takes the same value through `onPaint(key, value)`
 //     (never toggled back, each tile once); the release ends it, its click swallowed. Touch: no paint. The grid finds
 //     the tile under the pointer by its data-key.
+//   - SV1 (2026-12-03): a finished output saved in any Saved folder wears the saved tag top-right (TileTag, .tr-sv with
+//     the filled bookmark — the first folder's path, +N; the tooltip every path: `savedIn`); on the desktop outside
+//     Select mode an unsaved one shows the quick Save button there on hover (bookmark outline), and the saved tag is a
+//     button: either calls `onQuickSave(key, its rect)` (the page opens the folder picker there) — the press never
+//     opens the lightbox, picks, holds or paints. The phone: the tag alone (its Select mode saves).
 //   - a queued card (feed/queuedRuns.ts: a run with no row yet): the run's input picture blurred and dimmed (.45) — none:
 //     the output's glyph; its foot line (`Queued` · "Who is who · Gemini 3.8 Flash") over the sweep bar (a paused run draws
 //     no card). Never clickable, never pickable; no price. Its React key is the run's (`rk`) —
@@ -36,7 +41,7 @@
 // stable handlers (FeedNext: useCallback over a ref of the items).
 // Pure markup from its props (the page holds the state); scripts/feed-ui-golden.mts renders it.
 
-import { memo, useState } from "react";
+import { memo, useState, type MouseEvent } from "react";
 import { holdAction, paintAction, usePaint, useHold, type Paint } from "@/lib/ui/useHold";
 import VideoStill from "@/components/ui/VideoStill";
 import TileTag from "@/components/ui/TileTag";
@@ -46,6 +51,8 @@ import { progressLine, progressOf } from "@/lib/progressView";
 import { modelNameOf } from "@/components/feed/jobsView";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { TYPE_ICON } from "@/components/playground/catalogView";
+import { Glyph } from "@/components/saved/SavePicker";
+import { SAVED_MARK_COPY, savedTagOf, type SavedIn } from "@/components/feed/useSavedMarks";
 import {
   ROW_FILLER,
   ROW_H,
@@ -90,6 +97,10 @@ export type FeedTileProps = {
   hoverBox?: boolean;
   /** the grid's paint (FeedGrid's usePaint — null: a drag does nothing) */
   paint?: Paint | null;
+  /** SV1: the paths of the Saved folders holding its row (absent = not saved; compared by its entries) */
+  savedIn?: readonly string[];
+  /** SV1: the quick Save (desktop, outside Select mode) — the page opens the folder picker at `at` */
+  onQuickSave?: (key: string, at: DOMRect) => void;
 };
 
 /** one value of two items holds the same — the same value, or a list / a small object with the same entries */
@@ -108,10 +119,10 @@ export function sameItem(a: FeedItem, b: FeedItem): boolean {
 /** FeedTile's memo — every prop by identity, the item by what it holds (see the header) */
 export function sameTileProps(a: FeedTileProps, b: FeedTileProps): boolean {
   const ka = Object.keys(a) as (keyof FeedTileProps)[];
-  return ka.length === Object.keys(b).length && ka.every((k) => (k === "it" ? sameItem(a.it, b.it) : Object.is(a[k], b[k])));
+  return ka.length === Object.keys(b).length && ka.every((k) => (k === "it" ? sameItem(a.it, b.it) : k === "savedIn" ? sameEntry(a.savedIn, b.savedIn) : Object.is(a[k], b[k])));
 }
 
-export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, select = false, selected = false, onToggle, onHold, canPick = selectableItem, hoverBox = false, paint = null }: FeedTileProps) {
+export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, select = false, selected = false, onToggle, onHold, canPick = selectableItem, hoverBox = false, paint = null, savedIn, onQuickSave }: FeedTileProps) {
   const [hover, setHover] = useState(false);
   // an old row carries no length: the file's own, once the hover video (or a poster-less probe) reads it
   const [metaLen, setMetaLen] = useState(0);
@@ -145,6 +156,9 @@ export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, sel
   // the hover box — outside Select mode, on an output the page could pick
   const box = hoverBox && !select && !!onHold && canPick(it);
   const enter = box ? () => onHold?.(it.key) : null;
+  // SV1: the saved tag / the quick Save — a finished output on a row the database knows
+  const saved = done && !!savedIn?.length ? savedIn : null;
+  const quick = done && !select && !!onQuickSave && !!it.job.dbId ? (e: MouseEvent<HTMLElement>) => onQuickSave(it.key, e.currentTarget.getBoundingClientRect()) : undefined;
   return (
     <div
       className={`fd-tile ${it.status}${q ? ` queued${src ? "" : " bare"}` : ""}${open && !select ? " open" : ""}${select && !pickable ? " off" : ""}${on ? " on" : ""}`}
@@ -202,6 +216,24 @@ export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, sel
       {it.status === "failed" && <span className="fd-fail">{TILE_COPY.failed}</span>}
       {done && it.video && seconds > 0 && <span className="fd-dur">{fmtClock(seconds)}</span>}
       {done && it.by && <TileTag tag={it.by} className={`tr-sv fd-by${it.video && seconds > 0 ? " d" : ""}`} />}
+      {saved && <TileTag tag={savedTagOf(saved, !!quick)} className="tr-sv fd-svd" icon={Glyph.bookmark(10, true)} onPress={quick} />}
+      {!saved && quick && (
+        <button
+          type="button"
+          className="fd-qsave"
+          title={SAVED_MARK_COPY.save}
+          aria-label={SAVED_MARK_COPY.save}
+          data-quick-save
+          onPointerDown={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            quick(e);
+          }}
+        >
+          {Glyph.bookmark(13)}
+        </button>
+      )}
       {box && <span className="tr-chk hov" aria-hidden="true" data-pickbox title={TILE_COPY.select} />}
       {pickable && (
         <span className={`tr-chk${on ? " on" : ""}`} aria-hidden="true">
@@ -236,12 +268,16 @@ export type FeedGridProps = {
   canPick?: (it: FeedItem) => boolean;
   /** a paint sets an output it enters — its row in (true) or out (false); absent = nothing paints */
   onPaint?: (key: string, value: boolean) => void;
+  /** SV1: row id → the paths of the Saved folders holding it (the saved tag) */
+  savedIn?: SavedIn;
+  /** SV1: the quick Save (desktop only — the phone's Select mode saves) */
+  onQuickSave?: (key: string, at: DOMRect) => void;
 };
 
 /** the output under the pointer (its data-key) */
 const tileKeyOf = (el: Element): string | null => el.closest(".fd-tile[data-key]")?.getAttribute("data-key") ?? null;
 
-function FeedGrid({ sections, shape, size, phone = false, openKey = null, onOpen, select = false, selectedRows, onToggle, onHold, canPick, onPaint }: FeedGridProps) {
+function FeedGrid({ sections, shape, size, phone = false, openKey = null, onOpen, select = false, selectedRows, onToggle, onHold, canPick, onPaint, savedIn, onQuickSave }: FeedGridProps) {
   // the hover box on the desktop only (the phone enters Select mode by the hold)
   const hoverBox = !phone && !!onHold;
   // the paint — over this grid's outputs the page may pick
@@ -281,6 +317,8 @@ function FeedGrid({ sections, shape, size, phone = false, openKey = null, onOpen
                 canPick={canPick}
                 hoverBox={hoverBox}
                 paint={paint}
+                savedIn={savedIn?.get(rowIdOf(it))}
+                onQuickSave={phone ? undefined : onQuickSave}
               />
             ))}
             {!square && <div className="fd-filler" style={{ flex: ROW_FILLER, height: 0 }} />}
