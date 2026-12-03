@@ -16,7 +16,7 @@ import { stillOf } from "@/components/studio/play/source/trending/model";
 import { NO_USES, segId, usedOriginals, type Origin } from "@/lib/originals";
 import type { TrendingItem } from "@/lib/trending/types";
 import { useOriginalUses } from "./useOriginalUses";
-import { UsesBadge, originalLbItems, outputsOfRuns } from "./OriginalBox";
+import { UsesBadge, madeFrom, originalFromOf, originalLbItems, outputsOfRuns } from "./OriginalBox";
 import "./originals.css";
 
 const COPY = {
@@ -105,7 +105,9 @@ export default function OriginalsView({ shape, size, phone }: { shape: FeedShape
   const [openKey, setOpenKey] = useState<string | null>(null);
   const item = one ? items?.get(one.origin.id) : undefined;
   const head = useMemo(() => (item && one ? originalLbItems(item, item.media[one.origin.n] ? one.origin.n : 0) : []), [item, one]);
-  const walk = useMemo(() => [...head, ...(made ? lightboxItemsOf(made, made) : [])], [head, made]);
+  // SB2: what was made from it is Made from it (Side by side with it)
+  const from = useMemo(() => (item && one ? originalFromOf(item, item.media[one.origin.n] ? one.origin.n : 0) : null), [item, one]);
+  const walk = useMemo(() => [...head, ...(made ? lightboxItemsOf(madeFrom(made, from), made) : [])], [head, made, from]);
   const sections = useMemo(() => (made?.length ? sectionsOf(made, "all", 0) : []), [made]);
 
   if (!list.length) return <div className="og-empty">{uses === NO_USES ? COPY.reading : COPY.none}</div>;

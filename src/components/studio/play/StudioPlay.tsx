@@ -45,7 +45,7 @@ import { MATCH_WORDS } from "@/lib/characterSwap/templates";
 import { CAROUSEL_ENGINE, CAROUSEL_NAME, CHARACTER_SWAP, SWAP_BULK_MAX, SWAP_NAME, countOf, isCarouselEngine, isCharacterSwap, swapSettingsValue, swapTryOf, usd, type SwapReuse, type SwapSettings } from "@/lib/studio/characterSwap";
 import { CAROUSEL_SLIDE_MODEL, CAROUSEL_WORDS, carouselRunOf, carouselZipFiles, carouselStateOf, carouselSettingsOf, handedCarousel, isCarouselRun, slidesOfCopy } from "@/lib/studio/carouselEngine";
 // LB1: the output's media in THE lightbox
-import { carouselItems, outSized, plainTryItems, stepItems, swapSteps, toolItems, videoSwapSteps } from "@/lib/studio/outputLightbox";
+import { carouselItems, originalIndexOf, outSized, plainTryItems, stepItems, swapSteps, toolItems, videoSwapSteps } from "@/lib/studio/outputLightbox";
 import { isOwnStorageUrl } from "@/lib/media";
 // CB2: the Carousel engine (the Nano Banana carousel)
 import { carouselDraftOf, useCarousel } from "./carousel/useCarousel";
@@ -937,6 +937,25 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     setLb(null);
     setLbOut(url);
   };
+  // SB2: a plain try the lightbox walks onto (← → over the strip) is read as the try on show is, so it is "Made from" what
+  // it was sent and Side by side has its original
+  const lbTry = lbOut && shown ? strip.find((t) => !t.tool && t.take === null && t.id !== shownId && tries.byId[t.id]?.url === lbOut) : undefined;
+  const lbTryId = lbTry && !usedBy[lbTry.id] ? lbTry.id : null;
+  const lbTryModel = lbTry?.model ?? "";
+  useEffect(() => {
+    if (!lbTryId) return;
+    let live = true;
+    getRun(lbTryId)
+      .then((rv) => live && setUsedBy((m) => ({ ...m, [lbTryId]: { view: { studio: rv.studio, inputs: rv.inputs }, model: lbTryModel } })))
+      .catch(() => live && setUsedBy((m) => ({ ...m, [lbTryId]: "none" })));
+    return () => {
+      live = false;
+    };
+  }, [lbTryId, lbTryModel]);
+  const usedOf = (id: string, model: string) => {
+    const r = usedBy[id];
+    return r && r !== "none" ? openedDraft({ ...r.view, model, characterId: null }, newDraft()) : null;
+  };
   const herNameOf = (id: unknown) => characters?.find((c) => c.id === id)?.name ?? null;
   let outItems: LbItem[] = [];
   if (lbOut && shown) {
@@ -974,7 +993,10 @@ function StudioPage({ studio, videoModels }: StudioProps) {
         strip.flatMap((t) => {
           const tv = !t.tool && t.take === null && !isCarouselEngine(t.model) && !isCharacterSwapVideo(t.model) ? tries.byId[t.id] : undefined;
           if (tv?.status !== "done" || !tv.url) return [];
-          const mine = t.key === shown.key && shownUsed ? shownUsed : null;
+          // SB2: every try read so far (the one on show, the ones the lightbox walked onto) is Made from what it was sent
+          const mine = t.key === shown.key && shownUsed ? shownUsed : usedOf(t.id, t.model);
+          const pics = mine ? usedPictures(mine.pictures) : [];
+          const at = originalIndexOf(pics, tv.kind === "video");
           return [{
             no: list.length - list.indexOf(t),
             url: tv.url,
@@ -983,7 +1005,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
             at: t.at,
             template: t.template?.name ?? null,
             prompt: mine?.prompt ?? null,
-            sources: mine ? usedPictures(mine.pictures).map((p) => ({ url: p.url, video: p.kind === "video", label: p.label, from: p.from })) : [],
+            sources: pics.map((p, i) => ({ url: p.url, video: p.kind === "video", label: p.label, from: p.from, ...(i === at ? { original: true } : {}) })),
           }];
         }),
       );

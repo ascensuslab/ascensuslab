@@ -24,3 +24,12 @@ export function isOwnStorageUrl(url: unknown): url is string {
     return false;
   }
 }
+
+/** SB2: a file of Trending's on OUR storage — the store's own media (`trends/…`: reels, posts' pictures) or a copy the
+ *  Studio brought over (`trending/<network>/…`, `uploads/<user>/trending/…` — lib/trending/copy.ts). The original content
+ *  a generation is compared with when it was sent one. Pure. */
+export function isTrendingFile(url: unknown): url is string {
+  if (!isOwnStorageUrl(url)) return false;
+  const path = url.slice(storageBase().length + 1);
+  return /^(?:trends|trending)\/|^uploads\/[A-Za-z0-9_-]{1,80}\/trending\//.test(path);
+}
