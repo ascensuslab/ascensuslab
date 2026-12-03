@@ -170,7 +170,7 @@ function Row({ r, on, over, onToggle, onSelect, onDragOver, onDragLeave, onDrop,
         {r.kids && Glyph.chevron(r.open)}
       </button>
       <button type="button" className="svd-pick" aria-current={on ? "true" : undefined} onClick={onSelect}>
-        {Glyph.folder(15)}
+        {r.her ? Glyph.person(15) : Glyph.folder(15)}
         <span className="n">{r.name}</span>
         {r.count > 0 && <span className="k">{r.count.toLocaleString("en-US")}</span>}
       </button>
