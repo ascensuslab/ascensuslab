@@ -4,7 +4,8 @@
 // media's URL (what the stage's click hands up); its `url` is the ORIGINAL file (never a thumb — originals are sacred).
 //   - a plain model try: the strip's plain tries' results, in strip order ("Try 4" · the model)
 //   - a Character swap try: that try's step pictures in step order (To reproduce · Depth map · Room only · Swap)
-//   - a Character swap · video try: Keyframe · Depth map · Room only · Swap · Cut-out · the Video
+//   - a Character swap · video try: Keyframe · Depth map · Room only · Swap · Cut-out · the Video — the Video "Made from"
+//     the reel and opened beside it (SB1: Side by side on open, the two going round together, as the stage shows them)
 //   - a Carousel try: her picture, then the made slides in plan order ("Her picture", "Slide 3/12 · Pro 2")
 //   - a tool try: its result, "Made from" its picture
 
@@ -95,26 +96,29 @@ export function plainTryItems(tries: readonly PlainTry[]): LbItem[] {
 }
 
 // ── a Character swap try, a video one, a carousel, a tool ──
-/** a step with media: its name ("Depth map"), its line ("Depth Anything V2 · $0.002") */
-export type OutStep = { name: string; line?: string; url: string | null; video?: boolean };
-/** a try's steps with media → one item each, in step order: the step's name · "Try n · <engine>"; Step · Made with */
+/** a step with media: its name ("Depth map"), its line ("Depth Anything V2 · $0.002"); `original` = the file the stage
+ *  shows it beside (SB1: the video swap's reel) — "Made from" it, and the lightbox opens the two side by side */
+export type OutStep = { name: string; line?: string; url: string | null; video?: boolean; original?: string | null };
+
+/** SB1: the original's "Made from" row (Side by side plays it: compareSourceOf) */
+export const ORIGINAL_SOURCE = { label: "Original", meta: "The reel it was made from" } as const;
+/** a try's steps with media → one item each, in step order: the step's name · "Try n · <engine>"; Step · Made with; a
+ *  step with an original: Made from it, and a pair (LbItem.pair: Side by side on open) */
 export function stepItems(steps: readonly OutStep[], head: { no: number; engine: string; character?: string | null }): LbItem[] {
   const name = `Try ${head.no} · ${head.engine}`;
   return once(
-    steps.flatMap((s) =>
-      s.url
-        ? [
-            itemOf({
-              url: s.url,
-              video: s.video,
-              id: s.name,
-              name,
-              sub: `${s.name}${head.character ? ` · ${head.character}` : ""}`,
-              info: [{ label: "Step", value: s.name }, ...(s.line ? [{ label: "Made with", value: s.line }] : []), ...(head.character ? [{ label: "Character", value: head.character }] : [])],
-            }),
-          ]
-        : [],
-    ),
+    steps.flatMap((s) => {
+      if (!s.url) return [];
+      const item = itemOf({
+        url: s.url,
+        video: s.video,
+        id: s.name,
+        name,
+        sub: `${s.name}${head.character ? ` · ${head.character}` : ""}`,
+        info: [{ label: "Step", value: s.name }, ...(s.line ? [{ label: "Made with", value: s.line }] : []), ...(head.character ? [{ label: "Character", value: head.character }] : [])],
+      });
+      return [s.original ? { ...item, sources: [{ ...ORIGINAL_SOURCE, thumb: s.original, video: !!s.video, url: s.original }], pair: true as const } : item];
+    }),
   );
 }
 
@@ -131,12 +135,14 @@ export const swapSteps = (t: Pick<SwapTryView, "steps" | "sent" | "neonSaw">): O
   ...sentSteps(t.neonSaw, ["The picture", "Her bust", "Her body"]),
 ];
 
-/** a Character swap · video try: Keyframe, the swap's own pictures (Depth map, Room only), Swap, Cut-out, the Video */
-export function videoSwapSteps(t: Pick<VideoTryView, "steps" | "inner">): OutStep[] {
+/** a Character swap · video try: Keyframe, the swap's own pictures (Depth map, Room only), Swap, Cut-out, the Video —
+ *  the Video beside the reel it was made from (SB1; an old try without its reel: alone) */
+export function videoSwapSteps(t: Pick<VideoTryView, "steps" | "inner" | "reel">): OutStep[] {
   const out: OutStep[] = [];
   for (const s of t.steps) {
     if (s.key === "swap") for (const x of t.inner.steps) if (x.key === "depth" || x.key === "room") out.push({ name: x.name, line: x.line, url: x.url });
-    if (s.key !== "motion") out.push({ name: s.name, line: s.line, url: s.url, video: s.key === "video" });
+    if (s.key === "video") out.push({ name: s.name, line: s.line, url: s.url, video: true, original: t.reel || null });
+    else if (s.key !== "motion") out.push({ name: s.name, line: s.line, url: s.url, video: false });
   }
   return [...out, ...sentSteps(t.inner.sent, HER_SENT)];
 }

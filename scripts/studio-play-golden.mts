@@ -601,6 +601,23 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
   check("LB1 a video swap try: Keyframe · Depth map · Swap · Cut-out · Video (the video a video)",
     ol.stepItems(ol.videoSwapSteps(vt), { no: 2, engine: "Character swap" }).map((x) => [x.id, x.video]),
     [["Keyframe", false], ["Depth map", false], ["Swap", false], ["Cut-out", false], ["Video", true], ["Her face", false]]);
+  // SB1 · the Video beside its reel (the owner, 12-03: "here we have side by side, but when i click on lightbox we dont have
+  // side by side anymore"): Made from the reel, a pair (Side by side on open, the two going round together); the rest single
+  // the reel on OUR storage (the Studio's clip from a reel is our stored copy; Side by side plays own-storage files only)
+  const reelUrl = `${(await import("@/lib/brand")).storageBase()}/trends/r1.mp4`;
+  const vtReel = { ...vt, reel: reelUrl } as Parameters<typeof ol.videoSwapSteps>[0];
+  const vItems = ol.stepItems(ol.videoSwapSteps(vtReel), { no: 19, engine: "Character swap", character: "Aria" });
+  const lbm = await import("@/components/lightbox/lightboxModel");
+  const vVideo = vItems.find((x) => x.id === "Video")!;
+  check("SB1 the video swap's Video: Made from the reel (Original · its words, a video, its file), a pair; Side by side's original = the reel; every other step single, Made from nothing",
+    [vVideo.sources.map((x) => [x.label, x.meta, x.video, x.url]), vVideo.pair, lbm.compareSourceOf(vVideo)?.url, lbm.compareOnOf(null, vVideo, true),
+      vItems.filter((x) => x.id !== "Video").map((x) => [x.id, x.pair ?? null, x.sources.length])],
+    [[["Original", "The reel it was made from", true, reelUrl]], true, reelUrl, true,
+      [["Keyframe", null, 0], ["Depth map", null, 0], ["Swap", null, 0], ["Cut-out", null, 0], ["Her face", null, 0]]]);
+  check("SB1 an old try without its reel: the Video alone (no Made from, no pair) — as before",
+    [ol.stepItems(ol.videoSwapSteps(vt), { no: 2, engine: "Character swap" }).map((x) => [x.id, x.pair ?? null, x.sources.length]).find((x) => x[0] === "Video"),
+      ol.stepItems(ol.videoSwapSteps({ ...vtReel, reel: "" }), { no: 2, engine: "Character swap" }).find((x) => x.id === "Video")?.pair ?? null],
+    [["Video", null, 0], null]);
   // a carousel: her picture, then the made slides in plan order
   const car = ol.carouselItems({ photo: `${S}/in/her.jpg`, slides: [
     { i: 0, style: "now", n: 1, tag: "Now 1", sentence: "Standing by the window", state: "made", url: `${S}/x/s1.png`, error: null, grid: null },
@@ -639,6 +656,9 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
     [/onZoom \? zoomProps\(\(\) => onZoom\(url\), alt\)/.test(swapL), /<StagePic url=\{url\} alt=\{alt\} progress=\{wait \? t\.progress : null\} onZoom=\{p\.onZoom\} \/>/.test(swapL),
       /onZoom \? zoomProps\(\(\) => onZoom\(url\), "The video"\)/.test(vidL), /onZoom=\{p\.onZoom\} \/>/.test(vidL), /<StagePic url=\{result\} checker=\{tool === "cutout"\} onZoom=\{p\.onZoom\} \/>/.test(toolL)],
     [true, true, true, true, true]);
+  check("SB1 the stage's pair: a click on the original opens THE lightbox on the new video (its pair), never on the reel's own URL (no item: nothing opened)",
+    [/zoomProps\(\(\) => onZoom\(url\), "The original and the video, side by side"\)/.test(vidL), /onZoom\(original\)/.test(vidL)],
+    [true, false]);
   check("LB1 CarouselTry: no focus viewer of its own (no ‹ › arrows, no dots, no grid button, no keys of its own); a made tile opens THE lightbox; the ring follows it",
     [/cb-arrow|cb-dots|cb-gridbtn|setFocus|addEventListener\("keydown"/.test(carL), /onClick=\{\(\) => zoom\(s\.i, k === "done" \? s\.url : null\)\}/.test(carL), /onClick=\{\(\) => zoom\(PICTURE, r\.photo\)\}/.test(carL), /if \(zoomAt !== null && zoomAt !== last\) setLast\(zoomAt\);/.test(carL)],
     [false, true, true, true]);
