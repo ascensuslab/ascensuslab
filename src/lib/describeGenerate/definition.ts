@@ -44,6 +44,7 @@ export const definition: WorkflowDefinition = {
     { key: "refLabels", type: "list", item: "text", widget: "json", maxItems: DESCRIBE_MAX_REFS, label: "Her references' names", required: false },
     { key: "system", type: "text", widget: "textarea", label: "Instructions", required: true, maxLength: 30000, note: "the template: what Neon is told" },
     { key: "ask", type: "text", widget: "textarea", label: "Ask", required: true, maxLength: 4000, note: "the short request sent with the picture" },
+    { key: "neonRefs", type: "boolean", widget: "checkbox", label: "Neon also sees her references", required: false, default: false, note: "DG3: after the original, in order" },
     { key: "templateName", type: "text", widget: "text", label: "Template", required: false, maxLength: 120 },
     { key: "size", type: "text", widget: "text", label: "Size", required: true, note: "Seedream's W*H" },
     { key: "takes", type: "number", widget: "number", label: "Tries", min: 1, max: DESCRIBE_MAX_TAKES, default: 1 },
