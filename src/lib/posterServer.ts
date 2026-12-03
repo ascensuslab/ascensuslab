@@ -15,7 +15,7 @@
 import { spawn } from "node:child_process";
 import ffmpegPath from "ffmpeg-static";
 import { HeadObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
-import { POSTER_AT_SECONDS, POSTER_MAX_EDGE, posterKeyOf, posterUrlOf, videoOfPoster } from "@/lib/poster";
+import { POSTER_AT_SECONDS, POSTER_MAX_EDGE, USER_ROOTS, posterKeyOf, posterUrlOf, videoOfPoster } from "@/lib/poster";
 import { IMMUTABLE_CACHE, R2_BUCKET, R2_PUBLIC, r2Client } from "@/lib/r2";
 
 /** a poster's Cache-Control: the key never changes content */
@@ -34,8 +34,8 @@ const DEMUXER_BY_EXT: Record<string, string> = {
   webm: "matroska,webm",
 };
 const KEY_RE = /^[\w./-]+$/;
-/** the folders whose second segment is the owner's user id */
-export const USER_ROOTS: readonly string[] = ["uploads", "characters", "generations", "wardrobe"];
+/** the folders whose second segment is the owner's user id (one list, in poster.ts: the still asks the route only inside them) */
+export { USER_ROOTS };
 
 /** The bucket key of a video on OUR storage (fragment and query dropped — posterUrlOf's rule), or null: another
  *  host, not a video, or not a key we would ever write (a character outside [A-Za-z0-9._/-], an empty or dot

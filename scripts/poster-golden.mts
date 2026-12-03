@@ -117,6 +117,15 @@ const G = "22222222-2222-4222-8222-222222222222";
     [`uploads/a.mp4`, null],
   ];
   for (const [k, want] of owners) check(`A keyOwner: ${k.split("/").slice(0, 2).join("/")}… → ${want ? "the user" : "null"}`, ps.keyOwner(k) === want, ps.keyOwner(k));
+  // SB2b: the still asks the route only where the route can answer — the client's inUserFolder is keyOwner's rule
+  check("A USER_ROOTS: one list (poster.ts; posterServer re-exports it)", poster.USER_ROOTS === ps.USER_ROOTS);
+  const trending: [string, string | null][] = [[`trends/media/-1004285810078_7760.mp4`, null], [`trending/instagram/profile_instagram_C1/0.mp4`, null]];
+  for (const [k, want] of [...owners, ...trending]) {
+    const got = poster.inUserFolder(`${S}/${k}`);
+    check(`A inUserFolder agrees with keyOwner: ${k.split("/").slice(0, 2).join("/")}… → ${want !== null}`, got === (want !== null), got);
+  }
+  const outside = [poster.inUserFolder(`https://cdn.example.com/uploads/${U}/a.mp4`), poster.inUserFolder(`${S}/uploads/${U}/a.jpg`), poster.inUserFolder(null), poster.inUserFolder(`${S}/uploads/${U}/a.mp4?x=1#t=0.5`)];
+  check("A inUserFolder: foreign / a picture / none → false; a query / fragment on hers → true", JSON.stringify(outside) === "[false,false,false,true]", outside);
 }
 
 // ── the fake bucket + the local storage server ───────────────────────────────

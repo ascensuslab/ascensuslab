@@ -7,7 +7,8 @@
 // The still's error chain, each step once, in order:
 //   1. thumbUrl(poster, thumbWidth)            the resized variant
 //   2. the bare poster                         (thumbFallback's step: the transform failed)
-//   3. GET /api/media/poster?src= (ours only)  makes a missing poster, 302 → `<poster>?v=…` → step 1 on that URL
+//   3. GET /api/media/poster?src= (ours only)  makes a missing poster, 302 → `<poster>?v=…` → step 1 on that URL;
+//      only for a video in someone's folder (inUserFolder — Trending's reels without a still would only get a 403)
 //   4. the probe: <video preload="metadata" muted playsInline src="…#t=0.5">, so a video with no poster (yet) still
 //      shows its frame. A remote probe waits for the viewport and one of PROBE_MAX slots (a page of poster-less videos
 //      never bursts the CDN); a local blob:/data: preview (a file being uploaded) mounts at once, as it is (no
@@ -33,7 +34,7 @@
 
 import { useEffect, useEffectEvent, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { GEN_DRAG_TYPE } from "@/lib/media";
-import { POSTER_AT_SECONDS, isPosterUrl, posterEnsureUrl, posterUrlOf, videoOfPoster } from "@/lib/poster";
+import { POSTER_AT_SECONDS, inUserFolder, isPosterUrl, posterEnsureUrl, posterUrlOf, videoOfPoster } from "@/lib/poster";
 import { thumbUrl, type ThumbWidth } from "@/lib/thumb";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { audibleOf, followVolume, useAppVolume } from "@/lib/ui/volume";
@@ -77,7 +78,7 @@ const ensureGate = makeGate(ENSURE_MAX);
 export type StillStep = { kind: "img"; url: string } | { kind: "ensure" } | { kind: "probe" };
 
 /** The chain for a video: the poster (explicit, else ours by convention) resized, then bare; the ensure route
- *  when the video is ours; the probe last. Pure. */
+ *  when the video is ours and in someone's folder (the route refuses the rest); the probe last. Pure. */
 export function stillSteps(src: string, poster: string | null | undefined, width: ThumbWidth): StillStep[] {
   const own = posterUrlOf(src);
   const still = poster || own;
@@ -87,7 +88,7 @@ export function stillSteps(src: string, poster: string | null | undefined, width
     steps.push({ kind: "img", url: t });
     if (t !== still) steps.push({ kind: "img", url: still });
   }
-  if (own) steps.push({ kind: "ensure" });
+  if (own && inUserFolder(src)) steps.push({ kind: "ensure" });
   steps.push({ kind: "probe" });
   return steps;
 }
