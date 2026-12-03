@@ -112,6 +112,7 @@ import { useLive } from "./live/useLive";
 import { ClaudeBadge } from "./live/ClaudeBadge";
 import { SessionsButton, useSessionView } from "./session/SessionView";
 import { SaveButton, useSaveTries } from "./session/SaveTries";
+import { useSavedFiles } from "@/components/feed/useSavedMarks";
 import type { LiveState, LiveValue } from "@/lib/studio/live";
 import { IMAGE_TOOL_SPEC, TOOL_NAME as TOOL_NAMES, hundredthClock, isBrowserTool, isToolEngine, toolId, toolKeyOf } from "@/lib/studio/tools";
 import PicsPanel from "./composer/PicsPanel";
@@ -949,6 +950,10 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const strip = tplOn ? list.filter((t) => (tplOn === "none" ? !t.template : t.template?.id === tplOn)) : list;
   // SS1f / SS3: the picked tries' files (Download, Save)
   const pickedFiles = picked ? strip.filter((t) => picked.has(t.key)).flatMap(filesOf) : [];
+  // SV2: the tiles' saved tags (All generations' — the folders holding each try's files; shown right after a Save)
+  const stripFiles = strip.flatMap((t) => filesOf(t).map((f) => f.url));
+  const savedOfFiles = useSavedFiles(stripFiles);
+  const savedOf = (t: Tile) => savedOfFiles(filesOf(t).map((f) => f.url));
   // SS3: the right side shows either the output (SS4: with the strip under it again — "put back the mini sessions view
   // in the outputs") or the open session in full; a tap on a try in the session puts it on show (the tile's own tap)
   // and goes to the output
@@ -1661,7 +1666,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                       <DragTile key={t.key} k={`try:${t.key}`} still={out ? thumbUrl(out.url, 400) : null} item={out ? { from: "pic", pic: out } : null}>
                       <button type="button" className={`bp-try ${state}${on ? " on" : ""}`} onClick={() => setSel(t.key)} title={title} aria-label={t.tool === "neon" ? `Try ${no}, words` : `Try ${no}`}>
                         <ToolTile id={t.id} tool={t.tool} t={tools} />
-                        <TileMarks k={t.key} no={no} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} />
+                        <TileMarks k={t.key} no={no} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} />
                       </button>
                       </DragTile>
                     );
@@ -1689,12 +1694,12 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                         ) : (
                           <span className="rs-skel" />
                         )}
-                        <TileMarks k={t.key} no={no} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} />
+                        <TileMarks k={t.key} no={no} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} />
                       </button>
                       </DragTile>
                     );
                   }
-                  if (isCharacterSwapVideo(t.model)) return <SwapVideoTile key={t.key} view={vswap.views.byId[t.id]} no={no} on={on} onClick={() => backTo(t)} maker={makerOf(t)} k={t.key} picked={picked ? picked.has(t.key) : null} />;
+                  if (isCharacterSwapVideo(t.model)) return <SwapVideoTile key={t.key} view={vswap.views.byId[t.id]} no={no} on={on} onClick={() => backTo(t)} maker={makerOf(t)} k={t.key} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} />;
                   if (t.take !== null) {
                     // a Character swap try: its result; running, the picture given at half opacity with the share of steps done
                     const sw = swapTiles[t.key];
@@ -1722,7 +1727,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                         ) : (
                           <span className="rs-skel" />
                         )}
-                        <TileMarks k={t.key} no={no} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} />
+                        <TileMarks k={t.key} no={no} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} />
                       </button>
                       </DragTile>
                     );
@@ -1736,7 +1741,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                     <DragTile key={t.key} k={`try:${t.key}`} still={done ? (done.kind === "image" ? thumbUrl(done.url, 400) : posterUrlOf(done.url)) : null} item={done ? { from: "pic", pic: { url: done.url, kind: done.kind, label: `Try ${no}`, from: engineLabel(t.model) } } : null}>
                     <button type="button" className={`bp-try ${state}${on ? " on" : ""}`} onClick={() => backTo(t)} title={title}>
                       {state === "done" ? <Media url={tv!.url!} kind={tv!.kind} /> : state === "working" ? <span className="rs-skel" /> : <span className="x">Didn’t work</span>}
-                        <TileMarks k={t.key} no={no} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} />
+                        <TileMarks k={t.key} no={no} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} />
                     </button>
                     </DragTile>
                   );

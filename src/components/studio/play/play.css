@@ -452,6 +452,8 @@ html.st-resizing,html.st-resizing *{cursor:ns-resize !important;user-select:none
 .st-play .bp-try{height:100%}
 .st-play .bp-try>.tr-sv{left:6px;bottom:6px;max-width:calc(100% - 12px)}
 .st-play .bp-try>.tr-chk{left:6px;top:6px}
+/* SV2 · saved: All generations' saved tag (feed.css .fd-svd) — the filled bookmark, top right, clear of the tick box */
+.st-play .bp-try>.tr-sv.st-svd{left:auto;bottom:auto;top:6px;right:6px;max-width:calc(100% - 36px)}
 .st-play .bp-try>.tr-chk.hov{opacity:0;pointer-events:auto;cursor:pointer;transition:opacity 120ms ease-out}
 @media (hover:hover){.st-play .bp-try:hover>.tr-chk.hov{opacity:1}}
 @media (hover:none){.st-play .bp-try>.tr-chk.hov{display:none}}
