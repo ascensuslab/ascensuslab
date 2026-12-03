@@ -10,7 +10,7 @@
 //    media fully, Lightbox"; CB3's own focus view is gone): her picture and the made slides, ← → through them; closed,
 //    the tile last looked at is ringed and focused. A slide not made says why in its tile's title.
 // The header: Try n · Carousel · her · when (· 3/8 while it runs; the made-with words in its title); Cancel while it runs
-// · Download (her picture + the slides as one zip of the originals: 00-original, slide-01…) · Again.
+// · Download (her picture + the slides as one zip of the originals: 00-original, slide-01…) · Use again (UA1).
 // CarouselTile: its tile in Your tries (the first made slide; while it is made, her picture at half opacity with the share
 // of slides made; the count of slides top left).
 // CB4: a run with grids shows each grid's four slides after the styles' ("Grid 1 · 1/4", the grid reading's shot as the
@@ -463,7 +463,7 @@ export default function CarouselTry({ no, view, characterName, when, onAgain, on
           {Icon.download(12)} <span className="w">{zipping ? "Zipping" : "Download"}</span>
         </button>
         <button type="button" className="bp-hbtn" onClick={onAgain} disabled={!view} title="Her picture and these positions back in the bar. Nothing is spent until you press Generate.">
-          {Icon.undo(12)} Again
+          {Icon.undo(12)} Use again
         </button>
       </div>
       <div className={`st-view${view ? " with-info cb-view" : ""}`}>

@@ -123,7 +123,8 @@ import ToolTry, { ToolTile, toolWorking } from "./tools/ToolTry";
 // CSW2: the right side's sources, the bar's places (source/)
 import { SWAP_PLACE, SWAP_VIDEO_REFUSAL, modelAccepts, pictureAccepts, reelAccepts, refuse, type BarItem, type BarPlace } from "@/lib/studio/source";
 import { SWAP_VIDEO_MAX_SECONDS } from "@/lib/characterSwap/videoDefinition";
-import type { HerThree } from "@/lib/studio/characterSwap";
+import { herThree, type HerThree } from "@/lib/studio/characterSwap";
+import { customUseAgainOf, herOverridesOf } from "@/lib/studio/customUseAgain";
 import { BarProvider, useBar, useBarAim, useBarPlace, useIncoming } from "./source/useBar";
 import { SourceSwitch, useRightSide } from "./source/SourceSwitch";
 import SourcePane, { DragTile, type SourceKeep } from "./source/SourcePane";
@@ -996,6 +997,20 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       });
   const swapAgain = (view: RunView, take: number, no: number) => (reuse: SwapReuse) =>
     isDescribeEngine(readStudioStamp(view.studio)?.model) ? describe.again(view, take, no, reuse) : swap.swapAgain(view, take, no, reuse);
+  // UA1: a Character swap / Describe & generate try's Use again — its inputs back in the bar, nothing runs
+  const swapUseAgain = (view: RunView, no: number) => {
+    if (!draft) return;
+    const got = customUseAgainOf(view, draft);
+    if (!got) return toast({ kind: "err", title: "Its inputs were not read", detail: "That try does not hold what was sent." });
+    const cid = got.draft.characterId;
+    if (got.her) {
+      const own = herThree(characters?.find((c) => c.id === cid) ?? null);
+      setHerSwap({ cid, pics: herOverridesOf(got.her, own) });
+    }
+    tapped.current = null;
+    setDraftState(got.draft);
+    toast({ kind: "ok", title: `Try ${no} is back in the bar`, detail: "Its picture, her, references and settings. Change what you like; nothing is spent until you press Generate." });
+  };
 
   // SL1 (layout A4): the try on show at its own shape — its size read once (as the "Like picture 1" setting reads one)
   const shownKind = v?.kind ?? "image";
@@ -1442,6 +1457,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 characterName={characters?.find((c) => c.id === swapView?.inputs.characterId)?.name ?? null}
                 when={swapState === "done" ? ago(shown.at, now) : swapState === "failed" || swapState === "cancelled" ? swapState : swapState === "stopped" ? (isDescribeEngine(shown.model) ? "stopped before Seedream" : "stopped before the swap") : `generating · ${clock(Math.max(0, now - shown.at) / 1000)}`}
                 onSwapAgain={swapView ? swapAgain(swapView, shown.take, shownNo) : async () => {}}
+                onUseAgain={() => swapView && swapUseAgain(swapView, shownNo)}
                 onCancel={() => swapCancel(shown.id)}
                 onContinue={() => swapContinue(shown.id)}
                 onZoom={zoomOut}
