@@ -591,7 +591,7 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
 /** a tile of Your tries: the video (▶ top left), the cut-out on the checkerboard with a blue dot while it waits, the frame
  *  at half opacity with the share done while it runs */
 /** `maker` = who made it (SS1e, team mode); `k` + `picked` = its key and whether it is picked (SS1f; null = not picking) */
-export function SwapVideoTile({ view, no, on, onClick, maker = null, k, picked = null }: { view: RunView | undefined; no: number; on: boolean; onClick: () => void; maker?: string | null; k: string; picked?: boolean | null }) {
+export function SwapVideoTile({ view, no, on, onClick, maker = null, k, picked = null, saved }: { view: RunView | undefined; no: number; on: boolean; onClick: () => void; maker?: string | null; k: string; picked?: boolean | null; saved?: readonly string[] }) {
   const t = useMemo(() => (view ? videoTryOf(view) : null), [view]);
   const state = !t ? "working" : t.status === "done" ? "done" : t.status === "failed" ? "failed" : t.status === "cancelled" ? "cancelled" : t.status === "stopped" || t.status === "pick" ? "done" : "working";
   const still = t?.keyframe ?? null;
@@ -634,7 +634,7 @@ export function SwapVideoTile({ view, no, on, onClick, maker = null, k, picked =
         <span className="rs-skel" />
       )}
       {t?.status === "stopped" || t?.status === "pick" ? <span className="cs-dot csv-tdot" title={t.status === "pick" ? "Pick the keyframe" : "To check"} /> : null}
-      <TileMarks k={k} no={no} maker={maker} picked={picked} />
+      <TileMarks k={k} no={no} maker={maker} picked={picked} saved={saved} />
     </button>
     </DragTile>
   );

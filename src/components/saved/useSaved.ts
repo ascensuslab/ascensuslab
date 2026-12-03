@@ -103,6 +103,21 @@ export const readHolding = (ids: readonly string[], generationIds: readonly stri
 const undoable = <T,>(v: T): T => (offerUndo(v), v);
 const after = <T,>(p: Promise<T>): Promise<T> => p.then((v) => (void refreshSavedTree(), v));
 
+// SV2 (2026-12-03): the outputs (generation rows) a save, move or remove just changed — every saved-marks reader
+// (useSavedMarks: the Feed's tiles, the Studio's tries) reads their marks again, whichever part of the page saved them
+const outputListeners = new Set<(rows: readonly string[]) => void>();
+/** listen for outputs whose folders changed; returns the unsubscribe */
+export function onOutputsChanged(fn: (rows: readonly string[]) => void): () => void {
+  outputListeners.add(fn);
+  return () => void outputListeners.delete(fn);
+}
+const touched =
+  (rows: readonly string[]) =>
+  <T,>(v: T): T => {
+    if (rows.length) outputListeners.forEach((fn) => fn(rows));
+    return v;
+  };
+
 export const createSavedFolder = (name: string, parentId: string | null) =>
   after(call<{ id: string; path: string }>("/api/saved/folders", { method: "POST", body: JSON.stringify({ name, parent_id: parentId }) }));
 export const renameSavedFolder = (id: string, name: string) =>
@@ -117,7 +132,7 @@ export const saveToFolder = (folderId: string, ids: readonly string[], character
   after(call<SaveResult>("/api/saved/items", { method: "POST", body: JSON.stringify({ folder_id: folderId, ids, character_id: characterId }) }));
 /** the user's own outputs (generation row ids) into a folder — the pointer carries the row's own character */
 export const saveOutputsToFolder = (folderId: string, rowIds: readonly string[]) =>
-  after(call<SaveResult>("/api/saved/items", { method: "POST", body: JSON.stringify({ folder_id: folderId, generation_ids: rowIds }) }));
+  after(call<SaveResult>("/api/saved/items", { method: "POST", body: JSON.stringify({ folder_id: folderId, generation_ids: rowIds }) })).then(touched(rowIds));
 /** SS3: the Studio's outputs named by their files → their rows (the Save picker's outputs), how many files are no output
  *  of the account's, and the folder the picker starts on ("<her folder>/Generations", a path — maybe not there yet) */
 export type OutputsFound = { rows: string[]; missing: number; home: string };
@@ -125,9 +140,9 @@ export const findSavedOutputs = (urls: readonly string[]) => call<OutputsFound>(
 /** the two lists of a move / a remove (`generationIds` = outputs; a list left out when empty) */
 const targets = (ids: readonly string[], generationIds: readonly string[]) => ({ ...(ids.length || !generationIds.length ? { ids } : {}), ...(generationIds.length ? { generation_ids: generationIds } : {}) });
 export const moveSavedItems = (from: string, to: string, ids: readonly string[], generationIds: readonly string[] = []) =>
-  after(call<{ moved: number; already: number; folder: { id: string; path: string } }>("/api/saved/items", { method: "PATCH", body: JSON.stringify({ from, to, ...targets(ids, generationIds) }) }));
+  after(call<{ moved: number; already: number; folder: { id: string; path: string } }>("/api/saved/items", { method: "PATCH", body: JSON.stringify({ from, to, ...targets(ids, generationIds) }) })).then(touched(generationIds));
 export const unsaveItems = (folderId: string | null, ids: readonly string[], generationIds: readonly string[] = []) =>
-  after(call<{ removed: number; trash?: string[] }>("/api/saved/items", { method: "DELETE", body: JSON.stringify({ folder_id: folderId, ...targets(ids, generationIds) }) }).then(undoable));
+  after(call<{ removed: number; trash?: string[] }>("/api/saved/items", { method: "DELETE", body: JSON.stringify({ folder_id: folderId, ...targets(ids, generationIds) }) }).then(undoable)).then(touched(generationIds));
 
 // ── Trash: nothing is deleted; each re-reads the tree's count once a reader has the tree (the Feed alone does not
 // read it) ──
