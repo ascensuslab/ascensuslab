@@ -471,8 +471,8 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     const { admin, log } = recorder((_t, calls) => (calls.some((c) => c[0] === "is" && c[1] === "system") ? { error: NOCOL } : { data: [] }));
     await S.dbSaved(admin).folders(U);
     check("(k) dbSaved.folders: `system is null`, then (column missing) the plain read", shape(log), [
-      `saved_folders: select("id, parent_id, name, sort, created_at, updated_at").eq("user_id", "${U}").is("system", null).order("created_at", {"ascending":true}).order("id", {"ascending":true}).range(0, 999)`,
-      `saved_folders: select("id, parent_id, name, sort, created_at, updated_at").eq("user_id", "${U}").order("created_at", {"ascending":true}).order("id", {"ascending":true}).range(0, 999)`,
+      `saved_folders: select("id, parent_id, name, sort, created_at, updated_at, character_id").eq("user_id", "${U}").is("system", null).order("created_at", {"ascending":true}).order("id", {"ascending":true}).range(0, 999)`,
+      `saved_folders: select("id, parent_id, name, sort, created_at, updated_at, character_id").eq("user_id", "${U}").order("created_at", {"ascending":true}).order("id", {"ascending":true}).range(0, 999)`,
     ]);
   }
 
@@ -1120,10 +1120,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
 
 // ── (o) SS3 (2026-12-03): the Studio's Save — the folder picker on the files' rows, starting on "<her folder>/Generations" ──
 {
-  check("(o) generationsPathOf: her folder by her name (case aside), else by her first name, else a new one by her name; nobody → Generations at the top", [
-    M.generationsPathOf("Aria", ["aria", "Anna"]), M.generationsPathOf("Anna Lush", ["Aria", "Anna"]), M.generationsPathOf("Anna Lush", ["Anna Lush", "Anna"]),
-    M.generationsPathOf("Ember Rose", ["Aria"]), M.generationsPathOf(null, ["Aria"]), M.generationsPathOf("  ", []), M.generationsPathOf("A/B", []),
-  ], ["Aria/Generations", "Anna/Generations", "Anna Lush/Generations", "Ember Rose/Generations", "Generations", "Generations", "A B/Generations"]);
+  check("(o) generationsPathOf: Generations under her folder; no folder → Generations at the top", [M.generationsPathOf("Anna"), M.generationsPathOf(null)], ["Anna/Generations", "Generations"]);
   const words = M.SAVED_ERR.badBody(`{ urls: [1–${M.GENERATIONS_SAVE_MAX} file URLs] }`);
   check("(o) the body: 1–200 https URLs, deduped; none, http or no list → the words", [
     M.readGenerationsSaveBody({ urls: ["https://x.test/a.png", "https://x.test/a.png", "https://x.test/b.mp4"] }), M.readGenerationsSaveBody({ urls: [] }),
@@ -1139,7 +1136,9 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   m3.characters.set(ANNA, U);
   m3.charNames.set(ARIA, "Aria");
   m3.charNames.set(ANNA, "Anna Lush");
-  await S.createFolder(m3, U, "Anna", null);
+  const annaFolder = await S.createFolder(m3, U, "Anna", null);
+  // CF1: the Anna folder linked to Anna Lush (production: supabase/saved-folders-2026-12/01-link-character-folders.sql)
+  await m3.updateFolder(U, annaFolder.id, { character_id: ANNA });
   const Q = (n: number) => `0c000000-0000-4000-8000-00000000000${n}`;
   const url = (n: number) => `https://storage.ascensuslab.com/generations/${U}/${Q(n)}/output_${n}.png`;
   t3.add(U, Q(1), { character_id: ARIA, image_urls: [url(1)] });
@@ -1149,11 +1148,48 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   t3.add(OTHER, Q(5), { image_urls: [url(5)] });
   t3.add(U, Q(6), { character_id: ANNA, image_urls: [url(6)] });
   const g1 = await S.findOutputs(m3, U, [url(1), url(2), url(9), url(3), url(4), url(5), "https://storage.ascensuslab.com/frames/x.jpg"]);
-  check("(o) findOutputs: the rows in the files' order (a swap's two files = one row); archived, another owner's and a browser-only file = missing; the start folder = the character most are of, a tie → the first file's (Aria's)", [g1.rows, g1.missing, g1.home], [[Q(1), Q(2), Q(3)], 3, "Aria/Generations"]);
-  check("(o) … Anna Lush's → the Anna that is there; nobody's → Generations; two of Anna's beat one of Aria's; none found → no rows", [
+  check("(o) findOutputs: the rows in the files' order (a swap's two files = one row); archived, another owner's and a browser-only file = missing; the start folder = the character most are of, a tie → the first file's (Aria's — her folder made and linked)", [g1.rows, g1.missing, g1.home], [[Q(1), Q(2), Q(3)], 3, "Aria/Generations"]);
+  check("(o) … Anna Lush's → her linked Anna folder; nobody's → Generations; two of Anna's beat one of Aria's; none found → no rows", [
     (await S.findOutputs(m3, U, [url(9)])).home, (await S.findOutputs(m3, U, [url(3)])).home, (await S.findOutputs(m3, U, [url(1), url(2), url(6)])).home, await S.findOutputs(m3, U, [url(5)]),
   ], ["Anna/Generations", "Generations", "Anna/Generations", { rows: [], missing: 1, home: "Generations" }]);
-  check("(o) … reads only: no folder made, nothing saved", [(await m3.folders(U)).map((f) => f.name), m3.saveRows.length], [["Anna"], 0]);
+  check("(o) … only her folder made (Aria's, linked), nothing saved", [(await m3.folders(U)).map((f) => [f.name, f.character_id ?? null]), m3.saveRows.length], [[["Anna", ANNA], ["Aria", ARIA]], 0]);
+
+  // ── CF1 (2026-12-03): every character owns one top-level folder, linked by her id ──
+  const cf = (id: string, parent: string | null, name: string, character_id: string | null = null): import("@/lib/saved/model").SavedFolderRow => ({ id, parent_id: parent, name, sort: 0, created_at: "", character_id });
+  const rowsCF = [cf("a", null, "Anna", "c-anna"), cf("m", null, "mia"), cf("aria", null, "Aria", "c-aria"), cf("aria2", null, "Aria 2", "c-x"), cf("s", "m", "Zoe")];
+  check("(o) CF1 characterFolderPlan: a free top folder named as she is (case aside) → linked; another's folder holds her name → the next free 'Name k'; none → made by her name ('/' → space); no name → 'Character'; a subfolder never counts", [
+    M.characterFolderPlan(rowsCF, "Mia"), M.characterFolderPlan(rowsCF, "Aria"), M.characterFolderPlan(rowsCF, "Zoe"), M.characterFolderPlan(rowsCF, "A/B"), M.characterFolderPlan(rowsCF, "  "),
+  ], [{ link: "m" }, { make: "Aria 3" }, { make: "Zoe" }, { make: "A B" }, { make: "Character" }]);
+  check("(o) CF1 renamedFolderOf: her new name; same name or taken by another top folder → null (kept)", [
+    M.renamedFolderOf(rowsCF, "a", "Anna Lush"), M.renamedFolderOf(rowsCF, "a", "Anna"), M.renamedFolderOf(rowsCF, "a", "MIA"), M.renamedFolderOf(rowsCF, "a", "Zoe"),
+  ], ["Anna Lush", null, null, "Zoe"]);
+  check("(o) CF1 moveFolderRule: her folder stays at the top (a free one moves as before)", [M.moveFolderRule(rowsCF, "a", "m"), M.moveFolderRule(rowsCF, "a", null), M.moveFolderRule(rowsCF, "m", "a")], [M.SAVED_ERR.herFolderTop("Anna"), null, null]);
+  check("(o) CF1 buildTree: a top folder carries its character; a subfolder never does", M.buildTree(rowsCF, []).map((n) => [n.name, n.character_id, n.children.map((c) => c.character_id)]), [
+    ["Anna", "c-anna", []], ["Aria", "c-aria", []], ["Aria 2", "c-x", []], ["mia", null, [null]],
+  ]);
+
+  check("(o) CF1 leadFirst: the start folder's top folder first (case aside); none / no path → as it is", [
+    V.leadFirst(M.buildTree([cf("a", null, "Anna"), cf("z", null, "Zoe")], []), "zoe/Generations").map((n) => n.name), V.leadFirst(M.buildTree([cf("a", null, "Anna"), cf("z", null, "Zoe")], []), "Isa/Generations").map((n) => n.name), V.leadFirst(M.buildTree([cf("a", null, "Anna"), cf("z", null, "Zoe")], []), null).map((n) => n.name),
+  ], [["Zoe", "Anna"], ["Anna", "Zoe"], ["Anna", "Zoe"]]);
+  const ISA = "aaaaaaaa-0000-4000-8000-000000000003";
+  m3.characters.set(ISA, U);
+  m3.charNames.set(ISA, "Isa");
+  const isaFree = await S.createFolder(m3, U, "isa", null);
+  const isa1 = await S.characterFolder(m3, U, { id: ISA, name: "Isa" });
+  const isa2 = await S.characterFolder(m3, U, { id: ISA, name: "Isa" });
+  check("(o) CF1 characterFolder: a new character takes the free folder named as she is; a second call finds the same one", [isa1.id === isaFree.id, isa2.id === isa1.id, (await m3.folders(U)).filter((f) => f.character_id === ISA).length], [true, true, 1]);
+  const sub = await S.createFolder(m3, U, "Reels", isa1.id);
+  await S.renameCharacterFolder(m3, U, { id: ISA, name: "Isabel" });
+  const isaRow = () => m3.folders(U).then((r) => r.find((f) => f.id === isa1.id)!);
+  check("(o) CF1 a renamed character: her folder follows the name, still linked, subfolders inside", [(await isaRow()).name, (await isaRow()).character_id, (await m3.folders(U)).find((f) => f.id === sub.id)?.parent_id], ["Isabel", ISA, isa1.id]);
+  let refused = "";
+  await S.deleteFolder(m3, U, isa1.id, true).catch((e: Error) => (refused = e.message));
+  let moved = "";
+  await S.moveFolder(m3, U, isa1.id, annaFolder.id).catch((e: Error) => (moved = e.message));
+  m3.charNames.delete(ISA);
+  m3.characters.delete(ISA);
+  const gone = await S.deleteFolder(m3, U, isa1.id, true);
+  check("(o) CF1 her folder can't be deleted or moved under another while she is there; once she is gone it deletes as any folder", [refused, moved, gone.folders], [M.SAVED_ERR.herFolderDelete("Isabel"), M.SAVED_ERR.herFolderTop("Isabel"), 2]);
 
   // the picker's start folder (savedView: homeAtOf / homeOpenOf / withHomeRow)
   const fr = (id: string, parent: string | null, name: string, sort = 0): import("@/lib/saved/model").SavedFolderRow => ({ id, parent_id: parent, name, sort, created_at: "" });
