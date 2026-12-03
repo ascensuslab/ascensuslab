@@ -835,6 +835,14 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // SS1e: the maker's name on a tile — team mode only (with one person every try is theirs)
   const people = useMemo(() => peopleNames(team.people), [team.people]);
   const makerOf = (t: Tile): string | null => saverName(team.mode, t.by, people);
+  // the Character swap / Describe & generate tries' state, per take. Before filesOf: the picked tries' files are read
+  // while the page draws (pickedFiles), so it must exist by then — read after it, picking a swap try crashed the page
+  // ("Cannot access … before initialization", SC1)
+  const swapTiles = useMemo(() => {
+    const out: Record<string, ReturnType<typeof swapTryOf>> = {};
+    for (const t of list) if (t.take !== null && swapRuns.byId[t.id]) out[t.key] = swapTryOf(swapRuns.byId[t.id], t.take, null, { describe: isDescribeEngine(t.model) });
+    return out;
+  }, [list, swapRuns.byId]);
   // SS1f ("make it selectable and downloadable") / SS3: Select in the session's header or a tile's tick box starts
   // picking, a tap then picks a try, the Feed's set bar takes the picked ones' outputs (Download: one = the file,
   // several = one zip; Save: into Saved); a session switch ends it
@@ -920,11 +928,6 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const shownNo = shown ? list.length - list.indexOf(shown) : 0;
   const shownUrl = v?.status === "done" ? v.url : null;
   // a Character swap try: its steps, read from its run (the strip's tiles too)
-  const swapTiles = useMemo(() => {
-    const out: Record<string, ReturnType<typeof swapTryOf>> = {};
-    for (const t of list) if (t.take !== null && swapRuns.byId[t.id]) out[t.key] = swapTryOf(swapRuns.byId[t.id], t.take, null, { describe: isDescribeEngine(t.model) });
-    return out;
-  }, [list, swapRuns.byId]);
   const swapState = shown ? swapTiles[shown.key]?.status : undefined;
   const swapResult = shown ? (swapTiles[shown.key]?.result ?? null) : null;
   const ambientUrl = shownUrl && v?.kind === "image" ? shownUrl : (swapResult ?? (pics[0]?.kind === "image" ? pics[0].url : null));
