@@ -81,7 +81,7 @@ ok(pickTemplate(DESCRIBE_DEFAULTS, DESCRIBE_REFS_TEMPLATE).neonRefs && !pickTemp
   const f = describeFields("O", "SYS", "ASK", ["R1", "R2"]);
   ok(JSON.stringify((f.parts as { file?: string }[]).map((p) => p.file ?? "text")) === '["O","R1","R2","text"]', "N Neon sees the original first, then her references in order");
   const nb = describeBody({ id: "33333333-3333-4333-8333-333333333333", place: { url: "u", kind: "image", label: "", from: "" }, characterId: "c", refs: [{ url: S("face.png"), label: "Face front" }, { url: S("bodies.png"), label: "Bodies sheet" }], system: "SYS", template: DESCRIBE_REFS_TEMPLATE, size: "1", tries: 1, settings: { quality: "2K", shape: "picture", stop: false, neonRefs: true } });
-  ok(nb.inputs.neonRefs === true && /first picture is the photo to recreate/.test(String(nb.inputs.ask)) && /Image 2: Bodies sheet \(your picture 3\)/.test(String(nb.inputs.ask)), "N the ask says which picture is which");
+  ok(nb.inputs.neonRefs === true && String(nb.inputs.ask) === `${describeAsk(["Face front", "Bodies sheet"])}\n\nThe first picture is the photo to describe. The pictures after it are her references, Image 1, Image 2 … in the order listed.`, "N the ask says which picture is which");
   const { calls } = await press({ ...base, neonRefs: true });
   ok(JSON.stringify((calls[0].fields?.parts as { file?: string }[]).map((p) => p.file ?? "text")) === JSON.stringify([base.place, ...base.refs, "text"]), "N the run sends her references to Neon when asked");
   const { calls: c2 } = await press(base);

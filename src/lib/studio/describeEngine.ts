@@ -11,7 +11,7 @@
 // field like it is for seedream 5.5 … one for images we wanna describe and generate with bulk and then one for model
 // references"): a plain drop field that starts empty; he fills it from the Library and Her photos. They go to Seedream in
 // the field's order, named to Neon in that order.
-// The instructions are a helper template (Templates, editable; the built-in starter lib/describeGenerate/template.ts).
+// The instructions are a helper template (Templates, editable; the built-ins A and C, the owner's picks: lib/describeGenerate/template.ts).
 
 import { DESCRIBE_MAX_REFS, DESCRIBE_MAX_TAKES } from "@/lib/describeGenerate/definition";
 import { describeAsk } from "@/lib/describeGenerate/template";
@@ -54,14 +54,14 @@ export type DescribeSettings = {
   stop: boolean;
   /** the instructions: a helper template's id and name */
   template: { id: string; name: string };
-  /** DG3: Neon also sees her references (after the original) — picking a starter sets it to that starter's */
+  /** DG3: Neon also sees her references (after the original) — picking A or C sets it to theirs */
   neonRefs: boolean;
   /** the references field, in order (Seedream's Image 1, 2 …) */
   refs: HerRef[];
 };
 export const DESCRIBE_TEMPLATE_DEFAULT = { id: BUILTIN_IDS.describe, name: DESCRIBE_TEMPLATE_NAME } as const;
 export const DESCRIBE_DEFAULTS: DescribeSettings = { quality: "2K", shape: "picture", stop: false, template: DESCRIBE_TEMPLATE_DEFAULT, neonRefs: false, refs: [] };
-/** DG3: a template picked — the instructions, and whether Neon sees her references (the two starters say; any other
+/** DG3: a template picked — the instructions, and whether Neon sees her references (A: off, C: on; any other
  *  template keeps the bar's choice). Pure. */
 export function pickTemplate(s: DescribeSettings, t: { id: string; name: string } | null): DescribeSettings {
   const template = t ?? DESCRIBE_TEMPLATE_DEFAULT;

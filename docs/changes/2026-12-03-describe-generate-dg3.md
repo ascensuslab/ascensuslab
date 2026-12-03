@@ -3,12 +3,14 @@
 **Asked (the owner):** "we should have a template which also looks at all the references as well, because Neon is a very
 strong model … it will connect everything together … where to decide whether to take the references or not".
 
-**Built (held, not merged, until the owner's describe-prompt tests are done)**
+**Built** (held until the owner's describe-prompt test, then his pick: "Nah lets go with A")
 - A tick box on the Instructions row, **Neon sees the references**. When it is on, Neon gets the original first and then the
   references, in the order Seedream gets them. The ask says which picture is which ("your picture 3" = Seedream's Image 2).
   It is still one Neon call per picture.
-- A second built-in starter, "Describe · with her references (starter)" (`DESCRIBE_REFS_INSTRUCTIONS`, Claude's). Picking
-  it ticks the box, and picking the picture-only starter unticks it; the owner's own templates keep the bar's choice.
+- The instructions are now the owner's picks from the test (`/mnt/project-files/describe-test`), verbatim. Claude's starters are gone.
+  **A** "Describe · a192 style" (`DESCRIBE_INSTRUCTIONS`) is the default, box off. **C** "Describe · a192 style, sees her
+  references" (`DESCRIBE_REFS_INSTRUCTIONS`, A plus one paragraph) turns the box on. Picking either sets the box, and his
+  own templates keep the bar's choice. With the box on, the ask is the one the test used (`describeAsk(labels, true)`).
 - The run: input `neonRefs` (describe-generate definition), `describeFields(…, refs)` in the recipe. A try's Meta prompt
   step shows every picture Neon saw, with each reference named by its Seedream number.
 
