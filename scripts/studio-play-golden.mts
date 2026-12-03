@@ -779,5 +779,86 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
   ], [2, true, true, false, true]);
 }
 
+// ── VT1 (2026-12-03, the owner: "In the prompt box, you can see the video doesn't have a nice picture … If that's not
+// possible, we can just add an icon for video"): a prompt chip and an @ menu tile draw stills that are already there, in
+// turn — a Trending reel's own still kept as it is brought over — and never a broken picture: none left → the video icon ──
+{
+  const { stillsOfPic, liveStill, markDeadStill } = await import("@/components/studio/play/composer/stills");
+  const { paintChip } = await import("@/components/studio/play/composer/TagPrompt");
+  const { storageBase } = await import("@/lib/brand");
+  const O = storageBase();
+  const V = (k: string) => `${O}/cdn-cgi/image/width=200,quality=78,format=auto/${k}`;
+  const reel = `${O}/trends/media/vt1-a.mp4`;
+  const own = `${O}/trends/media/vt1-a.jpg`;
+  const pic = `${O}/uploads/u-1/vt1.jpg`;
+  check("VT1 stillsOfPic: a picture → small, then the file; a reel → its <file>.poster.jpg small, then whole; brought over with its own still → that one; off our storage → none", [
+    stillsOfPic({ url: pic, kind: "image" }),
+    stillsOfPic({ url: reel, kind: "video" }),
+    stillsOfPic({ url: reel, kind: "video", poster: own }),
+    stillsOfPic({ url: "https://cdn.example.com/r.mp4", kind: "video" }),
+  ], [[V("uploads/u-1/vt1.jpg"), pic], [V("trends/media/vt1-a.mp4.poster.jpg"), `${reel}.poster.jpg`], [V("trends/media/vt1-a.jpg"), own], []]);
+  {
+    const list = [`${O}/vt1/x.jpg`, `${O}/vt1/y.jpg`];
+    const a = liveStill(list);
+    markDeadStill(list[0]);
+    const b = liveStill(list);
+    markDeadStill(list[1]);
+    check("VT1 liveStill: the first that has not failed; none left → null", [a, b, liveStill(list), liveStill([])], [list[0], list[1], null, null]);
+  }
+  // paintChip on a stand-in for the chip's DOM (its <img>, its words, its classes)
+  {
+    const attrs = new Map<string, string>();
+    const img = {
+      onerror: null as null | (() => void),
+      getAttribute: (k: string) => attrs.get(k) ?? null,
+      removeAttribute: (k: string) => void attrs.delete(k),
+      set src(v: string) {
+        attrs.set("src", v);
+      },
+    };
+    const words = { textContent: "" };
+    const cls = new Set<string>();
+    const chip = { title: "", querySelector: (q: string) => (q === "img" ? img : q === ".t" ? words : null), classList: { toggle: (k: string, on: boolean) => (on ? cls.add(k) : cls.delete(k)) } } as unknown as HTMLElement;
+    const stills = stillsOfPic({ url: `${O}/trends/media/vt1-b.mp4`, kind: "video" });
+    paintChip(chip, "vid1", stills, { vid: true, none: false }, "vid1");
+    const s0 = img.getAttribute("src");
+    img.onerror!(); // the small still does not load (none was made for this reel)
+    const s1 = img.getAttribute("src");
+    img.onerror!(); // nor the still itself
+    const s2 = img.getAttribute("src");
+    paintChip(chip, "vid1", stills, { vid: true, none: false }, "vid1"); // a repaint (the grid changed) does not try them again
+    check("VT1 paintChip: a reel's chip tries its still small, then whole, then draws no picture (the video icon, CSS) — and a repaint does not try again", [s0, s1, s2, img.getAttribute("src"), img.onerror === null, cls.has("vid"), words.textContent], [stills[0], stills[1], null, null, true, true, "vid1"]);
+  }
+  const d = readDraft({ v: 1, model: "m", prompt: "", pictures: [
+    { url: reel, kind: "video", label: "Reel", from: "@x", poster: own },
+    { url: `${O}/trends/media/vt1-c.mp4`, kind: "video", label: "Reel", from: "@x", poster: "https://cdn.example.com/p.jpg" },
+    { url: pic, kind: "image", label: "Picture", from: "x", poster: own },
+  ] });
+  check("VT1 readDraft: a reel keeps its own still (on our storage only); a picture has none", d.pictures.map((p) => p.poster ?? null), [own, null, null]);
+  {
+    const { bringTrending } = await import("@/lib/trending/bringOver");
+    const real = globalThis.fetch;
+    const sent: string[] = [];
+    globalThis.fetch = (async (u: string | URL | Request) => {
+      sent.push(String(u));
+      return new Response(JSON.stringify({ url: reel, seconds: 9, poster: own }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }) as typeof fetch;
+    try {
+      const got = await bringTrending({ id: "vt1-reel", slide: 0, kind: "video", handle: "x", poster: null, seconds: 9, slides: null });
+      check("VT1 bringTrending: a reel brought over keeps the still the copy answers with", [got.url, got.poster, sent], [reel, own, ["/api/studio/clip"]]);
+    } finally {
+      globalThis.fetch = real;
+    }
+  }
+  const chipSrc = readFileSync("src/components/studio/play/composer/ChipText.tsx", "utf8");
+  const css = readFileSync("src/components/studio/play/composer/composer.css", "utf8");
+  const playSrc = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
+  check("VT1 wiring: the @ menu draws MenuStill and never a <video> (no frame read for a tag); the icon in CSS (chip + menu); the tags carry a reel's own still", [
+    /<MenuStill thumb=\{r\.thumb\} video=\{r\.video \?\? null\} \/>/.test(chipSrc) && !/<video\b/.test(chipSrc),
+    /\.cp-chip\.vid:has\(img:not\(\[src\]\)\)::before\{content:"";/.test(css) && /\.cp-vicon\{/.test(css) && /--cp-play:url\(/.test(css),
+    /\{ tag: tagList\[i\], url: p\.url, kind: p\.kind, \.\.\.\(p\.poster \? \{ poster: p\.poster \} : \{\}\) \}/.test(playSrc),
+  ], [true, true, true]);
+}
+
 console.log(`studio-play golden: ${pass}/${pass + fail}`);
 if (fail) process.exit(1);

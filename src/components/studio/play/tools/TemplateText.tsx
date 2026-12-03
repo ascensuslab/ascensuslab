@@ -10,7 +10,7 @@ import { HELPER_TOKEN_RE } from "@/lib/studio/helper";
 import ChipText, { type ChipGrammar, type ChipMenuItem } from "../composer/ChipText";
 import { paintChip, thumbOfPic } from "../composer/TagPrompt";
 
-export type NumberedPic = { n: string; url: string; kind: "image" | "video" };
+export type NumberedPic = { n: string; url: string; kind: "image" | "video"; poster?: string };
 
 export const tokenOf = (m: RegExpMatchArray): string => (m[1] ? `@${Number(m[1])}` : `{{${m[2]}}}`);
 

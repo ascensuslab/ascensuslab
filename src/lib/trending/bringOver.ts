@@ -7,6 +7,7 @@
 
 import { slideTag, type TrendingDrop } from "@/lib/studio/source";
 import type { StudioPic } from "@/lib/studio/play";
+import { isOwnStorageUrl } from "@/lib/media";
 
 async function post<T>(url: string, body: unknown, what: string): Promise<T> {
   const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -54,7 +55,7 @@ async function bringOnce(t: TrendingDrop, opts: { maxSeconds?: number | undefine
   // OG1: the picture says which original it is — a run made from it (or from a frame / a cut of it) counts against it
   const origin = { id: t.id, n: t.kind === "video" ? 0 : t.slide };
   if (t.kind === "video") {
-    const clip = await post<{ url?: string; seconds?: number }>("/api/studio/clip", { reel_id: t.id }, "The reel could not be brought over");
+    const clip = await post<{ url?: string; seconds?: number; poster?: string | null }>("/api/studio/clip", { reel_id: t.id }, "The reel could not be brought over");
     if (!clip.url) throw new Error("The reel could not be brought over.");
     const max = opts.maxSeconds;
     if (max && (clip.seconds ?? 0) > max) {
@@ -62,7 +63,9 @@ async function bringOnce(t: TrendingDrop, opts: { maxSeconds?: number | undefine
       if (!cut.url) throw new Error(`The reel could not be cut to ${max} s.`);
       return { url: cut.url, kind: "video", ...trendingPicWords(t, max), origin };
     }
-    return { url: clip.url, kind: "video", ...trendingPicWords(t), origin };
+    // VT1: the reel's own still, kept (a store copy's file can have no `<file>.poster.jpg`); a cut has its own (the trim's)
+    const still = isOwnStorageUrl(clip.poster) ? { poster: clip.poster } : {};
+    return { url: clip.url, kind: "video", ...trendingPicWords(t), origin, ...still };
   }
   const d = await post<{ files?: { url?: string }[] }>("/api/trending/copy", { id: t.id, media: [t.slide] }, "The picture could not be brought over");
   const url = d.files?.[0]?.url;

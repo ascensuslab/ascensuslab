@@ -84,7 +84,10 @@
   background:color-mix(in srgb,var(--m-blue) 12%,transparent);color:var(--m-blue);font-size:12px;font-weight:600;vertical-align:1px;white-space:nowrap;user-select:all}
 .cp-chip img{width:16px;height:16px;border-radius:var(--r-thumb);object-fit:cover}
 .cp-chip img:not([src]){display:none}
-.cp-chip.vid:has(img:not([src]))::before{content:"▶";font-size:9px;margin:0 2px 0 3px}
+/* VT1: a reel whose still is not there — a small dark video tile with a play mark, in the thumb's place (never a broken picture) */
+.cp-chip.vid:has(img:not([src]))::before{content:"";flex:none;width:16px;height:16px;border-radius:var(--r-thumb);background:rgba(0,0,0,.6) var(--cp-play) center/100% no-repeat}
+.cp-vicon{display:block;width:100%;height:100%;background:rgba(0,0,0,.6) var(--cp-play) center/28px no-repeat}
+.cp-prompt,.cp-atmenu{--cp-play:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M6.2 4.6v6.8l5.3-3.4z' fill='%23fff'/%3E%3C/svg%3E")}
 .cp-chip.none{background:var(--m-tile);color:var(--m-red)}
 /* the template's slots: a number (dark, small), her look (blue, her face), your note (yellow; dashed while empty) */
 .cp-chip.num{gap:0;height:16px;min-width:16px;padding:0 4px;justify-content:center;border-radius:var(--r-thumb);background:rgba(0,0,0,.6);color:#fff;font-size:10.5px;font-variant-numeric:tabular-nums}
