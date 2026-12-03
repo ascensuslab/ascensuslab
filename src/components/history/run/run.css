@@ -171,4 +171,4 @@
 .rvp-part .rv-err .s{font-size:13px}
 .rvp-part .rv-media .m,.rvp-part .rv-media .m img{height:200px}
 .rvp-page .rv-outs{padding:12px 2px 24px}
-.rvp-acts.one{grid-template-columns:minmax(0,1fr)} /* OS2: Open in the Studio, its own row */
+.rvp-acts.one{grid-template-columns:minmax(0,1fr)} /* OS1: Open in the Studio, its own row */
