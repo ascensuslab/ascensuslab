@@ -75,7 +75,8 @@ function Menu({ label, value, items, loading, onPick, onNone }: { label: string;
 }
 
 /** Neon's paragraph: the helper templates; a pick → its name and its text (slots as written, filled by the caller) */
-export function NeonTemplateMenu({ value, onPick }: { value: string | null; onPick: (t: HelperTemplate | null) => void }) {
+/** `pickOnly` (DG1, Describe & generate's bar): a template is always picked — no None */
+export function NeonTemplateMenu({ value, onPick, pickOnly }: { value: string | null; onPick: (t: HelperTemplate | null) => void; pickOnly?: boolean }) {
   const [list, setList] = useState<HelperTemplate[] | null>(null);
   useEffect(() => {
     let live = true;
@@ -87,7 +88,7 @@ export function NeonTemplateMenu({ value, onPick }: { value: string | null; onPi
     };
   }, []);
   const items = list?.map((t) => ({ id: t.id, name: t.name, line: t.line, text: t.text })) ?? null;
-  return <Menu label="Instructions: what Neon is told" value={value} items={items} loading={list === null} onPick={(it) => onPick(list!.find((t) => t.id === it.id)!)} onNone={() => onPick(null)} />;
+  return <Menu label="Instructions: what Neon is told" value={value} items={items} loading={list === null} onPick={(it) => onPick(list!.find((t) => t.id === it.id)!)} onNone={pickOnly ? undefined : () => onPick(null)} />;
 }
 
 /** the swap prompt: the Studio's prompt templates; a pick → its text */

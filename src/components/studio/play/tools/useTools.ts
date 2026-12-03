@@ -22,6 +22,7 @@ import { readModelInfo } from "@/lib/models/readInfo";
 import type { ModelInfoAnswer } from "@/lib/models/types";
 import type { CharacterWithAssets } from "@/lib/characters";
 import { CHARACTER_SWAP, isCharacterSwap } from "@/lib/studio/characterSwap";
+import { isDescribeEngine } from "@/lib/studio/describeEngine";
 import { toolStampOf } from "@/lib/studio/helperTools";
 import { SAM_CUTOUT_MODEL, SAM_CUTOUT_USD } from "@/lib/studio/samCutout";
 import { SAM_PROMPT_MAX, samPromptFor } from "@/lib/characterSwap/templates";
@@ -141,11 +142,11 @@ export function useTools(o: {
 
   // the plain model used last (Use as a picture / as the prompt go back to it)
   useEffect(() => {
-    if (draft && !isToolEngine(draft.model) && !isCharacterSwap(draft.model)) writeJson(LAST_PLAIN_KEY, draft.model);
+    if (draft && !isToolEngine(draft.model) && !isCharacterSwap(draft.model) && !isDescribeEngine(draft.model)) writeJson(LAST_PLAIN_KEY, draft.model);
   }, [draft]);
   const lastPlain = () => {
     const m = readJson(LAST_PLAIN_KEY);
-    return typeof m === "string" && m && !isToolEngine(m) && !isCharacterSwap(m) ? m : FALLBACK_PLAIN;
+    return typeof m === "string" && m && !isToolEngine(m) && !isCharacterSwap(m) && !isDescribeEngine(m) ? m : FALLBACK_PLAIN;
   };
 
   // ── Draw (DT1) ──
