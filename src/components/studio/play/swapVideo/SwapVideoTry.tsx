@@ -53,6 +53,8 @@ export type SwapVideoTryProps = {
   onOpenTool: (tool: "cutout" | "keyframe", url: string) => void;
   /** KP1: the keyframe picker on this try's reel (waiting: Use this frame; else Pick another frame) */
   onPick: () => void;
+  /** UA2: the try's reel, her and settings back in the bar (nothing runs) */
+  onUseAgain: () => void;
   /** LB1: the stage's media clicked → THE lightbox over this try's pictures and video, at that one */
   onZoom?: (url: string) => void;
 };
@@ -547,6 +549,11 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
             <DownloadButton url={download} />
           </>
         ) : null}
+        {running ? null : (
+          <button type="button" className="bp-hbtn" onClick={p.onUseAgain} title="Put this try's reel, her and settings back in the bar. Nothing is spent until you press Generate.">
+            {Icon.undo(12)} Use again
+          </button>
+        )}
       </div>
       <div className="st-view with-info">
         <div className="stage">{stage}</div>

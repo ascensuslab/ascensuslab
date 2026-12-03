@@ -13,3 +13,11 @@ with 'use again' instead."
 - Carousel try's header "Again" (already a refill) is renamed "Use again" so all engines say the same.
 - The Next row's edited "Swap again / Generate" and failed-try "Try again" stay.
 - Video Character swap is off (NEON_VIDEO_OFF), so not touched.
+
+## UA2 (same day, his follow-up)
+"When we're clicking on outputs … everything is automatically giving us the inputs … we only want that by clicking
+use again, and use again should be visible … on custom engines."
+- A tap on a try (Image and Video Studio, same code) only shows it; the bar stays. UR2's tap-restores and BK1's
+  bulk-bar exception are gone. Inputs come back only through Use again (or ?open= from elsewhere).
+- Video Character swap tries get Use again in their header (reel, her, quality, match); old tries show it even while
+  the engine is off.

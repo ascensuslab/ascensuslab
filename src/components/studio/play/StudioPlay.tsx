@@ -828,33 +828,13 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   }, []);
 
   // ── the try on show ──
-  // UR2 (Bartolic: "when i click on recent generations it should actually go back to that"): a tap on a try shows it
-  // AND puts its inputs back — its model, its pictures in their order, its prompt as typed, its settings (its stamp,
-  // as ?open= does). The number of tries stays the page's. A later tap wins over a slower earlier read.
+  // UA2 (2026-12-03, the owner: "when we're clicking on outputs … everything is automatically giving us the inputs that
+  // we used for this. But we don't want that; we only want that if we want that by clicking use again"): a tap on a try
+  // only shows it; the bar stays as it is. Its inputs come back by its Use again (UR2's tap-restores is gone).
   const tapped = useRef<string | null>(null);
-  // BK1 follow-up (12-01): while the Character swap bar holds several reels or pictures (a bulk press), a tap only shows
-  // the try and the bar keeps them all; with one or none, a tap puts the try's inputs back as above
-  const bulkBar = ((swapOn || describeOn) && swap.places.length > 1) || (videoSwapOn && vswap.reels.length > 1);
-  // MS3 (Bartolic: "i dont like this popup whenever i click on something"): a tap is silent — the try shows, its inputs
-  // come back without a toast, and a try whose inputs cannot be read is still shown
   const backTo = (t: Tile) => {
     setSel(t.key);
     tapped.current = t.key;
-    if (bulkBar) return;
-    getRun(t.id)
-      .then((v) => {
-        if (tapped.current !== t.key) return;
-        // CB2: a Carousel try — her picture, her face and the positions back on the Carousel engine
-        if (isCarouselEngine(t.model)) {
-          const c = draft && carouselDraftOf(draft, v);
-          if (!c) throw new Error("That carousel does not hold its picture.");
-          return setDraftState(c);
-        }
-        const d = draft && openedDraft({ studio: v.studio, inputs: v.inputs, model: null, characterId: null }, draft);
-        if (!d) throw new Error("That try does not hold what was sent.");
-        setDraftState(d);
-      })
-      .catch(() => {});
   };
   // SP1: this Studio's tries only (a picture model's in the Image Studio, a video model's in the Video Studio)
   // CSW3: + Keyframe's tries (free, no run: kept in the browser), numbered with the rest; DT1: + Draw's, likewise
@@ -1431,6 +1411,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 onNext={(n) => (vswap.views.byId[shown.id] ? vswap.again(vswap.views.byId[shown.id], shownNo, n) : Promise.resolve())}
                 onOpenTool={vswap.openTool}
                 onPick={() => vswap.views.byId[shown.id] && vswap.pickFor([{ view: vswap.views.byId[shown.id], no: shownNo }])}
+                onUseAgain={() => vswap.views.byId[shown.id] && swapUseAgain(vswap.views.byId[shown.id], shownNo)}
                 onZoom={zoomOut}
               />
             ) : shown && isCarouselEngine(shown.model) ? (
