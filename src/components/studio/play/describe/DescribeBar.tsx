@@ -60,7 +60,8 @@ export function DescribeBlock({ d, ready, refsOver, clothingOver, incoming, onAd
     ...d.refs.map((r, i): PicSlot => ({
       key: `ref:${r.url}`,
       pic: { url: r.url, kind: "image", label: r.label, from: "" },
-      tag: `${i + 1} · ${r.label}`,
+      // DG5 (the owner: "remove the little tags … slide 1 … face front, body sheet … useless"): no tags; the order is the Seedream order
+      tag: "",
       onClick: () => onOpen(r.url),
       clickLabel: `${r.label}: Image ${i + 1} for Seedream — see it bigger`,
       empty: "",
@@ -86,10 +87,12 @@ export function DescribeBlock({ d, ready, refsOver, clothingOver, incoming, onAd
   const originals = placeSlots({ video: false, items, incoming, seconds: () => null, max: SWAP_BULK_MAX, what: "original", onAdd, onOpen, onRemove, onFrame }).map((slot) => {
     const of = slot.pic && slot.key === `place:${slot.pic.url}` ? slot.pic.url : null;
     if (!of) return slot;
+    // DG5: no "Slide 1/4" / "Original" tag (a frame's Frame tag stays: it is the button that picks another frame)
+    const bare = slot.onTag ? slot : { ...slot, tag: "" };
     const c = d.clothing[of];
     const picking = d.clothingFor === of;
     const under: PicSlot = c
-      ? { key: `cloth:${of}`, pic: { url: c.url, kind: "image", label: c.label, from: "" }, tag: "Clothing", onClick: () => onOpen(c.url), clickLabel: `${c.label}: she wears it in this picture — see it bigger`, empty: "", onRemove: () => d.removeClothing(of), onBack: null, place: clothingSpot(of), over: clothingOver === of }
+      ? { key: `cloth:${of}`, pic: { url: c.url, kind: "image", label: c.label, from: "" }, tag: "", onClick: () => onOpen(c.url), clickLabel: `${c.label}: she wears it in this picture — see it bigger`, empty: "", onRemove: () => d.removeClothing(of), onBack: null, place: clothingSpot(of), over: clothingOver === of }
       : {
           key: `cloth:${of}`,
           pic: null,
@@ -105,7 +108,7 @@ export function DescribeBlock({ d, ready, refsOver, clothingOver, incoming, onAd
           place: clothingSpot(of),
           over: clothingOver === of,
         };
-    return { ...slot, under };
+    return { ...bare, under };
   });
   const groups: SlotGroup[] = [
     {
