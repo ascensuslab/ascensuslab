@@ -225,6 +225,22 @@ the top of the sheet); the ids follow it (`<id>#<n>` or `<id>`), "Already here" 
 remounts per slide (its `Saved to … · Open` line belongs to the picture). On a reel: no switch. The bookmark on Trending's
 tile counts the folders holding the post or any picture of it.
 
+## Generations (SS3, 2026-12-03 — the Studio's Save)
+The owner: "in saved you have all these models, and then each model should have … a generations folder … we just put the
+outputs in there". The Image / Video Studio's `Save` (a try's header; `Save {n}` in Sessions' set bar) puts outputs into
+**`<her folder>/Generations`**: her top-level folder named as she is, else the one named by her first name ("Anna Lush" →
+an existing "Anna"), else a new one named as she is; an output with no character (or a deleted one) → `Generations` at the
+top. Missing folders are made. Pointers only (SO1's `saved_items.generation_id`, each carrying its row's character) —
+nothing copied, nothing spent; a second save is `already`. The Studio names outputs by their files, so the route resolves
+each URL to the account's own generation row (`image_urls` overlap, archived rows left out); a file that is none of
+them (Keyframe, Draw — browser files) comes back as `missing`.
+- `POST /api/saved/outputs { urls: [1–200 https URLs] }` → `{ saved, already, missing, folders: [{ id, path, saved,
+  already }] }` — `src/app/api/saved/outputs/route.ts`; `store.saveToGenerations`, `SavedDb.rowIdsOfUrls`;
+  `model.generationsPathOf`, `GENERATIONS_FOLDER`, `readGenerationsSaveBody`, `GENERATIONS_SAVE_MAX`.
+- The client: `useSaved.saveOutputsToGenerations`; the Studio's `session/SaveTries.tsx` (`SaveButton`, `useSaveTries`,
+  the toast's words `savedWords`: "Saved to Aria/Generations" · Open).
+- Golden: `saved:golden` section (o).
+
 ## Saved as a source
 - The Studio's clip picker: Trending · **Saved** · Library · History · Upload — the folder menu over the grid (a folder
   shows its subfolders' reels too); a pick = the reel's trending id (`takeReel`, the copy on demand runs).
@@ -249,7 +265,7 @@ items gain `picture` (n, 1-based; null = the whole post / a reel) and `pictures`
 counts as the tree does. Before phase-bq a picture is refused in the pictures' words. No new tool.
 
 ## Goldens
-`npm run saved:golden` (68; SO1 151 — section (l); PI1 189 — section (m); LT1 203 — section (n), the pages) · `npm run mcp:saved-golden` (30; SO1 61 — section E; PI1 74 — section F) · `trending:ui-golden` (m), PI1 (q) · `trending:copy-golden` SV1, PI1 DM ·
+`npm run saved:golden` (68; SO1 151 — section (l); PI1 189 — section (m); LT1 203 — section (n), the pages; SS3 208 — section (o), Generations) · `npm run mcp:saved-golden` (30; SO1 61 — section E; PI1 74 — section F) · `trending:ui-golden` (m), PI1 (q) · `trending:copy-golden` SV1, PI1 DM ·
 `studio:ui-golden` SV1 · `shell:golden` (the eight tabs, the phone switch).
 
 ## Not done / open

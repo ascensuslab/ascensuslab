@@ -14,6 +14,7 @@
 
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { DownloadButton, Icon } from "@/components/blueprints/bits";
+import { SaveButton } from "../session/SaveTries";
 import { cancelRun } from "@/lib/workflows/client";
 import { toast } from "@/components/ui/feedback";
 import { IMAGE_TOOL_SPEC, TOOL_NAME, TOOL_PRICE, framePic, hundredthClock, isBrowserTool, lengthClock, wordCount, type FrameTry, type ToolKey } from "@/lib/studio/tools";
@@ -296,6 +297,7 @@ export default function ToolTry(p: ToolTryProps) {
           </button>
         ) : result ? (
           <>
+            {isBrowserTool(tool) ? null : <SaveButton urls={[result]} />}
             <DownloadButton url={result} />
             <a className="bp-hbtn" href={result} target="_blank" rel="noreferrer">
               {Icon.open(12)} Original

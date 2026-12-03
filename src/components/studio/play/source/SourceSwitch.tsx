@@ -53,7 +53,8 @@ export function useRightSide(studio: StudioKind) {
   };
 }
 
-export function SourceSwitch({ value, onPick }: { value: SourceKey; onPick: (k: SourceKey) => void }) {
+/** `value` null = none pressed (SS3: the session shown in full) */
+export function SourceSwitch({ value, onPick }: { value: SourceKey | null; onPick: (k: SourceKey) => void }) {
   return (
     <div className="bp-seg src-switch" role="group" aria-label="The right side shows">
       {SOURCES.map((s) => (

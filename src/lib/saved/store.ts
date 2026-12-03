@@ -48,6 +48,7 @@ import {
   pathOf,
   renameRule,
   rowCharacterOf,
+  generationsPathOf,
   savedOrder,
   savedOutputOrder,
   sortEntries,
@@ -118,6 +119,9 @@ export interface SavedDb {
   ownRows(userId: string, ids: readonly string[], lean?: boolean): Promise<OwnRow[]>;
   /** the user's characters' names (id → name — the outputs' search) */
   characterNames(userId: string): Promise<Map<string, string>>;
+  /** SS3: the user's generations rows (archived ones left out) holding these files → file URL → row id (a URL no
+   *  row of theirs holds is absent) */
+  rowIdsOfUrls(userId: string, urls: readonly string[]): Promise<Map<string, string>>;
   /** is saved_items.media_index there (a pointer may name a picture) */
   picturesReady(): Promise<boolean>;
   /** ask for the copies of these reels (after the answer; never throws) */
@@ -433,6 +437,37 @@ export function mergeSaves(a: SaveAnswer | null, b: SaveAnswer | null): SaveAnsw
   return { folder: a.folder, saved: a.saved + b.saved, already: a.already + b.already, missing: [...a.missing, ...b.missing] };
 }
 
+/** SS3 (2026-12-03): what a save into the Generations folders did — over all, and per folder (`missing` counts the
+ *  files that are no output of the user's: a browser-only frame or drawing, a row archived) */
+export type GenerationsSaveAnswer = { saved: number; already: number; missing: number; folders: { id: string; path: string; saved: number; already: number }[] };
+
+/** SS3: outputs named by their files (the Studio's tries) → each row into ITS character's "<her folder>/Generations"
+ *  (model.generationsPathOf; the folders made when missing) — a pointer per (folder, row), as saveOutputs: nothing is
+ *  copied, a second save is `already` */
+export async function saveToGenerations(db: SavedDb, userId: string, urls: readonly string[]): Promise<GenerationsSaveAnswer> {
+  const want = [...new Set(urls)];
+  const byUrl = want.length ? await db.rowIdsOfUrls(userId, want) : new Map<string, string>();
+  const ids = [...new Set(byUrl.values())];
+  const [rows, names, folders] = await Promise.all([ids.length ? db.ownRows(userId, ids) : Promise.resolve([] as OwnRow[]), db.characterNames(userId), db.folders(userId)]);
+  const tops = folders.filter((f) => !f.parent_id).map((f) => f.name);
+  const groups = new Map<string, string[]>();
+  for (const r of rows) {
+    const c = rowCharacterOf(r);
+    const path = generationsPathOf(c ? (names.get(c) ?? null) : null, tops);
+    groups.set(path, [...(groups.get(path) ?? []), r.id]);
+  }
+  const out: GenerationsSaveAnswer = { saved: 0, already: 0, missing: want.length - byUrl.size, folders: [] };
+  for (const [path, gids] of groups) {
+    const f = await resolveFolderRef(db, userId, path, true);
+    const a = await saveOutputs(db, userId, f.id, gids);
+    out.saved += a.saved;
+    out.already += a.already;
+    out.missing += a.missing.length;
+    out.folders.push({ id: a.folder.id, path: a.folder.path, saved: a.saved, already: a.already });
+  }
+  return out;
+}
+
 /** the pointers of these reels / outputs in one folder (null = in every one of the user's folders — never the Trash's) —
  *  never the reels or the rows themselves. `<id>#<n>` takes that picture's pointer only; a bare id the whole post's. */
 export async function unsave(db: SavedDb, userId: string, folderId: string | null, ids: readonly string[], generationIds: readonly string[] = []): Promise<{ removed: number }> {
@@ -725,6 +760,19 @@ export function dbSaved(admin: SupabaseClient, team: { by?: string | null; colum
       const { data, error } = await admin.from("characters").select("id, name").eq("user_id", userId).limit(1000);
       if (error) throw new Error(`characters read: ${error.message}`);
       return new Map(((data ?? []) as { id: string; name: string | null }[]).map((c) => [c.id, c.name ?? ""]));
+    },
+    async rowIdsOfUrls(userId, urls) {
+      // the array overlap (PostgREST `ov`), each URL quoted as an array literal's element
+      const lit = (part: readonly string[]) => `{${part.map((u) => `"${u.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`).join(",")}}`;
+      const pages = await eachChunk(chunks(urls, 50), async (part) => {
+        const { data, error } = await admin.from("generations").select("id, image_urls").eq("user_id", userId).is("archived_at", null).filter("image_urls", "ov", lit(part));
+        check(error, "rows by file read");
+        return (data ?? []) as { id: string; image_urls: string[] | null }[];
+      });
+      const want = new Set(urls);
+      const out = new Map<string, string>();
+      for (const r of pages.flat()) for (const u of r.image_urls ?? []) if (want.has(u) && !out.has(u)) out.set(u, r.id);
+      return out;
     },
     picturesReady() {
       return savedPicturesReady(admin);

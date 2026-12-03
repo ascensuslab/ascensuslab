@@ -22,6 +22,7 @@
 import { TileMarks } from "../session/TileMarks";
 import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { DownloadButton, Icon, Seg } from "@/components/blueprints/bits";
+import { SaveButton } from "../session/SaveTries";
 import { SWAP_PRICES, usd, writeAgainAskedDefinition, writeAgainDefinition, type SwapStepKey } from "@/lib/studio/characterSwap";
 import { MATCH_WORDS, type SwapMatch } from "@/lib/characterSwap/templates";
 import { swapTemplateName } from "@/lib/studio/helper";
@@ -547,7 +548,10 @@ export default function SwapVideoTry(p: SwapVideoTryProps) {
             {Icon.x(9)} Cancel
           </button>
         ) : download ? (
-          <DownloadButton url={download} />
+          <>
+            <SaveButton urls={[download]} />
+            <DownloadButton url={download} />
+          </>
         ) : null}
       </div>
       <div className="st-view with-info">
@@ -636,8 +640,7 @@ export function SwapVideoTile({ view, no, on, onClick, maker = null, k, picked =
         <span className="rs-skel" />
       )}
       {t?.status === "stopped" || t?.status === "pick" ? <span className="cs-dot csv-tdot" title={t.status === "pick" ? "Pick the keyframe" : "To check"} /> : null}
-      <span className="no">{no}</span>
-      <TileMarks k={k} maker={maker} picked={picked} />
+      <TileMarks k={k} no={no} maker={maker} picked={picked} />
     </button>
     </DragTile>
   );

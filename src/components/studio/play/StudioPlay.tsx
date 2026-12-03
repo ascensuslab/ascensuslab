@@ -59,7 +59,10 @@ import { InputsPickerProvider } from "./swap/InputsRow";
 import { toast } from "@/components/ui/feedback";
 import { lowResOk } from "@/components/ui/lowResConfirm";
 import { ProgressBar } from "@/components/ui/ProgressBar";
-import { DownloadButton, Icon, Seg, ago, clock } from "@/components/blueprints/bits";
+import { DownloadButton, Icon, Menu, Seg, ago, clock } from "@/components/blueprints/bits";
+import { SetBarFrame } from "@/components/trending/TrendingSelect";
+import { SetDownloadButton } from "@/components/saved/SetButtons";
+import { Glyph } from "@/components/saved/SavePicker";
 import EnginePicker from "./EnginePicker";
 import { familyOf } from "@/lib/models/videoPicker";
 import { imageFamilyOf } from "@/lib/models/imagePicker";
@@ -80,7 +83,7 @@ import { zipFiles, namePart } from "@/lib/zip";
 import { downloadUrl } from "@/lib/download";
 import { moved } from "@/components/ui/useReorder";
 import ShapePicker from "./ShapePicker";
-import { Media, buildStudioInputs, money, useNow, zoomProps } from "./shared";
+import { Media, ThumbWidthContext, buildStudioInputs, money, useNow, zoomProps } from "./shared";
 import { SwapFoot } from "./swap/SwapBar";
 import { SwapPics, useHerDrops } from "./swap/SwapPics";
 import SwapTry from "./swap/SwapTry";
@@ -97,6 +100,8 @@ import { tagsOf, toModelPrompt } from "@/lib/studio/tags";
 // MC1: the Studio as Claude sees it, and the badge beside the title
 import { useLive } from "./live/useLive";
 import { ClaudeBadge } from "./live/ClaudeBadge";
+import { SessionsButton, useSessionView } from "./session/SessionView";
+import { SaveButton, useSaveTries } from "./session/SaveTries";
 import type { LiveState, LiveValue } from "@/lib/studio/live";
 import { IMAGE_TOOL_SPEC, TOOL_NAME as TOOL_NAMES, hundredthClock, isBrowserTool, isToolEngine, toolId, toolKeyOf } from "@/lib/studio/tools";
 import PicsPanel from "./composer/PicsPanel";
@@ -213,6 +218,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const [errs, setErrs] = useState<Record<string, string>>({});
   // SS1: the tries of one session (a clean strip per session; the grouping only)
   const sessions = useSessions(studio, who);
+  // SS3: the session in full on the right side (the output hidden), from the title row
+  const sessView = useSessionView(studio);
   // SS1e: who made each try (the team's person) — a try sent here is the signed-in person's
   const team = useTeam();
   const runs = useStudioRuns("studio", sessions.list === null ? "waiting" : sessions.filter, team.actor.id);
@@ -763,8 +770,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // SS1e: the maker's name on a tile — team mode only (with one person every try is theirs)
   const people = useMemo(() => peopleNames(team.people), [team.people]);
   const makerOf = (t: Tile): string | null => saverName(team.mode, t.by, people);
-  // SS1f ("make it selectable and downloadable"): Select in Your tries' header, a tap picks a try, Download takes the
-  // picked ones' outputs (one = the file, several = one zip); a session switch ends it
+  // SS1f ("make it selectable and downloadable") / SS3: Select in the session's header or a tile's tick box starts
+  // picking, a tap then picks a try, the Feed's set bar takes the picked ones' outputs (Download: one = the file,
+  // several = one zip; Save: into Saved); a session switch ends it
   const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
   const [pickedIn, setPickedIn] = useState<string | null>(null);
   if (picked && pickedIn !== (sessions.open?.id ?? null)) {
@@ -789,16 +797,19 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     const tv = tries.byId[t.id];
     return tv?.status === "done" ? one(tv.url) : [];
   };
+  // unpicking the last one ends picking (the Feed's rule; Select's empty start stays until a pick)
   const pickTry = (key: string) =>
     setPicked((p) => {
       const n = new Set(p ?? []);
       if (n.has(key)) n.delete(key);
       else n.add(key);
-      return n;
+      return n.size ? n : null;
     });
+  // SS3: Save takes the same files into Saved (each into its character's Generations folder)
+  const saving = useSaveTries();
   const downloadPicked = async () => {
     if (!picked?.size || zipping) return;
-    const files = strip.filter((t) => picked.has(t.key)).flatMap(filesOf);
+    const files = pickedFiles;
     if (!files.length) return toast({ kind: "err", title: "Nothing to download", detail: "The picked tries have not finished." });
     setZipping(true);
     try {
@@ -817,6 +828,11 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const byTpl = triesByTemplate(list);
   const tplOn = tplShow && (tplShow === "none" ? byTpl.none > 0 : byTpl.by.some((g) => g.id === tplShow)) ? tplShow : null;
   const strip = tplOn ? list.filter((t) => (tplOn === "none" ? !t.template : t.template?.id === tplOn)) : list;
+  // SS1f / SS3: the picked tries' files (Download, Save)
+  const pickedFiles = picked ? strip.filter((t) => picked.has(t.key)).flatMap(filesOf) : [];
+  // SS3: the right side shows either the output in full or the open session in full (the owner, 12-03: "output is
+  // fully visible then"); a tap on a try in the session puts it on show (the tile's own tap) and goes to the output
+  const sessFull = sessView.on && side.on === "output";
   // a run opened by its id (?open=) shows its first take
   const shown = list.find((t) => t.key === sel) ?? list.find((t) => t.key === `${sel}#1`) ?? list[0] ?? null;
   const v = shown && shown.take === null ? tries.byId[shown.id] : undefined;
@@ -1004,11 +1020,26 @@ function StudioPage({ studio, videoModels }: StudioProps) {
         <div className="bp-title">
           <span className="t">{studio === "video" ? "Video Studio" : "Image Studio"}</span>
           <ClaudeBadge link={claude} />
+          <SessionsButton
+            on={sessFull}
+            name={sessions.open?.name ?? null}
+            n={list.length}
+            onPress={() => {
+              if (side.on !== "output") side.showOutput();
+              sessView.set(!sessFull);
+            }}
+          />
         </div>
         <div className="bp-next">
           {/* CSW2: what the right side shows, at its left edge, wide (the owner, 12-01 14:23Z: "a lot more width"); then
               Carousel / Prime | Normal. Upload is gone ("useless"): a file dropped on the bar still lands */}
-          <SourceSwitch value={side.on} onPick={side.show} />
+          <SourceSwitch
+            value={sessFull ? null : side.on}
+            onPick={(k) => {
+              if (k === "output") sessView.set(false);
+              side.show(k);
+            }}
+          />
           {twin ? (
             <Seg label="Wan 3.0 Prime or Wan 3.0" value={draft.model.includes("/wan-3.0-prime/") ? "prime" : "normal"} options={[{ value: "prime", label: "Prime" }, { value: "normal", label: "Normal" }]} onPick={(x) => pickModel(twin[x === "prime" ? 0 : 1])} />
           ) : null}
@@ -1186,7 +1217,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
           </div>
           )}
         </aside>
-        <main className={`bp-main${list.length ? "" : " empty"}`} hidden={side.on !== "output"}>
+        <main className={`bp-main${list.length ? "" : " empty"}${sessFull ? " st-sessfull" : ""}`} data-studio={studio} hidden={side.on !== "output"}>
           <div className="bp-out">
             {shown && shown.tool ? (
               <ToolTry
@@ -1254,6 +1285,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                     <span className="sp" />
                     {shownUrl ? (
                       <>
+                        <SaveButton urls={[shownUrl]} />
                         <DownloadButton url={shownUrl} />
                         <a className="bp-hbtn" href={shownUrl} target="_blank" rel="noreferrer">
                           {Icon.open(12)} Original
@@ -1368,28 +1400,22 @@ function StudioPage({ studio, videoModels }: StudioProps) {
             )}
           </div>
           {list.length || sessions.list?.length ? (
-            // CSW1: the template filter in the header row; SS1: the sessions as tabs there, the strip a little taller (196)
+            // SS3: one header row — the sessions (chips, +, ⋯), the template filter as one menu; on the right the count,
+            // Select and All in History, or while picking the Feed's set bar
             <div className="bp-runs" aria-label="Your tries">
               <div className="hd">
-                <b>Your tries</b>
-                <SessionTabs s={sessions} />
-                <span className="m">{tplOn ? `${strip.length} of ${list.length}` : list.length}</span>
+                <SessionTabs s={sessions} only={!!picked} />
                 {byTpl.by.length ? (
-                  <div className="st-tplfilter" role="group" aria-label="Tries by template">
-                    <button type="button" className={!tplOn ? "on" : undefined} aria-pressed={!tplOn} onClick={() => setTplShow(null)}>
-                      All <span className="n">{list.length}</span>
-                    </button>
-                    {byTpl.by.map((g) => (
-                      <button key={g.id} type="button" className={tplOn === g.id ? "on" : undefined} aria-pressed={tplOn === g.id} onClick={() => setTplShow(tplOn === g.id ? null : g.id)} title={`The tries made from “${templates.list?.find((t) => t.id === g.id)?.name ?? g.name}”`}>
-                        {templates.list?.find((t) => t.id === g.id)?.name ?? g.name} <span className="n">{g.n}</span>
-                      </button>
-                    ))}
-                    {byTpl.none ? (
-                      <button type="button" className={tplOn === "none" ? "on" : undefined} aria-pressed={tplOn === "none"} onClick={() => setTplShow(tplOn === "none" ? null : "none")}>
-                        No template <span className="n">{byTpl.none}</span>
-                      </button>
-                    ) : null}
-                  </div>
+                  <Menu
+                    label="Tries by template"
+                    value={tplOn ?? "all"}
+                    options={[
+                      { value: "all", label: "All templates", note: String(list.length) },
+                      ...byTpl.by.map((g) => ({ value: g.id, label: templates.list?.find((t) => t.id === g.id)?.name ?? g.name, note: String(g.n) })),
+                      ...(byTpl.none ? [{ value: "none", label: "No template", note: String(byTpl.none) }] : []),
+                    ]}
+                    onPick={(v) => setTplShow(v === "all" ? null : v)}
+                  />
                 ) : null}
                 <span className="sp" />
                 {/* KP1: the Character swap tries waiting for a keyframe picked by hand (Neon's pick refused), all in one picker */}
@@ -1404,38 +1430,50 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                   </button>
                 ) : null}
                 {picked ? (
+                  <span className="tr-root">
+                    <SetBarFrame n={picked.size} hidden={0} allN={strip.length} none="Click tries to pick them" onSelectAll={() => setPicked(new Set(strip.map((t) => t.key)))} onClear={() => setPicked(new Set())} onDone={() => setPicked(null)}>
+                      <SetDownloadButton n={picked.size} busy={zipping} onClick={() => void downloadPicked()} />
+                      <button type="button" className="tr-copyset" aria-disabled={!pickedFiles.length || saving.busy} title="Save the picked tries to their character's Generations folder in Saved" onClick={!pickedFiles.length || saving.busy ? undefined : () => void saving.save(pickedFiles.map((f) => f.url))}>
+                        {Glyph.bookmark(13)}
+                        {saving.busy ? "Saving…" : `Save ${picked.size}`}
+                      </button>
+                    </SetBarFrame>
+                  </span>
+                ) : (
                   <>
-                    <span className="m">{picked.size} picked</span>
-                    <button type="button" className="bp-hbtn" onClick={() => setPicked(new Set(strip.map((t) => t.key)))}>
-                      All
-                    </button>
-                    <button type="button" className="bp-hbtn" onClick={() => void downloadPicked()} disabled={!picked.size || zipping}>
-                      {Icon.download(12)} {zipping ? "Zipping…" : picked.size > 1 ? `Download ${picked.size}` : "Download"}
-                    </button>
-                    <button type="button" className="bp-hbtn" onClick={() => setPicked(null)}>
-                      Done
-                    </button>
+                    <span className="m">{tplOn ? `${strip.length} of ${list.length}` : list.length === 1 ? "1 try" : `${list.length} tries`}</span>
+                    {strip.length ? (
+                      <button type="button" className="bp-hbtn" onClick={() => { setPicked(new Set()); setPickedIn(sessions.open?.id ?? null); }} title="Pick tries to save or download them">
+                        Select
+                      </button>
+                    ) : null}
+                    <Link className="lnk" href="/history">
+                      All in History
+                    </Link>
                   </>
-                ) : strip.length ? (
-                  <button type="button" className="bp-hbtn" onClick={() => { setPicked(new Set()); setPickedIn(sessions.open?.id ?? null); }} title="Pick tries to download them">
-                    Select
-                  </button>
-                ) : null}
-                <Link className="lnk" href="/history">
-                  All in History
-                </Link>
+                )}
               </div>
               <div
                 className={`bp-strip${picked ? " st-picking" : ""}`}
                 onClickCapture={(e) => {
-                  if (!picked) return;
-                  const key = (e.target as HTMLElement).closest(".bp-try")?.querySelector<HTMLElement>("[data-try]")?.dataset.try;
-                  if (!key) return;
+                  // SS3: a tile's tick box (on hover) starts picking with it; while picking, a tap anywhere on a tile picks
+                  const at = e.target as HTMLElement;
+                  const key = at.closest(".bp-try")?.querySelector<HTMLElement>("[data-try]")?.dataset.try;
+                  if (!key || (!picked && !at.closest("[data-pick]"))) return;
                   e.preventDefault();
                   e.stopPropagation();
-                  pickTry(key);
+                  if (picked) pickTry(key);
+                  else {
+                    setPicked(new Set([key]));
+                    setPickedIn(sessions.open?.id ?? null);
+                  }
+                }}
+                onClick={(e) => {
+                  if (sessFull && !picked && (e.target as HTMLElement).closest(".bp-try")?.querySelector("[data-try]")) sessView.set(false);
                 }}
               >
+                {/* SS3: the session in full has ~175-wide tiles — their previews at 400 */}
+                <ThumbWidthContext.Provider value={sessFull ? 400 : 200}>
                 {!list.length && runs.loaded ? <p className="st-sessempty">{SESSION_WORDS.empty}</p> : null}
                 {strip.map((t) => {
                   const no = list.length - list.indexOf(t);
@@ -1450,8 +1488,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                       <DragTile key={t.key} k={`try:${t.key}`} still={out ? thumbUrl(out.url, 400) : null} item={out ? { from: "pic", pic: out } : null}>
                       <button type="button" className={`bp-try ${state}${on ? " on" : ""}`} onClick={() => setSel(t.key)} title={title} aria-label={t.tool === "neon" ? `Try ${no}, words` : `Try ${no}`}>
                         <ToolTile id={t.id} tool={t.tool} t={tools} />
-                        <span className="no">{no}</span>
-                        <TileMarks k={t.key} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} />
+                        <TileMarks k={t.key} no={no} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} />
                       </button>
                       </DragTile>
                     );
@@ -1479,8 +1516,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                         ) : (
                           <span className="rs-skel" />
                         )}
-                        <span className="no">{no}</span>
-                        <TileMarks k={t.key} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} />
+                        <TileMarks k={t.key} no={no} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} />
                       </button>
                       </DragTile>
                     );
@@ -1513,8 +1549,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                         ) : (
                           <span className="rs-skel" />
                         )}
-                        <span className="no">{no}</span>
-                        <TileMarks k={t.key} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} />
+                        <TileMarks k={t.key} no={no} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} />
                       </button>
                       </DragTile>
                     );
@@ -1528,8 +1563,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                     <DragTile key={t.key} k={`try:${t.key}`} still={done ? (done.kind === "image" ? thumbUrl(done.url, 400) : posterUrlOf(done.url)) : null} item={done ? { from: "pic", pic: { url: done.url, kind: done.kind, label: `Try ${no}`, from: engineLabel(t.model) } } : null}>
                     <button type="button" className={`bp-try ${state}${on ? " on" : ""}`} onClick={() => backTo(t)} title={title}>
                       {state === "done" ? <Media url={tv!.url!} kind={tv!.kind} /> : state === "working" ? <span className="rs-skel" /> : <span className="x">Didn’t work</span>}
-                      <span className="no">{no}</span>
-                        <TileMarks k={t.key} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} />
+                        <TileMarks k={t.key} no={no} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} />
                     </button>
                     </DragTile>
                   );
@@ -1540,6 +1574,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                     {runs.reading ? "Reading" : "Show older"}
                   </button>
                 ) : null}
+                </ThumbWidthContext.Provider>
               </div>
             </div>
           ) : null}

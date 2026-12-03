@@ -28,6 +28,10 @@ export const SESSION_WORDS = {
   empty: "No tries in this session yet. What you make here lands here.",
   gone: "Session deleted",
   goneDetail: "Only the grouping went. Its tries stay in History and All generations.",
+  /** SS3: the ⋯ menu's Delete asks first */
+  deleteAsk: (name: string) => `Delete “${name}”?`,
+  deleteLine: "Only the grouping goes. Its tries stay in History and All generations.",
+  lastStays: "The last session stays",
 } as const;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

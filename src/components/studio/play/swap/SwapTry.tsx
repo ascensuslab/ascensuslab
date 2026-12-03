@@ -23,6 +23,7 @@
 
 import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { DownloadButton, Icon } from "@/components/blueprints/bits";
+import { SaveButton } from "../session/SaveTries";
 import { readStudioStamp } from "@/lib/studio/play";
 import {
   CHARACTER_SWAP, SWAP_PRICES, cancelledLine, markedRuns, swapChange, swapRetry, swapReuse, swapTryOf, usd, writeAgainDefinition,
@@ -334,6 +335,7 @@ export default function SwapTry(p: SwapTryProps) {
           </button>
         ) : t.result ? (
           <>
+            <SaveButton urls={[t.result]} />
             <DownloadButton url={t.result} />
             <a className="bp-hbtn" href={t.result} target="_blank" rel="noreferrer">
               {Icon.open(12)} Original

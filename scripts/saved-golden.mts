@@ -1118,5 +1118,44 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   ], [true, true, true, true, true, true, 2, true]);
 }
 
+// ── (o) SS3 (2026-12-03): the Studio's Save — each output into its character's "<her folder>/Generations" ──
+{
+  check("(o) generationsPathOf: her folder by her name (case aside), else by her first name, else a new one by her name; nobody → Generations at the top", [
+    M.generationsPathOf("Aria", ["aria", "Anna"]), M.generationsPathOf("Anna Lush", ["Aria", "Anna"]), M.generationsPathOf("Anna Lush", ["Anna Lush", "Anna"]),
+    M.generationsPathOf("Ember Rose", ["Aria"]), M.generationsPathOf(null, ["Aria"]), M.generationsPathOf("  ", []), M.generationsPathOf("A/B", []),
+  ], ["Aria/Generations", "Anna/Generations", "Anna Lush/Generations", "Ember Rose/Generations", "Generations", "Generations", "A B/Generations"]);
+  const words = M.SAVED_ERR.badBody(`{ urls: [1–${M.GENERATIONS_SAVE_MAX} file URLs] }`);
+  check("(o) the body: 1–200 https URLs, deduped; none, http or no list → the words", [
+    M.readGenerationsSaveBody({ urls: ["https://x.test/a.png", "https://x.test/a.png", "https://x.test/b.mp4"] }), M.readGenerationsSaveBody({ urls: [] }),
+    M.readGenerationsSaveBody({ urls: ["http://x.test/a.png"] }), M.readGenerationsSaveBody({}),
+  ], [{ ok: { urls: ["https://x.test/a.png", "https://x.test/b.mp4"] } }, { error: words }, { error: words }, { error: words }]);
+
+  const { MemTrash } = await import("./saved-memdb");
+  const m3 = new MemSaved();
+  const t3 = new MemTrash(m3);
+  const ARIA = "aaaaaaaa-0000-4000-8000-000000000001";
+  const ANNA = "aaaaaaaa-0000-4000-8000-000000000002";
+  m3.characters.set(ARIA, U);
+  m3.characters.set(ANNA, U);
+  m3.charNames.set(ARIA, "Aria");
+  m3.charNames.set(ANNA, "Anna Lush");
+  await S.createFolder(m3, U, "Anna", null);
+  const Q = (n: number) => `0c000000-0000-4000-8000-00000000000${n}`;
+  const url = (n: number) => `https://storage.ascensuslab.com/generations/${U}/${Q(n)}/output_${n}.png`;
+  t3.add(U, Q(1), { character_id: ARIA, image_urls: [url(1)] });
+  t3.add(U, Q(2), { params: { characterIds: [ANNA] }, image_urls: [url(2), url(9)] });
+  t3.add(U, Q(3), { image_urls: [url(3)] });
+  t3.add(U, Q(4), { character_id: ARIA, image_urls: [url(4)], archived_at: "2026-12-01T00:00:00.000Z" });
+  t3.add(OTHER, Q(5), { image_urls: [url(5)] });
+  const g1 = await S.saveToGenerations(m3, U, [url(1), url(2), url(9), url(3), url(4), url(5), "https://storage.ascensuslab.com/frames/x.jpg"]);
+  check("(o) saveToGenerations: Aria's into Aria / Generations (made), Anna Lush's into the Anna that is there, nobody's into Generations; a swap's two files = one row; archived, another owner's and a browser-only file = missing", [g1.saved, g1.already, g1.missing, g1.folders.map((f) => [f.path, f.saved, f.already])], [
+    3, 0, 3, [["Aria / Generations", 1, 0], ["Anna / Generations", 1, 0], ["Generations", 1, 0]],
+  ]);
+  const g2 = await S.saveToGenerations(m3, U, [url(1)]);
+  const tops = (await m3.folders(U)).filter((f) => !f.parent_id).map((f) => f.name).sort();
+  check("(o) … a second save = already, no second folder made; the top level holds Anna · Aria · Generations", [g2.saved, g2.already, g2.folders.map((f) => f.path), tops], [0, 1, ["Aria / Generations"], ["Anna", "Aria", "Generations"]]);
+  check("(o) … each pointer carries the row's own character", m3.saveRows.map((x) => [x.generation_id, x.character_id]).sort(), [[Q(1), ARIA], [Q(2), ANNA], [Q(3), null]]);
+}
+
 console.log(`${pass}/${pass + fail} OK`);
 if (fail) process.exit(1);
