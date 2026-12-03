@@ -10,8 +10,8 @@ import type { CharacterWithAssets } from "@/lib/characters";
 import { BUILTINS, BUILTIN_IDS, fillTemplate, lookWords } from "@/lib/studio/helper";
 import { swapPlaces, swapQualitiesOf, swapSize, type SwapQuality, type SwapReuse } from "@/lib/studio/characterSwap";
 import {
-  DESCRIBE_ENGINE, describeBlocked, describeBody, describePressUsd, describeSettingsValue, herRefOptions, readDescribeSettings, refLabel, refsInUse, toggleRef,
-  type DescribeSettings, type HerRef,
+  DESCRIBE_ENGINE, addRefs, describeBlocked, describeBody, describePressUsd, describeSettingsValue, readDescribeSettings,
+  type DescribeSettings,
 } from "@/lib/studio/describeEngine";
 import { readStudioStamp, type StudioDraft, type StudioPic } from "@/lib/studio/play";
 import type { RunView } from "@/lib/workflows/types";
@@ -47,23 +47,18 @@ export function useDescribePress({ on, draft, setDraft, character, sizeOf, add, 
   const pics = draft?.pictures;
   const places = useMemo(() => (pics ? swapPlaces({ pictures: pics }) : []), [pics]);
 
-  // her references: every picture of hers (to pick from), and the ones in use, in order
-  const choices = useMemo(() => herRefOptions(character), [character]);
-  const picked = refsInUse(settings, character);
-  const refs: HerRef[] = picked.map((url) => ({ url, label: refLabel(url, choices) }));
-  /** one of hers on or off (the first change makes the bar's pick hers, from her defaults) */
-  const toggle = (url: string) =>
-    character && setSettings((s) => ({ ...s, refs: toggleRef(refsInUse(s, character), url), refsFor: character.id }));
-  /** her defaults back */
-  const reset = () => setSettings((s) => ({ ...s, refs: [], refsFor: null }));
-  const custom = !!character && settings.refsFor === character.id;
+  // DG2: the references field (starts empty; he fills it from the Library and Her photos), in order
+  const refs = settings.refs;
+  /** a picture into the references field (at the end; one already in it stays where it is) */
+  const putRef = (pic: StudioPic) => setSettings((s) => ({ ...s, refs: addRefs(s.refs, [{ url: pic.url, label: pic.label || "Reference" }]) }));
+  const removeRef = (url: string) => setSettings((s) => ({ ...s, refs: s.refs.filter((r) => r.url !== url) }));
 
   const sized = places.map((place) => ({ place, size: options ? swapSize(options, settings, sizeOf(place.url) ?? null) : null }));
   const tries = draft?.tries ?? 1;
   const reading = options === null || (settings.shape === "picture" && places.some((p) => sizeOf(p.url) === undefined));
   const unsized = sized.findIndex((x) => !x.size);
   const blocked =
-    describeBlocked(places[0] ?? null, draft?.characterId ?? null, picked) ??
+    describeBlocked(places[0] ?? null, draft?.characterId ?? null, refs) ??
     (reading ? "Reading the sizes…" : unsized >= 0 ? `Seedream has no ${settings.quality} size in that shape${places.length > 1 ? ` (picture ${unsized + 1})` : ""}` : null);
 
   /** one run on its way: false = refused (no run was made: its try goes, and the rest of the press stops there) */
@@ -111,7 +106,7 @@ export function useDescribePress({ on, draft, setDraft, character, sizeOf, add, 
         id: crypto.randomUUID(),
         place: pic,
         characterId: cid,
-        refs: urls.map((url, k) => ({ url, label: labels[k] ?? refLabel(url, choices) })),
+        refs: urls.map((url, k) => ({ url, label: labels[k] ?? "Her picture" })),
         system: typeof i.system === "string" ? i.system : "",
         ask: typeof i.ask === "string" ? i.ask : undefined,
         template: { id: s.template.id, name: typeof i.templateName === "string" && i.templateName ? i.templateName : s.template.name },
@@ -126,7 +121,7 @@ export function useDescribePress({ on, draft, setDraft, character, sizeOf, add, 
   };
 
   return {
-    settings, setSettings, qualities, places, refs, choices, custom, toggle, reset,
+    settings, setSettings, qualities, places, refs, putRef, removeRef,
     price: Math.max(1, places.length) * describePressUsd(tries),
     tries: places.length * Math.max(1, tries),
     blocked, sending, generate, again,

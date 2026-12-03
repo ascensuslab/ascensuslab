@@ -89,9 +89,10 @@ import { SwapPics, useHerDrops } from "./swap/SwapPics";
 import SwapTry from "./swap/SwapTry";
 import { useSwapPress } from "./swap/useSwapPress";
 // DG1: Describe & generate (an original described by Neon, a new picture of her from her picked references)
-import { DESCRIBE_ENGINE, DESCRIBE_NAME, DESCRIBE_WORDS, isDescribeEngine } from "@/lib/studio/describeEngine";
+import { DESCRIBE_ENGINE, DESCRIBE_NAME, DESCRIBE_WORDS, isDescribeEngine, isReferencePic } from "@/lib/studio/describeEngine";
 import { useDescribePress } from "./describe/useDescribePress";
-import { DescribeBlock, DescribeFoot } from "./describe/DescribeBar";
+import { DESCRIBE_REFS_PLACE, DescribeBlock, DescribeFoot } from "./describe/DescribeBar";
+import { DESCRIBE_MAX_REFS } from "@/lib/describeGenerate/definition";
 import { useSwapViews } from "./swap/useSwapViews";
 // CSW4: Character swap in the Video Studio (swapVideo/)
 import { CHARACTER_SWAP_VIDEO, SWAP_VIDEO_NAME, handedReels, isCharacterSwapVideo, videoTryOf } from "@/lib/characterSwap/video";
@@ -114,7 +115,7 @@ import { useTools } from "./tools/useTools";
 import { ToolBlock, ToolFoot } from "./tools/ToolBar";
 import ToolTry, { ToolTile, toolWorking } from "./tools/ToolTry";
 // CSW2: the right side's sources, the bar's places (source/)
-import { SWAP_VIDEO_REFUSAL, modelAccepts, pictureAccepts, reelAccepts, type BarItem, type BarPlace } from "@/lib/studio/source";
+import { SWAP_PLACE, SWAP_VIDEO_REFUSAL, modelAccepts, pictureAccepts, reelAccepts, refuse, type BarItem, type BarPlace } from "@/lib/studio/source";
 import { SWAP_VIDEO_MAX_SECONDS } from "@/lib/characterSwap/videoDefinition";
 import type { HerThree } from "@/lib/studio/characterSwap";
 import { BarProvider, useBar, useBarPlace, useIncoming } from "./source/useBar";
@@ -601,9 +602,22 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // Character swap's picture (Image Studio); else the model's pictures, up to its limits as today
   const swapPlaceOn = (swapOn || describeOn) && studio === "image";
   // BK1: the place takes several (Put N in the bar lands them all, up to SWAP_BULK_MAX)
-  const swapReady = useBarPlace(swapPlaceOn ? { id: "swap-picture", order: 0, accepts: pictureAccepts(), put: (p) => void swap.receive(p, setPlace), many: true, room: swap.room, showsIncoming: true } : null);
+  const swapReady = useBarPlace(swapPlaceOn ? { id: SWAP_PLACE, order: 0, accepts: pictureAccepts(), put: (p) => void swap.receive(p, setPlace), many: true, room: swap.room, showsIncoming: true } : null);
   // CSW4: the video swap's reel place (a picture is refused with its sentence; a longer reel lands as its first seconds)
-  const incomingSwap = useIncoming(videoSwapOn ? "swap-reel" : swapPlaceOn ? "swap-picture" : null);
+  const incomingSwap = useIncoming(videoSwapOn ? "swap-reel" : swapPlaceOn ? SWAP_PLACE : null);
+  // DG2: Describe & generate's references field — a drag let go over it, or + on a Library picture or one of hers
+  const refsOver = useBarPlace(
+    describeOn && studio === "image"
+      ? {
+          id: DESCRIBE_REFS_PLACE,
+          order: 1,
+          aimed: true,
+          accepts: (shape) => (describe.refs.length >= DESCRIBE_MAX_REFS ? refuse(`At most ${DESCRIBE_MAX_REFS} references`) : pictureAccepts()(shape)),
+          put: describe.putRef,
+          prefers: (it) => it.from === "pic" && isReferencePic(it.pic),
+        }
+      : null,
+  );
   const reelReady = useBarPlace(videoSwapOn ? { id: "swap-reel", order: 0, accepts: reelAccepts(SWAP_VIDEO_REFUSAL), put: (p) => void vswap.receive(p), maxSeconds: SWAP_VIDEO_MAX_SECONDS, many: true, room: vswap.room, showsIncoming: true } : null);
   // CB2: the Carousel's ONE place (her picture: a drop or a + replaces it)
   const carouselReady = useBarPlace(carouselOn ? { id: "carousel-picture", order: 0, accepts: pictureAccepts(), put: (p) => carousel.setPicture(p) } : null);
@@ -1084,18 +1098,17 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               /* CB2 · the Carousel: her picture (one place), her face, the positions */
               <CarouselBlock c={carousel} herName={character?.name ?? null} hasHer={!!character} ready={carouselReady} onAdd={side.showLast} onOpen={openRef} onPickHer={() => charMenu.current?.open()} helper={tools.helper} />
             ) : describeOn ? (
-              /* DG1 · Describe & generate: the original(s) to describe (Character swap's place), her references to pick */
+              /* DG1 · Describe & generate: the picture(s) to describe (Character swap's place), the references field (DG2) */
               <DescribeBlock
                 d={describe}
-                herName={character?.name ?? null}
-                hasHer={!!character}
                 ready={swapReady}
+                refsOver={refsOver}
                 incoming={incomingSwap}
                 onAdd={side.showLast}
+                onAddRefs={() => side.show("her")}
                 onOpen={openRef}
                 onRemove={(url) => setDraft((d) => ({ ...d, pictures: d.pictures.filter((p) => p.url !== url) }))}
                 onFrame={reFrame}
-                onPickHer={() => charMenu.current?.open()}
               />
             ) : videoSwapOn || swapOn ? (
               /* CSW8 · Character swap's pictures: the plain model's panel — the picture (or the reel) to reproduce, her face, bust, body */

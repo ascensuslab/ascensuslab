@@ -109,7 +109,7 @@ eq("S a library's Posts a tile per slide in the Studio", /\(!!embed && view === 
 eq("S a tile, the lightbox's slide and Select's set go into the bar", [/useDragItem\(drop, `trh:\$\{item\.id\}#\$\{slide\}`/.test(hubSrc), hubSrc.includes('"Put in the bar"'), /putAll: \(picks\) => void landAll\(/.test(hubSrc), /actions=\{lbActions\}/.test(page)], [true, true, true, true]);
 eq("S no Add pictures tabs in the bar", ["st-addtabs", "st-addhd", "UploadTab", "PickSheet"].filter((w) => play.includes(w)), []);
 eq("S Generate brings Output back", (play.match(/side\.showOutput\(\)/g) ?? []).length >= 2, true);
-eq("S the places are registered", play.includes('id: "swap-picture"') && play.includes('id: "model-pictures"'), true);
+eq("S the places are registered", play.includes("id: SWAP_PLACE") && play.includes('id: "model-pictures"'), true);
 // CSW8: a drag lands on the aimed tile under it; a reel where only pictures go opens the frame picker
 eq("S an aimed drop", bar.includes("data-bar-place") && /land\(item, aimAt\(ev\.clientX, ev\.clientY\)\)/.test(bar), true);
 eq("S a reel where only pictures go: the frame picker", /pick\.as === "picture" && shapeOf\(item\) === "reel"/.test(bar) && bar.includes("<FramePick"), true);
