@@ -146,13 +146,14 @@ export function DescribeFoot({ d, tries, onTries, helper, herName, onGenerate }:
       <div className="cs-match dg-tpl" title="What Gemini 4 Neon is told when it describes the original">
         <span className="l">Instructions</span>
         <NeonTemplateMenu pickOnly value={s.template.name} onPick={(t) => d.setSettings((x) => pickTemplate(x, t ? { id: t.id, name: t.name } : null))} />
-        <TickBox on={s.neonRefs} onChange={(v) => d.setSettings((x) => ({ ...x, neonRefs: v }))} label="Neon sees the references" />
         {helper ? (
           <button type="button" className="bp-hbtn" onClick={() => setEditing(true)} title="See, edit or add the instructions Neon is told">
             Templates
           </button>
         ) : null}
       </div>
+      {/* DG5: its own row (beside the template it pushed Templates past the bar's edge) */}
+      <TickBox on={s.neonRefs} onChange={(v) => d.setSettings((x) => ({ ...x, neonRefs: v }))} label="Neon sees the references" />
       <SizeSettings value={s} qualities={d.qualities} onChange={(v) => d.setSettings((x) => ({ ...x, ...v }))} />
       <TickBox on={s.stop} onChange={(v) => d.setSettings((x) => ({ ...x, stop: v }))} label="Stop before generating" />
       <div className="st-gen">
