@@ -35,3 +35,17 @@ like every kind of micro pose, the vibe … expression, micro expressions … an
 tsc 0 · lint 0 errors · describe:golden 68/68 (repins: the ask's two checks) · character-swap 285/285 ·
 character-swap-video 223/223 · studio:keep 39/39 · studio:play 125/125 · system-runs 25/25 · models 169/169 · wan 7/7 ·
 studio:source (W, "S Trending is the Hub", "S an aimed drop" fail on main too) · build.
+
+## DG7b + DG7c (later 12-03)
+- DG7b (PR 204): the three menus out of the folded Settings, always in view.
+- DG7c (Bartolic: "I really don't like that … custom selection … more models … all the favorite models"; "only one way
+  to select this"): **Generate with** = the Studio's own Engine picker (`EnginePicker` `modelsOnly`, `task="image-to-image"`,
+  `label`): the team's ★ favourites first, Show all models. A model outside `MAKERS` is read from its schema
+  (`makerFromModel`: its pictures field and cap, `size` W×H or `aspect_ratio` + `resolution`, its lowest price); the run
+  carries `maker` + `makerSpec` ("field|max|wh|ratio") and the recipe builds the fields (`makerForRun`). **Describe with** =
+  the Prompt tool's `LlmMenu` (short list + All models, every OpenRouter model that sees pictures); the recipe calls any
+  catalog model with `vision`, else the default (`readerFor`); the price from its per-million prices (`readerUsdOf`).
+  **Meta prompt** = its own chip menu: A (the photo only) · C (sees her references) · his templates (they see her
+  references). It is the ONE control for whether the reader sees her references: the tick is gone (`seesRefsOf`); an older
+  draft without a meta prompt reads as C when it was ticked, else A.
+- Known, not this slice: `studio:play-golden` fails on main too (it imports `frame/FramePick.tsx`, which imports a CSS file).

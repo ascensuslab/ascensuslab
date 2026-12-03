@@ -6,8 +6,8 @@
 // references as changed (`refs`) go as they are — nothing already paid runs twice.
 import { DESCRIBE_MAX_REFS, DESCRIBE_MAX_TAKES, DESCRIBE_MODEL, DESCRIBE_NEON, DESCRIBE_SLUG, DESCRIBE_VERSION } from "@/lib/describeGenerate/definition";
 import { NEON_EDGE, NEON_MAX_TOKENS, NEON_TEMPERATURE } from "@/lib/characterSwap/templates";
-import { pictureReaderOf } from "@/lib/llm-models";
-import { makerFields, makerOf } from "@/lib/describeGenerate/generators";
+import { getLlmModel } from "@/lib/workflows/llmCatalog";
+import { makerFields, makerForRun } from "@/lib/describeGenerate/generators";
 import { paragraphOf, swapCheck } from "./characterSwap";
 import type { Recipe } from "./runtime";
 
@@ -31,13 +31,16 @@ export function describeFields(place: unknown, system: unknown, ask: unknown, re
   const told = str(system).trim();
   const pic = (file: unknown) => ({ file, kind: "image", image: { edge: NEON_EDGE } });
   return {
-    model: reader === undefined ? SETTINGS.neon : pictureReaderOf(reader).id,
+    model: readerFor(reader),
     ...(told ? { system: told } : {}),
     parts: [pic(place), ...refs.map(pic), { text: str(ask).trim() }],
     max_tokens: NEON_MAX_TOKENS,
     temperature: NEON_TEMPERATURE,
   };
 }
+
+/** DG7c: the reader a run calls: any listed model that sees pictures, else the default. Pure. */
+export const readerFor = (reader: unknown): string => (typeof reader === "string" && getLlmModel(reader)?.vision ? reader : SETTINGS.neon);
 
 /** the prompt: the one written by hand, else Neon's answer as it is; one take per try. Pure. */
 export function describePromptOf(i: { paragraph?: unknown; prompt?: unknown; takes?: unknown }): Obj {
@@ -69,7 +72,7 @@ export const describeGenerate: Recipe = {
     const sp = await code("swapPrompt", describePromptOf, { paragraph: para.paragraph, prompt: givenPrompt, takes: input("takes") });
 
     // DG7: the picked picture maker (Seedream 5.5 Edit by default: its fields exactly as before), its own field names
-    const made = await map<number>("swaps", sp.takes, () => makerFields(makerOf(input("maker") ?? SETTINGS.model), { refs, prompt: sp.prompt, size: input("size"), characterId: input("characterId") }));
+    const made = await map<number>("swaps", sp.takes, () => makerFields(makerForRun(input("maker") ?? SETTINGS.model, input("makerSpec")), { refs, prompt: sp.prompt, size: input("size"), characterId: input("characterId") }));
     const got = await code("swapCheck", swapCheck, { urls: made.url });
     return { swaps: got.urls ?? [], paragraph: para.paragraph ?? null, prompt: sp.prompt ?? null };
   },

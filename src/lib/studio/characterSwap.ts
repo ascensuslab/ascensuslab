@@ -18,7 +18,7 @@
 // so both with Tries 2 = 2 Body + 2 Pose pictures. A run still has ONE match (its input, its stamp); the bar's set lives
 // in the draft as `matches` ("body,pose").
 
-import { makerOf } from "@/lib/describeGenerate/generators";
+import { makerNameOf } from "@/lib/describeGenerate/generators";
 import { pickAsset, type CharacterWithAssets } from "@/lib/characters";
 import { SWAP_MODEL, SWAP_NEON } from "@/lib/characterSwap/definition";
 import { swapBodyRefs } from "@/lib/characterSwap/herBody";
@@ -402,7 +402,7 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
       note: noLook ? NO_LOOK_NOTE : null,
       state: paraState, url: null, text: paragraph || null, usd: neonUsd,
     },
-    { key: "swap", name: names.swap, line: paused ? "Stopped here: check the pictures and the prompt" : line(swapState, `${described ? makerOf(inputs.maker).name : "Seedream 5.5 Edit"} · ${usd(swapUsd || SWAP_PRICES.swap)}`, child ?? step("swaps"), ""), note: null, state: swapState, url: swapUrl, text: null, usd: swapUsd },
+    { key: "swap", name: names.swap, line: paused ? "Stopped here: check the pictures and the prompt" : line(swapState, `${described ? makerNameOf(inputs.maker) : "Seedream 5.5 Edit"} · ${usd(swapUsd || SWAP_PRICES.swap)}`, child ?? step("swaps"), ""), note: null, state: swapState, url: swapUrl, text: null, usd: swapUsd },
   ];
   // KP2: a cancelled try is not a failure — the first step that did not finish says "Cancelled", the rest wait
   if (cancelled) {
@@ -428,7 +428,7 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
     kind: described ? "describe" : "swap",
     match,
     reader,
-    maker: described ? makerOf(inputs.maker).name : "Seedream 5.5 Edit",
+    maker: described ? makerNameOf(inputs.maker) : "Seedream 5.5 Edit",
     steps,
     total: depthUsd + maskUsd + neonUsd + swapUsd,
     progress,
