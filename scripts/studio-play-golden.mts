@@ -9,7 +9,7 @@ import { videoListed } from "@/lib/models/videoPicker";
 import { initialValues } from "@/components/models/modelsView";
 import { panelOf } from "@/components/playground/modelPageView";
 import { buildStudioInputs } from "@/components/studio/play/shared";
-import { LIKE_VIDEO, autoDurationLabel, autoDurationOf, durationLengths, durationRange, rangeLength, withAutoDuration, isShapeField, nearestLength, studioAuto, studioShown, studioShownSettings } from "@/lib/studio/play";
+import { LIKE_VIDEO, autoDurationLabel, autoDurationOf, durationLengths, durationRange, rangeLength, withAutoDuration, isShapeField, nearestLength, studioStarts } from "@/lib/studio/play";
 import { buildInputs, placeMedia } from "@/lib/blueprints/model";
 import type { FieldSpec, PriceRow } from "@/lib/models/types";
 import { pickerPriceOf, priceChipOf } from "@/lib/models/pickerPrice";
@@ -363,12 +363,11 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
   ["Seedream 5.5", "bytedance/seedream-v5.5/edit", ["Edit", "Layers"]],
 ]);
 
-// ── ST1 (2026-11-30, Adam: "only what Higgsfield shows, everything else automatic, best quality") — every Studio model in
-// the saved schemas: the Settings fold shows only the allowed settings, and the payload follows the rule table ──
+// ── AP1 (2026-12-04, Bartolic: "all models must have all parameters same from atlas") — every Studio model in the saved
+// schemas: the Settings fold shows every setting of the schema (the Seed included); ST1's rule table = the starting values ──
 {
   const snap = JSON.parse(readFileSync("src/lib/models/catalog.snapshot.json", "utf8")) as { models: CatalogEntry[] };
   const dir = "scripts/fixtures/models/schemas";
-  const ALLOWED = { image: ["size", "aspect_ratio", "ratio", "resolution"], video: ["resolution", "duration", "aspect_ratio", "ratio", "size", "generate_audio", "audio", "sound"] };
   const studio = new Map<string, { kind: "image" | "video"; fields: FieldSpec[] }>();
   for (const file of readdirSync(dir)) {
     const m = snap.models.find((e) => `${e.id.replaceAll("/", "-")}.json` === file);
@@ -380,10 +379,11 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
   /** what the Studio shows and sends for a model, `saved` = the page's (or an old try's) settings for it — as StudioPlay does */
   const studioOf = (id: string, saved: Record<string, string | number | boolean> = {}) => {
     const { kind, fields } = studio.get(id)!;
-    const set = studioShownSettings(fields, saved, kind);
+    const set = { ...studioStarts(fields, kind), ...saved };
     const values = { ...initialValues(fields), ...studioDefaults(fields), ...set };
-    const shown = panelOf({ fields, kind }, values).settings.filter((r) => studioShown(r.field, kind)).map((r) => r.field.name);
-    const sent = studioAuto(fields, sentSettings(fields, set, null, kind).settings, kind);
+    const panel = panelOf({ fields, kind }, values);
+    const shown = [...panel.settings.map((r) => r.field.name), ...(panel.seed ? [panel.seed.name] : [])];
+    const sent = sentSettings(fields, set, null, kind).settings;
     const tries: { url: string; kind: "image" | "video" }[][] = [[{ url: `${S}/a.jpg`, kind: "image" }], [{ url: `${S}/v.mp4`, kind: "video" }], [{ url: `${S}/a.jpg`, kind: "image" }, { url: `${S}/v.mp4`, kind: "video" }], []];
     let b = buildStudioInputs(fields, "x", sent, tries[0]);
     for (const media of tries.slice(1)) if (!b.ok) b = buildStudioInputs(fields, "x", sent, media);
@@ -397,7 +397,7 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
     const a = autoDurationOf(fields, {}, 9.4);
     const values = { ...initialValues(fields), ...studioDefaults(fields), ...a.shown };
     const row = withAutoDuration(panelOf({ fields, kind }, values).settings, a).find((r) => r.field.name === "duration")!;
-    const sent = studioAuto(fields, sentSettings(fields, a.sent, null, kind).settings, kind);
+    const sent = sentSettings(fields, { ...studioStarts(fields, kind), ...a.sent }, null, kind).settings;
     const b = buildStudioInputs(fields, "x", sent, [{ url: `${S}/a.jpg`, kind: "image" }, { url: `${S}/v.mp4`, kind: "video" }]);
     check("DU1 Seedance 2.0 r2v: Auto on a 9.4 s video → \"Auto · 9 s\" first and the only one on, Smart after it, the body (and so the estimate) sends duration 9", [
       a.on, row.options.filter((o) => o.on).map((o) => o.label), row.options[1].label, b.ok ? b.inputs.duration : b.error,
@@ -412,7 +412,7 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
       const a = autoDurationOf(fields, {}, 9.4);
       const values = { ...initialValues(fields), ...studioDefaults(fields), ...a.shown };
       const row = withAutoDuration(panelOf({ fields, kind }, values).settings, a).find((r) => r.field.name === "duration")!;
-      const sent = studioAuto(fields, sentSettings(fields, a.sent, null, kind).settings, kind);
+      const sent = sentSettings(fields, { ...studioStarts(fields, kind), ...a.sent }, null, kind).settings;
       const want = rangeLength(durationRange(fields.find((f) => f.name === "duration")!)!, 9.4);
       const tries: { url: string; kind: "image" | "video" }[][] = [[{ url: `${S}/v.mp4`, kind: "video" }], [{ url: `${S}/a.jpg`, kind: "image" }], [{ url: `${S}/a.jpg`, kind: "image" }, { url: `${S}/v.mp4`, kind: "video" }], []];
       const b = tries.map((m) => buildStudioInputs(fields, "x", sent, m)).find((x) => x.ok);
@@ -423,11 +423,11 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
   const ruleBad: string[] = [];
   for (const [id, { kind, fields }] of studio) {
     const r = studioOf(id);
-    for (const n of r.shown) if (!ALLOWED[kind].includes(n)) bad.push(`${id} ${n}`);
+    const panel = panelOf({ fields, kind }, initialValues(fields));
+    const media = new Set(panel.media.map((g) => g.field.name));
+    for (const f of fields) if (!f.hidden && f !== panel.prompt && !media.has(f.name) && !r.shown.includes(f.name)) bad.push(`${id} ${f.name}`);
     if ("error" in r.body) { ruleBad.push(`${id}: ${String(r.body.error)}`); continue; }
-    const vis = fields.filter((f) => !f.hidden);
-    for (const f of vis) {
-      if (ALLOWED[kind].includes(f.name)) continue;
+    for (const f of fields.filter((x) => !x.hidden)) {
       const v = r.body[f.name];
       if (/^(n|num_images|number_of_images|batch_size|max_images)$/.test(f.name) && v !== 1) ruleBad.push(`${id} ${f.name}=${String(v)}`);
       if (f.name === "watermark" && v !== false) ruleBad.push(`${id} watermark=${String(v)}`);
@@ -435,22 +435,23 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
       if (f.name === "output_format" && kind === "image" && f.options?.some((o) => o.value === "png") && v !== "png") ruleBad.push(`${id} output_format=${String(v)}`);
     }
   }
-  check(`ST1 every Studio model (${studio.size} in the saved schemas): the fold shows only the allowed settings`, bad, []);
-  check("ST1 every Studio model: one picture per request, no watermark, a random seed, PNG pictures", ruleBad, []);
+  check(`AP1 every Studio model (${studio.size} in the saved schemas): the fold shows every setting of its schema`, bad, []);
+  check("AP1 every Studio model starts on: one picture per request, no watermark, a random seed, PNG pictures", ruleBad, []);
   const pick = (id: string, keys: string[], saved?: Record<string, string | number | boolean>) => {
     const b = studioOf(id, saved).body;
     return Object.fromEntries(keys.map((k) => [k, b[k] ?? null]));
   };
-  check("ST1 Wan 2.7 Pro image: the fold = Size only; n 1, thinking on, seed random", [studioOf("alibaba/wan-2.7-pro/image-edit").shown, pick("alibaba/wan-2.7-pro/image-edit", ["n", "thinking_mode", "seed"])], [["size"], { n: 1, thinking_mode: true, seed: -1 }]);
+  check("AP1 Wan 2.7 Pro image: the fold = every setting; n 1, thinking on, seed random", [studioOf("alibaba/wan-2.7-pro/image-edit").shown.includes("thinking_mode"), pick("alibaba/wan-2.7-pro/image-edit", ["n", "thinking_mode", "seed"])], [true, { n: 1, thinking_mode: true, seed: -1 }]);
   check("ST1 GPT Image 2: quality high, PNG; GPT Image 2.6: quality max", [pick("openai/gpt-image-2-developer/edit", ["quality", "output_format"]), pick("openai/gpt-image-2.6-sunburst/edit", ["quality", "n"])], [{ quality: "high", output_format: "png" }, { quality: "max", n: 1 }]);
   check("ST1 Nano Banana 2.1: thinking high, its pictures read in high detail, web search as before (off)", pick("google/nano-banana-2.1-developer/edit", ["thinking_level", "media_resolution", "enable_web_search"]), { thinking_level: "high", media_resolution: "high", enable_web_search: false });
   check("ST1 Seedream 5.5: the background stays the model's (auto); Seedream 5.0 Pro's prompt-thinking keeps its default", [pick("bytedance/seedream-v5.5/edit", ["background", "output_format"]), pick("bytedance/seedream-v5.0-pro/edit", ["thinking", "output_format"])], [{ background: "auto", output_format: "png" }, { thinking: "enabled", output_format: "png" }]);
   check("ST1 Seedance 2.0: bitrate high, no watermark; Seedance 2.5: no watermark, no draft, mp4", [pick("bytedance/seedance-2.0/reference-to-video", ["bitrate_mode", "watermark"]), pick("bytedance/seedance-2.5/reference-to-video", ["watermark", "draft", "output_format"])], [{ bitrate_mode: "high", watermark: false }, { watermark: false, draft: false, output_format: "mp4" }]);
-  check("ST1 Seedance 2.5's fold: resolution, length, shape, sound", studioOf("bytedance/seedance-2.5/reference-to-video").shown.sort(), ["aspect_ratio", "ratio", "duration", "generate_audio", "resolution"].filter((n) => studio.get("bytedance/seedance-2.5/reference-to-video")!.fields.some((f) => f.name === n && !f.hidden)).sort());
+  check("AP1 GPT Image 2.6's fold has its quality and complexity, starting on max / high", [["quality", "complexity"].map((n) => studioOf("openai/gpt-image-2.6-sunburst/edit").shown.includes(n)), pick("openai/gpt-image-2.6-sunburst/edit", ["quality", "complexity"])], [[true, true], { quality: "max", complexity: "high" }]);
   check("ST1 Wan 3.0's thinking (it parses files, \"not recommended\" without one) keeps each model's default", [pick("alibaba/wan-3.0/reference-to-video", ["enable_thinking"]), pick("alibaba/wan-3.0-prime/reference-to-video", ["enable_thinking"])], [{ enable_thinking: false }, { enable_thinking: true }]);
   check("ST1 Qwen 3.0's seed (no random value) is not sent (was 0, a fixed seed); Grok: one picture, its best quality (medium)", [pick("qwen-image-3.0/edit", ["seed", "n"]), pick("xai/grok-imagine-image-2.0/edit", ["num_images", "quality"])], [{ seed: null, n: 1 }, { num_images: 1, quality: "medium" }]);
-  check("ST1 a stale saved value for a hidden setting is ignored, a shown one is kept", pick("alibaba/wan-2.7-pro/image-edit", ["n", "thinking_mode", "seed", "size"], { n: 4, thinking_mode: false, seed: 7, size: "2048*2048" }), { n: 1, thinking_mode: true, seed: -1, size: "2048*2048" });
-  check("ST1 GPT Image 2 with a saved quality low and JPEG: high and PNG", pick("openai/gpt-image-2-developer/edit", ["quality", "output_format"], { quality: "low", output_format: "jpeg" }), { quality: "high", output_format: "png" });
+  check("AP1 a saved value wins over the starting one, for every setting", pick("alibaba/wan-2.7-pro/image-edit", ["n", "thinking_mode", "seed", "size"], { n: 4, thinking_mode: false, seed: 7, size: "2048*2048" }), { n: 4, thinking_mode: false, seed: 7, size: "2048*2048" });
+  check("AP1 GPT Image 2 with a picked quality low and JPEG: sent as picked", pick("openai/gpt-image-2-developer/edit", ["quality", "output_format"], { quality: "low", output_format: "jpeg" }), { quality: "low", output_format: "jpeg" });
+  check("AP1 GPT Image 2.6 with a picked quality medium: sent medium", pick("openai/gpt-image-2.6-sunburst/edit", ["quality"], { quality: "medium" }), { quality: "medium" });
 
   // ── FM1 (2026-11-30, Adam: every Image Studio model offers a format AND a size) — the free-text sizes ──
   {
@@ -503,11 +504,11 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
     });
     check("FM1 Qwen 3.0 / 3.0 Pro edit: every size valid under both readings of 512*512–1440*1440 (each side AND the pixel count); a format with only 1K gets its largest size", ["qwen-image-3.0/edit", "qwen-image-3.0-pro/edit"].map((id) => studioFieldsOf(id, [raw(id)], "image")[0].options!.map((o) => String(o.value)).filter((v) => { const [w, h] = v.split("*").map(Number); return !(w >= 512 && h >= 512 && w <= 1440 && h <= 1440 && w * h >= 512 * 512 && w * h <= 1440 * 1440); })), [[], []]);
     check("FM1 the formats offered, in the Studio's order (Qwen 3.0 edit)", [...new Set(studioFieldsOf("qwen-image-3.0/edit", [raw("qwen-image-3.0/edit")], "image")[0].options!.map((o) => { const [w, h] = String(o.value).split("*").map(Number); return ratioOf(w, h); }))], ["3:4", "9:16", "1:1", "2:3", "4:3", "3:2", "16:9"]);
-    check("FM1 the Studio's fold for a free size: Size only; unset it sends 3:4 at the top class; a picked one as picked; picture 1 (1080×1920) → 9:16 at the top class", [
-      studioOf("qwen-image-3.0/edit").shown, pick("qwen-image-3.0/edit", ["size"]), pick("minimax/h3-image-developer/edit", ["size"]), pick("black-forest-labs/flux-2-pro/edit", ["size"]),
+    check("FM1 the Studio's fold for a free size has Size; unset it sends 3:4 at the top class; a picked one as picked; picture 1 (1080×1920) → 9:16 at the top class", [
+      studioOf("qwen-image-3.0/edit").shown.includes("size"), pick("qwen-image-3.0/edit", ["size"]), pick("minimax/h3-image-developer/edit", ["size"]), pick("black-forest-labs/flux-2-pro/edit", ["size"]),
       pick("minimax/h3-image-developer/edit", ["size"], { size: "2720*1536" }),
       sentSettings(studio.get("minimax/h3-image-developer/edit")!.fields, { size: LIKE_PICTURE }, { w: 1080, h: 1920 }, "image").settings.size,
-    ], [["size"], { size: "1088*1440" }, { size: "3552*4736" }, { size: "1536*2048" }, { size: "2720*1536" }, "3072*5472"]);
+    ], [true, { size: "1088*1440" }, { size: "3552*4736" }, { size: "1536*2048" }, { size: "2720*1536" }, "3072*5472"]);
     check("FM1 the Playground's field is untouched (studioFieldsOf only in the Studio); a video model's fields as they are", [raw("qwen-image-3.0/edit").kind, raw("qwen-image-3.0/edit").options ?? null, studioFieldsOf("x/v", [raw("qwen-image-3.0/edit")], "video")[0].options ?? null], ["text", null, null]);
     // ── FM2: Wan 2.7 / 2.7 Pro image-edit always offer the format tiles + 1K / 2K, sent as "W*H" (verified on Atlas 2026-11-30) ──
     const wanRaw = (id: string) => normalizeSchema(snap.models.find((e) => e.id === id)!, JSON.parse(readFileSync(`${dir}/${id.replaceAll("/", "-")}.json`, "utf8"))).fields;
@@ -525,7 +526,7 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
         if (!["1K", "2K"].includes(l.label)) wanBad.push(`${id} ${o.value}: ${l.label}`);
         if (ratioOf(Number(m[1]), Number(m[2])) === "3:4") (wan34[id] ??= []).push(`${l.label} ${o.value}`);
       }
-      const sent = studioAuto(fields, sentSettings(fields, {}, null, "image").settings, "image");
+      const sent = sentSettings(fields, studioStarts(fields, "image"), null, "image").settings;
       if (sent.size !== f.options?.[0]?.value) wanBad.push(`${id}: sent ${String(sent.size)}`);
     }
     check("FM2 Wan 2.7 / 2.7 Pro image-edit: tiles + 1K/2K always, every W*H inside 768²–2048², ×16; unset sends 3:4 2K; the Playground keeps 1K / 2K", [wanBad, wan34], [[], {
