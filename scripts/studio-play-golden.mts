@@ -425,7 +425,7 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
     const r = studioOf(id);
     const panel = panelOf({ fields, kind }, initialValues(fields));
     const media = new Set(panel.media.map((g) => g.field.name));
-    for (const f of fields) if (!f.hidden && f !== panel.prompt && !media.has(f.name) && !r.shown.includes(f.name)) bad.push(`${id} ${f.name}`);
+    for (const f of fields) if (!f.hidden && f !== panel.prompt && !media.has(f.name) && f.options?.length !== 1 && !r.shown.includes(f.name)) bad.push(`${id} ${f.name}`);
     if ("error" in r.body) { ruleBad.push(`${id}: ${String(r.body.error)}`); continue; }
     for (const f of fields.filter((x) => !x.hidden)) {
       const v = r.body[f.name];

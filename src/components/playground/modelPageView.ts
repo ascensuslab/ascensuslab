@@ -20,7 +20,7 @@ import type { CatalogModel, FieldSpec, ModelEstimate, PriceRow } from "@/lib/mod
 import { readRunParams } from "@/lib/models/types";
 import { workflowRunOf, type Job } from "@/lib/jobs";
 import { offeredSizeField, offeredSizeValue, type SizeMode } from "@/lib/models/sizeClass";
-import { fmtCost, fmtRate, mediaKindOf, optionDetail, optionLabel, optionTitle, visibleFields, controlOf, type FieldValue, type FormValues } from "@/components/models/modelsView";
+import { SEG_MAX, fmtCost, fmtRate, mediaKindOf, optionDetail, optionLabel, optionTitle, visibleFields, controlOf, type FieldValue, type FormValues } from "@/components/models/modelsView";
 import { runShortId } from "@/lib/displayIds";
 
 // ── the copy ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -115,7 +115,8 @@ export type SettingRow = {
   /** AD1 (the Studio only): a range Duration's Auto button — the reference video's length (lib/studio/play.ts) */
   auto?: { on: boolean; seconds: number | null };
 };
-export type Panel = { prompt: FieldSpec | null; media: MediaGroup[]; settings: SettingRow[]; seed: FieldSpec | null };
+/** `fixed` = the settings with one value only (nothing to choose: not drawn, still sent as that value) */
+export type Panel = { prompt: FieldSpec | null; media: MediaGroup[]; settings: SettingRow[]; seed: FieldSpec | null; fixed: FieldSpec[] };
 
 const isPromptName = (n: string) => /^(prompt|text|user)$/i.test(n);
 /** the Prompt box: the model's `prompt` (or `text`, a voice model's; `user`, a chat model's user message), else its
@@ -124,7 +125,22 @@ export function promptFieldOf(fields: readonly FieldSpec[]): FieldSpec | null {
   const vis = visibleFields(fields);
   return vis.find((f) => controlOf(f) === "textarea" && isPromptName(f.name)) ?? vis.find((f) => controlOf(f) === "textarea") ?? null;
 }
-const isSeed = (f: FieldSpec) => /^seed$/i.test(f.name) && (f.kind === "integer" || f.kind === "number");
+const isSeed = (f: FieldSpec) => /^seed$/i.test(f.name) && (f.kind === "integer" || f.kind === "number" || f.kind === "slider");
+/** most numbers a whole-number range draws as a choice (a segment up to SEG_MAX, a menu above) */
+const CHOICE_MAX = 10;
+/** a setting with a single value (one option): nothing to pick */
+const isFixed = (f: FieldSpec) => f.options?.length === 1;
+/** AP2: a whole-number range of a few steps (n 1–4, a count): its numbers as options, so it draws as a segmented choice
+ *  like any short list — not a slider. Any other field is returned as it is. Pure. */
+export function asChoice(f: FieldSpec): FieldSpec {
+  if ((f.kind !== "slider" && f.kind !== "integer") || f.options?.length || !isRange(f)) return f;
+  const step = f.step && f.step > 0 ? f.step : 1;
+  if (!Number.isInteger(f.min) || !Number.isInteger(step)) return f;
+  const n = Math.floor((f.max - f.min) / step) + 1;
+  if (n > CHOICE_MAX) return f;
+  const options = Array.from({ length: n }, (_, i) => ({ value: f.min + i * step, label: String(f.min + i * step) }));
+  return { ...f, kind: "select", options };
+}
 const isMedia = (f: FieldSpec) => f.kind === "upload" || f.kind === "uploads";
 /** a mixed list (Wan's refers[{ url, type }]: images, videos and sounds in one list) */
 const isMixed = (f: FieldSpec) => f.kind === "uploads" && (f.accept === "any" || !f.accept) && !!f.itemObject?.typeKey;
@@ -206,7 +222,8 @@ export function panelOf(model: Pick<CatalogModel, "fields"> & { kind?: string | 
     media.push({ key: f.name, field: f, label: groupLabel(f.label), kind, many, items, count, full, accept: ACCEPT[kind] });
   }
   const rest = vis.filter((f) => f !== prompt && f !== seed && !isMedia(f));
-  const ordered = [...rest.filter((f) => !f.advanced), ...rest.filter((f) => f.advanced)];
+  const fixed = rest.filter(isFixed);
+  const ordered = [...rest.filter((f) => !f.advanced), ...rest.filter((f) => f.advanced)].filter((f) => !isFixed(f)).map(asChoice);
   const settings: SettingRow[] = ordered.map((f) => {
     const offered = offeredSizeField(f, model.kind, mode); // SZ1b / SZ1c: a segment or a menu by the options offered
     const ctl = controlOf(offered);
@@ -229,7 +246,7 @@ export function panelOf(model: Pick<CatalogModel, "fields"> & { kind?: string | 
     const smart = f.name === "duration" && (f.options ?? []).some((o) => o.value === -1);
     return { field: f, label: settingLabel(f), hint: smart ? SMART_HINT : "", control, options: segOptions };
   });
-  return { prompt, media, settings, seed };
+  return { prompt, media, settings, seed, fixed };
 }
 
 /** a numeric field with a finite range a slider can span (min < max) */

@@ -19,7 +19,7 @@ export function buildStudioInputs(fields: readonly FieldSpec[], prompt: string, 
   const b = buildInputs(fields, { prompt, settings: {} }, media, null);
   if (!b.ok) return b;
   const panel = panelOf({ fields: [...fields] }, settings);
-  const own = [...panel.settings.map((r) => r.field), ...(panel.seed ? [panel.seed] : [])];
+  const own = [...panel.settings.map((r) => r.field), ...panel.fixed, ...(panel.seed ? [panel.seed] : [])];
   // the model's defaults sent as the Playground sends them (its form starts from them), then what was set here
   const { inputs, bad } = inputsOf(own, { ...initialValues(own), ...studioDefaults(own), ...settings });
   const k = Object.keys(bad)[0];
