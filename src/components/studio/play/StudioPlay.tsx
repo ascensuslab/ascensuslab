@@ -1789,7 +1789,21 @@ function StudioPage({ studio, videoModels }: StudioProps) {
         />
       </div>
       {/* one lightbox: the references' (lb) or the output's (lbOut, LB1) */}
-      <Lightbox items={lbOut ? outItems : lbItems} openKey={lbOut ?? lb} onOpen={lbOut ? setLbOut : setLb} />
+      {/* OC1: in the Image Studio, Open in Carousel switches this page's engine in place (the link would land on this page) */}
+      <Lightbox
+        items={lbOut ? outItems : lbItems}
+        openKey={lbOut ?? lb}
+        onOpen={lbOut ? setLbOut : setLb}
+        onCarousel={
+          studio === "image"
+            ? (url) => {
+                setLbOut(null);
+                setLb(null);
+                carousel.take({ url, kind: "image", label: "Her picture", from: "Handed over" });
+              }
+            : undefined
+        }
+      />
       {picked && compareItems.length > 0 ? <CompareLightbox items={compareItems} onClose={() => setComparing(false)} /> : null}
       {vswap.asking ? <KeyframeQueue ask={vswap.asking} onClose={vswap.closeAsk} /> : null}
     </div>

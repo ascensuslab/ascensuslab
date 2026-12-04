@@ -27,6 +27,7 @@ import PhoneLightbox from "@/components/lightbox/PhoneLightbox";
 import ComparePair from "@/components/lightbox/ComparePair";
 import RefSwitch from "@/components/lightbox/RefSwitch";
 import CompareGrid from "@/components/lightbox/CompareGrid";
+import OpenCarousel from "@/components/lightbox/OpenCarousel";
 import { CMP_COPY, I_COMPARE } from "@/components/lightbox/compareModel";
 import { posterUrlOf } from "@/lib/poster";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -43,6 +44,7 @@ import { SLOT_COPY } from "@/components/characters/slotsModel";
 import {
   COPIED_MS,
   LB_COPY,
+  carouselPhotoOf,
   clockOf,
   compareHeightOf,
   compareOnOf,
@@ -242,6 +244,7 @@ export default function Lightbox({
   originalOpen = false,
   actions,
   compare,
+  onCarousel,
 }: {
   /** the page's outputs in its own order and filters (finished ones) */
   items: readonly LbItem[];
@@ -263,6 +266,8 @@ export default function Lightbox({
   actions?: (item: LbItem) => ReactNode;
   /** Compare's mode (see LbCompare); absent = the plain Lightbox */
   compare?: LbCompare;
+  /** OC1: the page takes "Open in Carousel" itself (the Image Studio: its engine switched in place); absent = a link */
+  onCarousel?: (url: string) => void;
 }) {
   const phone = useIsPhone();
   const index = openKey ? items.findIndex((x) => x.key === openKey) : -1;
@@ -449,6 +454,7 @@ export default function Lightbox({
 
   if (!item) return null;
   const startAt = handoff && handoff.key === item.key ? handoff.t : 0;
+  const carousel = carouselPhotoOf(item, variant);
   if (phone && !gridOn)
     return (
       <PhoneLightbox
@@ -470,6 +476,8 @@ export default function Lightbox({
         original={origWanted}
         onOriginal={setOrigWanted}
         rootRef={setRoot}
+        carousel={carousel}
+        onCarousel={onCarousel}
       />
     );
   const many = items.length > 1;
@@ -739,6 +747,8 @@ export default function Lightbox({
               <span className="mk-man-hint">{item.studio.hint}</span>
             </>
           )}
+          {/* OC1: Open in Carousel — this picture as her picture; nothing spent */}
+          {carousel && <OpenCarousel url={carousel} onCarousel={onCarousel} />}
           <button type="button" className="row" onClick={copy} data-copy>
             <Svg size={14} d={I_COPY} />
             {copied === item.key ? LB_COPY.copied : LB_COPY.copy}
