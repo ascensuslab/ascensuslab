@@ -29,6 +29,8 @@ export type Sessions = {
   pick: (id: string) => void;
   add: () => void;
   rename: (id: string, name: string) => void;
+  /** CL1: every try made so far leaves the session, whatever its state (the runs stay in History) */
+  clear: (id: string) => void;
   /** the grouping only; the last one stays */
   remove: (id: string) => void;
 };
@@ -101,6 +103,18 @@ export function useSessions(studio: StudioKind, who: string): Sessions {
         failed("Not renamed")(e);
       });
   }, [list]);
+  const clear = useCallback((id: string) => {
+    const before = list?.find((s) => s.id === id);
+    if (!before) return;
+    setList((l) => (l ?? []).map((s) => (s.id === id ? { ...s, cleared: Date.now() } : s)));
+    toast({ kind: "ok", title: SESSION_WORDS.cleared, detail: SESSION_WORDS.clearLine });
+    saved(id)
+      .then((on): Promise<unknown> | null => (on ? call<{ session: StudioSession }>("/api/studio/sessions", { method: "PATCH", body: JSON.stringify({ id, clear: true }) }) : null))
+      .catch((e: unknown) => {
+        setList((l) => (l ?? []).map((s) => (s.id === id ? { ...s, cleared: before.cleared } : s)));
+        failed("Not cleared")(e);
+      });
+  }, [list]);
   const remove = useCallback(
     (id: string) => {
       if (!list || list.length < 2) return;
@@ -120,6 +134,6 @@ export function useSessions(studio: StudioKind, who: string): Sessions {
     },
     [list, open?.id, pick],
   );
-  const filter = useMemo<SessionFilter | null>(() => (open ? { id: open.id, earlier: open.earlier } : null), [open]);
-  return { list, open, filter, pick, add, rename, remove };
+  const filter = useMemo<SessionFilter | null>(() => (open ? { id: open.id, earlier: open.earlier, cleared: open.cleared } : null), [open]);
+  return { list, open, filter, pick, add, rename, clear, remove };
 }

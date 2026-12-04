@@ -11,6 +11,7 @@
 // CB1 run (the same model WITH a swap stamp: one Character swap per slide) reads as the Character swap try it is.
 // SS1 (2026-12-02): one session's tries — the runs stamped with it (the first session: + the ones from before sessions);
 // a try sent on this visit belongs to the session open when it was sent; nothing is read until the sessions are.
+// CL1 (2026-12-04): a cleared session reads only the runs made after its clear, whatever their state.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -66,6 +67,8 @@ async function selectTries(page: TriesPage, before: string | null, session: Sess
     .not("params->studio", "is", null)
     .is("parent_run_id", null);
   if (before) q = q.lt("created_at", before);
+  // CL1: a cleared session shows only what was made after (every state: failed, cancelled, running alike)
+  if (session?.cleared !== undefined) q = q.gt("created_at", new Date(session.cleared).toISOString());
   // CSW3: the tools' runs (this morning's helper stamp, page "helper") are tries of the Studio too
   const pages = page === "edit" ? ["params->studio->>page.eq.edit"] : ["params->studio->>page.is.null", "params->studio->>page.eq.helper"];
   const { data, error } = await q
@@ -102,29 +105,30 @@ export function useStudioRuns(page: TriesPage, session: SessionFilter | null | "
   const filter = waiting ? null : session;
   const sid = filter?.id ?? null;
   const earlier = filter?.earlier ?? false;
-  const key = waiting ? null : `${page}:${sid ?? "all"}`;
+  const cleared = filter?.cleared;
+  const key = waiting ? null : `${page}:${sid ?? "all"}:${cleared ?? ""}`;
   const mineGot = got && got.key === key ? got : null;
   const read = useMemo(() => mineGot?.tries ?? [], [mineGot]);
   const loaded = !!mineGot;
   useEffect(() => {
     if (!key) return;
     let live = true;
-    selectTries(page, null, sid ? { id: sid, earlier } : null)
+    selectTries(page, null, sid ? { id: sid, earlier, cleared } : null)
       .then((p) => live && setGot({ key, ...p }))
       .catch(() => live && setGot({ key, tries: [], oldest: null, full: false }));
     return () => {
       live = false;
     };
-  }, [key, page, sid, earlier]);
+  }, [key, page, sid, earlier, cleared]);
   const older = useCallback(() => {
     if (reading || !key || !mineGot?.full || !mineGot.oldest) return;
     const from = mineGot.oldest;
     setReading(true);
-    selectTries(page, from, sid ? { id: sid, earlier } : null)
+    selectTries(page, from, sid ? { id: sid, earlier, cleared } : null)
       .then((p) => setGot((g) => (g && g.key === key ? { key, tries: [...g.tries, ...p.tries], oldest: p.oldest ?? from, full: p.full } : g)))
       .catch(() => {})
       .finally(() => setReading(false));
-  }, [page, reading, key, mineGot, sid, earlier]);
+  }, [page, reading, key, mineGot, sid, earlier, cleared]);
   /** a try sent now belongs to the session open (a run opened by its id is shown in it for this visit); `at` = now
    *  unless given (stamped here, at the press, never during render) */
   const add = useCallback((t: NewTry) => {
@@ -135,7 +139,7 @@ export function useStudioRuns(page: TriesPage, session: SessionFilter | null | "
   const drop = useCallback((id: string) => setLocal((l) => l.filter((t) => t.id !== id)), []);
   const tries = useMemo(() => {
     const seen = new Set<string>();
-    const mine = filter ? local.filter((t) => inSession(t.session, filter)) : local;
+    const mine = filter ? local.filter((t) => inSession(t, filter)) : local;
     return [...mine, ...read].filter((t) => (seen.has(t.id) ? false : (seen.add(t.id), true))).sort((a, b) => b.at - a.at);
   }, [local, read, filter]);
   return { tries, loaded, add, drop, more: !!mineGot?.full, reading, older };

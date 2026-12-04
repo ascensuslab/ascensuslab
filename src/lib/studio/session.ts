@@ -16,9 +16,11 @@ export type StudioSession = {
   /** the first session: it also holds the tries from before sessions */
   earlier: boolean;
   at: number;
+  /** CL1: when its tries were last cleared (ms): every try made by then is out of it, whatever its state; absent = never */
+  cleared?: number;
 };
-/** what the strip reads: one session's tries */
-export type SessionFilter = { id: string; earlier: boolean };
+/** what the strip reads: one session's tries (made after `cleared`, when it was cleared) */
+export type SessionFilter = { id: string; earlier: boolean; cleared?: number };
 
 export const SESSION_LIMITS = { count: 60, name: 40 } as const;
 export const SESSION_WORDS = {
@@ -32,6 +34,10 @@ export const SESSION_WORDS = {
   deleteAsk: (name: string) => `Delete “${name}”?`,
   deleteLine: "Only the grouping goes. Its tries stay in History and All generations.",
   lastStays: "The last session stays",
+  /** CL1: the ⋯ menu's Clear asks first */
+  clearAsk: (name: string) => `Clear “${name}”?`,
+  clearLine: "Every try leaves this session, failed, cancelled or still running too. They stay in History and All generations.",
+  cleared: "Session cleared",
 } as const;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -42,8 +48,10 @@ export const sessionOfStamp = (studio: unknown): string | null => {
   const s = studio && typeof studio === "object" ? (studio as { session?: unknown }).session : null;
   return isSessionId(s) ? s.toLowerCase() : null;
 };
-/** whether a try with this session belongs in the session shown (no session = from before sessions: the first one). Pure. */
-export const inSession = (tried: string | null | undefined, f: SessionFilter): boolean => (tried ? tried === f.id : f.earlier);
+/** whether a try belongs in the session shown: its session (none = from before sessions: the first one), made after the
+ *  session was last cleared (CL1). Pure. */
+export const inSession = (t: { session?: string | null; at: number }, f: SessionFilter): boolean =>
+  (t.session ? t.session === f.id : f.earlier) && (f.cleared === undefined || t.at > f.cleared);
 
 /** the next default name: the lowest "Session N" not in use (the owner, 12-02: "the least possible number"). Pure. */
 export function nextSessionName(list: readonly { name: string }[]): string {

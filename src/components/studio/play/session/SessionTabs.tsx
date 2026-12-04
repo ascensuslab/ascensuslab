@@ -1,7 +1,8 @@
 "use client";
 
 // The sessions in Your tries' header (SS1, 2026-12-02; SS3, 2026-12-03 in the site's look): a filter chip each (the
-// open one black), + starts a new one (a clean slate), ⋯ holds the open one's Rename and Delete — Delete asks first; only
+// open one black), + starts a new one (a clean slate), ⋯ holds the open one's Rename, Clear (every try out of it, whatever
+// its state) and Delete — both ask first; only
 // the grouping goes, its tries stay in History and All generations; the last session stays. A double-click on a chip
 // renames it too. The sessions are the account's: everyone on it sees, renames and deletes the same ones. While picking
 // (`only`) the open one stands alone — a switch would end the picking — so the set bar has the room.
@@ -16,7 +17,7 @@ export default function SessionTabs({ s, only = false }: { s: Sessions; only?: b
   const [editing, setEditing] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [menu, setMenu] = useState(false);
-  const [sure, setSure] = useState(false);
+  const [sure, setSure] = useState<"clear" | "delete" | null>(null);
   const row = useRef<HTMLDivElement>(null);
   const more = useRef<HTMLButtonElement>(null);
   const openId = s.open?.id ?? null;
@@ -87,10 +88,10 @@ export default function SessionTabs({ s, only = false }: { s: Sessions; only?: b
             className="st-sessic"
             aria-haspopup="menu"
             aria-expanded={menu}
-            aria-label={`${open.name}: rename or delete`}
-            title="Rename or delete this session"
+            aria-label={`${open.name}: rename, clear or delete`}
+            title="Rename, clear or delete this session"
             onClick={() => {
-              setSure(false);
+              setSure(null);
               setMenu((m) => !m);
             }}
           >
@@ -98,9 +99,9 @@ export default function SessionTabs({ s, only = false }: { s: Sessions; only?: b
           </button>
           <AnchoredPop anchor={more} open={menu} onClose={() => setMenu(false)} className="bp-menu st-sessmenu" label={open.name}>
             {sure ? (
-              <div className="st-sesssure" role="alertdialog" aria-label={SESSION_WORDS.deleteAsk(open.name)}>
-                <span className="q">{SESSION_WORDS.deleteAsk(open.name)}</span>
-                <span className="w">{SESSION_WORDS.deleteLine}</span>
+              <div className="st-sesssure" role="alertdialog" aria-label={sure === "clear" ? SESSION_WORDS.clearAsk(open.name) : SESSION_WORDS.deleteAsk(open.name)}>
+                <span className="q">{sure === "clear" ? SESSION_WORDS.clearAsk(open.name) : SESSION_WORDS.deleteAsk(open.name)}</span>
+                <span className="w">{sure === "clear" ? SESSION_WORDS.clearLine : SESSION_WORDS.deleteLine}</span>
                 <span className="b">
                   <button
                     type="button"
@@ -108,12 +109,13 @@ export default function SessionTabs({ s, only = false }: { s: Sessions; only?: b
                     autoFocus
                     onClick={() => {
                       setMenu(false);
-                      s.remove(open.id);
+                      if (sure === "clear") s.clear(open.id);
+                      else s.remove(open.id);
                     }}
                   >
-                    Delete
+                    {sure === "clear" ? "Clear" : "Delete"}
                   </button>
-                  <button type="button" onClick={() => setSure(false)}>
+                  <button type="button" onClick={() => setSure(null)}>
                     Cancel
                   </button>
                 </span>
@@ -130,7 +132,10 @@ export default function SessionTabs({ s, only = false }: { s: Sessions; only?: b
                 >
                   <span className="v">Rename</span>
                 </button>
-                <button type="button" role="menuitem" disabled={!deletable} onClick={() => setSure(true)} title={deletable ? undefined : SESSION_WORDS.lastStays}>
+                <button type="button" role="menuitem" onClick={() => setSure("clear")}>
+                  <span className="v">Clear</span>
+                </button>
+                <button type="button" role="menuitem" disabled={!deletable} onClick={() => setSure("delete")} title={deletable ? undefined : SESSION_WORDS.lastStays}>
                   <span className="v">Delete</span>
                 </button>
               </>
