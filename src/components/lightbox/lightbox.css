@@ -319,3 +319,8 @@
   .lb-root .lb-top{gap:4px;padding:0 4px 0 12px}
   .lbc-grid{padding:8px}
 }
+/* PZ1: the picture's own zoom (ZoomImage) — the box clips it; zoomed in, it is dragged */
+.lb-zoom{position:absolute;inset:0;overflow:hidden;touch-action:none}
+.lb-zoom.on{cursor:grab}
+.lb-zoom.on:active{cursor:grabbing}
+.lb-zoom.on .lb-img{will-change:transform}

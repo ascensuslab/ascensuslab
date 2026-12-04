@@ -28,6 +28,7 @@ import ComparePair from "@/components/lightbox/ComparePair";
 import RefSwitch from "@/components/lightbox/RefSwitch";
 import CompareGrid from "@/components/lightbox/CompareGrid";
 import OpenCarousel from "@/components/lightbox/OpenCarousel";
+import ZoomImage from "@/components/lightbox/ZoomImage";
 import { CMP_COPY, I_COMPARE } from "@/components/lightbox/compareModel";
 import { posterUrlOf } from "@/lib/poster";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -619,9 +620,8 @@ export default function Lightbox({
                 <Player key={item.key} item={item} startAt={startAt} />
               ) : (
                 // the original picture (never a thumb — originals are sacred; the raw one when Raw is on; a reference's no-background
-                // copy until Original is asked for)
-                // eslint-disable-next-line @next/next/no-img-element
-                <img key={item.key} src={rf ? stage.url : view.url} alt="" className="lb-img" draggable={false} />
+                // copy until Original is asked for); a pinch over it zooms it alone (PZ1)
+                <ZoomImage key={item.key} src={rf ? stage.url : view.url} className="lb-img" />
               )}
             </div>
           )}

@@ -28,3 +28,15 @@ we know quality".
 - The Studio's output Lightbox (a plain model's tries, `outputLightbox.plainTryItems`): the settings under Model, from
   the run's inputs the page already reads for the side panel (`usedBy`).
 - Not covered: Character swap / Carousel / tool steps (their steps already name the model per step), History's own rows.
+
+## PZ1 · a pinch over the Lightbox picture zooms the picture, not the page (same PR)
+
+**Asked (Bartolic, 12-04 11:41Z):** "if the mouse cursor is inside the image, only the image should be zoomed in. It
+shouldn't use the operating system default to zoom".
+
+- `components/lightbox/ZoomImage.tsx` (the desktop stage's picture) + `zoomModel.ts` (pure): a trackpad pinch (ctrl +
+  wheel in Chrome / Firefox, gesture events in Safari) or ctrl + wheel over the picture zooms it 1×–8× around the cursor
+  with a non-passive listener (preventDefault = no page zoom). Zoomed in: drag or a two-finger scroll moves it, a double
+  click shows it whole; each picture opens whole. Outside the picture the browser zooms as usual. Videos and the phone
+  Lightbox unchanged.
+- `slots-lightbox` golden repinned (4 checks): the stage's `<img>` now sits in `<div class="lb-zoom">`.
