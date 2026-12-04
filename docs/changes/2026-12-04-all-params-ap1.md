@@ -27,3 +27,12 @@ quality + complexity shown, start max / high; a picked value is sent as picked).
 
 **Gates.** tsc 0 · eslint 0 errors on the touched files · studio:play-golden 139/139 (run with a .css stub; it crashes
 on a CSS import on main too) · size:golden 37/37 · wan:golden green. No logged-in walk (no env in the cloud container).
+
+## AP2 · The rows drawn sensibly (same day, the owner: "the parameters look completely wrong" · "this is issue on all models")
+- A whole-number range of up to 10 steps (N 1–4, GPT Image's N 1–10) is a choice (segments up to 5, else a menu), not a
+  slider (`asChoice` in `modelPageView.ts`).
+- A setting with one value only (Qwen's Prompt extend mode "direct") is not drawn; it is still sent (`Panel.fixed`).
+- The Seed is always the Seed row (Random box + dice), also when the schema gives it a range (Qwen's 0–max slider).
+- The Studio's label column is 88px and wraps (no label under its control); the Seed's box and dice on one line.
+Playground: the same three rules apply (shared `panelOf`). Checked by rendering the rows of Qwen 3.0, GPT Image 2.6,
+Nano Banana 2.1 and Wan 3.0 with the Studio's CSS (headless Chrome).

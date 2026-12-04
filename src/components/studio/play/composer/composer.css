@@ -115,8 +115,11 @@
 .cp-tplrow .st-tplbtn .v{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cp-tplrow .st-tplbtn svg{margin-left:auto;flex:none}
 .cp-sets{display:flex;flex-direction:column;gap:8px}
-.cp-sets .pg-row{min-height:28px;margin:0;padding:0;display:grid;grid-template-columns:64px minmax(0,1fr);align-items:center;gap:8px;box-shadow:none}
-.cp-sets .pg-row>.l,.cp-sets .pg-row>.lb .l{font-size:12.5px;font-weight:400;color:var(--m-mute);white-space:nowrap}
+.cp-sets .pg-row{min-height:28px;margin:0;padding:0;display:grid;grid-template-columns:88px minmax(0,1fr);align-items:center;gap:8px;box-shadow:none}
+.cp-sets .pg-row>.l,.cp-sets .pg-row>.lb .l{font-size:12.5px;font-weight:400;line-height:1.25;color:var(--m-mute);white-space:normal;overflow-wrap:anywhere}
+/* AP2: the Seed = its label, the number box (empty = Random) and the dice on one line */
+.cp-sets .pg-row.seed{grid-template-columns:88px minmax(0,1fr) auto}
+.cp-sets .pg-row.seed .pg-seedbox{width:100%;box-sizing:border-box}
 .cp-sets .pg-row>.lb .h{display:none}
 .cp-sets .pg-seg,.cp-sets .bp-seg{width:100%}
 .cp-sets .pg-seg button,.cp-sets .bp-seg button{flex:1;min-width:0}
@@ -126,7 +129,7 @@
   .cp-pbox{max-height:28dvh;font-size:16px}
   .cp-place{font-size:12.5px}
 }
-.cp-sets .pg-row>.l,.cp-sets .st-shapesize .l{font-size:12.5px;font-weight:400;color:var(--m-mute);white-space:nowrap}
+.cp-sets .st-shapesize .l{font-size:12.5px;font-weight:400;color:var(--m-mute);white-space:nowrap}
 /* the shape: one segmented row (wrapping when a model offers many); its size row under it, the same anatomy */
 .cp-sets .pg-row.block{display:grid;padding:0;gap:6px 8px}
 .cp-sets .st-shape{display:contents}
@@ -138,7 +141,7 @@
 .cp-sets .st-shapes .lb{font-size:12px;font-weight:500;white-space:nowrap;line-height:24px}
 .cp-sets .st-shapes button.on .lb{font-weight:600}
 .cp-sets .st-shapenote{grid-column:2;margin:-2px 0 0;font-size:11px}
-.cp-sets .st-shapesize{grid-column:1 / -1;margin:2px 0 0;display:grid;grid-template-columns:64px minmax(0,1fr);gap:8px;align-items:center}
+.cp-sets .st-shapesize{grid-column:1 / -1;margin:2px 0 0;display:grid;grid-template-columns:88px minmax(0,1fr);gap:8px;align-items:center}
 /* a menu setting (Duration's "Auto · 8 s", a model's long option list): its button as wide as the row */
 .cp-sets .pg-mbtn{width:100%;max-width:none;height:28px;box-sizing:border-box;padding:0 8px 0 10px;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--m-edge-2);
   font-size:12px;display:flex;align-items:center;justify-content:space-between;gap:6px}
