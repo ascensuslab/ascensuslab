@@ -28,6 +28,7 @@ import { putBytesToR2 } from "@/lib/r2";
 import { ownStoragePathError } from "@/lib/upscaleStart";
 import { roomDepthPng } from "@/lib/characterSwap/roomDepthFile";
 import { gridCrops } from "@/lib/carousel/grid";
+import { writePanelRows } from "@/lib/workflows/nodes/splitRows";
 import {
   DEMUXER, MAX_CLIP_BYTES, MAX_PICTURE_BYTES, WanMediaError, clipKind, downloadOwnMedia, dropTempDir, makeTempDir, probeClip, runFfmpeg,
 } from "@/lib/wan/media";
@@ -215,6 +216,8 @@ export const mediaNode: NodeDef = {
           }
         }
         if (!size) throw new WanMediaError("No grid was made.");
+        // GS1: each panel a generations row of its own (All generations shows a grid's slides)
+        await writePanelRows(ctx, grids, urls, size);
         return { ok: true, outputs: { url: urls.find((u) => u) ?? null, urls, seconds: null, width: size.width, height: size.height } };
       }
       if (op === "maskcut") {
