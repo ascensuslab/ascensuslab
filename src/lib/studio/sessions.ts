@@ -7,6 +7,7 @@
 //   createSession(admin, account, studio, name?, id?) → the new session (name left out = the lowest free "Session N";
 //       id = the page's own, so its tab shows at once and the save goes on behind it)
 //   renameSession(admin, account, id, name)         → the session renamed, else null
+//   clearSession(admin, account, id)               → the session with every try made so far out of it (values.cleared = now), else null
 //   deleteSession(admin, account, id)               → whether one went (the page keeps one: the last has no ×)
 
 import { randomUUID } from "node:crypto";
@@ -23,13 +24,14 @@ export class SessionRefusal extends Error {
   }
 }
 
-type Row = { id: string; name: string; values: { studio?: unknown; earlier?: unknown } | null; created_at: string };
+type Row = { id: string; name: string; values: { studio?: unknown; earlier?: unknown; cleared?: unknown } | null; created_at: string };
 const view = (r: Row): StudioSession => ({
   id: r.id,
   name: r.name,
   studio: r.values?.studio === "video" ? "video" : "image",
   earlier: r.values?.earlier === true,
   at: Date.parse(r.created_at) || 0,
+  ...(typeof r.values?.cleared === "number" ? { cleared: r.values.cleared } : {}),
 });
 const dbError = (what: string, e: { message: string } | null) => new Error(`${what}: ${e?.message ?? "no answer"}`);
 export const readStudioKind = (v: unknown): StudioKind | null => (v === "image" || v === "video" ? v : null);
@@ -85,6 +87,25 @@ export async function renameSession(admin: SupabaseClient, account: string, id: 
     .eq("workflow_slug", SESSION_SLUG)
     .select(COLUMNS);
   if (error) throw dbError("studio session rename", error);
+  const rows = (data ?? []) as Row[];
+  return rows.length === 1 ? view(rows[0]) : null;
+}
+
+/** CL1: Clear — every try made so far leaves the session, whatever its state (failed, cancelled, running, done); the runs
+ *  and pictures stay in History / All generations. Kept as a time on the session, so a reload shows it cleared too. */
+export async function clearSession(admin: SupabaseClient, account: string, id: unknown): Promise<StudioSession | null> {
+  if (!isSessionId(id)) return null;
+  const where = { id: id.toLowerCase(), user_id: account, workflow_slug: SESSION_SLUG };
+  const { data: found, error: readError } = await admin.from("workflow_presets").select(COLUMNS).match(where).maybeSingle();
+  if (readError) throw dbError("studio session clear", readError);
+  if (!found) return null;
+  const row = found as Row;
+  const { data, error } = await admin
+    .from("workflow_presets")
+    .update({ values: { ...(row.values ?? {}), cleared: Date.now() }, updated_at: new Date().toISOString() })
+    .match(where)
+    .select(COLUMNS);
+  if (error) throw dbError("studio session clear", error);
   const rows = (data ?? []) as Row[];
   return rows.length === 1 ? view(rows[0]) : null;
 }

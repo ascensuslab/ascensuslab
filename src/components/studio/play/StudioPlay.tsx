@@ -855,7 +855,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const list = useMemo(
     () =>
       tilesOf(
-        [...runs.tries, ...[...tools.frameTries, ...tools.draw.tries].filter((t) => !sf || inSession(t.session, sf)).map((t) => ({ ...t, by: team.actor.id }))]
+        [...runs.tries, ...[...tools.frameTries, ...tools.draw.tries].filter((t) => !sf || inSession(t, sf)).map((t) => ({ ...t, by: team.actor.id }))]
           .sort((a, b) => b.at - a.at)
           .filter((t) => studioKindOf(t.model, vids) === studio),
       ),
