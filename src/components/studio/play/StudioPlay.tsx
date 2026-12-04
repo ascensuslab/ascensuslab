@@ -1074,6 +1074,11 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     const r = usedBy[id];
     return r && r !== "none" ? openedDraft({ ...r.view, model, characterId: null }, newDraft()) : null;
   };
+  // GP1: a try's run inputs as sent (its settings for the lightbox's Info)
+  const inputsOf = (id: string): unknown => {
+    const r = usedBy[id];
+    return r && r !== "none" ? r.view.inputs : null;
+  };
   const herNameOf = (id: unknown) => characters?.find((c) => c.id === id)?.name ?? null;
   let outItems: LbItem[] = [];
   if (lbOut && shown) {
@@ -1123,6 +1128,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
             at: t.at,
             template: t.template?.name ?? null,
             prompt: mine?.prompt ?? null,
+            inputs: inputsOf(t.id),
             sources: pics.map((p, i) => ({ url: p.url, video: p.kind === "video", label: p.label, from: p.from, ...(i === at ? { original: true } : {}) })),
           }];
         }),

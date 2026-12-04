@@ -14,3 +14,17 @@ for a picture of ours. It opens the Image Studio's Carousel engine with that pic
   `onCarousel`: the lightbox closes and `useCarousel.take` switches the engine in place, as "Use in Carousel" does.
 - Files: `components/lightbox/OpenCarousel.tsx` (the row), `Lightbox.tsx` / `PhoneLightbox.tsx` (the `carousel` /
   `onCarousel` props), `lightboxModel.ts` (`carouselPhotoOf`, `LB_COPY.openCarousel` / `carouselHint`), `StudioPlay.tsx`.
+
+## GP1 · the model and its settings in the Lightbox's Info (same PR)
+
+**Asked (Bartolic, 12-04 11:12Z):** "also in lightbox if image has been generated show the parameters and model used so
+we know quality".
+
+- `lib/models/settingRows.ts` (pure): a run's inputs → one Info row per plain setting, in the order sent (Quality, Size,
+  Resolution, Aspect ratio, Seed, …); the prompt, pictures / URLs / lists / objects and request plumbing left out; a
+  long text cut with the whole in the tip.
+- All generations (and every page on `feed/feedItems.ts infoOf`): a **Model** row (the run's model name, its id in the
+  tip) + the settings from `params.run.sent` (what the provider got), else `params.run.inputs`.
+- The Studio's output Lightbox (a plain model's tries, `outputLightbox.plainTryItems`): the settings under Model, from
+  the run's inputs the page already reads for the side panel (`usedBy`).
+- Not covered: Character swap / Carousel / tool steps (their steps already name the model per step), History's own rows.
