@@ -30,7 +30,7 @@ import { modelLabel } from "@/lib/blueprints";
 import { mediaFieldsOf, placeMedia } from "@/lib/blueprints/model";
 import { initialValues, type FieldValue } from "@/components/models/modelsView";
 import { panelOf } from "@/components/playground/modelPageView";
-import { Setting } from "@/components/playground/InputsPanel";
+import { SeedSetting, Setting } from "@/components/playground/InputsPanel";
 import { characterAvatar, fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
 import { readModelInfo } from "@/lib/models/readInfo";
 import type { FieldSpec, ModelInfoAnswer } from "@/lib/models/types";
@@ -39,7 +39,7 @@ import { draftOfGeneration, genRunOf, genShapeOf } from "@/lib/studio/fromGenera
 import { loadFrom } from "@/components/studio/openFrom";
 import { OPEN_COPY } from "@/components/studio/fromRow";
 import {
-  TRIES, REF_VIDEO_MAX_S, autoDurationOf, withAutoDuration, triesByTemplate, characterOfMedia, isShapeField, newDraft, openedDraft, readDraft, readStudioStamp, SMART_DURATION, ratioOf, sentSettings, stampOf, studioAuto, studioDefaults, studioShown, studioShownSettings, studioNoteOf, picUsed, usedPictures, withPicture, LAST_STUDIO_KEY, STUDIO_DEFAULT_MODEL, STUDIO_PATH, studioKindOf,
+  TRIES, REF_VIDEO_MAX_S, autoDurationOf, withAutoDuration, triesByTemplate, characterOfMedia, isShapeField, newDraft, openedDraft, readDraft, readStudioStamp, SMART_DURATION, ratioOf, sentSettings, stampOf, studioDefaults, studioStarts, studioNoteOf, picUsed, usedPictures, withPicture, LAST_STUDIO_KEY, STUDIO_DEFAULT_MODEL, STUDIO_PATH, studioKindOf,
   type StudioDraft, type StudioKind, type StudioPic,
 } from "@/lib/studio/play";
 import { studioFieldsOf } from "@/lib/studio/freeSize";
@@ -488,8 +488,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
 
   const pics = useMemo(() => draft?.pictures ?? [], [draft?.pictures]);
   const kind: "image" | "video" = model?.kind === "video" ? "video" : "image";
-  // ST1: only the shown settings are restored (a saved value for a hidden one — an old try, a template — is ignored)
-  const settings = useMemo(() => (draft && model ? studioShownSettings(model.fields, draft.settings[model.id] ?? {}, kind) : {}), [draft, model, kind]);
+  // AP1: every setting of the model's schema, from the Studio's starting values (studioStarts) with what was set over them
+  const settings = useMemo(() => (draft && model ? { ...studioStarts(model.fields, kind), ...(draft.settings[model.id] ?? {}) } : {}), [draft, model, kind]);
   // the pictures the try sends: the page keeps the ones left out (UR1), the model never gets them
   const used = useMemo(() => usedPictures(pics), [pics]);
   const media = useMemo(() => used.map((p) => ({ url: p.url, kind: p.kind })), [used]);
@@ -570,11 +570,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const dur = useMemo(() => autoDurationOf(model?.kind === "video" ? model.fields : [], settings, refSeconds), [model, settings, refSeconds]);
   const formValues = useMemo<Record<string, FieldValue>>(() => (model ? { ...initialValues(model.fields), ...studioDefaults(model.fields), ...dur.shown } : {}), [model, dur.shown]);
   const panel0 = model ? panelOf(model, formValues) : null;
-  // ST1: the Studio shows only the shape and the resolution (Image) / resolution, length, shape, sound (Video); the rest is
-  // set by the rule table at send time (studioAuto) — the price below is read from the very inputs Generate sends
-  const panel = panel0 ? { ...panel0, settings: withAutoDuration(panel0.settings.filter((r) => studioShown(r.field, kind)), dur) } : null;
-  const sent0 = model ? sentSettings(model.fields, dur.sent, firstSize, kind) : { settings: {}, waiting: false };
-  const sent = model ? { ...sent0, settings: studioAuto(model.fields, sent0.settings, kind) } : sent0;
+  // AP1: every setting the schema offers is a row (the Seed last); the price below is read from the very inputs Generate sends
+  const panel = panel0 ? { ...panel0, settings: withAutoDuration(panel0.settings, dur) } : null;
+  const sent = model ? sentSettings(model.fields, dur.sent, firstSize, kind) : { settings: {}, waiting: false };
   // CSW3: the prompt's tags (@img1, @vid1) written the model's way at send time (lib/studio/tags.ts)
   const sentPrompt = model && draft ? toModelPrompt(draft.prompt, model.id, kind) : "";
   const built = model && draft ? buildStudioInputs(model.fields, sentPrompt, sent.settings, media) : null;
@@ -1370,7 +1368,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               marked={tools.marked}
               onUndo={tools.undoPrompt}
             />
-            {panel && panel.settings.length ? (
+            {panel && (panel.settings.length || panel.seed) ? (
               <div className="pg-settings cp-sets" aria-label="Settings">
                 {panel.settings.map((row) =>
                   isShapeField(row.field) ? (
@@ -1382,6 +1380,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                     <Setting key={row.field.name} row={row} value={formValues[row.field.name]} phone={phone} onValue={(v) => setSetting(row.field.name, v)} />
                   ),
                 )}
+                {panel.seed ? <SeedSetting field={panel.seed} value={formValues[panel.seed.name]} phone={phone} onValue={(v) => setSetting(panel.seed!.name, v)} /> : null}
               </div>
             ) : null}
             <div className="st-gen">

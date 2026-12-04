@@ -595,21 +595,13 @@ export function triesByTemplate<T extends { template: StudioTemplateRef | null }
   return { none, by: [...by.values()] };
 }
 
-// ── ST1 (2026-11-30, Adam: "only what Higgsfield shows, everything else set automatically for the best quality") ────
-// The Studios show only the shape and the resolution (Image) / resolution, length, shape and sound (Video); every other
-// setting of the model is chosen here, at send time, by one rule table (docs/changes/2026-11-30-st1-studio-simple-settings.md).
-// A value saved for a hidden setting (an old try's "Use again", a template, the remembered page) is ignored: the table wins.
+// ── AP1 (2026-12-04, Bartolic: "all models must have all parameters same from atlas") ──────────────────────────────────
+// The Studios show EVERY setting of the model's own schema (the provider's, normalised by lib/models/schema.ts — the same
+// rows the Playground draws), the Seed included; nothing is hidden or forced. ST1's rule table (2026-11-30: quality to the
+// top, one picture per request, a random seed, no watermark, PNG) is kept as the Studio's STARTING values only: a value
+// the person sets (or a try / template saved) wins, and every value is visible in its row.
 
 type AutoField = { name: string; kind?: string; description?: string; default?: unknown; options?: Opt[]; min?: number; hidden?: boolean };
-
-/** the settings each Studio shows (by the input's name): Image = the shape + the resolution class; Video = resolution,
- *  length, shape and the sound on/off */
-export const STUDIO_SHOWN: Readonly<Record<StudioKind, readonly string[]>> = {
-  image: ["size", "aspect_ratio", "ratio", "resolution"],
-  video: ["resolution", "duration", "aspect_ratio", "ratio", "size", "generate_audio", "audio", "sound"],
-};
-/** whether a setting is shown in the Studio of that kind. Pure. */
-export const studioShown = (f: { name: string }, kind: StudioKind): boolean => STUDIO_SHOWN[kind].includes(f.name);
 
 /** quality ladders, lowest → highest ("auto" / "default" are not on it) */
 const LADDER = ["minimal", "low", "standard", "medium", "high", "xhigh", "max"];
@@ -621,9 +613,8 @@ const BETTER_RE = /higher[- ]quality|improves? quality|preserves more detail|cri
 const NOT_RE = /not recommended/i;
 const COUNT_NAMES = /^(n|num_images|number_of_images|batch_size|max_images)$/;
 
-/** a hidden setting's value by the rule table; undefined = the model's default as the Studio sends it today (not set
- *  here); "" = not sent at all. Pure. */
-export function autoValueOf(f: AutoField, kind: StudioKind): StudioValue | undefined {
+/** a setting's starting value by the rule table; undefined = the model's own default; "" = left empty (not sent). Pure. */
+export function startValueOf(f: AutoField, kind: StudioKind): StudioValue | undefined {
   const opts = f.options ?? [];
   const has = (v: string | number) => opts.find((o) => String(o.value).toLowerCase() === String(v).toLowerCase())?.value;
   // 1. quality ladders → the top step
@@ -650,24 +641,14 @@ export function autoValueOf(f: AutoField, kind: StudioKind): StudioValue | undef
   return undefined;
 }
 
-/** the settings a Studio try sends: the shown ones as set (`sent` — sentSettings' answer over the shown settings), every
- *  hidden one by the rule table (a stale saved value dropped). Pure. */
-export function studioAuto(fields: readonly AutoField[], sent: Readonly<Record<string, StudioValue>>, kind: StudioKind): Record<string, StudioValue> {
+/** the Studio's starting values of a model's settings (the rule table over every setting the schema shows); a saved or
+ *  picked value is spread over them. Pure. */
+export function studioStarts(fields: readonly AutoField[], kind: StudioKind): Record<string, StudioValue> {
   const out: Record<string, StudioValue> = {};
-  for (const [k, v] of Object.entries(sent)) {
-    const f = fields.find((x) => x.name === k);
-    if (!f || studioShown(f, kind)) out[k] = v;
-  }
   for (const f of fields) {
-    if (f.hidden || studioShown(f, kind)) continue;
-    const v = autoValueOf(f, kind);
+    if (f.hidden) continue;
+    const v = startValueOf(f, kind);
     if (v !== undefined) out[f.name] = v;
   }
   return out;
-}
-
-/** a page's saved settings with the hidden ones left out (what the Studio restores: "Use again", a template, the page).
- *  Pure. */
-export function studioShownSettings(fields: readonly { name: string }[], set: Readonly<Record<string, StudioValue>>, kind: StudioKind): Record<string, StudioValue> {
-  return Object.fromEntries(Object.entries(set).filter(([k]) => { const f = fields.find((x) => x.name === k); return !f || studioShown(f, kind); }));
 }
