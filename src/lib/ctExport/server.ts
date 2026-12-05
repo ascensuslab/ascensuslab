@@ -9,8 +9,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { parallel } from "@/lib/parallel";
 import { isOwnStorageUrl } from "@/lib/media";
-import { isClientEmail } from "@/lib/trending/hubAuto";
-import { clientDomains } from "@/lib/voice/gate";
+import { HUB_CLIENT_EMAIL_DOMAIN, isClientEmail } from "@/lib/trending/hubAuto";
 import { ctConfigured, type CtCaller } from "@/lib/ctExport/crm";
 import {
   characterChoiceOf,
@@ -53,7 +52,7 @@ export interface CtDb {
 /** who may use the export at all (see the header) */
 export function ctAllowed(email: string | null | undefined, env: Record<string, string | undefined> = process.env, brandClientDomain?: string | null): boolean {
   if (!ctConfigured(env)) return false;
-  return !isClientEmail(email ?? "", clientDomains(brandClientDomain));
+  return !isClientEmail(email ?? "", [HUB_CLIENT_EMAIL_DOMAIN, ...(brandClientDomain ? [brandClientDomain] : [])]);
 }
 
 /** the CRM's model list; null = it could not be read */
