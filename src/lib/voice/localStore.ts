@@ -10,7 +10,7 @@ export const LOCAL_VOICE_STORE_DIR = ".voice-store";
 
 /** The local store's root: VOICE_STORE_DIR, else `<cwd>/.voice-store`. */
 export const localVoiceRoot = (env: Record<string, string | undefined> = process.env): string =>
-  resolve(env.VOICE_STORE_DIR?.trim() || LOCAL_VOICE_STORE_DIR);
+  resolve(/*turbopackIgnore: true*/ env.VOICE_STORE_DIR?.trim() || LOCAL_VOICE_STORE_DIR);
 
 export class LocalVoiceStore extends FsStore {}
 
@@ -19,6 +19,6 @@ const G = globalThis as typeof globalThis & { __rsLocalVoiceStore?: LocalVoiceSt
 /** The process's local store (one per root). */
 export function localVoiceStore(root = localVoiceRoot()): LocalVoiceStore {
   const cur = G.__rsLocalVoiceStore;
-  if (cur && cur.root === resolve(root)) return cur;
+  if (cur && cur.root === resolve(/*turbopackIgnore: true*/ root)) return cur;
   return (G.__rsLocalVoiceStore = new LocalVoiceStore(root));
 }
