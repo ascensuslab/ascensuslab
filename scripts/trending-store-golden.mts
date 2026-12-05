@@ -1132,6 +1132,16 @@ section("(l) engagement (EN1, 2026-12-05): the CRM's `stats` read, kept in raw, 
     mergeStats(ST, null),
     mergeStats(null, { views: 1 }),
   ], [{ ...ST, likes: 10_000 }, ST, ST, { views: 1 }]);
+  // TO1b: hidden likes — a measured version (views sent) with likes null clears the held likes (the CRM's fake « 3 »)
+  check("l/TO1b: mergeStats — views sent + likes null → likes null (and a null engagement_rate); no views → KP1 keeps them", [
+    mergeStats({ ...ST, likes: 3, engagement_rate: 0.0002 }, { ...ST, views: 16_405, likes: null, engagement_rate: null }),
+    mergeStats({ ...ST, likes: 3 }, { ...ST, views: null, likes: null }),
+    mergeStats({ ...ST, likes: 3 }, { views: 16_405 }),
+  ], [{ ...ST, views: 16_405, likes: null, engagement_rate: null }, { ...ST, likes: 3 }, { ...ST, likes: 3, views: 16_405 }]);
+  const hidden = { ...ST, views: 16_405, likes: null, engagement_rate: null };
+  const hiddenItem = readItem({ ...rawTrend, stats: hidden })!;
+  const hp = planItem(stateOf(trend, { ...rawTrend, stats: { ...ST, likes: 3 } }), hiddenItem, { ...rawTrend, stats: hidden }, {}, NOW);
+  check("l/TO1b: planItem — same stamp, likes 3 → null (hidden) → update, raw carries likes null", [hp.kind, hp.kind === "update" && (hp.row.raw as { stats?: { likes?: unknown } }).stats?.likes], ["update", null]);
   const blanked = readItem({ ...rawTrend, stats: { views: null, likes: null, comments: null, shares: null, saves: null, followers: null, posted_at: null, engagement_rate: null, measured_at: null } })!;
   check("l/KP1: planItem — every stat null on the same stamp → seen (nothing erased)", planItem(prev, blanked, { ...rawTrend, stats: blanked.stats }, {}, NOW).kind, "seen");
   const newer = readItem({ ...rawTrend, updated_at: "2026-10-13T12:00:00.000Z", status: "done" })!;
