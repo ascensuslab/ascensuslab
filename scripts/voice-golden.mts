@@ -1,6 +1,7 @@
 // RealVoice golden (RV1a, 2026-12-05 — docs/VOICE.md): the RV gate, the keys, the history, the body check, the error
 // words, the places, the local store's atomic update, the Lab mixer on the real ffmpeg-static binary (a generated
-// tone: no network, nothing paid), and the routes' source (the gate first, 404 off it).   npm run voice:golden
+// tone: no network, nothing paid) — with a LOOPED background (the ffmpeg 6.0 freeze, 2026-12-05) and a real timeout
+// (SIGKILL of the process group) — and the routes' source (the gate first, 404 off it).   npm run voice:golden
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -22,6 +23,8 @@ import { SayError } from "@/lib/voice-engine/pipeline/say";
 import { newId } from "@/lib/voice-engine/ports";
 import { AMBIENCES } from "@/lib/voice-engine/effects/ambience-catalog";
 import { mixRecipe, FX_BEDROOM } from "@/lib/voice-engine/effects/ambience";
+import { MIX_MAX_OUTPUT_SECONDS, atrimSegments, buildMixArgs, mixInputFromRecipe, mixTotal } from "@/lib/voice-engine/effects/mix-args";
+import { ProcessTimeoutError, runBounded } from "@/lib/voice-engine/util/run";
 import type { AgencyVoice } from "@/lib/trending/agencyVoices";
 
 let fail = 0;
@@ -161,6 +164,45 @@ try {
   const out = await mixer.mix(dry, mixRecipe(FX_BEDROOM, {}, (k) => k, () => 0.5));
   const outSec = await audioSeconds(out);
   eq("a real mix: an MP3, longer than the voice (pre-roll + tail)", [out.byteLength > 1000, outSec > 2.5 && outSec < 5], [true, true]);
+
+  // ── a looped background (2026-12-05: ffmpeg 6.0 froze when a `-stream_loop` layer's atrim ended just before the loop
+  // point — parity line 10). The take: a generated 5 s tone. The atrim end placed 0.04–0.20 s before the seam (where 6.0
+  // froze) and across several loops; each mix must end, fast, at the expected length. ──
+  const take = join(tmp, "take.mp3");
+  eq("a 5 s take made", spawnSync(ffmpegPath as unknown as string, ["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=220:duration=5", "-ac", "2", "-ar", "44100", "-b:a", "192k", take]).status, 0);
+  const takeSec = await mixer.duration(take);
+  const loopRecipe = (offset: number) => ({ filter: "smartphone", space: "outside", distance: null, layers: [{ file: take, lufs: -40, offset, loop: true }], handleIn: null, handleOut: null, preRoll: 0.8, tail: 0.7 });
+  const loopTotal = mixTotal({ filter: "smartphone", preRoll: 0.8, tail: 0.7, voiceDuration: 2 });
+  const offsets = [0.04, 0.08, 0.12, 0.16, 0.2].map((d) => Math.round((takeSec - loopTotal - d) * 1000) / 1000).concat([4.6]);
+  const args0 = buildMixArgs({ ...mixInputFromRecipe(loopRecipe(1), "v.mp3", 2, "o.mp3"), layers: [{ file: "l.wav", lufs: -40, offset: 1, loop: true, rendered: true }] });
+  eq("a rendered loop layer: no -stream_loop, no -ss, no atrim in the mix; -t = the total", [args0.includes("-stream_loop"), args0.includes("-ss"), /\[1:a\]aformat=sample_rates=44100:channel_layouts=mono,asetpts/.test(args0.join(" ")), args0[args0.lastIndexOf("-t") + 1]], [false, false, true, String(loopTotal)]);
+  const longArgs = buildMixArgs({ voice: "v", voiceDuration: 400, out: "o", filter: null, space: null });
+  eq("the output cap: -t never above 304 s", [MIX_MAX_OUTPUT_SECONDS, longArgs[longArgs.lastIndexOf("-t") + 1]], [304, "304"]);
+  const looped = await Promise.all(offsets.map(async (off) => {
+    const t0 = Date.now();
+    const o = await mixer.mix(dry, loopRecipe(off)).catch((e: Error) => e);
+    return { off, ms: Date.now() - t0, sec: o instanceof Uint8Array ? await audioSeconds(o) : -1 };
+  }));
+  eq(`looped background: ${offsets.length} mixes end < 20 s, each ≈ ${loopTotal} s`, looped.filter((r) => !(r.ms < 20_000 && Math.abs(r.sec - loopTotal) < 0.1)), []);
+  // the CRM's -stream_loop graph on ffmpeg 6.0, for the record (not asserted: it may freeze — killed after 4 s)
+  const old = await Promise.all(offsets.map((off) => runBounded(ffmpegPath as unknown as string, buildMixArgs(mixInputFromRecipe(loopRecipe(off), tone, 2, join(tmp, `old-${off}.mp3`))), { timeoutMs: 4000 }).then(() => 0, () => 1)));
+  console.log(`info the same recipes with -stream_loop on ffmpeg-static: ${old.reduce<number>((a, b) => a + b, 0)}/${offsets.length} froze (killed)`);
+
+  // ── the timeout is real: SIGKILL of the process group (children too), a clean error, at once ──
+  const pidFile = join(tmp, "child.pid");
+  const t1 = Date.now();
+  const hung = await runBounded("/bin/sh", ["-c", `sleep 30 & echo $! > '${pidFile}'; wait`], { timeoutMs: 300 }).then(() => null, (e: unknown) => e);
+  const hungMs = Date.now() - t1;
+  let childAlive = true;
+  const childPid = Number(readFileSync(pidFile, "utf8").trim());
+  for (let i = 0; i < 20 && childAlive; i++) {
+    try { process.kill(childPid, 0); await new Promise((r) => setTimeout(r, 50)); } catch { childAlive = false; }
+  }
+  eq("timeout: a never-ending command rejected with ProcessTimeoutError in < 2 s, its child process killed", [hung instanceof ProcessTimeoutError, hungMs < 2000, childAlive], [true, true, false]);
+  const t2 = Date.now();
+  const ff = await runBounded(ffmpegPath as unknown as string, ["-nostdin", "-re", "-f", "lavfi", "-i", "anullsrc", "-f", "null", "-"], { timeoutMs: 500 }).then(() => null, (e: unknown) => e);
+  eq("timeout: a never-ending ffmpeg killed (ProcessTimeoutError, < 2 s)", [ff instanceof ProcessTimeoutError, Date.now() - t2 < 2000], [true, true]);
+  eq("atrimSegments: kept while pts < end, cut at the sample, overlapping loops kept, the first frame past the end closes", atrimSegments([{ pts: 0, n: 100 }, { pts: 100, n: 100 }, { pts: 0, n: 100 }, { pts: 150, n: 100 }, { pts: 441, n: 10 }, { pts: 0, n: 5 }], 0.005), { segments: [[0, 100], [100, 100], [200, 100], [300, 71]], ended: true }); // end 0.005 s = 220.5 → 221 samples (av_rescale rounds half up)
 
   // ── the local store: atomic update (temp + rename), strict reads, locate = the disk path ──
   const store = new LocalVoiceStore(join(tmp, "store"));

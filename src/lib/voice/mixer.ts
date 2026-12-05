@@ -1,16 +1,14 @@
 // RV1a (2026-12-05, docs/VOICE.md): the engine's AudioMixer in Lab — SERVER ONLY. The package's FfmpegMixer, run on the
 // ffmpeg-static binary Lab already ships (next.config.ts outputFileTracingIncludes lists every route that spawns it).
 // The package measures the dry voice with ffprobe; Lab has no ffprobe binary (no ffprobe-static), so `duration` is
-// overridden here to read ffmpeg's own "Duration:" line (as src/lib/videoSeconds.ts does) — the vendored mix logic is
-// untouched. Only files on the local disk are read (the temp voice; with the local store, the ambience takes).
-import { spawn } from "node:child_process";
+// overridden here to read ffmpeg's own "Duration:" line (as src/lib/videoSeconds.ts does); the vendored mixer also uses it
+// to measure the looping takes (VENDORED.md "Lab changes"). Only files on the local disk are read (the temp voice; with the local store, the ambience takes).
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import ffmpegPath from "ffmpeg-static";
-import { FfmpegMixer } from "@/lib/voice-engine/effects/mixer";
-
-const PROBE_TIMEOUT_MS = 20_000;
+import { FfmpegMixer, PROBE_TIMEOUT_MS } from "@/lib/voice-engine/effects/mixer";
+import { runBounded } from "@/lib/voice-engine/util/run";
 
 /** ffmpeg's "Duration: hh:mm:ss.cc" → seconds, or 0 (PURE — scripts/voice-golden.mts). */
 export function durationOfStderr(stderr: string): number {
@@ -18,25 +16,12 @@ export function durationOfStderr(stderr: string): number {
   return d ? Number(d[1]) * 3600 + Number(d[2]) * 60 + Number(d[3]) : 0;
 }
 
-/** One `ffmpeg -i <local file>` → its stderr (capped at 64 KB), SIGKILL on timeout. */
-function probe(file: string): Promise<string> {
-  if (!ffmpegPath) return Promise.reject(new Error("ffmpeg binary unavailable"));
-  return new Promise((resolve) => {
-    const p = spawn(ffmpegPath as string, ["-hide_banner", "-nostdin", "-protocol_whitelist", "file", "-i", file], {
-      stdio: ["ignore", "ignore", "pipe"],
-    });
-    let err = "";
-    p.stderr?.on("data", (d: Buffer) => {
-      if (err.length < 65536) err += d.toString();
-    });
-    const killer = setTimeout(() => p.kill("SIGKILL"), PROBE_TIMEOUT_MS);
-    const done = () => {
-      clearTimeout(killer);
-      resolve(err);
-    };
-    p.on("error", done);
-    p.on("close", done);
-  });
+/** One `ffmpeg -i <local file>` → its stderr (capped at 64 KB); the process group SIGKILLed at the timeout ("" then).
+ *  ffmpeg exits 1 here (no output file): the code is ignored, only the Duration line counts. */
+async function probe(file: string): Promise<string> {
+  if (!ffmpegPath) throw new Error("ffmpeg binary unavailable");
+  const r = await runBounded(ffmpegPath as string, ["-hide_banner", "-nostdin", "-protocol_whitelist", "file", "-i", file], { timeoutMs: PROBE_TIMEOUT_MS }).catch(() => null);
+  return r?.stderr ?? "";
 }
 
 export class LabMixer extends FfmpegMixer {

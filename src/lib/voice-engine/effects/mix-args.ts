@@ -79,6 +79,80 @@ export const MIX_LEVELS = {
 } as const;
 
 const r2 = (n: number) => Math.round(n * 1000) / 1000;
+
+/** Hard cap of a mix's length (s): the longest voice the mixer takes (300 s, mixer.ts) + both pads at their max (2 s). */
+export const MIX_MAX_OUTPUT_SECONDS = 304;
+
+/** The total length of a mix (s), as `buildMixArgs` computes it (pre-roll + voice + tail). */
+export function mixTotal(o: Pick<MixInput, "filter" | "preRoll" | "tail" | "voiceDuration">): number {
+  const filter = o.filter !== undefined ? (o.filter && FILTERS[o.filter] ? o.filter : null) : "smartphone";
+  const num = (x: unknown, d: number) => (typeof x === "number" && Number.isFinite(x) ? x : d);
+  const smartphone = filter === "smartphone";
+  const L = MIX_LEVELS;
+  const pre = Math.min(L.maxPad, Math.max(0, num(o.preRoll, smartphone ? L.preRollSmartphone : L.preRollOther)));
+  const tail = Math.min(L.maxPad, Math.max(0, num(o.tail, smartphone ? L.tailSmartphone : L.tailOther)));
+  return r2(pre + o.voiceDuration + tail);
+}
+
+/** LAB CHANGE (2026-12-05, VENDORED.md "Lab changes" 1) — a looping layer without a `-stream_loop -1` input in the mix.
+ *  Why: ffmpeg 6.0 (ffmpeg-static) deadlocks when a `-stream_loop` audio input is closed by its `atrim` just before
+ *  the loop point (its demuxer thread waits for the decoder's last frame length, which never comes): parity bench line
+ *  10, 2026-12-05, 3/3. ffmpeg 4.1 (the CRM) and ≥ 6.1 don't freeze. The CRM's layer is kept SAMPLE FOR SAMPLE:
+ *  1. `loopedLayerArgs`: the take read as the mix reads it (`-stream_loop <n> -ss <offset> -i take`, `aformat`) but with
+ *     a FINITE loop count and nothing closing it early, so it never waits; `ashowinfo` logs each frame's pts and length,
+ *     the samples go to a raw float file;
+ *  2. `atrimSegments`: the mix's `atrim=0:<total>` applied to those frames exactly as ffmpeg's trim filter does (a frame
+ *     is kept while its pts < end, cut at the sample; the first frame at or past the end closes the layer). NB: with
+ *     `-ss` + `-stream_loop`, ffmpeg's looped timestamps overlap, so the CRM's layer repeats part of the take after the
+ *     loop point — reproduced as is;
+ *  3. `floatWav`: those samples as a 32-bit float WAV, read by `buildMixArgs` as a `rendered` layer (no loop, no seek,
+ *     no atrim; `asetpts` and every later filter unchanged). */
+export function loopedLayerArgs(file: string, offset: number, loops: number, rawOut: string): string[] {
+  return [
+    "-y", "-hide_banner", "-nostdin", "-loglevel", "info", "-stream_loop", String(loops), "-ss", String(r2(Math.max(0, offset || 0))), "-i", file,
+    "-af", "aformat=sample_rates=44100:channel_layouts=mono,ashowinfo", "-f", "f32le", "-c:a", "pcm_f32le", rawOut,
+  ];
+}
+
+/** `ashowinfo`'s lines → each frame's pts (in samples, the 1/44100 time base after `aformat`) and length. */
+export function parseShowinfo(stderr: string): { pts: number; n: number }[] {
+  const frames: { pts: number; n: number }[] = [];
+  for (const m of stderr.matchAll(/Parsed_ashowinfo[^\n]*?\bpts:(-?\d+)[^\n]*?\bnb_samples:(\d+)/g)) frames.push({ pts: Number(m[1]), n: Number(m[2]) });
+  return frames;
+}
+
+/** ffmpeg's `atrim=0:<total>` (libavfilter/trim.c, start 0 and end only) on frames laid end to end in a raw file:
+ *  the kept [first sample, count] ranges, and whether a frame at or past the end was reached (else: read more loops). */
+export function atrimSegments(frames: { pts: number; n: number }[], total: number): { segments: [number, number][]; ended: boolean } {
+  const endPts = Math.round(Math.round(total * 1e6) * 44100 / 1e6);
+  const segments: [number, number][] = [];
+  let at = 0;
+  for (const f of frames) {
+    if (f.pts + f.n > 0) {
+      if (f.pts >= endPts) return { segments, ended: true };
+      const start = Math.max(0, Math.min(f.n, -f.pts));
+      const end = Math.max(start, Math.min(f.n, endPts - f.pts));
+      if (end > start) segments.push([at + start, end - start]);
+    }
+    at += f.n;
+  }
+  return { segments, ended: false };
+}
+
+/** Mono 44.1 kHz 32-bit float samples → a WAV file (IEEE float, format tag 3). */
+export function floatWav(samples: Float32Array): Uint8Array {
+  const data = samples.byteLength;
+  const b = new ArrayBuffer(44 + data);
+  const v = new DataView(b);
+  const tag = (o: number, t: string) => { for (let i = 0; i < 4; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  tag(0, "RIFF"); v.setUint32(4, 36 + data, true); tag(8, "WAVE");
+  tag(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 3, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 44100, true); v.setUint32(28, 44100 * 4, true); v.setUint16(32, 4, true); v.setUint16(34, 32, true);
+  tag(36, "data"); v.setUint32(40, data, true);
+  new Uint8Array(b, 44).set(new Uint8Array(samples.buffer, samples.byteOffset, data));
+  return new Uint8Array(b);
+}
+
 // Common format of every layer before the sum (amerge needs identical inputs).
 const FMT = "aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=mono";
 
@@ -91,7 +165,8 @@ export interface MixInput {
   distance?: string | null;
   /** Older shape { room }: phone mic + the room. */
   room?: string;
-  layers?: { file: string; lufs: number; offset: number; loop: boolean }[];
+  /** `rendered` (Lab): `file` is this layer already looped, seeked and trimmed (`loopedLayerArgs` → `floatWav`). */
+  layers?: { file: string; lufs: number; offset: number; loop: boolean; rendered?: boolean }[];
   handleIn?: string | null;
   handleOut?: string | null;
   preRoll?: number;
@@ -130,11 +205,16 @@ export function buildMixArgs(o: MixInput): string[] {
   for (const layer of o.layers ?? []) {
     // voice-mix.js:106-113: a looping layer is read with -stream_loop -1 from its start point; a one-shot (loop false,
     // offset 0) is read once from 0 s, i.e. it plays at the very start of the note, during the room silence.
-    if (layer.loop) args.push("-stream_loop", "-1");
-    args.push("-ss", String(r2(Math.max(0, layer.offset || 0))), "-i", layer.file);
+    // LAB CHANGE (VENDORED.md "Lab changes" 1): a `rendered` layer is the WAV made by `loopedLayerArgs` +
+    // `atrimSegments` + `floatWav` (already looped, seeked and trimmed): read as is, without the atrim it went through.
+    if (layer.rendered) args.push("-i", layer.file);
+    else {
+      if (layer.loop) args.push("-stream_loop", "-1");
+      args.push("-ss", String(r2(Math.max(0, layer.offset || 0))), "-i", layer.file);
+    }
     const lufs = Math.min(L.layerLufsMax, Math.max(L.layerLufsMin, layer.lufs));
     filters.push(
-      `[${idx}:a]aformat=sample_rates=44100:channel_layouts=mono,atrim=0:${total},asetpts=N/SR/TB,` +
+      `[${idx}:a]aformat=sample_rates=44100:channel_layouts=mono,${layer.rendered ? "" : `atrim=0:${total},`}asetpts=N/SR/TB,` +
       `highpass=f=${L.layerHighpass},loudnorm=I=${lufs}:TP=${L.layerTruePeak}:LRA=${L.layerLra},aresample=44100,` +
       `afade=t=in:d=${L.layerFadeIn},afade=t=out:st=${r2(Math.max(0, total - L.layerFadeOut))}:d=${L.layerFadeOut},apad=whole_len=${padLen},${FMT}[l${idx}]`,
     );
@@ -166,7 +246,7 @@ export function buildMixArgs(o: MixInput): string[] {
     `${mix.join("")}amerge=inputs=${mix.length},pan=mono|c0=${mix.map((_, i) => `c${i}`).join("+")},` +
     `alimiter=limit=${L.limiter}:level=disabled,loudnorm=I=${L.finalLufs}:TP=${L.finalTruePeak}:LRA=${L.finalLra},aformat=sample_rates=44100:channel_layouts=mono[out]`,
   );
-  args.push("-filter_complex", filters.join(";"), "-map", "[out]", "-t", String(total), "-c:a", "libmp3lame", "-b:a", L.bitrate, "-ar", String(L.sampleRate), "-ac", "1", o.out);
+  args.push("-filter_complex", filters.join(";"), "-map", "[out]", "-t", String(Math.min(total, MIX_MAX_OUTPUT_SECONDS)), "-c:a", "libmp3lame", "-b:a", L.bitrate, "-ar", String(L.sampleRate), "-ac", "1", o.out);
   return args;
 }
 

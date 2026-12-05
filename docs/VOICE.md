@@ -13,7 +13,8 @@ background takes (`voice_note`); `video` = the same place without the phone filt
 ## The module
 - `src/lib/voice-engine/` — the agency's engine, vendored at commit 31daea2; **Lab's code now** (`VENDORED.md`).
 - `src/lib/voice/` — Lab's ports and the routes' logic:
-  `store.ts` (which store) · `localStore.ts` · `r2Store.ts` · `mixer.ts` (`LabMixer`: ffmpeg-static, no ffprobe) ·
+  `store.ts` (which store) · `localStore.ts` · `r2Store.ts` · `mixer.ts` (`LabMixer`: ffmpeg-static, no ffprobe; looped layers rendered apart and a SIGKILL timeout — the ffmpeg 6.0
+  freeze of 2026-12-05, `VENDORED.md` "Lab changes") ·
   `engine.ts` (the wiring; `LabVoiceService`: her voices = the agency listing `agencyVoices()` + `voicesForNames()` on her
   `agency_names`) · `sayServer.ts` · `request.ts` (the body) · `errors.ts` (engine failures → JSON) · `gate.ts` +
   `routeGate.ts` (the RV gate) · `history.ts` · `keys.ts` · `places.ts`. Golden: `npm run voice:golden`.
