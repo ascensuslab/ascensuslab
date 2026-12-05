@@ -502,3 +502,27 @@
   .tr-o-ic{width:28px;height:28px}
   .tr-o-acts.pk{right:5px}
 }
+
+/* ── The mix preview (`?tile=mix`, MX1 2026-12-05 — Adam: EN1's tile with OF1's numbers): EN1's tile as it is (region +
+   who added it top-left, the length top-right, the network glyph bottom-left, the @handle + Open original under the
+   media), no numbers line under it. OF1's badges (.tr-o-p, sized by the tile's width — the cell is the container):
+   views · likes · comments stacked bottom-right, above Done / Queued; the ↗ badge top-left under the region row, our
+   character's chip under it (alone — no region row — the stack takes the corner and steps aside for the select box). ── */
+.tr-cell.mix{position:relative;container-type:inline-size}
+.tr-x-tl,.tr-x-br{position:absolute;z-index:3;pointer-events:none;display:flex;flex-direction:column;gap:4px;min-width:0}
+.tr-x-tl{left:6px;right:6px;top:30px;align-items:flex-start}
+.tr-x-tl.solo{top:7px}
+.tr-x-br{right:7px;bottom:7px;align-items:flex-end}
+.tr-grid .tr-cell.mix .tr-x-tl .tr-ch,.tr-grid .tr-cell.mix .tr-x-br .tr-mark{position:static}
+.tr-grid .tr-cell.mix .tr-x-tl .tr-ch{max-width:100%}
+/* Saved's who-saved tag (bottom-left) keeps clear of the stacked numbers */
+.tr-cell.mix .tr-sv,.tr-cell.mix .tr-sv.m{max-width:calc(100% - 110px)}
+.tr-cell.sel .tr-x-tl.solo{left:34px}
+@media (hover:hover){.tr-tile:hover>.tr-chk.hov~.tr-x-tl.solo{left:34px}}
+.tr-tile:focus-visible>.tr-chk.hov~.tr-x-tl.solo{left:34px}
+@media (max-width:700px){
+  .tr-grid.phone .tr-x-tl{left:5px;right:5px;top:32px}
+  .tr-grid.phone .tr-x-tl.solo{top:6px}
+  .tr-grid.phone .tr-x-br{right:6px;bottom:6px}
+  .tr-grid.phone .tr-cell.sel .tr-x-tl.solo{left:36px}
+}

@@ -42,6 +42,11 @@
 // original — real buttons, siblings of the media's <button> (never inside it) — then the select box. Bottom-right, stacked:
 // views, likes, comments. Bottom-left: "↗ 661x" (the CRM's multiplier; Best engagement → the rate), then the network glyph
 // + "@handle", then "♫ Sound: … · 0:05" when known. Hover play, the hover box, Select, hold, paint and Saved's drag as above.
+// The mix preview (`?tile=mix`, MX1 2026-12-05 — Adam: EN1's tile with OF1's numbers; `mix` on the grid): EN1's tile as it
+// is (region + who added it top-left, the length top-right, the network glyph bottom-left, the @handle and Open original
+// under the media) without the small numbers line under it; OF1's stacked views / likes / comments bottom-right (above
+// Done / Queued), and OF1's "↗ 661x" (Best engagement → the rate) top-left under the region row, our character's chip
+// under it. Hover play, the hover box, Select, hold, paint, Saved's drag and the lightbox as EN1.
 
 import { useRef, useState, type ReactNode } from "react";
 import VideoStill from "@/components/ui/VideoStill";
@@ -92,7 +97,7 @@ const CAL_PATH = "M4.5 6.5h15v13h-15z M4.5 10.5h15 M8.5 4v4 M15.5 4v4";
 const TREND_PATH = "M4 17l6-6 4 4 6-7 M14.5 8H20v5.5";
 const NOTE_PATH = "M9 18V6l10-2v12 M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z M19 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z";
 
-/** the OFM preview's switch for a grid: the page's Sort (Best engagement puts the rate in the ↗ slot) and its clock */
+/** the OFM / mix previews' switch for a grid: the page's Sort (Best engagement puts the rate in the ↗ slot) and its clock */
 export type OfmView = { sort?: TrSort; now: number };
 
 function Svg({ d, size, sw, cls }: { d: string; size: number; sw: number; cls?: string }) {
@@ -129,6 +134,8 @@ export type TileProps = {
   wrapMedia?: WrapMedia;
   /** the OFM tile preview (`?tile=ofm`); absent = the tile as it is */
   ofm?: OfmView | null;
+  /** the mix tile preview (`?tile=mix`): EN1's tile, OF1's numbers and ↗ on the media; ignored under `ofm` */
+  mix?: OfmView | null;
 };
 /** ST1: a tile's media (its <button>) wrapped by the host, by the tile's id */
 export type WrapMedia = (id: string, media: ReactNode) => ReactNode;
@@ -136,8 +143,9 @@ function MediaWrap({ wrap, id, children }: { wrap?: WrapMedia; id: string; child
   return <>{wrap ? wrap(id, children) : children}</>;
 }
 
-export function ReelTileView({ t, id, media, square: squareAsked, phone, open, library, select = false, selected = false, onOpen, onToggle, onHold, onDownload, onDragStart, canPick, paint = null, wrapMedia, ofm = null }: TileProps) {
+export function ReelTileView({ t, id, media, square: squareAsked, phone, open, library, select = false, selected = false, onOpen, onToggle, onHold, onDownload, onDragStart, canPick, paint = null, wrapMedia, ofm = null, mix: mixAsked = null }: TileProps) {
   const sound = audibleOf(useAppVolume());
+  const mix = ofm ? null : mixAsked;
   // the OFM preview is drawn on the 9:16 media (never the square crop)
   const square = squareAsked && !ofm;
   const [hover, setHover] = useState(false);
@@ -170,7 +178,7 @@ export function ReelTileView({ t, id, media, square: squareAsked, phone, open, l
   const pickBox = !phone && !select && may && !!onHold;
   return (
     <div
-      className={`tr-cell${library ? " lib" : ""}${select ? " sel" : ""}${select && !may ? " off" : ""}${ofm ? " ofm" : ""}`}
+      className={`tr-cell${library ? " lib" : ""}${select ? " sel" : ""}${select && !may ? " off" : ""}${ofm ? " ofm" : ""}${mix ? " mix" : ""}`}
       data-id={id}
       draggable={onDragStart && !phone ? true : undefined}
       onPointerDown={
@@ -284,7 +292,8 @@ export function ReelTileView({ t, id, media, square: squareAsked, phone, open, l
             <Svg d={BOOKMARK_PATH} size={phone ? 14 : 13} sw={2} />
           </span>
         )}
-        {!ofm && t.chip && (
+        {mix && <MixTopLeft t={t} v={mix} solo={!(t.region || t.by)} />}
+        {!ofm && !mix && t.chip && (
           <span className="tr-ch" title={t.chip.tip}>
             {t.chip.avatar ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -301,19 +310,11 @@ export function ReelTileView({ t, id, media, square: squareAsked, phone, open, l
           </span>
         )}
         {!ofm && t.savedBy && <TileTag tag={t.savedBy} className={`tr-sv${mark ? " m" : ""}`} icon={<Svg d={BOOKMARK_PATH} size={10} sw={2.6} />} />}
-        {!ofm && mark?.kind === "done" && (
-          <span className="tr-mark done" title={mark.tip}>
-            <Svg d={TICK} size={9} sw={3.4} />
-            {TR_COPY.done}
-          </span>
-        )}
-        {!ofm && mark?.kind === "queued" && (
-          <span className="tr-mark queued" title={mark.tip}>
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="8.5" />
-              <path d="M12 7.5V12l3 2" />
-            </svg>
-            {TR_COPY.queued}
+        {!ofm && !mix && mark && <MarkTag mark={mark} />}
+        {mix && (t.stats || mark) && (
+          <span className="tr-x-br">
+            {t.stats && <OfmStats s={t.stats} />}
+            {mark && <MarkTag mark={mark} />}
           </span>
         )}
         {on && <span className="tr-ring" aria-hidden="true" />}
@@ -344,7 +345,7 @@ export function ReelTileView({ t, id, media, square: squareAsked, phone, open, l
           <span className="cap2">{t.caption}</span>
           <div className="row">
             <span className="dt">{t.date}</span>
-            {t.stats && <StatLine s={t.stats} phone={phone} />}
+            {t.stats && !mix && <StatLine s={t.stats} phone={phone} />}
             {doneUnder && (
               <span className="ok" title={t.mark?.tip} aria-label={t.mark?.tip}>
                 <Svg d={TICK} size={9} sw={3.6} />
@@ -371,11 +372,85 @@ export function ReelTileView({ t, id, media, square: squareAsked, phone, open, l
               {!phone && t.host && <span className="host">· {t.host}</span>}
             </a>
           )}
-          {t.stats && <StatLine s={t.stats} phone={phone} />}
+          {t.stats && !mix && <StatLine s={t.stats} phone={phone} />}
           {t.caption && <span className="cap">{t.caption}</span>}
         </div>
       )}
     </div>
+  );
+}
+
+/** the ↗ badge (OF1's): the rate when the Sort is Best engagement (its tooltip the formula), else the CRM's multiplier;
+ *  nothing when the value is not known */
+function BigBadge({ t, v }: { t: ReelTile; v: OfmView }) {
+  const eng = v.sort === "engagement";
+  const big = eng ? t.ofm.engagement : t.ofm.multiplier;
+  if (!big) return null;
+  return (
+    <span className="tr-o-p big" title={eng ? TR_COPY.engagementTip : t.ofm.multiplierTip} data-ofm={eng ? "engagement" : "multiplier"}>
+      <Svg d={TREND_PATH} size={16} sw={2.4} />
+      {big}
+    </span>
+  );
+}
+
+/** OF1's stacked numbers: views, likes, comments (each only when known), the full numbers in the tooltip */
+function OfmStats({ s }: { s: NonNullable<ReelTile["stats"]> }) {
+  const stat = (d: string, val: string | null, k: string) =>
+    val === null ? null : (
+      <span className="tr-o-p" data-stat={k}>
+        <Svg d={d} size={14} sw={2} />
+        {val}
+      </span>
+    );
+  return (
+    <span className="tr-o-r" title={s.tip}>
+      {stat(PLAY_PATH, s.views, "views")}
+      {stat(HEART_PATH, s.likes, "likes")}
+      {stat(BUBBLE_PATH, s.comments, "comments")}
+    </span>
+  );
+}
+
+/** EN1's Done / Queued mark (bottom-right on the media) */
+function MarkTag({ mark }: { mark: NonNullable<ReelTile["mark"]> }) {
+  return mark.kind === "done" ? (
+    <span className="tr-mark done" title={mark.tip}>
+      <Svg d={TICK} size={9} sw={3.4} />
+      {TR_COPY.done}
+    </span>
+  ) : (
+    <span className="tr-mark queued" title={mark.tip}>
+      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="8.5" />
+        <path d="M12 7.5V12l3 2" />
+      </svg>
+      {TR_COPY.queued}
+    </span>
+  );
+}
+
+/** the mix preview's top-left stack, under EN1's region / who-added row (`solo` = no such row: it takes the corner):
+ *  the ↗ badge, then our character's chip (EN1's, in the stack's flow) */
+function MixTopLeft({ t, v, solo }: { t: ReelTile; v: OfmView; solo: boolean }) {
+  const eng = v.sort === "engagement";
+  const big = eng ? t.ofm.engagement : t.ofm.multiplier;
+  if (!big && !t.chip) return null;
+  return (
+    <span className={`tr-x-tl${solo ? " solo" : ""}`}>
+      <BigBadge t={t} v={v} />
+      {t.chip && (
+        <span className="tr-ch" title={t.chip.tip}>
+          {t.chip.avatar ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={t.chip.avatar} alt="" loading="lazy" />
+          ) : (
+            <i />
+          )}
+          <span className="nm">{t.chip.name}</span>
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -385,18 +460,7 @@ function OfmOverlay({ t, v }: { t: ReelTile; v: OfmView }) {
   const ago = agoOf(o.posted, v.now);
   const day = dayOf(o.posted);
   const dateTip = [day ? (o.postedReal ? TR_COPY.postedTip(day) : TR_COPY.addedTip(day)) : "", t.by?.tip ?? ""].filter(Boolean).join(" · ");
-  // the ↗ slot: the rate when the Sort is Best engagement, else the CRM's multiplier (none → no pill)
-  const eng = v.sort === "engagement";
-  const big = eng ? o.engagement : o.multiplier;
-  const bigTip = eng ? TR_COPY.engagementTip : o.multiplierTip;
   const s = t.stats;
-  const stat = (d: string, val: string | null, k: string, fill = false) =>
-    val === null ? null : (
-      <span className="tr-o-p" data-stat={k}>
-        <Svg d={d} size={14} sw={2} cls={fill ? "fl" : undefined} />
-        {val}
-      </span>
-    );
   const soundLine = o.sound || o.duration;
   return (
     <>
@@ -442,24 +506,13 @@ function OfmOverlay({ t, v }: { t: ReelTile; v: OfmView }) {
       <span className="tr-o-b">
         <span className="tr-o-row">
           <span className="tr-o-l">
-            {big && (
-              <span className="tr-o-p big" title={bigTip} data-ofm={eng ? "engagement" : "multiplier"}>
-                <Svg d={TREND_PATH} size={16} sw={2.4} />
-                {big}
-              </span>
-            )}
+            <BigBadge t={t} v={v} />
             <span className="tr-o-p hd" title={t.platformName ? `${t.platformName} · ${t.handle}` : t.handle} data-ofm="handle">
               {t.platform && <PlatformGlyph platform={t.platform} size={14} sw={2} />}
               <span className="nm">{t.handle}</span>
             </span>
           </span>
-          {s && (
-            <span className="tr-o-r" title={s.tip}>
-              {stat(PLAY_PATH, s.views, "views")}
-              {stat(HEART_PATH, s.likes, "likes")}
-              {stat(BUBBLE_PATH, s.comments, "comments")}
-            </span>
-          )}
+          {s && <OfmStats s={s} />}
         </span>
         {soundLine && (
           <span className="tr-o-snd" data-ofm="sound">
@@ -512,7 +565,7 @@ export type GridRow = { id: string; t: ReelTile; media: TileProps["media"]; pick
 /** the tile's media under the pointer (its data-id — the line under the media is not the tile) */
 const tileIdOf = (el: Element): string | null => el.closest(".tr-tile[data-id]")?.getAttribute("data-id") ?? null;
 
-export default function TrendingReels({ rows, cols, shape, phone, openKey, library = false, select = false, selected, onOpen, onToggle, onHold, onPaint, onDownload, onDragStart, strips = false, openSlideKey = null, onOpenSlide, wrapMedia, ofm = null }: {
+export default function TrendingReels({ rows, cols, shape, phone, openKey, library = false, select = false, selected, onOpen, onToggle, onHold, onPaint, onDownload, onDragStart, strips = false, openSlideKey = null, onOpenSlide, wrapMedia, ofm = null, mix = null }: {
   rows: readonly GridRow[];
   /** each row as a strip of all its slides (the Trending tab's Carousels) */
   strips?: boolean;
@@ -542,6 +595,8 @@ export default function TrendingReels({ rows, cols, shape, phone, openKey, libra
   wrapMedia?: WrapMedia;
   /** the OFM tile preview (`?tile=ofm`); null = the tiles as they are */
   ofm?: OfmView | null;
+  /** the mix tile preview (`?tile=mix`); null = the tiles as they are */
+  mix?: OfmView | null;
 }) {
   // the paint — over this grid's tiles Select may pick (the tile's own rule: `pick`, else not a carousel)
   const byId = new Map(rows.map((r) => [r.id, r] as const));
@@ -573,6 +628,7 @@ export default function TrendingReels({ rows, cols, shape, phone, openKey, libra
       paint={paint}
       wrapMedia={wrapMedia}
       ofm={ofm}
+      mix={mix}
     />
   );
   const colStyle = phone ? undefined : { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` };

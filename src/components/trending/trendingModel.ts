@@ -785,6 +785,8 @@ export type TrUrl = {
   characterGiven: boolean;
   /** `tile=ofm`: the OFM-style tile preview (the numbers overlaid on the media) — only in the URL, present only when on */
   ofm?: true;
+  /** `tile=mix`: EN1's tile with OF1's numbers and ↗ on the media (MX1) — only in the URL, present only when on */
+  mix?: true;
 };
 
 const HANDLE = /^[A-Za-z0-9._-]{1,64}$/;
@@ -846,7 +848,8 @@ export function readTrUrl(sp: URLSearchParams, lastCharacter: string | null = nu
     // `type` is Trending's Reels / Carousels too — only an id here (a uuid never reads as "carousels")
     type: view === "types" && ID.test(type) && !/^carousels?$/.test(type) ? type.toLowerCase() : null,
   };
-  return { view, profile, tr, lib, prof, types, characterGiven, ...(isOfmTile(sp) ? { ofm: true as const } : {}) };
+  const flag = tileFlagOf(sp);
+  return { view, profile, tr, lib, prof, types, characterGiven, ...(flag === "ofm" ? { ofm: true as const } : flag === "mix" ? { mix: true as const } : {}) };
 }
 
 /** Trending's filters → the query string (defaults left out; the character always named once chosen — "all" or the id) */
@@ -893,14 +896,20 @@ export function libSearch(p: { handle: string; network?: string }, f: LibFilters
   return sp.toString();
 }
 
-/** the OFM tile preview's URL flag (`tile=ofm`) — kept only in the URL */
+/** the tile previews' URL flag — `tile=ofm` (OF1: everything on the media) or `tile=mix` (MX1: EN1's tile with OF1's
+ *  numbers on the media) — kept only in the URL */
 export const OFM_TILE_PARAM = "tile";
-export const isOfmTile = (sp: URLSearchParams): boolean => sp.get(OFM_TILE_PARAM) === "ofm";
-/** a query string with the preview's flag kept (the pages' own writers drop what they do not know) */
-export function withOfmTile(qs: string, on: boolean): string {
+export type TileFlag = "ofm" | "mix";
+export function tileFlagOf(sp: URLSearchParams): TileFlag | null {
+  const v = sp.get(OFM_TILE_PARAM);
+  return v === "ofm" || v === "mix" ? v : null;
+}
+export const isOfmTile = (sp: URLSearchParams): boolean => tileFlagOf(sp) === "ofm";
+/** a query string with the preview's flag kept (the pages' own writers drop what they do not know); `true` = ofm */
+export function withOfmTile(qs: string, on: boolean | TileFlag | null): string {
   if (!on) return qs;
   const sp = new URLSearchParams(qs);
-  sp.set(OFM_TILE_PARAM, "ofm");
+  sp.set(OFM_TILE_PARAM, on === true ? "ofm" : on);
   return sp.toString();
 }
 

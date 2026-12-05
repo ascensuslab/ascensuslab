@@ -862,3 +862,9 @@ network « @handle » bottom-left, the sound line under them (`stats.sound`). `T
 `author_median_views`, `sound` only when sent. Sort gains Trending (the multiplier; while none is sent, views per hour since
 posting — its tooltip says so); a Posted window (Past day / week / month / All time, `?window=`) on `stats.posted_at`, else
 the day it was added. `docs/changes/2026-12-05-trending-ofm-tile-preview.md`.
+
+## Mix tile preview (MX1, 2026-12-05)
+`?tile=mix` (same places as `?tile=ofm`, same URL-only flag — `tileFlagOf`): EN1's tile unchanged (region + who added it,
+length, network glyph, @handle + Open original under the media) minus the numbers line under it; OF1's stacked views ·
+likes · comments bottom-right on the media (Done / Queued under them) and OF1's « ↗ 661x » top-left under the region row
+(Best engagement → the rate; none → nothing), our character's chip under it. `docs/changes/2026-12-05-trending-mix-tile-preview.md`.

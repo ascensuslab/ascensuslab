@@ -90,8 +90,8 @@ import {
   filterBadge,
   filterRows,
   inWindow,
-  isOfmTile,
   trendingFallback,
+  tileFlagOf,
   withOfmTile,
   lbItemOf,
   libRows,
@@ -195,10 +195,10 @@ export default function TrendingPage() {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  // the OFM tile preview's flag (`tile=ofm`) rides along every rewrite — it lives only in the URL
-  const ofmTile = isOfmTile(params);
+  // the tile previews' flag (`tile=ofm` / `tile=mix`) rides along every rewrite — it lives only in the URL
+  const tileFlag = tileFlagOf(params);
   const to = (q: string) => {
-    const n = withOfmTile(q, ofmTile);
+    const n = withOfmTile(q, tileFlag);
     return `${pathname}${n ? `?${n}` : ""}`;
   };
   const q: TrQuery = {
@@ -1164,6 +1164,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
         }}
         wrapMedia={wrapMedia}
         ofm={url.ofm ? { sort: view === "library" ? url.lib.sort : url.tr.sort, now } : null}
+        mix={url.mix ? { sort: view === "library" ? url.lib.sort : url.tr.sort, now } : null}
       />
     );
 

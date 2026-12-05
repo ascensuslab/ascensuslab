@@ -1240,9 +1240,40 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   check("OFM no multiplier → no ↗ pill; Select mode hides the actions", [/data-ofm="multiplier"/.test(renderToStaticMarkup(h(ReelTileView, { t: tileOf(bare, elena, chars), id: "o3", media: null, square: false, phone: false, open: false, library: false, ofm: { now: NOW } }))), /tr-o-acts/.test(tile({ ofm: { now: NOW }, select: true }))], [false, false]);
   const pg = readFileSync("src/components/trending/TrendingPage.tsx", "utf8");
   const sv = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
+  // repinned 2026-12-05 (MX1): the pages read the flag as `tileFlag` (ofm or mix) and keep whichever is on
   check("OFM the pages: the flag rides every URL rewrite (Trending, Saved), the grid gets it only when on; the window beside the Sort", [
-    /withOfmTile\(q, ofmTile\)/.test(pg), /ofm=\{url\.ofm \? \{/.test(pg), /withOfmTile\(q, ofmTile\)/.test(sv), /ofm=\{ofmTile \? \{ now \} : null\}/.test(sv), (pg.match(/<WindowDrop /g) ?? []).length, (pg.match(/<WindowChips /g) ?? []).length,
+    /withOfmTile\(q, tileFlag\)/.test(pg), /ofm=\{url\.ofm \? \{/.test(pg), /withOfmTile\(q, tileFlag\)/.test(sv), /ofm=\{tileFlag === "ofm" \? \{ now \} : null\}/.test(sv), (pg.match(/<WindowDrop /g) ?? []).length, (pg.match(/<WindowChips /g) ?? []).length,
   ], [true, true, true, true, 2, 2]);
+
+  // ── MX1 (2026-12-05, Adam: EN1's tile with OF1's numbers on the media): `?tile=mix` ──
+  check("MX1 the URL: tile=mix read (not ofm), kept by withOfmTile; an unknown value is no flag", [
+    rd("tile=mix").mix, "ofm" in rd("tile=mix"), "mix" in rd("tile=ofm"), "mix" in rd(""), TM.withOfmTile("character=all", "mix"), TM.withOfmTile("character=all", null), TM.tileFlagOf(new URLSearchParams("tile=zzz")),
+  ], [true, false, false, false, "character=all&tile=mix", "character=all", null]);
+  const mix = tile({ mix: { now: NOW } });
+  const mixUnder = mix.slice(mix.indexOf("</button>"));
+  check("MX1 the tile: EN1's (region row, length, network glyph, @handle + Open original under the media) without the numbers line", [
+    /^<div class="tr-cell mix" data-id="o1">/.test(mix), /class="tr-rg"/.test(mix), /class="tr-dur"/.test(mix), /class="tr-pf"/.test(mix),
+    /^<\/button><div class="tr-under"><span class="hd">@lena.moves<\/span><a class="og" href="https:\/\/www.instagram.com\/reel\/AAA\/"/.test(mixUnder), /class="st"/.test(mix),
+    /data-ofm="(handle|sound|posted)"|tr-o-acts|tr-o-tl|tr-o-b/.test(mix),
+  ], [true, true, true, true, true, false, false]);
+  check("MX1 on the media: OF1's stacked numbers bottom-right; ↗ 661x top-left after the region row, our character's chip under it", [
+    [...mix.matchAll(/<span class="tr-o-p" data-stat="(\w+)"><svg[^>]*>.*?<\/svg>([^<]+)<\/span>/g)].map((m) => `${m[1]}=${m[2]}`),
+    /<span class="tr-x-br"><span class="tr-o-r" title="[^"]+"><span class="tr-o-p" data-stat="views">/.test(mix),
+    /class="tr-rg".*<span class="tr-x-tl"><span class="tr-o-p big" title="661x the account&#x27;s median views \(1,967\)" data-ofm="multiplier"><svg[^>]*>.*?<\/svg>661x<\/span><span class="tr-ch"/.test(mix),
+    (mix.match(/class="tr-ch"/g) ?? []).length,
+  ], [["views=1.3M", "likes=33K", "comments=294"], true, true, 1]);
+  check("MX1 Best engagement puts the rate in the ↗ slot, its tooltip the formula", /<span class="tr-x-tl"><span class="tr-o-p big" title="\(likes \+ comments \+ shares \+ saves\) ÷ views" data-ofm="engagement"><svg[^>]*>.*?<\/svg>2.6%<\/span>/.test(tile({ mix: { now: NOW, sort: "engagement" } })), true);
+  const mixBare = renderToStaticMarkup(h(ReelTileView, { t: { ...tileOf(bare, elena, chars), chip: null, mark: { kind: "queued", tip: "q" } }, id: "o3", media: null, square: false, phone: false, open: false, library: false, mix: { now: NOW } }));
+  check("MX1 no multiplier and no chip → no top-left stack; Done / Queued sits under the stacked numbers", [
+    /tr-x-tl|data-ofm="multiplier"/.test(mixBare), /<span class="tr-x-br"><span class="tr-o-r"[^>]*>.*?<\/span><\/span><span class="tr-mark queued" title="q">/.test(mixBare), /class="tr-mark/.test(mixBare.replace(/<span class="tr-x-br">.*$/, "")),
+  ], [false, true, false]);
+  const mixLib = tile({ mix: { now: NOW }, library: true });
+  check("MX1 a library's tile keeps its row under the media without the numbers; ofm wins over mix; Select keeps EN1's box", [
+    /class="cap2"/.test(mixLib), /class="st"/.test(mixLib), /class="tr-x-br"/.test(mixLib),
+    /^<div class="tr-cell ofm" data-id="o1">/.test(tile({ ofm: { now: NOW }, mix: { now: NOW } })), /tr-x-/.test(tile({ ofm: { now: NOW }, mix: { now: NOW } })),
+    /^<div class="tr-cell sel mix" data-id="o1">/.test(tile({ mix: { now: NOW }, select: true })),
+  ], [true, false, true, true, false, true]);
+  check("MX1 the pages: the grid gets mix only when on (Trending with its Sort, Saved)", [/mix=\{url\.mix \? \{ sort: /.test(pg), /mix=\{tileFlag === "mix" \? \{ now \} : null\}/.test(sv)], [true, true]);
 }
 
 // ── LT1 (2026-11-04, Daniel: "rename the trending to 'Trending Hub'"): the page's NAME, wherever a user reads it ──
