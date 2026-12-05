@@ -269,16 +269,18 @@ const isPlainObject = (v: unknown): v is Obj => !!v && typeof v === "object" && 
 
 /** KP1 (Adam, 2026-12-05 — "content we collected never disappears from our gallery by itself"): a stat the new version
 *  sends null / missing keeps the value we hold; a new version with no stats at all keeps the stats we hold. Except
-*  hidden likes (TO1b): a version with views and `likes: null` clears likes (+ a null engagement_rate). Pure. */
+*  hidden likes (TO1b): a version with a count (views / comments / shares / saves) and `likes: null` clears likes (+ a null engagement_rate). Pure. */
 export function mergeStats(prev: unknown, next: unknown): unknown {
   if (!isPlainObject(prev)) return next;
   const n = isPlainObject(next) ? next : {};
   const out: Obj = { ...prev, ...n };
   for (const [k, v] of Object.entries(prev)) if (v != null && n[k] == null) out[k] = v;
-  // TO1b (2026-12-05): likes HIDDEN on Instagram — a measured version (views sent) with `likes: null` means « hidden »,
-  // not « unknown »: the null wins over the held number (the CRM sent a fake 3 for hidden likes until 2026-12-05; its
-  // repair re-sent ≈ 15 000 items with likes null). Its engagement_rate (derived from those likes) goes with it.
-  if (typeof n.views === "number" && "likes" in n && n.likes === null) {
+  // TO1b (2026-12-05): likes HIDDEN on Instagram — a measured version (it sends a count: views, or comments / shares /
+  // saves for a carousel, which has no views) with `likes: null` means « hidden », not « unknown »: the null wins over
+  // the held number (the CRM sent a fake 3 for hidden likes until 2026-12-05; its repair re-sent ≈ 15 000 items with
+  // likes null). Its engagement_rate (derived from those likes) goes with it.
+  const measured = ["views", "comments", "shares", "saves"].some((k) => typeof n[k] === "number");
+  if (measured && "likes" in n && n.likes === null) {
     out.likes = null;
     if ("engagement_rate" in n && n.engagement_rate === null) out.engagement_rate = null;
   }

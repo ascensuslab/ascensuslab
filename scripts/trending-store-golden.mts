@@ -1133,11 +1133,12 @@ section("(l) engagement (EN1, 2026-12-05): the CRM's `stats` read, kept in raw, 
     mergeStats(null, { views: 1 }),
   ], [{ ...ST, likes: 10_000 }, ST, ST, { views: 1 }]);
   // TO1b: hidden likes — a measured version (views sent) with likes null clears the held likes (the CRM's fake « 3 »)
-  check("l/TO1b: mergeStats — views sent + likes null → likes null (and a null engagement_rate); no views → KP1 keeps them", [
+  check("l/TO1b: mergeStats — a count sent (views; a carousel's comments) + likes null → likes null (and a null engagement_rate); no count at all → KP1 keeps them", [
     mergeStats({ ...ST, likes: 3, engagement_rate: 0.0002 }, { ...ST, views: 16_405, likes: null, engagement_rate: null }),
-    mergeStats({ ...ST, likes: 3 }, { ...ST, views: null, likes: null }),
+    mergeStats({ ...ST, likes: 3 }, { views: null, likes: null, comments: null, shares: null, saves: null }),
     mergeStats({ ...ST, likes: 3 }, { views: 16_405 }),
-  ], [{ ...ST, views: 16_405, likes: null, engagement_rate: null }, { ...ST, likes: 3 }, { ...ST, likes: 3, views: 16_405 }]);
+    mergeStats({ likes: 3, views: null, comments: 13 }, { views: null, likes: null, comments: 13 }),
+  ], [{ ...ST, views: 16_405, likes: null, engagement_rate: null }, { ...ST, likes: 3 }, { ...ST, likes: 3, views: 16_405 }, { likes: null, views: null, comments: 13 }]);
   const hidden = { ...ST, views: 16_405, likes: null, engagement_rate: null };
   const hiddenItem = readItem({ ...rawTrend, stats: hidden })!;
   const hp = planItem(stateOf(trend, { ...rawTrend, stats: { ...ST, likes: 3 } }), hiddenItem, { ...rawTrend, stats: hidden }, {}, NOW);
