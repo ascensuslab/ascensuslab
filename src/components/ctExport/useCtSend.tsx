@@ -5,9 +5,12 @@
 // content SAVED in a model's folder goes; anything else gets the "Not saved for a model yet" dialog, which saves it
 // first — the Studio's Save path (POST /api/saved/items on the account's rows, from "<her folder>/Generations",
 // feed/useSavedMarks quickSaveHomeOf) — then sends it.
-//   1. several files: a dry check first (POST /api/ct-export { dry: true }) so nothing goes before the questions:
+//   0. CT4: every file already in the CT (the page's states) → "Already in the Content Tracker", nothing asked
+//   1. a dry check first (POST /api/ct-export { dry: true }; CT4: one file too) so nothing goes before the questions:
 //      which character (several hold it) → her CT model (picked once, POST /api/ct-export/model) → save first?
-//      ("Send the saved ones only" when some would go)
+//      ("Send the saved ones only" when some would go — its answer IS the go-ahead) → else CT4's question "Send to the
+//      Content Tracker?" (what goes, to whom; Cancel · Send, Enter sends). `confirm: false` (a Try again / Retry) skips
+//      step 0 and the question.
 //   2. the send (batches of 50); what comes back still unresolved (her model, which character; one file: save first)
 //      is asked and sent again (3 rounds at most)
 //   3. the toast (one file: its outcome; several: "12 sent · 2 already there · 1 failed"); the queued ones are watched
@@ -17,9 +20,9 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom";
 import type { CtExportItemResult, CtStatusItemResult, CtTarget } from "@/lib/ctExport/model";
 import { CT_ERROR_WORDS } from "@/lib/ctExport/model";
-import { CT_UI_COPY, labIdOfSend, nameOfCharacter, sentToastOf, sharedCharacterOf, triageOf, uniqueTargets, unsavedAskOf, type CtCharacter, type CtSendTarget, type CtTriage } from "@/lib/ctExport/ui";
+import { CT_UI_COPY, ctConfirmOf, labIdOfSend, nameOfCharacter, sentToastOf, sharedCharacterOf, triageOf, uniqueTargets, unsavedAskOf, type CtCharacter, type CtSendTarget, type CtTriage } from "@/lib/ctExport/ui";
 import { emitCtSent, emitCtStates, postExport, postModel } from "@/components/ctExport/api";
-import { watchSent } from "@/components/ctExport/useCtStatus";
+import { watchSent, type CtStates } from "@/components/ctExport/useCtStatus";
 import { CtDialog, type CtDialogProps } from "@/components/ctExport/CtDialog";
 import SavePicker from "@/components/saved/SavePicker";
 import { saveOutputsToFolder, useSavedTree } from "@/components/saved/useSaved";
@@ -29,7 +32,8 @@ import { SAVED_COPY, type SavedFolderNode } from "@/lib/saved/model";
 import { toast } from "@/components/ui/feedback";
 import { useIsPhone } from "@/lib/useIsPhone";
 
-export type CtSendOpts = { characterId?: string | null };
+/** `confirm` false: no question before the send and no "already" short cut (Try again / Retry re-send at once) */
+export type CtSendOpts = { characterId?: string | null; confirm?: boolean };
 export type CtSend = { send: (targets: readonly CtSendTarget[], opts?: CtSendOpts) => Promise<void>; busy: boolean; ui: ReactNode };
 
 /** the folder "Save for her" saves into: "<her folder>/Generations" when it is there, else her folder; null = neither
@@ -44,17 +48,18 @@ export function ctHomeFolderOf(c: CtCharacter, characters: readonly CtCharacter[
 type Asking = Omit<CtDialogProps, "onAnswer"> & { resolve: (key: string | null) => void };
 type Picking = { rows: string[]; home: string; resolve: (ok: boolean) => void };
 
-export function useCtSend({ characters }: { characters: readonly CtCharacter[] }): CtSend {
+/** `states` = the page's CT states (useCtStatus): what is already in the CT is left out of the question's count */
+export function useCtSend({ characters, states }: { characters: readonly CtCharacter[]; states?: CtStates }): CtSend {
   const phone = useIsPhone();
   const tree = useSavedTree();
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [asking, setAsking] = useState<Asking | null>(null);
   const [picking, setPicking] = useState<Picking | null>(null);
-  const ctx = useRef({ characters, folders: tree.folders });
+  const ctx = useRef({ characters, folders: tree.folders, states });
   useEffect(() => {
-    ctx.current = { characters, folders: tree.folders };
-  }, [characters, tree.folders]);
+    ctx.current = { characters, folders: tree.folders, states };
+  }, [characters, tree.folders, states]);
 
   const ask = (d: Omit<CtDialogProps, "onAnswer">) => new Promise<string | null>((resolve) => setAsking({ ...d, resolve }));
   const pickFolder = (rows: string[], home: string) => new Promise<boolean>((resolve) => setPicking({ rows, home, resolve }));
@@ -130,32 +135,60 @@ export function useCtSend({ characters }: { characters: readonly CtCharacter[] }
     const pick = (ids: readonly string[]) => ids.map((id) => byLab.get(id)).filter((t): t is CtSendTarget => !!t);
     const set = { characterId: opts.characterId ?? null };
     const multi = all.length > 1;
+    const confirm = opts.confirm !== false;
+    // CT4: in the CT already (done, or on its way) — never counted in the question
+    const inCt = (t: CtSendTarget) => {
+      const st = ctx.current.states?.get(labIdOfSend(t))?.state;
+      return st === "done" || st === "queued" || st === "running";
+    };
+    if (confirm && ctConfirmOf(all.map((t) => ({ inCt: inCt(t) })))?.kind === "already") {
+      toast({ kind: "ok", title: CT_UI_COPY.already });
+      return;
+    }
     const skipped: CtTriage["skipped"] = [];
     const failed: CtTriage["failed"] = [];
     const sent: CtExportItemResult[] = [];
     let toSend = all;
 
-    // 1. several files: everything asked before anything goes
-    if (multi) {
-      let t = triageOf(await postExport(all, { characterId: set.characterId, dry: true }));
+    // 1. everything asked before anything goes (CT4: one file too)
+    {
+      const goesTo = new Map<string, string>();
+      const dryOf = async () => {
+        const got = await postExport(all, { characterId: set.characterId, dry: true });
+        for (const r of got) if (r.ok && r.dry && r.characterId) goesTo.set(r.labId, r.characterId);
+        return triageOf(got);
+      };
+      let t = await dryOf();
       for (let i = 0; i < 3; i++) {
         const r = await resolve(t, byLab, set);
         if (r === false) return;
         if (r !== "changed") break;
-        t = triageOf(await postExport(all, { characterId: set.characterId, dry: true }));
+        t = await dryOf();
       }
       skipped.push(...t.skipped);
       failed.push(...t.failed);
       const ready = new Set(t.ready);
+      // the "Not saved for a model yet" answer is the go-ahead: no second question after it
+      let agreed = !confirm;
       if (t.unsaved.labIds.length) {
         const a = await askUnsaved(pick(t.unsaved.labIds), all.length, t.unsaved.reason, ready.size > 0);
         if (!a) return;
+        agreed = true;
         if (a !== "savedOnly") {
           if (!(await saveFirst(pick(t.unsaved.labIds), a))) return;
           for (const id of t.unsaved.labIds) ready.add(id);
         }
       }
       toSend = all.filter((x) => ready.has(labIdOfSend(x)));
+      // CT4: the question — what goes (the files not in the CT yet), to whom (the dry pass's character, else the page's)
+      if (!agreed && toSend.length) {
+        const { characters: chars } = ctx.current;
+        const q = ctConfirmOf(toSend.map((x) => ({ kind: x.kind ?? null, name: nameOfCharacter(goesTo.get(labIdOfSend(x)) ?? null, chars) ?? x.character?.name ?? null, inCt: inCt(x) })));
+        if (q?.kind === "ask") {
+          const go = await ask({ title: q.ask.title, body: q.ask.body, buttons: [{ key: "send", label: q.ask.send, main: true }], enterKey: "send" });
+          if (go !== "send") return;
+        }
+      }
     }
 
     // 2. the send; what comes back unresolved is asked and sent again
@@ -195,7 +228,7 @@ export function useCtSend({ characters }: { characters: readonly CtCharacter[] }
     busyRef.current = true;
     setBusy(true);
     try {
-      await flow(targets, opts, (t) => void sendRef.current?.(t, opts));
+      await flow(targets, opts, (t) => void sendRef.current?.(t, { ...opts, confirm: false }));
     } catch (e) {
       toast({ kind: "err", title: CT_UI_COPY.notSent, detail: e instanceof Error ? e.message : String(e) });
     } finally {
@@ -223,7 +256,7 @@ export function useCtSend({ characters }: { characters: readonly CtCharacter[] }
   };
   const ui = (
     <>
-      {asking && <CtDialog title={asking.title} body={asking.body} rows={asking.rows} buttons={asking.buttons} onAnswer={answer} />}
+      {asking && <CtDialog title={asking.title} body={asking.body} rows={asking.rows} buttons={asking.buttons} enterKey={asking.enterKey} onAnswer={answer} />}
       {picking &&
         createPortal(
           <SavePicker mode={{ kind: "save", ids: [], characterId: null, outputs: picking.rows, ...(picking.home ? { home: picking.home } : {}) }} anchor={null} phone={phone} onClose={close} onDone={done} />,

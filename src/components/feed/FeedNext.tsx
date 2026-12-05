@@ -111,6 +111,8 @@ import { RUNS_READ_MAX, useFeedRuns } from "@/components/feed/useFeedRuns";
 import { useCtGate } from "@/components/ctExport/useCtStatus";
 import { useCtTiles } from "@/components/ctExport/useCtTiles";
 import { CtSendButton } from "@/components/ctExport/CtMark";
+import HoverTips, { tipAttrs } from "@/components/ui/HoverTips";
+import { TOOL_HINTS } from "@/lib/toolHints";
 import { rowCharacterOf } from "@/lib/saved/model";
 
 // ── the runs read: useFeedRuns.ts (SB2 — shared with Made with and Saved) ──
@@ -584,7 +586,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
               <SetBarFrame n={set.n} hidden={set.hidden} allN={set.allN} none={TRASH_COPY.selectNone} onSelectAll={selectAll} onClear={clearSel}>
                 <SetDownloadButton n={set.n} busy={dl.busy} onClick={downloadSet} />
                 <SetSaveButton n={saveRows.rows.length} onClick={(r) => setSaveAt(r)} />
-                <button type="button" className="tr-copyset" aria-disabled={verbOff} title={TRASH_COPY.moveTip} onClick={verbOff ? undefined : () => void move()} data-move-trash>
+                <button type="button" className="tr-copyset" aria-disabled={verbOff} title={TRASH_COPY.moveTip} onClick={verbOff ? undefined : () => void move()} data-move-trash {...tipAttrs({ name: TRASH_COPY.move(set.n), say: TOOL_HINTS.moveTrash })}>
                   {Glyph.trash(14)}
                   {TRASH_COPY.move(set.n)}
                 </button>
@@ -598,7 +600,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
             )}
             <span className="sp" />
             {selOn && (
-              <button type="button" className="tr-select fd-done" title={FILTER_COPY.doneTip} onClick={endSelect} data-select-done>
+              <button type="button" className="tr-select fd-done" title={FILTER_COPY.doneTip} onClick={endSelect} data-select-done {...tipAttrs({ name: FILTER_COPY.done, say: TOOL_HINTS.done })}>
                 {FILTER_COPY.done}
               </button>
             )}
@@ -694,6 +696,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
       )}
       <Lightbox items={walk} openKey={selOn ? null : openKey} onOpen={setOpenKey} saved={lbSaved} actions={ct.connected ? ctLbAction : undefined} />
       {ct.ui}
+      {!phone && <HoverTips />}
       {comparing && selOn && compareItems.length > 0 && <CompareLightbox items={compareItems} onClose={() => setComparing(false)} saved={lbSaved} />}
     </div>
   );

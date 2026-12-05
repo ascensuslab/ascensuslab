@@ -8,13 +8,16 @@
 //                   the selection. `variant` "tile" (absolute, top-right) · "inline" · "button" (the lightbox's quiet row)
 //   CtSendButton    "Send to Content Tracker" — `variant` "tool" = the set bar's icon button (Saved's tools pill: .ib on
 //                   the desktop, .sec in the phone's bar), "quiet" = a quiet button (the lightbox's top row). When every
-//                   file is already in the CT it reads "In Content Tracker" and is inert.
+//                   file is already in the CT it reads "In Content Tracker" and is inert. CT4: the "tool" wears the
+//                   Ascensus mark (not the tray, taken for "share"); every button carries its hover explanation
+//                   (CT_HINTS, drawn by ui/HoverTips where the page mounts it).
 // Render neither when useCtGate().connected is false.
 
 import { Fragment, useMemo, useRef, useState, type MouseEvent, type RefObject, type SyntheticEvent } from "react";
 import AnchoredPop from "@/components/ui/AnchoredPop";
 import { BrandMark } from "@/components/shell/BrandMark";
-import { CT_UI_COPY, ctCountOf, ctDetailsOf, type CtMarkInfo } from "@/lib/ctExport/ui";
+import { CT_HINTS, CT_UI_COPY, ctCountOf, ctDetailsOf, type CtMarkInfo } from "@/lib/ctExport/ui";
+import { tipAttrs } from "@/components/ui/HoverTips";
 
 /** a mark as a page hands it to a tile / the lightbox: the files' state + the send again of the failed ones */
 export type CtTileMark = CtMarkInfo & { retry?: () => void };
@@ -54,6 +57,7 @@ export function CtMark({ mark, inline = false, variant }: { mark: CtTileMark | n
     onPointerDown: stop,
     onKeyDown: stop,
     onClick: press,
+    ...tipAttrs(mark.state === "done" ? CT_HINTS.markDone : mark.state === "sending" ? CT_HINTS.markSending : CT_HINTS.markFailed),
   };
   const glyph = (
     <span className="mk">
@@ -151,13 +155,13 @@ export function CtSendButton({ onSend, state = null, busy = false, disabled = fa
   const click = off ? undefined : onSend;
   if (variant === "tool") {
     return (
-      <button type="button" className={phone ? "sec" : "ib"} aria-label={label} title={label} aria-disabled={off} aria-busy={busy || undefined} onClick={click} data-ct-send={done ? "done" : "send"}>
-        <CtGlyph size={phone ? 18 : 16} done={done} />
+      <button type="button" className={phone ? "sec" : "ib"} aria-label={label} title={label} aria-disabled={off} aria-busy={busy || undefined} onClick={click} data-ct-send={done ? "done" : "send"} {...tipAttrs(done ? CT_HINTS.sendSetDone : CT_HINTS.sendSet)}>
+        <BrandMark size={phone ? 18 : 16} />
       </button>
     );
   }
   return (
-    <button type="button" className="ct-lbbtn" aria-disabled={off} aria-busy={busy || undefined} title={label} onClick={click} data-ct-send={done ? "done" : "send"}>
+    <button type="button" className="ct-lbbtn" aria-disabled={off} aria-busy={busy || undefined} title={label} onClick={click} data-ct-send={done ? "done" : "send"} {...tipAttrs(done ? CT_HINTS.sendSetDone : CT_HINTS.sendOne)}>
       <CtGlyph size={13} done={done} />
       {label}
     </button>

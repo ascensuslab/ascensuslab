@@ -57,7 +57,8 @@ export type CtExportItemResult = {
   models?: string[];
   /** character_ambiguous / character_mismatch: the characters this output is saved for */
   characterIds?: string[];
-  /** CT2a: model_not_found / model_ambiguous — the character whose model it is (the picker names her) */
+  /** CT2a: model_not_found / model_ambiguous — the character whose model it is (the picker names her); CT4: a dry pass —
+   *  the character it would go for (the question before the send names her) */
   characterId?: string;
   /** CT2a: a dry check (`dry: true`) — the item would go (nothing was sent) */
   dry?: boolean;

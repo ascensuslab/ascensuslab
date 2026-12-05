@@ -9,6 +9,8 @@ import { TRASH_COPY } from "@/lib/saved/trashModel";
 import { Glyph } from "@/components/saved/SavePicker";
 import { RuleGlyph } from "@/components/trending/TrendingSelect";
 import { CMP_COPY, I_COMPARE } from "@/components/lightbox/compareModel";
+import { tipAttrs } from "@/components/ui/HoverTips";
+import { TOOL_HINTS } from "@/lib/toolHints";
 
 /** the compare glyph — four tiles */
 export const CompareGlyph = ({ size = 14 }: { size?: number }) => (
@@ -30,7 +32,7 @@ export const DownloadGlyph = ({ size = 14 }: { size?: number }) => (
 export function SetDownloadButton({ n, busy, onClick }: { n: number; busy: boolean; onClick: () => void }) {
   const off = n === 0 || busy;
   return (
-    <button type="button" className="tr-copyset" aria-disabled={off} title={TRASH_COPY.downloadTip} onClick={off ? undefined : onClick} data-set-download>
+    <button type="button" className="tr-copyset" aria-disabled={off} title={TRASH_COPY.downloadTip} onClick={off ? undefined : onClick} data-set-download {...tipAttrs({ name: TRASH_COPY.download(n), say: TOOL_HINTS.download })}>
       <DownloadGlyph size={14} />
       {busy ? TRASH_COPY.zipping : TRASH_COPY.download(n)}
     </button>
@@ -49,7 +51,7 @@ export function PhoneSetDownloadButton({ n, busy, label, onClick }: { n: number;
 /** desktop: `Save to…` (opens the picker under it) */
 export function SetSaveButton({ n, onClick }: { n: number; onClick: (r: DOMRect) => void }) {
   return (
-    <button type="button" className="ln" aria-disabled={n === 0} title={SAVED_COPY.saveToTip} onClick={n ? (e) => onClick(e.currentTarget.getBoundingClientRect()) : undefined} data-set-save>
+    <button type="button" className="ln" aria-disabled={n === 0} title={SAVED_COPY.saveToTip} onClick={n ? (e) => onClick(e.currentTarget.getBoundingClientRect()) : undefined} data-set-save {...tipAttrs({ name: SAVED_COPY.saveTo, say: TOOL_HINTS.saveTo })}>
       {Glyph.bookmark(13)}
       {SAVED_COPY.saveTo}
     </button>
@@ -120,7 +122,7 @@ export function PhoneSetMoveButtons({ n, onMove, onRemove, removeLabel = SAVED_C
 export function SetCompareButton({ n, onClick }: { n: number; onClick: () => void }) {
   const off = n < 2;
   return (
-    <button type="button" className="ln" aria-disabled={off} title={off ? CMP_COPY.buttonTipFew : CMP_COPY.buttonTip} onClick={off ? undefined : onClick} data-set-compare>
+    <button type="button" className="ln" aria-disabled={off} title={off ? CMP_COPY.buttonTipFew : CMP_COPY.buttonTip} onClick={off ? undefined : onClick} data-set-compare {...tipAttrs({ name: n > 1 ? `${CMP_COPY.button} ${n}` : CMP_COPY.button, say: off ? TOOL_HINTS.compareFew : TOOL_HINTS.compare })}>
       <CompareGlyph size={13} />
       {n > 1 ? `${CMP_COPY.button} ${n}` : CMP_COPY.button}
     </button>

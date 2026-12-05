@@ -5,6 +5,7 @@
 //   (e) the CRM's answers → the per-item result   (f) exportOutputs end to end   (g) status   (h) setCtModel
 //   (i) the bodies   (j) the gate   (k) CT2a: the dry check, the model question's character   (l) CT2a: the client's rules
 //   (m) CT3: who and when on the status, the Ascensus mark's state and "2/4", the popover's rows
+//   (n) CT4: the question before a send (what goes, to whom; already → no question), the dry pass's character, the hints
 import {
   characterChoiceOf,
   ctModelOnList,
@@ -25,7 +26,7 @@ import {
   type CtSaveRow,
 } from "@/lib/ctExport/model";
 import { ctCaller, CT_PATH } from "@/lib/ctExport/crm";
-import { chunksOf, ctCountOf, ctDateOf, ctDetailsOf, ctMarkInfoOf, ctMarkOf, ctRowMarkOf, errorOfAnswer, fileIndexOf, nameOfCharacter, rowTargetsOf, sentToastOf, settledToastsOf, sharedCharacterOf, triageOf, uniqueTargets, unsavedAskOf } from "@/lib/ctExport/ui";
+import { CT_HINTS, ctConfirmOf, ctWhatOf, chunksOf, ctCountOf, ctDateOf, ctDetailsOf, ctMarkInfoOf, ctMarkOf, ctRowMarkOf, errorOfAnswer, fileIndexOf, nameOfCharacter, rowTargetsOf, sentToastOf, settledToastsOf, sharedCharacterOf, triageOf, uniqueTargets, unsavedAskOf } from "@/lib/ctExport/ui";
 import { ctAllowed, exportOutputs, setCtModel, statusOfOutputs, type CtCharacter, type CtDb } from "@/lib/ctExport/server";
 
 let fail = 0;
@@ -346,6 +347,23 @@ eq("l a character's name", [nameOfCharacter(ISA, [isa]), nameOfCharacter(ANNA, [
   eq("m details: failed — plain words, the CT's own words under them, Try again", (() => { const x = ctDetailsOf(ctMarkInfoOf([d(M0, { state: "failed", error: "drive full" })])!, fmt); return [x.title, x.reason, x.reasonDetail, x.retry]; })(), ["Couldn't copy to the Content Tracker", "The Content Tracker couldn't copy the file.", "drive full", true]);
   eq("m details: failed with one of our codes → its words", ctDetailsOf(ctMarkInfoOf([d(M0, { state: "failed", error: "ct_unreachable" })])!, fmt).reason, "The Content Tracker didn't answer: try again.");
   eq("m the mark's failed ids (Try again sends these)", ctMarkInfoOf([d(M0), d(M1, { state: "failed" }), null])?.failedIds, [M1]);
+}
+
+// ── (n) CT4: ask before sending ──
+{
+  const body = (f: Parameters<typeof ctConfirmOf>[0]) => { const q = ctConfirmOf(f); return q?.kind === "ask" ? q.ask.body : q?.kind ?? null; };
+  eq("n the words of what goes", [ctWhatOf(["image"]), ctWhatOf(["image", "image", "video", "image"]), ctWhatOf(["video", "video"]), ctWhatOf(["image", null]), ctWhatOf(["image", "video", undefined]), ctWhatOf([])], ["1 picture", "3 pictures and 1 video", "2 videos", "1 picture and 1 file", "1 picture, 1 video and 1 file", ""]);
+  eq("n one picture for Isa", ctConfirmOf([{ kind: "image", name: "Isa" }]), { kind: "ask", ask: { title: "Send to the Content Tracker?", body: "1 picture will be added to Isa's Content Tracker.", send: "Send" } });
+  eq("n several models → named after", body([{ kind: "image", name: "Isa" }, { kind: "image", name: "Anna" }, { kind: "image", name: "Isa" }, { kind: "video", name: "Anna" }]), "3 pictures and 1 video will be added to the Content Tracker (Isa · Anna).");
+  eq("n no model known → the Content Tracker", body([{ kind: "video" }, { kind: "video", name: " " }]), "2 videos will be added to the Content Tracker.");
+  eq("n one known, one not → named after, not hers", body([{ kind: "image", name: "Isa" }, { kind: "image" }]), "2 pictures will be added to the Content Tracker (Isa).");
+  eq("n those in the CT are left out of the count", body([{ kind: "image", name: "Isa", inCt: true }, { kind: "video", name: "Isa" }]), "1 video will be added to Isa's Content Tracker.");
+  eq("n all in the CT → already (no question); nothing → null", [ctConfirmOf([{ kind: "image", inCt: true }, { inCt: true }]), ctConfirmOf([])], [{ kind: "already" }, null]);
+  const db = memDb();
+  const crm = fakeCrm(() => ({ status: 200, data: { ok: true, models: ["Isa"] } }));
+  const dry = await exportOutputs(db, crm.call, ACC, [{ generation_id: G1, media_index: 0 }], { ownUrl: own, dry: true });
+  eq("n the dry pass names the character it would go for", dry.map((r) => [r.ok, r.dry, r.characterId]), [[true, true, ISA]]);
+  eq("n the hints: the set bar's tool, the lightbox's", [CT_HINTS.sendSet.name, CT_HINTS.sendSet.say, CT_HINTS.markDone.name], ["Send to Content Tracker", "Adds the selected content to the model's Content Tracker. Only content saved in a model's folder can go.", "In Content Tracker"]);
 }
 
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");

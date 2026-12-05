@@ -765,7 +765,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   ], [true, true]);
   const next = src("src/components/feed/FeedNext.tsx");
   check("(l) the Feed: Save to… between Download and Move to Trash (desktop + phone); the picker with the set's finished rows; Select mode stays on; the lightbox gets saved (target output)", [
-    /<SetDownloadButton n=\{set\.n\} busy=\{dl\.busy\} onClick=\{downloadSet\} \/>\s*<SetSaveButton n=\{saveRows\.rows\.length\} onClick=\{\(r\) => setSaveAt\(r\)\} \/>\s*<button type="button" className="tr-copyset"[^\n]*data-move-trash>/.test(next),
+    /<SetDownloadButton n=\{set\.n\} busy=\{dl\.busy\} onClick=\{downloadSet\} \/>\s*<SetSaveButton n=\{saveRows\.rows\.length\} onClick=\{\(r\) => setSaveAt\(r\)\} \/>\s*<button type="button" className="tr-copyset"[^\n]*data-move-trash[^\n]*>/.test(next),
     /<PhoneSetDownloadButton [^\n]*\/>\s*<PhoneSetSaveButton n=\{saveRows\.rows\.length\} onClick=\{\(\) => setSaveAt\(null\)\} \/>\s*<button type="button" className="pri"[^\n]*data-move-trash>/.test(next),
     /mode=\{\{ kind: "save", ids: \[\], characterId: null, outputs: saveRows\.rows \}\}/.test(next), /const onSetSaved = [\s\S]{0,120}setSaveAt\(undefined\);[\s\S]{0,400}SAVED_COPY\.savedN\(set\.n, d\.folder\.path\)/.test(next),
     /onSetSaved[\s\S]{0,700}setSel\(/.test(next.slice(next.indexOf("const onSetSaved"), next.indexOf("const move = async"))), /<Lightbox items=\{walk\} openKey=\{selOn \? null : openKey\} onOpen=\{setOpenKey\} saved=\{lbSaved\}( actions=\{ct\.connected \? ctLbAction : undefined\})? \/>/.test(next), /target: "output"/.test(next),

@@ -5,6 +5,7 @@
 //   · Not saved for a model yet — Save for {her} and send · Choose a folder… · (Send the saved ones only) · Cancel
 //   · Which Content Tracker model is {her}? — the CT's models as a list (one tap picks) · Cancel
 //   · Which model is this for? — the characters holding it, by name · Cancel
+//   · CT4: Send to the Content Tracker? — what goes, to whom · Cancel · Send (Enter sends: `enterKey`)
 
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
@@ -23,17 +24,26 @@ export type CtDialogProps = {
   onAnswer: (key: string | null) => void;
   /** in place (the demo page) instead of over the page */
   inline?: boolean;
+  /** CT4: Enter answers this key (the question's Send); Esc always cancels */
+  enterKey?: string;
 };
 
-export function CtDialog({ title, body, rows, buttons = [], onAnswer, inline = false }: CtDialogProps) {
+export function CtDialog({ title, body, rows, buttons = [], onAnswer, inline = false, enterKey }: CtDialogProps) {
   useEffect(() => {
     if (inline) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onAnswer(null);
+      else if (e.key === "Enter" && enterKey && !e.isComposing) {
+        // a button of the dialog itself answers for itself (Cancel stays Cancel)
+        if (e.target instanceof HTMLElement && e.target.closest("[data-ct-dialog] button")) return;
+        // the focused button (the tool that opened it) must not fire again under the question
+        e.preventDefault();
+        onAnswer(enterKey);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [inline, onAnswer]);
+  }, [inline, onAnswer, enterKey]);
   const card = (
     <div className="rs-dialog ct-dialog" role="dialog" aria-modal={inline ? undefined : true} aria-label={title} onClick={(e) => e.stopPropagation()} data-ct-dialog>
       <h3>{title}</h3>

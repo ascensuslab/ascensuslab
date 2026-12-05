@@ -11,6 +11,7 @@ import { useCallback, useMemo } from "react";
 import type { FeedItem } from "@/components/feed/feedItems";
 import { rowIdOf } from "@/components/feed/feedItems";
 import { ctMarkInfoOf, fileIndexOf, labIdOfSend, type CtCharacter, type CtSendTarget } from "@/lib/ctExport/ui";
+import { kindOfUrl } from "@/lib/ctExport/model";
 import type { CtTileMark } from "@/components/ctExport/CtMark";
 import { useCtGate, useCtStatus } from "@/components/ctExport/useCtStatus";
 import { useCtSend, type CtSend } from "@/components/ctExport/useCtSend";
@@ -42,13 +43,13 @@ export function useCtTiles({ tiles, filesOf, characterOf, characters }: {
       if (it.status !== "done" || !it.url || !it.job.dbId) continue;
       const row = rowIdOf(it);
       const i = fileIndexOf(filesOf(row), it.url);
-      if (i >= 0) m.set(it.key, { generation_id: row, media_index: i, character: characterOf(row) });
+      if (i >= 0) m.set(it.key, { generation_id: row, media_index: i, character: characterOf(row), kind: kindOfUrl(it.url) });
     }
     return m;
   }, [gate.connected, tiles, filesOf, characterOf]);
   const list = useMemo(() => [...byKey.values()], [byKey]);
   const states = useCtStatus(list);
-  const s = useCtSend({ characters });
+  const s = useCtSend({ characters, states });
   const { send } = s;
   // CT3: a mark carries its files' details and the send again of the failed ones (the popover's Try again)
   const markOfList = useCallback(
@@ -56,7 +57,7 @@ export function useCtTiles({ tiles, filesOf, characterOf, characters }: {
       const info = ctMarkInfoOf(targets.map((t) => states.get(labIdOfSend(t))));
       if (!info) return null;
       const again = targets.filter((t) => info.failedIds.includes(labIdOfSend(t)));
-      return again.length ? { ...info, retry: () => void send(again) } : info;
+      return again.length ? { ...info, retry: () => void send(again, { confirm: false }) } : info;
     },
     [states, send],
   );

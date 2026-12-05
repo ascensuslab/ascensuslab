@@ -925,7 +925,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const barSheet = renderToStaticMarkup(h(SetBarFrame, { n: 2, hidden: 0, allN: 5, sheetOpen: true, onSelectAll: () => {}, onClear: () => {}, onDone: () => {} }));
   const psumDone = renderToStaticMarkup(h(PhoneSelSummaryFrame, { n: 2, hidden: 0, allN: 5, onSelectAll: () => {}, onDone: () => {} }));
   check("(p) VT2 Done: last on the set bar (Trending's Select look, the word, \"Leave Select mode (esc)\"), hidden while a sheet is open; last on the phone's summary line", [
-    text(barDone.replace(/></g, ">|<")).split("|").filter((x) => x.trim()), /<button type="button" class="tr-select tr-done" title="Leave Select mode \(esc\)" data-select-done="true">Done<\/button><\/div>$/.test(barDone), count(barSheet, "data-select-done"),
+    text(barDone.replace(/></g, ">|<")).split("|").filter((x) => x.trim()), /<button type="button" class="tr-select tr-done" title="Leave Select mode \(esc\)" data-select-done="true" data-tip="Done" data-tip-say="[^"]+">Done<\/button><\/div>$/.test(barDone), count(barSheet, "data-select-done"),
     text(psumDone.replace(/></g, ">|<")).split("|").filter((x) => x.trim()), /<button type="button" class="all done" data-select-done="true">Done<\/button><\/div>$/.test(psumDone),
   ], [["2 selected", "Select all 5", "Clear", "Move 2 to Trash", "Done"], true, 0, ["2 selected", "Select all 5", "Done"], true]);
 
@@ -1459,7 +1459,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const a = lbHtml({ openKey: lb0.key });
   const ta = top(a);
   check("(t) desktop, off: \"Raw\" before Side by side (its tooltip, aria-pressed false), the keys with l; the stage = output_0; the rail: LUT 0.3, File output_0.png", [
-    [...ta.matchAll(/title="([^"]+)"/g)].map((m) => m[1]), /<button type="button" class="lb-btn lb-raw" title="Without the LUT \(l\)" aria-pressed="false" data-raw="true"><svg[^>]*>[\s\S]*?<\/svg>Raw<\/button>/.test(ta),
+    [...ta.matchAll(/title="([^"]+)"/g)].map((m) => m[1]), /<button type="button" class="lb-btn lb-raw" title="Without the LUT \(l\)" aria-pressed="false" data-raw="true" data-tip="Raw" data-tip-say="[^"]+"><svg[^>]*>[\s\S]*?<\/svg>Raw<\/button>/.test(ta),
     count(ta, ">← → · i · c · l · esc<"), stageSrc(a, "lb-img"), railRows(a).slice(-2),
   // LE1 REPIN (2026-12-05): Edit after Side by side (the picture on show — the raw while Raw is on)
   ], [["Without the LUT (l)", "Side by side (c)", "Edit this picture — the original stays as it is", "Details · i", "Download", "Close · esc"], true, 1, o0, ["LUT: 0.3", "File: output_0.png"]]);
@@ -1885,7 +1885,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const noop = () => {};
   const dl = renderToStaticMarkup(h(SB.SetDownloadButton, { n: 3, busy: false, onClick: noop }));
   check("(x) desktop `Download 3`: the black set-bar verb (.tr-copyset), the glyph, the tip, data-set-download", [
-    /^<button type="button" class="tr-copyset" aria-disabled="false" title="A zip of the originals, 50 files at a time" data-set-download="true"><svg width="14" height="14"/.test(dl), text(dl),
+    /^<button type="button" class="tr-copyset" aria-disabled="false" title="A zip of the originals, 50 files at a time" data-set-download="true" data-tip="Download 3" data-tip-say="Downloads the selected originals as a zip\."><svg width="14" height="14"/.test(dl), text(dl),
   ], [true, "Download 3"]);
   check("(x) … nothing picked: `Download`, off; busy: `Zipping…`, off", [
     /aria-disabled="true"[^>]*>.*Download<\/button>$/.test(renderToStaticMarkup(h(SB.SetDownloadButton, { n: 0, busy: false, onClick: noop }))),
@@ -1911,7 +1911,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   // SO1 repin (2026-10-28 — opus5-changes/2026-10-28-save-outputs/BRIEF.md §D5): the Feed's Save to… sits between Download
   // and Move to Trash (desktop + phone) — Download stays before Move to Trash
   check("(x) the Feed: Download before Move to Trash (desktop) and beside the phone's primary (SO1: Save to… between); the set's rows; the Trash: before Restore (both); Saved: onDownload on both bars, the reels' ids", [
-    /<SetDownloadButton n=\{set\.n\} busy=\{dl\.busy\} onClick=\{downloadSet\} \/>\s*<SetSaveButton [^\n]*\/>\s*<button type="button" className="tr-copyset"[^\n]*data-move-trash>/.test(next),
+    /<SetDownloadButton n=\{set\.n\} busy=\{dl\.busy\} onClick=\{downloadSet\} \/>\s*<SetSaveButton [^\n]*\/>\s*<button type="button" className="tr-copyset"[^\n]*data-move-trash[^\n]*>/.test(next),
     /<PhoneSetDownloadButton n=\{set\.n\} busy=\{dl\.busy\} label=\{TRASH_COPY\.download\(set\.n\)\} onClick=\{downloadSet\} \/>\s*<PhoneSetSaveButton [^\n]*\/>\s*<button type="button" className="pri"[^\n]*data-move-trash>/.test(next),
     /const downloadSet = \(\) => void dl\.download\(set\.rows\);/.test(next),
     /<SetDownloadButton n=\{set\.n\} busy=\{dl\.busy\} onClick=\{download\} \/>\s*\{verb\("tr-copyset", 14\)\}/.test(trash), /<PhoneSetDownloadButton [^\n]*\/>\s*\{verb\("pri", 16\)\}/.test(trash),

@@ -47,6 +47,8 @@ import { isUuid } from "@/lib/saved/model";
 import { SLOT_COPY } from "@/components/characters/slotsModel";
 import { EditDone, EditGlyph, PhoneRetouch, RetouchPanel, RetouchStage, RetouchStrip, editTargetOf, useLightboxRetouch, type EditNote } from "@/components/lightbox/LightboxEditors";
 import { EDIT_COPY } from "@/lib/editedMediaModel";
+import { tipAttrs } from "@/components/ui/HoverTips";
+import { TOOL_HINTS } from "@/lib/toolHints";
 import {
   COPIED_MS,
   LB_COPY,
@@ -610,32 +612,32 @@ export default function Lightbox({
             </button>
           )}
           {hasRaw && !gridOn && (
-            <button type="button" className={`lb-btn lb-raw${rawOn ? " on" : ""}`} title={LB_COPY.tipRaw} aria-pressed={rawOn} data-raw onClick={toggleRaw}>
+            <button type="button" className={`lb-btn lb-raw${rawOn ? " on" : ""}`} title={LB_COPY.tipRaw} aria-pressed={rawOn} data-raw onClick={toggleRaw} {...tipAttrs({ name: LB_COPY.raw, say: TOOL_HINTS.raw })}>
               <RawGlyph size={15} />
               {LB_COPY.raw}
             </button>
           )}
           {source && !gridOn && (
-            <button type="button" className={`lb-btn lb-sbs${cmp ? " on" : ""}`} title={LB_COPY.tipCompare} aria-pressed={cmp} data-sbs onClick={toggleCompare}>
+            <button type="button" className={`lb-btn lb-sbs${cmp ? " on" : ""}`} title={LB_COPY.tipCompare} aria-pressed={cmp} data-sbs onClick={toggleCompare} {...tipAttrs({ name: LB_COPY.sideBySide, say: TOOL_HINTS.sideBySide })}>
               <Svg size={15} d={I_SBS} sw={2} />
               {LB_COPY.sideBySide}
             </button>
           )}
           {editTarget && (
-            <button type="button" className="lb-btn lb-edit" title={editTarget.kind === "image" ? EDIT_COPY.tipPhoto : EDIT_COPY.tipVideo} onClick={startEdit} data-edit>
+            <button type="button" className="lb-btn lb-edit" title={editTarget.kind === "image" ? EDIT_COPY.tipPhoto : EDIT_COPY.tipVideo} onClick={startEdit} data-edit {...tipAttrs({ name: EDIT_COPY.edit, say: TOOL_HINTS.edit })}>
               <EditGlyph size={15} />
               {EDIT_COPY.edit}
             </button>
           )}
           {!gridOn && actions?.(item)}
-          <button type="button" className={`lb-btn${showPanel ? " on" : ""}${gridOn ? " lbc-ph-off" : ""}`} title={LB_COPY.tipDetails} aria-label={LB_COPY.details} aria-pressed={showPanel} disabled={sheetOn} onClick={() => setPanel(!panel)}>
+          <button type="button" className={`lb-btn${showPanel ? " on" : ""}${gridOn ? " lbc-ph-off" : ""}`} title={LB_COPY.tipDetails} aria-label={LB_COPY.details} aria-pressed={showPanel} disabled={sheetOn} onClick={() => setPanel(!panel)} {...tipAttrs({ name: LB_COPY.details, say: TOOL_HINTS.details })}>
             <Svg size={15} d={I_INFO} />
           </button>
           {/* a reference's buttons are named Download original · Close */}
-          <button type="button" className="lb-btn" title={rf ? SLOT_COPY.downloadOriginal : LB_COPY.tipDownload} aria-label={rf ? SLOT_COPY.downloadOriginal : LB_COPY.tipDownload} onClick={download}>
+          <button type="button" className="lb-btn" title={rf ? SLOT_COPY.downloadOriginal : LB_COPY.tipDownload} aria-label={rf ? SLOT_COPY.downloadOriginal : LB_COPY.tipDownload} onClick={download} {...tipAttrs({ name: rf ? SLOT_COPY.downloadOriginal : LB_COPY.tipDownload, say: TOOL_HINTS.downloadOne })}>
             <Svg size={15} d={I_DOWN} />
           </button>
-          <button type="button" className="lb-btn" title={compare ? CMP_COPY.close : LB_COPY.tipClose} aria-label={compare ? CMP_COPY.close : rf ? LB_COPY.close : LB_COPY.tipClose} onClick={() => (compare ? compare.onClose() : onOpen(null))}>
+          <button type="button" className="lb-btn" title={compare ? CMP_COPY.close : LB_COPY.tipClose} aria-label={compare ? CMP_COPY.close : rf ? LB_COPY.close : LB_COPY.tipClose} onClick={() => (compare ? compare.onClose() : onOpen(null))} {...tipAttrs({ name: compare ? CMP_COPY.close : LB_COPY.close, say: TOOL_HINTS.close })}>
             <Svg size={12} d={I_X} sw={2.4} />
           </button>
           </>)}

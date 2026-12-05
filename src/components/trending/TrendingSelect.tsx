@@ -22,11 +22,13 @@ import { downloadUrl } from "@/lib/download";
 import { TRASH_COPY } from "@/lib/saved/trashModel";
 import type { TrendingCopiedItemFile } from "@/lib/trending/types";
 import { CMP_COPY, I_COMPARE } from "@/components/lightbox/compareModel";
+import { tipAttrs } from "@/components/ui/HoverTips";
+import { TOOL_HINTS } from "@/lib/toolHints";
 
 /** the tools pill's Compare (CP1): the set side by side in the Lightbox (CompareLightbox.tsx); `n` = what it shows, off below 2 */
 export type CompareTool = { n: number; onClick: () => void };
 function CompareToolButton({ c, phone }: { c: CompareTool; phone: boolean }) {
-  return <ToolButton icon="compare" label={c.n < 2 ? CMP_COPY.buttonTipFew : `${CMP_COPY.button} ${c.n}`} disabled={c.n < 2} phone={phone} onClick={c.onClick} data="data-set-compare" />;
+  return <ToolButton icon="compare" label={c.n < 2 ? CMP_COPY.buttonTipFew : `${CMP_COPY.button} ${c.n}`} say={c.n < 2 ? TOOL_HINTS.compareFew : TOOL_HINTS.compare} disabled={c.n < 2} phone={phone} onClick={c.onClick} data="data-set-compare" />;
 }
 
 /** Copy ids: the set's ids to the clipboard, one a line; the label reads "Copied" for 1.4 s (the lightbox's Copy id
@@ -75,17 +77,17 @@ export function SetBarFrame({ n, hidden, allN, none = TR_COPY.selectNone, sheetO
       </span>
       {!sheetOpen && (
         <>
-          <button type="button" className="ln" aria-disabled={allN === 0} onClick={allN ? onSelectAll : undefined} data-select-all>
+          <button type="button" className="ln" aria-disabled={allN === 0} onClick={allN ? onSelectAll : undefined} data-select-all {...tipAttrs({ name: TR_COPY.selectAll(allN), say: TOOL_HINTS.selectAll })}>
             <RuleGlyph name="selectAll" size={14} />
             {TR_COPY.selectAll(allN)}
           </button>
-          <button type="button" className="ln" aria-disabled={n === 0} onClick={n ? onClear : undefined} data-clear>
+          <button type="button" className="ln" aria-disabled={n === 0} onClick={n ? onClear : undefined} data-clear {...tipAttrs({ name: PANEL_COPY.clear, say: TOOL_HINTS.clear })}>
             <RuleGlyph name="clear" size={12} sw={2} />
             {TR_COPY.clear}
           </button>
           {children}
           {onDone && (
-            <button type="button" className="tr-select tr-done" title={TR_COPY.leaveSelectTip} onClick={onDone} data-select-done>
+            <button type="button" className="tr-select tr-done" title={TR_COPY.leaveSelectTip} onClick={onDone} data-select-done {...tipAttrs({ name: TR_COPY.selectDone, say: TOOL_HINTS.done })}>
               {TR_COPY.selectDone}
             </button>
           )}
@@ -175,10 +177,11 @@ export function StudioGlyph({ size = 14 }: { size?: number }) {
 }
 
 /** an icon button of the tools pill (30 × 26, 16 px — `phone`: the action bar's 44 × 48 outline, 18 px): the tooltip and
- *  the aria-label are the same full words */
-export function ToolButton({ icon, label, onClick, disabled = false, busy = false, phone = false, data }: {
+ *  the aria-label are the same full words; CT4: `say` = the hover explanation's sentence (ui/HoverTips, under the words) */
+export function ToolButton({ icon, label, say = null, onClick, disabled = false, busy = false, phone = false, data }: {
   icon: RuleIcon;
   label: string;
+  say?: string | null;
   onClick: (e: MouseEvent<HTMLButtonElement>) => void;
   disabled?: boolean;
   /** a download running: off, aria-busy */
@@ -189,7 +192,7 @@ export function ToolButton({ icon, label, onClick, disabled = false, busy = fals
 }) {
   const off = disabled || busy;
   return (
-    <button type="button" className={phone ? "sec" : "ib"} aria-label={label} title={label} aria-disabled={off} aria-busy={busy || undefined} onClick={off ? undefined : onClick} {...{ [data]: true }}>
+    <button type="button" className={phone ? "sec" : "ib"} aria-label={label} title={label} aria-disabled={off} aria-busy={busy || undefined} onClick={off ? undefined : onClick} {...{ [data]: true }} {...tipAttrs({ name: label, say })}>
       <RuleGlyph name={icon} size={phone ? 18 : 16} />
     </button>
   );
@@ -198,7 +201,7 @@ export function ToolButton({ icon, label, onClick, disabled = false, busy = fals
 /** Copy n ids as an icon button: the set's ids to the clipboard (the tick and "Copied" for 1.4 s) */
 export function CopyIdsTool({ ids, n, phone = false }: { ids: string; n: number; phone?: boolean }) {
   const [copied, copyIds] = useCopyIds(ids);
-  return <ToolButton icon={copied ? "tick" : "copy"} label={copied ? TR_COPY.copied : PANEL_COPY.copyIds(n)} disabled={n === 0} phone={phone} onClick={copyIds} data="data-copy-ids" />;
+  return <ToolButton icon={copied ? "tick" : "copy"} label={copied ? TR_COPY.copied : PANEL_COPY.copyIds(n)} say={copied ? null : TOOL_HINTS.copyIds} disabled={n === 0} phone={phone} onClick={copyIds} data="data-copy-ids" />;
 }
 
 /** Trending's tools: Save to a collection · Download n originals · Copy n ids (+ a profile's library: Recreate n posts
@@ -217,11 +220,11 @@ export function ToolsTrending({ n, ids, onSave, onDownload, busy, recreate, comp
 }) {
   return (
     <>
-      <ToolButton icon="save" label={PANEL_COPY.saveTo} disabled={n === 0} phone={phone} onClick={(e) => onSave(phone ? null : e.currentTarget.getBoundingClientRect())} data="data-set-save" />
-      <ToolButton icon="download" label={PANEL_COPY.download(n)} disabled={n === 0} busy={busy} phone={phone} onClick={onDownload} data="data-set-download" />
+      <ToolButton icon="save" label={PANEL_COPY.saveTo} say={TOOL_HINTS.saveTo} disabled={n === 0} phone={phone} onClick={(e) => onSave(phone ? null : e.currentTarget.getBoundingClientRect())} data="data-set-save" />
+      <ToolButton icon="download" label={PANEL_COPY.download(n)} say={TOOL_HINTS.download} disabled={n === 0} busy={busy} phone={phone} onClick={onDownload} data="data-set-download" />
       {compare && <CompareToolButton c={compare} phone={phone} />}
       {!(phone && recreate) && <CopyIdsTool ids={ids} n={n} phone={phone} />}
-      {recreate && <ToolButton icon="recreate" label={PANEL_COPY.recreate(recreate.posts)} disabled={recreate.posts === 0} phone={phone} onClick={recreate.onClick} data="data-recreate-set" />}
+      {recreate && <ToolButton icon="recreate" label={PANEL_COPY.recreate(recreate.posts)} say={TOOL_HINTS.recreate} disabled={recreate.posts === 0} phone={phone} onClick={recreate.onClick} data="data-recreate-set" />}
     </>
   );
 }
@@ -229,7 +232,7 @@ export function ToolsTrending({ n, ids, onSave, onDownload, busy, recreate, comp
 /** Saved's tools: Move to a collection · Download n originals · Copy n ids · Remove n from this collection (All saved:
 *  from Saved). `n` = the whole set (the reels and the outputs); `idsN` = what Copy ids takes (the entries' ids). The
 *  phone leaves Copy ids out (Move and Remove take its room at 390). */
-export function ToolsSaved({ n, ids, idsN, onMove, onDownload, busy, onRemove, removeLabel, compare, phone = false }: {
+export function ToolsSaved({ n, ids, idsN, onMove, onDownload, busy, onRemove, removeLabel, removeSay = TOOL_HINTS.removeHere, compare, phone = false }: {
   n: number;
   ids: string;
   idsN: number;
@@ -238,16 +241,18 @@ export function ToolsSaved({ n, ids, idsN, onMove, onDownload, busy, onRemove, r
   busy: boolean;
   onRemove: () => void;
   removeLabel: string;
+  /** CT4: the Remove's hover sentence (All saved: TOOL_HINTS.removeSaved) */
+  removeSay?: string;
   compare?: CompareTool;
   phone?: boolean;
 }) {
   return (
     <>
-      <ToolButton icon="move" label={PANEL_COPY.moveTo} disabled={n === 0} phone={phone} onClick={(e) => onMove(phone ? null : e.currentTarget.getBoundingClientRect())} data="data-set-move" />
-      <ToolButton icon="download" label={PANEL_COPY.download(n)} disabled={n === 0} busy={busy} phone={phone} onClick={onDownload} data="data-set-download" />
+      <ToolButton icon="move" label={PANEL_COPY.moveTo} say={TOOL_HINTS.moveTo} disabled={n === 0} phone={phone} onClick={(e) => onMove(phone ? null : e.currentTarget.getBoundingClientRect())} data="data-set-move" />
+      <ToolButton icon="download" label={PANEL_COPY.download(n)} say={TOOL_HINTS.download} disabled={n === 0} busy={busy} phone={phone} onClick={onDownload} data="data-set-download" />
       {compare && <CompareToolButton c={compare} phone={phone} />}
       {!phone && <CopyIdsTool ids={ids} n={idsN} />}
-      <ToolButton icon="remove" label={removeLabel} disabled={n === 0} phone={phone} onClick={onRemove} data="data-set-remove" />
+      <ToolButton icon="remove" label={removeLabel} say={removeSay} disabled={n === 0} phone={phone} onClick={onRemove} data="data-set-remove" />
     </>
   );
 }
@@ -275,24 +280,24 @@ export function ActionSetBar({ n, hidden, allN, title, onSelectAll, onClear, too
   return (
     <div className="tr-acts" data-setbar>
       <div className="tr-pill" role="group" aria-label={PANEL_COPY.selection} data-sel-pill>
-        <button type="button" className="ib sq" aria-label={all} title={all} aria-disabled={allN === 0} onClick={allN ? onSelectAll : undefined} data-select-all>
+        <button type="button" className="ib sq" aria-label={all} title={all} aria-disabled={allN === 0} onClick={allN ? onSelectAll : undefined} data-select-all {...tipAttrs({ name: all, say: TOOL_HINTS.selectAll })}>
           <RuleGlyph name="selectAll" size={15} />
         </button>
         <span className="n" title={title || undefined} data-sel-line>
           {selLineOf(n, hidden)}
         </span>
-        <button type="button" className="ib sq x" aria-label={PANEL_COPY.clear} title={PANEL_COPY.clear} onClick={onClear} data-clear>
+        <button type="button" className="ib sq x" aria-label={PANEL_COPY.clear} title={PANEL_COPY.clear} onClick={onClear} data-clear {...tipAttrs({ name: PANEL_COPY.clear, say: TOOL_HINTS.clear })}>
           <RuleGlyph name="clear" size={13} sw={2} />
         </button>
       </div>
       <div className="tr-pill" role="group" aria-label={PANEL_COPY.tools} data-tools>
         {tools}
       </div>
-      <button type="button" className="tr-do" aria-disabled={!canDo} title={doTip} onClick={canDo ? onDo : undefined} data-do-studio>
+      <button type="button" className="tr-do" aria-disabled={!canDo} title={doTip} onClick={canDo ? onDo : undefined} data-do-studio {...tipAttrs({ name: doLabel, say: doTip })}>
         <StudioGlyph size={14} />
         {doLabel}
       </button>
-      <button type="button" className="tr-quiet" title={PANEL_COPY.doneTip} onClick={onDone} data-select-done>
+      <button type="button" className="tr-quiet" title={PANEL_COPY.doneTip} onClick={onDone} data-select-done {...tipAttrs({ name: TR_COPY.selectDone, say: TOOL_HINTS.done })}>
         {TR_COPY.selectDone}
       </button>
     </div>

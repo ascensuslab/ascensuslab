@@ -60,6 +60,8 @@ import { useTeam } from "@/lib/useTeam";
 import { filterOutputs, rowCharacterOf, sortOutputs, type SavedOutput } from "@/lib/saved/model";
 import { useCtTiles } from "@/components/ctExport/useCtTiles";
 import { CtSendButton } from "@/components/ctExport/CtMark";
+import HoverTips from "@/components/ui/HoverTips";
+import { TOOL_HINTS } from "@/lib/toolHints";
 import type { SetMore } from "@/components/trending/TrendingSelect";
 import {
   createSavedFolder,
@@ -837,7 +839,7 @@ export default function SavedPage() {
       onClear={clearSel}
       tools={
         <>
-          <ToolsSaved n={total} ids={setIdsText(bar.rows)} idsN={bar.rows.length} onMove={(a) => setMove(a)} onDownload={setDownload} busy={dl.busy} onRemove={() => void setRemove()} removeLabel={setRemoveLabel} compare={compareTool} />
+          <ToolsSaved n={total} ids={setIdsText(bar.rows)} idsN={bar.rows.length} onMove={(a) => setMove(a)} onDownload={setDownload} busy={dl.busy} onRemove={() => void setRemove()} removeLabel={setRemoveLabel} removeSay={allView ? TOOL_HINTS.removeSaved : TOOL_HINTS.removeHere} compare={compareTool} />
           {ctTool(false)}
         </>
       }
@@ -1088,6 +1090,7 @@ export default function SavedPage() {
       {/* the outputs' lightbox (the Feed's; one openKey — the keys never clash) */}
       <Lightbox items={outLb} openKey={selOn ? null : openKey} onOpen={setOpenKey} saved={lbOutSaved} actions={ct.connected ? ctLbAction : undefined} />
       {ct.ui}
+      {!phone && <HoverTips />}
       {comparing && compareItems.length > 0 && <CompareLightbox items={compareItems} onClose={() => setComparing(false)} kindOf={compareKindOf} />}
     </div>
   );

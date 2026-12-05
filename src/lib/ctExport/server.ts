@@ -95,7 +95,7 @@ export async function exportOutputs(
       if (!ownUrl(url)) return void (out[n] = { labId, ok: false, error: "bad_url" });
       const choice = modelChoiceOf(charById.get(pick.characterId)!);
       if (!choice) return void (out[n] = { labId, ok: false, error: "model_not_found", models: (await modelList()) ?? [], characterId: pick.characterId });
-      if (opts.dry) return void (out[n] = { labId, ok: true, dry: true });
+      if (opts.dry) return void (out[n] = { labId, ok: true, dry: true, characterId: pick.characterId }); // CT4: whose CT it goes to (the question names her)
       if (down) return void (out[n] = { labId, ok: false, error: down });
       const a = await call({
         action: "import",

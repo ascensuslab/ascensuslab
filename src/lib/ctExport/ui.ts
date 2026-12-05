@@ -10,13 +10,16 @@
 //   ctMarkInfoOf / ctCountOf       CT3: the Ascensus mark's state over one file or a post's files ("2/4" when not all)
 //   ctDateOf / ctDetailsOf         CT3: the mark's popover — its title and rows (model, added by, added), per file when
 //                                  they differ, the failed reason
+//   ctConfirmOf / ctWhatOf         CT4: the question before a send ("Send to the Content Tracker?" — what goes, to whom),
+//                                  or "already" when every file is in the CT
+//   CT_HINTS                       CT4: the hover explanations of the feature's buttons (ui/HoverTips)
 
-import { CT_ERROR_WORDS, CT_EXPORT_MAX, CT_REASON_WORDS, labIdOf, type CtError, type CtExportItemResult, type CtReason, type CtState, type CtStatusItemResult, type CtTarget } from "@/lib/ctExport/model";
+import { CT_ERROR_WORDS, CT_EXPORT_MAX, CT_REASON_WORDS, labIdOf, type CtError, type CtKind, type CtExportItemResult, type CtReason, type CtState, type CtStatusItemResult, type CtTarget } from "@/lib/ctExport/model";
 
 /** a character as the page knows her (her id, her name) */
 export type CtCharacter = { id: string; name: string };
 /** one file to send, with the character the generation was made with when the page knows her (the "Save for her" start) */
-export type CtSendTarget = CtTarget & { character?: CtCharacter | null };
+export type CtSendTarget = CtTarget & { character?: CtCharacter | null; kind?: CtKind };
 
 export const CT_UI_COPY = {
   send: "Send to Content Tracker",
@@ -60,6 +63,9 @@ export const CT_UI_COPY = {
   fileNofM: (n: number, m: number) => `File ${n} of ${m}`,
   nFiles: (n: number) => `${n} files`,
   details: "Content Tracker details",
+  // CT4 — the question before a send
+  confirmTitle: "Send to the Content Tracker?",
+  confirmSend: "Send",
 } as const;
 
 /** a list in batches of `n` */
@@ -317,3 +323,46 @@ export function ctDetailsOf(m: CtMarkInfo, fmt: (at: string | undefined) => stri
     retry: failed.length > 0,
   };
 }
+
+// ── CT4: ask before sending; the buttons explain themselves ──
+
+/** what a send would add, in words: "1 picture" · "3 pictures and 1 video" · "2 videos" (a file of unknown kind: "file") */
+export function ctWhatOf(kinds: readonly (CtKind | null | undefined)[]): string {
+  const n = (k: CtKind | null) => kinds.filter((x) => (x ?? null) === k).length;
+  const pics = n("image");
+  const vids = n("video");
+  const other = kinds.length - pics - vids;
+  const parts = [
+    pics ? `${pics} ${pics === 1 ? "picture" : "pictures"}` : "",
+    vids ? `${vids} ${vids === 1 ? "video" : "videos"}` : "",
+    other ? `${other} ${other === 1 ? "file" : "files"}` : "",
+  ].filter(Boolean);
+  return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : (parts[0] ?? "");
+}
+
+/** one file a send would add: its kind, the model (character) it goes to when known, and whether the CT already has it */
+export type CtConfirmFile = { kind?: CtKind | null; name?: string | null; inCt?: boolean };
+export type CtConfirmAsk = { title: string; body: string; send: string };
+/** the question before a send: every file already in the CT → "already" (the toast, no question); else the question,
+ *  counting only the files not in the CT — "1 picture will be added to Isa's Content Tracker." / "3 pictures and 1 video
+ *  will be added to the Content Tracker (Isa · Anna)." / "… to the Content Tracker." when no model is known */
+export function ctConfirmOf(files: readonly CtConfirmFile[]): { kind: "already" } | { kind: "ask"; ask: CtConfirmAsk } | null {
+  if (!files.length) return null;
+  const fresh = files.filter((f) => !f.inCt);
+  if (!fresh.length) return { kind: "already" };
+  const names = [...new Set(fresh.map((f) => f.name?.trim()).filter((x): x is string => !!x))];
+  const allNamed = fresh.every((f) => !!f.name?.trim());
+  const to = names.length === 1 && allNamed ? `${names[0]}'s Content Tracker` : names.length ? `the Content Tracker (${names.join(" · ")})` : "the Content Tracker";
+  return { kind: "ask", ask: { title: CT_UI_COPY.confirmTitle, body: `${ctWhatOf(fresh.map((f) => f.kind))} will be added to ${to}.`, send: CT_UI_COPY.confirmSend } };
+}
+
+/** CT4: a hover explanation — the button's name + one plain sentence (components/ui/HoverTips draws it) */
+export type CtHint = { name: string; say: string };
+export const CT_HINTS = {
+  sendSet: { name: CT_UI_COPY.send, say: "Adds the selected content to the model's Content Tracker. Only content saved in a model's folder can go." },
+  sendSetDone: { name: CT_UI_COPY.inCt, say: "Everything selected is already in the model's Content Tracker." },
+  sendOne: { name: CT_UI_COPY.send, say: "Adds this file to the model's Content Tracker. Only content saved in a model's folder can go." },
+  markDone: { name: CT_UI_COPY.inCt, say: "This file is in the model's Content Tracker. Click to see who added it and when." },
+  markSending: { name: CT_UI_COPY.sending, say: "On its way to the model's Content Tracker. Click for the details." },
+  markFailed: { name: CT_UI_COPY.copyFailed, say: "The Content Tracker couldn't copy this file. Click to see why and try again." },
+} as const satisfies Record<string, CtHint>;
