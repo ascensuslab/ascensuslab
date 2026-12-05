@@ -838,6 +838,15 @@ made it**, and comes back by the mirror (the `item.*` webhook within seconds, `/
   middleware on a signed session, start / callback / Disconnect driven offline); `hardening:golden` (C, TH2: the callback through the
   middleware; HA1: no session → /login, never the start).
 
+## Engagement (EN1, 2026-12-05)
+The agency CRM sends `stats` on every item (API, `/sync`, `item.*` webhooks; refreshed hourly for an item's first 10 days):
+views, likes, comments, shares, saves, followers, `posted_at`, `engagement_rate` ((likes + comments + shares + saves) / views),
+`measured_at` — each nullable. **No column:** it lives in `trending_items.raw` and comes back through `shape.readItem`
+(`readStats`; `TrendingItem.stats`). The writer reads `stats:raw->stats` and counts new numbers as a change (`planItem`); the
+CRM must change the item's etag with them. The page: a tile line (views · likes · comments), the lightbox's Info rows (Views …
+Posted, each only when known), and a Sort (Newest · Most views · Most likes · Best engagement, `?sort=`, Trending + a library's
+Reels / Posts; no number → last). `docs/changes/2026-12-05-trending-engagement.md`.
+
 ## Open
 Adam: confirm the `models_done` PATCH contract; make `not_done_by` filter (ours is behind `NOT_DONE_BY_FILTER = false`);
 CORS on the media host (then zips go direct, no copy); profiles "mark as posted" per model.

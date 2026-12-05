@@ -4,11 +4,11 @@
 // (their menus are the shared AnchoredPop popover, portalled to <body>: a popup never sits inside an element with its own
 // blur) and the count. Sound and Select live elsewhere (shell/ViewTools.tsx; the hover box / hold enters Select mode).
 // The phone: the filter is a tall sheet (top 56); Type, Region, Status, Network as segmented controls; Character as
-// avatar chips; Tags and Added by as chips; the header shows the live count. Controls apply at once.
+// avatar chips; Tags, Added by and Sort as chips; the header shows the live count. Controls apply at once.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import AnchoredPop from "@/components/ui/AnchoredPop";
-import { PLATFORM_NAME, PLATFORM_PATH, regionFlag, TR_COPY, type OurCharacter, type Platform } from "@/components/trending/trendingModel";
+import { PLATFORM_NAME, PLATFORM_PATH, regionFlag, SORT_ORDER, SORT_WORD, TR_COPY, type OurCharacter, type Platform, type TrSort } from "@/components/trending/trendingModel";
 
 export type SegOpt = { key: string; label?: string; icon?: string; count?: number | null; aria?: string; /** a region's flag emoji, after the label */ flag?: string };
 
@@ -201,4 +201,33 @@ export function Chips({ opts, on, onPick, filled = false, data }: { opts: readon
       ))}
     </div>
   );
+}
+
+/** the Sort dropdown (Newest · Most views · Most likes · Best engagement — the agency CRM's numbers; a reel without the
+ *  number goes last); on = anything but Newest */
+export function SortDrop({ value, onPick }: { value: TrSort; onPick: (s: TrSort) => void }) {
+  return (
+    <Drop label={SORT_WORD[value]} chosen={value !== "newest"} title={TR_COPY.sortTip} control="sort">
+      {(close) => (
+        <>
+          {SORT_ORDER.map((k) => (
+            <MenuRow
+              key={k}
+              on={k === value}
+              label={SORT_WORD[k]}
+              data={k}
+              onPick={() => {
+                onPick(k);
+                close();
+              }}
+            />
+          ))}
+        </>
+      )}
+    </Drop>
+  );
+}
+/** the phone sheet's Sort: one chip each, Newest filled when chosen */
+export function SortChips({ value, onPick }: { value: TrSort; onPick: (s: TrSort) => void }) {
+  return <Chips filled data="sort" opts={SORT_ORDER.map((k) => ({ key: k, label: SORT_WORD[k] }))} on={(k) => k === value} onPick={(k) => onPick(k as TrSort)} />;
 }

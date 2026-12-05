@@ -66,6 +66,8 @@ import {
   MenuRow,
   Seg,
   SheetGroup,
+  SortChips,
+  SortDrop,
   networkOpts,
   regionOpts,
   type SegOpt,
@@ -700,6 +702,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
         {libKind === "highlights" && <span className="hint">{TR_COPY.highlightsHint}</span>}
         <Seg label={TR_COPY.status} opts={statusOpts(todoN)} value={url.lib.status} onPick={(k) => setLib({ status: k as TrStatus })} />
         <CharacterDrop chars={chars} value={libCharId} onPick={(id) => setLib({ character: id })} />
+        {libKind !== "highlights" && <SortDrop value={url.lib.sort ?? "newest"} onPick={(k) => setLib({ sort: k })} />}
         <span className="sp" />
         <Count text={countText} />
       </>
@@ -753,6 +756,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
             </>
           )}
         </Drop>
+        <SortDrop value={url.tr.sort ?? "newest"} onPick={(k) => setTr({ sort: k })} />
         <span className="sp" />
         <Count text={countText} />
       </>
@@ -1036,6 +1040,11 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
         <SheetGroup label={TR_COPY.character}>
           <CharacterChips chars={chars} value={libCharId} onPick={(id) => setLib({ character: id })} short={shortName} />
         </SheetGroup>
+        {libKind !== "highlights" && (
+          <SheetGroup label={TR_COPY.sort}>
+            <SortChips value={url.lib.sort ?? "newest"} onPick={(k) => setLib({ sort: k })} />
+          </SheetGroup>
+        )}
       </>
     ) : (
       <>
@@ -1078,6 +1087,9 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
             on={(k) => (url.tr.addedBy ?? "") === k}
             onPick={(k) => setTr({ addedBy: k || null })}
           />
+        </SheetGroup>
+        <SheetGroup label={TR_COPY.sort}>
+          <SortChips value={url.tr.sort ?? "newest"} onPick={(k) => setTr({ sort: k })} />
         </SheetGroup>
       </>
     );

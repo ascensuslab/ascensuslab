@@ -25,6 +25,23 @@ export const KNOWN_NETWORKS: readonly string[] = ["instagram", "tiktok", "telegr
 
 export type TrendingRef = { id: string; name: string };
 
+/** An item's engagement as the agency's CRM measured it (`stats` on every exported item — the API, /sync and the
+ *  item.* webhooks; refreshed hourly for an item's first 10 days). Each number is ≥ 0 or null = not measured;
+ *  `engagement_rate` = (likes + comments + shares + saves) / views (a fraction, 4 decimals); `followers` = the author's
+ *  at measure time; `posted_at` = when the post went up on its network. Stored as received in `trending_items.raw`
+ *  (no column): shape.ts readStats reads it back. */
+export type TrendingStats = {
+  views: number | null;
+  likes: number | null;
+  comments: number | null;
+  shares: number | null;
+  saves: number | null;
+  followers: number | null;
+  posted_at: string | null;
+  engagement_rate: number | null;
+  measured_at: string | null;
+};
+
 /** One file of an item — a reel has exactly 1 video; a carousel 1 per slide, in order. `url` is the
  *  DIRECT file in original quality (signed is fine, valid ≥ 1 h); "" only in the mock's empty state. */
 export type TrendingMedia = {
@@ -80,7 +97,8 @@ export type TrendingItem = {
   copies?: TrendingCopy[];
   /** how many of the user's Saved folders hold it (the tile's bookmark mark — the answers fill it from saved_items,
   *  src/lib/saved/store.ts withSaved); absent = none */
-  saved?: number;
+  saved?: number;  /** the agency's engagement numbers (TrendingStats); absent = the item carries none */
+  stats?: TrendingStats;
 };
 
 /** One reel queued from Trending for one character (trending_copies): `run_id` = the child run that makes it,

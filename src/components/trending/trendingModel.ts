@@ -14,7 +14,7 @@
 import { runShortId } from "@/lib/displayIds";
 import { savedOnDate, TEAM_COPY } from "@/lib/team";
 import { keysOfItem } from "@/lib/trending/marks";
-import type { AccountType, AccountTypeProfile, TrendingCopy, TrendingItem, TrendingProfile, TrendingRef } from "@/lib/trending/types";
+import type { AccountType, AccountTypeProfile, TrendingCopy, TrendingItem, TrendingProfile, TrendingRef, TrendingStats } from "@/lib/trending/types";
 import type { LbItem, LbRow } from "@/components/lightbox/lightboxModel";
 import { SAVED_COPY, pictureRef } from "@/lib/saved/model";
 import { HUB_NO_CONNECTION, isHubNoConnection } from "@/lib/trending/hubCalls";
@@ -111,6 +111,31 @@ export const TR_COPY = {
     `${STATUS_WORD[status]} for ${character ?? "all characters"} · ${TR_COPY.count(n, type)}`,
   /** the library's: "All · Elena/Valentine · 6" */
   libSummary: (status: TrStatus, character: string | null, n: number) => `${STATUS_WORD[status]} · ${character ?? "All characters"} · ${n.toLocaleString("en-US")}`,
+  // the engagement (the agency CRM's numbers — TrendingStats) and the Sort
+  sort: "Sort",
+  sortTip: "Sort · reels without the number go last",
+  sortNewest: "Newest",
+  sortViews: "Most views",
+  sortLikes: "Most likes",
+  sortEngagement: "Best engagement",
+  statViews: "Views",
+  statLikes: "Likes",
+  statComments: "Comments",
+  statShares: "Shares",
+  statSaves: "Saves",
+  statEngagement: "Engagement",
+  statFollowers: "Followers",
+  statPerFollower: "Views ÷ followers",
+  statPosted: "Posted",
+  /** the tile's line's tooltip: "12,345 views · 1,234 likes · 56 comments" (the known ones) */
+  statsTip: (s: { views: number | null; likes: number | null; comments: number | null }) =>
+    [
+      s.views !== null ? `${s.views.toLocaleString("en-US")} views` : "",
+      s.likes !== null ? `${s.likes.toLocaleString("en-US")} likes` : "",
+      s.comments !== null ? `${s.comments.toLocaleString("en-US")} comments` : "",
+    ]
+      .filter(Boolean)
+      .join(" · "),
   // not drawn (the Feed's empty words)
   nothing: "Nothing here",
   reload: "Reload",
@@ -333,8 +358,10 @@ export type ReelRow = {
   recreated: Recreated;
   /** our marks on it (any of its keys) */
   mine: MarkLite[];
-  /** views when the feed carries them (it does not today — the lightbox then leaves the row out) */
+  /** views: the CRM's `stats.views`, else a legacy `views` on the item; null = not known (the lightbox leaves the row out) */
   views: number | null;
+  /** the agency CRM's engagement numbers (TrendingStats, `views` folded in as above); null = none known */
+  stats?: TrendingStats | null;
   /** one slide of a carousel as its own row (slideRowsOf): the post's id, the slide's 0-based index, the post's count */
   slideOf?: { post: string; index: number; of: number };
 };
@@ -352,18 +379,72 @@ export function slideRowsOf(rows: readonly ReelRow[]): ReelRow[] {
 /** a slide row's lightbox key — the walk's `<id>` / `<id>#<index>` (0-based, lbItemOf); any other row its own id */
 export const lbKeyOfRow = (r: ReelRow): string => (r.slideOf ? (r.slideOf.index ? `${r.slideOf.post}#${r.slideOf.index}` : r.slideOf.post) : r.item.id);
 
+const NO_STATS: TrendingStats = { views: null, likes: null, comments: null, shares: null, saves: null, followers: null, posted_at: null, engagement_rate: null, measured_at: null };
+/** an item's engagement: its `stats` (the CRM's), the legacy top-level `views` filling a missing views; null = nothing
+ *  known. The engagement rate is the CRM's, else (likes + comments + shares + saves) / views when all are known. */
+export function statsOfItem(item: Pick<TrendingItem, "stats">): TrendingStats | null {
+  const v = (item as { views?: unknown }).views;
+  const legacy = typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null;
+  const s = item.stats ?? null;
+  if (!s && legacy === null) return null;
+  const base: TrendingStats = s ?? NO_STATS;
+  const views = base.views ?? legacy;
+  const parts = [base.likes, base.comments, base.shares, base.saves];
+  const rate =
+    base.engagement_rate ??
+    (views !== null && views > 0 && parts.every((x) => x !== null) ? Math.round((parts.reduce<number>((a, x) => a + (x ?? 0), 0) / views) * 10_000) / 10_000 : null);
+  return { ...base, views, engagement_rate: rate };
+}
+/** "4.2%" (a fraction → a percent, one decimal; two under 1 %) */
+export const percentOf = (rate: number): string => `${(rate * 100).toFixed(rate < 0.01 ? 2 : 1)}%`;
+/** views ÷ followers: "2.4×" (one decimal under 10, none past it); null when either is unknown or 0 */
+export function perFollowerOf(s: Pick<TrendingStats, "views" | "followers"> | null): string | null {
+  if (!s || s.views === null || !s.followers) return null;
+  const r = s.views / s.followers;
+  return `${r < 10 ? r.toFixed(1) : Math.round(r).toLocaleString("en-US")}×`;
+}
+/** "3 Dec 2026" (UTC); "" when the date does not parse */
+export function dayOf(iso: string | null | undefined): string {
+  const t = iso ? Date.parse(iso) : NaN;
+  if (!Number.isFinite(t)) return "";
+  return new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+}
+/** the lightbox's engagement rows, in order — a number not known is left out */
+export function statRowsOf(s: TrendingStats | null): LbRow[] {
+  if (!s) return [];
+  const rows: LbRow[] = [];
+  const count = (label: string, n: number | null) => {
+    if (n !== null) rows.push({ label, value: countShort(n) });
+  };
+  count(TR_COPY.statViews, s.views);
+  count(TR_COPY.statLikes, s.likes);
+  count(TR_COPY.statComments, s.comments);
+  count(TR_COPY.statShares, s.shares);
+  count(TR_COPY.statSaves, s.saves);
+  if (s.engagement_rate !== null) rows.push({ label: TR_COPY.statEngagement, value: percentOf(s.engagement_rate) });
+  count(TR_COPY.statFollowers, s.followers);
+  const pf = perFollowerOf(s);
+  if (pf) rows.push({ label: TR_COPY.statPerFollower, value: pf });
+  const posted = dayOf(s.posted_at);
+  if (posted) rows.push({ label: TR_COPY.statPosted, value: posted });
+  return rows;
+}
+/** a row's engagement as known: its stats, else its bare views */
+const rowStats = (r: Pick<ReelRow, "views" | "stats">): TrendingStats | null => r.stats ?? (r.views !== null ? { ...NO_STATS, views: r.views } : null);
+
 export function reelRowsOf(items: readonly TrendingItem[], chars: readonly OurCharacter[], profiles: readonly TrendingProfile[] | null, marks: readonly MarkLite[]): ReelRow[] {
   const index = agencyIndex(chars);
   const pi = profileIndex(profiles);
   const mi = marksIndex(marks);
   return items.map((item) => {
-    const v = (item as { views?: unknown }).views;
+    const st = statsOfItem(item);
     return {
       item,
       character: characterOfReel(item, index, pi),
       recreated: recreatedOf(item, mi, index),
       mine: keysOfItem(item).flatMap((k) => mi.get(k) ?? []),
-      views: typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null,
+      views: st?.views ?? null,
+      stats: st,
     };
   });
 }
@@ -425,7 +506,7 @@ export function lbItemOf(r: ReelRow, tagName: (slug: string) => string = (s) => 
   const info: LbRow[] = [
     { label: "Platform", value: pf ? PLATFORM_NAME[pf] : r.item.network, ...(pf ? { glyph: PLATFORM_PATH[pf] } : {}) },
     ...(r.item.country ? [{ label: TR_COPY.region, value: `${regionName(r.item.country)} ${regionFlag(r.item.country)}`.trim() }] : []),
-    ...(r.views !== null ? [{ label: "Views", value: countShort(r.views) }] : []),
+    ...statRowsOf(rowStats(r)),
     { label: "Status", value: statusOf(r) },
     ...(r.item.tags.length ? [{ label: TR_COPY.tags, value: r.item.tags.map((t) => `#${tagName(t).replace(/^#/, "")}`).join(" ") }] : []),
   ];
@@ -508,6 +589,9 @@ export type ReelTile = {
   aria: string;
   /** how many of the user's Saved folders hold it (0 = none — no bookmark) */
   saved: number;
+  /** the engagement line under the tile (play · heart · bubble glyphs, compact numbers — a number not known is left
+   *  out); null = none known */
+  stats: { views: string | null; likes: string | null; comments: string | null; tip: string } | null;
 };
 /** `slide` = a picture saved by itself (the Saved tab — 0-based): its corner reads its place, `{slide + 1}/{N}` (the
 *  page draws media[slide] on the tile) */
@@ -534,7 +618,15 @@ export function tileOf(r: ReelRow, c: OurCharacter | null, chars: readonly OurCh
     date: dateOf(r.item.created_at),
     aria: TR_COPY.openTile(handle),
     saved: Math.max(0, Math.floor(r.item.saved ?? 0)),
+    stats: tileStatsOf(rowStats(r)),
   };
+}
+
+/** the tile's engagement line: views, likes, comments (compact); null when none of the three is known */
+export function tileStatsOf(s: TrendingStats | null): ReelTile["stats"] {
+  if (!s || (s.views === null && s.likes === null && s.comments === null)) return null;
+  const c = (n: number | null) => (n === null ? null : countShort(n));
+  return { views: c(s.views), likes: c(s.likes), comments: c(s.comments), tip: TR_COPY.statsTip(s) };
 }
 
 /** the grid's columns (6 by default; − / + step through 9 · 8 · 7 · 6 · 5 · 4) */
@@ -548,6 +640,12 @@ export type TrStatus = "todo" | "done" | "all";
 const STATUS_WORD: Record<TrStatus, string> = { todo: "To do", done: "Done", all: "All" };
 export const STATUS_ORDER: readonly TrStatus[] = ["todo", "done", "all"];
 
+/** the Sort: Newest (the default — never in the URL) · Most views · Most likes · Best engagement (`sort=views|likes|engagement`) */
+export type TrSort = "newest" | "views" | "likes" | "engagement";
+export const SORT_ORDER: readonly TrSort[] = ["newest", "views", "likes", "engagement"];
+export const SORT_WORD: Record<TrSort, string> = { newest: TR_COPY.sortNewest, views: TR_COPY.sortViews, likes: TR_COPY.sortLikes, engagement: TR_COPY.sortEngagement };
+const sortParam = (v: string | null): TrSort | null => (v === "views" || v === "likes" || v === "engagement" ? v : null);
+
 export type TrFilters = {
   type: TrType;
   /** a region code; null = All */
@@ -560,13 +658,16 @@ export type TrFilters = {
   character: string | null;
   /** an added_by id, `profile:@x`, or ADDED_PROFILES (any followed profile — the phone's chip); null = anyone */
   addedBy: string | null;
+  /** the order; absent = Newest */
+  sort?: TrSort;
 };
 export const TR_DEFAULTS: TrFilters = { type: "reel", country: null, status: "todo", network: null, tags: [], character: null, addedBy: null };
 /** the phone's "Followed profiles" chip: any trend a followed profile added (not drawn as a URL value — `added_by=profile`) */
 export const ADDED_PROFILES = "profile";
 
 export type LibKind = "reels" | "posts" | "highlights";
-export type LibFilters = { kind: LibKind; status: TrStatus; character: string | null };
+/** `sort`: absent = Newest */
+export type LibFilters = { kind: LibKind; status: TrStatus; character: string | null; sort?: TrSort };
 /** `accountType`: a profile in that account type (its stored `account_types`) — `account_type=<id>` */
 export type ProfFilters = { network: Platform | null; country: string | null; character: string | null; accountType?: string | null };
 /** Account types: `country` (US | FR …), `model` (an agency model name — the URL keeps the agency's spelling), `q` (the
@@ -605,6 +706,7 @@ export function readTrUrl(sp: URLSearchParams, lastCharacter: string | null = nu
   const character = ch === "all" ? null : ID.test(ch) ? ch : lastCharacter;
   const tags = [...new Set(sp.getAll("tag").map((t) => t.trim().replace(/^#/, "").slice(0, 80)).filter(Boolean))];
   const added = (sp.get("added_by") ?? "").trim().slice(0, 120);
+  const sort = sortParam(sp.get("sort"));
   const tr: TrFilters = {
     // ?type=carousel and ?type=carousels both read as Carousels
     type: /^carousels?$/.test(sp.get("type") ?? "") ? "carousel" : "reel",
@@ -614,9 +716,15 @@ export function readTrUrl(sp: URLSearchParams, lastCharacter: string | null = nu
     tags,
     character,
     addedBy: added && added !== "all" ? added : null,
+    ...(sort ? { sort } : {}),
   };
   const kind = sp.get("kind");
-  const lib: LibFilters = { kind: kind === "posts" || kind === "highlights" ? kind : "reels", status: statusOfParam(sp.get("status"), "all"), character };
+  const lib: LibFilters = {
+    kind: kind === "posts" || kind === "highlights" ? kind : "reels",
+    status: statusOfParam(sp.get("status"), "all"),
+    character,
+    ...(sort ? { sort } : {}),
+  };
   const at = (sp.get("account_type") ?? "").trim();
   const prof: ProfFilters = {
     network: view === "profiles" ? platformParam(sp.get("network")) : null,
@@ -647,6 +755,7 @@ export function trSearch(f: TrFilters): string {
   for (const t of f.tags) sp.append("tag", t);
   sp.set("character", f.character ?? "all");
   if (f.addedBy) sp.set("added_by", f.addedBy);
+  if (f.sort && f.sort !== "newest") sp.set("sort", f.sort);
   return sp.toString();
 }
 /** Profiles' filters → "view=profiles&…" */
@@ -674,6 +783,7 @@ export function libSearch(p: { handle: string; network?: string }, f: LibFilters
   if (f.kind !== "reels") sp.set("kind", f.kind);
   if (f.status !== "all") sp.set("status", f.status);
   sp.set("character", f.character ?? "all");
+  if (f.sort && f.sort !== "newest") sp.set("sort", f.sort);
   return sp.toString();
 }
 
@@ -730,8 +840,24 @@ export function passes(r: ReelRow, f: TrFilters, c: OurCharacter | null, skip?: 
 
 const newest = (a: ReelRow, b: ReelRow) => Date.parse(b.item.created_at) - Date.parse(a.item.created_at) || a.item.id.localeCompare(b.item.id);
 
-/** what the filters leave, newest first (the feed carries no views, so there is no Sort) */
-export const filterRows = (rows: readonly ReelRow[], f: TrFilters, c: OurCharacter | null): ReelRow[] => rows.filter((r) => passes(r, f, c)).sort(newest);
+/** the number a Sort ranks by (null = not known — such rows go last, newest first among them) */
+const sortValue = (r: ReelRow, s: TrSort): number | null => {
+  const st = rowStats(r);
+  return s === "views" ? (st?.views ?? null) : s === "likes" ? (st?.likes ?? null) : s === "engagement" ? (st?.engagement_rate ?? null) : null;
+};
+/** a Sort's comparator: Newest, else the number high to low, unknown last, newest breaking ties */
+export function sortRows(s: TrSort | undefined): (a: ReelRow, b: ReelRow) => number {
+  if (!s || s === "newest") return newest;
+  return (a, b) => {
+    const x = sortValue(a, s);
+    const y = sortValue(b, s);
+    if (x === null || y === null) return x === y ? newest(a, b) : x === null ? 1 : -1;
+    return y - x || newest(a, b);
+  };
+}
+
+/** what the filters leave, in the Sort's order (Newest by default) */
+export const filterRows = (rows: readonly ReelRow[], f: TrFilters, c: OurCharacter | null): ReelRow[] => rows.filter((r) => passes(r, f, c)).sort(sortRows(f.sort));
 
 /** `To do · {n}`: the rows every other filter leaves that are to do */
 export const todoCount = (rows: readonly ReelRow[], f: TrFilters, c: OurCharacter | null): number =>
@@ -739,15 +865,15 @@ export const todoCount = (rows: readonly ReelRow[], f: TrFilters, c: OurCharacte
 
 /** a library's split (To do ∣ Done ∣ All, the same rule as Trending) */
 export const libRows = (rows: readonly ReelRow[], f: LibFilters, c: OurCharacter | null): ReelRow[] =>
-  rows.filter((r) => f.status === "all" || statusOfRow(r, c) === f.status).sort(newest);
+  rows.filter((r) => f.status === "all" || statusOfRow(r, c) === f.status).sort(sortRows(f.sort));
 
 /** the filters that differ from the defaults (the phone's Filter badge — a chosen character counts) */
 export function filterBadge(view: TrView, u: Pick<TrUrl, "tr" | "lib" | "prof"> & { types?: TypeFilters }): number {
   if (view === "profiles") return +!!u.prof.network + +!!u.prof.country + +!!u.prof.character + +!!u.prof.accountType;
   if (view === "types") return u.types ? +!!u.types.country + +!!u.types.model + +!!u.types.q.trim() + +!!u.types.type : 0;
-  if (view === "library") return +(u.lib.status !== "all") + +!!u.lib.character;
+  if (view === "library") return +(u.lib.status !== "all") + +!!u.lib.character + +(!!u.lib.sort && u.lib.sort !== "newest");
   const f = u.tr;
-  return +(f.type !== "reel") + +!!f.country + +(f.status !== "todo") + +!!f.network + +(f.tags.length > 0) + +!!f.character + +!!f.addedBy;
+  return +(!!f.sort && f.sort !== "newest") + +(f.type !== "reel") + +!!f.country + +(f.status !== "todo") + +!!f.network + +(f.tags.length > 0) + +!!f.character + +!!f.addedBy;
 }
 
 /** the Region choices: the codes in the data (the meta's countries + the reels'), US and FR first */

@@ -58,6 +58,28 @@ export const OPEN_PATH = "M14 4h6v6 M20 4l-9 9 M18 14v6H4V6h6";
 export const DOWN_PATH = "M12 4v11 M7 10l5 5 5-5 M5 20h14";
 
 const BOOKMARK_PATH = "M6.5 3.5h11v17l-5.5-4-5.5 4z";
+/** the engagement line's glyphs: play (views), heart (likes), bubble (comments) */
+const PLAY_PATH = "M7 4.5v15l12.5-7.5z";
+const HEART_PATH = "M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z";
+const BUBBLE_PATH = "M4.5 18.5l1.2-3.6A7.5 7.5 0 1 1 9 18.1z";
+
+/** the tile's engagement line: play views · heart likes · bubble comments, each only when known (ReelTile.stats) */
+function StatLine({ s, phone }: { s: NonNullable<ReelTile["stats"]>; phone: boolean }) {
+  const one = (d: string, v: string | null, k: string) =>
+    v === null ? null : (
+      <span className="s" data-stat={k}>
+        <Svg d={d} size={phone ? 12 : 11} sw={2.1} />
+        {v}
+      </span>
+    );
+  return (
+    <span className="st" title={s.tip} aria-label={s.tip}>
+      {one(PLAY_PATH, s.views, "views")}
+      {one(HEART_PATH, s.likes, "likes")}
+      {one(BUBBLE_PATH, s.comments, "comments")}
+    </span>
+  );
+}
 
 function Svg({ d, size, sw, cls }: { d: string; size: number; sw: number; cls?: string }) {
   return (
@@ -283,6 +305,7 @@ export function ReelTileView({ t, id, media, square, phone, open, library, selec
           <span className="cap2">{t.caption}</span>
           <div className="row">
             <span className="dt">{t.date}</span>
+            {t.stats && <StatLine s={t.stats} phone={phone} />}
             {doneUnder && (
               <span className="ok" title={t.mark?.tip} aria-label={t.mark?.tip}>
                 <Svg d={TICK} size={9} sw={3.6} />
@@ -309,6 +332,7 @@ export function ReelTileView({ t, id, media, square, phone, open, library, selec
               {!phone && t.host && <span className="host">· {t.host}</span>}
             </a>
           )}
+          {t.stats && <StatLine s={t.stats} phone={phone} />}
           {t.caption && <span className="cap">{t.caption}</span>}
         </div>
       )}

@@ -41,7 +41,7 @@
 
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { readEtag, readItemExtras, readModelBrief, readProfile, readProfileExtras } from "@/lib/trending/shape";
+import { readEtag, readItemExtras, readModelBrief, readProfile, readProfileExtras, sameStats } from "@/lib/trending/shape";
 import type { ModelBrief, TrendingHighlight, TrendingHighlightMedia, TrendingItem, TrendingMedia, TrendingProfile } from "@/lib/trending/types";
 import { triggerTask } from "@/lib/workflows/worker";
 
@@ -137,7 +137,7 @@ export const guardWords = (what: string, listed: number, live: number): string =
 
 /** the columns the writer reads back to decide (planItem's `prev`) */
 export const ITEM_STATE_COLS =
-  "id, agency_updated_at, media, copy_status, copy_attempts, profile_handle, source, status, models, models_done, tags, caption, unavailable_reason, profile_models, deleted_at, etag";
+  "id, agency_updated_at, media, copy_status, copy_attempts, profile_handle, source, status, models, models_done, tags, caption, unavailable_reason, profile_models, deleted_at, etag, stats:raw->stats";
 export type ItemState = {
   id: string;
   agency_updated_at: string;
@@ -156,6 +156,8 @@ export type ItemState = {
   deleted_at: string | null;
   /** the agency's etag as stored (null = none yet); undefined = not read (phase-bv not applied) */
   etag?: string | null;
+  /** `raw.stats` as stored (the CRM's engagement numbers — no column; read as `stats:raw->stats`) */
+  stats?: unknown;
 };
 
 /** the read item → its columns (the copy fields and the stamps of our own come from planItem) */
@@ -248,6 +250,8 @@ export function planItem(prev: ItemState | null, item: TrendingItem, raw: unknow
     sameList(prev.tags, cols.tags) &&
     sameList(prev.profile_models, cols.profile_models) &&
     (!cols.profile_handle || cols.profile_handle === prev.profile_handle) &&
+    // new engagement numbers are a new version (the CRM refreshes them hourly; raw is where they live)
+    sameStats(prev.stats, item.stats) &&
     etagSame;
   if (same) return { kind: "seen", older: false, ...handle };
   const row = { ...cols, profile_handle: cols.profile_handle ?? prev.profile_handle, seen_at: nowIso, deleted_at: null as null };

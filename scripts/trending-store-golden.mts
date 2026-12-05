@@ -26,6 +26,7 @@ import {
   copyKey,
   enqueueCopies,
   itemColumns,
+  ITEM_STATE_COLS,
   markDeleted,
   planItem,
   planHighlight,
@@ -1064,6 +1065,32 @@ section("(k) one storage (OS1, 2026-11-01): the agency's keys 1:1 under trends/ 
     if (hadBase) process.env.CLOUDFLARE_R2_PUBLIC_URL = base0;
     else delete process.env.CLOUDFLARE_R2_PUBLIC_URL;
   }
+}
+
+section("(l) engagement (EN1, 2026-12-05): the CRM's `stats` read, kept in raw, compared by the writer");
+{
+  const { readStats, sameStats } = await import("@/lib/trending/shape");
+  const ST = { views: 120_500, likes: 9_800, comments: 310, shares: 42, saves: 1_200, followers: 48_000, posted_at: "2026-12-01T18:00:00Z", engagement_rate: 0.0941, measured_at: "2026-12-05T09:00:00Z" };
+  check("l: readStats — the numbers as sent", readStats(ST), ST);
+  check("l: readStats — a bad number / a negative / a bad date → null each; nothing measured → null; not an object → null", [
+    readStats({ views: "12", likes: -1, comments: 3.6, posted_at: "nope", engagement_rate: Number.NaN }),
+    readStats({ views: null, likes: null }),
+    readStats(null),
+    readStats([1, 2]),
+  ], [{ views: null, likes: null, comments: 4, shares: null, saves: null, followers: null, posted_at: null, engagement_rate: null, measured_at: null }, null, null, null]);
+  const withStats = readItem({ ...rawTrend, stats: ST })!;
+  check("l: readItem carries stats when sent, none when absent", [withStats.stats, "stats" in trend], [ST, false]);
+  const row: StoredItemRow = { id: trend.id, raw: { ...rawTrend, stats: ST }, media: trend.media, files: null, status: "todo", models_done: [], source: "telegram", profile_handle: null, profile_models: null, agency_created_at: trend.created_at };
+  check("l: the stored raw → itemOut carries stats (no column, no migration)", itemOut(row)!.stats, ST);
+  check("l: sameStats ignores key order (jsonb) and reads both sides", [sameStats({ likes: 1, views: 2 }, { views: 2, likes: 1 }), sameStats(undefined, null), sameStats({ views: 2 }, { views: 3 })], [true, true, false]);
+  const prev = stateOf(trend, rawTrend, { stats: { ...ST } });
+  const sameItem = readItem({ ...rawTrend, stats: ST })!;
+  check("l: planItem — the same numbers → seen", planItem(prev, sameItem, { ...rawTrend, stats: ST }, {}, NOW).kind, "seen");
+  const fresher = readItem({ ...rawTrend, stats: { ...ST, views: 130_000, measured_at: "2026-12-05T10:00:00Z" } })!;
+  const up = planItem(prev, fresher, { ...rawTrend, stats: fresher.stats }, {}, NOW);
+  check("l: planItem — new numbers on the same stamp → update, raw carries them", [up.kind, up.kind === "update" && (up.row.raw as { stats?: { views?: number } }).stats?.views], ["update", 130_000]);
+  check("l: planItem — first stats on a row that had none → update", planItem(stateOf(trend, rawTrend), sameItem, { ...rawTrend, stats: ST }, {}, NOW).kind, "update");
+  check("l: the state read asks raw->stats", ITEM_STATE_COLS.includes("stats:raw->stats"), true);
 }
 
 console.log(fail ? `${pass}/${pass + fail} OK — ${fail} FAILED` : `${pass}/${pass} OK`);

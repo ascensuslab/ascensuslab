@@ -1118,6 +1118,60 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   ], [true, true, true, false, true]);
 }
 
+// ── EN1 (2026-12-05): the agency CRM's engagement (`stats`) on the tile, in the lightbox, and the Sort ──
+{
+  const TM = await import("@/components/trending/trendingModel");
+  const ST = { views: 120_500, likes: 9_800, comments: 310, shares: 42, saves: 1_200, followers: 48_000, posted_at: "2026-12-01T18:00:00Z", engagement_rate: 0.0941, measured_at: "2026-12-05T09:00:00Z" };
+  const nul = { views: null, likes: null, comments: null, shares: null, saves: null, followers: null, posted_at: null, engagement_rate: null, measured_at: null };
+  const [full, part, legacy, none] = reelRowsOf(
+    [
+      item("e1", { stats: ST }),
+      item("e2", { stats: { ...nul, views: 5_000, likes: 200, comments: 10, shares: 5, saves: 35 }, created_at: "2026-10-11T10:00:00.000Z" }),
+      item("e3", { views: 4_100_000, created_at: "2026-10-12T10:00:00.000Z" } as Partial<TrendingItem>),
+      item("e4", { created_at: "2026-10-13T10:00:00.000Z" }),
+    ],
+    chars,
+    profiles,
+    [],
+  );
+  check("EN1 the row: stats as sent, views folded in; the legacy `views` alone; none → null", [full.stats, full.views, legacy.stats?.views, legacy.views, none.stats, none.views], [ST, 120_500, 4_100_000, 4_100_000, null, null]);
+  check("EN1 the engagement rate: the CRM's, else (likes + comments + shares + saves) / views when all are known", [full.stats?.engagement_rate, part.stats?.engagement_rate, legacy.stats?.engagement_rate], [0.0941, 0.05, null]);
+  check("EN1 the tile's line: views · likes · comments compact, the tip in full; a missing number left out; none → null", [tileOf(full, elena, chars).stats, tileOf(legacy, elena, chars).stats, tileOf(none, elena, chars).stats], [
+    { views: "121K", likes: "10K", comments: "310", tip: "120,500 views · 9,800 likes · 310 comments" },
+    { views: "4.1M", likes: null, comments: null, tip: "4,100,000 views" },
+    null,
+  ]);
+  const lb = lbItemOf(full);
+  check("EN1 the lightbox's Info: every number in its own row, then Status", lb.info.map((r) => `${r.label}=${r.value}`), [
+    "Platform=Instagram", `Region=${lb.info[1].value}`, "Views=121K", "Likes=10K", "Comments=310", "Shares=42", "Saves=1K", "Engagement=9.4%", "Followers=48K", "Views ÷ followers=2.5×", "Posted=1 Dec 2026", `Status=${lb.info[lb.info.length - 1].value}`,
+  ]);
+  check("EN1 a null number is left out (no followers → no ratio; no date → no Posted)", lbItemOf(part).info.map((r) => r.label), ["Platform", "Region", "Views", "Likes", "Comments", "Shares", "Saves", "Engagement", "Status"]);
+  check("EN1 the caption's views (the phone)", [lb.caption?.views, lbItemOf(none).caption?.views], ["121K", null]);
+  const four = [full, part, legacy, none];
+  const order = (sort: TrFilters["sort"]) => filterRows(four, { ...TR_DEFAULTS, status: "all", sort }, null).map((r) => r.item.id);
+  check("EN1 Sort: Newest (default) · Most views · Most likes · Best engagement — no number goes last, newest first among them", [order(undefined), order("newest"), order("views"), order("likes"), order("engagement")], [
+    ["e4", "e3", "e2", "e1"], ["e4", "e3", "e2", "e1"], ["e3", "e1", "e2", "e4"], ["e1", "e2", "e4", "e3"], ["e1", "e2", "e4", "e3"],
+  ]);
+  check("EN1 Sort in a library too", libRows(four, { kind: "reels", status: "all", character: null, sort: "views" }, null).map((r) => r.item.id), ["e3", "e1", "e2", "e4"]);
+  check("EN1 the URL: sort=views|likes|engagement read, Newest never written; a bad value → Newest; both scopes", [
+    rd("sort=likes").tr.sort, rd("").tr.sort ?? "newest", rd("sort=bogus").tr.sort ?? "newest", rd("profile=lena.moves&sort=engagement").lib.sort,
+    trSearch({ ...TR_DEFAULTS, sort: "views" }), trSearch({ ...TR_DEFAULTS, sort: "newest" }), libSearch({ handle: "lena.moves" }, { kind: "reels", status: "all", character: null, sort: "likes" }),
+  ], ["likes", "newest", "newest", "engagement", "character=all&sort=views", "character=all", "profile=lena.moves&character=all&sort=likes"]);
+  check("EN1 the phone's badge counts a Sort", [filterBadge("reels", { tr: { ...TR_DEFAULTS, sort: "views" }, lib: { kind: "reels", status: "all", character: null }, prof: { network: null, country: null, character: null } }), filterBadge("reels", { tr: TR_DEFAULTS, lib: { kind: "reels", status: "all", character: null }, prof: { network: null, country: null, character: null } })], [1, 0]);
+  check("EN1 the words", [TM.SORT_ORDER.map((k) => TM.SORT_WORD[k]), TR_COPY.sort], [["Newest", "Most views", "Most likes", "Best engagement"], "Sort"]);
+  const html = renderToStaticMarkup(h(ReelTileView, { t: tileOf(full, elena, chars), id: full.item.id, media: null, square: false, phone: false, open: false, library: false }));
+  const libHtml = renderToStaticMarkup(h(ReelTileView, { t: tileOf(full, elena, chars, { library: true }), id: full.item.id, media: null, square: false, phone: false, open: false, library: true }));
+  check("EN1 the tile draws the line (glyphs, no emoji) — under the handle, and beside a library's date; nothing without numbers", [
+    /<span class="st" title="120,500 views · 9,800 likes · 310 comments"[^>]*><span class="s" data-stat="views"><svg[^>]*>.*?<\/svg>121K<\/span>/.test(html),
+    /<div class="row"><span class="dt">[^<]*<\/span><span class="st"/.test(libHtml),
+    /class="st"/.test(renderToStaticMarkup(h(ReelTileView, { t: tileOf(none, elena, chars), id: "e4", media: null, square: false, phone: false, open: false, library: false }))),
+  ], [true, true, false]);
+  const pg = readFileSync("src/components/trending/TrendingPage.tsx", "utf8");
+  check("EN1 the page: Sort on the Trending row and the library's (not Highlights), and in the phone's sheet for both", [
+    /<SortDrop value=\{url\.tr\.sort \?\? "newest"\}/.test(pg), /libKind !== "highlights" && <SortDrop value=\{url\.lib\.sort \?\? "newest"\}/.test(pg), (pg.match(/<SortChips /g) ?? []).length,
+  ], [true, true, 2]);
+}
+
 // ── LT1 (2026-11-04, Daniel: "rename the trending to 'Trending Hub'"): the page's NAME, wherever a user reads it ──
 {
   const { LB_COPY, lbMetaOf } = await import("@/components/lightbox/lightboxModel");

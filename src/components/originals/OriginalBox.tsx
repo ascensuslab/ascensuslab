@@ -9,7 +9,7 @@ import { useCallback, useState, type ReactNode } from "react";
 import Lightbox from "@/components/lightbox/Lightbox";
 import type { LbItem } from "@/components/lightbox/lightboxModel";
 import { Icon } from "@/components/blueprints/bits";
-import { lbItemOf, type ReelRow } from "@/components/trending/trendingModel";
+import { lbItemOf, statsOfItem, type ReelRow } from "@/components/trending/trendingModel";
 import { feedItemsOf, lightboxItemsOf, type FeedItem, type ItemFrom } from "@/components/feed/feedItems";
 import { feedFilter, feedRead } from "@/components/feed/useJobsFeed";
 import { toast } from "@/components/ui/feedback";
@@ -66,7 +66,8 @@ export async function outputsOfRuns(runIds: readonly string[], from: ItemFrom | 
 
 /** a Trending item as the Lightbox's original (a reel, or the post's pictures — `n` one of them, null all) */
 export function originalLbItems(item: TrendingItem, n: number | null): LbItem[] {
-  const row: ReelRow = { item, character: null, recreated: { done: false, run: null }, mine: [], views: null };
+  const stats = statsOfItem(item);
+  const row: ReelRow = { item, character: null, recreated: { done: false, run: null }, mine: [], views: stats?.views ?? null, stats };
   const at = (i: number) => ({ ...lbItemOf(row, undefined, i), key: `og:${item.id}#${i}`, sub: "Original · Trending Hub" });
   if (n !== null) return [at(item.media[n] ? n : 0)];
   return item.media.map((_, i) => at(i));
