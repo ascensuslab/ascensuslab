@@ -29,7 +29,8 @@ export type PickerMode =
   | { kind: "save"; ids: string[]; characterId: string | null; outputs?: string[]; slide?: { post: string; index: number }; home?: string }
   | { kind: "move"; groups: { from: string; ids: string[]; outputs?: string[] }[] }
   | { kind: "folder"; id: string };
-export type PickerDone = { folder: { id: string | null; path: string }; n: number };
+/** `saved` (a save): the new saves the route answered (the rest were already there) */
+export type PickerDone = { folder: { id: string | null; path: string }; n: number; saved?: number };
 
 const TOP = "__top__";
 
@@ -102,7 +103,8 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
   onClose: () => void;
   onDone: (d: PickerDone) => void;
 }) {
-  const t = useSavedTree();
+  // SV1 audit: the folder list read again as the picker opens (de-duplicated) — a folder made elsewhere is offered
+  const t = useSavedTree({ fresh: true });
   // This picture (the default) · Whole post
   const [whole, setWhole] = useState(false);
   const slide = mode.kind === "save" ? (mode.slide ?? null) : null;
@@ -178,7 +180,7 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
         const a = ids.length ? await saveToFolder(to, ids, mode.characterId) : null;
         const b = outs.length ? await saveOutputsToFolder(to, outs) : null;
         const folder = (a ?? b)?.folder ?? { id: to, path: selRow?.path ?? "" };
-        onDone({ folder, n: (a ? a.saved + a.already : 0) + (b ? b.saved + b.already : 0) });
+        onDone({ folder, n: (a ? a.saved + a.already : 0) + (b ? b.saved + b.already : 0), saved: (a?.saved ?? 0) + (b?.saved ?? 0) });
       } else if (mode.kind === "move") {
         let moved = 0;
         let folder: { id: string; path: string } | null = null;

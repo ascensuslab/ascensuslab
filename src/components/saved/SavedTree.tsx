@@ -194,6 +194,8 @@ function FolderMenu({ r, close, onRename, onNew, onMove, onDelete }: {
 }) {
   const [confirm, setConfirm] = useState(false);
   const [why, setWhy] = useState<string | null>(null);
+  // SV1 audit: one delete at a time (a double click sends nothing twice)
+  const [busy, setBusy] = useState(false);
   if (confirm)
     return (
       <div className="svd-confirm" data-delete-confirm>
@@ -206,10 +208,17 @@ function FolderMenu({ r, close, onRename, onNew, onMove, onDelete }: {
           <button
             type="button"
             className="svd-pri danger"
+            aria-disabled={busy || undefined}
             onClick={async () => {
-              const w = await onDelete();
-              if (w) setWhy(w);
-              else close();
+              if (busy) return;
+              setBusy(true);
+              try {
+                const w = await onDelete();
+                if (w) setWhy(w);
+                else close();
+              } finally {
+                setBusy(false);
+              }
             }}
             data-delete-go
           >

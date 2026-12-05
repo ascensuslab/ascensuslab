@@ -1292,5 +1292,215 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   check("LE5 the video edit's length (params.edit.duration) — sort by length, the Details' Length", [M.outputSecondsOf(video as never), M.outputSecondsOf(photo as never)], [12.24, 0]);
 }
 
+// ── (p) SV1 audit (2026-12-05 — docs/changes/2026-12-05-sv1-saved-audit-fixes.md): bulk writes in batches of 200 (the
+//    answers added up, a failing batch stops the rest and says what was done, the tree re-read either way); a write during
+//    a running tree read queues exactly one more read; a fresh look de-duplicated; a home under an unknown top folder;
+//    Move to… takes every save in scope; Select all {n} counts what is not read yet; a pointer's duplicate key is not a
+//    folder-name clash; only a completed generation is saved ──
+{
+  const W = await import("@/components/saved/useSaved");
+  const realFetch = globalThis.fetch;
+  type Req = { method: string; url: string; body: Record<string, unknown> | null };
+  let reqs: Req[] = [];
+  // the route stub: `answer(req, n)` → [status, body] (n = the request's index among the writes)
+  let answer: (r: Req, n: number) => [number, unknown] = () => [200, {}];
+  let treeGate: Promise<void> | null = null;
+  let treeAnswer = { folders: [] as unknown[], reels: 0, outputs: 0, folder_count: 0 };
+  globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
+    const r: Req = { method: init?.method ?? "GET", url: String(input), body: init?.body ? JSON.parse(String(init.body)) : null };
+    reqs.push(r);
+    if (r.method === "GET" && r.url === "/api/saved/folders") {
+      const snap = treeAnswer;
+      if (treeGate) await treeGate;
+      return new Response(JSON.stringify(snap), { status: 200 });
+    }
+    const [status, body] = answer(r, reqs.filter((x) => x.method !== "GET").length - 1);
+    return new Response(JSON.stringify(body), { status });
+  }) as typeof fetch;
+  const writes = () => reqs.filter((x) => x.method !== "GET");
+  const treeReads = () => reqs.filter((x) => x.method === "GET" && x.url === "/api/saved/folders").length;
+  const settle = () => new Promise((r) => setTimeout(r, 5));
+  const ids = (n: number, p = "r") => Array.from({ length: n }, (_, i) => `${p}${i}`);
+  const gens = (n: number) => Array.from({ length: n }, (_, i) => `0b000000-0000-4000-8000-${String(i).padStart(12, "0")}`);
+  try {
+    // 1. the batches
+    check("(p) batchesOf: ≤ 200 of each kind per batch, in order, duplicates once; an empty pair = one batch", [
+      W.batchesOf(ids(450)).map((b) => [b.ids.length, b.generationIds.length]), W.batchesOf(ids(250), gens(10)).map((b) => [b.ids.length, b.generationIds.length]),
+      W.batchesOf([...ids(3), ...ids(3)]).map((b) => b.ids), W.batchesOf([]).length, W.BATCH_MAX,
+    ], [[[200, 0], [200, 0], [50, 0]], [[200, 10], [50, 0]], [["r0", "r1", "r2"]], 1, 200]);
+
+    reqs = [];
+    answer = (r) => [200, { removed: (r.body?.ids as string[]).length, trash: [`t${writes().length}`] }];
+    const un = await W.unsaveItems("f1", ids(450));
+    await settle();
+    check("(p) unsaveItems 450 → 3 DELETEs (200 / 200 / 50, one after the other), the answers added up (removed, every Trash row), the tree re-read", [
+      writes().map((x) => [x.method, (x.body?.ids as string[]).length, x.body?.folder_id]), un, treeReads() >= 1,
+    ], [[["DELETE", 200, "f1"], ["DELETE", 200, "f1"], ["DELETE", 50, "f1"]], { removed: 450, trash: ["t1", "t2", "t3"] }, true]);
+
+    reqs = [];
+    answer = (_r, n) => (n === 1 ? [400, { error: "Send { from, to, ids[] }." }] : [200, { moved: 200, already: 0, folder: { id: "f2", path: "B" } }]);
+    let err: unknown = null;
+    try {
+      await W.moveSavedItems("f1", "f2", ids(450));
+    } catch (e) {
+      err = e;
+    }
+    await settle();
+    const be = err as InstanceType<typeof W.SavedBatchError>;
+    check("(p) a batch that fails stops the rest: SavedBatchError (done 200 of 450), the words say what was done and what was not, the third batch never sent, the tree still re-read", [
+      err instanceof W.SavedBatchError, be?.done, be?.total, be?.message, writes().length, treeReads() >= 1,
+    ], [true, 200, 450, "Stopped after 200 of 450: the other 250 were left as they were. Send { from, to, ids[] }.", 2, true]);
+
+    reqs = [];
+    answer = () => [400, { error: "Send { ids }." }];
+    err = null;
+    try {
+      await W.moveToTrash(ids(201));
+    } catch (e) {
+      err = e;
+    }
+    check("(p) … the first of several fails: nothing was changed, said so; one batch alone keeps the route's own words", [(err as Error).message, writes().length], ["None of the 201 were changed. Send { ids }.", 1]);
+    reqs = [];
+    err = null;
+    try {
+      await W.moveToTrash(ids(3));
+    } catch (e) {
+      err = e;
+    }
+    check("(p) … a single batch failing: the route's words as before (no batch wording)", [(err as Error).message, err instanceof W.SavedBatchError], ["Send { ids }.", false]);
+
+    reqs = [];
+    answer = (r) => [200, { moved: ((r.body?.ids as string[] | undefined) ?? []).length + ((r.body?.generation_ids as string[] | undefined) ?? []).length, already: 0, folder: { id: "f2", path: "B" } }];
+    const touched: string[][] = [];
+    const off = W.onOutputsChanged((rows) => touched.push([...rows]));
+    const mv = await W.moveSavedItems("f1", "f2", ids(250), gens(10));
+    off();
+    check("(p) both kinds: batch 1 = 200 reels + 10 outputs, batch 2 = 50 reels (no empty generation_ids); moved summed; the outputs' marks told", [
+      writes().map((x) => [((x.body?.ids as string[]) ?? []).length, x.body && "generation_ids" in x.body ? (x.body.generation_ids as string[]).length : null]), mv.moved, touched.map((t) => t.length),
+    ], [[[200, 10], [50, null]], 260, [10]]);
+
+    reqs = [];
+    answer = (r) => [200, { folder: { id: "f3", path: "C" }, saved: (r.body?.ids as string[]).length - 1, already: 1, missing: [`m${writes().length}`] }];
+    const sv = await W.saveToFolder("f3", ids(401), null);
+    check("(p) saveToFolder 401 → 3 POSTs; saved / already summed, missing joined, the folder kept", [writes().length, sv], [3, { folder: { id: "f3", path: "C" }, saved: 398, already: 3, missing: ["m1", "m2", "m3"] }]);
+
+    // 3. a write while a tree read runs: exactly one more read after it
+    await settle();
+    reqs = [];
+    let open!: () => void;
+    treeGate = new Promise<void>((r) => (open = r));
+    treeAnswer = { folders: [{ id: "old" }], reels: 1, outputs: 0, folder_count: 1 };
+    const first = W.refreshSavedTree();
+    await settle();
+    answer = () => [200, { id: "n", path: "N" }];
+    treeAnswer = { folders: [{ id: "old" }, { id: "new" }], reels: 1, outputs: 0, folder_count: 2 };
+    await W.createSavedFolder("N", null);
+    await W.renameSavedFolder("n", "M");
+    const readsWhileOpen = treeReads();
+    treeGate = null;
+    open();
+    await first;
+    await W.refreshSavedTree();
+    await settle();
+    let seen: unknown = null;
+    {
+      // a reader's view of the module state (the hook's own snapshot through a subscriber-free read)
+      const { renderToStaticMarkup } = await import("react-dom/server");
+      const { createElement: h } = await import("react");
+      const Probe = () => {
+        const t = W.useSavedTree();
+        seen = t.folderCount;
+        return null;
+      };
+      renderToStaticMarkup(h(Probe));
+    }
+    check("(p) two writes while a tree read runs → that read, then exactly ONE more (started after it), whose answer is the state", [readsWhileOpen, treeReads(), seen], [1, 2, 2]);
+
+    // 2. a fresh look: de-duplicated (a read just ended → none), a home under an unknown top folder
+    reqs = [];
+    await W.freshSavedTree();
+    check("(p) freshSavedTree right after a read: no second read (de-duplicated)", treeReads(), 0);
+    const tree = [{ name: "Anna", id: "a" }] as unknown as import("@/lib/saved/model").SavedFolderNode[];
+    check("(p) homeUnknown: her top folder missing → true; there (case / spaces aside) → false; tree not read → false", [
+      W.homeUnknown("Elena/Generations", tree), W.homeUnknown(" anna /Generations", tree), W.homeUnknown("Elena/Generations", null), W.homeUnknown("", tree),
+    ], [true, false, false, false]);
+    reqs = [];
+    answer = () => [200, { rows: ["x"], missing: 0, home: "Zed/Generations" }];
+    treeAnswer = { folders: [{ id: "z", name: "Zed" }], reels: 0, outputs: 0, folder_count: 1 };
+    const fo = await W.findSavedOutputs(["https://x/1.mp4"]);
+    check("(p) findSavedOutputs: a home under a folder the tree doesn't know → the tree read before the answer", [fo.home, treeReads()], ["Zed/Generations", 1]);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+
+  // 6. Move to… takes every save in scope
+  const saves = new Map<string, { folder_id: string }[]>([["e1", [{ folder_id: "A" }, { folder_id: "B" }]], ["e2", [{ folder_id: "A" }]]]);
+  const outs = new Map<string, { folder_id: string }[]>([["o1", [{ folder_id: "B" }, { folder_id: "B" }]]]);
+  check("(p) moveGroupsOf: an item saved in A and B leaves both (not only the newest); one group per folder; an item with no save here = skipped", V.moveGroupsOf(["e1", "e2", "gone"], ["o1", "o9"], (id) => saves.get(id), (r) => outs.get(r)), {
+    groups: [{ from: "A", ids: ["e1", "e2"], outputs: [] }, { from: "B", ids: ["e1"], outputs: ["o1"] }],
+    skipped: { ids: ["gone"], outputs: ["o9"] },
+  });
+  // 8. Select all {n}
+  check("(p) selectAllMissingOf: pages missing, no filter → the unread entries + outputs; a filter (the rest is read first) or all in → 0", [
+    V.selectAllMissingOf({ filtering: false, entryTotal: 300, entriesLoaded: 60, outputTotal: 40, outputsLoaded: 40 }), V.selectAllMissingOf({ filtering: true, entryTotal: 300, entriesLoaded: 60, outputTotal: 40, outputsLoaded: 10 }), V.selectAllMissingOf(null),
+  ], [240, 0, 0]);
+  {
+    const { readFileSync } = await import("node:fs");
+    const page = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
+    const rows = readFileSync("src/components/saved/SaveRows.tsx", "utf8");
+    const tree = readFileSync("src/components/saved/SavedTree.tsx", "utf8");
+    const trending = readFileSync("src/components/trending/TrendingPage.tsx", "utf8");
+    const drop = page.slice(page.indexOf("const onDrop = async"), page.indexOf("// ── the tiles and the lightbox ──"));
+    check("(p) the wiring: the page and the picker read the tree fresh; the page re-reads on outputs changed; the drop clears the set and moves every save; Remove has a busy guard and re-reads in finally; the lightbox's Move to… takes every save; Delete has a busy guard; Select all counts the unread; Trending adds a folder on a new save", [
+      page.includes("useSavedTree({ fresh: true })"), readFileSync("src/components/saved/SavePicker.tsx", "utf8").includes("useSavedTree({ fresh: true })"),
+      page.includes("onOutputsChanged(() => reload())"), drop.includes("setOutSel(NO_ROWS)") && drop.includes("movesOf(ids)") && !drop.includes("saves[0]?.folder_id"),
+      /if \(removing\.current\) return;[\s\S]*finally \{\s*removing\.current = false;\s*reload\(\);/.test(page), rows.includes("ctx.groupsOf?.(itemId) ??"), page.includes("groupsOf: (id) => groupsOf([id])"),
+      /if \(busy\) return;\s*setBusy\(true\);/.test(tree), page.includes("const more: SetMore = { ...outMore, allN: outMore.allN + notLoaded };") && page.includes("allN={bar.allN + more.allN}"), trending.includes("n[id] = added ? was + 1 : Math.max(1, was);"),
+    ], [true, true, true, true, true, true, true, true, true, true]);
+  }
+
+  // 10. a pointer's duplicate key is a pointer's words
+  {
+    const dup = { code: "23505", message: "duplicate key value violates unique constraint" };
+    const admin = {
+      from() {
+        const q: Record<string, unknown> = {};
+        for (const k of ["select", "eq", "in", "is", "not", "order", "range", "limit", "upsert", "delete", "update", "insert", "single"]) q[k] = () => q;
+        (q as { then: unknown }).then = (res: (v: unknown) => void) => res({ data: null, error: dup });
+        return q;
+      },
+    } as unknown as import("@supabase/supabase-js").SupabaseClient;
+    S.resetSavedPicturesProbe();
+    const db = S.dbSaved(admin);
+    const words = async (p: Promise<unknown>) => {
+      try {
+        await p;
+        return null;
+      } catch (e) {
+        return [e instanceof S.SavedRefusal ? e.status : -1, (e as Error).message];
+      }
+    };
+    check("(p) 23505 on a pointer's move / delete → the pointer's words (409), never 'There is already a folder…'; a folder write keeps its name clash", [
+      await words(db.moveSaves(U, ["s1"], "f2")), await words(db.deleteSaves(U, ["s1"])), await words(db.updateFolder(U, "f1", { name: "Anna" })),
+    ], [[409, S.POINTER_CLASH], [409, S.POINTER_CLASH], [409, M.SAVED_ERR.clash("Anna")]]);
+    S.resetSavedPicturesProbe();
+  }
+
+  // 11. only a completed generation is saved
+  {
+    const { MemTrash } = await import("./saved-memdb");
+    const mem = new MemSaved();
+    const tr = new MemTrash(mem);
+    const Q = (n: number) => `0c000000-0000-4000-8000-00000000000${n}`;
+    tr.add(U, Q(1));
+    tr.add(U, Q(2), { status: "processing" });
+    tr.add(U, Q(3), { status: "failed" });
+    tr.add(U, Q(4), { status: "pending" });
+    const f = await S.createFolder(mem, U, "Done only", null);
+    const a = await S.saveOutputs(mem, U, f.id, [Q(1), Q(2), Q(3), Q(4)]);
+    check("(p) saveOutputs: a running / failed / pending generation is `missing` (the answer's shape kept), the completed one saved", [a.saved, a.already, a.missing, mem.saveRows.filter((x) => x.folder_id === f.id).map((x) => x.generation_id)], [1, 0, [Q(2), Q(3), Q(4)], [Q(1)]]);
+  }
+}
+
 console.log(`${pass}/${pass + fail} OK`);
 if (fail) process.exit(1);

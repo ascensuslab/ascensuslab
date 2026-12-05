@@ -16,10 +16,14 @@ import { TEAM_COPY } from "@/lib/team";
 export type LbSaved = {
   /** what the lightbox's item is — a trending reel (default) or one of the user's own outputs (its row id) */
   target?: "reel" | "output";
-  /** after a save from the lightbox (Trending patches the tile's bookmark at once) */
-  onSaved?: (ids: string[], folder: { id: string; path: string }) => void;
+  /** after a save from the lightbox (Trending patches the tile's bookmark at once); `added` = the new saves the route
+   *  answered (0 = it was already there) — absent / unknown on a picture's save */
+  onSaved?: (ids: string[], folder: { id: string; path: string }, added?: number) => void;
   /** the Saved tab: where the open reel sits in this view (null = not in this view) */
   inOf?: (itemId: string) => { folderId: string; path: string } | null;
+  /** the Saved tab: every save of the open item in this view, by the folder it leaves (SV1 audit: Move to… moves them
+   *  all — absent = the `inOf` folder alone) */
+  groupsOf?: (itemId: string) => { from: string; ids: string[]; outputs: string[] }[];
   /** the Saved tab: after a move or a remove (it re-reads) */
   onChanged?: (itemId: string) => void;
   /** the Saved tab: remove the open reel from where it sits in this view */
@@ -66,7 +70,7 @@ export function SaveToRow({ itemId, characterId, phone = false, onSaved, target 
           onDone={(d) => {
             setAnchor(undefined);
             setDone(d);
-            if (d.folder.id) onSaved?.([itemId], { id: d.folder.id, path: d.folder.path });
+            if (d.folder.id) onSaved?.([itemId], { id: d.folder.id, path: d.folder.path }, picture ? undefined : d.saved);
           }}
         />
       )}
@@ -125,7 +129,7 @@ export function SavedInRows({ itemId, ctx, phone = false }: { itemId: string; ct
       )}
       {anchor !== undefined && at && (
         <SavePicker
-          mode={{ kind: "move", groups: [ctx.target === "output" ? { from: at.folderId, ids: [], outputs: [itemId] } : { from: at.folderId, ids: [itemId] }] }}
+          mode={{ kind: "move", groups: ctx.groupsOf?.(itemId) ?? [ctx.target === "output" ? { from: at.folderId, ids: [], outputs: [itemId] } : { from: at.folderId, ids: [itemId] }] }}
           anchor={anchor}
           phone={phone}
           onClose={() => setAnchor(undefined)}

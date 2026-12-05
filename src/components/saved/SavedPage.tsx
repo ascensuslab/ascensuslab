@@ -41,7 +41,7 @@ import { useProfiles } from "@/components/trending/TrendingProfiles";
 import { TR_COLS, TR_COLS_DEFAULT, entryOfLbKey, lbItemsOfEntry, lbKeyOfEntry, reelRowsOf, selectAllOf, selectable, setBarOf, setIdsText, setPickOf, savedAddedTagOf, savedTagOf, shortName, tileFlagOf, tileOf, toggleOf, withOfmTile, type OurCharacter, type ReelRow } from "@/components/trending/trendingModel";
 import { selectModeOn } from "@/lib/ui/useHold";
 import { LIST_MAX, LIST_PAGE, SAVED_COPY, appendSavedPage, entryIdOf, filterEntries, findNode, readSavedUrl, savedSearch, sortEntries, type SavedEntry, type SavedSort, type SavedUrl } from "@/lib/saved/model";
-import { ancestorsOf, saveCharacterOf } from "@/components/saved/savedView";
+import { SV_AUDIT_COPY, ancestorsOf, moveGroupsOf, saveCharacterOf, selectAllMissingOf } from "@/components/saved/savedView";
 import SavedTree, { DRAG_TYPE } from "@/components/saved/SavedTree";
 import SavePicker, { Glyph, type PickerMode } from "@/components/saved/SavePicker";
 import type { LbSaved } from "@/components/saved/SaveRows";
@@ -67,6 +67,7 @@ import {
   createSavedFolder,
   deleteSavedFolder,
   moveSavedItems,
+  onOutputsChanged,
   readSavedList,
   renameSavedFolder,
   saveToFolder,
@@ -173,7 +174,9 @@ export default function SavedPage() {
   const trash = useTrashView({ on: trashView, phone, shape: prefs.shape });
 
   // ── the data ──
-  const tree = useSavedTree();
+  // SV1 audit: the folder list read again as the page opens (a folder made elsewhere — a team member, the agent, a new
+  // character — shows without a reload)
+  const tree = useSavedTree({ fresh: true });
   const folders = useMemo(() => tree.folders ?? [], [tree.folders]);
   const node = findNode(folders, url.folder);
   const sub = !!url.folder && prefs.sub;
@@ -181,6 +184,8 @@ export default function SavedPage() {
   const [list, setList] = useState<ListState>({ key: "", data: null, error: null, setup: false });
   const [tick, setTick] = useState(0);
   const reload = useCallback(() => setTick((t) => t + 1), []);
+  // SV1 audit: outputs filed from anywhere (an edit saved from the lightbox, the Studio's Save, the Feed) — the list again
+  useEffect(() => onOutputsChanged(() => reload()), [reload]);
   // the window loaded so far — a re-read (a write's reload) keeps it, up to LIST_MAX; a new folder starts at a page
   const loaded = useRef<{ key: string; n: number }>({ key: "", n: 0 });
   useEffect(() => {
@@ -298,7 +303,7 @@ export default function SavedPage() {
   // the empty set leaves the mode
   const selOn = selectModeOn(picks) || selectModeOn(outSel);
   const outSet = feedSelOf(outSel, outAll, outItems, selectableItem);
-  const more: SetMore = { n: outSet.n, hidden: outSet.hidden, allN: outSet.allN };
+  const outMore: SetMore = { n: outSet.n, hidden: outSet.hidden, allN: outSet.allN };
   const selected: ReadonlySet<string> = picks ? new Set(picks.keys()) : NONE;
   // the Studio panel (open / collapsed — null = not opened yet); it replaces the set's Copy sheet
   const [panel, setPanel] = useState<"open" | "collapsed" | null>(null);
@@ -408,33 +413,24 @@ export default function SavedPage() {
   useHideTabBar(phone && (selOn || (trashView && !!trash.phoneBar)));
 
   // ── the pointers in this view: a reel's / an output's save(s) in scope → the move groups / the remove ──
-  /** the move groups of these reels and output rows: each leaves the folder it sits in here (its newest save in scope) */
-  const groupsOf = (ids: readonly string[], outRows: readonly string[] = []): { from: string; ids: string[]; outputs: string[] }[] => {
-    const g = new Map<string, { ids: string[]; outputs: string[] }>();
-    const at = (f: string) => g.get(f) ?? (g.set(f, { ids: [], outputs: [] }), g.get(f)!);
-    for (const id of ids) {
-      const s = byId.get(id)?.saves[0];
-      if (s) at(s.folder_id).ids.push(id);
-    }
-    for (const r of outRows) {
-      const s = outByRow.get(r)?.saves[0];
-      if (s) at(s.folder_id).outputs.push(r);
-    }
-    return [...g.entries()].map(([from, v]) => ({ from, ...v }));
-  };
+  /** the move groups of these reels and output rows: each leaves EVERY folder it sits in here (SV1 audit: every save in
+   *  scope, as Remove — not only the newest); `skipped` = the picked ones with no save in this view */
+  const movesOf = (ids: readonly string[], outRows: readonly string[] = []) =>
+    moveGroupsOf(ids, outRows, (id) => byId.get(id)?.saves, (r) => outByRow.get(r)?.saves);
+  const groupsOf = (ids: readonly string[], outRows: readonly string[] = []) => movesOf(ids, outRows).groups;
   const allView = !url.folder;
   const removeLabel = allView ? SAVED_COPY.removeFromSaved : SAVED_COPY.removeFromFolder;
   /** Remove: in a folder, the saves of this view (the folder's, and its subfolders' with the toggle on); under All saved,
    *  every folder's (the reel leaves Saved) — the pointers only */
-  const removeIds = async (ids: readonly string[], outRows: readonly string[] = []) => {
-    if (allView) await unsaveItems(null, ids, outRows);
-    else {
-      const g = new Map<string, { ids: string[]; outs: string[] }>();
-      const at = (f: string) => g.get(f) ?? (g.set(f, { ids: [], outs: [] }), g.get(f)!);
-      for (const id of ids) for (const s of byId.get(id)?.saves ?? []) at(s.folder_id).ids.push(id);
-      for (const r of outRows) for (const s of outByRow.get(r)?.saves ?? []) at(s.folder_id).outs.push(r);
-      for (const [f, v] of g) await unsaveItems(f, v.ids, v.outs);
+  /** → what was NOT sent (SV1 audit: a picked item with no save in this view — the caller never counts it as removed) */
+  const removeIds = async (ids: readonly string[], outRows: readonly string[] = []): Promise<{ ids: string[]; outputs: string[] }> => {
+    if (allView) {
+      await unsaveItems(null, ids, outRows);
+      return { ids: [], outputs: [] };
     }
+    const { groups, skipped } = movesOf(ids, outRows);
+    for (const g of groups) await unsaveItems(g.from, g.ids, g.outputs);
+    return skipped;
   };
   // the lightbox steps to the neighbour when its reel (or output, or picture) leaves the view (a move / a remove) — `id` =
   // the entry's id (an output: its row id); a key belongs to it by entryOfLbKey
@@ -453,6 +449,7 @@ export default function SavedPage() {
       if (!s) return null;
       return { folderId: s.folder_id, path: e!.saves.length > 1 ? `${s.folder} · +${e!.saves.length - 1}` : s.folder };
     },
+    groupsOf: (id) => groupsOf([id]),
     byOf: (id) => {
       const s = byId.get(id)?.saves[0];
       return saverRowOf(saverOf(s), s?.saved_at);
@@ -482,6 +479,7 @@ export default function SavedPage() {
       if (!o || !s) return null;
       return { folderId: s.folder_id, path: o.saves.length > 1 ? `${s.folder} · +${o.saves.length - 1}` : s.folder };
     },
+    groupsOf: (rowId) => groupsOf([], [rowId]),
     byOf: (rowId) => {
       const s = outByRow.get(rowId)?.saves[0];
       return saverRowOf(saverOf(s), s?.saved_at);
@@ -503,7 +501,8 @@ export default function SavedPage() {
   };
 
   // the set bar's Move to… · Remove
-  const [picker, setPicker] = useState<{ mode: PickerMode; anchor: DOMRect | null } | null>(null);
+  // `notSent` (a set's move): the picked items with no save in this view (never counted as moved)
+  const [picker, setPicker] = useState<{ mode: PickerMode; anchor: DOMRect | null; notSent?: number } | null>(null);
   // Esc leaves the mode (the Studio panel and the folder picker take their own Esc first)
   useEffect(() => {
     if (!selOn || panelOpen || picker) return;
@@ -527,18 +526,33 @@ export default function SavedPage() {
       if (bar.rows.length) await dl.download(bar.rows.map((r) => r.item.id));
       if (outSet.rows.length) await dlOut.download(outSet.rows);
     })();
-  const setMove = (anchor: DOMRect | null) => setPicker({ mode: { kind: "move", groups: groupsOf(bar.rows.map((r) => r.item.id), outSet.rows) }, anchor });
+  /** the set's count less what was not sent: the skipped reels, and every picked output tile of a skipped row */
+  const sentOf = (skipped: { ids: string[]; outputs: string[] }) => {
+    const rowsOut = new Set(skipped.outputs);
+    const tiles = outAll.filter((it) => selectableItem(it) && outSel.has(rowIdOf(it)) && rowsOut.has(rowIdOf(it))).length;
+    return { sent: Math.max(0, total - skipped.ids.length - tiles), notSent: skipped.ids.length + tiles };
+  };
+  const setMove = (anchor: DOMRect | null) => {
+    const m = movesOf(bar.rows.map((r) => r.item.id), outSet.rows);
+    setPicker({ mode: { kind: "move", groups: m.groups }, anchor, notSent: sentOf(m.skipped).notSent });
+  };
+  // SV1 audit: one Remove at a time (a double click sends nothing twice); the list is read again whatever the answer
+  const removing = useRef(false);
   const setRemove = async () => {
+    if (removing.current) return;
+    removing.current = true;
     const ids = bar.rows.map((r) => r.item.id);
-    const n = total;
     try {
-      await removeIds(ids, outSet.rows);
-      toast({ kind: "ok", title: SAVED_COPY.removed(n) });
+      const { sent, notSent } = sentOf(await removeIds(ids, outSet.rows));
+      if (sent > 0) toast({ kind: "ok", title: SAVED_COPY.removed(sent), ...(notSent ? { detail: SV_AUDIT_COPY.notHere(notSent) } : {}) });
+      else toast({ kind: "err", title: SV_AUDIT_COPY.nothingRemoved, detail: SV_AUDIT_COPY.notHere(notSent) });
       setPicks(new Map());
       setOutSel(NO_ROWS);
-      reload();
     } catch (e) {
       toast({ kind: "err", title: SAVED_COPY.remove, detail: e instanceof Error ? e.message : String(e) });
+    } finally {
+      removing.current = false;
+      reload();
     }
   };
 
@@ -600,6 +614,8 @@ export default function SavedPage() {
       else reload();
       return null;
     } catch (e) {
+      // SV1 audit: a refused delete reads the list again too (deleteSavedFolder re-reads the tree)
+      reload();
       return e instanceof Error ? e.message : String(e);
     }
   };
@@ -616,6 +632,12 @@ export default function SavedPage() {
     const raw = e.dataTransfer.getData(DRAG_TYPE);
     const ids = raw ? raw.split("\n").filter(Boolean) : dragIds.current;
     if (!ids.length) return;
+    // SV1 audit: the dragged set leaves Select mode as the set bar's Move does (a later Remove never counts them again);
+    // every save in this view moves (not only the newest); the list is read again whatever the answer
+    if (selOn) {
+      setPicks((p) => (p ? new Map() : p));
+      setOutSel(NO_ROWS);
+    }
     try {
       let path = findNode(folders, folderId)?.path ?? "";
       if (allView) {
@@ -623,12 +645,17 @@ export default function SavedPage() {
         path = r.folder.path;
         toast({ kind: "ok", title: SAVED_COPY.savedTo(path) });
       } else {
-        for (const g of groupsOf(ids)) if (g.from !== folderId) path = (await moveSavedItems(g.from, folderId, g.ids)).folder.path;
-        toast({ kind: "ok", title: SAVED_COPY.movedTo(path) });
+        const { groups, skipped } = movesOf(ids);
+        const moving = groups.filter((g) => g.from !== folderId);
+        for (const g of moving) path = (await moveSavedItems(g.from, folderId, g.ids)).folder.path;
+        const sent = new Set(groups.flatMap((g) => g.ids)).size;
+        if (sent > 0) toast({ kind: "ok", title: SAVED_COPY.movedTo(path), ...(skipped.ids.length ? { detail: SV_AUDIT_COPY.notHere(skipped.ids.length) } : {}) });
+        else toast({ kind: "err", title: SV_AUDIT_COPY.nothingMoved, detail: SV_AUDIT_COPY.notHere(skipped.ids.length) });
       }
-      reload();
     } catch (err) {
       toast({ kind: "err", title: SAVED_COPY.moveTo, detail: err instanceof Error ? err.message : String(err) });
+    } finally {
+      reload();
     }
   };
 
@@ -754,6 +781,9 @@ export default function SavedPage() {
   }, [sentinel, fetchPage, pagesIn]);
   // a filter, a sort or Select all works on every entry: the rest loads first, a page after the other
   const filtering = !!url.type || !!url.character || url.sort !== "saved" || !!q.trim();
+  // SV1 audit: `Select all {n}` counts what is not read yet too (Select all takes every entry and output)
+  const notLoaded = selectAllMissingOf(data && hasMore ? { filtering, entryTotal: data.entry_total, entriesLoaded: data.entries.length, outputTotal: data.output_total, outputsLoaded: (data.outputs ?? []).length } : null);
+  const more: SetMore = { ...outMore, allN: outMore.allN + notLoaded };
   useEffect(() => {
     if (filtering || allPending) fetchPage(LIST_MAX);
   }, [filtering, allPending, fetchPage, pagesIn]);
@@ -1072,7 +1102,9 @@ export default function SavedPage() {
             setPicker(null);
             if (picker.mode.kind === "folder") toast({ kind: "ok", title: SAVED_COPY.movedTo(d.folder.path) });
             else {
-              toast({ kind: "ok", title: SAVED_COPY.movedTo(d.folder.path) });
+              const notSent = picker.notSent ?? 0;
+              if (d.n > 0) toast({ kind: "ok", title: SAVED_COPY.movedTo(d.folder.path), ...(notSent ? { detail: SV_AUDIT_COPY.notHere(notSent) } : {}) });
+              else toast({ kind: "err", title: SV_AUDIT_COPY.nothingMoved, detail: SV_AUDIT_COPY.notHere(notSent) });
               setPicks((p) => (p ? new Map() : p));
               setOutSel(NO_ROWS);
             }

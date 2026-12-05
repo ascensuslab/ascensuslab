@@ -412,12 +412,14 @@ export async function saveItems(db: SavedDb, userId: string, folderId: string, i
   return { folder: { id: folderId, path: pathOf(rows, folderId) }, saved, already: want.length - missing.length - saved, missing };
 }
 
-/** one pointer per (folder, output row) to the user's OWN rows (an id that is not theirs — or archived — is
- *  `missing`); the pointer's character = the row's own (never a free choice; a character that is gone → none) */
+/** one pointer per (folder, output row) to the user's OWN finished rows (an id that is not theirs — archived, or not
+ *  completed — is `missing`); the pointer's character = the row's own (never a free choice; a character that is gone → none) */
 export async function saveOutputs(db: SavedDb, userId: string, folderId: string, ids: readonly string[], note: string | null = null): Promise<SaveAnswer> {
   const { rows } = await folderOf(db, userId, folderId);
   const want = [...new Set(ids.map((x) => x.toLowerCase()))];
-  const own = new Map((await db.ownRows(userId, want)).map((r) => [r.id, r]));
+  // SV1 audit (2026-12-05): only a finished generation is saved — a running, failed or cancelled one is `missing` (the
+  // answer's shape as for a row that is not the user's)
+  const own = new Map((await db.ownRows(userId, want)).filter((r) => r.status === "completed").map((r) => [r.id, r]));
   const missing = want.filter((id) => !own.has(id));
   const there = new Set((await db.saves(userId, { folderIds: [folderId], generationIds: want })).map((s) => s.generation_id));
   const fresh = want.filter((id) => own.has(id) && !there.has(id));
@@ -558,10 +560,14 @@ export async function moveItems(db: SavedDb, userId: string, from: string, to: s
 // ── the database (the service role; every call scoped to the user) ──
 const MISSING = new Set(["42P01", "PGRST205", "42703", "PGRST204"]);
 type PgErr = { code?: string | null; message: string } | null;
+/** SV1 audit (2026-12-05): a pointer write meeting the unique key (another save of the same item into that folder at
+ *  the same time) — never worded as a folder-name clash */
+export const POINTER_CLASH = "That item is already saved in that folder (another save landed at the same time). Reload and try again.";
+/** the folder writes word their own clash (insertFolder / updateFolder); every other write here is a pointer's */
 function check(e: PgErr, what: string): void {
   if (!e) return;
   if (MISSING.has(e.code ?? "")) throw new SavedMissingError();
-  if (e.code === "23505") throw new SavedRefusal(SAVED_ERR.clash("that name"), 409);
+  if (e.code === "23505") throw new SavedRefusal(what.startsWith("folder") ? SAVED_ERR.clash("that name") : POINTER_CLASH, 409);
   throw new Error(`saved ${what}: ${e.message || e.code || "no answer from the database"}`);
 }
 const SAVE_COLS = "id, folder_id, item_id, generation_id, character_id, note, sort, created_at";

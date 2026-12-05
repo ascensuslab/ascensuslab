@@ -101,3 +101,46 @@ export function folderSetOf(tree: readonly SavedFolderNode[], folderIds: readonl
 export function folderChoicesOf(tree: readonly SavedFolderNode[]): { id: string; label: string; level: number }[] {
   return flatTree(tree).map((f) => ({ id: f.id, label: f.name, level: f.level }));
 }
+
+// ── SV1 audit (2026-12-05) ──
+export const SV_AUDIT_COPY = {
+  /** a Remove / Move whose picked items are no longer in this view (another tab, a drop, a re-read) */
+  notHere: (n: number) => `${n.toLocaleString("en-US")} no longer here — left as they were.`,
+  nothingRemoved: "Nothing removed",
+  nothingMoved: "Nothing moved",
+} as const;
+
+/** one save of an entry / an output, as the page reads it */
+type SaveAt = { folder_id: string };
+/** SV1 audit: the move groups of these reels and output rows — EVERY save in scope leaves the folder it sits in (an
+ *  item saved in A and B under All saved / Include subfolders: both move; the route drops the second as "already"
+ *  there). `skipped` = the picked ones with no save in this view (nothing sent for them) */
+export function moveGroupsOf(
+  ids: readonly string[],
+  outRows: readonly string[],
+  savesOfEntry: (id: string) => readonly SaveAt[] | undefined,
+  savesOfRow: (row: string) => readonly SaveAt[] | undefined,
+): { groups: { from: string; ids: string[]; outputs: string[] }[]; skipped: { ids: string[]; outputs: string[] } } {
+  const g = new Map<string, { ids: string[]; outputs: string[] }>();
+  const at = (f: string) => g.get(f) ?? (g.set(f, { ids: [], outputs: [] }), g.get(f)!);
+  const skipped = { ids: [] as string[], outputs: [] as string[] };
+  for (const id of new Set(ids)) {
+    const ss = savesOfEntry(id) ?? [];
+    if (!ss.length) skipped.ids.push(id);
+    for (const f of new Set(ss.map((s) => s.folder_id))) at(f).ids.push(id);
+  }
+  for (const r of new Set(outRows)) {
+    const ss = savesOfRow(r) ?? [];
+    if (!ss.length) skipped.outputs.push(r);
+    for (const f of new Set(ss.map((s) => s.folder_id))) at(f).outputs.push(r);
+  }
+  return { groups: [...g.entries()].map(([from, v]) => ({ from, ...v })), skipped };
+}
+
+/** SV1 audit: `Select all {n}` while pages are still missing (nothing filters) — the loaded selectable ones + the entries
+ *  and outputs not read yet (Select all takes every one of them); with a filter the rest is read first, so the loaded
+ *  count stands */
+export function selectAllMissingOf(a: { filtering: boolean; entryTotal: number; entriesLoaded: number; outputTotal: number; outputsLoaded: number } | null): number {
+  if (!a || a.filtering) return 0;
+  return Math.max(0, a.entryTotal - a.entriesLoaded) + Math.max(0, a.outputTotal - a.outputsLoaded);
+}

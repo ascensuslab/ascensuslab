@@ -29,6 +29,11 @@ export type TreeState = {
 let state: TreeState = { folders: null, reels: 0, outputs: 0, folderCount: 0, setup: false, error: null, trash: { count: 0, ready: false } };
 const subs = new Set<(s: TreeState) => void>();
 let inflight: Promise<void> | null = null;
+/** SV1 audit (2026-12-05): the one read queued behind a running one (a write landed while it ran) */
+let queued: Promise<void> | null = null;
+/** when the last read ended (ms) — a mount's fresh read skips a list read this recently */
+let readAt = 0;
+const FRESH_MS = 2000;
 const emit = () => subs.forEach((f) => f(state));
 
 /** a route's answer → its body, or an Error carrying the words (and `setup` for the 503) */
@@ -44,9 +49,7 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
   return b;
 }
 
-/** re-read the tree (one read at a time; every subscriber gets it) */
-export function refreshSavedTree(): Promise<void> {
-  if (inflight) return inflight;
+function readTree(): Promise<void> {
   inflight = call<{ folders: SavedFolderNode[]; reels: number; outputs?: number; folder_count: number; trash?: TrashState }>("/api/saved/folders")
     .then((b) => {
       state = { folders: b.folders, reels: b.reels, outputs: b.outputs ?? 0, folderCount: b.folder_count, setup: false, error: null, trash: b.trash ?? { count: 0, ready: false } };
@@ -57,22 +60,45 @@ export function refreshSavedTree(): Promise<void> {
     })
     .finally(() => {
       inflight = null;
+      readAt = Date.now();
       emit();
     });
   return inflight;
 }
 
-/** the tree, read on first use */
-export function useSavedTree(): TreeState & { reload: () => void } {
+/** re-read the tree (one read at a time; every subscriber gets it). `afterWrite` = a write just landed: a read already
+ *  running started before it, so exactly one more read follows it (however many writes land meanwhile) */
+export function refreshSavedTree(afterWrite = false): Promise<void> {
+  if (!inflight) return readTree();
+  if (!afterWrite) return queued ?? inflight;
+  if (!queued)
+    queued = inflight.then(() => {
+      queued = null;
+      return inflight ?? readTree();
+    });
+  return queued;
+}
+/** SV1 audit: a fresh look (the Saved page, a save picker opening) — a read unless one runs or just ended (a folder a
+ *  team member, the agent or a new character made shows without a reload) */
+export function freshSavedTree(): Promise<void> {
+  if (inflight || queued) return queued ?? inflight!;
+  if (Date.now() - readAt < FRESH_MS) return Promise.resolve();
+  return readTree();
+}
+
+/** the tree, read on first use; `fresh` = read again on mount (de-duplicated: freshSavedTree) */
+export function useSavedTree(opts: { fresh?: boolean } = {}): TreeState & { reload: () => void } {
   const [s, setS] = useState<TreeState>(state);
+  const fresh = !!opts.fresh;
   useEffect(() => {
     subs.add(setS);
     if (state.folders === null && !state.error) void refreshSavedTree();
+    else if (fresh) void freshSavedTree();
     else queueMicrotask(() => setS(state));
     return () => {
       subs.delete(setS);
     };
-  }, []);
+  }, [fresh]);
   return { ...s, reload: () => void refreshSavedTree() };
 }
 
@@ -101,7 +127,7 @@ export const readHolding = (ids: readonly string[], generationIds: readonly stri
 // ── the writes (each re-reads the tree) ──
 /** a delete's answer, after offering its Undo */
 const undoable = <T,>(v: T): T => (offerUndo(v), v);
-const after = <T,>(p: Promise<T>): Promise<T> => p.then((v) => (void refreshSavedTree(), v));
+const after = <T,>(p: Promise<T>): Promise<T> => p.then((v) => (void refreshSavedTree(true), v));
 
 // SV2 (2026-12-03): the outputs (generation rows) a save, move or remove just changed — every saved-marks reader
 // (useSavedMarks: the Feed's tiles, the Studio's tries) reads their marks again, whichever part of the page saved them
@@ -111,12 +137,75 @@ export function onOutputsChanged(fn: (rows: readonly string[]) => void): () => v
   outputListeners.add(fn);
   return () => void outputListeners.delete(fn);
 }
-const touched =
-  (rows: readonly string[]) =>
-  <T,>(v: T): T => {
-    if (rows.length) outputListeners.forEach((fn) => fn(rows));
-    return v;
-  };
+const tell = (rows: readonly string[]) => {
+  if (rows.length) outputListeners.forEach((fn) => fn(rows));
+};
+
+// ── SV1 audit (2026-12-05): a bulk write in batches ──
+/** the most ids of one kind a route takes in one request (model MAX_IDS, trashModel TRASH_MAX_IDS) */
+export const BATCH_MAX = 200;
+/** a bulk write that stopped on a batch: `done` of `total` were sent and answered, the rest were not sent */
+export class SavedBatchError extends SavedApiError {
+  constructor(message: string, readonly done: number, readonly total: number, setup = false, status = 0) {
+    super(message, setup, status);
+  }
+}
+/** the words of a bulk write (more than one batch) that stopped: what was done, what was not, then the route's words */
+export const batchStopWords = (done: number, total: number, why: string) =>
+  done > 0
+    ? `Stopped after ${done.toLocaleString("en-US")} of ${total.toLocaleString("en-US")}: the other ${(total - done).toLocaleString("en-US")} were left as they were. ${why}`
+    : `None of the ${total.toLocaleString("en-US")} were changed. ${why}`;
+const uniq = (xs: readonly string[]) => [...new Set(xs)];
+/** the two lists cut into batches of ≤ `max` of each kind, in order */
+export function batchesOf(ids: readonly string[], generationIds: readonly string[] = [], max = BATCH_MAX): { ids: string[]; generationIds: string[] }[] {
+  const a = uniq(ids);
+  const b = uniq(generationIds);
+  const n = Math.max(1, Math.ceil(a.length / max), Math.ceil(b.length / max));
+  return Array.from({ length: n }, (_, i) => ({ ids: a.slice(i * max, i * max + max), generationIds: b.slice(i * max, i * max + max) }));
+}
+/** two answers added up: numbers summed, lists joined, anything else the later one's */
+export function addAnswers<T extends object>(a: T | null, b: T): T {
+  if (!a) return b;
+  const out: Record<string, unknown> = { ...(a as Record<string, unknown>) };
+  for (const [k, v] of Object.entries(b)) {
+    const w = out[k];
+    out[k] = typeof v === "number" && typeof w === "number" ? w + v : Array.isArray(v) && Array.isArray(w) ? [...w, ...v] : (v ?? w);
+  }
+  return out as T;
+}
+/** send the batches one after the other, the answers added up; a batch that fails stops the rest (SavedBatchError with
+ *  what was done). `done(answer, sent)` runs for what was answered — success or not (Undo, the outputs' marks); the
+ *  tree is re-read either way (`reread`) */
+async function inBatches<T extends object>(
+  ids: readonly string[],
+  generationIds: readonly string[],
+  send: (ids: string[], generationIds: string[]) => Promise<T>,
+  opts: { done?: (answer: T | null, sentGens: string[]) => void; reread?: () => void } = {},
+): Promise<T> {
+  const parts = batchesOf(ids, generationIds);
+  const total = parts.reduce((n, p) => n + p.ids.length + p.generationIds.length, 0);
+  let answer: T | null = null;
+  let sent = 0;
+  const gens: string[] = [];
+  try {
+    for (const p of parts) {
+      try {
+        answer = addAnswers(answer, await send(p.ids, p.generationIds));
+      } catch (e) {
+        if (parts.length < 2) throw e;
+        const why = e instanceof Error ? e.message : String(e);
+        throw new SavedBatchError(batchStopWords(sent, total, why), sent, total, e instanceof SavedApiError && e.setup, e instanceof SavedApiError ? e.status : 0);
+      }
+      sent += p.ids.length + p.generationIds.length;
+      gens.push(...p.generationIds);
+    }
+    return answer!;
+  } finally {
+    opts.done?.(answer, gens);
+    opts.reread?.();
+  }
+}
+const rereadTree = () => void refreshSavedTree(true);
 
 export const createSavedFolder = (name: string, parentId: string | null) =>
   after(call<{ id: string; path: string }>("/api/saved/folders", { method: "POST", body: JSON.stringify({ name, parent_id: parentId }) }));
@@ -124,29 +213,57 @@ export const renameSavedFolder = (id: string, name: string) =>
   after(call<{ id: string; path: string }>("/api/saved/folders", { method: "PATCH", body: JSON.stringify({ id, name }) }));
 export const moveSavedFolder = (id: string, parentId: string | null) =>
   after(call<{ id: string; path: string }>("/api/saved/folders", { method: "PATCH", body: JSON.stringify({ id, parent_id: parentId }) }));
+/** a folder's delete — the tree re-read whatever the answer (a refused delete may follow another's change) */
 export const deleteSavedFolder = (id: string, force: boolean) =>
-  after(call<{ folders: number; unsaved: number; trash?: string[] }>(`/api/saved/folders?id=${encodeURIComponent(id)}${force ? "&force=1" : ""}`, { method: "DELETE" }).then(undoable));
+  call<{ folders: number; unsaved: number; trash?: string[] }>(`/api/saved/folders?id=${encodeURIComponent(id)}${force ? "&force=1" : ""}`, { method: "DELETE" })
+    .then(undoable)
+    .finally(rereadTree);
 
 export type SaveResult = { folder: { id: string; path: string }; saved: number; already: number; missing: string[] };
 export const saveToFolder = (folderId: string, ids: readonly string[], characterId: string | null) =>
-  after(call<SaveResult>("/api/saved/items", { method: "POST", body: JSON.stringify({ folder_id: folderId, ids, character_id: characterId }) }));
+  inBatches(ids, [], (part) => call<SaveResult>("/api/saved/items", { method: "POST", body: JSON.stringify({ folder_id: folderId, ids: part, character_id: characterId }) }), { reread: rereadTree });
 /** the user's own outputs (generation row ids) into a folder — the pointer carries the row's own character */
 export const saveOutputsToFolder = (folderId: string, rowIds: readonly string[]) =>
-  after(call<SaveResult>("/api/saved/items", { method: "POST", body: JSON.stringify({ folder_id: folderId, generation_ids: rowIds }) })).then(touched(rowIds));
+  inBatches([], rowIds, (_ids, part) => call<SaveResult>("/api/saved/items", { method: "POST", body: JSON.stringify({ folder_id: folderId, generation_ids: part }) }), {
+    done: (_a, gens) => tell(gens),
+    reread: rereadTree,
+  });
 /** SS3: the Studio's outputs named by their files → their rows (the Save picker's outputs), how many files are no output
- *  of the account's, and the folder the picker starts on ("<her folder>/Generations", a path — maybe not there yet) */
+ *  of the account's, and the folder the picker starts on ("<her folder>/Generations", a path — maybe not there yet).
+ *  SV1 audit: the server makes her folder when she has none — a home under a top folder the tree doesn't know re-reads
+ *  the tree before answering (the picker then lists it) */
 export type OutputsFound = { rows: string[]; missing: number; home: string };
-export const findSavedOutputs = (urls: readonly string[]) => call<OutputsFound>("/api/saved/outputs", { method: "POST", body: JSON.stringify({ urls }) });
+export const findSavedOutputs = async (urls: readonly string[]): Promise<OutputsFound> => {
+  const found = await call<OutputsFound>("/api/saved/outputs", { method: "POST", body: JSON.stringify({ urls }) });
+  if (homeUnknown(found.home, state.folders)) await refreshSavedTree(true);
+  return found;
+};
+/** is the home path's top folder missing from the tree (null tree = not read yet: its first read will have it) */
+export function homeUnknown(home: string, folders: readonly SavedFolderNode[] | null): boolean {
+  const top = (home ?? "").split("/")[0].replace(/\s+/g, " ").trim().toLowerCase();
+  if (!top || !folders) return false;
+  return !folders.some((f) => (f.name ?? "").replace(/\s+/g, " ").trim().toLowerCase() === top);
+}
 /** the two lists of a move / a remove (`generationIds` = outputs; a list left out when empty) */
 const targets = (ids: readonly string[], generationIds: readonly string[]) => ({ ...(ids.length || !generationIds.length ? { ids } : {}), ...(generationIds.length ? { generation_ids: generationIds } : {}) });
 export const moveSavedItems = (from: string, to: string, ids: readonly string[], generationIds: readonly string[] = []) =>
-  after(call<{ moved: number; already: number; folder: { id: string; path: string } }>("/api/saved/items", { method: "PATCH", body: JSON.stringify({ from, to, ...targets(ids, generationIds) }) })).then(touched(generationIds));
+  inBatches(ids, generationIds, (a, b) => call<{ moved: number; already: number; folder: { id: string; path: string } }>("/api/saved/items", { method: "PATCH", body: JSON.stringify({ from, to, ...targets(a, b) }) }), {
+    done: (_a, gens) => tell(gens),
+    reread: rereadTree,
+  });
+/** the pointers only; one Undo for every batch answered */
 export const unsaveItems = (folderId: string | null, ids: readonly string[], generationIds: readonly string[] = []) =>
-  after(call<{ removed: number; trash?: string[] }>("/api/saved/items", { method: "DELETE", body: JSON.stringify({ folder_id: folderId, ...targets(ids, generationIds) }) }).then(undoable)).then(touched(generationIds));
+  inBatches(ids, generationIds, (a, b) => call<{ removed: number; trash?: string[] }>("/api/saved/items", { method: "DELETE", body: JSON.stringify({ folder_id: folderId, ...targets(a, b) }) }), {
+    done: (answer, gens) => {
+      if (answer) offerUndo(answer);
+      tell(gens);
+    },
+    reread: rereadTree,
+  });
 
 // ── Trash: nothing is deleted; each re-reads the tree's count once a reader has the tree (the Feed alone does not
 // read it) ──
-const afterTrash = <T,>(p: Promise<T>): Promise<T> => p.then((v) => (state.folders !== null && void refreshSavedTree(), v));
+const rereadTrash = () => void (state.folders !== null && refreshSavedTree(true));
 export type TrashRowView = GenRow & { trashed_at: string | null };
 /** the owner's Trash, newest trashed first; ready false = the Trash migration is missing (nothing in it) */
 export const readTrash = () => call<{ rows: TrashRowView[]; total: number; ready: boolean }>("/api/saved/trash");
@@ -154,7 +271,7 @@ export const readTrash = () => call<{ rows: TrashRowView[]; total: number; ready
 export const readTrashedIds = () => call<{ ids: string[]; ready: boolean }>("/api/saved/trash?ids=1");
 /** the Feed's Move {n} to Trash → { trashed, already, missing } */
 export const moveToTrash = (ids: readonly string[]) =>
-  afterTrash(call<{ trashed: number; already: number; missing: string[] }>("/api/saved/trash", { method: "POST", body: JSON.stringify({ ids }) }));
+  inBatches(ids, [], (part) => call<{ trashed: number; already: number; missing: string[] }>("/api/saved/trash", { method: "POST", body: JSON.stringify({ ids: part }) }), { reread: rereadTrash });
 /** Trash's one verb */
 export const restoreFromTrash = (ids: readonly string[]) =>
-  afterTrash(call<{ restored: number; already: number; missing: string[] }>("/api/saved/trash/restore", { method: "POST", body: JSON.stringify({ ids }) }));
+  inBatches(ids, [], (part) => call<{ restored: number; already: number; missing: string[] }>("/api/saved/trash/restore", { method: "POST", body: JSON.stringify({ ids: part }) }), { reread: rereadTrash });

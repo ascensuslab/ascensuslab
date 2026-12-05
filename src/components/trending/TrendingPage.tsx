@@ -308,12 +308,22 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
     const loaded = feed.items ?? [];
     return Object.keys(localSaved).length ? loaded.map((it) => (localSaved[it.id] && !(it.saved && it.saved >= localSaved[it.id]) ? { ...it, saved: localSaved[it.id] } : it)) : loaded;
   }, [feed.items, localSaved]);
-  const markSaved = useCallback((ids: readonly string[]) => setLocalSaved((m) => {
-    const n = { ...m };
-    for (const id of ids) n[id] = Math.max(1, n[id] ?? 0);
-    return n;
-  }), []);
-  const lbSaved = useMemo<LbSaved>(() => ({ onSaved: (ids) => markSaved(ids) }), [markSaved]);
+  // SV1 audit (2026-12-05): a save the route answered as NEW adds a folder to the bookmark ("Saved in 2 folders",
+  // docs/SAVED.md); `added` unknown (a picture, a set only partly new) keeps "at least saved"
+  const loadedSaved = useMemo(() => new Map((feed.items ?? []).map((it) => [it.id, it.saved ?? 0])), [feed.items]);
+  const markSaved = useCallback(
+    (ids: readonly string[], added?: boolean) =>
+      setLocalSaved((m) => {
+        const n = { ...m };
+        for (const id of ids) {
+          const was = Math.max(n[id] ?? 0, loadedSaved.get(id) ?? 0);
+          n[id] = added ? was + 1 : Math.max(1, was);
+        }
+        return n;
+      }),
+    [loadedSaved],
+  );
+  const lbSaved = useMemo<LbSaved>(() => ({ onSaved: (ids, _folder, added) => markSaved(ids, !!added && added >= ids.length) }), [markSaved]);
   const [setSave, setSetSave] = useState<DOMRect | null | undefined>(undefined);
   const rows = useMemo(() => reelRowsOf(items, chars, prof.profiles, marks), [items, chars, prof.profiles, marks]);
   // (the React compiler memoizes these — manual useMemo here could not be preserved)
@@ -1206,7 +1216,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
           onClose={() => setSetSave(undefined)}
           onDone={(d) => {
             setSetSave(undefined);
-            markSaved(bar.rows.map((r) => r.item.id));
+            markSaved(bar.rows.map((r) => r.item.id), d.saved !== undefined && d.saved >= bar.rows.length);
             toast({ kind: "ok", title: SAVED_COPY.savedTo(d.folder.path), action: { label: SAVED_COPY.open, run: () => router.push(savedHref(d.folder.id)) } });
           }}
         />
