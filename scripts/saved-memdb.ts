@@ -18,7 +18,8 @@
 // SV2a (2026-12-05): the file column — `fileCol = false` = not applied (no file read, none written, nothing pinned); a
 // pointer's `file` is set only where it is null (setFile); `pin` runs the store's pinPictures over this memory with
 // `copier` (the golden's fake copy — no network) and keeps the run in `pending` (await `settle()`).
-import { SavedMissingError, SavedRefusal, pinPictures, type NewSave, type OwnRow, type PictureCopier, type PicturePin, type SavedDb } from "@/lib/saved/store";
+// SV2c (2026-12-05): `replaceSharedFile` — the one replacement, only a row still holding exactly that shared file.
+import { SavedMissingError, SavedRefusal, isSharedSavedFile, pinPictures, type NewSave, type OwnRow, type PictureCopier, type PicturePin, type SavedDb } from "@/lib/saved/store";
 import { SAVED_ERR, savedFileOf, type SaveRow, type SavedFile, type SavedFolderRow } from "@/lib/saved/model";
 import { TrashMissingError, type FeedQuery, type TrashDb, type TrashRow } from "@/lib/saved/trash";
 import { FEED_HIDDEN_STATUSES, TRASH_ERR } from "@/lib/saved/trashModel";
@@ -184,6 +185,19 @@ export class MemSaved implements SavedDb {
         s.file = f;
         n++;
       }
+    }
+    return n;
+  }
+  /** SV2c: the one sanctioned replacement — only a row still holding exactly `from` (by url), `from` shared, `to` own and
+   *  not shared (dbSaved's rule) */
+  async replaceSharedFile(userId: string, id: string, from: SavedFile, to: SavedFile) {
+    const f = savedFileOf(to);
+    if (!f || isSharedSavedFile(f) || !isSharedSavedFile(from) || !this.fileCol) return 0;
+    let n = 0;
+    for (const s of this.saveRows) {
+      if (s.user_id !== userId || s.id !== id || s.file?.url !== from.url) continue;
+      s.file = f;
+      n++;
     }
     return n;
   }

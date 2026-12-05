@@ -1675,11 +1675,19 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     S.resetSavedPicturesProbe();
   }
 
-  // the default copier over a picture already on our storage: passes through (no fetch — the golden's fetch throws), key = its path
+  // the default copier over a picture the store already copied (trending/…): SV2c — no longer passed through; the save's
+  // own copy (a server-side copy in a memory bucket — no fetch: the golden's fetch throws), its poster object copied too
   {
     const ownPost = memItem(P, { type: "carousel", media: [pic(0), pic(1, { kind: "video", url: mine("trending/instagram/P/1.mp4"), poster_url: mine("trending/instagram/P/1.mp4.poster.jpg"), content_type: "video/mp4" })] });
-    const f = await S.copySavedPicture(U, ownPost, 1);
-    check("(s) copySavedPicture: a picture the store already copied passes through — no download, no second copy; its key, type and poster kept", f, { url: mine("trending/instagram/P/1.mp4"), poster_url: mine("trending/instagram/P/1.mp4.poster.jpg"), key: "trending/instagram/P/1.mp4", content_type: "video/mp4" });
+    const objs = new Map<string, { etag: string; type: string }>([["trending/instagram/P/1.mp4", { etag: "e-v1", type: "video/mp4" }], ["trending/instagram/P/1.mp4.poster.jpg", { etag: "e-p1", type: "image/jpeg" }]]);
+    const bucket: import("@/lib/saved/store").SavedBucket = {
+      head: async (k) => (objs.has(k) ? { etag: objs.get(k)!.etag, size: 1, lastModified: 1, contentType: objs.get(k)!.type } : null),
+      copy: async (from, to, o) => (objs.set(to, { etag: objs.get(from)!.etag, type: o.contentType }), { url: mine(to) }),
+    };
+    const f = await S.copySavedPicture(U, ownPost, 1, bucket);
+    check("(s) copySavedPicture (repinned by SV2c): a picture the store already copied (trending/…) gets the save's OWN copy — its key under uploads/{user}/trending/, its type, its poster copied beside it, src = the address copied from", [
+      /^uploads\/11111111-1111-4111-8111-111111111111\/trending\/profile_instagram_POSTS2\/1-[0-9a-f]{10}\.mp4$/.test(f.key ?? ""), f.url === mine(f.key ?? ""), f.poster_url === mine(`${f.key}.poster.jpg`), f.content_type, f.src,
+    ], [true, true, true, "video/mp4", mine("trending/instagram/P/1.mp4")]);
   }
 
   // the wiring: the pin after the answer, the migration file
@@ -1793,6 +1801,123 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     /saved_items\.file is not there yet[^\n]*\);\s*return;/.test(bf), /S\.pinPictures\(counted, userId, pins, copy\)/.test(bf), /S\.copySavedPicture\(u, item, index\)/.test(bf), /copyMany|putObject|PutObjectCommand|\/api\/trending\/copy/.test(bf.split("\n").filter((l) => !l.startsWith("//")).join("\n")),
     /\.gte\("media_index", 0\)\.is\("file", null\)/.test(bf), /pins the picture that sits at that position TODAY/.test(bf),
   ], ["tsx scripts/saved-pin-backfill.mts", true, true, true, true, true, false, true, true]);
+}
+
+// ── (u) SV2c (2026-12-05; docs/changes/2026-12-05-sv2-saved-picture-file.md "SV2c"): a pinned picture is the save's OWN
+//    copy — a source under a shared namespace (trends/…, trending/…) is copied (server-side) to the user's pin key named
+//    by its address + ETag, never passed through; the user's own pin passes through; nothing is written under trends/;
+//    the backfill's --repin-shared replaces only shared-namespace files ──
+{
+  const { readFileSync } = await import("node:fs");
+  const { storageBase } = await import("@/lib/brand");
+  const mine = (path: string) => `${storageBase()}/${path}`;
+  const seg = (x: string) => x.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 80) || "x";
+  const P = "profile:instagram:SC3";
+  const AG = "trends/profiles/instagram_handle/posts/SC_3.jpg";
+  const pic = (url: string, o: Partial<import("@/lib/trending/types").TrendingMedia> = {}) => ({ kind: "image" as const, url, poster_url: null, width: 1080, height: 1350, duration_seconds: null, bytes: null, content_type: "image/jpeg", ...o });
+  // a memory bucket: every HEAD and every write recorded
+  const memBucket = (seed: [string, string][]) => {
+    const objs = new Map<string, { etag: string | null; type: string }>(seed.map(([k, etag]) => [k, { etag, type: k.endsWith(".mp4") ? "video/mp4" : "image/jpeg" }]));
+    const writes: { from: string; to: string; ifMatch: string | null }[] = [];
+    const heads: string[] = [];
+    const bucket: import("@/lib/saved/store").SavedBucket = {
+      head: async (k) => (heads.push(k), objs.has(k) ? { etag: objs.get(k)!.etag, size: 10, lastModified: 1700000000000, contentType: objs.get(k)!.type } : null),
+      copy: async (from, to, o) => {
+        if (!objs.has(from)) throw new Error("NoSuchKey");
+        writes.push({ from, to, ifMatch: o.ifMatch ?? null });
+        objs.set(to, { etag: objs.get(from)!.etag, type: o.contentType });
+        return { url: mine(to) };
+      },
+    };
+    return { objs, writes, heads, bucket };
+  };
+
+  // the pure key: the version is part of the hash
+  const kA = S.savedPictureKey(seg, U, P, 2, mine(AG), "jpg", "etag-A");
+  check("(u) the pin key of a stored source: the address + its version (ETag) — the same version = the same key; another ETag = another key; no version = today's remote key; storedVersionOf: the ETag, else size-lastModified, else null", [
+    kA === S.savedPictureKey(seg, U, P, 2, mine(AG), "jpg", "etag-A"), kA === S.savedPictureKey(seg, U, P, 2, mine(AG), "jpg", "etag-B"), kA === S.savedPictureKey(seg, U, P, 2, mine(AG), "jpg"),
+    /^uploads\/11111111-1111-4111-8111-111111111111\/trending\/profile_instagram_SC3\/2-[0-9a-f]{10}\.jpg$/.test(kA),
+    S.storedVersionOf({ etag: "abc", size: 1, lastModified: 2 }), S.storedVersionOf({ etag: null, size: 10, lastModified: 5 }), S.storedVersionOf({ etag: null, size: null, lastModified: 5 }),
+  ], [true, false, false, true, "abc", "10-5", null]);
+  check("(u) the namespaces: trends/ and trending/ are shared (a file pinned there = shared); the user's own pin key is recognised, another user's or a positional key is not", [
+    S.isSharedStorageKey(AG), S.isSharedStorageKey("trending/instagram/P/1.jpg"), S.isSharedStorageKey("uploads/u/trending/P/1-ab.jpg"),
+    S.isSharedSavedFile({ url: mine(AG) }), S.isSharedSavedFile({ url: mine("uploads/x/y.jpg"), key: "trending/a/b/1.jpg" }), S.isSharedSavedFile({ url: mine(kA), key: kA }),
+    S.isOwnPinKey(seg, U, kA), S.isOwnPinKey(seg, "22222222-2222-4222-8222-222222222222", kA), S.isOwnPinKey(seg, U, `uploads/${U}/trending/${seg(P)}/2.jpg`),
+    S.ownStorageKeyOf(`${mine(AG)}?x=1`), S.ownStorageKeyOf("https://evil.example/trends/a.jpg"),
+  ], [true, true, false, true, true, false, true, false, false, AG, null]);
+
+  // the agency's positional file → the save's own copy (server-side, pinned to the ETag); again → reused; ETag changed → another key
+  {
+    const b = memBucket([[AG, "etag-A"]]);
+    const post = memItem(P, { type: "carousel", media: [pic("https://cdn.agency.example/0.jpg"), pic("https://cdn.agency.example/1.jpg"), pic(mine(AG))] });
+    const f1 = await S.copySavedPicture(U, post, 2, b.bucket);
+    const f2 = await S.copySavedPicture(U, post, 2, b.bucket);
+    b.objs.set(AG, { etag: "etag-B", type: "image/jpeg" }); // the agency re-wrote its positional key with another picture
+    const f3 = await S.copySavedPicture(U, post, 2, b.bucket);
+    check("(u) a picture on the agency's trends/ key: NOT passed through — copied to the user's pin key (address + ETag), the copy pinned to that ETag; file = { own url, key, type, src = the address copied from }", [
+      f1, b.writes[0],
+    ], [
+      { url: mine(kA), key: kA, content_type: "image/jpeg", src: mine(AG) },
+      { from: AG, to: kA, ifMatch: "etag-A" },
+    ]);
+    check("(u) the same picture again: HEAD-and-reuse (no second copy); the agency's key re-written (another ETag) → another key, a new copy; nothing EVER written under trends/ or trending/", [
+      f2.key === kA, b.writes.length, f3.key !== kA, f3.key === S.savedPictureKey(seg, U, P, 2, mine(AG), "jpg", "etag-B"), b.writes.every((w) => w.to.startsWith(`uploads/${U}/trending/`) && !S.isSharedStorageKey(w.to)),
+    ], [true, 2, true, true, true]);
+  }
+  // a video: its poster object copied beside the copy; no poster object → no poster_url (no ffmpeg in the pin)
+  {
+    const V = "trends/profiles/instagram_handle/posts/SC_1.mp4";
+    const W = "trends/media/clip.mp4";
+    const b = memBucket([[V, "ev"], [`${V}.poster.jpg`, "ep"], [W, "ew"]]);
+    const post = memItem(P, { type: "carousel", media: [pic(mine(V), { kind: "video", content_type: "video/mp4" }), pic(mine(W), { kind: "video", content_type: "video/mp4", poster_url: null })] });
+    const v = await S.copySavedPicture(U, post, 0, b.bucket);
+    const w = await S.copySavedPicture(U, post, 1, b.bucket);
+    check("(u) a video on trends/: the copy + its poster object copied to <key>.poster.jpg (poster_url there); a video whose poster object is missing → no poster_url; never a poster under trends/", [
+      v.poster_url === mine(`${v.key}.poster.jpg`), b.writes.map((x) => x.to).includes(`${v.key}.poster.jpg`), "poster_url" in w, w.content_type, b.writes.length, b.writes.every((x) => !S.isSharedStorageKey(x.to)),
+    ], [true, true, false, "video/mp4", 3, true]);
+  }
+  // the user's own pin passes through (no HEAD, no copy); a shared file gone → the pin fails (pinPictures leaves file null)
+  {
+    const b = memBucket([]);
+    const pinned = mine(kA);
+    const post = memItem(P, { type: "carousel", media: [pic(pinned), pic(mine("trending/instagram/X/1.jpg"))] });
+    const own = await S.copySavedPicture(U, post, 0, b.bucket);
+    const ownHeads = b.heads.length;
+    const gone = await S.copySavedPicture(U, post, 1, b.bucket).then(() => "copied", (e: Error) => e.message);
+    const otherUsers = await S.copySavedPicture("22222222-2222-4222-8222-222222222222", post, 0, b.bucket).then(() => "copied", (e: Error) => e.message);
+    check("(u) the user's OWN pin passes through as it is (no HEAD, no write); a shared file no longer there → an error (no write); another user's pin key is not theirs → copied (here: gone)", [
+      own, ownHeads === 0 ? "no head" : "headed own", gone, b.writes.length, otherUsers,
+    ], [{ url: pinned, key: kA, content_type: "image/jpeg" }, "no head", "picture 2: its file is no longer on our storage", 0, "picture 1: its file is no longer on our storage"]);
+  }
+  // --repin-shared: replaces only a shared-namespace file, only where the row still holds it; setFile still never replaces
+  {
+    const db = new MemSaved();
+    db.store.set(P, memItem(P, { type: "carousel", media: [pic(mine(AG))] }));
+    const A = await S.createFolder(db, U, "sv2c", null);
+    db.saveRows.push(
+      { id: "r1", user_id: U, folder_id: A.id, item_id: P, generation_id: null, media_index: 2, character_id: null, note: null, sort: 0, created_at: "2026-12-05T09:00:00Z", file: { url: mine(AG), key: AG, content_type: "image/jpeg" } },
+      { id: "r2", user_id: U, folder_id: A.id, item_id: P, generation_id: null, media_index: 0, character_id: null, note: null, sort: 0, created_at: "2026-12-05T09:00:00Z", file: { url: mine(kA), key: kA, content_type: "image/jpeg" } },
+    );
+    const b = memBucket([[AG, "etag-A"]]);
+    const r1 = db.saveRows.find((x) => x.id === "r1")!;
+    const r2 = db.saveRows.find((x) => x.id === "r2")!;
+    const n1 = await S.repinSharedFile(db, U, { id: "r1", item_id: P, media_index: 2, file: r1.file! }, b.bucket);
+    const n2 = await S.repinSharedFile(db, U, { id: "r2", item_id: P, media_index: 0, file: r2.file! }, b.bucket);
+    const stale = await db.replaceSharedFile(U, "r1", { url: mine(AG) }, { url: mine("uploads/u/trending/P/9-x.jpg") });
+    const toShared = await db.replaceSharedFile(U, "r2", { url: mine(kA) }, { url: mine("trends/x/y/z.jpg") });
+    const setOver = await db.setFile(U, { id: "r1" }, { url: mine("uploads/u/trending/P/8-y.jpg") });
+    check("(u) --repin-shared (repinSharedFile → replaceSharedFile): a shared-namespace file → the own copy, file REPLACED; an own file untouched; a row no longer holding that file, a shared target, and setFile over a file → nothing", [
+      n1, r1.file, n2, r2.file?.key, stale, toShared, setOver, b.writes.map((w) => w.to),
+    ], [1, { url: mine(kA), key: kA, content_type: "image/jpeg", src: mine(AG) }, 0, kA, 0, 0, 0, [kA]]);
+  }
+  // the wiring
+  const bf = readFileSync("scripts/saved-pin-backfill.mts", "utf8");
+  const store = readFileSync("src/lib/saved/store.ts", "utf8");
+  const r2 = readFileSync("src/lib/r2.ts", "utf8");
+  check("(u) the wiring: the backfill's --repin-shared (dry-run unless --apply; repinSharedFile; only isSharedSavedFile rows); copySavedPicture sends an own-storage source to copyStoredPicture; r2.ts copies server-side with CopySourceIfMatch; nothing in the store deletes", [
+    /const repinShared = args\.includes\("--repin-shared"\);/.test(bf), /if \(repinShared\) return repin\(admin, S\);/.test(bf), /S\.repinSharedFile\(db, userId, r\)/.test(bf), /S\.isSharedSavedFile\(file\)/.test(bf), /if \(!apply\) \{\s*console\.log\(`\$\{short\(userId\)\}  on a shared object/.test(bf),
+    /if \(isOwnStorageUrl\(m\.url\)\) return copyStoredPicture\(userId, item\.id, index, m, bucket\);/.test(store), /new CopyObjectCommand\(\{[\s\S]*?CopySourceIfMatch/.test(r2), /DeleteObject|deleteKeys/.test(store),
+  ], [true, true, true, true, true, true, true, false]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

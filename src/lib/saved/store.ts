@@ -28,8 +28,11 @@
 // as a whole one and a write naming a picture → SavedMissingError (503 { setup: true }).
 // SV2a (2026-12-05 — Daniel: "store the file itself"): a picture pointer keeps its OWN stored copy of the picture
 // (saved_items.file, supabase/2026-12-05-saved-picture-file.sql). A picture pointer newly written by saveItems is pinned
-// AFTER the answer (`db.pin` → `pinPictures`: the copy through copy.ts's copyMany — a file already on our storage passes
-// through, else HEAD-and-reuse under a key named by the source's address — then `file` set only where it is null).
+// AFTER the answer (`db.pin` → `pinPictures`: a remote file through copy.ts's copyMany —
+// HEAD-and-reuse under a key named by the source's address — then `file` set only where it is null).
+// SV2c (2026-12-05): a source already on OUR storage no longer passes through unless it is this user's own pin — the
+// agency's `trends/…` keys are named by position and re-written / purged by its CRM, so the save takes its OWN copy
+// (copyStoredPicture: server-side CopyObject under the pin key, hashed with the source's ETag).
 // `moveItems` carries a file onto the pointer it keeps. Without the column (`fileReady` — the same probe as the
 // pictures') nothing reads, writes or copies a file: every read and write is today's.
 
@@ -52,6 +55,7 @@ import {
   isUuid,
   pictureRef,
   savedFileOf,
+  savedFileKind,
   leanMedia,
   moveFolderRule,
   pathOf,
@@ -78,7 +82,10 @@ import {
 } from "@/lib/saved/model";
 import { isOwnStorageUrl } from "@/lib/media";
 import { mediaType, typeOfExt } from "@/lib/mediaTypes";
-import { posterUrlOf } from "@/lib/poster";
+import { posterKeyOf, posterUrlOf } from "@/lib/poster";
+import { storageBase } from "@/lib/brand";
+import { SHARED_STORAGE_ROOT, SHARED_STORAGE_ROOT_2, storageKeySegments } from "@/lib/storagePath";
+import type { R2Head } from "@/lib/r2";
 import type { TrendingItem } from "@/lib/trending/types";
 import { isMissingColumn } from "@/lib/saved/trashModel";
 import { ROW_COLUMNS, type GenRow } from "@/lib/jobs";
@@ -145,6 +152,10 @@ export interface SavedDb {
    *  (folder, post, picture). Own-storage files only (another → nothing written). → how many rows took it (0 without
    *  the column) */
   setFile(userId: string, at: { id: string } | { folder_id: string; item_id: string; media_index: number }, file: SavedFile): Promise<number>;
+  /** SV2c: the ONE sanctioned replacement of a file (the backfill's --repin-shared): pointer `id`, still holding exactly
+   *  `from` (its url) and `from` a SHARED object (isSharedSavedFile), takes `to` — own storage and not shared. Anything
+   *  else writes nothing. → how many rows took it (0 without the column) */
+  replaceSharedFile(userId: string, id: string, from: SavedFile, to: SavedFile): Promise<number>;
   /** SV2a: pin these newly saved pictures (copy each to our storage, then setFile) — after the answer; never throws */
   pin(userId: string, pins: readonly PicturePin[]): void;
   /** ask for the copies of these reels (after the answer; never throws) */
@@ -674,34 +685,129 @@ const bareUrl = (u: string): string => u.split(/[?#]/)[0];
 /** a message without any URL's query string (the pin's one warn line) */
 const bareText = (s: string): string => s.replace(/(https?:\/\/[^\s?#"')]+)[?#][^\s"')]*/g, "$1").slice(0, 300);
 
-/** the pin's key: uploads/{user}/trending/{post}/{n}-{sha1 of the source's address without its query, 10 hex}.{ext}
- *  (`seg` = copy.ts storageSegment — every segment sanitized). Pure. */
-export const savedPictureKey = (seg: (s: string) => string, userId: string, itemId: string, n: number, src: string, ext: string): string =>
-  `uploads/${seg(userId)}/trending/${seg(itemId)}/${n}-${createHash("sha1").update(bareUrl(src)).digest("hex").slice(0, 10)}.${seg(ext)}`;
+/** the pin's key: uploads/{user}/trending/{post}/{n}-{h}.{ext} (`seg` = copy.ts storageSegment — every segment
+ *  sanitized). h = sha1 (10 hex) of the source's address without its query; SV2c: for a source on OUR storage, of that
+ *  address + "#" + its `version` (storedVersionOf: the ETag, else size + last-modified) — so a reused key always means the
+ *  SAME BYTES (an agency key re-written with another picture gets another key). No version = the remote key, unchanged.
+ *  Pure. */
+export const savedPictureKey = (seg: (s: string) => string, userId: string, itemId: string, n: number, src: string, ext: string, version?: string | null): string =>
+  `uploads/${seg(userId)}/trending/${seg(itemId)}/${n}-${createHash("sha1").update(version ? `${bareUrl(src)}#${version}` : bareUrl(src)).digest("hex").slice(0, 10)}.${seg(ext)}`;
 
-/** The default copier: copy.ts's copyMany (the one copier). A picture already on our storage (the store's copy of
-*  exactly that address — chooseMedia) passes through, nothing downloaded. Else the per-user key
-*  uploads/{user}/trending/{post}/{n}-{hash of the source's address}.{ext}: HEAD-and-reuse there can only meet the SAME
-*  picture (a post re-read with its pictures reordered gets new keys — the plain {n} key could answer another picture). */
-export async function copySavedPicture(userId: string, item: TrendingItem, index: number): Promise<SavedFile> {
+/** SV2c: a stored object's version for its pin key — its ETag, else "<size>-<last-modified ms>", else null. Pure. */
+export const storedVersionOf = (h: Pick<R2Head, "etag" | "size" | "lastModified">): string | null =>
+  h.etag ? h.etag : h.size != null && h.lastModified != null ? `${h.size}-${h.lastModified}` : null;
+/** SV2c: the bucket key of a file on OUR storage (decoded; the address without its query), or null. Pure. */
+export function ownStorageKeyOf(url: unknown): string | null {
+  if (typeof url !== "string") return null;
+  const segs = storageKeySegments(bareUrl(url));
+  return segs ? segs.join("/") : null;
+}
+/** SV2c: a key in a SHARED namespace — the agency's `trends/…` or the store's `trending/…` (storagePath.ts
+ *  SHARED_STORAGE_ROOT / _2): never the save's own. Pure. */
+export const isSharedStorageKey = (key: string): boolean => {
+  const root = key.split("/")[0].toLowerCase();
+  return root === SHARED_STORAGE_ROOT || root === SHARED_STORAGE_ROOT_2;
+};
+/** SV2c: a pinned file that is a SHARED object (pinned before SV2c, when such a source passed through): its key or its
+ *  address under trends/ or trending/. Pure. */
+export const isSharedSavedFile = (f: Pick<SavedFile, "url" | "key"> | null | undefined): boolean => {
+  if (!f) return false;
+  const k = ownStorageKeyOf(f.url);
+  return (!!f.key && isSharedStorageKey(f.key)) || (!!k && isSharedStorageKey(k));
+};
+/** SV2c: THIS user's own pin key — uploads/{user}/trending/{post}/{n}-{10 hex}.{ext}, as savedPictureKey writes it. Pure. */
+export const isOwnPinKey = (seg: (s: string) => string, userId: string, key: string): boolean =>
+  new RegExp(`^uploads/${seg(userId)}/trending/[A-Za-z0-9_-]{1,80}/\\d+-[0-9a-f]{10}\\.[A-Za-z0-9_-]{1,80}$`).test(key);
+
+/** SV2c: the bucket as the pin uses it (r2.ts headR2 / copyInR2; the goldens give a memory one) */
+export type SavedBucket = {
+  head(key: string): Promise<R2Head | null>;
+  copy(srcKey: string, dstKey: string, opts: { contentType: string; ifMatch?: string | null }): Promise<{ url: string }>;
+};
+const r2Bucket = async (): Promise<SavedBucket> => {
+  const { headR2, copyInR2 } = await import("@/lib/r2");
+  return { head: headR2, copy: copyInR2 };
+};
+/** a stored source as the pin reads it (a post's media, or a pinned file) */
+type StoredSource = { url: string; kind: "image" | "video"; content_type?: string | null; poster_url?: string | null };
+
+/** SV2c: the file to pin when its source sits on OUR storage. THIS user's own pin passes through as it is. Anything
+ *  else (the agency's `trends/…` — a key named by position, re-written on a re-import, deleted by a purge —, the store's
+ *  `trending/…`, any other key) → the save's OWN copy: a HEAD of the source (gone → throws), the key named by its address
+ *  + version, HEAD-and-reuse there, else a server-side copy (r2.ts copyInR2, pinned to the source's ETag). A video's poster:
+ *  the source's poster object copied next to the copy (HEAD-and-reuse); none there → no poster_url (no ffmpeg here — the
+ *  screens' own poster fallback applies). Nothing is ever written outside uploads/{user}/trending/. */
+export async function copyStoredPicture(userId: string, itemId: string, n: number, m: StoredSource, bucket?: SavedBucket): Promise<SavedFile> {
+  const { extOf, storageSegment: seg } = await import("@/lib/trending/copy");
+  const src = bareUrl(m.url);
+  const srcKey = ownStorageKeyOf(src);
+  if (!srcKey) throw new Error(`picture ${n + 1}: not a file on our storage`);
+  const fallback = m.kind === "video" ? "video/mp4" : "image/jpeg";
+  if (isOwnPinKey(seg, userId, srcKey)) {
+    const poster = m.kind === "video" ? (isOwnStorageUrl(m.poster_url) ? bareUrl(m.poster_url) : posterUrlOf(src)) : null;
+    const type = mediaType(m.content_type ?? "", ["image", "video"]) ?? typeOfExt(srcKey.split(".").pop()) ?? fallback;
+    return { url: src, ...(poster ? { poster_url: poster } : {}), key: srcKey, content_type: type };
+  }
+  const bk = bucket ?? (await r2Bucket());
+  const head = await bk.head(srcKey);
+  if (!head) throw new Error(`picture ${n + 1}: its file is no longer on our storage`);
+  const version = storedVersionOf(head);
+  if (!version) throw new Error(`picture ${n + 1}: its file has no version to name the copy by`);
+  const type = mediaType(m.content_type ?? "", ["image", "video"]) ?? mediaType(head.contentType ?? "", ["image", "video"]) ?? typeOfExt(srcKey.split(".").pop()) ?? fallback;
+  const ext = extOf({ content_type: type, url: src, kind: m.kind });
+  const key = savedPictureKey(seg, userId, itemId, n, src, ext, version);
+  if (isSharedStorageKey(key) || !key.startsWith("uploads/")) throw new Error(`picture ${n + 1}: refused to write outside the user's folder`);
+  const url = (await bk.head(key)) ? `${storageBase()}/${key}` : (await bk.copy(srcKey, key, { contentType: type, ifMatch: head.etag })).url;
+  let poster: string | null = null;
+  if (m.kind === "video") {
+    try {
+      const to = posterKeyOf(key);
+      if (await bk.head(to)) poster = `${storageBase()}/${to}`;
+      else {
+        const from = (isOwnStorageUrl(m.poster_url) && ownStorageKeyOf(m.poster_url)) || posterKeyOf(srcKey);
+        const ph = await bk.head(from);
+        if (ph) poster = (await bk.copy(from, to, { contentType: mediaType(ph.contentType ?? "", ["image"]) ?? "image/jpeg", ifMatch: ph.etag })).url;
+      }
+    } catch {
+      poster = null; // a poster that could not be copied never fails the pin
+    }
+  }
+  return { url, ...(poster ? { poster_url: poster } : {}), key, content_type: type, src };
+}
+
+/** The default copier. A picture on OUR storage → copyStoredPicture (SV2c: the save's own copy, unless it is already this
+ *  user's pin). A remote one → copy.ts's copyMany (the one copier) to the per-user key
+ *  uploads/{user}/trending/{post}/{n}-{hash of the source's address}.{ext}: HEAD-and-reuse there can only meet the SAME
+ *  picture (a post re-read with its pictures reordered gets new keys — the plain {n} key could answer another picture). */
+export async function copySavedPicture(userId: string, item: TrendingItem, index: number, bucket?: SavedBucket): Promise<SavedFile> {
   const m = item.media[index];
   if (!m?.url) throw new Error(`picture ${index + 1} has no link`);
+  if (isOwnStorageUrl(m.url)) return copyStoredPicture(userId, item.id, index, m, bucket);
   const { copyMany, extOf, storageSegment: seg } = await import("@/lib/trending/copy");
-  const own = isOwnStorageUrl(m.url);
-  const src = own ? undefined : bareUrl(m.url);
-  const keyFor = (it: TrendingItem, n: number, ext: string) => savedPictureKey(seg, userId, it.id, n, src ?? m.url, ext);
+  const src = bareUrl(m.url);
+  const keyFor = (it: TrendingItem, n: number, ext: string) => savedPictureKey(seg, userId, it.id, n, src, ext);
   const [f] = await copyMany(userId, [{ item, which: [index] }], { keyFor });
   if (!f?.url) throw new Error(`picture ${index + 1} was not copied`);
-  const ext = extOf(m);
   const type = mediaType(m.content_type, ["image", "video"]) ?? typeOfExt(bareUrl(f.url).split(".").pop()) ?? (m.kind === "video" ? "video/mp4" : "image/jpeg");
-  let key: string | undefined;
-  try {
-    key = own ? decodeURIComponent(new URL(f.url).pathname.slice(1)) : keyFor(item, index, ext);
-  } catch {
-    key = undefined;
-  }
-  const poster = f.kind === "video" ? (own && isOwnStorageUrl(m.poster_url) ? m.poster_url : posterUrlOf(f.url)) : null;
-  return { url: f.url, ...(poster ? { poster_url: poster } : {}), ...(key ? { key } : {}), content_type: type, ...(src ? { src } : {}) };
+  const key = keyFor(item, index, extOf(m));
+  const poster = f.kind === "video" ? posterUrlOf(f.url) : null;
+  return { url: f.url, ...(poster ? { poster_url: poster } : {}), key, content_type: type, src };
+}
+
+/** SV2c (the backfill's --repin-shared): a pointer pinned BEFORE SV2c whose file is a shared object (isSharedSavedFile)
+ *  → its own copy, made from the FILE's own address (not the post's place today), then `replaceSharedFile` (the one
+ *  sanctioned replacement). → 1 when the row took it, 0 when it no longer held that file. Throws when the copy fails. */
+export async function repinSharedFile(
+  db: Pick<SavedDb, "replaceSharedFile">,
+  userId: string,
+  row: { id: string; item_id: string; media_index: number; file: SavedFile },
+  bucket?: SavedBucket,
+): Promise<number> {
+  if (!isSharedSavedFile(row.file)) return 0;
+  const m: StoredSource = { url: row.file.url, kind: savedFileKind(row.file), content_type: row.file.content_type ?? null, poster_url: row.file.poster_url ?? null };
+  const to = savedFileOf(await copyStoredPicture(userId, row.item_id, row.media_index, m, bucket));
+  if (!to || isSharedSavedFile(to)) throw new Error(`${pictureRef(row.item_id, row.media_index)}: the copy is not the save's own`);
+  return db.replaceSharedFile(userId, row.id, row.file, to);
 }
 
 /** Pin newly saved pictures: without the file column nothing at all; else each picture copied (`copy`), checked to be on
@@ -743,6 +849,15 @@ async function writeFile(admin: SupabaseClient, userId: string, at: { id: string
     return 0;
   }
   check(error, "file write");
+  return (data ?? []).length;
+}
+
+/** SV2c: the one sanctioned replacement (dbSaved.replaceSharedFile) — only a row still holding exactly that shared file */
+async function replaceShared(admin: SupabaseClient, userId: string, id: string, from: SavedFile, to: SavedFile): Promise<number> {
+  const f = savedFileOf(to);
+  if (!f || isSharedSavedFile(f) || !isSharedSavedFile(from) || !(await savedFileReady(admin))) return 0;
+  const { data, error } = await admin.from("saved_items").update({ file: f }).eq("user_id", userId).eq("id", id).eq("file->>url", from.url).select("id");
+  check(error, "file repin");
   return (data ?? []).length;
 }
 
@@ -956,6 +1071,9 @@ export function dbSaved(admin: SupabaseClient, team: { by?: string | null; colum
     },
     setFile(userId, at, file) {
       return writeFile(admin, userId, at, file);
+    },
+    replaceSharedFile(userId, id, from, to) {
+      return replaceShared(admin, userId, id, from, to);
     },
     pin(userId, pins) {
       if (!pins.length) return;

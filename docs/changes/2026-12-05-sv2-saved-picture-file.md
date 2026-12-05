@@ -70,3 +70,30 @@ and a logged-in save).
 - **Checks:** `npm run saved:golden` 271/271 (12 new `(t)` checks + 4 repins in `(m)`: the row's type, the tile's media,
   the lightbox call, the lightbox Download). Not verified: a logged-in walk with a real pinned file, the zip and the Studio
   bring-over against production data, `--apply` (needs the column).
+
+## SV2c · a pinned picture is the save's OWN copy
+
+- **The finding (production, 2026-12-05):** `copySavedPicture` let a picture already on our storage pass through, so a
+  real save pinned the AGENCY's own object, e.g. `trends/profiles/instagram_<handle>/posts/<shortcode>_3.jpg`. That key
+  is named by the picture's POSITION and belongs to the agency's namespace: its CRM writes it with a plain PUT (no exists
+  check), re-writes position keys when a profile is purged and imported again, and a purge may delete the objects. The
+  save did not own its file — against "store the file itself".
+- **The rule:** a source on our storage passes through ONLY when it is this user's own pin
+  (`uploads/{user}/trending/{post}/{n}-{10 hex}.{ext}` — `isOwnPinKey`). Anything else (`trends/…`, `trending/…`, any
+  other key) → `store.ts copyStoredPicture`: HEAD of the source (gone → the pin fails, `file` stays null), the key
+  `savedPictureKey(…, version)` = the same shape, hashed with the source's address + `#` + its ETag (else
+  `<size>-<last-modified>`; `storedVersionOf`) so a reused key always means the same bytes; HEAD-and-reuse there, else a
+  server-side copy (`r2.ts copyInR2`, S3 CopyObject inside the bucket, `CopySourceIfMatch` = that ETag, immutable). A
+  remote source keeps today's path and key (copyMany, its contract unchanged). A video: the source's poster object
+  (`poster_url` if ours, else `<key>.poster.jpg`) copied to `<new key>.poster.jpg`; none there → no `poster_url` (no
+  ffmpeg in the pin; the screens' poster fallback applies). `file.src` = the address copied from (no query), `file.key`
+  = the new key. Nothing is written, overwritten or deleted under `trends/` or `trending/`.
+- **The repin:** `npm run saved:pin-backfill -- --repin-shared [--apply] [--limit N] [--account <uuid>]` — rows whose
+  `file` key / url sits under `trends/` or `trending/` (`isSharedSavedFile`). Dry-run (default): the count per account.
+  `--apply`: each copied from THAT file's own address (`repinSharedFile` → `copyStoredPicture`, not the post's place
+  today), then its `file` REPLACED by `replaceSharedFile` — the one sanctioned replacement, only while the row still
+  holds exactly that file and only by an own, non-shared file; `setFile` stays "only where null". Prints repinned /
+  moved meanwhile / failed. Limit: a shared key the agency already re-wrote holds ITS picture now — copied as it is.
+  The plain `--apply` backfill now also goes through the new rule ("pinned" = an own copy).
+- **Checks:** `npm run saved:golden` 279/279 (8 new `(u)` checks + 1 repinned `(s)`: the copier over `trending/…`).
+  Not verified: a real CopyObject on R2 (CopySourceIfMatch, MetadataDirective REPLACE), the repin against production.

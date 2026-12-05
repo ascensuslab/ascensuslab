@@ -58,11 +58,16 @@ is a carousel of 1) has pictures; `<reel>#1` is `missing`.
   meets the old key gone (42P10 — applied within the minute) asks again and writes on the new one.
 - **SV2a: a picture keeps its own file — `supabase/2026-12-05-saved-picture-file.sql`** (APPLIED 2026-12-05 by Daniel; Daniel
   2026-12-05: "store the file itself"): `saved_items.file jsonb` (nullable) = the save's own stored copy of its picture,
-  OUR storage only: `{ url, poster_url?, key?, content_type?, src? }` (`src` = the agency's address it was copied from,
+  OUR storage only: `{ url, poster_url?, key?, content_type?, src? }` (`src` = the address it was copied from,
   without its query string). **When it is set:** after `saveItems` writes a NEW picture pointer (media_index ≥ 0), after
   the answer (`db.pin` → `store.ts pinPictures`, next/server `after()`): the picture is copied through copy.ts's
-  `copyMany` (a picture the store already copied — `chooseMedia`'s own-storage URL — passes through, nothing downloaded;
-  else the key `uploads/{user}/trending/{post}/{n}-{sha1 of the source address without query}.{ext}`, HEAD-and-reuse),
+  `copyMany` for a remote picture (the key `uploads/{user}/trending/{post}/{n}-{sha1 of the source address without
+  query}.{ext}`, HEAD-and-reuse). **SV2c:** a picture already on OUR storage no longer passes through unless it is this
+  user's own pin — one under `trends/…` (the agency's positional key, re-written / purged by its CRM) or `trending/…`
+  gets the save's OWN copy (`store.ts copyStoredPicture`: a server-side CopyObject, `r2.ts copyInR2`, to the same key
+  shape hashed with the source's address + ETag, HEAD-and-reuse; a video's poster object copied beside it, none → no
+  `poster_url`); nothing is ever written under `trends/` or `trending/`. Files pinned there before are repinned by
+  `npm run saved:pin-backfill -- --repin-shared [--apply]` (`replaceSharedFile`, the one sanctioned replacement),
   checked to be ours (`model.savedFileOf` — `isOwnStorageUrl`), then written only where `file` is null. A failed pin
   leaves `file` null (the pointer reads by position, as before) and logs one warn line (no query string). A save of the
   same pointer again never touches it (the upsert ignores duplicates); `moveItems` keeps it (the row moves) and, when the

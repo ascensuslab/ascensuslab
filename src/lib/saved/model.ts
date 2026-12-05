@@ -195,7 +195,7 @@ export type SavedEntry = { item: TrendingItem; slide: number | null; saves: Save
 
 // ── SV2a: a picture's own stored file (saved_items.file) ──
 /** the column as written: the save's own copy of its picture — OUR storage only (`url`, `poster_url`). `key` = the
- *  bucket key, `content_type` the stored type, `src` = the agency's address it was copied from (no query string) */
+ *  bucket key, `content_type` the stored type, `src` = the address it was copied from (no query string — the agency's, or since SV2c a shared object on our storage) */
 export type SavedFile = { url: string; poster_url?: string | null; key?: string; content_type?: string; src?: string };
 /** a picture entry's file as the list answers it */
 export type SavedEntryFile = { url: string; poster_url: string | null; kind: "image" | "video" };

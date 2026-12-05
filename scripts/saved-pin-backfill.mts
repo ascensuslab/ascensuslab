@@ -7,11 +7,27 @@
 //                                                                 position. Reads only: writes nothing, copies nothing.
 //   npm run saved:pin-backfill -- --apply [--limit N] [--account <uuid>]
 //                                                                 pins them: for each pointer, the SAME code as a new save
-//                                                                 (store.ts pinPictures → copySavedPicture → copy.ts
-//                                                                 copyMany; `file` set only where it is still null),
+//                                                                 (store.ts pinPictures → copySavedPicture: a remote
+//                                                                 picture through copy.ts copyMany, one on our storage
+//                                                                 → copyStoredPicture, SV2c; `file` set only where it is
+//                                                                 still null — "pinned" = the save's OWN copy),
 //                                                                 4 at a time, account by account. Prints pinned /
 //                                                                 already pinned / position gone / failed. Re-runnable:
 //                                                                 it only ever reads pointers whose file is null.
+//   npm run saved:pin-backfill -- --repin-shared [--apply] [--limit N] [--account <uuid>]
+//                                                                 SV2c: the pointers pinned BEFORE SV2c whose file is a
+//                                                                 SHARED object (its key / url under trends/ or
+//                                                                 trending/ — the agency's positional file, passed
+//                                                                 through). Dry-run: how many per account. --apply:
+//                                                                 each copied from THAT file's own address to the
+//                                                                 user's pin key (store.ts repinSharedFile →
+//                                                                 copyStoredPicture), then its `file` REPLACED
+//                                                                 (replaceSharedFile — the one sanctioned replacement,
+//                                                                 only where the row still holds that file). Prints
+//                                                                 repinned / moved meanwhile / failed (the shared file
+//                                                                 gone). Re-runnable. Never writes under trends/ or
+//                                                                 trending/. Limit: a shared key the agency already
+//                                                                 re-wrote holds ITS picture now — copied as it is.
 // HONEST LIMIT: the backfill pins the picture that sits at that position TODAY. A save whose post was already re-sent
 // with its pictures reordered before the backfill runs gets today's picture at that place — the one it pointed at
 // first cannot be recovered (nothing remembered it). A position the post no longer has is counted "position gone" and
@@ -32,6 +48,7 @@ if (existsSync(envFile)) process.loadEnvFile(envFile);
 
 const args = process.argv.slice(2);
 const apply = args.includes("--apply");
+const repinShared = args.includes("--repin-shared");
 const valueOf = (name: string): string | undefined => {
   const at = args.indexOf(name);
   return at >= 0 ? args[at + 1] : undefined;
@@ -57,6 +74,8 @@ async function main() {
     console.log("saved_items.file is not there yet (supabase/2026-12-05-saved-picture-file.sql not applied) — nothing done.");
     return;
   }
+
+  if (repinShared) return repin(admin, S);
 
   // the picture pointers without a file (every account, or the one asked), oldest first
   const pointers: Pointer[] = [];
@@ -123,6 +142,60 @@ async function main() {
     apply
       ? `total · pinned ${total.pinned} · already pinned ${total.already} · position gone ${total.gone} · failed ${total.failed}`
       : `total · ${total.pointers} pointers · ${total.readable} readable at their position · ${total.pointers - total.readable} position gone — nothing written (--apply pins them)`,
+  );
+}
+
+/** SV2c --repin-shared: pointers whose file is a SHARED object (pinned before SV2c) → their own copy, `file` replaced */
+async function repin(admin: import("@supabase/supabase-js").SupabaseClient, S: typeof import("@/lib/saved/store")) {
+  type Row = Pointer & { file: unknown };
+  const rows: (Pointer & { file: import("@/lib/saved/model").SavedFile })[] = [];
+  const { savedFileOf } = await import("@/lib/saved/model");
+  for (let from = 0; from < 1_000_000; from += 1000) {
+    let q = admin.from("saved_items").select("id, user_id, folder_id, item_id, media_index, file").gte("media_index", 0).not("file", "is", null).not("item_id", "is", null);
+    if (account) q = q.eq("user_id", account);
+    const { data, error } = await q.order("created_at", { ascending: true }).order("id", { ascending: true }).range(from, from + 999);
+    if (error) throw new Error(`saved read: ${error.message}`);
+    for (const r of (data ?? []) as Row[]) {
+      const file = savedFileOf(r.file);
+      if (file && S.isSharedSavedFile(file)) rows.push({ ...r, file });
+    }
+    if ((data ?? []).length < 1000) break;
+  }
+  const byAccount = new Map<string, typeof rows>();
+  for (const r of rows) byAccount.set(r.user_id, [...(byAccount.get(r.user_id) ?? []), r]);
+  console.log(`${apply ? "APPLY" : "DRY-RUN"} · --repin-shared · ${rows.length} pinned file${rows.length === 1 ? "" : "s"} on a shared object · ${byAccount.size} account${byAccount.size === 1 ? "" : "s"}${account ? ` (account ${short(account)})` : ""}`);
+  if (!rows.length) return;
+  const db = S.dbSaved(admin);
+  const { parallel } = await import("@/lib/parallel");
+  const total = { repinned: 0, moved: 0, failed: 0 };
+  let left = limit;
+  for (const [userId, list] of byAccount) {
+    if (left <= 0) break;
+    if (!apply) {
+      console.log(`${short(userId)}  on a shared object ${list.length}`);
+      continue;
+    }
+    const take = list.slice(0, left);
+    left -= take.length;
+    const n = { repinned: 0, moved: 0, failed: 0 };
+    await parallel(take, 4, async (r) => {
+      try {
+        if ((await S.repinSharedFile(db, userId, r)) > 0) n.repinned++;
+        else n.moved++;
+      } catch (e) {
+        n.failed++;
+        console.warn(`repin ${r.item_id}#${r.media_index + 1}: ${bare(e instanceof Error ? e.message : String(e))}`);
+      }
+    });
+    total.repinned += n.repinned;
+    total.moved += n.moved;
+    total.failed += n.failed;
+    console.log(`${short(userId)}  repinned ${n.repinned}  moved meanwhile ${n.moved}  failed ${n.failed}${take.length < list.length ? `  (limit: ${list.length - take.length} left for a next run)` : ""}`);
+  }
+  console.log(
+    apply
+      ? `total · repinned ${total.repinned} · moved meanwhile ${total.moved} · failed ${total.failed}`
+      : `total · ${rows.length} pinned files on a shared object — nothing written (--apply copies each to its own key and replaces its file)`,
   );
 }
 
