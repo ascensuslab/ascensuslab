@@ -423,7 +423,8 @@ export function storedSource(admin: SupabaseClient = createAdminClient(), opts: 
         } catch (e) {
           console.warn(`trending (store): @${handle}'s highlights from the agency failed (${e instanceof Error ? e.message : String(e)}) — from the table`);
         }
-        if (page === null) return null;
+        // null = the agency does not follow it (404): what we hold still answers (KP1 — a profile restored here, or one
+        // the CRM no longer lists, keeps its highlights); a profile we do not hold stays null below
         if (page) {
           // store what the agency answered (never fails the read) and queue its copies
           try {

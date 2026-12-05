@@ -44,3 +44,17 @@ removal → left hidden); E/F highlights 0.
 **Tests.** `trending:store-golden` (b/KP1 media kept, raw kept; l/KP1 stats merge; g/KP1 highlights kept; f item.deleted /
 profile.deleted still hide) and `trending:mirror-golden` (c/d/e/f/j: X1, X3, p5, L2, H-old, old-q10, STALE stay visible;
 i: removeProfiles still cascades) green. tsc + eslint clean on the touched files.
+
+**Addendum (same day) — restore everything (Adam, owner: "restore everything in the Lab").** The script takes
+`--include-pre-cap-trends` (A), `--include-removed-profiles` (C, D, F) or `--all`; dry run unless `--apply`, idempotent.
+A restored profile gets `removed_at` AND `library_dirty_at` cleared: the CRM no longer follows it, so a dirty mark would
+make the hourly mirror ask for its library, get a 404 and log "left dirty" every hour. Nothing re-marks it (only
+`planProfiles` / `upsertProfile` do, i.e. for profiles the CRM lists or sends); the daily walk only walks the CRM's
+`/api/v1/profiles` list; `profile.deleted` is a diff over that list, so it does not fire again for a profile already gone
+from it; library items are never in the mirror's trend recheck (`readLiveTrends` skips `source = 'profile'`); a restored
+trend the CRM no longer lists is counted only (a library-linked one's recheck 404 is kept, quietly). `stored.ts
+profileHighlights`: the agency's 404 (not followed) no longer answers "not followed" — it falls through to the highlights
+we hold (a profile we do not hold, or one removed, still answers null). The Lab has no delete of its own for trends,
+profiles or highlights (only the CRM webhook hides), so no row was a Lab user's own deletion.
+Production 2026-12-05: dry run A 2 · C 1,357 · D 3 · F 0 (= the counts above) → `--all --apply`: 3 profiles, 1,357
+library items, 2 trends, 0 highlights visible again → dry run again: 0 left in every category.
