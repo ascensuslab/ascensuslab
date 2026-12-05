@@ -351,7 +351,8 @@ export function storedSource(admin: SupabaseClient = createAdminClient(), opts: 
       // LV1: the multipliers over the whole history (reels only; unrounded for the order, rounded for the badge)
       const samples = type === "reel" ? rows.map(sampleOfRow) : [];
       const mult = type === "reel" ? libraryMultipliersRaw(samples, samples) : null;
-      o = { at: Date.now(), ids: orderIds(rows, sort, mult ? { multipliers: mult } : {}), mult };
+      // the CRM's library sort reads likes ÷ views for the engagement nudge
+      o = { at: Date.now(), ids: orderIds(rows, sort, { engagement: "likes", ...(mult ? { multipliers: mult } : {}) }), mult };
       keepOrder(key, o);
     }
     const offset = decodeOffset(q.cursor, sort) ?? 0;

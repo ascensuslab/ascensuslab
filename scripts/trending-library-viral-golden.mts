@@ -5,7 +5,7 @@
 // shares with another (store.ts sharedItemIds). Offline, pure.                                    npm run trending:library-viral-golden   (exit 0 = all passed)
 import type { TrendingItem } from "@/lib/trending/types";
 import { currentBaseline, libraryMultipliers, libraryMultipliersRaw, median, needsCurrent, sampleOfItem, sampleOfRow, trendingScore, withLibraryViral, type ReelSample } from "@/lib/trending/libraryViral";
-import { decodeOffset, encodeOffset, orderIds, type OrderRow } from "@/lib/trending/order";
+import { decodeOffset, encodeOffset, engagementOf, orderIds, type OrderRow } from "@/lib/trending/order";
 import { SHARED_ITEMS_KEY, sharedItemIds, withShared } from "@/lib/trending/store";
 
 let fail = 0;
@@ -107,6 +107,12 @@ eq("Newest = agency_created_at high → low", orderIds(lib, "newest").slice(0, 3
 eq("Most views — unknown last", orderIds([{ id: "a", agency_created_at: at(3), stats: { views: 5 } }, { id: "b", agency_created_at: at(2), stats: {} }, { id: "c", agency_created_at: at(4), stats: { views: 9 } }], "views"), ["c", "a", "b"]);
 eq("a multiplier the mirror sent wins over the computed one", orderIds([{ id: "a", agency_created_at: at(3), stats: { viral_multiplier: 2 } }, { id: "b", agency_created_at: at(2), stats: {} }], "trending", { multipliers: new Map([["a", 0.1], ["b", 1]]) }), ["a", "b"]);
 eq("no multiplier anywhere → views per hour", orderIds([{ id: "slow", agency_created_at: at(10), stats: { views: 1000, posted_at: at(10) } }, { id: "fast", agency_created_at: at(1), stats: { views: 500, posted_at: at(1) } }], "trending", { now: NOW }), ["fast", "slow"]);
+eq("engagement = the CRM's ratio on the raw counts (a rounded 0 rate still nudges down); likes only for a library", [engagementOf({ views: 2_336_998, likes: 3, engagement_rate: 0 }) !== null && engagementOf({ views: 2_336_998, likes: 3, engagement_rate: 0 })! > 0, engagementOf({ views: 100, likes: 2, comments: 3 }), engagementOf({ views: 100, likes: 2, comments: 3 }, "likes"), engagementOf({ views: null, engagement_rate: 0.05 })], [true, 0.05, 0.02, 0.05]);
+eq("a 154x reel with 3 likes ranks under a 117x one with a usual rate (the CRM's order)", orderIds([
+  { id: "lowEng", agency_created_at: at(3), stats: { views: 154_000, likes: 3 } },
+  { id: "usual", agency_created_at: at(4), stats: { views: 117_000, likes: 1_400 } },
+  { id: "u2", agency_created_at: at(5), stats: { views: 1000, likes: 12 } },
+], "trending", { multipliers: new Map([["lowEng", 154], ["usual", 117], ["u2", 1]]), engagement: "likes" }), ["usual", "lowEng", "u2"]);
 eq("offset cursor round trip / another sort's cursor = first page", [decodeOffset(encodeOffset(50, "trending"), "trending"), decodeOffset(encodeOffset(50, "trending"), "views"), decodeOffset("k1.xyz", "trending")], [50, null, null]);
 
 // ── TO1: a collab reel shared by two followed profiles ──

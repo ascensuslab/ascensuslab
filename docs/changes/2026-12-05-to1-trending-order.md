@@ -18,7 +18,8 @@ tier label like the CRM's (nothing showed).
 **Decisions.**
 - `src/lib/trending/order.ts` (pure): the stored source orders the WHOLE list first (light columns `id, agency_created_at,
   stats`), then answers it page by page (offset cursor `o1.`): Newest, Trending (the CRM's `trendingScore` = m × clamp(√(e/E),
-  0.7, 1.3), m unrounded, E = median engagement > 0 of the list; no multiplier → last; no multiplier anywhere → views per
+  0.7, 1.3), m unrounded, e = the CRM's engagementRatio on the raw counts (a library: likes ÷ views, as the CRM's
+  sortReels — never the exported rate, rounded to 0 for a 3-like reel), E = median engagement > 0 of the list; no multiplier → last; no multiplier anywhere → views per
   hour), Most views, Most likes. Libraries AND the Trending feed (`?sort=`; a poll's `since` read stays keyset). Order kept
   30 s per server instance so Load more re-reads nothing. `total` = the real count.
 - Library multipliers: `libraryMultipliersRaw` over all the profile's reels (the CRM's `libraryViralMultipliers(all)`); the
@@ -33,7 +34,10 @@ tier label like the CRM's (nothing showed).
 - Badge tip (TT1): `BigBadge` also carries `data-tip` (the same CRM label, `VIRAL_TIER_TIP` = CRM `VIRAL_TIER_LABEL`), and
   the Trending page mounts the Lab's `HoverTips` (300 ms, the tip glass) on desktop; the Studio's embedded hub keeps the title.
 
-**Goldens.** `trending:library-viral-golden` + cross-page ordering, offset cursor, shared ids (38 checks). REPINS:
+**Check against the CRM export** (762 reels, the CRM's own data through the Lab's order): 868x, 842x, 356x, 306x, 145x,
+140x, 129x, 117x… (Adam's CRM screen: 868, 842, 356, 300, 145, 140, 129, 117).
+
+**Goldens.** `trending:library-viral-golden` + cross-page ordering, offset cursor, shared ids (40 checks). REPINS:
 `trending:store-golden` j (the store orders the library itself: equal dates → id), `trending:ui-golden` badge markup
 (+ `data-tip`). Known failing unchanged: ui-golden onPaint (1), copy-golden « DM » (3). Local `next build` cannot run in this
 worktree (node_modules symlink — Turbopack refuses it); tsc + lint clean, the Action builds.

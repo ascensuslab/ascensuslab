@@ -7,7 +7,8 @@
 //   newest   agency_created_at high → low, id low → high (the keyset order the pages always had)
 //   trending the CRM's score (libraryViral.trendingScore): m × clamp(√(e ÷ E), 0.7, 1.3) — m the reel's multiplier
 //            (its stats' `viral_multiplier`, else the one the caller computed — a library's, over the profile's WHOLE
-//            history, unrounded like the CRM's sortReels), e its engagement ratio, E the median of the list's (> 0);
+//            history, unrounded like the CRM's sortReels), e its engagement ratio (engagementOf: the CRM's, on the raw
+//            counts — a library's likes ÷ views, as the CRM's sortReels), E the median of the list's (> 0);
 //            no multiplier → last, newest first. A list where no row has one ranks by views per hour since posting.
 //   views / likes  high → low, unknown last, newest breaking ties
 // Pure; `npm run trending:library-viral-golden`.
@@ -25,7 +26,7 @@ export const listSortParam = (v: string | null | undefined): ListSort | undefine
 /** what the order reads of a row (stored.ts reads `id, agency_created_at, stats:raw->stats`) */
 export type OrderRow = { id: string; agency_created_at: string | null; stats?: unknown };
 
-type Stats = { views?: unknown; likes?: unknown; engagement_rate?: unknown; viral_multiplier?: unknown; posted_at?: unknown };
+type Stats = { views?: unknown; likes?: unknown; comments?: unknown; shares?: unknown; saves?: unknown; engagement_rate?: unknown; viral_multiplier?: unknown; posted_at?: unknown };
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
 const statsOf = (r: OrderRow): Stats => (r.stats && typeof r.stats === "object" ? (r.stats as Stats) : {});
 const timeOf = (r: OrderRow): number => {
@@ -33,11 +34,27 @@ const timeOf = (r: OrderRow): number => {
   return Number.isFinite(t) ? t : 0;
 };
 
+/** the CRM's engagementRatio (lib/trend-engagement.ts) on the raw counts — (likes + comments + shares + saves) ÷ views;
+ *  `likes`: likes ÷ views only (the CRM's library sort passes no other count). Never the exported `engagement_rate`
+ *  (rounded to 4 decimals: a reel with 3 likes for 2.3M views reads 0 there — no nudge — and > 0 in the CRM — × 0.7).
+ *  No views or no likes → the exported rate, else null. */
+export function engagementOf(st: Stats, mode: "all" | "likes" = "all"): number | null {
+  const views = num(st.views);
+  const likes = num(st.likes);
+  if (!views || likes === null) return num(st.engagement_rate);
+  const sum = likes + (mode === "all" ? (num(st.comments) ?? 0) + (num(st.shares) ?? 0) + (num(st.saves) ?? 0) : 0);
+  return sum ? sum / views : null;
+}
+
 /**
  * The ids of `rows` in `sort`'s order. `multipliers` (a library's, unrounded) fill in the reels whose stats carry none;
  * `now` for the goldens. Never drops a row.
  */
-export function orderIds(rows: readonly OrderRow[], sort: ListSort, opts: { multipliers?: ReadonlyMap<string, number | null>; now?: number } = {}): string[] {
+export function orderIds(
+  rows: readonly OrderRow[],
+  sort: ListSort,
+  opts: { multipliers?: ReadonlyMap<string, number | null>; now?: number; engagement?: "all" | "likes" } = {},
+): string[] {
   const now = opts.now ?? Date.now();
   const newest = (a: OrderRow, b: OrderRow) => timeOf(b) - timeOf(a) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   if (sort === "newest") return [...rows].sort(newest).map((r) => r.id);
@@ -45,7 +62,7 @@ export function orderIds(rows: readonly OrderRow[], sort: ListSort, opts: { mult
   if (sort === "trending") {
     const mOf = (r: OrderRow): number | null => num(statsOf(r).viral_multiplier) ?? opts.multipliers?.get(r.id) ?? null;
     const ms = new Map(rows.map((r) => [r.id, mOf(r)]));
-    const eng = (r: OrderRow) => num(statsOf(r).engagement_rate);
+    const eng = (r: OrderRow) => engagementOf(statsOf(r), opts.engagement ?? "all");
     if ([...ms.values()].some((m) => m !== null)) {
       const E = median(rows.map(eng).filter((e): e is number => e !== null && e > 0));
       for (const r of rows) {
