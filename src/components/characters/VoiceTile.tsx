@@ -15,6 +15,9 @@
 //   - a sample the browser may not play (isPlayableSample false): the name + the note, the seeded bars, the play button off
 //     with the title "No sample from the agency", no actions.
 // Phone: the same tile; the bars fill the width (space-between).
+// RV1b (2026-12-05, a login on the RV gate only — `orb` given): the voice's ORB (the Orb Kit, its family: orbFamilies.ts)
+//   stands at the tile's left and is the play button (the ◯▶ goes); it moves like speech while the sample plays (the
+//   agency's file has no CORS: the kit's synthetic level). Without `orb` the tile is exactly as before.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { downloadUrl } from "@/lib/download";
@@ -22,10 +25,9 @@ import { isOwnStorageUrl } from "@/lib/media";
 import { isPlayableSample, type AgencyVoice } from "@/lib/trending/agencyVoices";
 import { followVolume } from "@/lib/ui/volume";
 import { VOICE_BARS, barHeights, canDecodeSample, peaksOf, seededBars, voiceClock } from "@/lib/voiceWave";
+import VoiceOrb from "@/components/voice/VoiceOrb";
+import { claimPlayback, releasePlayback } from "@/components/voice/onePlayer";
 import { CH_COPY } from "./characterModel";
-
-// one voice at a time: the sample playing now (any tile on the page)
-let playingNow: HTMLAudioElement | null = null;
 
 // a sample's peaks, decoded once per page (null = it could not be read: the seeded bars stay)
 const decoded = new Map<string, Promise<number[] | null>>();
@@ -65,7 +67,7 @@ const Glyph = ({ d, size, fill = false }: { d: string; size: number; fill?: bool
   </svg>
 );
 
-export default function VoiceTile({ voice }: { voice: AgencyVoice; phone?: boolean }) {
+export default function VoiceTile({ voice, orb }: { voice: AgencyVoice; phone?: boolean; orb?: { family?: string } }) {
   const src = isPlayableSample(voice.sample_url) ? voice.sample_url : null;
   const seededPattern = useMemo(() => seededBars(voice.voice_id, VOICE_BARS), [voice.voice_id]);
   const [peaks, setPeaks] = useState<number[] | null>(null);
@@ -106,9 +108,7 @@ export default function VoiceTile({ voice }: { voice: AgencyVoice; phone?: boole
   // leaving the page: the one-at-a-time slot is let go
   useEffect(() => {
     const el = audio.current;
-    return () => {
-      if (el && playingNow === el) playingNow = null;
-    };
+    return () => releasePlayback(el);
   }, []);
 
   const play = (a: HTMLAudioElement) => {
@@ -160,8 +160,8 @@ export default function VoiceTile({ voice }: { voice: AgencyVoice; phone?: boole
 
   const frac = dur > 0 ? Math.min(1, t / dur) : 0;
   const words = !src ? CH_COPY.voiceNoSample : playing ? CH_COPY.voicePause : CH_COPY.voicePlay;
-  return (
-    <div className="ch-voicetile" data-voice={voice.voice_id} data-wave={peaks ? "peaks" : "seed"} onPointerEnter={src ? wave : undefined}>
+  const body = (
+    <>
       <div className="vh">
         <span className="vn">{voice.voice_name}</span>
         {src && (
@@ -177,9 +177,11 @@ export default function VoiceTile({ voice }: { voice: AgencyVoice; phone?: boole
       </div>
       {voice.note && <span className="vs">{voice.note}</span>}
       <div className="vp">
-        <button type="button" className="pl" title={words} aria-label={words} disabled={!src} data-voice-play="" onClick={toggle}>
-          <Glyph d={playing ? PAUSE : PLAY} size={12} fill />
-        </button>
+        {!orb && (
+          <button type="button" className="pl" title={words} aria-label={words} disabled={!src} data-voice-play="" onClick={toggle}>
+            <Glyph d={playing ? PAUSE : PLAY} size={12} fill />
+          </button>
+        )}
         <div
           className="bars"
           role={src ? "slider" : undefined}
@@ -200,22 +202,32 @@ export default function VoiceTile({ voice }: { voice: AgencyVoice; phone?: boole
         </div>
         <span className="tm tnum">{voiceClock(t, dur)}</span>
       </div>
+    </>
+  );
+  return (
+    <div className={`ch-voicetile${orb ? " has-orb" : ""}`} data-voice={voice.voice_id} data-wave={peaks ? "peaks" : "seed"} onPointerEnter={src ? wave : undefined}>
+      {orb ? (
+        <>
+          <VoiceOrb seed={voice.voice_id} family={orb.family} size={48} playing={playing} label={voice.voice_name} onPlay={src ? toggle : undefined} className="vorb" />
+          <div className="vbody">{body}</div>
+        </>
+      ) : (
+        body
+      )}
       {src && (
         <audio
           ref={setRef}
           preload="none"
           src={src}
           onPlay={(e) => {
-            const a = e.currentTarget;
-            if (playingNow && playingNow !== a) playingNow.pause();
-            playingNow = a;
+            claimPlayback(e.currentTarget);
             setPlaying(true);
           }}
           onPause={(e) => {
             const a = e.currentTarget;
             setPlaying(false);
             setT(a.currentTime);
-            if (playingNow === a) playingNow = null;
+            releasePlayback(a);
           }}
           onEnded={(e) => {
             e.currentTarget.currentTime = 0;

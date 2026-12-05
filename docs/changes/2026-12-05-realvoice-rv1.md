@@ -71,6 +71,12 @@ any kept accent); (3) ffmpeg mixes it like a real phone voice note: smartphone m
 - **Client accounts never see agency voices**: `GET /api/trending/voices` today answers any active user; refuse
   `@clients.ascensuslab.com` accounts (`HUB_CLIENT_EMAIL_DOMAIN`) there and on `/api/voice/say`.
 - No content filter in RV1 (Adam only). The team's rule comes with the release.
+- **As built (agency agent, 2026-12-05; detail in `docs/VOICE.md` "The UI").** Visuals = the Orb Kit (Adam, 12-05), vendored in
+  `src/components/voice/`; families assigned in Lab with the kit's `assignFamilies` (the CRM's orb-families route needs a CRM
+  session). The gate reaches the client as `AccountInfo.rv` (no request, no 404, for anyone else). Voice tiles wear their orb;
+  "Make her say" + her lines as specified. **Not built:** Seedance "Her voice" / "Use in Seedance" — the old Studio's
+  `VoiceRow` is unmounted (OS2) and today's Video Studio takes no audio input; the button is shown off. Not yet seen in a
+  browser.
 
 **Out of RV1.** Workflows / workflow steps, the record-yourself mode (speech-to-speech), lines longer than 1 500 characters, the
 release to the team. **Gates.** The usual (tsc, lint, goldens touched, build) + the parity gate + a walk as Adam on the live site

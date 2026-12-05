@@ -1,6 +1,7 @@
-# RealVoice — a character says a line, made real (RV1a, 2026-12-05)
+# RealVoice — a character says a line, made real (RV1a + RV1b, 2026-12-05)
 
-Contract: `docs/changes/2026-12-05-realvoice-rv1.md`. Server side only; the UI is RV1b. Preview: nothing is released.
+Contract: `docs/changes/2026-12-05-realvoice-rv1.md`. RV1a = the server side, RV1b = the UI (below). Preview: nothing is
+released; only the logins of `RV_PREVIEW_EMAILS` see anything.
 
 ## The chain
 `POST /api/voice/say` → (1) the line rewritten **as she would say it out loud** + the **place** it happens in, by ONE call
@@ -56,3 +57,31 @@ room echo (the mixer has no takes) — `GET /api/voice/places` says `ready: fals
   catalogue entry is the phone handling the mixer adds itself).
 
 `GET /api/trending/voices` now answers client accounts 404 (they never see agency voices).
+
+## The UI (RV1b, 2026-12-05) — `src/components/voice/`
+- **Who sees it.** The `(app)` layout puts the gate's answer in the account context (`AccountInfo.rv`, the server's
+  `rvAllowed` — a boolean, never the list). Off it, the UI asks nothing (no request, no 404 in the console) and the
+  Character page is exactly as before. On it, `useVoiceGate` asks `GET /api/voice/places` once per page load (404 = off).
+- **The orbs** = the agency's Orb Kit (the CRM's "A · Abstract" orb), vendored as `orb/voice-orb.js` (+ `voice-orb.d.ts`;
+  the UMD wrapper made an ES module, nothing else changed) behind `VoiceOrb.tsx` (one shared WebGL context, a static
+  gradient without WebGL, a still frame under reduced motion; `playing` = speech motion, `active` = a line being made,
+  `onPlay` = the orb is the play button). **Families**: the CRM's assignment (`GET /api/voices/orb-families`) needs a CRM
+  session, so Lab assigns them itself — `orbFamilies.ts`: the kit's `assignFamilies` over the agency's whole voice listing
+  (sorted ids): one family per voice, never twice (≤ 32), deterministic; may differ from the CRM's colours, and a new
+  voice can shift the colours of the ids sorted after it. Silver stays the recording orb's.
+- **Real level**: a line's orb moves with its real audio level (`useAudioLevel`: Web Audio analyser) only when the file
+  route answers the MP3 directly (local store); a redirect to the public storage (r2) or an agency sample (no CORS) keeps
+  the kit's synthetic speech motion — routing a cross-origin file through Web Audio would play silence.
+- **Character page, Voice section** (`VoiceSection`, `VoiceTile` with `orb`): each voice tile wears its orb at the left
+  (the orb is the play button; Download · Open and the bars stay). Under the tiles, **Make her say** (`RealVoicePanel`):
+  her voice's orb (livelier while generating) · the text box with its counter (1 500) · Output (Voice note · Video voice ·
+  Dry) · Place (Auto, then the 50 places by group — `AnchoredPop` menu; off for Dry; a place without imported takes says
+  so on hover) · Engine (Auto · v3 · v4) · Rewrite out loud (on) · the voice menu when she has ≥ 2 voices · Generate
+  (⌘ Enter). The route's `error` / `warning` text shows under the foot.
+- **Her lines** (`VoiceLineRow`, `GET /api/voice/history?characterId=`), newest first: the orb (play), what she says (a
+  click / hover shows what was typed), chips Output · Place (· Auto) · engine (Auto's reason on hover for a line made on
+  this page — the history does not keep it), the time, Download (`<her name>-<id>.mp3`), **Use in Seedance — off**.
+- **Seedance "Her voice" is not built**: the old Studio's `VideoMode` `VoiceRow` (the brief's target) is no longer mounted
+  (OS2: every old Studio address redirects), and today's Video Studio leaves audio fields out of its bar
+  (`lib/blueprints/model.ts mediaFieldsOf`: `accept !== "audio"`). Putting her sample or a line into Seedance's audio input
+  needs the Studio's bar to take audio first (a slice of its own, RV1c); the button stays off with that tooltip until then.

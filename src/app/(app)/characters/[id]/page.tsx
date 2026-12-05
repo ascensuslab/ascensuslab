@@ -3,6 +3,7 @@
 // One character: references, voice, agency names, Made with. Shell + auth live in (app)/layout.tsx.
 
 import "@/components/characters/characters.css";
+import "@/components/voice/voice.css";
 import "@/components/feed/feed.css";
 import "@/components/lightbox/lightbox.css";
 import "@/components/library/library.css";

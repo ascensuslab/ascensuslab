@@ -29,7 +29,9 @@ import { seedAccount } from "@/lib/useUser";
 import { UndoHost } from "@/components/trash/UndoHost";
 
 // ── the account — the strip's account button and every avatar of the user read the same name (initialOf, KeyMeta.tsx) ──
-export type AccountInfo = { name: string; email: string | null };
+/** `rv`: this login is on the RealVoice preview gate (RV1b — the server's rvAllowed, a boolean only; the UI asks
+ *  /api/voice/* only then, so nobody else sees a 404 in the console). */
+export type AccountInfo = { name: string; email: string | null; rv?: boolean };
 const AccountCtx = createContext<AccountInfo>({ name: "", email: null });
 export function AccountProvider({ account, children }: { account: AccountInfo; children: ReactNode }) {
   return <AccountCtx.Provider value={account}>{children}</AccountCtx.Provider>;
@@ -46,7 +48,7 @@ export default function AppShell({ initialKeyStates, account, ambient, team, chi
   /** Every provider's key state as the server read it (on error: no keys). */
   initialKeyStates: ProviderKeyStates;
   /** The account menu's identity (the profile's username, else the email). */
-  account: { name: string; email: string | null };
+  account: AccountInfo;
   /** The default ambient still (null: the veil alone). */
   ambient: string | null;
   /** the team seed (absent = an individual account) */
