@@ -8,6 +8,8 @@
 // "Apply Native Export" lands here and gets a small page of its own for that ONE output (CtApplyNative: its preview,
 // name, character, the CT's state, Apply Native Export). The same RLS reads; anything else is the standard not-found.
 
+import "@/components/saved/saved.css"; // CT10: CtApplyNative's send (useCtSend) can open the Saved picker
+import "@/components/ctExport/ctExport.css"; // CT10: the send's dialogs (also imported by CtApplyNative)
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { resolveRunPath } from "@/components/history/run/resolveRun";
