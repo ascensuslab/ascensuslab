@@ -67,7 +67,9 @@ export const SLOT_HOLDS_STAR: Readonly<Record<"face" | "body", string>> = {
 /** A character's defaults for her videos. `body`: her saved look (bodyLook.ts), prefilled wherever a run starts with
  *  her; absent / null = picture only (a writer's null clears it). `look` (CSW6): her words in the Character swap prompt
  *  (characterSwap/look.ts — hair, figure, …); absent = Aria's; a writer's null clears it. */
-export type CharacterSettings = { resolution?: WanResolution; ratio?: WanRatio; describe?: boolean; body?: BodyLook | null; look?: StoredLook | null };
+/** `ct_model` (CT1, 2026-12-05): her exact Content Tracker model name, picked once when her agency names match none
+ *  (POST /api/ct-export/model is its only writer; every other writer keeps it). */
+export type CharacterSettings = { resolution?: WanResolution; ratio?: WanRatio; describe?: boolean; body?: BodyLook | null; look?: StoredLook | null; ct_model?: string | null };
 export type Character = {
   id: string;
   user_id: string;

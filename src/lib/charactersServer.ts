@@ -157,6 +157,7 @@ function readSettings(v: unknown): CharacterSettings {
   if (body) out.body = body;
   const look = readStoredLook(o.look); // CSW6: her words in the Character swap prompt — absent = no look words
   if (look) out.look = look;
+  if (typeof o.ct_model === "string" && o.ct_model.trim()) out.ct_model = o.ct_model; // CT1: her Content Tracker model
   return out;
 }
 
@@ -523,13 +524,15 @@ export async function updateCharacter(
   // settings without a body keep the stored look (a writer of the video settings never wipes it); `body: null` clears it.
   // CSW6: the same for `look` (her words in the Character swap prompt — the character page's Her look writes it)
   let write: CharacterFields = fields;
-  if (fields.settings && (fields.settings.body === undefined || fields.settings.look === undefined)) {
+  // CT1: `ct_model` too (written only by POST /api/ct-export/model — a settings writer here never wipes it)
+  if (fields.settings && (fields.settings.body === undefined || fields.settings.look === undefined || fields.settings.ct_model === undefined)) {
     const { data: cur, error: curErr } = await admin.from("characters").select("settings").eq("id", id).eq("user_id", userId).maybeSingle();
     if (curErr) throw charactersDbError(curErr);
     const stored = readSettings((cur as { settings?: unknown } | null)?.settings);
     const keep = {
       ...(fields.settings.body === undefined && stored.body ? { body: stored.body } : {}),
       ...(fields.settings.look === undefined && stored.look ? { look: stored.look } : {}),
+      ...(fields.settings.ct_model === undefined && stored.ct_model ? { ct_model: stored.ct_model } : {}),
     };
     if (Object.keys(keep).length) write = { ...fields, settings: { ...fields.settings, ...keep } };
   }

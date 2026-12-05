@@ -1,0 +1,267 @@
+// Export to Content Tracker golden (CT1, 2026-12-05 — docs/changes/2026-12-05-ct1-export-rules.md) — offline: the pure
+// rules (src/lib/ctExport/model.ts) and the server side (src/lib/ctExport/server.ts) over a memory database and a fake
+// CRM (crm.ts ctCaller with a fake fetch). Nothing calls the real CRM.
+//   (a) labId / filename / kind   (b) eligibility   (c) the character choice   (d) the model choice
+//   (e) the CRM's answers → the per-item result   (f) exportOutputs end to end   (g) status   (h) setCtModel
+//   (i) the bodies   (j) the gate
+import {
+  characterChoiceOf,
+  ctModelOnList,
+  eligibilityOf,
+  filenameOfUrl,
+  importResultOf,
+  kindOfUrl,
+  labIdOf,
+  modelChoiceOf,
+  readExportBody,
+  readLabId,
+  readModelBody,
+  readStatusBody,
+  statusResultsOf,
+  type CtFolder,
+  type CtOutputRow,
+  type CtSaveRow,
+} from "@/lib/ctExport/model";
+import { ctCaller, CT_PATH } from "@/lib/ctExport/crm";
+import { ctAllowed, exportOutputs, setCtModel, statusOfOutputs, type CtCharacter, type CtDb } from "@/lib/ctExport/server";
+
+let fail = 0;
+const eq = (name: string, got: unknown, want: unknown) => {
+  const g = JSON.stringify(got);
+  const w = JSON.stringify(want);
+  if (g === w) console.log(`ok   ${name}`);
+  else {
+    fail++;
+    console.log(`FAIL ${name}\n     got  ${g}\n     want ${w}`);
+  }
+};
+
+const G1 = "11111111-1111-4111-8111-111111111111";
+const G2 = "22222222-2222-4222-8222-222222222222";
+const G3 = "33333333-3333-4333-8333-333333333333";
+const G4 = "44444444-4444-4444-8444-444444444444";
+const G5 = "55555555-5555-4555-8555-555555555555";
+const ISA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const ANNA = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const GONE = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+const ACC = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+const S = "https://storage.ascensuslab.com/generations/acc";
+
+// ── (a) labId, filename, kind ──
+eq("a labId", labIdOf(G1.toUpperCase(), 2), `${G1}:2`);
+eq("a readLabId", readLabId(`${G1}:3`), { generation_id: G1, media_index: 3 });
+eq("a readLabId refuses", [readLabId("x:1"), readLabId(`${G1}`), readLabId(`${G1}:-1`)], [null, null, null]);
+eq("a filename: last segment, no query", filenameOfUrl(`${S}/run/out%201.png?v=2`, `${G1}:0`), "out 1.png");
+eq("a filename: none → lab-<labId>", [filenameOfUrl("https://x.io/", `${G1}:0`), filenameOfUrl("https://x.io/", `${G1}:1`).endsWith(".jpg")], [`lab-${G1}-0.jpg`, true]);
+eq("a kind", [kindOfUrl(`${S}/a.mp4`), kindOfUrl(`${S}/a.MOV?x=1`), kindOfUrl(`${S}/a.webp`)], ["video", "video", "image"]);
+
+// ── (b) eligibility ──
+// folders: Isa (her folder) › Generations › Best; Anna (hers); Loose (no character) › Sub; the Trash (system); Gone's (a deleted character)
+const folders: CtFolder[] = [
+  { id: "f-isa", parent_id: null, character_id: ISA },
+  { id: "f-isa-gen", parent_id: "f-isa", character_id: null },
+  { id: "f-isa-best", parent_id: "f-isa-gen", character_id: null },
+  { id: "f-anna", parent_id: null, character_id: ANNA },
+  { id: "f-loose", parent_id: null, character_id: null },
+  { id: "f-loose-sub", parent_id: "f-loose", character_id: null },
+  { id: "f-trash", parent_id: null, character_id: null, system: "trash" },
+  { id: "f-gone", parent_id: null, character_id: GONE },
+];
+const live = new Set([ISA, ANNA]);
+const row = (id: string, n = 1, trashed = false): CtOutputRow => ({ id, urls: Array.from({ length: n }, (_, i) => `${S}/${id.slice(0, 4)}/${i}.png`), trashed });
+const save = (folder_id: string, generation_id: string | null, media_index = -1, item_id: string | null = null): CtSaveRow => ({ folder_id, generation_id, item_id, media_index });
+const el = (t: { generation_id?: string; item_id?: string; media_index: number }, r: CtOutputRow | null, saves: CtSaveRow[]) => eligibilityOf({ target: t, row: r, saves, folders, liveCharacters: live });
+
+eq("b saved in her Generations subfolder → ok", el({ generation_id: G1, media_index: 0 }, row(G1), [save("f-isa-gen", G1)]), { ok: true, characterIds: [ISA] });
+eq("b saved two levels under her folder → ok", el({ generation_id: G1, media_index: 0 }, row(G1), [save("f-isa-best", G1)]), { ok: true, characterIds: [ISA] });
+eq("b saved in a loose folder → saved_without_model", el({ generation_id: G1, media_index: 0 }, row(G1), [save("f-loose-sub", G1)]), { ok: false, reason: "saved_without_model" });
+eq("b not saved → not_saved", el({ generation_id: G1, media_index: 0 }, row(G1), [save("f-isa-gen", G2)]), { ok: false, reason: "not_saved" });
+eq("b whole-row save (-1) covers index 2", el({ generation_id: G1, media_index: 2 }, row(G1, 4), [save("f-isa-gen", G1, -1)]), { ok: true, characterIds: [ISA] });
+eq("b an exact index covers itself only", [el({ generation_id: G1, media_index: 2 }, row(G1, 4), [save("f-isa-gen", G1, 2)]).ok, el({ generation_id: G1, media_index: 1 }, row(G1, 4), [save("f-isa-gen", G1, 2)])], [true, { ok: false, reason: "not_saved" }]);
+eq("b trashed → trashed (even when saved for her)", el({ generation_id: G1, media_index: 0 }, row(G1, 1, true), [save("f-isa-gen", G1), save("f-trash", G1)]), { ok: false, reason: "trashed" });
+eq("b a pointer only in the Trash folder → not_saved", el({ generation_id: G1, media_index: 0 }, row(G1), [save("f-trash", G1)]), { ok: false, reason: "not_saved" });
+eq("b an agency reel (item_id) → not_an_output", el({ item_id: "profile:instagram:ABC", media_index: -1 }, null, [save("f-isa", null, -1, "profile:instagram:ABC")]), { ok: false, reason: "not_an_output" });
+eq("b not the account's row → not_an_output", el({ generation_id: G1, media_index: 0 }, null, [save("f-isa", G1)]), { ok: false, reason: "not_an_output" });
+eq("b index past the row's files → not_an_output", el({ generation_id: G1, media_index: 1 }, row(G1, 1), [save("f-isa", G1)]), { ok: false, reason: "not_an_output" });
+eq("b two characters → both, first seen first", el({ generation_id: G1, media_index: 0 }, row(G1), [save("f-anna", G1), save("f-isa-gen", G1), save("f-loose", G1)]), { ok: true, characterIds: [ANNA, ISA] });
+eq("b a deleted character's folder → saved_without_model", el({ generation_id: G1, media_index: 0 }, row(G1), [save("f-gone", G1)]), { ok: false, reason: "saved_without_model" });
+eq("b a cyclic chain is never her folder", eligibilityOf({ target: { generation_id: G1, media_index: 0 }, row: row(G1), saves: [save("x1", G1)], folders: [{ id: "x1", parent_id: "x2", character_id: null }, { id: "x2", parent_id: "x1", character_id: ISA }] }), { ok: false, reason: "saved_without_model" });
+
+// ── (c) the character choice ──
+eq("c one → it", characterChoiceOf([ISA], null), { ok: true, characterId: ISA });
+eq("c several, none asked → ambiguous", characterChoiceOf([ISA, ANNA], null), { ok: false, error: "character_ambiguous" });
+eq("c several, one asked → it", characterChoiceOf([ISA, ANNA], ANNA), { ok: true, characterId: ANNA });
+eq("c asked, not among → mismatch", characterChoiceOf([ISA], ANNA), { ok: false, error: "character_mismatch" });
+
+// ── (d) the model choice ──
+eq("d ct_model wins", modelChoiceOf({ settings: { ct_model: "Isa Rose", look: {} }, agency_names: ["Isa"] }), { model: "Isa Rose" });
+eq("d else her names (trimmed, repeats dropped)", modelChoiceOf({ settings: {}, agency_names: [" Isa ", "isa", "Isabella"] }), { names: ["Isa", "Isabella"] });
+eq("d a blank ct_model → names", modelChoiceOf({ settings: { ct_model: "  " }, agency_names: ["Isa"] }), { names: ["Isa"] });
+eq("d neither → null", modelChoiceOf({ settings: null, agency_names: [] }), null);
+eq("d ctModelOnList: the CT's spelling, case aside", [ctModelOnList("isa rose", ["Anna", "Isa Rose"]), ctModelOnList("Mia", ["Anna"])], ["Isa Rose", null]);
+
+// ── (e) the CRM's answers → the per-item result ──
+const L = `${G1}:0`;
+eq("e 202 queued", importResultOf(L, 202, { ok: true, state: "queued", model: "Isa" }), { labId: L, ok: true, state: "queued", model: "Isa" });
+eq("e 200 done + already + fileId", importResultOf(L, 200, { ok: true, state: "done", already: true, model: "Isa", fileId: "drv1" }), { labId: L, ok: true, state: "done", model: "Isa", already: true, fileId: "drv1" });
+eq("e 404 model_not_found + models", importResultOf(L, 404, { ok: false, error: "model_not_found", models: ["Anna", "Isa Rose", 3] }), { labId: L, ok: false, error: "model_not_found", models: ["Anna", "Isa Rose"] });
+eq("e 409 model_ambiguous + models", importResultOf(L, 409, { ok: false, error: "model_ambiguous", models: ["Isa", "Isa 2"] }), { labId: L, ok: false, error: "model_ambiguous", models: ["Isa", "Isa 2"] });
+eq("e 400 bad_url / bad_request", [importResultOf(L, 400, { ok: false, error: "bad_url" }).error, importResultOf(L, 400, { ok: false, error: "bad_request" }).error], ["bad_url", "bad_request"]);
+eq("e 502 ct_unreachable", importResultOf(L, 502, { ok: false, error: "ct_unreachable" }), { labId: L, ok: false, error: "ct_unreachable" });
+eq("e no answer (0) → ct_unreachable", importResultOf(L, 0, null).error, "ct_unreachable");
+eq("e 401 → ct_refused; 504 → ct_unreachable; 500 / 418 → ct_error", [401, 504, 500, 418].map((s) => importResultOf(L, s, null).error), ["ct_refused", "ct_unreachable", "ct_error", "ct_error"]);
+eq("e 200 without a known state → ct_error", importResultOf(L, 200, { ok: true, state: "weird" }).error, "ct_error");
+
+// ── a memory database + a fake CRM ──
+type Call = { url: string; auth: string; body: Record<string, unknown> };
+function fakeCrm(answer: (b: Record<string, unknown>) => { status: number; data: unknown } | "throw") {
+  const calls: Call[] = [];
+  const fetchImpl = async (url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+    calls.push({ url, auth: String((init.headers as Record<string, string>).Authorization), body });
+    const a = answer(body);
+    if (a === "throw") throw Object.assign(new Error("boom"), { name: "TypeError" });
+    return new Response(JSON.stringify(a.data), { status: a.status, headers: { "Content-Type": "application/json" } });
+  };
+  return { calls, call: ctCaller({ fetchImpl, base: "https://crm.test/", key: "test-key" }) };
+}
+function memDb(): CtDb & { chars: CtCharacter[]; written: Record<string, unknown>[] } {
+  const rows: (CtOutputRow & { user: string })[] = [
+    { ...row(G1, 3), user: ACC },
+    { ...row(G2), user: ACC },
+    { ...row(G3), user: ACC },
+    { ...row(G4), user: "someone-else" },
+    { id: G5, urls: ["https://evil.example/x.png"], trashed: false, user: ACC },
+  ];
+  const saves: (CtSaveRow & { user: string })[] = [
+    { ...save("f-isa-gen", G1), user: ACC },
+    { ...save("f-loose", G2), user: ACC },
+    { ...save("f-isa", G3), user: ACC },
+    { ...save("f-anna", G3), user: ACC },
+    { ...save("f-isa", G4), user: "someone-else" },
+    { ...save("f-isa", G5), user: ACC },
+  ];
+  const chars: CtCharacter[] = [
+    { id: ISA, settings: { look: { hair: "red" } }, agency_names: ["Isa"] },
+    { id: ANNA, settings: { ct_model: "Anna Lush", retired: false }, agency_names: ["Anna"] },
+  ];
+  const written: Record<string, unknown>[] = [];
+  return {
+    chars,
+    written,
+    async outputs(a, ids) {
+      return rows.filter((r) => r.user === a && ids.includes(r.id)).map((r) => ({ id: r.id, urls: r.urls, trashed: r.trashed }));
+    },
+    async saves(a, ids) {
+      return saves.filter((s) => s.user === a && s.generation_id && ids.includes(s.generation_id)).map((s) => ({ folder_id: s.folder_id, generation_id: s.generation_id, item_id: s.item_id, media_index: s.media_index }));
+    },
+    async folders() {
+      return folders;
+    },
+    async characters() {
+      return chars;
+    },
+    async rawSettings(a, id) {
+      const c = a === ACC ? chars.find((x) => x.id === id) : undefined;
+      return c ? { ...(c.settings as Record<string, unknown>) } : null;
+    },
+    async writeSettings(_a, id, s) {
+      written.push(s);
+      chars.find((x) => x.id === id)!.settings = s;
+    },
+  };
+}
+const own = (u: string) => u.startsWith("https://storage.ascensuslab.com/");
+
+// ── (f) exportOutputs end to end ──
+{
+  const db = memDb();
+  const crm = fakeCrm((b) => (b.action === "import" ? { status: 202, data: { ok: true, state: "queued", model: "Isa" } } : { status: 200, data: { ok: true, models: ["Anna Lush", "Isa"] } }));
+  const out = await exportOutputs(db, crm.call, ACC, [
+    { generation_id: G1, media_index: 2 },
+    { generation_id: G2, media_index: 0 },
+    { generation_id: G3, media_index: 0 },
+    { generation_id: G4, media_index: 0 },
+    { generation_id: "", media_index: -1, item_id: "profile:instagram:ABC" },
+    { generation_id: G5, media_index: 0 },
+  ], { by: "Adam", ownUrl: own });
+  eq("f per item, in order", out.map((r) => [r.labId, r.ok, r.state ?? r.error ?? r.reason]), [
+    [`${G1}:2`, true, "queued"],
+    [`${G2}:0`, false, "saved_without_model"],
+    [`${G3}:0`, false, "character_ambiguous"],
+    [`${G4}:0`, false, "not_an_output"],
+    ["profile:instagram:ABC", false, "not_an_output"],
+    [`${G5}:0`, false, "bad_url"],
+  ]);
+  eq("f two characters → their ids", out[2].characterIds, [ISA, ANNA]);
+  eq("f one CRM call, the import's body", crm.calls.map((c) => c.body), [{ action: "import", labId: `${G1}:2`, url: `${S}/1111/2.png`, kind: "image", filename: "2.png", names: ["Isa"], by: "Adam" }]);
+  eq("f the URL and the bearer", [crm.calls[0].url, crm.calls[0].auth], [`https://crm.test${CT_PATH}`, "Bearer test-key"]);
+  const again = await exportOutputs(db, crm.call, ACC, [{ generation_id: G3, media_index: 0 }], { characterId: ANNA, ownUrl: own });
+  eq("f character_id picks Anna → her ct_model", [again[0].ok, crm.calls.at(-1)!.body.model, "names" in crm.calls.at(-1)!.body], [true, "Anna Lush", false]);
+  const mism = await exportOutputs(db, crm.call, ACC, [{ generation_id: G1, media_index: 0 }], { characterId: ANNA, ownUrl: own });
+  eq("f character_id not hers → mismatch", [mism[0].error, mism[0].characterIds], ["character_mismatch", [ISA]]);
+}
+{
+  const db = memDb();
+  db.chars[0].agency_names = [];
+  const crm = fakeCrm(() => ({ status: 200, data: { ok: true, models: ["Anna Lush", "Isa Rose"] } }));
+  const out = await exportOutputs(db, crm.call, ACC, [{ generation_id: G1, media_index: 0 }, { generation_id: G1, media_index: 1 }], { ownUrl: own });
+  eq("f no ct_model, no names → model_not_found + the CT's list (asked once)", [out.map((r) => [r.error, r.models]), crm.calls.map((c) => c.body.action)], [[["model_not_found", ["Anna Lush", "Isa Rose"]], ["model_not_found", ["Anna Lush", "Isa Rose"]]], ["models"]]);
+}
+for (const [name, ans, want] of [
+  ["done + already", { status: 200, data: { ok: true, state: "done", already: true, model: "Isa", fileId: "f9" } }, { ok: true, state: "done", model: "Isa", already: true, fileId: "f9" }],
+  ["404 with models", { status: 404, data: { ok: false, error: "model_not_found", models: ["Anna Lush"] } }, { ok: false, error: "model_not_found", models: ["Anna Lush"] }],
+  ["409", { status: 409, data: { ok: false, error: "model_ambiguous", models: ["Isa", "Isa B"] } }, { ok: false, error: "model_ambiguous", models: ["Isa", "Isa B"] }],
+  ["502", { status: 502, data: { ok: false, error: "ct_unreachable" } }, { ok: false, error: "ct_unreachable" }],
+] as const) {
+  const crm = fakeCrm(() => ans);
+  const out = await exportOutputs(memDb(), crm.call, ACC, [{ generation_id: G1, media_index: 0 }], { ownUrl: own });
+  eq(`f the CRM answers ${name}`, out[0], { labId: `${G1}:0`, ...want });
+}
+{
+  const crm = fakeCrm(() => "throw");
+  const out = await exportOutputs(memDb(), crm.call, ACC, [0, 1, 2].map((i) => ({ generation_id: G1, media_index: i })), { ownUrl: own });
+  eq("f the CRM unreachable → ct_unreachable for all, no hammering", [out.map((r) => r.error), crm.calls.length <= 4], [["ct_unreachable", "ct_unreachable", "ct_unreachable"], true]);
+}
+
+// ── (g) status ──
+eq("g statusResultsOf", statusResultsOf([`${G1}:0`, `${G1}:1`], { ok: true, items: { [`${G1}:0`]: { state: "done", model: "Isa", fileId: "f1", duplicate: true, at: "2026-12-05T10:00:00Z" } } }), [
+  { labId: `${G1}:0`, ok: true, state: "done", model: "Isa", fileId: "f1", duplicate: true, at: "2026-12-05T10:00:00Z" },
+  { labId: `${G1}:1`, ok: true },
+]);
+{
+  const crm = fakeCrm(() => ({ status: 200, data: { ok: true, items: { [`${G1}:1`]: { state: "failed", model: "Isa", error: "drive full", at: "t" } } } }));
+  const r = await statusOfOutputs(memDb(), crm.call, ACC, [{ generation_id: G1, media_index: 1 }, { generation_id: G4, media_index: 0 }, { generation_id: G1, media_index: 9 }]);
+  eq("g only the account's outputs are asked", crm.calls.map((c) => c.body), [{ action: "status", labIds: [`${G1}:1`] }]);
+  eq("g the answer, in order", r, { ok: true, items: [{ labId: `${G1}:1`, ok: true, state: "failed", model: "Isa", error: "drive full", at: "t" }, { labId: `${G4}:0`, ok: false, reason: "not_an_output" }, { labId: `${G1}:9`, ok: false, reason: "not_an_output" }] });
+  const down = await statusOfOutputs(memDb(), fakeCrm(() => "throw").call, ACC, [{ generation_id: G1, media_index: 0 }]);
+  eq("g the CRM down → ct_unreachable", down, { ok: false, error: "ct_unreachable" });
+}
+
+// ── (h) setCtModel ──
+{
+  const db = memDb();
+  const crm = fakeCrm(() => ({ status: 200, data: { ok: true, models: ["Anna Lush", "Isa Rose"] } }));
+  eq("h stored in the CT's spelling, the rest kept", [await setCtModel(db, crm.call, ACC, ISA, "isa rose"), db.written.at(-1)], [{ ok: true, ct_model: "Isa Rose" }, { look: { hair: "red" }, ct_model: "Isa Rose" }]);
+  eq("h not on the list → 400 + models", await setCtModel(db, crm.call, ACC, ISA, "Mia"), { ok: false, status: 400, error: "model_not_found", models: ["Anna Lush", "Isa Rose"] });
+  eq("h null clears it (no CRM call)", [await setCtModel(db, crm.call, ACC, ANNA, null), db.written.at(-1), crm.calls.length], [{ ok: true, ct_model: null }, { retired: false }, 2]);
+  eq("h not the account's character → 404", (await setCtModel(db, crm.call, "other", ISA, "Isa Rose")).ok, false);
+  eq("h the CRM down → 502", await setCtModel(db, fakeCrm(() => "throw").call, ACC, ISA, "Isa Rose"), { ok: false, status: 502, error: "ct_unreachable" });
+}
+
+// ── (i) the bodies ──
+eq("i export body", readExportBody({ items: [{ generation_id: G1.toUpperCase(), media_index: 1 }, { generation_id: G2 }], character_id: ISA }), { ok: { items: [{ generation_id: G1, media_index: 1 }, { generation_id: G2, media_index: 0 }], character_id: ISA } });
+eq("i export body: an agency item is answered, not refused", readExportBody({ items: [{ item_id: "profile:instagram:ABC" }] }), { ok: { items: [{ generation_id: "", media_index: -1, item_id: "profile:instagram:ABC" }], character_id: null } });
+eq("i export body refusals", ["error" in readExportBody({}), "error" in readExportBody({ items: Array.from({ length: 51 }, () => ({ generation_id: G1, media_index: 0 })) }), "error" in readExportBody({ items: [{ generation_id: "x", media_index: 0 }] }), "error" in readExportBody({ items: [{ generation_id: G1, media_index: -1 }] }), "error" in readExportBody({ items: [{ generation_id: G1 }], character_id: "nope" })], [true, true, true, true, true]);
+eq("i status body: ≤ 200", ["ok" in readStatusBody({ items: Array.from({ length: 200 }, () => ({ generation_id: G1, media_index: 0 })) }), "error" in readStatusBody({ items: Array.from({ length: 201 }, () => ({ generation_id: G1, media_index: 0 })) })], [true, true]);
+eq("i model body", [readModelBody({ character_id: ISA, ct_model: " Isa Rose " }), readModelBody({ character_id: ISA, ct_model: null }), "error" in readModelBody({ character_id: ISA, ct_model: "" }), "error" in readModelBody({ ct_model: "Isa" })], [{ ok: { character_id: ISA, ct_model: "Isa Rose" } }, { ok: { character_id: ISA, ct_model: null } }, true, true]);
+
+// ── (j) the gate ──
+const env = { TRENDING_API_URL: "https://crm.test", TRENDING_API_KEY: "k" };
+eq("j the agency configured, an agency person → allowed", ctAllowed("adam@x.com", env), true);
+eq("j a client account → refused", ctAllowed("mia@clients.ascensuslab.com", env), false);
+eq("j the brand's client domain → refused", ctAllowed("mia@clients.realstagram.ai", env, "clients.realstagram.ai"), false);
+eq("j the agency not configured → refused", [ctAllowed("adam@x.com", {}), ctAllowed("adam@x.com", { TRENDING_API_URL: "https://crm.test" })], [false, false]);
+
+console.log(fail ? `\n${fail} FAILED` : "\nall passed");
+process.exit(fail ? 1 : 0);
