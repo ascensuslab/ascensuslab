@@ -741,7 +741,7 @@ export type TrStatus = "todo" | "done" | "all";
 const STATUS_WORD: Record<TrStatus, string> = { todo: "To do", done: "Done", all: "All" };
 export const STATUS_ORDER: readonly TrStatus[] = ["todo", "done", "all"];
 
-/** the Sort: Newest (the default — never in the URL) · Trending · Most views · Most likes (`sort=trending|views|likes`).
+/** the Sort: Newest · Trending (the default since TB4 — never in the URL) · Most views · Most likes (`sort=newest|views|likes`).
  *  Trending (TB3) = trendingScore — the CRM's `stats.viral_multiplier` nudged by the reel's engagement against the
  *  list's median — high to low; while no loaded reel carries a multiplier, views per hour since posting (sortRows'
  *  `velocity`). TB3 removed Underperforming (TU1) and Best engagement: an old `sort=underperforming|engagement` reads
@@ -754,9 +754,12 @@ export const SORT_WORD: Record<TrSort, string> = {
   views: TR_COPY.sortViews,
   likes: TR_COPY.sortLikes,
 };
-/** the URL's `sort`: the removed sorts (TB3) fall back to Trending; anything else unknown → none (Newest) */
+/** TB4 (2026-12-05 — Adam): Trending is the default Sort (the feed and a library) — never in the URL; Newest is
+ *  `sort=newest`. An absent `sort` (in the URL or in the filters) = this default. */
+export const DEFAULT_SORT: TrSort = "trending";
+/** the URL's `sort`: the removed sorts (TB3) fall back to Trending; anything else unknown → none (the default, Trending) */
 export const sortParam = (v: string | null): TrSort | null =>
-  v === "trending" || v === "views" || v === "likes" ? v : v === "underperforming" || v === "engagement" ? "trending" : null;
+  v === "newest" || v === "trending" || v === "views" || v === "likes" ? v : v === "underperforming" || v === "engagement" ? "trending" : null;
 
 /** the posted-date window: Past day · Past week · Past month · All time (the default — never in the URL; `window=day|week|month`) */
 export type TrWindow = "day" | "week" | "month" | "all";
@@ -785,7 +788,7 @@ export type TrFilters = {
   character: string | null;
   /** an added_by id, `profile:@x`, or ADDED_PROFILES (any followed profile — the phone's chip); null = anyone */
   addedBy: string | null;
-  /** the order; absent = Newest */
+  /** the order; absent = DEFAULT_SORT (Trending — TB4) */
   sort?: TrSort;
   /** the posted-date window; absent = All time */
   win?: TrWindow;
@@ -892,7 +895,7 @@ export function trSearch(f: TrFilters): string {
   for (const t of f.tags) sp.append("tag", t);
   sp.set("character", f.character ?? "all");
   if (f.addedBy) sp.set("added_by", f.addedBy);
-  if (f.sort && f.sort !== "newest") sp.set("sort", f.sort);
+  if (f.sort && f.sort !== DEFAULT_SORT) sp.set("sort", f.sort);
   if (f.win && f.win !== "all") sp.set("window", f.win);
   return sp.toString();
 }
@@ -921,7 +924,7 @@ export function libSearch(p: { handle: string; network?: string }, f: LibFilters
   if (f.kind !== "reels") sp.set("kind", f.kind);
   if (f.status !== "all") sp.set("status", f.status);
   sp.set("character", f.character ?? "all");
-  if (f.sort && f.sort !== "newest") sp.set("sort", f.sort);
+  if (f.sort && f.sort !== DEFAULT_SORT) sp.set("sort", f.sort);
   if (f.win && f.win !== "all") sp.set("window", f.win);
   return sp.toString();
 }
@@ -1043,9 +1046,10 @@ const sortValue = (r: ReelRow, s: TrSort, o: SortOpts): number | null => {
 /** `velocity`: Trending ranks by views per hour (no multiplier sent yet — trendingFallback); `median`: the list's
  *  median engagement (medianEngagement — Trending's nudge; absent = no nudge); `now` for the goldens */
 export type SortOpts = { velocity?: boolean; median?: number | null; now?: number };
-/** a Sort's comparator: Newest, else the number high to low, unknown last, newest breaking ties */
-export function sortRows(s: TrSort | undefined, o: SortOpts = {}): (a: ReelRow, b: ReelRow) => number {
-  if (!s || s === "newest") return newest;
+/** a Sort's comparator (none = DEFAULT_SORT): Newest, else the number high to low, unknown last, newest breaking ties */
+export function sortRows(sort: TrSort | undefined, o: SortOpts = {}): (a: ReelRow, b: ReelRow) => number {
+  const s = sort ?? DEFAULT_SORT;
+  if (s === "newest") return newest;
   const now = o.now ?? Date.now();
   return (a, b) => {
     const x = sortValue(a, s, { ...o, now });
@@ -1055,10 +1059,12 @@ export function sortRows(s: TrSort | undefined, o: SortOpts = {}): (a: ReelRow, 
   };
 }
 /** sort `list` by `s`; `all` = the loaded rows (whether Trending falls back to views per hour) */
-const sortedBy = (list: ReelRow[], s: TrSort | undefined, all: readonly ReelRow[]): ReelRow[] =>
-  list.sort(sortRows(s, s === "trending" ? { velocity: trendingFallback(all), median: medianEngagement(list) } : {}));
+const sortedBy = (list: ReelRow[], sort: TrSort | undefined, all: readonly ReelRow[]): ReelRow[] => {
+  const s = sort ?? DEFAULT_SORT;
+  return list.sort(sortRows(s, s === "trending" ? { velocity: trendingFallback(all), median: medianEngagement(list) } : {}));
+};
 
-/** what the filters leave, in the Sort's order (Newest by default) */
+/** what the filters leave, in the Sort's order (Trending by default — TB4) */
 export const filterRows = (rows: readonly ReelRow[], f: TrFilters, c: OurCharacter | null): ReelRow[] =>
   sortedBy(rows.filter((r) => passes(r, f, c)), f.sort, rows);
 
@@ -1078,9 +1084,9 @@ export const libRows = (rows: readonly ReelRow[], f: LibFilters, c: OurCharacter
 export function filterBadge(view: TrView, u: Pick<TrUrl, "tr" | "lib" | "prof"> & { types?: TypeFilters }): number {
   if (view === "profiles") return +!!u.prof.network + +!!u.prof.country + +!!u.prof.character + +!!u.prof.accountType;
   if (view === "types") return u.types ? +!!u.types.country + +!!u.types.model + +!!u.types.q.trim() + +!!u.types.type : 0;
-  if (view === "library") return +(u.lib.status !== "all") + +!!u.lib.character + +(!!u.lib.sort && u.lib.sort !== "newest") + +(!!u.lib.win && u.lib.win !== "all");
+  if (view === "library") return +(u.lib.status !== "all") + +!!u.lib.character + +(!!u.lib.sort && u.lib.sort !== DEFAULT_SORT) + +(!!u.lib.win && u.lib.win !== "all");
   const f = u.tr;
-  return +(!!f.win && f.win !== "all") + +(!!f.sort && f.sort !== "newest") + +(f.type !== "reel") + +!!f.country + +(f.status !== "todo") + +!!f.network + +(f.tags.length > 0) + +!!f.character + +!!f.addedBy;
+  return +(!!f.win && f.win !== "all") + +(!!f.sort && f.sort !== DEFAULT_SORT) + +(f.type !== "reel") + +!!f.country + +(f.status !== "todo") + +!!f.network + +(f.tags.length > 0) + +!!f.character + +!!f.addedBy;
 }
 
 /** the Region choices: the codes in the data (the meta's countries + the reels'), US and FR first */

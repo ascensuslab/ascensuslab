@@ -82,6 +82,7 @@ import {
   STATUS_ORDER,
   TR_COLS,
   TR_COLS_DEFAULT,
+  DEFAULT_SORT,
   TR_COPY,
   addedChoices,
   agencyIndex,
@@ -315,7 +316,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   const [setSave, setSetSave] = useState<DOMRect | null | undefined>(undefined);
   const rows = useMemo(() => reelRowsOf(items, chars, prof.profiles, marks), [items, chars, prof.profiles, marks]);
   // (the React compiler memoizes these — manual useMemo here could not be preserved)
-  const shown: ReelRow[] = view === "library" ? libRows(rows, { ...url.lib, character: libCharId }, libChar) : filterRows(rows, url.tr, trChar);
+  const shown: ReelRow[] = view === "library" ? libRows(rows, { ...url.lib, character: libCharId, ...(libKind === "highlights" ? { sort: "newest" as const } : {}) }, libChar) : filterRows(rows, url.tr, trChar);
   const char = view === "library" ? libChar : trChar;
   // the Trending tab's Carousels: every slide its own tile, picked by itself (`<id>#<n>`) — the grid's rows and the pool
   // Select looks a tile up in
@@ -712,7 +713,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
         {libKind === "highlights" && <span className="hint">{TR_COPY.highlightsHint}</span>}
         <Seg label={TR_COPY.status} opts={statusOpts(todoN)} value={url.lib.status} onPick={(k) => setLib({ status: k as TrStatus })} />
         <CharacterDrop chars={chars} value={libCharId} onPick={(id) => setLib({ character: id })} />
-        {libKind !== "highlights" && <SortDrop value={url.lib.sort ?? "newest"} onPick={(k) => setLib({ sort: k })} />}
+        {libKind !== "highlights" && <SortDrop value={url.lib.sort ?? DEFAULT_SORT} onPick={(k) => setLib({ sort: k })} />}
         {libKind !== "highlights" && <WindowDrop value={url.lib.win ?? "all"} onPick={(k) => setLib({ win: k })} />}
         <span className="sp" />
         <Count text={countText} />
@@ -767,7 +768,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
             </>
           )}
         </Drop>
-        <SortDrop value={url.tr.sort ?? "newest"} onPick={(k) => setTr({ sort: k })} />
+        <SortDrop value={url.tr.sort ?? DEFAULT_SORT} onPick={(k) => setTr({ sort: k })} />
         <WindowDrop value={url.tr.win ?? "all"} onPick={(k) => setTr({ win: k })} />
         <span className="sp" />
         <Count text={countText} />
@@ -1055,7 +1056,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
         {libKind !== "highlights" && (
           <>
             <SheetGroup label={TR_COPY.sort}>
-              <SortChips value={url.lib.sort ?? "newest"} onPick={(k) => setLib({ sort: k })} />
+              <SortChips value={url.lib.sort ?? DEFAULT_SORT} onPick={(k) => setLib({ sort: k })} />
             </SheetGroup>
             <SheetGroup label={TR_COPY.window}>
               <WindowChips value={url.lib.win ?? "all"} onPick={(k) => setLib({ win: k })} />
@@ -1106,7 +1107,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
           />
         </SheetGroup>
         <SheetGroup label={TR_COPY.sort}>
-          <SortChips value={url.tr.sort ?? "newest"} onPick={(k) => setTr({ sort: k })} />
+          <SortChips value={url.tr.sort ?? DEFAULT_SORT} onPick={(k) => setTr({ sort: k })} />
         </SheetGroup>
         <SheetGroup label={TR_COPY.window}>
           <WindowChips value={url.tr.win ?? "all"} onPick={(k) => setTr({ win: k })} />

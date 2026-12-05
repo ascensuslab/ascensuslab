@@ -12,6 +12,7 @@ import {
   PLATFORM_NAME,
   PLATFORM_PATH,
   regionFlag,
+  DEFAULT_SORT,
   SORT_ORDER,
   SORT_WORD,
   TR_COPY,
@@ -220,10 +221,10 @@ export function Chips({ opts, on, onPick, filled = false, data }: { opts: readon
 const sortTipOf = (k: TrSort): string | undefined => (k === "trending" ? TR_COPY.sortTrendingTip : undefined);
 
 /** the Sort dropdown (Newest · Trending · Most views · Most likes — the agency CRM's numbers; a reel
- *  without the number goes last); on = anything but Newest */
+ *  without the number goes last); on = anything but the default (Trending — TB4) */
 export function SortDrop({ value, onPick }: { value: TrSort; onPick: (s: TrSort) => void }) {
   return (
-    <Drop label={SORT_WORD[value]} chosen={value !== "newest"} title={sortTipOf(value) ?? TR_COPY.sortTip} control="sort">
+    <Drop label={SORT_WORD[value]} chosen={value !== DEFAULT_SORT} title={sortTipOf(value) ?? TR_COPY.sortTip} control="sort">
       {(close) => (
         <>
           {SORT_ORDER.map((k) => (

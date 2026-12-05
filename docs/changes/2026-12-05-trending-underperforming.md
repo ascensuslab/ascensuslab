@@ -65,3 +65,15 @@ tooltip: `trending:ui-golden` 324/325 (the one failure still (p)'s `onPaint`) ·
   repins: EN1's Sort / URL / words, OFM / MX1 / TU1 / TB2's badge tooltips, the Best-engagement checks removed.
   `trending:ui-golden` 325/326 (the one failure still (p)'s `onPaint`) · copy 94/97 (the three `DM`, pre-existing) · store
   218/218 · mirror 102/102 · tsc 0 · eslint 0 on the trending files. No migration.
+
+**TB4 (same day — Adam: Trending is the default Sort).**
+- `DEFAULT_SORT = "trending"` (trendingModel, exported): a missing `?sort=` (and a missing `sort` in the filters — `sortRows`
+  / `sortedBy`) = Trending, in the feed and a library, desk (`SortDrop`, lit only off the default) and phone (`SortChips`,
+  both sheets). The URL stays clean: Trending is never written; Newest is now written and read as `sort=newest`
+  (`sortParam`); an unknown value reads as the default. The phone's Filter badge counts any Sort but Trending.
+- Highlights (no Sort control) keep Newest (the page passes `sort: "newest"` for that kind). Note: the feed's « To do »
+  queue (the default Status) was Newest-first before — it now opens hottest first too; `?sort=newest` gives the old order.
+- Golden: +3 TB4 checks (the default both scopes, `sort=newest` round trip, Trending never written; the badge; the page's
+  four Sort controls on `DEFAULT_SORT`, Highlights on Newest); repins: (e)'s filter checks pinned on Newest, EN1's Sort /
+  URL / page, OFM's URL, TB3's URL. `trending:ui-golden` 328/329 (the one failure still (p)'s `onPaint`) · copy 94/97 (the
+  three `DM`, pre-existing) · store 218/218 · mirror 102/102 · tsc 0 · eslint 0 on the changed files. No migration.
