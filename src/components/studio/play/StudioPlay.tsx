@@ -61,6 +61,9 @@ import { useAmbient } from "@/components/shell/Ambient";
 // RV1c: "Use her voice" (the RV gate only)
 import { useHerVoice } from "./herVoice/useHerVoice";
 import HerVoiceControl from "./herVoice/HerVoiceControl";
+import { useVoicePass } from "./herVoice/useVoicePass";
+import { useAccount } from "@/components/shell/AppShell";
+import type { HerVoiceStamp } from "@/lib/voice/herVoice";
 import { openProviderKeyDialog } from "@/components/shell/KeyMeta";
 import { InputsPickerProvider } from "./swap/InputsRow";
 import { toast } from "@/components/ui/feedback";
@@ -256,6 +259,11 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   /** "Your tries" narrowed to one template ("none" = made without one); null = all */
   const [tplShow, setTplShow] = useState<string | null>(null);
   const tries = useTries(useMemo(() => runs.tries.filter((t) => !isCharacterSwap(t.model) && !isDescribeEngine(t.model) && !isCharacterSwapVideo(t.model) && !isCarouselEngine(t.model) && !t.tool).map((t) => t.id), [runs.tries]));
+  // RV1c Part B: the lip-sync pass of the tries made with her voice (the RV gate, the Video Studio only; nothing read otherwise)
+  const passOn = useAccount().rv === true && studio === "video";
+  const passIds = useMemo(() => runs.tries.filter((t) => !t.tool && t.takes === undefined && !isCharacterSwap(t.model) && !isCharacterSwapVideo(t.model) && !isCarouselEngine(t.model) && studioKindOf(t.model, vids) === "video").map((t) => t.id), [runs.tries, vids]);
+  const onNoKey = useCallback(() => openProviderKeyDialog("atlas"), []);
+  const voicePass = useVoicePass({ on: passOn, ids: passIds, views: tries.byId, onNoKey });
   // CSW1: a Character swap try is read from its run's steps (what went in and out of each)
   // DG1: Describe & generate's runs are read as Character swap's (the same steps)
   const swapRuns = useSwapViews(useMemo(() => runs.tries.filter((t) => isCharacterSwap(t.model) || isDescribeEngine(t.model)).map((t) => t.id), [runs.tries]));
@@ -794,13 +802,13 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     if (!(await lowResOk(model.fields, b.inputs, setSetting))) return;
     // RV1c: her voice on → her line first (POST /api/voice/say), then the video's inputs with it; any refusal = no run
     let inputs = b.inputs;
-    let herStamp: Record<string, unknown> | null = null;
+    let herStamp: HerVoiceStamp | null = null;
     if (herVoice.ui.active) {
       if (herVoice.ui.busy) return;
       const got = await herVoice.prepare(model.fields, b.inputs);
       if (!got) return;
       inputs = got.inputs;
-      herStamp = got.stamp as unknown as Record<string, unknown>;
+      herStamp = got.stamp;
     }
     // the character: her chip, else the one whose pictures these are (so the try is hers in the Feed)
     const guess = characterOfMedia(media.map((m) => m.url));
@@ -822,6 +830,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
           stamp: { model: model.id, provider: "atlas" },
           studio: herStamp ? { ...(stamp as unknown as Record<string, unknown>), herVoice: herStamp } : (stamp as unknown as Record<string, unknown>),
         })) as RunStartAnswer;
+        // RV1c Part B: its lip-sync pass starts by itself once its video is there
+        if (herStamp && out.status !== "failed" && out.status !== "cancelled") voicePass.markFresh(id, herStamp, who);
         if (out.status === "failed" || out.status === "cancelled") {
           const e = (out.steps as { error?: string | null }[]).find((x) => typeof x.error === "string" && x.error)?.error;
           setErrs((m) => ({ ...m, [id]: e ?? "The run failed." }));
@@ -977,6 +987,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const now = useNow(working);
   const shownNo = shown ? list.length - list.indexOf(shown) : 0;
   const shownUrl = v?.status === "done" ? v.url : null;
+  // RV1c Part B: the try's voice — "Adding her voice…", then the voiced video on show (the silent original one click away)
+  const shownPass = shown && shown.take === null && passOn ? voicePass.stateOf(shown.id) : ({ kind: "none" } as const);
+  const outUrl = shownPass.kind === "done" ? shownPass.url : shownUrl;
   // a Character swap try: its steps, read from its run (the strip's tiles too)
   const swapState = shown ? swapTiles[shown.key]?.status : undefined;
   const swapResult = shown ? (swapTiles[shown.key]?.result ?? null) : null;
@@ -1131,7 +1144,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
           const at = originalIndexOf(pics, tv.kind === "video");
           return [{
             no: list.length - list.indexOf(t),
-            url: tv.url,
+            // RV1c: the try on show with her voice added opens as its voiced video
+            url: t.key === shown.key && outUrl ? outUrl : tv.url,
             video: tv.kind === "video",
             model: engineLabel(t.model),
             at: t.at,
@@ -1485,13 +1499,27 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                       {engineLabel(shown.model)}{shown.template ? ` · ${shown.template.name}` : ""} · {shownErr ? "failed" : v?.status === "done" ? ago(shown.at, now) : `generating · ${clock(Math.max(0, now - shown.at) / 1000)}`}
                     </span>
                     <span className="sp" />
-                    {shownUrl ? (
+                    {shownPass.kind === "adding" ? <span className="hv-pass">Adding her voice…</span> : null}
+                    {shownPass.kind === "ready" ? (
+                      <span className="hv-pass">
+                        {shownPass.error ? <span className="bad" title={shownPass.error}>Her voice: {shownPass.error}</span> : null}
+                        <button type="button" className="bp-hbtn" onClick={() => void voicePass.start(shown.id)} title="Sync her lips to her line (a lip-sync run on your Atlas key)">
+                          Add her voice
+                        </button>
+                      </span>
+                    ) : null}
+                    {outUrl ? (
                       <>
-                        <SaveButton urls={[shownUrl]} />
-                        <DownloadButton url={shownUrl} />
-                        <a className="bp-hbtn" href={shownUrl} target="_blank" rel="noreferrer">
+                        <SaveButton urls={[outUrl]} />
+                        <DownloadButton url={outUrl} />
+                        <a className="bp-hbtn" href={outUrl} target="_blank" rel="noreferrer">
                           {Icon.open(12)} Original
                         </a>
+                        {shownPass.kind === "done" && shownUrl ? (
+                          <a className="bp-hbtn" href={shownUrl} target="_blank" rel="noreferrer" title="The video before her voice was added">
+                            {Icon.open(12)} Silent original
+                          </a>
+                        ) : null}
                       </>
                     ) : null}
                   </>
@@ -1510,11 +1538,11 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                       <b>Nothing generated yet</b>
                       <span>{carouselOn ? CAROUSEL_WORDS.emptyOut : describeOn ? DESCRIBE_WORDS.empty : swapOn ? "Pick the engine and her, give it a picture, then Generate." : "Pick the engine and her, add pictures, write the prompt, then Generate. Every try stays below."}</span>
                     </div>
-                  ) : shownUrl && v ? (
+                  ) : outUrl && v ? (
                     <div className="st-fit">
                       {/* LB1: a click (Enter) opens it in THE lightbox; a video plays here as a muted preview, its sound and controls there */}
-                      <span className={`bp-media st-true${v.kind === "video" ? " vid" : ""}`} style={{ "--ar": String(shownAr) } as CSSProperties} {...zoomProps(() => zoomOut(shownUrl), `Try ${shownNo}`)}>
-                        <Media url={shownUrl} kind={v.kind} big controls={false} />
+                      <span className={`bp-media st-true${v.kind === "video" ? " vid" : ""}`} style={{ "--ar": String(shownAr) } as CSSProperties} {...zoomProps(() => zoomOut(outUrl), `Try ${shownNo}`)}>
+                        <Media key={outUrl} url={outUrl} kind={v.kind} big controls={false} />
                       </span>
                     </div>
                   ) : (

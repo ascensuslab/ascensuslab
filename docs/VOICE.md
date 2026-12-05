@@ -86,3 +86,19 @@ room echo (the mixer has no takes) — `GET /api/voice/places` says `ready: fals
   (OS2: every old Studio address redirects), and today's Video Studio leaves audio fields out of its bar
   (`lib/blueprints/model.ts mediaFieldsOf`: `accept !== "audio"`). Putting her sample or a line into Seedance's audio input
   needs the Studio's bar to take audio first (a slice of its own, RV1c); the button stays off with that tooltip until then.
+  RV1c (below) put her voice in the Video Studio itself; the row's button stays off.
+
+## Her voice in the Studio (RV1c, 2026-12-05) — `docs/changes/2026-12-05-her-voice-rv1c.md`
+- **Where**: the Video Studio, under the engine and her — only with `AccountInfo.rv`, a video model, her picked and ≥ 1 agency
+  voice of hers (`useHerVoice.ts`). Off: nothing renders, nothing is asked, Generate's request is unchanged.
+- **What**: a switch (off) → "What she says" (400), Rewrite out loud, Place, Method **Lip-sync pass** (any video model) ·
+  **Audio reference** (a model whose schema has an audio input: Seedance `reference_audios`), Lip-sync engine **VEED**
+  (`veed/lipsync`) · **Sync v3** (`sync/lipsync-v3`) with their price per second. State in `draft.herVoice`.
+- **Generate**: `POST /api/voice/say` preset `video` first → its `publicUrl` (R2 store only; local → "Her voice in a video needs
+  the R2 voice store (VOICE_STORE=r2)", no run). The video run: duration ≥ her line + 0.5 s, the prompt's last line
+  (`HER_VOICE_LIPSYNC_LINE` / `HER_VOICE_AUDIOREF_LINE` in `src/lib/voice/herVoice.ts` — the wording to tune), the audio input
+  or the native audio off (`generate_audio` / `audio`); `params.studio.herVoice` records it.
+- **The lip-sync pass** (`useVoicePass.ts`): the try's video + her MP3 → one lip-sync run (`video_url`, `audio_url`, Sync v3
+  `sync_mode` default), stamp `{ page: "voice", voiceOf }`; the try shows "Adding her voice…", then the voiced video; "Add her
+  voice" restarts a pass that never started or failed. Client-side chain (preview); never twice per try.
+- Golden: `npm run voice:her-golden`. Untested against the providers (no paid run yet).
