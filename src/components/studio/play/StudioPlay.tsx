@@ -58,6 +58,9 @@ import CarouselTry, { carouselTileOf } from "./carousel/CarouselTry";
 import type { RunView } from "@/lib/workflows/types";
 import { modelDefinition } from "@/lib/workflows/oneStep";
 import { useAmbient } from "@/components/shell/Ambient";
+// RV1c: "Use her voice" (the RV gate only)
+import { useHerVoice } from "./herVoice/useHerVoice";
+import HerVoiceControl from "./herVoice/HerVoiceControl";
 import { openProviderKeyDialog } from "@/components/shell/KeyMeta";
 import { InputsPickerProvider } from "./swap/InputsRow";
 import { toast } from "@/components/ui/feedback";
@@ -471,6 +474,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // FM2: Wan 2.7 / 2.7 Pro image-edit's size too, as formats × 1K / 2K sent as "W*H"
   const model = useMemo(() => (model0 ? { ...model0, fields: studioFieldsOf(model0.id, model0.fields, model0.kind === "video" ? "video" : "image") } : null), [model0]);
   const infoErr = info && info.id === modelId ? info.err : null;
+  // RV1c: "Use her voice" — shown only on the RV gate, a video model, her picked with ≥ 1 voice (otherwise nothing changes)
+  const herVoice = useHerVoice({ video: studio === "video" && model?.kind === "video" && !!modelId, characterId: draft?.characterId ?? null, agencyNames: characters?.find((c) => c.id === draft?.characterId)?.agency_names ?? null, fields: model?.fields ?? null, draft: draft?.herVoice });
 
   const character = characters?.find((c) => c.id === draft?.characterId) ?? null;
   const tagChars = useMemo(() => (characters ?? []).map((c) => ({ id: c.id, name: c.name, avatar: characterAvatar(c) })), [characters]);
@@ -787,6 +792,16 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       danger: false,
     }))) return;
     if (!(await lowResOk(model.fields, b.inputs, setSetting))) return;
+    // RV1c: her voice on → her line first (POST /api/voice/say), then the video's inputs with it; any refusal = no run
+    let inputs = b.inputs;
+    let herStamp: Record<string, unknown> | null = null;
+    if (herVoice.ui.active) {
+      if (herVoice.ui.busy) return;
+      const got = await herVoice.prepare(model.fields, b.inputs);
+      if (!got) return;
+      inputs = got.inputs;
+      herStamp = got.stamp as unknown as Record<string, unknown>;
+    }
     // the character: her chip, else the one whose pictures these are (so the try is hers in the Feed)
     const guess = characterOfMedia(media.map((m) => m.url));
     const who = draft.characterId ?? (guess && characters?.some((c) => c.id === guess) ? guess : null);
@@ -800,12 +815,12 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       try {
         const out = (await runDefinition({
           definition: modelDefinition(model, { advanced: true }),
-          inputs: b.inputs,
+          inputs,
           id,
           ...(who ? { characterId: who } : {}),
           note: studioNoteOf(model.name, draft.template?.name),
           stamp: { model: model.id, provider: "atlas" },
-          studio: stamp as unknown as Record<string, unknown>,
+          studio: herStamp ? { ...(stamp as unknown as Record<string, unknown>), herVoice: herStamp } : (stamp as unknown as Record<string, unknown>),
         })) as RunStartAnswer;
         if (out.status === "failed" || out.status === "cancelled") {
           const e = (out.steps as { error?: string | null }[]).find((x) => typeof x.error === "string" && x.error)?.error;
@@ -1235,6 +1250,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 </div>
               </div>
             </section>
+            {herVoice.ui.visible ? <HerVoiceControl ui={herVoice.ui} onChange={(x) => setDraft((d) => ({ ...d, herVoice: x }))} /> : null}
             {carouselOn ? (
               /* CB2 · the Carousel: her picture (one place), her face, the positions */
               <CarouselBlock c={carousel} herName={character?.name ?? null} hasHer={!!character} ready={carouselReady} onAdd={side.showLast} onOpen={openRef} onPickHer={() => charMenu.current?.open()} helper={tools.helper} />

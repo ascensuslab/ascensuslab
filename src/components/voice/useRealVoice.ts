@@ -93,6 +93,8 @@ export type SayAnswer = {
   seconds: number;
   created_at: string;
   warning?: string;
+  /** RV1c: the MP3's public https URL (R2 voice store), null on the local store */
+  publicUrl?: string | null;
 };
 export type SayInput = { characterId: string; voiceId: string; text: string; preset: RvPreset; place: string; engine: RvEngine; spoken: boolean };
 

@@ -30,7 +30,7 @@ const Tick = () => (
 );
 
 /** the Place menu: Auto, then every place under its group's label */
-function PlaceMenu({ places, value, onPick, disabled }: { places: readonly VoicePlace[]; value: string; onPick: (id: string) => void; disabled?: boolean }) {
+export function PlaceMenu({ places, value, onPick, disabled }: { places: readonly VoicePlace[]; value: string; onPick: (id: string) => void; disabled?: boolean }) {
   const btn = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const groups = useMemo(() => {

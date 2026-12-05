@@ -1,0 +1,145 @@
+"use client";
+
+// RV1c (2026-12-05, docs/VOICE.md "Her voice in the Studio"): "Use her voice" in the Video Studio — the control's data
+// and the line made before the video run.
+//   - shown only with `rv` on the account (AccountInfo.rv — no request at all for anyone else), a video model, her picked
+//     and ≥ 1 agency voice of hers (GET /api/trending/voices, once; the places: useVoiceGate's GET /api/voice/places);
+//   - the two lip-sync models read once (readModelInfo: their price per second for the Method menu, their fields for the
+//     pass — useVoicePass.ts);
+//   - prepare(): POST /api/voice/say (preset "video") → her line; no publicUrl (local voice store) → the inline message,
+//     no video run; then the video's inputs with her voice (lib/voice/herVoice.ts withHerVoice) and the stamp to record.
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useAccount } from "@/components/shell/AppShell";
+import { apiCall } from "@/lib/apiCall";
+import { orbFamiliesOf } from "@/components/voice/orbFamilies";
+import { sayLine, useVoiceGate } from "@/components/voice/useRealVoice";
+import { readModelInfo } from "@/lib/models/readInfo";
+import type { CatalogModel, FieldSpec } from "@/lib/models/types";
+import { readVoices, voicesForNames, type AgencyVoice } from "@/lib/trending/agencyVoices";
+import type { VoicePlace } from "@/lib/voice/places";
+import {
+  HER_VOICE_NEEDS_R2, HER_VOICE_START, LIPSYNC_ENGINES, takesAudio, withHerVoice,
+  type HerVoiceDraft, type HerVoiceStamp, type LipSyncEngine,
+} from "@/lib/voice/herVoice";
+
+/** the lip-sync models as read (null: not read yet / failed) */
+export type LipModels = Partial<Record<LipSyncEngine, CatalogModel>>;
+let lipRead: Promise<LipModels> | null = null;
+/** both lip-sync models, read once per page load (free: the catalog + its schema) */
+export function readLipModels(): Promise<LipModels> {
+  lipRead ??= Promise.all(LIPSYNC_ENGINES.map((e) => readModelInfo(e.model).then((a) => [e.id, a.model] as const).catch(() => null))).then((xs) => {
+    const out: LipModels = {};
+    for (const x of xs) if (x) out[x[0]] = x[1];
+    return out;
+  });
+  return lipRead;
+}
+/** a lip-sync model's price per second (the catalog's first row), or null */
+export const perSecondOf = (m: CatalogModel | undefined): number | null => {
+  const r = m?.price?.rows?.[0];
+  return r && typeof r.usd === "number" && r.usd > 0 ? r.usd : null;
+};
+
+export type HerVoiceUi = {
+  visible: boolean;
+  voice: AgencyVoice | null;
+  families: Record<string, string>;
+  places: readonly VoicePlace[];
+  lip: LipModels;
+  /** the model takes an audio input (Audio reference allowed) */
+  audioIn: boolean;
+  value: HerVoiceDraft;
+  /** her voice will be used on the next Generate */
+  active: boolean;
+  busy: boolean;
+  error: string | null;
+  warning: string | null;
+};
+
+export function useHerVoice(opts: {
+  video: boolean;
+  characterId: string | null;
+  agencyNames: readonly string[] | null;
+  fields: readonly FieldSpec[] | null;
+  draft: HerVoiceDraft | undefined;
+}) {
+  const rv = useAccount().rv === true;
+  const want = rv && opts.video && !!opts.characterId;
+  const listing = useAgencyVoicesWhen(want);
+  const mine = useMemo(() => (want && listing ? voicesForNames(listing, opts.agencyNames ?? []) : []), [want, listing, opts.agencyNames]);
+  const gate = useVoiceGate(want && mine.length > 0);
+  const visible = want && mine.length > 0 && gate?.allowed === true && !!opts.fields;
+  const [lip, setLip] = useState<LipModels>({});
+  useEffect(() => {
+    if (!visible) return;
+    let live = true;
+    void readLipModels().then((m) => live && setLip(m));
+    return () => {
+      live = false;
+    };
+  }, [visible]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [warning, setWarning] = useState<string | null>(null);
+  const value = opts.draft ?? HER_VOICE_START;
+  const audioIn = !!opts.fields && takesAudio(opts.fields);
+  const families = useMemo(() => (visible && listing ? orbFamiliesOf(listing.map((v) => v.voice_id)) : {}), [visible, listing]);
+  const active = visible && value.on && !!value.text.trim();
+  const ui: HerVoiceUi = { visible, voice: mine[0] ?? null, families, places: gate?.places ?? [], lip, audioIn, value, active, busy, error, warning };
+
+  /** her line, then the video's inputs with it; null = stop (the reason is shown in the control) */
+  const prepare = useCallback(
+    async (fields: readonly FieldSpec[], inputs: Record<string, unknown>): Promise<{ inputs: Record<string, unknown>; stamp: HerVoiceStamp } | null> => {
+      const voice = mine[0];
+      if (!opts.characterId || !voice) return null;
+      const method = value.method === "audioref" && takesAudio(fields) ? "audioref" : "lipsync";
+      setBusy(true);
+      setError(null);
+      setWarning(null);
+      try {
+        const r = await sayLine({ characterId: opts.characterId, voiceId: voice.voice_id, text: value.text.trim(), preset: "video", place: value.place, engine: "auto", spoken: value.spoken });
+        if (!r.publicUrl) {
+          setError(HER_VOICE_NEEDS_R2);
+          return null;
+        }
+        const w = withHerVoice(fields, inputs, { method, spoken: r.spoken, seconds: r.seconds, publicUrl: r.publicUrl });
+        if (!w.ok) {
+          setError(w.error);
+          return null;
+        }
+        if (w.cut) setWarning("Her line is longer than this model's longest video: its end will be cut.");
+        else if (r.warning) setWarning(r.warning);
+        return {
+          inputs: w.inputs,
+          stamp: { lineId: r.id, method, engine: method === "lipsync" ? value.engine : null, audioUrl: r.publicUrl, spoken: r.spoken, seconds: r.seconds },
+        };
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+        return null;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [mine, opts.characterId, value],
+  );
+  return { ui, prepare };
+}
+
+/** the agency's voice listing (GET /api/trending/voices, once per page load), asked only when `on` — never for anyone
+ *  off the RV gate. A failure = no voices: the control stays hidden. */
+let listingRead: Promise<AgencyVoice[]> | null = null;
+function useAgencyVoicesWhen(on: boolean): AgencyVoice[] | null {
+  const [got, setGot] = useState<AgencyVoice[] | null>(null);
+  useEffect(() => {
+    if (!on) return;
+    let live = true;
+    listingRead ??= apiCall<{ voices?: unknown }>("GET", "/api/trending/voices", undefined, "voices")
+      .then((r) => readVoices(r, () => {}))
+      .catch(() => []);
+    void listingRead.then((v) => live && setGot(v));
+    return () => {
+      live = false;
+    };
+  }, [on]);
+  return on ? got : null;
+}

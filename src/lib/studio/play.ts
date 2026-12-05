@@ -8,6 +8,7 @@ import { offeredSizeField, offeredSizeValue } from "@/lib/models/sizeClass";
 import { isOwnStorageUrl } from "@/lib/media";
 import { readOrigin, type Origin } from "@/lib/originals";
 import { normalizeTags } from "@/lib/studio/tags";
+import { readHerVoiceDraft, type HerVoiceDraft } from "@/lib/voice/herVoice";
 
 /** a picture (or a reference video) as the model gets it, with where it came from. `off` (UR1, the page's pictures
  *  only): kept in the page's pictures but left out of the try — not sent, not numbered, not in a run's stamp. `her`
@@ -37,6 +38,8 @@ export type StudioDraft = {
   tries: number;
   /** ST2: the prompt template picked (the prompt is its text, maybe edited) — null = none */
   template: StudioTemplateRef | null;
+  /** RV1c: "Use her voice" (lib/voice/herVoice.ts) — absent until the control is first touched */
+  herVoice?: HerVoiceDraft;
 };
 
 /** the run's stamp (params.studio): the page as it was for this try */
@@ -120,6 +123,7 @@ export function readDraft(v: unknown): StudioDraft {
   const settings: StudioDraft["settings"] = {};
   if (isObj(v.settings)) for (const [k, s] of Object.entries(v.settings)) settings[k] = readSettings(s);
   const tries = TRIES.includes(v.tries as (typeof TRIES)[number]) ? (v.tries as number) : 1;
+  const hv = readHerVoiceDraft(v.herVoice);
   return {
     v: 1,
     model: str(v.model) || DEFAULT_MODEL,
@@ -129,6 +133,7 @@ export function readDraft(v: unknown): StudioDraft {
     characterId: str(v.characterId) || null,
     tries,
     template: readTemplateRef(v.template),
+    ...(hv ? { herVoice: hv } : {}),
   };
 }
 
