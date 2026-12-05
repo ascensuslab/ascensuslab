@@ -57,7 +57,7 @@ export function CtMark({ mark, inline = false, variant }: { mark: CtTileMark | n
   };
   const glyph = (
     <span className="mk">
-      <BrandMark size={v === "tile" ? 11 : 12} />
+      <BrandMark size={12} />
       {mark.failed > 0 && <span className="dot" aria-hidden="true" />}
     </span>
   );
