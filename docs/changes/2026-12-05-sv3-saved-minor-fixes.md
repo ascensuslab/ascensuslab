@@ -12,3 +12,17 @@ Three defects from the Saved audit. No schema change, no route shape change. Gol
 
 Not verified here: a logged-in walk (no dev server), the real database (the golden runs in memory; the undo of A4 is
 application-level, so a crash between the write and the undo can still leave a loop — the tree then still draws it).
+
+## SV3b
+
+Golden: `npm run saved:golden` 295 (section (w), 7 new checks; section (l)'s meta words updated — the meta never says
+"outputs" now).
+
+| # | Defect | What the code did | Fix |
+|---|--------|-------------------|-----|
+| B7 | Counts: rows vs files | The tree's badges, All saved's and the meta count SAVES (a swap ×4 = one save, the documented row rule); the grid's Outputs heading, `{n} selected` and the Remove toast count TILES (four). The count line switched unit by itself: while pages were missing it took `output_total` (saves), once read the tiles — a folder of 61 reels and a swap ×4 + one picture read "61 reels · 2 outputs" under "Outputs · 5". The meta said "2 outputs in 1 folder" for those 5 tiles | `savedView.countTextOf`: the tiles shown once every output is read (even while reels page); until then "{n} saved outputs" (`countLine`'s `outputSaves`). `SAVED_COPY.meta` says "{n} saved" as soon as an output is in it; the tree's badges carry `SAVED_COPY.countTip` ("… an output with several pictures is one save"). No server change. Rule in SAVED.md |
+| B8 | An edit made from the Feed is not filed | LE1's rule (the edit is saved in the original's folder) ran only on the Saved tab: `Lightbox` took the folder from `LbSaved.inOf`, which the Feed does not pass (it would add the In: / Move to… / Remove rows), so a Feed edit of a saved output landed in All generations only. Nothing else is auto-filed anywhere (no generation, not "her folder") — that part of the label is not a defect | `LbSaved.editFolderOf` (filing only, no rows); the Feed passes `useSavedMarks.savedFolderOf` — the original's first folder by path (its saved tag's first; a folder just made named by `fresh`); `Lightbox`'s holder = `inOf ?? editFolderOf`. Rule written in SAVED.md |
+| C | The Feed's folder list read once per session | `FeedNext` and `useSavedFiles` (the Studio's saved tags) called `useSavedTree()`: the tree read on first use only | `useSavedTree({ fresh: true })` in both (the same `freshSavedTree` de-duplication — none while a read runs or within 2 s) |
+
+Not verified here: a logged-in walk (no dev server, no browser) — the Feed's edit filing and the tooltips are proven by
+pure checks and wiring checks only. With the original in several folders the edit goes to ONE (the first by path).

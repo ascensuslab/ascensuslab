@@ -347,8 +347,27 @@ a post, 1-based as the lightbox shows it" (that exact save; `#0` → a schema re
 items gain `picture` (n, 1-based; null = the whole post / a reel) and `pictures` (the post's count); `list_saved_folders`
 counts as the tree does. Before phase-bq a picture is refused in the pictures' words. No new tool.
 
+## What a number counts · an edit's folder · the folder list (SV3b, 2026-12-05)
+- **Two units, each said.** The tree (a folder's badge, All saved's) and the header's meta count **saves** — a reel, a
+  post, a picture, an output's ROW (a swap ×4 is one save); the meta says "{n} saved" as soon as an output is in it, and
+  each badge's tooltip says it (`SAVED_COPY.countTip`). The grid counts **the tiles shown** (a swap ×4 = four): the
+  count line, the Outputs heading, the set bar's `{n} selected` and its toasts. While pages are missing, the count line
+  takes the server's sizes; the outputs' size is a save count, so it reads "{n} saved outputs" until every output is
+  read (`savedView.countTextOf`). Unchanged: the picker's header and the Feed's `Save {n}` toast (rows / tiles of the
+  Feed's own selection), `Select all {n}` while pages are missing (the unread outputs counted as one tile each).
+- **An edit is filed where its original is (LE1), on every page.** Save as new in the lightbox's retouch makes a NEW
+  output; when the original sits in a Saved folder the edit is saved there too — the Saved tab's folder in view, the
+  Feed's first folder of the original by path (its saved tag's first; `useSavedMarks.savedFolderOf`,
+  `LbSaved.editFolderOf`). An original in no folder → the edit is not filed: **no output is ever filed on its own** —
+  not a generation, not an edit, not "her folder" (CF1 only makes and links the folder; Save starts on
+  `<her folder>/Generations` and the person picks). The edit carries the original's character, so its own Save starts
+  there too.
+- **The folder list is read fresh** on mount by the Saved page, every save picker, the Feed and the Studio's saved tags
+  (`useSavedTree({ fresh: true })` → `freshSavedTree`: no read while one runs or within 2 s of the last); a folder
+  made or renamed elsewhere shows on the next visit without a reload.
+
 ## Goldens
-`npm run saved:golden` (68; SO1 151 — section (l); PI1 189 — section (m); LT1 203 — section (n), the pages; SS3 208 — section (o), Generations; SV3a 288 — section (v): loops, moves onto duplicates, a gone character's folder) · `npm run mcp:saved-golden` (30; SO1 61 — section E; PI1 74 — section F) · `trending:ui-golden` (m), PI1 (q) · `trending:copy-golden` SV1, PI1 DM ·
+`npm run saved:golden` (68; SO1 151 — section (l); PI1 189 — section (m); LT1 203 — section (n), the pages; SS3 208 — section (o), Generations; SV3a 288 — section (v): loops, moves onto duplicates, a gone character's folder; SV3b 295 — section (w): what a number counts, an edit's folder, the Feed's fresh folder list) · `npm run mcp:saved-golden` (30; SO1 61 — section E; PI1 74 — section F) · `trending:ui-golden` (m), PI1 (q) · `trending:copy-golden` SV1, PI1 DM ·
 `studio:ui-golden` SV1 · `shell:golden` (the eight tabs, the phone switch).
 
 ## Not done / open

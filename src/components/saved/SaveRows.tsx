@@ -21,6 +21,9 @@ export type LbSaved = {
   onSaved?: (ids: string[], folder: { id: string; path: string }, added?: number) => void;
   /** the Saved tab: where the open reel sits in this view (null = not in this view) */
   inOf?: (itemId: string) => { folderId: string; path: string } | null;
+  /** SV3b (B8) the Feed: the Saved folder an output sits in (by its row id), for its edit's filing only (LE1) — no In: /
+   *  Move to… / Remove rows (those are `inOf`'s, the Saved tab's); null = in no folder */
+  editFolderOf?: (rowId: string) => { folderId: string; path: string } | null;
   /** the Saved tab: every save of the open item in this view, by the folder it leaves (SV1 audit: Move to… moves them
    *  all — absent = the `inOf` folder alone) */
   groupsOf?: (itemId: string) => { from: string; ids: string[]; outputs: string[] }[];

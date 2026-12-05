@@ -35,11 +35,18 @@ import { mediaFamilyOf, typeOfExt } from "@/lib/mediaTypes";
 // ── the words ──
 export const SAVED_COPY = {
   title: "Saved",
-  /** both kinds → "{n} saved in {m} folders"; one kind alone → that one ("12 reels in 3 folders", "2 outputs in 1 folder") */
+  /** "{n} saved in {m} folders" as soon as an output is in it — SV3b (B7): the tree counts SAVES (an output's save = its
+   *  row: a swap ×4 is ONE save, four tiles), so it never says "outputs"; reels alone → "12 reels in 3 folders" */
   meta: (reels: number, folders: number, outputs = 0) =>
-    `${reels > 0 && outputs > 0 ? `${(reels + outputs).toLocaleString("en-US")} saved` : outputs > 0 ? kindWords(outputs, "output") : kindWords(reels, "reel")} in ${folders.toLocaleString("en-US")} ${folders === 1 ? "folder" : "folders"}`,
-  /** the grid's count line — `{r} reels · {o} outputs`; one kind alone → that one */
-  countLine: (reels: number, outputs: number) => (reels > 0 && outputs > 0 ? `${kindWords(reels, "reel")} · ${kindWords(outputs, "output")}` : outputs > 0 ? kindWords(outputs, "output") : kindWords(reels, "reel")),
+    `${outputs > 0 ? `${(reels + outputs).toLocaleString("en-US")} saved` : kindWords(reels, "reel")} in ${folders.toLocaleString("en-US")} ${folders === 1 ? "folder" : "folders"}`,
+  /** the grid's count line — `{r} reels · {o} outputs`; one kind alone → that one. `outputSaves` (SV3b, B7) = the
+   *  outputs number counts saves, not the tiles shown (a list not all read yet) → "saved output(s)" */
+  countLine: (reels: number, outputs: number, outputSaves = false) => {
+    const o = kindWords(outputs, outputSaves ? "saved output" : "output");
+    return reels > 0 && outputs > 0 ? `${kindWords(reels, "reel")} · ${o}` : outputs > 0 ? o : kindWords(reels, "reel");
+  },
+  /** SV3b (B7): a folder's count (the tree's, All saved's) on hover — what it counts */
+  countTip: (n: number) => `${n.toLocaleString("en-US")} saved — an output with several pictures is one save`,
   /** the Outputs block's heading (`Outputs · {n}`) and the Type filter's third choice */
   outputsHead: "Outputs",
   typeOutputs: "Outputs",

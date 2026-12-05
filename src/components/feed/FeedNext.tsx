@@ -87,7 +87,7 @@ import { selectModeOn } from "@/lib/ui/useHold";
 import { PhoneSelBarFrame, SetBarFrame } from "@/components/trending/TrendingSelect";
 import { TR_COPY } from "@/components/trending/trendingModel";
 import { moveToTrash, useSavedTree } from "@/components/saved/useSaved";
-import { quickSaveHomeOf, savedInOf, useSavedMarks } from "@/components/feed/useSavedMarks";
+import { quickSaveHomeOf, savedFolderOf, savedInOf, useSavedMarks } from "@/components/feed/useSavedMarks";
 import SavePicker, { Glyph } from "@/components/saved/SavePicker";
 import { PhoneSetCompareButton, PhoneSetDownloadButton, PhoneSetSaveButton, SetCompareButton, SetDownloadButton, SetSaveButton } from "@/components/saved/SetButtons";
 import { savedHref, type LbSaved } from "@/components/saved/SaveRows";
@@ -335,7 +335,8 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   const itemOf = useCallback((key: string) => allRef.current.find((x) => x.key === key), []);
 
   // SV1: the saved marks of the finished rows here, named by the Saved tree (see the header)
-  const tree = useSavedTree();
+  // SV3b: read fresh on mount (a folder made or renamed elsewhere shows without a reload — freshSavedTree de-duplicates)
+  const tree = useSavedTree({ fresh: true });
   const markRows = useMemo(() => all.filter(selectableItem).map(rowIdOf), [all]);
   const { marks, refresh: refreshMarks, add: addMark } = useSavedMarks(markRows);
   // folders this page just saved into → their paths (until the tree's re-read names them)
@@ -478,6 +479,8 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
       savedNow(ids, folder);
       toast({ kind: "ok", title: SAVED_COPY.savedTo(folder.path) });
     },
+    // SV3b (B8): an edit of a saved output is filed in its folder (LE1's rule — the Saved tab's already); none → not filed
+    editFolderOf: (row) => savedFolderOf(row, marks, tree.folders, fresh),
   };
   // SV1: the quick Save — one output's row into a folder (the picker at the tile's button; Select mode not entered)
   const [quick, setQuick] = useState<{ row: string; at: DOMRect; home: string } | null>(null);

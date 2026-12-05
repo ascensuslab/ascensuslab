@@ -1,6 +1,6 @@
 // Saved — the views' pure parts (docs/SAVED.md). Client-safe; the goldens render from them.
 
-import { MAX_DEPTH, PATH_SHOWN, findByPath, flatTree, searchTree, splitPath, subtreeIds, type SavedFolderNode, type SavedFolderRow } from "@/lib/saved/model";
+import { MAX_DEPTH, PATH_SHOWN, SAVED_COPY, findByPath, flatTree, searchTree, splitPath, subtreeIds, type SavedFolderNode, type SavedFolderRow } from "@/lib/saved/model";
 
 /** `her` (CF1) = a character's folder (drawn with the person glyph, as the Library's) */
 export type PickerRow = { id: string; name: string; path: string; level: number; count: number; kids: boolean; open: boolean; already: boolean; disabled: boolean; her?: boolean };
@@ -152,4 +152,14 @@ export function moveGroupsOf(
 export function selectAllMissingOf(a: { filtering: boolean; entryTotal: number; entriesLoaded: number; outputTotal: number; outputsLoaded: number } | null): number {
   if (!a || a.filtering) return 0;
   return Math.max(0, a.entryTotal - a.entriesLoaded) + Math.max(0, a.outputTotal - a.outputsLoaded);
+}
+
+/** SV3b (B7): the grid's count line. The tiles shown count (a saved output = every picture its row shows: a swap ×4 is
+ *  four) — the Outputs heading's and the set bar's unit. While pages are missing (nothing filters) the server's sizes
+ *  stand in: the entries' are tiles (a reel, a post, a picture — one each), the outputs' are SAVES (rows), so once every
+ *  output is read the tiles are counted, and until then the number says "saved output(s)" (true, not a tile count). */
+export function countTextOf(a: { paged: boolean; entriesShown: number; tilesShown: number; entryTotal: number; outputTotal: number; outputsLoaded: number }): string {
+  if (!a.paged) return SAVED_COPY.countLine(a.entriesShown, a.tilesShown);
+  const allOutputs = a.outputsLoaded >= a.outputTotal;
+  return SAVED_COPY.countLine(a.entryTotal, allOutputs ? a.tilesShown : a.outputTotal, !allOutputs);
 }

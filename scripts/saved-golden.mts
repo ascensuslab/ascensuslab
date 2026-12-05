@@ -571,12 +571,12 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   const GONE_CHAR = "55555555-5555-4555-8555-555555555555";
 
   // the words
-  check("(l) the words: the meta (both kinds → 'saved'; one alone → that one), the count line, the Outputs heading, the set bar's toast, the row's tip", [
+  check("(l) the words: the meta (an output in it → 'saved' — SV3b B7: the tree counts saves; reels alone → reels), the count line, the Outputs heading, the set bar's toast, the row's tip", [
     M.SAVED_COPY.meta(12, 3), M.SAVED_COPY.meta(3, 2, 2), M.SAVED_COPY.meta(0, 1, 2), M.SAVED_COPY.meta(0, 1, 1),
     M.SAVED_COPY.countLine(2, 1), M.SAVED_COPY.countLine(0, 3), M.SAVED_COPY.countLine(1, 0), M.SAVED_COPY.countLine(0, 0),
     M.SAVED_COPY.outputsHead, M.SAVED_COPY.typeOutputs, M.SAVED_COPY.savedN(2, "Anna / best"), M.SAVED_COPY.saveToTipOutput,
   ], [
-    "12 reels in 3 folders", "5 saved in 2 folders", "2 outputs in 1 folder", "1 output in 1 folder",
+    "12 reels in 3 folders", "5 saved in 2 folders", "2 saved in 1 folder", "1 saved in 1 folder",
     "2 reels · 1 output", "3 outputs", "1 reel", "0 reels",
     "Outputs", "Outputs", "Saved 2 to Anna / best", "Save this output into one of your folders — a pointer, nothing is copied",
   ]);
@@ -2025,6 +2025,65 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   check("(v) A8 a later save for her (a dead id) is refused; her saves are still listed", [await refused(S.saveItems(db, U, other.id, [R], MIA)), (await S.listSaved(db, U, sub.id)).entries.map((e) => e.item.id)], [
     [400, M.SAVED_ERR.badCharacter], [R],
   ]);
+}
+
+// ── (w) SV3b (2026-12-05 — docs/changes/2026-12-05-sv3-saved-minor-fixes.md): B7 the counts say what they count, B8 an
+//    edit made from the Feed is filed in its original's folder, the Feed reads the folder list fresh ──────────────────
+{
+  const { readFileSync } = await import("node:fs");
+  // B7: a folder of 61 reels (one page = 60) and 2 saved outputs — a swap ×4 and a single picture: 5 tiles shown
+  check("(w) B7 the count line: every output read → the tiles shown (as the Outputs heading), even while reels page; outputs not all read → their saves, labelled; nothing paging → the tiles", [
+    V.countTextOf({ paged: true, entriesShown: 60, tilesShown: 5, entryTotal: 61, outputTotal: 2, outputsLoaded: 2 }),
+    V.countTextOf({ paged: true, entriesShown: 60, tilesShown: 240, entryTotal: 61, outputTotal: 75, outputsLoaded: 60 }),
+    V.countTextOf({ paged: true, entriesShown: 0, tilesShown: 240, entryTotal: 0, outputTotal: 75, outputsLoaded: 60 }),
+    V.countTextOf({ paged: false, entriesShown: 3, tilesShown: 5, entryTotal: 3, outputTotal: 2, outputsLoaded: 2 }),
+    V.countTextOf({ paged: true, entriesShown: 60, tilesShown: 1, entryTotal: 61, outputTotal: 1, outputsLoaded: 1 }),
+  ], ["61 reels · 5 outputs", "61 reels · 75 saved outputs", "75 saved outputs", "3 reels · 5 outputs", "61 reels · 1 output"]);
+  check("(w) B7 the words: the meta never says outputs (saves); a count's tooltip says what it counts", [M.SAVED_COPY.meta(0, 2, 3), M.SAVED_COPY.meta(4, 1, 1), M.SAVED_COPY.meta(4, 1), M.SAVED_COPY.countTip(1), M.SAVED_COPY.countTip(1200), M.SAVED_COPY.countLine(0, 2, true)], [
+    "3 saved in 2 folders", "5 saved in 1 folder", "4 reels in 1 folder", "1 saved — an output with several pictures is one save", "1,200 saved — an output with several pictures is one save", "2 saved outputs",
+  ]);
+  {
+    // the tree's numbers: a swap ×4 saved once is ONE save in its folder and in All saved, the tooltip naming the unit
+    const { createElement: h } = await import("react");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const TreeMod = await import("@/components/saved/SavedTree");
+    const SavedTree = (typeof TreeMod.default === "function" ? TreeMod.default : (TreeMod.default as unknown as { default: typeof TreeMod.default }).default);
+    const nodes = M.buildTree([{ id: "a", parent_id: null, name: "Anna", sort: 0, created_at: "" }], [{ folder_id: "a", item_id: null, generation_id: "g-swap4", media_index: -1 }]);
+    const noop = async () => null;
+    const html = renderToStaticMarkup(h(SavedTree, { tree: nodes, reels: 1, selected: null, open: new Set<string>(), onToggle: () => {}, onSelect: () => {}, onCreate: noop, onRename: noop, onMoveFolder: () => {}, onDelete: noop }));
+    const tip = M.SAVED_COPY.countTip(1);
+    check("(w) B7 the tree: a swap ×4 saved once counts 1 (a save) in its folder and in All saved, each badge's tooltip says so", [
+      nodes[0].total, (html.match(new RegExp(`<span class="k" title="${tip}">1</span>`, "g")) ?? []).length,
+    ], [1, 2]);
+  }
+  const page = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
+  check("(w) B7 the wiring: the page's count line is countTextOf over the tiles shown (outItems) and the loaded outputs", [
+    page.includes("countTextOf({ paged: hasMore && !filtering && !!data, entriesShown: shown.length, tilesShown: outItems.length,"), page.includes("SAVED_COPY.countLine(data.entry_total, data.output_total)"),
+  ], [true, false]);
+
+  // B8: the folder an edit of a Feed output is filed in — the first of the original's folders by path (its tag's first)
+  const SMx = (await import("@/components/feed/useSavedMarks")) as unknown as Record<string, unknown> & { default?: Record<string, unknown> };
+  const SM = (SMx.savedFolderOf ? SMx : SMx.default) as unknown as typeof import("@/components/feed/useSavedMarks");
+  type Node = import("@/lib/saved/model").SavedFolderNode;
+  const node = (id: string, name: string, path: string, children: Node[] = []): Node => ({ id, parent_id: null, name, sort: 0, character_id: null, level: 1, path, own: 0, total: 0, outputs: 0, children });
+  const ftree = [node("f1", "Aria", "Aria", [node("f2", "Generations", "Aria / Generations")]), node("f3", "Picks", "Picks")];
+  const marks = new Map([["r1", ["f3", "f2"]], ["r2", ["gone"]], ["r3", ["new"]], ["r4", []]]);
+  check("(w) B8 savedFolderOf: the original's first folder by path (its saved tag's first); a folder the tree lacks left out; one just made named by `fresh`; in none → null (nothing filed)", [
+    SM.savedFolderOf("r1", marks, ftree), SM.savedFolderOf("r2", marks, ftree), SM.savedFolderOf("r3", marks, ftree, new Map([["new", "Bella / Generations"]])), SM.savedFolderOf("r4", marks, ftree), SM.savedFolderOf("r5", marks, null),
+  ], [{ folderId: "f2", path: "Aria / Generations" }, null, { folderId: "new", path: "Bella / Generations" }, null, null]);
+  const feed = readFileSync("src/components/feed/FeedNext.tsx", "utf8");
+  const lb = readFileSync("src/components/lightbox/Lightbox.tsx", "utf8");
+  const lbSaved = feed.slice(feed.indexOf("const lbSaved: LbSaved = {"), feed.indexOf("// SV1: the quick Save"));
+  check("(w) B8 the wiring: the Feed's lightbox names the original's folder for the edit only (editFolderOf, no inOf — no In: / Move to… / Remove rows); the lightbox's Edit target takes it after the Saved tab's inOf", [
+    lbSaved.includes("editFolderOf: (row) => savedFolderOf(row, marks, tree.folders, fresh)"), lbSaved.includes("inOf"),
+    lb.includes("saved?.inOf?.(rowKey.toLowerCase()) ?? saved?.editFolderOf?.(rowKey.toLowerCase()) ?? null"),
+  ], [true, false, true]);
+
+  // the Feed's folder list: read fresh on mount, as the Saved page's (freshSavedTree's de-duplication: section (p))
+  const marksSrc = readFileSync("src/components/feed/useSavedMarks.ts", "utf8");
+  check("(w) the Feed's folder list: the Feed and the Studio's saved tags read the tree fresh (no plain useSavedTree() left in either)", [
+    feed.includes("useSavedTree({ fresh: true })"), /useSavedTree\(\)/.test(feed), marksSrc.includes("useSavedTree({ fresh: true })"), /useSavedTree\(\)/.test(marksSrc),
+  ], [true, false, true, false]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

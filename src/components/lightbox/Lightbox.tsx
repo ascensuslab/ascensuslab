@@ -479,7 +479,8 @@ export default function Lightbox({
   // folder the original sits in (the Saved tab's), the target — null = no Edit on this item
   const rowKey = item.key.split("#")[0];
   const shownUrl = item.reference ? refStageOf(item, origWanted).url : (hasRaw ? lbShownOf(item, rawOn) : item).url;
-  const holder = saved?.inOf?.(item.id) ?? (isUuid(rowKey) ? (saved?.inOf?.(rowKey.toLowerCase()) ?? null) : null);
+  // SV3b (B8): the Feed names its output's folder through `editFolderOf` (the Saved tab through `inOf`)
+  const holder = saved?.inOf?.(item.id) ?? (isUuid(rowKey) ? (saved?.inOf?.(rowKey.toLowerCase()) ?? saved?.editFolderOf?.(rowKey.toLowerCase()) ?? null) : null);
   const editTarget = gridOn ? null : editTargetOf(item, shownUrl, variant, holder ? { id: holder.folderId, path: holder.path } : null);
   const startEdit = () => {
     if (!editTarget) return;

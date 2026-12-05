@@ -42,7 +42,7 @@ import { TR_COLS, TR_COLS_DEFAULT, entryOfLbKey, lbItemsOfEntry, lbKeyOfEntry, r
 import { selectModeOn } from "@/lib/ui/useHold";
 import { LIST_MAX, LIST_PAGE, SAVED_COPY, appendSavedPage, entryIdOf, entryMedia, filterEntries, findNode, readSavedUrl, savedSearch, sortEntries, type SavedEntry, type SavedEntryFile, type SavedSort, type SavedUrl } from "@/lib/saved/model";
 import { pinnedOf } from "@/lib/saved/pinned";
-import { SV_AUDIT_COPY, ancestorsOf, moveDetailOf, moveGroupsOf, saveCharacterOf, selectAllMissingOf } from "@/components/saved/savedView";
+import { SV_AUDIT_COPY, ancestorsOf, countTextOf, moveDetailOf, moveGroupsOf, saveCharacterOf, selectAllMissingOf } from "@/components/saved/savedView";
 import SavedTree, { DRAG_TYPE } from "@/components/saved/SavedTree";
 import SavePicker, { Glyph, type PickerMode } from "@/components/saved/SavePicker";
 import type { LbSaved } from "@/components/saved/SaveRows";
@@ -843,7 +843,10 @@ export default function SavedPage() {
 
   // ── the controls ──
   // while pages are missing (and nothing filters) the whole set's counts; else what the view shows
-  const countText = !entries ? "" : hasMore && !filtering && data ? SAVED_COPY.countLine(data.entry_total, data.output_total) : SAVED_COPY.countLine(shown.length, outItems.length);
+  // SV3b (B7): the tiles shown; an outputs number still counting saves says so (savedView.countTextOf)
+  const countText = !entries
+    ? ""
+    : countTextOf({ paged: hasMore && !filtering && !!data, entriesShown: shown.length, tilesShown: outItems.length, entryTotal: data?.entry_total ?? 0, outputTotal: data?.output_total ?? 0, outputsLoaded: (outputs ?? []).length });
   const meta = tree.folders ? SAVED_COPY.meta(tree.reels, tree.folderCount, tree.outputs) : "";
   const sortDrop = (
     <Drop label={SORT_LABEL[url.sort]} chosen={url.sort !== "saved"} title={SAVED_COPY.sort} control="sort">
