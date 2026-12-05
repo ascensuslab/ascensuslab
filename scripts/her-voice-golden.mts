@@ -9,6 +9,7 @@ import {
   HER_VOICE_AUDIOREF_LINE, HER_VOICE_LIPSYNC_LINE, HER_VOICE_START, LIPSYNC_ENGINES, VOICE_PASS_PAGE, audioFieldOf, herVoicePromptLine,
   lipSyncInputsOf, lipSyncModelOf, nativeAudioFieldOf, pickDuration, readHerVoiceDraft, readHerVoiceStamp, takesAudio, voiceOfStamp,
   voicePassStampOf, voicePublicUrl, withHerVoice, type HerVoiceStamp,
+  HER_VOICE_S_PER_CHAR_AS_TYPED, HER_VOICE_S_PER_CHAR_REWRITTEN, herVoicePriceOf, herVoicePriceText, lineSecondsGuess, methodFor,
 } from "@/lib/voice/herVoice";
 import { readDraft } from "@/lib/studio/play";
 
@@ -94,6 +95,35 @@ eq("draft: junk → defaults", readHerVoiceDraft({ method: "x", engine: 3 }), { 
 eq("public URL: r2 → base/key, local → null", [voicePublicUrl("r2", "https://storage.ascensuslab.com/", "generations/u/voice/a.mp3"), voicePublicUrl("local", "https://storage.ascensuslab.com", "k")], ["https://storage.ascensuslab.com/generations/u/voice/a.mp3", null]);
 const say = readFileSync("src/app/api/voice/say/route.ts", "utf8");
 eq("say route answers publicUrl from the store mode", /publicUrl: voicePublicUrl\(mode,/.test(say), true);
+
+// ── Generate's price with her voice (price fix 2026-12-05: the button said $0.20, the try cost $0.51) ──
+const WAN3 = fieldsOf("alibaba-wan-3.0-image-to-video");
+const money = (usd: number) => `$${usd < 1 ? usd.toFixed(3).replace(/0$/, "") : usd.toFixed(2)}`; // = play/shared.tsx money
+const T77 = "x".repeat(77);
+eq("line guess: constants 0.12 rewritten / 0.09 as typed", [HER_VOICE_S_PER_CHAR_REWRITTEN, HER_VOICE_S_PER_CHAR_AS_TYPED], [0.12, 0.09]);
+eq("line guess: 77 chars rewritten → 9.24 s, as typed → 6.93 s, empty → 0", [lineSecondsGuess(T77, true), lineSecondsGuess(T77, false), lineSecondsGuess("   ", true)], [9.24, 6.93, 0]);
+eq("method: Imitation only with an audio input", [methodFor("audioref", WAN3), methodFor("audioref", SD25), methodFor("lipsync", SD25)], ["lipsync", "audioref", "lipsync"]);
+const wanBase = { prompt: "She waves", duration: 5, audio: true };
+const est = herVoicePriceOf(WAN3, wanBase, { method: "lipsync", text: T77, spoken: true, line: null, lipPerSecond: 0.013 });
+eq("prod case, guessed: 77 × 0.12 = 9.24 s → 10 s video, audio off, VEED 9.24 × 0.013", est && [est.lineSeconds, est.exact, est.videoSeconds, est.inputs.duration, est.inputs.audio, est.cut, est.lipUsd], [9.24, false, 10, 10, false, false, 0.1201]);
+eq("prod case, guessed: the priced inputs = withHerVoice's", est?.inputs, (withHerVoice(WAN3, wanBase, { method: "lipsync", spoken: T77, seconds: 9.24, publicUrl: "" }) as { inputs: unknown }).inputs);
+const real = herVoicePriceOf(WAN3, wanBase, { method: "lipsync", text: T77, spoken: true, line: { seconds: 8.57, spoken: "her line", publicUrl: URL }, lipPerSecond: 0.013 });
+eq("prod case, reused line 8.57 s → 10 s video + 8.57 × 0.013 = $0.1114", real && [real.lineSeconds, real.exact, real.videoSeconds, real.lipUsd], [8.57, true, 10, 0.1114]);
+eq("prod case, guessed: label and tooltip", est && herVoicePriceText(est, 0.4, "VEED", money), {
+  perTry: 0.5201, approx: true,
+  tip: "≈ $0.52 a try: video $0.40 (10 s for her line of about 9.2 s) + her voice $0.12 (VEED). The final price follows her line's real length. On your Atlas key.",
+});
+eq("prod case, reused line: label and tooltip (no about)", real && herVoicePriceText(real, 0.4, "VEED", money), {
+  perTry: 0.5114, approx: false,
+  tip: "≈ $0.511 a try: video $0.40 (10 s for her line of 8.6 s) + her voice $0.111 (VEED). On your Atlas key.",
+});
+const noLip = herVoicePriceOf(WAN3, wanBase, { method: "lipsync", text: T77, spoken: true, line: null, lipPerSecond: null });
+eq("lip-sync price not loaded: video only, the pass said extra", noLip && herVoicePriceText(noLip, 0.4, "VEED", money).tip, "≈ $0.40 a try: video $0.40 (10 s for her line of about 9.2 s); her voice's lip-sync pass (VEED) is extra. The final price follows her line's real length. On your Atlas key.");
+eq("video price not read yet → no total", noLip && herVoicePriceText(noLip, null, "VEED", money).perTry, null);
+eq("Smart duration (-1) → the length Generate sends (10)", herVoicePriceOf(WAN3, { ...wanBase, duration: -1 }, { method: "lipsync", text: T77, spoken: true, line: null, lipPerSecond: 0.013 })?.videoSeconds, 10);
+const imit = herVoicePriceOf(SD25, base, { method: "audioref", text: "Hi babe", spoken: false, line: null, lipPerSecond: 0.013 });
+eq("Imitation: no lip-sync pass, native audio kept", imit && [imit.method, imit.lipUsd, imit.inputs.generate_audio, imit.videoSeconds], ["audioref", null, true, 4]);
+eq("no text → her voice adds nothing", herVoicePriceOf(WAN3, wanBase, { method: "lipsync", text: " ", spoken: true, line: null, lipPerSecond: 0.013 }), null);
 
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");
 process.exit(fail ? 1 : 0);

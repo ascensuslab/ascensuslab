@@ -158,3 +158,75 @@ export const voicePublicUrl = (mode: "local" | "r2", publicBase: string, key: st
   mode === "r2" && /^https:\/\//.test(publicBase) ? `${publicBase.replace(/\/+$/, "")}/${key}` : null;
 
 export const HER_VOICE_NEEDS_R2 = "Her voice in a video needs the R2 voice store (VOICE_STORE=r2)";
+
+// ── the price Generate shows (RV1c price fix, 2026-12-05 — docs/changes/2026-12-05-her-voice-price.md) ──
+/** the method Generate really uses: Imitation only on a model with an audio input, else Real voice (lip-sync) */
+export const methodFor = (method: HerVoiceMethod, fields: readonly FieldSpec[]): HerVoiceMethod => (method === "audioref" && takesAudio(fields) ? "audioref" : "lipsync");
+
+/** seconds of her line per typed character, before the line exists. Measured 2026-12-05 (typed chars → seconds of the
+ *  line made): Rewrite out loud on 77 → 8.57, 81 → 9.48 (≈ 0.111-0.117 s a char); as typed 66 → 4.44, 62 → 4.99,
+ *  77 → 7.16 / 5.85 / 6.74 / 6.40 / 6.58 (≈ 0.067-0.093 s a char). Both sit at the high end on purpose: the price shown
+ *  is never under-told. */
+export const HER_VOICE_S_PER_CHAR_REWRITTEN = 0.12;
+export const HER_VOICE_S_PER_CHAR_AS_TYPED = 0.09;
+/** her line's length guessed from the typed text (0 = no text) */
+export function lineSecondsGuess(text: string, spoken: boolean): number {
+  const n = text.trim().length;
+  return n ? Math.round(n * (spoken ? HER_VOICE_S_PER_CHAR_REWRITTEN : HER_VOICE_S_PER_CHAR_AS_TYPED) * 100) / 100 : 0;
+}
+
+/** what her voice does to a try's price, before the run: the video's inputs to price (withHerVoice — the very
+ *  inputs Generate sends, so the raised duration and the native audio off), her line's length (exact when the line
+ *  Generate would reuse exists), the video's length, and the lip-sync pass (method lipsync: the engine's price per
+ *  second × her line's seconds — the pass cuts the video to her line; null = its price is not known yet). */
+export type HerVoicePrice = {
+  inputs: Record<string, unknown>;
+  method: HerVoiceMethod;
+  lineSeconds: number;
+  exact: boolean;
+  videoSeconds: number | null;
+  cut: boolean;
+  lipUsd: number | null;
+};
+/** null: no text (her voice adds nothing) or the video run would be refused (Generate shows why) */
+export function herVoicePriceOf(
+  fields: readonly FieldSpec[],
+  inputs: Record<string, unknown>,
+  o: { method: HerVoiceMethod; text: string; spoken: boolean; line: { seconds: number; spoken: string; publicUrl: string } | null; lipPerSecond: number | null },
+): HerVoicePrice | null {
+  if (!o.text.trim()) return null;
+  const method = methodFor(o.method, fields);
+  const exact = !!o.line && o.line.seconds > 0;
+  const lineSeconds = exact ? o.line!.seconds : lineSecondsGuess(o.text, o.spoken);
+  const w = withHerVoice(fields, inputs, { method, spoken: o.line?.spoken ?? o.text.trim(), seconds: lineSeconds, publicUrl: o.line?.publicUrl ?? "" });
+  if (!w.ok) return null;
+  const dur = durationFieldOf(fields);
+  const v = dur ? Number(w.inputs[dur.name]) : NaN;
+  return {
+    inputs: w.inputs,
+    method,
+    lineSeconds,
+    exact,
+    videoSeconds: Number.isFinite(v) && v > 0 ? v : null,
+    cut: w.cut,
+    lipUsd: method === "lipsync" && o.lipPerSecond !== null && o.lipPerSecond > 0 ? Math.round(o.lipPerSecond * lineSeconds * 10000) / 10000 : null,
+  };
+}
+
+/** Generate's price with her voice: the total a try (null: the video's price is not read yet), "≈" while her line's
+ *  length is a guess, and the tooltip that breaks it down. `money` = the Studio's formatter. */
+export function herVoicePriceText(p: HerVoicePrice, videoUsd: number | null, engineLabel: string, money: (usd: number) => string): { perTry: number | null; approx: boolean; tip: string } {
+  if (videoUsd === null) return { perTry: null, approx: !p.exact, tip: "On your Atlas key" };
+  const perTry = Math.round((videoUsd + (p.lipUsd ?? 0)) * 10000) / 10000;
+  const about = p.exact ? "" : "about ";
+  const s = (n: number) => `${Math.round(n * 10) / 10} s`;
+  const len = p.videoSeconds === null ? `for her line of ${about}${s(p.lineSeconds)}` : p.cut ? `${s(p.videoSeconds)}, its longest: her line of ${about}${s(p.lineSeconds)} is cut` : `${s(p.videoSeconds)} for her line of ${about}${s(p.lineSeconds)}`;
+  const parts = [`video ${money(videoUsd)} (${len})`];
+  let extra = "";
+  if (p.method === "lipsync") {
+    if (p.lipUsd !== null) parts.push(`her voice ${money(p.lipUsd)} (${engineLabel})`);
+    else extra = `; her voice's lip-sync pass (${engineLabel}) is extra`;
+  }
+  const tail = p.exact ? "" : " The final price follows her line's real length.";
+  return { perTry, approx: !p.exact, tip: `≈ ${money(perTry)} a try: ${parts.join(" + ")}${extra}.${tail} On your Atlas key.` };
+}

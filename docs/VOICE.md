@@ -108,4 +108,7 @@ room echo (the mixer has no takes) — `GET /api/voice/places` says `ready: fals
   (output audio = her line, correlation 0.999), cuts the video to her line's length and re-encodes it (≈ 2.3 Mb/s, same
   size and fps), $0.084 for 6.4 s. Audio reference does NOT replay her line (correlation −0.08): an imitation by the model.
   Sync v3 not run yet. Details: the change note.
+- **Generate's price** counts her voice (`herVoicePriceOf` / `herVoicePriceText`): the video priced at the duration Generate sends
+  with her line (`withHerVoice`), + the lip-sync pass (engine $/s × her line's seconds). Her line's length = the reused line's
+  exact seconds, else typed chars × 0.12 s (Rewrite out loud) / 0.09 s, marked "≈". `docs/changes/2026-12-05-her-voice-price.md`.
 - Golden: `npm run voice:her-golden`.

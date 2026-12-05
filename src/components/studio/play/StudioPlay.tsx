@@ -59,11 +59,11 @@ import type { RunView } from "@/lib/workflows/types";
 import { modelDefinition } from "@/lib/workflows/oneStep";
 import { useAmbient } from "@/components/shell/Ambient";
 // RV1c: "Use her voice" (the RV gate only)
-import { useHerVoice } from "./herVoice/useHerVoice";
+import { perSecondOf, useHerVoice } from "./herVoice/useHerVoice";
 import HerVoiceControl from "./herVoice/HerVoiceControl";
 import { useVoicePass } from "./herVoice/useVoicePass";
 import { useAccount } from "@/components/shell/AppShell";
-import type { HerVoiceStamp } from "@/lib/voice/herVoice";
+import { LIPSYNC_ENGINES, herVoicePriceOf, herVoicePriceText, type HerVoiceStamp } from "@/lib/voice/herVoice";
 import { openProviderKeyDialog } from "@/components/shell/KeyMeta";
 import { InputsPickerProvider } from "./swap/InputsRow";
 import { toast } from "@/components/ui/feedback";
@@ -606,8 +606,14 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const sentPrompt = model && draft ? toModelPrompt(draft.prompt, model.id, kind) : "";
   const built = model && draft ? buildStudioInputs(model.fields, sentPrompt, sent.settings, media) : null;
 
+  // RV1c price fix (2026-12-05): her voice on → the price is read off the inputs Generate will send WITH her line
+  // (withHerVoice: the longer video, the native audio off), plus the lip-sync pass (lib/voice/herVoice.ts herVoicePriceOf)
+  const hv = herVoice.ui.value;
+  const herPrice = herVoice.ui.active && built?.ok && model
+    ? herVoicePriceOf(model.fields, built.inputs, { method: hv.method, text: hv.text, spoken: hv.spoken, line: herVoice.ui.reused, lipPerSecond: perSecondOf(herVoice.ui.lip[hv.engine]) })
+    : null;
   // the price of one try, read again a moment after the inputs change (free)
-  const builtKey = built?.ok && model && !dur.waiting ? JSON.stringify({ model: model.id, inputs: built.inputs }) : "";
+  const builtKey = built?.ok && model && !dur.waiting ? JSON.stringify({ model: model.id, inputs: herPrice ? herPrice.inputs : built.inputs }) : "";
   useEffect(() => {
     if (!builtKey) {
       queueMicrotask(() => setEstimate(null));
@@ -1220,10 +1226,12 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const tagRefs = pics.flatMap((p, i) => (tagList[i] ? [{ tag: tagList[i], url: p.url, kind: p.kind, ...(p.poster ? { poster: p.poster } : {}) }] : []));
   /** a kind the model never takes: greyed with the reason */
   const refusedPic = (p: StudioPic) => (p.kind === "video" && !takes.video ? `${model?.name ?? "This model"} takes no reels` : !takes.any ? `${model?.name ?? "This model"} takes no pictures` : null);
-  const perTry = estimate;
+  // her voice: the video at the length Generate sends (never Smart) + the lip-sync pass; "≈" while her line is a guess
+  const herText = herPrice ? herVoicePriceText(herPrice, estimate, (LIPSYNC_ENGINES.find((e) => e.id === hv.engine) ?? LIPSYNC_ENGINES[0]).label, money) : null;
+  const perTry = herText ? herText.perTry : estimate;
   const total = perTry !== null ? perTry * draft.tries : null;
   // Smart duration: the model picks the length, so the estimate is the most a try can cost
-  const upTo = Number(formValues.duration) === SMART_DURATION ? "≤ " : "";
+  const upTo = herText ? (herText.approx ? "≈ " : "") : Number(formValues.duration) === SMART_DURATION ? "≤ " : "";
   const twin = wanTwin(draft.model);
 
   return (
@@ -1440,7 +1448,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 <Seg label="Tries per press" value={String(draft.tries)} options={TRIES.map((n) => ({ value: String(n), label: String(n) }))} onPick={(x) => setDraft((d) => ({ ...d, tries: Number(x) }))} />
               </span>
               <span className="sp" />
-              <button type="button" className="bp-gen" onClick={() => void generate()} disabled={!model} title={perTry !== null ? `${upTo || "≈ "}${money(perTry)} a try${upTo ? " (Smart length: at most this)" : ""}, on your Atlas key` : "On your Atlas key"}>
+              <button type="button" className="bp-gen" onClick={() => void generate()} disabled={!model} title={herText ? herText.tip : perTry !== null ? `${upTo || "≈ "}${money(perTry)} a try${upTo ? " (Smart length: at most this)" : ""}, on your Atlas key` : "On your Atlas key"}>
                 {Icon.spark(14)}
                 Generate
                 {total !== null ? <span className="pr">{upTo}{money(total)}</span> : null}
