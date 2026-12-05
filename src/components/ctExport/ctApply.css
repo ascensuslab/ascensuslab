@@ -1,0 +1,23 @@
+/* CT10 (2026-12-05) — `/o/<labId>?ne=1`: one output and "Apply Native Export" (CtApplyNative). A centred card: the
+   picture / video on the left (on top on a phone), its name, the character, the CT's rows, the button and two links. */
+.ct-apply{display:flex;justify-content:center;padding:32px 16px;box-sizing:border-box;color:var(--m-ink);font-family:var(--font-ui)}
+.ct-apply-card{display:flex;gap:20px;width:100%;max-width:760px;padding:16px;box-sizing:border-box;border-radius:10px;
+  box-shadow:inset 0 0 0 1px var(--m-edge)}
+.ct-apply-media{flex:0 0 300px;max-width:300px;border-radius:6px;overflow:hidden;background:#0f0f11;display:flex;align-items:center;justify-content:center}
+.ct-apply-media img,.ct-apply-media video{display:block;width:100%;max-height:480px;object-fit:contain}
+.ct-apply-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px}
+.ct-apply-name{margin:0;font-size:15px;font-weight:600;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ct-apply-who{font-size:12.5px;color:var(--m-mute)}
+.ct-apply-note{margin:0;font-size:12.5px;color:var(--m-mute)}
+.ct-apply-rows{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:4px 0 0;font-size:12.5px}
+.ct-apply-rows dt{color:var(--m-mute)}
+.ct-apply-rows dd{margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ct-apply-act{margin-top:6px}
+.ct-apply-links{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12.5px}
+.ct-apply-links a{color:var(--m-ink);text-decoration:underline;text-underline-offset:2px}
+.ct-apply-links a:hover{color:var(--m-mute)}
+@media (max-width:640px){
+  .ct-apply{padding:16px 10px}
+  .ct-apply-card{flex-direction:column}
+  .ct-apply-media{flex:none;max-width:none}
+}

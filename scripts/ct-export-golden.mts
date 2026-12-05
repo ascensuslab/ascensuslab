@@ -11,6 +11,8 @@
 //   (p) CT8: the relay's own key (CT_EXPORT_API_KEY, else TRENDING_API_KEY), relay_refused wherever a CRM answer is read,
 //       the CT's https link (openUrl) kept, carried, dropped off `done`, and shown in the details
 //   (r) CT9: `/o/<labId>` — the id (raw or %3A), where a row lives, the History path of the output
+//   (s) CT10: Native Export applied to a file already in the CT — the status's nativeExport / replaceError, the replace
+//       skip rule (server and client), the worker's re-export on a done card, the watch's verdict, the page's button, ?ne=1
 import {
   characterChoiceOf,
   ctModelOnList,
@@ -37,8 +39,13 @@ import { byOfPerson, ctAccountGate, ctAccountIds, ctAccountLock, ctAllowed, ctMo
 import { CT_ERROR_WORDS } from "@/lib/ctExport/model";
 import { CT_POLL_MS, CT_SLOW_POLL_MS, CT_UI_COPY, ctPollDelayOf, mergeCtState } from "@/lib/ctExport/ui";
 import { gateOfAnswer } from "@/components/ctExport/api";
+import type { CtStatusItemResult as CtStatusItemResultT } from "@/lib/ctExport/model";
 import { appEventOf, OP_HEADER } from "@/lib/accountEvents";
 import { APP_WORDS } from "@/lib/activityWords";
+import { nativeSkipOf } from "@/lib/ctExport/model";
+import { nativePendingAsked, nativePendingOf } from "@/lib/ctExport/server";
+import { CT_REPLACE_GRACE, ctApplyViewOf, ctNativeLineOf, ctReplaceable, ctReplaceAskOf, ctReplacing, replaceOutcomeOf } from "@/lib/ctExport/ui";
+import { applyPathOf, openModeOf } from "@/lib/ctExport/open";
 import { LAB_ORIGIN, barOutputPathOf, batchPathOf, fileOfRow, openPathOf, openWhereOf, readOpenLabId, runOutputPathOf, type OpenRow } from "@/lib/ctExport/open";
 import { buildModel, type RunRowLite } from "@/components/runs/runModel";
 
@@ -634,6 +641,166 @@ eq("l a character's name", [nameOfCharacter(ISA, [isa]), nameOfCharacter(ANNA, [
   eq("r5 a Studio carousel's slide: the entry (its first slide's id) + the lightbox on p-NNN", [barOutputPathOf(slides, `${S}/s3.png`), barOutputPathOf(slides, `${S}/s1.png`)], [`/history?run=${G1}&item=p-003`, `/history?run=${G1}&item=p-001`]);
   eq("r5 a file History does not show → the entry; nothing → null", [barOutputPathOf(slides, `${S}/gone.png`), barOutputPathOf([], `${S}/s1.png`)], [`/history?run=${G1}`, null]);
   eq("r6 an old Bulk batch's row → the batch in History's list", batchPathOf(G5), `/history?run=${G5}`);
+}
+
+// ── (s) CT10 · Native Export applied to a file already in the Content Tracker ──────────────────────────────────────
+{
+  const L1 = labIdOf(G1, 0);
+  const L3 = labIdOf(G3, 0);
+  // the parser: nativeExport (a boolean only) and replaceError kept
+  eq("s1 status keeps nativeExport true / false, drops a non-boolean, keeps replaceError", statusResultsOf([L1, L3, "x:0", "y:0"], {
+    ok: true,
+    items: { [L1]: { state: "done", nativeExport: true }, [L3]: { state: "done", nativeExport: false, replaceError: "native_import_failed" }, "x:0": { state: "done", nativeExport: null }, "y:0": { state: "done", nativeExport: "yes" } },
+  }), [
+    { labId: L1, ok: true, state: "done", nativeExport: true },
+    { labId: L3, ok: true, state: "done", nativeExport: false, replaceError: "native_import_failed" },
+    { labId: "x:0", ok: true, state: "done" },
+    { labId: "y:0", ok: true, state: "done" },
+  ]);
+  // the server's skip rule (the native path's pre-check)
+  const st = (state: "queued" | "running" | "done" | "failed", nativeExport?: boolean | null) => ({ state, nativeExport });
+  eq("s2 without replace: done / queued / running skipped, failed not (as before)", [st("done"), st("done", false), st("done", true), st("queued"), st("running"), st("failed")].map((r) => nativeSkipOf(r)), [true, true, true, true, true, false]);
+  eq("s2 with replace: a done card not Native Export (false / unknown) goes; Native Export / moving still skipped", [st("done"), st("done", false), st("done", null), st("done", true), st("queued", false), st("running"), st("failed")].map((r) => nativeSkipOf(r, true)), [false, false, false, true, true, true, false]);
+  // the body: replace only with Native Export on (a dry check ignores it)
+  const NE = { enabled: true, country: "fr", city: "paris", device: "iphone17pro", platform: "original", advanced: false, selfOverlay: false, removeAudio: false };
+  const it = [{ generation_id: G1, media_index: 0 }];
+  const b1 = readExportBody({ items: it, native_export: NE, replace: true });
+  const b2 = readExportBody({ items: it, replace: true });
+  const b3 = readExportBody({ items: it, native_export: { ...NE, enabled: false }, replace: true });
+  const b4 = readExportBody({ items: it, replace: true, dry: true });
+  const b5 = readExportBody({ items: it, native_export: NE });
+  eq("s3 body: replace with Native Export on → kept; without it → refused; a dry check → ignored; absent → absent", [
+    "ok" in b1 && b1.ok.replace === true,
+    "error" in b2,
+    "error" in b3,
+    "ok" in b4 && b4.ok.replace === undefined,
+    "ok" in b5 && !("replace" in b5.ok),
+  ], [true, true, true, true, true]);
+  // exportOutputs: a done card not Native Export is enqueued only on a replace send
+  const run = async (replace: boolean | undefined, items: Record<string, unknown>) => {
+    const db = memDb();
+    const enq: string[] = [];
+    const crm = fakeCrm((b) => (b.action === "status" ? { status: 200, data: { ok: true, items } } : b.action === "models" ? { status: 200, data: { ok: true, models: ["Anna Lush", "Isa"] } } : { status: 202, data: { ok: true, state: "queued" } }));
+    const res = await exportOutputs(db, crm.call, ACC, [{ generation_id: G1, media_index: 0 }, { generation_id: G3, media_index: 0, character_id: ANNA }], {
+      ownUrl: own,
+      nativeExport: { ...NE, country: "fr" as const, device: "iphone17pro" as const, platform: "original" as const },
+      ...(replace !== undefined ? { replace } : {}),
+      enqueueNativeExport: async (p) => {
+        enq.push(p.labId);
+        return { ok: true, runId: "run_s" };
+      },
+    });
+    return { res: res.map((r) => [r.ok, r.state, !!r.already]), enq, imports: crm.calls.filter((c) => c.body.action === "import").length, body: crm.calls.find((c) => c.body.action === "status")?.body };
+  };
+  const doneNot = { [L1]: { state: "done", model: "Isa", nativeExport: false }, [L3]: { state: "done", model: "Anna Lush", nativeExport: true } };
+  const r0 = await run(undefined, doneNot);
+  eq("s4 no replace: both done → already, nothing enqueued (as before)", [r0.res, r0.enq], [[[true, "done", true], [true, "done", true]], []]);
+  const r1 = await run(true, doneNot);
+  eq("s4 replace: the card not Native Export enqueued (queued), the Native Export one already; no import from the Lab", [r1.res, r1.enq, r1.imports], [[[true, "queued", false], [true, "done", true]], [L1], 0]);
+  eq("s4 replace: the status call's body is the same as without (nothing new sent to the CT)", JSON.stringify(r1.body) === JSON.stringify(r0.body), true);
+  const r2 = await run(true, { [L1]: { state: "running", nativeExport: false }, [L3]: { state: "done" } });
+  eq("s4 replace: running still skipped, an unknown (older) card goes", [r2.res, r2.enq], [[[true, "running", true], [true, "queued", false]], [L3]]);
+  // statusOfOutputs: the worker's run on a done card not Native Export → nativePending (its state stays done)
+  {
+    const db = memDb();
+    const crm = fakeCrm(() => ({ status: 200, data: { ok: true, items: { [L1]: { state: "done", model: "Isa", nativeExport: false }, [L3]: { state: "done", nativeExport: true } } } }));
+    let asked: readonly string[] = [];
+    const s = await statusOfOutputs(db, crm.call, ACC, [{ generation_id: G1, media_index: 0 }, { generation_id: G3, media_index: 0 }], {
+      pendingNativeStatus: async (_a, ids) => {
+        asked = ids;
+        return new Map([
+          [L1, { labId: L1, ok: true, state: "running" as const }],
+          [L3, { labId: L3, ok: true, state: "queued" as const }],
+        ]);
+      },
+    });
+    eq("s5 status: only the done card not Native Export is looked up; it gets nativePending, its state stays done", [asked, s.ok && s.items.map((x) => [x.state, x.nativePending ?? null])], [[L1], [["done", "running"], ["done", null]]]);
+  }
+  eq("s5 nativePendingOf: queued / running / failed added; a card with replaceError or Native Export, or no run state → nothing", [
+    nativePendingOf({ labId: L1, ok: true, state: "done" }, { state: "failed" })?.nativePending,
+    nativePendingOf({ labId: L1, ok: true, state: "done", replaceError: "x" }, { state: "running" }),
+    nativePendingOf({ labId: L1, ok: true, state: "done", nativeExport: true }, { state: "running" }),
+    nativePendingOf({ labId: L1, ok: true, state: "queued" }, { state: "running" }),
+    nativePendingOf({ labId: L1, ok: true, state: "done" }, { state: "done" }),
+    nativePendingAsked(undefined),
+  ], ["failed", null, null, null, null, false]);
+  // the client: what a replace send counts
+  eq("s6 ctReplaceable / ctReplacing", [
+    ctReplaceable({ state: "done" }), ctReplaceable({ state: "done", nativeExport: false }), ctReplaceable({ state: "done", nativeExport: true }), ctReplaceable({ state: "queued" }), ctReplaceable(null),
+    ctReplacing({ nativePending: "queued" }), ctReplacing({ nativePending: "running" }), ctReplacing({ nativePending: "failed" }), ctReplacing(undefined),
+  ], [true, true, false, false, false, true, true, false, false]);
+  eq("s6 the replace question: one card (its CT model), several, already Native Export, on its way", [
+    ctReplaceAskOf([{ inCt: true, replaceable: true, name: "Isa" }]),
+    ctReplaceAskOf([{ inCt: true, replaceable: true, name: "Isa" }, { inCt: true, replaceable: true }]),
+    ctReplaceAskOf([{ inCt: true, replaceable: false }]),
+    ctReplaceAskOf([{ inCt: true, replaceable: true, moving: true }, { inCt: true }]),
+    ctReplaceAskOf([]),
+  ], [
+    { kind: "ask", ask: { title: "Apply Native Export?", body: "The file of this card in Isa's Content Tracker is replaced by the Native Export version. The card keeps its place and its marks.", send: "Apply Native Export" } },
+    { kind: "ask", ask: { title: "Apply Native Export?", body: "The files of these 2 cards in the Content Tracker are replaced by their Native Export versions. The cards keep their place and their marks.", send: "Apply Native Export" } },
+    { kind: "already" },
+    { kind: "sending" },
+    null,
+  ]);
+  eq("s6 without replace the question is CT4's: a done card is already there", ctConfirmOf([{ inCt: true }]), { kind: "already" });
+  eq("s6 merge: a replace's progress / error are the newest answer's only; nothing else changes", [
+    mergeCtState({ labId: L1, ok: true, state: "done", by: "Adam", nativePending: "running" }, { labId: L1, ok: true, state: "done", nativeExport: true }),
+    mergeCtState({ labId: L1, ok: true, state: "done", replaceError: "x", nativeExport: false }, { labId: L1, ok: true, state: "done", nativePending: "queued" }),
+    mergeCtState({ labId: L1, ok: true, state: "done", by: "Adam", nativeExport: false }, { labId: L1, ok: true, state: "done", model: "Isa" }),
+  ], [
+    { labId: L1, ok: true, state: "done", by: "Adam", nativeExport: true },
+    { labId: L1, ok: true, state: "done", nativeExport: false, nativePending: "queued" },
+    { labId: L1, ok: true, state: "done", by: "Adam", nativeExport: false, model: "Isa" },
+  ]);
+  // the watch's verdict on a replace
+  const R = (x: Partial<CtStatusItemResultT>) => ({ labId: L1, ok: true, ...x });
+  eq("s7 replace verdict: moving / re-exporting wait; Native Export → ok; replaceError / worker failed / gone / failed → failed; nothing moving → failed after the grace", [
+    replaceOutcomeOf(R({ state: "queued" }), 5),
+    replaceOutcomeOf(R({ state: "running" }), 5),
+    replaceOutcomeOf(R({ state: "done", nativePending: "running" }), 5),
+    replaceOutcomeOf(R({ state: "done", nativeExport: true }), 0),
+    replaceOutcomeOf(R({ state: "done", nativeExport: false, replaceError: "x" }), 0),
+    replaceOutcomeOf(R({ state: "done", nativePending: "failed" }), 0),
+    replaceOutcomeOf(R({}), 0),
+    replaceOutcomeOf(R({ state: "failed" }), 0),
+    replaceOutcomeOf(R({ state: "done", nativeExport: false }), CT_REPLACE_GRACE - 1),
+    replaceOutcomeOf(R({ state: "done", nativeExport: false }), CT_REPLACE_GRACE),
+  ], ["wait", "wait", "wait", "ok", "failed", "failed", "failed", "failed", "wait", "failed"]);
+  eq("s7 the toasts' words", [CT_UI_COPY.applied, CT_UI_COPY.applyFailed], ["Native Export applied — the Content Tracker card now has the new file.", "Couldn't apply Native Export. The card is unchanged."]);
+  // the page's button
+  const V = (status: Partial<CtStatusItemResultT> | null, o: { ready?: boolean; connected?: boolean; loaded?: boolean; busy?: boolean } = {}) => {
+    const v = ctApplyViewOf({ ready: o.ready ?? true, connected: o.connected ?? true, loaded: o.loaded ?? true, busy: o.busy ?? false, status: status ? R(status) : null });
+    return [v.kind, v.label, v.disabled, v.hint?.say ?? null];
+  };
+  eq("s8 the page's button by state", [
+    V(null, { ready: false }),
+    V(null, { connected: false }),
+    V(null, { loaded: false }),
+    V(null),
+    V({ state: "failed" }),
+    V({ state: "done", nativeExport: false }),
+    V({ state: "done" }),
+    V({ state: "done", nativeExport: true }),
+    V({ state: "queued" }),
+    V({ state: "done", nativePending: "running" }),
+    V({ state: "done" }, { busy: true }),
+  ], [
+    ["loading", "Checking the Content Tracker…", true, null],
+    ["offline", "This account isn't connected to the agency's Content Tracker.", true, null],
+    ["loading", "Checking the Content Tracker…", true, null],
+    ["send", "Send to Content Tracker", false, CT_HINTS.sendOne.say],
+    ["send", "Send to Content Tracker", false, CT_HINTS.sendOne.say],
+    ["apply", "Apply Native Export", false, "Re-exports this file with Native Export and replaces the file of its Content Tracker card."],
+    ["apply", "Apply Native Export", false, "Re-exports this file with Native Export and replaces the file of its Content Tracker card."],
+    ["applied", "Already exported with Native Export.", true, null],
+    ["moving", "Working…", true, null],
+    ["moving", "Working…", true, null],
+    ["moving", "Working…", true, null],
+  ]);
+  eq("s8 the Native Export line", [ctNativeLineOf({ state: "done", nativeExport: true }), ctNativeLineOf({ state: "done", nativeExport: false }), ctNativeLineOf({ state: "done" }), ctNativeLineOf({ state: "queued" }), ctNativeLineOf(null)], ["Applied", "Not applied", "Unknown", null, null]);
+  // the route's query switch
+  eq("s9 ?ne=1 → the page; anything else → the redirect (CT9)", [openModeOf({ ne: "1" }), openModeOf({ ne: ["1", "0"] }), openModeOf({ ne: "0" }), openModeOf({ ne: "true" }), openModeOf({}), openModeOf(undefined), openModeOf({ other: "1" })], ["apply", "apply", "open", "open", "open", "open", "open"]);
+  eq("s9 the CT card's link", `${LAB_ORIGIN}${applyPathOf(L1)}`, `https://www.ascensuslab.com/o/${G1}:0?ne=1`);
 }
 
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");

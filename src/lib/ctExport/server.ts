@@ -32,6 +32,7 @@ import {
   modelChoiceOf,
   modelsErrorOf,
   modelsOfAnswer,
+  nativeSkipOf,
   statusResultsOf,
   type CtExportItemResult,
   type CtFolder,
@@ -148,7 +149,9 @@ export async function saveCharacterNativeExport(
  *  are answered the same without calling. `by` = the acting person's name (byOfPerson: never a full e-mail). An item's own
  *  character_id (CT7) wins over the call's `characterId`.
  *  NE1: when `nativeExport.enabled` is true, ready items (not already in the CT) are enqueued on Trigger.dev
- *  (`ct-native-export`) which runs Native Export on a copy in R2 and then calls the CRM import. */
+ *  (`ct-native-export`) which runs Native Export on a copy in R2 and then calls the CRM import.
+ *  CT10: `replace` (native export on only — readExportBody refuses it otherwise): a card already done in the CT whose file
+ *  is not Native Export yet is enqueued too (the CT then replaces the card's file in place); without it, as before. */
 export async function exportOutputs(
   db: CtDb,
   call: CtCaller,
@@ -161,6 +164,7 @@ export async function exportOutputs(
     dry?: boolean;
     nativeExport?: NativeExportRequest | null;
     enqueueNativeExport?: EnqueueNativeExportFn;
+    replace?: boolean;
   } = {},
 ): Promise<CtExportItemResult[]> {
   const ownUrl = opts.ownUrl ?? isOwnStorageUrl;
@@ -176,6 +180,7 @@ export async function exportOutputs(
   const modelList = () => (models ??= ctModelsAnswer(call));
   let down: CtExportItemResult["error"] | null = null;
   const useNative = !opts.dry && opts.nativeExport?.enabled === true;
+  const replace = useNative && opts.replace === true;
 
   type ReadyNative = {
     idx: number;
@@ -275,7 +280,7 @@ export async function exportOutputs(
     const stAns = await call({ action: "status", labIds: readyForNative.map((x) => x.labId) });
     if (stAns.status === 200 && (stAns.data as { ok?: unknown } | null)?.ok === true) {
       for (const r of statusResultsOf(readyForNative.map((x) => x.labId), stAns.data)) {
-        if (r.state === "done" || r.state === "queued" || r.state === "running") existing.set(r.labId, r);
+        if (nativeSkipOf(r, replace)) existing.set(r.labId, r);
       }
     }
 
@@ -319,6 +324,17 @@ export async function exportOutputs(
   return out;
 }
 
+/** CT10: a CT state whose Native Export re-export the worker may hold: done, not Native Export (false or unknown), no
+ *  replaceError from the CT (the CT has already answered that attempt) */
+export const nativePendingAsked = (k: CtStatusItemResult | undefined): boolean => k?.state === "done" && k.nativeExport !== true && !k.replaceError;
+/** CT10: the worker's run for such a card → the card with `nativePending` (its own state untouched: the marks and the
+ *  ordinary watch read it as before); null = nothing to add */
+export function nativePendingOf(k: CtStatusItemResult, run: Pick<CtStatusItemResult, "state">): CtStatusItemResult | null {
+  if (!nativePendingAsked(k)) return null;
+  if (run.state === "queued" || run.state === "running" || run.state === "failed") return { ...k, nativePending: run.state };
+  return null;
+}
+
 /** POST /api/ct-export/status: the CT's state of the account's own outputs (anything else → not_an_output, never asked).
  *  NE1: for outputs the CRM hasn't seen yet, merges any in-flight or failed Trigger.dev Native Export state. */
 export async function statusOfOutputs(
@@ -340,10 +356,17 @@ export async function statusOfOutputs(
     }
     for (const r of statusResultsOf(labIds, a.data)) known.set(r.labId, r);
     const unseen = labIds.filter((id) => !known.get(id)?.state);
-    if (unseen.length && opts.pendingNativeStatus) {
-      const pending = await opts.pendingNativeStatus(accountId, unseen);
+    // CT10: a done card not Native Export yet — its re-export may be on the worker (one lookup with the unseen ones)
+    const notNative = labIds.filter((id) => nativePendingAsked(known.get(id)));
+    if ((unseen.length || notNative.length) && opts.pendingNativeStatus) {
+      const pending = await opts.pendingNativeStatus(accountId, [...unseen, ...notNative]);
       for (const [id, st] of pending.entries()) {
-        if (!known.get(id)?.state) known.set(id, st);
+        const k = known.get(id);
+        if (!k?.state) known.set(id, st);
+        else {
+          const over = nativePendingOf(k, st);
+          if (over) known.set(id, over);
+        }
       }
     }
   }

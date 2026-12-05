@@ -2,7 +2,8 @@
 // output links here ("Open in Ascensus Lab"); the route (src/app/(app)/o/[labId]/page.tsx) reads the row under RLS and
 // redirects to the page that already shows that output and how it was made. Pure, client-safe: the id, where a row
 // lives, and the path — built with History's own rules (runViewModel.pagesOf for a run's item page, historyModel.runFromBar
-// for an old bar row / a Studio carousel). scripts/ct-export-golden.mts section (r) pins it.
+// for an old bar row / a Studio carousel). scripts/ct-export-golden.mts section (r) pins it. CT10: `?ne=1` (openModeOf)
+// renders the output's "Apply Native Export" page instead of redirecting (section (s)).
 //   a workflow's row (params.workflow.runId)  → a batch child: resolveRun's `/history/<parent>/c-NNN` (the route);
 //                                               a single run: `/history/<run>/<p|c-NNN>` (the item page), else `/history/<run>`
 //   an old Bulk batch's row (batch_id)        → `/history?run=<batch>` (History's list, the batch opened)
@@ -19,6 +20,14 @@ import { runFromBar, type BarGen } from "@/components/history/historyModel";
 export const LAB_ORIGIN = "https://www.ascensuslab.com";
 /** `/o/<labId>` — the colon stays as is (a valid path character) */
 export const openPathOf = (labId: string): string => `/o/${labId}`;
+/** CT10: `/o/<labId>?ne=1` — the CT card's "Apply Native Export" link: the output's own small page (CtApplyNative) */
+export const applyPathOf = (labId: string): string => `/o/${labId}?ne=1`;
+/** CT10: the route's query → what it does: "apply" (`ne=1`: the page) or "open" (anything else: the redirect, as CT9) */
+export function openModeOf(q: Record<string, string | string[] | undefined> | null | undefined): "apply" | "open" {
+  const ne = q?.ne;
+  const v = Array.isArray(ne) ? ne[0] : ne;
+  return v === "1" ? "apply" : "open";
+}
 
 /** the route's segment → the output it names: the colon raw or URL-encoded (%3A), any case; null = not a labId */
 export function readOpenLabId(seg: unknown): CtTarget | null {

@@ -43,6 +43,8 @@ export async function postExport(
     dry?: boolean;
     characterOf?: (labId: string) => string | null | undefined;
     nativeExport?: NativeExportRequest | null;
+    /** CT10: re-export done cards not Native Export yet (sent on non-dry sends only, with Native Export on) */
+    replace?: boolean;
   } = {},
 ): Promise<CtExportItemResult[]> {
   const out: CtExportItemResult[] = [];
@@ -54,6 +56,7 @@ export async function postExport(
         items: body,
         ...(o.characterId ? { character_id: o.characterId } : {}),
         ...(!o.dry && o.nativeExport ? { native_export: o.nativeExport } : {}),
+        ...(!o.dry && o.replace ? { replace: true } : {}),
       },
     });
     const items = (a.data as { items?: unknown } | null)?.items;

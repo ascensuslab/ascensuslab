@@ -17,12 +17,16 @@
 //      is asked and sent again (3 rounds at most)
 //   3. the toast (one file: its outcome; several: "12 sent · 2 already there · 1 failed"); the queued ones are watched
 //      until done / failed (useCtStatus watchSent: "In the Content Tracker · {model}" · "couldn't copy" + Retry)
+//   CT10: `replace: true` — apply Native Export to files already in the CT (done, not Native Export yet): those are not
+//      "already there"; the question is "Apply Native Export?" (Native Export must stay on: off → "Native Export is off",
+//      nothing sent); the send carries `replace: true`; the watch says "Native Export applied" / "Couldn't apply" + Retry.
+//      Without it, everything above is unchanged.
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { CtExportItemResult, CtStatusItemResult, CtTarget } from "@/lib/ctExport/model";
 import { CT_ERROR_WORDS } from "@/lib/ctExport/model";
-import { CT_UI_COPY, ctConfirmOf, labIdOfSend, nameOfCharacter, sentToastOf, sharedCharacterOf, triageOf, uniqueTargets, unsavedAskOf, type CtCharacter, type CtSendTarget, type CtTriage } from "@/lib/ctExport/ui";
+import { CT_UI_COPY, ctConfirmOf, ctReplaceable, ctReplaceAskOf, ctReplacing, labIdOfSend, nameOfCharacter, sentToastOf, sharedCharacterOf, triageOf, uniqueTargets, unsavedAskOf, type CtCharacter, type CtSendTarget, type CtTriage } from "@/lib/ctExport/ui";
 import { emitCtSent, emitCtStates, postExport, postModel } from "@/components/ctExport/api";
 import { watchSent, type CtStates } from "@/components/ctExport/useCtStatus";
 import { CtDialog, type CtDialogProps } from "@/components/ctExport/CtDialog";
@@ -41,7 +45,7 @@ import { toast } from "@/components/ui/feedback";
 import { useIsPhone } from "@/lib/useIsPhone";
 
 /** `confirm` false: no question before the send and no "already" short cut (Try again / Retry re-send at once) */
-export type CtSendOpts = { characterId?: string | null; confirm?: boolean; nativeExport?: NativeExportRequest | null };
+export type CtSendOpts = { characterId?: string | null; confirm?: boolean; nativeExport?: NativeExportRequest | null; /** CT10 */ replace?: boolean };
 export type CtSend = { send: (targets: readonly CtSendTarget[], opts?: CtSendOpts) => Promise<void>; busy: boolean; ui: ReactNode };
 
 /** the folder "Save for her" saves into: "<her folder>/Generations" when it is there, else her folder; null = neither
@@ -164,7 +168,17 @@ export function useCtSend({ characters, states }: { characters: readonly CtChara
     const stateOf = (t: CtSendTarget) => ctx.current.states?.get(labIdOfSend(t))?.state;
     const inCt = (t: CtSendTarget) => stateOf(t) === "done";
     const moving = (t: CtSendTarget) => stateOf(t) === "queued" || stateOf(t) === "running";
-    if (confirm) {
+    // CT10: a replace — a done card not Native Export yet goes again; one whose re-export runs is on its way
+    const replace = opts.replace === true;
+    const statusOf = (t: CtSendTarget) => ctx.current.states?.get(labIdOfSend(t));
+    const replaceFileOf = (t: CtSendTarget, name?: string | null) => ({ inCt: inCt(t), replaceable: ctReplaceable(statusOf(t)), moving: moving(t) || ctReplacing(statusOf(t)), name: statusOf(t)?.model ?? name ?? null });
+    if (confirm && replace) {
+      const q = ctReplaceAskOf(all.map((t) => replaceFileOf(t)));
+      if (q?.kind === "already" || q?.kind === "sending") {
+        toast({ kind: "ok", title: q.kind === "already" ? CT_UI_COPY.alreadyNative : CT_UI_COPY.beingSent });
+        return;
+      }
+    } else if (confirm) {
       const q = ctConfirmOf(all.map((t) => ({ inCt: inCt(t), moving: moving(t) })));
       if (q?.kind === "already" || q?.kind === "sending") {
         toast({ kind: "ok", title: q.kind === "already" ? CT_UI_COPY.already : CT_UI_COPY.beingSent });
@@ -211,7 +225,7 @@ export function useCtSend({ characters, states }: { characters: readonly CtChara
         }
       }
       // CT7: what is on its way is not sent again (a Try again — confirm false — sends what it names)
-      toSend = all.filter((x) => ready.has(labIdOfSend(x)) && !(confirm && moving(x)));
+      toSend = all.filter((x) => ready.has(labIdOfSend(x)) && !(confirm && (moving(x) || (replace && ctReplacing(statusOf(x))))));
       if (!toSend.length && !skipped.length && !failed.length && all.some((x) => ready.has(labIdOfSend(x)))) {
         toast({ kind: "ok", title: CT_UI_COPY.beingSent });
         return;
@@ -224,7 +238,24 @@ export function useCtSend({ characters, states }: { characters: readonly CtChara
         chosenNe = { ...savedNe, enabled: true };
       }
       // CT4 + NE1: the confirmation dialog with Native Export settings (default ON, per-character remembered).
-      if (confirm && toSend.length) {
+      if (confirm && toSend.length && replace) {
+        // CT10: "Apply Native Export?" — Native Export shown on, and it must stay on
+        const { characters: chars } = ctx.current;
+        const q = ctReplaceAskOf(toSend.map((x) => replaceFileOf(x, nameOfCharacter(goesTo.get(labIdOfSend(x)) ?? null, chars) ?? x.character?.name ?? null)));
+        if (q?.kind === "ask") {
+          updateNeForm({ ...chosenNe, enabled: true });
+          const rememberedFor = savedNe && primaryCharId ? (nameOfCharacter(primaryCharId, chars) ?? null) : null;
+          const go = await ask({
+            title: q.ask.title,
+            body: q.ask.body,
+            buttons: [{ key: "send", label: q.ask.send, main: true }],
+            enterKey: "send",
+            nativeExport: { hasVideo: toSend.some((x) => x.kind === "video"), rememberedFor },
+          });
+          if (go !== "send") return;
+          chosenNe = neFormRef.current;
+        }
+      } else if (confirm && toSend.length) {
         const { characters: chars } = ctx.current;
         const q = ctConfirmOf(toSend.map((x) => ({ kind: x.kind ?? null, name: nameOfCharacter(goesTo.get(labIdOfSend(x)) ?? null, chars) ?? x.character?.name ?? null, inCt: inCt(x) })));
         if (q?.kind === "ask") {
@@ -244,10 +275,16 @@ export function useCtSend({ characters, states }: { characters: readonly CtChara
       }
     }
 
+    // CT10: a replace is a Native Export — never sent with it off
+    if (replace && chosenNe.enabled !== true) {
+      toast({ kind: "err", title: CT_UI_COPY.nativeOff, detail: CT_UI_COPY.nativeOffDetail });
+      return;
+    }
+
     // 2. the send; what comes back unresolved is asked and sent again
     let pending = toSend;
     for (let round = 0; round < 4 && pending.length; round++) {
-      const t = triageOf(await postExport(pending, { characterId, characterOf, nativeExport: chosenNe }));
+      const t = triageOf(await postExport(pending, { characterId, characterOf, nativeExport: chosenNe, ...(replace ? { replace: true } : {}) }));
       sent.push(...t.sent);
       skipped.push(...t.skipped);
       failed.push(...t.failed);
@@ -267,11 +304,13 @@ export function useCtSend({ characters, states }: { characters: readonly CtChara
 
     // 3. say it; the queued ones are watched until they settle
     const said = sentToastOf({ sent, failed, skipped });
-    if (said) toast(said);
+    // CT10: one file whose replace started — say that, not "Sending to the Content Tracker"
+    const one = sent.length === 1 && !failed.length && !skipped.length && !sent[0].already ? sent[0] : null;
+    if (said) toast(replace && one ? { kind: "ok", title: CT_UI_COPY.applying(one.model) } : said);
     if (sent.length) {
       emitCtStates(sent.map((s): CtStatusItemResult => ({ labId: s.labId, ok: true, ...(s.state ? { state: s.state } : {}), ...(s.model ? { model: s.model } : {}), ...(s.openUrl && s.state === "done" ? { openUrl: s.openUrl } : {}) })));
       emitCtSent();
-      watchSent(pick(sent.filter((s) => s.state === "queued" || s.state === "running").map((s) => s.labId)), (t) => again(t, chosenNe));
+      watchSent(pick(sent.filter((s) => s.state === "queued" || s.state === "running").map((s) => s.labId)), (t) => again(t, chosenNe), replace ? { replace: true } : {});
     }
   };
 

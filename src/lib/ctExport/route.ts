@@ -36,6 +36,7 @@ export async function exportRoute(req: NextRequest, dry: boolean): Promise<NextR
       dry: dry || !!b.ok.dry,
       nativeExport: b.ok.native_export,
       enqueueNativeExport: enqueueCtNativeExport,
+      ...(b.ok.replace ? { replace: true } : {}),
     });
     return NextResponse.json({ items });
   } catch (err) {

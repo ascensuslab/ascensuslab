@@ -4,12 +4,18 @@
 // of its own. Every read is the cookie-bound client (RLS: the account's own rows — what History reads with the browser
 // client), so another account's id answers the standard not-found like a bad or unknown one. Signed out: the middleware
 // sends every (app) page to /login first.
+// CT10 (docs/changes/2026-12-05-ct10-apply-native-export.md) — `/o/<labId>?ne=1` (open.ts openModeOf): the CT card's
+// "Apply Native Export" lands here and gets a small page of its own for that ONE output (CtApplyNative: its preview,
+// name, character, the CT's state, Apply Native Export). The same RLS reads; anything else is the standard not-found.
 
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { resolveRunPath } from "@/components/history/run/resolveRun";
 import { buildModel, type RunRowLite, type StepRowLite } from "@/components/runs/runModel";
-import { barOutputPathOf, batchPathOf, fileOfRow, openWhereOf, readOpenLabId, runOutputPathOf, type OpenRow } from "@/lib/ctExport/open";
+import { barOutputPathOf, batchPathOf, fileOfRow, openModeOf, openPathOf, openWhereOf, readOpenLabId, runOutputPathOf, type OpenRow } from "@/lib/ctExport/open";
+import { filenameOfUrl, kindOfUrl, labIdOf } from "@/lib/ctExport/model";
+import type { CtCharacter } from "@/lib/ctExport/ui";
+import { CtApplyNative, type CtApplyNativeProps } from "@/components/ctExport/CtApplyNative";
 
 // what History's readers select (runs/useRunData RUN_COLS / STEP_COLS, history/useHistoryRuns BAR_COLS) — copied: those
 // modules are client ones
@@ -66,8 +72,39 @@ async function pathOf(labId: string): Promise<string | null> {
   return barOutputPathOf(rows.some((s) => s.id === row.id) ? rows : [...rows, row], url);
 }
 
-export default async function OpenOutputPage({ params }: { params: Promise<{ labId: string }> }) {
+/** CT10: what the "Apply Native Export" page shows of the output (null = not one of the account's outputs) */
+async function applyPropsOf(seg: string): Promise<CtApplyNativeProps | null> {
+  const t = readOpenLabId(seg);
+  if (!t) return null;
+  const sb = await createClient();
+  const { data } = await sb.from("generations").select("id, image_urls, character_id, created_at").eq("id", t.generation_id).is("archived_at", null).maybeSingle();
+  const row = data as { id: string; image_urls: string[] | null; character_id: string | null; created_at: string } | null;
+  if (!row) return null;
+  const url = fileOfRow(row, t.media_index);
+  if (!url) return null;
+  const { data: chars } = await sb.from("characters").select("id, name").order("name", { ascending: true }).limit(500);
+  const characters: CtCharacter[] = ((chars ?? []) as { id: string; name: string | null }[]).map((c) => ({ id: c.id, name: c.name?.trim() || "Unnamed" }));
+  const labId = labIdOf(t.generation_id, t.media_index);
+  return {
+    labId,
+    generationId: t.generation_id,
+    mediaIndex: t.media_index,
+    url,
+    kind: kindOfUrl(url),
+    name: filenameOfUrl(url, labId, row.created_at),
+    character: characters.find((c) => c.id === row.character_id) ?? null,
+    characters,
+    openHref: openPathOf(labId),
+  };
+}
+
+export default async function OpenOutputPage({ params, searchParams }: { params: Promise<{ labId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { labId } = await params;
+  if (openModeOf(await searchParams) === "apply") {
+    const props = await applyPropsOf(labId);
+    if (!props) notFound();
+    return <CtApplyNative {...props} />;
+  }
   const path = await pathOf(labId);
   if (!path) notFound();
   redirect(path);

@@ -90,6 +90,13 @@ export type CtStatusItemResult = {
   reason?: "not_an_output";
   /** CT8: where the file opens in the CT — an https URL, on a `done` item only (ctOpenUrlOf) */
   openUrl?: string;
+  /** CT10: the card's file is a Native Export one (true), not (false); absent / null = unknown (an older card or CT) */
+  nativeExport?: boolean | null;
+  /** CT10: the CT's code when replacing the card's file by its Native Export version failed (the card is intact) */
+  replaceError?: string;
+  /** CT10 (the Lab's own, never the CT's): a `done` card not Native Export yet whose Native Export re-export runs on
+   *  the Lab's worker (queued / running) or failed there before reaching the CT — statusOfOutputs fills it */
+  nativePending?: "queued" | "running" | "failed";
 };
 
 export const CT_REASON_WORDS: Readonly<Record<CtReason, string>> = {
@@ -346,8 +353,19 @@ export function statusResultsOf(labIds: readonly string[], data: unknown): CtSta
       ...(ctAtOf(it.at) ? { at: ctAtOf(it.at) } : {}),
       ...(byOf(it.by) ? { by: byOf(it.by) } : {}),
       ...(state === "done" && ctOpenUrlOf(it.openUrl) ? { openUrl: ctOpenUrlOf(it.openUrl) } : {}),
+      ...(typeof it.nativeExport === "boolean" ? { nativeExport: it.nativeExport } : {}),
+      ...(str(it.replaceError) ? { replaceError: str(it.replaceError)!.slice(0, 120) } : {}),
     };
   });
+}
+
+/** CT10: a CT state the native path's pre-check answers "already" for (nothing enqueued): queued / running, and done —
+ *  except, on a `replace` send, a done card that is not Native Export yet (`nativeExport` false or unknown): that one is
+ *  re-exported and its file replaced in place */
+export function nativeSkipOf(r: Pick<CtStatusItemResult, "state" | "nativeExport">, replace = false): boolean {
+  if (r.state === "queued" || r.state === "running") return true;
+  if (r.state !== "done") return false;
+  return !(replace && r.nativeExport !== true);
 }
 
 // ── the routes' bodies ──
@@ -374,12 +392,13 @@ function readTargets(v: unknown, max: number): { ok: CtTarget[] } | { error: str
   return { ok: out };
 }
 
-/** POST /api/ct-export { items: [{ generation_id, media_index, character_id? }] (1–50), character_id?, dry?, native_export? } —
+/** POST /api/ct-export { items: [{ generation_id, media_index, character_id? }] (1–50), character_id?, dry?, native_export?, replace? } —
+ *  CT10: `replace: true` (only with native_export.enabled) re-exports a done card that is not Native Export yet;
  *  `dry: true` (CT2a) checks the rules and her model only: nothing goes to the CRM's import (CT7: the client's dry check is
  *  POST /api/ct-export/check, which the activity log leaves out). An item's own character_id wins over the call's. */
 export function readExportBody(
   v: unknown,
-): { ok: { items: CtTarget[]; character_id: string | null; dry?: true; native_export?: NativeExportRequest | null } } | { error: string } {
+): { ok: { items: CtTarget[]; character_id: string | null; dry?: true; native_export?: NativeExportRequest | null; replace?: true } } | { error: string } {
   const t = readTargets(v, CT_EXPORT_MAX);
   if ("error" in t) return t;
   const o = obj(v);
@@ -387,12 +406,16 @@ export function readExportBody(
   if (c !== undefined && c !== null && !isUuid(c)) return { error: "character_id is one of your characters' ids." };
   const ne = readNativeExportRequest(o.native_export);
   if ("error" in ne) return ne;
+  // CT10: `replace` (re-export a card's file with Native Export) only with Native Export on (a dry check ignores it)
+  const replace = o.replace === true && o.dry !== true;
+  if (replace && ne.ok?.enabled !== true) return { error: "replace needs native_export with enabled: true." };
   return {
     ok: {
       items: t.ok,
       character_id: isUuid(c) ? c.toLowerCase() : null,
       ...(o.dry === true ? { dry: true as const } : {}),
       ...(ne.ok !== null ? { native_export: ne.ok } : {}),
+      ...(replace ? { replace: true as const } : {}),
     },
   };
 }

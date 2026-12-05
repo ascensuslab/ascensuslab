@@ -13,6 +13,10 @@
 //   ctConfirmOf / ctWhatOf         CT4: the question before a send ("Send to the Content Tracker?" — what goes, to whom),
 //                                  or "already" when every file is in the CT
 //   CT_HINTS                       CT4: the hover explanations of the feature's buttons (ui/HoverTips)
+//   ctReplaceable / ctReplacing    CT10: a done card not Native Export yet (re-exportable) / its re-export on the worker
+//   ctReplaceAskOf                 CT10: the question before a replace ("Apply Native Export?"), or already / sending
+//   replaceOutcomeOf               CT10: the watch's verdict on a replace (applied · couldn't · still going)
+//   ctApplyViewOf / ctNativeLineOf CT10: `/o/<labId>?ne=1`'s button (label, disabled, hover) and its "Native Export" line
 
 import { CT_ERROR_WORDS, CT_EXPORT_MAX, CT_REASON_WORDS, labIdOf, type CtError, type CtKind, type CtExportItemResult, type CtReason, type CtState, type CtStatusItemResult, type CtTarget } from "@/lib/ctExport/model";
 
@@ -72,6 +76,25 @@ export const CT_UI_COPY = {
   // CT4 — the question before a send
   confirmTitle: "Send to the Content Tracker?",
   confirmSend: "Send",
+  // CT10 — Native Export applied to a file already in the Content Tracker (the card's file replaced in place)
+  applyNative: "Apply Native Export",
+  applyTitle: "Apply Native Export?",
+  applyBody1: (to: string) => `The file of this card in ${to} is replaced by the Native Export version. The card keeps its place and its marks.`,
+  applyBodyN: (n: number, to: string) => `The files of these ${n} cards in ${to} are replaced by their Native Export versions. The cards keep their place and their marks.`,
+  applying: (model: string | undefined) => (model ? `Applying Native Export · ${model}` : "Applying Native Export"),
+  applied: "Native Export applied — the Content Tracker card now has the new file.",
+  applyFailed: "Couldn't apply Native Export. The card is unchanged.",
+  alreadyNative: "Already exported with Native Export.",
+  nativeOff: "Native Export is off",
+  nativeOffDetail: "Turn Native Export on to replace the file of the Content Tracker card.",
+  working: "Working…",
+  checking: "Checking the Content Tracker…",
+  offline: "This account isn't connected to the agency's Content Tracker.",
+  rowNative: "Native Export",
+  nativeApplied: "Applied",
+  nativeNotApplied: "Not applied",
+  nativeUnknown: "Unknown",
+  seeHow: "See how it was generated",
 } as const;
 
 /** a list in batches of `n` */
@@ -126,6 +149,13 @@ export function ctRowMarkOf(list: readonly (Pick<CtStatusItemResult, "state"> | 
  *  state → the answer alone (the CT no longer has it: the mark goes, never the old one kept) */
 export function mergeCtState(old: CtStatusItemResult | undefined, r: CtStatusItemResult): CtStatusItemResult {
   const next = r.state && old?.state === r.state ? { ...old, ...r } : r;
+  // CT10: a replace's progress and its error are the newest answer's alone (never kept from an older one)
+  if (next !== r && (("nativePending" in next && !("nativePending" in r)) || ("replaceError" in next && !("replaceError" in r)))) {
+    const rest = { ...next };
+    if (!("nativePending" in r)) delete rest.nativePending;
+    if (!("replaceError" in r)) delete rest.replaceError;
+    return mergeCtState(undefined, rest);
+  }
   // CT8: the CT's link belongs to a file in it — an entry no longer `done` loses it
   if (next.openUrl && next.state !== "done") {
     const rest = { ...next };
@@ -136,6 +166,11 @@ export function mergeCtState(old: CtStatusItemResult | undefined, r: CtStatusIte
 }
 /** still moving: the poll goes on while any is */
 export const isMoving = (s: Pick<CtStatusItemResult, "state"> | null | undefined): boolean => s?.state === "queued" || s?.state === "running";
+
+/** CT10: a card in the CT whose file is not Native Export yet (false or unknown) — Native Export can still be applied */
+export const ctReplaceable = (s: Pick<CtStatusItemResult, "state" | "nativeExport"> | null | undefined): boolean => s?.state === "done" && s.nativeExport !== true;
+/** CT10: a done card whose Native Export re-export is on the Lab's worker (queued / running) */
+export const ctReplacing = (s: Pick<CtStatusItemResult, "nativePending"> | null | undefined): boolean => s?.nativePending === "queued" || s?.nativePending === "running";
 
 /** a send's answers sorted into what to do next, in this order: which character (several hold it), her CT model (the
  *  picker), save first (not saved for a model), and what is only said (a toast) */
@@ -403,4 +438,59 @@ export const CT_HINTS = {
   markSending: { name: CT_UI_COPY.sending, say: "On its way to the model's Content Tracker. Click for the details." },
   markFailed: { name: CT_UI_COPY.copyFailed, say: "The Content Tracker couldn't copy this file. Click to see why and try again." },
   openInCt: { name: CT_UI_COPY.openInCt, say: "Opens this file in the agency's Content Tracker, in a new tab." },
+  // CT10
+  applyNative: { name: CT_UI_COPY.applyNative, say: "Re-exports this file with Native Export and replaces the file of its Content Tracker card." },
+  seeHow: { name: CT_UI_COPY.seeHow, say: "Opens the page that shows this output and how it was made." },
 } as const satisfies Record<string, CtHint>;
+
+// ── CT10: Native Export applied to a file already in the Content Tracker ──
+
+/** one file of a replace: in the CT (done), re-exportable (ctReplaceable), on its way (queued / running, or its re-export
+ *  on the worker), the CT model (or character) it is in */
+export type CtReplaceFile = { inCt?: boolean; replaceable?: boolean; moving?: boolean; name?: string | null };
+/** the question before a replace: every file already Native Export → "already" ("Already exported with Native Export.");
+ *  every one so or on its way → "sending"; else "Apply Native Export?" — what is replaced, where (the CT model when known) */
+export function ctReplaceAskOf(files: readonly CtReplaceFile[]): { kind: "already" } | { kind: "sending" } | { kind: "ask"; ask: CtConfirmAsk } | null {
+  if (!files.length) return null;
+  const fresh = files.filter((f) => !f.moving && (!f.inCt || f.replaceable));
+  if (!fresh.length) return files.some((f) => f.moving) ? { kind: "sending" } : { kind: "already" };
+  const names = [...new Set(fresh.map((f) => f.name?.trim()).filter((x): x is string => !!x))];
+  const to = names.length === 1 && fresh.every((f) => !!f.name?.trim()) ? `${names[0]}'s Content Tracker` : "the Content Tracker";
+  return {
+    kind: "ask",
+    ask: { title: CT_UI_COPY.applyTitle, body: fresh.length === 1 ? CT_UI_COPY.applyBody1(to) : CT_UI_COPY.applyBodyN(fresh.length, to), send: CT_UI_COPY.applyNative },
+  };
+}
+
+/** the polls a replace may read `done`, not Native Export, nothing pending, before it is called failed (the worker's run
+ *  may not be listed yet: ~8 s) */
+export const CT_REPLACE_GRACE = 2;
+/** the watch's verdict on a replaced file after poll `round` (0 = the first): "ok" = the card has the Native Export file;
+ *  "failed" = the CT said why (replaceError), the worker failed, the card or the copy is gone, or nothing moves any more
+ *  past the grace (an older CT that does not replace); "wait" = still going */
+export function replaceOutcomeOf(r: CtStatusItemResult, round: number): "ok" | "failed" | "wait" {
+  if (r.state === "queued" || r.state === "running" || ctReplacing(r)) return "wait";
+  if (r.state !== "done") return "failed";
+  if (r.nativeExport === true) return "ok";
+  if (r.replaceError || r.nativePending === "failed") return "failed";
+  return round < CT_REPLACE_GRACE ? "wait" : "failed";
+}
+
+/** the card's "Native Export" line: applied / not applied / unknown (an older card); null = not in the CT */
+export function ctNativeLineOf(s: Pick<CtStatusItemResult, "state" | "nativeExport"> | null | undefined): string | null {
+  if (s?.state !== "done") return null;
+  return s.nativeExport === true ? CT_UI_COPY.nativeApplied : s.nativeExport === false ? CT_UI_COPY.nativeNotApplied : CT_UI_COPY.nativeUnknown;
+}
+
+/** `/o/<labId>?ne=1`'s one button. `loaded` false = the CT's state not read yet */
+export type CtApplyView = { kind: "loading" | "offline" | "send" | "apply" | "applied" | "moving"; label: string; disabled: boolean; hint: CtHint | null };
+export function ctApplyViewOf(i: { ready: boolean; connected: boolean; loaded: boolean; busy: boolean; status: CtStatusItemResult | null | undefined }): CtApplyView {
+  if (!i.ready) return { kind: "loading", label: CT_UI_COPY.checking, disabled: true, hint: null };
+  if (!i.connected) return { kind: "offline", label: CT_UI_COPY.offline, disabled: true, hint: null };
+  const s = i.status;
+  if (i.busy || isMoving(s) || ctReplacing(s)) return { kind: "moving", label: CT_UI_COPY.working, disabled: true, hint: null };
+  if (!i.loaded) return { kind: "loading", label: CT_UI_COPY.checking, disabled: true, hint: null };
+  if (s?.state === "done" && s.nativeExport === true) return { kind: "applied", label: CT_UI_COPY.alreadyNative, disabled: true, hint: null };
+  if (s?.state === "done") return { kind: "apply", label: CT_UI_COPY.applyNative, disabled: false, hint: CT_HINTS.applyNative };
+  return { kind: "send", label: CT_UI_COPY.send, disabled: false, hint: CT_HINTS.sendOne };
+}
