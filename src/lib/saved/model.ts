@@ -18,6 +18,10 @@
 // the user / the agent sees it is `<post id>#<n>`, n 1-BASED (pictureRef ↔ readPictureRef — the one mapping). The tree
 // counts (post, picture) as a target (`p:<id>:<index>`), the list groups by it (SavedEntry.slide), the bodies take
 // `<id>#<n>` in the same `ids` list.
+// SV2a (2026-12-05 — Daniel: "store the file itself"): a picture pointer may carry its OWN stored copy of the picture
+// (saved_items.file — `SavedFile`, own storage only, `savedFileOf` checks it). The list's picture entry carries it
+// (`SavedEntry.file`), and an entry with a file stays when its post no longer has that picture; `entryMedia` = what to
+// show (the pinned file first, else media[slide]).
 // The list comes in PAGES (readListQuery's `offset` + `limit`, LIST_PAGE by default) — `windowedList` names the reads
 // whose window the pointers alone decide (`savedOrder` / `savedOutputOrder` — the "saved" order before any item is read),
 // `leanMedia` the media fields a list entry carries, `appendSavedPage` how the page joins the next page to the loaded ones.
@@ -25,6 +29,8 @@
 import type { TrendingItem, TrendingMedia } from "@/lib/trending/types";
 import { isVideoJob, rowToJob, type GenRow } from "@/lib/jobs";
 import { lengthOf } from "@/components/feed/jobsView";
+import { isOwnStorageUrl } from "@/lib/media";
+import { mediaFamilyOf, typeOfExt } from "@/lib/mediaTypes";
 
 // ── the words ──
 export const SAVED_COPY = {
@@ -161,7 +167,7 @@ export type SavedFolderNode = {
 };
 /** a pointer: to a trending reel (item_id) OR to one of the user's own outputs (generation_id); exactly one is set.
 *  `media_index` = the picture of the post it names (0-based; -1 = the whole post / a reel / an output) */
-export type SaveRow = { id: string; folder_id: string; item_id: string | null; generation_id: string | null; media_index: number; character_id: string | null; note: string | null; sort: number; created_at: string; saved_by?: string | null };
+export type SaveRow = { id: string; folder_id: string; item_id: string | null; generation_id: string | null; media_index: number; character_id: string | null; note: string | null; sort: number; created_at: string; saved_by?: string | null; file?: SavedFile | null };
 export type SavedSort = "saved" | "posted" | "length";
 export const SORTS: readonly SavedSort[] = ["saved", "posted", "length"];
 /** "output" = the user's own outputs only (Reels / Carousels leave them out) */
@@ -185,7 +191,58 @@ const saveRefOf = (s: SaveRow, folders: readonly SavedFolderRow[]): SaveRef => (
 /** one reel of a Saved list: the trending item (Done per character, our copies, the chips — as on Trending) + its saves
  *  in scope, newest first. `slide` = the picture of the post the entry is (0-based — media[slide]); null = the whole
  *  post / a reel. A post and one of its pictures are two entries. */
-export type SavedEntry = { item: TrendingItem; slide: number | null; saves: SaveRef[]; saved_at: string };
+export type SavedEntry = { item: TrendingItem; slide: number | null; saves: SaveRef[]; saved_at: string; file?: SavedEntryFile };
+
+// ── SV2a: a picture's own stored file (saved_items.file) ──
+/** the column as written: the save's own copy of its picture — OUR storage only (`url`, `poster_url`). `key` = the
+ *  bucket key, `content_type` the stored type, `src` = the agency's address it was copied from (no query string) */
+export type SavedFile = { url: string; poster_url?: string | null; key?: string; content_type?: string; src?: string };
+/** a picture entry's file as the list answers it */
+export type SavedEntryFile = { url: string; poster_url: string | null; kind: "image" | "video" };
+/** what an entry shows: its pinned file, else its post's media[slide] (a whole post: media[0]) */
+export type EntryMediaShown = { url: string; poster_url: string | null; kind: "image" | "video" };
+const str = (v: unknown, max = 2048): string | undefined => (typeof v === "string" && v.length > 0 && v.length <= max ? v : undefined);
+/** a saved_items.file value → the file, or null (not an object, or its url is not on OUR storage). A poster that is not
+ *  ours is dropped (never shown). Pure. */
+export function savedFileOf(v: unknown): SavedFile | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  if (!isOwnStorageUrl(o.url)) return null;
+  const key = str(o.key, 1024);
+  const type = str(o.content_type, 200);
+  const src = str(o.src);
+  return {
+    url: o.url,
+    ...(isOwnStorageUrl(o.poster_url) ? { poster_url: o.poster_url } : {}),
+    ...(key ? { key } : {}),
+    ...(type ? { content_type: type } : {}),
+    ...(src ? { src } : {}),
+  };
+}
+/** a file's kind: its stored type's family (mediaTypes), else its extension's, else a picture. Pure. */
+export function savedFileKind(f: Pick<SavedFile, "url" | "content_type">): "image" | "video" {
+  const ext = f.url.split(/[?#]/)[0].split("/").pop()?.split(".").pop();
+  return (mediaFamilyOf(f.content_type) ?? mediaFamilyOf(typeOfExt(ext))) === "video" ? "video" : "image";
+}
+/** the list's view of a pinned file (null = none, or not ours) */
+export function entryFileOf(v: unknown): SavedEntryFile | null {
+  const f = savedFileOf(v);
+  return f ? { url: f.url, poster_url: f.poster_url ?? null, kind: savedFileKind(f) } : null;
+}
+/** an already-shaped SavedEntryFile on our storage (the list's) */
+const isEntryFile = (v: unknown): v is SavedEntryFile => {
+  const o = v as SavedEntryFile | null;
+  return !!o && typeof o === "object" && isOwnStorageUrl(o.url) && (o.kind === "image" || o.kind === "video") && (o.poster_url === null || isOwnStorageUrl(o.poster_url));
+};
+/** what to show for an entry: its pinned file (the list's `SavedEntryFile`, or a raw `SavedFile`; own storage only) when
+ *  there is one, else `item.media[slide]` (a null slide = media[0]), else null (the post lost that picture and nothing was
+ *  pinned). Pure — the screens' one choice. */
+export function entryMedia(e: { item: Pick<TrendingItem, "media">; slide: number | null; file?: SavedEntryFile | SavedFile | null }): EntryMediaShown | null {
+  const f = isEntryFile(e.file) ? e.file : entryFileOf(e.file);
+  if (f) return { url: f.url, poster_url: f.poster_url, kind: f.kind };
+  const m = e.item.media[e.slide ?? 0];
+  return m?.url ? { url: m.url, poster_url: m.poster_url ?? null, kind: m.kind } : null;
+}
 /** one of the user's own outputs in a Saved list: its generations row (the Feed's columns) + its saves in scope,
  *  newest first */
 export type SavedOutput = { row: GenRow; saves: SaveRef[]; saved_at: string };
@@ -420,21 +477,30 @@ const savedCmp = (atA: string, idA: string, atB: string, idB: string) => (-Date.
 /** the saves in scope → one entry per reel still in the store (its saves newest first); `folders` names each save's
 *  folder. An item the store no longer answers is left out (the pointer stays — originals are sacred). One entry per
 *  TARGET — a post and one of its pictures are two entries (`slide` 0-based; null = the whole post); a picture the post
-*  no longer has (a re-scrape with fewer) is left out the same way. */
+*  no longer has (a re-scrape with fewer) is left out the same way — unless one of its pointers carries its own stored
+*  file (SV2a: then it stays, with `file`; the post's shared `media` is never rewritten). */
 export function groupSaves(saves: readonly SaveRow[], items: ReadonlyMap<string, TrendingItem>, folders: readonly SavedFolderRow[]): SavedEntry[] {
-  const by = new Map<string, { id: string; slide: number | null; refs: SaveRef[] }>();
+  const by = new Map<string, { id: string; slide: number | null; refs: SaveRef[]; file: SavedEntryFile | null }>();
   const sorted = [...saves].sort(newestSave);
+  // SV2a: a picture's file = its newest pointer's pinned one; a target with a file stays when its post lost the picture
+  const files = new Map<string, SavedEntryFile>();
+  for (const s of sorted) {
+    if (!s.item_id || (s.media_index ?? -1) < 0 || !s.file) continue;
+    const k = targetOf(s)!;
+    const f = files.has(k) ? null : entryFileOf(s.file);
+    if (f) files.set(k, f);
+  }
   for (const s of sorted) {
     if (!s.item_id || !items.has(s.item_id)) continue;
     const slide = (s.media_index ?? -1) >= 0 ? s.media_index : null;
-    if (slide !== null && !items.get(s.item_id)!.media[slide]) continue;
     const k = targetOf(s)!;
+    if (slide !== null && !items.get(s.item_id)!.media[slide] && !files.has(k)) continue;
     const ref = saveRefOf(s, folders);
-    const g = by.get(k) ?? { id: s.item_id, slide, refs: [] };
+    const g = by.get(k) ?? { id: s.item_id, slide, refs: [], file: slide !== null ? (files.get(k) ?? null) : null };
     g.refs.push(ref);
     by.set(k, g);
   }
-  return [...by.values()].map((g) => ({ item: items.get(g.id)!, slide: g.slide, saves: g.refs, saved_at: g.refs[0].saved_at }));
+  return [...by.values()].map((g) => ({ item: items.get(g.id)!, slide: g.slide, saves: g.refs, saved_at: g.refs[0].saved_at, ...(g.file ? { file: g.file } : {}) }));
 }
 
 /** the saves in scope → one entry per OUTPUT row the user can still see and that is not in Trash (its saves newest

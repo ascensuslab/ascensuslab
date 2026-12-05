@@ -26,8 +26,15 @@
 // `moveItems` / `holding` act on the EXACT pointer (a whole post never stands for one of its pictures, nor the reverse).
 // Without the media_index column (`picturesReady`, one probe per instance, re-asked after a minute) every pointer reads
 // as a whole one and a write naming a picture → SavedMissingError (503 { setup: true }).
+// SV2a (2026-12-05 — Daniel: "store the file itself"): a picture pointer keeps its OWN stored copy of the picture
+// (saved_items.file, supabase/2026-12-05-saved-picture-file.sql). A picture pointer newly written by saveItems is pinned
+// AFTER the answer (`db.pin` → `pinPictures`: the copy through copy.ts's copyMany — a file already on our storage passes
+// through, else HEAD-and-reuse under a key named by the source's address — then `file` set only where it is null).
+// `moveItems` carries a file onto the pointer it keeps. Without the column (`fileReady` — the same probe as the
+// pictures') nothing reads, writes or copies a file: every read and write is today's.
 
 import { after } from "next/server";
+import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   MAX_DEPTH,
@@ -43,6 +50,8 @@ import {
   groupOutputs,
   groupSaves,
   isUuid,
+  pictureRef,
+  savedFileOf,
   leanMedia,
   moveFolderRule,
   pathOf,
@@ -65,7 +74,11 @@ import {
   type SavedFolderNode,
   type SavedFolderRow,
   type SavedOutput,
+  type SavedFile,
 } from "@/lib/saved/model";
+import { isOwnStorageUrl } from "@/lib/media";
+import { mediaType, typeOfExt } from "@/lib/mediaTypes";
+import { posterUrlOf } from "@/lib/poster";
 import type { TrendingItem } from "@/lib/trending/types";
 import { isMissingColumn } from "@/lib/saved/trashModel";
 import { ROW_COLUMNS, type GenRow } from "@/lib/jobs";
@@ -126,6 +139,14 @@ export interface SavedDb {
   rowIdsOfUrls(userId: string, urls: readonly string[]): Promise<Map<string, string>>;
   /** is saved_items.media_index there (a pointer may name a picture) */
   picturesReady(): Promise<boolean>;
+  /** SV2a: is saved_items.file there (a picture pointer may keep its own stored file) */
+  fileReady(): Promise<boolean>;
+  /** SV2a: set a pointer's file — only where it has none (never cleared, never replaced); the pointer by id, or by
+   *  (folder, post, picture). Own-storage files only (another → nothing written). → how many rows took it (0 without
+   *  the column) */
+  setFile(userId: string, at: { id: string } | { folder_id: string; item_id: string; media_index: number }, file: SavedFile): Promise<number>;
+  /** SV2a: pin these newly saved pictures (copy each to our storage, then setFile) — after the answer; never throws */
+  pin(userId: string, pins: readonly PicturePin[]): void;
   /** ask for the copies of these reels (after the answer; never throws) */
   ask(ids: readonly string[]): void;
 }
@@ -407,6 +428,9 @@ export async function saveItems(db: SavedDb, userId: string, folderId: string, i
   const there = new Set((posts.length ? await db.saves(userId, { folderIds: [folderId], itemIds: posts }) : []).map(pointerOf));
   const fresh = want.filter((t) => ok(t) && !there.has(pointerKey(t.id, t.index)));
   const saved = fresh.length ? await db.insertSaves(userId, fresh.map((t) => ({ folder_id: folderId, item_id: t.id, media_index: t.index, character_id: characterId, note }))) : 0;
+  // SV2a: each new picture pointer keeps its own copy of the picture — after the answer (a failed pin = file null)
+  const pins = fresh.filter((t) => t.index >= 0 && media.has(t.id)).map((t) => ({ folder_id: folderId, item: media.get(t.id)!, index: t.index }));
+  if (saved && pins.length) db.pin(userId, pins);
   // a saved reel lands on our storage on demand (a library reel is still lazy) — after the answer
   db.ask(posts.filter((id) => stored.has(id)));
   return { folder: { id: folderId, path: pathOf(rows, folderId) }, saved, already: want.length - missing.length - saved, missing };
@@ -552,6 +576,12 @@ export async function moveItems(db: SavedDb, userId: string, from: string, to: s
   const leaving = inFrom.filter(asked);
   const drop = leaving.filter((s) => there.has(targetOf(s))).map((s) => s.id);
   const move = leaving.filter((s) => !there.has(targetOf(s))).map((s) => s.id);
+  // SV2a: a pointer that goes because `to` holds the same target hands its file to the one kept (when that has none)
+  for (const s of leaving) {
+    if (!s.file || !there.has(targetOf(s))) continue;
+    const kept = inTo.find((x) => targetOf(x) === targetOf(s));
+    if (kept && !kept.file) await db.setFile(userId, { id: kept.id }, s.file);
+  }
   if (move.length) await db.moveSaves(userId, move, to);
   if (drop.length) await db.deleteSaves(userId, drop);
   return { moved: move.length, already: drop.length, folder: { id: to, path: pathOf(rows, to) } };
@@ -613,9 +643,107 @@ export async function savedPicturesReady(admin: SupabaseClient): Promise<boolean
   }
   return picturesProbe.ready;
 }
-/** the goldens: forget the probe (each recording client answers its own) */
+/** SV2a: is saved_items.file there — the same probe's shape (true for good, false re-asked after a minute) */
+let fileProbe: { ready: boolean; at: number } | null = null;
+const FILE_COL = "file";
+export async function savedFileReady(admin: SupabaseClient): Promise<boolean> {
+  if (fileProbe && (fileProbe.ready || Date.now() - fileProbe.at < PICTURES_RECHECK_MS)) return fileProbe.ready;
+  try {
+    const { error } = await admin.from("saved_items").select(FILE_COL).limit(0);
+    fileProbe = { ready: !error, at: Date.now() };
+    if (error && !isMissingColumn(error) && !MISSING.has(error.code ?? "")) console.warn(`saved file probe: ${error.message}`);
+  } catch (e) {
+    fileProbe = { ready: false, at: Date.now() };
+    console.warn(`saved file probe: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  return fileProbe.ready;
+}
+/** the goldens: forget the probes (each recording client answers its own) — the pictures' and the file's */
 export function resetSavedPicturesProbe(): void {
   picturesProbe = null;
+  fileProbe = null;
+}
+
+// ── SV2a: a picture's own file ──
+/** a newly saved picture to pin: its pointer (folder, post, picture) and the post as the store answers it */
+export type PicturePin = { folder_id: string; item: TrendingItem; index: number };
+/** copies picture `index` of `item` to our storage → the file to keep (pinPictures checks it is ours) */
+export type PictureCopier = (userId: string, item: TrendingItem, index: number) => Promise<SavedFile>;
+/** an address without its query string / fragment (a signed link's token never lands in a row or a log) */
+const bareUrl = (u: string): string => u.split(/[?#]/)[0];
+/** a message without any URL's query string (the pin's one warn line) */
+const bareText = (s: string): string => s.replace(/(https?:\/\/[^\s?#"')]+)[?#][^\s"')]*/g, "$1").slice(0, 300);
+
+/** the pin's key: uploads/{user}/trending/{post}/{n}-{sha1 of the source's address without its query, 10 hex}.{ext}
+ *  (`seg` = copy.ts storageSegment — every segment sanitized). Pure. */
+export const savedPictureKey = (seg: (s: string) => string, userId: string, itemId: string, n: number, src: string, ext: string): string =>
+  `uploads/${seg(userId)}/trending/${seg(itemId)}/${n}-${createHash("sha1").update(bareUrl(src)).digest("hex").slice(0, 10)}.${seg(ext)}`;
+
+/** The default copier: copy.ts's copyMany (the one copier). A picture already on our storage (the store's copy of
+*  exactly that address — chooseMedia) passes through, nothing downloaded. Else the per-user key
+*  uploads/{user}/trending/{post}/{n}-{hash of the source's address}.{ext}: HEAD-and-reuse there can only meet the SAME
+*  picture (a post re-read with its pictures reordered gets new keys — the plain {n} key could answer another picture). */
+export async function copySavedPicture(userId: string, item: TrendingItem, index: number): Promise<SavedFile> {
+  const m = item.media[index];
+  if (!m?.url) throw new Error(`picture ${index + 1} has no link`);
+  const { copyMany, extOf, storageSegment: seg } = await import("@/lib/trending/copy");
+  const own = isOwnStorageUrl(m.url);
+  const src = own ? undefined : bareUrl(m.url);
+  const keyFor = (it: TrendingItem, n: number, ext: string) => savedPictureKey(seg, userId, it.id, n, src ?? m.url, ext);
+  const [f] = await copyMany(userId, [{ item, which: [index] }], { keyFor });
+  if (!f?.url) throw new Error(`picture ${index + 1} was not copied`);
+  const ext = extOf(m);
+  const type = mediaType(m.content_type, ["image", "video"]) ?? typeOfExt(bareUrl(f.url).split(".").pop()) ?? (m.kind === "video" ? "video/mp4" : "image/jpeg");
+  let key: string | undefined;
+  try {
+    key = own ? decodeURIComponent(new URL(f.url).pathname.slice(1)) : keyFor(item, index, ext);
+  } catch {
+    key = undefined;
+  }
+  const poster = f.kind === "video" ? (own && isOwnStorageUrl(m.poster_url) ? m.poster_url : posterUrlOf(f.url)) : null;
+  return { url: f.url, ...(poster ? { poster_url: poster } : {}), ...(key ? { key } : {}), content_type: type, ...(src ? { src } : {}) };
+}
+
+/** Pin newly saved pictures: without the file column nothing at all; else each picture copied (`copy`), checked to be on
+*  our storage (savedFileOf), then written where the pointer has no file yet. A failure leaves `file` null (the pointer
+*  reads by position, as before) and logs ONE warn line (no query string). Never throws. → how many rows took a file. */
+export async function pinPictures(db: Pick<SavedDb, "fileReady" | "setFile">, userId: string, pins: readonly PicturePin[], copy: PictureCopier = copySavedPicture): Promise<number> {
+  try {
+    if (!pins.length || !(await db.fileReady())) return 0;
+  } catch {
+    return 0;
+  }
+  let n = 0;
+  const { parallel } = await import("@/lib/parallel");
+  await parallel([...pins], 4, async (p) => {
+    const ref = pictureRef(p.item.id, p.index);
+    try {
+      const file = savedFileOf(await copy(userId, p.item, p.index));
+      if (!file) {
+        console.warn(`saved pin ${ref}: the copy is not on our storage — not pinned`);
+        return;
+      }
+      n += await db.setFile(userId, { folder_id: p.folder_id, item_id: p.item.id, media_index: p.index }, file);
+    } catch (e) {
+      console.warn(`saved pin ${ref}: ${bareText(e instanceof Error ? e.message : String(e))}`);
+    }
+  });
+  return n;
+}
+
+/** the file write (dbSaved.setFile): own storage only, only where the pointer has none */
+async function writeFile(admin: SupabaseClient, userId: string, at: { id: string } | { folder_id: string; item_id: string; media_index: number }, file: SavedFile): Promise<number> {
+  const f = savedFileOf(file);
+  if (!f || !(await savedFileReady(admin))) return 0;
+  const q = admin.from("saved_items").update({ file: f }).eq("user_id", userId);
+  const where = "id" in at ? q.eq("id", at.id) : q.eq("folder_id", at.folder_id).eq("item_id", at.item_id).eq("media_index", at.media_index);
+  const { data, error } = await where.is("file", null).select("id");
+  if (error && (isMissingColumn(error) || MISSING.has(error.code ?? ""))) {
+    fileProbe = { ready: false, at: Date.now() };
+    return 0;
+  }
+  check(error, "file write");
+  return (data ?? []).length;
 }
 
 /** work after the answer (next/server after() in a request; else in the background) — never throws */
@@ -679,17 +807,20 @@ export function dbSaved(admin: SupabaseClient, team: { by?: string | null; colum
     },
     async saves(userId, q = {}) {
       const out: SaveRow[] = [];
-      // media_index when the column is there; else every pointer reads as a whole one (-1)
+      // media_index when the column is there; else every pointer reads as a whole one (-1). SV2a: + file when that is
+      // there too (asked only once the pictures are — a file is a picture's)
       const pics = await savedPicturesReady(admin);
+      const withFile = pics && (await savedFileReady(admin));
+      const cols = pics ? `${SAVE_COLS}, ${MEDIA_COL}${withFile ? `, ${FILE_COL}` : ""}` : SAVE_COLS;
       const run = async (folderIds?: readonly string[], col?: "item_id" | "generation_id", list?: readonly string[]) => {
         for (let from = 0; from < 50_000; from += 1000) {
-          let r = admin.from("saved_items").select((pics ? `${SAVE_COLS}, ${MEDIA_COL}` : SAVE_COLS) + byCol).eq("user_id", userId);
+          let r = admin.from("saved_items").select(cols + byCol).eq("user_id", userId);
           if (folderIds) r = r.in("folder_id", folderIds as string[]);
           if (col && list) r = r.in(col, list as string[]);
           const { data, error } = await r.order("created_at", { ascending: false }).order("id", { ascending: true }).range(from, from + 999);
           check(error, "read");
           // both kinds (a reel's pointer: item_id; an output's — the Trash's too: generation_id)
-          out.push(...((data ?? []) as unknown as SaveRow[]).map((x) => ({ ...x, item_id: x.item_id ?? null, generation_id: x.generation_id ?? null, media_index: pics && typeof x.media_index === "number" ? x.media_index : -1 })));
+          out.push(...((data ?? []) as unknown as SaveRow[]).map((x) => ({ ...x, item_id: x.item_id ?? null, generation_id: x.generation_id ?? null, media_index: pics && typeof x.media_index === "number" ? x.media_index : -1, ...(withFile ? { file: savedFileOf(x.file) } : {}) })));
           if ((data ?? []).length < 1000) break;
         }
       };
@@ -819,6 +950,16 @@ export function dbSaved(admin: SupabaseClient, team: { by?: string | null; colum
     },
     picturesReady() {
       return savedPicturesReady(admin);
+    },
+    fileReady() {
+      return savedFileReady(admin);
+    },
+    setFile(userId, at, file) {
+      return writeFile(admin, userId, at, file);
+    },
+    pin(userId, pins) {
+      if (!pins.length) return;
+      soon(() => pinPictures({ fileReady: () => savedFileReady(admin), setFile: (u, at, f) => writeFile(admin, u, at, f) }, userId, pins));
     },
     ask(ids) {
       if (!ids.length) return;

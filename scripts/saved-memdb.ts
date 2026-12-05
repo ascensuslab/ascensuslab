@@ -15,11 +15,15 @@
 // folder, item, media_index); `pictures = false` = phase-bq not applied: `saves` answers every pointer as a whole one
 // (-1), a picture insert → SavedMissingError with the pictures' words (nothing written), the old one-per-(folder, item)
 // rule for a whole post; `picturesReady` answers the switch.
-import { SavedMissingError, SavedRefusal, type NewSave, type OwnRow, type SavedDb } from "@/lib/saved/store";
-import { SAVED_ERR, type SaveRow, type SavedFolderRow } from "@/lib/saved/model";
+// SV2a (2026-12-05): the file column — `fileCol = false` = not applied (no file read, none written, nothing pinned); a
+// pointer's `file` is set only where it is null (setFile); `pin` runs the store's pinPictures over this memory with
+// `copier` (the golden's fake copy — no network) and keeps the run in `pending` (await `settle()`).
+import { SavedMissingError, SavedRefusal, pinPictures, type NewSave, type OwnRow, type PictureCopier, type PicturePin, type SavedDb } from "@/lib/saved/store";
+import { SAVED_ERR, savedFileOf, type SaveRow, type SavedFile, type SavedFolderRow } from "@/lib/saved/model";
 import { TrashMissingError, type FeedQuery, type TrashDb, type TrashRow } from "@/lib/saved/trash";
 import { FEED_HIDDEN_STATUSES, TRASH_ERR } from "@/lib/saved/trashModel";
 import type { TrendingItem } from "@/lib/trending/types";
+import { storageBase } from "@/lib/brand";
 
 type FolderRec = SavedFolderRow & { user_id: string; system?: string | null };
 type SaveRec = Omit<SaveRow, "item_id" | "generation_id" | "media_index"> & { user_id: string; item_id: string | null; generation_id?: string | null; media_index?: number };
@@ -37,6 +41,12 @@ export class MemSaved implements SavedDb {
   asked: string[] = [];
   /** PI1: phase-bq applied (saved_items.media_index there) */
   pictures = true;
+  /** SV2a: the file column there (supabase/2026-12-05-saved-picture-file.sql applied) */
+  fileCol = true;
+  /** SV2a: the pin's copy (the golden sets it; the default answers an own-storage file named by the post and picture) */
+  copier: PictureCopier = async (_u, item, index) => ({ url: `${storageBase()}/uploads/u/trending/${item.id}/${index}-mem.jpg`, content_type: "image/jpeg" });
+  /** SV2a: the pins started (pin is after the answer) — settle() awaits them */
+  pending: Promise<number>[] = [];
   private n = 0;
   private t = Date.parse("2026-10-19T09:00:00.000Z");
   private id(prefix: string): string {
@@ -88,7 +98,7 @@ export class MemSaved implements SavedDb {
     return this.saveRows
       .filter((s) => s.user_id === userId && (!q.folderIds || q.folderIds.includes(s.folder_id)) && kind(s))
       .sort((a, b) => b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id))
-      .map(({ user_id: _u, ...r }) => (void _u, { ...r, item_id: r.item_id ?? null, generation_id: r.generation_id ?? null, media_index: this.pictures ? (r.media_index ?? -1) : -1 }));
+      .map(({ user_id: _u, file, ...r }) => (void _u, { ...r, item_id: r.item_id ?? null, generation_id: r.generation_id ?? null, media_index: this.pictures ? (r.media_index ?? -1) : -1, ...(this.pictures && this.fileCol ? { file: file ?? null } : {}) }));
   }
   async insertSaves(userId: string, rows: readonly NewSave[]) {
     let n = 0;
@@ -160,6 +170,30 @@ export class MemSaved implements SavedDb {
   }
   async picturesReady() {
     return this.pictures;
+  }
+  async fileReady() {
+    return this.fileCol;
+  }
+  async setFile(userId: string, at: { id: string } | { folder_id: string; item_id: string; media_index: number }, file: SavedFile) {
+    const f = savedFileOf(file);
+    if (!f || !this.fileCol) return 0;
+    let n = 0;
+    for (const s of this.saveRows) {
+      if (s.user_id !== userId || s.file) continue;
+      if ("id" in at ? s.id === at.id : s.folder_id === at.folder_id && s.item_id === at.item_id && (s.media_index ?? -1) === at.media_index) {
+        s.file = f;
+        n++;
+      }
+    }
+    return n;
+  }
+  pin(userId: string, pins: readonly PicturePin[]) {
+    this.pending.push(pinPictures(this, userId, pins, this.copier));
+  }
+  /** the pins started so far, done → how many rows took a file */
+  async settle(): Promise<number> {
+    const all = await Promise.all(this.pending.splice(0));
+    return all.reduce((a, b) => a + b, 0);
   }
   ask(ids: readonly string[]) {
     this.asked.push(...ids);

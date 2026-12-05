@@ -731,10 +731,12 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   const COLS = "id, provider_job_id, status, prompt, mode, model, params, image_urls, error, created_at, completed_at, character_id";
   // PI1 repin: the probe first (once per instance), the read asks media_index, the reels' upsert names phase-bq's 4-column key
   // with media_index -1 (the whole post); the outputs' upsert as before
+  // SV2a repin: the file column's probe after the pictures' (once per instance), the reads ask `file` too
   check("(l) the queries: saves per kind (one read each), the upserts per kind (each its own unique key; an output's item_id null), ownRows (the Feed's columns + trashed_at, not archived; lean)", shape, [
     `saved_items: select("media_index").limit(0)`,
-    `saved_items: select("id, folder_id, item_id, generation_id, character_id, note, sort, created_at, media_index").eq("user_id", "${U}").in("folder_id", ["f1"]).in("item_id", ["${R1}"]).order("created_at", {"ascending":false}).order("id", {"ascending":true}).range(0, 999)`,
-    `saved_items: select("id, folder_id, item_id, generation_id, character_id, note, sort, created_at, media_index").eq("user_id", "${U}").in("folder_id", ["f1"]).in("generation_id", ["${O(1)}"]).order("created_at", {"ascending":false}).order("id", {"ascending":true}).range(0, 999)`,
+    `saved_items: select("file").limit(0)`,
+    `saved_items: select("id, folder_id, item_id, generation_id, character_id, note, sort, created_at, media_index, file").eq("user_id", "${U}").in("folder_id", ["f1"]).in("item_id", ["${R1}"]).order("created_at", {"ascending":false}).order("id", {"ascending":true}).range(0, 999)`,
+    `saved_items: select("id, folder_id, item_id, generation_id, character_id, note, sort, created_at, media_index, file").eq("user_id", "${U}").in("folder_id", ["f1"]).in("generation_id", ["${O(1)}"]).order("created_at", {"ascending":false}).order("id", {"ascending":true}).range(0, 999)`,
     `saved_items: upsert([{"user_id":"${U}","folder_id":"f1","item_id":"${R1}","media_index":-1,"character_id":null,"note":null}], {"onConflict":"user_id,folder_id,item_id,media_index","ignoreDuplicates":true}).select("id")`,
     `saved_items: upsert([{"user_id":"${U}","folder_id":"f1","item_id":null,"generation_id":"${O(1)}","character_id":"${ELENA}","note":null}], {"onConflict":"user_id,folder_id,generation_id","ignoreDuplicates":true}).select("id")`,
     `generations: select("${COLS}, trashed_at").eq("user_id", "${U}").is("archived_at", null).in("id", ["${O(1)}"])`,
@@ -826,8 +828,10 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     "This picture", "Whole post", "Picture", "3 of 7 in the post", "Saved pictures are being set up — the migration is not applied yet",
   ]);
 
-  // over the memory (phase-bq applied)
+  // over the memory (phase-bq applied; SV2a: the file column NOT — this block is the pointers by position, as before; the
+  // file's own cases are (s))
   const db = new MemSaved();
+  db.fileCol = false;
   db.characters.set(ELENA, U);
   db.store.set(P, memItem(P, { type: "carousel", author_handle: "@lena.moves", created_at: "2026-10-04T10:00:00.000Z", media: [img(0), img(1, { kind: "video", url: `https://storage.realstagram.ai/trending/instagram/${P}/1.mp4`, duration_seconds: 7, content_type: "video/mp4" }), img(2), img(3)] }));
   db.store.set(R, memItem(R, { author_handle: "@maya.daily", media: [{ ...memItem(R).media[0], duration_seconds: 12 }] }));
@@ -924,9 +928,11 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     const db2 = S.dbSaved(admin);
     const got = await db2.saves(U, { folderIds: ["f1"], itemIds: [P] });
     await db2.insertSaves(U, [{ folder_id: "f1", item_id: P, media_index: 1, character_id: null, note: null }, { folder_id: "f1", item_id: R, character_id: null, note: null }]);
+    // SV2a repin: + the file column's probe, the read asks `file` (this client answers both probes → both there)
     check("(m) the column there: ONE probe, the read asks media_index (the row's answered as is), the reels' upsert on (user, folder, item, media_index) with each row's index (-1 = the whole post)", [shape(log), got.map((x) => x.media_index), await db2.picturesReady()], [[
       `saved_items: select("media_index").limit(0)`,
-      `saved_items: select("id, folder_id, item_id, generation_id, character_id, note, sort, created_at, media_index").eq("user_id", "${U}").in("folder_id", ["f1"]).in("item_id", ["${P}"]).order("created_at", {"ascending":false}).order("id", {"ascending":true}).range(0, 999)`,
+      `saved_items: select("file").limit(0)`,
+      `saved_items: select("id, folder_id, item_id, generation_id, character_id, note, sort, created_at, media_index, file").eq("user_id", "${U}").in("folder_id", ["f1"]).in("item_id", ["${P}"]).order("created_at", {"ascending":false}).order("id", {"ascending":true}).range(0, 999)`,
       `saved_items: upsert([{"user_id":"${U}","folder_id":"f1","item_id":"${P}","media_index":1,"character_id":null,"note":null},{"user_id":"${U}","folder_id":"f1","item_id":"${R}","media_index":-1,"character_id":null,"note":null}], {"onConflict":"user_id,folder_id,item_id,media_index","ignoreDuplicates":true}).select("id")`,
     ], [2], true]);
   }
@@ -957,7 +963,8 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     try {
       const { admin: a2, log: l2 } = recorder(() => ({}));
       await S.dbSaved(a2).saves(U, { folderIds: ["f1"] });
-      check("(m) … a minute on, the probe is asked again (phase-bq applied since → the read asks media_index)", [shape(l2)[0], shape(l2)[1]?.includes(`created_at, media_index")`)], [`saved_items: select("media_index").limit(0)`, true]);
+      // SV2a repin: the file column's probe comes next (never asked while the pictures were not there), then the read
+      check("(m) … a minute on, the probe is asked again (phase-bq applied since → the read asks media_index)", [shape(l2)[0], shape(l2)[1], shape(l2)[2]?.includes(`created_at, media_index, file")`)], [`saved_items: select("media_index").limit(0)`, `saved_items: select("file").limit(0)`, true]);
     } finally {
       Date.now = realNow;
     }
@@ -1500,6 +1507,188 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     const a = await S.saveOutputs(mem, U, f.id, [Q(1), Q(2), Q(3), Q(4)]);
     check("(p) saveOutputs: a running / failed / pending generation is `missing` (the answer's shape kept), the completed one saved", [a.saved, a.already, a.missing, mem.saveRows.filter((x) => x.folder_id === f.id).map((x) => x.generation_id)], [1, 0, [Q(2), Q(3), Q(4)], [Q(1)]]);
   }
+}
+
+// ── (s) SV2a (2026-12-05 — Daniel: "store the file itself"; docs/changes/2026-12-05-sv2-saved-picture-file.md): a saved
+//    picture keeps its own stored file (saved_items.file) — the pure helpers, the pin over the memory (reordered /
+//    shortened post, re-save, move, own storage only, no column), the queries (the probe, the read, the write), the copier
+//    over an own-storage picture (passes through — no download) ──
+{
+  const { readFileSync } = await import("node:fs");
+  const { storageBase } = await import("@/lib/brand");
+  const OWN = storageBase();
+  const P = "profile:instagram:POSTS2";
+  const pic = (n: number, o: Partial<import("@/lib/trending/types").TrendingMedia> = {}) => ({ kind: "image" as const, url: `https://cdn.agency.example/p/${n}.jpg?sig=SECRET${n}`, poster_url: null, width: 1080, height: 1350, duration_seconds: null, bytes: null, content_type: "image/jpeg", ...o });
+  const mine = (path: string) => `${OWN}/${path}`;
+
+  // the pure helpers
+  check("(s) savedFileOf: own storage only — a foreign url → null; a foreign poster dropped; key / content_type / src kept; junk → null", [
+    M.savedFileOf({ url: mine("uploads/u/trending/P/1-ab.jpg"), poster_url: "https://evil.example/x.jpg", key: "uploads/u/trending/P/1-ab.jpg", content_type: "image/jpeg", src: "https://cdn.agency.example/p/1.jpg" }),
+    M.savedFileOf({ url: "https://evil.example/x.jpg" }), M.savedFileOf({ url: `${OWN}/../x.jpg` }), M.savedFileOf(null), M.savedFileOf("x"), M.savedFileOf([mine("a.jpg")]),
+    M.savedFileOf({ url: mine("v.mp4"), poster_url: mine("v.mp4.poster.jpg") }),
+  ], [
+    { url: mine("uploads/u/trending/P/1-ab.jpg"), key: "uploads/u/trending/P/1-ab.jpg", content_type: "image/jpeg", src: "https://cdn.agency.example/p/1.jpg" },
+    null, null, null, null, null, { url: mine("v.mp4"), poster_url: mine("v.mp4.poster.jpg") },
+  ]);
+  check("(s) the kind: the stored type's family, else the extension's, else a picture; entryFileOf (null poster when none)", [
+    M.savedFileKind({ url: mine("a.bin"), content_type: "video/mp4" }), M.savedFileKind({ url: mine("a.mp4") }), M.savedFileKind({ url: mine("a.jpg") }), M.savedFileKind({ url: mine("a") }),
+    M.entryFileOf({ url: mine("a.mp4"), poster_url: mine("a.mp4.poster.jpg") }), M.entryFileOf({ url: mine("a.webp") }), M.entryFileOf({ url: "https://evil.example/a.jpg" }),
+  ], ["video", "video", "image", "image", { url: mine("a.mp4"), poster_url: mine("a.mp4.poster.jpg"), kind: "video" }, { url: mine("a.webp"), poster_url: null, kind: "image" }, null]);
+  const post = memItem(P, { type: "carousel", media: [pic(0), pic(1), pic(2, { kind: "video", url: mine("trending/instagram/P/2.mp4"), poster_url: mine("trending/instagram/P/2.mp4.poster.jpg"), content_type: "video/mp4" })] });
+  check("(s) entryMedia: the pinned file first (the list's shape or the column's); else media[slide] (a whole post media[0]); a lost picture with no file → null; a foreign file ignored", [
+    M.entryMedia({ item: post, slide: 1, file: { url: mine("pin.jpg"), poster_url: null, kind: "image" } }),
+    M.entryMedia({ item: post, slide: 1, file: { url: mine("pin.mp4"), content_type: "video/mp4" } }),
+    M.entryMedia({ item: post, slide: 2 }), M.entryMedia({ item: post, slide: null }), M.entryMedia({ item: post, slide: 7 }),
+    M.entryMedia({ item: post, slide: 0, file: { url: "https://evil.example/x.jpg", poster_url: null, kind: "image" } }),
+  ], [
+    { url: mine("pin.jpg"), poster_url: null, kind: "image" }, { url: mine("pin.mp4"), poster_url: null, kind: "video" },
+    { url: mine("trending/instagram/P/2.mp4"), poster_url: mine("trending/instagram/P/2.mp4.poster.jpg"), kind: "video" }, { url: pic(0).url, poster_url: null, kind: "image" }, null,
+    { url: pic(0).url, poster_url: null, kind: "image" },
+  ]);
+  const seg = (x: string) => x.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 80) || "x";
+  const k1 = S.savedPictureKey(seg, U, P, 1, "https://cdn.agency.example/p/1.jpg?sig=A", "jpg");
+  check("(s) the pin's key: uploads/{user}/trending/{post}/{n}-{hash}.{ext} — the hash of the source's address without its query (a new signature = the same key; another picture = another key)", [
+    /^uploads\/11111111-1111-4111-8111-111111111111\/trending\/profile_instagram_POSTS2\/1-[0-9a-f]{10}\.jpg$/.test(k1), k1 === S.savedPictureKey(seg, U, P, 1, "https://cdn.agency.example/p/1.jpg?sig=B", "jpg"), k1 === S.savedPictureKey(seg, U, P, 1, "https://cdn.agency.example/p/9.jpg", "jpg"),
+  ], [true, true, false]);
+
+  // over the memory (both columns there)
+  const warns: string[] = [];
+  const realWarn = console.warn;
+  console.warn = (...a: unknown[]) => void warns.push(a.map(String).join(" "));
+  try {
+    const db = new MemSaved();
+    db.store.set(P, memItem(P, { type: "carousel", media: [pic(0), pic(1), pic(2), pic(3)] }));
+    const copies: string[] = [];
+    db.copier = async (_u, item, n) => {
+      copies.push(`${item.id}#${n + 1}`);
+      if (n === 3) throw new Error(`fetch https://cdn.agency.example/p/3.jpg?sig=SECRET3 failed (HTTP 403)`);
+      return { url: mine(`uploads/u/trending/P/${n}-pin.jpg`), key: `uploads/u/trending/P/${n}-pin.jpg`, content_type: "image/jpeg", src: item.media[n].url.split("?")[0] };
+    };
+    const A = await S.createFolder(db, U, "sv2", null);
+    const B = await S.createFolder(db, U, "other", null);
+    const a1 = await S.saveItems(db, U, A.id, [`${P}#2`, `${P}#4`, P]);
+    const pinned = await db.settle();
+    const row = (folder: string, mi: number) => db.saveRows.find((x) => x.folder_id === folder && x.item_id === P && x.media_index === mi);
+    check("(s) a save: each NEW picture pointer is pinned after the answer (the whole post never) — its file on our storage; a failed copy leaves file null and ONE warn line without the query string", [
+      a1.saved, pinned, copies, row(A.id, 1)?.file, row(A.id, 3)?.file ?? null, row(A.id, -1)?.file ?? null, warns.length, warns[0]?.includes("SECRET"), warns[0]?.startsWith(`saved pin ${P}#4: `),
+    ], [3, 1, [`${P}#2`, `${P}#4`], { url: mine("uploads/u/trending/P/1-pin.jpg"), key: "uploads/u/trending/P/1-pin.jpg", content_type: "image/jpeg", src: "https://cdn.agency.example/p/1.jpg" }, null, null, 1, false, true]);
+    const again = await S.saveItems(db, U, A.id, [`${P}#2`]);
+    check("(s) the same picture saved again: already — no second copy, the file kept; a setFile on a pointer that has one changes nothing", [again.already, await db.settle(), copies.length, await db.setFile(U, { id: row(A.id, 1)!.id }, { url: mine("other.jpg") }), row(A.id, 1)?.file?.url], [1, 0, 2, 0, mine("uploads/u/trending/P/1-pin.jpg")]);
+    // the post re-read with its pictures reordered: by position #2 is another picture now — the pinned file stays
+    db.store.set(P, { ...db.store.get(P)!, media: [pic(3), pic(2), pic(9), pic(0)] });
+    const lr = await S.listSaved(db, U, A.id);
+    const e2 = lr.entries.find((e) => e.slide === 1)!;
+    check("(s) the post reordered: the picture entry carries its own file (the list's shape) and entryMedia shows it, not media[1]; the post's media untouched; the whole post as before", [
+      e2.file, M.entryMedia(e2), e2.item.media[1].url === pic(2).url, lr.entries.find((e) => e.slide === null)?.file ?? null,
+    ], [{ url: mine("uploads/u/trending/P/1-pin.jpg"), poster_url: null, kind: "image" }, { url: mine("uploads/u/trending/P/1-pin.jpg"), poster_url: null, kind: "image" }, true, null]);
+    // shortened to one picture: the pinned #2 stays (with its file); #4 had no file → left out as before (pointer kept)
+    db.store.set(P, { ...db.store.get(P)!, media: [pic(0)] });
+    const ls = await S.listSaved(db, U, A.id);
+    check("(s) the post shortened: the pinned picture stays in the list (its file), the unpinned one is left out as before (its pointer kept), the whole post stays", [
+      ls.entries.map((e) => [e.slide, !!e.file]), M.entryMedia(ls.entries.find((e) => e.slide === 1)!)?.url, !!row(A.id, 3), (await S.tree(db, U)).folders.find((f) => f.id === A.id)?.own,
+    ], [[[null, false], [1, true]], mine("uploads/u/trending/P/1-pin.jpg"), true, 3]);
+    db.store.set(P, { ...db.store.get(P)!, media: [pic(0), pic(1), pic(2), pic(3)] });
+    // move: the pointer keeps its file; into a folder that holds the same picture without a file → that one takes it
+    const C = await S.createFolder(db, U, "c", null);
+    const mv = await S.moveItems(db, U, A.id, C.id, [`${P}#2`]);
+    check("(s) move: the picture's pointer goes with its file", [mv.moved, row(C.id, 1)?.file?.url, !!row(A.id, 1)], [1, mine("uploads/u/trending/P/1-pin.jpg"), false]);
+    db.copier = async () => {
+      throw new Error("copy failed");
+    };
+    await S.saveItems(db, U, B.id, [`${P}#2`]);
+    await db.settle();
+    const bBefore = row(B.id, 1)?.file ?? null;
+    const mv2 = await S.moveItems(db, U, C.id, B.id, [`${P}#2`]);
+    check("(s) move into a folder holding the same picture with no file: the old pointer goes (already), the one kept takes its file", [bBefore, mv2.already, row(B.id, 1)?.file?.url, !!row(C.id, 1)], [null, 1, mine("uploads/u/trending/P/1-pin.jpg"), false]);
+    // own storage only
+    db.copier = async () => ({ url: "https://cdn.agency.example/p/2.jpg" });
+    await S.saveItems(db, U, A.id, [`${P}#3`]);
+    const nForeign = await db.settle();
+    check("(s) only our storage: a copy answered elsewhere is not pinned (one warn line); setFile with a foreign url writes nothing", [nForeign, row(A.id, 2)?.file ?? null, warns.at(-1)?.endsWith("the copy is not on our storage — not pinned"), await db.setFile(U, { id: row(A.id, 2)!.id }, { url: "https://evil.example/x.jpg" })], [0, null, true, 0]);
+    // unsave as before (the pointer goes, the file's object stays on R2 — originals are sacred)
+    check("(s) unsave: the pointer only", [(await S.unsave(db, U, B.id, [`${P}#2`])).removed, !!row(B.id, 1)], [1, false]);
+  } finally {
+    console.warn = realWarn;
+  }
+
+  // the column missing: nothing read, written, copied
+  {
+    const db = new MemSaved();
+    db.fileCol = false;
+    db.store.set(P, memItem(P, { type: "carousel", media: [pic(0), pic(1)] }));
+    let copied = 0;
+    db.copier = async () => (copied++, { url: mine("x.jpg") });
+    const F = await S.createFolder(db, U, "nocol", null);
+    await S.saveItems(db, U, F.id, [`${P}#2`]);
+    check("(s) no file column: the save as today — nothing copied, nothing written, the reads carry no `file`", [await db.settle(), copied, "file" in (await db.saves(U))[0], (await S.listSaved(db, U, F.id)).entries.map((e) => "file" in e)], [0, 0, false, [false]]);
+  }
+
+  // the queries (a recording client)
+  type Call = [string, ...unknown[]];
+  const recorder = (answer: (calls: Call[]) => { data?: unknown; error?: unknown }) => {
+    const log: { table: string; calls: Call[] }[] = [];
+    const admin = {
+      from(table: string) {
+        const calls: Call[] = [];
+        log.push({ table, calls });
+        const q: Record<string, unknown> = {};
+        for (const k of ["select", "eq", "in", "is", "not", "order", "range", "limit", "upsert", "delete", "update"]) q[k] = (...a: unknown[]) => (calls.push([k, ...a]), q);
+        (q as { then: unknown }).then = (res: (v: unknown) => void) => res({ data: [], error: null, ...answer(calls) });
+        return q;
+      },
+    } as unknown as import("@supabase/supabase-js").SupabaseClient;
+    return { admin, log };
+  };
+  const shape = (log: { table: string; calls: Call[] }[]) => log.map((x) => `${x.table}: ${x.calls.map(([k, ...a]) => `${k}(${a.map((v) => JSON.stringify(v)).join(", ")})`).join(".")}`);
+  const NOFILE = { code: "42703", message: "column saved_items.file does not exist" };
+  const fileProbe = (calls: Call[]) => calls.length === 2 && calls[0][0] === "select" && calls[0][1] === "file";
+  const ROWF = { id: "s1", folder_id: "f1", item_id: P, generation_id: null, media_index: 1, character_id: null, note: null, sort: 0, created_at: "2026-12-05T09:00:00Z" };
+  {
+    S.resetSavedPicturesProbe();
+    const { admin, log } = recorder((calls) => (fileProbe(calls) ? { error: NOFILE } : calls.some((c) => c[0] === "range") ? { data: [{ ...ROWF }] } : {}));
+    const db2 = S.dbSaved(admin);
+    const got = await db2.saves(U, { folderIds: ["f1"] });
+    let copied = 0;
+    const n = await S.pinPictures(db2, U, [{ folder_id: "f1", item: memItem(P, { type: "carousel", media: [pic(0), pic(1)] }), index: 1 }], async () => (copied++, { url: mine("x.jpg") }));
+    check("(s) the file column missing: its probe, then the read EXACTLY as before (media_index, no file); the pin copies nothing and writes nothing", [shape(log), "file" in got[0], n, copied], [[
+      `saved_items: select("media_index").limit(0)`,
+      `saved_items: select("file").limit(0)`,
+      `saved_items: select("id, folder_id, item_id, generation_id, character_id, note, sort, created_at, media_index").eq("user_id", "${U}").in("folder_id", ["f1"]).order("created_at", {"ascending":false}).order("id", {"ascending":true}).range(0, 999)`,
+    ], false, 0, 0]);
+  }
+  {
+    S.resetSavedPicturesProbe();
+    const pinnedFile = { url: mine("uploads/u/trending/P/1-ab.jpg"), key: "uploads/u/trending/P/1-ab.jpg", content_type: "image/jpeg" };
+    const { admin, log } = recorder((calls) => (calls.some((c) => c[0] === "range") ? { data: [{ ...ROWF, file: { ...pinnedFile, junk: 1 } }, { ...ROWF, id: "s2", file: { url: "https://evil.example/x.jpg" } }] } : calls.some((c) => c[0] === "update") ? { data: [{ id: "s1" }] } : {}));
+    const db2 = S.dbSaved(admin);
+    const got = await db2.saves(U, { folderIds: ["f1"] });
+    const n = await S.pinPictures(db2, U, [{ folder_id: "f1", item: memItem(P, { type: "carousel", media: [pic(0), pic(1)] }), index: 1 }], async () => ({ ...pinnedFile, src: "https://cdn.agency.example/p/1.jpg" }));
+    const set = await db2.setFile(U, { id: "s9" }, { url: mine("y.jpg") });
+    const foreign = await db2.setFile(U, { id: "s9" }, { url: "https://evil.example/y.jpg" });
+    check("(s) the column there: ONE file probe, the read asks `file` (read through savedFileOf — a foreign one → null), the pin's write = update where the pointer (folder, post, picture) has no file; by id the same; a foreign url never written", [shape(log), got.map((x) => x.file), n, set, foreign], [[
+      `saved_items: select("media_index").limit(0)`,
+      `saved_items: select("file").limit(0)`,
+      `saved_items: select("id, folder_id, item_id, generation_id, character_id, note, sort, created_at, media_index, file").eq("user_id", "${U}").in("folder_id", ["f1"]).order("created_at", {"ascending":false}).order("id", {"ascending":true}).range(0, 999)`,
+      `saved_items: update({"file":{"url":"${pinnedFile.url}","key":"${pinnedFile.key}","content_type":"image/jpeg","src":"https://cdn.agency.example/p/1.jpg"}}).eq("user_id", "${U}").eq("folder_id", "f1").eq("item_id", "${P}").eq("media_index", 1).is("file", null).select("id")`,
+      `saved_items: update({"file":{"url":"${mine("y.jpg")}"}}).eq("user_id", "${U}").eq("id", "s9").is("file", null).select("id")`,
+    ], [pinnedFile, null], 1, 1, 0]);
+    S.resetSavedPicturesProbe();
+  }
+
+  // the default copier over a picture already on our storage: passes through (no fetch — the golden's fetch throws), key = its path
+  {
+    const ownPost = memItem(P, { type: "carousel", media: [pic(0), pic(1, { kind: "video", url: mine("trending/instagram/P/1.mp4"), poster_url: mine("trending/instagram/P/1.mp4.poster.jpg"), content_type: "video/mp4" })] });
+    const f = await S.copySavedPicture(U, ownPost, 1);
+    check("(s) copySavedPicture: a picture the store already copied passes through — no download, no second copy; its key, type and poster kept", f, { url: mine("trending/instagram/P/1.mp4"), poster_url: mine("trending/instagram/P/1.mp4.poster.jpg"), key: "trending/instagram/P/1.mp4", content_type: "video/mp4" });
+  }
+
+  // the wiring: the pin after the answer, the migration file
+  const store = readFileSync("src/lib/saved/store.ts", "utf8");
+  const sql = readFileSync("supabase/2026-12-05-saved-picture-file.sql", "utf8");
+  check("(s) the wiring: dbSaved.pin runs after the answer (soon → next/server after()); saveItems pins the new picture pointers only; the migration is idempotent, NOT APPLIED, the one nullable jsonb column", [
+    /soon\(\(\) => pinPictures\(/.test(store), /const pins = fresh\.filter\(\(t\) => t\.index >= 0/.test(store),
+    sql.startsWith("-- FOR DANIEL TO REVIEW AND RUN"), /NOT APPLIED/.test(sql), /alter table public\.saved_items add column if not exists file jsonb;/.test(sql), !/not null/i.test(sql.split("\n").filter((l) => !l.startsWith("--")).join("\n")),
+  ], [true, true, true, true, true, true]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

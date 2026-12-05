@@ -56,6 +56,25 @@ is a carousel of 1) has pictures; `<reel>#1` is `missing`.
   up — the migration is not applied yet" (the routes' 503 `{ error, setup: true }`; the MCP's words). One probe per server
   instance (`store.ts savedPicturesReady` — true for good, false re-asked after a minute; trash.ts's shape); a write that
   meets the old key gone (42P10 — applied within the minute) asks again and writes on the new one.
+- **SV2a: a picture keeps its own file — `supabase/2026-12-05-saved-picture-file.sql`** (NOT APPLIED — for Daniel; Daniel
+  2026-12-05: "store the file itself"): `saved_items.file jsonb` (nullable) = the save's own stored copy of its picture,
+  OUR storage only: `{ url, poster_url?, key?, content_type?, src? }` (`src` = the agency's address it was copied from,
+  without its query string). **When it is set:** after `saveItems` writes a NEW picture pointer (media_index ≥ 0), after
+  the answer (`db.pin` → `store.ts pinPictures`, next/server `after()`): the picture is copied through copy.ts's
+  `copyMany` (a picture the store already copied — `chooseMedia`'s own-storage URL — passes through, nothing downloaded;
+  else the key `uploads/{user}/trending/{post}/{n}-{sha1 of the source address without query}.{ext}`, HEAD-and-reuse),
+  checked to be ours (`model.savedFileOf` — `isOwnStorageUrl`), then written only where `file` is null. A failed pin
+  leaves `file` null (the pointer reads by position, as before) and logs one warn line (no query string). A save of the
+  same pointer again never touches it (the upsert ignores duplicates); `moveItems` keeps it (the row moves) and, when the
+  target folder already holds that picture without a file, hands it to the pointer kept; `unsave` as before (the R2
+  object stays). The Trash carries it (the row as jsonb — `to_jsonb` / `jsonb_populate_record` copy every column).
+  **What reads prefer:** `listSaved`'s picture entry carries `file` (`SavedEntryFile { url, poster_url, kind }` — the kind
+  from the stored type, else the extension); `groupSaves` keeps a picture entry whose post lost that picture when one of
+  its pointers has a file (without one it is left out, as before); the post's shared `item.media` is never rewritten.
+  `model.entryMedia(entry)` = what to show: the pinned file, else `item.media[slide]`, else null. **Before it is applied**
+  (`store.ts savedFileReady`, the pictures' probe's shape, asked only once media_index is there) nothing reads, writes or
+  copies a file — every query is today's. Not done yet (SV2b): the screens reading `entry.file`, a backfill of the saves
+  made before.
 
 ## Code
 - `src/lib/saved/model.ts` (pure, client-safe): the words (`SAVED_COPY`, `SAVED_ERR`), the tree (`buildTree` — own /
