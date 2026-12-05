@@ -10,7 +10,7 @@ import { badBody, requireCtUser } from "@/lib/ctExport/route";
 // characters already have; every other settings writer keeps it, charactersServer.updateCharacter).
 //   POST { character_id, ct_model: string | null } → { ok: true, ct_model } (the CT's own spelling; null = cleared)
 //     · not on the CT's list → 400 { error: "model_not_found", models } · not the account's character → 404
-//     · the CRM down → 502 { error: "ct_unreachable" }
+//     · the CRM down → 502 { error: "ct_unreachable" } (CT8: the relay refused → "relay_refused")
 // Session auth (owner or manager); 403 { error: "not_connected" } off the agency gate.
 
 export async function POST(req: NextRequest) {

@@ -29,6 +29,7 @@ export type CtError =
   | "bad_request"
   | "ct_unreachable" // the CRM (or the CT behind it) did not answer
   | "ct_refused" // the CRM refused our key (401 / 403)
+  | "relay_refused" // CT8: the CT refused the CRM's own signature (the CRM's 502 { error: "relay_refused" }) — the agency's fix
   | "ct_error" // any other answer
   // CT7: the Lab's own refusals (the client's reading of a route's HTTP answer — never a CRM answer)
   | "lab_session" // 401: the Lab session ended
@@ -66,6 +67,8 @@ export type CtExportItemResult = {
   characterId?: string;
   /** CT2a: a dry check (`dry: true`) — the item would go (nothing was sent) */
   dry?: boolean;
+  /** CT8: an `already` answer whose state is `done` — where the file opens in the CT (an https URL, ctOpenUrlOf) */
+  openUrl?: string;
 };
 
 /** POST /api/ct-export/status — one per item, in the items' order; `state` absent = the CT has never seen it */
@@ -82,6 +85,8 @@ export type CtStatusItemResult = {
   /** CT3: who sent it (the CT's own words for the person, ≤ 120 chars) */
   by?: string;
   reason?: "not_an_output";
+  /** CT8: where the file opens in the CT — an https URL, on a `done` item only (ctOpenUrlOf) */
+  openUrl?: string;
 };
 
 export const CT_REASON_WORDS: Readonly<Record<CtReason, string>> = {
@@ -99,7 +104,8 @@ export const CT_ERROR_WORDS: Readonly<Record<CtError, string>> = {
   bad_url: "This file can't be sent.",
   bad_request: "The Content Tracker refused the request.",
   ct_unreachable: "The Content Tracker didn't answer: try again.",
-  ct_refused: "The Content Tracker refused the Lab's key.",
+  ct_refused: "The agency's CRM refused the Lab's key.",
+  relay_refused: "The agency's relay was refused by the Content Tracker: the agency has to fix it.",
   ct_error: "The Content Tracker failed: try again.",
   lab_session: "Your session ended: sign in again.",
   lab_refused: "This account can't send to the Content Tracker.",
@@ -255,6 +261,31 @@ export function ctAtOf(v: unknown): string | undefined {
 /** CT3: who sent it — trimmed, ≤ 120 chars */
 const byOf = (v: unknown): string | undefined => (typeof v === "string" && v.trim() ? v.trim().slice(0, 120) : undefined);
 const stateOf = (v: unknown): CtState | undefined => (STATES.includes(v as CtState) ? (v as CtState) : undefined);
+/** CT8: a link the CT answered — kept only when it parses as a URL with protocol https: (≤ 2000 chars); else undefined */
+export function ctOpenUrlOf(v: unknown): string | undefined {
+  if (typeof v !== "string") return undefined;
+  const s = v.trim();
+  if (!s || s.length > 2000) return undefined;
+  try {
+    const u = new URL(s);
+    return u.protocol === "https:" ? u.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+/** CT8: the CRM's 502 { error: "relay_refused" } — the CT refused the CRM's own signature (the agency's side) */
+export const isRelayRefused = (status: number, data: unknown): boolean => status === 502 && obj(data).error === "relay_refused";
+/** CT8: a CRM answer that is not a success, as the status / models calls read it: relay_refused first, then no answer or
+ *  5xx → ct_unreachable, 401 / 403 → ct_refused, else ct_error */
+export function crmErrorOf(status: number, data: unknown): "relay_refused" | "ct_unreachable" | "ct_refused" | "ct_error" {
+  if (isRelayRefused(status, data)) return "relay_refused";
+  if (status === 0 || status >= 500) return "ct_unreachable";
+  if (status === 401 || status === 403) return "ct_refused";
+  return "ct_error";
+}
+/** CT8: `{action:"models"}` not readable → why: relay_refused, else ct_unreachable (as before) */
+export const modelsErrorOf = (status: number, data: unknown): "relay_refused" | "ct_unreachable" => (isRelayRefused(status, data) ? "relay_refused" : "ct_unreachable");
+
 /** a list of names from an answer (strings only, capped) */
 export const namesOf = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x.trim()).slice(0, 500) : []);
 
@@ -271,6 +302,7 @@ export function importResultOf(labId: string, status: number, data: unknown): Ct
   if ((status === 200 || status === 202) && d.ok === true) {
     const state = stateOf(d.state);
     if (state) {
+      const openUrl = d.already === true && state === "done" ? ctOpenUrlOf(d.openUrl) : undefined;
       return {
         labId,
         ok: true,
@@ -278,6 +310,7 @@ export function importResultOf(labId: string, status: number, data: unknown): Ct
         ...(str(d.model) ? { model: str(d.model) } : {}),
         ...(d.already === true ? { already: true } : {}),
         ...(str(d.fileId) ? { fileId: str(d.fileId) } : {}),
+        ...(openUrl ? { openUrl } : {}),
       };
     }
     return { labId, ok: false, error: "ct_error" };
@@ -286,6 +319,7 @@ export function importResultOf(labId: string, status: number, data: unknown): Ct
   if (status === 404 && e === "model_not_found") return { labId, ok: false, error: "model_not_found", models: namesOf(d.models) };
   if (status === 409 && e === "model_ambiguous") return { labId, ok: false, error: "model_ambiguous", models: namesOf(d.models) };
   if (status === 400) return { labId, ok: false, error: e === "bad_url" ? "bad_url" : "bad_request" };
+  if (isRelayRefused(status, data)) return { labId, ok: false, error: "relay_refused" };
   if (status === 0 || status === 502 || status === 503 || status === 504) return { labId, ok: false, error: "ct_unreachable" };
   if (status === 401 || status === 403) return { labId, ok: false, error: "ct_refused" };
   return { labId, ok: false, error: "ct_error" };
@@ -308,6 +342,7 @@ export function statusResultsOf(labIds: readonly string[], data: unknown): CtSta
       ...(str(it.error) ? { error: str(it.error)!.slice(0, 300) } : {}),
       ...(ctAtOf(it.at) ? { at: ctAtOf(it.at) } : {}),
       ...(byOf(it.by) ? { by: byOf(it.by) } : {}),
+      ...(state === "done" && ctOpenUrlOf(it.openUrl) ? { openUrl: ctOpenUrlOf(it.openUrl) } : {}),
     };
   });
 }

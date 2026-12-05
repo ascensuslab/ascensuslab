@@ -231,7 +231,7 @@ export function useCtSend({ characters, states }: { characters: readonly CtChara
     const said = sentToastOf({ sent, failed, skipped });
     if (said) toast(said);
     if (sent.length) {
-      emitCtStates(sent.map((s): CtStatusItemResult => ({ labId: s.labId, ok: true, ...(s.state ? { state: s.state } : {}), ...(s.model ? { model: s.model } : {}) })));
+      emitCtStates(sent.map((s): CtStatusItemResult => ({ labId: s.labId, ok: true, ...(s.state ? { state: s.state } : {}), ...(s.model ? { model: s.model } : {}), ...(s.openUrl && s.state === "done" ? { openUrl: s.openUrl } : {}) })));
       emitCtSent();
       watchSent(pick(sent.filter((s) => s.state === "queued" || s.state === "running").map((s) => s.labId)), again);
     }

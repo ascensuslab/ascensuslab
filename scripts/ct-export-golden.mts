@@ -8,6 +8,8 @@
 //   (n) CT4: the question before a send (what goes, to whom; already → no question), the dry pass's character, the hints
 //   (o) CT7: the audit's fixes — the account gate, the character per file, the quiet log, no stuck sends, unique names,
 //       the Lab's own error words, "Added by" without an e-mail, the gate's read kept only when it is an answer
+//   (p) CT8: the relay's own key (CT_EXPORT_API_KEY, else TRENDING_API_KEY), relay_refused wherever a CRM answer is read,
+//       the CT's https link (openUrl) kept, carried, dropped off `done`, and shown in the details
 import {
   characterChoiceOf,
   ctModelOnList,
@@ -27,9 +29,10 @@ import {
   type CtOutputRow,
   type CtSaveRow,
 } from "@/lib/ctExport/model";
-import { ctCaller, CT_PATH } from "@/lib/ctExport/crm";
+import { ctCaller, ctConfigured, ctKeyOf, CT_PATH } from "@/lib/ctExport/crm";
+import { ctOpenUrlOf, crmErrorOf } from "@/lib/ctExport/model";
 import { CT_HINTS, ctConfirmOf, ctWhatOf, chunksOf, ctCountOf, ctDateOf, ctDetailsOf, ctMarkInfoOf, ctMarkOf, ctRowMarkOf, errorOfAnswer, fileIndexOf, nameOfCharacter, rowTargetsOf, sentToastOf, settledToastsOf, sharedCharacterOf, triageOf, uniqueTargets, unsavedAskOf } from "@/lib/ctExport/ui";
-import { byOfPerson, ctAccountGate, ctAccountIds, ctAccountLock, ctAllowed, exportOutputs, setCtModel, statusOfOutputs, type CtCharacter, type CtDb } from "@/lib/ctExport/server";
+import { byOfPerson, ctAccountGate, ctAccountIds, ctAccountLock, ctAllowed, ctModelsAnswer, exportOutputs, setCtModel, statusOfOutputs, type CtCharacter, type CtDb } from "@/lib/ctExport/server";
 import { CT_ERROR_WORDS } from "@/lib/ctExport/model";
 import { CT_POLL_MS, CT_SLOW_POLL_MS, CT_UI_COPY, ctPollDelayOf, mergeCtState } from "@/lib/ctExport/ui";
 import { gateOfAnswer } from "@/components/ctExport/api";
@@ -438,7 +441,7 @@ eq("l a character's name", [nameOfCharacter(ISA, [isa]), nameOfCharacter(ANNA, [
 
   // 9. the Lab's own errors in the Lab's words; the CT's in the CT's
   eq("o9 401 → session ended; 500 → the Lab; 502 → the CT didn't answer", [errorOfAnswer(401, { error: "Unauthorized" }), errorOfAnswer(500, { error: "boom" }), errorOfAnswer(503, { error: "lab_error" }), errorOfAnswer(502, null)], ["lab_session", "lab_error", "lab_error", "ct_unreachable"]);
-  eq("o9 the words", [CT_ERROR_WORDS.lab_session, CT_ERROR_WORDS.ct_refused], ["Your session ended: sign in again.", "The Content Tracker refused the Lab's key."]);
+  eq("o9 the words", [CT_ERROR_WORDS.lab_session, CT_ERROR_WORDS.ct_refused], ["Your session ended: sign in again.", "The agency's CRM refused the Lab's key."]);
   const dbNo = memDb();
   dbNo.chars[0].agency_names = [];
   const unread = await exportOutputs(dbNo, fakeCrm(() => "throw").call, ACC, [{ generation_id: G1, media_index: 0 }], { ownUrl: own });
@@ -446,6 +449,99 @@ eq("l a character's name", [nameOfCharacter(ISA, [isa]), nameOfCharacter(ANNA, [
 
   // 11. "Added by": never a full e-mail
   eq("o11 the name; else the e-mail's local part", [byOfPerson(" Mia ", "mia@x.com"), byOfPerson(null, "bob.k@gmail.com"), byOfPerson("", "bob@x.com"), byOfPerson(null, null)], ["Mia", "bob.k", "bob", null]);
+}
+
+// ── (p) CT8: the relay's own key, relay_refused, the CT's link ──
+{
+  // 1. the key
+  eq("p1 CT_EXPORT_API_KEY wins (trimmed); empty / blank → TRENDING_API_KEY; neither → none", [
+    ctKeyOf({ CT_EXPORT_API_KEY: " own ", TRENDING_API_KEY: "trend" }),
+    ctKeyOf({ CT_EXPORT_API_KEY: "", TRENDING_API_KEY: "trend" }),
+    ctKeyOf({ CT_EXPORT_API_KEY: "   ", TRENDING_API_KEY: "trend" }),
+    ctKeyOf({}),
+  ], ["own", "trend", "trend", ""]);
+  eq("p1 configured: the URL and either key", [
+    ctConfigured({ TRENDING_API_URL: "https://crm.test", CT_EXPORT_API_KEY: "own" }),
+    ctConfigured({ TRENDING_API_URL: "https://crm.test", TRENDING_API_KEY: "trend" }),
+    ctConfigured({ TRENDING_API_URL: "https://crm.test", CT_EXPORT_API_KEY: " " }),
+    ctConfigured({ CT_EXPORT_API_KEY: "own" }),
+  ], [true, true, false, false]);
+  const saved = { a: process.env.CT_EXPORT_API_KEY, b: process.env.TRENDING_API_KEY };
+  const seen: string[] = [];
+  const fetchImpl = async (_u: string, init: RequestInit) => {
+    seen.push(String((init.headers as Record<string, string>).Authorization));
+    return new Response(JSON.stringify({ ok: true, models: [] }), { status: 200 });
+  };
+  try {
+    process.env.TRENDING_API_KEY = "trend";
+    process.env.CT_EXPORT_API_KEY = "own";
+    await ctCaller({ fetchImpl, base: "https://crm.test" })({ action: "models" });
+    process.env.CT_EXPORT_API_KEY = "";
+    await ctCaller({ fetchImpl, base: "https://crm.test" })({ action: "models" });
+  } finally {
+    for (const [k, v] of [["CT_EXPORT_API_KEY", saved.a], ["TRENDING_API_KEY", saved.b]] as const) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+  eq("p1 the caller's bearer: the relay's key, else the feed's", seen, ["Bearer own", "Bearer trend"]);
+
+  // 2. relay_refused, wherever a CRM answer is read
+  const RR = { status: 502, data: { ok: false, error: "relay_refused" } };
+  eq("p2 the words", [CT_ERROR_WORDS.relay_refused, CT_ERROR_WORDS.ct_refused], ["The agency's relay was refused by the Content Tracker: the agency has to fix it.", "The agency's CRM refused the Lab's key."]);
+  eq("p2 import: 502 relay_refused → relay_refused; another 502 / 401 stay", [
+    importResultOf("x", 502, { ok: false, error: "relay_refused" }).error,
+    importResultOf("x", 502, { ok: false, error: "bad_gateway" }).error,
+    importResultOf("x", 502, null).error,
+    importResultOf("x", 401, { error: "relay_refused" }).error,
+  ], ["relay_refused", "ct_unreachable", "ct_unreachable", "ct_refused"]);
+  eq("p2 crmErrorOf", [crmErrorOf(502, { error: "relay_refused" }), crmErrorOf(502, {}), crmErrorOf(0, null), crmErrorOf(403, {}), crmErrorOf(418, {})], ["relay_refused", "ct_unreachable", "ct_unreachable", "ct_refused", "ct_error"]);
+  {
+    const crm = fakeCrm(() => RR);
+    const out = await exportOutputs(memDb(), crm.call, ACC, [0, 1, 2].map((i) => ({ generation_id: G1, media_index: i })), { ownUrl: own });
+    eq("p2 export: relay_refused for all, the rest not sent", [out.map((r) => r.error), crm.calls.length <= 4], [["relay_refused", "relay_refused", "relay_refused"], true]);
+  }
+  eq("p2 status: relay_refused", await statusOfOutputs(memDb(), fakeCrm(() => RR).call, ACC, [{ generation_id: G1, media_index: 0 }]), { ok: false, error: "relay_refused" });
+  eq("p2 status: another 502 stays ct_unreachable; 401 → ct_refused", [
+    await statusOfOutputs(memDb(), fakeCrm(() => ({ status: 502, data: { ok: false, error: "x" } })).call, ACC, [{ generation_id: G1, media_index: 0 }]),
+    await statusOfOutputs(memDb(), fakeCrm(() => ({ status: 401, data: null })).call, ACC, [{ generation_id: G1, media_index: 0 }]),
+  ], [{ ok: false, error: "ct_unreachable" }, { ok: false, error: "ct_refused" }]);
+  eq("p2 models: relay_refused; unreadable → ct_unreachable", [await ctModelsAnswer(fakeCrm(() => RR).call), await ctModelsAnswer(fakeCrm(() => "throw").call)], [{ ok: false, error: "relay_refused" }, { ok: false, error: "ct_unreachable" }]);
+  eq("p2 setCtModel: relay_refused → 502", await setCtModel(memDb(), fakeCrm(() => RR).call, ACC, ISA, "Isa Rose"), { ok: false, status: 502, error: "relay_refused" });
+  {
+    const db = memDb();
+    db.chars[0].agency_names = [];
+    const out = await exportOutputs(db, fakeCrm(() => RR).call, ACC, [{ generation_id: G1, media_index: 0 }], { ownUrl: own });
+    eq("p2 export: her model list refused by the relay → relay_refused (not model_not_found)", [out[0].error, out[0].models], ["relay_refused", undefined]);
+  }
+  eq("p2 the client reads the route's word", errorOfAnswer(502, { error: "relay_refused" }), "relay_refused");
+
+  // 3. the CT's link
+  const U = "https://ct.example.com/files/f1";
+  eq("p3 ctOpenUrlOf: https only", [ctOpenUrlOf(U), ctOpenUrlOf(" " + U + " "), ctOpenUrlOf("http://ct.example.com/f"), ctOpenUrlOf("javascript:alert(1)"), ctOpenUrlOf("/files/f1"), ctOpenUrlOf("not a url"), ctOpenUrlOf(42), ctOpenUrlOf("https://" + "a".repeat(2000))], [U, U, undefined, undefined, undefined, undefined, undefined, undefined]);
+  eq("p3 status: openUrl kept on done only, https only", statusResultsOf(["a", "b", "c"], { ok: true, items: { a: { state: "done", openUrl: U }, b: { state: "queued", openUrl: U }, c: { state: "done", openUrl: "data:text/html,x" } } }), [
+    { labId: "a", ok: true, state: "done", openUrl: U },
+    { labId: "b", ok: true, state: "queued" },
+    { labId: "c", ok: true, state: "done" },
+  ]);
+  eq("p3 import: openUrl on an already done answer only", [
+    importResultOf("x", 200, { ok: true, state: "done", already: true, openUrl: U }),
+    importResultOf("x", 202, { ok: true, state: "queued", openUrl: U }),
+    importResultOf("x", 200, { ok: true, state: "done", already: true, openUrl: "ftp://x/y" }),
+  ], [{ labId: "x", ok: true, state: "done", already: true, openUrl: U }, { labId: "x", ok: true, state: "queued" }, { labId: "x", ok: true, state: "done", already: true }]);
+  eq("p3 the bus: kept while done, gone once no longer done", [
+    mergeCtState({ labId: "x", ok: true, state: "done", openUrl: U }, { labId: "x", ok: true, state: "done", model: "Isa" }),
+    mergeCtState({ labId: "x", ok: true, state: "done", openUrl: U }, { labId: "x", ok: true, state: "queued" }),
+    mergeCtState({ labId: "x", ok: true, state: "queued", openUrl: U }, { labId: "x", ok: true, state: "queued" }),
+    mergeCtState({ labId: "x", ok: true, state: "done", openUrl: U }, { labId: "x", ok: true }),
+  ], [{ labId: "x", ok: true, state: "done", openUrl: U, model: "Isa" }, { labId: "x", ok: true, state: "queued" }, { labId: "x", ok: true, state: "queued" }, { labId: "x", ok: true }]);
+  const one = ctDetailsOf(ctMarkInfoOf([{ labId: "a", ok: true, state: "done", model: "Isa", by: "Adam", at: "2026-12-05T10:00:00Z", openUrl: U }])!, () => "5 Dec");
+  eq("p3 the details: one done file with a link → the action", one.blocks.map((b) => b.openUrl), [U]);
+  const old = ctDetailsOf(ctMarkInfoOf([{ labId: "a", ok: true, state: "done", model: "Isa", by: "Adam" }])!, () => "5 Dec");
+  eq("p3 the details: no link (an older CT) → nothing new", old.blocks.map((b) => "openUrl" in b), [false]);
+  const two = ctDetailsOf(ctMarkInfoOf([{ labId: "a", ok: true, state: "done", model: "Isa", openUrl: U }, { labId: "b", ok: true, state: "done", model: "Isa", openUrl: U + "2" }])!, () => "");
+  eq("p3 the details: two files, two links → one block each, never folded", [two.files, two.blocks.map((b) => [b.head, b.openUrl])], [null, [["File 1 of 2", U], ["File 2 of 2", U + "2"]]]);
+  eq("p3 the hint", [CT_UI_COPY.openInCt, CT_HINTS.openInCt.say], ["Open in the Content Tracker", "Opens this file in the agency's Content Tracker, in a new tab."]);
 }
 
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");

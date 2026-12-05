@@ -67,6 +67,8 @@ export const CT_UI_COPY = {
   fileNofM: (n: number, m: number) => `File ${n} of ${m}`,
   nFiles: (n: number) => `${n} files`,
   details: "Content Tracker details",
+  // CT8 — the file's own page in the CT (when the CT gave its link)
+  openInCt: "Open in the Content Tracker",
   // CT4 — the question before a send
   confirmTitle: "Send to the Content Tracker?",
   confirmSend: "Send",
@@ -123,7 +125,14 @@ export function ctRowMarkOf(list: readonly (Pick<CtStatusItemResult, "state"> | 
 /** CT7: a known state + a newer answer (a poll's, a send's): a state → it (the rest kept when it is the same state); no
  *  state → the answer alone (the CT no longer has it: the mark goes, never the old one kept) */
 export function mergeCtState(old: CtStatusItemResult | undefined, r: CtStatusItemResult): CtStatusItemResult {
-  return r.state && old?.state === r.state ? { ...old, ...r } : r;
+  const next = r.state && old?.state === r.state ? { ...old, ...r } : r;
+  // CT8: the CT's link belongs to a file in it — an entry no longer `done` loses it
+  if (next.openUrl && next.state !== "done") {
+    const rest = { ...next };
+    delete rest.openUrl;
+    return rest;
+  }
+  return next;
 }
 /** still moving: the poll goes on while any is */
 export const isMoving = (s: Pick<CtStatusItemResult, "state"> | null | undefined): boolean => s?.state === "queued" || s?.state === "running";
@@ -248,7 +257,8 @@ export const ctPollDelayOf = (n: number): number | null => (n < CT_POLL_MAX ? CT
 const ERRORS: readonly CtError[] = Object.keys(CT_ERROR_WORDS) as CtError[];
 /** a refused call (not 200) → its error code: the route's own when it is one of ours, else by the status. CT7: an HTTP
  *  401 / 403 / 500 is the LAB's own answer (the session, the gate, its database) — the CT's refusals come per item or as
- *  502 { error: "ct_unreachable" } — so they get the Lab's words, never "the Content Tracker refused the Lab's key". */
+ *  502 { error: "ct_unreachable" | "ct_refused" | "relay_refused" } (CT8) — so they get the Lab's words, never "the
+ *  agency's CRM refused the Lab's key". */
 export function errorOfAnswer(status: number, data: unknown): CtError {
   const e = (data as { error?: unknown } | null)?.error;
   if (typeof e === "string" && (ERRORS as readonly string[]).includes(e)) return e as CtError;
@@ -304,7 +314,8 @@ export function ctDateOf(at: string | undefined, locale?: string, timeZone?: str
 }
 
 export type CtDetailRow = { label: string; value: string };
-export type CtDetailBlock = { head: string | null; rows: CtDetailRow[] };
+/** CT8: `openUrl` — the file is done and the CT gave its link (https): "Open in the Content Tracker" under the rows */
+export type CtDetailBlock = { head: string | null; rows: CtDetailRow[]; openUrl?: string };
 export type CtDetails = {
   title: string;
   /** "4 files" when one block stands for several files */
@@ -327,9 +338,14 @@ export function ctDetailsOf(m: CtMarkInfo, fmt: (at: string | undefined) => stri
     else rows.push({ label: CT_UI_COPY.rowState, value: x.state === "failed" ? CT_UI_COPY.copyFailed : CT_UI_COPY.stillSending }, { label: CT_UI_COPY.rowBy, value: x.by || CT_UI_COPY.none });
     return rows;
   };
-  const all = m.items.map(rowsOf);
+  // CT8: a file's link is part of its details (files with different links are never folded into one block)
+  const linkOf = (x: CtStatusItemResult | null): string | undefined => (x?.state === "done" && x.openUrl ? x.openUrl : undefined);
+  const all = m.items.map((x) => ({ rows: rowsOf(x), openUrl: linkOf(x) }));
   const same = all.every((r) => JSON.stringify(r) === JSON.stringify(all[0]));
-  const blocks: CtDetailBlock[] = same ? [{ head: null, rows: all[0] ?? [] }] : all.map((rows, i) => ({ head: CT_UI_COPY.fileNofM(i + 1, all.length), rows }));
+  const withLink = (b: CtDetailBlock, u: string | undefined): CtDetailBlock => (u ? { ...b, openUrl: u } : b);
+  const blocks: CtDetailBlock[] = same
+    ? [withLink({ head: null, rows: all[0]?.rows ?? [] }, all[0]?.openUrl)]
+    : all.map((r, i) => withLink({ head: CT_UI_COPY.fileNofM(i + 1, all.length), rows: r.rows }, r.openUrl));
   const failed = m.items.filter((x): x is CtStatusItemResult => x?.state === "failed");
   const raw = failed.map((x) => x.error?.trim()).find((e) => !!e) ?? null;
   const known = raw && ERROR_CODES.includes(raw) ? CT_ERROR_WORDS[raw as CtError] : null;
@@ -386,4 +402,5 @@ export const CT_HINTS = {
   markDone: { name: CT_UI_COPY.inCt, say: "This file is in the model's Content Tracker. Click to see who added it and when." },
   markSending: { name: CT_UI_COPY.sending, say: "On its way to the model's Content Tracker. Click for the details." },
   markFailed: { name: CT_UI_COPY.copyFailed, say: "The Content Tracker couldn't copy this file. Click to see why and try again." },
+  openInCt: { name: CT_UI_COPY.openInCt, say: "Opens this file in the agency's Content Tracker, in a new tab." },
 } as const satisfies Record<string, CtHint>;

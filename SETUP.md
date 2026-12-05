@@ -307,6 +307,7 @@ Half an hour, no downtime: the running deployment keeps serving until the first 
 | `RUNPOD_WEBHOOK_TOKEN`, `ATLAS_KEY_SECRET`, `CRON_SECRET`, `WORKFLOWS_TICK_SECRET`, `TRENDING_WEBHOOK_SECRET` | generated (done) | ✓ | `RUNPOD_WEBHOOK_TOKEN`, `ATLAS_KEY_SECRET` | `.env.local` |
 | `TRENDING_API_URL`, `TRENDING_API_KEY`, later `TRENDING_SOURCE=store` | Adam's feed | ✓ | URL + key | `.env.local` |
 | `CT_EXPORT_ACCOUNT_IDS` (optional; CT7c) | the agency's Lab account ids (Send to Content Tracker allow-list) | ✓ | — | `.env.local` |
+| `CT_EXPORT_API_KEY` (optional; CT8) | the agency CRM's Content Tracker relay key (unset = `TRENDING_API_KEY`) | ✓ | — | `.env.local` |
 | `PAYMENTS_ENABLED=false`, `NEXT_PUBLIC_PAYMENTS_ENABLED=false`, `NEXT_PUBLIC_BILLING_MODE=usd`, `NOWPAYMENTS_*` (empty) | payments off (set) | ✓ | `PAYMENTS_ENABLED` | `.env.local` |
 | `FFMPEG_BIN=/usr/bin/ffmpeg` | the worker image | — | ✓ | — |
 | Resend API key | Resend | — | — | Supabase › Auth › SMTP password only |

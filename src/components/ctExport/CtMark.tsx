@@ -4,7 +4,8 @@
 //   CtMark          a tile's mark (CT3, docs/changes/2026-12-05-ct3-export-mark.md): the brand mark (shell/BrandMark — never
 //                   a copy of the art) in a small dark chip — in the CT ("2/4" beside it when only some of a post's
 //                   files are), "Sending…" with the mark dimmed, the mark + a red dot when a copy failed. A press opens
-//                   the details (AnchoredPop: model, added by, added; Try again when failed) — never the lightbox, never
+//                   the details (AnchoredPop: model, added by, added; Try again when failed; CT8: "Open in the Content
+//                   Tracker" when the file is done and the CT gave its https link) — never the lightbox, never
 //                   the selection. `variant` "tile" (absolute, top-right) · "inline" · "button" (the lightbox's quiet row)
 //   CtSendButton    "Send to Content Tracker" — `variant` "tool" = the set bar's icon button (Saved's tools pill: .ib on
 //                   the desktop, .sec in the phone's bar), "quiet" = a quiet button (the lightbox's top row). When every
@@ -111,6 +112,11 @@ function CtDetailsPop({ anchor, open, onClose, mark }: { anchor: RefObject<HTMLB
                   </Fragment>
                 ))}
               </dl>
+              {b.openUrl && (
+                <a className="ct-lbbtn ct-pop-open" href={b.openUrl} target="_blank" rel="noopener noreferrer" title={CT_HINTS.openInCt.say} {...tipAttrs(CT_HINTS.openInCt)}>
+                  {CT_UI_COPY.openInCt}
+                </a>
+              )}
             </div>
           ))}
           {d.reason && (

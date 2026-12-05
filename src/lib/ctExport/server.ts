@@ -14,6 +14,7 @@ import { HUB_CLIENT_EMAIL_DOMAIN, isClientEmail } from "@/lib/trending/hubAuto";
 import { ctConfigured, type CtCaller } from "@/lib/ctExport/crm";
 import {
   characterChoiceOf,
+  crmErrorOf,
   ctModelOnList,
   eligibilityOf,
   filenameOfUrl,
@@ -22,6 +23,7 @@ import {
   labIdOf,
   labIdOfTarget,
   modelChoiceOf,
+  modelsErrorOf,
   modelsOfAnswer,
   statusResultsOf,
   type CtExportItemResult,
@@ -95,10 +97,16 @@ export function byOfPerson(name: string | null | undefined, email: string | null
   return local ? local.slice(0, 120) : null;
 }
 
+/** the CRM's model list, or why it could not be read (CT8: relay_refused, else ct_unreachable) */
+export async function ctModelsAnswer(call: CtCaller): Promise<{ ok: true; models: string[] } | { ok: false; error: "relay_refused" | "ct_unreachable" }> {
+  const a = await call({ action: "models" });
+  const models = modelsOfAnswer(a.status, a.data);
+  return models ? { ok: true, models } : { ok: false, error: modelsErrorOf(a.status, a.data) };
+}
 /** the CRM's model list; null = it could not be read */
 export async function ctModels(call: CtCaller): Promise<string[] | null> {
-  const a = await call({ action: "models" });
-  return modelsOfAnswer(a.status, a.data);
+  const r = await ctModelsAnswer(call);
+  return r.ok ? r.models : null;
 }
 
 /** POST /api/ct-export: each output re-checked here (never the client's word), her character and model resolved, the
@@ -121,8 +129,8 @@ export async function exportOutputs(
   const charById = new Map(characters.map((c) => [c.id, c]));
   const live = new Set(charById.keys());
   const out: CtExportItemResult[] = new Array(items.length);
-  let models: Promise<string[] | null> | null = null;
-  const modelList = () => (models ??= ctModels(call));
+  let models: ReturnType<typeof ctModelsAnswer> | null = null;
+  const modelList = () => (models ??= ctModelsAnswer(call));
   let down: CtExportItemResult["error"] | null = null;
 
   await parallel(items, 4, async (t, n) => {
@@ -138,8 +146,9 @@ export async function exportOutputs(
       const choice = modelChoiceOf(charById.get(pick.characterId)!);
       if (!choice) {
         const list = await modelList();
-        // CT7: the CT's list unreadable → the CT didn't answer (not "no model by her names" with nothing to pick)
-        return void (out[n] = list ? { labId, ok: false, error: "model_not_found", models: list, characterId: pick.characterId } : { labId, ok: false, error: "ct_unreachable" });
+        // CT7: the CT's list unreadable → the CT didn't answer (not "no model by her names" with nothing to pick); CT8: or
+        // the relay was refused (the agency's side)
+        return void (out[n] = list.ok ? { labId, ok: false, error: "model_not_found", models: list.models, characterId: pick.characterId } : { labId, ok: false, error: list.error });
       }
       if (opts.dry) return void (out[n] = { labId, ok: true, dry: true, characterId: pick.characterId }); // CT4: whose CT it goes to (the question names her)
       if (down) return void (out[n] = { labId, ok: false, error: down });
@@ -154,7 +163,7 @@ export async function exportOutputs(
       });
       const r = importResultOf(labId, a.status, a.data);
       if (r.error === "model_not_found" || r.error === "model_ambiguous") r.characterId = pick.characterId;
-      if (r.error === "ct_unreachable" || r.error === "ct_refused") down = r.error;
+      if (r.error === "ct_unreachable" || r.error === "ct_refused" || r.error === "relay_refused") down = r.error;
       out[n] = r;
     } catch (e) {
       console.warn(`ct-export: ${labId} failed (${e instanceof Error ? e.name : "error"})`);
@@ -165,7 +174,7 @@ export async function exportOutputs(
 }
 
 /** POST /api/ct-export/status: the CT's state of the account's own outputs (anything else → not_an_output, never asked) */
-export async function statusOfOutputs(db: CtDb, call: CtCaller, accountId: string, items: readonly CtTarget[]): Promise<{ ok: true; items: CtStatusItemResult[] } | { ok: false; error: "ct_unreachable" | "ct_refused" | "ct_error" }> {
+export async function statusOfOutputs(db: CtDb, call: CtCaller, accountId: string, items: readonly CtTarget[]): Promise<{ ok: true; items: CtStatusItemResult[] } | { ok: false; error: "ct_unreachable" | "ct_refused" | "relay_refused" | "ct_error" }> {
   const genIds = [...new Set(items.filter((t) => !t.item_id).map((t) => t.generation_id))];
   const rowById = new Map((genIds.length ? await db.outputs(accountId, genIds) : []).map((r) => [r.id, r]));
   const own = items.filter((t) => !t.item_id && t.media_index >= 0 && t.media_index < (rowById.get(t.generation_id)?.urls.length ?? 0));
@@ -174,7 +183,7 @@ export async function statusOfOutputs(db: CtDb, call: CtCaller, accountId: strin
   if (labIds.length) {
     const a = await call({ action: "status", labIds });
     if (a.status !== 200 || (a.data as { ok?: unknown } | null)?.ok !== true) {
-      return { ok: false, error: a.status === 0 || a.status >= 500 ? "ct_unreachable" : a.status === 401 || a.status === 403 ? "ct_refused" : "ct_error" };
+      return { ok: false, error: crmErrorOf(a.status, a.data) };
     }
     for (const r of statusResultsOf(labIds, a.data)) known.set(r.labId, r);
   }
@@ -199,10 +208,10 @@ export async function setCtModel(
   if (!stored) return { ok: false, status: 404, error: "character not found" };
   let value: string | null = null;
   if (ctModel !== null) {
-    const list = await ctModels(call);
-    if (!list) return { ok: false, status: 502, error: "ct_unreachable" };
-    value = ctModelOnList(ctModel, list);
-    if (!value) return { ok: false, status: 400, error: "model_not_found", models: list };
+    const list = await ctModelsAnswer(call);
+    if (!list.ok) return { ok: false, status: 502, error: list.error };
+    value = ctModelOnList(ctModel, list.models);
+    if (!value) return { ok: false, status: 400, error: "model_not_found", models: list.models };
   }
   const next: Record<string, unknown> = { ...stored };
   if (value === null) delete next.ct_model;
