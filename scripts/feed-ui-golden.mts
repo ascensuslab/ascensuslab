@@ -1910,11 +1910,13 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const saved = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
   // SO1 repin (2026-10-28 — opus5-changes/2026-10-28-save-outputs/BRIEF.md §D5): the Feed's Save to… sits between Download
   // and Move to Trash (desktop + phone) — Download stays before Move to Trash
-  check("(x) the Feed: Download before Move to Trash (desktop) and beside the phone's primary (SO1: Save to… between); the set's rows; the Trash: before Restore (both); Saved: onDownload on both bars, the reels' ids", [
-    /<SetDownloadButton n=\{set\.n\} busy=\{dl\.busy\} onClick=\{downloadSet\} \/>\s*<SetSaveButton [^\n]*\/>\s*<button type="button" className="tr-copyset"[^\n]*data-move-trash[^\n]*>/.test(next),
-    /<PhoneSetDownloadButton n=\{set\.n\} busy=\{dl\.busy\} label=\{TRASH_COPY\.download\(set\.n\)\} onClick=\{downloadSet\} \/>\s*<PhoneSetSaveButton [^\n]*\/>\s*<button type="button" className="pri"[^\n]*data-move-trash>/.test(next),
+  // CT5 repin (2026-12-05 — docs/changes/2026-12-05-ct5-bar-label-and-order.md): Save to… · Send to Content Tracker ·
+  // Compare · Download │ Move to Trash (last, both bars); the Trash: Restore · Compare · Download (both)
+  check("(x) the Feed: Save to… · CT · Compare · Download, then Move to Trash (desktop, and the phone's primary last); the set's rows; the Trash: Restore · Compare · Download (both); Saved: onDownload on both bars, the reels' ids", [
+    /<SetSaveButton [^\n]*\/>\s*\{ctTool\(false\)\}\s*<SetCompareButton [^\n]*\/>\s*<SetDownloadButton n=\{set\.n\} busy=\{dl\.busy\} onClick=\{downloadSet\} \/>\s*<button type="button" className="tr-copyset"[^\n]*data-move-trash[^\n]*>/.test(next),
+    /<PhoneSetSaveButton [^\n]*\/>\s*\{ctTool\(true\)\}\s*<PhoneSetCompareButton [^\n]*\/>\s*<PhoneSetDownloadButton n=\{set\.n\} busy=\{dl\.busy\} label=\{TRASH_COPY\.download\(set\.n\)\} onClick=\{downloadSet\} \/>\s*<button type="button" className="pri"[^\n]*data-move-trash>/.test(next),
     /const downloadSet = \(\) => void dl\.download\(set\.rows\);/.test(next),
-    /<SetDownloadButton n=\{set\.n\} busy=\{dl\.busy\} onClick=\{download\} \/>\s*\{verb\("tr-copyset", 14\)\}/.test(trash), /<PhoneSetDownloadButton [^\n]*\/>\s*\{verb\("pri", 16\)\}/.test(trash),
+    /\{verb\("tr-copyset", 14\)\}\s*<SetCompareButton [^\n]*\/>\s*<SetDownloadButton n=\{set\.n\} busy=\{dl\.busy\} onClick=\{download\} \/>/.test(trash), /\{verb\("pri", 16\)\}\s*<PhoneSetCompareButton [^\n]*\/>\s*<PhoneSetDownloadButton [^\n]*\/>/.test(trash),
     count(saved, "onDownload={setDownload} busy={dl.busy}"), /useDownloadSet\("saved"\)/.test(saved), /dl\.download\(bar\.rows\.map\(\(r\) => r\.item\.id\)\)/.test(saved),
   ], [true, true, true, true, true, 2, true, true]);
   const hook = readFileSync("src/components/feed/useDownloadSet.ts", "utf8");

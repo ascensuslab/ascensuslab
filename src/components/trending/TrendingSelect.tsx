@@ -229,10 +229,11 @@ export function ToolsTrending({ n, ids, onSave, onDownload, busy, recreate, comp
   );
 }
 
-/** Saved's tools: Move to a collection · Download n originals · Copy n ids · Remove n from this collection (All saved:
-*  from Saved). `n` = the whole set (the reels and the outputs); `idsN` = what Copy ids takes (the entries' ids). The
-*  phone leaves Copy ids out (Move and Remove take its room at 390). */
-export function ToolsSaved({ n, ids, idsN, onMove, onDownload, busy, onRemove, removeLabel, removeSay = TOOL_HINTS.removeHere, compare, phone = false }: {
+/** Saved's tools (CT5's order): Move to a collection · [Send to Content Tracker] · Compare · Download n originals · Copy n
+*  ids · Remove n from this collection (All saved: from Saved — the removal, last). `n` = the whole set (the reels and the
+*  outputs); `idsN` = what Copy ids takes (the entries' ids). The phone leaves Copy ids out (Move and Remove take its room
+*  at 390). `ct` = the page's Content Tracker tool (ctExport/CtMark's CtSendButton), placed after Move. */
+export function ToolsSaved({ n, ids, idsN, onMove, onDownload, busy, onRemove, removeLabel, removeSay = TOOL_HINTS.removeHere, compare, ct = null, phone = false }: {
   n: number;
   ids: string;
   idsN: number;
@@ -244,13 +245,16 @@ export function ToolsSaved({ n, ids, idsN, onMove, onDownload, busy, onRemove, r
   /** CT4: the Remove's hover sentence (All saved: TOOL_HINTS.removeSaved) */
   removeSay?: string;
   compare?: CompareTool;
+  /** CT5: the Content Tracker tool, after Move */
+  ct?: ReactNode;
   phone?: boolean;
 }) {
   return (
     <>
       <ToolButton icon="move" label={PANEL_COPY.moveTo} say={TOOL_HINTS.moveTo} disabled={n === 0} phone={phone} onClick={(e) => onMove(phone ? null : e.currentTarget.getBoundingClientRect())} data="data-set-move" />
-      <ToolButton icon="download" label={PANEL_COPY.download(n)} say={TOOL_HINTS.download} disabled={n === 0} busy={busy} phone={phone} onClick={onDownload} data="data-set-download" />
+      {ct}
       {compare && <CompareToolButton c={compare} phone={phone} />}
+      <ToolButton icon="download" label={PANEL_COPY.download(n)} say={TOOL_HINTS.download} disabled={n === 0} busy={busy} phone={phone} onClick={onDownload} data="data-set-download" />
       {!phone && <CopyIdsTool ids={ids} n={idsN} />}
       <ToolButton icon="remove" label={removeLabel} say={removeSay} disabled={n === 0} phone={phone} onClick={onRemove} data="data-set-remove" />
     </>

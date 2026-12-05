@@ -828,7 +828,7 @@ export default function SavedPage() {
   // CT2a: the selected outputs → Send to Content Tracker (each row = every file it shows; off with no output picked)
   const ctSet = ct.connected ? ct.targetsOfRows(outSel) : [];
   const ctTool = (ph: boolean) =>
-    ct.connected && outSel.size > 0 ? <CtSendButton variant="tool" phone={ph} state={ct.markOf(ctSet)} busy={ct.busy} disabled={!ctSet.length} onSend={() => void ct.send(ctSet)} /> : null;
+    ct.connected && outSel.size > 0 ? <CtSendButton variant="tool" phone={ph} pill state={ct.markOf(ctSet)} busy={ct.busy} disabled={!ctSet.length} onSend={() => void ct.send(ctSet)} /> : null;
   const setBar = selOn && !phone && (
     <ActionSetBar
       n={total}
@@ -838,10 +838,7 @@ export default function SavedPage() {
       onSelectAll={selectAll}
       onClear={clearSel}
       tools={
-        <>
-          <ToolsSaved n={total} ids={setIdsText(bar.rows)} idsN={bar.rows.length} onMove={(a) => setMove(a)} onDownload={setDownload} busy={dl.busy} onRemove={() => void setRemove()} removeLabel={setRemoveLabel} removeSay={allView ? TOOL_HINTS.removeSaved : TOOL_HINTS.removeHere} compare={compareTool} />
-          {ctTool(false)}
-        </>
+        <ToolsSaved n={total} ids={setIdsText(bar.rows)} idsN={bar.rows.length} onMove={(a) => setMove(a)} onDownload={setDownload} busy={dl.busy} onRemove={() => void setRemove()} removeLabel={setRemoveLabel} removeSay={allView ? TOOL_HINTS.removeSaved : TOOL_HINTS.removeHere} compare={compareTool} ct={ctTool(false)} />
       }
       canDo={reelIds.length > 0}
       onDo={openSwap}
@@ -1057,10 +1054,7 @@ export default function SavedPage() {
       {phone && selOn && (
         <PhoneActionBar
           tools={
-            <>
-              <ToolsSaved phone n={total} ids={setIdsText(bar.rows)} idsN={bar.rows.length} onMove={() => setMove(null)} onDownload={setDownload} busy={dl.busy} onRemove={() => void setRemove()} removeLabel={setRemoveLabel} compare={compareTool} />
-              {ctTool(true)}
-            </>
+            <ToolsSaved phone n={total} ids={setIdsText(bar.rows)} idsN={bar.rows.length} onMove={() => setMove(null)} onDownload={setDownload} busy={dl.busy} onRemove={() => void setRemove()} removeLabel={setRemoveLabel} compare={compareTool} ct={ctTool(true)} />
           }
           canDo={reelIds.length > 0}
           onDo={openSwap}

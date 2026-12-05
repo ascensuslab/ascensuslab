@@ -764,9 +764,10 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     /^<button type="button" class="dl ol svd-save" title="Save this output into one of your folders — a pointer, nothing is copied" data-save-to="true">/.test(row), />Save to…<\/button>$/.test(row),
   ], [true, true]);
   const next = src("src/components/feed/FeedNext.tsx");
-  check("(l) the Feed: Save to… between Download and Move to Trash (desktop + phone); the picker with the set's finished rows; Select mode stays on; the lightbox gets saved (target output)", [
-    /<SetDownloadButton n=\{set\.n\} busy=\{dl\.busy\} onClick=\{downloadSet\} \/>\s*<SetSaveButton n=\{saveRows\.rows\.length\} onClick=\{\(r\) => setSaveAt\(r\)\} \/>\s*<button type="button" className="tr-copyset"[^\n]*data-move-trash[^\n]*>/.test(next),
-    /<PhoneSetDownloadButton [^\n]*\/>\s*<PhoneSetSaveButton n=\{saveRows\.rows\.length\} onClick=\{\(\) => setSaveAt\(null\)\} \/>\s*<button type="button" className="pri"[^\n]*data-move-trash>/.test(next),
+  // CT5 repin (2026-12-05): Save to… leads the Feed's verbs; Move to Trash stays last (desktop + phone)
+  check("(l) the Feed: Save to… first of the verbs, Move to Trash last (desktop + phone); the picker with the set's finished rows; Select mode stays on; the lightbox gets saved (target output)", [
+    /<SetSaveButton n=\{saveRows\.rows\.length\} onClick=\{\(r\) => setSaveAt\(r\)\} \/>\s*\{ctTool\(false\)\}[\s\S]{0,200}<SetDownloadButton n=\{set\.n\} busy=\{dl\.busy\} onClick=\{downloadSet\} \/>\s*<button type="button" className="tr-copyset"[^\n]*data-move-trash[^\n]*>/.test(next),
+    /<PhoneSetSaveButton n=\{saveRows\.rows\.length\} onClick=\{\(\) => setSaveAt\(null\)\} \/>\s*\{ctTool\(true\)\}[\s\S]{0,260}<PhoneSetDownloadButton [^\n]*\/>\s*<button type="button" className="pri"[^\n]*data-move-trash>/.test(next),
     /mode=\{\{ kind: "save", ids: \[\], characterId: null, outputs: saveRows\.rows \}\}/.test(next), /const onSetSaved = [\s\S]{0,120}setSaveAt\(undefined\);[\s\S]{0,400}SAVED_COPY\.savedN\(set\.n, d\.folder\.path\)/.test(next),
     /onSetSaved[\s\S]{0,700}setSel\(/.test(next.slice(next.indexOf("const onSetSaved"), next.indexOf("const move = async"))), /<Lightbox items=\{walk\} openKey=\{selOn \? null : openKey\} onOpen=\{setOpenKey\} saved=\{lbSaved\}( actions=\{ct\.connected \? ctLbAction : undefined\})? \/>/.test(next), /target: "output"/.test(next),
   ], [true, true, true, true, false, true, true]);

@@ -61,3 +61,16 @@
 .ct-lbbtn:hover{background:var(--m-glass-2)}
 .ct-lbbtn[aria-disabled="true"]{cursor:default;opacity:.6}
 .ct-lbbtn[aria-disabled="true"]:hover{background:transparent}
+
+/* CT5 (Adam, 2026-12-05: "I want to see the option"): the set bars' tool = the Ascensus mark + "Send to Content Tracker"
+   (done: "In Content Tracker"). The Feed's is the bar's `.ln` as is (trending.css: ink, 30 high, gap 6); Saved's is its
+   tools pill's `.ib`, widened for the words (the pill's 26 high, ink — 0-4-0 beats `.tr-root .tr-pill .ib` and the page's
+   `.tr-root button{font:inherit;color:inherit}`). */
+.tr-root .tr-pill .ib.ct-tool{width:auto;padding:0 8px 0 7px;gap:6px;font-size:12.5px;font-weight:600;white-space:nowrap}
+.tr-setbar .ln.ct-tool[aria-busy="true"],.tr-pill .ib.ct-tool[aria-busy="true"]{cursor:progress}
+/* the Feed's row is one fixed line (feed.css .fd-row): under 1200 px its tool sheds the words (the mark, its
+   aria-label and hover tip stay) so Done is never pushed off the edge; Saved's bar fits down to 1024 with them */
+@media (max-width:1200px){
+  .fd-row .tr-setbar .ln.ct-tool{padding:0 8px}
+  .fd-row .tr-setbar .ln.ct-tool .t{display:none}
+}

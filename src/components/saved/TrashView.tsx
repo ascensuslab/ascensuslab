@@ -134,18 +134,19 @@ export function useTrashView({ on, phone, shape }: { on: boolean; phone: boolean
     setBar:
       ready && !phone ? (
         <SetBarFrame n={set.n} hidden={0} allN={set.allN} none={TRASH_COPY.selectNone} onSelectAll={selectAll} onClear={clear}>
-          <SetDownloadButton n={set.n} busy={dl.busy} onClick={download} />
+          {/* CT5's order: Restore (the bar's verb, where Save to… stands) · Compare · Download */}
           {verb("tr-copyset", 14)}
           <SetCompareButton n={compareItems.length} onClick={() => setComparing(true)} />
+          <SetDownloadButton n={set.n} busy={dl.busy} onClick={download} />
         </SetBarFrame>
       ) : null,
     phoneSummary: ready && phone ? <PhoneSelSummaryFrame n={set.n} hidden={0} allN={set.allN} none={TRASH_COPY.selectNonePhone} onSelectAll={selectAll} /> : null,
     phoneBar:
       ready && phone ? (
         <PhoneSelBarFrame n={set.n} onClear={clear}>
-          <PhoneSetDownloadButton n={set.n} busy={dl.busy} label={TRASH_COPY.download(set.n)} onClick={download} />
           {verb("pri", 16)}
           <PhoneSetCompareButton n={compareItems.length} onClick={() => setComparing(true)} />
+          <PhoneSetDownloadButton n={set.n} busy={dl.busy} label={TRASH_COPY.download(set.n)} onClick={download} />
         </PhoneSelBarFrame>
       ) : null,
     countText: state.rows && !state.setup ? TRASH_COPY.meta(state.rows.length) : "",

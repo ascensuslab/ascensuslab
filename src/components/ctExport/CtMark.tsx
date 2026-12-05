@@ -137,7 +137,7 @@ function CtDetailsPop({ anchor, open, onClose, mark }: { anchor: RefObject<HTMLB
   );
 }
 
-export function CtSendButton({ onSend, state = null, busy = false, disabled = false, variant = "quiet", phone = false }: {
+export function CtSendButton({ onSend, state = null, busy = false, disabled = false, variant = "quiet", phone = false, pill = false }: {
   onSend: (e: MouseEvent<HTMLButtonElement>) => void;
   /** the files' mark (CT3): the "tool" is inert when every file is in the CT; the "quiet" one shows the mark and opens
    *  its details once any file is in the CT, on its way, or failed */
@@ -147,6 +147,8 @@ export function CtSendButton({ onSend, state = null, busy = false, disabled = fa
   disabled?: boolean;
   variant?: "tool" | "quiet";
   phone?: boolean;
+  /** CT5: the "tool" inside Saved's tools pill (its `.ib`, widened for the words); else the Feed's `.ln` */
+  pill?: boolean;
 }) {
   const done = state?.state === "done" && state.inCt === state.total;
   if (variant === "quiet" && state) return <CtMark mark={state} variant="button" />;
@@ -155,8 +157,10 @@ export function CtSendButton({ onSend, state = null, busy = false, disabled = fa
   const click = off ? undefined : onSend;
   if (variant === "tool") {
     return (
-      <button type="button" className={phone ? "sec" : "ib"} aria-label={label} title={label} aria-disabled={off} aria-busy={busy || undefined} onClick={click} data-ct-send={done ? "done" : "send"} {...tipAttrs(done ? CT_HINTS.sendSetDone : CT_HINTS.sendSet)}>
-        <BrandMark size={phone ? 18 : 16} />
+      <button type="button" className={phone ? "sec" : pill ? "ib ct-tool" : "ln ct-tool"} aria-label={label} title={label} aria-disabled={off} aria-busy={busy || undefined} onClick={click} data-ct-send={done ? "done" : "send"} {...tipAttrs(done ? CT_HINTS.sendSetDone : CT_HINTS.sendSet)}>
+        <BrandMark size={phone ? 18 : pill ? 16 : 14} />
+        {/* CT5 (Adam: "I want to see the option"): the mark + the words on desktop; the phone's bar stays icons (its neighbours') */}
+        {!phone && <span className="t">{label}</span>}
       </button>
     );
   }

@@ -584,14 +584,15 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
           <div className="fd-row" data-feed-row>
             {selOn ? (
               <SetBarFrame n={set.n} hidden={set.hidden} allN={set.allN} none={TRASH_COPY.selectNone} onSelectAll={selectAll} onClear={clearSel}>
-                <SetDownloadButton n={set.n} busy={dl.busy} onClick={downloadSet} />
+                {/* CT5: Save to… · Send to Content Tracker · Compare · Download │ Move to Trash (destructive, last) */}
                 <SetSaveButton n={saveRows.rows.length} onClick={(r) => setSaveAt(r)} />
+                {ctTool(false)}
+                <SetCompareButton n={compareItems.length} onClick={() => setComparing(true)} />
+                <SetDownloadButton n={set.n} busy={dl.busy} onClick={downloadSet} />
                 <button type="button" className="tr-copyset" aria-disabled={verbOff} title={TRASH_COPY.moveTip} onClick={verbOff ? undefined : () => void move()} data-move-trash {...tipAttrs({ name: TRASH_COPY.move(set.n), say: TOOL_HINTS.moveTrash })}>
                   {Glyph.trash(14)}
                   {TRASH_COPY.move(set.n)}
                 </button>
-                <SetCompareButton n={compareItems.length} onClick={() => setComparing(true)} />
-                {ctTool(false)}
               </SetBarFrame>
             ) : (
               <span className="fd-count" data-feed-count>
@@ -648,14 +649,14 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
       {selOn && phone && (
         <div className="tr-root">
           <PhoneSelBarFrame n={set.n} onClear={clearSel}>
-            <PhoneSetDownloadButton n={set.n} busy={dl.busy} label={TRASH_COPY.download(set.n)} onClick={downloadSet} />
             <PhoneSetSaveButton n={saveRows.rows.length} onClick={() => setSaveAt(null)} />
+            {ctTool(true)}
+            <PhoneSetCompareButton n={compareItems.length} onClick={() => setComparing(true)} />
+            <PhoneSetDownloadButton n={set.n} busy={dl.busy} label={TRASH_COPY.download(set.n)} onClick={downloadSet} />
             <button type="button" className="pri" aria-disabled={verbOff} onClick={verbOff ? undefined : () => void move()} data-move-trash>
               {Glyph.trash(16)}
               <span className="t">{TRASH_COPY.move(set.n)}</span>
             </button>
-            <PhoneSetCompareButton n={compareItems.length} onClick={() => setComparing(true)} />
-            {ctTool(true)}
           </PhoneSelBarFrame>
         </div>
       )}
