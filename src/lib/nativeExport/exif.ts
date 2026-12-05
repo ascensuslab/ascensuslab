@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { FIXED_EXIF } from "./profiles";
+import { DISPLAY_P3_ICC_BYTES } from "./icc";
 import { pickSubjectArea, type RandomFn, type SynthesizedIdentity } from "./synth";
 
 const execFileAsync = promisify(execFile);
@@ -75,7 +76,8 @@ export async function writeImageExif(
 ): Promise<void> {
   const bin = exiftoolBin();
   const tags = buildExifTags(identity, width, height, rng);
-  const args: string[] = ["-overwrite_original", "-q", "-q", "-m"];
+  // Strip any JPEG COM comment (e.g. Lavc...) alongside writing EXIF/GPS/XMP tags
+  const args: string[] = ["-overwrite_original", "-q", "-q", "-m", "-Comment="];
   for (const [key, value] of Object.entries(tags)) {
     args.push(`-${key}=${value}`);
   }
@@ -88,19 +90,21 @@ export async function writeImageExif(
     throw new Error(`exiftool (tags) failed: ${(e.stderr || e.message || String(err)).trim().slice(0, 800)}`);
   }
 
-  const blobPath = path.join(os.tmpdir(), `ne-mn-${Date.now()}-${Math.random().toString(36).slice(2)}.bin`);
-  await fs.writeFile(blobPath, makerNoteBytes);
+  const stamp = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const blobPath = path.join(os.tmpdir(), `ne-mn-${stamp}.bin`);
+  const iccPath = path.join(os.tmpdir(), `ne-p3-${stamp}.icc`);
+  await Promise.all([fs.writeFile(blobPath, makerNoteBytes), fs.writeFile(iccPath, DISPLAY_P3_ICC_BYTES)]);
   try {
     await execFileAsync(
       bin,
-      ["-overwrite_original", "-q", "-q", "-m", `-MakerNoteApple<=${blobPath}`, filePath],
+      ["-overwrite_original", "-q", "-q", "-m", `-MakerNoteApple<=${blobPath}`, `-ICC_Profile<=${iccPath}`, filePath],
       { maxBuffer: 5 * 1024 * 1024, timeout: 60_000 },
     );
   } catch (err) {
     const e = err as { stderr?: string; message?: string };
-    throw new Error(`exiftool (makernote) failed: ${(e.stderr || e.message || String(err)).trim().slice(0, 800)}`);
+    throw new Error(`exiftool (makernote/icc) failed: ${(e.stderr || e.message || String(err)).trim().slice(0, 800)}`);
   } finally {
-    await fs.unlink(blobPath).catch(() => {});
+    await Promise.all([fs.unlink(blobPath).catch(() => {}), fs.unlink(iccPath).catch(() => {})]);
   }
 }
 

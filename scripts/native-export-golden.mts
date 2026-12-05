@@ -20,7 +20,8 @@ import {
 import { formatIso6709, nextImgFilename, pickExposure, pickLocation, pickTime, synthesizeIdentity } from "../src/lib/nativeExport/synth";
 import { buildMakerNote } from "../src/lib/nativeExport/makernote";
 import { rewriteStsdBuffer } from "../src/lib/nativeExport/signature";
-import { buildAdvancedVideoCommand, buildImageCommand, buildStandardVideoCommand, videoEncoderArgs } from "../src/lib/nativeExport/render";
+import { buildAdvancedVideoCommand, buildImageCommand, buildStandardVideoCommand, resolveImageSize, videoEncoderArgs } from "../src/lib/nativeExport/render";
+import { DISPLAY_P3_ICC_BYTES } from "../src/lib/nativeExport/icc";
 import { runNativeExport } from "../src/lib/nativeExport/engine";
 
 const execFileAsync = promisify(execFile);
@@ -112,7 +113,17 @@ ok("macOS selects h264_videotoolbox; Linux selects libx264", videoEncoderArgs(75
 const id = synthesizeIdentity({ country: "fr", city: "paris", device: "iphone17promax" }, seededRng(5));
 const probe = { width: 1080, height: 1920, codedWidth: 1080, codedHeight: 1920, rotation: 0, duration: 5.0, hasAudio: true };
 const imgCmd = buildImageCommand("/in.png", "/out.jpeg", probe, seededRng(5));
-ok("image command uses mjpeg -q:v 2 and -map_metadata -1", imgCmd.argv.includes("mjpeg") && imgCmd.argv.includes("-map_metadata"));
+ok("image command uses mjpeg -q:v 2, -map_metadata -1, +bitexact, and Display P3 colorspace", imgCmd.argv.includes("mjpeg") && imgCmd.argv.includes("-map_metadata") && imgCmd.argv.includes("+bitexact") && imgCmd.argv.some((a) => a.includes("primaries=smpte432")));
+ok("resolveImageSize snaps 896x1200 -> 3024x4032, 1080x1920 -> 2268x4032, 1024x1024 -> 3024x3024, keeps >=3024 untouched", (() => {
+  const p = resolveImageSize({ width: 896, height: 1200 });
+  const r = resolveImageSize({ width: 1080, height: 1920 });
+  const sq = resolveImageSize({ width: 1024, height: 1024 });
+  const hi = resolveImageSize({ width: 4284, height: 5712 });
+  return p.width === 3024 && p.height === 4032 && r.width === 2268 && r.height === 4032 && sq.width === 3024 && sq.height === 3024 && hi.width === 4284 && hi.height === 5712;
+})());
+ok("Display P3 ICC profile embedded (536 bytes, acsp signature)", DISPLAY_P3_ICC_BYTES.length === 536 && DISPLAY_P3_ICC_BYTES.subarray(36, 40).toString("ascii") === "acsp");
+const ctCss = await fs.readFile(new URL("../src/components/ctExport/ctExport.css", import.meta.url), "utf8");
+ok("ctExport.css uses --m-solid (not missing --m-bg) on Native Export selects for dark mode readability", !ctCss.includes("--m-bg") && ctCss.includes(".ct-ne-field select{") && ctCss.includes("background:var(--m-solid,#fff)") && ctCss.includes(".ct-ne-field select option{background:var(--m-solid,#fff);color:var(--m-ink)}"));
 const vidCmd = buildStandardVideoCommand("/in.mp4", "/out.mov", probe, id, { platform: "instagram-reel", osPlatform: "linux" }, seededRng(5));
 ok("standard video command sets QuickTime brand, metadata keys, libx264 on Linux", vidCmd.argv.includes("qt  ") && vidCmd.argv.includes("libx264") && vidCmd.argv.some((a) => a.startsWith("com.apple.quicktime.location.ISO6709=+48.")));
 const advCmd = buildAdvancedVideoCommand("/in.mp4", "/out.mov", probe, id, { platform: "original", removeAudio: true, osPlatform: "linux" }, seededRng(5));
@@ -145,13 +156,14 @@ if (hasFfmpeg && hasExiftool) {
     const srcPng = path.join(tmp, "sample.png");
     const srcMp4 = path.join(tmp, "sample.mp4");
     const outDir = path.join(tmp, "out");
-    await execFileAsync("ffmpeg", ["-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=320x480:rate=1", "-frames:v", "1", srcPng]);
+    await execFileAsync("ffmpeg", ["-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=896x1200:rate=1", "-frames:v", "1", srcPng]);
     await execFileAsync("ffmpeg", ["-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=320x480:rate=30:duration=1.2", "-f", "lavfi", "-i", "sine=frequency=440:duration=1.2", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", srcMp4]);
 
     const imgRes = await runNativeExport(srcPng, outDir, "image", { country: "fr", city: "paris", device: "iphone17promax" });
-    const { stdout: imgExif } = await execFileAsync("exiftool", ["-j", "-Make", "-Model", "-GPSLatitude", "-GPSLongitude", "-MakerNoteVersion", imgRes.outputPath]);
+    const { stdout: imgExif } = await execFileAsync("exiftool", ["-j", "-Make", "-Model", "-GPSLatitude", "-GPSLongitude", "-MakerNoteVersion", "-ImageSize", "-ExifImageWidth", "-ExifImageHeight", "-ProfileDescription", "-ProfileCMMType", "-ColorSpace", "-Comment", imgRes.outputPath]);
     const imgMeta = (JSON.parse(imgExif) as Record<string, unknown>[])[0] ?? {};
     ok("live image output carries Apple Make/Model, Paris GPS, and Apple MakerNote", imgMeta.Make === "Apple" && imgMeta.Model === "iPhone 17 Pro Max" && typeof imgMeta.GPSLatitude === "string" && imgMeta.MakerNoteVersion !== undefined);
+    ok("live image output is 3024x4032 (matching EXIF dims), Display P3 ICC, Uncalibrated ColorSpace, and zero Lavc Comment", imgMeta.ImageSize === "3024x4032" && imgMeta.ExifImageWidth === 3024 && imgMeta.ExifImageHeight === 4032 && imgMeta.ProfileDescription === "Display P3" && imgMeta.ProfileCMMType === "Apple Computer Inc." && imgMeta.ColorSpace === "Uncalibrated" && imgMeta.Comment === undefined);
 
     const vidRes = await runNativeExport(srcMp4, outDir, "video", { country: "us", city: "new-york", device: "iphone17pro" });
     const { stdout: vidExif } = await execFileAsync("exiftool", ["-j", "-Make", "-Model", "-CompressorName", "-VendorID", "-GPSCoordinates", vidRes.outputPath]);

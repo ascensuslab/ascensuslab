@@ -49,10 +49,10 @@ export async function runNativeExport(
     const info = await probeMedia(inputPath);
 
     if (kind === "image") {
-      const { argv, chosen } = buildImageCommand(inputPath, outputPath, info, rng);
+      const { argv, chosen, outputSize } = buildImageCommand(inputPath, outputPath, info, rng);
       await runFfmpeg(argv);
       const { bytes: mnBytes, photoId } = buildMakerNote(identity.device.makernote, rng);
-      await writeImageExif(outputPath, identity, info.width, info.height, mnBytes, rng);
+      await writeImageExif(outputPath, identity, outputSize[0], outputSize[1], mnBytes, rng);
       await backdateFile(outputPath, identity.time.utcEpochSec);
       return {
         outputPath,

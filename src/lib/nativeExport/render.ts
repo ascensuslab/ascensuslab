@@ -81,6 +81,27 @@ export function resolveTargetSize(info: MediaProbe, platform: NativeExportPlatfo
   return [Math.max(2, Math.floor(rawW / 2) * 2), Math.max(2, Math.floor(rawH / 2) * 2)];
 }
 
+/** NE1b: resolve realistic iPhone 12MP photo dimensions while preserving composition.
+ *  Never downscales images whose long edge is already >= 3024 px. Small AI outputs (e.g. 896×1200)
+ *  snap to native iPhone camera frames (3024×4032 for ~3:4, 2268×4032 for ~9:16, 3024×3024 for ~1:1)
+ *  or scale proportionally to a 4032 px long edge for other aspect ratios. */
+export function resolveImageSize(info: Pick<MediaProbe, "width" | "height">): { width: number; height: number; snapped: boolean } {
+  const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
+  const w = Math.max(2, info.width);
+  const h = Math.max(2, info.height);
+  if (Math.max(w, h) >= 3024) {
+    return { width: even(w), height: even(h), snapped: false };
+  }
+  const ar = w / h;
+  if (ar >= 0.72 && ar <= 0.78) return { width: 3024, height: 4032, snapped: true };
+  if (ar >= 1.28 && ar <= 1.39) return { width: 4032, height: 3024, snapped: true };
+  if (ar >= 0.54 && ar <= 0.59) return { width: 2268, height: 4032, snapped: true };
+  if (ar >= 1.7 && ar <= 1.85) return { width: 4032, height: 2268, snapped: true };
+  if (ar >= 0.96 && ar <= 1.04) return { width: 3024, height: 3024, snapped: true };
+  const scale = 4032 / Math.max(w, h);
+  return { width: even(w * scale), height: even(h * scale), snapped: false };
+}
+
 export function buildVisualReencodeChain(rng: RandomFn = Math.random): { parts: string[]; chosen: Record<string, unknown> } {
   const chosen: Record<string, unknown> = {};
   const rotateDeg = randUniform(NATIVE_EXPORT_RANGES.rotateDeg[0], NATIVE_EXPORT_RANGES.rotateDeg[1], rng);
@@ -169,22 +190,34 @@ export function buildImageCommand(
   dst: string,
   info: MediaProbe,
   rng: RandomFn = Math.random,
-): { argv: string[]; chosen: Record<string, unknown> } {
+): { argv: string[]; chosen: Record<string, unknown>; outputSize: [number, number] } {
   const { parts, chosen } = buildVisualReencodeChain(rng);
-  const chain = [...parts, `scale=${info.width}x${info.height}`, "setsar=1"];
-  chosen.output_size = [info.width, info.height];
+  const target = resolveImageSize(info);
+  const scaleFilters = target.snapped
+    ? [`scale=${target.width}:${target.height}:flags=lanczos:force_original_aspect_ratio=increase`, `crop=${target.width}:${target.height}`]
+    : [`scale=${target.width}:${target.height}:flags=lanczos`];
+  // Convert sRGB pixels accurately into Display P3 (smpte432 primaries + sRGB transfer, full PC range) to match the
+  // embedded Apple Display P3 ICC profile without oversaturation or black/white clipping.
+  const chain = [
+    ...parts,
+    ...scaleFilters,
+    "colorspace=iall=bt709:iprimaries=bt709:itrc=srgb:irange=tv:primaries=smpte432:trc=srgb:space=bt709:range=pc",
+    "setsar=1",
+  ];
+  chosen.output_size = [target.width, target.height];
   chosen.jpeg_quality = NATIVE_EXPORT_RANGES.jpegQuality;
   const argv = [
     ffmpegBin(), "-nostdin", "-v", "error",
     "-thread_queue_size", "512",
     "-i", src, "-y",
     "-filter:v", chain.join(","),
+    "-fflags", "+bitexact", "-flags:v", "+bitexact",
     "-map_metadata", "-1",
     "-vcodec", "mjpeg",
     "-q:v", String(NATIVE_EXPORT_RANGES.jpegQuality),
     dst,
   ];
-  return { argv, chosen };
+  return { argv, chosen, outputSize: [target.width, target.height] };
 }
 
 export function buildStandardVideoCommand(
