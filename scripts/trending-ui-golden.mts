@@ -1194,7 +1194,7 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
     "661x", "2.4x", "12x", "1Kx", "1 day ago", "3 hours ago", "2 weeks ago", "",
   ]);
   check("OFM the tile's facts: posted (the network's date, else added), the multiplier with its base, the rate, the sound, the length", [tileOf(hot, elena, chars).ofm, tileOf(old, elena, chars).ofm], [
-    { posted: "2026-12-04T12:00:00Z", postedReal: true, multiplier: "661x", multiplierTip: "661x the account's median views (1,967)", engagement: "2.6%", sound: "Original audio", duration: "0:12" },
+    { posted: "2026-12-04T12:00:00Z", postedReal: true, multiplier: "661x", multiplierTip: "661x the account's median views (1,967)", tier: "viral", engagement: "2.6%", sound: "Original audio", duration: "0:12" },
     { posted: "2026-10-01T10:00:00.000Z", postedReal: false, multiplier: null, multiplierTip: "", engagement: null, sound: null, duration: "0:12" },
   ]);
   const four = [hot, warm, bare, old];
@@ -1225,7 +1225,7 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   check("OFM the tile: everything on the media, no line under it; date, ↗ 661x, @handle with the network glyph, the stacked numbers, the sound line", [
     /^<div class="tr-cell ofm" data-id="o1">/.test(ofm), /class="tr-under"/.test(ofm),
     /data-ofm="posted"[^>]*><svg[^>]*>.*?<\/svg><span class="ag">1 day ago<\/span><span class="ag2">1 d<\/span><span class="rg">· FR<\/span>/.test(ofm),
-    /<span class="tr-o-p big" title="661x the account&#x27;s median views \(1,967\)" data-ofm="multiplier"><svg[^>]*>.*?<\/svg>661x<\/span>/.test(ofm),
+    /<span class="tr-o-p big v-viral" title="Viral · 661x the account&#x27;s median views \(1,967\)" data-ofm="multiplier"><svg[^>]*>.*?<\/svg>661x<\/span>/.test(ofm),
     /data-ofm="handle"><svg[^>]*>.*?<\/svg><span class="nm">@lena.moves<\/span>/.test(ofm),
     [...ofm.matchAll(/<span class="tr-o-p" data-stat="(\w+)"><svg[^>]*>.*?<\/svg>([^<]+)<\/span>/g)].map((m) => `${m[1]}=${m[2]}`),
     /data-ofm="sound"><svg[^>]*>.*?<\/svg><span class="nm">Sound: Original audio · 0:12<\/span>/.test(ofm),
@@ -1260,7 +1260,7 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   check("MX1 on the media: OF1's stacked numbers bottom-right; ↗ 661x top-left after the region row, our character's chip under it", [
     [...mix.matchAll(/<span class="tr-o-p" data-stat="(\w+)"><svg[^>]*>.*?<\/svg>([^<]+)<\/span>/g)].map((m) => `${m[1]}=${m[2]}`),
     /<span class="tr-x-br"><span class="tr-o-r" title="[^"]+"><span class="tr-o-p" data-stat="views">/.test(mix),
-    /class="tr-rg".*<span class="tr-x-tl"><span class="tr-o-p big" title="661x the account&#x27;s median views \(1,967\)" data-ofm="multiplier"><svg[^>]*>.*?<\/svg>661x<\/span><span class="tr-ch"/.test(mix),
+    /class="tr-rg".*<span class="tr-x-tl"><span class="tr-o-p big v-viral" title="Viral · 661x the account&#x27;s median views \(1,967\)" data-ofm="multiplier"><svg[^>]*>.*?<\/svg>661x<\/span><span class="tr-ch"/.test(mix),
     (mix.match(/class="tr-ch"/g) ?? []).length,
   ], [["views=1.3M", "likes=33K", "comments=294"], true, true, 1]);
   check("MX1 Best engagement puts the rate in the ↗ slot, its tooltip the formula", /<span class="tr-x-tl"><span class="tr-o-p big" title="\(likes \+ comments \+ shares \+ saves\) ÷ views" data-ofm="engagement"><svg[^>]*>.*?<\/svg>2.6%<\/span>/.test(tile({ mix: { now: NOW, sort: "engagement" } })), true);
@@ -1347,15 +1347,33 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   check("TU1 the dropdown: Underperforming's tooltip on its row and on the button", [/title=\{sortTipOf\(value, fallback\) \?\? TR_COPY\.sortTip\}/.test(flt), /title=\{sortTipOf\(k, fallback\)\}/.test(flt), /k === "underperforming" \? \(fallback \? TR_COPY\.sortUnderperformingFallbackTip : TR_COPY\.sortUnderperformingTip\)/.test(flt)], [true, true, true]);
   const at = (r: (typeof rows)[number], o: Record<string, unknown>) =>
     renderToStaticMarkup(h(ReelTileView, { t: tileOf(r, elena, chars), id: r.item.id, media: null, square: false, phone: false, open: false, library: false, ...o }));
-  const DOWN = /<span class="tr-o-p big down" title="Views ÷ this account&#x27;s usual views — below its usual reach" data-ofm="multiplier"><svg[^>]*><path d="M4 7l6 6 4-4 6 7 M14.5 16H20v-5.5"[^>]*><\/path><\/svg>0.4x<\/span>/;
-  const UP = /<span class="tr-o-p big" title="3.1x the account&#x27;s median views" data-ofm="multiplier"><svg[^>]*><path d="M4 17l6-6 4 4 6-7 M14.5 8H20v5.5"[^>]*><\/path><\/svg>3.1x<\/span>/;
+  // repinned 2026-12-05 (TB2): the tier class and the tier's name first in the tooltip
+  const DOWN = /<span class="tr-o-p big down v-weak" title="Weak · Views ÷ this account&#x27;s usual views — below its usual reach" data-ofm="multiplier"><svg[^>]*><path d="M4 7l6 6 4-4 6 7 M14.5 16H20v-5.5"[^>]*><\/path><\/svg>0.4x<\/span>/;
+  const UP = /<span class="tr-o-p big v-trending" title="Trending · 3.1x the account&#x27;s median views" data-ofm="multiplier"><svg[^>]*><path d="M4 17l6-6 4 4 6-7 M14.5 8H20v5.5"[^>]*><\/path><\/svg>3.1x<\/span>/;
   check("TU1 the badge: ↘ 0.4x on the red tint below 1 (mix and ofm), ↗ unchanged from 1 up, Best engagement shows the rate untinted", [
     DOWN.test(at(low, { mix: { now: NOW } })), DOWN.test(at(low, { ofm: { now: NOW } })), DOWN.test(at(low, { mix: { now: NOW, sort: "underperforming" } })),
     UP.test(at(high, { mix: { now: NOW } })), UP.test(at(high, { ofm: { now: NOW } })), /big down/.test(at(high, { mix: { now: NOW } })),
     /<span class="tr-o-p big" title="[^"]+" data-ofm="engagement">/.test(at(low, { mix: { now: NOW, sort: "engagement" } })), /big down/.test(at(low, { mix: { now: NOW, sort: "engagement" } })),
   ], [true, true, true, true, true, false, true, false]);
   const tcss = readFileSync("src/components/trending/trending.css", "utf8");
-  check("TU1 the tint: DS1's --m-red (a token, no hex), on the ↘ badge only", [/\.tr-o-p\.big\.down\{background:color-mix\(in srgb,var\(--m-red\) \d+%,transparent\)\}/.test(tcss), /\.tr-o-p\.big\.down\{[^}]*#/.test(tcss)], [true, false]);
+  // TB2 (2026-12-05 — Adam): the badge's colour = six tiers on the RAW multiplier (TU1's red tint on ↘ replaced)
+  check("TB2 viralTier: the boundaries, read on the raw value", [
+    TM.viralTier(0.29), TM.viralTier(0.3), TM.viralTier(0.69), TM.viralTier(0.7), TM.viralTier(1.49), TM.viralTier(1.5),
+    TM.viralTier(2.99), TM.viralTier(3), TM.viralTier(9.99), TM.viralTier(10), TM.viralTier(0), TM.viralTier(661), TM.viralTier(0.96), TM.viralTier(1),
+  ], ["poor", "weak", "weak", "normal", "normal", "good", "good", "trending", "trending", "viral", "poor", "viral", "normal", "normal"]);
+  // the raw value, not the text: 9.96 reads « 10x » but is still Trending; 2.98 reads « 3x » but is still Good; 0.299 reads « 0.3x » but is Poor
+  check("TB2 the tier is the raw multiplier's, never the rounded text's", [
+    [TM.multiplierText(9.96), TM.viralTier(9.96)], [TM.multiplierText(2.98), TM.viralTier(2.98)], [TM.multiplierText(0.299), TM.viralTier(0.299)],
+  ], [["10x", "trending"], ["3x", "good"], ["0.3x", "poor"]]);
+  check("TB2 the tile's tier: weak (0.42), poor (0.04), trending (3.1); none without a multiplier; the rate untinted", [
+    tileOf(low, elena, chars).ofm.tier, tileOf(lowest, elena, chars).ofm.tier, tileOf(high, elena, chars).ofm.tier, "tier" in tileOf(rows[3], elena, chars).ofm,
+    /class="tr-o-p big v-poor"|class="tr-o-p big down v-poor"/.test(at(lowest, { mix: { now: NOW } })), / v-/.test(at(low, { mix: { now: NOW, sort: "engagement" } }).match(/<span class="tr-o-p big[^"]*" [^>]*data-ofm="engagement"/)?.[0] ?? "x v-"),
+  ], ["weak", "poor", "trending", false, true, false]);
+  const tierCss = (k: string) => tcss.match(new RegExp(`\\.tr-o-p\\.big\\.v-${k}\\{background:([^}]+)\\}`))?.[1] ?? null;
+  check("TB2 the colours: forest green rising, the stats' glass, bordeaux rising; no red tint left on .down; text white", [
+    ["viral", "trending", "good", "normal", "weak", "poor"].map(tierCss), /\.tr-o-p\.big\.down\{/.test(tcss), /\.tr-o-p\{[^}]*color:#fff/.test(tcss),
+    tierCss("normal") === tcss.match(/\.tr-o-p\{[^}]*background:([^;]+);/)?.[1],
+  ], [["rgba(21,128,61,1)", "rgba(21,128,61,.75)", "rgba(21,128,61,.45)", "rgba(0,0,0,.45)", "rgba(153,27,27,.55)", "rgba(153,27,27,1)"], false, true, true]);
   // TB1 (2026-12-05 — Adam: the ↗ badge "too big"): the badge is sized exactly like the views / likes / comments (no `.big`
   // size anywhere, the container steps included) and its icon is theirs (14, stroke 2); the stack's order unchanged (↗, then the chip)
   const svgOf = (html: string, sel: RegExp) => (html.match(sel)?.[1] ?? "").match(/<svg [^>]*>/)?.[0].replace(/ class="[^"]*"/, "");
@@ -1367,7 +1385,7 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
     svgOf(hiOfm, /data-ofm="multiplier">(<svg[^>]*>)/) === svgOf(hiOfm, /data-stat="views">(<svg[^>]*>)/),
     /data-ofm="multiplier"><svg width="14" height="14"[^>]*stroke-width="2"/.test(hiMix), /data-ofm="multiplier"><svg width="14" height="14"[^>]*stroke-width="2"/.test(at(low, { mix: { now: NOW } })),
   ], [false, false, true, true, true, true]);
-  check("TB1 the stack keeps its order: the ↗ badge first under the region row, the chip under it", /<span class="tr-x-tl[^"]*"><span class="tr-o-p big"[^>]*><svg[^>]*>.*?<\/svg>[^<]+<\/span><span class="tr-ch"/.test(hiMix), true);
+  check("TB1 the stack keeps its order: the ↗ badge first under the region row, the chip under it", /<span class="tr-x-tl[^"]*"><span class="tr-o-p big[^"]*"[^>]*><svg[^>]*>.*?<\/svg>[^<]+<\/span><span class="tr-ch"/.test(hiMix), true);
 }
 
 // ── LT1 (2026-11-04, Daniel: "rename the trending to 'Trending Hub'"): the page's NAME, wherever a user reads it ──

@@ -57,7 +57,7 @@ import TileTag from "@/components/ui/TileTag";
 import { STRIP_MARKS } from "@/components/shell/dest";
 import { HOLD_MS, holdAction, paintAction, usePaint, useHold, type HoldPointer, type Paint } from "@/lib/ui/useHold";
 import { audibleOf, toggleVolumeMuted, useAppVolume } from "@/lib/ui/volume";
-import { ageShort, agoOf, dayOf, PLATFORM_PATH, regionTag, SPEAKER_PATH, TR_COPY, type Platform, type ReelTile, type TrSort } from "@/components/trending/trendingModel";
+import { ageShort, agoOf, dayOf, PLATFORM_PATH, regionTag, SPEAKER_PATH, TR_COPY, VIRAL_TIER_NAME, type Platform, type ReelTile, type TrSort } from "@/components/trending/trendingModel";
 
 export function PlatformGlyph({ platform, size = 15, sw = 2 }: { platform: Platform; size?: number; sw?: number }) {
   return (
@@ -386,14 +386,17 @@ export function ReelTileView({ t, id, media, square: squareAsked, phone, open, l
 }
 
 /** the ↗ badge (OF1's): the rate when the Sort is Best engagement (its tooltip the formula), else the CRM's multiplier
- *  (below 1 — TU1: ↘ on a red tint, `.down`); nothing when the value is not known */
+ *  (below 1 — TU1: ↘, `.down`); TB2: the multiplier's colour is its tier (`.v-viral` … `.v-poor`, green / glass / red),
+ *  named first in the tooltip; the rate stays on the glass. Nothing when the value is not known */
 function BigBadge({ t, v }: { t: ReelTile; v: OfmView }) {
   const eng = v.sort === "engagement";
   const big = eng ? t.ofm.engagement : t.ofm.multiplier;
   if (!big) return null;
   const down = !eng && !!t.ofm.down;
+  const tier = eng ? undefined : t.ofm.tier;
+  const tip = eng ? TR_COPY.engagementTip : tier ? `${VIRAL_TIER_NAME[tier]} · ${t.ofm.multiplierTip}` : t.ofm.multiplierTip;
   return (
-    <span className={`tr-o-p big${down ? " down" : ""}`} title={eng ? TR_COPY.engagementTip : t.ofm.multiplierTip} data-ofm={eng ? "engagement" : "multiplier"}>
+    <span className={`tr-o-p big${down ? " down" : ""}${tier ? ` v-${tier}` : ""}`} title={tip} data-ofm={eng ? "engagement" : "multiplier"}>
       <Svg d={down ? TREND_DOWN_PATH : TREND_PATH} size={14} sw={2} />
       {big}
     </span>

@@ -35,3 +35,15 @@ base rule and the three container steps): it is sized by `.tr-o-p` like the view
 like theirs (`BigBadge`, shared by mix and `?tile=ofm`). `.big.down`'s red tint kept; the mix stack's order (↗, then the
 chip) unchanged. Golden +2 (no `.big` size rule, the badge's icon = the views icon on mix and ofm, the stack's order):
 `trending:ui-golden` 321/322 (the one failure still (p)'s `onPaint`) · store 218/218 · mirror 102/102 · tsc 0 · lint 0 errors.
+
+**TB2 (same day — Adam: colour the badge by level).** `viralTier(m)` (trendingModel, pure, exported with `VIRAL_TIER_NAME`)
+reads the RAW multiplier, never `multiplierText`'s rounding (9.96 reads « 10x » but stays Trending): ≥ 10 viral · ≥ 3
+trending · ≥ 1.5 good · ≥ 0.7 normal · ≥ 0.3 weak · below poor (NaN → normal). `OfmTile.tier` is set whenever a multiplier
+shows; `BigBadge` adds `.v-{tier}` (not on the Best-engagement rate) and puts the tier's English name first in the tooltip.
+CSS: `.tr-o-p.big.v-viral` rgba(21,128,61,1), `.v-trending` .75, `.v-good` .45, `.v-normal` rgba(0,0,0,.45) (the stats'
+glass, exactly `.tr-o-p`'s), `.v-weak` rgba(153,27,27,.55), `.v-poor` rgba(153,27,27,1); text white from `.tr-o-p`.
+TU1's `.big.down` red tint removed (↘ / ↗ unchanged: below 1 / from 1). TB1's size and the stack's order kept. Golden:
+TU1's tint check replaced by TB2's (boundaries 0.29/0.3, 0.69/0.7, 1.49/1.5, 2.99/3, 9.99/10; raw vs rounded; the tile's
+tier; the six colours, normal = the stats' glass, no `.down` tint), the badge regexes repinned with the tier class and
+tooltip: `trending:ui-golden` 324/325 (the one failure still (p)'s `onPaint`) · store 218/218 · mirror 102/102 · copy 94/97
+(the three `DM` failures pre-existing, identical without this change) · tsc 0 · lint 0.

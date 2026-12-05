@@ -633,10 +633,25 @@ export type OfmTile = {
   multiplier: string | null;
   multiplierTip: string;
   down?: true;
+  /** TB2: the badge's colour tier, from the raw multiplier (absent when there is no multiplier) */
+  tier?: ViralTier;
   engagement: string | null;
   sound: string | null;
   duration: string | null;
 };
+/** TB2 (2026-12-05 — Adam): the ↗ / ↘ badge's colour, six tiers read on the RAW multiplier (never the rounded text):
+ *  ≥ 10 viral · ≥ 3 trending · ≥ 1.5 good · ≥ 0.7 normal · ≥ 0.3 weak · below poor (green rising, dark glass, red rising) */
+export type ViralTier = "viral" | "trending" | "good" | "normal" | "weak" | "poor";
+export const VIRAL_TIER_NAME: Record<ViralTier, string> = { viral: "Viral", trending: "Trending", good: "Good", normal: "Normal", weak: "Weak", poor: "Poor" };
+export function viralTier(m: number): ViralTier {
+  if (Number.isNaN(m)) return "normal";
+  if (m >= 10) return "viral";
+  if (m >= 3) return "trending";
+  if (m >= 1.5) return "good";
+  if (m >= 0.7) return "normal";
+  if (m >= 0.3) return "weak";
+  return "poor";
+}
 /** "661x" · "2.4x" · "12x" · "1.2Kx" · "0.4x" · "0.04x" (two decimals below 0.1 — TU1) */
 export function multiplierText(m: number): string {
   if (!Number.isFinite(m) || m < 0) return "";
@@ -674,6 +689,7 @@ export function ofmTileOf(r: Pick<ReelRow, "item" | "stats" | "views" | "slideOf
     multiplier: mx || null,
     multiplierTip: mx ? (down ? TR_COPY.multiplierDownTip : TR_COPY.multiplierTip(mx, r.stats?.author_median_views ?? null)) : "",
     ...(down ? { down: true as const } : {}),
+    ...(mx && mult !== null ? { tier: viralTier(mult) } : {}),
     engagement: st?.engagement_rate != null ? percentOf(st.engagement_rate) : null,
     sound: r.stats?.sound ?? null,
     duration: r.item.type !== "carousel" && !r.slideOf && typeof sec === "number" && sec > 0 ? clock(sec) : null,
