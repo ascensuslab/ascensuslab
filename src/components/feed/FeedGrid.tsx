@@ -52,6 +52,8 @@ import { modelNameOf } from "@/components/feed/jobsView";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { TYPE_ICON } from "@/components/playground/catalogView";
 import { Glyph } from "@/components/saved/SavePicker";
+import { CtMark } from "@/components/ctExport/CtMark";
+import type { CtMarkState } from "@/lib/ctExport/ui";
 import { SAVED_MARK_COPY, savedTagOf, type SavedIn } from "@/components/feed/useSavedMarks";
 import {
   ROW_FILLER,
@@ -101,6 +103,8 @@ export type FeedTileProps = {
   savedIn?: readonly string[];
   /** SV1: the quick Save (desktop, outside Select mode) — the page opens the folder picker at `at` */
   onQuickSave?: (key: string, at: DOMRect) => void;
+  /** CT2a: the Content Tracker's mark (in it / on its way); absent = none */
+  ct?: CtMarkState;
 };
 
 /** one value of two items holds the same — the same value, or a list / a small object with the same entries */
@@ -122,7 +126,7 @@ export function sameTileProps(a: FeedTileProps, b: FeedTileProps): boolean {
   return ka.length === Object.keys(b).length && ka.every((k) => (k === "it" ? sameItem(a.it, b.it) : k === "savedIn" ? sameEntry(a.savedIn, b.savedIn) : Object.is(a[k], b[k])));
 }
 
-export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, select = false, selected = false, onToggle, onHold, canPick = selectableItem, hoverBox = false, paint = null, savedIn, onQuickSave }: FeedTileProps) {
+export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, select = false, selected = false, onToggle, onHold, canPick = selectableItem, hoverBox = false, paint = null, savedIn, onQuickSave, ct }: FeedTileProps) {
   const [hover, setHover] = useState(false);
   // an old row carries no length: the file's own, once the hover video (or a poster-less probe) reads it
   const [metaLen, setMetaLen] = useState(0);
@@ -234,6 +238,7 @@ export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, sel
           {Glyph.bookmark(13)}
         </button>
       )}
+      {done && ct && <CtMark state={ct} />}
       {box && <span className="tr-chk hov" aria-hidden="true" data-pickbox title={TILE_COPY.select} />}
       {pickable && (
         <span className={`tr-chk${on ? " on" : ""}`} aria-hidden="true">
@@ -272,12 +277,14 @@ export type FeedGridProps = {
   savedIn?: SavedIn;
   /** SV1: the quick Save (desktop only — the phone's Select mode saves) */
   onQuickSave?: (key: string, at: DOMRect) => void;
+  /** CT2a: item key → the Content Tracker's mark (components/ctExport; the page computes it from useCtStatus) */
+  ctMarks?: ReadonlyMap<string, CtMarkState>;
 };
 
 /** the output under the pointer (its data-key) */
 const tileKeyOf = (el: Element): string | null => el.closest(".fd-tile[data-key]")?.getAttribute("data-key") ?? null;
 
-function FeedGrid({ sections, shape, size, phone = false, openKey = null, onOpen, select = false, selectedRows, onToggle, onHold, canPick, onPaint, savedIn, onQuickSave }: FeedGridProps) {
+function FeedGrid({ sections, shape, size, phone = false, openKey = null, onOpen, select = false, selectedRows, onToggle, onHold, canPick, onPaint, savedIn, onQuickSave, ctMarks }: FeedGridProps) {
   // the hover box on the desktop only (the phone enters Select mode by the hold)
   const hoverBox = !phone && !!onHold;
   // the paint — over this grid's outputs the page may pick
@@ -319,6 +326,7 @@ function FeedGrid({ sections, shape, size, phone = false, openKey = null, onOpen
                 paint={paint}
                 savedIn={savedIn?.get(rowIdOf(it))}
                 onQuickSave={phone ? undefined : onQuickSave}
+                ct={ctMarks?.get(it.key)}
               />
             ))}
             {!square && <div className="fd-filler" style={{ flex: ROW_FILLER, height: 0 }} />}

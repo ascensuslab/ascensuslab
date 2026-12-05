@@ -778,7 +778,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   const page = src("src/components/saved/SavedPage.tsx");
   check("(l) the Saved page: the Outputs block (the heading, FeedGrid with a finished output pickable and the paint), its own lightbox (the feed variant, target output), one Select mode, Download in two runs (reels first)", [
     /<div className="svd-outs" data-saved-outputs>\s*<div className="fd-head svd-outh">/.test(page), /canPick=\{selectableItem\}\s*onPaint=\{onOutPaint\}/.test(page),
-    /<Lightbox items=\{outLb\} openKey=\{selOn \? null : openKey\} onOpen=\{setOpenKey\} saved=\{lbOutSaved\} \/>/.test(page), /target: "output",/.test(page),
+    /<Lightbox items=\{outLb\} openKey=\{selOn \? null : openKey\} onOpen=\{setOpenKey\} saved=\{lbOutSaved\}(?: actions=\{[^}]*\})? \/>/.test(page), /target: "output",/.test(page),
     /if \(bar\.rows\.length\) await dl\.download\(bar\.rows\.map\(\(r\) => r\.item\.id\)\);\s*if \(outSet\.rows\.length\) await dlOut\.download\(outSet\.rows\);/.test(page), /useDownloadSet\("rows"\)/.test(page),
     page.indexOf("<TrendingReels") < page.indexOf('<div className="svd-outs"'), /\{ key: "output", label: SAVED_COPY\.typeOutputs \}/.test(page),
   ], [true, true, true, true, true, true, true, true]);

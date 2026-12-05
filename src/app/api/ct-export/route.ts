@@ -8,7 +8,7 @@ import { badBody, requireCtUser } from "@/lib/ctExport/route";
 
 // CT1 (2026-12-05, docs/changes/2026-12-05-ct1-export-rules.md) — Export to Content Tracker. Only an output SAVED for a
 // model goes (a pointer in a folder under her folder — src/lib/ctExport/model.ts eligibilityOf, re-checked here).
-//   POST { items: [{ generation_id, media_index }] (1–50), character_id? }
+//   POST { items: [{ generation_id, media_index }] (1–50), character_id?, dry? } (CT2a: dry = the rules only, no import)
 //     → { items: [{ labId, ok, state?, model?, already?, fileId?, error?, reason?, models?, characterIds? }] } (in order)
 // Session auth (owner or manager), the account's rows only; 403 { error: "not_connected" } off the agency gate.
 
@@ -21,6 +21,7 @@ export async function POST(req: NextRequest) {
     const items = await exportOutputs(dbCt(createAdminClient()), ctCaller(), user.id, b.ok.items, {
       characterId: b.ok.character_id,
       by: user.actorName || user.email || null,
+      dry: !!b.ok.dry,
     });
     return NextResponse.json({ items });
   } catch (err) {

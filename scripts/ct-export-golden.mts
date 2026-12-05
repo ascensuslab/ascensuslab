@@ -3,7 +3,7 @@
 // CRM (crm.ts ctCaller with a fake fetch). Nothing calls the real CRM.
 //   (a) labId / filename / kind   (b) eligibility   (c) the character choice   (d) the model choice
 //   (e) the CRM's answers → the per-item result   (f) exportOutputs end to end   (g) status   (h) setCtModel
-//   (i) the bodies   (j) the gate
+//   (i) the bodies   (j) the gate   (k) CT2a: the dry check, the model question's character   (l) CT2a: the client's rules
 import {
   characterChoiceOf,
   ctModelOnList,
@@ -23,6 +23,7 @@ import {
   type CtSaveRow,
 } from "@/lib/ctExport/model";
 import { ctCaller, CT_PATH } from "@/lib/ctExport/crm";
+import { chunksOf, ctMarkOf, ctRowMarkOf, errorOfAnswer, fileIndexOf, nameOfCharacter, rowTargetsOf, sentToastOf, settledToastsOf, sharedCharacterOf, triageOf, uniqueTargets, unsavedAskOf } from "@/lib/ctExport/ui";
 import { ctAllowed, exportOutputs, setCtModel, statusOfOutputs, type CtCharacter, type CtDb } from "@/lib/ctExport/server";
 
 let fail = 0;
@@ -210,8 +211,8 @@ const own = (u: string) => u.startsWith("https://storage.ascensuslab.com/");
 }
 for (const [name, ans, want] of [
   ["done + already", { status: 200, data: { ok: true, state: "done", already: true, model: "Isa", fileId: "f9" } }, { ok: true, state: "done", model: "Isa", already: true, fileId: "f9" }],
-  ["404 with models", { status: 404, data: { ok: false, error: "model_not_found", models: ["Anna Lush"] } }, { ok: false, error: "model_not_found", models: ["Anna Lush"] }],
-  ["409", { status: 409, data: { ok: false, error: "model_ambiguous", models: ["Isa", "Isa B"] } }, { ok: false, error: "model_ambiguous", models: ["Isa", "Isa B"] }],
+  ["404 with models", { status: 404, data: { ok: false, error: "model_not_found", models: ["Anna Lush"] } }, { ok: false, error: "model_not_found", models: ["Anna Lush"], characterId: ISA }],
+  ["409", { status: 409, data: { ok: false, error: "model_ambiguous", models: ["Isa", "Isa B"] } }, { ok: false, error: "model_ambiguous", models: ["Isa", "Isa B"], characterId: ISA }],
   ["502", { status: 502, data: { ok: false, error: "ct_unreachable" } }, { ok: false, error: "ct_unreachable" }],
 ] as const) {
   const crm = fakeCrm(() => ans);
@@ -262,6 +263,54 @@ eq("j the agency configured, an agency person → allowed", ctAllowed("adam@x.co
 eq("j a client account → refused", ctAllowed("mia@clients.ascensuslab.com", env), false);
 eq("j the brand's client domain → refused", ctAllowed("mia@clients.realstagram.ai", env, "clients.realstagram.ai"), false);
 eq("j the agency not configured → refused", [ctAllowed("adam@x.com", {}), ctAllowed("adam@x.com", { TRENDING_API_URL: "https://crm.test" })], [false, false]);
+
+// ── (k) CT2a: the server's dry check and the character a model question is about ──
+{
+  const db = memDb();
+  const crm = fakeCrm((b) => (b.action === "import" ? { status: 202, data: { ok: true, state: "queued", model: "Isa" } } : { status: 200, data: { ok: true, models: ["Anna Lush", "Isa"] } }));
+  const dry = await exportOutputs(db, crm.call, ACC, [{ generation_id: G1, media_index: 0 }, { generation_id: G2, media_index: 0 }], { ownUrl: own, dry: true });
+  eq("k dry: the rules only, no import", [dry.map((r) => [r.ok, r.dry ?? r.reason]), crm.calls.filter((c) => c.body.action === "import").length], [[[true, true], [false, "saved_without_model"]], 0]);
+  db.chars[0].agency_names = [];
+  const nf = await exportOutputs(db, crm.call, ACC, [{ generation_id: G1, media_index: 0 }], { ownUrl: own });
+  eq("k model_not_found names her (characterId)", [nf[0].error, nf[0].characterId, nf[0].models], ["model_not_found", ISA, ["Anna Lush", "Isa"]]);
+  db.chars[0].agency_names = ["Isa"];
+  const amb = await exportOutputs(db, fakeCrm(() => ({ status: 409, data: { ok: false, error: "model_ambiguous", models: ["Isa", "Isa 2"] } })).call, ACC, [{ generation_id: G1, media_index: 0 }], { ownUrl: own });
+  eq("k model_ambiguous names her too", [amb[0].error, amb[0].characterId], ["model_ambiguous", ISA]);
+  eq("k the body's dry", [readExportBody({ items: [{ generation_id: G1, media_index: 0 }], dry: true }), readExportBody({ items: [{ generation_id: G1, media_index: 0 }], dry: "yes" })], [{ ok: { items: [{ generation_id: G1, media_index: 0 }], character_id: null, dry: true } }, { ok: { items: [{ generation_id: G1, media_index: 0 }], character_id: null } }]);
+}
+
+// ── (l) CT2a: the client's pure rules (src/lib/ctExport/ui.ts) ──
+const isa = { id: ISA, name: "Isa" };
+eq("l chunks of 50 / 200", [chunksOf(Array.from({ length: 120 }, (_, i) => i)).map((c) => c.length), chunksOf(Array.from({ length: 401 }, (_, i) => i), 200).map((c) => c.length), chunksOf([])], [[50, 50, 20], [200, 200, 1], []]);
+eq("l one target per file", uniqueTargets([{ generation_id: G1, media_index: 0 }, { generation_id: G1.toUpperCase(), media_index: 0 }, { generation_id: G1, media_index: 1 }]).length, 2);
+eq("l fileIndexOf: the row's place, not the shown order", [fileIndexOf([`${S}/raw_0.png`, `${S}/output_0.png`], `${S}/output_0.png`), fileIndexOf([`${S}/a.png`], `${S}/b.png`), fileIndexOf(null, `${S}/a.png`)], [1, -1, -1]);
+eq("l a saved row (pointer -1) = every file it shows", rowTargetsOf({ id: G1, image_urls: [`${S}/raw_0.png`, `${S}/output_0.png`, `${S}/output_1.png`] }, [`${S}/output_0.png`, `${S}/output_1.png`], isa).map((t) => [t.media_index, t.character?.name]), [[1, "Isa"], [2, "Isa"]]);
+eq("l nothing shown → every file it holds", rowTargetsOf({ id: G1, image_urls: [`${S}/a.png`, null, `${S}/c.png`] }, null).map((t) => t.media_index), [0, 2]);
+eq("l the marks", [ctMarkOf({ state: "done" }), ctMarkOf({ state: "queued" }), ctMarkOf({ state: "running" }), ctMarkOf({ state: "failed" }), ctMarkOf(undefined)], ["done", "sending", "sending", null, null]);
+eq("l a row's mark", [ctRowMarkOf([{ state: "done" }, { state: "done" }]), ctRowMarkOf([{ state: "done" }, { state: "queued" }]), ctRowMarkOf([{ state: "done" }, undefined]), ctRowMarkOf([])], ["done", "sending", null, null]);
+const L1 = `${G1}:0`, L2 = `${G2}:0`, L3 = `${G3}:0`, L4 = `${G4}:0`, L5 = `${G5}:0`;
+const tri = triageOf([
+  { labId: L1, ok: true, state: "queued", model: "Isa" },
+  { labId: L2, ok: false, reason: "saved_without_model" },
+  { labId: L3, ok: false, error: "character_ambiguous", characterIds: [ISA, ANNA] },
+  { labId: L4, ok: false, reason: "trashed" },
+  { labId: L5, ok: false, error: "model_not_found", models: ["Isa"], characterId: ISA },
+  { labId: `${G5}:1`, ok: false, error: "model_ambiguous", models: ["Isa"], characterId: ISA },
+  { labId: `${G5}:2`, ok: false, error: "ct_unreachable" },
+]);
+eq("l triage", [tri.sent.length, tri.unsaved, tri.character, tri.model, tri.skipped, tri.failed], [1, { labIds: [L2], reason: "saved_without_model" }, { labIds: [L3], characterIds: [ISA, ANNA] }, [{ characterId: ISA, models: ["Isa"], labIds: [L5, `${G5}:1`] }], [{ reason: "trashed", labIds: [L4] }], [{ error: "ct_unreachable", labIds: [`${G5}:2`] }]]);
+eq("l triage: any truly unsaved → not_saved; a dry pass → ready", [triageOf([{ labId: L1, ok: false, reason: "not_saved" }, { labId: L2, ok: false, reason: "saved_without_model" }]).unsaved.reason, triageOf([{ labId: L1, ok: true, dry: true }]).ready], ["not_saved", [L1]]);
+eq("l the shared character", [sharedCharacterOf([{ generation_id: G1, media_index: 0, character: isa }, { generation_id: G2, media_index: 0, character: isa }])?.name, sharedCharacterOf([{ generation_id: G1, media_index: 0, character: isa }, { generation_id: G2, media_index: 0, character: null }])], ["Isa", null]);
+eq("l the unsaved dialog: one, her known", unsavedAskOf({ n: 1, total: 1, reason: "not_saved", character: isa, canSendSaved: false }), { title: "Not saved for a model yet", body: "Only content saved in a model's folder goes to the Content Tracker.", saveFor: "Save for Isa and send", chooseFolder: "Choose a folder…", savedOnly: null });
+eq("l the unsaved dialog: several, her unknown, some would go", unsavedAskOf({ n: 3, total: 5, reason: "not_saved", character: null, canSendSaved: true }), { title: "3 of 5 are not saved for a model yet", body: "Only content saved in a model's folder goes to the Content Tracker. Pick the model's folder to save it in.", saveFor: null, chooseFolder: "Choose a folder…", savedOnly: "Send the saved ones only" });
+eq("l the unsaved dialog: saved without a model", unsavedAskOf({ n: 1, total: 1, reason: "saved_without_model", character: isa, canSendSaved: false }).title, "Saved, but not in a model's folder");
+eq("l toast: one queued / already / failed", [sentToastOf({ sent: [{ labId: L1, ok: true, state: "queued", model: "Isa" }], failed: [], skipped: [] }), sentToastOf({ sent: [{ labId: L1, ok: true, state: "done", already: true }], failed: [], skipped: [] }), sentToastOf({ sent: [], failed: [{ error: "ct_unreachable", labIds: [L1] }], skipped: [] })], [{ kind: "ok", title: "Sending to the Content Tracker · Isa" }, { kind: "ok", title: "Already in the Content Tracker" }, { kind: "err", title: "Not sent", detail: "The Content Tracker didn't answer: try again." }]);
+eq("l toast: the bulk summary", sentToastOf({ sent: [...Array.from({ length: 12 }, (_, i) => ({ labId: `${G1}:${i}`, ok: true, state: "queued" as const, model: "Isa" })), { labId: L2, ok: true, already: true, model: "Isa" }, { labId: L3, ok: true, already: true, model: "Isa" }], failed: [{ error: "ct_error", labIds: [L4] }], skipped: [] }), { kind: "ok", title: "12 sent · 2 already there · 1 failed", detail: "The Content Tracker failed: try again." });
+eq("l toast: nothing → none", sentToastOf({ sent: [], failed: [], skipped: [] }), null);
+eq("l settled toasts", settledToastsOf([{ labId: L1, ok: true, state: "done", model: "Isa" }, { labId: L2, ok: true, state: "failed" }, { labId: L3, ok: true, state: "failed" }]), { done: { kind: "ok", title: "In the Content Tracker · Isa" }, failed: { kind: "err", title: "Content Tracker: couldn't copy 2 files", labIds: [L2, L3] } });
+eq("l settled: one failed", settledToastsOf([{ labId: L2, ok: true, state: "failed" }]).failed?.title, "Content Tracker: couldn't copy the file");
+eq("l a refused call → its error", [errorOfAnswer(403, { error: "not_connected" }), errorOfAnswer(502, { error: "ct_unreachable" }), errorOfAnswer(0, null), errorOfAnswer(400, { error: "model_not_found" }), errorOfAnswer(400, { error: "x" }), errorOfAnswer(500, null)], ["ct_refused", "ct_unreachable", "ct_unreachable", "model_not_found", "bad_request", "ct_unreachable"]);
+eq("l a character's name", [nameOfCharacter(ISA, [isa]), nameOfCharacter(ANNA, [isa]), nameOfCharacter(null, [isa])], ["Isa", null, null]);
 
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");
 process.exit(fail ? 1 : 0);

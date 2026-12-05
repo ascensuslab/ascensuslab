@@ -57,6 +57,10 @@ export type CtExportItemResult = {
   models?: string[];
   /** character_ambiguous / character_mismatch: the characters this output is saved for */
   characterIds?: string[];
+  /** CT2a: model_not_found / model_ambiguous — the character whose model it is (the picker names her) */
+  characterId?: string;
+  /** CT2a: a dry check (`dry: true`) — the item would go (nothing was sent) */
+  dry?: boolean;
 };
 
 /** POST /api/ct-export/status — one per item, in the items' order; `state` absent = the CT has never seen it */
@@ -300,13 +304,14 @@ function readTargets(v: unknown, max: number): { ok: CtTarget[] } | { error: str
   return { ok: out };
 }
 
-/** POST /api/ct-export { items: [{ generation_id, media_index }] (1–50), character_id? } */
-export function readExportBody(v: unknown): { ok: { items: CtTarget[]; character_id: string | null } } | { error: string } {
+/** POST /api/ct-export { items: [{ generation_id, media_index }] (1–50), character_id?, dry? } — `dry: true` (CT2a) checks
+ *  the rules and her model only: nothing goes to the CRM's import */
+export function readExportBody(v: unknown): { ok: { items: CtTarget[]; character_id: string | null; dry?: true } } | { error: string } {
   const t = readTargets(v, CT_EXPORT_MAX);
   if ("error" in t) return t;
   const c = obj(v).character_id;
   if (c !== undefined && c !== null && !isUuid(c)) return { error: "character_id is one of your characters' ids." };
-  return { ok: { items: t.ok, character_id: isUuid(c) ? c.toLowerCase() : null } };
+  return { ok: { items: t.ok, character_id: isUuid(c) ? c.toLowerCase() : null, ...(obj(v).dry === true ? { dry: true as const } : {}) } };
 }
 
 /** POST /api/ct-export/status { items: [{ generation_id, media_index }] (1–200) } */

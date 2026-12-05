@@ -57,7 +57,9 @@ import { useFeedRuns } from "@/components/feed/useFeedRuns";
 import { mergeRows } from "@/lib/jobs";
 import { saverName, saverRowOf, savedMetaOf } from "@/lib/team";
 import { useTeam } from "@/lib/useTeam";
-import { filterOutputs, sortOutputs, type SavedOutput } from "@/lib/saved/model";
+import { filterOutputs, rowCharacterOf, sortOutputs, type SavedOutput } from "@/lib/saved/model";
+import { useCtTiles } from "@/components/ctExport/useCtTiles";
+import { CtSendButton } from "@/components/ctExport/CtMark";
 import type { SetMore } from "@/components/trending/TrendingSelect";
 import {
   createSavedFolder,
@@ -275,6 +277,17 @@ export default function SavedPage() {
   // SB2: the outputs' runs (the Feed's read, shared) — what each was made from, for the lightbox's Side by side
   const outJobs = useMemo(() => outAll.map((it) => it.job), [outAll]);
   const outRuns = useFeedRuns(outJobs);
+  // CT2a: Send to Content Tracker — the outputs only (never a reel); nothing of it off the agency gate
+  const ctFilesOf = useCallback((id: string) => outByRow.get(id)?.row.image_urls ?? null, [outByRow]);
+  const ctCharOf = useCallback(
+    (id: string) => {
+      const row = outByRow.get(id)?.row;
+      const c = row ? charOf(rowCharacterOf(row)) : null;
+      return c ? { id: c.id, name: c.name } : null;
+    },
+    [outByRow, charOf],
+  );
+  const ct = useCtTiles({ tiles: outAll, filesOf: ctFilesOf, characterOf: ctCharOf, characters: chars });
 
   // ── Select mode (Trending's) ──
   const [picks, setPicks] = useState<ReadonlyMap<string, ReelRow> | null>(null);
@@ -671,6 +684,11 @@ export default function SavedPage() {
       ? { kind: "output", props: { saved: lbOutSaved } }
       : { kind: "reel", props: { variant: "trending", onDownload: (it) => download(it.post?.id ?? entryOfLbKey(it.key), it.post?.index ?? 0), characterHint: byId.get(entryOfLbKey(x.key))?.saves[0]?.character_id ?? char?.id ?? null, saved: lbSaved } };
   const compareTool = { n: compareItems.length, onClick: () => setComparing(true) };
+  // CT2a: the outputs' lightbox sends the file shown
+  const ctLbAction = (x: LbItem) => {
+    const t = ct.targetOfTile(x.key);
+    return t ? <CtSendButton state={ct.markOf([t])} busy={ct.busy} onSend={() => void ct.send([t])} /> : null;
+  };
   // Download original: the post's picture on show (a picture entry's own; a reel / the tile's button its first)
   const download = useCallback(async (id: string, index = 0) => {
     try {
@@ -805,6 +823,10 @@ export default function SavedPage() {
     ) : null;
   // the set bar per the rule — Saved's verbs are icon buttons in the tools pill (their tooltips: panelModel PANEL_COPY)
   const setRemoveLabel = allView ? PANEL_COPY.removeSaved(total) : PANEL_COPY.removeHere(total);
+  // CT2a: the selected outputs → Send to Content Tracker (each row = every file it shows; off with no output picked)
+  const ctSet = ct.connected ? ct.targetsOfRows(outSel) : [];
+  const ctTool = (ph: boolean) =>
+    ct.connected && outSel.size > 0 ? <CtSendButton variant="tool" phone={ph} state={ct.markOf(ctSet)} busy={ct.busy} disabled={!ctSet.length} onSend={() => void ct.send(ctSet)} /> : null;
   const setBar = selOn && !phone && (
     <ActionSetBar
       n={total}
@@ -813,7 +835,12 @@ export default function SavedPage() {
       title={countWordsOf(shape)}
       onSelectAll={selectAll}
       onClear={clearSel}
-      tools={<ToolsSaved n={total} ids={setIdsText(bar.rows)} idsN={bar.rows.length} onMove={(a) => setMove(a)} onDownload={setDownload} busy={dl.busy} onRemove={() => void setRemove()} removeLabel={setRemoveLabel} compare={compareTool} />}
+      tools={
+        <>
+          <ToolsSaved n={total} ids={setIdsText(bar.rows)} idsN={bar.rows.length} onMove={(a) => setMove(a)} onDownload={setDownload} busy={dl.busy} onRemove={() => void setRemove()} removeLabel={setRemoveLabel} compare={compareTool} />
+          {ctTool(false)}
+        </>
+      }
       canDo={reelIds.length > 0}
       onDo={openSwap}
       doLabel={SWAP_DO.label}
@@ -947,6 +974,7 @@ export default function SavedPage() {
             onHold={onOutHold}
             canPick={selectableItem}
             onPaint={onOutPaint}
+            ctMarks={ct.connected ? ct.marks : undefined}
           />
         </div>
       )}
@@ -1026,7 +1054,12 @@ export default function SavedPage() {
       {phone && trashView && trash.phoneBar}
       {phone && selOn && (
         <PhoneActionBar
-          tools={<ToolsSaved phone n={total} ids={setIdsText(bar.rows)} idsN={bar.rows.length} onMove={() => setMove(null)} onDownload={setDownload} busy={dl.busy} onRemove={() => void setRemove()} removeLabel={setRemoveLabel} compare={compareTool} />}
+          tools={
+            <>
+              <ToolsSaved phone n={total} ids={setIdsText(bar.rows)} idsN={bar.rows.length} onMove={() => setMove(null)} onDownload={setDownload} busy={dl.busy} onRemove={() => void setRemove()} removeLabel={setRemoveLabel} compare={compareTool} />
+              {ctTool(true)}
+            </>
+          }
           canDo={reelIds.length > 0}
           onDo={openSwap}
           doLabel={SWAP_DO.label}
@@ -1053,7 +1086,8 @@ export default function SavedPage() {
       )}
       <Lightbox items={lbItems} openKey={selOn ? null : openKey} onOpen={setOpenKey} variant="trending" onDownload={(it) => download(it.post?.id ?? entryOfLbKey(it.key), it.post?.index ?? 0)} characterHint={lbHint} saved={lbSaved} />
       {/* the outputs' lightbox (the Feed's; one openKey — the keys never clash) */}
-      <Lightbox items={outLb} openKey={selOn ? null : openKey} onOpen={setOpenKey} saved={lbOutSaved} />
+      <Lightbox items={outLb} openKey={selOn ? null : openKey} onOpen={setOpenKey} saved={lbOutSaved} actions={ct.connected ? ctLbAction : undefined} />
+      {ct.ui}
       {comparing && compareItems.length > 0 && <CompareLightbox items={compareItems} onClose={() => setComparing(false)} kindOf={compareKindOf} />}
     </div>
   );

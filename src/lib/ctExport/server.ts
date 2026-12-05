@@ -70,7 +70,7 @@ export async function exportOutputs(
   call: CtCaller,
   accountId: string,
   items: readonly CtTarget[],
-  opts: { characterId?: string | null; by?: string | null; ownUrl?: (u: string) => boolean } = {},
+  opts: { characterId?: string | null; by?: string | null; ownUrl?: (u: string) => boolean; dry?: boolean } = {},
 ): Promise<CtExportItemResult[]> {
   const ownUrl = opts.ownUrl ?? isOwnStorageUrl;
   const genIds = [...new Set(items.filter((t) => !t.item_id).map((t) => t.generation_id))];
@@ -95,7 +95,8 @@ export async function exportOutputs(
       const url = rowById.get(t.generation_id)!.urls[t.media_index];
       if (!ownUrl(url)) return void (out[n] = { labId, ok: false, error: "bad_url" });
       const choice = modelChoiceOf(charById.get(pick.characterId)!);
-      if (!choice) return void (out[n] = { labId, ok: false, error: "model_not_found", models: (await modelList()) ?? [] });
+      if (!choice) return void (out[n] = { labId, ok: false, error: "model_not_found", models: (await modelList()) ?? [], characterId: pick.characterId });
+      if (opts.dry) return void (out[n] = { labId, ok: true, dry: true });
       if (down) return void (out[n] = { labId, ok: false, error: down });
       const a = await call({
         action: "import",
@@ -107,6 +108,7 @@ export async function exportOutputs(
         ...(opts.by ? { by: opts.by } : {}),
       });
       const r = importResultOf(labId, a.status, a.data);
+      if (r.error === "model_not_found" || r.error === "model_ambiguous") r.characterId = pick.characterId;
       if (r.error === "ct_unreachable" || r.error === "ct_refused") down = r.error;
       out[n] = r;
     } catch (e) {

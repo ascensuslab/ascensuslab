@@ -1,0 +1,28 @@
+/* CT2a (2026-12-05) — Send to Content Tracker: the dialogs' list, a tile's quiet mark, the set bar's / lightbox's button.
+   The dialog is Dialog.tsx's .rs-dialog; the list rows are the menus' (radius 5, 30 high, the current one --m-sel). */
+.ct-dialog{width:380px}
+.ct-dialog .row.ct-btns{flex-wrap:wrap}
+.ct-list{display:flex;flex-direction:column;gap:1px;margin-top:12px;max-height:280px;overflow-y:auto;padding:2px;border-radius:var(--r-ctl,6px);
+  box-shadow:inset 0 0 0 1px var(--m-edge)}
+.ct-row{appearance:none;border:0;margin:0;background:transparent;color:inherit;font:inherit;font-size:12.5px;font-weight:500;text-align:left;
+  height:30px;flex:none;padding:0 10px;border-radius:var(--r-row,5px);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ct-row:hover,.ct-row:focus-visible{background:var(--m-sel);outline:none}
+
+/* a tile's mark — top-right, under the saved tag / the quick Save when the tile has one (Saved: every output does). In the CT: a 16 × 16 white square
+   with the tray-and-tick glyph; its words show on the tile's hover. On its way: "Sending…" (no spinner). */
+.ct-mark{position:absolute;z-index:3;top:7px;right:7px;height:16px;min-width:16px;box-sizing:border-box;padding:0 3px;border-radius:3px;
+  background:rgba(255,255,255,.94);color:#111;box-shadow:0 1px 3px rgba(0,0,0,.3);font-size:10px;font-weight:700;line-height:16px;white-space:nowrap;
+  display:flex;align-items:center;justify-content:center;gap:3px;pointer-events:auto}
+.fd-svd~.ct-mark,.fd-qsave~.ct-mark{top:27px}
+.ct-mark svg{flex:none}
+.ct-mark .w{display:none}
+.ct-mark.sending .w{display:inline;color:rgba(0,0,0,.6)}
+@media (hover:hover){.fd-tile:hover .ct-mark .w,.ct-demo-tile:hover .ct-mark .w{display:inline}}
+.ct-mark.inline{position:static}
+
+/* the lightbox's top-row button (a quiet button: 28, radius 6, the ring) */
+.ct-lbbtn{appearance:none;border:0;margin:0;height:28px;padding:0 10px;border-radius:6px;background:transparent;color:inherit;font:inherit;font-size:12.5px;
+  font-weight:500;display:inline-flex;align-items:center;gap:6px;box-shadow:inset 0 0 0 1px var(--m-edge-2);cursor:pointer;white-space:nowrap}
+.ct-lbbtn:hover{background:var(--m-glass-2)}
+.ct-lbbtn[aria-disabled="true"]{cursor:default;opacity:.6}
+.ct-lbbtn[aria-disabled="true"]:hover{background:transparent}
