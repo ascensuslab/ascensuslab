@@ -58,6 +58,7 @@ import {
   savedFileKind,
   leanMedia,
   moveFolderRule,
+  loopsAbove,
   pathOf,
   renameRule,
   rowCharacterOf,
@@ -116,7 +117,8 @@ export class SavedRefusal extends Error {
 export interface SavedDb {
   folders(userId: string): Promise<SavedFolderRow[]>;
   insertFolder(userId: string, row: { parent_id: string | null; name: string; character_id?: string }): Promise<SavedFolderRow>;
-  updateFolder(userId: string, id: string, patch: { name?: string; parent_id?: string | null; character_id?: string }): Promise<void>;
+  /** `character_id: null` unlinks a character's folder (SV3a, A8: hers moved under another once she is gone) */
+  updateFolder(userId: string, id: string, patch: { name?: string; parent_id?: string | null; character_id?: string | null }): Promise<void>;
   /** deletes the folders (their pointers go with them — the FK cascades). `trash` (a user's delete): the subtree goes to the
    *  Trash as one row (src/lib/trash/store.ts — `top` is the folder deleted, `label` its path) */
   deleteFolders(userId: string, ids: readonly string[], trash?: { top: string; label: string }): Promise<void>;
@@ -204,9 +206,11 @@ const shownSaves = (saves: readonly SaveRow[], live: ReadonlySet<string>): SaveR
 export async function tree(db: SavedDb, userId: string): Promise<SavedTree> {
   const [rows, all] = await Promise.all([db.folders(userId), db.saves(userId)]);
   const own = inOwn(all, rows);
-  const saves = shownSaves(own, await visibleOutputs(db, userId, own));
+  // SV3a (A8): a folder linked to a character no longer there is drawn as a plain folder (read only when a link exists)
+  const [live, names] = await Promise.all([visibleOutputs(db, userId, own), rows.some((r) => r.character_id) ? db.characterNames(userId) : Promise.resolve(new Map<string, string>())]);
+  const saves = shownSaves(own, live);
   const m = treeMeta(saves, rows);
-  return { folders: buildTree(rows, saves), reels: m.reels, outputs: m.outputs, folder_count: m.folders };
+  return { folders: buildTree(rows, saves, new Set(names.keys())), reels: m.reels, outputs: m.outputs, folder_count: m.folders };
 }
 
 /** a folder of the user's by id — or the refusal */
@@ -362,12 +366,27 @@ export async function renameFolder(db: SavedDb, userId: string, id: string, name
   return { id, path: pathOf(rows.map((r) => (r.id === id ? { ...r, name } : r)), id) };
 }
 
+/** A4 (SV3a): two moves at the same time (A into B while B goes into A) each pass the "not into itself" rule on their own
+ *  read; after the write the ancestry is read again and a move that closed a loop is undone (its old parent back) and
+ *  refused — `SAVED_ERR.moveLoop`, 409. A8: a character's folder moves under another only once she is gone (its link
+ *  goes with that move — only a top-level folder carries one). */
 export async function moveFolder(db: SavedDb, userId: string, id: string, parentId: string | null): Promise<{ id: string; path: string }> {
   const rows = await db.folders(userId);
-  const why = moveFolderRule(rows, id, parentId);
-  if (why) throw new SavedRefusal(why, statusOf(why));
-  await db.updateFolder(userId, id, { parent_id: parentId });
-  return { id, path: pathOf(rows.map((r) => (r.id === id ? { ...r, parent_id: parentId } : r)), id) };
+  const r = rows.find((x) => x.id === id);
+  const herThere = r?.character_id ? (await db.characterNames(userId)).has(r.character_id) : true;
+  const why = moveFolderRule(rows, id, parentId, herThere);
+  if (why || !r) throw new SavedRefusal(why ?? SAVED_ERR.noFolder, statusOf(why ?? SAVED_ERR.noFolder));
+  const unlink = !!parentId && !!r.character_id;
+  await db.updateFolder(userId, id, { parent_id: parentId, ...(unlink ? { character_id: null } : {}) });
+  if (parentId) {
+    const after = await db.folders(userId);
+    if (loopsAbove(after, id)) {
+      // undo our own move (a failed undo leaves the loop to the tree, which still draws every folder of it)
+      await db.updateFolder(userId, id, { parent_id: r.parent_id, ...(unlink && !r.parent_id ? { character_id: r.character_id } : {}) }).catch(() => undefined);
+      throw new SavedRefusal(SAVED_ERR.moveLoop, 409);
+    }
+  }
+  return { id, path: pathOf(rows.map((x) => (x.id === id ? { ...x, parent_id: parentId, ...(unlink ? { character_id: null } : {}) } : x)), id) };
 }
 
 /** the folder and its subfolders; holding saves → refused unless `force` (then only the pointers go) */

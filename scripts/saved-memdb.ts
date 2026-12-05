@@ -74,7 +74,7 @@ export class MemSaved implements SavedDb {
     void _u;
     return out;
   }
-  async updateFolder(userId: string, id: string, patch: { name?: string; parent_id?: string | null; character_id?: string }) {
+  async updateFolder(userId: string, id: string, patch: { name?: string; parent_id?: string | null; character_id?: string | null }) {
     const f = this.folderRows.find((x) => x.user_id === userId && x.id === id);
     if (!f) return;
     const name = patch.name ?? f.name;
@@ -83,7 +83,10 @@ export class MemSaved implements SavedDb {
       throw new SavedRefusal(SAVED_ERR.clash(name), 409);
     }
     if (patch.character_id && this.folderRows.some((x) => x.id !== id && x.character_id === patch.character_id)) throw new SavedRefusal(SAVED_ERR.clash(name), 409);
-    Object.assign(f, { name, parent_id: parent, updated_at: this.now(), ...(patch.character_id ? { character_id: patch.character_id } : {}) });
+    // saved_folders_character_top (CF1's check): only a top-level folder carries a character — SV3a: null unlinks
+    const her = "character_id" in patch ? (patch.character_id ?? null) : (f.character_id ?? null);
+    if (her && parent) throw new Error("saved_folders_character_top: a character's folder stays at the top level");
+    Object.assign(f, { name, parent_id: parent, updated_at: this.now(), ...("character_id" in patch ? { character_id: patch.character_id ?? null } : {}) });
   }
   async deleteFolders(userId: string, ids: readonly string[]) {
     const gone = new Set(ids);

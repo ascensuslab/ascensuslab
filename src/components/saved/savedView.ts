@@ -108,7 +108,16 @@ export const SV_AUDIT_COPY = {
   notHere: (n: number) => `${n.toLocaleString("en-US")} no longer here — left as they were.`,
   nothingRemoved: "Nothing removed",
   nothingMoved: "Nothing moved",
+  /** SV3a (A6): a move into a folder already holding some of them — those are kept there once (the folder's one
+   *  pointer per item; a pinned picture file stays with the one kept) */
+  alreadyThere: (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "was" : "were"} already there — kept once.`,
 } as const;
+
+/** SV3a (A6): a move's toast detail — the items already in the target (kept once), then the ones no longer in this view */
+export function moveDetailOf(already: number, notSent = 0): string | undefined {
+  const parts = [already > 0 ? SV_AUDIT_COPY.alreadyThere(already) : "", notSent > 0 ? SV_AUDIT_COPY.notHere(notSent) : ""].filter(Boolean);
+  return parts.length ? parts.join(" ") : undefined;
+}
 
 /** one save of an entry / an output, as the page reads it */
 type SaveAt = { folder_id: string };

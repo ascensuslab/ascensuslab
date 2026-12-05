@@ -1920,5 +1920,112 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   ], [true, true, true, true, true, true, true, false]);
 }
 
+// ── (v) SV3a (2026-12-05 — docs/changes/2026-12-05-sv3-saved-minor-fixes.md): A4 a loop of folders, A6 a move onto a
+//    duplicate, A8 a deleted character's folder ──────────────────────────────────────────────────────────────────────
+{
+  // A4: two moves at the same time — the second one read the folders before the first one landed
+  const staleOnce = (db: InstanceType<typeof MemSaved>, snap: import("@/lib/saved/model").SavedFolderRow[]) => {
+    let first = true;
+    return new Proxy(db, {
+      get(t, k) {
+        if (k === "folders") return async (u: string) => (first ? ((first = false), snap) : t.folders(u));
+        const v = Reflect.get(t, k);
+        return typeof v === "function" ? v.bind(t) : v;
+      },
+    });
+  };
+  const db = new MemSaved();
+  const A = await S.createFolder(db, U, "A", null);
+  const B = await S.createFolder(db, U, "B", null);
+  const snap = await db.folders(U);
+  const first = await S.moveFolder(db, U, A.id, B.id);
+  const second = await refused(S.moveFolder(staleOnce(db, snap), U, B.id, A.id));
+  const t = await S.tree(db, U);
+  check("(v) A4 two moves at the same time (A into B, B into A read before): the first lands, the second closes a loop → undone and refused (409); the tree keeps both", [
+    first.path, second, M.flatTree(t.folders).map((n) => `${n.level}:${n.path}`), M.loopsAbove(await db.folders(U), A.id),
+  ], ["B / A", [409, M.SAVED_ERR.moveLoop], ["1:B", "2:B / A"], false]);
+  // a loop already in the rows (written before this fix): every folder still drawn, nothing loops forever; a move to the top repairs it
+  const fr = (id: string, parent: string | null, name: string): import("@/lib/saved/model").SavedFolderRow => ({ id, parent_id: parent, name, sort: 0, created_at: "" });
+  const loopRows = [fr("t", null, "Top"), fr("x", "y", "X"), fr("y", "x", "Y"), fr("z", "x", "Z")];
+  const drawn = M.flatTree(M.buildTree(loopRows, [{ folder_id: "z", item_id: "r1" }]));
+  check("(v) A4 a loop already there: every folder drawn once (the loop from its first folder, at the top; its parent_id null), counts and paths end", [
+    drawn.map((n) => `${n.level}:${n.path}:${n.total}`), drawn.find((n) => n.id === "x")?.parent_id, M.pathOf(loopRows, "z"), M.loopsAbove(loopRows, "z"), M.loopsAbove(loopRows, "t"),
+  ], [["1:Top:0", "1:X:1", "2:X / Y:0", "2:X / Z:1"], null, "Y / X / Z", true, false]);
+  const m2 = new MemSaved();
+  const X = await S.createFolder(m2, U, "X", null);
+  const Y = await S.createFolder(m2, U, "Y", X.id);
+  m2.folderRows.find((f) => f.id === X.id)!.parent_id = Y.id;
+  const hidden = (await S.tree(m2, U)).folders.map((n) => n.name);
+  await S.moveFolder(m2, U, X.id, null);
+  check("(v) A4 the store's tree shows a looped pair; moving one to the top repairs it", [hidden, M.flatTree((await S.tree(m2, U)).folders).map((n) => n.path)], [["X"], ["X", "X / Y"]]);
+}
+{
+  // A6: a move into a folder that already holds the same save — kept once there, the answer says how many; a file never lost
+  const P = "p-sv3";
+  const db = new MemSaved();
+  db.store.set(P, memItem(P, { type: "carousel", media: [memItem(P).media[0], memItem(P).media[0]] }));
+  const A = await S.createFolder(db, U, "from", null);
+  const B = await S.createFolder(db, U, "to", null);
+  const { storageBase } = await import("@/lib/brand");
+  const f = (k: string) => ({ url: `${storageBase()}/uploads/u/trending/${P}/${k}.jpg`, content_type: "image/jpeg" });
+  const fileA = f("a");
+  const fileB = f("b");
+  const at = "2026-12-05T09:00:00Z";
+  db.saveRows.push(
+    // picture 1: the leaving pointer has the file, the one in `to` none; picture 2: the one in `to` has it, the leaving one none
+    { id: "s1", user_id: U, folder_id: A.id, item_id: P, generation_id: null, media_index: 0, character_id: null, note: null, sort: 0, created_at: at, file: fileA },
+    { id: "s2", user_id: U, folder_id: B.id, item_id: P, generation_id: null, media_index: 0, character_id: null, note: null, sort: 0, created_at: at, file: null },
+    { id: "s3", user_id: U, folder_id: A.id, item_id: P, generation_id: null, media_index: 1, character_id: null, note: null, sort: 0, created_at: at, file: null },
+    { id: "s4", user_id: U, folder_id: B.id, item_id: P, generation_id: null, media_index: 1, character_id: null, note: null, sort: 0, created_at: at, file: fileB },
+    { id: "s5", user_id: U, folder_id: A.id, item_id: P, generation_id: null, media_index: -1, character_id: null, note: null, sort: 0, created_at: at, file: null },
+  );
+  const mv = await S.moveItems(db, U, A.id, B.id, [`${P}#1`, `${P}#2`, P]);
+  const inB = db.saveRows.filter((x) => x.folder_id === B.id).map((x) => [x.media_index, x.file?.url ?? null]).sort((a, b) => Number(a[0]) - Number(b[0]));
+  check("(v) A6 moveItems onto duplicates: one pointer per (folder, item) kept; `already` counts them; each picture kept WITH its file (whichever pointer had it); nothing left in `from`", [
+    mv.moved, mv.already, inB, db.saveRows.filter((x) => x.folder_id === A.id).length,
+  ], [1, 2, [[-1, null], [0, fileA.url], [1, fileB.url]], 0]);
+  check("(v) A6 the toast says it: moveDetailOf → the already-there words (then the ones not in view); none → no detail", [V.moveDetailOf(2, 1), V.moveDetailOf(1), V.moveDetailOf(0), V.moveDetailOf(0, 3)], [
+    "2 were already there — kept once. 1 no longer here — left as they were.", "1 was already there — kept once.", undefined, "3 no longer here — left as they were.",
+  ]);
+  const { readFileSync } = await import("node:fs");
+  const picker = readFileSync("src/components/saved/SavePicker.tsx", "utf8");
+  const page = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
+  check("(v) A6 the wiring: the picker's move answers `already`; the page's two move toasts carry moveDetailOf", [
+    /already \+= r\.already;/.test(picker), /onDone\(\{ folder: folder \?\? \{ id: sel!, path: selRow\?\.path \?\? "" \}, n: moved, already \}\)/.test(picker),
+    (page.match(/moveDetailOf\(/g) ?? []).length, /already \+= r\.already;/.test(page),
+  ], [true, true, 2, true]);
+}
+{
+  // A8: a deleted character's folder — her saves stay; it is drawn and moved as a plain folder; a save for her is refused
+  const MIA = "aaaaaaaa-0000-4000-8000-0000000000a8";
+  const R = "r-sv3-mia";
+  const db = new MemSaved();
+  db.store.set(R, memItem(R));
+  db.characters.set(MIA, U);
+  db.charNames.set(MIA, "Mia");
+  const her = await S.characterFolder(db, U, { id: MIA, name: "Mia" });
+  const sub = await S.createFolder(db, U, "walks", her.id);
+  await S.saveItems(db, U, sub.id, [R], MIA);
+  const other = await S.createFolder(db, U, "Archive", null);
+  const shown = (await S.tree(db, U)).folders.find((n) => n.id === her.id)?.character_id;
+  const whileThere = await refused(S.moveFolder(db, U, her.id, other.id));
+  db.characters.delete(MIA);
+  db.charNames.delete(MIA);
+  const t1 = await S.tree(db, U);
+  const gone = t1.folders.find((n) => n.id === her.id);
+  check("(v) A8 she is deleted: her folder and its saves stay (nothing touched); the tree draws it as a plain folder (no character)", [
+    shown, gone?.character_id, gone?.total, db.saveRows.filter((x) => x.item_id === R).length, (await db.folders(U)).find((x) => x.id === her.id)?.character_id,
+  ], [MIA, null, 1, 1, MIA]);
+  const back = M.buildTree(await db.folders(U), [], new Set([MIA])).find((n) => n.id === her.id)?.character_id;
+  const mv = await S.moveFolder(db, U, her.id, other.id);
+  const row = (await db.folders(U)).find((x) => x.id === her.id)!;
+  check("(v) A8 restored (still at the top) she gets it back; once she is gone it moves under another as any folder (refused while she was there), its link cleared with the move", [
+    back, whileThere, mv.path, row.parent_id === other.id, row.character_id ?? null, (await db.folders(U)).find((x) => x.id === sub.id)?.parent_id === her.id,
+  ], [MIA, [400, M.SAVED_ERR.herFolderTop("Mia")], "Archive / Mia", true, null, true]);
+  check("(v) A8 a later save for her (a dead id) is refused; her saves are still listed", [await refused(S.saveItems(db, U, other.id, [R], MIA)), (await S.listSaved(db, U, sub.id)).entries.map((e) => e.item.id)], [
+    [400, M.SAVED_ERR.badCharacter], [R],
+  ]);
+}
+
 console.log(`${pass}/${pass + fail} OK`);
 if (fail) process.exit(1);

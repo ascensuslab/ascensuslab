@@ -133,6 +133,8 @@ export const SAVED_ERR = {
   sameFolder: "From and to are the same folder.",
   /** CF1: a character's folder stays at the top level while she is there (its subfolders are free) */
   herFolderTop: (name: string) => `“${name}” is a character's folder: it stays at the top level.`,
+  /** SV3a (A4): this move closed a loop with another move made at the same time — it was undone */
+  moveLoop: "Another move changed these folders at the same time, so this one was undone. Reload and try again.",
   herFolderDelete: (name: string) => `“${name}” is a character's folder: it is kept while the character is there (delete or empty its subfolders instead).`,
   missing: "Saved is being set up on this server (the saved_folders / saved_items tables are not there yet).",
 } as const;
@@ -329,6 +331,27 @@ export function heightOf(rows: readonly SavedFolderRow[], id: string): number {
   return Math.max(1, ...subtreeIds(rows, id).map((x) => levelOf(rows, x) - base + 1));
 }
 
+/** SV3a (A4): the folder's ancestry never reaches the top — it runs into a loop (two moves made at the same time can
+ *  close one: A into B while B goes into A). A parent that is gone ends the chain (no loop). */
+export function loopsAbove(rows: readonly SavedFolderRow[], id: string): boolean {
+  const m = byId(rows);
+  const seen = new Set<string>();
+  for (let cur = m.get(id); cur; cur = cur.parent_id ? m.get(cur.parent_id) : undefined) {
+    if (seen.has(cur.id)) return true;
+    seen.add(cur.id);
+  }
+  return false;
+}
+/** SV3a (A4): the folder sits on a loop itself (walking up from it comes back to it) */
+const onLoop = (m: ReadonlyMap<string, SavedFolderRow>, id: string): boolean => {
+  const seen = new Set<string>();
+  for (let cur = m.get(id); cur?.parent_id && !seen.has(cur.id); cur = m.get(cur.parent_id)) {
+    seen.add(cur.id);
+    if (cur.parent_id === id) return true;
+  }
+  return false;
+};
+
 /** "Anna / walking reels" (or with "/" for the MCP) */
 export function pathOf(rows: readonly SavedFolderRow[], id: string, sep: string = PATH_SHOWN): string {
   const m = byId(rows);
@@ -345,8 +368,10 @@ const order = (a: SavedFolderRow, b: SavedFolderRow) => a.sort - b.sort || a.nam
 
 /** The nested tree. `saves` = the user's pointers (folder_id + item_id | generation_id): `own` counts a folder's,
 *  `total` its subtree's distinct targets (a reel or an output — `outputs` of them outputs). A folder whose parent is
-*  gone sits at the top. Siblings by `sort`, then name. */
-export function buildTree(rows: readonly SavedFolderRow[], saves: readonly SaveTarget[]): SavedFolderNode[] {
+*  gone sits at the top. Siblings by `sort`, then name. SV3a (A4): a loop already in the rows never hides its folders —
+*  its first folder (by the siblings' order) sits at the top, the others under it. SV3a (A8): `live` = the user's
+*  characters there now; given, a folder linked to a character no longer there is drawn as a plain folder. */
+export function buildTree(rows: readonly SavedFolderRow[], saves: readonly SaveTarget[], live?: ReadonlySet<string>): SavedFolderNode[] {
   const ids = new Set(rows.map((r) => r.id));
   const items = new Map<string, Set<string>>();
   for (const s of saves) {
@@ -369,13 +394,21 @@ export function buildTree(rows: readonly SavedFolderRow[], saves: readonly SaveT
         return k.n;
       });
     const outputs = [...all].filter(isOutputKey).length;
-    return { n: { id: r.id, parent_id: r.parent_id, name: r.name, sort: r.sort, character_id: (!r.parent_id && r.character_id) || null, level, path, own: items.get(r.id)?.size ?? 0, total: all.size, outputs, children }, all };
+    const her = (!r.parent_id && r.character_id) || null;
+    return { n: { id: r.id, parent_id: r.parent_id, name: r.name, sort: r.sort, character_id: her && (!live || live.has(her)) ? her : null, level, path, own: items.get(r.id)?.size ?? 0, total: all.size, outputs, children }, all };
   };
   const seen = new Set<string>();
-  return rows
+  const out = rows
     .filter((r) => !r.parent_id || !ids.has(r.parent_id))
     .sort(order)
     .map((r) => node(r, 1, "", seen).n);
+  if (seen.size < rows.length) {
+    // SV3a (A4): folders on a loop (and what hangs under them) — each loop drawn from its first folder, at the top
+    const m = byId(rows);
+    for (const r of [...rows].sort(order)) if (!seen.has(r.id) && onLoop(m, r.id)) out.push({ ...node(r, 1, "", seen).n, parent_id: null });
+    out.sort((a, b) => order(m.get(a.id)!, m.get(b.id)!));
+  }
+  return out;
 }
 
 /** the tree depth-first, as the pane draws it (`open` = the folders whose children show; absent = all) */
@@ -431,11 +464,13 @@ export function renameRule(rows: readonly SavedFolderRow[], id: string, name: st
   if (siblingClash(rows, r.parent_id, name, id)) return SAVED_ERR.clash(name);
   return null;
 }
-/** a folder moved under `parentId` (null = top): the refusal, or null */
-export function moveFolderRule(rows: readonly SavedFolderRow[], id: string, parentId: string | null): string | null {
+/** a folder moved under `parentId` (null = top): the refusal, or null.
+*  `herThere` (SV3a, A8): the character the folder is linked to is still one of the user's (absent = assumed there) —
+*  once she is gone her folder moves as any folder */
+export function moveFolderRule(rows: readonly SavedFolderRow[], id: string, parentId: string | null, herThere = true): string | null {
   const r = rows.find((x) => x.id === id);
   if (!r) return SAVED_ERR.noFolder;
-  if (parentId && r.character_id) return SAVED_ERR.herFolderTop(r.name);
+  if (parentId && r.character_id && herThere) return SAVED_ERR.herFolderTop(r.name);
   if (parentId && !rows.some((x) => x.id === parentId)) return SAVED_ERR.noFolder;
   if (parentId && subtreeIds(rows, id).includes(parentId)) return SAVED_ERR.intoItself;
   if (levelOf(rows, parentId) + heightOf(rows, id) > MAX_DEPTH) return SAVED_ERR.depth(MAX_DEPTH);

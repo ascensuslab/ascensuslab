@@ -42,7 +42,7 @@ import { TR_COLS, TR_COLS_DEFAULT, entryOfLbKey, lbItemsOfEntry, lbKeyOfEntry, r
 import { selectModeOn } from "@/lib/ui/useHold";
 import { LIST_MAX, LIST_PAGE, SAVED_COPY, appendSavedPage, entryIdOf, entryMedia, filterEntries, findNode, readSavedUrl, savedSearch, sortEntries, type SavedEntry, type SavedEntryFile, type SavedSort, type SavedUrl } from "@/lib/saved/model";
 import { pinnedOf } from "@/lib/saved/pinned";
-import { SV_AUDIT_COPY, ancestorsOf, moveGroupsOf, saveCharacterOf, selectAllMissingOf } from "@/components/saved/savedView";
+import { SV_AUDIT_COPY, ancestorsOf, moveDetailOf, moveGroupsOf, saveCharacterOf, selectAllMissingOf } from "@/components/saved/savedView";
 import SavedTree, { DRAG_TYPE } from "@/components/saved/SavedTree";
 import SavePicker, { Glyph, type PickerMode } from "@/components/saved/SavePicker";
 import type { LbSaved } from "@/components/saved/SaveRows";
@@ -649,9 +649,15 @@ export default function SavedPage() {
       } else {
         const { groups, skipped } = movesOf(ids);
         const moving = groups.filter((g) => g.from !== folderId);
-        for (const g of moving) path = (await moveSavedItems(g.from, folderId, g.ids)).folder.path;
+        let already = 0;
+        for (const g of moving) {
+          const r = await moveSavedItems(g.from, folderId, g.ids);
+          path = r.folder.path;
+          already += r.already;
+        }
         const sent = new Set(groups.flatMap((g) => g.ids)).size;
-        if (sent > 0) toast({ kind: "ok", title: SAVED_COPY.movedTo(path), ...(skipped.ids.length ? { detail: SV_AUDIT_COPY.notHere(skipped.ids.length) } : {}) });
+        const detail = moveDetailOf(already, skipped.ids.length);
+        if (sent > 0) toast({ kind: "ok", title: SAVED_COPY.movedTo(path), ...(detail ? { detail } : {}) });
         else toast({ kind: "err", title: SV_AUDIT_COPY.nothingMoved, detail: SV_AUDIT_COPY.notHere(skipped.ids.length) });
       }
     } catch (err) {
@@ -1113,7 +1119,8 @@ export default function SavedPage() {
             if (picker.mode.kind === "folder") toast({ kind: "ok", title: SAVED_COPY.movedTo(d.folder.path) });
             else {
               const notSent = picker.notSent ?? 0;
-              if (d.n > 0) toast({ kind: "ok", title: SAVED_COPY.movedTo(d.folder.path), ...(notSent ? { detail: SV_AUDIT_COPY.notHere(notSent) } : {}) });
+              const detail = moveDetailOf(d.already ?? 0, notSent);
+              if (d.n > 0) toast({ kind: "ok", title: SAVED_COPY.movedTo(d.folder.path), ...(detail ? { detail } : {}) });
               else toast({ kind: "err", title: SV_AUDIT_COPY.nothingMoved, detail: SV_AUDIT_COPY.notHere(notSent) });
               setPicks((p) => (p ? new Map() : p));
               setOutSel(NO_ROWS);

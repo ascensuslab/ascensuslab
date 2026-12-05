@@ -35,6 +35,11 @@ is a carousel of 1) has pictures; `<reel>#1` is `missing`.
 - `saved_folders` — `id`, `user_id`, `parent_id` (null = top level; cascade), `name`, `sort`, `created_at`, `updated_at`.
   The name is unique among siblings, case aside (an expression index — the MCP resolves "Anna/walking reels" by path),
   1–80 characters, never "/". Depth ≤ 4 levels, enforced in code (`src/lib/saved/model.ts` MAX_DEPTH).
+  **No loops (SV3a, 2026-12-05 — in code, no database rule):** `store.moveFolder` reads the ancestry again after its
+  write; a move that closed a loop with another move made at the same time (A into B while B went into A) is undone (its
+  old parent back) and refused — `SAVED_ERR.moveLoop`, 409. A loop already in the rows never hides a folder:
+  `buildTree` draws each loop from its first folder at the top (its node's `parent_id` null), the others under it;
+  `levelOf` / `pathOf` / `subtreeIds` / `loopsAbove` stop on a loop; moving any of its folders to the top repairs it.
 - `saved_items` — `id`, `user_id`, `folder_id` (cascade), `item_id` → `trending_items(id)`, `character_id` (the For
   character at the save; set null when the character goes), `note` (≤ 2000), `sort`, `created_at`; unique
   `(user_id, folder_id, item_id)`. Indexes `(user_id, folder_id, sort)` and `(user_id, item_id)`.
@@ -70,7 +75,9 @@ is a carousel of 1) has pictures; `<reel>#1` is `missing`.
   `npm run saved:pin-backfill -- --repin-shared [--apply]` (`replaceSharedFile`, the one sanctioned replacement),
   checked to be ours (`model.savedFileOf` — `isOwnStorageUrl`), then written only where `file` is null. A failed pin
   leaves `file` null (the pointer reads by position, as before) and logs one warn line (no query string). A save of the
-  same pointer again never touches it (the upsert ignores duplicates); `moveItems` keeps it (the row moves) and, when the
+  same pointer again never touches it (the upsert ignores duplicates); `moveItems` keeps it (the row moves; SV3a: a move
+  onto a folder already holding the same save keeps ONE pointer there — the folder's uniqueness — answers it in
+  `already`, and the Saved page's toast says "N were already there — kept once." (`savedView.moveDetailOf`)) and, when the
   target folder already holds that picture without a file, hands it to the pointer kept; `unsave` as before (the R2
   object stays). The Trash carries it (the row as jsonb — `to_jsonb` / `jsonb_populate_record` copy every column).
   **What reads prefer:** `listSaved`'s picture entry carries `file` (`SavedEntryFile { url, poster_url, kind }` — the kind
@@ -302,8 +309,17 @@ the new Aria, Elena, Isa, Katzu, Valentine) were confirmed by the owner: `supaba
   next Save of her outputs.
 - **Renamed**: renaming her renames her folder (`renameCharacterFolder`, `model.renamedFolderOf`), kept as it is when another
   top-level folder holds the new name. Renaming the folder itself is free; the link holds.
-- **Retired / deleted**: nothing happens to the folder or its saves. While she is there her folder can't be deleted or
-  moved under another (`SAVED_ERR.herFolderDelete` / `herFolderTop`); once she is deleted it is an ordinary folder.
+- **Retired / deleted** (rule fixed by SV3a, 2026-12-05): nothing happens to the folder or its saves — the folder, its
+  subfolders and every save in them stay (a save's own `character_id` is set null by its FK; the save stays). While she
+  is there her folder can't be deleted or moved under another (`SAVED_ERR.herFolderDelete` / `herFolderTop`). Once she
+  is deleted (in the Trash or for good) it is an ordinary folder: `tree` draws it plain (`buildTree`'s `live` — no
+  person glyph, not "hers" in the pickers), it can be deleted, and it can be moved under another folder — that move
+  clears its link (`character_id` null; only a top-level folder carries one). Left at the top, the link stays: she is
+  restored from the Trash with her id → it is hers again. Her folder moved away and she comes back → the next Save of
+  her outputs links a free top-level folder named as she is, or makes one (`characterFolder`). A folder still linked to
+  a gone character is never "free" for a new character of the same name (she may come back): that one gets "Mia 2".
+  A new save never names a gone character: `saveItems` refuses her id (`SAVED_ERR.badCharacter`), `saveOutputs`
+  writes none, the Studio's start folder is only looked up for a character still there (`findOutputs`).
 - Subfolders inside it are free, as everywhere. Free top-level folders stay as they are.
 - The Studio's Save picker: `savedView.leadFirst` puts the start folder's top folder (hers) first.
 - Golden: `saved:golden` section (o), the CF1 checks.
@@ -332,7 +348,7 @@ items gain `picture` (n, 1-based; null = the whole post / a reel) and `pictures`
 counts as the tree does. Before phase-bq a picture is refused in the pictures' words. No new tool.
 
 ## Goldens
-`npm run saved:golden` (68; SO1 151 — section (l); PI1 189 — section (m); LT1 203 — section (n), the pages; SS3 208 — section (o), Generations) · `npm run mcp:saved-golden` (30; SO1 61 — section E; PI1 74 — section F) · `trending:ui-golden` (m), PI1 (q) · `trending:copy-golden` SV1, PI1 DM ·
+`npm run saved:golden` (68; SO1 151 — section (l); PI1 189 — section (m); LT1 203 — section (n), the pages; SS3 208 — section (o), Generations; SV3a 288 — section (v): loops, moves onto duplicates, a gone character's folder) · `npm run mcp:saved-golden` (30; SO1 61 — section E; PI1 74 — section F) · `trending:ui-golden` (m), PI1 (q) · `trending:copy-golden` SV1, PI1 DM ·
 `studio:ui-golden` SV1 · `shell:golden` (the eight tabs, the phone switch).
 
 ## Not done / open

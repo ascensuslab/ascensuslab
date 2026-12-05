@@ -29,8 +29,9 @@ export type PickerMode =
   | { kind: "save"; ids: string[]; characterId: string | null; outputs?: string[]; slide?: { post: string; index: number }; home?: string }
   | { kind: "move"; groups: { from: string; ids: string[]; outputs?: string[] }[] }
   | { kind: "folder"; id: string };
-/** `saved` (a save): the new saves the route answered (the rest were already there) */
-export type PickerDone = { folder: { id: string | null; path: string }; n: number; saved?: number };
+/** `saved` (a save): the new saves the route answered (the rest were already there); `already` (a move, SV3a): the
+ *  items the target already held — kept there once */
+export type PickerDone = { folder: { id: string | null; path: string }; n: number; saved?: number; already?: number };
 
 const TOP = "__top__";
 
@@ -183,14 +184,16 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
         onDone({ folder, n: (a ? a.saved + a.already : 0) + (b ? b.saved + b.already : 0), saved: (a?.saved ?? 0) + (b?.saved ?? 0) });
       } else if (mode.kind === "move") {
         let moved = 0;
+        let already = 0;
         let folder: { id: string; path: string } | null = null;
         for (const g of mode.groups) {
           if (g.from === sel || (!g.ids.length && !g.outputs?.length)) continue;
           const r = await moveSavedItems(g.from, sel!, g.ids, g.outputs ?? []);
           moved += r.moved + r.already;
+          already += r.already;
           folder = r.folder;
         }
-        onDone({ folder: folder ?? { id: sel!, path: selRow?.path ?? "" }, n: moved });
+        onDone({ folder: folder ?? { id: sel!, path: selRow?.path ?? "" }, n: moved, already });
       } else {
         const r = await moveSavedFolder(mode.id, sel === TOP ? null : sel);
         onDone({ folder: { id: r.id, path: r.path }, n: 1 });
