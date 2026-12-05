@@ -7,7 +7,7 @@
 //   · Which model is this for? — the characters holding it, by name · Cancel
 //   · CT4: Send to the Content Tracker? — what goes, to whom · Cancel · Send (Enter sends: `enterKey`)
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import Button from "@/components/ui/Button";
 
@@ -24,28 +24,57 @@ export type CtDialogProps = {
   onAnswer: (key: string | null) => void;
   /** in place (the demo page) instead of over the page */
   inline?: boolean;
-  /** CT4: Enter answers this key (the question's Send); Esc always cancels */
+  /** CT4: Enter answers this key (the question's Send; else the main button's); Esc always cancels */
   enterKey?: string;
 };
 
 export function CtDialog({ title, body, rows, buttons = [], onAnswer, inline = false, enterKey }: CtDialogProps) {
+  const cardRef = useRef<HTMLDivElement>(null);
+  // the primary answer: the question's Send, else the main button
+  const primary = enterKey ?? buttons.find((b) => b.main)?.key;
+  // CT4b: the dialog owns Esc and Enter while it is up. A window CAPTURE listener runs before the page's own window
+  // listeners (Saved's and the Feed's "Esc leaves Select mode" are bubble ones registered earlier, so they used to run
+  // first); stopping the event here keeps them from ever seeing it. The lightbox (a capture listener too) already
+  // stands aside for any .rs-modal-ov.
   useEffect(() => {
     if (inline) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onAnswer(null);
-      else if (e.key === "Enter" && enterKey && !e.isComposing) {
-        // a button of the dialog itself answers for itself (Cancel stays Cancel)
-        if (e.target instanceof HTMLElement && e.target.closest("[data-ct-dialog] button")) return;
-        // the focused button (the tool that opened it) must not fire again under the question
+      if (e.key === "Escape") {
         e.preventDefault();
-        onAnswer(enterKey);
+        e.stopImmediatePropagation();
+        onAnswer(null);
+      } else if (e.key === "Enter" && !e.isComposing) {
+        e.stopImmediatePropagation();
+        // a button of the dialog itself answers for itself (its native click; Cancel stays Cancel)
+        if (e.target instanceof HTMLElement && e.target.closest("[data-ct-dialog] button")) return;
+        // anywhere else: never the opener under the question
+        e.preventDefault();
+        if (primary) onAnswer(primary);
       }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [inline, onAnswer, enterKey]);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [inline, onAnswer, primary]);
+  // focus goes back to what opened the dialog (the tool's button) when it closes
+  useEffect(() => {
+    if (inline) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    return () => {
+      if (opener && opener.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, [inline]);
+  // focus goes into the dialog on each question: its primary button, else the first row, else Cancel
+  useEffect(() => {
+    if (inline) return;
+    const c = cardRef.current;
+    const first =
+      (primary ? c?.querySelector<HTMLElement>(`[data-ct-btn="${CSS.escape(primary)}"]`) : null) ??
+      c?.querySelector<HTMLElement>("[data-ct-row]") ??
+      c?.querySelector<HTMLElement>(".ct-btns button");
+    first?.focus({ preventScroll: true });
+  }, [inline, title, primary]);
   const card = (
-    <div className="rs-dialog ct-dialog" role="dialog" aria-modal={inline ? undefined : true} aria-label={title} onClick={(e) => e.stopPropagation()} data-ct-dialog>
+    <div ref={cardRef} className="rs-dialog ct-dialog" role="dialog" aria-modal={inline ? undefined : true} aria-label={title} onClick={(e) => e.stopPropagation()} data-ct-dialog>
       <h3>{title}</h3>
       {body && <p>{body}</p>}
       {rows && rows.length > 0 && (
