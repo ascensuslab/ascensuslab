@@ -470,8 +470,8 @@
 .tr-o-p.sm{height:22px;padding:0 7px;font-size:12px;gap:4px}
 .tr-o-p.sm .rg{font-weight:600;opacity:.9;letter-spacing:.02em}
 .tr-o-p.sm .bm{display:inline-flex;margin-left:2px}
-.tr-o-p.big{height:30px;padding:0 9px;font-size:16px;font-weight:700}
-/* TU1: a multiplier below 1 — ↘ on the failed / delete red (DS1's --m-red), the glass kept under it */
+/* TB1 (2026-12-05 — Adam: « too big »): the ↗ / ↘ badge is a .tr-o-p like the views / likes / comments — same height, size,
+   weight, padding, radius, its icon 14 like theirs; `.big` only names it. TU1: a multiplier below 1 — ↘ on the failed / delete red (DS1's --m-red), the glass kept under it */
 .tr-o-p.big.down{background:color-mix(in srgb,var(--m-red) 72%,transparent)}
 .tr-o-p.hd{min-width:0}
 .tr-o-p.hd .nm{min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -495,10 +495,10 @@
 .tr-o-p.sm .ag2{display:none}
 @container (max-width:259px){.tr-o-p.sm .rg{display:none}}
 @container (max-width:209px){.tr-o-p.sm .ag{display:none}.tr-o-p.sm .ag2{display:inline}}
-@container (min-width:240px){.tr-o-p{height:28px;font-size:15px}.tr-o-p.big{height:32px;font-size:17px}.tr-o-snd{font-size:12.5px}}
-@container (max-width:189px){.tr-o-p{height:23px;padding:0 6px;font-size:12.5px;gap:4px}.tr-o-p.big{height:26px;font-size:14px}.tr-o-p.sm{height:20px;font-size:11px}
+@container (min-width:240px){.tr-o-p{height:28px;font-size:15px}.tr-o-snd{font-size:12.5px}}
+@container (max-width:189px){.tr-o-p{height:23px;padding:0 6px;font-size:12.5px;gap:4px}.tr-o-p.sm{height:20px;font-size:11px}
   .tr-o-snd{font-size:11px}}
-@container (max-width:159px){.tr-o-p{height:21px;font-size:11.5px}.tr-o-p.big{height:23px;font-size:12.5px}
+@container (max-width:159px){.tr-o-p{height:21px;font-size:11.5px}
   .tr-o-ic{width:20px;height:20px}.tr-o-acts{gap:2px}.tr-o-acts.pk{right:29px}.tr-o-p.sm{max-width:calc(100cqw - 90px);padding:0 5px}}
 @media (max-width:700px){
   .tr-o-ic{width:28px;height:28px}

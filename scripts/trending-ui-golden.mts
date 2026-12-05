@@ -1356,6 +1356,18 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   ], [true, true, true, true, true, false, true, false]);
   const tcss = readFileSync("src/components/trending/trending.css", "utf8");
   check("TU1 the tint: DS1's --m-red (a token, no hex), on the ↘ badge only", [/\.tr-o-p\.big\.down\{background:color-mix\(in srgb,var\(--m-red\) \d+%,transparent\)\}/.test(tcss), /\.tr-o-p\.big\.down\{[^}]*#/.test(tcss)], [true, false]);
+  // TB1 (2026-12-05 — Adam: the ↗ badge "too big"): the badge is sized exactly like the views / likes / comments (no `.big`
+  // size anywhere, the container steps included) and its icon is theirs (14, stroke 2); the stack's order unchanged (↗, then the chip)
+  const svgOf = (html: string, sel: RegExp) => (html.match(sel)?.[1] ?? "").match(/<svg [^>]*>/)?.[0].replace(/ class="[^"]*"/, "");
+  const hiMix = at(high, { mix: { now: NOW } });
+  const hiOfm = at(high, { ofm: { now: NOW } });
+  check("TB1 the ↗ / ↘ badge: the stats' size (no .big height / font / padding rule), the stats' icon on mix and ofm", [
+    /\.tr-o-p\.big\{/.test(tcss), /\.big\{[^}]*(height|font|padding)/.test(tcss),
+    svgOf(hiMix, /data-ofm="multiplier">(<svg[^>]*>)/) === svgOf(hiMix, /data-stat="views">(<svg[^>]*>)/),
+    svgOf(hiOfm, /data-ofm="multiplier">(<svg[^>]*>)/) === svgOf(hiOfm, /data-stat="views">(<svg[^>]*>)/),
+    /data-ofm="multiplier"><svg width="14" height="14"[^>]*stroke-width="2"/.test(hiMix), /data-ofm="multiplier"><svg width="14" height="14"[^>]*stroke-width="2"/.test(at(low, { mix: { now: NOW } })),
+  ], [false, false, true, true, true, true]);
+  check("TB1 the stack keeps its order: the ↗ badge first under the region row, the chip under it", /<span class="tr-x-tl[^"]*"><span class="tr-o-p big"[^>]*><svg[^>]*>.*?<\/svg>[^<]+<\/span><span class="tr-ch"/.test(hiMix), true);
 }
 
 // ── LT1 (2026-11-04, Daniel: "rename the trending to 'Trending Hub'"): the page's NAME, wherever a user reads it ──

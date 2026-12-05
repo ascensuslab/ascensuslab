@@ -29,3 +29,9 @@ the one failure is still (p)'s `onPaint`, failing since ea6662fa) · `trending:s
 pinned in the golden. `npm run build` not runnable in this worktree (symlinked `node_modules`); the Action builds it.
 
 **Migration?** None.
+
+**TB1 (same day — Adam: the badge « too big »).** `.tr-o-p.big` loses its own height / font-size / weight / padding (the
+base rule and the three container steps): it is sized by `.tr-o-p` like the views / likes / comments, its icon 14 / stroke 2
+like theirs (`BigBadge`, shared by mix and `?tile=ofm`). `.big.down`'s red tint kept; the mix stack's order (↗, then the
+chip) unchanged. Golden +2 (no `.big` size rule, the badge's icon = the views icon on mix and ofm, the stack's order):
+`trending:ui-golden` 321/322 (the one failure still (p)'s `onPaint`) · store 218/218 · mirror 102/102 · tsc 0 · lint 0 errors.

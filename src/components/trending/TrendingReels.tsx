@@ -394,7 +394,7 @@ function BigBadge({ t, v }: { t: ReelTile; v: OfmView }) {
   const down = !eng && !!t.ofm.down;
   return (
     <span className={`tr-o-p big${down ? " down" : ""}`} title={eng ? TR_COPY.engagementTip : t.ofm.multiplierTip} data-ofm={eng ? "engagement" : "multiplier"}>
-      <Svg d={down ? TREND_DOWN_PATH : TREND_PATH} size={16} sw={2.4} />
+      <Svg d={down ? TREND_DOWN_PATH : TREND_PATH} size={14} sw={2} />
       {big}
     </span>
   );
