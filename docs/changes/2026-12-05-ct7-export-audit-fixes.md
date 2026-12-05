@@ -7,6 +7,9 @@ The audit of "Send to Content Tracker" (CT1–CT6) found eleven faults. What cha
    a client's content in the agency's Content Tracker). `ctAccountGate` (server.ts) now also refuses when the account
    OWNER's e-mail is a client e-mail — one `auth.admin.getUserById` for a member, none for an owner acting for themself. The
    lookup failing → 503 `lab_error` (fails closed, never taken for "not connected").
+   **CT7b: the owner check is diagnostic only.** In production it refused every member of the agency's own account (403
+   `not_connected`, cause unknown); it now never refuses nor 503s, and `GET /api/ct-export/models` reports `owner_check`
+   (`ok` / `owner_missing` / `owner_client` / `unchecked`). It will be enforced again once production's answer is known.
 2. **One character answer no longer fails the rest of a batch.** `characterChoiceOf`: the character asked is used when the
    file is saved for her; else a file saved for ONE character goes to hers; several and the asked one not among them stays
    `character_mismatch`. The client keeps the answer per file (`character_id` on each item) and asks again, for those
@@ -34,5 +37,5 @@ The audit of "Send to Content Tracker" (CT1–CT6) found eleven faults. What cha
 10. **Feed: a failed read of a row's files is retried.** `readRowFiles` un-marks the ids whose read failed.
 11. **"Added by" never carries a full e-mail.** The person's name; with none, the part of the e-mail before `@`.
 
-Golden: `npm run ct:golden` section (o) proves 1 (client owner + normal-mail manager → refused → 403 `not_connected`), 2, 3,
+Golden: `npm run ct:golden` section (o) proves 1 (CT7b: client owner + normal-mail manager → allowed for now, `owner_check` = `owner_client`), 2, 3,
 4 (the wording and the pace), 6, 7, 8, 9 and 11. 5 and 10 are hook / effect behaviour, not covered by a golden.

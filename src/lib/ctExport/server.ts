@@ -55,26 +55,32 @@ export function ctAllowed(email: string | null | undefined, env: Record<string, 
   return !isClientEmail(email ?? "", [HUB_CLIENT_EMAIL_DOMAIN, ...(brandClientDomain ? [brandClientDomain] : [])]);
 }
 
-/** CT7: the gate over the ACCOUNT, not only the person: `user.id` is the account whose data goes, so a manager with an
- *  agency-looking e-mail on a CLIENT account (its owner's e-mail on the client domain) is refused too. The person's
- *  e-mail first (no lookup); an owner acting for themself needs nothing more; a member → one lookup of the owner's
- *  e-mail. "unchecked" = that lookup failed (the route answers 503, fails closed, never "not connected"). */
+/** what the owner check found (CT7b: reported, never enforced): "ok" (agency owner, or the owner acting for themself),
+ *  "owner_missing" (no such login / no e-mail), "owner_client" (the owner's e-mail on a client domain), "unchecked" (the
+ *  lookup threw, or was skipped). Never an e-mail, never an id. */
+export type CtOwnerCheck = "ok" | "owner_missing" | "owner_client" | "unchecked";
+
+/** CT7 → CT7b: the person's e-mail is the gate ("refused" → 403 not_connected), exactly as before CT7. The ACCOUNT owner's
+ *  e-mail check (a manager on a CLIENT account) is DIAGNOSTIC ONLY since CT7b: in production it refused the agency's own
+ *  team (cause unknown), so it never refuses nor 503s; it only says what it found, until production's answer is known and
+ *  it is enforced again. An owner acting for themself → "ok", no lookup; `ownerEmailOf` null → no lookup, "unchecked". */
 export async function ctAccountGate(
   u: { id: string; actorId: string; email: string | null },
-  ownerEmailOf: (accountId: string) => Promise<string | null>,
+  ownerEmailOf: ((accountId: string) => Promise<string | null>) | null,
   env: Record<string, string | undefined> = process.env,
   brandClientDomain?: string | null,
-): Promise<"ok" | "refused" | "unchecked"> {
+): Promise<"refused" | CtOwnerCheck> {
   if (!ctAllowed(u.email, env, brandClientDomain)) return "refused";
   if (u.id === u.actorId) return "ok";
+  if (!ownerEmailOf) return "unchecked";
   let owner: string | null;
   try {
     owner = await ownerEmailOf(u.id);
   } catch {
     return "unchecked";
   }
-  if (!owner) return "refused";
-  return ctAllowed(owner, env, brandClientDomain) ? "ok" : "refused";
+  if (!owner) return "owner_missing";
+  return ctAllowed(owner, env, brandClientDomain) ? "ok" : "owner_client";
 }
 
 /** the account owner's auth e-mail (null = no such login / no e-mail); throws when the auth service fails */

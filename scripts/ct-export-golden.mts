@@ -382,12 +382,12 @@ eq("l a character's name", [nameOfCharacter(ISA, [isa]), nameOfCharacter(ANNA, [
   let lookups = 0;
   const emails: Record<string, string> = { [OWNER]: "mia@clients.ascensuslab.com", [ACC]: "adam@agency.com" };
   const ownerOf = async (id: string) => (lookups++, emails[id] ?? null);
-  // 1. the gate is the ACCOUNT's: a client owner's manager with an agency-looking e-mail is refused (→ 403 not_connected)
-  eq("o1 client owner + normal-mail manager → refused", await ctAccountGate({ id: OWNER, actorId: MGR, email: "bob@gmail.com" }, ownerOf, env), "refused");
+  // 1. CT7b: the owner check is diagnostic only — a client owner's manager with a normal e-mail is let through, reported
+  eq("o1 client owner + normal-mail manager → allowed for now, owner_client", await ctAccountGate({ id: OWNER, actorId: MGR, email: "bob@gmail.com" }, ownerOf, env), "owner_client");
   eq("o1 agency owner + manager → ok", await ctAccountGate({ id: ACC, actorId: MGR, email: "bob@gmail.com" }, ownerOf, env), "ok");
   lookups = 0;
   eq("o1 the owner acting / a client person: no lookup", [await ctAccountGate({ id: ACC, actorId: ACC, email: "adam@agency.com" }, ownerOf, env), await ctAccountGate({ id: ACC, actorId: MGR, email: "mia@clients.ascensuslab.com" }, ownerOf, env), lookups], ["ok", "refused", 0]);
-  eq("o1 the owner's e-mail unreadable → unchecked (503, never not_connected); none → refused", [await ctAccountGate({ id: ACC, actorId: MGR, email: "bob@gmail.com" }, async () => { throw new Error("down"); }, env), await ctAccountGate({ id: "nobody", actorId: MGR, email: "bob@gmail.com" }, ownerOf, env)], ["unchecked", "refused"]);
+  eq("o1 the owner's e-mail unreadable → unchecked (allowed); none → owner_missing (allowed); no lookup asked → unchecked", [await ctAccountGate({ id: ACC, actorId: MGR, email: "bob@gmail.com" }, async () => { throw new Error("down"); }, env), await ctAccountGate({ id: "nobody", actorId: MGR, email: "bob@gmail.com" }, ownerOf, env), await ctAccountGate({ id: ACC, actorId: MGR, email: "bob@gmail.com" }, null, env)], ["unchecked", "owner_missing", "unchecked"]);
   try {
     const R = await import("@/lib/ctExport/route");
     const r = R.notConnected();
