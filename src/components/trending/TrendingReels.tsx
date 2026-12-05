@@ -40,12 +40,12 @@
 // no line under it. Top-left: a calendar + "1 day ago" (the network's posting date, else the day it was added; the region
 // code after it), our character's chip, Done / Queued. Top-right: Mute (the app's one volume), Download original, Open
 // original — real buttons, siblings of the media's <button> (never inside it) — then the select box. Bottom-right, stacked:
-// views, likes, comments. Bottom-left: "↗ 661x" (the CRM's multiplier; Best engagement → the rate), then the network glyph
+// views, likes, comments. Bottom-left: "↗ 661x" (the CRM's multiplier), then the network glyph
 // + "@handle", then "♫ Sound: … · 0:05" when known. Hover play, the hover box, Select, hold, paint and Saved's drag as above.
 // The mix preview (`?tile=mix`, MX1 2026-12-05 — Adam: EN1's tile with OF1's numbers; `mix` on the grid): EN1's tile as it
 // is (region + who added it top-left, the length top-right, the network glyph bottom-left, the @handle and Open original
 // under the media) without the small numbers line under it; OF1's stacked views / likes / comments bottom-right (above
-// Done / Queued), and OF1's "↗ 661x" (Best engagement → the rate) top-left under the region row, our character's chip
+// Done / Queued), and OF1's "↗ 661x" top-left under the region row, our character's chip
 // under it. Hover play, the hover box, Select, hold, paint, Saved's drag and the lightbox as EN1.
 // MX1b (2026-12-05, validated by Adam): the mix tile is the DEFAULT on Trending, a profile's Reels / Posts and Saved (the
 // pages pass `mix` unless `?tile=ofm`; the Studio's right side keeps EN1's). OG1's use badge (✦ n, the page's button over
@@ -57,7 +57,7 @@ import TileTag from "@/components/ui/TileTag";
 import { STRIP_MARKS } from "@/components/shell/dest";
 import { HOLD_MS, holdAction, paintAction, usePaint, useHold, type HoldPointer, type Paint } from "@/lib/ui/useHold";
 import { audibleOf, toggleVolumeMuted, useAppVolume } from "@/lib/ui/volume";
-import { ageShort, agoOf, dayOf, PLATFORM_PATH, regionTag, SPEAKER_PATH, TR_COPY, VIRAL_TIER_NAME, type Platform, type ReelTile, type TrSort } from "@/components/trending/trendingModel";
+import { ageShort, agoOf, dayOf, PLATFORM_PATH, regionTag, SPEAKER_PATH, TR_COPY, type Platform, type ReelTile, type TrSort } from "@/components/trending/trendingModel";
 
 export function PlatformGlyph({ platform, size = 15, sw = 2 }: { platform: Platform; size?: number; sw?: number }) {
   return (
@@ -102,7 +102,7 @@ const TREND_PATH = "M4 17l6-6 4 4 6-7 M14.5 8H20v5.5";
 const TREND_DOWN_PATH = "M4 7l6 6 4-4 6 7 M14.5 16H20v-5.5";
 const NOTE_PATH = "M9 18V6l10-2v12 M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z M19 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z";
 
-/** the OFM / mix previews' switch for a grid: the page's Sort (Best engagement puts the rate in the ↗ slot) and its clock */
+/** the OFM / mix previews' switch for a grid: the page's Sort and its clock */
 export type OfmView = { sort?: TrSort; now: number };
 
 function Svg({ d, size, sw, cls }: { d: string; size: number; sw: number; cls?: string }) {
@@ -297,7 +297,7 @@ export function ReelTileView({ t, id, media, square: squareAsked, phone, open, l
             <Svg d={BOOKMARK_PATH} size={phone ? 14 : 13} sw={2} />
           </span>
         )}
-        {mix && <MixTopLeft t={t} v={mix} solo={!(t.region || t.by)} />}
+        {mix && <MixTopLeft t={t} solo={!(t.region || t.by)} />}
         {!ofm && !mix && t.chip && (
           <span className="tr-ch" title={t.chip.tip}>
             {t.chip.avatar ? (
@@ -385,18 +385,16 @@ export function ReelTileView({ t, id, media, square: squareAsked, phone, open, l
   );
 }
 
-/** the ↗ badge (OF1's): the rate when the Sort is Best engagement (its tooltip the formula), else the CRM's multiplier
- *  (below 1 — TU1: ↘, `.down`); TB2: the multiplier's colour is its tier (`.v-viral` … `.v-poor`, green / glass / red),
- *  named first in the tooltip; the rate stays on the glass. Nothing when the value is not known */
-function BigBadge({ t, v }: { t: ReelTile; v: OfmView }) {
-  const eng = v.sort === "engagement";
-  const big = eng ? t.ofm.engagement : t.ofm.multiplier;
+/** the ↗ badge (OF1's): the CRM's multiplier (below 1 — TU1: ↘, `.down`); TB2: its colour is its tier (`.v-viral` …
+ *  `.v-poor`, green / glass / red); TB3: the tooltip = the tier's short label only (VIRAL_TIER_TIP), whatever the Sort.
+ *  Nothing when the multiplier is not known */
+function BigBadge({ t }: { t: ReelTile }) {
+  const big = t.ofm.multiplier;
   if (!big) return null;
-  const down = !eng && !!t.ofm.down;
-  const tier = eng ? undefined : t.ofm.tier;
-  const tip = eng ? TR_COPY.engagementTip : tier ? `${VIRAL_TIER_NAME[tier]} · ${t.ofm.multiplierTip}` : t.ofm.multiplierTip;
+  const down = !!t.ofm.down;
+  const tier = t.ofm.tier;
   return (
-    <span className={`tr-o-p big${down ? " down" : ""}${tier ? ` v-${tier}` : ""}`} title={tip} data-ofm={eng ? "engagement" : "multiplier"}>
+    <span className={`tr-o-p big${down ? " down" : ""}${tier ? ` v-${tier}` : ""}`} title={t.ofm.multiplierTip} data-ofm="multiplier">
       <Svg d={down ? TREND_DOWN_PATH : TREND_PATH} size={14} sw={2} />
       {big}
     </span>
@@ -441,13 +439,11 @@ function MarkTag({ mark }: { mark: NonNullable<ReelTile["mark"]> }) {
 
 /** the mix preview's top-left stack, under EN1's region / who-added row (`solo` = no such row: it takes the corner):
  *  the ↗ badge, then our character's chip (EN1's, in the stack's flow) */
-function MixTopLeft({ t, v, solo }: { t: ReelTile; v: OfmView; solo: boolean }) {
-  const eng = v.sort === "engagement";
-  const big = eng ? t.ofm.engagement : t.ofm.multiplier;
-  if (!big && !t.chip) return null;
+function MixTopLeft({ t, solo }: { t: ReelTile; solo: boolean }) {
+  if (!t.ofm.multiplier && !t.chip) return null;
   return (
     <span className={`tr-x-tl${solo ? " solo" : ""}`}>
-      <BigBadge t={t} v={v} />
+      <BigBadge t={t} />
       {t.chip && (
         <span className="tr-ch" title={t.chip.tip}>
           {t.chip.avatar ? (
@@ -515,7 +511,7 @@ function OfmOverlay({ t, v }: { t: ReelTile; v: OfmView }) {
       <span className="tr-o-b">
         <span className="tr-o-row">
           <span className="tr-o-l">
-            <BigBadge t={t} v={v} />
+            <BigBadge t={t} />
             <span className="tr-o-p hd" title={t.platformName ? `${t.platformName} · ${t.handle}` : t.handle} data-ofm="handle">
               {t.platform && <PlatformGlyph platform={t.platform} size={14} sw={2} />}
               <span className="nm">{t.handle}</span>

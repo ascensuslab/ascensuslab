@@ -47,3 +47,21 @@ TU1's tint check replaced by TB2's (boundaries 0.29/0.3, 0.69/0.7, 1.49/1.5, 2.9
 tier; the six colours, normal = the stats' glass, no `.down` tint), the badge regexes repinned with the tier class and
 tooltip: `trending:ui-golden` 324/325 (the one failure still (p)'s `onPaint`) · store 218/218 · mirror 102/102 · copy 94/97
 (the three `DM` failures pre-existing, identical without this change) · tsc 0 · lint 0.
+
+**TB3 (same day — Adam: fewer sorts, a smarter Trending, a short hover).**
+- **Sorts removed:** « Underperforming » (TU1) and « Best engagement » (EN1) — menu, chips, sort code, copy, and the
+  engagement-% badge that only showed under Best engagement. The Sort is Newest · Trending · Most views · Most likes. An old
+  `?sort=underperforming` / `?sort=engagement` reads as Trending (`sortParam`, exported; written back as `sort=trending`);
+  any other unknown value still reads as Newest. The sort lives only in the URL (no saved state to migrate).
+- **Trending = a mix** (`trendingScore(m, e, E)`, pure, exported): m × clamp(√(e ÷ E), 0.7, 1.3) — m the raw
+  `stats.viral_multiplier`, e the reel's engagement ratio (`engagementOfRow` = statsOfItem's `engagement_rate`), E the
+  median of the list being sorted that has one (`medianEngagement`, the filtered rows; Trending scope and a library). e or E
+  missing / 0 → m. No multiplier → last, newest first; no multiplier anywhere → views per hour, as before.
+- **The badge** still shows m with TB2's six tier colours (the bordeaux ↘ kept); its tooltip is now the tier's short label
+  only (`VIRAL_TIER_TIP`: « Viral · top performer » … « Poor · far below usual »), whatever the Sort. The Trending sort's hint
+  is one line, « Hottest reels first » (also while it falls back to views per hour; `SortDrop` loses its `fallback` prop).
+- Golden: +7 TB3 checks (the score: no engagement → m, the 0.7 / 1.3 clamps, 20x high-engagement over 25x low; the order with
+  the list's median in Trending and a library; the URL fallback both scopes; the words; the dropdown; the six tooltips);
+  repins: EN1's Sort / URL / words, OFM / MX1 / TU1 / TB2's badge tooltips, the Best-engagement checks removed.
+  `trending:ui-golden` 325/326 (the one failure still (p)'s `onPaint`) · copy 94/97 (the three `DM`, pre-existing) · store
+  218/218 · mirror 102/102 · tsc 0 · eslint 0 on the trending files. No migration.

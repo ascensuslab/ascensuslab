@@ -216,18 +216,14 @@ export function Chips({ opts, on, onPick, filled = false, data }: { opts: readon
   );
 }
 
-/** the Trending sort's tooltip: the CRM's multiplier, or (`fallback` — no loaded reel carries it yet) views per hour */
-export const trendingSortTip = (fallback: boolean): string => (fallback ? TR_COPY.sortTrendingFallbackTip : TR_COPY.sortTrendingTip);
-/** a Sort's own tooltip: Trending's and Underperforming's (TU1) name the multiplier; the others none */
-const sortTipOf = (k: TrSort, fallback: boolean): string | undefined =>
-  k === "trending" ? trendingSortTip(fallback) : k === "underperforming" ? (fallback ? TR_COPY.sortUnderperformingFallbackTip : TR_COPY.sortUnderperformingTip) : undefined;
+/** a Sort's own tooltip: Trending's one short line (TB3 — the same while it falls back to views per hour); the others none */
+const sortTipOf = (k: TrSort): string | undefined => (k === "trending" ? TR_COPY.sortTrendingTip : undefined);
 
-/** the Sort dropdown (Newest · Trending · Underperforming · Most views · Most likes · Best engagement — the agency CRM's numbers; a reel
- *  without the number goes last); on = anything but Newest. `fallback`: Trending ranks by views per hour (its tooltip
- *  says so) */
-export function SortDrop({ value, onPick, fallback = false }: { value: TrSort; onPick: (s: TrSort) => void; fallback?: boolean }) {
+/** the Sort dropdown (Newest · Trending · Most views · Most likes — the agency CRM's numbers; a reel
+ *  without the number goes last); on = anything but Newest */
+export function SortDrop({ value, onPick }: { value: TrSort; onPick: (s: TrSort) => void }) {
   return (
-    <Drop label={SORT_WORD[value]} chosen={value !== "newest"} title={sortTipOf(value, fallback) ?? TR_COPY.sortTip} control="sort">
+    <Drop label={SORT_WORD[value]} chosen={value !== "newest"} title={sortTipOf(value) ?? TR_COPY.sortTip} control="sort">
       {(close) => (
         <>
           {SORT_ORDER.map((k) => (
@@ -236,7 +232,7 @@ export function SortDrop({ value, onPick, fallback = false }: { value: TrSort; o
               on={k === value}
               label={SORT_WORD[k]}
               data={k}
-              title={sortTipOf(k, fallback)}
+              title={sortTipOf(k)}
               onPick={() => {
                 onPick(k);
                 close();

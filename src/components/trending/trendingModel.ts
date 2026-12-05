@@ -117,15 +117,9 @@ export const TR_COPY = {
   sortNewest: "Newest",
   sortViews: "Most views",
   sortLikes: "Most likes",
-  sortEngagement: "Best engagement",
   sortTrending: "Trending",
-  /** the Trending sort's tooltip: the CRM's multiplier, or (none sent yet) the fallback */
-  sortTrendingTip: "Trending · views ÷ the account's median views; reels without it go last",
-  sortTrendingFallbackTip: "Trending · no multiplier from the CRM yet: ranked by views per hour since posting",
-  sortUnderperforming: "Underperforming",
-  /** the Underperforming sort's tooltip (TU1): the same multiplier, lowest first; none sent yet → Newest */
-  sortUnderperformingTip: "Underperforming · views ÷ the account's median views, lowest first; reels without it go last",
-  sortUnderperformingFallbackTip: "Underperforming · no multiplier from the CRM yet: newest first",
+  /** the Trending sort's hint (TB3 — Adam: short, one line); the same while it falls back to views per hour */
+  sortTrendingTip: "Hottest reels first",
   // the posted-date window (stats.posted_at, else the day it was added)
   window: "Posted",
   windowTip: "Posted within · the network's posting date, else the day it was added",
@@ -134,11 +128,6 @@ export const TR_COPY = {
   windowMonth: "Past month",
   windowAll: "All time",
   // the OFM tile preview (?tile=ofm)
-  multiplierTip: (x: string, median: number | null) =>
-    median !== null ? `${x} the account's median views (${median.toLocaleString("en-US")})` : `${x} the account's median views`,
-  /** TU1: the ↘ badge's tooltip (multiplier below 1) */
-  multiplierDownTip: "Views ÷ this account's usual views — below its usual reach",
-  engagementTip: "(likes + comments + shares + saves) ÷ views",
   postedTip: (day: string) => `Posted ${day}`,
   addedTip: (day: string) => `Added ${day}`,
   sound: "Sound",
@@ -624,7 +613,7 @@ export type ReelTile = {
 /** The OFM tile preview (2026-12-05, Adam: "like OFM Pro's"): what it overlays on the media besides `stats`.
  *  `posted` = postedAtOf (ISO — the view says "1 day ago" against its clock), `postedReal` = the network's date (else
  *  the day it was added); `multiplier` = "661x" from the CRM's `stats.viral_multiplier` (null = not sent — no ↗ pill);
- *  `engagement` = "9.4%" (the ↗ slot when the Sort is Best engagement); `sound` = the CRM's `stats.sound`;
+ *  `engagement` = "9.4%" (the rate, not drawn on the tile since TB3); `sound` = the CRM's `stats.sound`;
  *  `duration` = "0:05" (a reel's length). `down` (TU1): the multiplier is below 1 — the badge reads ↘ in red (absent
  *  otherwise). */
 export type OfmTile = {
@@ -643,6 +632,15 @@ export type OfmTile = {
  *  ≥ 10 viral · ≥ 3 trending · ≥ 1.5 good · ≥ 0.7 normal · ≥ 0.3 weak · below poor (green rising, dark glass, red rising) */
 export type ViralTier = "viral" | "trending" | "good" | "normal" | "weak" | "poor";
 export const VIRAL_TIER_NAME: Record<ViralTier, string> = { viral: "Viral", trending: "Trending", good: "Good", normal: "Normal", weak: "Weak", poor: "Poor" };
+/** TB3 (Adam: the badge's hover too long): the badge's whole tooltip — the tier and a few words, no formula */
+export const VIRAL_TIER_TIP: Record<ViralTier, string> = {
+  viral: "Viral · top performer",
+  trending: "Trending · well above usual",
+  good: "Good · above usual",
+  normal: "Normal · usual level",
+  weak: "Weak · below usual",
+  poor: "Poor · far below usual",
+};
 export function viralTier(m: number): ViralTier {
   if (Number.isNaN(m)) return "normal";
   if (m >= 10) return "viral";
@@ -687,7 +685,7 @@ export function ofmTileOf(r: Pick<ReelRow, "item" | "stats" | "views" | "slideOf
     posted: Number.isFinite(Date.parse(posted)) ? posted : null,
     postedReal: !!r.stats?.posted_at,
     multiplier: mx || null,
-    multiplierTip: mx ? (down ? TR_COPY.multiplierDownTip : TR_COPY.multiplierTip(mx, r.stats?.author_median_views ?? null)) : "",
+    multiplierTip: mx && mult !== null ? VIRAL_TIER_TIP[viralTier(mult)] : "",
     ...(down ? { down: true as const } : {}),
     ...(mx && mult !== null ? { tier: viralTier(mult) } : {}),
     engagement: st?.engagement_rate != null ? percentOf(st.engagement_rate) : null,
@@ -743,21 +741,22 @@ export type TrStatus = "todo" | "done" | "all";
 const STATUS_WORD: Record<TrStatus, string> = { todo: "To do", done: "Done", all: "All" };
 export const STATUS_ORDER: readonly TrStatus[] = ["todo", "done", "all"];
 
-/** the Sort: Newest (the default — never in the URL) · Trending · Underperforming · Most views · Most likes · Best
- *  engagement (`sort=trending|underperforming|views|likes|engagement`). Trending = the CRM's `stats.viral_multiplier`,
- *  high to low; while no loaded reel carries it, views per hour since posting (sortRows' `velocity`). Underperforming
- *  (TU1) = the same multiplier low to high, none last (no fallback: all unknown → newest first). */
-export type TrSort = "newest" | "trending" | "underperforming" | "views" | "likes" | "engagement";
-export const SORT_ORDER: readonly TrSort[] = ["newest", "trending", "underperforming", "views", "likes", "engagement"];
+/** the Sort: Newest (the default — never in the URL) · Trending · Most views · Most likes (`sort=trending|views|likes`).
+ *  Trending (TB3) = trendingScore — the CRM's `stats.viral_multiplier` nudged by the reel's engagement against the
+ *  list's median — high to low; while no loaded reel carries a multiplier, views per hour since posting (sortRows'
+ *  `velocity`). TB3 removed Underperforming (TU1) and Best engagement: an old `sort=underperforming|engagement` reads
+ *  as Trending. */
+export type TrSort = "newest" | "trending" | "views" | "likes";
+export const SORT_ORDER: readonly TrSort[] = ["newest", "trending", "views", "likes"];
 export const SORT_WORD: Record<TrSort, string> = {
   newest: TR_COPY.sortNewest,
   trending: TR_COPY.sortTrending,
-  underperforming: TR_COPY.sortUnderperforming,
   views: TR_COPY.sortViews,
   likes: TR_COPY.sortLikes,
-  engagement: TR_COPY.sortEngagement,
 };
-const sortParam = (v: string | null): TrSort | null => (v === "trending" || v === "underperforming" || v === "views" || v === "likes" || v === "engagement" ? v : null);
+/** the URL's `sort`: the removed sorts (TB3) fall back to Trending; anything else unknown → none (Newest) */
+export const sortParam = (v: string | null): TrSort | null =>
+  v === "trending" || v === "views" || v === "likes" ? v : v === "underperforming" || v === "engagement" ? "trending" : null;
 
 /** the posted-date window: Past day · Past week · Past month · All time (the default — never in the URL; `window=day|week|month`) */
 export type TrWindow = "day" | "week" | "month" | "all";
@@ -1012,32 +1011,56 @@ export function velocityOf(r: Pick<ReelRow, "item" | "stats" | "views">, now: nu
   if (v === null || !Number.isFinite(t)) return null;
   return v / Math.max(1, (now - t) / 3_600_000);
 }
+/** a row's engagement ratio ((likes + comments + shares + saves) ÷ views — statsOfItem's); null = not known */
+export const engagementOfRow = (r: Pick<ReelRow, "stats" | "views">): number | null => {
+  const e = rowStats(r)?.engagement_rate;
+  return typeof e === "number" && Number.isFinite(e) ? e : null;
+};
+/** the median engagement ratio of the rows that have one; null when none does */
+export function medianEngagement(rows: readonly Pick<ReelRow, "stats" | "views">[]): number | null {
+  const xs = rows.map(engagementOfRow).filter((e): e is number => e !== null).sort((a, b) => a - b);
+  if (!xs.length) return null;
+  const h = xs.length >> 1;
+  return xs.length % 2 ? xs[h] : (xs[h - 1] + xs[h]) / 2;
+}
+/** TB3 (2026-12-05 — Adam): the Trending sort's score = m × clamp(√(e ÷ E), 0.7, 1.3) — m the raw multiplier (views ÷
+ *  the account's median views), e the reel's engagement ratio, E the median of the list being sorted; e or E missing
+ *  or 0 → m untouched. The badge still shows m. */
+export function trendingScore(m: number, e: number | null | undefined, E: number | null | undefined): number {
+  if (typeof e !== "number" || typeof E !== "number" || !(e > 0) || !(E > 0) || !Number.isFinite(e) || !Number.isFinite(E)) return m;
+  return m * Math.min(1.3, Math.max(0.7, Math.sqrt(e / E)));
+}
 /** the number a Sort ranks by (null = not known — such rows go last, newest first among them) */
 const sortValue = (r: ReelRow, s: TrSort, o: SortOpts): number | null => {
   const st = rowStats(r);
-  if (s === "trending") return o.velocity ? velocityOf(r, o.now) : multiplierOfRow(r);
-  if (s === "underperforming") return multiplierOfRow(r);
-  return s === "views" ? (st?.views ?? null) : s === "likes" ? (st?.likes ?? null) : s === "engagement" ? (st?.engagement_rate ?? null) : null;
+  if (s === "trending") {
+    if (o.velocity) return velocityOf(r, o.now);
+    const m = multiplierOfRow(r);
+    return m === null ? null : trendingScore(m, engagementOfRow(r), o.median);
+  }
+  return s === "views" ? (st?.views ?? null) : s === "likes" ? (st?.likes ?? null) : null;
 };
-/** `velocity`: Trending ranks by views per hour (no multiplier sent yet — trendingFallback); `now` for the goldens */
-export type SortOpts = { velocity?: boolean; now?: number };
-/** a Sort's comparator: Newest, else the number high to low (Underperforming: low to high), unknown last, newest
- *  breaking ties */
+/** `velocity`: Trending ranks by views per hour (no multiplier sent yet — trendingFallback); `median`: the list's
+ *  median engagement (medianEngagement — Trending's nudge; absent = no nudge); `now` for the goldens */
+export type SortOpts = { velocity?: boolean; median?: number | null; now?: number };
+/** a Sort's comparator: Newest, else the number high to low, unknown last, newest breaking ties */
 export function sortRows(s: TrSort | undefined, o: SortOpts = {}): (a: ReelRow, b: ReelRow) => number {
   if (!s || s === "newest") return newest;
   const now = o.now ?? Date.now();
-  const dir = s === "underperforming" ? -1 : 1;
   return (a, b) => {
     const x = sortValue(a, s, { ...o, now });
     const y = sortValue(b, s, { ...o, now });
     if (x === null || y === null) return x === y ? newest(a, b) : x === null ? 1 : -1;
-    return (y - x) * dir || newest(a, b);
+    return y - x || newest(a, b);
   };
 }
+/** sort `list` by `s`; `all` = the loaded rows (whether Trending falls back to views per hour) */
+const sortedBy = (list: ReelRow[], s: TrSort | undefined, all: readonly ReelRow[]): ReelRow[] =>
+  list.sort(sortRows(s, s === "trending" ? { velocity: trendingFallback(all), median: medianEngagement(list) } : {}));
 
 /** what the filters leave, in the Sort's order (Newest by default) */
 export const filterRows = (rows: readonly ReelRow[], f: TrFilters, c: OurCharacter | null): ReelRow[] =>
-  rows.filter((r) => passes(r, f, c)).sort(sortRows(f.sort, { velocity: f.sort === "trending" && trendingFallback(rows) }));
+  sortedBy(rows.filter((r) => passes(r, f, c)), f.sort, rows);
 
 /** `To do · {n}`: the rows every other filter leaves that are to do */
 export const todoCount = (rows: readonly ReelRow[], f: TrFilters, c: OurCharacter | null): number =>
@@ -1045,9 +1068,11 @@ export const todoCount = (rows: readonly ReelRow[], f: TrFilters, c: OurCharacte
 
 /** a library's split (To do ∣ Done ∣ All, the same rule as Trending) */
 export const libRows = (rows: readonly ReelRow[], f: LibFilters, c: OurCharacter | null): ReelRow[] =>
-  rows
-    .filter((r) => inWindow(r, f.win) && (f.status === "all" || statusOfRow(r, c) === f.status))
-    .sort(sortRows(f.sort, { velocity: f.sort === "trending" && trendingFallback(rows) }));
+  sortedBy(
+    rows.filter((r) => inWindow(r, f.win) && (f.status === "all" || statusOfRow(r, c) === f.status)),
+    f.sort,
+    rows,
+  );
 
 /** the filters that differ from the defaults (the phone's Filter badge — a chosen character counts) */
 export function filterBadge(view: TrView, u: Pick<TrUrl, "tr" | "lib" | "prof"> & { types?: TypeFilters }): number {

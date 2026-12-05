@@ -867,6 +867,10 @@ the day it was added. `docs/changes/2026-12-05-trending-ofm-tile-preview.md`.
 A multiplier below 1 reads « ↘ 0.4x » (two decimals below 0.1; never « 1x » under 1) on the `--m-red` tint, tooltip « Views ÷
 this account's usual views — below its usual reach » (mix and `?tile=ofm`). Sort « Underperforming » (after Trending,
 `?sort=underperforming`): the multiplier low to high, none last, no fallback. `docs/changes/2026-12-05-trending-underperforming.md`.
+**TB3 (2026-12-05):** Underperforming and Best engagement removed (an old `?sort=underperforming|engagement` reads as
+Trending). The Sort = Newest · Trending · Most views · Most likes. Trending ranks by `trendingScore` = m × clamp(√(e ÷ E),
+0.7, 1.3) — the multiplier nudged by the reel's engagement against the list's median. The badge shows m in its TB2 tier
+colour; its tooltip is the tier's short label (« Viral · top performer » …); the Sort's hint « Hottest reels first ».
 
 ## Mix tile preview (MX1, 2026-12-05)
 `?tile=mix` (same places as `?tile=ofm`, same URL-only flag — `tileFlagOf`): EN1's tile unchanged (region + who added it,
