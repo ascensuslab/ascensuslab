@@ -5,13 +5,15 @@
 // /api/swap/status onto the card (mergeSwapStatus) and re-reads a card stuck at the worker's "done" (swapAtDone /
 // swapHealDue). Upscale rows (mode "upscale", params.upscale): lengthOf reads the source's measured length, clipOf the
 // source video. A model run is in the Feed only when it is a feed run (jobs.ts isFeedRun): a video or a picture, a
-// character's or not. A free step is never displayed.
+// character's or not. A free step is never displayed. LE5: an edit made in the lightbox (mode "edit", params.edit —
+// editedMediaModel isEditRow) is an output like any other: in the set, its length params.edit.duration.
 
 import { isFeedRun, isSwapJob, isVideoJob, readUpscaleParams, type Job } from "@/lib/jobs";
 import { isModelRunRow, readRunParams } from "@/lib/models/types";
 import { isCarouselRow } from "@/lib/carousel/types";
 import { characterAvatar, type CharacterWithAssets } from "@/lib/characters";
 import { SWAP_WRITING_PHASE, type SwapProgress } from "@/lib/swapProgress";
+import { editSecondsOf, isEditRow } from "@/lib/editedMediaModel";
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === "object" ? (v as Obj) : {});
@@ -46,7 +48,7 @@ export function subjectsOf(j: Job, characters?: readonly CharacterWithAssets[]):
 
 
 /** The video's length in seconds (the settings it was made with; an upscale: its source's measured
- *  length — the output is as long; a model run: its `duration` input), or 0. */
+ *  length — the output is as long; a model run: its `duration` input; LE5 an edit: params.edit.duration), or 0. */
 export function lengthOf(j: Job): number {
   const d = obj(j.params?.settings).duration;
   if (typeof d === "number" && Number.isFinite(d) && d > 0) return d;
@@ -55,6 +57,8 @@ export function lengthOf(j: Job): number {
     const rd = Number(run.inputs.duration ?? run.sent?.duration);
     return Number.isFinite(rd) && rd > 0 ? rd : 0;
   }
+  const edit = editSecondsOf(j.params);
+  if (edit) return edit;
   return readUpscaleParams(j.params)?.sourceSeconds ?? 0;
 }
 
@@ -81,9 +85,9 @@ export const isActive = (j: Job) => j.status === "submitting" || j.status === "q
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
 /** The Feed's set: the videos and the swap images, in feed order — a model run only when it is a feed run (a video or
- *  a picture). */
+ *  a picture); LE5: an edit (a picture's too — it is no swap, no run: it was left out of the Feed and of Saved › Outputs). */
 export const galleryOf = (jobs: readonly Job[]): Job[] =>
-  jobs.filter((j) => ((isVideoJob(j) || isSwapJob(j)) && !isModelRunRow(j)) || isFeedRun(j));
+  jobs.filter((j) => ((isVideoJob(j) || isSwapJob(j)) && !isModelRunRow(j)) || isFeedRun(j) || isEditRow(j));
 
 export type SwapRefsView = { head: string; body: string; expressions: string; clothing?: string; extras?: string[] };
 /** What a swap was made with (params.swap — the row's, or the optimistic card's). */
@@ -343,7 +347,7 @@ export function groupRuns<T extends Job>(list: readonly T[], parents?: RunParent
 }
 
 /** The model column's ids in product words. */
-export const MODEL_NAMES: Readonly<Record<string, string>> = { wan3: "Wan 3.0 Prime", "qwen21-bfs": "Qwen 2.1" };
+export const MODEL_NAMES: Readonly<Record<string, string>> = { wan3: "Wan 3.0 Prime", "qwen21-bfs": "Qwen 2.1", "photo-editor": "Photo retouch", "video-editor": "Video retouch" };
 /** The model fact: a model run's catalog name, else the column's id in product words, else the column as is. */
 export function modelNameOf(j: Pick<Job, "model" | "params">): string {
   const run = readRunParams(j.params);

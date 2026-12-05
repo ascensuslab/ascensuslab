@@ -10,7 +10,8 @@ import { editRowOf, readEditBody } from "@/lib/editedMediaModel";
 // touched. The source output's character is carried (a row of the account's only). Filing it in a Saved folder is the
 // client's next call (POST /api/saved/items { folder_id, generation_ids: [row] }). Session auth; service-role write
 // scoped to the account. Nothing is spent.
-//   POST { url, kind: "image" | "video", name, width?, height?, from?: { row?, url?, item? } } → { row }
+//   POST { url, kind: "image" | "video", name, width?, height?, duration? (a video's seconds → params.edit.duration),
+//          from?: { row?, url?, item? } } → { row }
 
 export async function POST(req: NextRequest) {
   const { user, refusal } = await requireActiveUser();

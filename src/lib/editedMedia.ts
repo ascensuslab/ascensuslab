@@ -49,7 +49,7 @@ const extOf = (type: string) => (type === "image/png" ? "png" : type === "video/
 
 export async function saveEditedMedia(
   blob: Blob,
-  opts: { name: string; kind: EditKind; from?: EditFrom; width?: number | null; height?: number | null; onProgress?: UploadProgress },
+  opts: { name: string; kind: EditKind; from?: EditFrom; width?: number | null; height?: number | null; duration?: number | null; onProgress?: UploadProgress },
 ): Promise<SavedEdit> {
   const type = (blob.type || "").split(";")[0].trim().toLowerCase();
   if (!EDIT_TYPES[opts.kind].includes(type)) throw new Error(EDIT_COPY.badType(opts.kind));
@@ -66,6 +66,7 @@ export async function saveEditedMedia(
       name: file.name,
       width: opts.width ?? null,
       height: opts.height ?? null,
+      ...(opts.kind === "video" && opts.duration ? { duration: opts.duration } : {}),
       from: { row: from.row ?? null, url: from.url ?? null, item: from.item ?? null },
     }),
   });

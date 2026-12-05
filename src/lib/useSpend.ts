@@ -15,6 +15,7 @@ import { pageAll } from "@/lib/pageAll";
 import { isCarouselRow } from "@/lib/carousel/types";
 import { readUpscaleParams } from "@/lib/jobs";
 import { isModelRunRow, readRunParams } from "@/lib/models/types";
+import { isEditRow } from "@/lib/editedMediaModel";
 import {
   DEFAULT_IMAGE_GPU_SEC,
   DEFAULT_VIDEO_GPU_SEC,
@@ -98,8 +99,9 @@ export const wanAnalysisUsd = (r: WithParams): number => posUsd(r.params?.analys
 
 /** one row's APP $: exact when the webhook captured gpuSeconds, estimated otherwise. A Wan row's video is $0 here
  *  (the user's key) — its app spend is only the Gemini analysis before it, so History, the Costs ledger and totalUsd
- *  agree. */
+ *  agree. LE5: an edit made in the lightbox (mode "edit") spent nothing — $0 (the Details show no Cost line). */
 export function rowUsd(r: SpendRow): number {
+  if (isEditRow(r)) return 0;
   if (isWanRow(r)) return wanAnalysisUsd(r);
   const sec = rowGpuSeconds(r.params);
   if (sec != null) return gpuUsd(sec);
@@ -115,6 +117,8 @@ function summarizeSpend(rows: Row[], carouselCount = 0): SpendSummary {
   let capturedSec = 0;
   let capturedN = 0;
   for (const r of rows) {
+    // LE5: an edit is no generation and spent nothing
+    if (isEditRow(r)) continue;
     if (isWanRow(r)) {
       wanVideoCount++;
       wanVideoUsd += wanAtlasUsd(r); // the user's Atlas key — its own line

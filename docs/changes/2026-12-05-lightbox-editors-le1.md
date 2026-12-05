@@ -166,3 +166,16 @@ a try was sent, the picture to reproduce, a Keyframe / frame, a Draw tool drawin
 copy path (`/api/trending/copy` from the retouch, `EditTarget.trending`) is gone. Goldens: media:ui-golden + feed:ui-golden
 fixtures carry `generated` (as the Feed's builder sets it) + new checks (no Edit when unmarked / a reference / Trending;
 `lightboxItemOf` marks it).
+
+## LE5 · edits in Saved, $0, length
+
+Seen on production after the first two saves (a photo edit, a video edit). (1) The photo edit was missing from Saved ›
+Outputs ("Outputs · 15" under "16 outputs") and from All generations: both build their tiles with the Feed's model, whose
+set (`jobsView galleryOf`) kept videos, swap pictures and model runs only — an edit's picture is none of them (the video
+edit passed by its `.mp4`). `editedMediaModel isEditRow` (mode "edit", or `params.edit.kind`) now joins the set; the Feed's
+kind backfill (`FEED_BACKFILL`) asks for edits of that kind too (cache:golden repinned). (2) "Cost ≈ $0.13 · your key" on
+the video edit: `useSpend rowUsd` priced an unknown row as a default RunPod run (300 s for a video). `rowUsd` reads an edit
+as $0 (the Details show no Cost line, History / the Feed's spent follow), `summarizeSpend` skips it, Search's `barMoney`
+too. (3) "Length —": the video save now sends the export's `duration` (`ExportResult.duration`) → `params.edit.duration`;
+`lengthOf` reads it (Saved's length sort too). Rows saved before LE5 keep "—" (no write to existing rows). Goldens:
+saved:golden (the two edits are tiles; a video edit's seconds), feed:ui-golden (in the set; no Cost; Length "0:12").

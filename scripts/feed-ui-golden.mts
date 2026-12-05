@@ -2132,5 +2132,36 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   ], [true, true, true]);
 }
 
+// ── LE5 (2026-12-05): the lightbox's edits (mode "edit", model photo-editor / video-editor) — in the Feed's set (a photo
+//    edit was left out: no swap, no run, no mp4), $0 (no Cost line: rowUsd priced them as a default GPU run, the video edit
+//    "≈ $0.13 · your key"), a video edit's Length = params.edit.duration ──
+{
+  const { infoOf } = await import("@/components/feed/feedItems");
+  const { editRowOf } = await import("@/lib/editedMediaModel");
+  const { rowUsd } = await import("@/lib/useSpend");
+  const at = "2026-12-05T10:00:00.000Z";
+  const mk = (id: string, kind: "image" | "video", duration: number | null) =>
+    rowToJob({
+      ...editRowOf(
+        { url: `${S}/uploads/${USER}/1-${id.slice(0, 4)}.${kind === "image" ? "jpg" : "mp4"}`, kind, name: "x", width: 1080, height: 1920, duration, from: { row: null, url: null, item: null } },
+        { id, userId: USER, startedBy: null, characterId: null, now: at },
+      ),
+      created_at: at,
+      error: null,
+      provider_job_id: null,
+    } as unknown as GenRow);
+  const photo = mk("b7533e10-03b7-4ca3-b28e-0850c0805982", "image", null);
+  const video = mk("f611f540-b949-410d-8dee-6a5d862420a5", "video", 12.24);
+  const noLen = mk("f611f540-0000-4000-8000-000000000001", "video", null);
+  check("LE5 the edits are in the Feed's set (galleryOf) — the photo edit too", galleryOf([photo, video]).map((j) => j.id), [photo.id, video.id]);
+  const items = feedItemsOf([photo, video, noLen], new Map());
+  const info = (id: string) => Object.fromEntries(infoOf(items.find((i) => i.job.id === id)!).map((r) => [r.label, r.value]));
+  check("LE5 Details: no Cost line on an edit (photo, video); the video edit's Length from params.edit.duration, an old one without it —", [
+    info(photo.id).Cost, info(video.id).Cost, info(video.id).Length, info(photo.id).Length, info(noLen.id).Length,
+  ], [undefined, undefined, "0:12", "—", "—"]);
+  check("LE5 an edit's name (tile, Details): Photo retouch / Video retouch", [items.find((i) => i.job.id === photo.id)!.name, items.find((i) => i.job.id === video.id)!.name, modelNameOf(photo), modelNameOf(video)], ["Photo retouch", "Video retouch", "Photo retouch", "Video retouch"]);
+  check("LE5 rowUsd: an edit $0 (photo, video)", [photo, video].map((j) => rowUsd({ mode: j.mode ?? null, prompt: j.prompt, params: j.params ?? null, image_urls: j.images ?? null })), [0, 0]);
+}
+
 console.log(`${pass}/${pass + fail} OK`);
 if (fail) process.exit(1);

@@ -1263,5 +1263,33 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   check("(p) …and they are the pages expected (the Studio's three, History's three, Feed, Trending, Saved, a character, the old Studio modes)", opens.length >= 11, true);
 }
 
+// ── LE5 (2026-12-05): an edit saved from the lightbox (mode "edit", a new completed row) is a tile of Saved › Outputs —
+//    the grid's tiles = the Feed's model over the saved rows (SavedPage tilesOf: feedItemsOf(mergeRows([], rows))); a
+//    photo edit was left out (no swap, no run, no mp4); a video edit's length is params.edit.duration ──
+{
+  const { feedItemsOf } = await import("@/components/feed/feedItems");
+  const { mergeRows } = await import("@/lib/jobs");
+  const { editRowOf } = await import("@/lib/editedMediaModel");
+  const at = "2026-12-05T10:00:00.000Z";
+  const up = (n: string) => `https://storage.ascensuslab.com/uploads/u1/${n}`;
+  const mk = (id: string, kind: "image" | "video", url: string, extra: Record<string, unknown> = {}) => ({
+    ...editRowOf(
+      { url, kind, name: kind === "image" ? "p.jpg" : "v.mp4", width: 1080, height: 1920, duration: kind === "video" ? 12.24 : null, from: { row: "2f1c0f43-7246-87d8-bca1-99105af13d2a", url: null, item: null }, ...extra },
+      { id, userId: "u1", startedBy: null, characterId: "c1", now: at },
+    ),
+    created_at: at,
+    error: null,
+    provider_job_id: null,
+  });
+  const photo = mk("b7533e10-03b7-4ca3-b28e-0850c0805982", "image", up("1-a.jpg"));
+  const video = mk("f611f540-b949-410d-8dee-6a5d862420a5", "video", up("2-b.mp4"));
+  const tiles = feedItemsOf(mergeRows([], [photo, video] as never), new Map());
+  check("LE5 Saved › Outputs: both edits are tiles (the photo edit too), finished, picture / video", tiles.map((t) => [t.job.dbId, t.status, t.video]).sort(), [
+    ["b7533e10-03b7-4ca3-b28e-0850c0805982", "done", false],
+    ["f611f540-b949-410d-8dee-6a5d862420a5", "done", true],
+  ]);
+  check("LE5 the video edit's length (params.edit.duration) — sort by length, the Details' Length", [M.outputSecondsOf(video as never), M.outputSecondsOf(photo as never)], [12.24, 0]);
+}
+
 console.log(`${pass}/${pass + fail} OK`);
 if (fail) process.exit(1);

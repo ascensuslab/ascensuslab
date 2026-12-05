@@ -118,10 +118,11 @@ const readRows = (ids: string[]) =>
 // ── the snapshot (see the header) ────────────────────────────────────────────
 
 /** A kind's filter (PostgREST or()) for the Video and the Image views: the bespoke rows of that kind, and
- *  the model runs of that kind — the feed's runs (jobs.ts isFeedRun). */
+ *  the model runs of that kind — the feed's runs (jobs.ts isFeedRun); LE5 the lightbox's edits of that kind (mode "edit",
+ *  params.edit.kind). */
 export const FEED_BACKFILL = {
-  video: "mode.in.(video,upscale),and(mode.eq.model,params->run->>kind.eq.video)",
-  swap: "mode.eq.swap,and(mode.eq.model,params->run->>kind.eq.image)",
+  video: "mode.in.(video,upscale),and(mode.eq.model,params->run->>kind.eq.video),and(mode.eq.edit,params->edit->>kind.eq.video)",
+  swap: "mode.eq.swap,and(mode.eq.model,params->run->>kind.eq.image),and(mode.eq.edit,params->edit->>kind.eq.image)",
 } as const;
 
 /** no cursor yet (the first hydrate has not answered) */

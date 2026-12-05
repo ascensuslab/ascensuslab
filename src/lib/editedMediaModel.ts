@@ -13,6 +13,21 @@ export const EDIT_MODE = "edit";
 /** the row's model — which editor made it */
 export const EDIT_MODEL: Record<EditKind, string> = { image: "photo-editor", video: "video-editor" };
 
+/** LE5: an edit's row (mode "edit", or params.edit { kind } — a row heard without its mode). The Feed's set and the Saved
+ *  outputs show it as any output (jobsView galleryOf); every money reader prices it $0 (useSpend rowUsd: never a provider,
+ *  never a GPU second). */
+export function isEditRow(r: { mode?: string | null; params?: unknown }): boolean {
+  if (r.mode === EDIT_MODE) return true;
+  const e = isObj(r.params) ? r.params.edit : null;
+  return isObj(e) && (e.kind === "image" || e.kind === "video");
+}
+/** LE5: an edited video's length in seconds (params.edit.duration — the export's), 0 = not known */
+export function editSecondsOf(params: unknown): number {
+  const e = isObj(params) ? params.edit : null;
+  const d = isObj(e) ? e.duration : null;
+  return typeof d === "number" && Number.isFinite(d) && d > 0 ? d : 0;
+}
+
 /** the file types an edit may be (the app's one upload path takes more; an edit is one of these) */
 export const EDIT_TYPES: Record<EditKind, readonly string[]> = { image: ["image/jpeg", "image/png"], video: ["video/mp4"] };
 
@@ -44,6 +59,8 @@ export type EditBody = {
   name: string;
   width?: number | null;
   height?: number | null;
+  /** LE5: a video's length in seconds (the export's) — the Details' Length */
+  duration?: number | null;
   /** where it came from: the source output's row (its character is carried), the original's URL, a Trending item's id */
   from?: { row?: string | null; url?: string | null; item?: string | null } | null;
 };
@@ -51,13 +68,15 @@ export type EditBody = {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const dim = (v: unknown): number | null => (typeof v === "number" && Number.isInteger(v) && v > 0 && v <= 20_000 ? v : null);
+/** a video's seconds: > 0, ≤ 6 h, kept to the millisecond */
+const secs = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) && v > 0 && v <= 21_600 ? Math.round(v * 1000) / 1000 : null);
 const str = (v: unknown, max: number): string | null => (typeof v === "string" && v.trim() && v.length <= max ? v.trim() : null);
 
-export type ReadEdit = { ok: { url: string; kind: EditKind; name: string; width: number | null; height: number | null; from: { row: string | null; url: string | null; item: string | null } } } | { error: string };
+export type ReadEdit = { ok: { url: string; kind: EditKind; name: string; width: number | null; height: number | null; duration: number | null; from: { row: string | null; url: string | null; item: string | null } } } | { error: string };
 
 /** the body, checked: the file must be one of the ACCOUNT's uploads (`owners` = the account's storage ids) */
 export function readEditBody(b: unknown, owners: readonly string[]): ReadEdit {
-  if (!isObj(b)) return { error: "expected { url, kind, name, width?, height?, from? }" };
+  if (!isObj(b)) return { error: "expected { url, kind, name, width?, height?, duration?, from? }" };
   const kind = b.kind === "image" || b.kind === "video" ? b.kind : null;
   if (!kind) return { error: "kind must be image or video" };
   const url = typeof b.url === "string" ? b.url : "";
@@ -70,7 +89,7 @@ export function readEditBody(b: unknown, owners: readonly string[]): ReadEdit {
   const row = typeof f.row === "string" && UUID_RE.test(f.row) ? f.row.toLowerCase() : null;
   const fromUrl = typeof f.url === "string" && /^https:\/\/\S+$/.test(f.url) && f.url.length <= 2048 ? f.url : null;
   const item = str(f.item, 200);
-  return { ok: { url, kind, name, width: dim(b.width), height: dim(b.height), from: { row, url: fromUrl, item } } };
+  return { ok: { url, kind, name, width: dim(b.width), height: dim(b.height), duration: kind === "video" ? secs(b.duration) : null, from: { row, url: fromUrl, item } } };
 }
 
 /** the generations row an edit writes (completed at once; image_urls = the edited file) */
@@ -89,7 +108,7 @@ export function editRowOf(
     mode: EDIT_MODE,
     prompt: EDIT_COPY.promptOf(e.name),
     params: {
-      edit: { kind: e.kind, name: e.name, ...(Object.keys(from).length ? { from } : {}) },
+      edit: { kind: e.kind, name: e.name, ...(e.duration ? { duration: e.duration } : {}), ...(Object.keys(from).length ? { from } : {}) },
       ...(e.width && e.height ? { width: e.width, height: e.height } : {}),
     },
     image_urls: [e.url],

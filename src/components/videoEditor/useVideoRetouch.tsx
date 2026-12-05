@@ -336,6 +336,7 @@ export const useVideoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
         from: opts.from ?? { url: opts.src },
         width: r.width,
         height: r.height,
+        duration: r.duration,
         onProgress: (f) => setWork(`Saving ${pctOf(f)} %`),
       });
       setWork(null);

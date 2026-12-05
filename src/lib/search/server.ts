@@ -13,6 +13,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { runFromBar, runFromBatch, runFromWorkflow, rowCells, stillOf, type BarGen, type BatchGenLite, type BatchLite, type CharacterIndex, type HistRun, type HistTile, type KidLite, type WfGenLite, type WfRunLite } from "@/components/history/historyModel";
 import { aggregateGens, type AggGen } from "@/components/history/batchAggs";
 import { DEFAULT_IMAGE_GPU_SEC, DEFAULT_VIDEO_GPU_SEC, gpuUsd, rowGpuSeconds } from "@/lib/pricing";
+import { isEditRow } from "@/lib/editedMediaModel";
 import { capabilityOf, cheapestTier, displayIdOf, modelHref, modelNameOf, unitOf } from "@/components/playground/catalogView";
 import { fmtRate } from "@/components/models/modelsView";
 import type { CatalogEntry } from "@/lib/models/types";
@@ -172,6 +173,7 @@ async function histRuns(admin: SupabaseClient, userId: string, runs: readonly Wf
  *  a carousel slide, a model run) = params.atlasUsd + params.analysisUsd; a GPU row (a swap) = its GPU seconds at list
  *  price. (An upscale with no stamped atlasUsd reads 0 here — a zero is never shown, so it only leaves the figure out.) */
 export function barMoney(g: Pick<BarGen, "mode" | "params">): number {
+  if (isEditRow(g)) return 0; // LE5: an edit made in the lightbox spent nothing
   const p = isObj(g.params) ? g.params : {};
   const pos = (v: unknown) => (Number(v) > 0 ? Number(v) : 0);
   const byok = !!p.wan || g.mode === "upscale" || isObj(p.upscale) || g.mode === "carousel" || isObj(p.carousel) || g.mode === "model" || isObj(p.run);
