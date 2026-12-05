@@ -9,6 +9,8 @@
 
 import type { StudioKind } from "@/lib/studio/play";
 
+export type StudioScope = StudioKind | "all";
+
 export type StudioSession = {
   id: string;
   name: string;
@@ -18,9 +20,11 @@ export type StudioSession = {
   at: number;
   /** CL1: when its tries were last cleared (ms): every try made by then is out of it, whatever its state; absent = never */
   cleared?: number;
+  /** US1: duplicate unrenamed earlier "Session 1" ids folded into this session when viewing unified Studio sessions */
+  mergedIds?: string[];
 };
 /** what the strip reads: one session's tries (made after `cleared`, when it was cleared) */
-export type SessionFilter = { id: string; earlier: boolean; cleared?: number };
+export type SessionFilter = { id: string; earlier: boolean; cleared?: number; mergedIds?: string[] };
 
 export const SESSION_LIMITS = { count: 60, name: 40 } as const;
 export const SESSION_WORDS = {
@@ -51,7 +55,7 @@ export const sessionOfStamp = (studio: unknown): string | null => {
 /** whether a try belongs in the session shown: its session (none = from before sessions: the first one), made after the
  *  session was last cleared (CL1). Pure. */
 export const inSession = (t: { session?: string | null; at: number }, f: SessionFilter): boolean =>
-  (t.session ? t.session === f.id : f.earlier) && (f.cleared === undefined || t.at > f.cleared);
+  (t.session ? t.session === f.id || !!f.mergedIds?.includes(t.session) : f.earlier) && (f.cleared === undefined || t.at > f.cleared);
 
 /** the next default name: the lowest "Session N" not in use (the owner, 12-02: "the least possible number"). Pure. */
 export function nextSessionName(list: readonly { name: string }[]): string {

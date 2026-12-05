@@ -1,38 +1,47 @@
-"use client";
+// The unified Studio (US1, 2026-12-05 — merged Image Studio and Video Studio into /studio): one Studio page for both
+// image and video models, switching between Image and Video inside the engine picker, with unified sessions and tries
+// (src/components/studio/play/StudioPlay.tsx; docs/STUDIO.md). /studio/images and /studio/videos redirect here with
+// query parameters preserved; legacy /studio?mode=video|image|carousel|seedance|wan links still forward via
+// studioView.legacyStudioHref. Shell + auth live in (app)/layout.tsx.
 
-// The Studio's front door (ST1, 2026-11-26). SP1 (2026-11-27): the Studio is two pages, /studio/images and
-// /studio/videos (src/components/studio/play/StudioPlay.tsx; docs/STUDIO.md); /studio opens the one used last (images the
-// first time) with its address kept — ?open=<run> (a try of the other kind moves on to its own Studio), ?template=<id>,
-// ?model=. A legacy address — /studio?mode=video|image|carousel&… or ?from=… — is replaced by the old mode's path with
-// the other params kept (studioView.legacyStudioHref). Shell + auth live in (app)/layout.tsx.
-
-import { Suspense, useEffect } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
-import { LAST_STUDIO_KEY, STUDIO_PATH } from "@/lib/studio/play";
+import { redirect } from "next/navigation";
+import StudioPlay from "@/components/studio/play/StudioPlay";
 import { legacyStudioHref } from "@/components/studio/studioView";
+import { listCatalog } from "@/lib/models/catalog";
+import "@/components/playground/playground.css";
+import "@/components/lightbox/lightbox.css";
+import "@/components/videoEditor/retouch.css"; // the lightbox's video retouch (LE2)
+import "@/components/blueprints/blueprints.css";
+import "@/components/studio/play/play.css";
+import "@/components/studio/play/enginePicker.css";
+import "@/components/studio/play/composer/composer.css";
+import "@/components/studio/play/tools/tools.css";
+import "@/components/studio/play/swap/swap.css";
+// the tick box (TickBox: Character swap's Stop before the swap, Describe & generate's Stop before generating)
+import "@/components/studio/play/swapVideo/swapVideo.css";
+// CB2: the Carousel engine (the Nano Banana carousel)
+import "@/components/studio/play/carousel/carousel.css";
+// DT1: the Draw tool's surface
+import "@/components/studio/play/draw/draw.css";
+import "@/components/voice/voice.css"; // RV1c: Her voice (the switch, the text box, the Place menu)
+import "@/components/studio/play/herVoice/herVoice.css";
+import "@/components/ui/hoverTip.css"; // RV1c: Her voice's hover explanations (ui/HoverTips, mounted by StudioPlay)
+import "@/components/saved/saved.css"; // the Lightbox's and the tries' Save to… (the picker); without it a cold load draws it bare
+import "@/components/trending/copy/copySheet.css"; // the Trending tab's lightbox: its Copy sheet and Recreate (TrendingHub embedded)
 
-function Page() {
-  const sp = useSearchParams();
-  const router = useRouter();
-  const to = legacyStudioHref(sp?.toString() ?? "");
-  useEffect(() => {
-    if (to) return router.replace(`${to}${window.location.hash}`);
-    let last: string | null = null;
-    try {
-      last = window.localStorage.getItem(LAST_STUDIO_KEY);
-    } catch {
-      /* no storage */
-    }
-    router.replace(`${STUDIO_PATH[last === "video" ? "video" : "image"]}${window.location.search}${window.location.hash}`);
-  }, [to, router]);
-  return null;
-}
-
-// Suspense: the page reads the address (useSearchParams) for the legacy redirect
-export default function Studio() {
-  return (
-    <Suspense>
-      <Page />
-    </Suspense>
-  );
+export default async function Studio({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const sp = await searchParams;
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(sp)) {
+    if (typeof v === "string") qs.set(k, v);
+    else if (Array.isArray(v) && typeof v[0] === "string") qs.set(k, v[0]);
+  }
+  // Legacy /studio?mode=... (or bare ?reel= without modern engine/kind/from) still forwards to its legacy route
+  if (qs.has("mode") || (qs.has("reel") && !qs.has("engine") && !qs.has("kind") && !qs.has("from"))) {
+    const to = legacyStudioHref(qs);
+    if (to) redirect(to);
+  }
+  // which models are video ones (the catalog's kind), so every engine and try knows whether it is image or video
+  const videoModels = listCatalog({ all: true }).filter((e) => e.kind === "video").map((e) => e.id);
+  return <StudioPlay videoModels={videoModels} />;
 }

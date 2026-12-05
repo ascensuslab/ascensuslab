@@ -1,15 +1,13 @@
 // The strip's tabs, strings and the route → tab rule. Pure, shared by the desktop strip (Strip.tsx) and the phone kit.
 // THE CONTRACT:
-// - STRIP_GROUPS = the strip's four TOP tabs, in order (NV3, 2026-12-01; CB1 the same day): **Trending Hub** (a plain tab → /trending,
-//   the app's home, HOME_HREF) · **Studio** (a group in two sections: **Image** — Image Studio (DT1: the Edit page is gone;
-//   drawing is the Image Studio's Draw tool) — and **Video** —
-//   Video Studio (BK1: Blueprints removed — /blueprints redirects to the Video Studio's Character swap; Tutorials removed 12-01,
-//   /tutorials redirects to the Video Studio); the menu lists the two, a hover on one opens its pages beside it, the row
-//   itself goes to its Studio) · **Media** (a group: Characters · Saved ·
+// - STRIP_GROUPS = the strip's four TOP tabs, in order (NV3, 2026-12-01; CB1 the same day; US1, 2026-12-05): **Trending Hub**
+//   (a plain tab → /trending, the app's home, HOME_HREF) · **Studio** (a plain tab → /studio — US1 merged Image Studio and
+//   Video Studio into one Studio with Image | Video tabs inside the engine picker; /studio/images and /studio/videos
+//   redirect there) · **Media** (a group: Characters · Saved ·
 //   Library · History · All generations = the Feed, /feed · Trash) · **Playground** (a plain tab → /playground). A
 //   group's items ARE the STRIP_TABS entries (STRIP_TABS is the flat list of the pages — the goldens read it; destOf
 //   maps a path to one). CB1 (2026-12-01, the owner: "move the carousel to a engine inside image studio"): the Carousels
-//   tab is gone — the Carousel is an engine of the Image Studio; /studio/carousel redirects there (and lights Studio).
+//   tab is gone — the Carousel is an engine of the Studio; /studio/carousel redirects there (and lights Studio).
 // - groupOf(dest) = the top tab that holds the page ("trending" · "studio" · "media" · "playground"; null = none — `/`, Costs,
 //   Settings). groupTitleOf(dest) = what that top tab reads on the page: "Media · Library" inside a group, the plain label
 //   for a plain tab ("" for none). GROUP_SEP is the " · " between the two.
@@ -31,7 +29,7 @@
 
 import { BRAND } from "@/lib/brand";
 
-export type StripDest = "feed" | "studio" | "studio-video" | "playground" | "characters" | "trending" | "saved" | "library" | "history" | "trash";
+export type StripDest = "feed" | "studio" | "playground" | "characters" | "trending" | "saved" | "library" | "history" | "trash";
 
 /** One page of the strip (a plain tab's page, or an item of a group). */
 export type StripTab = { dest: StripDest; label: string; href: string };
@@ -42,10 +40,9 @@ export const STRIP_TABS: StripTab[] = [
   // NV2 (2026-12-01 — Bartolic: "put trending hub first … don't call it feed … all generations"): the Feed is named
   // "All generations" and sits last; its URL stays /feed
   { dest: "feed", label: "All generations", href: "/feed" },
-  // SP1 (2026-11-27 — Bartolic: "studio for video and studio for images seperately, same app same everything just
-  // organized better"): the same Studio page, one for picture models and one for video models
-  { dest: "studio", label: "Image Studio", href: "/studio/images" },
-  { dest: "studio-video", label: "Video Studio", href: "/studio/videos" },
+  // US1 (2026-12-05 — Daniel: "i wanna merge video and image studio"): one unified Studio at /studio (/studio/images and
+  // /studio/videos redirect here)
+  { dest: "studio", label: "Studio", href: "/studio" },
   { dest: "playground", label: "Playground", href: "/playground" }, // /models redirects here
   { dest: "characters", label: "Characters", href: "/characters" },
   { dest: "trending", label: "Trending Hub", href: "/trending" },
@@ -91,24 +88,12 @@ export const STRIP_MARKS = {
 } as const;
 
 const groupOfItems = (items: StripTab[]) => ({ items, dests: items.map((t) => t.dest) });
-const groupOfSections = (sections: StripSection[]) => ({ sections, ...groupOfItems(sections.flatMap((x) => x.items)) });
 
-/** the Studio's two parts (SP1; NV3: "just image and video under studio"): the menu lists Image and Video, each row goes
- *  to its Studio; the other pages of a part open beside it */
-export const STUDIO_SECTIONS: StripSection[] = [
-  { key: "image", label: "Image", items: [tab("studio")] },
-  { key: "video", label: "Video", items: [tab("studio-video")] },
-];
-/** the part of Create a page sits in (null = none) */
-export const sectionOf = (dest: StripDest | null): StripSection | null => STUDIO_SECTIONS.find((x) => x.items.some((t) => t.dest === dest)) ?? null;
-
-/** the strip's four top tabs, in order — Trending Hub · Studio · Media · Playground (NV3, 2026-12-01 — Bartolic: "put all
- *  generations under media … create, you can just put studio … It just has image and video"; CB1 the same day: the
- *  Carousels tab removed, the Carousel is an engine of the Image Studio). All generations (the Feed) sits in Media next
- *  to History. */
+/** the strip's four top tabs, in order — Trending Hub · Studio · Media · Playground (US1, 2026-12-05: Studio is a plain
+ *  tab → /studio; Media is a group). All generations (the Feed) sits in Media next to History. */
 export const STRIP_GROUPS: StripTop[] = [
   { key: "trending", label: tab("trending").label, href: tab("trending").href, dests: ["trending"], mark: STRIP_MARKS.trending },
-  { key: "studio", label: "Studio", ...groupOfSections(STUDIO_SECTIONS), mark: STRIP_MARKS.studio },
+  { key: "studio", label: tab("studio").label, href: tab("studio").href, dests: ["studio"], mark: STRIP_MARKS.studio },
   { key: "media", label: "Media", ...groupOfItems([tab("characters"), tab("saved"), tab("library"), tab("history"), tab("feed"), tab("trash")]), mark: STRIP_MARKS.media },
   { key: "playground", label: tab("playground").label, href: tab("playground").href, dests: ["playground"], mark: STRIP_MARKS.playground },
 ];
@@ -158,7 +143,6 @@ const under = (path: string, base: string) => path === base || path.startsWith(`
 export function destOf(path: string): StripDest | null {
   const p = path.split("?")[0].split("#")[0] || "/";
   if (under(p, "/feed")) return "feed";
-  if (under(p, "/studio/videos")) return "studio-video";
   if (under(p, "/studio")) return "studio";
   if (under(p, "/models") || under(p, "/playground")) return "playground";
   if (under(p, "/characters")) return "characters";

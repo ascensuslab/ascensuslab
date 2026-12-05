@@ -53,8 +53,12 @@ export function tryOfRun(id: string, createdAt: string, params: Params): StudioT
 export const triesOfRows = (rows: readonly Row[]): StudioTry[] => rows.filter((r) => !remakeOf(r.params?.studio)).map((r) => (r.started_by ? { ...tryOfRun(r.id, r.created_at, r.params), by: r.started_by } : tryOfRun(r.id, r.created_at, r.params)));
 
 const SESSION_PATH = "params->studio->>session";
-/** the PostgREST filter for one session's runs (the first session: + the unstamped ones). Pure. */
-const sessionClause = (s: SessionFilter) => (s.earlier ? `or(${SESSION_PATH}.is.null,${SESSION_PATH}.eq.${s.id})` : `${SESSION_PATH}.eq.${s.id}`);
+/** the PostgREST filter for one session's runs (the first session: + the unstamped ones; US1: + any merged earlier ids). Pure. */
+const sessionClause = (s: SessionFilter) => {
+  const eqs = [s.id, ...(s.mergedIds ?? [])].map((id) => `${SESSION_PATH}.eq.${id}`);
+  if (s.earlier) eqs.unshift(`${SESSION_PATH}.is.null`);
+  return eqs.length > 1 ? `or(${eqs.join(",")})` : eqs[0];
+};
 
 /** a page of tries, newest first; `before` = the created_at the page starts under (null = the newest); `session` null = every session's */
 /** false once the database answered that started_by is not there (the page's life) */
@@ -106,29 +110,31 @@ export function useStudioRuns(page: TriesPage, session: SessionFilter | null | "
   const sid = filter?.id ?? null;
   const earlier = filter?.earlier ?? false;
   const cleared = filter?.cleared;
-  const key = waiting ? null : `${page}:${sid ?? "all"}:${cleared ?? ""}`;
+  const mergedKey = filter?.mergedIds?.join(",") ?? "";
+  const mergedIds = useMemo(() => (mergedKey ? mergedKey.split(",") : undefined), [mergedKey]);
+  const key = waiting ? null : `${page}:${sid ?? "all"}:${mergedKey}:${cleared ?? ""}`;
   const mineGot = got && got.key === key ? got : null;
   const read = useMemo(() => mineGot?.tries ?? [], [mineGot]);
   const loaded = !!mineGot;
   useEffect(() => {
     if (!key) return;
     let live = true;
-    selectTries(page, null, sid ? { id: sid, earlier, cleared } : null)
+    selectTries(page, null, sid ? { id: sid, earlier, cleared, mergedIds } : null)
       .then((p) => live && setGot({ key, ...p }))
       .catch(() => live && setGot({ key, tries: [], oldest: null, full: false }));
     return () => {
       live = false;
     };
-  }, [key, page, sid, earlier, cleared]);
+  }, [key, page, sid, earlier, cleared, mergedIds]);
   const older = useCallback(() => {
     if (reading || !key || !mineGot?.full || !mineGot.oldest) return;
     const from = mineGot.oldest;
     setReading(true);
-    selectTries(page, from, sid ? { id: sid, earlier, cleared } : null)
+    selectTries(page, from, sid ? { id: sid, earlier, cleared, mergedIds } : null)
       .then((p) => setGot((g) => (g && g.key === key ? { key, tries: [...g.tries, ...p.tries], oldest: p.oldest ?? from, full: p.full } : g)))
       .catch(() => {})
       .finally(() => setReading(false));
-  }, [page, reading, key, mineGot, sid, earlier, cleared]);
+  }, [page, reading, key, mineGot, sid, earlier, cleared, mergedIds]);
   /** a try sent now belongs to the session open (a run opened by its id is shown in it for this visit); `at` = now
    *  unless given (stamped here, at the press, never during render) */
   const add = useCallback((t: NewTry) => {

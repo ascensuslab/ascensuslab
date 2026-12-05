@@ -170,10 +170,10 @@ const pane = src("components/studio/play/source/SourcePane.tsx");
 eq("S Her photos marks her pictures (whose, which place)", /her: \{ id: character\.id\.toLowerCase\(\), ref: p\.ref \}/.test(pane), true);
 eq("S the character menu switches through followHer", /onPick=\{\(id\) => followHer\(/.test(play), true);
 eq("S the draft, the tools, Neon's draft and the view are kept per account", [
-  /readKept\(storeKey\(k\), who/.test(play),
+  /readKept\(UNIFIED_STORE_KEY, who/.test(play),
   /readKept\(DRAFT_KEY\(studio\), who\)/.test(src("components/studio/play/tools/useTools.ts")),
   /readKept\(DRAFT_KEY\(kind\), who\)/.test(src("components/studio/play/tools/useHelper.ts")),
-  /useKeptView\(studio, who,/.test(play),
+  /useKeptView\(VIEW_KEY, who,/.test(play),
 ], [true, true, true, true]);
 // ST1 REPIN: Trending's kept start is the Hub's query, read by the Hub's host (source/trending/TrendingSource.tsx)
 const hub = src("components/studio/play/source/trending/TrendingSource.tsx");

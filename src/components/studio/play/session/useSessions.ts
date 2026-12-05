@@ -8,8 +8,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/components/ui/feedback";
-import type { StudioKind } from "@/lib/studio/play";
-import { SESSION_WORDS, nextSessionName, setOpenSession, type SessionFilter, type StudioSession } from "@/lib/studio/session";
+import { SESSION_WORDS, nextSessionName, setOpenSession, type SessionFilter, type StudioScope, type StudioSession } from "@/lib/studio/session";
 import { readKept, writeKept } from "../keep/useKept";
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
@@ -35,7 +34,7 @@ export type Sessions = {
   remove: (id: string) => void;
 };
 
-export function useSessions(studio: StudioKind, who: string): Sessions {
+export function useSessions(studio: StudioScope, who: string): Sessions {
   const key = `studio-session:v1:${studio}`;
   const [list, setList] = useState<StudioSession[] | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -49,7 +48,7 @@ export function useSessions(studio: StudioKind, who: string): Sessions {
       .then((b) => {
         if (!live) return;
         setList(b.sessions);
-        const kept = readKept(key, who);
+        const kept = readKept(key, who) ?? (studio === "all" ? (readKept("studio-session:v1:image", who) ?? readKept("studio-session:v1:video", who)) : null);
         setOpenId(typeof kept === "string" && b.sessions.some((s) => s.id === kept) ? kept : (b.sessions.at(-1)?.id ?? null));
       })
       .catch((e: unknown) => {
@@ -77,7 +76,7 @@ export function useSessions(studio: StudioKind, who: string): Sessions {
   const add = useCallback(() => {
     if (!list) return;
     const was = open?.id ?? null;
-    const made: StudioSession = { id: crypto.randomUUID(), name: nextSessionName(list), studio, earlier: false, at: Date.now() };
+    const made: StudioSession = { id: crypto.randomUUID(), name: nextSessionName(list), studio: studio === "video" ? "video" : "image", earlier: false, at: Date.now() };
     setList((l) => [...(l ?? []), made]);
     pick(made.id);
     const save = call<{ session: StudioSession }>("/api/studio/sessions", { method: "POST", body: JSON.stringify({ studio, id: made.id, name: made.name }) })
@@ -109,7 +108,7 @@ export function useSessions(studio: StudioKind, who: string): Sessions {
     setList((l) => (l ?? []).map((s) => (s.id === id ? { ...s, cleared: Date.now() } : s)));
     toast({ kind: "ok", title: SESSION_WORDS.cleared, detail: SESSION_WORDS.clearLine });
     saved(id)
-      .then((on): Promise<unknown> | null => (on ? call<{ session: StudioSession }>("/api/studio/sessions", { method: "PATCH", body: JSON.stringify({ id, clear: true }) }) : null))
+      .then((on): Promise<unknown> | null => (on ? call<{ session: StudioSession }>("/api/studio/sessions", { method: "PATCH", body: JSON.stringify({ id, clear: true, ...(before.mergedIds?.length ? { mergedIds: before.mergedIds } : {}) }) }) : null))
       .catch((e: unknown) => {
         setList((l) => (l ?? []).map((s) => (s.id === id ? { ...s, cleared: before.cleared } : s)));
         failed("Not cleared")(e);
@@ -125,8 +124,9 @@ export function useSessions(studio: StudioKind, who: string): Sessions {
       setList(rest);
       if (open?.id === id) pick(rest[Math.min(at, rest.length - 1)].id);
       toast({ kind: "ok", title: SESSION_WORDS.gone, detail: SESSION_WORDS.goneDetail });
+      const mergedQ = gone.mergedIds?.length ? `&merged=${encodeURIComponent(gone.mergedIds.join(","))}` : "";
       saved(id)
-        .then((on): Promise<unknown> | null => (on ? call<{ deleted: boolean }>(`/api/studio/sessions?id=${encodeURIComponent(id)}`, { method: "DELETE" }) : null))
+        .then((on): Promise<unknown> | null => (on ? call<{ deleted: boolean }>(`/api/studio/sessions?id=${encodeURIComponent(id)}${mergedQ}`, { method: "DELETE" }) : null))
         .catch((e: unknown) => {
           setList((l) => (l ? [...l, gone].sort((a, b) => a.at - b.at) : l));
           failed("Not deleted")(e);
@@ -134,6 +134,9 @@ export function useSessions(studio: StudioKind, who: string): Sessions {
     },
     [list, open?.id, pick],
   );
-  const filter = useMemo<SessionFilter | null>(() => (open ? { id: open.id, earlier: open.earlier, cleared: open.cleared } : null), [open]);
+  const filter = useMemo<SessionFilter | null>(
+    () => (open ? { id: open.id, earlier: open.earlier, cleared: open.cleared, ...(open.mergedIds?.length ? { mergedIds: open.mergedIds } : {}) } : null),
+    [open],
+  );
   return { list, open, filter, pick, add, rename, clear, remove };
 }
