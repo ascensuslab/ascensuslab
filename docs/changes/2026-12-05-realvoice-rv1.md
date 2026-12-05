@@ -1,4 +1,4 @@
-# 2026-12-05 · RV1 — RealVoice in Ascensus Lab: the model's voice says a line, made real (contract for Fable; agency agent)
+# 2026-12-05 · RV1 — RealVoice in Ascensus Lab: the model's voice says a line, made real (built and pushed by the agency agent)
 
 **Ask (Adam, 2026-12-05).** Bring the agency's voice system — the one the CRM uses for voice notes and JOI audio — into Ascensus Lab,
 as **Lab's own copy** (Lab will customise it and later build voice workflows on it). Adam's words: steps 1 and 2 only, **nothing
@@ -56,8 +56,7 @@ any kept accent); (3) ffmpeg mixes it like a real phone voice note: smartphone m
   and `GET /api/voice/places` (50 askable places — the 51st catalogue entry is the phone handling). Store pluggable
   (`VOICE_STORE` local | r2; the preview runs on `.voice-store/`; R2 keeps JSON in the private bucket). ffprobe replaced by
   ffmpeg's Duration line (no `ffprobe-static`). No backup rewrite model is wired (gateway only). Ambience import =
-  `npm run voice:import-ambience` (keys `voices/ambience/…` in the store). **Not yet:** `scripts/voice-parity.mts` (waits for
-  the agency's 10 parity lines) and any real generation.
+  `npm run voice:import-ambience` (keys `voices/ambience/…` in the store). `scripts/voice-parity.mts` + `scripts/fixtures/voice-parity-lines.json` = the parity bench (`npm run voice:parity`).
 
 ## RV1b — the UI, visible to Adam only
 - **The RV gate**: server env `RV_PREVIEW_EMAILS` (Adam's Lab login). Off the list → the route answers 404 and no UI renders.
@@ -75,9 +74,33 @@ any kept accent); (3) ffmpeg mixes it like a real phone voice note: smartphone m
   `src/components/voice/`; families assigned in Lab with the kit's `assignFamilies` (the CRM's orb-families route needs a CRM
   session). The gate reaches the client as `AccountInfo.rv` (no request, no 404, for anyone else). Voice tiles wear their orb;
   "Make her say" + her lines as specified. **Not built:** Seedance "Her voice" / "Use in Seedance" — the old Studio's
-  `VoiceRow` is unmounted (OS2) and today's Video Studio takes no audio input; the button is shown off. Not yet seen in a
-  browser.
+  `VoiceRow` is unmounted (OS2) and today's Video Studio takes no audio input; the button is shown off. Seen by Adam on
+  his own Chrome (local preview, 2026-12-05).
 
 **Out of RV1.** Workflows / workflow steps, the record-yourself mode (speech-to-speech), lines longer than 1 500 characters, the
 release to the team. **Gates.** The usual (tsc, lint, goldens touched, build) + the parity gate + a walk as Adam on the live site
 and as a non-listed member (nothing visible, 404). **Migration?** Not expected.
+
+## Pushed 2026-12-05 (Adam: "on peut push de notre côté, pas besoin d'attendre l'agent de Daniel")
+- **Who built it.** The agency agent, not Fable (Adam changed his mind after the local preview). Fable's part is the env below.
+- **Parity gate: passed.** 10 lines said by the CRM and by Lab (same rewritten text, place, engine; ≈ 2 300 characters on Adam's
+  ElevenLabs), blind listening page; Adam 2026-12-05: "c'est très cohérent, c'est très similaire, c'est good". Loudness within 0.4 LU.
+- **Mixer fix** (`src/lib/voice-engine/VENDORED.md` "Lab changes"): `ffmpeg-static` is ffmpeg 6.0, which deadlocks on a
+  `-stream_loop -1` input whose `atrim` closes just before the loop point (parity line 10 froze). A looped layer is now rendered
+  apart with a finite loop count and the CRM's exact `atrim`, then mixed; ffmpeg runs in its own process group and is SIGKILLed at
+  the timeout (`src/lib/voice-engine/util/run.ts`). Same samples as before, tests added.
+- **What production shows after this push: nothing new, for anyone**, until the env is set — `RV_PREVIEW_EMAILS` is not set there,
+  so the gate is off (no UI, the voice routes answer 404). The one change live at once: `GET /api/trending/voices` refuses
+  `@clients.ascensuslab.com` accounts.
+- **FOR FABLE / DANIEL — production env (Vercel; Adam passes the three values privately, never through git or a chat):**
+  `ELEVENLABS_API_KEY` (the "Ascensus Lab" key of Adam's workspace) · `CLAUDE_GATEWAY_URL` · `CLAUDE_GATEWAY_TOKEN` (the gateway's
+  client `lab`, task `voice_spoken` only) · `RV_PREVIEW_EMAILS` (Adam's Lab login, then the team's when Adam says) · `VOICE_STORE`
+  needs no value (`r2` is the default in production). Then a redeploy.
+- **Agency side, before the first production mix:** `npm run voice:import-ambience` with `VOICE_STORE=r2` (138 takes, ≈ 66 MB,
+  additive, keys `voices/ambience/…` + the manifest `voices/ambience.json`; nothing deleted), and the gateway restarted with the
+  `lab` client.
+- **Gates:** tsc 0 · lint 0 errors · `wan:golden` 7/7 · `voice:golden` all passed · `next build` clean · the local walk as Adam
+  (Character page: her orb, the sample plays, "Make her say", the place menu; 0 console errors). No paid generation in the walk.
+  **Migration?** No.
+- **Next (asked by Adam 2026-12-05, not in this push): RV1c "Use her voice" in the Video Studio** — a character picked → a switch;
+  her line is rewritten and said by her cloned voice instead of the video model's native audio.
