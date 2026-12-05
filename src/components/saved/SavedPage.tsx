@@ -920,7 +920,7 @@ export default function SavedPage() {
           onDragStart={phone ? undefined : onDragStart}
           wrapMedia={ogWrap}
           ofm={tileFlag === "ofm" ? { now } : null}
-          mix={tileFlag === "mix" ? { now } : null}
+          mix={tileFlag === "ofm" ? null : { now }}
         />
       )}
       {ogBox.node}

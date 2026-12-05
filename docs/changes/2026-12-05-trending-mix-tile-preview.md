@@ -28,3 +28,23 @@ as EN1/OF1 noted) · `trending:store-golden` 218/218 · `trending:mirror-golden`
 before (the Studio links, not this slice). No logged-in walk on this clone (no Playwright); the markup is pinned in the golden.
 
 **Migration?** None.
+
+## MX1b (2026-12-05) · the use badge off the numbers; the mix tile is the default (validated by Adam)
+
+**Ask.** Live, `?tile=mix`: OG1's use badge « ✦ 2 » (the page's button over the media, bottom-right) covered the comments
+badge (« 💬 68 », @chloeicutiee). Then Adam validated the mix tile for everyone: the default, no flag.
+
+**Decision.** (1) No overlap, CSS only in `trending.css` (OG's `originals.css` untouched; the badge is a `<button>`, it cannot
+go inside the tile's): mix — the badge takes the bottom-right corner (7 px; phone 6) and the numbers + Done / Queued column
+moves up above it (`.og-wrap:has(>.og-uses) .tr-x-br` bottom 35 / 34): one right-aligned column, views · likes · comments ·
+Done / Queued · ✦ n. `?tile=ofm` overlapped too (the badge sat on the stacked numbers / sound line): there it goes top-right
+under the action icons (top 33, phone 38) and the top-left stack keeps 50 px clear of it. (2) Default: `TrendingPage` passes
+`mix` unless `url.ofm` or `embed` (the Studio's right side keeps EN1's tile — its narrow pane and OG2's Done by tag);
+`SavedPage` unless `tileFlag === "ofm"`. `?tile=ofm` stays a preview; `?tile=mix` is a no-op alias (still read and kept).
+A square-crop tile under ~170 px with Done / Queued AND a use badge is tight (the column reaches the top-right corner).
+
+**Gates.** `npx tsc --noEmit` 0 · `npm run lint` 0 errors (41 warnings, none new) · `trending:ui-golden` 311/312 (MX1's pages
+check repinned to the default; + « MX1b no overlap »: the offsets read as numbers from both CSS files, the badge a direct
+child of `.og-wrap` on both pages; the one failure is still (p)'s `onPaint`) · `saved:golden` 224/224 · `originals:golden`
+all · `trending:store-golden` 218/218 · `trending:mirror-golden` 102/102. `npm run build` not runnable in this worktree
+(Turbopack refuses the symlinked `node_modules`); the Action builds it.

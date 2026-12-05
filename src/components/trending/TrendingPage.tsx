@@ -1164,7 +1164,9 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
         }}
         wrapMedia={wrapMedia}
         ofm={url.ofm ? { sort: view === "library" ? url.lib.sort : url.tr.sort, now } : null}
-        mix={url.mix ? { sort: view === "library" ? url.lib.sort : url.tr.sort, now } : null}
+        // MX1b (2026-12-05, validated by Adam): the mix tile is the default; `?tile=ofm` stays a preview, `?tile=mix` a
+        // no-op alias; the Studio's right side keeps EN1's tile (its narrow pane, OG2's Done by tag bottom-left)
+        mix={url.ofm || embed ? null : { sort: view === "library" ? url.lib.sort : url.tr.sort, now }}
       />
     );
 

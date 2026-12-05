@@ -1273,7 +1273,35 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
     /^<div class="tr-cell ofm" data-id="o1">/.test(tile({ ofm: { now: NOW }, mix: { now: NOW } })), /tr-x-/.test(tile({ ofm: { now: NOW }, mix: { now: NOW } })),
     /^<div class="tr-cell sel mix" data-id="o1">/.test(tile({ mix: { now: NOW }, select: true })),
   ], [true, false, true, true, false, true]);
-  check("MX1 the pages: the grid gets mix only when on (Trending with its Sort, Saved)", [/mix=\{url\.mix \? \{ sort: /.test(pg), /mix=\{tileFlag === "mix" \? \{ now \} : null\}/.test(sv)], [true, true]);
+  // repinned 2026-12-05 (MX1b, validated by Adam): the mix tile is the default — the pages pass it unless `?tile=ofm`
+  // (`?tile=mix` a no-op alias); the Studio's right side (embed) keeps EN1's tile
+  check("MX1b the pages: the grid gets mix by default — not under ofm, not in the Studio (Trending with its Sort, Saved)", [/mix=\{url\.ofm \|\| embed \? null : \{ sort: /.test(pg), /mix=\{tileFlag === "ofm" \? null : \{ now \}\}/.test(sv), /mix=\{url\.mix/.test(pg), /tileFlag === "mix"/.test(sv)], [true, true, false, false]);
+  // MX1b (Adam saw « ✦ 2 » over « 💬 68 »): OG1's use badge never covers a number. The badge is the page's button beside the
+  // media (.og-wrap > .og-uses, both pages); its height from originals.css; the offsets from trending.css, read as numbers.
+  const ogCss = readFileSync("src/components/originals/originals.css", "utf8");
+  const tc = readFileSync("src/components/trending/trending.css", "utf8");
+  const px = (css: string, sel: string, prop: string): number | null => {
+    const at = css.indexOf(`${sel}{`);
+    if (at < 0) return null;
+    const body = css.slice(at + sel.length + 1, css.indexOf("}", at));
+    const m = body.match(new RegExp(`(?:^|;)${prop}:(-?[\\d.]+)px`));
+    return m ? Number(m[1]) : null;
+  };
+  const badgeH = px(ogCss, ".og-uses,.tr-root .og-uses", "height")!;
+  const icH = px(tc, ".tr-o-ic", "height")!;
+  const mixUse = px(tc, ".tr-cell.mix .og-wrap .og-uses", "bottom")!;
+  const mixCol = px(tc, ".tr-cell.mix .og-wrap:has(>.og-uses) .tr-x-br", "bottom")!;
+  const mixUseP = px(tc, "  .tr-grid.phone .tr-cell.mix .og-wrap .og-uses", "bottom")!;
+  const mixColP = px(tc, "  .tr-grid.phone .tr-cell.mix .og-wrap:has(>.og-uses) .tr-x-br", "bottom")!;
+  const ofmTop = px(tc, ".tr-cell.ofm .og-wrap .og-uses", "top")!;
+  const ofmTopP = px(tc, "@media (max-width:700px){.tr-cell.ofm .og-wrap .og-uses", "top")!;
+  const ofmTl = px(tc, ".tr-cell.ofm .og-wrap:has(>.og-uses) .tr-o-tl", "right")!;
+  const ofmUseR = px(tc, ".tr-cell.ofm .og-wrap .og-uses", "right")!;
+  check("MX1b no overlap: mix — the badge in the corner, the numbers column above it (desktop, phone); ofm — the badge under the actions (desktop 24 high, phone 28), the top-left stack clear of it; the badge a direct child of .og-wrap on both pages", [
+    mixCol >= mixUse + badgeH + 4, mixColP >= mixUseP + badgeH + 4, /\.tr-cell\.ofm \.og-wrap \.og-uses\{[^}]*bottom:auto/.test(tc),
+    ofmTop >= 5 + icH + 4, ofmTopP >= 5 + 28 + 4, ofmTl >= ofmUseR + 36 + 6,
+    /<div className="og-wrap">\s*\{embed \? embed\.wrap\(p\.item, p\.slide, media, selOn\) : media\}[\s\S]{0,200}<UsesBadge /.test(pg), /<div className="og-wrap">\s*\{media\}\s*<UsesBadge /.test(sv),
+  ], [true, true, true, true, true, true, true, true]);
 }
 
 // ── LT1 (2026-11-04, Daniel: "rename the trending to 'Trending Hub'"): the page's NAME, wherever a user reads it ──

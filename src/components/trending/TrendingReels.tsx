@@ -47,6 +47,9 @@
 // under the media) without the small numbers line under it; OF1's stacked views / likes / comments bottom-right (above
 // Done / Queued), and OF1's "↗ 661x" (Best engagement → the rate) top-left under the region row, our character's chip
 // under it. Hover play, the hover box, Select, hold, paint, Saved's drag and the lightbox as EN1.
+// MX1b (2026-12-05, validated by Adam): the mix tile is the DEFAULT on Trending, a profile's Reels / Posts and Saved (the
+// pages pass `mix` unless `?tile=ofm`; the Studio's right side keeps EN1's). OG1's use badge (✦ n, the page's button over
+// the media's box) never covers a number: under the mix column (trending.css), under the OFM actions top-right.
 
 import { useRef, useState, type ReactNode } from "react";
 import VideoStill from "@/components/ui/VideoStill";
@@ -134,7 +137,7 @@ export type TileProps = {
   wrapMedia?: WrapMedia;
   /** the OFM tile preview (`?tile=ofm`); absent = the tile as it is */
   ofm?: OfmView | null;
-  /** the mix tile preview (`?tile=mix`): EN1's tile, OF1's numbers and ↗ on the media; ignored under `ofm` */
+  /** the mix tile (the default since MX1b; the pages pass it unless `?tile=ofm`): EN1's tile, OF1's numbers and ↗ on the media; ignored under `ofm` */
   mix?: OfmView | null;
 };
 /** ST1: a tile's media (its <button>) wrapped by the host, by the tile's id */
@@ -595,7 +598,7 @@ export default function TrendingReels({ rows, cols, shape, phone, openKey, libra
   wrapMedia?: WrapMedia;
   /** the OFM tile preview (`?tile=ofm`); null = the tiles as they are */
   ofm?: OfmView | null;
-  /** the mix tile preview (`?tile=mix`); null = the tiles as they are */
+  /** the mix tile (the default since MX1b); null = EN1's tiles (the Studio's right side) */
   mix?: OfmView | null;
 }) {
   // the paint — over this grid's tiles Select may pick (the tile's own rule: `pick`, else not a carousel)

@@ -868,3 +868,6 @@ the day it was added. `docs/changes/2026-12-05-trending-ofm-tile-preview.md`.
 length, network glyph, @handle + Open original under the media) minus the numbers line under it; OF1's stacked views ·
 likes · comments bottom-right on the media (Done / Queued under them) and OF1's « ↗ 661x » top-left under the region row
 (Best engagement → the rate; none → nothing), our character's chip under it. `docs/changes/2026-12-05-trending-mix-tile-preview.md`.
+**MX1b (2026-12-05, validated by Adam): the mix tile is the default** (Trending, a profile's Reels / Posts, Saved; not the
+Studio's right side) — `?tile=ofm` stays a preview, `?tile=mix` a no-op alias. OG1's ✦ use badge: on the mix tile the corner
+under the numbers column (the column moves up), on the OFM tile top-right under the icons — never over a number.

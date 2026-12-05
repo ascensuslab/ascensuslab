@@ -502,6 +502,11 @@
   .tr-o-ic{width:28px;height:28px}
   .tr-o-acts.pk{right:5px}
 }
+/* MX1b: on the OFM tile the use badge (✦ n) leaves the bottom-right numbers for the top-right, under the actions (5 + 24 + 4;
+   the phone's 28 high → 38); the top-left stack (chip, Done / Queued, Saved's tag) keeps clear of it */
+.tr-cell.ofm .og-wrap .og-uses{top:33px;right:5px;bottom:auto}
+.tr-cell.ofm .og-wrap:has(>.og-uses) .tr-o-tl{right:50px}
+@media (max-width:700px){.tr-cell.ofm .og-wrap .og-uses{top:38px}}
 
 /* ── The mix preview (`?tile=mix`, MX1 2026-12-05 — Adam: EN1's tile with OF1's numbers): EN1's tile as it is (region +
    who added it top-left, the length top-right, the network glyph bottom-left, the @handle + Open original under the
@@ -520,9 +525,16 @@
 .tr-cell.sel .tr-x-tl.solo{left:34px}
 @media (hover:hover){.tr-tile:hover>.tr-chk.hov~.tr-x-tl.solo{left:34px}}
 .tr-tile:focus-visible>.tr-chk.hov~.tr-x-tl.solo{left:34px}
+/* MX1b (2026-12-05 — Adam saw « ✦ 2 » over « 💬 68 »): OG1's use badge (the page's button beside the media, .og-wrap >
+   .og-uses) takes the bottom-right corner and the numbers + Done / Queued column moves up above it (7 + the badge's 24 +
+   4): one right-aligned column — views, likes, comments, Done / Queued, ✦ n — never over each other */
+.tr-cell.mix .og-wrap .og-uses{right:7px;bottom:7px}
+.tr-cell.mix .og-wrap:has(>.og-uses) .tr-x-br{bottom:35px}
 @media (max-width:700px){
   .tr-grid.phone .tr-x-tl{left:5px;right:5px;top:32px}
   .tr-grid.phone .tr-x-tl.solo{top:6px}
   .tr-grid.phone .tr-x-br{right:6px;bottom:6px}
   .tr-grid.phone .tr-cell.sel .tr-x-tl.solo{left:36px}
+  .tr-grid.phone .tr-cell.mix .og-wrap .og-uses{right:6px;bottom:6px}
+  .tr-grid.phone .tr-cell.mix .og-wrap:has(>.og-uses) .tr-x-br{bottom:34px}
 }
