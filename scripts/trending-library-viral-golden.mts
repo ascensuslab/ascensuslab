@@ -1,6 +1,7 @@
 // Library multiplier golden (LV1, 2026-12-05 — src/lib/trending/libraryViral.ts): a followed profile's reel gets the
 // CRM's library rule — views ÷ the median of the 12 mature reels posted just before it (≥ 4), else the current baseline.
 // Offline, pure.                                    npm run trending:library-viral-golden   (exit 0 = all passed)
+import type { TrendingItem } from "@/lib/trending/types";
 import { currentBaseline, libraryMultipliers, median, needsCurrent, sampleOfItem, sampleOfRow, withLibraryViral, type ReelSample } from "@/lib/trending/libraryViral";
 
 let fail = 0;
@@ -62,16 +63,16 @@ eq("needsCurrent — no views never needs it", needsCurrent(nv, [], NOW), false)
 eq("sampleOfRow — the stats column (json path)", sampleOfRow({ id: "a", agency_created_at: at(1), stats: { views: 12, posted_at: at(2) } }), { id: "a", views: 12, postedAt: at(2) });
 eq("sampleOfRow — the whole raw; no posted_at → agency_created_at", sampleOfRow({ id: "b", agency_created_at: at(1), raw: { stats: { views: "7" } } }), { id: "b", views: 7, postedAt: at(1) });
 eq("sampleOfRow — no stats → no views", sampleOfRow({ id: "c", agency_created_at: null }), { id: "c", views: null, postedAt: null });
-const st = (views: number | null, extra: object = {}) => ({ views, likes: 1, comments: null, shares: null, saves: null, followers: null, posted_at: at(2), engagement_rate: null, measured_at: null, ...extra });
+const st = (views: number | null, extra: object = {}): NonNullable<TrendingItem["stats"]> => ({ views, likes: 1, comments: null, shares: null, saves: null, followers: null, posted_at: at(2), engagement_rate: null, measured_at: null, ...extra });
 eq("sampleOfItem", sampleOfItem({ id: "i", stats: st(40), created_at: at(9) }), { id: "i", views: 40, postedAt: at(2) });
 
 // withLibraryViral: a reel without one gets it; the mirror's is kept; a post untouched; nothing dropped
-const items = [
-  { id: "r0", type: "reel" as const, stats: st(1000) },
-  { id: "k", type: "reel" as const, stats: st(5, { viral_multiplier: 52.7 }) },
-  { id: "p", type: "carousel" as const, stats: st(9) },
-  { id: "nv", type: "reel" as const, stats: st(null) },
-  { id: "ns", type: "reel" as const, stats: null },
+const items: Pick<TrendingItem, "id" | "type" | "stats">[] = [
+  { id: "r0", type: "reel", stats: st(1000) },
+  { id: "k", type: "reel", stats: st(5, { viral_multiplier: 52.7 }) },
+  { id: "p", type: "carousel", stats: st(9) },
+  { id: "nv", type: "reel", stats: st(null) },
+  { id: "ns", type: "reel" },
 ];
 const mm = new Map<string, number | null>([["r0", 1.5], ["k", 0.1], ["p", 3], ["nv", null]]);
 const out = withLibraryViral(items, mm);
