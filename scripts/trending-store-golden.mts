@@ -28,6 +28,8 @@ import {
   itemColumns,
   ITEM_STATE_COLS,
   markDeleted,
+  mediaUrls,
+  mergeStats,
   planItem,
   planHighlight,
   setStoreDeps,
@@ -40,7 +42,7 @@ import { chooseMedia, decodeCursor, encodeCursor, highlightOut, itemOut, keysetF
 import { handleWebhook, type WebhookWriter } from "@/lib/trending/webhook";
 import { DUE_FILTER, queueCopies } from "@/lib/trending/reconcile";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { TrendingHighlight, TrendingItem } from "@/lib/trending/types";
+import type { TrendingHighlight, TrendingItem, TrendingMedia } from "@/lib/trending/types";
 
 let pass = 0;
 let fail = 0;
@@ -167,7 +169,15 @@ const stateOf = (item: TrendingItem, raw: unknown, over: Partial<ItemState> = {}
   check("b: newer, media changed → pending, attempts 0, error cleared", [p3.kind, p3.kind === "update" && p3.row.copy_status, p3.kind === "update" && p3.row.copy_attempts, p3.kind === "update" && p3.row.copy_error, p3.kind === "update" && p3.mediaChanged], ["update", "pending", 0, null, true]);
   const newerEmpty = readItem({ ...rawEmpty, id: rawTrend.id, updated_at: "2026-10-13T12:00:00.000Z" }, undefined, { keepEmpty: true })!;
   const p4 = planItem(prev, newerEmpty, { ...rawEmpty, id: rawTrend.id }, {}, NOW);
-  check("b: newer with media [] → skipped (files kept: not in the patch)", [p4.kind === "update" && p4.row.copy_status, p4.kind === "update" && "files" in p4.row], ["skipped", false]);
+  // KP1 (Adam, 2026-12-05): deleted / private on its network → the media we hold stay (media, media_count, raw.media),
+  // the copy stands as it was; the reason is recorded
+  check("b/KP1: newer with media [] → the held media KEPT (media_count, raw.media), copy as it was, files untouched, reason recorded", [
+    p4.kind, p4.kind === "update" && p4.row.media_count, p4.kind === "update" && mediaUrls(p4.row.media), p4.kind === "update" && mediaUrls((p4.row.raw as { media: TrendingMedia[] }).media),
+    p4.kind === "update" && p4.row.copy_status, p4.kind === "update" && "files" in p4.row, p4.kind === "update" && p4.row.unavailable_reason, p4.kind === "update" && p4.row.deleted_at,
+  ], ["update", 1, mediaUrls(trend.media), mediaUrls(trend.media), "done", false, "deleted by the author", null]);
+  check("b/KP1: …and the reader still answers it with its media (stored.ts itemOut reads raw)", p4.kind === "update" && readItem(p4.row.raw, undefined, { keepEmpty: true })?.media.length, 1);
+  const p4b = planItem(prev, newerSame, "not an object", {}, NOW);
+  check("b/KP1: a raw that is not an object never replaces the stored raw (no `raw` in the patch)", [p4b.kind, p4b.kind === "update" && "raw" in p4b.row], ["update", false]);
   const p5 = planItem({ ...prev, copy_status: "skipped", media: trend.media }, newerSame, rawTrend, {}, NOW);
   check("b: a skipped row whose files are back → pending", p5.kind === "update" && p5.row.copy_status, "pending");
   const p6 = planItem({ ...prev, deleted_at: "2026-10-12T00:00:00.000Z" }, newerSame, rawTrend, {}, NOW);
@@ -497,14 +507,17 @@ function fakeAdmin(tables: Record<string, Row[]>, pk: Record<string, string[]>, 
   await upsertItems(f.admin, [{ item: newer, raw: rawTrend }], {}, NOW);
   check("g: listed again → alive", f.tables.trending_items[0].deleted_at, null);
 
-  // the highlights: a re-scrape (new files) → pending; one gone from the answer → removed_at
+  // the highlights: a re-scrape (new files) → pending; one gone from the answer → KEPT visible (KP1)
   const fh = fakeAdmin({ trending_highlights: [] }, {});
   const hl = (id: string, url: string, at: string): TrendingHighlight => ({ id, title: "Highlights", cover_url: null, original_url: "", scraped_at: at, scraped_by: "bot", media: [{ kind: "video", url, poster_url: null, duration_seconds: 3, taken_at: null, content_type: "video/mp4" }] });
   const w1 = await upsertHighlights(fh.admin, { handle: "coral.sharon", network: "instagram" }, [hl("highlight:instagram:1", `${AG}/h/1.mp4`, "2026-10-03T05:00:00.000Z"), hl("highlight:instagram:2", `${AG}/h/2.mp4`, "2026-10-03T05:00:00.000Z")], NOW);
   check("g: highlights → 2 new, both pending", [w1.new, w1.pending], [2, ["highlight:instagram:1", "highlight:instagram:2"]]);
   fh.tables.trending_highlights.forEach((r) => (r.copy_status = "done"));
   const w2 = await upsertHighlights(fh.admin, { handle: "coral.sharon", network: "instagram" }, [hl("highlight:instagram:1", `${AG}/h/1-new.mp4`, "2026-10-04T05:00:00.000Z")], NOW);
-  check("g: a re-scrape → pending; the one gone → removed", [w2.changed, w2.pending, w2.removed, fh.tables.trending_highlights.map((r) => [r.id, r.copy_status, r.removed_at])], [1, ["highlight:instagram:1"], 1, [["highlight:instagram:1", "pending", null], ["highlight:instagram:2", "done", NOW]]]);
+  check("g/KP1: a re-scrape → pending; the one gone from the answer → counted, KEPT visible (no removed_at)", [w2.changed, w2.pending, w2.unlisted, fh.tables.trending_highlights.map((r) => [r.id, r.copy_status, r.removed_at])], [1, ["highlight:instagram:1"], 1, [["highlight:instagram:1", "pending", null], ["highlight:instagram:2", "done", null]]]);
+  const emptyHl = { ...hl("highlight:instagram:1", `${AG}/h/1-new.mp4`, "2026-10-05T05:00:00.000Z"), media: [] };
+  const w3 = await upsertHighlights(fh.admin, { handle: "coral.sharon", network: "instagram" }, [emptyHl], NOW);
+  check("g/KP1: a re-scrape with NO media (stories expired) → the media we hold kept, no change, copy as it was", [w3.changed, (fh.tables.trending_highlights.find((r) => r.id === "highlight:instagram:1")?.media as { url: string }[]).map((m) => m.url)], [0, [`${AG}/h/1-new.mp4`]]);
   const ph = planHighlight({ id: "h", handle: "a", network: "instagram", media: hl("h", `${AG}/x.mp4`, NOW).media, cover_url: `${AG}/c1.jpg`, scraped_at: NOW, copy_status: "done", copy_attempts: 0, removed_at: null }, { ...hl("h", `${AG}/x.mp4`, NOW), cover_url: `${AG}/c2.jpg` }, { handle: "a", network: "instagram" }, 0, NOW);
   check("g: the same stories, a new cover → the copy stands, the cover copy is reset", [ph.copy_status, "cover_key" in ph && ph.cover_key], ["done", null]);
 
@@ -1096,6 +1109,21 @@ section("(l) engagement (EN1, 2026-12-05): the CRM's `stats` read, kept in raw, 
     readStats({ ...ST, viral_multiplier: 661.4, author_median_views: 1966.6, sound: "  Original audio " }),
     readStats({ ...ST, viral_multiplier: -2, author_median_views: "x", sound: "" }),
   ], [{ ...ST, viral_multiplier: 661.4, author_median_views: 1967, sound: "Original audio" }, ST]);
+
+  // KP1 (Adam, 2026-12-05): a newer version's null / missing numbers never erase the last known ones
+  check("l/KP1: mergeStats — a null / missing stat keeps the held one; a real new one wins; no stats at all keeps everything", [
+    mergeStats(ST, { ...ST, views: null, likes: 10_000, saves: undefined }),
+    mergeStats(ST, undefined),
+    mergeStats(ST, null),
+    mergeStats(null, { views: 1 }),
+  ], [{ ...ST, likes: 10_000 }, ST, ST, { views: 1 }]);
+  const blanked = readItem({ ...rawTrend, stats: { views: null, likes: null, comments: null, shares: null, saves: null, followers: null, posted_at: null, engagement_rate: null, measured_at: null } })!;
+  check("l/KP1: planItem — every stat null on the same stamp → seen (nothing erased)", planItem(prev, blanked, { ...rawTrend, stats: blanked.stats }, {}, NOW).kind, "seen");
+  const newer = readItem({ ...rawTrend, updated_at: "2026-10-13T12:00:00.000Z", status: "done" })!;
+  const noStats = planItem(prev, newer, { ...rawTrend, updated_at: "2026-10-13T12:00:00.000Z", status: "done" }, {}, NOW);
+  check("l/KP1: planItem — a newer version WITHOUT stats → update, raw keeps the held stats", [noStats.kind, noStats.kind === "update" && (noStats.row.raw as { stats?: unknown }).stats], ["update", ST]);
+  const partial = planItem(prev, newer, { ...rawTrend, updated_at: "2026-10-13T12:00:00.000Z", status: "done", stats: { ...ST, views: null, measured_at: "2026-12-05T11:00:00Z" } }, {}, NOW);
+  check("l/KP1: planItem — a newer version with views null → the held views kept, the rest taken", partial.kind === "update" && (partial.row.raw as { stats?: unknown }).stats, { ...ST, measured_at: "2026-12-05T11:00:00Z" });
 }
 
 console.log(fail ? `${pass}/${pass + fail} OK — ${fail} FAILED` : `${pass}/${pass} OK`);

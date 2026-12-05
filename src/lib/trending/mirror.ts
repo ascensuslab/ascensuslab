@@ -2,8 +2,11 @@
 // every hour (trending-mirror-hourly, at :17): our store becomes an exact, self-healing, READ-ONLY mirror of the agency's
 // Trend Hub. The agency's contract: GET /api/v1/sync lists everything that exists, with an etag per object — "id missing
 // or etag different → refetch and overwrite; id on your side but not in the list → delete on your side; a profile whose
-// etag changed → refetch its library and REPLACE it; compare etags, never dates". Ours: every deletion is SOFT —
-// deleted_at / removed_at; the rows and the files stay (originals are sacred).
+// etag changed → refetch its library and REPLACE it; compare etags, never dates". Ours, since KP1
+// (Adam, 2026-12-05: "content we collected never disappears from our gallery by itself"): NOTHING is hidden because the
+// agency stopped listing it — a trend, a library item, a highlight or a profile no longer listed stays visible with its
+// last media and stats (counted in the logs; seen_at = its last sighting). Only the webhook's item.deleted /
+// profile.deleted (fired by the CRM for a user's deletion) hide a row — soft; the rows and the files stay.
 //   a. GET /api/v1/sync. No generated_at, or one of the four lists missing → ABORT: the sync row says so, nothing else is
 //      written.
 //   b. trends: every listed id we lack, hold under no / another etag, hold deleted, or hold as a library row → read from
@@ -12,17 +15,17 @@
 //      that now equals ours = unchanged, not written). Only the ids the pages lack and the rechecks (below) go to
 //      GET /api/v1/trending/{id} — slow (≈ 20 s, past agency.ts' 15 s timeout), hence the list first — at most PER_ID_MAX
 //      a run, PER_ID_CONCURRENCY at a time; the rest DEFERRED to the next hour (counted, named in the cursor).
-//      The step stops issuing requests after TREND_BUDGET_MS. Ours not listed (source <> 'profile', live) → deleted_at;
-//      one that also sits in a profile's library (profile_handle) is refetched instead — a 404 deletes it, a library answer
+//      The step stops issuing requests after TREND_BUDGET_MS. Ours not listed (source <> 'profile', live) → KEPT (KP1);
+//      one that also sits in a profile's library (profile_handle) is refetched instead — a 404 keeps it, a library answer
 //      moves it back to its library. A refetch that fails (or is deferred, or a list page that fails) is recorded and the
 //      row left as it is: nothing is ever deleted because a fetch failed.
 //   c. profiles: one GET /api/v1/profiles → store.planProfiles (every field + etag + raw; the library dirty rule —
-//      store.libraryDirty; a profile neither /sync nor /profiles lists is removed, cascaded: library deleted_at,
-//      highlights removed_at).
+//      store.libraryDirty; a profile neither /sync nor /profiles lists is KEPT visible with its library and
+//      highlights — KP1; counted).
 //   d. libraries: ≤ LIBRARIES_PER_RUN dirty profiles, the oldest mark first, none started after LIBRARY_BUDGET_MS —
 //      /reels and /posts to the end and /highlights through the daily walk's own code (reconcile.ts walkLibrary /
-//      refreshHighlights), with REPLACEMENT: the library's items this refresh did not see → deleted_at (deleteUnseenLibrary),
-//      the highlights no longer listed → removed_at; success → library_dirty_at null; a failure leaves it dirty (the next
+//      refreshHighlights), the library's items this refresh did not see and the highlights no longer listed are
+//      KEPT visible (KP1 — countUnseenLibrary counts them); success → library_dirty_at null; a failure leaves it dirty (the next
 //      hour tries again).
 //   e. account types: one GET /api/v1/account-types → accountTypes.planAccountTypes / writeAccountTypes (etag; soft
 //      removal).
@@ -59,7 +62,7 @@ import {
   type ProfileState,
 } from "@/lib/trending/store";
 import { ACCOUNT_TYPES_PATH, planAccountTypes, readAccountTypeRows, readAccountTypes, writeAccountTypes } from "@/lib/trending/accountTypes";
-import { deleteUnseenLibrary, readPage, refreshHighlights, walkLibrary } from "@/lib/trending/reconcile";
+import { countUnseenLibrary, readPage, refreshHighlights, walkLibrary } from "@/lib/trending/reconcile";
 import { ringTrendingLive } from "@/lib/trending/live";
 import type { TrendingItem, TrendingProfile } from "@/lib/trending/types";
 
@@ -152,9 +155,11 @@ export type FetchReason = "new" | "no etag" | "etag" | "deleted" | "library" | "
 export type TrendsPlan = {
   /** the listed ids to refetch, and why */
   fetch: { id: string; why: FetchReason }[];
-  /** ours not listed → deleted_at (empty under the guard) */
-  delete: string[];
-  /** ours not listed that also sit in a library (profile_handle) → refetched first: a 404 deletes, a library answer moves it */
+  /** ours not listed — KEPT visible (KP1, Adam 2026-12-05: content we collected never disappears by itself; only the
+   *  CRM's item.deleted — a user's deletion — hides a trend). Counted, never written. Empty under the guard. */
+  unlisted: string[];
+  /** ours not listed that also sit in a library (profile_handle) → refetched first: a library answer moves it back; a 404
+   *  keeps it as it is (KP1) */
   recheck: string[];
   listed: number;
   live: number;
@@ -188,7 +193,7 @@ export function planTrends(listed: readonly SyncEntry[], ours: ReadonlyMap<strin
   const guard = gone.length > 0 && (ids.size === 0 || guardBlocks(ids.size, live.length)) ? guardWords("trends", ids.size, live.length) : null;
   return {
     fetch,
-    delete: guard ? [] : gone.filter((r) => !r.profile_handle).map((r) => r.id),
+    unlisted: guard ? [] : gone.filter((r) => !r.profile_handle).map((r) => r.id),
     recheck: guard ? [] : gone.filter((r) => r.profile_handle).map((r) => r.id),
     listed: ids.size,
     live: live.length,
@@ -295,7 +300,8 @@ export type MirrorResult = {
     /** the fetch list by reason ("299 no etag") */
     fetch_why: string;
     recheck: number;
-    to_delete: number;
+    /** ours the agency no longer lists (kept visible — KP1) */
+    unlisted: number;
     /** the list's pages read; the fetch ids found there; the per-id GETs issued; the ids left to the next hour */
     pages: number;
     found_in_list: number;
@@ -309,7 +315,8 @@ export type MirrorResult = {
     changed: number;
     unchanged: number;
     failed: number;
-    deleted: number;
+    /** ours no longer listed (+ the rechecks answered 404): KEPT visible, nothing written (KP1) */
+    unlisted_kept: number;
     guard: string | null;
   } | null;
   profiles: {
@@ -319,10 +326,8 @@ export type MirrorResult = {
     changed: number;
     first_etag: number;
     dirty: number;
-    to_remove: number;
-    removed: number;
-    library_items_deleted: number;
-    highlights_removed: number;
+    /** live profiles neither /sync nor /profiles lists — KEPT visible with their library and highlights (KP1) */
+    unlisted: number;
     /** the sync payload carries library_etag (the dirty rule switched to it) */
     library_etag: boolean;
     guard: string | null;
@@ -336,8 +341,10 @@ export type MirrorResult = {
     failed: number;
     items_new: number;
     items_changed: number;
-    items_deleted: number;
-    highlights_removed: number;
+    /** library items a refresh to the end no longer saw — KEPT visible (KP1) */
+    items_unseen_kept: number;
+    /** highlights the answer no longer lists — KEPT visible (KP1) */
+    highlights_unlisted_kept: number;
   } | null;
   account_types: { listed: number; sync_listed: number; new: number; changed: number; revived: number; to_remove: number; removed: number; skipped: number; guard: string | null } | null;
   model_briefs: { listed: number; sync_listed: number; new: number; changed: number; revived: number; to_delete: number; deleted: number; skipped: number; guard: string | null } | null;
@@ -452,7 +459,7 @@ export async function mirror(admin: SupabaseClient, opts: MirrorOptions = {}, de
       fetch: plan.fetch.length,
       fetch_why: reasons(plan.fetch),
       recheck: plan.recheck.length,
-      to_delete: plan.delete.length,
+      unlisted: plan.unlisted.length,
       pages: 0,
       found_in_list: 0,
       per_id: 0,
@@ -464,7 +471,7 @@ export async function mirror(admin: SupabaseClient, opts: MirrorOptions = {}, de
       changed: 0,
       unchanged: 0,
       failed: 0,
-      deleted: 0,
+      unlisted_kept: 0,
       guard: plan.guard,
     };
     res.trends = t;
@@ -525,10 +532,11 @@ export async function mirror(admin: SupabaseClient, opts: MirrorOptions = {}, de
       if (failures.length) res.errors.push(`trends: ${failures.join("; ")}`);
       d.log(
         `${tag}: trends ${t.listed} listed · ${t.live} live here · ${t.fetch} to fetch${t.fetch ? ` (${t.fetch_why})` : ""} — ${t.found_in_list} in the list (${t.pages} pages), ` +
-          `${t.per_id} by id, ${t.deferred} deferred · ${t.to_delete} to delete${t.recheck ? ` · ${t.recheck} to recheck (also in a library)` : ""}${plan.guard ? ` — ${plan.guard}` : ""}`,
+          `${t.per_id} by id, ${t.deferred} deferred · ${t.unlisted} no longer listed (kept)${t.recheck ? ` · ${t.recheck} to recheck (also in a library)` : ""}${plan.guard ? ` — ${plan.guard}` : ""}`,
       );
     } else {
-      const toDelete = [...plan.delete];
+      // KP1: what the agency no longer lists stays visible — counted, never hidden
+      const unlisted = [...plan.unlisted];
       // the list's items, in batches (a trend's copy is eager; a created trend rings)
       for (const part of chunks(write, 100)) {
         for (const group of [part.filter((e) => inTrendingTab(e.item)), part.filter((e) => !inTrendingTab(e.item))]) {
@@ -560,8 +568,8 @@ export async function mirror(admin: SupabaseClient, opts: MirrorOptions = {}, de
           const data = await d.get(`/api/v1/trending/${encodeURIComponent(job.id)}`);
           if (data === null) {
             // a listed id the agency no longer answers: recorded, left as is (never deleted because a fetch failed) — a
-            // recheck's 404 is the answer we asked for: gone
-            if (job.recheck) toDelete.push(job.id);
+            // recheck's 404: no longer in the agency's catalogue, KEPT visible as it is (KP1)
+            if (job.recheck) unlisted.push(job.id);
             else {
               t.failed++;
               failures.push(`${job.id}: 404`);
@@ -595,15 +603,10 @@ export async function mirror(admin: SupabaseClient, opts: MirrorOptions = {}, de
       t.deferred_ids = deferred.slice(0, 10);
       t.deferred_why = deferredWhy || null;
       if (failures.length) res.errors.push(`trends: ${t.failed ? `${t.failed} refetches failed · ` : ""}${failures.slice(0, 10).join("; ")}`);
-      const now = iso();
-      for (const part of chunks(toDelete, 200)) {
-        const { data, error } = await admin.from("trending_items").update({ deleted_at: now }).in("id", part).is("deleted_at", null).neq("source", "profile").select("id");
-        if (error) throw dbError(error, "trends delete");
-        t.deleted += data?.length ?? 0;
-      }
+      t.unlisted_kept = new Set(unlisted).size;
       d.log(
         `${tag}: trends ${t.listed} listed · ${t.fetched} fetched (${t.found_in_list} from the list's ${t.pages} pages, ${t.per_id} by id) · ${t.new} new · ${t.changed} changed · ` +
-          `${t.deleted} deleted · ${t.failed} failed · ${t.deferred} deferred${plan.guard ? ` — ${plan.guard}` : ""}`,
+          `${t.unlisted_kept} no longer listed (kept visible) · ${t.failed} failed · ${t.deferred} deferred${plan.guard ? ` — ${plan.guard}` : ""}`,
       );
     }
   } catch (e) {
@@ -643,22 +646,16 @@ export async function mirror(admin: SupabaseClient, opts: MirrorOptions = {}, de
       changed: plan.changed,
       first_etag: plan.first_etag,
       dirty: plan.dirty,
-      to_remove: plan.remove.length,
-      removed: 0,
-      library_items_deleted: 0,
-      highlights_removed: 0,
+      unlisted: plan.unlisted.length,
       library_etag: libraryEtag,
       guard: plan.guard,
     };
     res.profiles = p;
     if (plan.guard) res.errors.push(plan.guard);
-    if (!dry) {
-      const done = await writeProfiles(admin, plan, nowIso);
-      Object.assign(p, { removed: done.profiles, library_items_deleted: done.items, highlights_removed: done.highlights });
-    }
+    if (!dry) await writeProfiles(admin, plan);
     d.log(
       `${tag}: profiles ${p.listed} listed (${p.sync_listed} in /sync) · ${p.new} new · ${p.changed} changed · ${p.first_etag} first etag · ${p.dirty} ${dry ? "to mark dirty" : "marked dirty"} · ` +
-        (dry ? `${p.to_remove} to remove` : `${p.removed} removed (${p.library_items_deleted} library items, ${p.highlights_removed} highlights hidden)`) +
+        `${p.unlisted} no longer listed (kept visible)` +
         `${libraryEtag ? " · library_etag decides" : ""}${plan.guard ? ` — ${plan.guard}` : ""}`,
     );
   } catch (e) {
@@ -694,8 +691,8 @@ export async function mirror(admin: SupabaseClient, opts: MirrorOptions = {}, de
       failed: 0,
       items_new: 0,
       items_changed: 0,
-      items_deleted: 0,
-      highlights_removed: 0,
+      items_unseen_kept: 0,
+      highlights_unlisted_kept: 0,
     };
     res.libraries = l;
     if (dry) {
@@ -727,7 +724,7 @@ export async function mirror(admin: SupabaseClient, opts: MirrorOptions = {}, de
             const h = await refreshHighlights(admin, q, d.get, iso());
             if (!h) failed = "highlights: the agency answered 404";
             else {
-              l.highlights_removed += h.removed;
+              l.highlights_unlisted_kept += h.unlisted;
               pendingHighlights.push(...h.pending);
             }
           }
@@ -736,8 +733,8 @@ export async function mirror(admin: SupabaseClient, opts: MirrorOptions = {}, de
             res.errors.push(`@${q.handle} library: ${failed} — left dirty`);
             continue;
           }
-          // REPLACEMENT: what this refresh did not see is no longer in the library (soft)
-          for (const lib of ["reels", "posts"] as const) l.items_deleted += await deleteUnseenLibrary(admin, q, lib, startIso, iso());
+          // KP1: what this refresh did not see stays in the library, visible — counted only (seen_at = its last sighting)
+          for (const lib of ["reels", "posts"] as const) l.items_unseen_kept += await countUnseenLibrary(admin, q, lib, startIso);
           // clean — unless a writer marked it again during the refresh (a newer mark stays)
           const { error } = await admin.from("trending_profiles").update({ library_dirty_at: null }).eq("handle", q.handle).eq("network", q.network).lte("library_dirty_at", startIso);
           if (error) throw dbError(error, "dirty clear");
@@ -748,7 +745,7 @@ export async function mirror(admin: SupabaseClient, opts: MirrorOptions = {}, de
         }
       }
       d.log(
-        `${tag}: libraries ${l.dirty} dirty · ${l.refreshed} refreshed · ${l.failed} failed · ${l.items_new} new · ${l.items_changed} changed · ${l.items_deleted} deleted · ${l.highlights_removed} highlights removed`,
+        `${tag}: libraries ${l.dirty} dirty · ${l.refreshed} refreshed · ${l.failed} failed · ${l.items_new} new · ${l.items_changed} changed · ${l.items_unseen_kept} no longer seen (kept) · ${l.highlights_unlisted_kept} highlights no longer listed (kept)`,
       );
     }
   } catch (e) {

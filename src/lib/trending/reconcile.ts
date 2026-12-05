@@ -4,14 +4,14 @@
 //   1. /api/v1/trending?status=all — incremental: since the newest stored trend's agency_updated_at (− 10 min); full:
 //      every page. Each page read with shape.readItem (the one reader) and written with store.upsertItems.
 //   2. /api/v1/profiles → store.planProfiles: the /profiles fields + etag kept, a changed etag marks the library dirty
-//      (the mirror refreshes it within the hour), and a removal waits for the 50 % guard and cascades (library items
-//      deleted_at, highlights removed_at — soft).
+//      (the mirror refreshes it within the hour). A profile no longer listed is KEPT visible (KP1, Adam 2026-12-05:
+//      content we collected never disappears by itself — only the CRM's profile.deleted, a user's removal, hides one).
 //   3. per profile, /reels and /posts newest first — incremental: page until a whole page is already known and
 //      unchanged, at most 20 pages per library per run; full: to the end.
 //   4. per Instagram profile, /highlights (no webhook exists for them).
 //   5. the counts on each profile (stored_reels / stored_posts), then — a FULL walk only, and only for the parts it read
-//      to the end — deleted_at on the items it no longer saw (seen_at older than the walk's start; the rows and their
-//      files stay). The incremental walk never deletes.
+//      to the end — the items it no longer saw are COUNTED (seen_at older than the walk's start stays as the "last seen"
+//      marker) and KEPT visible (KP1). No walk hides anything; only the CRM's item.deleted / profile.deleted do.
 //   6. enqueueCopies for every pending + failed (< 3 attempts) TREND (source <> 'profile') and highlight, and every avatar
 //      not copied yet. Never a library item (lazy, or pending / failed with source 'profile' — copied on demand,
 //      store.ts askCopies); the rows it left are counted in the log line (copies_skipped).
@@ -22,9 +22,9 @@
 // Resume (a full walk): the sync row's `cursor` is written after every page — { walk_started_at, trends: "done" |
 // <cursor>, libs_done: […], at: { lib, cursor } }. A full walk that finds an unfinished backfill younger than
 // RESUME_WINDOW_MS takes its cursor over (that row is closed "resumed by <id>") — so a re-run, or Trigger.dev's retry of a
-// task that died, starts where the last one stopped and still deletes only what the WHOLE walk did not see.
+// task that died, starts where the last one stopped and still counts only what the WHOLE walk did not see.
 // `maxItems` (a bounded walk, for a dev check): stop reading once that many items were read.
-// walkLibrary, refreshHighlights and deleteUnseenLibrary are shared with the mirror's library refresh (mirror.ts).
+// walkLibrary, refreshHighlights and countUnseenLibrary are shared with the mirror's library refresh (mirror.ts).
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { agencyGet } from "@/lib/trending/agency";
@@ -44,7 +44,8 @@ export type WalkResult = {
   skipped: number;
   profiles: number;
   highlights: number;
-  deleted: number;
+  /** a full walk's items no longer seen — KEPT visible (KP1), counted only */
+  unseen_kept: number;
   copies_queued: number;
   /** the library rows step 6 left to their ask — lazy, and pending / failed with source 'profile' (null = the count failed) */
   copies_skipped: { lazy: number | null; library: number | null };
@@ -91,7 +92,7 @@ export async function reconcile(admin: SupabaseClient, opts: WalkOptions = {}, d
   const t0 = d.now();
   const full = !!opts.full;
   const kind = full ? "backfill" : "reconcile";
-  const res: WalkResult = { syncId: null, kind, resumed: false, items_seen: 0, items_new: 0, items_changed: 0, skipped: 0, profiles: 0, highlights: 0, deleted: 0, copies_queued: 0, copies_skipped: { lazy: null, library: null }, errors: [], ms: 0 };
+  const res: WalkResult = { syncId: null, kind, resumed: false, items_seen: 0, items_new: 0, items_changed: 0, skipped: 0, profiles: 0, highlights: 0, unseen_kept: 0, copies_queued: 0, copies_skipped: { lazy: null, library: null }, errors: [], ms: 0 };
   const iso = (ms: number) => new Date(ms).toISOString();
   const budgetLeft = () => !opts.maxItems || res.items_seen < opts.maxItems;
   /** a page's size: 100, or what a bounded walk has left */
@@ -179,7 +180,7 @@ export async function reconcile(admin: SupabaseClient, opts: WalkOptions = {}, d
     const raw = obj(await d.get("/api/v1/profiles")).profiles;
     const listed = (Array.isArray(raw) ? raw : []).map((r) => ({ profile: readProfile(r), raw: r })).filter((x): x is { profile: TrendingProfile; raw: unknown } => x.profile !== null);
     const pr = await upsertProfiles(admin, listed);
-    // a removal held back by the 50 % guard is said in the sync row's words
+    // the guard's words (a short answer) go into the sync row; unlisted profiles are kept either way (KP1)
     if (pr.guard) res.errors.push(pr.guard);
     profiles = listed.map((x) => x.profile);
     res.profiles = profiles.length;
@@ -247,22 +248,27 @@ export async function reconcile(admin: SupabaseClient, opts: WalkOptions = {}, d
       res.errors.push(`@${p.handle} counts: ${why(e)}`);
     }
   }
+  // KP1 (Adam, 2026-12-05): what a full walk no longer saw stays VISIBLE — counted for the log, never hidden
   if (full && !opts.maxItems) {
-    const now = iso(d.now());
     try {
       if (trendsComplete) {
-        const { data, error } = await admin.from("trending_items").update({ deleted_at: now }).is("deleted_at", null).lt("seen_at", cursor.walk_started_at).neq("source", "profile").select("id");
-        if (error) throw dbError(error, "delete trends");
-        res.deleted += data?.length ?? 0;
+        const { count: c, error } = await admin
+          .from("trending_items")
+          .select("id", { count: "exact", head: true })
+          .is("deleted_at", null)
+          .lt("seen_at", cursor.walk_started_at)
+          .neq("source", "profile");
+        if (error) throw dbError(error, "count unseen trends");
+        res.unseen_kept += c ?? 0;
       }
       for (const p of profiles) {
         for (const lib of ["reels", "posts"] as const) {
           if (!libsComplete.has(libKey(p, lib))) continue;
-          res.deleted += await deleteUnseenLibrary(admin, p, lib, cursor.walk_started_at, now);
+          res.unseen_kept += await countUnseenLibrary(admin, p, lib, cursor.walk_started_at);
         }
       }
     } catch (e) {
-      res.errors.push(`deletions: ${why(e)}`);
+      res.errors.push(`unseen count: ${why(e)}`);
     }
   }
 
@@ -281,7 +287,7 @@ export async function reconcile(admin: SupabaseClient, opts: WalkOptions = {}, d
   await save({ ...(finished ? { finished_at: iso(d.now()), ...(full ? { cursor: null } : {}) } : {}), error: res.errors.length ? res.errors.join(" · ").slice(0, 4000) : null });
   d.log(
     `trending walk (${kind}${res.resumed ? ", resumed" : ""}${opts.maxItems ? `, ≤ ${opts.maxItems} items` : ""}): ${res.items_seen} seen, ${res.items_new} new, ${res.items_changed} changed, ` +
-      `${res.profiles} profiles, ${res.highlights} highlights, ${res.deleted} deleted, ${res.copies_queued} copy tasks, ${res.errors.length} errors, ${Math.round(res.ms / 1000)} s`,
+      `${res.profiles} profiles, ${res.highlights} highlights, ${res.unseen_kept} no longer seen (kept), ${res.copies_queued} copy tasks, ${res.errors.length} errors, ${Math.round(res.ms / 1000)} s`,
   );
   // ── 8. the doorbell ──
   if (trendsNew > 0) await ringTrendingLive(admin, "walk", d.log);
@@ -338,13 +344,13 @@ export async function walkLibrary(
 }
 
 /** One Instagram profile's highlights (/highlights — no cursor, the whole set), written with store.upsertHighlights (the
- *  ones gone from the answer get removed_at — the set is replaced). → the counts, or null when the agency answered 404. */
+ *  ones gone from the answer are counted and KEPT visible — KP1). → the counts, or null when the agency answered 404. */
 export async function refreshHighlights(
   admin: SupabaseClient,
   p: Pick<TrendingProfile, "handle">,
   get: (path: string) => Promise<unknown | null>,
   nowIso?: string,
-): Promise<{ listed: number; new: number; changed: number; removed: number; pending: string[] } | null> {
+): Promise<{ listed: number; new: number; changed: number; unlisted: number; pending: string[] } | null> {
   const data = await get(`/api/v1/profiles/${encodeURIComponent(p.handle)}/highlights?network=instagram`);
   if (data === null) return null;
   const page = readHighlights(data, p.handle, "instagram");
@@ -352,21 +358,21 @@ export async function refreshHighlights(
   return { listed: page.highlights.length, ...w };
 }
 
-/** deleted_at for a library's items a walk to the end did not see (seen_at older than `beforeIso`; source 'profile' — a
- *  trend it once posted is the trends' business). The rows and their files stay. → how many were marked. */
-export async function deleteUnseenLibrary(admin: SupabaseClient, p: Pick<TrendingProfile, "handle" | "network">, lib: TrendingProfileLibrary, beforeIso: string, nowIso: string): Promise<number> {
-  const { data, error } = await admin
+/** A library's items a walk to the end did not see (seen_at older than `beforeIso`; source 'profile' — a trend it once
+ *  posted is the trends' business): COUNTED, never hidden (KP1, Adam 2026-12-05 — a reel deleted or made private on its
+ *  network stays in our gallery with its last media and stats; seen_at is its "last seen" marker). → how many. */
+export async function countUnseenLibrary(admin: SupabaseClient, p: Pick<TrendingProfile, "handle" | "network">, lib: TrendingProfileLibrary, beforeIso: string): Promise<number> {
+  const { count: c, error } = await admin
     .from("trending_items")
-    .update({ deleted_at: nowIso })
+    .select("id", { count: "exact", head: true })
     .is("deleted_at", null)
     .lt("seen_at", beforeIso)
     .eq("source", "profile")
     .eq("profile_handle", p.handle)
     .eq("network", p.network)
-    .eq("type", lib === "reels" ? "reel" : "carousel")
-    .select("id");
-  if (error) throw dbError(error, "delete library");
-  return data?.length ?? 0;
+    .eq("type", lib === "reels" ? "reel" : "carousel");
+  if (error) throw dbError(error, "count unseen library");
+  return c ?? 0;
 }
 
 /** the due filter: pending, or failed with attempts left (PostgREST or()) */

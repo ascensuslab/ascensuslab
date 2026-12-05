@@ -197,11 +197,16 @@ change** in this slice. Brief + notes + patch: `opus5-changes/2026-10-14-trendin
   - Unchanged `media[].url` → the copy stands. Changed → pending, copied under new key indexes; the old keys stay.
   - `profile_handle` is kept once known, so a profile reel re-posted on Telegram stays in its library.
   - Any read that returns an item clears `deleted_at`.
+  - **KP1 (Adam, 2026-12-05): a newer version is MERGED, never a blank-out** — `media: []` (deleted / private / expired on
+    its network) keeps the media we hold (`media`, `media_count`, `raw.media`; the copy stands), a null / missing stat keeps
+    the last known number (`store.mergeStats`), and a body that is not an object never replaces `raw`.
   - `enqueueCopies` → `trending-copy` tasks of ≤ 25 ids, idempotencyKey = the chunk's hash + the hour, through
     `workflows/worker.ts triggerTask`. With no `TRIGGER_SECRET_KEY` it queues nothing, and the daily walk catches up.
 - **The webhook** writes:
   - `item.created` / `item.updated` → upsert, plus the copy queued when pending (a trend's only since CP1).
-  - `item.deleted` → `deleted_at`.
+  - `item.deleted` → `deleted_at`. With `profile.deleted`, the ONLY hides left (KP1): the CRM fires both only for a
+    user's deletion (its Trend Hub card delete / profile "delete"; a profile gone private or banned on Instagram is only
+    flagged there, never removed).
   - `profile.updated` → the profile row, merged over the stored agency row. A new profile's library comes with the next
     walk.
   - The answers and the log lines are unchanged. A failed write is logged and still a 200 (the agency never retries).
@@ -214,7 +219,7 @@ change** in this slice. Brief + notes + patch: `opus5-changes/2026-10-14-trendin
   - `trending-reconcile` (`src/trigger/trendingReconcile.ts` → `reconcile.ts`; one at a time) walks /trending since the
     newest stored trend, then /profiles, then each library until a page is already known (≤ 20 pages), then the
     highlights. It updates the counts, queues every pending copy and writes a sync row. `{ full: true }` = every library
-    to the end + `deleted_at` for what the whole walk did not see; it resumes from `trending_sync.cursor`.
+    to the end + a COUNT of what the whole walk did not see (KP1: kept visible, `seen_at` = its last sighting); it resumes from `trending_sync.cursor`.
   - `trending-reconcile-daily`: schedule `0 5 * * *`, which triggers the walk.
 - **Key layout** (bucket `realstagram`, every segment sanitized):
   - items: `trending/{network}/{id}/{n}.{ext}` (+ `.poster.jpg`)
@@ -296,17 +301,17 @@ migration `supabase/phase-bv-trending-mirror.sql`.
      consulted; an etag that now equals ours is counted unchanged, not written). Only the ids the pages lack and the
      rechecks go to `GET /api/v1/trending/{id}` — **≤ 8 a run, 2 at once**, the rest **deferred** to the next hour (count +
      ids + why in the cursor); the step issues nothing after **6 minutes** and the run goes on to steps 3–7. Ours not listed
-     (`source <> 'profile'`, live) → `deleted_at`. One that also sits in a profile's library (`profile_handle`) is
-     refetched by id instead: a 404 deletes it, a library answer moves it back to its library. **A refetch that fails, is
+     (`source <> 'profile'`, live) → **kept visible, counted** (KP1, 2026-12-05). One that also sits in a profile's library
+     (`profile_handle`) is refetched by id instead: a library answer moves it back to its library, a 404 keeps it as it is. **A refetch that fails, is
      deferred, or whose list page failed is recorded and the row left as it is — never deleted because a fetch failed.**
   3. **Profiles.** One `GET /api/v1/profiles` → `store.planProfiles`: every field (the new ones in `readProfileExtras`) +
-     etag + raw; `/sync`'s `library_etag` rides on the row. A profile neither `/sync` nor `/profiles` lists → `removed_at`,
-     cascaded by `store.removeProfiles`: its library items (`source 'profile'`) `deleted_at`, its highlights `removed_at` (a
-     trend it once posted stays a trend).
+     etag + raw; `/sync`'s `library_etag` rides on the row. A profile neither `/sync` nor `/profiles` lists → **kept visible
+     with its library and highlights, counted** (KP1); only the webhook's `profile.deleted` calls `store.removeProfiles`.
   4. **Libraries.** ≤ 10 dirty profiles a run, the oldest `library_dirty_at` first, none started after 10 minutes: `/reels`
      and `/posts` to the end and `/highlights` through the daily walk's own code (`reconcile.ts walkLibrary` /
-     `refreshHighlights` — factored out, both call them), with **replacement**: the library's items this refresh did not
-     see → `deleted_at` (`deleteUnseenLibrary`), highlights no longer listed → `removed_at`. Success → `library_dirty_at`
+     `refreshHighlights` — factored out, both call them), and since KP1 **no replacement**: the library's items this refresh
+     did not see and the highlights no longer listed stay visible (counted — `countUnseenLibrary`; a re-scraped highlight
+     with no media keeps the media we hold). Success → `library_dirty_at`
      null (unless a writer marked it again during the refresh); a failure leaves it dirty for the next hour.
   5. **Account types.** One `GET /api/v1/account-types` → `planAccountTypes` / `writeAccountTypes` (etag; soft removal).
   6. **Model briefs.** One `GET /api/v1/model-briefs` → `trending_model_briefs` (raw + etag; `deleted_at`).

@@ -34,7 +34,12 @@
 //     version (a first one alone is not — otherwise the first walk would rewrite every library item); `force` (the
 //     mirror's refetch — "compare etags, never dates") skips the date order and takes any etag difference.
 //   • profiles: planProfiles — the /profiles fields kept (readProfileExtras), the library marked dirty by libraryDirty,
-//     removals under the 50 % guard and cascaded by removeProfiles (library items deleted_at, highlights removed_at).
+//     an unlisted profile KEPT (KP1); removeProfiles (library items deleted_at, highlights removed_at) only for the
+//     webhook's profile.deleted.
+//   • KP1 (Adam, 2026-12-05 — content we collected never disappears from the gallery by itself): planItem MERGES a newer
+//     version (media [] keeps the held media, a null stat keeps the held number, a non-object raw keeps the stored raw);
+//     upsertHighlights keeps an unlisted highlight and a media-less re-scrape's media. Only item.deleted / profile.deleted
+//     (a user's deletion in the CRM) hide.
 //   • trending_model_briefs (planModelBriefs / writeModelBriefs, the webhook's upsertModelBrief / deleteModelBrief).
 //   • if phase-bv's columns are missing, a write carrying them is refused (PGRST204 / 42703): sy1Write strips them and
 //     writes again, sy1Read reads without them — once per process, one log line.
@@ -214,9 +219,12 @@ export const copyDemand = (r: { source: string; copy_status: CopyStatus | string
   r.copy_status === "lazy" ||
   (r.source === "profile" && (r.copy_status === "pending" || (r.copy_status === "failed" && (r.copy_attempts ?? 0) < MAX_COPY_ATTEMPTS)));
 
+/** an update's columns: `raw` absent = the stored one stays (KP1 — a body that is not an object never replaces it) */
+export type ItemUpdateColumns = Omit<ItemColumns, "raw"> & { raw?: ItemColumns["raw"] };
+
 export type ItemPlan =
   | { kind: "insert"; row: ItemColumns & { copy_status: CopyStatus; copy_attempts: number; first_seen_at: string; seen_at: string; deleted_at: null } }
-  | { kind: "update"; row: ItemColumns & { copy_status: CopyStatus; copy_attempts?: number; copy_error?: null; seen_at: string; deleted_at: null }; mediaChanged: boolean }
+  | { kind: "update"; row: ItemUpdateColumns & { copy_status: CopyStatus; copy_attempts?: number; copy_error?: null; seen_at: string; deleted_at: null }; mediaChanged: boolean }
   /** older or the same version: only seen_at (+ deleted_at cleared, + profile_handle when this read is the first to know it) */
   | { kind: "seen"; older: boolean; profile_handle?: string };
 
@@ -224,12 +232,44 @@ export type ItemPlan =
 *  order is not consulted, any etag difference — a first one included — is a new version) */
 export type PlanOptions = { force?: boolean };
 
+const isPlainObject = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
+
+/** KP1 (Adam, 2026-12-05 — "content we collected never disappears from our gallery by itself"): a stat the new version
+*  sends null / missing keeps the value we hold; a new version with no stats at all keeps the stats we hold. Pure. */
+export function mergeStats(prev: unknown, next: unknown): unknown {
+  if (!isPlainObject(prev)) return next;
+  const n = isPlainObject(next) ? next : {};
+  const out: Obj = { ...prev, ...n };
+  for (const [k, v] of Object.entries(prev)) if (v != null && n[k] == null) out[k] = v;
+  return out;
+}
+
+/** KP1: a newer version merged over what we hold instead of replacing it — `media: []` (deleted / private / expired on
+*  its network) keeps the media we hold (and media_count, so the gallery still lists it), a null stat keeps the last
+*  known number, and a body that is not an object never collapses `raw` to {} (the stored raw stays). Pure. */
+function keepKnown(prev: ItemState, cols: ItemColumns, raw: unknown): { cols: ItemUpdateColumns; mediaKept: boolean } {
+  const held = Array.isArray(prev.media) ? prev.media : [];
+  const mediaKept = cols.media.length === 0 && held.length > 0;
+  if (!isPlainObject(raw)) {
+    const { raw: _drop, ...rest } = cols;
+    void _drop;
+    return { cols: mediaKept ? { ...rest, media: held, media_count: held.length } : rest, mediaKept };
+  }
+  const merged: Obj = { ...raw };
+  if (prev.stats !== undefined && prev.stats !== null) merged.stats = mergeStats(prev.stats, raw.stats);
+  // the stored media are the reader's shape — shape.readMedia reads them back as they are (stored.ts itemOut reads raw)
+  if (mediaKept) merged.media = held;
+  return { cols: { ...cols, raw: merged, ...(mediaKept ? { media: held, media_count: held.length } : {}) }, mediaKept };
+}
+
 /** Decide one write (see the header). Pure. */
 export function planItem(prev: ItemState | null, item: TrendingItem, raw: unknown, ctx: ReadContext, nowIso: string, opts: PlanOptions = {}): ItemPlan {
-  const cols = itemColumns(item, raw, ctx);
+  const fresh = itemColumns(item, raw, ctx);
   if (!prev) {
+    const cols = fresh;
     return { kind: "insert", row: { ...cols, copy_status: skipsCopy(cols) ? "skipped" : dueStatus(cols.source), copy_attempts: 0, first_seen_at: nowIso, seen_at: nowIso, deleted_at: null } };
   }
+  const { cols, mediaKept } = keepKnown(prev, fresh, raw);
   const mine = Date.parse(cols.agency_updated_at);
   const theirs = Date.parse(prev.agency_updated_at);
   const handle = cols.profile_handle && !prev.profile_handle ? { profile_handle: cols.profile_handle } : {};
@@ -251,10 +291,13 @@ export function planItem(prev: ItemState | null, item: TrendingItem, raw: unknow
     sameList(prev.profile_models, cols.profile_models) &&
     (!cols.profile_handle || cols.profile_handle === prev.profile_handle) &&
     // new engagement numbers are a new version (the CRM refreshes them hourly; raw is where they live)
-    sameStats(prev.stats, item.stats) &&
+    // (KP1: the merged numbers — a null stat that kept the held one is no change)
+    sameStats(prev.stats, cols.raw ? obj(cols.raw).stats : prev.stats) &&
     etagSame;
   if (same) return { kind: "seen", older: false, ...handle };
   const row = { ...cols, profile_handle: cols.profile_handle ?? prev.profile_handle, seen_at: nowIso, deleted_at: null as null };
+  // KP1: the media we hold were kept (the new version has none) — their copy stands as it was
+  if (mediaKept) return { kind: "update", row: { ...row, copy_status: prev.copy_status }, mediaChanged };
   if (skipsCopy(cols)) return { kind: "update", row: { ...row, copy_status: "skipped" }, mediaChanged };
   if (mediaChanged) return { kind: "update", row: { ...row, copy_status: dueStatus(cols.source), copy_attempts: 0, copy_error: null }, mediaChanged };
   // the same files: the copy stands as it was (a skipped row whose files came back is due again — a trend's now, a
@@ -472,8 +515,9 @@ export function libraryDirty(prev: Pick<ProfileState, "etag" | "library_etag"> |
 export type ProfilesPlan = {
   /** every listed profile's row (shapes vary: avatar_key / library_dirty_at only when they change) */
   rows: Obj[];
-  /** the live profiles to remove (removeProfiles cascades) — empty under the guard */
-  remove: { handle: string; network: string }[];
+  /** the live profiles the answer no longer lists — KEPT visible (KP1: only the CRM's profile.deleted, a user's removal,
+   *  hides a profile); counted, never written. Empty under the guard. */
+  unlisted: { handle: string; network: string }[];
   listed: number;
   new: number;
   /** a stored etag that differs */
@@ -482,7 +526,6 @@ export type ProfilesPlan = {
   first_etag: number;
   /** libraries newly marked dirty by this write (an already dirty one keeps its older mark) */
   dirty: number;
-  removed: number;
   /** the guard's words when it held the removals back */
   guard: string | null;
 };
@@ -490,8 +533,8 @@ export type ProfilesPlan = {
 /** The /api/v1/profiles answer against what we hold (pure — the walk's step 2, the mirror's step c): every listed
 *  profile written (position = its place, seen_at, removed_at cleared, the avatar copy reset when the avatar moved, the
 *  library marked dirty by libraryDirty — or when the profile comes back from removed); every LIVE profile the answer no
-*  longer lists removed, unless `keep` names it ("network:handle" — the mirror: /api/v1/sync still lists it) or the
-*  answer holds under half of the live ones (the guard — an empty answer included). */
+*  longer lists is counted in `unlisted` (KP1: kept visible — nothing written), unless `keep` names it ("network:handle"
+*  — the mirror: /api/v1/sync still lists it) or the answer holds under half of the live ones (the guard). */
 export function planProfiles(prev: readonly ProfileState[], listed: readonly { profile: TrendingProfile; raw: unknown }[], nowIso: string, keep: ReadonlySet<string> = new Set()): ProfilesPlan {
   const had = new Map(prev.map((r) => [profileKey(r), r]));
   const n = { new: 0, changed: 0, first_etag: 0, dirty: 0 };
@@ -520,7 +563,7 @@ export function planProfiles(prev: readonly ProfileState[], listed: readonly { p
   const live = prev.filter((r) => !r.removed_at);
   const gone = live.filter((r) => !seen.has(profileKey(r)) && !keep.has(profileKey(r)));
   const guard = gone.length > 0 && (rows.length === 0 || guardBlocks(rows.length, live.length)) ? guardWords("profiles", rows.length, live.length) : null;
-  return { rows, remove: guard ? [] : gone.map((r) => ({ handle: r.handle, network: r.network })), listed: rows.length, ...n, removed: guard ? 0 : gone.length, guard };
+  return { rows, unlisted: guard ? [] : gone.map((r) => ({ handle: r.handle, network: r.network })), listed: rows.length, ...n, guard };
 }
 
 /** PostgREST wants one key set per upsert: the rows grouped by their keys */
@@ -540,29 +583,32 @@ export async function readProfileStates(admin: SupabaseClient): Promise<ProfileS
   return (data ?? []) as unknown as ProfileState[];
 }
 
-/** A profiles plan written: the rows upserted (by shape), then the removals (removeProfiles — cascaded). */
-export async function writeProfiles(admin: SupabaseClient, plan: ProfilesPlan, nowIso = new Date().toISOString()): Promise<{ profiles: number; items: number; highlights: number }> {
+/** A profiles plan written: the rows upserted (by shape). KP1 (Adam, 2026-12-05): a profile no longer listed is NOT
+*  removed — it stays visible with its library and highlights; only the webhook's profile.deleted (a user removing it in
+*  the CRM) calls removeProfiles. → the unlisted profiles kept. */
+export async function writeProfiles(admin: SupabaseClient, plan: ProfilesPlan): Promise<{ unlisted_kept: number }> {
   for (const part of byShape(plan.rows)) {
     const { error } = await sy1Write("trending_profiles", part, (r) => admin.from("trending_profiles").upsert(r, { onConflict: "handle,network" }));
     if (error) throw dbError(error, "profiles write");
   }
-  return removeProfiles(admin, plan.remove, nowIso);
+  return { unlisted_kept: plan.unlisted.length };
 }
 
-/** The /api/v1/profiles walk (reconcile.ts step 2): planProfiles over what we hold, written. → the plan's counts + what
-*  the removals touched. The removals wait for the 50 % guard (an empty answer included) and cascade. */
+/** The /api/v1/profiles walk (reconcile.ts step 2): planProfiles over what we hold, written. → the plan's counts + the
+*  unlisted profiles kept visible (KP1 — never removed here). */
 export async function upsertProfiles(
   admin: SupabaseClient,
   listed: { profile: TrendingProfile; raw: unknown }[],
   nowIso = new Date().toISOString(),
-): Promise<Omit<ProfilesPlan, "rows" | "remove"> & { cascade: { items: number; highlights: number } }> {
+): Promise<Omit<ProfilesPlan, "rows" | "unlisted"> & { unlisted_kept: number }> {
   const plan = planProfiles(await readProfileStates(admin), listed, nowIso);
-  const done = await writeProfiles(admin, plan, nowIso);
+  const done = await writeProfiles(admin, plan);
   const { listed: n, new: added, changed, first_etag, dirty, guard } = plan;
-  return { listed: n, new: added, changed, first_etag, dirty, guard, removed: done.profiles, cascade: { items: done.items, highlights: done.highlights } };
+  return { listed: n, new: added, changed, first_etag, dirty, guard, unlisted_kept: done.unlisted_kept };
 }
 
-/** Profiles gone from the agency (the mirror, the walk, the webhook's profile.deleted): each one's row removed_at,
+/** Profiles a USER removed in the CRM (the webhook's profile.deleted ONLY since KP1 — the mirror and the walk no longer
+*  remove an unlisted profile; the CRM fires profile.deleted only from its Trend Hub "delete" action): each one's row removed_at,
 *  its LIBRARY items (source 'profile') deleted_at — a trend it once posted stays a trend —, its highlights removed_at.
 *  Soft: every row and every file stays; a profile listed again comes back (its library dirty — refetched). No network
 *  → every network of that handle. → what was marked. */
@@ -711,8 +757,10 @@ export async function deleteModelBrief(admin: SupabaseClient, id: string, nowIso
 export type HighlightState = { id: string; handle: string; network: string; media: TrendingHighlightMedia[]; cover_url: string | null; scraped_at: string | null; copy_status: CopyStatus; copy_attempts: number; removed_at: string | null };
 const HL_STATE_COLS = "id, handle, network, media, cover_url, scraped_at, copy_status, copy_attempts, removed_at";
 
-/** One highlight's row (pure): a re-scrape (the files moved) → pending, attempts 0; the same files → the copy stands. */
-export function planHighlight(prev: HighlightState | null, h: TrendingHighlight, p: { handle: string; network: string }, position: number, nowIso: string) {
+/** One highlight's row (pure): a re-scrape (the files moved) → pending, attempts 0; the same files → the copy stands.
+*  KP1: a re-scrape with no media (the stories expired / were removed on Instagram) keeps the media we hold. */
+export function planHighlight(prev: HighlightState | null, h0: TrendingHighlight, p: { handle: string; network: string }, position: number, nowIso: string) {
+  const h = prev && h0.media.length === 0 && Array.isArray(prev.media) && prev.media.length > 0 ? { ...h0, media: prev.media } : h0;
   const cols = {
     id: h.id,
     handle: p.handle,
@@ -743,7 +791,7 @@ export async function upsertHighlights(
   profile: { handle: string; network: string },
   highlights: TrendingHighlight[],
   nowIso = new Date().toISOString(),
-): Promise<{ new: number; changed: number; removed: number; pending: string[] }> {
+): Promise<{ new: number; changed: number; unlisted: number; pending: string[] }> {
   const { data, error } = await admin.from("trending_highlights").select(HL_STATE_COLS).eq("handle", profile.handle).eq("network", profile.network);
   if (error) throw dbError(error, "highlights read");
   const prev = new Map(((data ?? []) as HighlightState[]).map((r) => [r.id, r]));
@@ -754,12 +802,12 @@ export async function upsertHighlights(
     if (e) throw dbError(e, "highlights read");
     for (const r of (d ?? []) as HighlightState[]) prev.set(r.id, r);
   }
-  const out = { new: 0, changed: 0, removed: 0, pending: [] as string[] };
+  const out = { new: 0, changed: 0, unlisted: 0, pending: [] as string[] };
   const rows = highlights.map((h, i) => {
     const had = prev.get(h.id) ?? null;
     const row = planHighlight(had, h, profile, i, nowIso);
     if (!had) out.new++;
-    else if (!sameList(mediaUrls(had.media), mediaUrls(h.media))) out.changed++;
+    else if (!sameList(mediaUrls(had.media), mediaUrls(row.media))) out.changed++;
     if (row.copy_status === "pending" || (row.copy_status === "failed" && (had?.copy_attempts ?? 0) < MAX_COPY_ATTEMPTS)) out.pending.push(h.id);
     return row;
   });
@@ -773,13 +821,10 @@ export async function upsertHighlights(
     const { error: e } = await admin.from("trending_highlights").upsert(part, { onConflict: "id" });
     if (e) throw dbError(e, "highlights write");
   }
+  // KP1 (Adam, 2026-12-05): a highlight the answer no longer lists (removed / expired on Instagram) stays visible as we
+  // hold it — counted, never hidden. Only the CRM's profile.deleted (a user removing the profile) hides highlights.
   const listed = new Set(highlights.map((h) => h.id));
-  for (const r of prev.values()) {
-    if (listed.has(r.id) || r.removed_at || r.handle !== profile.handle) continue;
-    const { error: e } = await admin.from("trending_highlights").update({ removed_at: nowIso }).eq("id", r.id);
-    if (e) throw dbError(e, "highlights remove");
-    out.removed++;
-  }
+  for (const r of prev.values()) if (!listed.has(r.id) && !r.removed_at && r.handle === profile.handle) out.unlisted++;
   return out;
 }
 
