@@ -319,3 +319,138 @@
   .lb-root .lb-top{gap:4px;padding:0 4px 0 12px}
   .lbc-grid{padding:8px}
 }
+
+/* LE1 (2026-12-05) Edit: the top strip's button (glyph + word, as Side by side / Raw) and the line after a save — a small
+   glass pill over the stage's foot (desktop: above the strip; phone: the media's foot), the Saved line's Open link. */
+.lb-top .lb-edit{width:auto;padding:0 10px;gap:7px;font-size:12.5px;font-weight:600;white-space:nowrap}
+.lb-edit-done{position:absolute;left:50%;bottom:96px;transform:translateX(-50%);z-index:3;max-width:calc(100% - 48px);
+  padding:7px 14px;border-radius:6px;background:var(--m-glass-2);-webkit-backdrop-filter:blur(20px) saturate(1.4);
+  backdrop-filter:blur(20px) saturate(1.4);box-shadow:inset 0 0 0 1px var(--m-edge-2),var(--m-shadow);font-size:12.5px;
+  line-height:1.4;color:var(--m-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lb-edit-done a{color:var(--m-ink);font-weight:600;text-decoration:underline;text-underline-offset:2px}
+.lb-edit-done.err{color:var(--m-ink);box-shadow:inset 0 0 0 1px var(--m-red),var(--m-shadow);white-space:normal}
+.lb-edit-done.ph{bottom:14px;font-size:14px;max-width:calc(100% - 32px)}
+
+/* LE2 (2026-12-05) the retouch mode — Edit switches the open lightbox, same frame (LightboxEditors.tsx). The top strip's
+   right side: Undo · Redo · Before | Download · Cancel (quiet, the ring) · Save as new (the black main action, 28 inline);
+   a progress line (an amber working dot + the words) in place of all but Cancel while busy; the error in red before them.
+   The stage = the media's own box (.lb-media .lb-rt-media); the panel = the Details panel's chrome titled Retouch. */
+.lb-root.retouch .lb-top .lb-btn:disabled{opacity:.35;cursor:default;background:transparent}
+.lb-top .lb-rt-before{width:auto;padding:0 10px;gap:7px;font-size:12.5px;font-weight:600;white-space:nowrap}
+.lb-top .lb-rt-sep{width:1px;height:18px;flex:none;margin:0 2px;background:var(--m-edge-2)}
+.lb-root .lb-rt-quiet{height:28px;flex:none;padding:0 12px;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);
+  font-size:12.5px;font-weight:500;white-space:nowrap;cursor:pointer}
+.lb-root .lb-rt-quiet:hover{background:var(--m-glass-3)}
+.lb-root .lb-rt-main{height:28px;flex:none;margin-left:2px;padding:0 14px;border:0;border-radius:6px;background:var(--m-btn);color:var(--m-on-btn);
+  font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer}
+.lb-root .lb-rt-quiet:disabled,.lb-root .lb-rt-main:disabled{opacity:.35;cursor:default}
+.lb-root .lb-rt-quiet:disabled:hover{background:transparent}
+.lb-rt-busy{display:flex;align-items:center;gap:8px;flex:none;padding:0 8px;font-size:12.5px;color:var(--m-mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+.lb-rt-busy i{width:7px;height:7px;flex:none;border-radius:50%;background:var(--m-amber);animation:lbRtPulse .9s ease-in-out infinite alternate}
+.lb-rt-busy.ph{padding:0 12px;font-size:14px}
+@keyframes lbRtPulse{to{opacity:.3}}
+.lb-rt-err{flex:0 1 auto;min-width:0;max-width:38%;overflow:hidden;text-overflow:ellipsis;font-size:12.5px;color:var(--m-red)}
+.lb-rt-media{cursor:default}
+.lb-rt-host{position:absolute;inset:0}
+
+/* the module (public/vendor/photo-editor.js `mount`) in the Lab's tokens: its palette variables, then its pieces */
+:is(.lb-root,.plb-root) :is(.lb-rt-host,.lb-rt-tools) .ape{--ape-bg:transparent;--ape-bg2:var(--m-solid);--ape-bg3:var(--m-tile);--ape-line:var(--m-edge-2);
+  --ape-ink:var(--m-ink);--ape-ink2:var(--m-mute);--ape-acc:var(--m-ink);--ape-ok:var(--m-green);--ape-danger:var(--m-red);
+  font:13px/1.4 var(--font-ui);color:var(--m-ink);letter-spacing:0}
+/* the stage: no backdrop of its own (the media box's black; the phone's ground), the box gives the shadow */
+:is(.lb-root,.plb-root) .lb-rt-host .ape-stage{background:transparent}
+:is(.lb-root,.plb-root) .lb-rt-host .ape-gl{box-shadow:none}
+:is(.lb-root,.plb-root) .lb-rt-host .ape-busy{background:transparent;color:var(--m-ink);font-weight:500}
+:is(.lb-root,.plb-root) .lb-rt-host .ape-spin{display:none}
+:is(.lb-root,.plb-root) .lb-rt-host .ape-busy .ape-busy-t,:is(.lb-root,.plb-root) .lb-rt-host .ape .ape-toast{padding:7px 14px;border:0;border-radius:6px;
+  background:var(--m-glass-2);-webkit-backdrop-filter:blur(20px) saturate(1.4);backdrop-filter:blur(20px) saturate(1.4);
+  box-shadow:inset 0 0 0 1px var(--m-edge-2),var(--m-shadow);color:var(--m-ink);font-size:12.5px;font-weight:500}
+:is(.lb-root,.plb-root) .lb-rt-host .ape .ape-toast.err{box-shadow:inset 0 0 0 1px var(--m-red),var(--m-shadow)}
+:is(.lb-root,.plb-root) .lb-rt-host .ape .ape-fit{height:28px;padding:0 12px;border-radius:6px;background:var(--m-glass-2)!important;
+  border-color:transparent!important;box-shadow:inset 0 0 0 1px var(--m-edge-2);color:var(--m-ink);font-size:12.5px;font-weight:500;
+  -webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+:is(.lb-root,.plb-root) .lb-rt-host .ape-err{padding:40px 20px;color:#fff;opacity:.75;font-size:13px}
+.plb-root .lb-rt-host .ape-err{color:var(--m-mute);opacity:1}
+/* its tips: the Lab's solid popup */
+:is(.lb-root,.plb-root) .lb-rt-host .ape .ape-tip{padding:6px 9px;border:0;border-radius:6px;background:var(--m-solid);color:var(--m-ink);
+  box-shadow:inset 0 0 0 1px var(--m-solid-edge),var(--m-lift);font-size:12px;font-weight:500}
+:is(.lb-root,.plb-root) .lb-rt-host .ape .ape-tip kbd{background:var(--m-sel);color:var(--m-ink);font-family:var(--font-num)}
+:is(.lb-root,.plb-root) .lb-rt-host .ape .ape-tip small{color:var(--m-mute)}
+
+/* the panel: the tabs a segmented track (28, radius 6, --m-sel; segments radius 4, on = --m-glass-3 + the small shadow),
+   group labels as Details' (11/600 faint, sentence case), chips as filter chips (26 in a panel, radius 6, the ring, on =
+   black), presets as cards (radius 6, the ring; on = --m-glass-3 + a 1.5 px ink ring), the swatches radius 3 */
+.lb-rt-tools{flex:1;min-height:0;display:flex;flex-direction:column}
+:is(.lb-root,.plb-root) .lb-rt-tools .ape-tabs{flex:none;flex-wrap:nowrap;gap:0;height:28px;margin:0 0 10px;padding:2px;box-sizing:border-box;border:0;
+  border-radius:6px;background:var(--m-sel);overflow:visible;-webkit-mask-image:none;mask-image:none}
+:is(.lb-root,.plb-root) .lb-rt-tools .ape .ape-tabs button{position:relative;flex:1 1 0;height:24px;min-height:0;padding:0 6px;border:0;border-radius:4px;
+  background:transparent;box-shadow:none;font-size:12.5px;font-weight:500;color:var(--m-mute)}
+:is(.lb-root,.plb-root) .lb-rt-tools .ape .ape-tabs button:hover{background:transparent;color:var(--m-ink)}
+:is(.lb-root,.plb-root) .lb-rt-tools .ape .ape-tabs button.on{background:var(--m-glass-3);box-shadow:0 1px 2px rgba(0,0,0,.15);color:var(--m-ink);font-weight:600}
+:is(.lb-root,.plb-root) .lb-rt-tools .ape-panel{min-height:0;padding:0 6px 6px}
+:is(.lb-root,.plb-root) .lb-rt-tools .ape .ape-h{margin:14px 0 6px;font-size:11px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--m-faint)}
+:is(.lb-root,.plb-root) .lb-rt-tools .ape .ape-pre{margin:0 0 4px;padding:0;border:0;border-radius:0;background:transparent}
+:is(.lb-root,.plb-root) .lb-rt-tools .ape .ape-pre-h{margin:0 0 6px;font-size:11px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--m-faint)}
+:is(.lb-root,.plb-root) .lb-rt-tools .ape .ape-pre-h button{height:22px;min-height:0;min-width:0;padding:0 8px;border:0;border-radius:4px;background:transparent;
+  box-shadow:inset 0 0 0 1px var(--m-edge-2);font-size:11.5px;font-weight:500;color:var(--m-mute)}
+:is(.lb-root,.plb-root) .lb-rt-tools .ape .ape-pre-h button.on{background:var(--m-sel);box-shadow:none;color:var(--m-ink)}
+:is(.lb-root,.plb-root) .lb-rt-tools .ape-pre-g{gap:4px}
+:is(.lb-root,.plb-root) .lb-rt-tools .ape .ape-pz{min-height:50px;padding:7px 8px;gap:2px;border:0;border-radius:6px;background:transparent;
+  box-shadow:inset 0 0 0 1px var(--m-edge-2);color:var(--m-ink)}
+:is(.lb-root,.plb-root) .lb-rt-tools .ape .ape-pz:hover{background:var(--m-glass-2)}
+:is(.lb-root,.plb-root) .lb-rt-tools .ape .ape-pz.on{background:var(--m-glass-3);box-shadow:inset 0 0 0 1.5px var(--m-ink);color:var(--m-ink)}
+:is(.lb-root,.plb-root) .lb-rt-tools .ape .ape-pz b{font-size:12.5px;font-weight:600}
+:is(.lb-root,.plb-root) .lb-rt-tools .ape .ape-pz small{font-size:11px;color:var(--m-mute)}
+:is(.lb-root,.plb-root) .lb-rt-tools .ape .ape-pz.on small{color:var(--m-mute);opacity:1}
+:is(.lb-root,.plb-root) .lb-rt-tools .ape-pdot{width:16px;height:16px;border-radius:3px;box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+:is(.lb-root,.plb-root) .lb-rt-tools .ape .ape-row{gap:4px;margin:0 0 10px}
+:is(.lb-root,.plb-root) .lb-rt-tools .ape .ape-row button{height:26px;min-height:0;padding:0 9px;border:0;border-radius:6px;background:transparent;
+  box-shadow:inset 0 0 0 1px var(--m-edge-2);font-size:12px;font-weight:500;color:var(--m-ink)}
+:is(.lb-root,.plb-root) .lb-rt-tools .ape .ape-row button:hover{background:var(--m-glass-2)}
+:is(.lb-root,.plb-root) .lb-rt-tools .ape .ape-row button.on{background:var(--m-btn);box-shadow:none;color:var(--m-on-btn)}
+:is(.lb-root,.plb-root) .lb-rt-tools .ape .ape-lbl{margin:4px 0 0;font-size:12.5px}
+:is(.lb-root,.plb-root) .lb-rt-tools .ape .ape-lbl b{font-weight:500}
+:is(.lb-root,.plb-root) .lb-rt-tools .ape input[type=range]{height:24px;margin:0 0 4px}
+:is(.lb-root,.plb-root) .lb-rt-tools .ape .ape-hint{margin:2px 0 10px;font-size:11.5px;line-height:1.45;color:var(--m-mute)}
+:is(.lb-root,.plb-root) .lb-rt-tools .ape .ape-ends{font-size:11px;color:var(--m-mute)}
+:is(.lb-root,.plb-root) .lb-rt-tools .ape .ape-chk{font-size:12.5px}
+:is(.lb-root,.plb-root) .lb-rt-tools .ape .ape-chk input{accent-color:var(--m-btn)}
+:is(.lb-root,.plb-root) .lb-rt-tools .ape .ape-spin.sm{width:7px;height:7px;border:0;border-radius:50%;background:var(--m-amber);
+  animation:lbRtPulse .9s ease-in-out infinite alternate}
+
+/* the phone: its own screen in PhoneLightbox's style — the top bar Cancel · Undo · Redo · Before · Download · Save, the
+   stage, the Retouch sheet under it (in the flow: the stage keeps the room above it) */
+.plb-rt .plb-top{gap:0}
+.plb-root .plb-rt-cancel{height:44px;flex:none;padding:0 12px;border:0;border-radius:6px;background:transparent;font-size:15px;font-weight:500;cursor:pointer}
+.plb-root .plb-rt-save{height:34px;flex:none;margin:0 6px 0 4px;padding:0 14px;border:0;border-radius:6px;background:var(--m-btn);color:var(--m-on-btn);
+  font-size:15px;font-weight:600;cursor:pointer}
+.plb-rt .plb-44:disabled,.plb-root .plb-rt-save:disabled,.plb-root .plb-rt-cancel:disabled{opacity:.35;cursor:default}
+.plb-rt-err{flex:none;padding:8px 16px;font-size:13px;line-height:1.4;color:var(--m-red);box-shadow:inset 0 -1px 0 var(--m-edge)}
+.plb-rt-box{position:relative;width:100%;height:100%}
+.plb-rt-sheet{flex:none;height:44dvh;max-height:420px;display:flex;flex-direction:column;gap:8px;padding:8px 12px calc(10px + env(safe-area-inset-bottom));
+  box-sizing:border-box;border-radius:8px 8px 0 0;background:var(--m-panel);-webkit-backdrop-filter:blur(40px) saturate(1.8);backdrop-filter:blur(40px) saturate(1.8);
+  box-shadow:inset 0 0 0 1px var(--m-edge-2),0 -20px 60px -20px rgba(0,0,0,.35)}
+.plb-rt-sheet .grab{flex:none;align-self:center;width:36px;height:4px;border-radius:2px;background:var(--m-edge-2)}
+.plb-rt-sheet .hd{flex:none;padding:0 4px}
+.plb-rt-sheet .hd .a{font-size:17px;font-weight:600}
+.plb-root .lb-rt-tools .ape-tabs{height:32px}
+.plb-root .lb-rt-tools .ape .ape-tabs button{height:28px;font-size:13px}
+.plb-root .lb-rt-tools .ape .ape-tabs button::before{content:"";position:absolute;left:0;right:0;top:50%;height:44px;transform:translateY(-50%)}
+.plb-root .lb-rt-tools .ape .ape-row button{height:34px;padding:0 12px;font-size:13px}
+.plb-root .lb-rt-tools .ape .ape-pre-h button{height:28px;padding:0 10px}
+:is(.lb-root,.plb-root) .lb-rt-tools .ape button:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
+
+/* LE3 (2026-12-05) polish. The retouch strip never leaves its column (it used to slide under the panel at 800–1100):
+   the strip is a size container; the keys hint goes first (≤ 900), the meta then the id truncate, Before drops its word
+   (≤ 680: an icon with its tooltip, as Undo · Redo · Download), the meta goes (≤ 560); Cancel and Save as new always stay.
+   The normal strip is untouched (every rule is under .retouch). */
+.lb-root.retouch .lb-top{container-type:inline-size;min-width:0}
+.lb-root.retouch .lb-top .id{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lb-root.retouch .lb-top .meta{flex:0 1000 auto;white-space:nowrap}
+@container (max-width:900px){.lb-root.retouch .lb-top .keys{display:none}}
+@container (max-width:680px){.lb-root.retouch .lb-top .lb-rt-before{width:30px;padding:0;gap:0}.lb-root.retouch .lb-top .lb-rt-before .w{display:none}}
+@container (max-width:560px){.lb-root.retouch .lb-top .meta{display:none}}
+/* the photo module's tips wrap inside their 280 px (a long one used to run past the viewport's edge, unwrapped); the
+   module keeps placing them (under, else above; clamped 8 px inside the viewport) */
+:is(.lb-root,.plb-root) .lb-rt-host .ape .ape-tip{max-width:min(280px,calc(100vw - 16px));box-sizing:border-box}
+:is(.lb-root,.plb-root) .lb-rt-host .ape .ape-tip span{white-space:normal}

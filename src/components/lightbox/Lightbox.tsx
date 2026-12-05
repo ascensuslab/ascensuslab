@@ -18,6 +18,11 @@
 //   - Focus: on open the focus moves into the dialog and goes back to the opener on close; Tab cycles inside. Enter and
 //     Space on the stage are the lightbox's and never reach a control behind it. A window over the lightbox (the Library,
 //     a menu, the Save picker, the confirm dialog) owns its keys.
+//   - Edit (LE1 → LE2, LightboxEditors.tsx): a picture or a video with a file we can fetch → the lightbox's RETOUCH MODE
+//     on the same item, in the same frame: the stage shows the retouch's stage, the Details panel becomes Retouch, the
+//     top strip Undo · Redo · Before · Download · Cancel · Save as new; the neighbours, the arrows, the making rail and the
+//     item's other actions are hidden; ← → do nothing, esc = Cancel, ⌘Z / ⇧⌘Z = undo / redo. A save makes a NEW output
+//     (never a replacement) and the lightbox says "Saved as a new picture · Open".
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { audibleOf, followVolume, toggleVolumeMuted, useAppVolume } from "@/lib/ui/volume";
@@ -40,6 +45,8 @@ import { CS_COPY } from "@/components/trending/copy/copyModel";
 import { SaveToRow, SavedInRows, type LbSaved } from "@/components/saved/SaveRows";
 import { isUuid } from "@/lib/saved/model";
 import { SLOT_COPY } from "@/components/characters/slotsModel";
+import { EditDone, EditGlyph, PhoneRetouch, RetouchPanel, RetouchStage, RetouchStrip, editTargetOf, useLightboxRetouch, type EditNote } from "@/components/lightbox/LightboxEditors";
+import { EDIT_COPY } from "@/lib/editedMediaModel";
 import {
   COPIED_MS,
   LB_COPY,
@@ -293,6 +300,9 @@ export default function Lightbox({
   const [rawWanted, setRawWanted] = useState(rawOpen);
   // a reference's Original (the switch), kept while open (drawn only on a reference with a copy); reset on close
   const [origWanted, setOrigWanted] = useState(originalOpen);
+  // Edit (LE2): the line after a save (or a failure), for the item it was made from; the retouch mode itself is
+  // useLightboxRetouch's (below)
+  const [editNote, setEditNote] = useState<{ key: string; note: EditNote } | null>(null);
   if (drawn !== wasOpen) {
     setWasOpen(drawn);
     if (!drawn) {
@@ -302,11 +312,23 @@ export default function Lightbox({
       setOrigWanted(false);
     }
   }
+  // closed: no line (the retouch mode ends by itself — useLightboxRetouch's `open`)
+  if (!drawn && editNote) setEditNote(null);
+  useEffect(() => {
+    if (!editNote) return;
+    const t = setTimeout(() => setEditNote(null), editNote.note.error ? 8_000 : 12_000);
+    return () => clearTimeout(t);
+  }, [editNote]);
   // focus: the dialog's root (the desktop's or the phone's) and what had the focus when it opened
   const rootRef = useRef<HTMLElement | null>(null);
   const setRoot = useCallback((el: HTMLElement | null) => {
     rootRef.current = el;
   }, []);
+  // the retouch mode (LE2): on the item on show; after a save its line ("Saved as a new picture · Open")
+  const onEditNote = useCallback((key: string, note: EditNote) => setEditNote({ key, note }), []);
+  const focusRoot = useCallback(() => rootRef.current?.focus({ preventScroll: true }), []);
+  const rt = useLightboxRetouch({ open: drawn, itemKey: item?.key ?? null, phone, onNote: onEditNote, focusRoot });
+  const retouching = rt.active;
   const openerRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (!drawn) return;
@@ -373,8 +395,6 @@ export default function Lightbox({
         }
         return;
       }
-      if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
       // a window over the lightbox (the Library a Pick… opened, a menu, the Save picker, the confirm dialog) owns its keys
       if (document.querySelector(OVER_LIGHTBOX)) return;
       const own = () => {
@@ -384,6 +404,10 @@ export default function Lightbox({
       // Enter / Space aimed at one of the dialog's own controls are that control's; anywhere else they are the lightbox's
       const ctl = t?.closest(CONTROL) ?? null;
       const onControl = !!ctl && !!root && root.contains(ctl);
+      // retouching: esc = Cancel, ⌘Z / ⇧⌘Z = undo / redo (from a slider too), the lightbox's own keys do nothing
+      if (retouching) return rt.onKey(e, own, onControl);
+      if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (compare && !sheetOn) {
         // Compare: esc = back to the grid (alone) / close (on the grid); g = the grid on / off; on the grid − + space Enter
         const k = e.key;
@@ -445,32 +469,49 @@ export default function Lightbox({
     return () => window.removeEventListener("keydown", onKey, true);
     // toggleCompare reads only state listed here (item, source, cmp)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [item, index, items, onOpen, panel, source, cmp, making.ready, sheetOn, hasRaw, compare, gridOn, layout]);
+  }, [item, index, items, onOpen, panel, source, cmp, making.ready, sheetOn, hasRaw, compare, gridOn, layout, retouching, rt.onKey]);
 
   if (!item) return null;
   const startAt = handoff && handoff.key === item.key ? handoff.t : 0;
+  // Edit (LE1): the file on show (the raw while Raw is on; a reference's no-background copy until Original), the Saved
+  // folder the original sits in (the Saved tab's), the target — null = no Edit on this item
+  const rowKey = item.key.split("#")[0];
+  const shownUrl = item.reference ? refStageOf(item, origWanted).url : (hasRaw ? lbShownOf(item, rawOn) : item).url;
+  const holder = saved?.inOf?.(item.id) ?? (isUuid(rowKey) ? (saved?.inOf?.(rowKey.toLowerCase()) ?? null) : null);
+  const editTarget = gridOn ? null : editTargetOf(item, shownUrl, variant, holder ? { id: holder.folderId, path: holder.path } : null);
+  const startEdit = () => {
+    if (!editTarget) return;
+    setEditNote(null);
+    // the Copy sheet gives the panel back
+    setSheet(false);
+    rt.start(editTarget);
+  };
+  const editDone = editNote && editNote.key === item.key && !retouching ? editNote.note : null;
   if (phone && !gridOn)
     return (
-      <PhoneLightbox
-        items={items}
-        index={index}
-        onOpen={onOpen}
-        variant={variant}
-        onDownload={onDownload}
-        compare={cmp}
-        onCompare={source ? toggleCompare : undefined}
-        raw={rawOn}
-        onRaw={hasRaw ? toggleRaw : undefined}
-        startAt={startAt}
-        making={variant === "trending" ? making : undefined}
-        sheet={sheetOn}
-        onSheet={setSheet}
-        saved={saved}
-        saveCharacter={making.forChar?.id ?? characterHint}
-        original={origWanted}
-        onOriginal={setOrigWanted}
-        rootRef={setRoot}
-      />
+        <PhoneLightbox
+          items={items}
+          index={index}
+          onOpen={onOpen}
+          variant={variant}
+          onDownload={onDownload}
+          compare={cmp}
+          onCompare={source ? toggleCompare : undefined}
+          raw={rawOn}
+          onRaw={hasRaw ? toggleRaw : undefined}
+          startAt={startAt}
+          making={variant === "trending" ? making : undefined}
+          sheet={sheetOn}
+          onSheet={setSheet}
+          saved={saved}
+          saveCharacter={making.forChar?.id ?? characterHint}
+          original={origWanted}
+          onOriginal={setOrigWanted}
+          rootRef={setRoot}
+          edit={editTarget ? { kind: editTarget.kind, onEdit: startEdit } : undefined}
+          editDone={editDone ? <EditDone note={editDone} phone onOpen={() => onOpen(null)} /> : null}
+          retouch={retouching ? <PhoneRetouch r={rt} rootRef={setRoot} label={item.id} /> : null}
+        />
     );
   const many = items.length > 1;
   const trend = variant === "trending";
@@ -501,10 +542,11 @@ export default function Lightbox({
     : trend && making.ready ? (many ? CS_COPY.keys : CS_COPY.keysOne)
     : many ? LB_COPY.keys : LB_COPY.keysOne;
   const keys = hasRaw ? withLutKey(keys0) : keys0;
-  const showPanel = panel && !sheetOn;
+  const showPanel = !retouching && panel && !sheetOn;
 
+  // retouching: the panel is Retouch's, and a click beside the picture never closes (Cancel does)
   return (
-    <div ref={setRoot} className={`lb-root${showPanel ? " panel" : ""}${sheetOn ? " copying" : ""}`} role="dialog" aria-modal="true" aria-label={item.id} tabIndex={-1} data-lightbox onClick={() => onOpen(null)}>
+    <div ref={setRoot} className={`lb-root${showPanel || retouching ? " panel" : ""}${sheetOn && !retouching ? " copying" : ""}${retouching ? " retouch" : ""}`} role="dialog" aria-modal="true" aria-label={item.id} tabIndex={-1} data-lightbox onClick={() => !retouching && onOpen(null)}>
       <div className="lb-stage">
         <div className="lb-top" onClick={(e) => e.stopPropagation()}>
           {gridOn ? (
@@ -519,6 +561,7 @@ export default function Lightbox({
             </>
           )}
           <span className="sp" />
+          {retouching ? <RetouchStrip r={rt} /> : (<>
           {gridOn && (
             <div className="lbc-size" role="group" aria-label={CMP_COPY.size}>
               <button type="button" className={`lb-btn lbc-fit${cols === null ? " on" : ""}`} title={CMP_COPY.fitTip} aria-pressed={cols === null} onClick={() => setCols(null)} data-compare-fit>
@@ -578,6 +621,12 @@ export default function Lightbox({
               {LB_COPY.sideBySide}
             </button>
           )}
+          {editTarget && (
+            <button type="button" className="lb-btn lb-edit" title={editTarget.kind === "image" ? EDIT_COPY.tipPhoto : EDIT_COPY.tipVideo} onClick={startEdit} data-edit>
+              <EditGlyph size={15} />
+              {EDIT_COPY.edit}
+            </button>
+          )}
           {!gridOn && actions?.(item)}
           <button type="button" className={`lb-btn${showPanel ? " on" : ""}${gridOn ? " lbc-ph-off" : ""}`} title={LB_COPY.tipDetails} aria-label={LB_COPY.details} aria-pressed={showPanel} disabled={sheetOn} onClick={() => setPanel(!panel)}>
             <Svg size={15} d={I_INFO} />
@@ -589,17 +638,21 @@ export default function Lightbox({
           <button type="button" className="lb-btn" title={compare ? CMP_COPY.close : LB_COPY.tipClose} aria-label={compare ? CMP_COPY.close : rf ? LB_COPY.close : LB_COPY.tipClose} onClick={() => (compare ? compare.onClose() : onOpen(null))}>
             <Svg size={12} d={I_X} sw={2.4} />
           </button>
+          </>)}
         </div>
         <div className={`lb-mid${gridOn ? " lbc-mid" : ""}`}>
           {gridOn && compare ? (
             <CompareGrid items={items} current={item.key} cols={cols} playing={playing} restart={restart} onOpen={(k) => (onOpen(k), compare.onGrid(false))} onPick={onOpen} onShape={compare.onShape} onLayout={onLayout} />
           ) : null}
-          {many && !gridOn && (
+          {many && !gridOn && !retouching && (
             <button type="button" className="lb-arrow" title={LB_COPY.tipPrev} aria-label={LB_COPY.tipPrev} disabled={index === 0} onClick={(e) => (e.stopPropagation(), step(-1))}>
               <Svg size={22} d={I_PREV} sw={1.4} />
             </button>
           )}
-          {gridOn ? null : cmp && source ? (
+          {gridOn ? null : retouching ? (
+            // the retouch's stage in the media's own box: same place, same size
+            <RetouchStage r={rt} poster={item.poster} style={{ height: `min(${h}px, 100%)`, aspectRatio: String(item.ar > 0 ? item.ar : 9 / 16) }} />
+          ) : cmp && source ? (
             <ComparePair key={item.key} item={view} source={source} maxH={compareHeightOf(item.ar)} startAt={startAt} />
           ) : (
             <div
@@ -617,20 +670,22 @@ export default function Lightbox({
               )}
             </div>
           )}
-          {many && !gridOn && (
+          {many && !gridOn && !retouching && (
             <button type="button" className="lb-arrow" title={LB_COPY.tipNext} aria-label={LB_COPY.tipNext} disabled={index === items.length - 1} onClick={(e) => (e.stopPropagation(), step(1))}>
               <Svg size={22} d={I_NEXT} sw={1.4} />
             </button>
           )}
         </div>
-        {many && (
+        {many && !retouching && (
           <div className="lb-bottom" onClick={(e) => e.stopPropagation()}>
             <Strip items={items} index={index} onPick={(k) => onOpen(items[k].key)} />
           </div>
         )}
+        {editDone && <EditDone note={editDone} onOpen={() => onOpen(null)} />}
       </div>
 
-      {sheetOn && <MakingSheet m={making} phone={false} onClose={() => setSheet(false)} />}
+      {sheetOn && !retouching && <MakingSheet m={making} phone={false} onClose={() => setSheet(false)} />}
+      {retouching && <RetouchPanel r={rt} />}
       {showPanel && (
         <aside className="lb-panel" onClick={(e) => e.stopPropagation()}>
           <div className="hd">

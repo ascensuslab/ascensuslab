@@ -570,6 +570,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
 // ── (l) the lightbox's item ────────────────────────────────────────────────────────────────────────────────────
 {
   const lb = lightboxItemOf(ITEMS[0]);
+  check("(l) LE4: an output's item is marked generated (a Lab run's row — Edit is offered)", lb.generated, true);
   check("(l) a run's clip: id, name, shape, the original", [lb.id, lb.name, lb.ratio, lb.url, lb.video], ["c1e4/c-001", "Wan 3.0 · one call", "9:16", mp4("0c41d000-0000-4000-8000-000000000000"), true]);
   check("(l) Made from: the clip (its name · the length), the face (references, the character's name)", lb.sources.map((s) => [s.label, s.meta, s.thumb]), [
     ["Clip", "clip01.mp4 · 0:10", CLIP],
@@ -647,7 +648,8 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("(m) the tag's short name; the pair's height (the mock's 601 at 900 for a 9:16)", [shortNameOf(clipUrl), shortNameOf(`${ST}/a/My%20clip.MOV?x=1`), compareHeightOf(9 / 16), compareHeightOf(3 / 4), compareHeightOf(16 / 9)], [
     "1790457200795-e3b258df", "My clip", 601, 548, 442,
   ]);
-  const items = [vid(1), noUrl, pic(2)];
+  // LE4: the open output is a Lab output, as lightboxItemOf marks it (Edit is offered only on these)
+  const items = [vid(1, { generated: true }), noUrl, pic(2)];
   const top = (html: string) => html.slice(html.indexOf('<div class="lb-top"'), html.indexOf('<div class="lb-mid"'));
   const with1 = renderToStaticMarkup(h(Lightbox, { items, openKey: "k1", onOpen: () => {} }));
   const t1 = top(with1);
@@ -657,7 +659,8 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     count(t1, ">Side by side</button>"),
     count(t1, ">← → · i · c · esc<"),
     count(t1, "lb-sbs on"),
-  ], [["Side by side (c)", "Details · i", "Download", "Close · esc"], 1, 1, 1, 0]);
+  // LE1 REPIN (2026-12-05): Edit after Side by side (a video on our storage → the video editor)
+  ], [["Side by side (c)", "Edit this video — the original stays as it is", "Details · i", "Download", "Close · esc"], 1, 1, 1, 0]);
   check("(m) off on open: the one stage player, no pair", [count(with1, "<video"), count(with1, "data-compare"), count(with1, 'class="lb-ctl"')], [1, 0, 1]);
   const without = top(renderToStaticMarkup(h(Lightbox, { items, openKey: "k7", onOpen: () => {} })));
   check("(m) without an original (no file): no button, the keys as before", [count(without, "data-sbs"), count(without, ">← → · i · esc<")], [0, 1]);
@@ -1458,7 +1461,8 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("(t) desktop, off: \"Raw\" before Side by side (its tooltip, aria-pressed false), the keys with l; the stage = output_0; the rail: LUT 0.3, File output_0.png", [
     [...ta.matchAll(/title="([^"]+)"/g)].map((m) => m[1]), /<button type="button" class="lb-btn lb-raw" title="Without the LUT \(l\)" aria-pressed="false" data-raw="true"><svg[^>]*>[\s\S]*?<\/svg>Raw<\/button>/.test(ta),
     count(ta, ">← → · i · c · l · esc<"), stageSrc(a, "lb-img"), railRows(a).slice(-2),
-  ], [["Without the LUT (l)", "Side by side (c)", "Details · i", "Download", "Close · esc"], true, 1, o0, ["LUT: 0.3", "File: output_0.png"]]);
+  // LE1 REPIN (2026-12-05): Edit after Side by side (the picture on show — the raw while Raw is on)
+  ], [["Without the LUT (l)", "Side by side (c)", "Edit this picture — the original stays as it is", "Details · i", "Download", "Close · esc"], true, 1, o0, ["LUT: 0.3", "File: output_0.png"]]);
   const b = lbHtml({ openKey: lb0.key, rawOpen: true });
   check("(t) desktop, on: .on + aria-pressed, the stage = raw_0, the rail: \"off (raw) · graded 0.3\", File raw_0.png, Download original's PNG", [
     count(top(b), 'class="lb-btn lb-raw on"'), count(top(b), 'aria-pressed="true" data-raw'), stageSrc(b, "lb-img"), railRows(b).slice(-2), /class="dl"[^>]*>[\s\S]*?Download original<span class="m">PNG<\/span>/.test(b),

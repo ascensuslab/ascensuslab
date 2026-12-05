@@ -72,6 +72,7 @@ import {
 } from "@/components/saved/useSaved";
 import "@/components/feed/feed.css";
 import "@/components/lightbox/lightbox.css";
+import "@/components/videoEditor/retouch.css"; // the lightbox's video retouch (LE2)
 import "@/components/trending/trending.css";
 import "@/components/trending/panel/panel.css";
 import "@/components/library/library.css";

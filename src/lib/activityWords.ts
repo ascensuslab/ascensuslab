@@ -60,6 +60,7 @@ export const APP_WORDS: Readonly<Record<string, string>> = {
   "POST /api/saved/items": "Saved",
   "PATCH /api/saved/items": "Moved a save",
   "DELETE /api/saved/items": "Unsaved",
+  "POST /api/edits": "Saved an edit as a new output",
   "POST /api/saved/folders": "Made a Saved folder",
   "PATCH /api/saved/folders": "Renamed a Saved folder",
   "DELETE /api/saved/folders": "Deleted a Saved folder",

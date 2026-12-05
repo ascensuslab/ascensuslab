@@ -180,18 +180,32 @@ check("probe: a blob: preview as it is", probeSrc(BLOB), BLOB);
     file: { type: "MP4", bytes: null },
     link: { href: "/workflows/abc" },
     thumb: `${S}/generations/${USER}/r${k}/output_0.mp4`,
+    // LE4: a Lab output, as the Feed's lightboxItemOf marks it (Edit is offered only on these)
+    generated: true,
     ...extra,
   });
   const items = [v(1), v(2), v(3, { ar: 3 / 4, ratio: "3:4", video: false, url: `${S}/generations/${USER}/r3/output_0.png`, thumb: `${S}/generations/${USER}/r3/output_0.png` })];
   const lb = renderToStaticMarkup(h(Lightbox, { items, openKey: "k2", onOpen: () => {} }));
   const txt = (html: string) => html.replace(/<[^>]+>/g, "|").replace(/\|+/g, "|").replace(/&amp;/g, "&");
   const top = lb.slice(lb.indexOf('<div class="lb-top"'), lb.indexOf('<div class="lb-mid"'));
-  check("(g) top strip: the id · the meta · the keys", txt(top).split("|").filter((x) => x.trim() && !x.includes("=")), ["fde5/c-002", "Wan 3.0 · one call · 9:16 · 2 / 3", "← → · i · esc"]);
-  check("(g) top strip: Details (on) · Download · Close", [...top.matchAll(/title="([^"]+)"/g)].map((m) => m[1]).concat(String(count(top, "lb-btn on"))), ["Details · i", "Download", "Close · esc", "1"]);
+  check("(g) top strip: the id · the meta · the keys", txt(top).split("|").filter((x) => x.trim() && !x.includes("=")), ["fde5/c-002", "Wan 3.0 · one call · 9:16 · 2 / 3", "← → · i · esc", "Edit"]); // LE1 REPIN: Edit (a video on our storage)
+  check("(g) top strip: Details (on) · Download · Close", [...top.matchAll(/title="([^"]+)"/g)].map((m) => m[1]).concat(String(count(top, "lb-btn on"))), ["Edit this video — the original stays as it is", "Details · i", "Download", "Close · esc", "1"]); // LE1 REPIN: Edit first
   check("(g) the stage plays the ORIGINAL (its poster), the one unmuted <video>", [count(lb, "<video"), count(lb, `src="${items[1].url}"`), count(lb, `poster="${items[1].url}.poster.jpg"`), count(lb, "muted")], [1, 1, 1, 0]);
   check("(g) the media's height by shape (9:16 → 680, 3:4 → 620, 16:9 → 500), clamped to the room", [count(lb, "height:min(680px, 100%)"), [9 / 16, 3 / 4, 16 / 9, 1].map(mediaHeightOf)], [1, [680, 620, 500, 620]]);
   check("(g) the controls: play, \"0:00 / 0:12\", volume, the 2 px bar", [count(lb, 'class="lb-ctl"'), txt(lb.slice(lb.indexOf('<span class="tm">'), lb.indexOf('<span class="sp">', lb.indexOf('<span class="tm">')))).replace(/\|/g, ""), count(lb, 'aria-label="Sound off"'), count(lb, 'class="bar"')], [1, "0:00 / 0:12", 1, 1]);
   check("(g) the arrows, both live in the middle", [count(lb, 'title="Previous · ←"'), count(lb, 'title="Next · →"'), count(lb, "disabled")], [1, 1, 0]);
+  // LE4 (Adam, 12-05: edits only on what Ascensus Lab made): no Edit button at all on an item not marked generated, on a
+  // reference, or in the Trending variant — the same file on our storage
+  const editIn = (its: LbItem[], variant?: "trending") => {
+    const html = renderToStaticMarkup(h(Lightbox, { items: its, openKey: "k2", onOpen: () => {}, ...(variant ? { variant } : {}) }));
+    return count(html.slice(html.indexOf('<div class="lb-top"'), html.indexOf('<div class="lb-mid"')), "Edit this");
+  };
+  check("(g) LE4 Edit only on a Lab output: generated · not marked · a reference · the Trending variant", [
+    editIn(items),
+    editIn(items.map((x) => ({ ...x, generated: undefined }))),
+    editIn(items.map((x) => ({ ...x, reference: { cut: null, copyId: "a", card: { a: "Aria · 01", b: "Face" } } }))),
+    editIn(items, "trending"),
+  ], [1, 0, 0, 0]);
   const first = renderToStaticMarkup(h(Lightbox, { items, openKey: "k1", onOpen: () => {} }));
   check("(g) the first: ← disabled", count(first, 'disabled="" title="Previous · ←"') + count(first, 'title="Previous · ←" aria-label="Previous · ←" disabled=""'), 1);
   const strip = lb.slice(lb.indexOf('class="lb-strip"'), lb.indexOf("<aside"));

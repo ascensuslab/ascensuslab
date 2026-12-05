@@ -6,6 +6,7 @@ import StudioPlay from "@/components/studio/play/StudioPlay";
 import { listCatalog } from "@/lib/models/catalog";
 import "@/components/playground/playground.css";
 import "@/components/lightbox/lightbox.css";
+import "@/components/videoEditor/retouch.css"; // the lightbox's video retouch (LE2)
 import "@/components/blueprints/blueprints.css";
 import "@/components/studio/play/play.css";
 import "@/components/studio/play/enginePicker.css";

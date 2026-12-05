@@ -56,6 +56,15 @@ Tables are Supabase (`public.*`). "Docs" = the contract to read before a real ch
 ## Shared pieces
 - **The design kit** (DS1): `docs/DESIGN.md` — the corners, heights, title row and colours every page uses, as tokens at
   the top of `src/app/hairline.css` (`--r-*`, `--h-*`, `--m-green/blue/amber/red`). A page's CSS uses the tokens, never its own numbers.
+- **Edit in the lightbox** (LE1 → LE2 the retouch mode, `docs/changes/2026-12-05-lightbox-editors-le1.md`):
+  `components/lightbox/LightboxEditors.tsx` (the Edit target, `useLightboxRetouch` — the mode's state and keys —, the
+  frame's pieces `RetouchStrip` · `RetouchStage` · `RetouchPanel` · `PhoneRetouch`, the line after a save) +
+  `components/lightbox/retouch/` (`types.ts` the contract, `retouchModel.ts` the words, `usePhotoRetouch.tsx` the picture's
+  retouch on `public/vendor/photo-editor.js` — the agency CRM's editor, the Lab's copy patched with `mount`) +
+  `components/videoEditor/useVideoRetouch.tsx` (the video's: `stage.tsx` the Player's canvas + the `.lb-ctl` controls,
+  `retouch/panel.tsx` Body · Face · Skin, `fx-host.ts` the engine's host, `retouch.css`; the engine is the CRM's
+  `lib/videoEditor/v2`, export = `export.ts` `exportProject`); saving = `lib/editedMedia.ts` `saveEditedMedia` → `/api/edits`
+  (`lib/editedMediaModel.ts`: a new completed `generations` row, endpoint "edit").
 - **Dropping pictures on an area** (DD1): `components/ui/useMediaDrop.tsx` (`useMediaDrop`, `DropHint`, `uploadPics`) +
   `lib/mediaDrop.ts` (`readDrop`, `PIC_DRAG_TYPE`, `dragPicProps`). Use it for any new area that takes pictures.
 - **The 480p warning** (LR1): `lib/models/lowRes.ts` (the rule) + `components/ui/lowResConfirm.ts` (`lowResOk`). Call it

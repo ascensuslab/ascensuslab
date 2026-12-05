@@ -4,6 +4,7 @@
 
 import "@/components/feed/feed.css";
 import "@/components/lightbox/lightbox.css";
+import "@/components/videoEditor/retouch.css"; // the lightbox's video retouch (LE2)
 import "@/components/trending/trending.css"; // Select mode's parts (the set bar, the checkbox, the phone's action bar)
 import "@/components/saved/saved.css"; // SO1: Save to… — the lightbox's row, the set bar's picker, the phone's bookmark
 import FeedNext from "@/components/feed/FeedNext";

@@ -32,7 +32,8 @@ export const fileTypeOf = (url: string, video: boolean): string =>
 /** "Made" in words: "2 Dec, 14:05" */
 export const madeAt = (at: number): string => new Date(at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
-type Base = { url: string; video?: boolean; id: string; name: string; sub?: string; info?: LbRow[]; sources?: LbSource[]; ar?: number };
+/** `made` = Lab made it (a try's result, a made step): LbItem.generated — Edit is offered (LE4) */
+type Base = { url: string; video?: boolean; id: string; name: string; sub?: string; info?: LbRow[]; sources?: LbSource[]; ar?: number; made?: boolean };
 /** an item before its size is read: the shape guessed by kind (a picture 3:4, a video 9:16) until outSized reads it */
 function itemOf(b: Base): LbItem {
   const video = !!b.video;
@@ -51,6 +52,7 @@ function itemOf(b: Base): LbItem {
     file: { type: fileTypeOf(b.url, video), bytes: null },
     link: null,
     thumb: b.url,
+    ...(b.made ? { generated: true as const } : {}),
   };
 }
 /** one item per URL (the first kept), none without a file */
@@ -98,6 +100,7 @@ export function plainTryItems(tries: readonly PlainTry[]): LbItem[] {
       itemOf({
         url: t.url,
         video: t.video,
+        made: true,
         id: `Try ${t.no}`,
         name: t.model,
         sub: `Try ${t.no}${t.template ? ` · ${t.template}` : ""}`,
@@ -128,6 +131,9 @@ export type OutStep = {
   from?: { label: string; meta: string };
   pair?: true;
   originalStill?: string | null;
+  /** LE4: a step Lab made (Depth map, Room only, Swap, Generate, Cut-out, the Video) — not the picture to reproduce, a
+   *  Keyframe or a picture sent */
+  made?: boolean;
 };
 
 /** SB1: the original's "Made from" row (Side by side plays it: compareSourceOf) */
@@ -150,6 +156,7 @@ export function stepItems(steps: readonly OutStep[], head: { no: number; engine:
       const item = itemOf({
         url: s.url,
         video: s.video,
+        made: s.made,
         id: s.name,
         name,
         sub: `${s.name}${head.character ? ` · ${head.character}` : ""}`,
@@ -176,7 +183,7 @@ export const swapSteps = (t: Pick<SwapTryView, "steps" | "sent" | "neonSaw"> & {
   const place = t.steps.find((s) => s.key === "source")?.url ?? null;
   const from = t.kind === "describe" ? FROM_WORDS.described : FROM_WORDS.reproduce;
   return [
-    ...t.steps.map((s) => ({ name: s.name, line: s.line, url: s.url, ...(s.key !== "source" && place ? { original: place, originalVideo: false, from } : {}) })),
+    ...t.steps.map((s) => ({ name: s.name, line: s.line, url: s.url, made: s.key !== "source", ...(s.key !== "source" && place ? { original: place, originalVideo: false, from } : {}) })),
     ...sentSteps(t.sent, HER_SENT),
     ...sentSteps(t.neonSaw, ["The picture", "Her bust", "Her body"]),
   ];
@@ -191,10 +198,10 @@ export function videoSwapSteps(t: Pick<VideoTryView, "steps" | "inner" | "reel">
   const swap = t.steps.find((s) => s.key === "swap")?.url ?? null;
   const fromKeyframe = keyframe ? { original: keyframe, originalVideo: false, from: FROM_WORDS.keyframe } : {};
   for (const s of t.steps) {
-    if (s.key === "swap") for (const x of t.inner.steps) if (x.key === "depth" || x.key === "room") out.push({ name: x.name, line: x.line, url: x.url, ...fromKeyframe });
-    if (s.key === "video") out.push({ name: s.name, line: s.line, url: s.url, video: true, ...(t.reel ? { original: t.reel, originalVideo: true, pair: true as const } : {}), originalStill: keyframe });
-    else if (s.key === "swap") out.push({ name: s.name, line: s.line, url: s.url, video: false, ...fromKeyframe });
-    else if (s.key === "cutout") out.push({ name: s.name, line: s.line, url: s.url, video: false, ...(swap ? { original: swap, originalVideo: false, from: FROM_WORDS.swap } : {}) });
+    if (s.key === "swap") for (const x of t.inner.steps) if (x.key === "depth" || x.key === "room") out.push({ name: x.name, line: x.line, url: x.url, made: true, ...fromKeyframe });
+    if (s.key === "video") out.push({ name: s.name, line: s.line, url: s.url, video: true, made: true, ...(t.reel ? { original: t.reel, originalVideo: true, pair: true as const } : {}), originalStill: keyframe });
+    else if (s.key === "swap") out.push({ name: s.name, line: s.line, url: s.url, video: false, made: true, ...fromKeyframe });
+    else if (s.key === "cutout") out.push({ name: s.name, line: s.line, url: s.url, video: false, made: true, ...(swap ? { original: swap, originalVideo: false, from: FROM_WORDS.swap } : {}) });
     else if (s.key !== "motion") out.push({ name: s.name, line: s.line, url: s.url, video: false });
   }
   return [...out, ...sentSteps(t.inner.sent, HER_SENT)];
@@ -211,6 +218,7 @@ export function carouselItems(r: Pick<CarouselRunView, "photo" | "slides">, head
       ? [
           itemOf({
             url: s.url,
+            made: true,
             id: `Slide ${s.i + 1}/${r.slides.length} · ${s.tag}`,
             name,
             ar: 3 / 4,
@@ -230,15 +238,16 @@ export function carouselItems(r: Pick<CarouselRunView, "photo" | "slides">, head
 }
 
 /** CB5a: a Carousel step's pictures (what a call was sent, a 4K grid, the cut), in the order shown ("Her face · Grid");
- *  `madeWith` = the step's model words */
-export function carouselStepItems(pics: readonly { url: string; label: string }[], head: { no: number; engine: string; step: string; madeWith?: string | null }): LbItem[] {
+ *  `madeWith` = the step's model words; a picture's `made` = Lab made it (the 4K grid, its cut — LE4: Edit) */
+export function carouselStepItems(pics: readonly { url: string; label: string; made?: boolean }[], head: { no: number; engine: string; step: string; madeWith?: string | null }): LbItem[] {
   const name = `Try ${head.no} · ${head.engine}`;
-  return once(pics.map((p) => itemOf({ url: p.url, id: `${p.label} · ${head.step}`, name, sub: p.label, info: [{ label: "Step", value: head.step }, ...(head.madeWith ? [{ label: "Made with", value: head.madeWith }] : [])] })));
+  return once(pics.map((p) => itemOf({ url: p.url, made: p.made, id: `${p.label} · ${head.step}`, name, sub: p.label, info: [{ label: "Step", value: head.step }, ...(head.madeWith ? [{ label: "Made with", value: head.madeWith }] : [])] })));
 }
 
-/** a tool try's result (a frame, a drawing, a cut-out, a depth map), "Made from" the picture or reel it was made from */
-export function toolItems(t: { no: number; tool: string; url: string | null; madeWith: string; from?: { url: string; video: boolean; label: string; meta: string } | null }): LbItem[] {
+/** a tool try's result (a frame, a drawing, a cut-out, a depth map), "Made from" the picture or reel it was made from;
+ *  `made` = a model made it (a cut-out, a depth map — LE4: Edit), not a frame or a drawing done in the browser */
+export function toolItems(t: { no: number; tool: string; url: string | null; madeWith: string; from?: { url: string; video: boolean; label: string; meta: string } | null; made?: boolean }): LbItem[] {
   if (!t.url) return [];
   const from = t.from ? [{ label: t.from.label, meta: t.from.meta, thumb: t.from.url, video: t.from.video, url: t.from.url }] : [];
-  return [itemOf({ url: t.url, id: `Try ${t.no}`, name: t.tool, sub: t.madeWith, info: [{ label: "Made with", value: t.madeWith }], sources: from })];
+  return [itemOf({ url: t.url, made: t.made, id: `Try ${t.no}`, name: t.tool, sub: t.madeWith, info: [{ label: "Made with", value: t.madeWith }], sources: from })];
 }

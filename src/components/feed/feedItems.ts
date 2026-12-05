@@ -814,6 +814,8 @@ export function lightboxItemOf(it: FeedItem): LbItem {
     thumb: url,
     // the raw decode and the LUT it was graded with — only on a swap picture that has one (the toggle's)
     ...(it.raw ? { raw: it.raw, lut: swapOf(it.job)?.lutStrength ?? null } : {}),
+    // LE4: a generations row = an output of a Lab run → Edit is offered
+    generated: true,
   };
 }
 /** Open in the Playground — a model run no other page opens again (2026-11-29: Playground pictures are in the Feed) */

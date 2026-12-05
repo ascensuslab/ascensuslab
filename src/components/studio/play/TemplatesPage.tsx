@@ -183,6 +183,8 @@ export default function TemplatesPage() {
           link: null,
           studio: { href: `/studio?open=${t.id}`, hint: STUDIO_OPEN.hint, label: STUDIO_OPEN.label },
           thumb: v.url!,
+          // LE4: a try's result (a Lab run's output) → Edit is offered
+          generated: true,
         };
       }),
     // sizes: the shared map, read again on each render the reads cause
