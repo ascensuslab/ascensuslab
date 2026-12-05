@@ -56,7 +56,7 @@ is a carousel of 1) has pictures; `<reel>#1` is `missing`.
   up — the migration is not applied yet" (the routes' 503 `{ error, setup: true }`; the MCP's words). One probe per server
   instance (`store.ts savedPicturesReady` — true for good, false re-asked after a minute; trash.ts's shape); a write that
   meets the old key gone (42P10 — applied within the minute) asks again and writes on the new one.
-- **SV2a: a picture keeps its own file — `supabase/2026-12-05-saved-picture-file.sql`** (NOT APPLIED — for Daniel; Daniel
+- **SV2a: a picture keeps its own file — `supabase/2026-12-05-saved-picture-file.sql`** (APPLIED 2026-12-05 by Daniel; Daniel
   2026-12-05: "store the file itself"): `saved_items.file jsonb` (nullable) = the save's own stored copy of its picture,
   OUR storage only: `{ url, poster_url?, key?, content_type?, src? }` (`src` = the agency's address it was copied from,
   without its query string). **When it is set:** after `saveItems` writes a NEW picture pointer (media_index ≥ 0), after

@@ -1,7 +1,7 @@
 # 2026-12-05 · SV2a · a saved carousel picture keeps its own file (server side)
 
-**Status:** code committed (branch `ct-export`); the migration `supabase/2026-12-05-saved-picture-file.sql` is **NOT APPLIED**
-(for Daniel). Until it is, nothing changes: no `file` is read, written or copied.
+**Status:** code committed (branch `ct-export`); the migration `supabase/2026-12-05-saved-picture-file.sql` is **APPLIED**
+(by Daniel, 2026-12-05). Before it was, nothing changed: no `file` was read, written or copied.
 
 ## The decision (Daniel, 2026-12-05)
 

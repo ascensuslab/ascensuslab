@@ -1,5 +1,5 @@
 -- FOR DANIEL TO REVIEW AND RUN (the Supabase SQL editor) — or Fable applies it on "apply" (PITR is OFF: confirm a backup first).
--- NOT APPLIED. The app works unchanged without it (store.ts savedFileReady: no column → no file read, written or copied).
+-- APPLIED 2026-12-05 by Daniel on the production project (ufjvirqpzggpmxshkssd). The app works unchanged without it (store.ts savedFileReady: no column → no file read, written or copied).
 -- SV2a · 2026-12-05 · a saved carousel picture keeps its own file (Daniel: "store the file itself").
 -- docs/changes/2026-12-05-sv2-saved-picture-file.md. Needs phase-bq-saved-pictures.sql (media_index; applied 2026-10-28).
 --
