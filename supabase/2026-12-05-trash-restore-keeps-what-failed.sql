@@ -1,4 +1,5 @@
--- FOR DANIEL TO REVIEW AND RUN (the Supabase SQL editor) — or Fable applies it on "apply". NOT APPLIED.
+-- FOR DANIEL TO REVIEW AND RUN (the Supabase SQL editor) — or Fable applies it on "apply".
+-- APPLIED 2026-12-05 by Daniel on the production project (ufjvirqpzggpmxshkssd). The app reads `left` since TR1b.
 -- TR1 · 2026-12-05 · a Trash restore keeps what could not come back. docs/changes/2026-12-05-trash-restore-keeps-what-failed.md.
 -- Needs 2026-11-25-trash.sql (and 2026-11-27-trash-owner-final.sql: the table list below keeps 'workflow_presets').
 --

@@ -6,7 +6,7 @@
 
 import { useEffect } from "react";
 import { toast } from "@/components/ui/feedback";
-import { TRASH_PAGE_COPY as C } from "@/lib/trash/model";
+import { TRASH_PAGE_COPY as C, restoreDetail } from "@/lib/trash/model";
 import { UNDO_EVENT } from "@/lib/trash/undo";
 
 const UNDO_MS = 10_000;
@@ -17,8 +17,8 @@ async function restore(ids: string[]): Promise<void> {
     const r = await fetch("/api/trash/restore", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids }) });
     const j = await r.json().catch(() => null);
     if (!r.ok || !j) throw new Error(j?.error ?? `HTTP ${r.status}`);
-    const a = j as { restored: number; skipped: number };
-    toast({ kind: "ok", title: C.undone, detail: a.skipped ? C.skipped(a.skipped) : undefined });
+    const a = j as { restored: number; skipped: number; left?: number };
+    toast({ kind: "ok", title: C.undone, detail: restoreDetail(a) });
     window.location.reload();
   } catch (e) {
     toast({ title: C.restoreFailed, detail: e instanceof Error ? e.message : String(e) });

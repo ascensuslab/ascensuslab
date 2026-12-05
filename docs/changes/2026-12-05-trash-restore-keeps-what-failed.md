@@ -1,7 +1,7 @@
-# 2026-12-05 · TR1 · a Trash restore keeps what could not come back (PROPOSED, NOT APPLIED)
+# 2026-12-05 · TR1 · a Trash restore keeps what could not come back (APPLIED)
 
-**Status: not applied.** `supabase/2026-12-05-trash-restore-keeps-what-failed.sql` waits for Daniel's review and "apply".
-Until then production keeps the 2026-11-25 / 2026-11-27 functions.
+**Status: applied by Daniel on 2026-12-05** on the production project (`supabase/2026-12-05-trash-restore-keeps-what-failed.sql`).
+The app reads the new `left` field since TR1b (below).
 
 ## The defect
 
@@ -64,9 +64,16 @@ after the file (the file was applied twice).
 Not raced in the test: the `trash_delete` lock (two sessions at once). It rests on Postgres's rule that a foreign-key check
 takes `FOR KEY SHARE` on the parent, which waits on `FOR UPDATE`.
 
-## App follow-up (TypeScript, not in this change)
+## TR1b · the app follow-up (TypeScript, 2026-12-05)
 
-- `restoreTrash` (`src/lib/trash/store.ts`) and `/api/trash/restore` can pass `left` through.
-- The toast `C.skipped` (`src/lib/trash/model.ts`) can say the items stay in the Trash, for example: "n could not come back
-  yet — they stay in the Trash; restore their folder first, then try again."
-- The Trash list should re-read after a restore: an entry with `left > 0` stays.
+- `restoreTrash` (`src/lib/trash/store.ts`) sums each answer's `left` (`rowsLeft`: absent or not a number → 0, so an older
+  database still works) and `/api/trash/restore` answers `{ restored, skipped, left, missing, kinds }`.
+- The restore toast's detail is `restoreDetail` (`src/lib/trash/model.ts`): with `left > 0`, « n could not come back yet —
+  they stay in the Trash. Restore what they belong to, then try again. » (singular: « 1 … it stays … what it belongs to »);
+  with `left = 0` and rows skipped (an older database), « n could not come back. ». The Trash page and the Undo toast use it.
+- The Trash page re-reads the list from the server after every restore (it already did), so a row with `left > 0` stays
+  with its new count; with `left = 0` it is gone as before.
+
+## Daniel's decision (2026-12-05)
+
+- Saving one file of a multi-file generation saves the whole row: keep as is.

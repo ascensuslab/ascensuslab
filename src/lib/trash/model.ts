@@ -56,7 +56,13 @@ export const TRASH_PAGE_COPY = {
   selectAll: (n: number) => `Select all ${n}`,
   restored: (n: number) => (n === 1 ? "Restored" : `${n} restored`),
   restoreFailed: "Restore failed",
-  skipped: (n: number) => `${n} could not come back — something with the same name or place is there now.`,
+  // TR1b (2026-12-05): what could not come back stays in the Trash (`left` rows) and a later restore brings it
+  kept: (n: number) =>
+    n === 1
+      ? "1 could not come back yet — it stays in the Trash. Restore what it belongs to, then try again."
+      : `${n} could not come back yet — they stay in the Trash. Restore what they belong to, then try again.`,
+  // an older database (no `left` in its answer): the rows it could not put back are not kept
+  skipped: (n: number) => (n === 1 ? "1 could not come back." : `${n} could not come back.`),
   deletedOn: (date: string) => `Deleted ${date}`,
   // the owner's final delete (POST /api/trash/purge — the Feed's outputs are not Trash rows: they stay until restored)
   deleteForever: (n: number) => (n > 1 ? `Delete ${n} forever` : "Delete forever"),
@@ -80,6 +86,20 @@ export const TRASH_PAGE_COPY = {
   showMedia: "Show media",
   showMediaTip: "Show the deleted pictures (remembered on this device)",
 } as const;
+
+/** a trash_restore answer's `left` (rows still kept in that Trash row) → a count; absent / not a number (a database
+ *  before 2026-12-05) → 0 */
+export function rowsLeft(v: unknown): number {
+  return typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
+}
+
+/** the restore toast's detail line: rows kept in the Trash first (TR1b), else the skipped count, else nothing */
+export function restoreDetail(a: { skipped?: number; left?: number }): string | undefined {
+  const left = rowsLeft(a.left);
+  if (left > 0) return TRASH_PAGE_COPY.kept(left);
+  const skipped = rowsLeft(a.skipped);
+  return skipped > 0 ? TRASH_PAGE_COPY.skipped(skipped) : undefined;
+}
 
 /** the short reference a row is listed by — the first 8 characters of its id (a Feed output: its generation's); the
  *  full id is the row's tooltip */

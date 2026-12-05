@@ -15,7 +15,7 @@ import { toast } from "@/components/ui/feedback";
 import { invalidate } from "@/lib/clientCache";
 import { CHARACTERS_KEY } from "@/lib/characters";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
-import { TRASH_PAGE_COPY as C, deletedOn, entryCaption, entryFullId, entryRef, generationOfEntry, trashSections, type TrashEntry, type TrashEntryKind } from "@/lib/trash/model";
+import { TRASH_PAGE_COPY as C, deletedOn, entryCaption, entryFullId, entryRef, generationOfEntry, restoreDetail, trashSections, type TrashEntry, type TrashEntryKind } from "@/lib/trash/model";
 import { paintAction, usePaint, useHold, type HoldPointer, type Paint } from "@/lib/ui/useHold";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { useTeam } from "@/lib/useTeam";
@@ -123,12 +123,13 @@ export default function TrashPage() {
       const r = await fetch("/api/trash/restore", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: list }) });
       const j = await r.json().catch(() => null);
       if (!r.ok || !j) throw new Error(j?.error ?? `HTTP ${r.status}`);
-      const a = j as { restored: number; skipped: number; kinds: TrashEntryKind[] };
+      const a = j as { restored: number; skipped: number; left?: number; kinds: TrashEntryKind[] };
       // the pages that cache what came back read it again
       invalidate(WARDROBE_PREFIX);
       invalidate(CHARACTERS_KEY);
-      toast({ kind: "ok", title: C.restored(a.restored), detail: a.skipped ? C.skipped(a.skipped) : undefined });
+      toast({ kind: "ok", title: C.restored(a.restored), detail: restoreDetail(a) });
       setSel(new Set());
+      // re-read from the server: a Trash row with `left` > 0 stays, with its new count (TR1b)
       await refresh();
     } catch (e) {
       toast({ title: C.restoreFailed, detail: errText(e) });
