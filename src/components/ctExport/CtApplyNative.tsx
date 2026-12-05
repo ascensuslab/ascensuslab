@@ -12,7 +12,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { CtKind } from "@/lib/ctExport/model";
-import { CT_HINTS, CT_UI_COPY, ctApplyViewOf, ctDateOf, ctNativeLineOf, type CtCharacter, type CtSendTarget } from "@/lib/ctExport/ui";
+import { CT_HINTS, CT_UI_COPY, ctApplyNameOf, ctApplyViewOf, ctDateOf, ctNativeLineOf, type CtCharacter, type CtSendTarget } from "@/lib/ctExport/ui";
 import { useCtGate, useCtStatus } from "@/components/ctExport/useCtStatus";
 import { useCtSend } from "@/components/ctExport/useCtSend";
 import Button from "@/components/ui/Button";
@@ -51,6 +51,7 @@ export function CtApplyNative({ labId, generationId, mediaIndex, url, kind, name
   const view = ctApplyViewOf({ ready: gate.ready, connected: gate.connected, loaded: states.has(labId) || waited, busy, status });
   const native = ctNativeLineOf(status);
   const go = () => void send([target], view.kind === "apply" ? { replace: true } : {});
+  const title = ctApplyNameOf(status, name);
   const tip = view.hint ? `${view.hint.name}: ${view.hint.say}` : view.label;
 
   return (
@@ -62,13 +63,13 @@ export function CtApplyNative({ labId, generationId, mediaIndex, url, kind, name
           ) : (
             <>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={url} alt={name} />
+              <img src={url} alt={title} />
             </>
           )}
         </div>
         <div className="ct-apply-info">
-          <h1 className="ct-apply-name" title={name}>
-            {name}
+          <h1 className="ct-apply-name" title={title}>
+            {title}
           </h1>
           {character && <div className="ct-apply-who">{character.name}</div>}
           {view.kind === "offline" ? (

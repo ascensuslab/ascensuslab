@@ -13,6 +13,7 @@
 //   (r) CT9: `/o/<labId>` — the id (raw or %3A), where a row lives, the History path of the output
 //   (s) CT10: Native Export applied to a file already in the CT — the status's nativeExport / replaceError, the replace
 //       skip rule (server and client), the worker's re-export on a done card, the watch's verdict, the page's button, ?ne=1
+//   (t) CT11: the card's file name in the CT on the status (name) — parsed, kept by the merge, the page's title
 import {
   characterChoiceOf,
   ctModelOnList,
@@ -44,7 +45,7 @@ import { appEventOf, OP_HEADER } from "@/lib/accountEvents";
 import { APP_WORDS } from "@/lib/activityWords";
 import { nativeSkipOf } from "@/lib/ctExport/model";
 import { nativePendingAsked, nativePendingOf } from "@/lib/ctExport/server";
-import { CT_REPLACE_GRACE, ctApplyViewOf, ctNativeLineOf, ctReplaceable, ctReplaceAskOf, ctReplacing, replaceOutcomeOf } from "@/lib/ctExport/ui";
+import { CT_REPLACE_GRACE, ctApplyNameOf, ctApplyViewOf, ctNativeLineOf, ctReplaceable, ctReplaceAskOf, ctReplacing, replaceOutcomeOf } from "@/lib/ctExport/ui";
 import { applyPathOf, openModeOf } from "@/lib/ctExport/open";
 import { LAB_ORIGIN, barOutputPathOf, batchPathOf, fileOfRow, openPathOf, openWhereOf, readOpenLabId, runOutputPathOf, type OpenRow } from "@/lib/ctExport/open";
 import { buildModel, type RunRowLite } from "@/components/runs/runModel";
@@ -801,6 +802,34 @@ eq("l a character's name", [nameOfCharacter(ISA, [isa]), nameOfCharacter(ANNA, [
   // the route's query switch
   eq("s9 ?ne=1 → the page; anything else → the redirect (CT9)", [openModeOf({ ne: "1" }), openModeOf({ ne: ["1", "0"] }), openModeOf({ ne: "0" }), openModeOf({ ne: "true" }), openModeOf({}), openModeOf(undefined), openModeOf({ other: "1" })], ["apply", "apply", "open", "open", "open", "open", "open"]);
   eq("s9 the CT card's link", `${LAB_ORIGIN}${applyPathOf(L1)}`, `https://www.ascensuslab.com/o/${G1}:0?ne=1`);
+}
+
+// ── (t) CT11 · the card's file name in the Content Tracker ─────────────────────────────────────────────────────────
+{
+  const L1 = labIdOf(G1, 0);
+  const long = "IMG_" + "9".repeat(200);
+  eq("t1 status keeps the CT's name (trimmed, ≤ 180), drops it absent / empty / non-string", statusResultsOf([L1, "a:0", "b:0", "c:0", "d:0", "e:0"], {
+    ok: true,
+    items: { [L1]: { state: "done", name: "  IMG_4821.jpeg " }, "a:0": { state: "done" }, "b:0": { state: "done", name: "   " }, "c:0": { state: "done", name: 42 }, "d:0": { state: "done", name: { x: 1 } }, "e:0": { state: "done", name: long } },
+  }), [
+    { labId: L1, ok: true, state: "done", name: "IMG_4821.jpeg" },
+    { labId: "a:0", ok: true, state: "done" },
+    { labId: "b:0", ok: true, state: "done" },
+    { labId: "c:0", ok: true, state: "done" },
+    { labId: "d:0", ok: true, state: "done" },
+    { labId: "e:0", ok: true, state: "done", name: long.slice(0, 180) },
+  ]);
+  eq("t2 the merge keeps the newer name (and an older one when the newer answer has none)", [
+    mergeCtState({ labId: L1, ok: true, state: "done", name: "lab-20261204-a.jpg" }, { labId: L1, ok: true, state: "done", name: "IMG_4821.jpeg" }).name,
+    mergeCtState({ labId: L1, ok: true, state: "done", name: "IMG_4821.jpeg" }, { labId: L1, ok: true, state: "done" }).name,
+    mergeCtState(undefined, { labId: L1, ok: true, state: "done", name: "IMG_4821.jpeg" }).name,
+  ], ["IMG_4821.jpeg", "IMG_4821.jpeg", "IMG_4821.jpeg"]);
+  eq("t3 the page's title: the CT's name when given, else the Lab's", [
+    ctApplyNameOf({ name: "IMG_4821.jpeg" }, "lab-20261204-a.jpg"),
+    ctApplyNameOf({}, "lab-20261204-a.jpg"),
+    ctApplyNameOf(null, "lab-20261204-a.jpg"),
+    ctApplyNameOf(undefined, "lab-20261204-a.jpg"),
+  ], ["IMG_4821.jpeg", "lab-20261204-a.jpg", "lab-20261204-a.jpg", "lab-20261204-a.jpg"]);
 }
 
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");

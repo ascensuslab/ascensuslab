@@ -164,6 +164,8 @@ export function mergeCtState(old: CtStatusItemResult | undefined, r: CtStatusIte
   }
   return next;
 }
+/** CT11: the /o/<labId>?ne=1 page's title — the card's file name in the CT when it gave one, else the Lab's own */
+export const ctApplyNameOf = (s: Pick<CtStatusItemResult, "name"> | null | undefined, labName: string): string => s?.name || labName;
 /** still moving: the poll goes on while any is */
 export const isMoving = (s: Pick<CtStatusItemResult, "state"> | null | undefined): boolean => s?.state === "queued" || s?.state === "running";
 

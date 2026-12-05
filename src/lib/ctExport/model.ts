@@ -97,6 +97,8 @@ export type CtStatusItemResult = {
   /** CT10 (the Lab's own, never the CT's): a `done` card not Native Export yet whose Native Export re-export runs on
    *  the Lab's worker (queued / running) or failed there before reaching the CT — statusOfOutputs fills it */
   nativePending?: "queued" | "running" | "failed";
+  /** CT11: the card's current file name in the CT (it renames a replaced file `IMG_XXXX.jpeg`) — trimmed, ≤ 180 chars */
+  name?: string;
 };
 
 export const CT_REASON_WORDS: Readonly<Record<CtReason, string>> = {
@@ -270,6 +272,8 @@ export function ctAtOf(v: unknown): string | undefined {
 }
 /** CT3: who sent it — trimmed, ≤ 120 chars */
 const byOf = (v: unknown): string | undefined => (typeof v === "string" && v.trim() ? v.trim().slice(0, 120) : undefined);
+/** CT11: the card's file name in the CT — trimmed, ≤ 180 chars */
+const ctNameOf = (v: unknown): string | undefined => (typeof v === "string" && v.trim() ? v.trim().slice(0, 180) : undefined);
 const stateOf = (v: unknown): CtState | undefined => (STATES.includes(v as CtState) ? (v as CtState) : undefined);
 /** CT8: a link the CT answered — kept only when it parses as a URL with protocol https: (≤ 2000 chars); else undefined */
 export function ctOpenUrlOf(v: unknown): string | undefined {
@@ -355,6 +359,7 @@ export function statusResultsOf(labIds: readonly string[], data: unknown): CtSta
       ...(state === "done" && ctOpenUrlOf(it.openUrl) ? { openUrl: ctOpenUrlOf(it.openUrl) } : {}),
       ...(typeof it.nativeExport === "boolean" ? { nativeExport: it.nativeExport } : {}),
       ...(str(it.replaceError) ? { replaceError: str(it.replaceError)!.slice(0, 120) } : {}),
+      ...(ctNameOf(it.name) ? { name: ctNameOf(it.name) } : {}),
     };
   });
 }
