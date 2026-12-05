@@ -48,7 +48,7 @@ export type HerVoiceUi = {
   families: Record<string, string>;
   places: readonly VoicePlace[];
   lip: LipModels;
-  /** the model takes an audio input (Audio reference allowed) */
+  /** the model takes an audio input (Imitation, `audioref`, allowed) */
   audioIn: boolean;
   value: HerVoiceDraft;
   /** her voice will be used on the next Generate */

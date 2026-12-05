@@ -91,8 +91,8 @@ room echo (the mixer has no takes) — `GET /api/voice/places` says `ready: fals
 ## Her voice in the Studio (RV1c, 2026-12-05) — `docs/changes/2026-12-05-her-voice-rv1c.md`
 - **Where**: the Video Studio, under the engine and her — only with `AccountInfo.rv`, a video model, her picked and ≥ 1 agency
   voice of hers (`useHerVoice.ts`). Off: nothing renders, nothing is asked, Generate's request is unchanged.
-- **What**: a switch (off) → "What she says" (400), Rewrite out loud, Place, Method **Lip-sync pass** (any video model) ·
-  **Audio reference** (a model whose schema has an audio input: Seedance `reference_audios`; the model hears her line and
+- **What**: a switch (off) → "What she says" (400), Rewrite out loud, Place, Method **Real voice** (id `lipsync`, the lip-sync pass; any video model) ·
+  **Imitation** (id `audioref`, the audio reference; a model whose schema has an audio input: Seedance `reference_audios`; the model hears her line and
   speaks it in its OWN imitation — not her real voice, paid test 2026-12-05), Lip-sync engine **VEED**
   (`veed/lipsync`) · **Sync v3** (`sync/lipsync-v3`) with their price per second. State in `draft.herVoice`.
 - **Generate**: `POST /api/voice/say` preset `video` first → its `publicUrl` (R2 store only; local → "Her voice in a video needs

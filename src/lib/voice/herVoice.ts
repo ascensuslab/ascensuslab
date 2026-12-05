@@ -102,7 +102,7 @@ export function withHerVoice(
   }
   if (line.method === "audioref") {
     const a = audioFieldOf(fields);
-    if (!a) return { ok: false, error: "This model takes no audio: use Lip-sync pass." };
+    if (!a) return { ok: false, error: "This model takes no audio: use Real voice." };
     out[a.name] = a.kind === "upload" ? line.publicUrl : a.itemObject ? [{ [a.itemObject.urlKey]: line.publicUrl, ...(a.itemObject.typeKey ? { [a.itemObject.typeKey]: "audio" } : {}) }] : [line.publicUrl];
   } else {
     const n = nativeAudioFieldOf(fields);

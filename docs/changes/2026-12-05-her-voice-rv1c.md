@@ -67,3 +67,13 @@ and Atlas. Unknowns for Adam's tests: whether Seedance follows `@Audio1` as her 
 R2 MP3 and a Seedance MP4 as they are; Sync v3's `cut_off` vs `silence` on a video longer than the line; the prompt wording
 (tune it in `herVoice.ts`). The browser walk is the orchestrator's. Kling's `voice_ids` (a list of voice ids, not files) is
 deliberately not treated as an audio input. Strip tiles and multi-select downloads still show the silent original.
+
+**Hover explanations and plainer names, 2026-12-05.** Adam did not understand the control, and its native `title`s never
+showed for him. Every setting now explains itself on hover (300 ms) and on keyboard focus through the app's own mechanism,
+`ui/HoverTips` (`tipAttrs` on each control; `StudioPlay` mounts `<HoverTips />` in the Video Studio on desktop, the videos
+page imports `ui/hoverTip.css`): the switch, What she says, Rewrite out loud, Place, the two methods and the two lip-sync
+engines. The texts live in `src/lib/toolHints.ts` (`HER_VOICE_HINTS`, `herVoiceEngineSay`: each engine's price per second is
+the catalog's, the same one the button shows, and Sync v3's "about N times VEED" is computed from both). The native titles
+are gone; `aria-label`s are kept. The method buttons now read **Real voice** (id `lipsync`) and **Imitation** (id
+`audioref`); the ids and the stored draft are unchanged. No layout or behaviour change. Mounting HoverTips in the Video
+Studio also gives the Lightbox's header buttons there their existing CT4 hover sentences.

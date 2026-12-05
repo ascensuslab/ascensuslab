@@ -69,6 +69,7 @@ import { InputsPickerProvider } from "./swap/InputsRow";
 import { toast } from "@/components/ui/feedback";
 import { lowResOk } from "@/components/ui/lowResConfirm";
 import { confirm } from "@/components/ui/Dialog";
+import HoverTips from "@/components/ui/HoverTips"; // RV1c: Her voice's settings explain themselves on hover (Video Studio)
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { DownloadButton, Icon, Menu, Seg, ago, clock } from "@/components/blueprints/bits";
 import { SetBarFrame } from "@/components/trending/TrendingSelect";
@@ -1211,6 +1212,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     // IR2: the tries' input rows open the Add sheet on the page's characters
     <InputsPickerProvider characters={characters} characterId={draft.characterId ?? null}>
     <div className="bp st st-play">
+      {studio === "video" && !phone ? <HoverTips /> : null}
       <header className="bp-bar st-bar">
         <span className="bp-glass" aria-hidden />
         <div className="bp-title">
