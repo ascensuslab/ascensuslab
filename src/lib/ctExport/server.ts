@@ -55,6 +55,47 @@ export function ctAllowed(email: string | null | undefined, env: Record<string, 
   return !isClientEmail(email ?? "", [HUB_CLIENT_EMAIL_DOMAIN, ...(brandClientDomain ? [brandClientDomain] : [])]);
 }
 
+/** CT7: the gate over the ACCOUNT, not only the person: `user.id` is the account whose data goes, so a manager with an
+ *  agency-looking e-mail on a CLIENT account (its owner's e-mail on the client domain) is refused too. The person's
+ *  e-mail first (no lookup); an owner acting for themself needs nothing more; a member → one lookup of the owner's
+ *  e-mail. "unchecked" = that lookup failed (the route answers 503, fails closed, never "not connected"). */
+export async function ctAccountGate(
+  u: { id: string; actorId: string; email: string | null },
+  ownerEmailOf: (accountId: string) => Promise<string | null>,
+  env: Record<string, string | undefined> = process.env,
+  brandClientDomain?: string | null,
+): Promise<"ok" | "refused" | "unchecked"> {
+  if (!ctAllowed(u.email, env, brandClientDomain)) return "refused";
+  if (u.id === u.actorId) return "ok";
+  let owner: string | null;
+  try {
+    owner = await ownerEmailOf(u.id);
+  } catch {
+    return "unchecked";
+  }
+  if (!owner) return "refused";
+  return ctAllowed(owner, env, brandClientDomain) ? "ok" : "refused";
+}
+
+/** the account owner's auth e-mail (null = no such login / no e-mail); throws when the auth service fails */
+export async function ownerEmailOf(admin: SupabaseClient, accountId: string): Promise<string | null> {
+  const { data, error } = await admin.auth.admin.getUserById(accountId);
+  if (error) {
+    if (error.status === 404 || /not found/i.test(error.message ?? "")) return null;
+    throw new Error("ct-export: the owner read failed");
+  }
+  const e = data?.user?.email;
+  return typeof e === "string" && e ? e : null;
+}
+
+/** CT7: "Added by" — the person's name; with none, the part of the e-mail before "@" (never the whole address) */
+export function byOfPerson(name: string | null | undefined, email: string | null | undefined): string | null {
+  const n = name?.trim();
+  if (n) return n.slice(0, 120);
+  const local = (email ?? "").split("@")[0]?.trim();
+  return local ? local.slice(0, 120) : null;
+}
+
 /** the CRM's model list; null = it could not be read */
 export async function ctModels(call: CtCaller): Promise<string[] | null> {
   const a = await call({ action: "models" });
@@ -63,7 +104,8 @@ export async function ctModels(call: CtCaller): Promise<string[] | null> {
 
 /** POST /api/ct-export: each output re-checked here (never the client's word), her character and model resolved, the
  *  CRM's import asked — one result per item, in order. After a call that got no answer (or refused our key) the rest
- *  are answered the same without calling. `by` = the acting person's name (or email). */
+ *  are answered the same without calling. `by` = the acting person's name (byOfPerson: never a full e-mail). An item's own
+ *  character_id (CT7) wins over the call's `characterId`. */
 export async function exportOutputs(
   db: CtDb,
   call: CtCaller,
@@ -89,12 +131,17 @@ export async function exportOutputs(
     try {
       const el = eligibilityOf({ target: t, row: t.item_id ? null : (rowById.get(t.generation_id) ?? null), saves, folders, liveCharacters: live });
       if (!el.ok) return void (out[n] = { labId, ok: false, reason: el.reason });
-      const pick = characterChoiceOf(el.characterIds, opts.characterId);
+      const pick = characterChoiceOf(el.characterIds, t.character_id ?? opts.characterId);
       if (!pick.ok) return void (out[n] = { labId, ok: false, error: pick.error, characterIds: el.characterIds });
-      const url = rowById.get(t.generation_id)!.urls[t.media_index];
+      const row = rowById.get(t.generation_id)!;
+      const url = row.urls[t.media_index];
       if (!ownUrl(url)) return void (out[n] = { labId, ok: false, error: "bad_url" });
       const choice = modelChoiceOf(charById.get(pick.characterId)!);
-      if (!choice) return void (out[n] = { labId, ok: false, error: "model_not_found", models: (await modelList()) ?? [], characterId: pick.characterId });
+      if (!choice) {
+        const list = await modelList();
+        // CT7: the CT's list unreadable → the CT didn't answer (not "no model by her names" with nothing to pick)
+        return void (out[n] = list ? { labId, ok: false, error: "model_not_found", models: list, characterId: pick.characterId } : { labId, ok: false, error: "ct_unreachable" });
+      }
       if (opts.dry) return void (out[n] = { labId, ok: true, dry: true, characterId: pick.characterId }); // CT4: whose CT it goes to (the question names her)
       if (down) return void (out[n] = { labId, ok: false, error: down });
       const a = await call({
@@ -102,7 +149,7 @@ export async function exportOutputs(
         labId,
         url,
         kind: kindOfUrl(url),
-        filename: filenameOfUrl(url, labId),
+        filename: filenameOfUrl(url, labId, row.createdAt),
         ...choice,
         ...(opts.by ? { by: opts.by } : {}),
       });
@@ -178,10 +225,10 @@ export function dbCt(admin: SupabaseClient): CtDb {
     async outputs(accountId, ids) {
       const out: CtOutputRow[] = [];
       for (const part of chunk(ids, 100)) {
-        const { data, error } = await admin.from("generations").select("id, image_urls, trashed_at").eq("user_id", accountId).is("archived_at", null).in("id", part);
+        const { data, error } = await admin.from("generations").select("id, image_urls, trashed_at, created_at").eq("user_id", accountId).is("archived_at", null).in("id", part);
         check(error, "the outputs read");
-        for (const r of (data ?? []) as { id: string; image_urls: unknown; trashed_at: unknown }[]) {
-          out.push({ id: r.id, urls: Array.isArray(r.image_urls) ? r.image_urls.filter((u): u is string => typeof u === "string") : [], trashed: !!r.trashed_at });
+        for (const r of (data ?? []) as { id: string; image_urls: unknown; trashed_at: unknown; created_at: unknown }[]) {
+          out.push({ id: r.id, urls: Array.isArray(r.image_urls) ? r.image_urls.filter((u): u is string => typeof u === "string") : [], trashed: !!r.trashed_at, createdAt: typeof r.created_at === "string" ? r.created_at : null });
         }
       }
       return out;

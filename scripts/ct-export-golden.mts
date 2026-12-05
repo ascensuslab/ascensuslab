@@ -6,6 +6,8 @@
 //   (i) the bodies   (j) the gate   (k) CT2a: the dry check, the model question's character   (l) CT2a: the client's rules
 //   (m) CT3: who and when on the status, the Ascensus mark's state and "2/4", the popover's rows
 //   (n) CT4: the question before a send (what goes, to whom; already → no question), the dry pass's character, the hints
+//   (o) CT7: the audit's fixes — the account gate, the character per file, the quiet log, no stuck sends, unique names,
+//       the Lab's own error words, "Added by" without an e-mail, the gate's read kept only when it is an answer
 import {
   characterChoiceOf,
   ctModelOnList,
@@ -27,7 +29,12 @@ import {
 } from "@/lib/ctExport/model";
 import { ctCaller, CT_PATH } from "@/lib/ctExport/crm";
 import { CT_HINTS, ctConfirmOf, ctWhatOf, chunksOf, ctCountOf, ctDateOf, ctDetailsOf, ctMarkInfoOf, ctMarkOf, ctRowMarkOf, errorOfAnswer, fileIndexOf, nameOfCharacter, rowTargetsOf, sentToastOf, settledToastsOf, sharedCharacterOf, triageOf, uniqueTargets, unsavedAskOf } from "@/lib/ctExport/ui";
-import { ctAllowed, exportOutputs, setCtModel, statusOfOutputs, type CtCharacter, type CtDb } from "@/lib/ctExport/server";
+import { byOfPerson, ctAccountGate, ctAllowed, exportOutputs, setCtModel, statusOfOutputs, type CtCharacter, type CtDb } from "@/lib/ctExport/server";
+import { CT_ERROR_WORDS } from "@/lib/ctExport/model";
+import { CT_POLL_MS, CT_SLOW_POLL_MS, CT_UI_COPY, ctPollDelayOf, mergeCtState } from "@/lib/ctExport/ui";
+import { gateOfAnswer } from "@/components/ctExport/api";
+import { appEventOf, OP_HEADER } from "@/lib/accountEvents";
+import { APP_WORDS } from "@/lib/activityWords";
 
 let fail = 0;
 const eq = (name: string, got: unknown, want: unknown) => {
@@ -55,8 +62,8 @@ const S = "https://storage.ascensuslab.com/generations/acc";
 eq("a labId", labIdOf(G1.toUpperCase(), 2), `${G1}:2`);
 eq("a readLabId", readLabId(`${G1}:3`), { generation_id: G1, media_index: 3 });
 eq("a readLabId refuses", [readLabId("x:1"), readLabId(`${G1}`), readLabId(`${G1}:-1`)], [null, null, null]);
-eq("a filename: last segment, no query", filenameOfUrl(`${S}/run/out%201.png?v=2`, `${G1}:0`), "out 1.png");
-eq("a filename: none → lab-<labId>", [filenameOfUrl("https://x.io/", `${G1}:0`), filenameOfUrl("https://x.io/", `${G1}:1`).endsWith(".jpg")], [`lab-${G1}-0.jpg`, true]);
+eq("a filename (CT7): lab-<day>-<gen 8>-<file from 1>.<the URL's ext>", filenameOfUrl(`${S}/run/output_0.PNG?v=2`, `${G1}:0`, "2026-12-04T23:30:00Z"), "lab-20261204-11111111-1.png");
+eq("a filename (CT7): no date → left out; no ext → by kind", [filenameOfUrl("https://x.io/", `${G1}:0`), filenameOfUrl(`${S}/x/output_0.mp4`, `${G1}:2`, null), filenameOfUrl(`${S}/x/v%C3%A9deo`, `${G1}:1`, "nope")], ["lab-11111111-1.jpg", "lab-11111111-3.mp4", "lab-11111111-2.jpg"]);
 eq("a kind", [kindOfUrl(`${S}/a.mp4`), kindOfUrl(`${S}/a.MOV?x=1`), kindOfUrl(`${S}/a.webp`)], ["video", "video", "image"]);
 
 // ── (b) eligibility ──
@@ -95,7 +102,8 @@ eq("b a cyclic chain is never her folder", eligibilityOf({ target: { generation_
 eq("c one → it", characterChoiceOf([ISA], null), { ok: true, characterId: ISA });
 eq("c several, none asked → ambiguous", characterChoiceOf([ISA, ANNA], null), { ok: false, error: "character_ambiguous" });
 eq("c several, one asked → it", characterChoiceOf([ISA, ANNA], ANNA), { ok: true, characterId: ANNA });
-eq("c asked, not among → mismatch", characterChoiceOf([ISA], ANNA), { ok: false, error: "character_mismatch" });
+eq("c asked, not among, only one eligible → that one (CT7)", characterChoiceOf([ISA], ANNA), { ok: true, characterId: ISA });
+eq("c asked, not among several → mismatch", characterChoiceOf([ISA, GONE], ANNA), { ok: false, error: "character_mismatch" });
 
 // ── (d) the model choice ──
 eq("d ct_model wins", modelChoiceOf({ settings: { ct_model: "Isa Rose", look: {} }, agency_names: ["Isa"] }), { model: "Isa Rose" });
@@ -131,7 +139,7 @@ function fakeCrm(answer: (b: Record<string, unknown>) => { status: number; data:
 }
 function memDb(): CtDb & { chars: CtCharacter[]; written: Record<string, unknown>[] } {
   const rows: (CtOutputRow & { user: string })[] = [
-    { ...row(G1, 3), user: ACC },
+    { ...row(G1, 3), createdAt: "2026-12-04T23:30:00Z", user: ACC },
     { ...row(G2), user: ACC },
     { ...row(G3), user: ACC },
     { ...row(G4), user: "someone-else" },
@@ -154,7 +162,7 @@ function memDb(): CtDb & { chars: CtCharacter[]; written: Record<string, unknown
     chars,
     written,
     async outputs(a, ids) {
-      return rows.filter((r) => r.user === a && ids.includes(r.id)).map((r) => ({ id: r.id, urls: r.urls, trashed: r.trashed }));
+      return rows.filter((r) => r.user === a && ids.includes(r.id)).map((r) => ({ id: r.id, urls: r.urls, trashed: r.trashed, createdAt: r.createdAt ?? null }));
     },
     async saves(a, ids) {
       return saves.filter((s) => s.user === a && s.generation_id && ids.includes(s.generation_id)).map((s) => ({ folder_id: s.folder_id, generation_id: s.generation_id, item_id: s.item_id, media_index: s.media_index }));
@@ -198,12 +206,12 @@ const own = (u: string) => u.startsWith("https://storage.ascensuslab.com/");
     [`${G5}:0`, false, "bad_url"],
   ]);
   eq("f two characters → their ids", out[2].characterIds, [ISA, ANNA]);
-  eq("f one CRM call, the import's body", crm.calls.map((c) => c.body), [{ action: "import", labId: `${G1}:2`, url: `${S}/1111/2.png`, kind: "image", filename: "2.png", names: ["Isa"], by: "Adam" }]);
+  eq("f one CRM call, the import's body", crm.calls.map((c) => c.body), [{ action: "import", labId: `${G1}:2`, url: `${S}/1111/2.png`, kind: "image", filename: "lab-20261204-11111111-3.png", names: ["Isa"], by: "Adam" }]);
   eq("f the URL and the bearer", [crm.calls[0].url, crm.calls[0].auth], [`https://crm.test${CT_PATH}`, "Bearer test-key"]);
   const again = await exportOutputs(db, crm.call, ACC, [{ generation_id: G3, media_index: 0 }], { characterId: ANNA, ownUrl: own });
   eq("f character_id picks Anna → her ct_model", [again[0].ok, crm.calls.at(-1)!.body.model, "names" in crm.calls.at(-1)!.body], [true, "Anna Lush", false]);
-  const mism = await exportOutputs(db, crm.call, ACC, [{ generation_id: G1, media_index: 0 }], { characterId: ANNA, ownUrl: own });
-  eq("f character_id not hers → mismatch", [mism[0].error, mism[0].characterIds], ["character_mismatch", [ISA]]);
+  const mism = await exportOutputs(db, crm.call, ACC, [{ generation_id: G3, media_index: 0 }], { characterId: GONE, ownUrl: own });
+  eq("f character_id not among her several → mismatch", [mism[0].error, mism[0].characterIds], ["character_mismatch", [ISA, ANNA]]);
 }
 {
   const db = memDb();
@@ -312,7 +320,7 @@ eq("l toast: the bulk summary", sentToastOf({ sent: [...Array.from({ length: 12 
 eq("l toast: nothing → none", sentToastOf({ sent: [], failed: [], skipped: [] }), null);
 eq("l settled toasts", settledToastsOf([{ labId: L1, ok: true, state: "done", model: "Isa" }, { labId: L2, ok: true, state: "failed" }, { labId: L3, ok: true, state: "failed" }]), { done: { kind: "ok", title: "In the Content Tracker · Isa" }, failed: { kind: "err", title: "Content Tracker: couldn't copy 2 files", labIds: [L2, L3] } });
 eq("l settled: one failed", settledToastsOf([{ labId: L2, ok: true, state: "failed" }]).failed?.title, "Content Tracker: couldn't copy the file");
-eq("l a refused call → its error", [errorOfAnswer(403, { error: "not_connected" }), errorOfAnswer(502, { error: "ct_unreachable" }), errorOfAnswer(0, null), errorOfAnswer(400, { error: "model_not_found" }), errorOfAnswer(400, { error: "x" }), errorOfAnswer(500, null)], ["ct_refused", "ct_unreachable", "ct_unreachable", "model_not_found", "bad_request", "ct_unreachable"]);
+eq("l a refused call → its error", [errorOfAnswer(403, { error: "not_connected" }), errorOfAnswer(502, { error: "ct_unreachable" }), errorOfAnswer(0, null), errorOfAnswer(400, { error: "model_not_found" }), errorOfAnswer(400, { error: "x" }), errorOfAnswer(500, null)], ["lab_refused", "ct_unreachable", "lab_error", "model_not_found", "bad_request", "lab_error"]);
 eq("l a character's name", [nameOfCharacter(ISA, [isa]), nameOfCharacter(ANNA, [isa]), nameOfCharacter(null, [isa])], ["Isa", null, null]);
 
 // ── (m) CT3: who and when, the mark, its details ──
@@ -364,6 +372,79 @@ eq("l a character's name", [nameOfCharacter(ISA, [isa]), nameOfCharacter(ANNA, [
   const dry = await exportOutputs(db, crm.call, ACC, [{ generation_id: G1, media_index: 0 }], { ownUrl: own, dry: true });
   eq("n the dry pass names the character it would go for", dry.map((r) => [r.ok, r.dry, r.characterId]), [[true, true, ISA]]);
   eq("n the hints: the set bar's tool, the lightbox's", [CT_HINTS.sendSet.name, CT_HINTS.sendSet.say, CT_HINTS.markDone.name], ["Send to Content Tracker", "Adds the selected content to the model's Content Tracker. Only content saved in a model's folder can go.", "In Content Tracker"]);
+}
+
+// ── (o) CT7: the audit's fixes ──
+{
+  const env = { TRENDING_API_URL: "https://crm.test", TRENDING_API_KEY: "k" };
+  const OWNER = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+  const MGR = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+  let lookups = 0;
+  const emails: Record<string, string> = { [OWNER]: "mia@clients.ascensuslab.com", [ACC]: "adam@agency.com" };
+  const ownerOf = async (id: string) => (lookups++, emails[id] ?? null);
+  // 1. the gate is the ACCOUNT's: a client owner's manager with an agency-looking e-mail is refused (→ 403 not_connected)
+  eq("o1 client owner + normal-mail manager → refused", await ctAccountGate({ id: OWNER, actorId: MGR, email: "bob@gmail.com" }, ownerOf, env), "refused");
+  eq("o1 agency owner + manager → ok", await ctAccountGate({ id: ACC, actorId: MGR, email: "bob@gmail.com" }, ownerOf, env), "ok");
+  lookups = 0;
+  eq("o1 the owner acting / a client person: no lookup", [await ctAccountGate({ id: ACC, actorId: ACC, email: "adam@agency.com" }, ownerOf, env), await ctAccountGate({ id: ACC, actorId: MGR, email: "mia@clients.ascensuslab.com" }, ownerOf, env), lookups], ["ok", "refused", 0]);
+  eq("o1 the owner's e-mail unreadable → unchecked (503, never not_connected); none → refused", [await ctAccountGate({ id: ACC, actorId: MGR, email: "bob@gmail.com" }, async () => { throw new Error("down"); }, env), await ctAccountGate({ id: "nobody", actorId: MGR, email: "bob@gmail.com" }, ownerOf, env)], ["unchecked", "refused"]);
+  try {
+    const R = await import("@/lib/ctExport/route");
+    const r = R.notConnected();
+    eq("o1 the route's refusal: 403 not_connected", [r.status, await r.json()], [403, { error: "not_connected" }]);
+  } catch (e) {
+    console.log(`skip o1 the route's refusal (the route module did not load offline: ${e instanceof Error ? e.message.slice(0, 80) : "error"})`);
+  }
+
+  // 2. one character answer for a batch: a file saved for one character only goes to hers; several → asked per file
+  const db = memDb();
+  const crm = fakeCrm((b) => (b.action === "import" ? { status: 202, data: { ok: true, state: "queued" } } : { status: 200, data: { ok: true, models: ["Anna Lush", "Isa"] } }));
+  const out = await exportOutputs(db, crm.call, ACC, [{ generation_id: G3, media_index: 0 }, { generation_id: G1, media_index: 0 }], { characterId: ANNA, ownUrl: own, by: "Adam" });
+  eq("o2 'Anna' for the batch: G3 (Isa+Anna) → Anna, G1 (Isa only) → Isa", [out.map((r) => r.ok), crm.calls.filter((c) => c.body.action === "import").map((c) => c.body.model ?? c.body.names)], [[true, true], ["Anna Lush", ["Isa"]]]);
+  const per = await exportOutputs(db, crm.call, ACC, [{ generation_id: G3, media_index: 0, character_id: ISA }], { characterId: ANNA, ownUrl: own, dry: true });
+  eq("o2 a file's own character_id wins over the call's", per.map((r) => r.characterId), [ISA]);
+  eq("o2 the body carries a file's character_id", readExportBody({ items: [{ generation_id: G3, media_index: 0, character_id: ISA.toUpperCase() }] }), { ok: { items: [{ generation_id: G3, media_index: 0, character_id: ISA }], character_id: null } });
+  const tri = triageOf([{ labId: "a", ok: false, error: "character_mismatch", characterIds: [ISA, GONE] }, { labId: "b", ok: false, error: "character_mismatch", characterIds: [ISA] }]);
+  eq("o2 a mismatch among several is asked again (per file); among one stays a failure", [tri.character, tri.failed], [{ labIds: ["a"], characterIds: [ISA, GONE] }, [{ error: "character_mismatch", labIds: ["b"] }]]);
+
+  // 3. the log: one real send = one row; the poll and the dry check write none
+  const op = (path: string) => appEventOf(`POST ${path}`, ACC, MGR);
+  eq("o3 status / check not logged; the send logged with its words", [op("/api/ct-export/status"), op("/api/ct-export/check"), op("/api/ct-export")?.action, APP_WORDS["POST /api/ct-export"], typeof OP_HEADER], [null, null, "POST /api/ct-export", "Sent to the Content Tracker", "string"]);
+
+  // 4. no stuck "Sending…": only done is "already there"; queued / running are "being sent"; the slow poll after the fast
+  eq("o4 the question: done → already; on its way → sending (never already); a fresh one → asked", [ctConfirmOf([{ inCt: true }]), ctConfirmOf([{ moving: true }, { inCt: true }]), ctConfirmOf([{ moving: true }, { kind: "image", name: "Isa" }])?.kind], [{ kind: "already" }, { kind: "sending" }, "ask"]);
+  eq("o4 the words", CT_UI_COPY.beingSent, "Already being sent to the Content Tracker");
+  const delays = Array.from({ length: 95 }, (_, i) => ctPollDelayOf(i));
+  const slowMs = delays.filter((d) => d === CT_SLOW_POLL_MS).length * CT_SLOW_POLL_MS;
+  eq("o4 the pace: 30 × 4 s, then 20 s for 20 min, then none", [delays[0], delays[29], delays[30], delays[89], delays[90], CT_POLL_MS, slowMs / 60_000], [4000, 4000, 20000, 20000, null, 4000, 20]);
+
+  // 7. a poll that answers no state drops the mark
+  eq("o7 no state → the entry is the answer (no mark); same state → merged; a new state → it alone", [
+    mergeCtState({ labId: "x", ok: true, state: "done", model: "Isa", by: "Adam" }, { labId: "x", ok: true }),
+    mergeCtState({ labId: "x", ok: true, state: "done", by: "Adam" }, { labId: "x", ok: true, state: "done", model: "Isa" }),
+    mergeCtState({ labId: "x", ok: true, state: "failed", error: "drive full" }, { labId: "x", ok: true, state: "queued" }),
+  ], [{ labId: "x", ok: true }, { labId: "x", ok: true, state: "done", by: "Adam", model: "Isa" }, { labId: "x", ok: true, state: "queued" }]);
+
+  // 6. the gate's read: only an answer is kept
+  eq("o6 connected / 403 not_connected are final; a 500, a 502, no answer, a bare 403 are not", [
+    gateOfAnswer({ status: 200, data: { models: ["Isa"] } }),
+    gateOfAnswer({ status: 403, data: { error: "not_connected" } }).final,
+    gateOfAnswer({ status: 500, data: { error: "db" } }).final,
+    gateOfAnswer({ status: 502, data: { error: "ct_unreachable" } }).final,
+    gateOfAnswer({ status: 0, data: null }).final,
+    gateOfAnswer({ status: 403, data: { error: "account deactivated" } }).final,
+  ], [{ ready: true, connected: true, models: ["Isa"], final: true }, true, false, false, false, false]);
+
+  // 9. the Lab's own errors in the Lab's words; the CT's in the CT's
+  eq("o9 401 → session ended; 500 → the Lab; 502 → the CT didn't answer", [errorOfAnswer(401, { error: "Unauthorized" }), errorOfAnswer(500, { error: "boom" }), errorOfAnswer(503, { error: "lab_error" }), errorOfAnswer(502, null)], ["lab_session", "lab_error", "lab_error", "ct_unreachable"]);
+  eq("o9 the words", [CT_ERROR_WORDS.lab_session, CT_ERROR_WORDS.ct_refused], ["Your session ended: sign in again.", "The Content Tracker refused the Lab's key."]);
+  const dbNo = memDb();
+  dbNo.chars[0].agency_names = [];
+  const unread = await exportOutputs(dbNo, fakeCrm(() => "throw").call, ACC, [{ generation_id: G1, media_index: 0 }], { ownUrl: own });
+  eq("o9 no model by her names and the CT's list unreadable → ct_unreachable (not model_not_found with [])", [unread[0].error, unread[0].models], ["ct_unreachable", undefined]);
+
+  // 11. "Added by": never a full e-mail
+  eq("o11 the name; else the e-mail's local part", [byOfPerson(" Mia ", "mia@x.com"), byOfPerson(null, "bob.k@gmail.com"), byOfPerson("", "bob@x.com"), byOfPerson(null, null)], ["Mia", "bob.k", "bob", null]);
 }
 
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");

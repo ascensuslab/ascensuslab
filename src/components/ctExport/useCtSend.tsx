@@ -5,9 +5,11 @@
 // content SAVED in a model's folder goes; anything else gets the "Not saved for a model yet" dialog, which saves it
 // first — the Studio's Save path (POST /api/saved/items on the account's rows, from "<her folder>/Generations",
 // feed/useSavedMarks quickSaveHomeOf) — then sends it.
-//   0. CT4: every file already in the CT (the page's states) → "Already in the Content Tracker", nothing asked
-//   1. a dry check first (POST /api/ct-export { dry: true }; CT4: one file too) so nothing goes before the questions:
-//      which character (several hold it) → her CT model (picked once, POST /api/ct-export/model) → save first?
+//   0. CT4: every file already in the CT (the page's states) → "Already in the Content Tracker", nothing asked (CT7: only
+//      "done" is in it; queued / running are "Already being sent…", never sent twice nor counted as there)
+//   1. a dry check first (CT4: one file too) so nothing goes before the questions:
+//      (CT7: POST /api/ct-export/check, left out of the activity log) which character (several hold it; CT7: the answer
+//      is kept for the files that asked, sent per file) → her CT model (picked once, POST /api/ct-export/model) → save first?
 //      ("Send the saved ones only" when some would go — its answer IS the go-ahead) → else CT4's question "Send to the
 //      Content Tracker?" (what goes, to whom; Cancel · Send, Enter sends). `confirm: false` (a Try again / Retry) skips
 //      step 0 and the question.
@@ -96,8 +98,9 @@ export function useCtSend({ characters, states }: { characters: readonly CtChara
     }) as Promise<"save" | "pick" | "savedOnly" | null>;
   };
 
-  /** which character / her model: asked; false = cancelled, "changed" = answered (send those again) */
-  const resolve = async (t: CtTriage, byLab: ReadonlyMap<string, CtSendTarget>, set: { characterId: string | null }): Promise<boolean | "changed"> => {
+  /** which character / her model: asked; false = cancelled, "changed" = answered (send those again). CT7: the character
+   *  answered is kept for the files that asked (`chosen`), never applied to the whole batch */
+  const resolve = async (t: CtTriage, byLab: ReadonlyMap<string, CtSendTarget>, chosen: Map<string, string>): Promise<boolean | "changed"> => {
     const { characters: chars } = ctx.current;
     let changed = false;
     if (t.character) {
@@ -107,13 +110,14 @@ export function useCtSend({ characters, states }: { characters: readonly CtChara
         rows: t.character.characterIds.map((c) => ({ key: c, label: nameOfCharacter(c, chars) ?? "A deleted character" })),
       });
       if (!id) return false;
-      set.characterId = id;
+      for (const labId of t.character.labIds) chosen.set(labId, id);
       changed = true;
     }
     for (const m of t.model) {
       const name = nameOfCharacter(m.characterId, chars) ?? byLab.get(m.labIds[0])?.character?.name ?? null;
       if (!m.characterId || !m.models.length) {
-        toast({ kind: "err", title: CT_UI_COPY.notSent, detail: CT_ERROR_WORDS[m.models.length ? "model_not_found" : "ct_unreachable"] });
+        // CT7: an empty list is the CT's answer (an unreadable one comes back as ct_unreachable) — never "didn't answer"
+        toast({ kind: "err", title: CT_UI_COPY.notSent, detail: m.models.length ? CT_ERROR_WORDS.model_not_found : CT_UI_COPY.noModels });
         return false;
       }
       const model = await ask({ title: name ? CT_UI_COPY.whichModel(name) : CT_UI_COPY.whichModelUnknown, rows: m.models.map((x) => ({ key: x, label: x })) });
@@ -133,17 +137,23 @@ export function useCtSend({ characters, states }: { characters: readonly CtChara
     if (!all.length) return;
     const byLab = new Map(all.map((t) => [labIdOfSend(t), t]));
     const pick = (ids: readonly string[]) => ids.map((id) => byLab.get(id)).filter((t): t is CtSendTarget => !!t);
-    const set = { characterId: opts.characterId ?? null };
+    const characterId = opts.characterId ?? null;
+    /** CT7: the character answered per file (the "Which model is this for?" question's files only) */
+    const chosen = new Map<string, string>();
+    const characterOf = (labId: string) => chosen.get(labId);
     const multi = all.length > 1;
     const confirm = opts.confirm !== false;
-    // CT4: in the CT already (done, or on its way) — never counted in the question
-    const inCt = (t: CtSendTarget) => {
-      const st = ctx.current.states?.get(labIdOfSend(t))?.state;
-      return st === "done" || st === "queued" || st === "running";
-    };
-    if (confirm && ctConfirmOf(all.map((t) => ({ inCt: inCt(t) })))?.kind === "already") {
-      toast({ kind: "ok", title: CT_UI_COPY.already });
-      return;
+    // CT4: in the CT already — never counted in the question. CT7: only "done" is in it; queued / running are on their
+    // way ("being sent"): not counted, not sent again, never "already there"
+    const stateOf = (t: CtSendTarget) => ctx.current.states?.get(labIdOfSend(t))?.state;
+    const inCt = (t: CtSendTarget) => stateOf(t) === "done";
+    const moving = (t: CtSendTarget) => stateOf(t) === "queued" || stateOf(t) === "running";
+    if (confirm) {
+      const q = ctConfirmOf(all.map((t) => ({ inCt: inCt(t), moving: moving(t) })));
+      if (q?.kind === "already" || q?.kind === "sending") {
+        toast({ kind: "ok", title: q.kind === "already" ? CT_UI_COPY.already : CT_UI_COPY.beingSent });
+        return;
+      }
     }
     const skipped: CtTriage["skipped"] = [];
     const failed: CtTriage["failed"] = [];
@@ -154,13 +164,13 @@ export function useCtSend({ characters, states }: { characters: readonly CtChara
     {
       const goesTo = new Map<string, string>();
       const dryOf = async () => {
-        const got = await postExport(all, { characterId: set.characterId, dry: true });
+        const got = await postExport(all, { characterId, characterOf, dry: true });
         for (const r of got) if (r.ok && r.dry && r.characterId) goesTo.set(r.labId, r.characterId);
         return triageOf(got);
       };
       let t = await dryOf();
       for (let i = 0; i < 3; i++) {
-        const r = await resolve(t, byLab, set);
+        const r = await resolve(t, byLab, chosen);
         if (r === false) return;
         if (r !== "changed") break;
         t = await dryOf();
@@ -179,7 +189,12 @@ export function useCtSend({ characters, states }: { characters: readonly CtChara
           for (const id of t.unsaved.labIds) ready.add(id);
         }
       }
-      toSend = all.filter((x) => ready.has(labIdOfSend(x)));
+      // CT7: what is on its way is not sent again (a Try again — confirm false — sends what it names)
+      toSend = all.filter((x) => ready.has(labIdOfSend(x)) && !(confirm && moving(x)));
+      if (!toSend.length && !skipped.length && !failed.length && all.some((x) => ready.has(labIdOfSend(x)))) {
+        toast({ kind: "ok", title: CT_UI_COPY.beingSent });
+        return;
+      }
       // CT4: the question — what goes (the files not in the CT yet), to whom (the dry pass's character, else the page's)
       if (!agreed && toSend.length) {
         const { characters: chars } = ctx.current;
@@ -194,13 +209,13 @@ export function useCtSend({ characters, states }: { characters: readonly CtChara
     // 2. the send; what comes back unresolved is asked and sent again
     let pending = toSend;
     for (let round = 0; round < 4 && pending.length; round++) {
-      const t = triageOf(await postExport(pending, { characterId: set.characterId }));
+      const t = triageOf(await postExport(pending, { characterId, characterOf }));
       sent.push(...t.sent);
       skipped.push(...t.skipped);
       failed.push(...t.failed);
       const next: string[] = [];
       const last = round === 3;
-      const r = last ? true : await resolve(t, byLab, set);
+      const r = last ? true : await resolve(t, byLab, chosen);
       if (r === "changed") next.push(...(t.character?.labIds ?? []), ...t.model.flatMap((m) => m.labIds));
       if (t.unsaved.labIds.length) {
         if (r !== false && !multi && !last) {

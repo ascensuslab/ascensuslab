@@ -1,28 +1,48 @@
 "use client";
 
 // CT2a — the gate and the states on screen.
-//   useCtGate()           the one GET /api/ct-export/models per page load: `connected` false (403 / any failure) →
-//                         the caller renders NOTHING of the feature
+//   useCtGate()           GET /api/ct-export/models: `connected` false → the caller renders NOTHING of the feature. CT7:
+//                         only an answer is kept for the page (connected, or 403 not_connected); a failure is read again
+//                         when the tab comes back
 //   useCtStatus(targets)  labId → the CT's state for the outputs on screen (POST /api/ct-export/status, ≤ 200 a call);
-//                         read again after any send on the page; polled every 4 s (2 min at most) while one is moving
+//                         read again after any send on the page; polled while one is moving (ui.ts ctPollDelayOf: 4 s for
+//                         2 min, then 20 s for 20 min, and once when the tab comes back). CT7: the map outlives a change
+//                         of the tiles (only the files not known yet, or still moving, are read) and a failed read wipes
+//                         nothing; a state answered with none drops the entry (a removed file loses its mark)
 //   watchSent(...)        the send's own watch: the poll that says "In the Content Tracker" / "couldn't copy" (+ Retry)
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CtStatusItemResult, CtTarget } from "@/lib/ctExport/model";
-import { CT_POLL_MAX, CT_POLL_MS, CT_UI_COPY, isMoving, labIdOfSend, settledToastsOf, uniqueTargets } from "@/lib/ctExport/ui";
+import { CT_UI_COPY, ctPollDelayOf, isMoving, mergeCtState, labIdOfSend, settledToastsOf, uniqueTargets } from "@/lib/ctExport/ui";
 import { emitCtStates, onCtSent, onCtStates, postStatus, readCtGate, type CtGate } from "@/components/ctExport/api";
 import { toast } from "@/components/ui/feedback";
 
-/** Is this account on the agency's Content Tracker? (`ready` false while the one read runs: render nothing then too) */
+/** run `fn` when the tab comes back (focus, or visible again) */
+function onBack(fn: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const vis = () => document.visibilityState === "visible" && fn();
+  window.addEventListener("focus", fn);
+  document.addEventListener("visibilitychange", vis);
+  return () => {
+    window.removeEventListener("focus", fn);
+    document.removeEventListener("visibilitychange", vis);
+  };
+}
+
+/** Is this account on the agency's Content Tracker? (`ready` false while the read runs: render nothing then too) */
 export function useCtGate(): CtGate {
   const [g, setG] = useState<CtGate>({ ready: false, connected: false, models: [] });
+  const [again, setAgain] = useState(0);
   useEffect(() => {
     let on = true;
     void readCtGate().then((x) => on && setG(x));
     return () => {
       on = false;
     };
-  }, []);
+  }, [again]);
+  // CT7: a read that failed (not an answer) is tried again when the tab comes back
+  const retry = g.ready && !g.connected && !g.final;
+  useEffect(() => (retry ? onBack(() => setAgain((n) => n + 1)) : undefined), [retry]);
   return g;
 }
 
@@ -35,44 +55,69 @@ export function useCtStatus(targets: readonly CtTarget[]): CtStates {
   const list = useMemo(() => uniqueTargets(targets.filter((t) => !t.item_id && t.media_index >= 0)), [targets]);
   const key = useMemo(() => list.map(labIdOfSend).sort().join(","), [list]);
   const listRef = useRef(list);
+  const [map, setMap] = useState<CtStates>(NONE);
+  const mapRef = useRef(map);
   useEffect(() => {
     listRef.current = list;
-  }, [list]);
-  const [states, setStates] = useState<{ key: string; map: CtStates }>({ key: "", map: NONE });
-  const [tick, setTick] = useState(0);
+    mapRef.current = map;
+  }, [list, map]);
+  const [sent, setSent] = useState(0);
+  const [pollTick, setPollTick] = useState(0);
   const polls = useRef(0);
-
-  // read on a new set, on every send on the page (tick), and while one moves (the poll below bumps tick)
+  const alive = useRef(true);
   useEffect(() => {
-    if (!gate.connected || !key) return;
-    let on = true;
-    void postStatus(listRef.current).then((got) => {
-      if (!on) return;
-      setStates((s) => {
-        const map = new Map(s.key === key ? s.map : NONE);
-        for (const r of got) map.set(r.labId, r);
-        return { key, map };
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  /** read these and merge what came back (a failed batch brings nothing back: nothing is wiped) */
+  const readRef = useRef((ts: readonly CtTarget[]) => {
+    if (!ts.length) return;
+    void postStatus(ts).then((got) => {
+      if (!alive.current || !got.length) return;
+      setMap((m) => {
+        const next = new Map(m);
+        for (const r of got) next.set(r.labId, mergeCtState(m.get(r.labId), r));
+        return next;
       });
     });
-    return () => {
-      on = false;
-    };
-  }, [gate.connected, key, tick]);
+  });
 
-  // a send anywhere: read again, the poll's budget anew; a state known anywhere: merged at once
+  // a new set of tiles: only the files not known yet (or still moving) are read — the marks already known stay
+  useEffect(() => {
+    if (!gate.connected || !key) return;
+    readRef.current(listRef.current.filter((t) => {
+      const s = mapRef.current.get(labIdOfSend(t));
+      return !s || isMoving(s);
+    }));
+  }, [gate.connected, key]);
+  // a send anywhere on the page: every file on screen read again, the poll's budget anew
+  useEffect(() => {
+    if (!gate.connected || !sent) return;
+    readRef.current(listRef.current);
+  }, [gate.connected, sent]);
+  // the poll: the moving ones only
+  useEffect(() => {
+    if (!gate.connected || !pollTick) return;
+    readRef.current(listRef.current.filter((t) => isMoving(mapRef.current.get(labIdOfSend(t)))));
+  }, [gate.connected, pollTick]);
+
+  // a send anywhere: read again; a state known anywhere (a send's answers, the watch's poll): merged at once
   useEffect(() => {
     const offSent = onCtSent(() => {
       polls.current = 0;
-      setTick((t) => t + 1);
+      setSent((t) => t + 1);
     });
     const offStates = onCtStates((got) =>
-      setStates((s) => {
-        const mine = new Set(s.key.split(","));
-        const hit = got.filter((r) => mine.has(r.labId));
-        if (!hit.length) return s;
-        const map = new Map(s.map);
-        for (const r of hit) map.set(r.labId, { ...map.get(r.labId), ...r });
-        return { key: s.key, map };
+      setMap((m) => {
+        const mine = new Set(listRef.current.map(labIdOfSend));
+        const hit = got.filter((r) => mine.has(r.labId) || m.has(r.labId));
+        if (!hit.length) return m;
+        const next = new Map(m);
+        for (const r of hit) next.set(r.labId, mergeCtState(m.get(r.labId), r));
+        return next;
       }),
     );
     return () => {
@@ -81,29 +126,54 @@ export function useCtStatus(targets: readonly CtTarget[]): CtStates {
     };
   }, []);
 
-  const map = states.key === key ? states.map : NONE;
-  const moving = useMemo(() => [...map.values()].some(isMoving), [map]);
+  const moving = useMemo(() => list.some((t) => isMoving(map.get(labIdOfSend(t)))), [list, map]);
   useEffect(() => {
-    if (!moving || polls.current >= CT_POLL_MAX) return;
+    if (!moving) return;
+    const wait = ctPollDelayOf(polls.current);
+    if (wait === null) return;
     const t = setTimeout(() => {
       polls.current++;
-      setTick((x) => x + 1);
-    }, CT_POLL_MS);
+      setPollTick((x) => x + 1);
+    }, wait);
     return () => clearTimeout(t);
-  }, [moving, map]);
+    // pollTick too: a poll whose read failed (the map unchanged) still schedules the next one
+  }, [moving, map, pollTick]);
+  // the tab back while one moves: read at once (the slow poll's gap, or a poll that ran out)
+  useEffect(() => (moving ? onBack(() => setPollTick((x) => x + 1)) : undefined), [moving]);
   return gate.connected ? map : NONE;
 }
 
-// ── the send's watch (one per page): the files just sent, polled until each is done or failed (2 min at most), then said ──
+// ── the send's watch (one per page): the files just sent, polled until each is done or failed (4 s for 2 min, then 20 s
+// for 20 min, and once when the tab comes back — ui.ts ctPollDelayOf), then said ──
 type Watched = { target: CtTarget; retry: (t: CtTarget[]) => void };
 const watched = new Map<string, Watched>();
 let timer: ReturnType<typeof setTimeout> | null = null;
 let rounds = 0;
+let backOff: (() => void) | null = null;
+
+function schedule() {
+  if (timer) clearTimeout(timer);
+  timer = null;
+  const wait = watched.size ? ctPollDelayOf(rounds) : null;
+  if (wait === null) {
+    watched.clear();
+    backOff?.();
+    backOff = null;
+    return;
+  }
+  timer = setTimeout(() => void pollWatched(), wait);
+  backOff ??= onBack(() => {
+    if (!watched.size) return;
+    if (timer) clearTimeout(timer);
+    timer = null;
+    void pollWatched();
+  });
+}
 
 async function pollWatched() {
   timer = null;
   const now = [...watched.values()];
-  if (!now.length) return;
+  if (!now.length) return schedule();
   const got = await postStatus(now.map((w) => w.target));
   emitCtStates(got);
   const settled = got.filter((r) => watched.has(r.labId) && (r.state === "done" || r.state === "failed"));
@@ -116,11 +186,8 @@ async function pollWatched() {
     const retry = again[0]?.retry;
     toast({ ...t.failed, ...(retry ? { action: { label: CT_UI_COPY.retry, run: () => retry(again.map((w) => w.target)) } } : {}) });
   }
-  if (++rounds >= CT_POLL_MAX) {
-    watched.clear();
-    return;
-  }
-  if (watched.size) timer = setTimeout(() => void pollWatched(), CT_POLL_MS);
+  rounds++;
+  if (!timer) schedule();
 }
 
 /** the send's queued files: watched until they settle (`retry` = the send again, for the failed toast's Retry) */
@@ -128,5 +195,5 @@ export function watchSent(targets: readonly CtTarget[], retry: (t: CtTarget[]) =
   if (!targets.length) return;
   for (const t of targets) watched.set(labIdOfSend(t), { target: t, retry });
   rounds = 0;
-  if (!timer) timer = setTimeout(() => void pollWatched(), CT_POLL_MS);
+  if (!timer) schedule();
 }

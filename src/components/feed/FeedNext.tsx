@@ -171,8 +171,9 @@ async function readRowFiles(ids: readonly string[]): Promise<boolean> {
   if (!todo.length) return false;
   todo.forEach((id) => filesAsked.add(id));
   let found = false;
+  let i = 0;
   try {
-    for (let i = 0; i < todo.length; i += RUNS_READ_MAX) {
+    for (; i < todo.length; i += RUNS_READ_MAX) {
       const { data, error } = await createClient().from("generations").select("id, image_urls").in("id", todo.slice(i, i + RUNS_READ_MAX));
       if (error) break;
       for (const r of (data ?? []) as { id: string; image_urls: (string | null)[] | null }[]) {
@@ -183,8 +184,10 @@ async function readRowFiles(ids: readonly string[]): Promise<boolean> {
       }
     }
   } catch {
-    // a failed read: those tiles get no Send to Content Tracker
+    // a failed read: un-marked below
   }
+  // CT7: the ids whose read failed (the failed batch and every one after it) are un-marked: the next pass asks again
+  todo.slice(i).forEach((id) => filesAsked.delete(id));
   return found;
 }
 function useFeedRowFiles(rowIds: readonly string[], on: boolean): ReadonlyMap<string, readonly (string | null)[]> {

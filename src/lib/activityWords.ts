@@ -72,7 +72,7 @@ export const APP_WORDS: Readonly<Record<string, string>> = {
   "DELETE /api/studio/templates": "Deleted a template",
   "POST /api/blueprints/frame": "Took a frame",
   "POST /api/ct-export": "Sent to the Content Tracker", // CT1 (2026-12-05)
-  "POST /api/ct-export/status": "Checked the Content Tracker",
+  "POST /api/ct-export/status": "Checked the Content Tracker", // CT7: no longer logged (NOT_LOGGED); kept for the rows written before
   "POST /api/ct-export/model": "Picked a Content Tracker model",
   "POST /api/trending/mark": "Marked done",
   "POST /api/trending/copy": "Copied a reel",

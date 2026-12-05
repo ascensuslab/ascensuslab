@@ -29,14 +29,18 @@ export type CtError =
   | "bad_request"
   | "ct_unreachable" // the CRM (or the CT behind it) did not answer
   | "ct_refused" // the CRM refused our key (401 / 403)
-  | "ct_error"; // any other answer
+  | "ct_error" // any other answer
+  // CT7: the Lab's own refusals (the client's reading of a route's HTTP answer — never a CRM answer)
+  | "lab_session" // 401: the Lab session ended
+  | "lab_refused" // 403: the Lab refused this account (not on the agency gate, deactivated)
+  | "lab_error"; // 500 / 503 / no answer from the Lab itself
 
 export type CtState = "queued" | "running" | "done" | "failed";
 export type CtKind = "image" | "video";
 
 /** one output as the client names it. `item_id` = a saved agency reel / post (Trending): accepted so the answer can say
  *  "not_an_output" for it (generation_id "" then) */
-export type CtTarget = { generation_id: string; media_index: number; item_id?: string };
+export type CtTarget = { generation_id: string; media_index: number; item_id?: string; /** CT7: the character asked for THIS file (else the call's) */ character_id?: string };
 
 /** the labId a target is answered under (an agency item: its own id) */
 export const labIdOfTarget = (t: CtTarget): string => (t.item_id ? t.item_id : labIdOf(t.generation_id, t.media_index));
@@ -97,6 +101,9 @@ export const CT_ERROR_WORDS: Readonly<Record<CtError, string>> = {
   ct_unreachable: "The Content Tracker didn't answer: try again.",
   ct_refused: "The Content Tracker refused the Lab's key.",
   ct_error: "The Content Tracker failed: try again.",
+  lab_session: "Your session ended: sign in again.",
+  lab_refused: "This account can't send to the Content Tracker.",
+  lab_error: "The Lab hit an error: try again.",
 };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -116,17 +123,23 @@ export function readLabId(v: unknown): CtTarget | null {
 /** the file's kind, from its extension (the Studio's rule) */
 export const kindOfUrl = (url: string): CtKind => studioKindOfUrl(url);
 
-/** the file's name: the URL's last path segment, decoded, no query; a URL with none → `lab-<labId>.<jpg|mp4>` */
-export function filenameOfUrl(url: string, labId: string): string {
-  let last = "";
+/** CT7: the file's name in the CT — unique and readable, ASCII only:
+ *  `lab-<YYYYMMDD of the generation (UTC), when known>-<the generation id's first 8>-<file number from 1>.<ext>`; the ext
+ *  is the URL's own (lower-cased, letters / digits, ≤ 5), else mp4 / jpg by kind. ("output_0.png" for every file before.) */
+export function filenameOfUrl(url: string, labId: string, createdAt?: string | null): string {
+  let path = "";
   try {
-    last = decodeURIComponent(new URL(url).pathname.split("/").pop() ?? "");
+    path = new URL(url).pathname;
   } catch {
-    last = "";
+    path = "";
   }
-  last = last.replace(/[\\/\u0000-\u001f]/g, "").trim().slice(0, 200);
-  if (last && last !== "." && last !== "..") return last;
-  return `lab-${labId.replace(/:/g, "-")}.${kindOfUrl(url) === "video" ? "mp4" : "jpg"}`;
+  const ext = /\.([a-z0-9]{1,5})$/i.exec(path.split("/").pop() ?? "")?.[1]?.toLowerCase() ?? (kindOfUrl(url) === "video" ? "mp4" : "jpg");
+  const m = /^([0-9a-f-]+):(\d+)$/i.exec(labId);
+  const gen = (m ? m[1] : labId).replace(/[^0-9a-z]/gi, "").slice(0, 8).toLowerCase() || "file";
+  const n = m ? Number(m[2]) + 1 : 1;
+  const t = createdAt ? Date.parse(createdAt) : NaN;
+  const day = Number.isNaN(t) ? "" : `${new Date(t).toISOString().slice(0, 10).replace(/-/g, "")}-`;
+  return `lab-${day}${gen}-${n}.${ext}`;
 }
 
 // ── eligibility ──
@@ -136,7 +149,7 @@ export type CtSaveRow = { folder_id: string; generation_id: string | null; item_
 /** one saved_folders row of the account (`system` = 'trash' for the owner's Trash) */
 export type CtFolder = { id: string; parent_id: string | null; character_id: string | null; system?: string | null };
 /** the generation row the output belongs to — the account's, not archived (null = none of that) */
-export type CtOutputRow = { id: string; urls: readonly string[]; trashed: boolean };
+export type CtOutputRow = { id: string; urls: readonly string[]; trashed: boolean; /** CT7: the generation's created_at (the file's name) */ createdAt?: string | null };
 
 export type CtEligibility = { ok: true; characterIds: string[] } | { ok: false; reason: CtReason };
 
@@ -185,10 +198,12 @@ export function eligibilityOf(i: {
   return ids.length ? { ok: true, characterIds: ids } : { ok: false, reason: "saved_without_model" };
 }
 
-/** the character to export for: the one sent (must be among the eligible), else the only one; else an error */
+/** the character to export for: the one sent when it is among the eligible; else the only one (CT7: a batch's answer
+ *  "Isa" never stops a file saved for Anna alone); else an error (several, the one sent not among them → mismatch) */
 export function characterChoiceOf(eligible: readonly string[], asked: string | null | undefined): { ok: true; characterId: string } | { ok: false; error: "character_ambiguous" | "character_mismatch" } {
-  if (asked) return eligible.includes(asked) ? { ok: true, characterId: asked } : { ok: false, error: "character_mismatch" };
+  if (asked && eligible.includes(asked)) return { ok: true, characterId: asked };
   if (eligible.length === 1) return { ok: true, characterId: eligible[0] };
+  if (asked) return { ok: false, error: "character_mismatch" };
   return { ok: false, error: "character_ambiguous" };
 }
 
@@ -312,16 +327,18 @@ function readTargets(v: unknown, max: number): { ok: CtTarget[] } | { error: str
     }
     const g = o.generation_id;
     const n = o.media_index ?? 0;
-    if (!isUuid(g) || typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > 9999) {
-      return { error: "Each item is { generation_id: a uuid, media_index: 0, 1, 2 … }." };
+    const c = o.character_id;
+    if (!isUuid(g) || typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > 9999 || (c !== undefined && c !== null && !isUuid(c))) {
+      return { error: "Each item is { generation_id: a uuid, media_index: 0, 1, 2 …, character_id?: a uuid }." };
     }
-    out.push({ generation_id: g.toLowerCase(), media_index: n });
+    out.push({ generation_id: g.toLowerCase(), media_index: n, ...(isUuid(c) ? { character_id: c.toLowerCase() } : {}) });
   }
   return { ok: out };
 }
 
-/** POST /api/ct-export { items: [{ generation_id, media_index }] (1–50), character_id?, dry? } — `dry: true` (CT2a) checks
- *  the rules and her model only: nothing goes to the CRM's import */
+/** POST /api/ct-export { items: [{ generation_id, media_index, character_id? }] (1–50), character_id?, dry? } — `dry: true`
+ *  (CT2a) checks the rules and her model only: nothing goes to the CRM's import (CT7: the client's dry check is
+ *  POST /api/ct-export/check, which the activity log leaves out). An item's own character_id wins over the call's. */
 export function readExportBody(v: unknown): { ok: { items: CtTarget[]; character_id: string | null; dry?: true } } | { error: string } {
   const t = readTargets(v, CT_EXPORT_MAX);
   if ("error" in t) return t;

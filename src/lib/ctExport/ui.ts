@@ -39,6 +39,10 @@ export const CT_UI_COPY = {
   whichCharacter: "Which model is this for?",
   queued: (model: string | undefined) => (model ? `Sending to the Content Tracker · ${model}` : "Sending to the Content Tracker"),
   already: "Already in the Content Tracker",
+  /** CT7: queued / running — on its way, never "already there", never sent twice */
+  beingSent: "Already being sent to the Content Tracker",
+  /** CT7: her names match no CT model and the CT gave no list to pick from */
+  noModels: "The Content Tracker has no model by her names, and no models to pick from.",
   done: (model: string | undefined) => (model ? `In the Content Tracker · ${model}` : "In the Content Tracker"),
   doneN: (n: number, model: string | undefined) => `${n} in the Content Tracker${model ? ` · ${model}` : ""}`,
   failed: "Content Tracker: couldn't copy the file",
@@ -116,6 +120,11 @@ export function ctRowMarkOf(list: readonly (Pick<CtStatusItemResult, "state"> | 
   if (m.includes("sending")) return "sending";
   return m.every((x) => x === "done") ? "done" : null;
 }
+/** CT7: a known state + a newer answer (a poll's, a send's): a state → it (the rest kept when it is the same state); no
+ *  state → the answer alone (the CT no longer has it: the mark goes, never the old one kept) */
+export function mergeCtState(old: CtStatusItemResult | undefined, r: CtStatusItemResult): CtStatusItemResult {
+  return r.state && old?.state === r.state ? { ...old, ...r } : r;
+}
 /** still moving: the poll goes on while any is */
 export const isMoving = (s: Pick<CtStatusItemResult, "state"> | null | undefined): boolean => s?.state === "queued" || s?.state === "running";
 
@@ -147,7 +156,8 @@ export function triageOf(results: readonly CtExportItemResult[]): CtTriage {
       const g = t.skipped.find((x) => x.reason === r.reason);
       if (g) g.labIds.push(r.labId);
       else t.skipped.push({ reason: r.reason, labIds: [r.labId] });
-    } else if (r.error === "character_ambiguous") {
+    } else if (r.error === "character_ambiguous" || (r.error === "character_mismatch" && (r.characterIds?.length ?? 0) > 1)) {
+      // CT7: a mismatch among several (the batch's answer was another file's character) is asked again, for this file
       t.character ??= { labIds: [], characterIds: [] };
       t.character.labIds.push(r.labId);
       for (const c of r.characterIds ?? []) if (!t.character.characterIds.includes(c)) t.character.characterIds.push(c);
@@ -226,17 +236,26 @@ export function settledToastsOf(settled: readonly CtStatusItemResult[]): { done:
   };
 }
 
-/** the poll's pace: every 4 s, for 2 min at most after the last send */
+/** the poll's pace: every 4 s for 2 min after the last send, then (CT7) every 20 s for 20 min more — a slow video, or the
+ *  CT turning a stuck import into "failed" after 3 attempts, still ends up shown (with its Try again) */
 export const CT_POLL_MS = 4000;
 export const CT_POLL_MAX = 30;
+export const CT_SLOW_POLL_MS = 20_000;
+export const CT_SLOW_POLL_MAX = 60;
+/** the wait before poll number `n` (0 = the first): fast, then slow, then none (null) */
+export const ctPollDelayOf = (n: number): number | null => (n < CT_POLL_MAX ? CT_POLL_MS : n < CT_POLL_MAX + CT_SLOW_POLL_MAX ? CT_SLOW_POLL_MS : null);
 
 const ERRORS: readonly CtError[] = Object.keys(CT_ERROR_WORDS) as CtError[];
-/** a refused call (not 200) → its error code: the route's own when it is one of ours, else by the status */
+/** a refused call (not 200) → its error code: the route's own when it is one of ours, else by the status. CT7: an HTTP
+ *  401 / 403 / 500 is the LAB's own answer (the session, the gate, its database) — the CT's refusals come per item or as
+ *  502 { error: "ct_unreachable" } — so they get the Lab's words, never "the Content Tracker refused the Lab's key". */
 export function errorOfAnswer(status: number, data: unknown): CtError {
   const e = (data as { error?: unknown } | null)?.error;
   if (typeof e === "string" && (ERRORS as readonly string[]).includes(e)) return e as CtError;
-  if (status === 0 || status >= 500) return "ct_unreachable";
-  if (status === 401 || status === 403) return "ct_refused";
+  if (status === 401) return "lab_session";
+  if (status === 403) return "lab_refused";
+  if (status === 502 || status === 504) return "ct_unreachable";
+  if (status === 0 || status >= 500) return "lab_error";
   if (status === 400) return "bad_request";
   return "ct_error";
 }
@@ -340,16 +359,18 @@ export function ctWhatOf(kinds: readonly (CtKind | null | undefined)[]): string 
   return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : (parts[0] ?? "");
 }
 
-/** one file a send would add: its kind, the model (character) it goes to when known, and whether the CT already has it */
-export type CtConfirmFile = { kind?: CtKind | null; name?: string | null; inCt?: boolean };
+/** one file a send would add: its kind, the model (character) it goes to when known, whether the CT already has it (done)
+ *  and (CT7) whether it is on its way (queued / running: not counted, not sent again, not "already there") */
+export type CtConfirmFile = { kind?: CtKind | null; name?: string | null; inCt?: boolean; moving?: boolean };
 export type CtConfirmAsk = { title: string; body: string; send: string };
-/** the question before a send: every file already in the CT → "already" (the toast, no question); else the question,
+/** the question before a send: every file already in the CT → "already" (the toast, no question); every one in it or on
+ *  its way, one at least on its way → "sending" (CT7: "Already being sent…", no question); else the question,
  *  counting only the files not in the CT — "1 picture will be added to Isa's Content Tracker." / "3 pictures and 1 video
  *  will be added to the Content Tracker (Isa · Anna)." / "… to the Content Tracker." when no model is known */
-export function ctConfirmOf(files: readonly CtConfirmFile[]): { kind: "already" } | { kind: "ask"; ask: CtConfirmAsk } | null {
+export function ctConfirmOf(files: readonly CtConfirmFile[]): { kind: "already" } | { kind: "sending" } | { kind: "ask"; ask: CtConfirmAsk } | null {
   if (!files.length) return null;
-  const fresh = files.filter((f) => !f.inCt);
-  if (!fresh.length) return { kind: "already" };
+  const fresh = files.filter((f) => !f.inCt && !f.moving);
+  if (!fresh.length) return files.some((f) => f.moving && !f.inCt) ? { kind: "sending" } : { kind: "already" };
   const names = [...new Set(fresh.map((f) => f.name?.trim()).filter((x): x is string => !!x))];
   const allNamed = fresh.every((f) => !!f.name?.trim());
   const to = names.length === 1 && allNamed ? `${names[0]}'s Content Tracker` : names.length ? `the Content Tracker (${names.join(" · ")})` : "the Content Tracker";

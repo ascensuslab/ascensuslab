@@ -29,12 +29,16 @@ const call = (path: string, init: { method: "GET" | "POST"; body?: unknown }): P
   transport(path, init).catch(() => ({ status: 0, data: null }));
 
 const plain = (t: CtTarget) => ({ generation_id: t.generation_id, media_index: t.media_index });
+/** CT7: a file with the character asked for it (an answer for some files of a batch, not all) */
+const withCharacter = (t: CtTarget, c: string | null | undefined) => ({ ...plain(t), ...(c ? { character_id: c } : {}) });
 
-/** POST /api/ct-export in batches of 50 — one answer per target, in order (a refused call → each target its error) */
-export async function postExport(targets: readonly CtTarget[], o: { characterId?: string | null; dry?: boolean } = {}): Promise<CtExportItemResult[]> {
+/** POST /api/ct-export in batches of 50 — one answer per target, in order (a refused call → each target its error).
+ *  CT7: `dry` → POST /api/ct-export/check (the activity log leaves it out); `characterOf` = the character asked per file. */
+export async function postExport(targets: readonly CtTarget[], o: { characterId?: string | null; dry?: boolean; characterOf?: (labId: string) => string | null | undefined } = {}): Promise<CtExportItemResult[]> {
   const out: CtExportItemResult[] = [];
   for (const c of chunksOf(targets, CT_EXPORT_MAX)) {
-    const a = await call("/api/ct-export", { method: "POST", body: { items: c.map(plain), ...(o.characterId ? { character_id: o.characterId } : {}), ...(o.dry ? { dry: true } : {}) } });
+    const body = c.map((t) => withCharacter(t, o.characterOf?.(labIdOfSend(t))));
+    const a = await call(o.dry ? "/api/ct-export/check" : "/api/ct-export", { method: "POST", body: { items: body, ...(o.characterId ? { character_id: o.characterId } : {}) } });
     const items = (a.data as { items?: unknown } | null)?.items;
     if (a.status === 200 && Array.isArray(items) && items.length === c.length) out.push(...(items as CtExportItemResult[]));
     else {
@@ -63,15 +67,25 @@ export async function postModel(characterId: string, model: string): Promise<{ o
   return { ok: false, error: errorOfAnswer(a.status, a.data) };
 }
 
-// ── the gate: one GET /api/ct-export/models per page load (a 403 not_connected, or any failure → not connected) ──
-export type CtGate = { ready: boolean; connected: boolean; models: string[] };
+// ── the gate: GET /api/ct-export/models, kept for the page load once it is an answer: connected, or a 403
+// not_connected. CT7: anything else (the CT down, the Lab's 500, no network) is not kept — not connected for now
+// (`final` false), read again at the next need (a new mark on screen, the tab coming back). ──
+export type CtGate = { ready: boolean; connected: boolean; models: string[]; final?: boolean };
 let gate: Promise<CtGate> | null = null;
+/** an answer of GET /api/ct-export/models → the gate (pure; the golden reads it) */
+export function gateOfAnswer(a: CtAnswer): CtGate {
+  const models = (a.data as { models?: unknown } | null)?.models;
+  if (a.status === 200 && Array.isArray(models)) return { ready: true, connected: true, models: models.filter((m): m is string => typeof m === "string"), final: true };
+  const refused = a.status === 403 && (a.data as { error?: unknown } | null)?.error === "not_connected";
+  return { ready: true, connected: false, models: [], final: refused };
+}
 export function readCtGate(): Promise<CtGate> {
-  gate ??= call("/api/ct-export/models", { method: "GET" }).then((a) => {
-    const models = (a.data as { models?: unknown } | null)?.models;
-    return a.status === 200 && Array.isArray(models) ? { ready: true, connected: true, models: models.filter((m): m is string => typeof m === "string") } : { ready: true, connected: false, models: [] };
-  });
-  return gate;
+  const p = (gate ??= call("/api/ct-export/models", { method: "GET" }).then((a) => {
+    const g = gateOfAnswer(a);
+    if (!g.final && gate === p) gate = null;
+    return g;
+  }));
+  return p;
 }
 
 // ── the bus: states known anywhere on the page (a send's answers, a poll's) → every useCtStatus; a send → their re-read ──
