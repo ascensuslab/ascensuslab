@@ -34,7 +34,9 @@ import { TrendingSourceError } from "@/lib/trending/errors";
 import { readItem, readProfile } from "@/lib/trending/shape";
 import { STORE_MIGRATION, askCopies, copyDemand, enqueueCopies, upsertHighlights, type CopyStatus, type StoredFile } from "@/lib/trending/store";
 import { accountTypesFresh, profileTypesOf, storedAccountTypes } from "@/lib/trending/accountTypes";
-import { BASELINE_MIN_POST_AGE_MS, currentBaseline, libraryMultipliers, needsCurrent, sampleOfItem, sampleOfRow, withLibraryViral } from "@/lib/trending/libraryViral";
+import { libraryMultipliersRaw, roundViral, sampleOfRow, withLibraryViral } from "@/lib/trending/libraryViral";
+import { decodeOffset, encodeOffset, orderIds, type ListSort, type OrderRow } from "@/lib/trending/order";
+import { sharedItemIds } from "@/lib/trending/store";
 import type { TrendingFeed } from "@/lib/trending/source";
 import {
   TRENDING_MAX_LIMIT,
@@ -241,11 +243,21 @@ type ProfileRow = {
   stored_reels: number;
   stored_posts: number;
 };
-/** LV1: the light columns a reel's multiplier reads (its stats; agency_created_at when the post's date is unknown) */
-const SAMPLE_COLS = "id, agency_created_at, stats:raw->stats";
-type SampleRow = { id: string; agency_created_at: string | null; stats?: unknown; raw?: unknown };
-/** LV1: the reels read before the page's oldest one — 12 for its median, the rest for the young / view-less ones */
-export const LIBRARY_VIRAL_WINDOW = 60;
+/** TO1: the light columns the whole list's order reads (order.ts) — its stats; agency_created_at for Newest */
+const ORDER_COLS = "id, agency_created_at, stats:raw->stats";
+/** TO1: a list's order is kept this long per server instance (a page's Load more re-reads nothing in between) */
+const ORDER_TTL_MS = 30_000;
+const ORDER_CACHE_MAX = 200;
+type Ordered = { at: number; ids: string[]; mult: Map<string, number | null> | null };
+const orderCache = new Map<string, Ordered>();
+function cachedOrder(key: string): Ordered | null {
+  const o = orderCache.get(key);
+  return o && Date.now() - o.at < ORDER_TTL_MS ? o : null;
+}
+function keepOrder(key: string, o: Ordered): void {
+  if (orderCache.size >= ORDER_CACHE_MAX) for (const k of [...orderCache.keys()].slice(0, ORDER_CACHE_MAX / 2)) orderCache.delete(k);
+  orderCache.set(key, o);
+}
 const PROFILE_COLS = "handle, network, country, raw, avatar_url, avatar_key, models, stored_reels, stored_posts";
 const ownUrl = (key: string | null): string | null => (key ? `${R2_PUBLIC()}/${key}` : null);
 
@@ -291,57 +303,73 @@ export function storedSource(admin: SupabaseClient = createAdminClient(), opts: 
     return ((data ?? []) as ProfileRow[])[0] ?? null;
   }
 
-  async function library(type: "reel" | "carousel", handle: string, q: { network?: string; cursor?: string; limit?: number }): Promise<TrendingProfileReels | null> {
+  /** every row a filtered query holds, its light columns (ORDER_COLS), 1 000 at a time in a stable order */
+  async function readAllLight(make: () => unknown, what: string): Promise<OrderRow[]> {
+    const out: OrderRow[] = [];
+    for (let from = 0; ; from += 1000) {
+      type Ranged = {
+        order(c: string, o: { ascending: boolean }): Ranged;
+        range(a: number, b: number): PromiseLike<{ data: OrderRow[] | null; error: { message: string; code?: string } | null }>;
+      };
+      const { data, error } = await (make() as Ranged).order("agency_created_at", { ascending: false }).order("id", { ascending: true }).range(from, from + 999);
+      if (error) storeFail(error, what);
+      out.push(...(data ?? []));
+      if (!data || data.length < 1000) return out;
+    }
+  }
+
+  /** the full rows of `ids` (one page — ≤ 100), in that order */
+  async function rowsInOrder(ids: readonly string[]): Promise<StoredItemRow[]> {
+    if (!ids.length) return [];
+    const { data, error } = await admin.from("trending_items").select(ITEM_READ_COLS).in("id", [...ids]);
+    if (error) storeFail(error, "page read");
+    const by = new Map(((data ?? []) as StoredItemRow[]).map((r) => [r.id, r]));
+    return ids.map((id) => by.get(id)).filter((r): r is StoredItemRow => !!r);
+  }
+
+  /** TO1: a profile's library in `sort`'s order (order.ts) — the WHOLE library ordered first, then answered a page at
+   *  a time (an offset cursor). Its rows = the ones it owns (profile_handle) + the ones it shares with another followed
+   *  profile (a collab reel: one row, kept by the profile that brought it first — store.ts sharedItemIds). A reel's ↗ / ↘
+   *  multiplier (LV1) is computed over the profile's WHOLE history, as the CRM does. No sort = Newest. */
+  async function library(type: "reel" | "carousel", handle: string, q: { network?: string; cursor?: string; limit?: number; sort?: ListSort }): Promise<TrendingProfileReels | null> {
     const p = await profileRow(handle, q.network);
     if (!p) return null;
     const limit = limitOf(q.limit);
-    const base = <Q,>(b: Q) =>
-      (b as Filtered<Q>).eq("profile_handle", p.handle).eq("network", p.network).eq("type", type).is("deleted_at", null).gt("media_count", 0);
-    let pq = base(admin.from("trending_items").select(ITEM_READ_COLS));
-    const at = decodeCursor(q.cursor);
-    if (at) pq = pq.or(keysetFilter(at));
-    const [rows, count] = await Promise.all([
-      pq.order("agency_created_at", { ascending: false }).order("id", { ascending: true }).limit(limit + 1),
-      base(admin.from("trending_items").select("id", { count: "exact", head: true })),
-    ]);
-    if (rows.error) storeFail(rows.error, "library read");
-    if (count.error) softFail(count.error, "library count");
-    const data = (rows.data ?? []) as StoredItemRow[];
-    const page = pageOf(data, limit, (r) => itemOut(r, { library: { handle: p.handle, models: p.models } }));
-    // the displayed page's copies (≤ limit — never the look-ahead row)
-    askFor(data.slice(0, limit));
-    // LV1: a reel's ↗ / ↘ multiplier, as the Trending grid's (libraryViral.ts) — never fails the page
-    const items = type === "reel" && page.items.length ? await withMultipliers(p, data[0]?.agency_created_at ?? null, page.items) : page.items;
-    return { profile: { handle: p.handle, network: p.network, country: p.country }, ...page, items, total: Math.max(page.items.length, count.error ? 0 : count.count ?? 0) };
-  }
-
-  /** LV1: the page's reels with their multiplier — the profile's reels posted up to the page's newest one (the page and
-   *  the reels before it: LIBRARY_VIRAL_WINDOW more than the page, light columns, deleted rows too — they are its
-   *  history), and its 40 latest of ≥ 24 h only when a reel has fewer than 4 before it (the current baseline). A failed
-   *  read answers the page as it is (no badge). */
-  async function withMultipliers(p: ProfileRow, newest: string | null, items: TrendingItem[]): Promise<TrendingItem[]> {
-    try {
-      const now = Date.now();
-      const reels = (upTo: string | null, n: number) => {
-        let q = admin.from("trending_items").select(SAMPLE_COLS).eq("profile_handle", p.handle).eq("network", p.network).eq("type", "reel");
-        if (upTo) q = q.lte("agency_created_at", upTo);
-        return q.order("agency_created_at", { ascending: false }).limit(n);
-      };
-      const hist = await reels(newest, items.length + LIBRARY_VIRAL_WINDOW);
-      if (hist.error) throw new Error(hist.error.message);
-      const history = ((hist.data ?? []) as SampleRow[]).map(sampleOfRow);
-      const own = items.map(sampleOfItem);
-      let current: number | null = null;
-      if (own.some((r) => needsCurrent(r, history, now))) {
-        const got = await reels(new Date(now - BASELINE_MIN_POST_AGE_MS).toISOString(), 40);
-        if (got.error) throw new Error(got.error.message);
-        current = currentBaseline(((got.data ?? []) as SampleRow[]).map(sampleOfRow), now);
+    const sort: ListSort = q.sort ?? "newest";
+    const key = `${p.network}|${p.handle}|${type}|${sort}`;
+    let o = q.cursor ? cachedOrder(key) : null;
+    if (!o) {
+      const live = <Q,>(b: Q) => (b as Filtered<Q>).eq("network", p.network).eq("type", type).is("deleted_at", null).gt("media_count", 0);
+      const own = await readAllLight(() => live(admin.from("trending_items").select(ORDER_COLS)).eq("profile_handle", p.handle), "library read");
+      const shared = sharedItemIds(p.raw).filter((id) => !own.some((r) => r.id === id));
+      const rows = [...own];
+      for (let k = 0; k < shared.length; k += 100) {
+        const { data, error } = await live(admin.from("trending_items").select(ORDER_COLS)).in("id", shared.slice(k, k + 100));
+        if (error) storeFail(error, "library shared read");
+        rows.push(...((data ?? []) as OrderRow[]));
       }
-      return withLibraryViral(items, libraryMultipliers(own, history, now, current));
-    } catch (e) {
-      console.warn(`trending (store): @${p.handle}'s reel multipliers were not computed (${e instanceof Error ? e.message : String(e)})`);
-      return items;
+      // LV1: the multipliers over the whole history (reels only; unrounded for the order, rounded for the badge)
+      const samples = type === "reel" ? rows.map(sampleOfRow) : [];
+      const mult = type === "reel" ? libraryMultipliersRaw(samples, samples) : null;
+      o = { at: Date.now(), ids: orderIds(rows, sort, mult ? { multipliers: mult } : {}), mult };
+      keepOrder(key, o);
     }
+    const offset = decodeOffset(q.cursor, sort) ?? 0;
+    const pageIds = o.ids.slice(offset, offset + limit);
+    const data = await rowsInOrder(pageIds);
+    askFor(data);
+    let items = data.map((r) => itemOut(r, { library: { handle: p.handle, models: p.models } })).filter((i): i is TrendingItem => i !== null);
+    if (o.mult) {
+      const mult = o.mult;
+      items = withLibraryViral(items, new Map(pageIds.map((id) => [id, roundViral(mult.get(id) ?? null)])));
+    }
+    return {
+      profile: { handle: p.handle, network: p.network, country: p.country },
+      items,
+      next_cursor: offset + limit < o.ids.length ? encodeOffset(offset + limit, sort) : null,
+      total: o.ids.length,
+      ...(q.sort ? { sorted: sort } : {}),
+    };
   }
 
   /** a profile's highlights from the table (the agency failed) */
@@ -358,6 +386,29 @@ export function storedSource(admin: SupabaseClient = createAdminClient(), opts: 
     kind: "agency",
     async list(q: TrendingQuery): Promise<TrendingPage> {
       const limit = limitOf(q.limit);
+      // TO1: a Sort other than Newest orders the WHOLE filtered list here (order.ts), then answers it page by page; a
+      // poll (`since`) stays the keyset read below (the page merges it in place)
+      if (q.sort && q.sort !== "newest" && !q.since) {
+        const sort = q.sort;
+        const { cursor: _c, limit: _l, ...filters } = q;
+        void _c;
+        void _l;
+        const key = `t|${JSON.stringify(filters)}`;
+        let o = q.cursor ? cachedOrder(key) : null;
+        if (!o) {
+          const rows = await readAllLight(() => trendFilters(admin.from("trending_items").select(ORDER_COLS), q), "list");
+          o = { at: Date.now(), ids: orderIds(rows, sort), mult: null };
+          keepOrder(key, o);
+        }
+        const offset = decodeOffset(q.cursor, sort) ?? 0;
+        const data = await rowsInOrder(o.ids.slice(offset, offset + limit));
+        return {
+          items: data.map((r) => itemOut(r)).filter((i): i is TrendingItem => i !== null),
+          next_cursor: offset + limit < o.ids.length ? encodeOffset(offset + limit, sort) : null,
+          total: o.ids.length,
+          sorted: sort,
+        };
+      }
       let pq = trendFilters(admin.from("trending_items").select(ITEM_READ_COLS), q);
       const at = decodeCursor(q.cursor);
       if (at) pq = pq.or(keysetFilter(at));
@@ -370,7 +421,7 @@ export function storedSource(admin: SupabaseClient = createAdminClient(), opts: 
       // the total falls back to them
       if (count.error) softFail(count.error, "count");
       const page = pageOf((rows.data ?? []) as StoredItemRow[], limit, (r) => itemOut(r));
-      return { ...page, total: Math.max(page.items.length, count.error ? 0 : count.count ?? 0) };
+      return { ...page, total: Math.max(page.items.length, count.error ? 0 : count.count ?? 0), ...(q.sort === "newest" && !q.since ? { sorted: "newest" as const } : {}) };
     },
     async meta(): Promise<TrendingMeta> {
       const a = agency();

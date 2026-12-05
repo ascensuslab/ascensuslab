@@ -42,6 +42,7 @@ import {
   TRENDING_PAGE_SIZE,
   type TrendingItem,
   type TrendingListAnswer,
+  type TrendingListSort,
   type TrendingMeta,
   type TrendingQuery,
   type TrendingSourceKind,
@@ -55,7 +56,7 @@ export type TrendingFilters = Omit<TrendingQuery, "since" | "cursor" | "limit">;
 /** what the list shows: the Trending feed (its filters), or one followed profile's library */
 export type FeedSource =
   | { kind: "trending"; filters: TrendingFilters }
-  | { kind: "profile"; handle: string; network?: string; library?: TrendingProfileLibrary; status?: TrendingStatusFilter }
+  | { kind: "profile"; handle: string; network?: string; library?: TrendingProfileLibrary; status?: TrendingStatusFilter; sort?: TrendingListSort }
   /** nothing to list (the Profiles cards) */
   | { kind: "none" };
 
@@ -71,7 +72,7 @@ const keyOf = (src: FeedSource): string =>
   src.kind === "trending"
     ? `t|${querySearch(upstreamOf(src.filters))}`
     : src.kind === "profile"
-      ? `p|${src.handle}|${src.network ?? ""}|${src.library === "posts" ? "posts" : "reels"}`
+      ? `p|${src.handle}|${src.network ?? ""}|${src.library === "posts" ? "posts" : "reels"}|${src.sort ?? ""}`
       : "none";
 
 /** a profile library's Load more under Todo / Done: at most this many pages per click (50, then 100 each) */
@@ -91,9 +92,14 @@ type Loaded = {
   next: string | null;
   total: number;
   source: TrendingSourceKind | null;
+  /** TO1: the order the server gave the whole list (absent = the page sorts what it loaded) */
+  sorted?: TrendingListSort;
   /** the last successful fetch, ms */
   at: number;
 };
+
+/** TO1: the list came in the server's order — the page keeps it (Newest is newest first either way) */
+const kept = (s: TrendingListSort | undefined): boolean => !!s && s !== "newest";
 
 const byNewest = (a: TrendingItem, b: TrendingItem) => Date.parse(b.created_at) - Date.parse(a.created_at) || a.id.localeCompare(b.id);
 
@@ -109,9 +115,10 @@ async function fetchList(q: TrendingQuery): Promise<TrendingListAnswer> {
 /** One page of the list a key names: the Trending query, or a profile's reels / posts (from `cursor`). */
 async function fetchPage(k: string, cursor?: string, limit = TRENDING_PAGE_SIZE): Promise<TrendingListAnswer> {
   if (k.startsWith("t|")) return fetchList({ ...readQuery(new URLSearchParams(k.slice(2))), limit, ...(cursor ? { cursor } : {}) });
-  const [, handle, network, lib] = k.split("|");
+  const [, handle, network, lib, sort] = k.split("|");
   const sp = new URLSearchParams();
   if (network) sp.set("network", network);
+  if (sort) sp.set("sort", sort);
   if (cursor) sp.set("cursor", cursor);
   sp.set("limit", String(limit));
   const what = lib === "posts" ? "posts" : "reels";
@@ -145,7 +152,8 @@ export function useTrending(src: FeedSource) {
     try {
       const res = await fetchPage(k);
       if (gen.current !== my) return;
-      setData({ key: k, items: [...res.items].sort(byNewest), next: res.next_cursor, total: res.total, source: res.source, at: Date.now() });
+      // TO1: a list the server ordered keeps its order (the first page IS the top); else newest first, as ever
+      setData({ key: k, items: kept(res.sorted) ? res.items : [...res.items].sort(byNewest), next: res.next_cursor, total: res.total, source: res.source, sorted: res.sorted, at: Date.now() });
       setError(null);
     } catch (e) {
       if (gen.current !== my) return;
@@ -177,7 +185,9 @@ export function useTrending(src: FeedSource) {
           if (!d || d.key !== key) return d;
           const have = new Set(d.items.map((i) => i.id));
           const add = res.items.filter((i) => !have.has(i.id));
-          return { ...d, items: [...d.items, ...add].sort(byNewest), next: res.next_cursor, total: res.total, source: res.source, at: Date.now() };
+          // TO1: an ordered list's next page goes after it (never re-sorted)
+          const items = kept(d.sorted) ? [...d.items, ...add] : [...d.items, ...add].sort(byNewest);
+          return { ...d, items, next: res.next_cursor, total: res.total, source: res.source, at: Date.now() };
         });
         setError(null);
         next = res.next_cursor;
@@ -222,7 +232,9 @@ export function useTrending(src: FeedSource) {
         const fresh = new Map(res.items.map((i) => [i.id, i]));
         const have = new Set(d.items.map((i) => i.id));
         const add = res.items.filter((i) => !have.has(i.id) && (want === "all" || stateOf(i) === want));
-        const items = [...add, ...d.items.map((i) => fresh.get(i.id) ?? i)].sort(byNewest);
+        const updated = d.items.map((i) => fresh.get(i.id) ?? i);
+        // TO1: an ordered list keeps every card where it is; a new one goes at the end
+        const items = kept(d.sorted) ? [...updated, ...add] : [...add, ...updated].sort(byNewest);
         return { ...d, items, total: d.total + add.length, source: res.source, at: Date.now() };
       });
       setError(null);
@@ -309,6 +321,8 @@ export function useTrending(src: FeedSource) {
     /** the last successful fetch of these filters (ms) */
     updatedAt: current?.at ?? null,
     source: current?.source ?? data?.source ?? null,
+    /** TO1: the order the server gave these items (null = none — the page sorts them itself) */
+    sorted: current?.sorted ?? null,
     reload: () => void reload(key),
     loadMore: () => void loadMore(),
   };

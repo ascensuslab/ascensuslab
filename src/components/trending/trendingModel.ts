@@ -18,6 +18,7 @@ import type { AccountType, AccountTypeProfile, TrendingCopy, TrendingItem, Trend
 import type { LbItem, LbRow } from "@/components/lightbox/lightboxModel";
 import { SAVED_COPY, entryMedia, pictureRef, type SavedEntryFile } from "@/lib/saved/model";
 import { HUB_NO_CONNECTION, isHubNoConnection } from "@/lib/trending/hubCalls";
+import { trendingScore } from "@/lib/trending/libraryViral";
 
 // ── copy ──
 export const TR_COPY = {
@@ -1045,13 +1046,8 @@ export function medianEngagement(rows: readonly Pick<ReelRow, "stats" | "views">
   const h = xs.length >> 1;
   return xs.length % 2 ? xs[h] : (xs[h - 1] + xs[h]) / 2;
 }
-/** TB3 (2026-12-05 — Adam): the Trending sort's score = m × clamp(√(e ÷ E), 0.7, 1.3) — m the raw multiplier (views ÷
- *  the account's median views), e the reel's engagement ratio, E the median of the list being sorted; e or E missing
- *  or 0 → m untouched. The badge still shows m. */
-export function trendingScore(m: number, e: number | null | undefined, E: number | null | undefined): number {
-  if (typeof e !== "number" || typeof E !== "number" || !(e > 0) || !(E > 0) || !Number.isFinite(e) || !Number.isFinite(E)) return m;
-  return m * Math.min(1.3, Math.max(0.7, Math.sqrt(e / E)));
-}
+/** the Trending sort's score (TB3) — one rule with the server's order (lib/trending/libraryViral.ts) */
+export { trendingScore };
 /** the number a Sort ranks by (null = not known — such rows go last, newest first among them) */
 const sortValue = (r: ReelRow, s: TrSort, o: SortOpts): number | null => {
   const st = rowStats(r);
@@ -1078,25 +1074,28 @@ export function sortRows(sort: TrSort | undefined, o: SortOpts = {}): (a: ReelRo
   };
 }
 /** sort `list` by `s`; `all` = the loaded rows (whether Trending falls back to views per hour) */
-const sortedBy = (list: ReelRow[], sort: TrSort | undefined, all: readonly ReelRow[]): ReelRow[] => {
+const sortedBy = (list: ReelRow[], sort: TrSort | undefined, all: readonly ReelRow[], presorted = false): ReelRow[] => {
+  // TO1: the server ordered the whole list (lib/trending/order.ts) — its order stands
+  if (presorted) return list;
   const s = sort ?? DEFAULT_SORT;
   return list.sort(sortRows(s, s === "trending" ? { velocity: trendingFallback(all), median: medianEngagement(list) } : {}));
 };
 
 /** what the filters leave, in the Sort's order (Trending by default — TB4) */
-export const filterRows = (rows: readonly ReelRow[], f: TrFilters, c: OurCharacter | null): ReelRow[] =>
-  sortedBy(rows.filter((r) => passes(r, f, c)), f.sort, rows);
+export const filterRows = (rows: readonly ReelRow[], f: TrFilters, c: OurCharacter | null, presorted = false): ReelRow[] =>
+  sortedBy(rows.filter((r) => passes(r, f, c)), f.sort, rows, presorted);
 
 /** `To do · {n}`: the rows every other filter leaves that are to do */
 export const todoCount = (rows: readonly ReelRow[], f: TrFilters, c: OurCharacter | null): number =>
   rows.filter((r) => passes(r, f, c, "status") && statusOfRow(r, c) === "todo").length;
 
 /** a library's split (To do ∣ Done ∣ All, the same rule as Trending) */
-export const libRows = (rows: readonly ReelRow[], f: LibFilters, c: OurCharacter | null): ReelRow[] =>
+export const libRows = (rows: readonly ReelRow[], f: LibFilters, c: OurCharacter | null, presorted = false): ReelRow[] =>
   sortedBy(
     rows.filter((r) => inWindow(r, f.win) && (f.status === "all" || statusOfRow(r, c) === f.status)),
     f.sort,
     rows,
+    presorted,
   );
 
 /** the filters that differ from the defaults (the phone's Filter badge — a chosen character counts) */

@@ -163,7 +163,10 @@ function fail(a: Answer, what: string): never {
 
 /** one page of /api/v1/trending, read under `where` (the Trending tab's rule, or "any" for the id scan) */
 async function rawPage(q: TrendingQuery, where: "trending" | "any" = "any"): Promise<TrendingPage> {
-  const qs = querySearch(q);
+  // TO1: `sort` is the stored source's (the agency's list is newest first) — never forwarded
+  const { sort: _sort, ...upstream } = q;
+  void _sort;
+  const qs = querySearch(upstream);
   const a = await call("GET", `/api/v1/trending${qs ? `?${qs}` : ""}`);
   if (a.status !== 200 || !a.data) fail(a, "list");
   const d = obj(a.data);

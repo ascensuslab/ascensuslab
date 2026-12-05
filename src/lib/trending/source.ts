@@ -4,6 +4,7 @@
 // Env names (values never logged): TRENDING_API_URL, TRENDING_API_KEY (agency.ts), TRENDING_SOURCE (agency | store).
 
 import type {
+  TrendingListSort,
   AccountTypesAnswer,
   TrendingItem,
   TrendingMeta,
@@ -34,9 +35,9 @@ export interface TrendingSource {
   /** the profiles the agency follows */
   profiles(): Promise<TrendingProfile[]>;
   /** one followed profile's reels, newest first — null = not followed (the agency's 404) */
-  profileReels(handle: string, q: { network?: string; cursor?: string; limit?: number }): Promise<TrendingProfileReels | null>;
+  profileReels(handle: string, q: { network?: string; cursor?: string; limit?: number; sort?: TrendingListSort }): Promise<TrendingProfileReels | null>;
   /** its feed posts: carousels only (a photo = a carousel of 1), newest first — null = not followed */
-  profilePosts(handle: string, q: { network?: string; cursor?: string; limit?: number }): Promise<TrendingProfilePosts | null>;
+  profilePosts(handle: string, q: { network?: string; cursor?: string; limit?: number; sort?: TrendingListSort }): Promise<TrendingProfilePosts | null>;
   /** "unsupported" = the agency has no status sync yet (its PATCH answered 404 / 405 / 501) */
   setStatus(id: string, status: TrendingStatus): Promise<"ok" | "unsupported">;
   /** replace the item's models_done — "unsupported" = no such write on the agency yet */

@@ -81,6 +81,39 @@ const MISSING = new Set(["42P01", "PGRST205", "42703", "PGRST204"]);
 export const dbError = (e: { code?: string | null; message: string }, what: string): Error =>
   new Error(MISSING.has(e.code ?? "") ? `trending store: ${STORE_MIGRATION}` : `trending store ${what}: ${e.message}`);
 
+/** TO1 (2026-12-05): one reel can sit in two followed profiles' libraries (a collab post — the CRM lists it in both).
+ *  A row has one profile_handle (the profile that brought it first, kept once known), so the OTHER profile lists its id
+ *  under this key of its trending_profiles.raw (no column, no DDL): a library walk that meets a row owned by another
+ *  profile adds it (recordShared), stored.ts's library reads them with its own. The profiles walk carries the key over
+ *  the agency's row (planProfiles); the webhook's upsertProfile merges over the stored raw. Never removed (KP1). */
+export const SHARED_ITEMS_KEY = "lab_shared_items";
+export function sharedItemIds(raw: unknown): string[] {
+  const v = obj(raw)[SHARED_ITEMS_KEY];
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x.length > 0) : [];
+}
+/** the profile's shared ids with `ids` added (null = nothing new) */
+export function withShared(raw: unknown, ids: readonly string[]): Obj | null {
+  const had = sharedItemIds(raw);
+  const set = new Set(had);
+  const add = ids.filter((id) => !set.has(id) && set.add(id));
+  return add.length ? { ...obj(raw), [SHARED_ITEMS_KEY]: [...had, ...add] } : null;
+}
+async function recordShared(admin: SupabaseClient, handle: string, network: string, ids: readonly string[]): Promise<void> {
+  try {
+    const { data, error } = await admin.from("trending_profiles").select("raw").eq("handle", handle).eq("network", network).limit(1);
+    if (error) throw new Error(error.message);
+    const row = ((data ?? []) as { raw: unknown }[])[0];
+    if (!row) return;
+    const raw = withShared(row.raw, ids);
+    if (!raw) return;
+    const { error: e } = await admin.from("trending_profiles").update({ raw }).eq("handle", handle).eq("network", network);
+    if (e) throw new Error(e.message);
+  } catch (e) {
+    // never fails the walk: the next walk of this library records them again
+    console.warn(`trending store: @${handle}'s shared reels were not recorded (${e instanceof Error ? e.message : String(e)})`);
+  }
+}
+
 // ── the mirror's columns, tolerated before the migration ──
 
 export const MIRROR_MIGRATION = "run supabase/phase-bv-trending-mirror.sql";
@@ -373,7 +406,15 @@ export async function upsertItems(
   const updates: { id: string; at: string; row: Obj }[] = [];
   const seenIds: string[] = [];
   const handles: { id: string; handle: string }[] = [];
+  // TO1: the library being read (a walk's ctx, else a library item's own profile) — its rows owned by another profile
+  const shared = new Map<string, string[]>();
   for (const { item, raw } of list) {
+    const lib = ctx.source === "profile" ? ctx.handle : item.source === "profile" ? item.profile?.handle : undefined;
+    const owner = prev.get(item.id)?.profile_handle;
+    if (lib && owner && owner.toLowerCase() !== lib.toLowerCase()) {
+      const k = `${item.network}\n${lib}`;
+      shared.set(k, [...(shared.get(k) ?? []), item.id]);
+    }
     const p = planItem(prev.get(item.id) ?? null, item, raw, ctx, nowIso, opts);
     if (p.kind === "insert") {
       inserts.push(p.row);
@@ -413,6 +454,10 @@ export async function upsertItems(
   for (const ids of chunks(seenIds, 200)) {
     const { error } = await admin.from("trending_items").update({ seen_at: nowIso, deleted_at: null }).in("id", ids);
     if (error) throw dbError(error, "seen");
+  }
+  for (const [k, ids] of shared) {
+    const [network, handle] = k.split("\n");
+    await recordShared(admin, handle, network, ids);
   }
   return out;
 }
@@ -553,6 +598,8 @@ export function planProfiles(prev: readonly ProfileState[], listed: readonly { p
     if (dirty && !h?.library_dirty_at) n.dirty++;
     rows.push({
       ...cols,
+      // TO1: the shared reels this profile's library lists (ours, not the agency's) stay over the agency's row
+      ...(h && sharedItemIds(h.raw).length ? { raw: { ...cols.raw, [SHARED_ITEMS_KEY]: sharedItemIds(h.raw) } } : {}),
       position: i,
       seen_at: nowIso,
       removed_at: null,

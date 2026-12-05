@@ -1235,7 +1235,7 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   check("OFM the tile: everything on the media, no line under it; date, ↗ 661x, @handle with the network glyph, the stacked numbers, the sound line", [
     /^<div class="tr-cell ofm" data-id="o1">/.test(ofm), /class="tr-under"/.test(ofm),
     /data-ofm="posted"[^>]*><svg[^>]*>.*?<\/svg><span class="ag">1 day ago<\/span><span class="ag2">1 d<\/span><span class="rg">· FR<\/span>/.test(ofm),
-    /<span class="tr-o-p big v-viral" title="Viral · top performer" data-ofm="multiplier"><svg[^>]*>.*?<\/svg>661x<\/span>/.test(ofm),
+    /<span class="tr-o-p big v-viral" title="Viral · top performer" data-tip="Viral · top performer" data-ofm="multiplier"><svg[^>]*>.*?<\/svg>661x<\/span>/.test(ofm),
     /data-ofm="handle"><svg[^>]*>.*?<\/svg><span class="nm">@lena.moves<\/span>/.test(ofm),
     [...ofm.matchAll(/<span class="tr-o-p" data-stat="(\w+)"><svg[^>]*>.*?<\/svg>([^<]+)<\/span>/g)].map((m) => `${m[1]}=${m[2]}`),
     /data-ofm="sound"><svg[^>]*>.*?<\/svg><span class="nm">Sound: Original audio · 0:12<\/span>/.test(ofm),
@@ -1269,7 +1269,7 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   check("MX1 on the media: OF1's stacked numbers bottom-right; ↗ 661x top-left after the region row, our character's chip under it", [
     [...mix.matchAll(/<span class="tr-o-p" data-stat="(\w+)"><svg[^>]*>.*?<\/svg>([^<]+)<\/span>/g)].map((m) => `${m[1]}=${m[2]}`),
     /<span class="tr-x-br"><span class="tr-o-r" title="[^"]+"><span class="tr-o-p" data-stat="views">/.test(mix),
-    /class="tr-rg".*<span class="tr-x-tl"><span class="tr-o-p big v-viral" title="Viral · top performer" data-ofm="multiplier"><svg[^>]*>.*?<\/svg>661x<\/span><span class="tr-ch"/.test(mix),
+    /class="tr-rg".*<span class="tr-x-tl"><span class="tr-o-p big v-viral" title="Viral · top performer" data-tip="Viral · top performer" data-ofm="multiplier"><svg[^>]*>.*?<\/svg>661x<\/span><span class="tr-ch"/.test(mix),
     (mix.match(/class="tr-ch"/g) ?? []).length,
   ], [["views=1.3M", "likes=33K", "comments=294"], true, true, 1]);
   const mixBare = renderToStaticMarkup(h(ReelTileView, { t: { ...tileOf(bare, elena, chars), chip: null, mark: { kind: "queued", tip: "q" } }, id: "o3", media: null, square: false, phone: false, open: false, library: false, mix: { now: NOW } }));
@@ -1356,8 +1356,8 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
     renderToStaticMarkup(h(ReelTileView, { t: tileOf(r, elena, chars), id: r.item.id, media: null, square: false, phone: false, open: false, library: false, ...o }));
   // repinned 2026-12-05 (TB2): the tier class and the tier's name first in the tooltip
   // repinned 2026-12-05 (TB3): the tooltip = the tier's short label only
-  const DOWN = /<span class="tr-o-p big down v-weak" title="Weak · below usual" data-ofm="multiplier"><svg[^>]*><path d="M4 7l6 6 4-4 6 7 M14.5 16H20v-5.5"[^>]*><\/path><\/svg>0.4x<\/span>/;
-  const UP = /<span class="tr-o-p big v-trending" title="Trending · well above usual" data-ofm="multiplier"><svg[^>]*><path d="M4 17l6-6 4 4 6-7 M14.5 8H20v5.5"[^>]*><\/path><\/svg>3.1x<\/span>/;
+  const DOWN = /<span class="tr-o-p big down v-weak" title="Weak · below usual" data-tip="Weak · below usual" data-ofm="multiplier"><svg[^>]*><path d="M4 7l6 6 4-4 6 7 M14.5 16H20v-5.5"[^>]*><\/path><\/svg>0.4x<\/span>/;
+  const UP = /<span class="tr-o-p big v-trending" title="Trending · well above usual" data-tip="Trending · well above usual" data-ofm="multiplier"><svg[^>]*><path d="M4 17l6-6 4 4 6-7 M14.5 8H20v5.5"[^>]*><\/path><\/svg>3.1x<\/span>/;
   // repinned 2026-12-05 (TB3): no Best engagement any more — the badge is the multiplier whatever the Sort
   check("TU1 the badge: ↘ 0.4x below 1 (mix and ofm, any Sort), ↗ unchanged from 1 up; never the rate", [
     DOWN.test(at(low, { mix: { now: NOW } })), DOWN.test(at(low, { ofm: { now: NOW } })), DOWN.test(at(low, { mix: { now: NOW, sort: "likes" } })),

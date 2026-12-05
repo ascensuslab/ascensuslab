@@ -924,7 +924,8 @@ section("(j) copies on demand (CP1)");
   const src = storedSource(fs.admin, { ask: (ids) => askedIds.push(ids) });
   const page = await src.profileReels("ameliaaaa18xo", { limit: 2 });
   check("j: library read — the page's lazy item asked for, the done one not, the look-ahead row not", askedIds, [["profile:instagram:L1"]]);
-  check("j: library read — a lazy item displays through the agency's URL, a copied one through ours", page?.items.map((i) => i.media[0].url), [`${AG}/p/profile:instagram:L1.mp4`, `${OURS}/trending/instagram/profile:instagram:D2/0.mp4`]);
+  // TO1 REPIN: the store orders the whole library itself (agency_created_at, then id — the three share one date: D2, L1)
+  check("j: library read — a lazy item displays through the agency's URL, a copied one through ours", page?.items.map((i) => i.media[0].url), [`${OURS}/trending/instagram/profile:instagram:D2/0.mp4`, `${AG}/p/profile:instagram:L1.mp4`]);
   askedIds.length = 0;
   await src.get("profile:instagram:L3");
   await src.get("profile:instagram:D2");

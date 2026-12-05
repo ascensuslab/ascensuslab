@@ -54,6 +54,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import VideoStill from "@/components/ui/VideoStill";
 import TileTag from "@/components/ui/TileTag";
+import { tipAttrs } from "@/components/ui/HoverTips";
 import { STRIP_MARKS } from "@/components/shell/dest";
 import { HOLD_MS, holdAction, paintAction, usePaint, useHold, type HoldPointer, type Paint } from "@/lib/ui/useHold";
 import { audibleOf, toggleVolumeMuted, useAppVolume } from "@/lib/ui/volume";
@@ -387,6 +388,9 @@ export function ReelTileView({ t, id, media, square: squareAsked, phone, open, l
 
 /** the ↗ badge (OF1's): the CRM's multiplier (below 1 — TU1: ↘, `.down`); TB2: its colour is its tier (`.v-viral` …
  *  `.v-poor`, green / glass / red); TB3: the tooltip = the tier's short label only (VIRAL_TIER_TIP), whatever the Sort.
+ *  TT1 (2026-12-05 — Adam: "nothing on hover"): the browser's own `title` tooltip did not show over the tile's hover
+ *  preview (the video starts under the pointer), so the label is ALSO the page's HoverTips tip (`data-tip`, 300 ms,
+ *  the Lab's tip glass; the title is set aside while it shows — the Studio's embedded hub keeps the title).
  *  Nothing when the multiplier is not known */
 function BigBadge({ t }: { t: ReelTile }) {
   const big = t.ofm.multiplier;
@@ -394,7 +398,7 @@ function BigBadge({ t }: { t: ReelTile }) {
   const down = !!t.ofm.down;
   const tier = t.ofm.tier;
   return (
-    <span className={`tr-o-p big${down ? " down" : ""}${tier ? ` v-${tier}` : ""}`} title={t.ofm.multiplierTip} data-ofm="multiplier">
+    <span className={`tr-o-p big${down ? " down" : ""}${tier ? ` v-${tier}` : ""}`} title={t.ofm.multiplierTip} {...tipAttrs(t.ofm.multiplierTip ? { name: t.ofm.multiplierTip } : null)} data-ofm="multiplier">
       <Svg d={down ? TREND_DOWN_PATH : TREND_PATH} size={14} sw={2} />
       {big}
     </span>

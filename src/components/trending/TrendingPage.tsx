@@ -139,6 +139,8 @@ import "@/components/feed/feed.css";
 import "@/components/lightbox/lightbox.css";
 import "@/components/videoEditor/retouch.css"; // the lightbox's video retouch (LE2)
 import "@/components/trending/trending.css";
+import "@/components/ui/hoverTip.css"; // TT1: the ↗ / ↘ badge's tier on hover (ui/HoverTips)
+import HoverTips from "@/components/ui/HoverTips";
 import "@/components/trending/panel/panel.css";
 import { swapHandoffHref } from "@/lib/characterSwap/video";
 import { useOriginalUses } from "@/components/originals/useOriginalUses";
@@ -154,7 +156,7 @@ const ST_PUT = (n: number) => `Put ${n} in the bar`;
 const CHAR_KEY = "rs.trending.character";
 /** the Trending tab is read whole up to this many reels; a profile's library this many, then on scroll */
 const TRENDING_CAP = 1000;
-const PROFILE_CAP = 200;
+const PROFILE_CAP = 1000;
 
 const keep = (k: string, v: string) => {
   try {
@@ -253,8 +255,8 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   const libKind: LibKind = url.lib.kind;
   const src: FeedSource =
     view === "library" && profile
-      ? { kind: "profile", handle: profile.handle, ...(profile.network ? { network: profile.network } : {}), library: libKind === "posts" ? "posts" : "reels", status: "all" }
-      : { kind: "trending", filters: { type: url.tr.type, status: "all" } };
+      ? { kind: "profile", handle: profile.handle, ...(profile.network ? { network: profile.network } : {}), library: libKind === "posts" ? "posts" : "reels", status: "all", sort: url.lib.sort ?? DEFAULT_SORT }
+      : { kind: "trending", filters: { type: url.tr.type, status: "all", sort: url.tr.sort ?? DEFAULT_SORT } };
   const feed = useTrending(src);
   const { meta } = useTrendingMeta();
   const prof = useProfiles(true);
@@ -327,7 +329,12 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   const [setSave, setSetSave] = useState<DOMRect | null | undefined>(undefined);
   const rows = useMemo(() => reelRowsOf(items, chars, prof.profiles, marks), [items, chars, prof.profiles, marks]);
   // (the React compiler memoizes these — manual useMemo here could not be preserved)
-  const shown: ReelRow[] = view === "library" ? libRows(rows, { ...url.lib, character: libCharId, ...(libKind === "highlights" ? { sort: "newest" as const } : {}) }, libChar) : filterRows(rows, url.tr, trChar);
+  // TO1: a list the server ordered (feed.sorted = the Sort asked) is shown in that order — filtered, never re-sorted
+  const presorted = !!feed.sorted && feed.sorted === (view === "library" ? (url.lib.sort ?? DEFAULT_SORT) : (url.tr.sort ?? DEFAULT_SORT));
+  const shown: ReelRow[] =
+    view === "library"
+      ? libRows(rows, { ...url.lib, character: libCharId, ...(libKind === "highlights" ? { sort: "newest" as const } : {}) }, libChar, presorted && libKind !== "highlights")
+      : filterRows(rows, url.tr, trChar, presorted);
   const char = view === "library" ? libChar : trChar;
   // the Trending tab's Carousels: every slide its own tile, picked by itself (`<id>#<n>`) — the grid's rows and the pool
   // Select looks a tile up in
@@ -1181,6 +1188,8 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
 
   return (
     <div className="tr-root" data-view={view} data-select={selOn ? "on" : undefined}>
+      {/* TT1: the badges' hover tier (the Studio's own HoverTips covers an embedded hub) */}
+      {!phone && !embed && <HoverTips />}
       {!embed && <HubShell tools={viewTools} pushed={pushed} hideTabBar={phone && selOn} ambient={ambient} />}
       {phone ? (
         <>

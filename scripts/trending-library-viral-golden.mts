@@ -1,8 +1,12 @@
 // Library multiplier golden (LV1, 2026-12-05 — src/lib/trending/libraryViral.ts): a followed profile's reel gets the
 // CRM's library rule — views ÷ the median of the 12 mature reels posted just before it (≥ 4), else the current baseline.
-// Offline, pure.                                    npm run trending:library-viral-golden   (exit 0 = all passed)
+// TO1: the whole list's server order (src/lib/trending/order.ts) — the strongest reels ranked first even when they are
+// OLD (a page of the 50 newest never held them), pages that only append, the offset cursor; the collab reels a profile
+// shares with another (store.ts sharedItemIds). Offline, pure.                                    npm run trending:library-viral-golden   (exit 0 = all passed)
 import type { TrendingItem } from "@/lib/trending/types";
-import { currentBaseline, libraryMultipliers, median, needsCurrent, sampleOfItem, sampleOfRow, withLibraryViral, type ReelSample } from "@/lib/trending/libraryViral";
+import { currentBaseline, libraryMultipliers, libraryMultipliersRaw, median, needsCurrent, sampleOfItem, sampleOfRow, trendingScore, withLibraryViral, type ReelSample } from "@/lib/trending/libraryViral";
+import { decodeOffset, encodeOffset, orderIds, type OrderRow } from "@/lib/trending/order";
+import { SHARED_ITEMS_KEY, sharedItemIds, withShared } from "@/lib/trending/store";
 
 let fail = 0;
 const eq = (name: string, got: unknown, want: unknown) => {
@@ -79,6 +83,36 @@ const out = withLibraryViral(items, mm);
 eq("withLibraryViral — every item kept, in order", out.map((i) => i.id), ["r0", "k", "p", "nv", "ns"]);
 eq("withLibraryViral — set / kept / post untouched / none", out.map((i) => i.stats?.viral_multiplier ?? null), [1.5, 52.7, null, null, null]);
 eq("withLibraryViral — the input is not mutated", items[0].stats && "viral_multiplier" in items[0].stats, false);
+
+// ── TO1: the order of the WHOLE library, across pages ──
+eq("trendingScore — the CRM's clamp (0.7 … 1.3) and no-nudge cases", [trendingScore(10, 0.04, 0.01), trendingScore(10, 0.0001, 0.01), trendingScore(10, null, 0.01), trendingScore(10, 0.02, 0.02)], [13, 7, 10, 10]);
+// 160 reels, newest first; usual views 1 000; three OLD viral ones far down the history (positions 120, 140, 150) and a
+// young-ish strong one on the first page (position 10)
+const lib: OrderRow[] = Array.from({ length: 160 }, (_, i) => ({
+  id: `L${String(i).padStart(3, "0")}`,
+  agency_created_at: at(i + 2),
+  stats: { views: i === 120 ? 868_000 : i === 140 ? 842_000 : i === 150 ? 356_000 : i === 10 ? 25_000 : 1000, posted_at: at(i + 2), engagement_rate: 0.03 },
+}));
+const libSamples = lib.map(sampleOfRow);
+const raw = libraryMultipliersRaw(libSamples, libSamples, NOW);
+eq("raw multipliers over the whole history (868x / 842x / 356x / 25x)", ["L120", "L140", "L150", "L010"].map((id) => raw.get(id)), [868, 842, 356, 25]);
+const order = orderIds(lib, "trending", { multipliers: raw, now: NOW });
+eq("Trending ranks the whole library: the old viral reels first, then the first page's strong one", order.slice(0, 4), ["L120", "L140", "L150", "L010"]);
+eq("…nothing dropped", [order.length, new Set(order).size], [160, 160]);
+const firstPage = order.slice(0, 50);
+const pageTwo = order.slice(50, 100);
+eq("pages only append: page 2 holds nothing ranked above page 1's last", raw.get(pageTwo[0])! <= raw.get(firstPage[49])!, true);
+eq("…and the 50 newest alone would have missed them (the old bug)", ["L120", "L140", "L150"].some((id) => lib.slice(0, 50).some((r) => r.id === id)), false);
+eq("Newest = agency_created_at high → low", orderIds(lib, "newest").slice(0, 3), ["L000", "L001", "L002"]);
+eq("Most views — unknown last", orderIds([{ id: "a", agency_created_at: at(3), stats: { views: 5 } }, { id: "b", agency_created_at: at(2), stats: {} }, { id: "c", agency_created_at: at(4), stats: { views: 9 } }], "views"), ["c", "a", "b"]);
+eq("a multiplier the mirror sent wins over the computed one", orderIds([{ id: "a", agency_created_at: at(3), stats: { viral_multiplier: 2 } }, { id: "b", agency_created_at: at(2), stats: {} }], "trending", { multipliers: new Map([["a", 0.1], ["b", 1]]) }), ["a", "b"]);
+eq("no multiplier anywhere → views per hour", orderIds([{ id: "slow", agency_created_at: at(10), stats: { views: 1000, posted_at: at(10) } }, { id: "fast", agency_created_at: at(1), stats: { views: 500, posted_at: at(1) } }], "trending", { now: NOW }), ["fast", "slow"]);
+eq("offset cursor round trip / another sort's cursor = first page", [decodeOffset(encodeOffset(50, "trending"), "trending"), decodeOffset(encodeOffset(50, "trending"), "views"), decodeOffset("k1.xyz", "trending")], [50, null, null]);
+
+// ── TO1: a collab reel shared by two followed profiles ──
+eq("sharedItemIds — none / listed", [sharedItemIds({}), sharedItemIds({ [SHARED_ITEMS_KEY]: ["a", 3, "b"] })], [[], ["a", "b"]]);
+eq("withShared — adds the new ids, keeps the agency's fields", withShared({ handle: "x", [SHARED_ITEMS_KEY]: ["a"] }, ["a", "b"]), { handle: "x", [SHARED_ITEMS_KEY]: ["a", "b"] });
+eq("withShared — nothing new → null (no write)", withShared({ [SHARED_ITEMS_KEY]: ["a"] }, ["a"]), null);
 
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");
 process.exit(fail ? 1 : 0);

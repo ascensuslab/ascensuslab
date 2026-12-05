@@ -63,6 +63,17 @@ export function libraryMultipliers(
   now: number = Date.now(),
   current: number | null = currentBaseline(history, now),
 ): Map<string, number | null> {
+  const raw = libraryMultipliersRaw(reels, history, now, current);
+  return new Map([...raw].map(([id, m]) => [id, roundViral(m)]));
+}
+
+/** libraryMultipliers unrounded — what the Trending order ranks by (the CRM's sortReels reads the raw value too) */
+export function libraryMultipliersRaw(
+  reels: readonly ReelSample[],
+  history: readonly ReelSample[],
+  now: number = Date.now(),
+  current: number | null = currentBaseline(history, now),
+): Map<string, number | null> {
   const at = (r: ReelSample) => (r.postedAt ? Date.parse(r.postedAt) : NaN);
   const mature = history
     .filter((r) => hasViews(r.views) && Number.isFinite(at(r)))
@@ -85,9 +96,17 @@ export function libraryMultipliers(
       const sample = mature.slice(lo, lo + BASELINE_SAMPLE).map((x) => x.views);
       if (sample.length >= BASELINE_MIN_REELS) base = median(sample);
     }
-    out.set(r.id, roundViral(viralMultiplier(r.views, base ?? current)));
+    out.set(r.id, viralMultiplier(r.views, base ?? current));
   }
   return out;
+}
+
+/** TB3 (2026-12-05 — Adam): the Trending sort's score = m × clamp(√(e ÷ E), 0.7, 1.3) — m the raw multiplier (views ÷
+ *  the account's median views), e the reel's engagement ratio, E the median of the list being sorted; e or E missing
+ *  or 0 → m untouched (the CRM's `trendingScore`, lib/trend-viral.ts). The badge still shows m. */
+export function trendingScore(m: number, e: number | null | undefined, E: number | null | undefined): number {
+  if (typeof e !== "number" || typeof E !== "number" || !(e > 0) || !(E > 0) || !Number.isFinite(e) || !Number.isFinite(E)) return m;
+  return m * Math.min(1.3, Math.max(0.7, Math.sqrt(e / E)));
 }
 
 /** whether this reel's own multiplier still needs the current baseline (fewer than 4 mature reels before it in
