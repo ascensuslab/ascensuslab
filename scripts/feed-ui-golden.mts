@@ -1916,7 +1916,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     /<SetSaveButton [^\n]*\/>\s*\{ctTool\(false\)\}\s*<SetCompareButton [^\n]*\/>\s*<SetDownloadButton n=\{set\.n\} busy=\{dl\.busy\} onClick=\{downloadSet\} \/>\s*<button type="button" className="tr-copyset"[^\n]*data-move-trash[^\n]*>/.test(next),
     /<PhoneSetSaveButton [^\n]*\/>\s*\{ctTool\(true\)\}\s*<PhoneSetCompareButton [^\n]*\/>\s*<PhoneSetDownloadButton n=\{set\.n\} busy=\{dl\.busy\} label=\{TRASH_COPY\.download\(set\.n\)\} onClick=\{downloadSet\} \/>\s*<button type="button" className="pri"[^\n]*data-move-trash>/.test(next),
     /const downloadSet = \(\) => void dl\.download\(set\.rows\);/.test(next),
-    /\{verb\("tr-copyset", 14\)\}\s*<SetCompareButton [^\n]*\/>\s*<SetDownloadButton n=\{set\.n\} busy=\{dl\.busy\} onClick=\{download\} \/>/.test(trash), /\{verb\("pri", 16\)\}\s*<PhoneSetCompareButton [^\n]*\/>\s*<PhoneSetDownloadButton [^\n]*\/>/.test(trash),
+    /\{verb\("tr-copyset", 14\)\}\s*<SetCompareButton [^\n]*\/>\s*<SetDownloadButton n=\{set\.files\} busy=\{dl\.busy\} onClick=\{download\} \/>/.test(trash) /* SV4: the Trash's Download counts files */, /\{verb\("pri", 16\)\}\s*<PhoneSetCompareButton [^\n]*\/>\s*<PhoneSetDownloadButton [^\n]*\/>/.test(trash),
     count(saved, "onDownload={setDownload} busy={dl.busy}"), /useDownloadSet\("saved"\)/.test(saved), /dl\.download\(bar\.rows\.map\(\(r\) => r\.item\.id\)\)/.test(saved),
   ], [true, true, true, true, true, 2, true, true]);
   const hook = readFileSync("src/components/feed/useDownloadSet.ts", "utf8");

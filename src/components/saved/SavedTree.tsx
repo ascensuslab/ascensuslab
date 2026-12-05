@@ -128,7 +128,7 @@ export default function SavedTree({ tree, reels, selected, open, onToggle, onSel
               <span className="svd-cv" />
               {Glyph.trash(15)}
               <span className="n">{TRASH_COPY.trash}</span>
-              {trash.count > 0 && <span className="k">{trash.count.toLocaleString("en-US")}</span>}
+              {trash.count > 0 && <span className="k" title={TRASH_COPY.countTip(trash.count)}>{trash.count.toLocaleString("en-US")}</span>}
             </button>
           </>
         )}

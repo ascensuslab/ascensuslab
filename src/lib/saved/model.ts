@@ -39,16 +39,27 @@ export const SAVED_COPY = {
    *  row: a swap ×4 is ONE save, four tiles), so it never says "outputs"; reels alone → "12 reels in 3 folders" */
   meta: (reels: number, folders: number, outputs = 0) =>
     `${outputs > 0 ? `${(reels + outputs).toLocaleString("en-US")} saved` : kindWords(reels, "reel")} in ${folders.toLocaleString("en-US")} ${folders === 1 ? "folder" : "folders"}`,
-  /** the grid's count line — `{r} reels · {o} outputs`; one kind alone → that one. `outputSaves` (SV3b, B7) = the
-   *  outputs number counts saves, not the tiles shown (a list not all read yet) → "saved output(s)" */
-  countLine: (reels: number, outputs: number, outputSaves = false) => {
-    const o = kindWords(outputs, outputSaves ? "saved output" : "output");
+  /** the grid's count line — `{r} reels · {o} outputs`; one kind alone → that one. SV4: `outputs` counts SAVES (an
+   *  output's row: a swap ×4 is one output); `files` = the tiles they show, said when it differs ("2 outputs (5 files)") —
+   *  left out while not every output is read */
+  countLine: (reels: number, outputs: number, files?: number) => {
+    const o = outputsWords(outputs, files);
     return reels > 0 && outputs > 0 ? `${kindWords(reels, "reel")} · ${o}` : outputs > 0 ? o : kindWords(reels, "reel");
   },
+  /** SV4: "2 outputs" · "2 outputs (5 files)" — saves, then the files they show when the two differ */
+  outputsN: (outputs: number, files?: number) => outputsWords(outputs, files),
   /** SV3b (B7): a folder's count (the tree's, All saved's) on hover — what it counts */
   countTip: (n: number) => `${n.toLocaleString("en-US")} saved — an output with several pictures is one save`,
   /** the Outputs block's heading (`Outputs · {n}`) and the Type filter's third choice */
   outputsHead: "Outputs",
+  /** SV4: the heading's number — the outputs (saves), then the files they show when the two differ: `2 (5 files)` */
+  outputsHeadN: (outputs: number, files: number) => `${outputs.toLocaleString("en-US")}${files !== outputs ? ` (${kindWords(files, "file")})` : ""}`,
+  /** SV4: the hover on a number that names outputs and files */
+  filesTip: "An output with several pictures is one output (one save) — each picture is one of its files",
+  /** SV4: the set bar's `{n} selected` hover — the kinds, then the files when they differ ("1 reel and 1 output · 5 files") */
+  setTitle: (words: string, saves: number, files: number) => (files !== saves ? `${words} · ${kindWords(files, "file")}` : words),
+  /** SV4: Saved's `Download {n} originals` hover — it counts files, the bar's other numbers count saves */
+  downloadTip: "Downloads the selected originals as a zip — every file of an output with several pictures, so this number can be higher than the selection's.",
   typeOutputs: "Outputs",
   allSaved: "All saved",
   newFolder: "+ New folder",
@@ -96,6 +107,7 @@ export const SAVED_COPY = {
   remove: "Remove",
   /** the set bar's Download (the count is in `{n} selected`; Zipping… and the tip: TRASH_COPY's) */
   download: "Download",
+  /** SV4: `n` = the saves removed (an output with several pictures is one) — the Remove button's unit */
   removed: (n: number) => `${n.toLocaleString("en-US")} removed`,
   savedMark: (n: number) => (n > 1 ? `Saved in ${n} folders` : "Saved"),
   /** `n` = the folder's saves (both kinds); `outputs` = how many of them are outputs */
@@ -260,6 +272,10 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export const isUuid = (s: unknown): s is string => typeof s === "string" && UUID_RE.test(s);
 const lower = (s: string) => s.trim().toLowerCase();
 const kindWords = (n: number, one: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : `${one}s`}`;
+/** SV4: "2 outputs" · "2 outputs (5 files)" (the files said only when given and different) */
+function outputsWords(outputs: number, files?: number): string {
+  return `${kindWords(outputs, "output")}${files !== undefined && files !== outputs ? ` (${kindWords(files, "file")})` : ""}`;
+}
 
 /** what a pointer names — `r:<reel id>` or `g:<generation id>` (two key spaces: a reel id never meets a uuid);
 *  `p:<post id>:<index>` for one picture of a post (0-based — the whole post and its picture are two targets) */

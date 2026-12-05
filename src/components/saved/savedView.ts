@@ -148,18 +148,39 @@ export function moveGroupsOf(
 
 /** SV1 audit: `Select all {n}` while pages are still missing (nothing filters) — the loaded selectable ones + the entries
  *  and outputs not read yet (Select all takes every one of them); with a filter the rest is read first, so the loaded
- *  count stands */
+ *  count stands. SV4: the outputs here are saves (rows), as the set bar now counts them (outSavesOf) */
 export function selectAllMissingOf(a: { filtering: boolean; entryTotal: number; entriesLoaded: number; outputTotal: number; outputsLoaded: number } | null): number {
   if (!a || a.filtering) return 0;
   return Math.max(0, a.entryTotal - a.entriesLoaded) + Math.max(0, a.outputTotal - a.outputsLoaded);
 }
 
-/** SV3b (B7): the grid's count line. The tiles shown count (a saved output = every picture its row shows: a swap ×4 is
- *  four) — the Outputs heading's and the set bar's unit. While pages are missing (nothing filters) the server's sizes
- *  stand in: the entries' are tiles (a reel, a post, a picture — one each), the outputs' are SAVES (rows), so once every
- *  output is read the tiles are counted, and until then the number says "saved output(s)" (true, not a tile count). */
-export function countTextOf(a: { paged: boolean; entriesShown: number; tilesShown: number; entryTotal: number; outputTotal: number; outputsLoaded: number }): string {
-  if (!a.paged) return SAVED_COPY.countLine(a.entriesShown, a.tilesShown);
-  const allOutputs = a.outputsLoaded >= a.outputTotal;
-  return SAVED_COPY.countLine(a.entryTotal, allOutputs ? a.tilesShown : a.outputTotal, !allOutputs);
+/** SV3b (B7) → SV4: the grid's count line. Outputs count SAVES (an output's row: a swap ×4 is one output), the files
+ *  they show said beside when they differ ("2 outputs (5 files)") — the same unit as the tree, the meta, the Outputs
+ *  heading and the set bar. While pages are missing (nothing filters) the server's sizes stand in (entries: one tile
+ *  each; outputs: saves), the files said once every output is read. */
+export function countTextOf(a: { paged: boolean; entriesShown: number; rowsShown: number; tilesShown: number; entryTotal: number; outputTotal: number; outputsLoaded: number }): string {
+  if (!a.paged) return SAVED_COPY.countLine(a.entriesShown, a.rowsShown, a.tilesShown);
+  return SAVED_COPY.countLine(a.entryTotal, a.outputTotal, a.outputsLoaded >= a.outputTotal ? a.tilesShown : undefined);
+}
+
+/** one output tile as the set counts it: its key, its row (the save), whether it may be picked */
+export type OutTile = { key: string; row: string; can: boolean };
+/** SV4: the picked outputs in SAVES (rows) — `{n} selected`, `Select all {n}`, Remove / Restore {n} and their toasts —
+ *  and the files they show (`files`: Download {n} originals). `hidden` = picked rows with no tile shown; `allN` = the
+ *  pickable rows shown. */
+export function outSavesOf(sel: ReadonlySet<string>, all: readonly OutTile[], shown: readonly OutTile[]): { rows: string[]; n: number; hidden: number; allN: number; files: number } {
+  const shownKeys = new Set(shown.map((t) => t.key));
+  const picked = all.filter((t) => t.can && sel.has(t.row));
+  const rows: string[] = [];
+  const seen = new Set<string>();
+  const visible = new Set<string>();
+  for (const t of picked) {
+    if (!seen.has(t.row)) {
+      seen.add(t.row);
+      rows.push(t.row);
+    }
+    if (shownKeys.has(t.key)) visible.add(t.row);
+  }
+  const allN = new Set(shown.filter((t) => t.can).map((t) => t.row)).size;
+  return { rows, n: rows.length, hidden: rows.filter((r) => !visible.has(r)).length, allN, files: picked.length };
 }

@@ -210,11 +210,11 @@ is a carousel of 1) has pictures; `<reel>#1` is `missing`.
   `feedItemsOf(rows, NO_RUNS)`, as Saved › Trash draws them; the floating control's shape — squares → squares, rows →
   rows; the size from the reels' columns: 9 · 8 → 0, 7 → 1, 6 → 2 (default), 5 → 3, 4 → 4). No reels: the block alone.
   ONE Select mode over both blocks (the reels' picks + the outputs' rows; the mode = either non-empty): a finished
-  output's hover box, the hold and the paint as on the Feed; `{n} selected` counts both (outputs as the Feed counts them);
+  output's hover box, the hold and the paint as on the Feed; `{n} selected` counts both (SV4: an output as ONE save, its row);
   Move to… / Remove per pointer kind; Download = the reels' zip run, then the outputs' (`useDownloadSet("rows")`), one busy
   state. The outputs open in a second lightbox (the Feed's variant; `In:` · Move to… · Remove, Save to… above them).
   Counts: the pane and the header's meta take both kinds (`{n} saved in {m} folders`; one kind alone → that one); the
-  grid's line `{r} reels · {o} outputs`; Type gains **Outputs**. The phone: the same block under the reels.
+  grid's line `{r} reels · {o} outputs` (SV4: `(n files)` added when they differ); Type gains **Outputs**. The phone: the same block under the reels.
   Drag an output tile onto a folder: not built (Move to… does it).
 - Phone: a 44 px bar (the folder button → a sheet with the pane), 2-up tiles (Squares crops them 1:1), the filter sheet
   behind the corner control's Filter (VT2 — Sound and Select left the bar).
@@ -348,13 +348,18 @@ items gain `picture` (n, 1-based; null = the whole post / a reel) and `pictures`
 counts as the tree does. Before phase-bq a picture is refused in the pictures' words. No new tool.
 
 ## What a number counts · an edit's folder · the folder list (SV3b, 2026-12-05)
-- **Two units, each said.** The tree (a folder's badge, All saved's) and the header's meta count **saves** — a reel, a
-  post, a picture, an output's ROW (a swap ×4 is one save); the meta says "{n} saved" as soon as an output is in it, and
-  each badge's tooltip says it (`SAVED_COPY.countTip`). The grid counts **the tiles shown** (a swap ×4 = four): the
-  count line, the Outputs heading, the set bar's `{n} selected` and its toasts. While pages are missing, the count line
-  takes the server's sizes; the outputs' size is a save count, so it reads "{n} saved outputs" until every output is
-  read (`savedView.countTextOf`). Unchanged: the picker's header and the Feed's `Save {n}` toast (rows / tiles of the
-  Feed's own selection), `Select all {n}` while pages are missing (the unread outputs counted as one tile each).
+- **Two units, each said (SV4 rule, replaces SV3b's).** Every number on the Saved page counts **saves** — a reel, a
+  post, a picture, an output's ROW (a swap ×4 is ONE output) — except where it says **files** (an output's pictures:
+  the swap ×4 has 4). Saves: the tree's badges and All saved's (tooltip `SAVED_COPY.countTip`), the header's meta
+  ("{n} saved" once an output is in it), the count line and the Outputs heading (their outputs number), the set bar's
+  `{n} selected`, `Select all {n}` (pages missing or not), **Remove {n}** and its toast, Move's toast details, the
+  picker's header, Trash (`{n} in Trash`, its badge's tooltip `TRASH_COPY.countTip`, its `{n} selected`, Restore {n}
+  and its toast). Files: **Download {n} originals** (Saved's and the Trash's — the zip takes every file; its hover
+  `SAVED_COPY.downloadTip` says the number can be higher than the selection's). Where the two differ the files are
+  said beside: the count line `2 outputs (5 files)`, the heading `Outputs · 2 (5 files)` (hover `SAVED_COPY.filesTip`),
+  the `{n} selected` hover `1 reel and 1 output · 5 files` (`SAVED_COPY.setTitle`). While pages are missing the count
+  line takes the server's sizes (outputs = saves) and adds the files once every output is read
+  (`savedView.countTextOf`); the set's rows and files: `savedView.outSavesOf`. Unchanged: the Feed's own counts.
 - **An edit is filed where its original is (LE1), on every page.** Save as new in the lightbox's retouch makes a NEW
   output; when the original sits in a Saved folder the edit is saved there too — the Saved tab's folder in view, the
   Feed's first folder of the original by path (its saved tag's first; `useSavedMarks.savedFolderOf`,
@@ -367,7 +372,7 @@ counts as the tree does. Before phase-bq a picture is refused in the pictures' w
   made or renamed elsewhere shows on the next visit without a reload.
 
 ## Goldens
-`npm run saved:golden` (68; SO1 151 — section (l); PI1 189 — section (m); LT1 203 — section (n), the pages; SS3 208 — section (o), Generations; SV3a 288 — section (v): loops, moves onto duplicates, a gone character's folder; SV3b 295 — section (w): what a number counts, an edit's folder, the Feed's fresh folder list) · `npm run mcp:saved-golden` (30; SO1 61 — section E; PI1 74 — section F) · `trending:ui-golden` (m), PI1 (q) · `trending:copy-golden` SV1, PI1 DM ·
+`npm run saved:golden` (68; SO1 151 — section (l); PI1 189 — section (m); LT1 203 — section (n), the pages; SS3 208 — section (o), Generations; SV3a 288 — section (v): loops, moves onto duplicates, a gone character's folder; SV3b 295 — section (w): what a number counts, an edit's folder, the Feed's fresh folder list; SV4 299 — section (x): every count says its unit) · `npm run mcp:saved-golden` (30; SO1 61 — section E; PI1 74 — section F) · `trending:ui-golden` (m), PI1 (q) · `trending:copy-golden` SV1, PI1 DM ·
 `studio:ui-golden` SV1 · `shell:golden` (the eight tabs, the phone switch).
 
 ## Not done / open

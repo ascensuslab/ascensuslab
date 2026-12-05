@@ -513,7 +513,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   const rows = [...p1.matchAll(/data-folder="([^"]*)"/g)].map((m) => m[1]);
   check("(k) the pane: All saved, the folders, then Trash LAST", rows, ["", "a", "trash"]);
   const trow = p1.slice(p1.indexOf('data-folder="trash"') - 200);
-  check("(k) the Trash row: the name, the count, no ⋯ menu, no chevron button", [trow.includes(">Trash<"), trow.includes('<span class="k">3</span>'), trow.includes("data-folder-menu"), trow.includes('<button type="button" class="svd-cv"')], [true, true, false, false]);
+  check("(k) the Trash row: the name, the count, no ⋯ menu, no chevron button", [trow.includes(">Trash<"), trow.includes(`<span class="k" title="${TM.TRASH_COPY.countTip(3)}">3</span>`) /* SV4: its hover says the unit */, trow.includes("data-folder-menu"), trow.includes('<button type="button" class="svd-cv"')], [true, true, false, false]);
   const p2 = pane(true, 0);
   check("(k) Trash open: its row lit, All saved not; no count at 0", [/class="lib-frow svd-trow on" aria-current="true"/.test(p2), /class="lib-frow on"/.test(p2), p2.slice(p2.indexOf('data-folder="trash"')).includes('class="k"')], [true, false, false]);
 }
@@ -2032,15 +2032,16 @@ const ISA = "33333333-3333-4333-8333-333333333333";
 {
   const { readFileSync } = await import("node:fs");
   // B7: a folder of 61 reels (one page = 60) and 2 saved outputs — a swap ×4 and a single picture: 5 tiles shown
-  check("(w) B7 the count line: every output read → the tiles shown (as the Outputs heading), even while reels page; outputs not all read → their saves, labelled; nothing paging → the tiles", [
-    V.countTextOf({ paged: true, entriesShown: 60, tilesShown: 5, entryTotal: 61, outputTotal: 2, outputsLoaded: 2 }),
-    V.countTextOf({ paged: true, entriesShown: 60, tilesShown: 240, entryTotal: 61, outputTotal: 75, outputsLoaded: 60 }),
-    V.countTextOf({ paged: true, entriesShown: 0, tilesShown: 240, entryTotal: 0, outputTotal: 75, outputsLoaded: 60 }),
-    V.countTextOf({ paged: false, entriesShown: 3, tilesShown: 5, entryTotal: 3, outputTotal: 2, outputsLoaded: 2 }),
-    V.countTextOf({ paged: true, entriesShown: 60, tilesShown: 1, entryTotal: 61, outputTotal: 1, outputsLoaded: 1 }),
-  ], ["61 reels · 5 outputs", "61 reels · 75 saved outputs", "75 saved outputs", "3 reels · 5 outputs", "61 reels · 1 output"]);
-  check("(w) B7 the words: the meta never says outputs (saves); a count's tooltip says what it counts", [M.SAVED_COPY.meta(0, 2, 3), M.SAVED_COPY.meta(4, 1, 1), M.SAVED_COPY.meta(4, 1), M.SAVED_COPY.countTip(1), M.SAVED_COPY.countTip(1200), M.SAVED_COPY.countLine(0, 2, true)], [
-    "3 saved in 2 folders", "5 saved in 1 folder", "4 reels in 1 folder", "1 saved — an output with several pictures is one save", "1,200 saved — an output with several pictures is one save", "2 saved outputs",
+  // SV4 repin: outputs count SAVES (rows) everywhere; the files they show are said beside when they differ
+  check("(w) B7 → SV4 the count line: outputs in saves, their files beside once every output is read (even while reels page); outputs not all read → saves alone; nothing paging → the rows shown and their tiles", [
+    V.countTextOf({ paged: true, entriesShown: 60, rowsShown: 2, tilesShown: 5, entryTotal: 61, outputTotal: 2, outputsLoaded: 2 }),
+    V.countTextOf({ paged: true, entriesShown: 60, rowsShown: 60, tilesShown: 240, entryTotal: 61, outputTotal: 75, outputsLoaded: 60 }),
+    V.countTextOf({ paged: true, entriesShown: 0, rowsShown: 60, tilesShown: 240, entryTotal: 0, outputTotal: 75, outputsLoaded: 60 }),
+    V.countTextOf({ paged: false, entriesShown: 3, rowsShown: 2, tilesShown: 5, entryTotal: 3, outputTotal: 2, outputsLoaded: 2 }),
+    V.countTextOf({ paged: true, entriesShown: 60, rowsShown: 1, tilesShown: 1, entryTotal: 61, outputTotal: 1, outputsLoaded: 1 }),
+  ], ["61 reels · 2 outputs (5 files)", "61 reels · 75 outputs", "75 outputs", "3 reels · 2 outputs (5 files)", "61 reels · 1 output"]);
+  check("(w) B7 the words: the meta never says outputs (saves); a count's tooltip says what it counts", [M.SAVED_COPY.meta(0, 2, 3), M.SAVED_COPY.meta(4, 1, 1), M.SAVED_COPY.meta(4, 1), M.SAVED_COPY.countTip(1), M.SAVED_COPY.countTip(1200), M.SAVED_COPY.countLine(0, 2, 5)], [
+    "3 saved in 2 folders", "5 saved in 1 folder", "4 reels in 1 folder", "1 saved — an output with several pictures is one save", "1,200 saved — an output with several pictures is one save", "2 outputs (5 files)",
   ]);
   {
     // the tree's numbers: a swap ×4 saved once is ONE save in its folder and in All saved, the tooltip naming the unit
@@ -2058,7 +2059,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   }
   const page = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
   check("(w) B7 the wiring: the page's count line is countTextOf over the tiles shown (outItems) and the loaded outputs", [
-    page.includes("countTextOf({ paged: hasMore && !filtering && !!data, entriesShown: shown.length, tilesShown: outItems.length,"), page.includes("SAVED_COPY.countLine(data.entry_total, data.output_total)"),
+    page.includes("countTextOf({ paged: hasMore && !filtering && !!data, entriesShown: shown.length, rowsShown: outRowsShown, tilesShown: outItems.length,"), page.includes("SAVED_COPY.countLine(data.entry_total, data.output_total)"),
   ], [true, false]);
 
   // B8: the folder an edit of a Feed output is filed in — the first of the original's folders by path (its tag's first)
@@ -2084,6 +2085,55 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   check("(w) the Feed's folder list: the Feed and the Studio's saved tags read the tree fresh (no plain useSavedTree() left in either)", [
     feed.includes("useSavedTree({ fresh: true })"), /useSavedTree\(\)/.test(feed), marksSrc.includes("useSavedTree({ fresh: true })"), /useSavedTree\(\)/.test(marksSrc),
   ], [true, false, true, false]);
+}
+
+// ── (x) SV4 (2026-12-05 — docs/changes/2026-12-05-sv4-saved-counts.md): every count says its unit — an output is ONE
+//    save (a swap ×4 = 1 output), its pictures are its FILES (4); Download counts files, the rest saves ────────────────
+{
+  const { readFileSync } = await import("node:fs");
+  const { createElement: h } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const TrM = await import("@/lib/saved/trashModel");
+  check("(x) SV4 the words: outputs in saves, files beside when they differ; the heading's number; the set bar's hover; the Trash badge's hover", [
+    M.SAVED_COPY.outputsN(2), M.SAVED_COPY.outputsN(2, 5), M.SAVED_COPY.outputsN(1, 1), M.SAVED_COPY.outputsN(1, 4),
+    M.SAVED_COPY.outputsHeadN(2, 5), M.SAVED_COPY.outputsHeadN(3, 3), M.SAVED_COPY.countLine(1, 1, 4), M.SAVED_COPY.countLine(3, 0, 0),
+    M.SAVED_COPY.setTitle("1 reel and 1 output", 2, 5), M.SAVED_COPY.setTitle("2 reels", 2, 2), TrM.TRASH_COPY.countTip(2), M.SAVED_COPY.removed(2),
+  ], [
+    "2 outputs", "2 outputs (5 files)", "1 output", "1 output (4 files)",
+    "2 (5 files)", "3", "1 reel · 1 output (4 files)", "3 reels",
+    "1 reel and 1 output · 5 files", "2 reels", "2 in Trash — an output with several pictures is one", "2 removed",
+  ]);
+  // a swap ×4 (row s, tiles s0–s3) + a single picture (row p) + a failed tile (row f, not pickable); the filter shows p only
+  const T = (key: string, row: string, can = true) => ({ key, row, can });
+  const all = [T("s0", "s"), T("s1", "s"), T("s2", "s"), T("s3", "s"), T("p0", "p"), T("f0", "f", false)];
+  const shownP = all.filter((t) => t.row === "p" || t.row === "f");
+  check("(x) SV4 outSavesOf: the picked outputs in rows (n), their tiles (files), rows with no tile shown (hidden), the pickable rows shown (allN)", [
+    V.outSavesOf(new Set(["s", "p"]), all, all), V.outSavesOf(new Set(["s", "p"]), all, shownP), V.outSavesOf(new Set(["f"]), all, all), V.outSavesOf(new Set(), all, all).allN,
+  ], [
+    { rows: ["s", "p"], n: 2, hidden: 0, allN: 2, files: 5 }, { rows: ["s", "p"], n: 2, hidden: 1, allN: 1, files: 5 }, { rows: [], n: 0, hidden: 0, allN: 2, files: 0 }, 2,
+  ]);
+  // Saved's tools for 1 reel + a swap ×4: 2 saves, 5 files — Download says files (its hover says why), Remove saves
+  const TS = await import("@/components/trending/TrendingSelect");
+  const PM = await import("@/components/trending/panel/panelModel");
+  const noop = () => {};
+  const tools = renderToStaticMarkup(h(TS.ActionSetBar, {
+    n: 2, hidden: 0, allN: 2, title: M.SAVED_COPY.setTitle("1 reel and 1 output", 2, 5), onSelectAll: noop, onClear: noop, canDo: true, onDo: noop, onDone: noop,
+    tools: h(TS.ToolsSaved, { n: 2, files: 5, downloadSay: M.SAVED_COPY.downloadTip, ids: "r1", idsN: 1, onMove: noop, onDownload: noop, busy: false, onRemove: noop, removeLabel: PM.PANEL_COPY.removeHere(2), removeSay: "Takes the selected items out of this folder. The originals are kept." }),
+  }));
+  const buttons = tools.match(/<button\b[^>]*>/g) ?? [];
+  const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/'/g, "&#x27;");
+  check("(x) SV4 Saved's set bar: Download 5 originals (files, its hover saying so) · Remove 2 (saves) · the selection's hover names both · every button has a hover (title or data-tip)", [
+    tools.includes('data-tip="Download 5 originals"'), tools.includes(`data-tip-say="${esc(M.SAVED_COPY.downloadTip)}"`), tools.includes('data-tip="Remove 2 from this collection"'),
+    tools.includes('title="1 reel and 1 output · 5 files"'), buttons.length >= 6, buttons.every((b) => /\btitle="[^"]+"/.test(b) || /\bdata-tip="[^"]+"/.test(b)),
+  ], [true, true, true, true, true, true]);
+  const page = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
+  const trash = readFileSync("src/components/saved/TrashView.tsx", "utf8");
+  check("(x) SV4 the wiring: the page's set counts rows (outSavesOf), Download files, the toasts' not-sent in rows; the heading says outputs then files; the Trash counts rows, downloads files", [
+    page.includes("const outSet = outSavesOf(outSel, outTilesAll, outTilesShown);"), page.includes("const files = bar.rows.length + outSet.files;"),
+    (page.match(/<ToolsSaved [^\n]*files=\{files\} downloadSay=\{SAVED_COPY\.downloadTip\}/g) ?? []).length, page.includes("title={SAVED_COPY.setTitle(countWordsOf(shape), total, files)}"),
+    page.includes("const notSent = new Set(skipped.ids).size + new Set(skipped.outputs).size;"), page.includes("SAVED_COPY.outputsHeadN(outRowsShown, outItems.length)"), /feedSelOf/.test(page),
+    trash.includes("const set = outSavesOf(sel, tiles, tiles);"), trash.includes("<SetDownloadButton n={set.files}"), trash.includes("TRASH_COPY.restore(set.n)"), /feedSelOf/.test(trash),
+  ], [true, true, 2, true, true, true, false, true, true, true, false]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

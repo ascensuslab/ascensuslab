@@ -233,8 +233,12 @@ export function ToolsTrending({ n, ids, onSave, onDownload, busy, recreate, comp
 *  ids · Remove n from this collection (All saved: from Saved — the removal, last). `n` = the whole set (the reels and the
 *  outputs); `idsN` = what Copy ids takes (the entries' ids). The phone leaves Copy ids out (Move and Remove take its room
 *  at 390). `ct` = the page's Content Tracker tool (ctExport/CtMark's CtSendButton), placed after Move. */
-export function ToolsSaved({ n, ids, idsN, onMove, onDownload, busy, onRemove, removeLabel, removeSay = TOOL_HINTS.removeHere, compare, ct = null, phone = false }: {
+export function ToolsSaved({ n, files = n, downloadSay = TOOL_HINTS.download, ids, idsN, onMove, onDownload, busy, onRemove, removeLabel, removeSay = TOOL_HINTS.removeHere, compare, ct = null, phone = false }: {
   n: number;
+  /** SV4: what Download takes, in files (an output with several pictures gives each one; default `n`) */
+  files?: number;
+  /** SV4: Download's hover sentence (Saved's says it counts files) */
+  downloadSay?: string;
   ids: string;
   idsN: number;
   onMove: (anchor: DOMRect | null) => void;
@@ -254,7 +258,7 @@ export function ToolsSaved({ n, ids, idsN, onMove, onDownload, busy, onRemove, r
       <ToolButton icon="move" label={PANEL_COPY.moveTo} say={TOOL_HINTS.moveTo} disabled={n === 0} phone={phone} onClick={(e) => onMove(phone ? null : e.currentTarget.getBoundingClientRect())} data="data-set-move" />
       {ct}
       {compare && <CompareToolButton c={compare} phone={phone} />}
-      <ToolButton icon="download" label={PANEL_COPY.download(n)} say={TOOL_HINTS.download} disabled={n === 0} busy={busy} phone={phone} onClick={onDownload} data="data-set-download" />
+      <ToolButton icon="download" label={PANEL_COPY.download(files)} say={downloadSay} disabled={n === 0} busy={busy} phone={phone} onClick={onDownload} data="data-set-download" />
       {!phone && <CopyIdsTool ids={ids} n={idsN} />}
       <ToolButton icon="remove" label={removeLabel} say={removeSay} disabled={n === 0} phone={phone} onClick={onRemove} data="data-set-remove" />
     </>
