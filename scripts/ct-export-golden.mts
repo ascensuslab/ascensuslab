@@ -10,6 +10,7 @@
 //       the Lab's own error words, "Added by" without an e-mail, the gate's read kept only when it is an answer
 //   (p) CT8: the relay's own key (CT_EXPORT_API_KEY, else TRENDING_API_KEY), relay_refused wherever a CRM answer is read,
 //       the CT's https link (openUrl) kept, carried, dropped off `done`, and shown in the details
+//   (r) CT9: `/o/<labId>` — the id (raw or %3A), where a row lives, the History path of the output
 import {
   characterChoiceOf,
   ctModelOnList,
@@ -38,6 +39,8 @@ import { CT_POLL_MS, CT_SLOW_POLL_MS, CT_UI_COPY, ctPollDelayOf, mergeCtState } 
 import { gateOfAnswer } from "@/components/ctExport/api";
 import { appEventOf, OP_HEADER } from "@/lib/accountEvents";
 import { APP_WORDS } from "@/lib/activityWords";
+import { LAB_ORIGIN, barOutputPathOf, batchPathOf, fileOfRow, openPathOf, openWhereOf, readOpenLabId, runOutputPathOf, type OpenRow } from "@/lib/ctExport/open";
+import { buildModel, type RunRowLite } from "@/components/runs/runModel";
 
 let fail = 0;
 const eq = (name: string, got: unknown, want: unknown) => {
@@ -592,6 +595,45 @@ eq("l a character's name", [nameOfCharacter(ISA, [isa]), nameOfCharacter(ANNA, [
     pendingNativeStatus: async () => pendingMap,
   });
   eq("q4 status merges pending native state for unseen G1, keeps CRM done for G3", st.ok && st.items[0].state === "running" && st.items[1].state === "done", true);
+}
+
+// ── (r) CT9 · /o/<labId> opens one output from its Content Tracker card ──────────────────────────────────────────
+{
+  const RUN = "dd81aaaa-0000-4000-8000-000000000001";
+  eq("r1 the link", `${LAB_ORIGIN}${openPathOf(labIdOf(G1, 2))}`, `https://www.ascensuslab.com/o/${G1}:2`);
+  eq("r1 the id: raw, %3A, %3a, upper case", [readOpenLabId(`${G1}:2`), readOpenLabId(`${G1}%3A2`), readOpenLabId(`${G1.toUpperCase()}%3a0`)], [
+    { generation_id: G1, media_index: 2 },
+    { generation_id: G1, media_index: 2 },
+    { generation_id: G1, media_index: 0 },
+  ]);
+  eq("r1 not an id → null (the standard not-found)", [readOpenLabId("b753"), readOpenLabId(`${G1}`), readOpenLabId(`${G1}:-1`), readOpenLabId(`${G1}%ZZ1`), readOpenLabId(`${G1}#0`), readOpenLabId(null), readOpenLabId(`${G1}:12345`)], [null, null, null, null, null, null, null]);
+  eq("r2 the file: image_urls[index], none past the end or empty", [fileOfRow({ image_urls: [`${S}/a.png`, `${S}/b.png`] }, 1), fileOfRow({ image_urls: [`${S}/a.png`] }, 1), fileOfRow({ image_urls: null }, 0), fileOfRow({ image_urls: [""] }, 0)], [`${S}/b.png`, null, null, null]);
+  const stamp = { workflow: { runId: RUN.toUpperCase(), stepId: "s1", key: "k" } };
+  const slide = (idx: number) => ({ carousel: { id: "car-1", idx, of: 3, style: "now" } });
+  eq("r3 where a row lives: its run (the runner's stamp), its Bulk batch, its carousel, else itself", [
+    openWhereOf({ params: stamp, batch_id: null }),
+    openWhereOf({ params: { workflow: { runId: RUN } }, batch_id: null }),
+    openWhereOf({ params: {}, batch_id: G5 }),
+    openWhereOf({ params: slide(2), batch_id: null }),
+    openWhereOf({ params: { carousel: { id: "car-1" } }, batch_id: null }),
+    openWhereOf({ params: null }),
+  ], [{ kind: "run", runId: RUN }, { kind: "row" }, { kind: "batch", batchId: G5 }, { kind: "carousel", key: "car-1" }, { kind: "row" }, { kind: "row" }]);
+  const runRow = (outputs: Record<string, unknown> | null, items: unknown = null): RunRowLite =>
+    ({ id: RUN, status: "done", workflow_id: null, workflow_slug: "carousel", definition: { steps: [], outputs: [] }, inputs: {}, items, concurrency: 1, outputs, error: null, cost: null, params: {}, created_at: "2026-12-05T10:00:00Z", started_at: null, finished_at: null }) as unknown as RunRowLite;
+  const set3 = buildModel(runRow({ images: [`${S}/p1.png`, `${S}/p2.png`, `${S}/p3.png`] }), [], []);
+  eq("r4 a single run's picture set: the item page of the file (dd81/p-003 → /history/<run>/p-003)", [runOutputPathOf(set3, `${S}/p3.png`), runOutputPathOf(set3, `${S}/p1.png`)], [`/history/${RUN}/p-003`, `/history/${RUN}/p-001`]);
+  eq("r4 clips → c-NNN", runOutputPathOf(buildModel(runRow({ clips: [`${S}/c1.mp4`, `${S}/c2.mp4`] }), [], []), `${S}/c2.mp4`), `/history/${RUN}/c-002`);
+  eq("r4 one file, a file not among the outputs, a batch → the run page", [
+    runOutputPathOf(buildModel(runRow({ video: `${S}/v.mp4` }), [], []), `${S}/v.mp4`),
+    runOutputPathOf(set3, `${S}/elsewhere.png`),
+    runOutputPathOf(buildModel(runRow(null, [{}, {}]), [], []), `${S}/p1.png`),
+  ], [`/history/${RUN}`, `/history/${RUN}`, `/history/${RUN}`]);
+  const bar = (id: string, at: string, urls: string[], params: Record<string, unknown> = {}, mode = "photo-editor"): OpenRow => ({ id, status: "completed", mode, model: "photo-editor", params, image_urls: urls, error: null, created_at: at });
+  eq("r5 a single bar output (Photo retouch b753): the row opened in History's list", barOutputPathOf([bar(G2, "2026-12-05T10:00:00Z", [`${S}/r.png`])], `${S}/r.png`), `/history?run=${G2}`);
+  const slides = [bar(G3, "2026-12-05T10:00:03Z", [`${S}/s2.png`], slide(2), "carousel"), bar(G4, "2026-12-05T10:00:05Z", [`${S}/s3.png`], slide(3), "carousel"), bar(G1, "2026-12-05T10:00:01Z", [`${S}/s1.png`], slide(1), "carousel")];
+  eq("r5 a Studio carousel's slide: the entry (its first slide's id) + the lightbox on p-NNN", [barOutputPathOf(slides, `${S}/s3.png`), barOutputPathOf(slides, `${S}/s1.png`)], [`/history?run=${G1}&item=p-003`, `/history?run=${G1}&item=p-001`]);
+  eq("r5 a file History does not show → the entry; nothing → null", [barOutputPathOf(slides, `${S}/gone.png`), barOutputPathOf([], `${S}/s1.png`)], [`/history?run=${G1}`, null]);
+  eq("r6 an old Bulk batch's row → the batch in History's list", batchPathOf(G5), `/history?run=${G5}`);
 }
 
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");
