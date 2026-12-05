@@ -7,6 +7,7 @@ import "@/components/lightbox/lightbox.css";
 import "@/components/videoEditor/retouch.css"; // the lightbox's video retouch (LE2)
 import "@/components/trending/trending.css"; // Select mode's parts (the set bar, the checkbox, the phone's action bar)
 import "@/components/saved/saved.css"; // SO1: Save to… — the lightbox's row, the set bar's picker, the phone's bookmark
+import "@/components/ctExport/ctExport.css"; // CT2b: Send to Content Tracker (the dialogs, a tile's mark, the lightbox's button)
 import FeedNext from "@/components/feed/FeedNext";
 import { createAdminClient } from "@/lib/supabase/server";
 import { trashReadyServer } from "@/lib/saved/trash";

@@ -108,6 +108,10 @@ import { useTeam } from "@/lib/useTeam";
 import { feedEntryId } from "@/lib/trash/model";
 import { offerUndo } from "@/lib/trash/undo";
 import { RUNS_READ_MAX, useFeedRuns } from "@/components/feed/useFeedRuns";
+import { useCtGate } from "@/components/ctExport/useCtStatus";
+import { useCtTiles } from "@/components/ctExport/useCtTiles";
+import { CtSendButton } from "@/components/ctExport/CtMark";
+import { rowCharacterOf } from "@/lib/saved/model";
 
 // ── the runs read: useFeedRuns.ts (SB2 — shared with Made with and Saved) ──
 export { useFeedRuns };
@@ -152,6 +156,40 @@ export function useFeedRowStarters(jobs: readonly Job[], on: boolean): ReadonlyM
     : "";
   useEffect(() => {
     if (want) void readRowStarters(want.split(",")).then((found) => found && setSnap(new Map(rowStarters)));
+  }, [want]);
+  return snap;
+}
+
+// ── CT2b: the finished rows' image_urls (the CT's media_index is the file's place THERE — a swap row's Job shows its
+// graded files only), read once each and only on the agency gate (an account off it reads nothing) ──
+const rowFiles = new Map<string, readonly (string | null)[]>();
+const filesAsked = new Set<string>();
+async function readRowFiles(ids: readonly string[]): Promise<boolean> {
+  const todo = ids.filter((id) => !filesAsked.has(id));
+  if (!todo.length) return false;
+  todo.forEach((id) => filesAsked.add(id));
+  let found = false;
+  try {
+    for (let i = 0; i < todo.length; i += RUNS_READ_MAX) {
+      const { data, error } = await createClient().from("generations").select("id, image_urls").in("id", todo.slice(i, i + RUNS_READ_MAX));
+      if (error) break;
+      for (const r of (data ?? []) as { id: string; image_urls: (string | null)[] | null }[]) {
+        if (Array.isArray(r.image_urls)) {
+          rowFiles.set(r.id, r.image_urls);
+          found = true;
+        }
+      }
+    }
+  } catch {
+    // a failed read: those tiles get no Send to Content Tracker
+  }
+  return found;
+}
+function useFeedRowFiles(rowIds: readonly string[], on: boolean): ReadonlyMap<string, readonly (string | null)[]> {
+  const [snap, setSnap] = useState<ReadonlyMap<string, readonly (string | null)[]>>(() => new Map(rowFiles));
+  const want = on ? [...new Set(rowIds.filter((id) => !filesAsked.has(id)))].sort().join(",") : "";
+  useEffect(() => {
+    if (want) void readRowFiles(want.split(",")).then((found) => found && setSnap(new Map(rowFiles)));
   }, [want]);
   return snap;
 }
@@ -298,6 +336,28 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   // folders this page just saved into → their paths (until the tree's re-read names them)
   const [fresh, setFresh] = useState<ReadonlyMap<string, string>>(() => new Map());
   const savedIn = useMemo(() => savedInOf(marks, tree.folders, fresh), [marks, tree.folders, fresh]);
+  // CT2b: Send to Content Tracker — the finished outputs only (no queued / running / failed card); nothing of it off the
+  // agency gate (its one read is shared with useCtTiles'). A target = the file's place in the row's image_urls.
+  const ctGate = useCtGate();
+  const rowFilesNow = useFeedRowFiles(markRows, ctGate.connected);
+  const ctFilesOf = useCallback((id: string) => rowFilesNow.get(id) ?? null, [rowFilesNow]);
+  const ctTiles = useMemo(() => all.filter(selectableItem), [all]);
+  const ctJobs = useMemo(() => new Map(ctTiles.map((it) => [rowIdOf(it), it.job])), [ctTiles]);
+  const ctCharOf = useCallback(
+    (id: string) => {
+      const job = ctJobs.get(id);
+      const c = job ? rowCharacterOf({ character_id: job.characterId ?? null, params: job.params ?? null }) : null;
+      const her = c ? characters.find((x) => x.id === c) : null;
+      return her ? { id: her.id, name: her.name } : null;
+    },
+    [ctJobs, characters],
+  );
+  const ct = useCtTiles({ tiles: ctTiles, filesOf: ctFilesOf, characterOf: ctCharOf, characters });
+  // the lightbox sends the file shown
+  const ctLbAction = (x: { key: string }) => {
+    const t = ct.targetOfTile(x.key);
+    return t ? <CtSendButton state={ct.markOf([t])} busy={ct.busy} onSend={() => void ct.send([t])} /> : null;
+  };
   /** rows just saved into `folder` — marked at once, then read again */
   const savedNow = useCallback(
     (rows: readonly string[], folder: { id: string | null; path: string }) => {
@@ -502,6 +562,10 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
     setOpenKey(key);
   }, []);
   const verbOff = set.n === 0 || moving;
+  // CT2b: the selected outputs → Send to Content Tracker (each row = every file it shows; off with no output picked)
+  const ctSet = ct.connected && sel ? ct.targetsOfRows(sel) : [];
+  const ctTool = (ph: boolean) =>
+    ct.connected && set.n > 0 ? <CtSendButton variant="tool" phone={ph} state={ct.markOf(ctSet)} busy={ct.busy} disabled={!ctSet.length} onSend={() => void ct.send(ctSet)} /> : null;
 
   // the older pages under the filter (see the header) — the sentinel after the last section
   const runningOnly = statuses.size === 1 && statuses.has("running");
@@ -525,6 +589,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
                   {TRASH_COPY.move(set.n)}
                 </button>
                 <SetCompareButton n={compareItems.length} onClick={() => setComparing(true)} />
+                {ctTool(false)}
               </SetBarFrame>
             ) : (
               <span className="fd-count" data-feed-count>
@@ -570,7 +635,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
         ) : shown.length === 0 ? (
           <div className="fd-empty">{all.length === 0 ? EMPTY_COPY.none : EMPTY_COPY.filtered}</div>
         ) : (
-          <FeedGrid sections={sections} shape={shape} size={size} phone={phone} openKey={openKey} onOpen={open} select={selOn} selectedRows={sel ?? NO_ROWS} onToggle={onToggle} onHold={onHold} onPaint={onPaint} savedIn={savedIn} onQuickSave={onQuickSave} />
+          <FeedGrid sections={sections} shape={shape} size={size} phone={phone} openKey={openKey} onOpen={open} select={selOn} selectedRows={sel ?? NO_ROWS} onToggle={onToggle} onHold={onHold} onPaint={onPaint} savedIn={savedIn} onQuickSave={onQuickSave} ctMarks={ct.connected ? ct.marks : undefined} />
         )}
         {all.length > 0 && !byOriginal && (
           <div className="fd-more" data-testid="feed-more" ref={sentinel}>
@@ -588,6 +653,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
               <span className="t">{TRASH_COPY.move(set.n)}</span>
             </button>
             <PhoneSetCompareButton n={compareItems.length} onClick={() => setComparing(true)} />
+            {ctTool(true)}
           </PhoneSelBarFrame>
         </div>
       )}
@@ -626,7 +692,8 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
       {quick && !selOn && (
         <SavePicker mode={{ kind: "save", ids: [], characterId: null, outputs: [quick.row], home: quick.home }} anchor={quick.at} phone={phone} onClose={() => setQuick(null)} onDone={onQuickSaved} />
       )}
-      <Lightbox items={walk} openKey={selOn ? null : openKey} onOpen={setOpenKey} saved={lbSaved} />
+      <Lightbox items={walk} openKey={selOn ? null : openKey} onOpen={setOpenKey} saved={lbSaved} actions={ct.connected ? ctLbAction : undefined} />
+      {ct.ui}
       {comparing && selOn && compareItems.length > 0 && <CompareLightbox items={compareItems} onClose={() => setComparing(false)} saved={lbSaved} />}
     </div>
   );
