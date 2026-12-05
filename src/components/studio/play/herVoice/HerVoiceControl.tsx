@@ -52,10 +52,10 @@ export default function HerVoiceControl({ ui, onChange }: { ui: HerVoiceUi; onCh
               <span className="l">Place</span>
               <PlaceMenu places={ui.places} value={v.place} onPick={(id) => set({ place: id })} />
             </span>
-            <span className="rv-opt">
-              <span className="l">Method</span>
-              <span className="hl-seg" role="radiogroup" aria-label="Method">
-                <button type="button" role="radio" aria-checked={method === "lipsync"} className={method === "lipsync" ? "on" : undefined} onClick={() => set({ method: "lipsync" })} title="The video is made, then her lips are synced to her line">
+            {/* Method and the lip-sync engine on one row (compact, 2026-12-05): the groups' names are their hover text */}
+            <span className="rv-opt hv-mrow">
+              <span className="hl-seg" role="radiogroup" aria-label="Method" title="Method: how her line gets into the video">
+                <button type="button" role="radio" aria-checked={method === "lipsync"} className={method === "lipsync" ? "on" : undefined} onClick={() => set({ method: "lipsync" })} title="The video is made, then her lips are synced to her line. Keeps her real voice.">
                   Lip-sync pass
                 </button>
                 <button
@@ -65,25 +65,22 @@ export default function HerVoiceControl({ ui, onChange }: { ui: HerVoiceUi; onCh
                   className={method === "audioref" ? "on" : undefined}
                   disabled={!ui.audioIn}
                   onClick={() => set({ method: "audioref" })}
-                  title={ui.audioIn ? "Her line goes to the model as its audio reference" : "This model takes no audio"}
+                  title={ui.audioIn ? "The video model hears her line and says it in its own imitation, not her real voice. Lip-sync pass keeps her real voice." : "This model takes no audio"}
                 >
                   Audio reference
                 </button>
               </span>
-            </span>
-            {method === "lipsync" ? (
-              <span className="rv-opt">
-                <span className="l">Lip-sync</span>
-                <span className="hl-seg" role="radiogroup" aria-label="Lip-sync engine">
+              {method === "lipsync" ? (
+                <span className="hl-seg" role="radiogroup" aria-label="Lip-sync engine" title="Lip-sync engine">
                   {LIPSYNC_ENGINES.map((e) => (
-                    <button key={e.id} type="button" role="radio" aria-checked={v.engine === e.id} className={v.engine === e.id ? "on" : undefined} onClick={() => set({ engine: e.id })} title={`${e.label}, on your Atlas key`}>
+                    <button key={e.id} type="button" role="radio" aria-checked={v.engine === e.id} className={v.engine === e.id ? "on" : undefined} onClick={() => set({ engine: e.id })} title={`Lip-sync engine: ${e.label}, on your Atlas key`}>
                       {e.label}
                       {perS(perSecondOf(ui.lip[e.id]))}
                     </button>
                   ))}
                 </span>
-              </span>
-            ) : null}
+              ) : null}
+            </span>
           </div>
           {ui.error ? <span className="rv-err">{ui.error}</span> : ui.warning ? <span className="rv-warn">{ui.warning}</span> : null}
         </>

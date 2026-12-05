@@ -38,9 +38,31 @@ studio:keep-golden 39/39 · build exit 0, no Turbopack warnings block. studio:ui
 (3 FAIL) fail identically on origin/main without this change; studio:play-golden and characters:ui-golden crash on a CSS
 import under tsx on origin/main too — not touched here.
 
+**Paid tests, 2026-12-05** (Adam's agent; Seedance 2.0 Mini Reference-to-Video 480p, Anna Lush, a 77-character line; runs
+sent through `POST /api/models/run`, because a local dev server cannot start workflow runs — `TRIGGER_SECRET_KEY` is not set
+locally, so `/api/workflows/run-definition` answers 503):
+- **Lip-sync pass, VEED** (`veed/lipsync`, `video_url` + `audio_url` only): accepted the R2 MP3 and the Seedance MP4 as they
+  are. Output audio = her line exactly (waveform correlation 0.999). The output is cut to the audio's length (7.04 s video →
+  6.39 s) and re-encoded at ≈ 2.3 Mb/s (source 7.6 Mb/s), same 496x864 at 24 fps. Cost $0.084. Face intact on the frames.
+- **Audio reference** (`reference_audios: [publicUrl]`, `generate_audio: true`, the prompt naming `@Audio1`): the model does
+  NOT replay her line — its audio is its own (waveform correlation −0.08, envelope 0.24; two ElevenLabs takes of the same
+  line against each other: 0.50). This method gives the model's imitation, not her real voice; the control's hover text
+  now says so. The Lip-sync pass is the one that keeps her real voice.
+- **Sync v3** (`sync/lipsync-v3`): not run (quoted $1.41 for 6.4 s). Its required `sync_mode` defaults to `cut_off` and the
+  inputs builder fills it (seen in the estimate call).
+- **Each Generate made a new line** (two presses → two takes, 6.40 s and 6.74 s): ElevenLabs characters each time and a
+  different audio on a retry. Fixed after the tests: `useHerVoice.prepare()` reuses the line made last (id, publicUrl,
+  spoken, seconds; a ref, this page visit only) while her, the voice, the text, Rewrite out loud and the place are unchanged.
+- **Layout fix after the tests**: at 1440x900 with Her voice on, the pictures bar was squeezed to a 20 px strip (of 150).
+  The control is compact now (2-line text box, Method and the lip-sync engine on one row, their names as hover text) and,
+  on desktop while it is on, the top of the side panel takes its content's height (up to all but 260 px) while the foot's
+  settings scroll inside it: the pictures bar shows whole (152 px). The phone (page scroll) is unchanged.
+- **Not verified**: the full UI chain (Generate → the try settles → the pass starts by itself), since local dev cannot start
+  runs; Sync v3; lip accuracy by eye and ear (Adam's call).
+
 **Migration?** No (stamps live in `workflow_runs.params`; no table, no column).
 
-**Not verified.** No paid run was made: the say route, the two methods and the lip-sync pass are untested against ElevenLabs
+**Not verified (at build time; see "Paid tests, 2026-12-05" above).** No paid run was made: the say route, the two methods and the lip-sync pass are untested against ElevenLabs
 and Atlas. Unknowns for Adam's tests: whether Seedance follows `@Audio1` as her speech; whether VEED / Sync v3 accept the
 R2 MP3 and a Seedance MP4 as they are; Sync v3's `cut_off` vs `silence` on a video longer than the line; the prompt wording
 (tune it in `herVoice.ts`). The browser walk is the orchestrator's. Kling's `voice_ids` (a list of voice ids, not files) is

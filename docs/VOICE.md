@@ -92,7 +92,8 @@ room echo (the mixer has no takes) — `GET /api/voice/places` says `ready: fals
 - **Where**: the Video Studio, under the engine and her — only with `AccountInfo.rv`, a video model, her picked and ≥ 1 agency
   voice of hers (`useHerVoice.ts`). Off: nothing renders, nothing is asked, Generate's request is unchanged.
 - **What**: a switch (off) → "What she says" (400), Rewrite out loud, Place, Method **Lip-sync pass** (any video model) ·
-  **Audio reference** (a model whose schema has an audio input: Seedance `reference_audios`), Lip-sync engine **VEED**
+  **Audio reference** (a model whose schema has an audio input: Seedance `reference_audios`; the model hears her line and
+  speaks it in its OWN imitation — not her real voice, paid test 2026-12-05), Lip-sync engine **VEED**
   (`veed/lipsync`) · **Sync v3** (`sync/lipsync-v3`) with their price per second. State in `draft.herVoice`.
 - **Generate**: `POST /api/voice/say` preset `video` first → its `publicUrl` (R2 store only; local → "Her voice in a video needs
   the R2 voice store (VOICE_STORE=r2)", no run). The video run: duration ≥ her line + 0.5 s, the prompt's last line
@@ -101,4 +102,10 @@ room echo (the mixer has no takes) — `GET /api/voice/places` says `ready: fals
 - **The lip-sync pass** (`useVoicePass.ts`): the try's video + her MP3 → one lip-sync run (`video_url`, `audio_url`, Sync v3
   `sync_mode` default), stamp `{ page: "voice", voiceOf }`; the try shows "Adding her voice…", then the voiced video; "Add her
   voice" restarts a pass that never started or failed. Client-side chain (preview); never twice per try.
-- Golden: `npm run voice:her-golden`. Untested against the providers (no paid run yet).
+- **Her line is reused**: while her, the voice, the text, Rewrite out loud and the place are unchanged, Generate reuses the
+  line made last on this page visit (no new ElevenLabs characters, the same audio on a retry); any change makes a new one.
+- **Paid tests (2026-12-05, Seedance 2.0 Mini Reference-to-Video 480p)**: the Lip-sync pass on VEED keeps her real voice
+  (output audio = her line, correlation 0.999), cuts the video to her line's length and re-encodes it (≈ 2.3 Mb/s, same
+  size and fps), $0.084 for 6.4 s. Audio reference does NOT replay her line (correlation −0.08): an imitation by the model.
+  Sync v3 not run yet. Details: the change note.
+- Golden: `npm run voice:her-golden`.

@@ -1,13 +1,25 @@
 /* RV1c (2026-12-05, docs/VOICE.md "Her voice in the Studio"): the Video Studio's "Her voice" control and the try's voice
    state. Built on RealVoice's pieces (voice.css: the switch, the text box, the Place menu); tokens only (docs/DESIGN.md). */
-.hv{display:flex;flex-direction:column;gap:8px;min-width:0}
+.hv{display:flex;flex-direction:column;gap:6px;min-width:0}
 .hv-head{display:flex;align-items:center;gap:10px;min-width:0}
 .hv-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
 .hv-t .t{font-size:12px;font-weight:600}
 .hv-t .s{font-size:11.5px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hv-ta{min-height:64px}
-.hv-opts{gap:8px 12px}
+/* compact (2026-12-05): two lines of text, the options on tight rows — the pictures bar under it keeps its height */
+.hv-ta{min-height:0;height:58px;padding-top:6px;padding-bottom:18px}
+.hv-opts{gap:6px 10px}
+.hv-mrow{flex-wrap:wrap;gap:6px}
+.hv-mrow .hl-seg button{padding:0 7px}
 .hv-opts .hl-seg button:disabled{color:var(--m-faint);cursor:default}
 /* the try on show: its voice state under the header */
 .hv-pass{display:flex;align-items:center;gap:8px;min-width:0;font-size:12px;color:var(--m-mute)}
 .hv-pass .bad{color:var(--m-red);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* While her voice is on (desktop), the top part of the side panel takes its content's height (up to all but 260px of the
+   panel) so the pictures bar under the control is never squeezed to a strip; the foot gives the room back by letting its
+   settings scroll inside it (template, prompt and Generate stay in view). The phone scrolls the page: untouched. */
+@media (min-width:701px){
+  .bp-side:has(.hv[data-hv="on"])>.bp-scroll{flex:0 1 auto;max-height:calc(100% - 260px)}
+  .bp-side:has(.hv[data-hv="on"])>.bp-foot.st-s3{flex:1 1 0;min-height:0}
+  .bp-side:has(.hv[data-hv="on"])>.bp-foot.st-s3>*{flex-shrink:0}
+  .bp-side:has(.hv[data-hv="on"])>.bp-foot.st-s3>.cp-sets{flex:1 1 auto;min-height:0;overflow-y:auto}
+}

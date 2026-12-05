@@ -8,11 +8,13 @@
 //     pass — useVoicePass.ts);
 //   - prepare(): POST /api/voice/say (preset "video") → her line; no publicUrl (local voice store) → the inline message,
 //     no video run; then the video's inputs with her voice (lib/voice/herVoice.ts withHerVoice) and the stamp to record.
-import { useCallback, useEffect, useMemo, useState } from "react";
+//     The line made last is reused (a ref, this page visit only) while her, the voice, the text, Rewrite out loud and
+//     the place are unchanged — a retry then costs no new characters and keeps the same audio (paid tests 2026-12-05).
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAccount } from "@/components/shell/AppShell";
 import { apiCall } from "@/lib/apiCall";
 import { orbFamiliesOf } from "@/components/voice/orbFamilies";
-import { sayLine, useVoiceGate } from "@/components/voice/useRealVoice";
+import { sayLine, useVoiceGate, type SayAnswer } from "@/components/voice/useRealVoice";
 import { readModelInfo } from "@/lib/models/readInfo";
 import type { CatalogModel, FieldSpec } from "@/lib/models/types";
 import { readVoices, voicesForNames, type AgencyVoice } from "@/lib/trending/agencyVoices";
@@ -82,6 +84,8 @@ export function useHerVoice(opts: {
   const [error, setError] = useState<string | null>(null);
   const [warning, setWarning] = useState<string | null>(null);
   const value = opts.draft ?? HER_VOICE_START;
+  /** the line made last and what made it (reused by prepare() while the key is the same) */
+  const lastLine = useRef<{ key: string; line: SayAnswer } | null>(null);
   const audioIn = !!opts.fields && takesAudio(opts.fields);
   const families = useMemo(() => (visible && listing ? orbFamiliesOf(listing.map((v) => v.voice_id)) : {}), [visible, listing]);
   const active = visible && value.on && !!value.text.trim();
@@ -97,7 +101,11 @@ export function useHerVoice(opts: {
       setError(null);
       setWarning(null);
       try {
-        const r = await sayLine({ characterId: opts.characterId, voiceId: voice.voice_id, text: value.text.trim(), preset: "video", place: value.place, engine: "auto", spoken: value.spoken });
+        const body = { characterId: opts.characterId, voiceId: voice.voice_id, text: value.text.trim(), preset: "video" as const, place: value.place, engine: "auto" as const, spoken: value.spoken };
+        const key = JSON.stringify([body.characterId, body.voiceId, body.text, body.spoken, body.place]);
+        const kept = lastLine.current?.key === key && lastLine.current.line.publicUrl ? lastLine.current.line : null;
+        const r = kept ?? (await sayLine(body));
+        if (!kept) lastLine.current = { key, line: r };
         if (!r.publicUrl) {
           setError(HER_VOICE_NEEDS_R2);
           return null;
