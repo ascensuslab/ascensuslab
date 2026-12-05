@@ -447,3 +447,58 @@
   .tr-strips.phone .tr-strip::-webkit-scrollbar{display:none}
   .tr-strips.phone .tr-strip>.tr-cell{scroll-snap-align:start}
 }
+
+/* ── The OFM tile preview (`?tile=ofm`, 2026-12-05 — Adam: "like OFM Pro's"): everything on the 9:16 media, no line under
+   it. Dark translucent rounded badges (black .45, white 600), the date top-left, the actions + the select box top-right,
+   views · likes · comments stacked bottom-right, ↗ multiplier + network @handle bottom-left, the sound line under them.
+   Sizes follow the tile's width (a container): 14 px from 190 px, 15 from 240, 12.5 under 160. Radius --r-ctl (the kit's,
+   not a pill). ── */
+.tr-cell.ofm{position:relative;container-type:inline-size}
+.tr-cell.ofm .tr-tile{border-radius:var(--r-thumb)}
+.tr-cell.ofm .tr-shade.t{height:64px;background:linear-gradient(to bottom,rgba(0,0,0,.4),transparent)}
+.tr-cell.ofm .tr-shade.b{height:46%;background:linear-gradient(to top,rgba(0,0,0,.55),transparent)}
+.tr-o-tl,.tr-o-b{position:absolute;z-index:3;pointer-events:none;display:flex;flex-direction:column;min-width:0}
+.tr-o-tl{left:7px;top:7px;right:7px;align-items:flex-start;gap:4px}
+.tr-o-b{left:7px;right:7px;bottom:7px;gap:6px}
+.tr-o-row{display:flex;align-items:flex-end;gap:6px;min-width:0}
+.tr-o-l{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+.tr-o-r{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:4px;pointer-events:auto}
+.tr-o-p{box-sizing:border-box;height:26px;max-width:100%;padding:0 8px;border-radius:var(--r-ctl);background:rgba(0,0,0,.45);
+  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);color:#fff;font-size:14px;font-weight:600;line-height:1;
+  font-variant-numeric:tabular-nums;white-space:nowrap;display:inline-flex;align-items:center;gap:5px;pointer-events:auto}
+.tr-o-p svg{flex:none}
+.tr-o-p.sm{height:22px;padding:0 7px;font-size:12px;gap:4px}
+.tr-o-p.sm .rg{font-weight:600;opacity:.9;letter-spacing:.02em}
+.tr-o-p.sm .bm{display:inline-flex;margin-left:2px}
+.tr-o-p.big{height:30px;padding:0 9px;font-size:16px;font-weight:700}
+.tr-o-p.hd{min-width:0}
+.tr-o-p.hd .nm{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.tr-o-snd{display:flex;align-items:center;gap:5px;min-width:0;font-size:12px;font-weight:600;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.6);white-space:nowrap}
+.tr-o-snd svg{flex:none;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
+.tr-o-snd .nm{min-width:0;overflow:hidden;text-overflow:ellipsis}
+/* the top-left stack: the chip, Done / Queued and Saved's tag in its flow (not their usual corners) */
+.tr-grid .tr-cell.ofm .tr-o-tl .tr-ch,.tr-grid .tr-cell.ofm .tr-o-tl .tr-mark,.tr-grid .tr-cell.ofm .tr-o-tl .tr-sv{position:static;max-width:100%}
+/* the select box: top-right, after the actions */
+.tr-grid .tr-cell.ofm .tr-chk{left:auto;right:7px;top:7px}
+@media (hover:hover){.tr-cell.ofm:hover .tr-tile>.tr-chk.hov{opacity:1}}
+/* the actions: real buttons beside the media's (the cell's own layer), 24 high, the badges' black */
+.tr-o-acts{position:absolute;z-index:5;top:5px;right:5px;display:flex;gap:3px}
+.tr-o-acts.pk{right:31px}
+.tr-o-ic{appearance:none;width:24px;height:24px;box-sizing:border-box;padding:0;border:0;border-radius:var(--r-icon);background:rgba(0,0,0,.45);
+  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.tr-o-ic:hover{background:rgba(0,0,0,.7)}
+.tr-o-ic:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+/* the date pill keeps clear of the actions: the region code goes first, then « 1 day ago » shortens to « 1 d » */
+.tr-o-p.sm{max-width:calc(100cqw - 112px);overflow:hidden}
+.tr-o-p.sm .ag2{display:none}
+@container (max-width:259px){.tr-o-p.sm .rg{display:none}}
+@container (max-width:209px){.tr-o-p.sm .ag{display:none}.tr-o-p.sm .ag2{display:inline}}
+@container (min-width:240px){.tr-o-p{height:28px;font-size:15px}.tr-o-p.big{height:32px;font-size:17px}.tr-o-snd{font-size:12.5px}}
+@container (max-width:189px){.tr-o-p{height:23px;padding:0 6px;font-size:12.5px;gap:4px}.tr-o-p.big{height:26px;font-size:14px}.tr-o-p.sm{height:20px;font-size:11px}
+  .tr-o-snd{font-size:11px}}
+@container (max-width:159px){.tr-o-p{height:21px;font-size:11.5px}.tr-o-p.big{height:23px;font-size:12.5px}
+  .tr-o-ic{width:20px;height:20px}.tr-o-acts{gap:2px}.tr-o-acts.pk{right:29px}.tr-o-p.sm{max-width:calc(100cqw - 90px);padding:0 5px}}
+@media (max-width:700px){
+  .tr-o-ic{width:28px;height:28px}
+  .tr-o-acts.pk{right:5px}
+}

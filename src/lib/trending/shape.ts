@@ -227,6 +227,13 @@ export function readStats(v: unknown): TrendingStats | null {
     engagement_rate: rate !== null && rate >= 0 ? rate : null,
     measured_at: date(o.measured_at),
   };
+  // the OFM tile's fields (2026-12-05): kept only when sent with a value, so a stats without them reads as before
+  const mult = num(o.viral_multiplier);
+  if (mult !== null && mult >= 0) st.viral_multiplier = mult;
+  const median = count(o.author_median_views);
+  if (median !== null) st.author_median_views = median;
+  const sound = str(o.sound).trim().slice(0, 200);
+  if (sound) st.sound = sound;
   return Object.values(st).some((x) => x !== null) ? st : null;
 }
 /** two stats the same (the store's "unchanged" test — jsonb reorders keys, so the read values are compared) */

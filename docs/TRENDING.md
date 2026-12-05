@@ -853,3 +853,12 @@ CORS on the media host (then zips go direct, no copy); profiles "mark as posted"
 Ours: the page reading the store's pushes instantly (T1 stores them; the page still polls); a Studio › Video single-clip hand-off.
 Highlights: titles repeat (coral.sharon's three are all "Highlights") → file / zip names repeat across blocks (the browser numbers
 them) — Daniel's call whether to add the highlight's id; a highlight's stories as a Bulk hand-off (not asked).
+
+## OFM tile preview, Trending sort, posted window (OF1, 2026-12-05)
+`?tile=ofm` (Trending, a library, Saved; only in the URL — the pages keep it on every rewrite) draws the OFM-style tile:
+everything on the 9:16 media — « 1 day ago » top-left, Mute / Download / Open original + the select box top-right, views ·
+likes · comments stacked bottom-right, « ↗ 661x » (the CRM's `stats.viral_multiplier`; Best engagement → the rate) and the
+network « @handle » bottom-left, the sound line under them (`stats.sound`). `TrendingStats` carries `viral_multiplier`,
+`author_median_views`, `sound` only when sent. Sort gains Trending (the multiplier; while none is sent, views per hour since
+posting — its tooltip says so); a Posted window (Past day / week / month / All time, `?window=`) on `stats.posted_at`, else
+the day it was added. `docs/changes/2026-12-05-trending-ofm-tile-preview.md`.

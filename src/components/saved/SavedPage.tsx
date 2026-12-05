@@ -38,7 +38,7 @@ import TrendingReels, { type GridRow } from "@/components/trending/TrendingReels
 import { CharacterChips, CharacterDrop, Count, Drop, FilterSheetFrame, MenuRow, Seg, SheetGroup } from "@/components/trending/TrendingFilter";
 import { useDoneMarks, useOurCharacters } from "@/components/trending/useTrendingContext";
 import { useProfiles } from "@/components/trending/TrendingProfiles";
-import { TR_COLS, TR_COLS_DEFAULT, entryOfLbKey, lbItemsOfEntry, lbKeyOfEntry, reelRowsOf, selectAllOf, selectable, setBarOf, setIdsText, setPickOf, savedAddedTagOf, savedTagOf, shortName, tileOf, toggleOf, type OurCharacter, type ReelRow } from "@/components/trending/trendingModel";
+import { TR_COLS, TR_COLS_DEFAULT, entryOfLbKey, isOfmTile, lbItemsOfEntry, lbKeyOfEntry, reelRowsOf, selectAllOf, selectable, setBarOf, setIdsText, setPickOf, savedAddedTagOf, savedTagOf, shortName, tileOf, toggleOf, withOfmTile, type OurCharacter, type ReelRow } from "@/components/trending/trendingModel";
 import { selectModeOn } from "@/lib/ui/useHold";
 import { LIST_MAX, LIST_PAGE, SAVED_COPY, appendSavedPage, entryIdOf, filterEntries, findNode, readSavedUrl, savedSearch, sortEntries, type SavedEntry, type SavedSort, type SavedUrl } from "@/lib/saved/model";
 import { ancestorsOf, saveCharacterOf } from "@/components/saved/savedView";
@@ -136,6 +136,9 @@ export default function SavedPage() {
   const qs = params.toString();
   const phone = useIsPhone();
   const url = useMemo(() => readSavedUrl(new URLSearchParams(qs)), [qs]);
+  const ofmTile = isOfmTile(new URLSearchParams(qs));
+  // the OFM preview's "1 day ago" clock (read once — the page keeps no ticking clock)
+  const [now] = useState(() => Date.now());
 
   const [prefs, setPrefs] = useState<Prefs>({ shape: "rows", zoom: TR_COLS_DEFAULT, sub: false });
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
@@ -524,7 +527,11 @@ export default function SavedPage() {
   };
 
   // ── the URL ──
-  const to = (q: string) => `${pathname}${q ? `?${q}` : ""}`;
+  // the OFM tile preview's flag (`tile=ofm`) rides along every rewrite — it lives only in the URL
+  const to = (q: string) => {
+    const n = withOfmTile(q, ofmTile);
+    return `${pathname}${n ? `?${n}` : ""}`;
+  };
   const [qDraft, setQDraft] = useState<string | null>(null);
   const q = qDraft ?? url.q;
   const setUrl = (patch: Partial<SavedUrl>) => {
@@ -912,6 +919,7 @@ export default function SavedPage() {
           }}
           onDragStart={phone ? undefined : onDragStart}
           wrapMedia={ogWrap}
+          ofm={ofmTile ? { now } : null}
         />
       )}
       {ogBox.node}

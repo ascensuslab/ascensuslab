@@ -68,6 +68,8 @@ import {
   SheetGroup,
   SortChips,
   SortDrop,
+  WindowChips,
+  WindowDrop,
   networkOpts,
   regionOpts,
   type SegOpt,
@@ -87,6 +89,10 @@ import {
   countsOf,
   filterBadge,
   filterRows,
+  inWindow,
+  isOfmTile,
+  trendingFallback,
+  withOfmTile,
   lbItemOf,
   libRows,
   libSearch,
@@ -189,7 +195,12 @@ export default function TrendingPage() {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const to = (q: string) => `${pathname}${q ? `?${q}` : ""}`;
+  // the OFM tile preview's flag (`tile=ofm`) rides along every rewrite — it lives only in the URL
+  const ofmTile = isOfmTile(params);
+  const to = (q: string) => {
+    const n = withOfmTile(q, ofmTile);
+    return `${pathname}${n ? `?${n}` : ""}`;
+  };
   const q: TrQuery = {
     qs: params.toString(),
     // null state, as Next's docs say: a state carrying Next's own marker (__NA) is taken as Next's call and never syncs
@@ -305,6 +316,8 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   const [setSave, setSetSave] = useState<DOMRect | null | undefined>(undefined);
   const rows = useMemo(() => reelRowsOf(items, chars, prof.profiles, marks), [items, chars, prof.profiles, marks]);
   // (the React compiler memoizes these — manual useMemo here could not be preserved)
+  // Trending sort: views per hour while no loaded reel carries the CRM's multiplier (the Sort's tooltip says so)
+  const sortFallback = trendingFallback(rows);
   const shown: ReelRow[] = view === "library" ? libRows(rows, { ...url.lib, character: libCharId }, libChar) : filterRows(rows, url.tr, trChar);
   const char = view === "library" ? libChar : trChar;
   // the Trending tab's Carousels: every slide its own tile, picked by itself (`<id>#<n>`) — the grid's rows and the pool
@@ -439,7 +452,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   }));
   // the open lightbox item → its tile (a slide's tile in the slide view)
   const openTile = openKey ? (slideView ? (gridRows.find((r) => lbKeyOfRow(r) === openKey)?.item.id ?? null) : openKey.split("#")[0]) : null;
-  const todoN = view === "library" ? rows.filter((r) => statusOfRow(r, libChar) === "todo").length : todoCount(rows, url.tr, trChar);
+  const todoN = view === "library" ? rows.filter((r) => inWindow(r, url.lib.win) && statusOfRow(r, libChar) === "todo").length : todoCount(rows, url.tr, trChar);
   const counts = countsOf(rows, now);
   const regions = useMemo(() => regionsOf([...(meta?.countries ?? []), ...rows.map((r) => r.item.country)]), [rows, meta]);
   const tags = useMemo(() => topTags(rows), [rows]);
@@ -702,7 +715,8 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
         {libKind === "highlights" && <span className="hint">{TR_COPY.highlightsHint}</span>}
         <Seg label={TR_COPY.status} opts={statusOpts(todoN)} value={url.lib.status} onPick={(k) => setLib({ status: k as TrStatus })} />
         <CharacterDrop chars={chars} value={libCharId} onPick={(id) => setLib({ character: id })} />
-        {libKind !== "highlights" && <SortDrop value={url.lib.sort ?? "newest"} onPick={(k) => setLib({ sort: k })} />}
+        {libKind !== "highlights" && <SortDrop value={url.lib.sort ?? "newest"} onPick={(k) => setLib({ sort: k })} fallback={sortFallback} />}
+        {libKind !== "highlights" && <WindowDrop value={url.lib.win ?? "all"} onPick={(k) => setLib({ win: k })} />}
         <span className="sp" />
         <Count text={countText} />
       </>
@@ -756,7 +770,8 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
             </>
           )}
         </Drop>
-        <SortDrop value={url.tr.sort ?? "newest"} onPick={(k) => setTr({ sort: k })} />
+        <SortDrop value={url.tr.sort ?? "newest"} onPick={(k) => setTr({ sort: k })} fallback={sortFallback} />
+        <WindowDrop value={url.tr.win ?? "all"} onPick={(k) => setTr({ win: k })} />
         <span className="sp" />
         <Count text={countText} />
       </>
@@ -1041,9 +1056,14 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
           <CharacterChips chars={chars} value={libCharId} onPick={(id) => setLib({ character: id })} short={shortName} />
         </SheetGroup>
         {libKind !== "highlights" && (
-          <SheetGroup label={TR_COPY.sort}>
-            <SortChips value={url.lib.sort ?? "newest"} onPick={(k) => setLib({ sort: k })} />
-          </SheetGroup>
+          <>
+            <SheetGroup label={TR_COPY.sort}>
+              <SortChips value={url.lib.sort ?? "newest"} onPick={(k) => setLib({ sort: k })} />
+            </SheetGroup>
+            <SheetGroup label={TR_COPY.window}>
+              <WindowChips value={url.lib.win ?? "all"} onPick={(k) => setLib({ win: k })} />
+            </SheetGroup>
+          </>
         )}
       </>
     ) : (
@@ -1090,6 +1110,9 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
         </SheetGroup>
         <SheetGroup label={TR_COPY.sort}>
           <SortChips value={url.tr.sort ?? "newest"} onPick={(k) => setTr({ sort: k })} />
+        </SheetGroup>
+        <SheetGroup label={TR_COPY.window}>
+          <WindowChips value={url.tr.win ?? "all"} onPick={(k) => setTr({ win: k })} />
         </SheetGroup>
       </>
     );
@@ -1140,6 +1163,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
           void download(sl ? sl.post : id, sl?.index);
         }}
         wrapMedia={wrapMedia}
+        ofm={url.ofm ? { sort: view === "library" ? url.lib.sort : url.tr.sort, now } : null}
       />
     );
 

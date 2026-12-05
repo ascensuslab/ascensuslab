@@ -1158,7 +1158,8 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
     trSearch({ ...TR_DEFAULTS, sort: "views" }), trSearch({ ...TR_DEFAULTS, sort: "newest" }), libSearch({ handle: "lena.moves" }, { kind: "reels", status: "all", character: null, sort: "likes" }),
   ], ["likes", "newest", "newest", "engagement", "character=all&sort=views", "character=all", "profile=lena.moves&character=all&sort=likes"]);
   check("EN1 the phone's badge counts a Sort", [filterBadge("reels", { tr: { ...TR_DEFAULTS, sort: "views" }, lib: { kind: "reels", status: "all", character: null }, prof: { network: null, country: null, character: null } }), filterBadge("reels", { tr: TR_DEFAULTS, lib: { kind: "reels", status: "all", character: null }, prof: { network: null, country: null, character: null } })], [1, 0]);
-  check("EN1 the words", [TM.SORT_ORDER.map((k) => TM.SORT_WORD[k]), TR_COPY.sort], [["Newest", "Most views", "Most likes", "Best engagement"], "Sort"]);
+  // repinned 2026-12-05 (OFM tile preview): Trending joins the Sort, second
+  check("EN1 the words", [TM.SORT_ORDER.map((k) => TM.SORT_WORD[k]), TR_COPY.sort], [["Newest", "Trending", "Most views", "Most likes", "Best engagement"], "Sort"]);
   const html = renderToStaticMarkup(h(ReelTileView, { t: tileOf(full, elena, chars), id: full.item.id, media: null, square: false, phone: false, open: false, library: false }));
   const libHtml = renderToStaticMarkup(h(ReelTileView, { t: tileOf(full, elena, chars, { library: true }), id: full.item.id, media: null, square: false, phone: false, open: false, library: true }));
   check("EN1 the tile draws the line (glyphs, no emoji) — under the handle, and beside a library's date; nothing without numbers", [
@@ -1170,6 +1171,78 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   check("EN1 the page: Sort on the Trending row and the library's (not Highlights), and in the phone's sheet for both", [
     /<SortDrop value=\{url\.tr\.sort \?\? "newest"\}/.test(pg), /libKind !== "highlights" && <SortDrop value=\{url\.lib\.sort \?\? "newest"\}/.test(pg), (pg.match(/<SortChips /g) ?? []).length,
   ], [true, true, 2]);
+}
+
+// ── OFM tile preview (2026-12-05, Adam: "like OFM Pro's"): `?tile=ofm`, the Trending sort, the posted window ──
+{
+  const TM = await import("@/components/trending/trendingModel");
+  const NOW = Date.parse("2026-12-05T12:00:00Z");
+  const nul = { views: null, likes: null, comments: null, shares: null, saves: null, followers: null, posted_at: null, engagement_rate: null, measured_at: null };
+  const [hot, warm, bare, old] = reelRowsOf(
+    [
+      item("o1", { original_url: "https://www.instagram.com/reel/AAA/", stats: { ...nul, views: 1_300_000, likes: 32_800, comments: 294, posted_at: "2026-12-04T12:00:00Z", engagement_rate: 0.0262, viral_multiplier: 661, author_median_views: 1_967, sound: "Original audio" }, created_at: "2026-12-04T13:00:00.000Z" }),
+      item("o2", { stats: { ...nul, views: 50_000, posted_at: "2026-12-05T02:00:00Z", viral_multiplier: 2.43 }, created_at: "2026-12-05T03:00:00.000Z" }),
+      item("o3", { stats: { ...nul, views: 900_000, posted_at: "2026-11-28T12:00:00Z" }, created_at: "2026-11-28T13:00:00.000Z" }),
+      item("o4", { created_at: "2026-10-01T10:00:00.000Z" }),
+    ],
+    chars,
+    profiles,
+    [],
+  );
+  check("OFM the multiplier and the age words", [TM.multiplierText(661), TM.multiplierText(2.43), TM.multiplierText(12.4), TM.multiplierText(1_234), TM.agoOf("2026-12-04T12:00:00Z", NOW), TM.agoOf("2026-12-05T09:00:00Z", NOW), TM.agoOf("2026-11-20T12:00:00Z", NOW), TM.agoOf("nope", NOW)], [
+    "661x", "2.4x", "12x", "1Kx", "1 day ago", "3 hours ago", "2 weeks ago", "",
+  ]);
+  check("OFM the tile's facts: posted (the network's date, else added), the multiplier with its base, the rate, the sound, the length", [tileOf(hot, elena, chars).ofm, tileOf(old, elena, chars).ofm], [
+    { posted: "2026-12-04T12:00:00Z", postedReal: true, multiplier: "661x", multiplierTip: "661x the account's median views (1,967)", engagement: "2.6%", sound: "Original audio", duration: "0:12" },
+    { posted: "2026-10-01T10:00:00.000Z", postedReal: false, multiplier: null, multiplierTip: "", engagement: null, sound: null, duration: "0:12" },
+  ]);
+  const four = [hot, warm, bare, old];
+  const sorted = (f: Partial<TrFilters>, rows = four) => filterRows(rows, { ...TR_DEFAULTS, status: "all", ...f }, null).map((r) => r.item.id);
+  check("OFM Trending sort: the CRM's multiplier high to low, none last (newest first among them)", sorted({ sort: "trending" }), ["o1", "o2", "o3", "o4"]);
+  check("OFM Trending sort without any multiplier: views per hour since posting; the fallback is detected", [
+    TM.sortRows("trending", { velocity: true, now: NOW }) && [bare, warm].map((r) => Math.round(TM.velocityOf(r, NOW) ?? -1)),
+    TM.trendingFallback([bare, old]), TM.trendingFallback(four),
+  ], [[5357, 5000], true, false]);
+  check("OFM the window: posted within a day / week / month (posted_at, else added); All keeps everything", [
+    four.filter((r) => TM.inWindow(r, "day", NOW)).map((r) => r.item.id),
+    four.filter((r) => TM.inWindow(r, "week", NOW)).map((r) => r.item.id),
+    four.filter((r) => TM.inWindow(r, "month", NOW)).map((r) => r.item.id),
+    four.filter((r) => TM.inWindow(r, "all", NOW)).length,
+  ], [["o1", "o2"], ["o1", "o2", "o3"], ["o1", "o2", "o3"], 4]);
+  check("OFM the URL: sort=trending and window=week read and written (All never written), tile=ofm read and kept by withOfmTile", [
+    rd("sort=trending&window=week").tr.sort, rd("sort=trending&window=week").tr.win, rd("window=year").tr.win ?? "all", rd("profile=lena.moves&window=month").lib.win,
+    trSearch({ ...TR_DEFAULTS, sort: "trending", win: "day" }), trSearch({ ...TR_DEFAULTS, win: "all" }), libSearch({ handle: "lena.moves" }, { kind: "reels", status: "all", character: null, win: "week" }),
+    rd("tile=ofm").ofm, "ofm" in rd(""), TM.withOfmTile("character=all", true), TM.withOfmTile("character=all", false),
+  ], ["trending", "week", "all", "month", "character=all&sort=trending&window=day", "character=all", "profile=lena.moves&character=all&window=week", true, false, "character=all&tile=ofm", "character=all"]);
+  check("OFM the phone's badge counts a window", filterBadge("reels", { tr: { ...TR_DEFAULTS, win: "week" }, lib: { kind: "reels", status: "all", character: null }, prof: { network: null, country: null, character: null } }), 1);
+  const tile = (o: Record<string, unknown> = {}) =>
+    renderToStaticMarkup(h(ReelTileView, { t: tileOf(hot, elena, chars), id: hot.item.id, media: { kind: "video", url: hot.item.media[0].url, poster_url: hot.item.media[0].poster_url }, square: false, phone: false, open: false, library: false, onHold: () => {}, onDownload: () => {}, ...o }));
+  const plain = tile();
+  const ofm = tile({ ofm: { now: NOW } });
+  const eng = tile({ ofm: { now: NOW, sort: "engagement" } });
+  check("OFM without the flag nothing changes: no overlay class, the line under the media as before", [/tr-o-|ofm/.test(plain), /^<div class="tr-cell" data-id="o1">/.test(plain), /class="tr-under"/.test(plain)], [false, true, true]);
+  check("OFM the tile: everything on the media, no line under it; date, ↗ 661x, @handle with the network glyph, the stacked numbers, the sound line", [
+    /^<div class="tr-cell ofm" data-id="o1">/.test(ofm), /class="tr-under"/.test(ofm),
+    /data-ofm="posted"[^>]*><svg[^>]*>.*?<\/svg><span class="ag">1 day ago<\/span><span class="ag2">1 d<\/span><span class="rg">· FR<\/span>/.test(ofm),
+    /<span class="tr-o-p big" title="661x the account&#x27;s median views \(1,967\)" data-ofm="multiplier"><svg[^>]*>.*?<\/svg>661x<\/span>/.test(ofm),
+    /data-ofm="handle"><svg[^>]*>.*?<\/svg><span class="nm">@lena.moves<\/span>/.test(ofm),
+    [...ofm.matchAll(/<span class="tr-o-p" data-stat="(\w+)"><svg[^>]*>.*?<\/svg>([^<]+)<\/span>/g)].map((m) => `${m[1]}=${m[2]}`),
+    /data-ofm="sound"><svg[^>]*>.*?<\/svg><span class="nm">Sound: Original audio · 0:12<\/span>/.test(ofm),
+  ], [true, false, true, true, true, ["views=1.3M", "likes=33K", "comments=294"], true]);
+  check("OFM Best engagement puts the rate in the ↗ slot, its tooltip the formula", /<span class="tr-o-p big" title="\(likes \+ comments \+ shares \+ saves\) ÷ views" data-ofm="engagement"><svg[^>]*>.*?<\/svg>2.6%<\/span>/.test(eng), true);
+  const btn = ofm.indexOf("</button>");
+  const acts = ofm.slice(btn);
+  check("OFM the actions: Mute, Download original, Open original — real buttons beside the media's (never inside it), the select box kept", [
+    /^<\/button><span class="tr-o-acts pk"><button type="button" class="tr-o-ic" draggable="false" aria-label="(Mute|Unmute)"/.test(acts),
+    /aria-label="Download original"/.test(acts), /<a class="tr-o-ic" href="https:\/\/www.instagram.com\/reel\/AAA\/"/.test(acts),
+    /tr-o-ic/.test(ofm.slice(0, btn)), /class="tr-chk hov"[^>]*data-pickbox/.test(ofm),
+  ], [true, true, true, false, true]);
+  check("OFM no multiplier → no ↗ pill; Select mode hides the actions", [/data-ofm="multiplier"/.test(renderToStaticMarkup(h(ReelTileView, { t: tileOf(bare, elena, chars), id: "o3", media: null, square: false, phone: false, open: false, library: false, ofm: { now: NOW } }))), /tr-o-acts/.test(tile({ ofm: { now: NOW }, select: true }))], [false, false]);
+  const pg = readFileSync("src/components/trending/TrendingPage.tsx", "utf8");
+  const sv = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
+  check("OFM the pages: the flag rides every URL rewrite (Trending, Saved), the grid gets it only when on; the window beside the Sort", [
+    /withOfmTile\(q, ofmTile\)/.test(pg), /ofm=\{url\.ofm \? \{/.test(pg), /withOfmTile\(q, ofmTile\)/.test(sv), /ofm=\{ofmTile \? \{ now \} : null\}/.test(sv), (pg.match(/<WindowDrop /g) ?? []).length, (pg.match(/<WindowChips /g) ?? []).length,
+  ], [true, true, true, true, 2, 2]);
 }
 
 // ── LT1 (2026-11-04, Daniel: "rename the trending to 'Trending Hub'"): the page's NAME, wherever a user reads it ──

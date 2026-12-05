@@ -40,6 +40,12 @@ export type TrendingStats = {
   posted_at: string | null;
   engagement_rate: number | null;
   measured_at: string | null;
+  /** OFM tile preview (2026-12-05): views ÷ the author's median views (the CRM computes it) — present only when sent */
+  viral_multiplier?: number | null;
+  /** the author's median views per reel (the multiplier's base) — present only when sent */
+  author_median_views?: number | null;
+  /** the reel's sound as the network names it ("Original audio", a song) — present only when sent */
+  sound?: string | null;
 };
 
 /** One file of an item — a reel has exactly 1 video; a carousel 1 per slide, in order. `url` is the
@@ -97,7 +103,8 @@ export type TrendingItem = {
   copies?: TrendingCopy[];
   /** how many of the user's Saved folders hold it (the tile's bookmark mark — the answers fill it from saved_items,
   *  src/lib/saved/store.ts withSaved); absent = none */
-  saved?: number;  /** the agency's engagement numbers (TrendingStats); absent = the item carries none */
+  saved?: number;
+  /** the agency's engagement numbers (TrendingStats); absent = the item carries none */
   stats?: TrendingStats;
 };
 

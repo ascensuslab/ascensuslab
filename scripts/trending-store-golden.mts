@@ -1091,6 +1091,11 @@ section("(l) engagement (EN1, 2026-12-05): the CRM's `stats` read, kept in raw, 
   check("l: planItem — new numbers on the same stamp → update, raw carries them", [up.kind, up.kind === "update" && (up.row.raw as { stats?: { views?: number } }).stats?.views], ["update", 130_000]);
   check("l: planItem — first stats on a row that had none → update", planItem(stateOf(trend, rawTrend), sameItem, { ...rawTrend, stats: ST }, {}, NOW).kind, "update");
   check("l: the state read asks raw->stats", ITEM_STATE_COLS.includes("stats:raw->stats"), true);
+  // OFM tile preview (2026-12-05): the CRM's multiplier, its base and the sound — kept only when sent with a value
+  check("l: readStats — viral_multiplier / author_median_views / sound kept when sent, absent otherwise (a bad value → absent)", [
+    readStats({ ...ST, viral_multiplier: 661.4, author_median_views: 1966.6, sound: "  Original audio " }),
+    readStats({ ...ST, viral_multiplier: -2, author_median_views: "x", sound: "" }),
+  ], [{ ...ST, viral_multiplier: 661.4, author_median_views: 1967, sound: "Original audio" }, ST]);
 }
 
 console.log(fail ? `${pass}/${pass + fail} OK — ${fail} FAILED` : `${pass}/${pass} OK`);
