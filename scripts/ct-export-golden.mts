@@ -544,5 +544,55 @@ eq("l a character's name", [nameOfCharacter(ISA, [isa]), nameOfCharacter(ANNA, [
   eq("p3 the hint", [CT_UI_COPY.openInCt, CT_HINTS.openInCt.say], ["Open in the Content Tracker", "Opens this file in the agency's Content Tracker, in a new tab."]);
 }
 
+// ── (q) NE1 · Native Export before Content Tracker import ────────────────────────────────────────────────────
+{
+  // body validation
+  const okNe = readExportBody({
+    items: [{ generation_id: G1, media_index: 0 }],
+    native_export: { enabled: true, country: "fr", city: "paris", device: "iphone17promax", platform: "original", advanced: false, selfOverlay: true, removeAudio: false },
+  });
+  eq("q1 readExportBody accepts valid native_export", "ok" in okNe && okNe.ok.native_export?.enabled === true && okNe.ok.native_export?.country === "fr" && okNe.ok.native_export?.city === "paris", true);
+  const badCountry = readExportBody({ items: [{ generation_id: G1, media_index: 0 }], native_export: { enabled: true, country: "mars" } });
+  eq("q1 unknown country rejected", "error" in badCountry, true);
+  const badCity = readExportBody({ items: [{ generation_id: G1, media_index: 0 }], native_export: { enabled: true, country: "fr", city: "new-york" } });
+  eq("q1 mismatched city for country rejected", "error" in badCity, true);
+
+  // enqueue + persist per-character settings + skip items already in CT
+  const db = memDb();
+  const enqueued: { labId: string; country: string; city: string | null; modelChoice: unknown }[] = [];
+  const crm = fakeCrm((b) => {
+    if (b.action === "models") return { status: 200, data: { ok: true, models: ["Anna Lush", "Isa"] } };
+    if (b.action === "status") return { status: 200, data: { ok: true, items: { [labIdOf(G3, 0)]: { state: "done", model: "Anna Lush" } } } };
+    return { status: 202, data: { ok: true, state: "queued" } };
+  });
+  const neReq = { enabled: true, country: "fr" as const, city: "paris", device: "iphone17pro" as const, platform: "instagram-reel" as const, advanced: true, selfOverlay: false, removeAudio: false };
+  const res = await exportOutputs(db, crm.call, ACC, [{ generation_id: G1, media_index: 0 }, { generation_id: G3, media_index: 0, character_id: ANNA }], {
+    ownUrl: own,
+    by: "Daniel",
+    nativeExport: neReq,
+    enqueueNativeExport: async (p) => {
+      enqueued.push({ labId: p.labId, country: p.settings.country, city: p.settings.city, modelChoice: p.modelChoice });
+      return { ok: true, runId: "run_test_1" };
+    },
+  });
+  eq("q2 G1 enqueued for native export, G3 already done (not re-encoded)", [res[0].ok, res[0].state, res[0].model, res[1].already, res[1].state], [true, "queued", "Isa", true, "done"]);
+  eq("q2 enqueue payload has resolved model & settings", enqueued, [{ labId: labIdOf(G1, 0), country: "fr", city: "paris", modelChoice: { model: "Isa" } }]);
+  eq("q2 CRM import was NOT called directly when native export is on", crm.calls.filter((c) => c.body.action === "import").length, 0);
+
+  // dry check returns saved per-character settings
+  const dryRes = await exportOutputs(db, crm.call, ACC, [{ generation_id: G1, media_index: 0 }], { ownUrl: own, dry: true });
+  eq("q3 dry check returns character's remembered native_export settings", [dryRes[0].nativeExport?.country, dryRes[0].nativeExport?.city, dryRes[0].nativeExport?.device, dryRes[0].nativeExport?.advanced], ["fr", "paris", "iphone17pro", true]);
+
+  // statusOfOutputs merges pending Native Export state only for unseen labIds
+  const pendingMap = new Map([
+    [labIdOf(G1, 0), { labId: labIdOf(G1, 0), ok: true, state: "running" as const, model: "Isa" }],
+    [labIdOf(G3, 0), { labId: labIdOf(G3, 0), ok: true, state: "failed" as const, error: "stale" }],
+  ]);
+  const st = await statusOfOutputs(db, crm.call, ACC, [{ generation_id: G1, media_index: 0 }, { generation_id: G3, media_index: 0 }], {
+    pendingNativeStatus: async () => pendingMap,
+  });
+  eq("q4 status merges pending native state for unseen G1, keeps CRM done for G3", st.ok && st.items[0].state === "running" && st.items[1].state === "done", true);
+}
+
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");
 process.exit(fail ? 1 : 0);

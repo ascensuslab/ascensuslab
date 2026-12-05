@@ -10,6 +10,7 @@
 //   read*Body                    the routes' bodies
 
 import { kindOfUrl as studioKindOfUrl } from "@/lib/studio/play";
+import { readNativeExportRequest, type NativeExportRequest, type NativeExportSettings } from "@/lib/nativeExport/profiles";
 
 /** at most this many outputs per export call / per status call */
 export const CT_EXPORT_MAX = 50;
@@ -69,6 +70,8 @@ export type CtExportItemResult = {
   dry?: boolean;
   /** CT8: an `already` answer whose state is `done` — where the file opens in the CT (an https URL, ctOpenUrlOf) */
   openUrl?: string;
+  /** NE1: on a dry check, the character's saved Native Export settings (null = none saved yet) */
+  nativeExport?: NativeExportSettings | null;
 };
 
 /** POST /api/ct-export/status — one per item, in the items' order; `state` absent = the CT has never seen it */
@@ -371,15 +374,27 @@ function readTargets(v: unknown, max: number): { ok: CtTarget[] } | { error: str
   return { ok: out };
 }
 
-/** POST /api/ct-export { items: [{ generation_id, media_index, character_id? }] (1–50), character_id?, dry? } — `dry: true`
- *  (CT2a) checks the rules and her model only: nothing goes to the CRM's import (CT7: the client's dry check is
+/** POST /api/ct-export { items: [{ generation_id, media_index, character_id? }] (1–50), character_id?, dry?, native_export? } —
+ *  `dry: true` (CT2a) checks the rules and her model only: nothing goes to the CRM's import (CT7: the client's dry check is
  *  POST /api/ct-export/check, which the activity log leaves out). An item's own character_id wins over the call's. */
-export function readExportBody(v: unknown): { ok: { items: CtTarget[]; character_id: string | null; dry?: true } } | { error: string } {
+export function readExportBody(
+  v: unknown,
+): { ok: { items: CtTarget[]; character_id: string | null; dry?: true; native_export?: NativeExportRequest | null } } | { error: string } {
   const t = readTargets(v, CT_EXPORT_MAX);
   if ("error" in t) return t;
-  const c = obj(v).character_id;
+  const o = obj(v);
+  const c = o.character_id;
   if (c !== undefined && c !== null && !isUuid(c)) return { error: "character_id is one of your characters' ids." };
-  return { ok: { items: t.ok, character_id: isUuid(c) ? c.toLowerCase() : null, ...(obj(v).dry === true ? { dry: true as const } : {}) } };
+  const ne = readNativeExportRequest(o.native_export);
+  if ("error" in ne) return ne;
+  return {
+    ok: {
+      items: t.ok,
+      character_id: isUuid(c) ? c.toLowerCase() : null,
+      ...(o.dry === true ? { dry: true as const } : {}),
+      ...(ne.ok !== null ? { native_export: ne.ok } : {}),
+    },
+  };
 }
 
 /** POST /api/ct-export/status { items: [{ generation_id, media_index }] (1–200) } */

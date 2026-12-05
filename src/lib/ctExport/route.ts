@@ -10,6 +10,7 @@ import { BRAND } from "@/lib/brand";
 import { createAdminClient } from "@/lib/supabase/server";
 import { readExportBody } from "@/lib/ctExport/model";
 import { ctCaller } from "@/lib/ctExport/crm";
+import { enqueueCtNativeExport } from "@/lib/ctExport/nativeDispatch";
 import { byOfPerson, ctAccountGate, dbCt, exportOutputs } from "@/lib/ctExport/server";
 
 export const notConnected = (): NextResponse => NextResponse.json({ error: "not_connected" }, { status: 403 });
@@ -33,6 +34,8 @@ export async function exportRoute(req: NextRequest, dry: boolean): Promise<NextR
       characterId: b.ok.character_id,
       by: byOfPerson(user.actorName, user.email),
       dry: dry || !!b.ok.dry,
+      nativeExport: b.ok.native_export,
+      enqueueNativeExport: enqueueCtNativeExport,
     });
     return NextResponse.json({ items });
   } catch (err) {

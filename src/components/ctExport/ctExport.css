@@ -75,3 +75,35 @@
   .fd-row .tr-setbar .ln.ct-tool{padding:0 8px}
   .fd-row .tr-setbar .ln.ct-tool .t{display:none}
 }
+
+/* NE1 (2026-12-05) — Native Export settings inside the Send to Content Tracker dialog */
+.ct-ne{margin-top:12px;padding:10px 12px;border-radius:var(--r-ctl,6px);box-shadow:inset 0 0 0 1px var(--m-edge);
+  background:var(--m-glass-2,rgba(128,128,128,.06));display:flex;flex-direction:column;gap:10px}
+.ct-ne-head{display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;user-select:none}
+.ct-ne-title{display:flex;flex-direction:column;gap:1px;min-width:0}
+.ct-ne-name{font-size:12.5px;font-weight:600;color:var(--m-ink)}
+.ct-ne-sub{font-size:11.5px;color:var(--m-mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ct-ne-switch{appearance:none;-webkit-appearance:none;flex:none;width:32px;height:18px;border-radius:999px;margin:0;cursor:pointer;
+  background:var(--m-edge-2,rgba(128,128,128,.32));position:relative;transition:background .15s ease}
+.ct-ne-switch::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--m-bg,#fff);
+  box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .15s ease}
+.ct-ne-switch:checked{background:var(--m-ink,#111)}
+.ct-ne-switch:checked::after{transform:translateX(14px)}
+.ct-ne-body{display:flex;flex-direction:column;gap:8px;padding-top:8px;box-shadow:inset 0 1px 0 var(--m-edge)}
+.ct-ne-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ct-ne-field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.ct-ne-field>span{font-size:11px;font-weight:500;color:var(--m-mute)}
+.ct-ne-field select{height:30px;padding:0 8px;border:0;border-radius:var(--r-ctl,6px);background:var(--m-bg,#fff);color:var(--m-ink);
+  font:inherit;font-size:12.5px;box-shadow:inset 0 0 0 1px var(--m-edge-2);outline:none;min-width:0}
+.ct-ne-field select:focus-visible{box-shadow:inset 0 0 0 1.5px var(--m-ink)}
+.ct-ne-more-btn{appearance:none;border:0;margin:2px 0 0;padding:2px 0;background:transparent;color:var(--m-mute);font:inherit;
+  font-size:11.5px;font-weight:500;display:inline-flex;align-items:center;gap:4px;cursor:pointer;align-self:flex-start}
+.ct-ne-more-btn:hover{color:var(--m-ink)}
+.ct-ne-caret{font-size:10px;line-height:1}
+.ct-ne-more{display:flex;flex-direction:column;gap:8px;padding-top:4px}
+.ct-ne-check{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--m-ink);cursor:pointer;user-select:none}
+.ct-ne-check input{margin:0;accent-color:var(--m-ink)}
+.ct-ne-subcheck{padding-left:18px;color:var(--m-mute)}
+@media (max-width:440px){
+  .ct-ne-grid{grid-template-columns:1fr}
+}

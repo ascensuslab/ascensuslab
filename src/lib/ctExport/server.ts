@@ -12,6 +12,13 @@ import { parallel } from "@/lib/parallel";
 import { isOwnStorageUrl } from "@/lib/media";
 import { HUB_CLIENT_EMAIL_DOMAIN, isClientEmail } from "@/lib/trending/hubAuto";
 import { ctConfigured, type CtCaller } from "@/lib/ctExport/crm";
+import type { EnqueueNativeExportFn, PendingNativeStatusFn } from "@/lib/ctExport/nativeDispatch";
+import {
+  nativeExportOfSettings,
+  normalizeNativeExportSettings,
+  type NativeExportRequest,
+  type NativeExportSettings,
+} from "@/lib/nativeExport/profiles";
 import {
   characterChoiceOf,
   crmErrorOf,
@@ -109,16 +116,52 @@ export async function ctModels(call: CtCaller): Promise<string[] | null> {
   return r.ok ? r.models : null;
 }
 
+function sameNativeSettings(a: NativeExportSettings | null, b: NativeExportSettings): boolean {
+  if (!a) return false;
+  return (
+    a.country === b.country &&
+    a.city === b.city &&
+    a.device === b.device &&
+    a.platform === b.platform &&
+    a.advanced === b.advanced &&
+    a.selfOverlay === b.selfOverlay &&
+    a.removeAudio === b.removeAudio
+  );
+}
+
+/** Persist a character's Native Export settings in characters.settings.native_export (merges into stored settings). */
+export async function saveCharacterNativeExport(
+  db: CtDb,
+  accountId: string,
+  characterId: string,
+  settings: NativeExportSettings,
+): Promise<void> {
+  const stored = await db.rawSettings(accountId, characterId);
+  if (!stored) return;
+  const normalized = normalizeNativeExportSettings(settings);
+  if (sameNativeSettings(nativeExportOfSettings(stored), normalized)) return;
+  await db.writeSettings(accountId, characterId, { ...stored, native_export: normalized });
+}
+
 /** POST /api/ct-export: each output re-checked here (never the client's word), her character and model resolved, the
  *  CRM's import asked — one result per item, in order. After a call that got no answer (or refused our key) the rest
  *  are answered the same without calling. `by` = the acting person's name (byOfPerson: never a full e-mail). An item's own
- *  character_id (CT7) wins over the call's `characterId`. */
+ *  character_id (CT7) wins over the call's `characterId`.
+ *  NE1: when `nativeExport.enabled` is true, ready items (not already in the CT) are enqueued on Trigger.dev
+ *  (`ct-native-export`) which runs Native Export on a copy in R2 and then calls the CRM import. */
 export async function exportOutputs(
   db: CtDb,
   call: CtCaller,
   accountId: string,
   items: readonly CtTarget[],
-  opts: { characterId?: string | null; by?: string | null; ownUrl?: (u: string) => boolean; dry?: boolean } = {},
+  opts: {
+    characterId?: string | null;
+    by?: string | null;
+    ownUrl?: (u: string) => boolean;
+    dry?: boolean;
+    nativeExport?: NativeExportRequest | null;
+    enqueueNativeExport?: EnqueueNativeExportFn;
+  } = {},
 ): Promise<CtExportItemResult[]> {
   const ownUrl = opts.ownUrl ?? isOwnStorageUrl;
   const genIds = [...new Set(items.filter((t) => !t.item_id).map((t) => t.generation_id))];
@@ -132,6 +175,17 @@ export async function exportOutputs(
   let models: ReturnType<typeof ctModelsAnswer> | null = null;
   const modelList = () => (models ??= ctModelsAnswer(call));
   let down: CtExportItemResult["error"] | null = null;
+  const useNative = !opts.dry && opts.nativeExport?.enabled === true;
+
+  type ReadyNative = {
+    idx: number;
+    labId: string;
+    url: string;
+    kind: "image" | "video";
+    characterId: string;
+    modelChoice: { model: string } | { names: string[] };
+  };
+  const readyForNative: ReadyNative[] = [];
 
   await parallel(items, 4, async (t, n) => {
     const labId = labIdOfTarget(t);
@@ -143,14 +197,47 @@ export async function exportOutputs(
       const row = rowById.get(t.generation_id)!;
       const url = row.urls[t.media_index];
       if (!ownUrl(url)) return void (out[n] = { labId, ok: false, error: "bad_url" });
-      const choice = modelChoiceOf(charById.get(pick.characterId)!);
+      const char = charById.get(pick.characterId)!;
+      const choice = modelChoiceOf(char);
       if (!choice) {
         const list = await modelList();
         // CT7: the CT's list unreadable → the CT didn't answer (not "no model by her names" with nothing to pick); CT8: or
         // the relay was refused (the agency's side)
         return void (out[n] = list.ok ? { labId, ok: false, error: "model_not_found", models: list.models, characterId: pick.characterId } : { labId, ok: false, error: list.error });
       }
-      if (opts.dry) return void (out[n] = { labId, ok: true, dry: true, characterId: pick.characterId }); // CT4: whose CT it goes to (the question names her)
+      if (opts.dry) {
+        return void (out[n] = {
+          labId,
+          ok: true,
+          dry: true,
+          characterId: pick.characterId,
+          nativeExport: nativeExportOfSettings(char.settings),
+        });
+      }
+      if (useNative) {
+        let resolvedChoice: { model: string } | { names: string[] } = choice;
+        if ("names" in choice) {
+          const list = await modelList();
+          if (!list.ok) return void (out[n] = { labId, ok: false, error: list.error });
+          const matched = [...new Set(choice.names.map((nm) => ctModelOnList(nm, list.models)).filter((m): m is string => !!m))];
+          if (matched.length === 0) {
+            return void (out[n] = { labId, ok: false, error: "model_not_found", models: list.models, characterId: pick.characterId });
+          }
+          if (matched.length > 1) {
+            return void (out[n] = { labId, ok: false, error: "model_ambiguous", models: matched, characterId: pick.characterId });
+          }
+          resolvedChoice = { model: matched[0] };
+        }
+        readyForNative.push({
+          idx: n,
+          labId,
+          url,
+          kind: kindOfUrl(url),
+          characterId: pick.characterId,
+          modelChoice: resolvedChoice,
+        });
+        return;
+      }
       if (down) return void (out[n] = { labId, ok: false, error: down });
       const a = await call({
         action: "import",
@@ -170,11 +257,77 @@ export async function exportOutputs(
       out[n] = { labId, ok: false, error: "ct_error" };
     }
   });
+
+  if (useNative && readyForNative.length) {
+    const neSettings = normalizeNativeExportSettings(opts.nativeExport);
+    // Persist the chosen Native Export settings on each resolved character (best-effort; never blocks the export).
+    const charIds = [...new Set(readyForNative.map((x) => x.characterId))];
+    await Promise.all(
+      charIds.map((cid) =>
+        saveCharacterNativeExport(db, accountId, cid, neSettings).catch((e) => {
+          console.warn(`ct-export: save native_export settings failed for ${cid} (${e instanceof Error ? e.message : "error"})`);
+        }),
+      ),
+    );
+
+    // Avoid re-encoding items the CRM already has (done / queued / running).
+    const existing = new Map<string, CtStatusItemResult>();
+    const stAns = await call({ action: "status", labIds: readyForNative.map((x) => x.labId) });
+    if (stAns.status === 200 && (stAns.data as { ok?: unknown } | null)?.ok === true) {
+      for (const r of statusResultsOf(readyForNative.map((x) => x.labId), stAns.data)) {
+        if (r.state === "done" || r.state === "queued" || r.state === "running") existing.set(r.labId, r);
+      }
+    }
+
+    const enqueue = opts.enqueueNativeExport;
+    await parallel(readyForNative, 4, async (item) => {
+      const already = existing.get(item.labId);
+      if (already) {
+        out[item.idx] = {
+          labId: item.labId,
+          ok: true,
+          state: already.state,
+          already: true,
+          ...(already.model ? { model: already.model } : {}),
+          ...(already.fileId ? { fileId: already.fileId } : {}),
+          ...(already.openUrl ? { openUrl: already.openUrl } : {}),
+        };
+        return;
+      }
+      if (!enqueue) {
+        out[item.idx] = { labId: item.labId, ok: false, error: "lab_error" };
+        return;
+      }
+      const enq = await enqueue({
+        accountId,
+        labId: item.labId,
+        sourceUrl: item.url,
+        kind: item.kind,
+        modelChoice: item.modelChoice,
+        by: opts.by,
+        settings: neSettings,
+      });
+      if (!enq.ok) {
+        out[item.idx] = { labId: item.labId, ok: false, error: "lab_error" };
+        return;
+      }
+      const model = "model" in item.modelChoice ? item.modelChoice.model : item.modelChoice.names[0];
+      out[item.idx] = { labId: item.labId, ok: true, state: "queued", ...(model ? { model } : {}) };
+    });
+  }
+
   return out;
 }
 
-/** POST /api/ct-export/status: the CT's state of the account's own outputs (anything else → not_an_output, never asked) */
-export async function statusOfOutputs(db: CtDb, call: CtCaller, accountId: string, items: readonly CtTarget[]): Promise<{ ok: true; items: CtStatusItemResult[] } | { ok: false; error: "ct_unreachable" | "ct_refused" | "relay_refused" | "ct_error" }> {
+/** POST /api/ct-export/status: the CT's state of the account's own outputs (anything else → not_an_output, never asked).
+ *  NE1: for outputs the CRM hasn't seen yet, merges any in-flight or failed Trigger.dev Native Export state. */
+export async function statusOfOutputs(
+  db: CtDb,
+  call: CtCaller,
+  accountId: string,
+  items: readonly CtTarget[],
+  opts: { pendingNativeStatus?: PendingNativeStatusFn } = {},
+): Promise<{ ok: true; items: CtStatusItemResult[] } | { ok: false; error: "ct_unreachable" | "ct_refused" | "relay_refused" | "ct_error" }> {
   const genIds = [...new Set(items.filter((t) => !t.item_id).map((t) => t.generation_id))];
   const rowById = new Map((genIds.length ? await db.outputs(accountId, genIds) : []).map((r) => [r.id, r]));
   const own = items.filter((t) => !t.item_id && t.media_index >= 0 && t.media_index < (rowById.get(t.generation_id)?.urls.length ?? 0));
@@ -186,6 +339,13 @@ export async function statusOfOutputs(db: CtDb, call: CtCaller, accountId: strin
       return { ok: false, error: crmErrorOf(a.status, a.data) };
     }
     for (const r of statusResultsOf(labIds, a.data)) known.set(r.labId, r);
+    const unseen = labIds.filter((id) => !known.get(id)?.state);
+    if (unseen.length && opts.pendingNativeStatus) {
+      const pending = await opts.pendingNativeStatus(accountId, unseen);
+      for (const [id, st] of pending.entries()) {
+        if (!known.get(id)?.state) known.set(id, st);
+      }
+    }
   }
   return {
     ok: true,

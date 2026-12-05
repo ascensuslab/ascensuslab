@@ -3,6 +3,7 @@ import { failed } from "@/lib/apiRoute";
 import { createAdminClient } from "@/lib/supabase/server";
 import { readStatusBody } from "@/lib/ctExport/model";
 import { ctCaller } from "@/lib/ctExport/crm";
+import { readPendingCtNativeStatus } from "@/lib/ctExport/nativeDispatch";
 import { dbCt, statusOfOutputs } from "@/lib/ctExport/server";
 import { badBody, requireCtUser } from "@/lib/ctExport/route";
 
@@ -18,7 +19,9 @@ export async function POST(req: NextRequest) {
   const b = readStatusBody(await req.json().catch(() => null));
   if ("error" in b) return badBody(b.error);
   try {
-    const r = await statusOfOutputs(dbCt(createAdminClient()), ctCaller(), user.id, b.ok);
+    const r = await statusOfOutputs(dbCt(createAdminClient()), ctCaller(), user.id, b.ok, {
+      pendingNativeStatus: readPendingCtNativeStatus,
+    });
     if (!r.ok) return NextResponse.json({ error: r.error }, { status: 502 });
     return NextResponse.json({ items: r.items });
   } catch (err) {

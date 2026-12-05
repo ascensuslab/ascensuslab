@@ -7,7 +7,7 @@
 //   · Which model is this for? — the characters holding it, by name · Cancel
 //   · CT4: Send to the Content Tracker? — what goes, to whom · Cancel · Send (Enter sends: `enterKey`)
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import Button from "@/components/ui/Button";
 
@@ -26,9 +26,11 @@ export type CtDialogProps = {
   inline?: boolean;
   /** CT4: Enter answers this key (the question's Send; else the main button's); Esc always cancels */
   enterKey?: string;
+  /** NE1: optional content rendered between body and buttons (Native Export settings) */
+  extra?: ReactNode;
 };
 
-export function CtDialog({ title, body, rows, buttons = [], onAnswer, inline = false, enterKey }: CtDialogProps) {
+export function CtDialog({ title, body, rows, buttons = [], onAnswer, inline = false, enterKey, extra }: CtDialogProps) {
   const cardRef = useRef<HTMLDivElement>(null);
   // the primary answer: the question's Send, else the main button
   const primary = enterKey ?? buttons.find((b) => b.main)?.key;
@@ -45,8 +47,8 @@ export function CtDialog({ title, body, rows, buttons = [], onAnswer, inline = f
         onAnswer(null);
       } else if (e.key === "Enter" && !e.isComposing) {
         e.stopImmediatePropagation();
-        // a button of the dialog itself answers for itself (its native click; Cancel stays Cancel)
-        if (e.target instanceof HTMLElement && e.target.closest("[data-ct-dialog] button")) return;
+        // a button or form control of the dialog itself handles its own Enter
+        if (e.target instanceof HTMLElement && e.target.closest("[data-ct-dialog] button, [data-ct-dialog] select, [data-ct-dialog] input")) return;
         // anywhere else: never the opener under the question
         e.preventDefault();
         if (primary) onAnswer(primary);
@@ -77,6 +79,7 @@ export function CtDialog({ title, body, rows, buttons = [], onAnswer, inline = f
     <div ref={cardRef} className="rs-dialog ct-dialog" role="dialog" aria-modal={inline ? undefined : true} aria-label={title} onClick={(e) => e.stopPropagation()} data-ct-dialog>
       <h3>{title}</h3>
       {body && <p>{body}</p>}
+      {extra}
       {rows && rows.length > 0 && (
         <div className="ct-list" role="listbox" aria-label={title}>
           {rows.map((r) => (

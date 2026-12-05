@@ -5,6 +5,7 @@
 // is swappable (`setCtTransport`) for the demo page only; the app always uses fetch.
 
 import { CT_EXPORT_MAX, CT_STATUS_MAX, type CtExportItemResult, type CtStatusItemResult, type CtTarget } from "@/lib/ctExport/model";
+import type { NativeExportRequest } from "@/lib/nativeExport/profiles";
 import { chunksOf, errorOfAnswer, labIdOfSend } from "@/lib/ctExport/ui";
 
 export type CtAnswer = { status: number; data: unknown };
@@ -33,12 +34,28 @@ const plain = (t: CtTarget) => ({ generation_id: t.generation_id, media_index: t
 const withCharacter = (t: CtTarget, c: string | null | undefined) => ({ ...plain(t), ...(c ? { character_id: c } : {}) });
 
 /** POST /api/ct-export in batches of 50 — one answer per target, in order (a refused call → each target its error).
- *  CT7: `dry` → POST /api/ct-export/check (the activity log leaves it out); `characterOf` = the character asked per file. */
-export async function postExport(targets: readonly CtTarget[], o: { characterId?: string | null; dry?: boolean; characterOf?: (labId: string) => string | null | undefined } = {}): Promise<CtExportItemResult[]> {
+ *  CT7: `dry` → POST /api/ct-export/check (the activity log leaves it out); `characterOf` = the character asked per file.
+ *  NE1: `nativeExport` is forwarded on non-dry sends so the server runs Native Export before CRM import when enabled. */
+export async function postExport(
+  targets: readonly CtTarget[],
+  o: {
+    characterId?: string | null;
+    dry?: boolean;
+    characterOf?: (labId: string) => string | null | undefined;
+    nativeExport?: NativeExportRequest | null;
+  } = {},
+): Promise<CtExportItemResult[]> {
   const out: CtExportItemResult[] = [];
   for (const c of chunksOf(targets, CT_EXPORT_MAX)) {
     const body = c.map((t) => withCharacter(t, o.characterOf?.(labIdOfSend(t))));
-    const a = await call(o.dry ? "/api/ct-export/check" : "/api/ct-export", { method: "POST", body: { items: body, ...(o.characterId ? { character_id: o.characterId } : {}) } });
+    const a = await call(o.dry ? "/api/ct-export/check" : "/api/ct-export", {
+      method: "POST",
+      body: {
+        items: body,
+        ...(o.characterId ? { character_id: o.characterId } : {}),
+        ...(!o.dry && o.nativeExport ? { native_export: o.nativeExport } : {}),
+      },
+    });
     const items = (a.data as { items?: unknown } | null)?.items;
     if (a.status === 200 && Array.isArray(items) && items.length === c.length) out.push(...(items as CtExportItemResult[]));
     else {
