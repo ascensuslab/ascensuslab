@@ -101,14 +101,21 @@ export function exportEntries(
 
 /** Saved's reels → the entries (a reel's every file, or the one asked), in the order asked. The files are the store's
  *  copies on our storage (stored.ts chooseMedia); a file still at the agency is skipped — nothing foreign is read.
- *  `{source}` = the reel's author, `{tag}` its kind. Pure. */
-export function savedEntries(wants: readonly Want[], items: ReadonlyMap<string, TrendingItem>): { entries: JobEntry[]; skipped: { id: string; why: string }[] } {
+ *  `{source}` = the reel's author, `{tag}` its kind. SV2b: `pinned` = a saved picture's OWN stored file by its address
+ *  ("<id>#<n>", saved/pinned.ts pinnedByPicture): a picture asked alone that has one is THAT file (whatever the post
+ *  holds at #n now); absent = by position, as before. Pure. */
+export function savedEntries(wants: readonly Want[], items: ReadonlyMap<string, TrendingItem>, pinned: ReadonlyMap<string, { url: string; kind: "image" | "video" }> = new Map()): { entries: JobEntry[]; skipped: { id: string; why: string }[] } {
   const entries: JobEntry[] = [];
   const skipped: { id: string; why: string }[] = [];
   for (const w of wants) {
     const it = items.get(w.id);
     if (!it) {
       skipped.push({ id: w.id, why: "no file in the store" });
+      continue;
+    }
+    const own = w.output !== null ? pinned.get(`${w.id}#${w.output}`) : undefined;
+    if (own && isOwnStorageUrl(own.url)) {
+      entries.push({ url: own.url, job: it.id, output: w.output!, id: it.id, source: it.author_handle, tag: own.kind, character: null, kind: own.kind, date: it.created_at });
       continue;
     }
     const media = it.media.map((m, i) => [m, i + 1] as const).filter(([m]) => !!m.url);

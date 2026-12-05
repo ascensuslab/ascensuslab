@@ -16,7 +16,7 @@ import { savedOnDate, TEAM_COPY } from "@/lib/team";
 import { keysOfItem } from "@/lib/trending/marks";
 import type { AccountType, AccountTypeProfile, TrendingCopy, TrendingItem, TrendingProfile, TrendingRef, TrendingStats } from "@/lib/trending/types";
 import type { LbItem, LbRow } from "@/components/lightbox/lightboxModel";
-import { SAVED_COPY, pictureRef } from "@/lib/saved/model";
+import { SAVED_COPY, entryMedia, pictureRef, type SavedEntryFile } from "@/lib/saved/model";
 import { HUB_NO_CONNECTION, isHubNoConnection } from "@/lib/trending/hubCalls";
 
 // ── copy ──
@@ -568,12 +568,31 @@ export const lbKeyOfEntry = (entryId: string): string => (entryId.includes("#") 
 
 /** the lightbox items of a Saved entry: a whole post walks its slides (as Trending does), a reel is one; a PICTURE
  *  (`slide` 0-based) is that ONE slide — keyed pictureLbKey, its id the address ("<id>#<n>" — Copy id hands it to the
- *  MCP), its Info rows led by "Picture 2 of 7 in the post" */
-export function lbItemsOfEntry(r: ReelRow, slide: number | null, tagName: (slug: string) => string = (s) => s): LbItem[] {
+ *  MCP), its Info rows led by "Picture 2 of 7 in the post". SV2b: `file` = the picture's own stored file (the list's
+ *  entry.file — saved/model entryMedia): the stage, the thumb and Download show IT, whatever media[slide] holds now (a
+ *  post re-sent reordered or shortened); `post.index` stays the picture saved. Without a file: as before. */
+export function lbItemsOfEntry(r: ReelRow, slide: number | null, tagName: (slug: string) => string = (s) => s, file: SavedEntryFile | null = null): LbItem[] {
   if (slide === null) return r.item.type === "carousel" && r.item.media.length > 1 ? r.item.media.map((_, i) => lbItemOf(r, tagName, i)) : [lbItemOf(r, tagName)];
   const x = lbItemOf(r, tagName, slide);
   const of = r.item.media.length;
-  return [{ ...x, key: pictureLbKey(r.item.id, slide), id: pictureRef(r.item.id, slide), info: [{ label: SAVED_COPY.pictureRow, value: SAVED_COPY.pictureOf(slide + 1, of) }, ...x.info] }];
+  const one = { ...x, key: pictureLbKey(r.item.id, slide), id: pictureRef(r.item.id, slide), info: [{ label: SAVED_COPY.pictureRow, value: SAVED_COPY.pictureOf(slide + 1, of) }, ...x.info] };
+  const f = file ? entryMedia({ item: { media: [] }, slide: 0, file }) : null;
+  if (!f) return [one];
+  // the pinned file: the post's media[slide] may be another picture now (or none) — only its size facts when it is there
+  const m = r.item.media[slide];
+  const pinned: LbItem = {
+    ...one,
+    url: f.url,
+    video: f.kind === "video",
+    thumb: f.url,
+    seconds: f.kind === "video" ? (m?.duration_seconds ?? 0) : 0,
+    file: { type: f.kind === "image" ? "JPG" : "MP4", bytes: m && m.kind === f.kind ? (m.bytes ?? null) : null },
+    ...(one.post ? { post: { ...one.post, index: slide } } : {}),
+  };
+  // the agency's poster is of media[slide], not of the file: the file's own still, else derived
+  if (f.kind === "video" && f.poster_url) pinned.poster = f.poster_url;
+  else delete pinned.poster;
+  return [pinned];
 }
 
 // ── the tile ──

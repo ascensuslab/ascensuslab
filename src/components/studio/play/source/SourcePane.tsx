@@ -22,6 +22,7 @@ import { LIBRARY_KIND_LABEL, libraryLabel, useLibraryPicks } from "@/components/
 import LibrarySearch from "@/components/library/LibrarySearch";
 import { readSavedList, useSavedTree } from "@/components/saved/useSaved";
 import { folderChoicesOf } from "@/components/saved/savedView";
+import { entryMedia } from "@/lib/saved/model";
 import VideoStill from "@/components/ui/VideoStill";
 import { Icon, Menu } from "@/components/blueprints/bits";
 import { toast } from "@/components/ui/feedback";
@@ -30,7 +31,7 @@ import { DragsItself } from "./dragMedia";
 import type { KeptView } from "@/lib/studio/keep";
 import { useScrollBack } from "../keep/useScrollBack";
 import TrendingSource from "./trending/TrendingSource";
-import { dropOfItem } from "./trending/model";
+import { dropOfEntry } from "./trending/model";
 import { useOriginalUses } from "@/components/originals/useOriginalUses";
 import { DoneTag, UsesBadge, useOriginalBox } from "@/components/originals/OriginalBox";
 import { runsFor, runsOf } from "@/lib/originals";
@@ -154,11 +155,10 @@ function SavedFeed({ keep, her }: { keep?: FeedKeep; her: { id: string; name: st
       .then((a) => {
         if (!live) return;
         const tiles = a.entries.flatMap((e) => {
-          const t = dropOfItem(e.item, e.slide ?? 0);
-          const m = e.item.media[e.slide ?? 0];
-          if (!t || !m) return [];
-          // a slide saved alone is one picture of its post
-          const one = e.slide !== null ? { ...t, slides: e.item.media.length } : t;
+          // a slide saved alone is one picture of its post (dropOfEntry); SV2b: its own stored file first (entryMedia)
+          const one = dropOfEntry(e);
+          const m = entryMedia(e);
+          if (!one || !m) return [];
           const n = e.slide !== null ? e.slide : e.item.type === "carousel" && e.item.media.length > 1 ? null : 0;
           return [{ key: `${e.item.id}:${e.slide ?? ""}`, t: one, still: m.kind === "video" ? m.poster_url || null : m.url, video: m.kind === "video" ? m.url : null, item: e.item, n }];
         });

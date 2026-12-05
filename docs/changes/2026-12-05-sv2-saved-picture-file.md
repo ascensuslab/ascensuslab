@@ -46,3 +46,27 @@ another picture, or vanish from the list. Daniel: **"store the file itself"** �
 `npm run saved:golden` 259/259 (17 new `(s)` checks + 4 repins: the file probe and `file` in the reads), `tsc` 0, lint 0
 errors, `wan:golden` 7/7, `ct:golden` green. Not verified: a real copy to R2 after a real save (needs the column applied
 and a logged-in save).
+
+## SV2b · the screens and the backfill
+
+- **The one reading:** `src/lib/saved/pinned.ts` — `pinnedOf(entry)` (a picture entry's own file, own storage only, else
+  null) and `pinnedByPicture(rows)` (address `<id>#<n>` → the newest pointer's file). Without a file every caller does
+  exactly what it did before (same URLs, same calls).
+- **Saved tab** (`SavedPage.tsx`): `EntryRow.file`; `savedPick`, the tile (`entryMedia(r)`), the lightbox and Compare
+  filters read `entryMedia`, so a pinned picture whose post lost it stays; the lightbox item = `lbItemsOfEntry(real,
+  r.slide, undefined, r.file)` (the file on the stage, thumb and Download; `post.index` the picture saved; its size only
+  when media[slide] is the same kind); Download original (tile, lightbox, Compare) → `downloadUrl(file.url)`, no copy call.
+- **The set's zip** (`/api/export/zip` → `exportEntries.savedEntries(wants, items, pinned)`): a picture asked alone with
+  a file → that file; read only when both probes are true.
+- **The Studio's Saved source** (`SourcePane` → `dropOfEntry`): `TrendingDrop.file`; `bringTrending` brings it as it is
+  (no `/api/trending/copy`; a video longer than the place's cut is trimmed from the file), cache key `file|<url>|…`.
+- **Left by position on purpose:** Trending's own tiles (the live post), the OG1 use badges (runs are counted by the
+  post's place), Do manually (opens the whole post), `run/clipSources.ts` (pictures are not clip sources).
+- **Backfill:** `scripts/saved-pin-backfill.mts` — `npm run saved:pin-backfill` (dry-run: per account, pointers with no
+  file / readable at their place; writes nothing) · `npm run saved:pin-backfill -- --apply [--limit N] [--account <uuid>]`
+  (Fable, after the migration: `pinPictures` + `copySavedPicture`, 4 at a time; pinned / already pinned / position gone /
+  failed; re-runnable). Column missing → one line, exit 0 (the dry-run against production today says exactly that). It pins
+  the picture at that position TODAY: a post re-ordered before the run cannot be recovered.
+- **Checks:** `npm run saved:golden` 271/271 (12 new `(t)` checks + 4 repins in `(m)`: the row's type, the tile's media,
+  the lightbox call, the lightbox Download). Not verified: a logged-in walk with a real pinned file, the zip and the Studio
+  bring-over against production data, `--apply` (needs the column).

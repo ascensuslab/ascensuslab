@@ -84,6 +84,7 @@
     "login:ui-golden": "tsx scripts/login-ui-golden.mts",
     "backup:golden": "tsx scripts/backup-golden.mts",
     "saved:golden": "tsx scripts/saved-golden.mts",
+    "saved:pin-backfill": "tsx scripts/saved-pin-backfill.mts",
     "ct:golden": "tsx scripts/ct-export-golden.mts",
     "blueprints:golden": "tsx scripts/blueprints-golden.mts",
     "studio:play-golden": "tsx scripts/studio-play-golden.mts",

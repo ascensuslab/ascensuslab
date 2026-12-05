@@ -998,11 +998,11 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   // SR3 repin (Studio round 11, 2026-10-31): the set's Copy sheet (the reels only) is retired — the Studio panel takes the
   // set's shape (setShapeOf: a reel → Wan 3.0, a whole post → Carousel, a picture → Image; Saved's outputs counted, left out)
   check("(m) the Saved page: one row per ENTRY (item.id = the entry's id), savedPick for the set / the hold / the paint / Select all, the set's shape (SR3) → Open in Character swap (BK1; it was Blueprints, BP9), a picture's tile = media[slide] + its corner, the lightbox items per entry, the keys through entryOfLbKey / lbKeyOfEntry", [
-    /type EntryRow = ReelRow & \{ post: string; slide: number \| null \};/.test(page), /item: id === r\.item\.id \? r\.item : \{ \.\.\.r\.item, id \}, post: r\.item\.id, slide: e\.slide/.test(page),
+    /type EntryRow = ReelRow & \{ post: string; slide: number \| null; file: SavedEntryFile \| null \};/.test(page) /* SV2b repin: + the picture's own file */, /item: id === r\.item\.id \? r\.item : \{ \.\.\.r\.item, id \}, post: r\.item\.id, slide: e\.slide/.test(page),
     /setBarOf\(selected, [^\n]*, shown, savedPick\)/.test(page), /const shape = setShapeOf\(bar\.rows as EntryRow\[\], outSet\.n\);/.test(page), /onDo=\{openSwap\}/.test(page) && !/<StudioPanel\b/.test(page) /* BK1 repin: Open in Character swap (BP9: not the Studio panel) */,
-    /tileOf\(r, char, chars, \{ phone, slide: r\.slide \}\)/.test(page), /const m = r\.item\.media\[r\.slide \?\? 0\];/.test(page), /pick: savedPick\(r\),/.test(page),
-    /lbItemsOfEntry\(real, r\.slide\)/.test(page), /onOpen=\{\(id\) => setOpenKey\(lbKeyOfEntry\(id\)\)\}/.test(page), /openKey=\{openKey \? entryOfLbKey\(openKey\) : null\}/.test(page),
-    /if \(bar\.rows\.length\) await dl\.download\(bar\.rows\.map\(\(r\) => r\.item\.id\)\);/.test(page), /download\(it\.post\?\.id \?\? entryOfLbKey\(it\.key\), it\.post\?\.index \?\? 0\)/.test(page),
+    /tileOf\(r, char, chars, \{ phone, slide: r\.slide \}\)/.test(page), /const m = entryMedia\(r\);/.test(page) /* SV2b repin: the pinned file first */, /pick: savedPick\(r\),/.test(page),
+    /lbItemsOfEntry\(real, r\.slide, undefined, r\.file\)/.test(page) /* SV2b repin */, /onOpen=\{\(id\) => setOpenKey\(lbKeyOfEntry\(id\)\)\}/.test(page), /openKey=\{openKey \? entryOfLbKey\(openKey\) : null\}/.test(page),
+    /if \(bar\.rows\.length\) await dl\.download\(bar\.rows\.map\(\(r\) => r\.item\.id\)\);/.test(page), /download\(it\.post\?\.id \?\? entryOfLbKey\(it\.key\), it\.post\?\.index \?\? 0, pinnedUrlOfLb\(it\)\)/.test(page) /* SV2b repin */,
   ], Array(13).fill(true));
   check("(m) the lightboxes: Trending's Save to… hands the post + the picture (the switch), remounts per slide; the Saved rows take the item's id (a picture's address)", [
     lb.includes("<SaveToRow key={`sv:${item.key}`} itemId={item.post?.id ?? item.id} picture={item.post ?? null}"), lb.includes("<SavedInRows key={`in:${item.id}`} itemId={item.id} ctx={saved} />"),
@@ -1689,6 +1689,110 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     /soon\(\(\) => pinPictures\(/.test(store), /const pins = fresh\.filter\(\(t\) => t\.index >= 0/.test(store),
     sql.startsWith("-- FOR DANIEL TO REVIEW AND RUN"), /NOT APPLIED/.test(sql), /alter table public\.saved_items add column if not exists file jsonb;/.test(sql), !/not null/i.test(sql.split("\n").filter((l) => !l.startsWith("--")).join("\n")),
   ], [true, true, true, true, true, true]);
+}
+
+// ── (t) SV2b (2026-12-05; docs/changes/2026-12-05-sv2-saved-picture-file.md): the screens read a picture's own file —
+//    pinnedOf / pinnedByPicture, the lightbox item, the Studio's drop and its bring-over, the set's zip, the wiring of
+//    SavedPage / SourcePane / the zip route, the backfill script ──
+{
+  const { readFileSync } = await import("node:fs");
+  const { storageBase } = await import("@/lib/brand");
+  const PN = await import("@/lib/saved/pinned");
+  const TM = await import("@/components/trending/trendingModel");
+  const SM = await import("@/components/studio/play/source/trending/model");
+  const BO = await import("@/lib/trending/bringOver");
+  const EE = await import("@/lib/exportEntries");
+  const OWN = storageBase();
+  const mine = (path: string) => `${OWN}/${path}`;
+  const P = "profile:instagram:POSTS3";
+  const pic = (n: number) => ({ kind: "image" as const, url: `https://cdn.agency.example/q/${n}.jpg?sig=S${n}`, poster_url: null, width: 1080, height: 1350, duration_seconds: null, bytes: 100 + n, content_type: "image/jpeg" });
+  const post = memItem(P, { type: "carousel", media: [pic(0), pic(1), pic(2)] });
+  const pinJpg = { url: mine("uploads/u/trending/P/2-aa.jpg"), poster_url: null, kind: "image" as const };
+  const pinMp4 = { url: mine("uploads/u/trending/P/2-bb.mp4"), poster_url: mine("uploads/u/trending/P/2-bb.mp4.poster.jpg"), kind: "video" as const };
+
+  check("(t) pinnedOf: a picture entry's own file (own storage); a whole post, no file, a foreign file → null", [
+    PN.pinnedOf({ slide: 1, file: pinJpg }), PN.pinnedOf({ slide: null, file: pinJpg }), PN.pinnedOf({ slide: 1 }), PN.pinnedOf({ slide: 1, file: null }),
+    PN.pinnedOf({ slide: 1, file: { url: "https://evil.example/x.jpg", poster_url: null, kind: "image" } }), PN.pinnedOf({ slide: 1, file: { url: mine("raw.mp4"), content_type: "video/mp4" } }),
+  ], [pinJpg, null, null, null, null, { url: mine("raw.mp4"), poster_url: null, kind: "video" }]);
+  check("(t) pinnedByPicture: by address (1-based), the newest pointer's file; whole posts, rows without a file, foreign files left out", [
+    ...PN.pinnedByPicture([
+      { item_id: P, media_index: 1, file: { url: mine("old.jpg") }, created_at: "2026-11-01T00:00:00Z" },
+      { item_id: P, media_index: 1, file: { url: mine("new.jpg") }, created_at: "2026-12-01T00:00:00Z" },
+      { item_id: P, media_index: 2, file: null, created_at: "2026-12-01T00:00:00Z" },
+      { item_id: P, media_index: -1, file: { url: mine("whole.jpg") }, created_at: "2026-12-01T00:00:00Z" },
+      { item_id: P, media_index: 0, file: { url: "https://evil.example/x.jpg" }, created_at: "2026-12-01T00:00:00Z" },
+      { item_id: "R", media_index: 0, file: { url: mine("r.mp4"), content_type: "video/mp4" }, created_at: null },
+    ]).entries(),
+  ], [[`${P}#2`, { url: mine("new.jpg"), poster_url: null, kind: "image" }], ["R#1", { url: mine("r.mp4"), poster_url: null, kind: "video" }]]);
+
+  // the lightbox item
+  const [row] = TM.reelRowsOf([post], [], [], []);
+  const plain = TM.lbItemsOfEntry(row, 1);
+  check("(t) the lightbox without a file: exactly as before (a null file = the 3-argument call)", [TM.lbItemsOfEntry(row, 1, undefined, null), TM.lbItemsOfEntry(row, null, undefined, pinJpg)], [plain, TM.lbItemsOfEntry(row, null)]);
+  const [withPin] = TM.lbItemsOfEntry(row, 1, undefined, pinJpg);
+  check("(t) the lightbox with a pinned picture: its file on the stage / thumb / Download, the same key, id, Info and `post` (its picture)", [
+    withPin.url, withPin.thumb, withPin.video, withPin.key, withPin.id, withPin.post, withPin.info, withPin.file, "poster" in withPin,
+  ], [pinJpg.url, pinJpg.url, false, plain[0].key, plain[0].id, { id: P, index: 1, of: 3 }, plain[0].info, { type: "JPG", bytes: 101 }, false]);
+  const short = memItem(P, { type: "carousel", media: [pic(0)] });
+  const [shortRow] = TM.reelRowsOf([short], [], [], []);
+  const [lost] = TM.lbItemsOfEntry(shortRow, 2, undefined, pinMp4);
+  check("(t) … the post shortened (media[2] gone): still the file — a video with its own still, `post.index` the picture saved (not 0), no size borrowed from another picture", [
+    lost.url, lost.video, lost.poster, lost.post, lost.key, lost.file, lost.seconds,
+  ], [pinMp4.url, true, pinMp4.poster_url, { id: P, index: 2, of: 1 }, `pic:${P}#3`, { type: "MP4", bytes: null }, 0]);
+
+  // the Studio's Saved source: the drop
+  const old = (e: { item: typeof post; slide: number | null }) => {
+    const t = SM.dropOfItem(e.item, e.slide ?? 0);
+    return t && e.slide !== null ? { ...t, slides: e.item.media.length } : t;
+  };
+  check("(t) dropOfEntry without a file = the Saved source's old drop (a picture: the post's slide count; a whole post; a lost picture → null)", [
+    SM.dropOfEntry({ item: post, slide: 1 }), SM.dropOfEntry({ item: post, slide: null }), SM.dropOfEntry({ item: short, slide: 2 }), SM.dropOfEntry({ item: post, slide: null, file: pinJpg }),
+  ], [old({ item: post, slide: 1 }), old({ item: post, slide: null }), null, old({ item: post, slide: null })]);
+  check("(t) dropOfEntry with a pinned file: the file (kept when the post lost the picture), its kind, the slide saved, the post's count", [
+    SM.dropOfEntry({ item: short, slide: 2, file: pinMp4 }), SM.dropOfEntry({ item: post, slide: 1, file: pinJpg })?.file,
+  ], [
+    { id: P, slide: 2, kind: "video", handle: "lena.moves", poster: pinMp4.poster_url, seconds: null, slides: 1, file: { url: pinMp4.url, kind: "video", poster: pinMp4.poster_url } },
+    { url: pinJpg.url, kind: "image", poster: null },
+  ]);
+  // the bring-over: a pinned file is brought as it is (no call — the golden's fetch throws); the positional copy is its own entry
+  const dropPin = SM.dropOfEntry({ item: post, slide: 1, file: pinJpg })!;
+  const got = await BO.bringTrending(dropPin);
+  const positional = await BO.bringTrending(SM.dropOfEntry({ item: post, slide: 1 })!).then(() => "no call", (e: unknown) => (e instanceof Error && /the golden tried the network: \/api\/trending\/copy/.test(e.message) ? "the copy call" : String(e)));
+  const foreign = await BO.bringTrending({ ...dropPin, id: "X", file: { url: "https://evil.example/x.jpg", kind: "image", poster: null } }).then(() => "no call", (e: unknown) => (e instanceof Error && /the golden tried the network/.test(e.message) ? "the copy call" : String(e)));
+  check("(t) bringTrending: a pinned picture → its file, no call (origin = the picture saved); the same slide without a file → the positional copy (another cache entry); a foreign `file` never trusted", [got.url, got.kind, got.origin, positional, foreign], [pinJpg.url, "image", { id: P, n: 1 }, "the copy call", "the copy call"]);
+
+  // the set's zip
+  const ownPost = memItem(P, { type: "carousel", media: [{ ...pic(0), url: mine("trending/instagram/P/0.jpg") }, { ...pic(1), url: mine("trending/instagram/P/1.jpg") }] });
+  const items = new Map([[P, ownPost]]);
+  const wants = [{ id: P, output: 2 }, { id: P, output: 3 }, { id: P, output: null }];
+  const before = EE.savedEntries(wants, items);
+  const after = EE.savedEntries(wants, items, new Map([[`${P}#2`, { url: mine("pin2.jpg"), kind: "image" as const }], [`${P}#3`, { url: mine("pin3.mp4"), kind: "video" as const }]]));
+  check("(t) the set's zip (savedEntries): a picture asked alone with its own file → THAT file (even past the post's end); the whole post by position; no map = as before", [
+    after.entries.map((e) => [e.url, e.output, e.kind]), after.skipped, EE.savedEntries(wants, items, new Map()), EE.savedEntries([{ id: P, output: 2 }], items, new Map([[`${P}#2`, { url: "https://evil.example/x.jpg", kind: "image" as const }]])).entries.map((e) => e.url),
+  ], [[[mine("pin2.jpg"), 2, "image"], [mine("pin3.mp4"), 3, "video"], [mine("trending/instagram/P/0.jpg"), 1, "image"], [mine("trending/instagram/P/1.jpg"), 2, "image"]], [], before, [mine("trending/instagram/P/1.jpg")]]);
+
+  // the wiring
+  const page = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
+  const pane = readFileSync("src/components/studio/play/source/SourcePane.tsx", "utf8");
+  const zip = readFileSync("src/app/api/export/zip/route.ts", "utf8");
+  check("(t) SavedPage: the row carries the file; Select, the tiles, the lightbox and Compare read entryMedia; Download takes the pinned file as is (before any copy call) from the tile and both lightboxes", [
+    /slide: e\.slide, file: e\.file \?\? null \}/.test(page), /if \(slide !== null\) return !!entryMedia\(\{ item: r\.item, slide, file \}\)\?\.url;/.test(page),
+    /const lbItems = shown\.filter\(\(r\) => entryMedia\(r\)\?\.url\)/.test(page), /selected\.has\(r\.item\.id\) && entryMedia\(r\)\?\.url/.test(page),
+    /if \(pinned\) return void \(await downloadUrl\(pinned\)\);\s*const res = await fetch\("\/api\/trending\/copy"/.test(page),
+    /void download\(r\?\.post \?\? id, r\?\.slide \?\? 0, r \? \(pinnedOf\(r\)\?\.url \?\? null\) : null\);/.test(page), (page.match(/pinnedUrlOfLb\(it\)/g) ?? []).length,
+    /r\.item\.media\[r\.slide \?\? 0\]/.test(page),
+  ], [true, true, true, true, true, true, 2, false]);
+  check("(t) the Studio's Saved source: the drop and the still through dropOfEntry / entryMedia (no positional read left); the zip route reads the pinned files behind both probes", [
+    /const one = dropOfEntry\(e\);\s*const m = entryMedia\(e\);/.test(pane), /e\.item\.media\[e\.slide \?\? 0\]/.test(pane),
+    /if \(!\(await savedPicturesReady\(admin\)\) \|\| !\(await savedFileReady\(admin\)\)\) return new Map\(\);/.test(zip), /return savedEntries\(body\.wants, items, await pinnedFiles\(admin, userId, body\.wants\)\);/.test(zip),
+  ], [true, false, true, true]);
+  const bf = readFileSync("scripts/saved-pin-backfill.mts", "utf8");
+  const pkg = JSON.parse(readFileSync("package.json", "utf8")) as { scripts: Record<string, string> };
+  check("(t) the backfill: an npm script; dry-run unless --apply; the column missing → one line, exit 0; pinPictures + copySavedPicture (no second copier); only pointers whose file is null; the honest limit said", [
+    pkg.scripts["saved:pin-backfill"], /const apply = args\.includes\("--apply"\);/.test(bf), /if \(!apply\) \{[\s\S]*?continue;\s*\}/.test(bf),
+    /saved_items\.file is not there yet[^\n]*\);\s*return;/.test(bf), /S\.pinPictures\(counted, userId, pins, copy\)/.test(bf), /S\.copySavedPicture\(u, item, index\)/.test(bf), /copyMany|putObject|PutObjectCommand|\/api\/trending\/copy/.test(bf.split("\n").filter((l) => !l.startsWith("//")).join("\n")),
+    /\.gte\("media_index", 0\)\.is\("file", null\)/.test(bf), /pins the picture that sits at that position TODAY/.test(bf),
+  ], ["tsx scripts/saved-pin-backfill.mts", true, true, true, true, true, false, true, true]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

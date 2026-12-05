@@ -73,8 +73,25 @@ is a carousel of 1) has pictures; `<reel>#1` is `missing`.
   its pointers has a file (without one it is left out, as before); the post's shared `item.media` is never rewritten.
   `model.entryMedia(entry)` = what to show: the pinned file, else `item.media[slide]`, else null. **Before it is applied**
   (`store.ts savedFileReady`, the pictures' probe's shape, asked only once media_index is there) nothing reads, writes or
-  copies a file — every query is today's. Not done yet (SV2b): the screens reading `entry.file`, a backfill of the saves
-  made before.
+  copies a file — every query is today's.
+- **SV2b: the screens read the pinned file** (`src/lib/saved/pinned.ts` `pinnedOf` — a picture entry's own file, own
+  storage only; else null and the caller does exactly what it did before). The Saved tab: the row carries `file`
+  (`EntryRow.file`); Select (`savedPick`), the tile, the lightbox and Compare go through `entryMedia` (an entry whose post
+  lost the picture stays when it has a file); the lightbox item (`trendingModel.lbItemsOfEntry(r, slide, _, file)`) shows
+  the file, `post.index` = the picture saved; Download original from the tile or either lightbox takes the pinned file AS
+  IS (`downloadUrl`, no `/api/trending/copy` call). The set's Download (`/api/export/zip`): a picture asked alone with a
+  file is that file (`exportEntries.savedEntries(…, pinned)`, read by `pinnedByPicture` behind both probes). The Studio's
+  Saved source (`SourcePane` → `source/trending/model.ts dropOfEntry`): the drop carries `TrendingDrop.file`, and
+  `bringOver.ts bringTrending` brings it as it is (no copy; a video one longer than the place's cut → `/api/video/trim`
+  of it), cached under `file|<url>|…` — never the positional `image|<id>|<slide>` entry. Untouched (by position, on
+  purpose): the Trending page's own tiles (the live post), the use badges (OG1 counts runs by the post's place), Do
+  manually (opens the whole post), the clip picker (`run/clipSources.ts` skips pictures).
+  **The backfill** of the saves made before SV2a (and of failed pins): `npm run saved:pin-backfill` — DRY-RUN by default
+  (per account, first 8 characters of its id: picture pointers with no file, how many still readable at their place);
+  `-- --apply [--limit N] [--account <uuid>]` pins them with the SAME code as a save (`pinPictures` / `copySavedPicture`,
+  4 at a time), prints pinned / already pinned / position gone / failed, re-runnable (only `file is null` rows). Without
+  the column: one line, exit 0. It pins the picture at that position TODAY — a post re-ordered before it runs cannot be
+  recovered.
 
 ## Code
 - `src/lib/saved/model.ts` (pure, client-safe): the words (`SAVED_COPY`, `SAVED_ERR`), the tree (`buildTree` — own /
@@ -189,7 +206,8 @@ is a carousel of 1) has pictures; `<reel>#1` is `missing`.
   Drag an output tile onto a folder: not built (Move to… does it).
 - Phone: a 44 px bar (the folder button → a sheet with the pane), 2-up tiles (Squares crops them 1:1), the filter sheet
   behind the corner control's Filter (VT2 — Sound and Select left the bar).
-- **A picture saved alone (PI1, 2026-10-28):** one tile showing THAT picture (`media[slide]`), the corner `{n}/{N}` (the
+- **A picture saved alone (PI1, 2026-10-28):** one tile showing THAT picture (`media[slide]`; SV2b: its own stored file
+  first — `entryMedia`), the corner `{n}/{N}` (the
   carousel corner's look — the whole post reads `1/N`); a photo plays nothing on hover, a video slide plays as a reel does.
   Its lightbox item is that one picture (keyed `pic:<id>#<n>` — the whole post's walk keeps `<id>`, `<id>#1`… — so a post
   and its picture in one folder open apart); the top bar's id and Copy id = its address `<id>#<n>`; the Info rows lead with

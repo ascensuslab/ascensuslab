@@ -40,7 +40,8 @@ import { useDoneMarks, useOurCharacters } from "@/components/trending/useTrendin
 import { useProfiles } from "@/components/trending/TrendingProfiles";
 import { TR_COLS, TR_COLS_DEFAULT, entryOfLbKey, lbItemsOfEntry, lbKeyOfEntry, reelRowsOf, selectAllOf, selectable, setBarOf, setIdsText, setPickOf, savedAddedTagOf, savedTagOf, shortName, tileFlagOf, tileOf, toggleOf, withOfmTile, type OurCharacter, type ReelRow } from "@/components/trending/trendingModel";
 import { selectModeOn } from "@/lib/ui/useHold";
-import { LIST_MAX, LIST_PAGE, SAVED_COPY, appendSavedPage, entryIdOf, filterEntries, findNode, readSavedUrl, savedSearch, sortEntries, type SavedEntry, type SavedSort, type SavedUrl } from "@/lib/saved/model";
+import { LIST_MAX, LIST_PAGE, SAVED_COPY, appendSavedPage, entryIdOf, entryMedia, filterEntries, findNode, readSavedUrl, savedSearch, sortEntries, type SavedEntry, type SavedEntryFile, type SavedSort, type SavedUrl } from "@/lib/saved/model";
+import { pinnedOf } from "@/lib/saved/pinned";
 import { SV_AUDIT_COPY, ancestorsOf, moveGroupsOf, saveCharacterOf, selectAllMissingOf } from "@/components/saved/savedView";
 import SavedTree, { DRAG_TYPE } from "@/components/saved/SavedTree";
 import SavePicker, { Glyph, type PickerMode } from "@/components/saved/SavePicker";
@@ -118,13 +119,14 @@ const SORT_LABEL: Record<SavedSort, string> = { saved: SAVED_COPY.sortSaved, pos
 
 type ListState = { key: string; data: ListAnswer | null; error: string | null; setup: boolean };
 /** one Saved entry as a row — `item.id` = the ENTRY's id (a picture `<id>#<n>`; every set verb and route takes it),
- *  `post` = the post's / reel's own id, `slide` = the picture (0-based; null = the whole post / a reel) */
-type EntryRow = ReelRow & { post: string; slide: number | null };
+ *  `post` = the post's / reel's own id, `slide` = the picture (0-based; null = the whole post / a reel), `file` = a
+ *  picture's own stored file (SV2b — entryMedia shows it first; null = read by position, as before) */
+type EntryRow = ReelRow & { post: string; slide: number | null; file: SavedEntryFile | null };
 /** what Saved's Select takes — a reel with its video (Trending's rule), a whole post, a picture saved by itself (each
  *  with its file); the Studio panel sends the reels to Wan 3.0, a picture to Image, a post to Carousel */
 const savedPick = (r: ReelRow): boolean => {
-  const slide = (r as Partial<EntryRow>).slide ?? null;
-  if (slide !== null) return !!r.item.media[slide]?.url;
+  const { slide = null, file = null } = r as Partial<EntryRow>;
+  if (slide !== null) return !!entryMedia({ item: r.item, slide, file })?.url;
   return selectable(r) || (r.item.type === "carousel" && r.item.media.some((m) => !!m.url));
 };
 
@@ -268,7 +270,7 @@ export default function SavedPage() {
       const c = e.saves[0]?.character_id ?? null;
       const sc = c ? chars.find((x) => x.id === c) : null;
       const id = entryIdOf(e);
-      return [{ ...r, ...(sc ? { character: sc } : {}), item: id === r.item.id ? r.item : { ...r.item, id }, post: r.item.id, slide: e.slide }];
+      return [{ ...r, ...(sc ? { character: sc } : {}), item: id === r.item.id ? r.item : { ...r.item, id }, post: r.item.id, slide: e.slide, file: e.file ?? null }];
     });
   }, [entries, items, chars, prof.profiles, marks]);
   const rowById = useMemo(() => new Map(rows.map((r) => [r.item.id, r])), [rows]);
@@ -660,9 +662,10 @@ export default function SavedPage() {
   };
 
   // ── the tiles and the lightbox ──
-  // a picture's tile = its own file (media[slide]) and its corner `{slide + 1}/{N}`; Select takes every entry (savedPick)
+  // a picture's tile = its own file (SV2b: the pinned one, else media[slide] — entryMedia) and its corner `{slide + 1}/{N}`;
+  // Select takes every entry (savedPick)
   const tiles: GridRow[] = shown.map((r) => {
-    const m = r.item.media[r.slide ?? 0];
+    const m = entryMedia(r);
     const s0 = byId.get(r.item.id)?.saves[0];
     return {
       id: r.item.id,
@@ -679,14 +682,19 @@ export default function SavedPage() {
     const n = r.item.type === "carousel" ? r.item.media.length : 1;
     // the items carry the post's own id (`post`, Do manually, Save to…); a picture's id = its address (lbItemsOfEntry)
     const real = r.slide === null ? r : { ...r, item: { ...r.item, id: r.post } };
-    return lbItemsOfEntry(real, r.slide).map((x) => {
+    return lbItemsOfEntry(real, r.slide, undefined, r.file).map((x) => {
       const i = x.post?.index ?? 0;
       // + " · Saved by Daniel · 4 Nov" in team mode (metaOf)
       const sub = metaOf(where ? (n > 1 ? `${where} · ${i + 1}/${n}` : where) : null, s0);
       return sub ? { ...x, sub } : x;
     });
   };
-  const lbItems = shown.filter((r) => r.item.media[r.slide ?? 0]?.url).flatMap(lbOfRow);
+  const lbItems = shown.filter((r) => entryMedia(r)?.url).flatMap(lbOfRow);
+  // SV2b: a lightbox item's picture entry → its pinned file's URL (Download takes it as is); a whole post's slide → none
+  const pinnedUrlOfLb = (it: LbItem): string | null => {
+    const e = byId.get(entryOfLbKey(it.key));
+    return e ? (pinnedOf(e)?.url ?? null) : null;
+  };
   const openEntry = openKey ? byId.get(entryOfLbKey(openKey)) : undefined;
   const lbHint = openEntry?.saves[0]?.character_id ?? char?.id ?? null;
   // the outputs' walk (the finished ones, in the block's order), each with its folder as the second line
@@ -701,7 +709,7 @@ export default function SavedPage() {
   const [comparing, setComparing] = useState(false);
   if (comparing && !selOn) setComparing(false);
   const compareItems = [
-    ...shown.filter((r) => selected.has(r.item.id) && r.item.media[r.slide ?? 0]?.url).flatMap(lbOfRow),
+    ...shown.filter((r) => selected.has(r.item.id) && entryMedia(r)?.url).flatMap(lbOfRow),
     ...outLb.filter((x) => {
       const it = outItems.find((o) => o.key === x.key);
       return !!it && outSel.has(rowIdOf(it));
@@ -711,16 +719,18 @@ export default function SavedPage() {
   const compareKindOf = (x: LbItem): CompareKind =>
     outKeys.has(x.key)
       ? { kind: "output", props: { saved: lbOutSaved } }
-      : { kind: "reel", props: { variant: "trending", onDownload: (it) => download(it.post?.id ?? entryOfLbKey(it.key), it.post?.index ?? 0), characterHint: byId.get(entryOfLbKey(x.key))?.saves[0]?.character_id ?? char?.id ?? null, saved: lbSaved } };
+      : { kind: "reel", props: { variant: "trending", onDownload: (it) => download(it.post?.id ?? entryOfLbKey(it.key), it.post?.index ?? 0, pinnedUrlOfLb(it)), characterHint: byId.get(entryOfLbKey(x.key))?.saves[0]?.character_id ?? char?.id ?? null, saved: lbSaved } };
   const compareTool = { n: compareItems.length, onClick: () => setComparing(true) };
   // CT2a: the outputs' lightbox sends the file shown
   const ctLbAction = (x: LbItem) => {
     const t = ct.targetOfTile(x.key);
     return t ? <CtSendButton state={ct.markOf([t])} busy={ct.busy} onSend={() => void ct.send([t])} /> : null;
   };
-  // Download original: the post's picture on show (a picture entry's own; a reel / the tile's button its first)
-  const download = useCallback(async (id: string, index = 0) => {
+  // Download original: the post's picture on show (a picture entry's own; a reel / the tile's button its first). SV2b: a
+  // picture with its own stored file downloads THAT file (already on our storage — no copy call); else the copy as before
+  const download = useCallback(async (id: string, index = 0, pinned: string | null = null) => {
     try {
+      if (pinned) return void (await downloadUrl(pinned));
       const res = await fetch("/api/trending/copy", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, media: [index] }) });
       const d = (await res.json().catch(() => null)) as { files?: TrendingCopiedFile[]; error?: unknown } | null;
       const f = d?.files?.[0];
@@ -972,7 +982,7 @@ export default function SavedPage() {
           onPaint={paintPick}
           onDownload={(id) => {
             const r = rowById.get(id);
-            void download(r?.post ?? id, r?.slide ?? 0);
+            void download(r?.post ?? id, r?.slide ?? 0, r ? (pinnedOf(r)?.url ?? null) : null);
           }}
           onDragStart={phone ? undefined : onDragStart}
           wrapMedia={ogWrap}
@@ -1112,7 +1122,7 @@ export default function SavedPage() {
           }}
         />
       )}
-      <Lightbox items={lbItems} openKey={selOn ? null : openKey} onOpen={setOpenKey} variant="trending" onDownload={(it) => download(it.post?.id ?? entryOfLbKey(it.key), it.post?.index ?? 0)} characterHint={lbHint} saved={lbSaved} />
+      <Lightbox items={lbItems} openKey={selOn ? null : openKey} onOpen={setOpenKey} variant="trending" onDownload={(it) => download(it.post?.id ?? entryOfLbKey(it.key), it.post?.index ?? 0, pinnedUrlOfLb(it))} characterHint={lbHint} saved={lbSaved} />
       {/* the outputs' lightbox (the Feed's; one openKey — the keys never clash) */}
       <Lightbox items={outLb} openKey={selOn ? null : openKey} onOpen={setOpenKey} saved={lbOutSaved} actions={ct.connected ? ctLbAction : undefined} />
       {ct.ui}
