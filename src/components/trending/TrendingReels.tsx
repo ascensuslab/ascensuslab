@@ -98,6 +98,8 @@ function StatLine({ s, phone }: { s: NonNullable<ReelTile["stats"]>; phone: bool
 /** the OFM tile's glyphs: calendar (posted), trend arrow (the multiplier), at (the handle), note (the sound) */
 const CAL_PATH = "M4.5 6.5h15v13h-15z M4.5 10.5h15 M8.5 4v4 M15.5 4v4";
 const TREND_PATH = "M4 17l6-6 4 4 6-7 M14.5 8H20v5.5";
+/** TU1: the same arrow upside down (↘ — a multiplier below 1) */
+const TREND_DOWN_PATH = "M4 7l6 6 4-4 6 7 M14.5 16H20v-5.5";
 const NOTE_PATH = "M9 18V6l10-2v12 M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z M19 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z";
 
 /** the OFM / mix previews' switch for a grid: the page's Sort (Best engagement puts the rate in the ↗ slot) and its clock */
@@ -383,15 +385,16 @@ export function ReelTileView({ t, id, media, square: squareAsked, phone, open, l
   );
 }
 
-/** the ↗ badge (OF1's): the rate when the Sort is Best engagement (its tooltip the formula), else the CRM's multiplier;
- *  nothing when the value is not known */
+/** the ↗ badge (OF1's): the rate when the Sort is Best engagement (its tooltip the formula), else the CRM's multiplier
+ *  (below 1 — TU1: ↘ on a red tint, `.down`); nothing when the value is not known */
 function BigBadge({ t, v }: { t: ReelTile; v: OfmView }) {
   const eng = v.sort === "engagement";
   const big = eng ? t.ofm.engagement : t.ofm.multiplier;
   if (!big) return null;
+  const down = !eng && !!t.ofm.down;
   return (
-    <span className="tr-o-p big" title={eng ? TR_COPY.engagementTip : t.ofm.multiplierTip} data-ofm={eng ? "engagement" : "multiplier"}>
-      <Svg d={TREND_PATH} size={16} sw={2.4} />
+    <span className={`tr-o-p big${down ? " down" : ""}`} title={eng ? TR_COPY.engagementTip : t.ofm.multiplierTip} data-ofm={eng ? "engagement" : "multiplier"}>
+      <Svg d={down ? TREND_DOWN_PATH : TREND_PATH} size={16} sw={2.4} />
       {big}
     </span>
   );

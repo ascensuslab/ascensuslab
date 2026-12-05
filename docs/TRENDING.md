@@ -863,6 +863,11 @@ network « @handle » bottom-left, the sound line under them (`stats.sound`). `T
 posting — its tooltip says so); a Posted window (Past day / week / month / All time, `?window=`) on `stats.posted_at`, else
 the day it was added. `docs/changes/2026-12-05-trending-ofm-tile-preview.md`.
 
+## Underperforming (TU1, 2026-12-05)
+A multiplier below 1 reads « ↘ 0.4x » (two decimals below 0.1; never « 1x » under 1) on the `--m-red` tint, tooltip « Views ÷
+this account's usual views — below its usual reach » (mix and `?tile=ofm`). Sort « Underperforming » (after Trending,
+`?sort=underperforming`): the multiplier low to high, none last, no fallback. `docs/changes/2026-12-05-trending-underperforming.md`.
+
 ## Mix tile preview (MX1, 2026-12-05)
 `?tile=mix` (same places as `?tile=ofm`, same URL-only flag — `tileFlagOf`): EN1's tile unchanged (region + who added it,
 length, network glyph, @handle + Open original under the media) minus the numbers line under it; OF1's stacked views ·

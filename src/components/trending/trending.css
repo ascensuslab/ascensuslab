@@ -471,6 +471,8 @@
 .tr-o-p.sm .rg{font-weight:600;opacity:.9;letter-spacing:.02em}
 .tr-o-p.sm .bm{display:inline-flex;margin-left:2px}
 .tr-o-p.big{height:30px;padding:0 9px;font-size:16px;font-weight:700}
+/* TU1: a multiplier below 1 — ↘ on the failed / delete red (DS1's --m-red), the glass kept under it */
+.tr-o-p.big.down{background:color-mix(in srgb,var(--m-red) 72%,transparent)}
 .tr-o-p.hd{min-width:0}
 .tr-o-p.hd .nm{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .tr-o-snd{display:flex;align-items:center;gap:5px;min-width:0;font-size:12px;font-weight:600;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.6);white-space:nowrap}
