@@ -1,0 +1,26 @@
+// Public API of the voice engine. See docs/ARCHITECTURE.md for the pipeline and docs/POUR-L-AGENT.md for the plan.
+export * from "./ports";
+export { FsStore, MemoryStore } from "./store/fs-store";
+export { openAiCompatibleChat, parseJsonAnswer } from "./llm/openai-compatible";
+export { claudeGatewayChat, claudeGatewayFromEnv, runGatewayTask, outputObject, GATEWAY_HTTP_TIMEOUT_MS, GATEWAY_POLL_MS, GATEWAY_DEFAULT_DEADLINE_MS, type ClaudeGatewayOptions, type GatewayErrorCode } from "./llm/claude-gateway";
+export * from "./elevenlabs/settings";
+export * from "./elevenlabs/engine-auto";
+export { ElevenLabs, type ElVoice, type ElSubscription } from "./elevenlabs/client";
+export { resolveVoiceList, trustedVoiceIds, type VoiceListResult } from "./elevenlabs/voice-list";
+export * from "./tags/v3";
+export * from "./spoken/rewrite";
+export * from "./spoken/scene";
+export * from "./effects/ambience";
+export { buildMixArgs, mixInputFromRecipe, FILTERS, SPACES, DISTANCES, MIX_LEVELS, type MixInput, type MixRecipeInput } from "./effects/mix-args";
+export { FfmpegMixer, applyEffects, renderEffects, buildAmbience, loadAmbience, AMBIENCE_MANIFEST_KEY, type AudioMixer } from "./effects/mixer";
+export * from "./effects/presets";
+export * from "./voices/resolve";
+export * from "./voices/ownership";
+export * from "./voices/create-rules";
+export * from "./voices/clone-jobs";
+export * from "./voices/duplicates";
+export { VoiceService, readAssignments, voiceTags, type PickedVoice, type VoiceNotice } from "./voices/service";
+export * from "./library/vocals";
+export * from "./library/library";
+export { say, SayError, teamOfLanguage, EFFECTS_FAILED_MESSAGE, type SayInput, type SayResult, type EngineDeps } from "./pipeline/say";
+export { createVoiceEngine, DEFAULT_MODELS, PRIMARY_MODEL_MISSING, type VoiceEngine } from "./engine";
