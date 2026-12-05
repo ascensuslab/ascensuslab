@@ -52,8 +52,7 @@ import { modelNameOf } from "@/components/feed/jobsView";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { TYPE_ICON } from "@/components/playground/catalogView";
 import { Glyph } from "@/components/saved/SavePicker";
-import { CtMark } from "@/components/ctExport/CtMark";
-import type { CtMarkState } from "@/lib/ctExport/ui";
+import { CtMark, type CtTileMark } from "@/components/ctExport/CtMark";
 import { SAVED_MARK_COPY, savedTagOf, type SavedIn } from "@/components/feed/useSavedMarks";
 import {
   ROW_FILLER,
@@ -103,8 +102,9 @@ export type FeedTileProps = {
   savedIn?: readonly string[];
   /** SV1: the quick Save (desktop, outside Select mode) — the page opens the folder picker at `at` */
   onQuickSave?: (key: string, at: DOMRect) => void;
-  /** CT2a: the Content Tracker's mark (in it / on its way); absent = none */
-  ct?: CtMarkState;
+  /** CT2a / CT3: the Content Tracker's mark (the Ascensus mark: in it / on its way / failed; a press opens its details);
+   *  absent = none */
+  ct?: CtTileMark;
 };
 
 /** one value of two items holds the same — the same value, or a list / a small object with the same entries */
@@ -238,7 +238,7 @@ export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, sel
           {Glyph.bookmark(13)}
         </button>
       )}
-      {done && ct && <CtMark state={ct} />}
+      {done && ct && <CtMark mark={ct} />}
       {box && <span className="tr-chk hov" aria-hidden="true" data-pickbox title={TILE_COPY.select} />}
       {pickable && (
         <span className={`tr-chk${on ? " on" : ""}`} aria-hidden="true">
@@ -277,8 +277,8 @@ export type FeedGridProps = {
   savedIn?: SavedIn;
   /** SV1: the quick Save (desktop only — the phone's Select mode saves) */
   onQuickSave?: (key: string, at: DOMRect) => void;
-  /** CT2a: item key → the Content Tracker's mark (components/ctExport; the page computes it from useCtStatus) */
-  ctMarks?: ReadonlyMap<string, CtMarkState>;
+  /** CT2a / CT3: item key → the Content Tracker's mark (components/ctExport; the page computes it from useCtStatus) */
+  ctMarks?: ReadonlyMap<string, CtTileMark>;
 };
 
 /** the output under the pointer (its data-key) */

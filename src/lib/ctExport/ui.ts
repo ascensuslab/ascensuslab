@@ -7,6 +7,9 @@
 //   triageOf                       a set of answers → what to ask next (which character, her model, save first) or say
 //   unsavedAskOf                   the "Not saved for a model yet" dialog's words and buttons
 //   sentToastOf / settledToastsOf  the outcome toasts (one send; the poll seeing done / failed)
+//   ctMarkInfoOf / ctCountOf       CT3: the Ascensus mark's state over one file or a post's files ("2/4" when not all)
+//   ctDateOf / ctDetailsOf         CT3: the mark's popover — its title and rows (model, added by, added), per file when
+//                                  they differ, the failed reason
 
 import { CT_ERROR_WORDS, CT_EXPORT_MAX, CT_REASON_WORDS, labIdOf, type CtError, type CtExportItemResult, type CtReason, type CtState, type CtStatusItemResult, type CtTarget } from "@/lib/ctExport/model";
 
@@ -40,6 +43,23 @@ export const CT_UI_COPY = {
   retry: "Retry",
   notSent: "Not sent",
   saveFailed: "Not saved",
+  // CT3 — the mark and its popover
+  markDone: "In the Content Tracker",
+  markSending: "Sending to the Content Tracker…",
+  markFailed: "Couldn't copy to the Content Tracker",
+  rowModel: "Model",
+  rowBy: "Added by",
+  rowAt: "Added",
+  rowState: "Status",
+  none: "—",
+  notInCt: "Not in the Content Tracker",
+  stillSending: "Sending…",
+  copyFailed: "Couldn't copy",
+  failedReason: "The Content Tracker couldn't copy the file.",
+  tryAgain: "Try again",
+  fileNofM: (n: number, m: number) => `File ${n} of ${m}`,
+  nFiles: (n: number) => `${n} files`,
+  details: "Content Tracker details",
 } as const;
 
 /** a list in batches of `n` */
@@ -217,3 +237,83 @@ export function errorOfAnswer(status: number, data: unknown): CtError {
 
 /** a character's name from the page's list (an unknown one: "her") */
 export const nameOfCharacter = (id: string | null, chars: readonly CtCharacter[]): string | null => (id ? (chars.find((c) => c.id === id)?.name ?? null) : null);
+
+// ── CT3: the Ascensus mark on what is in the Content Tracker, and its details ──
+
+/** the mark over one file or a post's files: "done" when at least one is in the CT (none moving), "sending" while any
+ *  moves, "failed" when none is in nor moving and one failed; null = nothing to mark. `failed` > 0 = the red dot. */
+export type CtMarkInfo = {
+  state: "done" | "sending" | "failed";
+  /** files in the CT */
+  inCt: number;
+  /** files this mark stands for */
+  total: number;
+  failed: number;
+  /** labIds of the failed ones (Try again) */
+  failedIds: string[];
+  /** the status of each file, in the targets' order (absent = never sent) */
+  items: (CtStatusItemResult | null)[];
+};
+export function ctMarkInfoOf(list: readonly (CtStatusItemResult | null | undefined)[]): CtMarkInfo | null {
+  const items = list.map((x) => x ?? null);
+  if (!items.length) return null;
+  const inCt = items.filter((x) => x?.state === "done").length;
+  const moving = items.some((x) => isMoving(x));
+  const failedIds = items.filter((x): x is CtStatusItemResult => x?.state === "failed").map((x) => x.labId);
+  const state = moving ? "sending" : inCt ? "done" : failedIds.length ? "failed" : null;
+  if (!state) return null;
+  return { state, inCt, total: items.length, failed: failedIds.length, failedIds, items };
+}
+/** "2/4" beside the mark when some (not all) of a post's files are in the CT; null otherwise */
+export const ctCountOf = (m: Pick<CtMarkInfo, "inCt" | "total"> | null | undefined): string | null => (m && m.total > 1 && m.inCt > 0 && m.inCt < m.total ? `${m.inCt}/${m.total}` : null);
+
+/** a CT time in the viewer's words ("5 Dec 2026, 11:42" in en-GB); `locale` / `timeZone` for the golden; "" when unreadable */
+export function ctDateOf(at: string | undefined, locale?: string, timeZone?: string): string {
+  const t = at ? Date.parse(at) : NaN;
+  if (Number.isNaN(t)) return "";
+  try {
+    return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", ...(timeZone ? { timeZone } : {}) }).format(new Date(t));
+  } catch {
+    return new Date(t).toISOString().slice(0, 16).replace("T", " ");
+  }
+}
+
+export type CtDetailRow = { label: string; value: string };
+export type CtDetailBlock = { head: string | null; rows: CtDetailRow[] };
+export type CtDetails = {
+  title: string;
+  /** "4 files" when one block stands for several files */
+  files: string | null;
+  blocks: CtDetailBlock[];
+  /** failed: the reason in plain words (+ the CT's own words when it gave any) and Try again */
+  reason: string | null;
+  reasonDetail: string | null;
+  retry: boolean;
+};
+const ERROR_CODES = Object.keys(CT_ERROR_WORDS);
+/** the mark's popover: its title, one block (+ "4 files") when every file's details are the same, else one block per
+ *  file ("File 2 of 4"); `fmt` = the date in the viewer's words (ctDateOf) */
+export function ctDetailsOf(m: CtMarkInfo, fmt: (at: string | undefined) => string = (at) => ctDateOf(at)): CtDetails {
+  const title = m.state === "done" ? CT_UI_COPY.markDone : m.state === "sending" ? CT_UI_COPY.markSending : CT_UI_COPY.markFailed;
+  const rowsOf = (x: CtStatusItemResult | null): CtDetailRow[] => {
+    if (!x?.state) return [{ label: CT_UI_COPY.rowState, value: CT_UI_COPY.notInCt }];
+    const rows: CtDetailRow[] = [{ label: CT_UI_COPY.rowModel, value: x.model || CT_UI_COPY.none }];
+    if (x.state === "done") rows.push({ label: CT_UI_COPY.rowBy, value: x.by || CT_UI_COPY.none }, { label: CT_UI_COPY.rowAt, value: fmt(x.at) || CT_UI_COPY.none });
+    else rows.push({ label: CT_UI_COPY.rowState, value: x.state === "failed" ? CT_UI_COPY.copyFailed : CT_UI_COPY.stillSending }, { label: CT_UI_COPY.rowBy, value: x.by || CT_UI_COPY.none });
+    return rows;
+  };
+  const all = m.items.map(rowsOf);
+  const same = all.every((r) => JSON.stringify(r) === JSON.stringify(all[0]));
+  const blocks: CtDetailBlock[] = same ? [{ head: null, rows: all[0] ?? [] }] : all.map((rows, i) => ({ head: CT_UI_COPY.fileNofM(i + 1, all.length), rows }));
+  const failed = m.items.filter((x): x is CtStatusItemResult => x?.state === "failed");
+  const raw = failed.map((x) => x.error?.trim()).find((e) => !!e) ?? null;
+  const known = raw && ERROR_CODES.includes(raw) ? CT_ERROR_WORDS[raw as CtError] : null;
+  return {
+    title,
+    files: same && m.items.length > 1 ? CT_UI_COPY.nFiles(m.items.length) : null,
+    blocks,
+    reason: failed.length ? (known ?? CT_UI_COPY.failedReason) : null,
+    reasonDetail: failed.length && raw && !known ? raw.slice(0, 160) : null,
+    retry: failed.length > 0,
+  };
+}

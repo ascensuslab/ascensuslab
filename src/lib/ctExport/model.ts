@@ -72,7 +72,10 @@ export type CtStatusItemResult = {
   fileId?: string;
   duplicate?: boolean;
   error?: string;
+  /** when the CT took it (an ISO string — the CT may answer a ms number) */
   at?: string;
+  /** CT3: who sent it (the CT's own words for the person, ≤ 120 chars) */
+  by?: string;
   reason?: "not_an_output";
 };
 
@@ -224,6 +227,17 @@ export function ctModelOnList(picked: string, models: readonly string[]): string
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const str = (v: unknown): string | undefined => (typeof v === "string" && v ? v : undefined);
 const STATES: readonly CtState[] = ["queued", "running", "done", "failed"];
+/** CT3: a time the CT answered — an ISO string (kept as written) or a ms number (→ ISO); anything else → undefined */
+export function ctAtOf(v: unknown): string | undefined {
+  if (typeof v === "number" && Number.isFinite(v) && v > 0) {
+    const d = new Date(v);
+    return Number.isNaN(d.getTime()) ? undefined : d.toISOString();
+  }
+  const s = typeof v === "string" ? v.trim() : "";
+  return s && s.length <= 40 && !Number.isNaN(Date.parse(s)) ? s : undefined;
+}
+/** CT3: who sent it — trimmed, ≤ 120 chars */
+const byOf = (v: unknown): string | undefined => (typeof v === "string" && v.trim() ? v.trim().slice(0, 120) : undefined);
 const stateOf = (v: unknown): CtState | undefined => (STATES.includes(v as CtState) ? (v as CtState) : undefined);
 /** a list of names from an answer (strings only, capped) */
 export const namesOf = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x.trim()).slice(0, 500) : []);
@@ -276,7 +290,8 @@ export function statusResultsOf(labIds: readonly string[], data: unknown): CtSta
       ...(str(it.fileId) ? { fileId: str(it.fileId) } : {}),
       ...(it.duplicate === true ? { duplicate: true } : {}),
       ...(str(it.error) ? { error: str(it.error)!.slice(0, 300) } : {}),
-      ...(str(it.at) ? { at: str(it.at) } : {}),
+      ...(ctAtOf(it.at) ? { at: ctAtOf(it.at) } : {}),
+      ...(byOf(it.by) ? { by: byOf(it.by) } : {}),
     };
   });
 }

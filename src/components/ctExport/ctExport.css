@@ -1,4 +1,4 @@
-/* CT2a (2026-12-05) — Send to Content Tracker: the dialogs' list, a tile's quiet mark, the set bar's / lightbox's button.
+/* CT2a (2026-12-05) / CT3 — Send to Content Tracker: the dialogs' list, a tile's quiet mark, the set bar's / lightbox's button.
    The dialog is Dialog.tsx's .rs-dialog; the list rows are the menus' (radius 5, 30 high, the current one --m-sel). */
 .ct-dialog{width:380px}
 .ct-dialog .row.ct-btns{flex-wrap:wrap}
@@ -8,17 +8,46 @@
   height:30px;flex:none;padding:0 10px;border-radius:var(--r-row,5px);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ct-row:hover,.ct-row:focus-visible{background:var(--m-sel);outline:none}
 
-/* a tile's mark — top-right, under the saved tag / the quick Save when the tile has one (Saved: every output does). In the CT: a 16 × 16 white square
-   with the tray-and-tick glyph; its words show on the tile's hover. On its way: "Sending…" (no spinner). */
-.ct-mark{position:absolute;z-index:3;top:7px;right:7px;height:16px;min-width:16px;box-sizing:border-box;padding:0 3px;border-radius:3px;
-  background:rgba(255,255,255,.94);color:#111;box-shadow:0 1px 3px rgba(0,0,0,.3);font-size:10px;font-weight:700;line-height:16px;white-space:nowrap;
-  display:flex;align-items:center;justify-content:center;gap:3px;pointer-events:auto}
+/* a tile's mark (CT3) — the Ascensus mark (shell/BrandMark) in a small dark chip, top-right, under the saved tag / the
+   quick Save when the tile has one. 18 high, radius 3 (a small tag, DESIGN.md), the agency's dark tile (#0f0f11) with a
+   white hairline ring and a shadow: it reads on a light picture and on a dark one, in light and dark mode alike.
+   "2/4" beside it when only some of a post's files are in; "Sending…" with the mark dimmed; a red dot when a copy failed.
+   It is a button: its details open under it (.ct-pop). */
+.ct-mark{appearance:none;border:0;margin:0;font:inherit;cursor:pointer;position:absolute;z-index:3;top:7px;right:7px;height:18px;min-width:18px;
+  box-sizing:border-box;padding:0 4px;border-radius:3px;background:rgba(15,15,17,.84);color:#fff;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.2),0 1px 3px rgba(0,0,0,.35);font-size:10px;font-weight:600;line-height:18px;white-space:nowrap;
+  display:flex;align-items:center;justify-content:center;gap:4px;pointer-events:auto;font-variant-numeric:tabular-nums}
+.ct-mark:hover{background:rgba(15,15,17,.94)}
+.ct-mark:focus-visible{outline:2px solid #fff;outline-offset:1px}
 .fd-svd~.ct-mark,.fd-qsave~.ct-mark{top:27px}
-.ct-mark svg{flex:none}
-.ct-mark .w{display:none}
-.ct-mark.sending .w{display:inline;color:rgba(0,0,0,.6)}
-@media (hover:hover){.fd-tile:hover .ct-mark .w,.ct-demo-tile:hover .ct-mark .w{display:inline}}
+.ct-mark .mk,.ct-mkbtn .mk{position:relative;display:inline-flex;flex:none}
+.ct-mark .mk svg{display:block}
+.ct-mark.sending .mk{opacity:.5}
+.ct-mark .w{color:rgba(255,255,255,.75);font-weight:500}
+.ct-mark .dot,.ct-mkbtn .dot{position:absolute;top:-3px;right:-4px;width:6px;height:6px;border-radius:50%;background:#e5484d;box-shadow:0 0 0 1.5px rgba(15,15,17,.9)}
 .ct-mark.inline{position:static}
+
+/* the mark's details — the popup glass (.hl-pop), radius 8, 260 wide; label / value rows */
+.ct-pop{width:260px;max-width:calc(100vw - 16px);box-sizing:border-box;padding:0;border-radius:8px;color:var(--m-ink);font-family:var(--font-ui);font-size:12.5px}
+.ct-pop-in{padding:12px}
+.ct-pop-h{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;line-height:18px}
+.ct-pop-mk{flex:none;width:20px;height:20px;border-radius:4px;background:#0f0f11;color:#fff;display:flex;align-items:center;justify-content:center;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.2)}
+.ct-pop-mk.sending svg{opacity:.5}
+.ct-pop-files{margin:6px 0 0 28px;color:var(--m-mute)}
+.ct-pop-b{margin-top:10px;padding-top:10px;box-shadow:inset 0 1px 0 var(--m-edge)}
+.ct-pop-b .hd{font-weight:600;margin-bottom:6px}
+.ct-pop-b dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}
+.ct-pop-b dt{color:var(--m-mute);white-space:nowrap}
+.ct-pop-b dd{margin:0;font-weight:500;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ct-pop-why{margin:10px 0 0;line-height:1.4}
+.ct-pop-why .x{display:block;margin-top:4px;color:var(--m-mute);font-size:11.5px;word-break:break-word}
+.ct-pop-retry{margin-top:10px}
+/* the lightbox's mark button: the quiet button with the mark in its small dark tile */
+.ct-mkbtn .mk{width:18px;height:18px;border-radius:3px;background:#0f0f11;color:#fff;align-items:center;justify-content:center;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.2)}
+.ct-mkbtn.sending .mk svg{opacity:.5}
+.ct-mkbtn .n{opacity:.6;font-variant-numeric:tabular-nums}
 
 /* the lightbox's top-row button (a quiet button: 28, radius 6, the ring) */
 .ct-lbbtn{appearance:none;border:0;margin:0;height:28px;padding:0 10px;border-radius:6px;background:transparent;color:inherit;font:inherit;font-size:12.5px;

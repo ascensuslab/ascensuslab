@@ -10,21 +10,22 @@
 import { useCallback, useMemo } from "react";
 import type { FeedItem } from "@/components/feed/feedItems";
 import { rowIdOf } from "@/components/feed/feedItems";
-import { ctMarkOf, ctRowMarkOf, fileIndexOf, labIdOfSend, type CtCharacter, type CtMarkState, type CtSendTarget } from "@/lib/ctExport/ui";
+import { ctMarkInfoOf, fileIndexOf, labIdOfSend, type CtCharacter, type CtSendTarget } from "@/lib/ctExport/ui";
+import type { CtTileMark } from "@/components/ctExport/CtMark";
 import { useCtGate, useCtStatus } from "@/components/ctExport/useCtStatus";
 import { useCtSend, type CtSend } from "@/components/ctExport/useCtSend";
 
 export type CtTiles = CtSend & {
   /** false → render nothing of the feature */
   connected: boolean;
-  /** tile key → its mark (absent = none) — FeedGrid's `ctMarks` */
-  marks: ReadonlyMap<string, CtMarkState>;
+  /** tile key → its mark (absent = none) — FeedGrid's `ctMarks` (CT3: the files' details + Try again) */
+  marks: ReadonlyMap<string, CtTileMark>;
   /** a tile (or a lightbox item keyed as its tile) → the one file it shows */
   targetOfTile: (key: string) => CtSendTarget | null;
   /** selected rows → every file each shows (a saved row's pointer is the whole row) */
   targetsOfRows: (rowIds: Iterable<string>) => CtSendTarget[];
-  /** the marks of a set of targets together: sending while any is, done when all are */
-  markOf: (targets: readonly CtSendTarget[]) => CtMarkState;
+  /** the mark of a set of targets together (CT3 ctMarkInfoOf: in the CT when any is, "2/4"; sending while any moves) */
+  markOf: (targets: readonly CtSendTarget[]) => CtTileMark | null;
 };
 
 export function useCtTiles({ tiles, filesOf, characterOf, characters }: {
@@ -47,14 +48,26 @@ export function useCtTiles({ tiles, filesOf, characterOf, characters }: {
   }, [gate.connected, tiles, filesOf, characterOf]);
   const list = useMemo(() => [...byKey.values()], [byKey]);
   const states = useCtStatus(list);
+  const s = useCtSend({ characters });
+  const { send } = s;
+  // CT3: a mark carries its files' details and the send again of the failed ones (the popover's Try again)
+  const markOfList = useCallback(
+    (targets: readonly CtSendTarget[]): CtTileMark | null => {
+      const info = ctMarkInfoOf(targets.map((t) => states.get(labIdOfSend(t))));
+      if (!info) return null;
+      const again = targets.filter((t) => info.failedIds.includes(labIdOfSend(t)));
+      return again.length ? { ...info, retry: () => void send(again) } : info;
+    },
+    [states, send],
+  );
   const marks = useMemo(() => {
-    const m = new Map<string, CtMarkState>();
+    const m = new Map<string, CtTileMark>();
     for (const [k, t] of byKey) {
-      const s = ctMarkOf(states.get(labIdOfSend(t)));
-      if (s) m.set(k, s);
+      const x = markOfList([t]);
+      if (x) m.set(k, x);
     }
     return m;
-  }, [byKey, states]);
+  }, [byKey, markOfList]);
   const targetOfTile = useCallback((key: string) => byKey.get(key) ?? null, [byKey]);
   const targetsOfRows = useCallback(
     (rowIds: Iterable<string>) => {
@@ -63,7 +76,6 @@ export function useCtTiles({ tiles, filesOf, characterOf, characters }: {
     },
     [list],
   );
-  const markOf = useCallback((targets: readonly CtSendTarget[]) => ctRowMarkOf(targets.map((t) => states.get(labIdOfSend(t)))), [states]);
-  const s = useCtSend({ characters });
+  const markOf = markOfList;
   return { ...s, ui: gate.connected ? s.ui : null, connected: gate.connected, marks, targetOfTile, targetsOfRows, markOf };
 }

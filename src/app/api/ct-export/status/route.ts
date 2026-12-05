@@ -8,7 +8,7 @@ import { badBody, requireCtUser } from "@/lib/ctExport/route";
 
 // CT1 (2026-12-05) — the Content Tracker's state of the account's outputs.
 //   POST { items: [{ generation_id, media_index }] (1–200) }
-//     → { items: [{ labId, ok, state?, model?, fileId?, duplicate?, error?, at?, reason? }] } (in order; no state = the CT
+//     → { items: [{ labId, ok, state?, model?, fileId?, duplicate?, error?, at?, by?, reason? }] } (in order; no state = the CT
 //       never saw it; not the account's output → reason "not_an_output") · the CRM down → 502 { error: "ct_unreachable" }
 // Session auth (owner or manager); 403 { error: "not_connected" } off the agency gate.
 

@@ -4,6 +4,7 @@
 //   (a) labId / filename / kind   (b) eligibility   (c) the character choice   (d) the model choice
 //   (e) the CRM's answers → the per-item result   (f) exportOutputs end to end   (g) status   (h) setCtModel
 //   (i) the bodies   (j) the gate   (k) CT2a: the dry check, the model question's character   (l) CT2a: the client's rules
+//   (m) CT3: who and when on the status, the Ascensus mark's state and "2/4", the popover's rows
 import {
   characterChoiceOf,
   ctModelOnList,
@@ -18,12 +19,13 @@ import {
   readModelBody,
   readStatusBody,
   statusResultsOf,
+  ctAtOf,
   type CtFolder,
   type CtOutputRow,
   type CtSaveRow,
 } from "@/lib/ctExport/model";
 import { ctCaller, CT_PATH } from "@/lib/ctExport/crm";
-import { chunksOf, ctMarkOf, ctRowMarkOf, errorOfAnswer, fileIndexOf, nameOfCharacter, rowTargetsOf, sentToastOf, settledToastsOf, sharedCharacterOf, triageOf, uniqueTargets, unsavedAskOf } from "@/lib/ctExport/ui";
+import { chunksOf, ctCountOf, ctDateOf, ctDetailsOf, ctMarkInfoOf, ctMarkOf, ctRowMarkOf, errorOfAnswer, fileIndexOf, nameOfCharacter, rowTargetsOf, sentToastOf, settledToastsOf, sharedCharacterOf, triageOf, uniqueTargets, unsavedAskOf } from "@/lib/ctExport/ui";
 import { ctAllowed, exportOutputs, setCtModel, statusOfOutputs, type CtCharacter, type CtDb } from "@/lib/ctExport/server";
 
 let fail = 0;
@@ -231,10 +233,10 @@ eq("g statusResultsOf", statusResultsOf([`${G1}:0`, `${G1}:1`], { ok: true, item
   { labId: `${G1}:1`, ok: true },
 ]);
 {
-  const crm = fakeCrm(() => ({ status: 200, data: { ok: true, items: { [`${G1}:1`]: { state: "failed", model: "Isa", error: "drive full", at: "t" } } } }));
+  const crm = fakeCrm(() => ({ status: 200, data: { ok: true, items: { [`${G1}:1`]: { state: "failed", model: "Isa", error: "drive full", at: "2026-12-05T10:42:00Z", by: " Daniel " } } } }));
   const r = await statusOfOutputs(memDb(), crm.call, ACC, [{ generation_id: G1, media_index: 1 }, { generation_id: G4, media_index: 0 }, { generation_id: G1, media_index: 9 }]);
   eq("g only the account's outputs are asked", crm.calls.map((c) => c.body), [{ action: "status", labIds: [`${G1}:1`] }]);
-  eq("g the answer, in order", r, { ok: true, items: [{ labId: `${G1}:1`, ok: true, state: "failed", model: "Isa", error: "drive full", at: "t" }, { labId: `${G4}:0`, ok: false, reason: "not_an_output" }, { labId: `${G1}:9`, ok: false, reason: "not_an_output" }] });
+  eq("g the answer, in order", r, { ok: true, items: [{ labId: `${G1}:1`, ok: true, state: "failed", model: "Isa", error: "drive full", at: "2026-12-05T10:42:00Z", by: "Daniel" }, { labId: `${G4}:0`, ok: false, reason: "not_an_output" }, { labId: `${G1}:9`, ok: false, reason: "not_an_output" }] });
   const down = await statusOfOutputs(memDb(), fakeCrm(() => "throw").call, ACC, [{ generation_id: G1, media_index: 0 }]);
   eq("g the CRM down → ct_unreachable", down, { ok: false, error: "ct_unreachable" });
 }
@@ -311,6 +313,40 @@ eq("l settled toasts", settledToastsOf([{ labId: L1, ok: true, state: "done", mo
 eq("l settled: one failed", settledToastsOf([{ labId: L2, ok: true, state: "failed" }]).failed?.title, "Content Tracker: couldn't copy the file");
 eq("l a refused call → its error", [errorOfAnswer(403, { error: "not_connected" }), errorOfAnswer(502, { error: "ct_unreachable" }), errorOfAnswer(0, null), errorOfAnswer(400, { error: "model_not_found" }), errorOfAnswer(400, { error: "x" }), errorOfAnswer(500, null)], ["ct_refused", "ct_unreachable", "ct_unreachable", "model_not_found", "bad_request", "ct_unreachable"]);
 eq("l a character's name", [nameOfCharacter(ISA, [isa]), nameOfCharacter(ANNA, [isa]), nameOfCharacter(null, [isa])], ["Isa", null, null]);
+
+// ── (m) CT3: who and when, the mark, its details ──
+{
+  const M0 = `${G1}:0`, M1 = `${G1}:1`, M2 = `${G1}:2`, M3 = `${G1}:3`;
+  const ms = Date.UTC(2026, 11, 5, 11, 42);
+  eq("m status carries by (trimmed, ≤ 120) and at (ISO kept, ms → ISO, junk dropped)", statusResultsOf([M0, M1, M2], { ok: true, items: {
+    [M0]: { state: "done", model: "Isa", by: "  Daniel Bartolic ", at: "2026-12-05T11:42:00Z" },
+    [M1]: { state: "done", model: "Isa", by: "x".repeat(200), at: ms },
+    [M2]: { state: "done", by: "   ", at: "yesterday" },
+  } }), [
+    { labId: M0, ok: true, state: "done", model: "Isa", at: "2026-12-05T11:42:00Z", by: "Daniel Bartolic" },
+    { labId: M1, ok: true, state: "done", model: "Isa", at: "2026-12-05T11:42:00.000Z", by: "x".repeat(120) },
+    { labId: M2, ok: true, state: "done" },
+  ]);
+  eq("m ctAtOf", [ctAtOf(ms), ctAtOf(" 2026-12-05T11:42:00Z "), ctAtOf(0), ctAtOf(NaN), ctAtOf("t"), ctAtOf(null)], ["2026-12-05T11:42:00.000Z", "2026-12-05T11:42:00Z", undefined, undefined, undefined, undefined]);
+  const d = (labId: string, x: object = {}) => ({ labId, ok: true, state: "done" as const, model: "Isa", by: "Daniel", at: "2026-12-05T11:42:00Z", ...x });
+  const info = (l: Parameters<typeof ctMarkInfoOf>[0]) => { const m = ctMarkInfoOf(l); return m && [m.state, m.inCt, m.total, m.failed, ctCountOf(m)]; };
+  eq("m the mark: one file in / moving / failed / never sent", [info([d(M0)]), info([d(M0, { state: "running" })]), info([d(M0, { state: "failed" })]), info([null]), info([])], [["done", 1, 1, 0, null], ["sending", 0, 1, 0, null], ["failed", 0, 1, 1, null], null, null]);
+  eq("m a post of 4: 2 in → the mark + 2/4; all in → no count; one moving → sending; 1 in + 1 failed → done with the dot", [
+    info([d(M0), d(M1), null, null]), info([d(M0), d(M1), d(M2), d(M3)]), info([d(M0), d(M1, { state: "queued" }), null, null]), info([d(M0), d(M1, { state: "failed" }), null, null]),
+  ], [["done", 2, 4, 0, "2/4"], ["done", 4, 4, 0, null], ["sending", 1, 4, 0, "1/4"], ["done", 1, 4, 1, "1/4"]]);
+  const fmt = (at: string | undefined) => ctDateOf(at, "en-GB", "UTC");
+  eq("m the date in the viewer's words (en-GB, UTC)", [fmt("2026-12-05T11:42:00Z"), fmt(undefined), fmt("nope")], ["5 Dec 2026, 11:42", "", ""]);
+  eq("m details: one file", ctDetailsOf(ctMarkInfoOf([d(M0)])!, fmt), { title: "In the Content Tracker", files: null, blocks: [{ head: null, rows: [{ label: "Model", value: "Isa" }, { label: "Added by", value: "Daniel" }, { label: "Added", value: "5 Dec 2026, 11:42" }] }], reason: null, reasonDetail: null, retry: false });
+  eq("m details: no by / no at → —", ctDetailsOf(ctMarkInfoOf([{ labId: M0, ok: true, state: "done" }])!, fmt).blocks[0].rows.map((r) => r.value), ["—", "—", "—"]);
+  eq("m details: 4 files, the same details (same minute) → one block + 4 files", (() => { const x = ctDetailsOf(ctMarkInfoOf([d(M0), d(M1, { at: "2026-12-05T11:42:30Z" }), d(M2), d(M3)])!, fmt); return [x.files, x.blocks.length, x.blocks[0].head]; })(), ["4 files", 1, null]);
+  eq("m details: they differ → one block per file", ctDetailsOf(ctMarkInfoOf([d(M0), d(M1, { by: "Adam" }), null, null])!, fmt).blocks.map((b) => [b.head, b.rows.map((r) => r.value).join(" · ")]), [
+    ["File 1 of 4", "Isa · Daniel · 5 Dec 2026, 11:42"], ["File 2 of 4", "Isa · Adam · 5 Dec 2026, 11:42"], ["File 3 of 4", "Not in the Content Tracker"], ["File 4 of 4", "Not in the Content Tracker"],
+  ]);
+  eq("m details: sending", (() => { const x = ctDetailsOf(ctMarkInfoOf([d(M0, { state: "queued", at: undefined })])!, fmt); return [x.title, x.blocks[0].rows]; })(), ["Sending to the Content Tracker…", [{ label: "Model", value: "Isa" }, { label: "Status", value: "Sending…" }, { label: "Added by", value: "Daniel" }]]);
+  eq("m details: failed — plain words, the CT's own words under them, Try again", (() => { const x = ctDetailsOf(ctMarkInfoOf([d(M0, { state: "failed", error: "drive full" })])!, fmt); return [x.title, x.reason, x.reasonDetail, x.retry]; })(), ["Couldn't copy to the Content Tracker", "The Content Tracker couldn't copy the file.", "drive full", true]);
+  eq("m details: failed with one of our codes → its words", ctDetailsOf(ctMarkInfoOf([d(M0, { state: "failed", error: "ct_unreachable" })])!, fmt).reason, "The Content Tracker didn't answer: try again.");
+  eq("m the mark's failed ids (Try again sends these)", ctMarkInfoOf([d(M0), d(M1, { state: "failed" }), null])?.failedIds, [M1]);
+}
 
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");
 process.exit(fail ? 1 : 0);
