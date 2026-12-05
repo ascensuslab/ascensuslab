@@ -1685,9 +1685,9 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   // the wiring: the pin after the answer, the migration file
   const store = readFileSync("src/lib/saved/store.ts", "utf8");
   const sql = readFileSync("supabase/2026-12-05-saved-picture-file.sql", "utf8");
-  check("(s) the wiring: dbSaved.pin runs after the answer (soon → next/server after()); saveItems pins the new picture pointers only; the migration is idempotent, NOT APPLIED, the one nullable jsonb column", [
+  check("(s) the wiring: dbSaved.pin runs after the answer (soon → next/server after()); saveItems pins the new picture pointers only; the migration is idempotent, APPLIED, the one nullable jsonb column", [
     /soon\(\(\) => pinPictures\(/.test(store), /const pins = fresh\.filter\(\(t\) => t\.index >= 0/.test(store),
-    sql.startsWith("-- FOR DANIEL TO REVIEW AND RUN"), /NOT APPLIED/.test(sql), /alter table public\.saved_items add column if not exists file jsonb;/.test(sql), !/not null/i.test(sql.split("\n").filter((l) => !l.startsWith("--")).join("\n")),
+    sql.startsWith("-- FOR DANIEL TO REVIEW AND RUN"), /^-- APPLIED 2026-12-05 /m.test(sql), /alter table public\.saved_items add column if not exists file jsonb;/.test(sql), !/not null/i.test(sql.split("\n").filter((l) => !l.startsWith("--")).join("\n")),
   ], [true, true, true, true, true, true]);
 }
 
