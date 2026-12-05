@@ -19,6 +19,8 @@ const eslintConfig = defineConfig([
     "archive/**",
     // Trigger.dev CLI output (`trigger.dev dev` / `deploy` write bundled builds here; gitignored).
     ".trigger/**",
+    // Vendored byte for byte (the agency CRM's photo editor + its emoji module, LE1): never edited, never linted.
+    "public/vendor/**",
   ]),
 ]);
 

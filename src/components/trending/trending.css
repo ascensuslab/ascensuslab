@@ -217,6 +217,11 @@
 .tr-under .dt{font-size:12px;color:var(--m-mute);font-variant-numeric:tabular-nums}
 .tr-under .ok{width:16px;height:16px;flex:none;border-radius:3px;background:var(--m-btn);color:var(--m-on-btn);display:flex;align-items:center;justify-content:center}
 .tr-under .sp{flex:1}
+/* the engagement line (play views · heart likes · bubble comments): small, mute, tabular — under the handle, or beside a library's date */
+.tr-under .st{display:flex;align-items:center;gap:9px;min-width:0;overflow:hidden;white-space:nowrap;font-size:11.5px;color:var(--m-mute);font-variant-numeric:tabular-nums;padding-top:1px}
+.tr-under .row .st{padding-top:0}
+.tr-under .st .s{display:inline-flex;align-items:center;gap:3px;flex:none}
+.tr-under .st svg{flex:none;opacity:.85}
 .tr-under .ic{appearance:none;width:24px;height:24px;flex:none;padding:0;border:0;border-radius:5px;background:transparent;display:flex;align-items:center;
   justify-content:center;color:var(--m-mute);cursor:pointer}
 .tr-under .ic:hover{background:var(--m-glass-2)}
@@ -374,6 +379,7 @@
   .tr-grid.phone .tr-under .cap2{font-size:13px;line-height:1.35}
   .tr-grid.phone .tr-under .row{padding-top:0}
   .tr-grid.phone .tr-under .dt{font-size:12.5px}
+  .tr-grid.phone .tr-under .st{font-size:12px}
   .tr-grid.phone .tr-under .ic{width:36px;height:36px}
   .tr-empty{padding:24px 12px}
   /* profiles 1-up (§8 "Profiles": padding 14px 12px; avatar 48, handle 15, name 13, stats 13, For, Open library 44) */
@@ -440,4 +446,104 @@
   .tr-strips.phone .tr-strip{grid-auto-flow:column;grid-auto-columns:43%;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none}
   .tr-strips.phone .tr-strip::-webkit-scrollbar{display:none}
   .tr-strips.phone .tr-strip>.tr-cell{scroll-snap-align:start}
+}
+
+/* ── The OFM tile preview (`?tile=ofm`, 2026-12-05 — Adam: "like OFM Pro's"): everything on the 9:16 media, no line under
+   it. Dark translucent rounded badges (black .45, white 600), the date top-left, the actions + the select box top-right,
+   views · likes · comments stacked bottom-right, ↗ multiplier + network @handle bottom-left, the sound line under them.
+   Sizes follow the tile's width (a container): 14 px from 190 px, 15 from 240, 12.5 under 160. Radius --r-ctl (the kit's,
+   not a pill). ── */
+.tr-cell.ofm{position:relative;container-type:inline-size}
+.tr-cell.ofm .tr-tile{border-radius:var(--r-thumb)}
+.tr-cell.ofm .tr-shade.t{height:64px;background:linear-gradient(to bottom,rgba(0,0,0,.4),transparent)}
+.tr-cell.ofm .tr-shade.b{height:46%;background:linear-gradient(to top,rgba(0,0,0,.55),transparent)}
+.tr-o-tl,.tr-o-b{position:absolute;z-index:3;pointer-events:none;display:flex;flex-direction:column;min-width:0}
+.tr-o-tl{left:7px;top:7px;right:7px;align-items:flex-start;gap:4px}
+.tr-o-b{left:7px;right:7px;bottom:7px;gap:6px}
+.tr-o-row{display:flex;align-items:flex-end;gap:6px;min-width:0}
+.tr-o-l{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+.tr-o-r{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:4px;pointer-events:auto}
+.tr-o-p{box-sizing:border-box;height:26px;max-width:100%;padding:0 8px;border-radius:var(--r-ctl);background:rgba(0,0,0,.45);
+  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);color:#fff;font-size:14px;font-weight:600;line-height:1;
+  font-variant-numeric:tabular-nums;white-space:nowrap;display:inline-flex;align-items:center;gap:5px;pointer-events:auto}
+.tr-o-p svg{flex:none}
+.tr-o-p.sm{height:22px;padding:0 7px;font-size:12px;gap:4px}
+.tr-o-p.sm .rg{font-weight:600;opacity:.9;letter-spacing:.02em}
+.tr-o-p.sm .bm{display:inline-flex;margin-left:2px}
+/* TB1 (2026-12-05 — Adam: « too big »): the ↗ / ↘ badge is a .tr-o-p like the views / likes / comments — same height, size,
+   weight, padding, radius, its icon 14 like theirs; `.big` only names it. TU1: a multiplier below 1 reads ↘ (`.down`).
+   TB2 (2026-12-05 — Adam): its colour is its tier, read on the raw multiplier (viralTier) — one forest green and one
+   bordeaux, more opaque the further from 1; normal keeps the stats' glass; the text and arrow white (.tr-o-p's #fff) */
+.tr-o-p.big.v-viral{background:rgba(21,128,61,1)}
+.tr-o-p.big.v-trending{background:rgba(21,128,61,.75)}
+.tr-o-p.big.v-good{background:rgba(21,128,61,.45)}
+.tr-o-p.big.v-normal{background:rgba(0,0,0,.45)}
+.tr-o-p.big.v-weak{background:rgba(153,27,27,.55)}
+.tr-o-p.big.v-poor{background:rgba(153,27,27,1)}
+.tr-o-p.hd{min-width:0}
+.tr-o-p.hd .nm{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.tr-o-snd{display:flex;align-items:center;gap:5px;min-width:0;font-size:12px;font-weight:600;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.6);white-space:nowrap}
+.tr-o-snd svg{flex:none;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
+.tr-o-snd .nm{min-width:0;overflow:hidden;text-overflow:ellipsis}
+/* the top-left stack: the chip, Done / Queued and Saved's tag in its flow (not their usual corners) */
+.tr-grid .tr-cell.ofm .tr-o-tl .tr-ch,.tr-grid .tr-cell.ofm .tr-o-tl .tr-mark,.tr-grid .tr-cell.ofm .tr-o-tl .tr-sv{position:static;max-width:100%}
+/* the select box: top-right, after the actions */
+.tr-grid .tr-cell.ofm .tr-chk{left:auto;right:7px;top:7px}
+@media (hover:hover){.tr-cell.ofm:hover .tr-tile>.tr-chk.hov{opacity:1}}
+/* the actions: real buttons beside the media's (the cell's own layer), 24 high, the badges' black */
+.tr-o-acts{position:absolute;z-index:5;top:5px;right:5px;display:flex;gap:3px}
+.tr-o-acts.pk{right:31px}
+.tr-o-ic{appearance:none;width:24px;height:24px;box-sizing:border-box;padding:0;border:0;border-radius:var(--r-icon);background:rgba(0,0,0,.45);
+  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.tr-o-ic:hover{background:rgba(0,0,0,.7)}
+.tr-o-ic:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+/* the date pill keeps clear of the actions: the region code goes first, then « 1 day ago » shortens to « 1 d » */
+.tr-o-p.sm{max-width:calc(100cqw - 112px);overflow:hidden}
+.tr-o-p.sm .ag2{display:none}
+@container (max-width:259px){.tr-o-p.sm .rg{display:none}}
+@container (max-width:209px){.tr-o-p.sm .ag{display:none}.tr-o-p.sm .ag2{display:inline}}
+@container (min-width:240px){.tr-o-p{height:28px;font-size:15px}.tr-o-snd{font-size:12.5px}}
+@container (max-width:189px){.tr-o-p{height:23px;padding:0 6px;font-size:12.5px;gap:4px}.tr-o-p.sm{height:20px;font-size:11px}
+  .tr-o-snd{font-size:11px}}
+@container (max-width:159px){.tr-o-p{height:21px;font-size:11.5px}
+  .tr-o-ic{width:20px;height:20px}.tr-o-acts{gap:2px}.tr-o-acts.pk{right:29px}.tr-o-p.sm{max-width:calc(100cqw - 90px);padding:0 5px}}
+@media (max-width:700px){
+  .tr-o-ic{width:28px;height:28px}
+  .tr-o-acts.pk{right:5px}
+}
+/* MX1b: on the OFM tile the use badge (✦ n) leaves the bottom-right numbers for the top-right, under the actions (5 + 24 + 4;
+   the phone's 28 high → 38); the top-left stack (chip, Done / Queued, Saved's tag) keeps clear of it */
+.tr-cell.ofm .og-wrap .og-uses{top:33px;right:5px;bottom:auto}
+.tr-cell.ofm .og-wrap:has(>.og-uses) .tr-o-tl{right:50px}
+@media (max-width:700px){.tr-cell.ofm .og-wrap .og-uses{top:38px}}
+
+/* ── The mix preview (`?tile=mix`, MX1 2026-12-05 — Adam: EN1's tile with OF1's numbers): EN1's tile as it is (region +
+   who added it top-left, the length top-right, the network glyph bottom-left, the @handle + Open original under the
+   media), no numbers line under it. OF1's badges (.tr-o-p, sized by the tile's width — the cell is the container):
+   views · likes · comments stacked bottom-right, above Done / Queued; the ↗ badge top-left under the region row, our
+   character's chip under it (alone — no region row — the stack takes the corner and steps aside for the select box). ── */
+.tr-cell.mix{position:relative;container-type:inline-size}
+.tr-x-tl,.tr-x-br{position:absolute;z-index:3;pointer-events:none;display:flex;flex-direction:column;gap:4px;min-width:0}
+.tr-x-tl{left:6px;right:6px;top:30px;align-items:flex-start}
+.tr-x-tl.solo{top:7px}
+.tr-x-br{right:7px;bottom:7px;align-items:flex-end}
+.tr-grid .tr-cell.mix .tr-x-tl .tr-ch,.tr-grid .tr-cell.mix .tr-x-br .tr-mark{position:static}
+.tr-grid .tr-cell.mix .tr-x-tl .tr-ch{max-width:100%}
+/* Saved's who-saved tag (bottom-left) keeps clear of the stacked numbers */
+.tr-cell.mix .tr-sv,.tr-cell.mix .tr-sv.m{max-width:calc(100% - 110px)}
+.tr-cell.sel .tr-x-tl.solo{left:34px}
+@media (hover:hover){.tr-tile:hover>.tr-chk.hov~.tr-x-tl.solo{left:34px}}
+.tr-tile:focus-visible>.tr-chk.hov~.tr-x-tl.solo{left:34px}
+/* MX1b (2026-12-05 — Adam saw « ✦ 2 » over « 💬 68 »): OG1's use badge (the page's button beside the media, .og-wrap >
+   .og-uses) takes the bottom-right corner and the numbers + Done / Queued column moves up above it (7 + the badge's 24 +
+   4): one right-aligned column — views, likes, comments, Done / Queued, ✦ n — never over each other */
+.tr-cell.mix .og-wrap .og-uses{right:7px;bottom:7px}
+.tr-cell.mix .og-wrap:has(>.og-uses) .tr-x-br{bottom:35px}
+@media (max-width:700px){
+  .tr-grid.phone .tr-x-tl{left:5px;right:5px;top:32px}
+  .tr-grid.phone .tr-x-tl.solo{top:6px}
+  .tr-grid.phone .tr-x-br{right:6px;bottom:6px}
+  .tr-grid.phone .tr-cell.sel .tr-x-tl.solo{left:36px}
+  .tr-grid.phone .tr-cell.mix .og-wrap .og-uses{right:6px;bottom:6px}
+  .tr-grid.phone .tr-cell.mix .og-wrap:has(>.og-uses) .tr-x-br{bottom:34px}
 }

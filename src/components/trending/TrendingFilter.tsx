@@ -4,11 +4,25 @@
 // (their menus are the shared AnchoredPop popover, portalled to <body>: a popup never sits inside an element with its own
 // blur) and the count. Sound and Select live elsewhere (shell/ViewTools.tsx; the hover box / hold enters Select mode).
 // The phone: the filter is a tall sheet (top 56); Type, Region, Status, Network as segmented controls; Character as
-// avatar chips; Tags and Added by as chips; the header shows the live count. Controls apply at once.
+// avatar chips; Tags, Added by and Sort as chips; the header shows the live count. Controls apply at once.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import AnchoredPop from "@/components/ui/AnchoredPop";
-import { PLATFORM_NAME, PLATFORM_PATH, regionFlag, TR_COPY, type OurCharacter, type Platform } from "@/components/trending/trendingModel";
+import {
+  PLATFORM_NAME,
+  PLATFORM_PATH,
+  regionFlag,
+  DEFAULT_SORT,
+  SORT_ORDER,
+  SORT_WORD,
+  TR_COPY,
+  WINDOW_ORDER,
+  WINDOW_WORD,
+  type OurCharacter,
+  type Platform,
+  type TrSort,
+  type TrWindow,
+} from "@/components/trending/trendingModel";
 
 export type SegOpt = { key: string; label?: string; icon?: string; count?: number | null; aria?: string; /** a region's flag emoji, after the label */ flag?: string };
 
@@ -82,9 +96,9 @@ export function Drop({ label, avatar, chosen, title, control, children }: {
 }
 
 /** a menu row (30 high, the ✓ at the end when on) */
-export function MenuRow({ on, avatar, label, onPick, data }: { on: boolean; avatar?: string | null; label: string; onPick: () => void; data?: string }) {
+export function MenuRow({ on, avatar, label, onPick, data, title }: { on: boolean; avatar?: string | null; label: string; onPick: () => void; data?: string; title?: string }) {
   return (
-    <button type="button" role="menuitemcheckbox" aria-checked={on} className={on ? "on" : undefined} data-row={data} onClick={onPick}>
+    <button type="button" role="menuitemcheckbox" aria-checked={on} className={on ? "on" : undefined} data-row={data} title={title} onClick={onPick}>
       {avatar !== undefined && <Av src={avatar} cls="av" />}
       <span className="l">{label}</span>
       <span className="ok">{on && <Glyph d={TICK} size={12} sw={2.6} />}</span>
@@ -201,4 +215,66 @@ export function Chips({ opts, on, onPick, filled = false, data }: { opts: readon
       ))}
     </div>
   );
+}
+
+/** a Sort's own tooltip: Trending's one short line (TB3 — the same while it falls back to views per hour); the others none */
+const sortTipOf = (k: TrSort): string | undefined => (k === "trending" ? TR_COPY.sortTrendingTip : undefined);
+
+/** the Sort dropdown (Newest · Trending · Most views · Most likes — the agency CRM's numbers; a reel
+ *  without the number goes last); on = anything but the default (Trending — TB4) */
+export function SortDrop({ value, onPick }: { value: TrSort; onPick: (s: TrSort) => void }) {
+  return (
+    <Drop label={SORT_WORD[value]} chosen={value !== DEFAULT_SORT} title={sortTipOf(value) ?? TR_COPY.sortTip} control="sort">
+      {(close) => (
+        <>
+          {SORT_ORDER.map((k) => (
+            <MenuRow
+              key={k}
+              on={k === value}
+              label={SORT_WORD[k]}
+              data={k}
+              title={sortTipOf(k)}
+              onPick={() => {
+                onPick(k);
+                close();
+              }}
+            />
+          ))}
+        </>
+      )}
+    </Drop>
+  );
+}
+/** the phone sheet's Sort: one chip each, Newest filled when chosen */
+export function SortChips({ value, onPick }: { value: TrSort; onPick: (s: TrSort) => void }) {
+  return <Chips filled data="sort" opts={SORT_ORDER.map((k) => ({ key: k, label: SORT_WORD[k] }))} on={(k) => k === value} onPick={(k) => onPick(k as TrSort)} />;
+}
+
+/** the posted-date window (Past day · Past week · Past month · All time — the network's posting date, else the day it was
+ *  added); on = anything but All time */
+export function WindowDrop({ value, onPick }: { value: TrWindow; onPick: (w: TrWindow) => void }) {
+  return (
+    <Drop label={WINDOW_WORD[value]} chosen={value !== "all"} title={TR_COPY.windowTip} control="window">
+      {(close) => (
+        <>
+          {WINDOW_ORDER.map((k) => (
+            <MenuRow
+              key={k}
+              on={k === value}
+              label={WINDOW_WORD[k]}
+              data={k}
+              onPick={() => {
+                onPick(k);
+                close();
+              }}
+            />
+          ))}
+        </>
+      )}
+    </Drop>
+  );
+}
+/** the phone sheet's window: one chip each */
+export function WindowChips({ value, onPick }: { value: TrWindow; onPick: (w: TrWindow) => void }) {
+  return <Chips filled data="window" opts={WINDOW_ORDER.map((k) => ({ key: k, label: WINDOW_WORD[k] }))} on={(k) => k === value} onPick={(k) => onPick(k as TrWindow)} />;
 }

@@ -14,6 +14,7 @@ import Lightbox from "@/components/lightbox/Lightbox";
 import type { LbDownload, LbItem, LbVariant } from "@/components/lightbox/lightboxModel";
 import type { LbSaved } from "@/components/saved/SaveRows";
 import "@/components/lightbox/lightbox.css";
+import "@/components/videoEditor/retouch.css"; // the lightbox's video retouch (LE2)
 // the Lightbox can show Save to… (its picker): styled on every page that opens compare
 import "@/components/saved/saved.css";
 

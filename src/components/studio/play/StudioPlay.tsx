@@ -1090,6 +1090,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       outItems = toolItems({
         no,
         tool: name,
+        made: !isBrowserTool(shown.tool),
         url: frame?.url ?? drawn?.url ?? (tv?.status === "done" && shown.tool !== "neon" ? tv.url : null),
         madeWith: k ? `${name} · ${IMAGE_TOOL_SPEC[k].models.find((m) => m.id === tv?.input?.model)?.name ?? IMAGE_TOOL_SPEC[k].models[0].name}` : name,
         from: frame

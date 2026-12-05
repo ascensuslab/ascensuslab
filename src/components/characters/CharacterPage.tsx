@@ -79,6 +79,9 @@ import { SLOT_COPY, ambientPicture, filledSlots, pageMeta, placeFiles, slotAsset
 import { errText, imageSize, isMigrationError } from "./characterUi";
 import { useAgencyVoices } from "./useAgencyVoices";
 import VoiceTile from "./VoiceTile";
+import RealVoicePanel from "@/components/voice/RealVoicePanel";
+import { orbFamiliesOf } from "@/components/voice/orbFamilies";
+import { useVoiceGate } from "@/components/voice/useRealVoice";
 import CharacterFolder from "@/components/library/CharacterFolder";
 import type { LibraryPreload } from "@/components/library/LibraryBody";
 import { useCharacterStats, useMadeWith } from "./useCharacterData";
@@ -743,7 +746,7 @@ export default function CharacterPage({ id }: { id: string }) {
 
       <HerLook key={c.id} c={c} phone={phone} onSaved={settle} />
 
-      <VoiceSection voices={myVoices} phone={phone} />
+      <VoiceSection voices={myVoices} phone={phone} rv={{ characterId: c.id, name: c.name, allVoiceIds: agencyVoices.voices.map((v) => v.voice_id) }} />
 
       <MadeWith c={c} characters={all ?? []} jobs={made.jobs} count={st ? st.videos : null} shape={shape} size={size} phone={phone} more={made} />
     </div>
@@ -816,8 +819,19 @@ export function LibrarySection({ c, phone, onChange, preload, open, dropping }: 
 /** The Voice section: with the agency's voices for her names, one tile per voice — the name, its note (when the agency
  *  gave one) — under "Voice from the agency…". Each tile a VoiceTile — the waveform, ◯▶ and the time, Download · Open
  *  (one <audio preload="none"> per tile — nothing loads until it is played; only for a sample on the agency's media host
- *  or our storage — else the bars and a play button that is off). Without: the empty tile. */
-export function VoiceSection({ voices, phone }: { voices: readonly AgencyVoice[]; phone: boolean }) {
+ *  or our storage — else the bars and a play button that is off). Without: the empty tile.
+ *  RV1b (2026-12-05, docs/VOICE.md "The UI"): with `rv` and a login on the RV gate (useVoiceGate: GET /api/voice/places
+ *  answers 200, else 404 → nothing changes), each tile wears its voice's orb and "Make her say" (RealVoicePanel) follows
+ *  her tiles. The orb families are assigned over the agency's whole listing (orbFamilies.ts). */
+export function VoiceSection({ voices, phone, rv }: {
+  voices: readonly AgencyVoice[];
+  phone: boolean;
+  rv?: { characterId: string; name: string; allVoiceIds: readonly string[] };
+}) {
+  const gate = useVoiceGate(!!rv && voices.length > 0);
+  const on = !!rv && !!gate?.allowed && voices.length > 0;
+  const idsKey = rv ? rv.allVoiceIds.join("|") : "";
+  const families = useMemo(() => (on && rv ? orbFamiliesOf([...rv.allVoiceIds, ...voices.map((v) => v.voice_id)]) : {}), [on, idsKey, voices]); // eslint-disable-line react-hooks/exhaustive-deps -- idsKey stands for the listing
   return (
     <section className="ch-sec ch-voice">
       <div className="ch-sech">
@@ -827,7 +841,7 @@ export function VoiceSection({ voices, phone }: { voices: readonly AgencyVoice[]
       {voices.length ? (
         <div className="ch-voicetiles">
           {voices.map((v) => (
-            <VoiceTile key={`${v.model}|${v.voice_id}`} voice={v} phone={phone} />
+            <VoiceTile key={`${v.model}|${v.voice_id}`} voice={v} phone={phone} orb={on ? { family: families[v.voice_id] } : undefined} />
           ))}
         </div>
       ) : (
@@ -839,6 +853,7 @@ export function VoiceSection({ voices, phone }: { voices: readonly AgencyVoice[]
           {CH_COPY.voiceAdd}
         </div>
       )}
+      {on && rv && gate && <RealVoicePanel key={rv.characterId} characterId={rv.characterId} name={rv.name} voices={voices} families={families} places={gate.places} />}
     </section>
   );
 }

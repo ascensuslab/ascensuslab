@@ -16,8 +16,12 @@
 //     picture's sheet: Info rows, then Replace · Move to Extras · Download original · Copy id · Remove picture. Replace,
 //     Move to Extras and Remove call the page's handlers, each closing the sheet first (Replace opens the picker in the
 //     same tap and hands over the file).
+//   - Edit (LE1 → LE2, LightboxEditors.tsx; Lightbox.tsx owns the mode): a top-bar pencil on a picture / video we can
+//     fetch → the retouch screen (`retouch`, LightboxEditors' PhoneRetouch: the top bar Cancel · Undo · Redo · Before ·
+//     Download · Save, the stage, the Retouch sheet under it) in place of this one; the line after a save ("Saved as a
+//     new picture · Open") floats over the media.
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
 import { followVolume } from "@/lib/ui/volume";
 import VideoStill from "@/components/ui/VideoStill";
@@ -36,6 +40,8 @@ import { OPEN_COPY } from "@/components/studio/fromRow";
 import { CS_COPY } from "@/components/trending/copy/copyModel";
 import { SaveToRow, SavedInRows, type LbSaved } from "@/components/saved/SaveRows";
 import { isUuid } from "@/lib/saved/model";
+import { EditGlyph } from "@/components/lightbox/LightboxEditors";
+import { EDIT_COPY, type EditKind } from "@/lib/editedMediaModel";
 
 const Svg = ({ size, d, sw = 1.8, fill }: { size: number; d: string; sw?: number; fill?: boolean }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill={fill ? "currentColor" : "none"} stroke={fill ? "none" : "currentColor"} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -119,7 +125,7 @@ function RefStage({ item, url, cut }: { item: LbItem; url: string; cut: boolean 
   );
 }
 
-export default function PhoneLightbox({ items, index, onOpen, variant = "feed", infoOpen = false, onDownload, compare = false, onCompare, raw = false, onRaw, startAt = 0, making, sheet = false, onSheet, saved, saveCharacter = null, original = false, onOriginal, rootRef, carousel = null, onCarousel }: {
+export default function PhoneLightbox({ items, index, onOpen, variant = "feed", infoOpen = false, onDownload, compare = false, onCompare, raw = false, onRaw, startAt = 0, making, sheet = false, onSheet, saved, saveCharacter = null, original = false, onOriginal, rootRef, edit, editDone = null, retouch = null, carousel = null, onCarousel }: {
   items: readonly LbItem[];
   index: number;
   onOpen: (key: string | null) => void;
@@ -153,6 +159,12 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
   onOriginal?: (original: boolean) => void;
   /** the dialog's root, for Lightbox.tsx's focus (into the dialog on open, Tab kept inside) */
   rootRef?: (el: HTMLElement | null) => void;
+  /** Edit (LE1): the item can be edited — the pencil opens the editor (Lightbox.tsx's); absent = no pencil */
+  edit?: { kind: EditKind; onEdit: () => void };
+  /** the line after a save, over the media (Lightbox.tsx's EditDone); null = none */
+  editDone?: ReactNode;
+  /** LE2: retouching — the retouch screen drawn in place of this one (Lightbox.tsx's PhoneRetouch); null = not retouching */
+  retouch?: ReactNode;
   /** OC1: the picture Open in Carousel hands over (lightboxModel carouselPhotoOf); null = no row */
   carousel?: string | null;
   /** the page takes it itself (Lightbox.tsx onCarousel); absent = a link */
@@ -174,6 +186,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
     strip.current?.querySelector(".plb-th.on")?.scrollIntoView({ block: "nearest", inline: "center" });
   }, [index]);
   if (!item) return null;
+  if (retouch) return <>{retouch}</>;
   const rf = item.reference ?? null;
   const info = infoOn && !rf;
   const stage = refStageOf(item, original);
@@ -236,6 +249,13 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
             </span>
           </button>
         )}
+        {edit && (
+          <button type="button" className="plb-44" aria-label={edit.kind === "image" ? EDIT_COPY.tipPhoto : EDIT_COPY.tipVideo} onClick={edit.onEdit} data-edit>
+            <span className="v">
+              <EditGlyph size={19} />
+            </span>
+          </button>
+        )}
         {/* the action bar (an item with an original) carries Details itself; the strip's ⓘ would be the same control twice */}
         {!source && <button type="button" className={`plb-44${infoOn ? " on" : ""}`} aria-label={LB_COPY.details} aria-pressed={infoOn} onClick={() => setInfo((o) => !o)}>
           <span className="v">
@@ -257,6 +277,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
         ) : (
           <Stage key={item.key} item={view} startAt={startAt} />
         )}
+        {editDone}
       </div>
       {trend && !mk && item.caption && (
         <div className="plb-cap">

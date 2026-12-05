@@ -91,6 +91,10 @@ export type LbItem = {
    *  the output loops, the original starts over with it (the new video is the reel's first seconds). Needs an original
    *  (compareSourceOf); absent = Side by side only on the viewer's c. */
   pair?: true;
+  /** LE4: made in Ascensus Lab — an output of a Lab run (a `generations` row: a workflow, the Playground, the Studio, an
+   *  earlier edit; a Studio try's made step). Only these get Edit (Adam, 12-05: "uniquement le contenu que nous créons sur
+   *  Ascensus Lab"). Absent = not offered: a Trending post or its copy, a reference, a picture sent, a frame, a drawing. */
+  generated?: true;
 };
 
 /** the phone (i) sheet's actions on a reference, each the page's handler bound to that picture; absent = not offered

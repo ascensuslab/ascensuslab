@@ -1496,7 +1496,7 @@ export const stageHasTwo = (v: StageView): boolean => v.kind === "running" || v.
  *  side compares them) and the original on its own; keys "out" / "orig" */
 export function stageLightboxItemsOf(o: { run: StageRun | null; clip: { url: string; poster: string | null; seconds: number } | null; name: string }): {
   key: "out" | "orig"; url: string; video: true; ar: number; ratio: string; id: string; name: string; seconds: number;
-  sources: { label: string; meta: string; thumb: string | null; video: boolean; url: string }[]; info: { label: string; value: string }[]; file: { type: string; bytes: null }; thumb: string; poster?: string;
+  sources: { label: string; meta: string; thumb: string | null; video: boolean; url: string }[]; info: { label: string; value: string }[]; file: { type: string; bytes: null }; thumb: string; poster?: string; generated?: true;
 }[] {
   const out: ReturnType<typeof stageLightboxItemsOf> = [];
   const clip = o.run?.clip ?? o.clip;
@@ -1507,7 +1507,7 @@ export function stageLightboxItemsOf(o: { run: StageRun | null; clip: { url: str
     out.push({
       key: "out", url: o.run.video, video: true, ar: 9 / 16, ratio: "9:16", id: runShortId(o.run.runId), name: `${o.name || o.run.characterName}${rm ? ` · ${rm.label}` : ""}`,
       seconds: o.run.seconds, sources: clipSrc, info: [{ label: "Run", value: runShortId(o.run.runId) }, { label: "Resolution", value: classicText(o.run.resolution, "video") }],
-      file: { type: ext(o.run.video), bytes: null }, thumb: o.run.video,
+      file: { type: ext(o.run.video), bytes: null }, thumb: o.run.video, generated: true, // LE4: the run's video → Edit
     });
   }
   if (clip) {

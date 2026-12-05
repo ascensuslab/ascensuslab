@@ -25,5 +25,8 @@ archive/local/
 # Trigger.dev
 .trigger
 
+# RealVoice's local store (RV1a, docs/VOICE.md: VOICE_STORE=local — the preview's MP3s, history, ambience takes)
+/.voice-store/
+
 # saved-workflow copies made by scripts/export-saved-workflows.mts
 /exports/

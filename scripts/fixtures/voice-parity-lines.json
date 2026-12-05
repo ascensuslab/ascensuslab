@@ -1,0 +1,25 @@
+{
+  "note": "Blind A/B parity test CRM vs Lab (2026-12-05). spoken:false, preset voice_note (smartphone + place, level medium), fixed place, forced engine, ElevenLabs default sliders.",
+  "lines": [
+    { "n": 1, "creator": "Anna", "voiceId": "I2mIHFDI5fi98qw3FUUg", "voiceName": "Anna Lush", "engine": "eleven_v3", "lang": "en", "place": "bed-night",
+      "text": "[sighs] Okay so… I'm literally in bed right now, like, half asleep, and I just kept thinking about you. [giggles] Is that weird?" },
+    { "n": 2, "creator": "Anna", "voiceId": "I2mIHFDI5fi98qw3FUUg", "voiceName": "Anna Lush", "engine": "eleven_v3", "lang": "en", "place": "car",
+      "text": "Heyyy, I'm in the car, um, stuck in traffic. [laughs] So you get me all to yourself for like ten minutes, okay?" },
+    { "n": 3, "creator": "Anna", "voiceId": "I2mIHFDI5fi98qw3FUUg", "voiceName": "Anna Lush", "engine": "eleven_v3", "lang": "en", "place": "street-day",
+      "text": "[excited] Okay, I'm walking home and the sun is SO nice today… I mean, I kinda wish you were here, you know?" },
+    { "n": 4, "creator": "Anna", "voiceId": "I2mIHFDI5fi98qw3FUUg", "voiceName": "Anna Lush", "engine": "eleven_v3", "lang": "en", "place": "kitchen",
+      "text": "[playfully] I'm trying to cook, but honestly? I keep burning everything. [laughs] You'd have to come save me, babe." },
+    { "n": 5, "creator": "Aria", "voiceId": "XlHDwyzsCODU3TfhB5es", "voiceName": "USA - Midwestern, Bright and Light", "engine": "eleven_v4", "lang": "en", "place": "bathroom",
+      "text": "[whispers] Okay, I'm hiding in the bathroom 'cause my roommate's home… [giggles] but I really wanted to say hi." },
+    { "n": 6, "creator": "Aria", "voiceId": "XlHDwyzsCODU3TfhB5es", "voiceName": "USA - Midwestern, Bright and Light", "engine": "eleven_v4", "lang": "en", "place": "couch",
+      "text": "So I'm just on the couch, like, doing nothing, and I'm bored outta my mind. [teasing] Entertain me a little?" },
+    { "n": 7, "creator": "Aria", "voiceId": "XlHDwyzsCODU3TfhB5es", "voiceName": "USA - Midwestern, Bright and Light", "engine": "eleven_v4", "lang": "en", "place": "cafe-restaurant",
+      "text": "Hey you! [softly] I'm at this little café waiting for my friend, and, um… I thought of you. That's all, I swear." },
+    { "n": 8, "creator": "Valentine", "voiceId": "yujMaIcpe2elnrWAqtAa", "voiceName": "Valentine v2", "engine": "eleven_v3", "lang": "fr", "place": "getting-ready",
+      "text": "[playfully] Bon, j'suis en train de me préparer, genre, j'ai essayé trois tenues… [laughs] Tu choisirais laquelle, toi ?" },
+    { "n": 9, "creator": "Valentine", "voiceId": "yujMaIcpe2elnrWAqtAa", "voiceName": "Valentine v2", "engine": "eleven_v3", "lang": "fr", "place": "bus",
+      "text": "[sighs] J'suis dans le bus, y'a trop de monde… du coup j'te parle tout doucement. [whispers] Tu m'as manqué, tu sais." },
+    { "n": 10, "creator": "Valentine", "voiceId": "yujMaIcpe2elnrWAqtAa", "voiceName": "Valentine v2", "engine": "eleven_v3", "lang": "fr", "place": "park",
+      "text": "Coucou ! [happy] J'suis au parc, il fait trop beau… enfin, j'aurais bien aimé que tu sois là, tu vois ?" }
+  ]
+}

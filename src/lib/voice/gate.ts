@@ -1,0 +1,27 @@
+// RV1a (2026-12-05, docs/VOICE.md): the RV gate — PURE (scripts/voice-golden.mts). RealVoice is a preview: only the
+// accounts named in the server env RV_PREVIEW_EMAILS (comma list, case-insensitive) reach it; everyone else gets the
+// same 404 as a route that does not exist. Client accounts (`@clients.ascensuslab.com`, HUB_CLIENT_EMAIL_DOMAIN, and the
+// brand's client domain) never see agency voices, listed or not. Removed at the release.
+import { HUB_CLIENT_EMAIL_DOMAIN, isClientEmail } from "@/lib/trending/hubAuto";
+
+/** The emails of RV_PREVIEW_EMAILS, trimmed and lowercased (blanks dropped). */
+export function previewEmails(raw: string | null | undefined): Set<string> {
+  return new Set(
+    String(raw ?? "")
+      .split(",")
+      .map((e) => e.trim().toLowerCase())
+      .filter(Boolean),
+  );
+}
+
+/** The client sign-in domains: the Hub's and the brand's (NEXT_PUBLIC_CLIENT_EMAIL_DOMAIN, when set). */
+export function clientDomains(brandClientDomain?: string | null): string[] {
+  return [HUB_CLIENT_EMAIL_DOMAIN, ...(brandClientDomain ? [brandClientDomain] : [])];
+}
+
+/** True when this email may use RealVoice: listed in RV_PREVIEW_EMAILS and not a client account. */
+export function rvAllowed(email: string | null | undefined, rawList: string | null | undefined, domains: readonly string[] = [HUB_CLIENT_EMAIL_DOMAIN]): boolean {
+  const e = (email ?? "").trim().toLowerCase();
+  if (!e || isClientEmail(e, domains)) return false;
+  return previewEmails(rawList).has(e);
+}

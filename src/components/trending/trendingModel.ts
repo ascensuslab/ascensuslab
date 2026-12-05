@@ -14,7 +14,7 @@
 import { runShortId } from "@/lib/displayIds";
 import { savedOnDate, TEAM_COPY } from "@/lib/team";
 import { keysOfItem } from "@/lib/trending/marks";
-import type { AccountType, AccountTypeProfile, TrendingCopy, TrendingItem, TrendingProfile, TrendingRef } from "@/lib/trending/types";
+import type { AccountType, AccountTypeProfile, TrendingCopy, TrendingItem, TrendingProfile, TrendingRef, TrendingStats } from "@/lib/trending/types";
 import type { LbItem, LbRow } from "@/components/lightbox/lightboxModel";
 import { SAVED_COPY, pictureRef } from "@/lib/saved/model";
 import { HUB_NO_CONNECTION, isHubNoConnection } from "@/lib/trending/hubCalls";
@@ -111,6 +111,46 @@ export const TR_COPY = {
     `${STATUS_WORD[status]} for ${character ?? "all characters"} · ${TR_COPY.count(n, type)}`,
   /** the library's: "All · Elena/Valentine · 6" */
   libSummary: (status: TrStatus, character: string | null, n: number) => `${STATUS_WORD[status]} · ${character ?? "All characters"} · ${n.toLocaleString("en-US")}`,
+  // the engagement (the agency CRM's numbers — TrendingStats) and the Sort
+  sort: "Sort",
+  sortTip: "Sort · reels without the number go last",
+  sortNewest: "Newest",
+  sortViews: "Most views",
+  sortLikes: "Most likes",
+  sortTrending: "Trending",
+  /** the Trending sort's hint (TB3 — Adam: short, one line); the same while it falls back to views per hour */
+  sortTrendingTip: "Hottest reels first",
+  // the posted-date window (stats.posted_at, else the day it was added)
+  window: "Posted",
+  windowTip: "Posted within · the network's posting date, else the day it was added",
+  windowDay: "Past day",
+  windowWeek: "Past week",
+  windowMonth: "Past month",
+  windowAll: "All time",
+  // the OFM tile preview (?tile=ofm)
+  postedTip: (day: string) => `Posted ${day}`,
+  addedTip: (day: string) => `Added ${day}`,
+  sound: "Sound",
+  mute: "Mute",
+  unmute: "Unmute",
+  statViews: "Views",
+  statLikes: "Likes",
+  statComments: "Comments",
+  statShares: "Shares",
+  statSaves: "Saves",
+  statEngagement: "Engagement",
+  statFollowers: "Followers",
+  statPerFollower: "Views ÷ followers",
+  statPosted: "Posted",
+  /** the tile's line's tooltip: "12,345 views · 1,234 likes · 56 comments" (the known ones) */
+  statsTip: (s: { views: number | null; likes: number | null; comments: number | null }) =>
+    [
+      s.views !== null ? `${s.views.toLocaleString("en-US")} views` : "",
+      s.likes !== null ? `${s.likes.toLocaleString("en-US")} likes` : "",
+      s.comments !== null ? `${s.comments.toLocaleString("en-US")} comments` : "",
+    ]
+      .filter(Boolean)
+      .join(" · "),
   // not drawn (the Feed's empty words)
   nothing: "Nothing here",
   reload: "Reload",
@@ -333,8 +373,10 @@ export type ReelRow = {
   recreated: Recreated;
   /** our marks on it (any of its keys) */
   mine: MarkLite[];
-  /** views when the feed carries them (it does not today — the lightbox then leaves the row out) */
+  /** views: the CRM's `stats.views`, else a legacy `views` on the item; null = not known (the lightbox leaves the row out) */
   views: number | null;
+  /** the agency CRM's engagement numbers (TrendingStats, `views` folded in as above); null = none known */
+  stats?: TrendingStats | null;
   /** one slide of a carousel as its own row (slideRowsOf): the post's id, the slide's 0-based index, the post's count */
   slideOf?: { post: string; index: number; of: number };
 };
@@ -352,18 +394,72 @@ export function slideRowsOf(rows: readonly ReelRow[]): ReelRow[] {
 /** a slide row's lightbox key — the walk's `<id>` / `<id>#<index>` (0-based, lbItemOf); any other row its own id */
 export const lbKeyOfRow = (r: ReelRow): string => (r.slideOf ? (r.slideOf.index ? `${r.slideOf.post}#${r.slideOf.index}` : r.slideOf.post) : r.item.id);
 
+const NO_STATS: TrendingStats = { views: null, likes: null, comments: null, shares: null, saves: null, followers: null, posted_at: null, engagement_rate: null, measured_at: null };
+/** an item's engagement: its `stats` (the CRM's), the legacy top-level `views` filling a missing views; null = nothing
+ *  known. The engagement rate is the CRM's, else (likes + comments + shares + saves) / views when all are known. */
+export function statsOfItem(item: Pick<TrendingItem, "stats">): TrendingStats | null {
+  const v = (item as { views?: unknown }).views;
+  const legacy = typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null;
+  const s = item.stats ?? null;
+  if (!s && legacy === null) return null;
+  const base: TrendingStats = s ?? NO_STATS;
+  const views = base.views ?? legacy;
+  const parts = [base.likes, base.comments, base.shares, base.saves];
+  const rate =
+    base.engagement_rate ??
+    (views !== null && views > 0 && parts.every((x) => x !== null) ? Math.round((parts.reduce<number>((a, x) => a + (x ?? 0), 0) / views) * 10_000) / 10_000 : null);
+  return { ...base, views, engagement_rate: rate };
+}
+/** "4.2%" (a fraction → a percent, one decimal; two under 1 %) */
+export const percentOf = (rate: number): string => `${(rate * 100).toFixed(rate < 0.01 ? 2 : 1)}%`;
+/** views ÷ followers: "2.4×" (one decimal under 10, none past it); null when either is unknown or 0 */
+export function perFollowerOf(s: Pick<TrendingStats, "views" | "followers"> | null): string | null {
+  if (!s || s.views === null || !s.followers) return null;
+  const r = s.views / s.followers;
+  return `${r < 10 ? r.toFixed(1) : Math.round(r).toLocaleString("en-US")}×`;
+}
+/** "3 Dec 2026" (UTC); "" when the date does not parse */
+export function dayOf(iso: string | null | undefined): string {
+  const t = iso ? Date.parse(iso) : NaN;
+  if (!Number.isFinite(t)) return "";
+  return new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+}
+/** the lightbox's engagement rows, in order — a number not known is left out */
+export function statRowsOf(s: TrendingStats | null): LbRow[] {
+  if (!s) return [];
+  const rows: LbRow[] = [];
+  const count = (label: string, n: number | null) => {
+    if (n !== null) rows.push({ label, value: countShort(n) });
+  };
+  count(TR_COPY.statViews, s.views);
+  count(TR_COPY.statLikes, s.likes);
+  count(TR_COPY.statComments, s.comments);
+  count(TR_COPY.statShares, s.shares);
+  count(TR_COPY.statSaves, s.saves);
+  if (s.engagement_rate !== null) rows.push({ label: TR_COPY.statEngagement, value: percentOf(s.engagement_rate) });
+  count(TR_COPY.statFollowers, s.followers);
+  const pf = perFollowerOf(s);
+  if (pf) rows.push({ label: TR_COPY.statPerFollower, value: pf });
+  const posted = dayOf(s.posted_at);
+  if (posted) rows.push({ label: TR_COPY.statPosted, value: posted });
+  return rows;
+}
+/** a row's engagement as known: its stats, else its bare views */
+const rowStats = (r: Pick<ReelRow, "views" | "stats">): TrendingStats | null => r.stats ?? (r.views !== null ? { ...NO_STATS, views: r.views } : null);
+
 export function reelRowsOf(items: readonly TrendingItem[], chars: readonly OurCharacter[], profiles: readonly TrendingProfile[] | null, marks: readonly MarkLite[]): ReelRow[] {
   const index = agencyIndex(chars);
   const pi = profileIndex(profiles);
   const mi = marksIndex(marks);
   return items.map((item) => {
-    const v = (item as { views?: unknown }).views;
+    const st = statsOfItem(item);
     return {
       item,
       character: characterOfReel(item, index, pi),
       recreated: recreatedOf(item, mi, index),
       mine: keysOfItem(item).flatMap((k) => mi.get(k) ?? []),
-      views: typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null,
+      views: st?.views ?? null,
+      stats: st,
     };
   });
 }
@@ -425,7 +521,7 @@ export function lbItemOf(r: ReelRow, tagName: (slug: string) => string = (s) => 
   const info: LbRow[] = [
     { label: "Platform", value: pf ? PLATFORM_NAME[pf] : r.item.network, ...(pf ? { glyph: PLATFORM_PATH[pf] } : {}) },
     ...(r.item.country ? [{ label: TR_COPY.region, value: `${regionName(r.item.country)} ${regionFlag(r.item.country)}`.trim() }] : []),
-    ...(r.views !== null ? [{ label: "Views", value: countShort(r.views) }] : []),
+    ...statRowsOf(rowStats(r)),
     { label: "Status", value: statusOf(r) },
     ...(r.item.tags.length ? [{ label: TR_COPY.tags, value: r.item.tags.map((t) => `#${tagName(t).replace(/^#/, "")}`).join(" ") }] : []),
   ];
@@ -508,7 +604,95 @@ export type ReelTile = {
   aria: string;
   /** how many of the user's Saved folders hold it (0 = none — no bookmark) */
   saved: number;
+  /** the engagement line under the tile (play · heart · bubble glyphs, compact numbers — a number not known is left
+   *  out); null = none known */
+  stats: { views: string | null; likes: string | null; comments: string | null; tip: string } | null;
+  /** the OFM tile preview's facts (`?tile=ofm` — the page draws them only then) */
+  ofm: OfmTile;
 };
+/** The OFM tile preview (2026-12-05, Adam: "like OFM Pro's"): what it overlays on the media besides `stats`.
+ *  `posted` = postedAtOf (ISO — the view says "1 day ago" against its clock), `postedReal` = the network's date (else
+ *  the day it was added); `multiplier` = "661x" from the CRM's `stats.viral_multiplier` (null = not sent — no ↗ pill);
+ *  `engagement` = "9.4%" (the rate, not drawn on the tile since TB3); `sound` = the CRM's `stats.sound`;
+ *  `duration` = "0:05" (a reel's length). `down` (TU1): the multiplier is below 1 — the badge reads ↘ in red (absent
+ *  otherwise). */
+export type OfmTile = {
+  posted: string | null;
+  postedReal: boolean;
+  multiplier: string | null;
+  multiplierTip: string;
+  down?: true;
+  /** TB2: the badge's colour tier, from the raw multiplier (absent when there is no multiplier) */
+  tier?: ViralTier;
+  engagement: string | null;
+  sound: string | null;
+  duration: string | null;
+};
+/** TB2 (2026-12-05 — Adam): the ↗ / ↘ badge's colour, six tiers read on the RAW multiplier (never the rounded text):
+ *  ≥ 10 viral · ≥ 3 trending · ≥ 1.5 good · ≥ 0.7 normal · ≥ 0.3 weak · below poor (green rising, dark glass, red rising) */
+export type ViralTier = "viral" | "trending" | "good" | "normal" | "weak" | "poor";
+export const VIRAL_TIER_NAME: Record<ViralTier, string> = { viral: "Viral", trending: "Trending", good: "Good", normal: "Normal", weak: "Weak", poor: "Poor" };
+/** TB3 (Adam: the badge's hover too long): the badge's whole tooltip — the tier and a few words, no formula */
+export const VIRAL_TIER_TIP: Record<ViralTier, string> = {
+  viral: "Viral · top performer",
+  trending: "Trending · well above usual",
+  good: "Good · above usual",
+  normal: "Normal · usual level",
+  weak: "Weak · below usual",
+  poor: "Poor · far below usual",
+};
+export function viralTier(m: number): ViralTier {
+  if (Number.isNaN(m)) return "normal";
+  if (m >= 10) return "viral";
+  if (m >= 3) return "trending";
+  if (m >= 1.5) return "good";
+  if (m >= 0.7) return "normal";
+  if (m >= 0.3) return "weak";
+  return "poor";
+}
+/** "661x" · "2.4x" · "12x" · "1.2Kx" · "0.4x" · "0.04x" (two decimals below 0.1 — TU1) */
+export function multiplierText(m: number): string {
+  if (!Number.isFinite(m) || m < 0) return "";
+  if (m >= 1_000) return `${countShort(m)}x`;
+  if (m < 0.1) return `${(m > 0 ? Math.max(0.01, Math.round(m * 100) / 100) : 0).toString()}x`;
+  // below 1 never reads "1x" (0.96 → 0.9x): the ↘ badge must not contradict its number
+  if (m < 1) return `${Math.min(0.9, Math.round(m * 10) / 10).toString()}x`;
+  return m < 10 ? `${(Math.round(m * 10) / 10).toString()}x` : `${Math.round(m)}x`;
+}
+/** "just now" · "5 min ago" · "1 hour ago" · "3 hours ago" · "1 day ago" · "2 weeks ago" · "4 months ago" · "1 year ago"; "" when the date does not parse */
+export function agoOf(iso: string | null | undefined, now: number): string {
+  const t = iso ? Date.parse(iso) : NaN;
+  if (!Number.isFinite(t)) return "";
+  const d = Math.max(0, now - t);
+  const n = (k: number, w: string) => `${k} ${w}${k === 1 ? "" : "s"} ago`;
+  if (d < 60_000) return "just now";
+  if (d < 3_600_000) return `${Math.floor(d / 60_000)} min ago`;
+  if (d < 86_400_000) return n(Math.floor(d / 3_600_000), "hour");
+  if (d < 14 * 86_400_000) return n(Math.floor(d / 86_400_000), "day");
+  if (d < 60 * 86_400_000) return n(Math.floor(d / (7 * 86_400_000)), "week");
+  if (d < 365 * 86_400_000) return n(Math.floor(d / (30 * 86_400_000)), "month");
+  return n(Math.floor(d / (365 * 86_400_000)), "year");
+}
+export function ofmTileOf(r: Pick<ReelRow, "item" | "stats" | "views" | "slideOf">): OfmTile {
+  const st = rowStats(r);
+  const mult = multiplierOfRow(r);
+  const m = r.item.media[0];
+  const sec = m?.duration_seconds;
+  const posted = postedAtOf(r);
+  const mx = mult !== null ? multiplierText(mult) : null;
+  const down = !!mx && mult !== null && mult < 1;
+  return {
+    posted: Number.isFinite(Date.parse(posted)) ? posted : null,
+    postedReal: !!r.stats?.posted_at,
+    multiplier: mx || null,
+    multiplierTip: mx && mult !== null ? VIRAL_TIER_TIP[viralTier(mult)] : "",
+    ...(down ? { down: true as const } : {}),
+    ...(mx && mult !== null ? { tier: viralTier(mult) } : {}),
+    engagement: st?.engagement_rate != null ? percentOf(st.engagement_rate) : null,
+    sound: r.stats?.sound ?? null,
+    duration: r.item.type !== "carousel" && !r.slideOf && typeof sec === "number" && sec > 0 ? clock(sec) : null,
+  };
+}
 /** `slide` = a picture saved by itself (the Saved tab — 0-based): its corner reads its place, `{slide + 1}/{N}` (the
 *  page draws media[slide] on the tile) */
 export function tileOf(r: ReelRow, c: OurCharacter | null, chars: readonly OurCharacter[], opts: { phone?: boolean; library?: boolean; slide?: number | null } = {}): ReelTile {
@@ -534,7 +718,16 @@ export function tileOf(r: ReelRow, c: OurCharacter | null, chars: readonly OurCh
     date: dateOf(r.item.created_at),
     aria: TR_COPY.openTile(handle),
     saved: Math.max(0, Math.floor(r.item.saved ?? 0)),
+    stats: tileStatsOf(rowStats(r)),
+    ofm: ofmTileOf(r),
   };
+}
+
+/** the tile's engagement line: views, likes, comments (compact); null when none of the three is known */
+export function tileStatsOf(s: TrendingStats | null): ReelTile["stats"] {
+  if (!s || (s.views === null && s.likes === null && s.comments === null)) return null;
+  const c = (n: number | null) => (n === null ? null : countShort(n));
+  return { views: c(s.views), likes: c(s.likes), comments: c(s.comments), tip: TR_COPY.statsTip(s) };
 }
 
 /** the grid's columns (6 by default; − / + step through 9 · 8 · 7 · 6 · 5 · 4) */
@@ -548,6 +741,41 @@ export type TrStatus = "todo" | "done" | "all";
 const STATUS_WORD: Record<TrStatus, string> = { todo: "To do", done: "Done", all: "All" };
 export const STATUS_ORDER: readonly TrStatus[] = ["todo", "done", "all"];
 
+/** the Sort: Newest · Trending (the default since TB4 — never in the URL) · Most views · Most likes (`sort=newest|views|likes`).
+ *  Trending (TB3) = trendingScore — the CRM's `stats.viral_multiplier` nudged by the reel's engagement against the
+ *  list's median — high to low; while no loaded reel carries a multiplier, views per hour since posting (sortRows'
+ *  `velocity`). TB3 removed Underperforming (TU1) and Best engagement: an old `sort=underperforming|engagement` reads
+ *  as Trending. */
+export type TrSort = "newest" | "trending" | "views" | "likes";
+export const SORT_ORDER: readonly TrSort[] = ["newest", "trending", "views", "likes"];
+export const SORT_WORD: Record<TrSort, string> = {
+  newest: TR_COPY.sortNewest,
+  trending: TR_COPY.sortTrending,
+  views: TR_COPY.sortViews,
+  likes: TR_COPY.sortLikes,
+};
+/** TB4 (2026-12-05 — Adam): Trending is the default Sort (the feed and a library) — never in the URL; Newest is
+ *  `sort=newest`. An absent `sort` (in the URL or in the filters) = this default. */
+export const DEFAULT_SORT: TrSort = "trending";
+/** the URL's `sort`: the removed sorts (TB3) fall back to Trending; anything else unknown → none (the default, Trending) */
+export const sortParam = (v: string | null): TrSort | null =>
+  v === "newest" || v === "trending" || v === "views" || v === "likes" ? v : v === "underperforming" || v === "engagement" ? "trending" : null;
+
+/** the posted-date window: Past day · Past week · Past month · All time (the default — never in the URL; `window=day|week|month`) */
+export type TrWindow = "day" | "week" | "month" | "all";
+export const WINDOW_ORDER: readonly TrWindow[] = ["day", "week", "month", "all"];
+export const WINDOW_WORD: Record<TrWindow, string> = { day: TR_COPY.windowDay, week: TR_COPY.windowWeek, month: TR_COPY.windowMonth, all: TR_COPY.windowAll };
+const WINDOW_MS: Record<Exclude<TrWindow, "all">, number> = { day: 86_400_000, week: 7 * 86_400_000, month: 30 * 86_400_000 };
+const windowParam = (v: string | null): TrWindow | null => (v === "day" || v === "week" || v === "month" ? v : null);
+/** when the reel went up: the network's posting date (stats.posted_at), else the day it was added (created_at) */
+export const postedAtOf = (r: Pick<ReelRow, "item" | "stats">): string => r.stats?.posted_at ?? r.item.created_at;
+/** the reel was posted within the window (All = always; a date that does not parse stays in) */
+export function inWindow(r: Pick<ReelRow, "item" | "stats">, w: TrWindow | undefined, now: number = Date.now()): boolean {
+  if (!w || w === "all") return true;
+  const t = Date.parse(postedAtOf(r));
+  return !Number.isFinite(t) || now - t <= WINDOW_MS[w];
+}
+
 export type TrFilters = {
   type: TrType;
   /** a region code; null = All */
@@ -560,13 +788,18 @@ export type TrFilters = {
   character: string | null;
   /** an added_by id, `profile:@x`, or ADDED_PROFILES (any followed profile — the phone's chip); null = anyone */
   addedBy: string | null;
+  /** the order; absent = DEFAULT_SORT (Trending — TB4) */
+  sort?: TrSort;
+  /** the posted-date window; absent = All time */
+  win?: TrWindow;
 };
 export const TR_DEFAULTS: TrFilters = { type: "reel", country: null, status: "todo", network: null, tags: [], character: null, addedBy: null };
 /** the phone's "Followed profiles" chip: any trend a followed profile added (not drawn as a URL value — `added_by=profile`) */
 export const ADDED_PROFILES = "profile";
 
 export type LibKind = "reels" | "posts" | "highlights";
-export type LibFilters = { kind: LibKind; status: TrStatus; character: string | null };
+/** `sort`: absent = Newest */
+export type LibFilters = { kind: LibKind; status: TrStatus; character: string | null; sort?: TrSort; win?: TrWindow };
 /** `accountType`: a profile in that account type (its stored `account_types`) — `account_type=<id>` */
 export type ProfFilters = { network: Platform | null; country: string | null; character: string | null; accountType?: string | null };
 /** Account types: `country` (US | FR …), `model` (an agency model name — the URL keeps the agency's spelling), `q` (the
@@ -583,6 +816,10 @@ export type TrUrl = {
   types: TypeFilters;
   /** the URL named the character (an id or "all"); else the page's default (the last used) */
   characterGiven: boolean;
+  /** `tile=ofm`: the OFM-style tile preview (the numbers overlaid on the media) — only in the URL, present only when on */
+  ofm?: true;
+  /** `tile=mix`: EN1's tile with OF1's numbers and ↗ on the media (MX1) — only in the URL, present only when on */
+  mix?: true;
 };
 
 const HANDLE = /^[A-Za-z0-9._-]{1,64}$/;
@@ -605,6 +842,8 @@ export function readTrUrl(sp: URLSearchParams, lastCharacter: string | null = nu
   const character = ch === "all" ? null : ID.test(ch) ? ch : lastCharacter;
   const tags = [...new Set(sp.getAll("tag").map((t) => t.trim().replace(/^#/, "").slice(0, 80)).filter(Boolean))];
   const added = (sp.get("added_by") ?? "").trim().slice(0, 120);
+  const sort = sortParam(sp.get("sort"));
+  const win = windowParam(sp.get("window"));
   const tr: TrFilters = {
     // ?type=carousel and ?type=carousels both read as Carousels
     type: /^carousels?$/.test(sp.get("type") ?? "") ? "carousel" : "reel",
@@ -614,9 +853,17 @@ export function readTrUrl(sp: URLSearchParams, lastCharacter: string | null = nu
     tags,
     character,
     addedBy: added && added !== "all" ? added : null,
+    ...(sort ? { sort } : {}),
+    ...(win ? { win } : {}),
   };
   const kind = sp.get("kind");
-  const lib: LibFilters = { kind: kind === "posts" || kind === "highlights" ? kind : "reels", status: statusOfParam(sp.get("status"), "all"), character };
+  const lib: LibFilters = {
+    kind: kind === "posts" || kind === "highlights" ? kind : "reels",
+    status: statusOfParam(sp.get("status"), "all"),
+    character,
+    ...(sort ? { sort } : {}),
+    ...(win ? { win } : {}),
+  };
   const at = (sp.get("account_type") ?? "").trim();
   const prof: ProfFilters = {
     network: view === "profiles" ? platformParam(sp.get("network")) : null,
@@ -634,7 +881,8 @@ export function readTrUrl(sp: URLSearchParams, lastCharacter: string | null = nu
     // `type` is Trending's Reels / Carousels too — only an id here (a uuid never reads as "carousels")
     type: view === "types" && ID.test(type) && !/^carousels?$/.test(type) ? type.toLowerCase() : null,
   };
-  return { view, profile, tr, lib, prof, types, characterGiven };
+  const flag = tileFlagOf(sp);
+  return { view, profile, tr, lib, prof, types, characterGiven, ...(flag === "ofm" ? { ofm: true as const } : flag === "mix" ? { mix: true as const } : {}) };
 }
 
 /** Trending's filters → the query string (defaults left out; the character always named once chosen — "all" or the id) */
@@ -647,6 +895,8 @@ export function trSearch(f: TrFilters): string {
   for (const t of f.tags) sp.append("tag", t);
   sp.set("character", f.character ?? "all");
   if (f.addedBy) sp.set("added_by", f.addedBy);
+  if (f.sort && f.sort !== DEFAULT_SORT) sp.set("sort", f.sort);
+  if (f.win && f.win !== "all") sp.set("window", f.win);
   return sp.toString();
 }
 /** Profiles' filters → "view=profiles&…" */
@@ -674,6 +924,25 @@ export function libSearch(p: { handle: string; network?: string }, f: LibFilters
   if (f.kind !== "reels") sp.set("kind", f.kind);
   if (f.status !== "all") sp.set("status", f.status);
   sp.set("character", f.character ?? "all");
+  if (f.sort && f.sort !== DEFAULT_SORT) sp.set("sort", f.sort);
+  if (f.win && f.win !== "all") sp.set("window", f.win);
+  return sp.toString();
+}
+
+/** the tile previews' URL flag — `tile=ofm` (OF1: everything on the media) or `tile=mix` (MX1: EN1's tile with OF1's
+ *  numbers on the media) — kept only in the URL */
+export const OFM_TILE_PARAM = "tile";
+export type TileFlag = "ofm" | "mix";
+export function tileFlagOf(sp: URLSearchParams): TileFlag | null {
+  const v = sp.get(OFM_TILE_PARAM);
+  return v === "ofm" || v === "mix" ? v : null;
+}
+export const isOfmTile = (sp: URLSearchParams): boolean => tileFlagOf(sp) === "ofm";
+/** a query string with the preview's flag kept (the pages' own writers drop what they do not know); `true` = ofm */
+export function withOfmTile(qs: string, on: boolean | TileFlag | null): string {
+  if (!on) return qs;
+  const sp = new URLSearchParams(qs);
+  sp.set(OFM_TILE_PARAM, on === true ? "ofm" : on);
   return sp.toString();
 }
 
@@ -724,14 +993,80 @@ export function passes(r: ReelRow, f: TrFilters, c: OurCharacter | null, skip?: 
     (!f.network || platformOf(it.network) === f.network) &&
     (!f.tags.length || it.tags.some((t) => f.tags.includes(t))) &&
     (!f.addedBy || addedMatches(it, f.addedBy)) &&
+    inWindow(r, f.win) &&
     (skip === "status" || f.status === "all" || statusOfRow(r, c) === f.status)
   );
 }
 
 const newest = (a: ReelRow, b: ReelRow) => Date.parse(b.item.created_at) - Date.parse(a.item.created_at) || a.item.id.localeCompare(b.item.id);
 
-/** what the filters leave, newest first (the feed carries no views, so there is no Sort) */
-export const filterRows = (rows: readonly ReelRow[], f: TrFilters, c: OurCharacter | null): ReelRow[] => rows.filter((r) => passes(r, f, c)).sort(newest);
+/** the CRM's trend multiplier (views ÷ the author's median views); null = not sent */
+export const multiplierOfRow = (r: Pick<ReelRow, "stats">): number | null => {
+  const m = r.stats?.viral_multiplier;
+  return typeof m === "number" && Number.isFinite(m) ? m : null;
+};
+/** whether the Trending sort must fall back to views per hour: no row carries the CRM's multiplier yet */
+export const trendingFallback = (rows: readonly Pick<ReelRow, "stats">[]): boolean => !rows.some((r) => multiplierOfRow(r) !== null);
+/** views per hour since posting (postedAtOf; at least one hour); null without views or a date */
+export function velocityOf(r: Pick<ReelRow, "item" | "stats" | "views">, now: number = Date.now()): number | null {
+  const v = rowStats(r)?.views ?? null;
+  const t = Date.parse(postedAtOf(r));
+  if (v === null || !Number.isFinite(t)) return null;
+  return v / Math.max(1, (now - t) / 3_600_000);
+}
+/** a row's engagement ratio ((likes + comments + shares + saves) ÷ views — statsOfItem's); null = not known */
+export const engagementOfRow = (r: Pick<ReelRow, "stats" | "views">): number | null => {
+  const e = rowStats(r)?.engagement_rate;
+  return typeof e === "number" && Number.isFinite(e) ? e : null;
+};
+/** the median engagement ratio of the rows that have one; null when none does */
+export function medianEngagement(rows: readonly Pick<ReelRow, "stats" | "views">[]): number | null {
+  const xs = rows.map(engagementOfRow).filter((e): e is number => e !== null).sort((a, b) => a - b);
+  if (!xs.length) return null;
+  const h = xs.length >> 1;
+  return xs.length % 2 ? xs[h] : (xs[h - 1] + xs[h]) / 2;
+}
+/** TB3 (2026-12-05 — Adam): the Trending sort's score = m × clamp(√(e ÷ E), 0.7, 1.3) — m the raw multiplier (views ÷
+ *  the account's median views), e the reel's engagement ratio, E the median of the list being sorted; e or E missing
+ *  or 0 → m untouched. The badge still shows m. */
+export function trendingScore(m: number, e: number | null | undefined, E: number | null | undefined): number {
+  if (typeof e !== "number" || typeof E !== "number" || !(e > 0) || !(E > 0) || !Number.isFinite(e) || !Number.isFinite(E)) return m;
+  return m * Math.min(1.3, Math.max(0.7, Math.sqrt(e / E)));
+}
+/** the number a Sort ranks by (null = not known — such rows go last, newest first among them) */
+const sortValue = (r: ReelRow, s: TrSort, o: SortOpts): number | null => {
+  const st = rowStats(r);
+  if (s === "trending") {
+    if (o.velocity) return velocityOf(r, o.now);
+    const m = multiplierOfRow(r);
+    return m === null ? null : trendingScore(m, engagementOfRow(r), o.median);
+  }
+  return s === "views" ? (st?.views ?? null) : s === "likes" ? (st?.likes ?? null) : null;
+};
+/** `velocity`: Trending ranks by views per hour (no multiplier sent yet — trendingFallback); `median`: the list's
+ *  median engagement (medianEngagement — Trending's nudge; absent = no nudge); `now` for the goldens */
+export type SortOpts = { velocity?: boolean; median?: number | null; now?: number };
+/** a Sort's comparator (none = DEFAULT_SORT): Newest, else the number high to low, unknown last, newest breaking ties */
+export function sortRows(sort: TrSort | undefined, o: SortOpts = {}): (a: ReelRow, b: ReelRow) => number {
+  const s = sort ?? DEFAULT_SORT;
+  if (s === "newest") return newest;
+  const now = o.now ?? Date.now();
+  return (a, b) => {
+    const x = sortValue(a, s, { ...o, now });
+    const y = sortValue(b, s, { ...o, now });
+    if (x === null || y === null) return x === y ? newest(a, b) : x === null ? 1 : -1;
+    return y - x || newest(a, b);
+  };
+}
+/** sort `list` by `s`; `all` = the loaded rows (whether Trending falls back to views per hour) */
+const sortedBy = (list: ReelRow[], sort: TrSort | undefined, all: readonly ReelRow[]): ReelRow[] => {
+  const s = sort ?? DEFAULT_SORT;
+  return list.sort(sortRows(s, s === "trending" ? { velocity: trendingFallback(all), median: medianEngagement(list) } : {}));
+};
+
+/** what the filters leave, in the Sort's order (Trending by default — TB4) */
+export const filterRows = (rows: readonly ReelRow[], f: TrFilters, c: OurCharacter | null): ReelRow[] =>
+  sortedBy(rows.filter((r) => passes(r, f, c)), f.sort, rows);
 
 /** `To do · {n}`: the rows every other filter leaves that are to do */
 export const todoCount = (rows: readonly ReelRow[], f: TrFilters, c: OurCharacter | null): number =>
@@ -739,15 +1074,19 @@ export const todoCount = (rows: readonly ReelRow[], f: TrFilters, c: OurCharacte
 
 /** a library's split (To do ∣ Done ∣ All, the same rule as Trending) */
 export const libRows = (rows: readonly ReelRow[], f: LibFilters, c: OurCharacter | null): ReelRow[] =>
-  rows.filter((r) => f.status === "all" || statusOfRow(r, c) === f.status).sort(newest);
+  sortedBy(
+    rows.filter((r) => inWindow(r, f.win) && (f.status === "all" || statusOfRow(r, c) === f.status)),
+    f.sort,
+    rows,
+  );
 
 /** the filters that differ from the defaults (the phone's Filter badge — a chosen character counts) */
 export function filterBadge(view: TrView, u: Pick<TrUrl, "tr" | "lib" | "prof"> & { types?: TypeFilters }): number {
   if (view === "profiles") return +!!u.prof.network + +!!u.prof.country + +!!u.prof.character + +!!u.prof.accountType;
   if (view === "types") return u.types ? +!!u.types.country + +!!u.types.model + +!!u.types.q.trim() + +!!u.types.type : 0;
-  if (view === "library") return +(u.lib.status !== "all") + +!!u.lib.character;
+  if (view === "library") return +(u.lib.status !== "all") + +!!u.lib.character + +(!!u.lib.sort && u.lib.sort !== DEFAULT_SORT) + +(!!u.lib.win && u.lib.win !== "all");
   const f = u.tr;
-  return +(f.type !== "reel") + +!!f.country + +(f.status !== "todo") + +!!f.network + +(f.tags.length > 0) + +!!f.character + +!!f.addedBy;
+  return +(!!f.win && f.win !== "all") + +(!!f.sort && f.sort !== DEFAULT_SORT) + +(f.type !== "reel") + +!!f.country + +(f.status !== "todo") + +!!f.network + +(f.tags.length > 0) + +!!f.character + +!!f.addedBy;
 }
 
 /** the Region choices: the codes in the data (the meta's countries + the reels'), US and FR first */

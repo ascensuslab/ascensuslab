@@ -838,9 +838,45 @@ made it**, and comes back by the mirror (the `item.*` webhook within seconds, `/
   middleware on a signed session, start / callback / Disconnect driven offline); `hardening:golden` (C, TH2: the callback through the
   middleware; HA1: no session → /login, never the start).
 
+## Engagement (EN1, 2026-12-05)
+The agency CRM sends `stats` on every item (API, `/sync`, `item.*` webhooks; refreshed hourly for an item's first 10 days):
+views, likes, comments, shares, saves, followers, `posted_at`, `engagement_rate` ((likes + comments + shares + saves) / views),
+`measured_at` — each nullable. **No column:** it lives in `trending_items.raw` and comes back through `shape.readItem`
+(`readStats`; `TrendingItem.stats`). The writer reads `stats:raw->stats` and counts new numbers as a change (`planItem`); the
+CRM must change the item's etag with them. The page: a tile line (views · likes · comments), the lightbox's Info rows (Views …
+Posted, each only when known), and a Sort (Newest · Most views · Most likes · Best engagement, `?sort=`, Trending + a library's
+Reels / Posts; no number → last). `docs/changes/2026-12-05-trending-engagement.md`.
+
 ## Open
 Adam: confirm the `models_done` PATCH contract; make `not_done_by` filter (ours is behind `NOT_DONE_BY_FILTER = false`);
 CORS on the media host (then zips go direct, no copy); profiles "mark as posted" per model.
 Ours: the page reading the store's pushes instantly (T1 stores them; the page still polls); a Studio › Video single-clip hand-off.
 Highlights: titles repeat (coral.sharon's three are all "Highlights") → file / zip names repeat across blocks (the browser numbers
 them) — Daniel's call whether to add the highlight's id; a highlight's stories as a Bulk hand-off (not asked).
+
+## OFM tile preview, Trending sort, posted window (OF1, 2026-12-05)
+`?tile=ofm` (Trending, a library, Saved; only in the URL — the pages keep it on every rewrite) draws the OFM-style tile:
+everything on the 9:16 media — « 1 day ago » top-left, Mute / Download / Open original + the select box top-right, views ·
+likes · comments stacked bottom-right, « ↗ 661x » (the CRM's `stats.viral_multiplier`; Best engagement → the rate) and the
+network « @handle » bottom-left, the sound line under them (`stats.sound`). `TrendingStats` carries `viral_multiplier`,
+`author_median_views`, `sound` only when sent. Sort gains Trending (the multiplier; while none is sent, views per hour since
+posting — its tooltip says so); a Posted window (Past day / week / month / All time, `?window=`) on `stats.posted_at`, else
+the day it was added. `docs/changes/2026-12-05-trending-ofm-tile-preview.md`.
+
+## Underperforming (TU1, 2026-12-05)
+A multiplier below 1 reads « ↘ 0.4x » (two decimals below 0.1; never « 1x » under 1) on the `--m-red` tint, tooltip « Views ÷
+this account's usual views — below its usual reach » (mix and `?tile=ofm`). Sort « Underperforming » (after Trending,
+`?sort=underperforming`): the multiplier low to high, none last, no fallback. `docs/changes/2026-12-05-trending-underperforming.md`.
+**TB3 (2026-12-05):** Underperforming and Best engagement removed (an old `?sort=underperforming|engagement` reads as
+Trending). The Sort = Newest · Trending · Most views · Most likes. Trending ranks by `trendingScore` = m × clamp(√(e ÷ E),
+0.7, 1.3) — the multiplier nudged by the reel's engagement against the list's median. The badge shows m in its TB2 tier
+colour; its tooltip is the tier's short label (« Viral · top performer » …); the Sort's hint « Hottest reels first ».
+
+## Mix tile preview (MX1, 2026-12-05)
+`?tile=mix` (same places as `?tile=ofm`, same URL-only flag — `tileFlagOf`): EN1's tile unchanged (region + who added it,
+length, network glyph, @handle + Open original under the media) minus the numbers line under it; OF1's stacked views ·
+likes · comments bottom-right on the media (Done / Queued under them) and OF1's « ↗ 661x » top-left under the region row
+(Best engagement → the rate; none → nothing), our character's chip under it. `docs/changes/2026-12-05-trending-mix-tile-preview.md`.
+**MX1b (2026-12-05, validated by Adam): the mix tile is the default** (Trending, a profile's Reels / Posts, Saved; not the
+Studio's right side) — `?tile=ofm` stays a preview, `?tile=mix` a no-op alias. OG1's ✦ use badge: on the mix tile the corner
+under the numbers column (the column moves up), on the OFM tile top-right under the icons — never over a number.

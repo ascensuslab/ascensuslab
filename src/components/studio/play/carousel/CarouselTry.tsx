@@ -113,8 +113,8 @@ export default function CarouselTry({ no, view, characterName, when, onAgain, on
     setLast(i);
     onZoom(url, carouselItems(r, head));
   };
-  /** a step's picture → the lightbox over that block's pictures */
-  const zoomPics = (step: string, madeWithWords: string | null) => (url: string, pics: readonly CbPic[]) => onZoom?.(url, carouselStepItems(pics, { no, engine: CAROUSEL_NAME, step, madeWith: madeWithWords }));
+  /** a step's picture → the lightbox over that block's pictures (`made`: the 4K grid and its cut — LE4: Edit) */
+  const zoomPics = (step: string, madeWithWords: string | null) => (url: string, pics: readonly (CbPic & { made?: boolean })[]) => onZoom?.(url, carouselStepItems(pics, { no, engine: CAROUSEL_NAME, step, madeWith: madeWithWords }));
   const focused = !!zoomed;
   // the lightbox closed: the tile last looked at in view, and focused
   useEffect(() => {
@@ -282,7 +282,7 @@ export default function CarouselTry({ no, view, characterName, when, onAgain, on
               onChange={setDraft(slot)}
               onZoom={zoomPics(`${STEP_NAMES.prompts} · ${c.tag}`, `${CAROUSEL_SLIDE_MODEL} · 4K · 3:4`)}
               tile={
-                <button type="button" className={`cb-tile ${url && !makingAgain ? "done" : c.state === "failed" ? "failed" : "working"}`} {...(url && !makingAgain ? { "data-zoom": "" } : { "aria-disabled": true })} onClick={() => url && !makingAgain && zoomPics(STEP_NAMES.grid, `${CAROUSEL_SLIDE_MODEL} · 4K · 3:4`)(url, [{ url, label: `${c.tag} · 4K` }])} title={`${c.tag}: one 4K picture, cut into four slides`} aria-label={c.tag}>
+                <button type="button" className={`cb-tile ${url && !makingAgain ? "done" : c.state === "failed" ? "failed" : "working"}`} {...(url && !makingAgain ? { "data-zoom": "" } : { "aria-disabled": true })} onClick={() => url && !makingAgain && zoomPics(STEP_NAMES.grid, `${CAROUSEL_SLIDE_MODEL} · 4K · 3:4`)(url, [{ url, label: `${c.tag} · 4K`, made: true }])} title={`${c.tag}: one 4K picture, cut into four slides`} aria-label={c.tag}>
                   {url && !makingAgain ? <Thumb url={url} /> : c.state === "failed" ? <span className="cb-x">{Icon.x(18)}</span> : <><span className="rs-skel" /><span className="cb-tbar"><ProgressBar pct={null} sweep /></span></>}
                 </button>
               }
@@ -343,7 +343,7 @@ export default function CarouselTry({ no, view, characterName, when, onAgain, on
                 <span className="m">As it came: the original, cut into the four slides</span>
               </div>
               {url ? (
-                <button type="button" className="cb-grid4k" data-zoom="" onClick={() => zp(url, [{ url, label: `${c.tag} · 4K` }])} aria-label={`${c.tag}, the 4K picture — open it big`}>
+                <button type="button" className="cb-grid4k" data-zoom="" onClick={() => zp(url, [{ url, label: `${c.tag} · 4K`, made: true }])} aria-label={`${c.tag}, the 4K picture — open it big`}>
                   {/* the original file, never a preview: the 4K picture as it came */}
                   <Full url={url} />
                 </button>
@@ -365,7 +365,7 @@ export default function CarouselTry({ no, view, characterName, when, onAgain, on
         </div>
         {st.grids.map((c) => {
           const cut = gridPics(c.i);
-          const pics = cut.flatMap((u, k) => (u ? [{ url: u, label: `${c.tag} · ${k + 1}/4` }] : []));
+          const pics = cut.flatMap((u, k) => (u ? [{ url: u, label: `${c.tag} · ${k + 1}/4`, made: true }] : []));
           return (
             <section key={c.i} className="cb-blk" aria-label={c.tag}>
               <div className="cb-bhd">

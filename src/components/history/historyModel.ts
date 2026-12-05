@@ -865,6 +865,8 @@ export function lbItemsOf(r: HistRun, by?: string | null): LbItem[] {
         studio: r.studio ?? null,
         facts: lbFacts(r),
         thumb: url,
+        // LE4: a finished output of a Lab run (its generations row) → Edit is offered
+        generated: true as const,
       };
     })
     .map((x) => withWhoRow(x, TEAM_COPY.by, by));

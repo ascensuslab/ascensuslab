@@ -287,7 +287,8 @@ check("(e) Status: To do = not marked for the chosen one; a mark / the mirror / 
 check("(e) under All characters: the agency's own status", [statusOfRow(rows[0], null), statusOfRow({ ...rows[0], item: { ...rows[0].item, status: "done" } }, null)], ["todo", "done"]);
 const all = [...rows, ...qRows];
 const F = (f: Partial<TrFilters>) => ({ ...TR_DEFAULTS, ...f });
-const ids = (f: Partial<TrFilters>, c: typeof elena | null = elena) => filterRows(all, F(f), c).map((r) => r.item.id);
+// TB4: Trending is the default Sort — these pin the filters on Newest
+const ids = (f: Partial<TrFilters>, c: typeof elena | null = elena) => filterRows(all, F({ sort: "newest", ...f }), c).map((r) => r.item.id);
 check("(e) To do for Elena/Valentine (reels only, newest first; the id breaks a tie)", ids({}), ["-100:20", "-100:23", "-100:7", "-100:9"]);
 check("(e) Done for Elena/Valentine", ids({ status: "done" }), ["-100:21", "profile:instagram:DPx3kQ2jA7b", "-100:8"]);
 check("(e) All", ids({ status: "all" }).length, 7);
@@ -1116,6 +1117,336 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   check("(r) Saved: ActionSetBar + the phone's PhoneActionBar, Open in Character swap (no Studio panel); no set Copy sheet, no price, no Queued toast", [
     /<ActionSetBar\s/.test(sp), /<PhoneActionBar\s/.test(sp), /onDo=\{openSwap\}/.test(sp) && !/<StudioPanel\b/.test(sp) && /router\.push\(swapHandoffHref\(reelIds, forId\)\)/.test(sp), /<CopySheet|useSetPrice|QueuedToast|onQueued/.test(sp), sp.includes('import "@/components/trending/panel/panel.css";'),
   ], [true, true, true, false, true]);
+}
+
+// ── EN1 (2026-12-05): the agency CRM's engagement (`stats`) on the tile, in the lightbox, and the Sort ──
+{
+  const TM = await import("@/components/trending/trendingModel");
+  const ST = { views: 120_500, likes: 9_800, comments: 310, shares: 42, saves: 1_200, followers: 48_000, posted_at: "2026-12-01T18:00:00Z", engagement_rate: 0.0941, measured_at: "2026-12-05T09:00:00Z" };
+  const nul = { views: null, likes: null, comments: null, shares: null, saves: null, followers: null, posted_at: null, engagement_rate: null, measured_at: null };
+  const [full, part, legacy, none] = reelRowsOf(
+    [
+      item("e1", { stats: ST }),
+      item("e2", { stats: { ...nul, views: 5_000, likes: 200, comments: 10, shares: 5, saves: 35 }, created_at: "2026-10-11T10:00:00.000Z" }),
+      item("e3", { views: 4_100_000, created_at: "2026-10-12T10:00:00.000Z" } as Partial<TrendingItem>),
+      item("e4", { created_at: "2026-10-13T10:00:00.000Z" }),
+    ],
+    chars,
+    profiles,
+    [],
+  );
+  check("EN1 the row: stats as sent, views folded in; the legacy `views` alone; none → null", [full.stats, full.views, legacy.stats?.views, legacy.views, none.stats, none.views], [ST, 120_500, 4_100_000, 4_100_000, null, null]);
+  check("EN1 the engagement rate: the CRM's, else (likes + comments + shares + saves) / views when all are known", [full.stats?.engagement_rate, part.stats?.engagement_rate, legacy.stats?.engagement_rate], [0.0941, 0.05, null]);
+  check("EN1 the tile's line: views · likes · comments compact, the tip in full; a missing number left out; none → null", [tileOf(full, elena, chars).stats, tileOf(legacy, elena, chars).stats, tileOf(none, elena, chars).stats], [
+    { views: "121K", likes: "10K", comments: "310", tip: "120,500 views · 9,800 likes · 310 comments" },
+    { views: "4.1M", likes: null, comments: null, tip: "4,100,000 views" },
+    null,
+  ]);
+  const lb = lbItemOf(full);
+  check("EN1 the lightbox's Info: every number in its own row, then Status", lb.info.map((r) => `${r.label}=${r.value}`), [
+    "Platform=Instagram", `Region=${lb.info[1].value}`, "Views=121K", "Likes=10K", "Comments=310", "Shares=42", "Saves=1K", "Engagement=9.4%", "Followers=48K", "Views ÷ followers=2.5×", "Posted=1 Dec 2026", `Status=${lb.info[lb.info.length - 1].value}`,
+  ]);
+  check("EN1 a null number is left out (no followers → no ratio; no date → no Posted)", lbItemOf(part).info.map((r) => r.label), ["Platform", "Region", "Views", "Likes", "Comments", "Shares", "Saves", "Engagement", "Status"]);
+  check("EN1 the caption's views (the phone)", [lb.caption?.views, lbItemOf(none).caption?.views], ["121K", null]);
+  const four = [full, part, legacy, none];
+  const order = (sort: TrFilters["sort"]) => filterRows(four, { ...TR_DEFAULTS, status: "all", sort }, null).map((r) => r.item.id);
+  // repinned 2026-12-05 (TB3): Best engagement removed; (TB4) the default (no sort) = Trending
+  check("EN1 Sort: Trending (default — TB4) · Newest · Most views · Most likes — no number goes last, newest first among them", [order(undefined), order("newest"), order("views"), order("likes")], [
+    ["e3", "e1", "e2", "e4"], ["e4", "e3", "e2", "e1"], ["e3", "e1", "e2", "e4"], ["e1", "e2", "e4", "e3"],
+  ]);
+  check("EN1 Sort in a library too", libRows(four, { kind: "reels", status: "all", character: null, sort: "views" }, null).map((r) => r.item.id), ["e3", "e1", "e2", "e4"]);
+  // repinned 2026-12-05 (TB3): an old sort=engagement now reads as Trending
+  // repinned 2026-12-05 (TB4): Trending the default — never written; Newest written as sort=newest
+  check("EN1 the URL: sort=views|likes|newest read and written, Trending (the default) never written; a bad value → Trending; both scopes", [
+    rd("sort=likes").tr.sort, rd("").tr.sort ?? "trending", rd("sort=bogus").tr.sort ?? "trending", rd("profile=lena.moves&sort=engagement").lib.sort,
+    trSearch({ ...TR_DEFAULTS, sort: "views" }), trSearch({ ...TR_DEFAULTS, sort: "newest" }), libSearch({ handle: "lena.moves" }, { kind: "reels", status: "all", character: null, sort: "likes" }),
+  ], ["likes", "trending", "trending", "trending", "character=all&sort=views", "character=all&sort=newest", "profile=lena.moves&character=all&sort=likes"]);
+  check("EN1 the phone's badge counts a Sort", [filterBadge("reels", { tr: { ...TR_DEFAULTS, sort: "views" }, lib: { kind: "reels", status: "all", character: null }, prof: { network: null, country: null, character: null } }), filterBadge("reels", { tr: TR_DEFAULTS, lib: { kind: "reels", status: "all", character: null }, prof: { network: null, country: null, character: null } })], [1, 0]);
+  // repinned 2026-12-05 (OFM tile preview): Trending joins the Sort, second
+  // repinned 2026-12-05 (TU1): Underperforming joins the Sort, right after Trending
+  // repinned 2026-12-05 (TB3): Underperforming and Best engagement removed
+  check("EN1 the words", [TM.SORT_ORDER.map((k) => TM.SORT_WORD[k]), TR_COPY.sort], [["Newest", "Trending", "Most views", "Most likes"], "Sort"]);
+  const html = renderToStaticMarkup(h(ReelTileView, { t: tileOf(full, elena, chars), id: full.item.id, media: null, square: false, phone: false, open: false, library: false }));
+  const libHtml = renderToStaticMarkup(h(ReelTileView, { t: tileOf(full, elena, chars, { library: true }), id: full.item.id, media: null, square: false, phone: false, open: false, library: true }));
+  check("EN1 the tile draws the line (glyphs, no emoji) — under the handle, and beside a library's date; nothing without numbers", [
+    /<span class="st" title="120,500 views · 9,800 likes · 310 comments"[^>]*><span class="s" data-stat="views"><svg[^>]*>.*?<\/svg>121K<\/span>/.test(html),
+    /<div class="row"><span class="dt">[^<]*<\/span><span class="st"/.test(libHtml),
+    /class="st"/.test(renderToStaticMarkup(h(ReelTileView, { t: tileOf(none, elena, chars), id: "e4", media: null, square: false, phone: false, open: false, library: false }))),
+  ], [true, true, false]);
+  const pg = readFileSync("src/components/trending/TrendingPage.tsx", "utf8");
+  check("EN1 the page: Sort on the Trending row and the library's (not Highlights), and in the phone's sheet for both", [
+    /<SortDrop value=\{url\.tr\.sort \?\? DEFAULT_SORT\}/.test(pg), /libKind !== "highlights" && <SortDrop value=\{url\.lib\.sort \?\? DEFAULT_SORT\}/.test(pg), (pg.match(/<SortChips /g) ?? []).length,
+  ], [true, true, 2]);
+}
+
+// ── OFM tile preview (2026-12-05, Adam: "like OFM Pro's"): `?tile=ofm`, the Trending sort, the posted window ──
+{
+  const TM = await import("@/components/trending/trendingModel");
+  const NOW = Date.parse("2026-12-05T12:00:00Z");
+  const nul = { views: null, likes: null, comments: null, shares: null, saves: null, followers: null, posted_at: null, engagement_rate: null, measured_at: null };
+  const [hot, warm, bare, old] = reelRowsOf(
+    [
+      item("o1", { original_url: "https://www.instagram.com/reel/AAA/", stats: { ...nul, views: 1_300_000, likes: 32_800, comments: 294, posted_at: "2026-12-04T12:00:00Z", engagement_rate: 0.0262, viral_multiplier: 661, author_median_views: 1_967, sound: "Original audio" }, created_at: "2026-12-04T13:00:00.000Z" }),
+      item("o2", { stats: { ...nul, views: 50_000, posted_at: "2026-12-05T02:00:00Z", viral_multiplier: 2.43 }, created_at: "2026-12-05T03:00:00.000Z" }),
+      item("o3", { stats: { ...nul, views: 900_000, posted_at: "2026-11-28T12:00:00Z" }, created_at: "2026-11-28T13:00:00.000Z" }),
+      item("o4", { created_at: "2026-10-01T10:00:00.000Z" }),
+    ],
+    chars,
+    profiles,
+    [],
+  );
+  check("OFM the multiplier and the age words", [TM.multiplierText(661), TM.multiplierText(2.43), TM.multiplierText(12.4), TM.multiplierText(1_234), TM.agoOf("2026-12-04T12:00:00Z", NOW), TM.agoOf("2026-12-05T09:00:00Z", NOW), TM.agoOf("2026-11-20T12:00:00Z", NOW), TM.agoOf("nope", NOW)], [
+    "661x", "2.4x", "12x", "1Kx", "1 day ago", "3 hours ago", "2 weeks ago", "",
+  ]);
+  check("OFM the tile's facts: posted (the network's date, else added), the multiplier with its base, the rate, the sound, the length", [tileOf(hot, elena, chars).ofm, tileOf(old, elena, chars).ofm], [
+    { posted: "2026-12-04T12:00:00Z", postedReal: true, multiplier: "661x", multiplierTip: "Viral · top performer", tier: "viral", engagement: "2.6%", sound: "Original audio", duration: "0:12" },
+    { posted: "2026-10-01T10:00:00.000Z", postedReal: false, multiplier: null, multiplierTip: "", engagement: null, sound: null, duration: "0:12" },
+  ]);
+  const four = [hot, warm, bare, old];
+  const sorted = (f: Partial<TrFilters>, rows = four) => filterRows(rows, { ...TR_DEFAULTS, status: "all", ...f }, null).map((r) => r.item.id);
+  check("OFM Trending sort: the CRM's multiplier high to low, none last (newest first among them)", sorted({ sort: "trending" }), ["o1", "o2", "o3", "o4"]);
+  check("OFM Trending sort without any multiplier: views per hour since posting; the fallback is detected", [
+    TM.sortRows("trending", { velocity: true, now: NOW }) && [bare, warm].map((r) => Math.round(TM.velocityOf(r, NOW) ?? -1)),
+    TM.trendingFallback([bare, old]), TM.trendingFallback(four),
+  ], [[5357, 5000], true, false]);
+  check("OFM the window: posted within a day / week / month (posted_at, else added); All keeps everything", [
+    four.filter((r) => TM.inWindow(r, "day", NOW)).map((r) => r.item.id),
+    four.filter((r) => TM.inWindow(r, "week", NOW)).map((r) => r.item.id),
+    four.filter((r) => TM.inWindow(r, "month", NOW)).map((r) => r.item.id),
+    four.filter((r) => TM.inWindow(r, "all", NOW)).length,
+  ], [["o1", "o2"], ["o1", "o2", "o3"], ["o1", "o2", "o3"], 4]);
+  // repinned 2026-12-05 (TB4): sort=trending read, never written (the default)
+  check("OFM the URL: sort=trending and window=week read and written (All never written), tile=ofm read and kept by withOfmTile", [
+    rd("sort=trending&window=week").tr.sort, rd("sort=trending&window=week").tr.win, rd("window=year").tr.win ?? "all", rd("profile=lena.moves&window=month").lib.win,
+    trSearch({ ...TR_DEFAULTS, sort: "trending", win: "day" }), trSearch({ ...TR_DEFAULTS, win: "all" }), libSearch({ handle: "lena.moves" }, { kind: "reels", status: "all", character: null, win: "week" }),
+    rd("tile=ofm").ofm, "ofm" in rd(""), TM.withOfmTile("character=all", true), TM.withOfmTile("character=all", false),
+  ], ["trending", "week", "all", "month", "character=all&window=day", "character=all", "profile=lena.moves&character=all&window=week", true, false, "character=all&tile=ofm", "character=all"]);
+  check("OFM the phone's badge counts a window", filterBadge("reels", { tr: { ...TR_DEFAULTS, win: "week" }, lib: { kind: "reels", status: "all", character: null }, prof: { network: null, country: null, character: null } }), 1);
+  const tile = (o: Record<string, unknown> = {}) =>
+    renderToStaticMarkup(h(ReelTileView, { t: tileOf(hot, elena, chars), id: hot.item.id, media: { kind: "video", url: hot.item.media[0].url, poster_url: hot.item.media[0].poster_url }, square: false, phone: false, open: false, library: false, onHold: () => {}, onDownload: () => {}, ...o }));
+  const plain = tile();
+  const ofm = tile({ ofm: { now: NOW } });
+  check("OFM without the flag nothing changes: no overlay class, the line under the media as before", [/tr-o-|ofm/.test(plain), /^<div class="tr-cell" data-id="o1">/.test(plain), /class="tr-under"/.test(plain)], [false, true, true]);
+  check("OFM the tile: everything on the media, no line under it; date, ↗ 661x, @handle with the network glyph, the stacked numbers, the sound line", [
+    /^<div class="tr-cell ofm" data-id="o1">/.test(ofm), /class="tr-under"/.test(ofm),
+    /data-ofm="posted"[^>]*><svg[^>]*>.*?<\/svg><span class="ag">1 day ago<\/span><span class="ag2">1 d<\/span><span class="rg">· FR<\/span>/.test(ofm),
+    /<span class="tr-o-p big v-viral" title="Viral · top performer" data-ofm="multiplier"><svg[^>]*>.*?<\/svg>661x<\/span>/.test(ofm),
+    /data-ofm="handle"><svg[^>]*>.*?<\/svg><span class="nm">@lena.moves<\/span>/.test(ofm),
+    [...ofm.matchAll(/<span class="tr-o-p" data-stat="(\w+)"><svg[^>]*>.*?<\/svg>([^<]+)<\/span>/g)].map((m) => `${m[1]}=${m[2]}`),
+    /data-ofm="sound"><svg[^>]*>.*?<\/svg><span class="nm">Sound: Original audio · 0:12<\/span>/.test(ofm),
+  ], [true, false, true, true, true, ["views=1.3M", "likes=33K", "comments=294"], true]);
+  const btn = ofm.indexOf("</button>");
+  const acts = ofm.slice(btn);
+  check("OFM the actions: Mute, Download original, Open original — real buttons beside the media's (never inside it), the select box kept", [
+    /^<\/button><span class="tr-o-acts pk"><button type="button" class="tr-o-ic" draggable="false" aria-label="(Mute|Unmute)"/.test(acts),
+    /aria-label="Download original"/.test(acts), /<a class="tr-o-ic" href="https:\/\/www.instagram.com\/reel\/AAA\/"/.test(acts),
+    /tr-o-ic/.test(ofm.slice(0, btn)), /class="tr-chk hov"[^>]*data-pickbox/.test(ofm),
+  ], [true, true, true, false, true]);
+  check("OFM no multiplier → no ↗ pill; Select mode hides the actions", [/data-ofm="multiplier"/.test(renderToStaticMarkup(h(ReelTileView, { t: tileOf(bare, elena, chars), id: "o3", media: null, square: false, phone: false, open: false, library: false, ofm: { now: NOW } }))), /tr-o-acts/.test(tile({ ofm: { now: NOW }, select: true }))], [false, false]);
+  const pg = readFileSync("src/components/trending/TrendingPage.tsx", "utf8");
+  const sv = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
+  // repinned 2026-12-05 (MX1): the pages read the flag as `tileFlag` (ofm or mix) and keep whichever is on
+  check("OFM the pages: the flag rides every URL rewrite (Trending, Saved), the grid gets it only when on; the window beside the Sort", [
+    /withOfmTile\(q, tileFlag\)/.test(pg), /ofm=\{url\.ofm \? \{/.test(pg), /withOfmTile\(q, tileFlag\)/.test(sv), /ofm=\{tileFlag === "ofm" \? \{ now \} : null\}/.test(sv), (pg.match(/<WindowDrop /g) ?? []).length, (pg.match(/<WindowChips /g) ?? []).length,
+  ], [true, true, true, true, 2, 2]);
+
+  // ── MX1 (2026-12-05, Adam: EN1's tile with OF1's numbers on the media): `?tile=mix` ──
+  check("MX1 the URL: tile=mix read (not ofm), kept by withOfmTile; an unknown value is no flag", [
+    rd("tile=mix").mix, "ofm" in rd("tile=mix"), "mix" in rd("tile=ofm"), "mix" in rd(""), TM.withOfmTile("character=all", "mix"), TM.withOfmTile("character=all", null), TM.tileFlagOf(new URLSearchParams("tile=zzz")),
+  ], [true, false, false, false, "character=all&tile=mix", "character=all", null]);
+  const mix = tile({ mix: { now: NOW } });
+  const mixUnder = mix.slice(mix.indexOf("</button>"));
+  check("MX1 the tile: EN1's (region row, length, network glyph, @handle + Open original under the media) without the numbers line", [
+    /^<div class="tr-cell mix" data-id="o1">/.test(mix), /class="tr-rg"/.test(mix), /class="tr-dur"/.test(mix), /class="tr-pf"/.test(mix),
+    /^<\/button><div class="tr-under"><span class="hd">@lena.moves<\/span><a class="og" href="https:\/\/www.instagram.com\/reel\/AAA\/"/.test(mixUnder), /class="st"/.test(mix),
+    /data-ofm="(handle|sound|posted)"|tr-o-acts|tr-o-tl|tr-o-b/.test(mix),
+  ], [true, true, true, true, true, false, false]);
+  check("MX1 on the media: OF1's stacked numbers bottom-right; ↗ 661x top-left after the region row, our character's chip under it", [
+    [...mix.matchAll(/<span class="tr-o-p" data-stat="(\w+)"><svg[^>]*>.*?<\/svg>([^<]+)<\/span>/g)].map((m) => `${m[1]}=${m[2]}`),
+    /<span class="tr-x-br"><span class="tr-o-r" title="[^"]+"><span class="tr-o-p" data-stat="views">/.test(mix),
+    /class="tr-rg".*<span class="tr-x-tl"><span class="tr-o-p big v-viral" title="Viral · top performer" data-ofm="multiplier"><svg[^>]*>.*?<\/svg>661x<\/span><span class="tr-ch"/.test(mix),
+    (mix.match(/class="tr-ch"/g) ?? []).length,
+  ], [["views=1.3M", "likes=33K", "comments=294"], true, true, 1]);
+  const mixBare = renderToStaticMarkup(h(ReelTileView, { t: { ...tileOf(bare, elena, chars), chip: null, mark: { kind: "queued", tip: "q" } }, id: "o3", media: null, square: false, phone: false, open: false, library: false, mix: { now: NOW } }));
+  check("MX1 no multiplier and no chip → no top-left stack; Done / Queued sits under the stacked numbers", [
+    /tr-x-tl|data-ofm="multiplier"/.test(mixBare), /<span class="tr-x-br"><span class="tr-o-r"[^>]*>.*?<\/span><\/span><span class="tr-mark queued" title="q">/.test(mixBare), /class="tr-mark/.test(mixBare.replace(/<span class="tr-x-br">.*$/, "")),
+  ], [false, true, false]);
+  const mixLib = tile({ mix: { now: NOW }, library: true });
+  check("MX1 a library's tile keeps its row under the media without the numbers; ofm wins over mix; Select keeps EN1's box", [
+    /class="cap2"/.test(mixLib), /class="st"/.test(mixLib), /class="tr-x-br"/.test(mixLib),
+    /^<div class="tr-cell ofm" data-id="o1">/.test(tile({ ofm: { now: NOW }, mix: { now: NOW } })), /tr-x-/.test(tile({ ofm: { now: NOW }, mix: { now: NOW } })),
+    /^<div class="tr-cell sel mix" data-id="o1">/.test(tile({ mix: { now: NOW }, select: true })),
+  ], [true, false, true, true, false, true]);
+  // repinned 2026-12-05 (MX1b, validated by Adam): the mix tile is the default — the pages pass it unless `?tile=ofm`
+  // (`?tile=mix` a no-op alias); the Studio's right side (embed) keeps EN1's tile
+  check("MX1b the pages: the grid gets mix by default — not under ofm, not in the Studio (Trending with its Sort, Saved)", [/mix=\{url\.ofm \|\| embed \? null : \{ sort: /.test(pg), /mix=\{tileFlag === "ofm" \? null : \{ now \}\}/.test(sv), /mix=\{url\.mix/.test(pg), /tileFlag === "mix"/.test(sv)], [true, true, false, false]);
+  // MX1b (Adam saw « ✦ 2 » over « 💬 68 »): OG1's use badge never covers a number. The badge is the page's button beside the
+  // media (.og-wrap > .og-uses, both pages); its height from originals.css; the offsets from trending.css, read as numbers.
+  const ogCss = readFileSync("src/components/originals/originals.css", "utf8");
+  const tc = readFileSync("src/components/trending/trending.css", "utf8");
+  const px = (css: string, sel: string, prop: string): number | null => {
+    const at = css.indexOf(`${sel}{`);
+    if (at < 0) return null;
+    const body = css.slice(at + sel.length + 1, css.indexOf("}", at));
+    const m = body.match(new RegExp(`(?:^|;)${prop}:(-?[\\d.]+)px`));
+    return m ? Number(m[1]) : null;
+  };
+  const badgeH = px(ogCss, ".og-uses,.tr-root .og-uses", "height")!;
+  const icH = px(tc, ".tr-o-ic", "height")!;
+  const mixUse = px(tc, ".tr-cell.mix .og-wrap .og-uses", "bottom")!;
+  const mixCol = px(tc, ".tr-cell.mix .og-wrap:has(>.og-uses) .tr-x-br", "bottom")!;
+  const mixUseP = px(tc, "  .tr-grid.phone .tr-cell.mix .og-wrap .og-uses", "bottom")!;
+  const mixColP = px(tc, "  .tr-grid.phone .tr-cell.mix .og-wrap:has(>.og-uses) .tr-x-br", "bottom")!;
+  const ofmTop = px(tc, ".tr-cell.ofm .og-wrap .og-uses", "top")!;
+  const ofmTopP = px(tc, "@media (max-width:700px){.tr-cell.ofm .og-wrap .og-uses", "top")!;
+  const ofmTl = px(tc, ".tr-cell.ofm .og-wrap:has(>.og-uses) .tr-o-tl", "right")!;
+  const ofmUseR = px(tc, ".tr-cell.ofm .og-wrap .og-uses", "right")!;
+  check("MX1b no overlap: mix — the badge in the corner, the numbers column above it (desktop, phone); ofm — the badge under the actions (desktop 24 high, phone 28), the top-left stack clear of it; the badge a direct child of .og-wrap on both pages", [
+    mixCol >= mixUse + badgeH + 4, mixColP >= mixUseP + badgeH + 4, /\.tr-cell\.ofm \.og-wrap \.og-uses\{[^}]*bottom:auto/.test(tc),
+    ofmTop >= 5 + icH + 4, ofmTopP >= 5 + 28 + 4, ofmTl >= ofmUseR + 36 + 6,
+    /<div className="og-wrap">\s*\{embed \? embed\.wrap\(p\.item, p\.slide, media, selOn\) : media\}[\s\S]{0,200}<UsesBadge /.test(pg), /<div className="og-wrap">\s*\{media\}\s*<UsesBadge /.test(sv),
+  ], [true, true, true, true, true, true, true, true]);
+}
+
+// ── TU1 (2026-12-05, Adam: "reels that underperform must be visible too"): ↘ below 1, the Underperforming sort ──
+{
+  const TM = await import("@/components/trending/trendingModel");
+  const NOW = Date.parse("2026-12-05T12:00:00Z");
+  const nul = { views: null, likes: null, comments: null, shares: null, saves: null, followers: null, posted_at: null, engagement_rate: null, measured_at: null };
+  const rows = reelRowsOf(
+    [
+      item("u1", { stats: { ...nul, views: 800, posted_at: "2026-12-05T02:00:00Z", engagement_rate: 0.031, viral_multiplier: 0.42, author_median_views: 1_900 }, created_at: "2026-12-05T03:00:00.000Z" }),
+      item("u2", { stats: { ...nul, views: 90, posted_at: "2026-11-30T12:00:00Z", viral_multiplier: 0.04 }, created_at: "2026-11-30T13:00:00.000Z" }),
+      item("u3", { stats: { ...nul, views: 9_000, posted_at: "2026-12-05T06:00:00Z", viral_multiplier: 3.1 }, created_at: "2026-12-05T07:00:00.000Z" }),
+      item("u4", { created_at: "2026-12-05T08:00:00.000Z" }),
+    ],
+    chars,
+    profiles,
+    [],
+  );
+  const [low, lowest, high] = rows;
+  check("TU1 the multiplier below 1: one decimal, two below 0.1, never « 1x » (0.96 → 0.9x), never « 0x » above 0; 1 and up unchanged", [
+    TM.multiplierText(0.42), TM.multiplierText(0.04), TM.multiplierText(0.96), TM.multiplierText(0.099), TM.multiplierText(0.004), TM.multiplierText(0), TM.multiplierText(1), TM.multiplierText(2.43), TM.multiplierText(661),
+  ], ["0.4x", "0.04x", "0.9x", "0.1x", "0.01x", "0x", "1x", "2.4x", "661x"]);
+  // repinned 2026-12-05 (TB3): the tooltip = the tier's short label
+  check("TU1 the tile's facts: below 1 → down + its tier's tooltip; 1 and up → no down", [
+    [tileOf(low, elena, chars).ofm.multiplier, tileOf(low, elena, chars).ofm.multiplierTip, tileOf(low, elena, chars).ofm.down, tileOf(lowest, elena, chars).ofm.multiplier],
+    ["down" in tileOf(high, elena, chars).ofm, tileOf(high, elena, chars).ofm.multiplierTip],
+  ], [["0.4x", "Weak · below usual", true, "0.04x"], [false, "Trending · well above usual"]]);
+  const sorted = (f: Partial<TrFilters>) => filterRows(rows, { ...TR_DEFAULTS, status: "all", ...f }, null).map((r) => r.item.id);
+  // TB3 (2026-12-05 — Adam): the Underperforming sort removed; an old sort=underperforming reads as Trending
+  // repinned 2026-12-05 (TB4): Trending is the default — not written back; a bad value → the default
+  check("TB3 the URL: sort=underperforming|engagement fall back to Trending (both scopes), not written back (the default since TB4); a bad value → Trending", [
+    rd("sort=underperforming&window=day").tr.sort, rd("sort=underperforming&window=day").tr.win, rd("profile=lena.moves&sort=underperforming").lib.sort,
+    rd("sort=engagement").tr.sort, rd("profile=lena.moves&sort=engagement").lib.sort, rd("sort=bogus").tr.sort ?? TM.DEFAULT_SORT,
+    TM.sortParam("underperforming"), TM.sortParam("engagement"), TM.sortParam("views"), TM.sortParam(null),
+    trSearch(rd("sort=underperforming&window=day").tr), sorted({ sort: rd("sort=underperforming").tr.sort }),
+  ], ["trending", "day", "trending", "trending", "trending", "trending", "trending", "trending", "views", null, "character=all&window=day", ["u3", "u1", "u2", "u4"]]);
+  check("TB3 the Sort's words and Trending's short hint", [TM.SORT_ORDER, TR_COPY.sortTrendingTip, "sortUnderperformingTip" in TR_COPY, "sortEngagement" in TR_COPY], [
+    ["newest", "trending", "views", "likes"], "Hottest reels first", false, false,
+  ]);
+  const flt = readFileSync("src/components/trending/TrendingFilter.tsx", "utf8");
+  check("TB3 the dropdown: Trending's hint on its row and on the button", [/title=\{sortTipOf\(value\) \?\? TR_COPY\.sortTip\}/.test(flt), /title=\{sortTipOf\(k\)\}/.test(flt), /underperforming|engagement/i.test(flt)], [true, true, false]);
+  const at = (r: (typeof rows)[number], o: Record<string, unknown>) =>
+    renderToStaticMarkup(h(ReelTileView, { t: tileOf(r, elena, chars), id: r.item.id, media: null, square: false, phone: false, open: false, library: false, ...o }));
+  // repinned 2026-12-05 (TB2): the tier class and the tier's name first in the tooltip
+  // repinned 2026-12-05 (TB3): the tooltip = the tier's short label only
+  const DOWN = /<span class="tr-o-p big down v-weak" title="Weak · below usual" data-ofm="multiplier"><svg[^>]*><path d="M4 7l6 6 4-4 6 7 M14.5 16H20v-5.5"[^>]*><\/path><\/svg>0.4x<\/span>/;
+  const UP = /<span class="tr-o-p big v-trending" title="Trending · well above usual" data-ofm="multiplier"><svg[^>]*><path d="M4 17l6-6 4 4 6-7 M14.5 8H20v5.5"[^>]*><\/path><\/svg>3.1x<\/span>/;
+  // repinned 2026-12-05 (TB3): no Best engagement any more — the badge is the multiplier whatever the Sort
+  check("TU1 the badge: ↘ 0.4x below 1 (mix and ofm, any Sort), ↗ unchanged from 1 up; never the rate", [
+    DOWN.test(at(low, { mix: { now: NOW } })), DOWN.test(at(low, { ofm: { now: NOW } })), DOWN.test(at(low, { mix: { now: NOW, sort: "likes" } })),
+    UP.test(at(high, { mix: { now: NOW } })), UP.test(at(high, { ofm: { now: NOW } })), /big down/.test(at(high, { mix: { now: NOW } })),
+    /data-ofm="engagement"/.test(at(low, { mix: { now: NOW, sort: "trending" } })),
+  ], [true, true, true, true, true, false, false]);
+  const tcss = readFileSync("src/components/trending/trending.css", "utf8");
+  // TB2 (2026-12-05 — Adam): the badge's colour = six tiers on the RAW multiplier (TU1's red tint on ↘ replaced)
+  check("TB2 viralTier: the boundaries, read on the raw value", [
+    TM.viralTier(0.29), TM.viralTier(0.3), TM.viralTier(0.69), TM.viralTier(0.7), TM.viralTier(1.49), TM.viralTier(1.5),
+    TM.viralTier(2.99), TM.viralTier(3), TM.viralTier(9.99), TM.viralTier(10), TM.viralTier(0), TM.viralTier(661), TM.viralTier(0.96), TM.viralTier(1),
+  ], ["poor", "weak", "weak", "normal", "normal", "good", "good", "trending", "trending", "viral", "poor", "viral", "normal", "normal"]);
+  // the raw value, not the text: 9.96 reads « 10x » but is still Trending; 2.98 reads « 3x » but is still Good; 0.299 reads « 0.3x » but is Poor
+  check("TB2 the tier is the raw multiplier's, never the rounded text's", [
+    [TM.multiplierText(9.96), TM.viralTier(9.96)], [TM.multiplierText(2.98), TM.viralTier(2.98)], [TM.multiplierText(0.299), TM.viralTier(0.299)],
+  ], [["10x", "trending"], ["3x", "good"], ["0.3x", "poor"]]);
+  // repinned 2026-12-05 (TB3): the rate's untinted badge (Best engagement) removed
+  check("TB2 the tile's tier: weak (0.42), poor (0.04), trending (3.1); none without a multiplier", [
+    tileOf(low, elena, chars).ofm.tier, tileOf(lowest, elena, chars).ofm.tier, tileOf(high, elena, chars).ofm.tier, "tier" in tileOf(rows[3], elena, chars).ofm,
+    /class="tr-o-p big v-poor"|class="tr-o-p big down v-poor"/.test(at(lowest, { mix: { now: NOW } })),
+  ], ["weak", "poor", "trending", false, true]);
+  const tierCss = (k: string) => tcss.match(new RegExp(`\\.tr-o-p\\.big\\.v-${k}\\{background:([^}]+)\\}`))?.[1] ?? null;
+  check("TB2 the colours: forest green rising, the stats' glass, bordeaux rising; no red tint left on .down; text white", [
+    ["viral", "trending", "good", "normal", "weak", "poor"].map(tierCss), /\.tr-o-p\.big\.down\{/.test(tcss), /\.tr-o-p\{[^}]*color:#fff/.test(tcss),
+    tierCss("normal") === tcss.match(/\.tr-o-p\{[^}]*background:([^;]+);/)?.[1],
+  ], [["rgba(21,128,61,1)", "rgba(21,128,61,.75)", "rgba(21,128,61,.45)", "rgba(0,0,0,.45)", "rgba(153,27,27,.55)", "rgba(153,27,27,1)"], false, true, true]);
+  // TB1 (2026-12-05 — Adam: the ↗ badge "too big"): the badge is sized exactly like the views / likes / comments (no `.big`
+  // size anywhere, the container steps included) and its icon is theirs (14, stroke 2); the stack's order unchanged (↗, then the chip)
+  const svgOf = (html: string, sel: RegExp) => (html.match(sel)?.[1] ?? "").match(/<svg [^>]*>/)?.[0].replace(/ class="[^"]*"/, "");
+  const hiMix = at(high, { mix: { now: NOW } });
+  const hiOfm = at(high, { ofm: { now: NOW } });
+  check("TB1 the ↗ / ↘ badge: the stats' size (no .big height / font / padding rule), the stats' icon on mix and ofm", [
+    /\.tr-o-p\.big\{/.test(tcss), /\.big\{[^}]*(height|font|padding)/.test(tcss),
+    svgOf(hiMix, /data-ofm="multiplier">(<svg[^>]*>)/) === svgOf(hiMix, /data-stat="views">(<svg[^>]*>)/),
+    svgOf(hiOfm, /data-ofm="multiplier">(<svg[^>]*>)/) === svgOf(hiOfm, /data-stat="views">(<svg[^>]*>)/),
+    /data-ofm="multiplier"><svg width="14" height="14"[^>]*stroke-width="2"/.test(hiMix), /data-ofm="multiplier"><svg width="14" height="14"[^>]*stroke-width="2"/.test(at(low, { mix: { now: NOW } })),
+  ], [false, false, true, true, true, true]);
+  check("TB1 the stack keeps its order: the ↗ badge first under the region row, the chip under it", /<span class="tr-x-tl[^"]*"><span class="tr-o-p big[^"]*"[^>]*><svg[^>]*>.*?<\/svg>[^<]+<\/span><span class="tr-ch"/.test(hiMix), true);
+}
+
+// ── TB3 (2026-12-05, Adam): Trending = the multiplier nudged by engagement; the badge's short tooltips ──
+{
+  const TM = await import("@/components/trending/trendingModel");
+  check("TB3 trendingScore: no engagement (or 0, or no median) → m; √(e ÷ E) clamped to 0.7 … 1.3", [
+    TM.trendingScore(12, null, 0.04), TM.trendingScore(12, 0.05, null), TM.trendingScore(12, 0, 0.04), TM.trendingScore(12, 0.05, 0), TM.trendingScore(12, undefined, undefined),
+    TM.trendingScore(10, 0.04, 0.04), TM.trendingScore(10, 0.09, 0.04), TM.trendingScore(10, 0.5, 0.04), TM.trendingScore(10, 0.001, 0.04), Math.round(TM.trendingScore(10, 0.05, 0.04) * 1e6) / 1e6,
+  ], [12, 12, 12, 12, 12, 10, 13, 13, 7, Math.round(10 * Math.sqrt(1.25) * 1e6) / 1e6]);
+  check("TB3 a 20x high-engagement reel outranks a 25x low-engagement one", TM.trendingScore(20, 0.1, 0.04) > TM.trendingScore(25, 0.01, 0.04), true);
+  const nul = { views: null, likes: null, comments: null, shares: null, saves: null, followers: null, posted_at: null, engagement_rate: null, measured_at: null };
+  const rows = reelRowsOf(
+    [
+      item("s1", { stats: { ...nul, views: 50_000, engagement_rate: 0.01, viral_multiplier: 25 }, created_at: "2026-12-05T01:00:00.000Z" }),
+      item("s2", { stats: { ...nul, views: 40_000, engagement_rate: 0.1, viral_multiplier: 20 }, created_at: "2026-12-05T02:00:00.000Z" }),
+      item("s3", { stats: { ...nul, views: 30_000, engagement_rate: 0.04, viral_multiplier: 18 }, created_at: "2026-12-05T03:00:00.000Z" }),
+      item("s4", { stats: { ...nul, views: 9_000, viral_multiplier: 22 }, created_at: "2026-12-05T04:00:00.000Z" }),
+      item("s5", { stats: { ...nul, views: 99_000, engagement_rate: 0.04 }, created_at: "2026-12-05T05:00:00.000Z" }),
+      item("s6", { created_at: "2026-12-05T06:00:00.000Z" }),
+    ],
+    chars,
+    profiles,
+    [],
+  );
+  // E = median(0.01, 0.1, 0.04, 0.04) = 0.04 → s2 20 × 1.3 = 26 · s4 22 (no rate) · s1 25 × 0.7 = 17.5 · s3 18 × 1 = 18; no multiplier last, newest first
+  check("TB3 the Trending sort: score high to low (the list's median engagement), no multiplier last newest first; the badge still the raw m", [
+    TM.medianEngagement(rows), filterRows(rows, { ...TR_DEFAULTS, status: "all", sort: "trending" }, null).map((r) => r.item.id),
+    libRows(rows, { kind: "reels", status: "all", character: null, sort: "trending" }, null).map((r) => r.item.id),
+    [rows[0], rows[1]].map((r) => tileOf(r, elena, chars).ofm.multiplier),
+  ], [0.04, ["s2", "s4", "s3", "s1", "s6", "s5"], ["s2", "s4", "s3", "s1", "s6", "s5"], ["25x", "20x"]]);
+  check("TB3 the badge's tooltips: the tier's short label only", (["viral", "trending", "good", "normal", "weak", "poor"] as const).map((k) => TM.VIRAL_TIER_TIP[k]), [
+    "Viral · top performer", "Trending · well above usual", "Good · above usual", "Normal · usual level", "Weak · below usual", "Poor · far below usual",
+  ]);
+}
+
+// ── TB4 (2026-12-05 — Adam): Trending the default Sort (feed + library, desk + phone); Newest = sort=newest ──
+{
+  const TM = await import("@/components/trending/trendingModel");
+  const L = { kind: "reels", status: "all", character: null } as const;
+  const P = { network: null, country: null, character: null };
+  check("TB4 the default Sort is Trending, both scopes; sort=newest read and written; Trending never written", [
+    TM.DEFAULT_SORT, rd("").tr.sort ?? TM.DEFAULT_SORT, rd("profile=lena.moves").lib.sort ?? TM.DEFAULT_SORT,
+    rd("sort=newest").tr.sort, rd("profile=lena.moves&sort=newest").lib.sort, TM.sortParam("newest"),
+    trSearch(rd("sort=newest").tr), libSearch({ handle: "lena.moves" }, rd("profile=lena.moves&sort=newest").lib),
+    trSearch({ ...TR_DEFAULTS, sort: "trending" }), libSearch({ handle: "lena.moves" }, { ...L, sort: "trending" }),
+  ], ["trending", "trending", "trending", "newest", "newest", "newest", "character=all&sort=newest", "profile=lena.moves&character=all&sort=newest", "character=all", "profile=lena.moves&character=all"]);
+  check("TB4 the phone's badge: Trending (or none) off, Newest on — both scopes", [
+    filterBadge("reels", { tr: { ...TR_DEFAULTS, sort: "trending" }, lib: L, prof: P }), filterBadge("reels", { tr: { ...TR_DEFAULTS, sort: "newest" }, lib: L, prof: P }),
+    filterBadge("library", { tr: TR_DEFAULTS, lib: { ...L, sort: "trending" }, prof: P }), filterBadge("library", { tr: TR_DEFAULTS, lib: { ...L, sort: "newest" }, prof: P }),
+  ], [0, 1, 0, 1]);
+  const pg = readFileSync("src/components/trending/TrendingPage.tsx", "utf8");
+  const flt = readFileSync("src/components/trending/TrendingFilter.tsx", "utf8");
+  check("TB4 the page: both SortDrops and both phone SortChips fall back on DEFAULT_SORT; Highlights (no Sort) stay Newest; the Sort lit off the default", [
+    (pg.match(/<Sort(?:Drop|Chips) value=\{url\.(?:tr|lib)\.sort \?\? DEFAULT_SORT\}/g) ?? []).length, /"newest"/.test(pg.replace(/libKind === "highlights" \? \{ sort: "newest" as const \}/, "")),
+    /libKind === "highlights" \? \{ sort: "newest" as const \}/.test(pg), /chosen=\{value !== DEFAULT_SORT\}/.test(flt),
+  ], [4, false, true, true]);
 }
 
 // ── LT1 (2026-11-04, Daniel: "rename the trending to 'Trending Hub'"): the page's NAME, wherever a user reads it ──

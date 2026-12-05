@@ -1,0 +1,89 @@
+/* RV1b (2026-12-05, docs/VOICE.md "The UI"): RealVoice on the Character page — the voice tiles' orbs and "Make her say".
+   The design kit (docs/DESIGN.md): tokens only, controls 28 / radius 6, menus radius 8 with rows radius 5, small tags
+   radius 3; the orb is round on purpose (the owner's Orb Kit, 2026-12-05), like the switch. */
+
+/* the voice tile with its orb: the orb at the left is the play button, the name / note / bars beside it */
+.ch-voicetile.has-orb{flex-direction:row;align-items:center;gap:12px}
+.ch-voicetile.has-orb .vorb{flex:none}
+.ch-voicetile.has-orb .vbody{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.ch-voicetile.has-orb .vp{padding-top:4px}
+.vo-box{display:inline-block;flex:none;line-height:0}
+
+/* the panel */
+.rv{max-width:780px;display:flex;flex-direction:column;gap:8px}
+.rv-say{box-sizing:border-box;padding:12px;border-radius:var(--r-ctl);background:var(--m-glass);box-shadow:inset 0 0 0 1px var(--m-edge);
+  display:flex;flex-direction:column;gap:10px;min-width:0}
+.rv-head{display:flex;align-items:center;gap:12px;min-width:0}
+.rv-title{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.rv-title .t{font-size:13px;font-weight:600}
+.rv-title .s{font-size:12px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rv-text{position:relative;display:flex;flex-direction:column}
+.rv-ta{appearance:none;box-sizing:border-box;width:100%;min-height:76px;resize:vertical;padding:8px 10px 20px;border:0;border-radius:var(--r-ctl);
+  background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);font:inherit;font-size:13px;line-height:1.45;color:var(--m-ink)}
+.rv-ta:focus{outline:none;box-shadow:inset 0 0 0 1.5px var(--m-ink)}
+.rv-ta::placeholder{color:var(--m-faint)}
+.rv-count{position:absolute;right:10px;bottom:6px;font-size:11.5px;color:var(--m-mute);pointer-events:none}
+.rv-count.over{color:var(--m-red);font-weight:600}
+.rv-opts{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+.rv-opt{display:inline-flex;align-items:center;gap:8px;min-width:0}
+.rv-opt .l{font-size:12px;color:var(--m-mute);white-space:nowrap}
+.rv-opt .l.ink{color:var(--m-ink);font-size:12.5px;font-weight:500}
+.rv-opt .hl-seg button{flex:none;padding:0 10px;white-space:nowrap}
+.rv-switch{cursor:pointer}
+.rv-tog{appearance:none;flex:none;width:34px;height:20px;border:0;border-radius:10px;background:var(--m-edge-2);position:relative;cursor:pointer;padding:0}
+.rv-tog::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:8px;background:var(--m-solid);transition:left .15s}
+.rv-tog.on{background:var(--m-btn)}
+.rv-tog.on::after{left:16px}
+.rv-tog:focus-visible{outline:1.5px solid var(--m-edge-2);outline-offset:2px}
+.rv-menu{appearance:none;height:var(--h-ctl);max-width:220px;display:inline-flex;align-items:center;gap:6px;padding:0 8px 0 10px;border:0;
+  border-radius:var(--r-ctl);background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);font:inherit;font-size:12.5px;font-weight:500;
+  color:var(--m-ink);cursor:pointer}
+.rv-menu .v{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rv-menu svg{flex:none;color:var(--m-mute)}
+.rv-menu:hover:not(:disabled){background:var(--m-glass-2)}
+.rv-menu:disabled{color:var(--m-faint);cursor:default}
+.rv-pop{min-width:200px;max-height:min(380px,60vh);overflow:auto;box-sizing:border-box;padding:6px;border-radius:var(--r-pop);
+  z-index:80}
+.rv-pop .g{font-size:12px;font-weight:600;color:var(--m-mute);padding:10px 8px 4px}
+.rv-row{appearance:none;width:100%;height:30px;display:flex;align-items:center;gap:8px;padding:0 8px;border:0;border-radius:var(--r-row);
+  background:transparent;font:inherit;font-size:12.5px;color:var(--m-ink);text-align:left;cursor:pointer}
+.rv-row:hover{background:var(--m-glass-2)}
+.rv-row.on{background:var(--m-sel);font-weight:600}
+.rv-row .ck{width:14px;flex:none;display:flex;align-items:center;justify-content:center}
+.rv-row .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rv-foot{display:flex;align-items:center;gap:10px;min-width:0}
+.rv-foot .sp{flex:1}
+.rv-hint{font-size:11.5px;color:var(--m-faint)}
+.rv-err{font-size:12.5px;color:var(--m-red);min-width:0}
+.rv-warn{font-size:12.5px;color:var(--m-amber);min-width:0}
+
+/* her lines, newest first */
+.rv-lines{display:flex;flex-direction:column;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--m-edge);overflow:hidden}
+.rv-line{display:flex;align-items:center;gap:12px;padding:10px 12px;min-width:0;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.rv-line:last-child{box-shadow:none}
+.rv-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.rv-spoken{appearance:none;border:0;padding:0;background:none;font:inherit;font-size:13px;line-height:1.4;color:var(--m-ink);text-align:left;cursor:default;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.rv-spoken[aria-expanded]{cursor:pointer}
+.rv-spoken.open{display:block}
+.rv-typed{font-size:12px;line-height:1.4;color:var(--m-mute)}
+.rv-chips{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.rv-chip{height:20px;display:inline-flex;align-items:center;padding:0 6px;border-radius:var(--r-thumb);background:var(--m-sel);font-size:11px;
+  font-weight:500;color:var(--m-mute);white-space:nowrap}
+.rv-tm{margin-left:4px;font-size:11.5px;color:var(--m-mute)}
+.rv-acts{flex:none;display:flex;align-items:center;gap:6px}
+.rv-acts .b{appearance:none;width:26px;height:26px;padding:0;border:0;border-radius:var(--r-row);background:transparent;display:flex;align-items:center;
+  justify-content:center;color:var(--m-mute);cursor:pointer}
+.rv-acts .b:hover{background:var(--m-glass-2);color:var(--m-ink)}
+.rv-use{appearance:none;height:var(--h-ctl);padding:0 10px;border:0;border-radius:var(--r-ctl);background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);
+  font:inherit;font-size:12.5px;font-weight:500;color:var(--m-ink);white-space:nowrap;cursor:pointer}
+.rv-use:hover:not(:disabled){background:var(--m-glass-2)}
+.rv-use:disabled{color:var(--m-faint);cursor:default}
+
+@media (max-width:700px){
+  .rv-ta{font-size:16px}
+  .rv-menu,.rv-use{height:36px}
+  .rv-opt .hl-seg{height:36px}
+  .rv-line{flex-wrap:wrap}
+  .rv-acts{width:100%;justify-content:flex-end}
+}

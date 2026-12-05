@@ -1,4 +1,10 @@
 @import "tailwindcss";
+/* The lightbox's quick video retouch (src/components/videoEditor, LE2) styles itself with plain `vr-` classes
+   (videoEditor/retouch.css), and the engine ported from the agency CRM (src/lib/videoEditor) names no classes:
+   neither folder is a source of utilities, so this sheet doesn't scan them (their comments and strings would
+   otherwise generate stray utilities). */
+@source not "../components/videoEditor";
+@source not "../lib/videoEditor";
 
 /* The tailwind import exists for PREFLIGHT ONLY — the element reset every rs
    class is built on (buttons/chips lose UA chrome, font: inherit on controls,

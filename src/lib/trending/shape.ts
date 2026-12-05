@@ -29,6 +29,7 @@ import {
   type TrendingProfileHighlights,
   type TrendingQuery,
   type TrendingRef,
+  type TrendingStats,
   type TrendingStatusFilter,
   type TrendingType,
 } from "@/lib/trending/types";
@@ -171,6 +172,7 @@ export function readItem(v: unknown, skip?: (s: SkipReason) => void, opts?: { ke
   const updated = str(o.updated_at);
   const handle = str(o.author_handle).trim();
   const orig = str(o.original_url);
+  const stats = readStats(o.stats);
   return {
     id,
     type,
@@ -198,8 +200,44 @@ export function readItem(v: unknown, skip?: (s: SkipReason) => void, opts?: { ke
     ...(HANDLE_RE.test(str(obj(o.profile).handle).replace(/^@/, "")) ? { profile: { handle: str(obj(o.profile).handle).replace(/^@/, "") } } : {}),
     // a profile reel's copy of its profile's models: passed through as the names are read, only when sent
     ...(Array.isArray(o.profile_models) ? { profile_models: readNames(o.profile_models) } : {}),
+    // the CRM's engagement numbers: only when sent with at least one value
+    ...(stats ? { stats } : {}),
   };
 }
+
+/** `stats` as the agency sends it → TrendingStats, or null (absent, not an object, or nothing measured). A count is
+*  kept when it is a finite number ≥ 0 (rounded), the rate when finite and ≥ 0, a date when it parses. */
+export function readStats(v: unknown): TrendingStats | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const o = obj(v);
+  const count = (x: unknown): number | null => {
+    const n = num(x);
+    return n !== null && n >= 0 ? Math.round(n) : null;
+  };
+  const date = (x: unknown): string | null => (Number.isFinite(Date.parse(str(x))) ? str(x) : null);
+  const rate = num(o.engagement_rate);
+  const st: TrendingStats = {
+    views: count(o.views),
+    likes: count(o.likes),
+    comments: count(o.comments),
+    shares: count(o.shares),
+    saves: count(o.saves),
+    followers: count(o.followers),
+    posted_at: date(o.posted_at),
+    engagement_rate: rate !== null && rate >= 0 ? rate : null,
+    measured_at: date(o.measured_at),
+  };
+  // the OFM tile's fields (2026-12-05): kept only when sent with a value, so a stats without them reads as before
+  const mult = num(o.viral_multiplier);
+  if (mult !== null && mult >= 0) st.viral_multiplier = mult;
+  const median = count(o.author_median_views);
+  if (median !== null) st.author_median_views = median;
+  const sound = str(o.sound).trim().slice(0, 200);
+  if (sound) st.sound = sound;
+  return Object.values(st).some((x) => x !== null) ? st : null;
+}
+/** two stats the same (the store's "unchanged" test — jsonb reorders keys, so the read values are compared) */
+export const sameStats = (a: unknown, b: unknown): boolean => JSON.stringify(readStats(a)) === JSON.stringify(readStats(b));
 
 /** The two fields of an agency item the page never shows but the store keeps: `notes[]` (as sent — strings or objects,
 *  ≤ 50) and `unavailable_reason` (the live feed's word for `media: []`). */
