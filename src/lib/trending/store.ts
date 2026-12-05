@@ -296,7 +296,20 @@ function keepKnown(prev: ItemState, cols: ItemColumns, raw: unknown): { cols: It
 }
 
 /** Decide one write (see the header). Pure. */
+/** TO1 (2026-12-05): a LIBRARY read (a walk or the mirror's library refresh — the CRM's current list, never an event)
+ *  answers the item's current version, so a DIFFERENT etag (a first one included) is a new version whatever the dates
+ *  say. The CRM's `updated_at` of a library item is its POSTING date now; rows stored when it was the mirroring time
+ *  (e.g. 2026-10-16) looked newer than every later answer and never took one — 136 793 library rows kept no stats (no
+ *  views, no multiplier), and a collab reel kept another profile's stale copy. Webhooks keep the date order. */
+export function libraryCurrent(prev: Pick<ItemState, "etag"> | null | undefined, raw: unknown, ctx: ReadContext, opts: PlanOptions = {}): boolean {
+  const etag = readEtag(obj(raw).etag);
+  return !opts.force && ctx.source === "profile" && !!ctx.handle && !!prev && !!etag && prev.etag !== undefined && prev.etag !== etag;
+}
+
 export function planItem(prev: ItemState | null, item: TrendingItem, raw: unknown, ctx: ReadContext, nowIso: string, opts: PlanOptions = {}): ItemPlan {
+  // a collab reel read from its OTHER library keeps its owner (that library lists it — sharedItemIds), never flips
+  const current = libraryCurrent(prev, raw, ctx, opts);
+  if (current) opts = { ...opts, force: true };
   const fresh = itemColumns(item, raw, ctx);
   if (!prev) {
     const cols = fresh;
@@ -328,7 +341,7 @@ export function planItem(prev: ItemState | null, item: TrendingItem, raw: unknow
     sameStats(prev.stats, cols.raw ? obj(cols.raw).stats : prev.stats) &&
     etagSame;
   if (same) return { kind: "seen", older: false, ...handle };
-  const row = { ...cols, profile_handle: cols.profile_handle ?? prev.profile_handle, seen_at: nowIso, deleted_at: null as null };
+  const row = { ...cols, profile_handle: (current && prev.profile_handle) || (cols.profile_handle ?? prev.profile_handle), seen_at: nowIso, deleted_at: null as null };
   // KP1: the media we hold were kept (the new version has none) — their copy stands as it was
   if (mediaKept) return { kind: "update", row: { ...row, copy_status: prev.copy_status }, mediaChanged };
   if (skipsCopy(cols)) return { kind: "update", row: { ...row, copy_status: "skipped" }, mediaChanged };
@@ -403,7 +416,7 @@ export async function upsertItems(
     for (const r of (data ?? []) as unknown as ItemState[]) prev.set(r.id, r);
   }
   const inserts: Obj[] = [];
-  const updates: { id: string; at: string; row: Obj }[] = [];
+  const updates: { id: string; at: string; row: Obj; force: boolean }[] = [];
   const seenIds: string[] = [];
   const handles: { id: string; handle: string }[] = [];
   // TO1: the library being read (a walk's ctx, else a library item's own profile) — its rows owned by another profile
@@ -420,7 +433,7 @@ export async function upsertItems(
       inserts.push(p.row);
       out.new++;
     } else if (p.kind === "update") {
-      updates.push({ id: item.id, at: p.row.agency_updated_at, row: p.row });
+      updates.push({ id: item.id, at: p.row.agency_updated_at, row: p.row, force: !!opts.force || libraryCurrent(prev.get(item.id), raw, ctx, opts) });
       out.changed++;
     } else {
       out.unchanged++;
@@ -437,7 +450,7 @@ export async function upsertItems(
     // conditional: a newer version written meanwhile (another writer) is never overwritten — except the mirror's forced
     // refetch (the agency's answer by id is the version it holds now; a race with a webhook heals on the next hour)
     const { error } = await lazyTolerant([u.row], ([r]) =>
-      sy1Write("trending_items", [r], ([r2]) => (opts.force ? admin.from("trending_items").update(r2).eq("id", u.id) : admin.from("trending_items").update(r2).eq("id", u.id).lte("agency_updated_at", u.at))),
+      sy1Write("trending_items", [r], ([r2]) => (u.force ? admin.from("trending_items").update(r2).eq("id", u.id) : admin.from("trending_items").update(r2).eq("id", u.id).lte("agency_updated_at", u.at))),
     );
     if (error) throw dbError(error, "update");
   }

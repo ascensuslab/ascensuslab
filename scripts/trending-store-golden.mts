@@ -30,7 +30,7 @@ import {
   markDeleted,
   mediaUrls,
   mergeStats,
-  planItem,
+  libraryCurrent, planItem,
   planHighlight,
   setStoreDeps,
   upsertHighlights,
@@ -156,6 +156,20 @@ const stateOf = (item: TrendingItem, raw: unknown, over: Partial<ItemState> = {}
   const older = readItem({ ...rawTrend, updated_at: "2026-10-13T09:00:00.000Z", status: "done" })!;
   check("b: an OLDER version (a late webhook) → seen only", planItem(prev, older, rawTrend, {}, NOW), { kind: "seen", older: true });
   check("b: the same version, nothing changed → seen", planItem(prev, trend, rawTrend, {}, NOW), { kind: "seen", older: false });
+  // TO1: a LIBRARY read with a different etag is the CRM's current version, whatever the dates (the CRM's updated_at of a
+  // library item is its posting date; rows stored at mirroring time looked newer forever and kept no stats)
+  {
+    const rawOlder = { ...rawTrend, updated_at: "2026-10-13T09:00:00.000Z", etag: "e-new" };
+    const olderLib = readItem(rawOlder)!;
+    const lib = { source: "profile" as const, handle: "harleyystein" };
+    const prevOwned = { ...prev, etag: null, profile_handle: "galgool_" };
+    const p0 = planItem(prevOwned, olderLib, rawOlder, lib, NOW);
+    check("b: TO1 a library read, a new etag, older date → update (the CRM's current version)", p0.kind, "update");
+    check("b: TO1 …the owner kept (a collab reel never flips to the other library)", p0.kind === "update" && p0.row.profile_handle, "galgool_");
+    check("b: TO1 the same etag → the date order as before", planItem({ ...prevOwned, etag: "e-new" }, olderLib, rawOlder, lib, NOW).kind, "seen");
+    check("b: TO1 a webhook (no library ctx) keeps the date order", planItem(prevOwned, olderLib, rawOlder, {}, NOW), { kind: "seen", older: true });
+    check("b: TO1 libraryCurrent", [libraryCurrent(prevOwned, rawOlder, lib), libraryCurrent(prevOwned, rawOlder, {}), libraryCurrent({ etag: undefined }, rawOlder, lib)], [true, false, false]);
+  }
   const sameStampChanged = readItem({ ...rawTrend, models_done: ["Elsa", "Valentine"] })!;
   const p1 = planItem(prev, sameStampChanged, rawTrend, {}, NOW);
   check("b: equal stamp + a change → update (newer-OR-EQUAL wins)", [p1.kind, p1.kind === "update" && p1.row.models_done], ["update", ["Elsa", "Valentine"]]);

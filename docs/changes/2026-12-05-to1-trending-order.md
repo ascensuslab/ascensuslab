@@ -13,7 +13,11 @@ tier label like the CRM's (nothing showed).
 3. 47 of the CRM's 762 @harleyystein reels (incl. the 13.7M / 842x one, 6.3M, 3.4M) sit in the Lab under @galgool_: a collab
    reel is in BOTH CRM libraries, but `trending_items` has one row per id and `profile_handle` is kept by the profile that
    brought it first. The Lab's library listed 715.
-4. The badge relied on the browser's native `title`; over the tile's hover video preview it did not show.
+4. Stale library rows: the CRM's `updated_at` of a library item is now its POSTING date; rows stored when it was the
+   mirroring time (e.g. 2026-10-16) looked newer than every later answer, so a walk never took a new version —
+   136 793 live library rows have NO stats (no views, no multiplier; all 3 369 of @galgool_'s, and the 47 collab reels
+   @harleyystein shares with it: the 842x one had no views in the Lab).
+5. The badge relied on the browser's native `title`; over the tile's hover video preview it did not show.
 
 **Decisions.**
 - `src/lib/trending/order.ts` (pure): the stored source orders the WHOLE list first (light columns `id, agency_created_at,
@@ -28,6 +32,10 @@ tier label like the CRM's (nothing showed).
   `sharedItemIds` / `withShared`); a library walk that meets a row owned by another profile records it; the profiles walk
   carries the key over the agency's row; `library()` reads them with its own. One-off: `npm run trending:shared-backfill
   [-- --handle h] [-- --apply]` (CRM ids only; dry run by default). Never removed (KP1).
+- `store.ts libraryCurrent` + `planItem`: a LIBRARY read (walk / the mirror's library refresh — the CRM's current list,
+  never an event) with a DIFFERENT etag (a first one included) is a new version whatever the dates; the update is then
+  unconditional; a collab row keeps its owner. Webhooks keep the date order. The daily walk (≤ 20 pages a library) and the
+  hourly library refresh heal the stale rows as they pass.
 - Client (`useTrending`, `TrendingPage`, `trendingModel`): the Sort is part of the list's key and sent to the server; a list
   the server ordered (`sorted`) is never re-sorted: next pages and polled new items append at the end, known items update
   in place. A library reads up to 1 000 by itself (was 200) so its counts reach the real total.
@@ -37,7 +45,7 @@ tier label like the CRM's (nothing showed).
 **Check against the CRM export** (762 reels, the CRM's own data through the Lab's order): 868x, 842x, 356x, 306x, 145x,
 140x, 129x, 117x… (Adam's CRM screen: 868, 842, 356, 300, 145, 140, 129, 117).
 
-**Goldens.** `trending:library-viral-golden` + cross-page ordering, offset cursor, shared ids (40 checks). REPINS:
+**Goldens.** `trending:library-viral-golden` + cross-page ordering, offset cursor, shared ids (40 checks). `trending:store-golden` + 5 (libraryCurrent). REPINS:
 `trending:store-golden` j (the store orders the library itself: equal dates → id), `trending:ui-golden` badge markup
 (+ `data-tip`). Known failing unchanged: ui-golden onPaint (1), copy-golden « DM » (3). Local `next build` cannot run in this
 worktree (node_modules symlink — Turbopack refuses it); tsc + lint clean, the Action builds.
