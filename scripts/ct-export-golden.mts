@@ -29,7 +29,7 @@ import {
 } from "@/lib/ctExport/model";
 import { ctCaller, CT_PATH } from "@/lib/ctExport/crm";
 import { CT_HINTS, ctConfirmOf, ctWhatOf, chunksOf, ctCountOf, ctDateOf, ctDetailsOf, ctMarkInfoOf, ctMarkOf, ctRowMarkOf, errorOfAnswer, fileIndexOf, nameOfCharacter, rowTargetsOf, sentToastOf, settledToastsOf, sharedCharacterOf, triageOf, uniqueTargets, unsavedAskOf } from "@/lib/ctExport/ui";
-import { byOfPerson, ctAccountGate, ctAllowed, exportOutputs, setCtModel, statusOfOutputs, type CtCharacter, type CtDb } from "@/lib/ctExport/server";
+import { byOfPerson, ctAccountGate, ctAccountIds, ctAccountLock, ctAllowed, exportOutputs, setCtModel, statusOfOutputs, type CtCharacter, type CtDb } from "@/lib/ctExport/server";
 import { CT_ERROR_WORDS } from "@/lib/ctExport/model";
 import { CT_POLL_MS, CT_SLOW_POLL_MS, CT_UI_COPY, ctPollDelayOf, mergeCtState } from "@/lib/ctExport/ui";
 import { gateOfAnswer } from "@/components/ctExport/api";
@@ -379,15 +379,16 @@ eq("l a character's name", [nameOfCharacter(ISA, [isa]), nameOfCharacter(ANNA, [
   const env = { TRENDING_API_URL: "https://crm.test", TRENDING_API_KEY: "k" };
   const OWNER = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
   const MGR = "ffffffff-ffff-4fff-8fff-ffffffffffff";
-  let lookups = 0;
-  const emails: Record<string, string> = { [OWNER]: "mia@clients.ascensuslab.com", [ACC]: "adam@agency.com" };
-  const ownerOf = async (id: string) => (lookups++, emails[id] ?? null);
-  // 1. CT7b: the owner check is diagnostic only — a client owner's manager with a normal e-mail is let through, reported
-  eq("o1 client owner + normal-mail manager → allowed for now, owner_client", await ctAccountGate({ id: OWNER, actorId: MGR, email: "bob@gmail.com" }, ownerOf, env), "owner_client");
-  eq("o1 agency owner + manager → ok", await ctAccountGate({ id: ACC, actorId: MGR, email: "bob@gmail.com" }, ownerOf, env), "ok");
-  lookups = 0;
-  eq("o1 the owner acting / a client person: no lookup", [await ctAccountGate({ id: ACC, actorId: ACC, email: "adam@agency.com" }, ownerOf, env), await ctAccountGate({ id: ACC, actorId: MGR, email: "mia@clients.ascensuslab.com" }, ownerOf, env), lookups], ["ok", "refused", 0]);
-  eq("o1 the owner's e-mail unreadable → unchecked (allowed); none → owner_missing (allowed); no lookup asked → unchecked", [await ctAccountGate({ id: ACC, actorId: MGR, email: "bob@gmail.com" }, async () => { throw new Error("down"); }, env), await ctAccountGate({ id: "nobody", actorId: MGR, email: "bob@gmail.com" }, ownerOf, env), await ctAccountGate({ id: ACC, actorId: MGR, email: "bob@gmail.com" }, null, env)], ["unchecked", "owner_missing", "unchecked"]);
+  // 1. CT7c: the account allow-list (CT_EXPORT_ACCOUNT_IDS) replaces the owner e-mail check; no lookup, a pure function
+  const CLIENT_ACC = OWNER; // a client account; MGR its manager with a normal e-mail
+  eq("o1 list unset → as before: a client account's normal-mail manager passes, a client person is refused, lock off", [ctAccountGate({ id: CLIENT_ACC, email: "bob@gmail.com" }, env), ctAccountGate({ id: ACC, email: "mia@clients.ascensuslab.com" }, env), ctAccountGate({ id: ACC, email: "adam@agency.com" }, { ...env, CT_EXPORT_ACCOUNT_IDS: "" }), ctAccountLock(env)], [true, false, true, "off"]);
+  const locked = { ...env, CT_EXPORT_ACCOUNT_IDS: `${ACC}, ${MGR}` };
+  eq("o1 list set, account in it → allowed (owner or manager alike), lock on", [ctAccountGate({ id: ACC, email: "adam@agency.com" }, locked), ctAccountGate({ id: ACC, email: "bob@gmail.com" }, locked), ctAccountLock(locked)], [true, true, "on"]);
+  eq("o1 list set, account not in it (client account + normal-mail manager) → refused", ctAccountGate({ id: CLIENT_ACC, email: "bob@gmail.com" }, locked), false);
+  eq("o1 list set, account in it but a client person → still refused", ctAccountGate({ id: ACC, email: "mia@clients.ascensuslab.com" }, locked), false);
+  eq("o1 garbage in the variable (no valid uuid) → treated as unset", [ctAccountIds({ CT_EXPORT_ACCOUNT_IDS: "nope, 1234 , dddddddd-dddd" }), ctAccountLock({ ...env, CT_EXPORT_ACCOUNT_IDS: "  ,, x" }), ctAccountGate({ id: CLIENT_ACC, email: "bob@gmail.com" }, { ...env, CT_EXPORT_ACCOUNT_IDS: "garbage" })], [null, "off", true]);
+  const messy = { ...env, CT_EXPORT_ACCOUNT_IDS: `  ${ACC.toUpperCase()} ,\n\t${MGR}  junk ` };
+  eq("o1 ids trimmed, separated by commas and/or spaces, compared case-insensitively", [[...(ctAccountIds(messy) ?? [])], ctAccountGate({ id: ACC, email: "adam@agency.com" }, messy), ctAccountGate({ id: ` ${MGR.toUpperCase()} `, email: "bob@gmail.com" }, messy), ctAccountGate({ id: CLIENT_ACC, email: "bob@gmail.com" }, messy)], [[ACC, MGR], true, true, false]);
   try {
     const R = await import("@/lib/ctExport/route");
     const r = R.notConnected();

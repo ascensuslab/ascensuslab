@@ -4,7 +4,8 @@
 // except setCtModel (characters.settings.ct_model — merged into the stored object, nothing else touched).
 // The gate (ctAllowed): the same as the Trending Hub's agency feed — the agency's API configured on this deploy
 // (TRENDING_API_URL + TRENDING_API_KEY, trending/source.ts getSource) — and, as for the agency's voices
-// (api/trending/voices), never a client account (@clients.ascensuslab.com / the brand's client domain).
+// (api/trending/voices), never a client account (@clients.ascensuslab.com / the brand's client domain). CT7c: + the
+// account allow-list (CT_EXPORT_ACCOUNT_IDS, ctAccountGate) when it is set.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { parallel } from "@/lib/parallel";
@@ -55,43 +56,35 @@ export function ctAllowed(email: string | null | undefined, env: Record<string, 
   return !isClientEmail(email ?? "", [HUB_CLIENT_EMAIL_DOMAIN, ...(brandClientDomain ? [brandClientDomain] : [])]);
 }
 
-/** what the owner check found (CT7b: reported, never enforced): "ok" (agency owner, or the owner acting for themself),
- *  "owner_missing" (no such login / no e-mail), "owner_client" (the owner's e-mail on a client domain), "unchecked" (the
- *  lookup threw, or was skipped). Never an e-mail, never an id. */
-export type CtOwnerCheck = "ok" | "owner_missing" | "owner_client" | "unchecked";
-
-/** CT7 → CT7b: the person's e-mail is the gate ("refused" → 403 not_connected), exactly as before CT7. The ACCOUNT owner's
- *  e-mail check (a manager on a CLIENT account) is DIAGNOSTIC ONLY since CT7b: in production it refused the agency's own
- *  team (cause unknown), so it never refuses nor 503s; it only says what it found, until production's answer is known and
- *  it is enforced again. An owner acting for themself → "ok", no lookup; `ownerEmailOf` null → no lookup, "unchecked". */
-export async function ctAccountGate(
-  u: { id: string; actorId: string; email: string | null },
-  ownerEmailOf: ((accountId: string) => Promise<string | null>) | null,
-  env: Record<string, string | undefined> = process.env,
-  brandClientDomain?: string | null,
-): Promise<"refused" | CtOwnerCheck> {
-  if (!ctAllowed(u.email, env, brandClientDomain)) return "refused";
-  if (u.id === u.actorId) return "ok";
-  if (!ownerEmailOf) return "unchecked";
-  let owner: string | null;
-  try {
-    owner = await ownerEmailOf(u.id);
-  } catch {
-    return "unchecked";
-  }
-  if (!owner) return "owner_missing";
-  return ctAllowed(owner, env, brandClientDomain) ? "ok" : "owner_client";
+/** CT7c: the account allow-list — CT_EXPORT_ACCOUNT_IDS, account ids (uuids) separated by commas and/or spaces, trimmed
+ *  and lower-cased; anything that is not a uuid is ignored. null = unset, empty or no valid id (the lock is off). */
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export function ctAccountIds(env: Record<string, string | undefined> = process.env): Set<string> | null {
+  const ids = (env.CT_EXPORT_ACCOUNT_IDS ?? "")
+    .split(/[\s,]+/)
+    .map((x) => x.trim().toLowerCase())
+    .filter((x) => UUID_RE.test(x));
+  return ids.length ? new Set(ids) : null;
 }
 
-/** the account owner's auth e-mail (null = no such login / no e-mail); throws when the auth service fails */
-export async function ownerEmailOf(admin: SupabaseClient, accountId: string): Promise<string | null> {
-  const { data, error } = await admin.auth.admin.getUserById(accountId);
-  if (error) {
-    if (error.status === 404 || /not found/i.test(error.message ?? "")) return null;
-    throw new Error("ct-export: the owner read failed");
-  }
-  const e = data?.user?.email;
-  return typeof e === "string" && e ? e : null;
+/** is the allow-list active on this deploy (a plain word, never an id) */
+export function ctAccountLock(env: Record<string, string | undefined> = process.env): "on" | "off" {
+  return ctAccountIds(env) ? "on" : "off";
+}
+
+/** CT7 → CT7c: the gate of every /api/ct-export/* route (false → 403 not_connected). The PERSON's e-mail never on a client
+ *  domain (ctAllowed), AND, when CT_EXPORT_ACCOUNT_IDS is set, the ACCOUNT (`id` = user.id, the content's owner) on that
+ *  list — a client account's manager with a normal e-mail is refused. The owner-e-mail check (CT7/CT7b) is gone: the
+ *  agency's own account owner has an address on the brand's client domain, so an e-mail cannot tell agency from client.
+ *  A pure function of env + the user: no lookup. Unset / empty / no valid id → the person check only, as before. */
+export function ctAccountGate(
+  u: { id: string; email: string | null },
+  env: Record<string, string | undefined> = process.env,
+  brandClientDomain?: string | null,
+): boolean {
+  if (!ctAllowed(u.email, env, brandClientDomain)) return false;
+  const ids = ctAccountIds(env);
+  return !ids || ids.has(u.id.trim().toLowerCase());
 }
 
 /** CT7: "Added by" — the person's name; with none, the part of the e-mail before "@" (never the whole address) */
