@@ -34,6 +34,7 @@ import { TrendingSourceError } from "@/lib/trending/errors";
 import { readItem, readProfile } from "@/lib/trending/shape";
 import { STORE_MIGRATION, askCopies, copyDemand, enqueueCopies, upsertHighlights, type CopyStatus, type StoredFile } from "@/lib/trending/store";
 import { accountTypesFresh, profileTypesOf, storedAccountTypes } from "@/lib/trending/accountTypes";
+import { BASELINE_MIN_POST_AGE_MS, currentBaseline, libraryMultipliers, needsCurrent, sampleOfItem, sampleOfRow, withLibraryViral } from "@/lib/trending/libraryViral";
 import type { TrendingFeed } from "@/lib/trending/source";
 import {
   TRENDING_MAX_LIMIT,
@@ -240,6 +241,11 @@ type ProfileRow = {
   stored_reels: number;
   stored_posts: number;
 };
+/** LV1: the light columns a reel's multiplier reads (its stats; agency_created_at when the post's date is unknown) */
+const SAMPLE_COLS = "id, agency_created_at, stats:raw->stats";
+type SampleRow = { id: string; agency_created_at: string | null; stats?: unknown; raw?: unknown };
+/** LV1: the reels read before the page's oldest one — 12 for its median, the rest for the young / view-less ones */
+export const LIBRARY_VIRAL_WINDOW = 60;
 const PROFILE_COLS = "handle, network, country, raw, avatar_url, avatar_key, models, stored_reels, stored_posts";
 const ownUrl = (key: string | null): string | null => (key ? `${R2_PUBLIC()}/${key}` : null);
 
@@ -304,7 +310,38 @@ export function storedSource(admin: SupabaseClient = createAdminClient(), opts: 
     const page = pageOf(data, limit, (r) => itemOut(r, { library: { handle: p.handle, models: p.models } }));
     // the displayed page's copies (≤ limit — never the look-ahead row)
     askFor(data.slice(0, limit));
-    return { profile: { handle: p.handle, network: p.network, country: p.country }, ...page, total: Math.max(page.items.length, count.error ? 0 : count.count ?? 0) };
+    // LV1: a reel's ↗ / ↘ multiplier, as the Trending grid's (libraryViral.ts) — never fails the page
+    const items = type === "reel" && page.items.length ? await withMultipliers(p, data[0]?.agency_created_at ?? null, page.items) : page.items;
+    return { profile: { handle: p.handle, network: p.network, country: p.country }, ...page, items, total: Math.max(page.items.length, count.error ? 0 : count.count ?? 0) };
+  }
+
+  /** LV1: the page's reels with their multiplier — the profile's reels posted up to the page's newest one (the page and
+   *  the reels before it: LIBRARY_VIRAL_WINDOW more than the page, light columns, deleted rows too — they are its
+   *  history), and its 40 latest of ≥ 24 h only when a reel has fewer than 4 before it (the current baseline). A failed
+   *  read answers the page as it is (no badge). */
+  async function withMultipliers(p: ProfileRow, newest: string | null, items: TrendingItem[]): Promise<TrendingItem[]> {
+    try {
+      const now = Date.now();
+      const reels = (upTo: string | null, n: number) => {
+        let q = admin.from("trending_items").select(SAMPLE_COLS).eq("profile_handle", p.handle).eq("network", p.network).eq("type", "reel");
+        if (upTo) q = q.lte("agency_created_at", upTo);
+        return q.order("agency_created_at", { ascending: false }).limit(n);
+      };
+      const hist = await reels(newest, items.length + LIBRARY_VIRAL_WINDOW);
+      if (hist.error) throw new Error(hist.error.message);
+      const history = ((hist.data ?? []) as SampleRow[]).map(sampleOfRow);
+      const own = items.map(sampleOfItem);
+      let current: number | null = null;
+      if (own.some((r) => needsCurrent(r, history, now))) {
+        const got = await reels(new Date(now - BASELINE_MIN_POST_AGE_MS).toISOString(), 40);
+        if (got.error) throw new Error(got.error.message);
+        current = currentBaseline(((got.data ?? []) as SampleRow[]).map(sampleOfRow), now);
+      }
+      return withLibraryViral(items, libraryMultipliers(own, history, now, current));
+    } catch (e) {
+      console.warn(`trending (store): @${p.handle}'s reel multipliers were not computed (${e instanceof Error ? e.message : String(e)})`);
+      return items;
+    }
   }
 
   /** a profile's highlights from the table (the agency failed) */

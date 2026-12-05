@@ -74,6 +74,7 @@
     "trending:backfill": "tsx scripts/trending-backfill.mts",
     "trending:mirror": "tsx scripts/trending-mirror.mts",
     "trending:mirror-golden": "tsx scripts/trending-mirror-golden.mts",
+    "trending:library-viral-golden": "tsx scripts/trending-library-viral-golden.mts",
     "trending:unhide-kp1": "tsx scripts/trending-unhide-kp1.mts",
     "wardrobe:labels-golden": "tsx scripts/wardrobe-labels-golden.mts",
     "wardrobe:uses-golden": "tsx scripts/wardrobe-uses-golden.mts",

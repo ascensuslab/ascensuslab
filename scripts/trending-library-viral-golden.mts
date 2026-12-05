@@ -1,0 +1,83 @@
+// Library multiplier golden (LV1, 2026-12-05 — src/lib/trending/libraryViral.ts): a followed profile's reel gets the
+// CRM's library rule — views ÷ the median of the 12 mature reels posted just before it (≥ 4), else the current baseline.
+// Offline, pure.                                    npm run trending:library-viral-golden   (exit 0 = all passed)
+import { currentBaseline, libraryMultipliers, median, needsCurrent, sampleOfItem, sampleOfRow, withLibraryViral, type ReelSample } from "@/lib/trending/libraryViral";
+
+let fail = 0;
+const eq = (name: string, got: unknown, want: unknown) => {
+  const g = JSON.stringify(got);
+  const w = JSON.stringify(want);
+  if (g === w) console.log(`ok   ${name}`);
+  else {
+    fail++;
+    console.log(`FAIL ${name}\n     got  ${g}\n     want ${w}`);
+  }
+};
+
+const NOW = Date.parse("2026-12-05T12:00:00Z");
+const DAY = 24 * 3600 * 1000;
+const at = (daysAgo: number) => new Date(NOW - daysAgo * DAY).toISOString();
+/** reel i posted i+2 days ago (all mature), views given newest first */
+const series = (views: number[]): ReelSample[] => views.map((v, i) => ({ id: `r${i}`, views: v, postedAt: at(i + 2) }));
+
+eq("median odd / even / empty", [median([3, 1, 2]), median([4, 1, 3, 2]), median([])], [2, 2.5, null]);
+
+// 20 reels: r0 newest. r0's 12 before it = r1..r12
+const views = [1000, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 5, 5, 5, 5, 5, 5, 5];
+const reels = series(views);
+const m = libraryMultipliers(reels, reels, NOW);
+// r1..r12 views median = (600 + 700) / 2 = 650 → 1000 / 650 = 1.538… → 1.5
+eq("r0: views ÷ the median of the 12 reels just before it, rounded to 0.1", m.get("r0"), 1.5);
+// r1's 12 before = r2..r13 (200..1200, 5) → sorted 5,200..1200 → median (600+700)/2 = 650 → 100/650 = 0.15 → 0.2
+eq("r1: below 1 (↘)", m.get("r1"), 0.2);
+// r16: before it r17, r18, r19 = 3 (< 4) → the current baseline = median of the 12 latest mature = r0..r11
+const cur = median(views.slice(0, 12))!;
+eq("current baseline = the 12 latest mature reels", currentBaseline(reels, NOW), cur);
+eq("r16: fewer than 4 older → the current baseline", m.get("r16"), Math.round((5 / cur) * 10) / 10);
+eq("r15: exactly 4 older → its own median", m.get("r15"), 1);
+
+// a young reel (< 24 h) is measured, but never in anyone's median
+const young: ReelSample = { id: "y", views: 999999, postedAt: at(0.5) };
+const withYoung = [young, ...reels];
+const my = libraryMultipliers(withYoung, withYoung, NOW);
+eq("a reel < 24 h old still gets its multiplier", my.get("y"), Math.round((999999 / median(views.slice(0, 12))!) * 10) / 10);
+eq("…and stays out of the others' medians", my.get("r0"), 1.5);
+eq("…and out of the current baseline", currentBaseline(withYoung, NOW), cur);
+
+// no views → null (no badge); the reel itself never in its own median; an unknown date → the current baseline
+const nv: ReelSample = { id: "nv", views: null, postedAt: at(3.5) };
+eq("no views → null", libraryMultipliers([nv], reels, NOW).get("nv"), null);
+const nd: ReelSample = { id: "nd", views: cur * 2, postedAt: null };
+eq("unknown date → current baseline", libraryMultipliers([nd], reels, NOW).get("nd"), 2);
+eq("fewer than 4 reels anywhere → null", libraryMultipliers(series([10, 20, 30]), series([10, 20, 30]), NOW).get("r0"), null);
+eq("current baseline handed in wins over the history's own", libraryMultipliers([nd], [], NOW, 100).get("nd"), Math.round((cur * 2) / 10) / 10);
+eq("a zero baseline → null", libraryMultipliers([{ id: "z", views: 10, postedAt: at(1) }], series([0, 0, 0, 0, 0]), NOW).get("z"), null);
+
+// needsCurrent: the store reads the latest reels only when a reel has fewer than 4 mature reels before it
+eq("needsCurrent — r0 has 19 before it", needsCurrent(reels[0], reels, NOW), false);
+eq("needsCurrent — r16 has 3", needsCurrent(reels[16], reels, NOW), true);
+eq("needsCurrent — no views never needs it", needsCurrent(nv, [], NOW), false);
+
+// rows and items → samples
+eq("sampleOfRow — the stats column (json path)", sampleOfRow({ id: "a", agency_created_at: at(1), stats: { views: 12, posted_at: at(2) } }), { id: "a", views: 12, postedAt: at(2) });
+eq("sampleOfRow — the whole raw; no posted_at → agency_created_at", sampleOfRow({ id: "b", agency_created_at: at(1), raw: { stats: { views: "7" } } }), { id: "b", views: 7, postedAt: at(1) });
+eq("sampleOfRow — no stats → no views", sampleOfRow({ id: "c", agency_created_at: null }), { id: "c", views: null, postedAt: null });
+const st = (views: number | null, extra: object = {}) => ({ views, likes: 1, comments: null, shares: null, saves: null, followers: null, posted_at: at(2), engagement_rate: null, measured_at: null, ...extra });
+eq("sampleOfItem", sampleOfItem({ id: "i", stats: st(40), created_at: at(9) }), { id: "i", views: 40, postedAt: at(2) });
+
+// withLibraryViral: a reel without one gets it; the mirror's is kept; a post untouched; nothing dropped
+const items = [
+  { id: "r0", type: "reel" as const, stats: st(1000) },
+  { id: "k", type: "reel" as const, stats: st(5, { viral_multiplier: 52.7 }) },
+  { id: "p", type: "carousel" as const, stats: st(9) },
+  { id: "nv", type: "reel" as const, stats: st(null) },
+  { id: "ns", type: "reel" as const, stats: null },
+];
+const mm = new Map<string, number | null>([["r0", 1.5], ["k", 0.1], ["p", 3], ["nv", null]]);
+const out = withLibraryViral(items, mm);
+eq("withLibraryViral — every item kept, in order", out.map((i) => i.id), ["r0", "k", "p", "nv", "ns"]);
+eq("withLibraryViral — set / kept / post untouched / none", out.map((i) => i.stats?.viral_multiplier ?? null), [1.5, 52.7, null, null, null]);
+eq("withLibraryViral — the input is not mutated", items[0].stats && "viral_multiplier" in items[0].stats, false);
+
+console.log(fail ? `\n${fail} FAILED` : "\nall passed");
+process.exit(fail ? 1 : 0);
