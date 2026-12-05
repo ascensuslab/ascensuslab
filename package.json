@@ -17,6 +17,7 @@
     "originals:golden": "tsx scripts/originals-golden.mts",
     "voice:golden": "tsx scripts/voice-golden.mts",
     "voice:import-ambience": "tsx scripts/voice-import-ambience.mts",
+    "voice:parity": "tsx scripts/voice-parity.mts",
     "reels:golden": "tsx scripts/reels-golden.mts",
     "character-swap:golden": "tsx scripts/character-swap-golden.mts",
     "describe:golden": "tsx scripts/describe-generate-golden.mts",
