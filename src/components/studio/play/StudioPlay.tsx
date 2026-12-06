@@ -69,7 +69,7 @@ import { InputsPickerProvider } from "./swap/InputsRow";
 import { toast } from "@/components/ui/feedback";
 import { lowResOk } from "@/components/ui/lowResConfirm";
 import { confirm } from "@/components/ui/Dialog";
-import HoverTips from "@/components/ui/HoverTips"; // RV1c: Her voice's settings explain themselves on hover (Video Studio)
+import HoverTips, { tipAttrs } from "@/components/ui/HoverTips"; // RV1c: Her voice's settings explain themselves on hover (Video Studio)
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { DownloadButton, Icon, Menu, Seg, ago, clock } from "@/components/blueprints/bits";
 import { SetBarFrame } from "@/components/trending/TrendingSelect";
@@ -1008,6 +1008,13 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // says why, with one click to untick the outfits (the rest then saves to Saved as usual)
   const outfitKeys = outfitPick ? [] : pickedTiles.filter((t) => isOutfitTry(t)).map((t) => t.key);
   const mixedPick = outfitKeys.length > 0;
+  const mixTip = {
+    name: "Can't save outfits with other tries",
+    say:
+      outfitKeys.length === 1
+        ? "The picked outfit goes to the Library only (her Clean folder). Press “Untick it” to save the rest to Saved, or pick only outfits to save them to the Library."
+        : `The ${outfitKeys.length} picked outfits go to the Library only (her Clean folder). Press “Untick them” to save the rest to Saved, or pick only outfits to save them to the Library.`,
+  };
   const outfitPickHer = pickedTiles.find((t) => t.characterId)?.characterId ?? draft?.characterId ?? null;
   // CP1: Compare — the picked tries' files side by side in the Lightbox (a carousel try = its slides)
   const [comparing, setComparing] = useState(false);
@@ -1724,17 +1731,17 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                         <SaveToLibraryButton urls={pickedFiles.map((f) => f.url)} herId={outfitPickHer} characters={characters} n={picked.size} />
                       ) : mixedPick ? (
                         <>
-                          <span className="st-mixnote" role="status">
-                            {outfitKeys.length === 1 ? "1 outfit picked: outfits save to the Library only" : `${outfitKeys.length} outfits picked: outfits save to the Library only`}
+                          <span className="st-mixnote" role="status" {...tipAttrs(mixTip)}>
+                            {outfitKeys.length === 1 ? "1 outfit: Library only" : `${outfitKeys.length} outfits: Library only`}
                             <button
                               type="button"
-                              title="Untick the picked outfits, so the rest can be saved to Saved"
+                              {...tipAttrs({ name: outfitKeys.length === 1 ? "Untick the outfit" : "Untick the outfits", say: "Leaves the other tries picked, so Save works again and sends them to Saved." })}
                               onClick={() => setPicked((p) => (p ? new Set([...p].filter((k) => !outfitKeys.includes(k))) : p))}
                             >
                               {outfitKeys.length === 1 ? "Untick it" : "Untick them"}
                             </button>
                           </span>
-                          <button type="button" className="tr-copyset" aria-disabled title="Outfits save to the Library only. Untick the outfits to save the rest to Saved, or pick only outfits to save them to the Library.">
+                          <button type="button" className="tr-copyset" aria-disabled {...tipAttrs(mixTip)}>
                             {Glyph.bookmark(13)}
                             {`Save ${picked.size}`}
                           </button>
