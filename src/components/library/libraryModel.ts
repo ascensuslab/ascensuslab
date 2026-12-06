@@ -442,6 +442,26 @@ export function viewPictures<T extends WardrobeItem>(items: readonly T[], v: Lib
   return open ? characterPictures(items, open.c, open.at) : kindPictures(items, v.kind);
 }
 
+// ── SL4: the Studio's Library rail — the page's tree, read as it is ──────────────────────────────────────────────────────
+
+/** The rail's (and the phone's folder menu's) rows, the page's tree in its order: each character's folders (her row, Raw +
+ *  her raw folders, Clean + her style folders), then Pictures. */
+export const railFolders = (tree: LibTree): LibFolder[] => [...tree.characters, tree.pictures];
+
+/** The rail's pick checked against the tree: null = "All clean" (the Studio's own clean view); "" = Pictures; a character's
+ *  folder the tree has → itself; one it no longer has (once read) → null. `tree` null = not read yet (the pick kept). */
+export function railPick(pick: string | null, tree: LibTree | null): string | null {
+  if (pick === null || pick === "" || !tree) return pick;
+  return tree.characters.some((f) => f.path === pick) ? pick : null;
+}
+
+/** A picked folder's pictures in the Studio: the page's view of that folder (viewPictures — her folder deep, Raw included;
+ *  "" = Pictures), of one kind (the Studio's Kind menu), then the page's search inside it. */
+export function folderPicks<T extends WardrobeItem>(items: readonly T[], folder: string, kind: WardrobeKind, roster: readonly LibCharacter[], q: string): T[] {
+  const base = viewPictures(items, { folder: folder || null, kind }, roster).filter((it) => it.kind === kind);
+  return searchPictures(base, q) ?? base;
+}
+
 /** Where an upload (the tile's, a drop's) lands: Pictures → the chip's kind's top ("outfits" for All); her folder → "outfits" + ONE
  *  link at the folder's path (her row → "clean"). */
 export function uploadTargetOf(v: LibView): { folder: string; characterId: string | null; path: string | null } {

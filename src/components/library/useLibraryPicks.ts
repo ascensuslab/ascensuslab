@@ -7,11 +7,15 @@
 // Library tab (studio/play/PickSheet.tsx) and the Studio's Library source (studio/play/source/SourcePane.tsx).
 // SL3 (Bartolic, 2026-12-03: "only clean images … not the raw variants"): the Studio's Library is CLEAN only — a picture
 // shows when it sits in a character's Clean (or a folder under it); Raw links and unlinked pictures stay on the Library page.
+// SL4 (Adam, 2026-12-06: a RAW outfit could not be picked in the Studio to clean it): the Studio's Library source has the
+// Library page's folder rail too (useLibraryFolders below — the page's tree, libraryModel.libraryTree): "All clean" (this
+// hook's view, the default) first, then each character's folders (Raw, Clean, hers under them) and Pictures — a folder
+// shows its pictures as the page does, Raw included (libraryModel.folderPicks). The Add sheet's Library tab stays clean only.
 
 import { useEffect, useMemo, useState } from "react";
 import type { CharacterWithAssets } from "@/lib/characters";
-import { fetchWardrobe, linkRootOf, type WardrobeItem, type WardrobeKind } from "@/lib/wardrobe";
-import { LIB_COPY, searchPictures } from "./libraryModel";
+import { fetchLibrary, fetchWardrobe, linkRootOf, type LibraryData, type WardrobeItem, type WardrobeKind } from "@/lib/wardrobe";
+import { LIB_COPY, libraryTree, searchPictures, type LibCharacter } from "./libraryModel";
 
 /** the characters whose Clean this picture sits in (her Raw never counts) */
 const cleanFor = (it: WardrobeItem): string[] => (it.characters ?? []).filter((c) => it.paths?.[c] != null && linkRootOf(it.paths[c]) === "clean");
@@ -64,6 +68,30 @@ export function useLibraryPicks(characters: readonly CharacterWithAssets[] | nul
     /** how many clean pictures of this kind in all */
     total: ofKind.length,
     list,
+  };
+}
+
+/** SL4: the Library page's tree for the Studio's folder rail — the whole Library and its folder rows (fetchLibrary, the
+ *  page's read, through the same cache), the characters in the Studio's order (the page's: /api/characters). */
+export function useLibraryFolders(characters: readonly CharacterWithAssets[] | null) {
+  const [data, setData] = useState<LibraryData | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetchLibrary()
+      .then((d) => live && setData(d))
+      .catch(() => live && setData({ items: [], folders: [] }));
+    return () => {
+      live = false;
+    };
+  }, []);
+  const roster = useMemo<LibCharacter[]>(() => (characters ?? []).map((c) => ({ id: c.id, name: c.name })), [characters]);
+  // the tree waits for the characters too (her rows need them)
+  const tree = useMemo(() => (data && characters ? libraryTree(data.items, data.folders, roster) : null), [data, characters, roster]);
+  return {
+    /** null = still reading */
+    tree,
+    items: data?.items ?? null,
+    roster,
   };
 }
 
