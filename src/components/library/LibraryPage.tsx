@@ -37,7 +37,7 @@ import { displayNameOf } from "@/lib/wardrobeDescribe";
 import { Ic, cls, errText, useLibraryBody, useLibraryData, type LibraryBodyOptions, type LibraryNav, type LibraryPreload } from "./LibraryBody";
 import { DetailPanel, useLibraryDetail, type DetailMenu } from "./LibraryDetail";
 import { LibPhoneBar, LibPhoneSummary, LibSetBar } from "./LibrarySelect";
-import { LIB_COPY, librarySearch, pagePathLabels, readLibraryUrl, readOpenParam, type LibraryUrl } from "./libraryModel";
+import { LIB_COPY, librarySearch, offersExtracted, pagePathLabels, readLibraryUrl, readOpenParam, type LibraryUrl } from "./libraryModel";
 import ExtractedOutfits from "./ExtractedOutfits";
 
 export type LibraryPageProps = {
@@ -57,6 +57,21 @@ export type LibraryPageProps = {
   /** the golden: the drop overlay shown, as while files are dragged over the page */
   dropping?: boolean;
 };
+
+/** RD1g: "See extracted outfit"'s reads, per picture id: the read and the links it was asked under (the picture moved out of
+ *  Done and back, or filed again → its links changed → read again). A failed read leaves the map. */
+type ExtractedAsks = Map<string, { key: string; read: Promise<ExtractedOutfit[]> }>;
+const linksKeyOf = (it: Pick<WardrobeItem, "paths" | "characters">): string => JSON.stringify([it.characters ?? [], it.paths ?? {}]);
+function askExtracted(asks: ExtractedAsks, id: string, key: string): Promise<ExtractedOutfit[]> {
+  const had = asks.get(id);
+  if (had && had.key === key) return had.read;
+  const ask = { key, read: fetchExtractedOutfits(id) };
+  asks.set(id, ask);
+  ask.read.catch(() => {
+    if (asks.get(id) === ask) asks.delete(id);
+  });
+  return ask.read;
+}
 
 export default function LibraryPage({ preload, phone: forcePhone, open: firstOpen, uses: givenUses, menu: firstMenu, start, dropping: forceDropping }: LibraryPageProps) {
   const router = useRouter();
@@ -93,11 +108,14 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
   // ── RD1d: Raw › Done's "See extracted outfit" — the outfits read, then the Lightbox over them (ExtractedOutfits.tsx) ──
   const [extracted, setExtracted] = useState<{ raw: WardrobeItem; outfits: ExtractedOutfit[] } | null>(null);
   const [looking, setLooking] = useState<string | null>(null);
+  // RD1g: the read starts when the detail opens on a Done photo (below) and is kept per picture for the page's life — a
+  // click then opens the Lightbox at once, or waits for that same read (one request per picture, never two in flight)
+  const asks = useRef<ExtractedAsks>(new Map());
   const seeExtracted = async (raw: WardrobeItem) => {
     if (looking) return;
     setLooking(raw.id);
     try {
-      const outfits = await fetchExtractedOutfits(raw.id);
+      const outfits = await askExtracted(asks.current, raw.id, linksKeyOf(raw));
       if (outfits.length) setExtracted({ raw, outfits });
       else toast({ title: LIB_COPY.noExtracted, detail: LIB_COPY.noExtractedDetail });
     } catch (e) {
@@ -146,6 +164,14 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
   useHideTabBar(phone && selecting);
 
   const openItem = detail.openId ? (items.find((x) => x.id === detail.openId) ?? null) : null;
+  // RD1g: the detail open on a picture of hers in Raw › Done → its extracted outfits read now (a failure stays quiet here;
+  // the click reads again and says it)
+  const ahead = openItem && body.charFolder && offersExtracted(openItem, body.charFolder) ? openItem : null;
+  const aheadId = ahead?.id ?? null;
+  const aheadKey = ahead ? linksKeyOf(ahead) : "";
+  useEffect(() => {
+    if (aheadId) askExtracted(asks.current, aheadId, aheadKey).catch(() => undefined);
+  }, [aheadId, aheadKey]);
 
   // ── the whole page is a drop zone for files (a drag that carries "Files"; a dragged tile never does) ──
   const [dropping, setDropping] = useState(!!forceDropping);

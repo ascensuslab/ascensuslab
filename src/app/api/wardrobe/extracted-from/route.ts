@@ -19,6 +19,8 @@ const NOT_FOUND = { error: "wardrobe item not found" };
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const chunk = <T,>(xs: readonly T[], n: number): T[][] => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 const uuids = (xs: readonly string[]) => [...new Set(xs.filter((x) => UUID_RE.test(x)).map((x) => x.toLowerCase()))];
+/** RD1g: the parts of a long id list read at once (one round trip, not one per part); the answers keep the parts' order */
+const perPart = async <T, R>(xs: readonly T[], n: number, read: (part: T[]) => Promise<R[]>): Promise<R[]> => (await Promise.all(chunk(xs, n).map(read))).flat();
 
 export async function GET(req: NextRequest) {
   const { user, refusal } = await requireActiveUser();
@@ -51,44 +53,38 @@ export async function GET(req: NextRequest) {
         const ids = [...((uses.data ?? []) as { run_id: unknown }[]).map((u) => String(u.run_id ?? "")), ...((stamped.data ?? []) as { id: unknown }[]).map((r) => String(r.id ?? ""))];
         return uuids(ids);
       },
-      runs: async (ids) => {
-        const out: ExtractedRunRow[] = [];
-        for (const part of chunk(uuids(ids), 100)) {
+      runs: (ids) =>
+        perPart(uuids(ids), 100, async (part) => {
           const { data, error } = await admin.from("workflow_runs").select("id, parent_run_id, stamp:params->studio").eq("user_id", user.id).in("id", part);
           if (error) throw new Error(`workflow_runs read: ${error.message}`);
-          for (const r of (data ?? []) as { id: unknown; parent_run_id: unknown; stamp: unknown }[])
-            out.push({ id: String(r.id), parent_run_id: typeof r.parent_run_id === "string" ? r.parent_run_id : null, stamp: r.stamp });
-        }
-        return out;
-      },
-      childRuns: async (parentIds) => {
-        const out: string[] = [];
-        for (const part of chunk(uuids(parentIds), 100)) {
+          return ((data ?? []) as { id: unknown; parent_run_id: unknown; stamp: unknown }[]).map(
+            (r): ExtractedRunRow => ({ id: String(r.id), parent_run_id: typeof r.parent_run_id === "string" ? r.parent_run_id : null, stamp: r.stamp }),
+          );
+        }),
+      childRuns: (parentIds) =>
+        perPart(uuids(parentIds), 100, async (part) => {
           const { data, error } = await admin.from("workflow_runs").select("id").eq("user_id", user.id).in("parent_run_id", part).limit(EXTRACTED_RUNS_MAX);
           if (error) throw new Error(`workflow_runs read: ${error.message}`);
-          for (const r of (data ?? []) as { id: unknown }[]) out.push(String(r.id));
-        }
-        return out;
-      },
-      outputsOf: async (runIds) => {
-        const out: string[] = [];
-        for (const part of chunk(uuids(runIds), 100)) {
+          return ((data ?? []) as { id: unknown }[]).map((r) => String(r.id));
+        }),
+      outputsOf: (runIds) =>
+        perPart(uuids(runIds), 100, async (part) => {
           const { data, error } = await admin.from("generations").select("image_urls").eq("user_id", user.id).in("params->workflow->>runId", part);
           if (error) throw new Error(`generations read: ${error.message}`);
+          const out: string[] = [];
           for (const g of (data ?? []) as { image_urls: unknown }[]) if (Array.isArray(g.image_urls)) for (const u of g.image_urls) if (typeof u === "string") out.push(u);
-        }
-        return out;
-      },
-      itemsOfUrls: async (urls) => {
-        const out: { id: string; url: string; created_at: string | null }[] = [];
-        for (const part of chunk(urls, 50)) {
+          return out;
+        }),
+      itemsOfUrls: (urls) =>
+        perPart(urls, 50, async (part) => {
           const { data, error } = await admin.from("wardrobe_items").select("id, url, created_at").eq("user_id", user.id).in("url", part);
           if (error) throw new Error(`wardrobe_items read: ${error.message}`);
-          for (const r of (data ?? []) as { id: unknown; url: unknown; created_at: unknown }[])
-            out.push({ id: String(r.id), url: String(r.url), created_at: typeof r.created_at === "string" ? r.created_at : null });
-        }
-        return out;
-      },
+          return ((data ?? []) as { id: unknown; url: unknown; created_at: unknown }[]).map((r) => ({
+            id: String(r.id),
+            url: String(r.url),
+            created_at: typeof r.created_at === "string" ? r.created_at : null,
+          }));
+        }),
     };
     const outfits = await findExtractedOutfits(deps, user.id, user.ownerIds, id);
     if (!outfits) return NextResponse.json(NOT_FOUND, { status: 404 });

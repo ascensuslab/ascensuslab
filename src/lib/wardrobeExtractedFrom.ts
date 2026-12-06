@@ -98,10 +98,12 @@ export type ExtractedFromDeps = {
 
 /** The outfits extracted from the account's raw picture `rawId` (see the header), or null when it is not the account's. */
 export async function findExtractedOutfits(deps: ExtractedFromDeps, accountId: string, ownerIds: readonly string[], rawId: string): Promise<ExtractedOutfit[] | null> {
-  const raw = await deps.item(rawId);
+  // RD1g: the picture and its links read at once (the links read is the account's own — a picture not the account's has none,
+  // and the answer is null before anything else is read); the runs that sent it need its url, so they follow
+  const [raw, rawLinksMap] = await Promise.all([deps.item(rawId), deps.linksOf([rawId])]);
   if (!raw) return null;
-  const [rawLinksMap, candidates] = await Promise.all([deps.linksOf([raw.id]), deps.runsUsing(raw.id, raw.url)]);
-  const rawLinks = rawLinksMap.get(raw.id) ?? rawLinksMap.get(raw.id.toLowerCase()) ?? [];
+  const candidates = await deps.runsUsing(raw.id, raw.url);
+  const rawLinks = rawLinksMap.get(raw.id) ?? rawLinksMap.get(rawId) ?? rawLinksMap.get(raw.id.toLowerCase()) ?? [];
   if (!rawLinks.some((l) => linkRootOf(l.path) === "raw") || !candidates.length) return [];
   const runs = await deps.runs([...new Set(candidates.map((x) => x.toLowerCase()))]);
   const have = new Set(runs.map((r) => r.id.toLowerCase()));
