@@ -23,6 +23,9 @@
 //   changed since is left as it is, the toast says how many); the page reads the Library and the pairs again after both.
 //   A model filter or the Unassigned toggle drops the selected pictures it hides (the selection = what is on screen).
 //   The multi-pick menu's unticked rows show an empty check box (several can be ticked).
+// RD1r (2026-12-06, Adam): the click answers at once — a sticky keyed toast ("Assigning 5 outfits to Isa and Elena…",
+//   "Undoing…") stands while the server works, the pictures concerned dimmed (busy); the answer's toast takes its place
+//   under the same key (its Undo kept for the site's Undo window, UNDO_MS), or an error toast.
 // Speed: the pictures and their links are the page's one Library read (useLibraryData); the raw ↔ outfit pairs are ONE
 // batch read for the account (fetchOutfitPairs — the client cache, 5 min; dropped and read again after an assign, and by
 // every wardrobe write). RD1l: no bound (the server's per-account index, wardrobeExtractedFrom.ts buildOutfitIndex); the
@@ -31,7 +34,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useAreaPaint } from "@/lib/ui/useHold";
-import { toast } from "@/components/ui/feedback";
+import { UNDO_MS, toast } from "@/components/ui/feedback";
 import { tipAttrs } from "@/components/ui/HoverTips";
 import { PhoneSelBarFrame } from "@/components/trending/TrendingSelect";
 import { NewCharacterDialog } from "@/components/characters/Characters";
@@ -68,6 +71,10 @@ export function ModelPhoto({ c, size = 18 }: { c: Pick<LibCharacter, "name" | "p
 /** RD1p: the Undo's toast when some links changed since the assign (left as they are) */
 const UNDO_SKIPPED = (n: number) => `${n === 1 ? "1 link" : `${n} links`} changed since — left as ${n === 1 ? "it is" : "they are"}`;
 
+/** RD1r: each assign's toast key ("Assigning…" → its result → "Undoing…" → the Undo's result, one toast) */
+let aoSeq = 0;
+const aoKey = () => `ao-assign-${++aoSeq}`;
+
 /** the card under the pointer (its data-id) — the paint's finder (RD1o) */
 const cardIdOf = (el: Element): string | null => el.closest(".libp-aocard[data-id]")?.getAttribute("data-id") ?? null;
 
@@ -96,6 +103,8 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
   const [picks, setPicks] = useState<ReadonlyMap<string, string>>(new Map());
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
+  /** RD1r: the pictures an assign or its Undo is writing (their cards dimmed until the answer) */
+  const [working, setWorking] = useState<ReadonlySet<string>>(new Set());
 
   // the pairs: one batch read while the view is open (cached; read again after an assign)
   useEffect(() => {
@@ -190,16 +199,20 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
     void lib.refresh(true);
   };
   /** RD1p: the Undo — compare-and-set on the server (a link changed since the assign is left as it is) */
-  async function undo(changes: readonly AssignedChange[]) {
+  async function undo(changes: readonly AssignedChange[], key = aoKey()) {
     setBusy(true);
+    setWorking(new Set(changes.map((c) => c.id)));
+    // RD1r: "Undoing…" at once (in place of the toast whose Undo was clicked), until the answer's toast
+    toast({ key, kind: "ok", sticky: true, title: LIB_COPY.undoing });
     try {
       const r = await undoAssignedOutfits(changes);
       lib.patchLinks(r.items);
-      toast({ kind: "ok", title: LIB_COPY.assignUndone, detail: r.skipped ? UNDO_SKIPPED(r.skipped) : undefined });
+      toast({ key, kind: "ok", title: LIB_COPY.assignUndone, detail: r.skipped ? UNDO_SKIPPED(r.skipped) : undefined });
     } catch (e) {
-      toast({ title: LIB_COPY.linkFailed, detail: errText(e) });
+      toast({ key, kind: "err", title: LIB_COPY.linkFailed, detail: errText(e) });
     } finally {
       setBusy(false);
+      setWorking(new Set());
       reread();
     }
   }
@@ -211,26 +224,34 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
     setPicks(new Map());
     if (!targets.length || !sel.size) return;
     setBusy(true);
+    // RD1r: the menu closes and "Assigning…" shows at once (sticky, keyed), the selected cards busy, until the answer
+    const key = aoKey();
+    toast({ key, kind: "ok", sticky: true, title: LIB_COPY.assigning(sel.size, targets.map((t) => t.c.name)) });
+    setWorking(new Set(sel));
     try {
       const r = await assignOutfits([...sel], targets.map((t) => ({ characterId: t.c.id, cleanPath: t.cleanPath })));
       lib.patchLinks(r.items);
       if (!r.changes.length) {
-        toast({ title: LIB_COPY.assignNothing, detail: LIB_COPY.assignNothingDetail });
+        toast({ key, title: LIB_COPY.assignNothing, detail: LIB_COPY.assignNothingDetail });
         return;
       }
       setSel(new Set());
+      // the result takes the "Assigning…" toast's place; its Undo stays for the site's Undo window
       toast({
+        key,
         kind: "ok",
+        ms: UNDO_MS,
         title: LIB_COPY.assigned(r.n.assigned, targets.map((t) => t.c.name), r.n.already),
         detail: LIB_COPY.assignedDetail(r.n) || undefined,
-        action: { label: LIB_COPY.doneUndo, run: () => void undo(r.changes) },
+        action: { label: LIB_COPY.doneUndo, run: () => void undo(r.changes, key) },
       });
     } catch (e) {
       // what was written before the failure can still be undone
       const changes = ((e as { changes?: AssignedChange[] }).changes ?? []).slice();
-      toast({ title: LIB_COPY.assignFailed, detail: errText(e), action: changes.length ? { label: LIB_COPY.doneUndo, run: () => void undo(changes) } : undefined });
+      toast({ key, kind: "err", title: LIB_COPY.assignFailed, detail: errText(e), action: changes.length ? { label: LIB_COPY.doneUndo, run: () => void undo(changes, key) } : undefined });
     } finally {
       setBusy(false);
+      setWorking(new Set());
       reread();
     }
   }
@@ -324,14 +345,16 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
     const slug = librarySlug(it);
     const on = sel.has(it.id);
     const cur = openId === it.id;
+    const wip = working.has(it.id);
     const who = models.map(nameOf).filter((c): c is LibCharacter => !!c);
     return (
       <div key={it.id} className="lib-cell">
         <div
           role="button"
           tabIndex={0}
-          className={cls("lib-tile libp-aocard", selecting && "manage", selecting ? on && "on" : cur && "cur", phone && "ph")}
+          className={cls("lib-tile libp-aocard", selecting && "manage", selecting ? on && "on" : cur && "cur", phone && "ph", wip && "busy")}
           aria-pressed={selecting ? on : undefined}
+          aria-busy={wip || undefined}
           data-id={it.id}
           {...tipAttrs(selecting ? null : { name: slug, say: LIB_COPY.openTip })}
           onClick={(e) => {

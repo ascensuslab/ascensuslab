@@ -255,6 +255,10 @@ export const LIB_COPY = {
       .join(" · "),
   assignNothing: "Already there",
   assignNothingDetail: "Every checked model already has every selected picture: nothing moved.",
+  /** RD1r: the sticky toast shown the moment "Assign to N models" is clicked, until the server answers */
+  assigning: (n: number, names: readonly string[]) => `Assigning ${n} ${n === 1 ? "outfit" : "outfits"} to ${namesList(names)}…`,
+  /** RD1r: the same, for its Undo */
+  undoing: "Undoing…",
   assignUndone: "Assign undone",
   assignFailed: "The pictures could not be assigned",
   noPhoto: "No photo",

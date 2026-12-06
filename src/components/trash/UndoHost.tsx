@@ -5,11 +5,10 @@
 // those Trash rows (POST /api/trash/restore) and reloads the page, so every list shows them again.
 
 import { useEffect } from "react";
-import { toast } from "@/components/ui/feedback";
+import { UNDO_MS, toast } from "@/components/ui/feedback";
 import { TRASH_PAGE_COPY as C, restoreDetail } from "@/lib/trash/model";
 import { UNDO_EVENT } from "@/lib/trash/undo";
 
-const UNDO_MS = 10_000;
 const GATHER_MS = 400;
 
 async function restore(ids: string[]): Promise<void> {

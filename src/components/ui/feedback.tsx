@@ -34,6 +34,8 @@ export function dismissToast(key: string) {
 }
 
 const OK_DISMISS_MS = 6000;
+/** RD1r: the site's standard Undo window — a toast that carries an Undo stays this long (Trash, All outfits' Assign) */
+export const UNDO_MS = 10_000;
 let nextId = 1;
 
 export function ToastHost() {
