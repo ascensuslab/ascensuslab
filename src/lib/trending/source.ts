@@ -20,7 +20,6 @@ import type {
 import { agencyConfigured, agencySource } from "@/lib/trending/agency";
 import { mockSource } from "@/lib/trending/mock";
 import { storedSource } from "@/lib/trending/stored";
-import type { FeedQuery, TrendingFeedPage } from "@/lib/trending/feed";
 
 export { TrendingSourceError } from "@/lib/trending/errors";
 
@@ -61,16 +60,8 @@ export interface TrendingAccountTypesSource {
   accountTypes(): Promise<AccountTypesAnswer>;
 }
 
-/** "All content" (TH-AC1, feed.ts): every Reels / post of the followed profiles of a market + network, one order, page
-*  by page. The stored source builds it, the mock composes it from its libraries; the agency source answers
-*  "unsupported" (the route's 503 — it would take one call per profile per page). Beside TrendingSource for the same
-*  reason as the highlights. */
-export interface TrendingAllContentSource {
-  feed(q: FeedQuery): Promise<TrendingFeedPage | "unsupported">;
-}
-
-/** what getSource answers: the feed, the highlights, the account types, All content */
-export type TrendingFeed = TrendingSource & TrendingHighlightsSource & TrendingAccountTypesSource & TrendingAllContentSource;
+/** what getSource answers: the feed, the highlights, the account types */
+export type TrendingFeed = TrendingSource & TrendingHighlightsSource & TrendingAccountTypesSource;
 
 /** The source for this user's request: the agency when TRENDING_API_URL AND TRENDING_API_KEY are set (the URL alone
 *  can't be called), else the mock. With the agency configured AND `TRENDING_SOURCE=store`, the stored copy of the

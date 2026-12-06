@@ -121,18 +121,6 @@ export const TR_COPY = {
   sortTrending: "Trending",
   /** the Trending sort's hint (TB3 — Adam: short, one line); the same while it falls back to views per hour */
   sortTrendingTip: "Hottest reels first",
-  /** All content's extra sort (TH-AC1) — the oldest posted first */
-  sortOldest: "Oldest",
-  // Followed profiles › Profiles ∣ All content (TH-AC1)
-  followedSwitch: "Profiles or all content",
-  allContent: "All content",
-  profilesModeTip: "The followed profiles, one card each",
-  allContentTip: "Every Reels or post of the followed profiles shown, in one grid",
-  /** the card's profile chip (avatar · network · @handle) → that profile's library */
-  openProfileLibrary: (handle: string) => `Open @${handle.replace(/^@/, "")}'s library`,
-  /** the route answered 503: this server has no stored feed (local dev on the agency source) */
-  contentUnavailable: "All content isn't available on this server.",
-  contentNothing: (kind: "reels" | "posts") => (kind === "posts" ? "No posts from these profiles yet" : "No Reels from these profiles yet"),
   // the posted-date window (stats.posted_at, else the day it was added)
   window: "Posted",
   windowTip: "Posted within · the network's posting date, else the day it was added",
@@ -838,23 +826,13 @@ export type ProfFilters = { network: Platform | null; country: string | null; ch
 *  search: a type's name or an account's @handle, client-side), `type` (one account type by id — a profile's tag) */
 export type TypeFilters = { country: string | null; model: string | null; q: string; type: string | null };
 
-/** Followed profiles › All content (TH-AC1): every Reels (or post) of the followed profiles of the tab's network + Region,
- *  one grid (GET /api/trending/profiles/feed). `network` / `country` are the tab's own (shared with Profiles); the rest
- *  is a library's bar. `sort`: absent = the kind's default (Reels: Trending, as a library — TB4; Posts: Newest) */
-export type ContentKind = "reels" | "posts";
-/** the route's sorts (lib/trending/feed.ts FeedSort): the Lab's four + Oldest */
-export type ContentSort = TrSort | "oldest";
-export type ContentFilters = { network: Platform | null; country: string | null; kind: ContentKind; status: TrStatus; character: string | null; sort?: ContentSort; win?: TrWindow };
-
-/** `view=content` is All content; a library opened from it comes back with "← All content" */
-export type TrView = "reels" | "profiles" | "content" | "types" | "library";
+export type TrView = "reels" | "profiles" | "types" | "library";
 export type TrUrl = {
   view: TrView;
   profile: { handle: string; network?: string } | null;
   tr: TrFilters;
   lib: LibFilters;
   prof: ProfFilters;
-  content: ContentFilters;
   types: TypeFilters;
   /** the URL named the character (an id or "all"); else the page's default (the last used) */
   characterGiven: boolean;
@@ -878,7 +856,7 @@ export function readTrUrl(sp: URLSearchParams, lastCharacter: string | null = nu
   const pnet = (sp.get("network") ?? "").toLowerCase();
   const profile = HANDLE.test(handle) ? { handle, ...(NETWORK.test(pnet) ? { network: pnet } : {}) } : null;
   const v = sp.get("view") ?? sp.get("scope");
-  const view: TrView = profile ? "library" : v === "profiles" ? "profiles" : v === "content" ? "content" : v === "types" ? "types" : "reels";
+  const view: TrView = profile ? "library" : v === "profiles" ? "profiles" : v === "types" ? "types" : "reels";
   const ch = (sp.get("character") ?? "").trim();
   const characterGiven = ch === "all" || ID.test(ch);
   const character = ch === "all" ? null : ID.test(ch) ? ch : lastCharacter;
@@ -907,17 +885,6 @@ export function readTrUrl(sp: URLSearchParams, lastCharacter: string | null = nu
     ...(win ? { win } : {}),
   };
   const at = (sp.get("account_type") ?? "").trim();
-  const ckind: ContentKind = kind === "posts" ? "posts" : "reels";
-  const csort = contentSortParam(sp.get("sort"), ckind);
-  const content: ContentFilters = {
-    network: view === "content" ? platformParam(sp.get("network")) : null,
-    country: countryParam(sp.get("country")),
-    kind: ckind,
-    status: statusOfParam(sp.get("status"), "all"),
-    character,
-    ...(csort ? { sort: csort } : {}),
-    ...(win ? { win } : {}),
-  };
   const prof: ProfFilters = {
     network: view === "profiles" ? platformParam(sp.get("network")) : null,
     country: countryParam(sp.get("country")),
@@ -935,7 +902,7 @@ export function readTrUrl(sp: URLSearchParams, lastCharacter: string | null = nu
     type: view === "types" && ID.test(type) && !/^carousels?$/.test(type) ? type.toLowerCase() : null,
   };
   const flag = tileFlagOf(sp);
-  return { view, profile, tr, lib, prof, content, types, characterGiven, ...(flag === "ofm" ? { ofm: true as const } : flag === "mix" ? { mix: true as const } : {}) };
+  return { view, profile, tr, lib, prof, types, characterGiven, ...(flag === "ofm" ? { ofm: true as const } : flag === "mix" ? { mix: true as const } : {}) };
 }
 
 /** Trending's filters → the query string (defaults left out; the character always named once chosen — "all" or the id) */
@@ -980,102 +947,6 @@ export function libSearch(p: { handle: string; network?: string }, f: LibFilters
   if (f.sort && f.sort !== DEFAULT_SORT) sp.set("sort", f.sort);
   if (f.win && f.win !== "all") sp.set("window", f.win);
   return sp.toString();
-}
-
-// ── Followed profiles › All content (TH-AC1) ──
-/** the sorts each kind offers, in the Lab's order + Oldest (posts carry no views or multiplier — the route's FEED_SORTS) */
-export const CONTENT_SORTS: Readonly<Record<ContentKind, readonly ContentSort[]>> = {
-  reels: ["newest", "trending", "views", "likes", "oldest"],
-  posts: ["newest", "likes", "oldest"],
-};
-export const CONTENT_SORT_WORD: Record<ContentSort, string> = { ...SORT_WORD, oldest: TR_COPY.sortOldest };
-/** a kind's default Sort: Reels = Trending (a library's, TB4), Posts = Newest (no Trending there) */
-export const contentDefaultSort = (k: ContentKind): ContentSort => (k === "posts" ? "newest" : DEFAULT_SORT);
-/** the Sort that applies: the one asked when the kind offers it, else the kind's default */
-export const contentSortOf = (k: ContentKind, s: ContentSort | undefined): ContentSort => (s && CONTENT_SORTS[k].includes(s) ? s : contentDefaultSort(k));
-/** the tiles' Sort (the mix tile's lead number): Oldest reads as Newest (the same date line) */
-export const tileSortOf = (s: ContentSort): TrSort => (s === "oldest" ? "newest" : s);
-/** the URL's `sort` for All content (the removed sorts read as Trending, as everywhere); not offered for the kind → none */
-function contentSortParam(v: string | null, k: ContentKind): ContentSort | null {
-  const s: ContentSort | null = v === "oldest" ? "oldest" : sortParam(v);
-  return s && CONTENT_SORTS[k].includes(s) ? s : null;
-}
-/** All content's filters → "view=content&…" (defaults left out; the character always named — "all" or the id, as a
- *  library's) */
-export function contentSearch(f: ContentFilters): string {
-  const sp = new URLSearchParams({ view: "content" });
-  if (f.network) sp.set("network", f.network);
-  if (f.country) sp.set("country", f.country);
-  if (f.kind !== "reels") sp.set("kind", f.kind);
-  if (f.status !== "all") sp.set("status", f.status);
-  sp.set("character", f.character ?? "all");
-  const s = contentSortOf(f.kind, f.sort);
-  if (s !== contentDefaultSort(f.kind)) sp.set("sort", s);
-  if (f.win && f.win !== "all") sp.set("window", f.win);
-  return sp.toString();
-}
-/** the route's query for these filters (GET /api/trending/profiles/feed — the names are the route's own: newest = the
- *  Lab's Newest, oldest = Oldest …); the list's identity (status / character / window filter here, never refetch) */
-export function contentFeedSearch(f: Pick<ContentFilters, "network" | "country" | "kind" | "sort">): string {
-  return new URLSearchParams({ country: f.country ?? "all", network: f.network ?? "all", kind: f.kind, sort: contentSortOf(f.kind, f.sort) }).toString();
-}
-
-/** the switch's two sides, kept per browser (localStorage) AND in the URL (`view=profiles` ∣ `view=content`) */
-export type FollowedMode = "profiles" | "content";
-export const FOLLOWED_MODE_KEY = "rs.trending.followed";
-export const followedModeOf = (v: string | null | undefined): FollowedMode => (v === "content" ? "content" : "profiles");
-/** Profiles → All content: the last All content query, with the tab's network + Region of now */
-export const toContentSearch = (last: ContentFilters, prof: Pick<ProfFilters, "network" | "country">): string =>
-  contentSearch({ ...last, network: prof.network, country: prof.country });
-/** All content → Profiles: the last Profiles query, with the tab's network + Region of now */
-export const toProfilesSearch = (last: ProfFilters, content: Pick<ContentFilters, "network" | "country">): string =>
-  profSearch({ ...last, network: content.network, country: content.country });
-
-/** an All content item: the library item + whose library it is listed under */
-export type ContentItemKeyed = Pick<TrendingItem, "id"> & { profile_handle: string; profile_network: string };
-/** an item's identity in the list: `<network>:<handle>:<id>` */
-export const contentKeyOf = (it: ContentItemKeyed): string => `${it.profile_network}:${it.profile_handle}:${it.id}`;
-/** a next page after the loaded ones (the server's order — never re-sorted), each item once */
-export function mergeContentPage<T extends ContentItemKeyed>(have: readonly T[], add: readonly T[]): T[] {
-  const seen = new Set(have.map(contentKeyOf));
-  const out = [...have];
-  for (const it of add) {
-    const k = contentKeyOf(it);
-    if (seen.has(k)) continue;
-    seen.add(k);
-    out.push(it);
-  }
-  return out;
-}
-/** what All content leaves: Status (whose — the character) and the window; in the server's order when it ordered the
- *  list (`presorted`), else sorted here (Oldest = Newest reversed) */
-export function contentRows(rows: readonly ReelRow[], f: ContentFilters, c: OurCharacter | null, presorted = false): ReelRow[] {
-  const s = contentSortOf(f.kind, f.sort);
-  const lf: LibFilters = { kind: f.kind, status: f.status, character: f.character, sort: s === "oldest" ? "newest" : s, ...(f.win ? { win: f.win } : {}) };
-  const out = libRows(rows, lf, c, presorted);
-  return s === "oldest" && !presorted ? out.reverse() : out;
-}
-/** a card's profile chip: the page's profile when the route sent it, else the item's own handle + network */
-export type ContentChip = { handle: string; network: string; name: string | null; avatar: string | null; platform: Platform | null };
-export function contentChipOf(it: ContentItemKeyed, profiles: Readonly<Record<string, Pick<TrendingProfile, "handle" | "network" | "name" | "avatar_url">>>): ContentChip {
-  const p = profiles[`${it.profile_network}:${it.profile_handle}`];
-  const network: string = p?.network ?? it.profile_network;
-  return {
-    handle: p?.handle ?? it.profile_handle,
-    network,
-    name: p?.name || null,
-    avatar: p?.avatar_url ?? null,
-    platform: network === "instagram" || network === "tiktok" ? network : null,
-  };
-}
-/** the chip → that profile's library: its network named, All content's kind / status / character / window carried (its
- *  Sort too, unless Oldest — a library has none) */
-export function libraryFromContent(chip: Pick<ContentChip, "handle" | "network">, f: ContentFilters): string {
-  const s = contentSortOf(f.kind, f.sort);
-  return libSearch(
-    { handle: chip.handle, network: chip.network },
-    { kind: f.kind, status: f.status, character: f.character, ...(s !== "oldest" ? { sort: s } : {}), ...(f.win ? { win: f.win } : {}) },
-  );
 }
 
 /** the tile previews' URL flag — `tile=ofm` (OF1: everything on the media) or `tile=mix` (MX1: EN1's tile with OF1's
@@ -1228,12 +1099,8 @@ export const libRows = (rows: readonly ReelRow[], f: LibFilters, c: OurCharacter
   );
 
 /** the filters that differ from the defaults (the phone's Filter badge — a chosen character counts) */
-export function filterBadge(view: TrView, u: Pick<TrUrl, "tr" | "lib" | "prof"> & { types?: TypeFilters; content?: ContentFilters }): number {
+export function filterBadge(view: TrView, u: Pick<TrUrl, "tr" | "lib" | "prof"> & { types?: TypeFilters }): number {
   if (view === "profiles") return +!!u.prof.network + +!!u.prof.country + +!!u.prof.character + +!!u.prof.accountType;
-  if (view === "content") {
-    const c = u.content;
-    return c ? +!!c.network + +!!c.country + +(c.kind !== "reels") + +(c.status !== "all") + +!!c.character + +(contentSortOf(c.kind, c.sort) !== contentDefaultSort(c.kind)) + +(!!c.win && c.win !== "all") : 0;
-  }
   if (view === "types") return u.types ? +!!u.types.country + +!!u.types.model + +!!u.types.q.trim() + +!!u.types.type : 0;
   if (view === "library") return +(u.lib.status !== "all") + +!!u.lib.character + +(!!u.lib.sort && u.lib.sort !== DEFAULT_SORT) + +(!!u.lib.win && u.lib.win !== "all");
   const f = u.tr;

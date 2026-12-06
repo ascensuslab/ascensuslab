@@ -37,7 +37,6 @@ import { accountTypesFresh, profileTypesOf, storedAccountTypes } from "@/lib/tre
 import { libraryMultipliersRaw, roundViral, sampleOfRow, withLibraryViral } from "@/lib/trending/libraryViral";
 import { decodeOffset, encodeOffset, orderIds, type ListSort, type OrderRow } from "@/lib/trending/order";
 import { sharedItemIds } from "@/lib/trending/store";
-import { feedPageOut, feedProfileOf, pageOfFeed, planFeed, profileKey, selectProfiles, type FeedPlan, type FeedProfile, type FeedQuery, type FeedRow, type TrendingFeedPage } from "@/lib/trending/feed";
 import type { TrendingFeed } from "@/lib/trending/source";
 import {
   TRENDING_MAX_LIMIT,
@@ -260,21 +259,6 @@ function keepOrder(key: string, o: Ordered): void {
   orderCache.set(key, o);
 }
 const PROFILE_COLS = "handle, network, country, raw, avatar_url, avatar_key, models, stored_reels, stored_posts";
-/** TH-AC1: what All content's order reads of a row — ORDER_COLS + whose library it is */
-const FEED_COLS = "id, agency_created_at, network, profile_handle, stats:raw->stats";
-/** TH-AC1: All content's whole order, kept like a library's (ORDER_TTL_MS) per country | network | kind | sort, with
- *  the selected profiles (the page's items are read with their library's models, answered with their profile) */
-type FeedOrdered = FeedPlan & { at: number; profiles: Map<string, { row: ProfileRow; out: FeedProfile }> };
-const feedCache = new Map<string, FeedOrdered>();
-const FEED_CACHE_MAX = 50;
-function cachedFeed(key: string): FeedOrdered | null {
-  const o = feedCache.get(key);
-  return o && Date.now() - o.at < ORDER_TTL_MS ? o : null;
-}
-function keepFeed(key: string, o: FeedOrdered): void {
-  if (feedCache.size >= FEED_CACHE_MAX) for (const k of [...feedCache.keys()].slice(0, FEED_CACHE_MAX / 2)) feedCache.delete(k);
-  feedCache.set(key, o);
-}
 const ownUrl = (key: string | null): string | null => (key ? `${R2_PUBLIC()}/${key}` : null);
 
 type HighlightRow = {
@@ -387,68 +371,6 @@ export function storedSource(admin: SupabaseClient = createAdminClient(), opts: 
       total: o.ids.length,
       ...(q.sort ? { sorted: sort } : {}),
     };
-  }
-
-  /** TH-AC1 "All content" (feed.ts): every Reels / post of the followed profiles of a market + network, ONE order over
-   *  all of them, then a page at a time (an offset cursor), like a library. Each profile's rows = a library's (its own
-   *  + the collab reels it shares); each reel's multiplier = its library's. Round trips on a first page: 1 (the
-   *  profiles) + ⌈rows ÷ 1 000⌉ per network per 100 handles (in parallel) + ⌈missing shared ids ÷ 100⌉ + 1 (the page's
-   *  rows). A next page within ORDER_TTL_MS: 1 (the page's rows). */
-  async function feed(q: FeedQuery): Promise<TrendingFeedPage> {
-    const key = `f|${q.country ?? "all"}|${q.network}|${q.kind}|${q.sort}`;
-    let f = q.cursor ? cachedFeed(key) : null;
-    if (!f) {
-      let pq = admin.from("trending_profiles").select(PROFILE_COLS).is("removed_at", null);
-      if (q.network !== "all") pq = pq.eq("network", q.network);
-      const { data: prows, error: perr } = await pq.order("position", { ascending: true });
-      if (perr) storeFail(perr, "profiles read");
-      // the profile as the Followed profiles tab reads it (its country = the Region filter's)
-      const all = ((prows ?? []) as ProfileRow[])
-        .map((row) => {
-          const p = readProfile({ ...row.raw, handle: row.handle, network: row.network });
-          return p ? { row, out: feedProfileOf({ ...p, avatar_url: ownUrl(row.avatar_key) ?? p.avatar_url }) } : null;
-        })
-        .filter((x): x is { row: ProfileRow; out: FeedProfile } => x !== null);
-      const chosen = selectProfiles(all.map((x) => ({ ...x, network: x.row.network, country: x.out.country })), q);
-      const type = q.kind === "posts" ? "carousel" : "reel";
-      const live = <Q,>(b: Q) => (b as Filtered<Q>).eq("type", type).is("deleted_at", null).gt("media_count", 0);
-      // the own rows: per network, 100 handles a read (trending_items_library_live_idx), the reads in parallel
-      const byNet = new Map<string, string[]>();
-      for (const c of chosen) byNet.set(c.row.network, [...(byNet.get(c.row.network) ?? []), c.row.handle]);
-      const chunks: { net: string; handles: string[] }[] = [];
-      for (const [net, hs] of byNet) for (let k = 0; k < hs.length; k += 100) chunks.push({ net, handles: hs.slice(k, k + 100) });
-      const own = (
-        await Promise.all(chunks.map((c) => readAllLight(() => live(admin.from("trending_items").select(FEED_COLS)).eq("network", c.net).in("profile_handle", c.handles), "feed read")))
-      ).flat() as FeedRow[];
-      // the collab reels a selected profile shares and no selected profile owns
-      const have = new Set(own.map((r) => r.id));
-      const missing = [...new Set(chosen.flatMap((c) => sharedItemIds(c.row.raw)))].filter((id) => !have.has(id));
-      const shared: FeedRow[] = [];
-      for (let k = 0; k < missing.length; k += 100) {
-        const { data, error } = await live(admin.from("trending_items").select(FEED_COLS)).in("id", missing.slice(k, k + 100));
-        if (error) storeFail(error, "feed shared read");
-        shared.push(...((data ?? []) as FeedRow[]));
-      }
-      const refs = chosen.map((c) => ({ handle: c.row.handle, network: c.row.network, shared: sharedItemIds(c.row.raw) }));
-      f = {
-        ...planFeed(refs, [...own, ...shared], q.kind, q.sort),
-        at: Date.now(),
-        profiles: new Map(chosen.map((c) => [profileKey(c.row.network, c.row.handle), { row: c.row, out: { ...c.out, handle: c.row.handle, network: c.row.network } }])),
-      };
-      keepFeed(key, f);
-    }
-    const { pageIds, next_cursor, total } = pageOfFeed(f.ids, q);
-    const data = await rowsInOrder(pageIds);
-    askFor(data);
-    const fo = f;
-    const items = data
-      .map((r) => {
-        const p = fo.profiles.get(fo.owner.get(r.id) ?? "");
-        return p ? itemOut(r, { library: { handle: p.row.handle, models: p.row.models } }) : null;
-      })
-      .filter((i): i is TrendingItem => i !== null);
-    const page = feedPageOut(items, f, new Map([...f.profiles].map(([k, p]) => [k, p.out])));
-    return { ...page, next_cursor, total, sorted: q.sort };
   }
 
   /** a profile's highlights from the table (the agency failed) */
@@ -581,7 +503,6 @@ export function storedSource(admin: SupabaseClient = createAdminClient(), opts: 
     },
     profileReels: (handle, q) => library("reel", handle, q),
     profilePosts: (handle, q) => library("carousel", handle, q),
-    feed,
     async profileHighlights(handle, q) {
       const a = agency();
       if (a) {

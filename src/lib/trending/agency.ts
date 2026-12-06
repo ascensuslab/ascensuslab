@@ -298,8 +298,6 @@ export function agencySource(): TrendingFeed {
     profileReels: (handle, q) => library("reels", handle, q),
     profilePosts: (handle, q) => library("posts", handle, q),
     profileHighlights: highlights,
-    // All content (TH-AC1) needs the store (one call per profile per page here): the route answers 503
-    feed: async () => "unsupported" as const,
     // the full list, live (404 = the agency has none → an empty list); read-only
     async accountTypes() {
       const a = await call("GET", "/api/v1/account-types");
