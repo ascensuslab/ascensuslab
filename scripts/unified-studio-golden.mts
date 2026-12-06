@@ -5,6 +5,7 @@
 //      preserves clear/delete semantics, and inSession matches primary + mergedIds
 //   D  EnginePicker & StudioPlay wiring: Image | Video tabs inside EnginePicker, unified tries strip, in-place Make video
 //   E  SR2 (2026-12-06): Select › Unselect + Remove from session — a session's `out` (tile keys) leaves tries out of it
+//   F  SR3 (2026-12-06): a right-click on a try in the strip = Select with that try picked (a toggle while picking)
 
 import { readFileSync } from "node:fs";
 import { destOf, groupOf, groupTitleOf, STRIP_GROUPS, STRIP_TABS } from "@/components/shell/dest";
@@ -229,6 +230,21 @@ function check(name: string, got: unknown, want: unknown) {
     route.includes("removeFromSession(createAdminClient(), user.id, body.id, body.remove, body.mergedIds)"),
     runsSrc.includes("isOut(filter, t.id)"),
   ], [true, true, true, true, true, true, true, true]);
+}
+
+// ── F · SR3 Right-click a try = Select ───────────────────────────────────────────────────────────────────────────────
+{
+  const play = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
+  const at = play.indexOf("onContextMenu={(e) => {", play.indexOf('className={`bp-strip'));
+  const menu = at < 0 ? "" : play.slice(at, at + 700);
+  check("F wiring: the strip's right-click on a try picks it (Select on, or a toggle while picking); not a try = the browser's menu; Select's hover tip says so", [
+    at > 0,
+    menu.includes("const key = tryKeyOf(e.target as HTMLElement);") && menu.includes("if (!key) return;"),
+    menu.indexOf("if (!key) return;") < menu.indexOf("e.preventDefault();"),
+    menu.includes("if (picked) pickTry(key);"),
+    menu.includes("setPicked(new Set([key]));") && menu.includes("setPickedIn(sessions.open?.id ?? null);"),
+    play.includes('{...tipAttrs({ name: "Select", say: "Pick tries to save or download them, or right-click a try." })}'),
+  ], [true, true, true, true, true, true]);
 }
 
 console.log(`unified-studio golden: ${pass}/${pass + fail}`);

@@ -1839,7 +1839,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                   <>
                     <span className="m">{tplOn ? `${strip.length} of ${list.length}` : list.length === 1 ? "1 try" : `${list.length} tries`}</span>
                     {strip.length ? (
-                      <button type="button" className="bp-hbtn" onClick={() => { setPicked(new Set()); setPickedIn(sessions.open?.id ?? null); }} title="Pick tries to save or download them">
+                      <button type="button" className="bp-hbtn" onClick={() => { setPicked(new Set()); setPickedIn(sessions.open?.id ?? null); }} {...tipAttrs({ name: "Select", say: "Pick tries to save or download them, or right-click a try." })}>
                         Select
                       </button>
                     ) : null}
@@ -1870,6 +1870,18 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 }}
                 onClick={(e) => {
                   if (sessFull && !picked && (e.target as HTMLElement).closest(".bp-try")?.querySelector("[data-try]")) sessView.set(false);
+                }}
+                onContextMenu={(e) => {
+                  // SR3 (Adam, 2026-12-06): a right-click on a try = Select with that try picked; while picking, it
+                  // toggles the try like a tap. Not a try (Show older…): the browser's menu, as before
+                  const key = tryKeyOf(e.target as HTMLElement);
+                  if (!key) return;
+                  e.preventDefault();
+                  if (picked) pickTry(key);
+                  else {
+                    setPicked(new Set([key]));
+                    setPickedIn(sessions.open?.id ?? null);
+                  }
                 }}
               >
                 {/* SS3: the session in full has ~175-wide tiles — their previews at 400 */}
