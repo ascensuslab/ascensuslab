@@ -33,11 +33,10 @@ import { useHideTabBar } from "@/components/shell/phoneSlots";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { toast } from "@/components/ui/feedback";
 import { fetchExtractedOutfits, type ExtractedOutfit, type WardrobeItem, type WardrobeUse } from "@/lib/wardrobe";
-import { displayNameOf } from "@/lib/wardrobeDescribe";
 import { Ic, cls, errText, useLibraryBody, useLibraryData, type LibraryBodyOptions, type LibraryNav, type LibraryPreload } from "./LibraryBody";
 import { DetailPanel, useLibraryDetail, type DetailMenu } from "./LibraryDetail";
 import { LibPhoneBar, LibPhoneSummary, LibSetBar } from "./LibrarySelect";
-import { LIB_COPY, librarySearch, offersExtracted, pagePathLabels, readLibraryUrl, readOpenParam, type LibraryUrl } from "./libraryModel";
+import { LIB_COPY, detailTitleOf, librarySearch, offersExtracted, pagePathLabels, readLibraryUrl, readOpenParam, type LibraryUrl } from "./libraryModel";
 import ExtractedOutfits from "./ExtractedOutfits";
 import { preloadDisplay } from "@/lib/thumb";
 
@@ -173,14 +172,26 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
   // RD1h: once they answer, the display variants the Lightbox will show (the raw and each outfit, thumb.ts displayUrl) are
   // fetched too, so "See extracted outfit" opens on cached pictures, not on a cold Cloudflare transform
   const aheadUrl = ahead?.url ?? null;
+  // RD1i: what that read answered, for the detail's raw / outfit pair (its id and links: a stale answer is not shown;
+  // a failed read → nothing found — the raw alone, as before)
+  const [found, setFound] = useState<{ id: string; key: string; outfits: readonly ExtractedOutfit[] } | null>(null);
   useEffect(() => {
     if (!aheadId) return;
+    let live = true;
     askExtracted(asks.current, aheadId, aheadKey)
       .then((outfits) => {
+        if (live) setFound({ id: aheadId, key: aheadKey, outfits });
         if (outfits.length && aheadUrl) preloadDisplay([aheadUrl, ...outfits.map((o) => o.url)]);
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (live) setFound({ id: aheadId, key: aheadKey, outfits: [] });
+      });
+    return () => {
+      live = false;
+    };
   }, [aheadId, aheadKey, aheadUrl]);
+  /** RD1i: the open Done photo's outfits — undefined while the read runs */
+  const foundOf = (it: WardrobeItem): readonly ExtractedOutfit[] | undefined => (found && found.id === it.id && found.key === linksKeyOf(it) ? found.outfits : undefined);
 
   // ── the whole page is a drop zone for files (a drag that carries "Files"; a dragged tile never does) ──
   const [dropping, setDropping] = useState(!!forceDropping);
@@ -235,7 +246,7 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
   const extractedBox = extracted ? <ExtractedOutfits raw={extracted.raw} outfits={extracted.outfits} roster={lib.roster} onClose={() => setExtracted(null)} /> : null;
 
   // ── the detail's body (the panel's and the phone sheet's): LibraryDetail.tsx ──
-  const detailBody = (it: WardrobeItem) => detail.render(body, it);
+  const detailBody = (it: WardrobeItem) => detail.render(body, it, foundOf(it));
 
   if (phone) {
     return (
@@ -260,7 +271,7 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
         </div>
         {selecting && <LibPhoneBar body={body} />}
         {openItem && (
-          <Sheet title={displayNameOf(openItem)} closeLabel={LIB_COPY.close} onClose={closeDetail} tall>
+          <Sheet title={detailTitleOf(openItem)} closeLabel={LIB_COPY.close} onClose={closeDetail} tall>
             {detailBody(openItem)}
           </Sheet>
         )}

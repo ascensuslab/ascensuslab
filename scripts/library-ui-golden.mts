@@ -445,9 +445,10 @@ check("(h) the detail's title + rows: Name · Where (Pictures) · the labels in 
   count(det, '<span class="t" title="red cropped zip hoodie, black biker shorts · sporty street…">red cropped zip hoodie, black biker shorts · sporty street…</span>'),
   rowsOf(det),
 ], [1, [
-  ["name", "Name", "red-zip-set"],
-  ["where", "Where", "Pictures"], // LB5 REPIN: the Where row (was Folder · "street")
+  // RD1i REPIN: Rename sits in the Name row; Where left the rows (the Location section's crumbs); Tags before the labels
+  ["name", "Name", "red-zip-setRename"],
   ["description", "Description", "red cropped zip hoodie, black biker shorts · sporty street · street day, gym"],
+  ["tags", "Tags", "Clothingred, hoodie, street"],
   ["category", "Category", "full outfit"],
   ["garments", "Garments", "red cropped zip hoodie, black biker shorts"],
   ["footwear", "Footwear", "white sneakers"],
@@ -456,16 +457,15 @@ check("(h) the detail's title + rows: Name · Where (Pictures) · the labels in 
   ["settings", "Settings", "street day, gym"],
   ["set", "Set", "full set"],
   ["quality", "Quality", "good"],
-  ["tags", "Tags", "Clothingred, hoodie, street"], // LB5 REPIN: the kind chip (Clothing) leads the row
   // LB6 REPIN: no ["default", "Default for", "Elena/Valentine"] row
 ]]);
 // LB6 REPIN: no Default for… (was 1), no Add to… on the desktop (was 1 — the desktop drags a tile onto her rows)
 check("(h) the detail's actions in Pictures: the labels note, Open original (the URL, a new tab), Rename · Remove — no Move to (LB5: the kind chip), no Default for…, no Add to… (LB6)", [
-  count(det, LIB_COPY.labelsNote), count(det, ">Default for…<"), count(det, "data-add-to"), count(det, `href="${labelled.url}" target="_blank" rel="noopener noreferrer">Open original<`),
+  count(det, LIB_COPY.labelsNote), count(det, ">Default for…<"), count(det, "data-add-to"), count(det, `href="${labelled.url}" target="_blank" rel="noopener noreferrer" title="${LIB_COPY.openOriginalTip}" data-tip="Open original" data-tip-say="${LIB_COPY.openOriginalTip}">Open original<`), // RD1i REPIN: + its hover tip
   [">Rename<", ">Remove<", ">Move to<"].map((w) => count(det, w)), count(det, "libp-rename"),
 ], [1, 0, 0, 1, [1, 1, 0], 0]);
 const bg = page("", { open: items[7].id });
-check("(h) a background's detail: no Default for… (none anywhere since LB6), no labels → the agent's line; its kind chip reads Backgrounds", [count(bg, ">Default for…<"), count(bg, LIB_COPY.noLabels), rowsOf(bg).map((r) => r[0]), count(bg, 'data-kind-chip="background">Backgrounds')], [0, 1, ["name", "where", "tags"], 1]);
+check("(h) a background's detail: no Default for… (none anywhere since LB6), no labels → the agent's line; its kind chip reads Backgrounds", [count(bg, ">Default for…<"), count(bg, LIB_COPY.labelsNone), rowsOf(bg).map((r) => r[0]), count(bg, 'data-kind-chip="background">Backgrounds')], [0, 1, ["name", "tags", "labels"], 1]); // RD1i REPIN: the Labels row says none (was the note); no Where row
 check("(h) a stale ?open (a removed picture) draws no panel", count(page("", { open: "00000000-0000-4000-8000-0000000000ff" }), "libp-detail"), 0);
 
 // (i) LB5 REPIN — the page at the phone: row 1 in the bar (the characters, Pictures), row 2 at the top of the scroller (the chips)
@@ -481,7 +481,7 @@ const phDet = page("", { phone: true, open: OUTFIT });
 // LB6 REPIN: 12 rows (was 13 — the Default for row is gone)
 check("(i) the phone detail: a tall sheet titled with the outfit's name, the same rows (phone sizes), Done closes", [
   count(phDet, '<section class="hl-sheet tall" aria-label="red cropped zip hoodie, black biker shorts · sporty street…">'), count(phDet, 'class="libp-dbody ph"'), rowsOf(phDet).length, count(phDet, ">Done<"), count(phDet, "libp-detail"),
-], [1, 1, 12, 1, 0]);
+], [1, 1, 11, 1, 0]); // RD1i REPIN: 11 rows (Where left for the Location section)
 
 // (j) the model's page helpers
 // LB5 REPIN: the URL carries &kind= (the chip) and ?folder= is one of her folders only (an old path → Pictures, a kind's top → its chip)
@@ -533,20 +533,21 @@ check("(j) the page's strings carry no host name", /atlas|openrouter|runpod/i.te
     { runId: R1, at: "2026-10-30T12:00:00.000Z", name: "Video", status: "succeeded" },
   ];
   const used = page("", { open: OUTFIT, uses: { [OUTFIT]: two } });
-  const block = /<div class="libp-uses" data-uses="2"><span class="l">Used in<\/span><ul>(.*?)<\/ul><\/div>/.exec(used);
-  const links = [...(block?.[1] ?? "").matchAll(/<li><a data-run="([^"]+)" data-status="([^"]+)" href="([^"]+)">([^<]+)<\/a><\/li>/g)].map((m) => [m[1], m[2], m[3], m[4]]);
+  // RD1i REPIN: Used in is a Details row (was its own block under the rows)
+  const block = /<div class="kv" data-row="uses" data-uses="2"><span class="l">Used in<\/span><span class="v"><span class="libp-uses">(.*?)<\/span><\/span><\/div>/.exec(used);
+  const links = [...(block?.[1] ?? "").matchAll(/<a data-run="([^"]+)" data-status="([^"]+)" href="([^"]+)">([^<]+)<\/a>/g)].map((m) => [m[1], m[2], m[3], m[4]]);
   check("(m) two uses: one row each, newest first as given — \"<name> · 4 Nov\" linking to the run's History page (/history/<run>)", links, [
     [R2, "running", `/history/${R2}`, "Image · Nano Banana 2 · 4 Nov"],
     [R1, "succeeded", `/history/${R1}`, "Video · 30 Oct"],
   ]);
-  check("(m) the block sits between the rows (+ the labels note) and the actions", /<p class="note">[^<]*<\/p><div class="libp-uses" data-uses="2">.*?<\/div><div class="acts">/.test(used), true);
+  check("(m) the row sits between Tags and the labels, above the actions (RD1i REPIN)", /<div class="kv" data-row="tags">[\s\S]*?<div class="kv" data-row="uses" data-uses="2">[\s\S]*?<div class="kv" data-row="category">[\s\S]*?<div class="acts libp-acts">/.test(used), true);
   const noUse = page("", { open: OUTFIT, uses: { [OUTFIT]: [] } });
   check("(m) no use → \"Not used in a run yet\" in the mute words, no list", [
-    count(noUse, '<div class="libp-uses" data-uses="0"><span class="l">Used in</span><span class="none">Not used in a run yet</span></div>'), count(noUse, "<ul>"),
+    count(noUse, '<div class="kv" data-row="uses" data-uses="0"><span class="l">Used in</span><span class="v"><span class="faint">Not used in a run yet</span></span></div>'), count(noUse, "<ul>"),
   ], [1, 0]);
   check("(m) while the uses load (not read yet) → nothing drawn, no spinner", [count(page("", { open: OUTFIT }), "libp-uses"), count(page("", { open: OUTFIT }), "Not used")], [0, 0]);
   const phUsed = page("", { phone: true, open: OUTFIT, uses: { [OUTFIT]: two } });
-  check("(m) the phone sheet draws the same block (one body)", [count(phUsed, 'class="libp-dbody ph"'), count(phUsed, '<div class="libp-uses" data-uses="2">'), count(phUsed, `href="/history/${R1}"`)], [1, 1, 1]);
+  check("(m) the phone sheet draws the same block (one body)", [count(phUsed, 'class="libp-dbody ph"'), count(phUsed, '<div class="kv" data-row="uses" data-uses="2">'), count(phUsed, `href="/history/${R1}"`)], [1, 1, 1]);
   check("(m) the words and the helpers: Used in · Not used in a run yet; the History link encoded; a line without a date when the time is none", [
     LIB_COPY.usedIn, LIB_COPY.notUsed, usedInHref("fde5/x"), usedInLine({ name: "Video", at: "nope" }), usedInLine({ name: "Copy", at: "2026-11-04T12:00:00Z" }),
   ], ["Used in", "Not used in a run yet", "/history/fde5%2Fx", "Video", "Copy · 4 Nov"]);
@@ -698,7 +699,7 @@ const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
   const deskAdd = page(qsOf(E), { open: items[3].id, menu: "add" });
   check("(q) the desktop detail: no Add to… (the button nor its menu, even asked open — LB6: the desktop drags a tile onto her rows)", [count(deskAdd, "data-add-to"), count(deskAdd, 'aria-label="Add to…"')], [0, 0]);
   check("(q) the phone detail's Add to…: every character's folders, a tick on the one it sits in for each (Elena · gym girl, Aria · Raw) — another row moves it there, the ticked one unlinks", [
-    count(hoodieAdd, 'aria-expanded="true" data-add-to="">Add to…'), menuRows(hoodieAdd, "Add to…"),
+    count(hoodieAdd, 'aria-expanded="true" data-add-to=""'), menuRows(hoodieAdd, "Add to…"),
   ], [1, [
     "E:clean|Elena/Valentine · Clean", "*E:clean/gym girl|Elena/Valentine · Clean · gym girl", "E:raw|Elena/Valentine · Raw", "E:raw/trip|Elena/Valentine · Raw · trip",
     "I:clean|Isabelle · Clean", "I:clean/street|Isabelle · Clean · street", "I:raw|Isabelle · Raw", "A:clean|Aria · Clean", "*A:raw|Aria · Raw",
@@ -707,14 +708,15 @@ const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
   const defAdd = page(qsOf(E), { phone: true, open: OUTFIT, menu: "add" });
   check("(q) LB6: no locked row — a Clean link's row is ticked and toggles (no \"Default outfit\" mark, nothing disabled); Remove from <name> live", [
     menuRows(defAdd, "Add to…")[0], count(defAdd, "Default outfit"), count(between(defAdd, 'role="menu" aria-label="Add to…">', "</div>"), 'disabled=""'),
-    count(page(qsOf(E), { open: OUTFIT }), '<button type="button" class="lib-act" style="opacity:1" data-unlink="">Remove from Elena/Valentine</button>'),
+    count(page(qsOf(E), { open: OUTFIT }), '<button type="button" class="lib-act sm danger" style="opacity:1" data-unlink=""'), // RD1i REPIN: red, with its tip
   ], ["*E:clean|Elena/Valentine · Clean", 0, 0, 1]);
   const hoodieOpen = page(qsOf(E), { open: items[3].id });
   // LB6 REPIN: Default for… is gone (was 1)
   check("(q) in her folder: the Where row her path, Move to (her folders), \"Remove from Elena/Valentine\" (live: linked) in place of Remove; no Default for… (LB6)", [
-    rowsOf(hoodieOpen).find((r) => r[0] === "where"), count(hoodieOpen, 'data-move-to="">Move to'), count(hoodieOpen, '<button type="button" class="lib-act" style="opacity:1" data-unlink="">Remove from Elena/Valentine</button>'),
+    // RD1i REPIN: Where = the Location section's crumbs (was a row); the buttons carry their tips
+    text(between(hoodieOpen, '<div class="libp-crumbs" aria-label="Where">', "</div>")), count(hoodieOpen, 'data-move-to=""'), count(hoodieOpen, '<button type="button" class="lib-act sm danger" style="opacity:1" data-unlink=""'),
     count(hoodieOpen, ">Remove<"), count(hoodieOpen, ">Default for…<"),
-  ], [["where", "Where", "Elena/Valentine / Clean / gym girl"], 1, 1, 0, 0]);
+  ], ["Elena/Valentine›Clean›gym girl", 1, 1, 0, 0]);
   const moveOpen = page(qsOf(E), { open: items[3].id, menu: "move" });
   check("(q) the detail's Move to in her folder: HER folders only, short words (Clean · gym girl), the tick on where it sits", [menuRows(moveOpen, "Move to")], [[
     "E:clean|Clean", "*E:clean/gym girl|Clean · gym girl", "E:raw|Raw", "E:raw/trip|Raw · trip",
@@ -727,7 +729,7 @@ const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
   const evOpen = page("", { open: items[3].id });
   // LB6 REPIN: Add to… on a background — the phone's (any picture links there); the desktop's none
   check("(q) in Pictures: Remove (the row) as before, no Remove from, no Move to; Add to… on a background too on the phone (any picture links), none on the desktop; a Misc reference reads Misc", [
-    count(evOpen, ">Remove<"), count(evOpen, "Remove from"), count(evOpen, ">Move to<"), count(page("", { phone: true, open: items[7].id }), 'data-add-to="">Add to…'), count(page("", { open: items[7].id }), "data-add-to"),
+    count(evOpen, ">Remove<"), count(evOpen, "Remove from"), count(evOpen, ">Move to<"), count(page("", { phone: true, open: items[7].id }), 'data-add-to=""'), count(page("", { open: items[7].id }), "data-add-to"),
     count(page("", { open: items[9].id }), 'data-kind-chip="misc">Misc'),
   ], [1, 0, 0, 1, 0, 1]);
   check("(q) the phone sheet draws the same Add to… (inline) and Remove from <name>", [
@@ -739,15 +741,15 @@ const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 {
   const tdet = page("", { open: OUTFIT }, TEAM);
   check("(y) in team mode: one line \"Added by | Daniel · 20 Oct\" after Where (the person's name from the seed's people, the day the picture came in)", [
-    rowsOf(tdet).slice(0, 3).map((r) => r.slice(0, 3)), count(tdet, '<div class="kv" data-row="added"><span class="l">Added by</span><span class="v">Daniel · 20 Oct</span></div>'),
-  ], [[["name", "Name", "red-zip-set"], ["where", "Where", "Pictures"], ["added", "Added by", "Daniel · 20 Oct"]], 1]);
+    rowsOf(tdet).slice(0, 3).map((r) => r.slice(0, 3)), count(tdet, '<div class="kv" data-row="added"><span class="l">Added</span><span class="v">Daniel · 20 Oct 2026</span></div>'),
+  ], [[["name", "Name", "red-zip-setRename"], ["description", "Description", "red cropped zip hoodie, black biker shorts · sporty street · street day, gym"], ["added", "Added", "Daniel · 20 Oct 2026"]], 1]); // RD1i REPIN: "Added", the year
   check("(y) no line: an individual account (not team mode), a picture with no uploaded_by (the rows from before TM1), a person not among the people", [
     count(page("", { open: OUTFIT }, soloSeed(DANIEL_P, "Daniel")), 'data-row="added"'), count(page("", { open: items[3].id }, TEAM), 'data-row="added"'),
     count(page("", { open: OUTFIT }, { ...TEAM, people: TEAM.people.slice(1) }), 'data-row="added"'),
   ], [0, 0, 0]);
   check("(y) the phone sheet draws it too; the word lives in LIB_COPY (team.ts not edited — its two helpers read)", [
-    count(page("", { phone: true, open: OUTFIT }, TEAM), ">Added by<"), LIB_COPY.addedBy, /import \{ saverName, saverRowOf \} from "@\/lib\/team";/.test(readFileSync(new URL("../src/components/library/LibraryDetail.tsx", import.meta.url), "utf8")),
-  ], [1, "Added by", true]);
+    count(page("", { phone: true, open: OUTFIT }, TEAM), ">Added<"), LIB_COPY.added, /import \{ saverName \} from "@\/lib\/team";/.test(readFileSync(new URL("../src/components/library/LibraryDetail.tsx", import.meta.url), "utf8")),
+  ], [1, "Added", true]); // RD1i REPIN: "Added" (the year in the date — LibraryDetail's addedDateOf)
 }
 
 // (r) LB6 REPIN — Manage is GONE: Select mode's set bar carries its verbs (start.sel enters the mode — was start.manage + sel). The bar
@@ -1009,7 +1011,7 @@ const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 // ── LB6 (2026-11-06): the two cuts (no Add to… on the desktop, no default outfit) and Trending's Select mode ───────────────────────
 const TrModel = await import("@/components/trending/trendingModel");
 const TR = named<{ select: string; selectAll: (n: number) => string; selectDone: string }>(TrModel, "TR_COPY");
-const actsOf = (x: string) => [...between(x, '<div class="acts">', '</div></div>').matchAll(/class="lib-act[^"]*"[^>]*>([\s\S]*?)<\/(?:button|a)>/g)].map((m) => text(m[1]).trim());
+const actsOf = (x: string) => [...between(x, '<div class="acts libp-acts">', '</div></div>').matchAll(/class="lib-act[^"]*"[^>]*>([\s\S]*?)<\/(?:button|a)>/g)].map((m) => text(m[1]).trim());
 
 // (A) NEW — the cuts: the desktop detail has no Add to… / Default for… and keeps LB5's order; the phone's keeps Add to…; no ★ anywhere
 {
@@ -1017,10 +1019,10 @@ const actsOf = (x: string) => [...between(x, '<div class="acts">', '</div></div>
   const her6 = page(qsOf(E), { open: items[3].id });
   check("(A) the desktop detail (Pictures): no Add to…, no Default for…, no \"Default for\" row; the rows Name · Where · Description · the labels · Tags (LB5's order, kept); the actions Open original · Rename · Remove", [
     count(det6, "data-add-to"), count(det6, "Default for"), count(det6, 'data-row="default"'), rowsOf(det6).map((r) => r[0]), actsOf(det6),
-  ], [0, 0, 0, ["name", "where", "description", "category", "garments", "footwear", "colors", "vibe", "settings", "set", "quality", "tags"], ["Open original", "Rename", "Remove"]]);
-  check("(A) the desktop detail in her folder: Open original · Rename · Move to · Remove from <name> — no Add to…", [actsOf(her6), count(her6, "data-add-to")], [["Open original", "Rename", "Move to", "Remove from Elena/Valentine"], 0]);
+  ], [0, 0, 0, ["name", "description", "tags", "category", "garments", "footwear", "colors", "vibe", "settings", "set", "quality"], ["Open original", "Remove"]]); // RD1i REPIN: A's order; Rename in the Name row
+  check("(A) the desktop detail in her folder: Open original · Rename · Move to · Remove from <name> — no Add to…", [actsOf(her6), count(her6, "data-add-to")], [["Move to", "Open original", "Remove from Elena/Valentine"], 0]); // RD1i REPIN: the small row, then Remove alone
   check("(A) the phone detail keeps Add to… (Pictures and her folder — no drag on the phone), never Default for…", [
-    count(page("", { phone: true, open: OUTFIT }), 'data-add-to="">Add to…'), count(page(qsOf(E), { phone: true, open: items[3].id }), 'data-add-to="">Add to…'), count(page("", { phone: true, open: OUTFIT }), "Default for"),
+    count(page("", { phone: true, open: OUTFIT }), 'data-add-to=""'), count(page(qsOf(E), { phone: true, open: items[3].id }), 'data-add-to=""'), count(page("", { phone: true, open: OUTFIT }), "Default for"),
   ], [1, 1, 0]);
   check("(A) no ★ anywhere: the page (desktop, phone, her folder, a detail), the window", [[pg, ph, page(qsOf(E)), det6, html, winPhone].map((x) => count(x, "★") + count(x, 'class="star"'))], [[0, 0, 0, 0, 0, 0]]);
   check("(A) the Remove confirm no longer speaks of a default outfit (SR6 — the line it explained is gone)", [LIB_COPY.removeBody(1), LIB_COPY.removeBody(3)], [

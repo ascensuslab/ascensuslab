@@ -180,7 +180,43 @@ export const LIB_COPY = {
   openInLibraryTip: "Close this and open the outfit in her Clean folder, its details open",
   rawPhoto: "Raw photo",
   extractedName: (i: number, n: number) => (n === 1 ? "Extracted outfit" : `Extracted outfit ${i} of ${n}`),
+  // ── RD1i: the detail in sections (Adam's A, with B's raw / outfit pair on top) ──
+  untitled: "Untitled",
+  location: "Location",
+  details: "Details",
+  added: "Added",
+  labels: "Labels",
+  labelsNone: "None yet. The agent writes them.",
+  doneBadgeTip: "Cleaned: the outfit was extracted and saved to her Clean",
+  outfitExtracted: "Outfit extracted",
+  pairRaw: "Raw",
+  pairOutfit: "Outfit",
+  pairRawTip: "The raw photo (this picture): open it side by side with the outfit extracted from it",
+  pairOutfitTip: "The outfit extracted from this raw photo: open the two side by side",
+  pairMore: (n: number) => `+${n}`,
+  pairMoreTip: (n: number) => (n === 1 ? "1 more outfit was extracted from it: walk them in the side by side view" : `${n} more outfits were extracted from it: walk them in the side by side view`),
+  pairLooking: "Looking for its outfit…",
+  crumbTip: (words: string) => `Open ${words}`,
+  renameTip: "Give this picture a name you can find again",
+  moveToTip: (name: string) => `Move it to another of ${name}'s folders`,
+  addToTip: "Add it to a character's folder",
+  openOriginalTip: "Open the full-size original in a new tab",
+  removeFromTip: (name: string) => `Take it out of ${name}'s folders. The picture itself is kept in the Library`,
+  removeTip: "Move it to the Trash (Media › Trash): restore it there any time",
 } as const;
+
+/** RD1i: the file name when a picture's name is a meaningless leftover ("-7.jpg": only dashes, digits, underscores, dots,
+ *  brackets, spaces) and nothing else names it (no description, no label name) — the detail says "Untitled · -7.jpg";
+ *  else null. Pure. */
+export function untitledFileOf(it: Pick<WardrobeItem, "name" | "description" | "labels">): string | null {
+  const file = (it.name ?? "").trim();
+  if (!file) return null;
+  const labelName = it.labels && typeof it.labels.name === "string" ? it.labels.name.trim() : "";
+  if ((it.description ?? "").trim() || labelName) return null;
+  return /^[\s\d_\-.()]*$/.test(librarySlug(it)) ? file : null;
+}
+/** RD1i: the detail's title (its head, the phone sheet's): "Untitled" for a meaningless name, else the name shown. Pure. */
+export const detailTitleOf = (it: Pick<WardrobeItem, "name" | "description" | "labels">): string => (untitledFileOf(it) ? LIB_COPY.untitled : displayNameOf(it));
 
 /** the three kinds' top folders as shown. Display only; also the kinds' tags' words (the chips, the detail's kind chip,
  *  Tag as). */
@@ -610,11 +646,19 @@ export function phoneSubParts(f: Pick<LibFolder, "link">): { parent: string; lea
 /** The detail's Where row: in her folder → where the picture sits in hers ("Anna Lush / Clean / gym girl"); in Pictures →
  *  "Pictures". */
 export function whereOf(it: Pick<WardrobeItem, "id" | "characters" | "paths">, folder: string | null, roster: readonly LibCharacter[]): string {
+  return whereCrumbsOf(it, folder, roster)
+    .map((c) => c.label)
+    .join(" / ");
+}
+/** RD1i: the detail's Location — the same place as whereOf, one crumb per folder with the folder it opens: her name
+ *  ("character:<id>"), Raw ("character:<id>/raw"), Done ("character:<id>/raw/done"); in Pictures → one crumb (null). Pure. */
+export function whereCrumbsOf(it: Pick<WardrobeItem, "id" | "characters" | "paths">, folder: string | null, roster: readonly LibCharacter[]): { label: string; folder: string | null }[] {
   const open = openCharacterOf(folder, roster);
   const p = open ? herLinkPath(it, open.c) : null;
-  return open && p ? [open.c.name, ...linkPathWords(p)].join(" / ") : LIB_COPY.pictures;
+  if (!open || !p) return [{ label: LIB_COPY.pictures, folder: null }];
+  const parts = p.split("/");
+  return [{ label: open.c.name, folder: characterFolderPath(open.c.id) }, ...linkPathWords(p).map((label, i) => ({ label, folder: characterFolderPath(open.c.id, parts.slice(0, i + 1).join("/")) }))];
 }
-
 /** "Add to…" / Move to: one row per folder of a character's — the label ("Anna Lush · Clean · gym girl"), her id, the path. */
 export type FolderChoice = { character: string; name: string; path: string; label: string; depth: number };
 /** Every folder of every character, for Add to…: each character's Clean (+ her style folders) first, then Raw (+ hers);

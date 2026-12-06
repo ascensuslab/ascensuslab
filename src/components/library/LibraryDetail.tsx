@@ -4,26 +4,42 @@
 // two frames draw the same detail. useLibraryDetail(...) holds the open picture, its menu, the rename's draft and the
 // "Used in" read; it hands the body (useLibraryBody) what a tile click and an Esc do (`open`, `onEscape`), and renders
 // the detail's body for one picture with the body's writes (`render(body, it)`).
-// The rows: the picture, its name, Name · Folder (the WHERE row: "Pictures", or in her folder "Anna Lush / Clean / gym
-// girl") · the derived line · the labels · Tags (the KIND first as a chip — Clothing · Backgrounds · Misc; a click → PATCH
-// folder = the kind's top, the kind follows — then the agent's tags) · "Added by <name> · 5 Nov" (team mode only —
-// team.ts saverName + saverRowOf over uploaded_by) · the agent's note · Used in. The actions: Open original · Rename ·
-// Move to (in her folder: HER folders; in Pictures none — the kind chip says where it belongs) · Add to… (the phone only:
-// every character's folders, the tick on the one it is in; another MOVES it, the ticked one unlinks — the desktop drags a
-// tile onto her rows) · Remove, or in a character's folder "Remove from <name>" (a link is removed, never the picture).
+// RD1i (2026-12-06, Adam's pick: the mockup's A "Sections" with B's pair on top): the picture — a Done photo (her Raw › Done,
+// the Library page) shows the raw and the outfit extracted from it side by side (a click on either → the side by side
+// Lightbox; the ↗ = Open in Library; several → "+n"; a same-size placeholder while the read runs; nothing found → the raw
+// alone) — then the Done badge (Done photos), Location (the crumbs of where it sits: Pictures, or her name › Raw › Done;
+// a click opens that folder), Details (Name — "Untitled · -7.jpg" for a meaningless name — with Rename · the derived line ·
+// Added (who in team mode · "11 Nov 2026") · Tags (the KIND chip first — Clothing · Backgrounds · Misc; a click → PATCH
+// folder = the kind's top — then the agent's tags) · Used in · Labels). The actions, ranked: the main one full width
+// (Done: See extracted outfit, then Move back to Raw; Raw: Mark as done), then a small row — Add to… (the phone only:
+// every character's folders, the tick on the one it is in; the desktop drags a tile onto her rows) · Move to (in her
+// folder: HER folders; Pictures has none — the kind chip says where it belongs) · Open original — and the red Remove alone
+// on the last line ("Remove from <name>" in her folder: a link is removed, never the picture).
 // On her character page (`body.scope`): her Clean folders only. See docs/LIBRARY.md.
 // DetailPanel is the desktop panel's frame (its 46 px head: the name · ×); the phone frames it in the shell's tall Sheet.
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { saverName, saverRowOf } from "@/lib/team";
+import { saverName } from "@/lib/team";
 import { useTeam } from "@/lib/useTeam";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
-import { fetchWardrobeUses, librarySlug, type WardrobeItem, type WardrobeUse } from "@/lib/wardrobe";
+import { fetchWardrobeUses, librarySlug, type ExtractedOutfit, type WardrobeItem, type WardrobeUse } from "@/lib/wardrobe";
 import { displayNameOf } from "@/lib/wardrobeDescribe";
 import { ChoiceMenu, Ic, KindMenu, cls, type LibraryBody, type LibraryData } from "./LibraryBody";
-import { LIB_COPY, addToRow, doneActionOf, isLinked, kindWord, labelRowsOf, offersExtracted, tagsLine, usedInHref, usedInLine, whereOf } from "./libraryModel";
+import { LIB_COPY, addToRow, doneActionOf, isLinked, kindWord, labelRowsOf, libraryOpenHref, linkPathWords, offersExtracted, tagsLine, untitledFileOf, usedInHref, usedInLine, whereCrumbsOf } from "./libraryModel";
 import { tipAttrs } from "@/components/ui/HoverTips";
+
+/** the ↗ on the pair's outfit (the mockup's: 12 px, stroke 1.5) */
+const GO_OUT = (
+  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M4.5 2.5H9.5V7.5M9.5 2.5L3 9" />
+  </svg>
+);
+/** "11 Nov 2026" — the day a picture was added (the viewer's calendar); "" when the time is not one */
+function addedDateOf(iso: string | null | undefined): string {
+  const t = iso ? Date.parse(iso) : NaN;
+  return Number.isFinite(t) ? new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
+}
 
 /** the open menu: Move to · Add to… (the phone only) · the Tags row's kind chip (Tag as) */
 export type DetailMenu = "move" | "add" | "kind" | null;
@@ -107,7 +123,8 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
   };
 
   // ── the detail's body (the panel's and the phone sheet's) ──
-  const render = (body: LibraryBody, it: WardrobeItem): ReactNode => {
+  /** `outfits` (RD1i, the Library page): the open Done photo's extracted outfits — undefined while the read runs */
+  const render = (body: LibraryBody, it: WardrobeItem, outfits?: readonly ExtractedOutfit[]): ReactNode => {
     const { busy, charFolder } = body;
 
     function saveRename(x: WardrobeItem) {
@@ -126,9 +143,8 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
     const line = (it.description ?? "").trim();
     const rows = labelRowsOf(it.labels);
     const tags = tagsLine(it.tags);
-    // Pictures, or where it sits in the open character's folders
-    const where = whereOf(it, body.folder, lib.roster);
-    const addedBy = saverRowOf(saverName(team.mode, it.uploaded_by, people), it.created_at);
+    // who added it (team mode: a name among the seed's people) · the day ("11 Nov 2026")
+    const addedName = saverName(team.mode, it.uploaded_by, people);
     // Add to… on the phone only (the desktop drags a tile onto her rows)
     const linkable = phone && body.choices.length > 0;
     // RD1: in her Raw, Mark as done (→ Raw › Done); in Done, Move back to Raw
@@ -168,124 +184,206 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
       </span>
     );
     const ar = it.width && it.height ? `${it.width} / ${it.height}` : undefined;
-    const kv = (key: string, label: string, value: ReactNode) => (
-      <div className="kv" key={key} data-row={key}>
+    const kv = (key: string, label: string, value: ReactNode, extra?: Record<string, string | number>) => (
+      <div className="kv" key={key} data-row={key} {...extra}>
         <span className="l">{label}</span>
         <span className="v">{value}</span>
       </div>
     );
+    // RD1i: a Done photo (her Raw › Done) — the status badge; with the Library page's read, the raw / outfit pair on top
+    const isDone = !!charFolder && !!done && !done.done;
+    const crumbs = whereCrumbsOf(it, body.folder, lib.roster);
+    const crumbWords = crumbs.map((c) => c.label);
+    const first = outfits?.[0] ?? null;
+    const more = outfits ? outfits.length - 1 : 0;
+    // the pair while the read runs (a placeholder tile, the same size) or once it found one; nothing found → the raw alone
+    const pairing = !!seeing && (outfits === undefined || !!first);
+    const outfitWho = first ? lib.roster.find((c) => c.id === first.character)?.name : undefined;
+    const outfitWhere = first ? [...(outfitWho ? [outfitWho] : []), ...linkPathWords(first.path)].join(" › ") : "";
+    const untitled = untitledFileOf(it);
+    const added = addedDateOf(it.created_at);
+    // team mode only, as TM1 (a name among the seed's people; an individual account has no line)
+    const addedLine = addedName ? (added ? `${addedName} · ${added}` : addedName) : null;
+    const hasMain = !!(isDone && seeing) || !!done?.done;
+    const lift = (off: boolean) => ({ opacity: off ? 0.35 : 1 });
     return (
       <div className={cls("libp-dbody", phone && "ph")} data-detail={it.id}>
-        <div className="pic" style={ar ? { aspectRatio: ar } : undefined}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={thumbUrl(it.url, 400)} alt={slug} decoding="async" draggable={false} onError={thumbFallback} />
-        </div>
-        <div className="kvs">
-          {kv(
-            "name",
-            LIB_COPY.name,
-            draft !== null ? (
-              <input
-                className="libp-rename"
-                autoFocus
-                aria-label={LIB_COPY.rename}
-                value={draft}
-                onChange={(e) => setRename(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") saveRename(it);
-                }}
-                onBlur={() => saveRename(it)}
-              />
-            ) : (
-              slug
-            ),
-          )}
-          {kv("where", LIB_COPY.where, where)}
-          {addedBy && kv("added", LIB_COPY.addedBy, addedBy)}
-          {line && line !== title && kv("description", LIB_COPY.description, line)}
-          {rows.map((r) => kv(r.key, r.label, r.value))}
-          {kv(
-            "tags",
-            LIB_COPY.tags,
-            <>
-              {kindChip}
-              {tags && <span className="tw">{tags}</span>}
-            </>,
-          )}
-        </div>
-        <p className="note">{rows.length || tags ? LIB_COPY.labelsNote : LIB_COPY.noLabels}</p>
-        {openUses && (
-          <div className="libp-uses" data-uses={openUses.length}>
-            <span className="l">{LIB_COPY.usedIn}</span>
-            {openUses.length ? (
-              <ul>
-                {openUses.map((u) => (
-                  <li key={u.runId}>
-                    <Link href={usedInHref(u.runId)} data-run={u.runId} data-status={u.status || undefined}>
-                      {usedInLine(u)}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <span className="none">{LIB_COPY.notUsed}</span>
-            )}
-          </div>
-        )}
-        <div className="acts">
-          {linkable && (
-            // the wide folder menu anchors at the actions row (`aw`), not at the button — it stays inside the panel
-            <div className="wrap aw">
-              <button
-                type="button"
-                className="lib-act move"
-                style={{ opacity: busy ? 0.35 : 1 }}
-                disabled={busy}
-                aria-expanded={menu === "add"}
-                data-add-to=""
-                onClick={() => setMenu((m) => (m === "add" ? null : "add"))}
-              >
-                {LIB_COPY.addTo}
-                {Ic.chev()}
-              </button>
-              {menu === "add" && (
-                <ChoiceMenu
-                  label={LIB_COPY.addTo}
-                  choices={body.choices}
-                  short={!!body.scope}
-                  rowOf={(ch) => {
-                    const c = lib.roster.find((x) => x.id === ch.character);
-                    return c ? addToRow([it], c, ch.path) : { on: false, link: true };
-                  }}
-                  onPick={(ch) => {
-                    setMenu(null);
-                    body.chooseFolder([it.id], ch);
-                  }}
-                  onClose={() => setMenu(null)}
-                  className="libp-dmenu"
-                />
+        {pairing && seeing ? (
+          <>
+            <div className="libp-pair" data-pair={outfits === undefined ? "loading" : outfits.length}>
+              <div className="tile">
+                <button
+                  type="button"
+                  className="hit"
+                  disabled={looking}
+                  data-pair-raw=""
+                  title={LIB_COPY.pairRawTip}
+                  {...tipAttrs({ name: LIB_COPY.pairRaw, say: LIB_COPY.pairRawTip })}
+                  onClick={() => seeing.onSee(it)}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={thumbUrl(it.url, 400)} alt={slug} decoding="async" draggable={false} onError={thumbFallback} />
+                  <span className="lb">{LIB_COPY.pairRaw}</span>
+                </button>
+              </div>
+              {first ? (
+                <div className="tile">
+                  <button
+                    type="button"
+                    className="hit"
+                    disabled={looking}
+                    data-pair-outfit={first.id}
+                    title={more > 0 ? LIB_COPY.pairMoreTip(more) : LIB_COPY.pairOutfitTip}
+                    {...tipAttrs({ name: LIB_COPY.pairOutfit, say: more > 0 ? LIB_COPY.pairMoreTip(more) : LIB_COPY.pairOutfitTip })}
+                    onClick={() => seeing.onSee(it)}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={thumbUrl(first.url, 400)} alt={LIB_COPY.pairOutfit} decoding="async" draggable={false} onError={thumbFallback} />
+                    <span className="lb">{LIB_COPY.pairOutfit}</span>
+                    {more > 0 && (
+                      <span className="more" data-more={more}>
+                        {LIB_COPY.pairMore(more)}
+                      </span>
+                    )}
+                  </button>
+                  <Link
+                    className="go"
+                    href={libraryOpenHref(first.character, first.path, first.id)}
+                    scroll={false}
+                    data-open-in-library={first.id}
+                    title={LIB_COPY.openInLibraryTip}
+                    aria-label={LIB_COPY.openInLibrary}
+                    {...tipAttrs({ name: LIB_COPY.openInLibrary, say: LIB_COPY.openInLibraryTip })}
+                  >
+                    {GO_OUT}
+                  </Link>
+                </div>
+              ) : (
+                <div className="tile wait" aria-busy="true" data-pair-wait="">
+                  <span className="lb">{LIB_COPY.pairOutfit}</span>
+                </div>
               )}
             </div>
-          )}
-          {charFolder && done && (
+            <div className="libp-under">
+              <span title={crumbWords.join(" › ")}>{crumbWords.join(" › ")}</span>
+              <span title={outfitWhere || undefined}>{first ? outfitWhere : LIB_COPY.pairLooking}</span>
+            </div>
+          </>
+        ) : (
+          <div className="pic" style={ar ? { aspectRatio: ar } : undefined}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={thumbUrl(it.url, 400)} alt={slug} decoding="async" draggable={false} onError={thumbFallback} />
+          </div>
+        )}
+        {isDone && (
+          <div className="libp-status" data-status="done">
+            <span className="badge" title={LIB_COPY.doneBadgeTip} {...tipAttrs({ name: LIB_COPY.doneFolder, say: LIB_COPY.doneBadgeTip })}>
+              {Ic.tick()}
+              {LIB_COPY.doneFolder}
+            </span>
+            <span>{LIB_COPY.outfitExtracted}</span>
+          </div>
+        )}
+        <section className="libp-sec" data-sec="location">
+          <h3>{LIB_COPY.location}</h3>
+          <div className="libp-crumbs" aria-label={LIB_COPY.where}>
+            {crumbs.map((c, i) => {
+              const cur = i === crumbs.length - 1;
+              const say = LIB_COPY.crumbTip(crumbWords.slice(0, i + 1).join(" › "));
+              return (
+                <Fragment key={`${i}:${c.label}`}>
+                  {i > 0 && <span className="sep">›</span>}
+                  {/* her character page: a crumb outside her Clean opens her Clean's All (CharacterFolder's nav) */}
+                  <button
+                    type="button"
+                    className={cls("crumb", cur && "cur")}
+                    data-crumb={c.folder ?? ""}
+                    title={say}
+                    {...tipAttrs({ name: c.label, say })}
+                    onClick={() => body.openFolder(c.folder)}
+                  >
+                    {c.label}
+                  </button>
+                </Fragment>
+              );
+            })}
+          </div>
+        </section>
+        <section className="libp-sec" data-sec="details">
+          <h3>{LIB_COPY.details}</h3>
+          <div className="kvs">
+            {kv(
+              "name",
+              LIB_COPY.name,
+              draft !== null ? (
+                <input
+                  className="libp-rename"
+                  autoFocus
+                  aria-label={LIB_COPY.rename}
+                  value={draft}
+                  onChange={(e) => setRename(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") saveRename(it);
+                  }}
+                  onBlur={() => saveRename(it)}
+                />
+              ) : (
+                <>
+                  <span className="grow" data-untitled={untitled ? "" : undefined}>
+                    {untitled ? <span className="faint">{`${LIB_COPY.untitled} · ${untitled}`}</span> : slug}
+                  </span>
+                  <button
+                    type="button"
+                    className="lib-act sm bare"
+                    style={lift(busy)}
+                    disabled={busy}
+                    data-rename=""
+                    title={LIB_COPY.renameTip}
+                    {...tipAttrs({ name: LIB_COPY.rename, say: LIB_COPY.renameTip })}
+                    onClick={() => setRename(slug)}
+                  >
+                    {LIB_COPY.rename}
+                  </button>
+                </>
+              ),
+            )}
+            {line && line !== title && kv("description", LIB_COPY.description, line)}
+            {addedLine && kv("added", LIB_COPY.added, addedLine)}
+            {kv(
+              "tags",
+              LIB_COPY.tags,
+              <>
+                {kindChip}
+                {tags && <span className="tw">{tags}</span>}
+              </>,
+            )}
+            {openUses &&
+              kv(
+                "uses",
+                LIB_COPY.usedIn,
+                openUses.length ? (
+                  <span className="libp-uses">
+                    {openUses.map((u) => (
+                      <Link key={u.runId} href={usedInHref(u.runId)} data-run={u.runId} data-status={u.status || undefined}>
+                        {usedInLine(u)}
+                      </Link>
+                    ))}
+                  </span>
+                ) : (
+                  <span className="faint">{LIB_COPY.notUsed}</span>
+                ),
+                { "data-uses": openUses.length },
+              )}
+            {rows.length ? rows.map((r) => kv(r.key, r.label, r.value)) : kv("labels", LIB_COPY.labels, <span className="faint">{LIB_COPY.labelsNone}</span>)}
+          </div>
+          {rows.length > 0 && <p className="note">{LIB_COPY.labelsNote}</p>}
+        </section>
+        <div className="acts libp-acts">
+          {isDone && seeing && (
             <button
               type="button"
-              className="lib-act"
-              style={{ opacity: busy ? 0.35 : 1 }}
-              disabled={busy}
-              data-raw-done={done.done ? "mark" : "back"}
-              title={doneTip}
-              {...tipAttrs({ name: doneName, say: doneTip })}
-              onClick={() => void body.moveDone([it.id], charFolder, done.to)}
-            >
-              {doneName}
-            </button>
-          )}
-          {seeing && (
-            <button
-              type="button"
-              className="lib-act"
-              style={{ opacity: looking ? 0.35 : 1 }}
+              className="lib-act main wide"
+              style={lift(looking)}
               disabled={looking}
               data-see-extracted={it.id}
               title={LIB_COPY.seeExtractedTip}
@@ -295,62 +393,133 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
               {looking ? LIB_COPY.seeExtractedBusy : LIB_COPY.seeExtracted}
             </button>
           )}
-          <a className="lib-act" href={it.url} target="_blank" rel="noopener noreferrer">
-            {LIB_COPY.openOriginal}
-          </a>
-        </div>
-        <div className="acts">
-          <button type="button" className="lib-act" style={{ opacity: busy ? 0.35 : 1 }} disabled={busy} onClick={() => setRename(slug)}>
-            {LIB_COPY.rename}
-          </button>
-          {charFolder && (
-            // in her folder, Move to lists HER folders (her character page: her Clean ones); Pictures has none (the kind chip)
-            <div className="wrap aw">
-              <button
-                type="button"
-                className="lib-act move"
-                style={{ opacity: busy ? 0.35 : 1 }}
-                disabled={busy}
-                aria-expanded={menu === "move"}
-                data-move-to=""
-                onClick={() => setMenu((m) => (m === "move" ? null : "move"))}
-              >
-                {LIB_COPY.moveTo}
-                {Ic.chev()}
-              </button>
-              {menu === "move" && (
-                <ChoiceMenu
-                  label={LIB_COPY.moveTo}
-                  choices={body.herChoices}
-                  short
-                  rowOf={(ch) => addToRow([it], charFolder, ch.path)}
-                  onPick={(ch) => {
-                    setMenu(null);
-                    if (!addToRow([it], charFolder, ch.path).on) void body.linkIds([it.id], charFolder, true, ch.path);
-                  }}
-                  onClose={() => setMenu(null)}
-                  className="libp-dmenu"
-                />
-              )}
-            </div>
-          )}
-          {charFolder ? (
-            // in her folder a link is removed, never the picture (every picture there is linked — her folders are her links)
+          {charFolder && done && (
             <button
               type="button"
-              className="lib-act"
-              style={{ opacity: busy || !isLinked(it, charFolder) ? 0.35 : 1 }}
-              disabled={busy || !isLinked(it, charFolder)}
-              data-unlink=""
-              onClick={() => void body.linkIds([it.id], charFolder, false)}
+              className={cls("lib-act wide", done.done && "main")}
+              style={lift(busy)}
+              disabled={busy}
+              data-raw-done={done.done ? "mark" : "back"}
+              title={doneTip}
+              {...tipAttrs({ name: doneName, say: doneTip })}
+              onClick={() => void body.moveDone([it.id], charFolder, done.to)}
             >
-              {LIB_COPY.removeFrom(charFolder.name)}
-            </button>
-          ) : (
-            <button type="button" className="lib-act" style={{ opacity: busy ? 0.35 : 1 }} disabled={busy} onClick={() => void removeOne(it)}>
-              {LIB_COPY.remove}
+              {doneName}
             </button>
           )}
+          {hasMain && <div className="hr" />}
+          <div className="row">
+            {linkable && (
+              // the wide folder menu anchors at the row (`aw`), not at the button — it stays inside the panel
+              <div className="wrap aw">
+                <button
+                  type="button"
+                  className="lib-act sm move"
+                  style={lift(busy)}
+                  disabled={busy}
+                  aria-expanded={menu === "add"}
+                  data-add-to=""
+                  title={LIB_COPY.addToTip}
+                  {...tipAttrs({ name: LIB_COPY.addTo, say: LIB_COPY.addToTip })}
+                  onClick={() => setMenu((m) => (m === "add" ? null : "add"))}
+                >
+                  {LIB_COPY.addTo}
+                  {Ic.chev()}
+                </button>
+                {menu === "add" && (
+                  <ChoiceMenu
+                    label={LIB_COPY.addTo}
+                    choices={body.choices}
+                    short={!!body.scope}
+                    rowOf={(ch) => {
+                      const c = lib.roster.find((x) => x.id === ch.character);
+                      return c ? addToRow([it], c, ch.path) : { on: false, link: true };
+                    }}
+                    onPick={(ch) => {
+                      setMenu(null);
+                      body.chooseFolder([it.id], ch);
+                    }}
+                    onClose={() => setMenu(null)}
+                    className="libp-dmenu"
+                  />
+                )}
+              </div>
+            )}
+            {charFolder && (
+              // in her folder, Move to lists HER folders (her character page: her Clean ones); Pictures has none (the kind chip)
+              <div className="wrap aw">
+                <button
+                  type="button"
+                  className="lib-act sm move"
+                  style={lift(busy)}
+                  disabled={busy}
+                  aria-expanded={menu === "move"}
+                  data-move-to=""
+                  title={LIB_COPY.moveToTip(charFolder.name)}
+                  {...tipAttrs({ name: LIB_COPY.moveTo, say: LIB_COPY.moveToTip(charFolder.name) })}
+                  onClick={() => setMenu((m) => (m === "move" ? null : "move"))}
+                >
+                  {LIB_COPY.moveTo}
+                  {Ic.chev()}
+                </button>
+                {menu === "move" && (
+                  <ChoiceMenu
+                    label={LIB_COPY.moveTo}
+                    choices={body.herChoices}
+                    short
+                    rowOf={(ch) => addToRow([it], charFolder, ch.path)}
+                    onPick={(ch) => {
+                      setMenu(null);
+                      if (!addToRow([it], charFolder, ch.path).on) void body.linkIds([it.id], charFolder, true, ch.path);
+                    }}
+                    onClose={() => setMenu(null)}
+                    className="libp-dmenu"
+                  />
+                )}
+              </div>
+            )}
+            <a
+              className="lib-act sm"
+              href={it.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={LIB_COPY.openOriginalTip}
+              {...tipAttrs({ name: LIB_COPY.openOriginal, say: LIB_COPY.openOriginalTip })}
+            >
+              {LIB_COPY.openOriginal}
+            </a>
+          </div>
+          <div className="row">
+            {charFolder ? (
+              // in her folder a link is removed, never the picture (every picture there is linked — her folders are her links)
+              <button
+                type="button"
+                className="lib-act sm danger"
+                style={lift(busy || !isLinked(it, charFolder))}
+                disabled={busy || !isLinked(it, charFolder)}
+                data-unlink=""
+                // nothing to unlink (her ★ default without a link) → off, no tip
+                title={isLinked(it, charFolder) ? LIB_COPY.removeFromTip(charFolder.name) : undefined}
+                {...(isLinked(it, charFolder) ? tipAttrs({ name: LIB_COPY.removeFrom(charFolder.name), say: LIB_COPY.removeFromTip(charFolder.name) }) : {})}
+                onClick={() => void body.linkIds([it.id], charFolder, false)}
+              >
+                {LIB_COPY.removeFrom(charFolder.name)}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="lib-act sm danger"
+                style={lift(busy)}
+                disabled={busy}
+                data-remove=""
+                title={LIB_COPY.removeTip}
+                {...tipAttrs({ name: LIB_COPY.remove, say: LIB_COPY.removeTip })}
+                onClick={() => void removeOne(it)}
+              >
+                {LIB_COPY.remove}
+              </button>
+            )}
+          </div>
         </div>
       </div>
     );
@@ -364,11 +533,19 @@ export type LibraryDetail = ReturnType<typeof useLibraryDetail>;
 /** The desktop detail's frame: the 46 px head (the picture's name · ×) over the detail's body. `className` = the frame's —
  *  the page's `libp-detail` (fixed, the right 360), the Character page's section's `chl-detail`. */
 export function DetailPanel({ className, it, onClose, children }: { className: string; it: WardrobeItem; onClose: () => void; children: ReactNode }) {
+  const file = untitledFileOf(it);
   return (
     <aside className={className} aria-label={LIB_COPY.picture}>
       <div className="hd">
-        <span className="t" title={displayNameOf(it)}>
-          {displayNameOf(it)}
+        <span className="t" title={file ? `${LIB_COPY.untitled} · ${file}` : displayNameOf(it)}>
+          {file ? (
+            <>
+              {LIB_COPY.untitled}
+              <span className="libp-hfile">{file}</span>
+            </>
+          ) : (
+            displayNameOf(it)
+          )}
         </span>
         <button type="button" className="lib-x" title={LIB_COPY.closeTip} aria-label={LIB_COPY.close} onClick={onClose}>
           {Ic.close()}
