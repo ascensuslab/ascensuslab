@@ -69,7 +69,11 @@ export const definition: WorkflowDefinition = {
       title: "Krea 2 i2i (RunPod RTX 5090)",
       map: "$steps.swapPrompt.outputs.takes",
       concurrency: KREA2_MAX_TAKES,
-      with: { worker: "krea2" },
+      with: {
+        worker: "krea2",
+        photo: "$inputs.place",
+        prompt: "$steps.swapPrompt.outputs.prompt",
+      },
       retry: RETRY,
       timeoutS: 5400,
       onError: "skip",

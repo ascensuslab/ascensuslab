@@ -39,7 +39,9 @@ const WORKER_INPUTS: NodeInput[] = (() => {
   for (const w of WORKERS) for (const f of w.inputs) {
     if (seen.has(f.name)) continue;
     seen.add(f.name);
-    out.push({ ...f, dependsOn: ["worker"] });
+    // Base GPU_INPUTS is the fallback when `worker` is dynamic; only fields required by EVERY worker stay required here.
+    const requiredByAll = !!f.required && WORKERS.every((other) => other.inputs.some((x) => x.name === f.name && x.required));
+    out.push({ ...f, required: requiredByAll, dependsOn: ["worker"] });
   }
   return out;
 })();
