@@ -53,6 +53,7 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import VideoStill from "@/components/ui/VideoStill";
+import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import TileTag from "@/components/ui/TileTag";
 import { tipAttrs } from "@/components/ui/HoverTips";
 import { STRIP_MARKS } from "@/components/shell/dest";
@@ -249,8 +250,8 @@ export function ReelTileView({ t, id, media, square: squareAsked, phone, open, l
         {...hold}
       >
         {media?.url && media.kind === "image" ? (
-          // eslint-disable-next-line @next/next/no-img-element -- the agency's picture, lazy; never re-encoded
-          <img className="tr-media" src={media.url} alt="" loading="lazy" decoding="async" />
+          // eslint-disable-next-line @next/next/no-img-element -- own-storage pictures use Cloudflare Image Transformations; external URLs pass through unchanged
+          <img className="tr-media" src={thumbUrl(media.url, 400)} onError={thumbFallback} alt="" loading="lazy" decoding="async" />
         ) : media?.url ? (
           <VideoStill
             src={media.url}
@@ -556,8 +557,8 @@ function SlideTile({ id, n, total, media, open, off, onOpen }: { id: string; n: 
         onClick={off ? undefined : () => onOpen?.(key)}
       >
         {media.kind === "image" ? (
-          // eslint-disable-next-line @next/next/no-img-element -- the agency's picture, lazy; never re-encoded
-          <img className="tr-media" src={media.url} alt="" loading="lazy" decoding="async" />
+          // eslint-disable-next-line @next/next/no-img-element -- own-storage pictures use Cloudflare Image Transformations; external URLs pass through unchanged
+          <img className="tr-media" src={thumbUrl(media.url, 400)} onError={thumbFallback} alt="" loading="lazy" decoding="async" />
         ) : (
           <VideoStill src={media.url} poster={media.poster_url} thumbWidth={400} className="tr-media" />
         )}

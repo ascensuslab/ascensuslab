@@ -130,6 +130,18 @@ export const listRuns = (opts: { status?: string; limit?: number } = {}) => {
   return cachedFetch<{ runs: RunSummary[]; count: number }>(`${WF_KEYS.runs}:${q}`, () => call(`/api/workflows/runs${q.toString() ? `?${q}` : ""}`), { ttlMs: 5_000 });
 };
 export const getRun = (id: string) => cachedFetch<RunView>(WF_KEYS.run(id), () => call(`/api/workflows/runs/${encodeURIComponent(id)}`), { ttlMs: 3_000 });
+/** Batch-fetch up to 60 RunViews in a single HTTP request (replaces N-request Promise.all(ids.map(getRun)) bursts). */
+export async function getRunViews(ids: readonly string[]): Promise<Record<string, RunView>> {
+  const uniq = [...new Set(ids.filter(Boolean))];
+  if (!uniq.length) return {};
+  const out: Record<string, RunView> = {};
+  for (let i = 0; i < uniq.length; i += 50) {
+    const chunk = uniq.slice(i, i + 50);
+    const res = await call<{ views?: Record<string, RunView> }>(`/api/workflows/runs?views=1&ids=${encodeURIComponent(chunk.join(","))}`);
+    if (res.views) Object.assign(out, res.views);
+  }
+  return out;
+}
 export async function cancelRun(id: string) { const out = await call<Obj>(`/api/workflows/runs/${encodeURIComponent(id)}`, { method: "DELETE" }); invalidate("wf:run"); return out; }
 export async function continueRun(id: string) { const out = await call<Obj>(`/api/workflows/runs/${encodeURIComponent(id)}/continue`, { method: "POST", body: "{}" }); invalidate("wf:run"); return out; }
 

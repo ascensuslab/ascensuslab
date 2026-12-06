@@ -151,38 +151,48 @@ async function assertActive(userId: string): Promise<Identity> {
   const account = columns && typeof row.account_id === "string" && UUID_RE.test(row.account_id) ? row.account_id.toLowerCase() : userId;
   let who: Identity = { accountId: account, name: str(row.username), role: "owner", actorColumns: columns, ownerIds: [account] };
   if (account !== userId) {
-    // a MEMBER: their row (removed → refused) and the account's own switch (the owner's account off → so are they)
+    // a MEMBER: their row (removed → refused), the account's own switch, and owner ids — all in ONE parallel round-trip
     let m: { display_name?: unknown; removed_at?: unknown; role?: unknown } | null;
     let owner: { is_active?: unknown } | null;
+    let ownerIds: string[];
     try {
       const admin = adminOf();
-      const [mr, or] = await Promise.all([
+      const [mr, or, oids] = await Promise.all([
         admin.from("account_members").select("display_name, removed_at, role").eq("member_user_id", userId).eq("account_id", account).maybeSingle(),
         admin.from("profiles").select("is_active").eq("id", account).maybeSingle(),
+        ownerIdsOf(admin, account).catch((e) => ({ __ownerErr: e })),
       ]);
       if (mr.error) throw new Error(mr.error.message);
       if (or.error) throw new Error(or.error.message);
       m = mr.data as typeof m;
       owner = or.data as typeof owner;
+      if (!owner) throw new SessionRefusal(403, ACCOUNT_MISSING);
+      if ((m && m.removed_at) || owner.is_active === false) {
+        activeSeen.delete(userId);
+        throw new SessionRefusal(403, ACCOUNT_DEACTIVATED);
+      }
+      if (!Array.isArray(oids)) {
+        const e = oids.__ownerErr;
+        console.error(`requireUser: the account's owner ids could not be read (refused): ${e instanceof Error ? e.message : String(e)}`);
+        throw new SessionRefusal(503, OWNER_IDS_UNREAD);
+      }
+      ownerIds = oids;
     } catch (e) {
+      if (e instanceof SessionRefusal) throw e;
       console.error(`requireUser: the member's account could not be read (refused): ${e instanceof Error ? e.message : String(e)}`);
       throw new SessionRefusal(503, ACCOUNT_UNCHECKED);
     }
-    if (!owner) throw new SessionRefusal(403, ACCOUNT_MISSING);
-    if ((m && m.removed_at) || owner.is_active === false) {
-      activeSeen.delete(userId);
-      throw new SessionRefusal(403, ACCOUNT_DEACTIVATED);
-    }
     // the seat's role is its members row's — an owner seat is an owner everywhere; no row → member
-    who = { ...who, name: str(m?.display_name) ?? who.name, role: m?.role === "owner" ? "owner" : "manager" };
-  }
-  // the account's owner-id set — one read beside the identity's, remembered with it. Unread → 503 in words (fails closed —
-  // never a silent narrowing)
-  try {
-    who = { ...who, ownerIds: await ownerIdsOf(adminOf(), account) };
-  } catch (e) {
-    console.error(`requireUser: the account's owner ids could not be read (refused): ${e instanceof Error ? e.message : String(e)}`);
-    throw new SessionRefusal(503, OWNER_IDS_UNREAD);
+    who = { ...who, name: str(m?.display_name) ?? who.name, role: m?.role === "owner" ? "owner" : "manager", ownerIds };
+  } else {
+    // the account's owner-id set — one read beside the identity's, remembered with it. Unread → 503 in words (fails closed —
+    // never a silent narrowing)
+    try {
+      who = { ...who, ownerIds: await ownerIdsOf(adminOf(), account) };
+    } catch (e) {
+      console.error(`requireUser: the account's owner ids could not be read (refused): ${e instanceof Error ? e.message : String(e)}`);
+      throw new SessionRefusal(503, OWNER_IDS_UNREAD);
+    }
   }
   if (activeSeen.size > 1000) activeSeen.clear();
   activeSeen.set(userId, { at: Date.now(), who });

@@ -167,7 +167,7 @@ function SavedFeed({ keep, her }: { keep?: FeedKeep; her: { id: string; name: st
           const m = entryMedia(e);
           if (!one || !m) return [];
           const n = e.slide !== null ? e.slide : e.item.type === "carousel" && e.item.media.length > 1 ? null : 0;
-          return [{ key: `${e.item.id}:${e.slide ?? ""}`, t: one, still: m.kind === "video" ? m.poster_url || null : m.url, video: m.kind === "video" ? m.url : null, item: e.item, n }];
+          return [{ key: `${e.item.id}:${e.slide ?? ""}`, t: one, still: m.kind === "video" ? (m.poster_url ? thumbUrl(m.poster_url, 400) : null) : thumbUrl(m.url, 400), video: m.kind === "video" ? m.url : null, item: e.item, n }];
         });
         setGot({ folder, tiles });
       })

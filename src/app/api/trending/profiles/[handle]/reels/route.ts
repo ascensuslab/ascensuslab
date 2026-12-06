@@ -37,7 +37,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ hand
     if (!page) return NextResponse.json({ error: `@${handle} isn't a followed profile.` }, { status: 404 });
     // the user's copies of these reels (trending_copies — the tiles' Queued / Done); how many Saved folders hold each
     // (saved_items — the tile's bookmark mark; one in(...) a page)
-    const answer: TrendingProfileReelsAnswer = { ...page, items: await withSaved(user.id, await withCopies(user.id, page.items)), source: source.kind };
+    const [copied, saved] = await Promise.all([withCopies(user.id, page.items), withSaved(user.id, page.items)]);
+    const items = copied.map((item, i) => (saved[i]?.saved ? { ...item, saved: saved[i].saved } : item));
+    const answer: TrendingProfileReelsAnswer = { ...page, items, source: source.kind };
     return NextResponse.json(answer);
   } catch (err) {
     if (err instanceof TrendingSourceError) return failed(err, err.status);

@@ -122,7 +122,7 @@ const readRows = (ids: string[]) =>
  *  params.edit.kind). */
 export const FEED_BACKFILL = {
   video: "mode.in.(video,upscale),and(mode.eq.model,params->run->>kind.eq.video),and(mode.eq.edit,params->edit->>kind.eq.video)",
-  swap: "mode.eq.swap,and(mode.eq.model,params->run->>kind.eq.image),and(mode.eq.edit,params->edit->>kind.eq.image)",
+  swap: "mode.in.(swap,krea2),and(mode.eq.model,params->run->>kind.eq.image),and(mode.eq.edit,params->edit->>kind.eq.image)",
 } as const;
 
 /** no cursor yet (the first hydrate has not answered) */
@@ -141,7 +141,7 @@ export function feedKindShape<Q>(q: Q, kind: string | undefined, old = false): Q
   const b = q as unknown as KindFilterable;
   if (kind === "video" || kind === "swap") {
     if (!old) return b.or(FEED_BACKFILL[kind]) as unknown as Q;
-    return (kind === "video" ? b.in("mode", ["video", "upscale"]) : b.eq("mode", "swap")) as unknown as Q;
+    return (kind === "video" ? b.in("mode", ["video", "upscale"]) : b.in("mode", ["swap", "krea2"])) as unknown as Q;
   }
   if (kind === "upscale" || kind === "carousel") return b.eq("mode", kind) as unknown as Q;
   if (kind === "images") return b.or("mode.is.null,mode.neq.video") as unknown as Q;

@@ -5,7 +5,7 @@
 // for Neon — its pictures, template, model and her look). Read from the person's own rows (RLS select-own), every 2.5 s
 // while one is running.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { readHelperStamp, type HelperStamp } from "@/lib/studio/helper";
 import { readToolStamp, type ToolStamp } from "@/lib/studio/helperTools";
@@ -55,9 +55,13 @@ async function readViews(ids: readonly string[]): Promise<Record<string, ToolVie
   return out;
 }
 
+const MAX_MISSING_TRIES = 3;
+
 /** every tool try's view by its run id (absent = not read yet) */
 export function useToolViews(ids: readonly string[]): Record<string, ToolView> {
   const [byId, setById] = useState<Record<string, ToolView>>({});
+  const settled = useRef<Set<string>>(new Set());
+  const missing = useRef<Record<string, number>>({});
   const key = ids.join(",");
   useEffect(() => {
     const list = key ? key.split(",") : [];
@@ -65,20 +69,40 @@ export function useToolViews(ids: readonly string[]): Record<string, ToolView> {
     let live = true;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const round = async () => {
-      let again = true;
+      const want = list.filter((id) => !settled.current.has(id) && (missing.current[id] ?? 0) < MAX_MISSING_TRIES);
+      if (!want.length) return;
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      let again = false;
       try {
-        const got = await readViews(list);
+        const got = await readViews(want);
         if (!live) return;
-        setById((prev) => ({ ...prev, ...got }));
-        again = list.some((id) => !got[id] || got[id].status === "running");
+        for (const id of want) {
+          const v = got[id];
+          if (!v) {
+            missing.current[id] = (missing.current[id] ?? 0) + 1;
+          } else {
+            delete missing.current[id];
+            if (v.status === "done" || v.status === "failed") settled.current.add(id);
+          }
+        }
+        if (Object.keys(got).length) setById((prev) => ({ ...prev, ...got }));
+        again = want.some((id) => !settled.current.has(id) && (missing.current[id] ?? 0) < MAX_MISSING_TRIES);
       } catch {
-        // a failed read: try again on the next round
+        again = true;
       }
-      if (live && again) timer = setTimeout(() => void round(), POLL_MS);
+      if (live && again) {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => void round(), POLL_MS);
+      }
     };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void round();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     void round();
     return () => {
       live = false;
+      document.removeEventListener("visibilitychange", onVisible);
       if (timer) clearTimeout(timer);
     };
   }, [key]);

@@ -46,13 +46,19 @@ const nextConfig: NextConfig = {
     // H2 (2026-10-14): Queue trims a long reel and reads its length (ffmpeg — trimServer, videoSeconds.ts) and runs the
     // workflow route in-process (its module graph loads sharp). (The outfit pick's route went with AN1, 2026-10-29.)
     "/api/trending/copy-run": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
-    // M1 (2026-10-16, "Do manually") → ST1 (2026-10-17, the Studio): Prepare trims a long clip (ffmpeg) and runs the
-    // workflow route in-process (its module graph loads sharp); the clip route copies a reel (posters: ffmpeg) — every
-    // route under /api/studio
-    "/api/studio": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
-    // Workflows (2026-10-07): every route under /api/workflows (a key matches each route that CONTAINS it — Next's
-    // picomatch `contains`), and the two swap settle routes the hook reaches
-    "/api/workflows": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
+    // Studio: trace ffmpeg + sharp only into routes that actually run workflows/media (keeps /api/studio/live,
+    // /api/studio/sessions, /api/studio/templates, /api/studio/helper-templates, /api/studio/carousel-templates lean).
+    "/api/studio/clip": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
+    "/api/studio/cutout": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
+    "/api/studio/describe": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
+    "/api/studio/krea2": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
+    "/api/studio/prepare": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
+    "/api/studio/swap": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
+    // Workflows: trace into run/tick/runs routes (excludes lightweight /api/workflows/presets*).
+    "/api/workflows/[id]": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
+    "/api/workflows/run-definition": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
+    "/api/workflows/runs": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
+    "/api/workflows/tick": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/webhooks/runpod": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/swap/status": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     // H1 lockdown (2026-10-24, scaling P10): routes whose module graph reaches sharp (statically: wan/media.ts,

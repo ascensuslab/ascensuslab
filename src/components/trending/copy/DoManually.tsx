@@ -8,7 +8,7 @@
 
 import Link from "next/link";
 import { STUDIO_COPY, studioVideoHref } from "@/components/studio/studioView";
-import { swapCarouselHref } from "@/lib/studio/carouselEngine";
+import { swapCarouselHref } from "@/lib/studio/swapHref";
 
 /** the sliders glyph (Lightbox-Trending.dc.html) */
 export function SlidersGlyph({ size = 13 }: { size?: number }) {

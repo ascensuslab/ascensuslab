@@ -94,8 +94,8 @@ html [data-flush]::-webkit-scrollbar{display:none;width:0;height:0}
 
 /* ═══ 3 · the shell ═══ */
 
-/* the ambient (README "Ambient background"): a blurred still behind everything, fixed per screen */
-.hl-amb{position:fixed;inset:-140px;background-size:cover;background-position:center;filter:var(--m-amb-f);pointer-events:none}
+/* the ambient (README "Ambient background"): a blurred still behind everything, fixed per screen — promoted to its own GPU layer */
+.hl-amb{position:fixed;inset:-140px;background-size:cover;background-position:center;filter:var(--m-amb-f);pointer-events:none;will-change:transform;transform:translateZ(0);contain:strict}
 .hl-veil{position:fixed;inset:0;background:var(--m-veil);pointer-events:none}
 
 /* the strip (HairHeader.dc.html; CHANGES §1 "Layering"): the wrapper sits at z 20; the header is its own stacking

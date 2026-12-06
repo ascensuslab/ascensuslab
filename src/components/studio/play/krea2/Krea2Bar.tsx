@@ -9,7 +9,7 @@ import { useState } from "react";
 import Link from "next/link";
 import type { CharacterWithAssets } from "@/lib/characters";
 import { Icon, Seg } from "@/components/blueprints/bits";
-import { KREA2_DEFAULTS, KREA2_LIMITS } from "@/lib/krea2/graph";
+import { KREA2_DEFAULTS, KREA2_LIMITS } from "@/lib/krea2/constants";
 import {
   KREA2_DEFAULT_STRENGTH,
   KREA2_KNOWN_LORAS,

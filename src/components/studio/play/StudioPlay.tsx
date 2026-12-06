@@ -959,9 +959,14 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     setPickedIn(sessions.open?.id ?? null);
   }
   const [zipping, setZipping] = useState(false);
+  const tileNoByKey = useMemo(() => {
+    const m = new Map<string, number>();
+    list.forEach((t, i) => m.set(t.key, list.length - i));
+    return m;
+  }, [list]);
   /** what a try made, as files (a carousel: its slides); nothing while it runs or when it failed */
   const filesOf = (t: Tile): { url: string; name: string }[] => {
-    const no = list.length - list.indexOf(t);
+    const no = tileNoByKey.get(t.key) ?? 0;
     const one = (url: string | null | undefined) => (url ? [{ url, name: fileNameOf(url, `try-${no}`) }] : []);
     if (t.tool) return one(tools.picOf(t.id, no)?.url);
     if (isCarouselEngine(t.model)) {
@@ -1089,7 +1094,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   if (comparing && !picked) setComparing(false);
   const compareItems = comparing ? pickedFiles.map((f) => plainLbItem({ key: f.url, url: f.url, video: VIDEO_URL_RE.test(f.url), name: f.name })) : [];
   // SV2: the tiles' saved tags (All generations' — the folders holding each try's files; shown right after a Save)
-  const stripFiles = strip.flatMap((t) => filesOf(t).map((f) => f.url));
+  const stripFiles = useMemo(() => strip.flatMap((t) => filesOf(t).map((f) => f.url)), [strip, tileNoByKey, tools, carouselRuns.byId, vswap.views.byId, swapTiles, tries.byId]);
   const savedOfFiles = useSavedFiles(stripFiles);
   const savedOf = (t: Tile) => savedOfFiles(filesOf(t).map((f) => f.url));
   // SS3: the right side shows either the output (SS4: with the strip under it again — "put back the mini sessions view
@@ -1101,8 +1106,25 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const v = shown && shown.take === null ? tries.byId[shown.id] : undefined;
   const swapView = shown && shown.take !== null ? swapRuns.byId[shown.id] : undefined;
   const shownErr = shown ? (errs[shown.id] ?? (v?.status === "failed" ? v.error : null)) : null;
-  const working = list.some((t) => (t.tool ? toolWorking(tools, t.id, t.tool) : isCarouselEngine(t.model) ? !runEnded(carouselRuns.byId[t.id]) : isCharacterSwapVideo(t.model) ? !runEnded(vswap.views.byId[t.id]) && vswap.views.byId[t.id]?.status !== "paused" : t.take !== null ? !runEnded(swapRuns.byId[t.id]) : !errs[t.id] && tries.byId[t.id]?.status !== "done" && tries.byId[t.id]?.status !== "failed"));
-  const now = useNow(working);
+  const isTileWorking = (t: Tile): boolean => {
+    if (t.tool) return toolWorking(tools, t.id, t.tool);
+    if (isCarouselEngine(t.model)) {
+      const rv = carouselRuns.byId[t.id];
+      return !!rv && !runEnded(rv) && rv.status !== "paused";
+    }
+    if (isCharacterSwapVideo(t.model)) {
+      const rv = vswap.views.byId[t.id];
+      return !!rv && !runEnded(rv) && rv.status !== "paused";
+    }
+    if (t.take !== null) {
+      const rv = swapRuns.byId[t.id];
+      return !!rv && !runEnded(rv) && rv.status !== "paused";
+    }
+    return !errs[t.id] && tries.byId[t.id]?.status !== "done" && tries.byId[t.id]?.status !== "failed";
+  };
+  // Only tick the 1 Hz elapsed clock when the currently visible `shown` try is actively generating (never for paused/done tries)
+  const shownWorking = shown ? isTileWorking(shown) : false;
+  const now = useNow(shownWorking);
   const shownNo = shown ? list.length - list.indexOf(shown) : 0;
   const shownUrl = v?.status === "done" ? v.url : null;
   // RV1c Part B: the try's voice — "Adding her voice…", then the voiced video on show (the silent original one click away)

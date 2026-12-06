@@ -30,7 +30,9 @@ export async function GET(req: NextRequest) {
     if (page === "unsupported") {
       return NextResponse.json({ error: "All content needs the agency feed on this server (TRENDING_API_URL + TRENDING_API_KEY)." }, { status: 503 });
     }
-    const answer: TrendingFeedAnswer = { ...page, items: await withSaved(user.id, await withCopies(user.id, page.items)), source: source.kind };
+    const [copied, saved] = await Promise.all([withCopies(user.id, page.items), withSaved(user.id, page.items)]);
+    const items = copied.map((item, i) => (saved[i]?.saved ? { ...item, saved: saved[i].saved } : item));
+    const answer: TrendingFeedAnswer = { ...page, items, source: source.kind };
     return NextResponse.json(answer);
   } catch (err) {
     if (err instanceof TrendingSourceError) return failed(err, err.status);

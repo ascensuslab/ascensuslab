@@ -106,8 +106,8 @@
 .tr-dur{right:8px;top:8px;font-size:11px;font-weight:600;text-shadow:0 1px 2px rgba(0,0,0,.55);display:flex;align-items:center;gap:5px;
   font-variant-numeric:tabular-nums;pointer-events:none}
 .tr-dur .spk{filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
-.tr-ch{left:6px;top:32px;max-width:calc(100% - 12px);box-sizing:border-box;height:20px;padding:0 7px 0 2px;border-radius:4px;background:rgba(0,0,0,.5);
-  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);font-size:10.5px;font-weight:600;display:flex;align-items:center;gap:5px;white-space:nowrap;overflow:hidden}
+.tr-ch{left:6px;top:32px;max-width:calc(100% - 12px);box-sizing:border-box;height:20px;padding:0 7px 0 2px;border-radius:4px;background:rgba(0,0,0,.64);
+  font-size:10.5px;font-weight:600;display:flex;align-items:center;gap:5px;white-space:nowrap;overflow:hidden}
 .tr-ch img,.tr-ch i{width:16px;height:16px;flex:none;border-radius:3px;object-fit:cover;background:rgba(255,255,255,.2)}
 .tr-ch .nm{overflow:hidden;text-overflow:ellipsis}
 .tr-pf{left:8px;bottom:8px;display:flex;filter:drop-shadow(0 1px 2px rgba(0,0,0,.55))}
@@ -134,7 +134,7 @@
 .tr-sv .dt{flex:none;font-weight:600;color:#555}
 .tr-mark{right:7px;bottom:7px;height:20px;padding:0 6px;box-sizing:border-box;border-radius:3px;font-size:10.5px;font-weight:700;display:flex;align-items:center;gap:4px}
 .tr-mark.done{background:rgba(255,255,255,.92);color:#111}
-.tr-mark.queued{background:rgba(0,0,0,.55);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.4);color:#fff}
+.tr-mark.queued{background:rgba(0,0,0,.68);box-shadow:inset 0 0 0 1px rgba(255,255,255,.4);color:#fff}
 .tr-prog{left:0;right:0;bottom:0;height:2px;background:rgba(255,255,255,.3);pointer-events:none}
 .tr-prog>span{display:block;height:100%;background:#fff;transition:width .25s linear}
 @media (prefers-reduced-motion:reduce){.tr-prog>span{transition:none}}
@@ -463,7 +463,7 @@
    views · likes · comments stacked bottom-right, ↗ multiplier + network @handle bottom-left, the sound line under them.
    Sizes follow the tile's width (a container): 14 px from 190 px, 15 from 240, 12.5 under 160. Radius --r-ctl (the kit's,
    not a pill). ── */
-.tr-cell.ofm{position:relative;container-type:inline-size}
+.tr-cell.ofm{position:relative;container-type:inline-size;content-visibility:auto;contain-intrinsic-size:200px 356px}
 .tr-cell.ofm .tr-tile{border-radius:var(--r-thumb)}
 .tr-cell.ofm .tr-shade.t{height:64px;background:linear-gradient(to bottom,rgba(0,0,0,.4),transparent)}
 .tr-cell.ofm .tr-shade.b{height:46%;background:linear-gradient(to top,rgba(0,0,0,.55),transparent)}
@@ -473,8 +473,8 @@
 .tr-o-row{display:flex;align-items:flex-end;gap:6px;min-width:0}
 .tr-o-l{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:4px}
 .tr-o-r{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:4px;pointer-events:auto}
-.tr-o-p{box-sizing:border-box;height:26px;max-width:100%;padding:0 8px;border-radius:var(--r-ctl);background:rgba(0,0,0,.45);
-  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);color:#fff;font-size:14px;font-weight:600;line-height:1;
+.tr-o-p{box-sizing:border-box;height:26px;max-width:100%;padding:0 8px;border-radius:var(--r-ctl);background:rgba(0,0,0,.62);
+  color:#fff;font-size:14px;font-weight:600;line-height:1;
   font-variant-numeric:tabular-nums;white-space:nowrap;display:inline-flex;align-items:center;gap:5px;pointer-events:auto}
 .tr-o-p svg{flex:none}
 .tr-o-p.sm{height:22px;padding:0 7px;font-size:12px;gap:4px}
@@ -503,8 +503,8 @@
 /* the actions: real buttons beside the media's (the cell's own layer), 24 high, the badges' black */
 .tr-o-acts{position:absolute;z-index:5;top:5px;right:5px;display:flex;gap:3px}
 .tr-o-acts.pk{right:31px}
-.tr-o-ic{appearance:none;width:24px;height:24px;box-sizing:border-box;padding:0;border:0;border-radius:var(--r-icon);background:rgba(0,0,0,.45);
-  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.tr-o-ic{appearance:none;width:24px;height:24px;box-sizing:border-box;padding:0;border:0;border-radius:var(--r-icon);background:rgba(0,0,0,.62);
+  color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
 .tr-o-ic:hover{background:rgba(0,0,0,.7)}
 .tr-o-ic:focus-visible{outline:2px solid #fff;outline-offset:-2px}
 /* the date pill keeps clear of the actions: the region code goes first, then « 1 day ago » shortens to « 1 d » */

@@ -127,26 +127,28 @@ async function readRowsOfFiles(urls: readonly string[]): Promise<Map<string, str
 export function useSavedFiles(urls: readonly string[]): (files: readonly string[]) => readonly string[] {
   const [rowOf, setRowOf] = useState<ReadonlyMap<string, string>>(() => new Map());
   const known = useRef(rowOf);
+  const checked = useRef<Set<string>>(new Set());
   useLayoutEffect(() => {
     known.current = rowOf;
   }, [rowOf]);
   const want = useMemo(() => [...new Set(urls.filter((u) => /^https?:\/\//.test(u)))].sort().join("\n"), [urls]);
-  const look = useCallback((files: readonly string[]) => {
-    const todo = files.filter((u) => !known.current.has(u));
+  const look = useCallback((files: readonly string[], force = false) => {
+    const todo = files.filter((u) => !known.current.has(u) && (force || !checked.current.has(u)));
     if (!todo.length) return;
+    for (const u of todo) checked.current.add(u);
     readRowsOfFiles(todo)
       .then((got) => {
         if (got.size) setRowOf((m) => new Map([...m, ...got]));
       })
       .catch(() => {
-        // a failed read: those tiles wear no tag
+        for (const u of todo) checked.current.delete(u);
       });
   }, []);
   useEffect(() => {
     if (want) look(want.split("\n"));
   }, [want, look]);
   // a save of a file whose row was not found yet (a try that just finished): look for it again
-  useEffect(() => onOutputsChanged(() => want && look(want.split("\n"))), [want, look]);
+  useEffect(() => onOutputsChanged(() => want && look(want.split("\n"), true)), [want, look]);
   const rows = useMemo(() => [...new Set(rowOf.values())], [rowOf]);
   const { marks } = useSavedMarks(rows);
   const tree = useSavedTree({ fresh: true });

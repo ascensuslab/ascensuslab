@@ -14,7 +14,7 @@
 import { selectable, TR_COPY, type ReelRow } from "@/components/trending/trendingModel";
 import { MODE_NAMES } from "@/components/studio/door/doorView";
 import { studioImageHref, studioReelsHref, studioVideoHref, type ReelsSource } from "@/components/studio/studioView";
-import { swapCarouselHref } from "@/lib/studio/carouselEngine";
+import { swapCarouselHref } from "@/lib/studio/swapHref";
 
 const fmt = (n: number): string => n.toLocaleString("en-US");
 

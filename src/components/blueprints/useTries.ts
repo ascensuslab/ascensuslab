@@ -48,13 +48,20 @@ async function readTries(ids: readonly string[]): Promise<Record<string, TryView
   return out;
 }
 
+const MAX_MISSING_TRIES = 3;
+
 /** every try's state by its id (a try with nothing read yet is absent: still sending) */
 export function useTries(ids: readonly string[]): { byId: Record<string, TryView>; refresh: () => void } {
   const [byId, setById] = useState<Record<string, TryView>>({});
+  const settled = useRef<Set<string>>(new Set());
+  const missing = useRef<Record<string, number>>({});
   const key = ids.join(",");
   const lastReconcile = useRef(0);
   const [tick, setTick] = useState(0);
-  const refresh = useCallback(() => setTick((t) => t + 1), []);
+  const refresh = useCallback(() => {
+    missing.current = {};
+    setTick((t) => t + 1);
+  }, []);
 
   useEffect(() => {
     const list = key ? key.split(",") : [];
@@ -62,23 +69,46 @@ export function useTries(ids: readonly string[]): { byId: Record<string, TryView
     let live = true;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const round = async () => {
+      const want = list.filter((id) => !settled.current.has(id) && (missing.current[id] ?? 0) < MAX_MISSING_TRIES);
+      if (!want.length) return;
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       try {
-        const got = await readTries(list);
+        const got = await readTries(want);
         if (!live) return;
-        setById((prev) => ({ ...prev, ...got }));
-        const working = list.some((id) => !got[id] || got[id].status === "working");
+        for (const id of want) {
+          const v = got[id];
+          if (!v) {
+            missing.current[id] = (missing.current[id] ?? 0) + 1;
+          } else {
+            delete missing.current[id];
+            if (v.status === "done" || v.status === "failed") settled.current.add(id);
+          }
+        }
+        if (Object.keys(got).length) setById((prev) => ({ ...prev, ...got }));
+        const working = want.some((id) => !settled.current.has(id) && (missing.current[id] ?? 0) < MAX_MISSING_TRIES);
         if (working && Date.now() - lastReconcile.current > RECONCILE_MS) {
           lastReconcile.current = Date.now();
           void fetch("/api/reconcile", { method: "POST" }).catch(() => {});
         }
-        if (working) timer = setTimeout(round, POLL_MS);
+        if (working) {
+          if (timer) clearTimeout(timer);
+          timer = setTimeout(round, POLL_MS);
+        }
       } catch {
-        if (live) timer = setTimeout(round, POLL_MS * 2);
+        if (live) {
+          if (timer) clearTimeout(timer);
+          timer = setTimeout(round, POLL_MS * 2);
+        }
       }
     };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void round();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     void round();
     return () => {
       live = false;
+      document.removeEventListener("visibilitychange", onVisible);
       if (timer) clearTimeout(timer);
     };
   }, [key, tick]);

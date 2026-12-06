@@ -5,7 +5,7 @@
 // 4 s; a finished one once. `start` sends a press or a Swap again (POST /api/studio/swap); a missing key opens its dialog.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getRun, WorkflowsApiError } from "@/lib/workflows/client";
+import { getRunViews, WorkflowsApiError } from "@/lib/workflows/client";
 import { invalidate } from "@/lib/clientCache";
 import { openProviderKeyDialog } from "@/components/shell/KeyMeta";
 import type { RunView } from "@/lib/workflows/types";
@@ -13,15 +13,22 @@ import type { ProviderId } from "@/lib/providers";
 import { withSession } from "@/lib/studio/session";
 
 const POLL_MS = 4_000;
+const MAX_MISSING_TRIES = 2;
 // SS1: a run paused before the swap rests too (no reading while it waits); refresh(id) reads it again once it goes on
 const ended = (v: RunView | undefined) => v?.status === "done" || v?.status === "failed" || v?.status === "cancelled" || v?.status === "paused";
 
 export function useSwapViews(ids: readonly string[]): { byId: Record<string, RunView>; refresh: (id?: string) => void } {
   const [byId, setById] = useState<Record<string, RunView>>({});
   const seen = useRef<Record<string, RunView>>({});
+  const missing = useRef<Record<string, number>>({});
   const [tick, setTick] = useState(0);
   const refresh = useCallback((id?: string) => {
-    if (id) delete seen.current[id];
+    if (id) {
+      delete seen.current[id];
+      delete missing.current[id];
+    } else {
+      missing.current = {};
+    }
     setTick((t) => t + 1);
   }, []);
   const key = ids.join(",");
@@ -29,23 +36,44 @@ export function useSwapViews(ids: readonly string[]): { byId: Record<string, Run
     const list = key ? key.split(",") : [];
     let live = true;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    const schedule = (fn: () => void) => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(fn, POLL_MS);
+    };
     const round = async () => {
-      const want = list.filter((id) => !ended(seen.current[id]));
+      const want = list.filter((id) => !ended(seen.current[id]) && (missing.current[id] ?? 0) < MAX_MISSING_TRIES);
       if (!want.length) return;
-      const got = await Promise.all(want.map((id) => getRun(id).catch(() => null)));
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      const got = await getRunViews(want).catch(() => null);
       if (!live) return;
-      const next: Record<string, RunView> = {};
-      got.forEach((v, i) => v && (next[want[i]] = v));
-      seen.current = { ...seen.current, ...next };
-      setById((m) => ({ ...m, ...next }));
-      if (want.some((id) => !ended(seen.current[id]))) {
-        invalidate("wf:run:");
-        timer = setTimeout(() => void round(), POLL_MS);
+      if (got) {
+        const next: Record<string, RunView> = {};
+        for (const id of want) {
+          const v = got[id];
+          if (v) {
+            next[id] = v;
+            delete missing.current[id];
+          } else {
+            missing.current[id] = (missing.current[id] ?? 0) + 1;
+          }
+        }
+        if (Object.keys(next).length) {
+          seen.current = { ...seen.current, ...next };
+          setById((m) => ({ ...m, ...next }));
+        }
+      }
+      if (want.some((id) => !ended(seen.current[id]) && (missing.current[id] ?? 0) < MAX_MISSING_TRIES)) {
+        schedule(() => void round());
       }
     };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void round();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     void round();
     return () => {
       live = false;
+      document.removeEventListener("visibilitychange", onVisible);
       if (timer) clearTimeout(timer);
     };
   }, [key, tick]);

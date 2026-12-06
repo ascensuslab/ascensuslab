@@ -132,7 +132,7 @@ export function swapR2Files(row: Pick<SwapSettleRow, "id" | "r2_prefix" | "param
   const batch = swap.batch;
   const okFolder = isKrea2
     ? (prefix.endsWith(`/krea2/${row.id}`) || prefix.endsWith(`/${row.id}`))
-    : prefix.endsWith(`/swaps/${row.id}`);
+    : (prefix.endsWith(`/swaps/${row.id}`) || prefix.endsWith(`/${row.id}`));
   if (!okFolder || prefix.includes("..") || prefix.startsWith("/")) return null;
   if (typeof batch !== "number" || !Number.isInteger(batch) || batch < 1 || batch > 16) return null;
   const base = `${R2_PUBLIC()}/${prefix}`;
@@ -205,15 +205,29 @@ async function rescueFromR2(
 }
 
 /** The key to ask RunPod about a row's job on: the key it was SUBMITTED on (params.providerKey.id) while that key still
- *  exists — another account cannot see the job; else the user's active RunPod key; else null (the row stays in flight). */
-export async function settleRunpodKey(admin: SupabaseClient, row: Pick<SwapSettleRow, "user_id" | "params">): Promise<string | null> {
+ *  exists — another account cannot see the job; else the user's active RunPod key; else null (the row stays in flight).
+ *  When `keyCache` is passed (status poll / reconcile sweeps), keys are looked up and decrypted once per (user, keyId). */
+export async function settleRunpodKey(
+  admin: SupabaseClient,
+  row: Pick<SwapSettleRow, "user_id" | "params">,
+  keyCache?: Map<string, Promise<string | null>>,
+): Promise<string | null> {
   const snap = paramsOf(row as SwapSettleRow).providerKey;
   const id = isObj(snap) && snap.provider === "runpod" && typeof snap.id === "string" ? snap.id : null;
-  if (id) {
-    const own = await getProviderKeyById(admin, row.user_id, "runpod", id);
-    if (own) return own;
+  const cacheKey = `${row.user_id}\0${id ?? ""}`;
+  if (keyCache) {
+    const hit = keyCache.get(cacheKey);
+    if (hit) return hit;
   }
-  return (await getActiveProviderKey(admin, row.user_id, "runpod"))?.key ?? null;
+  const load = (async () => {
+    if (id) {
+      const own = await getProviderKeyById(admin, row.user_id, "runpod", id);
+      if (own) return own;
+    }
+    return (await getActiveProviderKey(admin, row.user_id, "runpod"))?.key ?? null;
+  })();
+  if (keyCache) keyCache.set(cacheKey, load);
+  return load;
 }
 
 /** Settle one swap row (see the header). `payload` = what the webhook carries (RunPod's /status
@@ -224,7 +238,7 @@ async function settleSwapRow(
   admin: SupabaseClient,
   row: SwapSettleRow,
   payload: unknown | undefined,
-  opts: { source: SwapSettleSource },
+  opts: { source: SwapSettleSource; keyCache?: Map<string, Promise<string | null>> },
 ): Promise<SwapSettleResult> {
   const { source } = opts;
   if (row.status === "completed" || row.status === "failed") return row.status;
@@ -248,7 +262,7 @@ async function settleSwapRow(
   if (payload !== undefined) {
     st = mapRunPodStatus(payload);
   } else {
-    key = await settleRunpodKey(admin, row);
+    key = await settleRunpodKey(admin, row, opts.keyCache);
     if (!key) return "inflight"; // no key to ask with: a re-saved key resumes it, the webhook settles it meanwhile
     try {
       st = await fetchStatus(key, ref);
@@ -285,7 +299,7 @@ async function settleSwapRow(
         if (rescued) return rescued;
       }
       if (age > TIMEOUT_MS) {
-        key ??= await settleRunpodKey(admin, row);
+        key ??= await settleRunpodKey(admin, row, opts.keyCache);
         const cancelled = key ? await cancelJob(key, ref) : false;
         return fail(
           admin,
@@ -310,7 +324,12 @@ async function settleSwapRow(
 }
 
 /** settleSwapRow + the workflow hook (docs/WORKFLOWS.md): a workflow step's row settled HERE → its step, its run. */
-export async function settleSwapGeneration(admin: SupabaseClient, row: SwapSettleRow, payload: unknown | undefined, opts: { source: SwapSettleSource }): Promise<SwapSettleResult> {
+export async function settleSwapGeneration(
+  admin: SupabaseClient,
+  row: SwapSettleRow,
+  payload: unknown | undefined,
+  opts: { source: SwapSettleSource; keyCache?: Map<string, Promise<string | null>> },
+): Promise<SwapSettleResult> {
   const out = await settleSwapRow(admin, row, payload, opts);
   if (out === "inflight" || row.status === out || !readWorkflowParams(row.params)) return out;
   await import("@/lib/workflows/settleHook").then((h) => h.afterSettle(admin, row, out, { kind: "swap", source: opts.source })).catch((e) => console.error(`swap settle ${row.id}: workflow hook:`, e));

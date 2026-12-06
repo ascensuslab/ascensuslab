@@ -30,7 +30,7 @@ import { addMedia, findItem, setFx } from "@/lib/videoEditor/v2/ops";
 import { Player } from "@/lib/videoEditor/v2/player";
 import { exportFx, fxClipTooLong, fxDisposeSession, fxSetCompare, fxSyncProject, previewFx } from "@/lib/videoEditor/v2/fx-bridge";
 import { fxActive, readFx } from "@/lib/videoEditor/v2/fx/schema";
-import { exportProject, type ExportResult } from "@/lib/videoEditor/v2/export";
+import type { ExportResult } from "@/lib/videoEditor/v2/export";
 import { releaseEditorFxEngine, retouchFxHost } from "./fx-host";
 import { tr } from "./retouch/labels";
 import { RetouchPanel } from "./retouch/panel";
@@ -300,6 +300,7 @@ export const useVideoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     const result = (async () => {
       const host = retouchFxHost({ project: () => project, mediaBlob: async () => data.blob, redraw: () => undefined, isPlaying: () => false });
       const fx = await exportFx(host, project, { onStage: (s) => { stage = s; show(); } });
+      const { exportProject } = await import("@/lib/videoEditor/v2/export");
       return exportProject(project, async () => data.blob, {
         resolution: "auto",
         fps: "auto",

@@ -49,7 +49,7 @@ export function useSwapProgress(ids: readonly string[]): Readonly<Record<string,
     let stop = false;
     let busy = false;
     const tick = async () => {
-      if (busy) return;
+      if (busy || (typeof document !== "undefined" && document.visibilityState === "hidden")) return;
       busy = true;
       const r = await fetchSwapProgress(key.split(","));
       busy = false;
@@ -58,10 +58,15 @@ export function useSwapProgress(ids: readonly string[]): Readonly<Record<string,
       for (const [id, v] of Object.entries(r)) map[id] = v.progress;
       setGot({ key, map });
     };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void tick();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     void tick();
     const t = setInterval(tick, SWAP_POLL_MS);
     return () => {
       stop = true;
+      document.removeEventListener("visibilitychange", onVisible);
       clearInterval(t);
     };
   }, [key]);

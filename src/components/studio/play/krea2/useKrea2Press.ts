@@ -47,7 +47,8 @@ export function useKrea2Press({
   select: (key: string) => void;
 }) {
   void on;
-  const settings = readKrea2Settings(draft?.settings[KREA2_ENGINE]);
+  const rawSettings = draft?.settings[KREA2_ENGINE];
+  const settings = useMemo(() => readKrea2Settings(rawSettings), [rawSettings]);
   const setSettings = (f: (s: Krea2Settings) => Krea2Settings) =>
     setDraft((d) => ({
       ...d,

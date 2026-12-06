@@ -6,7 +6,7 @@
 
 import type { CharacterWithAssets } from "@/lib/characters";
 import { KREA2_MAX_TAKES } from "@/lib/krea2/definition";
-import { KREA2_DEFAULTS, KREA2_LIMITS, estKrea2Usd } from "@/lib/krea2/graph";
+import { KREA2_DEFAULTS, KREA2_LIMITS, estKrea2Usd } from "@/lib/krea2/constants";
 import {
   KREA2_MAX_LORAS,
   checkKrea2Loras,

@@ -31,7 +31,7 @@ import { MATCH_WORDS } from "@/lib/characterSwap/templates";
 import { DESCRIBE_ENGINE, DESCRIBE_NAME, isDescribeEngine } from "@/lib/studio/describeEngine";
 import { KREA2_ENGINE, KREA2_NAME, isKrea2Engine } from "@/lib/studio/krea2Engine";
 import { useSwapProgress } from "@/lib/useSwapProgress";
-import { estKrea2Usd } from "@/lib/krea2/graph";
+import { estKrea2Usd } from "@/lib/krea2/constants";
 import type { RunView } from "@/lib/workflows/types";
 import { Media, zoomProps } from "../shared";
 import { ToolIcon } from "../toolIcons";
@@ -129,7 +129,7 @@ export default function SwapTry(p: SwapTryProps) {
   const t = useMemo(() => (p.view ? swapTryOf(p.view, p.take, readStudioStamp(p.view.studio)?.pictures[0] ?? null, { describe: isDescribeEngine(stampedModel), krea2: krea2On }) : null), [p.view, p.take, stampedModel, krea2On]);
   const gpuIds = useMemo(() => (krea2On && t?.status === "running" && t.gpuGenId ? [t.gpuGenId] : []), [krea2On, t?.status, t?.gpuGenId]);
   const gpuProgressMap = useSwapProgress(gpuIds);
-  const gpuProg = t?.gpuGenId ? (gpuProgressMap[t.gpuGenId] ?? null) : null;
+  const gpuProg = t?.gpuGenId ? (gpuProgressMap[t.gpuGenId.toLowerCase()] ?? null) : null;
   const gpuLiveLabel = gpuProg
     ? gpuProg.phase === "sampling" && gpuProg.step !== null && gpuProg.stage_steps
       ? `sampling ${gpuProg.step}/${gpuProg.stage_steps} · ${gpuProg.pct}%`
@@ -321,7 +321,7 @@ export default function SwapTry(p: SwapTryProps) {
         <span className="cs-what">{krea2On ? "Stopped before Krea 2. Change the prompt or generate as it is on RTX 5090." : described ? "Stopped before Seedream. Change her references or the prompt, or generate as it is." : "Stopped before the swap. Change the pictures or the prompt, or swap as it is."}</span>
         <span className="sp" />
         <button type="button" className="bp-gen cs-go" disabled={sending} onClick={() => void go()}>
-          {ToolIcon.swap(14)} {sending ? "Sending…" : described ? "Generate" : "Swap"} <span className="pr">{usd(krea2On ? estKrea2Usd(20) : SWAP_PRICES.swap)}</span>
+          {ToolIcon.swap(14)} {sending ? "Sending…" : described ? "Generate" : "Swap"} <span className="pr">{usd(krea2On ? estKrea2Usd(typeof p.view?.inputs.steps === "number" ? p.view.inputs.steps : 20) : SWAP_PRICES.swap)}</span>
         </button>
       </div>
     );
