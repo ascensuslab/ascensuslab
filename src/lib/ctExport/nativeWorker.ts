@@ -70,6 +70,8 @@ export async function processCtNativeExport(
   payload: CtNativeExportPayload,
   runId: string,
   call: CtCaller = ctCaller(),
+  /** NE3: ffmpeg threads for a video (nativeExportThreadsOf the run's machine) */
+  opts: { threads?: number } = {},
 ): Promise<WorkerProcessResult> {
   if (!isOwnStorageUrl(payload.sourceUrl)) {
     return {
@@ -88,7 +90,7 @@ export async function processCtNativeExport(
 
   try {
     await downloadToFile(payload.sourceUrl, inputPath);
-    const result = await runNativeExport(inputPath, outDir, payload.kind, payload.settings);
+    const result = await runNativeExport(inputPath, outDir, payload.kind, payload.settings, Math.random, { threads: opts.threads });
 
     const safeAccount = safeKeySegment(payload.accountId, "account");
     const safeRun = safeKeySegment(runId, "run");

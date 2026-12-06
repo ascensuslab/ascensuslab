@@ -38,20 +38,25 @@ export const ADVANCED_RANGES = Object.freeze({
  *  NE2 (2026-12-06): the reversed copy now comes in as input 1, a raw yuv420p stream on `pipe:0` that the engine plays
  *  backwards from disk (render.ts runFfmpegWithReversedRaw), instead of `split` + `reverse` inside the graph: `reverse`
  *  holds every decoded frame in RAM and the split branch queued a second copy (664 MB for a 10 s 720×1280 clip, OOM on
- *  0.5 GB). Same blend (same alpha, same overlay, same encoder settings), memory now a few frames. */
+ *  0.5 GB). Same blend (same alpha, same overlay, same encoder settings), memory now a few frames.
+ *  NE3 (2026-12-06): input 0 is read with -noautorotate and the reversed copy is extracted the same way (CODED size): the
+ *  blend stays in the source's coded orientation, so the advanced pass (also -noautorotate, + the chain's own transpose)
+ *  turns a rotated phone clip once — before, the blend autorotated and the advanced pass turned it again. No change for
+ *  a clip without rotation (every Lab generation). `threads`: the run's thread count (render.ts videoThreadsOf). */
 export function selfOverlayCommand(
   ffmpegBin: string,
   src: string,
   tmpPath: string,
   reversed: { width: number; height: number; fps: number },
   alpha = ADVANCED_RANGES.selfOverlayAlpha,
+  threads: number = NATIVE_EXPORT_FFMPEG_THREADS,
 ): string[] {
-  const t = String(NATIVE_EXPORT_FFMPEG_THREADS);
+  const t = String(threads);
   const chain = `[1:v]format=yuva420p,colorchannelmixer=aa=${alpha.toFixed(4)}[_ov];[0:v][_ov]overlay=shortest=1,format=yuv420p[out]`;
   return [
     ffmpegBin, "-nostdin", "-v", "error", "-y",
     "-filter_threads", t, "-filter_complex_threads", t,
-    "-threads", t, "-i", src,
+    "-noautorotate", "-threads", t, "-i", src,
     "-f", "rawvideo", "-pix_fmt", "yuv420p", "-video_size", `${reversed.width}x${reversed.height}`,
     "-framerate", reversed.fps.toFixed(6), "-i", "pipe:0",
     "-filter_complex", chain,
@@ -72,12 +77,21 @@ export function rotationFilter(rotation: number): string | null {
   return null;
 }
 
+/** NE3: the wave warp's parameters, as the geq expression uses them (amplitudes already rounded like the expression) */
+export type WaveWarp = { full: number; half: number; periods: [number, number, number, number] };
+
+/** NE3: the advanced chain cut around its wave warp (the geq): `pre` (from [0:v] to the hflip — the frame is then
+ *  width×height yuv420p), the warp, `post` (speed, noise, hue, sharpen, rgb shift) and `tail` (the pixel shift). The
+ *  geq evaluates its expression per pixel in ffmpeg's interpreter: ~82 % of an advanced export's time (measured); the
+ *  warp is static (no T), so render.ts runs it as a precomputed bilinear map between two ffmpeg processes, same math. */
+export type AdvancedChainSplit = { maps: string; pre: string; geq: string; post: string[]; tail: string; wave: WaveWarp };
+
 export function buildAdvancedChain(
   width: number,
   height: number,
   rotation = 0,
   rng: RandomFn = Math.random,
-): { chain: string; speed: number; chosen: Record<string, unknown> } {
+): { chain: string; speed: number; chosen: Record<string, unknown>; split: AdvancedChainSplit } {
   const c: Record<string, unknown> = {};
   const main: string[] = ["[0:v]format=yuv420p"];
 
@@ -161,9 +175,9 @@ export function buildAdvancedChain(
   const sy = `sin(2*PI*X/${f[1]}+2*PI*Y/${f[0]})*sin(2*PI*X/${f[3]}+2*PI*Y/${f[2]})`;
   const half = (amp / 2).toFixed(2);
   const full = amp.toFixed(2);
-  main.push(
-    `geq=lum='p(X+${full}*${sx},Y+${full}*${sy})':cb='cb(X+${half}*${sx},Y+${half}*${sy})':cr='cr(X+${half}*${sx},Y+${half}*${sy})'`,
-  );
+  const geqAt = main.length;
+  const geq = `geq=lum='p(X+${full}*${sx},Y+${full}*${sy})':cb='cb(X+${half}*${sx},Y+${half}*${sy})':cr='cr(X+${half}*${sx},Y+${half}*${sy})'`;
+  main.push(geq);
 
   const speed = randUniform(ADVANCED_RANGES.speed[0], ADVANCED_RANGES.speed[1], rng);
   c.speed = speed;
@@ -202,5 +216,13 @@ export function buildAdvancedChain(
     `[_ps_in];[_ps_in]format=gbrp[_ps_rgb];` +
     `[_ps_rgb][_xmap][_ymap]displace=edge=smear,format=yuv420p,pad=ceil(iw/2)*2:ceil(ih/2)*2,setsar=1`;
 
-  return { chain: maps + main.join(",") + tail, speed, chosen: c };
+  const split: AdvancedChainSplit = {
+    maps,
+    pre: main.slice(0, geqAt).join(","),
+    geq,
+    post: main.slice(geqAt + 1),
+    tail,
+    wave: { full: Number(full), half: Number(half), periods: [f[0], f[1], f[2], f[3]] },
+  };
+  return { chain: maps + main.join(",") + tail, speed, chosen: c, split };
 }

@@ -20,8 +20,10 @@ import {
 import { formatIso6709, nextImgFilename, pickExposure, pickLocation, pickTime, synthesizeIdentity } from "../src/lib/nativeExport/synth";
 import { buildMakerNote } from "../src/lib/nativeExport/makernote";
 import { rewriteStsdBuffer } from "../src/lib/nativeExport/signature";
-import { buildAdvancedVideoCommand, buildImageCommand, buildRawVideoExtractCommand, buildStandardVideoCommand, rawYuv420pFrameBytes, resolveImageSize, runFfmpegWithReversedRaw, videoEncoderArgs } from "../src/lib/nativeExport/render";
-import { selfOverlayCommand } from "../src/lib/nativeExport/advanced";
+import { buildAdvancedVideoCommand, buildImageCommand, buildRawVideoExtractCommand, buildStandardVideoCommand, probeExactTimeline, probeMedia, rawYuv420pFrameBytes, resolveImageSize, runFfmpeg, runFfmpegWithReversedRaw, videoEncoderArgs, videoThreadsOf } from "../src/lib/nativeExport/render";
+import { buildAdvancedChain, selfOverlayCommand } from "../src/lib/nativeExport/advanced";
+import { applyWaveWarp, runFfmpegWarpPipe, waveWarpPlan } from "../src/lib/nativeExport/warp";
+import { nativeExportThreadsOf } from "../src/lib/ctExport/nativeDispatch";
 import { NATIVE_EXPORT_FFMPEG_THREADS } from "../src/lib/nativeExport/profiles";
 import { DISPLAY_P3_ICC_BYTES } from "../src/lib/nativeExport/icc";
 import { runNativeExport } from "../src/lib/nativeExport/engine";
@@ -138,11 +140,46 @@ const T = String(NATIVE_EXPORT_FFMPEG_THREADS);
 const threadsOk = (argv: string[]) => !argv.some((a, i) => a === "-threads" && argv[i + 1] === "0") && argv.filter((a, i) => a === "-threads" && argv[i + 1] === T).length === 2 && argv.includes("-filter_threads") && argv.includes("-filter_complex_threads");
 ok("standard + advanced video commands: no \"-threads 0\", fixed decoder/encoder/filter threads", NATIVE_EXPORT_FFMPEG_THREADS === 2 && threadsOk(vidCmd.argv) && threadsOk(advCmd.argv) && vidCmd.argv.indexOf("-threads") < vidCmd.argv.indexOf("-i"));
 ok("photo command unchanged by NE2 (no thread options added)", !imgCmd.argv.includes("-threads") && !imgCmd.argv.includes("-filter_threads") && imgCmd.argv.slice(1, 7).join(" ") === "-nostdin -v error -thread_queue_size 512 -i");
-const ovCmd = selfOverlayCommand("ffmpeg", "/in.mp4", "/blend.mp4", { width: 720, height: 1280, fps: 30 });
-ok("self-overlay reads the reversed copy from pipe:0 (no in-RAM reverse/split), same alpha/encoder", !ovCmd.some((a) => /reverse|split/.test(a)) && ovCmd.includes("pipe:0") && ovCmd.includes("720x1280") && ovCmd.some((a) => a.includes("colorchannelmixer=aa=0.0500")) && ovCmd.includes("-crf") && ovCmd.includes("18") && threadsOk(ovCmd));
-ok("raw extract decodes the first video stream to yuv420p rawvideo with fixed threads", (() => { const c = buildRawVideoExtractCommand("/in.mp4", "/r.yuv"); return c.includes("rawvideo") && c.includes("0:v:0") && c.includes("yuv420p") && c.includes("passthrough") && c.includes(T); })());
+ok("raw extract decodes the first video stream to yuv420p rawvideo with fixed threads, in the coded orientation", (() => { const c = buildRawVideoExtractCommand("/in.mp4", "/r.yuv"); return c.includes("rawvideo") && c.includes("0:v:0") && c.includes("yuv420p") && c.includes("passthrough") && c.includes(T) && c.indexOf("-noautorotate") > -1 && c.indexOf("-noautorotate") < c.indexOf("-i"); })());
 ok("raw yuv420p frame size (even and odd sizes)", rawYuv420pFrameBytes(720, 1280) === 1382400 && rawYuv420pFrameBytes(3, 3) === 9 + 2 * 4);
-ok("machine: medium-1x by default, medium-2x for an advanced video", nativeExportMachineOf("image", { advanced: true }) === "medium-1x" && nativeExportMachineOf("video", { advanced: false }) === "medium-1x" && nativeExportMachineOf("video", { advanced: true }) === "medium-2x");
+
+// ── (e3) NE3: the self-overlay is the head of the advanced pass (one encode), threads follow the machine ──
+console.log("(e3) the wave warp in the engine, self-overlay orientation, threads per machine");
+const tl30 = { timeBase: [1, 15360] as [number, number], step: 512, frames: 150 };
+const advSplit = buildAdvancedVideoCommand("/in.mp4", "/out.mov", { ...probe, fps: 30 }, id, { osPlatform: "linux", timeline: tl30 }, seededRng(9));
+const advOne = buildAdvancedVideoCommand("/in.mp4", "/out.mov", { ...probe, fps: 30 }, id, { osPlatform: "linux" }, seededRng(9));
+const advMute = buildAdvancedVideoCommand("/in.mp4", "/out.mov", { ...probe, fps: 30 }, id, { osPlatform: "linux", timeline: tl30, removeAudio: true }, seededRng(9));
+const fcOf = (argv: string[]) => argv[argv.indexOf("-filter_complex") + 1];
+const chainParts = buildAdvancedChain(1080, 1920, 0, seededRng(4));
+ok("the chain's split puts it back together exactly (maps + pre + geq + post + tail)", chainParts.chain === chainParts.split.maps + [chainParts.split.pre, chainParts.split.geq, ...chainParts.split.post].join(",") + chainParts.split.tail && chainParts.split.pre.endsWith("hflip") && chainParts.split.geq.startsWith("geq=") && chainParts.split.post[0].startsWith("setpts=") && chainParts.split.wave.periods.length === 4);
+ok("a timeline → a split; none → the single-pass command only, same argv and choices either way", !!advSplit.split && advOne.split === null && JSON.stringify(advSplit.argv) === JSON.stringify(advOne.argv) && JSON.stringify(advSplit.chosen) === JSON.stringify(advOne.chosen));
+ok("pre: the chain up to the hflip, raw yuv420p frames on stdout, every frame passed through", (() => {
+  const pre = advSplit.split!.pre;
+  return fcOf(pre).startsWith("[0:v]format=yuv420p,") && fcOf(pre).endsWith("hflip,format=yuv420p[_pre]") && !fcOf(pre).includes("geq") && pre.includes("-noautorotate") && pre.at(-1) === "pipe:1" && pre.includes("passthrough") && pre.includes("rawvideo");
+})());
+ok("post: raw frames on stdin with the source's own pts back (settb), the rest of the chain, the audio from the source, the single pass's output options", (() => {
+  const post = advSplit.split!.post;
+  const fc = fcOf(post);
+  const tailOf = (argv: string[]) => argv.slice(argv.indexOf("-r"));
+  return post.slice(post.indexOf("-f"), post.indexOf("pipe:0") + 1).join(" ") === "-f rawvideo -pix_fmt yuv420p -video_size 1080x1920 -framerate 15360/512 -i pipe:0" && fc.includes("[0:v]settb=1/15360,setpts=") && !fc.includes("geq=lum='p(") && fc.endsWith("[_out]") && post.includes("1:a:0") && JSON.stringify(tailOf(post)) === JSON.stringify(tailOf(advSplit.argv)) && post.includes("atempo=" + Number(advSplit.chosen.atempo).toFixed(4) + ",volume=" + Number(advSplit.chosen.volume).toFixed(4));
+})());
+ok("post without audio: no second input, -an", advMute.split!.post.filter((a) => a === "-i").length === 1 && advMute.split!.post.includes("-an") && !advMute.split!.post.includes("1:a:0"));
+ok("self-overlay + its raw extract read the CODED orientation (-noautorotate before -i), threads given", (() => {
+  const c = selfOverlayCommand("ffmpeg", "/in.mp4", "/b.mp4", { width: 1920, height: 1080, fps: 30 }, undefined, 3);
+  const x = buildRawVideoExtractCommand("/in.mp4", "/r.yuv");
+  return c.indexOf("-noautorotate") > -1 && c.indexOf("-noautorotate") < c.indexOf("/in.mp4") && c.includes("1920x1080") && c.filter((a) => a === "3").length === 4 && !c.some((a) => /reverse|split/.test(a)) && x.indexOf("-noautorotate") > -1 && x.indexOf("-noautorotate") < x.indexOf("-i");
+})());
+ok("threads: default NATIVE_EXPORT_FFMPEG_THREADS, a whole 1..8 taken, anything else ignored", videoThreadsOf() === NATIVE_EXPORT_FFMPEG_THREADS && videoThreadsOf(1) === 1 && videoThreadsOf(4) === 4 && videoThreadsOf(0) === NATIVE_EXPORT_FFMPEG_THREADS && videoThreadsOf(2.5) === NATIVE_EXPORT_FFMPEG_THREADS && videoThreadsOf(64) === NATIVE_EXPORT_FFMPEG_THREADS);
+ok("threads reach every place of a video command (decoder, filters, encoder)", (() => {
+  const c4 = buildStandardVideoCommand("/in.mp4", "/out.mov", probe, id, { osPlatform: "linux", threads: 4 }, seededRng(5)).argv;
+  const a1 = buildAdvancedVideoCommand("/in.mp4", "/out.mov", probe, id, { osPlatform: "linux", threads: 1 }, seededRng(5)).argv;
+  const x3 = buildRawVideoExtractCommand("/in.mp4", "/r.yuv", 3);
+  const n = (argv: string[], flag: string, v: string) => argv.filter((a, i) => a === flag && argv[i + 1] === v).length;
+  return n(c4, "-threads", "4") === 2 && n(c4, "-filter_threads", "4") === 1 && n(c4, "-filter_complex_threads", "4") === 1 && n(a1, "-threads", "1") === 2 && n(x3, "-threads", "3") === 1;
+})());
+ok("threads never change a video's choices (same rng → same chosen)", JSON.stringify(buildStandardVideoCommand("/in.mp4", "/o.mov", probe, id, { platform: "instagram-reel", osPlatform: "linux", threads: 1 }, seededRng(5)).chosen) === JSON.stringify(vidCmd.chosen));
+ok("machine: images small-2x, plain video medium-1x, advanced video medium-2x", nativeExportMachineOf("image", { advanced: true }) === "small-2x" && nativeExportMachineOf("image", { advanced: false }) === "small-2x" && nativeExportMachineOf("video", { advanced: false }) === "medium-1x" && nativeExportMachineOf("video", { advanced: true }) === "medium-2x");
+ok("threads per machine: 2 everywhere (nothing measured beat it)", [nativeExportThreadsOf(undefined), nativeExportThreadsOf(0.5), nativeExportThreadsOf(1), nativeExportThreadsOf(2), nativeExportThreadsOf(8)].join(",") === "2,2,2,2,2");
 const taskSrc = await fs.readFile(new URL("../src/trigger/ctNativeExport.ts", import.meta.url), "utf8");
 ok("ct-native-export task sets a machine (not the 0.5 GB default) and retries an OOM on a bigger one", /machine:\s*"medium-1x"/.test(taskSrc) && /outOfMemory:\s*\{\s*machine:\s*"medium-2x"\s*\}/.test(taskSrc));
 
@@ -203,7 +240,79 @@ if (hasFfmpeg && hasExiftool) {
     const { stdout: advProbe } = await execFileAsync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name,width,height", "-of", "json", advRes.outputPath]);
     const advStream = ((JSON.parse(advProbe) as { streams?: Record<string, unknown>[] }).streams ?? [])[0] ?? {};
     const leftovers = (await fs.readdir(outDir)).filter((f) => f.startsWith(".ne-"));
-    ok("live advanced + self-overlay video exports (h264 320x480 .mov, signature patched, no temp files left)", advStream.codec_name === "h264" && advStream.width === 320 && advStream.height === 480 && advRes.signatureEntries >= 1 && leftovers.length === 0);
+    ok("live advanced + self-overlay video exports (h264 320x480 .mov, signature patched, no temp files left, warp in the engine)", advStream.codec_name === "h264" && advStream.width === 320 && advStream.height === 480 && advRes.signatureEntries >= 1 && leftovers.length === 0 && advRes.params.wave_warp === "engine");
+
+    // NE3: the engine's wave warp = ffmpeg's geq, byte for byte (but the last bit of a sine), on a real-looking frame
+    const wFrame = path.join(tmp, "w.yuv");
+    const wGeq = path.join(tmp, "wgeq.yuv");
+    await execFileAsync("ffmpeg", ["-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=1", "-frames:v", "1", "-pix_fmt", "yuv420p", "-f", "rawvideo", wFrame]);
+    const wParts = buildAdvancedChain(320, 240, 0, seededRng(33)).split;
+    await execFileAsync("ffmpeg", ["-nostdin", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-video_size", "320x240", "-i", wFrame, "-vf", wParts.geq, "-f", "rawvideo", wGeq]);
+    const [wIn, wRef] = [await fs.readFile(wFrame), await fs.readFile(wGeq)];
+    const wOut = Buffer.alloc(wIn.length);
+    applyWaveWarp(waveWarpPlan(320, 240, wParts.wave), wIn, wOut);
+    // inside each plane: off by at most 1 (the last bit of a sine). On the plane's border ffmpeg ≥ 6 samples the edge
+    // differently from the worker's ffmpeg 5.1 (where the border matches too — measured on the VPS, docs NE3), so the
+    // border is only counted here.
+    let wDiff = 0;
+    let wMax = 0;
+    let wBorder = 0;
+    const planesW = [[320, 240, 0], [160, 120, 76800], [160, 120, 96000]] as const;
+    for (const [pw, ph, off] of planesW) {
+      for (let y = 0; y < ph; y++) {
+        for (let x = 0; x < pw; x++) {
+          const d = Math.abs(wOut[off + y * pw + x] - wRef[off + y * pw + x]);
+          if (!d) continue;
+          if (x === 0 || y === 0 || x >= pw - 1 || y >= ph - 1) wBorder++;
+          else {
+            wDiff++;
+            wMax = Math.max(wMax, d);
+          }
+        }
+      }
+    }
+    ok(`engine wave warp = ffmpeg geq inside the planes (${wDiff} of ${wOut.length} bytes off by ${wMax}; border ${wBorder})`, wOut.length === wRef.length && wMax <= 1 && wDiff / wOut.length < 0.001 && wBorder / wOut.length < 0.005);
+
+    // NE3: the split export (pre → warp → post) = the single-pass command, on a clip with an exact timeline
+    const tlSample = await probeExactTimeline(srcMp4);
+    const sInfo = await probeMedia(srcMp4);
+    const sId = synthesizeIdentity({ country: "us", city: "new-york", device: "iphone17pro" }, seededRng(41));
+    const sOne = path.join(tmp, "one.mov");
+    const sTwo = path.join(tmp, "two.mov");
+    const cOne = buildAdvancedVideoCommand(srcMp4, sOne, sInfo, sId, { osPlatform: "linux", timeline: tlSample }, seededRng(42));
+    const cTwo = buildAdvancedVideoCommand(srcMp4, sTwo, sInfo, sId, { osPlatform: "linux", timeline: tlSample }, seededRng(42));
+    ok("exact timeline found on an ffmpeg-made 30 fps clip", !!tlSample && tlSample.frames === 36 && tlSample.timeBase[1] / (tlSample.step * tlSample.timeBase[0]) === 30);
+    await runFfmpeg(cOne.argv);
+    const piped = await runFfmpegWarpPipe(cTwo.split!.pre, cTwo.split!.post, waveWarpPlan(cTwo.split!.width, cTwo.split!.height, cTwo.split!.wave));
+    const { stderr: sPsnr } = await execFileAsync("ffmpeg", ["-nostdin", "-i", sOne, "-i", sTwo, "-lavfi", "[0:v][1:v]psnr", "-f", "null", "-"]);
+    const sAvg = Number(/average:([\d.]+|inf)/.exec(sPsnr)?.[1]?.replace("inf", "99") ?? 0);
+    const streamsOf = async (f: string) => (await execFileAsync("ffprobe", ["-v", "error", "-count_frames", "-show_entries", "stream=codec_type,codec_name,width,height,nb_read_frames", "-of", "csv=p=0", f])).stdout.trim();
+    const [one, two] = [await streamsOf(sOne), await streamsOf(sTwo)];
+    ok(`split export = single pass (PSNR ${sAvg.toFixed(1)} dB ≥ 45, same streams and frame count: ${two.replace(/\n/g, " | ")})`, sAvg >= 45 && one === two && piped.frames === 36);
+    const vfrMp4 = path.join(tmp, "vfr.mp4");
+    await execFileAsync("ffmpeg", ["-nostdin", "-v", "error", "-y", "-i", srcMp4, "-vf", "select=not(eq(n\\,5))", "-fps_mode", "passthrough", "-c:v", "libx264", "-an", vfrMp4]);
+    ok("an irregular timeline → no split (the single-pass command)", (await probeExactTimeline(vfrMp4)) === null);
+
+    // NE3: a ROTATED phone clip (display matrix 90°) with the self-overlay is turned once, like without it — the old
+    // separate blend pass autorotated, then the advanced pass turned it again (sideways). Same rng → same choices, so the
+    // two outputs differ only by the 5 % reversed overlay of a still clip (PSNR high); a double turn would be ~10 dB.
+    const stillPng = path.join(tmp, "still.png");
+    const stillMp4 = path.join(tmp, "still.mp4");
+    const rotMp4 = path.join(tmp, "rotated.mp4");
+    await execFileAsync("ffmpeg", ["-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=320x480:rate=1", "-frames:v", "1", stillPng]);
+    await execFileAsync("ffmpeg", ["-nostdin", "-v", "error", "-y", "-loop", "1", "-i", stillPng, "-t", "1.2", "-r", "30", "-c:v", "libx264", "-pix_fmt", "yuv420p", stillMp4]);
+    const rotated = await execFileAsync("ffmpeg", ["-nostdin", "-v", "error", "-y", "-display_rotation:v:0", "90", "-i", stillMp4, "-c", "copy", rotMp4]).then(() => true, () => false);
+    if (rotated && (await probeMedia(rotMp4)).rotation !== 0) {
+      const rotSettings = { country: "us", city: "new-york", device: "iphone17pro", advanced: true } as const;
+      const withOv = await runNativeExport(rotMp4, path.join(tmp, "rot-ov"), "video", { ...rotSettings, selfOverlay: true }, seededRng(21));
+      const without = await runNativeExport(rotMp4, path.join(tmp, "rot-plain"), "video", { ...rotSettings, selfOverlay: false }, seededRng(21));
+      const { stderr: psnrLog } = await execFileAsync("ffmpeg", ["-nostdin", "-i", withOv.outputPath, "-i", without.outputPath, "-lavfi", "[0:v][1:v]psnr", "-f", "null", "-"]);
+      const avg = Number(/average:([\d.]+|inf)/.exec(psnrLog)?.[1]?.replace("inf", "99") ?? 0);
+      const [p1, p2] = [await probeMedia(withOv.outputPath), await probeMedia(without.outputPath)];
+      ok(`live rotated clip + self-overlay is turned like without it (PSNR ${avg.toFixed(1)} dB ≥ 30, same size)`, avg >= 30 && p1.codedWidth === p2.codedWidth && p1.codedHeight === p2.codedHeight && p1.rotation === p2.rotation);
+    } else {
+      console.log("     (rotated-clip check skipped: this ffmpeg cannot set a display rotation)");
+    }
 
     const vidRes = await runNativeExport(srcMp4, outDir, "video", { country: "us", city: "new-york", device: "iphone17pro" });
     const { stdout: vidExif } = await execFileAsync("exiftool", ["-j", "-Make", "-Model", "-CompressorName", "-VendorID", "-GPSCoordinates", vidRes.outputPath]);

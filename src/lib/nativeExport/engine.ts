@@ -10,15 +10,18 @@ import { buildMakerNote } from "./makernote";
 import { rewriteStsdFile } from "./signature";
 import { backdateFile, writeImageExif } from "./exif";
 import { selfOverlayCommand } from "./advanced";
+import { runFfmpegWarpPipe, waveWarpPlan } from "./warp";
 import {
   buildAdvancedVideoCommand,
   buildImageCommand,
   buildRawVideoExtractCommand,
   buildStandardVideoCommand,
   ffmpegBin,
+  probeExactTimeline,
   probeMedia,
   rawYuv420pFrameBytes,
   runFfmpeg,
+  videoThreadsOf,
   runFfmpegWithReversedRaw,
 } from "./render";
 
@@ -39,6 +42,9 @@ export async function runNativeExport(
   kind: "image" | "video",
   rawSettings: Partial<NativeExportSettings>,
   rng: RandomFn = Math.random,
+  /** NE3: ffmpeg threads for the video commands (the worker passes nativeExportThreadsOf(its machine)); default
+   *  NATIVE_EXPORT_FFMPEG_THREADS. The photo command never takes it (its choices are pinned). */
+  opts: { threads?: number } = {},
 ): Promise<NativeExportResult> {
   const settings = normalizeNativeExportSettings(rawSettings);
   await fs.mkdir(outDir, { recursive: true });
@@ -76,17 +82,28 @@ export async function runNativeExport(
       blendTemp = path.join(outDir, `.ne-blend-${tag}.mp4`);
       // NE2: the reversed copy is decoded to disk once, then streamed backwards into the blend (bounded memory)
       rawTemp = path.join(outDir, `.ne-rev-${tag}.yuv`);
-      await runFfmpeg(buildRawVideoExtractCommand(inputPath, rawTemp));
-      const frameBytes = rawYuv420pFrameBytes(info.width, info.height);
+      // NE3: both in the CODED orientation (-noautorotate), as the advanced pass reads its input
+      await runFfmpeg(buildRawVideoExtractCommand(inputPath, rawTemp, opts.threads));
+      const frameBytes = rawYuv420pFrameBytes(info.codedWidth, info.codedHeight);
       const frames = Math.floor((await fs.stat(rawTemp)).size / frameBytes);
       const fps = info.fps ?? (info.duration > 0 && frames > 0 ? frames / info.duration : 30);
-      const blendCmd = selfOverlayCommand(ffmpegBin(), inputPath, blendTemp, { width: info.width, height: info.height, fps });
+      const blendCmd = selfOverlayCommand(
+        ffmpegBin(),
+        inputPath,
+        blendTemp,
+        { width: info.codedWidth, height: info.codedHeight, fps },
+        undefined,
+        videoThreadsOf(opts.threads),
+      );
       await runFfmpegWithReversedRaw(blendCmd, rawTemp, frameBytes);
       await fs.unlink(rawTemp).catch(() => {});
       rawTemp = null;
       sourceForMain = blendTemp;
     }
 
+    // NE3: an advanced export whose input has an exactly regular timeline runs its wave warp in the engine (warp.ts),
+    // between two ffmpeg processes — same output, ~5× faster; any other input keeps the single-pass command (geq)
+    const timeline = settings.advanced ? await probeExactTimeline(sourceForMain) : null;
     const buildCmd = (osPlatform?: NodeJS.Platform) =>
       settings.advanced
         ? buildAdvancedVideoCommand(
@@ -94,30 +111,36 @@ export async function runNativeExport(
             outputPath,
             info,
             identity,
-            { platform: settings.platform, removeAudio: settings.removeAudio, osPlatform },
+            { platform: settings.platform, removeAudio: settings.removeAudio, osPlatform, threads: opts.threads, timeline },
             rng,
           )
-        : buildStandardVideoCommand(
+        : { ...buildStandardVideoCommand(
             sourceForMain,
             outputPath,
             info,
             identity,
-            { platform: settings.platform, removeAudio: settings.removeAudio, osPlatform },
+            { platform: settings.platform, removeAudio: settings.removeAudio, osPlatform, threads: opts.threads },
             rng,
-          );
+          ), split: null };
+    const run = async (cmd: ReturnType<typeof buildCmd>): Promise<void> => {
+      if (!cmd.split) return runFfmpeg(cmd.argv);
+      await runFfmpegWarpPipe(cmd.split.pre, cmd.split.post, waveWarpPlan(cmd.split.width, cmd.split.height, cmd.split.wave));
+      cmd.chosen.wave_warp = "engine";
+    };
 
-    let { argv, chosen } = buildCmd();
+    let cmd = buildCmd();
     try {
-      await runFfmpeg(argv);
+      await run(cmd);
     } catch (err) {
       // On macOS, VideoToolbox can fail in headless/sandboxed environments (-12908); fall back cleanly to libx264.
-      if (process.platform === "darwin" && chosen.encoder === "h264_videotoolbox") {
-        ({ argv, chosen } = buildCmd("linux"));
-        await runFfmpeg(argv);
+      if (process.platform === "darwin" && cmd.chosen.encoder === "h264_videotoolbox") {
+        cmd = buildCmd("linux");
+        await run(cmd);
       } else {
         throw err;
       }
     }
+    const { chosen } = cmd;
     const signatureEntries = await rewriteStsdFile(outputPath);
     await backdateFile(outputPath, identity.time.utcEpochSec);
 

@@ -14,6 +14,9 @@
 //   (s) CT10: Native Export applied to a file already in the CT — the status's nativeExport / replaceError, the replace
 //       skip rule (server and client), the worker's re-export on a done card, the watch's verdict, the page's button, ?ne=1
 //   (t) CT11: the card's file name in the CT on the status (name) — parsed, kept by the merge, the page's title
+//   (u) NE3: every failed export reported once — the report's body, which sync errors are reported, the send (stops on
+//       no answer), exportOutputs' onFailed, the Native Export sweep's windows (each failed run in exactly one), killed
+//       runs' reasons, the scheduled task's wiring
 import {
   characterChoiceOf,
   ctModelOnList,
@@ -49,6 +52,18 @@ import { CT_REPLACE_GRACE, ctApplyNameOf, ctApplyViewOf, ctNativeLineOf, ctRepla
 import { applyPathOf, openModeOf } from "@/lib/ctExport/open";
 import { LAB_ORIGIN, barOutputPathOf, batchPathOf, fileOfRow, openPathOf, openWhereOf, readOpenLabId, runOutputPathOf, type OpenRow } from "@/lib/ctExport/open";
 import { buildModel, type RunRowLite } from "@/components/runs/runModel";
+import { CT_REPORTED_ERRORS, reportBodyOf, sendCtFailureReports, syncReportOf, type CtFailureReport } from "@/lib/ctExport/report";
+import {
+  CT_FAILURE_SWEEP_EVERY_MS,
+  CT_FAILURE_SWEEP_LAG_MS,
+  CT_NATIVE_FINAL_FAILED,
+  failureSweepWindowOf,
+  nativeFailureText,
+  nativeRunReportOf,
+  sweepCtNativeFailures,
+  type CtSweepRun,
+} from "@/lib/ctExport/nativeDispatch";
+import fsU from "node:fs/promises";
 
 let fail = 0;
 const eq = (name: string, got: unknown, want: unknown) => {
@@ -830,6 +845,146 @@ eq("l a character's name", [nameOfCharacter(ISA, [isa]), nameOfCharacter(ANNA, [
     ctApplyNameOf(null, "lab-20261204-a.jpg"),
     ctApplyNameOf(undefined, "lab-20261204-a.jpg"),
   ], ["IMG_4821.jpeg", "lab-20261204-a.jpg", "lab-20261204-a.jpg", "lab-20261204-a.jpg"]);
+}
+
+// ── (u) NE3 · every failed export reported once ─────────────────────────────────────────────────────────────────
+{
+  const long = "x".repeat(400);
+  eq("u1 the report's body: action/event, reason ≤ 300, empty optionals left out", [
+    reportBodyOf({ labId: "a:0", reason: long, runId: "run_1", kind: "video", model: "Isa", by: "Adam" }),
+    reportBodyOf({ labId: "a:0", reason: "  boom  ", model: "" }),
+  ], [
+    { action: "report", event: "export_failed", labId: "a:0", reason: "x".repeat(300), runId: "run_1", kind: "video", model: "Isa", by: "Adam" },
+    { action: "report", event: "export_failed", labId: "a:0", reason: "boom" },
+  ]);
+  eq("u2 reported sync errors = the real failures only", [...CT_REPORTED_ERRORS].sort(), ["bad_request", "bad_url", "ct_error", "ct_refused", "ct_unreachable", "lab_error", "relay_refused"]);
+  eq("u2 a user-side refusal, a question or a success is never reported", [
+    syncReportOf({ labId: "a:0", ok: false }),
+    syncReportOf({ labId: "a:0", ok: false, error: "model_not_found" }),
+    syncReportOf({ labId: "a:0", ok: false, error: "character_ambiguous" }),
+    syncReportOf({ labId: "a:0", ok: true }),
+  ], [null, null, null, null]);
+  eq("u2 a real failure → the Lab's words as the reason", syncReportOf({ labId: "a:0", ok: false, error: "ct_unreachable" }, { kind: "image", model: "Isa", by: "Adam" }), { labId: "a:0", reason: CT_ERROR_WORDS.ct_unreachable, kind: "image", model: "Isa", by: "Adam" });
+
+  // the send: counts, a refusal (the CRM before it ships the action: 400) goes on, no answer stops
+  const rs: CtFailureReport[] = ["a:0", "b:0", "c:0"].map((labId) => ({ labId, reason: "r" }));
+  const okCrm = fakeCrm((b) => (b.labId === "b:0" ? { status: 200, data: { ok: true, alerted: false } } : { status: 200, data: { ok: true, alerted: true } }));
+  eq("u3 sent + alerted counted, one call per report", [await sendCtFailureReports(okCrm.call, rs), okCrm.calls.map((c) => c.body.labId)], [{ sent: 3, alerted: 2, refused: 0, unreachable: 0 }, ["a:0", "b:0", "c:0"]]);
+  const oldCrm = fakeCrm(() => ({ status: 400, data: { ok: false, error: "bad_request" } }));
+  eq("u3 the CRM without the action (400): refused, never thrown", await sendCtFailureReports(oldCrm.call, rs), { sent: 0, alerted: 0, refused: 3, unreachable: 0 });
+  const downCrm = fakeCrm(() => "throw");
+  eq("u3 no answer: the rest are not tried", [await sendCtFailureReports(downCrm.call, rs), downCrm.calls.length], [{ sent: 0, alerted: 0, refused: 0, unreachable: 3 }, 1]);
+  eq("u3 a caller that throws is no answer either", await sendCtFailureReports(async () => { throw new Error("x"); }, rs.slice(0, 1)), { sent: 0, alerted: 0, refused: 0, unreachable: 1 });
+
+  // exportOutputs → onFailed: the real failures with their kind/model, once, never on a dry check
+  const got: CtFailureReport[][] = [];
+  const crm = fakeCrm((b) => (b.action === "import" ? { status: 502, data: { ok: false, error: "ct_unreachable" } } : { status: 200, data: { ok: true, models: ["Anna Lush", "Isa"] } }));
+  const out = await exportOutputs(memDb(), crm.call, ACC, [
+    { generation_id: G1, media_index: 0 },
+    { generation_id: G2, media_index: 0 },
+    { generation_id: G3, media_index: 0, character_id: ANNA },
+    { generation_id: G5, media_index: 0 },
+  ], { by: "Adam", ownUrl: own, onFailed: (r) => got.push(r) });
+  eq("u4 the send's answer is unchanged", out.map((r) => r.error ?? r.reason), ["ct_unreachable", "saved_without_model", "ct_unreachable", "bad_url"]);
+  eq("u4 one onFailed call: the real failures (not the unsaved one), the Lab's words, kind, her model when chosen", got, [[
+    { labId: `${G1}:0`, reason: CT_ERROR_WORDS.ct_unreachable, kind: "image", by: "Adam" },
+    { labId: `${G3}:0`, reason: CT_ERROR_WORDS.ct_unreachable, kind: "image", model: "Anna Lush", by: "Adam" },
+    { labId: `${G5}:0`, reason: CT_ERROR_WORDS.bad_url, kind: "image", by: "Adam" },
+  ]]);
+  const dryGot: unknown[] = [];
+  await exportOutputs(memDb(), crm.call, ACC, [{ generation_id: G5, media_index: 0 }], { ownUrl: own, dry: true, onFailed: (r) => dryGot.push(r) });
+  const fineGot: unknown[] = [];
+  const fine = fakeCrm(() => ({ status: 202, data: { ok: true, state: "queued", model: "Isa" } }));
+  await exportOutputs(memDb(), fine.call, ACC, [{ generation_id: G1, media_index: 0 }, { generation_id: G2, media_index: 0 }], { ownUrl: own, onFailed: (r) => fineGot.push(r) });
+  eq("u4 a dry check never reports; nothing failed → no call", [dryGot.length, fineGot.length], [0, 0]);
+  const thrower = await exportOutputs(memDb(), crm.call, ACC, [{ generation_id: G5, media_index: 0 }], { ownUrl: own, onFailed: () => { throw new Error("x"); } });
+  eq("u4 an onFailed that throws changes nothing", thrower[0].error, "bad_url");
+  const neGot: CtFailureReport[][] = [];
+  const neCrm = fakeCrm((b) => (b.action === "status" ? { status: 200, data: { ok: true, items: {} } } : { status: 200, data: { ok: true, models: ["Anna Lush", "Isa"] } }));
+  await exportOutputs(memDb(), neCrm.call, ACC, [{ generation_id: G1, media_index: 0 }], {
+    ownUrl: own,
+    by: "Adam",
+    nativeExport: { enabled: true, country: "fr", city: "paris", device: "iphone17pro", platform: "original", advanced: false, selfOverlay: false, removeAudio: false },
+    enqueueNativeExport: async () => ({ ok: false, error: "worker_not_configured" }),
+    onFailed: (r) => neGot.push(r),
+  });
+  eq("u4 a Native Export that could not be enqueued (lab_error) is reported, with her resolved model", neGot, [[{ labId: `${G1}:0`, reason: CT_ERROR_WORDS.lab_error, kind: "image", model: "Isa", by: "Adam" }]]);
+
+  // the sweep's windows: consecutive schedule runs → windows that follow one another, lagged
+  const t0 = new Date("2026-12-06T10:00:00Z");
+  const t1 = new Date(t0.getTime() + CT_FAILURE_SWEEP_EVERY_MS);
+  const t2 = new Date(t1.getTime() + CT_FAILURE_SWEEP_EVERY_MS);
+  const w1 = failureSweepWindowOf(t1, t0);
+  const w2 = failureSweepWindowOf(t2, t1);
+  eq("u5 windows follow one another (w1.to = w2.from), lagged by 2 min", [w1.to.getTime() === w2.from.getTime(), t1.getTime() - w1.to.getTime(), CT_FAILURE_SWEEP_LAG_MS], [true, 120_000, 120_000]);
+  eq("u5 the first run (no lastTimestamp) looks back one period; a paused schedule never more than 24 h", [
+    failureSweepWindowOf(t1).from.getTime() === w1.from.getTime(),
+    failureSweepWindowOf(t1, new Date(t1.getTime() - 7 * 86_400_000)).from.getTime() === w1.to.getTime() - 86_400_000,
+  ], [true, true]);
+  eq("u5 final failed statuses (an OOM attempt retried is not one)", [...CT_NATIVE_FINAL_FAILED], ["FAILED", "CRASHED", "SYSTEM_FAILURE", "TIMED_OUT"]);
+
+  const at = (base: Date, s: number) => new Date(base.getTime() - CT_FAILURE_SWEEP_LAG_MS - s * 1000).toISOString();
+  const runs: CtSweepRun[] = [
+    // inside w2 (finished 60 s before w2.to)
+    { id: "run_oom", status: "CRASHED", tags: ["ct_ne_acc", `ct_lab:${G1}:0`], metadata: { labId: `${G1}:0`, model: "Isa", kind: "video", by: "Adam" }, finishedAt: at(t2, 60) },
+    { id: "run_meta", status: "FAILED", tags: [`ct_lab:${G2}:0`], metadata: { error: "Content Tracker refused import (ct_error).", kind: "image" }, finishedAt: at(t2, 200) },
+    { id: "run_slow", status: "TIMED_OUT", tags: [], metadata: { labId: `${G3}:0` }, finishedAt: at(t2, 10) },
+    // inside w1 only
+    { id: "run_old", status: "FAILED", tags: [`ct_lab:${G4}:0`], metadata: {}, finishedAt: at(t1, 30) },
+    // finished after w2.to (the next window's), not final, no labId
+    { id: "run_late", status: "FAILED", tags: [`ct_lab:${G5}:0`], metadata: {}, finishedAt: new Date(t2.getTime() - 30_000).toISOString() },
+    { id: "run_ok", status: "COMPLETED", tags: [`ct_lab:${G5}:1`], metadata: {}, finishedAt: at(t2, 5) },
+    { id: "run_nolab", status: "FAILED", tags: [], metadata: {}, finishedAt: at(t2, 5) },
+  ];
+  const runErrors: Record<string, { name?: string; message?: string }> = {
+    run_oom: { name: "TASK_PROCESS_OOM_KILLED", message: "Your run was terminated due to exceeding the machine's memory limit." },
+    run_slow: { message: "Run exceeded maximum compute time (maxDuration) of 1800 seconds" },
+  };
+  const asked: string[] = [];
+  const sent: CtFailureReport[][] = [];
+  const lists: { from: Date; to: Date }[] = [];
+  const deps = {
+    list: (q: { from: Date; to: Date; statuses: readonly string[] }) => {
+      lists.push({ from: q.from, to: q.to });
+      // a page may repeat a run: the sweep reports it once
+      return (async function* () {
+        for (const r of [...runs, runs[0]]) yield r;
+      })();
+    },
+    runError: async (id: string) => {
+      asked.push(id);
+      return runErrors[id] ?? null;
+    },
+    send: async (r: readonly CtFailureReport[]) => {
+      sent.push([...r]);
+      return { sent: r.length, alerted: r.length, refused: 0, unreachable: 0 };
+    },
+  };
+  const s2 = await sweepCtNativeFailures(w2, deps);
+  eq("u6 w2: the failed runs that finished inside it, once each (a repeated page, a later one, a success, no labId: left out)", s2.reports.map((r) => r.runId), ["run_oom", "run_meta", "run_slow"]);
+  eq("u6 the reasons are the Lab's own (killed for memory, the task's error, too long)", s2.reports.map((r) => r.reason), [
+    nativeFailureText("CRASHED", undefined, runErrors.run_oom),
+    "Content Tracker refused import (ct_error).",
+    nativeFailureText("TIMED_OUT", undefined, runErrors.run_slow),
+  ]);
+  eq("u6 an OOM-killed run's report", s2.reports[0], { labId: `${G1}:0`, reason: "Native export ran out of memory on the worker. Try again; if it keeps failing, the video may be too long or too large.", runId: "run_oom", kind: "video", model: "Isa", by: "Adam" });
+  eq("u6 the run's own error is read only when the task wrote none; one send per sweep", [asked.includes("run_meta"), asked.includes("run_oom"), sent.length], [false, true, 1]);
+  eq("u6 runs listed from 4 h before the window (created long before they failed)", lists[0].to.getTime() === w2.to.getTime() && w2.from.getTime() - lists[0].from.getTime() === 4 * 3_600_000, true);
+  const s1 = await sweepCtNativeFailures(w1, deps);
+  const s3 = await sweepCtNativeFailures(failureSweepWindowOf(new Date(t2.getTime() + CT_FAILURE_SWEEP_EVERY_MS), t2), deps);
+  const all = [...s1.reports, ...s2.reports, ...s3.reports].map((r) => r.runId);
+  eq("u6 three consecutive sweeps: every failed run reported exactly once", [all.sort(), new Set(all).size === all.length], [["run_late", "run_meta", "run_old", "run_oom", "run_slow"], true]);
+  const broken = await sweepCtNativeFailures(w2, { ...deps, list: () => (async function* () { throw new Error("503"); })() });
+  eq("u6 a list that fails: no throw, nothing read (the task retries that attempt)", [broken.read, broken.reports.length, broken.error], [0, 0, "503"]);
+  eq("u6 nativeRunReportOf: labId from metadata when there is no ct_lab tag", nativeRunReportOf({ id: "r", status: "FAILED", metadata: { labId: "ABC:0", error: "x" } }, null)?.labId, "abc:0");
+
+  // the wiring: the scheduled task, the route's after(), the enqueue's metadata
+  const taskSrc = await fsU.readFile(new URL("../src/trigger/ctNativeExportFailures.ts", import.meta.url), "utf8");
+  eq("u7 the sweep is a scheduled task every 5 min, exported, that reads lastTimestamp", [/export const ctNativeExportFailures = schedules\.task\(/.test(taskSrc), /cron: "\*\/5 \* \* \* \*"/.test(taskSrc), taskSrc.includes("payload.lastTimestamp")], [true, true, true]);
+  const routeSrc = await fsU.readFile(new URL("../src/lib/ctExport/route.ts", import.meta.url), "utf8");
+  eq("u7 the send reports after its answer (after()), never on the dry check", [routeSrc.includes("after(() => sendCtFailureReports("), routeSrc.includes("onFailed: report"), routeSrc.includes("!isDry")], [true, true, true]);
+  const dispSrc = await fsU.readFile(new URL("../src/lib/ctExport/nativeDispatch.ts", import.meta.url), "utf8");
+  eq("u7 a run's metadata carries the report's kind and by", [dispSrc.includes("kind: payload.kind,"), dispSrc.includes("...(payload.by ? { by: payload.by } : {}),")], [true, true]);
 }
 
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");

@@ -11,6 +11,7 @@
  */
 import { AbortTaskRunError, logger, metadata, task } from "@trigger.dev/sdk";
 import type { CtNativeExportPayload } from "@/lib/ctExport/nativeDispatch";
+import { nativeExportThreadsOf } from "@/lib/ctExport/nativeDispatch";
 import { processCtNativeExport } from "@/lib/ctExport/nativeWorker";
 
 export const ctNativeExport = task({
@@ -23,6 +24,11 @@ export const ctNativeExport = task({
   // The video commands now use fixed threads (NATIVE_EXPORT_FFMPEG_THREADS) and a bounded self-overlay; this machine
   // leaves room for the Trigger runtime on top. An advanced video asks for medium-2x per run (nativeExportMachineOf);
   // a run still killed for memory retries once on the bigger machine.
+  // NE3 (2026-12-06): a photo is enqueued on small-2x (1 GB: a 12 MP photo peaks at ~0.5 GB, killed on small-1x with
+  // host-sized threads — measured), an advanced video's wave warp runs in the engine (720p self-overlay 220 s → 50 s,
+  // 1080×1920 15 s → 168 s on 2 vCPU), ffmpeg's threads go through nativeExportThreadsOf (2: nothing measured beat it),
+  // and every failed run is reported to the CRM by the ct-native-export-failures sweep (an OOM kill never reaches this
+  // file's code).
   machine: "medium-1x",
   retry: { maxAttempts: 3, minTimeoutInMs: 1000, maxTimeoutInMs: 10000, factor: 2, randomize: true, outOfMemory: { machine: "medium-2x" } },
   // NE2: an advanced 1080×1920 15 s clip takes ~10 min of compute on 2 vCPU (measured); 900 s left no margin
@@ -36,9 +42,11 @@ export const ctNativeExport = task({
       device: payload.settings.device,
       platform: payload.settings.platform,
       advanced: payload.settings.advanced,
+      machine: ctx.machine?.name,
     });
     try {
-      const res = await processCtNativeExport(payload, ctx.run.id);
+      const threads = nativeExportThreadsOf(ctx.machine?.cpu);
+      const res = await processCtNativeExport(payload, ctx.run.id, undefined, { threads });
       if (res.nonRetryableError) {
         metadata.set("error", res.nonRetryableError.slice(0, 300));
         logger.error("ct-native-export non-retryable error", { labId: payload.labId, error: res.nonRetryableError });
