@@ -145,30 +145,35 @@ export function rawsOfOutfit(
 // ── RD1l (2026-12-06, Adam: "a raw and its extracted outfit are LINKED and can be found at ANY time; neither can come
 // unlinked after some time"): ONE index of every outfit ↔ raw pair of the account — NO bound — that the batch (Library ›
 // All outfits) and both single-picture lookups (a raw's outfits, an outfit's raw) read: one code path.
-//   · the copies: EVERY Save to Library copy of the account (…/outfit/studio-<16 hex>.<ext>), paged by the route;
-//   · STORED first: a copy whose `made_from` is set (wardrobe_items.made_from, supabase/phase-rd1l-wardrobe-made-from.sql,
-//     written by Save to Library) → that raw, nothing derived for it;
-//   · DERIVED for the others (the column missing, or not filled yet): EVERY generation of the account made by a run, paged,
-//     each output hashed ONCE as Save to Library names its copy (copyRunsOf's rule) and kept only when it names one of
-//     those copies → the runs (+ their batch parents) → their stamps' extraction pictures → the account's Library pictures
-//     at those urls (read in parts by the route);
-//   · `unlinked`: the account's pictures an unlink ever took a link from (the Trash's link rows — the route's read; the page
-//     keeps the ones with no link left).
-// The route keeps it per account a short while (wardrobePairsCache.ts), dropped on every link write and on Save to Library.
+// RD1p (2026-12-06, the audit): an extraction may send SEVERAL raws — every one is a pair; the stored link is
+// made_from uuid[] + made_from_checked (supabase/phase-rd1l-wardrobe-made-from.sql, no foreign key); the index holds the
+// PAIRS only (they change only when a Studio copy is made or deleted) — link-derived data (statuses, `unlinked`) is read
+// fresh by its reader, never cached.
+//   · the copies: EVERY Save to Library copy of the account (…/outfit/studio-<16 hex>.<ext>), paged by the route — read
+//     FIRST: the generations are scanned only when some copy is not checked yet;
+//   · STORED: a copy whose made_from_checked is true → its made_from raws (each one the account's Library picture NOW —
+//     an id that is gone or another account's is ignored), nothing derived or scanned for it ('{}' = searched, none);
+//   · DERIVED for the others (the columns missing, or not checked yet): EVERY generation of the account made by a run,
+//     paged, each output hashed ONCE as Save to Library names its copy and kept only when it names one of THOSE copies
+//     → the runs (+ their batch parents) → their stamps' extraction pictures (all of them) → the account's Library
+//     pictures at those urls (read in parts by the route). The same rule Save to Library stores (madeFromOf), so stored
+//     and derived give the same answer.
+// The route keeps it per account a short while (wardrobePairsCache.ts): Save to Library ADDS its new pairs to it; a
+// picture deleted or put back from the Trash drops it.
 
 /** one pair as the index holds it: the outfit (a Save to Library copy) and a raw photo it was extracted from — Library
  *  item ids (lowercased) and urls; `cleanAt` = when the copy was added; `by` = where it comes from */
 export type IndexedPair = { clean: string; cleanUrl: string; cleanAt: string | null; raw: string; rawUrl: string; by: "made_from" | "derived" };
-export type OutfitIndex = { pairs: IndexedPair[]; unlinked: string[] };
-/** a copy as the index reads it: `made_from` undefined = the column is not there */
-export type IndexCopyRow = { id: string; url: string; created_at?: string | null; made_from?: string | null };
+export type OutfitIndex = { pairs: IndexedPair[] };
+/** a copy as the index reads it: `made_from` / `checked` undefined = the columns are not there */
+export type IndexCopyRow = { id: string; url: string; created_at?: string | null; made_from?: readonly string[] | null; checked?: boolean };
 export type IndexOutput = { url: string; runId: string | null };
 
 /** What the index needs (the route builds them on the service-role client, every read scoped to the account). */
 export type OutfitIndexDeps = {
   /** the account's Library pictures at these urls */
   itemsOfUrls(urls: readonly string[]): Promise<{ id: string; url: string }[]>;
-  /** EVERY Save to Library copy of the account (paged), with made_from when the column is there */
+  /** EVERY Save to Library copy of the account (paged), with made_from / checked when the columns are there */
   copies(): Promise<IndexCopyRow[]>;
   /** EVERY generation of the account made by a run (paged): `visit` each picture with its run */
   eachOutput(visit: (o: IndexOutput) => void): Promise<void>;
@@ -176,56 +181,52 @@ export type OutfitIndexDeps = {
   runs(ids: readonly string[]): Promise<ExtractedRunRow[]>;
   /** the account's Library pictures with these ids (made_from's raws) */
   itemsOfIds(ids: readonly string[]): Promise<{ id: string; url: string }[]>;
-  /** the account's pictures an unlink took a link from (none when not given) */
+  /** the account's pictures an unlink took a link from (none when not given) — read fresh by the batch route, never by
+   *  buildOutfitIndex (never cached) */
   unlinked?(): Promise<string[]>;
 };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Each copy url → the runs whose output it is a copy of, every output hashed once (outfitCopyUrlsOf's name); `want` keeps
- *  only those copies (none = every one). Pure. */
-export function copyRunsOf(outputs: Iterable<IndexOutput>, accountId: string, ownerIds: readonly string[], want?: ReadonlySet<string>): Map<string, string[]> {
+/** A collector of copy url → the runs whose output it is a copy of: each output url hashed ONCE (outfitCopyUrlsOf's name),
+ *  kept only when it names one of `want` (none = every copy). Feed it with `visit`, read `out`. Pure. */
+export function copyRunsCollector(accountId: string, ownerIds: readonly string[], want?: ReadonlySet<string>): { visit(o: IndexOutput): void; out: Map<string, string[]> } {
   const out = new Map<string, string[]>();
   const named = new Map<string, string | null>();
-  for (const o of outputs) {
-    if (!o.runId) continue;
-    let copy = named.get(o.url);
-    if (copy === undefined) {
-      copy = [...outfitCopyUrlsOf([o.url], accountId, ownerIds).keys()][0] ?? null;
-      named.set(o.url, copy);
-    }
-    if (!copy || (want && !want.has(copy))) continue;
-    const id = o.runId.toLowerCase();
-    const xs = out.get(copy) ?? [];
-    if (!xs.includes(id)) xs.push(id);
-    out.set(copy, xs);
-  }
-  return out;
+  return {
+    out,
+    visit(o) {
+      if (!o.runId) return;
+      let copy = named.get(o.url);
+      if (copy === undefined) {
+        copy = [...outfitCopyUrlsOf([o.url], accountId, ownerIds).keys()][0] ?? null;
+        if (copy && want && !want.has(copy)) copy = null;
+        named.set(o.url, copy);
+      }
+      if (!copy) return;
+      const id = o.runId.toLowerCase();
+      const xs = out.get(copy) ?? [];
+      if (!xs.includes(id)) xs.push(id);
+      out.set(copy, xs);
+    },
+  };
 }
+
+/** Each copy url → the runs whose output it is a copy of, every output hashed once; `want` keeps only those copies (none =
+ *  every one). Pure. */
+export function copyRunsOf(outputs: Iterable<IndexOutput>, accountId: string, ownerIds: readonly string[], want?: ReadonlySet<string>): Map<string, string[]> {
+  const c = copyRunsCollector(accountId, ownerIds, want);
+  for (const o of outputs) c.visit(o);
+  return c.out;
+}
+
+/** a copy's stored raws: made_from's ids that are UUIDs, lowercased, each once */
+const storedRawsOf = (c: IndexCopyRow): string[] => [...new Set((c.made_from ?? []).filter((x) => typeof x === "string" && UUID_RE.test(x)).map((x) => x.toLowerCase()))];
 
 /** The account's outfit index (see the block's header). No bound: every copy, every generation made by a run. */
 export async function buildOutfitIndex(deps: OutfitIndexDeps, accountId: string, ownerIds: readonly string[]): Promise<OutfitIndex> {
-  // the three page-through reads start at once (speed: the outputs never wait for the copies); every output hashed ONCE
-  const kept: IndexOutput[] = [];
-  const named = new Map<string, boolean>();
-  const scan = deps
-    .eachOutput((o) => {
-      if (!o.runId) return;
-      let hit = named.get(o.url);
-      if (hit === undefined) {
-        hit = outfitCopyUrlsOf([o.url], accountId, ownerIds).size > 0;
-        named.set(o.url, hit);
-      }
-      if (hit) kept.push(o);
-    })
-    .then(
-      () => null,
-      (e: unknown) => ({ e }),
-    );
-  const [copiesAll, unlinkedAll] = await Promise.all([deps.copies(), deps.unlinked ? deps.unlinked() : Promise.resolve([] as string[])]);
-  const unlinked = [...new Set(unlinkedAll.map((x) => x.toLowerCase()))];
   const seenCopy = new Set<string>();
-  const copies = copiesAll.filter((c) => {
+  const copies = (await deps.copies()).filter((c) => {
     const k = c.id.toLowerCase();
     if (seenCopy.has(k) || !isOutfitCopyUrl(c.url, accountId)) return false;
     seenCopy.add(k);
@@ -240,34 +241,45 @@ export async function buildOutfitIndex(deps: OutfitIndexDeps, accountId: string,
     seen.add(`${clean}|${r}`);
     pairs.push({ clean, cleanUrl: c.url, cleanAt: c.created_at ?? null, raw: r, rawUrl: raw.url, by });
   };
-  // stored first: made_from names the raw
-  const stored = copies.filter((c) => typeof c.made_from === "string" && UUID_RE.test(c.made_from));
-  const rawById = new Map<string, { id: string; url: string }>();
-  if (stored.length) for (const it of await deps.itemsOfIds([...new Set(stored.map((c) => (c.made_from as string).toLowerCase()))])) rawById.set(it.id.toLowerCase(), it);
-  const rest: IndexCopyRow[] = [];
-  for (const c of copies) {
-    const raw = typeof c.made_from === "string" ? rawById.get(c.made_from.toLowerCase()) : undefined;
-    if (raw) add(c, raw, "made_from");
-    else rest.push(c);
-  }
-  // derived for the rest (every copy stored → the outputs' scan is not waited for)
-  if (!rest.length) return { pairs, unlinked };
-  const failed = await scan;
-  if (failed) throw failed.e;
+  // stored: checked → made_from is the answer (only the ids that are the account's pictures now)
+  const stored = copies.filter((c) => c.checked === true);
+  const rest = copies.filter((c) => c.checked !== true);
+  const storedIds = [...new Set(stored.flatMap(storedRawsOf))];
+  // the outputs' scan only for the copies not checked, started beside the stored raws' read
   const want = new Set(rest.map((c) => c.url));
-  const copyRuns = copyRunsOf(kept, accountId, ownerIds, want);
+  const collect = copyRunsCollector(accountId, ownerIds, want);
+  const [storedItems] = await Promise.all([storedIds.length ? deps.itemsOfIds(storedIds) : Promise.resolve([]), rest.length ? deps.eachOutput((o) => collect.visit(o)) : Promise.resolve()]);
+  const rawById = new Map(storedItems.map((it) => [it.id.toLowerCase(), it]));
+  for (const c of stored) for (const r of storedRawsOf(c)) {
+    const it = rawById.get(r);
+    if (it) add(c, it, "made_from");
+  }
+  if (!rest.length) return { pairs };
+  const copyRuns = collect.out;
   const made = [...new Set(rest.flatMap((c) => copyRuns.get(c.url) ?? []))];
-  if (!made.length) return { pairs, unlinked };
+  if (!made.length) return { pairs };
   const runs = await deps.runs(made);
   const have = new Set(runs.map((r) => r.id.toLowerCase()));
   const parents = [...new Set(runs.filter((r) => !isObj(r.stamp) && r.parent_run_id && !have.has(r.parent_run_id.toLowerCase())).map((r) => (r.parent_run_id as string).toLowerCase()))];
   const all = parents.length ? [...runs, ...(await deps.runs(parents))] : runs;
   const rawUrls = [...new Set(rest.flatMap((c) => rawUrlsOfRuns(all, copyRuns.get(c.url) ?? [])))];
-  if (!rawUrls.length) return { pairs, unlinked };
+  if (!rawUrls.length) return { pairs };
   const idsAt = new Map<string, { id: string; url: string }[]>();
   for (const it of await deps.itemsOfUrls(rawUrls)) idsAt.set(it.url, [...(idsAt.get(it.url) ?? []), it]);
   for (const c of rest) for (const url of rawUrlsOfRuns(all, copyRuns.get(c.url) ?? [])) for (const it of idsAt.get(url) ?? []) add(c, it, "derived");
-  return { pairs, unlinked };
+  return { pairs };
+}
+
+/** Pairs added to an index (Save to Library's new copies), each (clean, raw) once — the index's own order kept. Pure. */
+export function withPairs(idx: OutfitIndex, more: readonly IndexedPair[]): OutfitIndex {
+  const seen = new Set(idx.pairs.map((p) => `${p.clean}|${p.raw}`));
+  const add = more.filter((p) => {
+    const k = `${p.clean.toLowerCase()}|${p.raw.toLowerCase()}`;
+    if (seen.has(k) || p.clean.toLowerCase() === p.raw.toLowerCase()) return false;
+    seen.add(k);
+    return true;
+  });
+  return add.length ? { pairs: [...idx.pairs, ...add.map((p) => ({ ...p, clean: p.clean.toLowerCase(), raw: p.raw.toLowerCase() }))] } : idx;
 }
 
 /** the batch's answer: every pair as { clean, raw } (ids). Pure. */

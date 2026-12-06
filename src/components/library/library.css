@@ -490,3 +490,7 @@
 .lib-skk{position:relative;display:inline-block;width:14px;height:9px;margin-left:5px;border-radius:2px;overflow:hidden;vertical-align:-1px}
 .lib-frow.lib-skrow{position:relative;overflow:hidden;height:18px;margin:6px 8px;padding:0;width:calc(100% - 64px);cursor:default;pointer-events:none}
 .lib-fbtn.lib-skbtn,.lib-chip.lib-skchip{position:relative;overflow:hidden;width:72px;pointer-events:none}
+/* RD1p: the multi-pick's model rows always show their check box — empty when unticked (several can be ticked), filled
+   with the tick when ticked; a model that has them all keeps hers ticked and greyed (the row's aria-disabled) */
+.libp-asmenu .row[role="menuitemcheckbox"] .st{width:14px;height:14px;box-sizing:border-box;border:1.5px solid var(--m-mute);border-radius:4px;color:var(--m-on-btn)}
+.libp-asmenu .row[role="menuitemcheckbox"].on .st{background:var(--m-btn);border-color:var(--m-btn)}

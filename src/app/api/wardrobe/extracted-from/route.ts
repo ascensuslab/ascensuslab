@@ -4,7 +4,7 @@ import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { readWardrobeId } from "@/lib/wardrobeServer";
 import { LinksNotSetUp, PathsNotSetUp, linksOf } from "@/lib/wardrobeLinks";
 import { findExtractedOutfits, findRawOfOutfit, pairsOfIndex, type IndexLookupDeps } from "@/lib/wardrobeExtractedFrom";
-import { readOutfitIndex } from "@/lib/wardrobeOutfitIndexServer";
+import { readOutfitIndex, readUnlinked } from "@/lib/wardrobeOutfitIndexServer";
 
 // RD1d · Raw › Done's "See extracted outfit" (2026-12-06, Adam; docs/changes/2026-12-06-rd1-raw-done.md): the outfits
 // extracted in the Studio from one of the account's raw photos and saved to her Clean.
@@ -15,8 +15,9 @@ import { readOutfitIndex } from "@/lib/wardrobeOutfitIndexServer";
 // RD1l (2026-12-06, Adam: a raw and its outfit are found at ANY time): the three modes read ONE index of the account
 // (wardrobeExtractedFrom.ts buildOutfitIndex — every copy, every generation made by a run, NO bound; made_from read first
 // when the column is there, the derived chain the fallback), kept a short while per account on the server
-// (wardrobePairsCache.ts, dropped on Save to Library, an assign, an unlink). ?pairs=1 also answers `unlinked`: the
-// account's pictures an unlink took a link from (the Trash's link rows) — All outfits keeps those with no link left.
+// (wardrobePairsCache.ts — RD1p: the pairs only; Save to Library adds its new pairs, a picture deleted or put back from the
+// Trash drops it; a link write never does). ?pairs=1 also answers `unlinked`: the account's pictures an unlink took a link
+// from (the Trash's link rows), read FRESH each time — All outfits keeps those with no link left.
 // Reads only. Service role, every read scoped by the account (user_id; wardrobeOutfitIndexServer.ts). 401 · 404 not one of
 // the account's pictures · 503 the links' table / path column missing · 500 on a database error.
 
@@ -33,8 +34,9 @@ export async function GET(req: NextRequest) {
     const admin = createAdminClient();
     const index = () => readOutfitIndex(admin, user.id, user.ownerIds);
     if (wantPairs) {
-      const idx = await index();
-      return NextResponse.json({ pairs: pairsOfIndex(idx), unlinked: idx.unlinked });
+      // RD1p: the pairs from the cached index; the unlinked pictures read fresh beside it (link-derived: never cached)
+      const [idx, unlinked] = await Promise.all([index(), readUnlinked(admin, user.id)]);
+      return NextResponse.json({ pairs: pairsOfIndex(idx), unlinked });
     }
     if (!id) return NextResponse.json(NOT_FOUND, { status: 404 });
     const deps: IndexLookupDeps = {

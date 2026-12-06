@@ -480,9 +480,46 @@ export async function restoreLinkPaths(characterId: string, moves: readonly { id
   return out;
 }
 
+/** RD1p: one (picture, model) link an assign changed — the path it had (`from`, null = none) and the one written (`to`). */
+export type AssignedChange = { id: string; character: string; from: string | null; to: string };
+export type AssignedOutfits = {
+  n: { clean: number; raw: number; done: number; toDone: number; assigned: number; already: number };
+  changes: AssignedChange[];
+  items: WardrobeItemLinks[];
+};
+/** RD1p: Library › All outfits' Assign, PLANNED ON THE SERVER (POST /api/wardrobe/assign — the links and pairs as they
+ *  stand, never this page's cached copy): the picks to every model (each with her Clean folder, "clean" when absent) →
+ *  the toast's numbers, the touched pictures' links, and the exact `changes` for Undo. A failure part-way throws with the
+ *  `changes` written so far on the error (Undo can still revert them). Drops the cached wardrobe lists. */
+export async function assignOutfits(itemIds: readonly string[], models: readonly { characterId: string; cleanPath?: string }[]): Promise<AssignedOutfits> {
+  try {
+    const res = await fetch("/api/wardrobe/assign", {
+      method: "POST",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ item_ids: [...itemIds], models: models.map((m) => ({ character_id: m.characterId, ...(m.cleanPath ? { clean_path: m.cleanPath } : {}) })) }),
+    });
+    const data = (await res.json().catch(() => null)) as (Partial<AssignedOutfits> & { error?: unknown }) | null;
+    if (!res.ok || !data || !data.n) {
+      const e = new Error(typeof data?.error === "string" ? data.error : `the wardrobe request failed (HTTP ${res.status})`);
+      throw Object.assign(e, { changes: Array.isArray(data?.changes) ? data.changes : [] });
+    }
+    return { n: data.n, changes: data.changes ?? [], items: data.items ?? [] };
+  } finally {
+    invalidate(WARDROBE_PREFIX);
+  }
+}
+/** RD1p: the Undo of an assign — COMPARE-AND-SET on the server (POST /api/wardrobe/assign/undo): each link goes back only
+ *  where it still is what the assign wrote; `skipped` = the links changed since (left as they are). No Trash row. */
+export async function undoAssignedOutfits(changes: readonly AssignedChange[]): Promise<{ reverted: number; skipped: number; items: WardrobeItemLinks[] }> {
+  const out = await write<{ reverted?: number; skipped?: number; items?: WardrobeItemLinks[] }>("POST", "/api/wardrobe/assign/undo", { changes: [...changes] }, false);
+  return { reverted: out.reverted ?? 0, skipped: out.skipped ?? 0, items: out.items ?? [] };
+}
+
 /** RD1k: the client cache key of the account's outfit ↔ raw pairs. RD1l: UNDER "wardrobe:" — the answer now also names the
- *  unlinked pictures, so every wardrobe write (a link, an unlink, Save to Library) drops it (the server's own index is
- *  dropped by the same writes, so the read again is the fresh one); else read again after OUTFIT_PAIRS_TTL_MS. */
+ *  unlinked pictures, so every wardrobe write (a link, an unlink, Save to Library, the Trash page's restores) drops it;
+ *  else read again after OUTFIT_PAIRS_TTL_MS. RD1p: the server keeps only the pairs (Save to Library adds to them, a
+ *  picture deleted or put back drops them) and reads the unlinked pictures fresh, so the read again is the fresh one. */
 export const OUTFIT_PAIRS_KEY = "wardrobe:outfit-pairs";
 export const OUTFIT_PAIRS_TTL_MS = 5 * 60_000;
 /** RD1k: every outfit ↔ raw pair of the account (GET /api/wardrobe/extracted-from?pairs=1 — one batch read), cached.

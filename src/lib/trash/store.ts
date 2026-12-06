@@ -10,6 +10,12 @@ import { posterUrlOf } from "@/lib/poster";
 import { TrashMissingError, dbTrash, listTrash, restoreRows } from "@/lib/saved/trash";
 import { feedEntryId, generationOfEntry, rowsLeft, type TrashEntry, type TrashKind } from "@/lib/trash/model";
 import { noteTrash, receiptOpen } from "@/lib/trash/receipt";
+import { dropOutfitIndex } from "@/lib/wardrobePairsCache";
+
+/** RD1p (the audit): the kinds whose delete or restore changes the Library's outfit data (a Studio copy or a raw gone or
+ *  back, a model gone or back) — the account's cached outfit index (wardrobePairsCache.ts) is dropped after it. An
+ *  unlink's own row (library_links) never drops it: links never change the pairs (the unlinked list is read fresh). */
+const OUTFIT_KINDS: ReadonlySet<TrashKind> = new Set<TrashKind>(["library_picture", "character"]);
 
 /** the tables a kind deletes from (the rpc takes only these) */
 export const TRASH_TABLE: Record<TrashKind, string> = {
@@ -51,6 +57,7 @@ export async function trashDelete<T = Record<string, unknown>>(
     throw Object.assign(new Error(`trash delete: ${error.message || error.code}`), { code: error.code });
   }
   const rows = (Array.isArray(data) ? data : []) as T[];
+  if (rows.length && OUTFIT_KINDS.has(kind)) dropOutfitIndex(userId);
   if (rows.length && receiptOpen()) noteTrash(await trashRowOf(admin, userId, kind, rows[0]));
   return rows;
 }
@@ -105,6 +112,7 @@ export async function keepInTrash(
     payload: { v: 1, tables: [{ t: TRASH_TABLE[kind], rows }], nulls: [] },
   }).select("id");
   if (!error) {
+    if (OUTFIT_KINDS.has(kind)) dropOutfitIndex(userId);
     noteTrash((data as { id: string }[] | null)?.[0]?.id);
     return true;
   }
@@ -186,6 +194,8 @@ export async function restoreTrash(admin: SupabaseClient, userId: string, ids: r
     }
     restored += a.restored;
     skipped += a.skipped;
+    // RD1p: a picture, a character or links back → the account's outfit index read again (wardrobePairsCache.ts)
+    if (OUTFIT_KINDS.has(a.kind)) dropOutfitIndex(userId);
     left += rowsLeft(a.left);
     kinds.add(a.kind);
   }

@@ -16,7 +16,6 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { keepInTrash } from "@/lib/trash/store";
-import { dropOutfitIndex } from "@/lib/wardrobePairsCache";
 import {
   FOLDER_FIXED,
   FOLDER_NOT_EMPTY,
@@ -293,9 +292,8 @@ export async function writeCharacterLinks(
   }
   if (ids.some((id) => !mine.has(id))) return { notFound: ITEM_NOT_FOUND };
 
-  // RD1l: the account's outfit index (its pairs, its unlinked pictures — wardrobePairsCache.ts) is dropped on every link
-  // write: before it, and again after it (a read that started meanwhile is never kept)
-  dropOutfitIndex(accountId);
+  // RD1p: a link write never drops the account's outfit index (wardrobePairsCache.ts): it holds the pairs only, which a
+  // link never changes; the statuses and the unlinked pictures are read fresh by their readers
   if (w.on) {
     const path = normalizeLinkPath(w.path) ?? LINK_DEFAULT_PATH;
     const rows = ids.map((id) => ({ item_id: id, character_id: character.id, user_id: accountId, added_by: actorId, path }));
@@ -319,8 +317,6 @@ export async function writeCharacterLinks(
     }
   }
 
-  dropOutfitIndex(accountId);
-
   // the answer: each asked picture's links as they stand now
   const now = await linksOf(admin, accountId, ids);
   return {
@@ -329,6 +325,36 @@ export async function writeCharacterLinks(
       return { id, characters: ls.map((l) => l.character), paths: Object.fromEntries(ls.map((l) => [l.character, l.path])) };
     }),
   };
+}
+
+/** RD1p: one revert group of an assign's Undo — these pictures' links to `character` go back to `from` (null: removed)
+ *  ONLY where they still sit at `to` (what the assign wrote). */
+export type LinkRevert = { character: string; to: string; from: string | null; ids: string[] };
+
+/** RD1p (the audit): the INTERNAL revert path of an assign's Undo — compare-and-set per link, in the database itself (the
+ *  update / delete is filtered on `path = to`, so a link changed since the assign is left as it is), scoped to the
+ *  account. A link removed here is NOT kept in the Trash (no `library_links` row: an Undo is no unlink, and it must not
+ *  show in All outfits' "lost its last link"). → the (picture|model) keys reverted ("<id>|<character>", lowercased).
+ *  Throws PathsNotSetUp while the path column is missing; any other database error throws with its words. */
+export async function casRevertLinks(admin: SupabaseClient, accountId: string, groups: readonly LinkRevert[]): Promise<Set<string>> {
+  const done = new Set<string>();
+  for (const g of groups) {
+    const character = readId(g.character);
+    const to = normalizeLinkPath(g.to);
+    const from = g.from === null ? null : normalizeLinkPath(g.from);
+    if (!character || !to || (g.from !== null && !from)) continue;
+    const ids = [...new Set(g.ids.map(readId).filter((x): x is string => !!x))];
+    for (const part of chunks(ids, IDS_PER_READ)) {
+      const base = from === null ? admin.from(LINKS_TABLE).delete() : admin.from(LINKS_TABLE).update({ path: from });
+      const { data, error } = await base.eq("user_id", accountId).eq("character_id", character).in("item_id", part).eq("path", to).select("item_id");
+      if (error) {
+        if (isMissingPathColumn(error)) throw new PathsNotSetUp();
+        throw writeError(from === null ? "delete" : "write", error);
+      }
+      for (const r of (data ?? []) as Obj[]) if (typeof r.item_id === "string") done.add(`${r.item_id.toLowerCase()}|${character}`);
+    }
+  }
+  return done;
 }
 
 // ── her folders that hold nothing yet — wardrobe_folders rows "character:<id>/raw|clean/<names>" ──

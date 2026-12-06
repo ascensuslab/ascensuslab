@@ -102,8 +102,9 @@ export type FromOutputsDeps = {
   size(url: string): Promise<{ width: number | null; height: number | null }>;
   /** a new row: kind outfit, folder FROM_OUTPUTS_FOLDER, last there (insertMany, when given, is used instead) */
   insert?(row: { url: string; width: number | null; height: number | null }): Promise<WardrobeItem>;
-  /** RD1c: the new rows in ONE insert, last there in their order → the rows in that order */
-  insertMany?(rows: readonly { url: string; width: number | null; height: number | null }[]): Promise<WardrobeItem[]>;
+  /** RD1c: the new rows in ONE insert, last there in their order → the rows in that order. RD1p: conflict-safe — a row
+   *  another save made meanwhile (the unique (user_id, url) index) is answered from the database with `already: true` */
+  insertMany?(rows: readonly { url: string; width: number | null; height: number | null }[]): Promise<(WardrobeItem & { already?: boolean })[]>;
   /** link the pictures to her at `path` (a link already there moves) → their links, or notFound */
   link(itemIds: readonly string[], characterId: string, path: string): Promise<{ items: WardrobeItemLinks[] } | { notFound: string }>;
   /** RD1: the Studio stamps (params.studio, as stored) of the runs these outputs were made by — one per run found */
@@ -115,8 +116,10 @@ export type FromOutputsDeps = {
   /** RD1l: each output's run stamp (params.studio as stored — its own, else its batch parent's), output url → stamp; when
    *  given it is read INSTEAD of stampsOf (the same reads, kept per output) */
   stampsByOutput?(urls: readonly string[]): Promise<ReadonlyMap<string, unknown>>;
-  /** RD1l: made_from written on the filed copies (only where still null; nothing while the column is missing) */
-  madeFrom?(rows: readonly { id: string; madeFrom: string }[]): Promise<void>;
+  /** RD1l / RD1p: made_from written on the filed copies — every raw of each, '{}' = none (only where not checked yet;
+   *  nothing while the columns are missing). `ctx` = the filed copies and the raws (their urls) — the route adds the new
+   *  pairs to its cached index with them */
+  madeFrom?(rows: readonly { id: string; madeFrom: readonly string[] }[], ctx: { copies: readonly WardrobeItem[]; raws: readonly { id: string; url: string }[] }): Promise<void>;
 };
 
 /** the engines whose tries never offer Save to Library (StudioPlay isOutfitTry) — studio/characterSwap.ts CAROUSEL_ENGINE,
@@ -127,24 +130,31 @@ const NOT_EXTRACTION_ENGINES: ReadonlySet<string> = new Set(["custom:carousel", 
  *  RD1k: `character` = whose Done it moved to (the global rule moves it for every model holding it in Raw). */
 export type RawDoneMove = { id: string; from: string; character?: string };
 
-/** RD1l: Save to Library's made_from for each filed copy — the output's run stamp's extraction pictures (extractionRefsOf),
- *  the first that is one of the account's Library pictures (`items`, by url), never the copy itself. Pure. */
+/** RD1l / RD1p: Save to Library's made_from for each filed copy — EVERY extraction picture of its output's run stamp
+ *  (extractionRefsOf) that is one of the account's Library pictures (`items`, by url — every row at that url), never the
+ *  copy itself; '{}' when the stamp is no extraction or none is a Library picture. Only the copies whose output's stamp was
+ *  read (`stampOfOutput` has it): another copy stays unchecked (the derived fallback). The same rule as the derived chain
+ *  (wardrobeExtractedFrom.ts buildOutfitIndex), so stored and derived give the same answer. Each copy once. Pure. */
 export function madeFromOf(
   filed: readonly { copyId: string; output: string }[],
   stampOfOutput: ReadonlyMap<string, unknown>,
   items: readonly { id: string; url: string }[],
-): { id: string; madeFrom: string }[] {
-  const byUrl = new Map<string, string>();
-  for (const it of items) if (!byUrl.has(it.url)) byUrl.set(it.url, it.id.toLowerCase());
-  const out: { id: string; madeFrom: string }[] = [];
+): { id: string; madeFrom: string[] }[] {
+  const byUrl = new Map<string, string[]>();
+  for (const it of items) {
+    const xs = byUrl.get(it.url) ?? [];
+    if (!xs.includes(it.id.toLowerCase())) xs.push(it.id.toLowerCase());
+    byUrl.set(it.url, xs);
+  }
+  const out: { id: string; madeFrom: string[] }[] = [];
   const done = new Set<string>();
   for (const f of filed) {
     const id = f.copyId.toLowerCase();
-    if (done.has(id)) continue;
-    const raw = extractionRefsOf([stampOfOutput.get(f.output)]).map((u) => byUrl.get(u)).find((x) => x && x !== id);
-    if (!raw) continue;
+    if (done.has(id) || !stampOfOutput.has(f.output)) continue;
     done.add(id);
-    out.push({ id, madeFrom: raw });
+    const raws: string[] = [];
+    for (const u of extractionRefsOf([stampOfOutput.get(f.output)])) for (const r of byUrl.get(u) ?? []) if (r !== id && !raws.includes(r)) raws.push(r);
+    out.push({ id, madeFrom: raws });
   }
   return out;
 }
@@ -291,10 +301,16 @@ export async function fileOutputsToLibrary(deps: FromOutputsDeps, accountId: str
   });
   const inserted = await insertAll(deps, fresh.map((x, i) => ({ url: x.p.dstUrl, width: sizes[i].width, height: sizes[i].height })));
   const byKey = new Map<string, WardrobeItem>();
-  fresh.forEach((x, i) => byKey.set(x.p.dstKey, inserted[i]));
+  fresh.forEach((x, i) => {
+    // RD1p: a row another save made meanwhile comes back as it is in the database (never its `already` flag)
+    const { already: _late, ...row } = inserted[i];
+    void _late;
+    byKey.set(x.p.dstKey, row);
+  });
   for (const x of plan) if (x.row) byKey.set(x.p.dstKey, x.row);
   const filed = pics.map((p) => byKey.get(p.dstKey) as WardrobeItem);
-  const copied = fresh.length;
+  // RD1p: a concurrent save of the same output filed it first → counted "already" here
+  const copied = inserted.filter((r) => !r.already).length;
   const already = pics.length - copied;
 
   const ids = [...new Set(filed.map((it) => it.id))];
@@ -303,10 +319,10 @@ export async function fileOutputsToLibrary(deps: FromOutputsDeps, accountId: str
   const links = new Map(linked.items.map((l) => [l.id.toLowerCase(), l]));
   const found = await rawRead;
   const moved = await moveRawsToDone(deps, found, new Set(ids.map((x) => x.toLowerCase())));
-  // RD1l: the stored link — each copy's made_from = the raw its output was extracted from (never throws: a warning)
+  // RD1l / RD1p: the stored link — each copy's made_from = EVERY raw its output was extracted from (never throws: a warning)
   if (deps.madeFrom && found?.byOutput) {
     const rows = madeFromOf(pics.map((p, i) => ({ copyId: filed[i].id, output: p.url })), found.byOutput, found.items);
-    if (rows.length) await deps.madeFrom(rows).catch((e: unknown) => console.warn("[from-outputs] made_from skipped:", e instanceof Error ? e.message : String(e)));
+    if (rows.length) await deps.madeFrom(rows, { copies: filed, raws: found.items }).catch((e: unknown) => console.warn("[from-outputs] made_from skipped:", e instanceof Error ? e.message : String(e)));
   }
   return {
     items: filed.map((it) => {
@@ -331,7 +347,7 @@ async function findAll(deps: FromOutputsDeps, urls: readonly string[]): Promise<
 }
 
 /** the new rows, in order: one insert (insertMany, from the next sort), else one insert each (insert) */
-async function insertAll(deps: FromOutputsDeps, rows: { url: string; width: number | null; height: number | null }[]): Promise<WardrobeItem[]> {
+async function insertAll(deps: FromOutputsDeps, rows: { url: string; width: number | null; height: number | null }[]): Promise<(WardrobeItem & { already?: boolean })[]> {
   if (!rows.length) return [];
   if (deps.insertMany) return deps.insertMany(rows);
   if (!deps.insert) throw new Error("from-outputs: no insert");
@@ -350,10 +366,9 @@ async function rawDoneCandidates(
   try {
     const byOutput = deps.stampsByOutput ? await deps.stampsByOutput(urls) : undefined;
     const refs = extractionRefsOf(byOutput ? [...byOutput.values()] : await deps.stampsOf!(urls));
-    if (!refs.length) return null;
-    const items = await deps.itemsOfUrls(refs);
-    if (!items.length) return null;
-    return { items, links: await deps.linksOf(items.map((it) => it.id)), byOutput };
+    // RD1p: no extraction / no raw in the Library → still answered (made_from '{}' for the copies whose stamp was read)
+    const items = refs.length ? await deps.itemsOfUrls(refs) : [];
+    return { items, links: items.length ? await deps.linksOf(items.map((it) => it.id)) : new Map(), byOutput };
   } catch (e) {
     console.warn("[from-outputs] raw → done skipped:", e instanceof Error ? e.message : String(e));
     return null;

@@ -9,7 +9,8 @@ import { probePicture } from "@/lib/picturePreflight";
 import { warmDisplayVariants } from "@/lib/thumb";
 import type { WardrobeItem } from "@/lib/wardrobe";
 import { LinksNotSetUp, PathsNotSetUp, linksOf, readAccountCharacter, writeCharacterLinks } from "@/lib/wardrobeLinks";
-import { writeMadeFrom } from "@/lib/wardrobeOutfitIndexServer";
+import { addOutfitPairs, writeMadeFrom } from "@/lib/wardrobeOutfitIndexServer";
+import type { IndexedPair } from "@/lib/wardrobeExtractedFrom";
 import { dropOutfitIndex } from "@/lib/wardrobePairsCache";
 import { FROM_OUTPUTS_FOLDER, fileOutputsToLibrary, readFromOutputsBody, type FromOutputsDeps } from "@/lib/wardrobeFromOutputs";
 
@@ -30,6 +31,10 @@ import { FROM_OUTPUTS_FOLDER, fileOutputsToLibrary, readFromOutputsBody, type Fr
 // when those do not give it), the generations' stamps read beside the ownership read.
 // RD1l (2026-12-06, Adam: a raw and its outfit are found at ANY time): each filed copy's `made_from` = the raw its output
 // was extracted from (written only where null, only once the column is there), and the account's outfit index dropped.
+// RD1p (2026-12-06, the audit): made_from = EVERY raw (uuid[] + made_from_checked, written where not checked); the new
+// pairs ADDED to the account's cached index (dropped only when a filed copy's raws could not be told); the insert is
+// conflict-safe — two saves of the same output at once: the late one's row comes back from the database ("already"),
+// never a 500 on the unique (user_id, url) index.
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -53,6 +58,18 @@ export async function POST(req: NextRequest) {
     const admin = createAdminClient();
     const saved = dbSaved(admin);
     const actor = actorOf(user);
+    /** the account's rows for these urls (url → its oldest row), one read per 50 */
+    const rowsAt = async (urls: readonly string[]): Promise<Map<string, WardrobeItem>> => {
+      const out = new Map<string, WardrobeItem>();
+      for (const part of chunk(urls, 50)) {
+        const { data, error } = await admin.from("wardrobe_items").select(WARDROBE_COLS).eq("user_id", user.id).in("url", part).order("created_at", { ascending: true });
+        if (error) throw wardrobeDbError(error);
+        for (const r of (data ?? []) as Obj[]) if (typeof r.url === "string" && !out.has(r.url)) out.set(r.url, toWardrobeItem(r));
+      }
+      return out;
+    };
+    /** RD1p: the filed copies whose raws are known (their pairs added to the cached index) */
+    const told = new Set<string>();
     // the outputs' generations rows (url → row id), read once (the promise shared) for the ownership check and RD1's runs
     let rowIds: Promise<Map<string, string>> | null = null;
     const rowsOf = (urls: readonly string[]) => (rowIds ??= saved.rowIdsOfUrls(user.id, urls));
@@ -70,28 +87,30 @@ export async function POST(req: NextRequest) {
       // the account's rows for these urls, ONE read — each url's oldest row (findWardrobeItemByUrl's choice)
       findByUrls: async (urls) => {
         sortSoon().catch(() => {});
-        const out = new Map<string, WardrobeItem>();
-        for (const part of chunk(urls, 50)) {
-          const { data, error } = await admin.from("wardrobe_items").select(WARDROBE_COLS).eq("user_id", user.id).in("url", part).order("created_at", { ascending: true });
-          if (error) throw wardrobeDbError(error);
-          for (const r of (data ?? []) as Obj[]) if (typeof r.url === "string" && !out.has(r.url)) out.set(r.url, toWardrobeItem(r));
-        }
-        return out;
+        return rowsAt(urls);
       },
       size: (url) => referencePictureSize(url, { width: null, height: null }, probeHead),
-      // the new rows, ONE insert, last in the folder in their order
+      // the new rows, ONE insert, last in the folder in their order. RD1p: conflict-safe (on conflict do nothing on the
+      // unique (user_id, url) index) — a row another save made meanwhile is read back and answered as "already"
       insertMany: async (rows) => {
         const sort = await sortSoon();
         const { data, error } = await admin
           .from("wardrobe_items")
-          .insert(rows.map(({ url, width, height }, i) => ({ user_id: user.id, kind: "outfit", folder: FROM_OUTPUTS_FOLDER, url, name: null, width, height, sort: sort + i, ...(actor ? { uploaded_by: actor } : {}) })))
+          .upsert(
+            rows.map(({ url, width, height }, i) => ({ user_id: user.id, kind: "outfit", folder: FROM_OUTPUTS_FOLDER, url, name: null, width, height, sort: sort + i, ...(actor ? { uploaded_by: actor } : {}) })),
+            { onConflict: "user_id,url", ignoreDuplicates: true },
+          )
           .select(WARDROBE_COLS);
         if (error) throw wardrobeDbError(error);
         const byUrl = new Map(((data ?? []) as Obj[]).map((r) => [String(r.url), toWardrobeItem(r)]));
+        const late = rows.filter((r) => !byUrl.has(r.url)).map((r) => r.url);
+        const theirs = late.length ? await rowsAt(late) : new Map<string, WardrobeItem>();
         return rows.map((r) => {
           const it = byUrl.get(r.url);
-          if (!it) throw new Error("wardrobe_items insert: a row is missing from the answer");
-          return it;
+          if (it) return it;
+          const other = theirs.get(r.url);
+          if (!other) throw new Error("wardrobe_items insert: a row is missing from the answer");
+          return { ...other, already: true };
         });
       },
       link: (itemIds, characterId, path) => writeCharacterLinks(admin, user.id, actor, { itemIds: [...itemIds], characterId, on: true, path }),
@@ -135,7 +154,21 @@ export async function POST(req: NextRequest) {
       },
       // RD1l: the stored link (supabase/phase-rd1l-wardrobe-made-from.sql) — only where still null; the column missing →
       // nothing written (the derived chain keeps finding the pair)
-      madeFrom: async (rows) => {
+      // RD1p: the new pairs added to the account's cached index first (stored = derived: right even if the write fails)
+      madeFrom: async (rows, ctx) => {
+        const copyOf = new Map(ctx.copies.map((c) => [c.id.toLowerCase(), c]));
+        const rawUrlOf = new Map(ctx.raws.map((r) => [r.id.toLowerCase(), r.url]));
+        const pairs: IndexedPair[] = [];
+        for (const r of rows) {
+          const c = copyOf.get(r.id);
+          if (!c) continue;
+          told.add(r.id);
+          for (const raw of r.madeFrom) {
+            const rawUrl = rawUrlOf.get(raw);
+            if (rawUrl) pairs.push({ clean: r.id, cleanUrl: c.url, cleanAt: c.created_at ?? null, raw, rawUrl, by: "made_from" });
+          }
+        }
+        addOutfitPairs(user.id, pairs);
         await writeMadeFrom(admin, user.id, rows);
       },
       itemsOfUrls: async (urls) => {
@@ -151,8 +184,9 @@ export async function POST(req: NextRequest) {
     };
     const out = await fileOutputsToLibrary(deps, user.id, user.ownerIds, read.ok);
     if ("error" in out) return NextResponse.json({ error: out.error }, { status: out.status });
-    // RD1l: the account's outfit index read again next time (the new copies, their made_from)
-    dropOutfitIndex(user.id);
+    // RD1p: a filed copy whose raws could not be told → the account's outfit index read again next time (else its new
+    // pairs were added to it above)
+    if (out.items.some((it) => !told.has(it.id.toLowerCase()))) dropOutfitIndex(user.id);
     // RD1h: once the answer is sent, Cloudflare is asked for each filed outfit's display variant (the url the "See extracted
     // outfit" Lightbox shows, thumb.ts displayUrl) so its cold transform happens now, not when Adam opens it; never awaited
     // here, errors swallowed, bounded, no retries

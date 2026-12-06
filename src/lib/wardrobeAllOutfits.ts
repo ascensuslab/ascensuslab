@@ -10,21 +10,26 @@
 //   A general Library picture (kind outfit, a clothing tag, an upload never linked) stays in Pictures only.
 // A picture's status (one tab each, each file once):
 //   · Clean — any link of it sits at clean* (a model's Clean or a folder under it);
-//   · Done  — else, a link sits at raw/done, OR an outfit was extracted from it (it is the raw of a derived pair);
+//   · Done  — else, a link sits at raw/done (or a folder under it). RD1p (the audit): Done ⇔ some model holds it at
+//     raw/done — the links only, never "an outfit was extracted from it" (that redid Done after the user's Undo or
+//     "Move back to Raw");
 //   · Raw   — else.
 //   Unassigned: a Save to Library copy is Clean, anything else Raw.
 // The raw ↔ outfit pairs: one batch read for the account (the server's outfit index, wardrobeExtractedFrom.ts
-// buildOutfitIndex — no bound; RD1l: wardrobe_items.made_from read first once the column is there, the derived chain else).
+// buildOutfitIndex — no bound; made_from read first once the columns are there, the derived chain else).
 //
 // Assign to <models> (assignPlanOf — the writes, and what each (picture, model) link was before, for Undo; RD1o: several
-// models at once, one plan, one Undo):
+// models at once, one plan, one Undo). RD1p: PLANNED ON THE SERVER (POST /api/wardrobe/assign, wardrobeAssignServer.ts —
+// the links and pairs as they stand now, never the page's cached copy); the Undo is compare-and-set (a link changed since
+// is left as it is):
 //   · RD1o: a picture a model ALREADY holds, in any folder, stays where it is (no duplicate — one link per picture and
-//     model — and no surprise move); it counts as "already there". Only the follower rule below moves a link of hers;
-//   · a Clean picture → her `cleanPath` ("clean", or a folder under it); its raw(s), found through the pairs, follow to
-//     HER raw/done (a link added; her link in Raw moved there; one anywhere else — Clean, Done — left as it is);
-//   · a Raw picture → her "raw"; one an outfit was already extracted from → her "raw/done"; a Done picture → "raw/done";
-//   · the global rule: a raw whose outfit is extracted moves to Done for EVERY model that holds it in Raw (or a folder
-//     under it, not Done) — not only the one assigned to (the same rule as Save to Library's, wardrobeFromOutputs.ts).
+//     model — and no surprise move); it counts as "already there";
+//   · a Clean picture → her `cleanPath` ("clean", or a folder under it); RD1p: when she RECEIVES it (a new link), its
+//     raw(s), found through the pairs, follow to HER raw/done only (a link added when she has none; her link in Raw or a
+//     raw folder moved there; one in her Clean or Done left as it is) — never another model's;
+//   · a Raw picture → her "raw"; a Done picture → "raw/done" (the status = the links);
+//   · RD1p: the every-model Done move is Save to Library's alone (wardrobeFromOutputs.ts rawDoneMovesEveryOf), right after
+//     the extraction — an assign never moves another model's raw.
 //   Assigning never copies a file: links only. A link already at the asked path is not written again.
 
 import { RAW_DONE_PATH, isRawDonePath, isRawTodoPath, linkRootOf, type WardrobeItem } from "@/lib/wardrobe";
@@ -80,12 +85,14 @@ export function pairIndexOf(pairs: readonly OutfitPair[]): PairIndex {
   return { rawsOf, outfitsOf };
 }
 
-/** A picture's status and whether it is unassigned (see the header). Pure. */
-export function outfitStatusOf(it: Judged, idx: PairIndex): { status: OutfitStatus; unassigned: boolean } {
+/** A picture's status and whether it is unassigned (see the header) — its links only (RD1p: the pairs never make it
+ *  Done; the second argument is kept for the callers that pass the pairs). Pure. */
+export function outfitStatusOf(it: Judged, _pairs?: PairIndex): { status: OutfitStatus; unassigned: boolean } {
+  void _pairs;
   const links = linksAt(it);
   if (!links.length) return { status: isStudioCopyUrl(it.url) ? "clean" : "raw", unassigned: true };
   if (links.some((l) => linkRootOf(l.path) === "clean")) return { status: "clean", unassigned: false };
-  if (links.some((l) => isRawDonePath(l.path)) || (idx.outfitsOf.get(lc(it.id)) ?? []).length) return { status: "done", unassigned: false };
+  if (links.some((l) => isRawDonePath(l.path))) return { status: "done", unassigned: false };
   return { status: "raw", unassigned: false };
 }
 
@@ -99,7 +106,7 @@ export function allOutfitsOf<T extends Judged>(items: readonly T[], idx: PairInd
     const id = lc(it.id);
     if (seen.has(id) || !isOutfitItem(it, unlinked)) continue;
     seen.add(id);
-    out.push({ item: it, ...outfitStatusOf(it, idx), models: [...(it.characters ?? [])] });
+    out.push({ item: it, ...outfitStatusOf(it), models: [...(it.characters ?? [])] });
   }
   return out;
 }
@@ -153,9 +160,9 @@ export function heldCountsOf(picks: readonly string[], items: readonly Linked[])
 
 /** The writes that assign `picks` (ids) to one model or several (`to`: her id, with `cleanPath` = her Clean or a folder
  *  under it; or the targets, each with her own Clean folder) — see the header. RD1o: a picture a model ALREADY holds, in
- *  any folder, stays where it is (counted in `n.already`); only the follower rule moves a link of hers (a raw from Raw to
- *  raw/done when its outfit is assigned or extracted). `items` = the Library's pictures (the raws that follow are read
- *  there). One plan for every model: one `before` (one Undo). Pure. */
+ *  any folder, stays where it is (counted in `n.already`); only the follower rule moves a link of hers (RD1p: the raw of
+ *  an outfit she receives, from her Raw to her raw/done). `items` = the pictures with their links (the server reads the
+ *  picks and their raws as they stand). One plan for every model: one `before` (one Undo). Pure. */
 export function assignPlanOf(
   picks: readonly string[],
   items: readonly Judged[],
@@ -185,14 +192,8 @@ export function assignPlanOf(
     if (had?.pick && !pick) return;
     want.set(key(id, c), { id, character: c, path, pick });
   };
-  /** the follower rule: every model holding this raw in Raw (not Done) → raw/done */
-  const doneEverywhere = (id: string) => {
-    const it = byId.get(id);
-    if (!it) return;
-    for (const l of linksAt(it)) if (isRawTodoPath(l.path)) set(id, lc(l.character), RAW_DONE_PATH, false);
-  };
   const ids = [...new Set(picks.map(lc))].filter((id) => byId.has(id));
-  const statusOf = new Map(ids.map((id) => [id, outfitStatusOf(byId.get(id)!, idx).status]));
+  const statusOf = new Map(ids.map((id) => [id, outfitStatusOf(byId.get(id)!).status]));
   let already = 0;
   for (const { her, cleanPath: herClean } of targets)
     for (const id of ids) {
@@ -201,19 +202,16 @@ export function assignPlanOf(
       const held = cur(id, her) !== null;
       if (held) already++;
       if (status === "clean") {
-        if (!held) set(id, her, herClean, true);
+        if (held) continue;
+        set(id, her, herClean, true);
+        // RD1p: she RECEIVES the outfit → its raw follows to HER Done only: a link added when she has none; hers in Raw
+        // (or a raw folder) moves there; one in her Clean or Done stays (never pulled out); no other model's link moves
         for (const r of idx.rawsOf.get(id) ?? []) {
           if (!byId.has(r)) continue;
-          // its raw follows to HER Done: a link added when she has none; one of hers in Raw moves to Done (the follower
-          // rule, below); one anywhere else (Clean, Done, another folder) stays
-          if (cur(r, her) === null) set(r, her, RAW_DONE_PATH, false);
-          doneEverywhere(r);
+          const at = cur(r, her);
+          if (at === null || isRawTodoPath(at)) set(r, her, RAW_DONE_PATH, false);
         }
-      } else {
-        const extracted = (idx.outfitsOf.get(id) ?? []).length > 0;
-        if (!held) set(id, her, status === "done" ? RAW_DONE_PATH : "raw", true);
-        if (extracted) doneEverywhere(id);
-      }
+      } else if (!held) set(id, her, status === "done" ? RAW_DONE_PATH : "raw", true);
     }
   const groups = new Map<string, LinkSet>();
   const before: LinkBefore[] = [];
@@ -252,6 +250,35 @@ export function undoPlanOf(before: readonly LinkBefore[]): { restore: LinkSet[];
     }
   }
   return { restore: [...restore.values()], unlink: [...unlink.values()] };
+}
+
+/** RD1p: one (picture, model) link an assign changed, as its compare-and-set Undo needs it: the path the assign wrote
+ *  (`to`) and the one it had (`from`; null = no link then). */
+export type AssignChange = { id: string; character: string; from: string | null; to: string };
+
+/** The plan's changes (each written (picture, model) with its before and after). Pure. */
+export function changesOfPlan(plan: Pick<AssignPlan, "writes" | "before">): AssignChange[] {
+  const was = new Map(plan.before.map((b) => [`${lc(b.id)}|${lc(b.character)}`, b.path]));
+  const out: AssignChange[] = [];
+  for (const w of plan.writes)
+    for (const id of w.ids) {
+      const k = `${lc(id)}|${lc(w.character)}`;
+      if (was.has(k)) out.push({ id: lc(id), character: lc(w.character), from: was.get(k) ?? null, to: w.path });
+    }
+  return out;
+}
+
+/** The Undo's compare-and-set groups: per (model, written path, path before) the pictures — each goes back to `from`
+ *  (null: removed) only where it still sits at `to`. Pure. */
+export function revertGroupsOf(changes: readonly AssignChange[]): { character: string; to: string; from: string | null; ids: string[] }[] {
+  const out = new Map<string, { character: string; to: string; from: string | null; ids: string[] }>();
+  for (const c of changes) {
+    const k = `${lc(c.character)}|${c.to}|${c.from ?? ""}`;
+    const g = out.get(k) ?? { character: lc(c.character), to: c.to, from: c.from, ids: [] };
+    if (!g.ids.includes(lc(c.id))) g.ids.push(lc(c.id));
+    out.set(k, g);
+  }
+  return [...out.values()];
 }
 
 /** Applies link writes to pictures' links, as the server would (a test / an optimistic view): `on` sets, off removes. Pure. */

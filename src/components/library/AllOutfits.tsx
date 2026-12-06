@@ -18,6 +18,11 @@
 //   In Select mode a MOUSE drag across the cards paints the selection (useHold.ts useAreaPaint — the Feed / Trending /
 //   Library grids' usePaint, wired once on the grid): from a selected card it unselects. Touch never paints (a drag
 //   scrolls); a click still toggles; the detail stays the click's outside the mode.
+// RD1p (2026-12-06, the audit): the Assign is PLANNED ON THE SERVER (assignOutfits → POST /api/wardrobe/assign: the links
+//   and pairs as they stand, not this page's cached copy); its Undo is compare-and-set (undoAssignedOutfits: a link
+//   changed since is left as it is, the toast says how many); the page reads the Library and the pairs again after both.
+//   A model filter or the Unassigned toggle drops the selected pictures it hides (the selection = what is on screen).
+//   The multi-pick menu's unticked rows show an empty check box (several can be ticked).
 // Speed: the pictures and their links are the page's one Library read (useLibraryData); the raw ↔ outfit pairs are ONE
 // batch read for the account (fetchOutfitPairs — the client cache, 5 min; dropped and read again after an assign, and by
 // every wardrobe write). RD1l: no bound (the server's per-account index, wardrobeExtractedFrom.ts buildOutfitIndex); the
@@ -32,19 +37,15 @@ import { PhoneSelBarFrame } from "@/components/trending/TrendingSelect";
 import { NewCharacterDialog } from "@/components/characters/Characters";
 import { invalidate } from "@/lib/clientCache";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
-import { OUTFIT_PAIRS_KEY, fetchOutfitPairs, folderLeaf, librarySlug, linkWardrobeItems, type WardrobeItem } from "@/lib/wardrobe";
+import { OUTFIT_PAIRS_KEY, assignOutfits, fetchOutfitPairs, folderLeaf, librarySlug, undoAssignedOutfits, type AssignedChange, type WardrobeItem } from "@/lib/wardrobe";
 import {
   NO_FILTER,
   OUTFIT_TABS,
   allOutfitsOf,
-  assignPlanOf,
   heldCountsOf,
   pairIndexOf,
   tabCountsOf,
   tabEntriesOf,
-  undoPlanOf,
-  type AssignPlan,
-  type LinkSet,
   type OutfitFilter,
   type OutfitPair,
   type OutfitStatus,
@@ -63,6 +64,9 @@ export function ModelPhoto({ c, size = 18 }: { c: Pick<LibCharacter, "name" | "p
     </span>
   );
 }
+
+/** RD1p: the Undo's toast when some links changed since the assign (left as they are) */
+const UNDO_SKIPPED = (n: number) => `${n === 1 ? "1 link" : `${n} links`} changed since — left as ${n === 1 ? "it is" : "they are"}`;
 
 /** the card under the pointer (its data-id) — the paint's finder (RD1o) */
 const cardIdOf = (el: Element): string | null => el.closest(".libp-aocard[data-id]")?.getAttribute("data-id") ?? null;
@@ -163,66 +167,71 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
     setTab(t);
     setSel(new Set());
   };
-  const toggleModel = (id: string) =>
-    setFilter((f) => {
-      const models = new Set(f.models);
-      if (models.has(id)) models.delete(id);
-      else models.add(id);
-      return { ...f, models };
-    });
+  /** RD1p: a new filter — the selected pictures it hides leave the selection (the selection = what is on screen; never
+   *  assigned unseen) */
+  const applyFilter = (next: OutfitFilter) => {
+    setFilter(next);
+    if (!sel.size) return;
+    const on = new Set(tabEntriesOf(entries, tab, next).map((e) => e.item.id));
+    if ([...sel].some((id) => !on.has(id))) setSel(new Set([...sel].filter((id) => on.has(id))));
+  };
+  const toggleModel = (id: string) => {
+    const models = new Set(filter.models);
+    if (models.has(id)) models.delete(id);
+    else models.add(id);
+    applyFilter({ ...filter, models });
+  };
 
-  /** run link writes in order, each answer patched into the page's pictures → the ones written (a failure throws, with
-   *  what was written so far on the error) */
-  async function runWrites(writes: readonly LinkSet[], unlinks: readonly { character: string; ids: string[] }[] = []): Promise<void> {
-    for (const w of writes) lib.patchLinks(await linkWardrobeItems(w.ids, w.character, true, w.path));
-    for (const u of unlinks) lib.patchLinks(await linkWardrobeItems(u.ids, u.character, false, undefined, { quiet: true }));
-  }
-  async function undo(plan: Pick<AssignPlan, "before">) {
-    const u = undoPlanOf(plan.before);
+  /** RD1p: after an assign or its Undo — the Library's pictures and the pairs read again (the server's answer is patched
+   *  in at once; this brings in anything else that changed meanwhile) */
+  const reread = () => {
+    invalidate(OUTFIT_PAIRS_KEY);
+    setPairsTick((t) => t + 1);
+    void lib.refresh(true);
+  };
+  /** RD1p: the Undo — compare-and-set on the server (a link changed since the assign is left as it is) */
+  async function undo(changes: readonly AssignedChange[]) {
     setBusy(true);
     try {
-      await runWrites(u.restore, u.unlink);
-      toast({ kind: "ok", title: LIB_COPY.assignUndone });
+      const r = await undoAssignedOutfits(changes);
+      lib.patchLinks(r.items);
+      toast({ kind: "ok", title: LIB_COPY.assignUndone, detail: r.skipped ? UNDO_SKIPPED(r.skipped) : undefined });
     } catch (e) {
       toast({ title: LIB_COPY.linkFailed, detail: errText(e) });
     } finally {
       setBusy(false);
+      reread();
     }
   }
-  /** RD1o: assign the selection to every checked model — one plan, the writes in a row, one toast, one Undo */
+  /** RD1o: assign the selection to every checked model — RD1p: planned and written by the server (one call), one toast,
+   *  one Undo */
   async function assign(targets: readonly { c: LibCharacter; cleanPath: string }[]) {
     setMenu(false);
     setUnfold(null);
     setPicks(new Map());
-    if (!targets.length) return;
-    const plan = assignPlanOf([...sel], items, idx, targets.map((t) => ({ character: t.c.id, cleanPath: t.cleanPath })));
-    if (!plan.writes.length) {
-      toast({ title: LIB_COPY.assignNothing, detail: LIB_COPY.assignNothingDetail });
-      return;
-    }
+    if (!targets.length || !sel.size) return;
     setBusy(true);
-    const wrote: LinkSet[] = [];
     try {
-      for (const w of plan.writes) {
-        lib.patchLinks(await linkWardrobeItems(w.ids, w.character, true, w.path));
-        wrote.push(w);
+      const r = await assignOutfits([...sel], targets.map((t) => ({ characterId: t.c.id, cleanPath: t.cleanPath })));
+      lib.patchLinks(r.items);
+      if (!r.changes.length) {
+        toast({ title: LIB_COPY.assignNothing, detail: LIB_COPY.assignNothingDetail });
+        return;
       }
       setSel(new Set());
       toast({
         kind: "ok",
-        title: LIB_COPY.assigned(plan.n.assigned, targets.map((t) => t.c.name), plan.n.already),
-        detail: LIB_COPY.assignedDetail(plan.n) || undefined,
-        action: { label: LIB_COPY.doneUndo, run: () => void undo(plan) },
+        title: LIB_COPY.assigned(r.n.assigned, targets.map((t) => t.c.name), r.n.already),
+        detail: LIB_COPY.assignedDetail(r.n) || undefined,
+        action: { label: LIB_COPY.doneUndo, run: () => void undo(r.changes) },
       });
     } catch (e) {
       // what was written before the failure can still be undone
-      const before = plan.before.filter((b) => wrote.some((w) => w.character === b.character && w.ids.includes(b.id)));
-      toast({ title: LIB_COPY.assignFailed, detail: errText(e), action: before.length ? { label: LIB_COPY.doneUndo, run: () => void undo({ before }) } : undefined });
+      const changes = ((e as { changes?: AssignedChange[] }).changes ?? []).slice();
+      toast({ title: LIB_COPY.assignFailed, detail: errText(e), action: changes.length ? { label: LIB_COPY.doneUndo, run: () => void undo(changes) } : undefined });
     } finally {
       setBusy(false);
-      // RD1k: the pairs read again after an assign (the cache dropped)
-      invalidate(OUTFIT_PAIRS_KEY);
-      setPairsTick((t) => t + 1);
+      reread();
     }
   }
   /** RD1o: check / uncheck a model in the menu (a Clean folder of hers: checked with that folder; the same folder again →
@@ -303,7 +312,7 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
         aria-pressed={filter.unassigned}
         data-outfit-filter="unassigned"
         {...tipAttrs({ name: LIB_COPY.unassigned, say: LIB_COPY.unassignedTip })}
-        onClick={() => setFilter((f) => ({ ...f, unassigned: !f.unassigned }))}
+        onClick={() => applyFilter({ ...filter, unassigned: !filter.unassigned })}
       >
         {LIB_COPY.unassigned}
       </button>
