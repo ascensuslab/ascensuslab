@@ -337,7 +337,7 @@ export default function TemplatePicker({ list: all, value, prompt, characters, c
         {Icon.chevron(10)}
       </button>
       {edited && cur ? (
-        <span className="st-tplst">
+        <span className="st-tplst ed">
           <span className="m" {...tipAttrs({ name: "Edited prompt", say: TEMPLATE_WORDS.notCountedTip(cur.name) })}>
             {TEMPLATE_WORDS.notCounted}
           </span>

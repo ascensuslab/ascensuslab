@@ -1004,6 +1004,10 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const editedBy = editedByTemplate(list, tplRules);
   const showEd = tplEdited && !!tplShow && tplShow !== "none" && (editedBy[tplShow] ?? 0) > 0;
   const byTpl = triesByTemplate(list, tplRules, showEd);
+  const counted = showEd ? triesByTemplate(list, tplRules, false) : byTpl;
+  // TPR1c: a saved template whose tries are all edited (none counts for it) — the strip's menu lists it with a muted
+  // "n edited", and picking it shows them with Show edited on (else it could only be reached from the Templates page)
+  const edOnly = (templates.list ?? []).filter((x) => (editedBy[x.id] ?? 0) > 0 && !counted.by.some((g) => g.id === x.id));
   const tplOn = tplShow && (tplShow === "none" ? byTpl.none > 0 : byTpl.by.some((g) => g.id === tplShow) || (editedBy[tplShow] ?? 0) > 0) ? tplShow : null;
   const strip = tplOn ? list.filter((t) => (tplOn === "none" ? !templateGroupOf(t, tplRules, showEd) : templateGroupOf(t, tplRules, showEd)?.id === tplOn)) : list;
   /** TPR1: a try's template as its line reads it — the name when it counts, "based on <name>" when edited from it */
@@ -1716,16 +1720,24 @@ function StudioPage({ studio, videoModels }: StudioProps) {
             <div className="bp-runs" aria-label="Your tries">
               <div className="hd">
                 <SessionTabs s={sessions} only={!!picked} />
-                {byTpl.by.length ? (
+                {byTpl.by.length || edOnly.length ? (
                   <Menu
                     label="Tries by template"
                     value={tplOn ?? "all"}
                     options={[
                       { value: "all", label: "All templates", note: String(list.length) },
                       ...byTpl.by.map((g) => ({ value: g.id, label: templates.list?.find((t) => t.id === g.id)?.name ?? g.name, note: String(g.n) })),
+                      ...edOnly
+                        .filter((x) => !byTpl.by.some((g) => g.id === x.id))
+                        .map((x) => ({
+                          value: x.id,
+                          label: x.name,
+                          note: `${editedBy[x.id]} edited`,
+                          tip: { name: `${x.name} · edited only`, say: `Every try made from “${x.name}” had its prompt changed, so none counts for it. Pick it to see them.` },
+                        })),
                       ...(byTpl.none ? [{ value: "none", label: "No template", note: String(byTpl.none) }] : []),
                     ]}
-                    onPick={(v) => (setTplShow(v === "all" ? null : v), setTplEdited(false))}
+                    onPick={(v) => (setTplShow(v === "all" ? null : v), setTplEdited(edOnly.some((x) => x.id === v)))}
                   />
                 ) : null}
                 {/* TPR1: the tries edited from the template shown (they don't count for it) — shown on demand, marked */}

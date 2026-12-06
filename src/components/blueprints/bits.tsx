@@ -5,6 +5,7 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import AnchoredPop from "@/components/ui/AnchoredPop";
+import { tipAttrs, type HoverTip } from "@/components/ui/HoverTips";
 import { downloadUrl } from "@/lib/download";
 
 const P = { fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" } as const;
@@ -35,7 +36,7 @@ export const Icon = {
   reel: (s = 22) => svg(s, <><rect x="6" y="3" width="12" height="18" rx="2" /><path d="M10.5 9.5v5l4-2.5z" /></>),
 };
 
-export type MenuOption = { value: string; label: string; note?: string; indent?: number; /** the hover tip (Seg) */ title?: string };
+export type MenuOption = { value: string; label: string; note?: string; indent?: number; /** the hover tip (Seg) */ title?: string; /** the site's hover tip (Menu; TPR1c) */ tip?: HoverTip };
 
 /** a choice on a 28 px outlined button; the list opens on the popup glass under it */
 export function Menu({ value, options, onPick, label, placeholder = "Choose…", wide, strong }: {
@@ -74,6 +75,7 @@ export function Menu({ value, options, onPick, label, placeholder = "Choose…",
             aria-selected={o.value === value}
             className={o.value === value ? "on" : undefined}
             style={o.indent ? { paddingLeft: 10 + o.indent * 14 } : undefined}
+            {...tipAttrs(o.tip)}
             onClick={() => {
               onPick(o.value);
               setOpen(false);
