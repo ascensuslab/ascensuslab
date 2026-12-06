@@ -54,3 +54,35 @@ export function applyKrea2Trigger(text: string, trigger: string): string {
   }
   return `${trig} ${body}`;
 }
+
+export type Krea2LookHint = {
+  hair?: string | null;
+  body?: string | null;
+  figure?: string | null;
+};
+
+const stripImg2Ref = (s: string) => s.replace(/,?\s*exactly as in image \d+\.?/gi, "").trim();
+const isGenericBody = (s: string) => /^her body(?:\s+shape(?:\s+and\s+her\s+bust)?)?$/i.test(s.trim());
+
+/** Extract concise mandatory character traits from her Character page (`Her look` + optional Krea 2 custom details). Pure. */
+export function krea2CharacterTraits(look: Krea2LookHint | null | undefined, customDetails?: string | null): string[] {
+  const traits: string[] = [];
+  const custom = (customDetails ?? "").trim();
+  if (custom) traits.push(`Must have: ${custom}`);
+  const rawBody = (look?.body ?? "").trim() || (look?.figure ?? "").trim();
+  if (rawBody && !isGenericBody(rawBody)) traits.push(`Body / figure: ${stripImg2Ref(rawBody)}`);
+  const rawHair = (look?.hair ?? "").trim();
+  if (rawHair) traits.push(`Hair: ${stripImg2Ref(rawHair)}`);
+  return traits;
+}
+
+/** Build the Qwen3.8 Flash metaprompt with per-character mandatory traits injected (overrides Image 1's person). Pure. */
+export function krea2MetapromptFor(look: Krea2LookHint | null | undefined, customDetails?: string | null): string {
+  const traits = krea2CharacterTraits(look, customDetails);
+  if (!traits.length) return KREA2_METAPROMPT;
+  return `${KREA2_METAPROMPT}
+
+MANDATORY CHARACTER DETAILS (from her character profile — ALWAYS apply these over the person in Image 1):
+${traits.map((t) => `- ${t}`).join("\n")}
+Whenever her torso, chest, figure, or hair is visible in Image 1's framing, explicitly and clearly describe these exact proportions and traits in the prompt. The young woman MUST have these exact body and hair traits — NEVER adapt, shrink, or soften her bust or figure to match the person in Image 1.`;
+}

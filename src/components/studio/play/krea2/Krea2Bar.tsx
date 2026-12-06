@@ -112,8 +112,15 @@ export function Krea2Block({
           ) : null}
         </div>
         {!k.settings.useManualPrompt && character ? (
-          <div style={{ color: "var(--m-mute)", fontSize: 11.5 }}>
-            Prompt ref: {k.charRef ? k.charRef.label : "none (add a body photo on her Character page for hair/figure matching)"}
+          <div style={{ color: "var(--m-mute)", fontSize: 11.5, display: "flex", flexDirection: "column", gap: 2 }}>
+            <div>
+              Prompt ref: {k.charRef ? k.charRef.label : "none (add a body photo on her Character page for hair/figure matching)"}
+            </div>
+            {k.charTraits.length > 0 ? (
+              <div>
+                Prompt details: {k.charTraits.join(" · ")}
+              </div>
+            ) : null}
           </div>
         ) : null}
       </div>

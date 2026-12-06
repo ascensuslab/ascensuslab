@@ -9,7 +9,8 @@
 import { useMemo } from "react";
 import type { CharacterWithAssets } from "@/lib/characters";
 import { readKrea2Config, type Krea2Lora } from "@/lib/krea2/loras";
-import { KREA2_READER_DEFAULT, KREA2_READER_USD } from "@/lib/krea2/template";
+import { KREA2_READER_DEFAULT, KREA2_READER_USD, krea2CharacterTraits } from "@/lib/krea2/template";
+import { readStoredLook } from "@/lib/characterSwap/look";
 import { swapPlaces, type SwapReuse } from "@/lib/studio/characterSwap";
 import {
   KREA2_ENGINE,
@@ -61,6 +62,8 @@ export function useKrea2Press({
   const pics = draft?.pictures;
   const places = useMemo(() => (pics ? swapPlaces({ pictures: pics }) : []), [pics]);
   const charCfg = useMemo(() => readKrea2Config(character?.settings?.krea2), [character?.settings?.krea2]);
+  const charLook = useMemo(() => readStoredLook(character?.settings?.look), [character?.settings?.look]);
+  const charTraits = useMemo(() => krea2CharacterTraits(charLook, charCfg?.details), [charLook, charCfg?.details]);
   const charRef = useMemo(() => krea2CharRefOf(character), [character]);
   const loras = useMemo(() => effectiveKrea2Loras(charCfg, settings), [charCfg, settings]);
   const tries = draft?.tries ?? 1;
@@ -88,6 +91,8 @@ export function useKrea2Press({
         characterId: character.id,
         charRef,
         trigger,
+        look: charLook,
+        details: charCfg?.details,
         loras,
         tries,
         settings,
@@ -122,6 +127,8 @@ export function useKrea2Press({
         characterId: cid,
         charRef: refUrl,
         trigger,
+        look: charLook,
+        details: charCfg?.details,
         loras: savedLoras,
         tries: 1,
         settings: {
@@ -142,6 +149,7 @@ export function useKrea2Press({
     setSettings,
     places,
     charCfg,
+    charTraits,
     charRef,
     loras,
     price: Math.max(1, places.length) * krea2PressUsd(tries, settings.steps, !settings.useManualPrompt, readerUsd),

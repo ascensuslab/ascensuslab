@@ -8,6 +8,7 @@ export const KREA2_STRENGTH_MIN = -5;
 export const KREA2_STRENGTH_MAX = 5;
 export const KREA2_DEFAULT_STRENGTH = 1;
 export const KREA2_TRIGGER_MAX = 120;
+export const KREA2_DETAILS_MAX = 1000;
 
 export type Krea2Lora = {
   /** canonical https://huggingface.co/<owner>/<repo>/resolve/<rev>/<path>.safetensors URL */
@@ -21,6 +22,8 @@ export type Krea2CharacterConfig = {
   trigger: string;
   /** ordered chain of 1..8 Hugging Face LoRAs (applied after turbo 0.7 -> snofs 1.4 -> bypass) */
   loras: Krea2Lora[];
+  /** optional mandatory character details injected into Krea 2's Qwen3.8 Flash metaprompt (e.g. bust/figure/hair) */
+  details?: string;
 };
 
 /** Known verified Hugging Face checkpoints in diobrando0/AI-MODELS/krea2-final (quick-pick presets). */
@@ -159,6 +162,11 @@ export function cleanTrigger(raw: unknown): string {
   return typeof raw === "string" ? raw.trim().slice(0, KREA2_TRIGGER_MAX) : "";
 }
 
+/** Normalize optional Krea 2 prompt character details. */
+export function cleanKrea2Details(raw: unknown): string {
+  return typeof raw === "string" ? raw.trim().slice(0, KREA2_DETAILS_MAX) : "";
+}
+
 /** Validate a Krea 2 LoRA list. */
 export function checkKrea2Loras(raw: unknown): { ok: true; loras: Krea2Lora[] } | { ok: false; error: string } {
   if (!Array.isArray(raw)) return { ok: false, error: "LoRAs must be a list." };
@@ -194,13 +202,12 @@ export function checkKrea2Config(
   }
   const o = raw as Record<string, unknown>;
   const trigger = cleanTrigger(o.trigger);
+  const details = cleanKrea2Details(o.details);
   const rawLoras = Array.isArray(o.loras) ? o.loras : [];
-  // Filter blank draft rows only if url is empty string? No: writers should drop blank rows before calling check,
-  // or if both trigger and loras are empty, treat as cleared (null).
-  if (!trigger && rawLoras.length === 0) return { ok: true, config: null };
+  if (!trigger && !details && rawLoras.length === 0) return { ok: true, config: null };
   const checked = checkKrea2Loras(rawLoras);
   if (!checked.ok) return checked;
-  return { ok: true, config: { trigger, loras: checked.loras } };
+  return { ok: true, config: { trigger, loras: checked.loras, ...(details ? { details } : {}) } };
 }
 
 /** Lenient reader for stored characters.settings.krea2 JSONB. Returns null when absent or empty. */
@@ -208,6 +215,7 @@ export function readKrea2Config(raw: unknown): Krea2CharacterConfig | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const o = raw as Record<string, unknown>;
   const trigger = cleanTrigger(o.trigger);
+  const details = cleanKrea2Details(o.details);
   const rawLoras = Array.isArray(o.loras) ? o.loras : [];
   const loras: Krea2Lora[] = [];
   for (const item of rawLoras) {
@@ -220,6 +228,6 @@ export function readKrea2Config(raw: unknown): Krea2CharacterConfig | null {
     loras.push({ url: v.url, strength: clamped });
     if (loras.length >= KREA2_MAX_LORAS) break;
   }
-  if (!trigger && loras.length === 0) return null;
-  return { trigger, loras };
+  if (!trigger && !details && loras.length === 0) return null;
+  return { trigger, loras, ...(details ? { details } : {}) };
 }

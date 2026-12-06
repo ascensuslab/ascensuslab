@@ -15,7 +15,12 @@ import {
   type Krea2CharacterConfig,
   type Krea2Lora,
 } from "@/lib/krea2/loras";
-import { KREA2_METAPROMPT, KREA2_READER_DEFAULT, KREA2_READER_USD } from "@/lib/krea2/template";
+import {
+  KREA2_READER_DEFAULT,
+  KREA2_READER_USD,
+  krea2MetapromptFor,
+  type Krea2LookHint,
+} from "@/lib/krea2/template";
 import { SWAP_STOP_AFTER, type SwapReuse, type SwapStampPart } from "@/lib/studio/characterSwap";
 import type { StudioPic, StudioStamp, StudioValue } from "@/lib/studio/play";
 
@@ -181,6 +186,8 @@ export type Krea2Request = {
   characterId: string;
   charRef: { url: string; label: string } | null;
   trigger: string;
+  look?: Krea2LookHint | null;
+  details?: string | null;
   loras: readonly Krea2Lora[];
   tries: number;
   settings: Krea2Settings;
@@ -217,7 +224,7 @@ export function krea2Body(r: Krea2Request): {
       ...(trigger ? { trigger } : {}),
       loras: r.loras.map((l) => ({ url: l.url, strength: l.strength })),
       reader: r.settings.reader || KREA2_READER_DEFAULT,
-      system: KREA2_METAPROMPT,
+      system: krea2MetapromptFor(r.look, r.details),
       denoise: r.settings.denoise,
       steps: r.settings.steps,
       cfg: r.settings.cfg,

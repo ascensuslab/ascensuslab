@@ -18,21 +18,25 @@ import {
   readKrea2Config,
   validateKrea2LoraUrl,
 } from "@/lib/krea2/loras";
+import { readStoredLook } from "@/lib/characterSwap/look";
+import { krea2CharacterTraits } from "@/lib/krea2/template";
 import { toast } from "@/components/ui/feedback";
 
 type LoraDraft = { url: string; strength: string };
-type Draft = { trigger: string; loras: LoraDraft[] };
+type Draft = { trigger: string; details: string; loras: LoraDraft[] };
 
 const toDraft = (c: CharacterWithAssets): Draft => {
   const cfg = readKrea2Config(c.settings?.krea2);
   return {
     trigger: cfg?.trigger ?? "",
+    details: cfg?.details ?? "",
     loras: (cfg?.loras ?? []).map((l) => ({ url: l.url, strength: String(l.strength) })),
   };
 };
 
 const sameDraft = (a: Draft, b: Draft): boolean =>
   a.trigger.trim() === b.trigger.trim() &&
+  a.details.trim() === b.details.trim() &&
   a.loras.length === b.loras.length &&
   a.loras.every((x, i) => x.url.trim() === b.loras[i].url.trim() && Number(x.strength) === Number(b.loras[i].strength));
 
@@ -55,6 +59,7 @@ export default function Krea2Loras({
   }
   const dirty = !sameDraft(draft, base);
   const savedCfg = useMemo(() => readKrea2Config(c.settings?.krea2), [c.settings?.krea2]);
+  const inheritedTraits = useMemo(() => krea2CharacterTraits(readStoredLook(c.settings?.look), null), [c.settings?.look]);
 
   const setLora = (i: number, patch: Partial<LoraDraft>) =>
     setDraft((d) => ({ ...d, loras: d.loras.map((x, k) => (k === i ? { ...x, ...patch } : x)) }));
@@ -80,6 +85,7 @@ export default function Krea2Loras({
     const preset = KREA2_KNOWN_LORAS.find((p) => p.id === presetId);
     if (!preset || draft.loras.length >= KREA2_MAX_LORAS) return;
     setDraft((d) => ({
+      ...d,
       trigger: d.trigger.trim() ? d.trigger : preset.trigger,
       loras: [...d.loras, { url: preset.url, strength: String(KREA2_DEFAULT_STRENGTH) }],
     }));
@@ -89,7 +95,7 @@ export default function Krea2Loras({
     const nonEmpty = draft.loras
       .filter((l) => l.url.trim())
       .map((l) => ({ url: l.url.trim(), strength: l.strength.trim() === "" ? KREA2_DEFAULT_STRENGTH : Number(l.strength) }));
-    const checked = checkKrea2Config({ trigger: draft.trigger.trim(), loras: nonEmpty });
+    const checked = checkKrea2Config({ trigger: draft.trigger.trim(), details: draft.details.trim(), loras: nonEmpty });
     if (!checked.ok) return toast({ kind: "err", title: "Not saved", detail: checked.error });
     setSaving(true);
     try {
@@ -186,6 +192,24 @@ export default function Krea2Loras({
           </div>
         </div>
       </div>
+
+      <label className="ch-lookf" style={{ marginTop: 10 }}>
+        <span className="l">
+          Character details <span className="faint">mandatory traits injected into Krea 2&apos;s Qwen3.8 Flash metaprompt (overrides Image 1&apos;s person)</span>
+        </span>
+        <textarea
+          className="ch-field ta"
+          rows={2}
+          value={draft.details}
+          placeholder="e.g. huge, very large full natural breasts, narrow waist, curvy hips"
+          onChange={(e) => setDraft((d) => ({ ...d, details: e.target.value }))}
+        />
+        {inheritedTraits.length > 0 ? (
+          <span className="faint" style={{ fontSize: 11.5, marginTop: 2 }}>
+            Also auto-included from Her look: {inheritedTraits.join(" · ")}
+          </span>
+        ) : null}
+      </label>
 
       {draft.loras.length > 0 ? (
         <div className="ch-k2-list">
