@@ -11,71 +11,86 @@
 // RD1 (2026-12-06): when the try was made from raw photos of hers (Library › her › Raw), the server moves them to Raw ›
 // Done (wardrobeFromOutputs.ts); the toast then says so ("Raw photo moved to Done") and its one action is Undo (each
 // back at the path it had) in place of Open.
+// RD1b (2026-12-06, Adam): the destination is the Library rail's own tree (libraryModel.libraryTree → cleanRailFolders,
+// its rows = TreeRow), cut to Clean: every character of the account, her row and under it her Clean and its folders —
+// no Raw, no Raw › Done, no Pictures; one click picks a folder (her row = her Clean); the tree scrolls inside the
+// popover. The "Change" link and the character list are gone. Pre-picked (and her group first): the character whose Raw
+// the tries' reference pictures sit in (rawOwnerOf, the Library cache — the most matches), else the try's / the Studio's.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import AnchoredPop from "@/components/ui/AnchoredPop";
 import { Icon } from "@/components/blueprints/bits";
 import { Glyph } from "@/components/saved/SavePicker";
-import { characterFolderOf, herFolders, librarySearch } from "@/components/library/libraryModel";
-import { fetchLibrary, folderLeaf, restoreLinkPaths, saveOutputsToLibrary } from "@/lib/wardrobe";
+import { characterFolderOf, cleanRailFolders, libraryTree, librarySearch, rawOwnerOf, type LibCharacter } from "@/components/library/libraryModel";
+import { TreeRow } from "@/components/library/LibraryBody";
+import "@/components/library/library.css";
+import { fetchLibrary, restoreLinkPaths, saveOutputsToLibrary, type WardrobeFolderRow, type WardrobeItem } from "@/lib/wardrobe";
 import { OUTFIT_SAVE_WORDS as W, outfitDestination } from "@/lib/studio/outfitExtraction";
 import { toast } from "@/components/ui/feedback";
 import { useSaveTries } from "./SaveTries";
 
 type Her = { id: string; name: string };
+type Lib = { items: WardrobeItem[]; folders: WardrobeFolderRow[] };
+/** the pick: her id and the link path ("clean", "clean/gym girl") */
+type Dest = { id: string; path: string };
 
-/** her Clean and the folders under it, in the Library's tree order ("clean", "clean/gym girl", …) */
-async function cleanFoldersOf(id: string): Promise<string[]> {
-  const lib = await fetchLibrary();
-  return herFolders(lib.items, lib.folders, { id }).filter((p) => p === "clean" || p.startsWith("clean/"));
-}
-
-/** The Save to Library button and its popover. `herId` = the try's character, else the Studio's (null = none: picked in
- *  the popover); `n` = Select's bar (n picked tries), absent = a try's header. */
-export function SaveToLibraryButton({ urls, herId, characters, n }: { urls: readonly string[]; herId: string | null; characters: readonly Her[] | null; n?: number }) {
+/** The Save to Library button and its popover. `herId` = the try's character, else the Studio's (null = none); `refs` =
+ *  the tries' reference pictures (whose Raw they sit in decides first); `n` = Select's bar (n picked tries), absent = a
+ *  try's header. */
+export function SaveToLibraryButton({ urls, herId, characters, n, refs = [] }: { urls: readonly string[]; herId: string | null; characters: readonly Her[] | null; n?: number; refs?: readonly string[] }) {
   const router = useRouter();
   const saved = useSaveTries();
   const btn = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const [her, setHer] = useState<Her | null>(null);
-  const [choosing, setChoosing] = useState(false);
-  const [path, setPath] = useState("clean");
-  const [folders, setFolders] = useState<string[] | null>(null);
+  const [lib, setLib] = useState<Lib | null>(null);
+  const [pick, setPick] = useState<Dest | null>(null);
+  // the character on top of the tree, fixed when the Library is read (a click does not reorder it)
+  const [first, setFirst] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const set = n !== undefined;
   const off = !urls.length || saved.busy;
+  const roster = useMemo<LibCharacter[]>(() => (characters ?? []).map((c) => ({ id: c.id, name: c.name })), [characters]);
+  const her = pick ? (roster.find((c) => c.id === pick.id) ?? null) : null;
+  const path = pick?.path ?? "clean";
 
-  // her Clean folders, read when the popover opens on her (the Library's cache)
-  const herKey = open && her ? her.id : null;
+  // the Library (its cache), read when the popover opens: the tree, and whose Raw the refs sit in
+  // keyed by value: a new array with the same refs / characters reads nothing again
+  const refsKey = refs.join("\n");
+  const rosterKey = roster.map((c) => c.id).join("\n");
   useEffect(() => {
-    if (!herKey) return;
+    if (!open) return;
     let live = true;
-    cleanFoldersOf(herKey)
-      .then((f) => live && setFolders(f))
-      .catch(() => live && setFolders(["clean"]));
+    const ids = rosterKey ? rosterKey.split("\n") : [];
+    const known = herId && ids.includes(herId) ? herId : null;
+    fetchLibrary()
+      .then((d) => {
+        if (!live) return;
+        const owner = rawOwnerOf(refsKey ? refsKey.split("\n") : [], d.items, ids.map((id) => ({ id })));
+        const guess = owner ?? known;
+        setLib({ items: d.items, folders: d.folders });
+        setFirst(guess);
+        setPick((p) => p ?? (guess ? { id: guess, path: "clean" } : null));
+      })
+      .catch(() => {
+        if (!live) return;
+        setLib({ items: [], folders: [] });
+        setFirst(known);
+        setPick((p) => p ?? (known ? { id: known, path: "clean" } : null));
+      });
     return () => {
       live = false;
     };
-  }, [herKey]);
+  }, [open, herId, rosterKey, refsKey]);
+  const rows = useMemo(() => (lib ? cleanRailFolders(libraryTree(lib.items, lib.folders, roster), first) : null), [lib, roster, first]);
 
   const start = () => {
     if (off) return;
     if (open) return setOpen(false);
-    const known = herId ? (characters ?? []).find((c) => c.id === herId) : undefined;
-    setHer(known ? { id: known.id, name: known.name } : null);
-    setChoosing(!known);
-    setPath("clean");
-    setFolders(null);
+    setPick(null);
+    setFirst(null);
+    setLib(null);
     setOpen(true);
-  };
-  const pickHer = (c: Her) => {
-    if (c.id !== her?.id) {
-      setFolders(null);
-      setPath("clean");
-    }
-    setHer({ id: c.id, name: c.name });
-    setChoosing(false);
   };
   const save = async () => {
     if (!her || busy || !urls.length) return;
@@ -130,46 +145,32 @@ export function SaveToLibraryButton({ urls, herId, characters, n }: { urls: read
       <AnchoredPop anchor={btn} open={open} onClose={() => setOpen(false)} align="right" className="bp-menu st-libsave" role="dialog" label={W.title}>
         <span className="q">{W.title}</span>
         <span className="w">{outfitDestination(her?.name ?? null, path)}</span>
-        {!her || choosing ? (
-          <>
-            <span className="k">{W.whose}</span>
-            {characters?.length ? (
-              characters.map((c) => (
-                <button key={c.id} type="button" role="option" aria-selected={c.id === her?.id} className={c.id === her?.id ? "on" : undefined} title={`Save to ${c.name}'s Clean folder`} onClick={() => pickHer(c)}>
-                  <span className="v">{c.name}</span>
-                  <span className="ck">{c.id === her?.id ? Icon.check(12) : null}</span>
-                </button>
-              ))
-            ) : (
-              <span className="w">{W.noCharacters}</span>
-            )}
-          </>
+        {!roster.length ? (
+          <span className="w">{W.noCharacters}</span>
+        ) : rows === null ? (
+          <span className="w">{W.reading}</span>
         ) : (
-          <>
-            <span className="k">
-              {her.name}
-              <button type="button" className="lnk" title={W.changeTip} onClick={() => setChoosing(true)}>
-                {W.change}
-              </button>
-            </span>
-            {folders === null ? (
-              <span className="w">{W.reading}</span>
-            ) : (
-              folders.map((p) => {
-                const depth = p.split("/").length - 1;
-                const name = depth ? folderLeaf(p) : "Clean";
-                return (
-                  <button key={p} type="button" role="option" aria-selected={p === path} className={p === path ? "on" : undefined} style={depth ? { paddingLeft: 10 + depth * 14 } : undefined} title={`Save into ${outfitDestination(her.name, p)}`} onClick={() => setPath(p)}>
-                    <span className="v">{name}</span>
-                    <span className="ck">{p === path ? Icon.check(12) : null}</span>
-                  </button>
-                );
-              })
-            )}
-          </>
+          // the Library rail's rows (TreeRow, library.css), Clean only; her row picks her Clean
+          <div className="st-libtree" role="listbox" aria-label={W.folder}>
+            {rows.map((f) => {
+              const c = roster.find((r) => r.id === f.character);
+              const link = f.link ?? "clean";
+              const on = !!pick && f.role !== "her" && pick.id === f.character && pick.path === link;
+              return (
+                <TreeRow
+                  key={f.path}
+                  f={f}
+                  on={on}
+                  title={`Save into ${outfitDestination(c?.name ?? f.label, link)}`}
+                  tail={<span className="ck">{on ? Icon.check(12) : null}</span>}
+                  onClick={() => f.character && setPick({ id: f.character, path: link })}
+                />
+              );
+            })}
+          </div>
         )}
         <span className="b">
-          <button type="button" className="go" disabled={!her || choosing || busy} title={W.saveTip} onClick={() => void save()}>
+          <button type="button" className="go" disabled={!her || busy} title={W.saveTip} onClick={() => void save()}>
             {busy ? "Saving…" : W.save}
           </button>
           <button type="button" className="lnk" title={W.insteadTip} onClick={instead}>

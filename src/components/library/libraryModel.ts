@@ -28,6 +28,7 @@ import {
   folderLeaf,
   RAW_DONE_PATH,
   isInLinkView,
+  isLinkPathIn,
   isRawDonePath,
   isRawTodoPath,
   isWardrobeKind,
@@ -478,6 +479,50 @@ export const railFolders = (tree: LibTree): LibFolder[] => [...tree.characters, 
 export function railPick(pick: string | null, tree: LibTree | null): string | null {
   if (pick === null || pick === "" || !tree) return pick;
   return tree.characters.some((f) => f.path === pick) ? pick : null;
+}
+
+// ── RD1b: the Studio's Save to Library picker — the rail's tree, Clean only ─────────────────────────────────────────────
+
+/** Whose Raw a try was made from: its reference pictures (`refs` — its stamp's picture urls, as the server's
+ *  extractionRefsOf reads them) matched to the Library's pictures by url; each match linked to a character at Raw, a
+ *  folder under it or Raw › Done counts once for her (`roster` given: its characters only). The most matches wins; a tie →
+ *  the one matched first (refs order). Nothing → null. Pure. */
+export function rawOwnerOf(
+  refs: readonly string[],
+  items: readonly Pick<WardrobeItem, "id" | "url" | "characters" | "paths">[],
+  roster?: readonly Pick<LibCharacter, "id">[],
+): string | null {
+  const allowed = roster ? new Set(roster.map((c) => c.id)) : null;
+  const byUrl = new Map<string, Pick<WardrobeItem, "id" | "url" | "characters" | "paths">[]>();
+  for (const it of items) {
+    const list = byUrl.get(it.url);
+    if (list) list.push(it);
+    else byUrl.set(it.url, [it]);
+  }
+  const counts = new Map<string, number>();
+  const seen = new Set<string>();
+  for (const ref of refs) {
+    for (const it of byUrl.get(ref) ?? []) {
+      if (seen.has(it.id)) continue;
+      seen.add(it.id);
+      for (const id of new Set([...(it.characters ?? []), ...Object.keys(it.paths ?? {})])) {
+        if (allowed && !allowed.has(id)) continue;
+        const p = herLinkPath(it, { id });
+        if (p && isLinkPathIn(p, "raw")) counts.set(id, (counts.get(id) ?? 0) + 1);
+      }
+    }
+  }
+  let best: string | null = null;
+  for (const [id, n] of counts) if (best === null || n > (counts.get(best) ?? 0)) best = id;
+  return best;
+}
+
+/** The Save to Library picker's rows: the rail's tree (libraryTree) cut to each character's row, her Clean and the
+ *  folders under it — no Raw, no Raw › Done, no Pictures; `first` (a character's id) moves her group to the top. Pure. */
+export function cleanRailFolders(tree: LibTree, first: string | null = null): LibFolder[] {
+  const rows = tree.characters.filter((f) => f.role === "her" || (f.link !== undefined && isLinkPathIn(f.link, "clean")));
+  if (!first) return rows;
+  return [...rows.filter((f) => f.character === first), ...rows.filter((f) => f.character !== first)];
 }
 
 /** A picked folder's pictures in the Studio: the page's view of that folder (viewPictures — her folder deep, Raw included;

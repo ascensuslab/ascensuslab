@@ -13,6 +13,9 @@
 //   F  Undo (wardrobe.ts restoreLinkPaths): each picture back at its own path, one write per path
 //   G  the wiring: the route's reads scoped to the account, the Studio toast (Undo first), the detail's button and its hover tip,
 //      the Library page mounts HoverTips, no native dialogs, the npm script
+//   H  RD1b: Save to Library's picker — rawOwnerOf (whose Raw the try's reference pictures sit in: the most matches, a tie → the
+//      first matched; Clean / unknown / another account's character → none), cleanRailFolders (the rail's tree cut to Clean,
+//      her group first), stampRefsOf (a stamp's picture urls, no video), the popover's wiring (TreeRow, no Change link)
 //                                                                     npm run raw-done:golden   (exit 0 = N/N OK)
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -279,6 +282,68 @@ check(
   [false, false, false],
 );
 check("G package.json: npm run raw-done:golden", JSON.parse(src("package.json")).scripts["raw-done:golden"], "tsx scripts/raw-done-golden.mts");
+
+// ── H ──
+section("H RD1b the Save to Library picker");
+const VAL = "44444444-4444-4444-8444-444444444444";
+const url = (n: number) => `${B}/wardrobe/${ME}/outfit/p${n}.png`;
+const own: It[] = [
+  pic(11, { [HER]: "raw" }),
+  pic(12, { [VAL]: "raw/gym" }),
+  pic(13, { [VAL]: "raw/done" }),
+  pic(14, { [HER]: "clean" }),
+  pic(15, { [VAL]: "clean/gym girl", [HER]: "raw" }),
+  pic(16, { [OTHER]: "raw" }),
+];
+const both = [{ id: HER, name: "Anna" }, { id: VAL, name: "Valentine" }];
+check(
+  "H rawOwnerOf: whose Raw (raw, raw/<sub>, raw/done) the refs sit in — the most matches; a tie → the first matched",
+  [
+    M.rawOwnerOf([url(12), url(13), url(11)], own, both),
+    M.rawOwnerOf([url(11), url(12)], own, both),
+    M.rawOwnerOf([url(12), url(11)], own, both),
+    M.rawOwnerOf([url(15)], own, both),
+    M.rawOwnerOf([url(15), url(12), url(13)], own, both),
+  ],
+  [VAL, HER, VAL, HER, VAL],
+);
+check(
+  "H rawOwnerOf: Clean only, no match, no refs, a character not in the roster → null; no roster → any",
+  [M.rawOwnerOf([url(14)], own, both), M.rawOwnerOf(["https://elsewhere/x.png"], own, both), M.rawOwnerOf([], own, both), M.rawOwnerOf([url(16)], own, both), M.rawOwnerOf([url(16)], own)],
+  [null, null, null, null, OTHER],
+);
+const ctree = M.libraryTree(own as never, [{ path: M.characterFolderOf(VAL, "clean/beach"), made_by: "user", created_at: "" }] as never, both);
+const crow = (fs: readonly { label: string; link?: string; depth: number; role: string }[]) => fs.map((f) => [f.label, f.link, f.depth, f.role]);
+check("H cleanRailFolders: each character's row, her Clean and its folders — no Raw, no Done, no Pictures", crow(M.cleanRailFolders(ctree)), [
+  ["Anna", "clean", 0, "her"],
+  ["Clean", "clean", 1, "clean"],
+  ["Valentine", "clean", 0, "her"],
+  ["Clean", "clean", 1, "clean"],
+  ["beach", "clean/beach", 2, "sub"],
+  ["gym girl", "clean/gym girl", 2, "sub"],
+]);
+check("H cleanRailFolders(first): her group on top, the rest in their order", crow(M.cleanRailFolders(ctree, VAL)).map((r) => r[0]), ["Valentine", "Clean", "beach", "gym girl", "Anna", "Clean"]);
+const SR = await import("@/components/studio/play/useStudioRuns");
+check(
+  "H stampRefsOf: the stamp's picture urls, no video, deduped; a try carries them (tryOfRun refs)",
+  [
+    SR.stampRefsOf([{ url: "a", kind: "image" }, { url: "v", kind: "video" }, { url: "a", kind: "image" }, { url: "b", kind: "image" }]),
+    SR.stampRefsOf(null),
+    SR.tryOfRun(id(70), "2026-12-06T00:00:00Z", { studio: { v: 1, model: "m", prompt: EXTRACT, pictures: [P(url(12)), P(`${B}/x/clip.mp4`, "video")] } } as never).refs,
+    "refs" in SR.tryOfRun(id(71), "2026-12-06T00:00:00Z", { studio: { v: 1, model: "m", prompt: EXTRACT, pictures: [] } } as never),
+  ],
+  [["a", "b"], [], [url(12)], false],
+);
+const pop = src("src/components/studio/play/session/SaveToLibrary.tsx");
+const playSrc = src("src/components/studio/play/StudioPlay.tsx");
+check("H the popover: the rail's rows (TreeRow) on cleanRailFolders(libraryTree), guessed by rawOwnerOf, no Change link; StudioPlay hands the refs", [
+  /<TreeRow\b/.test(pop),
+  /cleanRailFolders\(libraryTree\(lib\.items, lib\.folders, roster\), first\)/.test(pop),
+  /rawOwnerOf\(/.test(pop),
+  /W\.change|W\.whose/.test(pop),
+  /refs=\{shown\.refs \?\? stampRefsOf\(shownUsed\?\.pictures\)\}/.test(playSrc),
+  /refs=\{pickedTiles\.flatMap\(\(t\) => t\.refs \?\? \[\]\)\}/.test(playSrc),
+], [true, true, true, false, true, true]);
 
 console.log(`${pass}/${pass + fail} OK`);
 if (fail) process.exit(1);

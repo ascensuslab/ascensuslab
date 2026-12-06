@@ -469,12 +469,15 @@ html.st-resizing,html.st-resizing *{cursor:ns-resize !important;user-select:none
 .st-mixnote{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:var(--m-mute);white-space:nowrap}
 .st-mixnote button{height:var(--h-ctl);padding:0 10px;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--m-edge-2);color:var(--m-ink, inherit);font-weight:500}
 /* SV5 · Save to Library (an extracted outfit): the popover — the destination, her Clean folders, Save, the Saved picker instead */
-.bp-menu.st-libsave{min-width:250px;max-height:min(420px,70vh)}
+.bp-menu.st-libsave{min-width:250px;max-height:min(460px,70vh);overflow:hidden}
+/* RD1b: the destination = the Library rail's rows (TreeRow, library.css), Clean only; the tree scrolls, the title and Save stay */
+.st-libsave>.q,.st-libsave>.w,.st-libsave>.b{flex:none}
+.st-libtree{flex:0 1 auto;min-height:60px;overflow:auto;display:flex;flex-direction:column;gap:1px;padding:2px 0;color:var(--m-ink)}
+.bp-menu.st-libsave .st-libtree .lib-frow{height:30px;padding-right:10px;font-size:13px;font-weight:500;gap:8px}
+.bp-menu.st-libsave .st-libtree .lib-frow:hover{background:var(--m-glass-2)}
+.bp-menu.st-libsave .st-libtree .lib-frow.on{background:var(--m-sel);font-weight:600}
 .st-libsave>.q{font-weight:600;font-size:12.5px;padding:7px 10px 1px}
 .st-libsave>.w{color:var(--m-mute);font-size:12px;padding:0 10px 6px;overflow-wrap:anywhere}
-.st-libsave>.k{display:flex;align-items:center;gap:8px;padding:6px 10px 3px;font-size:11.5px;font-weight:600;color:var(--m-mute)}
-.bp-menu.st-libsave .k button.lnk{height:auto;padding:0;font-size:11.5px;font-weight:500;color:var(--m-ink);text-decoration:underline;text-underline-offset:2px}
-.bp-menu.st-libsave .k button.lnk:hover{background:transparent}
 .st-libsave>.b{display:flex;align-items:center;gap:10px;margin-top:6px;padding:8px 6px 4px;border-top:1px solid var(--m-edge)}
 .bp-menu.st-libsave .b button.go{height:var(--h-ctl);padding:0 14px;border-radius:var(--r-ctl);background:var(--m-btn);color:var(--m-on-btn);font-weight:600}
 .bp-menu.st-libsave .b button.go:hover{background:var(--m-btn);opacity:.9}

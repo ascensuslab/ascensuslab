@@ -1435,13 +1435,15 @@ function SelectTile({ id, slug, img, caption, cur, on, selecting, phone, editing
 /** a tree row as a drop target (one of her folder rows on the page — dragged tiles link to her there) */
 export type TreeRowDrop = { onDragOver: (e: DragEvent) => void; onDragLeave: () => void; onDrop: (e: DragEvent) => void };
 
-export function TreeRow({ f, on, over = false, drop, onClick }: { f: LibFolder; on: boolean; over?: boolean; drop?: TreeRowDrop; onClick: () => void }) {
+/** RD1b: `title` = its hover tip; `tail` = what ends the row (the Studio's Save to Library picker: the ✓ of the pick) */
+export function TreeRow({ f, on, over = false, drop, onClick, title, tail }: { f: LibFolder; on: boolean; over?: boolean; drop?: TreeRowDrop; onClick: () => void; title?: string; tail?: ReactNode }) {
   return (
     <button
       type="button"
       className={cls("lib-frow", on && "on", over && "over")}
       style={{ paddingLeft: 8 + f.depth * 18 }}
       aria-current={on ? "true" : undefined}
+      title={title}
       data-folder={f.path}
       onClick={onClick}
       onDragOver={drop?.onDragOver}
@@ -1450,6 +1452,7 @@ export function TreeRow({ f, on, over = false, drop, onClick }: { f: LibFolder; 
     >
       {f.role === "pictures" ? Ic.all() : f.role === "her" ? Ic.person() : f.agent ? Ic.agent() : Ic.folder()}
       <span className="n">{f.label}</span>
+      {tail}
     </button>
   );
 }

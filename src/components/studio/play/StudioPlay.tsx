@@ -80,7 +80,7 @@ import { familyOf } from "@/lib/models/videoPicker";
 import { imageFamilyOf } from "@/lib/models/imagePicker";
 import { useTries } from "@/components/blueprints/useTries";
 import CharacterMenu, { type CharacterMenuHandle } from "./CharacterMenu";
-import { tryOfRun, useStudioRuns } from "./useStudioRuns";
+import { stampRefsOf, tryOfRun, useStudioRuns } from "./useStudioRuns";
 import { useTemplates } from "./useTemplates";
 import TemplatePicker from "./TemplatePicker";
 import { editedByTemplate, templateGroupOf, templateStanding } from "@/lib/studio/templatePrompts";
@@ -872,7 +872,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     const stamp = stampOf(draft, draft.template ? (templates.list?.find((t) => t.id === draft.template!.id) ?? null) : null);
     for (let i = 0; i < n; i++) {
       const id = crypto.randomUUID();
-      runs.add({ id, at: Date.now(), model: model.id, template: stamp.template, ...(stamp.basedOn ? { basedOn: stamp.basedOn } : {}), ...(stamp.edited ? { edited: true } : {}), original: null, prompt: stamp.prompt, characterId: stamp.characterId });
+      runs.add({ id, at: Date.now(), model: model.id, template: stamp.template, ...(stamp.basedOn ? { basedOn: stamp.basedOn } : {}), ...(stamp.edited ? { edited: true } : {}), original: null, prompt: stamp.prompt, characterId: stamp.characterId, refs: stampRefsOf(stamp.pictures) });
       if (i === 0) setSel(id);
       try {
         const out = (await runDefinition({
@@ -1669,7 +1669,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                     {outUrl ? (
                       <>
                         {v?.kind === "image" && isOutfitTry(shown, shown.prompt ?? shownUsed?.prompt) ? (
-                          <SaveToLibraryButton urls={[outUrl]} herId={shown.characterId ?? shownUsed?.characterId ?? draft.characterId ?? null} characters={characters} />
+                          <SaveToLibraryButton urls={[outUrl]} herId={shown.characterId ?? shownUsed?.characterId ?? draft.characterId ?? null} characters={characters} refs={shown.refs ?? stampRefsOf(shownUsed?.pictures)} />
                         ) : (
                           <SaveButton urls={[outUrl]} />
                         )}
@@ -1858,7 +1858,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                     >
                       <SetDownloadButton n={picked.size} busy={zipping} onClick={() => void downloadPicked()} />
                       {outfitPick ? (
-                        <SaveToLibraryButton urls={pickedFiles.map((f) => f.url)} herId={outfitPickHer} characters={characters} n={picked.size} />
+                        <SaveToLibraryButton urls={pickedFiles.map((f) => f.url)} herId={outfitPickHer} characters={characters} n={picked.size} refs={pickedTiles.flatMap((t) => t.refs ?? [])} />
                       ) : mixedPick ? (
                         <>
                           <span className="st-mixnote" role="status" {...tipAttrs(mixTip)}>

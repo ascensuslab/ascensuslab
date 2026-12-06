@@ -20,7 +20,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { originalOfStamp } from "@/lib/edit/edit";
-import { readTemplateRef, type StudioTemplateRef } from "@/lib/studio/play";
+import { readStudioStamp, readTemplateRef, type StudioTemplateRef } from "@/lib/studio/play";
 import { CHARACTER_SWAP, isCarouselEngine, readSwapStamp } from "@/lib/studio/characterSwap";
 import { toolId, toolOfStamp, type ToolKey } from "@/lib/studio/tools";
 import { inSession, isOut, sessionOfStamp, type SessionFilter } from "@/lib/studio/session";
@@ -29,7 +29,9 @@ import { remakeOf } from "@/lib/studio/carouselSteps";
 
 /** `template` = the prompt template the try was written from (its stamp), else null; `original` = the picture an Edit
  *  try started from (its stamp), else null; `takes` = a Character swap press's tries (one run, one try per take — CSW1); `session` = the Studio session it was made in (SS1; none = from before sessions) */
-export type StudioTry = { id: string; at: number; model: string; template: StudioTemplateRef | null; basedOn?: StudioTemplateRef | null; edited?: boolean; original: string | null; takes?: number; tool?: ToolKey; session?: string | null; by?: string; prompt?: string; characterId?: string | null };
+export type StudioTry = { id: string; at: number; model: string; template: StudioTemplateRef | null; basedOn?: StudioTemplateRef | null; edited?: boolean; original: string | null; takes?: number; tool?: ToolKey; session?: string | null; by?: string; prompt?: string; characterId?: string | null; refs?: string[] };
+/* RD1b: `refs` = the stamp's reference pictures (its picture urls, no video) — Save to Library's guess of whose Raw the
+ * try was made from (libraryModel.rawOwnerOf) */
 /* SV5: `prompt` / `characterId` = the stamp's (params.studio), when it holds them — the Save to Library's detection
  * (lib/studio/outfitExtraction.ts) and her default there; absent on tools' tries and old runs */
 /** a try as a press adds it (its time stamped on add when left out) */
@@ -55,6 +57,7 @@ export function tryOfRun(id: string, createdAt: string, params: Params): StudioT
   const her = params?.studio?.characterId;
   const template = readTemplateRef(params?.studio?.template);
   const basedOn = readTemplateRef(params?.studio?.basedOn);
+  const refs = stampRefsOf(readStudioStamp(params?.studio)?.pictures);
   return {
     id,
     at,
@@ -67,8 +70,12 @@ export function tryOfRun(id: string, createdAt: string, params: Params): StudioT
     ...(swap ? { takes: swap.tries } : {}),
     ...(typeof prompt === "string" && prompt ? { prompt } : {}),
     ...(typeof her === "string" && her ? { characterId: her } : {}),
+    ...(refs.length ? { refs } : {}),
   };
 }
+
+/** RD1b: a stamp's reference pictures — its pictures' urls, videos left out, deduped in order. Pure. */
+export const stampRefsOf = (pics: readonly { url: string; kind: string }[] | null | undefined): string[] => [...new Set((pics ?? []).filter((p) => p.kind === "image").map((p) => p.url))];
 
 /** the rows read as the strip's tries — CB5a: a Carousel slide or grid made again (its stamp's `carousel.of`) is part of
  *  its run's try, never a try of its own (its page stamp keeps it out of the read; left out here too). Pure. */

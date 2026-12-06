@@ -219,7 +219,8 @@ check("F the core: no next/*, no storage / database client of its own", [/from "
 const play = src("src/components/studio/play/StudioPlay.tsx");
 check("F StudioPlay: the try's header and Select's bar use SaveToLibraryButton when it is an outfit try; else Save as before", [
   /isOutfitTry\(shown, shown\.prompt \?\? shownUsed\?\.prompt\) \? \(\s*<SaveToLibraryButton urls=\{\[outUrl\]\}/.test(play),
-  /\{outfitPick \? \(\s*<SaveToLibraryButton urls=\{pickedFiles\.map\(\(f\) => f\.url\)\} herId=\{outfitPickHer\} characters=\{characters\} n=\{picked\.size\} \/>/.test(play),
+  // RD1b repin: + refs (the picked tries' reference pictures — whose Raw decides the pre-pick)
+  /\{outfitPick \? \(\s*<SaveToLibraryButton urls=\{pickedFiles\.map\(\(f\) => f\.url\)\} herId=\{outfitPickHer\} characters=\{characters\} n=\{picked\.size\} refs=\{pickedTiles\.flatMap\(\(t\) => t\.refs \?\? \[\]\)\} \/>/.test(play),
   /pickedTiles\.every\(\(t\) => isOutfitTry\(t\)\)/.test(play),
   /<SaveButton urls=\{\[outUrl\]\} \/>/.test(play),
   /title="Save the picked tries to a folder in Saved"/.test(play),
@@ -229,7 +230,8 @@ const buttons = comp.match(/<button\b[^>]*>/g) ?? [];
 check("F the popover: AnchoredPop, no native dialogs / <select>, every button titled, the Saved picker instead, the Library link", [
   /<AnchoredPop /.test(comp),
   /\b(?:window\.)?(?:alert|confirm|prompt)\(|<select\b/.test(comp),
-  buttons.length >= 5 && buttons.every((b) => /\btitle=/.test(b)),
+  // RD1b repin: the folder rows are the Library rail's TreeRow (each given its title) — 3 own buttons + the TreeRow
+  buttons.length >= 3 && buttons.every((b) => /\btitle=/.test(b)) && /<TreeRow\b[^>]*?\btitle=\{/.test(comp),
   /saved\.save\(urls, at\)/.test(comp),
   /\/library\?\$\{librarySearch\(\{ folder: characterFolderOf\(out\.character\.id, out\.path\)/.test(comp),
 ], [true, false, true, true, true]);
