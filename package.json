@@ -84,6 +84,7 @@
     "wardrobe:links-golden": "tsx scripts/wardrobe-links-golden.mts",
     "outfit:golden": "tsx scripts/outfit-extraction-golden.mts",
     "raw-done:golden": "tsx scripts/raw-done-golden.mts",
+    "made-from:backfill": "tsx scripts/wardrobe-made-from-backfill.mts",
     "handoff:golden": "tsx scripts/library-handoff-golden.mts",
     "shell:golden": "tsx scripts/shell-ui-golden.mts",
     "studio:ui-golden": "tsx scripts/studio-ui-golden.mts",

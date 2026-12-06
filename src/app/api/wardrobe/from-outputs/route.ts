@@ -9,6 +9,8 @@ import { probePicture } from "@/lib/picturePreflight";
 import { warmDisplayVariants } from "@/lib/thumb";
 import type { WardrobeItem } from "@/lib/wardrobe";
 import { LinksNotSetUp, PathsNotSetUp, linksOf, readAccountCharacter, writeCharacterLinks } from "@/lib/wardrobeLinks";
+import { writeMadeFrom } from "@/lib/wardrobeOutfitIndexServer";
+import { dropOutfitIndex } from "@/lib/wardrobePairsCache";
 import { FROM_OUTPUTS_FOLDER, fileOutputsToLibrary, readFromOutputsBody, type FromOutputsDeps } from "@/lib/wardrobeFromOutputs";
 
 // SV5 · the Studio's "Save to Library" (2026-12-06, Adam: an extracted outfit belongs in the Library, in her Clean folder;
@@ -26,6 +28,8 @@ import { FROM_OUTPUTS_FOLDER, fileOutputsToLibrary, readFromOutputsBody, type Fr
 // RD1c (2026-12-06, Adam: ≈ 10 s a save): every read at once (the core), the rows already filed in ONE read, the new rows
 // in ONE insert (its sort read started with the reads), the size from the SOURCE's first 64 KB (the whole 2 MB probe only
 // when those do not give it), the generations' stamps read beside the ownership read.
+// RD1l (2026-12-06, Adam: a raw and its outfit are found at ANY time): each filed copy's `made_from` = the raw its output
+// was extracted from (written only where null, only once the column is there), and the account's outfit index dropped.
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -93,17 +97,21 @@ export async function POST(req: NextRequest) {
       link: (itemIds, characterId, path) => writeCharacterLinks(admin, user.id, actor, { itemIds: [...itemIds], characterId, on: true, path }),
       // RD1: each output's row → its run (params.workflow.runId) → the run's Studio stamp, else its parent's (the account's only)
       // RD1c: the generations read by the outputs' urls BESIDE the ownership read; kept: the rows that read answers
-      stampsOf: async (urls) => {
+      // RD1l: kept per output (output url → its run's stamp, else its parent's) — Save to Library's made_from needs which
+      // output came from which extraction; the raw → Done reads the same stamps
+      stampsByOutput: async (urls) => {
         const [rows, gensRead] = await Promise.all([
           rowsOf(urls),
-          Promise.all(chunk(urls, 50).map((part) => admin.from("generations").select("id, params").eq("user_id", user.id).is("archived_at", null).filter("image_urls", "ov", arrayLit(part)))),
+          Promise.all(chunk(urls, 50).map((part) => admin.from("generations").select("id, params, image_urls").eq("user_id", user.id).is("archived_at", null).filter("image_urls", "ov", arrayLit(part)))),
         ]);
         const ge = gensRead.find((g) => g.error)?.error;
         if (ge) throw new Error(`generations read: ${ge.message}`);
         const ids = new Set(rows.values());
         const gens = gensRead.flatMap((g) => (g.data ?? []) as Obj[]).filter((g) => ids.has(String(g.id)));
-        if (!gens.length) return [];
-        const runIds = [...new Set(gens.map((g) => (isObj(g.params) && isObj(g.params.workflow) ? String(g.params.workflow.runId ?? "") : "")).filter((x) => UUID_RE.test(x)))];
+        const out = new Map<string, unknown>();
+        if (!gens.length) return out;
+        const runOf = (g: Obj) => (isObj(g.params) && isObj(g.params.workflow) ? String(g.params.workflow.runId ?? "") : "");
+        const runIds = [...new Set(gens.map(runOf).filter((x) => UUID_RE.test(x)))];
         const runsOf = async (want: readonly string[]): Promise<Obj[]> => {
           if (!want.length) return [];
           const { data, error } = await admin.from("workflow_runs").select("id, params, parent_run_id").eq("user_id", user.id).in("id", [...want]);
@@ -113,7 +121,22 @@ export async function POST(req: NextRequest) {
         const runs = await runsOf(runIds);
         const stampOf = (r: Obj): unknown => (isObj(r.params) ? r.params.studio : undefined);
         const parents = await runsOf([...new Set(runs.filter((r) => !isObj(stampOf(r)) && typeof r.parent_run_id === "string").map((r) => String(r.parent_run_id)))]);
-        return [...runs, ...parents].map(stampOf).filter(isObj);
+        const byId = new Map([...runs, ...parents].map((r) => [String(r.id).toLowerCase(), r]));
+        const asked = new Set(urls);
+        for (const g of gens) {
+          const r = byId.get(runOf(g).toLowerCase());
+          if (!r) continue;
+          const own = stampOf(r);
+          const stamp = isObj(own) ? own : typeof r.parent_run_id === "string" ? stampOf(byId.get(r.parent_run_id.toLowerCase()) ?? {}) : undefined;
+          if (!isObj(stamp)) continue;
+          if (Array.isArray(g.image_urls)) for (const u of g.image_urls) if (typeof u === "string" && asked.has(u) && !out.has(u)) out.set(u, stamp);
+        }
+        return out;
+      },
+      // RD1l: the stored link (supabase/phase-rd1l-wardrobe-made-from.sql) — only where still null; the column missing →
+      // nothing written (the derived chain keeps finding the pair)
+      madeFrom: async (rows) => {
+        await writeMadeFrom(admin, user.id, rows);
       },
       itemsOfUrls: async (urls) => {
         const out: { id: string; url: string }[] = [];
@@ -128,6 +151,8 @@ export async function POST(req: NextRequest) {
     };
     const out = await fileOutputsToLibrary(deps, user.id, user.ownerIds, read.ok);
     if ("error" in out) return NextResponse.json({ error: out.error }, { status: out.status });
+    // RD1l: the account's outfit index read again next time (the new copies, their made_from)
+    dropOutfitIndex(user.id);
     // RD1h: once the answer is sent, Cloudflare is asked for each filed outfit's display variant (the url the "See extracted
     // outfit" Lightbox shows, thumb.ts displayUrl) so its cold transform happens now, not when Adam opens it; never awaited
     // here, errors swallowed, bounded, no retries

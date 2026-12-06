@@ -97,10 +97,17 @@ as done** in Raw, **Move back to Raw** in Done. Detail: `docs/changes/2026-12-06
 Adam: one place with the outfits of ALL models. The tree's first row, **All outfits**, above Characters (the page only;
 `/library?folder=all-outfits`; the phone's first folder button). Rules: `src/lib/wardrobeAllOutfits.ts` (pure); UI:
 `components/library/AllOutfits.tsx` (`useAllOutfits`, wired in `LibraryPage.tsx`).
-- **Which pictures** (`isOutfitItem`): every picture linked to a model (any link — its path is raw* or clean*), plus the
-  UNASSIGNED pictures that look like outfits: kind `outfit` (Pictures › Clothing — uploads and Save to Library copies land
-  there), or a Save to Library copy url (`…/outfit/studio-<16 hex>.<ext>`), or a tag `outfit` / `clothing` / `clothes`. A
-  background or prop with no link stays out. Each file appears once.
+- **Which pictures** (`isOutfitItem`; RD1l, 2026-12-06 — Adam: the Raw tab showed 372 general Library pictures,
+  headphones, product shots, a costume, as "Unassigned"): ONLY (1) every picture linked to a model (any link — its path is
+  raw* or clean*); (2) an **unassigned Studio copy** (a Save to Library copy url `…/outfit/studio-<16 hex>.<ext>` with no
+  link — an extracted outfit not given to a model yet); (3) a picture that **lost its last model link** — no link now, and
+  an unlink once took one from it: the account's Trash rows that hold `wardrobe_character_items` (each "Remove from <her>"
+  keeps one, `wardrobeLinks.ts trashLinks`; a deleted character's row holds her links too), read by the server
+  (`wardrobeOutfitIndexServer.ts unlinked`, answered as `unlinked` by `?pairs=1`). General Pictures (kind outfit, a
+  clothing tag, an upload never linked) stay in Pictures only. Limit: a Trash row leaves on a restore (the picture is
+  linked again then) or an owner's **Delete forever** — after that the picture is no longer known as unlinked and drops
+  out of All outfits (it stays in Pictures). On the real account (2026-12-06): Raw 372 → 46; 3 unlinked pictures.
+  Each file appears once.
 - **Status = the tab** (`outfitStatusOf`): **Clean** if any link is clean*; else **Done** if a link is `raw/done` or an outfit
   was extracted from it (it is the raw of a derived pair); else **Raw**. Unassigned: a studio copy is Clean, anything else Raw.
   Counts on the tabs follow the filters.
@@ -122,15 +129,29 @@ Adam: one place with the outfits of ALL models. The tree's first row, **All outf
   (`undoPlanOf`: moved links back at their paths, links the assign made unlinked — quietly, no second toast; the unlink still
   leaves its Trash row, as every unlink does). "Remove from <model>" in her folder is unchanged: the file stays in All
   outfits (Unassigned once its last link goes).
-- **Speed**: the pictures and their links are the page's one Library read. The raw ↔ outfit pairs are ONE batch read for
-  the account, `GET /api/wardrobe/extracted-from?pairs=1` (`wardrobeExtractedFrom.ts findOutfitPairs`): the account's Save
-  to Library copies (newest **2 000**, `PAIRS_COPIES_MAX`) and its newest **1 000** generations made by a run
-  (`RAW_OF_OUTPUTS_MAX`), each output hashed ONCE as Save to Library names its copy (`copyRunsOf`), then the runs (+ their
-  batch parents) and the raws in parts of 100 ids / 50 urls — never the per-item lookup N times. **Limits**: a copy whose
-  output is older than those 1 000 generations has no pair (it still shows as Clean; its raw is not found to follow it, and
-  that raw shows as Raw unless it sits in a Done folder); copies beyond the newest 2 000 likewise. Client cache
-  `fetchOutfitPairs` (key `library:outfit-pairs`, 5 min, outside the "wardrobe:" prefix so a link write does not drop it);
-  dropped and read again after an assign. No migration, no new table or column.
+- **Speed** (RD1l: no bound): the pictures and their links are the page's one Library read. The raw ↔ outfit pairs come
+  from ONE index of the account, `wardrobeExtractedFrom.ts buildOutfitIndex`, that the batch `GET
+  /api/wardrobe/extracted-from?pairs=1` (→ `{ pairs, unlinked }`) AND both single-picture lookups (`?id=` a raw's
+  outfits, `?clean=` an outfit's raw) read — one code path. It pages by keyset through ALL of the account's Save to
+  Library copies and ALL its generations made by a run (`wardrobeOutfitIndexServer.ts`: only the columns needed, every
+  read scoped by `user_id`, the generations newest first on `(user_id, created_at desc)` with the rows of a page's last
+  instant read whole), each output hashed ONCE as Save to Library names its copy, then the runs (+ batch parents) and
+  the raws in parts. **Stored link first**: a copy whose `wardrobe_items.made_from` is set (below) gives its raw directly;
+  the derived chain is the fallback for the others (and for every copy while the column is not there). The server keeps
+  the index per account `OUTFIT_INDEX_TTL_MS` (60 s, `wardrobePairsCache.ts`; two reads at once share one build),
+  dropped on every link write (`writeCharacterLinks` — an assign, an unlink, Save to Library's links, raw → Done) and
+  after Save to Library; per server instance, so another instance's copy lives at most the TTL. Client cache
+  `fetchOutfitPairs` (key `wardrobe:outfit-pairs`, 5 min, now under the "wardrobe:" prefix so every wardrobe write drops
+  it). Measured on the real account (5 185 generations, 2 286 outputs by a run, 7 copies): a cold build ≈ 1.9–2.1 s, a
+  cached read ≈ 0 ms.
+- **made_from — the stored link** (RD1l, prepared for Daniel): `supabase/phase-rd1l-wardrobe-made-from.sql` (NOT
+  applied — FOR DANIEL TO REVIEW AND RUN) adds `wardrobe_items.made_from uuid null references wardrobe_items(id) on
+  delete set null` + a partial index. Feature-detected (`isMissingMadeFrom`: 42703 / PGRST204 naming the column): without
+  it everything works as above. With it, Save to Library (`wardrobeFromOutputs.ts madeFromOf`, the route's
+  `stampsByOutput` + `madeFrom` → `writeMadeFrom`) writes each filed copy's raw — the first of ITS output's extraction
+  pictures that is a Library picture — only where `made_from` is still null; a failing write never fails the save. After
+  applying: `npm run made-from:backfill` (dry-run: per account, copies / already linked / to fill / not found) then
+  `-- --apply` fills the existing outfits from the derived index (re-runnable; only nulls).
 
 ## Used in — from a picture to the runs it was used in (LB2)
 "… when you click on it … you can go to the video that this thing was used in." `wardrobe_uses { item_id, run_id, user_id,

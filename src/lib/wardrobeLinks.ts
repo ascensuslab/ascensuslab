@@ -16,6 +16,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { keepInTrash } from "@/lib/trash/store";
+import { dropOutfitIndex } from "@/lib/wardrobePairsCache";
 import {
   FOLDER_FIXED,
   FOLDER_NOT_EMPTY,
@@ -292,6 +293,9 @@ export async function writeCharacterLinks(
   }
   if (ids.some((id) => !mine.has(id))) return { notFound: ITEM_NOT_FOUND };
 
+  // RD1l: the account's outfit index (its pairs, its unlinked pictures — wardrobePairsCache.ts) is dropped on every link
+  // write: before it, and again after it (a read that started meanwhile is never kept)
+  dropOutfitIndex(accountId);
   if (w.on) {
     const path = normalizeLinkPath(w.path) ?? LINK_DEFAULT_PATH;
     const rows = ids.map((id) => ({ item_id: id, character_id: character.id, user_id: accountId, added_by: actorId, path }));
@@ -314,6 +318,8 @@ export async function writeCharacterLinks(
       if (error) throw writeError("delete", error);
     }
   }
+
+  dropOutfitIndex(accountId);
 
   // the answer: each asked picture's links as they stand now
   const now = await linksOf(admin, accountId, ids);

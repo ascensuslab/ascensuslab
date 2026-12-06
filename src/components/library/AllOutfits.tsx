@@ -11,8 +11,10 @@
 //     assign goes on with her);
 //   · the toast says what moved, with Undo (each link back where it was; a link the assign made removed).
 // Speed: the pictures and their links are the page's one Library read (useLibraryData); the raw ↔ outfit pairs are ONE
-// batch read for the account (fetchOutfitPairs — the client cache, 5 min; dropped and read again after an assign). Its
-// limits: wardrobeExtractedFrom.ts findOutfitPairs (the newest 2 000 copies, the newest 1 000 generations).
+// batch read for the account (fetchOutfitPairs — the client cache, 5 min; dropped and read again after an assign, and by
+// every wardrobe write). RD1l: no bound (the server's per-account index, wardrobeExtractedFrom.ts buildOutfitIndex); the
+// read also names the pictures that lost their last model link (`unlinked`) — the view shows only the linked ones, the
+// unassigned Studio copies and those (wardrobeAllOutfits.ts isOutfitItem).
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { toast } from "@/components/ui/feedback";
@@ -66,7 +68,7 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
   const items = useMemo(() => lib.data?.items ?? [], [lib.data]);
   const rows = useMemo(() => lib.data?.folders ?? [], [lib.data]);
   const roster = useMemo(() => lib.roster.filter((c) => !!c.id), [lib.roster]);
-  const [pairs, setPairs] = useState<{ v: OutfitPair[]; failed: boolean } | null>(null);
+  const [pairs, setPairs] = useState<{ v: OutfitPair[]; unlinked: ReadonlySet<string>; failed: boolean } | null>(null);
   const [pairsTick, setPairsTick] = useState(0);
   const [tab, setTab] = useState<OutfitStatus>("clean");
   const [filter, setFilter] = useState<OutfitFilter>(NO_FILTER);
@@ -81,14 +83,17 @@ export function useAllOutfits({ lib, phone, active, openId, onOpen }: AllOutfits
     if (!active) return;
     let live = true;
     fetchOutfitPairs()
-      .then((v) => live && setPairs({ v, failed: false }))
-      .catch(() => live && setPairs((p) => ({ v: p?.v ?? [], failed: true })));
+      .then((r) => live && setPairs({ v: r.pairs, unlinked: new Set(r.unlinked.map((x) => x.toLowerCase())), failed: false }))
+      .catch(() => live && setPairs((p) => ({ v: p?.v ?? [], unlinked: p?.unlinked ?? new Set(), failed: true })));
     return () => {
       live = false;
     };
-  }, [active, pairsTick]);
+    // RD1l: read again (the client cache answers unless a wardrobe write dropped it) when the Library's pictures change —
+    // an unlink elsewhere names a newly unlinked picture
+  }, [active, pairsTick, items]);
   const idx = useMemo(() => pairIndexOf(pairs?.v ?? []), [pairs]);
-  const entries = useMemo(() => allOutfitsOf(items, idx), [items, idx]);
+  const unlinked = pairs?.unlinked;
+  const entries = useMemo(() => allOutfitsOf(items, idx, unlinked), [items, idx, unlinked]);
   const counts = useMemo(() => tabCountsOf(entries, filter), [entries, filter]);
   const shown = useMemo(() => tabEntriesOf(entries, tab, filter), [entries, tab, filter]);
   const selecting = sel.size > 0;

@@ -258,7 +258,8 @@ section("G the wiring");
 const strip = (s: string) => s.replace(/\/\/.*$/gm, "");
 const route = src("src/app/api/wardrobe/from-outputs/route.ts");
 check("G the route: the runs, the pictures and the links read for the account only", [
-  /from\("generations"\)\.select\("id, params"\)\.eq\("user_id", user\.id\)/.test(route),
+  // RD1l repin: the generations read also gives image_urls (each output's own stamp — made_from)
+  /from\("generations"\)\.select\("id, params, image_urls"\)\.eq\("user_id", user\.id\)/.test(route),
   /from\("workflow_runs"\)\.select\("id, params, parent_run_id"\)\.eq\("user_id", user\.id\)/.test(route),
   /from\("wardrobe_items"\)\.select\("id, url"\)\.eq\("user_id", user\.id\)\.in\("url", part\)/.test(route),
   /linksOf: \(itemIds\) => linksOf\(admin, user\.id, itemIds\)/.test(route),
@@ -398,16 +399,27 @@ check("I outfitCopyUrlsOf: the account's picture → Save to Library's copy url 
   );
   check("I extractedOutfitsOf: a raw not in anyone's Raw → none", XF.extractedOutfitsOf([{ character: HER, path: "clean" }], cs, links), []);
 }
-function xdeps(o: { raw?: { id: string; url: string } | null; uses?: string[]; runs: { id: string; parent_run_id: string | null; stamp: unknown }[]; gens: Record<string, string[]>; lib: { id: string; url: string; created_at?: string; paths: Record<string, string> }[] }) {
+/** RD1l: a fixture as the outfit index reads it (every copy in `lib`, every output in `gens`: run id → its pictures), and the
+ *  single-picture lookups' deps over it (the index built under `acc`; `reads` counts the index reads) */
+function indexDepsOf(o: { runs: { id: string; parent_run_id: string | null; stamp: unknown }[]; gens: Record<string, string[]>; lib: { id: string; url: string; created_at?: string; made_from?: string | null; paths: Record<string, string> }[]; unlinked?: string[] }, log: string[] = []) {
+  return {
+    copies: async () => (log.push("copies"), o.lib.map(({ id, url, created_at, made_from }) => ({ id, url, created_at: created_at ?? null, ...(made_from !== undefined ? { made_from } : {}) }))),
+    eachOutput: async (visit: (x: { url: string; runId: string | null }) => void) => {
+      log.push("outputs");
+      for (const [runId, urls] of Object.entries(o.gens)) for (const url of urls) visit({ url, runId });
+    },
+    runs: async (xs: readonly string[]) => (log.push(`runs ${xs.length}`), o.runs.filter((r) => xs.includes(r.id))),
+    itemsOfUrls: async (us: readonly string[]) => (log.push(`items ${us.length}`), o.lib.filter((i) => us.includes(i.url)).map(({ id, url }) => ({ id, url }))),
+    itemsOfIds: async (xs: readonly string[]) => (log.push(`ids ${xs.length}`), o.lib.filter((i) => xs.includes(i.id)).map(({ id, url }) => ({ id, url }))),
+    unlinked: async () => o.unlinked ?? [],
+  };
+}
+function xdeps(o: { raw?: { id: string; url: string } | null; runs: { id: string; parent_run_id: string | null; stamp: unknown }[]; gens: Record<string, string[]>; lib: { id: string; url: string; created_at?: string; made_from?: string | null; paths: Record<string, string> }[] }, acc = ME) {
   const calls: string[] = [];
   const deps = {
-    item: async (x: string) => (o.raw && o.raw.id === x ? o.raw : null),
+    item: async (x: string) => (o.raw && o.raw.id === x ? o.raw : (o.lib.find((i) => i.id === x) ?? null)),
     linksOf: async (xs: readonly string[]) => new Map(xs.map((x) => [x, Object.entries(o.lib.find((i) => i.id === x)?.paths ?? {}).map(([character, path]) => ({ character, path }))])),
-    runsUsing: async () => o.uses ?? [],
-    runs: async (xs: readonly string[]) => (calls.push(`runs ${xs.length}`), o.runs.filter((r) => xs.includes(r.id))),
-    childRuns: async (xs: readonly string[]) => o.runs.filter((r) => r.parent_run_id && xs.includes(r.parent_run_id)).map((r) => r.id),
-    outputsOf: async (xs: readonly string[]) => xs.flatMap((x) => o.gens[x] ?? []),
-    itemsOfUrls: async (us: readonly string[]) => o.lib.filter((i) => us.includes(i.url)).map(({ id, url, created_at }) => ({ id, url, created_at })),
+    index: () => (calls.push("index"), XF.buildOutfitIndex(indexDepsOf(o), acc, [acc])),
   };
   return { deps, calls };
 }
@@ -416,10 +428,9 @@ function xdeps(o: { raw?: { id: string; url: string } | null; uses?: string[]; r
   const o1 = `${B}/generations/${ME}/r1/output_0.png`;
   const o2 = `${B}/generations/${ME}/r2/output_0.png`;
   const oPlain = `${B}/generations/${ME}/r3/output_0.png`;
-  const x = xdeps({
+  const fx = {
     raw: { id: id(40), url: RAW },
-    // the uses list the parent batch only; its tries (children) are found by childRuns
-    uses: [id(81), id(83)],
+    // RD1l: the batch's tries (children) found through the index — each output's run, its parent's stamp
     runs: [
       { id: id(81), parent_run_id: null, stamp: stamp(EXTRACT, [P(RAW)]) },
       { id: id(82), parent_run_id: id(81), stamp: null },
@@ -433,18 +444,19 @@ function xdeps(o: { raw?: { id: string; url: string } | null; uses?: string[]; r
       { id: id(97), url: copyOf(o2), created_at: "2026-12-06T11:00:00Z", paths: { [HER]: "clean/beach" } },
       { id: id(98), url: copyOf(oPlain), created_at: "2026-12-06T12:00:00Z", paths: { [HER]: "clean" } },
     ],
-  });
+  };
+  const x = xdeps(fx);
   check(
     "I findExtractedOutfits: the batch's tries' outputs → their copies in her Clean, newest first; the plain try's → not",
-    await XF.findExtractedOutfits(x.deps as never, ME, [ME], id(40)),
+    await XF.findExtractedOutfits(x.deps, id(40)),
     [
       { id: id(97), url: copyOf(o2), character: HER, path: "clean/beach" },
       { id: id(96), url: copyOf(o1), character: HER, path: "clean" },
     ],
   );
-  check("I findExtractedOutfits: not the account's picture → null; no run → []", [await XF.findExtractedOutfits(x.deps as never, ME, [ME], id(39)), await XF.findExtractedOutfits(xdeps({ raw: { id: id(40), url: RAW }, runs: [], gens: {}, lib: [{ id: id(40), url: RAW, paths: { [HER]: "raw/done" } }] }).deps as never, ME, [ME], id(40))], [null, []]);
+  check("I findExtractedOutfits: not the account's picture → null; no run → []", [await XF.findExtractedOutfits(x.deps, id(39)), await XF.findExtractedOutfits(xdeps({ raw: { id: id(40), url: RAW }, runs: [], gens: {}, lib: [{ id: id(40), url: RAW, paths: { [HER]: "raw/done" } }] }).deps, id(40))], [null, []]);
   // another account's ids: the same outputs read under OTHER name other copies (wardrobe/OTHER/…) — never ME's pictures
-  check("I scoped: under another account the copies are that account's urls (none of ME's found)", await XF.findExtractedOutfits(x.deps as never, OTHER, [OTHER], id(40)), []);
+  check("I scoped: under another account the copies are that account's urls (none of ME's found)", await XF.findExtractedOutfits(xdeps(fx, OTHER).deps, id(40)), []);
 }
 {
   // round trip: Save to Library (E's memory) files an output → findExtractedOutfits finds that very row back
@@ -453,7 +465,6 @@ function xdeps(o: { raw?: { id: string; url: string } | null; uses?: string[]; r
   const row = "error" in filed ? null : filed.items[0];
   const x = xdeps({
     raw: { id: id(1), url: rawUrl(1) },
-    uses: [id(88)],
     runs: [{ id: id(88), parent_run_id: null, stamp: stamp(EXTRACT, [P(rawUrl(1))]) }],
     gens: { [id(88)]: [out1] },
     lib: [
@@ -461,7 +472,7 @@ function xdeps(o: { raw?: { id: string; url: string } | null; uses?: string[]; r
       { id: row?.id ?? "", url: row?.url ?? "", created_at: "2026-12-06T10:00:00Z", paths: { [HER]: "clean" } },
     ],
   });
-  check("I round trip: what Save to Library filed (raw moved to Done) is found back from the raw", [m.lib[0].paths[HER], await XF.findExtractedOutfits(x.deps as never, ME, [ME], id(1))], ["raw/done", [{ id: row?.id, url: row?.url, character: HER, path: "clean" }]]);
+  check("I round trip: what Save to Library filed (raw moved to Done) is found back from the raw", [m.lib[0].paths[HER], await XF.findExtractedOutfits(x.deps, id(1))], ["raw/done", [{ id: row?.id, url: row?.url, character: HER, path: "clean" }]]);
 }
 {
   const roster = [{ id: HER, name: "Valentine" }];
@@ -558,13 +569,17 @@ function xdeps(o: { raw?: { id: string; url: string } | null; uses?: string[]; r
   const xr = src("src/app/api/wardrobe/extracted-from/route.ts");
   const reads = xr.match(/\.from\("[a-z_]+"\)/g) ?? [];
   const scoped = xr.match(/\.eq\("user_id", user\.id\)/g) ?? [];
-  check("I the route: every read scoped to the account, the stamp read by @> on params->studio->pictures, bounded, reads only", [
+  // RD1l repin: the route's own read is the picture's (scoped); every other read is the account's index
+  // (wardrobeOutfitIndexServer.ts — every read scoped, paged, no bound); reads only
+  const ix = src("src/lib/wardrobeOutfitIndexServer.ts");
+  check("I the route: its read scoped to the account, the rest through the account's index (every read scoped, no .limit bound but the keyset page), reads only", [
     reads.length,
     scoped.length,
-    /\.filter\("params->studio->pictures", "cs", JSON\.stringify\(\[\{ url \}\]\)\)/.test(xr),
-    /\.limit\(EXTRACTED_RUNS_MAX\)/.test(xr),
+    /const index = \(\) => readOutfitIndex\(admin, user\.id, user\.ownerIds\)/.test(xr),
+    (ix.match(/\.from\("[a-z_]+"\)/g) ?? []).length === (ix.match(/\.eq\("user_id", accountId\)/g) ?? []).length, // the made_from write too
+    (ix.match(/\.limit\(([A-Za-z0-9_]+)\)/g) ?? []).every((l) => l === ".limit(PAGE)" || l === ".limit(200)"),
     /\.(insert|update|upsert|delete)\(/.test(strip(xr)),
-  ], [9, 9, true, true, false]); // RD1j repin: + the reverse mode's generations read (7 → 8); RD1k: + the pairs mode's copies read (8 → 9)
+  ], [1, 1, true, true, true, false]);
   const d2 = src("src/components/library/LibraryDetail.tsx");
   const x2 = src("src/components/library/ExtractedOutfits.tsx");
   const p2 = src("src/components/library/LibraryPage.tsx");
@@ -601,16 +616,17 @@ section("J RD1j: Library → Studio, and a Clean outfit's raw");
   ]);
   check("J rawsOfOutfit: in the Raw (Done too) of the character whose Clean holds the outfit; another's Raw, her Clean → not", XF.rawsOfOutfit([{ character: HER, path: "clean/gym" }], [RAW, rawUrl(41), rawUrl(42)], [{ id: id(40), url: RAW }, { id: id(41), url: rawUrl(41) }, { id: id(42), url: rawUrl(42) }], links), [{ id: id(40), url: RAW, character: HER, path: "raw/done" }]);
   check("J rawsOfOutfit: an outfit in nobody's Clean → none", XF.rawsOfOutfit([{ character: HER, path: "raw" }], [RAW], [{ id: id(40), url: RAW }], links), []);
-  function rdeps(o: { clean: { id: string; url: string; created_at?: string | null } | null; outputs: { url: string; runId: string | null }[]; runs: { id: string; parent_run_id: string | null; stamp: unknown }[]; lib: { id: string; url: string; paths: Record<string, string> }[] }) {
-    const seen: (string | null)[] = [];
+  // RD1l: the reverse lookup reads the account's index (every output, no bound); `seen` = the index reads
+  function rdeps(o: { clean: { id: string; url: string; created_at?: string | null } | null; outputs: { url: string; runId: string | null }[]; runs: { id: string; parent_run_id: string | null; stamp: unknown }[]; lib: { id: string; url: string; made_from?: string | null; paths: Record<string, string> }[] }, acc = ME) {
+    const seen: string[] = [];
+    const gens: Record<string, string[]> = {};
+    for (const x of o.outputs) if (x.runId) gens[x.runId] = [...(gens[x.runId] ?? []), x.url];
     return {
       seen,
       deps: {
         item: async (x: string) => (o.clean && o.clean.id === x ? o.clean : null),
         linksOf: async (xs: readonly string[]) => new Map(xs.map((x) => [x, Object.entries(o.lib.find((i) => i.id === x)?.paths ?? {}).map(([character, path]) => ({ character, path }))])),
-        runs: async (xs: readonly string[]) => o.runs.filter((r) => xs.includes(r.id)),
-        itemsOfUrls: async (us: readonly string[]) => o.lib.filter((i) => us.includes(i.url)).map(({ id, url }) => ({ id, url })),
-        outputsBefore: async (b: string | null) => (seen.push(b), o.outputs),
+        index: () => (seen.push("index"), XF.buildOutfitIndex(indexDepsOf({ runs: o.runs, gens, lib: o.lib }), acc, [acc])),
       },
     };
   }
@@ -626,11 +642,11 @@ section("J RD1j: Library → Studio, and a Clean outfit's raw");
       { id: id(96), url: C1, paths: { [HER]: "clean" } },
     ],
   });
-  check("J findRawOfOutfit: the copy → its output's run (a batch try: the parent's stamp) → the raw in her Raw › Done; generations read before the copy (+1 min)", [await XF.findRawOfOutfit(r.deps, ME, [ME], id(96)), r.seen], [[{ id: id(40), url: RAW, character: HER, path: "raw/done" }], ["2026-12-06T10:01:00.000Z"]]);
+  check("J findRawOfOutfit: the copy → its output's run (a batch try: the parent's stamp) → the raw in her Raw › Done; the index read once (no bound)", [await XF.findRawOfOutfit(r.deps, ME, id(96)), r.seen], [[{ id: id(40), url: RAW, character: HER, path: "raw/done" }], ["index"]]);
   check("J findRawOfOutfit: not the account's → null; not a copy (an upload) → [] without reading the generations; another account → []", [
-    await XF.findRawOfOutfit(r.deps, ME, [ME], id(95)),
-    await (async () => { const u = rdeps({ clean: { id: id(96), url: RAW }, outputs: [], runs: [], lib: [{ id: id(96), url: RAW, paths: { [HER]: "clean" } }] }); return [await XF.findRawOfOutfit(u.deps, ME, [ME], id(96)), u.seen.length]; })(),
-    await XF.findRawOfOutfit(r.deps, OTHER, [OTHER], id(96)),
+    await XF.findRawOfOutfit(r.deps, ME, id(95)),
+    await (async () => { const u = rdeps({ clean: { id: id(96), url: RAW }, outputs: [], runs: [], lib: [{ id: id(96), url: RAW, paths: { [HER]: "clean" } }] }); return [await XF.findRawOfOutfit(u.deps, ME, id(96)), u.seen.length]; })(),
+    await XF.findRawOfOutfit(r.deps, OTHER, id(96)),
   ], [null, [[], 0], []]);
   // round trip: what Save to Library filed (E's memory) → its raw found back from the Clean copy
   const m = memory([stamp(EXTRACT, [P(rawUrl(1))])], [{ id: id(1), url: rawUrl(1), paths: { [HER]: "raw" } }]);
@@ -645,7 +661,7 @@ section("J RD1j: Library → Studio, and a Clean outfit's raw");
       { id: row?.id ?? "", url: row?.url ?? "", paths: { [HER]: "clean" } },
     ],
   });
-  check("J round trip: Save to Library's copy → the raw it was extracted from (now in Done)", await XF.findRawOfOutfit(rt.deps, ME, [ME], row?.id ?? ""), [{ id: id(1), url: rawUrl(1), character: HER, path: "raw/done" }]);
+  check("J round trip: Save to Library's copy → the raw it was extracted from (now in Done)", await XF.findRawOfOutfit(rt.deps, ME, row?.id ?? ""), [{ id: id(1), url: rawUrl(1), character: HER, path: "raw/done" }]);
 
   // the template choice
   const T = (n: number, name: string, prompt: string, updatedAt: string, kind: "image" | "video" | null = "image") => ({ id: id(n), name, prompt, kind, updatedAt, characters: [], engines: [] });
@@ -720,10 +736,10 @@ section("K RD1k: Library › All outfits — the status rule, the batch pairs, A
     k(3, { paths: { [HER]: "raw/done" } }), // Done by its link
     k(4, { paths: { [OTHER]: "raw" } }), // Raw (no outfit)
     k(5, { url: C(5) }), // unassigned Studio copy → Clean
-    k(6), // unassigned upload → Raw
+    k(6), // unassigned upload: in All outfits only as one that lost its last model link (RD1l — `unlinked` below)
     k(7, { kind: "background" }), // a background with no link → not an outfit
     k(8, { kind: "background", paths: { [OTHER]: "clean/gym" } }), // linked → an outfit (Clean)
-    k(9, { kind: "misc", tags: ["Outfit"] }), // tagged outfit → in
+    k(9, { kind: "misc", tags: ["Outfit"] }), // tagged outfit, never linked → OUT (RD1l: general pictures stay in Pictures)
     k(10, { paths: { [HER]: "raw", [OTHER]: "raw/gym" } }), // a raw two models hold, its outfit extracted (pair 5 ↔ 10)
   ];
   const pairs = [{ clean: id(1), raw: id(2) }, { clean: id(5), raw: id(10) }];
@@ -733,14 +749,15 @@ section("K RD1k: Library › All outfits — the status rule, the batch pairs, A
     return `${r.status}${r.unassigned ? "/u" : ""}`;
   };
   check("K the status rule: Clean (a clean link) · Done (raw/done, or an outfit extracted) · Raw; unassigned: a studio copy Clean, else Raw", [1, 2, 3, 4, 5, 6, 8, 9, 10].map(st), ["clean", "done", "done", "raw", "clean/u", "raw/u", "clean", "raw/u", "done"]);
-  const all = A.allOutfitsOf(lib as never, idx);
-  check("K which pictures: every linked one + unassigned outfit-looking ones (kind outfit, a studio copy, an outfit tag); a lone background out; each once", all.map((e) => Number(e.item.id.slice(-2))), [1, 2, 3, 4, 5, 6, 8, 9, 10]);
+  // RD1l repin: id(6) lost its last model link (the server's `unlinked`); id(9) (tagged) and id(7) (a background) were never linked
+  const all = A.allOutfitsOf(lib as never, idx, new Set([id(6)]));
+  check("K which pictures (RD1l): every linked one + unassigned Studio copies + the ones that lost their last link; a never-linked upload / tagged / background out; each once", all.map((e) => Number(e.item.id.slice(-2))), [1, 2, 3, 4, 5, 6, 8, 10]);
   check("K the tab counts, and the filters (a model, several, Unassigned)", [
     A.tabCountsOf(all, A.NO_FILTER),
     A.tabCountsOf(all, { models: new Set([OTHER]), unassigned: false }),
     A.tabEntriesOf(all, "raw", { models: new Set(), unassigned: true }).map((e) => Number(e.item.id.slice(-2))),
     A.tabEntriesOf(all, "done", { models: new Set([HER, OTHER]), unassigned: false }).map((e) => Number(e.item.id.slice(-2))),
-  ], [{ clean: 3, raw: 3, done: 3 }, { clean: 1, raw: 1, done: 1 }, [6, 9], [2, 3, 10]]);
+  ], [{ clean: 3, raw: 2, done: 3 }, { clean: 1, raw: 1, done: 1 }, [6], [2, 3, 10]]);
   check("K isStudioCopyUrl: a Save to Library copy name only", [A.isStudioCopyUrl(C(1)), A.isStudioCopyUrl(rawUrl(1)), A.isStudioCopyUrl(`${C(1)}?w=200`)], [true, false, true]);
 
   // Assign
@@ -787,7 +804,11 @@ section("K RD1k: Library › All outfits — the status rule, the batch pairs, A
   const reads: string[] = [];
   const pdeps = {
     copies: async () => (reads.push("copies"), [{ id: id(61), url: copyOf(o1) }, { id: id(62), url: copyOf(o2) }, { id: id(63), url: rawUrl(63) }]),
-    outputsBefore: async (b: string | null) => (reads.push(`outputs ${b}`), [{ url: o1, runId: id(71) }, { url: o2, runId: id(72) }, { url: o1, runId: id(71) }]),
+    eachOutput: async (visit: (x: { url: string; runId: string | null }) => void) => {
+      reads.push("outputs");
+      for (const x of [{ url: o1, runId: id(71) }, { url: o2, runId: id(72) }, { url: o1, runId: id(71) }]) visit(x);
+    },
+    itemsOfIds: async (xs: readonly string[]) => (reads.push(`ids ${xs.length}`), []),
     runs: async (xs: readonly string[]) => (reads.push(`runs ${xs.length}`), [
       { id: id(71), parent_run_id: id(70), stamp: null },
       { id: id(72), parent_run_id: null, stamp: stamp("Anna at the beach", [P(rawUrl(42))]) },
@@ -795,9 +816,10 @@ section("K RD1k: Library › All outfits — the status rule, the batch pairs, A
     ].filter((r) => xs.includes(r.id))),
     itemsOfUrls: async (us: readonly string[]) => (reads.push(`items ${us.length}`), [{ id: id(41), url: rawUrl(41) }].filter((x) => us.includes(x.url))),
   };
-  check("K findOutfitPairs: every copy → its raw in one pass (a batch try's parent stamp; a plain try → none; not a copy → none); reads bounded: copies + outputs, runs (+ parents), the raws", [await XF.findOutfitPairs(pdeps, ME, [ME]), reads], [
+  // RD1l repin: the batch is the account's index (buildOutfitIndex — no bound); the outputs' scan starts with the copies' read
+  check("K buildOutfitIndex: every copy → its raw in one pass (a batch try's parent stamp; a plain try → none; not a copy → none); reads: outputs + copies at once, runs (+ parents), the raws", [XF.pairsOfIndex(await XF.buildOutfitIndex(pdeps, ME, [ME])), reads], [
     [{ clean: id(61), raw: id(41) }],
-    ["copies", "outputs null", "runs 2", "runs 1", "items 1"],
+    ["outputs", "copies", "runs 2", "runs 1", "items 1"],
   ]);
   check("K copyRunsOf: an output listed twice is hashed and kept once; no run → none", [...XF.copyRunsOf([{ url: o1, runId: id(71) }, { url: o1, runId: id(71).toUpperCase() }, { url: o2, runId: null }], ME, [ME]).entries()], [[copyOf(o1), [id(71)]]]);
 
@@ -846,9 +868,232 @@ section("K RD1k: Library › All outfits — the status rule, the batch pairs, A
     /<select\b|\b(?:window\.)?(?:alert|confirm|prompt)\(/.test(strip(ao)),
     /from-outputs|saveOutputsToLibrary|copy\(/.test(strip(ao)),
     /useAllOutfits\(\{ lib, phone, active: allView, openId: detail\.openId, onOpen: detail\.open \}\)/.test(pg),
-    /searchParams\.get\("pairs"\) === "1"/.test(xr) && /\.limit\(PAIRS_COPIES_MAX\)/.test(xr),
+    /searchParams\.get\("pairs"\) === "1"/.test(xr) && /readOutfitIndex\(admin, user\.id, user\.ownerIds\)/.test(xr) && !/\.limit\(/.test(xr),
   ], [true, true, true, true, false, false, true, true]);
   check("K the URL: /library?folder=all-outfits opens the view; its crumb", [M.readLibraryUrl(new URLSearchParams("folder=all-outfits")).folder, M.pagePathLabels("all-outfits")], ["all-outfits", ["All outfits"]]);
+}
+
+// ── L ──
+section("L RD1l: raw ↔ outfit always found — no bound, made_from first (fallback derived), the cache, the Unassigned rule");
+{
+  const A = await import("@/lib/wardrobeAllOutfits");
+  const IX = await import("@/lib/wardrobeOutfitIndexServer");
+  const PC = await import("@/lib/wardrobePairsCache");
+  type Row = Record<string, unknown>;
+  /** a fake Supabase client over memory tables: the filters the index's reads use, PostgREST's 1 000-row cap, a missing
+   *  made_from column (42703 / PGRST204) on demand; `log` = each request's table */
+  function fakeDb(tables: Record<string, Row[]>, opts: { noMadeFrom?: boolean } = {}) {
+    const log: string[] = [];
+    const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const from = (t: string) => {
+      const st: { filters: ((r: Row) => boolean)[]; order: { col: string; asc: boolean } | null; lim: number; err: { code: string; message: string } | null; update: Row | null } = { filters: [], order: null, lim: Infinity, err: null, update: null };
+      const get = (r: Row, c: string) => (c === "params->workflow->>runId" ? r.run : r[c]);
+      const run = () => {
+        log.push(t);
+        if (st.err) return { data: null, error: st.err };
+        let rows = (tables[t] ?? []).filter((r) => st.filters.every((f) => f(r)));
+        if (st.update) {
+          for (const r of rows) Object.assign(r, st.update);
+          return { data: null, error: null };
+        }
+        if (st.order) {
+          const { col, asc } = st.order;
+          rows = [...rows].sort((a, b) => (String(a[col]) === String(b[col]) ? 0 : (String(a[col]) < String(b[col]) ? -1 : 1) * (asc ? 1 : -1)));
+        }
+        return { data: rows.slice(0, Math.min(st.lim, 1000)).map((r) => ({ ...r })), error: null };
+      };
+      const q: Record<string, unknown> = {
+        select: (c: string) => {
+          if (opts.noMadeFrom && /made_from/.test(c)) st.err = { code: "42703", message: `column ${t}.made_from does not exist` };
+          return q;
+        },
+        update: (v: Row) => {
+          st.update = v;
+          if (opts.noMadeFrom && "made_from" in v) st.err = { code: "PGRST204", message: "Could not find the 'made_from' column of 'wardrobe_items'" };
+          return q;
+        },
+        eq: (c: string, v: unknown) => (st.filters.push((r) => get(r, c) === v), q),
+        not: (c: string) => (st.filters.push((r) => get(r, c) != null), q),
+        like: (c: string, pat: string) => {
+          const re = new RegExp(`^${pat.split("%").map(esc).join(".*")}$`);
+          return st.filters.push((r) => re.test(String(get(r, c)))), q;
+        },
+        gt: (c: string, v: string) => (st.filters.push((r) => String(get(r, c)) > v), q),
+        lt: (c: string, v: string) => (st.filters.push((r) => String(get(r, c)) < v), q),
+        in: (c: string, vs: unknown[]) => (st.filters.push((r) => vs.includes(get(r, c))), q),
+        is: (c: string, v: unknown) => (st.filters.push((r) => (get(r, c) ?? null) === v), q),
+        order: (c: string, o?: { ascending?: boolean }) => ((st.order = { col: c, asc: o?.ascending !== false }), q),
+        limit: (n: number) => ((st.lim = n), q),
+        then: (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) => Promise.resolve(run()).then(res, rej),
+      };
+      return q;
+    };
+    return { admin: { from } as never, log };
+  }
+  const uid = (p: string, n: number) => `${p}-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const gOut = (n: number) => `${B}/generations/${ME}/g${n}/output_0.png`;
+  const copyOf = (u: string) => [...XF.outfitCopyUrlsOf([u], ME, [ME]).keys()][0];
+  const R0 = uid("cccccccc", 1); // the extraction batch (its stamp: rawUrl(1))
+  const R1 = uid("cccccccc", 2); // its try (no stamp of its own) — made the OLDEST generation
+  const R2 = uid("cccccccc", 3); // an extraction (rawUrl(2)) — made a generation that sits on a page's edge (a shared instant)
+  const RP = uid("cccccccc", 4); // a plain try — made all the others
+  // 2 500 generations (> 2 000), newest first one second apart; #998–#1003 share one instant (the page's edge)
+  const N = 2500;
+  const T0 = Date.parse("2026-12-06T12:00:00Z");
+  const gens: Row[] = Array.from({ length: N }, (_, i) => {
+    const at = new Date(T0 - (i >= 998 && i <= 1003 ? 998 : i) * 1000).toISOString();
+    return { id: uid("dddddddd", i), user_id: ME, created_at: at, image_urls: [gOut(i)], run: i === N - 1 ? R1 : i === 1001 ? R2 : RP };
+  });
+  gens.push({ id: uid("dddddddd", 9999), user_id: OTHER, created_at: new Date(T0).toISOString(), image_urls: [gOut(9999)], run: R0 }); // another account's
+  // 2 100 copies (> 2 000): the copies of generations #0–#2098, + the oldest's (#2499); their ids in the scan's order
+  const copyIds = new Map<number, string>();
+  const items: Row[] = [];
+  for (const i of [...Array.from({ length: 2099 }, (_, k) => k), N - 1]) {
+    copyIds.set(i, uid("eeeeeeee", i));
+    items.push({ id: uid("eeeeeeee", i), user_id: ME, url: copyOf(gOut(i)), created_at: new Date(T0 + i).toISOString(), made_from: null });
+  }
+  items.push({ id: id(1), user_id: ME, url: rawUrl(1), created_at: null, made_from: null }, { id: id(2), user_id: ME, url: rawUrl(2), created_at: null, made_from: null });
+  const runs: Row[] = [
+    { id: R0, user_id: ME, parent_run_id: null, stamp: stamp(EXTRACT, [P(rawUrl(1))]) },
+    { id: R1, user_id: ME, parent_run_id: R0, stamp: null },
+    { id: R2, user_id: ME, parent_run_id: null, stamp: stamp(EXTRACT, [P(rawUrl(2))]) },
+    { id: RP, user_id: ME, parent_run_id: null, stamp: stamp("Anna at the beach", [P(rawUrl(1))]) },
+  ];
+  const db = fakeDb({ generations: gens, wardrobe_items: items, workflow_runs: runs, trash_items: [] });
+  const idx = await XF.buildOutfitIndex(IX.outfitIndexDeps(db.admin, ME), ME, [ME]);
+  const sortP = (xs: { clean: string; raw: string }[]) => [...xs].sort((a, b) => (a.clean < b.clean ? -1 : 1));
+  check("L no bound: 2 500 generations and 2 100 copies — the OLDEST generation's copy still finds its raw (a batch try → its parent's stamp), and the one on a page's shared instant", sortP(XF.pairsOfIndex(idx)), sortP([
+    { clean: copyIds.get(1001)!, raw: id(2) },
+    { clean: copyIds.get(N - 1)!, raw: id(1) },
+  ]));
+  check("L …paged by keyset: 3 copies pages, 3 generations pages + 2 shared-instant reads; every output read once (none skipped, none twice)", [
+    db.log.filter((t) => t === "wardrobe_items").length - 1, // − the raws' read by url (no made_from → no read by id)
+    db.log.filter((t) => t === "generations").length,
+    await (async () => { let n = 0; await IX.outfitIndexDeps(db.admin, ME).eachOutput(() => n++); return n; })(),
+  ], [3, 5, N]);
+  // the single-picture lookups read the SAME index
+  const links = new Map<string, { character: string; path: string }[]>([[copyIds.get(N - 1)!, [{ character: HER, path: "clean" }]], [id(1), [{ character: HER, path: "raw/done" }]]]);
+  const look = {
+    item: async (x: string) => (items.find((r) => r.id === x) as { id: string; url: string } | undefined) ?? null,
+    linksOf: async (xs: readonly string[]) => new Map(xs.map((x) => [x, links.get(x) ?? []])),
+    index: async () => idx,
+  };
+  check("L the single lookups share the index: the oldest outfit → its raw; the raw → that outfit", [
+    await XF.findRawOfOutfit(look, ME, copyIds.get(N - 1)!),
+    (await XF.findExtractedOutfits(look, id(1)))?.map((o) => o.id),
+  ], [[{ id: id(1), url: rawUrl(1), character: HER, path: "raw/done" }], [copyIds.get(N - 1)!]]);
+
+  // made_from read first; absent → the derived fallback
+  const mk = (madeFrom: string | null | undefined) => {
+    const lib: { id: string; url: string; made_from?: string | null; paths: Record<string, string> }[] = [
+      { id: id(61), url: copyOf(gOut(1)), paths: {}, ...(madeFrom !== undefined ? { made_from: madeFrom } : {}) },
+      { id: id(1), url: rawUrl(1), paths: {} },
+      { id: id(3), url: rawUrl(3), paths: {} },
+    ];
+    return indexDepsOf({ runs: [{ id: R2, parent_run_id: null, stamp: stamp(EXTRACT, [P(rawUrl(1))]) }], gens: { [R2]: [gOut(1)] }, lib });
+  };
+  const by = async (d: ReturnType<typeof mk>) => (await XF.buildOutfitIndex(d, ME, [ME])).pairs.map((p) => [Number(p.clean.slice(-2)), Number(p.raw.slice(-2)), p.by]);
+  check("L made_from read FIRST (it names rawUrl(3) — the derived chain would say rawUrl(1)); null or no column → the derived pair", [
+    await by(mk(id(3))),
+    await by(mk(null)),
+    await by(mk(undefined)),
+    await by(mk(uid("ffffffff", 1))), // a made_from that is no picture of the account's → the fallback
+  ], [[[61, 3, "made_from"]], [[61, 1, "derived"]], [[61, 1, "derived"]], [[61, 1, "derived"]]]);
+  check("L every copy stored → the answer never waits for the outputs' scan", await Promise.race([
+    XF.buildOutfitIndex({ ...mk(id(3)), eachOutput: () => new Promise<void>(() => {}) }, ME, [ME]).then((x) => x.pairs.length),
+    new Promise((r) => setTimeout(() => r("waited"), 500)),
+  ]), 1);
+  const dbNo = fakeDb({ generations: gens.slice(0, 5), wardrobe_items: items.slice(0, 3).map((r) => ({ ...r })), workflow_runs: runs, trash_items: [] }, { noMadeFrom: true });
+  check("L the column missing: the copies read again without it (made_from undefined → derived); the made_from write → \"missing\", nothing written", [
+    (await IX.outfitIndexDeps(dbNo.admin, ME).copies()).map((c) => "made_from" in c),
+    await IX.writeMadeFrom(dbNo.admin, ME, [{ id: uid("eeeeeeee", 0), madeFrom: id(1) }]),
+  ], [[false, false, false], "missing"]);
+  const wi: Row[] = [
+    { id: id(61), user_id: ME, made_from: null },
+    { id: id(62), user_id: ME, made_from: id(9) },
+    { id: id(63), user_id: OTHER, made_from: null },
+  ];
+  const dbW = fakeDb({ wardrobe_items: wi });
+  check("L writeMadeFrom: only where null (a set link never moves), only the account's rows", [await IX.writeMadeFrom(dbW.admin, ME, [{ id: id(61), madeFrom: id(1) }, { id: id(62), madeFrom: id(1) }, { id: id(63), madeFrom: id(1) }]), wi.map((r) => r.made_from)], [3, [id(1), id(9), null]]);
+
+  // Save to Library writes made_from (per output: the output's own extraction)
+  check("L madeFromOf: each copy → the first of its output's extraction pictures that is a Library picture; a plain try / the copy itself → none", FO.madeFromOf(
+    [{ copyId: id(50), output: out1 }, { copyId: id(51), output: gOut(1) }, { copyId: id(52), output: gOut(2) }, { copyId: id(50), output: out1 }],
+    new Map<string, unknown>([[out1, stamp(EXTRACT, [P(rawUrl(9)), P(rawUrl(1))])], [gOut(1), stamp("Anna at the beach", [P(rawUrl(1))])], [gOut(2), stamp(EXTRACT, [P(rawUrl(52))])]]),
+    [{ id: id(1), url: rawUrl(1) }, { id: id(52), url: rawUrl(52) }],
+  ), [{ id: id(50), madeFrom: id(1) }]);
+  {
+    const m = memory([], [{ id: id(1), url: rawUrl(1), paths: { [HER]: "raw" } }]);
+    const made: { id: string; madeFrom: string }[][] = [];
+    const deps = { ...m.deps, stampsOf: undefined, stampsByOutput: async () => new Map<string, unknown>([[out1, stamp(EXTRACT, [P(rawUrl(1))])]]), madeFrom: async (rows: readonly { id: string; madeFrom: string }[]) => void made.push([...rows]) };
+    const r = await FO.fileOutputsToLibrary(deps as never, ME, [ME], { urls: [out1], characterId: HER, path: "clean" });
+    const failing = { ...deps, madeFrom: async () => Promise.reject(new Error("no column")) };
+    const r2 = await FO.fileOutputsToLibrary(failing as never, ME, [ME], { urls: [out1], characterId: HER, path: "clean" });
+    check("L Save to Library: made_from written for the filed copy (its raw), the raw still moves to Done; a failing write never fails the save", [made, "error" in r ? r : r.rawDone.moved.length, "error" in r2 ? "failed" : "saved"], [[[{ id: id(50), madeFrom: id(1) }]], 1, "saved"]);
+  }
+
+  // the unlinked: the Trash's link rows (an unlink, a deleted character), the account's only
+  const trash: Row[] = [
+    { id: uid("abababab", 1), user_id: ME, kind: "library_links", tables: [{ t: "wardrobe_character_items", rows: [{ item_id: id(6).toUpperCase() }, { item_id: id(7) }] }] },
+    { id: uid("abababab", 2), user_id: ME, kind: "character", tables: [{ t: "characters", rows: [{ id: HER }] }, { t: "wardrobe_character_items", rows: [{ item_id: id(8) }] }] },
+    { id: uid("abababab", 3), user_id: ME, kind: "library_picture", tables: [{ t: "wardrobe_items", rows: [{ id: id(9) }] }] },
+    { id: uid("abababab", 4), user_id: OTHER, kind: "library_links", tables: [{ t: "wardrobe_character_items", rows: [{ item_id: id(10) }] }] },
+  ];
+  check("L unlinked: the pictures an unlink (or a deleted character) took a link from — the account's Trash rows only; a deleted picture's row → not", (await IX.outfitIndexDeps(fakeDb({ trash_items: trash }).admin, ME).unlinked!()).sort(), [id(6), id(7), id(8)]);
+  check("L unlinked: the Trash table missing → none", await IX.outfitIndexDeps({ from: () => ({ select: () => ({ eq: () => ({ in: () => ({ order: () => ({ limit: async () => ({ data: null, error: { code: "42P01", message: "relation does not exist" } }) }) }) }) }) }) } as never, ME).unlinked!(), []);
+
+  // the Unassigned rule (Adam: the Raw tab showed 372 general pictures — headphones, product shots — as Unassigned)
+  const it = (n: number, o: Partial<{ url: string; kind: string; tags: string[]; characters: string[]; paths: Record<string, string> }> = {}) => ({ id: id(n), url: rawUrl(n), kind: "outfit", tags: [], characters: [], paths: {}, ...o }) as unknown as import("@/lib/wardrobe").WardrobeItem;
+  const unl = new Set([id(6)]);
+  check("L the rule: linked (raw* / clean*) → in; an unassigned Studio copy → in; one that lost its last link → in; a general picture (kind outfit, a clothing tag, a product shot) → OUT", [
+    A.isOutfitItem(it(1, { characters: [HER], paths: { [HER]: "raw/gym" } }), unl),
+    A.isOutfitItem(it(2, { url: copyOf(gOut(2)) }), unl),
+    A.isOutfitItem(it(6), unl),
+    A.isOutfitItem(it(6, { tags: ["clothing"] })),
+    A.isOutfitItem(it(7, { tags: ["outfit", "clothing"] }), unl),
+    A.isOutfitItem(it(8, { kind: "misc" }), unl),
+  ], [true, true, true, false, false, false]);
+  check("L the view: general pictures out, the unlinked one Unassigned in Raw, the Studio copy Unassigned in Clean", A.allOutfitsOf([it(1, { characters: [HER], paths: { [HER]: "raw" } }), it(2, { url: copyOf(gOut(2)) }), it(6), it(7, { tags: ["outfit"] }), it(8, { kind: "misc" })], A.pairIndexOf([]), unl).map((e) => [Number(e.item.id.slice(-2)), e.status, e.unassigned]), [[1, "raw", false], [2, "clean", true], [6, "raw", true]]);
+
+  // the server's per-account cache
+  {
+    let t = 1000;
+    const now = () => t;
+    let builds = 0;
+    const build = () => new Promise<number>((r) => setTimeout(() => r(++builds), 5));
+    const acc = uid("12121212", 1);
+    const [a, b] = await Promise.all([PC.cachedOutfitIndex(acc, build, now), PC.cachedOutfitIndex(acc, build, now)]);
+    const c = await PC.cachedOutfitIndex(acc.toUpperCase(), build, now);
+    PC.dropOutfitIndex(acc);
+    const d = await PC.cachedOutfitIndex(acc, build, now);
+    t += PC.OUTFIT_INDEX_TTL_MS;
+    const e = await PC.cachedOutfitIndex(acc, build, now);
+    // a build in flight when a drop comes is answered, never kept
+    const inflight = PC.cachedOutfitIndex(acc + "x", build, now);
+    PC.dropOutfitIndex(acc + "x");
+    const f = await inflight;
+    const g = await PC.cachedOutfitIndex(acc + "x", build, now);
+    check("L the cache: two reads share one build; kept (any case of the id); dropped → built again; the TTL → built again; a build in flight at a drop is not kept", [a, b, c, d, e, f, g], [1, 1, 1, 2, 3, 4, 5]);
+  }
+
+  // the wiring
+  const lk = src("src/lib/wardrobeLinks.ts");
+  const fo = src("src/app/api/wardrobe/from-outputs/route.ts");
+  const ao = src("src/components/library/AllOutfits.tsx");
+  const sql = src("supabase/phase-rd1l-wardrobe-made-from.sql");
+  const bf = src("scripts/wardrobe-made-from-backfill.mts");
+  const pk = src("package.json");
+  const wcl = lk.slice(lk.indexOf("export async function writeCharacterLinks"), lk.indexOf("// ── her folders"));
+  check("L the wiring: every link write drops the index (before and after); Save to Library writes made_from and drops it; All outfits passes the unlinked; the SQL file (header, idempotent, set null, index); the backfill dry-run by default, its npm script", [
+    (wcl.match(/dropOutfitIndex\(accountId\)/g) ?? []).length,
+    /madeFrom: async \(rows\) => \{\s*await writeMadeFrom\(admin, user\.id, rows\);/.test(fo) && /dropOutfitIndex\(user\.id\)/.test(fo),
+    /allOutfitsOf\(items, idx, unlinked\)/.test(ao) && /unlinked: new Set\(r\.unlinked/.test(ao),
+    /FOR DANIEL TO REVIEW AND RUN/.test(sql) && /^begin;$/m.test(sql) && /^commit;$/m.test(sql),
+    /add column if not exists made_from uuid null;/.test(sql) && /references public\.wardrobe_items\(id\) on delete set null/.test(sql) && /if not exists \(\s*select 1 from pg_constraint/.test(sql),
+    /create index if not exists wardrobe_items_made_from_idx on public\.wardrobe_items \(made_from\) where made_from is not null;/.test(sql),
+    /const apply = args\.includes\("--apply"\);/.test(bf) && /if \(!apply\) \{\s*console\.log\(`DRY/.test(bf) && /S\.writeMadeFrom\(admin, acc, rows\)/.test(bf),
+    /"made-from:backfill": "tsx scripts\/wardrobe-made-from-backfill\.mts"/.test(pk),
+  ], [2, true, true, true, true, true, true, true]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

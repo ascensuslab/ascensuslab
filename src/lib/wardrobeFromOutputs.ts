@@ -112,6 +112,11 @@ export type FromOutputsDeps = {
   itemsOfUrls?(urls: readonly string[]): Promise<{ id: string; url: string }[]>;
   /** RD1: these pictures' links as they stand (item id → { character, path }[]) */
   linksOf?(itemIds: readonly string[]): Promise<ReadonlyMap<string, readonly { character: string; path: string }[]>>;
+  /** RD1l: each output's run stamp (params.studio as stored — its own, else its batch parent's), output url → stamp; when
+   *  given it is read INSTEAD of stampsOf (the same reads, kept per output) */
+  stampsByOutput?(urls: readonly string[]): Promise<ReadonlyMap<string, unknown>>;
+  /** RD1l: made_from written on the filed copies (only where still null; nothing while the column is missing) */
+  madeFrom?(rows: readonly { id: string; madeFrom: string }[]): Promise<void>;
 };
 
 /** the engines whose tries never offer Save to Library (StudioPlay isOutfitTry) — studio/characterSwap.ts CAROUSEL_ENGINE,
@@ -121,6 +126,28 @@ const NOT_EXTRACTION_ENGINES: ReadonlySet<string> = new Set(["custom:carousel", 
 /** RD1: one raw photo moved to her Raw's Done folder — the picture and the path it had (Undo puts it back there).
  *  RD1k: `character` = whose Done it moved to (the global rule moves it for every model holding it in Raw). */
 export type RawDoneMove = { id: string; from: string; character?: string };
+
+/** RD1l: Save to Library's made_from for each filed copy — the output's run stamp's extraction pictures (extractionRefsOf),
+ *  the first that is one of the account's Library pictures (`items`, by url), never the copy itself. Pure. */
+export function madeFromOf(
+  filed: readonly { copyId: string; output: string }[],
+  stampOfOutput: ReadonlyMap<string, unknown>,
+  items: readonly { id: string; url: string }[],
+): { id: string; madeFrom: string }[] {
+  const byUrl = new Map<string, string>();
+  for (const it of items) if (!byUrl.has(it.url)) byUrl.set(it.url, it.id.toLowerCase());
+  const out: { id: string; madeFrom: string }[] = [];
+  const done = new Set<string>();
+  for (const f of filed) {
+    const id = f.copyId.toLowerCase();
+    if (done.has(id)) continue;
+    const raw = extractionRefsOf([stampOfOutput.get(f.output)]).map((u) => byUrl.get(u)).find((x) => x && x !== id);
+    if (!raw) continue;
+    done.add(id);
+    out.push({ id, madeFrom: raw });
+  }
+  return out;
+}
 
 /** RD1: the reference pictures of the OUTFIT EXTRACTION tries among these run stamps (params.studio as stored): a plain
  *  picture try, as the Studio offers Save to Library on (no tool / step page, no Carousel, no Character swap video), that
@@ -274,7 +301,13 @@ export async function fileOutputsToLibrary(deps: FromOutputsDeps, accountId: str
   const linked = await deps.link(ids, character.id, body.path);
   if ("notFound" in linked) return { error: linked.notFound, status: 404 };
   const links = new Map(linked.items.map((l) => [l.id.toLowerCase(), l]));
-  const moved = await moveRawsToDone(deps, await rawRead, new Set(ids.map((x) => x.toLowerCase())));
+  const found = await rawRead;
+  const moved = await moveRawsToDone(deps, found, new Set(ids.map((x) => x.toLowerCase())));
+  // RD1l: the stored link — each copy's made_from = the raw its output was extracted from (never throws: a warning)
+  if (deps.madeFrom && found?.byOutput) {
+    const rows = madeFromOf(pics.map((p, i) => ({ copyId: filed[i].id, output: p.url })), found.byOutput, found.items);
+    if (rows.length) await deps.madeFrom(rows).catch((e: unknown) => console.warn("[from-outputs] made_from skipped:", e instanceof Error ? e.message : String(e)));
+  }
   return {
     items: filed.map((it) => {
       const l = links.get(it.id.toLowerCase());
@@ -312,14 +345,15 @@ async function insertAll(deps: FromOutputsDeps, rows: { url: string; width: numb
 async function rawDoneCandidates(
   deps: FromOutputsDeps,
   urls: readonly string[],
-): Promise<{ items: { id: string; url: string }[]; links: ReadonlyMap<string, readonly { character: string; path: string }[]> } | null> {
-  if (!deps.stampsOf || !deps.itemsOfUrls || !deps.linksOf) return null;
+): Promise<{ items: { id: string; url: string }[]; links: ReadonlyMap<string, readonly { character: string; path: string }[]>; byOutput?: ReadonlyMap<string, unknown> } | null> {
+  if (!(deps.stampsOf || deps.stampsByOutput) || !deps.itemsOfUrls || !deps.linksOf) return null;
   try {
-    const refs = extractionRefsOf(await deps.stampsOf(urls));
+    const byOutput = deps.stampsByOutput ? await deps.stampsByOutput(urls) : undefined;
+    const refs = extractionRefsOf(byOutput ? [...byOutput.values()] : await deps.stampsOf!(urls));
     if (!refs.length) return null;
     const items = await deps.itemsOfUrls(refs);
     if (!items.length) return null;
-    return { items, links: await deps.linksOf(items.map((it) => it.id)) };
+    return { items, links: await deps.linksOf(items.map((it) => it.id)), byOutput };
   } catch (e) {
     console.warn("[from-outputs] raw → done skipped:", e instanceof Error ? e.message : String(e));
     return null;

@@ -1,18 +1,20 @@
 // RD1k (2026-12-06, Adam: "one place with the outfits of ALL models, Clean / Raw / Done, and assign them to a model"):
 // Library › All outfits — the rules, PURE (no next/*, no database, no fetch), shared by the page and the golden.
 //
-// Which pictures are outfits (docs/LIBRARY.md "All outfits"):
-//   · every picture LINKED to a model (a wardrobe_character_items row — its path is raw*, clean*: the DB check), and
-//   · an UNASSIGNED picture (no link) that looks like an outfit: its kind is "outfit" (Pictures › Clothing — uploads and
-//     Save to Library copies land there), or its url is a Save to Library copy (…/outfit/studio-<16 hex>.<ext>), or one of
-//     its tags is "outfit" / "clothing". A background or a prop with no link stays out.
+// Which pictures are outfits (docs/LIBRARY.md "All outfits") — RD1l (2026-12-06, Adam: the Raw tab showed 372 general
+// Library pictures — headphones, product shots — as "Unassigned"), ONLY:
+//   · every picture LINKED to a model (a wardrobe_character_items row — its path is raw*, clean*: the DB check);
+//   · an unassigned Save to Library copy (…/outfit/studio-<16 hex>.<ext>: an extracted outfit not given to a model yet);
+//   · a picture that LOST its last model link (no link now, and an unlink once took one from it: the Trash's link rows,
+//     the server's `unlinked` — wardrobeOutfitIndexServer.ts).
+//   A general Library picture (kind outfit, a clothing tag, an upload never linked) stays in Pictures only.
 // A picture's status (one tab each, each file once):
 //   · Clean — any link of it sits at clean* (a model's Clean or a folder under it);
 //   · Done  — else, a link sits at raw/done, OR an outfit was extracted from it (it is the raw of a derived pair);
 //   · Raw   — else.
 //   Unassigned: a Save to Library copy is Clean, anything else Raw.
-// The raw ↔ outfit pairs are DERIVED (wardrobeExtractedFrom.ts findOutfitPairs — one batch read for the account), never
-// stored: no new table or column.
+// The raw ↔ outfit pairs: one batch read for the account (the server's outfit index, wardrobeExtractedFrom.ts
+// buildOutfitIndex — no bound; RD1l: wardrobe_items.made_from read first once the column is there, the derived chain else).
 //
 // Assign to <model> (assignPlanOf — the writes, and what each (picture, model) link was before, for Undo):
 //   · a Clean picture → her `cleanPath` ("clean", or a folder under it); its raw(s), found through the pairs, follow to
@@ -43,15 +45,19 @@ const lc = (s: string) => s.toLowerCase();
 const STUDIO_COPY_RE = /\/outfit\/studio-[0-9a-f]{16}\.[a-z0-9]{2,5}$/i;
 /** the url is a Save to Library copy (any account's shape: …/outfit/studio-<16 hex>.<ext>). Pure. */
 export const isStudioCopyUrl = (url: string): boolean => STUDIO_COPY_RE.test(url.split(/[?#]/)[0]);
-const OUTFIT_TAGS: ReadonlySet<string> = new Set(["outfit", "clothing", "clothes"]);
 
 /** a picture's links (each model once; a link read without a path → "raw") */
 export const linksAt = (it: Linked): LinkAt[] => (it.characters ?? []).map((c) => ({ character: c, path: it.paths?.[c] ?? "raw" }));
 
-/** The picture belongs in All outfits (see the header). Pure. */
-export function isOutfitItem(it: Judged): boolean {
+/** the pictures an unlink took a link from (ids, lowercased) — the server's `unlinked` */
+export type Unlinked = ReadonlySet<string>;
+const NONE: Unlinked = new Set();
+
+/** The picture belongs in All outfits (see the header): linked to a model, or an unassigned Studio copy, or one that lost
+ *  its last model link (`unlinked`). Pure. */
+export function isOutfitItem(it: Judged, unlinked: Unlinked = NONE): boolean {
   if ((it.characters ?? []).length) return true;
-  return it.kind === "outfit" || isStudioCopyUrl(it.url) || (it.tags ?? []).some((t) => OUTFIT_TAGS.has(lc(t)));
+  return isStudioCopyUrl(it.url) || unlinked.has(lc(it.id));
 }
 
 /** the pairs indexed both ways (ids lowercased) */
@@ -83,12 +89,12 @@ export function outfitStatusOf(it: Judged, idx: PairIndex): { status: OutfitStat
 export type OutfitEntry<T extends Judged = WardrobeItem> = { item: T; status: OutfitStatus; unassigned: boolean; models: string[] };
 
 /** The view's pictures, each once, in the Library's order, with its status and the models that have it. Pure. */
-export function allOutfitsOf<T extends Judged>(items: readonly T[], idx: PairIndex): OutfitEntry<T>[] {
+export function allOutfitsOf<T extends Judged>(items: readonly T[], idx: PairIndex, unlinked: Unlinked = NONE): OutfitEntry<T>[] {
   const seen = new Set<string>();
   const out: OutfitEntry<T>[] = [];
   for (const it of items) {
     const id = lc(it.id);
-    if (seen.has(id) || !isOutfitItem(it)) continue;
+    if (seen.has(id) || !isOutfitItem(it, unlinked)) continue;
     seen.add(id);
     out.push({ item: it, ...outfitStatusOf(it, idx), models: [...(it.characters ?? [])] });
   }

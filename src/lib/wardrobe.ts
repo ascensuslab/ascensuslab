@@ -480,18 +480,24 @@ export async function restoreLinkPaths(characterId: string, moves: readonly { id
   return out;
 }
 
-/** RD1k: the client cache key of the account's outfit ↔ raw pairs (NOT under "wardrobe:": a link write does not change a
- *  pair; Library › All outfits drops it after an assign, and it is read again after OUTFIT_PAIRS_TTL_MS) */
-export const OUTFIT_PAIRS_KEY = "library:outfit-pairs";
+/** RD1k: the client cache key of the account's outfit ↔ raw pairs. RD1l: UNDER "wardrobe:" — the answer now also names the
+ *  unlinked pictures, so every wardrobe write (a link, an unlink, Save to Library) drops it (the server's own index is
+ *  dropped by the same writes, so the read again is the fresh one); else read again after OUTFIT_PAIRS_TTL_MS. */
+export const OUTFIT_PAIRS_KEY = "wardrobe:outfit-pairs";
 export const OUTFIT_PAIRS_TTL_MS = 5 * 60_000;
-/** RD1k: every outfit ↔ raw pair of the account (GET /api/wardrobe/extracted-from?pairs=1 — one batch read), cached. */
-export async function fetchOutfitPairs(): Promise<{ clean: string; raw: string }[]> {
+/** RD1k: every outfit ↔ raw pair of the account (GET /api/wardrobe/extracted-from?pairs=1 — one batch read), cached.
+ *  RD1l: no bound (the server's index), and `unlinked` — the pictures an unlink took a link from (the Trash's link rows). */
+export type OutfitPairsRead = { pairs: { clean: string; raw: string }[]; unlinked: string[] };
+export async function fetchOutfitPairs(): Promise<OutfitPairsRead> {
   const d = await cachedFetch(
     OUTFIT_PAIRS_KEY,
-    async () => (await call<{ pairs?: { clean: string; raw: string }[] }>("GET", "/api/wardrobe/extracted-from?pairs=1")).pairs ?? [],
+    async (): Promise<OutfitPairsRead> => {
+      const r = await call<Partial<OutfitPairsRead>>("GET", "/api/wardrobe/extracted-from?pairs=1");
+      return { pairs: r.pairs ?? [], unlinked: r.unlinked ?? [] };
+    },
     { ttlMs: OUTFIT_PAIRS_TTL_MS },
   );
-  return d.slice();
+  return { pairs: d.pairs.slice(), unlinked: d.unlinked.slice() };
 }
 
 /** SV5: the Studio's Save to Library — the account's own outputs COPIED into the Library (kind outfit, "outfits"; the
