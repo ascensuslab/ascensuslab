@@ -10,18 +10,21 @@
 //            history, unrounded like the CRM's sortReels), e its engagement ratio (engagementOf: the CRM's, on the raw
 //            counts — a library's likes ÷ views, as the CRM's sortReels), E the median of the list's (> 0);
 //            no multiplier → last, newest first. A list where no row has one ranks by views per hour since posting.
+//   trending_now (TH-AC2, 2026-12-06 — the CRM's « Trending now », 1a9361b) the trending score worn by the reel's age
+//            (libraryViral.trendingNowScore: score ÷ (1 + age ÷ 14 d)², age from stats.posted_at, else
+//            agency_created_at); no multiplier → last, newest first; no multiplier anywhere → views per hour, as trending.
 //   views / likes  high → low, unknown last, newest breaking ties
 // Pure; `npm run trending:library-viral-golden`.
 
-import { median, trendingScore } from "@/lib/trending/libraryViral";
+import { median, trendingNowScore, trendingScore } from "@/lib/trending/libraryViral";
 
 import type { TrendingListSort } from "@/lib/trending/types";
 
 export type ListSort = TrendingListSort;
-export const LIST_SORTS: readonly ListSort[] = ["newest", "trending", "views", "likes"];
+export const LIST_SORTS: readonly ListSort[] = ["newest", "trending", "trending_now", "views", "likes"];
 /** a query's `sort` (anything else → none: the list's newest order, as before TO1) */
 export const listSortParam = (v: string | null | undefined): ListSort | undefined =>
-  v === "newest" || v === "trending" || v === "views" || v === "likes" ? v : undefined;
+  v === "newest" || v === "trending" || v === "trending_now" || v === "views" || v === "likes" ? v : undefined;
 
 /** what the order reads of a row (stored.ts reads `id, agency_created_at, stats:raw->stats`) */
 export type OrderRow = { id: string; agency_created_at: string | null; stats?: unknown };
@@ -32,6 +35,13 @@ const statsOf = (r: OrderRow): Stats => (r.stats && typeof r.stats === "object" 
 const timeOf = (r: OrderRow): number => {
   const t = r.agency_created_at ? Date.parse(r.agency_created_at) : NaN;
   return Number.isFinite(t) ? t : 0;
+};
+
+/** when the reel went up (ms): stats.posted_at, else agency_created_at (sampleOfRow's rule); NaN = unknown */
+const postedOf = (r: OrderRow): number => {
+  const p = statsOf(r).posted_at;
+  const t = typeof p === "string" ? Date.parse(p) : NaN;
+  return Number.isFinite(t) ? t : r.agency_created_at ? Date.parse(r.agency_created_at) : NaN;
 };
 
 /** the CRM's engagementRatio (lib/trend-engagement.ts) on the raw counts — (likes + comments + shares + saves) ÷ views;
@@ -59,7 +69,7 @@ export function orderIds(
   const newest = (a: OrderRow, b: OrderRow) => timeOf(b) - timeOf(a) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   if (sort === "newest") return [...rows].sort(newest).map((r) => r.id);
   const value = new Map<string, number | null>();
-  if (sort === "trending") {
+  if (sort === "trending" || sort === "trending_now") {
     const mOf = (r: OrderRow): number | null => num(statsOf(r).viral_multiplier) ?? opts.multipliers?.get(r.id) ?? null;
     const ms = new Map(rows.map((r) => [r.id, mOf(r)]));
     const eng = (r: OrderRow) => engagementOf(statsOf(r), opts.engagement ?? "all");
@@ -67,7 +77,11 @@ export function orderIds(
       const E = median(rows.map(eng).filter((e): e is number => e !== null && e > 0));
       for (const r of rows) {
         const m = ms.get(r.id) ?? null;
-        value.set(r.id, m === null ? null : trendingScore(m, eng(r), E));
+        if (m === null) value.set(r.id, null);
+        else {
+          const score = trendingScore(m, eng(r), E);
+          value.set(r.id, sort === "trending_now" ? trendingNowScore(score, postedOf(r), now) : score);
+        }
       }
     } else {
       // no multiplier anywhere yet: views per hour since posting (the page's `velocity` fallback)

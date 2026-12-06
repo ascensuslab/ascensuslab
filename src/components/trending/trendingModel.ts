@@ -18,7 +18,7 @@ import type { AccountType, AccountTypeProfile, TrendingCopy, TrendingItem, Trend
 import type { LbItem, LbRow } from "@/components/lightbox/lightboxModel";
 import { SAVED_COPY, entryMedia, pictureRef, type SavedEntryFile } from "@/lib/saved/model";
 import { HUB_NO_CONNECTION, isHubNoConnection } from "@/lib/trending/hubCalls";
-import { trendingScore } from "@/lib/trending/libraryViral";
+import { trendingNowScore, trendingScore } from "@/lib/trending/libraryViral";
 
 // ── copy ──
 export const TR_COPY = {
@@ -121,6 +121,11 @@ export const TR_COPY = {
   sortTrending: "Trending",
   /** the Trending sort's hint (TB3 — Adam: short, one line); the same while it falls back to views per hour */
   sortTrendingTip: "Hottest reels first",
+  /** TH-AC2 (2026-12-06 — the CRM's words): a library's and All content's Sort — « Trending now » first, then Trending
+   *  named « Trending (all time) » (the Trending tab keeps « Trending ») */
+  sortTrendingNow: "Trending now",
+  sortTrendingAll: "Trending (all time)",
+  sortTrendingNowTip: "Hottest reels right now",
   /** All content's extra sort (TH-AC1) — the oldest posted first */
   sortOldest: "Oldest",
   // Followed profiles › Profiles ∣ All content (TH-AC1)
@@ -778,20 +783,27 @@ export const STATUS_ORDER: readonly TrStatus[] = ["todo", "done", "all"];
  *  list's median — high to low; while no loaded reel carries a multiplier, views per hour since posting (sortRows'
  *  `velocity`). TB3 removed Underperforming (TU1) and Best engagement: an old `sort=underperforming|engagement` reads
  *  as Trending. */
-export type TrSort = "newest" | "trending" | "views" | "likes";
+export type TrSort = "newest" | "trending" | "trending_now" | "views" | "likes";
+/** the Trending tab's Sort (no « Trending now » — TH-AC2 is a library's and All content's) */
 export const SORT_ORDER: readonly TrSort[] = ["newest", "trending", "views", "likes"];
 export const SORT_WORD: Record<TrSort, string> = {
   newest: TR_COPY.sortNewest,
   trending: TR_COPY.sortTrending,
+  trending_now: TR_COPY.sortTrendingNow,
   views: TR_COPY.sortViews,
   likes: TR_COPY.sortLikes,
 };
+/** TH-AC2 (2026-12-06 — Adam, the CRM's 1a9361b): a library's Sort — « Trending now » (the Trending score worn by the
+ *  reel's age, `sort=trending_now`) first, then « Trending (all time) » (the value `trending`, still the default), then
+ *  Newest · Most views · Most likes */
+export const LIB_SORT_ORDER: readonly TrSort[] = ["trending_now", "trending", "newest", "views", "likes"];
+export const LIB_SORT_WORD: Record<TrSort, string> = { ...SORT_WORD, trending: TR_COPY.sortTrendingAll };
 /** TB4 (2026-12-05 — Adam): Trending is the default Sort (the feed and a library) — never in the URL; Newest is
  *  `sort=newest`. An absent `sort` (in the URL or in the filters) = this default. */
 export const DEFAULT_SORT: TrSort = "trending";
 /** the URL's `sort`: the removed sorts (TB3) fall back to Trending; anything else unknown → none (the default, Trending) */
 export const sortParam = (v: string | null): TrSort | null =>
-  v === "newest" || v === "trending" || v === "views" || v === "likes" ? v : v === "underperforming" || v === "engagement" ? "trending" : null;
+  v === "newest" || v === "trending" || v === "trending_now" || v === "views" || v === "likes" ? v : v === "underperforming" || v === "engagement" ? "trending" : null;
 
 /** the posted-date window: Past day · Past week · Past month · All time (the default — never in the URL; `window=day|week|month`) */
 export type TrWindow = "day" | "week" | "month" | "all";
@@ -842,7 +854,7 @@ export type TypeFilters = { country: string | null; model: string | null; q: str
  *  one grid (GET /api/trending/profiles/feed). `network` / `country` are the tab's own (shared with Profiles); the rest
  *  is a library's bar. `sort`: absent = the kind's default (Reels: Trending, as a library — TB4; Posts: Newest) */
 export type ContentKind = "reels" | "posts";
-/** the route's sorts (lib/trending/feed.ts FeedSort): the Lab's four + Oldest */
+/** the route's sorts (lib/trending/feed.ts FeedSort): a library's five (TH-AC2: Trending now first) + Oldest */
 export type ContentSort = TrSort | "oldest";
 export type ContentFilters = { network: Platform | null; country: string | null; kind: ContentKind; status: TrStatus; character: string | null; sort?: ContentSort; win?: TrWindow };
 
@@ -895,7 +907,8 @@ export function readTrUrl(sp: URLSearchParams, lastCharacter: string | null = nu
     tags,
     character,
     addedBy: added && added !== "all" ? added : null,
-    ...(sort ? { sort } : {}),
+    // TH-AC2: the Trending tab has no « Trending now » — read as Trending (not written back)
+    ...(sort && sort !== "trending_now" ? { sort } : sort ? { sort: "trending" as const } : {}),
     ...(win ? { win } : {}),
   };
   const kind = sp.get("kind");
@@ -983,12 +996,13 @@ export function libSearch(p: { handle: string; network?: string }, f: LibFilters
 }
 
 // ── Followed profiles › All content (TH-AC1) ──
-/** the sorts each kind offers, in the Lab's order + Oldest (posts carry no views or multiplier — the route's FEED_SORTS) */
+/** the sorts each kind offers, in a library's order (TH-AC2: Trending now first) + Oldest (posts carry no views or
+ *  multiplier — the route's FEED_SORTS) */
 export const CONTENT_SORTS: Readonly<Record<ContentKind, readonly ContentSort[]>> = {
-  reels: ["newest", "trending", "views", "likes", "oldest"],
+  reels: ["trending_now", "trending", "newest", "views", "likes", "oldest"],
   posts: ["newest", "likes", "oldest"],
 };
-export const CONTENT_SORT_WORD: Record<ContentSort, string> = { ...SORT_WORD, oldest: TR_COPY.sortOldest };
+export const CONTENT_SORT_WORD: Record<ContentSort, string> = { ...LIB_SORT_WORD, oldest: TR_COPY.sortOldest };
 /** a kind's default Sort: Reels = Trending (a library's, TB4), Posts = Newest (no Trending there) */
 export const contentDefaultSort = (k: ContentKind): ContentSort => (k === "posts" ? "newest" : DEFAULT_SORT);
 /** the Sort that applies: the one asked when the kind offers it, else the kind's default */
@@ -1176,14 +1190,17 @@ export function medianEngagement(rows: readonly Pick<ReelRow, "stats" | "views">
   return xs.length % 2 ? xs[h] : (xs[h - 1] + xs[h]) / 2;
 }
 /** the Trending sort's score (TB3) — one rule with the server's order (lib/trending/libraryViral.ts) */
-export { trendingScore };
+export { trendingNowScore, trendingScore };
 /** the number a Sort ranks by (null = not known — such rows go last, newest first among them) */
 const sortValue = (r: ReelRow, s: TrSort, o: SortOpts): number | null => {
   const st = rowStats(r);
-  if (s === "trending") {
+  if (s === "trending" || s === "trending_now") {
     if (o.velocity) return velocityOf(r, o.now);
     const m = multiplierOfRow(r);
-    return m === null ? null : trendingScore(m, engagementOfRow(r), o.median);
+    if (m === null) return null;
+    const score = trendingScore(m, engagementOfRow(r), o.median);
+    // TH-AC2: « Trending now » = that score worn by the reel's age (posted, else added — postedAtOf; the server's rule)
+    return s === "trending_now" ? trendingNowScore(score, Date.parse(postedAtOf(r)), o.now ?? Date.now()) : score;
   }
   return s === "views" ? (st?.views ?? null) : s === "likes" ? (st?.likes ?? null) : null;
 };
@@ -1207,7 +1224,7 @@ const sortedBy = (list: ReelRow[], sort: TrSort | undefined, all: readonly ReelR
   // TO1: the server ordered the whole list (lib/trending/order.ts) — its order stands
   if (presorted) return list;
   const s = sort ?? DEFAULT_SORT;
-  return list.sort(sortRows(s, s === "trending" ? { velocity: trendingFallback(all), median: medianEngagement(list) } : {}));
+  return list.sort(sortRows(s, s === "trending" || s === "trending_now" ? { velocity: trendingFallback(all), median: medianEngagement(list) } : {}));
 };
 
 /** what the filters leave, in the Sort's order (Trending by default — TB4) */

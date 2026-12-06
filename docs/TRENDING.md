@@ -892,7 +892,8 @@ page by page. Server side (`src/lib/trending/feed.ts`, pure; the route `src/app/
 reads it.
 - **`GET /api/trending/profiles/feed`** (session auth, as the per-profile routes) `?country` (2 letters | `all`, default all)
   `&network` (`instagram` | `tiktok` | `all`, default all) `&kind` (`reels` | `posts`, default reels) `&sort` (reels:
-  `trending` | `newest` | `views` | `likes` | `oldest`; posts: `newest` | `likes` | `oldest`; default newest) `&cursor`
+  `trending_now` | `trending` | `newest` | `views` | `likes` | `oldest`; posts: `newest` | `likes` | `oldest`; default
+  newest) `&cursor`
   `&limit` (1–100, default 48; out of range clamped). A value that is present but not offered → 400; the agency source
   (no store) → 503; the store's failures as the libraries'.
 - **Answer** `{ items, next_cursor, total, sorted, profiles, source }`. Each item = the per-profile reels / posts routes' item
@@ -923,3 +924,22 @@ reads it.
   server. ». No highlights; Select / Download / Recreate as a library.
 - Golden: `npm run trending:feed-golden` (the query, the selection, the order across profiles with their own multipliers,
   collab reels, the cursor, the page out, the mock's composition; the UI's URL, sort names, page merge, chip → library).
+
+## « Trending now » (TH-AC2, 2026-12-06)
+Adam: the CRM's sort (pathlight `1a9361b`, `lib/trends-profiles-browse.ts`), in a library (Reels / Posts) and in All
+content (Reels). The Trending tab's Sort is unchanged (Newest · Trending · Most views · Most likes).
+- **Score** = the Trending score worn by the reel's age: `trendingNowScore(score, postedAt, now) = score ÷ (1 + age ÷ 14 d)²`,
+  age = max(0, now − posted) in days (a date to come = 0; an unknown date reads as 0 ms, as the CRM), posted =
+  `stats.posted_at`, else the day it was added; `score` = `trendingScore` (m × clamp(√(e ÷ E), 0.7, 1.3)). Wear: ×1.15 at
+  1 day, ×4 at 14 days, ×10 at 30 days, ×730 at a year — a 3-day 3x passes a 1-year 200x. No multiplier → last, newest
+  first; no multiplier anywhere in the list → views per hour since posting, as Trending. One function,
+  `src/lib/trending/libraryViral.ts` (`TRENDING_NOW_SCALE_DAYS`, `TRENDING_NOW_POWER`), used by the server's order
+  (`order.ts orderIds`, sort `trending_now`) and the page's (`trendingModel.ts sortRows`, when the source did not order).
+- **Wire**: `?sort=trending_now` on `/api/trending/profiles/[handle]/reels` and `/posts` (posts as `trending`: the
+  carousels carry no library multiplier, so the views-per-hour fallback or a multiplier the mirror sent) and on the feed
+  route for Reels (Posts → 400, as `trending`). The answer's `sorted: "trending_now"`; the page keeps that order.
+- **Menus** (a library's SortDrop / SortChips with `lib`, All content's): « Trending now » first, then « Trending (all
+  time) » (the value `trending`, still the default — never written in the URL), Newest, Most views, Most likes (+ Oldest in
+  All content). `?sort=trending_now` on the Trending tab reads as Trending. Hint « Hottest reels right now ».
+- Golden: `trending:library-viral-golden` (the score, the server order) and `trending:feed-golden` (the route, the order
+  across profiles, the menus, the URL, the client = the server). `docs/changes/2026-12-06-th-ac2-trending-now.md`.

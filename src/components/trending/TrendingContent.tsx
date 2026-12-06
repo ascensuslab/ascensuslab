@@ -71,10 +71,10 @@ const kindOpts = (kind: ContentKind, total: number | null): SegOpt[] => [
   { key: "reels", label: TR_COPY.reels, count: kind === "reels" ? total : null },
   { key: "posts", label: TR_COPY.posts, count: kind === "posts" ? total : null },
 ];
-const sortTipOf = (k: ContentSort): string | undefined => (k === "trending" ? TR_COPY.sortTrendingTip : undefined);
+const sortTipOf = (k: ContentSort): string | undefined => (k === "trending" ? TR_COPY.sortTrendingTip : k === "trending_now" ? TR_COPY.sortTrendingNowTip : undefined);
 
-/** All content's Sort: the kind's list (Reels: Newest · Trending · Most views · Most likes · Oldest; Posts: Newest · Most
- *  likes · Oldest); on = anything but the kind's default */
+/** All content's Sort: the kind's list (Reels: Trending now · Trending (all time) · Newest · Most views · Most likes ·
+ *  Oldest — TH-AC2; Posts: Newest · Most likes · Oldest); on = anything but the kind's default */
 function ContentSortDrop({ kind, value, onPick }: { kind: ContentKind; value: ContentSort; onPick: (s: ContentSort) => void }) {
   return (
     <Drop label={CONTENT_SORT_WORD[value]} chosen={value !== contentDefaultSort(kind)} title={sortTipOf(value) ?? TR_COPY.sortTip} control="sort">

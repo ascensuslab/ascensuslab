@@ -10,8 +10,10 @@
 //   ↗ / ↘    the multiplier of each reel is its profile's library multiplier (libraryViral.ts, over that profile's
 //            WHOLE history, own + shared) — the same number the per-profile library shows. It rides in
 //            `stats.viral_multiplier` (rounded to 0.1), as on the per-profile routes.
-//   sorts    reels: trending | newest | views | likes | oldest · posts: newest | likes | oldest. Trending = order.ts
-//            orderIds (the multiplier × the engagement nudge, E = the median of THIS list), newest breaking ties.
+//   sorts    reels: trending_now | trending | newest | views | likes | oldest · posts: newest | likes | oldest (posts
+//            refuse trending / trending_now: no multiplier). Trending = order.ts orderIds (the multiplier × the
+//            engagement nudge, E = the median of THIS list), newest breaking ties; trending_now (TH-AC2) = that score
+//            worn by the reel's age (libraryViral.trendingNowScore).
 //   cursor   "f1." + base64url [offset, kind, sort] — another kind / sort's cursor reads as the first page.
 // Pure (no I/O): `npm run trending:feed-golden`.
 
@@ -21,13 +23,13 @@ import { TRENDING_MAX_LIMIT, type TrendingItem, type TrendingProfile, type Trend
 
 export type FeedKind = "reels" | "posts";
 export type FeedNetwork = "instagram" | "tiktok" | "all";
-export type FeedSort = "trending" | "newest" | "views" | "likes" | "oldest";
+export type FeedSort = "trending_now" | "trending" | "newest" | "views" | "likes" | "oldest";
 
 export const FEED_KINDS: readonly FeedKind[] = ["reels", "posts"];
 export const FEED_NETWORKS: readonly FeedNetwork[] = ["instagram", "tiktok", "all"];
 /** the sorts each kind offers (posts carry no views / multiplier) */
 export const FEED_SORTS: Readonly<Record<FeedKind, readonly FeedSort[]>> = {
-  reels: ["trending", "newest", "views", "likes", "oldest"],
+  reels: ["trending_now", "trending", "newest", "views", "likes", "oldest"],
   posts: ["newest", "likes", "oldest"],
 };
 export const FEED_DEFAULT_SORT: FeedSort = "newest";

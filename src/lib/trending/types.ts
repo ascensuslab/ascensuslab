@@ -227,8 +227,9 @@ export type TrendingQuery = {
   limit?: number;
 };
 
-/** TO1: a list's server-side order (lib/trending/order.ts) */
-export type TrendingListSort = "newest" | "trending" | "views" | "likes";
+/** TO1: a list's server-side order (lib/trending/order.ts); `trending_now` (TH-AC2) = a library's / All content's
+ *  « Trending now » (the Trending tab's list query does not offer it — shape.ts) */
+export type TrendingListSort = "newest" | "trending" | "trending_now" | "views" | "likes";
 
 /** Who answered a list: the agency's API, or the stand-in built from the user's own storage. */
 export type TrendingSourceKind = "agency" | "mock";

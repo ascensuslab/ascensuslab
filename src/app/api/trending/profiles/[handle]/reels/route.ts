@@ -8,7 +8,7 @@ import { listSortParam } from "@/lib/trending/order";
 import { TRENDING_MAX_LIMIT, type TrendingProfileReelsAnswer } from "@/lib/trending/types";
 
 // Trending · one followed profile's reels, newest first.
-//   GET ?network&cursor&limit&sort (TO1: newest | trending | views | likes — the whole library's order) → { profile: { handle, network, country }, items, next_cursor, total, source }
+//   GET ?network&cursor&limit&sort (TO1: newest | trending | views | likes; TH-AC2: trending_now — the whole library's order) → { profile: { handle, network, country }, items, next_cursor, total, source }
 // The handle is validated ([A-Za-z0-9._-]{1,64}, a leading @ dropped) and encoded on the wire; only network (a handle can
 // be on Instagram AND TikTok), cursor and limit (1–100) are passed on. Not followed → 404. Session auth; the agency's
 // failures as in ../../../route.ts.

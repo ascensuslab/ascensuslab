@@ -4,8 +4,8 @@
 // OLD (a page of the 50 newest never held them), pages that only append, the offset cursor; the collab reels a profile
 // shares with another (store.ts sharedItemIds). Offline, pure.                                    npm run trending:library-viral-golden   (exit 0 = all passed)
 import type { TrendingItem } from "@/lib/trending/types";
-import { currentBaseline, libraryMultipliers, libraryMultipliersRaw, median, needsCurrent, sampleOfItem, sampleOfRow, trendingScore, withLibraryViral, type ReelSample } from "@/lib/trending/libraryViral";
-import { decodeOffset, encodeOffset, engagementOf, orderIds, type OrderRow } from "@/lib/trending/order";
+import { currentBaseline, libraryMultipliers, libraryMultipliersRaw, median, needsCurrent, sampleOfItem, sampleOfRow, trendingNowScore, trendingScore, withLibraryViral, type ReelSample } from "@/lib/trending/libraryViral";
+import { decodeOffset, encodeOffset, engagementOf, listSortParam, orderIds, type OrderRow } from "@/lib/trending/order";
 import { SHARED_ITEMS_KEY, sharedItemIds, withShared } from "@/lib/trending/store";
 
 let fail = 0;
@@ -114,6 +114,29 @@ eq("a 154x reel with 3 likes ranks under a 117x one with a usual rate (the CRM's
   { id: "u2", agency_created_at: at(5), stats: { views: 1000, likes: 12 } },
 ], "trending", { multipliers: new Map([["lowEng", 154], ["usual", 117], ["u2", 1]]), engagement: "likes" }), ["usual", "lowEng", "u2"]);
 eq("offset cursor round trip / another sort's cursor = first page", [decodeOffset(encodeOffset(50, "trending"), "trending"), decodeOffset(encodeOffset(50, "trending"), "views"), decodeOffset("k1.xyz", "trending")], [50, null, null]);
+
+// ── TH-AC2 (2026-12-06 — the CRM's « Trending now », 1a9361b): the Trending score worn by the reel's age ──
+eq("trendingNowScore — age 0 = the score; a date to come = age 0; 14 days → ÷ 4; 1 day → ÷ (1 + 1/14)²; 30 days → ÷ (1 + 30/14)²", [
+  trendingNowScore(12, NOW, NOW), trendingNowScore(12, NOW + 3 * DAY, NOW), trendingNowScore(12, NOW - 14 * DAY, NOW),
+  trendingNowScore(12, NOW - DAY, NOW) === 12 / (1 + 1 / 14) ** 2, trendingNowScore(12, NOW - 30 * DAY, NOW) === 12 / (1 + 30 / 14) ** 2,
+], [12, 12, 3, true, true]);
+eq("trendingNowScore — an unknown date (NaN) reads as 0 ms (the CRM's `|| 0`): worn to almost nothing, never NaN", [Number.isFinite(trendingNowScore(12, NaN, NOW)), trendingNowScore(12, NaN, NOW) < 1e-4], [true, true]);
+const nowRows: OrderRow[] = [
+  { id: "old200", agency_created_at: at(1), stats: { posted_at: at(365) } },
+  { id: "young3", agency_created_at: at(3), stats: { posted_at: at(3) } },
+  { id: "fresh05", agency_created_at: at(1), stats: { posted_at: at(1) } },
+  { id: "twoWeeks3", agency_created_at: at(14), stats: {} },
+  { id: "noneNew", agency_created_at: at(0.5), stats: {} },
+  { id: "noneOld", agency_created_at: at(20), stats: {} },
+];
+const nowMult = new Map<string, number | null>([["old200", 200], ["young3", 3], ["fresh05", 0.5], ["twoWeeks3", 3], ["noneNew", null], ["noneOld", null]]);
+eq("orderIds trending_now: a 3-day 3x passes a 1-year 200x (≈ 0.27); yesterday's 0.5x (≈ 0.44) stays under a 2-week 3x (0.75); no multiplier last, newest first", orderIds(nowRows, "trending_now", { multipliers: nowMult, now: NOW, engagement: "likes" }), [
+  "young3", "twoWeeks3", "fresh05", "old200", "noneNew", "noneOld",
+]);
+eq("…the same rows by trending (all time): the 200x first, the two 3x newest-added first", orderIds(nowRows, "trending", { multipliers: nowMult, now: NOW, engagement: "likes" }), ["old200", "young3", "twoWeeks3", "fresh05", "noneNew", "noneOld"]);
+eq("orderIds trending_now: the age reads stats.posted_at before agency_created_at (old200 was added yesterday, posted a year ago)", orderIds(nowRows.slice(0, 2), "trending_now", { multipliers: nowMult, now: NOW }), ["young3", "old200"]);
+eq("orderIds trending_now: no multiplier anywhere → views per hour, as trending", orderIds([{ id: "slow", agency_created_at: at(10), stats: { views: 1000, posted_at: at(10) } }, { id: "fast", agency_created_at: at(1), stats: { views: 500, posted_at: at(1) } }], "trending_now", { now: NOW }), ["fast", "slow"]);
+eq("the query's sort: trending_now read; its cursor is its own", [listSortParam("trending_now"), listSortParam("trending"), listSortParam("Trending_now"), decodeOffset(encodeOffset(50, "trending_now"), "trending_now"), decodeOffset(encodeOffset(50, "trending_now"), "trending")], ["trending_now", "trending", undefined, 50, null]);
 
 // ── TO1: a collab reel shared by two followed profiles ──
 eq("sharedItemIds — none / listed", [sharedItemIds({}), sharedItemIds({ [SHARED_ITEMS_KEY]: ["a", 3, "b"] })], [[], ["a", "b"]]);

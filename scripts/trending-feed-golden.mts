@@ -52,7 +52,9 @@ eq("posts: no trending / views sort", ["error" in qOf({ kind: "posts", sort: "tr
   true,
   { network: "all", kind: "posts", sort: "likes", limit: 48 },
 ]);
-eq("reels: every sort offered", ["trending", "newest", "views", "likes", "oldest"].map((s) => ("query" in feedQueryOf(sp({ sort: s })) ? s : "x")), ["trending", "newest", "views", "likes", "oldest"]);
+// repinned 2026-12-06 (TH-AC2): « Trending now » (trending_now) joins the reels' sorts, first
+eq("reels: every sort offered", ["trending_now", "trending", "newest", "views", "likes", "oldest"].map((s) => ("query" in feedQueryOf(sp({ sort: s })) ? s : "x")), ["trending_now", "trending", "newest", "views", "likes", "oldest"]);
+eq("TH-AC2 posts refuse trending_now (no multiplier — as trending)", ["error" in qOf({ kind: "posts", sort: "trending_now" }), qOf({ sort: "TRENDING_NOW" })], [true, { network: "all", kind: "reels", sort: "trending_now", limit: 48 }]);
 eq("limit clamped 1–100, junk → 48", [qOf({ limit: "0" }), qOf({ limit: "500" }), qOf({ limit: "abc" }), qOf({ limit: "12.7" })].map((q) => ("limit" in q ? q.limit : null)), [1, 100, 48, 12]);
 eq("a cursor that is not printable ASCII is dropped", ["cursor" in (qOf({ cursor: "f1.abc" }) as object), "cursor" in (qOf({ cursor: "a b" }) as object)], [true, false]);
 eq("network + kind case-insensitive", qOf({ network: "TikTok", kind: "Posts", sort: "OLDEST" }), { network: "tiktok", kind: "posts", sort: "oldest", limit: 48 });
@@ -105,6 +107,23 @@ eq("oldest: the reverse date order", planFeed(refs, [...ana, ...bea], "reels", "
 const posts = planFeed(refs, [...ana, ...bea], "posts", "likes", { now: NOW });
 eq("posts: no multipliers; likes high → low", [posts.mult, posts.ids[0]], [null, "instagram:bea:0"]);
 eq("every row kept once, owned by its profile", [plan.ids.length, new Set(plan.ids).size, plan.owner.get("instagram:bea:3")], [14, 14, "instagram:bea"]);
+
+// TH-AC2 (2026-12-06 — the CRM's « Trending now »): the Trending score worn by the reel's age, across profiles. cy: a
+// reel posted 200 days ago at ×60 among 1 000-view reels — first by trending (all time), far down by trending now
+const cy: FeedRow[] = [
+  ...reels("cy", "instagram", [1000, 1000, 1000, 1000, 1000, 1000, 1000]),
+  { id: "instagram:cy:old", agency_created_at: at(1), network: "instagram", profile_handle: "cy", stats: { views: 60000, likes: 6000, posted_at: at(200) } },
+];
+const refs3 = [...refs, { handle: "cy", network: "instagram" }];
+const allTime = planFeed(refs3, [...ana, ...bea, ...cy], "reels", "trending", { now: NOW });
+const nowPlan = planFeed(refs3, [...ana, ...bea, ...cy], "reels", "trending_now", { now: NOW });
+eq("TH-AC2 trending (all time): the 200-day ×60 first, then ana's ×5, bea's ×2", allTime.ids.slice(0, 3), ["instagram:cy:old", "instagram:ana:0", "instagram:bea:0"]);
+eq("TH-AC2 trending now: ana's ×5 and bea's ×2 (2 days) first; the 200-day ×60 (÷ (1 + 200/14)² ≈ 0.26) below the usual reels", [nowPlan.ids.slice(0, 2), nowPlan.ids.indexOf("instagram:cy:old") > nowPlan.ids.indexOf("instagram:ana:1"), nowPlan.ids.length], [
+  ["instagram:ana:0", "instagram:bea:0"],
+  true,
+  22,
+]);
+eq("TH-AC2 the same multipliers in both (only the order changes)", [...nowPlan.mult!].every(([k, v]) => allTime.mult!.get(k) === v), true);
 
 // a row of a non-selected profile, a same handle on another network, a duplicate → dropped / once
 const stray: FeedRow[] = [
@@ -272,6 +291,36 @@ eq("mock: posts empty", (await composeFeed(fake, { ...mq, kind: "posts" }, { now
     "profile=ana&network=instagram&character=all",
   ]);
   eq("UI the phone's badge: All content's filters off their defaults", [M.filterBadge("content", { ...c0, content: c0.content }), M.filterBadge("content", { ...c0, content: { ...f, character: null } }), M.filterBadge("content", { ...c0, content: { ...c0.content, sort: "trending" } })], [0, 6, 0]);
+  // TH-AC2: « Trending now » first in both menus, then « Trending (all time) » (still the default value `trending`)
+  eq("UI TH-AC2 the menus: a library's and All content's Reels — Trending now, Trending (all time), …; Posts unchanged; the Trending tab keeps its four", [
+    M.LIB_SORT_ORDER.map((k) => M.LIB_SORT_WORD[k]), M.CONTENT_SORTS.reels.map((k) => M.CONTENT_SORT_WORD[k]), M.CONTENT_SORTS.posts, M.SORT_ORDER.map((k) => M.SORT_WORD[k]), M.DEFAULT_SORT, M.contentDefaultSort("reels"),
+  ], [
+    ["Trending now", "Trending (all time)", "Newest", "Most views", "Most likes"],
+    ["Trending now", "Trending (all time)", "Newest", "Most views", "Most likes", "Oldest"],
+    ["newest", "likes", "oldest"],
+    ["Newest", "Trending", "Most views", "Most likes"],
+    "trending", "trending",
+  ]);
+  eq("UI TH-AC2 the URL: sort=trending_now read and written (library, All content); the Trending tab reads it as Trending; Posts → Newest; the chip carries it", [
+    rd("profile=ana&sort=trending_now").lib.sort, rd("view=content&sort=trending_now").content.sort, rd("sort=trending_now").tr.sort, rd("view=content&kind=posts&sort=trending_now").content.sort,
+    M.libSearch({ handle: "ana" }, { kind: "reels", status: "all", character: null, sort: "trending_now" }), M.contentSearch({ ...c0.content, sort: "trending_now" }),
+    M.contentFeedSearch({ ...c0.content, sort: "trending_now" }), M.contentSortOf("posts", "trending_now"), M.libraryFromContent(chip, { ...c0.content, sort: "trending_now", character: null }),
+  ], [
+    "trending_now", "trending_now", "trending", undefined,
+    "profile=ana&character=all&sort=trending_now", "view=content&character=all&sort=trending_now",
+    "country=all&network=all&kind=reels&sort=trending_now", "newest", "profile=ana&network=instagram&character=all&sort=trending_now",
+  ]);
+  eq("UI TH-AC2 trendingNowScore is the server's (age 0, a date to come, 14 days → ÷ 4)", [M.trendingNowScore(8, NOW, NOW), M.trendingNowScore(8, NOW + DAY, NOW), M.trendingNowScore(8, NOW - 14 * DAY, NOW)], [8, 8, 2]);
+  // the client's own order (an unsorted source) = the server's: each row with its rounded multiplier and an equal rate (no nudge)
+  const crow = (r: FeedRow) =>
+    ({ item: { ...item(r.id, r.profile_handle ?? "", null), created_at: r.agency_created_at }, stats: { ...(r.stats as object), engagement_rate: 0.1, viral_multiplier: roundViral(nowPlan.mult!.get(r.id) ?? null) } }) as unknown as Parameters<typeof M.libRows>[0][number];
+  const crows = [...ana, ...bea, ...cy].map(crow);
+  const lf = { kind: "reels", status: "all", character: null } as const;
+  eq("UI TH-AC2 an unsorted list sorted here by trending_now = the server's top; by trending = the server's top", [
+    M.libRows(crows, { ...lf, sort: "trending_now" }, null).slice(0, 3).map((r) => r.item.id), nowPlan.ids.slice(0, 3),
+    M.libRows(crows, { ...lf, sort: "trending" }, null).slice(0, 3).map((r) => r.item.id), allTime.ids.slice(0, 3),
+  ], [nowPlan.ids.slice(0, 3), nowPlan.ids.slice(0, 3), allTime.ids.slice(0, 3), allTime.ids.slice(0, 3)]);
+  eq("UI TH-AC2 the server's trending_now order stands (presorted: never re-sorted)", M.contentRows([...crows].reverse(), { ...c0.content, sort: "trending_now" }, null, true).map((r) => r.item.id)[0], "instagram:cy:old");
   eq("UI tiles: Oldest leads with the date as Newest", [M.tileSortOf("oldest"), M.tileSortOf("views")], ["newest", "views"]);
   const row = (id: string, d: number) => ({ item: { ...item(id, "ana", { posted_at: at(d) }), created_at: at(d) }, stats: { posted_at: at(d) } }) as unknown as Parameters<typeof M.contentRows>[0][number];
   const rs = [row("n1", 1), row("n3", 3), row("n2", 2)];

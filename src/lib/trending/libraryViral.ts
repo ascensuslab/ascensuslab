@@ -109,6 +109,19 @@ export function trendingScore(m: number, e: number | null | undefined, E: number
   return m * Math.min(1.3, Math.max(0.7, Math.sqrt(e / E)));
 }
 
+/** TH-AC2 (2026-12-06 — Adam): the « Trending now » sort's wear — the age scale (days) and its power (the CRM's
+ *  TRENDING_NOW_SCALE_DAYS / TRENDING_NOW_POWER, lib/trends-profiles-browse.ts) */
+export const TRENDING_NOW_SCALE_DAYS = 14;
+export const TRENDING_NOW_POWER = 2;
+/** TH-AC2: « Trending now » = the Trending score (trendingScore) worn by the reel's age: score ÷ (1 + age ÷ 14 d)² —
+ *  ×1.15 at 1 day, ×4 at 14 days, ×10 at 30 days, ×730 at a year. `postedAt` (ms) = the posting date, else the day it
+ *  was added; a date to come counts as age 0; an unknown date (NaN) reads as 0 ms, as the CRM's reelTime (`|| 0`). */
+export function trendingNowScore(score: number, postedAt: number, now: number): number {
+  const t = Number.isFinite(postedAt) ? postedAt : 0;
+  const ageDays = Math.max(0, (now - t) / 86_400_000);
+  return score / (1 + ageDays / TRENDING_NOW_SCALE_DAYS) ** TRENDING_NOW_POWER;
+}
+
 /** whether this reel's own multiplier still needs the current baseline (fewer than 4 mature reels before it in
  *  `history`) — the caller then reads the profile's latest reels once */
 export function needsCurrent(r: ReelSample, history: readonly ReelSample[], now: number = Date.now()): boolean {

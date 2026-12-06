@@ -13,6 +13,8 @@ import {
   PLATFORM_PATH,
   regionFlag,
   DEFAULT_SORT,
+  LIB_SORT_ORDER,
+  LIB_SORT_WORD,
   SORT_ORDER,
   SORT_WORD,
   TR_COPY,
@@ -217,21 +219,25 @@ export function Chips({ opts, on, onPick, filled = false, data }: { opts: readon
   );
 }
 
-/** a Sort's own tooltip: Trending's one short line (TB3 — the same while it falls back to views per hour); the others none */
-const sortTipOf = (k: TrSort): string | undefined => (k === "trending" ? TR_COPY.sortTrendingTip : undefined);
+/** a Sort's own tooltip: Trending's one short line (TB3 — the same while it falls back to views per hour), Trending
+ *  now's (TH-AC2); the others none */
+const sortTipOf = (k: TrSort): string | undefined => (k === "trending" ? TR_COPY.sortTrendingTip : k === "trending_now" ? TR_COPY.sortTrendingNowTip : undefined);
 
 /** the Sort dropdown (Newest · Trending · Most views · Most likes — the agency CRM's numbers; a reel
- *  without the number goes last); on = anything but the default (Trending — TB4) */
-export function SortDrop({ value, onPick }: { value: TrSort; onPick: (s: TrSort) => void }) {
+ *  without the number goes last); on = anything but the default (Trending — TB4). `lib` (TH-AC2): a library's —
+ *  Trending now · Trending (all time) · Newest · Most views · Most likes */
+export function SortDrop({ value, lib, onPick }: { value: TrSort; lib?: boolean; onPick: (s: TrSort) => void }) {
+  const order = lib ? LIB_SORT_ORDER : SORT_ORDER;
+  const word = lib ? LIB_SORT_WORD : SORT_WORD;
   return (
-    <Drop label={SORT_WORD[value]} chosen={value !== DEFAULT_SORT} title={sortTipOf(value) ?? TR_COPY.sortTip} control="sort">
+    <Drop label={word[value]} chosen={value !== DEFAULT_SORT} title={sortTipOf(value) ?? TR_COPY.sortTip} control="sort">
       {(close) => (
         <>
-          {SORT_ORDER.map((k) => (
+          {order.map((k) => (
             <MenuRow
               key={k}
               on={k === value}
-              label={SORT_WORD[k]}
+              label={word[k]}
               data={k}
               title={sortTipOf(k)}
               onPick={() => {
@@ -245,9 +251,10 @@ export function SortDrop({ value, onPick }: { value: TrSort; onPick: (s: TrSort)
     </Drop>
   );
 }
-/** the phone sheet's Sort: one chip each, Newest filled when chosen */
-export function SortChips({ value, onPick }: { value: TrSort; onPick: (s: TrSort) => void }) {
-  return <Chips filled data="sort" opts={SORT_ORDER.map((k) => ({ key: k, label: SORT_WORD[k] }))} on={(k) => k === value} onPick={(k) => onPick(k as TrSort)} />;
+/** the phone sheet's Sort: one chip each, Newest filled when chosen; `lib` (TH-AC2): a library's order and words */
+export function SortChips({ value, lib, onPick }: { value: TrSort; lib?: boolean; onPick: (s: TrSort) => void }) {
+  const word = lib ? LIB_SORT_WORD : SORT_WORD;
+  return <Chips filled data="sort" opts={(lib ? LIB_SORT_ORDER : SORT_ORDER).map((k) => ({ key: k, label: word[k] }))} on={(k) => k === value} onPick={(k) => onPick(k as TrSort)} />;
 }
 
 /** the posted-date window (Past day · Past week · Past month · All time — the network's posting date, else the day it was
