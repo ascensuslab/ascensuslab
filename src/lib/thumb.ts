@@ -14,14 +14,15 @@ const STORAGE = BRAND.storageUrl;
 const PREFIX_RE = /\/cdn-cgi\/image\/[^/]+/;
 
 /** Standard widths only — a small set keeps the edge cache hot and the per-month "unique transformation" count
- *  (billing unit) low. 400 is the ceiling; history surfaces use 200. */
-export type ThumbWidth = 64 | 200 | 400;
+ *  (billing unit) low. 400 is the grid ceiling; 1200 is the crisp Studio stage preview (~60 KB AVIF vs 4 MB PNG). */
+export type ThumbWidth = 64 | 200 | 400 | 1200;
 
 /** Resized-variant URL. Non-storage URLs, videos and data: URIs pass through. */
 export function thumbUrl(url: string, width: ThumbWidth): string {
   if (!url.startsWith(STORAGE + "/")) return url;
   if (VIDEO_RE.test(url)) return url;
-  return `${STORAGE}/cdn-cgi/image/width=${width},quality=78,format=auto${url.slice(STORAGE.length)}`;
+  const q = width >= 1200 ? 85 : 78;
+  return `${STORAGE}/cdn-cgi/image/width=${width},quality=${q},format=auto${url.slice(STORAGE.length)}`;
 }
 
 /** onError fallback: a failed transform swaps back to the original, once. */

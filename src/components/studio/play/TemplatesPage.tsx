@@ -27,6 +27,7 @@ import { TEMPLATE_WORDS } from "@/lib/studio/templatePrompts";
 import { modelLabel } from "@/lib/blueprints";
 import { runShortId } from "@/lib/displayIds";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
+import VideoStill from "@/components/ui/VideoStill";
 import { posterUrlOf } from "@/lib/poster";
 import { STUDIO_OPEN } from "@/components/studio/fromRow";
 import { useTries } from "@/components/blueprints/useTries";
@@ -96,9 +97,14 @@ function sourcesOf(pics: readonly StudioPic[]): LbSource[] {
 }
 
 function Thumb({ url, kind }: { url: string; kind: "image" | "video" }) {
-  if (kind === "video") return <video src={`${url}#t=0.1`} poster={posterUrlOf(url) ?? undefined} muted playsInline preload="metadata" tabIndex={-1} />;
+  if (kind === "video")
+    return (
+      <span style={{ position: "relative", display: "block", width: "100%", height: "100%" }}>
+        <VideoStill src={url} thumbWidth={400} hoverPlay={false} />
+      </span>
+    );
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={thumbUrl(url, 400)} onError={thumbFallback} alt="" loading="lazy" />;
+  return <img src={thumbUrl(url, 400)} onError={thumbFallback} alt="" loading="lazy" decoding="async" />;
 }
 
 export default function TemplatesPage() {

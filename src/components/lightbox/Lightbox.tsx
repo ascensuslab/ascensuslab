@@ -473,6 +473,30 @@ export default function Lightbox({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item, index, items, onOpen, panel, source, cmp, making.ready, sheetOn, hasRaw, compare, gridOn, layout, retouching, rt.onKey]);
 
+  // Preload adjacent image items so stepping ← / → in Lightbox feels instant
+  useEffect(() => {
+    if (!item || typeof window === "undefined") return;
+    const urls: string[] = [];
+    for (const offset of [1, -1]) {
+      const adj = items[index + offset];
+      if (!adj || adj.video) continue;
+      const u = adj.reference
+        ? refStageOf(adj, origWanted).url
+        : (variant === "feed" && adj.raw ? lbShownOf(adj, rawWanted) : adj).url;
+      if (u) urls.push(u);
+    }
+    const imgs = urls.map((u) => {
+      const im = new window.Image();
+      im.src = u;
+      return im;
+    });
+    return () => {
+      imgs.forEach((im) => {
+        im.src = "";
+      });
+    };
+  }, [items, index, item, variant, rawWanted, origWanted]);
+
   if (!item) return null;
   const startAt = handoff && handoff.key === item.key ? handoff.t : 0;
   // Edit (LE1): the file on show (the raw while Raw is on; a reference's no-background copy until Original), the Saved

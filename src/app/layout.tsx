@@ -40,9 +40,9 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col">
-        {/* React hoists this to <head>: media host handshake starts before
-            the first thumb request */}
+        {/* React hoists these to <head>: media host handshakes start before the first thumb/video request */}
         <link rel="preconnect" href={BRAND.storageUrl} />
+        <link rel="preconnect" href="https://ascensus-storage.adam-mgmt-pro.workers.dev" />
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
         {/* the (app) layout's strip + panel own all chrome */}
         {children}

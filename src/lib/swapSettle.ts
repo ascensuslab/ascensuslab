@@ -24,6 +24,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isOwnStorageUrl } from "@/lib/media";
 import { R2_PUBLIC } from "@/lib/r2";
+import { warmSettledThumbs } from "@/lib/faststart";
 import {
   cancelJob,
   fetchStatus,
@@ -95,6 +96,7 @@ async function complete(admin: SupabaseClient, row: SwapSettleRow, source: SwapS
     .eq("id", row.id)
     .in("status", ["pending", "processing"]);
   if (error) throw new Error(`swap settle update: ${error.message}`);
+  warmSettledThumbs(images);
   return "completed";
 }
 

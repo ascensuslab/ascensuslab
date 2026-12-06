@@ -306,12 +306,25 @@ export default function VideoStill({
     [key],
   );
 
-  // hover: a loop over the still (the parent's hover when `playing` is given)
+  // hover: a loop over the still (the parent's hover when `playing` is given).
+  // Desktop hover waits HOVER_DELAY_MS so sweeping across a 6-column grid doesn't fire 8 parallel 9 MB MP4 downloads;
+  // phone tap-to-play starts immediately. Cleanup explicitly aborts the <video> stream so abandoned downloads stop.
   const phone = useIsPhone();
   const canPlay = hoverPlay && (!phone || (touchPlay && playing !== undefined)) && !!src;
   const ownHover = canPlay && playing === undefined;
   const [hovering, setHovering] = useState(false);
-  const on = canPlay && (playing ?? hovering);
+  const wantOn = canPlay && (playing ?? hovering);
+  const instantPlay = phone && touchPlay;
+  const [debouncedOn, setDebouncedOn] = useState(false);
+  useEffect(() => {
+    if (!wantOn || instantPlay) {
+      setDebouncedOn(false);
+      return;
+    }
+    const t = setTimeout(() => setDebouncedOn(true), 160);
+    return () => clearTimeout(t);
+  }, [wantOn, instantPlay]);
+  const on = wantOn && (instantPlay || debouncedOn);
   // at the app's volume — unmuted when the app is heard and the browser allows it, else muted (reported, never an
   // error); it follows the slider while it plays; `paused` holds the frame (a tap-to-play tile's second tap)
   const heard = audibleOf(useAppVolume());
@@ -342,6 +355,20 @@ export default function VideoStill({
       unfollow();
     };
   }, [on, heard, paused]);
+  useEffect(() => {
+    if (!on) return;
+    const v = hoverRef.current;
+    return () => {
+      if (!v) return;
+      try {
+        v.pause();
+        v.removeAttribute("src");
+        v.load();
+      } catch {
+        // ignore detached video cleanup errors
+      }
+    };
+  }, [on]);
 
   const imgUrl = step.kind === "img" ? step.url : step.kind === "ensure" && ensuredUrl ? thumbUrl(ensuredUrl, thumbWidth) : null;
   const clean = src.split("#")[0];
