@@ -234,6 +234,15 @@ type StudioProps = {
 // CSW2: the page inside the bar's provider (what is dragged, the places that take it — source/useBar.tsx)
 /** the try a tile in Your tries shows (TileMarks' `data-try`) — null: not a try */
 const tryKeyOf = (el: Element): string | null => el.closest(".bp-try")?.querySelector<HTMLElement>("[data-try]")?.dataset.try ?? null;
+// SR3b (Adam, 2026-12-06): Escape leaves Select like Done — unless that Escape is already someone else's: a field being
+// typed in (the prompt box, a rename), or an open menu / popover / inline confirm (AnchoredPop: the session menu, the
+// template picker, the strip's template filter, Remove from…, Save to Library), the Save picker, a modal, a lightbox
+// (Compare too), the Library window. Hover tips (.ui-tip) do not count: Escape hides the tip and still ends Select.
+const ESC_OWNERS = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [aria-modal="true"], .hl-pop:not(.ui-tip), .rs-modal-ov, [data-lightbox], [data-save-picker], [data-library-host] > *';
+const escTaken = (e: KeyboardEvent): boolean => {
+  const t = e.target instanceof HTMLElement ? e.target : null;
+  return e.defaultPrevented || e.isComposing || (!!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) || !!document.querySelector(ESC_OWNERS);
+};
 
 export default function StudioPlay(props: StudioProps) {
   return (
@@ -978,6 +987,27 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       return n.size ? n : null;
     });
   const stripPaint = useAreaPaint({ on: !!picked, keyOf: tryKeyOf, isPicked: (k) => !!picked?.has(k), apply: paintTry });
+  // SR3b: Escape = Done (setPicked(null), the same reset) while picking, when nothing else owns it (escTaken). Read twice:
+  // in capture, before any handler closes its menu or dialog (the page as it was when the key went down), and again in
+  // bubble (a handler may have prevented it; one that stops it never reaches the bubble). Never prevents it itself.
+  const picking = !!picked;
+  useEffect(() => {
+    if (!picking) return;
+    let taken = false;
+    const look = (e: KeyboardEvent) => {
+      if (e.key === "Escape") taken = escTaken(e);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || taken || escTaken(e)) return;
+      setPicked(null);
+    };
+    window.addEventListener("keydown", look, true);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", look, true);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [picking]);
   // SS3: Save takes the same files into Saved (each into its character's Generations folder)
   const saving = useSaveTries();
   const downloadPicked = async () => {

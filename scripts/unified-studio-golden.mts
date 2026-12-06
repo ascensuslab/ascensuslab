@@ -6,6 +6,7 @@
 //   D  EnginePicker & StudioPlay wiring: Image | Video tabs inside EnginePicker, unified tries strip, in-place Make video
 //   E  SR2 (2026-12-06): Select › Unselect + Remove from session — a session's `out` (tile keys) leaves tries out of it
 //   F  SR3 (2026-12-06): a right-click on a try in the strip = Select with that try picked (a toggle while picking)
+//      SR3b: Escape leaves Select like Done, unless a field, a menu / popover, a modal or a lightbox owns that Escape
 
 import { readFileSync } from "node:fs";
 import { destOf, groupOf, groupTitleOf, STRIP_GROUPS, STRIP_TABS } from "@/components/shell/dest";
@@ -245,6 +246,32 @@ function check(name: string, got: unknown, want: unknown) {
     menu.includes("setPicked(new Set([key]));") && menu.includes("setPickedIn(sessions.open?.id ?? null);"),
     play.includes('{...tipAttrs({ name: "Select", say: "Pick tries to save or download them, or right-click a try." })}'),
   ], [true, true, true, true, true, true]);
+  // SR3b: Escape leaves Select exactly like Done, unless a field, a menu / popover / confirm, a modal or a lightbox owns it
+  const fx = play.indexOf("const picking = !!picked;");
+  const esc = fx < 0 ? "" : play.slice(fx, fx + 800);
+  const owners = /const ESC_OWNERS = '([^']*)'/.exec(play)?.[1] ?? "";
+  check("F SR3b: Escape = Done (setPicked(null)) while picking; guarded by defaultPrevented, an editable target and an open owner (read in capture and again in bubble); tips do not block it", [
+    fx > 0 && play.includes("onDone={() => setPicked(null)}"),
+    esc.includes("if (!picking) return;") && esc.includes("}, [picking]);"),
+    esc.includes('window.addEventListener("keydown", look, true);') && esc.includes('window.addEventListener("keydown", onKey);'),
+    esc.includes('if (e.key === "Escape") taken = escTaken(e);'),
+    esc.includes('if (e.key !== "Escape" || taken || escTaken(e)) return;') && esc.includes("setPicked(null);"),
+    esc.includes('window.removeEventListener("keydown", look, true);') && esc.includes('window.removeEventListener("keydown", onKey);'),
+    !/preventDefault|stopPropagation/.test(esc),
+    play.includes("e.defaultPrevented || e.isComposing || (!!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) || !!document.querySelector(ESC_OWNERS)"),
+    ['[role="dialog"]', '[role="alertdialog"]', '[role="menu"]', '[role="listbox"]', '[aria-modal="true"]', ".hl-pop:not(.ui-tip)", ".rs-modal-ov", "[data-lightbox]", "[data-save-picker]", "[data-library-host] > *"].every((s) => owners.includes(s)),
+  ], [true, true, true, true, true, true, true, true, true]);
+  // the owners it relies on still look like that (AnchoredPop = the session menu, template picker, filter, Remove confirm)
+  const pop = readFileSync("src/components/ui/AnchoredPop.tsx", "utf8");
+  const tips = readFileSync("src/components/ui/HoverTips.tsx", "utf8");
+  const lb = readFileSync("src/components/lightbox/Lightbox.tsx", "utf8");
+  const dlg = readFileSync("src/components/ui/Dialog.tsx", "utf8");
+  check("F SR3b owners: AnchoredPop is .hl-pop with a role; the hover tip is .hl-pop.ui-tip; the lightbox has data-lightbox; the confirm dialog is .rs-modal-ov", [
+    pop.includes('className={`hl-pop ${className}`}') && pop.includes('role = "menu"'),
+    tips.includes('className="hl-pop ui-tip"'),
+    lb.includes("data-lightbox onClick"),
+    dlg.includes('<div className="rs-modal-ov"'),
+  ], [true, true, true, true]);
 }
 
 console.log(`unified-studio golden: ${pass}/${pass + fail}`);
