@@ -122,6 +122,8 @@ import { useLive } from "./live/useLive";
 import { ClaudeBadge } from "./live/ClaudeBadge";
 import { SessionsButton, useSessionView } from "./session/SessionView";
 import { SaveButton, useSaveTries } from "./session/SaveTries";
+import { SaveToLibraryButton } from "./session/SaveToLibrary";
+import { isOutfitExtraction } from "@/lib/studio/outfitExtraction";
 import { useSavedFiles } from "@/components/feed/useSavedMarks";
 import type { LiveState, LiveValue } from "@/lib/studio/live";
 import { IMAGE_TOOL_SPEC, TOOL_NAME as TOOL_NAMES, hundredthClock, isBrowserTool, isToolEngine, toolId, toolKeyOf } from "@/lib/studio/tools";
@@ -847,7 +849,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     const stamp = stampOf(draft, draft.template ? (templates.list?.find((t) => t.id === draft.template!.id)?.prompt ?? null) : null);
     for (let i = 0; i < n; i++) {
       const id = crypto.randomUUID();
-      runs.add({ id, at: Date.now(), model: model.id, template: draft.template, original: null });
+      runs.add({ id, at: Date.now(), model: model.id, template: draft.template, original: null, prompt: stamp.prompt, characterId: stamp.characterId });
       if (i === 0) setSel(id);
       try {
         const out = (await runDefinition({
@@ -995,6 +997,14 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const strip = tplOn ? list.filter((t) => (tplOn === "none" ? !t.template : t.template?.id === tplOn)) : list;
   // SS1f / SS3: the picked tries' files (Download, Save)
   const pickedFiles = picked ? strip.filter((t) => picked.has(t.key)).flatMap(filesOf) : [];
+  // SV5: a try that extracts an outfit (its prompt, its template's name) saves to the Library instead — a plain picture try
+  // only (no tool, swap, carousel); Select's bar when EVERY picked try is one (a mixed pick keeps the usual Save)
+  const tplNameOf = (t: Tile): string | null => (t.template ? (templates.list?.find((x) => x.id === t.template!.id)?.name ?? t.template.name) : null);
+  const isOutfitTry = (t: Tile, prompt?: string | null): boolean =>
+    !t.tool && t.take === null && !isCarouselEngine(t.model) && !isCharacterSwapVideo(t.model) && isOutfitExtraction(prompt ?? t.prompt, tplNameOf(t));
+  const pickedTiles = picked ? strip.filter((t) => picked.has(t.key)) : [];
+  const outfitPick = pickedTiles.length > 0 && pickedFiles.length > 0 && pickedTiles.every((t) => isOutfitTry(t)) && pickedFiles.every((f) => !VIDEO_URL_RE.test(f.url));
+  const outfitPickHer = pickedTiles.find((t) => t.characterId)?.characterId ?? draft?.characterId ?? null;
   // CP1: Compare — the picked tries' files side by side in the Lightbox (a carousel try = its slides)
   const [comparing, setComparing] = useState(false);
   if (comparing && !picked) setComparing(false);
@@ -1540,7 +1550,11 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                     ) : null}
                     {outUrl ? (
                       <>
-                        <SaveButton urls={[outUrl]} />
+                        {v?.kind === "image" && isOutfitTry(shown, shown.prompt ?? shownUsed?.prompt) ? (
+                          <SaveToLibraryButton urls={[outUrl]} herId={shown.characterId ?? shownUsed?.characterId ?? draft.characterId ?? null} characters={characters} />
+                        ) : (
+                          <SaveButton urls={[outUrl]} />
+                        )}
                         <DownloadButton url={outUrl} />
                         <a className="bp-hbtn" href={outUrl} target="_blank" rel="noreferrer">
                           {Icon.open(12)} Original
@@ -1702,10 +1716,14 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                       onDone={() => setPicked(null)}
                     >
                       <SetDownloadButton n={picked.size} busy={zipping} onClick={() => void downloadPicked()} />
-                      <button type="button" className="tr-copyset" aria-disabled={!pickedFiles.length || saving.busy} title="Save the picked tries to a folder in Saved" onClick={!pickedFiles.length || saving.busy ? undefined : (e) => void saving.save(pickedFiles.map((f) => f.url), e.currentTarget.getBoundingClientRect())}>
-                        {Glyph.bookmark(13)}
-                        {`Save ${picked.size}`}
-                      </button>
+                      {outfitPick ? (
+                        <SaveToLibraryButton urls={pickedFiles.map((f) => f.url)} herId={outfitPickHer} characters={characters} n={picked.size} />
+                      ) : (
+                        <button type="button" className="tr-copyset" aria-disabled={!pickedFiles.length || saving.busy} title="Save the picked tries to a folder in Saved" onClick={!pickedFiles.length || saving.busy ? undefined : (e) => void saving.save(pickedFiles.map((f) => f.url), e.currentTarget.getBoundingClientRect())}>
+                          {Glyph.bookmark(13)}
+                          {`Save ${picked.size}`}
+                        </button>
+                      )}
                       <SetCompareButton n={pickedFiles.length} onClick={() => setComparing(true)} />
                       {/* SR2: the picked tries out of the open session (organisation only: History keeps them) */}
                       {sessions.open ? (

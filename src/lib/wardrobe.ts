@@ -453,6 +453,22 @@ export async function linkWardrobeItems(itemIds: readonly string[], characterId:
   return out.items ?? [];
 }
 
+/** SV5: the Studio's Save to Library — the account's own outputs COPIED into the Library (kind outfit, "outfits"; the
+ *  originals never move; the same output again → its row) and linked to her at `path` ("clean", "clean/<folder>…").
+ *  POST /api/wardrobe/from-outputs (≤ 50 urls). Drops the cached wardrobe lists. */
+export type OutputsFiled = { items: WardrobeItem[]; copied: number; already: number; character: { id: string; name: string }; path: string };
+export async function saveOutputsToLibrary(urls: readonly string[], characterId: string, path: string): Promise<OutputsFiled> {
+  const all = [...new Set(urls)];
+  let out: OutputsFiled | null = null;
+  // the route takes ≤ 50 a call: one call per 50, one after the other, the answers added up
+  for (let i = 0; i < all.length; i += 50) {
+    const got = await write<OutputsFiled>("POST", "/api/wardrobe/from-outputs", { urls: all.slice(i, i + 50), character_id: characterId, path }, false);
+    out = out ? { ...got, items: [...out.items, ...got.items], copied: out.copied + got.copied, already: out.already + got.already } : got;
+  }
+  if (!out) throw new Error("Nothing to save.");
+  return out;
+}
+
 /** one run a picture was used in (GET /api/wardrobe/uses): its id, when it was made, its name as History shows it and
  *  its status. */
 export type WardrobeUse = { runId: string; at: string; name: string; status: string };

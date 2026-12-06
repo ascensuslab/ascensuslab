@@ -27,13 +27,15 @@ import { remakeOf } from "@/lib/studio/carouselSteps";
 
 /** `template` = the prompt template the try was written from (its stamp), else null; `original` = the picture an Edit
  *  try started from (its stamp), else null; `takes` = a Character swap press's tries (one run, one try per take — CSW1); `session` = the Studio session it was made in (SS1; none = from before sessions) */
-export type StudioTry = { id: string; at: number; model: string; template: StudioTemplateRef | null; original: string | null; takes?: number; tool?: ToolKey; session?: string | null; by?: string };
+export type StudioTry = { id: string; at: number; model: string; template: StudioTemplateRef | null; original: string | null; takes?: number; tool?: ToolKey; session?: string | null; by?: string; prompt?: string; characterId?: string | null };
+/* SV5: `prompt` / `characterId` = the stamp's (params.studio), when it holds them — the Save to Library's detection
+ * (lib/studio/outfitExtraction.ts) and her default there; absent on tools' tries and old runs */
 /** a try as a press adds it (its time stamped on add when left out) */
 export type NewTry = Omit<StudioTry, "at"> & { at?: number };
 export type TriesPage = "studio" | "edit";
 const LIMIT = 40;
 
-type Params = { model?: unknown; studio?: { model?: unknown; template?: unknown; session?: unknown } } | null;
+type Params = { model?: unknown; studio?: { model?: unknown; template?: unknown; session?: unknown; prompt?: unknown; characterId?: unknown } } | null;
 /** SS1e: `started_by` = the team's person who started it (absent: not recorded, or a database without the column) */
 type Row = { id: string; created_at: string; params: Params; started_by?: string | null };
 
@@ -47,7 +49,19 @@ export function tryOfRun(id: string, createdAt: string, params: Params): StudioT
   if (tool) return { id, at, model: toolId(tool), template: null, original: null, tool, session };
   // CB2: the swap part decides — a CB1 run ("custom:carousel" + swap) is a Character swap try
   const model = typeof m === "string" ? (swap && isCarouselEngine(m) ? CHARACTER_SWAP : m) : "";
-  return { id, at, model, template: readTemplateRef(params?.studio?.template), original: originalOfStamp(params?.studio), session, ...(swap ? { takes: swap.tries } : {}) };
+  const prompt = params?.studio?.prompt;
+  const her = params?.studio?.characterId;
+  return {
+    id,
+    at,
+    model,
+    template: readTemplateRef(params?.studio?.template),
+    original: originalOfStamp(params?.studio),
+    session,
+    ...(swap ? { takes: swap.tries } : {}),
+    ...(typeof prompt === "string" && prompt ? { prompt } : {}),
+    ...(typeof her === "string" && her ? { characterId: her } : {}),
+  };
 }
 
 /** the rows read as the strip's tries — CB5a: a Carousel slide or grid made again (its stamp's `carousel.of`) is part of

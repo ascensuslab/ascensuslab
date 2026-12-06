@@ -38,6 +38,7 @@ export const APP_WORDS: Readonly<Record<string, string>> = {
   "PATCH /api/wardrobe": "Changed a picture in the Library",
   "DELETE /api/wardrobe": "Removed from the Library",
   "POST /api/wardrobe/links": "Changed a character's folder",
+  "POST /api/wardrobe/from-outputs": "Saved a Studio outfit to the Library", // SV5 (2026-12-06)
   "POST /api/characters": "Made a character",
   "PATCH /api/characters": "Changed a character",
   "DELETE /api/characters": "Deleted a character",

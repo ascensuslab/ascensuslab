@@ -73,6 +73,18 @@ the Library's own) file nothing.
 - A reference skips the Library's pre-flight — any size, any picture format ("a random picture"; only a picture key's extension is checked, its size read from the file when it gives one, else the browser's); the Library's own uploads (`wardrobe/`) keep it.
 - `uploaded_by` = the person (TM1's `actorOf`).
 
+## From the Studio — an extracted outfit (SV5, 2026-12-06)
+Adam: an outfit extracted from a photo is no final content — it belongs in the Library, in her Clean folder. A Studio try
+whose prompt (or template name) extracts an outfit as a product shot (`src/lib/studio/outfitExtraction.ts`
+`isOutfitExtraction`) gets **Save to Library** in place of Save (the try's header; Select's bar when every picked try is
+one): a popover with "Library › her › Clean", her Clean folders, Save, and "Save to folders instead…" (the Saved picker).
+`POST /api/wardrobe/from-outputs { urls (1–50), character_id, path }` (`src/lib/wardrobeFromOutputs.ts`): each url must be
+one of the account's own generation pictures (its file under the account's prefix AND in `generations.image_urls`), else
+404 and nothing is written; the file is COPIED (server-side, pinned to its ETag) to
+`wardrobe/{account}/outfit/studio-<sha1 of the source key>.<ext>` — the original never moves — and recorded as kind
+`outfit`, folder `outfits`, then linked to her at the path. The same output again → its row (nothing copied or recorded
+twice).
+
 ## Used in — from a picture to the runs it was used in (LB2)
 "… when you click on it … you can go to the video that this thing was used in." `wardrobe_uses { item_id, run_id, user_id,
 used_at }` (`supabase/phase-bz-library-uses.sql`; service role only, no policies; a run or a picture removed → its uses go).
