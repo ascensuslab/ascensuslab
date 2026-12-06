@@ -4,7 +4,18 @@ import { failed, requireActiveUser } from "@/lib/apiRoute";
 import { readWardrobeId } from "@/lib/wardrobeServer";
 import { isMissingUsesTable } from "@/lib/wardrobeUses";
 import { LinksNotSetUp, PathsNotSetUp, linksOf } from "@/lib/wardrobeLinks";
-import { EXTRACTED_RUNS_MAX, RAW_OF_OUTPUTS_MAX, findExtractedOutfits, findRawOfOutfit, type ExtractedFromDeps, type ExtractedRunRow, type RawOfDeps } from "@/lib/wardrobeExtractedFrom";
+import { storageBase } from "@/lib/brand";
+import {
+  EXTRACTED_RUNS_MAX,
+  PAIRS_COPIES_MAX,
+  RAW_OF_OUTPUTS_MAX,
+  findExtractedOutfits,
+  findOutfitPairs,
+  findRawOfOutfit,
+  type ExtractedFromDeps,
+  type ExtractedRunRow,
+  type RawOfDeps,
+} from "@/lib/wardrobeExtractedFrom";
 
 // RD1d · Raw › Done's "See extracted outfit" (2026-12-06, Adam; docs/changes/2026-12-06-rd1-raw-done.md): the outfits
 // extracted in the Studio from one of the account's raw photos and saved to her Clean — derived at read time, no new column
@@ -18,6 +29,9 @@ import { EXTRACTED_RUNS_MAX, RAW_OF_OUTPUTS_MAX, findExtractedOutfits, findRawOf
 // photo(s) an outfit in her Clean was extracted from (findRawOfOutfit: the account's newest RAW_OF_OUTPUTS_MAX generations
 // made by a run before the copy, hashed as Save to Library names its copy → the run → its stamp → the raw). Reads only,
 // the same scoping and answers.
+// RD1k (2026-12-06, Adam: Library › All outfits): GET ?pairs=1 → { pairs: [{ clean, raw }] } — EVERY outfit ↔ raw pair of
+// the account in one batch pass (findOutfitPairs: the newest PAIRS_COPIES_MAX copies, the newest RAW_OF_OUTPUTS_MAX
+// generations hashed once, the runs and raws in parts). Reads only, the same scoping.
 
 const NOT_FOUND = { error: "wardrobe item not found" };
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -30,8 +44,9 @@ export async function GET(req: NextRequest) {
   const { user, refusal } = await requireActiveUser();
   if (!user) return refusal;
   const cleanParam = req.nextUrl.searchParams.get("clean");
+  const wantPairs = req.nextUrl.searchParams.get("pairs") === "1";
   const id = readWardrobeId(cleanParam ?? req.nextUrl.searchParams.get("id"));
-  if (!id) return NextResponse.json(NOT_FOUND, { status: 404 });
+  if (!id && !wantPairs) return NextResponse.json(NOT_FOUND, { status: 404 });
   try {
     const admin = createAdminClient();
     const item = async (itemId: string) => {
@@ -92,24 +107,49 @@ export async function GET(req: NextRequest) {
           }));
         }),
     };
+    const outputsBefore = async (before: string | null) => {
+      let q = admin.from("generations").select("image_urls, run:params->workflow->>runId").eq("user_id", user.id).not("params->workflow->>runId", "is", null);
+      if (before) q = q.lte("created_at", before);
+      const { data, error } = await q.order("created_at", { ascending: false }).limit(RAW_OF_OUTPUTS_MAX);
+      if (error) throw new Error(`generations read: ${error.message}`);
+      const out: { url: string; runId: string | null }[] = [];
+      for (const g of (data ?? []) as { image_urls: unknown; run: unknown }[]) {
+        const runId = typeof g.run === "string" && UUID_RE.test(g.run) ? g.run : null;
+        if (Array.isArray(g.image_urls)) for (const u of g.image_urls) if (typeof u === "string") out.push({ url: u, runId });
+      }
+      return out;
+    };
+    if (wantPairs) {
+      const pairs = await findOutfitPairs(
+        {
+          runs: deps.runs,
+          itemsOfUrls: deps.itemsOfUrls,
+          outputsBefore,
+          copies: async () => {
+            const { data, error } = await admin
+              .from("wardrobe_items")
+              .select("id, url")
+              .eq("user_id", user.id)
+              .like("url", `${storageBase()}/wardrobe/${user.id}/outfit/studio-%`)
+              .order("created_at", { ascending: false })
+              .limit(PAIRS_COPIES_MAX);
+            if (error) throw new Error(`wardrobe_items read: ${error.message}`);
+            return ((data ?? []) as { id: unknown; url: unknown }[]).map((r) => ({ id: String(r.id), url: String(r.url) }));
+          },
+        },
+        user.id,
+        user.ownerIds,
+      );
+      return NextResponse.json({ pairs });
+    }
+    if (!id) return NextResponse.json(NOT_FOUND, { status: 404 });
     if (cleanParam !== null) {
       const rev: RawOfDeps = {
         item,
         linksOf: deps.linksOf,
         runs: deps.runs,
         itemsOfUrls: deps.itemsOfUrls,
-        outputsBefore: async (before) => {
-          let q = admin.from("generations").select("image_urls, run:params->workflow->>runId").eq("user_id", user.id).not("params->workflow->>runId", "is", null);
-          if (before) q = q.lte("created_at", before);
-          const { data, error } = await q.order("created_at", { ascending: false }).limit(RAW_OF_OUTPUTS_MAX);
-          if (error) throw new Error(`generations read: ${error.message}`);
-          const out: { url: string; runId: string | null }[] = [];
-          for (const g of (data ?? []) as { image_urls: unknown; run: unknown }[]) {
-            const runId = typeof g.run === "string" && UUID_RE.test(g.run) ? g.run : null;
-            if (Array.isArray(g.image_urls)) for (const u of g.image_urls) if (typeof u === "string") out.push({ url: u, runId });
-          }
-          return out;
-        },
+        outputsBefore,
       };
       const raws = await findRawOfOutfit(rev, user.id, user.ownerIds, id);
       if (!raws) return NextResponse.json(NOT_FOUND, { status: 404 });

@@ -38,6 +38,8 @@ import { DetailPanel, useLibraryDetail, type DetailMenu } from "./LibraryDetail"
 import { LibPhoneBar, LibPhoneSummary, LibSetBar } from "./LibrarySelect";
 import { LIB_COPY, detailTitleOf, doneActionOf, isCleanPhoto, librarySearch, offersExtracted, pagePathLabels, readLibraryUrl, readOpenParam, type LibraryUrl } from "./libraryModel";
 import ExtractedOutfits from "./ExtractedOutfits";
+import { useAllOutfits } from "./AllOutfits";
+import { isAllOutfitsFolder } from "@/lib/wardrobeAllOutfits";
 import { preloadDisplay } from "@/lib/thumb";
 import { libraryLabel } from "./useLibraryPicks";
 import { HANDOFF_WORDS, libraryStudioHref } from "@/lib/studio/libraryHandoff";
@@ -208,7 +210,10 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
   });
   const { data, items, folder, selecting, browse } = body;
   const { searchField, grid, fileInput, treeNav, folderButtons, subButtons, subLine, phoneNewField } = body.parts;
-  useHideTabBar(phone && selecting);
+  // RD1k: Library › All outfits (AllOutfits.tsx) — its own grid, tabs, filters, selection and Assign to
+  const allView = isAllOutfitsFolder(folder);
+  const ao = useAllOutfits({ lib, phone, active: allView, openId: detail.openId, onOpen: detail.open });
+  useHideTabBar(phone && (selecting || (allView && ao.selecting)));
 
   const openItem = detail.openId ? (items.find((x) => x.id === detail.openId) ?? null) : null;
   // RD1g: the detail open on a picture of hers in Raw › Done → its extracted outfits read now (a failure stays quiet here;
@@ -327,9 +332,11 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
       <div className={cls("libp-root phone", selecting && "sel")} data-testid="library-page" data-select={selecting ? "on" : undefined}>
         <div className="tr-sub libp-psub">{folderButtons()}</div>
         <div className="tr-scroll libp-scroll">
-          {subButtons("libp-psub2")}
-          <div className="lib-searchrow">{searchField}</div>
-          {selecting ? (
+          {!allView && subButtons("libp-psub2")}
+          {!allView && <div className="lib-searchrow">{searchField}</div>}
+          {allView ? (
+            <div className="lib-sub libp-psubl">{ao.heading}</div>
+          ) : selecting ? (
             <LibPhoneSummary body={body} />
           ) : (
             <div className="lib-sub libp-psubl">
@@ -341,9 +348,11 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
             </div>
           )}
           {phoneNewField}
-          {grid}
+          {allView ? ao.grid : grid}
         </div>
         {selecting && <LibPhoneBar body={body} />}
+        {allView && ao.phoneBar}
+        {allView && ao.dialog}
         {openItem && (
           <Sheet title={detailTitleOf(openItem)} closeLabel={LIB_COPY.close} onClose={closeDetail} tall>
             {detailBody(openItem)}
@@ -377,17 +386,18 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
           </nav>
           <span className="tr-meta">{data ? LIB_COPY.meta(items.length) : ""}</span>
           <span className="sp" />
-          {searchField}
+          {!allView && searchField}
           <button type="button" className="lib-btn" onClick={browse}>
             {Ic.upload()}
             {LIB_COPY.upload}
           </button>
-          {selecting && <LibSetBar body={body} />}
+          {selecting && !allView && <LibSetBar body={body} />}
         </div>
-        <div className="tr-h2 libp-h2">{subLine(null)}</div>
+        <div className="tr-h2 libp-h2">{allView ? ao.heading : subLine(null)}</div>
       </div>
       {treeNav("libp-tree")}
-      <div className="tr-scroll libp-scroll">{grid}</div>
+      <div className="tr-scroll libp-scroll">{allView ? ao.grid : grid}</div>
+      {allView && ao.dialog}
       {openItem && (
         <DetailPanel className="libp-detail" it={openItem} onClose={closeDetail}>
           {detailBody(openItem)}

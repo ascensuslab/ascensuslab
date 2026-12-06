@@ -455,22 +455,43 @@ export type WardrobeItemLinks = { id: string; characters: string[]; paths?: Reco
 /** Link (`on` true) or unlink (false) pictures and one of the account's characters → every asked picture's links as they
  *  stand after the write. The pictures themselves never change (no path, no kind). `path` = the folder of hers ("raw"
  *  when absent) — a link already there MOVES to it. Drops the cached wardrobe lists; the characters' list stays. */
-export async function linkWardrobeItems(itemIds: readonly string[], characterId: string, on: boolean, path?: string): Promise<WardrobeItemLinks[]> {
+export async function linkWardrobeItems(itemIds: readonly string[], characterId: string, on: boolean, path?: string, opts: { quiet?: boolean } = {}): Promise<WardrobeItemLinks[]> {
   const body = { item_ids: [...itemIds], character_id: characterId, on, ...(on && path ? { path } : {}) };
   const out = await write<{ items?: WardrobeItemLinks[]; trash?: string[] }>("POST", "/api/wardrobe/links", body, false);
-  // an unlink went to the Trash: offer its Undo
-  if (!on) offerUndo(out);
+  // an unlink went to the Trash: offer its Undo (RD1k: not when the unlink IS an Undo — `quiet`)
+  if (!on && !opts.quiet) offerUndo(out);
   return out.items ?? [];
 }
 
 /** RD1: Undo of a move to (or out of) her Raw's Done folder — each picture's link to her goes back to the path it had
  *  (one link write per path, in the order first met) → every picture's links after the writes. */
-export async function restoreLinkPaths(characterId: string, moves: readonly { id: string; from: string }[]): Promise<WardrobeItemLinks[]> {
-  const byPath = new Map<string, string[]>();
-  for (const m of moves) byPath.set(m.from, [...(byPath.get(m.from) ?? []), m.id]);
+export async function restoreLinkPaths(characterId: string, moves: readonly { id: string; from: string; character?: string }[]): Promise<WardrobeItemLinks[]> {
+  // RD1k: a move carries its model when the global rule moved it for another model than `characterId`
+  const byPath = new Map<string, { character: string; path: string; ids: string[] }>();
+  for (const m of moves) {
+    const character = m.character ?? characterId;
+    const k = `${character}\n${m.from}`;
+    const g = byPath.get(k) ?? { character, path: m.from, ids: [] };
+    g.ids.push(m.id);
+    byPath.set(k, g);
+  }
   const out: WardrobeItemLinks[] = [];
-  for (const [path, ids] of byPath) out.push(...(await linkWardrobeItems(ids, characterId, true, path)));
+  for (const g of byPath.values()) out.push(...(await linkWardrobeItems(g.ids, g.character, true, g.path)));
   return out;
+}
+
+/** RD1k: the client cache key of the account's outfit ↔ raw pairs (NOT under "wardrobe:": a link write does not change a
+ *  pair; Library › All outfits drops it after an assign, and it is read again after OUTFIT_PAIRS_TTL_MS) */
+export const OUTFIT_PAIRS_KEY = "library:outfit-pairs";
+export const OUTFIT_PAIRS_TTL_MS = 5 * 60_000;
+/** RD1k: every outfit ↔ raw pair of the account (GET /api/wardrobe/extracted-from?pairs=1 — one batch read), cached. */
+export async function fetchOutfitPairs(): Promise<{ clean: string; raw: string }[]> {
+  const d = await cachedFetch(
+    OUTFIT_PAIRS_KEY,
+    async () => (await call<{ pairs?: { clean: string; raw: string }[] }>("GET", "/api/wardrobe/extracted-from?pairs=1")).pairs ?? [],
+    { ttlMs: OUTFIT_PAIRS_TTL_MS },
+  );
+  return d.slice();
 }
 
 /** SV5: the Studio's Save to Library — the account's own outputs COPIED into the Library (kind outfit, "outfits"; the

@@ -1,0 +1,240 @@
+// RD1k (2026-12-06, Adam: "one place with the outfits of ALL models, Clean / Raw / Done, and assign them to a model"):
+// Library › All outfits — the rules, PURE (no next/*, no database, no fetch), shared by the page and the golden.
+//
+// Which pictures are outfits (docs/LIBRARY.md "All outfits"):
+//   · every picture LINKED to a model (a wardrobe_character_items row — its path is raw*, clean*: the DB check), and
+//   · an UNASSIGNED picture (no link) that looks like an outfit: its kind is "outfit" (Pictures › Clothing — uploads and
+//     Save to Library copies land there), or its url is a Save to Library copy (…/outfit/studio-<16 hex>.<ext>), or one of
+//     its tags is "outfit" / "clothing". A background or a prop with no link stays out.
+// A picture's status (one tab each, each file once):
+//   · Clean — any link of it sits at clean* (a model's Clean or a folder under it);
+//   · Done  — else, a link sits at raw/done, OR an outfit was extracted from it (it is the raw of a derived pair);
+//   · Raw   — else.
+//   Unassigned: a Save to Library copy is Clean, anything else Raw.
+// The raw ↔ outfit pairs are DERIVED (wardrobeExtractedFrom.ts findOutfitPairs — one batch read for the account), never
+// stored: no new table or column.
+//
+// Assign to <model> (assignPlanOf — the writes, and what each (picture, model) link was before, for Undo):
+//   · a Clean picture → her `cleanPath` ("clean", or a folder under it); its raw(s), found through the pairs, follow to
+//     HER raw/done (a link added, or her raw link moved there — never a Clean link of hers moved back to Raw);
+//   · a Raw picture → her "raw"; one an outfit was already extracted from → her "raw/done"; a Done picture → "raw/done";
+//   · the global rule: a raw whose outfit is extracted moves to Done for EVERY model that holds it in Raw (or a folder
+//     under it, not Done) — not only the one assigned to (the same rule as Save to Library's, wardrobeFromOutputs.ts).
+//   Assigning never copies a file: links only. A link already at the asked path is not written again.
+
+import { RAW_DONE_PATH, isRawDonePath, isRawTodoPath, linkRootOf, type WardrobeItem } from "@/lib/wardrobe";
+
+/** the Library page's folder value for the view (`/library?folder=all-outfits`) — never a stored path */
+export const ALL_OUTFITS_FOLDER = "all-outfits";
+export const isAllOutfitsFolder = (f: string | null | undefined): boolean => f === ALL_OUTFITS_FOLDER;
+
+export type OutfitStatus = "clean" | "raw" | "done";
+/** the tabs, in order */
+export const OUTFIT_TABS: readonly OutfitStatus[] = ["clean", "raw", "done"];
+
+/** one derived pair: the outfit (a Save to Library copy) and a raw photo it was extracted from — Library item ids */
+export type OutfitPair = { clean: string; raw: string };
+
+type Linked = Pick<WardrobeItem, "id" | "characters" | "paths">;
+type Judged = Linked & Pick<WardrobeItem, "url" | "kind" | "tags">;
+export type LinkAt = { character: string; path: string };
+
+const lc = (s: string) => s.toLowerCase();
+const STUDIO_COPY_RE = /\/outfit\/studio-[0-9a-f]{16}\.[a-z0-9]{2,5}$/i;
+/** the url is a Save to Library copy (any account's shape: …/outfit/studio-<16 hex>.<ext>). Pure. */
+export const isStudioCopyUrl = (url: string): boolean => STUDIO_COPY_RE.test(url.split(/[?#]/)[0]);
+const OUTFIT_TAGS: ReadonlySet<string> = new Set(["outfit", "clothing", "clothes"]);
+
+/** a picture's links (each model once; a link read without a path → "raw") */
+export const linksAt = (it: Linked): LinkAt[] => (it.characters ?? []).map((c) => ({ character: c, path: it.paths?.[c] ?? "raw" }));
+
+/** The picture belongs in All outfits (see the header). Pure. */
+export function isOutfitItem(it: Judged): boolean {
+  if ((it.characters ?? []).length) return true;
+  return it.kind === "outfit" || isStudioCopyUrl(it.url) || (it.tags ?? []).some((t) => OUTFIT_TAGS.has(lc(t)));
+}
+
+/** the pairs indexed both ways (ids lowercased) */
+export type PairIndex = { rawsOf: ReadonlyMap<string, readonly string[]>; outfitsOf: ReadonlyMap<string, readonly string[]> };
+export function pairIndexOf(pairs: readonly OutfitPair[]): PairIndex {
+  const rawsOf = new Map<string, string[]>();
+  const outfitsOf = new Map<string, string[]>();
+  const add = (m: Map<string, string[]>, k: string, v: string) => {
+    const xs = m.get(k) ?? [];
+    if (!xs.includes(v)) xs.push(v);
+    m.set(k, xs);
+  };
+  for (const p of pairs) {
+    add(rawsOf, lc(p.clean), lc(p.raw));
+    add(outfitsOf, lc(p.raw), lc(p.clean));
+  }
+  return { rawsOf, outfitsOf };
+}
+
+/** A picture's status and whether it is unassigned (see the header). Pure. */
+export function outfitStatusOf(it: Judged, idx: PairIndex): { status: OutfitStatus; unassigned: boolean } {
+  const links = linksAt(it);
+  if (!links.length) return { status: isStudioCopyUrl(it.url) ? "clean" : "raw", unassigned: true };
+  if (links.some((l) => linkRootOf(l.path) === "clean")) return { status: "clean", unassigned: false };
+  if (links.some((l) => isRawDonePath(l.path)) || (idx.outfitsOf.get(lc(it.id)) ?? []).length) return { status: "done", unassigned: false };
+  return { status: "raw", unassigned: false };
+}
+
+export type OutfitEntry<T extends Judged = WardrobeItem> = { item: T; status: OutfitStatus; unassigned: boolean; models: string[] };
+
+/** The view's pictures, each once, in the Library's order, with its status and the models that have it. Pure. */
+export function allOutfitsOf<T extends Judged>(items: readonly T[], idx: PairIndex): OutfitEntry<T>[] {
+  const seen = new Set<string>();
+  const out: OutfitEntry<T>[] = [];
+  for (const it of items) {
+    const id = lc(it.id);
+    if (seen.has(id) || !isOutfitItem(it)) continue;
+    seen.add(id);
+    out.push({ item: it, ...outfitStatusOf(it, idx), models: [...(it.characters ?? [])] });
+  }
+  return out;
+}
+
+/** the filters: the models picked (any of them has it) and "Unassigned" — none on = every picture; both = either */
+export type OutfitFilter = { models: ReadonlySet<string>; unassigned: boolean };
+export const NO_FILTER: OutfitFilter = { models: new Set(), unassigned: false };
+export function passesFilter(e: Pick<OutfitEntry, "models" | "unassigned">, f: OutfitFilter): boolean {
+  if (!f.models.size && !f.unassigned) return true;
+  return (f.unassigned && e.unassigned) || e.models.some((m) => f.models.has(m));
+}
+/** each tab's count under the filters. Pure. */
+export function tabCountsOf(entries: readonly Pick<OutfitEntry, "status" | "models" | "unassigned">[], f: OutfitFilter): Record<OutfitStatus, number> {
+  const n: Record<OutfitStatus, number> = { clean: 0, raw: 0, done: 0 };
+  for (const e of entries) if (passesFilter(e, f)) n[e.status]++;
+  return n;
+}
+/** the open tab's pictures under the filters. Pure. */
+export function tabEntriesOf<E extends Pick<OutfitEntry, "status" | "models" | "unassigned">>(entries: readonly E[], tab: OutfitStatus, f: OutfitFilter): E[] {
+  return entries.filter((e) => e.status === tab && passesFilter(e, f));
+}
+
+// ── Assign ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** one link write: these pictures linked to `character` at `path` (a link of hers elsewhere MOVES there) */
+export type LinkSet = { character: string; path: string; ids: string[] };
+/** a (picture, model) link as it was before the assign: its path, or null (no link then) */
+export type LinkBefore = { id: string; character: string; path: string | null };
+export type AssignPlan = {
+  writes: LinkSet[];
+  before: LinkBefore[];
+  /** what the toast says: the pictures assigned by status, and the raws that went to Done (any model) */
+  n: { clean: number; raw: number; done: number; toDone: number };
+};
+
+/** The writes that assign `picks` (ids) to `character` (see the header). `items` = the Library's pictures (the raws that
+ *  follow are read there); `cleanPath` = her Clean or a folder under it. Pure. */
+export function assignPlanOf(
+  picks: readonly string[],
+  items: readonly Judged[],
+  pairs: readonly OutfitPair[] | PairIndex,
+  character: string,
+  cleanPath = "clean",
+): AssignPlan {
+  const idx = Array.isArray(pairs) ? pairIndexOf(pairs as OutfitPair[]) : (pairs as PairIndex);
+  const her = lc(character);
+  const byId = new Map(items.map((it) => [lc(it.id), it]));
+  const cur = (id: string, c: string): string | null => {
+    const it = byId.get(id);
+    if (!it) return null;
+    const k = (it.characters ?? []).find((x) => lc(x) === c);
+    return k === undefined ? null : (it.paths?.[k] ?? "raw");
+  };
+  // (picture, model) → the path it should have; a pick's own path is final, a follower never overrides it
+  const want = new Map<string, { id: string; character: string; path: string; pick: boolean }>();
+  const key = (id: string, c: string) => `${id}|${c}`;
+  const set = (id: string, c: string, path: string, pick: boolean) => {
+    const had = want.get(key(id, c));
+    if (had?.pick && !pick) return;
+    want.set(key(id, c), { id, character: c, path, pick });
+  };
+  const toDone = new Set<string>();
+  /** the global rule: every model holding this raw in Raw (not Done) → raw/done */
+  const doneEverywhere = (id: string) => {
+    const it = byId.get(id);
+    if (!it) return;
+    for (const l of linksAt(it)) if (isRawTodoPath(l.path)) set(id, lc(l.character), RAW_DONE_PATH, false);
+  };
+  const n = { clean: 0, raw: 0, done: 0, toDone: 0 };
+  for (const raw of picks) {
+    const id = lc(raw);
+    const it = byId.get(id);
+    if (!it) continue;
+    const { status } = outfitStatusOf(it, idx);
+    n[status]++;
+    if (status === "clean") {
+      set(id, her, cleanPath, true);
+      for (const r of idx.rawsOf.get(id) ?? []) {
+        if (!byId.has(r)) continue;
+        // her Clean link of the raw (it was filed as an outfit too) is never pulled back to Raw
+        const at = cur(r, her);
+        if (!(at && linkRootOf(at) === "clean")) set(r, her, RAW_DONE_PATH, false);
+        doneEverywhere(r);
+      }
+    } else {
+      const extracted = (idx.outfitsOf.get(id) ?? []).length > 0;
+      set(id, her, status === "done" ? RAW_DONE_PATH : "raw", true);
+      if (extracted) doneEverywhere(id);
+    }
+  }
+  const groups = new Map<string, LinkSet>();
+  const before: LinkBefore[] = [];
+  for (const w of want.values()) {
+    const was = cur(w.id, w.character);
+    if (was === w.path) continue;
+    before.push({ id: w.id, character: w.character, path: was });
+    if (w.path === RAW_DONE_PATH && !w.pick) toDone.add(w.id);
+    if (w.path === RAW_DONE_PATH && w.pick && was !== null) toDone.add(w.id);
+    const g = groups.get(`${w.character}|${w.path}`) ?? { character: w.character, path: w.path, ids: [] };
+    g.ids.push(w.id);
+    groups.set(`${w.character}|${w.path}`, g);
+  }
+  n.toDone = toDone.size;
+  return { writes: [...groups.values()], before, n };
+}
+
+/** Undo of an assign: each (picture, model) link back at the path it had (one write per model and path), and the links
+ *  the assign made from nothing removed (one unlink per model). Pure. */
+export function undoPlanOf(before: readonly LinkBefore[]): { restore: LinkSet[]; unlink: { character: string; ids: string[] }[] } {
+  const restore = new Map<string, LinkSet>();
+  const unlink = new Map<string, { character: string; ids: string[] }>();
+  for (const b of before) {
+    if (b.path === null) {
+      const u = unlink.get(b.character) ?? { character: b.character, ids: [] };
+      if (!u.ids.includes(b.id)) u.ids.push(b.id);
+      unlink.set(b.character, u);
+    } else {
+      const k = `${b.character}|${b.path}`;
+      const r = restore.get(k) ?? { character: b.character, path: b.path, ids: [] };
+      if (!r.ids.includes(b.id)) r.ids.push(b.id);
+      restore.set(k, r);
+    }
+  }
+  return { restore: [...restore.values()], unlink: [...unlink.values()] };
+}
+
+/** Applies link writes to pictures' links, as the server would (a test / an optimistic view): `on` sets, off removes. Pure. */
+export function applyLinkSets<T extends Linked>(items: readonly T[], sets: readonly LinkSet[], unlinks: readonly { character: string; ids: string[] }[] = []): T[] {
+  return items.map((it) => {
+    const id = lc(it.id);
+    let paths: Record<string, string> = Object.fromEntries(linksAt(it).map((l) => [l.character, l.path]));
+    let touched = false;
+    for (const s of sets)
+      if (s.ids.includes(id)) {
+        paths = { ...paths, [s.character]: s.path };
+        touched = true;
+      }
+    for (const u of unlinks)
+      if (u.ids.includes(id) && u.character in paths) {
+        const next = { ...paths };
+        delete next[u.character];
+        paths = next;
+        touched = true;
+      }
+    return touched ? { ...it, characters: Object.keys(paths), paths } : it;
+  });
+}

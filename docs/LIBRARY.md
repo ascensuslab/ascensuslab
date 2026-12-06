@@ -93,6 +93,45 @@ raw photos the try was made from (found by the server from the outputs' runs; he
 answer's `rawDone.moved [{ id, from }]`, the toast « Raw photo moved to Done » with Undo (back to `from`). The detail: **Mark
 as done** in Raw, **Move back to Raw** in Done. Detail: `docs/changes/2026-12-06-rd1-raw-done.md`.
 
+## All outfits (RD1k, 2026-12-06)
+Adam: one place with the outfits of ALL models. The tree's first row, **All outfits**, above Characters (the page only;
+`/library?folder=all-outfits`; the phone's first folder button). Rules: `src/lib/wardrobeAllOutfits.ts` (pure); UI:
+`components/library/AllOutfits.tsx` (`useAllOutfits`, wired in `LibraryPage.tsx`).
+- **Which pictures** (`isOutfitItem`): every picture linked to a model (any link — its path is raw* or clean*), plus the
+  UNASSIGNED pictures that look like outfits: kind `outfit` (Pictures › Clothing — uploads and Save to Library copies land
+  there), or a Save to Library copy url (`…/outfit/studio-<16 hex>.<ext>`), or a tag `outfit` / `clothing` / `clothes`. A
+  background or prop with no link stays out. Each file appears once.
+- **Status = the tab** (`outfitStatusOf`): **Clean** if any link is clean*; else **Done** if a link is `raw/done` or an outfit
+  was extracted from it (it is the raw of a derived pair); else **Raw**. Unassigned: a studio copy is Clean, anything else Raw.
+  Counts on the tabs follow the filters.
+- **Cards**: the picture, then the small photos of the models that have it before their names (`characterAvatar`: her
+  face, else her thumbnail; her initial when none), "Unassigned" else. **Filters**: All models · each model (several at
+  once, photo + name) · Unassigned (`passesFilter`: any of them).
+- A click opens the usual detail panel / sheet; the box (desktop hover, always on the phone) selects; with a selection a
+  click toggles; Esc clears it.
+- **Assign to ▾** (the set bar; the phone's bottom bar) — the Library's popup menu, no native `<select>` or dialog: each
+  model (photo + name); a `›` beside her opens her Clean folders when the selection holds a Clean picture and she has some;
+  last row **+ New model** = the Characters page's own `NewCharacterDialog` (a name, Woman / Man), then the assign goes on
+  with her. `assignPlanOf`: a **Clean** → her `clean` (or the folder picked); its raw(s), found through the pairs, follow to
+  HER `raw/done` (a link added, or her raw link moved there; never a Clean link of hers pulled back); a **Raw** → her `raw`,
+  one an outfit was extracted from → her `raw/done`; a **Done** → `raw/done`. **Global rule**: a raw whose outfit is
+  extracted moves to Done for EVERY model holding it in Raw (or a raw folder) — also in Save to Library
+  (`wardrobeFromOutputs.ts rawDoneMovesEveryOf`, one link write per model; `rawDone.moved` names each move's `character`;
+  `restoreLinkPaths` puts each back for its own model). Links only: assigning never copies a file. A link already at the
+  asked path is not written. The toast « Assigned to Anna » · « 2 clean · 1 raw photo moved to Done » with **Undo**
+  (`undoPlanOf`: moved links back at their paths, links the assign made unlinked — quietly, no second toast; the unlink still
+  leaves its Trash row, as every unlink does). "Remove from <model>" in her folder is unchanged: the file stays in All
+  outfits (Unassigned once its last link goes).
+- **Speed**: the pictures and their links are the page's one Library read. The raw ↔ outfit pairs are ONE batch read for
+  the account, `GET /api/wardrobe/extracted-from?pairs=1` (`wardrobeExtractedFrom.ts findOutfitPairs`): the account's Save
+  to Library copies (newest **2 000**, `PAIRS_COPIES_MAX`) and its newest **1 000** generations made by a run
+  (`RAW_OF_OUTPUTS_MAX`), each output hashed ONCE as Save to Library names its copy (`copyRunsOf`), then the runs (+ their
+  batch parents) and the raws in parts of 100 ids / 50 urls — never the per-item lookup N times. **Limits**: a copy whose
+  output is older than those 1 000 generations has no pair (it still shows as Clean; its raw is not found to follow it, and
+  that raw shows as Raw unless it sits in a Done folder); copies beyond the newest 2 000 likewise. Client cache
+  `fetchOutfitPairs` (key `library:outfit-pairs`, 5 min, outside the "wardrobe:" prefix so a link write does not drop it);
+  dropped and read again after an assign. No migration, no new table or column.
+
 ## Used in — from a picture to the runs it was used in (LB2)
 "… when you click on it … you can go to the video that this thing was used in." `wardrobe_uses { item_id, run_id, user_id,
 used_at }` (`supabase/phase-bz-library-uses.sql`; service role only, no policies; a run or a picture removed → its uses go).

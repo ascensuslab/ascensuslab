@@ -197,7 +197,8 @@ function memory(stamps: unknown[] | (() => Promise<unknown[]>), lib: { id: strin
   const r = await FO.fileOutputsToLibrary(m.deps as never, ME, [ME], { urls: [out1], characterId: HER, path: "clean" });
   const ok = "error" in r ? null : r;
   check("E saved to her Clean, then ONE write at raw/done for her raw photo (the Clean one stays)", [ok?.path, m.writes], ["clean", [{ ids: [id(50)], character: HER, path: "clean" }, { ids: [id(1)], character: HER, path: "raw/done" }]]);
-  check("E the answer: rawDone.moved with the path it had", ok?.rawDone, { moved: [{ id: id(1), from: "raw" }] });
+  // RD1k repin: each move names its model (the global rule moves a raw for every model holding it in Raw)
+  check("E the answer: rawDone.moved with the path it had", ok?.rawDone, { moved: [{ id: id(1), from: "raw", character: HER }] });
 }
 {
   const m = memory([stamp("Anna at the beach", [P(rawUrl(1))])], [{ id: id(1), url: rawUrl(1), paths: { [HER]: "raw" } }]);
@@ -264,7 +265,7 @@ check("G the route: the runs, the pictures and the links read for the account on
   /\.delete\(|deleteKeys|DeleteObject/.test(strip(route)),
 ], [true, true, true, true, false]);
 const core = src("src/lib/wardrobeFromOutputs.ts");
-check("G the core moves through the one link write (deps.link at RAW_DONE_PATH), no client of its own", [/deps\.link\(moves\.map\(\(m\) => m\.id\), characterId, RAW_DONE_PATH\)/.test(core), /@\/lib\/r2"|supabase/.test(strip(core))], [true, false]);
+check("G the core moves through the one link write (deps.link at RAW_DONE_PATH), no client of its own", [/deps\.link\(hers\.map\(\(m\) => m\.id\), c, RAW_DONE_PATH\)/.test(core), /@\/lib\/r2"|supabase/.test(strip(core))], [true, false]);
 const save = src("src/components/studio/play/session/SaveToLibrary.tsx");
 check("G the Studio toast: rawDone → Undo (restoreLinkPaths), else Open as before", [
   /if \(moved\.length\) toast\(\{ kind: "ok", title: W\.done, detail: `\$\{where\} · \$\{W\.rawDone\(moved\.length\)\}`, action: \{ label: W\.undo, run: \(\) => void undo\(\) \} \}\)/.test(save),
@@ -563,7 +564,7 @@ function xdeps(o: { raw?: { id: string; url: string } | null; uses?: string[]; r
     /\.filter\("params->studio->pictures", "cs", JSON\.stringify\(\[\{ url \}\]\)\)/.test(xr),
     /\.limit\(EXTRACTED_RUNS_MAX\)/.test(xr),
     /\.(insert|update|upsert|delete)\(/.test(strip(xr)),
-  ], [8, 8, true, true, false]); // RD1j repin: + the reverse mode's generations read (7 → 8)
+  ], [9, 9, true, true, false]); // RD1j repin: + the reverse mode's generations read (7 → 8); RD1k: + the pairs mode's copies read (8 → 9)
   const d2 = src("src/components/library/LibraryDetail.tsx");
   const x2 = src("src/components/library/ExtractedOutfits.tsx");
   const p2 = src("src/components/library/LibraryPage.tsx");
@@ -704,6 +705,150 @@ section("J RD1j: Library → Studio, and a Clean outfit's raw");
     [d3, p3, tr].some((t) => /\b(?:window\.)?(?:alert|confirm|prompt)\(/.test(strip(t))),
     /\/runs|generate|runDefinition/i.test(strip(p3).replace(/Generate —|press Generate/g, "")),
   ], [true, true, true, true, true, true, true, true, false, false]);
+}
+
+// ── K ──
+section("K RD1k: Library › All outfits — the status rule, the batch pairs, Assign, Undo, the global Done rule");
+{
+  const A = await import("@/lib/wardrobeAllOutfits");
+  const C = (n: number) => `${B}/wardrobe/${ME}/outfit/studio-${String(n).padStart(16, "0")}.png`;
+  type K = { id: string; url: string; kind: "outfit" | "background" | "misc"; tags?: string[]; characters?: string[]; paths?: Record<string, string> };
+  const k = (n: number, o: Partial<K> = {}): K => ({ id: id(n), url: rawUrl(n), kind: "outfit", characters: Object.keys(o.paths ?? {}), ...o });
+  const lib: K[] = [
+    k(1, { url: C(1), paths: { [HER]: "clean" } }), // a Clean outfit of hers
+    k(2, { paths: { [HER]: "raw" } }), // its raw (pair 1 ↔ 2), still in her Raw
+    k(3, { paths: { [HER]: "raw/done" } }), // Done by its link
+    k(4, { paths: { [OTHER]: "raw" } }), // Raw (no outfit)
+    k(5, { url: C(5) }), // unassigned Studio copy → Clean
+    k(6), // unassigned upload → Raw
+    k(7, { kind: "background" }), // a background with no link → not an outfit
+    k(8, { kind: "background", paths: { [OTHER]: "clean/gym" } }), // linked → an outfit (Clean)
+    k(9, { kind: "misc", tags: ["Outfit"] }), // tagged outfit → in
+    k(10, { paths: { [HER]: "raw", [OTHER]: "raw/gym" } }), // a raw two models hold, its outfit extracted (pair 5 ↔ 10)
+  ];
+  const pairs = [{ clean: id(1), raw: id(2) }, { clean: id(5), raw: id(10) }];
+  const idx = A.pairIndexOf(pairs);
+  const st = (n: number) => {
+    const r = A.outfitStatusOf(lib.find((x) => x.id === id(n)) as never, idx);
+    return `${r.status}${r.unassigned ? "/u" : ""}`;
+  };
+  check("K the status rule: Clean (a clean link) · Done (raw/done, or an outfit extracted) · Raw; unassigned: a studio copy Clean, else Raw", [1, 2, 3, 4, 5, 6, 8, 9, 10].map(st), ["clean", "done", "done", "raw", "clean/u", "raw/u", "clean", "raw/u", "done"]);
+  const all = A.allOutfitsOf(lib as never, idx);
+  check("K which pictures: every linked one + unassigned outfit-looking ones (kind outfit, a studio copy, an outfit tag); a lone background out; each once", all.map((e) => Number(e.item.id.slice(-2))), [1, 2, 3, 4, 5, 6, 8, 9, 10]);
+  check("K the tab counts, and the filters (a model, several, Unassigned)", [
+    A.tabCountsOf(all, A.NO_FILTER),
+    A.tabCountsOf(all, { models: new Set([OTHER]), unassigned: false }),
+    A.tabEntriesOf(all, "raw", { models: new Set(), unassigned: true }).map((e) => Number(e.item.id.slice(-2))),
+    A.tabEntriesOf(all, "done", { models: new Set([HER, OTHER]), unassigned: false }).map((e) => Number(e.item.id.slice(-2))),
+  ], [{ clean: 3, raw: 3, done: 3 }, { clean: 1, raw: 1, done: 1 }, [6, 9], [2, 3, 10]]);
+  check("K isStudioCopyUrl: a Save to Library copy name only", [A.isStudioCopyUrl(C(1)), A.isStudioCopyUrl(rawUrl(1)), A.isStudioCopyUrl(`${C(1)}?w=200`)], [true, false, true]);
+
+  // Assign
+  const plan1 = A.assignPlanOf([id(1)], lib as never, pairs, OTHER, "clean/gym");
+  check("K assign a Clean to another model: it → her clean/gym; its raw follows to HER raw/done (added) and moves to Done for every model holding it in Raw", plan1.writes, [
+    { character: OTHER, path: "clean/gym", ids: [id(1)] },
+    { character: OTHER, path: "raw/done", ids: [id(2)] },
+    { character: HER, path: "raw/done", ids: [id(2)] },
+  ]);
+  check("K …and what each link was (Undo's input)", plan1.before, [
+    { id: id(1), character: OTHER, path: null },
+    { id: id(2), character: OTHER, path: null },
+    { id: id(2), character: HER, path: "raw" },
+  ]);
+  check("K assign a Raw: → her raw; an unassigned upload → raw", [A.assignPlanOf([id(4)], lib as never, pairs, HER).writes, A.assignPlanOf([id(6)], lib as never, pairs, HER).writes], [
+    [{ character: HER, path: "raw", ids: [id(4)] }],
+    [{ character: HER, path: "raw", ids: [id(6)] }],
+  ]);
+  const third = "44444444-4444-4444-8444-444444444444";
+  const plan2 = A.assignPlanOf([id(10)], lib as never, pairs, third);
+  check("K assign a raw whose outfit is extracted: → raw/done for her, AND Done for every model that holds it in Raw (done-for-every-model)", plan2.writes, [
+    { character: third, path: "raw/done", ids: [id(10)] },
+    { character: HER, path: "raw/done", ids: [id(10)] },
+    { character: OTHER, path: "raw/done", ids: [id(10)] },
+  ]);
+  check("K the toast's numbers (a raw moved for two models = 1 picture); a link already there is not written again", [plan2.n, A.assignPlanOf([id(3)], lib as never, pairs, HER).writes], [{ clean: 0, raw: 0, done: 1, toDone: 1 }, []]);
+  check("K a raw that follows never pulls a Clean link of hers back to Raw", A.assignPlanOf([id(5)], [...lib.filter((x) => x.id !== id(10)), k(10, { paths: { [HER]: "clean" } })] as never, pairs, HER).writes, [{ character: HER, path: "clean", ids: [id(5)] }]);
+
+  // Undo restores the previous links exactly
+  const after = A.applyLinkSets(lib, plan1.writes);
+  const u = A.undoPlanOf(plan1.before);
+  const back = A.applyLinkSets(after, u.restore, u.unlink);
+  const linksOfAll = (xs: readonly K[]) => xs.map((x) => [x.id, [...(x.characters ?? [])].sort(), x.paths ?? {}]);
+  check("K Undo: the moved links back where they were, the new ones removed — the links as before", [u, linksOfAll(back.filter((x) => [id(1), id(2)].includes(x.id))).map((r) => JSON.stringify(r))], [
+    { restore: [{ character: HER, path: "raw", ids: [id(2)] }], unlink: [{ character: OTHER, ids: [id(1), id(2)] }] },
+    [JSON.stringify([id(1), [HER], { [HER]: "clean" }]), JSON.stringify([id(2), [HER], { [HER]: "raw" }])],
+  ]);
+  check("K applyLinkSets did the assign (the view after it)", [after.find((x) => x.id === id(2))?.paths, after.find((x) => x.id === id(1))?.paths], [{ [HER]: "raw/done", [OTHER]: "raw/done" }, { [HER]: "clean", [OTHER]: "clean/gym" }]);
+
+  // the batch pairs: one pass for every copy, each output hashed once
+  const copyOf = (u2: string) => [...XF.outfitCopyUrlsOf([u2], ME, [ME]).keys()][0];
+  const o1 = `${B}/generations/${ME}/k1/output_0.png`;
+  const o2 = `${B}/generations/${ME}/k2/output_0.png`;
+  const reads: string[] = [];
+  const pdeps = {
+    copies: async () => (reads.push("copies"), [{ id: id(61), url: copyOf(o1) }, { id: id(62), url: copyOf(o2) }, { id: id(63), url: rawUrl(63) }]),
+    outputsBefore: async (b: string | null) => (reads.push(`outputs ${b}`), [{ url: o1, runId: id(71) }, { url: o2, runId: id(72) }, { url: o1, runId: id(71) }]),
+    runs: async (xs: readonly string[]) => (reads.push(`runs ${xs.length}`), [
+      { id: id(71), parent_run_id: id(70), stamp: null },
+      { id: id(72), parent_run_id: null, stamp: stamp("Anna at the beach", [P(rawUrl(42))]) },
+      { id: id(70), parent_run_id: null, stamp: stamp(EXTRACT, [P(rawUrl(41))]) },
+    ].filter((r) => xs.includes(r.id))),
+    itemsOfUrls: async (us: readonly string[]) => (reads.push(`items ${us.length}`), [{ id: id(41), url: rawUrl(41) }].filter((x) => us.includes(x.url))),
+  };
+  check("K findOutfitPairs: every copy → its raw in one pass (a batch try's parent stamp; a plain try → none; not a copy → none); reads bounded: copies + outputs, runs (+ parents), the raws", [await XF.findOutfitPairs(pdeps, ME, [ME]), reads], [
+    [{ clean: id(61), raw: id(41) }],
+    ["copies", "outputs null", "runs 2", "runs 1", "items 1"],
+  ]);
+  check("K copyRunsOf: an output listed twice is hashed and kept once; no run → none", [...XF.copyRunsOf([{ url: o1, runId: id(71) }, { url: o1, runId: id(71).toUpperCase() }, { url: o2, runId: null }], ME, [ME]).entries()], [[copyOf(o1), [id(71)]]]);
+
+  // the global rule in Save to Library
+  const gm = memory([stamp(EXTRACT, [P(rawUrl(1))])], [{ id: id(1), url: rawUrl(1), paths: { [HER]: "raw", [OTHER]: "raw/gym" } }]);
+  const gr = await FO.fileOutputsToLibrary(gm.deps as never, ME, [ME], { urls: [out1], characterId: HER, path: "clean" });
+  check("K Save to Library: the raw moves to Done for EVERY model holding it in Raw (one write per model), each move named", [gm.writes.slice(1), "error" in gr ? gr : gr.rawDone], [
+    [{ ids: [id(1)], character: HER, path: "raw/done" }, { ids: [id(1)], character: OTHER, path: "raw/done" }],
+    { moved: [{ id: id(1), from: "raw", character: HER }, { id: id(1), from: "raw/gym", character: OTHER }] },
+  ]);
+  check("K rawDoneMovesEveryOf: Raw and its folders of any model; Done, Clean, the just-filed → not", FO.rawDoneMovesEveryOf([1, 2, 3, 4, 5, 7].map((n) => ({ id: id(n) })), linkMap, new Set([id(7)])), [
+    { id: id(1), from: "raw", character: HER },
+    { id: id(2), from: "raw/gym", character: HER },
+    { id: id(5), from: "raw", character: OTHER },
+  ]);
+
+  // Undo on a fake fetch: restoreLinkPaths writes one link per (model, path)
+  const posts: { item_ids: string[]; character_id: string; path?: string }[] = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (_u: unknown, init?: { body?: string }) => {
+    const b = JSON.parse(init?.body ?? "{}");
+    posts.push({ item_ids: b.item_ids, character_id: b.character_id, path: b.path });
+    return new Response(JSON.stringify({ items: [] }), { status: 200, headers: { "content-type": "application/json" } });
+  }) as typeof fetch;
+  await W.restoreLinkPaths(HER, [{ id: id(1), from: "raw", character: HER }, { id: id(1), from: "raw/gym", character: OTHER }, { id: id(2), from: "raw" }]);
+  globalThis.fetch = realFetch;
+  check("K Undo of Save to Library's moves: each model's link back at its path (a move without a model = the saved one's)", posts, [
+    { item_ids: [id(1), id(2)], character_id: HER, path: "raw" },
+    { item_ids: [id(1)], character_id: OTHER, path: "raw/gym" },
+  ]);
+
+  // the wiring
+  const ao = src("src/components/library/AllOutfits.tsx");
+  const body = src("src/components/library/LibraryBody.tsx");
+  const pg = src("src/components/library/LibraryPage.tsx");
+  const xr = src("src/app/api/wardrobe/extracted-from/route.ts");
+  // each button (the menu's transparent scrim aside — a click-catcher, as the Library's other menus) carries a hover tip
+  const btns = ao.split(/<button\b/).slice(1).map((b) => b.slice(0, b.search(/<\/button>|\/>/)));
+  const tipped = btns.filter((b) => !b.includes("lib-menu-scrim")).length;
+  const tips = btns.filter((b) => !b.includes("lib-menu-scrim") && b.includes("...tipAttrs(")).length;
+  check("K the wiring: All outfits above Characters (the page only); one pairs read (cached, dropped after an assign); every button with a hover tip; no native select / dialog; links only (no copy)", [
+    body.indexOf("RD1k: Library › All outfits") < body.indexOf("{tree.characters.length > 0 && <span className=\"lib-tgrp\">"),
+    /\{page && \(\s*<button/.test(body),
+    /fetchOutfitPairs\(\)/.test(ao) && !/fetchRawOfOutfit|fetchExtractedOutfits/.test(ao) && /invalidate\(OUTFIT_PAIRS_KEY\)/.test(ao),
+    tipped > 0 && tips === tipped,
+    /<select\b|\b(?:window\.)?(?:alert|confirm|prompt)\(/.test(strip(ao)),
+    /from-outputs|saveOutputsToLibrary|copy\(/.test(strip(ao)),
+    /useAllOutfits\(\{ lib, phone, active: allView, openId: detail\.openId, onOpen: detail\.open \}\)/.test(pg),
+    /searchParams\.get\("pairs"\) === "1"/.test(xr) && /\.limit\(PAIRS_COPIES_MAX\)/.test(xr),
+  ], [true, true, true, true, false, false, true, true]);
+  check("K the URL: /library?folder=all-outfits opens the view; its crumb", [M.readLibraryUrl(new URLSearchParams("folder=all-outfits")).folder, M.pagePathLabels("all-outfits")], ["all-outfits", ["All outfits"]]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

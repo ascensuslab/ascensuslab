@@ -219,3 +219,86 @@ export async function findRawOfOutfit(deps: RawOfDeps, accountId: string, ownerI
   if (!items.length) return [];
   return rawsOfOutfit(cleanLinks, rawUrls, items, await deps.linksOf(items.map((it) => it.id)));
 }
+
+// ── RD1k (2026-12-06, Adam: Library › All outfits): EVERY outfit ↔ raw pair of the account in ONE batch pass — the RD1j chain
+// for all the copies at once, never the per-item lookup N times. LIMITS (stated in docs/LIBRARY.md too):
+//   · the copies: the account's Save to Library copies (…/outfit/studio-<16 hex>.<ext>), the newest PAIRS_COPIES_MAX;
+//   · the outputs: the account's newest RAW_OF_OUTPUTS_MAX generations made by a run, each picture hashed ONCE as Save to
+//     Library names its copy — a copy whose output is older than those has no pair (it shows as Clean, its raw is not
+//     found to follow it);
+//   · the runs and the raws: read in parts of 100 ids / 50 urls (one round trip for all the parts).
+// No link filter here: the page decides with the links it already holds (a pair is the files' relation, whoever has them).
+
+/** the Save to Library copies read for the pairs (newest first) */
+export const PAIRS_COPIES_MAX = 2000;
+
+/** Each copy url → the runs whose output it is a copy of, every output hashed once (outfitCopyUrlsOf's name). Pure. */
+export function copyRunsOf(outputs: readonly { url: string; runId: string | null }[], accountId: string, ownerIds: readonly string[]): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  const named = new Map<string, string | null>();
+  for (const o of outputs) {
+    if (!o.runId) continue;
+    let copy = named.get(o.url);
+    if (copy === undefined) {
+      copy = [...outfitCopyUrlsOf([o.url], accountId, ownerIds).keys()][0] ?? null;
+      named.set(o.url, copy);
+    }
+    if (!copy) continue;
+    const id = o.runId.toLowerCase();
+    const xs = out.get(copy) ?? [];
+    if (!xs.includes(id)) xs.push(id);
+    out.set(copy, xs);
+  }
+  return out;
+}
+
+/** The pairs from what was read: each copy → its runs → their stamps' extraction pictures → the account's Library pictures
+ *  at those urls. Deduped, in the copies' order. Pure. */
+export function outfitPairsOf(
+  copies: readonly { id: string; url: string }[],
+  copyRuns: ReadonlyMap<string, readonly string[]>,
+  runs: readonly ExtractedRunRow[],
+  rawItems: readonly { id: string; url: string }[],
+): { clean: string; raw: string }[] {
+  const idsAt = new Map<string, string[]>();
+  for (const it of rawItems) idsAt.set(it.url, [...(idsAt.get(it.url) ?? []), it.id.toLowerCase()]);
+  const out: { clean: string; raw: string }[] = [];
+  const seen = new Set<string>();
+  for (const c of copies) {
+    const made = copyRuns.get(c.url);
+    if (!made?.length) continue;
+    const clean = c.id.toLowerCase();
+    for (const url of rawUrlsOfRuns(runs, made))
+      for (const raw of idsAt.get(url) ?? []) {
+        if (raw === clean || seen.has(`${clean}|${raw}`)) continue;
+        seen.add(`${clean}|${raw}`);
+        out.push({ clean, raw });
+      }
+  }
+  return out;
+}
+
+/** What the batch needs (the route builds it, every read scoped to the account). */
+export type OutfitPairsDeps = Pick<ExtractedFromDeps, "runs" | "itemsOfUrls"> & {
+  /** the account's Save to Library copies (id, url), newest first, at most PAIRS_COPIES_MAX */
+  copies(): Promise<{ id: string; url: string }[]>;
+  /** the account's newest generations made by a run (RawOfDeps.outputsBefore with no bound) */
+  outputsBefore(before: string | null): Promise<{ url: string; runId: string | null }[]>;
+};
+
+/** Every outfit ↔ raw pair of the account (see the block's header): 4 reads at most, whatever the number of pictures. */
+export async function findOutfitPairs(deps: OutfitPairsDeps, accountId: string, ownerIds: readonly string[]): Promise<{ clean: string; raw: string }[]> {
+  const [copiesAll, outputs] = await Promise.all([deps.copies(), deps.outputsBefore(null)]);
+  const copies = copiesAll.filter((c) => isOutfitCopyUrl(c.url, accountId));
+  if (!copies.length) return [];
+  const copyRuns = copyRunsOf(outputs, accountId, ownerIds);
+  const made = [...new Set(copies.flatMap((c) => copyRuns.get(c.url) ?? []))];
+  if (!made.length) return [];
+  const runs = await deps.runs(made);
+  const have = new Set(runs.map((r) => r.id.toLowerCase()));
+  const parents = [...new Set(runs.filter((r) => !isObj(r.stamp) && r.parent_run_id && !have.has(r.parent_run_id.toLowerCase())).map((r) => (r.parent_run_id as string).toLowerCase()))];
+  const all = parents.length ? [...runs, ...(await deps.runs(parents))] : runs;
+  const rawUrls = [...new Set(copies.flatMap((c) => rawUrlsOfRuns(all, copyRuns.get(c.url) ?? [])))];
+  if (!rawUrls.length) return [];
+  return outfitPairsOf(copies, copyRuns, all, await deps.itemsOfUrls(rawUrls));
+}

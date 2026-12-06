@@ -43,6 +43,7 @@ import {
   type WardrobeKind,
 } from "@/lib/wardrobe";
 import { displayNameOf } from "@/lib/wardrobeDescribe";
+import { ALL_OUTFITS_FOLDER, isAllOutfitsFolder } from "@/lib/wardrobeAllOutfits";
 import { displayUrl, thumbUrl } from "@/lib/thumb";
 import { savedOnDate } from "@/lib/team";
 import { FOLDER_FIXED, LINKS_NOT_SET_UP, PATHS_NOT_SET_UP, type ExtractedOutfit, type WardrobeUse } from "@/lib/wardrobe";
@@ -208,6 +209,47 @@ export const LIB_COPY = {
   openOriginalTip: "Open the full-size original in a new tab",
   removeFromTip: (name: string) => `Take it out of ${name}'s folders. The picture itself is kept in the Library`,
   removeTip: "Move it to the Trash (Media › Trash): restore it there any time",
+  // RD1k: Library › All outfits
+  allOutfits: "All outfits",
+  allOutfitsTip: "Every model's outfits in one place, as Clean, Raw and Done: assign them to a model from here",
+  outfitTabs: { clean: "Clean", raw: "Raw", done: "Done" } as Record<"clean" | "raw" | "done", string>,
+  outfitTabTip: {
+    clean: "Outfits ready to use: in a model's Clean, or a Studio copy no model has yet",
+    raw: "Raw photos no outfit was extracted from yet",
+    done: "Raw photos whose outfit was already extracted (in a model's Raw › Done)",
+  } as Record<"clean" | "raw" | "done", string>,
+  outfitFilters: "Filter by model",
+  unassigned: "Unassigned",
+  unassignedTip: "Show the pictures no model has yet",
+  modelFilterTip: (name: string) => `Show only ${name}'s pictures (pick several to see them together)`,
+  clearFilters: "All models",
+  clearFiltersTip: "Show every model's pictures and the unassigned ones",
+  outfitCount: (n: number) => (n === 1 ? "1 picture" : `${n.toLocaleString("en-US")} pictures`),
+  outfitsEmpty: "Nothing here yet.",
+  outfitsLoading: "Reading the outfits…",
+  pairsFailed: "The raw ↔ outfit pairs could not be read: Done and the raws that follow may be missing",
+  selectTip: "Select this picture to assign it to a model",
+  openTip: "Open its details",
+  selected: (n: number) => `${n} selected`,
+  clearSel: "Clear",
+  clearSelTip: "Unselect every picture",
+  assignTo: "Assign to",
+  assignToTip: "Put the selected pictures in a model's folders: a Clean in her Clean (its raw follows to her Raw › Done), a Raw in her Raw",
+  assignRowTip: (name: string) => `Assign to ${name}: Clean pictures go to her Clean (their raw to her Raw › Done), Raw ones to her Raw, already extracted ones to her Raw › Done. No file is copied`,
+  assignFolderTip: (name: string, folder: string) => `Put the Clean pictures in ${name}'s ${folder} folder (Raw ones still go to her Raw)`,
+  assignFoldersTip: (name: string) => `Choose one of ${name}'s Clean folders for the Clean pictures`,
+  newModel: "New model",
+  newModelTip: "Create a model (a name, Woman or Man), then assign the selected pictures to her",
+  assigned: (name: string) => `Assigned to ${name}`,
+  assignedDetail: (n: { clean: number; raw: number; done: number; toDone: number }) =>
+    [n.clean && `${n.clean} clean`, n.raw && `${n.raw} raw`, n.done && `${n.done} done`, n.toDone && `${n.toDone === 1 ? "1 raw photo" : `${n.toDone} raw photos`} moved to Done`]
+      .filter(Boolean)
+      .join(" · "),
+  assignNothing: "Already there",
+  assignNothingDetail: "Every selected picture already sits in those folders of hers.",
+  assignUndone: "Assign undone",
+  assignFailed: "The pictures could not be assigned",
+  noPhoto: "No photo",
 } as const;
 
 /** RD1i: the file name when a picture's name is a meaningless leftover ("-7.jpg": only dashes, digits, underscores, dots,
@@ -260,7 +302,7 @@ export type LibFolder = {
   /** a character's folder: her id */
   character?: string;
   /** what the row is — Pictures · her row (a view of her Clean) · Raw · Clean · a folder under Raw / Clean */
-  role: "pictures" | "her" | "raw" | "clean" | "sub";
+  role: "pictures" | "her" | "raw" | "clean" | "sub" | "outfits";
   /** a character's folder: the link path it shows ("clean" on her row) */
   link?: string;
 };
@@ -283,7 +325,8 @@ function compareLinkPaths(a: string, b: string): number {
 
 /** The characters as the page reads them (/api/characters): her id and name. No default outfit — her folders are her
  *  links only (linkPathOf's default branch never runs for the Library). */
-export type LibCharacter = { id: string; name: string };
+/** RD1k: `photo` = her face picture (the house rule: the photo before the name in every menu); absent / null = none */
+export type LibCharacter = { id: string; name: string; photo?: string | null };
 
 /** "character:<id>" (her row) or "character:<id>/<path>" (one of her folders). */
 export const characterFolderOf = (id: string, path?: string): string => characterFolderPath(id, path);
@@ -394,6 +437,8 @@ export const manageLive = (n: number): { rename: boolean; move: boolean; remove:
  *  "props" → Misc; a character's folder → that folder; any other path (or none) → Pictures · All. */
 export function openViewOf(want: string | null | undefined): LibView {
   const w = normalizeFolder(want ?? "") ?? "";
+  // RD1k: Library › All outfits (every model's outfits, wardrobeAllOutfits.ts)
+  if (isAllOutfitsFolder(w)) return { folder: ALL_OUTFITS_FOLDER, kind: null };
   if (readCharacterFolder(w)) return { folder: w, kind: null };
   for (const k of WARDROBE_KINDS) if (LIBRARY_TOP[k] === w) return { folder: null, kind: k };
   return { folder: null, kind: null };
@@ -506,6 +551,7 @@ export const tagsLine = (tags: readonly string[] | undefined): string => (tags ?
 /** A character's folder path → [her name, Raw | Clean, the names under it] ("character:<id>" alone → [her name]); Pictures
  *  ("" / null) → ["Pictures"]; an unknown character → ["Pictures"]. The crumb and the drop's words. */
 export function pagePathLabels(path: string | null | undefined, roster: readonly LibCharacter[] = []): string[] {
+  if (isAllOutfitsFolder(path)) return [LIB_COPY.allOutfits];
   const f = readCharacterFolder(path);
   if (!f) return [LIB_COPY.pictures];
   const c = roster.find((x) => x.id === f.id);

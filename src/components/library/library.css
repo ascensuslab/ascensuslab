@@ -425,3 +425,49 @@
 .libp-dbody.ph .kv .lib-act{height:32px;padding:0 10px;font-size:14px;font-weight:500}
 .libp-dbody.ph .acts.libp-acts .row{flex-direction:column;align-items:stretch;gap:8px}
 .libp-dbody.ph .lib-act.main{font-size:15px}
+
+/* ── RD1k: Library › All outfits (AllOutfits.tsx) — the tree's row above Characters, the tabs Clean · Raw · Done, the model
+   filters (photo before the name), the cards' model photos, the set bar's Assign to ▾ and its menu. The kit's tokens only:
+   both themes read them. ── */
+.libp-allrow{margin-bottom:6px}
+.libp-mph{flex:none;display:inline-block;border-radius:50%;object-fit:cover;background:var(--m-glass-3);box-shadow:0 0 0 1px var(--m-edge)}
+.libp-mph.none{display:inline-flex;align-items:center;justify-content:center;font-weight:600;color:var(--m-mute)}
+.libp-aohead{display:flex;flex-direction:column;gap:8px;padding:0 0 12px}
+.libp-aotabs,.libp-aofilt{display:flex;flex-wrap:wrap;gap:6px}
+.libp-aotabs .lib-chip{font-size:12.5px}
+.libp-aotabs .lib-chip .k{font-weight:500;opacity:.65}
+.libp-mchip{padding-left:4px}
+.libp-mchip .n{max-width:140px;overflow:hidden;text-overflow:ellipsis}
+.libp-aowarn{padding:0 2px 10px;color:var(--m-mute)}
+.lib-tile .cap.libp-who{display:flex;align-items:center;gap:5px;min-width:0}
+.libp-who .ph{flex:none;display:inline-flex}
+.libp-who .ph .libp-mph+.libp-mph{margin-left:-5px}
+.libp-who .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.libp-aocard .box.hov{opacity:0}
+.libp-aocard:hover .box.hov,.libp-aocard:focus-visible .box.hov{opacity:1}
+.libp-aocard.ph .box{opacity:1}
+.libp-aoset{display:inline-flex;align-items:center;gap:8px}
+.libp-aoset .c{font-size:12.5px;color:var(--m-mute);white-space:nowrap}
+.libp-assign{position:relative;display:inline-flex}
+.libp-assign .lib-btn{display:inline-flex;align-items:center;gap:6px}
+.libp-h2 .libp-assign .lib-menu{top:calc(100% + 6px);right:0}
+.lib-menu.libp-asmenu{width:260px;max-height:min(420px,60vh)}
+.lib-menu.libp-asmenu.up{top:auto;right:0;bottom:calc(100% + 8px);width:min(280px,calc(100vw - 24px));max-height:55vh}
+.libp-asgrp{display:flex;flex-direction:column;gap:1px}
+.libp-asrow{display:flex;align-items:center;gap:2px}
+.libp-asrow .row{flex:1;min-width:0}
+.libp-asmore{width:30px;height:30px;flex:none;padding:0;border:0;border-radius:5px;background:transparent;color:var(--m-mute);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.libp-asmore:hover,.libp-asmore.on{background:var(--m-glass-2);color:var(--m-ink)}
+.libp-asmore svg{transform:rotate(-90deg)}
+.libp-asmore.on svg{transform:none}
+.lib-menu .row.sub{padding-left:30px;font-weight:400}
+.lib-menu .row.libp-asnew{margin-top:4px;box-shadow:inset 0 1px 0 var(--m-edge);border-radius:0 0 5px 5px}
+.lib-menu .row:disabled{opacity:.5;cursor:default}
+.libp-aopbar .libp-aon{flex:1;min-width:0;font-size:14px;color:var(--m-mute);white-space:nowrap}
+.libp-aobtn{height:40px;flex:none;padding:0 14px;border:0;border-radius:var(--r-ctl);background:var(--m-btn);color:var(--m-on-btn);font:inherit;font-size:15px;font-weight:600;
+  display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.libp-aobtn:disabled{opacity:.5}
+.libp-root.phone .libp-aohead .lib-chip{height:34px;font-size:13.5px}
+.libp-root.phone .libp-aowrap{padding:0 10px 90px}
+.libp-root.phone .libp-aofilt{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.libp-root.phone .libp-aofilt::-webkit-scrollbar{display:none}

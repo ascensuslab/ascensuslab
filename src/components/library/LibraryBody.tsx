@@ -25,7 +25,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { confirm } from "@/components/ui/Dialog";
 import { toast } from "@/components/ui/feedback";
-import { fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
+import { characterAvatar, fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
+import { tipAttrs } from "@/components/ui/HoverTips";
+import { ALL_OUTFITS_FOLDER, isAllOutfitsFolder } from "@/lib/wardrobeAllOutfits";
 import { invalidate } from "@/lib/clientCache";
 import { savedOnDate, saverName, saverRowOf } from "@/lib/team";
 import { useTeam } from "@/lib/useTeam";
@@ -246,7 +248,8 @@ export async function uploadPictures<E extends UploadEntry>(
 export type LibraryPreload = { items: WardrobeItem[]; folders: WardrobeFolderRow[]; characters: string[]; roster?: LibCharacter[] };
 
 /** her id and name only — the default outfit is not read (her folders are her links). */
-const rosterOf = (cs: readonly CharacterWithAssets[]): LibCharacter[] => cs.map((c) => ({ id: c.id, name: c.name }));
+// RD1k: her face picture rides along (the photo before the name in the Assign to menu and the outfit cards)
+const rosterOf = (cs: readonly CharacterWithAssets[]): LibCharacter[] => cs.map((c) => ({ id: c.id, name: c.name, photo: characterAvatar(c) }));
 
 /** The Library's data: every picture + the folders that exist without pictures (her folders' rows among them), read once
  *  and again after a change; the characters (their order orders the tree; names and ids only). `rosterReady` (the
@@ -366,7 +369,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
   const rows = useMemo(() => data?.folders ?? [], [data]);
   // ONE tree (the page's and the window's)
   const tree = useMemo(() => libraryTree(items, rows, roster), [items, rows, roster]);
-  const known = (p: string): boolean => tree.characters.some((f) => f.path === p) || (!rosterReady && characterIdOf(p) !== null);
+  const known = (p: string): boolean => (page && isAllOutfitsFolder(p)) || tree.characters.some((f) => f.path === p) || (!rosterReady && characterIdOf(p) !== null);
   // the window's own view (undefined = not chosen yet: `want` decides); the page's comes from its URL. A character's folder the
   // tree does not have (once read) is Pictures.
   const [chosen, setChosen] = useState<LibView | undefined>(undefined);
@@ -1185,6 +1188,20 @@ export function useLibraryBody(o: LibraryBodyOptions) {
   const treeNav = (extra?: string) => (
     <nav className={cls("lib-tree", extra)} aria-label={LIB_COPY.folders}>
       <div className="list" onScroll={page ? () => setFolderMenu(null) : undefined}>
+        {/* RD1k: Library › All outfits — every model's outfits, above Characters (the page only) */}
+        {page && (
+          <button
+            type="button"
+            className={cls("lib-frow libp-allrow", isAllOutfitsFolder(folder) && "on")}
+            aria-current={isAllOutfitsFolder(folder) ? "true" : undefined}
+            data-folder={ALL_OUTFITS_FOLDER}
+            {...tipAttrs({ name: LIB_COPY.allOutfits, say: LIB_COPY.allOutfitsTip })}
+            onClick={() => openFolder(ALL_OUTFITS_FOLDER)}
+          >
+            {Ic.hanger()}
+            <span className="n">{LIB_COPY.allOutfits}</span>
+          </button>
+        )}
         {tree.characters.length > 0 && <span className="lib-tgrp">{LIB_COPY.characters}</span>}
         {tree.characters.flatMap(charRow)}
         <TreeRow f={tree.pictures} on={folder === null} onClick={() => openFolder(null)} />
@@ -1196,6 +1213,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
    *  Pictures; `extra` = the frame's own class */
   const folderButtons = (extra?: string) => (
     <nav className={cls("lib-fbtns", extra)} aria-label={LIB_COPY.folders}>
+      {page && <FolderButton label={LIB_COPY.allOutfits} icon={Ic.hanger()} count={0} on={isAllOutfitsFolder(folder)} onClick={() => openFolder(ALL_OUTFITS_FOLDER)} />}
       {tree.characters
         .filter((f) => f.role === "her")
         .map((f) => (

@@ -118,8 +118,9 @@ export type FromOutputsDeps = {
  *  characterSwap/video.ts CHARACTER_SWAP_VIDEO (their ids here: those files pull the whole engine in) */
 const NOT_EXTRACTION_ENGINES: ReadonlySet<string> = new Set(["custom:carousel", "custom:character-swap-video"]);
 
-/** RD1: one raw photo moved to her Raw's Done folder — the picture and the path it had (Undo puts it back there). */
-export type RawDoneMove = { id: string; from: string };
+/** RD1: one raw photo moved to her Raw's Done folder — the picture and the path it had (Undo puts it back there).
+ *  RD1k: `character` = whose Done it moved to (the global rule moves it for every model holding it in Raw). */
+export type RawDoneMove = { id: string; from: string; character?: string };
 
 /** RD1: the reference pictures of the OUTFIT EXTRACTION tries among these run stamps (params.studio as stored): a plain
  *  picture try, as the Studio offers Save to Library on (no tool / step page, no Carousel, no Character swap video), that
@@ -153,6 +154,26 @@ export function rawDoneMovesOf(
     if (skip.has(id) || out.some((m) => m.id === id)) continue;
     const at = (links.get(id) ?? links.get(it.id) ?? []).find((l) => l.character.toLowerCase() === her)?.path;
     if (at && isRawTodoPath(at)) out.push({ id, from: at });
+  }
+  return out;
+}
+
+/** RD1k (2026-12-06, Adam — the global rule): a raw whose outfit is extracted moves to Done for EVERY model that holds it
+ *  in Raw (or a folder under it, not Done), not only the one saved to. One move per (picture, model), in the items' order,
+ *  each with the model. `skip` = the pictures just filed. Pure. */
+export function rawDoneMovesEveryOf(
+  items: readonly { id: string }[],
+  links: ReadonlyMap<string, readonly { character: string; path: string }[]>,
+  skip: ReadonlySet<string> = new Set(),
+): Required<RawDoneMove>[] {
+  const out: Required<RawDoneMove>[] = [];
+  for (const it of items) {
+    const id = it.id.toLowerCase();
+    if (skip.has(id)) continue;
+    for (const l of links.get(id) ?? links.get(it.id) ?? []) {
+      const c = l.character.toLowerCase();
+      if (isRawTodoPath(l.path) && !out.some((m) => m.id === id && m.character === c)) out.push({ id, from: l.path, character: c });
+    }
   }
   return out;
 }
@@ -253,7 +274,7 @@ export async function fileOutputsToLibrary(deps: FromOutputsDeps, accountId: str
   const linked = await deps.link(ids, character.id, body.path);
   if ("notFound" in linked) return { error: linked.notFound, status: 404 };
   const links = new Map(linked.items.map((l) => [l.id.toLowerCase(), l]));
-  const moved = await moveRawsToDone(deps, await rawRead, character.id, new Set(ids.map((x) => x.toLowerCase())));
+  const moved = await moveRawsToDone(deps, await rawRead, new Set(ids.map((x) => x.toLowerCase())));
   return {
     items: filed.map((it) => {
       const l = links.get(it.id.toLowerCase());
@@ -305,25 +326,27 @@ async function rawDoneCandidates(
   }
 }
 
-/** RD1: after the save — the extraction's raw photos of hers → her Raw's Done folder (see the header). Never throws: a
- *  failure moves nothing (one warning). */
+/** RD1: after the save — the extraction's raw photos → Done. RD1k: for EVERY model that holds one in Raw (rawDoneMovesEveryOf;
+ *  one link write per model). Never throws: a failure moves nothing for that model (one warning). */
 async function moveRawsToDone(
   deps: FromOutputsDeps,
   found: Awaited<ReturnType<typeof rawDoneCandidates>>,
-  characterId: string,
   filed: ReadonlySet<string>,
 ): Promise<RawDoneMove[]> {
   if (!found) return [];
-  try {
-    const moves = rawDoneMovesOf(found.items, found.links, characterId, filed);
-    if (!moves.length) return [];
-    const done = await deps.link(moves.map((m) => m.id), characterId, RAW_DONE_PATH);
-    if ("notFound" in done) return [];
-    // only the ones that now sit in Done
-    const now = new Map(done.items.map((l) => [l.id.toLowerCase(), l.paths?.[characterId]]));
-    return moves.filter((m) => now.get(m.id) === RAW_DONE_PATH);
-  } catch (e) {
-    console.warn("[from-outputs] raw → done skipped:", e instanceof Error ? e.message : String(e));
-    return [];
+  const moves = rawDoneMovesEveryOf(found.items, found.links, filed);
+  const out: RawDoneMove[] = [];
+  for (const c of [...new Set(moves.map((m) => m.character))]) {
+    const hers = moves.filter((m) => m.character === c);
+    try {
+      const done = await deps.link(hers.map((m) => m.id), c, RAW_DONE_PATH);
+      if ("notFound" in done) continue;
+      // only the ones that now sit in Done
+      const now = new Map(done.items.map((l) => [l.id.toLowerCase(), Object.entries(l.paths ?? {}).find(([k]) => k.toLowerCase() === c)?.[1]]));
+      out.push(...hers.filter((m) => now.get(m.id) === RAW_DONE_PATH));
+    } catch (e) {
+      console.warn("[from-outputs] raw → done skipped:", e instanceof Error ? e.message : String(e));
+    }
   }
+  return out;
 }
