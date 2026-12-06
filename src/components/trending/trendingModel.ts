@@ -1054,12 +1054,15 @@ export const toProfilesSearch = (last: ProfFilters, content: Pick<ContentFilters
 export type ContentItemKeyed = Pick<TrendingItem, "id"> & { profile_handle: string; profile_network: string };
 /** an item's identity in the list: `<network>:<handle>:<id>` */
 export const contentKeyOf = (it: ContentItemKeyed): string => `${it.profile_network}:${it.profile_handle}:${it.id}`;
-/** a next page after the loaded ones (the server's order — never re-sorted), each item once */
+/** a reel / post once in All content: `<network>:<id>` — TH-AC1c: the CRM feed lists a collab reel under each followed
+ *  profile that shares it (same id, two handles); the first in the server's order wins, like the Lab's libraries */
+const contentPostKeyOf = (it: ContentItemKeyed): string => `${it.profile_network}:${it.id}`;
+/** a next page after the loaded ones (the server's order — never re-sorted), each reel / post once (across pages too) */
 export function mergeContentPage<T extends ContentItemKeyed>(have: readonly T[], add: readonly T[]): T[] {
-  const seen = new Set(have.map(contentKeyOf));
+  const seen = new Set(have.map(contentPostKeyOf));
   const out = [...have];
   for (const it of add) {
-    const k = contentKeyOf(it);
+    const k = contentPostKeyOf(it);
     if (seen.has(k)) continue;
     seen.add(k);
     out.push(it);

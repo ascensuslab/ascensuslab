@@ -450,6 +450,9 @@ eq("mock: the period (posted within N days; the multipliers stay the library's)"
   eq("UI a next page: appended in order, each <network>:<handle>:<id> once", M.mergeContentPage([k("a", "ana"), k("b", "ana")], [k("b", "ana"), k("c", "bea"), k("b", "ana", "tiktok"), k("c", "bea")]).map(M.contentKeyOf), [
     "instagram:ana:a", "instagram:ana:b", "instagram:bea:c", "tiktok:ana:b",
   ]);
+  eq("UI TH-AC1c a collab reel listed under two profiles (same id, two handles, two pages): kept once, the first wins, order kept", [
+    M.mergeContentPage(M.mergeContentPage([], [k("a", "ana"), k("x", "ana"), k("x", "bea")]), [k("b", "bea"), k("x", "bea"), k("a", "cleo"), k("c", "cleo")]).map(M.contentKeyOf),
+  ], [["instagram:ana:a", "instagram:ana:x", "instagram:bea:b", "instagram:cleo:c"]]);
   const profs = { "instagram:ana": { handle: "ana", network: "instagram", name: "Ana", avatar_url: "https://x/a.jpg" } };
   const chip = M.contentChipOf(k("a", "ana"), profs);
   eq("UI the chip: the page's profile, else the item's handle + network", [chip, M.contentChipOf(k("z", "zed", "tiktok"), profs)], [
