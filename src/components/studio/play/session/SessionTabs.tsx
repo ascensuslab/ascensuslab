@@ -4,7 +4,8 @@
 // open one black), + starts a new one (a clean slate), ⋯ holds the open one's Rename, Clear (every try out of it, whatever
 // its state) and Delete — both ask first; only
 // the grouping goes, its tries stay in History and All generations; the last session stays. A double-click on a chip
-// renames it too. The sessions are the account's: everyone on it sees, renames and deletes the same ones. While picking
+// renames it too; SR1 (Adam, 2026-12-06): a right-click on a chip opens the same menu for THAT session (it is not opened).
+// The sessions are the account's: everyone on it sees, renames and deletes the same ones. While picking
 // (`only`) the open one stands alone — a switch would end the picking — so the set bar has the room.
 
 import { useEffect, useRef, useState } from "react";
@@ -17,6 +18,9 @@ export default function SessionTabs({ s, only = false }: { s: Sessions; only?: b
   const [editing, setEditing] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [menu, setMenu] = useState(false);
+  /** the session the menu acts on (⋯ = the open one; a right-click = the chip's) and the element it hangs from */
+  const [target, setTarget] = useState<string | null>(null);
+  const anchor = useRef<HTMLElement | null>(null);
   const [sure, setSure] = useState<"clear" | "delete" | null>(null);
   const row = useRef<HTMLDivElement>(null);
   const more = useRef<HTMLButtonElement>(null);
@@ -37,6 +41,13 @@ export default function SessionTabs({ s, only = false }: { s: Sessions; only?: b
     if (keep && n && n !== was) s.rename(id, n);
   };
   const open = s.open;
+  const of = (menu && target ? s.list.find((x) => x.id === target) : null) ?? open;
+  const showMenu = (id: string, el: HTMLElement | null) => {
+    anchor.current = el;
+    setTarget(id);
+    setSure(null);
+    setMenu(true);
+  };
   const deletable = s.list.length > 1;
   const shown = only && open ? [open] : sessionOrder(s.list);
   return (
@@ -68,7 +79,15 @@ export default function SessionTabs({ s, only = false }: { s: Sessions; only?: b
               className={`st-sesstab${x.id === openId ? " on" : ""}`}
               onClick={() => s.pick(x.id)}
               onDoubleClick={() => rename(x.id, x.name)}
-              title={`${x.name} · double-click to rename`}
+              onContextMenu={
+                only
+                  ? undefined
+                  : (e) => {
+                      e.preventDefault();
+                      showMenu(x.id, e.currentTarget);
+                    }
+              }
+              title={only ? `${x.name} · double-click to rename` : `${x.name} · double-click to rename, right-click to rename, clear or delete`}
             >
               {x.name}
             </button>
@@ -80,7 +99,7 @@ export default function SessionTabs({ s, only = false }: { s: Sessions; only?: b
           {Glyph.plus(13)}
         </button>
       )}
-      {open && !only ? (
+      {open && of && !only ? (
         <>
           <button
             ref={more}
@@ -91,16 +110,16 @@ export default function SessionTabs({ s, only = false }: { s: Sessions; only?: b
             aria-label={`${open.name}: rename, clear or delete`}
             title="Rename, clear or delete this session"
             onClick={() => {
-              setSure(null);
-              setMenu((m) => !m);
+              if (menu && anchor.current === more.current) setMenu(false);
+              else showMenu(open.id, more.current);
             }}
           >
             {Glyph.dots(14)}
           </button>
-          <AnchoredPop anchor={more} open={menu} onClose={() => setMenu(false)} className="bp-menu st-sessmenu" label={open.name}>
+          <AnchoredPop key={of.id} anchor={anchor} open={menu} onClose={() => setMenu(false)} className="bp-menu st-sessmenu" label={of.name}>
             {sure ? (
-              <div className="st-sesssure" role="alertdialog" aria-label={sure === "clear" ? SESSION_WORDS.clearAsk(open.name) : SESSION_WORDS.deleteAsk(open.name)}>
-                <span className="q">{sure === "clear" ? SESSION_WORDS.clearAsk(open.name) : SESSION_WORDS.deleteAsk(open.name)}</span>
+              <div className="st-sesssure" role="alertdialog" aria-label={sure === "clear" ? SESSION_WORDS.clearAsk(of.name) : SESSION_WORDS.deleteAsk(of.name)}>
+                <span className="q">{sure === "clear" ? SESSION_WORDS.clearAsk(of.name) : SESSION_WORDS.deleteAsk(of.name)}</span>
                 <span className="w">{sure === "clear" ? SESSION_WORDS.clearLine : SESSION_WORDS.deleteLine}</span>
                 <span className="b">
                   <button
@@ -109,8 +128,8 @@ export default function SessionTabs({ s, only = false }: { s: Sessions; only?: b
                     autoFocus
                     onClick={() => {
                       setMenu(false);
-                      if (sure === "clear") s.clear(open.id);
-                      else s.remove(open.id);
+                      if (sure === "clear") s.clear(of.id);
+                      else s.remove(of.id);
                     }}
                   >
                     {sure === "clear" ? "Clear" : "Delete"}
@@ -127,7 +146,7 @@ export default function SessionTabs({ s, only = false }: { s: Sessions; only?: b
                   role="menuitem"
                   onClick={() => {
                     setMenu(false);
-                    rename(open.id, open.name);
+                    rename(of.id, of.name);
                   }}
                 >
                   <span className="v">Rename</span>
