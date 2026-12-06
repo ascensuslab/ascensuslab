@@ -33,7 +33,7 @@ import { R2_PUBLIC } from "@/lib/r2";
 import { agencyConfigured, agencyFeed, agencySource } from "@/lib/trending/agency";
 import { TrendingSourceError } from "@/lib/trending/errors";
 import { readItem, readProfile } from "@/lib/trending/shape";
-import { STORE_MIGRATION, askCopies, copyDemand, enqueueCopies, upsertHighlights, type CopyStatus, type StoredFile } from "@/lib/trending/store";
+import { MAX_COPY_ATTEMPTS, STORE_MIGRATION, askCopies, copyDemand, enqueueCopies, upsertHighlights, type CopyStatus, type StoredFile } from "@/lib/trending/store";
 import { accountTypesFresh, profileTypesOf, storedAccountTypes } from "@/lib/trending/accountTypes";
 import { libraryMultipliersRaw, roundViral, sampleOfRow, withLibraryViral } from "@/lib/trending/libraryViral";
 import { decodeOffset, encodeOffset, orderIds, type ListSort, type OrderRow } from "@/lib/trending/order";
@@ -176,8 +176,15 @@ type Filtered<Q> = Q & {
   in(c: string, v: readonly string[]): Filtered<Q>;
   or(f: string): Filtered<Q>;
 };
+/** TR2 (2026-12-06): hide items whose upstream media permanently failed to copy (all retries spent) and have no stored
+ *  copy of their own (e.g. HTTP 404 after a profile was removed in the CRM). Rows stay in DB (KP1); if fresh media
+ *  arrives later, planItem resets copy_status to pending/lazy and copy_attempts to 0 so they reappear automatically. */
+export const VISIBLE_FILTER = `copy_status.neq.failed,copy_attempts.lt.${MAX_COPY_ATTEMPTS},files.not.is.null`;
+export const isUnrecoverable = (r: { copy_status?: string | null; copy_attempts?: number | null; files?: readonly unknown[] | null }): boolean =>
+  r.copy_status === "failed" && (r.copy_attempts ?? 0) >= MAX_COPY_ATTEMPTS && (!Array.isArray(r.files) || r.files.length === 0);
+
 function trendFilters<Q>(q0: Q, f: TrendingQuery): Filtered<Q> {
-  let q = (q0 as Filtered<Q>).neq("source", "profile").is("deleted_at", null).gt("media_count", 0);
+  let q = (q0 as Filtered<Q>).neq("source", "profile").is("deleted_at", null).gt("media_count", 0).or(VISIBLE_FILTER);
   if (f.type) q = q.eq("type", f.type);
   const status = f.status ?? "todo";
   if (status !== "all") q = q.eq("status", status);
@@ -341,7 +348,7 @@ export function storedSource(admin: SupabaseClient = createAdminClient(), opts: 
     const key = `${p.network}|${p.handle}|${type}|${sort}`;
     let o = q.cursor ? cachedOrder(key) : null;
     if (!o) {
-      const live = <Q,>(b: Q) => (b as Filtered<Q>).eq("network", p.network).eq("type", type).is("deleted_at", null).gt("media_count", 0);
+      const live = <Q,>(b: Q) => (b as Filtered<Q>).eq("network", p.network).eq("type", type).is("deleted_at", null).gt("media_count", 0).or(VISIBLE_FILTER);
       const own = await readAllLight(() => live(admin.from("trending_items").select(ORDER_COLS)).eq("profile_handle", p.handle), "library read");
       const shared = sharedItemIds(p.raw).filter((id) => !own.some((r) => r.id === id));
       const rows = [...own];
@@ -479,6 +486,7 @@ export function storedSource(admin: SupabaseClient = createAdminClient(), opts: 
         .neq("source", "profile")
         .is("deleted_at", null)
         .gt("media_count", 0)
+        .or(VISIBLE_FILTER)
         .limit(10_000);
       if (error) storeFail(error, "meta");
       const rows = (data ?? []) as { country: string; network: string; tags: string[]; models: string[]; added_by: string }[];

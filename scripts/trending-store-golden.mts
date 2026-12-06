@@ -38,7 +38,7 @@ import {
   type ItemState,
   type StoredFile,
 } from "@/lib/trending/store";
-import { chooseMedia, decodeCursor, encodeCursor, highlightOut, itemOut, keysetFilter, type StoredItemRow } from "@/lib/trending/stored";
+import { VISIBLE_FILTER, chooseMedia, decodeCursor, encodeCursor, highlightOut, isUnrecoverable, itemOut, keysetFilter, type StoredItemRow } from "@/lib/trending/stored";
 import { handleWebhook, type WebhookWriter } from "@/lib/trending/webhook";
 import { DUE_FILTER, queueCopies } from "@/lib/trending/reconcile";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -400,12 +400,19 @@ function fakeAdmin(tables: Record<string, Row[]>, pk: Record<string, string[]>, 
         if (o?.count) counting = true;
         return b;
       },
-      // CP1: the walk's due filter (the only or() the store writes against this fake)
+      // CP1: the walk's due filter; TR2: the gallery's visible filter
       or(f: string) {
-        if (f !== DUE_FILTER) throw new Error(`fake admin: or(${f}) not supported`);
-        filters.push((r) => r.copy_status === "pending" || (r.copy_status === "failed" && Number(r.copy_attempts) < 3));
-        fdesc.push("due");
-        return b;
+        if (f === DUE_FILTER) {
+          filters.push((r) => r.copy_status === "pending" || (r.copy_status === "failed" && Number(r.copy_attempts) < 3));
+          fdesc.push("due");
+          return b;
+        }
+        if (f === VISIBLE_FILTER) {
+          filters.push((r) => !isUnrecoverable({ copy_status: r.copy_status as string | null, copy_attempts: r.copy_attempts as number | null, files: r.files as unknown[] | null }));
+          fdesc.push("visible");
+          return b;
+        }
+        throw new Error(`fake admin: or(${f}) not supported`);
       },
       not(c: string, o: string, v: null) {
         if (o !== "is" || v !== null) throw new Error("fake admin: not() is `is null` only");
@@ -1150,6 +1157,71 @@ section("(l) engagement (EN1, 2026-12-05): the CRM's `stats` read, kept in raw, 
   check("l/KP1: planItem — a newer version WITHOUT stats → update, raw keeps the held stats", [noStats.kind, noStats.kind === "update" && (noStats.row.raw as { stats?: unknown }).stats], ["update", ST]);
   const partial = planItem(prev, newer, { ...rawTrend, updated_at: "2026-10-13T12:00:00.000Z", status: "done", stats: { ...ST, views: null, measured_at: "2026-12-05T11:00:00Z" } }, {}, NOW);
   check("l/KP1: planItem — a newer version with views null → the held views kept, the rest taken", partial.kind === "update" && (partial.row.raw as { stats?: unknown }).stats, { ...ST, measured_at: "2026-12-05T11:00:00Z" });
+}
+
+// ── (m) TR2 (2026-12-06): hide unrecoverable failed items (404 / retries exhausted, no stored files) + fast-fail 404 ──
+{
+  const { storedSource } = await import("@/lib/trending/stored");
+  const { copyStored } = await import("@/lib/trending/storeCopy");
+  check("m/TR2: isUnrecoverable — true only when copy_status=failed, copy_attempts>=3, and no files", [
+    isUnrecoverable({ copy_status: "failed", copy_attempts: 3, files: null }),
+    isUnrecoverable({ copy_status: "failed", copy_attempts: 3, files: [] }),
+    isUnrecoverable({ copy_status: "failed", copy_attempts: 2, files: null }),
+    isUnrecoverable({ copy_status: "failed", copy_attempts: 3, files: [{ url: "https://own/a.jpg" }] }),
+    isUnrecoverable({ copy_status: "done", copy_attempts: 0, files: [{ url: "https://own/a.jpg" }] }),
+    isUnrecoverable({ copy_status: "lazy", copy_attempts: 0, files: null }),
+    isUnrecoverable({ copy_status: "pending", copy_attempts: 0, files: null }),
+  ], [true, true, false, false, false, false, false]);
+
+  const rawOf = (id: string, type: "reel" | "carousel" = "carousel", source: "profile" | "telegram" = "profile") => ({
+    id, type, network: "instagram", country: "us", source, status: "todo",
+    profile: source === "profile" ? { handle: "nat" } : null,
+    author_handle: "nat", original_url: `https://instagram.com/p/${id.split(":").pop()}/`,
+    created_at: "2026-10-29T05:00:00.000Z", updated_at: "2026-10-29T05:00:00.000Z",
+    media: [{ url: `https://cdn.agency.example/${id}.jpg`, kind: "image", content_type: "image/jpeg" }],
+  });
+  const mkRow = (id: string, extra: Record<string, unknown>, source: "profile" | "telegram" = "profile") => {
+    const raw = rawOf(id, "carousel", source);
+    return {
+      id, type: "carousel", network: "instagram", country: "us", source, status: "todo",
+      profile_handle: source === "profile" ? "nat" : null, profile_models: null,
+      author_handle: "nat", original_url: raw.original_url, tags: [], models: [], models_done: [], added_by: "",
+      agency_created_at: raw.created_at, agency_updated_at: raw.updated_at,
+      media: raw.media, media_count: 1, files: null, copy_status: "done", copy_attempts: 0, copy_error: null,
+      deleted_at: null, raw, ...extra,
+    };
+  };
+  const dead = mkRow("profile:instagram:DEAD", { copy_status: "failed", copy_attempts: 3, files: null, copy_error: "Fetching file 1 failed (HTTP 404)." });
+  const retrying = mkRow("profile:instagram:RETRY", { copy_status: "failed", copy_attempts: 1, files: null });
+  const hasCopy = mkRow("profile:instagram:HASCOPY", { copy_status: "failed", copy_attempts: 3, files: [{ n: 0, key: "k", url: "https://own/k.jpg", poster_url: null, bytes: 10, content_type: "image/jpeg", src: "https://cdn.agency.example/profile:instagram:HASCOPY.jpg" }] });
+  const ok = mkRow("profile:instagram:OK", { copy_status: "done" });
+  const deadTrend = mkRow("t:DEAD", { copy_status: "failed", copy_attempts: 3, files: null }, "telegram");
+  const okTrend = mkRow("t:OK", { copy_status: "done" }, "telegram");
+  const fm = fakeAdmin({
+    trending_profiles: [{ handle: "nat", network: "instagram", country: "us", position: 0, removed_at: null, raw: { handle: "nat", network: "instagram" }, avatar_url: null, avatar_key: null, models: [], stored_reels: 0, stored_posts: 4 }],
+    trending_items: [dead, retrying, hasCopy, ok, deadTrend, okTrend],
+  }, { trending_profiles: ["handle", "network"] });
+  const src = storedSource(fm.admin, { ask: () => {} });
+  const posts = await src.profilePosts("nat", { network: "instagram" });
+  const trends = await src.list({ status: "all" });
+  const direct = await src.get("profile:instagram:DEAD");
+  check("m/TR2: profilePosts hides permanently-failed no-file item while keeping retrying, has-files, and done items", posts?.items.map((x) => x.id).sort(), ["profile:instagram:HASCOPY", "profile:instagram:OK", "profile:instagram:RETRY"]);
+  check("m/TR2: Trending list hides permanently-failed no-file trend; direct get(id) still resolves", [trends.items.map((x) => x.id), direct?.id ?? null], [["t:OK"], "profile:instagram:DEAD"]);
+
+  // Fast-fail HTTP 404 straight to MAX_COPY_ATTEMPTS (3) while transient HTTP 500 increments by 1
+  const row404 = mkRow("profile:instagram:GONE404", { copy_status: "pending", copy_attempts: 0 });
+  const row500 = mkRow("profile:instagram:TMP500", { copy_status: "pending", copy_attempts: 0 });
+  const fc404 = fakeAdmin({ trending_items: [row404, row500] }, {});
+  await copyStored(fc404.admin, { ids: ["profile:instagram:GONE404", "profile:instagram:TMP500"] }, () => {}, {
+    copy: (async (_u: string, reqs: { item: TrendingItem }[]) => {
+      throw new Error(reqs[0].item.id.includes("404") ? "@nat: Fetching file 1 from the feed failed (HTTP 404)." : "@nat: Fetching file 1 from the feed failed (HTTP 500).");
+    }) as unknown as typeof import("@/lib/trending/copy").copyMany,
+    poster: async () => null,
+  });
+  check("m/TR2: storeCopy fast-fails HTTP 404 to copy_attempts=3; transient HTTP 500 increments to 1", [
+    fc404.tables.trending_items.find((r) => r.id === "profile:instagram:GONE404")?.copy_attempts,
+    fc404.tables.trending_items.find((r) => r.id === "profile:instagram:TMP500")?.copy_attempts,
+  ], [3, 1]);
 }
 
 console.log(fail ? `${pass}/${pass + fail} OK — ${fail} FAILED` : `${pass}/${pass} OK`);

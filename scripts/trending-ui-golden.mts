@@ -1460,6 +1460,9 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   check("LT1 the page's name: the header's first segment + its group's name, the lightbox's meta and second line; the view words inside a sentence unchanged", [
     TR_COPY.trending, TR_COPY.viewsAll, LB_COPY.trending, LB_COPY.onTrending, lbMetaOf({ name: "@lena.moves", ratio: "9:16" }, 2, 40, "trending"), TR_COPY.profiles, TR_COPY.reels,
   ], ["Trending Hub", "Trending Hub, profiles or account types", "Trending Hub", "On Trending Hub", "Trending Hub · 9:16 · 3 / 40", "Profiles", "Reels"]);
+  // TR2 (2026-12-06): Lightbox Download original on carousel slides parses #<slide> via keyParts
+  const pg = readFileSync("src/components/trending/TrendingPage.tsx", "utf8");
+  check("TR2 Lightbox onDownload parses #<slide> via keyParts before calling download(k.id, k.slide)", /const onDownload = useCallback\(\s*\(it: LbItem\) => \{\s*const k = keyParts\(it\.key\);\s*return download\(k\.id, k\.slide\);/.test(pg), true);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

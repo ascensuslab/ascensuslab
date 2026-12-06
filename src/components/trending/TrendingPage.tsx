@@ -558,7 +558,13 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
       toast({ title: "Not downloaded", detail: e instanceof Error ? e.message : String(e) });
     }
   }, []);
-  const onDownload = useCallback((it: LbItem) => download(it.key), [download]);
+  const onDownload = useCallback(
+    (it: LbItem) => {
+      const k = keyParts(it.key);
+      return download(k.id, k.slide);
+    },
+    [download],
+  );
 
   // the URL: a filter → in place; a view → pushed. The last Trending / Profiles query is kept for the way back.
   const lastQs = useRef<{ reels: string; profiles: string; content: string; types: string }>({ reels: "", profiles: "view=profiles", content: "view=content", types: "view=types" });
