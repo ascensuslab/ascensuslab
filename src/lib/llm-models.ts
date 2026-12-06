@@ -38,6 +38,7 @@ export const PICTURE_READERS = [
   { id: "google/gemini-3.8-flash", name: "Gemini 3.8 Flash", usd: 0.009 },
   { id: "google/gemini-3.5-flash-lite", name: "Gemini 3.5 Flash Lite", usd: 0.005 },
   { id: "x-ai/grok-4.7", name: "Grok 4.7", usd: 0.018 },
+  { id: "qwen/qwen3.8-flash", name: "Qwen3.8 Flash", usd: 0.002 },
   { id: "qwen/qwen3-vl-235b-a22b-instruct", name: "Qwen3 VL 235B", usd: 0.004 },
   { id: "openai/gpt-6.1-sol", name: "GPT-6.1 Sol", usd: 0.024 },
   { id: "anthropic/claude-sonnet-5.5", name: "Claude Sonnet 5.5", usd: 0.024 },

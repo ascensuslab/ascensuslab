@@ -70,6 +70,7 @@ import { voicesForNames, type AgencyVoice } from "@/lib/trending/agencyVoices";
 import AgencyNames from "./AgencyNames";
 import CharacterSettings from "./CharacterSettings";
 import HerLook from "./HerLook";
+import Krea2Loras from "./Krea2Loras";
 import { CharacterPic } from "./Characters";
 import MadeWith from "./MadeWith";
 import References, { type LabelPending, type PendingUpload, type UseOption } from "./References";
@@ -745,6 +746,8 @@ export default function CharacterPage({ id }: { id: string }) {
       <LibrarySection c={c} phone={phone} onChange={() => void reload(true)} />
 
       <HerLook key={c.id} c={c} phone={phone} onSaved={settle} />
+
+      <Krea2Loras key={`krea2:${c.id}`} c={c} phone={phone} onSaved={settle} />
 
       <VoiceSection voices={myVoices} phone={phone} rv={{ characterId: c.id, name: c.name, allVoiceIds: agencyVoices.voices.map((v) => v.voice_id) }} />
 

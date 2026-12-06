@@ -39,8 +39,8 @@ export type ChatArgs = {
   maxTokens?: number;
   /** strict structured output — OpenRouter `response_format: json_schema` */
   responseFormat?: JsonSchemaFormat;
-  /** let the model think first (OpenRouter `reasoning: {enabled}`) */
-  reasoning?: boolean;
+  /** let the model think first (OpenRouter `reasoning: {enabled}` or `{effort: "low"|"medium"|"high"}`) */
+  reasoning?: boolean | "low" | "medium" | "high";
   /** sent as `seed` when given (the swap prompt writer sends 0, as its ComfyUI node did) */
   seed?: number;
   timeoutMs?: number;
@@ -122,7 +122,7 @@ export function chatBody(args: ChatArgs): Record<string, unknown> {
       json_schema: { name: args.responseFormat.name, strict: true, schema: args.responseFormat.schema },
     };
   }
-  if (args.reasoning) body.reasoning = { enabled: true };
+  if (args.reasoning) body.reasoning = typeof args.reasoning === "string" ? { effort: args.reasoning } : { enabled: true };
   if (args.seed !== undefined) body.seed = args.seed;
   return body;
 }

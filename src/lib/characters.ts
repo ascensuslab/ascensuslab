@@ -31,6 +31,7 @@ import { cachedFetch, invalidate } from "@/lib/clientCache";
 import { wardrobePic, type WardrobeItem } from "@/lib/wardrobe";
 import type { BodyLook } from "@/lib/bodyLook";
 import type { StoredLook } from "@/lib/characterSwap/look";
+import type { Krea2CharacterConfig } from "@/lib/krea2/loras";
 import { offerUndo } from "@/lib/trash/undo";
 
 /** A character picture's KIND (character_assets.role). Four kinds only — a new kind of picture is an `extra` with a
@@ -68,8 +69,9 @@ export const SLOT_HOLDS_STAR: Readonly<Record<"face" | "body", string>> = {
  *  her; absent / null = picture only (a writer's null clears it). `look` (CSW6): her words in the Character swap prompt
  *  (characterSwap/look.ts — hair, figure, …); absent = Aria's; a writer's null clears it. */
 /** `ct_model` (CT1, 2026-12-05): her exact Content Tracker model name, picked once when her agency names match none
- *  (POST /api/ct-export/model is its only writer; every other writer keeps it). */
-export type CharacterSettings = { resolution?: WanResolution; ratio?: WanRatio; describe?: boolean; body?: BodyLook | null; look?: StoredLook | null; ct_model?: string | null };
+ *  (POST /api/ct-export/model is its only writer; every other writer keeps it).
+ *  `krea2` (K2, 2026-12-06): her Krea 2 trigger word and ordered Hugging Face LoRA chain (editable on the character page). */
+export type CharacterSettings = { resolution?: WanResolution; ratio?: WanRatio; describe?: boolean; body?: BodyLook | null; look?: StoredLook | null; ct_model?: string | null; krea2?: Krea2CharacterConfig | null };
 export type Character = {
   id: string;
   user_id: string;

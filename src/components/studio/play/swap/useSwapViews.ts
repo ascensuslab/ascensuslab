@@ -55,7 +55,7 @@ export function useSwapViews(ids: readonly string[]): { byId: Record<string, Run
 /** POST /api/studio/swap (DG1: or Describe & generate's /api/studio/describe) → null when the run is on its way, else why
  *  not (a missing key opens its dialog); `made` false = the route refused it (a 4xx answer: every refusal comes before
  *  the run's row), so no run has that id */
-export async function startSwap(body: Record<string, unknown>, route: "/api/studio/swap" | "/api/studio/describe" = "/api/studio/swap"): Promise<{ why: string; made: boolean } | null> {
+export async function startSwap(body: Record<string, unknown>, route: "/api/studio/swap" | "/api/studio/describe" | "/api/studio/krea2" = "/api/studio/swap"): Promise<{ why: string; made: boolean } | null> {
   try {
     const res = await fetch(route, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(withSession(body)) });
     const b = (await res.json().catch(() => null)) as { error?: string; missing?: unknown; status?: string; steps?: { error?: string | null }[] } | null;

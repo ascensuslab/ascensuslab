@@ -29,6 +29,9 @@ import {
 } from "@/lib/studio/characterSwap";
 import { MATCH_WORDS } from "@/lib/characterSwap/templates";
 import { DESCRIBE_ENGINE, DESCRIBE_NAME, isDescribeEngine } from "@/lib/studio/describeEngine";
+import { KREA2_ENGINE, KREA2_NAME, isKrea2Engine } from "@/lib/studio/krea2Engine";
+import { useSwapProgress } from "@/lib/useSwapProgress";
+import { estKrea2Usd } from "@/lib/krea2/graph";
 import type { RunView } from "@/lib/workflows/types";
 import { Media, zoomProps } from "../shared";
 import { ToolIcon } from "../toolIcons";
@@ -119,16 +122,26 @@ export function StepRow({ s, on, onPick }: { s: SwapStep; on: boolean; onPick: (
 }
 
 export default function SwapTry(p: SwapTryProps) {
-  // DG1: a Describe & generate try is read and changed the same way (its own step names, her references, Neon's prompt)
-  const described = isDescribeEngine(readStudioStamp(p.view?.studio)?.model);
-  const t = useMemo(() => (p.view ? swapTryOf(p.view, p.take, readStudioStamp(p.view.studio)?.pictures[0] ?? null, { describe: described }) : null), [p.view, p.take, described]);
+  // DG1: a Describe & generate try is read and changed the same way; K2: Krea 2 too (plus live RunPod GPU progress)
+  const stampedModel = readStudioStamp(p.view?.studio)?.model;
+  const krea2On = isKrea2Engine(stampedModel);
+  const described = isDescribeEngine(stampedModel) || krea2On;
+  const t = useMemo(() => (p.view ? swapTryOf(p.view, p.take, readStudioStamp(p.view.studio)?.pictures[0] ?? null, { describe: isDescribeEngine(stampedModel), krea2: krea2On }) : null), [p.view, p.take, stampedModel, krea2On]);
+  const gpuIds = useMemo(() => (krea2On && t?.status === "running" && t.gpuGenId ? [t.gpuGenId] : []), [krea2On, t?.status, t?.gpuGenId]);
+  const gpuProgressMap = useSwapProgress(gpuIds);
+  const gpuProg = t?.gpuGenId ? (gpuProgressMap[t.gpuGenId] ?? null) : null;
+  const gpuLiveLabel = gpuProg
+    ? gpuProg.phase === "sampling" && gpuProg.step !== null && gpuProg.stage_steps
+      ? `sampling ${gpuProg.step}/${gpuProg.stage_steps} · ${gpuProg.pct}%`
+      : `${gpuProg.phase}${gpuProg.pct > 0 ? ` · ${gpuProg.pct}%` : ""}`
+    : null;
   const [pick, setPick] = useState<SwapStepKey>("swap");
   const [edit, setEdit] = useState<SwapEdit>({});
   // the Swap step's stage: Prompt (true) or Picture
   const [promptOnStage, setPromptOnStage] = useState(false);
   const [sending, setSending] = useState(false);
   // MP1: the Meta prompt's draft (its Instructions and Ask as edited, the Template picked) and Write with this
-  const mp = useMetaPrompt(described ? DESCRIBE_ENGINE : CHARACTER_SWAP);
+  const mp = useMetaPrompt(krea2On ? KREA2_ENGINE : described ? DESCRIBE_ENGINE : CHARACTER_SWAP);
   // SS1: a try that stops before the swap opens on the Swap step's prompt (once; then it is the person's pick)
   const [openedStop, setOpenedStop] = useState(false);
   if (t?.status === "stopped" && !openedStop) {
@@ -144,7 +157,7 @@ export default function SwapTry(p: SwapTryProps) {
       <>
         <div className="hd">
           <b>Try {p.no}</b>
-          <span className="st">{described ? DESCRIBE_NAME : "Character swap"} · {p.when}</span>
+          <span className="st">{krea2On ? KREA2_NAME : described ? DESCRIBE_NAME : "Character swap"} · {p.when}</span>
         </div>
         <div className="st-view">
           <div className="stage">
@@ -208,7 +221,8 @@ export default function SwapTry(p: SwapTryProps) {
   const paraStep = t.steps.find((x) => x.key === "paragraph")!;
 
   // ── the stage ──
-  const pictureStage = (url: string | null, alt: string, wait = false) => <StagePic url={url} alt={alt} progress={wait ? t.progress : null} onZoom={p.onZoom} />;
+  const liveProgress = gpuProg ? Math.max(0.05, Math.min(1, gpuProg.pct / 100)) : t.progress;
+  const pictureStage = (url: string | null, alt: string, wait = false) => <StagePic url={url} alt={alt} progress={wait ? liveProgress : null} onZoom={p.onZoom} />;
   let stage;
   if (pick === "paragraph") {
     const saw = t.neonSaw.length ? t.neonSaw : place ? [place] : [];
@@ -241,7 +255,7 @@ export default function SwapTry(p: SwapTryProps) {
           setLabels((m) => new Map([...m, ...items.map((x) => [x.url, x.label] as const)]));
           setEdit((e) => ({ ...e, refs: items.map((x) => x.url) }));
         } }}
-        note={stopped ? (described ? "Stopped before Seedream. Check her references and the prompt, change them if you like, then Generate." : "Stopped before the swap. Check the pictures and the prompt, change them if you like, then Swap.") : null}
+        note={stopped ? (krea2On ? "Stopped before Krea 2. Check or edit the prompt, then click Generate." : described ? "Stopped before Seedream. Check her references and the prompt, change them if you like, then Generate." : "Stopped before the swap. Check the pictures and the prompt, change them if you like, then Swap.") : null}
         base={t.prompt}
         value={prompt}
         onChange={(v) => setEdit((e) => ({ ...e, prompt: v }))}
@@ -304,10 +318,10 @@ export default function SwapTry(p: SwapTryProps) {
   } else if (stopped) {
     next = (
       <div className="ft st-next cs-next">
-        <span className="cs-what">{described ? "Stopped before Seedream. Change her references or the prompt, or generate as it is." : "Stopped before the swap. Change the pictures or the prompt, or swap as it is."}</span>
+        <span className="cs-what">{krea2On ? "Stopped before Krea 2. Change the prompt or generate as it is on RTX 5090." : described ? "Stopped before Seedream. Change her references or the prompt, or generate as it is." : "Stopped before the swap. Change the pictures or the prompt, or swap as it is."}</span>
         <span className="sp" />
         <button type="button" className="bp-gen cs-go" disabled={sending} onClick={() => void go()}>
-          {ToolIcon.swap(14)} {sending ? "Sending…" : described ? "Generate" : "Swap"} <span className="pr">{usd(SWAP_PRICES.swap)}</span>
+          {ToolIcon.swap(14)} {sending ? "Sending…" : described ? "Generate" : "Swap"} <span className="pr">{usd(krea2On ? estKrea2Usd(20) : SWAP_PRICES.swap)}</span>
         </button>
       </div>
     );
@@ -329,7 +343,8 @@ export default function SwapTry(p: SwapTryProps) {
       <div className="hd">
         <b>Try {p.no}</b>
         <span className="st">
-          <b className="cs-matchtag">{described ? DESCRIBE_NAME : MATCH_WORDS[t.match].name}</b>
+          <b className="cs-matchtag">{krea2On ? KREA2_NAME : described ? DESCRIBE_NAME : MATCH_WORDS[t.match].name}</b>
+          {gpuLiveLabel ? <span style={{ marginLeft: 8, color: "var(--m-ink-2)" }}>{gpuLiveLabel}</span> : null}
         </span>
         <span className="sp" />
         {running || stopped ? (
@@ -354,9 +369,10 @@ export default function SwapTry(p: SwapTryProps) {
               <span className="k">{t.steps.length} steps</span>
               {t.total ? <span className="v">{`≈ ${usd(t.total)}${running ? " so far" : ""}`}</span> : null}
             </div>
-            {t.steps.map((s) => (
-              <StepRow key={s.key} s={s} on={s.key === pick} onPick={() => (setPick(s.key), setPromptOnStage(false))} />
-            ))}
+            {t.steps.map((s) => {
+              const stepView = krea2On && s.key === "swap" && s.state === "running" && gpuLiveLabel ? { ...s, line: gpuLiveLabel } : s;
+              return <StepRow key={s.key} s={stepView} on={s.key === pick} onPick={() => (setPick(s.key), setPromptOnStage(false))} />;
+            })}
           </div>
           {below}
         </aside>
