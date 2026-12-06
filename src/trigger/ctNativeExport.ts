@@ -17,7 +17,16 @@ export const ctNativeExport = task({
   id: "ct-native-export",
   queue: { name: "ct-native-export" },
   concurrency: { total: 4 },
-  maxDuration: 900,
+  // NE2 (2026-12-06): every video died on the small-1x default (0.5 vCPU / 0.5 GB) — the worker was OOM-killed before
+  // the catch below could write metadata.error. Measured on the real Wan clip (720×1280, 10 s) in a Trigger-like
+  // container: ~300 MB of ffmpeg with 2 threads, ~974 MB when ffmpeg sized its threads from 32 visible host cores.
+  // The video commands now use fixed threads (NATIVE_EXPORT_FFMPEG_THREADS) and a bounded self-overlay; this machine
+  // leaves room for the Trigger runtime on top. An advanced video asks for medium-2x per run (nativeExportMachineOf);
+  // a run still killed for memory retries once on the bigger machine.
+  machine: "medium-1x",
+  retry: { maxAttempts: 3, minTimeoutInMs: 1000, maxTimeoutInMs: 10000, factor: 2, randomize: true, outOfMemory: { machine: "medium-2x" } },
+  // NE2: an advanced 1080×1920 15 s clip takes ~10 min of compute on 2 vCPU (measured); 900 s left no margin
+  maxDuration: 1800,
   run: async (payload: CtNativeExportPayload, { ctx }) => {
     logger.info("ct-native-export start", {
       labId: payload.labId,

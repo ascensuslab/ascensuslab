@@ -2,9 +2,11 @@
 // On macOS uses h264_videotoolbox (-allow_sw 1); on Linux (Trigger.dev worker) uses libx264,
 // followed by signature.ts rewriteStsdFile() to set VendorID='appl' and CompressorName='H.264'.
 
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
+import fs from "node:fs/promises";
 import { promisify } from "node:util";
 import {
+  NATIVE_EXPORT_FFMPEG_THREADS,
   NATIVE_EXPORT_PLATFORMS,
   NATIVE_EXPORT_RANGES,
   VIDEO_BRAND,
@@ -27,6 +29,15 @@ export type MediaProbe = {
   rotation: number;
   duration: number;
   hasAudio: boolean;
+  /** NE2: the video stream's frame rate (avg_frame_rate, else r_frame_rate); undefined when ffprobe gives none */
+  fps?: number;
+};
+
+const rateOf = (raw: string | undefined): number | undefined => {
+  const m = /^(\d+(?:\.\d+)?)(?:\/(\d+(?:\.\d+)?))?$/.exec(raw ?? "");
+  if (!m) return undefined;
+  const v = Number(m[1]) / (m[2] ? Number(m[2]) : 1);
+  return Number.isFinite(v) && v > 0 && v < 1000 ? v : undefined;
 };
 
 export async function probeMedia(filePath: string): Promise<MediaProbe> {
@@ -41,6 +52,8 @@ export async function probeMedia(filePath: string): Promise<MediaProbe> {
       width?: number;
       height?: number;
       duration?: string;
+      avg_frame_rate?: string;
+      r_frame_rate?: string;
       tags?: Record<string, string>;
       side_data_list?: Array<{ rotation?: number | string }>;
     }>;
@@ -71,7 +84,9 @@ export async function probeMedia(filePath: string): Promise<MediaProbe> {
   const height = swapped ? codedWidth : codedHeight;
   const duration = Number(data.format?.duration ?? video.duration ?? 0) || 0;
 
-  return { width, height, codedWidth, codedHeight, rotation, duration, hasAudio: !!audio };
+  const fps = rateOf(video.avg_frame_rate) ?? rateOf(video.r_frame_rate);
+
+  return { width, height, codedWidth, codedHeight, rotation, duration, hasAudio: !!audio, ...(fps ? { fps } : {}) };
 }
 
 export function resolveTargetSize(info: MediaProbe, platform: NativeExportPlatformKey = "original"): [number, number] {
@@ -172,6 +187,13 @@ export function videoMetadataArgs(identity: SynthesizedIdentity, hasAudio: boole
   return args;
 }
 
+/** NE2: global ffmpeg thread caps for a video command (filters + filter_complex); the decoder and the encoder get
+ *  their own "-threads" (before "-i" / before the output). Never host-sized: see NATIVE_EXPORT_FFMPEG_THREADS. */
+export function videoThreadArgs(): string[] {
+  const t = String(NATIVE_EXPORT_FFMPEG_THREADS);
+  return ["-filter_threads", t, "-filter_complex_threads", t];
+}
+
 export function videoEncoderArgs(bitrateK: number, platform: NodeJS.Platform = process.platform): { encoder: string; args: string[] } {
   if (platform === "darwin") {
     return {
@@ -261,8 +283,10 @@ export function buildStandardVideoCommand(
 
   const argv: string[] = [
     ffmpegBin(), "-nostdin", "-v", "error",
+    ...videoThreadArgs(),
     "-ss", trim.toFixed(2),
     "-thread_queue_size", "512",
+    "-threads", String(NATIVE_EXPORT_FFMPEG_THREADS),
     "-i", src, "-y",
   ];
   if (keepAudio) {
@@ -279,7 +303,7 @@ export function buildStandardVideoCommand(
     ...videoMetadataArgs(identity, keepAudio),
     "-t", duration.toFixed(2),
     "-map_metadata", "-1",
-    "-threads", "0",
+    "-threads", String(NATIVE_EXPORT_FFMPEG_THREADS),
     ...enc.args,
     dst,
   );
@@ -324,8 +348,10 @@ export function buildAdvancedVideoCommand(
 
   const argv: string[] = [
     ffmpegBin(), "-nostdin", "-v", "error",
+    ...videoThreadArgs(),
     "-noautorotate",
     "-thread_queue_size", "512",
+    "-threads", String(NATIVE_EXPORT_FFMPEG_THREADS),
     "-i", src, "-y",
     "-filter_complex", chain,
   ];
@@ -344,7 +370,7 @@ export function buildAdvancedVideoCommand(
     "-fflags", "+bitexact", "-flags:v", "+bitexact", "-flags:a", "+bitexact",
     ...videoMetadataArgs(identity, keepAudio),
     "-map_metadata", "-1",
-    "-threads", "0",
+    "-threads", String(NATIVE_EXPORT_FFMPEG_THREADS),
     ...enc.args,
     dst,
   );
@@ -358,5 +384,89 @@ export async function runFfmpeg(argv: readonly string[], timeoutMs = 15 * 60_000
   } catch (err) {
     const e = err as { stderr?: string; message?: string };
     throw new Error(`ffmpeg failed: ${(e.stderr || e.message || String(err)).trim().slice(0, 1500)}`);
+  }
+}
+
+/** NE2: bytes of one raw yuv420p frame (ffmpeg rawvideo, no padding; odd sizes round the chroma planes up). */
+export function rawYuv420pFrameBytes(width: number, height: number): number {
+  return width * height + 2 * Math.ceil(width / 2) * Math.ceil(height / 2);
+}
+
+/** NE2: decode the source's first video stream to a raw yuv420p file on disk (autorotated like the blend pass reads it),
+ *  so the self-overlay can play it backwards without ffmpeg's `reverse` filter holding the whole clip in RAM. */
+export function buildRawVideoExtractCommand(src: string, rawPath: string): string[] {
+  const t = String(NATIVE_EXPORT_FFMPEG_THREADS);
+  return [
+    ffmpegBin(), "-nostdin", "-v", "error", "-y",
+    "-filter_threads", t,
+    "-threads", t,
+    "-i", src,
+    "-map", "0:v:0", "-an", "-sn", "-dn",
+    "-fps_mode", "passthrough",
+    "-pix_fmt", "yuv420p",
+    "-f", "rawvideo",
+    rawPath,
+  ];
+}
+
+/** NE2: run an ffmpeg command whose `pipe:0` input is the raw yuv420p file at `rawPath` played BACKWARDS (last frame
+ *  first), streamed frame by frame with backpressure: memory stays at a few frames whatever the clip length. */
+export async function runFfmpegWithReversedRaw(
+  argv: readonly string[],
+  rawPath: string,
+  frameBytes: number,
+  timeoutMs = 15 * 60_000,
+): Promise<void> {
+  const [bin, ...args] = argv;
+  const { size } = await fs.stat(rawPath);
+  const frames = Math.floor(size / frameBytes);
+  if (frames < 1) throw new Error("ffmpeg failed: the reversed overlay source has no frames");
+
+  const child = spawn(bin, args, { stdio: ["pipe", "ignore", "pipe"] });
+  let stderr = "";
+  child.stderr.on("data", (d: Buffer) => {
+    if (stderr.length < 20_000) stderr += d.toString();
+  });
+  let stdinClosed = false;
+  child.stdin.on("error", () => {
+    // ffmpeg may stop reading early (overlay shortest=1): EPIPE here is expected, its exit code decides
+    stdinClosed = true;
+  });
+  child.stdin.on("close", () => {
+    stdinClosed = true;
+  });
+  const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve, reject) => {
+    child.on("error", reject);
+    child.on("close", (code, signal) => resolve({ code, signal }));
+  });
+  const timer = setTimeout(() => child.kill("SIGKILL"), timeoutMs);
+
+  const fh = await fs.open(rawPath, "r");
+  try {
+    for (let k = frames - 1; k >= 0 && !stdinClosed; k--) {
+      const buf = Buffer.allocUnsafe(frameBytes);
+      const { bytesRead } = await fh.read(buf, 0, frameBytes, k * frameBytes);
+      if (bytesRead !== frameBytes) break;
+      if (!child.stdin.write(buf)) {
+        await new Promise<void>((resolve) => {
+          const done = () => {
+            child.stdin.off("drain", done);
+            child.stdin.off("close", done);
+            resolve();
+          };
+          child.stdin.on("drain", done);
+          child.stdin.on("close", done);
+        });
+      }
+    }
+  } finally {
+    await fh.close().catch(() => {});
+    if (!stdinClosed) child.stdin.end();
+  }
+
+  const { code, signal } = await exited.finally(() => clearTimeout(timer));
+  if (code !== 0) {
+    const why = stderr.trim() || (signal ? `killed by ${signal}` : `exit code ${code}`);
+    throw new Error(`ffmpeg failed: ${why.slice(0, 1500)}`);
   }
 }

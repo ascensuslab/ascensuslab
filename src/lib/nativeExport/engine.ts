@@ -13,10 +13,13 @@ import { selfOverlayCommand } from "./advanced";
 import {
   buildAdvancedVideoCommand,
   buildImageCommand,
+  buildRawVideoExtractCommand,
   buildStandardVideoCommand,
   ffmpegBin,
   probeMedia,
+  rawYuv420pFrameBytes,
   runFfmpeg,
+  runFfmpegWithReversedRaw,
 } from "./render";
 
 export type NativeExportResult = {
@@ -45,6 +48,7 @@ export async function runNativeExport(
   const identity = synthesizeIdentity({ country: settings.country, city: settings.city, device: settings.device }, rng);
 
   let blendTemp: string | null = null;
+  let rawTemp: string | null = null;
   try {
     const info = await probeMedia(inputPath);
 
@@ -68,9 +72,18 @@ export async function runNativeExport(
     // Video path
     let sourceForMain = inputPath;
     if (settings.advanced && settings.selfOverlay) {
-      blendTemp = path.join(outDir, `.ne-blend-${Date.now()}-${Math.random().toString(36).slice(2)}.mp4`);
-      const blendCmd = selfOverlayCommand(ffmpegBin(), inputPath, blendTemp);
-      await runFfmpeg(blendCmd);
+      const tag = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      blendTemp = path.join(outDir, `.ne-blend-${tag}.mp4`);
+      // NE2: the reversed copy is decoded to disk once, then streamed backwards into the blend (bounded memory)
+      rawTemp = path.join(outDir, `.ne-rev-${tag}.yuv`);
+      await runFfmpeg(buildRawVideoExtractCommand(inputPath, rawTemp));
+      const frameBytes = rawYuv420pFrameBytes(info.width, info.height);
+      const frames = Math.floor((await fs.stat(rawTemp)).size / frameBytes);
+      const fps = info.fps ?? (info.duration > 0 && frames > 0 ? frames / info.duration : 30);
+      const blendCmd = selfOverlayCommand(ffmpegBin(), inputPath, blendTemp, { width: info.width, height: info.height, fps });
+      await runFfmpegWithReversedRaw(blendCmd, rawTemp, frameBytes);
+      await fs.unlink(rawTemp).catch(() => {});
+      rawTemp = null;
       sourceForMain = blendTemp;
     }
 
@@ -122,5 +135,6 @@ export async function runNativeExport(
     throw err;
   } finally {
     if (blendTemp) await fs.unlink(blendTemp).catch(() => {});
+    if (rawTemp) await fs.unlink(rawTemp).catch(() => {});
   }
 }

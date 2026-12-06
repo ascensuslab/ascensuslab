@@ -289,6 +289,12 @@ export const FIXED_EXIF: Readonly<Record<string, string | number>> = Object.free
   CompositeImage: "General Composite Image",
 });
 
+/** NE2 (2026-12-06) — ffmpeg threads for every VIDEO command (decoder, filters, encoder). "-threads 0" let ffmpeg/x264 size
+ *  their thread pools (and the frame buffers each thread holds) from the HOST's core count, which a Trigger.dev container
+ *  sees in full: the real Wan clip peaked at ~974 MB with 32 visible cores vs ~300 MB with 2 → killed on a 0.5 GB machine.
+ *  A fixed count keeps memory independent of the host. Photos (NE1b) keep their command unchanged. */
+export const NATIVE_EXPORT_FFMPEG_THREADS = 2;
+
 export const NATIVE_EXPORT_RANGES = Object.freeze({
   coordJitter: 0.02,
   exposureTime: [1 / 3600, 1 / 13] as const,

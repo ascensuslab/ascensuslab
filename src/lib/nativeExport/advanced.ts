@@ -2,6 +2,7 @@
 // Direct port of native-export-implementation/engine/lib/advanced.py.
 
 import { randChoice, randInt, randUniform, type RandomFn } from "./synth";
+import { NATIVE_EXPORT_FFMPEG_THREADS } from "./profiles";
 
 export const ADVANCED_RANGES = Object.freeze({
   saturation: [0.97, 1.03] as const,
@@ -33,15 +34,32 @@ export const ADVANCED_RANGES = Object.freeze({
   fixedInset: 16,
 });
 
-export function selfOverlayCommand(ffmpegBin: string, src: string, tmpPath: string, alpha = ADVANCED_RANGES.selfOverlayAlpha): string[] {
-  const chain = `[0:v]split=2[_b][_o];[_o]reverse,format=yuva420p,colorchannelmixer=aa=${alpha.toFixed(4)}[_ov];[_b][_ov]overlay=shortest=1,format=yuv420p[out]`;
+/** The temporal self-blend: the clip with its own REVERSED copy laid over it at `alpha`.
+ *  NE2 (2026-12-06): the reversed copy now comes in as input 1, a raw yuv420p stream on `pipe:0` that the engine plays
+ *  backwards from disk (render.ts runFfmpegWithReversedRaw), instead of `split` + `reverse` inside the graph: `reverse`
+ *  holds every decoded frame in RAM and the split branch queued a second copy (664 MB for a 10 s 720×1280 clip, OOM on
+ *  0.5 GB). Same blend (same alpha, same overlay, same encoder settings), memory now a few frames. */
+export function selfOverlayCommand(
+  ffmpegBin: string,
+  src: string,
+  tmpPath: string,
+  reversed: { width: number; height: number; fps: number },
+  alpha = ADVANCED_RANGES.selfOverlayAlpha,
+): string[] {
+  const t = String(NATIVE_EXPORT_FFMPEG_THREADS);
+  const chain = `[1:v]format=yuva420p,colorchannelmixer=aa=${alpha.toFixed(4)}[_ov];[0:v][_ov]overlay=shortest=1,format=yuv420p[out]`;
   return [
-    ffmpegBin, "-nostdin", "-v", "error", "-y", "-i", src,
+    ffmpegBin, "-nostdin", "-v", "error", "-y",
+    "-filter_threads", t, "-filter_complex_threads", t,
+    "-threads", t, "-i", src,
+    "-f", "rawvideo", "-pix_fmt", "yuv420p", "-video_size", `${reversed.width}x${reversed.height}`,
+    "-framerate", reversed.fps.toFixed(6), "-i", "pipe:0",
     "-filter_complex", chain,
     "-map", "[out]", "-map", "0:a?",
     "-c:a", "aac", "-b:a", "192k",
     "-c:v", "libx264", "-crf", "18", "-preset", "fast",
     "-pix_fmt", "yuv420p",
+    "-threads", t,
     tmpPath,
   ];
 }
