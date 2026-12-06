@@ -24,6 +24,7 @@ import {
   LINKS_NOT_SET_UP,
   PATHS_NOT_SET_UP,
   characterFolderPath,
+  isInLinkView,
   isLinkPathIn,
   normalizeFolder,
   normalizeLinkPath,
@@ -177,7 +178,8 @@ export function characterFolderItems<T extends Pick<WardrobeItem, "id" | "charac
   return items.filter((it) => {
     const linked = (it.characters ?? []).includes(c.id);
     const at = linked ? (it.paths?.[c.id] ?? LINK_DEFAULT_PATH) : !!c.default_outfit_id && it.id === c.default_outfit_id ? "clean" : null;
-    return at !== null && (path === undefined || isLinkPathIn(at, path));
+    // RD1: her Raw's Done folder stays out of the Raw view (isInLinkView)
+    return at !== null && (path === undefined || isInLinkView(at, path));
   });
 }
 
@@ -219,8 +221,9 @@ export function readLinkBody(raw: unknown): { ok: LinkWrite } | { error: string;
   return { ok: { itemIds: [...new Set(ids as string[])], characterId, on: b.on, path } };
 }
 
-/** The asked pictures' links as they stand now (tolerant of the path column missing — every link "raw"). */
-async function linksOf(admin: SupabaseClient, accountId: string, ids: readonly string[]): Promise<Map<string, LinkRef[]>> {
+/** The asked pictures' links as they stand now (tolerant of the path column missing — every link "raw"). RD1: exported —
+ *  the Studio's Save to Library reads where its raws sit before moving them to Done. */
+export async function linksOf(admin: SupabaseClient, accountId: string, ids: readonly string[]): Promise<Map<string, LinkRef[]>> {
   let withPath = true;
   for (;;) {
     const now = new Map<string, LinkRef[]>();

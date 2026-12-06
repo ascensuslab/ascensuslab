@@ -22,7 +22,8 @@ import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { fetchWardrobeUses, librarySlug, type WardrobeItem, type WardrobeUse } from "@/lib/wardrobe";
 import { displayNameOf } from "@/lib/wardrobeDescribe";
 import { ChoiceMenu, Ic, KindMenu, cls, type LibraryBody, type LibraryData } from "./LibraryBody";
-import { LIB_COPY, addToRow, isLinked, kindWord, labelRowsOf, tagsLine, usedInHref, usedInLine, whereOf } from "./libraryModel";
+import { LIB_COPY, addToRow, doneActionOf, isLinked, kindWord, labelRowsOf, tagsLine, usedInHref, usedInLine, whereOf } from "./libraryModel";
+import { tipAttrs } from "@/components/ui/HoverTips";
 
 /** the open menu: Move to · Add to… (the phone only) · the Tags row's kind chip (Tag as) */
 export type DetailMenu = "move" | "add" | "kind" | null;
@@ -121,6 +122,10 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
     const addedBy = saverRowOf(saverName(team.mode, it.uploaded_by, people), it.created_at);
     // Add to… on the phone only (the desktop drags a tile onto her rows)
     const linkable = phone && body.choices.length > 0;
+    // RD1: in her Raw, Mark as done (→ Raw › Done); in Done, Move back to Raw
+    const done = charFolder ? doneActionOf(it, charFolder) : null;
+    const doneName = done?.done ? LIB_COPY.markDone : LIB_COPY.backToRaw;
+    const doneTip = done?.done ? LIB_COPY.markDoneTip : LIB_COPY.backToRawTip;
     /** the kind chip (the Tags row's first word): the three kinds → PATCH folder = the kind's top (the kind follows) */
     const kindChip = (
       <span className="wrap libp-kwrap">
@@ -249,6 +254,20 @@ export function useLibraryDetail({ lib, phone, open: firstOpen, menu: firstMenu,
                 />
               )}
             </div>
+          )}
+          {charFolder && done && (
+            <button
+              type="button"
+              className="lib-act"
+              style={{ opacity: busy ? 0.35 : 1 }}
+              disabled={busy}
+              data-raw-done={done.done ? "mark" : "back"}
+              title={doneTip}
+              {...tipAttrs({ name: doneName, say: doneTip })}
+              onClick={() => void body.moveDone([it.id], charFolder, done.to)}
+            >
+              {doneName}
+            </button>
           )}
           <a className="lib-act" href={it.url} target="_blank" rel="noopener noreferrer">
             {LIB_COPY.openOriginal}

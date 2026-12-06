@@ -219,6 +219,16 @@ export function normalizeLinkPath(raw: unknown): string | null {
 export const linkRootOf = (path: string): CharacterLinkRoot => (path.split("/")[0] === "clean" ? "clean" : "raw");
 /** `path` is `at` or a folder under it ("clean/gym" is in "clean"; "cleaner" is not). */
 export const isLinkPathIn = (path: string, at: string): boolean => path === at || path.startsWith(`${at}/`);
+/** RD1 (2026-12-06, Adam): her Raw's Done folder — a raw outfit already extracted into her Clean. Her Raw shows only what
+ *  is left to do: Done (and anything under it) is never part of the Raw view, only of its own folder. */
+export const RAW_DONE_PATH = "raw/done";
+/** the link path is her Raw's Done folder or under it. */
+export const isRawDonePath = (path: string): boolean => isLinkPathIn(path, RAW_DONE_PATH);
+/** the link path is still to do: her Raw or a folder under it, not Done. */
+export const isRawTodoPath = (path: string): boolean => normalizeLinkPath(path) === path && linkRootOf(path) === "raw" && !isRawDonePath(path);
+/** A view of her folder `at` (deep) holds a link at `path`: `path` is `at` or under it — except that Done stays out of
+ *  every view above it (her Raw shows what is left to do); Done itself (or a folder under it) shows its own. */
+export const isInLinkView = (path: string, at: string): boolean => isLinkPathIn(path, at) && (!isRawDonePath(path) || isRawDonePath(at));
 
 /** a character's folder path → her id, the link path it shows (her row "character:<id>" → "clean") and whether it is her
  *  row; null for anything else. */
@@ -453,17 +463,36 @@ export async function linkWardrobeItems(itemIds: readonly string[], characterId:
   return out.items ?? [];
 }
 
+/** RD1: Undo of a move to (or out of) her Raw's Done folder — each picture's link to her goes back to the path it had
+ *  (one link write per path, in the order first met) → every picture's links after the writes. */
+export async function restoreLinkPaths(characterId: string, moves: readonly { id: string; from: string }[]): Promise<WardrobeItemLinks[]> {
+  const byPath = new Map<string, string[]>();
+  for (const m of moves) byPath.set(m.from, [...(byPath.get(m.from) ?? []), m.id]);
+  const out: WardrobeItemLinks[] = [];
+  for (const [path, ids] of byPath) out.push(...(await linkWardrobeItems(ids, characterId, true, path)));
+  return out;
+}
+
 /** SV5: the Studio's Save to Library — the account's own outputs COPIED into the Library (kind outfit, "outfits"; the
  *  originals never move; the same output again → its row) and linked to her at `path` ("clean", "clean/<folder>…").
  *  POST /api/wardrobe/from-outputs (≤ 50 urls). Drops the cached wardrobe lists. */
-export type OutputsFiled = { items: WardrobeItem[]; copied: number; already: number; character: { id: string; name: string }; path: string };
+export type OutputsFiled = {
+  items: WardrobeItem[];
+  copied: number;
+  already: number;
+  character: { id: string; name: string };
+  path: string;
+  /** RD1: the extraction's raw photos of hers moved to her Raw's Done folder — each with the path it had (Undo) */
+  rawDone?: { moved: { id: string; from: string }[] };
+};
 export async function saveOutputsToLibrary(urls: readonly string[], characterId: string, path: string): Promise<OutputsFiled> {
   const all = [...new Set(urls)];
   let out: OutputsFiled | null = null;
   // the route takes ≤ 50 a call: one call per 50, one after the other, the answers added up
   for (let i = 0; i < all.length; i += 50) {
     const got = await write<OutputsFiled>("POST", "/api/wardrobe/from-outputs", { urls: all.slice(i, i + 50), character_id: characterId, path }, false);
-    out = out ? { ...got, items: [...out.items, ...got.items], copied: out.copied + got.copied, already: out.already + got.already } : got;
+    const moved: { id: string; from: string }[] = [...(out?.rawDone?.moved ?? []), ...(got.rawDone?.moved ?? [])];
+    out = out ? { ...got, items: [...out.items, ...got.items], copied: out.copied + got.copied, already: out.already + got.already, rawDone: { moved } } : got;
   }
   if (!out) throw new Error("Nothing to save.");
   return out;

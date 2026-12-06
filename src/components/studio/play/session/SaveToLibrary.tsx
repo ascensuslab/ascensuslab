@@ -8,6 +8,9 @@
 // character, else the Studio's; neither → a pick among the account's characters, in the popover. Save copies the picture
 // into the Library (POST /api/wardrobe/from-outputs — the original stays where it is) and links it there; the toast says
 // where, with Open (/library?folder=character:<id>/clean…).
+// RD1 (2026-12-06): when the try was made from raw photos of hers (Library › her › Raw), the server moves them to Raw ›
+// Done (wardrobeFromOutputs.ts); the toast then says so ("Raw photo moved to Done") and its one action is Undo (each
+// back at the path it had) in place of Open.
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -15,7 +18,7 @@ import AnchoredPop from "@/components/ui/AnchoredPop";
 import { Icon } from "@/components/blueprints/bits";
 import { Glyph } from "@/components/saved/SavePicker";
 import { characterFolderOf, herFolders, librarySearch } from "@/components/library/libraryModel";
-import { fetchLibrary, folderLeaf, saveOutputsToLibrary } from "@/lib/wardrobe";
+import { fetchLibrary, folderLeaf, restoreLinkPaths, saveOutputsToLibrary } from "@/lib/wardrobe";
 import { OUTFIT_SAVE_WORDS as W, outfitDestination } from "@/lib/studio/outfitExtraction";
 import { toast } from "@/components/ui/feedback";
 import { useSaveTries } from "./SaveTries";
@@ -82,7 +85,19 @@ export function SaveToLibraryButton({ urls, herId, characters, n }: { urls: read
       setOpen(false);
       const where = outfitDestination(out.character.name || her.name, out.path).replace(/^Library › /, "");
       const href = `/library?${librarySearch({ folder: characterFolderOf(out.character.id, out.path), kind: null, q: "" })}`;
-      toast({ kind: "ok", title: W.done, detail: where, action: { label: W.open, run: () => router.push(href) } });
+      const moved = out.rawDone?.moved ?? [];
+      const herId = out.character.id;
+      // RD1: raws moved to Done → the toast says so; Undo (its one action) puts each back where it was
+      const undo = async () => {
+        try {
+          await restoreLinkPaths(herId, moved);
+          toast({ kind: "ok", title: W.rawBack(moved.length) });
+        } catch (e) {
+          toast({ kind: "err", title: W.rawBackFailed, detail: e instanceof Error ? e.message : String(e) });
+        }
+      };
+      if (moved.length) toast({ kind: "ok", title: W.done, detail: `${where} · ${W.rawDone(moved.length)}`, action: { label: W.undo, run: () => void undo() } });
+      else toast({ kind: "ok", title: W.done, detail: where, action: { label: W.open, run: () => router.push(href) } });
     } catch (e) {
       toast({ kind: "err", title: W.failed, detail: e instanceof Error ? e.message : String(e) });
     } finally {

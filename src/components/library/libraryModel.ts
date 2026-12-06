@@ -26,7 +26,10 @@ import {
   WARDROBE_KINDS,
   characterFolderPath,
   folderLeaf,
-  isLinkPathIn,
+  RAW_DONE_PATH,
+  isInLinkView,
+  isRawDonePath,
+  isRawTodoPath,
   isWardrobeKind,
   itemsIn,
   librarySlug,
@@ -152,6 +155,17 @@ export const LIB_COPY = {
   moveToN: (n: number) => `Move ${n === 1 ? "1 picture" : `${n.toLocaleString("en-US")} pictures`} to`,
   removeN: (n: number) => `Remove ${n === 1 ? "1 picture" : `${n.toLocaleString("en-US")} pictures`}`,
   removeFromN: (n: number, name: string) => `Remove ${n === 1 ? "1 picture" : `${n.toLocaleString("en-US")} pictures`} from ${name}`,
+  // ── RD1: her Raw's Done folder — the raw outfits already extracted into her Clean ──
+  /** the folder's name (link path "raw/done") */
+  doneFolder: "Done",
+  markDone: "Mark as done",
+  markDoneTip: "This raw outfit is extracted: move it to Raw › Done, so her Raw shows only what is left to clean",
+  backToRaw: "Move back to Raw",
+  backToRawTip: "Not done after all: move it back to her Raw, with what is left to clean",
+  markedDone: "Marked as done",
+  movedBackToRaw: "Moved back to Raw",
+  doneUndo: "Undo",
+  doneUndone: "Moved back",
 } as const;
 
 /** the three kinds' top folders as shown. Display only; also the kinds' tags' words (the chips, the detail's kind chip,
@@ -233,7 +247,8 @@ export const isLinked = (it: Pick<WardrobeItem, "characters">, c: Pick<LibCharac
  *  link's path (links only). */
 export const inCharacterFolder = (it: Pick<WardrobeItem, "id" | "characters" | "paths">, c: Pick<LibCharacter, "id">, at?: string): boolean => {
   const p = herLinkPath(it, c);
-  return p !== null && (at === undefined || isLinkPathIn(p, at));
+  // RD1: her Raw's Done folder stays out of the Raw view (wardrobe.ts isInLinkView) — reachable as its own folder
+  return p !== null && (at === undefined || isInLinkView(p, at));
 };
 
 /** A character's folder `at` (default her Clean — her row's view): the pictures there (deep), in the Library's order. */
@@ -274,7 +289,7 @@ export function libraryTree(items: readonly WardrobeItem[], rows: readonly Pick<
     for (const p of herFolders(items, rows, c)) {
       const sub = p.includes("/");
       const role: LibFolder["role"] = sub ? "sub" : p === "raw" ? "raw" : "clean";
-      const label = sub ? folderLeaf(p) : p === "raw" ? LIB_COPY.raw : LIB_COPY.clean;
+      const label = sub ? (p === RAW_DONE_PATH ? LIB_COPY.doneFolder : folderLeaf(p)) : p === "raw" ? LIB_COPY.raw : LIB_COPY.clean;
       const path = characterFolderOf(c.id, p);
       characters.push({ path, name: label, label, depth: p.split("/").length, agent: agent.has(path), count: count(p), character: c.id, role, link: p });
     }
@@ -406,11 +421,21 @@ export function pagePathLabels(path: string | null | undefined, roster: readonly
   if (f.root) return [c.name];
   return [c.name, ...linkPathWords(f.path)];
 }
-/** "clean/gym girl" → ["Clean", "gym girl"] · "raw" → ["Raw"]. */
+/** "clean/gym girl" → ["Clean", "gym girl"] · "raw" → ["Raw"] · "raw/done" → ["Raw", "Done"] (RD1). */
 export const linkPathWords = (path: string): string[] => {
   const [root, ...rest] = path.split("/");
-  return [root === "clean" ? LIB_COPY.clean : LIB_COPY.raw, ...rest];
+  return [root === "clean" ? LIB_COPY.clean : LIB_COPY.raw, ...rest.map((w, i) => (i === 0 && root === "raw" && w === "done" ? LIB_COPY.doneFolder : w))];
 };
+
+/** RD1: the detail's Done action for a picture in her folder — "Mark as done" while it sits in her Raw (or a folder under
+ *  it, not Done), "Move back to Raw" while it sits in Done; null elsewhere (her Clean, not linked to her). `to` = the link
+ *  path it moves to. */
+export function doneActionOf(it: Pick<WardrobeItem, "id" | "characters" | "paths">, c: Pick<LibCharacter, "id">): { to: string; done: boolean } | null {
+  const p = herLinkPath(it, c);
+  if (!p) return null;
+  if (isRawDonePath(p)) return { to: "raw", done: false };
+  return isRawTodoPath(p) ? { to: RAW_DONE_PATH, done: true } : null;
+}
 
 /** The open view's words in full (the drop overlay, the Upload caption): "Anna Lush / Clean / gym girl", her name on her row,
  *  "Pictures", the chip's word ("Backgrounds") with one. */

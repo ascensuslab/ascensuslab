@@ -84,6 +84,11 @@ export const OUTFIT_SAVE_WORDS = {
   failed: "Not saved to the Library",
   reading: "Reading her folders…",
   noCharacters: "No characters yet: make one first, or save to folders instead.",
+  // RD1: the raw photos the extraction was made from move to her Raw › Done (the toast says so, with Undo)
+  rawDone: (n: number) => (n === 1 ? "Raw photo moved to Done" : `${n} raw photos moved to Done`),
+  undo: "Undo",
+  rawBack: (n: number) => (n === 1 ? "Raw photo moved back to Raw" : `${n} raw photos moved back to Raw`),
+  rawBackFailed: "The raw photo could not be moved back",
 } as const;
 
 /** "Library › Anna › Clean › gym girl" — the destination line (`path` = her link path: "clean", "clean/gym girl"). */

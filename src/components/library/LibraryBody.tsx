@@ -45,11 +45,14 @@ import {
   fetchLibrary,
   kindOfFolder,
   librarySlug,
+  RAW_DONE_PATH,
+  linkPathOf,
   linkWardrobeItems,
   moveWardrobeItem,
   normalizeFolder,
   readCharacterFolder,
   removeWardrobeItem,
+  restoreLinkPaths,
   wardrobeScope,
   type WardrobeFolderRow,
   type WardrobeItem,
@@ -604,6 +607,31 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     if (!c) return;
     const its = items.filter((x) => pick.includes(x.id));
     void linkIds(pick, c, addToRow(its, c, ch.path).link, ch.path);
+  }
+
+  /** RD1: Mark as done (to her Raw's Done folder) / Move back to Raw — the pictures' links to her move to `to`; the toast's
+   *  Undo puts each back at the path it had. */
+  async function moveDone(pick: readonly string[], c: LibCharacter, to: string) {
+    const its = items.filter((x) => pick.includes(x.id) && isLinked(x, c));
+    if (!its.length || !c.id) return;
+    const moves = its.map((it) => ({ id: it.id, from: linkPathOf(it, { id: c.id }) ?? "raw" }));
+    setBusy(true);
+    try {
+      lib.patchLinks(await linkWardrobeItems(moves.map((m) => m.id), c.id, true, to));
+      const undo = async () => {
+        try {
+          lib.patchLinks(await restoreLinkPaths(c.id, moves));
+          toast({ kind: "ok", title: LIB_COPY.doneUndone });
+        } catch (e) {
+          toast({ title: LIB_COPY.linkFailed, detail: errText(e) });
+        }
+      };
+      toast({ kind: "ok", title: to === RAW_DONE_PATH ? LIB_COPY.markedDone : LIB_COPY.movedBackToRaw, action: { label: LIB_COPY.doneUndo, run: () => void undo() } });
+    } catch (e) {
+      toast({ title: LIB_COPY.linkFailed, detail: errText(e) });
+    } finally {
+      setBusy(false);
+    }
   }
 
   /** a tile's drag (the page, desktop): the picture — or the whole selection when it is part of it — onto one of her folder
@@ -1285,6 +1313,7 @@ export function useLibraryBody(o: LibraryBodyOptions) {
     removeIds,
     linkIds,
     chooseFolder,
+    moveDone,
     makeFolder,
     startNewFolder,
     deleteFolderAt,

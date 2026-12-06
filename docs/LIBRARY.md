@@ -85,6 +85,14 @@ one of the account's own generation pictures (its file under the account's prefi
 `outfit`, folder `outfits`, then linked to her at the path. The same output again → its row (nothing copied or recorded
 twice).
 
+## Raw › Done (RD1, 2026-12-06)
+Adam: he could not tell which raws were already extracted. Her Raw's **Done** folder = the link path `raw/done`
+(`wardrobe.ts RAW_DONE_PATH`); every view above it leaves it out (`isInLinkView`): her Raw (view, count, the Studio source's
+Raw) shows only what is left to do, Done is its own row "Done" under Raw. Save to Library on an outfit extraction moves the
+raw photos the try was made from (found by the server from the outputs' runs; hers, at Raw or a raw folder) to Done — the
+answer's `rawDone.moved [{ id, from }]`, the toast « Raw photo moved to Done » with Undo (back to `from`). The detail: **Mark
+as done** in Raw, **Move back to Raw** in Done. Detail: `docs/changes/2026-12-06-rd1-raw-done.md`.
+
 ## Used in — from a picture to the runs it was used in (LB2)
 "… when you click on it … you can go to the video that this thing was used in." `wardrobe_uses { item_id, run_id, user_id,
 used_at }` (`supabase/phase-bz-library-uses.sql`; service role only, no policies; a run or a picture removed → its uses go).

@@ -28,6 +28,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Sheet from "@/components/shell/Sheet";
+import HoverTips from "@/components/ui/HoverTips";
 import { useHideTabBar } from "@/components/shell/phoneSlots";
 import { useIsPhone } from "@/lib/useIsPhone";
 import type { WardrobeItem, WardrobeUse } from "@/lib/wardrobe";
@@ -239,6 +240,8 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
       )}
       {fileInput}
       {dropOverlay}
+      {/* RD1: the detail's Mark as done / Move back to Raw explain themselves on hover (ui/HoverTips) */}
+      <HoverTips />
     </div>
   );
 }
